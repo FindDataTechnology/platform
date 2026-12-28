@@ -96,6 +96,7 @@ test("registry exposes providers and capabilities under owner=layer:*|pack:*|hos
   assert.ok(providerIds.includes("layer:mcp"));
   assert.ok(providerIds.includes("layer:skills"));
   assert.ok(providerIds.includes("layer:packs"));
+  assert.ok(providerIds.includes("layer:ciyuan"));
   assert.ok(providerIds.includes("host:facet"));
   assert.ok(providerIds.includes("pack:team"));
 
@@ -129,14 +130,14 @@ test("registry exposes providers and capabilities under owner=layer:*|pack:*|hos
   ]);
 
   assert.deepEqual(registry.summary, {
-    providers: 8,
-    dashboards: 8,
+    providers: 9,
+    dashboards: 9,
     toolkits: 4,
     agents: 1,
     views: 0,
     remoteProviders: 0,
     remoteViews: 0,
-    layerDashboards: 6,
+    layerDashboards: 7,
     packDashboards: 1,
     builtinDashboards: 1,
     layerToolkits: 3,

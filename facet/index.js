@@ -36,7 +36,7 @@ import { resolveSessionSecret } from "../packages/facet-runtime/src/index.js";
 import { createResolveUser } from "./identity.js";
 import { initFacetMcpCatalog } from "./mcp-catalog.js";
 import { getFacadeAnnotation, getRepoAnnotation, getRepoSkillAnnotation, loadRepoAnnotations } from "../packages/facet-runtime/src/index.js";
-import { bundledJson } from "../paths.js";
+import { bundledJson, storeDir } from "../paths.js";
 import { initSupplyCatalog } from "./supply-catalog.js";
 import { registerTeamConsoleProxy } from "./team-console-proxy.js";
 import { registerMcpRegistryJson } from "./mcp-registry-json.js";
@@ -54,6 +54,8 @@ import { registerTideNodeDispatchRoutes } from "./tide-node-dispatch.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerObjectRoutes } from "./object-routes.js";
 import { refreshDomainSolutionMcpPacks } from "./domain-mcp-pack.js";
+import { refreshBuiltinPacks, BUILTIN_PACK_IDS } from "../server/builtin-pack-bootstrap.js";
+import { DASHBOARD_STORE_SUBDIR, materializePackDashboards, planPackDashboards } from "../lib/pack-dashboard-spec.js";
 import { sendDomainsCatalog } from "../packages/facet-runtime/src/index.js";
 import { registerSessionRoutes } from "./session-routes.js";
 import { registerAcpChatRoutes } from "./acp-chat.js";
@@ -228,6 +230,25 @@ await benchKernel.start();
 // the store is unavailable, keeping the read faces' honest not-ready state).
 try {
   await db.initDb();
+  // 内置 pack（knowledge / memory / zhiyu / ciyuan）的安装/刷新与 server.js 保持同一条
+  // refresher：独立 facet 进程此前只刷新领域 MCP 声明，导致新内置 pack（如词元）
+  // 在 canonical facet/index.js 路径下永远进不了 installed_packs。
+  refreshBuiltinPacks({ db, appDir: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..") });
+  // 内置 pack 的静态看板也物化到 PLATFORM_DATA_DIR/pack-dashboards，否则
+  // /api/dashboards 已经列出 pack:<id>:<dashboard> 但 /api/pack-dashboard/... 会 404。
+  // 只处理内置包（固定四个），避免触碰市场/用户自装的看板资产。
+  for (const packId of BUILTIN_PACK_IDS) {
+    try {
+      const row = db.getInstalledPack(packId);
+      if (!row?.manifest) continue;
+      const plan = planPackDashboards(row.manifest);
+      if (plan.ok && plan.dashboards.length > 0) {
+        materializePackDashboards({ baseDir: storeDir(DASHBOARD_STORE_SUBDIR), packId, plans: plan.dashboards });
+      }
+    } catch (err) {
+      console.warn(`[packs] builtin dashboard materialize '${packId}' skipped: ${err?.message || err}`);
+    }
+  }
   // 领域能力方案技能依赖的 MCP 声明（packs/domain-mcp-*）跟着镜像启动刷新；
   // 共享 refresher 的 tombstone/provenance 规则保持不变，卸载后不会被重启装回。
   refreshDomainSolutionMcpPacks({ db });

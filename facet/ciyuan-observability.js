@@ -1,0 +1,354 @@
+// ── 词元（Ciyuan）基础层观测面（facet-ciyuan-infra-v0.1）────────────────────
+//
+// 词元（sub2api 家族）仍是独立服务：FACET 这里只读纳管，不合并进程、不复制
+// 数据、不新增第二套计费口径。数据源：
+//   · 健康       —— GET <FACET_CIYUAN_URL>/health（公开探针）
+//   · 管理只读面 —— fd-payments credential boundary（createGatewayAdmin），
+//                   经既有 admin 路由读 dashboard/ops/groups/accounts；凭据
+//                   只由 gateway-admin 解析，本模块不读 SUB2API_* 环境键。
+//
+// 失败不伪造成功：未配置 → unconfigured；健康探针不通 → unavailable；管理
+// 凭据缺失或管理读面报错 → degraded（健康仍如实展示可达）；全部成功 → ok。
+
+import { createGatewayAdmin } from "../fd-payments/src/index.js";
+
+const trimBase = (value) => String(value || "").trim().replace(/\/+$/, "");
+const errorText = (err) => String(err?.message ?? err ?? "unknown error").slice(0, 240);
+
+function numOrNull(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function money(value) {
+  return typeof value === "number" && Number.isFinite(value) ? `$${value.toFixed(4)}` : null;
+}
+
+function pickStats(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const keys = [
+    "total_users",
+    "today_new_users",
+    "active_users",
+    "total_api_keys",
+    "active_api_keys",
+    "total_accounts",
+    "normal_accounts",
+    "error_accounts",
+    "ratelimit_accounts",
+    "overload_accounts",
+    "total_requests",
+    "total_tokens",
+    "total_cost",
+    "total_actual_cost",
+    "today_requests",
+    "today_tokens",
+    "today_cost",
+    "today_actual_cost",
+    "average_duration_ms",
+    "rpm",
+    "tpm",
+  ];
+  const out = {};
+  for (const key of keys) out[key] = typeof raw[key] === "number" && Number.isFinite(raw[key]) ? raw[key] : null;
+  out.stats_updated_at = typeof raw.stats_updated_at === "string" ? raw.stats_updated_at : null;
+  out.stats_stale = raw.stats_stale === true;
+  return out;
+}
+
+function pickOps(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    healthScore: numOrNull(raw.health_score),
+    sla: numOrNull(raw.sla),
+    errorRate: numOrNull(raw.error_rate),
+    requestCountTotal: numOrNull(raw.request_count_total),
+    tokenConsumed: numOrNull(raw.token_consumed),
+    successCount: numOrNull(raw.success_count),
+    errorCountTotal: numOrNull(raw.error_count_total),
+    startTime: typeof raw.start_time === "string" ? raw.start_time : null,
+    endTime: typeof raw.end_time === "string" ? raw.end_time : null,
+  };
+}
+
+async function probeHealth(baseUrl, { fetchImpl = null, timeoutMs = 2500 } = {}) {
+  const doFetch = fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await doFetch(`${baseUrl}/health`, {
+      headers: { accept: "application/json" },
+      signal: controller.signal,
+    });
+    return { ok: res.ok, status: res.status, error: res.ok ? null : `HTTP ${res.status}` };
+  } catch (err) {
+    return { ok: false, status: 0, error: errorText(err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Read a read-only Ciyuan snapshot. Injectable for tests and for callers that
+ * already hold a gateway-admin port.
+ */
+export async function readCiyuanSnapshot({
+  baseUrl = "",
+  env = process.env,
+  fetchImpl = null,
+  admin = null,
+  now = () => new Date(),
+} = {}) {
+  const base = trimBase(baseUrl || env.FACET_CIYUAN_URL);
+  if (!base) {
+    return {
+      reachable: false,
+      adminConfigured: false,
+      checkedAt: now().toISOString(),
+      health: { ok: false, status: 0, error: "FACET_CIYUAN_URL not configured" },
+      stats: null,
+      ops: null,
+      groups: [],
+      accounts: { items: [], total: 0 },
+      errors: {},
+    };
+  }
+
+  const health = await probeHealth(base, { fetchImpl });
+  const out = {
+    reachable: health.ok,
+    adminConfigured: false,
+    checkedAt: now().toISOString(),
+    health,
+    stats: null,
+    ops: null,
+    groups: [],
+    accounts: { items: [], total: 0 },
+    errors: {},
+  };
+  if (!health.ok) return out;
+
+  let gw = admin;
+  try {
+    if (!gw) gw = createGatewayAdmin({ baseUrl: base }, { env });
+  } catch (err) {
+    out.errors.admin = errorText(err);
+    return out;
+  }
+  if (typeof gw.degraded === "function" && gw.degraded()) {
+    out.errors.admin = "admin credential not configured";
+    return out;
+  }
+  out.adminConfigured = true;
+
+  const timeoutSignal = typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(4500) : undefined;
+  const [stats, ops, groups, accounts] = await Promise.allSettled([
+    typeof gw.readDashboardStats === "function" ? gw.readDashboardStats({ signal: timeoutSignal }) : Promise.reject(new Error("readDashboardStats unavailable")),
+    typeof gw.readOpsOverview === "function" ? gw.readOpsOverview({ signal: timeoutSignal }) : Promise.reject(new Error("readOpsOverview unavailable")),
+    typeof gw.listGroupsOverview === "function" ? gw.listGroupsOverview({ signal: timeoutSignal }) : Promise.reject(new Error("listGroupsOverview unavailable")),
+    typeof gw.listAccounts === "function" ? gw.listAccounts({ page: 1, pageSize: 100, lite: true, signal: timeoutSignal }) : Promise.reject(new Error("listAccounts unavailable")),
+  ]);
+
+  if (stats.status === "fulfilled") out.stats = stats.value;
+  else out.errors.stats = errorText(stats.reason);
+  if (ops.status === "fulfilled") out.ops = ops.value;
+  else out.errors.ops = errorText(ops.reason);
+  if (groups.status === "fulfilled") out.groups = Array.isArray(groups.value) ? groups.value : [];
+  else out.errors.groups = errorText(groups.reason);
+  if (accounts.status === "fulfilled") {
+    out.accounts = {
+      items: Array.isArray(accounts.value?.items) ? accounts.value.items.slice(0, 100) : [],
+      total: Number(accounts.value?.total ?? 0),
+    };
+  } else {
+    out.errors.accounts = errorText(accounts.reason);
+  }
+  return out;
+}
+
+function baseAgent({ bindings }) {
+  return {
+    headline: "词元是独立服务：Agent 通过词元自己的管理 MCP/只读 API 管理词元；FACET 只读观测健康、账号池与用量，不把写动作伪装成本地能力。",
+    tools: bindings.flatMap((b) => (Array.isArray(b.allowTools) ? b.allowTools.map((name) => ({ name, server: b.server })) : [])),
+    scopes: [
+      { label: "访问边界", value: "只读观测面；写操作回词元工作台" },
+      { label: "词元服务", value: "独立进程（sub2api 家族），不并入 FACET" },
+      { label: "MCP 管理面", value: bindings.length ? `已声明绑定：${bindings.map((b) => b.server).join(", ")}` : "v0.1 未绑定（只读观测先行）" },
+    ],
+    rows: bindings,
+    notes: [
+      "词元计量与账单真源仍在词元（sub2api）内；FACET 不复制第二套用量/扣费数据。",
+      "本层只读：不在 FACET 页面调整余额、账号、Key 或语音凭证。",
+    ],
+  };
+}
+
+export async function buildCiyuanLayer({
+  packs = [],
+  baseUrl = "",
+  workbenchUrl = "",
+  snapshotFn = null,
+  now = () => new Date(),
+} = {}) {
+  const base = trimBase(baseUrl);
+  const wb = trimBase(workbenchUrl) || base;
+  const bindings = [];
+  for (const p of Array.isArray(packs) ? packs : []) {
+    for (const b of p?.mcpBindings ?? []) {
+      if (/^(ciyuan|sub2api)/i.test(String(b?.server ?? ""))) bindings.push(b);
+    }
+  }
+  const links = [];
+  if (wb) links.push({ label: "打开词元工作台", href: wb, kind: "external" });
+  const commonAgent = baseAgent({ bindings });
+  const notes = [
+    "词元仍是独立服务：FACET 只按契约只读纳管，不把进程或数据并入 FACET。",
+    "只读观测面：账号、余额、Key、语音凭证等写动作请前往词元工作台。",
+  ];
+
+  if (!base) {
+    return {
+      id: "ciyuan",
+      order: 6,
+      name: "词元",
+      englishName: "Ciyuan",
+      role: "萬星生态的 AI 能力网关（模型、搜索、语音）：FACET 按契约只读纳管健康、账号池与用量，不夺其产权。",
+      status: "unconfigured",
+      summary: [
+        { key: "health", label: "健康", value: null, hint: "未配置 FACET_CIYUAN_URL" },
+        { key: "accounts", label: "账号池", value: null },
+        { key: "todayRequests", label: "今日请求", value: null },
+        { key: "todayCost", label: "今日实扣", value: null },
+      ],
+      agent: commonAgent,
+      human: { links, notes },
+      sources: [
+        { id: "health", label: "词元 /health", state: "unconfigured" },
+        { id: "admin_dashboard", label: "词元管理只读面", state: "skipped" },
+      ],
+      gaps: [
+        { code: "ciyuan_not_configured", message: "未配置 FACET_CIYUAN_URL；不展示伪造的词元健康或用量数据。" },
+        ...(bindings.length ? [] : [{ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.1 只读观测先行）。" }]),
+      ],
+      details: {
+        baseUrl: null,
+        workbenchUrl: wb || null,
+        health: null,
+        stats: null,
+        ops: null,
+        groups: [],
+        accounts: { items: [], total: 0 },
+        checkedAt: null,
+        readonly: true,
+      },
+    };
+  }
+
+  let snap = null;
+  let snapError = null;
+  try {
+    snap = snapshotFn ? await snapshotFn({ baseUrl: base }) : await readCiyuanSnapshot({ baseUrl: base, now });
+  } catch (err) {
+    snapError = errorText(err);
+  }
+  if (!snap) {
+    snap = {
+      reachable: false,
+      adminConfigured: false,
+      checkedAt: now().toISOString(),
+      health: { ok: false, status: 0, error: snapError || "snapshot failed" },
+      stats: null,
+      ops: null,
+      groups: [],
+      accounts: { items: [], total: 0 },
+      errors: { snapshot: snapError || "snapshot failed" },
+    };
+  }
+
+  const healthOk = snap.reachable === true;
+  const stats = pickStats(snap.stats);
+  const ops = pickOps(snap.ops);
+  const hasStats = Boolean(stats);
+  const errors = Object.entries(snap.errors ?? {}).filter(([, v]) => Boolean(v));
+  const status = !healthOk ? "unavailable" : hasStats ? "ok" : "degraded";
+
+  const summary = [
+    { key: "health", label: "健康", value: healthOk ? "在线" : "不可达", hint: healthOk ? null : snap.health?.error ?? "健康探针失败" },
+    {
+      key: "accounts",
+      label: "账号池",
+      value: stats?.normal_accounts ?? null,
+      hint: stats ? `共 ${stats.total_accounts ?? "—"} · 异常 ${stats.error_accounts ?? "—"}` : null,
+    },
+    { key: "users", label: "用户", value: stats?.total_users ?? null, hint: stats ? `今日活跃 ${stats.active_users ?? "—"}` : null },
+    {
+      key: "apiKeys",
+      label: "API Keys",
+      value: stats ? stats.active_api_keys : null,
+      hint: stats ? `共 ${stats.total_api_keys ?? "—"} 个` : null,
+    },
+    { key: "todayRequests", label: "今日请求", value: stats?.today_requests ?? null, hint: stats ? `累计 ${stats.total_requests ?? "—"}` : null },
+    { key: "todayCost", label: "今日实扣", value: money(stats?.today_actual_cost), hint: stats ? `累计 ${money(stats.total_actual_cost) ?? "—"}` : null },
+    { key: "healthScore", label: "运维健康分", value: ops?.healthScore ?? null, hint: ops ? `SLA ${(ops.sla ?? 0) * 100}%` : null },
+  ];
+
+  const sources = [
+    {
+      id: "health",
+      label: "词元 /health",
+      state: healthOk ? "ok" : "unavailable",
+      detail: healthOk ? `HTTP ${snap.health?.status ?? 200}` : snap.health?.error ?? "健康探针失败",
+    },
+    {
+      id: "admin_dashboard",
+      label: "词元管理只读面",
+      state: hasStats ? "ok" : snap.adminConfigured ? "unavailable" : "skipped",
+      detail: hasStats
+        ? "dashboard / ops / groups / accounts 只读投影"
+        : snap.errors?.admin ?? snap.errors?.stats ?? "管理读面不可用",
+    },
+  ];
+
+  const gaps = [];
+  if (!healthOk) {
+    gaps.push({ code: "ciyuan_unreachable", message: `词元健康探针失败：${snap.health?.error ?? "unreachable"}` });
+  } else if (!snap.adminConfigured) {
+    gaps.push({ code: "ciyuan_admin_not_configured", message: "词元在线，但 FACET 没有可用的词元管理读取凭据（credential boundary 未配置）；只展示健康状态。" });
+  } else if (!hasStats) {
+    gaps.push({ code: "ciyuan_admin_read_failed", message: `词元管理读面失败：${snap.errors?.stats ?? "dashboard stats unavailable"}` });
+  }
+  for (const [scope, msg] of errors) {
+    if (scope === "admin" || scope === "stats" || scope === "snapshot") continue;
+    gaps.push({ code: `ciyuan_${scope}_unavailable`, message: `词元 ${scope} 读面不可用：${msg}` });
+  }
+  if (!bindings.length) {
+    gaps.push({ code: "ciyuan_mcp_binding_absent", message: "尚无已安装 pack 绑定词元 MCP 工具（v0.1 只读观测先行）。" });
+  }
+
+  return {
+    id: "ciyuan",
+    order: 6,
+    name: "词元",
+    englishName: "Ciyuan",
+    role: "萬星生态的 AI 能力网关（模型、搜索、语音）：FACET 按契约只读纳管健康、账号池与用量，不夺其产权。",
+    status,
+    summary,
+    agent: commonAgent,
+    human: { links, notes },
+    sources,
+    gaps,
+    details: {
+      baseUrl: base,
+      workbenchUrl: wb || null,
+      health: { ok: healthOk, status: snap.health?.status ?? 0, error: snap.health?.error ?? null },
+      stats,
+      ops,
+      groups: Array.isArray(snap.groups) ? snap.groups : [],
+      accounts: {
+        total: Number(snap.accounts?.total ?? 0),
+        items: Array.isArray(snap.accounts?.items) ? snap.accounts.items.slice(0, 20) : [],
+      },
+      checkedAt: snap.checkedAt ?? null,
+      readonly: true,
+    },
+  };
+}

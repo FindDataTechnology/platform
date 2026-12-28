@@ -39,7 +39,7 @@ import {
 } from "../lib/pack-dashboard-spec.js";
 import { storeDir } from "../paths.js";
 
-export const BUILTIN_PACK_IDS = ["knowledge", "memory", "zhiyu"];
+export const BUILTIN_PACK_IDS = ["knowledge", "memory", "zhiyu", "ciyuan"];
 
 // Provenance values that mean "this row came from the image": `builtin` (image
 // bootstrap) and legacy `bundle` parents. Anything else is another path's row.

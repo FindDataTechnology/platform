@@ -1,6 +1,6 @@
 // ── 平台基础层观测台（facet-infra-observability）──────────────────────────────
 //
-// 六层：知库 / 永忆 / RBAC / MCP / Skills / Packs。核心不是再堆六个管理后台，
+// 七层：知库 / 永忆 / RBAC / MCP / Skills / Packs / 词元。核心不是再堆七个管理后台，
 // 而是让人类一次看清三件事：
 //   1. 每层现在是什么状态（可数事实 + 来源 + 缺口，未配置/空/读不到分开说）；
 //   2. Agent 实际看到/可调用什么（声明面、投影面、允许集）；
@@ -20,6 +20,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Coins,
   Copy,
   ExternalLink,
   FileJson,
@@ -262,6 +263,7 @@ const LAYER_ICONS: Record<string, LucideIcon> = {
   mcp: Plug,
   skills: Sparkles,
   packs: Package,
+  ciyuan: Coins,
 };
 
 function layerIcon(id: string): LucideIcon {
@@ -880,6 +882,154 @@ function MemorySection({ layer }: { layer: InfraLayer }) {
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+// ── 词元（Ciyuan）────────────────────────────────────────────────────────────
+
+interface CiyuanDetails {
+  baseUrl?: string | null;
+  workbenchUrl?: string | null;
+  health?: { ok: boolean; status: number; error?: string | null } | null;
+  stats?: Record<string, number | null> | null;
+  ops?: { healthScore?: number | null; sla?: number | null; errorRate?: number | null; requestCountTotal?: number | null } | null;
+  groups?: Array<{ id?: number | null; name?: string | null; platform?: string | null; status?: string | null; rateMultiplier?: number | null }>;
+  accounts?: {
+    total?: number;
+    items?: Array<{
+      id?: number | null;
+      name?: string | null;
+      platform?: string | null;
+      type?: string | null;
+      status?: string | null;
+      schedulable?: boolean | null;
+      priority?: number | null;
+    }>;
+  };
+  checkedAt?: string | null;
+  readonly?: boolean;
+}
+
+function CiyuanSection({ layer, onRefresh }: { layer: InfraLayer; onRefresh?: () => void }) {
+  const details = (layer.details ?? {}) as CiyuanDetails;
+  const baseUrl = details.baseUrl ?? "";
+  const groups = details.groups ?? [];
+  const accounts = details.accounts?.items ?? [];
+  const stats = details.stats ?? null;
+
+  if (!baseUrl) {
+    return (
+      <Card title={lt("词元只读观测")} subtitle={lt("FACET 第七层：只读纳管，写操作回词元工作台")}>
+        <EmptyHint>
+          {layer.status === "unconfigured"
+            ? lt("未配置词元地址：设置 FACET_CIYUAN_URL（本地可运行 sub2api/deploy/facet-local.sh up）后重新连接；这里不展示伪造的词元数据。")
+            : lt("词元读面未配置；右侧「来源与缺口」列出真实原因。")}
+        </EmptyHint>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4" data-testid="infra-ciyuan-body">
+      <Card
+        title={lt("词元只读观测")}
+        subtitle={
+          details.readonly
+            ? ltFmt("只读纳管 · {{0}} · {{1}}", [baseUrl, formatWhen(details.checkedAt)])
+            : ltFmt("词元服务 · {{0}} · {{1}}", [baseUrl, formatWhen(details.checkedAt)])
+        }
+        right={
+          onRefresh ? (
+            <button
+              type="button"
+              data-testid="infra-ciyuan-refresh"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:border-primary/50 hover:text-primary"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> {lt("刷新")}
+            </button>
+          ) : undefined
+        }
+      >
+        {!stats ? (
+          <EmptyHint>
+            {details.health?.ok
+              ? lt("词元健康可达，但管理只读面不可用（未配置读取凭据或管理读面报错）；本页不编造账号、用量或余额。")
+              : lt("词元当前不可达；右侧「来源与缺口」列出真实原因。")}
+          </EmptyHint>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <Chip tone="green">{lt("只读")}</Chip>
+              <span>{lt("词元独立进程；FACET 不复制计费/用量真源，不在此修改账号或 Key。")}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm" data-testid="infra-ciyuan-accounts">
+                <thead className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border">
+                    <th className="py-2 pr-3 font-medium">{lt("账号")}</th>
+                    <th className="py-2 pr-3 font-medium">{lt("平台")}</th>
+                    <th className="py-2 pr-3 font-medium">{lt("状态")}</th>
+                    <th className="py-2 pr-3 font-medium">{lt("可调度")}</th>
+                    <th className="py-2 font-medium">{lt("优先级")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accounts.slice(0, 20).map((a) => (
+                    <tr key={`${a.id ?? a.name}`} className="border-b border-border/50 last:border-0">
+                      <td className="max-w-[260px] py-2 pr-3">
+                        <div className="truncate font-medium">{a.name || `#${a.id ?? "—"}`}</div>
+                        <div className="truncate font-mono text-[11px] text-muted-foreground">{a.type || "—"}</div>
+                      </td>
+                      <td className="py-2 pr-3">{a.platform || "—"}</td>
+                      <td className="py-2 pr-3">
+                        <Chip tone={a.status === "active" ? "green" : a.status === "error" ? "red" : "neutral"}>{a.status || "—"}</Chip>
+                      </td>
+                      <td className="py-2 pr-3">{a.schedulable === true ? lt("是") : a.schedulable === false ? lt("否") : "—"}</td>
+                      <td className="py-2 pr-3 tabular-nums">{a.priority ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {accounts.length === 0 && <EmptyHint>{lt("词元在线，但当前没有可读的账号池记录。")}</EmptyHint>}
+            {Number(details.accounts?.total ?? 0) > accounts.length && (
+              <div className="text-xs text-muted-foreground">{ltFmt("共 {{0}} 个账号，仅显示前 {{1}} 个；完整列表请前往词元工作台。", [details.accounts?.total ?? 0, accounts.length])}</div>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card title={ltFmt("分组（{{0}}）", [groups.length])} subtitle={lt("仅展示名称、平台、状态与倍率；不在此修改配置。")}>
+          {groups.length === 0 ? (
+            <EmptyHint>{lt("当前没有可读的分组（或管理读面不可用）。")}</EmptyHint>
+          ) : (
+            <div className="space-y-2" data-testid="infra-ciyuan-groups">
+              {groups.slice(0, 12).map((g) => (
+                <div key={`${g.id ?? g.name}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-background px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{g.name || `#${g.id ?? "—"}`}</div>
+                    <div className="text-[11px] text-muted-foreground">{g.platform || "—"} · ×{g.rateMultiplier ?? "—"}</div>
+                  </div>
+                  <Chip tone={g.status === "active" ? "green" : "neutral"}>{g.status || "—"}</Chip>
+                </div>
+              ))}
+              {groups.length > 12 && <div className="text-xs text-muted-foreground">{ltFmt("仅显示前 12 个，共 {{0}} 个。", [groups.length])}</div>}
+            </div>
+          )}
+        </Card>
+
+        <Card title={lt("治理边界")} subtitle={lt("与架构口径对齐：词元保持独立服务")}>
+          <ul className="space-y-2 text-sm leading-relaxed text-muted-foreground">
+            <li>{lt("• 词元是独立服务，FACET 只按契约只读纳管，不把进程与数据并入 FACET。")}</li>
+            <li>{lt("• 账号、余额、Key、语音凭证等写动作仍在词元工作台完成。")}</li>
+            <li>{lt("• 词元计量与账单真源仍在词元内部；本层不维护第二套计费数据。")}</li>
+            <li>{lt("• v0.1 仅只读观测；词元 MCP 管理工具在下一里程碑绑定。")}</li>
+          </ul>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -2691,7 +2841,7 @@ export function InfraView({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = 
       }
     : null;
   const modeTabs: { id: InfraMode; label: string; hint: string; icon: LucideIcon; count: string }[] = [
-    { id: "layers", label: lt("基础层"), hint: lt("六层供给面：健康 / 来源 / 缺口"), count: ltFmt("{{0}} 层", [overview?.layers.length ?? 6]), icon: Layers },
+    { id: "layers", label: lt("基础层"), hint: lt("七层供给面：健康 / 来源 / 缺口"), count: ltFmt("{{0}} 层", [overview?.layers.length ?? 7]), icon: Layers },
     {
       id: "capabilities",
       label: lt("能力目录"),
@@ -2717,7 +2867,7 @@ export function InfraView({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = 
               <h1 className="text-[22px] font-semibold leading-tight tracking-tight">{lt("平台基础层观测台")}</h1>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {lt("六层供给、能力注册表与 Agent 装配面共用同一份快照；你在这里看到的，就是 Agent 读")}{" "}
+              {lt("七层供给、能力注册表与 Agent 装配面共用同一份快照；你在这里看到的，就是 Agent 读")}{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">/api/infra/overview</code> {lt("得到的。")}
             </p>
           </div>
@@ -2772,7 +2922,7 @@ export function InfraView({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = 
           </Card>
         ) : !overview ? (
           <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-12 text-sm text-muted-foreground" data-testid="infra-loading">
-            <Loader2 className="h-4 w-4 animate-spin" /> {lt("正在读取六层基础层快照…")}
+            <Loader2 className="h-4 w-4 animate-spin" /> {lt("正在读取七层基础层快照…")}
           </div>
         ) : (
           <>
@@ -2852,7 +3002,7 @@ export function InfraView({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = 
 
             {mode === "layers" && (
               <>
-                <div className="sticky top-[43px] z-10 grid grid-cols-2 gap-1 rounded-xl border border-border bg-background/95 p-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/90 sm:grid-cols-3 xl:grid-cols-6" data-testid="infra-layer-rail">
+                <div className="sticky top-[43px] z-10 grid grid-cols-2 gap-1 rounded-xl border border-border bg-background/95 p-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/90 sm:grid-cols-3 xl:grid-cols-7" data-testid="infra-layer-rail">
                   {overview.layers.map((layer) => {
                     const Icon = layerIcon(layer.id);
                     const first = layer.summary?.[0];
@@ -2924,6 +3074,7 @@ export function InfraView({ fetchImpl = fetch }: { fetchImpl?: typeof fetch } = 
                         {activeLayer.id === "memory" && <MemorySection layer={activeLayer} />}
                         {activeLayer.id === "rbac" && <RbacSection layer={activeLayer} />}
                         {activeLayer.id === "mcp" && <McpSection layer={activeLayer} />}
+                        {activeLayer.id === "ciyuan" && <CiyuanSection layer={activeLayer} onRefresh={() => void load()} />}
                         {activeLayer.id === "skills" && <SkillsSection layer={activeLayer} />}
                         {activeLayer.id === "packs" && (
                           <PacksSection

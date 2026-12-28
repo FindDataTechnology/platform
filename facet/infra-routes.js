@@ -1,6 +1,6 @@
 // ── Facet 基础层观测面（facet-infra-observability）────────────────────────────
 //
-// 六个平台基础层：知库（knowledge）、永忆（memory）、RBAC、MCP、Skills、Packs。
+// 七个平台基础层：知库（knowledge）、永忆（memory）、RBAC、MCP、Skills、Packs、词元（ciyuan）。
 // 一个原则：**同一份快照，两个读者**。人在这里看到的状态、计数、Agent 生效面与
 // 缺口，和 Agent 读 `/api/infra/overview`（JSON / Markdown）得到的是同一个对象，
 // 不维护两套口径，也不拿猜测补不可观测项。
@@ -30,10 +30,21 @@ import { mcpToolsForPrincipal, projectViews } from "../lib/rbac-projection.js";
 import { BUILTIN_DASHBOARDS } from "./dashboard-catalog.js";
 import { buildCapabilityRegistry, normalizeInstalledPacks } from "./capability-registry.js";
 import { buildCloudRemoteProvider, cloudProviderConfig, probeCloudHealth } from "./cloud-provider.js";
+import { buildCiyuanLayer } from "./ciyuan-observability.js";
 
 export { normalizeInstalledPacks };
 
-export const INFRA_LAYER_IDS = ["knowledge", "memory", "rbac", "mcp", "skills", "packs"];
+export const INFRA_LAYER_IDS = ["knowledge", "memory", "rbac", "mcp", "skills", "packs", "ciyuan"];
+
+// Pack 看板跑在 `sandbox allow-scripts`（opaque origin）里，读取同机只读快照需要
+// 类似 /api/steward-duty/overview 的无凭据 CORS 许可；认证仍由 resolveUser 把守，
+// 不携带/不信任跨源凭据。
+const CIYUAN_SUMMARY_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, accept",
+  "Access-Control-Allow-Credentials": "false",
+};
 
 const KNOWLEDGE_TOOLS = [
   {
@@ -1115,6 +1126,8 @@ export async function buildInfraOverview(deps = {}) {
     installedPacksFn = null,
     knowledgeBase = "",
     memoryBase = "",
+    ciyuanBase = "",
+    ciyuanSnapshotFn = null,
     platformBase = "",
     tokenSecret = "",
     acpAgentId = "acp-chat",
@@ -1167,10 +1180,12 @@ export async function buildInfraOverview(deps = {}) {
 
   const kBase = trimBase(knowledgeBase || env.FACET_KNOWLEDGE_URL || platformBase || env.PLATFORM_INTERNAL_URL);
   const mBase = trimBase(memoryBase || env.FACET_MEMORY_URL || platformBase || env.PLATFORM_INTERNAL_URL);
+  const cBase = trimBase(ciyuanBase || env.FACET_CIYUAN_URL);
   const pBase = trimBase(platformBase || env.PLATFORM_INTERNAL_URL);
   const workspace = trimBase(platformWorkspace || env.FACET_PLATFORM_WORKSPACE || DEFAULT_PLATFORM_WORKSPACE);
   const knowledgeWorkbenchUrl = trimBase(env.FACET_KNOWLEDGE_WORKBENCH_URL);
   const memoryWorkbenchUrl = trimBase(env.FACET_MEMORY_WORKBENCH_URL);
+  const ciyuanWorkbenchUrl = trimBase(env.FACET_CIYUAN_WORKBENCH_URL);
 
   // 平台扩展技能面：只有拿到 token 才尝试（避免把 401 当成「技能为空」）。
   let platformSkills = null;
@@ -1194,7 +1209,7 @@ export async function buildInfraOverview(deps = {}) {
     }
   }
 
-  const [knowledge, memory, rbac] = await Promise.all([
+  const [knowledge, memory, rbac, ciyuan] = await Promise.all([
     buildKnowledgeLayer({
       viewer,
       packs,
@@ -1238,6 +1253,28 @@ export async function buildInfraOverview(deps = {}) {
       details: { entries: [], promotions: [], searchable: false },
     })),
     buildRbacLayer({ viewer, rbacStore, acpAgentId }),
+    buildCiyuanLayer({
+      viewer,
+      packs,
+      baseUrl: cBase,
+      workbenchUrl: ciyuanWorkbenchUrl,
+      workspaceUrl: workspace,
+      snapshotFn: ciyuanSnapshotFn,
+      now,
+    }).catch((err) => ({
+      id: "ciyuan",
+      order: 6,
+      name: "词元",
+      englishName: "Ciyuan",
+      role: "萬星生态的 AI 能力网关（模型、搜索、语音）。",
+      status: "unavailable",
+      summary: [],
+      agent: { headline: "词元观测构建失败", tools: [], scopes: [], rows: [], notes: [] },
+      human: { links: [], notes: [] },
+      sources: [{ id: "ciyuan_health", label: "词元 HTTP 面", state: "unavailable", detail: errorText(err) }],
+      gaps: [{ code: "ciyuan_build_failed", message: errorText(err) }],
+      details: { baseUrl: cBase || null, workbenchUrl: ciyuanWorkbenchUrl || null, health: null, stats: null, ops: null, groups: [], accounts: { items: [], total: 0 }, checkedAt: null, readonly: true },
+    })),
   ]);
 
   const mcp = buildMcpLayer({ viewer, entries: mcpEntries, packs, report: mcpReport });
@@ -1254,7 +1291,7 @@ export async function buildInfraOverview(deps = {}) {
   const packsLayer = buildPacksLayer({ packs, store: storeMeta });
   if (packsError) packsLayer.gaps.push({ code: "installed_packs_read_failed", message: `读取已安装 pack 失败：${packsError}` });
 
-  const layers = [knowledge, memory, rbac, mcp, skills, packsLayer].sort((a, b) => a.order - b.order);
+  const layers = [knowledge, memory, rbac, mcp, skills, packsLayer, ciyuan].sort((a, b) => a.order - b.order);
   const countStatus = (s) => layers.filter((l) => l.status === s).length;
   const generatedAt = now().toISOString();
   const visibleServers = mcp.details?.servers ?? [];
@@ -1274,10 +1311,15 @@ export async function buildInfraOverview(deps = {}) {
   }
   const cloudProvider = buildCloudRemoteProvider({ env, probeResult: cloudProbeResult });
 
+  const workbenchUrls = {};
+  if (knowledgeWorkbenchUrl) workbenchUrls.knowledge = knowledgeWorkbenchUrl;
+  if (memoryWorkbenchUrl) workbenchUrls.memory = memoryWorkbenchUrl;
+  if (ciyuanWorkbenchUrl) workbenchUrls.ciyuan = ciyuanWorkbenchUrl;
   const capabilities = buildCapabilityRegistry({
     packs,
     builtins: BUILTIN_DASHBOARDS,
     workspaceUrl: workspace,
+    workbenchUrls,
     rbacLayer: rbac,
     remoteProviders: [cloudProvider],
   });
@@ -1448,6 +1490,11 @@ export function buildInfraMarkdown(overview) {
       for (const p of d.policies) lines.push(`- ${p.id} · ${p.principal?.kind}:${p.principal?.id} · ${p.effect} ${p.mode} · ${p.resource} [${(p.actions ?? []).join(", ")}]`);
       lines.push("");
     }
+    if (layer.id === "ciyuan" && d.accounts?.items?.length) {
+      lines.push("### Ciyuan accounts (up to 20)");
+      for (const a of d.accounts.items.slice(0, 20)) lines.push(`- ${a.id ?? "—"} · ${a.name ?? "—"} · platform=${a.platform ?? "—"} · status=${a.status ?? "—"} · schedulable=${a.schedulable ?? "—"}`);
+      lines.push("");
+    }
     if (layer.id === "mcp" && d.servers?.length) {
       lines.push("### Servers (up to 60)");
       for (const srv of d.servers.slice(0, 60)) {
@@ -1487,6 +1534,8 @@ export function registerInfraRoutes(app, deps = {}) {
     platformTokenSecret = process.env.MP_TOKEN_SECRET || "",
     knowledgeBase = "",
     memoryBase = "",
+    ciyuanBase = "",
+    ciyuanSnapshotFn = null,
     platformBase = process.env.PLATFORM_INTERNAL_URL || "",
     platformWorkspace = process.env.FACET_PLATFORM_WORKSPACE || DEFAULT_PLATFORM_WORKSPACE,
     env = process.env,
@@ -1519,6 +1568,8 @@ export function registerInfraRoutes(app, deps = {}) {
         tokenSecret: platformTokenSecret,
         knowledgeBase,
         memoryBase,
+        ciyuanBase,
+        ciyuanSnapshotFn,
         platformBase,
         platformWorkspace,
         env,
@@ -1552,6 +1603,8 @@ export function registerInfraRoutes(app, deps = {}) {
         tokenSecret: platformTokenSecret,
         knowledgeBase,
         memoryBase,
+        ciyuanBase,
+        ciyuanSnapshotFn,
         platformBase,
         platformWorkspace,
         env,
@@ -1563,6 +1616,41 @@ export function registerInfraRoutes(app, deps = {}) {
       res.type("text/markdown; charset=utf-8").send(buildInfraMarkdown(overview));
     } catch (err) {
       res.status(500).json({ ok: false, error: errorText(err), code: "infra_overview_failed" });
+    }
+  });
+
+  // 词元只读快照：与 #/infra 第七层共用同一个 buildCiyuanLayer，不另造口径。
+  app.options("/api/infra/ciyuan/summary", (_req, res) => {
+    for (const [k, v] of Object.entries(CIYUAN_SUMMARY_CORS)) res.setHeader(k, v);
+    res.sendStatus(204);
+  });
+
+  app.get("/api/infra/ciyuan/summary", async (req, res) => {
+    for (const [k, v] of Object.entries(CIYUAN_SUMMARY_CORS)) res.setHeader(k, v);
+    const user = requireUser(req, res);
+    if (!user) return;
+    try {
+      let packs = [];
+      try {
+        const raw = typeof installedPacksFn === "function"
+          ? await installedPacksFn()
+          : (typeof dbImpl.listInstalledPacks === "function" ? dbImpl.listInstalledPacks() : []);
+        packs = normalizeInstalledPacks(Array.isArray(raw) ? raw : raw?.packs ?? []);
+      } catch { /* 绑定读不到不阻断只读快照 */ }
+      const workspace = trimBase(platformWorkspace || env.FACET_PLATFORM_WORKSPACE || DEFAULT_PLATFORM_WORKSPACE);
+      const layer = await buildCiyuanLayer({
+        viewer: user,
+        packs,
+        baseUrl: trimBase(ciyuanBase || env.FACET_CIYUAN_URL),
+        workbenchUrl: trimBase(env.FACET_CIYUAN_WORKBENCH_URL),
+        workspaceUrl: workspace,
+        snapshotFn: ciyuanSnapshotFn,
+        now,
+      });
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ ok: true, generatedAt: now().toISOString(), layer });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: errorText(err), code: "ciyuan_summary_failed" });
     }
   });
 

@@ -39,7 +39,9 @@ const { resolveForUser } = await import("../server/layout.js");
 await db.initDb();
 console.log = quietLog;
 
-const BUILTIN_IDS = ["knowledge", "memory", "zhiyu"];
+const BUILTIN_IDS = ["knowledge", "memory", "zhiyu", "ciyuan"];
+// 词元 pack 是基础层观测/看板包，不声明 nav 入口；其余内置包仍是导航入口包。
+const NAV_IDS = ["knowledge", "memory", "zhiyu"];
 
 /** 把 worktree 真 packs 目录里的 manifest 只读复制到一次性 app 目录（绝不写回真目录）。 */
 function seedAppDir() {
@@ -79,9 +81,9 @@ function seedRowManifest(packId, manifest) {
 
 seedAppDir();
 
-test("① 首次自举：三个内置包落库，nav/declared 含 knowledge/memory/zhiyu", () => {
+test("① 首次自举：四个内置包落库，nav/declared 含 knowledge/memory/zhiyu", () => {
   const out = refreshBuiltinPacks({ db, appDir: APP_DIR, log: () => {} });
-  assert.deepEqual(out.installed.sort(), BUILTIN_IDS);
+  assert.deepEqual(out.installed.sort(), [...BUILTIN_IDS].sort());
   assert.deepEqual(out.refreshed, []);
   for (const packId of BUILTIN_IDS) {
     const row = db.getInstalledPack(packId);
@@ -89,7 +91,7 @@ test("① 首次自举：三个内置包落库，nav/declared 含 knowledge/memo
     assert.equal(row.source, "builtin");
     assert.deepEqual(row.manifest.surfaces, readTmpManifest(packId).surfaces);
   }
-  for (const slug of BUILTIN_IDS) {
+  for (const slug of NAV_IDS) {
     assert.ok(navSlugs().includes(slug), `nav 应含 ${slug}，实际 ${JSON.stringify(navSlugs())}`);
     assert.ok(declaredSlugs().includes(slug), `declared 应含 ${slug}，实际 ${JSON.stringify(declaredSlugs())}`);
   }

@@ -209,6 +209,7 @@ export const PLATFORM_LAYER_PROVIDERS = Object.freeze([
   Object.freeze({ layerId: "mcp", name: "MCP", englishName: "MCP Servers" }),
   Object.freeze({ layerId: "skills", name: "Skills", englishName: "Skills" }),
   Object.freeze({ layerId: "packs", name: "Packs", englishName: "Agent Packs" }),
+  Object.freeze({ layerId: "ciyuan", name: "词元", englishName: "Ciyuan" }),
 ]);
 
 const DEFAULT_WORKSPACE = "https://platform.finddatatech.cloud";
@@ -382,6 +383,25 @@ export function platformProviderDeclarations({
           openMode: "same-tab",
         },
       ],
+      toolkits: [],
+    },
+    {
+      id: "layer:ciyuan",
+      kind: "layer",
+      layerId: "ciyuan",
+      name: "词元",
+      englishName: "Ciyuan",
+      dashboards: [
+        {
+          id: "ciyuan-workbench",
+          title: "词元工作台",
+          description: "萬星词元控制台：账号池、API Key、用量与语音凭证",
+          href: workbenchHref("ciyuan", `${ws}/ciyuan`),
+          kind: "external",
+          openMode: "new-tab",
+        },
+      ],
+      // v0.1 只读观测面：词元 MCP 工具尚未注册为 FACET 供给，绝不虚报工具面。
       toolkits: [],
     },
   ];

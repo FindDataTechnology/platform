@@ -22,8 +22,10 @@ export function platformWorkbenchUrlOverrides(env = process.env) {
   const overrides = {};
   const knowledge = String(env?.FACET_KNOWLEDGE_WORKBENCH_URL || "").trim();
   const memory = String(env?.FACET_MEMORY_WORKBENCH_URL || "").trim();
+  const ciyuan = String(env?.FACET_CIYUAN_WORKBENCH_URL || "").trim();
   if (knowledge) overrides.knowledge = knowledge;
   if (memory) overrides.memory = memory;
+  if (ciyuan) overrides.ciyuan = ciyuan;
   return overrides;
 }
 

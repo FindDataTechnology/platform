@@ -149,7 +149,7 @@ test("buildPacksLayer distinguishes store_not_ready from empty installs", () => 
   assert.ok(empty.gaps.some((g) => g.code === "no_installed_packs"));
 });
 
-test("buildInfraOverview aggregates six layers and Markdown exports the same snapshot", async () => {
+test("buildInfraOverview aggregates seven layers and Markdown exports the same snapshot", async () => {
   const overview = await buildInfraOverview({
     viewer,
     rbacStore: {
@@ -181,8 +181,8 @@ test("buildInfraOverview aggregates six layers and Markdown exports the same sna
   });
 
   assert.equal(overview.ok, true);
-  assert.equal(overview.layers.length, 6);
-  assert.deepEqual(overview.layers.map((l) => l.id), ["knowledge", "memory", "rbac", "mcp", "skills", "packs"]);
+  assert.equal(overview.layers.length, 7);
+  assert.deepEqual(overview.layers.map((l) => l.id), ["knowledge", "memory", "rbac", "mcp", "skills", "packs", "ciyuan"]);
   assert.equal(overview.layers.find((l) => l.id === "knowledge").status, "unconfigured");
   assert.equal(overview.layers.find((l) => l.id === "memory").status, "unconfigured");
   assert.equal(
@@ -196,7 +196,8 @@ test("buildInfraOverview aggregates six layers and Markdown exports the same sna
   assert.equal(overview.layers.find((l) => l.id === "rbac").status, "ok");
   assert.equal(overview.layers.find((l) => l.id === "mcp").status, "ok");
   assert.equal(overview.layers.find((l) => l.id === "packs").status, "ok");
-  assert.equal(overview.summary.unconfigured, 2);
+  assert.equal(overview.layers.find((l) => l.id === "ciyuan").status, "unconfigured");
+  assert.equal(overview.summary.unconfigured, 3);
   assert.equal(overview.summary.agent.mcpServers, 1);
   assert.equal(overview.summary.agent.skills, 1);
   assert.equal(overview.summary.agent.packs, 1);
@@ -207,6 +208,7 @@ test("buildInfraOverview aggregates six layers and Markdown exports the same sna
   assert.match(md, /^# Facet Infrastructure Snapshot/);
   assert.match(md, /## 知库 \(Knowledge\) — unconfigured/);
   assert.match(md, /## Packs \(Agent Packs\) — ok/);
+  assert.match(md, /## 词元 \(Ciyuan\) — unconfigured/);
   assert.match(md, /Agent-visible summary/);
   assert.match(md, /Binding 主理人团队 → fd-memory: allowTools \[memory_query, memory_read_page\]/);
   assert.match(md, /2026-12-25T08:00:00.000Z/);
