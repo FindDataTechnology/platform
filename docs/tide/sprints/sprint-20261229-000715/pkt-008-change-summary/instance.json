@@ -1,0 +1,143 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "mode": {
+    "id": "fast-sprint",
+    "stage": "land"
+  },
+  "blocks": {
+    "summary": "补齐 service-desk 故事 us-sd-ticket-ownership 的证据载体：新增可执行场景探针（真实临时 SQLite 文件 + 真实 express 路由 + 回环 HTTP）覆盖 A1 转工单指派/负责人收件箱与 A2 结单结论/操作者记录，新增 story-evidence change 并双侧登记到蓝图 links.changes（status 保持 ready）；探针 A1/A2、既有 39 条 facet 线程单测与 openspec/蓝图 strict 校验全部通过，实时缺口扫描不再报该故事缺口。",
+    "changes": [
+      {
+        "area": "scripts/test-service-desk-ticket-ownership.mjs",
+        "description": "新增参数化场景探针（--story us-sd-ticket-ownership --scenario A1|A2 或 --all；lane-skip 注释避免单元分片误收集）。每条场景用真实临时 SQLite 文件（显式 PLATFORM_ALLOW_SQLITE_TESTS 测试夹具开关，不连线上 PG）、真实 registerTaskThreadRoutes express 路由与回环 HTTP：A1 断言转工单/指派 200、ticket status=assigned/assignee/assignedBy/ticketId=sd_*、线程 owner 同步、ticket_assigned 系统消息、负责人 open 收件箱可见而他人不可见、改派保留 ticketId、重开 SQLite 文件仍在，以及空会话 409/缺负责人 400；A2 断言空结论 400、空操作者 400、无工单 404 且工单保持 assigned、无 ticket_closed 消息，结单后 conclusion/closedBy/closedAt 与唯一一条 ticket_closed 系统消息、open 收件箱消失而全量与 status=closed 保留、重复结单幂等、重开 SQLite 文件记录仍在。"
+      },
+      {
+        "area": "openspec/changes/service-desk-ticket-ownership-evidence/",
+        "description": "新建 story-evidence change：.openspec.yaml（schema: spec-driven、created: 2026-12-29）、proposal.md（frontmatter stories: [us-sd-ticket-ownership] + ## Stories 段，说明缺口/改动/判据口径/非目标）、acceptance.yaml（2 条 command-succeeds 声明 us-sd-ticket-ownership.A1 与 .A2）、tasks.md、tasks.yaml（review_verify: combined；implement 卡 + verify 卡）、specs/service-desk-ticket-ownership-evidence/spec.md（2 条 ADDED Requirement 与对应 Scenario）。"
+      },
+      {
+        "area": "product-blueprints/service-desk.yaml",
+        "description": "为 us-sd-ticket-ownership 追加 links.changes: [service-desk-ticket-ownership-evidence] 完成双侧登记；version 2→3、updated 更新为 2026-12-29 并在 history 追记 v3 说明。故事 status 保持 ready，未改故事正文、角色与 Given/When/Then 场景。"
+      },
+      {
+        "area": "facet/task-threads.js；facet/task-thread-routes.js；facet/task-threads.test.mjs；facet/task-thread-routes.test.mjs（既有实现与测试，本次未改）",
+        "description": "对照 A1/A2 复核既有实现：assignTicket/closeTicket/listThreads 与 ticket/assign、ticket/close、/api/tide/threads 路由行为与蓝图场景一致；39 条既有单测基线复跑全绿，因此本次无需改产品代码，只补齐可执行场景探针与 change 载体。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-service-desk-ticket-ownership.mjs --story us-sd-ticket-ownership --scenario A1",
+        "result": "pass us-sd-ticket-ownership.A1: sd_1 指派给 agent@servicedesk → 改派 agent2@servicedesk（同 ticketId，重开 SQLite 仍在负责人 open 收件箱）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-service-desk-ticket-ownership.mjs --story us-sd-ticket-ownership --scenario A2",
+        "result": "pass us-sd-ticket-ownership.A2: sd_1 结单记录 conclusion+closedBy=agent@servicedesk（空结论/空操作者被拒，重开 SQLite 仍在）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-service-desk-ticket-ownership.mjs --all",
+        "result": "A1 与 A2 两条均 pass；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/task-threads.test.mjs facet/task-thread-routes.test.mjs",
+        "result": "tests 39 / pass 39 / fail 0 / cancelled 0 / skipped 0；exit 0（含 A1 转工单指派、A2 结单结论与操作者、schema 迁移用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs service-desk-ticket-ownership-evidence",
+        "result": "service-desk-ticket-ownership-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate service-desk-ticket-ownership-evidence --strict",
+        "result": "Change 'service-desk-ticket-ownership-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs product-blueprints/service-desk.yaml --strict",
+        "result": "product-blueprints/service-desk.yaml: OK — 2 story(ies), version 3；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "npx --no-install biome check scripts/test-service-desk-ticket-ownership.mjs",
+        "result": "Checked 1 file in 106ms. No fixes applied; exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误；exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针使用临时 SQLite 文件（经 PLATFORM_ALLOW_SQLITE_TESTS=1 显式测试夹具开关）与回环 HTTP，不连接线上 PG 或生产实例；它验证的是仓库实现的真实装配行为，不声称线上服务实测。",
+      "故事 us-sd-ticket-ownership 保持 status=ready，需本 change 经 Tide 卡片门禁通过并归档后由 story-verdict 按证据结算 verified，本包不手改故事状态。",
+      "工作树 node_modules 是指向主仓共享依赖的符号链接（.gitignore 已忽略），仅用于运行测试与校验脚本，不随变更入库。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍为基线既有的 10 处违反而 exit 1（facet-bench-observation-*、zhiyantai-internal、mobile-cloud-dev 等既有 change）；输出中无 service-desk/us-sd-/ticket-ownership 命中，本包未新增违反。",
+      "fd-memory 写入与 A2A 上报工具在本会话未挂载，未伪造调用；最终结果以本工作树产物与 SPRINT_RESULT 标记为准。"
+    ],
+    "followUps": [
+      "让 service-desk-ticket-ownership-evidence 走 Tide 卡片门禁（tasks.yaml 已声明 implement/verify 两张卡），通过后执行 openspec archive service-desk-ticket-ownership-evidence --yes 归档并结算故事 verdict。",
+      "同蓝图另一条 ready 故事 us-sd-seamless-handoff 仍未挂 change，实时扫描仍报其缺口，可由后续工作包按同模式补齐场景探针与证据载体。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "scenario-probe",
+      "path": "../../../../../scripts/test-service-desk-ticket-ownership.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/service-desk-ticket-ownership-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/service-desk-ticket-ownership-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/service-desk-ticket-ownership-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/service-desk-ticket-ownership-evidence/specs/service-desk-ticket-ownership-evidence/spec.md"
+    },
+    {
+      "id": "thread-store",
+      "path": "../../../../../facet/task-threads.js"
+    },
+    {
+      "id": "thread-routes",
+      "path": "../../../../../facet/task-thread-routes.js"
+    },
+    {
+      "id": "service-desk-blueprint",
+      "path": "../../../../../product-blueprints/service-desk.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 收尾取证：新增 service-desk-ticket-ownership 场景探针与 story-evidence change，双侧登记蓝图 links.changes；补全 blocks 并置为 review"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# service-desk us-sd-ticket-ownership 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-sd-ticket-ownership
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-service-desk-ticket-ownership.mjs --story us-sd-ticket-ownership --scenario A1
+    expect: "pass"
+  - story: us-sd-ticket-ownership
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-service-desk-ticket-ownership.mjs --story us-sd-ticket-ownership --scenario A2
+    expect: "pass"
