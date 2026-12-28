@@ -4985,7 +4985,14 @@
       "stopped": "Detenida",
       "stoppedWithReason": "Detenida ({{reason}})",
       "stopReasonDefault": "Detenida por el propietario desde el panel",
-      "noMatch": "Ninguna ejecución de este puesto en esta página"
+      "noMatch": "Ninguna ejecución de este puesto en esta página",
+      "recordsEmpty": "Aún no hay registros de ejecución — las celdas, turnos y uso aparecerán aquí cuando el equipo se ejecute",
+      "recordsCells": "Celdas de ejecución",
+      "recordsNoCells": "Ninguna celda de ejecución asociada",
+      "recordsUsage": "Uso por rol",
+      "recordsUnpriced": "{{count}} sin precio",
+      "recordsUnpricedTurn": "sin precio",
+      "recordsPartial": "liquidación parcial"
     },
     "inspector": {
       "roleTitle": "Rol",

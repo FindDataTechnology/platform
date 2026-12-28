@@ -4985,7 +4985,14 @@
       "stopped": "已停止",
       "stoppedWithReason": "已停止（{{reason}}）",
       "stopReasonDefault": "主人从驾驶舱停止",
-      "noMatch": "本页无该岗位的 run"
+      "noMatch": "本页无该岗位的 run",
+      "recordsEmpty": "还没有运行记录——团队值守产生回合后，cells、turns 与 usage 在此汇总",
+      "recordsCells": "工作面 cells",
+      "recordsNoCells": "尚未关联任何执行 cell",
+      "recordsUsage": "按角色用量",
+      "recordsUnpriced": "{{count}} 条未计价",
+      "recordsUnpricedTurn": "未计价",
+      "recordsPartial": "结算未完整"
     },
     "inspector": {
       "roleTitle": "角色",

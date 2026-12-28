@@ -67,6 +67,7 @@ import { harnessReadFace } from "../cron-runner.js";
 import { publicError, redactDetail } from "../../lib/error-redaction.js";
 import { validateFleetDraft, applyFleetDraft } from "../fleet-architect.js";
 import { buildConsoleViewModel } from "../console-blocks/index.js";
+import { buildFleetRunRecords } from "../../lib/fleet-run-records.js";
 import { surfaceCandidateStore } from "../surface-candidates.js";
 import { splitToolTarget } from "../tool-turn.js";
 import { assertPromptPlaceholders } from "../prompt-placeholders.js";
@@ -1663,6 +1664,56 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
       });
     } catch (err) {
       console.error("[fleets] fleet turns error:", err.message);
+      res.status(500).json(publicError(err));
+    }
+  });
+
+  // ── Run records read face (yizuo us-yz-runs-and-usage-visible) ─────────────
+  //
+  // One place for "what did this team do, what did it spend": cells (execution
+  // cells from the turn claims), turns (chronological), and usage (totals +
+  // chronological timeline + per-role settlement slice). An empty workspace is
+  // an explicit empty state — never fabricated zeros. Read scope matches the
+  // rest of the fleet read faces (owner / admin / operator / viewer).
+  router.get("/:id/run-records", (req, res) => {
+    try {
+      const owned = requireWorkspaceReader(req, res);
+      if (!owned) return;
+      const db = getFleetDatabase();
+      const requested = Number(req.query.limit);
+      const limit = Math.min(
+        Math.max(Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 1000, 1),
+        2000,
+      );
+      const rows = db.listFleetTurnsChronological(owned.fleet.id, { limit: limit + 1 });
+      const truncated = rows.length > limit;
+      const turns = truncated ? rows.slice(0, limit) : rows;
+      // Claims: the existing per-run reader, one query per distinct run on the
+      // page. A claim-table hiccup leaves cells "unavailable", never guessed.
+      let claims = null;
+      if (ctx?.turnClaims && typeof ctx.turnClaims.listByRun === "function") {
+        try {
+          claims = [];
+          for (const runId of new Set(turns.map((t) => t.runId).filter(Boolean))) {
+            claims.push(...(ctx.turnClaims.listByRun(runId) ?? []));
+          }
+        } catch {
+          claims = null;
+        }
+      }
+      res.json({
+        ...buildFleetRunRecords({
+          fleet: owned.fleet,
+          turns,
+          claims,
+          members: db.listMembers(owned.fleet.id),
+          now: Date.now(),
+          truncated,
+        }),
+        ...archivedNoticeFields(owned.fleet),
+      });
+    } catch (err) {
+      console.error("[fleets] run records error:", err.message);
       res.status(500).json(publicError(err));
     }
   });

@@ -3129,6 +3129,16 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
       .map(deserializeTurnEvent);
   }
 
+  // Chronological fleet-wide turns for the run-records read face
+  // (yizuo us-yz-runs-and-usage-visible): time order, not newest-first, so the
+  // cells / turns / usage slices read as one ledger. Bounded by limit.
+  function listFleetTurnsChronological(fleetId, { limit = 1000 } = {}) {
+    return db
+      .prepare("SELECT * FROM member_turn_events WHERE fleet_id = ? ORDER BY started_at ASC, id ASC LIMIT ?")
+      .all(fleetId, limit)
+      .map(deserializeTurnEvent);
+  }
+
   // 每岗位「最新一条带上下文读数的回合」（rotate-cron-session-on-context-pressure 1.2）。
   //
   // 为什么要单开一条访问器，而不是让路由拿 `listFleetTurnEvents(fleetId, {limit:100})`
@@ -4371,6 +4381,7 @@ const PLAIN_COLS = { state: "state", route: "route", deliveredAt: "delivered_at"
     getTurnEvent,
     listTurnEvents,
     listFleetTurnEvents,
+    listFleetTurnsChronological,
     latestTurnContextByFleet,
     latestTurnFor,
     latestRealTurnFor,
