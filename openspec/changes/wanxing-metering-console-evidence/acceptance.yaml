@@ -1,0 +1,15 @@
+# wanxing us-wx-metering-console 故事场景证据声明（story-evidence-binding 格式）。
+# 两条场景均以 scripts/wanxing-metering-console-probe.mjs 真跑 fd-wanxing
+# 实现（真实 facade 控制台 + 真实 SQLite 账本 + 真实 Runtime Plane observer +
+# 回环 HTTP 上游），不做静态锚。
+scenarios:
+  - story: us-wx-metering-console
+    scenario: acc-wx-3
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-metering-console --scenario acc-wx-3
+    expect: "pass"
+  - story: us-wx-metering-console
+    scenario: acc-wx-4
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-metering-console --scenario acc-wx-4
+    expect: "pass"

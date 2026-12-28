@@ -1,0 +1,134 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-061-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-wx-metering-console（控制台按角色展示用量与结算）的 story-evidence 载体 wanxing-metering-console-evidence：新增 scripts/wanxing-metering-console-probe.mjs 真跑兄弟仓 fd-wanxing 的真实 facade 控制台（console/selfservice + SQLite 账本）与 Runtime Plane observer，acc-wx-3 / acc-wx-4 两条场景探针均通过，并在蓝图登记 links.changes 与 history v33（故事正文、status=ready 与验收场景保持不变）。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-metering-console-probe.mjs（新建）",
+        "description": "新增 us-wx-metering-console 真跑探针：直接加载兄弟仓 fd-wanxing 的真实实现（Express 应用 + 临时目录 SQLite 账本 + 127.0.0.1 回环 HTTP 上游，不触网、不读本机凭据），覆盖 acc-wx-3（控制台未登录/无效凭据 8 个读面 401；提供者只见自己部署调用记录与结算汇总、读他人 403；另一提供者只见自己；ops 见全量但 my/earnings 403；控制台 board 见 calls_total/unit_price_usd/cost.usd 且控制台生成结算 created_by=提供者并对账一致）与 acc-wx-4（驻留服务入口调用产生含 started_at/caller/unit_price_usd/cost.usd 的计量行并与 usage/cost 对齐；目录列表/详情只读浏览不产生或新增计量行）。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增 runMeteringConsoleScenario 与 CHECKS['us-wx-metering-console.acc-wx-3'] / CHECKS['us-wx-metering-console.acc-wx-4'] 判据：复用现有 resolveFdWanxingRoot（支持 FD_WANXING_ROOT 覆盖、扫描 worktree、兜底临时检出钉住提交 d88d9f9 复用 node_modules），探针缺失实现/依赖或断言失败时具名报红，不 skip。"
+      },
+      {
+        "area": "openspec/changes/wanxing-metering-console-evidence/（新建）",
+        "description": "新增 change 级证据载体：.openspec.yaml、proposal.md（Why/What Changes/判据口径/Non-goals/Impact）、acceptance.yaml（2 条 dotted 场景声明：us-wx-metering-console.acc-wx-3 / acc-wx-4 指向 scripts/test-wanxing-runtime-stories.mjs）、tasks.yaml（1.1 implement + 2.1 verify 及对应命令门禁）与 spec delta（4 条 Requirement：控制台按角色展示用量与结算、调用发生即产生计量行且目录浏览不产生、缺失兄弟仓或被拒时具名报红、声明与蓝图双侧登记）。"
+      },
+      {
+        "area": "product-blueprints/wanxing.yaml",
+        "description": "在 us-wx-metering-console 下登记 links.changes: [wanxing-metering-console-evidence]，version 32 → 33，并在 history 顶部追加 v33 证据说明；仅补证据载体登记，不改故事正文、status=ready、roles/domains 与两条验收场景，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-061-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本包对象实例：写入 summary、changes、verification（真实命令与输出）、risks、followUps，refs 指向 change 文件、探针脚本、场景脚本与蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-metering-console-evidence",
+        "result": "wanxing-metering-console-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "product-blueprints/wanxing.yaml: OK — 62 story(ies), version 33；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-metering-console --scenario acc-wx-3",
+        "result": "pass us-wx-metering-console.acc-wx-3: ok acc-wx-3 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229)：未登录/无效凭据访问 8 个控制台读面全部 401；提供者 A 见自己部署调用记录(2 回合/3 分钟)与结算汇总(usd30d=1.5、pending=$1.5+费率、earnings 0.75/0.25)、读他人 403；提供者 B 只见自己(1 回合/4 分钟/usd30d=1)；ops 见全量(3 回合/7 分钟/待结算 $2.5、两部署)但 my/earnings 403；提供者控制台 board 见 calls_total=1/unit_price_usd=0.0025/cost.usd=0.0025，控制台生成结算 created_by=提供者 且 reconciliation.matches_amount=true；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-metering-console --scenario acc-wx-4",
+        "result": "pass us-wx-metering-console.acc-wx-4: ok acc-wx-4 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229)：驻留服务入口调用后计量行含 started_at/caller=metering-caller(caller_kind=workload-key,key_id)/cost.unit_price_usd=0.0025/cost.usd=0.0025，与 usage.calls_total=1/cost.usd=0.0025 对齐；调用前后各浏览一次目录（列表+详情）均未新增计量行（total 恒为 0→1，usage 不变）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "TMP=$(mktemp -d) && git clone --no-checkout /Users/chengsishi/finddata/fd-wanxing $TMP/repo && git -C $TMP/repo checkout --detach d88d9f9eb50a9a41f43c09934351cc67e9dea815 && ln -s <fd-wanxing>/node_modules $TMP/repo/node_modules && FD_WANXING_ROOT=$TMP/repo node scripts/test-wanxing-runtime-stories.mjs --story us-wx-metering-console --scenario acc-wx-3 && FD_WANXING_ROOT=$TMP/repo node scripts/test-wanxing-runtime-stories.mjs --story us-wx-metering-console --scenario acc-wx-4",
+        "result": "钉住提交兜底路径两场景均 pass（acc-wx-3 / acc-wx-4 输出与当前检出同口径，exit 0）；跑完已清理临时目录",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-metering-console-evidence --strict",
+        "result": "Change 'wanxing-metering-console-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/wanxing-metering-console-probe.mjs && node --check scripts/test-wanxing-runtime-stories.mjs",
+        "result": "syntax ok；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针依赖兄弟仓 fd-wanxing 的可用检出（含 services/fleet-observer/observer.js、workload-plane.js、services/wanxing-facade/console.js、selfservice.js 与已安装 express/better-sqlite3）；若环境无可用检出且无法临时克隆钉住提交 d88d9f9，探针会具名报红而非跳过。",
+      "acc-wx-3 的控制台路由、登录门、SQLite 账本读写与 Runtime Plane observer 均为真实代码真跑；为构造两位提供者与资源账单场景，测试数据按真实 store schema 直接写入临时 SQLite，资源采样读数经 observerFetch 注入固定读数，Logto token 校验使用 verifyIdToken 注入替身（未连真实线上 Logto）。",
+      "acc-wx-4 的「已部署驻留」按 Runtime Plane 声明即 online 并完成上架审核的 workload 判定，探针未等待周期健康探针（health 由其他场景覆盖），若后续把驻留定义收紧为必须 healthy，需同步调整探针。",
+      "只补故事证据载体，不改产品代码；us-wx-metering-console 的 verified 状态仍由 Tide 证据链按 acceptance.yaml 与场景门禁结算，本包未手改故事状态。"
+    ],
+    "followUps": [
+      "Tide 集成落地后复核 openspec/changes/wanxing-metering-console-evidence/ 与 scripts/wanxing-metering-console-probe.mjs 存在于 main，并复跑两条场景与 blueprint strict。",
+      "若兄弟仓 fd-wanxing 后续调整控制台路由、计费/结算字段或 runtime-plane 版本，同步更新 scripts/wanxing-metering-console-probe.mjs 的断言并在新提交上复跑。",
+      "如需覆盖真实 Logto 登录与线上账本读面，另立端到端验证 change，不在本证据载体中扩面。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/wanxing-metering-console-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/wanxing-metering-console-evidence/specs/wanxing-metering-console-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/wanxing-metering-console-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/wanxing-metering-console-evidence/tasks.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/wanxing-metering-console-probe.mjs"
+    },
+    {
+      "id": "story-scenarios",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "wanxing-blueprint",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-061 补全 us-wx-metering-console 的 story-evidence 载体 wanxing-metering-console-evidence：新增真跑探针与两条场景判据、acceptance.yaml 声明、spec delta 与蓝图 links.changes/history v33 登记；补全变更摘要对象实例并记录真实验证输出、风险与后续事项"
+    }
+  ]
+}
