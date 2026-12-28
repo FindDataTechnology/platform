@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-033-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change team-member-memory-choice-evidence 收尾归档：执行 openspec archive team-member-memory-choice-evidence --yes 将 change 原样移入 openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/（5 个文件），并把 2 条新增 Requirement 的 delta spec 合并进新建主规格 openspec/specs/team-member-memory-choice-evidence/spec.md；归档前后复跑 us-tb-member-memory-choice 的 A1 / A2 两条场景判据与 6 条单测/路由测试均 pass，蓝图 strict 通过（9 story(ies), version 7），故事 links.changes 仍指向本 change、status 保持 ready（不手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/team-member-memory-choice-evidence/ → openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/",
+        "description": "执行 openspec archive team-member-memory-choice-evidence --yes：Task status: ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/team-member-memory-choice-evidence/spec.md、tasks.md，7/7 勾选）原样移入归档目录，活跃区不再残留该 change；归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写原文件。"
+      },
+      {
+        "area": "openspec/specs/team-member-memory-choice-evidence/spec.md",
+        "description": "openspec archive 合并 delta spec 新建主规格（+ 2 added Requirements，保留 3 条 Scenario）：逐岗记忆机制实化后按声明范围召回且兄弟专属区互不可见并留决策记录 / 未知或越权记忆机制声明 fail-closed 且指名岗位与字段；openspec validate team-member-memory-choice-evidence --strict 输出 Specification 'team-member-memory-choice-evidence' is valid（exit 0）；归档条目在 openspec validate --archived --strict --json 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-033-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例（blocks 的 summary/changes/verification/risks/followUps 与 refs），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-member-memory-stories.mjs --story us-tb-member-memory-choice --scenario A1",
+        "result": "归档前复跑 exit 0，输出 `pass us-tb-member-memory-choice.A1: 两岗实化（甲 member/own/private、乙 fleet/shared/none）各自触发一轮：甲 4 页只召回 jia-own；乙读 pack 共享成功、读甲专属区被拒（sibling_own_memory_forbidden，layer=other_member_own）并落决策记录，HTTP 生效机制与决策回查一致`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-memory-stories.mjs --story us-tb-member-memory-choice --scenario A2",
+        "result": "归档前复跑 exit 0，输出 `pass us-tb-member-memory-choice.A2: 未知 store/scope 与越出团队授权的声明在模板解析与建队校验均被拒（fleet_member_memory_invalid / team_memory_exceeds_team_grant，点名 member 'jia' 与 memory.store.home / memory.read.scope 'person'，不静默降级），被拒模板不建队；HTTP PATCH 写面同样 400 且既有声明保持不变`",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-member-memory-choice.test.mjs scripts/test-team-member-memory-routes.mjs",
+        "result": "测试 6 条：A1 route / A2 route / A1 pure / A2 pure / A1 integration / A2 parse-provision 全绿；tests 6 / pass 6 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-member-memory-choice-evidence",
+        "result": "归档前：`team-member-memory-choice-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`team-member-memory-choice-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "归档后：`product-blueprints/team-builder.yaml: OK — 9 story(ies), version 7` + `✔ strict 通过`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-member-memory-choice-evidence --strict（归档前）",
+        "result": "`Change 'team-member-memory-choice-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive team-member-memory-choice-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: team-member-memory-choice-evidence: create；Applying changes to openspec/specs/team-member-memory-choice-evidence/spec.md: + 2 added；Totals: + 2, ~ 0, - 0, → 0；Specs updated successfully.；Change 'team-member-memory-choice-evidence' archived as '2026-12-29-team-member-memory-choice-evidence'.（exit 0；proposal.md Why 段 >1000 字符为非阻断 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-member-memory-choice-evidence --strict（归档后主规格）",
+        "result": "`Specification 'team-member-memory-choice-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-team-member-memory-choice-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-team-member-memory-choice-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":1}；全量 1720 条中 invalid=505（历史归档既有欠账）致整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product team-builder（核对 us-tb-member-memory-choice）",
+        "result": "归档后故事仍识别 changes[0].changeId=team-member-memory-choice-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=ready、verdict=ready、missingEvidence=[A1,A2]、reasons=[evidence_missing]；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表；tests 4 / pass 3 / fail 1（offenders 为 22 个并行活跃 change，如 securities-quant-evidence 13/13、serious-text-cite-graph-evidence 10/10 等尚未归档），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，共 11 处违反，均为基线既有欠账（如 us-bench-obs-* 引用跨仓 change add-bench-observation、us-mcd-agent-device-layer 引用 mobile-cloud-dev-agent-device-evidence），扫描输出中 0 处涉及 team-member-memory-choice，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-061321/pkt-033-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "证据为仓内判据样本（scripts/test-team-member-memory-stories.mjs 走可注入页面 + 真实 SQLite fleets-db + 真实 express 路由，未连在线 fd-memory 端到端）；故事 us-tb-member-memory-choice 保持 status=ready，由 Tide gate/verdict 按 acceptance.yaml 与场景证据判定是否 verified，本包不手改。",
+      "归档后 tide-blueprint 仍显示 missingEvidence=[A1,A2]、reasons=[evidence_missing]（scenarios covered=false、gateVerdict=null），证据要由 Tide gate 按 acceptance.yaml 产出，属正常流程而非阻塞。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时叙述（tasks.md 的 Workflow follow-up 仍写「归档时把 spec 合并到 openspec/specs/…」），未回改历史文本；当前状态以主规格、蓝图与本摘要为准。",
+      "proposal.md 的 Why 段超过 1000 字符，openspec archive 给出非阻断 warning，未阻断 validate --strict 与归档。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 22 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 失败于 11 处跨仓/未登记 change 引用（0 处涉及本 change），均超出本包 scope 未改动。",
+      "本工作树初始无 node_modules（探针/测试报 ERR_MODULE_NOT_FOUND），已按同批其他 worktree 的惯例把 node_modules 软链到主仓 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，不入库）后完成真实复跑。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 team-member-memory-choice-evidence 证据结算通过后，us-tb-member-memory-choice 可按证据晋级（不要手改蓝图 status）。",
+      "如需在线 fd-memory 端到端实证，可在持有凭据的环境复跑 runMemberMemoryTurn 真实后端并补充证据；当前不伪造线上证据。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict，确认仓库级 complete-but-open offender 与跨仓 change 引用清零。",
+      "其他工作包若修改 product-blueprints/team-builder.yaml 追加 history，保持 us-tb-member-memory-choice 的 links.changes 指向已归档的 team-member-memory-choice-evidence（归档目录同样计入搜索空间）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/specs/team-member-memory-choice-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/team-member-memory-choice-evidence/spec.md"
+    },
+    {
+      "id": "team-builder-blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-team-member-memory-stories.mjs"
+    },
+    {
+      "id": "member-memory-module",
+      "path": "../../../../../server/member-memory.js"
+    },
+    {
+      "id": "member-memory-unit-test",
+      "path": "../../../../../test/team-member-memory-choice.test.mjs"
+    },
+    {
+      "id": "member-memory-routes-test",
+      "path": "../../../../../scripts/test-team-member-memory-routes.mjs"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-033 完成 team-member-memory-choice-evidence 收尾归档：openspec archive 归档至 openspec/changes/archive/2026-12-29-team-member-memory-choice-evidence/ 并新建主规格 openspec/specs/team-member-memory-choice-evidence/spec.md，复跑 A1/A2 场景判据与 6 条单测/路由测试通过，补全变更摘要对象实例并记录真实输出与遗留风险"
+    }
+  ]
+}
