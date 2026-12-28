@@ -1,0 +1,140 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-022-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "law-workbench-industry-packs-evidence 收尾归档：核对 5/5 任务与两条真跑兄弟仓 law-bench-internal FastAPI 路由的验收场景（acc-lw-indpack-1 6 个垂直行业包清单与 construction 安装幂等、acc-lw-indpack-2 建事项 cause=建设工程施工合同纠纷并预置 3 个行业专属技能与 /packs/construction 200）均通过；执行 openspec archive --yes 将 change 移入 openspec/changes/archive/2026-12-29-law-workbench-industry-packs-evidence，并把 4 条 ADDED Requirement 落成 openspec/specs/law-workbench-industry-packs/spec.md（补齐 Purpose 段）。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-industry-packs-evidence → openspec/changes/archive/2026-12-29-law-workbench-industry-packs-evidence",
+        "description": "执行 openspec archive law-workbench-industry-packs-evidence --yes 完成收尾归档，完整保留 .openspec.yaml、acceptance.yaml、proposal.md、specs/law-workbench-industry-packs/spec.md、tasks.md 共 5 个文件；活跃区 openspec/changes/ 不再残留本 change，archive-hygiene 的 offender 列表不再包含 law-workbench-industry-packs-evidence。"
+      },
+      {
+        "area": "openspec/specs/law-workbench-industry-packs/spec.md",
+        "description": "openspec archive 自动把 4 条 ADDED Requirement 与 4 个 Scenario（6 包清单口径 / 安装幂等不重复建同名技能 / 建事项预置行业技能 / 兄弟仓真实实现执行判据）合并进正式规格；随后按仓库既有归档惯例把归档生成的占位 Purpose 行替换为正式 Purpose，写明 6 包 key 顺序、安装幂等、建事项案由与探针取证路径。"
+      },
+      {
+        "area": "product-blueprints/law-workbench.yaml（仅核对，未改）",
+        "description": "核对 us-lw-industry-packs 故事 links.changes 已含 law-workbench-industry-packs-evidence、蓝图 version 11；未修改故事正文、status 或 history，符合「不靠改蓝图伪造完成」约束。"
+      },
+      {
+        "area": "scripts/test-law-workbench-industry-packs.mjs 与 scripts/law-workbench-industry-packs-probe.py（仅核对，未改）",
+        "description": "核对两条场景判据通过探针真实加载兄弟仓 law-bench-internal 的 src/workspace/packs.py 与 src/web/routes/workspace.py（最小 FastAPI 应用 + 内存假 DB 经 TestClient 走真实 HTTP 路由），归档前后实跑均 pass；未改本仓探针脚本或兄弟仓实现。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate law-workbench-industry-packs-evidence --strict",
+        "result": "归档前运行：Change 'law-workbench-industry-packs-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-industry-packs-evidence",
+        "result": "归档前运行：law-workbench-industry-packs-evidence: 2 scenario declaration(s) valid，exit 0；归档后同命令输出 law-workbench-industry-packs-evidence: no acceptance.yaml scenarios (ok)，exit 0（active 区已无该 change，声明随归档保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-industry-packs.mjs --story us-lw-industry-packs --scenario acc-lw-indpack-1",
+        "result": "归档前运行：pass us-lw-industry-packs.acc-lw-indpack-1: GET /packs 与 /api/workspace/packs 列出 6 包（construction/ecommerce/education/medical/hr/finance）；construction 首次 install installed=3 skipped=0，第二次 installed=0 skipped=3 且不重复建同名技能；未知包 404 不落库，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-industry-packs.mjs --story us-lw-industry-packs --scenario acc-lw-indpack-2",
+        "result": "归档前运行：pass us-lw-industry-packs.acc-lw-indpack-2: POST /api/workspace/packs/construction/matters 200 → 事项「建筑工程施工·新事项」cause=建设工程施工合同纠纷 + 预置 construction 3 个行业技能；/packs/construction 200 展示 3 个专属技能；未知包 404 不落库；表单入口 303 跳 /workspace/mt_12eea591ed9e491c，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "归档前后均通过：product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 11；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "归档前运行：exit 1，全仓 12 处违反（facet-bench-observation-readface / gov-politics-regime-timeseries-evidence / marketing-overseas-signals 等提案声明问题、zhiyantai-internal 仓读不到、bench/mcd 跨仓 story links）；逐条检索输出，无一条涉及 law-workbench-industry-packs-evidence 或 us-lw-industry-packs，属其他并行变更，不在本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "openspec archive law-workbench-industry-packs-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: law-workbench-industry-packs: create（+ 4 added，Totals: + 4, ~ 0, - 0, → 0）；Change 'law-workbench-industry-packs-evidence' archived as '2026-12-29-law-workbench-industry-packs-evidence'，exit 0；归档目录 5 个文件齐全，openspec list 不再列出该 change",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "整仓门禁仍红（tests 4 / pass 3 / fail 1），但 offender 列表已不含 law-workbench-industry-packs-evidence；剩余 46 个完全勾选但未归档的 change 属于并行工作包，不在本包 scope",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-022-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档卫生整仓门禁（scripts/test-openspec-archive-hygiene.mjs）仍有 46 个其他并行 change 的 offender，属于其他工作包 scope，本包未触碰；整批收口前该门禁仍会红。",
+      "openspec/specs/law-workbench-industry-packs/spec.md 的 Purpose 段是人工补齐（归档模板默认给的是待补占位行），仅描述既有契约，未改 Requirement/Scenario 正文。",
+      "验收场景证据依赖本机兄弟仓 law-bench-internal（可由 LAW_BENCH_INTERNAL_ROOT 指定）及其可运行 fastapi 的 Python；在缺少该兄弟仓的环境里两条判据会具名报红（属预期设计，不放绿）。",
+      "工作树内 .facet-acp-sessions.json 在本包开始前已是修改态（运行时文件），不属于本包改动，未触碰。"
+    ],
+    "followUps": [
+      "并行工作包完成其余 46 个 complete-but-open change 的收尾归档，使 openspec archive-hygiene 整仓转绿。",
+      "Tide 串行集成后复核 openspec/changes/archive/2026-12-29-law-workbench-industry-packs-evidence 与 openspec/specs/law-workbench-industry-packs/spec.md 留存一致。",
+      "后续 Goal Loop 扫描确认不再出现 us-lw-industry-packs 缺口（本包仅在仓库内核对蓝图 links.changes 与规格落盘，未运行平台侧 Goal Loop）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-industry-packs-evidence/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-industry-packs-evidence/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-industry-packs-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/specs/law-workbench-industry-packs/spec.md"
+    },
+    {
+      "id": "blueprint-law-workbench",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-law-workbench-industry-packs.mjs"
+    },
+    {
+      "id": "probe-python",
+      "path": "../../../../../scripts/law-workbench-industry-packs-probe.py"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-022 收尾归档 law-workbench-industry-packs-evidence：核对 5/5 任务与 acc-lw-indpack-1 / acc-lw-indpack-2 真跑兄弟仓 law-bench-internal 路由通过，openspec archive 为 2026-12-29-law-workbench-industry-packs-evidence 并生成 openspec/specs/law-workbench-industry-packs/spec.md（补 Purpose）"
+    }
+  ]
+}
