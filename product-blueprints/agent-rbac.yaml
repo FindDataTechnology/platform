@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 44
+version: 45
 updated: 2026-12-28
 
 vision: >-
@@ -702,6 +702,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-wire-enforce
     acceptance:
       - id: A1
         given: 真实 fd-wire-api（8146，现成 SQLite 库）与 rbac-proxy 3215
@@ -1013,3 +1016,6 @@ history:
   - version: 44
     date: 2026-12-28
     note: "补齐 us-rbac-wanxing-enforce 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-wanxing-enforce，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 node --test test/rbac-wanxing-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service wanxing；真实上游 fd-wanxing Express facade（8143，dummy 上游依赖 + WANXING_CONSOLE_TOKEN）+ 独立 Facet（3177）+ rbac-proxy（3212）复跑 scripts/rbac-wanxing-acceptance.mjs 输出 WANXING_ENFORCE_ACCEPTANCE 11/11 passed（212 条核心策略落库 viewer 45 / operator 81 / admin 86、shadow→enforce、viewer GET status 200 allow、viewer POST collections 403 RBAC_DENIED、operator POST 越过 RBAC 到上游身份闸 403 缺 Logto 部署者身份、缺控制台令牌放行到上游仍 401、无凭证 401、撤销即拒/恢复即放行；控制台写落库仍待 Logto 环境，如实标 BLOCKED(needs-environment)）；契约测试 3/3、onboarding check actions=86 errors=0；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 45
+    date: 2026-12-28
+    note: "补齐 us-rbac-wire-enforce 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-wire-enforce，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 node --test test/rbac-wire-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service wire；真实上游 fd-wire-api（8146，现成 SQLite 库）+ 独立 Facet（3180）+ rbac-proxy（3215）复跑 scripts/rbac-wire-acceptance.mjs 输出 WIRE_ENFORCE_ACCEPTANCE 12/12 passed（670 条核心策略落库 viewer 123 / operator 262 / admin 285、shadow→enforce、viewer GET plans 200 allow、viewer POST contact 403 RBAC_DENIED 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行）；契约测试 3/3、onboarding check actions=285 errors=0（带 --repos-root 扫描 285/285 routes）；归档后 Goal Loop 不再重复生成该故事缺口。"

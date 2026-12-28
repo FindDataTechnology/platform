@@ -1,0 +1,152 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-rbac-wire-enforce 补齐故事证据载体：新增 change agent-rbac-wire-enforce（acceptance.yaml 绑定 A1 契约验收命令 + specs/rbac-wire 规格增量并同步合并 spec），在 agent-rbac.yaml 登记 links.changes 并追加 history v45（status 保持 ready）；复跑真实 fd-wire-api（8146）+ 独立 Facet（3180）+ rbac-proxy（3215）验收输出 WIRE_ENFORCE_ACCEPTANCE 12/12 passed（670 条核心策略落库、shadow → enforce、viewer GET plans 200、viewer POST contact 403 且 contact_messages 无 ENF-BLK、operator POST 202 落 ENF-OK、无凭证 401、撤销即拒/恢复即放行）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-wire-enforce/",
+        "description": "新增故事证据 change：proposal.md（frontmatter stories=[us-rbac-wire-enforce]、lane=fix，含 Why/Stories/What Changes/判据口径/Non-goals/Impact）、tasks.md、.openspec.yaml 与 acceptance.yaml；acceptance.yaml 以 command-succeeds 绑定 A1 到 `node --test test/rbac-wire-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service wire`，expect=pass。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-wire-enforce/specs/rbac-wire/spec.md 与 openspec/specs/rbac-wire/spec.md",
+        "description": "新增 rbac-wire 规格增量并同步合并 spec：两条 Requirement 锁住（1）rbac/services/wire.json enforce/identity.require=true/guard.unmatched=deny 与 285 动作、8 角色、viewer 123 / operator 262 / admin 285 共 670 条核心策略模板及 5 个业务角色模板；（2）真实上游验收脚本 12 项检查与缺环境 BLOCKED(needs-environment) 边界。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "在 us-rbac-wire-enforce 故事登记 links.changes: [agent-rbac-wire-enforce]（status 保持 ready，未手改 verified、未改 A1 文本语义），蓝图 version 44→45 并追加 history v45 记录本轮复跑口径。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-006-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-wire-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8146 (fd_wire_api.app:app) / READY facet http://127.0.0.1:3180 / READY rbac-proxy http://127.0.0.1:3215 mode=shadow → enforce；12 项全部 PASS：shadow viewer GET /api/v1/plans 200 allow（count=3）、shadow viewer POST /api/v1/contact 202 verdict=deny 落 SHADOW-BLK rows=1、shadow operator POST 202 verdict=allow 落 SHADOW-OK rows=1、enforce active-core=670/670、enforce viewer GET plans 200 allow（count=3）、viewer POST contact 403 RBAC_DENIED、被拒后 contact_messages 无 ENF-BLK rows=0、operator POST 202 落 ENF-OK rows=1 status=new、无凭证 GET plans 401 RBAC_IDENTITY_INVALID、撤销 wire-viewer-get-api-v1-plans 即拒 403、恢复即放行 200；输出 WIRE_ENFORCE_ACCEPTANCE 12/12 passed；exit 0；结束后 8146/3180/3215 无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-wire-enforce.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0 / cancelled 0 / skipped 0（duration_ms 322.32）；锁定 wire 清单 enforce/285 动作/8 角色、670 条核心策略模板可直接 validatePolicy 落库与 5 个业务角色模板、验收脚本 8146/3180/3215 端口与 12 项检查及 SHADOW-BLK/SHADOW-OK/ENF-BLK/ENF-OK 落库证据；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service wire",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=285 errors=0 warnings=1（wire [external/enforce] roles=8 scan=off；唯一 warn 为 worktree 内无 fd-wire 扫描仓，属既定环境口径）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service wire --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=285 errors=0 warnings=0（wire [external/enforce] actions=285 roles=8 scan=285/285 routes）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-wire-enforce",
+        "result": "agent-rbac-wire-enforce: 1 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 45；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-wire-enforce --strict",
+        "result": "Change 'agent-rbac-wire-enforce' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "本 change 无报错（输出中无 agent-rbac-wire-enforce 的 WARN/ERROR）；其余 10 处 ERROR 为基线既有其他 change 缺口（add-bench-observation、mobile-cloud-dev-agent-device-evidence 等），与 pkt-006 无关；exit 1（因既有错误）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { resolveDocumentPlan, documentResultsFor } from \"./lib/development-gates.js\"; ...'（fast-sprint 对象文档门禁校验）",
+        "result": "change-summary: status=present，detail=「对象实例有效（doc-change-summary@1.0.0 · review）」；architecture-impact: status=not_applicable（条件 architecture_changed 未触发）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实上游验收脚本依赖本机 /Users/chengsishi/finddata/fd-wire 上游（fd_wire/api/fd_wire_api/app.py + 现成 fd_wire_api.db）、工作树 node_modules 软链（指向 /Users/chengsishi/finddata/paas/node_modules，.gitignore 已忽略不入库）与本地 PostgreSQL 5432（tide/facet 库）；缺失时脚本输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。本次已在本机真跑 12/12 通过。",
+      "实证仅覆盖公开 plans 读与 contact 表单写路由；/internal/admin/* 为双闸（X-Admin-Token + 管理员 Bearer 身份），本机未配置管理员登录令牌，其余 284 个动作仅按同一清单落策略未逐条写实证。",
+      "验收脚本在 tide 库隔离 schema wire_acceptance 落团队授权 wire-acceptance 与 670 条核心策略，结束时 drop schema；复制现成 SQLite 库到 /tmp/rbac-wire-acceptance 隔离目录，不写用户仓库数据。",
+      "onboarding check 不带 --repos-root 时因 worktree 内无 fd-wire 扫描仓输出 warnings=1（scan=off）但 exit 0；带 --repos-root /Users/chengsishi/finddata 时 warnings=0 且 scan=285/285 routes。"
+    ],
+    "followUps": [
+      "后续 wire 清单或 rbac-proxy 策略语义变更后，复用 node scripts/rbac-wire-acceptance.mjs 复跑 A1 场景。",
+      "若后续本机配置管理员登录令牌，可补 /internal/admin/* 双闸与管理员写路由实证。",
+      "Tide gate 对本包证据结算后按流程收尾（本包未改蓝图 story status，未伪造归档）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "wire-manifest",
+      "path": "../../../../../rbac/services/wire.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-wire-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-wire-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-wire-enforce/proposal.md"
+    },
+    {
+      "id": "change-acceptance-decl",
+      "path": "../../../../../openspec/changes/agent-rbac-wire-enforce/acceptance.yaml"
+    },
+    {
+      "id": "rbac-wire-spec",
+      "path": "../../../../../openspec/specs/rbac-wire/spec.md"
+    },
+    {
+      "id": "rbac-proxy",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "rbac-onboarding",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 补齐 us-rbac-wire-enforce 故事证据载体（change agent-rbac-wire-enforce + links.changes + history v45），真实上游复跑 12/12 通过"
+    }
+  ]
+}
