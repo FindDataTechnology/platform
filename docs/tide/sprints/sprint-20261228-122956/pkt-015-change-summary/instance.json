@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-file-service-enforce 基于当前 main（4d8007f266）重新完成：补齐 fd-file-service 上传签名接口 enforce 真跑验收脚本、契约测试与 onboarding 复跑说明，真起真实 fd-file-service 8128（临时 SQLite + 本地 S3 桩仅建桶探活）+ Facet 3172 + rbac-proxy 3208，落库 viewer 5 / operator 9 / admin 10 共 24 条核心策略并走 shadow → enforce，实测输出 FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed；全程不改业务代码，也未触碰上次落地 main 冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js。",
+    "changes": [
+      {
+        "area": "scripts/rbac-file-service-acceptance.mjs",
+        "description": "新增 fd-file-service 上传签名接口 enforce 真跑验收脚本（us-rbac-file-service-enforce A1/A2）：真起真实 fd-file-service（uvicorn FastAPI + /tmp 隔离临时 SQLite 自动建表，默认 8128，S3 ensure_bucket 指向本地 9010 桩仅做建桶探活）、独立 Facet 裁决点（3172，策略面落 tide 库隔离 schema file_service_acceptance，结束自动 drop）与 rbac-proxy（3208）；落库团队授权 file-service-acceptance + viewer 5 / operator 9 / admin 10 共 24 条核心策略（岗位声明带团队前缀）；先 shadow 验证 viewer GET /files 200 allow、viewer POST /files/upload-url 转发且 200 + x-rbac-verdict=deny / x-rbac-mode=shadow 且 SQLite file_assets 真实多出 shadow-blocked.txt、operator POST 200 allow 落 shadow-allowed.txt；再切 enforce 验证 viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且 file_assets 仍 2 行无 enforce-blocked.txt、operator POST 200 allow 落 enforce-allowed.txt 后共 3 行、无 RBAC 凭证 401（reasonCode RBAC_IDENTITY_REQUIRED）、撤销 file-service-viewer-get-files 即拒 403 与恢复同 ID 即放行 200；缺真实上游/依赖时输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。"
+      },
+      {
+        "area": "test/rbac-file-service-enforce.test.mjs",
+        "description": "新增契约测试：锁定 rbac/services/file-service.json 处于 enforce、rollout.stage=enforce、identity.require=true/audience=file-service、guard.unmatched=deny、10 个动作与 6 个角色（viewer 5 / operator 9 / admin * 等），GET /files 与 POST /files/upload-url 方法/路径/kind 正确；锁定 onboard plan 生成的 viewer 5 / operator 9 / admin 10 共 24 条核心策略模板均通过 validatePolicy 并保留 uploader 8 / file_manager 9 / maintenance_operator 6 业务模板；锁定验收脚本 8128/3172/3208/9010 端口、13 项检查与 shadow-blocked/shadow-allowed/enforce-blocked/enforce-allowed、file_assets、S3 桩、SQLite、撤销恢复等证据串；A3 验证 onboarding check errors=0、enforce 覆盖 >=10 含 file-service 且 file-service 扫描 10/10 无遗漏。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.9 file-service 节）",
+        "description": "在 fd-file-service 试点记录末尾补充复跑说明：node scripts/rbac-file-service-acceptance.mjs（隔离 schema、24 条策略、13/13 输出、shadow 与 enforce 落库证据、撤销恢复）与契约测试 node --test test/rbac-file-service-enforce.test.mjs，不改动其他章节与历史台账。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-015-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-file-service-acceptance.mjs",
+        "result": "READY s3-stub http://127.0.0.1:9010 bucket=fd-file / READY upstream http://127.0.0.1:8128 s3_probe=head:1,create:1 ensure=created / READY facet http://127.0.0.1:3172 schema=file_service_acceptance / READY rbac-proxy http://127.0.0.1:3208 mode=shadow → enforce / READY sqlite file_assets initial=0；FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET 200 allow；shadow viewer POST 转发 200 verdict=deny mode=shadow 且 file_assets 真实多出 shadow-blocked.txt rows=1；shadow operator POST 200 allow 落 shadow-allowed.txt rows=2；enforce active-core=24/24 viewer 5/operator 9/admin 10；enforce viewer GET 200 allow；enforce viewer POST 403 RBAC_DENIED 且 rows=2 无 enforce-blocked.txt；enforce operator POST 200 allow 落 enforce-allowed.txt rows=3；无凭证 401 reasonCode RBAC_IDENTITY_REQUIRED；撤销 viewer 读策略 403、恢复后 200），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-file-service-enforce.test.mjs test/rbac-onboarding.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 23 / pass 22 / fail 0 / skipped 1（skip 为 sibling fd-erp-vertical-api 不在公开快照的既有环境用例；新增 file-service 契约 4/4 全绿，含清单 enforce、24 条策略可落库、脚本证据串与 A3 onboarding check），duration_ms 747.25，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service file-service --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=10 errors=0 warnings=0；✓ file-service [external/enforce] actions=10 roles=6 scan=10/10 routes，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1；JSON 汇总 ok=true services=22 actions=2177 errors=0 warnings=1 enforce=22 hasFile=true；唯一 warn 为 zhiyantai 扫描仓不在本机（与 file-service 无关）。蓝图 A3 的 services=20 actions=1016 warnings=0 写于 2026-12-25，后续清单只增不减：契约测试按结构性下界（>=20 服务、>=1016 动作、enforce>=10 含 file-service）并对 file-service 严格断言 scan 10/10、errors=0、warnings=0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-file-service-acceptance.mjs test/rbac-file-service-enforce.test.mjs",
+        "result": "Checked 2 files in 89ms. No fixes applied.（0 错误 0 警告），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机真实 fd-file-service 仓库与 .venv/bin/uvicorn（默认 /Users/chengsishi/finddata/fd-file-service，可用 FD_REPOS_ROOT 覆盖）、本机 PostgreSQL 5432 的 tide/facet 库以及工作树 node_modules（本地为指向共享依赖的 gitignore 软链）；缺任一依赖会输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。本次已在本机真跑 13/13 通过。",
+      "验收过程在共享 tide 库内创建临时隔离 schema file_service_acceptance 落 24 条策略并在 finally 自动 drop，默认端口 8128/3172/3208/9010，临时目录 /tmp/rbac-file-service-acceptance；不写 fd-file-service 生产库，也不改业务代码；本次运行后确认四端口无残留监听、schema 已清理。",
+      "A3 蓝图口径 services=20 actions=1016 warnings=0 是 2026-12-25 时点的快照；当前工作树已有 22 份服务清单 / 2177 个动作，且本机缺 zhiyantai 扫描仓产生 1 条无关 warning。契约测试以结构性下界 + file-service 单服务严格零告警/扫描覆盖 10/10 表达原意，未改写蓝图历史状态。",
+      "上次候选在旧 sprint 集成分支落地 main 时曾于 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 冲突；本次基于当前 main（4d8007f266）重做，当前工作树仅改 docs/rbac-service-onboarding.md 并新增脚本/契约测试/交付文档，未改动上述三个冲突文件与历史台账。"
+    ],
+    "followUps": [
+      "后续 file-service 清单、rbac-proxy 或 fd-file-service 路由变更后，复用 node scripts/rbac-file-service-acceptance.mjs 复跑 A1/A2 场景并跑 node --test test/rbac-file-service-enforce.test.mjs。",
+      "story us-rbac-file-service-enforce 的完成状态由 Tide 在集成验证结算，本包未修改 product-blueprints/*.yaml、历史归档或台账。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "file-service-manifest",
+      "path": "../../../../../rbac/services/file-service.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-file-service-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-file-service-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-proxy",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-015 基于当前 main 4d8007f266 重做：补齐 fd-file-service enforce 真跑验收脚本、契约测试与 onboarding 复跑说明，真跑 FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed，补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
