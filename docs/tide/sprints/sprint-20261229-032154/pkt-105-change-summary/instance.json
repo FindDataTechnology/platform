@@ -1,0 +1,155 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-105-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 ERP 故事 us-erp-template-switch：新增 lib/erp-template-switch.js，演示租户 acme 由跨境模板 crossborder@1.1.2 成套切换到餐饮模板 restaurant@1.0.0 时科目表/映射/过账规则整体替换，旧模板专有科目按「保留余额」（retain_balances）明确处置（退役 + 切换时余额快照，不迁移、不改写历史分录、不再新增过账）；切换后回查历史科目余额与切前逐字段一致，新模板只影响切换后的过账（早于切换日的事件被拒 EVENT_BEFORE_SWITCH）。新增 16 条单测、fixture 与两条故事探针，并补齐 acceptance.yaml 场景声明与蓝图 links.changes 双侧登记，故事 status 保持 draft。",
+    "changes": [
+      {
+        "area": "lib/erp-template-switch.js",
+        "description": "新增行业模板成套切换口径器：buildTemplateChart 展开并校验三套行业模板（科目表、映射指向内核通用科目最小集 v1、4 动作过账规则）；initializeTenantFromTemplate 为切换场景构造已按模板初始化的租户；switchTenantTemplate 原子成套替换科目表/科目映射/过账规则并把旧模板专有科目按 retain_balances 退役（记录切换时余额快照）；postSwitchEntry 按新模板过账并拒绝早于切换日或命中退役科目的事件；queryTenantBalances 按分录确定性重算余额并校验借贷自洽；错误全部 fail-closed 且失败时不改 store。"
+      },
+      {
+        "area": "test/fixtures/erp/template-switch.json",
+        "description": "新增仓内判据样本：演示租户 acme 跨境模板 3 笔历史分录、2026-12-28 切换到餐饮模板的回执样本、旧模板 8 个专有科目的保留余额处置与余额快照、切换后 2 笔过账预期（order.placed 66.00、inventory.outbound 20.00）、全账余额与借贷合计 336.00/336.00、早于切换日负例事件；如实标注为仓内口径器构造样本、非线上实测回执。"
+      },
+      {
+        "area": "test/erp-template-switch.test.mjs",
+        "description": "新增 16 条单元测试：覆盖 acc-erp-ts-1（科目表/映射/过账规则成套替换、旧专有科目保留余额处置、带日期确定性回执）、acc-erp-ts-2（历史分录逐字节不变、回查历史余额一致、切换后按餐饮模板过账、旧科目余额不变、EVENT_BEFORE_SWITCH）、多次切换、fail-closed 负例、模板同源与初始化校验。"
+      },
+      {
+        "area": "scripts/test-erp-stories.mjs",
+        "description": "新增 us-erp-template-switch.acc-erp-ts-1 与 us-erp-template-switch.acc-erp-ts-2 两条场景判据：核验 dossier outcomes 第二条/boundaries 第三条/how_it_works 第三条、market-catalog 与 market-annotations 的 append-only/余额重算契约以及 fixture 非线上回执标注，端到端复跑切换、历史保护与切换后过账。"
+      },
+      {
+        "area": "openspec/changes/erp-template-switch-evidence/",
+        "description": "新增 story-evidence change：.openspec.yaml、acceptance.yaml（2 条 command-succeeds 场景声明）、proposal.md、specs/erp-template-switch-evidence/spec.md 与 tasks.yaml。"
+      },
+      {
+        "area": "product-blueprints/erp.yaml",
+        "description": "为 us-erp-template-switch 登记 links.changes: [erp-template-switch-evidence]，version 10→11 并追加 history 说明；故事正文、acceptance 与 status: draft 保持不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-105-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/erp-template-switch.test.mjs",
+        "result": "tests 16 / pass 16 / fail 0 / skipped 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-template-switch --scenario acc-erp-ts-1",
+        "result": "pass us-erp-template-switch.acc-erp-ts-1：跨境 crossborder@1.1.2 → 餐饮 restaurant@1.0.0（2026-12-28），科目表 X-* → R-*/K-1401、4 动作过账规则成套替换、旧专有科目 8 个按 retain_balances「保留余额」处置，SAME_TEMPLATE/UNKNOWN_TEMPLATE fail-closed，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-template-switch --scenario acc-erp-ts-2",
+        "result": "pass us-erp-template-switch.acc-erp-ts-2：3 笔跨境历史分录切后逐字节不变、回查历史余额逐字段一致，切换后 2 笔事件按餐饮模板落 R-0006/R-0001 与 R-0002/K-1401，旧科目余额不变，全账借 336.00 = 贷 336.00 自洽，早于切换日事件被拒 EVENT_BEFORE_SWITCH，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-template-switch-evidence",
+        "result": "erp-template-switch-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "product-blueprints/erp.yaml: OK — 11 story(ies), version 11；strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-template-switch-evidence --strict",
+        "result": "Change 'erp-template-switch-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-three-way-match.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0，exit 0（既有 ERP 三方对账与模板过账口径器未受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-posting-gap-queue --scenario acc-erp-6",
+        "result": "既有场景探针仍 pass，exit 0（scripts/test-erp-stories.mjs 改动未破坏既有判据）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓内权威判据为确定性口径器 lib/erp-template-switch.js 与登记同源的三套行业模板；fixture 的 2026-12-28 切换回执是仓内构造样本，不是线上 fd-erp-vertical-api / fd-erp-ledger-mcp 的存量租户切换实测回执，us-erp-template-switch 的 status 按约定保持 draft（不手改 verified）。",
+      "旧模板专有科目二选一明确取「保留余额」（retain_balances）：科目与切换时余额快照退役、不迁移、不改写历史分录、不再新增过账；迁移策略未实现，传 migrate 等值会以 DISPOSITION_UNSUPPORTED fail-closed。",
+      "口径器基于当前基线 lib/erp-three-way-match.js 的 INDUSTRY_TEMPLATES 自包含展开模板（未依赖尚未合入的 lib/erp-industry-templates.js）；若后续该模块落地，可再评估统一模板展开实现。",
+      "多次切换时退役清单按当前新科目表过滤重激活科目，跨模板重复切换的退役记录会累积；本包只验证跨境→餐饮→仓配两次切换场景。"
+    ],
+    "followUps": [
+      "在具备线上 fd-erp-vertical-api / fd-erp-ledger-mcp 存量租户模板切换能力时采集带日期的线上实测回执，再交由 Tide gate/verdict 决定是否可将故事结算为 verified。",
+      "若产品需要支持旧模板专有科目「迁移」策略，另开工作项设计迁移映射与审计口径，不静默改变当前 retain_balances 语义。",
+      "Tide 串行集成合并本包后按流程归档 erp-template-switch-evidence change 并复核 openspec/specs 同步。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "template-switch-module",
+      "path": "../../../../../lib/erp-template-switch.js"
+    },
+    {
+      "id": "template-switch-test",
+      "path": "../../../../../test/erp-template-switch.test.mjs"
+    },
+    {
+      "id": "template-switch-fixture",
+      "path": "../../../../../test/fixtures/erp/template-switch.json"
+    },
+    {
+      "id": "erp-story-probes",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "change-acceptance-decl",
+      "path": "../../../../../openspec/changes/erp-template-switch-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/erp-template-switch-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/erp-template-switch-evidence/specs/erp-template-switch-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/erp-template-switch-evidence/tasks.yaml"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-105 补全故事 us-erp-template-switch：新增 lib/erp-template-switch.js、fixture 与 16 条单测，新增 acc-erp-ts-1/acc-erp-ts-2 场景探针，补 erp-template-switch-evidence change 与蓝图 links.changes 双侧登记；两条场景探针、单测、声明/蓝图/openspec 校验通过，status 置 review"
+    }
+  ]
+}
