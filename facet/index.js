@@ -86,6 +86,7 @@ import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerInfraRoutes } from "./infra-routes.js";
 import { registerCloudProviderRoutes } from "./cloud-provider.js";
 import { registerFacetSelfOpsRoute } from "./self-ops.js";
+import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
@@ -342,6 +343,8 @@ app.get("/api/health", (_req, res) => res.json(healthPayload()));
 registerRuntimeRoutes(app);
 // FACET 自身的领域 solution-ops 读面（匿名、只读、仅聚合计数），挂在 RBAC 闸之前。
 registerFacetSelfOpsRoute(app);
+// 平台托管领域（智语 / 营销 / 万星 / 投研）的匿名 solution-ops 读面。
+registerDomainOpsRoutes(app);
 // 云端 remote provider 声明 + 连接状态（public：匿名壳层也要能决定显隐云端入口）。
 registerCloudProviderRoutes(app);
 app.get("/api/metrics", (_req, res) => res.json({ ok: true, service: "facet", ...requestMetrics.snapshot(), uptimeSec: Math.round(process.uptime()), rssBytes: process.memoryUsage().rss }));
