@@ -93,21 +93,28 @@ function summarizeBlocks(blocks = {}) {
   };
 }
 
-function domainLabelMap({ webDist = null, env = process.env } = {}) {
+function domainCatalogEntries({ webDist = null, env = process.env } = {}) {
   const fallbackFile = webDist ? path.join(webDist, "domains.json") : null;
   const catalog = readDomainsCatalogText({ env, fallbackFile });
   const map = new Map();
+  const list = [];
   for (const d of catalog?.data?.domains ?? []) {
     if (!d?.id) continue;
-    map.set(d.id, {
+    const info = {
       id: d.id,
       label: d.label || d.id,
       labelEn: d.label_en || d.label || d.id,
       line: d.line || null,
       lineLabel: d.lineLabel || null,
-    });
+    };
+    map.set(d.id, info);
+    list.push(info);
   }
-  return map;
+  return { map, list };
+}
+
+function domainLabelMap({ webDist = null, env = process.env } = {}) {
+  return domainCatalogEntries({ webDist, env }).map;
 }
 
 function summarizeTemplateEntry(dir, entry) {
@@ -244,6 +251,77 @@ function listModePlans(root) {
     });
 }
 
+function modeDocumentCoverage(mode, instances, domainList) {
+  const documents = Array.isArray(mode.documents) ? mode.documents : [];
+  const coverageDocs = documents.map((doc) => {
+    const scoped = doc.kind === "capability-solution" || doc.kind === "solution" || mode.id === "solution-design";
+    if (!scoped) return { id: doc.id, title: doc.title, kind: doc.kind, required: doc.required !== false, status: "not_domain_scoped", items: [] };
+    const items = [];
+    for (const domain of domainList) {
+      const candidates = instances.filter((inst) => inst.kind === doc.kind && inst.domain === domain.id);
+      if (candidates.length === 0) {
+        items.push({ domainId: domain.id, label: domain.label, status: "missing", instanceId: null, version: null });
+        continue;
+      }
+      const scored = candidates.map((inst) => ({
+        inst,
+        templateMatches: inst.template?.id === doc.template?.id
+          && inst.template?.version === doc.template?.version
+          && inst.template?.digest === doc.template?.digest,
+      }));
+      scored.sort((a, b) => Number(Boolean(b.inst.integrity?.ok)) - Number(Boolean(a.inst.integrity?.ok)) || Number(b.templateMatches) - Number(a.templateMatches));
+      const best = scored[0];
+      let status = "ok";
+      if (!best.inst.integrity?.ok) status = "invalid";
+      else if (!best.templateMatches) status = "template_mismatch";
+      items.push({
+        domainId: domain.id,
+        label: domain.label,
+        status,
+        instanceId: best.inst.ref || best.inst.id,
+        version: best.inst.version || null,
+      });
+    }
+    const count = (status) => items.filter((i) => i.status === status).length;
+    return {
+      id: doc.id,
+      title: doc.title,
+      kind: doc.kind,
+      required: doc.required !== false,
+      template: doc.template || null,
+      summary: {
+        domains: items.length,
+        ok: count("ok"),
+        missing: count("missing"),
+        invalid: count("invalid"),
+        templateMismatch: count("template_mismatch"),
+      },
+      missingDomains: items.filter((i) => i.status === "missing").map((i) => i.domainId),
+      items,
+    };
+  });
+  const requiredScoped = coverageDocs.filter((d) => d.required && d.status !== "not_domain_scoped");
+  const total = (key) => requiredScoped.reduce((n, d) => n + (d.summary?.[key] || 0), 0);
+  return {
+    summary: {
+      domains: domainList.length,
+      requiredDocuments: requiredScoped.length,
+      ok: total("ok"),
+      missing: total("missing"),
+      invalid: total("invalid"),
+      templateMismatch: total("templateMismatch"),
+    },
+    documents: coverageDocs,
+    ok: requiredScoped.every((d) => d.summary.ok === d.summary.domains),
+  };
+}
+
+function attachModeCoverage(mode, instances, domainList) {
+  const hasScopedDocument = (mode.documents || []).some((d) => d.kind === "capability-solution" || d.kind === "solution" || mode.id === "solution-design");
+  if (!hasScopedDocument) return mode;
+  return { ...mode, coverage: modeDocumentCoverage(mode, instances, domainList) };
+}
+
 /** Build the list read model from an object store root. */
 export function buildObjectLibrary({
   dir = DEFAULT_OBJECTS_DIR,
@@ -267,7 +345,8 @@ export function buildObjectLibrary({
     throw wrapped;
   }
   const templates = templatesRaw.map((entry) => summarizeTemplateEntry(dir, entry));
-  const domains = domainLabelMap({ webDist, env });
+  const domainCatalog = domainCatalogEntries({ webDist, env });
+  const domains = domainCatalog.map;
   const instances = listInstanceNames(dir).map((name) => {
     const rec = loadInstanceRecord(dir, name);
     const domainInfo = rec.domain ? domains.get(rec.domain) || null : null;
@@ -311,6 +390,17 @@ export function buildObjectLibrary({
   };
   const capabilityRollup = rollup(capabilityInstances);
   const domainRollup = rollup(domainInstances);
+  const modes = listModePlans(dir).map((mode) => attachModeCoverage(mode, instances, domainCatalog.list));
+  const scopedCoverage = modes.map((m) => (m.coverage ? { modeId: m.id, ...m.coverage.summary, allCovered: m.coverage.ok } : null)).filter(Boolean);
+  const uncoveredDomainIds = new Set();
+  for (const mode of modes) {
+    for (const doc of mode.coverage?.documents || []) {
+      if (doc.status === "not_domain_scoped" || doc.required === false) continue;
+      for (const item of doc.items || []) {
+        if (item.status !== "ok") uncoveredDomainIds.add(item.domainId);
+      }
+    }
+  }
   return {
     ok: true,
     schema: OBJECT_DOCUMENTS_SCHEMA,
@@ -335,9 +425,12 @@ export function buildObjectLibrary({
       domainEvidence: domainRollup.evidence,
       gaps: capabilityRollup.gaps,
       domainGaps: domainRollup.gaps,
+      documentPlanModes: modes.length,
+      uncoveredDomains: uncoveredDomainIds.size,
     },
+    documentCoverage: scopedCoverage,
     templates,
-    modes: listModePlans(dir),
+    modes,
     instances,
   };
 }

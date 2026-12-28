@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEFAULT_OBJECTS_DIR,
   buildObjectDocument,
@@ -10,6 +11,9 @@ import {
   registerObjectRoutes,
   resolveObjectsRoot,
 } from "./object-routes.js";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WEB_PUBLIC = path.join(REPO_ROOT, "facet/web/public");
 
 function register(options = {}) {
   const routes = new Map();
@@ -85,6 +89,56 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(domain.integrity.ok, true);
   assert.ok(domain.stats.capabilities > 0);
   assert.equal(lib.counts.domainCapabilityDocuments, lib.instances.filter((i) => i.kind === "capability-solution" && i.domain).length);
+
+  // 带领域目录时暴露 mode 文档计划覆盖：当前 17 个领域全部有合规方案对象。
+  const withDomains = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: WEB_PUBLIC });
+  const solutionMode = withDomains.modes.find((m) => m.id === "solution-design");
+  assert.ok(solutionMode?.coverage, "solution-design mode exposes domain coverage");
+  assert.equal(solutionMode.coverage.summary.domains, 17);
+  assert.equal(solutionMode.coverage.summary.ok, 17);
+  assert.equal(solutionMode.coverage.summary.missing, 0);
+  assert.equal(solutionMode.coverage.ok, true);
+  assert.equal(withDomains.documentCoverage[0].modeId, "solution-design");
+  assert.equal(withDomains.documentCoverage[0].allCovered, true);
+  assert.equal(withDomains.counts.uncoveredDomains, 0);
+});
+
+test("mode document coverage reports missing and invalid domains, and clears when docs appear", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-coverage-"));
+  try {
+    const store = path.join(tmp, "objects");
+    fs.cpSync(DEFAULT_OBJECTS_DIR, store, { recursive: true });
+    const web = path.join(tmp, "web");
+    fs.mkdirSync(web, { recursive: true });
+    const domains = JSON.parse(fs.readFileSync(path.join(WEB_PUBLIC, "domains.json"), "utf8"));
+    domains.domains.push({ id: "brand-new-domain", label: "全新领域", label_en: "Brand New Domain", line: "wire", lineLabel: "柏讯 Wire" });
+    fs.writeFileSync(path.join(web, "domains.json"), JSON.stringify(domains, null, 2));
+
+    let lib = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: web });
+    let mode = lib.modes.find((m) => m.id === "solution-design");
+    assert.equal(mode.coverage.ok, false);
+    assert.equal(mode.coverage.summary.missing, 1);
+    assert.deepEqual(mode.coverage.documents[0].missingDomains, ["brand-new-domain"]);
+    assert.equal(lib.counts.uncoveredDomains, 1);
+
+    // 增加一个校验失败的伪实例：应显示 invalid 而不是 missing。
+    const dir = path.join(store, "instances", "brand-new-solution");
+    fs.mkdirSync(dir, { recursive: true });
+    const invalid = JSON.parse(fs.readFileSync(path.join(store, "instances", "investment-research-solution", "instance.json"), "utf8"));
+    invalid.id = "brand-new-solution";
+    invalid.domain = "brand-new-domain";
+    invalid.blocks = { summary: "缺少必填块" };
+    fs.writeFileSync(path.join(dir, "instance.json"), JSON.stringify(invalid, null, 2));
+    lib = buildObjectLibrary({ dir: store, source: "builtin", env: {}, webDist: web });
+    mode = lib.modes.find((m) => m.id === "solution-design");
+    assert.equal(mode.coverage.ok, false);
+    assert.equal(mode.coverage.summary.invalid, 1);
+    assert.equal(mode.coverage.summary.missing, 0);
+    const item = mode.coverage.documents[0].items.find((i) => i.domainId === "brand-new-domain");
+    assert.equal(item.status, "invalid");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("buildObjectDocument returns blocks, template detail and history for a known object", () => {

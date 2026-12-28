@@ -40,6 +40,15 @@ type ObjectTemplate = {
   views?: { id: string; title: string; renderer: string }[];
   integrity?: Integrity;
 };
+type ModePlanCoverageDoc = {
+  id: string;
+  title?: string;
+  kind?: string;
+  required?: boolean;
+  status?: string;
+  summary?: { domains: number; ok: number; missing: number; invalid: number; templateMismatch: number };
+  missingDomains?: string[];
+};
 type ModePlan = {
   id: string;
   file: string;
@@ -55,6 +64,11 @@ type ModePlan = {
     objectType: string;
     kind: string;
   }[];
+  coverage?: {
+    ok: boolean;
+    summary: { domains: number; requiredDocuments: number; ok: number; missing: number; invalid: number; templateMismatch: number };
+    documents: ModePlanCoverageDoc[];
+  };
   integrity: { ok: boolean; errors: { code?: string; message: string }[] };
 };
 type ObjectDocSummary = {
@@ -103,7 +117,10 @@ type LibraryPayload = {
     domainEvidence: number;
     gaps: number;
     domainGaps: number;
+    documentPlanModes?: number;
+    uncoveredDomains?: number;
   };
+  documentCoverage?: { modeId: string; domains: number; requiredDocuments: number; ok: number; missing: number; invalid: number; templateMismatch: number; allCovered: boolean }[];
   templates: ObjectTemplate[];
   modes: ModePlan[];
   instances: ObjectDocSummary[];
@@ -408,7 +425,7 @@ export function ObjectDocsView() {
         />
       </section>
 
-      <section className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4 md:grid-cols-3" data-testid="object-mechanism">
+      <section className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4 md:grid-cols-2 lg:grid-cols-4" data-testid="object-mechanism">
         <div className="flex gap-3">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-primary/10 font-mono text-[0.7rem] text-primary">1</span>
           <div className="min-w-0">
@@ -428,6 +445,13 @@ export function ObjectDocsView() {
           <div className="min-w-0">
             <div className="text-sm font-medium">{lt("实例记录迭代")}</div>
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{lt("内容真源是 instance.json 的 blocks；changelog、模板升级与迁移都留在对象上。")}</p>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/40 bg-primary/10 font-mono text-[0.7rem] text-primary">4</span>
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{lt("模板驱动生成与门禁")}</div>
+            <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{lt("文档计划 + 模板 prompt/schema/checks 驱动生成；校验失败带错误重试，合规才入库；新领域缺文档或模板漂移会被覆盖门禁阻断。")}</p>
           </div>
         </div>
       </section>
@@ -526,6 +550,36 @@ export function ObjectDocsView() {
                   {!m.integrity.ok ? <Pill tone="border-destructive/50 text-destructive">{lt("计划异常")}</Pill> : null}
                 </div>
                 {m.description ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{m.description}</p> : null}
+                {m.coverage ? (
+                  <div className="mt-2 space-y-1.5" data-testid={`mode-coverage-${m.id}`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Pill tone={m.coverage.ok ? "border-primary/45 text-primary" : "border-destructive/50 text-destructive"}>
+                        {lt("领域覆盖")} {m.coverage.summary.ok}/{m.coverage.summary.domains}
+                      </Pill>
+                      {m.coverage.summary.missing > 0 ? (
+                        <Pill tone="border-destructive/50 text-destructive">{lt("缺文档")} {m.coverage.summary.missing}</Pill>
+                      ) : null}
+                      {m.coverage.summary.invalid > 0 ? (
+                        <Pill tone="border-destructive/50 text-destructive">{lt("校验异常")} {m.coverage.summary.invalid}</Pill>
+                      ) : null}
+                      {m.coverage.summary.templateMismatch > 0 ? (
+                        <Pill tone="border-warning/55 text-warning">{lt("模板漂移")} {m.coverage.summary.templateMismatch}</Pill>
+                      ) : null}
+                    </div>
+                    {m.coverage.ok ? (
+                      <p className="text-[0.72rem] leading-5 text-muted-foreground">
+                        {lt("每个目录领域都有固定模板摘要的合规文档；新领域会先在此显示缺失，补齐后自动通过。")}
+                      </p>
+                    ) : (
+                      <p className="break-words text-[0.72rem] leading-5 text-destructive">
+                        {lt("待补齐领域")}：
+                        {m.coverage.documents
+                          .flatMap((d) => (d.missingDomains || []).map((domainId) => `${domainId}(${d.id})`))
+                          .join("、") || lt("存在校验异常或模板漂移的领域")}
+                      </p>
+                    )}
+                  </div>
+                ) : null}
                 <ul className="mt-2 space-y-1.5">
                   {m.documents.map((d) => (
                     <li key={d.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.72rem]">
