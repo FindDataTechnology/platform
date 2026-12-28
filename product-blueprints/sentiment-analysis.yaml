@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -96,6 +96,9 @@ user_stories:
     given: 按批次维度尚不可用（见上一条）
     when: 用 list_scores 按 doc_id、prompt_version、since/until 回查
     then: 今天可判过的是筛选维度：返回 count 与 items，每条带 as_of 与 evidence_spans（market-annotations.json:13855-13857）；蓝图不把「按时间窗筛选」冒充「按批次回查」
+  links:
+    changes:
+    - sentiment-analysis-batch-review-evidence
 - id: us-ss-model-version
   title: 打分口径版本化，跨版本可比不覆盖
   as_a: 评测与口径维护者
@@ -386,6 +389,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 11
+  date: '2026-12-29'
+  note: us-ss-batch-review 挂 sentiment-analysis-batch-review-evidence（story-evidence 收口）：2 条场景判据（历史评分按批次分组可翻页、可用一个 batch_id 整批取回且 /review 页可翻页整批查看；list_scores 按 doc_id/prompt_version/since–until 回查返回 count+items 且每条带 as_of 与 evidence_spans，时间窗筛选是独立维度不冒充按批次回查）；同步登记 list_score_batches/get_score_batch 工具注解与 domains.json sentiment 能力；status 保持 draft。
 - version: 10
   date: '2026-12-29'
   note: us-ss-batch-progress 挂 sentiment-analysis-batch-progress-evidence（story-evidence 收口）：2 条场景判据（100 条批量提交后轮询 get_task_status 返回已完成/总数/失败数三个计数且单调递增不回退、失败数运行中即可见；批次 completed 后再次轮询状态 completed、计数稳定且轮询只读不产生新评分）；status 保持 draft。

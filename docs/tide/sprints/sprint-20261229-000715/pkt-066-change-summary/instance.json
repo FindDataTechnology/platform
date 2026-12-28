@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-066-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "mode": {
+    "id": "fast-sprint",
+    "stage": "land"
+  },
+  "blocks": {
+    "summary": "补齐 sentiment-analysis 故事 us-ss-batch-review（按批次回查历史评分）的验收证据与登记口径：新增真跑探针驱动兄弟仓 fd-sentiment 的真实 MCP 工具面（list_score_batches / get_score_batch / list_scores / score_batch）与真实 ASGI /review 回查页（临时 SQLite、FakeLLM、TestClient），两条场景 acc-ss-review-1 / acc-ss-review-2 均通过；同步在 market-annotations.json 登记 list_score_batches / get_score_batch 工具注解与 list_scores 的 batch_id / 时间窗独立维度声明，在 web 与 facet 两份 domains.json 登记 sentiment 能力的按批次浏览与 /review 回查页，新增 story-evidence change 并挂到蓝图 links.changes（status 保持 draft），未触碰上次落地冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json；声明、蓝图 strict、openspec strict、market-annotations 与 git diff --check 全部通过。",
+    "changes": [
+      {
+        "area": "scripts/sentiment-batch-review-probe.py",
+        "description": "新增真跑探针：临时 SQLite + FakeLLM 只替换模型客户端，经真实 MCP 工具面 score_batch（两个显式 batch_id：review-batch-a 2 条、review-batch-b 3 条，as_of 跨日/跨月）、score_document（1 条未分批）落库；acc-ss-review-1 断言 list_score_batches 分组/分页（total=2、unbatched_count=1、最新在前、limit=1 两页覆盖两批次）、get_score_batch 与 list_scores(batch_id=) 整批取回成员且每条带 as_of 与逐字 evidence_spans、不存在批次 found=false 不返回成员，并经真实 ASGI 应用（build_server().http_app() + Starlette TestClient）请求 /review?page=1&per_page=1 / page=2（按批次分组、data-total=2、data-total-pages=2、next/prev 链接、未分批单列）、沿 batch-open 链接取整批 3 条成员、批次成员 2 条/页两页合计等于整批、不存在批次 404；acc-ss-review-2 断言 list_scores 按 doc_id / prompt_version / since–until 回查返回 count 与 items 且每条带 as_of 与逐字 evidence_spans，不存在 doc_id/prompt_version 返回空集，并证明时间窗与批次是两个独立维度（12-01..12-15 窗口结果跨 2 个批次 + 未分批、无批次分组字段；12-15 窗口只截到批次 B 的 2/3 条、12-01 窗口只截到批次 A 的 1/2 条，而 get_score_batch 整批取回全部 2/3 条；batch_id × 时间窗取交集得 rv-b1/rv-b2）；全程零模型调用。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 batchReviewProbe()（定位兄弟仓 fd-sentiment 与可跑 fastmcp 的 Python、执行新探针并解析末行 JSON）与 us-ss-batch-review.acc-ss-review-1 / acc-ss-review-2 两条检查映射：acc-ss-review-1 额外断言 market-annotations 已登记 list_score_batches / get_score_batch / batch_id 且两份 domains.json 的 sentiment 能力描述含「按批次 / grouped by batch」「/review」「batch_id」；acc-ss-review-2 额外断言 list_scores 声明 doc_id / prompt_version / since/until / as_of / evidence_spans 及「does not impersonate batch review」。"
+      },
+      {
+        "area": "market-annotations.json",
+        "description": "在 entries['fd-sentiment'].annotation.tools 新增 get_score_batch 与 list_score_batches 两个工具注解（canonical brief ≤300 字符、五语 name/summary 齐全且摘要 ≤200 字符，注明分页 count/total/has_more、unbatched_count、as_of/evidence_spans、found=false、只读不调模型）；更新 list_scores 的 canonical brief 与五语摘要登记 batch_id 过滤与「时间窗筛选是独立维度、does not impersonate batch review」；服务级 canonical brief 增记 batch_id 与批次回查工具。"
+      },
+      {
+        "area": "web/public/domains.json；facet/web/public/domains.json",
+        "description": "两份副本同步更新 capabilities[sentiment] 的 description / description_en：登记 list_scores / list_score_batches / get_score_batch 工具与 /review 历史评分回查页（批量评分记录落 batch_id、按批次分组分页浏览、一个 batch_id 整批取回），并声明 list_scores 的 doc_id / prompt_version / since–until 筛选是独立维度、不冒充按批次回查；保持两文件字节一致。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-batch-review-evidence/",
+        "description": "新增 story-evidence change：.openspec.yaml（schema: spec-driven、created: 2026-12-29）、acceptance.yaml（2 条 command-succeeds 声明 us-ss-batch-review.acc-ss-review-1 / acc-ss-review-2，target 指向 scripts/test-sentiment-analysis-stories.mjs 对应场景）、proposal.md（frontmatter stories: [us-ss-batch-review] + ## Stories 与判据口径/非目标）、tasks.md、tasks.yaml（review_verify: combined；implement 卡 + verify 卡含 decl-valid / probes-green / blueprint-strict 三条判据）、specs/sentiment-analysis-evidence/spec.md（3 条 ADDED Requirement 及对应 Scenario）。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-batch-review 追加 links.changes: [sentiment-analysis-batch-review-evidence] 完成双侧登记；version 10→11、updated 保持 2026-12-29 并在 history 追记 v11 说明。故事正文、acceptance 与 status: draft 保持不变，未手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-066-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 draft 对象实例：填写 summary/changes/verification/risks/followUps、refs 指向探针/检查脚本/change/蓝图/声明文件真实相对路径，status 置为 review 并在 changelog 追加本次记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-review --scenario acc-ss-review-1",
+        "result": "pass us-ss-batch-review.acc-ss-review-1: 2 个批次（review-batch-a 2 条 / review-batch-b 3 条）+ 1 条未分批；list_score_batches 分页 total=2、unbatched_count=1、最新在前；get_score_batch / list_scores(batch_id=) 整批取回且每条带 as_of + 逐字 evidence_spans；/review 第 1/2 页按批次分组翻页、批次详情 2 页合计=整批 3 条、不存在批次 404；零模型调用；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-batch-review --scenario acc-ss-review-2",
+        "result": "pass us-ss-batch-review.acc-ss-review-2: list_scores 按 doc_id（rv-a1 1 条）/ prompt_version（v7 6 条）/ since–until（12-01..12-15 4 条）回查返回 count+items 且每条带 as_of 与逐字 evidence_spans；时间窗结果跨 2 个批次 + 未分批，12-15 窗口只截到批次 B 的 2/3 条、12-01 窗口只截到批次 A 的 1/2 条，get_score_batch 整批取回 2/3 条——两维度独立；零模型调用；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-batch-review-evidence",
+        "result": "sentiment-analysis-batch-review-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 11；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-batch-review-evidence --strict",
+        "result": "Change 'sentiment-analysis-batch-review-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs",
+        "result": "tests 10 / pass 10 / fail 0（含 committed market-annotations.json 全量 validateAnnotation 自检）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-domains-no-private-paths.mjs && node scripts/check-domain-access.mjs && node scripts/check-domain-abilities.mjs",
+        "result": "✓ domains.json 无私有仓路径（2 文件）；domain access vocabulary + copy parity OK（2 files，34 domain entries）；domain abilities gate: ok；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误；exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "按批次回查的实现本体（batch_id 落库、list_score_batches / get_score_batch 工具、/review 回查页）位于兄弟仓 ~/finddata/fd-sentiment 工作树（该仓未纳入本仓 git）；本包探针真跑的是该工作树的真实实现与真实 ASGI 路由，不声称线上 finddatatech.cloud 服务或智语网页线上实测，也未生成页面截图。",
+      "本次重做刻意不改上次落地冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json（避免与最新 main 冲突），因此未新增本仓 web 服务到 /review 的代理路由；智语侧按批次浏览由 fd-sentiment 自带 /review 页 + MCP 工具面提供。",
+      "故事 us-ss-batch-review 保持 status=draft，需本 change 经 Tide 卡片门禁通过并归档后由 story-verdict 按场景证据结算 verified，本包不手改故事状态。",
+      "探针依赖兄弟仓 .venv 中的 fastmcp / starlette / httpx（可用 FD_SENTIMENT_ROOT / FD_SENTIMENT_PYTHON 指定）；不触网、临时 SQLite、仅以 FakeLLM 替换模型客户端。",
+      "check-domain-documents.mjs 在本工作树因 node_modules 缺 express 无法运行（环境缺依赖，与本包改动无关）；其余 domains 检查与 market-annotations 全量校验通过。"
+    ],
+    "followUps": [
+      "让 sentiment-analysis-batch-review-evidence 走 Tide 卡片门禁（tasks.yaml 已声明 implement/verify 两张卡），通过后执行 openspec archive sentiment-analysis-batch-review-evidence --yes 归档，并把 specs/sentiment-analysis-evidence/spec.md 增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md。",
+      "部署后对带 bearer 门的线上 fd-sentiment /review 页做一次实测与截图存档，并视需要把回查页入口挂到智语域名/入口（若后续要做，应改在独立模块避免与 server.js 热点冲突）。",
+      "同蓝图若仍有其他 draft 故事被实时缺口扫描判为缺口，可由后续工作包按同模式核验探针并补齐 story-evidence change（不手改故事 status）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "batch-review-probe",
+      "path": "../../../../../scripts/sentiment-batch-review-probe.py"
+    },
+    {
+      "id": "stories-probe",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "domains-web",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "domains-facet",
+      "path": "../../../../../facet/web/public/domains.json"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-review-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-review-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-review-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-review-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/sentiment-analysis-batch-review-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-066 收尾取证：新增 sentiment-batch-review 真跑探针与两条场景检查映射，登记 list_score_batches / get_score_batch / domains.json sentiment 能力按批次浏览口径，新增 sentiment-analysis-batch-review-evidence change 并双侧登记蓝图 links.changes（status 保持 draft）；补全 blocks 并置为 review"
+    },
+    {
+      "version": "1.0.1",
+      "change": "上次集成分支落地 main 因 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 冲突失败；本次基于最新 main（含 pkt-081 的 check_drift_alerts / list_drift_alerts 注解）重做，market-annotations.json 语义合并且保留两者，未触碰上述冲突文件；两条场景探针、声明/蓝图/openspec/market-annotations/domains 门禁与 git diff --check 已重新实跑通过"
+    }
+  ]
+}

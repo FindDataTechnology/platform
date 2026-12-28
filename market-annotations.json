@@ -13683,7 +13683,7 @@
   "fd-sentiment": {
    "annotation": {
     "canonical": {
-     "brief": "Sentiment scoring MCP: score direction/strength on announcement and news text; batch jobs, task status, retry, gold-set evaluation."
+     "brief": "Sentiment scoring MCP: score direction/strength on announcement and news text; batch jobs with batch_id, task status, retry, batch review (list_score_batches/get_score_batch), gold-set evaluation."
     },
     "human": {
      "en": {
@@ -13879,6 +13879,33 @@
        }
       }
      },
+     "get_score_batch": {
+      "canonical": {
+       "brief": "Fetches the whole score batch identified by batch_id with pagination (limit/offset, count, has_more) and members sorted newest first; each member carries doc_id, text, score, source, batch_id, as_of and evidence_spans. Unknown batch returns found false (no empty items); read-only, no model call."
+      },
+      "human": {
+       "en": {
+        "name": "Fetch a score batch",
+        "summary": "Takes one batch_id and returns the whole batch's score records, paginated with count and has_more; each member carries as_of and evidence_spans; an unknown batch returns found=false."
+       },
+       "es": {
+        "name": "Obtener un lote de puntuaciones",
+        "summary": "Recibe un batch_id y devuelve todos los registros del lote paginados con count y has_more; cada miembro lleva as_of y evidence_spans; un lote inexistente devuelve found=false."
+       },
+       "fr": {
+        "name": "Récupérer un lot de scores",
+        "summary": "À partir d'un batch_id, retourne tous les scores du lot paginés avec count et has_more ; chaque membre porte as_of et evidence_spans ; un lot inconnu renvoie found=false."
+       },
+       "ja": {
+        "name": "スコアバッチを取得",
+        "summary": "batch_id を指定してバッチ全体のスコア記録を count・has_more 付きでページング取得します。各メンバーは as_of と evidence_spans を持ち、未知のバッチは found=false を返します。"
+       },
+       "zh": {
+        "name": "按批次取分数",
+        "summary": "用一个 batch_id 整批取回该批次的评分记录（limit/offset 分页，返回 count 与 has_more），每条带 as_of 与 evidence_spans；批次不存在返回 found=false，不返回空成员冒充整批；只读不调模型。"
+       }
+      }
+     },
      "get_task_status": {
       "canonical": {
        "brief": "Returns status (queued, running, completed, failed, interrupted), progress, counts of pending/ok/failed and per-item results filterable by item_status; progress is recomputed from item states."
@@ -13933,30 +13960,57 @@
        }
       }
      },
+     "list_score_batches": {
+      "canonical": {
+       "brief": "Lists historical score batches grouped by batch_id, newest first, paginated (count, total, has_more); rows carry score_count, time range, prompt_versions, models; unbatched_count counts records without batch_id separately. Read-only, no model call."
+      },
+      "human": {
+       "en": {
+        "name": "List score batches",
+        "summary": "Lists historical scores grouped by batch_id, newest first and paginated (count/total/has_more); shows score_count, time range, versions and models per batch; unbatched records counted separately."
+       },
+       "es": {
+        "name": "Listar lotes de puntuaciones",
+        "summary": "Lista puntuaciones históricas agrupadas por batch_id, recientes primero y paginadas (count/total/has_more); muestra score_count, período, versiones y modelos; sin batch_id van aparte."
+       },
+       "fr": {
+        "name": "Lister les lots de scores",
+        "summary": "Liste les scores historiques groupés par batch_id, du plus récent au plus ancien et paginés (count/total/has_more) ; affiche score_count, période, versions et modèles ; sans batch_id comptés à part."
+       },
+       "ja": {
+        "name": "スコアバッチを一覧",
+        "summary": "履歴スコアを batch_id でグループ化し、新しい順にページングして一覧します（count/total/has_more）。各バッチの score_count・期間・プロンプト版・モデルを返し、batch_id なしの記録は unbatched_count に分けて数えます。"
+       },
+       "zh": {
+        "name": "列出评分批次",
+        "summary": "把历史评分按 batch_id 分组、最新在前分页列出（count/total/has_more），每个批次带 score_count、首末评分时间、prompt_versions 与 models；没有 batch_id 的记录单独计入 unbatched_count，不混进批次列表；只读不调模型。"
+       }
+      }
+     },
      "list_scores": {
       "canonical": {
-       "brief": "Lists stored score records with doc_id, prompt_version, batch_id, since/until filters; count and items each carry text, score, source, batch_id, as_of and evidence_spans. Revoked hidden unless include_revoked=true (revoked=true, revoked_at, revocation_reason). Read-only, no model call."
+       "brief": "Lists stored scores with doc_id, prompt_version, batch_id, since/until filters; count and items carry text, score, source, batch_id, as_of, evidence_spans. Time-window filtering is independent, does not impersonate batch review. Revoked hidden unless include_revoked=true. Read-only, no model call."
       },
       "human": {
        "en": {
         "name": "List score records",
-        "summary": "Lists stored scores filtered by document, version or date range; versions coexist without overwriting; revoked records are hidden unless include_revoked=true, and no model is called."
+        "summary": "Lists stored scores by document, version, batch_id or date range; versions coexist; time-window filtering is not batch review; revoked hidden unless include_revoked=true; no model call."
        },
        "es": {
         "name": "Listar puntuaciones",
-        "summary": "Lista las puntuaciones guardadas filtrando por documento, versión o fechas; las versiones coexisten sin sobrescribirse; las revocadas se ocultan salvo include_revoked=true y no se llama al modelo."
+        "summary": "Lista puntuaciones por documento, versión, batch_id o fechas; las versiones coexisten; el filtro por fechas no es revisión por lote; revocadas ocultas salvo include_revoked=true; sin modelo."
        },
        "fr": {
         "name": "Lister les scores",
-        "summary": "Liste les scores enregistrés filtrés par document, version ou dates ; les versions coexistent sans écrasement ; les scores révoqués sont masqués sauf include_revoked=true, sans appel au modèle."
+        "summary": "Liste les scores par document, version, batch_id ou dates ; les versions coexistent ; le filtre par dates nest pas la revue par lot ; révoqués masqués sauf include_revoked=true ; sans appel au modèle."
        },
        "ja": {
         "name": "スコア記録を一覧",
-        "summary": "文書・版・期間で絞って保存済みスコアを一覧します。版ごとに併存して上書きされず、取り消し済みは既定で除外され include_revoked=true で回査でき、モデルは呼びません。"
+        "summary": "文書・版・batch_id・期間で絞って保存済みスコアを一覧します。版ごとに併存して上書きされず、期間絞り込みはバッチ回査を兼ねません。取り消し済みは既定で除外され include_revoked=true で回査でき、モデルは呼びません。"
        },
        "zh": {
         "name": "列出分数记录",
-        "summary": "按文档、版本或时间区间列出已存分数，不同版本并存不覆盖；已撤回记录默认不返回，include_revoked=true 可回查，只读不调模型。"
+        "summary": "按文档、版本、batch_id 或时间区间列出已存分数，不同版本并存不覆盖；时间窗筛选不冒充按批次回查（批次分组用 list_score_batches/get_score_batch）；已撤回默认不返回，include_revoked=true 可回查，只读不调模型。"
        }
       }
      },
