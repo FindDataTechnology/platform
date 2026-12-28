@@ -41,8 +41,8 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 51
-updated: 2026-12-28
+version: 52
+updated: 2026-12-29
 
 vision: >-
   每个 agent 与 agent 团队都带着一份可判、可收窄、可撤销、可审计的授权运行：
@@ -754,11 +754,14 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-host-routes-inventory-evidence
     acceptance:
       - id: A1
         given: scripts/rbac-host-inventory.mjs 与 test/rbac-host-inventory.test.mjs
         when: 运行 node scripts/rbac-host-inventory.mjs
-        then: "输出 HOST_INVENTORY total=711 reads=331 writes=380 mappedWrites=25 unmappedWrites=355；/api/acp-chat 24 写与 /api/packs 1 写全部识别已映射"
+        then: "输出 HOST_INVENTORY total=961 reads=484 writes=477 mappedWrites=469 unmappedWrites=8（未映射仅 /api/rbac 控制面 8 条；原 711/331/380/25/355 为 2026-12-25 快照）；/api/acp-chat 28 写（≥基线 24）与 /api/packs 1 写全部识别已映射"
 
   - id: us-rbac-host-routes-catalog
     title: 宿主 /api/* 写路由自动收编为 facet-host 规范动作
@@ -1055,3 +1058,6 @@ history:
   - version: 51
     date: 2026-12-28
     note: "补齐 us-rbac-zhengxin-enforce 故事证据载体（收口验收，sprint-20261228-131411/pkt-015）：基线 6f31d2aa0c 已有政心 enforce 实现（rbac/services/zhengxin.json mode/rollout.stage=enforce、identity.require=true、20 动作 6 角色）与上一批 pkt-023（834c9da432）落地的验收脚本/契约测试，但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-zhengxin-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1/A2 node --test test/rbac-zhengxin-enforce.test.mjs 与 A3 同命令 + rbac-onboarding check --service zhengxin，spec 增量同步 openspec/specs/rbac-zhengxin/spec.md；本机复跑 scripts/rbac-zhengxin-acceptance.mjs 输出 ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-zhengxin 8106（临时个人层 SQLite personal.db + FDZX__AUTH_DEV_TOKENS=token1=user_a）+ Facet 3182 + rbac-proxy 3197，shadow 下 viewer GET /api/v1/me 200 allow、viewer PUT /api/v1/judgment/prefs 200 转发 statistical=false 且 verdict=deny mode=shadow、operator PUT 200 allow personal=false；enforce 48 条核心策略落库 viewer 9/operator 19/admin 20、viewer GET 200 allow、viewer PUT 403 RBAC_DENIED 且偏好 means=true 不变、operator PUT 200 allow 且 personal=true、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID/reasonCode RBAC_IDENTITY_REQUIRED、撤销 viewer 读策略即拒 403 恢复同 ID 即放行 200、RBAC 放行但缺业务 Bearer 上游仍 401 missing bearer token，结束隔离 schema zhengxin_acceptance 已 drop）；契约测试 4/4、onboarding check zhengxin actions=20 roles=6 scan=20/20 errors=0 warnings=0（全量 services=22 actions=2179 errors=0 warnings=2 为无关 warn，enforce 22/22 含 zhengxin）；docs/rbac-service-onboarding.md 6.7 同步故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 52
+    date: 2026-12-29
+    note: "补齐 us-rbac-host-routes-inventory 故事证据载体（收口验收，sprint-20261229-000715/pkt-001）：基线 4bd46500a9 已有只读盘点脚本 scripts/rbac-host-inventory.mjs 与契约测试 test/rbac-host-inventory.test.mjs（扫描 facet/ 与 server/ Express 路由、同文件前缀挂载/工厂默认挂载/常量/for-of 模板展开、按服务分组并对照 lib/rbac-wire.js 标已映射/未映射写路由），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-host-routes-inventory-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node scripts/rbac-host-inventory.mjs && node --test test/rbac-host-inventory.test.mjs，spec 增量同步 openspec/specs/rbac-host-routes/spec.md；复跑实测 HOST_INVENTORY total=961 reads=484 writes=477 mappedWrites=469 unmappedWrites=8（未映射仅 /api/rbac 控制面 8 条；原 A1 的 711/331/380/25/355 为 2026-12-25 快照，本次同步为当前实测口径），/api/acp-chat 28 写（≥基线 24）与 /api/packs 1 写全部识别已映射，契约测试 5/5 pass；归档后 Goal Loop 不再重复生成该故事缺口。"
