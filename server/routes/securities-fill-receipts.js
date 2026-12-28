@@ -1,14 +1,16 @@
 // server/routes/securities-fill-receipts.js
 //
 // 证券成交回执与账户对账 REST 面（product-blueprints/securities-trading.yaml
-// us-sec-fill-receipt）。规则都在 lib/securities-fill-receipt.js 的纯逻辑里：
-//   POST /api/securities-trading/paper/orders                       —— 提交市价单 → 返回机读成交回执
+// us-sec-fill-receipt / us-sec-market-order）。规则都在 lib/securities-fill-receipt.js 的纯逻辑里：
+//   POST /api/securities-trading/paper/orders                       —— 提交市价单（结构化字段或 { sentence }）→ 返回机读成交回执 + fill + 成交后持仓 + 账户摘要
 //   GET  /api/securities-trading/paper/orders/:orderId/receipt      —— 按订单 id 读成交回执
 //   GET  /api/securities-trading/paper/accounts/:accountId          —— 账户摘要（现金/持仓/最近成交）
 //   GET  /api/securities-trading/paper/accounts/:accountId/fills    —— 成交回执列表（最新在前）
 //   GET  /api/securities-trading/paper/accounts/:accountId/reconciliation —— 回执 ↔ 账户摘要对账
 //
-// 手续费由下单请求显式给出（不本地推算费率）；回执字段全部机读字符串。
+// 手续费由下单请求显式给出（不本地推算费率）；一句话下单缺价格时由账本注入的行情源供价，
+// 没有实时行情时返回 409 error.code=no_quote 且账本不变；只读端点不依赖行情、始终可用。
+// 回执字段全部机读字符串。
 
 import {
   SCHEMA,
@@ -16,10 +18,11 @@ import {
 } from "../../lib/securities-fill-receipt.js";
 
 const BUSINESS_REJECTIONS = new Set(["INSUFFICIENT_CASH", "INSUFFICIENT_POSITION"]);
+const STATE_REJECTIONS = new Set(["no_quote"]);
 
 function sendError(res, err) {
   if (err?.name === "FillReceiptError") {
-    const status = BUSINESS_REJECTIONS.has(err.code) ? 422 : 400;
+    const status = BUSINESS_REJECTIONS.has(err.code) ? 422 : STATE_REJECTIONS.has(err.code) ? 409 : 400;
     return res.status(status).json({ ok: false, error: err.toJSON() });
   }
   return res.status(500).json({
@@ -52,7 +55,9 @@ export function registerSecuritiesFillReceiptRoutes(ctx = {}) {
         ...body,
         ts: body.ts ?? new Date().toISOString(),
       });
-      res.json({ ok: true, schema: SCHEMA, receipt });
+      const summary = ledger.summary();
+      const position = summary.positions.find((p) => p.symbol === receipt.symbol) ?? null;
+      res.json({ ok: true, schema: SCHEMA, receipt, fill: receipt, position, summary });
     } catch (err) {
       sendError(res, err);
     }

@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-29
 
 vision: >-
@@ -126,6 +126,8 @@ user_stories:
     status: draft
     roles: [r-trader]
     domains: [securities-trading]
+    links:
+      changes: [securities-market-order-evidence]
     acceptance:
       - id: acc-sec-3
         given: 模拟账户已登录（fd-paper-trading 已注册，调用者身份逐请求委托，market-catalog.json:233-241）
@@ -320,6 +322,14 @@ user_stories:
 
 
 history:
+  - version: 8
+    date: 2026-12-29
+    note: >-
+      us-sec-market-order 挂 securities-market-order-evidence：2 条场景判据（acc-sec-3 一句话
+      「买入 100 股 600519」经既有 POST /api/securities-trading/paper/orders 拿 FILLED 回执/成交价/fill
+      与成交后 position，两笔买入后持仓 200 @ 13、现金 97390 且账户/成交/回执/对账一致；acc-sec-4 无行情
+      下单返回 409 no_quote、无 receipt/fill、账本不变，只读账户/持仓/成交/回执/对账仍 200）；status 保持
+      draft（仓内账本 + 注入模拟行情源证据，未取得 paper.finddatatech.cloud 线上带日期真实回执，不手改 verified）。
   - version: 7
     date: 2026-12-29
     note: >-
