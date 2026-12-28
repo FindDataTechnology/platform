@@ -3648,6 +3648,7 @@ export function registerAcpChatRoutes(
     log = console,
     rbac = null,
     rbacStore = null,
+    agentMonitoring = null,
   } = {},
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
@@ -5399,9 +5400,95 @@ export function registerAcpChatRoutes(
         closed = true;
         clearInterval(keepalive);
       });
+      const monitoringStartedAt = Date.now();
+      const monitorUser = resolveUser(req);
+      const monitorHarness = session.record?.harness || "acp";
+      const monitorSource = { kind: "agent", id: monitorHarness };
+      let monitoringRecorded = false;
+      const recordTurnMonitoring = async (turn, fallbackError = null) => {
+        if (!agentMonitoring || monitoringRecorded) return;
+        monitoringRecorded = true;
+        const status = String(turn?.status ?? (fallbackError ? "error" : "done"));
+        const outcome = status === "done" ? "done" : status === "cancelled" ? "cancelled" : "error";
+        const durationMs = Math.max(0, Number(turn?.durationMs) || Date.now() - monitoringStartedAt);
+        const usage = turn?.usage && typeof turn.usage === "object" ? turn.usage : null;
+        const totalTokens =
+          Number(usage?.totalTokens) ||
+          (Number(usage?.inputTokens) || 0) + (Number(usage?.outputTokens) || 0) ||
+          null;
+        try {
+          if (outcome === "done") {
+            await agentMonitoring.publish({
+              category: "task.execution",
+              type: "completed",
+              source: monitorSource,
+              payload: {
+                sessionId: req.params.id,
+                outcome,
+                durationMs,
+                ...(Number.isFinite(Number(totalTokens)) && totalTokens ? { tokensUsed: Number(totalTokens) } : {}),
+                model: turn?.model ?? session.record?.model ?? null,
+              },
+            });
+          } else if (outcome === "error") {
+            await agentMonitoring.publish({
+              category: "task.execution",
+              type: "failed",
+              source: monitorSource,
+              payload: {
+                sessionId: req.params.id,
+                outcome,
+                durationMs,
+                error: truncate(turn?.error || fallbackError?.message || "turn failed", 300),
+                model: turn?.model ?? session.record?.model ?? null,
+              },
+            });
+            await agentMonitoring.publish({
+              category: "agent.lifecycle",
+              type: "errored",
+              source: monitorSource,
+              payload: { sessionId: req.params.id, error: truncate(turn?.error || fallbackError?.message || "turn failed", 300) },
+            });
+          }
+        } catch (monitorErr) {
+          log.warn?.(`[agent-monitoring] turn event failed: ${monitorErr?.message ?? monitorErr}`);
+        }
+        try {
+          const usageRow = await agentMonitoring.recordPackUsage({
+            ts: Date.now(),
+            user_email: monitorUser?.email ?? null,
+            session_id: req.params.id,
+            agent_id: monitorHarness,
+            pack_id: req.body?.packId ?? session.record?.packId ?? null,
+            outcome,
+            duration_ms: durationMs,
+            room_id: req.body?.roomId ?? null,
+            conversation_id: req.params.id,
+          });
+          if (usageRow && usageRow.ok === false) {
+            log.warn?.(`[agent-monitoring] usage row failed: ${usageRow.error}`);
+          }
+        } catch (monitorErr) {
+          log.warn?.(`[agent-monitoring] usage row failed: ${monitorErr?.message ?? monitorErr}`);
+        }
+      };
       try {
-        await session.runTurn({ text, attachments: attachmentIds }, send);
+        if (agentMonitoring) {
+          try {
+            await agentMonitoring.publish({
+              category: "agent.lifecycle",
+              type: "started",
+              source: monitorSource,
+              payload: { sessionId: req.params.id, model: session.record?.model ?? null },
+            });
+          } catch (monitorErr) {
+            log.warn?.(`[agent-monitoring] start event failed: ${monitorErr?.message ?? monitorErr}`);
+          }
+        }
+        const turn = await session.runTurn({ text, attachments: attachmentIds }, send);
+        await recordTurnMonitoring(turn);
       } catch (err) {
+        await recordTurnMonitoring({ status: "error", durationMs: Date.now() - monitoringStartedAt, error: err?.message || String(err) }, err);
         if (!res.headersSent) throw err;
         send("error", { message: truncate(err?.message || String(err), 1_000), code: err?.code ?? "TURN_FAILED" });
         send("done", { status: "error", error: truncate(err?.message || String(err), 1_000) });

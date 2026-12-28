@@ -86,6 +86,7 @@ import { registerMypacksRoutes } from "./mypacks-routes.js";
 import { registerInfraRoutes } from "./infra-routes.js";
 import { registerCloudProviderRoutes } from "./cloud-provider.js";
 import { registerFacetSelfOpsRoute } from "./self-ops.js";
+import { registerAgentMonitoringRoutes } from "./agent-monitoring.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
@@ -341,6 +342,8 @@ const acpChatRbac = {
 app.get("/api/health", (_req, res) => res.json(healthPayload()));
 // 本地 runtime 状态读面（仅有 FACET_RUNTIME_DIR 时存在）：人看 /runtime，智能体读 /api/runtime/status。
 registerRuntimeRoutes(app);
+// Agent/Pack 监控读面（匿名只读聚合）与本地事件写面：先注册，运行时也注入 ACP 对话回合。
+const agentMonitoring = registerAgentMonitoringRoutes(app, { dataRoot: DATA_ROOT, resolveUser });
 // FACET 自身的领域 solution-ops 读面（匿名、只读、仅聚合计数），挂在 RBAC 闸之前。
 registerFacetSelfOpsRoute(app);
 // 平台托管领域（智语 / 营销 / 万星 / 投研）的匿名 solution-ops 读面。
@@ -732,7 +735,7 @@ const sessionRoutes = registerSessionRoutes(app, { resolveUser, dataRoot: DATA_R
 // Multi-harness ACP conversation surface (2026-12-24): #/chat runs on ACP with
 // a selectable harness (doubao / claude-code / codex / opencode …), streaming
 // markdown, thinking and tool trails, and cwd-scoped persisted sessions.
-acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT, rbac: acpChatRbac, rbacStore });
+acpChatRoutes = registerAcpChatRoutes(app, { resolveUser, dataRoot: DATA_ROOT, rbac: acpChatRbac, rbacStore, agentMonitoring });
 
 // Browser capability domain (openspec: facet-browser-capability-domain). The
 // broker is armed only when a Steel (or CDP) endpoint is configured; unset env
