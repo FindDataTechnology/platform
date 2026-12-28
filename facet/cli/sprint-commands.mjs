@@ -23,7 +23,7 @@ import {
   deriveStageResponsibility,
 } from "../../lib/development-gates.js";
 import { maybeNotifyA2A } from "../../lib/development-bindings.js";
-import { scaffoldObjectDocuments } from "../../lib/development-doc-objects.js";
+import { scaffoldObjectDocuments, autofillObjectDocuments } from "../../lib/development-doc-objects.js";
 import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } from "../../lib/development-judge.js";
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
@@ -769,6 +769,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
   packet.resultMarker = null;
   packet.a2aNotification = null;
   packet.documentScaffold = null;
+  packet.documentAutofill = null;
   refreshSprintStats(sprint);
   persist();
 
@@ -984,6 +985,27 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       return evalResult;
     };
 
+    const commitWithDocAutofill = ({ commit, stage = null }) => {
+      if (!commit.ok || !commit.changed) return commit;
+      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet, sprint, commit, stage });
+      if (autofill.filled.length || autofill.skipped.length || autofill.errors.length) packet.documentAutofill = autofill;
+      if (!autofill.filled.length) return commit;
+      const paths = autofill.filled.map((f) => f.path).filter(Boolean);
+      const add = tryGitWithError(packet.worktree, ["add", "--", ...paths]);
+      if (!add.ok) {
+        autofill.errors.push({ id: "*", error: add.stderr || "git add autofilled docs failed" });
+        return commit;
+      }
+      const amend = tryGitWithError(packet.worktree, ["-c", "user.name=Tide Sprint", "-c", "user.email=tide-sprint@local", "commit", "--amend", "--no-edit"]);
+      if (!amend.ok) {
+        autofill.errors.push({ id: "*", error: amend.stderr || "git commit --amend failed" });
+        return commit;
+      }
+      const newSha = tryGit(packet.worktree, ["rev-parse", "HEAD"]);
+      const changedFiles = (tryGit(packet.worktree, ["diff", "--name-only", `${sprint.baseSha}..HEAD`]) || "").split(/\r?\n/).filter(Boolean);
+      return { ...commit, commitSha: newSha || commit.commitSha, changedFiles };
+    };
+
     if (serialStages) {
       // Stage-breakpoint serial execution: one ACP turn per stage, commit and
       // evaluate that stage's gates before moving on. A blocking gate parks the
@@ -1072,7 +1094,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           const parsed = outcome.parsed;
           packet.resultMarker = parsed.marker;
           packet.summary = parsed.summary;
-          const commit = commitPacketWorktree({ sprint, packet });
+          let commit = commitPacketWorktree({ sprint, packet });
+          commit = commitWithDocAutofill({ commit, stage: stage.id });
           if (commit.ok && commit.changed) {
             packet.commitSha = commit.commitSha;
             packet.changedFiles = commit.changedFiles;
@@ -1146,7 +1169,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       const parsed = outcome.parsed;
       packet.resultMarker = parsed.marker;
       packet.summary = parsed.summary;
-      const commit = commitPacketWorktree({ sprint, packet });
+      let commit = commitPacketWorktree({ sprint, packet });
+      commit = commitWithDocAutofill({ commit });
       // Conditions derived from the actual diff (e.g. architecture_changed) must
       // be visible to the gate evaluator, so pin commit provenance first.
       if (commit.ok && commit.changed) {

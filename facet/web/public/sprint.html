@@ -1210,12 +1210,14 @@
       ? p.documentResults
       : packetDocuments.map((d) => ({ ...d, status: d.path ? "pending" : "unverified", detail: "尚未执行" }));
     if (docList.length) {
+      const autoFilledIds = new Set((Array.isArray(p.documentAutofill?.filled) ? p.documentAutofill.filled : []).map((f) => f.id));
       const docRows = docList.map((d) => {
         const mark = d.status === "present" ? "✓" : d.status === "missing" || d.status === "invalid" ? "✗" : d.status === "not_applicable" ? "–" : "○";
         const formatTag = d.format === "object" ? " · 对象实例" : "";
-        return '<li>' + mark + ' ' + esc((d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + " (" + d.id + formatTag + ")") + ' <span class="muted">' + esc(d.status || "pending") + '</span>' + (d.path ? '<div class="mono" style="font-size:11px;margin-top:2px">' + esc(d.path + (d.format === "object" ? "/instance.json" : "")) + '</div>' : "") + (d.detail ? '<div class="muted" style="margin-top:2px">' + esc(d.detail) + '</div>' : "") + '</li>';
+        const autoTag = autoFilledIds.has(d.id) ? ' <span style="color:#8a5a00;font-size:11px">运行器自动起草 · 验证记录 pending</span>' : "";
+        return '<li>' + mark + ' ' + esc((d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + " (" + d.id + formatTag + ")") + ' <span class="muted">' + esc(d.status || "pending") + '</span>' + autoTag + (d.path ? '<div class="mono" style="font-size:11px;margin-top:2px">' + esc(d.path + (d.format === "object" ? "/instance.json" : "")) + '</div>' : "") + (d.detail ? '<div class="muted" style="margin-top:2px">' + esc(d.detail) + '</div>' : "") + '</li>';
       }).join("");
-      sections.push('<div class="d-section"><h3>文档产出（已产出 ' + docList.filter((d) => d.status === "present").length + '/' + docList.filter((d) => d.required && d.status !== "not_applicable").length + ' 必选）</h3><ul class="d-list">' + docRows + '</ul></div>');
+      sections.push('<div class="d-section"><h3>文档产出（已产出 ' + docList.filter((d) => d.status === "present").length + '/' + docList.filter((d) => d.required && d.status !== "not_applicable").length + ' 必选' + (autoFilledIds.size ? ' · 自动起草 ' + autoFilledIds.size : '') + '）</h3><ul class="d-list">' + docRows + '</ul></div>');
     }
     if (Array.isArray(p.gateApprovalLog) && p.gateApprovalLog.length) {
       const logRows = p.gateApprovalLog.slice().reverse().map((entry) => {

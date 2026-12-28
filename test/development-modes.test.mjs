@@ -658,7 +658,14 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     ], {
       runChatTurn: async ({ packet }) => {
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "work without required doc\n");
-        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented without docs", sessionId: "sid-missing" } };
+        // Simulate a session that started the required doc but left it as an
+        // incomplete draft: the runner must not overwrite authored content.
+        const doc = packet.documents.find((d) => d.id === "change-summary");
+        const instFile = path.join(packet.worktree, doc.path, "instance.json");
+        const inst = JSON.parse(fs.readFileSync(instFile, "utf8"));
+        inst.blocks = { ...inst.blocks, summary: "半成品" };
+        fs.writeFileSync(instFile, JSON.stringify(inst, null, 2) + "\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented without complete docs", sessionId: "sid-missing" } };
       },
       sleep: async () => {},
     });
@@ -702,6 +709,51 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(missingStore, { recursive: true, force: true });
     fs.rmSync(passStore, { recursive: true, force: true });
+  }
+});
+
+test("runner auto-drafts an untouched change-summary object from real commit facts", async () => {
+  const repo = makeRepoWithMode();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-autofill-"));
+  try {
+    let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "auto-fill", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    r = await runSprintCli([
+      "run", "--id", "auto-fill", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
+      "--no-auto-integrate", "--no-auto-land",
+    ], {
+      runChatTurn: async ({ packet }) => {
+        fs.mkdirSync(path.join(packet.worktree, "src"), { recursive: true });
+        fs.writeFileSync(path.join(packet.worktree, "src", "feature.js"), "export const answer = 42;\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\n实现 feature 并通过会话自检", sessionId: "sid-auto" } };
+      },
+      sleep: async () => {},
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const shown = await runSprintCli(["show", "--id", "auto-fill", "--dir", store]);
+    assert.equal(shown.code, 0, JSON.stringify(shown));
+    const pkt = shown.out.packets[0];
+    assert.equal(pkt.status, "awaiting_integration", JSON.stringify(pkt));
+    assert.equal(pkt.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
+    assert.equal(pkt.documentAutofill.filled.length, 1);
+    assert.equal(pkt.documentAutofill.filled[0].id, "change-summary");
+    const doc = pkt.documents.find((d) => d.id === "change-summary");
+    const instFile = path.join(pkt.worktree, doc.path, "instance.json");
+    const inst = JSON.parse(fs.readFileSync(instFile, "utf8"));
+    assert.equal(inst.status, "review");
+    assert.match(inst.blocks.summary, /src\/feature\.js|src/);
+    assert.equal(inst.blocks.changes.some((c) => c.description.includes("feature.js")), true, JSON.stringify(inst.blocks.changes));
+    assert.equal(inst.blocks.verification.length, 1);
+    assert.equal(inst.blocks.verification[0].status, "pending");
+    assert.match(inst.blocks.verification[0].result, /未额外执行测试命令/);
+    assert.equal(git(pkt.worktree, ["status", "--porcelain"]), "", "auto-drafted instance must be committed with the packet");
+    assert.equal(git(pkt.worktree, ["show", "--name-only", "--format=", "HEAD"]).includes("instance.json"), true);
+    const docResult = pkt.documentResults.find((d) => d.id === "change-summary");
+    assert.equal(docResult.status, "present");
+    assert.equal(docResult.object.status, "review");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
   }
 });
 
