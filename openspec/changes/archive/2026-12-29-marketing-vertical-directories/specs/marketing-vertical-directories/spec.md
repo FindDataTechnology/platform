@@ -1,5 +1,9 @@
 # marketing-vertical-directories Specification
 
+## Purpose
+
+营销运营团队按餐饮、花卉、酒店三个垂类获取上市公司名录（带 code、name_zh、name_en、entity_type=stock，字段与 `list_entities` 同形），并对名录内公司取该垂类序列；名录外实体明确拒绝并提示改用通用 `read` / `read_series`，不返回空序列冒充「该实体无数据」。以 2026-12-29 带日期回执如实记录三垂类工具在册、`market-catalog.json`「四个垂类」漂移按三个计、公共面名录当前为空（`public_face_vertical_universe_empty`）与垂类序列概念/品名级漂移（`vertical_series_not_company_scoped`）等缺口，上游不可用时诚实返回 503，不编造公司行或序列点。
+
 ## ADDED Requirements
 
 ### Requirement: 三个垂类上市公司名录按 list_entities 实体口径返回公司行
