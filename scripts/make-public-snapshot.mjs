@@ -594,6 +594,11 @@ const ALLOWED = [
   },
   {
     label: "private repo name",
+    paths: ["scripts/tide-launch.sh"],
+    why: "tide-launch.sh is the machine-local launchd daemon; its publicfaces maintenance entry passes FD_CADDYFILE to the sibling deploy repo's edge Caddyfile by literal path at runtime (the same Caddyfile as scripts/probe-public-faces.mjs; the probe's relative default no longer resolves once CODE_ROOT is a release dir). Same class as the probe entry above: the literal is deployment fact, not leakage — the public snapshot has neither the deploy repo nor that Caddyfile.",
+  },
+  {
+    label: "private repo name",
     paths: ["lib/batch-affinity.mjs"],
     why: "batch-affinity's PROJECT-axis classifier matches deploy-repo path prefixes (fd-infra-deploy/, .github/workflows/, Dockerfile) to keep deploy changes out of domain batches — the literal is the match pattern; scrubbing would silently re-bucket deploy work into domain lanes.",
   },
