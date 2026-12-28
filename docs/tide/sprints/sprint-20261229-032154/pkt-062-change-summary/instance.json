@@ -1,0 +1,150 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-062-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为故事 us-yz-role-assembled-workspace（按角色开 workspace，首配装好套装、专家与首屏）补齐 story-evidence 载体 change yizuo-role-assembled-workspace-evidence：核验基线既有实现（POST /api/onboarding/role-workspace 首配三件与 role_config_missing 零副作用拒绝），复跑 test/role-workspace.test.mjs 7/7 与 A1/A2 场景探针均通过，新增 acceptance.yaml（2 条 command-succeeds 声明）、spec 增量、proposal/tasks 并在 product-blueprints/yizuo.yaml 双侧登记 links.changes（version 9→10，故事 status 保持 ready、不手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-role-assembled-workspace-evidence/acceptance.yaml（新建）",
+        "description": "按 story-evidence-binding 格式声明 us-yz-role-assembled-workspace 的 A1/A2 两条场景：kind=command-succeeds，target 为既有场景探针 node scripts/test-yizuo-stories.mjs --story us-yz-role-assembled-workspace --scenario A1|A2，expect 为 pass；不读静态文案、不伪造回执。"
+      },
+      {
+        "area": "openspec/changes/yizuo-role-assembled-workspace-evidence/specs/yizuo-role-assembled-workspace-evidence/spec.md（新建）",
+        "description": "新增 1 条 Requirement（us-yz-role-assembled-workspace 的验收以真实首配路由与真实布局解析为证据源）与 3 条 Scenario：A1 首配产出套装、专家与首屏且 resolveForUser 解析 landing 到首屏；A2 角色无已发布套装返回 422 role_config_missing 且零副作用（含无配方/marketplace 关闭/未知角色/安装失败拒绝）；声明与蓝图双侧登记。"
+      },
+      {
+        "area": "openspec/changes/yizuo-role-assembled-workspace-evidence/proposal.md、tasks.md、tasks.yaml、.openspec.yaml（新建）",
+        "description": "新增 story-evidence 载体 change 的说明与计划：frontmatter lane=fix、stories=[us-yz-role-assembled-workspace]，Why 说明基线已有 server/onboarding.js 与 server/routes/onboarding.js 实现及 test/role-workspace.test.mjs、scripts/test-yizuo-stories.mjs A1/A2 探针，缺口只是缺少证据载体与声明；tasks.yaml 声明 implement/verify 任务及 links-and-decl、decl-valid、probes-green 验收命令。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-role-assembled-workspace 登记 links.changes: [yizuo-role-assembled-workspace-evidence]；version 9→10、updated 保持 2026-12-29、history 顶部追加 v10 记录；故事正文、acceptance 与 status: ready 保持不变（不手改 verified），不改历史归档或其他故事。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-062-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向新建 change 文件、蓝图、既有实现与测试/探针；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-role-assembled-workspace --scenario A1",
+        "result": "pass us-yz-role-assembled-workspace.A1: 按角色开 workspace 首配产出套装、专家与首屏且打开即在工作面（A1 用例通过 3 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-role-assembled-workspace --scenario A2",
+        "result": "pass us-yz-role-assembled-workspace.A2: 角色无已发布套装时报告配置缺失且零副作用（A2 用例通过 3 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/role-workspace.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0（roleWorkspaceReadiness 单测 + A1 三条 + A2 三条，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-role-assembled-workspace-evidence",
+        "result": "yizuo-role-assembled-workspace-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 10；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-role-assembled-workspace-evidence --strict",
+        "result": "Change 'yizuo-role-assembled-workspace-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：整仓 11 处违反均来自其他并行 change/story（facet-bench-observation-readface、gov-politics-regime-timeseries-evidence、add-bench-observation 跨仓链接等），输出中无 yizuo-role-assembled-workspace-evidence 相关条目；本 change 双侧登记已由 acceptance 声明校验与蓝图 strict 独立确认",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-062-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 node scripts/check-product-blueprint.mjs changes --strict 仍因其他并行 change/story 的既有登记问题报红（11 处违反）；本包新增的 yizuo-role-assembled-workspace-evidence 不在违反列表中，蓝图单文件 strict 已通过。",
+      "test/role-workspace.test.mjs 以 fake DB 行与 market/install/expert 接缝隔离真实数据库、真实套装市场与真实专家目录（仓库既有测试约定），不覆盖浏览器端到端渲染；A1 的「打开即在工作面」以真实 resolveForUser 布局解析断言 landing 为 /boards/lex。",
+      "故事 us-yz-role-assembled-workspace 的 status 保持 ready，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图故事正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "Tide 集成落地后复核 openspec/changes/yizuo-role-assembled-workspace-evidence 的 A1/A2 声明在合并工作树可执行，并确认故事缺口扫描不再将 us-yz-role-assembled-workspace 列为 no_linked_change。",
+      "按仓库 OpenSpec 流程归档本 change 时，将 specs/yizuo-role-assembled-workspace-evidence/spec.md 同步到 openspec/specs/ 主 spec。",
+      "其他并行工作包继续收口各自 change 登记问题，使整仓 check-product-blueprint.mjs changes --strict 转绿。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-role-assembled-workspace-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-role-assembled-workspace-evidence/specs/yizuo-role-assembled-workspace-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-role-assembled-workspace-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/yizuo-role-assembled-workspace-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/yizuo-role-assembled-workspace-evidence/tasks.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/role-workspace.test.mjs"
+    },
+    {
+      "id": "onboarding-core",
+      "path": "../../../../../server/onboarding.js"
+    },
+    {
+      "id": "onboarding-routes",
+      "path": "../../../../../server/routes/onboarding.js"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-062 补齐故事 us-yz-role-assembled-workspace 证据：新增 change yizuo-role-assembled-workspace-evidence（acceptance.yaml 两条场景声明、spec 增量、proposal/tasks）并在 product-blueprints/yizuo.yaml 双侧登记 links.changes（version 9→10，status 保持 ready）；补全变更摘要对象实例并记录 A1/A2 探针、role-workspace 单测 7/7、声明/蓝图/openspec 校验结果与遗留风险"
+    }
+  ]
+}
