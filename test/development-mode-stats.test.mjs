@@ -77,6 +77,22 @@ test("aggregateModeStats summarizes completion, retries, duration, docs and gate
   assert.equal(stats.modes.beta.retryRate, 0);
 });
 
+test("aggregateModeStats attributes legacy mode-less facet-sprint records to fast-sprint", () => {
+  const legacy = {
+    schema: "facet-sprint/1",
+    sprintId: "sprint-legacy-1",
+    packets: [{ status: "integrated" }, { status: "verify_failed" }],
+    updatedAt: 1_700_000_000_000,
+  };
+  const stats = aggregateModeStats([legacy, record("bdd", [{ status: "queued" }])]);
+  assert.equal(stats.totalSprints, 2);
+  assert.equal(stats.modes.unknown, undefined);
+  assert.equal(stats.modes["fast-sprint"].sprints, 1);
+  assert.equal(stats.modes["fast-sprint"].packets, 2);
+  assert.equal(stats.modes["fast-sprint"].completionRate, 0.5);
+  assert.equal(stats.modes.bdd.sprints, 1);
+});
+
 test("loadModeHistory reads sprint directory, skips bad json, and tolerates missing dir", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-history-"));
   try {

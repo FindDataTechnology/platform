@@ -1,0 +1,106 @@
+// FACET 能力集装配机制 · LikeC4 图（由 architecture-spec 派生，展示用）
+// 真源：architecture-specs/facet-capability-assembly.architecture.yaml
+// 校验：npx likec4 validate planning-packs/pilots/ability-v1/architecture-specs/architecture
+// 说明：图为派生视图，不承载独立语义；变更先改 YAML 再同步本文件。
+
+specification {
+  element actor
+  element system
+  element container
+  element storage
+}
+
+model {
+  user = actor '用户 / 岗位目标提出者' {
+    description '说出目标或选择岗位；可以是小老板、分析师，也可以是上层 Agent'
+  }
+  agent = actor '执行 Agent / Harness' {
+    description '执行任务；收到的上下文只包含本次装配选中的能力原子'
+  }
+
+  facet = system 'FACET 能力集装配机制' {
+    description '从 pack 声明构建目录，按目标/岗位/权限/预算装配最小充分集快照，随工作卡固化并归因迭代'
+
+    manifest = container 'Pack Manifest（capabilities[]）' {
+      description '声明能力原子；未声明的存量 skill/MCP 自动派生'
+    }
+    catalog = container 'Capability Catalog' {
+      description 'registry-version/1：declared + derived 原子、目录 digest'
+    }
+    kernel = container 'Capability Assembly Kernel' {
+      description '纯函数：声明校验 / 打分 / resolveCapabilitySet / digest / verifyCapabilitySetSnapshot'
+    }
+    profile = container 'Capability Profile Resolver' {
+      description 'capability-profile/1 → 每岗位独立 capability-set/1 快照'
+    }
+    rbac = container 'Agent RBAC Decision（统一裁决点）' {
+      description 'action=call, resource=capability:<permission>, defaultEffect=deny；不缓存'
+    }
+    work = container 'Work Runtime' {
+      description 'work declare 自动装配并挂 card.capabilitySet；结算写 evidence/ledger'
+    }
+    attr = container 'Attribution & Revisions' {
+      description 'capability-attribution/1 与四类 draft 修订草稿（人批生效）'
+    }
+    cli = container 'facet capability CLI' {
+      description 'catalog / resolve / profile / attribute / propose / revisions / approve / apply'
+    }
+    store = storage 'Work Store（tasks / evidence / ledger）' {
+      description '工作卡、结算证据、ledger 与快照摘要'
+    }
+  }
+
+  user -> facet.cli '提交 goal / profile'
+  user -> facet.work '提交或确认任务'
+  agent -> facet.work '声明任务 / 结算执行'
+  facet.manifest -> facet.catalog '声明 / 自动派生'
+  facet.catalog -> facet.kernel 'atoms（能力原子）'
+  facet.profile -> facet.kernel '每岗位调用 resolve'
+  facet.cli -> facet.profile 'profile resolve'
+  facet.cli -> facet.catalog '构建统一目录'
+  facet.cli -> facet.rbac '权限裁决（默认 deny）'
+  facet.cli -> facet.attr 'attribute / propose / apply'
+  facet.work -> facet.kernel '按 goal/role 自动装配'
+  facet.work -> facet.rbac '裁决能力权限'
+  facet.work -> facet.store '写 card.capabilitySet + evidence/ledger'
+  facet.store -> facet.attr '读取快照与结算'
+  facet.attr -> facet.manifest '产出 draft 修订草稿（人批后生效）'
+}
+
+views {
+  view system-context {
+    title 'L1 · FACET 能力集装配机制：上下文与参与角色'
+    description '用户提出目标，执行 Agent 消费按目标装配的最小充分能力集；平台负责装配、固化、归因与修订草稿'
+    include user, agent, facet
+  }
+
+  // L2-A：只展示“声明 → 编目 → 装配”控制面，DAG 无回边，避免连线交叉
+  view containers-assembly {
+    title 'L2-A · 装配主链路：声明 → 目录 → 岗位 / 内核 → RBAC'
+    description '从左到右读：Pack Manifest 声明/派生 → Capability Catalog 编目 → CLI 装配（Profile Resolver / RBAC）→ Kernel 产出快照'
+    include user, facet.cli, facet.manifest, facet.catalog, facet.kernel, facet.profile, facet.rbac
+  }
+
+  // L2-B：只展示“执行 → 账本 → 归因 → 修订草稿”运行面，单主干分叉
+  view containers-runtime {
+    title 'L2-B · 执行与归因：Work Runtime → Store → Attribution → Manifest'
+    description '用户/Agent 提交与结算任务；Work Runtime 自动装配并写账本；Attribution 读账本产出 draft 修订草稿，人批后才改 Manifest'
+    include user, agent, facet.work, facet.kernel, facet.rbac, facet.store, facet.attr, facet.manifest
+  }
+
+  dynamic view resolve-flow {
+    title '一次岗位能力集装配 · profile resolve 时序'
+    description '展示 capability-profile/1 如何解析成 capability-set/1 快照，以及权限不足时可选能力的排除语义'
+    variant sequence
+    user -> facet.cli 'facet capability profile resolve --profile commercial-analysis.yaml --role equity-analyst'
+    facet.cli -> facet.catalog '构建统一能力目录（7 个 declared 原子）'
+    facet.catalog -> facet.manifest '读取 capabilities[]'
+    facet.cli -> facet.profile '加载 profile / 校验静态隔离字段'
+    facet.profile -> facet.kernel 'resolveCapabilitySet(goal, role, required, optional, budget)'
+    facet.cli -> facet.rbac '裁决声明的权限申请（default deny）'
+    facet.rbac -> facet.cli '未授予 market.valuation.read'
+    facet.kernel -> facet.profile 'capability-set/1: selected 4 + excluded(company-valuation, permission) + digest'
+    facet.profile -> facet.cli 'resolved.roles[0] + digests + atomsReferenced'
+    facet.cli -> user '快照 JSON（可挂到工作卡）'
+  }
+}

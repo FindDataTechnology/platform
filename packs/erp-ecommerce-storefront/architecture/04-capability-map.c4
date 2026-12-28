@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：电商（店面）（ecommerce）｜ 项目：erp-ecommerce-storefront ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '购物者' {
+    description '不登录就能逛商品、看价格与库存'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '电商（店面） · 领域系统' {
+    description '匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录， 不被某个电商平台绑死。'
+    metadata {
+      slot 'capability-map'
+      project 'erp-ecommerce-storefront'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'ecommerce'
+      domain_mapping '''
+- section: vision
+  mapping: "匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录， 不被某个电商平台绑死。"
+- section: problem
+  mapping: "自有店面要么绑死在某个平台，要么没有匿名可读的商品面；agent 想读商品目录还得先登录 （web/public/domains.json:4170-4600 dossier.problem）。演示店面已登记 （ent…"
+- section: outcomes
+  mapping: "O1 匿名可读的商品目录 API，返回真实在售 SKU（2026-11-29 实…；O2 租户按精确路径隔离，读面不泄露他租户（/shop/<tenant>/* 仅…；O3 商品、价格与库存同源，可直接被 agent 调用（与 ERP 账本同一数据…"
+- section: roles
+  mapping: "购物者；店面经营者；AI agent"
+- section: out_of_scope
+  mapping: "当前只有 API 没有店面前端（boundaries 第一条）；前…；不做支付执行：付款指引存在，但资金走持牌通道（与 erp 线同界）；不做多平台铺货/同步：本产品是自有店面，不代运营第三方平台店铺"
+- section: user_stories
+  mapping: "10 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#ecommerce；sources/product-blueprints/ecommerce.yaml v8"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '演示店面' {
+        description 'web · https://erp.finddatatech.cloud/shop/'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：以实际登记工具为准'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '电商（店面） 主能力' {
+        description '领域主能力'
+      }
+      cap_support = capability '领域任务编排' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（按入口与目录登记）' {
+        description '目录未登记 packs/skills/MCP（能力面以蓝图与入口为准）'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#ecommerce' {
+        description 'public · surface-only · web · status 2026-12-26'
+      }
+      d_blueprint = data 'ecommerce.yaml v8' {
+        description 'product-blueprint/v1 · updated 2026-12-28 · 10 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '匿名可读、可下单的店面页面，直接展示在售 SKU、价格与付款指引' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '店面页面匿名可读；下单生成预付单与付款指引，资金直进商家自有账户，平台不经手'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '电商（店面） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

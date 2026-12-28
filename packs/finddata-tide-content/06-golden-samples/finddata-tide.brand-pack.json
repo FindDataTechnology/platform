@@ -1,0 +1,269 @@
+{
+  "schema": "brand-pack/v0.1",
+  "id": "finddata-tide",
+  "version": "0.1.0",
+  "status": "approved",
+  "owner": "寻数科技 / FACET / Tide",
+  "updated_at": "2026-12-27",
+  "brand": {
+    "name_zh": "寻数科技",
+    "name_en": "FindData",
+    "hierarchy": [
+      {
+        "level": 1,
+        "name": "寻数科技 / FindData",
+        "role": "公司品牌：为个人和组织提供全面、完善的、全球一流的 Coding 解决方案；面向未来协作主体从人转向智能体集群，已搭建全套基础设施。",
+        "status": "user_confirmed"
+      },
+      {
+        "level": 2,
+        "name": "FACET",
+        "role": "比单一 Coding 产品更丰富内涵的平台/基础设施层；对外正式定义、边界与固定介绍未取得：待官方口径。不得把 Tide 等同于 FACET 全部。",
+        "status": "pending_official_definition"
+      },
+      {
+        "level": 3,
+        "name": "Tide",
+        "role": "寻数面向 Coding 的解决方案：企业级 Multi-Harness × BDD 开发解决方案，不是 FACET 全部。",
+        "status": "user_confirmed"
+      }
+    ],
+    "mission": "为个人和组织提供全面、完善的、全球一流的 Coding 解决方案；面向协作主体从人转向智能体集群的未来，搭建全套基础设施。",
+    "positioning": {
+      "category": "企业级 Multi-Harness Coding 解决方案",
+      "methodology": "Multi-Harness × BDD",
+      "promise": "用企业级 Multi-Harness × BDD，把 Coding 从个人单 Harness 工具协作升级为可治理的智能体集群协作。",
+      "pillars": [
+        "全新方法论：Multi-Harness × BDD，规格与验收场景（用户故事 / 验收判据 / Harness 契约）先行，而不是逐条提示词碰运气。",
+        "全新架构：Multi-Harness 控制面 + 临时沙箱运行时 + 持久能力/记忆资产 + 执行与证据基座。",
+        "预置内容与预置能力：Pack/角色/技能/工作流可复用，差异留在领域。",
+        "企业级治理：完善的权限管理与能力管理，能做规模化协作与边界控制。"
+      ],
+      "old_way": "单 Harness 工具、个人逐提示词协作；规范（如 BDD）停留在文档，缺少跨 Harness 的治理、资产沉淀与证据闭环。",
+      "proof_points": [
+        "控制面守住边界：调度、权限、门禁、上下文接力、预算、审批。",
+        "运行时临时，能力与记忆持久：能力层与记忆层是可沉淀资产。",
+        "执行与证据基座：TIDE / CODE / GATE / PROOF 支撑执行与验收。",
+        "三类闭环：执行闭环、沉淀闭环、协作闭环。",
+        "域解决方案 Pack 化，同一底座支撑多个领域，差异留在领域。"
+      ],
+      "forbidden_claims": [
+        "「AI 很会回答问题，但靠什么把事做完？」作为开场钩子（v4 旧片开场，用户明确认为过于通用，已废弃）。",
+        "把 Tide 说成 FACET 或寻数的全部（必须保留品牌/产品层级）。",
+        "内部口径「18 槽位」等不得出现在对外物料。",
+        "未提供来源的客户案例、性能倍率、排名或「全球第一」；用户原话是「全球一流」，不得升级为绝对化排名。",
+        "未取得的官方 Logo、品牌手册或 FACET 定义不得编造。"
+      ]
+    }
+  },
+  "audience": {
+    "primary": [
+      "希望从单 Harness / 个人提示词协作升级为企业级、可治理 Coding 方案的技术团队与研发组织",
+      "需要预置能力、权限管理、能力管理与可沉淀资产的个人开发者与小团队"
+    ],
+    "secondary": [
+      "关注 BDD、Multi-Harness 与智能体集群协作方法论的工程负责人"
+    ],
+    "not_for": [
+      "只想要单次问答或通用聊天机器人的用户（应避免用泛化 AI 助手卖点吸引）"
+    ]
+  },
+  "visual": {
+    "theme": "浅色工程蓝图 × 深墨控制面（沿用 Tide 产品架构 v4 视频已确认风格）",
+    "colors": {
+      "background": "#F4F9FF",
+      "surface": "#FFFFFF",
+      "text": "#0F1E3A",
+      "primary": "#2563EB",
+      "control_surface": "#14213D",
+      "accent_1": "#0FB5A6",
+      "accent_2": "#7C5CFF"
+    },
+    "dark_series_alternate": {
+      "note": "fd-caas/brand/theme.ts 的深色 developer 色板；仅在明确的深色系列素材中作为整套主题使用，不与浅色工程蓝图混用。",
+      "colors": {
+        "bg0": "#0a0e14",
+        "bg1": "#0d1117",
+        "surface": "#161b22",
+        "border": "#30363d",
+        "text": "#e6edf3",
+        "muted": "#8b949e",
+        "blue": "#58a6ff",
+        "green": "#3fb950",
+        "purple": "#bc8cff",
+        "cyan": "#39c5cf"
+      }
+    },
+    "typography": {
+      "sans": "PingFang SC, Noto Sans SC, Microsoft YaHei, Helvetica Neue, sans-serif",
+      "mono": "SF Mono, Menlo, JetBrains Mono, Consolas, monospace",
+      "rules": "无外链字体；标题与关键主张用粗字重；正文与字幕保持单行/双行短句；等宽仅用于代码、标签与数据。"
+    },
+    "layout": {
+      "video_vertical": "1080×1920，左右安全留白 88px；顶部标签 + 镜头编号；底部字幕区与平台 UI 安全区分离。",
+      "subtitle": "每屏 1–2 行，每行 ≤16 字；不叠字、不孤字、不超框、不压主体。",
+      "safe_margins": "主内容距四边 ≥88px；底部字幕避开平台按钮与描述区；跨平台裁切以 Brand Pack 模板安全区为准。",
+      "max_chars_per_line": "中文 ≤16 字/行（竖屏字幕）；横屏/PPT 按母版栅格控制行宽。",
+      "aspect_ratios": [
+        "9:16",
+        "16:9",
+        "3:4",
+        "1:1"
+      ]
+    },
+    "motion": "卡片 80–120ms 错峰上浮；连线描边生长；节奏服务信息层级。禁止无理由的 3D 翻转、粒子堆砌、故障风等炫技转场。",
+    "logo": {
+      "status": "未取得：官方 Logo 源文件与安全区",
+      "source": "",
+      "clear_space": "未取得：待官方品牌规范确认",
+      "fallback": "暂以 Tide 文字字标 + 三波纹/三条水平波形线占位示意；仅作占位，需用户确认后替换为官方资产。"
+    }
+  },
+  "voice": {
+    "default": {
+      "provider": "vaas-wanxing",
+      "voice_id": "101001",
+      "name": "智瑜（女声）",
+      "status": "user_selected_for_v4_long_video"
+    },
+    "fallback": {
+      "provider": "vaas-wanxing",
+      "voice_id": "101013",
+      "name": "智辉（男声）",
+      "status": "available"
+    },
+    "delivery": "清晰、稳、偏产品讲解；按实测配音时长倒排镜头，不按估算语速硬凑时长。"
+  },
+  "music": {
+    "direction": "克制的电子脉冲/工程氛围，服务信息层级；口播时自动压低，不用强旋律抢字。",
+    "bpm": "90–104",
+    "status": "pending_sample_demo",
+    "forbidden": "人声歌词、干扰口播的强旋律、无授权曲库素材。"
+  },
+  "templates": [
+    {
+      "id": "video.background.blueprint.v1",
+      "material": "video",
+      "kind": "background",
+      "spec": "浅蓝白 #F4F9FF + 细网格；深墨控制面用 #14213D 独立区块；控制面与资产色彩语义固定（蓝=约束/执行/事实、青绿=沉淀、紫=协作）。",
+      "status": "derived_from_user_confirmed_v4_style",
+      "source": "tide-v4-video-plan/03-风格与声音样板.md"
+    },
+    {
+      "id": "video.caption.default.v1",
+      "material": "video",
+      "kind": "caption",
+      "spec": "1080×1920 竖屏字幕，48px 左右，1–2 行、每行 ≤16 字；底部避开平台 UI；不孤字/超框/压主体。",
+      "status": "derived_from_user_confirmed_v4_style",
+      "source": "tide-v4-video-plan/03-风格与声音样板.md"
+    },
+    {
+      "id": "video.intro.brand-sting.v1",
+      "material": "video",
+      "kind": "intro",
+      "spec": "2.0s 内：Tide 字标 + 寻数/FACET/Tide 层级小字 + 三条波纹/控制线收束；与开场钩子衔接，不遮挡第一句口播。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "video.outro.cta.v1",
+      "material": "video",
+      "kind": "outro",
+      "spec": "3.0s 内：Tide 定位一句话 + 固定 CTA + 示意/合规角注；竖屏与横屏各一版。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "video.lower-third.section.v1",
+      "material": "video",
+      "kind": "lower_third",
+      "spec": "章节标签（如「01 旧方案 vs Tide」「02 预置能力」），0.6s 进入/退出，底部字幕区上方，不遮主体。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "video.data-card.v1",
+      "material": "video",
+      "kind": "data_card",
+      "spec": "证据/数字卡：数字 + 单位 + 来源/口径一行；无来源不放数字；示意值必须标「示意」。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "video.cover.vertical.v1",
+      "material": "video",
+      "kind": "cover",
+      "spec": "1080×1440 抖音竖封面 + 9:16 原图；主标题 ≤12 字、对比度达标、平台 UI 安全区；品牌色按本包。",
+      "status": "derived_from_user_confirmed_v4_style",
+      "source": "tide-v4-video-plan/runs/long/renders/platform/"
+    },
+    {
+      "id": "video.cover.horizontal.v1",
+      "material": "video",
+      "kind": "cover",
+      "spec": "1920×1080 横封面；与竖封面同标题/同色板/同字标。",
+      "status": "derived_from_user_confirmed_v4_style",
+      "source": "tide-v4-video-plan/runs/long/renders/platform/"
+    },
+    {
+      "id": "slide.master.finddata.v1",
+      "material": "deck",
+      "kind": "slide_master",
+      "spec": "浅色工程蓝图母版 + 深墨章节页；标题/副标题/正文/脚注/数据页/尾页 6 类版式。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "landing.hero.finddata.v1",
+      "material": "landing-page",
+      "kind": "hero",
+      "spec": "桌面与移动首屏：定位一句话 + 3 根支柱 + 证据区 + CTA；色板/字体/按钮用本包。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "doc.style.finddata.v1",
+      "material": "doc",
+      "kind": "doc_style",
+      "spec": "封面、页眉页脚、标题三级、表格/引用/代码块；可编辑结构，字体嵌入 PDF。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "image.poster.finddata.v1",
+      "material": "visual-design",
+      "kind": "image_template",
+      "spec": "1:1 / 3:4 / 9:16 / 16:9 同系列模板；主标题 ≤12 字 + 副标题 + 证据/角注；文字不截断。",
+      "status": "to_build",
+      "source": ""
+    },
+    {
+      "id": "article.style.finddata.v1",
+      "material": "article",
+      "kind": "article_style",
+      "spec": "移动优先文章版式：标题/摘要/小标题/引用块/图注与配图位/署名/尾注；内联样式、无外链字体。",
+      "status": "to_build",
+      "source": ""
+    }
+  ],
+  "disclaimers": {
+    "ai_generated": "内容由 AI 生成",
+    "illustrative_frame": "示意画面（非真实后台截图）",
+    "fixed_cta": "关注我们，了解 Tide 的完整企业级 Coding 解决方案",
+    "cta_status": "approved"
+  },
+  "approval": {
+    "approved_by": "user (chat confirmation: 确认开工)",
+    "approved_at": "2026-12-27"
+  },
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-27",
+      "changes": [
+        "建立寻数/FACET/Tide Brand Pack v0.1：产品层级、定位卡、色板/字体/版式/动效、口播音色、模板清单与缺口。",
+        "沿用 Tide 产品架构 v4 视频已确认的浅色工程蓝图风格与女声 101001 智瑜；官方 Logo/品牌手册/FACET 定义标注未取得，待用户确认。"
+      ]
+    }
+  ]
+}

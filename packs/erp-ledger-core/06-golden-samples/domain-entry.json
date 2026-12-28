@@ -1,0 +1,306 @@
+{
+  "id": "erp",
+  "visibility": "public",
+  "label": "ERP（店面/订单/账本）",
+  "label_en": "ERP (storefront / orders / ledger)",
+  "tagline": "复式账本内核 + 行业模板，订单·收款·库存三方可对账",
+  "tagline_en": "Double-entry ledger core + industry templates; order · payment · inventory reconcilable",
+  "line": "erp",
+  "lineLabel": "ERP 板块",
+  "lineLabel_en": "ERP",
+  "entry": {
+    "kind": "web",
+    "name": "ERP 板块",
+    "name_en": "ERP board",
+    "url": "https://erp.finddatatech.cloud/"
+  },
+  "access": "public",
+  "intro": "订单、收款、库存各记各的账，月底对不上；换行业又要重做科目。你会拿到：可查的科目余额、跨境/餐饮/仓配对账模板、三方同口径对账。",
+  "intro_en": "Orders, payments and inventory are booked separately and fail to reconcile; a new industry means rebuilding the chart of accounts. You get queryable balances, reconciliation templates, and one caliber across the three.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则。",
+    "problem_en": "Orders, payments and inventory are booked separately and fail to reconcile at month-end; each new industry means rebuilding the chart of accounts and rules.",
+    "outcomes": [
+      {
+        "zh": "行业无关的复式账本内核，科目余额可查",
+        "en": "An industry-agnostic double-entry ledger core with queryable balances"
+      },
+      {
+        "zh": "跨境/餐饮等行业对账模板可直接套用",
+        "en": "Reconciliation templates for cross-border and restaurant verticals"
+      },
+      {
+        "zh": "订单·收款·库存三方按同一口径对账",
+        "en": "Orders, payments and inventory reconcile on one caliber"
+      }
+    ],
+    "quickstart": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
+    "quickstart_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "有订单/收款/库存对账需求的财务与运营团队",
+          "en": "Finance/ops teams reconciling orders, payments and inventory"
+        },
+        {
+          "zh": "要按行业模板落地复式账本的实施方",
+          "en": "Implementers landing a double-entry ledger by industry template"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要开票/报税工具的团队",
+          "en": "Teams that only need invoicing or tax filing"
+        },
+        {
+          "zh": "期望平台代收代付或执行资金的团队",
+          "en": "Teams expecting the platform to move funds"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "订单与外部事实进入事件流，缺过账规则就挂待补",
+        "en": "Orders and external facts enter the event stream; missing rules park them in a gap list"
+      },
+      {
+        "zh": "规则确认后生成复式分录，借贷平衡由数据库约束",
+        "en": "Confirmed rules generate postings, with balance enforced by DB constraints"
+      },
+      {
+        "zh": "余额由分录重算，对账滩头只读对齐三方",
+        "en": "Balances are recomputed from entries; reconciliation aligns the three sides read-only"
+      }
+    ],
+    "included": {
+      "packs": [
+        "ERP 账本内核能力包",
+        "ERP 订单到收款团队"
+      ],
+      "skills": [
+        "erp-order-to-cash-discipline",
+        "erp-posting-discipline"
+      ],
+      "mcp": [
+        "fd-erp-ledger-mcp",
+        "fd-erp-vertical-api"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "不提供资金池、代收代付或分账执行；资金走持牌通道",
+        "en": "No cash pooling, agency payment or split settlement; funds stay with licensed channels"
+      },
+      {
+        "zh": "开票/税务申报不自研、当前不提供",
+        "en": "Invoicing/tax filing is not self-built and not offered"
+      },
+      {
+        "zh": "行业模板只覆盖跨境/餐饮/仓配",
+        "en": "Industry templates cover cross-border, restaurant and warehousing only"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "需要什么凭据？",
+        "q_en": "What credentials are needed?",
+        "a_zh": "账本 MCP 的只读凭据；演示账号已配好",
+        "a_en": "A read-only ledger MCP credential; the demo account is configured"
+      },
+      {
+        "q_zh": "多久能看到结果？",
+        "q_en": "How long until a result?",
+        "a_zh": "登录后首次准备约 1–3 分钟；之后一句话查余额",
+        "a_en": "First warm-up takes about 1–3 minutes; one line then returns balances"
+      }
+    ],
+    "example_exchange": {
+      "source": "platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-30",
+      "as_of": "2026-11-30",
+      "turns": [
+        {
+          "role": "user",
+          "zh": "查一下演示租户的科目余额。",
+          "en": "Query the demo tenant's account balances."
+        },
+        {
+          "role": "agent",
+          "zh": "acme 租户：1300 借 50 / 贷 50 / 余额 0（2 笔），4000 同；额度 100,000，AR 0，占用 7.50，可用 99,992.50。",
+          "en": "Tenant acme: 1300 debit 50 / credit 50 / balance 0 (2 entries); 4000 the same. Limit 100,000, AR 0, reserved 7.50, available 99,992.50."
+        }
+      ]
+    },
+    "distinct": "唯一把行业无关复式账本内核与跨境/餐饮/仓配垂类对账模板结合、且订单·收款·库存三方同口径对账的 ERP 平台。",
+    "distinct_en": "The only ERP platform combining an industry-agnostic double-entry ledger core with cross-border/restaurant/warehousing reconciliation templates, reconciling orders/payments/inventory on one caliber.",
+    "solves": [
+      {
+        "step": {
+          "zh": "订单、收款、库存各记各的账，月底对不上",
+          "en": "Orders, payments, inventory booked separately; fail to reconcile at month-end"
+        },
+        "evidence": {
+          "zh": "fd-erp-ledger-mcp query_balance 返回 acme 租户科目余额：1300 借/贷 50/50 余额 0、4000 同、memo.invest_decision 同（2026-11-29 实测）",
+          "en": "fd-erp-ledger-mcp query_balance returns acme tenant balances: 1300 debit/credit 50/50 balance 0, 4000 same, memo.invest_decision same (live 2026-11-29)"
+        }
+      },
+      {
+        "step": {
+          "zh": "换行业要重做科目与对账规则",
+          "en": "New industry means rebuilding chart of accounts and reconciliation rules"
+        },
+        "evidence": {
+          "zh": "ERP 账本内核含跨境/餐饮/仓配三套行业模板，科目映射与过账规则可直接套用（fd-erp-vertical-api 接口列表可核）",
+          "en": "ERP ledger core includes cross-border/restaurant/warehousing three industry templates; account mappings and posting rules directly applicable (fd-erp-vertical-api interface list verifiable)"
+        }
+      },
+      {
+        "step": {
+          "zh": "三方数据口径不一，无法同口径对账",
+          "en": "Three parties on different calibers; cannot reconcile on one caliber"
+        },
+        "evidence": {
+          "zh": "订单事件→过账规则→复式分录→余额重算，借贷平衡由数据库约束强制，三方只读对齐同一张余额表（fd-erp-ledger-mcp 实测）",
+          "en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
+        }
+      }
+    ],
+    "uses": [
+      "erp"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。",
+    "screens": [
+      {
+        "src": "/domain-demo/erp/board.webp",
+        "alt": "ERP 板块的能力与集成说明页",
+        "captured_at": "2026-11-29",
+        "alt_en": "ERP board: capabilities and integration notes"
+      }
+    ],
+    "entry": {
+      "kind": "workspace",
+      "label": "登录进演示工作区",
+      "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82"
+    },
+    "agent": {
+      "name": "ERP 账本助手",
+      "name_en": "ERP ledger assistant",
+      "blurb": "查科目余额与账本事件，解释订单/收款/库存三方对账。",
+      "blurb_en": "Reads account balances and ledger events, and explains order/payment/inventory reconciliation."
+    },
+    "prompt_en": "Query the demo tenant's account balances and explain how orders, payments and inventory reconcile.",
+    "channels": [
+      "workspace"
+    ],
+    "sample": {
+      "kind": "json",
+      "title": "演示租户真实余额（acme）",
+      "title_en": "Live balances, demo tenant (acme)",
+      "source": "platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-29",
+      "as_of": "2026-11-29",
+      "body": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}",
+      "body_en": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}"
+    },
+    "expected": {
+      "zh": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}",
+      "en": "{\"tenant\":\"acme\",\"balances\":[{\"account_code\":\"1300\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"4000\",\"debit\":\"50.00\",\"credit\":\"50.00\",\"balance\":\"0.00\",\"entries\":2},{\"account_code\":\"memo.invest_decision\",\"debit\":\"1.00\",\"credit\":\"1.00\",\"balance\":\"0.00\",\"entries\":2}],\"credit\":{\"limit\":\"100000\",\"ar_balance\":\"0\",\"reserved\":\"7.50\",\"available\":\"99992.50\"}}",
+      "source": "platform.finddatatech.cloud · fd-erp-ledger-mcp · 2026-11-29",
+      "as_of": "2026-11-29"
+    },
+    "steps": [
+      {
+        "zh": "用你的账号登录；首次准备工具约 1–3 分钟。",
+        "en": "Sign in with your account; first tool warm-up takes about 1–3 minutes."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "channel_evidence": {
+      "workspace": {
+        "verified_at": "2026-11-30",
+        "evidence": "workspace: 平台 demo 账号 37 个 MCP server；fd-erp-ledger-mcp 返回 acme 真实余额（2026-11-30）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": true,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "ERP 账本内核能力包",
+      "ERP 订单到收款团队"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "web",
+      "url": "https://erp.finddatatech.cloud/",
+      "verified_at": "2026-11-30"
+    },
+    {
+      "kind": "workspace",
+      "url": "https://platform.finddatatech.cloud/login?domain=erp&prompt=%E6%9F%A5%E4%B8%80%E4%B8%8B%E6%BC%94%E7%A4%BA%E7%A7%9F%E6%88%B7%E7%9A%84%E7%A7%91%E7%9B%AE%E4%BD%99%E9%A2%9D%EF%BC%8C%E5%B9%B6%E8%A7%A3%E9%87%8A%E8%AE%A2%E5%8D%95%E3%80%81%E6%94%B6%E6%AC%BE%E3%80%81%E5%BA%93%E5%AD%98%E4%B8%89%E6%96%B9%E5%A6%82%E4%BD%95%E5%AF%B9%E4%B8%8A%E3%80%82",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把行业无关复式账本内核与跨境/餐饮/仓配垂类对账模板结合、且订单·收款·库存三方同口径对账的 ERP 平台。",
+    "en": "The only ERP platform combining an industry-agnostic double-entry ledger core with cross-border/restaurant/warehousing reconciliation templates, reconciling orders/payments/inventory on one caliber."
+  },
+  "solves": [
+    {
+      "problem_zh": "订单、收款、库存各记各的账，月底对不上",
+      "problem_en": "Orders, payments, inventory booked separately; fail to reconcile at month-end",
+      "evidence_zh": "fd-erp-ledger-mcp query_balance 返回 acme 租户科目余额：1300 借/贷 50/50 余额 0、4000 同、memo.invest_decision 同（2026-11-29 实测）",
+      "evidence_en": "fd-erp-ledger-mcp query_balance returns acme tenant balances: 1300 debit/credit 50/50 balance 0, 4000 same, memo.invest_decision same (live 2026-11-29)"
+    },
+    {
+      "problem_zh": "换行业要重做科目与对账规则",
+      "problem_en": "New industry means rebuilding chart of accounts and reconciliation rules",
+      "evidence_zh": "ERP 账本内核含跨境/餐饮/仓配三套行业模板，科目映射与过账规则可直接套用（fd-erp-vertical-api 接口列表可核）",
+      "evidence_en": "ERP ledger core includes cross-border/restaurant/warehousing three industry templates; account mappings and posting rules directly applicable (fd-erp-vertical-api interface list verifiable)"
+    },
+    {
+      "problem_zh": "三方数据口径不一，无法同口径对账",
+      "problem_en": "Three parties on different calibers; cannot reconcile on one caliber",
+      "evidence_zh": "订单事件→过账规则→复式分录→余额重算，借贷平衡由数据库约束强制，三方只读对齐同一张余额表（fd-erp-ledger-mcp 实测）",
+      "evidence_en": "Order events→posting rules→double entries→balance recompute; debit/credit balance enforced by DB constraints; three parties read-only aligned on same balance sheet (fd-erp-ledger-mcp live)"
+    }
+  ],
+  "uses": [
+    "erp"
+  ]
+}

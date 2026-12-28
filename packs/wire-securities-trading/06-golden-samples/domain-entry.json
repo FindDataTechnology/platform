@@ -1,0 +1,301 @@
+{
+  "id": "securities-trading",
+  "visibility": "public",
+  "label": "证券交易（模拟盘/量化）",
+  "label_en": "Securities trading",
+  "tagline": "模拟盘下单即成交，量化计算口径可查",
+  "tagline_en": "Paper orders fill for real; quant metrics are auditable",
+  "line": "wire",
+  "lineLabel": "柏讯 Wire",
+  "lineLabel_en": "Wire",
+  "entry": {
+    "kind": "web",
+    "name": "模拟盘交易",
+    "name_en": "Paper trading",
+    "url": "https://paper.finddatatech.cloud/"
+  },
+  "access": "public",
+  "intro": "回测和真实交易之间缺一个能安全折腾的地方。你会拿到：注册即用的模拟账户、真实成交价与持仓、52 个带计算证据的量化工具。先用一句「买入 100 股 600519」试。",
+  "intro_en": "There is no safe place between backtest and a real broker. You get a paper account on signup, real fills and positions, and 52 quant tools with computation evidence. Try “buy 100 shares of 600519”.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "交易与量化链路要么只能看回测，要么要接真实券商；想验证「下单→成交→持仓」和「指标计算口径」是否一致，缺一个可安全折腾的环境。",
+    "problem_en": "Trading and quant paths are either backtest-only or require a real broker; there is no safe place to verify that order → fill → position and the metric caliber agree.",
+    "outcomes": [
+      {
+        "zh": "注册即得模拟账户，市价单真实成交并返回成交价",
+        "en": "A paper account on signup; market orders fill with real fill prices"
+      },
+      {
+        "zh": "52 个确定性量化工具可调，结果带计算证据",
+        "en": "52 deterministic quant tools, results carrying their computation evidence"
+      },
+      {
+        "zh": "持仓与账户摘要随时可查，试完可复位",
+        "en": "Positions and account summary always available; resettable after the trial"
+      }
+    ],
+    "quickstart": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
+    "quickstart_en": "Sign in to the paper-trading demo account and read the account summary, positions and latest fill.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "想验证下单→成交→持仓链路的团队",
+          "en": "Teams validating order → fill → position"
+        },
+        {
+          "zh": "要可复核量化计算口径的开发者",
+          "en": "Developers needing auditable quant calibers"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "需要真实券商交易或实盘资金的团队",
+          "en": "Teams needing a real broker or live funds"
+        },
+        {
+          "zh": "依赖实时行情做高频决策的团队",
+          "en": "Teams relying on live quotes for high-frequency decisions"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "注册或登录模拟账户，资金与持仓隔离",
+        "en": "Register or sign in to an isolated paper account"
+      },
+      {
+        "zh": "市价单进入撮合，返回成交与 fills",
+        "en": "Market orders match and return fills"
+      },
+      {
+        "zh": "量化工具按确定性口径计算并返回证据",
+        "en": "Quant tools compute on deterministic calibers and return evidence"
+      }
+    ],
+    "included": {
+      "packs": [
+        "柏讯 · 模拟交易套件"
+      ],
+      "skills": [],
+      "mcp": [
+        "fd-paper-trading",
+        "fd-quant"
+      ],
+      "tools": 52
+    },
+    "boundaries": [
+      {
+        "zh": "当前没有实时行情，下单会返回 no_quote；只读账户/持仓/成交可用",
+        "en": "No live quote feed right now; orders return no_quote — account/position/fill reads work"
+      },
+      {
+        "zh": "不接真实券商、不动真实资金",
+        "en": "No real broker and no real funds"
+      },
+      {
+        "zh": "量化结果不构成投资建议",
+        "en": "Quant results are not investment advice"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "能真的下单吗？",
+        "q_en": "Can I place a real order?",
+        "a_zh": "当前无实时行情，下单会失败；可读账户、持仓与历史成交",
+        "a_en": "No live quotes, so orders fail; account, positions and historical fills are readable"
+      },
+      {
+        "q_zh": "用什么账号？",
+        "q_en": "Which account?",
+        "a_zh": "使用演示账号，或自行注册",
+        "a_en": "Use a demo account, or register your own"
+      }
+    ],
+    "example_exchange": {
+      "source": "paper.finddatatech.cloud API · pt-trial · 2026-11-30",
+      "as_of": "2026-11-30",
+      "turns": [
+        {
+          "role": "user",
+          "zh": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
+          "en": "Sign in to the paper demo account and read the summary, positions and latest fill."
+        },
+        {
+          "role": "agent",
+          "zh": "账户 USD：现金 69,884.16，权益 100,000，持仓 1；007355 持仓 7904，均价 3.8102；最近成交 7894 @ 3.81（2026-10-26）。",
+          "en": "USD account: cash 69,884.16, equity 100,000, 1 position; 007355 quantity 7904, avg 3.8102; latest fill 7894 @ 3.81 (2026-10-26)."
+        }
+      ]
+    },
+    "distinct": "唯一同时提供可注册的模拟盘（真实成交价）与 52 个带计算证据的确定性量化工具。",
+    "distinct_en": "The only offering that combines a registrable paper-trading venue with real fill prices and 52 deterministic quant tools with computation evidence.",
+    "solves": [
+      {
+        "step": {
+          "zh": "回测与实盘之间缺可安全验证下单→成交→持仓的环境",
+          "en": "No safe environment between backtest and live to verify order→fill→position"
+        },
+        "evidence": {
+          "zh": "paper.finddatatech.cloud 注册即得模拟账户，市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30）",
+          "en": "paper.finddatatech.cloud gives paper account on signup; market order returns FILLED with fill price (pt-trial live 2026-11-30)"
+        }
+      },
+      {
+        "step": {
+          "zh": "量化计算口径不可复核，结果无证据",
+          "en": "Quant caliber not auditable; results lack evidence"
+        },
+        "evidence": {
+          "zh": "fd-quant 暴露 52 个确定性工具（compute_sma 等），每次调用返回 evidence 字段含计算步骤与参数（virtual/quant MCP 实测）",
+          "en": "fd-quant exposes 52 deterministic tools (compute_sma etc.); each call returns evidence field with calc steps and params (virtual/quant MCP live)"
+        }
+      },
+      {
+        "step": {
+          "zh": "试完无法复位，演示账户积垃圾数据",
+          "en": "Cannot reset after trial; demo account accumulates garbage"
+        },
+        "evidence": {
+          "zh": "POST /api/v1/accounts/{id}/reset 可一键清空持仓与现金回初始值（demo_slice_mcp.py 实测）",
+          "en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
+        }
+      }
+    ],
+    "uses": [
+      "trading"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "登录模拟盘演示账户，查出账户摘要、持仓与最近成交。",
+    "sample": {
+      "kind": "json",
+      "title": "演示账户摘要与持仓（真实返回）",
+      "title_en": "Demo account summary and positions (live)",
+      "source": "paper.finddatatech.cloud API · pt-trial",
+      "as_of": "2026-11-30",
+      "body": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}",
+      "body_en": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}"
+    },
+    "screens": [
+      {
+        "src": "/domain-demo/securities-trading/paper.webp",
+        "alt": "模拟盘交易台：账户、持仓与订单票",
+        "captured_at": "2026-11-29",
+        "alt_en": "Paper-trading desk: account, positions and order ticket"
+      }
+    ],
+    "entry": {
+      "kind": "product",
+      "label": "注册并进入模拟盘",
+      "url": "https://paper.finddatatech.cloud/register"
+    },
+    "agent": {
+      "name": "模拟交易助手",
+      "name_en": "Paper-trading assistant",
+      "blurb": "下市价单、查成交与持仓，并调用 52 个确定性量化工具。",
+      "blurb_en": "Places market orders, reads fills and positions, and calls 52 deterministic quant tools."
+    },
+    "prompt_en": "Sign in to the paper-trading demo account and read the account summary, positions and latest fill.",
+    "channels": [
+      "product"
+    ],
+    "expected": {
+      "zh": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}",
+      "en": "{\"account\":{\"currency\":\"USD\",\"cash_balance\":\"69884.1600\",\"equity\":\"100000.0000\",\"open_positions\":1},\"positions\":[{\"symbol\":\"007355\",\"quantity\":\"7904\",\"avg_price\":\"3.81020243\"}],\"last_fill\":{\"symbol\":\"007355\",\"side\":\"BUY\",\"quantity\":\"7894\",\"price\":\"3.81000000\",\"ts\":\"2026-10-26T07:04:06Z\"}}",
+      "source": "paper.finddatatech.cloud API · pt-trial",
+      "as_of": "2026-11-30"
+    },
+    "steps": [
+      {
+        "zh": "打开演示工作区，按页面提示浏览或登录。",
+        "en": "Open the demo workspace and browse or sign in as the page explains."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: paper.finddatatech.cloud 注册/登录 200；pt-trial 账户摘要/持仓/成交真实返回（2026-11-30）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-11-30",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-06T10:22:57+00:00",
+    "public_ok": true,
+    "click_ok": false,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "柏讯 · 模拟交易套件"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "facet_pack",
+      "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA",
+      "verified_at": "2026-11-30"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/virtual/quant/",
+      "verified_at": "2026-11-30"
+    },
+    {
+      "kind": "product",
+      "url": "https://paper.finddatatech.cloud/register",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一同时提供可注册的模拟盘（真实成交价）与 52 个带计算证据的确定性量化工具。",
+    "en": "The only offering that combines a registrable paper-trading venue with real fill prices and 52 deterministic quant tools with computation evidence."
+  },
+  "solves": [
+    {
+      "problem_zh": "回测与实盘之间缺可安全验证下单→成交→持仓的环境",
+      "problem_en": "No safe environment between backtest and live to verify order→fill→position",
+      "evidence_zh": "paper.finddatatech.cloud 注册即得模拟账户，市价单返回 FILLED 与成交价（pt-trial 实测 2026-11-30）",
+      "evidence_en": "paper.finddatatech.cloud gives paper account on signup; market order returns FILLED with fill price (pt-trial live 2026-11-30)"
+    },
+    {
+      "problem_zh": "量化计算口径不可复核，结果无证据",
+      "problem_en": "Quant caliber not auditable; results lack evidence",
+      "evidence_zh": "fd-quant 暴露 52 个确定性工具（compute_sma 等），每次调用返回 evidence 字段含计算步骤与参数（virtual/quant MCP 实测）",
+      "evidence_en": "fd-quant exposes 52 deterministic tools (compute_sma etc.); each call returns evidence field with calc steps and params (virtual/quant MCP live)"
+    },
+    {
+      "problem_zh": "试完无法复位，演示账户积垃圾数据",
+      "problem_en": "Cannot reset after trial; demo account accumulates garbage",
+      "evidence_zh": "POST /api/v1/accounts/{id}/reset 可一键清空持仓与现金回初始值（demo_slice_mcp.py 实测）",
+      "evidence_en": "POST /api/v1/accounts/{id}/reset wipes positions and cash to initial values (verified by demo_slice_mcp.py)"
+    }
+  ],
+  "uses": [
+    "trading"
+  ]
+}

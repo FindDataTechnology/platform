@@ -1,0 +1,34 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "data-ontology",
+  "packId": "data-ontology-kg",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "82fdfcded96ba07078755649aaa6e48a42e84864e4f5dda90b613d3489638097",
+  "domainEntryVerifiedAt": "2026-12-26",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/data-ontology.yaml",
+  "blueprintSha256": "7c6cc5f66071db36d04b2eb7b69174542d625309605413621483d47768d1125e",
+  "blueprintVersion": 12,
+  "blueprintUpdated": "2026-12-27",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 5,
+    "roles": 4,
+    "outOfScope": 7,
+    "userStories": 17,
+    "faces": 2,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
+    "expectedPreview": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"数据集 securities_industry_monitor，49 行 12 列；主键 (code, metric, period)；显示列 code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",…"
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

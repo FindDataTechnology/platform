@@ -1,0 +1,140 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "bench-zhiyantai"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 识律 Lex / lex"
+title: "基准（知验台 / bench） · 产品交付图"
+sub: "评测与研究团队在一张表里看到法律、政务、数据本体三域的评测批次与覆盖，按域下钻到领域单元； 评测结果与应用入口同址，登录即用，不在多个控制台间切换。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：列出最近的评测批次，并按领域分组说明每批覆盖什么。"
+      tone: "blue"
+    - text: "入口：知验台（web）"
+      tone: "teal"
+    - text: "能力面：packs 1 / MCP 1"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：需要登录；没有公开 demo"
+footer_source: "FACET domains.json#bench（2026-12-26T21:35:20+00:00） · sources/product-blueprints/bench.yaml v4 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://zhiyantai.finddatatech.cloud/  ·  web"
+    desc: "列出知验台的评测批次，并按领域分组说明每批覆盖什么。"
+    outputs:
+      - "请求：列出最近的评测批次，并按领域分组说明每批覆盖什么。"
+      - "入口：知验台（web） · access=auth · state=clickable"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 1 / MCP 1"
+    desc: "agent 调用该领域登记的工具"
+    outputs:
+      - "packs：评测团队"
+      - "MCP：zhiyantai"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "ontology"
+    desc: "返回带出处/来源的结果"
+    outputs:
+      - "执行口径：返回带出处/来源的结果"
+      - "证据步骤：agent 调用该领域登记的工具"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "法律/政务/数据本体三域评测批次可列"
+    desc: "demo 返回结构化结果（字段与样例见 06-golden-samples/source-index.json）"
+    outputs:
+      - "目录 O1：法律/政务/数据本体三域评测批次可列"
+      - "目录 O2：按领域查看批次与领域单元"
+      - "蓝图 O1：目标——法律/政务/数据本体三域评测批次可在一张表里列出，字段含 contract_type、rubr…"
+      - "蓝图 O2：目标——按领域查看批次与领域单元：domain_units 按 domain 分组返回实体与指标覆盖，…"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：需要登录；没有公开 demo"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：能力边界以实际返回与凭据为准"
+      - "边界：不做数据采集、抓取调度与落库：采集归爬虫平台（site-plaza/capability-domains.json:33-…"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v4"
+      k: "产品蓝图版本"
+    - v: "1"
+      k: "目录 faces"
+    - v: "1"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "10"
+      k: "用户故事"
+    - v: "6"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "需要登录；没有公开 demo"
+    - "能力边界以实际返回与凭据为准"
+    - "不做数据采集、抓取调度与落库：采集归爬虫平台（site-plaza/capability-domains.json:33-51 的 crawl-platform 边界）"
+    - "不做通用数据取数面：取数与统一语义表归 data-intelligence（site-plaza/capability-domains.json:13-31 的 data-intelligence 边界）"

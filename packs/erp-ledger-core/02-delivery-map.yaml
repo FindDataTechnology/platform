@@ -1,0 +1,141 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "erp-ledger-core"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · ERP 板块 / erp"
+title: "ERP（店面/订单/账本） · 产品交付图"
+sub: "一张行业无关的复式账本内核：订单、收款、库存按同一口径入账， 月底对账是对账本的查询，不是三个表格的手工比对。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。"
+      tone: "blue"
+    - text: "入口：ERP 板块（web）"
+      tone: "teal"
+    - text: "能力面：packs 2 / skills 2 / MCP 2"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：不提供资金池、代收代付或分账执行；资金走持牌通道"
+footer_source: "FACET domains.json#erp（2026-12-26T21:35:20+00:00） · sources/product-blueprints/erp.yaml v6 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://erp.finddatatech.cloud/  ·  web"
+    desc: "查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。"
+    outputs:
+      - "请求：查一下演示租户的科目余额，并解释订单、收款、库存三方如何对上。"
+      - "入口：ERP 板块（web） · access=public · state=surface-only"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 2 / skills 2 / MCP 2"
+    desc: "规则确认后生成复式分录，借贷平衡由数据库约束"
+    outputs:
+      - "packs：ERP 账本内核能力包、ERP 订单到收款团队"
+      - "skills：erp-order-to-cash-discipline、erp-posting-discipline"
+      - "MCP：fd-erp-ledger-mcp、fd-erp-vertical-api"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "erp"
+    desc: "余额由分录重算，对账滩头只读对齐三方"
+    outputs:
+      - "执行口径：余额由分录重算，对账滩头只读对齐三方"
+      - "证据步骤：规则确认后生成复式分录，借贷平衡由数据库约束"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "行业无关的复式账本内核，科目余额可查"
+    desc: "demo 返回结构化结果（字段与样例见 06-golden-samples/source-index.json）"
+    outputs:
+      - "目录 O1：行业无关的复式账本内核，科目余额可查"
+      - "目录 O2：跨境/餐饮等行业对账模板可直接套用"
+      - "蓝图 O1：行业无关的复式账本内核，科目余额可查（2026-11-29 实测：1300 借/贷 50/50 余额…"
+      - "蓝图 O2：跨境/餐饮/仓配等行业对账模板可直接套用（科目映射与过账规则）。"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：不提供资金池、代收代付或分账执行；资金走持牌通道"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：开票/税务申报不自研、当前不提供"
+      - "边界：行业模板只覆盖跨境/餐饮/仓配"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v6"
+      k: "产品蓝图版本"
+    - v: "3"
+      k: "目录 faces"
+    - v: "2"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "11"
+      k: "用户故事"
+    - v: "6"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "不提供资金池、代收代付或分账执行；资金走持牌通道"
+    - "开票/税务申报不自研、当前不提供"
+    - "行业模板只覆盖跨境/餐饮/仓配"
+    - "不提供资金池、代收代付或分账执行——资金走持牌通道（boundaries :dossier）"

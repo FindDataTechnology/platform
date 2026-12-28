@@ -1,0 +1,217 @@
+# 项目规划素材包 · 索引（唯一入口；人机同源）
+# schema v2（text-first）：path = canonical 真源；view/viewHtml/viewHash = 派生视图（可重建，禁止当源改）。
+# v2 纠正（2026-12-28）：领域调研档案 sources/research/facet.md 为一级依据；FACET = Multi-Harness × Multi-Agent 编排与长期协作平台，不是智能体市场。
+# 历史：v1 由 tools/scaffold_pack.py ← sources/seeds/facet.json 生成，仅覆盖 facet-market 市场蓝图，已被 v2 取代。
+
+schema: "project-material-pack/2"
+domain: "facet"
+domainPack: "../../domains/facet.yaml"
+project:
+  id: "facet-market"
+  name: "FACET · Multi-Harness × Multi-Agent 编排与长期协作平台"
+  canonicalDomain: "facet"
+  repo: "/Users/chengsishi/finddata/paas-domain-ops-all-20261227"
+  researchDossier: "sources/research/facet.md"
+  blueprint: "sources/product-blueprints/facet-market.yaml"
+  domainsJsonSnapshot: "sources/domains.json#facet"
+  domainsJsonSha256: "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6"
+  blueprintSha256: "2a5194a5bc3ccca24249ec32251eb8b8c9a7ba63c085c7f7eaa7210166ebf564"
+  blueprintVersion: 4
+version: 2
+updated: "2026-12-28"
+status: "draft"
+owner: "main-agent"
+reviewer: null
+reviewNote: "v2 领域纠偏（2026-12-28）：按 sources/research/facet.md 重写，FACET 定位为 Multi-Harness × Multi-Agent 编排与长期协作平台；市场降为供给入口面；跨 12+ 份核心蓝图与 docs 取证；v1 旧市场内容不再作为领域口径。"
+slots:
+  - id: "canvas"
+    question: "为什么做、给谁、什么算成功、不做什么、关键假设"
+    summary: "一句话定位（FACET = AI-native、Multi-Harness × Multi-Agent 的编排与长期协作平台，不是智能体市场）；Problem（多 harness 割裂 / 静态团队装配 / 权限交流执行无统一内核 / 长期协作断层）；5 角色；7 条 outcomes（ACP / 能力装配 / Facet work·Goal Loop / RBAC / 叙事与上下文 / 团队建队 / 市场供给面）；边界 8 条；关键数字（12+ 核心蓝图与文档）"
+    readIf: "需要理解 FACET 到底是什么、整体追求、核心机制与真正边界时（先读它，不要先读旧市场蓝图）"
+    path: "01-project-canvas.md"
+    carrier: "markdown"
+    required: true
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/facet.md; sources/product-blueprints/{facet-core,facet-capability-assembly,long-term-collaboration,goal-driven-self-iteration,harness-context-control,agent-rbac,agent-communication}.yaml; docs/facet-work-nodes.md"
+    changeNote: "rev 2（v2 纠偏）：按领域调研档案重写定位/Problem/角色/Outcomes/边界；市场降为供给面"
+  - id: "delivery-map"
+    question: "用户最终拿到什么、链路怎么走、每站产出与状态出口"
+    summary: "5 站链路 目标与工作卡 → 能力装配 → Harness 执行与独立验证 → 叙事与交付 → 边界异常；stage_status 4 阶段 + outcome_status 4 结果；图例 4 行；关键数字 6 项"
+    readIf: "需要知道 FACET 请求从目标/工作卡到跨 harness 执行、验证、叙事交付的状态流转时"
+    path: "02-delivery-map.yaml"
+    carrier: "yaml"
+    required: true
+    view: "02-delivery-map.png"
+    viewHtml: "02-delivery-map.html"
+    renderer: "render-views.mjs"
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/facet.md; sources/product-blueprints/facet-capability-assembly.yaml v10; long-term-collaboration.yaml v23; goal-driven-self-iteration.yaml v2; harness-context-control.yaml v3"
+    changeNote: "rev 2（v2 纠偏）：主链路从市场购物改为 目标/工作卡→能力装配→harness 执行+独立验证→叙事/证据交付→边界"
+    viewHash: f311ffc143df
+  - id: "scenario-journey"
+    question: "谁在什么触发下走哪几步、失败怎么收场"
+    summary: "角色速记（5 角色：个人任务负责人 / agent 团队岗位 / 企业管理员 / 已安装 harness / pack 作者）；主场景 S1 跨月目标跨 harness+agent 持续执行；失败场景 S2 harness/凭据阻断、S3 越权/不可逆、S4 能力装配失败、S5 执行者自判绿、S6 标准/叙事漂移"
+    readIf: "需要走查一条真实 FACET 编排请求、异常分支与失败语义时"
+    path: "03-scenario-journey.md"
+    carrier: "markdown"
+    required: true
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/facet.md; sources/product-blueprints/facet-capability-assembly.yaml v10; long-term-collaboration.yaml v23; goal-driven-self-iteration.yaml v2; agent-rbac.yaml v40; harness-context-control.yaml v3"
+    changeNote: "rev 2（v2 纠偏）：新增跨 harness 执行/能力装配/RBAC/叙事失败场景，替换市场购物场景"
+  - id: "capability-map"
+    question: "靠哪些层/组件/依赖支撑、如何映射到交付链路"
+    summary: "LikeC4：5 层（L1 入口 → L2 能力装配 → L3 机制与工具 → L4 数据与证据 → L5 交付与边界），含 Multi-Harness ACP、capability-set/1、Facet work/Goal Loop、RBAC、agent 交流账本、Work Narrative/context pack、pack 市场供给面；capability 主视图 + delivery-trace 时序图"
+    readIf: "需要知道 FACET 编排内核的入口、能力装配、统一机制、权威数据与交付边界如何落在系统里、谁调用谁时"
+    path: "architecture/04-capability-map.c4"
+    carrier: "likec4"
+    required: true
+    view: "04-capability-map.png"
+    renderer: "likec4@1.62.0"
+    mainView: "capability"
+    extraView: "delivery-trace"
+    extraViews: "04-capability-trace.png"
+    textViews: "04-capability-map.mmd"
+    extraTextViews: "04-capability-trace.mmd"
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "architecture/04-capability-map.c4 (LikeC4 1.62.0); sources/research/facet.md; sources/product-blueprints/facet-capability-assembly.yaml v10; long-term-collaboration.yaml v23; agent-rbac.yaml v40; agent-communication.yaml v2"
+    changeNote: "rev 2（v2 纠偏）：从 facet-market 五层改为 FACET 编排内核五层（多 harness/能力装配/RBAC/交流/叙事/执行系统/市场供给面）"
+    viewHash: e04964e7b8e0
+  - id: "glossary-rules"
+    question: "术语/状态/规则/数据源的唯一口径是什么"
+    summary: "12 术语（FACET / Multi-Harness / capability-set/1 / harness / ACP / Facet work / Goal Loop / Work Narrative / context pack / agent RBAC / pack 市场 等）；stage_status 4 + outcome_status 4；8 条硬规则 D-01–D-08（定位/统一内核/目标装配/独立验证/真实握手/改源/快照）；数据源含调研档案 + 12+ 核心蓝图；5 条命令"
+    readIf: "写材料/做验收前需要确认 FACET 术语、状态枚举、硬规则与真源时（其他槽位引用这里的 id）"
+    path: "05-glossary-and-rules.yaml"
+    carrier: "yaml"
+    required: true
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/facet.md; sources/product-blueprints/{facet-core,facet-capability-assembly,long-term-collaboration,goal-driven-self-iteration,harness-context-control,agent-rbac,agent-communication}.yaml"
+    changeNote: "rev 2（v2 纠偏）：一级真源改为领域调研档案；新增 FACET 定位/统一内核/能力装配/真实握手硬规则"
+  - id: "golden-samples"
+    question: "有没有真实可复跑的金样本与反例"
+    summary: "domain-entry.json（原样）+ product-blueprint.yaml facet-market v4 + related/facet-core.yaml v39 + source-index.json + verify-golden.py + 新增 research-evidence.md（跨蓝图/文档调研证据索引）+ 6 条反例（纠正「只写市场」误读）"
+    readIf: "需要对照真实目录条目/蓝图原文、复核跨蓝图证据或重跑金样本校验时"
+    path: "06-golden-samples"
+    carrier: "directory"
+    required: true
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/domains.json#facet; sources/product-blueprints/facet-market.yaml v4; sources/product-blueprints/facet-core.yaml v39; sources/research/facet.md"
+    changeNote: "rev 2（v2 纠偏）：新增 research-evidence.md 与领域定位反例；保留原金样本一致性校验"
+  - id: "acceptance-rubric"
+    question: "凭什么算好、怎么验"
+    summary: "6 条机器门 G1–G6（G1–G5 阻断，含 golden/pack/workspace/视图/评审页快检）+ 5 项人工判据 H1–H5（H1 强化 FACET 定位检查）+ 3 件交付物 DoD + 四维 rubric + 6 条红线（含不得写成只有市场）"
+    readIf: "开工或验收前需要知道可复跑命令、期望输出与人工判据时"
+    path: "07-acceptance-rubric.yaml"
+    carrier: "yaml"
+    required: true
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "06-golden-samples; check-pack.mjs; check-workspace.mjs; sources/research/facet.md"
+    changeNote: "rev 2（v2 纠偏）：验收标尺加入定位复核（G6/H1）与红线，防止再退回市场单面描述"
+  - id: "roadmap-risks"
+    question: "接下来做什么、有哪些风险与待拍板"
+    summary: "5 个里程碑 M0–M4（调研重写 → 多 harness ACP 实测 → 能力装配全链路归因 → Goal Loop/叙事/RBAC 闭环 → 市场供给面）+ 7 条风险 R-01–R-07（定位偏差/范围失焦/harness 现实差距/边界冲突/蓝图漂移/线上未实测/目录旧条目冲突）+ 3 个待拍板 + 复跑命令"
+    readIf: "需要知道 FACET 下一步优先级、已知风险与待拍板时"
+    path: "08-roadmap-and-risks.md"
+    carrier: "markdown"
+    required: false
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "sources/research/facet.md; sources/product-blueprints/facet-capability-assembly.yaml v10; long-term-collaboration.yaml v23; goal-driven-self-iteration.yaml v2; agent-rbac.yaml v40; docs/facet-work-nodes.md"
+    changeNote: "rev 2（v2 纠偏）：路线图从市场复测改为多 harness/能力装配/Goal Loop/叙事/RBAC 里程碑"
+  - id: "pack-review"
+    question: "人从哪一页看全整套素材"
+    summary: "单页评审入口（人读）：8 槽位 + 可缩放渲染视图（②交付图 + ④LikeC4 主视图/动态时序图）+ 口径/金样本/标尺/路线图 + 版本与校验命令"
+    readIf: "人评审时；agent 不需要读本页（agent 读 index + 各槽位真源）"
+    path: "00-pack-review.html"
+    carrier: "html"
+    required: true
+    status: "draft"
+    rev: 2
+    reviewedRev: null
+    updated: "2026-12-28"
+    owner: "main-agent"
+    source: "本素材包全部槽位（human view；内容以各 canonical 为准）"
+    changeNote: "rev 2（v2 纠偏）：由 build-review.mjs 从 index + 新槽位真源重建"
+revHistory:
+  - slot: "canvas"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "按 sources/research/facet.md 重写：FACET = Multi-Harness × Multi-Agent 编排与长期协作平台；替换 v1 市场单面定位"
+  - slot: "delivery-map"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "主链路改为 目标/工作卡→能力装配→harness 执行+独立验证→叙事/证据交付→边界"
+  - slot: "scenario-journey"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "主场景与失败场景改为跨 harness/agent 编排与长期协作"
+  - slot: "capability-map"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "LikeC4 五层重画：多 harness ACP、能力装配、RBAC、交流账本、Work Narrative、供给市场"
+  - slot: "glossary-rules"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "一级真源改为调研档案；新增 FACET 核心术语与硬规则"
+  - slot: "golden-samples"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "新增跨蓝图调研证据索引与定位反例；保留原始快照校验"
+  - slot: "acceptance-rubric"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "加入 FACET 定位复核门与红线"
+  - slot: "roadmap-risks"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "里程碑与风险台账按新定位重写"
+  - slot: "pack-review"
+    from: 1
+    to: 2
+    date: "2026-12-28"
+    note: "随新槽位真源重建单页评审"
+history:
+  - version: 1
+    date: "2026-12-28"
+    note: "首版（横向覆盖扩展）：谦面（Facet · 智能体市场）（canonical facet）；仅依据 facet-market 蓝图 v4 与目录快照；已被 v2 纠偏取代"
+  - version: 2
+    date: "2026-12-28"
+    note: "领域纠偏：按 sources/research/facet.md 重写为 FACET · Multi-Harness × Multi-Agent 编排与长期协作平台；市场降为供给入口面"

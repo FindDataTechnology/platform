@@ -1,0 +1,157 @@
+# 05 · 领域口径表（Glossary & Rules）· 法律领域解决方案（识律）
+# 槽位：⑤ 领域口径表 ｜ 状态：draft v2 ｜ 更新：2026-12-28
+# 用途：Agent 上下文 + 校验的唯一口径。改口径先改这里，其他素材引用这里。
+# 关键：02 的状态出口必须命中本文件的 ability_status / delivery_status 闭集。
+
+schema: project-glossary/1
+project: legal-solution
+domain: legal
+version: 2
+updated: 2026-12-28
+status: draft
+
+# ── 术语 ──────────────────────────────────────────────────────────────
+terms:
+  - id: solution
+    term: 领域解决方案（solution）
+    definition: FACET 领域目录中的 `serious-text`（严肃文本，识律）：对外 1 个领域入口 + 8 个 ability + 2 个 agent pack；与独立领域 `law-workbench`（知验台 / 良律工作台，事项工作台与复核面）并列登记，不混为同一个读模型。
+    source: web/public/domains.json（serious-text / law-workbench）; facet/domain-abilities.js
+  - id: ability
+    term: Ability（任务能力）
+    definition: ability 层把「用户要完成的任务」聚合成可浏览、可筛选、可校验的目录项（schema ability-catalog/v1）；一个 ability 声明 audience、skills、toolkits、sourcePack，不再按子领域拆 pack。
+    source: facet/domain-abilities.js::buildSolutionAbilities/buildAbilityCatalog; GET /api/ability-catalog
+  - id: pack
+    term: Agent Pack（交付壳）
+    definition: agent pack 只做交付壳：agent + skills + toolkit + MCP + dashboard。当前 2 个：`识律 · 法律工作台`（required，7 专业 ability）与 `识律 · 法律自助`（optional，1 自助 ability）。
+    source: GET /api/packs/G9yCxgu9RYC1MeR-Ci500g; GET /api/packs/kIWhSZNDno-jsOk1e5yoNg
+  - id: skill
+    term: Skill（技能）
+    definition: 绑定在 pack 上的技能；工作台 18 + 自助 9 = 27 个 skill 席位（API `summary.skills` 按 pack 计数），其中共享 2 个（`evidence-card-organizer`、`litigation-drafting`）→ 去重 25 个。skill 不再绑定「子领域角色」。
+    source: /api/ability-catalog summary（2026-12-27T21:12:28.783Z）
+  - id: toolkit
+    term: Toolkit（工具包）
+    definition: 可复用的工具组合；法律域唯一：`legal-research`（法律检索与研究工具包），挂在法律工作台 pack 与 `legal-research` ability 上。
+    source: pack manifest（G9yCxgu9RYC1MeR-Ci500g）
+  - id: mcp
+    term: MCP（工具与数据连接）
+    definition: 工作台 4 个：`fd-legal-search-mcp`、`fd-find-data-business-mcp`、`zhiyantai`（fullSurface）、`fd-zhengxin`；自助 2 个：`fd-legal-search-mcp`、`fd-find-data-business-mcp`。取证与核验必须走已连接 MCP。
+    source: pack manifests（2026-12-28 拉取）
+  - id: provenance
+    term: Provenance（出处）
+    definition: 每条引用必须带 `source`（如 `fd-legal-search-mcp/law_reference`）、`stable_id`、`as_of`；正文不能只有结论没有出处。
+    source: 06-golden-samples/golden-ability-catalog.json; web/public/domains.json（solves[0]）
+  - id: authority-verify
+    term: 效力核验（authority_verify）
+    definition: 对法条 / 类案 / 政策做效力状态检查，四态 `ok / warn / fail / unverified`；不是 `ok` 的引用不得写成「现行有效」。
+    source: fd-legal-search-mcp 工具清单; 06-golden-samples/golden-legal-solution-verify.json
+  - id: stale
+    term: 证据过期（stale）
+    definition: 超过 90 天未刷新的读数标记 `stale`；如 `domains.json` `solves[0]` 读数 2026-09-09，截至 2026-12-28 已 110 天（> 90 天，stale）。过期不是删除，而是提示回访并重跑。
+    source: web/public/domains.json（serious-text.dossier.solves[0]）
+  - id: matter
+    term: 事项（matter）
+    definition: 知验台工作台中的一次法律工作单元（id 形如 `mt_...`），承载材料、抽取状态、运行（`review_table` / `batch_review`）与交付物。
+    source: 06-golden-samples/golden-legal-workspace-llm-e2e.json; law-workbench dossier
+  - id: batch-review
+    term: 批量审查（batch_review）
+    definition: 对多份材料或多格审查项批量跑审查；单次上限 120 格；结果进事项，不绕过人工复核。
+    source: web/public/domains.json（law-workbench.dossier）
+  - id: delivery-package
+    term: 交付包（delivery package）
+    definition: 一个 zip + `manifest`（文件尺寸 + sha256）；同事项可导出报告 md/docx、引证清单 csv、Word 修订稿 docx（`w:ins` 修订 + 批注 + 引证核验表）。
+    source: web/public/domains.json（law-workbench.dossier）
+
+# ── 状态机（02 出口必须命中，图例必须覆盖 ability_status 全部出口） ──
+ability_status:
+  routed: { meaning: 已识别请求类型并映射到能力入口, source: 02-delivery-map.yaml#01; 03-scenario-journey.md#主场景 }
+  need_clarification: { meaning: 信息不足先追问，不猜法条/金额/时限, source: 03-scenario-journey.md#主场景A; 02-delivery-map.yaml#01 }
+  out_of_scope: { meaning: 越界：正式法律意见/裁判预测/非法律请求，说明边界并给替代, source: 01-project-canvas.md#out-of-scope; 03-scenario-journey.md#跨场景边界动作 }
+  selected: { meaning: 已选定 ability 并装配到 pack/skill/toolkit, source: GET /api/ability-catalog; 02-delivery-map.yaml#02 }
+  grounded: { meaning: 已取到带 provenance 的出处并完成效力核验, source: 02-delivery-map.yaml#03; fd-legal-search-mcp#authority_verify }
+  degraded_no_tool: { meaning: 工具不可用/缺凭据/超时，显式声明并降级，不编造, source: 03-scenario-journey.md#主场景D; facet-pack-builder 经验 }
+  needs_human_review: { meaning: 有结论但引证未闭环或事项重大，转人工复核, source: 02-delivery-map.yaml#04; domains.json#serious-text.dossier.boundaries }
+  failed: { meaning: 运行/检索失败可重试，不得伪装成功, source: 06-golden-samples/golden-legal-workspace-llm-e2e.json }
+  done: { meaning: 交付物已产出并经复核门检查, source: 02-delivery-map.yaml#04-05 }
+
+delivery_status:
+  delivered: { meaning: 终态交付物已交给用户（报告/清单/修订稿/交付包）, source: domains.json#law-workbench.dossier }
+  needs_human_review: { meaning: 交付未闭环，需人工复核后才能用, source: 02-delivery-map.yaml#04-05 }
+  blocked: { meaning: 超边界/缺凭据/引证失败/原文打不开/运行超时，阻断并给原因, source: 03-scenario-journey.md#失败场景D }
+
+# ── 规则（硬口径，不许违反） ───────────────────────────────────────────
+rules:
+  - id: R1
+    text: 用户可见的「任务能力」一律走 Ability 层；禁止再按子领域拆 agent pack 或把 skill 绑成不同角色 agent。兼容包不留（测试环境同样不留）。
+    source: 01-project-canvas.md#out-of-scope; facet/domain-abilities.js
+  - id: R2
+    text: 2 个 pack 各只有 1 个 agent（`lex-legal-workbench` / `lex-selfhelp-advisor`）；不要新增按子领域命名的 agent。
+    source: GET /api/packs/G9yCxgu9RYC1MeR-Ci500g; GET /api/packs/kIWhSZNDno-jsOk1e5yoNg
+  - id: R3
+    text: ability 目录是真源读模型，不在 pack 里写死；`/api/ability-catalog` summary 必须 `unassigned_skills=0`、`unassigned_toolkits=0`、`issues=0`。
+    source: facet/domain-abilities.js; 06-golden-samples/golden-ability-catalog.json
+  - id: R4
+    text: 法律引用必须带 provenance（source / stable_id / as_of）；`authority_verify` 非 `ok` 不得写成现行有效；>90 天未刷新标 `stale` 并提示回访。
+    source: fd-legal-search-mcp#authority_verify; domains.json#serious-text.dossier.solves[0]
+  - id: R5
+    text: 不出正式法律意见、不做胜诉率/裁判预测；重大人身、自由、财产或诉讼风险必须建议执业律师。越界请求走 `out_of_scope`，不硬答。
+    source: 01-project-canvas.md#out-of-scope; 02-delivery-map.yaml#boundary
+  - id: R6
+    text: 工具未连接/缺凭据/超时 → 显式 `degraded_no_tool` 或 `failed`，保留可执行下一步；不得编造引用、金额、时限或结论。
+    source: 03-scenario-journey.md#失败场景D; 06-golden-samples/golden-legal-workspace-llm-e2e.json
+  - id: R7
+    text: DOCX 走 OOXML 直接读写（`w:ins` 修订 + 批注 + 引证核验表），不做 Word/WPS 原生加载项，不绑定客户端。
+    source: 01-project-canvas.md#out-of-scope; 用户体验记录（2026-12-26）
+  - id: R8
+    text: 看板跟 pack（`serious-text-board`），不做知验台独立看板或 derived 兜底；领域产品只提供脱敏只读 ops，由 FACET 通过 `opsUrl` 消费。
+    source: pack manifest dashboard serious-text-board; domains.json#law-workbench
+  - id: R9
+    text: 素材包内不得出现凭证、作者邮箱、未脱敏材料原文或个人信息；金样本必须脱敏，只保留可验证结构与数字。
+    source: 01-project-canvas.md#out-of-scope; 06-golden-samples/README.md
+  - id: R10
+    text: 所有图/评审页由真源派生（带 `rev` + `src-sha256`）；改图不改源 = 硬错，check-pack 会拦。
+    source: check-pack.mjs; render-views.mjs; build-review.mjs
+  - id: R11
+    text: 当前 `product-blueprints/serious-text.yaml` v8 仍写旧 8 个 packBindings / 3 个面；在蓝图 v9 对齐前，能力与 pack 口径以 `/api/ability-catalog` + `/api/solutions/serious-text/abilities` + 本素材包为准。
+    source: product-blueprints/serious-text.yaml（v8）; 06-golden-samples/golden-ability-catalog.json
+
+# ── 数据源与落盘（唯一真源） ───────────────────────────────────────────
+data_sources:
+  - id: ability-catalog-api
+    path: https://facet.finddatatech.cloud/api/ability-catalog
+    schema: ability-catalog/v1
+    use: 跨域能力目录读模型（domains / packs / abilities / skills / toolkits / summary）
+  - id: solution-abilities-api
+    path: https://facet.finddatatech.cloud/api/solutions/serious-text/abilities
+    schema: solution-abilities/v1
+    use: 领域能力读面（8 ability、audience、skills、toolkits）
+  - id: pack-api
+    path: https://facet.finddatatech.cloud/api/packs/{G9yCxgu9RYC1MeR-Ci500g,kIWhSZNDno-jsOk1e5yoNg}
+    schema: facet-pack/manifest
+    use: 2 个 pack 的 agent / skills / toolkit / MCP / dashboard 真源
+  - id: domains-json
+    path: paas-tide/web/public/domains.json（+ facet/web/public/domains.json 同内容）
+    snapshot: sources/domains.json@4bcb0e709963（generatedAt 2026-12-26T21:35:20Z）
+    use: 领域目录与 dossier（serious-text、law-workbench）
+  - id: blueprint
+    path: paas-tide/product-blueprints/serious-text.yaml
+    schema: product-blueprint/v1
+    use: 产品蓝图九段；当前 v8 旧口径，v9 待对齐（N1）
+  - id: metrics-api
+    path: https://zhiyantai.finddatatech.cloud/api/solution/legal/metrics
+    notes: 需登录；匿名 GET 返回 401（2026-12-28 实测）。金样本沿用 2026-12-26T18:19:05Z 的已登录记录。
+    use: 领域指标与验证（健康 5/5、检索评测 nDCG@10、legal_domain_quality、cronjobs、LLM）
+  - id: legal-evidence-samples
+    path: 06-golden-samples/
+    use: 金样本与反例（脱敏真实记录）
+
+# ── 命令入口（验收可复跑） ─────────────────────────────────────────────
+commands:
+  - "node check-pack.mjs packs/legal-solution"
+  - "node render-views.mjs packs/legal-solution"
+  - "node build-review.mjs packs/legal-solution"
+  - "python3 packs/legal-solution/06-golden-samples/verify-golden.py"
+  - "curl -s https://facet.finddatatech.cloud/api/ability-catalog | jq '.summary'"
+  - "curl -s https://facet.finddatatech.cloud/api/solutions/serious-text/abilities | jq '.summary'"
+  - "curl -s https://facet.finddatatech.cloud/api/packs/G9yCxgu9RYC1MeR-Ci500g | jq '{id,name,version,ready,skills:(.skills|length),toolkits:(.toolkits|length)}'"
+  - "node check-workspace.mjs  # 仅全工作区回归；并行包 WIP 失败时以本包 check-pack 为准"
+source: README.md; 04-capability-map.c4; 07-acceptance-rubric.yaml; 06-golden-samples/verify-golden.py

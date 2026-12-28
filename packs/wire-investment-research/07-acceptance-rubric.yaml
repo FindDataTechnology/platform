@@ -1,0 +1,139 @@
+# 07 · 验收标尺（canonical 真源）
+# 槽位：⑦ 验收标尺 ｜ rev: 3 ｜ 更新：2026-12-28
+# 一级依据：sources/research/investment-research.md（2026-12-28 v3 商业分析领域调研档案）
+
+schema: "acceptance-rubric/1"
+slot: "acceptance-rubric"
+project: "wire-investment-research"
+rev: 3
+updated: "2026-12-28"
+verdicts:
+  pass: "全部阻断项通过，且无虚假声明（不把快照口径/调研结论写成实测，不隐藏 stale）"
+  block: "任一阻断项失败 → 不得标记 verified / ready-to-release"
+  waived: "仅限非阻断项，必须记录豁免人、原因、到期条件"
+gates:
+  - id: "G1"
+    name: "目录/蓝图金样本与 sources 快照一致"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "python3 packs/wire-investment-research/06-golden-samples/verify-golden.py"
+    expect: "OK: golden entry + blueprint match sources · canonical=investment-research · blueprint=v7 · outcomes=3 · stale_solves=0"
+    last_observed: "2026-12-28 · v3 重写后待复跑（见 test-evidence.md）"
+    blocks_release: true
+  - id: "G2"
+    name: "素材包三段门校验（check-pack）"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "node check-pack.mjs packs/wire-investment-research"
+    expect: "素材包校验通过（三段：壳与门 / 交叉引用 / 视图新鲜度）；02 出口全部命中 05；04 LikeC4 校验通过；视图 hash 新鲜"
+    last_observed: "2026-12-28 · v3 重写后待复跑"
+    blocks_release: true
+  - id: "G3"
+    name: "全域覆盖门禁（check-workspace）"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "node check-workspace.mjs"
+    expect: "工作区校验通过；canonical 覆盖 17/17（含 investment-research，由 wire-investment-research 覆盖）"
+    last_observed: "2026-12-28 · v3 重写后待复跑（注意另一路对 legal-solution 的未提交改动可能导致全局检查失败；如失败需区分是否本轮引入）"
+    blocks_release: true
+  - id: "G4"
+    name: "视图可重建 + 评审页生成"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "node render-views.mjs packs/wire-investment-research && node build-review.mjs packs/wire-investment-research"
+    expect: "02 交付图 html/png + 04 LikeC4 capability/delivery-trace png/mmd 可重建，viewHash 回填；00-pack-review.html 生成"
+    last_observed: "2026-12-28 · v3 重写后待复跑"
+    blocks_release: true
+  - id: "G5"
+    name: "评审页移动端/桌面端快检"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "python3 tools/shot_review.py packs/wire-investment-research/00-pack-review.html"
+    expect: "OK: consoleErrors=0 brokenImages=0 horizontalOverflow=0（desktop 1440 + mobile 390）"
+    last_observed: "2026-12-28 · v3 重写后待复跑"
+    blocks_release: true
+  - id: "G6"
+    name: "定位复核（阻断）：商业分析全域，不是只有投资分析"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "读 sources/research/investment-research.md 与 index/01/02/03/05/07/08 + 06-golden-samples/counter-examples.md"
+    expect: "01/02/03 明确覆盖：单店/开店（早餐店选址/算账/现金流/商业计划书）、宏观/国家/全球、行业/产业链、上市公司/企业（经营/现金流/红旗/估值/投资建议）、信息源/分析方式/工具/看板快速构造；05 D-02 存在；06 含「只做投资分析/缩成股票」反例；投资建议保留为核心交付之一，不把「不做投资建议」当边界"
+    last_observed: "2026-12-28 · v3 重写后由人工/文本复核"
+    blocks_release: true
+  - id: "G7"
+    name: "调研档案可追溯与一致性"
+    severity: "blocking"
+    cwd: "planning-packs 工作区根"
+    command: "读 sources/research/investment-research.md 与 06-golden-samples/research-evidence.md；核对 index.project.researchDossier"
+    expect: "调研档案存在且含 0–10 节；pack 的定位、角色、能力、数字、边界与其一致；正文引用到 § 且无旧「不做投资建议」冲突口径；未验证/路线图项（商业计划书专用模板、投资建议卡端到端与回测/胜率校准、下单店/代理信号有效性、fd-sentiment v3、fd-openbb terms）如实标缺口"
+    last_observed: "2026-12-28 · 调研档案 v3 已写入；pack rev3 重写中"
+    blocks_release: true
+human_checks:
+  - id: "H1"
+    title: "建议 / 商业计划书 / 投资建议确实交付得出来"
+    check: "用 S1 抽一份早餐店分析：是否给信息源地图、单店账本（计算器公式/输入/来源）、3–5 条可执行建议、商业计划书（标模板待建 + 假设/情景）？用 S2 抽一份上市公司分析：是否给经营/现金流/产业链/宏观证据与投资建议卡（方向/标的/仓位区间/触发/止损/时间尺度/置信度/风险/失效条件/证据日期）？不得用「仅作研究观点/不做投资建议」代替投资建议，也不得只给股票分析而缺商业经营视角。"
+  - id: "H2"
+    title: "证据 / 计算器 / 代理 / 置信度红线守得住"
+    check: "抽 06 反例：每个数字是否带来源与期数/批次；单店金额/比率是否由计算器产出并附公式/输入/来源，缺基数是否标〔待算〕；代理信号是否标「反映什么·不等于什么」；城市/行业均值是否未直接套单店；两源冲突是否并列；是否无估算补位、不承诺收益/胜率、不冒用持牌主体；未回测项是否标「未验证」。"
+  - id: "H3"
+    title: "越界、缺口与数据缺失收场清楚"
+    check: "核对 03 S3–S7 与 05 D-04/D-05/D-06：缺关键数据/基数/计算器/凭据→blocked；越界（保证收益/内幕/伪造数据/代客下单/无授权写入）→out_of_scope；stale/冲突/代理/模板或信号包未装→degraded 并标未验证/待建；商业计划书模板缺口、工商 2023 批次、无注销口径、宏观/行业/估值数据短板是否如实写；不得把目录口径写成实测回执。"
+  - id: "H4"
+    title: "人机同源、Git diff 可读"
+    check: "任取 01/02/04/05/06：Agent 直接读文本与调研档案，人看 00-pack-review.html 与图；改源后 diff 为语义文本变化，视图可一键重建。"
+  - id: "H5"
+    title: "评审页可读可缩放"
+    check: "手机 390 宽与桌面 1440 打开 00-pack-review.html：无横向溢出，交付图与能力图可点开灯箱缩放/拖拽。"
+human_rubric:
+  scale: "1–5 分（1 不可用 / 2 明显不足 / 3 及格可改 / 4 良好可交付 / 5 优秀可作范本）"
+  dimensions:
+    - id: "dim_facts"
+      name: "事实与定位"
+      weight: 0.3
+      anchors: "5=商业分析全域（单店/宏观/产业链/公司/信息源/计划书/投资建议）与真实机制/材料/数字准确、证据与路线图缺口如实；3=有少量概括但无定位偏差；1=只做投资分析/把投资建议当禁区/编造入口/回执/验证状态"
+    - id: "dim_chain"
+      name: "链路与状态"
+      weight: 0.25
+      anchors: "5=商业问题→信息源/能力→取证计算→多形态交付→边界五站与 05 状态闭环；3=链路可懂但出口略含糊；1=状态互斥/缺出口"
+    - id: "dim_evidence"
+      name: "证据与可复跑"
+      weight: 0.25
+      anchors: "5=调研档案+金样本可复跑、G1–G7 全绿、快照 sha 可核；3=有命令但有一项待复跑；1=无可复跑证据或伪造回执"
+    - id: "dim_read"
+      name: "人机同读与可迭代"
+      weight: 0.2
+      anchors: "5=Agent 能按 index/调研档案路由读源、人看评审页清晰、改源 diff 可读；3=人能看但 Agent 路由略弱；1=只有图片/HTML 无源"
+  pass: "加权均分 ≥4.0 且无任一维度 <3"
+  revise: "加权均分 3.5–3.99 或任一维度 =3（无 <3）→ 修订后再评"
+  reject: "任一维度 <3 或加权均分 <3.5 → 打回"
+deliverable_dod:
+  - deliverable: "商业分析（商业与投研决策） · 项目一页纸与交付图（01/02）"
+    must:
+      - "一句话定位（商业分析：信息源/工具/看板→可执行建议/商业计划书/投资建议）、Why/Who、outcomes、边界与关键数字齐全且与调研档案一致"
+      - "5 站链路与 stage_status/outcome_status 出口全部命中 05，图例覆盖 delivered/degraded/blocked/out_of_scope；明确覆盖单店/宏观/产业链/公司/投资建议"
+  - deliverable: "能力/系统图与领域口径表（04/05）"
+    must:
+      - "LikeC4 validate/export 通过：入口/信息源装配/单店/宏观/产业链/公司能力/数据与机制/交付边界齐全，含 capability 与 delivery-trace 两视图"
+      - "05 的 8 条硬规则带 source；商业分析全域、计算器/代理口径、证据/风险红线、缺口、入口限制、边界写清"
+  - deliverable: "金样本 + 反例 + 调研证据 + 验收标尺（06/07）"
+    must:
+      - "domain-entry.json 与 product-blueprint.yaml v7 可复跑一致；反例 ≥10 条且含「只做投资分析/把不给投资建议当边界/无计算器给数字/城市均值套单店/编造关店数」等；research-evidence.md 列真实跨仓库证据"
+      - "G1–G7 机器/文本门可跑，last_observed 与 test-evidence 留有本机输出摘要"
+red_lines:
+  - "把商业分析缩成只做投资分析/股票研究，或把投资建议写成禁区、用免责话术代替可执行交付"
+  - "无来源/期数编造数字，或用模型记忆/软数字/零填充补位；单店金额不经过计算器就给；把代理信号写成直接测量；城市/行业均值直接套单店；编造关店数/倒闭率/实时客流/租金"
+  - "把商业计划书模板待建写成已有模板，把未回测/未验证（投资建议卡端到端、回测/胜率、单店建议、代理信号校准、fd-sentiment v3、fd-openbb terms）写成已验证"
+  - "把目录/蓝图快照口径或规划内容写成 2026-12-28 本机实测/线上回执"
+  - "承诺收益/保本/胜率、冒用持牌投顾法律主体、或代客下单/托管资金"
+  - "无视入口/凭据限制（visibility=public state=surface-only access=tool），把 surface-only 写成免登可试"
+  - "手改 PNG/HTML/评审页当改内容，或不升 rev 不登记 revHistory；把图片当唯一真源"
+evidence_policy:
+  must_include: "每轮交付在 06-golden-samples/test-evidence.md 或评审页附真实命令、日期、退出码/摘要；stale 与缺口原样列出"
+  stale_after: "sources/domains.json、产品蓝图、调研档案或入口状态变化后，旧 last_observed 失效；重跑 extract_domain_sources.py 与校验后再改状态"
+  no_claim_without_run: "未在本机复跑的外部状态只能标「目录/文档/调研口径」，不得标「本机实测」"
+evidence_refs:
+  - "sources/research/investment-research.md"
+  - "packs/wire-investment-research/06-golden-samples/source-index.json"
+  - "packs/wire-investment-research/06-golden-samples/research-evidence.md"
+  - "packs/wire-investment-research/06-golden-samples/counter-examples.md"
+  - "packs/wire-investment-research/08-roadmap-and-risks.md"

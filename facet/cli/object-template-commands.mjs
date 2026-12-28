@@ -1,13 +1,16 @@
 // facet object-template CLI: author, validate, publish and inspect versioned object templates (object-template/1).
 //
 // The object store is the same one the FACET HTTP face and Tide development modes
-// read: --root <objectsDir>, or <--repo>/objects, or FACET_OBJECTS_ROOT, or
-// <cwd>/objects. Template packages live at templates/<id>/<version>/ and are
-// immutable once published; publish only writes registry/index.json (or copies
-// the package when publishing from an outside directory).
+// read: --root <objectsDir>, or <--repo>/objects, or FACET_OBJECTS_ROOT, or the
+// <DATA_ROOT>/objects runtime overlay, or <cwd>/objects. `--runtime` selects the
+// overlay directly and seeds it from this release's bundled objects on publish.
+// Template packages live at templates/<id>/<version>/ and are immutable once
+// published; publish only writes registry/index.json (or copies the package when
+// publishing from an outside directory).
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ENVELOPE,
   TEMPLATE_SCHEMA,
@@ -20,15 +23,15 @@ import {
   validateTemplatePackage,
 } from "../../lib/object-templates/store.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "force", "all", "deep"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "force", "all", "deep", "runtime"]);
 const USAGE = [
-  "facet object-template init <id> [--version 1.0.0] [--kind <kind>] [--object-type document] [--title ...] [--description ...] [--repo .] [--root objects dir] [--force]",
-  "facet object-template validate [<packageDir> | <id@version> | --all] [--repo .] [--root objects dir]",
-  "facet object-template publish <packageDir> [--repo .] [--root objects dir]",
-  "facet object-template list [--repo .] [--root objects dir]",
-  "facet object-template show <id[@version|@latest]> [--repo .] [--root objects dir]",
-  "facet object-template diff <fromRef> <toRef> [--repo .] [--root objects dir]",
-  "facet object-template replace <oldRef> <newRef> [--repo .] [--root objects dir]",
+  "facet object-template init <id> [--version 1.0.0] [--kind <kind>] [--object-type document] [--title ...] [--description ...] [--repo .] [--root objects dir] [--runtime] [--force]",
+  "facet object-template validate [<packageDir> | <id@version> | --all] [--repo .] [--root objects dir] [--runtime] [--deep]",
+  "facet object-template publish <packageDir> [--repo .] [--root objects dir] [--runtime]",
+  "facet object-template list [--repo .] [--root objects dir] [--runtime]",
+  "facet object-template show <id[@version|@latest]> [--repo .] [--root objects dir] [--runtime]",
+  "facet object-template diff <fromRef> <toRef> [--repo .] [--root objects dir] [--runtime]",
+  "facet object-template replace <oldRef> <newRef> [--repo .] [--root objects dir] [--runtime]",
 ];
 
 function parseObjectTemplateArgs(argv) {
@@ -70,12 +73,50 @@ function errorOf(err) {
   };
 }
 
-function storeRootOf(flags) {
+function runtimeDataRootOf(env = process.env) {
+  const explicit = String(env?.FACET_DATA_ROOT ?? "").trim();
+  if (explicit) return path.resolve(explicit);
+  const dataRoot = String(env?.DATA_ROOT ?? "").trim();
+  if (dataRoot) return path.resolve(dataRoot);
+  const platform = String(env?.PLATFORM_DATA_DIR ?? "").trim();
+  if (platform) return path.join(path.resolve(platform), "facet");
+  return path.resolve("data");
+}
+
+export function runtimeObjectsRoot(env = process.env) {
+  return path.join(runtimeDataRootOf(env), "objects");
+}
+
+function bundledObjectsRoot() {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "objects");
+}
+
+function storeRootOf(flags, env = process.env) {
+  if (flags.runtime) {
+    if ((typeof flags.root === "string" && flags.root.trim()) || (typeof flags.repo === "string" && flags.repo.trim())) {
+      throw Object.assign(new Error("--runtime cannot be combined with --root or --repo"), { code: "USAGE" });
+    }
+    return runtimeObjectsRoot(env);
+  }
   if (typeof flags.root === "string" && flags.root.trim()) return path.resolve(flags.root);
   if (typeof flags.repo === "string" && flags.repo.trim()) return path.join(path.resolve(flags.repo), "objects");
-  const envRoot = String(process.env.FACET_OBJECTS_ROOT ?? "").trim();
+  const envRoot = String(env?.FACET_OBJECTS_ROOT ?? "").trim();
   if (envRoot) return path.resolve(envRoot);
+  const overlay = runtimeObjectsRoot(env);
+  if (fs.existsSync(path.join(overlay, "registry", "index.json"))) return overlay;
   return path.join(process.cwd(), "objects");
+}
+
+function seedRuntimeOverlayIfNeeded(root, log) {
+  const indexFile = path.join(root, "registry", "index.json");
+  if (fs.existsSync(indexFile)) return null;
+  const bundled = bundledObjectsRoot();
+  const bundledIndex = path.join(bundled, "registry", "index.json");
+  if (!fs.existsSync(bundledIndex) || path.resolve(bundled) === path.resolve(root)) return null;
+  fs.mkdirSync(root, { recursive: true });
+  fs.cpSync(bundled, root, { recursive: true, force: false, errorOnExist: false });
+  log(`seeded runtime objects overlay from bundled store: ${bundled} -> ${root}`);
+  return bundled;
 }
 
 function registryFileOf(root) {
@@ -255,15 +296,16 @@ export async function objectTemplateMain(argv = [], deps = {}) {
 
     if (cmd === "publish") {
       const pkgDir = positional[1] ?? flags.dir;
-      if (!pkgDir) throw Object.assign(new Error("usage: facet object-template publish <packageDir> [--repo .] [--root objects dir]"), { code: "USAGE" });
+      if (!pkgDir) throw Object.assign(new Error("usage: facet object-template publish <packageDir> [--repo .] [--root objects dir] [--runtime]"), { code: "USAGE" });
       const abs = path.resolve(String(pkgDir));
       if (!fs.existsSync(abs)) throw Object.assign(new Error(`package directory not found: ${abs}`), { code: "USAGE" });
+      const seededFrom = flags.runtime ? seedRuntimeOverlayIfNeeded(root, log) : null;
       const res = publishTemplate(root, abs);
       if (!res.ok) {
-        log(JSON.stringify({ ok: false, root, dir: abs, errors: res.errors }));
+        log(JSON.stringify({ ok: false, root, dir: abs, ...(seededFrom ? { seededFrom } : {}), errors: res.errors }));
         return 1;
       }
-      log(JSON.stringify({ ok: true, root, dir: abs, ...res }));
+      log(JSON.stringify({ ok: true, root, dir: abs, ...(seededFrom ? { seededFrom } : {}), ...res }));
       return 0;
     }
 

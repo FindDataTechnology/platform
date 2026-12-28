@@ -1,0 +1,45 @@
+# 商业分析（商业与投研决策）· capability-profile/1 试点
+# 由 FACET capability profile resolve 校验与装配；不静态声明 skills/MCP，只声明岗位目标、必选/可选能力、权限申请与预算。
+schema: capability-profile/1
+id: commercial-analysis
+name: 商业分析（商业与投研决策）· 岗位能力需求档案（试点）
+roles:
+  - id: store-advisor
+    goals:
+      - 我想在深圳南山开早餐店，做选址、单店算账、周边对照并给建议和商业计划书
+    required:
+      - commercial-analysis:info-source-dashboard
+      - commercial-analysis:store-business-checkup
+      - commercial-analysis:business-plan-draft
+    optional: []
+    permissions: []
+    budget:
+      maxTokens: 5000
+      maxOptional: 0
+  - id: equity-analyst
+    goals:
+      - 分析某新能源上市公司的经营质量、三表、财务红旗、产业链、行业景气与宏观环境，并给出投资建议卡
+    required:
+      - commercial-analysis:info-source-dashboard
+      - commercial-analysis:corporate-fundamental-analysis
+      - commercial-analysis:macro-cycle-analysis
+      - commercial-analysis:industry-chain-analysis
+    optional:
+      - commercial-analysis:company-valuation
+    permissions:
+      - market.valuation.read
+    budget:
+      maxTokens: 8000
+      maxOptional: 1
+  - id: industry-macro-analyst
+    goals:
+      - 分析某行业与产业链、省际与国家宏观环境，给出景气位置与商业判断
+    required:
+      - commercial-analysis:info-source-dashboard
+      - commercial-analysis:macro-cycle-analysis
+      - commercial-analysis:industry-chain-analysis
+    optional: []
+    permissions: []
+    budget:
+      maxTokens: 5000
+      maxOptional: 0

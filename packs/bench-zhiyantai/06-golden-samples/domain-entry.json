@@ -1,0 +1,253 @@
+{
+  "id": "bench",
+  "visibility": "public",
+  "label": "基准（知验台 / bench）",
+  "label_en": "Benchmarks",
+  "tagline": "法律/政务/数据本体三域评测批次可列",
+  "tagline_en": "Evaluation batches across legal / gov / ontology domains",
+  "line": "lex",
+  "lineLabel": "识律 Lex",
+  "lineLabel_en": "Lex",
+  "entry": {
+    "kind": "web",
+    "name": "知验台",
+    "name_en": "Zhiyantai",
+    "url": "https://zhiyantai.finddatatech.cloud/"
+  },
+  "access": "auth",
+  "intro": "知验台评测法律/政务/数据本体三域，可列评测批次与领域。登录后可用。",
+  "intro_en": "Zhiyantai evaluates legal, government and ontology domains, listing batches by domain. Sign in to use.",
+  "state": "clickable",
+  "externalLinkAllowed": true,
+  "dossier": {
+    "problem": "评测批次散在不同应用里，法律、政务、数据本体三域的评测进度无法放在一张表里看。",
+    "problem_en": "Evaluation batches are scattered across apps; progress across legal, government and ontology domains cannot be seen in one place.",
+    "outcomes": [
+      {
+        "zh": "法律/政务/数据本体三域评测批次可列",
+        "en": "List evaluation batches across legal, government and ontology domains"
+      },
+      {
+        "zh": "按领域查看批次与领域单元",
+        "en": "Inspect batches and domain units by domain"
+      },
+      {
+        "zh": "评测结果与应用入口同址，登录即用",
+        "en": "Results and the app live at one address; sign in to use"
+      }
+    ],
+    "quickstart": "列出知验台的评测批次，并按领域分组说明每批覆盖什么。",
+    "quickstart_en": "List Zhiyantai evaluation batches and explain what each covers, grouped by domain.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "评测与研究者",
+          "en": "Evaluation teams and researchers"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [
+        "评测团队"
+      ],
+      "skills": [],
+      "mcp": [
+        "zhiyantai"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "需要登录；没有公开 demo",
+        "en": "Sign-in required; no public demo"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把法律/政务/数据本体三域评测批次聚在一张表、且能按领域单元下钻的评测面。",
+    "distinct_en": "The only evaluation face that aggregates legal/gov/ontology batches in one table and drills down by domain unit.",
+    "solves": [
+      {
+        "step": {
+          "zh": "法律/政务/数据本体三域评测批次散在不同应用，无法一表看全",
+          "en": "Legal/gov/ontology eval batches scattered across apps; cannot see all in one table"
+        },
+        "evidence": {
+          "zh": "知验台 pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
+          "en": "知验台 pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
+        }
+      },
+      {
+        "step": {
+          "zh": "无法按领域单元下钻看覆盖",
+          "en": "Cannot drill down by domain unit to see coverage"
+        },
+        "evidence": {
+          "zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json 可核）",
+          "en": "domain_units returns entities and indicators grouped by domain; bench face filters by domain (verifiable in domain-demo-readiness.json code)"
+        }
+      },
+      {
+        "step": {
+          "zh": "评测结果与应用入口分离，登录后才能用",
+          "en": "Eval results separated from app entry; need login to use"
+        },
+        "evidence": {
+          "zh": "知验台控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
+          "en": "Zhiyantai console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
+        }
+      }
+    ],
+    "uses": [
+      "ontology"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "列出最近的评测批次，并按领域分组说明每批覆盖什么。",
+    "prompt_en": "List the recent evaluation batches and explain what each covers, grouped by domain.",
+    "channels": [
+      "product"
+    ],
+    "agent": {
+      "name": "评测助手",
+      "name_en": "Benchmark assistant",
+      "blurb": "读评测批次与领域单元，按域看覆盖。",
+      "blurb_en": "Reads evaluation batches and domain units, grouped by domain."
+    },
+    "steps": [
+      {
+        "zh": "登录知验台（页面会跳转统一登录）。",
+        "en": "Sign in to Zhiyantai (it redirects to the unified login)."
+      },
+      {
+        "zh": "在控制台按域查看；下面的样例就是你会看到的字段。",
+        "en": "Browse by domain in the console; the sample below shows the fields you will see."
+      },
+      {
+        "zh": "需要批量数据时经 MCP 调 domain_list / domain_units。",
+        "en": "For batch reads, call domain_list / domain_units over MCP."
+      }
+    ],
+    "expected": {
+      "zh": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":1.0,\"max_score\":1.0,\"n_passed\":2,\"n_criteria\":2,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:14Z\"}]",
+      "en": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":1.0,\"max_score\":1.0,\"n_passed\":2,\"n_criteria\":2,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:14Z\"}]",
+      "source": "知验台 MCP · pipeline_list",
+      "as_of": "2026-11-29"
+    },
+    "cold_start": {
+      "typical_sec": 60,
+      "message_zh": "登录后即可查看；样例已带来源与日期。",
+      "message_en": "Sign in to use it; the sample below carries its source and date."
+    },
+    "entry": {
+      "kind": "product",
+      "label": "打开知验台",
+      "url": "https://zhiyantai.finddatatech.cloud/"
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: zhiyantai.finddatatech.cloud 登录页 200；pipeline_list 经 MCP 真取（2026-11-30）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-11-30",
+    "time_to_try_sec": 60
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-06T10:23:39+00:00",
+    "public_ok": false,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "评测团队"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "web",
+      "url": "https://zhiyantai.finddatatech.cloud/",
+      "verified_at": "2026-11-29"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把法律/政务/数据本体三域评测批次聚在一张表、且能按领域单元下钻的评测面。",
+    "en": "The only evaluation face that aggregates legal/gov/ontology batches in one table and drills down by domain unit."
+  },
+  "solves": [
+    {
+      "problem_zh": "法律/政务/数据本体三域评测批次散在不同应用，无法一表看全",
+      "problem_en": "Legal/gov/ontology eval batches scattered across apps; cannot see all in one table",
+      "evidence_zh": "知验台 pipeline_list 返回批次含 contract_type、rubric_name、score、n_passed、n_criteria、domain 标识（2026-11-29 实测）",
+      "evidence_en": "知验台 pipeline_list returns batches with contract_type, rubric_name, score, n_passed, n_criteria, domain tag (live 2026-11-29)"
+    },
+    {
+      "problem_zh": "无法按领域单元下钻看覆盖",
+      "problem_en": "Cannot drill down by domain unit to see coverage",
+      "evidence_zh": "domain_units 按 domain 分组返回实体与指标覆盖，bench 面可按域筛选（domain-demo-readiness.json 可核）",
+      "evidence_en": "domain_units returns entities and indicators grouped by domain; bench face filters by domain (verifiable in domain-demo-readiness.json code)"
+    },
+    {
+      "problem_zh": "评测结果与应用入口分离，登录后才能用",
+      "problem_en": "Eval results separated from app entry; need login to use",
+      "evidence_zh": "知验台控制台根路径 forward_auth 回 401（需鉴权），但 MCP pipeline_list 经网关 M2M 可无人值守求值（gateway_m2m_probe.py 实测）",
+      "evidence_en": "Zhiyantai console root returns 401 (auth required), but MCP pipeline_list via gateway M2M is unattended-queryable (gateway_m2m_probe.py live)"
+    }
+  ],
+  "uses": [
+    "ontology"
+  ]
+}

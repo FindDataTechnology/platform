@@ -1,0 +1,141 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 1 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "law-workbench-matters"
+rev: 1
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 识律 Lex / lex"
+title: "知验台（法律事项工作台） · 产品交付图"
+sub: "法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的 审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用， 每条结论都能回溯到引证核验结果。\n主链路：入口 → 能力装配 → 执行取证 → 交付 → 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入：新建一个劳动合同审查事项，上传合同，跑试用期合法性审查表并核验法条引用。"
+      tone: "blue"
+    - text: "入口：知验台（web）"
+      tone: "teal"
+    - text: "能力面：packs 1 / skills 1 / MCP 2"
+      tone: "slate"
+    - text: "证据：3 条目录证据 · stale 0 条"
+      tone: "green"
+  guard: "边界：不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律…"
+footer_source: "FACET domains.json#law-workbench（2026-12-26T21:35:20+00:00） · sources/product-blueprints/law-workbench.yaml v7 · 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "入口与请求"
+    command: "https://zhiyantai.finddatatech.cloud/workspace  ·  web"
+    desc: "新建一个劳动合同审查事项，上传合同文本，跑「试用期约定是否合法」审查表，并核验引用的法条。"
+    outputs:
+      - "请求：新建一个劳动合同审查事项，上传合同，跑试用期合法性审查表并核验法条引用。"
+      - "入口：知验台（web） · access=auth · state=clickable"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "有 demo prompt"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "能力装配"
+    command: "packs 1 / skills 1 / MCP 2"
+    desc: "选择行业包、合规模块或技能模板，跑审查表或批量审查"
+    outputs:
+      - "packs：6 个垂直行业包"
+      - "skills：6 个技能模板"
+      - "MCP：fd-legal-search-mcp、fd-text-core"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "执行与取证"
+    command: "lex"
+    desc: "逐条查看审查结论与引证核验，导出报告、Word 修订稿或交付包"
+    outputs:
+      - "执行口径：逐条查看审查结论与引证核验，导出报告、Word 修订稿或交付包"
+      - "证据步骤：选择行业包、合规模块或技能模板，跑审查表或批量审查"
+      - "证据读数：目录未附逐条读数，需以实际入口回执为准"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付结果"
+    command: "一个事项归集材料、审查运行与技能，运行记录可回看，不随会话丢失"
+    desc: "唯一把法律事项材料、审查表、引证核验、行业包/合规模块与可交付 Word 修订稿/交付包收在同一个工作台的法律事项产品面。"
+    outputs:
+      - "目录 O1：一个事项归集材料、审查运行与技能，运行记录可回看，不随会话丢失"
+      - "目录 O2：审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示"
+      - "蓝图 O1：一个事项归集材料、审查运行与技能；运行记录可回看，不随会话丢失"
+      - "蓝图 O2：审查表逐条结论 + 引证核验（ok/warn/fail/unverified）统计与风险提示"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核"
+    desc: "越界、缺凭据、证据 stale 或源不可达时必须如实标注；不补造、不外推、不把规划口径写成线上实测。"
+    outputs:
+      - "边界：不做 Office 原生加载项：Word/WPS 以修订稿 docx（修订+批注+引证核验表）导出交付，不是原生 add-…"
+      - "边界：需要登录（匿名访问工作台返回 401）；技能编辑仅 owner 可改，不承诺多租户计费或跨 owner 协作"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按目录/蓝图口径，带来源与边界）"
+        state: "delivered"
+      - label: "降级（证据 stale / 入口受限，显式标注）"
+        state: "degraded"
+        note: "（目录 stale 0 条）"
+      - label: "阻断（缺凭据 / 通道未开 / 上游失败）"
+        state: "blocked"
+      - label: "越界（超出领域边界或受众不适用）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按目录/蓝图口径交付，带来源与边界"
+    - state: "degraded"
+      tone: "a"
+      text: "入口/证据受限或 stale，必须显式标注"
+    - state: "blocked"
+      tone: "r"
+      text: "缺凭据、通道未开或上游失败，停止外推"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "超过领域边界或受众不适用，转人工/退回"
+key_numbers:
+  title: "关键数字（来自目录与蓝图）"
+  items:
+    - v: "v7"
+      k: "产品蓝图版本"
+    - v: "1"
+      k: "目录 faces"
+    - v: "2"
+      k: "MCP / 工具数"
+    - v: "3 / 0"
+      k: "solves 证据 / stale"
+    - v: "9"
+      k: "用户故事"
+    - v: "10"
+      k: "outcomes（蓝图+目录）"
+boundary:
+  title: "明确不做"
+  items:
+    - "不出具正式法律意见或裁判预测；审查报告与修订稿标注「AI 辅助审查材料，不构成正式法律意见」，引用前须人工复核"
+    - "不做 Office 原生加载项：Word/WPS 以修订稿 docx（修订+批注+引证核验表）导出交付，不是原生 add-in"
+    - "需要登录（匿名访问工作台返回 401）；技能编辑仅 owner 可改，不承诺多租户计费或跨 owner 协作"
+    - "不做 Office 原生加载项（不做 Word/WPS add-in）：文档处理走文件级通用方案——DOCX 按 OOXML 直接读写，输出 w:ins 修订 + 批注 + 引证核验表，任何编辑器可直接打开；PDF/文本走解析，不绑定客户端"

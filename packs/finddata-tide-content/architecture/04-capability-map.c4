@@ -1,0 +1,179 @@
+// 04 · 能力 / 系统图（canonical 真源 · LikeC4 C4 model）
+// 槽位：④ 能力 / 系统图 ｜ rev: 1 ｜ 更新：2026-12-28
+// 唯一真源：Agent 直接读本文件；人看由 LikeC4 导出的 04-capability-map.png（视图，请勿手改）。
+// 改内容只改这里 + metadata rev → index.yaml 升 rev + 写 changeNote → node render-views.mjs packs/finddata-tide-content → node check-pack.mjs packs/finddata-tide-content
+// 依赖开源 LikeC4（MIT）：likec4 validate / export png / export json / gen mermaid
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element orchestration
+  element dependency
+  element store
+}
+
+model {
+  actor_user = actor '用户 / 业务方' {
+    description '过确认门（内容 / 品牌资产与风格 / 物料样板）→ 最终拍板分发；看日报与控制台'
+  }
+
+  content_fleet = system '寻数 Tide 内容制作团队（fleet v9 · 七岗 + Brand Pack）' {
+    metadata {
+      slot 'capability-map'
+      project 'finddata-tide-content'
+      rev '1'
+      updated '2026-12-28'
+      pipeline_mapping '''
+- stage: 01 选题
+  mapping: "选题位 content-scout：带 source_evidence 选题卡；无证据不立题（topics_picked）"
+- stage: 02 编导 / 品牌绑定
+  mapping: "编导位 content-writer：绑定 Brand Pack finddata-tide@0.1.0 + 定位卡 + 3 个 3 秒钩子候选 + 方案包与样板（scripts_done）"
+- stage: 03 用户确认门
+  mapping: "用户确认「内容 / 品牌资产与风格 / 物料样板」三件套；未确认不进入制作"
+- stage: 04 制作 / QC
+  mapping: "制作位 content-producer：按 playbook 切换 vaas-wanxing / ppt / html / word / design，输出 brandPack + assetManifest + QC（materials_done）"
+- stage: 05 审片闸
+  mapping: "闸位 content-reviewer（唯一放行门）：方案/品牌资产门 → 定位闸 → 红线/事实/质量/适配/证据链 → 8 维审美创意 1–5 分；decide_event accepted/rejected，第 4 轮升级人工（issues_caught）"
+- stage: 06 分发 / 归因 / 互动
+  mapping: "分发位只对 review.passed + 用户拍板出交付清单并回写 distribution[]；归因位写 metrics_snapshots（22 项本体 v1）+ lessons；互动位六类分类 + 审核队列 + reply_log"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与确认' {
+      description '人与系统的所有交点'
+      fleet_entry = entry '日报 / 控制台 / 日报卡' {
+        description 'fleet console 六块（team / kpi / stream / decisions / spend / orchestration）+ 七岗日报卡；cron 07:00–19:00（Asia/Shanghai）'
+      }
+      confirm_gate = entry '用户确认门' {
+        description '内容 / 品牌资产与风格 / 物料样板 三件套确认；缺 Brand Pack 先交最小 v0.1；未确认不开产'
+      }
+    }
+
+    l2 = layer 'L2 · ORCHESTRATION｜七岗与调度' {
+      description '七岗 preset 错峰协作，岗位与物料解耦'
+      fleet_cron = orchestration '错峰调度 fleet members' {
+        description '归因 07:00 / 选题 08:30 / 编导 09:15 / 制作 10:00 / 闸位 10:45 / 分发 11:30 / 互动 13:00 & 19:00；每岗收尾必 report_status'
+        metadata {
+          fn 'content-production-fleet/manifest.json::fleet.members'
+        }
+      }
+      pre_roles = orchestration '归因 / 选题 / 编导（前段三岗）' {
+        description '归因位写指标快照与复盘；选题位立带 source_evidence 选题卡；编导位绑定 Brand Pack、写定位卡 + 3 钩子候选 + 方案包与对应样板'
+        metadata {
+          fn 'content-analyst · content-scout · content-writer'
+        }
+      }
+      reviewer = orchestration '闸位 content-reviewer（唯一放行门）' {
+        description '先核方案/品牌资产门 → 定位闸 → 红线/事实/质量/适配/证据链 → 8 维审美创意（每项 1–5；任一 <3 或均分 <3.5 打回）；只经 decide_event 提交 accepted/rejected；第 4 轮升级人工'
+        metadata {
+          fn 'content-reviewer · content-review-checklist'
+        }
+      }
+      post_roles = orchestration '制作 / 分发 / 互动（后段三岗）' {
+        description '制作位确认后按 playbook 切换能力生产（不自审自放）；分发位只对 review.passed + 用户拍板出交付清单并回写 distribution[]；互动位六类分类、咨询/纠错草稿进审核队列、负面/垃圾只记录'
+        metadata {
+          fn 'content-producer · content-publisher · content-engager'
+        }
+      }
+    }
+
+    l3 = layer 'L3 · EXECUTION & ASSETS｜执行与资产' {
+      description 'Brand Pack / 样板 / playbook / 工具面 / 指标契约'
+      brand_pack = dependency 'Brand Pack finddata-tide@0.1.0' {
+        description '品牌层（层级/定位/色板/字体/语气/禁用表述/CTA/免责）+ 物料层（13 模板：4 已沉淀 + 9 to_build；默认口播 101001 智瑜、备选 101013 智辉；官方 Logo/FACET 定义未取得）'
+        metadata {
+          fn 'marketing/brand-packs/finddata-tide/brand-pack.json'
+        }
+      }
+      samples = dependency '方案样板件（确认门三件套）' {
+        description '视频 2–3 样板帧 + ≥2 口播试听 + 复杂产品 ≥15s animatic 或 6 帧时间轴；PPT 2–3 页；落地页桌面+移动；文档 ≥1 页；图片同比例；文章 ≥1 屏样张'
+      }
+      playbooks = dependency '六类 playbook + 10 技能' {
+        description 'video-promo / deck / landing-page / doc / visual-design / article；证据台账、确认门、审片清单、回复策略 + 6 playbook = 10 技能'
+      }
+      vaas = dependency 'vaas-wanxing MCP（15 tools）' {
+        description 'render_video / render_still / render_document / templates_* / assets_* / generate_voice / generate_image / edit_image / generate_video_submit / video_job_status / models_voices / voiceover_assemble'
+      }
+      ledger = dependency 'fd-erp-ledger-mcp / 事件账本' {
+        description 'query_events / submit_event / decide_event；decide_event 仅闸位（toolkit ledger-decide：query_events + decide_event）'
+      }
+      metrics_tool = dependency '指标契约工具（20 / 9 / 22 臂）' {
+        description 'validate（快照 v8 · 20 臂 fail-closed）→ query（本体查询 9 臂）→ rollup（汇总与异常 22 臂）；未知聚合/来源越界/缺 caliber/未取得带数字均拒绝'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & STATE｜数据与状态' {
+      description '品牌包、manifest、快照与回写记录'
+      brand_store = store 'brand-packs/finddata-tide/brand-pack.json' {
+        description 'schema brand-pack/v0.1 · version 0.1.0 · status approved（approval 2026-12-27）；BRAND_PACK.md 文字仍写待确认（见 08 R-02）'
+      }
+      fleet_manifest = store 'content-production-fleet/{cast,manifest,template}.json' {
+        description 'v9：7 members / 10 skills / 22 metrics / console 6 块 / acceptance 32 臂（a1–a32）；monitoring.metrics 带 metric_id@v1'
+      }
+      roles_manifest = store 'content-production-roles/{cast,manifest,template}.json' {
+        description 'v8：7 岗 agent presets、4 个 toolkits、岗位 mcpTools 与工具面交集声明'
+      }
+      snapshots = store 'metrics_snapshots + ontology_snapshot.json' {
+        description '22 metric / 3 layer concepts / 27 references · digest 8090c477c1ec… · v8 契约：必填字段、来源信任、比例分子分母与本体舍入、效果层 caliber、unavailable → null'
+      }
+      outcomes_log = store 'distribution[] / reply_log / lessons' {
+        description '分发链接与确认记录、互动六类分类与回复草稿/发送记录、归因 lessons（content_notes 30 天过期）；缺失保持 null 不补零'
+      }
+    }
+  }
+
+  actor_user -> fleet_entry '提出需求 / 看日报与确认门'
+  actor_user -> confirm_gate '确认或退回三件套'
+  fleet_entry -> fleet_cron '读取七岗状态 / 错峰派发'
+  fleet_cron -> pre_roles '07:00–09:15 归因 → 选题 → 编导'
+  fleet_cron -> post_roles '10:00–19:00 制作 → 闸位 → 分发 → 互动'
+  pre_roles -> brand_pack '绑定 id@version + 复用/新增资产'
+  pre_roles -> samples '交定位卡 + 3 钩子 + 方案包/样板'
+  pre_roles -> playbooks '按物料选 playbook'
+  pre_roles -> confirm_gate '停在确认门等待用户'
+  confirm_gate -> actor_user '请用户确认 / 退回'
+  confirm_gate -> post_roles '三件套确认后放行制作'
+  post_roles -> brand_pack '加载品牌层/物料层资产'
+  post_roles -> playbooks '按 playbook 切换能力'
+  post_roles -> vaas '视频/图片/配音渲染（按需）'
+  post_roles -> ledger 'submit_event（非闸位无 decide_event）'
+  post_roles -> reviewer '成品 + assetManifest + QC 送审'
+  reviewer -> ledger 'decide_event(accepted / rejected)'
+  reviewer -> confirm_gate '先核方案/品牌资产确认门记录'
+  reviewer -> post_roles 'accepted 放行 / rejected 打回'
+  post_roles -> outcomes_log '用户拍板后分发 + 归因/互动回写'
+  pre_roles -> metrics_tool '归因写快照并校验/汇总'
+  pre_roles -> roles_manifest '七岗 preset / toolkit 边界'
+  post_roles -> fleet_manifest '消费 cadence / KPI / acceptance'
+  brand_pack -> brand_store '唯一品牌真源'
+  metrics_tool -> snapshots '校验通过才允许 rollup'
+}
+
+views {
+  view capability {
+    title '寻数 Tide 内容生产 · 四层能力与七岗协作'
+    description '入口层 → 七岗调度 → 执行与资产（Brand Pack/playbook/工具面/指标契约）→ 数据与状态；对应 metadata.pipeline_mapping 六阶段'
+    include actor_user, content_fleet.**
+  }
+
+  dynamic view content-flow {
+    title '一条物料 · 从选题信号到分发复盘'
+    variant sequence
+    actor_user -> fleet_entry '业务信号 / 评论 / 复盘输入'
+    fleet_entry -> pre_roles '错峰调度：归因 → 选题 → 编导'
+    pre_roles -> brand_pack '绑定 finddata-tide@0.1.0 + reused/new assets'
+    pre_roles -> samples '交定位卡 + 3 钩子 + 方案包/样板'
+    pre_roles -> confirm_gate '停在用户确认门'
+    confirm_gate -> actor_user '确认「内容 / 品牌资产与风格 / 物料样板」'
+    actor_user -> confirm_gate '确认 / 退回（未确认不开产）'
+    confirm_gate -> post_roles '三件套确认后放行制作'
+    post_roles -> playbooks '按六类物料切换 playbook'
+    post_roles -> vaas '按需渲染 / 配音（视频）'
+    post_roles -> reviewer '成品 + assetManifest + QC 送审'
+    reviewer -> ledger 'decide_event(accepted | rejected)'
+    reviewer -> post_roles 'accepted → 用户拍板；rejected → 打回'
+    post_roles -> outcomes_log '用户拍板后分发 + 归因/互动回写'
+  }
+}

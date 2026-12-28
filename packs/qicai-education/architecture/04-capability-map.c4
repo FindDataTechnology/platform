@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：教育（启材 · 学习伙伴与备课套件）（education）｜ 项目：qicai-education ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '教师与教研团队' {
+    description '检索时直接看到每条素材的许可层与可回访来源，必要时订阅盯梢，不必逐个平台判断版权'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '教育（启材 · 学习伙伴与备课套件） · 领域系统' {
+    description '教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源， 网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。'
+    metadata {
+      slot 'capability-map'
+      project 'qicai-education'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'education'
+      domain_mapping '''
+- section: vision
+  mapping: "教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源， 网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。"
+- section: problem
+  mapping: "教育不缺内容，缺的是可信来源：素材的许可层、来源与采集时间散落各处，人和智能体都难以判断 能不能用（web/public/domains.json:2289）。启材已登记在 domains.json（:2268-251…"
+- section: outcomes
+  mapping: "O1 网页匿名可查的素材目录，每条带许可层与可回访来源——已达成：2026-12…；O2 目标行为——智能体经只读 MCP 取到与网页同一份记录（同一许可层/来源/…；O3 目标行为——商业平台只存元数据与外链、不取正文（web/public/do…"
+- section: roles
+  mapping: "教师与教研团队；AI agent；目录维护者"
+- section: out_of_scope
+  mapping: "不抓取商业平台正文：只存元数据与外链（web/public/dom…；不在本仓实现教学工具本体（v5 口径修正，2026-12-25）：…；不做通用聊天面：「只需要通用聊天的人」被列为 not_fit（we…"
+- section: user_stories
+  mapping: "17 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#education；sources/product-blueprints/education.yaml v5"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '启材 · 教育素材目录' {
+        description 'web · https://qicai.finddatatech.cloud/'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：edu-catalog、edu-classroom、edu-learning'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '启材 · 备课套件' {
+        description 'edu-lesson-plan、edu-quiz-rubric、edu-license-audit'
+      }
+      cap_support = capability '启材 · 学习伙伴' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（edu-catalog、edu-classroom）' {
+        description 'packs 2 / skills 6 / MCP 3'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#education' {
+        description 'public · surface-only · none · status 2026-12-26'
+      }
+      d_blueprint = data 'education.yaml v5' {
+        description 'product-blueprint/v1 · updated 2026-12-25 · 17 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '每条素材带许可层、可回访来源与采集时间，人与智能体读同一份记录' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '商业平台只存元数据与外链，不取正文'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '教育（启材 · 学习伙伴与备课套件） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

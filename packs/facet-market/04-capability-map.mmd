@@ -1,0 +1,71 @@
+---
+title: "FACET · Multi-Harness × Multi-Agent 编排与长期协作 · 五层能力与边界"
+---
+graph TB
+  Owner@{ shape: rectangle, label: "个人用户 / 任务负责人 / 企业管理员" }
+  Harness@{ shape: rectangle, label: "已安装 harness / Agent 执行侧" }
+  subgraph Sys["`FACET · Multi-Harness × Multi-Agent 编排与长期协作平台`"]
+    subgraph Sys.L4["`L4 · DATA & PROVENANCE｜数据与证据`"]
+      Sys.L4.D_std@{ shape: rectangle, label: "长期标准目录（蓝图 / OpenSpec / 约束 / skills / rubrics）" }
+      Sys.L4.D_packs@{ shape: rectangle, label: "pack / skill / MCP 能力原子目录" }
+      Sys.L4.D_work@{ shape: rectangle, label: "工作卡 + 能力集快照 + evidence/ledger" }
+      Sys.L4.D_narrative@{ shape: rectangle, label: "work_narratives / work_narrative_events（PG 5432 facet 库）" }
+    end
+    subgraph Sys.L1["`L1 · ENTRY｜入口与触发`"]
+      Sys.L1.E_chat@{ shape: rectangle, label: "facet #/chat（ACP 对话面）" }
+      Sys.L1.E_goal@{ shape: rectangle, label: "Goal Loop · goal-loop/1 目标契约" }
+      Sys.L1.E_work@{ shape: rectangle, label: "Facet work · run-card/1 工作卡" }
+      Sys.L1.E_market@{ shape: rectangle, label: "pack 市场（facet-market）" }
+    end
+    subgraph Sys.L2["`L2 · CAPABILITIES｜领域能力装配与编排`"]
+      Sys.L2.Cap_harness@{ shape: rectangle, label: "Harness 接入与上下文控制（ACP）" }
+      Sys.L2.Cap_assemble@{ shape: rectangle, label: "能力装配（capability-set/1）" }
+      Sys.L2.Cap_narrative@{ shape: rectangle, label: "Work Narrative + context pack" }
+      Sys.L2.Cap_team@{ shape: rectangle, label: "Agent 团队与岗位" }
+    end
+    subgraph Sys.L3["`L3 · MECHANISMS & AUTHORITATIVE SYSTEMS｜统一机制与权威执行`"]
+      Sys.L3.Mech_market@{ shape: rectangle, label: "facet-market 供给面" }
+      Sys.L3.Mech_rbac@{ shape: rectangle, label: "agent RBAC 统一裁决点（lib/rbac-decision.js）" }
+      Sys.L3.Mech_comm@{ shape: rectangle, label: "agent-communication 单一账本（agent_messages）" }
+      Sys.L3.Mech_exec@{ shape: rectangle, label: "权威执行/调度系统（消费方）" }
+    end
+    subgraph Sys.L5["`L5 · OUTCOMES & BOUNDARY｜交付与边界`"]
+      Sys.L5.Out_boundary@{ shape: rectangle, label: "边界出口（越界 / 阻断 / 降级）" }
+      Sys.L5.Out_context@{ shape: rectangle, label: "工作叙事/驾驶舱 + 同源 context pack" }
+      Sys.L5.Out_audit@{ shape: rectangle, label: "可审计权限决策 + 可归因能力集" }
+      Sys.L5.Out_deliver@{ shape: rectangle, label: "跨 harness 持续执行的交付物 + 独立验证证据" }
+    end
+  end
+  Owner -. "`多 harness 对话 / 给人看叙事`" .-> Sys.L1.E_chat
+  Owner -. "`写目标契约`" .-> Sys.L1.E_goal
+  Owner -. "`声明工作卡`" .-> Sys.L1.E_work
+  Owner -. "`浏览/安装 pack（供给面）`" .-> Sys.L1.E_market
+  Harness -. "`ACP 真实握手接入`" .-> Sys.L1.E_chat
+  Harness -. "`领取工作卡并执行`" .-> Sys.L1.E_work
+  Sys.L1.E_chat -. "`握手/切模型/上下文控制`" .-> Sys.L2.Cap_harness
+  Sys.L1.E_goal -. "`按目标扫描与装配`" .-> Sys.L2.Cap_assemble
+  Sys.L1.E_work -. "`按岗位/权限/预算装配`" .-> Sys.L2.Cap_assemble
+  Sys.L1.E_market -. "`供给/发现入口`" .-> Sys.L3.Mech_market
+  Sys.L2.Cap_assemble -. "`注入能力集快照`" .-> Sys.L2.Cap_team
+  Sys.L2.Cap_assemble -. "`逐能力权限裁决`" .-> Sys.L3.Mech_rbac
+  Sys.L2.Cap_assemble -. "`缺能力/越界/无权限则阻断`" .-> Sys.L5.Out_boundary
+  Sys.L4.D_std -. "`标准生效版本约束`" .-> Sys.L2.Cap_assemble
+  Sys.L4.D_packs -. "`[...]`" .-> Sys.L2.Cap_assemble
+  Sys.L2.Cap_harness -. "`交工作卡与上下文`" .-> Sys.L2.Cap_team
+  Sys.L2.Cap_harness -. "`交流义务/期限走单一账本`" .-> Sys.L3.Mech_comm
+  Sys.L2.Cap_team -. "`派生/领取 Facet work 任务`" .-> Sys.L3.Mech_exec
+  Sys.L2.Cap_narrative -. "`叙事 + context pack`" .-> Sys.L5.Out_context
+  Sys.L4.D_work -. "`权威事实投影`" .-> Sys.L2.Cap_narrative
+  Sys.L4.D_narrative -. "`叙事事件与证据引用`" .-> Sys.L2.Cap_narrative
+  Sys.L3.Mech_rbac -. "`决策记录留痕`" .-> Sys.L4.D_work
+  Sys.L3.Mech_rbac -. "`权限决策可审计`" .-> Sys.L5.Out_audit
+  Sys.L3.Mech_comm -. "`通信账本锚点`" .-> Sys.L4.D_work
+  Sys.L3.Mech_exec -. "`回填证据 / 归因能力集`" .-> Sys.L4.D_work
+  Sys.L3.Mech_exec -. "`验证通过的交付物`" .-> Sys.L5.Out_deliver
+  Sys.L3.Mech_exec -. "`不可逆/超预算则停在决策包`" .-> Sys.L5.Out_boundary
+  Sys.L3.Mech_market -. "`上架/订阅安装`" .-> Sys.L4.D_packs
+  Sys.L4.D_work -. "`证据/账本归因`" .-> Sys.L5.Out_deliver
+  Sys.L4.D_work -. "`能力集快照与归因`" .-> Sys.L5.Out_audit
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class Owner,Harness,Sys.L4.D_std,Sys.L4.D_packs,Sys.L4.D_work,Sys.L4.D_narrative,Sys.L1.E_chat,Sys.L1.E_goal,Sys.L1.E_work,Sys.L1.E_market,Sys.L2.Cap_harness,Sys.L2.Cap_assemble,Sys.L2.Cap_narrative,Sys.L2.Cap_team,Sys.L3.Mech_market,Sys.L3.Mech_rbac,Sys.L3.Mech_comm,Sys.L3.Mech_exec,Sys.L5.Out_boundary,Sys.L5.Out_context,Sys.L5.Out_audit,Sys.L5.Out_deliver primary
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29 stroke:#8D8D8D,stroke-dasharray:8 4

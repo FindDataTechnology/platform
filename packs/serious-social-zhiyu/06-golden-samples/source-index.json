@@ -1,0 +1,34 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "serious-social",
+  "packId": "serious-social-zhiyu",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "ec2b1bbb09a76aed145b82260572c52336bc2090a4ce2815dcb0aaa1baefdf79",
+  "domainEntryVerifiedAt": "2026-12-26",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/serious-social.yaml",
+  "blueprintSha256": "6773f8c11d15ce04f3e228808df8935e32fc9a7bb911b4ed11c66700628361e2",
+  "blueprintVersion": 9,
+  "blueprintUpdated": "2026-12-16",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 4,
+    "roles": 3,
+    "outOfScope": 3,
+    "userStories": 7,
+    "faces": 1,
+    "solves": 1,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "在我的智语空间里，让我的分身一起参加这个讨论，并把这场的 IM 群也接进来。",
+    "expectedPreview": ""
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

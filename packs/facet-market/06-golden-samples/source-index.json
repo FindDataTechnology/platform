@@ -1,0 +1,40 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "facet",
+  "packId": "facet-market",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "41b9ef03388433826308a2a8898139719f78919da39715daa0a5ddfef2cf023a",
+  "domainEntryVerifiedAt": "2026-12-26",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/facet-market.yaml",
+  "blueprintSha256": "2a5194a5bc3ccca24249ec32251eb8b8c9a7ba63c085c7f7eaa7210166ebf564",
+  "blueprintVersion": 4,
+  "blueprintUpdated": "2026-12-16",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [
+    {
+      "file": "related/facet-core.yaml",
+      "source": "sources/product-blueprints/facet-core.yaml",
+      "sha256": "faf422677fabb7b3e330927c32f34bc0f4b774f7b8b427f749e63c51108169a5"
+    }
+  ],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 4,
+    "roles": 3,
+    "outOfScope": 4,
+    "userStories": 6,
+    "faces": 2,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+    "expectedPreview": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易套件\",\"category\":\"wire\"}]}"
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

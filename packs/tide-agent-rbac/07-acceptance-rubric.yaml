@@ -1,0 +1,182 @@
+# 07 · 验收标尺（Acceptance Rubric）
+
+> 槽位：⑦ 验收标尺 ｜ rev: 1 ｜ 更新：2026-12-28
+> 用途：把「做完了」从口头判断变成可复跑、可判定的清单。Agent 执行后逐项跑；人复核时看 ②③⑥ 与人类评审项。
+> 判定结论只有三种：`PASS`（全部阻断项满足）/ `BLOCK`（任一阻断项失败）/ `WAIVED`（仅非阻断项带书面豁免，须记原因与到期条件）。
+
+schema: acceptance-rubric/1
+slot: acceptance-rubric
+project: tide-agent-rbac
+rev: 1
+updated: 2026-12-28
+
+verdicts:
+  pass: 全部阻断项通过，且无虚假声明（例如把 122/124 写成全绿）
+  block: 任一阻断项失败 → 不得标记 verified / ready-to-release
+  waived: 仅限非阻断项，必须记录豁免人、原因、到期条件
+
+gates:
+  - id: G1
+    name: 核心裁决内核单测
+    severity: blocking
+    cwd: Tide 仓库根（本机 `/Users/chengsishi/finddata/paas-tide-pump-wt`）
+    command: "node --test test/rbac-decision.test.mjs test/rbac-roles.test.mjs test/rbac-toolface.test.mjs test/rbac-conditions.test.mjs test/rbac-projection.test.mjs test/rbac-directory.test.mjs test/rbac-crud-gen.test.mjs"
+    expect: "30 tests / 30 pass / 0 fail"
+    last_observed: "2026-12-28 · 30/30 pass @ d17453b428"
+    blocks_release: true
+
+  - id: G2
+    name: 全量 RBAC 单测与宿主清单新鲜度
+    severity: blocking_for_release
+    cwd: Tide 仓库根
+    command: "node --test test/rbac-*.test.mjs"
+    expect: "全部通过；至少 host-wire 两项（生成物快照一致 / 未映射仅剩 /api/rbac 控制面）必须通过"
+    last_observed: "2026-12-28 · 124 tests / 122 pass / 2 fail（host-wire 生成物快照过期：lib/rbac-host-routes.js、rbac/services/facet-host.json）；不得宣称全绿"
+    blocker_note: "解决路径：在干净主分支运行 scripts/rbac-host-wire-gen.mjs 重新生成并提交两个生成物，再复跑；若全量测试数变化，按当次输出如实记录"
+    blocks_release: true
+
+  - id: G3
+    name: 蓝图 strict 校验
+    severity: blocking
+    cwd: Tide 仓库根
+    command: "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml"
+    expect: "OK — 39 story(ies), version 40 · strict 通过（若蓝图版本演进，按实际 story 数 / version 记录并同步本包索引）"
+    last_observed: "2026-12-28 · OK — 39 story(ies), version 40 · exit 0"
+    blocks_release: true
+
+  - id: G4
+    name: 金样本契约一致
+    severity: blocking
+    command: "node 06-golden-samples/gen-decision-samples.mjs（或直接比对 decision-samples.json）"
+    expect: "9 个案例的 verdict / decision / enforced 与 decision-samples.json 一致；reason 口径一致；3 个策略校验的 ok 与 errors 一致"
+    last_observed: "2026-12-28 · 真实执行生成，9 cases + 3 policyChecks"
+    blocks_release: true
+
+  - id: G5
+    name: 规划素材包自检
+    severity: blocking
+    cwd: planning-packs 工作区根
+    command: "node check-pack.mjs packs/tide-agent-rbac"
+    expect: "三段门全绿：壳与门 / 交叉引用 / 产物新鲜度；02 出口与 05 状态分组对齐，04 LikeC4 九段映射 9/9"
+    last_observed: "2026-12-28 · PASS：三段门通过；02 状态出口 11 处命中 05；04 LikeC4 4 层 / 21 节点 / 33 关系 / 3 视图，九段映射 8 行覆盖 9/9"
+    blocks_release: true
+
+  - id: G6
+    name: 视图可重建（文本真源 → 图）
+    severity: blocking
+    cwd: planning-packs 工作区根
+    command: "node render-views.mjs packs/tide-agent-rbac"
+    expect: "02-delivery-map.html / .png 与 04-capability-map.png / 04-decision-trace.png / .mmd 可重建且 viewHash 对齐；图片只作视图不当真源"
+    last_observed: "2026-12-28 · PASS：02 viewHash 3b93f88411c9；04 viewHash 741fd5dac1d7；重建 02 html/png 与 04 主图/时序图/mermaid"
+    blocks_release: true
+
+  - id: G7
+    name: 生产 / 集成面实证引用
+    severity: non_blocking
+    command: "读 docs/tide/special-flow-agent-rbac-2026-12-24.md §7 与 docs/rbac-service-onboarding.md"
+    expect: "如引用「19 服务 + acp-chat enforce、facet-host 656 动作 shadow」，必须注明来源文档与日期；不得把文档旧口径当本机实测"
+    last_observed: "文档口径（2026-12-25 第 26 轮附近）：19 外部服务 + acp-chat enforce；facet-host shadow"
+    blocks_release: false
+
+human_checks:
+  - id: H1
+    title: 单一答案可查
+    check: "任造一次越权（工具或业务 API），能在 `rbac_decisions` / `fleet_rbac_decisions` 按主体与时间查到同 schema 记录：verdict / reason / policyId / mode / enforced / channel / requestId 齐全"
+  - id: H2
+    title: 撤销即时生效
+    check: "删除一条 allow 策略后，不重启服务，下一请求即从 allow 变为 deny / default-deny；决策表能看到撤销前后两条相反判定"
+  - id: H3
+    title: 影子档不误标
+    check: "筛选 `mode=shadow` 的决策记录：verdict 可以是 deny，但 decision=true、enforced=false；界面不得把其标成「已拦截」"
+  - id: H4
+    title: 岗位声明只收窄
+    check: "给岗位写一条超出团队授权的声明 → 保存返回 400 `ROLE_OUT_OF_TEAM_SCOPE` 并点名越界项；把岗位声明删光 → 恢复团队继承 allow"
+  - id: H5
+    title: 执行面真的接闸
+    check: "新增一条业务写路由若未登记清单 → 403 `RBAC_ROUTE_UNMAPPED`，不退回旧鉴权；MCP 直接手调未授权工具名 → 在转发前被拒"
+  - id: H6
+    title: 降级面如实暴露
+    check: "当某执行面跑过回合却零权限请求时，`GET /api/rbac/surface` 返回 `ok=false` 且 `unenforced >= 1`，报警区显示 `RBAC_SURFACE_UNENFORCED`，不静默显示正常"
+  - id: H7
+    title: 蓝图九段对得上
+    check: "03 场景、04 能力图、05 规则、06 金样本、07 验收能回答蓝图九段（boundary / dataSources / fleet / agents / mcpServers / board / monitoring / acceptance / i18n）里的每一段"
+
+red_lines:
+  - "把全量 122/124 写成「全部通过」或隐瞒 host-wire 2 项失败"
+  - "把 `tools/list` 过滤当授权边界，`tools/call` 不强制裁决"
+  - "为性能缓存策略导致撤销不即时生效"
+  - "身份验签失败回退裸 header"
+  - "岗位声明超出团队授权时静默截断，或运行时取并集"
+  - "执行面未发权限请求却宣称「权限面已生效」"
+  - "把图片 / 截图当唯一真源，导致无视觉能力的模型或 Git diff 不可读"
+
+evidence_policy:
+  must_include: "每轮交付在 06-golden-samples/test-evidence.md 或评审页附真实命令、时间、退出码 / 摘要；失败项必须原样列出"
+  stale_after: "测试或代码快照变化后，旧 last_observed 失效；必须重跑再改状态"
+  no_claim_without_run: "未在本机复跑的外部状态只能标「文档口径 / 引用」，不得标「本机实测」"
+
+# 交付物级 DoD：每一件交付物「至少必须做到什么」才算合格
+deliverable_dod:
+  - deliverable: 统一裁决点与规则内核
+    must:
+      - "`evaluate()` 判序固定：主体 → 动作 → 资源 → 条件 → 岗位收窄 → deny 优先（shadow 只记）→ 默认档"
+      - "未知 action / 缺入参 / 条件失败按规则 fail-closed，不抛异常；返回字段含 verdict / decision / enforced / policyId / mode / reason"
+      - "纯函数无 DB、无 env、无缓存；策略每次由调用方传入"
+      - "核心 7 文件单测 30/30 通过"
+  - deliverable: 策略保存与岗位声明校验
+    must:
+      - "`validatePolicy` 对 id / principal / resource / actions / effect / mode / conditions 逐字段点名错误"
+      - "岗位声明超出团队授权 → 400 `ROLE_OUT_OF_TEAM_SCOPE` 并点名越界条目；空数组真实收窄到空；未知字段 fail-closed"
+      - "团队授权 / 岗位声明 / 四层交集可保存、可读回、可投影"
+  - deliverable: 五类执行面接闸
+    must:
+      - "Facet HTTP 写闸、清单业务 API、MCP adapter、ACP 目录闸、生成 CRUD 均调用唯一 `decide()`"
+      - "影子档只记不拦且字段可区分；enforce 档拒绝返回规范错误码（403 RBAC_DENIED / 403 RBAC_ROUTE_UNMAPPED / -32001 #fsGate / 401 RBAC_IDENTITY_INVALID）"
+      - "未识别主体 / 读策略失败 / 远端授权不可达 fail-closed"
+  - deliverable: 决策记录与可见面
+    must:
+      - "落库统一 decisionRecord schema（14 字段，含 channel / requestId / at）"
+      - "`#/rbac` 可筛选策略 / 决策、查看双视图投影、切换全局默认档、展示权限面报警"
+      - "撤销后下一请求即生效，决策可查到撤销前后相反判定"
+  - deliverable: 规划素材包自身（本包）
+    must:
+      - "8 槽位文本真源齐全，index 状态 / rev / reviewedRev 合法"
+      - "02 状态出口与 05 状态分组对齐、图例覆盖全部 packet 出口"
+      - "04 LikeC4 九段映射 9/9 且可重建；check-pack 三段门全绿"
+      - "06 金样本来自真实执行；失败项如实列出"
+
+# 人工判据评分档位（每项 1–5 分）
+human_rubric:
+  scale:
+    5: "可直接作为团队唯一口径：事实可复核、边界清楚、异常分支覆盖到位，新 Agent 读完后无需追问即可实现"
+    4: "主体正确，少量细节需查源码确认，但不影响执行与验收"
+    3: "方向正确，存在口径遗漏或证据不足，需要补充后才能作为实现依据"
+    2: "关键概念混淆或过度承诺（如把 shadow 写成已拦、把全量 122/124 写成全绿）"
+    1: "与源码/蓝图冲突，或无法指导实现"
+  dimensions:
+    - id: D1
+      name: 真源与可迭代
+      question: "关键事实是否能回到蓝图/源码/测试；文本真源能否被 Git diff、被无视觉能力模型读懂；视图是否标为派生"
+    - id: D2
+      name: 规则准确性
+      question: "动作/资源/条件/岗位收窄/默认档/影子档/失败语义是否与 lib 实现一致，不夸大、不遗漏"
+    - id: D3
+      name: 场景与异常覆盖
+      question: "是否有主场景 + 越权 + 撤销 + shadow + 条件失败 + 执行面降级 6 类场景，且有失败分支"
+    - id: D4
+      name: 可验收性
+      question: "机器命令可否直接复跑；期望输出是否明确；失败与外部引用是否标清；是否区分核心 30/30 与全量 122/124"
+    - id: D5
+      name: 可读与美感
+      question: "评审页在桌面/手机是否清晰可缩放；图是否有层次与图例；术语首次出现是否有解释"
+  threshold:
+    any_dimension_min: 3
+    average_min: 3.5
+    note: "任一维度 <3 或平均 <3.5 → 评审不通过，按意见修订后再评审"
+
+# 一轮交付的综合通过判据
+overall_pass:
+  machine: "G1–G6 全部 PASS（G2 若仍含 host-wire 生成物快照失败，则只算「核心 PASS / 发布 BLOCK」，不得整体标 PASS）"
+  human: "H1–H7 逐项勾选通过；human_rubric 五维满足 threshold"
+  truth: "00-pack-review.html、06 test-evidence、07 last_observed 三处口径一致；无 red_lines 命中"
+  final_rule: "全部满足 → PASS；机器核心项任一失败 → BLOCK；仅非阻断项缺证据 → WAIVED 并写入 08 待办"

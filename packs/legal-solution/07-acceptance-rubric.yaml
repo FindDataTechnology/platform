@@ -1,0 +1,143 @@
+# 07 · 验收标尺（Acceptance Rubric）· 法律领域解决方案（识律）
+# 槽位：⑦ 验收标尺 ｜ 状态：draft v2 ｜ 更新：2026-12-28
+# 用途：交付物级 DoD。机器能判的写成命令；不能的写成人工判据（0/1/2 档）。
+# 约定：machine_checks 的 last_run 只在真实执行后填写；未执行不得写通过。
+
+schema: acceptance-rubric/1
+project: legal-solution
+domain: legal
+version: 2
+updated: 2026-12-28
+status: draft
+workspace: /Users/chengsishi/Doubao/chats/2026-12-27/new-chat-159/planning-packs
+
+# ── 机器可检（gate / 每次改动必跑） ────────────────────────────────────
+machine_checks:
+  - id: MC-01
+    name: 素材包三段校验全绿（壳与门 / 交叉引用 / 视图新鲜度）
+    command: "node check-pack.mjs packs/legal-solution"
+    expect: "exit 0；输出包含「check-pack 通过 · 槽位 9（必填 7/7 可选 1 评审 1）」与「04 LikeC4 7 层」「02 状态出口」ok 行，0 fail"
+    last_run: "2026-12-28 05:21 CST → check-pack 通过 · 槽位 9（必填 7/7 可选 1 评审 1）· 04 LikeC4 7 层 / 33 节点 / 30 关系 / 3 视图 · 02 状态出口 13 处命中 05 · 视图新鲜度 delivery-map@5a29a97248da · capability-map@321faf957187；05:24 CST 全工作区 check-workspace 复核通过（20 pack / 19 领域 / canonical 17/17）"
+  - id: MC-02
+    name: 能力目录 summary 与金样本一致
+    command: >-
+      node -e "const c=require('./packs/legal-solution/06-golden-samples/golden-ability-catalog.json');
+      const s=c.summary; const e={domains:1,packs:2,packs_ready:2,abilities:8,skills:27,toolkits:1,unassigned_skills:0,unassigned_toolkits:0,issues:0};
+      for (const k in e) if (s[k]!==e[k]) throw new Error(k+'='+s[k]);
+      console.log('ok', JSON.stringify(s))"
+    expect: "exit 0；输出 ok 且 summary 为 1/2/2/8/27/1/0/0/0"
+    last_run: "2026-12-28 05:21 CST → ok domains:1 packs:2 packs_ready:2 abilities:8 skills:27 toolkits:1 unassigned_skills:0 unassigned_toolkits:0 issues:0"
+  - id: MC-03
+    name: 8 个 ability 的 audience 分布与 pack 归属
+    command: >-
+      node -e "const a=require('./packs/legal-solution/06-golden-samples/golden-serious-abilities.json').abilities;
+      const p=a.filter(x=>x.audience==='professional').length, s=a.filter(x=>x.audience==='self-service').length;
+      if (a.length!==8||p!==7||s!==1) throw new Error('bad distribution '+a.length+'/'+p+'/'+s);
+      const miss=a.filter(x=>(x.missingSkills||[]).length||(x.missingToolkits||[]).length);
+      if (miss.length) throw new Error('missing in '+miss.map(x=>x.id).join(','));
+      console.log('ok 8 abilities: professional='+p+' self-service='+s)"
+    expect: "exit 0；professional=7 self-service=1；无 missingSkills/missingToolkits"
+    last_run: "2026-12-28 05:21 CST → ok 8 abilities: professional=7 self-service=1"
+  - id: MC-04
+    name: 2 个 pack 的 skills / toolkit / MCP / dashboard 与金样本一致
+    command: >-
+      node -e "const p=require('./packs/legal-solution/06-golden-samples/golden-pack-manifests-summary.json').packs;
+      const w=p.find(x=>x.id==='G9yCxgu9RYC1MeR-Ci500g'), s=p.find(x=>x.id==='kIWhSZNDno-jsOk1e5yoNg');
+      if (!w||!s) throw new Error('missing pack'); if (w.manifest.skillCount!==18||s.manifest.skillCount!==9) throw new Error('bad skillCount');
+      if (w.manifest.toolkits.map(t=>t.id).join()!=='legal-research'||s.manifest.toolkits.length!==0) throw new Error('bad toolkits');
+      if (w.manifest.mcpServers.length!==4||s.manifest.mcpServers.length!==2) throw new Error('bad mcp');
+      if (w.manifest.dashboards[0].id!=='serious-text-board') throw new Error('bad dashboard');
+      console.log('ok workbench=18 skills/1 toolkit/4 mcp; selfhelp=9 skills/0 toolkit/2 mcp')"
+    expect: "exit 0；工作台 18 skills + 1 toolkit + 4 MCP + dashboard serious-text-board；自助 9 skills + 0 toolkit + 2 MCP"
+    last_run: "2026-12-28 05:21 CST → ok workbench=18 skills/1 toolkit/4 mcp; selfhelp=9 skills/0 toolkit/2 mcp"
+  - id: MC-05
+    name: 路径与新鲜度（渲染/评审页存在且带源 hash）
+    command: >-
+      node -e "const fs=require('fs'); const idx=require('fs').readFileSync('packs/legal-solution/index.yaml','utf8');
+      for (const f of ['packs/legal-solution/00-pack-review.html','packs/legal-solution/02-delivery-map.png','packs/legal-solution/04-capability-map.png','packs/legal-solution/04-capability-trace.png','packs/legal-solution/04-capability-map.mmd','packs/legal-solution/04-capability-trace.mmd'])
+      if (!fs.existsSync(f)||fs.statSync(f).size===0) throw new Error('missing '+f);
+      console.log('ok deliverables present')"
+    expect: "exit 0；评审页 + 交付图 PNG + 能力图 PNG + 时序图 PNG + 2 个 Mermaid 文本视图均存在非空"
+    last_run: "2026-12-28 05:21 CST → ok deliverables present（评审页 + 交付图 + 能力图 + 时序图 + 2 个 Mermaid）"
+  - id: MC-06
+    name: 金样本与领域快照离线校验（verify-golden）
+    command: "python3 packs/legal-solution/06-golden-samples/verify-golden.py"
+    expect: "exit 0；5 组校验全过：catalog（2 packs / 8 abilities / 27 skill 席位 / 去重 25 / 0 issues）、serious abilities（7+1）、pack summaries（18/9）、domains.json 投影、无敏感键"
+    last_run: "2026-12-28 05:21 CST → verify-golden 通过 · 5 组校验（catalog 27 席位 / 去重 25 / 共享 2；abilities 7+1；pack summaries 18/9；domains 投影 2 领域；6 份金样本无敏感键）"
+
+# ── 交付物级 DoD ──────────────────────────────────────────────────────
+deliverables:
+  - id: D1
+    name: 01 项目一页纸 + 03 场景旅程 + 08 路线图风险
+    must:
+      - "一句话定位清楚说明 2 pack × 8 ability × 27 skill 席位（去重 25）× 1 toolkit"
+      - "outcomes 至少 6 条且可观测（含入口可理解 / 任务可装配 / 证据可追溯 / 复杂事项可产出 / 边界 / 可验收）"
+      - "out-of-scope 明确列出：不出正式法律意见、不预测裁判、不拆子领域 pack、不做 Word/WPS 加载项"
+      - "主场景覆盖：法律检索 / 合同审查 / 法律自助；失败场景引用真实 E2E 超时记录"
+      - "关键假设写明蓝图 v8 仍为旧口径，蓝图 v9 对齐列入路线图"
+  - id: D2
+    name: 02 产品交付图（PNG + YAML 真源）
+    must:
+      - "5 站主链路：入口分流 → 能力选择与装配 → 工具取证与效力核验 → 产出与复核 → 终态交付"
+      - "状态出口全部命中 05 的 ability_status / delivery_status；图例覆盖 ability 类全部出口"
+      - "key_numbers = 2 packs / 8 abilities / 27 skills / 1 toolkit / 4+2 MCP / 0 drift"
+      - "PNG 带 `generated-view source=02-delivery-map.yaml rev=2 src-sha256=...` 水印，viewHash 与源 hash 一致"
+  - id: D3
+    name: 04 能力 / 系统图（LikeC4 建模 + PNG + Mermaid + 蓝图映射）
+    must:
+      - "7 层：ENTRY → ABILITY（8）→ AGENT PACK（2）→ SKILLS/TOOLKIT → MCP → DATA & EVIDENCE → DELIVERABLE"
+      - "8 个 ability 的名称/audience/skills 与线上目录一致；2 个 pack 各 1 个 agent，名称与 pack API 一致"
+      - "MCP 4+2 与 pack manifest 一致；dashboard serious-text-board 出现在图里"
+      - "metadata.slot=capability-map、project=legal-solution、rev 与 index 一致（当前 rev=2）"
+      - "metadata.blueprint_mapping 覆盖 serious-text 蓝图九段（9/9）"
+      - "主视图 capability 与动态时序视图 ability-trace 均可导出 PNG；Mermaid 文本视图非空"
+  - id: D4
+    name: 05 口径表 + 06 金样本 / 反例
+    must:
+      - "术语覆盖 ability / pack / skill / toolkit / MCP / provenance / authority_verify / stale / matter / batch_review / delivery package"
+      - "ability_status 9 态、delivery_status 3 态；R1–R11 至少含：不拆 pack、2 pack 各 1 agent、provenance、不出正式法律意见、超时如实报错、OOXML 不做加载项、看板跟 pack、脱敏、图由真源派生、蓝图 v8 旧口径说明"
+      - "金样本 6 份 JSON 均来自真实抓取/记录且已脱敏；至少 1 个端到端反例（LLM 超时）；`verify-golden.py` 离线校验通过"
+      - "反例清单 ≥ 5 条，每条有 错在哪/为什么错/正确姿势/证据"
+  - id: D5
+    name: 07 验收标尺 + 08 路线图风险
+    must:
+      - "machine_checks 6 条（MC-01–MC-06）全部有命令 + expect + 真实 last_run"
+      - "rubric ≥ 5 条，0/1/2 档；round_pass_criteria 清晰"
+      - "路线图里程碑带日期与证据；风险/假设表带影响/证据/对策；待拍板问题明确"
+  - id: D6
+    name: 评审页 + 工作区纳管
+    must:
+      - "00-pack-review.html 为单文件可打开，展示 8 槽位真源、交付图、能力图与反例"
+      - "catalog.yaml 已登记 legal domain 与 legal-solution pack；评审页已上线且 `catalog.yaml.online` 可访问"
+      - "本包 check-pack 三段全绿 + verify-golden 通过；不破坏已有 tide-fast-sprint / tide-agent-rbac 包；全工作区 check-workspace 当前通过（20 pack / 19 领域），仅作回归参考（并行包 WIP 时可能失败）"
+
+# ── 人工判据（审片 rubric，0/1/2 档；总分 < 8/10 打回） ────────────────
+rubric:
+  - id: HR-01
+    item: 入口可理解
+    question: 第一次看的人能否说出「法律领域有哪 8 个 ability、2 个 pack 各管什么」，而不是被 8 个子领域套件绕晕？
+    score_guide: "2=能直接说出 2 pack × 8 ability 的映射；1=看完图仍需翻文档；0=还是子领域/角色叙事"
+  - id: HR-02
+    item: 证据可追溯
+    question: 每条法条/类案示例是否带 source + as_of + authority_verify；过期样本是否标 stale？
+    score_guide: "2=全部带且 stale 标注正确；1=个别缺；0=只有结论没出处"
+  - id: HR-03
+    item: 边界与降级诚实
+    question: 正式法律意见/裁判预测是否明确拒绝；工具失败/超时是否显式记录而不伪装成功？
+    score_guide: "2=边界清晰且失败样本如实；1=边界写了但失败样本含糊；0=有越界或伪装成功"
+  - id: HR-04
+    item: 蓝图对齐
+    question: 能力图与 05 口径是否能在 serious-text 蓝图九段里逐段找到落点（含已知的 v8 漂移说明）？
+    score_guide: "2=九段 9/9 映射且漂移写明；1=有映射但漏 1–2 段；0=无法落回蓝图"
+  - id: HR-05
+    item: 真源可维护
+    question: 改一次结构是否只需改 YAML/c4 真源 + 升 rev，再由脚本重渲染，而不是手改图/评审页？
+    score_guide: "2=改源→rev/changeNote→render→check 全链路可复跑；1=部分需手改；0=图源脱节"
+
+# ── 一轮交付的通过判据（综合） ────────────────────────────────────────
+round_pass_criteria:
+  - "machine_checks MC-01..MC-06 全绿（真实执行过，last_run 非空且为实测记录）"
+  - "deliverables D1..D6 的 must 全满足"
+  - "rubric HR-01..HR-05 每条 ≥ 1 且总分 ≥ 8/10"
+  - "线上 /api/ability-catalog 与 /api/solutions/serious-text/abilities 的 summary 与金样本一致；差异有书面解释"
+  - "任何失败/过期读数（E2E fail、stale、overall attention）在材料里如实呈现，不被总结掩盖"

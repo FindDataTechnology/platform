@@ -1,0 +1,151 @@
+# 02 · 产品交付图（canonical 真源；PNG/HTML 由 render-views.mjs 渲染）
+# 槽位：② 产品交付图 ｜ rev: 3 ｜ 更新：2026-12-28
+# 口径：stage_status / outcome_status 定义见 05-glossary-and-rules.yaml
+# v3 商业分析扩展：商业问题 → 信息源/分析能力 → 取证·计算·建模 → 多形态交付（信息源清单/看板/建议/商业计划书/投资建议卡）→ 边界异常。
+
+schema: "delivery-map/1"
+slot: "delivery-map"
+project: "wire-investment-research"
+rev: 3
+updated: "2026-12-28"
+eyebrow: "领域解决方案 · 柏讯 Wire / wire"
+title: "柏讯 · 商业分析（商业与投研决策） · 产品交付图"
+sub: "从商业问题出发：装配信息源、指标/数据源、分析方式、分析工具与看板 → 拉取带来源与期数的数据、用计算器/模型算清单店、宏观、行业链或公司账 → 给出可执行建议、商业计划书或投资建议卡（附证据、置信度、风险与失效条件），并可跟踪复盘。\n主链路：商业问题与决策请求 → 信息源/分析能力装配 → 取证·计算·建模 → 交付（信息源清单/看板/建议/商业计划书/投资建议卡）→ 边界异常；状态枚举全部命中 05 口径表。"
+inputs:
+  label: "输入"
+  chips:
+    - text: "输入示例：我想在深圳南山开一家早餐店，帮我做选址/单店算账/竞争环境分析并给建议和商业计划书"
+      tone: "blue"
+    - text: "输入示例：分析一家新能源上市公司的经营、现金流、产业链、行业景气与宏观环境，给出投资建议卡"
+      tone: "blue"
+    - text: "信息源：business MCP（26 域工具）· fd-open-data（926 概念）· fd-cn-report（31 行业）· 42 垂类技能 · DAAS 161 工具"
+      tone: "teal"
+    - text: "交付：信息源清单 · 分析看板 · 可执行建议 · 商业计划书 · 投资建议卡 · 跟踪复盘"
+      tone: "green"
+  guard: "边界：可给经营建议/商业计划/投资建议；但不承诺收益/保本/胜率、不伪造或估算数据、不冒用持牌主体、不代客下单（交易归 securities-trading）"
+footer_source: "sources/research/investment-research.md（2026-12-28 v3）· fd-find-data-business-mcp / fd-open-data-mcp / fd-cn-report / fd-vertical-packs 真实材料 · DAAS / fd-wire / wire-ops-mcp · 蓝图 v7（旧边界已纠偏）· 本包 01/05/06"
+stations:
+  - id: "entry"
+    num: "01"
+    title: "商业问题与决策请求"
+    command: "对话 / DAAS MCP / business MCP / wire-ops-mcp · 控制台"
+    desc: "用户提出商业问题：对象（一家店 / 一家公司 / 一个行业 / 城市 / 国家 / 全球）、目标（开店 / 经营诊断 / 看行业 / 投资 / 写商业计划书）、时间尺度、约束与要的交付物；先把问题和可答边界框清楚。"
+    outputs:
+      - "请求 framing：对象（如南山早餐店 / 某上市公司）+ 目标 + 时间尺度 + 约束（预算、面积、租金/人工假设、风险偏好）+ 输出（信息源/看板/建议/商业计划书/投资建议卡）"
+      - "入口：DAAS MCP https://mcp.finddatatech.cloud/fd-daas-mcp/mcp · 目录条目 visibility=public / state=surface-only / access=tool"
+      - "口径：缺关键对象/地区/口径先追问或以假设登记；单店需城市+区县、品类、投入与成本假设；公司需代码/市场或公司名"
+    exits:
+      kind: "stage"
+      states:
+        - "intake_grounded"
+    badges:
+      - text: "问题/对象/交付明确"
+        tone: "g"
+  - id: "assemble"
+    num: "02"
+    title: "信息源与分析能力装配"
+    command: "business MCP · fd-open-data · fd-cn-report · 42 垂类技能 · DAAS / fd-sentiment / fd-info"
+    desc: "按问题装配信息源和分析方式：需要哪些数据源/指标/地区/年份/工具、用哪些技能或计算器、看板/洞察点长什么样、哪些数据当前缺；不是先堆工具，而是先给信息源地图。"
+    outputs:
+      - "信息源地图：数据源清单（business MCP 9 源 + 城市面板/年鉴/工商/GTA/裁判文书/法规/World Bank）+ 指标/概念 + 年份/地区口径 + 可用性/缺口"
+      - "能力装配：42 垂类技能（mb-business-checkup / 3 计算器 / mb-signal-catering/retail / macro-cycle-analysis / industry-chain-analysis / corporate-fundamental-analysis / earnings-cycle-analysis / equity-valuation / stock-research-workflow / regional-economy-compare）"
+      - "分析面：fd-cn-report 31 个申万 L1 行业财报抽取（21,698 规则）+ DAAS 研究包/看板/预警 + fd-sentiment 8 工具 + fd-info 信息流"
+      - "平台面：wire-ops-mcp 10 工具（需求单/数据面/市场）；写入需授权；缺权限/凭据登记 blocked 风险"
+    exits:
+      kind: "stage"
+      states:
+        - "capability_assembled"
+  - id: "execute"
+    num: "03"
+    title: "取证 · 计算 · 建模"
+    command: "business 读/搜/图谱 · 计算器 · 信号包 · 财报/估值/宏观/产业链技能"
+    desc: "按信息源地图取证并算账：工具返回带 source/期数的数据；单店用 3 个计算器产出盈亏平衡/安全边际、成本结构、现金流与账期；公司做三表/杜邦/现金流质量/红旗；行业做格局与传导；宏观做六域与周期；所有假设、代理信号、冲突和缺口显式登记。"
+    outputs:
+      - "数据取证：read/read_range/list_concepts/ai_search/graph_search + 域工具；每条数字带来源与数据期数；两源冲突并列；缺关键数据不补造"
+      - "单店算账：盈亏平衡/安全边际、毛利/成本结构、现金流缺口与账期——由计算器产出并附公式、输入、来源；行业信号包未安装标「未安装行业信号包」，代理信号标「反映什么·不等于什么」"
+      - "公司/行业/宏观：三表速览、杜邦分解、现金流质量、财务红旗、同业分位；产业链传导四问与景气三层对照；宏观六域、领先-同步-滞后、传导链；估值需本地 DAAS 通道"
+      - "验证与缺口：无回测/无模板/未验证的能力如实标「未验证/待建/假设」；不得把模型记忆或软数字写成结论"
+    exits:
+      kind: "stage"
+      states:
+        - "execution_grounded"
+    badges: []
+  - id: "deliver"
+    num: "04"
+    title: "交付：信息源/看板/建议/计划书/投资建议"
+    command: "信息源清单 + 分析看板 + 可执行建议 + 商业计划书 + 投资建议卡 + 跟踪复盘"
+    desc: "把分析变成用户能用的东西：信息源清单、分析看板与指标、3–5 条可执行建议、商业计划书（目标/市场/竞争/财务假设/情景/风险/行动；模板待建需标注）、投资建议卡（方向/标的/仓位区间/触发/止损/时间尺度/置信度/风险/失效条件）、以及后续跟踪项。"
+    outputs:
+      - "信息源与工具：该看哪些源/指标/地区/年份/工具 + 已取到/未取到/待补，用户可据此持续获取信息"
+      - "分析看板与建议：看板 + 结论 + 3–5 条按优先级/成本/见效排序的可执行建议（每条含依据、动作、风险、验证方式）"
+      - "商业计划书：结构化章节（摘要/问题/市场/竞争/产品/商业模式/运营/财务假设与情景/风险/里程碑/行动）；仓库尚无专用模板，须标「模板待建」并写明假设与待验证项"
+      - "投资建议卡：方向/标的/仓位区间/触发/止损/时间尺度/置信度/主要风险/失效条件/证据日期；未回测标「未验证」"
+      - "人读/机读：评审页与看板供人读；调研证据/口径/结论/建议卡结构经 MCP/CLI/文档供 agent 复用与复盘"
+    exits:
+      kind: "stage"
+      states:
+        - "artifact_ready"
+  - id: "boundary"
+    num: "05"
+    title: "边界与异常出口"
+    command: "边界：不伪造数据 / 不承诺收益 / 不冒用持牌 / 不代客下单 / 不越权写入"
+    desc: "数据缺失、来源冲突、代理信号、凭据缺失、未安装技能/模板或越界请求必须如实收场：走 blocked / degraded / out_of_scope；不补造数字、不把代理当直接测量、不把建议包装成保证收益、不越权写入或代客下单。"
+    outputs:
+      - "数据/计算边界：缺关键数据、基数、计算器或凭据 → blocked（不给具体数字/建议）；部分缺失/stale/代理/模板缺失 → degraded + 显式标注并降级"
+      - "小微边界：工商为历史批次（最新 2023，非实时）、无注销/关店口径 → 不编造关店数/倒闭率，只给存量状态分布；城市/行业均值不直接套单店"
+      - "合规/建议边界：可给经营与投资建议但不保证收益/保本/胜率；对外发布具体投资建议需持牌主体复核；不冒用持牌主体"
+      - "执行/授权边界：不代客下单、不托管资金、不接交易账户（交易执行归 securities-trading）；查询默认只读，订阅/配置等写入需授权并遵守 RBAC/双轨鉴权"
+    exits:
+      kind: "outcome"
+      states:
+        - "delivered"
+    outcomes:
+      - label: "已交付（按调研档案与证据口径，带来源、期数、假设、风险与边界）"
+        state: "delivered"
+      - label: "降级（部分数据缺失/stale/代理信号/模板或技能未安装，显式标注并降级）"
+        state: "degraded"
+        note: "（目录 stale 0 条；本包未实跑）"
+      - label: "阻断（缺关键数据/基数/计算器/凭据/通道未开/上游不可达）"
+        state: "blocked"
+      - label: "越界（保证收益/内幕/伪造数据/代客下单/无授权写入）"
+        state: "out_of_scope"
+status_legend:
+  title: "状态图例（outcome_status · 汇总层）"
+  rows:
+    - state: "delivered"
+      tone: "g"
+      text: "结果按调研档案与证据口径交付，带来源、假设、风险、边界与可执行下一步"
+    - state: "degraded"
+      tone: "a"
+      text: "数据缺失/stale/来源冲突/代理信号/模板未装或入口受限，显式标注并降级"
+    - state: "blocked"
+      tone: "r"
+      text: "缺关键数据、基数、计算器、凭据或上游失败，停止给具体数字/建议"
+    - state: "out_of_scope"
+      tone: "v"
+      text: "保证收益/内幕/伪造数据/代客下单/无授权写入等越界请求，转人工/退回"
+key_numbers:
+  title: "关键数字（来自调研档案与真实材料）"
+  items:
+    - v: "26 + 5"
+      k: "business MCP 域工具 / 核心读工具"
+    - v: "42 个"
+      k: "fd-vertical-packs 垂类技能"
+    - v: "209 × 297"
+      k: "中国城市面板变量 × 城市（2000–2024）"
+    - v: "1,000+ / 21,698"
+      k: "GTA 财务指标变量 / 财报抽取规则"
+    - v: "161 / 9 组"
+      k: "DAAS MCP 工具 / 组"
+    - v: "17 / 324 / 12"
+      k: "样例研究包：池A / 指标规则 / 预警"
+boundary:
+  title: "明确不做"
+  items:
+    - "不是只做投资分析：覆盖开店/单店经营、宏观/国家/全球、行业/产业链、上市公司/企业、信息源/工具/看板与商业计划书"
+    - "不伪造或补齐缺失数据：所有数字带来源与期数；两源冲突并列；缺关键数据不出具体数字/建议"
+    - "不把代理信号当直接测量（票房≠客流、天气≠外卖、期货价≠食材采购价、城市/行业均值≠单店）"
+    - "不编造小微经营数据：工商批次为历史、无关店/注销口径，不编造关店数/倒闭率/实时客流/租金"
+    - "不承诺收益、保本或胜率；不冒用持牌投资顾问主体；投资建议必须带风险、置信度、失效条件与时间尺度"
+    - "不代客下单、不托管资金、不接交易账户（交易执行归 securities-trading）；查询默认只读，写入需授权"
+    - "不把未验证/待建写成已验证：商业计划书专用模板、投资建议卡回测、fd-sentiment v3、fd-openbb terms 均如实标缺口"

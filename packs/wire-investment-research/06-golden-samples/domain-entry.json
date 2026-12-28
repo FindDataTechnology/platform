@@ -1,0 +1,276 @@
+{
+  "id": "investment-research",
+  "visibility": "public",
+  "label": "投研（数据/看板/MCP）",
+  "label_en": "Investment research",
+  "tagline": "数据系列、告警与看板，一句话问到真实数据行",
+  "tagline_en": "Data series, alerts and dashboards — ask in one line, get real rows",
+  "line": "wire",
+  "lineLabel": "柏讯 Wire",
+  "lineLabel_en": "Wire",
+  "entry": {
+    "kind": "gateway_mcp",
+    "name": "数据系列清单 · 投研数据系列与告警",
+    "name_en": "Data series · research series and alerts",
+    "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp"
+  },
+  "access": "tool",
+  "intro": "要引一条数据，得自己凑工具、口径和来源。你会拿到：一句话问到的指标值与来源、按系列订阅的告警、与取数同源的看板。先用一句「列出最近的投研数据系列」试。",
+  "intro_en": "Getting one citable row means assembling the tool, caliber and source yourself. You get an indicator value with its source in one line, per-series alerts, and dashboards on the same caliber. Try “list the recent research data series”.",
+  "state": "surface-only",
+  "externalLinkAllowed": false,
+  "dossier": {
+    "problem": "要拿到一条能引用的数据行，通常得自己凑工具、口径和来源三件事；告警与看板又散在别的系统里，无法一句话问到。",
+    "problem_en": "Getting one citable data row usually means assembling the tool, the caliber and the source yourself; alerts and dashboards live elsewhere, so you cannot ask in one line.",
+    "outcomes": [
+      {
+        "zh": "一句话问到指标值与它的来源标识",
+        "en": "Ask for an indicator value and get its source identifier in one line"
+      },
+      {
+        "zh": "按系列订阅告警，异常先行到达",
+        "en": "Subscribe to alerts per series, so anomalies reach you first"
+      },
+      {
+        "zh": "看板数据与取数口径同源，可直接引用",
+        "en": "Dashboard data shares the query caliber, ready to cite"
+      }
+    ],
+    "quickstart": "查一下最近的投研数据系列，并指出其中一个当前带告警的系列。",
+    "quickstart_en": "List the recent investment-research data series and point out one that currently has an alert.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "需要可引用数据行与告警的研究/投研团队",
+          "en": "Research teams needing citable rows and alerts"
+        },
+        {
+          "zh": "要把数据系列接进 agent 的分析师",
+          "en": "Analysts wiring data series into agents"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要静态报告、不需要实时系列的团队",
+          "en": "Teams that only need static reports"
+        },
+        {
+          "zh": "要求平台给出买卖建议的团队",
+          "en": "Teams asking the platform for buy/sell advice"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "数据系列按指标登记，带来源与最新日期",
+        "en": "Series are registered per indicator with source and latest date"
+      },
+      {
+        "zh": "agent 经 MCP 查询系列与告警状态",
+        "en": "An agent queries series and alert state over MCP"
+      },
+      {
+        "zh": "结果带出处，看板与取数同源",
+        "en": "Results carry provenance; dashboards share the caliber"
+      }
+    ],
+    "included": {
+      "packs": [
+        "柏讯 · 投研三镜头",
+        "数据 · 自助分析"
+      ],
+      "skills": [],
+      "mcp": [
+        "fd-daas-mcp"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "不做投资建议、不给买卖指令或仓位时点",
+        "en": "No investment advice, buy/sell instructions or position timing"
+      },
+      {
+        "zh": "系列覆盖取决于上游采集；最新日期以返回为准",
+        "en": "Coverage depends on upstream collection; the returned latest date is authoritative"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "数据从哪来？",
+        "q_en": "Where does the data come from?",
+        "a_zh": "fd-daas-mcp 登记的 observations，带 source 与 latest_date",
+        "a_en": "Observations registered in fd-daas-mcp, with source and latest_date"
+      },
+      {
+        "q_zh": "可以只读吗？",
+        "q_en": "Is it read-only?",
+        "a_zh": "查询与告警读取只读；写入需要单独授权",
+        "a_en": "Queries and alert reads are read-only; writes need authorization"
+      }
+    ],
+    "example_exchange": {
+      "source": "platform.finddatatech.cloud · fd-daas-mcp alerts_list_series · 2026-11-30",
+      "as_of": "2026-11-30",
+      "turns": [
+        {
+          "role": "user",
+          "zh": "列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。",
+          "en": "List recent research data series and pick three to show indicator, rows and latest date."
+        },
+        {
+          "role": "agent",
+          "zh": "共 310 个 observations 系列，240 个最新到 2026-11-27。示例：000001_close 8476 行（2026-11-18）、000001_ma10 8459 行（2026-11-06）、000300_close 5304 行（2026-11-06）。",
+          "en": "310 observation series, 240 with latest date 2026-11-27. Examples: 000001_close 8476 rows (2026-11-18), 000001_ma10 8459 rows (2026-11-06), 000300_close 5304 rows (2026-11-06)."
+        }
+      ]
+    },
+    "distinct": "唯一把数据系列、告警、看板三件事收进一条 MCP 面，且系列带来源与最新日期可直接引用。",
+    "distinct_en": "The only MCP face that unifies data series, alerts and dashboards, with series carrying source and latest date for direct citation.",
+    "solves": [
+      {
+        "step": {
+          "zh": "找不到带来源标识的可引用数据行",
+          "en": "Cannot find a citable data row with source identifier"
+        },
+        "evidence": {
+          "zh": "fd-daas-mcp alerts_list_series 返回 310 个系列，每个含 indicator、source、latest_date（2026-11-30 实测）",
+          "en": "fd-daas-mcp alerts_list_series returns 310 series, each with indicator, source, latest_date (live 2026-11-30)"
+        }
+      },
+      {
+        "step": {
+          "zh": "数据异常无法第一时间知晓",
+          "en": "Data anomalies cannot be known in real time"
+        },
+        "evidence": {
+          "zh": "按系列订阅告警，异常触发推送（fd-daas-mcp alerts_subscribe 实测可建订阅）",
+          "en": "Per-series alert subscription; anomaly triggers push (fd-daas-mcp alerts_subscribe verified live)"
+        }
+      },
+      {
+        "step": {
+          "zh": "看板口径与取数口径不一致，无法引用",
+          "en": "Dashboard caliber differs from query caliber, cannot cite"
+        },
+        "evidence": {
+          "zh": "看板数据经同一 fd-daas-mcp 系列构建，系列 latest_date 与看板刷新时间一致（domain-demo-readings.snapshot.json 可核）",
+          "en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
+        }
+      }
+    ],
+    "uses": [
+      "daas"
+    ]
+  },
+  "demo": {
+    "kind": "tool",
+    "prompt": "列出最近的投研数据系列，取其中三个说明指标、行数与最新日期。",
+    "entry": {
+      "kind": "workspace",
+      "label": "登录进演示工作区",
+      "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%8F%96%E5%85%B6%E4%B8%AD%E4%B8%89%E4%B8%AA%E8%AF%B4%E6%98%8E%E6%8C%87%E6%A0%87%E3%80%81%E8%A1%8C%E6%95%B0%E4%B8%8E%E6%9C%80%E6%96%B0%E6%97%A5%E6%9C%9F%E3%80%82"
+    },
+    "agent": {
+      "name": "行业分析师",
+      "name_en": "Industry analyst",
+      "blurb": "取真实数据系列、订阅告警、拉看板数据。",
+      "blurb_en": "Pulls live data series, subscribes to alerts, and reads dashboards."
+    },
+    "prompt_en": "List the recent investment-research data series and pick three to show indicator, row count and latest date.",
+    "channels": [
+      "workspace"
+    ],
+    "expected": {
+      "zh": "[{\"indicator\":\"000001_close\",\"source\":\"astock\",\"rows\":8476,\"latest\":\"2026-11-18\"},{\"indicator\":\"000001_ma10\",\"source\":\"astock\",\"rows\":8459,\"latest\":\"2026-11-06\"},{\"indicator\":\"000300_close\",\"source\":\"astock\",\"rows\":5304,\"latest\":\"2026-11-06\"}]",
+      "en": "[{\"indicator\":\"000001_close\",\"source\":\"astock\",\"rows\":8476,\"latest\":\"2026-11-18\"},{\"indicator\":\"000001_ma10\",\"source\":\"astock\",\"rows\":8459,\"latest\":\"2026-11-06\"},{\"indicator\":\"000300_close\",\"source\":\"astock\",\"rows\":5304,\"latest\":\"2026-11-06\"}]",
+      "source": "fd-daas-mcp · alerts_list_series",
+      "as_of": "2026-11-30"
+    },
+    "steps": [
+      {
+        "zh": "用你的账号登录；首次准备工具约 1–3 分钟。",
+        "en": "Sign in with your account; first tool warm-up takes about 1–3 minutes."
+      },
+      {
+        "zh": "把上面的现场请求粘贴到输入框并发送。",
+        "en": "Paste the request above into the composer and send it."
+      },
+      {
+        "zh": "对照「你应该看到」的真实结果；字段一致就说明这条路通了。",
+        "en": "Compare with the real result under “What you should see”; matching fields mean the path works."
+      }
+    ],
+    "cold_start": {
+      "typical_sec": 120,
+      "message_zh": "正在准备工具与数据，约 1–3 分钟；可以先看下面的真实结果。",
+      "message_en": "Preparing tools and data, about 1–3 minutes; you can read the real result below while waiting."
+    },
+    "channel_evidence": {
+      "workspace": {
+        "verified_at": "2026-11-30",
+        "evidence": "workspace: fd-daas-mcp alerts_list_series 返回 310 个系列（2026-11-30）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 120
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": false,
+    "click_ok": false,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "pack",
+    "packs": [
+      "柏讯 · 投研三镜头",
+      "数据 · 自助分析"
+    ],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "workspace",
+      "url": "https://platform.finddatatech.cloud/login?domain=investment-research&prompt=%E5%88%97%E5%87%BA%E6%9C%80%E8%BF%91%E7%9A%84%E6%8A%95%E7%A0%94%E6%95%B0%E6%8D%AE%E7%B3%BB%E5%88%97%EF%BC%8C%E5%8F%96%E5%85%B6%E4%B8%AD%E4%B8%89%E4%B8%AA%E8%AF%B4%E6%98%8E%E6%8C%87%E6%A0%87%E3%80%81%E8%A1%8C%E6%95%B0%E4%B8%8E%E6%9C%80%E6%96%B0%E6%97%A5%E6%9C%9F%E3%80%82",
+      "verified_at": "2026-11-30"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把数据系列、告警、看板三件事收进一条 MCP 面，且系列带来源与最新日期可直接引用。",
+    "en": "The only MCP face that unifies data series, alerts and dashboards, with series carrying source and latest date for direct citation."
+  },
+  "solves": [
+    {
+      "problem_zh": "找不到带来源标识的可引用数据行",
+      "problem_en": "Cannot find a citable data row with source identifier",
+      "evidence_zh": "fd-daas-mcp alerts_list_series 返回 310 个系列，每个含 indicator、source、latest_date（2026-11-30 实测）",
+      "evidence_en": "fd-daas-mcp alerts_list_series returns 310 series, each with indicator, source, latest_date (live 2026-11-30)"
+    },
+    {
+      "problem_zh": "数据异常无法第一时间知晓",
+      "problem_en": "Data anomalies cannot be known in real time",
+      "evidence_zh": "按系列订阅告警，异常触发推送（fd-daas-mcp alerts_subscribe 实测可建订阅）",
+      "evidence_en": "Per-series alert subscription; anomaly triggers push (fd-daas-mcp alerts_subscribe verified live)"
+    },
+    {
+      "problem_zh": "看板口径与取数口径不一致，无法引用",
+      "problem_en": "Dashboard caliber differs from query caliber, cannot cite",
+      "evidence_zh": "看板数据经同一 fd-daas-mcp 系列构建，系列 latest_date 与看板刷新时间一致（domain-demo-readings.snapshot.json 可核）",
+      "evidence_en": "Dashboard built from same fd-daas-mcp series; series latest_date matches dashboard refresh (verifiable in domain-demo-readings.snapshot.json)"
+    }
+  ],
+  "uses": [
+    "daas"
+  ]
+}

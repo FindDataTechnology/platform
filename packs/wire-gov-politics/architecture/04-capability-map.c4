@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：政务/政法（gov-politics）｜ 项目：wire-gov-politics ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '政务信息流分析师' {
+    description '按来源看信息流与水位，哪个源异常一眼看出来，不用逐站巡检'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system '政务/政法 · 领域系统' {
+    description '政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查， 异常源先暴露而不是停更几天后被人发现；政体指标与实体档案收在同一工具面上， 但平台只供证据与出处，不替代专业政治判断。'
+    metadata {
+      slot 'capability-map'
+      project 'wire-gov-politics'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'gov-politics'
+      domain_mapping '''
+- section: vision
+  mapping: "政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查， 异常源先暴露而不是停更几天后被人发现；政体指标与实体档案收在同一工具面上， 但平台只供证据与出处，不替代专业政治判断。"
+- section: problem
+  mapping: "政务信息流来源多、口径不一，某个源停更或水位异常时，下游往往几天后才发现 （web/public/domains.json:1746）；政体指标与实体档案又散在不同系统， 无法在同一工具面取用（:1853-1868）。…"
+- section: outcomes
+  mapping: "O1 按来源查看政务信息流与最近水位——每源有 watermark_publis…；O2 来源健康状态可实时查，异常先暴露——每源 status / last_er…；O3 目标行为——政体指标与实体档案可经同一工具面取用；今天 domains.j…"
+- section: roles
+  mapping: "政务信息流分析师；内容链路运维/监测岗；需要该领域结果而非通用聊天的研究者"
+- section: out_of_scope
+  mapping: "不替代专业政治判断：fd-zhengxin 的合同描述明写「不裁定…；不承诺来源覆盖的完备性：来源覆盖取决于上游站点与网络，能力边界以实…；不自建采集调度：抓取与落库归柏讯 Wire 产线，本蓝图只消费已入…"
+- section: user_stories
+  mapping: "12 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#gov-politics；sources/product-blueprints/gov-politics.yaml v5"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry '政心' {
+        description 'web · https://zhengxin.finddatatech.cloud/'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：fd-info、virtual/zhengxin'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability '识律政心监测团队' {
+        description '领域主能力'
+      }
+      cap_support = capability '领域任务编排' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（fd-info、virtual/zhengxin）' {
+        description 'packs 1 / MCP 2'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#gov-politics' {
+        description 'public · surface-only · public · status 2026-12-26'
+      }
+      d_blueprint = data 'gov-politics.yaml v5' {
+        description 'product-blueprint/v1 · updated 2026-12-16 · 12 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '按来源查看政务信息流与最近水位' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '来源覆盖取决于上游站点与网络'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title '政务/政法 · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}

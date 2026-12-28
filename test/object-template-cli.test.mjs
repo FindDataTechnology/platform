@@ -318,6 +318,56 @@ test("custom object template can be pinned by an inheriting development mode and
   }
 });
 
+test("object-template --runtime seeds and publishes into the user runtime overlay", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-object-runtime-overlay-"));
+  const dataRoot = path.join(tmp, "facet-data");
+  const env = { ...process.env, FACET_DATA_ROOT: dataRoot, FACET_OBJECTS_ROOT: "", OBJECTS_ROOT: "" };
+  const cli = path.join(REPO_ROOT, "facet", "cli", "facet.js");
+  const run = (args) => {
+    const stdout = execFileSync(process.execPath, [cli, "object-template", ...args], {
+      cwd: tmp,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return JSON.parse(stdout.trim().split("\n").at(-1));
+  };
+  try {
+    const init = run(["init", "doc-acme-runtime", "--title", "公司运行态模板", "--runtime"]);
+    assert.equal(init.ok, true);
+    assert.equal(init.root, path.join(dataRoot, "objects"));
+    const pkgDir = path.join(dataRoot, "objects", "templates", "doc-acme-runtime", "1.0.0");
+    assert.equal(init.dir, pkgDir);
+    assert.equal(fs.existsSync(path.join(pkgDir, "prompt.md")), true);
+
+    const published = run(["publish", pkgDir, "--runtime"]);
+    assert.equal(published.ok, true);
+    assert.equal(published.status, "published");
+    assert.match(published.seededFrom, /\/objects$/);
+    assert.equal(fs.existsSync(path.join(dataRoot, "objects", "registry", "index.json")), true);
+
+    const list = run(["list", "--runtime"]);
+    assert.equal(list.ok, true);
+    assert.equal(list.root, path.join(dataRoot, "objects"));
+    assert.equal(list.count, 12, "builtin 11 templates seeded plus the custom one");
+    const ids = list.templates.map((t) => t.id);
+    assert.equal(ids.includes("doc-change-summary"), true);
+    assert.equal(ids.includes("doc-acme-runtime"), true);
+
+    // Without --runtime the existing runtime overlay wins over <cwd>/objects.
+    const implicit = run(["list"]);
+    assert.equal(implicit.root, path.join(dataRoot, "objects"));
+    assert.equal(implicit.count, 12);
+
+    assert.throws(
+      () => run(["list", "--runtime", "--repo", tmp]),
+      (err) => String(err.stderr || err.message).includes("--runtime cannot be combined with --root or --repo"),
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("facet CLI registers object-template as an early command", () => {
   const stdout = execFileSync(process.execPath, [path.join(REPO_ROOT, "facet", "cli", "facet.js"), "object-template", "--help"], {
     cwd: REPO_ROOT,

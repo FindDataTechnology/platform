@@ -1,0 +1,155 @@
+# 02 · 产品交付图（canonical 真源）
+# 槽位：② 产品交付图 ｜ rev: 2 ｜ 更新：2026-12-27
+# 唯一真源：Agent 直接读本文件；人看由它渲染的 02-delivery-map.html / .png（视图，请勿手改）。
+# 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+
+schema: delivery-map/1
+slot: delivery-map
+project: tide-fast-sprint
+rev: 2
+updated: 2026-12-27
+
+eyebrow: 项目规划素材包 · 02 产品交付图 · 软件研发
+title: Tide Fast Sprint：从实时缺口到可复核的 integration 分支
+sub: "`facet-sprint/1` · 给 Tide 的「快速迭代模式」：**plan** 拆包 → **18 路 worktree + ACP 会话并发** → **串行集成验收**。\n主干：所有产出先落到各自分支，再由一个集成工作树逐包验收；不直接改主分支。"
+
+inputs:
+  label: 输入 · 实时缺口（唯一来源）
+  chips:
+    - text: product-blueprints/*.yaml · ready / 非 verified / 无活跃载体
+      tone: blue
+    - text: openspec/changes/* · 未勾任务（仅 --include-changes）
+      tone: teal
+  guard: guard · 不读 Tide PG 的 changes / task_ledger
+
+stations:
+  - id: plan
+    num: 01 · PLAN
+    title: 拆包：实时缺口 → 工作包
+    command: "{{facet sprint plan}} --repo . --limit 18 --capacity 18"
+    desc: "`scanRepoGaps` 现场扫描 → 按蓝图轮转选包（不挤在同一张蓝图）→ 写记录"
+    outputs:
+      - "**sprint 记录** `~/.facet/sprint/<id>.json`"
+      - "`packets[]` · `stats` · `scanStats`"
+      - "每包：`id / blueprint / storyId / objective / acceptance`"
+    exits:
+      kind: sprint
+      states: [planned, empty]
+
+  - id: run
+    num: 02 · RUN
+    title: 并行：18 路 worktree + 会话
+    command: "{{facet sprint run}} --id <id> --harness doubao-acp --capacity 18"
+    desc: "先串行建好 worktree → ≤18 个 worker 并发 → 每包一个持久 ACP 会话；会话结尾写 `SPRINT_RESULT: DONE | BLOCKED`"
+    outputs:
+      - "`workbenches/pkt-NNN`（基于 baseSha）"
+      - "分支 `sprint/<id>/pkt-NNN` · `commitSha` · `changedFiles`"
+      - "`sessionId`（可续跑）· `lastError`"
+    exits:
+      kind: packet
+      states: [awaiting_integration, blocked, no_changes, interrupted, failed]
+
+  - id: observe
+    num: 03 · OBSERVE
+    title: 状态：随时可读
+    command: "{{facet sprint status}} --id <id>　{{facet sprint show}} --id <id>"
+    desc: 只读观测面（CLI JSON）。操作者随时答出「每包到哪了、卡在哪」
+    outputs:
+      - "每包 `status / branch / sessionId / commitSha`"
+      - "`changedFiles` · `lastError`"
+      - "`stats.byStatus` 汇总"
+    badges:
+      - text: 只读 · 不改状态
+        tone: q
+
+  - id: integrate
+    num: 04 · INTEGRATE
+    title: 收口：串行合并 + 验收
+    command: "{{facet sprint integrate}} --id <id> --verify-command '<cmd>'"
+    desc: "只处理 `awaiting_integration` / `merge_conflict` / `verify_failed`；逐包 `git merge --no-ff` → `git diff --check` → verify 命令"
+    outcomes:
+      - label: 通过
+        state: integrated
+        tone: g
+      - label: 冲突
+        state: merge_conflict
+        tone: r
+        note: "（merge --abort）"
+      - label: verify / 空白失败
+        state: verify_failed
+        tone: r
+        note: "（reset 回合并前）"
+    exits:
+      kind: packet
+      states: [integrated, merge_conflict, verify_failed]
+    badges:
+      - text: 错误只回滚该包这一次合并
+        tone: v
+
+  - id: deliver
+    num: 05 · DELIVER
+    title: 终态：可复核的集成分支
+    command: "分支 {{sprint/<id>/integration}} · worktree {{workbenches/integration}}"
+    desc: 操作者复核集成 diff 与验收结果，再走人工合入主分支（不在工具内）
+    outputs:
+      - "`integration.head` · `results[]` · `verifyCommand`"
+      - "`sprint.status`：**integrated** / **partially_integrated**"
+      - "每包：分支 + commit + 改动文件可追"
+    exits:
+      kind: sprint
+      states: [integrated, partially_integrated]
+
+status_legend:
+  title: 状态出口 · 一个包可能的结局
+  rows:
+    - state: awaiting_integration
+      tone: b
+      text: 有改动已 commit，等 integrate
+    - state: blocked
+      tone: a
+      text: "会话写 `SPRINT_RESULT: BLOCKED`，缺环境/凭据"
+    - state: no_changes
+      tone: q
+      text: 会话结束但 worktree 相对基线无改动
+    - state: interrupted
+      tone: a
+      text: 额度续跑耗尽 / 会话超时
+    - state: failed
+      tone: r
+      text: 会话失败 / commit 失败 / 异常
+    - state: merge_conflict
+      tone: r
+      text: 集成时冲突，已中止合并
+    - state: verify_failed
+      tone: r
+      text: verify / 空白检查失败，已回滚该包
+    - state: integrated
+      tone: g
+      text: 已进集成分支并通过验收
+
+key_numbers:
+  title: 关键数字（来自代码与真实记录）
+  items:
+    - v: 1–18
+      k: capacity（默认 18）
+    - v: 1–200
+      k: limit（默认 = capacity）
+    - v: 30 min
+      k: run 单会话超时
+    - v: 10 min
+      k: integrate verify 超时
+    - v: 55 → 224
+      k: 蓝图数 → story gap（实跑）
+    - v: 18 包
+      k: sprint-1798376623792
+
+boundary:
+  title: 明确不做 · v0 边界
+  items:
+    - "**不直接合 main**：产物停在 `sprint/<id>/integration`，人工复核后再合"
+    - "**不做文件归属内核锁**：靠蓝图轮转 + worktree 隔离，冲突只在 integrate 暴露"
+    - "**不做看板**：只有 `sprint status/show` 的 CLI JSON"
+    - "**不读历史台账**：实时扫描是唯一输入"
+    - "**v0 验收** = 集成后可选 verify 命令 + `git diff --check`"
+
+footer_source: docs/tide/fast-sprint.md · facet/cli/sprint-commands.mjs · lib/facet-sprint.js · test/facet-sprint.test.mjs

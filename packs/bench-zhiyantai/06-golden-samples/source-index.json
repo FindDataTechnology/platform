@@ -1,0 +1,34 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "bench",
+  "packId": "bench-zhiyantai",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "1f5b360ebb60df5289fed49632937660786cc251619734d18fe94f58c23ee925",
+  "domainEntryVerifiedAt": "2026-11-30",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/bench.yaml",
+  "blueprintSha256": "843c35aeb4affc5377d105dac95732d21d5a42a576ba86255f8d015aeb3d556f",
+  "blueprintVersion": 4,
+  "blueprintUpdated": "2026-12-15",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 3,
+    "roles": 3,
+    "outOfScope": 7,
+    "userStories": 10,
+    "faces": 1,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": true,
+    "prompt": "列出最近的评测批次，并按领域分组说明每批覆盖什么。",
+    "expectedPreview": "[{\"id\":6,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"score\":0.0,\"max_score\":1.0,\"n_passed\":0,\"n_criteria\":0,\"iteration\":1,\"created_at\":\"2026-11-11T04:57:25Z\"},{\"id\":5,\"contract_type\":\"sale\",\"rubric_name\":\"contract_sale_v2\",\"sc…"
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

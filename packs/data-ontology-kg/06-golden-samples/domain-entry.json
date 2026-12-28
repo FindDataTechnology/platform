@@ -1,0 +1,254 @@
+{
+  "id": "data-ontology",
+  "visibility": "public",
+  "label": "数据本体（ontology / legal KG）",
+  "label_en": "Data ontology (legal KG)",
+  "tagline": "数据本体与法律 KG：实体、关系与引证可机读查询",
+  "tagline_en": "Data ontology and legal KG: machine-readable entities, relations and citations",
+  "line": "lex",
+  "lineLabel": "识律 Lex",
+  "lineLabel_en": "Lex",
+  "entry": {
+    "kind": "web",
+    "name": "数据本体控制台",
+    "name_en": "Ontology console",
+    "url": "https://zhiyantai.finddatatech.cloud/"
+  },
+  "access": "auth",
+  "intro": "数据本体与法律知识图谱：领域、实体、关系以可机读本体声明。控制台在知验台（登录后可用）；法律域 KG 的只读关系查询（related / citing / overruled_by）已上 fd-text-core MCP 工具面，需凭据。",
+  "intro_en": "Data ontology and legal knowledge graph: domains, entities and relations are declared as machine-readable ontology. The console is at Zhiyantai (sign-in required); read-only legal-KG relation queries (related / citing / overruled_by) are now on the fd-text-core MCP tool surface (credentials required).",
+  "state": "clickable",
+  "externalLinkAllowed": true,
+  "dossier": {
+    "problem": "数据到了实体与关系层就没有统一说法：同一个实体在不同系统里字段不同、主键不同，机器读不出它是什么。",
+    "problem_en": "At the entity and relation layer, data has no shared language: the same entity has different fields and keys across systems, so machines cannot tell what it is.",
+    "outcomes": [
+      {
+        "zh": "领域、实体与关系以可机读的本体声明提供",
+        "en": "Domains, entities and relations exposed as machine-readable ontology declarations"
+      },
+      {
+        "zh": "每个实体带主键与显示列，可直接建图",
+        "en": "Each entity carries keys and display columns, ready for graph building"
+      },
+      {
+        "zh": "法律知识图谱与数据本体共用一套域控制台",
+        "en": "The legal knowledge graph and data ontology share one domain console"
+      }
+    ],
+    "quickstart": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
+    "quickstart_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity.",
+    "audience": {
+      "fit": [
+        {
+          "zh": "知识图谱团队",
+          "en": "Knowledge-graph teams"
+        },
+        {
+          "zh": "需要该领域结果而非通用聊天的人",
+          "en": "People who need this domain's result, not generic chat"
+        }
+      ],
+      "not_fit": [
+        {
+          "zh": "只需要通用聊天的人",
+          "en": "People who only need generic chat"
+        },
+        {
+          "zh": "要求平台替代专业判断的人",
+          "en": "People expecting the platform to replace professional judgment"
+        }
+      ]
+    },
+    "how_it_works": [
+      {
+        "zh": "提出一句该领域的请求",
+        "en": "Ask one domain request"
+      },
+      {
+        "zh": "agent 调用该领域登记的工具",
+        "en": "The agent calls the domain's registered tools"
+      },
+      {
+        "zh": "返回带出处/来源的结果",
+        "en": "A result returns with provenance"
+      }
+    ],
+    "included": {
+      "packs": [],
+      "skills": [],
+      "mcp": [
+        "zhiyantai"
+      ],
+      "tools": null
+    },
+    "boundaries": [
+      {
+        "zh": "控制台需登录；没有公开 demo",
+        "en": "The console needs sign-in; no public demo"
+      },
+      {
+        "zh": "能力边界以实际返回与凭据为准",
+        "en": "The actual return and credentials define the boundary"
+      }
+    ],
+    "faq": [
+      {
+        "q_zh": "怎么试？",
+        "q_en": "How to try?",
+        "a_zh": "按页面的「发这句话」入口；首次约 1–3 分钟",
+        "a_en": "Use the page's request entry; first warm-up about 1–3 minutes"
+      },
+      {
+        "q_zh": "需要凭据吗？",
+        "q_en": "Are credentials needed?",
+        "a_zh": "视通道而定；缺凭据时页面不显示该入口",
+        "a_en": "Depends on the channel; the entry is hidden without credentials"
+      }
+    ],
+    "distinct": "唯一把领域、实体、关系声明为机读本体、主键与显示列可直接建图，并把法律域 KG 只读关系查询（related / citing / overruled_by）上到 MCP 工具面的方案。",
+    "distinct_en": "The only solution that declares domains, entities and relations as machine-readable ontology with keys and display columns ready for graphing, and exposes read-only legal-KG relation queries (related / citing / overruled_by) on the MCP tool surface.",
+    "solves": [
+      {
+        "step": {
+          "zh": "同一实体在不同系统字段不同、主键不同，机器读不出它是什么",
+          "en": "Same entity has different fields and keys across systems; machines cannot tell what it is"
+        },
+        "evidence": {
+          "zh": "知验台 domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-12-26 复核既有声明）",
+          "en": "知验台 domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (re-checked 2026-12-26)"
+        }
+      },
+      {
+        "step": {
+          "zh": "法律图谱只能看到实体与事实，查不到谁引用了它、被谁推翻取代",
+          "en": "Legal KG exposes entities and facts only; cannot query who cites it or what overruled it"
+        },
+        "evidence": {
+          "zh": "fd-text-core MCP 已上 kg_related / kg_citing / kg_overruled_by 三件关系工具（MCP 26 工具，每条带 provenance=1；docs/fix-log.md 2026-12-26 实证，kg_related 示例 count=4、kg_citing count=2、kg_overruled_by count=1）",
+          "en": "fd-text-core MCP now exposes kg_related / kg_citing / kg_overruled_by relation tools (26 tools, provenance=1 per row; docs/fix-log.md 2026-12-26 live evidence: kg_related count=4, kg_citing count=2, kg_overruled_by count=1)"
+        }
+      },
+      {
+        "step": {
+          "zh": "实体缺主键与显示列，无法直接建图",
+          "en": "Entities lack keys and display columns, cannot directly build graph"
+        },
+        "evidence": {
+          "zh": "每个实体声明含 keys（主键元组）与 display_columns（展示列），可直接用于图构建（domain_units 返回可核）",
+          "en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
+        }
+      }
+    ],
+    "uses": [
+      "ontology"
+    ]
+  },
+  "demo": {
+    "kind": "web",
+    "prompt": "列出数据本体域，并展示「证券业线监控快照」实体的主键与显示列。",
+    "prompt_en": "List the data-ontology domains and show the keys and display columns of the securities-line monitoring snapshot entity.",
+    "channels": [
+      "product"
+    ],
+    "agent": {
+      "name": "本体域助手",
+      "name_en": "Ontology assistant",
+      "blurb": "读领域、实体与关系声明，展示主键与显示列。",
+      "blurb_en": "Reads domain, entity and relation declarations, with keys and display columns."
+    },
+    "steps": [
+      {
+        "zh": "登录知验台（页面会跳转统一登录）。",
+        "en": "Sign in to Zhiyantai (it redirects to the unified login)."
+      },
+      {
+        "zh": "在控制台按域查看；下面的样例就是你会看到的字段。",
+        "en": "Browse by domain in the console; the sample below shows the fields you will see."
+      },
+      {
+        "zh": "需要批量数据时经 MCP 调 domain_list / domain_units。",
+        "en": "For batch reads, call domain_list / domain_units over MCP."
+      }
+    ],
+    "expected": {
+      "zh": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"数据集 securities_industry_monitor，49 行 12 列；主键 (code, metric, period)；显示列 code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"90 行 12 列；主键 (code,item,period)；显示列 name,label\"}]",
+      "en": "[{\"external_key\":\"securities_industry_monitor\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"Dataset securities_industry_monitor, 49 rows x 12 cols; key (code, metric, period); display columns code, name, metric, period\"},{\"external_key\":\"securities_company_financials\",\"kind\":\"entity\",\"tier\":\"silver\",\"preview\":\"90 rows x 12 cols; key (code,item,period); display columns name,label\"}]",
+      "source": "知验台 MCP · domain_units(data-ontology)",
+      "as_of": "2026-11-29"
+    },
+    "cold_start": {
+      "typical_sec": 60,
+      "message_zh": "登录后即可查看；样例已带来源与日期。",
+      "message_en": "Sign in to use it; the sample below carries its source and date."
+    },
+    "entry": {
+      "kind": "product",
+      "label": "打开数据本体控制台",
+      "url": "https://zhiyantai.finddatatech.cloud/"
+    },
+    "channel_evidence": {
+      "product": {
+        "verified_at": "2026-11-30",
+        "evidence": "product: zhiyantai.finddatatech.cloud 登录页 200；domain_units 经 MCP 真取（2026-11-30）"
+      }
+    }
+  },
+  "status": {
+    "kind": "available",
+    "last_verified": "2026-12-26",
+    "time_to_try_sec": 60
+  },
+  "evidence": {
+    "present": true,
+    "checked_at": "2026-12-25T18:08:34+00:00",
+    "public_ok": false,
+    "click_ok": true,
+    "reset_ok": null,
+    "fresh": true
+  },
+  "backing": {
+    "kind": "none",
+    "packs": [],
+    "recipe": null
+  },
+  "faces": [
+    {
+      "kind": "web",
+      "url": "https://zhiyantai.finddatatech.cloud/",
+      "verified_at": "2026-12-26"
+    },
+    {
+      "kind": "gateway_mcp",
+      "url": "https://mcp.finddatatech.cloud/fd-text-core/mcp",
+      "verified_at": "2026-12-26"
+    }
+  ],
+  "distinct": {
+    "zh": "唯一把领域、实体、关系声明为机读本体、主键与显示列可直接建图，并把法律域 KG 只读关系查询（related / citing / overruled_by）上到 MCP 工具面的方案。",
+    "en": "The only solution that declares domains, entities and relations as machine-readable ontology with keys and display columns ready for graphing, and exposes read-only legal-KG relation queries (related / citing / overruled_by) on the MCP tool surface."
+  },
+  "solves": [
+    {
+      "problem_zh": "同一实体在不同系统字段不同、主键不同，机器读不出它是什么",
+      "problem_en": "Same entity has different fields and keys across systems; machines cannot tell what it is",
+      "evidence_zh": "知验台 domain_units(data-ontology) 返回实体声明含 external_key、kind、tier、keys、display_columns（2026-12-26 复核既有声明）",
+      "evidence_en": "知验台 domain_units(data-ontology) returns entity declarations with external_key, kind, tier, keys, display_columns (re-checked 2026-12-26)"
+    },
+    {
+      "problem_zh": "法律图谱只能看到实体与事实，查不到谁引用了它、被谁推翻取代",
+      "problem_en": "Legal KG exposes entities and facts only; cannot query who cites it or what overruled it",
+      "evidence_zh": "fd-text-core MCP 已上 kg_related / kg_citing / kg_overruled_by 三件关系工具（MCP 26 工具，每条带 provenance=1；docs/fix-log.md 2026-12-26 实证，kg_related 示例 count=4、kg_citing count=2、kg_overruled_by count=1）",
+      "evidence_en": "fd-text-core MCP now exposes kg_related / kg_citing / kg_overruled_by relation tools (26 tools, provenance=1 per row; docs/fix-log.md 2026-12-26 live evidence: kg_related count=4, kg_citing count=2, kg_overruled_by count=1)"
+    },
+    {
+      "problem_zh": "实体缺主键与显示列，无法直接建图",
+      "problem_en": "Entities lack keys and display columns, cannot directly build graph",
+      "evidence_zh": "每个实体声明含 keys（主键元组）与 display_columns（展示列），可直接用于图构建（domain_units 返回可核）",
+      "evidence_en": "Each entity declaration carries keys (primary key tuple) and display_columns, ready for graph building (domain_units return verifiable)"
+    }
+  ],
+  "uses": [
+    "ontology"
+  ]
+}

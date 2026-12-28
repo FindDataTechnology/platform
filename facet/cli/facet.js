@@ -1361,6 +1361,7 @@ export const COMMANDS = [
     flags: [
       { flag: "--root <dir>", desc: "对象库根目录（含 registry/index.json 与 templates/；默认 --repo 时取 <repo>/objects，否则 FACET_OBJECTS_ROOT 或 <cwd>/objects）" },
       { flag: "--repo <dir>", desc: "仓库根目录（对象库为 <repo>/objects，与 mode 校验/对象文档落盘使用同一注册表）" },
+      { flag: "--runtime", desc: "直接使用用户级运行态 overlay <DATA_ROOT>/objects（FACET_DATA_ROOT > DATA_ROOT > PLATFORM_DATA_DIR/facet > ./data）；publish 首次会从当前 release 内置 objects 拷贝种子，不能与 --root/--repo 同用" },
       { flag: "--version <ver>", desc: "init: 模板版本（X.Y.Z，默认 1.0.0）；发布后不可原地修改，需提升版本" },
       { flag: "--kind <kind>", desc: "init: 模板 kind（小写字母/数字/连字符，默认与 id 相同）" },
       { flag: "--object-type <type>", desc: "init: 对象类型（默认 document）" },
@@ -1386,11 +1387,13 @@ export const COMMANDS = [
       "facet object-template init doc-company-adr --title \"公司架构决策记录\" --repo .",
       "facet object-template validate --all --repo .",
       "facet object-template publish objects/templates/doc-company-adr/1.0.0 --repo .",
+      "facet object-template init doc-company-adr --title \"公司架构决策记录\" --runtime",
+      "facet object-template publish \"$FACET_DATA_ROOT/objects/templates/doc-company-adr/1.0.0\" --runtime",
       "facet object-template show doc-company-adr@1.0.0 --repo .",
       "facet object-template diff doc-company-adr@1.0.0 doc-company-adr@1.1.0 --repo .",
     ],
     details: [
-      "对象库根解析顺序：--root > <--repo>/objects > FACET_OBJECTS_ROOT > <cwd>/objects；Tide 开发模式的 documents[].template 以固定 {id, version, digest} 引用同一对象库，mode validate 会核对摘要与弃用状态。推荐流程：init 生成包 → 编辑 blocks.schema.json/prompt.md → validate <dir> → publish <dir> → 在 modes/<id>/mode.json 的 documents 中按 show 输出的 digest 固定模板并设 format=object。模板包以 Git 管理工作树内的 objects/，发布后的版本内容不可变；升级请提升版本并可用 replace 标记旧版本弃用。",
+      "对象库根解析顺序：--root > <--repo>/objects > --runtime > FACET_OBJECTS_ROOT > <DATA_ROOT>/objects（已存在 registry 时） > <cwd>/objects；--runtime 直接选择用户级运行态 overlay，供 /api/object-documents 读面与运行时使用，首次 publish 会先从当前 release 内置 objects 种子拷贝，再发布自定义模板，避免 overlay 遮蔽内置模板。Tide 开发模式的 documents[].template 以固定 {id, version, digest} 引用同一对象库，mode validate 会核对摘要与弃用状态。推荐流程：init 生成包 → 编辑 blocks.schema.json/prompt.md → validate <dir> → publish <dir> → 在 modes/<id>/mode.json 的 documents 中按 show 输出的 digest 固定模板并设 format=object。模板包以 Git 管理工作树内的 objects/，发布后的版本内容不可变；升级请提升版本并可用 replace 标记旧版本弃用。",
     ],
   },
   {

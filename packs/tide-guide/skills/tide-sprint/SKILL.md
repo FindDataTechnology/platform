@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.20.0"
+  version: "1.21.0"
 ---
 
 # 快捷开发模式（tide-sprint）
@@ -18,7 +18,7 @@ metadata:
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
 - 需要新增/调整一个开发模式（可用 `facet mode init <id> --from <base>` 生成 extends 最小 manifest，或在 `modes/<id>/mode.json` 声明 `extends` 继承基础模式并按 id 覆盖/追加 `materials`/`documents`/`method`；再校验并切换）。
-- 需要新增/调整公司自定义文档模板（用 `facet object-template init` 生成包 → 编辑 `blocks.schema.json`/`prompt.md` → `validate` → `publish` → 用 `show` 的 digest 固定进模式 `documents[].template`；同一对象库可被 HTTP 读面与对象实例校验共用）。
+- 需要新增/调整公司自定义文档模板（用 `facet object-template init` 生成包 → 编辑 `blocks.schema.json`/`prompt.md` → `validate` → `publish` → 用 `show` 的 digest 固定进模式 `documents[].template`；同一对象库可被 HTTP 读面与对象实例校验共用；用户级运行态 overlay 用 `--runtime`，首次 `publish --runtime` 自动种子内置模板）。
 
 ## 一条命令
 ```bash
@@ -26,7 +26,7 @@ facet mode list --repo .                     # 可用模式、校验状态与 ac
 facet mode show --id fast-sprint --repo .    # 规划策略/执行默认值/方法层(阶段/门禁/角色/绑定)/材料与文档摘要
 facet mode validate --repo .                 # schema/材料路径/内容/documents(含模板 pin)/method/bindings 校验
 facet mode recommend --goal "做领域建模和限界上下文" --repo .   # 给 AI/客户排序建议（默认附带历史完成率/重试率/耗时证据，--no-history 关闭，--sprint-dir 指定历史目录）
-facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败）
+facet mode stats --sprint-dir <dir>           # 按模式汇总 sprint 历史效果（sprints/完成率/重试率/耗时/文档问题/门禁失败；旧无 mode 记录归入 fast-sprint）
 facet mode use fast-sprint --repo .          # 校验后写 active 模式，泵下一拍生效
 facet mode init acme-ability --from hybrid --name "Acme 能力建设" --repo .   # 基于现有模式脚手架自定义模式（extends 最小 manifest，继承后校验）
 facet object-template init doc-company-adr --title "公司架构决策记录" --repo .   # 脚手架自定义对象模板（objects/templates/<id>/<version>/）
@@ -34,6 +34,8 @@ facet object-template validate <packageDir|id@version> --repo .   # 单包/已�
 facet object-template publish <packageDir> --repo .               # 写入 objects/registry/index.json（发布后版本不可变）
 facet object-template show doc-company-adr@1.0.0 --repo .         # 取 digest 后固定到 modes/<id>/mode.json 的 documents[].template
 facet object-template list|diff <fromRef> <toRef>|replace <oldRef> <newRef> --repo .   # 版本列表/差异/旧版本弃用标记
+facet object-template init doc-company-adr --title "公司架构决策记录" --runtime   # 用户级 DATA_ROOT/objects overlay（publish 首次自动种子内置模板）
+facet object-template publish "$FACET_DATA_ROOT/objects/templates/doc-company-adr/1.0.0" --runtime   # 发布到运行态 overlay，/api/object-documents 立即读取
 facet sprint plan --repo . --mode fast-sprint --dry-run
 facet sprint plan --repo . --mode recommend --goal "先写规格和接口契约" --dry-run   # 按目标直接选模式
 facet sprint loop --repo . --mode fast-sprint --capacity 18 --limit 200 --auto-land --land-remote gitee
@@ -50,7 +52,7 @@ facet sprint status --id <sprintId>
 ## Handle states
 - **If 模式非法/材料缺失/路径越界**：`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND` fail-closed，不派发；修 `modes/<id>` 后重跑 `facet mode validate --repo .`。
 - **If 无新缺口**：`loop` 返回 `reason: "no gaps"`，不留空记录；supervisor 冷却后重扫。`failed` 会记录 `failureKind` 并分类处理：`infra`/`systemic`/`transient` 可重试类由后续规划自动重入（最多 `FACET_SPRINT_FAILED_REPLAN_RETRIES` 次，默认 2），`candidate`/未识别保持跳过；若确认要重试全部历史 `failed`（含候选失败），用 `sprint plan/loop --retry-failed` 显式释放，不绕过 `blocked/needs_attention`、重入上限或收口限制。
-- **If 自定义对象模板校验/发布失败**：`facet object-template validate <packageDir|id@version> --repo .` 看 `errors`（schema/路径/缺失 prompt 等）；已发布版本不可原地修改，必须提升 `version` 后重新 `init`/编辑/`publish`；旧版本用 `replace <oldRef> <newRef>` 标记 deprecated 并更新模式 pin，重跑 `facet mode validate --repo .`。
+- **If 自定义对象模板校验/发布失败**：`facet object-template validate <packageDir|id@version> --repo .` 看 `errors`（schema/路径/缺失 prompt 等）；已发布版本不可原地修改，必须提升 `version` 后重新 `init`/编辑/`publish`；旧版本用 `replace <oldRef> <newRef>` 标记 deprecated 并更新模式 pin，重跑 `facet mode validate --repo .`。需要发布到用户级运行态 overlay 时用 `--runtime`（不能与 `--root`/`--repo` 同用；首次 publish 先从当前 release 内置 `objects/` 种子拷贝再发布；overlay 目录按 `FACET_DATA_ROOT` > `DATA_ROOT` > `PLATFORM_DATA_DIR/facet` > `./data` 的 `objects/` 解析）。
 - **If 低磁盘**：`paused_low_disk` 保留 `queued`，等待回收/在跑会话收尾；不要手动删历史 sprint 记录。
 - **If 系统级 ACP 故障**：`paused_systemic_acp`，supervisor 冷却后复用同 sprint；`interrupted` 包会按会话/新批次续跑。
 - **If 包被门禁阻断**：状态为 `verify_failed`，看 `packet.lastError`、`gateResults` 与 `documentResults`（`documents-required`：file 文档缺失/空文件，或 object 文档 draft/占位符/schema/refs/模板 pin 校验失败；`documents-stage`：只检查绑定到该门禁 `stage` 的必选文档，缺失时把阻断归因到对应阶段（如 hybrid 的 `discover-docs`/`model-docs`/`specify-docs`/`implement-docs`/`delivery-docs`）；`result-done` 未标 DONE；自定义 `command` 失败；required manual/judge 未批准——用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> --by <who> --note "..."` 批准，批准最后一个阻断门禁后自动回到 `awaiting_integration`，`--revoke` 撤销；本地 `/sprint` 看板详情也直接提供 manual/judge 批准/撤销按钮、备注输入和审批记录展示，写面 `POST /api/tide/sprint/approve` 仅在本地 loopback 无登录模式注册并做同源校验，托管模式只读且 `capabilities.approve=false`；被门禁卡住的包不会被 `integrate` 合并）；修复后用 `--force --only <pkt>` 重跑。内置七种模式的文档都是 `format=object`：按提示词给出的 `docs/tide/sprints/<sprintId>/<packetId>-*` 目录补全 `instance.json` 的 `blocks` 并设 `status=review/approved`；BDD/DDD/Discovery/Spec-Driven/TDD 分别使用专用模板 `doc-bdd-scenarios` / `doc-ddd-domain-model` / `doc-discovery-brief` / `doc-spec-driven-spec` / `doc-tdd-test-plan`（摘要共享 `doc-change-summary`）；`hybrid` 同时绑定上述五个模板且全部必选，并在行为规格后设置需 `sprint approve` 或看板批准的 `method-review` judge 门禁；`file` 文档仍按声明路径写入且非空。

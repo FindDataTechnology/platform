@@ -1,0 +1,40 @@
+{
+  "schema": "domain-golden-index/1",
+  "canonicalDomain": "yizuo-platform",
+  "packId": "yizuo-platform-base",
+  "snapshotAt": "2026-12-26T21:35:20+00:00",
+  "domainsJsonSha256": "4bcb0e70996348fb0496ca70c2dac5846fcb5c0c8c05cee01ee8584a84de39b6",
+  "domainEntryFile": "domain-entry.json",
+  "domainEntrySha256": "ab6433dc98e5805e10e6c285792c77f4bf96c34ac9fcf3dda1ec71e0050ed8ae",
+  "domainEntryVerifiedAt": "2026-12-26",
+  "blueprintFile": "product-blueprint.yaml",
+  "blueprintOriginal": "/Users/chengsishi/finddata/paas-domain-ops-all-20261227/product-blueprints/yizuo.yaml",
+  "blueprintSha256": "37fec05570ef4a0381ed793353eb0d6e229855444148b19cf919c530b96bbee5",
+  "blueprintVersion": 5,
+  "blueprintUpdated": "2026-12-15",
+  "blueprintSchema": "product-blueprint/v1",
+  "relatedBlueprints": [
+    {
+      "file": "related/yizuo-cluster.yaml",
+      "source": "sources/product-blueprints/yizuo-cluster.yaml",
+      "sha256": "67f18d1a977316f8eb61c8cb7c79768ad3651e7e8da293203c1066afca4b2fcc"
+    }
+  ],
+  "counts": {
+    "outcomesCatalog": 3,
+    "outcomesBlueprint": 4,
+    "roles": 4,
+    "outOfScope": 4,
+    "userStories": 14,
+    "faces": 0,
+    "solves": 3,
+    "staleSolves": 0
+  },
+  "staleSolves": [],
+  "demo": {
+    "hasPrompt": false,
+    "prompt": "",
+    "expectedPreview": ""
+  },
+  "honestLimits": "只含目录快照与蓝图原文，不含线上实时回执、工具清单全量或运行日志；需要端到端证据时另行实跑。"
+}

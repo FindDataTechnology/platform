@@ -1,0 +1,136 @@
+// 04 · 能力 / 系统图（LikeC4 canonical 真源）
+// 领域：ERP（店面/订单/账本）（erp）｜ 项目：erp-ledger-core ｜ rev: 1 ｜ 更新：2026-12-28
+// 改内容只改这里 → index.yaml 升 rev + 写 changeNote → node render-views.mjs → node check-pack.mjs
+// 读图顺序：L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界
+
+specification {
+  element actor
+  element system
+  element layer
+  element entry
+  element capability
+  element tool
+  element data
+  element outcome
+}
+
+model {
+  user = actor '财务与对账人员' {
+    description '月底直接查账本回答「三方对没对上」，不用三张表手工追'
+  }
+  agent = actor 'AI Agent / Harness' {
+    description '按登记入口/MCP 调用领域能力；不越过 allowTools、凭据与 05 边界'
+  }
+
+  sys = system 'ERP（店面/订单/账本） · 领域系统' {
+    description '一张行业无关的复式账本内核：订单、收款、库存按同一口径入账， 月底对账是对账本的查询，不是三个表格的手工比对。'
+    metadata {
+      slot 'capability-map'
+      project 'erp-ledger-core'
+      rev '1'
+      updated '2026-12-28'
+      canonical_domain 'erp'
+      domain_mapping '''
+- section: vision
+  mapping: "一张行业无关的复式账本内核：订单、收款、库存按同一口径入账， 月底对账是对账本的查询，不是三个表格的手工比对。"
+- section: problem
+  mapping: "订单、收款与库存各记各的账，月底对不上；换一个行业又要重做一遍科目与对账规则 （web/public/domains.json:41-460 dossier.problem）。ERP 板块已登记且公开可读 （acces…"
+- section: outcomes
+  mapping: "O1 行业无关的复式账本内核，科目余额可查（2026-11-29 实测：1300…；O2 跨境/餐饮/仓配等行业对账模板可直接套用（科目映射与过账规则）。；O3 订单·收款·库存三方按同一口径对账——三方差异是账本查询的输出。"
+- section: roles
+  mapping: "财务与对账人员；业务运营（订单/库存侧）；AI agent"
+- section: out_of_scope
+  mapping: "不提供资金池、代收代付或分账执行——资金走持牌通道（boundar…；不自研开票/税务申报，当前不提供；行业模板只覆盖跨境/餐饮/仓配三套——其他行业要么套模板改造，要么…"
+- section: user_stories
+  mapping: "11 条用户故事（蓝图快照）"
+- section: dataSources
+  mapping: "sources/domains.json#erp；sources/product-blueprints/erp.yaml v6"
+'''
+    }
+
+    l1 = layer 'L1 · ENTRY｜入口与触发' {
+      description '目录入口、MCP / 工作区与外部 harness 接入面'
+      e_main = entry 'ERP 板块' {
+        description 'web · https://erp.finddatatech.cloud/'
+      }
+      e_mcp = entry 'MCP / Harness 接入面' {
+        description '目录登记：fd-erp-ledger-mcp、fd-erp-vertical-api'
+      }
+    }
+
+    l2 = layer 'L2 · CAPABILITIES｜领域能力装配' {
+      description 'packs / skills / abilities 按请求装配；能力目录与工具有效性以源为准'
+      cap_main = capability 'ERP 账本内核能力包' {
+        description 'erp-order-to-cash-discipline、erp-posting-discipline'
+      }
+      cap_support = capability 'ERP 订单到收款团队' {
+        description '按任务与 05 规则装配，不扩张承诺'
+      }
+    }
+
+    l3 = layer 'L3 · TOOLS & RULES｜工具与口径' {
+      description 'MCP / 工具面与 05 口径、07 验收标尺'
+      t_mcp = tool 'MCP / 工具面（fd-erp-ledger-mcp、fd-erp-vertical…' {
+        description 'packs 2 / skills 2 / MCP 2'
+      }
+      t_rules = tool '口径与验收（05 · 07）' {
+        description 'stage_status / outcome_status / 硬规则 / 验收 gates'
+      }
+    }
+
+    l4 = layer 'L4 · DATA & PROVENANCE｜数据与证据' {
+      description '目录条目与产品蓝图冻结快照；运行态以源服务回执为准'
+      d_catalog = data 'domains.json#erp' {
+        description 'public · surface-only · public · status 2026-12-26'
+      }
+      d_blueprint = data 'erp.yaml v6' {
+        description 'product-blueprint/v1 · updated 2026-12-27 · 11 stories'
+      }
+    }
+
+    l5 = layer 'L5 · OUTCOMES & BOUNDARY｜交付与边界' {
+      description '可核对结果与边界/异常出口'
+      o_deliver = outcome '行业无关的复式账本内核，科目余额可查' {
+        description '带来源/出处/边界的领域结果'
+      }
+      o_boundary = outcome '域外 / 阻断 / 降级出口' {
+        description '不提供资金池、代收代付或分账执行；资金走持牌通道'
+      }
+    }
+  }
+
+  user -> sys.l1.e_main '一句话请求 / quickstart'
+  user -> sys.l1.e_mcp '外部 harness 接入'
+  sys.l1.e_main -> sys.l2.cap_main '路由与装配'
+  sys.l1.e_mcp -> sys.l2.cap_support '按工具面装配'
+  sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+  sys.l2.cap_support -> sys.l3.t_mcp '按 allowTools 收窄'
+  sys.l2.cap_main -> sys.l4.d_catalog '读目录口径'
+  sys.l2.cap_support -> sys.l4.d_blueprint '对齐蓝图边界'
+  sys.l3.t_mcp -> sys.l3.t_rules '按口径/验收标尺'
+  sys.l3.t_rules -> sys.l4.d_catalog '证据与来源'
+  sys.l3.t_rules -> sys.l2.cap_main '结果回填'
+  sys.l4.d_catalog -> sys.l5.o_deliver '形成可核对结果'
+  sys.l4.d_blueprint -> sys.l5.o_boundary '边界判定'
+  sys.l5.o_boundary -> sys.l5.o_deliver '未越界则交付'
+  sys.l4.d_catalog -> sys.l2.cap_support '口径约束'
+}
+
+views {
+  view capability {
+    title 'ERP（店面/订单/账本） · 五层能力与边界'
+    description 'L1 入口 → L2 能力装配 → L3 工具与口径 → L4 数据与证据 → L5 交付与边界；对应 metadata.domain_mapping'
+    include user, agent, sys.**
+  }
+
+  dynamic view delivery-trace {
+    title '一条领域请求 · 从入口到交付/边界'
+    variant sequence
+    user -> sys.l1.e_main '提出领域请求'
+    sys.l1.e_main -> sys.l2.cap_main '装配能力'
+    sys.l2.cap_main -> sys.l3.t_mcp '调用登记工具'
+    sys.l3.t_mcp -> sys.l4.d_catalog '核对领域口径'
+    sys.l3.t_mcp -> sys.l5.o_deliver '返回带来源结果'
+    sys.l4.d_blueprint -> sys.l5.o_boundary '越界 / 缺凭据则阻断'
+  }
+}
