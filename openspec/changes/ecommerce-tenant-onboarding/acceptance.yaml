@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-ec-tenant-onboarding 两场景（真实运行兄弟仓 fd-erp-vertical-api 店面实现）。
+scenarios:
+  - story: us-ec-tenant-onboarding
+    scenario: acc-ec-to-1
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-tenant-onboarding --scenario acc-ec-to-1
+    expect: "pass"
+  - story: us-ec-tenant-onboarding
+    scenario: acc-ec-to-2
+    kind: command-succeeds
+    target: node scripts/test-ecommerce-stories.mjs --story us-ec-tenant-onboarding --scenario acc-ec-to-2
+    expect: "pass"
