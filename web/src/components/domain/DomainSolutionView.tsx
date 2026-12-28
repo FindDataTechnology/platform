@@ -8,6 +8,7 @@ import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SolutionOpsSection, type SolutionOpsPayload } from "./SolutionOpsSection";
+import { AlertDeliveryLogSection, type AlertDeliveryLogPayload } from "./AlertDeliveryLogSection";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -377,6 +378,7 @@ export function DomainSolutionView({
   capabilities = [],
   ops = null,
   installedDashboards = null,
+  alertDeliveryLog = null,
 }: {
   d: Domain;
   // Callers (壹座 DomainDetailPage / 谦面 DomainDetailView) pass the locale flag;
@@ -393,6 +395,10 @@ export function DomainSolutionView({
   // 官网与壹座不传时渲染完全不变。
   ops?: SolutionOpsPayload | null;
   installedDashboards?: Set<string> | null;
+  // 订阅告警投递回执日志（us-inv-alert-delivery-log）：触发时间、投递时间、
+  // 渠道回执状态、失败原因与补投记录。仅已接入
+  // /api/investment-research/alerts/delivery-log 的详情页传入；缺省渲染不变。
+  alertDeliveryLog?: AlertDeliveryLogPayload | null;
 }) {
   const { t, i18n } = useTranslation();
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
@@ -694,6 +700,8 @@ export function DomainSolutionView({
       </div>
 
       {ops ? <SolutionOpsSection ops={ops} zh={zh} installedDashboards={installedDashboards} /> : null}
+
+      {alertDeliveryLog ? <AlertDeliveryLogSection log={alertDeliveryLog} zh={zh} /> : null}
 
       <div className="mt-10 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.boundaries?.length ? (

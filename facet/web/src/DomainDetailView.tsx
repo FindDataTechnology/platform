@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import type { SolutionOpsPayload } from "@/components/domain/SolutionOpsSection";
+import type { AlertDeliveryLogPayload } from "@/components/domain/AlertDeliveryLogSection";
 import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
 import { DomainObjectLinks } from "./ObjectDocsView";
@@ -18,6 +19,7 @@ export function DomainDetailView({ id }: { id: string }) {
   const [user, setUser] = useState<string | null | undefined>(undefined);
   const [installState, setInstallState] = useState<Record<string, boolean> | null>(null);
   const [ops, setOps] = useState<SolutionOpsPayload | null>(null);
+  const [alertDeliveryLog, setAlertDeliveryLog] = useState<AlertDeliveryLogPayload | null>(null);
   const [installedDashboards, setInstalledDashboards] = useState<Set<string> | null>(null);
 
   useEffect(() => {
@@ -43,6 +45,17 @@ export function DomainDetailView({ id }: { id: string }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((res) => { if (!cancelled) setOps(res); })
       .catch(() => { if (!cancelled) setOps(null); });
+    return () => { cancelled = true; };
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAlertDeliveryLog(null);
+    if (id !== "investment-research") return;
+    fetch("/api/investment-research/alerts/delivery-log", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((res) => { if (!cancelled) setAlertDeliveryLog(res); })
+      .catch(() => { if (!cancelled) setAlertDeliveryLog(null); });
     return () => { cancelled = true; };
   }, [id]);
 
@@ -96,7 +109,7 @@ export function DomainDetailView({ id }: { id: string }) {
 
   return (
     <>
-      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} capabilities={data.capabilities ?? []} trialHref={trialHref} ops={ops} installedDashboards={installedDashboards} />
+      <DomainSolutionView d={d} onBack={() => { window.location.hash = "#/domains"; }} related={related} capabilities={data.capabilities ?? []} trialHref={trialHref} ops={ops} installedDashboards={installedDashboards} alertDeliveryLog={alertDeliveryLog} />
       <DomainObjectLinks domainId={d.id} />
       {showInstall && (
         <section className="border-t border-border pt-5 mt-8" data-testid="domain-install-state">
