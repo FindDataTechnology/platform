@@ -355,6 +355,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 - 策略：18 条（viewer 1 / operator 8 / admin 9）。
 - shadow：viewer GET `/scopes` 200 allow；viewer POST `/scopes` 转发且 200 `x-rbac-verdict=deny`（建 `shadow-blk`）；operator POST 200 allow（`shadow-ok`）。
 - enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且列表无 `enf-blk`；operator POST 200 且列表出现 `enf-ok`；无 RBAC 凭证 401；撤销 `open-data-control-viewer-get-scopes` 后 403、恢复同 ID 后 200。
+- 复跑：`node scripts/rbac-open-data-acceptance.mjs`（真起上游 8141 + Facet 3175 + 代理 3210，自动 `migrate` 建 57 表并 seed `TEST_IND`、落库 18 条核心策略并走 shadow → enforce，输出 `OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed`，含 shadow viewer POST 转发落 `shadow-blk` / enforce viewer POST 403 且无 `enf-blk` / operator POST 建 `enf-ok` / 仅带 RBAC 凭证缺 `SCOPE_API_TOKEN` 放行到上游仍 401（两层鉴权正交）/ 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-open-data-enforce.test.mjs`。
 
 ### 6.12 edu-lti（fd-industry-data）LTI 3 路由（2026-12-25）
 
