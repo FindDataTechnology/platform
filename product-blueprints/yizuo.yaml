@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 vision: 让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
 problem: 现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
@@ -215,6 +215,9 @@ user_stories:
   - R-steward
   domains:
   - yizuo-platform
+  links:
+    changes:
+    - yizuo-fleet-cadence-visible-evidence
   acceptance:
   - id: A1
     given: 某团队已按模板 cadence 值守（us-yz-fleet-from-template 的下游）
@@ -330,6 +333,9 @@ user_stories:
     when: 核对当前团队状态
     then: 最新一条审计的前后值与当前状态吻合，无账实不符
 history:
+- version: 9
+  date: '2026-12-29'
+  note: 为 us-yz-fleet-cadence-visible 补 story-evidence 载体 yizuo-fleet-cadence-visible-evidence 并双侧登记 links.changes（A1/A2 两条场景探针，既有 cadence 读面与连续失败标红经真跑复核）；故事 status 保持 draft，verified 由 Tide 证据链判定。
 - version: 8
   date: '2026-12-29'
   note: 为 us-yz-audit-trail 补 story-evidence 载体 yizuo-audit-trail-evidence 并双侧登记 links.changes（A1/A2 两条场景探针，member 写路由补传 auditMeta 使审计记录带操作者）；故事 status 保持 draft，verified 由 Tide 证据链判定。
