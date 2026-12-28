@@ -10,6 +10,7 @@ import { createSourceAlertRouter, detectSourceAnomaly } from "../lib/source-aler
 import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
 import { askWhatWouldOverturn, readEntityDossier } from "../lib/entity-dossier.js";
 import { askPolicyScope, readPolicyScope } from "../lib/policy-scope-citation.js";
+import { readRegimeTimeseries, readSharedToolFaceSession } from "../lib/regime-timeseries.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -59,6 +60,17 @@ const POLICY_SCOPE_DOC = () => {
 const POLICY_SCOPE = () => {
   const doc = POLICY_SCOPE_DOC();
   return doc && typeof doc === "object" && doc.payload ? doc.payload : doc;
+};
+// 政体指标时序 + 同工具面会话契约样例（合成形状，非 virtual/zhengxin / fd-zhengxin-reference 实时回执）；
+// GOV_STORIES_REGIME_FILE 可指向变异副本证判据会红，真实回执缺失时蓝图仍保持 draft。
+const REGIME_DOC = () => {
+  const p = process.env.GOV_STORIES_REGIME_FILE;
+  try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/zhengxin-regime-timeseries.json"); }
+  catch { fail(`政体指标契约样例读不出（${p ?? "test/fixtures/gov/zhengxin-regime-timeseries.json"}）`); }
+};
+const REGIME = () => {
+  const doc = REGIME_DOC();
+  return doc && typeof doc === "object" && doc.regime_timeseries ? doc.regime_timeseries : doc;
 };
 // sample.body 是 1000 字截断的 JSON：只解析闭合的整行对象，截断的末行不计入。
 const rows = () => {
@@ -528,6 +540,168 @@ const CHECKS = {
     return `冲突组 ${conflict.id} 并排保留两侧原文+解读（${sideBySide}）；` +
       "无原文/无锚点返回 quote_missing/anchor_missing 且不编造出处；readings 为空时透传缺口+reason" +
       "（合成契约样例，非 virtual/zhengxin 实时回执）";
+  },
+  // ── us-gov-regime-indicators：政体指标经同一工具面取用 ──
+  "us-gov-regime-indicators.acc-gov-7": () => {
+    // 判词（仅契约形状，合成样例，非实时回执）：经 virtual/zhengxin（或 fd-zhengxin-reference）
+    // MCP 面调 regime_timeseries → 返回国家×年的 v2x_* 指标序列，逐结果带口径（indicator_note）
+    // 与 provenance（source+snapshot_version）；空结果带 reason 才判过，缺口径/缺出处/空无 reason
+    // 均 fail-closed，不编造字段。
+    const catalog = load("market-catalog.json");
+    const zxRef = (catalog?.mcpServers ?? []).find((s) => s?.name === "fd-zhengxin-reference");
+    if (!zxRef) fail("market-catalog 缺 fd-zhengxin-reference 条目");
+    const desc = String(zxRef.description ?? "");
+    for (const needle of ["政体指标时序", "V-Dem v2x_* 聚合指数", "口径与 provenance", "空结果必带 reason"]) {
+      if (!desc.includes(needle)) fail(`fd-zhengxin-reference 合同描述缺「${needle}」`);
+    }
+    const annotations = load("market-annotations.json");
+    const toolAnn = annotations?.entries?.["fd-zhengxin-reference"]?.annotation?.tools?.regime_timeseries;
+    if (!toolAnn) fail("market-annotations 缺 fd-zhengxin-reference.regime_timeseries 工具注解");
+    if (!/indicator_notes and provenance/i.test(String(toolAnn?.canonical?.brief ?? ""))) {
+      fail("regime_timeseries 注解未写明 indicator_notes 与 provenance");
+    }
+    const doc = REGIME_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("政体指标样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const payload = REGIME();
+    const out = readRegimeTimeseries(payload);
+    if (!out.ok) fail(`政体指标时序未过：${JSON.stringify(out.gaps)}`);
+    if (out.empty) fail("样例不应为空结果");
+    if (out.rows.length < 4) fail(`行数不足（${out.rows.length}，期望 ≥4 国家×年）`);
+    if (out.counts.series < 2) fail(`序列数不足（${out.counts.series}，期望 ≥2）`);
+    if (!out.count_matches) fail(`声明条数 ${out.declared_count} 与返回 ${out.rows.length} 不一致`);
+    for (const row of out.rows) {
+      if (!row.country) fail(`行 ${row.id} 缺国家`);
+      if (!/^v2x_/.test(String(row.indicator ?? ""))) fail(`行 ${row.id} 指标不是 v2x_*：${row.indicator}`);
+      if (!Number.isInteger(row.year)) fail(`行 ${row.id} 缺年份`);
+      if (typeof row.value !== "number") fail(`行 ${row.id} 缺数值`);
+      if (!row.indicator_note) fail(`行 ${row.id} 缺口径 indicator_note`);
+      const prov = row.provenance;
+      if (!prov?.source || !prov?.snapshot_version || !prov?.complete) {
+        fail(`行 ${row.id} 缺 provenance（source/snapshot_version）：${JSON.stringify(prov)}`);
+      }
+    }
+    for (const series of out.series) {
+      if (!series.indicator_note) fail(`序列 ${series.key} 缺口径`);
+      if (series.points.length < 2) fail(`序列 ${series.key} 点数不足（${series.points.length}）`);
+      const years = series.points.map((p) => p.year);
+      if (!years.every((y, i) => i === 0 || years[i - 1] < y)) fail(`序列 ${series.key} 年份未升序/有重复：${years.join(",")}`);
+    }
+
+    // 负例 1：口径缺失 → 显式 gap，不编造说明
+    const noNotePayload = JSON.parse(JSON.stringify(payload));
+    if (!noNotePayload.indicator_notes || !("v2x_liberal" in noNotePayload.indicator_notes)) {
+      fail("样例缺 v2x_liberal 的口径 map（无从验证缺口径负例）");
+    }
+    delete noNotePayload.indicator_notes.v2x_liberal;
+    const noNote = readRegimeTimeseries(noNotePayload);
+    if (noNote.ok) fail("缺口径仍判过");
+    const noteVictim = noNote.rows.find((row) => row.indicator === "v2x_liberal");
+    if (noteVictim?.indicator_note !== null) fail("缺口径行不得编造 indicator_note");
+    if (!noNote.gaps.some((g) => g.stage === "caliber" && g.reason === "indicator_note_missing")) {
+      fail(`缺口径未返回 indicator_note_missing：${JSON.stringify(noNote.gaps)}`);
+    }
+
+    // 负例 2：provenance 缺失 → 显式 gap，不编造出处
+    const noProvPayload = JSON.parse(JSON.stringify(payload));
+    delete noProvPayload.provenance;
+    const noProv = readRegimeTimeseries(noProvPayload);
+    if (noProv.ok) fail("缺 provenance 仍判过");
+    if (!noProv.gaps.some((g) => g.stage === "provenance")) fail("缺 provenance 未返回 provenance 缺口");
+
+    // 负例 3：空结果无 reason → fail-closed；带 reason → 合法空结果
+    const emptyNoReason = readRegimeTimeseries({ rows: [] });
+    if (emptyNoReason.ok) fail("空结果无 reason 仍判过");
+    if (!emptyNoReason.gaps.some((g) => g.stage === "empty" && g.reason === "empty_without_reason")) {
+      fail("空结果无 reason 未返回 empty_without_reason");
+    }
+    const emptyWithReason = readRegimeTimeseries({ rows: [], reason: "country_not_in_snapshot" });
+    if (!emptyWithReason.ok || !emptyWithReason.empty || emptyWithReason.reason !== "country_not_in_snapshot") {
+      fail(`空结果带 reason 应判过并原样保留 reason，实为 ok=${emptyWithReason.ok} reason=${emptyWithReason.reason}`);
+    }
+
+    // 负例 4：非 v2x_* / 缺数值 → 显式 gap
+    const badIndicator = JSON.parse(JSON.stringify(payload));
+    badIndicator.rows[0].indicator = "polity2";
+    const nonV2x = readRegimeTimeseries(badIndicator);
+    if (nonV2x.ok || !nonV2x.gaps.some((g) => g.reason === "indicator_not_v2x")) fail("非 v2x_* 指标未判红");
+    const noValue = JSON.parse(JSON.stringify(payload));
+    delete noValue.rows[0].value;
+    const missingValue = readRegimeTimeseries(noValue);
+    if (missingValue.ok || !missingValue.gaps.some((g) => g.reason === "value_missing")) fail("缺数值未判红");
+
+    const seriesSummary = out.series.map((s) => `${s.indicator}[${s.years.join(",")}]`).join(" / ");
+    return `${out.rows.length} 行（${out.counts.countries} 国×${out.counts.indicators} 指标）逐行带 v2x_*+口径+provenance` +
+      `（${out.provenance.source}@${out.provenance.snapshot_version}），序列 ${seriesSummary} 按年升序；` +
+      "缺口径/缺 provenance/空无 reason/非 v2x_* 负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）";
+  },
+  "us-gov-regime-indicators.acc-gov-8": () => {
+    // 判词（仅契约形状，合成样例，非实时回执）：同一次会话/同一工具面先取 stream_health
+    // 再取 regime_timeseries → 两类结果出自同一 gateway_mcp 网关面（domains.json faces 登记
+    // virtual/zhengxin），换面/未登记/顺序反了均 fail-closed。
+    const faces = Array.isArray(GOV().faces) ? GOV().faces : [];
+    const zxFace = faces.find(
+      (f) => f?.kind === "gateway_mcp" && /\/virtual\/zhengxin\/?$/.test(String(f?.url ?? "")),
+    );
+    if (!zxFace) fail("domains.json gov-politics.faces 缺 gateway_mcp virtual/zhengxin 登记");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(zxFace.verified_at ?? ""))) {
+      fail(`virtual/zhengxin 登记缺 verified_at 日期：${zxFace.verified_at}`);
+    }
+    const doc = REGIME_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("同工具面会话样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const session = doc?.shared_face_session;
+    if (!session || !Array.isArray(session.calls)) fail("样例缺 shared_face_session.calls");
+    const out = readSharedToolFaceSession(session, { registeredFaces: faces });
+    if (!out.ok) fail(`同工具面会话未过：${JSON.stringify(out.gaps)}`);
+    if (!out.same_face) fail("两类结果不在同一 MCP 面");
+    if (!out.face_kind_ok || out.face.kind !== "gateway_mcp") fail(`面类型不是 gateway_mcp：${out.face.kind}`);
+    if (out.face.registered !== true) fail("工具面未登记在 domains.json faces");
+    if (out.face.url_normalized !== "https://mcp.finddatatech.cloud/virtual/zhengxin") {
+      fail(`工具面 URL 不是 virtual/zhengxin：${out.face.url}`);
+    }
+    if (!out.order_ok) fail(`调用顺序不是先 stream_health 后 regime_timeseries：${out.order.join(" → ")}`);
+    if (out.counts.stream_health_calls < 1 || out.counts.regime_timeseries_calls < 1) {
+      fail("会话缺 stream_health 或 regime_timeseries 调用");
+    }
+    if (!out.stream_health?.ok || out.stream_health.count < 1) fail("stream_health 调用无有效源结果");
+    if (!out.regime?.ok || out.regime.rows.length < 1) fail("regime_timeseries 调用无有效指标行");
+    for (const row of out.regime.rows) {
+      if (!row.indicator_note || !row.provenance?.complete) fail(`同面会话内指标行 ${row.id} 缺口径或 provenance`);
+    }
+
+    // 负例 1：两类结果来自不同面（fd-info vs virtual/zhengxin）→ 不判过
+    const splitFace = JSON.parse(JSON.stringify(session));
+    splitFace.calls[1].face.url = "https://mcp.finddatatech.cloud/fd-info/mcp";
+    const split = readSharedToolFaceSession(splitFace, { registeredFaces: faces });
+    if (split.ok) fail("两类结果来自不同 MCP 面仍判过");
+    if (split.same_face) fail("不同面未标 same_face=false");
+    if (!split.gaps.some((g) => g.stage === "face" && g.reason === "face_mismatch")) {
+      fail("不同面未返回 face_mismatch");
+    }
+
+    // 负例 2：面未登记在 domains.json faces → 不判过
+    const unregistered = JSON.parse(JSON.stringify(session));
+    const otherUrl = "https://mcp.finddatatech.cloud/virtual/unregistered/";
+    unregistered.face.url = otherUrl;
+    for (const call of unregistered.calls) if (call.face) call.face.url = otherUrl;
+    const unreg = readSharedToolFaceSession(unregistered, { registeredFaces: faces });
+    if (unreg.ok || unreg.face.registered !== false) fail("未登记面仍判过");
+    if (!unreg.gaps.some((g) => g.reason === "face_not_registered")) fail("未登记面未返回 face_not_registered");
+
+    // 负例 3：顺序反了（先指标后 stream_health）→ 不判过
+    const reversed = JSON.parse(JSON.stringify(session));
+    reversed.calls.reverse();
+    const rev = readSharedToolFaceSession(reversed, { registeredFaces: faces });
+    if (rev.ok || rev.order_ok) fail("先指标后 stream_health 仍判过");
+    if (!rev.gaps.some((g) => g.reason === "call_order_not_stream_first")) fail("顺序反了未返回 call_order_not_stream_first");
+
+    return `同一 gateway_mcp 面 ${out.face.url}（domains.json verified_at=${zxFace.verified_at}）` +
+      `会话内顺序 ${out.order.join(" → ")}：stream_health ${out.stream_health.count} 源 + ` +
+      `regime_timeseries ${out.regime.rows.length} 行（逐行口径+provenance）；` +
+      "换面/未登记/顺序反负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
