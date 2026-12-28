@@ -1,0 +1,166 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change gov-politics-dossier-timeline-evidence 收尾归档：先复跑既有场景探针与单测确认 6/6 任务已闭环，再用 openspec archive 将活跃区 change 移入 openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/，并把增量规格合并进 openspec/specs/gov-politics-dossier-timeline-evidence/spec.md（Purpose 为实质段落、3 条 Requirement + 3 条 Scenario，strict valid）；归档后 Goal Loop 扫描不再出现 us-gov-dossier-timeline 故事缺口或该 change 候选，蓝图故事仍挂该载体 change、scenarioCoverage 2/2、status 保持 draft 未手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-dossier-timeline-evidence/ → openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/",
+        "description": "先跑 scripts/openspec-ensure-purpose.mjs 确认 delta spec 已有实质 Purpose，再执行 openspec archive gov-politics-dossier-timeline-evidence --yes：6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/gov-politics-dossier-timeline-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，活跃区不再残留 complete-but-open change；未改归档原文、历史台账或蓝图历史记录。"
+      },
+      {
+        "area": "openspec/specs/gov-politics-dossier-timeline-evidence/spec.md",
+        "description": "由 openspec archive 新建的主规格：Purpose 沿用 delta 的实质段落（锁定 us-gov-dossier-timeline 两条验收场景口径与可复跑证据边界），Requirements 段含 3 条 Requirement（时间线按时间排序且每条带来源、展开条数与档案计数一致 / 来源冲突并排保留两侧读数不静默丢弃其一 / 故事场景判据以可复跑探针执行为证据）与 3 条 Scenario（acc-gov-tl-1、acc-gov-tl-2、声明与蓝图双侧登记）；openspec validate gov-politics-dossier-timeline-evidence --strict 判为 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-016-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 五件、合并主规格、gov-politics 蓝图、时间线实现与单测、档案样例、场景探针），status 置为 review，changelog 追加本次收尾归档记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-dossier-timeline-evidence",
+        "result": "ensure-purpose: gov-politics-dossier-timeline-evidence 已在 delta spec 带 Purpose（或无需补齐）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive gov-politics-dossier-timeline-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: gov-politics-dossier-timeline-evidence: create（+ 3 added）；Specs updated successfully.；Change 'gov-politics-dossier-timeline-evidence' archived as '2026-12-29-gov-politics-dossier-timeline-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-dossier-timeline-evidence --strict",
+        "result": "Specification 'gov-politics-dossier-timeline-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 9；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-1",
+        "result": "pass us-gov-dossier-timeline.acc-gov-tl-1: 6 条事件按时间升序、每条带来源，条数==档案计数 6；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-dossier-timeline --scenario acc-gov-tl-2",
+        "result": "pass us-gov-dossier-timeline.acc-gov-tl-2: 冲突组 conflict-1 并排保留两侧读数（src-wire-a=2023年3月1日表决通过 | src-wire-b=2023年3月5日表决通过），两记录均在时间线 6 条中；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/entity-dossier-timeline.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0 / cancelled 0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product gov-politics",
+        "result": "us-gov-dossier-timeline.changes = [gov-politics-dossier-timeline-evidence]（归档 change 仍被识别），scenarioCoverage {total:2, declared:2, missing:[]}，declaredStatus/verdict 均为 draft（gateVerdict=null，待 Tide 判定）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 200})'",
+        "result": "total candidates 63（changeGaps 59 / storyGaps 4）；dossier-timeline 相关候选为 (none)：归档后 change 候选与 story:gov-politics:us-gov-dossier-timeline 故事缺口均消失；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-dossier-timeline-evidence",
+        "result": "gov-politics-dossier-timeline-evidence: no acceptance.yaml scenarios (ok)；exit 0（脚本只扫活跃区 change 目录；归档前该命令输出 2 scenario declaration(s) valid，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：仓库级既有错误均来自并行 change/跨仓问题（facet-bench-observation-readface、gov-politics-regime-timeseries-evidence、marketing-overseas-signals、zhiyantai-internal 等）；grep 输出无 gov-politics-dossier-timeline-evidence 或 us-gov-dossier-timeline 相关条目",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "gov-politics-dossier-timeline-evidence 已从 complete-but-open offender 列表移除（grep 计数 0，剩余 46 个 offender 均为并行工作包负责的其它活跃 change）；该仓库级测试因这些并行 change 未归档而失败，超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 46 个 offender 均为并行工作包负责的其它活跃 change，需各自收尾包归档后才会整体转绿。",
+      "归档后 openspec validate gov-politics-dossier-timeline-evidence --strict --type change 按预期报 No deltas found（change 不在活跃区），已归档规格以 openspec validate gov-politics-dossier-timeline-evidence --strict 的 Specification valid 为准。",
+      "故事 us-gov-dossier-timeline 的最终 verdict 仍需 Tide gate/story verdict 按本 change 证据结算（当前 gateVerdict=null、scenarios.covered=false、evidence=[]）；本包未改故事正文、acceptance 文本与 status: draft，未手改 verified。",
+      "归档仅移动 change 与新建主规格，未改时间线实现 lib/entity-dossier-timeline.js、单测、场景探针与档案样例。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 gov-politics-dossier-timeline-evidence 证据结算通过后，us-gov-dossier-timeline 可按证据晋级；不要手改蓝图 status。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/specs/gov-politics-dossier-timeline-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/tasks.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/gov-politics-dossier-timeline-evidence/spec.md"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    },
+    {
+      "id": "timeline-lib",
+      "path": "../../../../../lib/entity-dossier-timeline.js"
+    },
+    {
+      "id": "timeline-tests",
+      "path": "../../../../../lib/entity-dossier-timeline.test.mjs"
+    },
+    {
+      "id": "dossier-fixture",
+      "path": "../../../../../test/fixtures/gov/entity-dossier.json"
+    },
+    {
+      "id": "scenario-probes",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 完成 gov-politics-dossier-timeline-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-gov-politics-dossier-timeline-evidence/，增量规格合并进 openspec/specs/gov-politics-dossier-timeline-evidence/spec.md；复跑场景探针/单测/openspec 与蓝图校验、Goal Loop 扫描确认故事缺口消失，补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
