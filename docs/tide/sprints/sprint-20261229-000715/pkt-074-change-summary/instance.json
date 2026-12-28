@@ -1,0 +1,178 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-074-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-bench-batch-quarantine 收口：实现异常批次隔离与领域汇总自动排除并注明、复核撤销隔离须附理由且入账恢复汇总；新增 bench-batch-quarantine-evidence 故事证据载体（2 条可复跑场景判据 + acceptance.yaml + 规格增量）并在 product-blueprints/bench.yaml 登记 links.changes（version 5→6，status 保持 draft）；8 条隔离单测与 43 条相关 bench 单测、2 条新场景探针及既有 bench 探针、蓝图/声明/openspec 校验全部通过。",
+    "changes": [
+      {
+        "area": "lib/bench-batch-quarantine.js",
+        "description": "新增批次隔离纯规则与领域汇总：quarantineBatch 标记隔离必须附非空理由（缺理由 REASON_REQUIRED、重复隔离 ALREADY_QUARANTINED），事件追加到 append-only 账本；revokeBatchQuarantine 复核撤销隔离必须附非空复核理由（缺理由 REASON_REQUIRED、非隔离批次 NOT_QUARANTINED），保留原 quarantine 事件并记 review_of_seq；summarizeBenchDomains 计算 legal/gov/ontology 三域汇总时自动排除隔离批次，输出 excluded_count / excluded_batch_ids / quarantined 明细（含批次本体与理由）/ note 与 annotations，撤销后汇总恢复含该批并在 reinstated 与 note 中保留原隔离理由与撤销记录；未归属行与未匹配账本单独可见，不混入域数字。"
+      },
+      {
+        "area": "lib/bench-quarantine-store.js",
+        "description": "新增隔离账本落盘层：BENCH_QUARANTINE_LEDGER 显式路径优先，缺省 ~/.facet/bench-batch-quarantine.json；读取缺失文件为空账本、损坏或无效账本 fail-closed 抛错不静默重置；写入采用同目录临时文件 + rename 原子替换；提供 markBatchQuarantinedInStore / revokeBatchQuarantineInStore / getBatchQuarantineStatus / listStoredQuarantineStates / summarizeDomainsFromStore，使隔离批次与理由、撤销记录跨调用可查。"
+      },
+      {
+        "area": "lib/bench-pipeline-client.js",
+        "description": "新增 summarizePipelineDomains：一次拉取 pipeline_list 后按落盘隔离账本计算三域领域汇总（自动排除隔离批次并注明），不写入账本；ledgerPath / env 可覆盖账本路径。"
+      },
+      {
+        "area": "server/bench-ops-mcp.js + mcp.example.json",
+        "description": "bench-ops MCP 新增 4 个工具及处理函数：bench_batch_quarantine（附理由隔离并落盘）、bench_batch_quarantine_revoke（复核撤销需附理由、记录历史并恢复汇总）、bench_batch_quarantine_list（账本/单批状态与事件可查）、bench_domain_summary（读 pipeline_list + 落盘账本输出领域汇总，只读）；mcp.example.json 的 bench-ops 行显式转发 BENCH_QUARANTINE_LEDGER 并同步工具说明。"
+      },
+      {
+        "area": "test/bench-batch-quarantine.test.mjs",
+        "description": "新增 8 条测试覆盖 acc-bench-q-1 / acc-bench-q-2：隔离后 legal 域汇总数字（batch_count 3→2、n_passed 11→1、n_criteria 14→4、pass_rate 0.785714→0.25、mean_score_ratio 0.5→0.25）与排除明细/理由可查；复核撤销后账本保留 quarantine+revoke、汇总恢复基线且 note 注明撤销；缺理由拒绝、重复隔离/撤销拒绝、未归属行与未匹配账本可见、账本损坏 fail-closed、store 跨调用持久化与 MCP 工具面端到端（隔离→汇总排除→撤销→汇总恢复）。"
+      },
+      {
+        "area": "scripts/test-bench-stories.mjs + openspec/changes/bench-batch-quarantine-evidence/*",
+        "description": "新增 us-bench-batch-quarantine.acc-bench-q-1 与 acc-bench-q-2 两条可复跑场景判据（直接调用真实隔离规则 + 真实临时目录落盘账本）；新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml 以 command-succeeds 绑定两条场景、tasks.md、specs/bench-batch-quarantine-evidence/spec.md），proposal frontmatter stories 声明 us-bench-batch-quarantine。"
+      },
+      {
+        "area": "product-blueprints/bench.yaml",
+        "description": "为 us-bench-batch-quarantine 登记 links.changes: [bench-batch-quarantine-evidence]，blueprint version 5→6、updated 2026-12-29，并追加 history v6 记录本次收口；故事正文、两条验收场景与 status: draft 保持不变（不手改 verified，由 Tide gate/verdict 按场景证据判定）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-quarantine --scenario acc-bench-q-1",
+        "result": "pass us-bench-batch-quarantine.acc-bench-q-1: 离群批次 #16 附理由隔离后，legal 域汇总批次数 3→2、通过率 0.785714→0.25，排除明细与汇总 note 保留批次本体和理由（落盘账本可查）；其他域不受影响（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-quarantine --scenario acc-bench-q-2",
+        "result": "pass us-bench-batch-quarantine.acc-bench-q-2: 复核撤销隔离需附理由（缺理由拒绝且状态不变），撤销事件入账（账本 2 条事件：quarantine→revoke），legal 域汇总通过率恢复 0.785714 且 note 注明恢复与原隔离理由（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-quarantine.test.mjs",
+        "result": "tests 8 / suites 0 / pass 8 / fail 0 / cancelled 0 / skipped 0（exit 0，约 490ms）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-quarantine.test.mjs test/bench-batch-list.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs test/bench-pipeline-client.test.mjs",
+        "result": "tests 43 / suites 0 / pass 43 / fail 0 / cancelled 0 / skipped 0（exit 0，约 365ms）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-ops-client.mjs",
+        "result": "tests 43 / suites 0 / pass 43 / fail 0 / cancelled 0 / skipped 0（exit 0，约 30ms，含 mcp.example.json bench-ops 行 envRefs 断言）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-1 && node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-2 && node scripts/test-bench-stories.mjs --story us-bench-same-address --scenario acc-bench-addr-1 && node scripts/test-bench-stories.mjs --story us-bench-same-address --scenario acc-bench-addr-2 && node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-1 && node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-2",
+        "result": "既有 6 条 bench 场景判据均输出 pass（exit 0）：zhiyantai 在册/Authorization、入口同址、public_ok=false、批次口径两场景均保持通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-quarantine-evidence",
+        "result": "bench-batch-quarantine-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "product-blueprints/bench.yaml: OK — 10 story(ies), version 6；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-quarantine-evidence --strict",
+        "result": "Change 'bench-batch-quarantine-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/bench-batch-quarantine.js lib/bench-quarantine-store.js lib/bench-pipeline-client.js server/bench-ops-mcp.js scripts/test-bench-stories.mjs test/bench-batch-quarantine.test.mjs mcp.example.json && node --check lib/bench-batch-quarantine.js && node --check lib/bench-quarantine-store.js && node --check lib/bench-pipeline-client.js && node --check server/bench-ops-mcp.js && node --check scripts/test-bench-stories.mjs && node --check test/bench-batch-quarantine.test.mjs && git diff --check",
+        "result": "Checked 7 files in 74ms. No fixes applied.（biome exit 0）；各 JS node --check exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ... runStoryGapScan({ repoRoot, changeIds: [\"bench-batch-quarantine-evidence\"] })'",
+        "result": "{\"claimed\":true,\"quarantine_gap_count\":0,\"gaps_total\":350}：change proposal frontmatter stories 已被缺口扫描识别为认领，us-bench-batch-quarantine 不在 gaps 中",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "本工作树未随仓安装 node_modules：为真实执行依赖 @modelcontextprotocol/sdk 的测试/MCP 路径，临时将 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略 node_modules，验证后已移除软链），不改变仓库文件。",
+      "隔离账本默认落盘于用户目录 ~/.facet/bench-batch-quarantine.json（可由 BENCH_QUARANTINE_LEDGER 覆盖）；多节点/多部署共享同一账本需要把该路径指向共享存储，当前实现是单机文件账本。",
+      "探针与单测使用 pipeline_list 行形状夹具 + 真实临时落盘账本，不联网调用真实知验台 MCP；上游真实 pipeline_list 字段变化时需复核 batch id/domain 匹配口径。",
+      "本次探针仅覆盖 acc-bench-q-1 / q-2 主线；账本损坏 fail-closed、未归属行、未匹配账本与 MCP 工具错误分支由 test/bench-batch-quarantine.test.mjs 覆盖。"
+    ],
+    "followUps": [
+      "归档 bench-batch-quarantine-evidence 时按流程把 specs/bench-batch-quarantine-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-bench-q-1/acc-bench-q-2 的场景证据结算 us-bench-batch-quarantine 的故事状态，不手工改蓝图状态。",
+      "多副本部署若要共享隔离账本，后续可评估把 BENCH_QUARANTINE_LEDGER 指向共享卷或对象存储并在 store 层做并发锁。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-batch-quarantine-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/bench-batch-quarantine-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-batch-quarantine-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/bench-batch-quarantine-evidence/specs/bench-batch-quarantine-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "batch-quarantine-lib",
+      "path": "../../../../../lib/bench-batch-quarantine.js"
+    },
+    {
+      "id": "quarantine-store-lib",
+      "path": "../../../../../lib/bench-quarantine-store.js"
+    },
+    {
+      "id": "pipeline-client-lib",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "quarantine-test",
+      "path": "../../../../../test/bench-batch-quarantine.test.mjs"
+    },
+    {
+      "id": "mcp-example",
+      "path": "../../../../../mcp.example.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-074 收口：补全 blocks 与 refs（批次隔离/领域汇总实现、bench-batch-quarantine-evidence 证据载体、bench.yaml links.changes 登记与真实测试/探针结果），status 置 review"
+    }
+  ]
+}

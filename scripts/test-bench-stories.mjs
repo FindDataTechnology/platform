@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
-// bench 故事场景判据（openspec: bench-story-evidence / bench-batch-provenance-evidence）。
+// bench 故事场景判据（openspec: bench-story-evidence / bench-batch-provenance-evidence /
+// bench-batch-quarantine-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 zhiyantai
 // + lib/bench-batch-provenance.js / lib/bench-batch-list.js / lib/bench-batch-compare.js
-// 的真实执行（us-bench-batch-provenance 两场景）。
+// + lib/bench-batch-quarantine.js / lib/bench-quarantine-store.js 的真实执行
+// （us-bench-batch-provenance 两场景、us-bench-batch-quarantine 两场景）。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareBatches } from "../lib/bench-batch-compare.js";
@@ -14,6 +17,16 @@ import {
   PROVENANCE_CHANGED_WARNING,
   PROVENANCE_FIELDS,
 } from "../lib/bench-batch-provenance.js";
+import {
+  quarantineBatch,
+  summarizeBenchDomains,
+} from "../lib/bench-batch-quarantine.js";
+import {
+  getBatchQuarantineStatus,
+  markBatchQuarantinedInStore,
+  revokeBatchQuarantineInStore,
+  summarizeDomainsFromStore,
+} from "../lib/bench-quarantine-store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => {
@@ -80,6 +93,82 @@ const PV_RIGHT_CRITERIA = [
   { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "FAIL" },
   { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "FAIL" },
 ];
+
+// ── us-bench-batch-quarantine：异常批次可隔离，不污染领域统计 ────────────────
+// 夹具：legal 三批（#16 满分 10/10 明显离群、#14 0/2、#11 1/2）+ gov 一批 +
+// data-ontology 与 ontology 各一批；批次行形状同 pipeline_list 行。
+const QB_REASON = "rubric 配错：contract_sale_v2 把主体判据配成满分项，批次 16 明显离群";
+const QB_REVIEW_REASON = "复核：样例集已换回正确版本，原批次可重新计入";
+function qbRows() {
+  return [
+    {
+      id: 16,
+      contract_type: "sale",
+      rubric_name: "contract_sale_v2",
+      score: 10,
+      max_score: 10,
+      n_passed: 10,
+      n_criteria: 10,
+      domain: "legal",
+      created_at: "2026-12-23T08:00:00Z",
+    },
+    {
+      id: 14,
+      contract_type: "sale",
+      rubric_name: "contract_sale_v2",
+      score: 0,
+      max_score: 2,
+      n_passed: 0,
+      n_criteria: 2,
+      domain: "legal",
+      created_at: "2026-12-22T08:00:00Z",
+    },
+    {
+      id: 11,
+      contract_type: "sale",
+      rubric_name: "contract_sale_v2",
+      score: 1,
+      max_score: 2,
+      n_passed: 1,
+      n_criteria: 2,
+      domain: "legal",
+      created_at: "2026-12-20T08:00:00Z",
+    },
+    {
+      id: 12,
+      contract_type: "gov-doc",
+      rubric_name: "gov_doc_v1",
+      score: 4,
+      max_score: 5,
+      n_passed: 4,
+      n_criteria: 5,
+      domain: "gov",
+      created_at: "2026-12-21T08:00:00Z",
+    },
+    {
+      id: 13,
+      contract_type: "ontology",
+      rubric_name: "ontology_v1",
+      score: 3,
+      max_score: 3,
+      n_passed: 3,
+      n_criteria: 3,
+      domain: "data-ontology",
+      created_at: "2026-12-19T08:00:00Z",
+    },
+    {
+      id: 15,
+      contract_type: "ontology",
+      rubric_name: "ontology_v2",
+      score: 2,
+      max_score: 2,
+      n_passed: 2,
+      n_criteria: 2,
+      domain: "ontology",
+      created_at: "2026-12-18T08:00:00Z",
+    },
+  ];
+}
 
 const CHECKS = {
   "us-bench-mcp-batch.acc-bench-mcp-1": () => {
@@ -191,6 +280,150 @@ const CHECKS = {
     expectEq(modelChanged.requires_confirmation, true, "model_version 变化也要求确认");
     expectEq(modelChanged.unit_changes, null, "model_version 变化未确认不出差异数");
     return `指纹不同批次直接对比前置「口径已变」+ requires_confirmation=true 且差异数 withheld（unit_changes/delta/分桶 delta 均 null）；显式确认后释放差异数且提示保留；model_version 单变同样过门`;
+  },
+  "us-bench-batch-quarantine.acc-bench-q-1": () => {
+    const rows = qbRows();
+    const baseline = summarizeBenchDomains(rows, []);
+    expectEq(baseline.domains.legal.batch_count, 3, "隔离前该域批次数");
+    expectEq(baseline.domains.legal.pass_rate, 0.785714, "隔离前该域通过率");
+    expectEq(baseline.domains.legal.mean_score_ratio, 0.5, "隔离前该域均分率");
+
+    // 隔离必须附理由：缺理由直接拒绝。
+    let reasonRefused = false;
+    try {
+      quarantineBatch([], { batchId: 16 });
+    } catch (err) {
+      reasonRefused = err.code === "REASON_REQUIRED";
+    }
+    if (!reasonRefused) fail("隔离缺理由未被拒（隔离必须附理由）");
+
+    const dir = mkdtempSync(path.join(os.tmpdir(), "bench-quarantine-probe-"));
+    try {
+      const opts = { path: path.join(dir, "bench-batch-quarantine.json") };
+      const marked = markBatchQuarantinedInStore(
+        {
+          batchId: 16,
+          domain: "legal",
+          reason: QB_REASON,
+          actor: "eval-lead",
+          at: "2026-12-29T08:00:00Z",
+        },
+        opts,
+      );
+      expectEq(marked.event.action, "quarantine", "隔离事件");
+      expectEq(marked.status.status, "quarantined", "隔离状态");
+      expectEq(marked.status.quarantine_reason, QB_REASON, "隔离理由");
+
+      // 批次本身与隔离理由跨调用可查（从落盘账本重新读取）。
+      const stored = getBatchQuarantineStatus(16, opts);
+      expectEq(stored.quarantined, true, "落盘后可查隔离状态");
+      expectEq(stored.quarantine_reason, QB_REASON, "落盘后可查隔离理由");
+
+      const after = summarizeDomainsFromStore(rows, opts);
+      expectEq(after.schema, "bench-domain-summary/v1", "领域汇总 schema");
+      expectEq(after.domains.legal.batch_count, 2, "隔离后该域汇总批次数不再含离群批");
+      expectEq(after.domains.legal.n_passed, 1, "隔离后该域汇总通过数");
+      expectEq(after.domains.legal.n_criteria, 4, "隔离后该域汇总判据数");
+      expectEq(after.domains.legal.pass_rate, 0.25, "隔离后该域汇总通过率");
+      expectEq(after.domains.legal.mean_score_ratio, 0.25, "隔离后该域汇总均分率");
+      expectEq(after.domains.legal.excluded_count, 1, "该域排除批次数");
+      expectEq(after.domains.legal.excluded_batch_ids, [16], "该域排除批次 id");
+      expectEq(after.domains.legal.quarantined[0]?.batch?.id, 16, "排除明细保留批次本体");
+      expectEq(after.domains.legal.quarantined[0]?.batch?.score, 10, "排除明细保留原始得分");
+      expectEq(after.domains.legal.quarantined[0]?.reason, QB_REASON, "排除明细保留隔离理由");
+      const note = String(after.domains.legal.note ?? "");
+      if (!note.includes("已排除隔离批次 #16")) fail(`隔离汇总未注明排除批次：note=${JSON.stringify(note)}`);
+      if (!note.includes(QB_REASON)) fail(`隔离汇总未注明隔离理由：note=${JSON.stringify(note)}`);
+      expectEq(after.domains.gov, baseline.domains.gov, "其他域不受隔离影响");
+      expectEq(after.totals.excluded_count, 1, "总排除批次数");
+      expectEq(after.quarantine.active_count, 1, "隔离账本活跃数");
+      return `离群批次 #16 附理由隔离后，legal 域汇总批次数 3→2、通过率 0.785714→0.25，排除明细与汇总 note 保留批次本体和理由（落盘账本可查）；其他域不受影响`;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-bench-batch-quarantine.acc-bench-q-2": () => {
+    const rows = qbRows();
+    const baseline = summarizeBenchDomains(rows, []);
+    const dir = mkdtempSync(path.join(os.tmpdir(), "bench-quarantine-revoke-probe-"));
+    try {
+      const opts = { path: path.join(dir, "bench-batch-quarantine.json") };
+      markBatchQuarantinedInStore(
+        {
+          batchId: 16,
+          domain: "legal",
+          reason: QB_REASON,
+          actor: "eval-lead",
+          at: "2026-12-29T08:00:00Z",
+        },
+        opts,
+      );
+      expectEq(
+        summarizeDomainsFromStore(rows, opts).domains.legal.excluded_count,
+        1,
+        "撤销前该域汇总排除该批",
+      );
+
+      // 撤销非静默：缺复核理由必须拒绝，且账本状态不变。
+      let revokeRefused = false;
+      try {
+        revokeBatchQuarantineInStore({ batchId: 16 }, opts);
+      } catch (err) {
+        revokeRefused = err.code === "REASON_REQUIRED";
+      }
+      if (!revokeRefused) fail("撤销隔离缺理由未被拒（撤销必须非静默）");
+      expectEq(getBatchQuarantineStatus(16, opts).status, "quarantined", "缺理由撤销被拒后仍隔离");
+
+      const revoked = revokeBatchQuarantineInStore(
+        {
+          batchId: 16,
+          reason: QB_REVIEW_REASON,
+          actor: "reviewer",
+          at: "2026-12-29T09:00:00Z",
+        },
+        opts,
+      );
+      expectEq(revoked.event.action, "revoke", "撤销事件");
+      expectEq(revoked.status.status, "reinstated", "撤销后状态");
+      expectEq(revoked.ledger.events.length, 2, "账本保留原隔离+撤销两条事件");
+      expectEq(
+        revoked.status.events.map((ev) => ev.action),
+        ["quarantine", "revoke"],
+        "账本事件序列",
+      );
+      expectEq(revoked.status.quarantine_reason, QB_REASON, "原隔离理由保留");
+      expectEq(revoked.status.revocation_reason, QB_REVIEW_REASON, "撤销理由入账");
+
+      const stored = getBatchQuarantineStatus(16, opts);
+      expectEq(stored.quarantined, false, "落盘后可查已撤销");
+      expectEq(stored.quarantine_reason, QB_REASON, "落盘后保留原隔离理由");
+      expectEq(stored.revocation_reason, QB_REVIEW_REASON, "落盘后可查撤销理由");
+
+      const restored = summarizeDomainsFromStore(rows, opts);
+      expectEq(restored.domains.legal.batch_count, baseline.domains.legal.batch_count, "汇总批次数恢复含该批");
+      expectEq(restored.domains.legal.pass_rate, baseline.domains.legal.pass_rate, "汇总通过率恢复");
+      expectEq(restored.domains.legal.excluded_count, 0, "不再排除该批");
+      expectEq(restored.domains.legal.included_batch_ids, [16, 14, 11], "汇总恢复含该批 id");
+      expectEq(restored.domains.legal.reinstated[0]?.batch?.id, 16, "恢复明细保留原批");
+      expectEq(
+        restored.domains.legal.reinstated[0]?.revocation_reason,
+        QB_REVIEW_REASON,
+        "恢复明细含撤销理由",
+      );
+      const note = String(restored.domains.legal.note ?? "");
+      if (!note.includes("已恢复经复核撤销隔离的批次 #16")) {
+        fail(`撤销后汇总未注明恢复批次：note=${JSON.stringify(note)}`);
+      }
+      if (!note.includes(QB_REVIEW_REASON)) {
+        fail(`撤销后汇总未注明撤销理由：note=${JSON.stringify(note)}`);
+      }
+      expectEq(restored.quarantine.active_count, 0, "撤销后活跃隔离数");
+      expectEq(restored.quarantine.reinstated_count, 1, "撤销后恢复批次数");
+      expectEq(restored.quarantine.event_count, 2, "撤销非静默：账本保留两条事件");
+      return `复核撤销隔离需附理由（缺理由拒绝且状态不变），撤销事件入账（账本 2 条事件：quarantine→revoke），legal 域汇总通过率恢复 0.785714 且 note 注明恢复与原隔离理由`;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
