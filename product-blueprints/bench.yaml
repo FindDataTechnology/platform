@@ -71,7 +71,7 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-29
 
 vision: >-
@@ -299,6 +299,8 @@ user_stories:
     i_want: 把一个批次的逐条判定与总判定导出成机读文件
     so_that: 结论进 CI 门与报告，不靠截图
     status: draft
+    links:
+      changes: [bench-verdict-export-evidence]
     roles: [r-eval-team, r-steward]
     domains: [bench]
     acceptance:
@@ -312,6 +314,15 @@ user_stories:
         then: 隔离条目单独成节并注明原因，不混入通过率分母
 
 history:
+  - version: 8
+    date: 2026-12-29
+    note: >-
+      us-bench-verdict-export 挂 bench-verdict-export-evidence：2 条场景判据
+      （已完成批次导出 bench-verdict-export/v1 含逐条判定与由逐条聚合的总判定，
+      总判定随逐条聚合规则且落盘可读回；含隔离条目的批次把隔离条目单列
+      quarantined 节并注明原因、不进 items 与通过率分母，缺原因拒绝导出）；
+      蓝图登记 links.changes，故事 status 保持 draft（verified 由 Tide gate/verdict
+      按场景证据判定）。
   - version: 7
     date: 2026-12-29
     note: >-

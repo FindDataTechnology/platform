@@ -1,0 +1,478 @@
+{
+  "schema": "investment-alert-delivery-log-receipt/1",
+  "receipt_date": "2026-12-29",
+  "story": "us-inv-alert-delivery-log",
+  "transport": "loopback-http",
+  "routes_prefix": "/api/investment-research",
+  "storage": {
+    "kind": "json-file",
+    "schema": "alert-delivery-log/1",
+    "alerts": 3,
+    "entries": 4
+  },
+  "fixture": {
+    "subscription_id": "sub-delivery-story",
+    "alerts": [
+      {
+        "alertId": "alt:delivery-story-1",
+        "subscriptionId": "sub-delivery-story",
+        "series": "000001_close",
+        "source": "astock",
+        "title": "000001_close 跌破 10 日线",
+        "triggeredAt": "2026-12-28T22:00:00.000Z",
+        "channels": [
+          "webhook"
+        ]
+      },
+      {
+        "alertId": "alt:delivery-story-2",
+        "subscriptionId": "sub-delivery-story",
+        "series": "000300_close",
+        "source": "astock",
+        "title": "000300_close 突破 20 日线",
+        "triggeredAt": "2026-12-28T22:05:00.000Z",
+        "channels": [
+          "webhook"
+        ]
+      }
+    ],
+    "retry_alert": {
+      "alertId": "alt:delivery-story-retry",
+      "subscriptionId": "sub-delivery-story",
+      "series": "000300_close",
+      "source": "astock",
+      "title": "000300_close 回撤超 3%",
+      "triggeredAt": "2026-12-28T22:10:00.000Z",
+      "channels": [
+        "webhook"
+      ]
+    }
+  },
+  "acc_1": {
+    "triggers": [
+      {
+        "request": {
+          "alertId": "alt:delivery-story-1",
+          "subscriptionId": "sub-delivery-story",
+          "series": "000001_close",
+          "source": "astock",
+          "title": "000001_close 跌破 10 日线",
+          "triggeredAt": "2026-12-28T22:00:00.000Z",
+          "channels": [
+            "webhook"
+          ]
+        },
+        "http_status": 201,
+        "body": {
+          "ok": true,
+          "schema": "alert-delivery-log/1",
+          "created": true,
+          "alert": {
+            "alertId": "alt:delivery-story-1",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000001_close",
+            "source": "astock",
+            "title": "000001_close 跌破 10 日线",
+            "summary": "",
+            "recipient": null,
+            "channels": [
+              "webhook"
+            ],
+            "triggeredAt": "2026-12-28T22:00:00.000Z",
+            "recordedAt": "2026-12-28T22:46:41.731Z",
+            "payload": null,
+            "metadata": null
+          },
+          "entries": [
+            {
+              "schema": "alert-delivery-receipt/1",
+              "deliveryId": "adl:8a6d6efc98782b8e14aebf87",
+              "alertId": "alt:delivery-story-1",
+              "subscriptionId": "sub-delivery-story",
+              "series": "000001_close",
+              "channel": "webhook",
+              "kind": "initial",
+              "attempt": 1,
+              "redeliveryOf": null,
+              "triggeredAt": "2026-12-28T22:00:00.000Z",
+              "dispatchedAt": "2026-12-28T22:46:41.739Z",
+              "deliveredAt": "2026-12-28T22:46:41.739Z",
+              "status": "delivered",
+              "receipt": {
+                "status": "delivered",
+                "code": null,
+                "reason": null,
+                "retryable": null,
+                "messageId": "alt:delivery-story-1",
+                "latencyMs": 6
+              },
+              "failureReason": null
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "alertId": "alt:delivery-story-2",
+          "subscriptionId": "sub-delivery-story",
+          "series": "000300_close",
+          "source": "astock",
+          "title": "000300_close 突破 20 日线",
+          "triggeredAt": "2026-12-28T22:05:00.000Z",
+          "channels": [
+            "webhook"
+          ]
+        },
+        "http_status": 201,
+        "body": {
+          "ok": true,
+          "schema": "alert-delivery-log/1",
+          "created": true,
+          "alert": {
+            "alertId": "alt:delivery-story-2",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "source": "astock",
+            "title": "000300_close 突破 20 日线",
+            "summary": "",
+            "recipient": null,
+            "channels": [
+              "webhook"
+            ],
+            "triggeredAt": "2026-12-28T22:05:00.000Z",
+            "recordedAt": "2026-12-28T22:46:41.746Z",
+            "payload": null,
+            "metadata": null
+          },
+          "entries": [
+            {
+              "schema": "alert-delivery-receipt/1",
+              "deliveryId": "adl:4c82b98b963f5119abf31dc1",
+              "alertId": "alt:delivery-story-2",
+              "subscriptionId": "sub-delivery-story",
+              "series": "000300_close",
+              "channel": "webhook",
+              "kind": "initial",
+              "attempt": 1,
+              "redeliveryOf": null,
+              "triggeredAt": "2026-12-28T22:05:00.000Z",
+              "dispatchedAt": "2026-12-28T22:46:41.748Z",
+              "deliveredAt": "2026-12-28T22:46:41.748Z",
+              "status": "delivered",
+              "receipt": {
+                "status": "delivered",
+                "code": null,
+                "reason": null,
+                "retryable": null,
+                "messageId": "alt:delivery-story-2",
+                "latencyMs": 2
+              },
+              "failureReason": null
+            }
+          ]
+        }
+      }
+    ],
+    "webhook_received": 2,
+    "webhook_ids": [
+      "alt:delivery-story-1",
+      "alt:delivery-story-2"
+    ],
+    "delivery_log": {
+      "request": {
+        "subscriptionId": "sub-delivery-story"
+      },
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "schema": "alert-delivery-log/1",
+        "generatedAt": "2026-12-28T22:46:41.751Z",
+        "entries": [
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:8a6d6efc98782b8e14aebf87",
+            "alertId": "alt:delivery-story-1",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000001_close",
+            "channel": "webhook",
+            "kind": "initial",
+            "attempt": 1,
+            "redeliveryOf": null,
+            "triggeredAt": "2026-12-28T22:00:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.739Z",
+            "deliveredAt": "2026-12-28T22:46:41.739Z",
+            "status": "delivered",
+            "receipt": {
+              "status": "delivered",
+              "code": null,
+              "reason": null,
+              "retryable": null,
+              "messageId": "alt:delivery-story-1",
+              "latencyMs": 6
+            },
+            "failureReason": null
+          },
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:4c82b98b963f5119abf31dc1",
+            "alertId": "alt:delivery-story-2",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "channel": "webhook",
+            "kind": "initial",
+            "attempt": 1,
+            "redeliveryOf": null,
+            "triggeredAt": "2026-12-28T22:05:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.748Z",
+            "deliveredAt": "2026-12-28T22:46:41.748Z",
+            "status": "delivered",
+            "receipt": {
+              "status": "delivered",
+              "code": null,
+              "reason": null,
+              "retryable": null,
+              "messageId": "alt:delivery-story-2",
+              "latencyMs": 2
+            },
+            "failureReason": null
+          }
+        ],
+        "truncated": false
+      }
+    }
+  },
+  "acc_2": {
+    "unreachable": {
+      "target_port": 57293,
+      "note": "127.0.0.1 该端口无监听（渠道不可达）"
+    },
+    "failed_trigger": {
+      "request": {
+        "alertId": "alt:delivery-story-retry",
+        "subscriptionId": "sub-delivery-story",
+        "series": "000300_close",
+        "source": "astock",
+        "title": "000300_close 回撤超 3%",
+        "triggeredAt": "2026-12-28T22:10:00.000Z",
+        "channels": [
+          "webhook"
+        ]
+      },
+      "http_status": 201,
+      "body": {
+        "ok": true,
+        "schema": "alert-delivery-log/1",
+        "created": true,
+        "alert": {
+          "alertId": "alt:delivery-story-retry",
+          "subscriptionId": "sub-delivery-story",
+          "series": "000300_close",
+          "source": "astock",
+          "title": "000300_close 回撤超 3%",
+          "summary": "",
+          "recipient": null,
+          "channels": [
+            "webhook"
+          ],
+          "triggeredAt": "2026-12-28T22:10:00.000Z",
+          "recordedAt": "2026-12-28T22:46:41.753Z",
+          "payload": null,
+          "metadata": null
+        },
+        "entries": [
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:a21113db86626ad49f9bc13c",
+            "alertId": "alt:delivery-story-retry",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "channel": "webhook",
+            "kind": "initial",
+            "attempt": 1,
+            "redeliveryOf": null,
+            "triggeredAt": "2026-12-28T22:10:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.756Z",
+            "deliveredAt": null,
+            "status": "failed",
+            "receipt": {
+              "status": "failed",
+              "code": "network_error",
+              "reason": "fetch failed (ECONNREFUSED)",
+              "retryable": true,
+              "messageId": "alt:delivery-story-retry",
+              "latencyMs": 2
+            },
+            "failureReason": "network_error: fetch failed (ECONNREFUSED)"
+          }
+        ]
+      }
+    },
+    "failed_log": {
+      "request": {
+        "alertId": "alt:delivery-story-retry"
+      },
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "schema": "alert-delivery-log/1",
+        "generatedAt": "2026-12-28T22:46:41.758Z",
+        "entries": [
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:a21113db86626ad49f9bc13c",
+            "alertId": "alt:delivery-story-retry",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "channel": "webhook",
+            "kind": "initial",
+            "attempt": 1,
+            "redeliveryOf": null,
+            "triggeredAt": "2026-12-28T22:10:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.756Z",
+            "deliveredAt": null,
+            "status": "failed",
+            "receipt": {
+              "status": "failed",
+              "code": "network_error",
+              "reason": "fetch failed (ECONNREFUSED)",
+              "retryable": true,
+              "messageId": "alt:delivery-story-retry",
+              "latencyMs": 2
+            },
+            "failureReason": "network_error: fetch failed (ECONNREFUSED)"
+          }
+        ],
+        "truncated": false
+      }
+    },
+    "recovery": {
+      "sink_started_on_port": 57293
+    },
+    "retry": {
+      "request": {
+        "alertId": "alt:delivery-story-retry",
+        "channel": "webhook"
+      },
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "schema": "alert-delivery-log/1",
+        "alert": {
+          "alertId": "alt:delivery-story-retry",
+          "subscriptionId": "sub-delivery-story",
+          "series": "000300_close",
+          "source": "astock",
+          "title": "000300_close 回撤超 3%",
+          "summary": "",
+          "recipient": null,
+          "channels": [
+            "webhook"
+          ],
+          "triggeredAt": "2026-12-28T22:10:00.000Z",
+          "recordedAt": "2026-12-28T22:46:41.753Z",
+          "payload": null,
+          "metadata": null
+        },
+        "entries": [
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:ad4b8a6ab75b84b308182fa5",
+            "alertId": "alt:delivery-story-retry",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "channel": "webhook",
+            "kind": "redelivery",
+            "attempt": 2,
+            "redeliveryOf": "adl:a21113db86626ad49f9bc13c",
+            "triggeredAt": "2026-12-28T22:10:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.765Z",
+            "deliveredAt": "2026-12-28T22:46:41.765Z",
+            "status": "delivered",
+            "receipt": {
+              "status": "delivered",
+              "code": null,
+              "reason": null,
+              "retryable": null,
+              "messageId": "alt:delivery-story-retry",
+              "latencyMs": 4
+            },
+            "failureReason": null
+          }
+        ]
+      }
+    },
+    "redelivery_webhook_received": 1,
+    "final_log": {
+      "request": {
+        "alertId": "alt:delivery-story-retry"
+      },
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "schema": "alert-delivery-log/1",
+        "generatedAt": "2026-12-28T22:46:41.770Z",
+        "entries": [
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:a21113db86626ad49f9bc13c",
+            "alertId": "alt:delivery-story-retry",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "channel": "webhook",
+            "kind": "initial",
+            "attempt": 1,
+            "redeliveryOf": null,
+            "triggeredAt": "2026-12-28T22:10:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.756Z",
+            "deliveredAt": null,
+            "status": "failed",
+            "receipt": {
+              "status": "failed",
+              "code": "network_error",
+              "reason": "fetch failed (ECONNREFUSED)",
+              "retryable": true,
+              "messageId": "alt:delivery-story-retry",
+              "latencyMs": 2
+            },
+            "failureReason": "network_error: fetch failed (ECONNREFUSED)"
+          },
+          {
+            "schema": "alert-delivery-receipt/1",
+            "deliveryId": "adl:ad4b8a6ab75b84b308182fa5",
+            "alertId": "alt:delivery-story-retry",
+            "subscriptionId": "sub-delivery-story",
+            "series": "000300_close",
+            "channel": "webhook",
+            "kind": "redelivery",
+            "attempt": 2,
+            "redeliveryOf": "adl:a21113db86626ad49f9bc13c",
+            "triggeredAt": "2026-12-28T22:10:00.000Z",
+            "dispatchedAt": "2026-12-28T22:46:41.765Z",
+            "deliveredAt": "2026-12-28T22:46:41.765Z",
+            "status": "delivered",
+            "receipt": {
+              "status": "delivered",
+              "code": null,
+              "reason": null,
+              "retryable": null,
+              "messageId": "alt:delivery-story-retry",
+              "latencyMs": 4
+            },
+            "failureReason": null
+          }
+        ],
+        "truncated": false
+      }
+    },
+    "retry_again": {
+      "http_status": 409,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "NO_FAILED_DELIVERY",
+          "message": "告警 alt:delivery-story-retry 没有失败的投递可重试"
+        }
+      }
+    }
+  }
+}
