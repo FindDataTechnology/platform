@@ -1,0 +1,153 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-055-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change yizuo-story-proposal-inbox-evidence 收尾归档：tasks.md 6/6 已勾选，A1 场景探针、11 条 story-proposals 单测与声明/蓝图校验在归档前后复跑全绿；执行 openspec archive yizuo-story-proposal-inbox-evidence --yes 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/，并由 delta 同步生成主 spec openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md（+1 Requirement / 2 Scenario）；归档后 openspec validate（spec --strict）、A1 探针、单测与蓝图 strict 均通过，archive-hygiene offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-story-proposal-inbox-evidence/ → openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/",
+        "description": "执行 openspec archive yizuo-story-proposal-inbox-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/yizuo-story-proposal-inbox-evidence/spec.md 共 6 个文件整体移入归档目录（git 显示为删除 + 新增同名归档目录），活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec：新增 1 条 Requirement（S-story-proposal-inbox 的验收以真实提案箱读写与蓝图字节不变为证据源）与 2 条 Scenario（提案只落提案箱、未确认前蓝图文件不变；声明与蓝图双侧登记），Totals: + 1, ~ 0, - 0, → 0；与归档 delta 比对仅 `## Requirements` / `## ADDED Requirements` 标题、`## Purpose` 后空行与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-055-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、提案箱实现/单测/场景脚本/CLI 与蓝图，status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate yizuo-story-proposal-inbox-evidence --strict",
+        "result": "归档前：Change 'yizuo-story-proposal-inbox-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-story-proposal-inbox-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: yizuo-story-proposal-inbox-evidence: create；Applying changes to openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'yizuo-story-proposal-inbox-evidence' archived as '2026-12-29-yizuo-story-proposal-inbox-evidence'.；exit 0（proposal.md 输出非阻断 warning：Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-story-proposal-inbox-evidence --type spec --strict",
+        "result": "归档后输出 Specification 'yizuo-story-proposal-inbox-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story S-story-proposal-inbox --scenario A1",
+        "result": "归档前 exit 0：pass S-story-proposal-inbox.A1: 提案 sp_ae915940 只落提案箱（pending、蓝图字节不变），批准后才写入蓝图；归档后 exit 0：pass S-story-proposal-inbox.A1: 提案 sp_c863a66a 只落提案箱（pending、蓝图字节不变），批准后才写入蓝图",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-proposals.test.js",
+        "result": "归档前后各跑一次均 tests 11 / pass 11 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-story-proposal-inbox-evidence",
+        "result": "归档前：yizuo-story-proposal-inbox-evidence: 1 scenario declaration(s) valid（exit 0）；归档后：yizuo-story-proposal-inbox-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "归档前后均输出 product-blueprints/yizuo.yaml: OK — 14 story(ies), version 9；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 yizuo-story-proposal-inbox-evidence；剩余 17 个 offender（agent-rbac-*、bench-domain-units-*、sentiment-analysis-*、video-creation-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/specs/yizuo-story-proposal-inbox-evidence/spec.md",
+        "result": "仅 `## Requirements` vs `## ADDED Requirements` 标题、`## Purpose` 后空行与文末换行差异，Requirement / Scenario 正文逐字一致；diff exit 1（存在上述格式差异）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-055-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 17 个 offender）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 1 scenario declaration(s) valid。",
+      "归档时 openspec 对 proposal.md 的 Why 段超过 1000 字符给出非阻断 warning，历史文档按原样保留，不影响 spec 同步与校验。",
+      "故事 S-story-proposal-inbox 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence 留存一致，并确认 scripts/test-yizuo-stories.mjs 的 A1 探针在落地工作树可用。",
+      "后续 change 的 proposal.md Why 段建议控制在 1000 字符内，消除 openspec archive 的非阻断 warning。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/specs/yizuo-story-proposal-inbox-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../lib/story-proposals.test.js"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../lib/story-proposals.js"
+    },
+    {
+      "id": "blueprint-cli",
+      "path": "../../../../../scripts/tide-blueprint.mjs"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-055 收尾归档 change yizuo-story-proposal-inbox-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-yizuo-story-proposal-inbox-evidence 并同步生成主 spec openspec/specs/yizuo-story-proposal-inbox-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
