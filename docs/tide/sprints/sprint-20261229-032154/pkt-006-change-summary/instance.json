@@ -1,0 +1,181 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-batch-provenance-evidence 收尾归档：用 openspec archive 把活跃区 change 整体移入 openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/（5 个文件与 HEAD 原件字节一致迁移），并把规格增量（Purpose 与 3 条 Requirement，含 acc-bench-pv-1/2 两条场景）合并进主规格 openspec/specs/bench-batch-provenance-evidence/spec.md；归档前后复跑 acc-bench-pv-1/2 探针与 24 条相关单测全绿、声明/蓝图/主规格 strict 校验通过，故事 us-bench-batch-provenance 保持 draft 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-batch-provenance-evidence/ → openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/",
+        "description": "收尾归档：执行 openspec archive bench-batch-provenance-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/bench-batch-provenance-evidence/spec.md 共 5 个文件原样移入归档目录（逐一 diff 与 HEAD 字节一致），活跃区不再残留该 complete-but-open change（openspec list 中该 change 计数 0）。"
+      },
+      {
+        "area": "openspec/specs/bench-batch-provenance-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 Purpose 与 3 条 Requirement（已完成批次元信息含 model_version + prompt_fingerprint 且同指纹时差异归属被测对象；指纹或 model_version 不同时前置「口径已变」+ requires_confirmation 且未确认前差异数 withheld、显式确认后释放且提示保留；acceptance.yaml 声明与蓝图 links.changes 双侧登记）合并入主规格（totals: added 3, modified 0, removed 0, renamed 0）；归档后 openspec validate bench-batch-provenance-evidence --strict 输出 Specification is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-006-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、bench 蓝图、场景探针、相关实现与单测、校验与归档卫生脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-batch-provenance.acc-bench-pv-1: 批次元信息含 model_version+prompt_fingerprint（claude-sonnet-4-5-20250929 / 111111111111…）；同指纹两批 difference_source=subject，逐单元差异 2 项",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-provenance --scenario acc-bench-pv-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-batch-provenance.acc-bench-pv-2: 指纹不同批次直接对比前置「口径已变」+ requires_confirmation=true 且差异数 withheld（unit_changes/delta/分桶 delta 均 null）；显式确认后释放差异数且提示保留；model_version 单变同样过门",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-mcp-batch --scenario acc-bench-mcp-1 / acc-bench-mcp-2；--story us-bench-same-address --scenario acc-bench-addr-1 / acc-bench-addr-2",
+        "result": "既有 4 条 bench 场景判据均 exit 0：acc-bench-mcp-1 pass（知验台在册且 demo 含批次读取语句）、acc-bench-mcp-2 pass（声明 Authorization）、acc-bench-addr-1 pass（评测结果与应用入口同址且可用）、acc-bench-addr-2 pass（public_ok=false 如实记录，checked_at 2026-12-06）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-provenance.test.mjs test/bench-batch-compare.test.mjs test/bench-batch-list.test.mjs",
+        "result": "归档前后各跑一次均 exit 0：tests 24 / pass 24 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-provenance-evidence",
+        "result": "归档前：bench-batch-provenance-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 bench-batch-provenance-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与 HEAD 字节一致",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-provenance-evidence --strict；openspec validate --archived",
+        "result": "归档前：Change 'bench-batch-provenance-evidence' is valid（exit 0）；归档后主规格：Specification 'bench-batch-provenance-evidence' is valid（exit 0）；openspec validate --archived 输出 ✓ change/2026-12-29-bench-batch-provenance-evidence（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-batch-provenance-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-bench-batch-provenance-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/bench.yaml: OK — 10 story(ies), version 7；✔ strict 通过（version 7 为后续并行 change 追加后的当前版本）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-bench-batch-provenance）",
+        "result": "归档后：us-bench-batch-provenance draft changes(1): bench-batch-provenance-evidence:未判（故事仍识别该载体 change，status 保持 draft 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "逐一 diff 归档文件与 git show HEAD 原件；git diff --check",
+        "result": "5 个迁移文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/bench-batch-provenance-evidence/spec.md、tasks.md）均 identical（字节一致）；git diff --check exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（offender 列表中 bench-batch-provenance-evidence 命中 0）；该仓库级测试仍因并行工作包负责的其他活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender 均属并行工作包的活跃 change（如 bench-batch-quarantine-evidence、bench-domain-units-evidence 等），需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档文件字节一致性佐证。",
+      "上一轮 sprint-20261229-000715/pkt-059 的 change-summary instance.json 中 refs 仍指向归档前活跃区路径 openspec/changes/bench-batch-provenance-evidence/...（历史 sprint 交付物，本包未改写），如需保持 refs 可解析可在后续维护中更新。",
+      "归档 proposal.md / 主规格正文记录的蓝图版本仍是当时收口时的 version 5、蓝图检查输出写为 version 5；当前 product-blueprints/bench.yaml 已因并行 change 升至 version 7，归档文件本轮保持与 HEAD 字节一致未改写，links.changes 登记仍在且 strict 校验通过。",
+      "故事 us-bench-batch-provenance 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示「未判」）；本包保持 status=draft，未手改 verified。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 bench-batch-provenance-evidence 证据结算通过后，us-bench-batch-provenance 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行 bench 收尾包（bench-batch-quarantine-evidence、bench-domain-units-evidence 等）归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/specs/bench-batch-provenance-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/bench-batch-provenance-evidence/spec.md"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "bench-stories-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "bench-batch-provenance-impl",
+      "path": "../../../../../lib/bench-batch-provenance.js"
+    },
+    {
+      "id": "bench-batch-list-impl",
+      "path": "../../../../../lib/bench-batch-list.js"
+    },
+    {
+      "id": "bench-batch-compare-impl",
+      "path": "../../../../../lib/bench-batch-compare.js"
+    },
+    {
+      "id": "provenance-test",
+      "path": "../../../../../test/bench-batch-provenance.test.mjs"
+    },
+    {
+      "id": "compare-test",
+      "path": "../../../../../test/bench-batch-compare.test.mjs"
+    },
+    {
+      "id": "list-test",
+      "path": "../../../../../test/bench-batch-list.test.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 完成 bench-batch-provenance-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-bench-batch-provenance-evidence/，主规格 specs/bench-batch-provenance-evidence/spec.md 合并 3 条 Requirement；归档前后复跑 acc-bench-pv-1/2 场景探针、既有 4 条 bench 场景判据、24 条相关单测、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}
