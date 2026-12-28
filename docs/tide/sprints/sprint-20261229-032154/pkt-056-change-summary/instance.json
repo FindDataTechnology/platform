@@ -1,0 +1,165 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-056-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change zhiku-agent-draft-write-evidence 收尾归档：tasks.md 6/6 已勾选，A1/A2/A3 场景探针、--all 全量场景与 3 条 knowledge-agent-draft-write 单测在归档前后复跑全绿；执行 openspec archive zhiku-agent-draft-write-evidence --yes 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/，并首次由 delta 同步生成主 spec openspec/specs/zhiku-agent-draft-write-evidence/spec.md（+4 条 Requirement / 4 条 Scenario）；归档后 openspec validate、蓝图 strict、A1/A2/A3 探针与单测复跑均通过，archive-hygiene offender 列表已移除本 change，Goal Loop 扫描不再出现 us-zk-agent-draft-write 缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/zhiku-agent-draft-write-evidence/ → openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/",
+        "description": "执行 openspec archive zhiku-agent-draft-write-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/zhiku-agent-draft-write-evidence/spec.md 共 6 个文件整体移入归档目录（git 显示为活跃区删除 + 归档目录新增），活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/zhiku-agent-draft-write-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec：新增 4 条 Requirement（create_knowledge_page 草稿+来源写入未审核前检索不返回、同 sourceRef 幂等不产生重复页、缺/空白 sourceRef 拒绝并点名 source_ref、场景判据以可复跑探针执行为证据）与 4 条 Scenario（A1 / A2 / A3 / 声明与蓝图双侧登记），Totals: + 4, ~ 0, - 0, → 0；与归档 delta 比对仅 # 标题、## Purpose 后空行、## Requirements 与 ## ADDED Requirements 标题及文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-056-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、场景探针脚本、既有单测、实现 server/library-mcp.js 与蓝图 zhiku-knowledge.yaml；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate zhiku-agent-draft-write-evidence --strict",
+        "result": "归档前：Change 'zhiku-agent-draft-write-evidence' is valid，exit 0；归档后改用 --type spec：Specification 'zhiku-agent-draft-write-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive zhiku-agent-draft-write-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: zhiku-agent-draft-write-evidence: create；Applying changes to openspec/specs/zhiku-agent-draft-write-evidence/spec.md: + 4 added；Totals: + 4, ~ 0, - 0, → 0；Specs updated successfully.；Change 'zhiku-agent-draft-write-evidence' archived as '2026-12-29-zhiku-agent-draft-write-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A1",
+        "result": "归档前后各跑一次均 exit 0：✓ us-zk-agent-draft-write A1；create_knowledge_page 返回 id=notes/晨报-2026-12-28-日报（status=draft, trust=unverified），GET /api/knowledge/pages 列出该页且 status=draft、frontmatter.source_ref 一致，未审核前 REST 检索与 MCP search_library 均不返回，人工 verify 后 trust=human-reviewed 且可检索",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A2",
+        "result": "归档前后各跑一次均 exit 0：✓ us-zk-agent-draft-write A2；首次写入创建 id=notes/合同初稿-v1，同 sourceRef 再次写入返回同一 id 且 duplicate=true，页数只增 1、source_ref 匹配页唯一、标题/正文更新为 v2、status 保持 draft",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-zhiku-knowledge-stories.mjs --story us-zk-agent-draft-write --scenario A3",
+        "result": "归档前后各跑一次均 exit 0：✓ us-zk-agent-draft-write A3；缺 sourceRef 与空白 sourceRef 两次调用均 isError=true 且错误文本含 source_ref，调用前后 GET /api/knowledge/pages 页数不变（0），无无来源页落库",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-zhiku-knowledge-stories.mjs --all",
+        "result": "归档前 exit 0：✓ us-zk-review-publish: A1 + A2 passed；✓ us-zk-agent-draft-write: A1 + A2 + A3 passed（两条故事五条场景全部 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/knowledge-agent-draft-write.test.mjs",
+        "result": "归档前后各跑一次均 tests 3 / pass 3 / fail 0 / skipped 0（A1 草稿+来源+未审核不检索、A2 同 sourceRef 幂等、A3 缺 sourceRef 拒绝），exit 0（工作树未预装 node_modules，验证时临时软链主仓 /Users/chengsishi/finddata/paas/node_modules，已被 .gitignore 忽略、不纳入交付）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs zhiku-agent-draft-write-evidence",
+        "result": "归档前：zhiku-agent-draft-write-evidence: 3 scenario declaration(s) valid（exit 0）；归档后：zhiku-agent-draft-write-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/zhiku-knowledge.yaml",
+        "result": "归档前后均输出 product-blueprints/zhiku-knowledge.yaml: OK — 7 story(ies), version 6；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 zhiku-agent-draft-write-evidence；剩余 17 个 offender（agent-rbac-host-routes-catalog-evidence、bench-domain-units-evidence、sentiment-analysis-* 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"zhiku-knowledge\", scanChanges: true, limit: 100})'",
+        "result": "归档后 candidates_len 25，序列化结果包含 us-zk-agent-draft-write 的条目为 false — 链接的 change 已归档，Goal Loop 扫描不再产出 us-zk-agent-draft-write 缺口，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/zhiku-agent-draft-write-evidence/spec.md openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/specs/zhiku-agent-draft-write-evidence/spec.md",
+        "result": "仅 # 标题（Specification vs Delta for …）、## Purpose 后空行、## Requirements vs ## ADDED Requirements 标题与文末换行差异，4 条 Requirement / 4 条 Scenario 正文逐字一致；diff 以 exit 1 退出（存在预期文本差异，非校验失败）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-056-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change（17 个）报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 3 scenario declaration(s) valid。",
+      "故事 us-zk-agent-draft-write 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "当前工作树未预装 node_modules，单测与场景脚本在临时软链主仓 node_modules 后运行通过；换环境复跑前需先安装依赖（该软链被 .gitignore 忽略，不随交付提交）。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/zhiku-agent-draft-write-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence 留存一致，并确认 scripts/test-zhiku-knowledge-stories.mjs 的 us-zk-agent-draft-write A1/A2/A3 探针在落地工作树可用。",
+      "后续若修改 server/library-mcp.js 的 create_knowledge_page 草稿状态/幂等/来源校验语义，同步更新场景探针与已归档主 spec。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/specs/zhiku-agent-draft-write-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/zhiku-agent-draft-write-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-zhiku-knowledge-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/knowledge-agent-draft-write.test.mjs"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../server/library-mcp.js"
+    },
+    {
+      "id": "zhiku-blueprint",
+      "path": "../../../../../product-blueprints/zhiku-knowledge.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-056 收尾归档 change zhiku-agent-draft-write-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-zhiku-agent-draft-write-evidence 并同步生成主 spec openspec/specs/zhiku-agent-draft-write-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
