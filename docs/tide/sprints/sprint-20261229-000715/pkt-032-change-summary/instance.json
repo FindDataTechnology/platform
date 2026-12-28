@@ -1,0 +1,141 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-032-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在当前 main（4bd46500a9 基线之上）为 career 蓝图故事 us-a-import-jobposting 重建可复跑的 story-evidence 载体 change（career-import-jobposting-evidence）：声明两条 Given/When/Then 场景并以兄弟仓 fd-recruitment-mcp@0b13d2d 的真实 preview/import/get 与降级面真跑取证（2026-12-29 新采集带日期回执），补齐 node 判据与蓝图 links.changes 双侧登记；不改 server.js / RBAC 宿主路由清单，避开上次自动落地 main 的三处合并冲突；故事保持 ready，不手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/{proposal.md,acceptance.yaml,tasks.md,specs/career-import-jobposting-evidence/spec.md,.openspec.yaml}",
+        "description": "新增 story-evidence 载体 change：frontmatter 声明 stories: [us-a-import-jobposting] 并带人可读 Stories 段；acceptance.yaml 以 command-succeeds 将 acc-a-import-1 / acc-a-import-2 绑定到 node 探针命令；spec.md 固化「以兄弟仓真实入口 + 带日期回执为证据源、漂移如实登记、故事保持 ready」的规格增量；tasks.md 记录实现与 2026-12-29 已跑验证。"
+      },
+      {
+        "area": "openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json",
+        "description": "2026-12-29 从兄弟仓 fd-recruitment-mcp origin/main（0b13d2d8e78a2fde5071e7c224606611fa808917，commit_date 2026-12-12T12:03:16+08:00）的 git archive 隔离副本真跑采集的带日期回执：登记 10 个关键文件 sha256、acc-a-import-1/2 真实返回（manual_paste / salary_unknown / user_export / batch rejected；auth_required / unlawful_access_mode / local_tool_unreachable / preview 非法模式 rejected / 0 岗位 0 草稿）、field_mapping 与诚实边界；captured_at=2026-12-29T00:42:26+08:00。"
+      },
+      {
+        "area": "scripts/probe-recruitment-import-jobposting.py",
+        "description": "新增真跑探针：全部使用临时 SQLite FD_RECRUITMENT_DB，不写兄弟仓工作树、不发外网请求；acc-a-import-1 真调 server.preview_job_posting/import_job_posting/get_job_posting 验证归一化 JobPosting 五核心字段、raw_hash==job_id、captured_at 可解析、公司锚 unresolved、未知薪资 null、导入幂等读回一致、user_export source_job_id=3901234567 与批量导出 single_job_only 拒绝；acc-a-import-2 验证 official_api_stub（linkedin auth_required / boss unlawful_access_mode）、reject_unlawful（scrape/login/batch）、linkedin_local_mcp(_jobs) 不可达 local_tool_unreachable 且无 jobs 键、preview official_api/local_mcp invalid_payload 无 job/draft、库内 0 岗位 0 草稿、来源注册表不夹带岗位。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-a-import-jobposting 两条场景判据：定位兄弟仓 fd-recruitment-mcp（FD_RECRUITMENT_MCP_ROOT 可覆盖，默认 ~/finddata/fd-recruitment-mcp）并选可用 Python，逐场景跑其 pytest 用例（acc-1 6 条 / acc-2 5 条）+ 调用 scripts/probe-recruitment-import-jobposting.py + 校验 2026-12-29 回执结构与数值口径；缺兄弟仓或依赖时具名报红。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "在 us-a-import-jobposting 补 links.changes: [career-import-jobposting-evidence]，蓝图 version 12→13、updated 2026-12-29 并追加 history v13；故事正文、两条 Given/When/Then 验收与 status: ready 保持不变，不标 verified。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-1",
+        "result": "pass us-a-import-jobposting.acc-a-import-1: pytest 6 passed in 1.08s；preview/import 归一化 JobPosting：manual_paste job_id=raw_hash/captured_at 在、公司锚 unresolved、薪资 null；user_export source_job_id=3901234567；批量导出拒绝不造岗位；回执 2026-12-29 / fd-recruitment-mcp@0b13d2d（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-2",
+        "result": "pass us-a-import-jobposting.acc-a-import-2: pytest 5 passed in 1.00s；无凭据→auth_required；BOSS 协议禁止/代爬代登录批量→unlawful_access_mode；本地端点不可达→local_tool_unreachable；preview 非法模式 rejected；库内 0 岗位 0 草稿；回执错误码与 0 岗位一致（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-import-jobposting-evidence",
+        "result": "career-import-jobposting-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 13；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-import-jobposting-evidence --strict",
+        "result": "Change 'career-import-jobposting-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check scripts/test-career-stories.mjs",
+        "result": "Checked 1 file in 113ms. No fixes applied.（0 errors，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/python3 -m py_compile scripts/probe-recruitment-import-jobposting.py && 回执 file_hashes 与 fd-recruitment-mcp origin/main 的 git show blob sha256 逐一比对 && git diff --check",
+        "result": "py_compile 通过；10 个文件 sha256 mismatches=[]；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/python3 scripts/probe-recruitment-import-jobposting.py --scenario all --repo <git archive origin/main 隔离副本> --subject-commit 0b13d2d8e78a2fde5071e7c224606611fa808917 --subject-commit-date 2026-12-12T12:03:16+08:00 --capture-receipt openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json",
+        "result": "receipt written；pass acc-a-import-1 与 acc-a-import-2（exit 0）；独立 pytest 场景子集 11 passed in 1.85s",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图场景文案写 source_id + fetched_at，实现字段真源是 job_id/source_job_id + captured_at（另有 source/capture_mode/raw_hash），已在回执 field_mapping 显式登记对应；不伪造缺失字段。",
+      "蓝图场景 Given 写「粘贴文本或导出 JSON」，已接线形态是 BOSS 粘贴文本（manual_paste）与领英用户导出 Jobs.csv（user_export）；字面 JSON 导出文件未接 preview_job_posting，按漂移如实登记。",
+      "user_export 载荷的未知薪资不写 salary_min/salary_max 键（读回保持缺键），manual_paste 显式写 null；判据把 null/缺键都视为未知，不估算。",
+      "场景判据依赖机器上存在兄弟仓 fd-recruitment-mcp 检出（默认 ~/finddata/fd-recruitment-mcp，可用 FD_RECRUITMENT_MCP_ROOT / FD_RECRUITMENT_MCP_PYTHON 覆盖）且其 Python 装有 pytest/pydantic/yaml；缺失时判据具名报红，不静默放绿。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍为基线既有 10 处违反（facet-bench-observation-* / add-bench-observation / mobile-cloud-dev-agent-device-evidence / zhiyantai-internal 仓不可读），未涉及本 change。",
+      "故事 us-a-import-jobposting 保持 ready（未手改 verified）；是否升 verified / 归档留给 Tide 流程门。",
+      "上次 pkt-032 自动落地 main 时在 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json 发生合并冲突；本次方案不修改这三个文件（不在本仓重复实现宿主路由），仅改蓝图/脚本/openspec 载体，避免冲突再现。"
+    ],
+    "followUps": [
+      "归档 career-import-jobposting-evidence 时按流程将 specs/career-import-jobposting-evidence/spec.md 合并到 openspec/specs/。",
+      "兄弟仓 fd-recruitment-mcp 的导入行为或 fixture 变化时，重新用探针采集带日期回执并更新 receipts/ 与判据。",
+      "如需闭合 source_id/fetched_at 命名与「导出 JSON」形态漂移，在兄弟仓单独提 change 并更新蓝图验收文案，本包不越界改动。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/specs/career-import-jobposting-evidence/spec.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/career-import-jobposting-evidence/receipts/import-jobposting-2026-12-29.json"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-recruitment-import-jobposting.py"
+    },
+    {
+      "id": "verification-script",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-032 收口（sprint-20261229-000715，基线 4bd46500a9）：基于当前 main 重建 career-import-jobposting-evidence 证据载体 change（acceptance 声明、2026-12-29 新采集回执、probe 与 node 场景判据、career 蓝图 links/history），不改 server.js 与 RBAC 宿主路由清单；补全 blocks 与 refs 并置 status=review"
+    }
+  ]
+}
