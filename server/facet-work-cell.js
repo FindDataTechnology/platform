@@ -354,16 +354,30 @@ export class FacetWorkCell {
 
   async init() {
     const env = process.env;
+    const canonicalRoot = path.resolve(path.join(os.homedir(), ".facet"));
+    const explicitRoot = Boolean(typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()) || path.resolve(this.root) !== canonicalRoot;
+    // Node's test runner sets NODE_TEST_CONTEXT in every test-file child. A
+    // test that constructed a temp-root cell must never reach the shared PG
+    // work book just because the caller's shell exported FACET_WORK_STORE_URL
+    // (or PLATFORM_PG_URI): it used to leak fixture jobs into facet_work,
+    // including recurring `title=t/prompt=p` tasks that kept spawning Doubao
+    // sessions every five minutes. Mirrors lib/pg-url.js's test guard; an
+    // explicit TIDE_ALLOW_PG_IN_TESTS=1 opts back in.
+    const testCtx = Boolean(env.NODE_TEST_CONTEXT) && String(env.TIDE_ALLOW_PG_IN_TESTS ?? "") !== "1";
     const explicitStoreUrl = typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
     // Platform deployments and the container smoke test only inject the
     // platform PG URL (PLATFORM_PG_URI). The work book is its own schema on the
     // same instance (role + database + schema isolation) — never fall back to
     // SQLite just because FACET_WORK_STORE_URL was not spelled out separately.
-    const storeUrl = explicitStoreUrl || derivedWorkStoreUrl(env);
-    const canonicalRoot = path.resolve(path.join(os.homedir(), ".facet"));
-    const explicitRoot = Boolean(typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()) || path.resolve(this.root) !== canonicalRoot;
+    const storeUrl = testCtx ? null : (explicitStoreUrl || derivedWorkStoreUrl(env));
     const localBackend = typeof env.FACET_WORK_STORE_BACKEND === "string" && env.FACET_WORK_STORE_BACKEND.trim() ? env.FACET_WORK_STORE_BACKEND.trim() : null;
-    const backend = storeUrl ? "postgres" : explicitRoot && localBackend ? localBackend : "auto";
+    const backend = storeUrl
+      ? "postgres"
+      : testCtx
+        ? (localBackend || (explicitRoot ? "sqlite" : "memory"))
+        : explicitRoot && localBackend
+          ? localBackend
+          : "auto";
     this.store = createWorkStore({ dir: path.join(this.root, "work"), backend, url: storeUrl });
     this.engine = createWorkEngine({
       store: this.store,

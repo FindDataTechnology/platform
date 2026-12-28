@@ -49,6 +49,34 @@ test("state mapping: every execution state maps into the closed set; labels stay
   assert.equal(toReadLabel("committed"), "completed");
 });
 
+test("tests with a temp root never use the caller's ambient PG work book", async () => {
+  const prev = {
+    url: process.env.FACET_WORK_STORE_URL,
+    backend: process.env.FACET_WORK_STORE_BACKEND,
+    ctx: process.env.NODE_TEST_CONTEXT,
+    allow: process.env.TIDE_ALLOW_PG_IN_TESTS,
+  };
+  process.env.FACET_WORK_STORE_URL = "postgres://127.0.0.1:1/leaked";
+  delete process.env.FACET_WORK_STORE_BACKEND;
+  process.env.NODE_TEST_CONTEXT = process.env.NODE_TEST_CONTEXT || "child-v8";
+  delete process.env.TIDE_ALLOW_PG_IN_TESTS;
+  try {
+    const cell = await new FacetWorkCell({ root: tmpRoot(), holder: "test-guard" }).init();
+    assert.equal(cell.store.backend, "sqlite");
+    cell.close();
+  } finally {
+    for (const [key, value] of [
+      ["FACET_WORK_STORE_URL", prev.url],
+      ["FACET_WORK_STORE_BACKEND", prev.backend],
+      ["NODE_TEST_CONTEXT", prev.ctx],
+      ["TIDE_ALLOW_PG_IN_TESTS", prev.allow],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("bindings hold execution binding only — no status, no next_run", async () => {
   const root = tmpRoot();
   const cell = await new FacetWorkCell({ root, holder: "t1" }).init();
