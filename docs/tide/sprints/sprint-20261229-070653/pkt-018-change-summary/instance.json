@@ -1,0 +1,174 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-text-large-result-paging-evidence（us-st-large-result-paging 大结果集分页证据载体）的收尾归档：归档前复跑两条场景探针（acc-st-pg-1 / acc-st-pg-2）、单测 59 条、声明校验与蓝图 strict 全部通过；执行 `openspec archive serious-text-large-result-paging-evidence --yes` 将 5 个文件整体移入 openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/，并把 3 条 ADDED Requirement 合并进新建主规格 openspec/specs/serious-text-large-result-paging-evidence/spec.md（Totals: + 3, ~ 0, - 0, → 0）；归档后主规格 strict 校验 valid、归档条目 valid=true、活跃区不再列出该 change，两条探针与 59 条单测复跑仍全绿，蓝图故事 status 保持 draft 由 Tide gate/verdict 按场景证据结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-large-result-paging-evidence/ → openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/",
+        "description": "执行 `openspec archive serious-text-large-result-paging-evidence --yes`：Task status ✓ Complete（tasks.md 10/10 已勾）；Specs to update: serious-text-large-result-paging-evidence: create；5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/serious-text-large-result-paging-evidence/spec.md）整体原样移入归档目录，活跃区不再残留该 change（`openspec list` 不再列出）。归档 acceptance.yaml 原样保留（2 条 command-succeeds 场景），供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/serious-text-large-result-paging-evidence/spec.md",
+        "description": "openspec archive 新建主规格并把 delta spec 的 3 条 ADDED Requirement 合并进去（含 Purpose 段与 3 条 Scenario：12 条命中按单页上限 4 分 3 页取回、请求第 8 页超出末页返回空页且总量不变、两条场景判据可复跑且声明校验通过）；`openspec validate serious-text-large-result-paging-evidence --strict --type spec` 输出 `Specification 'serious-text-large-result-paging-evidence' is valid`（exit 0）；归档条目在 `openspec validate --archived --strict --json` 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-018-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks 的 summary/changes/verification/risks/followUps 与 refs（10 条真实相对路径）全部填充；version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-large-result-paging --scenario acc-st-pg-1",
+        "result": "归档前与归档后各复跑一次均 exit 0：`pass us-st-large-result-paging.acc-st-pg-1: 12 条命中按单页上限 4 分 3 页取回：每页 4 条、total 恒为 12、页间无重复 stable_id`（真实调用 lib/legal-text-caliber.js 的 searchLegalText）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-large-result-paging --scenario acc-st-pg-2",
+        "result": "归档前与归档后各复跑一次均 exit 0：`pass us-st-large-result-paging.acc-st-pg-2: 请求超出末页第 8 页返回空页且不报错，total 仍为 12、total_pages 仍为 3`",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js",
+        "result": "归档前与归档后各运行一次均 `tests 59 / pass 59 / fail 0 / cancelled 0 / skipped 0`（exit 0；含分页单测、GET/POST 路由分页、超出末页 200 空页、非法分页 400 INVALID_PAGINATION、现查现导全量 12 条与真实 loopback HTTP）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "归档前运行 `tests 8 / pass 8 / fail 0`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-large-result-paging-evidence --strict（归档前）",
+        "result": "`Change 'serious-text-large-result-paging-evidence' is valid`（exit 0，无 refuse INFO）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-large-result-paging-evidence",
+        "result": "归档前：`serious-text-large-result-paging-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`serious-text-large-result-paging-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "归档前后均 `product-blueprints/serious-text.yaml: OK — 17 story(ies), version 15` + `✔ strict 通过`（exit 0）；us-st-large-result-paging 的 status 仍为 draft，links.changes 仍指向 serious-text-large-result-paging-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs serious-text 6",
+        "result": "归档前：`probe: serious-text unlinked stories now=2 (total=17); required < 6` / `probe: carrier gap shrank — pass`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-text-large-result-paging-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: serious-text-large-result-paging-evidence: create；Applying changes to openspec/specs/serious-text-large-result-paging-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'serious-text-large-result-paging-evidence' archived as '2026-12-29-serious-text-large-result-paging-evidence'.（exit 0；非阻断 warning：proposal.md Why 段 >1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-large-result-paging-evidence --strict --type spec（归档后主规格）",
+        "result": "`Specification 'serious-text-large-result-paging-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-serious-text-large-result-paging-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-serious-text-large-result-paging-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":2}（本条目 valid=true、issues=[]）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list（核对活跃区）",
+        "result": "输出中不再列出 serious-text-large-result-paging-evidence（grep 无匹配，输出 `not listed in active`）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product serious-text",
+        "result": "归档后故事 us-st-large-result-paging 识别 changes=[serious-text-large-result-paging-evidence]、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=draft、verdict=draft、missingEvidence=[acc-st-pg-1, acc-st-pg-2]、reasons=[not_approved, evidence_missing]（exit 0；证据待 Tide gate/verdict 产出，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：本 change 已不在 complete-but-open offender 列表（输出中 grep 计数 0）；唯一失败用例列出 21 个并行活跃 change（如 agent-rbac-host-routes-catalog-evidence 10/10、career-apply-executor-evidence 19/19、securities-reject-reasons-evidence 14/14 等）全勾未归档，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-st-large-result-paging 保持 status=draft，tide-blueprint 仍显示 verdict=draft、missingEvidence=[acc-st-pg-1, acc-st-pg-2]、reasons=[not_approved, evidence_missing]，证据由 Tide gate/verdict 按 acceptance.yaml 与探针输出结算；本包不手改蓝图 status。",
+      "本包未改动 lib/legal-text-caliber.js / server/routes/legal-text.js 的运行时行为（分页实现已在 2026-12-29 sprint-20261229-000715 pkt-096 commit 059bf27ccc 落地），只做 change 收尾归档与规格合并；两条场景探针直接调用真实实现 searchLegalText，未连生产服务、不触网。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时叙述，未回改历史文本；当前状态以主规格、蓝图与本摘要为准。",
+      "proposal.md Why 段超过 1000 字符属非阻断 warning，未阻断 validate --strict 与归档。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 21 个并行活跃 change 全勾未归档（本 change 已不在 offender 列表），超出本包 scope 未改动。",
+      "工作树既有修改 .facet-acp-sessions.json（运行态会话文件）非本包产生，未纳入本包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 serious-text-large-result-paging-evidence 按 acceptance.yaml 两条场景证据结算通过后，us-st-large-result-paging 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/specs/serious-text-large-result-paging-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/serious-text-large-result-paging-evidence/spec.md"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "legal-text-caliber",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "legal-text-route",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "serious-text-story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-018 完成 serious-text-large-result-paging-evidence 收尾归档：归档前复跑 acc-st-pg-1/acc-st-pg-2 探针、legal-text 59 条单测、声明校验与蓝图 strict 通过；openspec archive 归档至 openspec/changes/archive/2026-12-29-serious-text-large-result-paging-evidence/ 并向新建主规格 openspec/specs/serious-text-large-result-paging-evidence/spec.md 合并 3 条 ADDED Requirement，归档后主规格与归档条目校验 valid、活跃区不再列出、探针与单测复跑仍全绿；补全变更摘要对象实例并记录真实输出与遗留风险"
+    }
+  ]
+}
