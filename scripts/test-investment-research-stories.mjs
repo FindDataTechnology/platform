@@ -12,6 +12,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildWorkMcpPlan, summarizeWorkMcpPlan } from "../facet/cli/work-mcp.mjs";
+import { AlertHistoryArchive, DAY_MS, INCOMPLETE_LABEL } from "../lib/investment-alert-backtest.js";
+import { registerInvestmentAlertBacktestRoutes } from "../server/routes/investment-alert-backtest.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -643,6 +645,163 @@ function checkRepeatedCallMonotonic() {
   return `两次连续调用（${first.at} → ${second.at}）series_count=${first.series.length}/${second.series.length}；${r.compared} 个带日期系列 latest_date 逐系列不回退（回退 0、丢失 0、缺系列 0）；日期回退/丢日期/缺系列负例均判红`;
 }
 
+// ── us-inv-alert-backtest 场景 ──────────────────────────────────────────────
+// 固定历史 fixture：2026-01-01..2026-01-10 日观测 10,11,12,15,13,9,12,16,18,11；
+// 规则 gt 13 → 触发 3 次：01-04(15)、01-08(16)、01-09(18)。
+const BT_INDICATOR = "000001_close";
+const BT_SOURCE = "astock";
+const BT_START = Date.UTC(2026, 0, 1);
+const BT_VALUES = [10, 11, 12, 15, 13, 9, 12, 16, 18, 11];
+const BT_POINTS = BT_VALUES.map((value, i) => ({
+  date: new Date(BT_START + i * DAY_MS).toISOString().slice(0, 10),
+  value,
+}));
+const BT_RULE = { id: "close-above-13", indicator: BT_INDICATOR, source: BT_SOURCE, operator: "gt", threshold: 13 };
+const BT_REQUEST = { rule: BT_RULE, from: "2026-01-01", to: "2026-01-10" };
+const BT_EXPECTED_TS = [
+  "2026-01-04T00:00:00.000Z",
+  "2026-01-08T00:00:00.000Z",
+  "2026-01-09T00:00:00.000Z",
+];
+
+function alertBacktestRouteHarness(archive, extraCtx = {}) {
+  const routes = { get: {}, post: {} };
+  const app = {
+    get: (p, h) => { routes.get[p] = h; },
+    post: (p, h) => { routes.post[p] = h; },
+  };
+  registerInvestmentAlertBacktestRoutes({ app, alertHistoryArchive: archive, ...extraCtx });
+  return (method, p, body = {}) => {
+    let statusCode = 200;
+    let json;
+    const res = {
+      status(code) { statusCode = code; return this; },
+      json(payload) { json = payload; return this; },
+    };
+    routes[method][p]({ query: {}, body }, res);
+    return { statusCode, body: json };
+  };
+}
+
+// 判据本体（对载荷断言，返回问题列表）：完整回放。
+function judgeAlertBacktestComplete(body) {
+  const problems = [];
+  if (body?.ok !== true) problems.push("ok 不是 true");
+  if (body?.complete !== true || body?.data_complete !== true) {
+    problems.push(`完整区间回放 complete=${body?.complete}/${body?.data_complete}（应 true）`);
+  }
+  if (!Array.isArray(body?.missing) || body.missing.length !== 0) {
+    problems.push(`完整区间回放 missing 应为空：${JSON.stringify(body?.missing)}`);
+  }
+  if (body?.trigger_count !== 3) problems.push(`trigger_count=${body?.trigger_count}（应 3，gt 13 命中 15/16/18）`);
+  if (!Array.isArray(body?.triggers) || body.triggers.length !== 3) {
+    problems.push(`triggers 长度=${body?.triggers?.length}（应 3）`);
+  } else {
+    const tsList = body.triggers.map((t) => t?.ts);
+    if (JSON.stringify(tsList) !== JSON.stringify(BT_EXPECTED_TS)) {
+      problems.push(`触发时点=${JSON.stringify(tsList)}（应 ${JSON.stringify(BT_EXPECTED_TS)}）`);
+    }
+    for (const t of body.triggers) {
+      if (typeof t?.summary !== "string" || !t.summary.includes(BT_INDICATOR) || !t.summary.includes(t.date) || !t.summary.includes(String(t.value))) {
+        problems.push(`触发摘要不完整：${JSON.stringify(t)}`);
+      }
+    }
+  }
+  if (body?.notifications_sent !== 0 || (Array.isArray(body?.notifications) && body.notifications.length !== 0)) {
+    problems.push(`回放必须不产生通知：notifications_sent=${body?.notifications_sent} notifications=${JSON.stringify(body?.notifications)}`);
+  }
+  if (JSON.stringify(body).includes(INCOMPLETE_LABEL)) problems.push("完整回放不该出现「基于不完整数据」字样");
+  return problems;
+}
+
+// 判据本体：缺数据回放必须明确报缺失区间 + 触发次数注明「基于不完整数据」。
+function judgeAlertBacktestIncomplete(body) {
+  const problems = [];
+  if (body?.ok !== true) problems.push("ok 不是 true");
+  if (body?.complete !== false || body?.data_complete !== false) {
+    problems.push(`缺数据回放 complete=${body?.complete}/${body?.data_complete}（应 false，不冒充完整回放）`);
+  }
+  if (!Array.isArray(body?.missing) || body.missing.length !== 1) {
+    problems.push(`missing 应列出 1 段缺失区间：${JSON.stringify(body?.missing)}`);
+  } else {
+    const gap = body.missing[0];
+    if (gap?.from !== "2026-01-05T00:00:00.000Z" || gap?.to !== "2026-01-07T00:00:00.000Z" || gap?.missing_days !== 3) {
+      problems.push(`缺失区间不对：${JSON.stringify(gap)}（应 2026-01-05 ~ 2026-01-07，缺 3 天）`);
+    }
+  }
+  if (!String(body?.missing_summary).includes("历史区间数据缺失") || !String(body?.missing_summary).includes("2026-01-05")) {
+    problems.push(`missing_summary 未明确报缺失区间：${JSON.stringify(body?.missing_summary)}`);
+  }
+  if (body?.count_note !== INCOMPLETE_LABEL) problems.push(`count_note=${JSON.stringify(body?.count_note)}（应「${INCOMPLETE_LABEL}」）`);
+  if (!String(body?.trigger_count_label).includes(INCOMPLETE_LABEL)) {
+    problems.push(`trigger_count_label=${JSON.stringify(body?.trigger_count_label)}（应含「${INCOMPLETE_LABEL}」）`);
+  }
+  if (!String(body?.summary?.trigger_count_label).includes(INCOMPLETE_LABEL)) {
+    problems.push("summary.trigger_count_label 未注明基于不完整数据");
+  }
+  if (body?.trigger_count !== 3) problems.push(`trigger_count=${body?.trigger_count}（现有数据仍命中 3 次）`);
+  return problems;
+}
+
+function alertBacktestAcc1() {
+  const archive = new AlertHistoryArchive();
+  const ingested = archive.ingest({ indicator: BT_INDICATOR, source: BT_SOURCE, points: BT_POINTS });
+  if (ingested.inserted !== 10) fail(`precondition: 写入 ${ingested.inserted} 条（应 10）`);
+
+  const notifyCalls = [];
+  const call = alertBacktestRouteHarness(archive, {
+    notify: (...args) => notifyCalls.push(args),
+    deliver: (...args) => notifyCalls.push(args),
+  });
+  const res = call("post", "/api/investment-research/alert-backtest", BT_REQUEST);
+  if (res.statusCode !== 200) fail(`REST 回放状态=${res.statusCode}（应 200）：${JSON.stringify(res.body)}`);
+  const problems = judgeAlertBacktestComplete(res.body);
+  if (problems.length) fail(problems.join("；"));
+  if (notifyCalls.length !== 0) fail(`回放调用了通知/投递 ${notifyCalls.length} 次（应 0）`);
+
+  // 负例自证：时点改错 / 摘要清空 / 通知数改 1，同一判据都必须判红。
+  const mutatedTs = structuredClone(res.body);
+  mutatedTs.triggers[1].ts = "2026-01-07T00:00:00.000Z";
+  if (!judgeAlertBacktestComplete(mutatedTs).length) fail("负例未变红：触发时点改错仍判通过");
+  const mutatedSummary = structuredClone(res.body);
+  mutatedSummary.triggers[0].summary = "";
+  if (!judgeAlertBacktestComplete(mutatedSummary).length) fail("负例未变红：摘要清空仍判通过");
+  const mutatedNotify = structuredClone(res.body);
+  mutatedNotify.notifications_sent = 1;
+  if (!judgeAlertBacktestComplete(mutatedNotify).length) fail("负例未变红：通知数改 1 仍判通过");
+
+  return `回放 2026-01-01..2026-01-10 gt 13：触发 3 次（01-04/01-08/01-09，15/16/18），逐条带时点+内容摘要；notifications_sent=0 且通知回调 0 次；负例（时点/摘要/通知）均判红`;
+}
+
+function alertBacktestAcc2() {
+  const archive = new AlertHistoryArchive();
+  archive.ingest({ indicator: BT_INDICATOR, source: BT_SOURCE, points: BT_POINTS });
+  // 模拟历史缺口：2026-01-05 ~ 2026-01-07 三天数据缺失。
+  const cut = archive.removeRange({ indicator: BT_INDICATOR, source: BT_SOURCE, from: "2026-01-05", to: "2026-01-07" });
+  if (cut.removed !== 3) fail(`precondition: 删除 ${cut.removed} 条（应 3）`);
+
+  const call = alertBacktestRouteHarness(archive);
+  const res = call("post", "/api/investment-research/alert-backtest", BT_REQUEST);
+  if (res.statusCode !== 200) fail(`缺数据回放状态=${res.statusCode}（应 200，按现有数据回放并注明不完整）：${JSON.stringify(res.body)}`);
+  const problems = judgeAlertBacktestIncomplete(res.body);
+  if (problems.length) fail(problems.join("；"));
+
+  // 负例自证：把 complete 改回 true 或抹掉标注，同一判据都必须判红。
+  const fakeComplete = structuredClone(res.body);
+  fakeComplete.complete = true;
+  fakeComplete.data_complete = true;
+  if (!judgeAlertBacktestIncomplete(fakeComplete).length) fail("负例未变红：complete 改 true 仍判通过");
+  const noLabel = structuredClone(res.body);
+  noLabel.count_note = null;
+  noLabel.trigger_count_label = String(noLabel.trigger_count);
+  if (!judgeAlertBacktestIncomplete(noLabel).length) fail("负例未变红：去掉不完整标注仍判通过");
+  const droppedGap = structuredClone(res.body);
+  droppedGap.missing = [];
+  if (!judgeAlertBacktestIncomplete(droppedGap).length) fail("负例未变红：抹掉缺失区间仍判通过");
+
+  return `缺 01-05~01-07（3 天）后回放：missing 列出缺失区间 + missing_summary 明报；trigger_count=3 且 count_note/trigger_count_label 注明「${INCOMPLETE_LABEL}」；负例（complete 改 true / 去掉标注 / 抹掉缺失）均判红`;
+}
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -650,6 +809,8 @@ const CHECKS = {
   "us-inv-series-lookup.acc-inv-series-2": checkSeriesFieldParity,
   [`${AGENT_STORY}.acc-inv-wire-1`]: checkAgentWiring,
   [`${AGENT_STORY}.acc-inv-wire-2`]: checkRepeatedCallMonotonic,
+  "us-inv-alert-backtest.acc-inv-bt-1": alertBacktestAcc1,
+  "us-inv-alert-backtest.acc-inv-bt-2": alertBacktestAcc2,
 };
 
 function runOne(key) {
