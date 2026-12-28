@@ -1,0 +1,14 @@
+# artifact-studio 故事场景证据声明（story-evidence-binding 格式）。
+# 判据对象是 lib/artifact-ledger.js 面板新鲜度 + facet/artifact-routes.js 产物路由 +
+# facet/web/public/artifacts.html 面板卡接线，真实运行仓内实现（内存 artifact store，不触网）。
+scenarios:
+  - story: us-as-reviewable-artifact
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-artifact-studio-stories.mjs --story us-as-reviewable-artifact --scenario A1
+    expect: "pass"
+  - story: us-as-reviewable-artifact
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-artifact-studio-stories.mjs --story us-as-reviewable-artifact --scenario A2
+    expect: "pass"
