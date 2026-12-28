@@ -95,6 +95,9 @@ test("A1 读 /a、写 /b 成功，写 /a 被拒并留决策记录（读≠写）
   const { root, workspace, a, b, agent } = makeTempRoot();
   const rolePrincipal = { kind: "role", id: "legal:clerk" };
   let policies = [
+    // 团队授权是继承底，岗位声明只许在下述范围内收窄（us-rbac-role-inheritance）。
+    dirPolicy({ id: "team-a-rw", principal: { kind: "team", id: "legal" }, dir: a, mode: "rw" }),
+    dirPolicy({ id: "team-b-rw", principal: { kind: "team", id: "legal" }, dir: b, mode: "rw" }),
     dirPolicy({ id: "role-a-ro", principal: rolePrincipal, dir: a, mode: "ro" }),
     dirPolicy({ id: "role-b-rw", principal: rolePrincipal, dir: b, mode: "rw" }),
   ];
@@ -141,6 +144,8 @@ test("A2 /b 从 rw 降 ro → 写被拒且 reason 指向降级后声明；翻回
   const rolePrincipal = { kind: "role", id: "legal:clerk" };
   const principal = { kind: "agent", id: "legal-bot", teamId: "legal", roleId: "clerk" };
   const makePolicies = (bMode) => [
+    dirPolicy({ id: "team-a-rw", principal: { kind: "team", id: "legal" }, dir: a, mode: "rw" }),
+    dirPolicy({ id: "team-b-rw", principal: { kind: "team", id: "legal" }, dir: b, mode: "rw" }),
     dirPolicy({ id: "role-a-ro", principal: rolePrincipal, dir: a, mode: "ro" }),
     dirPolicy({ id: "role-b", principal: rolePrincipal, dir: b, mode: bMode }),
   ];
