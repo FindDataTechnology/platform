@@ -157,6 +157,27 @@ const runFleetRunRecordsScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
 
+// us-yz-usage-settleable（用量按角色与周期可结算出账单读数）：A1/A2 由
+// scripts/test-fleet-usage-settlement.mjs 的真实主站路由 + 真实 fleet sqlite +
+// 真实 turn-event 落库与日汇总（member_turn_daily）跑出。
+const runUsageSettlementScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "scripts/test-fleet-usage-settlement.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+  const failed = /^(?:#|ℹ)\s*fail\s+(\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  if (failed && Number(failed[1]) > 0) fail(`${label} 有失败用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
 // us-yz-workspace-export（团队编制可整体导出再导入）：A1/A2 由
 // test/fleet-template-portability.test.mjs 的真实 HTTP 路由（/export、/import）+
 // 真实 fleet sqlite 落盘 + 真实模板解析器 parseFleetTemplate 跑出。
@@ -268,6 +289,10 @@ const CHECKS = {
     runFleetRunRecordsScenario("A1", "运行记录含 cells、turns、usage 且时间有序、按角色可结算"),
   "us-yz-runs-and-usage-visible.A2": () =>
     runFleetRunRecordsScenario("A2", "空 workspace 显示空态，不伪造统计数字"),
+  "us-yz-usage-settleable.A1": () =>
+    runUsageSettlementScenario("A1", "按角色+周期汇总返回该角色 usage 合计与明细入口，合计等于明细之和"),
+  "us-yz-usage-settleable.A2": () =>
+    runUsageSettlementScenario("A2", "周期内无回合返回零值并注明「无记录」，不报错也不给出非零数"),
   "us-yz-workspace-export.A1": () =>
     runFleetExportScenario("A1", "按模板实例化的团队导出产物含成员、角色引用与 cadence，可被模板解析器接受"),
   "us-yz-workspace-export.A2": () =>

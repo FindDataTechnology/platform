@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-29
 vision: 让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
 problem: 现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
@@ -247,6 +247,9 @@ user_stories:
   - R-owner
   domains:
   - yizuo-platform
+  links:
+    changes:
+    - yizuo-usage-settleable-evidence
   acceptance:
   - id: A1
     given: 团队已产生若干回合（us-yz-runs-and-usage-visible 的上游数据）
@@ -348,6 +351,9 @@ user_stories:
     when: 核对当前团队状态
     then: 最新一条审计的前后值与当前状态吻合，无账实不符
 history:
+- version: 15
+  date: '2026-12-29'
+  note: 为 us-yz-usage-settleable 补 story-evidence 载体 yizuo-usage-settleable-evidence 并双侧登记 links.changes（A1/A2 两条场景探针：按角色+周期汇总返回 usage 合计与可解析明细入口且合计逐字段等于明细之和、周期内无回合返回全零并注明「无记录」不报错不发非零数，经真实 express 路由 + 真实 fleet sqlite + 真实 turn-event 日汇总真跑复核）；故事 status 保持 draft，verified 由 Tide 证据链判定。
 - version: 14
   date: '2026-12-29'
   note: 为 us-yz-invite-gated-entry 补 story-evidence 载体 yizuo-invite-gated-entry-evidence 并双侧登记 links.changes（A1/A2 两条场景探针：未获邀请账号被 403 WORKSPACE_INVITE_REQUIRED 明确拒绝并指向 /api/workspaces/invite-requests 邀请流程且 ui.workbench=false、已登录无权限账号 401/403 且拒绝体零 workspace 字段不泄露内容，经真实 loopback HTTP 路由 + 邀请门裁决测试真跑复核；同时修正本地部署合成身份 owner@local 被邮箱校验误拒的既有缺陷）；故事 status 保持 draft，verified 由 Tide 证据链判定。
