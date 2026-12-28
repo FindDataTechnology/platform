@@ -259,6 +259,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator `POST /api/knowledge/pages` → 201（`enforce-allowed-know`）；再查共 3 页；
   - 撤销 `knowledge-viewer-get-api-knowledge-health` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge` 共 6/20。
+- 复跑：`node scripts/rbac-knowledge-acceptance.mjs`（真起 fd-knowledge 8104 + Facet 3168 + 代理 3195，在 tide 库隔离 schema `knowledge_acceptance` 落团队授权 `knowledge-acceptance` + 121 条核心策略（岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验，结束自动 drop schema）并走 shadow → enforce，输出 `KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 201 verdict=deny / operator POST 201 且 pages=2 / enforce viewer GET health 200 allow（`conceptCount=2`）/ viewer POST 403 且仍 2 页无 `enforce-blocked-know` / operator POST 201 且 3 页 / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-knowledge-enforce.test.mjs`。
 
 ### 6.6 带业务 Bearer 鉴权的独立仓 enforce 试点：剧创 fd-juchuang（2026-12-25）
 
