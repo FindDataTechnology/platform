@@ -10,8 +10,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-28
+version: 3
+updated: 2026-12-29
 
 vision: >-
   集群是团队的家：主人在这里把能力域组合成一支持续运行的智能体团队，
@@ -76,6 +76,11 @@ user_stories:
     status: ready
     roles: [r-owner]
     domains: []
+    links:
+      # 指针：实现落在 lib/capability-domain-team.js（applyCapabilityDomainTeamChange）与
+      # server/routes/capability-domain-teams.js（members / changes 路由）；本 change 只做场景证据载体。
+      changes:
+        - yizuo-cluster-iterate-without-rebuild-evidence
     acceptance:
       - id: A1
         given: 一支运行中的团队
@@ -87,6 +92,21 @@ user_stories:
         then: 变更留有操作者与理由，可追溯
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: >-
+      补齐 us-yzc-iterate-without-rebuild 故事证据载体（收口验收，sprint-20261229-000715/pkt-011）：
+      基线 4bd46500a9 已含上一批 pkt-014（bf031fcae1）落地的增量编排实现（lib/capability-domain-team.js
+      的 applyCapabilityDomainTeamChange：运行中团队增删成员/换域时其余成员 dutySince 与 duty.startedAt
+      不变、新成员按角色于变更时刻进入值守、变更记录含 operator/reason/at/before/after；
+      server/routes/capability-domain-teams.js 的 POST /:id/members、PATCH /:id/members/:memberId、
+      DELETE /:id/members/:memberId、GET /:id/changes 路由；test/capability-domain-team-iterate*.test.mjs
+      与 scripts/test-yizuo-cluster-stories.mjs 的 A1/A2 探针），但故事无 links.changes 与承载 change，
+      实时缺口扫描仍判缺口。本包新增 change yizuo-cluster-iterate-without-rebuild-evidence，蓝图故事登记
+      links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定两条
+      场景命令；复跑探针 A1/A2 均 pass（运行中团队新增/换域/移除成员其余成员值守不中断，新成员按角色于
+      变更时刻值守；变更记录含操作者与理由可追溯，缺理由 400 不留记录，不可用域 409 不留记录），实现测试
+      9/9 pass；归档后 Goal Loop 不再重复生成该故事缺口。
   - version: 2
     date: 2026-12-28
     note: us-yzc-compose-team 挂 story-evidence change yizuo-cluster-compose-team-evidence：真实能力域目录按角色组队（每成员绑定角色+能力域）后经纯函数与 HTTP 路由启动进入值守 on_duty；成员引用不可用能力域时启动返回 409 member_config_missing 并点名成员 id/角色/能力域，团队保持 stopped 不冒充完整。status 保持 ready，verified 由 Tide 证据链判定。
