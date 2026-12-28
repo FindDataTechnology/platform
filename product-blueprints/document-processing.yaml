@@ -9,8 +9,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-27
+version: 3
+updated: 2026-12-29
 
 vision: >-
   智能体交付的是可编辑的真文档：文字、表格、幻灯片生成后还能原地改，而不是
@@ -51,6 +51,8 @@ user_stories:
     status: ready
     roles: [r-agent]
     domains: []
+    links:
+      changes: [document-processing-generate-editable-evidence]
     acceptance:
       - id: A1
         given: 一份结构化内容（标题/段落/表格/图表描述）
@@ -82,6 +84,16 @@ user_stories:
         then: 校验失败并指出断链位置，不产出损坏文档
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: >-
+      补齐 us-dp-generate-editable 故事证据载体：新增 change document-processing-generate-editable-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定
+      scripts/test-document-processing-stories.mjs 的 A1/A2 两条场景判据（真实调用结构化内容生成器与
+      /api/office/docs/generate 路由：三类文档均为真实 OOXML 与表格单元格结构、LibreOffice 同格式往返
+      可打开编辑、模型可继续编辑导出；未知元素/不支持格式被拒且不落盘，图表/公式/文字降级逐条报告且
+      降级内容实际写入产物）；同时最小补齐 pptx 图表降级表格保留标题/描述/引用与 pptx 表格公式降级报告；
+      不改故事正文与 ready 状态。
   - version: 2
     date: 2026-12-27
     note: >-

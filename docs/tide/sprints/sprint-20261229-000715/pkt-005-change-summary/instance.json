@@ -1,0 +1,161 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-dp-generate-editable 故事证据载体：新增 change document-processing-generate-editable-evidence 与可复跑场景探针（真实生成器/REST 路由 + LibreOffice 同格式往返），并最小修复 pptx 图表降级丢标题/描述与表格公式降级未报告缺口；A1/A2 两条场景与 81 条办公单测全部通过。",
+    "changes": [
+      {
+        "area": "product-blueprints/document-processing.yaml",
+        "description": "为 us-dp-generate-editable 登记 links.changes: [document-processing-generate-editable-evidence]，蓝图 version 2→3、updated 2026-12-29 并追加 history v3；故事正文与 status: ready 保持不变，未手改 verified。"
+      },
+      {
+        "area": "openspec/changes/document-processing-generate-editable-evidence/",
+        "description": "新增 story-evidence change：proposal.md（lane: fix、stories: [us-dp-generate-editable] 且含 ## Stories 段）、tasks.md、acceptance.yaml（A1/A2 以 command-succeeds 绑定 scripts/test-document-processing-stories.mjs）、.openspec.yaml 与 specs/document-processing-generate-editable/spec.md（锁住两条判据与双侧登记）。"
+      },
+      {
+        "area": "scripts/test-document-processing-stories.mjs",
+        "description": "扩展 --story us-dp-generate-editable 的 A1/A2 真实探针：生成 docx/xlsx/pptx 并断言 OOXML 部件、真实表格单元格（w:tbl/w:tc、工作表 <c>、a:tbl/a:tc）与无图片化；模型可继续编辑再导出；soffice 可用时 LibreOffice 无头打开并另存同格式往返验证文本/表格保留（含 macOS /Applications/LibreOffice.app 可执行路径探测）；未知元素三格式 UNSUPPORTED_ELEMENT 与 REST 422、不支持格式 400 不落盘；降级逐条报告且降级内容实际进入正文/单元格/表格；harness 捕获 X-Office-Degraded / X-Office-Degradations 响应头。"
+      },
+      {
+        "area": "lib/office-doc-generate.js",
+        "description": "pptx 图表降级表格新增“图表/说明/数据引用”元信息行，并在 chart degradation 中带 preview；pptx 表格公式降级新增 table.formula degradation，明确报告等号文本降级而不再静默转换。"
+      },
+      {
+        "area": "lib/office-ooxml.js",
+        "description": "导出路径 pptChartFallback 与生成路径对齐：图表降级为表格时保留标题/描述/数据引用行，纯文本降级由 chartDescriptionText 统一带 range。"
+      },
+      {
+        "area": "lib/office-doc-model.js",
+        "description": "chartDescriptionText 在标题/描述/类别/系列之外补 `数据引用: <range>`，避免仅带 range 的图表在 docx/pptx 文本降级中丢失引用。"
+      },
+      {
+        "area": "test/office-doc-generate.test.mjs / test/office-ooxml.test.mjs",
+        "description": "同步 pptx 图表降级表单元格计数（含标题/描述行，4×2 或 5×2=10 格）与描述断言，并新增 A2 用例覆盖 pptx 图表标题/描述/引用保留、表格公式与纯 range 图表的降级报告。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-005-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板在 Tide 初始化的对象骨架上补全 blocks、refs 与 changelog，status 置为 review，记录真实运行命令与结果、遗留风险与后续事项。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable --scenario A1",
+        "result": "pass us-dp-generate-editable.A1: docx(w:tbl 1/w:tc 6)/xlsx(3 sheets，B2=12 数值单元格)/pptx(a:tbl 2/a:tc 16) 真实单元格结构，模型可编辑再导出；LibreOffice 26.2.4.2 0229ac93fcf0d7cbc6376066c6f35021cef002dc 无头同格式往返成功（文本/表格保留）；REST /api/office/docs/generate 返回真实字节并带降级头；exit 0（real 25.4s，含 3 次 soffice 启动）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable --scenario A2",
+        "result": "pass us-dp-generate-editable.A2: 未知元素三格式 UNSUPPORTED_ELEMENT + 路由 422 不落盘；pdf 400 拒绝；docx/xlsx/pptx 对图表/公式/文字降级逐条报告且降级内容实际写入产物（docx 4 格、xlsx 公式原样保留、pptx a:tbl 2/a:tc 14 含标题/描述/引用），无静默丢内容；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-document-processing-stories.mjs --story us-dp-edit-in-place --scenario A1 && --scenario A2（回归）",
+        "result": "两条均 pass，exit 0（既有原地修改/断链校验场景不受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/office-*.test.mjs",
+        "result": "tests 81 / suites 0 / pass 81 / fail 0 / cancelled 0 / skipped 0；exit 0（含新增 A2 降级不丢内容用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs document-processing-generate-editable-evidence",
+        "result": "document-processing-generate-editable-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/document-processing.yaml",
+        "result": "product-blueprints/document-processing.yaml: OK — 2 story(ies), version 3；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白/冲突标记错误；exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 共有 10 处基线既有违例（facet-bench-observation-* 缺 ## Stories/场景声明、mobile-cloud-dev 等跨仓关系解析失败），与本包无关；过滤输出中无 document-processing-generate-editable-evidence 或 document-processing.yaml 相关条目。",
+      "A1 的“标准办公软件打开编辑”现场校验依赖本机 soffice（本机通过 /Applications/LibreOffice.app/Contents/MacOS/soffice 探测到 LibreOffice 26.2.4.2，3 次无头往返约 25s）；若执行环境无 soffice，探针仍会通过 OOXML 部件与模型编辑复导出校验，但会在 pass 摘要中明确标注未执行标准办公软件现场往返。",
+      "pptx 图表降级表格行结构新增“图表/说明/数据引用”元信息行（无描述时 4×2，带描述时 5×2=10 格），相关单测计数已同步；若下游硬编码旧版单元格坐标需按新行序适配。",
+      "未引入 exceljs/pptxgenjs 真库测试：xlsx/pptx 映射边界沿用既有注入式假件单测，生成器路径使用仓库零依赖 OOXML 写出器并由真实 ZIP 解析 + LibreOffice 往返验证。",
+      "本环境没有 openspec CLI（npx --no-install openspec 无法执行），未运行 `openspec validate ... --strict`；替代校验为 check-story-acceptance-decl 与 check-product-blueprint（均通过）。"
+    ],
+    "followUps": [
+      "Tide 集成/归档时把 openspec/changes/document-processing-generate-editable-evidence/specs/document-processing-generate-editable/spec.md 合并到 openspec/specs/document-processing-generate-editable/spec.md，并确认 Goal Loop 扫描不再把 us-dp-generate-editable 列为缺口。",
+      "us-dp-generate-editable 保持 status: ready，由 Tide gate/verdict 依据本 change 的 acceptance.yaml 与已通过的 A1/A2 证据判定是否 verified。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/document-processing-generate-editable-evidence/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/document-processing-generate-editable-evidence/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/document-processing-generate-editable-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/document-processing-generate-editable-evidence/specs/document-processing-generate-editable/spec.md"
+    },
+    {
+      "id": "document-processing-blueprint",
+      "path": "../../../../../product-blueprints/document-processing.yaml"
+    },
+    {
+      "id": "office-doc-generate",
+      "path": "../../../../../lib/office-doc-generate.js"
+    },
+    {
+      "id": "office-doc-model",
+      "path": "../../../../../lib/office-doc-model.js"
+    },
+    {
+      "id": "office-ooxml",
+      "path": "../../../../../lib/office-ooxml.js"
+    },
+    {
+      "id": "office-docs-route",
+      "path": "../../../../../server/routes/office-docs.js"
+    },
+    {
+      "id": "scenario-probe",
+      "path": "../../../../../scripts/test-document-processing-stories.mjs"
+    },
+    {
+      "id": "doc-generate-test",
+      "path": "../../../../../test/office-doc-generate.test.mjs"
+    },
+    {
+      "id": "ooxml-test",
+      "path": "../../../../../test/office-ooxml.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 收口 us-dp-generate-editable：登记 story-evidence change 与 acceptance 声明，扩展场景探针并以 LibreOffice 同格式往返验证，最小修复 pptx 图表/表格公式降级内容保留与报告缺口"
+    }
+  ]
+}

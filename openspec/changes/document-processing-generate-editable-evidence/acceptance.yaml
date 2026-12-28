@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-dp-generate-editable 两场景（真实运行三类文档生成、降级报告与办公软件往返）。
+scenarios:
+  - story: us-dp-generate-editable
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable --scenario A1
+    expect: "pass"
+  - story: us-dp-generate-editable
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable --scenario A2
+    expect: "pass"

@@ -1,25 +1,32 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe -- requires --story/--scenario（无参被单元分片收集不算失败）
-// document-processing 故事场景判据（product-blueprints/document-processing.yaml us-dp-edit-in-place）。
+// document-processing 故事场景判据（product-blueprints/document-processing.yaml
+// us-dp-generate-editable / us-dp-edit-in-place）。
 //
-// 直接调用仓内真实实现执行两条验收场景，不读静态文件充数：
-//   - lib/office-doc-model.js：模型受控操作 + 结构校验（样式/公式/图表引用）
+// 直接调用仓内真实实现执行验收场景，不读静态文件充数：
+//   - lib/office-doc-generate.js：结构化内容 → 真实 docx/xlsx/pptx，降级/拒绝报告
+//   - lib/office-ooxml.js / lib/office-doc-model.js：OOXML 包、真实表格结构与模型校验
 //   - lib/office-sheet-xlsx.js：工作簿 ↔ 模型双向映射（注入按 exceljs 形状的假工作簿）
 //   - lib/office-deck-pptx.js：幻灯片导入/导出声明式映射
 //   - server/office-docs.js：真实磁盘文档仓库（保存前 validateModel，tmp + rename 原子写）
-//   - server/routes/office-docs.js：真实 REST 保存（apply / replace 返回断链位置）
+//   - server/routes/office-docs.js：真实 REST 生成/保存（422 拒绝 / X-Office-Degradations 头）
+//   - 标准办公软件：soffice（LibreOffice）可用时无头打开并另存往返，验证产物可编辑
 //
-// 能力缺失 / 校验漏报 / 断链未定位时具名报红（exit 1），不伪造通过。
+// 能力缺失 / 校验漏报 / 内容静默丢失时具名报红（exit 1），不伪造通过。
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { validateModel } from "../lib/office-doc-model.js";
+import { pathToFileURL } from "node:url";
+import { validateModel, applyOperations } from "../lib/office-doc-model.js";
+import { generateDocumentFile, exportModelFile, OfficeGenerateError } from "../lib/office-doc-generate.js";
 import { workbookToModel, modelToWorkbook } from "../lib/office-sheet-xlsx.js";
 import { importDeck, exportDeck } from "../lib/office-deck-pptx.js";
 import { createOfficeDocs } from "../server/office-docs.js";
 import { registerOfficeDocRoutes } from "../server/routes/office-docs.js";
+import { readZipEntries, zipText, countMatches } from "../test/office-zip-helper.mjs";
 
 const arg = (n) => {
   const i = process.argv.indexOf(`--${n}`);
@@ -28,7 +35,7 @@ const arg = (n) => {
 const story = arg("story");
 const scenario = arg("scenario");
 if (!story || !scenario) {
-  console.error("usage: node scripts/test-document-processing-stories.mjs --story us-dp-edit-in-place --scenario A1|A2");
+  console.error("usage: node scripts/test-document-processing-stories.mjs --story us-dp-generate-editable|us-dp-edit-in-place --scenario A1|A2");
   process.exit(0);
 }
 const fail = (msg) => {
@@ -155,14 +162,15 @@ function makeRouteHarness() {
     };
     let status = 200;
     let payload = null;
+    const headers = {};
     const res = {
       status(c) { status = c; return res; },
       json(b) { payload = b; return res; },
-      setHeader() { return res; },
+      setHeader(k, v) { headers[String(k).toLowerCase()] = v; return res; },
       send(b) { payload = b; return res; },
     };
     await route.h(req, res);
-    return { status, body: payload };
+    return { status, body: payload, headers };
   }
 
   return {
@@ -218,6 +226,73 @@ function initialDeckModel() {
   };
   validateModel(model);
   return model;
+}
+
+// ── 生成故事夹具（标题/段落/列表/表格/图表描述）────────────────────────────────
+const GENERATE_SAMPLE = {
+  title: "季度报告",
+  blocks: [
+    { type: "heading", level: 2, text: "要点" },
+    { type: "paragraph", text: "营收增长 20%，<重点> & 说明" },
+    { type: "list", items: ["收入上升", "成本稳定"] },
+    { type: "table", name: "价格表", header: true, rows: [["品名", "数量"], ["矿泉水", 12], ["饼干", 3]] },
+    {
+      type: "chart", chartType: "bar", title: "月度销量", description: "各季度销量持续上升",
+      categories: ["Q1", "Q2"], series: [{ name: "销量", values: [10, 20] }],
+    },
+  ],
+};
+
+const LOSSY_SAMPLE = {
+  title: "降级报告",
+  blocks: [
+    { type: "heading", level: 2, text: "小节" },
+    { type: "paragraph", text: "正文保留" },
+    { type: "list", items: ["条目一", "条目二"] },
+    { type: "table", rows: [["项目", "数值"], ["合计", { formula: "SUM(1,2)" }]] },
+    {
+      type: "chart", chartType: "bar", title: "月度销量", description: "各季度销量持续上升",
+      categories: ["Q1", "Q2"], series: [{ name: "销量", values: [10, 20] }],
+    },
+    { type: "chart", range: "Sheet1!A1:B4" },
+  ],
+};
+
+function sofficeInfo() {
+  const candidates = [process.env.OFFICE_SOFFICE_BIN, "soffice", "libreoffice"].filter(Boolean);
+  if (process.platform === "darwin" && existsSync("/Applications/LibreOffice.app/Contents/MacOS/soffice")) {
+    candidates.push("/Applications/LibreOffice.app/Contents/MacOS/soffice");
+  }
+  for (const bin of candidates) {
+    const r = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 20000 });
+    if (r.status === 0) {
+      return { bin, version: String(r.stdout || r.stderr || "").trim().split(/\r?\n/)[0] };
+    }
+  }
+  return null;
+}
+
+function sofficeRoundtrip(bin, format, sourcePath, workDir) {
+  const outDir = path.join(workDir, `rt-${format}`);
+  const profile = path.join(workDir, `lo-profile-${format}`);
+  mkdirSync(outDir, { recursive: true });
+  const r = spawnSync(
+    bin,
+    ["--headless", `-env:UserInstallation=${pathToFileURL(profile).href}`, "--convert-to", format, "--outdir", outDir, sourcePath],
+    { encoding: "utf8", timeout: 120000 },
+  );
+  const outPath = path.join(outDir, path.basename(sourcePath));
+  if (r.status !== 0) {
+    throw new Error(`LibreOffice 往返 ${format} 退出码 ${r.status}: ${String(r.stderr || r.stdout || "").trim()}`);
+  }
+  if (!existsSync(outPath)) {
+    throw new Error(`LibreOffice 往返 ${format} 未产出文件（stdout=${String(r.stdout || "").trim()} stderr=${String(r.stderr || "").trim()}）`);
+  }
+  const buf = readFileSync(outPath);
+  if (buf.length < 100 || buf.readUInt32LE(0) !== 0x04034b50) {
+    throw new Error(`LibreOffice 往返 ${format} 产物不是有效 ZIP/OOXML`);
+  }
+  return { buffer: buf, entries: readZipEntries(buf) };
 }
 
 const CHECKS = {
@@ -440,6 +515,268 @@ const CHECKS = {
       assert.deepEqual(readdirSync(h.dir).sort(), [...filesBefore, "direct-repo", `${deckId}.json`].sort(), "无 tmp 残留");
 
       return "xlsx 断链样式(sheets[0].cells.A1.style)/公式(sheets[0].cells.B1.f)/图表(sheets[0].charts[0].range) 与 deck 断链样式(slides[0].elements[0].style)/图表(slides[0].elements[1].range) 均 400 定位，原文档 rev/模型/磁盘内容不变且无 tmp";
+    } finally {
+      h.cleanup();
+    }
+  },
+
+  // ── A1：结构化内容 → docx/xlsx/pptx，真实单元格结构，标准办公软件可打开编辑 ──
+  "us-dp-generate-editable.A1": async () => {
+    const docx = generateDocumentFile({ format: "docx", content: GENERATE_SAMPLE });
+    const xlsx = generateDocumentFile({ format: "xlsx", content: GENERATE_SAMPLE });
+    const pptx = generateDocumentFile({ format: "pptx", content: GENERATE_SAMPLE });
+    for (const r of [docx, xlsx, pptx]) {
+      assert.equal(r.buffer.readUInt32LE(0), 0x04034b50, `${r.format} 应为 ZIP/OOXML 容器`);
+      assert.doesNotThrow(() => validateModel(r.model));
+      assert.ok(r.degradations.length >= 1, `${r.format} 对图表降级应明确报告`);
+    }
+    assert.equal(docx.fileName, "季度报告.docx");
+    assert.equal(xlsx.fileName, "季度报告.xlsx");
+    assert.equal(pptx.fileName, "季度报告.pptx");
+    assert.equal(docx.mimeType, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    assert.equal(xlsx.mimeType, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    assert.equal(pptx.mimeType, "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+
+    // docx：真实 w:tbl/w:tc 单元格（3×2=6），标题/段落/列表/图表描述都在，无图片化
+    const docxEntries = readZipEntries(docx.buffer);
+    for (const part of ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml", "word/numbering.xml"]) {
+      assert.ok(docxEntries.has(part), `docx 缺少部件 ${part}`);
+    }
+    const docXml = zipText(docxEntries, "word/document.xml");
+    assert.equal(countMatches(docXml, /<w:tbl>/g), 1);
+    assert.equal(countMatches(docXml, /<w:tc>/g), 6, "docx 价格表 3×2 = 6 个真实单元格");
+    for (const needle of ["季度报告", "要点", "营收增长 20%，&lt;重点&gt; &amp; 说明", "收入上升", "成本稳定", "品名", "数量", "矿泉水", "12", "饼干", "3", "月度销量", "各季度销量持续上升", "Q1", "10", "20"]) {
+      assert.ok(docXml.includes(needle), `docx 缺少内容：${needle}`);
+    }
+    assert.doesNotMatch(docXml, /<w:drawing>/);
+    assert.equal([...docxEntries.keys()].some((k) => k.startsWith("word/media/")), false);
+
+    // xlsx：真实工作表单元格，说明表 + 价格表 + 图表数据表，无图片化
+    const xlsxEntries = readZipEntries(xlsx.buffer);
+    for (const part of [
+      "[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/styles.xml",
+      "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml", "xl/worksheets/sheet3.xml",
+    ]) {
+      assert.ok(xlsxEntries.has(part), `xlsx 缺少部件 ${part}`);
+    }
+    assert.deepEqual(xlsx.model.sheets.map((s) => s.name), ["说明", "价格表", "月度销量 数据"]);
+    const wbXml = zipText(xlsxEntries, "xl/workbook.xml");
+    assert.match(wbXml, /name="说明"/);
+    assert.match(wbXml, /name="价格表"/);
+    assert.match(wbXml, /name="月度销量 数据"/);
+    const xlsxS1 = zipText(xlsxEntries, "xl/worksheets/sheet1.xml");
+    const xlsxS2 = zipText(xlsxEntries, "xl/worksheets/sheet2.xml");
+    const xlsxS3 = zipText(xlsxEntries, "xl/worksheets/sheet3.xml");
+    for (const needle of ["季度报告", "要点", "营收增长 20%，&lt;重点&gt; &amp; 说明", "收入上升", "成本稳定"]) {
+      assert.ok(xlsxS1.includes(needle), `xlsx 说明表缺少内容：${needle}`);
+    }
+    assert.match(xlsxS2, /<c r="A1"[^>]*>.*品名/);
+    assert.match(xlsxS2, /<c r="B2"><v>12<\/v><\/c>/);
+    assert.match(xlsxS2, /<c r="B3"><v>3<\/v><\/c>/);
+    assert.equal(countMatches(xlsxS2, /<c /g), 6, "xlsx 价格表 3×2 = 6 个真实单元格");
+    for (const needle of ["月度销量", "各季度销量持续上升", "Q1", "10", "20"]) {
+      assert.ok(xlsxS3.includes(needle), `xlsx 图表数据表缺少内容：${needle}`);
+    }
+    for (const xml of [xlsxS1, xlsxS2, xlsxS3]) assert.doesNotMatch(xml, /drawing|media/);
+    assert.equal([...xlsxEntries.keys()].some((k) => k.startsWith("xl/media/")), false);
+
+    // pptx：真实 a:tbl/a:tc 表格（价格表 6 格 + 图表降级表 10 格），图表标题/描述保留
+    const pptxEntries = readZipEntries(pptx.buffer);
+    for (const part of ["[Content_Types].xml", "ppt/presentation.xml", "ppt/theme/theme1.xml", "ppt/slides/slide1.xml", "ppt/slides/slide2.xml"]) {
+      assert.ok(pptxEntries.has(part), `pptx 缺少部件 ${part}`);
+    }
+    const slideXml = [...pptxEntries.keys()]
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+      .map((k) => zipText(pptxEntries, k))
+      .join("\n");
+    assert.equal(countMatches(slideXml, /<a:tbl>/g), 2);
+    assert.equal(countMatches(slideXml, /<a:tc>/g), 16, "价格表 6 格 + 图表降级表 10 格（含标题/描述行）");
+    for (const needle of ["季度报告", "要点", "营收增长 20%，&lt;重点&gt; &amp; 说明", "收入上升", "成本稳定", "品名", "数量", "矿泉水", "12", "饼干", "3", "月度销量", "各季度销量持续上升", "Q1", "10", "20"]) {
+      assert.ok(slideXml.includes(needle), `pptx 缺少内容：${needle}`);
+    }
+    assert.doesNotMatch(slideXml, /<c:chart/);
+    assert.equal([...pptxEntries.keys()].some((k) => k.startsWith("ppt/media/")), false);
+
+    // 模型可继续编辑再导出（生成后不是死文件）
+    const docPara = docx.model.blocks.findIndex((b) => b.text && b.text.startsWith("营收增长"));
+    assert.ok(docPara >= 0);
+    const docRe = exportModelFile(applyOperations(docx.model, [{ op: "replace_text", block: docPara, text: "改后的正文" }]).model);
+    assert.match(zipText(readZipEntries(docRe.buffer), "word/document.xml"), /改后的正文/);
+    const sheetIdx = xlsx.model.sheets.findIndex((s) => s.name === "价格表");
+    assert.ok(sheetIdx >= 0);
+    const xlsxRe = exportModelFile(applyOperations(xlsx.model, [{ op: "set_cell", sheet: sheetIdx, cell: "B2", value: 99 }]).model);
+    assert.match(zipText(readZipEntries(xlsxRe.buffer), "xl/worksheets/sheet2.xml"), /<c r="B2"><v>99<\/v><\/c>/);
+    const pptxReEntries = readZipEntries(exportModelFile(
+      applyOperations(pptx.model, [{ op: "set_slide_text", slide: 0, element: 0, text: "改后的标题" }]).model,
+    ).buffer);
+    const pptxReXml = [...pptxReEntries.keys()]
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+      .map((k) => zipText(pptxReEntries, k))
+      .join("\n");
+    assert.ok(pptxReXml.includes("改后的标题"));
+
+    const h = makeRouteHarness();
+    try {
+      const resp = await h.call("post", "/api/office/docs/generate", { format: "xlsx", content: GENERATE_SAMPLE, persist: true });
+      assert.equal(resp.status, 200, `生成路由失败: ${JSON.stringify(resp.body)}`);
+      assert.ok(Buffer.isBuffer(resp.body), "生成路由必须返回真实文件字节");
+      assert.equal(resp.headers["content-type"], xlsx.mimeType);
+      assert.equal(resp.headers["x-office-degraded"], "1");
+      const headerDegs = JSON.parse(decodeURIComponent(resp.headers["x-office-degradations"]));
+      assert.deepEqual(headerDegs.map((d) => `${d.type}:${d.fallback}`), ["heading:cells", "heading:cells", "paragraph:cells", "list:cells", "chart:cells"]);
+      assert.ok(resp.headers["x-office-doc-id"], "persist 应落库并回传文档 id");
+      const stored = await h.call("get", `/api/office/docs/${resp.headers["x-office-doc-id"]}`);
+      assert.equal(stored.status, 200);
+      validateModel(stored.body.document.model);
+
+      // 标准办公软件：LibreOffice 无头打开并另存为同格式（真实编辑往返），文本与表格结构保留
+      const lo = sofficeInfo();
+      let officeNote = "soffice 不可用（未执行标准办公软件现场打开，仅完成 OOXML 部件与模型编辑复导出校验）";
+      if (lo) {
+        const work = mkdtempSync(path.join(tmpdir(), "office-dp-gen-lo-"));
+        try {
+          const files = [
+            { format: "docx", buf: docx.buffer, name: "季度报告.docx" },
+            { format: "xlsx", buf: xlsx.buffer, name: "季度报告.xlsx" },
+            { format: "pptx", buf: pptx.buffer, name: "季度报告.pptx" },
+          ];
+          const rt = {};
+          for (const f of files) {
+            const src = path.join(work, f.name);
+            writeFileSync(src, f.buf);
+            rt[f.format] = sofficeRoundtrip(lo.bin, f.format, src, work);
+          }
+          const rtDoc = zipText(rt.docx.entries, "word/document.xml");
+          assert.match(rtDoc, /<w:tbl>/);
+          assert.equal(countMatches(rtDoc, /<w:tc>/g), 6, "LibreOffice 往返后 docx 表格仍为 6 个真实单元格");
+          for (const t of ["季度报告", "矿泉水", "饼干", "12"]) {
+            assert.ok(rtDoc.includes(t), `LibreOffice 往返后 docx 缺文本：${t}`);
+          }
+          const rtXlsxAll = [...rt.xlsx.entries.keys()].map((k) => zipText(rt.xlsx.entries, k)).join("\n");
+          assert.match(zipText(rt.xlsx.entries, "xl/workbook.xml"), /价格表/);
+          for (const t of ["品名", "数量", "矿泉水", "饼干", "月度销量", "各季度销量持续上升"]) {
+            assert.ok(rtXlsxAll.includes(t), `LibreOffice 往返后 xlsx 缺文本：${t}`);
+          }
+          for (const t of ["12", "3", "10", "20"]) {
+            assert.ok(rtXlsxAll.includes(`>${t}<`), `LibreOffice 往返后 xlsx 缺数值：${t}`);
+          }
+          const rtPptxXml = [...rt.pptx.entries.keys()]
+            .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+            .map((k) => zipText(rt.pptx.entries, k))
+            .join("\n");
+          assert.ok(countMatches(rtPptxXml, /<a:tbl>/g) >= 1, "LibreOffice 往返后 pptx 仍有真实表格");
+          assert.ok(countMatches(rtPptxXml, /<a:tc>/g) >= 6, "LibreOffice 往返后 pptx 表格单元格仍在");
+          for (const t of ["季度报告", "矿泉水", "饼干"]) {
+            assert.ok(rtPptxXml.includes(t), `LibreOffice 往返后 pptx 缺文本：${t}`);
+          }
+          officeNote = `${lo.version} 无头同格式往返成功（文本/表格保留）`;
+        } finally {
+          rmSync(work, { recursive: true, force: true });
+        }
+      }
+      return `docx(w:tbl 1/w:tc 6)/xlsx(3 sheets，B2=12 数值单元格)/pptx(a:tbl 2/a:tc 16) 真实单元格结构，模型可编辑再导出；${officeNote}；REST /api/office/docs/generate 返回真实字节并带降级头`;
+    } finally {
+      h.cleanup();
+    }
+  },
+
+  // ── A2：不支持元素/格式明确拒绝或逐条降级报告，降级内容实际写入产物不静默丢 ──
+  "us-dp-generate-editable.A2": async () => {
+    const unsupported = {
+      title: "拒绝",
+      blocks: [
+        { type: "paragraph", text: "正常内容" },
+        { type: "video", src: "demo.mp4" },
+      ],
+    };
+    for (const format of ["docx", "xlsx", "pptx"]) {
+      expectThrows(
+        () => generateDocumentFile({ format, content: unsupported }),
+        (e) => e instanceof OfficeGenerateError
+          && e.code === "UNSUPPORTED_ELEMENT"
+          && e.details?.[0]?.index === 1
+          && e.details?.[0]?.type === "video"
+          && /video/.test(e.message) && /第 2 项/.test(e.message),
+        `${format} 未知元素拒绝`,
+      );
+    }
+    expectThrows(() => generateDocumentFile({ format: "pdf", content: GENERATE_SAMPLE }), (e) => e.code === "UNSUPPORTED_FORMAT", "不支持格式拒绝");
+    expectThrows(() => generateDocumentFile({ format: "docx", content: {} }), (e) => e.code === "BAD_CONTENT", "空内容拒绝");
+    expectThrows(() => generateDocumentFile({ format: "pptx", content: { blocks: [{ type: "table", rows: [] }] } }), (e) => e.code === "BAD_CONTENT", "空表格拒绝");
+    expectThrows(() => generateDocumentFile({ format: "docx", content: { blocks: [{ type: "chart", title: "" }] } }), (e) => e.code === "BAD_CONTENT", "空图表描述拒绝");
+    expectThrows(() => generateDocumentFile({ format: "docx", content: { blocks: [{ type: "heading", level: 9, text: "x" }] } }), (e) => e.code === "BAD_CONTENT", "非法标题层级拒绝");
+
+    // docx：图表/表格公式降级逐条报告，且降级内容实际写进正文
+    const docx = generateDocumentFile({ format: "docx", content: LOSSY_SAMPLE });
+    assert.deepEqual(docx.degradations.map((d) => `${d.index}:${d.type}:${d.fallback}`), ["3:table.formula:text", "4:chart:text", "5:chart:text"]);
+    for (const d of docx.degradations) {
+      assert.equal(d.action, "degraded");
+      assert.ok(d.reason && d.fallback);
+    }
+    const docXml = zipText(readZipEntries(docx.buffer), "word/document.xml");
+    assert.equal(countMatches(docXml, /<w:tc>/g), 4, "docx 2×2 表格仍为真实单元格");
+    for (const needle of ["降级报告", "小节", "正文保留", "条目一", "条目二", "=SUM(1,2)", "月度销量", "各季度销量持续上升", "Sheet1!A1:B4", "Q1", "10", "20"]) {
+      assert.ok(docXml.includes(needle), `docx 降级产物缺内容：${needle}`);
+    }
+    assert.ok(docx.degradations.some((d) => d.type === "chart" && d.preview?.includes("月度销量") && d.preview.includes("各季度销量持续上升")));
+    assert.ok(docx.degradations.some((d) => d.type === "chart" && d.preview?.includes("Sheet1!A1:B4")));
+
+    // xlsx：文字/图表降级到真实单元格并逐条报告，公式保留为原生公式
+    const xlsx = generateDocumentFile({ format: "xlsx", content: LOSSY_SAMPLE });
+    assert.deepEqual(xlsx.degradations.map((d) => `${d.type}:${d.fallback}`), ["heading:cells", "heading:cells", "paragraph:cells", "list:cells", "chart:cells", "chart:cells"]);
+    for (const d of xlsx.degradations) {
+      assert.equal(d.action, "degraded");
+      assert.ok(d.reason && d.fallback);
+    }
+    const xlsxEntries = readZipEntries(xlsx.buffer);
+    const wbXml = zipText(xlsxEntries, "xl/workbook.xml");
+    for (const name of ["说明", "Sheet1", "月度销量 数据", "图表3"]) {
+      assert.match(wbXml, new RegExp(`name="${name}"`));
+    }
+    const xlsxAll = [...xlsxEntries.keys()].map((k) => zipText(xlsxEntries, k)).join("\n");
+    for (const needle of ["降级报告", "小节", "正文保留", "条目一", "条目二", "月度销量", "各季度销量持续上升", "Sheet1!A1:B4", "Q1", "10", "20"]) {
+      assert.ok(xlsxAll.includes(needle), `xlsx 降级产物缺内容：${needle}`);
+    }
+    assert.match(zipText(xlsxEntries, "xl/worksheets/sheet2.xml"), /<c r="B2"><f>SUM\(1,2\)<\/f><\/c>/, "xlsx 公式原样保留为真实公式");
+
+    // pptx：图表/表格公式降级逐条报告，标题/描述/引用与公式文字都写进真实表格/文本
+    const pptx = generateDocumentFile({ format: "pptx", content: LOSSY_SAMPLE });
+    assert.deepEqual(pptx.degradations.map((d) => `${d.index}:${d.type}:${d.fallback}`), ["3:table.formula:text", "4:chart:table", "5:chart:text"]);
+    for (const d of pptx.degradations) {
+      assert.equal(d.action, "degraded");
+      assert.ok(d.reason && d.fallback);
+    }
+    const pptxEntries = readZipEntries(pptx.buffer);
+    const pptxAll = [...pptxEntries.keys()]
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/.test(k))
+      .map((k) => zipText(pptxEntries, k))
+      .join("\n");
+    assert.equal(countMatches(pptxAll, /<a:tbl>/g), 2);
+    assert.equal(countMatches(pptxAll, /<a:tc>/g), 14, "pptx 表格 4 格 + 图表降级表 10 格 = 14 个真实单元格");
+    for (const needle of ["降级报告", "小节", "正文保留", "条目一", "条目二", "=SUM(1,2)", "月度销量", "各季度销量持续上升", "Sheet1!A1:B4", "Q1", "10", "20"]) {
+      assert.ok(pptxAll.includes(needle), `pptx 降级产物缺内容：${needle}`);
+    }
+
+    const h = makeRouteHarness();
+    try {
+      const rBad = await h.call("post", "/api/office/docs/generate", { format: "docx", content: unsupported, persist: true });
+      assert.equal(rBad.status, 422);
+      assert.equal(rBad.body.code, "UNSUPPORTED_ELEMENT");
+      assert.equal(rBad.body.details?.[0]?.type, "video");
+      const rFmt = await h.call("post", "/api/office/docs/generate", { format: "pdf", content: GENERATE_SAMPLE });
+      assert.equal(rFmt.status, 400);
+      assert.equal(rFmt.body.code, "UNSUPPORTED_FORMAT");
+      assert.deepEqual(readdirSync(h.dir), [], "未知元素/不支持格式拒绝时不落盘、不产出半份文档");
+
+      const resp = await h.call("post", "/api/office/docs/generate", { format: "pptx", content: LOSSY_SAMPLE });
+      assert.equal(resp.status, 200);
+      assert.ok(Buffer.isBuffer(resp.body));
+      assert.equal(resp.headers["content-type"], "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+      assert.equal(resp.headers["x-office-degraded"], "1");
+      const degs = JSON.parse(decodeURIComponent(resp.headers["x-office-degradations"]));
+      assert.deepEqual(degs.map((d) => `${d.index}:${d.type}:${d.fallback}`), ["3:table.formula:text", "4:chart:table", "5:chart:text"]);
+      assert.deepEqual(readdirSync(h.dir), [], "未要求 persist 时生成不落盘");
+      return "未知元素三格式 UNSUPPORTED_ELEMENT + 路由 422 不落盘；pdf 400 拒绝；docx/xlsx/pptx 对图表/公式/文字降级逐条报告且降级内容实际写入产物（docx 4 格、xlsx 公式原样保留、pptx a:tbl 2/a:tc 14 含标题/描述/引用），无静默丢内容";
     } finally {
       h.cleanup();
     }

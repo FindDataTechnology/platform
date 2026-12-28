@@ -113,7 +113,7 @@ test("pptxFromSpec：文本/真实 a:tbl 表格/图表降级表格/形状都写�
       elements: [
         { kind: "text", text: "季度报告", x: 0.5, y: 0.4, w: 9, h: 1, fontSize: 28, bold: true },
         { kind: "table", rows: [["品名", "数量"], ["矿泉水", 12]], x: 0.5, y: 1.6, w: 8, h: 2 },
-        { kind: "chart", chartType: "bar", title: "销量", categories: ["Q1"], series: [{ name: "销量", values: [10, 20] }], x: 0.5, y: 4, w: 6, h: 2.5 },
+        { kind: "chart", chartType: "bar", title: "销量", description: "各季度走势", categories: ["Q1"], series: [{ name: "销量", values: [10, 20] }], x: 0.5, y: 4, w: 6, h: 2.5 },
         { kind: "shape", shape: "rect", x: 8, y: 1, w: 2, h: 1, fill: "156082" },
       ],
     }],
@@ -127,10 +127,11 @@ test("pptxFromSpec：文本/真实 a:tbl 表格/图表降级表格/形状都写�
   }
   const slide = zipText(entries, "ppt/slides/slide1.xml");
   assert.match(slide, /<a:tbl>/);
-  assert.equal(countMatches(slide, /<a:tc>/g), 10, "原生表格 2×2 + 图表降级表格 3×2 = 10 个单元格");
+  assert.equal(countMatches(slide, /<a:tc>/g), 14, "原生表格 2×2=4 + 图表降级表格 5×2=10（含标题/描述行）= 14 个单元格");
   assert.match(slide, /季度报告/);
   assert.match(slide, /矿泉水/);
   assert.match(slide, /销量/);
+  assert.match(slide, /各季度走势/);
   assert.match(slide, /<a:solidFill><a:srgbClr val="156082"\/><\/a:solidFill>/);
   assert.doesNotMatch(slide, /<c:chart/, "不假装写了原生图表");
   const pres = zipText(entries, "ppt/presentation.xml");
