@@ -847,6 +847,14 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           : null;
     if (!event) return;
     const responsibility = deriveStageResponsibility(modeMethod, packet);
+    const ownership = packet.ownership && packet.ownership.assignee
+      ? {
+        assignee: packet.ownership.assignee,
+        assignedBy: packet.ownership.assignedBy ?? null,
+        assignedAt: packet.ownership.assignedAt ?? null,
+        action: packet.ownership.action ?? null,
+      }
+      : null;
     const blockingGates = (Array.isArray(packet.gateResults) ? packet.gateResults : [])
       .filter((g) => g && g.required && g.blocking && g.status !== "passed" && g.status !== "skipped")
       .map((g) => g.id);
@@ -854,6 +862,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       bindings: modeMethod?.bindings,
       event,
       role: responsibility?.role ?? null,
+      owner: ownership?.assignee ?? null,
       payload: {
         sprintId: sprint.sprintId,
         packetId: packet.id,
@@ -868,6 +877,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         stageRole: responsibility?.role ?? null,
         stageRoleTitle: responsibility?.roleTitle ?? null,
         stageResponsibility: responsibility?.responsibility ?? null,
+        owner: ownership?.assignee ?? null,
+        ownership,
         blockingGates,
       },
       env,

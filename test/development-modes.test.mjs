@@ -976,6 +976,7 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
         channel: "tide.sprint",
         notifyOn: ["verify_failed"],
         roleEndpoints: { worker: "http://role-worker.local:18080" },
+        ownerEndpoints: { "alice@example.com": "http://owner-alice.local:18081" },
       },
     };
     manifest.method.gates = [
@@ -1018,6 +1019,15 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
 
     let r = await runSprintCli(["plan", "--repo", repo, "--limit", "1", "--id", "serial-flow", "--dir", store]);
     assert.equal(r.code, 0, JSON.stringify(r));
+    const plannedPath = path.join(store, "serial-flow.json");
+    const plannedRecord = JSON.parse(fs.readFileSync(plannedPath, "utf8"));
+    plannedRecord.packets[0].ownership = {
+      assignee: "alice@example.com",
+      assignedBy: "lead",
+      assignedAt: "2026-12-29T00:00:00.000Z",
+      action: "claim",
+    };
+    fs.writeFileSync(plannedPath, JSON.stringify(plannedRecord, null, 2) + "\n");
     const prompts = [];
     const a2aBodies = [];
     const a2aUrls = [];
@@ -1050,9 +1060,11 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.match(prompts[0].prompt, /当前阶段责任角色：worker · 工作包执行会话/);
     assert.doesNotMatch(prompts[0].prompt, /总结文档/);
     assert.equal(a2aBodies.length, 1, "verify_failed should emit one A2A notification");
-    assert.equal(a2aUrls[0], "http://role-worker.local:18080/");
+    assert.equal(a2aUrls[0], "http://owner-alice.local:18081/");
     const a2aPayload = JSON.parse(a2aBodies[0].params.message.parts[0].text);
     assert.equal(a2aPayload.event, "verify_failed");
+    assert.equal(a2aPayload.owner, "alice@example.com");
+    assert.equal(a2aPayload.ownership.assignee, "alice@example.com");
     assert.equal(a2aPayload.stage, "discover");
     assert.equal(a2aPayload.stageRole, "worker");
     assert.equal(a2aPayload.stageRoleTitle, "工作包执行会话");
@@ -1065,9 +1077,10 @@ test("serial stage execution pauses at stage gates, preserves worktree, and resu
     assert.equal(pkt.stageIndex, 0);
     assert.equal(pkt.stageResults.length, 1);
     assert.equal(pkt.stageResults[0].stage, "discover");
-    assert.equal(pkt.a2aNotification.routedBy, "role");
+    assert.equal(pkt.a2aNotification.routedBy, "owner");
+    assert.equal(pkt.a2aNotification.owner, "alice@example.com");
     assert.equal(pkt.a2aNotification.roleId, "worker");
-    assert.equal(pkt.a2aNotification.endpoint, "http://role-worker.local:18080");
+    assert.equal(pkt.a2aNotification.endpoint, "http://owner-alice.local:18081");
     assert.equal(pkt.stageResults[0].marker, "DONE");
     assert.equal(pkt.stageResults[0].status, "blocked");
     assert.equal(pkt.gateResults.find((g) => g.id === "discover-docs").status, "passed");

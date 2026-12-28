@@ -377,6 +377,90 @@ test("A2A event notification routes by stage role endpoint and records routing m
   assert.equal(noRoute.routedBy, "env:default");
 });
 
+test("A2A event notification routes to human owner endpoint first and records owner metadata", async () => {
+  const errors = [];
+  const badOwnerMap = normalizeBindings({ a2a: { ownerEndpoints: "nope" } }, { errors });
+  assert.ok(errors.some((e) => /ownerEndpoints must be an object mapping owner id/.test(e)));
+  assert.equal(badOwnerMap.a2a.ownerEndpoints, undefined);
+  const badOwnerEntries = normalizeBindings({
+    a2a: { ownerEndpoints: { "bad owner": "http://bad.local", alice: "not-a-url" } },
+  }, { errors });
+  assert.ok(errors.some((e) => /ownerEndpoints key must be a non-empty owner id without whitespace/.test(e)));
+  assert.ok(errors.some((e) => /ownerEndpoints\.alice must be an http\(s\) URL/.test(e)));
+  assert.equal(badOwnerEntries.a2a.ownerEndpoints, undefined);
+
+  const bindings = normalizeBindings({
+    a2a: {
+      channel: "tide.sprint",
+      notifyOn: ["verify_failed", "packet_blocked"],
+      endpoint: "http://binding.local:2222",
+      roleEndpoints: { worker: "http://role-worker.local:1111" },
+      ownerEndpoints: { "Alice@Example.com": "http://owner-alice.local:4444" },
+    },
+  });
+  assert.deepEqual(bindings.a2a.ownerEndpoints, { "alice@example.com": "http://owner-alice.local:4444" });
+  const lines = bindingPromptLines(bindings);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /人工负责人路由：alice@example\.com/);
+  assert.match(lines[0], /责任角色路由：worker/);
+
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ result: { parts: [{ text: "ack" }] } }) };
+  };
+  const owned = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    owner: "Alice@Example.com",
+    role: "worker",
+    payload: { stageRole: "worker", packetId: "pkt-1" },
+    env: { FACET_A2A_ENDPOINT: "http://env.local:9999" },
+    fetchImpl,
+  });
+  assert.equal(owned.ok, true);
+  assert.equal(owned.endpoint, "http://owner-alice.local:4444");
+  assert.equal(owned.routedBy, "owner");
+  assert.equal(owned.owner, "alice@example.com");
+  assert.equal(owned.roleId, "worker");
+  assert.equal(calls[0].url, "http://owner-alice.local:4444/");
+  assert.equal(JSON.parse(calls[0].body.params.message.parts[0].text).owner, "alice@example.com");
+
+  const fromOwnershipPayload = await maybeNotifyA2A({
+    bindings,
+    event: "packet_blocked",
+    payload: { stageRole: "worker", ownership: { assignee: "ALICE@example.com" } },
+    fetchImpl,
+  });
+  assert.equal(fromOwnershipPayload.endpoint, "http://owner-alice.local:4444");
+  assert.equal(fromOwnershipPayload.routedBy, "owner");
+  assert.equal(fromOwnershipPayload.owner, "alice@example.com");
+
+  const unmappedOwner = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    owner: "Bob@Example.com",
+    role: "worker",
+    payload: {},
+    fetchImpl,
+  });
+  assert.equal(unmappedOwner.endpoint, "http://role-worker.local:1111");
+  assert.equal(unmappedOwner.routedBy, "role");
+  assert.equal(unmappedOwner.owner, "bob@example.com");
+  assert.equal(unmappedOwner.roleId, "worker");
+
+  const ownerNoRole = await maybeNotifyA2A({
+    bindings,
+    event: "verify_failed",
+    owner: "Bob@Example.com",
+    payload: {},
+    fetchImpl,
+  });
+  assert.equal(ownerNoRole.endpoint, "http://binding.local:2222");
+  assert.equal(ownerNoRole.routedBy, "binding");
+  assert.equal(ownerNoRole.owner, "bob@example.com");
+});
+
 test("mode recommendation ranks real modes by goal and defaults to fast-sprint", () => {
   const modes = listDevModes({ repoRoot: REPO_ROOT }).modes;
   const pick = (goal) => recommendDevModes({ goal, modes }).recommended?.id;
