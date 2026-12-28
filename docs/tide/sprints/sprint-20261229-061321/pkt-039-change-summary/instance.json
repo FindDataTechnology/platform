@@ -1,0 +1,168 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-039-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change yizuo-workspace-export-evidence 收尾归档：执行 openspec archive yizuo-workspace-export-evidence --yes 将活跃区 6 个文件整体移入 openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/，并同步生成主 spec openspec/specs/yizuo-workspace-export-evidence/spec.md（+1 Requirement / 3 Scenario，Totals: + 1, ~ 0, - 0, → 0）；归档前后复跑 A1/A2 场景探针均 pass、test/fleet-template-portability.test.mjs 7/7 通过、decl 2 条 valid、yizuo 蓝图 strict 通过、主 spec --strict valid；archive-hygiene offender 列表已移除本 change，goal-loop 扫描不再把 us-yz-workspace-export 列为缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-workspace-export-evidence/ → openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/",
+        "description": "执行 openspec archive yizuo-workspace-export-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/yizuo-workspace-export-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留该 complete-but-open change（tasks.md 9/9 已勾）。归档命令仅对 proposal.md Why 段超过 1000 字符给出非阻塞提示，不影响归档结果。"
+      },
+      {
+        "area": "openspec/specs/yizuo-workspace-export-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量同步为主 spec：新增 1 条 Requirement 与 3 条 Scenario（A1 按模板实例化的团队导出产物含成员/角色引用/cadence 且可被 parseFleetTemplate 接受；A2 导出产物在另一 workspace 导入成立同构团队、缺 pack/模型依赖时 422 整单拒收并逐项点名、补齐后重试导入 201；声明与蓝图双侧登记），Totals: + 1, ~ 0, - 0, → 0；与归档 delta 比对仅 `# ... Specification` 标题、`## Purpose` 后空行、`## Requirements` vs `## ADDED Requirements` 标题差异，Requirement/Scenario 正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-039-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、导出/导入实现、portability 单测、场景探针脚本与 yizuo 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate yizuo-workspace-export-evidence --strict",
+        "result": "归档前初跑：Change 'yizuo-workspace-export-evidence' is valid，exit 0，无告警",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-workspace-export-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: yizuo-workspace-export-evidence: create；Applying changes to openspec/specs/yizuo-workspace-export-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'yizuo-workspace-export-evidence' archived as '2026-12-29-yizuo-workspace-export-evidence'.；exit 0（proposal.md Why 段超长仅非阻塞 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-workspace-export-evidence --type spec --strict",
+        "result": "归档后：Specification 'yizuo-workspace-export-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-workspace-export --scenario A1",
+        "result": "归档前后各跑一次均 exit 0：pass us-yz-workspace-export.A1: 按模板实例化的团队导出产物含成员、角色引用与 cadence，可被模板解析器接受（A1 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-workspace-export --scenario A2",
+        "result": "归档前后各跑一次均 exit 0：pass us-yz-workspace-export.A2: 导出产物在另一 workspace 导入成立同构团队；缺 pack/模型依赖时整单拒收并逐项指出缺什么（A2 用例通过 3 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-template-portability.test.mjs",
+        "result": "归档前后两次运行均 exit 0：tests 7 / pass 7 / fail 0（含 A1:、A2: 用例与畸形模板/匿名拒绝、依赖检查降级用例）；本工作树初次运行因缺 node_modules 报 express ERR_MODULE_NOT_FOUND，按同批工作树约定创建指向共享仓库 node_modules 的 gitignored 软链后全绿",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-workspace-export-evidence",
+        "result": "归档前：yizuo-workspace-export-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：yizuo-workspace-export-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "归档前后均输出 product-blueprints/yizuo.yaml: OK — 14 story(ies), version 13；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 yizuo-workspace-export-evidence（actual 列表剩余 22 项均属其他并行工作包 scope：agent-rbac-host-routes-catalog-evidence、career-apply-executor-evidence、gov-politics-policy-scope-citation-evidence、yizuo-member-roles-evidence 等），本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"yizuo\", scanChanges: false, limit: 0 })'",
+        "result": "stats: blueprintsScanned 1 / activeChangesScanned 28 / changeGaps 0 / storyGaps 3 / total 3；输出中不再包含 us-yz-workspace-export（归档后 links.changes 指向的 change 已在归档区，不再列为无载体缺口），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/yizuo-workspace-export-evidence/spec.md openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/specs/yizuo-workspace-export-evidence/spec.md",
+        "result": "仅 `# ... Specification` 标题、`## Purpose` 后空行、`## Requirements` vs `## ADDED Requirements` 标题差异，Requirement / Scenario 正文逐字一致；exit 1（存在预期格式差异）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-039-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（新增文件另经尾随空白扫描无命中）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 22 个 offender）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "归档命令对 proposal.md 的 Why 段给出非阻塞提示（超过 1000 字符），不影响归档与校验；未改动原 proposal 内容。",
+      "故事 us-yz-workspace-export 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；验证覆盖真实 HTTP 路由、真实 fleet sqlite 落盘与真实模板解析器链路，目标环境依赖（已装 pack、模型名册）由测试接缝 dbModule 与 routeCtx.dshModels 控制，未覆盖浏览器端到端 UI 与多节点集群环境。",
+      "本工作树初始缺 node_modules（node --test 报 express ERR_MODULE_NOT_FOUND），已按同批工作树做法创建指向 /Users/chengsishi/finddata/paas/node_modules 的 gitignored 软链后复跑；该软链不入库。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/yizuo-workspace-export-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence 留存一致，并确认 A1/A2 探针与 7 条单测在落地工作树可用。",
+      "后续如需把 us-yz-workspace-export 升为 verified，由 Tide gate 依据 acceptance.yaml 与探针证据结算，不手改蓝图状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/specs/yizuo-workspace-export-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/yizuo-workspace-export-evidence/spec.md"
+    },
+    {
+      "id": "fleet-template",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "fleet-provisioner",
+      "path": "../../../../../server/fleet-provisioner.js"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "portability-test",
+      "path": "../../../../../test/fleet-template-portability.test.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-039 收尾归档 change yizuo-workspace-export-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-yizuo-workspace-export-evidence 并同步生成主 spec openspec/specs/yizuo-workspace-export-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
