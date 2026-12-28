@@ -60,8 +60,8 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-16
+version: 6
+updated: 2026-12-29
 
 vision: >-
   政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查，
@@ -267,6 +267,12 @@ user_stories:
         given: 异常来源恢复更新
         when: 下一次健康检查
         then: 发出解除通知并附停更时长；解除通知与初始告警同一通道
+    links:
+      # 指针：实现落在本仓 lib/source-alert-router.js（来源异常检测 / 严重度解析 /
+      # 分路与解除）与 lib/source-alert-router.test.mjs；场景判据在
+      # scripts/test-gov-politics-stories.mjs 的 us-gov-alert-routing.acc-gov-route-1/2。
+      changes:
+        - gov-politics-alert-routing-evidence
 
   - id: us-gov-export-dataset
     title: 研究结论可整批导出（带出处的数据包）
@@ -378,6 +384,14 @@ uses:
     - KPIRow
 
 history:
+  - version: 6
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-alert-routing 故事证据载体：新增 change gov-politics-alert-routing-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-route-1 异常持续超一个轮询窗口
+      按严重度走对应通道且同通道不重复；acc-gov-route-2 恢复更新后下一检查发解除通知附停更时长
+      且同通道）；路由实现 lib/source-alert-router.js 与单测 8/8 复跑通过；不改故事正文与 draft 状态（不手改 verified）。
   - version: 5
     date: '2026-12-17'
     note: 三条 ready 故事挂 gov-politics-story-evidence；6 条场景判据（domains.json 水文样例 watermark/lag/stream_health）全部通过。

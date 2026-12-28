@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-gov-alert-routing 两场景（复用既有可复跑探针）。
+scenarios:
+  - story: us-gov-alert-routing
+    scenario: acc-gov-route-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-1
+    expect: "pass"
+  - story: us-gov-alert-routing
+    scenario: acc-gov-route-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-2
+    expect: "pass"
