@@ -57,7 +57,7 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-29
 
 vision: >-
@@ -238,6 +238,8 @@ user_stories:
     status: draft
     roles: [r-inv-analyst, r-agent-builder]
     domains: [investment-research]
+    links:
+      changes: [investment-research-caliber-diff-evidence]
     acceptance:
       - id: acc-inv-cd-1
         given: 某指标存在两个口径的读数
@@ -311,6 +313,17 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 14
+    date: 2026-12-29
+    note: >-
+      us-inv-caliber-diff 挂 investment-research-caliber-diff-evidence：补齐故事验收载体
+      （既有实现 lib/investment-caliber-diff.js + REST 路由 server/routes/investment-caliber-diff.js
+      + server.js 注册不变；既有单测 9 条仍过）；在 scripts/test-investment-research-stories.mjs 新增
+      us-inv-caliber-diff.acc-inv-cd-1 / .acc-inv-cd-2 两条真实 loopback HTTP 场景判据
+      （登记对账/快报两口径读数后并排对比返回数值、差值 0.4 与各自出处/时点，反向口径顺序差值 -0.4；
+      某口径缺数据时明示「该口径缺报」、comparable=false、delta=null 且不以零值参与对比，真实 0 读数
+      仍可比；负例自证均判红），acceptance.yaml 声明 2 条场景并双侧登记 links.changes；
+      故事正文/验收/status 保持 draft，不手改 verified。
   - version: 13
     date: 2026-12-29
     note: >-

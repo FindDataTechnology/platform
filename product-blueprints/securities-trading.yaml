@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 
 vision: >-
@@ -256,6 +256,8 @@ user_stories:
     status: draft
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-reject-reasons-evidence]
     acceptance:
       - id: acc-sec-rj-1
         given: 模拟账户 cash_balance 低于买单所需
@@ -326,6 +328,16 @@ user_stories:
 
 
 history:
+  - version: 11
+    date: 2026-12-29
+    note: >-
+      us-sec-reject-reasons 挂 securities-reject-reasons-evidence：2 条场景判据（acc-sec-rj-1 模拟账户
+      cash_balance=500 低于 100 股 @10+fee5 所需 1005 → 市价买单与一句话市价单均 422 INSUFFICIENT_CASH，
+      message 含「余额不足」、field=cash_balance，无 receipt/fill，账户/持仓/成交逐字段不变且不入账，
+      同账户 10 股小额单正常成交（现金 395）；acc-sec-rj-2 标的 999999 市价/一句话/限价单均 422
+      SYMBOL_NOT_TRADABLE，field=symbol 点名 999999，区别于 INSUFFICIENT_CASH 与 INVALID_QUANTITY，
+      账户/订单/流水不变，可交易标的 600519 正常成交（现金 98995））；status 保持 draft，
+      未取得 paper.finddatatech.cloud 线上带日期真实拒单回执，不手改 verified。
   - version: 10
     date: 2026-12-29
     note: >-

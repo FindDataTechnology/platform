@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-053-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾工作包 pkt-053（us-inv-caliber-diff 同一指标两口径差异可直接对比）：既有实现 lib/investment-caliber-diff.js + REST 路由 server/routes/investment-caliber-diff.js + 9 条单测均通过、未改动；本包在 scripts/test-investment-research-stories.mjs 补齐 us-inv-caliber-diff.acc-inv-cd-1 / .acc-inv-cd-2 两条真实 loopback HTTP 场景探针（带负例自证），新增 story-evidence change investment-research-caliber-diff-evidence（proposal / acceptance.yaml 2 条 command-succeeds 声明 / specs delta / tasks），并在 product-blueprints/investment-research.yaml 为 us-inv-caliber-diff 双侧登记 links.changes（version 13→14，故事正文/验收/status 保持 draft）。全部 20 条 investment-research 场景探针、既有 9 条单测、声明校验、蓝图 strict 与 openspec strict 均通过；实时缺口扫描中 us-inv-caliber-diff 的 changes 已挂 investment-research-caliber-diff-evidence、scenarioCoverage declared=2/missing=[]，no_linked_change 不再出现（verdict 仍 draft，待 Tide 门禁结算与集成归档）。",
+    "changes": [
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "新增 us-inv-caliber-diff 场景段与 CHECKS 注册：从 lib/investment-caliber-diff.js 导入 SCHEMA / MISSING_LABEL / createCaliberDiffService，从 server/routes/investment-caliber-diff.js 导入 registerInvestmentCaliberDiffRoutes；新增 caliberDiffRouteHarness（真实 http.createServer + fetch loopback 挂载真实路由）、judgeCaliberDiffPresent / judgeCaliberDiffMissing 两个判据本体与 caliberDiffAcc1 / caliberDiffAcc2：acc-inv-cd-1 经 POST /api/investment-research/caliber-readings 登记 000001_close 对账 12.5（source=fd-daas-mcp · alerts_get_series_latest，as_of=2026-12-27）与快报 12.1（source=投研快报 · 每日盘后，as_of=2026-12-28T08:30:00+08:00）→ GET/POST /api/investment-research/caliber-diff 返回两口径数值与差值 0.4（对账 − 快报）、各自出处与时点，反向 calibers=快报,对账 差值 -0.4；acc-inv-cd-2 只登记对账口径，断言 comparable=false、delta/delta_abs/delta_pct=null、快报 status=missing/value/source/as_of=null/message=「该口径缺报」、missing_message/summary 明示缺报与「不以零值参与对比」「差值不计算」，反向缺报与双缺报同样明示，真实 0 读数（000300_close 对账 0 / 快报 1.5）仍 comparable=true 且 delta=-1.5；每条判据带负例自证（去出处/去时点/错差值/缺数值/可比性错；缺报写 0/标 present/抹文案/算差值/缺条目）均判红。"
+      },
+      {
+        "area": "openspec/changes/investment-research-caliber-diff-evidence/",
+        "description": "新增 story-evidence change 全套文件：.openspec.yaml（schema=spec-driven，created=2026-12-29）、acceptance.yaml（2 条 command-succeeds 声明，us-inv-caliber-diff.acc-inv-cd-1 / .acc-inv-cd-2，target 指向 scripts/test-investment-research-stories.mjs 对应 --story/--scenario，expect=pass）、proposal.md（Why / What Changes / 判据口径 / 证据边界 / 非目标 / Impact）、specs/investment-research-caliber-diff-evidence/spec.md（3 条 Requirement + 3 个 Scenario：并排对比返回值/差值/出处/时点；缺口径明示「该口径缺报」且不以零值参与对比；场景声明与蓝图双侧登记）、tasks.yaml（implement 1.1 + verify 2.1，review_verify=combined）、tasks.md（全部勾选并注明诚实边界）。"
+      },
+      {
+        "area": "product-blueprints/investment-research.yaml",
+        "description": "为 us-inv-caliber-diff 增加 links.changes: [investment-research-caliber-diff-evidence]；version 13→14 并在 history 顶部追加 version 14 记录（说明既有实现未变、两条真实 loopback HTTP 场景判据与双侧登记）；us-inv-caliber-diff 的标题/as_a/i_want/so_that/acceptance 与 status: draft 均保持原样，未改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-053-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向新建 change 各文件、场景探针脚本、既有 caliber-diff lib/route/测试与 investment-research 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-caliber-diff --scenario acc-inv-cd-1",
+        "result": "exit 0：pass us-inv-caliber-diff.acc-inv-cd-1（真实 loopback HTTP 登记对账 12.5 / 快报 12.1 → GET/POST 并排对比返回两口径数值与差值 0.4（对账 − 快报）、各自带出处与时点；反向差值 -0.4；5 类负例均判红）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-caliber-diff --scenario acc-inv-cd-2",
+        "result": "exit 0：pass us-inv-caliber-diff.acc-inv-cd-2（只登记对账口径 → 对比返回 200：comparable=false、delta/delta_abs/delta_pct=null，快报 status=missing/value/source/as_of=null/message=「该口径缺报」，missing_message/summary 明示缺报且不以零值参与对比、差值不计算；反向缺报与双缺报同样明示；真实 0 读数仍可比 delta=-1.5；7 类负例均判红）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-caliber-diff.test.mjs server/routes/investment-caliber-diff.test.js",
+        "result": "exit 0：tests 9 / suites 0 / pass 9 / fail 0（既有 6 条 lib 单测 + 3 条路由/loopback 测试，均未改动）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "exit 0：investment-research 全部 20 条场景 pass（0 FAIL，含本包新增 us-inv-caliber-diff.acc-inv-cd-1 / acc-inv-cd-2）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-caliber-diff-evidence",
+        "result": "exit 0：investment-research-caliber-diff-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "exit 0：product-blueprints/investment-research.yaml: OK — 10 story(ies), version 14；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-caliber-diff-evidence --strict",
+        "result": "exit 0：Change 'investment-research-caliber-diff-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product investment-research",
+        "result": "us-inv-caliber-diff：changes 含 investment-research-caliber-diff-evidence（gateVerdict=null 待集成判审），scenarioCoverage total=2 / declared=2 / missing=[]，no_linked_change 不再出现；verdict 与 declaredStatus 仍为 draft（not_approved / change_not_passed / evidence_missing，须由 Tide 门禁按 acceptance.yaml 场景证据结算）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-061321/pkt-053-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-inv-caliber-diff 的蓝图 status 保持 draft，verdict 仍为 draft：no_linked_change 已消除，但 change 尚未经 Tide gate 判审（gateVerdict=null）且故事未批，verified 必须由 Tide 门禁按 acceptance.yaml 场景证据与审批结算；本包未手改蓝图 status。",
+      "新建 change investment-research-caliber-diff-evidence 仍处于活跃区（未归档），按收尾惯例留给集成落地后由 openspec archive 归档并同步生成主 spec openspec/specs/investment-research-caliber-diff-evidence/spec.md；本包不提前归档。",
+      "场景探针使用固定评估时刻 now=2026-12-29T03:00:00.000Z 与显式登记入参（对账 12.5 / 快报 12.1 等），在真实 loopback HTTP + 真实路由 + 纯内存 lib 上复跑；不依赖外部 fd-daas-mcp、凭据或线上服务，也不代表线上真实上游读数回执。",
+      "既有实现（lib/investment-caliber-diff.js、server/routes/investment-caliber-diff.js、server.js 注册）与既有 9 条测试未改动，本包只用探针核验行为。",
+      "可选交付物 architecture-impact 未产出：本次仅补场景探针、story-evidence change 与蓝图 links 登记，未触及 docs/adr、docs/architecture、modes、objects/templates 等架构变更路径。"
+    ],
+    "followUps": [
+      "集成落地后由 Tide 门禁运行 investment-research-caliber-diff-evidence 的 acceptance.yaml 两条场景，结算 us-inv-caliber-diff 的场景证据；故事获批后再由流程决定是否转 verified。",
+      "集成归档时执行 openspec archive investment-research-caliber-diff-evidence --yes，并确认主 spec openspec/specs/investment-research-caliber-diff-evidence/spec.md 与归档 delta 正文一致、蓝图 links.changes 仍指向该 change。",
+      "后续 story-evidence 收尾沿用本包顺序：复跑两条场景探针与既有 9 条单测、声明校验、蓝图 strict、openspec strict，再交集成归档。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/investment-research-caliber-diff-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/investment-research-caliber-diff-evidence/specs/investment-research-caliber-diff-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/investment-research-caliber-diff-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/investment-research-caliber-diff-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/investment-research-caliber-diff-evidence/tasks.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "caliber-diff-lib",
+      "path": "../../../../../lib/investment-caliber-diff.js"
+    },
+    {
+      "id": "caliber-diff-route",
+      "path": "../../../../../server/routes/investment-caliber-diff.js"
+    },
+    {
+      "id": "caliber-diff-test-lib",
+      "path": "../../../../../lib/investment-caliber-diff.test.mjs"
+    },
+    {
+      "id": "caliber-diff-test-route",
+      "path": "../../../../../server/routes/investment-caliber-diff.test.js"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-053 收尾 us-inv-caliber-diff：在 scripts/test-investment-research-stories.mjs 新增 acc-inv-cd-1 / acc-inv-cd-2 两条真实 loopback HTTP 场景探针（带负例自证），新增 story-evidence change investment-research-caliber-diff-evidence（acceptance.yaml / proposal / spec / tasks），在 product-blueprints/investment-research.yaml 登记 links.changes（version 13→14，status 保持 draft）；补全变更摘要对象实例并记录验证结果、遗留风险与后续事项"
+    }
+  ]
+}

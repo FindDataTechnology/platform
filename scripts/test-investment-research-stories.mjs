@@ -25,6 +25,12 @@ import {
   createAlertSubscriptionService,
 } from "../lib/investment-alert-subscribe.js";
 import { registerInvestmentAlertSubscribeRoutes } from "../server/routes/investment-alert-subscribe.js";
+import {
+  MISSING_LABEL as CALIBER_DIFF_MISSING_LABEL,
+  SCHEMA as CALIBER_DIFF_SCHEMA,
+  createCaliberDiffService,
+} from "../lib/investment-caliber-diff.js";
+import { registerInvestmentCaliberDiffRoutes } from "../server/routes/investment-caliber-diff.js";
 
 import {
   SCHEMA as DASHBOARD_CALIBER_SCHEMA,
@@ -3211,6 +3217,339 @@ function seriesRegistryAcc2() {
 }
 
 
+// ── us-inv-caliber-diff（同一指标两口径差异可直接对比）──
+// acc-inv-cd-1：某指标存在两个口径的读数 → 请求并排对比 →
+// 返回两口径数值与差值，各自带出处与时点。
+// acc-inv-cd-2：某口径缺数据 → 对比 → 明示「该口径缺报」而非以零值参与对比。
+// 证据路径：真实 lib/investment-caliber-diff.js + 真实 REST 路由
+// server/routes/investment-caliber-diff.js 经真实 loopback HTTP 复跑（http.createServer + fetch），
+// 配负例自证（抹掉出处/时点、改错差值、把缺报折算成零值使同一判据判红）。
+const CALIBER_DIFF_STORY = "us-inv-caliber-diff";
+const CALIBER_DIFF_T0 = Date.parse("2026-12-29T03:00:00.000Z");
+const CALIBER_DIFF_INDICATOR = "000001_close";
+const CALIBER_DIFF_RECONCILE = {
+  indicator: CALIBER_DIFF_INDICATOR,
+  caliber: "对账",
+  value: 12.5,
+  source: "fd-daas-mcp · alerts_get_series_latest",
+  as_of: "2026-12-27",
+};
+const CALIBER_DIFF_FLASH = {
+  indicator: CALIBER_DIFF_INDICATOR,
+  caliber: "快报",
+  value: 12.1,
+  source: "投研快报 · 每日盘后",
+  as_of: "2026-12-28T08:30:00+08:00",
+};
+
+async function caliberDiffRouteHarness(service) {
+  const routes = new Map();
+  const app = {
+    get: (p, h) => routes.set(`GET ${p}`, h),
+    post: (p, h) => routes.set(`POST ${p}`, h),
+  };
+  registerInvestmentCaliberDiffRoutes({ app, caliberDiffService: service });
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const handler = routes.get(`${req.method} ${url.pathname}`);
+    if (!handler) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
+      const send = {
+        status(code) { res.statusCode = code; return this; },
+        json(payload) {
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          res.end(JSON.stringify(payload));
+          return this;
+        },
+      };
+      handler({ query: Object.fromEntries(url.searchParams.entries()), body }, send);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method, routePath, { query = {}, body } = {}) => {
+    const search = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null) search.set(k, String(v));
+    }
+    const qs = search.toString();
+    const res = await fetch(`${base}${routePath}${qs ? `?${qs}` : ""}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { statusCode: res.status, body: await res.json() };
+  };
+  return { call, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+// acc-inv-cd-1 判据本体：并排对比响应必须带两口径（status=present）的有限数值、
+// 各自非空出处 source 与时点 as_of，且 delta 等于左数值 − 右数值；缺任一即判未通。
+function judgeCaliberDiffPresent(body) {
+  const problems = [];
+  if (body?.ok !== true) problems.push(`ok=${JSON.stringify(body?.ok)}（应 true）`);
+  if (body?.schema !== CALIBER_DIFF_SCHEMA) problems.push(`schema=${JSON.stringify(body?.schema)}（应 ${CALIBER_DIFF_SCHEMA}）`);
+  if (body?.comparable !== true) problems.push(`comparable=${JSON.stringify(body?.comparable)}（应 true）`);
+  const entries = Array.isArray(body?.calibers) ? body.calibers : null;
+  if (!entries || entries.length !== 2) return [...problems, `calibers 应为 2 条（实际 ${entries?.length ?? JSON.stringify(body?.calibers)}）`];
+  for (const [i, entry] of entries.entries()) {
+    const side = i === 0 ? "left" : "right";
+    const name = entry?.label ?? entry?.caliber ?? side;
+    if (entry?.side !== side) problems.push(`${side} side=${JSON.stringify(entry?.side)}（应 ${side}）`);
+    if (entry?.status !== "present" || entry?.present !== true || entry?.missing !== false) {
+      problems.push(`${name} 未标 present（status=${JSON.stringify(entry?.status)} present=${JSON.stringify(entry?.present)} missing=${JSON.stringify(entry?.missing)}）`);
+    }
+    if (typeof entry?.value !== "number" || !Number.isFinite(entry.value)) {
+      problems.push(`${name} 读数不是有限数值：${JSON.stringify(entry?.value)}`);
+    }
+    if (typeof entry?.source !== "string" || !entry.source.trim()) problems.push(`${name} 缺出处 source`);
+    if (typeof entry?.as_of !== "string" || !entry.as_of.trim()) problems.push(`${name} 缺时点 as_of`);
+  }
+  if (problems.length === 0) {
+    const wantDelta = Number.parseFloat((entries[0].value - entries[1].value).toPrecision(15));
+    if (body?.delta_definition !== `${entries[0].label} − ${entries[1].label}`) {
+      problems.push(`delta_definition=${JSON.stringify(body?.delta_definition)}（应 ${entries[0].label} − ${entries[1].label}）`);
+    }
+    if (body?.delta !== wantDelta) problems.push(`delta=${JSON.stringify(body?.delta)}（应 ${wantDelta}）`);
+  }
+  if (Array.isArray(body?.missing) && body.missing.length > 0) {
+    problems.push(`两口径齐全时 missing 应为空：${JSON.stringify(body.missing)}`);
+  }
+  return problems;
+}
+
+// acc-inv-cd-2 判据本体：缺报口径必须 status=missing、value/source/as_of=null、
+// message=「该口径缺报」；comparable=false 且 delta/delta_abs/delta_pct=null，
+// 绝不把缺报折算成 0 参与对比；缺报口径不在 missing / missing_calibers 或 delta 非空即判未通。
+function judgeCaliberDiffMissing(body, missingCaliber) {
+  const problems = [];
+  if (body?.ok !== true) problems.push(`ok=${JSON.stringify(body?.ok)}（应 true）`);
+  if (body?.schema !== CALIBER_DIFF_SCHEMA) problems.push(`schema=${JSON.stringify(body?.schema)}（应 ${CALIBER_DIFF_SCHEMA}）`);
+  if (body?.comparable !== false) problems.push(`comparable=${JSON.stringify(body?.comparable)}（应 false，缺报时不可比）`);
+  if (body?.delta !== null) problems.push(`delta=${JSON.stringify(body?.delta)}（应 null，缺报不得以零值参与对比）`);
+  if (body?.delta_abs !== null) problems.push(`delta_abs=${JSON.stringify(body?.delta_abs)}（应 null）`);
+  if (body?.delta_pct !== null) problems.push(`delta_pct=${JSON.stringify(body?.delta_pct)}（应 null）`);
+  const entries = Array.isArray(body?.calibers) ? body.calibers : null;
+  if (!entries || entries.length !== 2) return [...problems, `calibers 应为 2 条（实际 ${entries?.length ?? JSON.stringify(body?.calibers)}）`];
+  const entry = entries.find((e) => e?.caliber === missingCaliber);
+  if (!entry) {
+    problems.push(`calibers 缺缺报口径 ${missingCaliber}`);
+  } else {
+    if (entry.status !== "missing") problems.push(`${missingCaliber} status=${JSON.stringify(entry.status)}（应 missing）`);
+    if (entry.present !== false) problems.push(`${missingCaliber} present=${JSON.stringify(entry.present)}（应 false）`);
+    if (entry.missing !== true) problems.push(`${missingCaliber} missing=${JSON.stringify(entry.missing)}（应 true）`);
+    if (entry.value !== null) problems.push(`${missingCaliber} value=${JSON.stringify(entry.value)}（应 null，不得以 0 顶替）`);
+    if (entry.source !== null) problems.push(`${missingCaliber} source=${JSON.stringify(entry.source)}（应 null）`);
+    if (entry.as_of !== null) problems.push(`${missingCaliber} as_of=${JSON.stringify(entry.as_of)}（应 null）`);
+    if (entry.message !== CALIBER_DIFF_MISSING_LABEL) {
+      problems.push(`${missingCaliber} message=${JSON.stringify(entry.message)}（应「${CALIBER_DIFF_MISSING_LABEL}」）`);
+    }
+  }
+  if (!Array.isArray(body?.missing) || !body.missing.some((m) => m?.caliber === missingCaliber && m?.message === CALIBER_DIFF_MISSING_LABEL)) {
+    problems.push(`missing 未明示 ${missingCaliber} 缺报：${JSON.stringify(body?.missing)}`);
+  }
+  if (!Array.isArray(body?.missing_calibers) || !body.missing_calibers.includes(missingCaliber)) {
+    problems.push(`missing_calibers=${JSON.stringify(body?.missing_calibers)}（应含 ${missingCaliber}）`);
+  }
+  if (typeof body?.missing_message !== "string" || !body.missing_message.includes(CALIBER_DIFF_MISSING_LABEL)) {
+    problems.push(`missing_message 未明示「${CALIBER_DIFF_MISSING_LABEL}」：${JSON.stringify(body?.missing_message)}`);
+  }
+  if (typeof body?.summary !== "string" || !body.summary.includes(CALIBER_DIFF_MISSING_LABEL)) {
+    problems.push(`summary 未明示「${CALIBER_DIFF_MISSING_LABEL}」：${JSON.stringify(body?.summary)}`);
+  }
+  return problems;
+}
+
+function caliberDiffAcc1() {
+  return (async () => {
+    if (CALIBER_DIFF_MISSING_LABEL !== "该口径缺报") fail(`缺报文案应为「该口径缺报」，实际=${JSON.stringify(CALIBER_DIFF_MISSING_LABEL)}`);
+    const service = createCaliberDiffService({ now: () => CALIBER_DIFF_T0 });
+    const h = await caliberDiffRouteHarness(service);
+    try {
+      const recorded = await h.call("POST", "/api/investment-research/caliber-readings", {
+        body: { readings: [CALIBER_DIFF_RECONCILE, CALIBER_DIFF_FLASH] },
+      });
+      if (recorded.statusCode !== 200 || recorded.body?.ok !== true || recorded.body?.recorded !== 2) {
+        fail(`真实登记口径读数失败：HTTP ${recorded.statusCode} ${JSON.stringify(recorded.body).slice(0, 300)}`);
+      }
+
+      const diff = await h.call("GET", "/api/investment-research/caliber-diff", {
+        query: { indicator: CALIBER_DIFF_INDICATOR },
+      });
+      if (diff.statusCode !== 200) fail(`并排对比失败：HTTP ${diff.statusCode}`);
+      const problems = judgeCaliberDiffPresent(diff.body);
+      if (problems.length) fail(problems.join("；"));
+      const [left, right] = diff.body.calibers;
+      if (left.caliber !== "reconcile" || left.label !== "对账" || left.value !== 12.5) {
+        fail(`对账口径不符：${JSON.stringify(left)}`);
+      }
+      if (left.source !== CALIBER_DIFF_RECONCILE.source || left.as_of !== CALIBER_DIFF_RECONCILE.as_of) {
+        fail(`对账口径出处/时点不符：${JSON.stringify(left)}`);
+      }
+      if (right.caliber !== "flash" || right.label !== "快报" || right.value !== 12.1) {
+        fail(`快报口径不符：${JSON.stringify(right)}`);
+      }
+      if (right.source !== CALIBER_DIFF_FLASH.source || right.as_of !== CALIBER_DIFF_FLASH.as_of) {
+        fail(`快报口径出处/时点不符：${JSON.stringify(right)}`);
+      }
+      if (diff.body.delta !== 0.4 || diff.body.delta_definition !== "对账 − 快报" || diff.body.delta_abs !== 0.4) {
+        fail(`差值不符：delta=${diff.body.delta} delta_definition=${diff.body.delta_definition} delta_abs=${diff.body.delta_abs}`);
+      }
+
+      // POST 并排对比与 GET 同口径（两口径数值、差值与各自出处/时点一致）。
+      const viaPost = await h.call("POST", "/api/investment-research/caliber-diff", {
+        body: { indicator: CALIBER_DIFF_INDICATOR },
+      });
+      if (viaPost.statusCode !== 200) fail(`POST 并排对比失败：HTTP ${viaPost.statusCode}`);
+      const postProblems = judgeCaliberDiffPresent(viaPost.body);
+      if (postProblems.length) fail(`POST 对比：${postProblems.join("；")}`);
+      if (viaPost.body.delta !== 0.4 || viaPost.body.calibers[0].source !== CALIBER_DIFF_RECONCILE.source ||
+          viaPost.body.calibers[1].as_of !== CALIBER_DIFF_FLASH.as_of) {
+        fail(`POST 对比与 GET 不一致：${JSON.stringify({ delta: viaPost.body.delta, calibers: viaPost.body.calibers })}`);
+      }
+
+      // 口径顺序可指定：快报 − 对账 = -0.4。
+      const reversed = await h.call("GET", "/api/investment-research/caliber-diff", {
+        query: { indicator: CALIBER_DIFF_INDICATOR, calibers: "快报,对账" },
+      });
+      if (reversed.statusCode !== 200) fail(`反向对比失败：HTTP ${reversed.statusCode}`);
+      const reversedProblems = judgeCaliberDiffPresent(reversed.body);
+      if (reversedProblems.length) fail(`反向对比：${reversedProblems.join("；")}`);
+      if (reversed.body.delta !== -0.4 || reversed.body.delta_definition !== "快报 − 对账") {
+        fail(`反向差值不符：delta=${reversed.body.delta} delta_definition=${reversed.body.delta_definition}`);
+      }
+
+      // 负例自证：抹掉出处/时点、改错差值、清掉数值，同一判据都必须判红。
+      for (const [name, mutate] of [
+        ["抹掉对账出处", (b) => { b.calibers[0].source = ""; }],
+        ["抹掉快报时点", (b) => { b.calibers[1].as_of = ""; }],
+        ["改错差值", (b) => { b.delta = 0; }],
+        ["清掉快报数值", (b) => { b.calibers[1].value = null; }],
+        ["comparable 改 false", (b) => { b.comparable = false; }],
+      ]) {
+        const clone = structuredClone(diff.body);
+        mutate(clone);
+        if (!judgeCaliberDiffPresent(clone).length) fail(`负例未变红：${name}仍判通过`);
+      }
+
+      return `真实 loopback HTTP 登记对账 12.5（出处 fd-daas-mcp · alerts_get_series_latest，时点 2026-12-27）与快报 12.1（出处 投研快报 · 每日盘后，时点 2026-12-28T08:30:00+08:00）→ GET/POST 并排对比均返回两口径数值与差值 0.4（对账 − 快报）、各自带出处与时点；反向口径顺序差值 -0.4；负例（去出处/去时点/错差值/缺数值/可比性错）均判红`;
+    } finally {
+      await h.close();
+    }
+  })();
+}
+
+function caliberDiffAcc2() {
+  return (async () => {
+    const service = createCaliberDiffService({ now: () => CALIBER_DIFF_T0 });
+    const h = await caliberDiffRouteHarness(service);
+    try {
+      // 只登记对账口径，快报口径缺数据。
+      const recorded = await h.call("POST", "/api/investment-research/caliber-readings", {
+        body: CALIBER_DIFF_RECONCILE,
+      });
+      if (recorded.statusCode !== 200 || recorded.body?.ok !== true || recorded.body?.recorded !== 1) {
+        fail(`登记对账口径失败：HTTP ${recorded.statusCode} ${JSON.stringify(recorded.body).slice(0, 300)}`);
+      }
+
+      const diff = await h.call("GET", "/api/investment-research/caliber-diff", {
+        query: { indicator: CALIBER_DIFF_INDICATOR },
+      });
+      if (diff.statusCode !== 200) fail(`缺报对比失败：HTTP ${diff.statusCode}`);
+      const problems = judgeCaliberDiffMissing(diff.body, "flash");
+      if (problems.length) fail(problems.join("；"));
+      const missingEntry = diff.body.calibers.find((entry) => entry.caliber === "flash");
+      if (missingEntry?.side !== "right" || !diff.body.missing_message.includes("不以零值参与对比") ||
+          !diff.body.summary.includes("差值不计算") || !diff.body.summary.includes("快报：该口径缺报")) {
+        fail(`缺报明示不完整：${JSON.stringify({ missingEntry, missing_message: diff.body.missing_message, summary: diff.body.summary })}`);
+      }
+      if (diff.body.delta === -12.5 || diff.body.delta === 12.5 || diff.body.delta === 0) {
+        fail(`缺报被折算成零值参与对比：delta=${diff.body.delta}`);
+      }
+      if (JSON.stringify(diff.body.calibers).includes('"value":0')) {
+        fail(`缺报口径被写成 0 值：${JSON.stringify(diff.body.calibers)}`);
+      }
+      const presentEntry = diff.body.calibers.find((entry) => entry.caliber === "reconcile");
+      if (presentEntry?.status !== "present" || presentEntry.value !== 12.5 ||
+          presentEntry.source !== CALIBER_DIFF_RECONCILE.source || presentEntry.as_of !== CALIBER_DIFF_RECONCILE.as_of) {
+        fail(`有数据口径未保留数值/出处/时点：${JSON.stringify(presentEntry)}`);
+      }
+
+      // 负例自证：把缺报当 0 / 标成 present / 去掉「该口径缺报」文案 / 算出差值，同一判据都必须判红。
+      for (const [name, mutate] of [
+        ["缺报值写成 0", (b) => { b.calibers[1].value = 0; }],
+        ["缺报标成 present", (b) => { b.calibers[1].status = "present"; b.calibers[1].present = true; b.calibers[1].missing = false; }],
+        ["缺报文案抹掉", (b) => { b.calibers[1].message = ""; b.missing = []; b.missing_calibers = []; b.missing_message = null; }],
+        ["差值为 0 仍算出", (b) => { b.delta = 0; }],
+        ["差值当零值算", (b) => { b.delta = 12.5; }],
+        ["comparable 改 true", (b) => { b.comparable = true; }],
+        ["缺报口径从 calibers 消失", (b) => { b.calibers = b.calibers.filter((e) => e.caliber !== "flash"); }],
+      ]) {
+        const clone = structuredClone(diff.body);
+        mutate(clone);
+        if (!judgeCaliberDiffMissing(clone, "flash").length) fail(`负例未变红：${name}仍判通过`);
+      }
+
+      // 反向缺对账口径：只登记快报的指标同样明示缺报、差值 null。
+      const onlyFlash = await h.call("POST", "/api/investment-research/caliber-readings", {
+        body: { indicator: "000001_ma10", caliber: "快报", value: 8.8, source: "投研快报 · 每日盘后", as_of: "2026-12-28" },
+      });
+      if (onlyFlash.statusCode !== 200 || onlyFlash.body?.ok !== true) fail("登记快报口径失败");
+      const reverseMissing = await h.call("POST", "/api/investment-research/caliber-diff", {
+        body: { indicator: "000001_ma10" },
+      });
+      if (reverseMissing.statusCode !== 200) fail(`反向缺报对比失败：HTTP ${reverseMissing.statusCode}`);
+      const reverseProblems = judgeCaliberDiffMissing(reverseMissing.body, "reconcile");
+      if (reverseProblems.length) fail(`反向缺报：${reverseProblems.join("；")}`);
+      if (reverseMissing.body.calibers[0].side !== "left" || reverseMissing.body.calibers[1].value !== 8.8) {
+        fail(`反向缺报响应不符：${JSON.stringify(reverseMissing.body.calibers)}`);
+      }
+
+      // 两口径都缺报：分别明示「该口径缺报」，delta 仍为 null。
+      const none = await h.call("POST", "/api/investment-research/caliber-diff", {
+        body: { indicator: "未登记指标" },
+      });
+      if (none.statusCode !== 200) fail(`双缺报对比失败：HTTP ${none.statusCode}`);
+      const noneProblems = judgeCaliberDiffMissing(none.body, "reconcile");
+      if (noneProblems.length) fail(`双缺报：${noneProblems.join("；")}`);
+      if (none.body.calibers.some((entry) => entry.status !== "missing" || entry.value !== null || entry.message !== CALIBER_DIFF_MISSING_LABEL)) {
+        fail(`双缺报未逐条明示：${JSON.stringify(none.body.calibers)}`);
+      }
+
+      // 真实的 0 是有效读数：与缺报严格区分，参与对比。
+      const zeroRecorded = await h.call("POST", "/api/investment-research/caliber-readings", {
+        body: { readings: [
+          { indicator: "000300_close", caliber: "对账", value: 0, source: "对账底稿", as_of: "2026-12-27" },
+          { indicator: "000300_close", caliber: "快报", value: 1.5, source: "投研快报", as_of: "2026-12-28" },
+        ] },
+      });
+      if (zeroRecorded.statusCode !== 200 || zeroRecorded.body?.recorded !== 2) fail("登记真实 0 读数失败");
+      const zeroIsReal = await h.call("GET", "/api/investment-research/caliber-diff", {
+        query: { indicator: "000300_close" },
+      });
+      if (zeroIsReal.statusCode !== 200 || zeroIsReal.body?.comparable !== true ||
+          zeroIsReal.body.calibers[0].status !== "present" || zeroIsReal.body.calibers[0].value !== 0 ||
+          zeroIsReal.body.delta !== -1.5) {
+        fail(`真实 0 未按有效读数参与对比：${JSON.stringify(zeroIsReal.body)}`);
+      }
+
+      return `真实 loopback HTTP 只登记对账口径 → GET 对比返回 200：comparable=false、delta/delta_abs/delta_pct 均为 null，快报口径 status=missing、value/source/as_of=null、message=「该口径缺报」，missing_message/summary 均明示「该口径缺报」且注明「不以零值参与对比」「差值不计算」，未出现 value:0 或 -12.5/12.5 差值；反向缺对账口径、双口径都缺报同样逐条明示且不计算差值；真实 0 读数仍可比（delta=-1.5）；负例（缺报写 0/标 present/抹文案/算差值/可比性错/缺条目）均判红`;
+    } finally {
+      await h.close();
+    }
+  })();
+}
+
+
 const CHECKS = {
   "us-inv-demo-first-run.acc-inv-first-1": checkFirstRun,
   "us-inv-demo-first-run.acc-inv-first-2": checkFieldParity,
@@ -3230,6 +3569,8 @@ const CHECKS = {
   [`${ALERT_SUB_STORY}.acc-inv-alert-2`]: alertSubscribeAcc2,
   [`${SERIES_REGISTRY_STORY}.acc-inv-reg-1`]: seriesRegistryAcc1,
   [`${SERIES_REGISTRY_STORY}.acc-inv-reg-2`]: seriesRegistryAcc2,
+  [`${CALIBER_DIFF_STORY}.acc-inv-cd-1`]: caliberDiffAcc1,
+  [`${CALIBER_DIFF_STORY}.acc-inv-cd-2`]: caliberDiffAcc2,
 };
 
 async function runOne(key) {
