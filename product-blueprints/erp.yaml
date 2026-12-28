@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -211,6 +211,8 @@ user_stories:
     status: draft
     roles: [r-finance, r-operator]
     domains: [erp]
+    links:
+      changes: [erp-no-funds-negative-evidence]
     acceptance:
       - id: acc-erp-nf-1
         given: 任一租户的账本环境（boundaries：不提供资金池、代收代付或分账执行）
@@ -283,6 +285,16 @@ user_stories:
 
 
 history:
+  - version: 12
+    date: 2026-12-29
+    note: >-
+      us-erp-no-funds-negative 挂 erp-no-funds-negative-evidence：2 条场景判据（acc-erp-nf-1
+      任一租户账本环境请求资金归集/代收代付/分账执行 → FUNDS_OUT_OF_SCOPE 明确拒绝并说明
+      资金须走持牌通道、引用边界「不提供资金池、代收代付或分账执行；资金走持牌通道」，
+      账本不产生对应分录或资金指令、逐字节不变，37 工具实际工具面无资金执行工具；
+      acc-erp-nf-2 同一账本回查被拒请求前后科目余额与分录 → 余额与分录均无变化、entriesAdded=0、
+      拒绝无副作用）；判据口径器 lib/erp-no-funds-negative.js 与如实标注仓内判据样本
+      （非线上网关拒绝实测回执）的 fixture 可复跑；status 保持 draft（不手改 verified）。
   - version: 11
     date: 2026-12-29
     note: >-
