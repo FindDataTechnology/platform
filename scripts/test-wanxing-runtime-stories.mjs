@@ -101,12 +101,20 @@ function provisionTemporaryFdWanxing() {
 // 并扫描主仓与 `git worktree list` 列出的检出；只有实现与依赖都齐的检出才可选。
 // 都不可用时退回临时检出回执钉住的提交（只在临时目录，不动主仓）。
 // 找不到时探针必须具名报红，绝不 skip。
-function resolveFdWanxingRoot() {
+function resolveFdWanxingRoot({ feature = null } = {}) {
   const tried = [];
   for (const dir of fdWanxingCandidates()) {
     const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
-    if (hasCode && hasDeps) return dir;
-    tried.push(`${dir}（${hasCode ? "缺依赖" : "无实现"}）`);
+    let hasFeature = true;
+    if (hasCode && hasDeps && feature === "sla-readout") {
+      try {
+        const wp = readFileSync(path.join(dir, "services/fleet-observer/workload-plane.js"), "utf8");
+        const ob = readFileSync(path.join(dir, "services/fleet-observer/observer.js"), "utf8");
+        hasFeature = /function slaFor\s*\(/.test(wp) && /latency_ms/.test(wp) && /workloads\/:id\/sla"/.test(ob);
+      } catch { hasFeature = false; }
+    }
+    if (hasCode && hasDeps && hasFeature) return dir;
+    tried.push(`${dir}（${!hasCode ? "无实现" : !hasDeps ? "缺依赖" : `无 ${feature} 实现`}）`);
   }
   const provisioned = provisionTemporaryFdWanxing();
   if (provisioned) return provisioned;
@@ -210,6 +218,24 @@ function runRetireScenario(scenario) {
     return out.split("\n").pop();
   } catch (e) {
     fail(`retire ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+// ── us-wx-sla-readout：每个服务的可用性读数公开可查（acc-wx-sla-1/2）──────
+// 真跑 fd-wanxing Runtime Plane + wanxing-facade 公开目录面：经稳定入口的真实
+// 轨迹在目录页给出近周期成功率/延迟读数与统计窗口；刚上架无调用时读数为 null
+// 并显示「暂无数据」，不编造 100%/0ms。
+function runSlaReadoutScenario(scenario) {
+  const root = resolveFdWanxingRoot({ feature: "sla-readout" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-sla-readout-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`sla-readout ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
 }
 
@@ -401,6 +427,17 @@ const CHECKS = {
     // 真跑 fd-wanxing Runtime Plane：下架完成后查用量与结算，下架前历史调用、
     // 结算金额与明细保持可查，不随下架消失。
     return runRetireScenario("acc-wx-retire-2");
+  },
+  "us-wx-sla-readout.acc-wx-sla-1": () => {
+    // 真跑 fd-wanxing Runtime Plane + 公开目录面：服务产生 ok/failed 轨迹后，
+    // 公开目录列表/详情 sla_window 与 SLA 读数接口给出近周期成功率、延迟
+    // P50/P95/max 与统计窗口（显式窗口起点移动、窗口外调用不计入）。
+    return runSlaReadoutScenario("acc-wx-sla-1");
+  },
+  "us-wx-sla-readout.acc-wx-sla-2": () => {
+    // 真跑 fd-wanxing Runtime Plane + 公开目录面：刚上架无调用服务读数为
+    // calls=0、availability=null、latency 全 null，不编造 100%/0ms。
+    return runSlaReadoutScenario("acc-wx-sla-2");
   },
   "us-wx-deploy-serve.acc-wx-5": () => {
     // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →
