@@ -1,0 +1,17 @@
+# securities-trading us-sec-portfolio-breakdown 场景证据声明（story-evidence-binding 格式）。
+# 判据走既有持仓双轴拆解实现（lib/securities-fill-receipt.js 的 PaperFillLedger.portfolioBreakdown /
+# portfolioCellEvidence、buildPortfolioBreakdown / buildPortfolioCellEvidence / reconcilePortfolioBreakdown）
+# 与 REST 面（server/routes/securities-fill-receipts.js），以模拟账户真实成交（带 strategy 归因）与
+# 注入的标记价（markPriceProvider）为输入；两条蓝图验收场景均以真实路由 harness 调用验证，不依赖外部服务。
+# 故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-sec-portfolio-breakdown
+    scenario: acc-sec-bd-1
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1
+    expect: "pass"
+  - story: us-sec-portfolio-breakdown
+    scenario: acc-sec-bd-2
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-2
+    expect: "pass"

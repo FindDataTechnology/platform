@@ -1,0 +1,172 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 securities-trading 蓝图故事 us-sec-portfolio-breakdown（持仓按标的与策略双维度拆解）的 story-evidence 载体：当前基线已具备实现与探针（lib/securities-fill-receipt.js 的 portfolioBreakdown / portfolioCellEvidence / reconcilePortfolioBreakdown，server/routes/securities-fill-receipts.js 的两条只读 GET 路由，lib/securities-fill-receipt.test.mjs 22 条与 server/routes/securities-fill-receipts.test.js 7 条测试，scripts/test-securities-trading-stories.mjs 的 acc-sec-bd-1 / acc-sec-bd-2），但蓝图故事没有 links.changes、活跃/归档区也没有承载 change，实时缺口扫描仍判为 no-carrier 缺口。本包新增 openspec/changes/securities-portfolio-breakdown-evidence（acceptance.yaml 2 条 command-succeeds 声明 + 规格增量 + proposal/tasks），并在 product-blueprints/securities-trading.yaml 的 us-sec-portfolio-breakdown 登记 links.changes 与 history v12（version 11→12，status 保持 draft）；两条验收场景、securities-trading 全部 19 条场景与 29 条单测/路由测试实跑通过，Goal Loop 扫描不再把该故事列为缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-portfolio-breakdown-evidence/acceptance.yaml",
+        "description": "新增 story-evidence-binding 场景声明：us-sec-portfolio-breakdown 的 acc-sec-bd-1 / acc-sec-bd-2 以 command-succeeds 绑定到 node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario <id>（expect: pass）；注释说明判据走既有双轴拆解实现与 REST 面、以模拟账本与注入标记价为输入，故事保持 draft 不据此标 verified。"
+      },
+      {
+        "area": "openspec/changes/securities-portfolio-breakdown-evidence/specs/securities-portfolio-breakdown-evidence/spec.md",
+        "description": "新增 delta 规格增量：锁住双轴拆解与对账自洽口径（按 symbol × strategy 分格并聚合为 by_symbol / by_strategy，两轴各组之和 = 全部格之和 = 账户 market_value/total_pnl/unrealized_pnl/realized_pnl/fees_total/cost_basis，cash_balance + market_value = equity，equity − starting_equity = total_pnl，篡改策略组被 reconcilePortfolioBreakdown 具名拒绝 STRATEGY_GROUP_MISMATCH）、拆解格计算证据口径（evidence_path 指向 GET .../breakdown/cells/:cellId，返回 kind=cell_evidence，含该格成交明细与卖出 cost_removed/realized_pnl、取价口径 valuation 与 marks→provider→last_fill_price 回退、fills→cost_basis→valuation→unrealized_pnl→pnl 五步算式、未知格/账户 404 与 MISSING_MARK_PRICE 409）、以及以可复跑探针与单测为证据、status 保持 draft 的边界。"
+      },
+      {
+        "area": "openspec/changes/securities-portfolio-breakdown-evidence/{.openspec.yaml,proposal.md,tasks.md,tasks.yaml}",
+        "description": "新增 change 元数据与任务清单：.openspec.yaml schema=spec-driven created=2026-12-29；proposal.md frontmatter stories=[us-sec-portfolio-breakdown]、lane=fix，说明既有实现位置、缺口原因（蓝图无 links.changes 且无载体 change）、本包只补证据载体与双侧登记，并列出判据口径与非目标；tasks.md 勾选 13 项收口与验证任务；tasks.yaml 声明 implement/verify 文件清单与可执行 acceptance 命令（check-story-acceptance-decl、两条场景探针+29 条测试、blueprint strict、openspec strict）。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml",
+        "description": "为 us-sec-portfolio-breakdown 补 links.changes: [securities-portfolio-breakdown-evidence]；version 由 11 升至 12，追加 history v12 说明两条场景判据与 status 保持 draft；未改故事正文、acceptance 文本、status（保持 draft）或既有 history 条目。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798501511565/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板骨架补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps 与 refs，version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1",
+        "result": "exit 0：pass us-sec-portfolio-breakdown.acc-sec-bd-1 —— 跨 2 标的 × 3 策略共 5 笔成交 → 4 个 (symbol×strategy) 格；按标的 007355/600519 与按策略 mean-revert/trend/value 两轴分组市值合计 2250+1650=2400+750+750=3900=account.market_value，盈亏合计 646.5+559.92=910.92+147+148.5=1206.42=account.total_pnl；现金 97306.42 + 市值 3900 = 权益 101206.42，权益−期初 100000=1206.42，reconciliation.ok=true；篡改策略组市值被 reconcilePortfolioBreakdown 具名拒绝（STRATEGY_GROUP_MISMATCH）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-2",
+        "result": "exit 0：pass us-sec-portfolio-breakdown.acc-sec-bd-2 —— 格 600519::trend 证据：2 笔成交（bd-1 BUY 100@10 fee5；bd-4 SELL 40@13 fee2.08 → 成本扣除 400、已实现 120），取价口径 researcher_mark 15 @ 2026-12-28T08:00:00Z；五步算式给出市值 900、未实现 300、pnl 412.92；无 provider 账户回退 last_fill_price 13 @ 2026-12-23T01:00:00Z（order:bd-4）；未知格/未知账户 404 具名",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "exit 0：19 条场景判据全部 pass（含 us-sec-portfolio-breakdown 的 acc-sec-bd-1 / acc-sec-bd-2，其余 17 条既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs",
+        "result": "exit 0：tests 22 / pass 22 / fail 0 / skipped 0（含策略归因、双轴拆解、取价口径、格证据、对账篡改 5 条拆解相关单测）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test server/routes/securities-fill-receipts.test.js",
+        "result": "exit 0：tests 7 / pass 7 / fail 0 / skipped 0（含真实 loopback HTTP 的 breakdown / 格证据与 404/409/400 具名映射）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-portfolio-breakdown-evidence",
+        "result": "exit 0：securities-portfolio-breakdown-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "exit 0：product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 12；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-portfolio-breakdown-evidence --strict",
+        "result": "exit 0：Change 'securities-portfolio-breakdown-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-portfolio-breakdown-evidence",
+        "result": "exit 0：ensure-purpose: securities-portfolio-breakdown-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: \".\", blueprint: \"securities-trading\", limit: 50, scanChanges: false })'",
+        "result": "exit 0：securities-trading 故事缺口候选仅剩 story:securities-trading:us-sec-reset-demo 与 story:securities-trading:us-sec-reset-idempotent，us-sec-portfolio-breakdown 不再出现（no-carrier 缺口消除）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无行尾空白/冲突标记）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未接入外部模拟盘服务 paper.finddatatech.cloud：两条验收场景基于仓内 PaperFillLedger 账本、注入的 markPriceProvider 标记价与真实路由 harness，不包含线上带日期的真实账户/拆解/格证据回执；故事 status 保持 draft，由 Tide 集成/结算判定是否升级。",
+      "本包只新增证据载体与蓝图 links/version/history，不改运行时实现与探针；若后续修改 lib/securities-fill-receipt.js 或 server/routes/securities-fill-receipts.js，需复跑 acceptance.yaml 绑定的两条探针命令与 29 条单测/路由测试。",
+      "主规格 openspec/specs/securities-portfolio-breakdown-evidence/spec.md 尚未生成：按仓库流程需由 Tide closeout 归档本 change 时把 delta 合并进主规格（本包不改 openspec/specs/ 或历史归档）。",
+      "运行测试与校验需要 node_modules：本包在工作树根临时创建 gitignored 的 node_modules 软链指向 /Users/chengsishi/finddata/paas/node_modules，验证结束后移除，未入库。",
+      "node scripts/check-product-blueprint.mjs changes --strict 的整仓扫描输出 20 处既有 ERROR（facit-bench / 联邦仓等其它故事与工作区外兄弟仓，均与本故事无关），本故事与 securities-portfolio-breakdown-evidence 未出现在任何 ERROR/WARN 中。"
+    ],
+    "followUps": [
+      "Tide 收尾归档 change securities-portfolio-breakdown-evidence：合并 delta 到 openspec/specs/securities-portfolio-breakdown-evidence/spec.md。",
+      "接入真实模拟盘服务后补带日期的线上拆解与格证据回执，再由 Tide 评估是否把 us-sec-portfolio-breakdown 标为 verified（当前不手改）。",
+      "后续若扩展拆解维度或改取价口径，同步更新 acceptance.yaml 与 scripts/test-securities-trading-stories.mjs 对应场景判据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/securities-portfolio-breakdown-evidence/acceptance.yaml",
+      "note": "us-sec-portfolio-breakdown 两条场景的 command-succeeds 声明"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/securities-portfolio-breakdown-evidence/specs/securities-portfolio-breakdown-evidence/spec.md",
+      "note": "双轴拆解、格计算证据与双侧登记口径的规格增量"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/securities-portfolio-breakdown-evidence/proposal.md",
+      "note": "change 提案（stories: us-sec-portfolio-breakdown）与判据口径"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/securities-portfolio-breakdown-evidence/tasks.yaml",
+      "note": "implement/verify 任务与可执行 acceptance 命令"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/securities-trading.yaml",
+      "note": "us-sec-portfolio-breakdown 故事 links.changes 与 history v12（status 保持 draft）"
+    },
+    {
+      "id": "breakdown-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js",
+      "note": "portfolioBreakdown / portfolioCellEvidence / reconcilePortfolioBreakdown 实现"
+    },
+    {
+      "id": "breakdown-route",
+      "path": "../../../../../server/routes/securities-fill-receipts.js",
+      "note": "GET .../breakdown 与 .../breakdown/cells/:cellId 只读路由"
+    },
+    {
+      "id": "breakdown-lib-test",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs",
+      "note": "22 条库级单测（含 5 条拆解相关）"
+    },
+    {
+      "id": "breakdown-route-test",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js",
+      "note": "7 条路由测试（含真实 loopback HTTP 拆解与格证据）"
+    },
+    {
+      "id": "securities-stories-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs",
+      "note": "acc-sec-bd-1 / acc-sec-bd-2 场景判据脚本"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "收口 us-sec-portfolio-breakdown：新增 securities-portfolio-breakdown-evidence change（acceptance.yaml 2 条场景声明 + delta spec + proposal/tasks）并在蓝图故事登记 links.changes 与 history v12；实跑两条验收探针、19 条 securities-trading 场景与 29 条单测/路由测试均通过，Goal Loop no-carrier 缺口消除；补全 blocks/refs，status 改为 review"
+    }
+  ]
+}
