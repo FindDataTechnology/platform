@@ -1,0 +1,144 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-027-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-st-citation-export 补齐 story-evidence 载体：新增 change serious-text-citation-export-evidence（acceptance.yaml 以 command-succeeds 绑定两条场景判据到 scripts/test-serious-text-stories.mjs + 规格增量），在 product-blueprints/serious-text.yaml 为该故事登记 links.changes（version 8→9，status 保持 draft）；核验既有导出实现与探针，两条场景探针与 40 条相关测试全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-citation-export-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 stories: [us-st-citation-export] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 绑定 acc-st-export-1 / acc-st-export-2 到可复跑探针 scripts/test-serious-text-stories.mjs（expect: pass）；tasks.md 记录载体任务与真实验证输出。"
+      },
+      {
+        "area": "openspec/changes/serious-text-citation-export-evidence/specs/serious-text-citation-export-evidence/spec.md",
+        "description": "新增规格增量，锁住三条要求：整批导出引证清单逐条含出处+原文摘录+检索口径且条数与命中一致（不静默丢条）；出处不可达条目保留在清单内并明示「出处不可达」；场景判据以真实实现的可复跑探针为证据且与蓝图双侧登记。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "为 us-st-citation-export 登记 links.changes: [serious-text-citation-export-evidence]，蓝图 version 8→9、updated 2026-12-29，追加 history v9 说明本次只补证据载体；故事正文、acceptance 文本与 status: draft 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "scripts/test-serious-text-stories.mjs（核验，无改动）",
+        "description": "确认既有 us-st-citation-export.acc-st-export-1/2 探针直接调用真实实现 lib/legal-text-caliber.js + lib/legal-text-citation-export.js，逐条断言出处三件套、原文摘录、检索口径、条数与命中一致、Markdown 渲染，以及出处不可达条目保留并明示「出处不可达」；无需重复实现。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-citation-export --scenario acc-st-export-1",
+        "result": "pass us-st-citation-export.acc-st-export-1: 检索 3 条命中整批导出 3 条引证清单，逐条含出处+原文摘录+检索口径，无丢条（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-citation-export --scenario acc-st-export-2",
+        "result": "pass us-st-citation-export.acc-st-export-2: 出处不可达条目 case:sample:contract-breach 保留在清单内（3/3）并明示「出处不可达」（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js server/routes/legal-text.test.js",
+        "result": "tests 40 / pass 40 / fail 0 / cancelled 0 / skipped 0（含真实 loopback HTTP 的 POST/GET /api/legal-text/citations/export 导出测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-citation-export-evidence",
+        "result": "serious-text-citation-export-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "product-blueprints/serious-text.yaml: OK — 17 story(ies), version 9；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-citation-export-evidence --strict",
+        "result": "Change 'serious-text-citation-export-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { loadBlueprintStories, loadInFlightPlans, runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"; ...'",
+        "result": "claimed by plans: ['serious-text-citation-export-evidence']；in gaps? false（故事已被本 change 认领，不再判缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍 10 处违反（全部为基线既有的其他 change/story 关系问题），输出中不含 serious-text-citation-export-evidence / us-st-citation-export 任何条目；本 change 双侧登记与声明校验通过",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-000715/pkt-027-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "story-evidence change serious-text-citation-export-evidence 停留在 openspec/changes/ 活跃区，归档/合并 specs 由 Tide land 流程处理；归档前 spec delta 尚未合并进 openspec/specs/。",
+      "蓝图 us-st-citation-export 的 status 仍是 draft（非 ready），verified 由 Tide gate/verdict 依据 acceptance.yaml 场景证据判定；本包未手改 status。",
+      "check-product-blueprint changes --strict 的 10 处违反为基线既有（其他 change/story 关系），与本次改动无关。",
+      "两条探针使用进程内直接调用 lib 实现；真实 loopback HTTP 的导出路径由 server/routes/legal-text.test.js 覆盖。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 serious-text-citation-export-evidence 时，把 specs/serious-text-citation-export-evidence/spec.md 合并到 openspec/specs/serious-text-citation-export-evidence/spec.md。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 acc-st-export-1/2 场景证据判定 us-st-citation-export 的状态；draft→ready 的 adoption 由人/蓝图流程决定。",
+      "同蓝图其他 draft 故事（时间效力/类案检索/引文图谱/分页/保存检索等）如需收口另开工作包。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-text-citation-export-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-citation-export-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-text-citation-export-evidence/specs/serious-text-citation-export-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-text-citation-export-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-serious-text",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "citation-export-impl",
+      "path": "../../../../../lib/legal-text-citation-export.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-027 收口 us-st-citation-export：核验两条验收场景既有实现与探针通过，新增 story-evidence change serious-text-citation-export-evidence 并在蓝图登记 links.changes（version 8→9，status 保持 draft）"
+    }
+  ]
+}
