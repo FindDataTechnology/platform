@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ops-incident-20261227-2056-node-cheap-6-6443 收尾归档完成：已用 openspec archive 将卡移入 openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/（补 .openspec.yaml skip_specs 标记使 strict 校验通过），tasks.yaml 验收判据改为可解析的归档路径并实测 pass；该卡结论为探针主机名配置误报，cheap-6 控制面 / etcd 实际健康，无运行态改动。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/.openspec.yaml",
+        "description": "新增 change 元数据：schema=spec-driven、created=2026-12-27、skip_specs=true。该卡是纯运维 operate 卡（无 spec delta），补齐 marker 后 openspec validate --strict 通过（skip_specs 使零 delta 被接受），这是归档的前置条件。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/（由 openspec/changes/ 迁移）",
+        "description": "按仓库规范执行 openspec archive ... --yes，活跃区目录移入 archive（proposal.md、tasks.md（1/1 已勾）、tasks.yaml、notes/probe-20261227-2056.md、notes/op-20261227-2056.md 一并保留）；openspec list 不再列出该 change，收口完成。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/tasks.yaml",
+        "description": "修正 1.1 acceptance（operator-evidence）的 file-contains target：旧值 notes/op-20261227-2056.md 按 workspace 根解析不存在（探针返回 unknown），改为归档后的 workspace 相对路径 openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/notes/op-20261227-2056.md，与探针生成器现行约定一致，归档后仍可解析并实测 pass。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/notes/op-20261227-2056.md",
+        "description": "核对既有处置证据（未改动正文）：根因是外部探针 targets 的 criticalNodes host 写成不可解析的 cheap-6（真实 MagicDNS 名 cheap6 → 100.64.0.13），被 probeTcp 判为不可达；实测 cheap6:6443 / 2379 TCP 可达、/readyz?verbose 的 ping/log/etcd/etcd-readiness 全部 ok、8/8 节点 Ready、cheap-6 Ready=True / EtcdIsVoter=True、公网 14/16 正常无 5xx，恢复确认成立；未做集群写操作、无运行态改动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-011-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全对象实例 blocks（summary/changes/verification/risks/followUps）与 refs，版本 0.2.0、状态置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ops-incident-20261227-2056-node-cheap-6-6443 --strict",
+        "result": "Change 'ops-incident-20261227-2056-node-cheap-6-6443' is valid；INFO skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted（补 .openspec.yaml 之前该命令报零 delta 错误）。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261227-2056-node-cheap-6-6443 --yes",
+        "result": "Task status: ✓ Complete；Change 'ops-incident-20261227-2056-node-cheap-6-6443' archived as '2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443'；活跃目录已消失、openspec list 不再列出该 change。",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'evaluateAcceptance(<归档 tasks.yaml 1.1 acceptance>, { facts: { workspace: <worktree 根> } })'（packages/facet-acceptance/src/acceptance.js 真求值器）",
+        "result": "修复前旧 target notes/op-20261227-2056.md → outcome=unknown；改为归档路径后 → outcome=pass（machine[0] id=operator-evidence kind=file-contains outcome=pass，真实读到归档的 notes/op-20261227-2056.md 并命中「恢复」）。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-ops-probe.mjs",
+        "result": "tests 11 / pass 11 / fail 0（约 3.1s；探针目标清单与卡片生成器回归保持绿）。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "仍有 1 条断言失败：offender 列表剩 15 个在途 change（14 张其它 ops-incident-*-node-cheap-6-6443 误报卡 + marketing-signal-to-lead-campaign-evidence），均属本包之外的并行工作包；本包目标 change 已不在 offender 列表中。",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记问题。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未做 git push、分支切换或合并：按工作包约束只改当前工作树，集成交付由 Tide 串行集成器完成。",
+      "scripts/test-openspec-archive-hygiene.mjs 整体仍红：另有 15 个在途 change 全部勾选但未归档（本包范围外），需各自收尾工作包处理后测试才会全绿。",
+      "fd-memory 绑定（memory_query / memory_write_page）在本会话未挂载，未能检索或写回 memory page；结论与证据全部落在仓库文件与对象实例中。",
+      "tasks.yaml 的 acceptance target 绑定归档目录名（含 2026-12-28 日期前缀）；若后续重命名该归档目录需同步更新该路径。"
+    ],
+    "followUps": [
+      "其余 15 张重复误报的 ops-incident-*-node-cheap-6-6443 卡由对应收尾工作包按同一方式（补 .openspec.yaml skip_specs + openspec archive + 修正 acceptance target）归档后，归档卫生测试即可转绿。",
+      "探针修复（lib/ops-probe-targets.json host 改 cheap6.mesh.finddata.cn、移除 api/serving NXDOMAIN 条目、probeTcp 错误分类与回归测试）已在之前 sprint 落地，本包无需追加代码改动。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/proposal.md",
+      "note": "事故卡 proposal（判据与范围）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/tasks.yaml",
+      "note": "机器可读任务与验收判据（acceptance target 已指向归档路径）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/notes/op-20261227-2056.md",
+      "note": "处置证据：根因、只读排查、恢复确认"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/notes/probe-20261227-2056.md",
+      "note": "探针原始输出"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2056-node-cheap-6-6443/.openspec.yaml",
+      "note": "skip_specs 标记（归档前置）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-011 收尾归档：openspec archive 迁移 change 到归档区、补 .openspec.yaml skip_specs、修正 tasks.yaml acceptance target，补全 blocks 与 refs 并置为 review"
+    }
+  ]
+}
