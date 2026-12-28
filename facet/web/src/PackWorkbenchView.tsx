@@ -1407,6 +1407,40 @@ function DashboardCanvas({
   const [frameLoaded, setFrameLoaded] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
+  // Host-level live runtime chip. Custom (hand-written) pack dashboards do not
+  // carry the generated live panel, so the canvas header shows the same
+  // "FACET build / pending update / disk health" state for every board and
+  // links straight to /runtime.
+  const runtimeChip = (() => {
+    if (!runtimeSnapshot) return null;
+    const facet = (runtimeSnapshot.facet ?? null) as { ok?: boolean; buildSha?: string | null } | null;
+    const runtime = (runtimeSnapshot.runtime ?? null) as {
+      ok?: boolean;
+      activeShort?: string | null;
+      pendingShort?: string | null;
+      upToDate?: boolean;
+      diskOk?: boolean;
+    } | null;
+    const online = (facet !== null && facet.ok !== false) || runtime?.ok === true;
+    const buildRaw = facet?.buildSha || runtime?.activeShort || "";
+    const build = buildRaw ? String(buildRaw).slice(0, 12) : "";
+    const pendingRaw = runtime?.pendingShort || "";
+    const pending = pendingRaw ? String(pendingRaw).slice(0, 12) : "";
+    const upToDate = runtime?.upToDate === true && !pending;
+    const diskOk = runtime ? runtime.diskOk !== false : true;
+    const status = !online
+      ? t("facetWorkbench.runtimeOffline")
+      : pending
+        ? t("facetWorkbench.runtimePending", { sha: pending })
+        : upToDate
+          ? t("facetWorkbench.runtimeUpToDate")
+          : !diskOk
+            ? t("facetWorkbench.runtimeDiskWarn")
+            : "";
+    const state = !online ? "offline" : pending || !diskOk || (runtime && runtime.upToDate === false) ? "pending" : "live";
+    return { online, build, status, state };
+  })();
+
   // Same-origin preflight: a cold upstream can answer 503, which would
   // otherwise render as raw JSON inside the iframe. Probing first lets the
   // workbench show a real error state with a retry control, and warming the
@@ -1495,6 +1529,34 @@ function DashboardCanvas({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {runtimeChip && (
+            <a
+              href="/runtime"
+              target="_blank"
+              rel="noreferrer"
+              data-testid="facet-workbench-runtime-chip"
+              data-state={runtimeChip.state}
+              title={runtimeChip.status ? `${runtimeChip.status} · FACET ${runtimeChip.build || "—"}` : `FACET ${runtimeChip.build || "—"}`}
+              className="inline-flex h-8 max-w-[240px] items-center gap-1.5 rounded-full border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                className={cx(
+                  "h-1.5 w-1.5 shrink-0 rounded-full",
+                  runtimeChip.state === "offline"
+                    ? "bg-destructive"
+                    : runtimeChip.state === "pending"
+                      ? "bg-amber-500"
+                      : "bg-emerald-500",
+                )}
+                aria-hidden
+              />
+              <span className="shrink-0">FACET</span>
+              <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                {runtimeChip.build || "—"}
+              </span>
+              {runtimeChip.status && <span className="truncate">{runtimeChip.status}</span>}
+            </a>
+          )}
           <button
             type="button"
             data-testid="facet-workbench-canvas-refresh"

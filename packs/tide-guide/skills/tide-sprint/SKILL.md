@@ -17,6 +17,10 @@ metadata:
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
 - 需要新增/调整一个开发模式（可用 `facet mode init <id> --from <base>` 生成 extends 最小 manifest，或在 `modes/<id>/mode.json` 声明 `extends` 继承基础模式并按 id 覆盖/追加 `materials`/`documents`/`method`；再校验并切换）。
 - 需要新增/调整公司自定义文档模板（用 `facet object-template init` 生成包 → 编辑 `blocks.schema.json`/`prompt.md` → `validate` → `publish` → 用 `show` 的 digest 固定进模式 `documents[].template`；同一对象库可被 HTTP 读面与对象实例校验共用；用户级运行态 overlay 用 `--runtime`，首次 `publish --runtime` 自动种子内置模板）。
+
+## Input
+`--mode` 缺省按当前 active 模式（未配置时默认 `fast-sprint`）推断；`--repo` 缺省当前目录；`--id` / `--packet` / `--stage` 缺省时先跑 `facet sprint status` 读取当前批次与候选包再确定。遇到多个活跃批次、多个同名模式或候选包不唯一（歧义）时，列出候选并请用户澄清/选择，不要猜。
+
 ## 一条命令
 ```bash
 facet mode list --repo .                     # 可用模式、校验状态与 active 模式
@@ -67,5 +71,9 @@ facet sprint status --id <sprintId>
 - 开发模式只声明差异，不是新执行内核：队列/会话/集成/落地/看板保持共享；`method` 的阶段/门禁/角色/绑定由共享内核在 packet 完成与集成阶段执行，不引入第二套调度器；`documents` 固定模板引用并可在 FACET 做 file 存在/非空或 object 实例校验（template pin、schema、占位符、refs、review 状态），但不渲染模板。
 - 不在共享主树直接跑包；每个包独立 worktree，集成只在 `sprint/<id>/integration`。
 - 不回写已开始 sprint 的 `modeSnapshot`；换模式用 `facet mode use <id>` 等下一批。
+
+## Entry types
+- **模糊**（「继续迭代 / 看泵在跑什么 / 帮我选个开发模式」）→ 先跑 `facet mode show --repo .` 与 `facet sprint status`，按现场状态推荐模式或批次，再请用户确认是否切换/继续。
+- **点名**（「用 fast-sprint 跑 `--limit 3`」「reopen pkt-012 到 implement 阶段」）→ 直接执行对应 `facet sprint ...` 命令并报告结果。
 
 内部判定/flag 全表与完整操作手册见 references/sprint-internals.md（agent 用）；入口自检细节见 `tide-onboard`。

@@ -8532,6 +8532,10 @@
     "sourceLayer": "平台基础层",
     "loadError": "工作台读不出来：{{reason}}",
     "packsWarning": "Pack 元数据暂不可读：{{reason}}",
-    "provenance": "数据来源：{{sources}} · 采样时间：{{time}}"
+    "provenance": "数据来源：{{sources}} · 采样时间：{{time}}",
+    "runtimeOffline": "离线",
+    "runtimeUpToDate": "已是最新",
+    "runtimePending": "待更新 {{sha}}",
+    "runtimeDiskWarn": "磁盘预警"
   }
 }

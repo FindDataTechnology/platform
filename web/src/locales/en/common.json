@@ -8532,6 +8532,10 @@
     "sourceLayer": "Platform layer",
     "loadError": "Could not load the workbench: {{reason}}",
     "packsWarning": "Pack metadata unavailable: {{reason}}",
-    "provenance": "Sources: {{sources}} · Sampled: {{time}}"
+    "provenance": "Sources: {{sources}} · Sampled: {{time}}",
+    "runtimeOffline": "Offline",
+    "runtimeUpToDate": "Up to date",
+    "runtimePending": "Update {{sha}} pending",
+    "runtimeDiskWarn": "Low disk"
   }
 }

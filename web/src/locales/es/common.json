@@ -8532,6 +8532,10 @@
     "sourceLayer": "Capa de plataforma",
     "loadError": "No se pudo cargar el área de trabajo: {{reason}}",
     "packsWarning": "Metadatos de packs no disponibles: {{reason}}",
-    "provenance": "Orígenes: {{sources}} · Muestreado: {{time}}"
+    "provenance": "Orígenes: {{sources}} · Muestreado: {{time}}",
+    "runtimeOffline": "Sin conexión",
+    "runtimeUpToDate": "Al día",
+    "runtimePending": "Actualización {{sha}} pendiente",
+    "runtimeDiskWarn": "Disco bajo"
   }
 }

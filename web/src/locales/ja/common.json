@@ -8532,6 +8532,10 @@
     "sourceLayer": "プラットフォーム レイヤー",
     "loadError": "ワークベンチを読み込めません：{{reason}}",
     "packsWarning": "Pack メタデータを取得できません：{{reason}}",
-    "provenance": "データソース：{{sources}} · 取得時刻：{{time}}"
+    "provenance": "データソース：{{sources}} · 取得時刻：{{time}}",
+    "runtimeOffline": "オフライン",
+    "runtimeUpToDate": "最新です",
+    "runtimePending": "{{sha}} への更新待ち",
+    "runtimeDiskWarn": "ディスク残量注意"
   }
 }

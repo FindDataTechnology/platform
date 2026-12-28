@@ -8532,6 +8532,10 @@
     "sourceLayer": "Couche plateforme",
     "loadError": "Impossible de charger l’espace de travail : {{reason}}",
     "packsWarning": "Métadonnées des packs indisponibles : {{reason}}",
-    "provenance": "Sources : {{sources}} · Échantillonné : {{time}}"
+    "provenance": "Sources : {{sources}} · Échantillonné : {{time}}",
+    "runtimeOffline": "Hors ligne",
+    "runtimeUpToDate": "À jour",
+    "runtimePending": "Mise à jour {{sha}} en attente",
+    "runtimeDiskWarn": "Disque faible"
   }
 }
