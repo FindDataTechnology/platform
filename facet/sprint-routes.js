@@ -484,6 +484,8 @@ function compactPacket(packet) {
     finishedAt: packet.finishedAt ?? null,
     durationMs: packet.durationMs ?? null,
     lastError: packet.lastError ?? null,
+    failureKind: packet.failureKind ?? null,
+    failureRetryable: packet.failureRetryable ?? null,
     summary: packet.summary ?? null,
     commitSha: packet.commitSha ?? null,
     changedFiles: Array.isArray(packet.changedFiles) ? packet.changedFiles : [],

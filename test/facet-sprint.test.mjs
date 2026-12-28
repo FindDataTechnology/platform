@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
-import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt } from "../lib/facet-sprint.js";
+import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
 
@@ -100,6 +100,18 @@ test("parseSprintResult extracts DONE/BLOCKED marker", () => {
   assert.equal(parseSprintResult("did it\nSPRINT_RESULT: DONE").marker, "DONE");
   assert.equal(parseSprintResult("cannot\nSPRINT_RESULT: BLOCKED reason").marker, "BLOCKED");
   assert.equal(parseSprintResult("no marker").marker, null);
+});
+
+test("classifySprintFailure categorizes retryable and terminal failures", () => {
+  assert.deepEqual(classifySprintFailure("Error: Cannot find package 'foo' code: 'ERR_MODULE_NOT_FOUND'"), { kind: "infra", retryable: true });
+  assert.deepEqual(classifySprintFailure("commit failed: fatal: Unable to create index.lock: File exists"), { kind: "infra", retryable: true });
+  assert.deepEqual(classifySprintFailure("fatal: worktree is a missing but locked worktree"), { kind: "infra", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet: ACP session/new 所选权限模式不可用。"), { kind: "systemic", retryable: true });
+  assert.deepEqual(classifySprintFailure("ACP Internal error: MCP servers did not become ready in time"), { kind: "systemic", retryable: true });
+  assert.deepEqual(classifySprintFailure("socket hang up ECONNRESET"), { kind: "transient", retryable: true });
+  assert.deepEqual(classifySprintFailure("agent gave up without a recognizable runtime problem"), { kind: "candidate", retryable: false });
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "candidate", retryable: false }, "stored classification wins over text");
+  assert.deepEqual(failureInfoOfPacket({ lastError: "spawn failed ENOENT" }), { kind: "infra", retryable: true }, "legacy records are classified from lastError");
 });
 
 test("resolveSprintName prefers explicit name, summarizes groups, and falls back to mode + time", () => {
@@ -587,6 +599,77 @@ test("facet sprint circuit-breaks systemic ACP invalid argument errors without b
   }
 });
 
+
+test("facet sprint auto-retries classified retryable failures with a bound", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-failure-retry-"));
+  try {
+    const env = { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_FAILED_REPLAN_RETRIES: "1" };
+    let r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "first", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 2);
+    const firstIds = r.out.packets.map((p) => p.candidateId);
+    const firstRecordPath = path.join(store, "first.json");
+    const firstRecord = JSON.parse(fs.readFileSync(firstRecordPath, "utf8"));
+    firstRecord.packets[0].status = "failed";
+    firstRecord.packets[0].lastError = "Error: Cannot find package 'foo' code: 'ERR_MODULE_NOT_FOUND'";
+    firstRecord.packets[1].status = "failed";
+    firstRecord.packets[1].lastError = "agent gave up without a recognizable runtime problem";
+    fs.writeFileSync(firstRecordPath, JSON.stringify(firstRecord, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "second", "--dir", store], { env });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 2, "retryable failed candidate and uncovered story are planned; candidate failure stays skipped");
+    const retried = r.out.packets.find((p) => p.candidateId === firstIds[0]);
+    assert.ok(retried, "retryable failed candidate is replanned");
+    assert.equal(retried.prior?.failedRetry, true);
+    assert.equal(retried.prior?.failureKind, "infra");
+    assert.equal(r.out.packets.some((p) => p.candidateId === firstIds[1]), false, "candidate failure is not auto-retried");
+
+    const secondRecordPath = path.join(store, "second.json");
+    const secondRecord = JSON.parse(fs.readFileSync(secondRecordPath, "utf8"));
+    const again = secondRecord.packets.find((p) => p.candidateId === firstIds[0]);
+    again.status = "failed";
+    again.lastError = "commit failed: fatal: Unable to create index.lock: File exists";
+    fs.writeFileSync(secondRecordPath, JSON.stringify(secondRecord, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "2", "--id", "third", "--dir", store], { env });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 0, "retry bound stops automatic replanning after the configured retries");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "2", "--id", "forced", "--dir", store, "--retry-failed"], { env });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.stats.total, 2, "--retry-failed still explicitly releases failed candidates past the automatic bound");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint records failureKind when a packet fails", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-failure-kind-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "fail-kind", "--dir", store]);
+    const r = await runCli(["run", "--id", "fail-kind", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--timeout-ms", "5000"], {
+      env: { ...process.env, FACET_SPRINT_RETRY_DELAY_MS: "0" },
+      sleep: async () => {},
+      runChatTurn: async () => ({
+        ok: false,
+        result: { ok: false, sessionId: null, text: "" },
+        stderr: "facet: ACP session/new 所选权限模式不可用。",
+      }),
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "fail-kind.json"), "utf8"));
+    assert.equal(rec.packets[0].status, "failed");
+    assert.equal(rec.packets[0].failureKind, "systemic");
+    assert.equal(rec.packets[0].failureRetryable, true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
 
 test("facet sprint plan dedupes across records, replans interrupted, and skips empty loops", async () => {
   const repo = makeRepo();
