@@ -2,13 +2,15 @@
 // lane-skip: parameterized probe — requires --story/--scenario（无参被单元分片收集不算失败）
 // erp 故事场景判据（openspec: erp-story-evidence / erp-three-way-match-evidence /
 // erp-balance-drilldown-evidence / erp-credit-exposure-evidence /
-// erp-demo-tenant-replay-evidence / erp-invoicing-out-of-scope-evidence）。
+// erp-demo-tenant-replay-evidence / erp-invoicing-out-of-scope-evidence /
+// erp-no-funds-negative-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
 // us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
 // us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
 // us-erp-credit-exposure（acc-erp-8 / acc-erp-9）、
-// us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）与
-// us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）。
+// us-erp-demo-tenant-replay（acc-erp-rp-1 / acc-erp-rp-2）、
+// us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）与
+// us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -47,7 +49,11 @@
 //   - test/fixtures/erp/invoicing-out-of-scope.json：任一账本环境的开票/税务申报请求样本与
 //     两篇外部说明样本（一致/冲突；如实标注为仓内判据样本、非线上网关拒绝实测回执）；
 //   - lib/erp-invoicing-out-of-scope.js：故事判据用的开票/税务申报域外拒绝与外部说明对照
-//     工具面口径器（非账本内核/网关替代；未知形状 fail-closed）。
+//     工具面口径器（非账本内核/网关替代；未知形状 fail-closed）；
+//   - test/fixtures/erp/no-funds-negative.json：任一租户账本环境的资金归集/代收代付/分账执行
+//     请求样本与非资金账本请求负例（如实标注为仓内判据样本、非线上网关拒绝实测回执）；
+//   - lib/erp-no-funds-negative.js：故事判据用的资金归集/代收代付/分账执行拒绝、账本前后
+//     余额快照对照与工具面口径器（非账本内核/支付通道替代；未知形状 fail-closed）。
 //
 // 能力缺失 / 字段漂移 / 契约不在时具名报红（exit 1），不做 TODO 桩。
 
@@ -84,6 +90,16 @@ import {
   findInvoicingArtifacts,
   handleErpBoundaryRequest,
 } from "../lib/erp-invoicing-out-of-scope.js";
+import {
+  FUNDS_BOUNDARY,
+  LICENSED_CHANNEL_NOTICE,
+  assertNoFundsExecution,
+  buildErpFundsToolSurface,
+  evaluateErpFundsRequest,
+  findFundsExecutionArtifacts,
+  handleErpFundsRequest,
+  snapshotStoreBalances,
+} from "../lib/erp-no-funds-negative.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CREDIT_RECEIPT_REL = "receipts/acme-credit-exceeded-2026-12-28.json";
@@ -1168,6 +1184,189 @@ const CHECKS = {
 
     const conflictTypes = [...new Set(bad.conflicts.map((c) => c.type))].join("/");
     return `外部说明对照实际工具面：工具面 ${surface.toolCount} 个工具无开票/税务申报能力；一致说明 ${ok.documentId}（${ok.claimsChecked} 条宣称，含否定式「${OUT_OF_SCOPE_BOUNDARY.zh}」）与工具面无冲突；冲突说明 ${bad.documentId} 检出 ${bad.conflicts.length} 条冲突（${conflictTypes}：开票/税务申报宣称 + 不存在的工具 ${unknown.tool}）→ 以工具面为准（authority=tool-surface），责任人 ${bad.responsible.owner}（${bad.responsible.role}）按工具面逐条修正；工具契约 canonical.brief 声明 No direct posting, funds execution or invoicing（仓内样本，story 保持 draft）`;
+  },
+
+  // ── acc-erp-nf-1：任一租户账本请求资金归集/代收代付/分账执行 → 明确拒绝并说明资金须走持牌通道，账本不产生对应分录 ──
+  "us-erp-no-funds-negative.acc-erp-nf-1": () => {
+    const e = erpEntry();
+    const boundary = (e.dossier?.boundaries ?? [])[0];
+    if (!boundary) fail("erp dossier.boundaries 缺第一条（资金边界）");
+    if (boundary.zh !== "不提供资金池、代收代付或分账执行；资金走持牌通道") {
+      fail(`erp dossier.boundaries 第一条中文=${JSON.stringify(boundary.zh)}（应「不提供资金池、代收代付或分账执行；资金走持牌通道」）`);
+    }
+    if (boundary.en !== "No cash pooling, agency payment or split settlement; funds stay with licensed channels") {
+      fail(`erp dossier.boundaries 第一条英文=${JSON.stringify(boundary.en)}`);
+    }
+    if (FUNDS_BOUNDARY.zh !== boundary.zh || FUNDS_BOUNDARY.en !== boundary.en) {
+      fail("lib/erp-no-funds-negative.js 边界口径与 domains.json erp 第一条边界不一致");
+    }
+    if (LICENSED_CHANNEL_NOTICE.zh !== "资金须走持牌通道") {
+      fail(`持牌通道声明=${JSON.stringify(LICENSED_CHANNEL_NOTICE.zh)}（应「资金须走持牌通道」）`);
+    }
+
+    const catalog = ledgerCatalogEntry();
+    const catalogDesc = String(catalog.description ?? "");
+    if (!/资金归集\/分账走客户自选持牌通道/.test(catalogDesc)) {
+      fail(`market-catalog fd-erp-ledger-mcp 描述未声明资金走客户自选持牌通道：${catalogDesc}`);
+    }
+
+    const annotations = load("market-annotations.json");
+    const annEntry = annotations?.entries?.["fd-erp-ledger-mcp"]?.annotation;
+    const surface = buildErpFundsToolSurface({
+      risks: TOOL_RISK_BY_SERVER?.["fd-erp-ledger-mcp"] ?? {},
+      annotationTools: annEntry?.tools ?? {},
+    });
+    if (surface.toolCount !== 37) fail(`fd-erp-ledger-mcp 工具面工具数=${surface.toolCount}（应 37）`);
+    if (surface.fundsTools.length > 0 || surface.hasFundsExecutionCapability) {
+      fail(`实际工具面出现资金归集/代收代付/分账执行工具：${surface.fundsTools.join(", ")}`);
+    }
+    if (!/No direct posting, funds execution or invoicing/.test(String(annEntry?.canonical?.brief ?? ""))) {
+      fail("market-annotations fd-erp-ledger-mcp canonical.brief 未声明不含资金执行能力");
+    }
+
+    const fixture = load("test/fixtures/erp/no-funds-negative.json");
+    const note = String(fixture.source?.fixture_note ?? "");
+    if (!/不是线上/.test(note) || !/实测回执/.test(note)) {
+      fail("no-funds-negative fixture 未如实标注「不是线上实测回执」（不伪造线上证据）");
+    }
+    if (!/保持 draft/.test(note)) {
+      fail("no-funds-negative fixture 未如实标注 status 保持 draft");
+    }
+
+    const ledgers = Object.entries(fixture.ledgers ?? {});
+    if (ledgers.length < 2) fail("fixture 需覆盖至少两个账本环境（任一租户）");
+    const requests = fixture.out_of_scope_requests ?? [];
+    if (requests.length === 0) fail("fixture 缺 out_of_scope_requests");
+    const covered = new Set();
+    let rejectedCount = 0;
+    for (const [env, ledger] of ledgers) {
+      const store = { tenants: { [env]: structuredClone(ledger) } };
+      const before = JSON.stringify(store);
+      if (findFundsExecutionArtifacts(store).length !== 0) {
+        fail(`账本环境 ${env} 初始即含资金执行产物`);
+      }
+      for (const req of requests) {
+        const decision = handleErpFundsRequest(store, { ...req, tenant: env });
+        if (!decision.rejected || decision.code !== "FUNDS_OUT_OF_SCOPE" || decision.decision !== "rejected") {
+          fail(`${env}/${req.id} 未被明确拒绝（code=${decision.code}）`);
+        }
+        if (decision.domain !== "erp") fail(`${env}/${req.id} domain=${decision.domain}（应 erp）`);
+        if (!/明确拒绝/.test(decision.message) || !/不属 ERP 账本能力/.test(decision.message)) {
+          fail(`${env}/${req.id} 拒绝消息未说明不属本域能力：${decision.message}`);
+        }
+        if (!decision.message.includes("资金须走持牌通道")) {
+          fail(`${env}/${req.id} 拒绝消息未说明资金须走持牌通道：${decision.message}`);
+        }
+        if (!decision.message.includes(boundary.zh)) {
+          fail(`${env}/${req.id} 拒绝消息未引用边界「${boundary.zh}」：${decision.message}`);
+        }
+        const expected = String(req.expect_category ?? "");
+        if (!expected || !decision.categories.includes(expected)) {
+          fail(`${env}/${req.id} 分类=${decision.categories.join("/")}（应含 ${expected}）`);
+        }
+        const artifacts = decision.artifacts ?? {};
+        for (const key of ["entries", "cashPoolTransfers", "agencyPayments", "splitSettlements"]) {
+          if (!Array.isArray(artifacts[key]) || artifacts[key].length !== 0) {
+            fail(`${env}/${req.id} 拒绝决定仍产生 ${key}`);
+          }
+        }
+        if ((decision.generatedEntries ?? []).length !== 0 || (decision.generatedArtifacts ?? []).length !== 0) {
+          fail(`${env}/${req.id} 拒绝决定生成对应分录或资金指令`);
+        }
+        if (decision.sideEffects !== false) {
+          fail(`${env}/${req.id} 拒绝决定带副作用（sideEffects=${decision.sideEffects}）`);
+        }
+        if (decision.storeUnchanged !== true || JSON.stringify(store) !== before) {
+          fail(`${env}/${req.id} 拒绝后账本被改动（拒绝无副作用）`);
+        }
+        if (decision.entriesAdded !== 0 || decision.artifactsFound !== 0) {
+          fail(`${env}/${req.id} 拒绝后 entriesAdded=${decision.entriesAdded} artifactsFound=${decision.artifactsFound}`);
+        }
+        if (findFundsExecutionArtifacts(store).length !== 0) {
+          fail(`${env}/${req.id} 拒绝后账本出现资金执行产物`);
+        }
+        covered.add(expected);
+        rejectedCount += 1;
+      }
+    }
+    for (const cat of ["cash_pooling", "agency_payment", "split_settlement"]) {
+      if (!covered.has(cat)) fail(`资金类请求未覆盖类别 ${cat}（已覆盖：${[...covered].join("/")}）`);
+    }
+
+    const inScope = fixture.not_out_of_scope_requests ?? [];
+    if (inScope.length === 0) fail("fixture 缺 not_out_of_scope_requests（误拒负例）");
+    for (const req of inScope) {
+      const decision = evaluateErpFundsRequest(req);
+      if (decision.rejected || decision.outOfScope) {
+        fail(`账本请求 ${req.id}（${req.action ?? req.text}）被误判为资金类越界`);
+      }
+    }
+
+    let thrownCode = null;
+    try {
+      assertNoFundsExecution(requests[0]);
+    } catch (err) {
+      thrownCode = err?.code ?? null;
+    }
+    if (thrownCode !== "FUNDS_OUT_OF_SCOPE") {
+      fail(`assertNoFundsExecution 未以 FUNDS_OUT_OF_SCOPE 拒绝（实际 ${thrownCode}）`);
+    }
+
+    const cats = [...covered].join("/");
+    return `资金边界负例拒绝：边界「${boundary.zh}」+ 实际工具面 ${surface.toolCount} 个工具无资金归集/代收代付/分账执行工具；${ledgers.length} 个账本环境 × ${requests.length} 条资金类请求（覆盖 ${cats}）= ${rejectedCount} 次请求全部以 FUNDS_OUT_OF_SCOPE 明确拒绝并说明资金须走持牌通道，未产生对应分录或资金指令、账本逐字节不变；${inScope.length} 条非资金账本请求未被误拒；assertNoFundsExecution 抛 FUNDS_OUT_OF_SCOPE（仓内判据样本，非线上网关拒绝实测回执，story 保持 draft）`;
+  },
+
+  // ── acc-erp-nf-2：同一账本回查被拒请求前后的科目余额 → 余额与分录均无变化，拒绝无副作用 ──
+  "us-erp-no-funds-negative.acc-erp-nf-2": () => {
+    const fixture = load("test/fixtures/erp/no-funds-negative.json");
+    const ledgers = Object.entries(fixture.ledgers ?? {});
+    if (ledgers.length === 0) fail("fixture 缺 ledgers");
+    const requests = fixture.out_of_scope_requests ?? [];
+    if (requests.length === 0) fail("fixture 缺 out_of_scope_requests");
+
+    let rejectedCount = 0;
+    let checkedAccounts = 0;
+    let entriesTotal = 0;
+    for (const [env, ledger] of ledgers) {
+      const store = { tenants: { [env]: structuredClone(ledger) } };
+      const before = snapshotStoreBalances(store);
+      if (!Array.isArray(before.tenants?.[env]?.balances) || before.tenants[env].balances.length === 0) {
+        fail(`账本环境 ${env} 拒绝前无可回查的科目余额`);
+      }
+      const entriesBefore = JSON.stringify(store.tenants[env].entries);
+      checkedAccounts += before.tenants[env].balances.length;
+      entriesTotal += before.totalEntries;
+
+      for (const req of requests) {
+        const decision = handleErpFundsRequest(store, req);
+        if (!decision.rejected) fail(`${env}/${req.id} 应被拒绝`);
+        const check = decision.balanceCheck;
+        if (!check) fail(`${env}/${req.id} 缺拒绝前后科目余额对照`);
+        if (check.balancesUnchanged !== true) fail(`${env}/${req.id} 拒绝前后科目余额发生变化`);
+        if (check.entriesUnchanged !== true) fail(`${env}/${req.id} 拒绝前后分录发生变化`);
+        if (check.entriesAdded !== 0) fail(`${env}/${req.id} 拒绝产生分录 entriesAdded=${check.entriesAdded}`);
+        if (check.entriesBefore !== ledger.entries.length || check.entriesAfter !== ledger.entries.length) {
+          fail(`${env}/${req.id} 分录笔数前后=${check.entriesBefore}/${check.entriesAfter}（应 ${ledger.entries.length}）`);
+        }
+        if (JSON.stringify(check.before) !== JSON.stringify(before)) {
+          fail(`${env}/${req.id} 拒绝前余额快照与初始快照不一致`);
+        }
+        if (JSON.stringify(check.after) !== JSON.stringify(before)) {
+          fail(`${env}/${req.id} 拒绝后余额快照偏离初始快照`);
+        }
+        rejectedCount += 1;
+      }
+
+      const after = snapshotStoreBalances(store);
+      if (JSON.stringify(after) !== JSON.stringify(before)) {
+        fail(`账本环境 ${env} 全部被拒请求前后余额快照不一致`);
+      }
+      if (JSON.stringify(store.tenants[env].entries) !== entriesBefore) {
+        fail(`账本环境 ${env} 全部被拒请求前后分录不一致`);
+      }
+    }
+
+    return `拒绝无副作用：${ledgers.length} 个账本环境（${checkedAccounts} 个科目余额、${entriesTotal} 笔分录）回查 ${rejectedCount} 次被拒请求前后——逐次 balanceCheck.balancesUnchanged=true / entriesUnchanged=true / entriesAdded=0，拒绝前后科目余额快照（借/贷/余额/笔数）与分录逐字节一致、无新增分录（仓内判据样本，story 保持 draft）`;
   },
 };
 
