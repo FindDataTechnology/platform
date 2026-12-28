@@ -694,7 +694,7 @@
       '<span>baseSha <code>' + esc(shortSha(sel.baseSha) || "—") + '</code></span>',
       '<span>repo <code>' + esc(shortPath(sel.repoRoot)) + '</code></span>',
       modeLabel ? '<span>开发模式 <code>' + esc(modeLabel) + '</code></span>' : "",
-      methodLabel ? '<span title="' + esc(methodStages.map((s, i) => (i + 1) + '. ' + s.id + ' · ' + s.title).join(" → ")) + '">开发方法 <code>' + esc(methodLabel) + '</code>' + (methodStages.length ? ' · 阶段 ' + methodStages.length : '') + (methodGates.length ? ' · 门禁 ' + methodGates.length : '') + '</span>' : "",
+      methodLabel ? '<span title="' + esc(methodStages.map((s, i) => (i + 1) + '. ' + s.id + ' · ' + s.title + (s.method ? ' [' + s.method + ']' : '')).join(" → ")) + '">开发方法 <code>' + esc(methodLabel) + '</code>' + (methodStages.length ? ' · 阶段 ' + methodStages.length : '') + (methodGates.length ? ' · 门禁 ' + methodGates.length : '') + '</span>' : "",
       materials.length ? '<span title="' + esc(materials.map((m) => m.title || m.id).join("、")) + '">辅助材料 <code>' + materials.length + ' 份</code></span>' : "",
       documents.length ? '<span title="' + esc(documents.map((d) => (d.title || d.id) + (d.template ? ' · ' + d.template.id + '@' + d.template.version : '')).join("、")) + '">文档计划 <code>' + documents.length + ' 项</code></span>' : "",
       storyGroups.length ? '<span title="' + esc(storyGroups.map((g) => (g.key || "?") + " × " + (g.count || 0)).join("、")) + '">Story 分组 <code>' + storyGroups.length + ' 组</code></span>' : "",
@@ -849,7 +849,7 @@
     if (stageProg.length) {
       const done = stageProg.filter((x) => x.status === "done").length;
       const cur = stageProg.find((x) => x.status === "current" || x.status === "blocked");
-      progressBits.push("阶段 " + done + "/" + stageProg.length + (cur ? " · " + cur.id + (cur.status === "blocked" ? "!" : "") : ""));
+      progressBits.push("阶段 " + done + "/" + stageProg.length + (cur ? " · " + cur.id + (cur.method ? " [" + cur.method + "]" : "") + (cur.status === "blocked" ? "!" : "") : ""));
     }
     if (gateProg) {
       const okGates = (gateProg.passed || 0) + (gateProg.skipped || 0);
@@ -1127,7 +1127,9 @@
     if (stageProg.length) {
       const stageRows = stageProg.map((s, i) => {
         const mark = s.status === "done" ? "✓" : s.status === "blocked" ? "✗" : s.status === "current" ? "●" : "○";
-        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span></li>';
+        const stageMethod = s.method ? ' <span class="tag" title="阶段方法">' + esc(s.method) + '</span>' : "";
+        const practices = Array.isArray(s.practices) && s.practices.length ? ' <span class="muted">— ' + esc(s.practices.join("；")) + '</span>' : "";
+        return '<li>' + mark + ' ' + (i + 1) + '. ' + esc(s.id + " · " + (s.title || "")) + ' <span class="muted">(' + esc(s.status) + ')</span>' + stageMethod + practices + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
     }

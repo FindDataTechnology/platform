@@ -155,6 +155,17 @@ test("stage progress is derived from packet status and failed gate stage", () =>
     gateResults: [{ id: "acceptance", stage: "verify", status: "failed", required: true, blocking: true }],
   });
   assert.deepEqual(blocked.map((s) => s.status), ["done", "done", "blocked", "pending"]);
+  assert.ok(blocked.every((s) => s.method), "stage progress should expose stage-level method labels");
+});
+
+test("recommendation prefers hybrid for cross-stage method-composition goals", () => {
+  const modes = listDevModes({ repoRoot: REPO_ROOT }).modes;
+  const result = recommendDevModes({
+    goal: "用混合方法组合 Discovery、DDD、BDD、TDD 的跨阶段全流程",
+    modes,
+  });
+  assert.equal(result.recommended.id, "hybrid");
+  assert.ok(result.recommended.score > result.candidates[1].score);
 });
 
 test("bindings normalize, resolve a packet memory coordinate, and inject prompt lines", () => {

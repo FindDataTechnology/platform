@@ -17,6 +17,7 @@ const MODE_TEMPLATES = {
   "spec-driven": { docId: "spec", templateId: "doc-spec-driven-spec" },
   tdd: { docId: "test-plan", templateId: "doc-tdd-test-plan" },
   "fast-sprint": { docId: "change-summary", templateId: "doc-change-summary" },
+  hybrid: { docId: "behavior-spec", templateId: "doc-bdd-scenarios" },
 };
 
 const VALID_BLOCKS = {
@@ -96,7 +97,7 @@ test("all built-in development modes use object documents with pinned dedicated 
 });
 
 test("scaffolded mode documents validate as object instances once filled", () => {
-  for (const modeId of ["bdd", "ddd", "discovery", "spec-driven", "tdd"]) {
+  for (const modeId of ["bdd", "ddd", "discovery", "spec-driven", "tdd", "hybrid"]) {
     const snapshot = loadDevModeSnapshot(modeId, { repoRoot: REPO_ROOT });
     const worktree = fs.mkdtempSync(path.join(os.tmpdir(), `facet-mode-object-${modeId}-`));
     try {
@@ -125,6 +126,26 @@ test("scaffolded mode documents validate as object instances once filled", () =>
       fs.rmSync(worktree, { recursive: true, force: true });
     }
   }
+});
+
+test("hybrid mode composes stage methods and pins all five method documents", () => {
+  const snapshot = loadDevModeSnapshot("hybrid", { repoRoot: REPO_ROOT });
+  assert.deepEqual(snapshot.method.stages.map((s) => s.id), ["discover", "model", "specify", "implement", "verify", "land"]);
+  assert.deepEqual(snapshot.method.stages.map((s) => s.method), [
+    "Discovery 探索",
+    "DDD 领域建模",
+    "BDD 行为规格",
+    "TDD 测试先行",
+    "Continuous Verification（lint/测试/验收）",
+    "DevOps 集成交付",
+  ]);
+  for (const stage of snapshot.method.stages) assert.ok(stage.practices.length >= 2, `${stage.id} should carry practices`);
+  assert.deepEqual(snapshot.documents.map((d) => d.id), ["discovery-brief", "domain-model", "behavior-spec", "test-plan", "change-summary"]);
+  assert.ok(snapshot.documents.every((d) => d.required && d.format === "object"));
+  const review = snapshot.method.gates.find((g) => g.id === "method-review");
+  assert.equal(review.type, "judge");
+  assert.equal(review.required, true);
+  assert.equal(review.stage, "specify");
 });
 
 test("dedicated templates are published in the object registry and pinned to the mode manifest", () => {

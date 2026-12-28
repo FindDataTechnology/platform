@@ -16,6 +16,11 @@
         "exitCriteria": [
           "每个验收场景都有 Given/When/Then",
           "边界条件与失败路径有对应场景"
+        ],
+        "method": "BDD 行为规格",
+        "practices": [
+          "用 Given/When/Then 描述外部行为",
+          "覆盖边界与失败路径"
         ]
       },
       {
@@ -25,6 +30,11 @@
         "exitCriteria": [
           "行为实现与场景逐条对应",
           "新增或更新的测试能真实运行"
+        ],
+        "method": "TDD 测试先行",
+        "practices": [
+          "先补失败测试再实现",
+          "实现与场景逐条对应"
         ]
       },
       {
@@ -34,6 +44,11 @@
         "exitCriteria": [
           "行为场景全部有通过证据",
           "环境缺失必须阻塞而非伪造"
+        ],
+        "method": "Specification by Example",
+        "practices": [
+          "逐场景核对通过证据",
+          "环境缺失时明确阻塞"
         ]
       },
       {
@@ -43,6 +58,11 @@
         "exitCriteria": [
           "集成验证通过",
           "行为规格与变更摘要文档已产出"
+        ],
+        "method": "DevOps 集成交付",
+        "practices": [
+          "串行集成与验证",
+          "对象化文档完成并入库"
         ]
       }
     ],

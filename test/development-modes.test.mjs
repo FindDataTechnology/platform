@@ -188,7 +188,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   const validate = await runModeCli(["validate", "--repo", REPO_ROOT]);
   assert.equal(validate.code, 0, JSON.stringify(validate));
   assert.equal(validate.out.ok, true);
-  assert.equal(validate.out.results.length, 6);
+  assert.equal(validate.out.results.length, 7);
   const fastValidated = validate.out.results.find((r) => r.id === "fast-sprint");
   assert.equal(fastValidated.ok, true);
   assert.equal(fastValidated.documents.length, 2);
@@ -312,7 +312,7 @@ test("development mode method validates stages/gates/roles, binds documents, and
       description: "行为契约驱动",
       stages: [
         { id: "discover", title: "Discovery", intent: "先澄清目标与约束", exitCriteria: ["问题边界清楚"] },
-        { id: "specify", title: "Specify", intent: "写可验证行为场景" },
+        { id: "specify", title: "Specify", intent: "写可验证行为场景", method: "BDD 行为规格", practices: ["用 Given/When/Then 描述行为", "覆盖失败路径"] },
         { id: "land", title: "Deliver", intent: "实现并交付" },
       ],
       gates: [
@@ -341,6 +341,9 @@ test("development mode method validates stages/gates/roles, binds documents, and
     assert.equal(valid.ok, true, JSON.stringify(valid.errors));
     assert.equal(valid.normalized.method.id, "bdd");
     assert.deepEqual(valid.normalized.method.stages.map((s) => s.id), ["discover", "specify", "land"]);
+    assert.equal(valid.normalized.method.stages[1].method, "BDD 行为规格");
+    assert.deepEqual(valid.normalized.method.stages[1].practices, ["用 Given/When/Then 描述行为", "覆盖失败路径"]);
+    assert.equal(valid.normalized.method.stages[0].method, undefined, "stage method is optional");
     assert.equal(valid.normalized.method.gates[0].type, "judge");
     assert.equal(valid.normalized.method.roles[0].id, "planner");
 
@@ -350,7 +353,7 @@ test("development mode method validates stages/gates/roles, binds documents, and
         id: "Bad Method",
         name: "",
         stages: [
-          { id: "land", title: "", intent: "", exitCriteria: "not-array" },
+          { id: "land", title: "", intent: "", exitCriteria: "not-array", method: 42, practices: "not-array" },
           { id: "land", title: "dup", intent: "ok" },
         ],
         gates: [
@@ -369,6 +372,8 @@ test("development mode method validates stages/gates/roles, binds documents, and
     assert.ok(bad.errors.some((e) => /method\.name must be/.test(e)));
     assert.ok(bad.errors.some((e) => /duplicates another stage/.test(e)));
     assert.ok(bad.errors.some((e) => /intent must be/.test(e)));
+    assert.ok(bad.errors.some((e) => /method\.stages\[0\]\.method must be a string/.test(e)));
+    assert.ok(bad.errors.some((e) => /method\.stages\[0\]\.practices must be an array/.test(e)));
     assert.ok(bad.errors.some((e) => /type must be one of/.test(e)));
     assert.ok(bad.errors.some((e) => /unknown method stage/.test(e)));
     assert.ok(bad.errors.some((e) => /roles\[0\]\.id must match/.test(e)));
@@ -499,7 +504,10 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
       assert.match(prompt, /开发方法：Scrum（敏捷交付）（scrum）/);
       assert.match(prompt, /方法阶段：/);
       assert.match(prompt, /1\. plan · Sprint 规划/);
+      assert.match(prompt, /阶段方法：Scrum 迭代规划/);
+      assert.match(prompt, /实践要点：按故事分组排出可交付批次；控制批次容量与在制/);
       assert.match(prompt, /4\. land · 集成交付/);
+      assert.match(prompt, /阶段方法：DevOps 集成交付/);
       assert.match(prompt, /方法门禁：/);
       assert.match(prompt, /acceptance · 验收场景通过（stage=verify, type=auto, check=result-done）/);
       assert.match(prompt, /文档交付物（固定 object-template 模板/);
