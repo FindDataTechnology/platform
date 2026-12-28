@@ -86,6 +86,7 @@ function readPackCheck({ rootDir = ROOT_DIR, layer = null } = {}) {
   if (!skills.includes("ciyuan-admin")) issues.push("缺少 ciyuan-admin 技能");
   if (!skills.includes("ciyuan-local-deploy")) issues.push("缺少 ciyuan-local-deploy 技能");
   if (!allowTools.includes("ciyuan_get_runtime_status")) issues.push("allowTools 缺少 ciyuan_get_runtime_status");
+  if (!allowTools.includes("ciyuan_get_doctor")) issues.push("allowTools 缺少 ciyuan_get_doctor");
   if (dashboardHtml && !pack.dashboardVersioned) issues.push(`内嵌看板未标记 Pack ${pack.version}`);
   if (!dashboardHtml) issues.push("内嵌看板缺少 web/index.html");
 

@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const DEFAULT_NAME = "ciyuan-admin";
-export const DEFAULT_DESCRIPTION = "FACET 词元只读管理桥接（4 个只读工具）";
+export const DEFAULT_DESCRIPTION = "FACET 词元只读管理桥接（6 个只读工具，含统一自检 doctor）";
 
 export function parseArgs(argv, env = process.env) {
   const opts = {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { TOOLS, createCiyuanMcpServer } from "./ciyuan-mcp.js";
+import { DEFAULT_FACET_BROKER_URL, TOOLS, createCiyuanMcpServer, readCiyuanDoctor } from "./ciyuan-mcp.js";
 
 async function connect(fakeAdmin, opts = {}) {
   const server = createCiyuanMcpServer({ admin: fakeAdmin, ...opts });
@@ -38,7 +38,7 @@ function fakeAdmin(overrides = {}) {
   };
 }
 
-test("ciyuan MCP exposes five read-only tools", async () => {
+test("ciyuan MCP exposes six read-only tools", async () => {
   const admin = fakeAdmin();
   const { client, close } = await connect(admin);
   try {
@@ -47,6 +47,7 @@ test("ciyuan MCP exposes five read-only tools", async () => {
       tools.map((t) => t.name).sort(),
       [
         "ciyuan_get_dashboard",
+        "ciyuan_get_doctor",
         "ciyuan_get_ops_overview",
         "ciyuan_get_runtime_status",
         "ciyuan_list_accounts",
@@ -72,6 +73,10 @@ test("ciyuan MCP calls read projections and clamps account pagination", async ()
       localRecipe: { detected: true, state: "present", secretsRead: false, readonly: true },
       readonly: true,
     }),
+    doctorFn: async ({ format }) =>
+      format === "markdown"
+        ? "# 萬星词元 · 统一只读自检\n- 整体：ok"
+        : { ok: true, readonly: true, doctor: { status: "ok", summary: { total: 8, pass: 8 } } },
   });
   try {
     const dash = await client.callTool({ name: "ciyuan_get_dashboard", arguments: {} });
@@ -101,12 +106,22 @@ test("ciyuan MCP calls read projections and clamps account pagination", async ()
     assert.equal(runtimeData.readonly, true);
     assert.equal(runtimeData.health.ok, true);
     assert.equal(runtimeData.localRecipe.state, "present");
+
+    const doctor = await client.callTool({ name: "ciyuan_get_doctor", arguments: {} });
+    assert.equal(doctor.isError, undefined);
+    const doctorData = JSON.parse(doctor.content[0].text);
+    assert.equal(doctorData.ok, true);
+    assert.equal(doctorData.doctor.summary.pass, 8);
+
+    const doctorMd = await client.callTool({ name: "ciyuan_get_doctor", arguments: { format: "markdown" } });
+    assert.equal(doctorMd.isError, undefined);
+    assert.match(doctorMd.content[0].text, /^# 萬星词元 · 统一只读自检/);
   } finally {
     await close();
   }
 });
 
-test("ciyuan_get_runtime_status still works when admin credentials are degraded", async () => {
+test("ciyuan_get_runtime_status and ciyuan_get_doctor still work when admin credentials are degraded", async () => {
   const degraded = fakeAdmin({ degraded: () => true });
   const { client, close } = await connect(degraded, {
     runtimeStatusFn: async () => ({
@@ -116,6 +131,7 @@ test("ciyuan_get_runtime_status still works when admin credentials are degraded"
       localRecipe: { detected: false, state: "absent", secretsRead: false, readonly: true },
       readonly: true,
     }),
+    doctorFn: async () => ({ ok: true, readonly: true, doctor: { status: "ok", summary: { total: 8, pass: 8 } } }),
   });
   try {
     const res = await client.callTool({ name: "ciyuan_get_runtime_status", arguments: {} });
@@ -123,9 +139,40 @@ test("ciyuan_get_runtime_status still works when admin credentials are degraded"
     const data = JSON.parse(res.content[0].text);
     assert.equal(data.health.ok, true);
     assert.equal(data.localRecipe.secretsRead, false);
+
+    const doctor = await client.callTool({ name: "ciyuan_get_doctor", arguments: {} });
+    assert.equal(doctor.isError, undefined);
+    assert.equal(JSON.parse(doctor.content[0].text).doctor.summary.pass, 8);
   } finally {
     await close();
   }
+});
+
+test("readCiyuanDoctor reads FACET doctor JSON/Markdown and fails loudly", async () => {
+  const seen = [];
+  const fetchOk = async (url, opts) => {
+    seen.push({ url, accept: opts.headers.accept });
+    if (String(url).includes("format=markdown")) return { ok: true, status: 200, text: async () => "# doctor md" };
+    return { ok: true, status: 200, json: async () => ({ ok: true, doctor: { status: "ok", summary: { total: 8, pass: 8 } }, readonly: true }) };
+  };
+  const payload = await readCiyuanDoctor({ env: {}, fetchImpl: fetchOk });
+  assert.equal(payload.doctor.summary.pass, 8);
+  assert.equal(seen[0].url, `${DEFAULT_FACET_BROKER_URL}/api/infra/ciyuan/doctor`);
+  assert.equal(seen[0].accept, "application/json");
+
+  const md = await readCiyuanDoctor({ env: { FACET_BROKER_URL: "http://broker.test/" }, format: "markdown", fetchImpl: fetchOk });
+  assert.equal(md, "# doctor md");
+  assert.equal(seen[1].url, "http://broker.test/api/infra/ciyuan/doctor?format=markdown");
+  assert.equal(seen[1].accept, "text/markdown");
+
+  await assert.rejects(
+    () => readCiyuanDoctor({ env: {}, fetchImpl: async () => ({ ok: false, status: 503 }) }),
+    /HTTP 503/,
+  );
+  await assert.rejects(
+    () => readCiyuanDoctor({ env: {}, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) }) }),
+    /格式异常/,
+  );
 });
 
 test("ciyuan MCP reports degraded admin credentials and unknown tools as errors", async () => {

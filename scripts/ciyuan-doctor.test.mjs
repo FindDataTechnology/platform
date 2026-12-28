@@ -16,7 +16,7 @@ function layerWith({ doctorChecks, tools } = {}) {
     status: "ok",
     gaps: [],
     details: {
-      mcpBinding: { bound: true, servers: ["ciyuan-admin"], tools: (tools || ["ciyuan_get_dashboard", "ciyuan_get_ops_overview", "ciyuan_list_groups", "ciyuan_list_accounts", "ciyuan_get_runtime_status"]).map((name) => ({ name, server: "ciyuan-admin" })) },
+      mcpBinding: { bound: true, servers: ["ciyuan-admin"], tools: (tools || ["ciyuan_get_dashboard", "ciyuan_get_ops_overview", "ciyuan_list_groups", "ciyuan_list_accounts", "ciyuan_get_runtime_status", "ciyuan_get_doctor"]).map((name) => ({ name, server: "ciyuan-admin" })) },
       doctor: {
         status: "ok",
         checkedAt: NOW,
@@ -79,6 +79,7 @@ test("collectDoctorReport flags outdated manifest and missing snapshot tools", a
     assert.equal(pack.status, "fail");
     assert.match(pack.fix, /ciyuan-local-deploy/);
     assert.match(pack.fix, /ciyuan_get_runtime_status/);
+    assert.match(pack.fix, /ciyuan_get_doctor/);
     assert.equal(report.doctor.status, "fail");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
