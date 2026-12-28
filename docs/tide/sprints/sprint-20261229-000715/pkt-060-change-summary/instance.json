@@ -1,0 +1,127 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-060-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-ec-stock-price-same-source（商品、价格与库存同源可被 agent 直接调）：真跑兄弟仓 fd-erp-vertical-api 的 acc-ec-5 pytest 用例对比目录列表/单品/ACP MCP 与账本/库存侧读数（逐 SKU 价格与库存双侧一致，账本改价改库存后目录立即同步新值），并采集带日期同源对照回执 receipts/catalog-ledger-same-source-2026-12-29.json，新增 change ecommerce-stock-price-same-source 与蓝图 links 登记（故事仍为 draft）。",
+    "changes": [
+      {
+        "area": "openspec/changes/ecommerce-stock-price-same-source/（proposal.md、specs/ecommerce-stock-price-same-source/spec.md、acceptance.yaml、tasks.yaml、tasks.md、.openspec.yaml、receipts/catalog-ledger-same-source-2026-12-29.json）",
+        "description": "新增 change：声明目录读面价格（pricing-rules-<tenant>.jsonl / PricingRuleBook.resolve_retail_price）与库存（stock-<tenant>.json / merchant stock API）同源于账本/库存侧读数，acc-ec-5 以 command-succeeds 绑定 node scripts/test-ecommerce-stories.mjs，并记录 2026-12-29 本地真跑带日期同源对照回执（3 SKU 价格/库存两侧一致，账本侧改价 128→138.5、改库存 12→7 后目录同步一致）。"
+      },
+      {
+        "area": "scripts/capture-ecommerce-same-source.mjs",
+        "description": "带日期同源对照回执采集脚本：用 TestClient 真跑兄弟仓 fd-erp-vertical-api 店面路由（临时数据目录 + 种子演示 SKU-DEMO-001/002/003），比对目录列表/单品/ACP MCP 与商家库存 API、落盘 stock-<tenant>.json、零售价规则账本，并在账本侧改价改库存后复测，输出 receipts/catalog-ledger-same-source-2026-12-29.json。"
+      },
+      {
+        "area": "scripts/test-ecommerce-stories.mjs",
+        "description": "ERP_API_TEST_NAMES 增 acc-ec-5 → test_catalog_price_and_stock_match_ledger_side_readings；CHECKS 增 us-ec-stock-price-same-source.acc-ec-5，真跑兄弟仓 pytest 并核对带日期回执（story/receipt_date/captured_at/逐 SKU price_match·stock_match·matches/detail.matches_catalog/all_match/post_ledger_update），回执可在 active 或 archive 变更目录找到，缺失或不一致时具名报红。"
+      },
+      {
+        "area": "product-blueprints/ecommerce.yaml",
+        "description": "在 us-ec-stock-price-same-source 故事上登记 links.changes: [ecommerce-stock-price-same-source]，蓝图 version 9→10 并追加 history v10；故事 status 与 acceptance 正文保持不变（仍为 draft）。"
+      },
+      {
+        "area": "兄弟仓 fd-erp-vertical-api（本机共享检出，不在本 worktree 版本控制内）",
+        "description": "tests/test_storefront_public.py 已含 acc-ec-5 用例 test_catalog_price_and_stock_match_ledger_side_readings（真走 HTTP 路由对比目录列表/单品/ACP MCP 与 PricingRuleBook/库存账本侧读数，账本改价改库存后复测），STOREFRONT-API.md 含 §1.1.5 同源契约；本包真跑该用例 1 passed，未提交或推送兄弟仓。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/capture-ecommerce-same-source.mjs",
+        "result": "captured openspec/changes/ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json (3 SKUs, all_match=true, receipt_date=2026-12-29)，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-stock-price-same-source --scenario acc-ec-5",
+        "result": "pass us-ec-stock-price-same-source.acc-ec-5: 真跑 fd-erp-vertical-api test_catalog_price_and_stock_match_ledger_side_readings → 1 passed；回执 openspec/changes/ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json（receipt_date=2026-12-29，3 SKU 价格/库存与账本侧一致），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-stock-price-same-source",
+        "result": "ecommerce-stock-price-same-source: 1 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ecommerce-stock-price-same-source --strict",
+        "result": "Change 'ecommerce-stock-price-same-source' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 10；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/blueprint-rules.test.js",
+        "result": "tests 35 / pass 35 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "店面实现位于兄弟仓 fd-erp-vertical-api（本机共享检出，工作树含其他 ecommerce 故事的未提交改动）；本仓只承载 change 契约、真跑判据与带日期回执，跨机复跑需该兄弟仓及可导入 fastapi/pytest 的 Python（可用 FD_ERP_VERTICAL_API_ROOT / FD_ERP_VERTICAL_API_PYTHON 指定）。",
+      "带日期同源对照回执来自本地 TestClient 真跑（临时数据目录 + 种子演示 SKU，非生产数据、无生产网络请求），只断言 API 与账本落盘文件读数；生产环境的同源对照需另行采集。",
+      "故事 status 仍为 draft，由 Tide 门禁按 acc-ec-5 场景证据结算；本次未改动故事 acceptance 正文与历史归档。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，按 acc-ec-5 场景证据结算 us-ec-stock-price-same-source 状态。",
+      "由兄弟仓自身流程提交并发布 fd-erp-vertical-api 的 storefront 同源实现与 acc-ec-5 pytest 用例。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ecommerce-stock-price-same-source/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/ecommerce-stock-price-same-source/specs/ecommerce-stock-price-same-source/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/ecommerce-stock-price-same-source/acceptance.yaml"
+    },
+    {
+      "id": "same-source-receipt",
+      "path": "../../../../../openspec/changes/ecommerce-stock-price-same-source/receipts/catalog-ledger-same-source-2026-12-29.json"
+    },
+    {
+      "id": "capture-script",
+      "path": "../../../../../scripts/capture-ecommerce-same-source.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-ecommerce-stories.mjs"
+    },
+    {
+      "id": "ecommerce-blueprint",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-060 补全 us-ec-stock-price-same-source：新增 change ecommerce-stock-price-same-source、acc-ec-5 真跑 pytest 判据与 2026-12-29 带日期同源对照回执，登记蓝图 links（status 保持 draft），记录验证命令与结果"
+    }
+  ]
+}

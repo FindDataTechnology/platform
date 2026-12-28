@@ -30,6 +30,7 @@ const expectedZh = () => { const e = EC().demo?.expected ?? {}; return String(e.
 // 目录读面新鲜度与库存忠实度的实现在兄弟仓（fd_erp_vertical_api/storefront.py）。判据不读
 // 静态文本、不猜：直接跑它自己的 pytest 场景用例（TestClient 真走 HTTP 路由）。
 const ERP_API_TEST_NAMES = {
+  "acc-ec-5": "test_catalog_price_and_stock_match_ledger_side_readings",
   "acc-ec-10": "test_order_returns_payment_guidance_channel_and_amount",
   "acc-ec-11": "test_payment_guidance_funds_destination_is_merchant_account_not_platform",
   "acc-ec-12": "test_catalog_stock_cleared_shows_out_of_stock",
@@ -171,6 +172,37 @@ const CHECKS = {
   // ── us-ec-catalog-truthful：目录读数忠实于库存，缺货即显示缺货 ──
   "us-ec-catalog-truthful.acc-ec-12": () => runStorefrontScenario("acc-ec-12"),
   "us-ec-catalog-truthful.acc-ec-13": () => runStorefrontScenario("acc-ec-13"),
+  // ── us-ec-stock-price-same-source：目录价格与库存同源于库存/账本侧读数，带日期对照回执 ──
+  "us-ec-stock-price-same-source.acc-ec-5": () => {
+    const tested = runStorefrontScenario("acc-ec-5");
+    const receiptRel = "receipts/catalog-ledger-same-source-2026-12-29.json";
+    const activeReceipt = `openspec/changes/ecommerce-stock-price-same-source/${receiptRel}`;
+    const archivedReceipts = (() => {
+      try {
+        return readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+          .filter((n) => n.endsWith("-ecommerce-stock-price-same-source"))
+          .map((n) => `openspec/changes/archive/${n}/${receiptRel}`);
+      } catch { return []; }
+    })();
+    const receiptPath = [activeReceipt, ...archivedReceipts].find((p) => existsSync(path.join(ROOT, p))) ?? activeReceipt;
+    let r;
+    try { r = load(receiptPath); } catch { fail(`带日期的同源对照回执读不出：${receiptPath}`); }
+    if (r?.story !== "us-ec-stock-price-same-source") fail("回执 story 不符");
+    if (r?.receipt_date !== "2026-12-29" || !/^2026-12-29/.test(String(r?.captured_at ?? ""))) fail("回执缺日期");
+    const comparisons = Array.isArray(r?.comparisons) ? r.comparisons : [];
+    if (comparisons.length < 3) fail("回执同源对照 SKU 数不足（期望 ≥3 个真实 SKU）");
+    for (const c of comparisons) {
+      if (c?.price_match !== true || c?.stock_match !== true || c?.matches !== true) fail(`SKU ${c?.sku} 价格/库存两侧不一致`);
+      if (String(c?.catalog?.unit_price) !== String(c?.ledger_side?.unit_price)) fail(`SKU ${c.sku} 价格两侧数值不等`);
+      if (c?.catalog?.stock !== c?.ledger_side?.stock_from_merchant_api) fail(`SKU ${c.sku} 库存与商家库存 API 不等`);
+      if (c?.catalog?.stock !== c?.ledger_side?.stock_from_ledger_file) fail(`SKU ${c.sku} 库存与落盘库存账本不等`);
+      if (c?.detail?.matches_catalog !== true) fail(`SKU ${c.sku} 单品读面与目录列表不一致`);
+    }
+    if (r?.all_match !== true) fail("回执 all_match 非 true");
+    const post = r?.post_ledger_update ?? {};
+    if (post.matches !== true || post.price_match !== true || post.stock_match !== true || post.changed_from_before !== true) fail("回执账本侧更新后对照未通过（可能是缓存副本）");
+    return `${tested}；回执 ${receiptPath}（receipt_date=${r.receipt_date}，${comparisons.length} SKU 价格/库存与账本侧一致）`;
+  },
   // ── us-ec-search-filter：按关键词与价格区间过滤目录 ──
   "us-ec-search-filter.acc-ec-16": () => runStorefrontScenario("acc-ec-16"),
   "us-ec-search-filter.acc-ec-17": () => runStorefrontScenario("acc-ec-17"),
