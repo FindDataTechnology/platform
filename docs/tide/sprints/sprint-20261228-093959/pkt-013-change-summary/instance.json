@@ -1,0 +1,114 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-013-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "ops-incident-20261227-2238-node-cheap-6-6443 收尾归档完成：事故卡唯一任务 1.1 已勾选并附 tide-operator 的「已确认恢复」处置记录，新增 .openspec.yaml（skip_specs: true）使 openspec validate --strict 通过，随后按规范归档为 openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443；无产品代码改动。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/",
+        "description": "活跃 change 目录整体迁入归档区：proposal.md、tasks.md（1.1 已勾）、tasks.yaml、notes/probe-20261227-2238.md、notes/op-20261227-2238.md 原样随迁；活跃目录 openspec/changes/ops-incident-20261227-2238-node-cheap-6-6443 已不存在，openspec list 不再列出该 change。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/.openspec.yaml",
+        "description": "新增 schema: spec-driven、created: 2026-12-27、skip_specs: true：该事故卡是运维处置记录、没有 specs/ delta，按 openspec validate 提示显式声明跳过 spec 更新，使 --strict 校验通过且归档合规。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/notes/op-20261227-2238.md",
+        "description": "前序 pkt-007 的只读处置证据原样保留：主因是 lib/ops-probe-targets.json 的 criticalNodes[].host 写成 k8s 节点名 cheap-6，而本机 Tailscale MagicDNS 实名 cheap6（100.64.0.13）导致 6443/2379 探测恒失败；实测 kubectl --context cheap 8/8 节点 Ready、/healthz=ok、/readyz=readyz check passed、两端口可连，结论「已确认恢复」；满足 tasks.yaml operator-evidence（file-contains，expect=恢复）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-013-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，记录本次收尾归档的范围、验证证据与遗留风险。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ops-incident-20261227-2238-node-cheap-6-6443 --strict",
+        "result": "Change 'ops-incident-20261227-2238-node-cheap-6-6443' is valid；INFO: skip_specs is set in .openspec.yaml，零 delta 被接受。",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-incident-20261227-2238-node-cheap-6-6443 --yes",
+        "result": "Task status: ✓ Complete；Change 'ops-incident-20261227-2238-node-cheap-6-6443' archived as '2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443'；归档目录含 .openspec.yaml、proposal.md、tasks.md、tasks.yaml、notes/（probe + op 两份），活跃目录已移除。",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'evaluateAcceptance([{id:\"operator-evidence\",kind:\"file-contains\",target:\"openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/notes/op-20261227-2238.md\",expect:\"恢复\"}], {workspace: process.cwd()})'",
+        "result": "{\"outcome\":\"pass\",\"machine\":[{\"id\":\"operator-evidence\",\"kind\":\"file-contains\",\"outcome\":\"pass\"}],\"judged\":[],\"failed\":[],\"unknown\":[]}",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'documentResultsFor({documents: resolveDocumentPlan(modes/fast-sprint documents, {sprintId:\"sprint-20261228-093959\", packetId:\"pkt-013\"}), packet: {}, worktree: process.cwd()})'（对象文档门禁校验）",
+        "result": "change-summary: status=present，detail=「对象实例有效（doc-change-summary@1.0.0 · review）」，checks=[no-placeholder-markers, refs-resolve] 通过、errors=[]；architecture-impact: status=not_applicable（architecture_changed 未触发）。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 项中 3 项通过、1 项失败：失败断言为「全勾选未归档」清单仍含 15 个本工作包 scope 外的并行 change（marketing-signal-to-lead-campaign-evidence 及其他 ops-incident 卡，均由各自工作包收尾）；ops-incident-20261227-2238-node-cheap-6-6443 已不在 offender 清单（归档前在）。",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "根因修复（lib/ops-probe-targets.json 的 cheap-6 → cheap6 或 100.64.0.13；移除/恢复 api.finddatatech.cloud、serving.finddatatech.cloud 两个 NXDOMAIN 域名）不在本事故卡 scope，本次未改；修复前探针仍会周期性产生同类 cheap-6 事故卡。",
+      "scripts/test-openspec-archive-hygiene.mjs 在本工作树基线仍因 15 个其他并行工作包的「全勾选未归档」change 而红，属本包 scope 之外；待各包各自收尾归档后应转绿。",
+      "tasks.yaml 的 operator-evidence target 为相对 change 目录的 notes/op-20261227-2238.md；归档副本保留该证据文件，本次按归档路径实测 file-contains 通过。"
+    ],
+    "followUps": [
+      "另开 change 修 lib/ops-probe-targets.json：criticalNodes[].host 由 cheap-6 改为 cheap6（或 100.64.0.13），并从 publicEndpoints 移除或恢复 api/serving 两个无解析域名。",
+      "探针修正后观察连续两轮健康并确认状态文件写入 recovered note，避免同类事故卡重复产生。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/notes/op-20261227-2238.md",
+      "note": "tide-operator 处置记录与恢复确认（含判据命令真实输出）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/notes/probe-20261227-2238.md",
+      "note": "探针原始证据（key 288601920ebb，critical）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/proposal.md",
+      "note": "事故卡提案与判据"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/tasks.md",
+      "note": "任务清单（1.1 已勾）"
+    },
+    {
+      "path": "../../../../../openspec/changes/archive/2026-12-28-ops-incident-20261227-2238-node-cheap-6-6443/tasks.yaml",
+      "note": "operator-evidence 验收声明（file-contains）"
+    },
+    {
+      "path": "../../../../../lib/ops-probe-targets.json",
+      "note": "探针目标配置（根因所在，本次未改）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "pkt-013 收尾归档：补全归档范围、验收探针/openspec/门禁验证证据与遗留风险，status 置为 review"
+    }
+  ]
+}
