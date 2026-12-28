@@ -9,6 +9,13 @@ stories:
 
 - us-mkt-verified-value-read
 
+## What Changes
+
+- 新增 `lib/market-concept-read.js`：概念前置闸 `resolveConceptRef`（未知/未核验/已废弃概念在调用上游前拒绝、同代码歧义返回候选、类型不匹配拒绝）、`readMarketValue`（裸五字段数值行 + `missing` / `missing_dates` 留空不估算）、`readMarketSeries`（显式 `fill_gaps:false`、派生 `gaps` / `source_switches` 标 `derived:true`）、只读 streamable-HTTP MCP 客户端。
+- 新增 `server/routes/market-concept-read.js` 并在 `server.js` 注册 `GET /api/solution/marketing/values/read|series`（422/409/400/503 诚实状态码）。
+- 新增 `scripts/probe-market-concept-read.mjs`、带日期回执 `receipts/2026-12-28-market-concept-read.json`、`scripts/test-marketing-stories.mjs` 两条场景判据与 `test/market-concept-read.test.mjs`。
+- 新增 `acceptance.yaml` 声明 `acc-mkt-read-1` / `acc-mkt-read-2`，并在 `product-blueprints/marketing.yaml` 的 `us-mkt-verified-value-read` 登记 `links.changes: [marketing-verified-value-read]`（故事 `status` 保持 `draft`）。
+
 ## Why
 
 故事 `us-mkt-verified-value-read`（acc-mkt-read-1 / acc-mkt-read-2）要求营销情报助手能按「实体 code + 已核验概念 + 日期」读取真实数值，并能在日期窗口内取同实体同概念的高排位来源序列；只接受已核验且未废弃的概念——未核验/已废弃时明确拒绝，不返回估算值、也不静默换一个概念给结果；序列缺数如实留空不插值、逐点来源变化显式标注（派生字段须声明为新增，不得写成上游已有）。
@@ -37,6 +44,6 @@ stories:
 
 ## 证据边界
 
-- 按工作包约束，**未修改** `product-blueprints/marketing.yaml`（故事 `status` 保持 `draft`，`links.changes` 未登记）；判据由 `scripts/test-marketing-stories.mjs` 两条场景 + 带日期回执 + 单测承载。
+- 故事 `status` 保持 `draft`、正文/验收场景不改；收尾归档时只在 `product-blueprints/marketing.yaml` 的 `us-mkt-verified-value-read` 登记 `links.changes: [marketing-verified-value-read]`（双侧登记）；判据由 `scripts/test-marketing-stories.mjs` 两条场景 + 带日期回执 + 单测承载。
 - 线上 `market-public` 网关需要 bearer token；探针从 `MARKET_PUBLIC_MCP_TOKEN` 或本机 `~/.facet/credentials.json` 读取，不把 token 写进回执；路由从环境变量读取，未配置/401 时返回 503。
 - `read_series` 只用缓存（`fill_gaps:false`）；探针未调用 `fetch` / 绑定类写工具，未传 `fill_gaps:true`。
