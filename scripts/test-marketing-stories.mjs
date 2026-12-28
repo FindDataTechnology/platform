@@ -3,7 +3,7 @@
 // marketing 故事场景判据（openspec: marketing-story-evidence）。
 // 每个场景必须写成真实锚（文件/命令/结构断言）；TODO 桩一律红。
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -41,7 +41,20 @@ void existsSync; void read;
 const DOM = () => { try { return load("web/public/domains.json"); } catch { fail("domains.json 读不出"); } };
 const MKT = () => { const e = (DOM().domains ?? []).find((x) => x?.id === "marketing"); if (!e) fail("domains.json 缺 marketing"); return e; };
 const text = () => JSON.stringify(MKT());
-const CONCEPT_READ_RECEIPT_PATH = "openspec/changes/marketing-verified-value-read/receipts/2026-12-28-market-concept-read.json";
+const CONCEPT_READ_RECEIPT_PATH = (() => {
+  const rel = "receipts/2026-12-28-market-concept-read.json";
+  const active = `openspec/changes/marketing-verified-value-read/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-verified-value-read"));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
 const CONCEPT_READ_RECEIPT = () => { try { return load(CONCEPT_READ_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${CONCEPT_READ_RECEIPT_PATH}`); } };
 
 // 战役复盘判据的真实夹具：内存 SQLite 上真跑同一份建表语句 + 存储逻辑。
