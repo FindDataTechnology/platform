@@ -128,6 +128,24 @@ async function call(method, p, { body, user = OWNER_A } = {}) {
   return { status: res.status, text, json };
 }
 
+// A1/A2 共用夹具：按模板实例化一支团队（含 owner 调优），经真实 HTTP 导出。
+async function createTemplateTeamAndExport() {
+  const created = await call("POST", "/api/fleets/from-template", { body: { packId: PACK_ID }, user: OWNER_A });
+  assert.equal(created.status, 201, created.text);
+  const fleetId = created.json.fleet.id;
+  const sourceMembers = fleetDb.listMembers(fleetId);
+  const srcCeo = sourceMembers.find((m) => m.title === "CEO");
+  const srcShop = sourceMembers.find((m) => m.title === "电商部");
+  const srcAssist = sourceMembers.find((m) => m.title === "助理岗");
+
+  // Owner tuning on the live team must travel with the export (整体编制).
+  fleetDb.updateMember(srcShop.id, { effort: "medium", workbench: "auto" });
+
+  const exported = await call("GET", `/api/fleets/${fleetId}/export`, { user: OWNER_A });
+  assert.equal(exported.status, 200, exported.text);
+  return { fleetId, sourceMembers, srcCeo, srcShop, srcAssist, artifact: exported.json };
+}
+
 beforeEach(async () => {
   if (server) await new Promise((r) => server.close(r));
   fleetDb = createFleetDatabase({
@@ -199,21 +217,8 @@ test("parser accepts member packId dependency (and rejects malformed ones)", () 
   assert.equal(empty.ok, false);
 });
 
-test("A1/A2: export is parser-accepted and imports as an isomorphic team in another workspace", async () => {
-  const created = await call("POST", "/api/fleets/from-template", { body: { packId: PACK_ID }, user: OWNER_A });
-  assert.equal(created.status, 201, created.text);
-  const fleetId = created.json.fleet.id;
-  const sourceMembers = fleetDb.listMembers(fleetId);
-  const srcCeo = sourceMembers.find((m) => m.title === "CEO");
-  const srcShop = sourceMembers.find((m) => m.title === "电商部");
-  const srcAssist = sourceMembers.find((m) => m.title === "助理岗");
-
-  // Owner tuning on the live team must travel with the export (整体编制).
-  fleetDb.updateMember(srcShop.id, { effort: "medium", workbench: "auto" });
-
-  const exported = await call("GET", `/api/fleets/${fleetId}/export`, { user: OWNER_A });
-  assert.equal(exported.status, 200, exported.text);
-  const artifact = exported.json;
+test("A1: 按模板实例化的团队导出产物含成员、角色引用与 cadence，可被模板解析器接受", async () => {
+  const { srcCeo, srcShop, srcAssist, artifact } = await createTemplateTeamAndExport();
   assert.ok(Array.isArray(artifact.fleet.members));
   assert.equal(artifact.fleet.members.length, 3);
 
@@ -246,6 +251,10 @@ test("A1/A2: export is parser-accepted and imports as an isomorphic team in anot
   const reparsed = parseFleetTemplate(artifact);
   assert.equal(reparsed.ok, true, reparsed.error);
   assert.equal(reparsed.template.members.length, 3);
+});
+
+test("A2: 导出产物在另一 workspace 导入成立同构团队（引用、cadence、调优与编导段随新岗位 id 重连）", async () => {
+  const { fleetId, srcCeo, srcShop, artifact } = await createTemplateTeamAndExport();
 
   // A2: import into another workspace (its own fleet store).
   const sourceDb = fleetDb;
