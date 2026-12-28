@@ -1,6 +1,9 @@
 # serious-social-room-scope-evidence Specification
 
-## ADDED Requirements
+## Purpose
+为 serious-social 蓝图的 `us-zhiyu-room-scope`（一场一域——空间的内容与权限不越界）故事提供可执行验收契约：以 `gateway/zhiyu/*` 与 `gateway/fleet-room-bridge.js` 的真实房间作用域收口为验收对象，以 `scripts/test-serious-social-stories.mjs` 的 `acc-zhiyu-scope-1` 探针与 `scripts/test-zhiyu-room-scope.mjs` 的 loopback HTTP 测试为判据，锁住跨空间读面/写面互不可见、作用域只认 ACTIVE 席位与可复跑探针口径。
+
+## Requirements
 
 ### Requirement: 两个独立空间之间的会话、成员与嵌入席位互不可见
 存在两个独立空间 A 与 B 时，B 的成员对空间 A 的读面与写面 MUST 与「房间不存在」得到同一结果（404）且响应体不含 A 的任何内容（房间 id/标题、消息正文、成员或嵌入席位 id/ref、owner 邮箱）；B 的成员查询房间列表、话题板、通知与聚合指标 MUST 只覆盖自己所在（ACTIVE 席位或本人为 owner）的空间，A 的会话、成员与嵌入席位 MUST NOT 被计数或泄露，反向（A 的 owner 访问 B）同样不可见。
