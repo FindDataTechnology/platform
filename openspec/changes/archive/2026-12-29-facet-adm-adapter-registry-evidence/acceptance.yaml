@@ -1,0 +1,7 @@
+# ability-decision-model us-adm-adapter-registry 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-adm-adapter-registry
+    scenario: ac-adm-adapter-promote
+    kind: command-succeeds
+    target: node scripts/test-adm-adapter-registry.mjs --story us-adm-adapter-registry --scenario ac-adm-adapter-promote
+    expect: "pass"

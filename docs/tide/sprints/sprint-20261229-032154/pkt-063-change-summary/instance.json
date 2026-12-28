@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-063-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-adm-adapter-registry 故事证据：新增走真实 facet adm adapter register/promote/rollback CLI 子进程的 ac-adm-adapter-promote 场景探针，建立并归档 facet-adm-adapter-registry-evidence change，按仓库规范登记到蓝图故事 links.changes（status 保持 draft）；既有适配器生命周期实现与回归测试复跑通过，实时缺口扫描不再把该故事列为缺口。",
+    "changes": [
+      {
+        "area": "scripts/test-adm-adapter-registry.mjs",
+        "description": "新增参数化场景探针（--story us-adm-adapter-registry --scenario ac-adm-adapter-promote | --all）：在隔离临时根以真实 node facet/cli/facet.js adm adapter register|promote|rollback CLI 子进程核对候选适配器记录字段（baseModel/datasetDigest/registryDigest/eval report 与 gate 结果）、candidate→shadow→canary→active 逐级迁移与 append-only 审计、跳级/未过 gate 拒绝、越界 registryDigest 拒绝 promote 到 active（ADM_ADAPTER_REGISTRY_UNCOVERED，状态/指针/审计不变）、coveredRegistryDigests 覆盖当前 registry 时可推进到 active，以及 rollback 后 active 指针指回旧适配器且新旧适配器记录均保留并写 rollback 审计。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-facet-adm-adapter-registry-evidence/",
+        "description": "新增并归档故事证据载体 change（proposal.md、acceptance.yaml 声明 1 条场景 us-adm-adapter-registry.ac-adm-adapter-promote、tasks.md、.openspec.yaml、specs/ability-decision-model/spec.md 2 条 ADDED Requirement）；openspec archive --yes 将其移入 archive 并把 2 条 requirement 合并进 openspec/specs/ability-decision-model/spec.md。"
+      },
+      {
+        "area": "product-blueprints/ability-decision-model.yaml",
+        "description": "为 us-adm-adapter-registry 双侧登记 links.changes: [facet-adm-adapter-registry-evidence]，蓝图版本 3→4、updated 置 2026-12-29 并追加 history v4 说明；故事正文、acceptance 与 status: draft 保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-063-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包必选变更摘要对象实例：写入 summary、changes、verification、risks、followUps 与真实 refs，status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-adm-adapter-registry.mjs --story us-adm-adapter-registry --scenario ac-adm-adapter-promote",
+        "result": "输出 pass us-adm-adapter-registry.ac-adm-adapter-promote，exit 0；node scripts/test-adm-adapter-registry.mjs --all 同样输出 pass us-adm-adapter-registry.ac-adm-adapter-promote，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/adm-adapter-registry.test.mjs test/adm-registry-smoke.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0（含适配器 promote/rollback 回归 2 条与 registry-smoke 10 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-adm-adapter-registry-evidence",
+        "result": "归档前：facet-adm-adapter-registry-evidence: 1 scenario declaration(s) valid，exit 0；归档后：no acceptance.yaml scenarios (ok)，exit 0（该脚本只读活跃 change 目录，属仓库既有行为）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-adm-adapter-registry-evidence --strict",
+        "result": "归档前：Change 'facet-adm-adapter-registry-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive facet-adm-adapter-registry-evidence --yes",
+        "result": "Task status: ✓ Complete；ability-decision-model: update，+ 2 added；archived as '2026-12-29-facet-adm-adapter-registry-evidence'，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-decision-model --type spec --strict",
+        "result": "归档后：Specification 'ability-decision-model' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-decision-model.yaml",
+        "result": "product-blueprints/ability-decision-model.yaml: OK — 5 story(ies), version 4；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：11 处违反均为基线既有问题（facet-bench-observation-* 缺跨仓 links.repos、zhiyantai-internal、mobile-cloud-dev-agent-device-evidence 等），输出中没有 us-adm-adapter-registry 或 facet-adm-adapter-registry-evidence 相关违例",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"ability-decision-model\", scanChanges: false, limit: 50 }); console.log(r.candidates.map((c) => c.id))'",
+        "result": "adapterRegistryHits=0；ability-decision-model 剩余缺口仅 story:ability-decision-model:us-adm-incremental-retrain 与 story:ability-decision-model:us-adm-resource-plan-approval（均属其他故事）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-063-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "适配器生命周期实现与 test/adm-adapter-registry.test.mjs 回归来自基线（72b832cc0a），本包未改 lib/adm-registry-smoke.js / facet/cli/adm-commands.mjs 行为；后续若调整 promote/rollback 语义需同步维护 scripts/test-adm-adapter-registry.mjs 与 test/adm-adapter-registry.test.mjs。",
+      "故事 status 仍为 draft，verified 由 Tide 证据链按 acceptance.yaml 场景采集结果判定；本包不手改蓝图 status。",
+      "真实 facet CLI 子进程探针依赖仓库 node_modules；本次验证临时软链主仓 /Users/chengsishi/finddata/paas/node_modules（已被 .gitignore 忽略、不纳入交付），换环境复跑前需先安装依赖。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍因基线/其他并行工作包的 11 处既有违例非零退出，与本包改动无关。"
+    ],
+    "followUps": [
+      "Tide 串行集成后按证据链采集 us-adm-adapter-registry.ac-adm-adapter-promote 判据，由平台结算故事 verified 状态。",
+      "后续若扩展适配器阶段或 active 指针语义，同步扩展 scripts/test-adm-adapter-registry.mjs 与 test/adm-adapter-registry.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-adapter-registry-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-adapter-registry-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-adapter-registry-evidence/specs/ability-decision-model/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-adapter-registry-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/ability-decision-model/spec.md"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-adm-adapter-registry.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/adm-adapter-registry.test.mjs"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../lib/adm-registry-smoke.js"
+    },
+    {
+      "id": "cli-command",
+      "path": "../../../../../facet/cli/adm-commands.mjs"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/ability-decision-model.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-063 补全 us-adm-adapter-registry 故事证据：新增 ac-adm-adapter-promote 真实 CLI 探针、建档并归档 facet-adm-adapter-registry-evidence、蓝图登记 links.changes（status 保持 draft）；补全变更摘要对象实例并记录验证结果、遗留风险与后续事项"
+    }
+  ]
+}
