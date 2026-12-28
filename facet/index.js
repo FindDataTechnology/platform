@@ -718,7 +718,11 @@ registerSolutionRoutes(app, {
 // templates + instances + mode document plans are read per request so a new
 // template version or upgraded instance is visible without a rebuild. The
 // store is FACET_OBJECTS_ROOT > <DATA_ROOT>/objects > bundled ./objects.
-registerObjectRoutes(app, { dataRoot: DATA_ROOT, webDist: WEB_DIST });
+registerObjectRoutes(app, {
+  dataRoot: DATA_ROOT,
+  webDist: WEB_DIST,
+  installedPacksFn: () => (db.isDbReady() ? db.listInstalledPacks() : []),
+});
 
 // Hosted session endpoints (facet-hosted-runtime 1.x): start / streamed turn /
 // stop, executed by the SAME kernel session runtime local `facet chat` uses.

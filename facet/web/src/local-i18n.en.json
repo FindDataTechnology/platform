@@ -1303,5 +1303,21 @@
   "目录中未找到该技能": "Skill missing from catalog",
   "技能目录未提供描述": "No description in skill catalog",
   "MCP server": "MCP server",
-  "无外部 MCP 依赖": "No external MCP dependency"
+  "无外部 MCP 依赖": "No external MCP dependency",
+  "运行态 MCP 就绪：0/{{0}}（未检测到已安装 pack；依赖技能均缺少声明 server）": "Runtime MCP readiness: 0/{{0}} (no installed packs detected; every dependent skill is missing its declared servers)",
+  "运行态 MCP 就绪：{{0}} 就绪 · {{1}} 受限 · {{2}} 缺 server（已装 {{3}} pack / {{4}} server）": "Runtime MCP readiness: {{0}} ready · {{1}} partial · {{2}} missing server ({{3}} packs / {{4}} servers installed)",
+  "运行态 MCP 就绪": "Runtime MCP readiness",
+  "{{0}} 个受限": "{{0}} partial",
+  "{{0}} 个缺 server": "{{0}} missing server",
+  "{{0}} 个无 MCP 依赖": "{{0}} without MCP dependency",
+  "运行态就绪仅校验已安装 pack 的 mcpServers / allowTools 声明层，不探测上游连通性与凭据。": "Runtime readiness only checks the mcpServers / allowTools declarations of installed packs; it does not probe upstream connectivity or credentials.",
+  "MCP 依赖就绪": "MCP dependencies ready",
+  "MCP 部分受限": "MCP partially restricted",
+  "MCP 缺少 server": "MCP server missing",
+  "未安装提供该 server 的已装 pack": "No installed pack provides this server",
+  "已安装 pack 但 allowTools 为空，未放行任何工具": "Installed pack declares allowTools: [] so no tools are allowed",
+  "已安装 pack 缺少 {{0}} 个 tool：{{1}}": "Installed pack is missing {{0}} tool(s): {{1}}",
+  "已安装 pack 在声明层覆盖该技能的 MCP server 与 tool 依赖": "Installed packs cover this skill's MCP server and tool dependencies at declaration level",
+  "缺少已安装 pack 提供的 MCP server": "Missing MCP servers from installed packs",
+  "已安装 pack 的 allowTools 为空": "Installed packs declare empty allowTools"
 }

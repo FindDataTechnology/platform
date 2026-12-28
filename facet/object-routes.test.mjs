@@ -102,6 +102,19 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
     mcpToolRefs: 336,
   });
   assert.ok(lib.skillCatalog.generatedAt, "skill catalog snapshot carries generatedAt");
+  assert.equal(lib.skillRuntime.skills, 63);
+  assert.equal(lib.skillRuntime.installedPacks, 0);
+  assert.equal(lib.skillRuntime.ready, 0);
+  assert.equal(lib.skillRuntime.partial, 0);
+  assert.equal(lib.skillRuntime.missing, 58);
+  assert.equal(lib.skillRuntime.none, 5);
+  assert.equal(lib.skillRuntime.requiredServers, 13);
+  assert.equal(lib.skillRuntime.missingServers, 13);
+  assert.equal(lib.counts.skillRuntimeInstalledPacks, 0);
+  assert.equal(lib.counts.skillRuntimeReady, 0);
+  assert.equal(lib.counts.skillRuntimeMissing, 58);
+  assert.equal(lib.counts.skillRuntimeNone, 5);
+  assert.equal(lib.counts.skillRuntimeMissingServers, 13);
 
   const domain = lib.instances.find((i) => i.id === "investment-research-solution");
   assert.ok(domain, "domain solution instance present");
@@ -200,13 +213,114 @@ test("buildObjectDocument returns blocks, template detail and history for a know
   assert.ok(macro.mcpServers.includes("fd-open-data-mcp"));
   assert.ok(macro.mcpTools.includes("get_entity"));
   assert.ok(macro.sources.some((s) => s.includes("skills/macro-cycle-analysis/SKILL.md")));
+  assert.deepEqual(Object.keys(macro.mcpToolsByServer).sort(), [
+    "fd-cn-report",
+    "fd-daas-mcp",
+    "fd-find-data-business-mcp",
+    "fd-open-data-mcp",
+  ]);
+  assert.deepEqual(macro.mcpToolsByServer["fd-daas-mcp"], ["daas_get_indicator"]);
   assert.equal(payload.skillCatalog.uniqueMcpServers, 13);
+  assert.equal(payload.skillReadiness["macro-cycle-analysis"].status, "missing");
+  assert.deepEqual(payload.skillReadiness["macro-cycle-analysis"].missingServers, [
+    "fd-cn-report",
+    "fd-daas-mcp",
+    "fd-find-data-business-mcp",
+    "fd-open-data-mcp",
+  ]);
+  assert.deepEqual(payload.skillReadinessSummary, {
+    bound: 14,
+    ready: 0,
+    partial: 0,
+    missing: 14,
+    none: 0,
+    unverified: 0,
+  });
   const v11 = buildObjectDocument("facet-capability-assembly@1.0.1", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" });
   assert.ok(v11, "version-qualified ref resolves the upgraded instance");
   assert.equal(v11.document.slug, "facet-capability-assembly-v11");
   const refs = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin" }).instances.map((i) => i.ref);
   assert.equal(new Set(refs).size, refs.length, "instance refs are unique even when ids repeat across versions");
   assert.equal(buildObjectDocument("does-not-exist", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" }), null);
+});
+
+test("skill readiness aligns bound skills with installed pack allowTools", async () => {
+  const installedPacks = [
+    {
+      packId: "research-runtime",
+      name: "投研运行态样本",
+      manifest: {
+        mcpServers: [
+          { registryName: "fd-cn-report" },
+          { registryName: "fd-daas-mcp", allowTools: ["daas_get_indicator"] },
+          { registryName: "fd-find-data-business-mcp", allowTools: [] },
+          { registryName: "fd-open-data-mcp", allowTools: ["get_entity"] },
+        ],
+      },
+    },
+  ];
+  const lib = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: null, installedPacks });
+  assert.equal(lib.skillRuntime.installedPacks, 1);
+  assert.equal(lib.skillRuntime.installedServers, 4);
+  assert.equal(lib.skillRuntime.missingServers, 9);
+  assert.ok(lib.skillRuntime.partial > 0);
+  assert.equal(lib.counts.skillRuntimeInstalledPacks, 1);
+  assert.equal(lib.counts.skillRuntimeInstalledPacks, 1);
+  const inst = lib.instances.find((i) => i.id === "investment-research-solution");
+  assert.equal(inst.skillReadiness.bound, 14);
+  assert.equal(inst.skillReadiness.none, 0);
+  assert.equal(inst.skillReadiness.missing + inst.skillReadiness.ready + inst.skillReadiness.partial, 14);
+
+  const detail = buildObjectDocument("investment-research-solution", {
+    dir: DEFAULT_OBJECTS_DIR,
+    source: "builtin",
+    env: {},
+    webDist: null,
+    installedPacks,
+  });
+  const macro = detail.skillReadiness["macro-cycle-analysis"];
+  assert.equal(macro.status, "partial");
+  assert.equal(macro.missingServers.length, 0);
+  assert.deepEqual(macro.servers.map((s) => s.server), [
+    "fd-cn-report",
+    "fd-daas-mcp",
+    "fd-find-data-business-mcp",
+    "fd-open-data-mcp",
+  ]);
+  const byServer = Object.fromEntries(macro.servers.map((s) => [s.server, s]));
+  assert.equal(byServer["fd-cn-report"].verification, "full_surface");
+  assert.equal(byServer["fd-daas-mcp"].verification, "verified");
+  assert.equal(byServer["fd-find-data-business-mcp"].verification, "missing_tools");
+  assert.deepEqual(byServer["fd-find-data-business-mcp"].missingTools, [
+    "registry_coverage",
+    "wb_read",
+    "wb_search_indicators",
+    "yearbook_read",
+    "yearbook_search_indicators",
+  ]);
+  assert.equal(byServer["fd-open-data-mcp"].verification, "missing_tools");
+  assert.deepEqual(byServer["fd-open-data-mcp"].missingTools, ["ai_search", "data_stats", "list_concepts", "read", "read_series"]);
+  assert.ok(macro.missingTools.some((m) => m.server === "fd-open-data-mcp" && m.tool === "read"));
+  assert.equal(detail.skillReadiness["mb-business-checkup"].status, "partial");
+  assert.equal(detail.skillReadiness["mb-breakeven-calculator"].status, "partial");
+  assert.equal(detail.skillReadinessSummary.bound, 14);
+  assert.equal(detail.skillReadinessSummary.none, 0);
+  assert.equal(detail.skillReadinessSummary.missing, 0);
+  assert.ok(detail.skillReadinessSummary.partial > 0);
+
+  const call = register({ env: {}, webDist: null, installedPacksFn: () => installedPacks });
+  const list = await call("GET", "/api/object-documents");
+  assert.equal(list.statusCode, 200);
+  assert.equal(list.body.skillRuntime.installedPacks, 1);
+  assert.equal(list.body.skillRuntime.installedServers, 4);
+  const apiDetail = await call("GET", "/api/object-documents/:id", { params: { id: "investment-research-solution" } });
+  assert.equal(apiDetail.statusCode, 200);
+  assert.equal(apiDetail.body.skillReadiness["macro-cycle-analysis"].status, "partial");
+
+  const failing = register({ env: {}, webDist: null, installedPacksFn: () => { throw new Error("db offline"); } });
+  const degraded = await failing("GET", "/api/object-documents");
+  assert.equal(degraded.statusCode, 200);
+  assert.equal(degraded.body.skillRuntime.installedPacks, 0);
 });
 
 test("routes are anonymous GET, no-store, and read the store live on every request", async () => {
@@ -278,6 +392,8 @@ test("skills catalog gates unknown skills and missing catalog as fail-closed int
     assert.ok(missing.document.integrity.errors.some((e) => e.code === "SKILL_CATALOG_MISSING"));
     assert.equal(missing.skillCatalog, null);
     assert.equal(missing.skillDetails["macro-cycle-analysis"].missing, true);
+    assert.deepEqual(missing.skillReadiness, {});
+    assert.equal(missing.skillReadinessSummary.unverified, 15);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

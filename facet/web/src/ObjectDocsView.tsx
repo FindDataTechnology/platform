@@ -76,6 +76,45 @@ type ModePlan = {
   };
   integrity: { ok: boolean; errors: { code?: string; message: string }[] };
 };
+type SkillReadinessServer = {
+  server: string;
+  status: "ready" | "partial" | "missing";
+  packs: { packId: string; packName: string }[];
+  fullSurface: boolean;
+  allowedToolCount: number | null;
+  requiredTools: string[];
+  missingTools: string[];
+  verification: "verified" | "full_surface" | "unmapped" | "no_tools_allowed" | "missing";
+};
+type SkillReadiness = {
+  skillId: string;
+  status: "none" | "ready" | "partial" | "missing";
+  servers: SkillReadinessServer[];
+  missingServers: string[];
+  missingTools: { server: string; tool: string }[];
+};
+type SkillRuntimeSummary = {
+  installedPacks: number;
+  installedPackNames: string[];
+  skills: number;
+  ready: number;
+  partial: number;
+  missing: number;
+  none: number;
+  requiredServers: number;
+  installedServers: number;
+  missingServers: number;
+  missingServerList: string[];
+  note?: string;
+};
+type SkillReadinessCounts = {
+  bound: number;
+  ready: number;
+  partial: number;
+  missing: number;
+  none: number;
+  unverified: number;
+};
 type ObjectDocSummary = {
   id: string;
   ref?: string;
@@ -96,6 +135,7 @@ type ObjectDocSummary = {
   summary: string;
   stats: DocStats;
   skillDependencies?: { mcpServers: string[]; mcpTools: string[]; missingSkills: number };
+  skillReadiness?: SkillReadinessCounts;
   integrity: Integrity;
   changelogCount: number;
 };
@@ -137,6 +177,12 @@ type LibraryPayload = {
     skillCatalogWithMcpTools?: number;
     skillCatalogUniqueMcpTools?: number;
     skillCatalogMcpToolRefs?: number;
+    skillRuntimeInstalledPacks?: number;
+    skillRuntimeReady?: number;
+    skillRuntimePartial?: number;
+    skillRuntimeMissing?: number;
+    skillRuntimeNone?: number;
+    skillRuntimeMissingServers?: number;
   };
   skillCatalog?: {
     schema: string;
@@ -149,6 +195,7 @@ type LibraryPayload = {
     uniqueMcpTools?: number;
     mcpToolRefs?: number;
   } | null;
+  skillRuntime?: SkillRuntimeSummary | null;
   documentCoverage?: { modeId: string; domains: number; requiredDocuments: number; ok: number; missing: number; invalid: number; templateMismatch: number; allCovered: boolean }[];
   templates: ObjectTemplate[];
   modes: ModePlan[];
@@ -203,6 +250,7 @@ type SkillDetail = {
   sources: string[];
   mcpServers: string[];
   mcpTools: string[];
+  mcpToolsByServer?: Record<string, string[]>;
   packId?: string;
   packName?: string;
   missing?: boolean;
@@ -214,6 +262,8 @@ type DetailPayload = {
   store: { source: string };
   skillCatalog?: LibraryPayload["skillCatalog"];
   skillDetails?: Record<string, SkillDetail>;
+  skillReadiness?: Record<string, SkillReadiness>;
+  skillReadinessSummary?: SkillReadinessCounts;
   document: ObjectDocDetail;
 };
 
@@ -484,6 +534,27 @@ export function ObjectDocsView() {
                 counts.skillCatalogMcpToolRefs ?? 0,
                 counts.skillCatalogUniqueMcpTools ?? 0,
               ])}
+            </Pill>
+          ) : null}
+          {data.skillRuntime ? (
+            <Pill
+              tone={
+                data.skillRuntime.missing > 0
+                  ? "border-destructive/50 text-destructive"
+                  : data.skillRuntime.partial > 0
+                    ? "border-warning/55 text-warning"
+                    : "border-primary/35 text-primary"
+              }
+            >
+              {data.skillRuntime.installedPacks === 0
+                ? ltFmt("运行态 MCP 就绪：0/{{0}}（未检测到已安装 pack；依赖技能均缺少声明 server）", [data.skillRuntime.skills - data.skillRuntime.none])
+                : ltFmt("运行态 MCP 就绪：{{0}} 就绪 · {{1}} 受限 · {{2}} 缺 server（已装 {{3}} pack / {{4}} server）", [
+                    data.skillRuntime.ready,
+                    data.skillRuntime.partial,
+                    data.skillRuntime.missing,
+                    data.skillRuntime.installedPacks,
+                    data.skillRuntime.installedServers,
+                  ])}
             </Pill>
           ) : null}
         </div>
@@ -771,6 +842,11 @@ export function ObjectDocDetailView({ id }: { id: string }) {
   });
   const skillMcpServers = Array.from(new Set(skillRows.flatMap((sk) => sk.mcpServers))).sort();
   const skillMcpToolRefs = skillRows.reduce((n, sk) => n + sk.mcpTools.length, 0);
+  const readinessMap = data.skillReadiness || {};
+  const readinessSummary = data.skillReadinessSummary;
+  const readinessAssessed = readinessSummary
+    ? readinessSummary.ready + readinessSummary.partial + readinessSummary.missing
+    : 0;
   const profiles = blocks.profiles || [];
   const evidence = blocks.evidence || [];
   const gaps = blocks.gaps || [];
@@ -939,44 +1015,135 @@ export function ObjectDocDetailView({ id }: { id: string }) {
                 <span>{lt("声明 MCP server")} <span className="font-mono text-foreground">{skillMcpServers.length}</span></span>
                 <span>·</span>
                 <span>{lt("MCP tool 引用")} <span className="font-mono text-foreground">{skillMcpToolRefs}</span></span>
+                {readinessSummary ? (
+                  <>
+                    <span>·</span>
+                    <span>{lt("运行态 MCP 就绪")} <span className="font-mono text-foreground">{readinessSummary.ready}/{readinessAssessed}</span></span>
+                    {readinessSummary.partial > 0 ? <><span>·</span><span className="text-warning">{ltFmt("{{0}} 个受限", [readinessSummary.partial])}</span></> : null}
+                    {readinessSummary.missing > 0 ? <><span>·</span><span className="text-destructive">{ltFmt("{{0}} 个缺 server", [readinessSummary.missing])}</span></> : null}
+                    {readinessSummary.none > 0 ? <><span>·</span><span>{ltFmt("{{0}} 个无 MCP 依赖", [readinessSummary.none])}</span></> : null}
+                  </>
+                ) : null}
                 {data.skillCatalog?.generatedAt ? <span className="ml-auto">{lt("目录生成于")} <span className="font-mono">{data.skillCatalog.generatedAt}</span></span> : null}
+                {readinessSummary ? (
+                  <p className="w-full text-[0.68rem] leading-4 text-muted-foreground">
+                    {lt("运行态就绪仅校验已安装 pack 的 mcpServers / allowTools 声明层，不探测上游连通性与凭据。")}
+                  </p>
+                ) : null}
               </div>
               <ul className="space-y-2">
-                {skillRows.map((sk) => (
-                  <li key={sk.id} className="rounded-lg border border-border bg-card p-3.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <code className="rounded border border-primary/25 bg-primary/5 px-1.5 py-0.5 font-mono text-[0.72rem] text-primary">{sk.id}</code>
-                      {sk.packName ? <Pill>{sk.packName}</Pill> : null}
-                      {sk.missing ? <Pill tone="border-destructive/50 text-destructive">{lt("目录中未找到该技能")}</Pill> : null}
-                    </div>
-                    {sk.description ? (
-                      <p className="mt-2 text-sm leading-6">{sk.description}</p>
-                    ) : !sk.missing ? (
-                      <p className="mt-2 text-xs text-muted-foreground">{lt("技能目录未提供描述")}</p>
-                    ) : null}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[0.68rem] font-medium text-muted-foreground">{lt("MCP server")}</span>
-                      {sk.mcpServers.length ? sk.mcpServers.map((server) => (
-                        <code key={server} className="rounded border border-warning/40 bg-warning/5 px-1.5 py-0.5 font-mono text-[0.68rem] text-warning">{server}</code>
-                      )) : <span className="text-[0.68rem] text-muted-foreground">{lt("无外部 MCP 依赖")}</span>}
-                    </div>
-                    {sk.mcpTools.length ? (
-                      <details className="mt-2 text-[0.7rem]">
-                        <summary className="cursor-pointer text-muted-foreground">
-                          {lt("MCP tool 引用")} <span className="font-mono text-foreground">{sk.mcpTools.length}</span>
-                        </summary>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {sk.mcpTools.map((tool) => <code key={tool} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.66rem]">{tool}</code>)}
-                        </div>
-                      </details>
-                    ) : null}
-                    {sk.sources.length ? (
-                      <div className="mt-2 break-all text-[0.66rem] leading-4 text-muted-foreground">
-                        {lt("来源")}：{sk.sources.join(" · ")}
+                {skillRows.map((sk) => {
+                  const rd = readinessMap[sk.id];
+                  const serverRows = new Map((rd?.servers || []).map((s) => [s.server, s]));
+                  const trouble = (rd?.servers || []).filter((s) => s.status !== "ready");
+                  const missingServerRows = trouble.filter((s) => s.verification === "missing");
+                  const noToolsRows = trouble.filter((s) => s.verification === "no_tools_allowed");
+                  const missingToolRows = trouble.filter((s) => s.verification === "missing_tools");
+                  const groupedTools = Object.entries(sk.mcpToolsByServer || {});
+                  return (
+                    <li key={sk.id} className="rounded-lg border border-border bg-card p-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="rounded border border-primary/25 bg-primary/5 px-1.5 py-0.5 font-mono text-[0.72rem] text-primary">{sk.id}</code>
+                        {sk.packName ? <Pill>{sk.packName}</Pill> : null}
+                        {sk.missing ? <Pill tone="border-destructive/50 text-destructive">{lt("目录中未找到该技能")}</Pill> : null}
+                        {rd ? (
+                          <Pill
+                            tone={
+                              rd.status === "ready"
+                                ? "border-primary/40 text-primary"
+                                : rd.status === "partial"
+                                  ? "border-warning/60 text-warning"
+                                  : rd.status === "missing"
+                                    ? "border-destructive/50 text-destructive"
+                                    : ""
+                            }
+                          >
+                            {rd.status === "ready"
+                              ? lt("MCP 依赖就绪")
+                              : rd.status === "partial"
+                                ? lt("MCP 部分受限")
+                                : rd.status === "missing"
+                                  ? lt("MCP 缺少 server")
+                                  : lt("无外部 MCP 依赖")}
+                          </Pill>
+                        ) : null}
                       </div>
-                    ) : null}
-                  </li>
-                ))}
+                      {sk.description ? (
+                        <p className="mt-2 text-sm leading-6">{sk.description}</p>
+                      ) : !sk.missing ? (
+                        <p className="mt-2 text-xs text-muted-foreground">{lt("技能目录未提供描述")}</p>
+                      ) : null}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[0.68rem] font-medium text-muted-foreground">{lt("MCP server")}</span>
+                        {sk.mcpServers.length ? sk.mcpServers.map((server) => {
+                          const sr = serverRows.get(server);
+                          const chipTone = sr?.status === "missing"
+                            ? "border-destructive/50 bg-destructive/5 text-destructive"
+                            : sr?.status === "partial"
+                              ? "border-warning/60 bg-warning/10 text-warning"
+                              : sr?.status === "ready"
+                                ? "border-primary/35 bg-primary/5 text-primary"
+                                : "border-warning/40 bg-warning/5 text-warning";
+                          return (
+                            <code key={server} className={`rounded border px-1.5 py-0.5 font-mono text-[0.68rem] ${chipTone}`}>{server}</code>
+                          );
+                        }) : <span className="text-[0.68rem] text-muted-foreground">{lt("无外部 MCP 依赖")}</span>}
+                      </div>
+                      {trouble.length ? (
+                        <div className="mt-2 flex flex-col gap-1 text-[0.68rem] leading-4">
+                          {missingServerRows.length ? (
+                            <div className="text-destructive">
+                              {lt("缺少已安装 pack 提供的 MCP server")}：<span className="font-mono">{missingServerRows.map((sr) => sr.server).join("、")}</span>
+                            </div>
+                          ) : null}
+                          {noToolsRows.length ? (
+                            <div className="text-warning">
+                              {lt("已安装 pack 的 allowTools 为空")}：<span className="font-mono">{noToolsRows.map((sr) => sr.server).join("、")}</span>
+                            </div>
+                          ) : null}
+                          {missingToolRows.map((sr) => (
+                            <div key={sr.server} className="text-warning">
+                              <span className="font-mono">{sr.server}</span>
+                              {" · "}
+                              {ltFmt("已安装 pack 缺少 {{0}} 个 tool：{{1}}", [sr.missingTools.length, sr.missingTools.join("、")])}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {rd?.status === "ready" ? (
+                        <div className="mt-2 text-[0.68rem] leading-4 text-primary/80">
+                          {lt("已安装 pack 在声明层覆盖该技能的 MCP server 与 tool 依赖")}
+                        </div>
+                      ) : null}
+                      {sk.mcpTools.length ? (
+                        <details className="mt-2 text-[0.7rem]">
+                          <summary className="cursor-pointer text-muted-foreground">
+                            {lt("MCP tool 引用")} <span className="font-mono text-foreground">{sk.mcpTools.length}</span>
+                          </summary>
+                          {groupedTools.length ? (
+                            <div className="mt-1.5 space-y-1.5">
+                              {groupedTools.map(([server, tools]) => (
+                                <div key={server} className="flex flex-wrap items-center gap-1.5">
+                                  <code className="rounded border border-warning/40 bg-warning/5 px-1.5 py-0.5 font-mono text-[0.66rem] text-warning">{server}</code>
+                                  {tools.map((tool) => <code key={`${server}:${tool}`} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.66rem]">{tool}</code>)}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {sk.mcpTools.map((tool) => <code key={tool} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.66rem]">{tool}</code>)}
+                            </div>
+                          )}
+                        </details>
+                      ) : null}
+                      {sk.sources.length ? (
+                        <div className="mt-2 break-all text-[0.66rem] leading-4 text-muted-foreground">
+                          {lt("来源")}：{sk.sources.join(" · ")}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}

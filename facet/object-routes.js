@@ -28,6 +28,7 @@ import {
   loadSkillCatalog,
 } from "../lib/object-templates/store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
+import { buildSkillReadiness } from "./skill-readiness.js";
 
 export const OBJECT_DOCUMENTS_SCHEMA = "facet-object-documents/1";
 export const OBJECT_DOCUMENT_SCHEMA = "facet-object-document/1";
@@ -76,11 +77,19 @@ function countByStatus(items = [], key = "status") {
 
 function normalizeSkillEntry(entry) {
   if (typeof entry === "string") {
-    return { id: entry, name: entry, description: "", sources: [], mcpServers: [], mcpTools: [] };
+    return { id: entry, name: entry, description: "", sources: [], mcpServers: [], mcpTools: [], mcpToolsByServer: {} };
   }
   const id = entry?.id;
   if (typeof id !== "string" || !id) return null;
   const strings = (value) => (Array.isArray(value) ? value.filter((x) => typeof x === "string" && x) : []);
+  const mcpToolsByServer = {};
+  if (entry.mcpToolsByServer && typeof entry.mcpToolsByServer === "object" && !Array.isArray(entry.mcpToolsByServer)) {
+    for (const [server, tools] of Object.entries(entry.mcpToolsByServer)) {
+      if (!server || !Array.isArray(tools)) continue;
+      const clean = [...new Set(strings(tools))].sort();
+      if (clean.length) mcpToolsByServer[server] = clean;
+    }
+  }
   const out = {
     id,
     name: typeof entry.name === "string" && entry.name ? entry.name : id,
@@ -88,6 +97,7 @@ function normalizeSkillEntry(entry) {
     sources: strings(entry.sources),
     mcpServers: strings(entry.mcpServers),
     mcpTools: strings(entry.mcpTools),
+    mcpToolsByServer,
   };
   if (typeof entry.packId === "string" && entry.packId) out.packId = entry.packId;
   if (typeof entry.packName === "string" && entry.packName) out.packName = entry.packName;
@@ -111,6 +121,7 @@ function summarizeSkillCatalog(raw) {
   }
   return {
     byId: new Map(skills.map((s) => [s.id, s])),
+    skills,
     summary: {
       schema: raw.schema,
       generatedAt: raw.generatedAt || null,
@@ -408,6 +419,17 @@ function modeDocumentCoverage(mode, instances, domainList) {
   };
 }
 
+function readinessSummary(boundSkills, readinessResult) {
+  const out = { bound: 0, ready: 0, partial: 0, missing: 0, none: 0, unverified: 0 };
+  for (const skillId of boundSkills || []) {
+    out.bound++;
+    const status = readinessResult?.bySkill?.get(skillId)?.status;
+    if (status && Object.hasOwn(out, status)) out[status]++;
+    else out.unverified++;
+  }
+  return out;
+}
+
 function attachModeCoverage(mode, instances, domainList) {
   const hasScopedDocument = (mode.documents || []).some((d) => d.kind === "capability-solution" || d.kind === "solution" || mode.id === "solution-design");
   if (!hasScopedDocument) return mode;
@@ -420,6 +442,7 @@ export function buildObjectLibrary({
   source = "builtin",
   env = process.env,
   webDist = null,
+  installedPacks = [],
 } = {}) {
   const registryFile = path.join(dir, "registry", "index.json");
   if (!fs.existsSync(registryFile)) {
@@ -439,6 +462,8 @@ export function buildObjectLibrary({
   const templates = templatesRaw.map((entry) => summarizeTemplateEntry(dir, entry));
   const skillCatalogSnapshot = loadSkillCatalogSummary(dir);
   const skillCatalog = skillCatalogSnapshot?.summary ?? null;
+  const readinessResult = skillCatalogSnapshot ? buildSkillReadiness(skillCatalogSnapshot.skills, installedPacks) : null;
+  const skillRuntime = readinessResult?.summary ?? null;
   const dependencySummary = (rec) => {
     const servers = new Set();
     const tools = new Set();
@@ -460,6 +485,7 @@ export function buildObjectLibrary({
     return {
       ...summary,
       skillDependencies: dependencySummary(rec),
+      skillReadiness: readinessSummary(rec.stats?.boundSkills, readinessResult),
       domainLabel: domainInfo?.label || rec.domain || null,
       domainLabelEn: domainInfo?.labelEn || rec.domain || null,
       line: domainInfo?.line || null,
@@ -559,6 +585,12 @@ export function buildObjectLibrary({
       skillCatalogWithMcpTools: skillCatalog?.withMcpTools ?? 0,
       skillCatalogUniqueMcpTools: skillCatalog?.uniqueMcpTools ?? 0,
       skillCatalogMcpToolRefs: skillCatalog?.mcpToolRefs ?? 0,
+      skillRuntimeInstalledPacks: skillRuntime?.installedPacks ?? 0,
+      skillRuntimeReady: skillRuntime?.ready ?? 0,
+      skillRuntimePartial: skillRuntime?.partial ?? 0,
+      skillRuntimeMissing: skillRuntime?.missing ?? 0,
+      skillRuntimeNone: skillRuntime?.none ?? 0,
+      skillRuntimeMissingServers: skillRuntime?.missingServers ?? 0,
       profiles: capabilityRollup.profiles,
       domainProfiles: domainRollup.profiles,
       evidence: capabilityRollup.evidence,
@@ -570,6 +602,7 @@ export function buildObjectLibrary({
     },
     documentCoverage: scopedCoverage,
     skillCatalog,
+    skillRuntime,
     templates,
     modes,
     instances,
@@ -582,6 +615,7 @@ export function buildObjectDocument(id, {
   source = "builtin",
   env = process.env,
   webDist = null,
+  installedPacks = [],
 } = {}) {
   if (!id || typeof id !== "string") return null;
   const safe = path.basename(id);
@@ -637,12 +671,18 @@ export function buildObjectDocument(id, {
   const domainInfo = rec.domain ? domains.get(rec.domain) || null : null;
   const { raw: _raw, ...summary } = rec;
   const detailSkillCatalog = loadSkillCatalogSummary(dir);
+  const detailReadiness = detailSkillCatalog ? buildSkillReadiness(detailSkillCatalog.skills, installedPacks) : null;
   const skillDetails = {};
+  const skillReadiness = {};
   for (const skillId of rec.stats?.boundSkills || []) {
     const entry = detailSkillCatalog?.byId.get(skillId);
     skillDetails[skillId] = entry
       ? { ...entry }
-      : { id: skillId, name: skillId, description: "", sources: [], mcpServers: [], mcpTools: [], missing: true };
+      : { id: skillId, name: skillId, description: "", sources: [], mcpServers: [], mcpTools: [], mcpToolsByServer: {}, missing: true };
+    if (entry && detailReadiness) {
+      const readiness = detailReadiness.bySkill.get(skillId);
+      if (readiness) skillReadiness[skillId] = readiness;
+    }
   }
   return {
     ok: true,
@@ -651,6 +691,8 @@ export function buildObjectDocument(id, {
     store: { source },
     skillCatalog: detailSkillCatalog?.summary ?? null,
     skillDetails,
+    skillReadiness,
+    skillReadinessSummary: readinessSummary(rec.stats?.boundSkills, detailReadiness),
     document: {
       ...summary,
       domainLabel: domainInfo?.label || rec.domain || null,
@@ -671,8 +713,17 @@ export function registerObjectRoutes(app, {
   webDist = null,
   env = process.env,
   fallbackDir = DEFAULT_OBJECTS_DIR,
+  installedPacksFn = () => [],
 } = {}) {
   const router = Router();
+  const installedPacksForRequest = () => {
+    try {
+      const rows = installedPacksFn();
+      return Array.isArray(rows) ? rows : [];
+    } catch {
+      return [];
+    }
+  };
   const cors = (res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "no-store");
@@ -684,7 +735,7 @@ export function registerObjectRoutes(app, {
     cors(res);
     const { dir, source } = storeForRequest();
     try {
-      res.json(buildObjectLibrary({ dir, source, env, webDist }));
+      res.json(buildObjectLibrary({ dir, source, env, webDist, installedPacks: installedPacksForRequest() }));
     } catch (err) {
       res.status(503).json({
         ok: false,
@@ -699,7 +750,7 @@ export function registerObjectRoutes(app, {
     cors(res);
     const { dir, source } = storeForRequest();
     try {
-      const payload = buildObjectDocument(req.params.id, { dir, source, env, webDist });
+      const payload = buildObjectDocument(req.params.id, { dir, source, env, webDist, installedPacks: installedPacksForRequest() });
       if (!payload) {
         res.status(404).json({ ok: false, schema: OBJECT_DOCUMENT_SCHEMA, error: "object_document_not_found" });
         return;

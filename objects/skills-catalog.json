@@ -11,7 +11,8 @@
         "fd-vertical-packs/skills/agent-graph-gate/SKILL.md"
       ],
       "mcpServers": [],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "assault-liability",
@@ -24,6 +25,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -35,7 +37,8 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "case-retrieval-report",
@@ -55,6 +58,14 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-legal-search-mcp": [
+          "guide_cases_read",
+          "guide_cases_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -80,7 +91,23 @@
         "read",
         "read_series",
         "search_reports"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "get_ministry_stat",
+          "get_nbs_stat",
+          "list_ministries",
+          "search_reports"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "data_stats",
+          "get_entity",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "civil-nine-step-workflow",
@@ -105,6 +132,20 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "guide_cases_read",
+          "guide_cases_search",
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -116,7 +157,8 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "consumer-penalty-calculator",
@@ -129,6 +171,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -153,6 +196,18 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -187,7 +242,33 @@
         "list_indicators",
         "registry_coverage",
         "resolve_entity"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "extract_indicators",
+          "get_company",
+          "get_financial_statements",
+          "get_financials",
+          "get_indicator",
+          "get_section",
+          "list_filings",
+          "list_indicators"
+        ],
+        "fd-daas-mcp": [
+          "daas_get_indicator"
+        ],
+        "fd-find-data-business-mcp": [
+          "gta_read",
+          "gta_search_variables",
+          "ia35_company_search",
+          "registry_coverage"
+        ],
+        "fd-open-data-mcp": [
+          "data_stats",
+          "get_entity",
+          "resolve_entity"
+        ]
+      }
     },
     {
       "id": "criminal-defense-workflow",
@@ -212,6 +293,20 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "guide_cases_read",
+          "guide_cases_search",
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -238,6 +333,20 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "guide_cases_read",
+          "guide_cases_search",
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -264,6 +373,22 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "guide_cases_read",
+          "guide_cases_search",
+          "law_read",
+          "law_reference",
+          "law_search",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -298,7 +423,33 @@
         "list_indicators",
         "list_report_types",
         "search_reports"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "extract_indicators",
+          "get_bse_company",
+          "get_company",
+          "get_filing",
+          "get_financial_statements",
+          "get_financials",
+          "get_indicator",
+          "get_sse_company",
+          "get_szse_company",
+          "list_filings",
+          "list_indicators",
+          "list_report_types",
+          "search_reports"
+        ],
+        "fd-daas-mcp": [
+          "daas_get_indicator",
+          "daas_run_indicator",
+          "daas_search_entities"
+        ],
+        "fd-find-data-business-mcp": [
+          "gta_read",
+          "gta_search_variables"
+        ]
+      }
     },
     {
       "id": "edu-classroom",
@@ -310,7 +461,8 @@
         "edu-classroom",
         "edu-learning"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "edu-learn-coach",
@@ -322,7 +474,8 @@
         "edu-classroom",
         "edu-learning"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "edu-lesson-plan",
@@ -334,7 +487,8 @@
         "edu-classroom",
         "edu-learning"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "edu-license-audit",
@@ -346,7 +500,8 @@
         "edu-classroom",
         "edu-learning"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "edu-quiz-rubric",
@@ -358,7 +513,8 @@
         "edu-classroom",
         "edu-learning"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "edu-tutor",
@@ -370,7 +526,8 @@
         "edu-classroom",
         "edu-learning"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "equity-valuation",
@@ -404,7 +561,35 @@
         "list_indicators",
         "registry_coverage",
         "resolve_entity"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "extract_indicators",
+          "get_company",
+          "get_financial_statements",
+          "get_financials",
+          "get_indicator",
+          "list_indicators"
+        ],
+        "fd-daas-mcp": [
+          "daas_get_indicator",
+          "daas_list_indicators",
+          "daas_list_sources",
+          "daas_run_indicator",
+          "daas_search_entities"
+        ],
+        "fd-find-data-business-mcp": [
+          "gta_read",
+          "gta_search_variables",
+          "ia35_company_search",
+          "registry_coverage"
+        ],
+        "fd-open-data-mcp": [
+          "data_stats",
+          "get_entity",
+          "resolve_entity"
+        ]
+      }
     },
     {
       "id": "erp-order-to-cash-discipline",
@@ -415,7 +600,8 @@
         "fd-erp-ledger-mcp",
         "fd-erp-vertical-api"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "erp-posting-discipline",
@@ -426,7 +612,8 @@
         "fd-erp-ledger-mcp",
         "fd-erp-vertical-api"
       ],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "evidence-card-organizer",
@@ -449,6 +636,18 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -470,6 +669,15 @@
         "law_reference",
         "law_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -501,7 +709,30 @@
         "search_reports",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "get_indicator",
+          "list_indicators",
+          "list_report_types",
+          "search_reports"
+        ],
+        "fd-daas-mcp": [
+          "daas_get_indicator"
+        ],
+        "fd-find-data-business-mcp": [
+          "gta_read",
+          "gta_search_variables",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ],
+        "fd-open-data-mcp": [
+          "coverage_report",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "info-source-dashboard",
@@ -511,7 +742,8 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     },
     {
       "id": "injury-compensation-calculator",
@@ -524,6 +756,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -548,6 +781,18 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -574,6 +819,20 @@
         "read",
         "read_range"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "law_read",
+          "law_search",
+          "list_concepts",
+          "read",
+          "read_range"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "law_semantic_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -590,7 +849,13 @@
       "mcpTools": [
         "law_read",
         "law_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ]
+      }
     },
     {
       "id": "legal-concept-map",
@@ -610,6 +875,17 @@
         "legal_docs_read",
         "legal_docs_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "legal_docs_read",
+          "legal_docs_search"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "legal_docs_read",
+          "legal_docs_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -635,7 +911,23 @@
         "rubric_list",
         "search_clauses",
         "validation_check"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "zhiyantai": [
+          "contract_evaluate",
+          "contract_type_catalog",
+          "law_info",
+          "law_references",
+          "law_types",
+          "rubric_list",
+          "search_clauses",
+          "validation_check"
+        ]
+      }
     },
     {
       "id": "legal-corpus-explorer",
@@ -654,6 +946,16 @@
         "legal_docs_read",
         "legal_docs_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "legal_docs_read",
+          "legal_docs_search"
+        ],
+        "fd-legal-search-mcp": [
+          "legal_docs_read",
+          "legal_docs_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -680,6 +982,20 @@
         "wenshu_read",
         "wenshu_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "guide_cases_read",
+          "guide_cases_search",
+          "law_reference",
+          "law_semantic_search",
+          "wenshu_read",
+          "wenshu_search"
+        ]
+      },
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -713,7 +1029,32 @@
         "wb_search_indicators",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "get_ministry_stat",
+          "get_nbs_stat",
+          "list_ministries"
+        ],
+        "fd-daas-mcp": [
+          "daas_get_indicator"
+        ],
+        "fd-find-data-business-mcp": [
+          "registry_coverage",
+          "wb_read",
+          "wb_search_indicators",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "data_stats",
+          "get_entity",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "marriage-family-workflow",
@@ -726,6 +1067,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -755,7 +1097,27 @@
         "read_range",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-daas-mcp": [
+          "daas_get_entity",
+          "daas_get_indicator",
+          "daas_list_indicators",
+          "daas_list_sources",
+          "daas_run_indicator",
+          "daas_search_entities"
+        ],
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "city_read",
+          "city_search_variables",
+          "list_concepts",
+          "read",
+          "read_range",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ]
+      }
     },
     {
       "id": "mb-business-checkup",
@@ -786,7 +1148,30 @@
         "read_range",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-daas-mcp": [
+          "daas_get_entity",
+          "daas_get_indicator",
+          "daas_list_indicators",
+          "daas_list_sources",
+          "daas_run_indicator",
+          "daas_search_entities"
+        ],
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "city_read",
+          "city_search_variables",
+          "graph_search",
+          "ia35_company_search",
+          "ia35_reg_counts_read",
+          "list_concepts",
+          "read",
+          "read_range",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ]
+      }
     },
     {
       "id": "mb-cashflow-terms-calculator",
@@ -814,7 +1199,27 @@
         "read_range",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-daas-mcp": [
+          "daas_get_entity",
+          "daas_get_indicator",
+          "daas_list_indicators",
+          "daas_list_sources",
+          "daas_run_indicator",
+          "daas_search_entities"
+        ],
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "city_read",
+          "city_search_variables",
+          "list_concepts",
+          "read",
+          "read_range",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ]
+      }
     },
     {
       "id": "mb-margin-structure-calculator",
@@ -842,7 +1247,27 @@
         "read_range",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-daas-mcp": [
+          "daas_get_entity",
+          "daas_get_indicator",
+          "daas_list_indicators",
+          "daas_list_sources",
+          "daas_run_indicator",
+          "daas_search_entities"
+        ],
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "city_read",
+          "city_search_variables",
+          "list_concepts",
+          "read",
+          "read_range",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ]
+      }
     },
     {
       "id": "mb-signal-catering",
@@ -865,7 +1290,25 @@
         "read",
         "read_range",
         "read_series"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "city_read",
+          "city_search_variables",
+          "ia35_company_search",
+          "ia35_reg_counts_read",
+          "list_concepts",
+          "read",
+          "read_range"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "mb-signal-retail",
@@ -890,7 +1333,27 @@
         "read_series",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "city_read",
+          "city_search_variables",
+          "ia35_company_search",
+          "ia35_reg_counts_read",
+          "list_concepts",
+          "read",
+          "read_range",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "panel-econometrics",
@@ -916,7 +1379,26 @@
         "registry_coverage",
         "wb_read",
         "wb_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-daas-mcp": [
+          "daas_get_indicator"
+        ],
+        "fd-find-data-business-mcp": [
+          "city_read",
+          "city_search_variables",
+          "gta_read",
+          "gta_search_variables",
+          "registry_coverage",
+          "wb_read",
+          "wb_search_indicators"
+        ],
+        "fd-open-data-mcp": [
+          "data_stats",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "paper-literature-search",
@@ -932,7 +1414,14 @@
         "papers_federated",
         "papers_read",
         "papers_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "papers_federated",
+          "papers_read",
+          "papers_search"
+        ]
+      }
     },
     {
       "id": "paper-method-tracking",
@@ -948,7 +1437,14 @@
         "papers_federated",
         "papers_read",
         "papers_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "papers_federated",
+          "papers_read",
+          "papers_search"
+        ]
+      }
     },
     {
       "id": "paper-related-work",
@@ -963,7 +1459,13 @@
       "mcpTools": [
         "papers_read",
         "papers_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "papers_read",
+          "papers_search"
+        ]
+      }
     },
     {
       "id": "personal-injury-calculator",
@@ -988,6 +1490,20 @@
         "read",
         "read_range"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "ai_search",
+          "law_read",
+          "law_search",
+          "list_concepts",
+          "read",
+          "read_range"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "law_semantic_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -1004,6 +1520,7 @@
         "zhiyantai"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -1020,6 +1537,7 @@
         "zhiyantai"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -1034,6 +1552,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -1058,7 +1577,22 @@
         "registry_coverage",
         "yearbook_read",
         "yearbook_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "city_read",
+          "city_search_variables",
+          "registry_coverage",
+          "yearbook_read",
+          "yearbook_search_indicators"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "screenplay-character-search",
@@ -1073,7 +1607,13 @@
       "mcpTools": [
         "screenplay_read",
         "screenplay_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "screenplay_read",
+          "screenplay_search"
+        ]
+      }
     },
     {
       "id": "screenplay-scene-search",
@@ -1088,7 +1628,13 @@
       "mcpTools": [
         "screenplay_read",
         "screenplay_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "screenplay_read",
+          "screenplay_search"
+        ]
+      }
     },
     {
       "id": "screenplay-similar-passages",
@@ -1103,7 +1649,13 @@
       "mcpTools": [
         "screenplay_read",
         "screenplay_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "screenplay_read",
+          "screenplay_search"
+        ]
+      }
     },
     {
       "id": "screenplay-structure-analysis",
@@ -1118,7 +1670,13 @@
       "mcpTools": [
         "screenplay_read",
         "screenplay_search"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-text-core": [
+          "screenplay_read",
+          "screenplay_search"
+        ]
+      }
     },
     {
       "id": "selfhelp-router",
@@ -1131,6 +1689,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -1145,6 +1704,7 @@
         "fd-legal-search-mcp"
       ],
       "mcpTools": [],
+      "mcpToolsByServer": {},
       "packId": "kIWhSZNDno-jsOk1e5yoNg",
       "packName": "识律 · 法律自助"
     },
@@ -1178,7 +1738,33 @@
         "registry_coverage",
         "wb_read",
         "wb_search_indicators"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "get_ministry_stat",
+          "get_nbs_stat"
+        ],
+        "fd-daas-mcp": [
+          "daas_get_indicator",
+          "daas_run_indicator"
+        ],
+        "fd-find-data-business-mcp": [
+          "city_read",
+          "city_search_variables",
+          "gta_read",
+          "gta_search_variables",
+          "registry_coverage",
+          "wb_read",
+          "wb_search_indicators"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "data_stats",
+          "list_concepts",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "statute-lifecycle-tracker",
@@ -1197,6 +1783,13 @@
         "law_search",
         "legal_docs_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search",
+          "legal_docs_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -1219,6 +1812,16 @@
         "law_search",
         "law_semantic_search"
       ],
+      "mcpToolsByServer": {
+        "fd-find-data-business-mcp": [
+          "law_read",
+          "law_search"
+        ],
+        "fd-legal-search-mcp": [
+          "law_reference",
+          "law_semantic_search"
+        ]
+      },
       "packId": "G9yCxgu9RYC1MeR-Ci500g",
       "packName": "识律 · 法律工作台"
     },
@@ -1244,7 +1847,23 @@
         "read",
         "read_series",
         "search_reports"
-      ]
+      ],
+      "mcpToolsByServer": {
+        "fd-cn-report": [
+          "get_company",
+          "get_financial_statements",
+          "get_financials",
+          "get_indicator",
+          "list_indicators",
+          "search_reports"
+        ],
+        "fd-open-data-mcp": [
+          "ai_search",
+          "get_entity",
+          "read",
+          "read_series"
+        ]
+      }
     },
     {
       "id": "store-business-checkup",
@@ -1254,7 +1873,8 @@
         "pilots/ability-v1/packs/commercial-analysis/manifest.json"
       ],
       "mcpServers": [],
-      "mcpTools": []
+      "mcpTools": [],
+      "mcpToolsByServer": {}
     }
   ],
   "toolkits": [
