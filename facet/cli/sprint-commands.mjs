@@ -146,6 +146,57 @@ function gitIsAncestor(cwd, ancestor, descendant) {
   return out.status === 0;
 }
 
+function runProcessAsync(command, args, { cwd = null, timeout = 15000, maxBuffer = 8 * 1024 * 1024 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let timedOut = false;
+    const append = (current, chunk) => {
+      const next = current + chunk.toString("utf8");
+      return next.length > maxBuffer ? next.slice(-maxBuffer) : next;
+    };
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({
+        ok: !result.timedOut && result.status === 0,
+        status: result.status ?? null,
+        timedOut: Boolean(result.timedOut),
+        stdout: stdout.trim(),
+        stderr: stderr.trim(),
+        error: result.error ? String(result.error?.message ?? result.error) : null,
+      });
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill("SIGKILL"); } catch { /* ignore */ }
+      finish({ status: null, timedOut: true, error: "timeout" });
+    }, timeout);
+    child.stdout?.on("data", (chunk) => { stdout = append(stdout, chunk); });
+    child.stderr?.on("data", (chunk) => { stderr = append(stderr, chunk); });
+    child.on("error", (err) => finish({ status: null, timedOut, error: err }));
+    child.on("close", (code) => finish({ status: code, timedOut, error: timedOut ? "timeout" : null }));
+  });
+}
+
+function gitAsync(cwd, args, options = {}) {
+  return runProcessAsync("git", ["-C", cwd, ...args], { timeout: 15000, ...options });
+}
+
+async function tryGitAsync(cwd, args, options = {}) {
+  const out = await gitAsync(cwd, args, options);
+  if (!out.ok) return null;
+  return out.stdout || null;
+}
+
+async function gitIsAncestorAsync(cwd, ancestor, descendant) {
+  const out = await gitAsync(cwd, ["merge-base", "--is-ancestor", ancestor, descendant], { timeout: 15000 });
+  return out.ok;
+}
+
 function loadRecordOrThrow(flags) {
   let record = null;
   if (flags.file) record = readSprintFile(flags.file);
@@ -521,42 +572,32 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   return { created: true, worktree };
 }
 
-function ensureWorktreeAsync({ repo, baseRef, worktree, label = "packet", timeoutMs = 300000 }) {
-  if (isInsideWorktree(worktree)) return Promise.resolve({ created: false, worktree });
-  if (fs.existsSync(worktree)) {
-    tryGit(repo, ["worktree", "remove", "--force", worktree], { timeout: 30000 });
-    fs.rmSync(worktree, { recursive: true, force: true });
+async function isInsideWorktreeAsync(dir) {
+  if (!dir || !fs.existsSync(dir)) return false;
+  const out = await gitAsync(dir, ["rev-parse", "--is-inside-work-tree"], { timeout: 15000 });
+  return out.ok && out.stdout === "true";
+}
+
+async function removeWorktreeAsync({ repo, worktree, timeoutMs = 120000 }) {
+  if (!worktree || !fs.existsSync(worktree)) return { ok: true, removed: false };
+  const remove = await gitAsync(repo, ["worktree", "remove", "--force", worktree], { timeout: timeoutMs });
+  if (remove.ok || !fs.existsSync(worktree)) return { ok: true, removed: true };
+  try {
+    await fs.promises.rm(worktree, { recursive: true, force: true, maxRetries: 0 });
+  } catch { /* ignore */ }
+  await gitAsync(repo, ["worktree", "prune"], { timeout: 30000 });
+  return { ok: !fs.existsSync(worktree), removed: true };
+}
+
+async function ensureWorktreeAsync({ repo, baseRef, worktree, label = "packet", timeoutMs = 300000 }) {
+  if (await isInsideWorktreeAsync(worktree)) return { created: false, worktree };
+  if (fs.existsSync(worktree)) await removeWorktreeAsync({ repo, worktree, timeoutMs: 30000 });
+  await fs.promises.mkdir(path.dirname(worktree), { recursive: true });
+  const out = await gitAsync(repo, ["worktree", "add", "--detach", worktree, baseRef], { timeout: timeoutMs });
+  if (!out.ok) {
+    throw Object.assign(new Error(`worktree add failed for ${label}: ` + String(out.stderr || out.stdout || out.error || "timeout").trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" });
   }
-  fs.mkdirSync(path.dirname(worktree), { recursive: true });
-  return new Promise((resolve, reject) => {
-    const child = spawn("git", ["-C", repo, "worktree", "add", "--detach", worktree, baseRef], {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    let stderr = "";
-    let settled = false;
-    const finish = (err, result = null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (err) reject(err);
-      else resolve(result);
-    };
-    const timer = setTimeout(() => {
-      try { child.kill("SIGKILL"); } catch { /* ignore */ }
-      finish(Object.assign(new Error(`worktree add timed out for ${label}`), { code: "SPRINT_WORKTREE_FAILED" }));
-    }, timeoutMs);
-    child.stderr?.on("data", (chunk) => {
-      stderr += chunk.toString("utf8");
-      if (stderr.length > 8192) stderr = stderr.slice(-8192);
-    });
-    child.on("error", (err) => {
-      finish(Object.assign(new Error(`worktree add failed for ${label}: ${String(err?.message ?? err)}`), { code: "SPRINT_WORKTREE_FAILED" }));
-    });
-    child.on("close", (code) => {
-      if (code === 0) finish(null, { created: true, worktree });
-      else finish(Object.assign(new Error(`worktree add failed for ${label}: ` + stderr.trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" }));
-    });
-  });
+  return { created: true, worktree };
 }
 
 function diskFreeMb(dir) {
@@ -1625,10 +1666,47 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     if (freeAtStart !== null && freeAtStart < minFreeMb(env)) await startupCleanup.done;
     syncCleanupState();
     persist();
-    const autoIntegratePacket = (packet) => {
-      integrationChain = integrationChain.then(() => {
+    const landIntegrationImpl = deps.landIntegration ?? landIntegration;
+    let landPending = false;
+    let landChain = Promise.resolve();
+    const recordLandError = (err) => {
+      sprint.integration = {
+        ...(sprint.integration ?? {}),
+        lastLandError: String(err?.message ?? err).slice(-700),
+        lastLandAttemptAt: Date.now(),
+      };
+      persist();
+    };
+    // Auto-land runs off the integration/worker critical path: landing creates
+    // a fresh worktree from remote main, which is slow; blocking workers here
+    // starves dispatch and freezes session event handling. Requests coalesce
+    // while one landing is in flight; a newer integration sets landPending so
+    // one more landing follows.
+    const requestAutoLand = () => {
+      if (!autoLand) return Promise.resolve();
+      landPending = true;
+      landChain = landChain.then(async () => {
+        if (!landPending) return;
+        landPending = false;
+        if (lowDisk || systemicPause) return;
         try {
-          if (!integrationWt) integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
+          await landIntegrationImpl({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
+        } catch (err) {
+          recordLandError(err);
+        }
+      }).catch((err) => {
+        recordLandError(err);
+      });
+      return landChain;
+    };
+    const flushAutoLand = async () => {
+      if (landPending) await requestAutoLand();
+      await landChain;
+    };
+    const autoIntegratePacket = (packet) => {
+      integrationChain = integrationChain.then(async () => {
+        try {
+          if (!integrationWt) integrationWt = await prepareIntegrationWorktreeAsync({ sprint, integrationBranch });
           integrateTargetPackets({
             sprint,
             targets: [packet],
@@ -1647,18 +1725,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
             }
           }
           scheduleWorktreeCleanup(packet);
-          if (autoLand && packet.status === "integrated") {
-            try {
-              landIntegration({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
-            } catch (err) {
-              sprint.integration = {
-                ...(sprint.integration ?? {}),
-                lastLandError: String(err?.message ?? err).slice(-700),
-                lastLandAttemptAt: Date.now(),
-              };
-              persist();
-            }
-          }
+          if (autoLand && packet.status === "integrated") void requestAutoLand();
         } catch (err) {
           packet.status = "verify_failed";
           packet.lastError = "auto-integrate failed: " + String(err?.message ?? err).slice(-800);
@@ -1740,16 +1807,14 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     await Promise.all(Array.from({ length: Math.min(capacity, queue.length) }, () => worker()));
     if (autoIntegrate && integrationChain) await integrationChain;
     if (autoIntegrate) await waitCleanupIdle();
-    if (autoLand && autoIntegrate && !lowDisk && !systemicPause) {
-      try {
-        landIntegration({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
-      } catch (err) {
-        sprint.integration = {
-          ...(sprint.integration ?? {}),
-          lastLandError: String(err?.message ?? err).slice(-700),
-          lastLandAttemptAt: Date.now(),
-        };
-        persist();
+    if (autoLand && autoIntegrate) {
+      await flushAutoLand();
+      if (!lowDisk && !systemicPause && hasUnlandedIntegratedPackets(sprint)) {
+        try {
+          await landIntegrationImpl({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
+        } catch (err) {
+          recordLandError(err);
+        }
       }
     }
     refreshSprintStats(sprint);
@@ -1853,6 +1918,20 @@ function prepareIntegrationWorktree({ sprint, integrationBranch }) {
   if (!current || current === "HEAD") {
     const co = tryGitWithError(integrationWt, ["checkout", "-q", "-B", integrationBranch]);
     if (!co.ok) throw Object.assign(new Error("cannot checkout integration branch: " + co.stderr), { code: "SPRINT_INTEGRATE_FAILED" });
+  }
+  return integrationWt;
+}
+
+async function prepareIntegrationWorktreeAsync({ sprint, integrationBranch }) {
+  const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");
+  const existingBranchSha = await tryGitAsync(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
+  if (!(await isInsideWorktreeAsync(integrationWt))) {
+    await ensureWorktreeAsync({ repo: sprint.repoRoot, baseRef: existingBranchSha || sprint.baseSha, worktree: integrationWt, label: "integration" });
+  }
+  const current = await tryGitAsync(integrationWt, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (!current || current === "HEAD") {
+    const co = await gitAsync(integrationWt, ["checkout", "-q", "-B", integrationBranch], { timeout: 60000 });
+    if (!co.ok) throw Object.assign(new Error("cannot checkout integration branch: " + (co.stderr || co.stdout || co.error || "timeout")), { code: "SPRINT_INTEGRATE_FAILED" });
   }
   return integrationWt;
 }
@@ -2019,30 +2098,30 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
   return results;
 }
 
-function fetchRemoteMain({ sprint, remote }) {
+async function fetchRemoteMain({ sprint, remote }) {
   const refspec = `+refs/heads/main:refs/remotes/${remote}/main`;
-  const res = tryGitWithError(sprint.repoRoot, ["fetch", remote, refspec], { timeout: 60000 });
+  const res = await gitAsync(sprint.repoRoot, ["fetch", remote, refspec], { timeout: 60000 });
   if (!res.ok) {
-    throw Object.assign(new Error(`land fetch ${remote} main failed: ${String(res.stderr || res.stdout).slice(-500)}`), { code: "SPRINT_LAND_FETCH_FAILED" });
+    throw Object.assign(new Error(`land fetch ${remote} main failed: ` + String(res.stderr || res.stdout || res.error || "timeout").slice(-500)), { code: "SPRINT_LAND_FETCH_FAILED" });
   }
-  const sha = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/remotes/${remote}/main`]);
+  const sha = await tryGitAsync(sprint.repoRoot, ["rev-parse", "--verify", `refs/remotes/${remote}/main`]);
   if (!sha) throw Object.assign(new Error(`land fetch ${remote} main did not produce refs/remotes/${remote}/main`), { code: "SPRINT_LAND_FETCH_FAILED" });
   return sha;
 }
 
-function landIntegration({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000 }) {
+async function landIntegration({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000 }) {
   if (!sprint.worktreeRoot) throw Object.assign(new Error("sprint has no worktreeRoot"), { code: "SPRINT_LAND_FAILED" });
   const integrationBranch = sprint.integration?.branch || sprintIntegrationBranch(sprint.sprintId);
   const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");
   if (!push) {
-    const wt = prepareIntegrationWorktree({ sprint, integrationBranch });
+    const wt = await prepareIntegrationWorktreeAsync({ sprint, integrationBranch });
     if (verifyCommand) {
-      const v = spawnSync("/bin/sh", ["-c", verifyCommand], { cwd: wt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
-      if (v.status !== 0) {
+      const v = await runProcessAsync("/bin/sh", ["-c", verifyCommand], { cwd: wt, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+      if (!v.ok) {
         throw Object.assign(new Error(`land verify failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-600)), { code: "SPRINT_LAND_VERIFY_FAILED" });
       }
     }
-    const head = tryGit(wt, ["rev-parse", "HEAD"]);
+    const head = await tryGitAsync(wt, ["rev-parse", "HEAD"]);
     sprint.integration = { ...(sprint.integration ?? {}), branch: integrationBranch, worktree: integrationWt, head, updatedAt: Date.now() };
     persist();
     return { ok: true, pushed: false, head };
@@ -2054,47 +2133,55 @@ function landIntegration({ sprint, persist, remote = "gitee", push = true, verif
   //  - fetch with an explicit refspec (never rely on ambiguous `gitee/main`);
   //  - merge the integration branch into a fresh remote-main checkout;
   //  - retry merge+push when main advanced underneath us (non-fast-forward).
+  // Every git step here is async: landing must never freeze the sprint event
+  // loop or block workers from dispatching the next queued packet.
   const landingWt = path.join(sprint.worktreeRoot, "workbenches", "landing");
-  const dropLanding = () => removePacketWorktree({ sprint, packet: { worktree: landingWt } });
+  const dropLanding = async () => {
+    await removeWorktreeAsync({ repo: sprint.repoRoot, worktree: landingWt, timeoutMs: 120000 });
+    if (fs.existsSync(landingWt)) {
+      try { await fs.promises.rm(landingWt, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
+      await gitAsync(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+    }
+  };
   let lastError = null;
   const maxAttempts = 4;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const remoteMainSha = fetchRemoteMain({ sprint, remote });
-    dropLanding();
-    ensureWorktree({ repo: sprint.repoRoot, baseRef: remoteMainSha, worktree: landingWt, label: "landing" });
+    const remoteMainSha = await fetchRemoteMain({ sprint, remote });
+    await dropLanding();
+    await ensureWorktreeAsync({ repo: sprint.repoRoot, baseRef: remoteMainSha, worktree: landingWt, label: "landing" });
     try {
-      const currentTip = tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
-      if (currentTip && !gitIsAncestor(landingWt, currentTip, "HEAD")) {
-        const merge = tryGitWithError(landingWt, ["merge", "--no-ff", "--no-edit", currentTip], { timeout: 180000 });
+      const currentTip = await tryGitAsync(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]);
+      if (currentTip && !(await gitIsAncestorAsync(landingWt, currentTip, "HEAD"))) {
+        const merge = await gitAsync(landingWt, ["merge", "--no-ff", "--no-edit", currentTip], { timeout: 180000 });
         if (!merge.ok) {
-          tryGit(landingWt, ["merge", "--abort"]);
-          throw Object.assign(new Error(`land merge ${remote}/main conflict: ${String(merge.stderr || merge.stdout).trim().slice(-500)}`), { code: "SPRINT_LAND_CONFLICT" });
+          await gitAsync(landingWt, ["merge", "--abort"], { timeout: 30000 });
+          throw Object.assign(new Error(`land merge ${remote}/main conflict: ` + String(merge.stderr || merge.stdout || merge.error || "timeout").trim().slice(-500)), { code: "SPRINT_LAND_CONFLICT" });
         }
       }
       if (verifyCommand) {
-        const v = spawnSync("/bin/sh", ["-c", verifyCommand], { cwd: landingWt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
-        if (v.status !== 0) {
+        const v = await runProcessAsync("/bin/sh", ["-c", verifyCommand], { cwd: landingWt, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+        if (!v.ok) {
           throw Object.assign(new Error(`land verify failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-600)), { code: "SPRINT_LAND_VERIFY_FAILED" });
         }
       }
-      const pushRes = tryGitWithError(landingWt, ["push", "--no-verify", remote, "HEAD:refs/heads/main"], { timeout: 120000 });
+      const pushRes = await gitAsync(landingWt, ["push", "--no-verify", remote, "HEAD:refs/heads/main"], { timeout: 120000 });
       if (!pushRes.ok) {
-        const msg = String(pushRes.stderr || pushRes.stdout || "").trim();
+        const msg = String(pushRes.stderr || pushRes.stdout || pushRes.error || "").trim();
         const race = /non-fast-forward|fetch first|behind its remote|rejected|failed to push/i.test(msg);
         if (race && attempt < maxAttempts) {
           lastError = msg;
-          dropLanding();
+          await dropLanding();
           continue;
         }
         throw Object.assign(new Error(`land push failed: ${msg.slice(-500)}`), { code: "SPRINT_LAND_PUSH_FAILED" });
       }
-      const head = tryGit(landingWt, ["rev-parse", "HEAD"]);
+      const head = await tryGitAsync(landingWt, ["rev-parse", "HEAD"]);
       const landedAt = Date.now();
       sprint.integration = {
         ...(sprint.integration ?? {}),
         branch: integrationBranch,
         worktree: integrationWt,
-        head: tryGit(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`]) || sprint.integration?.head || null,
+        head: (await tryGitAsync(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`])) || sprint.integration?.head || null,
         landedSha: head,
         landedAt,
         landedRemote: remote,
@@ -2107,11 +2194,11 @@ function landIntegration({ sprint, persist, remote = "gitee", push = true, verif
           p.landedSha = p.landedSha ?? head;
         }
       }
-      dropLanding();
+      await dropLanding();
       persist();
       return { ok: true, pushed: true, remote, head };
     } catch (err) {
-      dropLanding();
+      await dropLanding();
       throw err;
     }
   }
@@ -2573,7 +2660,7 @@ async function runLand({ flags }) {
   const push = !flags["no-push"];
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
   try {
-    const res = landIntegration({ sprint, persist, remote, push, verifyCommand: flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null, timeoutMs });
+    const res = await landIntegration({ sprint, persist, remote, push, verifyCommand: flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null, timeoutMs });
     return { ...res, sprintId: sprint.sprintId };
   } catch (err) {
     sprint.integration = { ...(sprint.integration ?? {}), lastLandError: String(err?.message ?? err).slice(-700), lastLandAttemptAt: Date.now() };

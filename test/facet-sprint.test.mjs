@@ -773,6 +773,74 @@ test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packe
   }
 });
 
+test("facet sprint auto-land does not block dispatching the next queued packet", async () => {
+  const repo = makeRepo();
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-auto-land-dispatch-"));
+  try {
+    git(remote, ["init", "--bare", "-q"]);
+    git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(repo, ["remote", "add", "gitee", remote]);
+    git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "1", "--id", "auto-land-dispatch", "--dir", store]);
+    let releaseLand;
+    const landGate = new Promise((resolve) => { releaseLand = resolve; });
+    let markLandStarted;
+    const landStarted = new Promise((resolve) => { markLandStarted = resolve; });
+    let chatCalls = 0;
+    let secondStarted = false;
+    let landCalls = 0;
+    const runPromise = runCli(["run", "--id", "auto-land-dispatch", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      landIntegration: async ({ sprint, persist }) => {
+        landCalls += 1;
+        markLandStarted();
+        await landGate;
+        const head = "fake-landed-sha";
+        const landedAt = Date.now();
+        sprint.integration = { ...(sprint.integration ?? {}), landedSha: head, landedAt, lastLandError: null };
+        for (const p of sprint.packets) {
+          if (p.status === "integrated") {
+            p.landedAt = p.landedAt ?? landedAt;
+            p.landedSha = p.landedSha ?? head;
+          }
+        }
+        persist();
+        return { ok: true, pushed: true, remote: "gitee", head };
+      },
+      runChatTurn: async ({ packet }) => {
+        chatCalls += 1;
+        if (chatCalls === 2) secondStarted = true;
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nok", sessionId: `sid-${packet.id}` } };
+      },
+    });
+    let timer;
+    const outcome = await Promise.race([
+      (async () => {
+        await landStarted;
+        while (!secondStarted) await new Promise((resolve) => setTimeout(resolve, 10));
+        return "dispatched";
+      })(),
+      new Promise((resolve) => { timer = setTimeout(() => resolve("blocked"), 1000); }),
+    ]);
+    clearTimeout(timer);
+    releaseLand();
+    const r = await runPromise;
+    assert.equal(outcome, "dispatched", "second packet must dispatch while auto-land is still in flight");
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(chatCalls, 2);
+    assert.ok(landCalls >= 1, "auto-land ran");
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "auto-land-dispatch.json"), "utf8"));
+    assert.equal(rec.packets.filter((p) => p.status === "integrated").length, 2, JSON.stringify(rec.stats));
+    assert.ok(rec.packets.every((p) => p.landedAt), "all integrated packets landed");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(remote, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("facet sprint land fetches latest remote main even when a stale local gitee/main branch exists", async () => {
   const repo = makeRepo();
   const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
