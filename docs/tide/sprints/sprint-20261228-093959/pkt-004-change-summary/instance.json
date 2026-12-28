@@ -1,0 +1,99 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "change plan-run-command-plan 的 facet plan run 实现已在基线落地；本次在集成工作树复核 tasks.yaml 的 a1–a6 验收探针全部通过，补齐 change 定义并勾选 c1，经 openspec validate --strict 校验后由 openspec archive --yes 归档为 2026-12-28-plan-run-command-plan，无产品代码改动。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-28-plan-run-command-plan/",
+        "description": "按 scope 补齐计划 change 定义（proposal.md、tasks.yaml、tasks.md 将 c1 勾选为完成），.openspec.yaml 记录 skip_specs: true（execution-plan/1 代码增量、无 spec delta）；经 openspec validate plan-run-command-plan --strict 通过后执行 openspec archive plan-run-command-plan --yes 归档。实现代码 facet/cli/plan-commands.mjs、test/execution-plan-cli.test.mjs、docs/ai-work-plan.md 已存在于当前树，无需重复修改。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-093959/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 填写本次收口摘要、当前工作树真实运行的验证记录与遗留风险，并将对象状态置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/execution-plan-cli.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0（含 facet plan run 的 propose+apply、--wave/--fleet/--capacity 透传、非法 --capacity、planner 失败不 apply、--no-save USAGE、--dry-run 与顶层 CLI 分派用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/execution-plan.test.mjs test/execution-plan-tide.test.mjs",
+        "result": "tests 15 / pass 15 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "grep 文件判据 a2–a5（else if (cmd === \"run\")、async function runRun(、facet plan run、\"run\"）",
+        "result": "a2=1 处命中 facet/cli/plan-commands.mjs；a3=1 处命中 facet/cli/plan-commands.mjs；a4=4 处命中 docs/ai-work-plan.md；a5=9 处命中 test/execution-plan-cli.test.mjs",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate plan-run-command-plan --strict",
+        "result": "Change 'plan-run-command-plan' is valid（skip_specs: true，零 delta 被接受）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive plan-run-command-plan --yes",
+        "result": "Change 'plan-run-command-plan' archived as '2026-12-28-plan-run-command-plan'；Task status: ✓ Complete",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "新 worktree 默认没有 node_modules：首次直接跑 node --test 会因缺 better-sqlite3 / @finddatatechnology/run-card 报 ERR_MODULE_NOT_FOUND；本机通过软链 paas/node_modules 到当前 worktree 后测试通过（node_modules 已在 .gitignore，不入库）。",
+      "验收探针只覆盖 execution-plan 相关 3 个测试文件（24 条用例），未跑全量测试套件；如需更强结论由集成侧 CI 验证。"
+    ],
+    "followUps": [
+      "该归档随本包合入集成分支后，确认实时缺口扫描不再生成 plan-run-command-plan 候选。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-plan-run-command-plan/tasks.yaml"
+    },
+    {
+      "id": "archived-proposal-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-plan-run-command-plan/proposal.md"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-plan-run-command-plan/tasks.md"
+    },
+    {
+      "id": "plan-commands-mjs",
+      "path": "../../../../../facet/cli/plan-commands.mjs"
+    },
+    {
+      "id": "execution-plan-cli-test",
+      "path": "../../../../../test/execution-plan-cli.test.mjs"
+    },
+    {
+      "id": "ai-work-plan-doc",
+      "path": "../../../../../docs/ai-work-plan.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 pkt-004 变更摘要：plan-run-command-plan 收口归档（openspec archive）与 a1–a6 验收证据"
+    }
+  ]
+}
