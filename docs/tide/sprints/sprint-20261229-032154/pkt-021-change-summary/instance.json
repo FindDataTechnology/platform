@@ -1,0 +1,199 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-021-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change investment-research-readonly-write-guard 收尾归档：补写缺失的 tasks.md 可核对勾选清单（对应 tasks.yaml 的 1.1 implement / 2.1 verify），把原 573 字符的单条 Requirement 拆成 3 条各带场景的 Requirement 并补 Purpose（openspec validate --strict 从 WARNING 失败转为 valid），再用 openspec archive 将活跃区 change 整体移入 openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/ 并把 3 条 Requirement 合并进主规格 openspec/specs/investment-research-readonly-write-guard/spec.md；归档前后复跑 acc-inv-ro-1 / acc-inv-ro-2 场景探针与 17 条 lib+路由单测均通过，蓝图 strict 校验通过，故事 us-inv-readonly-write-guard 保持 draft。",
+    "changes": [
+      {
+        "area": "openspec/changes/investment-research-readonly-write-guard/tasks.md（归档后位于 openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/tasks.md）",
+        "description": "补齐缺失的 tasks.md 勾选清单（证据缺口：tasks.yaml 存在但 tasks.md 缺失、缺少可核对的勾选清单）：按 tasks.yaml 的 1.1 implement / 2.1 verify 两张卡与 proposal 的载体说明，列出 1.1–1.7 故事证据载体项（守卫 lib、最小告警订阅状态存储、REST 路由与 server.js 注册、3 个测试文件 17 条、capture 脚本与 2026-12-29 回执、两条场景探针、acceptance.yaml 与蓝图 links.changes 登记）、2.1–2.8 验证项（逐条写真实命令与输出摘要）与 3.1–3.4 诚实边界（不触达上游写、不改故事状态、不碰冲突文件）。"
+      },
+      {
+        "area": "openspec/changes/investment-research-readonly-write-guard/specs/investment-research-readonly-write-guard/spec.md → openspec/specs/investment-research-readonly-write-guard/spec.md",
+        "description": "原单条 Requirement 正文 573 字符触发 openspec strict 校验 REQUIREMENT_TOO_LONG WARNING（validate --strict exit 1）；拆为 3 条各自 <500 字符的 Requirement（只读凭证查询系列与读订阅告警状态无写入副作用 / 任何写入被拒绝并明确提示「写入需要单独授权」且留带日期拒绝回执 / 场景声明与蓝图双侧登记），3 个 Scenario 的 WHEN/THEN 原文保留，并补 ## Purpose 段供 archive 带入新建主规格；归档时 openspec archive 合并出主规格 openspec/specs/investment-research-readonly-write-guard/spec.md（totals added 3, modified 0, removed 0, renamed 0）。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/",
+        "description": "执行 openspec archive investment-research-readonly-write-guard --yes --json：活跃区目录整体移入归档（.openspec.yaml、acceptance.yaml、proposal.md、tasks.yaml、tasks.md、receipts/readonly-write-guard-2026-12-29.json、specs/investment-research-readonly-write-guard/spec.md 全部保留），活跃区不再残留该 complete-but-open change；探针脚本 scripts/test-investment-research-stories.mjs 已兼容归档回执路径，归档后两条场景复跑通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-021-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、投研蓝图、守卫实现与测试、采集与探针脚本、校验脚本），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-readonly-write-guard",
+        "result": "归档前：investment-research-readonly-write-guard: 2 scenario declaration(s) valid（exit 0）；归档后：investment-research-readonly-write-guard: no acceptance.yaml scenarios (ok)（exit 0，该脚本只扫活跃区 change 目录，归档 acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-readonly-write-guard --scenario acc-inv-ro-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-inv-readonly-write-guard.acc-inv-ro-1: 回执 date=2026-12-29：只读凭证经守卫调 alerts_list_series 返回 386 个系列（observations 320 个，目标 astock:000001_close latest_date=2026-11-18）；读订阅告警状态 normal 且读前后状态/账本/投递不变（write_side_effects=false）；单独写授权建订阅 sub_1 成功对照；真实现 lib+路由复跑一致；负例均判红",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-readonly-write-guard --scenario acc-inv-ro-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-inv-readonly-write-guard.acc-inv-ro-2: 回执 date=2026-12-29：只读凭证发起 3 条写入（新建订阅/评估订阅/MCP 写工具）全部 403 WRITE_REQUIRES_AUTHORIZATION，提示「写入需要单独授权」，拒绝回执含日期/错误码/响应文本且 executed=false、upstream_called=false；订阅状态/账本/投递不变；真实现 lib+路由复跑拒绝成立且不触达服务/上游，单独写授权才放行；负例均判红",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "归档前 exit 0：investment-research 全部 14 条场景判据 pass（含 us-inv-readonly-write-guard 2 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-readonly-guard.test.mjs lib/investment-readonly-subscriptions.test.mjs server/routes/investment-readonly-guard.test.js",
+        "result": "归档前后各跑一次均 exit 0：tests 17 / pass 17 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-readonly-write-guard --strict；openspec validate --archived --strict",
+        "result": "改动前原单条 Requirement 573 字符 → ⚠ REQUIREMENT_TOO_LONG WARNING（exit 1）；拆分 Requirement 并补 Purpose 后归档前：Change 'investment-research-readonly-write-guard' is valid（exit 0）；归档后主规格：Specification 'investment-research-readonly-write-guard' is valid（exit 0）；openspec validate --archived --strict 输出 ✓ change/2026-12-29-investment-research-readonly-write-guard",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive investment-research-readonly-write-guard --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-investment-research-readonly-write-guard，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "归档前后均 exit 0：product-blueprints/investment-research.yaml: OK — 10 story(ies), version 9；strict 通过；us-inv-readonly-write-guard 仍为 status: draft 且 links.changes 含 investment-research-readonly-write-guard",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1：本 change 已从 complete-but-open offender 列表移除（offender 列表不含 investment-research-readonly-write-guard）；该仓库级测试仍因其他并行工作包负责的活跃 change 未归档而失败（如 agent-rbac-host-routes-catalog-evidence、bench-batch-provenance-evidence 等），超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 complete-but-open offender 均属并行工作包的活跃 change，需各自收尾包归档后整体才转绿。",
+      "spec.md 的 Requirement 由原单条长 Requirement 拆为 3 条（正文重述、3 个 Scenario 原文保留）；如外部引用原 Requirement 标题名称需同步改为新的 3 条标题。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档目录内原样保留的 acceptance.yaml 佐证。",
+      "上一轮 sprint-20261229-000715/pkt-105 的 change-summary instance.json 中 refs 仍指向归档前活跃区路径 openspec/changes/investment-research-readonly-write-guard/...（历史 sprint 交付物，本包未改写），如需保持 refs 可解析可在后续维护中更新为归档路径。",
+      "归档 proposal.md 与 tasks.md 正文仍按归档前视角引用 openspec/changes/investment-research-readonly-write-guard/... 路径（历史文本，本轮未改写）；场景探针脚本已兼容活跃区与 archive 两种回执路径并实测通过。",
+      "故事 us-inv-readonly-write-guard 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算；本包保持 status=draft，未手改 verified。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 investment-research-readonly-write-guard 证据结算通过后，us-inv-readonly-write-guard 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行工作包的 complete-but-open change 归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 offender 清零。",
+      "如需保持历史 pkt-105 change-summary 的 refs 全部可解析，可在后续维护中把其中指向活跃区的路径改为归档目录路径。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/specs/investment-research-readonly-write-guard/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/tasks.yaml"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/.openspec.yaml"
+    },
+    {
+      "id": "archived-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/receipts/readonly-write-guard-2026-12-29.json"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/investment-research-readonly-write-guard/spec.md"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    },
+    {
+      "id": "readonly-guard-lib",
+      "path": "../../../../../lib/investment-readonly-guard.js"
+    },
+    {
+      "id": "readonly-subscriptions-lib",
+      "path": "../../../../../lib/investment-readonly-subscriptions.js"
+    },
+    {
+      "id": "readonly-guard-route",
+      "path": "../../../../../server/routes/investment-readonly-guard.js"
+    },
+    {
+      "id": "readonly-guard-lib-test",
+      "path": "../../../../../lib/investment-readonly-guard.test.mjs"
+    },
+    {
+      "id": "readonly-subscriptions-test",
+      "path": "../../../../../lib/investment-readonly-subscriptions.test.mjs"
+    },
+    {
+      "id": "readonly-guard-route-test",
+      "path": "../../../../../server/routes/investment-readonly-guard.test.js"
+    },
+    {
+      "id": "readonly-guard-capture",
+      "path": "../../../../../scripts/capture-investment-research-readonly-write-guard.mjs"
+    },
+    {
+      "id": "investment-stories-probe",
+      "path": "../../../../../scripts/test-investment-research-stories.mjs"
+    },
+    {
+      "id": "server-wiring",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-021 完成 investment-research-readonly-write-guard 收尾归档：补写 tasks.md 勾选清单、拆分长 Requirement 并补 Purpose（strict 校验转 valid）、openspec archive 移入 openspec/changes/archive/2026-12-29-investment-research-readonly-write-guard/ 并合并主规格（added 3），归档前后复跑场景探针与 17 条单测并记录真实输出与遗留风险"
+    }
+  ]
+}
