@@ -1,0 +1,131 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-054-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main 基线重新落地 law-workbench 故事 us-lw-skills-builder 的场景证据载体：新增 change law-workbench-skills-builder-evidence、蓝图登记 links.changes 并升到 version 10，新增可复跑技能模板探针；真实加载兄弟仓 law-bench-internal 的 Skills 模板安装/编辑实现，acc-lw-skill-1 / acc-lw-skill-2 两条验收场景均 pass（6 模板清单、首次 installed=1 与重复安装幂等跳过不产生重名技能、owner 303 /skills?updated=1 且编辑持久化、非 owner 303 ?err=forbidden 不修改技能）。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-skills-builder-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/law-workbench-skills-builder/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-lw-skills-builder]；acceptance.yaml 以 command-succeeds 将 acc-lw-skill-1 / acc-lw-skill-2 绑定到可复跑探针命令；spec delta 锁住 6 个技能模板清单（contract_risk/liquidated_damages/labor_contract/privacy_compliance/loan_review/evidence_check）、模板安装幂等不产生重名技能、owner 编辑持久化与非 owner 拒绝、探针必须走兄弟仓真实实现的口径。"
+      },
+      {
+        "area": "scripts/test-law-workbench-skills-builder.mjs；scripts/law-workbench-skills-builder-probe.py",
+        "description": "新增 Skills 模板场景探针（带 lane-skip 标记，无参被单元分片收集时不算失败）：真实加载兄弟仓 law-bench-internal 的 src/workspace/packs.py、src/workspace/store.py、packs/legal/web/workspace.py（经 src/web/routes/workspace.py 兼容别名）与 skills.html 模板，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /skills、GET /api/workspace/skill-templates、POST /skills/from-template 两次、POST /skills、POST /skills/{id}/edit（owner=alice 与非 owner=bob）、GET /api/workspace/skills 与 /skills?updated=1 页面，对 6 模板 key/name 顺序与字段、首次 installed=1 skipped=0、重复安装 installed=0 skipped=1 且技能 id 不变无重名、未知模板 ?err=template 不落库、owner 编辑回读一致、非 owner 不改技能逐条断言；兄弟仓或运行依赖缺失时带具名 fail 非零退出。"
+      },
+      {
+        "area": "product-blueprints/law-workbench.yaml",
+        "description": "在 us-lw-skills-builder 故事上登记 links.changes: [law-workbench-skills-builder-evidence]（附兄弟仓实现指针注释），蓝图 version 9→10 并追加 history v10；不改故事正文、acceptance 文本与 ready 状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-054-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-law-workbench-skills-builder.mjs --story us-lw-skills-builder --scenario acc-lw-skill-1",
+        "result": "pass us-lw-skills-builder.acc-lw-skill-1: /skills 与 GET /api/workspace/skill-templates 列出 6 模板（contract_risk/liquidated_damages/labor_contract/privacy_compliance/loan_review/evidence_check）；POST /skills/from-template 首次 303 installed=1&skipped=0 落库 1 条，重复 303 installed=0&skipped=1 幂等跳过不产生重名技能；未知模板 303 ?err=template 不落库（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-skills-builder.mjs --story us-lw-skills-builder --scenario acc-lw-skill-2",
+        "result": "pass us-lw-skills-builder.acc-lw-skill-2: owner 调 POST /skills/sk_3f0ff32c24b54266/edit 收到 303 /skills?updated=1，名称/说明/类型/prompt/shared 持久化且 API 与页面回读一致；非 owner（bob）调同一路由收到 303 /skills?err=forbidden，技能未被修改（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-skills-builder-evidence",
+        "result": "law-workbench-skills-builder-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 10；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-skills-builder-evidence --strict",
+        "result": "Change 'law-workbench-skills-builder-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "python3 -m py_compile scripts/law-workbench-skills-builder-probe.py",
+        "result": "PY_OK（退出码 0，探针语法可编译）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree, doc: pkt-054 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 1：10 处违反均与本变更无关（us-bench-obs-* / us-mcd-agent-device-layer 的 change 链接声明及本机未检出的联邦仓 zhiyantai-internal）；输出中 law-workbench 与 law-workbench-skills-builder-evidence 无任何告警或错误，为当前 main 基线既有问题",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "两条场景判据依赖兄弟仓 law-bench-internal 检出（或 LAW_BENCH_INTERNAL_ROOT）；缺少兄弟仓或 Python/FastAPI 运行依赖时探针按约定 fail-closed 非零退出，不会放绿。",
+      "兄弟仓 law-bench-internal 已把工作台路由迁到 packs/legal/web/workspace.py，并由 src/web/routes/workspace.py 保留兼容别名；探针经该别名加载真实路由，后续若移除别名需同步更新脚本。",
+      "故事状态保持 ready，本次只补证据载体与可复跑探针，不改 law-bench-internal 的 Skills 模板/编辑实现，也未把故事标成 verified。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次基于当前集成分支重新应用，改动仅限蓝图、openspec change、scripts 探针与 sprint 文档，与该批文件无交集。",
+      "node scripts/check-product-blueprint.mjs changes --strict 的 10 处报错为当前 main 既有的其它并行 change/联邦仓问题，本包未修以免扩大范围。"
+    ],
+    "followUps": [
+      "归档 change 时将 specs/law-workbench-skills-builder/spec.md 合并到 openspec/specs/law-workbench-skills-builder/spec.md，并确认 Goal Loop 扫描不再出现 us-lw-skills-builder 缺口。",
+      "后续若 law-bench-internal 调整 SKILL_TEMPLATES 顺序/名称或 /skills 路由文案，同步更新探针期望，保持判据与真实实现一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "skills-builder-proposal",
+      "path": "../../../../../openspec/changes/law-workbench-skills-builder-evidence/proposal.md"
+    },
+    {
+      "id": "skills-builder-acceptance",
+      "path": "../../../../../openspec/changes/law-workbench-skills-builder-evidence/acceptance.yaml"
+    },
+    {
+      "id": "skills-builder-spec",
+      "path": "../../../../../openspec/changes/law-workbench-skills-builder-evidence/specs/law-workbench-skills-builder/spec.md"
+    },
+    {
+      "id": "skills-builder-test",
+      "path": "../../../../../scripts/test-law-workbench-skills-builder.mjs"
+    },
+    {
+      "id": "skills-builder-probe",
+      "path": "../../../../../scripts/law-workbench-skills-builder-probe.py"
+    },
+    {
+      "id": "law-workbench-blueprint",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-054 收口：基于当前 main 重新落地 us-lw-skills-builder 故事证据载体（change law-workbench-skills-builder-evidence、蓝图 v10、两条场景探针），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
