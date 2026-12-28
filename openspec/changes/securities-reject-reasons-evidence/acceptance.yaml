@@ -1,0 +1,15 @@
+# securities-trading us-sec-reject-reasons 场景证据声明（story-evidence-binding 格式）。
+# 判据复用既有仓内模拟盘账本（lib/securities-fill-receipt.js / lib/securities-limit-order.js）与
+# REST 路由面（server/routes/securities-fill-receipts.js / securities-limit-orders.js），
+# 两条蓝图验收场景均以可复跑探针脚本产出真实读数；故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-sec-reject-reasons
+    scenario: acc-sec-rj-1
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-1
+    expect: "pass"
+  - story: us-sec-reject-reasons
+    scenario: acc-sec-rj-2
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-2
+    expect: "pass"
