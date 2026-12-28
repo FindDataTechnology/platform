@@ -1,0 +1,162 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-resume-draft-evidence 收尾：为 3.1/3.2/3.3 诚实边界新增 3 条可执行单测（lib/resume-draft.test.mjs 10/10 通过），给 tasks.md 3.1-3.4 补齐证据并勾选，执行 openspec archive 把 change 移入 archive/2026-12-29-career-resume-draft-evidence 且将 3 条 Requirement/Scenario 合并进 openspec/specs/career-resume-draft-evidence/spec.md；us-a-resume-draft 仍为 ready（未手改 verified），两条场景探针与蓝图 strict 校验通过。",
+    "changes": [
+      {
+        "area": "lib/resume-draft.test.mjs",
+        "description": "新增 3 条诚实边界单测：3.1 验证 status:\"confirmed\" 等价放行、无确认字段/status:\"pending\"/status:\"deleted\"/confirmed+deleted 全部排除且正文与出处索引不泄露、CLI 不回写素材库；3.2 验证同输入同 now 两次构建结果与 markdown 完全一致、经历/项目要点去标注后逐字等于素材 bullets、trace 无素材外文本、同分保持原序；3.3 验证纯文本 JD 词表外新词「混沌工程」不被自动抽取/匹配，JD JSON 显式 keywords 给出后素材缺失进待补充清单、素材确有则命中写入正文，抽取结果确定一致。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-career-resume-draft-evidence/tasks.md",
+        "description": "将第 3 节 3.1-3.4 四条诚实边界逐条补上验证证据并勾选（单测名称/断言面、蓝图 strict 与 tide-blueprint 读数），不再保留未勾任务。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-career-resume-draft-evidence/ && openspec/specs/career-resume-draft-evidence/spec.md",
+        "description": "先跑 scripts/openspec-ensure-purpose.mjs 确认 delta spec 自带实质 Purpose，再执行 openspec archive career-resume-draft-evidence --yes：活跃 change 目录移入 archive/2026-12-29-career-resume-draft-evidence，主规格合并生成 openspec/specs/career-resume-draft-evidence/spec.md（3 条 Requirement、3 条 Scenario，含 Purpose 正文）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 summary/changes/verification/risks/followUps 与 refs，status 置为 review，并在 changelog 追加本次记录；保留初始化时的 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/resume-draft.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（新增 3.1/3.2/3.3 三条诚实边界测试全绿），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-1",
+        "result": "pass us-a-resume-draft.acc-a-resume-1: 已确认素材生成独立文件 resume-backend.md（每段 [素材:<id>] 标注+出处索引，未确认/已删除素材未写入）；按 JD 关键词重排（命中要点/条目排前）；再次生成另存 resume-backend-v2.md 且旧版字节不变；exit 0（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-2",
+        "result": "pass us-a-resume-draft.acc-a-resume-2: JD 关键词 Node.js 命中已确认素材；Kubernetes/数据治理/Rust 对不上 → 列「待补充清单」交人；正文不含缺项关键词、trace 无编造内容（未确认素材不参与匹配）；exit 0（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-resume-draft-evidence",
+        "result": "career-resume-draft-evidence: 2 scenario declaration(s) valid；exit 0（归档前执行；该脚本只读 openspec/changes/<id> 活跃目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-resume-draft-evidence",
+        "result": "ensure-purpose: career-resume-draft-evidence 已在 delta spec 带 Purpose（或无需补齐）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec archive career-resume-draft-evidence --yes",
+        "result": "Specs updated successfully；Change 'career-resume-draft-evidence' archived as '2026-12-29-career-resume-draft-evidence'；exit 0（含一条非阻塞 proposal warning：Why section 超过 1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-resume-draft-evidence --strict",
+        "result": "Specification 'career-resume-draft-evidence' is valid；exit 0（归档前对 change 为 Change is valid，归档后对主规格通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 15；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product career",
+        "result": "us-a-resume-draft: declaredStatus/verdict=ready、scenarioCoverage {total:2, declared:2, missing:[]}、changes 含 career-resume-draft-evidence（归档后仍识别）、gateVerdict=null；exit 0（stderr 有无关告警：fd-recruitment-mcp 仓与 better-sqlite3 台账模块不可用）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：全仓 12 处违反均为基线/跨仓既有问题（zhiyantai-internal/mobile-cloud-dev-agent-device-evidence/facet-bench-observation 等）；输出中 career-resume-draft-evidence 与 us-a-resume-draft 命中数为 0",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：仓库级仍因其他并行未归档的 complete-but-open 活跃 change 报红；offender 列表中不含 career-resume-draft-evidence（0 次出现），本 change 已在归档目录",
+        "status": "failed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/resume-draft.js lib/resume-draft.test.mjs scripts/resume-draft.mjs scripts/test-career-stories.mjs && node --check lib/resume-draft.js scripts/resume-draft.mjs scripts/test-career-stories.mjs lib/resume-draft.test.mjs && git diff --check",
+        "result": "Checked 4 files in 246ms. No fixes applied.（exit 0）；node --check 全部 exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-a-resume-draft 的 status 保持 ready，本包未修改 product-blueprints/career.yaml，不手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 场景证据结算（当前 gateVerdict=null）。",
+      "本包只补充诚实边界测试与收尾归档，未改 lib/resume-draft.js / scripts/resume-draft.mjs 行为；人侧口述收集交互 us-h-seeker-narrate-experience 仍未实现，素材确认态只认 confirmed:true 或 status:\"confirmed\"。",
+      "归档后 check-story-acceptance-decl.mjs 只读 openspec/changes/<changeId> 活跃目录（脚本设计），归档 change 的声明与蓝图关系改由 check-product-blueprint.mjs（同时扫描 archive 目录）校验；归档前声明校验已通过。",
+      "仓库级 check-product-blueprint.mjs changes --strict（12 处基线/跨仓违反）与 test-openspec-archive-hygiene.mjs（并行活跃 change 未归档）仍红，均与本 change 无关。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档 career-resume-draft-evidence 的场景证据结算通过后，us-a-resume-draft 可按证据晋级（不要手改蓝图 status）。",
+      "后续实现 us-h-seeker-narrate-experience 口述素材收集时，按本内核的素材 JSON 形状（id/kind/confirmed 或 status/source/bullets 等）落库并接入 resume-draft CLI。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-resume-draft-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-resume-draft-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-resume-draft-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-resume-draft-evidence/specs/career-resume-draft-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/career-resume-draft-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "resume-draft-lib",
+      "path": "../../../../../lib/resume-draft.js"
+    },
+    {
+      "id": "resume-draft-cli",
+      "path": "../../../../../scripts/resume-draft.mjs"
+    },
+    {
+      "id": "resume-draft-test",
+      "path": "../../../../../lib/resume-draft.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-002 收尾：补齐 3.1/3.2/3.3 诚实边界单测并把 tasks.md 3.1-3.4 勾选附证据；openspec archive 归档 change 并合并主规格；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
