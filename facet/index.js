@@ -340,6 +340,8 @@ registerRbacRoutes(app, {
   resolveUser,
   store: rbacStore,
   getSessionSnapshots: () => acpChatRoutes?.snapshots?.() ?? [],
+  // us-rbac-pack-layering：/api/rbac/toolface 带 packId 时从已安装 pack 的 manifest 推导生效工具面。
+  getInstalledPack: (packId) => db.getInstalledPack(packId),
 });
 app.use(rbacMiddleware({
   resolveUser,
