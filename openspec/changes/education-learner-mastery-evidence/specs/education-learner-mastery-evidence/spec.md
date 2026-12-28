@@ -4,7 +4,7 @@
 
 ### Requirement: education 的 us-edu-learner-mastery-state 以带日期的真实回执为证据源，判据独立可复算
 
-education 蓝图的 `us-edu-learner-mastery-state` SHALL 以 `openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json` 与 `receipts/artifacts/` 的在册产物为证据对象；判据 MUST 可执行，且在工具面/图谱/证据 digest/重放签名/合成读数诚实边界缺失或漂移时 MUST 具名报红。判据 MUST NOT 依赖外部仓或 Python，证据 JSONL digest、Beta 掌握度重放与状态签名 MUST 在 JS 里独立复算。故事 MUST 保持 `draft`（本 change 不把故事标 verified）。
+education 蓝图的 `us-edu-learner-mastery-state` SHALL 以 `openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json` 与 `receipts/artifacts/` 的在册产物为证据对象；判据 MUST 可执行，且在工具面/图谱/证据 digest/重放签名/合成读数诚实边界/四条未做边界（匿名身份与教师名册 / 进程内审计 / Given 快照漂移 / 故事 draft）缺失或漂移时 MUST 具名报红。判据 MUST NOT 依赖外部仓或 Python，证据 JSONL digest、Beta 掌握度重放与状态签名 MUST 在 JS 里独立复算。故事 MUST 保持 `draft`（本 change 不把故事标 verified）。
 
 #### Scenario: acc-edu-lm-1 学生作答一轮后教师可读证据推导掌握度、闭表错因、下一步动作与越界审计
 
@@ -20,3 +20,8 @@ education 蓝图的 `us-edu-learner-mastery-state` SHALL 以 `openspec/changes/e
 
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs education-learner-mastery-evidence` 与 `node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml`
 - **THEN** acceptance 声明 2 条 dotted 场景 valid；`product-blueprints/education.yaml` 的 `us-edu-learner-mastery-state.links.changes` 含 `education-learner-mastery-evidence`，故事 `status` 仍为 `draft`，验收正文未改
+
+#### Scenario: 四条诚实边界可复核（匿名身份与教师名册 / 进程内审计 / Given 漂移 / 故事 draft）
+
+- **WHEN** 运行 `node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-1`（`acc-edu-lm-2` 同样执行本组判据）
+- **THEN** 退出 0：回执 `limitations` 恰为 4 条并逐条登记未做边界——①学生身份是匿名 HttpOnly cookie `edu_learner`（32 位 hex / 本地 learner 为 32 位匿名 hex），Logto 账号登录 / RBAC 角色 / 教师按 `learner_id` 名册尚未实现（`docs/education/edu-learning.md`「未做」）；②越界审计只在进程内 `Session.audit`，回执 `acc_edu_lm_1.audit.audit_persisted_tool === false` 且 note 与 limitations 写明 MCP 工具面无导出/落盘工具、进程重启不保留；③蓝图 v5 Given 的 7 工具 / 38 知识点 / 14 错因 / 60 锚集是 legacy 子集，当前默认 8 工具 / 208 点 / 46 错因 / 256 锚（60 人工 + 196 LLM 候选），漂移登记在 limitations 且未改蓝图正文；④本 change 只在平台仓登记证据与判据，不改 `fd-industry-data` 实现，不把故事 `status` 改成 `verified`（保持 `draft`）；删任一 limitation、把 `audit_persisted_tool` 改成 true、把匿名 cookie 改成非匿名、删漂移读数、把故事 `status` 改成 `verified` 的负例均被拒绝
