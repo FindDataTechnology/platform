@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createSourceAlertRouter, detectSourceAnomaly } from "../lib/source-alert-router.js";
 import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
 import { askWhatWouldOverturn, readEntityDossier } from "../lib/entity-dossier.js";
+import { askPolicyScope, readPolicyScope } from "../lib/policy-scope-citation.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -45,6 +46,19 @@ const ENTITY_DOSSIER = () => {
     const raw = p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/zhengxin-entity-dossier.json");
     return raw && typeof raw === "object" && raw.payload ? raw.payload : raw;
   } catch { fail(`实体档案信封样例读不出（${p ?? "test/fixtures/gov/zhengxin-entity-dossier.json"}）`); }
+};
+// 政策文件作用面契约样例（合成形状，非 virtual/zhengxin 实时回执）；
+// GOV_STORIES_POLICY_SCOPE_FILE 可指向变异副本证判据会红，真实回执缺失时蓝图仍保持 draft。
+const POLICY_SCOPE_DOC = () => {
+  const p = process.env.GOV_STORIES_POLICY_SCOPE_FILE;
+  try {
+    const raw = p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/zhengxin-policy-scope.json");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch { fail(`政策作用面样例读不出（${p ?? "test/fixtures/gov/zhengxin-policy-scope.json"}）`); }
+};
+const POLICY_SCOPE = () => {
+  const doc = POLICY_SCOPE_DOC();
+  return doc && typeof doc === "object" && doc.payload ? doc.payload : doc;
 };
 // sample.body 是 1000 字截断的 JSON：只解析闭合的整行对象，截断的末行不计入。
 const rows = () => {
@@ -334,6 +348,186 @@ const CHECKS = {
     const conds = answer.conditions.map((c) => c.text).join(" | ");
     return `信封内 ${answer.conditions.length} 条推翻条件逐条可检验（${conds.slice(0, 80)}…）；` +
       "模糊/缺失条件负例均 fail-closed 且不编造（合成契约样例，非实时回执）";
+  },
+  "us-gov-policy-scope-citation.acc-gov-scope-1": () => {
+    // 判词（合同形状，合成样例，非实时回执）：按一份政策文件问作用对象与生效期限 →
+    // 逐条给原文条款锚点（条/款/段）+原文+解读+ref，附完整判断信封（含我可能错在哪、
+    // 什么会推翻它且可检验），不给行动建议；缺原文/夹带建议/模糊推翻条件 fail-closed。
+    const catalog = load("market-catalog.json");
+    const zx = (catalog?.mcpServers ?? []).find((s) => s?.name === "fd-zhengxin");
+    if (!zx) fail("market-catalog 缺 fd-zhengxin 条目");
+    const desc = String(zx.description ?? "");
+    for (const needle of ["政策文件作用面解读", "我可能错在哪", "什么会推翻它", "不给行动建议"]) {
+      if (!desc.includes(needle)) fail(`fd-zhengxin 合同描述缺「${needle}」`);
+    }
+    const doc = POLICY_SCOPE_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("政策作用面样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const payload = POLICY_SCOPE();
+    const question = "这份政策的作用对象与生效期限是什么？";
+    const out = askPolicyScope(payload, { question });
+    if (!out.ok) fail(`政策作用面解读未过：${JSON.stringify(out.gaps)}`);
+    if (!out.document?.id || !out.document?.title) fail("缺 policy document id/title");
+    if (!out.provenance?.source || !out.provenance?.stable_id || !out.provenance?.as_of_valid || !out.provenance?.attribution) {
+      fail(`缺可核 provenance：${JSON.stringify(out.provenance)}`);
+    }
+    for (const topic of ["scope", "effective_period"]) {
+      if (!out.topics.includes(topic)) fail(`问题未解析出 topic=${topic}（实为 ${out.topics.join(",")}）`);
+    }
+    let anchored = 0;
+    for (const answer of out.answers) {
+      if (!answer.ok) fail(`topic ${answer.topic} 解读未过：${JSON.stringify(answer.gaps)}`);
+      if (!answer.readings?.length) fail(`topic ${answer.topic} 无逐条解读`);
+      for (const reading of answer.readings) {
+        if (!reading.anchor?.complete || !reading.anchor?.label) fail(`条款 ${reading.id} 缺条/款/段锚点`);
+        if (!/(?:条|款|段)/.test(reading.anchor.label)) fail(`条款 ${reading.id} 锚点不是条/款/段：${reading.anchor.label}`);
+        if (!reading.quote) fail(`条款 ${reading.id} 缺原文引用`);
+        if (!reading.interpretation) fail(`条款 ${reading.id} 缺解读`);
+        if (!reading.ref) fail(`条款 ${reading.id} 缺出处 ref`);
+        anchored += 1;
+      }
+    }
+    if (anchored < 3) fail(`逐条锚定解读仅 ${anchored} 条（期望 ≥3：作用对象 1 + 生效期限 2）`);
+    const env = out.envelope;
+    if (!out.envelope_complete || !env?.complete) fail(`判断信封不完整：${JSON.stringify(env?.gaps ?? out.gaps)}`);
+    for (const field of ["conclusion", "confidence", "may_be_wrong", "would_overturn"]) {
+      if (!env[field]) fail(`判断信封缺字段 ${field}`);
+    }
+    if (!["high", "medium", "low"].includes(env.confidence)) fail(`confidence 不在闭集：${env.confidence}`);
+    if (!Array.isArray(env.evidence) || env.evidence.length === 0) fail("判断信封缺依据链");
+    for (const ev of env.evidence) if (!ev.ref) fail("依据链条目缺 ref（出处不可核）");
+    if (!env.overturn_testable || env.overturn_conditions.some((c) => !c.testable)) {
+      fail(`推翻条件不可检验：${JSON.stringify(env.overturn_conditions)}`);
+    }
+    if (!out.no_action_advice?.ok) fail(`解读含行动建议：${(out.no_action_advice?.matches ?? []).join(" | ")}`);
+
+    // 负例：删掉一条原文 → 显式 quote_missing 缺口，不编造引用
+    const noQuotePayload = JSON.parse(JSON.stringify(payload));
+    const victimId = noQuotePayload.readings[0].id;
+    delete noQuotePayload.readings[0].quote;
+    const noQuote = readPolicyScope(noQuotePayload);
+    if (noQuote.ok) fail("缺原文仍判过");
+    if (!noQuote.gaps.some((g) => g.stage === "citation" && g.reason === "quote_missing" && g.item === victimId)) {
+      fail(`缺原文未返回 quote_missing 缺口：${JSON.stringify(noQuote.gaps)}`);
+    }
+    const noQuoteReading = noQuote.readings.find((r) => r.id === victimId);
+    if (noQuoteReading?.quote !== null) fail("缺原文 reading 不得编造 quote");
+
+    // 负例：判断里夹带行动建议 → guard 拦截
+    const advicePayload = JSON.parse(JSON.stringify(payload));
+    advicePayload.judgment.may_be_wrong = "建议读者支持该政策并投票参与。";
+    const advice = readPolicyScope(advicePayload);
+    if (advice.ok) fail("含行动建议仍判过");
+    if (advice.no_action_advice.ok) fail("行动建议未被拦截");
+    if (!advice.gaps.some((g) => g.stage === "guard" && g.reason === "action_advice_detected")) {
+      fail("行动建议未留下 guard 缺口");
+    }
+
+    // 负例：模糊的推翻条件 → fail-closed
+    const vaguePayload = JSON.parse(JSON.stringify(payload));
+    vaguePayload.judgment.would_overturn = "如果有新证据";
+    const vague = readPolicyScope(vaguePayload);
+    if (vague.ok || vague.envelope?.overturn_testable) fail("模糊推翻条件不得判过");
+    if (!vague.envelope?.overturn_conditions.some((c) => c.testable === false)) {
+      fail("模糊条件应原样保留并标 testable=false");
+    }
+
+    return `${out.document.title}：${anchored} 条条款解读逐条带条/款/段锚点+原文+解读+ref，` +
+      `信封四字段+${env.evidence.length} 条依据链完整，推翻条件 ${env.overturn_conditions.length} 条可检验，无行动建议；` +
+      "删原文/夹带建议/模糊推翻条件负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）";
+  },
+  "us-gov-policy-scope-citation.acc-gov-scope-2": () => {
+    // 判词：同一问题两条口径冲突条款 → 并排呈现两条原文与各自解读，不静默择一；
+    // 无原文可引 → 显式缺口+reason，不编造条款出处。
+    const payload = POLICY_SCOPE();
+    const out = readPolicyScope(payload);
+    if (!Array.isArray(out.conflicts) || out.conflicts.length === 0) fail("冲突条款未被标出");
+    const conflict = out.conflicts.find((c) => c.topic === "effective_period") ?? out.conflicts[0];
+    if (conflict.status !== "conflict") fail(`冲突组 status=${conflict.status}（期望 conflict）`);
+    if (conflict.resolved || conflict.silent_choice) fail("冲突组不得静默择一");
+    if (!Array.isArray(conflict.readings) || conflict.readings.length < 2) {
+      fail(`冲突组只呈现 ${conflict.readings?.length ?? 0} 侧（期望 ≥2）`);
+    }
+    const quotes = new Set();
+    const interpretations = new Set();
+    for (const side of conflict.readings) {
+      if (!side.quote) fail(`冲突侧 ${side.id} 缺原文`);
+      if (!side.interpretation) fail(`冲突侧 ${side.id} 缺解读`);
+      if (!side.anchor?.complete) fail(`冲突侧 ${side.id} 缺条/款/段锚点`);
+      const flat = out.readings.find((r) => r.id === side.id);
+      if (!flat) fail(`冲突侧 ${side.id} 被从平铺解读中静默丢弃`);
+      if (flat.quote !== side.quote || flat.interpretation !== side.interpretation) {
+        fail(`冲突侧 ${side.id} 与平铺解读不一致（疑似择一后改写）`);
+      }
+      quotes.add(side.quote);
+      interpretations.add(side.interpretation);
+    }
+    if (quotes.size < 2) fail("并排两侧原文相同，未呈现两条口径冲突条款");
+    if (interpretations.size < 2) fail("并排两侧解读相同，未呈现各自解读");
+
+    // 问「作用对象与生效期限」：答案里生效期限并排呈现两条款，不择一
+    const answer = askPolicyScope(out, { question: "这份政策的作用对象与生效期限分别是什么？" });
+    const period = answer.answers?.find((a) => a.topic === "effective_period");
+    if (!period) fail("答案缺 effective_period");
+    const periodConflict = period.conflicts?.find((c) => c.status === "conflict");
+    if (!periodConflict || periodConflict.readings.length < 2) fail("答案未并排呈现两条冲突条款");
+    for (const side of periodConflict.readings) {
+      if (!side.quote || !side.interpretation) fail(`并排呈现缺原文或解读：${side.id}`);
+    }
+
+    // 无原文可引：显式返回缺口与 reason，不编造条款出处
+    const noTextPayload = JSON.parse(JSON.stringify(payload));
+    const victim = noTextPayload.readings.find((r) => r.id === "r-term-2");
+    if (!victim) fail("样例缺 r-term-2");
+    delete victim.quote;
+    delete victim.anchor;
+    delete victim.ref;
+    const noText = readPolicyScope(noTextPayload);
+    if (noText.ok) fail("无原文可引仍判过");
+    const citationReasons = noText.gaps
+      .filter((g) => g.stage === "citation" && g.item === "r-term-2")
+      .map((g) => g.reason);
+    for (const reason of ["quote_missing", "anchor_missing"]) {
+      if (!citationReasons.includes(reason)) {
+        fail(`无原文/锚点未返回 ${reason}：${JSON.stringify(citationReasons)}`);
+      }
+    }
+    const bare = noText.readings.find((r) => r.id === "r-term-2");
+    if (!bare) fail("无原文 reading 被整个丢弃（应保留缺口条目）");
+    if (bare.quote !== null) fail("无原文 reading 不得编造 quote");
+    if (bare.anchor?.label !== null) fail("无锚点 reading 不得编造条款锚点");
+    if (bare.ref !== null) fail("无原文/锚点时不得编造条款出处 ref");
+    const bareConflict = noText.conflicts.find((c) => c.id === conflict.id);
+    if (!bareConflict) fail("无原文时冲突组被丢弃");
+    if (bareConflict.status !== "incomplete") fail(`无原文侧冲突组应标 incomplete，实为 ${bareConflict.status}`);
+    if (bareConflict.readings.length !== 2) fail("无原文侧仍须保留两侧条目（一侧显式缺失）");
+    if (!noText.gaps.some((g) => g.stage === "conflict" && g.reason === "side_citation_missing")) {
+      fail("无原文侧未标出 side_citation_missing 缺口");
+    }
+
+    // 全文无原文（上游显式 gap+reason）→ 不生成条款，缺口保留
+    const emptyPayload = {
+      document: JSON.parse(JSON.stringify(payload.document)),
+      readings: [],
+      reason: "原文未入库",
+      gaps: [{ stage: "citation", reason: "original_text_unavailable" }],
+      judgment: JSON.parse(JSON.stringify(payload.judgment)),
+    };
+    const empty = readPolicyScope(emptyPayload);
+    if (empty.ok) fail("无原文可引仍判过");
+    if (empty.readings.length !== 0) fail("无原文可引不得编造 readings");
+    if (!empty.gaps.some((g) => g.reason === "original_text_unavailable")) fail("上游缺口 reason 未透传");
+    if (!empty.gaps.some((g) => g.stage === "readings" && g.reason === "missing" && g.detail === "原文未入库")) {
+      fail("readings 缺失未显式返回缺口与 reason");
+    }
+
+    const sideBySide = conflict.readings
+      .map((s) => `${s.anchor.label}「${s.quote.slice(0, 16)}…」`)
+      .join(" | ");
+    return `冲突组 ${conflict.id} 并排保留两侧原文+解读（${sideBySide}）；` +
+      "无原文/无锚点返回 quote_missing/anchor_missing 且不编造出处；readings 为空时透传缺口+reason" +
+      "（合成契约样例，非 virtual/zhengxin 实时回执）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
