@@ -1,0 +1,163 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 gov-politics-alert-routing-evidence 收尾归档：用 openspec archive 把 change 移入 openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/，并把 delta spec 合并为主规格 openspec/specs/gov-politics-alert-routing-evidence/spec.md（新增 3 条 Requirement）；归档后两条场景探针与 source-alert-router 单测复跑全绿，Goal Loop 扫描不再产出 us-gov-alert-routing 缺口，故事 status 保持 draft 由 Tide 按证据结算。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-alert-routing-evidence/ → openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/",
+        "description": "运行 openspec archive gov-politics-alert-routing-evidence --yes --json：change 目录（.openspec.yaml、acceptance.yaml、proposal.md、specs/gov-politics-alert-routing-evidence/spec.md、tasks.md、tasks.yaml）原样移入 archive，archivedAs=2026-12-29-gov-politics-alert-routing-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0；活跃区不再保留本 change。"
+      },
+      {
+        "area": "openspec/specs/gov-politics-alert-routing-evidence/spec.md",
+        "description": "由 openspec archive 把 delta 合并生成主规格：含 3 条 Requirement（持续异常按严重度走对应通道且同通道去重、恢复更新后发同通道解除通知并附停更时长、故事场景判据以可复跑探针执行为证据）及对应 3 条 Scenario；openspec validate --type spec --strict 通过。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/tasks.md",
+        "description": "把 Workflow follow-up 从计划『归档时合并…』改写为已完成记录：归档去向 openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/、spec 合并去向 openspec/specs/gov-politics-alert-routing-evidence/spec.md、Goal Loop 扫描不再产出 us-gov-alert-routing 缺口、故事保持 draft 由 Tide gate/verdict 判定。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-015-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog），refs 全部指向归档后的真实相对路径与合并后的主规格，status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec archive gov-politics-alert-routing-evidence --yes --json",
+        "result": "archivedAs=2026-12-29-gov-politics-alert-routing-evidence；specsUpdated=true；totals added 3 / modified 0 / removed 0 / renamed 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-alert-routing-evidence --type spec --strict",
+        "result": "Specification 'gov-politics-alert-routing-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（过滤 id=2026-12-29-gov-politics-alert-routing-evidence）",
+        "result": "{\"id\":\"2026-12-29-gov-politics-alert-routing-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":20}；命令因全仓其他 505 条既有失败项整体退出码 1（1152 passed / 505 failed），本 change 条目 valid=true 与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", scanChanges: true, limit: 200}) 过滤 us-gov-alert-routing / gov-politics-alert-routing-evidence'",
+        "result": "schema=goal-loop-gaps/1；stats {blueprintsScanned:1, activeChangesScanned:59, changeGaps:59, storyGaps:4, total:63}；candidates=63；hits=[] — 归档后 Goal Loop 扫描不再产出 us-gov-alert-routing 缺口（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-1",
+        "result": "pass us-gov-alert-routing.acc-gov-route-1: govcn 样例水位异常超 1 窗口→severe 走 inbox/email/webhook；lag 轻微异常→minor 进摘要；重查 suppressed 不重复（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-alert-routing --scenario acc-gov-route-2",
+        "result": "pass us-gov-alert-routing.acc-gov-route-2: 恢复检查发出解除通知，同通道 [\"inbox\",\"email\",\"webhook\"]，停更时长 54774s（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/source-alert-router.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 9；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-alert-routing-evidence",
+        "result": "gov-politics-alert-routing-evidence: no acceptance.yaml scenarios (ok)（退出码 0）— 该脚本只读 openspec/changes/<id> 活跃区，归档后按无声明返回；归档目录里的 acceptance.yaml 原样保留",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "退出码 1：offenders 为仓库既有 46 个未归档已完成 change（agent-rbac-* / bench-* / sentiment-analysis-* 等），输出中 gov-politics-alert-routing-evidence 出现 0 次 — 本 change 已不再被判为 complete-but-open（基线存量红，与本包无关）",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict（过滤 gov-politics-alert-routing-evidence）",
+        "result": "退出码 1：12 处 ERROR 均为基线既有问题（gov-politics-regime-timeseries-evidence 的 STORIES_SECTION_MISMATCH、us-bench-obs-* / us-mcd-agent-device-layer 的 RELATION_CHANGE_UNKNOWN 等），输出中 gov-politics-alert-routing-evidence 无任何 ERROR/WARN",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-015-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档让 change 退出 openspec/changes 活跃区：check-story-acceptance-decl.mjs 只扫描活跃区，归档后再按 changeId 调用会输出 no acceptance.yaml scenarios (ok)；acceptance.yaml 与 delta spec 原样保留在 archive 目录，场景证据以 scripts/test-gov-politics-stories.mjs 复跑结果与合并后的主规格为准。",
+      "旧 sprint 的 docs/tide/sprints/sprint-20261229-000715/pkt-020-change-summary/instance.json 有 3 条 refs 仍指向归档前的 openspec/changes/gov-politics-alert-routing-evidence/... 路径（现在已是 archive 路径）；为不覆盖其他工作包产物本包未改旧摘要，如需旧 refs 继续可达需后续单独更新。",
+      "node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict 在本工作树仍为既有基线红（46 个未归档已完成 change、12 处其他 change/跨仓链接 ERROR），本包已让本 change 从两类输出中消失，但未触碰其他包以免扩大范围。",
+      "故事 us-gov-alert-routing 的 status 仍为 draft（未手改 verified）；是否 verified 仍由 Tide gate/verdict 按落地证据判定。"
+    ],
+    "followUps": [
+      "如需旧 sprint pkt-020 change-summary 的 refs 继续可达，可单独把其 3 条 gov-politics-alert-routing-evidence 路径更新为 openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/ 下对应文件。",
+      "其余 46 个已完成但未归档的 change 属其他工作包/批次，留给对应归档工作包或 tide-archive-sweep 处理，避免在本包扩大范围。",
+      "后续若调整 lib/source-alert-router.js 或 scripts/test-gov-politics-stories.mjs 的场景判据，需同步维护 openspec/specs/gov-politics-alert-routing-evidence/spec.md 与蓝图 updated/version。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "gov-alert-routing-archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/proposal.md"
+    },
+    {
+      "id": "gov-alert-routing-archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/acceptance.yaml"
+    },
+    {
+      "id": "gov-alert-routing-archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/tasks.md"
+    },
+    {
+      "id": "gov-alert-routing-spec",
+      "path": "../../../../../openspec/specs/gov-politics-alert-routing-evidence/spec.md"
+    },
+    {
+      "id": "gov-alert-routing-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "source-alert-router",
+      "path": "../../../../../lib/source-alert-router.js"
+    },
+    {
+      "id": "source-alert-router-test",
+      "path": "../../../../../lib/source-alert-router.test.mjs"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-015 收尾归档：openspec archive 把 gov-politics-alert-routing-evidence 移入 openspec/changes/archive/2026-12-29-gov-politics-alert-routing-evidence/ 并合并 spec 到 openspec/specs/gov-politics-alert-routing-evidence/spec.md（3 条 Requirement），更新归档 tasks.md 的 Workflow follow-up；复跑两条场景判据、source-alert-router 单测 8/8、蓝图 strict 与归档后 Goal Loop 扫描（hits=[]），填入真实输出与归档路径 refs，status 置 review"
+    }
+  ]
+}
