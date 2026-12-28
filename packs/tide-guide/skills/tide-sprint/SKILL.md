@@ -7,19 +7,16 @@ metadata:
   author: finddata
   version: "1.30.0"
 ---
-
 # 快捷开发模式（tide-sprint）
 
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
 
 `tide-sprint` 是开发模式插件驱动的快速迭代面：`modes/<id>/mode.json` 声明实时扫描来源、story 分组方式、并发/批量上限、执行默认值、提示词、辅助材料、固定模板文档计划与可选 `method`（阶段 `stages` / 可执行门禁 `gates` / 角色 `roles` / 记忆与 A2A `bindings`；`a2a.roleEndpoints` 可按阶段责任角色路由通知）；`documents[].stage` 必须引用 method 声明的 stage。内置模式：`fast-sprint`（Scrum 敏捷交付）、`bdd`、`spec-driven`、`ddd`、`discovery`、`tdd`、`hybrid`（阶段级组合 Discovery→DDD→BDD→TDD→验证→DevOps）。阶段可选声明 `method` 与 `practices`，用于在同一模式内表达阶段级方法选择；`method.stageExecution: "serial"` 可按阶段断点逐段执行（`hybrid` 已启用：每阶段独立提示词/提交/阶段门禁，记录 `stageIndex/stageResults`，阶段提示词注入已完成阶段交接（摘要/commit/文档状态）与当前阶段上次阻断上下文，中间门禁阻断时保留 worktree/session，审批后继续下一阶段；未集成包可用 `facet sprint reopen --id <id> --packet <pkt> --stage <stageId> [--by who] [--note text] [--force]` 回退到指定阶段重做（worktree 默认必须干净，旧提交与旧阶段结果存入 `stageHistory` 审计，integrated/landed 冻结）；未完成阶段的包不会被 cleanup/回收/集成）。内核共用 worktree、持久 ACP 会话、额度续跑、串行集成、自动落地与 `/sprint` 看板。它不是 backlog 波次（单 change 派发走 `tide-dispatch`），也不替代 deep 车道的目标契约与厚 change（见 `tide-flow`）。
-
 ## 何时用
 - 用户要「快速迭代 / 快捷开发模式 / 开发模式插件 / 多 story 高并发实现 / 让泵自动消耗实时缺口」。
 - 需要看泵当前开发模式、开发方法（阶段/门禁/角色）、story 如何分组成 sprint、注入了哪些辅助材料与文档计划、18 槽队列与自动落地状态。
 - 需要新增/调整一个开发模式（可用 `facet mode init <id> --from <base>` 生成 extends 最小 manifest，或在 `modes/<id>/mode.json` 声明 `extends` 继承基础模式并按 id 覆盖/追加 `materials`/`documents`/`method`；再校验并切换）。
 - 需要新增/调整公司自定义文档模板（用 `facet object-template init` 生成包 → 编辑 `blocks.schema.json`/`prompt.md` → `validate` → `publish` → 用 `show` 的 digest 固定进模式 `documents[].template`；同一对象库可被 HTTP 读面与对象实例校验共用；用户级运行态 overlay 用 `--runtime`，首次 `publish --runtime` 自动种子内置模板）。
-
 ## 一条命令
 ```bash
 facet mode list --repo .                     # 可用模式、校验状态与 active 模式
@@ -48,13 +45,12 @@ facet sprint status --id <sprintId>
 ## 看进度与运行态
 - 看板：`http://127.0.0.1:3155/sprint`（`#/dashboards` → Tide 快速冲刺看板）；顶部以批次 `name` 为主标题、`sprintId` 为副标题，并显示开发模式、开发方法（阶段/门禁数）、辅助材料份数、文档计划与 Story 分组数；卡片显示每包阶段/门禁/文档进度，详情显示阶段进度、方法门禁（含 check/detail）、文档产出（路径与 present/missing/invalid/unverified，对象文档显示 instance.json 与校验错误）、记忆绑定与 A2A 上报结果。批次可用 `--name` 显式命名，否则按 `storyGroups` 自动命名；API/CLI 返回 `name` 与 `nameSource`（`explicit|auto`）。
 - 只读 API：`GET /api/tide/sprint`（`?id=<sprintId>`、`?status=running,queued`、`?view=summary`）；接口顶层含 `modeStats`（按模式汇总的历史效果），`selected.modePlugin` 含 `materials`、`documents`（含 `format`）与 `method`（含 bindings），packet 带 `documents`、`stageProgress`（含阶段结果投影 `marker/summary/commitSha/gateBlocking/detail`）、`responsibility`（当前/阻断阶段责任角色与职责）、`stageIndex/stageResults/stageHistory`（阶段回退审计记录）（serial 阶段执行游标与每阶段提交/门禁结果）、`gateResults`、`documentResults`（对象文档含 `object` 校验详情）、`documentProgress`（含 `invalid`）、`gateApprovals`/`gateApprovalLog`（人工/judge 裁决记录）、`gateJudgeRuns`（judge 自动评审运行记录）/`gateResults[].judge`（裁决摘要/findings/runner）、`capabilities.approve`（当前是否暴露本地审批写面）、`memoryBinding`、`a2aNotification`（含 `routedBy/roleId/endpoint` 路由记录）；`selected` 与 `sprints[]` 均带 `name`/`nameSource`。
-- 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
-
+- 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`/`record.cleanup`/`cleanup`）与 `sprint-runner.json`；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`。
 ## Handle states
 - **If 模式非法/材料缺失/路径越界**：`DEV_MODE_INVALID` / `DEV_MODE_NOT_FOUND` fail-closed，不派发；修 `modes/<id>` 后重跑 `facet mode validate --repo .`。
 - **If 无新缺口**：`loop` 返回 `reason: "no gaps"`，不留空记录；supervisor 冷却后重扫。`failed` 会记录 `failureKind` 并分类处理：`infra`/`systemic`/`transient` 可重试类由后续规划自动重入（最多 `FACET_SPRINT_FAILED_REPLAN_RETRIES` 次，默认 2），`candidate`/未识别保持跳过；若确认要重试全部历史 `failed`（含候选失败），用 `sprint plan/loop --retry-failed` 显式释放，不绕过 `blocked/needs_attention`、重入上限或收口限制。
 - **If 自定义对象模板校验/发布失败**：`facet object-template validate <packageDir|id@version> --repo .` 看 `errors`（schema/路径/缺失 prompt 等）；已发布版本不可原地修改，必须提升 `version` 后重新 `init`/编辑/`publish`；旧版本用 `replace <oldRef> <newRef>` 标记 deprecated 并更新模式 pin，重跑 `facet mode validate --repo .`。需要发布到用户级运行态 overlay 时用 `--runtime`（不能与 `--root`/`--repo` 同用；首次 publish 先从当前 release 内置 `objects/` 种子拷贝再发布；overlay 目录按 `FACET_DATA_ROOT` > `DATA_ROOT` > `PLATFORM_DATA_DIR/facet` > `./data` 的 `objects/` 解析）。
-- **If 低磁盘**：`paused_low_disk` 保留 `queued`，等待回收/在跑会话收尾；不要手动删历史 sprint 记录。
+- **If 低磁盘**：`paused_low_disk` 保留 `queued`，等待回收/在跑会话收尾；`facet sprint cleanup --id <id>` 清当前批，`facet sprint cleanup --all-sprints` 全局清扫历史批次（跳过含活跃包/运行中批次）；不要手动删 sprint 记录。
 - **If 系统级 ACP 故障**：`paused_systemic_acp`，supervisor 冷却后复用同 sprint；`interrupted` 包会按会话/新批次续跑。
 - **If 包被门禁阻断**：状态为 `verify_failed`，看 `packet.lastError`、`gateResults` 与 `documentResults`（`documents-required`：file 文档缺失/空文件，或 object 文档 draft/占位符/schema/refs/模板 pin 校验失败；`documents-stage`：只检查绑定到该门禁 `stage` 的必选文档，缺失时把阻断归因到对应阶段（如 hybrid 的 `discover-docs`/`model-docs`/`specify-docs`/`implement-docs`/`delivery-docs`）；`result-done` 未标 DONE；自定义 `command` 失败；required manual/judge 未批准——judge gate 先看 `method.gates[].judge` 或 `--command/--harness`，用 `facet sprint judge --id <sprintId> --packet <pktId> --gate <gateId> [--command '...' | --harness doubao] [--rubric text]` 自动评审（裁决必须是严格 JSON：`approved` 或 `decision:approve|reject` + `summary/score/findings`；命令失败/超时/输出无效会 fail-closed 并写 `gateJudgeRuns`，不改审批状态）；也可用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> --by <who> --note "..."` 人工批准，批准最后一个阻断门禁后自动回到 `awaiting_integration`（serial 模式中间阶段批准后回 `queued`，下一轮 `sprint run/loop` 跳过已完成阶段继续下一阶段；serial 末阶段批准后通过全量门禁并进入 `awaiting_integration`），`--revoke` 撤销；本地 `/sprint` 看板详情也直接提供 manual/judge 批准/撤销按钮、备注输入和审批记录展示，写面 `POST /api/tide/sprint/approve` 仅在本地 loopback 无登录模式注册并做同源校验，托管模式只读且 `capabilities.approve=false`；被门禁卡住的包不会被 `integrate` 合并）；修复后用 `--force --only <pkt>` 重跑。内置七种模式的文档都是 `format=object`：按提示词给出的 `docs/tide/sprints/<sprintId>/<packetId>-*` 目录补全 `instance.json` 的 `blocks` 并设 `status=review/approved`；BDD/DDD/Discovery/Spec-Driven/TDD 分别使用专用模板 `doc-bdd-scenarios` / `doc-ddd-domain-model` / `doc-discovery-brief` / `doc-spec-driven-spec` / `doc-tdd-test-plan`（摘要共享 `doc-change-summary`）；`hybrid` 同时绑定上述五个模板且全部必选，并在行为规格后设置 `method-review` judge 门禁（默认配置 `harness: "doubao"`、评审 rubric 与 `auto: true`，`sprint run/loop` 门禁评估时异步自动评审并写 `gateJudgeRuns`，拒绝/失败停在 `verify_failed`，`FACET_SPRINT_AUTO_JUDGE=0` 可关闭，也保留 `facet sprint judge` 手动重评或 `sprint approve`/看板人工批准），且声明 `stageExecution: "serial"` 逐阶段执行与阶段门禁；serial 模式被阶段门禁卡住时包停在该阶段并保留 worktree/session，阶段提示词会带已完成阶段交接与上次阻断上下文，审批后用 `sprint run/loop` 续跑下一阶段，不要手工集成未完成阶段的包；`file` 文档仍按声明路径写入且非空。
 - **If 合并冲突**：自动从最新集成分支重试一次，仍冲突标 `merge_conflict` 进入需关注；后续批次按候选有界自动重入，或用 `facet sprint run --id <sprintId> --force --only <pkt>` 手工重跑。

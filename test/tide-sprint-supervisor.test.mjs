@@ -40,12 +40,12 @@ const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : nu
 const id = get("--id");
 const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
 fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: id, status: "integrated", packets: [] }));
+fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: id, status: "integrated", packets: [], cleanup: { pending: 0, scheduled: 1, started: 1, completed: 1, failed: 0, timedOut: 0 } }));
 fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
 setTimeout(() => {
   console.log(JSON.stringify({ ok: true, mode: "loop", sprintId: id, ran: 0, skipped: true, reason: "no runnable packets", stats: { total: 0, byStatus: {} } }));
   process.exit(0);
-}, 120);
+}, 5600);
 `, "utf8");
   const argsLog = path.join(root, "args.log");
   let child = null;
@@ -80,6 +80,13 @@ setTimeout(() => {
     assert.ok(firstArgs.includes("--include-changes"));
     assert.ok(firstArgs.includes("--capacity"));
     assert.equal(firstArgs[firstArgs.indexOf("--capacity") + 1], "18");
+    const withCleanup = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.phase === "running" && cur.record?.cleanup?.completed === 1 && cur.cleanup?.completed === 1 ? cur : null;
+      } catch { return null; }
+    }, 8000);
+    assert.equal(withCleanup.record.cleanup.pending, 0);
 
     // Switch to tide mode: supervisor must stop spawning new sprints.
     fs.writeFileSync(path.join(dispatch, "pump-mode"), "tide\n", "utf8");
@@ -88,7 +95,7 @@ setTimeout(() => {
         const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
         return cur.mode === "tide" && cur.phase === "idle_mode";
       } catch { return false; }
-    }, 6000);
+    }, 12000);
     await new Promise((resolve) => setTimeout(resolve, 1300));
     assert.equal(fs.readFileSync(argsLog, "utf8").trim().split("\n").length, 1, "no new sprint spawned in tide mode");
   } finally {

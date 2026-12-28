@@ -48,7 +48,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -72,6 +72,7 @@ const USAGE = [
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
+  "facet sprint cleanup --all-sprints [--dir dir]",
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
@@ -1422,6 +1423,17 @@ async function runRun({ flags, deps = {} }) {
         cleanupStats.failed += 1;
         packet.worktreeCleanupPending = true;
       }
+      syncCleanupState();
+      persist();
+    };
+    const finishOrphanCleanupStats = (result) => {
+      cleanupStats.pending = Math.max(0, cleanupStats.pending - 1);
+      cleanupStats.lastFinishedAt = Date.now();
+      if (result?.ok) cleanupStats.completed += 1;
+      else if (result?.timedOut) cleanupStats.timedOut += 1;
+      else cleanupStats.failed += 1;
+      syncCleanupState();
+      persist();
     };
     const scheduleWorktreeCleanup = (packet) => {
       if (!packet?.worktreeCleanupPending) return Promise.resolve();
@@ -1433,6 +1445,7 @@ async function runRun({ flags, deps = {} }) {
       if (cleanupInFlight.has(wt)) return cleanupInFlight.get(wt);
       cleanupStats.pending += 1;
       cleanupStats.scheduled += 1;
+      syncCleanupState();
       const task = (async () => {
         await acquireCleanupSlot();
         try {
@@ -1519,21 +1532,37 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
         for (const name of fs.readdirSync(wbRoot)) {
           const full = path.resolve(path.join(wbRoot, name));
           if (keep.has(full) || cleanupInFlight.has(full)) continue;
+          cleanupStats.pending += 1;
+          cleanupStats.scheduled += 1;
           const task = (async () => {
-            await acquireCleanupSlot();
+            let result = { ok: false, timedOut: false };
             try {
-              if (!fs.existsSync(full)) return;
-              const result = await cleanupWorktree(full);
-              if (!result.ok && !result.timedOut) {
-                try { await fs.promises.rm(full, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
+              await acquireCleanupSlot();
+              try {
+                if (!fs.existsSync(full)) {
+                  result = { ok: true };
+                  return;
+                }
+                cleanupStats.started += 1;
+                cleanupStats.lastStartedAt = Date.now();
+                result = await cleanupWorktree(full);
+                if (!result.ok && !result.timedOut) {
+                  try { await fs.promises.rm(full, { recursive: true, force: true, maxRetries: 0 }); } catch { /* ignore */ }
+                  tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
+                }
+                if (result.ok || !fs.existsSync(full)) result = { ok: true };
+              } finally {
+                releaseCleanupSlot();
               }
             } catch { /* ignore */ } finally {
-              releaseCleanupSlot();
+              finishOrphanCleanupStats(result);
             }
           })();
           trackCleanupTask(task, full);
         }
       }
+      syncCleanupState();
+      persist();
       const done = waitCleanupIdle().then(() => {
         tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
       });
@@ -2442,11 +2471,9 @@ async function runIntegrate({ flags }) {
   };
 }
 
-function runCleanup({ flags }) {
-  const sprint = loadRecordOrThrow(flags);
-  const dir = flags.dir ? path.resolve(flags.dir) : null;
+function cleanupSprintRecord(sprint, { dir = null, env = process.env } = {}) {
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
-  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId);
+  if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   let removed = 0;
   for (const packet of sprint.packets) {
@@ -2484,7 +2511,36 @@ function runCleanup({ flags }) {
   }
   tryGit(sprint.repoRoot, ["worktree", "prune"], { timeout: 30000 });
   persist();
-  return { ok: true, sprintId: sprint.sprintId, removed, freeDiskMb: diskFreeMb(sprint.repoRoot) };
+  return { sprintId: sprint.sprintId, removed };
+}
+
+function sprintHasLiveWork(record) {
+  if (record?.status === "running") return true;
+  return (record?.packets ?? []).some((p) => ["queued", "running", "awaiting_integration"].includes(p.status));
+}
+
+function runCleanup({ flags }) {
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  if (flags["all-sprints"]) {
+    const records = listSprintRecords({ dir });
+    const sprints = [];
+    let removed = 0;
+    let skipped = 0;
+    for (const record of records) {
+      if (sprintHasLiveWork(record)) {
+        skipped += 1;
+        sprints.push({ sprintId: record.sprintId, skipped: "active" });
+        continue;
+      }
+      const res = cleanupSprintRecord(record, { dir });
+      removed += res.removed;
+      sprints.push({ sprintId: record.sprintId, removed: res.removed });
+    }
+    return { ok: true, allSprints: true, sprints, skipped, removed, freeDiskMb: diskFreeMb(dir ?? sprintStoreDir(process.env)) };
+  }
+  const sprint = loadRecordOrThrow(flags);
+  const res = cleanupSprintRecord(sprint, { dir });
+  return { ok: true, sprintId: sprint.sprintId, removed: res.removed, freeDiskMb: diskFreeMb(sprint.repoRoot) };
 }
 
 async function runLand({ flags }) {

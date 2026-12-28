@@ -125,7 +125,14 @@ function isUnfinished(rec) {
 function summarize(rec) {
   const by = {};
   for (const p of rec?.packets ?? []) by[p.status] = (by[p.status] || 0) + 1;
-  return { sprintId: rec?.sprintId ?? null, status: rec?.status ?? null, mode: rec?.mode ?? null, total: (rec?.packets ?? []).length, byStatus: by };
+  return {
+    sprintId: rec?.sprintId ?? null,
+    status: rec?.status ?? null,
+    mode: rec?.mode ?? null,
+    total: (rec?.packets ?? []).length,
+    byStatus: by,
+    cleanup: rec?.cleanup ?? null,
+  };
 }
 
 function makeSprintId() {
@@ -287,7 +294,14 @@ function tick() {
     state.runnerPid = live.pid;
     state.runnerSprintId = live.sprintId || state.runnerSprintId;
     const rec = live.sprintId ? readJson(path.join(storeDir, `${live.sprintId}.json`)) : null;
-    heartbeat({ phase: "running", runnerPid: live.pid, sprintId: live.sprintId || null, startedAt: live.startedAt || null, record: summarize(rec) });
+    heartbeat({
+      phase: "running",
+      runnerPid: live.pid,
+      sprintId: live.sprintId || null,
+      startedAt: live.startedAt || null,
+      record: summarize(rec),
+      cleanup: rec?.cleanup ?? null,
+    });
     return;
   }
   if (mode !== "sprint") {
@@ -305,17 +319,28 @@ function tick() {
     // instead of sitting in paused_low_disk until someone cleans manually.
     const latest = readRecords()[0];
     let after = free;
-    if (latest && fs.existsSync(facetCli)) {
+    if (fs.existsSync(facetCli)) {
       try {
-        const cleaned = spawnSync(process.execPath, [facetCli, "sprint", "cleanup", "--id", latest.sprintId, "--dir", storeDir], {
+        let cleaned = spawnSync(process.execPath, [facetCli, "sprint", "cleanup", "--all-sprints", "--dir", storeDir], {
           cwd: repo,
           env: process.env,
           encoding: "utf8",
           timeout: 180000,
           maxBuffer: 16 * 1024 * 1024,
         });
+        if (cleaned.status !== 0 && latest) {
+          // Rolling back to a release without --all-sprints: keep the latest
+          // sprint as a safe fallback instead of leaving disk unreclaimed.
+          cleaned = spawnSync(process.execPath, [facetCli, "sprint", "cleanup", "--id", latest.sprintId, "--dir", storeDir], {
+            cwd: repo,
+            env: process.env,
+            encoding: "utf8",
+            timeout: 180000,
+            maxBuffer: 16 * 1024 * 1024,
+          });
+        }
         after = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
-        log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup id=${latest.sprintId} code=${cleaned.status} -> ${after}MB`);
+        log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup --all-sprints code=${cleaned.status} -> ${after}MB`);
       } catch (err) {
         log(`low disk ${free}MB < ${minFreeMb}MB: sprint cleanup failed: ${err?.message ?? err}`);
       }

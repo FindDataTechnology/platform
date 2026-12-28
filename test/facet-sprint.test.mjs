@@ -593,6 +593,113 @@ test("facet sprint reclaims terminal worktrees concurrently", async () => {
   }
 });
 
+test("facet sprint combines low-disk recovery, concurrent cleanup, and auto-integration", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-disk-auto-clean-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "3", "--id", "disk-auto-clean", "--dir", store]);
+    const recordPath = path.join(store, "disk-auto-clean.json");
+    const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    for (const idx of [0, 1]) {
+      const packet = rec.packets[idx];
+      const staleWt = path.join(store, "disk-auto-clean", "workbenches", packet.id);
+      git(repo, ["worktree", "add", "--detach", staleWt, "HEAD"]);
+      fs.writeFileSync(path.join(staleWt, "stale.txt"), "stale\n");
+      packet.status = "integrated";
+      packet.worktree = staleWt;
+      packet.branch = `sprint/disk-auto-clean/${packet.id}`;
+      packet.commitSha = git(repo, ["rev-parse", "HEAD"]);
+    }
+    fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+    const env = { ...process.env, FACET_SPRINT_MIN_FREE_MB: "999999999", FACET_SPRINT_DISK_WAIT_MS: "60000", FACET_SPRINT_DISK_POLL_MS: "50", FACET_SPRINT_WORKTREE_CLEANUP_CONCURRENCY: "2", FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS: "5000" };
+    let activeCleanups = 0;
+    let maxActiveCleanups = 0;
+    let cleanupCalls = 0;
+    let duringCleanup = null;
+    const r = await runCli(["run", "--id", "disk-auto-clean", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate"], {
+      env,
+      removeWorktree: async (wt) => {
+        cleanupCalls += 1;
+        activeCleanups += 1;
+        maxActiveCleanups = Math.max(maxActiveCleanups, activeCleanups);
+        if (!duringCleanup) {
+          try { duringCleanup = JSON.parse(fs.readFileSync(recordPath, "utf8")).cleanup; } catch { /* ignore */ }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        activeCleanups -= 1;
+        try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* ignore */ }
+        env.FACET_SPRINT_MIN_FREE_MB = "0";
+        return { ok: true };
+      },
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, "ok.txt"), "ok\n");
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nok", sessionId: "sid-disk-auto-clean" } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.lowDisk, false, JSON.stringify(r.out));
+    assert.ok(cleanupCalls >= 2, "both terminal worktrees cleaned before dispatch");
+    assert.equal(maxActiveCleanups, 2, "cleanup concurrency applied during low-disk recovery");
+    assert.ok(duringCleanup && duringCleanup.pending >= 2 && duringCleanup.scheduled >= 2, `cleanup stats persisted while running: ${JSON.stringify(duringCleanup)}`);
+    assert.ok(r.out.cleanup.completed >= 2, JSON.stringify(r.out.cleanup));
+    const after = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.ok(after.cleanup && after.cleanup.completed >= 2 && after.cleanup.pending === 0, JSON.stringify(after.cleanup));
+    assert.equal(after.packets[2].status, "integrated", JSON.stringify(after.packets[2]));
+    assert.equal(fs.existsSync(after.packets[0].worktree), false);
+    assert.equal(fs.existsSync(after.packets[1].worktree), false);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint cleanup --all-sprints sweeps old terminal worktrees and protects active sprint", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-cleanup-history-"));
+  try {
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "old-sprint", "--dir", store]);
+    await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "active-sprint", "--dir", store, "--include-planned"]);
+    const oldPath = path.join(store, "old-sprint.json");
+    const activePath = path.join(store, "active-sprint.json");
+    const oldRec = JSON.parse(fs.readFileSync(oldPath, "utf8"));
+    const activeRec = JSON.parse(fs.readFileSync(activePath, "utf8"));
+    const oldWt = path.join(store, "old-sprint", "workbenches", "pkt-001");
+    const activeWt = path.join(store, "active-sprint", "workbenches", "pkt-001");
+    git(repo, ["worktree", "add", "--detach", oldWt, "HEAD"]);
+    git(repo, ["worktree", "add", "--detach", activeWt, "HEAD"]);
+    fs.writeFileSync(path.join(oldWt, "stale.txt"), "stale\n");
+    fs.writeFileSync(path.join(activeWt, "live.txt"), "live\n");
+    oldRec.packets[0].status = "integrated";
+    oldRec.packets[0].worktree = oldWt;
+    oldRec.packets[0].branch = "sprint/old-sprint/pkt-001";
+    oldRec.packets[0].commitSha = git(repo, ["rev-parse", "HEAD"]);
+    activeRec.packets[0].status = "running";
+    activeRec.packets[0].worktree = activeWt;
+    activeRec.packets[0].branch = "sprint/active-sprint/pkt-001";
+    activeRec.status = "running";
+    fs.writeFileSync(oldPath, JSON.stringify(oldRec, null, 2) + "\n");
+    fs.writeFileSync(activePath, JSON.stringify(activeRec, null, 2) + "\n");
+    const oldOrphan = path.join(store, "old-sprint", "workbenches", "orphan-old");
+    fs.mkdirSync(oldOrphan, { recursive: true });
+    fs.writeFileSync(path.join(oldOrphan, "junk.txt"), "junk\n");
+    const r = await runCli(["cleanup", "--all-sprints", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.allSprints, true, JSON.stringify(r.out));
+    assert.ok(r.out.skipped >= 1, JSON.stringify(r.out));
+    assert.ok(r.out.removed >= 2, JSON.stringify(r.out));
+    assert.equal(fs.existsSync(oldWt), false, "old integrated worktree removed");
+    assert.equal(fs.existsSync(oldOrphan), false, "old orphan worktree directory removed");
+    assert.equal(fs.existsSync(activeWt), true, "active sprint worktree protected");
+    assert.equal(JSON.parse(fs.readFileSync(oldPath, "utf8")).packets[0].worktreeRemovedAt > 0, true);
+    const activeAfter = JSON.parse(fs.readFileSync(activePath, "utf8"));
+    assert.equal(activeAfter.packets[0].status, "running");
+    assert.equal(activeAfter.packets[0].worktreeRemovedAt, undefined);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
 test("facet sprint bounds a hanging worktree cleanup and records the timeout", async () => {
   const repo = makeRepo();
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-cleanup-timeout-"));
