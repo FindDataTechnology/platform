@@ -1,0 +1,129 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 us-rbac-open-data-control-enforce 证据 change agent-rbac-open-data-control-enforce-evidence 的收尾归档：tasks.md 12/12 已勾选，复跑契约测试 3/3 pass、onboarding check errors=0、真实上游验收 15/15 passed，openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-agent-rbac-open-data-control-enforce-evidence（主规格已同步无漂移），并补全 pkt-002 doc-change-summary@1.0.0 对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-open-data-control-enforce-evidence → openspec/changes/archive/2026-12-29-agent-rbac-open-data-control-enforce-evidence",
+        "description": "收尾归档：核对 tasks.md 12/12 已勾选、proposal.md / acceptance.yaml / specs 增量就绪后执行 openspec archive agent-rbac-open-data-control-enforce-evidence --yes；归档目录完整保留 .openspec.yaml、acceptance.yaml、proposal.md、tasks.md 与 specs/rbac-open-data-control/spec.md。主规格 openspec/specs/rbac-open-data-control/spec.md 为 early-sync 同构（+0 / ~0 / -0，Specs already in sync），未改写。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-002-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例：写入 blocks.summary / changes / verification / risks / followUps、真实存在的 refs，追加 changelog 并把 status 置为 review；id、template、objectType、kind 字段保持不变。"
+      },
+      {
+        "area": "rbac/services/open-data-control.json、scripts/rbac-open-data-acceptance.mjs、test/rbac-open-data-enforce.test.mjs、product-blueprints/agent-rbac.yaml、openspec/specs/rbac-open-data-control/spec.md",
+        "description": "只读核验未改代码：open-data 控制面清单 enforce（9 动作 / 6 角色）、验收脚本与契约测试、蓝图 links.changes（version 58）及主规格均已在基线 fc152f4841 就位；本包不改 RBAC 运行时行为、不手改蓝图故事 status（保持 ready，verified 由 Tide gate/verdict 判定）。architecture-impact 不适用：本包仅归档证据 change 并补全文档，未改变架构。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-open-data-enforce.test.mjs",
+        "result": "tests 3 / suites 0 / pass 3 / fail 0 / cancelled 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service open-data-control",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=9 errors=0 warnings=1（open-data-control [external/enforce] actions=9 roles=6 scan=off；唯一告警为工作树相邻目录缺 fd-open-data-mcp 仓跳过扫描，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-open-data-acceptance.mjs",
+        "result": "OPEN_DATA_ENFORCE_ACCEPTANCE 15/15 passed（退出码 0；本包复跑：临时软链主仓 node_modules 后真起 fd-open-data-mcp 8141 SQLite 57 表 + seed TEST_IND、Facet 3175 schema=open_data_acceptance、rbac-proxy 3210 shadow→enforce；shadow viewer POST 200 verdict=deny 建 shadow-blk、enforce viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且无 enf-blk、operator POST 200 建 enf-ok、无凭证 401、缺 SCOPE_API_TOKEN 上游仍 401 unauthorized、撤销 operator 写策略 403、恢复同 ID 200；结束后隔离 schema 已 drop，8141/3175/3210 端口已释放）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-open-data-control-enforce-evidence",
+        "result": "归档前：agent-rbac-open-data-control-enforce-evidence: 1 scenario declaration(s) valid（退出码 0）；归档后活跃区无该 change 目录，输出 no acceptance.yaml scenarios (ok)（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 58；strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-open-data-control-enforce-evidence --strict",
+        "result": "归档前运行：Change 'agent-rbac-open-data-control-enforce-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-open-data-control-enforce-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs already in sync; no files changed；Change 'agent-rbac-open-data-control-enforce-evidence' archived as '2026-12-29-agent-rbac-open-data-control-enforce-evidence'（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，退出码 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "onboarding check 的 warnings=1 来自工作树相邻目录缺 fd-open-data-mcp 仓导致 scan=off（真实上游在 /Users/chengsishi/finddata/fd-open-data-mcp，验收脚本按默认路径找到并真跑）；在含相邻仓的环境告警会消失。",
+      "真跑验收依赖本机 PostgreSQL 5432（tide/facet 库）与主仓 node_modules；本包以临时软链 /Users/chengsishi/finddata/paas/node_modules 运行后已删除，工作树保持干净。缺任一环境时脚本输出 BLOCKED(needs-environment) 并退出 2，不会伪造通过。",
+      "scripts/test-openspec-archive-hygiene.mjs 在本工作树仍因其他并行工作包的未归档 change（21 个活跃 change 全部任务已勾）报 FAIL，与本 change 无关；本 change 归档后已不在该测试的活跃区列表里。",
+      "故事 us-rbac-open-data-control-enforce 的 status 在蓝图中保持 ready，未手改；verified 结论由 Tide gate/verdict 按场景证据判定。"
+    ],
+    "followUps": [
+      "由 Tide 集成器串行合并后，在 gate/verdict 结算 us-rbac-open-data-control-enforce 的 verified 状态。",
+      "若 open-data 控制面清单角色或路由变化，重跑 node scripts/rbac-onboarding.mjs plan --service open-data-control 并同步更新 rbac/services/open-data-control.json、scripts/rbac-open-data-acceptance.mjs 与 test/rbac-open-data-enforce.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-acceptance-decl",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-open-data-control-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-open-data-control-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-open-data-control-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "open-data-manifest",
+      "path": "../../../../../rbac/services/open-data-control.json"
+    },
+    {
+      "id": "open-data-acceptance-script",
+      "path": "../../../../../scripts/rbac-open-data-acceptance.mjs"
+    },
+    {
+      "id": "open-data-enforce-tests",
+      "path": "../../../../../test/rbac-open-data-enforce.test.mjs"
+    },
+    {
+      "id": "open-data-control-spec",
+      "path": "../../../../../openspec/specs/rbac-open-data-control/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-002 收尾归档（sprint-20261229-070653）：完成 change agent-rbac-open-data-control-enforce-evidence 归档，openspec archive 将目录移入 openspec/changes/archive/2026-12-29-agent-rbac-open-data-control-enforce-evidence（主规格 early-sync 无改写）；复跑契约测试 3/3 pass、onboarding check errors=0、真实上游验收 15/15 passed、蓝图 strict 通过；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
