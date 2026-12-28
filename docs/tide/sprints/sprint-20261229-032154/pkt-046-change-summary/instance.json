@@ -1,0 +1,163 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-046-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change video-creation-quota-honest-evidence 收尾归档：tasks.md 10/10 已勾选，acc-jc-10 / acc-jc-11 两条场景探针与 15 条 video-creation 生成队列/路由单测归档前后复跑全绿；执行 openspec archive video-creation-quota-honest-evidence --yes 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/，主 spec openspec/specs/video-creation-quota-honest-evidence/spec.md 此前已同步落盘，归档器判定 Specs already in sync（Totals: + 0, ~ 0, - 0, → 0）未改动主 spec；归档后 openspec spec validate、蓝图 strict、两条场景探针与 15 条单测复跑均通过，archive-hygiene offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/video-creation-quota-honest-evidence/ → openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/",
+        "description": "执行 openspec archive video-creation-quota-honest-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/video-creation-quota-honest-evidence/spec.md 共 6 个文件整体移入归档目录（git 显示为活跃目录下 6 项删除 + 同名归档目录新增，内容逐字节不变），活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/video-creation-quota-honest-evidence/spec.md（无内容改动）",
+        "description": "主 spec 在 pkt-028 落地时已按 delta 提前同步（早期的 early-sync 形态），openspec archive 识别 delta 为 update 但 `Specs already in sync; no files changed`（Totals: + 0, ~ 0, - 0, → 0），未重写主 spec；比对主 spec 与归档 delta 仅 `## Purpose` + `## Requirements` 与 `## ADDED Requirements` 标题差异，1 条 Requirement 与 3 条 Scenario 正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-046-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、主 spec、生成队列实现/路由/单测、场景脚本与 video-creation 蓝图，status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。本 change 仅做文档与归档收口，未改运行时代码，不产出 architecture-impact 对象。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate video-creation-quota-honest-evidence --type change --strict",
+        "result": "归档前：Change 'video-creation-quota-honest-evidence' is valid，exit 0（不带 --type 时会提示 Ambiguous item matches both a change and a spec，需显式指定 --type change|spec）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive video-creation-quota-honest-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: video-creation-quota-honest-evidence: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'video-creation-quota-honest-evidence' archived as '2026-12-29-video-creation-quota-honest-evidence'.；exit 0（proposal.md 输出非阻断 warning：Why section should not exceed 1000 characters）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate video-creation-quota-honest-evidence --type spec --strict",
+        "result": "归档前后均输出 Specification 'video-creation-quota-honest-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-video-creation-stories.mjs --story us-jc-quota-honest --scenario acc-jc-10",
+        "result": "归档前后各跑一次均 exit 0：pass us-jc-quota-honest.acc-jc-10: 未登录 401 LOGIN_REQUIRED（missing=login/登录态）、车道不可用 422 LANE_UNAVAILABLE（missing=lane/车道）、额度不足 422 INSUFFICIENT_QUOTA（missing=quota/额度，需要 1 剩余 0）：三种拒绝均明说缺什么，任务列表只有已受理的 jc-10-ok，账单只有 1 条 GENERATE",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-video-creation-stories.mjs --story us-jc-quota-honest --scenario acc-jc-11",
+        "result": "归档前后各跑一次均 exit 0：pass us-jc-quota-honest.acc-jc-11: 6 种拒绝形态（未登录/缺 prompt/车道不可用/非法时间/额度不足/重复任务号）对比账单逐字节不变——拒绝前 0 条流水，受理 1 单后始终只有 jc-11-ok 的 1 条 GENERATE（units=1），被拒绝请求均不产生计费记录",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/video-creation-job-queue.test.mjs server/routes/video-creation-pipeline.test.js",
+        "result": "归档前后各跑一次均 tests 15 / pass 15 / fail 0 / skipped 0（含拒绝路径不建任务不扣额度、未登录拒绝、任一拒绝形态不产生计费记录与真实 loopback HTTP 401/422 账单对照），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs video-creation-quota-honest-evidence",
+        "result": "归档前：video-creation-quota-honest-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：video-creation-quota-honest-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/video-creation.yaml",
+        "result": "归档前后均输出 product-blueprints/video-creation.yaml: OK — 10 story(ies), version 9；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 video-creation-quota-honest-evidence；剩余 17 个 offender（agent-rbac-*、sentiment-analysis-*、video-creation-script-structured-evidence 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/video-creation-quota-honest-evidence/spec.md openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/specs/video-creation-quota-honest-evidence/spec.md",
+        "result": "仅 `## Purpose` + `## Requirements` 与 `## ADDED Requirements` 标题差异，1 条 Requirement 与 3 条 Scenario 正文逐字一致；diff exit 1（有差异行，均为预期标题差异）；git diff -- openspec/specs/ 为空（归档器判定已同步、未改主 spec）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-032154/pkt-046-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 17 个 offender）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "归档时 openspec 对 proposal.md 的 Why 段超过 1000 字符给出非阻断 warning，历史文档按原样保留，不影响 spec 同步与校验。",
+      "故事 us-jc-quota-honest 的 status 保持 draft，由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "本包只做归档与文档收口，未改 lib/video-creation-job-queue.js 与 server/routes/video-creation-pipeline.js 运行时代码；两条场景探针依赖脚本内测试 harness，不覆盖真实登录网关与真实 VAAS/剧创生成服务。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/video-creation-quota-honest-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence 留存一致，并确认 scripts/test-video-creation-stories.mjs 的 acc-jc-10/acc-jc-11 探针在落地工作树可用。",
+      "后续改动 lib/video-creation-job-queue.js 的 LOGIN_REQUIRED/LANE_UNAVAILABLE/INSUFFICIENT_QUOTA 拒绝口径或 server/routes/video-creation-pipeline.js 后，重跑两条场景判据与 15 条单测确认口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/specs/video-creation-quota-honest-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/video-creation-quota-honest-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-video-creation-stories.mjs"
+    },
+    {
+      "id": "unit-test-queue",
+      "path": "../../../../../lib/video-creation-job-queue.test.mjs"
+    },
+    {
+      "id": "unit-test-route",
+      "path": "../../../../../server/routes/video-creation-pipeline.test.js"
+    },
+    {
+      "id": "implementation-queue",
+      "path": "../../../../../lib/video-creation-job-queue.js"
+    },
+    {
+      "id": "route",
+      "path": "../../../../../server/routes/video-creation-pipeline.js"
+    },
+    {
+      "id": "video-creation-blueprint",
+      "path": "../../../../../product-blueprints/video-creation.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-046 收尾归档 change video-creation-quota-honest-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-video-creation-quota-honest-evidence（主 spec 已提前同步，归档器判定 Specs already in sync 未改动）；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
