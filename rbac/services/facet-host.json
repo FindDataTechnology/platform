@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：449 条写 + 475 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：449 条写 + 477 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -5281,6 +5281,20 @@
       "path": "/api/securities-trading/paper/limit-orders/summary"
     },
     {
+      "name": "securities-trading-paper-order-history",
+      "title": "GET /api/securities-trading/paper/order-history",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/order-history"
+    },
+    {
+      "name": "securities-trading-paper-order-h-3eb0b2",
+      "title": "GET /api/securities-trading/paper/order-history/{orderId}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/securities-trading/paper/order-history/{orderId}"
+    },
+    {
       "name": "securities-trading-paper-orders",
       "title": "POST /api/securities-trading/paper/orders",
       "kind": "create",
@@ -6877,6 +6891,8 @@
         "securities-trading-paper-limit-o-5d7d5a",
         "securities-trading-paper-limit-o-12d18b",
         "securities-trading-paper-limit-o-79e7e2",
+        "securities-trading-paper-order-history",
+        "securities-trading-paper-order-h-3eb0b2",
         "securities-trading-paper-orders-c1b718",
         "securities-trading-paper-quotes-get",
         "skill-evolution-candidates",
@@ -7729,6 +7745,8 @@
         "securities-trading-paper-limit-o-379531",
         "securities-trading-paper-limit-o-12d18b",
         "securities-trading-paper-limit-o-79e7e2",
+        "securities-trading-paper-order-history",
+        "securities-trading-paper-order-h-3eb0b2",
         "securities-trading-paper-orders",
         "securities-trading-paper-orders-c1b718",
         "securities-trading-paper-quotes-get",
