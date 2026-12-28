@@ -1,0 +1,179 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-rubric-config-evidence 收尾归档：用 openspec archive 把活跃区 13/13 任务已勾选的 complete-but-open change 整体移入 openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/（5 个文件与归档前逐一 sha256 一致），并把规格增量（Purpose 与 4 条 Requirement，含 acc-bench-rubric-1/2 两条场景）合并进主规格 openspec/specs/bench-rubric-config-evidence/spec.md；归档前后复跑 acc-bench-rubric-1/2 场景探针、24 条 bench-rubric-config 单测与声明/蓝图/主规格 strict 校验全绿，故事 us-bench-rubric-config 保持 draft 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-rubric-config-evidence/ → openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/",
+        "description": "收尾归档：执行 openspec archive bench-rubric-config-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/bench-rubric-config-evidence/spec.md 共 5 个文件原样移入归档目录（逐一 sha256 与归档前一致），活跃区不再残留该 complete-but-open change（openspec list 不再列出，archive-hygiene offender 列表命中 0）。"
+      },
+      {
+        "area": "openspec/specs/bench-rubric-config-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 Purpose 与 4 条 Requirement（按域配置按槽位隔离且 prompt_create 只绑定本域；self_heal_pipeline_run 取本域 rubric/prompt/temperature 并返回 run_id/score/n_passed/n_criteria 四字段回执；两域配置不同 rubric_name 时 pipeline_list 批次按域归属不串配置；场景声明与蓝图双侧登记）合并入主规格（totals: added 4, modified 0, removed 0, renamed 0，## ADDED Requirements → ## Requirements）；归档后 openspec validate bench-rubric-config-evidence --strict 输出 Specification 'bench-rubric-config-evidence' is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-073839/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、bench 蓝图、场景探针、相关实现与单测、校验与归档卫生脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-rubric-config --scenario acc-bench-rubric-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-rubric-config.acc-bench-rubric-1: 注解登记 prompt_create/delete/get+self_heal_pipeline_run（updatedAt 2026-11-02）；legal 经 prompt_create 建 legal_drafting_probe_v1 并绑定本域，self_heal_pipeline_run 入参 rubric=contract_sale_v2 temperature=0.2 → run_id=9101 score=4 n_passed=4 n_criteria=5；ontology 配置未被改动，冲突覆盖在发请求前拒绝",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-rubric-config --scenario acc-bench-rubric-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-rubric-config.acc-bench-rubric-2: legal(rubric=contract_sale_v2) 2 条 / ontology(rubric=dataset-entity-declaration) 1 条，批次 rubric_name 均等于各域配置；显式错 rubric 列 mismatched=1，同 rubric 负例 isolation_ok=false；2026-12-28 只读 pipeline_list 6 条仅归 legal、ontology 0 条",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-rubric-config.test.mjs",
+        "result": "归档前 exit 0：tests 24 / pass 24 / fail 0（worktree 无 node_modules，按仓库既有做法临时建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 后运行，验证后已移除软链）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-rubric-config-evidence",
+        "result": "归档前：bench-rubric-config-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 bench-rubric-config-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与归档前 sha256 一致",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-rubric-config-evidence --strict；openspec validate --archived",
+        "result": "归档前：Change 'bench-rubric-config-evidence' is valid（exit 0）；归档后主规格：Specification 'bench-rubric-config-evidence' is valid（exit 0）；openspec validate --archived 输出 ✓ change/2026-12-29-bench-rubric-config-evidence（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-rubric-config-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-bench-rubric-config-evidence，specsUpdated=true，totals added 4 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/bench.yaml: OK — 10 story(ies), version 9；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-bench-rubric-config）",
+        "result": "归档后：us-bench-rubric-config draft changes(1): bench-rubric-config-evidence:未判（故事仍识别该载体 change，status 保持 draft 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后 5 个文件逐一 shasum -a 256 比对；git diff --check",
+        "result": "5 个迁移文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/bench-rubric-config-evidence/spec.md、tasks.md）sha256 与归档前逐一一致；git diff --check exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-rubric-config-evidence",
+        "result": "归档前 exit 0：已在 delta spec 带 Purpose；归档后该脚本只认活跃区 change 目录，输出 ensure-purpose: change directory missing: openspec/changes/bench-rubric-config-evidence（exit 1），属归档后预期（delta spec 已合并进主规格）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（输出中 bench-rubric-config-evidence 命中 0）；该仓库级测试仍因并行工作包负责的 8 个活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender（agent-rbac-host-routes-catalog-evidence、agent-rbac-role-inheritance-evidence、agent-rbac-single-decision-point-evidence、gov-politics-watermark-regression-evidence、investment-research-alert-delivery-log-evidence、investment-research-caliber-diff-evidence、ops-incident-20261228-0052-node-cheap-6-6443、sentiment-analysis-gold-eval-evidence）均属并行工作包的活跃 change，需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档文件 sha256 一致性佐证。",
+      "归档后 scripts/openspec-ensure-purpose.mjs 只认活跃区 change 目录，报 change directory missing（exit 1），属归档后预期；归档前该检查 exit 0（已在 delta spec 带 Purpose）。",
+      "本 worktree 初始无 node_modules；跑 node --test test/bench-rubric-config.test.mjs 时按仓库既有做法临时建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules，验证后已移除软链（24/24 通过），未提交任何依赖变更。",
+      "故事 us-bench-rubric-config 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示「未判」）；本包保持 status=draft，未手改 verified。",
+      "真实线上 prompt_create / self_heal_pipeline_run 写面回执仍待凭据部署后验证；本 change 证据来自真实临时配置 store + 域级客户端 + 脚本化 MCP 传输 + 合成契约样例，proposal 已声明不伪造真实写面回执。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 bench-rubric-config-evidence 证据结算通过后，us-bench-rubric-config 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行收尾包归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。",
+      "凭据部署后在真实知验台 MCP 上复核 prompt_create / self_heal_pipeline_run 写面回执。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/specs/bench-rubric-config-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/bench-rubric-config-evidence/spec.md"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "bench-stories-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "bench-rubric-config-impl",
+      "path": "../../../../../lib/bench-rubric-config.js"
+    },
+    {
+      "id": "bench-rubric-config-store-impl",
+      "path": "../../../../../lib/bench-rubric-config-store.js"
+    },
+    {
+      "id": "bench-pipeline-client-impl",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "rubric-config-test",
+      "path": "../../../../../test/bench-rubric-config.test.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 完成 bench-rubric-config-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-bench-rubric-config-evidence/，主规格 openspec/specs/bench-rubric-config-evidence/spec.md 合并 4 条 Requirement；归档前后复跑 acc-bench-rubric-1/2 场景探针、24 条 bench-rubric-config 单测、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}
