@@ -1,0 +1,7 @@
+# 故事场景证据声明：us-rbac-wire-enforce.A1
+scenarios:
+  - story: us-rbac-wire-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-wire-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service wire
+    expect: "pass"
