@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-rbac-api-projection 补齐故事证据载体：基线已有的双视图投影实现（projectHuman / projectAgent / mcpToolsForPrincipal 与 /api/rbac/views、/api/rbac/mcp-tools）与既有判据（11 条自包含测试 + 真 PostgreSQL 临时 schema / 真 Express loopback 的 A1–A4 探针）已复跑全部通过；新增 change agent-rbac-api-projection-evidence（acceptance.yaml 绑定 A1–A4 + spec 增量）并在蓝图故事登记 links.changes（status 保持 ready）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-api-projection-evidence/acceptance.yaml",
+        "description": "新增故事场景证据声明：以 command-succeeds 把 us-rbac-api-projection 的 A1/A2/A3/A4 绑定到自包含判据命令 `node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs`（不依赖外部数据库/服务）。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-api-projection-evidence/proposal.md, tasks.md, .openspec.yaml, specs/agent-rbac-api-projection/spec.md",
+        "description": "新增故事证据 change：说明实时缺口扫描原因为故事无 links.changes 与承载 change；锁住 A1–A4 口径（能力视图只等于 R×A 且每条带 schema、策略变更双视图与 MCP 清单同步、工具 schema 来自资源动作定义且换 server 形状不变、条件 allow 投影/元数据/无条件 deny 优先/#/rbac 条件录入与标记），并记录本轮真实验证。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-api-projection/spec.md",
+        "description": "同步落盘 agent-rbac-api-projection 规格（Purpose + 5 条 Requirement 及 Scenario），供归档合并与后续回归对照。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "仅登记 us-rbac-api-projection 的 links.changes: [agent-rbac-api-projection-evidence]（status: ready 保持不变，不手改 verified），version 49 → 50 并追加 history v50 记录本次收口。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-131411/pkt-007-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0（投影单测 A1–A6 + 真实 Express loopback 路由 A1–A4 与 #/rbac 源码锚）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "FACET_PG_URI=postgresql://chengsishi@127.0.0.1:5432/postgres node scripts/test-rbac-api-projection.mjs --all",
+        "result": "PASS us-rbac-api-projection A1、A2、A3、A4（真 PostgreSQL 临时 schema，跑完 DROP + 真 Express loopback HTTP）；末行 RBAC_API_PROJECTION pass；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-decision.test.mjs test/rbac-conditions.test.mjs test/rbac-role-inheritance.test.mjs test/rbac-replay.test.mjs test/rbac-mcp-adapter.test.mjs test/rbac-projection.test.mjs test/rbac-api-projection-routes.test.mjs",
+        "result": "tests 35 / pass 35 / fail 0（统一裁决点 / 条件策略 / 岗位收窄继承 / 31 条冻结语料重放 / MCP adapter / 双视图投影回归）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-api-projection-evidence",
+        "result": "agent-rbac-api-projection-evidence: 4 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 50；strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-api-projection-evidence --strict",
+        "result": "Change 'agent-rbac-api-projection-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ... scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"agent-rbac\", limit: 200 })'",
+        "result": "projectionGapHits=0（storyGaps=24 / changeGaps=9，us-rbac-api-projection 已不在候选缺口列表）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白或冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "生产实现（lib/rbac-projection.js、lib/rbac-resource-catalog.js、facet/rbac-routes.js、facet/web/src/RbacView.tsx）在基线 6f31d2aa0c 已具备 A1–A4 能力，本次只补故事证据载体与验收声明，不改运行时行为。",
+      "真 PostgreSQL 探针依赖 FACET_PG_URI：本轮在本地 5432 PostgreSQL 的临时 schema 实跑并清理；未配置该变量的环境会具名报红，不作为无数据库 gate 的硬依赖。",
+      "A4 的 #/rbac 部分由路由测试源码锚 + 既有 scripts/browser-check-rbac-conditions.mjs 在位校验，本轮未重跑浏览器端验收。",
+      "`node scripts/check-product-blueprint.mjs changes --strict` 仍存在 10 处基线既有违规（facet-bench-observation-readface、跨仓 zhiyantai-internal / mobile-cloud-dev 链接），与本次 agent-rbac 改动无关；本 change 无新增违规。"
+    ],
+    "followUps": [
+      "由 Tide 集成门禁与故事裁决按本 change 的 acceptance.yaml 与实测证据结算 us-rbac-api-projection（status 保持 ready，不手改 verified）。",
+      "归档时把 specs/agent-rbac-api-projection/spec.md 合并进 openspec/specs/agent-rbac-api-projection/spec.md（已同步落盘）。",
+      "如需浏览器级 A4 证据，可在带 facet 实例的环境重跑 scripts/browser-check-rbac-conditions.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-projection",
+      "path": "../../../../../lib/rbac-projection.js"
+    },
+    {
+      "id": "rbac-resource-catalog",
+      "path": "../../../../../lib/rbac-resource-catalog.js"
+    },
+    {
+      "id": "rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "rbac-view",
+      "path": "../../../../../facet/web/src/RbacView.tsx"
+    },
+    {
+      "id": "projection-unit-test",
+      "path": "../../../../../test/rbac-projection.test.mjs"
+    },
+    {
+      "id": "projection-routes-test",
+      "path": "../../../../../test/rbac-api-projection-routes.test.mjs"
+    },
+    {
+      "id": "projection-acceptance-probe",
+      "path": "../../../../../scripts/test-rbac-api-projection.mjs"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-api-projection-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-api-projection-evidence/proposal.md"
+    },
+    {
+      "id": "projection-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-api-projection/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-007 补全故事 us-rbac-api-projection：新增 change agent-rbac-api-projection-evidence（acceptance.yaml 绑定 A1–A4 + spec 增量）、蓝图登记 links.changes（version 50 / history v50，status 保持 ready）；复跑自包含判据 11/11 与真 PostgreSQL + HTTP 探针 A1–A4 全 PASS，缺口扫描不再命中该故事；instance 状态置为 review"
+    }
+  ]
+}
