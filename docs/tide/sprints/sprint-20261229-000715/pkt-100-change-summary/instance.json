@@ -1,0 +1,132 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-100-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补 us-wx-sla-readout 的 story-evidence 载体 wanxing-sla-readout-evidence：以真跑探针验证 fd-wanxing Runtime Plane 与公开目录面的 SLA 公开读数——运行中的服务目录页显示近 24h 成功率、延迟百分位与统计窗口（窗口可调且随小时数移动、窗口外调用不计入），刚上架无调用服务返回 null 并显示「暂无数据」，不编造 100%/0ms。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-sla-readout-probe.mjs",
+        "description": "新增真跑探针：直接加载兄弟仓 fd-wanxing 的 fleet-observer 实现（真实 Express 应用 + SQLite 账本 + 回环 HTTP 上游，确定性延迟时钟）与 wanxing-facade 公开目录路由，不触网、不读本机凭据。acc-wx-sla-1：审核上架带 sla_target=0.99 的服务 → 经稳定入口 3 笔调用（20/30/60ms：2 ok + 1 failed）+ 1 笔 401 rejected（不触达上游）→ 公开目录列表/详情 sla_window 与默认 /sla 一致：24h 窗口 calls=3/ok=2/failed=1/availability=0.6667、latency P50=30/P95=60/max=60ms（nearest-rank，与轨迹 duration_ms 一致）、window_start=tNow-24h/window_end=tNow、target=0.99；显式 1h 窗口起点移动且只计窗口内 2 笔（availability=0.5），3h 回到 3 笔，168h 可用，非法窗口 400 INVALID_QUERY；workload 视图同读数；目录页 CatalogView.jsx 渲染 sla_window/availability/p50_ms/p95_ms/window_hours/「暂无数据」。acc-wx-sla-2：刚上架零调用服务公开目录列表/详情、workload 视图与 /sla（24h/1h/168h）均 calls=0、availability=null、latency_ms 全 null、target=null，401 被拒调用后读数仍 null。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增 us-wx-sla-readout.acc-wx-sla-1 / acc-wx-sla-2 场景判据：resolveFdWanxingRoot 支持 feature=sla-readout 校验检出确含 function slaFor(/latency_ms/workloads/:id/sla 路由；runSlaReadoutScenario 复用兄弟仓 fd-wanxing 检出定位（FD_WANXING_ROOT 覆盖、扫描主仓与 git worktree list 检出，无可运行检出时临时检出钉住提交 d88d9f9 复用 node_modules 并在退出时清理）；缺实现/依赖或断言失败具名报红（不 skip）。"
+      },
+      {
+        "area": "openspec/changes/wanxing-sla-readout-evidence/{.openspec.yaml,acceptance.yaml,proposal.md,tasks.yaml,specs/wanxing-sla-readout-evidence/spec.md}",
+        "description": "新增故事证据载体 change：声明 2 条 dotted 场景 us-wx-sla-readout.acc-wx-sla-1 / acc-wx-sla-2（command-succeeds 指向测试脚本，expect=pass），登记 Why/What/判据口径/Non-goals 与规格增量；本轮回基于当前 main 重建，不触碰 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 等上轮 land 冲突文件。"
+      },
+      {
+        "area": "product-blueprints/wanxing.yaml",
+        "description": "version 31→32（updated 2026-12-29）：为 us-wx-sla-readout 登记 links.changes: [wanxing-sla-readout-evidence]，追加 history v32；故事正文、status=ready 与 acceptance 文本不变（不手改 verified）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-sla-readout --scenario acc-wx-sla-1",
+        "result": "pass us-wx-sla-readout.acc-wx-sla-1: ok acc-wx-sla-1 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229): 服务 wx-sla-1 经稳定入口 3 笔（2 ok + 1 failed，20/30/60ms）+ 1 拒绝(401)；目录列表/详情 sla_window 与默认 SLA 接口一致：24h 窗口 calls=3/ok=2/failed=1/availability=0.6667 P50=30/P95=60/max=60ms（window_start=1800220800110、window_end=1800307200110、target=0.99）；显式 1h 窗口起点移动且只计窗口内 calls=2/ok=1/failed=1/availability=0.5，3h 窗口回到 calls=3/availability=0.6667，168h 可用，非法窗口 400 INVALID_QUERY；目录页渲染成功率/延迟/窗口与「暂无数据」分支存在，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-sla-readout --scenario acc-wx-sla-2",
+        "result": "pass us-wx-sla-readout.acc-wx-sla-2: ok acc-wx-sla-2 (fd-wanxing=/Users/chengsishi/finddata/fd-wanxing-wt-managed-health-20261229): 刚上架无调用服务 wx-sla-2：公开目录列表/详情与 SLA 接口（24h/1h/168h）均 calls=0、availability=null、latency_ms={samples:0,p50_ms:null,p95_ms:null,max_ms:null}（不编造 100%/0ms）；401 被拒调用未触达上游且读数仍为 null；目录页「暂无数据」渲染分支存在，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-sla-readout-evidence",
+        "result": "wanxing-sla-readout-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "product-blueprints/wanxing.yaml: OK — 62 story(ies), version 32；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-sla-readout-evidence --strict",
+        "result": "Change 'wanxing-sla-readout-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "tests 13 / pass 13 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "HOME=/tmp/emptyhome FD_WANXING_ROOT=/tmp/emptyhome node scripts/test-wanxing-runtime-stories.mjs --story us-wx-sla-readout --scenario acc-wx-sla-1",
+        "result": "预期失败路径：输出 fail us-wx-sla-readout.acc-wx-sla-1: 找不到可运行的 fd-wanxing Runtime Plane 实现（可用 FD_WANXING_ROOT 指定）…，exit 1（具名报红，不 skip）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针依赖本机存在含 fd-wanxing Runtime Plane SLA 实现（services/fleet-observer/observer.js、workload-plane.js、store.js 与 wanxing-web/src/views/CatalogView.jsx）与已安装 node_modules（express/better-sqlite3）的检出；环境缺失时场景具名报红（不 skip、不静态放绿）。本次真跑命中工作树检出 fd-wanxing-wt-managed-health-20261229；测试脚本也可在临时目录检出钉住提交 d88d9f9 复用主仓 node_modules。",
+      "真实 SLA 聚合与目录渲染由兄弟仓 fd-wanxing 实现（本仓不重复实现）；探针在 127.0.0.1 起真实 observer/facade/回环上游与临时 SQLite 数据根验证，不执行生产写入、不读取本机生产凭据。",
+      "目录页「暂无数据」断言基于 CatalogView.jsx 源码含渲染分支与接口返回 null 的双侧核对，非浏览器端到端渲染；蓝图 story status 仍为 ready，由 Tide 证据链结算 verified（不手改）。"
+    ],
+    "followUps": [
+      "由 Tide 证据链按 acceptance.yaml 与真跑判据结算 us-wx-sla-readout 的 verified（不手改蓝图 status）。",
+      "fd-wanxing 的 SLA 聚合或目录页实现变更后，复跑两条场景命令确认探针仍绿。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-wanxing",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    },
+    {
+      "id": "sla-readout-probe",
+      "path": "../../../../../scripts/wanxing-sla-readout-probe.mjs"
+    },
+    {
+      "id": "runtime-stories-test",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/wanxing-sla-readout-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/wanxing-sla-readout-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/wanxing-sla-readout-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/wanxing-sla-readout-evidence/specs/wanxing-sla-readout-evidence/spec.md"
+    },
+    {
+      "id": "change-openspec",
+      "path": "../../../../../openspec/changes/wanxing-sla-readout-evidence/.openspec.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-100 补全 us-wx-sla-readout 故事证据：基于当前 main 重建 wanxing-sla-readout-evidence（真跑 SLA 探针 + 测试场景 + acceptance 声明 + 蓝图 links/history v32），两条验收场景真跑与校验通过"
+    }
+  ]
+}
