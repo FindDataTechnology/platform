@@ -6,8 +6,8 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 7
-updated: '2026-12-16'
+version: 8
+updated: '2026-12-28'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
 problem: 批量情感评分往往只给一个分数，不给来源与上下文，复核某条判断时无从下手 （web/public/domains.json:644-645）。本域今天已登记两个面：MCP 网关 fd-sentiment （market-catalog.json:264-273；faces
@@ -334,6 +334,9 @@ user_stories:
   - r-eval
   domains:
   - serious-social
+  links:
+    changes:
+    - sentiment-analysis-score-confidence-evidence
   acceptance:
   - id: acc-ss-conf-1
     given: 一次批量评分（list_scores 返回 text/score/source/batch_id，solves[0] 2026-11-30 实测）
@@ -377,6 +380,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 8
+  date: '2026-12-28'
+  note: us-ss-score-confidence 挂 sentiment-analysis-score-confidence-evidence（story-evidence 收口）：2 条场景判据（批量评分逐条带 confidence 读数且 list_scores 按 confidence_below 严格小于阈值过滤低置信子集、条数与全量过滤一致；低置信子集提交人工复核结论进入纠错队列、原评分不被改写）；status 保持 draft。
 - version: 7
   date: '2026-12-17'
   note: 四条 ready 故事挂 sentiment-analysis-story-evidence（双侧登记）；8 条场景判据全部通过。
