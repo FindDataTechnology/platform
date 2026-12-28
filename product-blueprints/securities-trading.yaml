@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -215,6 +215,8 @@ user_stories:
     status: draft
     roles: [r-quant-dev]
     domains: [securities-trading]
+    links:
+      changes: [securities-portfolio-breakdown-evidence]
     acceptance:
       - id: acc-sec-bd-1
         given: 模拟账户有跨标的、跨策略的成交记录
@@ -328,6 +330,19 @@ user_stories:
 
 
 history:
+  - version: 12
+    date: 2026-12-29
+    note: >-
+      us-sec-portfolio-breakdown 挂 securities-portfolio-breakdown-evidence：2 条场景判据
+      （acc-sec-bd-1 模拟账户 pt-bd 跨 2 标的×3 策略 5 笔带 strategy 成交 → 4 个 (symbol×strategy)
+      格；by_symbol/007355、600519 与 by_strategy/mean-revert、trend、value 两轴分组市值合计
+      3900、盈亏合计 1206.42 均等于 account.market_value/total_pnl；现金 97306.42 + 市值 3900 =
+      权益 101206.42，权益−期初 100000=1206.42，reconciliation.ok=true，篡改策略组市值被
+      STRATEGY_GROUP_MISMATCH 拒绝；acc-sec-bd-2 展开格 600519::trend 证据 → 2 笔成交 bd-1/bd-4
+      （卖出成本扣除 400、已实现 120）、取价口径 researcher_mark 15 @ 2026-12-28T08:00:00Z、
+      五步算式给出市值 900/未实现 300/pnl 412.92，无 provider 账户回退 last_fill_price 13 @
+      2026-12-23T01:00:00Z order:bd-4，未知格/未知账户 404 具名）；status 保持 draft（仓内账本 +
+      注入模拟标记价证据，不手改 verified）。
   - version: 11
     date: 2026-12-29
     note: >-
