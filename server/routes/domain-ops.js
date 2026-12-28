@@ -36,17 +36,29 @@ function isoNow(now) {
   return new Date(nowMs(now)).toISOString();
 }
 
-function ageDays(ts, now) {
+function toMs(ts) {
   if (ts == null) return null;
-  const ms = typeof ts === "number" ? ts : Date.parse(String(ts));
-  if (!Number.isFinite(ms)) return null;
+  if (typeof ts === "number") return Number.isFinite(ts) ? ts : null;
+  const s = String(ts).trim();
+  // PostgreSQL bigint 经 pg 驱动返回字符串（如 max(at_ms)::bigint）；纯数字串按
+  // epoch 毫秒解析，不能交给 Date.parse（会得到 NaN → 误报「暂无事件」）。
+  if (/^\d+(?:\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  const d = Date.parse(s);
+  return Number.isFinite(d) ? d : null;
+}
+
+function ageDays(ts, now) {
+  const ms = toMs(ts);
+  if (ms == null) return null;
   return Math.max(0, Math.round(((nowMs(now) - ms) / DAY_MS) * 10) / 10);
 }
 
 function fmtDate(ts) {
-  if (ts == null) return null;
-  const ms = typeof ts === "number" ? ts : Date.parse(String(ts));
-  if (!Number.isFinite(ms)) return null;
+  const ms = toMs(ts);
+  if (ms == null) return null;
   return new Date(ms).toISOString().slice(0, 10);
 }
 
@@ -492,7 +504,7 @@ export function registerDomainOpsRoutes(app, ctx = {}) {
   app.get("/api/solution/wanxing/ops", wrap(async (_req, res) => {
     const base = String(process.env.WANXING_FACADE_URL || "https://wanxing.finddatatech.cloud").replace(/\/+$/, "");
     const { out, ms } = await timed(async () => {
-      const r = await fetchWithTimeout(`${base}/api/wanxing/v1/ops/overview`, { method: "GET" }, { timeoutMs: 15_000, env: process.env, fetchImpl });
+      const r = await fetchWithTimeout(`${base}/api/wanxing/v1/ops/overview`, { method: "GET" }, { timeoutMs: 30_000, env: process.env, fetchImpl });
       if (!r.ok) throw new Error(`wanxing overview ${r.status}`);
       const body = await r.json();
       if (body?.schema !== "wanxing.ops-overview/v1") throw new Error("wanxing overview schema mismatch");
