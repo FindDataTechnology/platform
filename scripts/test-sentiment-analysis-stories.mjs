@@ -27,6 +27,7 @@ const sentimentCapabilityTexts = () => ["web/public/domains.json", "facet/web/pu
   if (!cap) fail(`${rel} 缺 sentiment 能力条目`);
   return { rel, text: `${cap.description ?? ""}\n${cap.description_en ?? ""}` };
 });
+const sentToolBrief = (name) => (((load("market-annotations.json").entries ?? {})["fd-sentiment"]?.annotation?.tools ?? {})[name]?.canonical?.brief) ?? "";
 
 // 批量失败隔离的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
 // 这里只定位兄弟仓与可跑 fastmcp 的 Python，再由 Python 探针驱动真实 score_batch /
@@ -260,6 +261,31 @@ function driftProbe(scenario) {
   return parsed.detail;
 }
 
+// 错分纠错反馈的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 通过真实 MCP 工具面跑 score_document / submit_correction / list_corrections /
+// review_correction / get_score。
+function correctionProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-correction-feedback-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行纠错反馈探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`纠错反馈探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`纠错反馈探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -382,6 +408,21 @@ const CHECKS = {
   },
   "us-ss-score-confidence.acc-ss-conf-1": () => confidenceProbe("acc-ss-conf-1"),
   "us-ss-score-confidence.acc-ss-conf-2": () => confidenceProbe("acc-ss-conf-2"),
+  "us-ss-correction-feedback.acc-ss-corr-1": () => {
+    const brief = sentToolBrief("submit_correction");
+    if (!brief) fail("market-annotations 未登记 submit_correction 注解");
+    if (!/review queue/.test(brief)) fail("market-annotations submit_correction 未声明进入复核队列");
+    if (!/score_record_modified=false/.test(brief)) fail("market-annotations 未声明 score_record_modified=false（原评分不被改写的可判对象不在）");
+    return correctionProbe("acc-ss-corr-1");
+  },
+  "us-ss-correction-feedback.acc-ss-corr-2": () => {
+    const listBrief = sentToolBrief("list_corrections");
+    if (!/correction review queue/.test(listBrief)) fail("market-annotations 未登记 list_corrections 纠错复核队列注解");
+    if (!/resolution_note/.test(listBrief)) fail("market-annotations 未声明纠错处理状态 resolution_note");
+    if (!sentToolBrief("review_correction")) fail("market-annotations 未登记 review_correction 注解");
+    if (!/corrections \/ correction_count/.test(sentToolBrief("get_score"))) fail("market-annotations get_score 未声明带回关联纠错与处理状态");
+    return correctionProbe("acc-ss-corr-2");
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
