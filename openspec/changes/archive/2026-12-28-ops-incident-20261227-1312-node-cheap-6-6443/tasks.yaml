@@ -7,6 +7,6 @@ tasks:
     acceptance:
       - id: operator-evidence
         kind: file-contains
-        target: notes/op-20261227-1312.md
+        target: openspec/changes/ops-incident-20261227-1312-node-cheap-6-6443/notes/op-20261227-1312.md
         expect: "恢复"
     cls: codeable
