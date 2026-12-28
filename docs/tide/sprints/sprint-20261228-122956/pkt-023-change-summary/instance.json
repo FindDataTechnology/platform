@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-zhengxin-enforce 基于当前 main 基线（4d8007f266 + 本 sprint 集成分支增量）重新完成：补齐政心 fd-zhengxin 个人层状态写接口 enforce 的真跑验收脚本、契约测试与 onboarding 复跑说明，真起 fd-zhengxin 8106（FastAPI + 临时 personal.db + 业务 Bearer token1=user_a）+ Facet 3182 + rbac-proxy 3197，在 tide 库隔离 schema zhengxin_acceptance 落库团队授权与 viewer 9 / operator 19 / admin 20 共 48 条核心角色策略并走 shadow → enforce，实测 ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed（读 200 allow、未授权写 403 且偏好不变、授权写 200 且偏好真实落库、无 RBAC 凭证 401、撤销即拒恢复即放行）；全程仅新增验收脚本/契约测试并补一行文档，未触碰上次落地 main 冲突的 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js。",
+    "changes": [
+      {
+        "area": "scripts/rbac-zhengxin-acceptance.mjs（新增）",
+        "description": "新增政心个人层状态写接口 enforce 真跑验收脚本：默认端口 8106/3182/3197；先在 tide 库隔离 schema zhengxin_acceptance 落团队授权 zhengxin-acceptance 与 viewer/operator/admin 48 条核心策略（岗位声明带 teamId，满足岗位 ⊆ 团队保存期校验），以 shadow 档验证 viewer GET /api/v1/me 200 allow、viewer PUT /api/v1/judgment/prefs 200 转发且 x-rbac-verdict=deny / x-rbac-mode=shadow 并真实写入 statistical=false、operator PUT 200 allow 并写入 personal=false；再切 enforce 验证 viewer GET 200 allow、viewer PUT 403 RBAC_DENIED 且再查 means=true 不变、operator PUT 200 且 personal=true 落库、无 RBAC 凭证 401（reasonCode=RBAC_IDENTITY_REQUIRED）、撤销 zhengxin-viewer-get-api-v1-me 后 403 与重新 POST 同 ID 后 200 allow、RBAC 放行但缺业务 Bearer 上游仍 401（两层鉴权正交）；结束清理子进程并 DROP 隔离 schema，缺真实上游或 node_modules 时以 BLOCKED(needs-environment) 退出 2，不伪造通过。"
+      },
+      {
+        "area": "test/rbac-zhengxin-enforce.test.mjs（新增）",
+        "description": "新增契约测试 4 项：锁定 zhengxin 清单 mode/rollout.stage=enforce、identity.require=true、audience=zhengxin、guard.unmatched=deny、20 动作与角色隔离（viewer 9 不含 put-api-v1-judgment-prefs，operator 19 含读写，admin 为 *，业务角色 researcher 17 / card_editor 10 / card_reviewer 11 保留）；锁定 plan 生成的 48 条 viewer/operator/admin 核心策略模板可 validatePolicy 落库且 viewer 不生成偏好写策略；锁定验收脚本端口常量、13 项检查与 shadow→enforce / 业务 Bearer 正交 / 隔离 schema 等实证串；A3 校验 onboarding check 全绿、zhengxin scan 20/20、清单 >= 20 份且 enforce 覆盖 >= 8 个并含 zhengxin。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（6.7 政心节）",
+        "description": "在政心 fd-zhengxin 试点记录末尾补充 2026-12-28 独立最小环境复跑说明：node scripts/rbac-zhengxin-acceptance.mjs（隔离 schema、48 条核心策略、13/13 输出与覆盖场景）及契约测试 node --test test/rbac-zhengxin-enforce.test.mjs。"
+      },
+      {
+        "area": "rbac/services/zhengxin.json（基线已满足，本次未改）",
+        "description": "复核确认当前基线清单已为 mode=enforce、rollout.stage=enforce、identity.require=true、20 动作 / 6 角色（viewer 9 / operator 19 / admin 20 / researcher 17 / card_editor 10 / card_reviewer 11），故事实现面无需重复修改，避免与最新 main 冲突。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-zhengxin-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8106 (fd_zhengxin_api.main:app) / READY facet http://127.0.0.1:3182 / READY rbac-proxy http://127.0.0.1:3197 mode=shadow → enforce；ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed（shadow viewer GET me 200 allow user_id=user_a；shadow viewer PUT prefs 200 verdict=deny mode=shadow statistical=false；shadow operator PUT 200 allow personal=false；enforce active-core=48/48；enforce viewer GET me 200 allow；enforce viewer PUT prefs 403 RBAC_DENIED；被拒后再查 means=true statistical=false；enforce operator PUT 200 allow personal=true；再查 personal=true means=true；无 RBAC 凭证 401 RBAC_IDENTITY_REQUIRED；撤销读策略 403；恢复同 ID 200 allow；RBAC 放行但缺业务 Bearer 上游 401 missing bearer token），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-zhengxin-enforce.test.mjs test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs",
+        "result": "tests 17 / pass 17 / fail 0（zhengxin 契约 4 项 + manifest/gate 13 项全绿，约 0.7s），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata --service zhengxin",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=20 errors=0 warnings=0；zhengxin [external/enforce] actions=20 roles=6 scan=20/20 routes，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2177 errors=0 warnings=1（唯一 warning 为本机缺 zhiyantai-internal 扫描仓；zhengxin 行 errors=0 warnings=0 scan=20/20；当前 22 份清单全部 enforce 且含 zhengxin，满足蓝图 A3「services>=20 / actions>=1016 / errors=0 / enforce>=8 含 zhengxin」），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-zhengxin-acceptance.mjs test/rbac-zhengxin-enforce.test.mjs",
+        "result": "Checked 2 files in 102ms. No fixes applied.（0 警告 0 错误），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无空白错误/冲突标记，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收脚本依赖本机 /Users/chengsishi/finddata/fd-zhengxin 真实上游（含 .venv/bin/uvicorn）与 PostgreSQL（tide/facet 库）；缺任一环境会输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。本次已在本机真跑 13/13 通过。",
+      "实证覆盖 /api/v1/me 读与 /api/v1/judgment/prefs 读写在 shadow/enforce 两档的行为及业务 Bearer 正交；清单其余 18 个动作按同一角色模板落策略，未逐条发起请求。",
+      "原蓝图 A3 写的是 20 份清单 / 1016 动作 / warnings=0；当前基线已合入更多服务清单，实际为 22 份 / 2177 动作，唯一 warning 是本机缺 zhiyantai-internal 扫描仓（环境性，非清单缺陷）；契约测试以 >= 基线口径断言且 zhengxin 行 0 错 0 警。",
+      "工作树内 node_modules 为指向共享依赖 /Users/chengsishi/finddata/paas-tide/node_modules 的软链（.gitignore 已忽略，不入库），仅用于运行验收脚本与 biome。"
+    ],
+    "followUps": [
+      "后续 zhengxin 清单或 rbac-proxy 策略语义变更后，复用 node scripts/rbac-zhengxin-acceptance.mjs 复跑 A1/A2 场景。",
+      "若后续需要覆盖其余 18 个动作，可按同一脚本模式扩展对 /api/v1/cards、/api/v1/loops 等路由的冒烟。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "zhengxin-manifest",
+      "path": "../../../../../rbac/services/zhengxin.json"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-zhengxin-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-zhengxin-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-proxy",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-023 基于当前 main 4d8007f266 重做：补齐政心 fd-zhengxin 个人层状态写接口 enforce 的真跑验收脚本、契约测试与 onboarding 复跑说明，真跑 ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed，补全 blocks/refs 并将 status 置 review"
+    }
+  ]
+}
