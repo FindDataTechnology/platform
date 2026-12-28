@@ -2056,7 +2056,11 @@ app.post(INPUT_REQUEST_MCP_PATH, (req, res) => {
 // allowlist, appends one counter row, and reads nothing back. No body parser
 // here — the request is piped through unchanged so the cell parses once.
 const MARKETING_COLLECT_PATH = MARKETING_COLLECT_DOOR_PATH;
-app.all(MARKETING_COLLECT_PATH, (req, res) => {
+// 公开咨询台（marketing us-mkt-inquiry-handoff）：落地页访客提交咨询、凭受理编号
+// 查状态同样没有会话，与采集门共用同一 machine-owned cell 转发。只放
+// /api/marketing/public/ 两条公开路由；运营队列与状态回写（/api/marketing/inquiries/*）
+// 仍留在会话闸后面。
+const forwardMarketingPublic = (req, res) => {
   // 判定在 gateway/marketing-collect-door.js（纯函数，有单测钉住三条规则）。
   // 2026-11-19 教训：第一版在这行读了 cell.email，而 registry.status() 的
   // 投影字段叫 user —— 静默传 undefined 进 forwardedHeaders，每个请求 500。
@@ -2066,14 +2070,17 @@ app.all(MARKETING_COLLECT_PATH, (req, res) => {
   });
   if (!decision.ok) {
     // 无可用 cell：如实报未采集，不假装收下（读数侧据此区分「未采集」与「零转化」）
-    return res.status(decision.status).json({ accepted: false, reason: decision.reason });
+    return res.status(decision.status).json({ accepted: false, ok: false, reason: decision.reason });
   }
   proxyHttp(req, res, {
     host: "127.0.0.1",
     port: decision.cell.port,
     headers: forwardedHeaders(req, { email: decision.cell.user, groups: [] }, credentialForEmail(decision.cell.user)),
   });
-});
+};
+app.all(MARKETING_COLLECT_PATH, forwardMarketingPublic);
+app.all("/api/marketing/public/inquiries", forwardMarketingPublic);
+app.all("/api/marketing/public/inquiries/:receiptNo", forwardMarketingPublic);
 
 // ── Public read-only knowledge publication (openspec: knowledge-publication) ─
 // Anonymous by construction: answered here, before the cell-proxy catch-all,

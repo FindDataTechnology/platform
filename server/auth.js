@@ -113,6 +113,13 @@ export const AUTH_EXEMPT_PREFIXES = [
   // set — and it writes one counter row, never reads anything back. The
   // READ side (/api/marketing/events/summary) is deliberately NOT exempt.
   "/api/marketing/collect",
+  // Marketing public inquiry desk (us-mkt-inquiry-handoff): a visitor on the
+  // landing page submits an inquiry and checks its status by receipt number —
+  // no session. The route is its own gate — origin allowlist + strict field
+  // validation on submit; status lookup requires the unguessable receipt
+  // number. The ops queue/status routes (/api/marketing/inquiries/*) are
+  // deliberately NOT exempt.
+  "/api/marketing/public/",
 ];
 
 export function normalizeAuthPath(value, fallback) {
