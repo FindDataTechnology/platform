@@ -57,6 +57,9 @@ import {
 // 战役可回查（marketing us-mkt-campaign-review）：战役 / 线索 / 归属台账三张表
 // 的 DDL 单一来源在 lib/marketing-campaign-review.js（与 PG 基线同形）。
 import { MARKETING_CAMPAIGN_REVIEW_STATEMENTS } from "./lib/marketing-campaign-review.js";
+// 访客咨询进对接队列（marketing us-mkt-inquiry-handoff）：咨询与状态流转台账两张表
+// 的 DDL 单一来源在 lib/marketing-inquiry-handoff.js（与 PG 基线同形）。
+import { MARKETING_INQUIRY_STATEMENTS } from "./lib/marketing-inquiry-handoff.js";
 
 const MIGRATIONS = [
   {
@@ -2173,6 +2176,14 @@ const MIGRATIONS = [
     //                                 原始关联记录不丢失。
     version: 161,
     statements: [...MARKETING_CAMPAIGN_REVIEW_STATEMENTS],
+  },
+  {
+    // marketing us-mkt-inquiry-handoff：访客咨询从落地页客服台进队列，不落空。
+    //   marketing_inquiries      咨询本体（receipt_no 为不可枚举受理编号；
+    //                            状态闭集 new / contacted / converted_to_lead）
+    //   marketing_inquiry_events 状态流转台账：只增不删，每次回写追加一行。
+    version: 162,
+    statements: [...MARKETING_INQUIRY_STATEMENTS],
   },
 ];
 

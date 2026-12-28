@@ -24,7 +24,7 @@ import { getDb } from "../../db.js";
 export const EVENT_NAMES = Object.freeze(["page_view", "cta_click", "booking_converted"]);
 
 /** 承接面允许的 origin（同源校验）。可用 env 追加，不硬编码单点。 */
-function allowedOrigins() {
+export function allowedOrigins() {
   const base = [
     "https://marketing.finddatatech.cloud",
     "https://www.finddatatech.cloud",
