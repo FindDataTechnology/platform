@@ -44,7 +44,17 @@ import {
   listWorkOrders,
   recordRun,
 } from "../lib/bench-ops-client.js";
-import { listPipelineBatches } from "../lib/bench-pipeline-client.js";
+import { listPipelineBatches, summarizePipelineDomains } from "../lib/bench-pipeline-client.js";
+import {
+  listQuarantineStates,
+  quarantineStatusOf,
+} from "../lib/bench-batch-quarantine.js";
+import {
+  markBatchQuarantinedInStore,
+  readQuarantineLedger,
+  resolveQuarantineLedgerPath,
+  revokeBatchQuarantineInStore,
+} from "../lib/bench-quarantine-store.js";
 
 // The stdio channel IS the protocol: stdout carries JSON-RPC and nothing else.
 console.log = (...args) => console.error(...args);
@@ -281,6 +291,121 @@ const TOOLS = [
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "bench_batch_quarantine",
+    description:
+      "Mark one evaluation batch as an outlier and quarantine it with a mandatory " +
+      "reason (e.g. wrong rubric or wrong sample set). The quarantine is appended to " +
+      "the persistent append-only ledger (BENCH_QUARANTINE_LEDGER, default " +
+      "~/.facet/bench-batch-quarantine.json); bench_domain_summary automatically " +
+      "excludes the batch from that domain's numbers and annotates the reason. The " +
+      "batch itself and its reason stay queryable via bench_batch_quarantine_list. " +
+      "Refuses a missing reason and refuses re-marking an already-quarantined batch " +
+      "(revoke first).",
+    inputSchema: {
+      type: "object",
+      required: ["batch_id", "reason"],
+      properties: {
+        batch_id: {
+          type: ["integer", "string"],
+          description: "The batch id from bench_batch_list / pipeline_list.",
+        },
+        reason: {
+          type: "string",
+          description: "Why this batch is quarantined (required, non-empty).",
+        },
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description: "Optional domain tag for the audit event.",
+        },
+        actor: {
+          type: "string",
+          description: "Who marked the quarantine (optional).",
+        },
+        at: {
+          type: "string",
+          description: "Optional ISO timestamp; omitted when the caller does not supply one.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_batch_quarantine_revoke",
+    description:
+      "Review a previously quarantined batch and revoke its quarantine. A non-empty " +
+      "review reason is mandatory — revocation is never silent. The revocation is " +
+      "appended to the ledger (the original quarantine event is kept) and the " +
+      "domain summary restores the batch into its numbers while still annotating " +
+      "both the original quarantine reason and the revocation record. Refuses a " +
+      "batch that is not currently quarantined.",
+    inputSchema: {
+      type: "object",
+      required: ["batch_id", "reason"],
+      properties: {
+        batch_id: {
+          type: ["integer", "string"],
+          description: "The quarantined batch id to reinstate.",
+        },
+        reason: {
+          type: "string",
+          description: "Review reason for revoking the quarantine (required, non-empty).",
+        },
+        actor: {
+          type: "string",
+          description: "Who reviewed/revoked (optional).",
+        },
+        at: {
+          type: "string",
+          description: "Optional ISO timestamp of the review.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_batch_quarantine_list",
+    description:
+      "Read the quarantine ledger: active quarantines and reinstated batches with " +
+      "their reasons, timestamps and full append-only event history (batch itself " +
+      "plus quarantine reason stay queryable). Optional batch_id narrows to one batch. " +
+      "Read-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        batch_id: {
+          type: ["integer", "string"],
+          description: "Optional: return only this batch's quarantine history/state.",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_domain_summary",
+    description:
+      "Per-domain evaluation summary (legal / gov / ontology) from pipeline_list: " +
+      "batch_count, n_passed, n_criteria, pass_rate, score, max_score, score_rate, " +
+      "mean_score_ratio, computed ONLY over non-quarantined batches. Quarantined " +
+      "batches are automatically excluded and annotated (excluded_count, " +
+      "quarantined[].reason, note); batches whose quarantine was revoked by review " +
+      "are included again and annotated in reinstated[]. The full quarantine event " +
+      "ledger stays visible under `quarantine`. Read-only: fetches pipeline_list, " +
+      "reads the local ledger, writes nothing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "integer",
+          description: "Max batches requested from pipeline_list (default 20).",
+        },
+        default_domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description:
+            "Explicit attribution for rows that carry no domain field (never overrides a row domain).",
+        },
+      },
+    },
+  },
+  {
     name: "bench_batch_compare",
     description:
       "Compare two evaluation batches (verdict runs) in this domain: their rubric " +
@@ -463,6 +588,126 @@ export async function toolBatchCompare(args = {}, opts = {}) {
   }
 }
 
+/** MCP handler for `bench_batch_quarantine` — mark a batch quarantined with reason. */
+export async function toolBatchQuarantine(args = {}, opts = {}) {
+  try {
+    const out = markBatchQuarantinedInStore(
+      {
+        batchId: args.batch_id ?? args.batchId,
+        reason: args.reason,
+        domain: args.domain,
+        actor: args.actor,
+        at: args.at,
+      },
+      { path: opts.ledgerPath, env: opts.env },
+    );
+    return okOut({
+      result: "已隔离",
+      batch_id: out.status.batch_id,
+      domain: out.status.domain,
+      reason: out.status.quarantine_reason,
+      quarantined_at: out.status.quarantined_at,
+      status: out.status.status,
+      event: out.event,
+      event_count: out.ledger.events.length,
+      ledger_path: out.path,
+      note: "该批次已从领域汇总排除，批次与隔离理由保留在隔离账本中",
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_batch_quarantine_revoke` — review and reinstate. */
+export async function toolBatchQuarantineRevoke(args = {}, opts = {}) {
+  try {
+    const out = revokeBatchQuarantineInStore(
+      {
+        batchId: args.batch_id ?? args.batchId,
+        reason:
+          args.reason ??
+          args.review_reason ??
+          args.reviewReason ??
+          args.revoke_reason,
+        actor: args.actor ?? args.reviewed_by ?? args.reviewer,
+        at: args.at,
+      },
+      { path: opts.ledgerPath, env: opts.env },
+    );
+    return okOut({
+      result: "已复核撤销隔离",
+      batch_id: out.status.batch_id,
+      status: out.status.status,
+      restored_to_summary: out.status.reinstated,
+      quarantine_reason: out.status.quarantine_reason,
+      revocation_reason: out.status.revocation_reason,
+      revoked_at: out.status.revoked_at,
+      event: out.event,
+      event_count: out.ledger.events.length,
+      history: out.status.events,
+      ledger_path: out.path,
+      note: "撤销已记入隔离账本（非静默），汇总数字恢复包含该批",
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_batch_quarantine_list` — audit/read the ledger. */
+export async function toolBatchQuarantineList(args = {}, opts = {}) {
+  try {
+    const ledger = readQuarantineLedger({
+      path: opts.ledgerPath,
+      env: opts.env,
+    });
+    const ledgerPath = resolveQuarantineLedgerPath({
+      path: opts.ledgerPath,
+      env: opts.env,
+    });
+    if (args.batch_id !== undefined && args.batch_id !== null) {
+      const status = quarantineStatusOf(ledger, args.batch_id);
+      return okOut({
+        ledger_path: ledgerPath,
+        status,
+        event_count: ledger.events.length,
+        events: status.events,
+      });
+    }
+    const states = listQuarantineStates(ledger);
+    return okOut({
+      ledger_path: ledgerPath,
+      count: states.length,
+      quarantined_count: states.filter((s) => s.quarantined).length,
+      reinstated_count: states.filter((s) => s.reinstated).length,
+      states,
+      events: ledger.events,
+    });
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_summary` — aggregate excluding quarantined. */
+export async function toolDomainSummary(args = {}, opts = {}) {
+  try {
+    const out = await summarizePipelineDomains(
+      {
+        limit: args.limit,
+        defaultDomain: args.default_domain ?? args.defaultDomain ?? null,
+      },
+      {
+        env: opts.env,
+        transport: opts.transport,
+        timeoutMs: opts.timeoutMs,
+        ledgerPath: opts.ledgerPath,
+      },
+    );
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 const HANDLERS = {
   bench_batch_list: toolBatchList,
   bench_work_order_list: toolList,
@@ -473,6 +718,10 @@ const HANDLERS = {
   bench_verdict_get: toolVerdictGet,
   bench_ruler_list: toolRulerList,
   bench_batch_compare: toolBatchCompare,
+  bench_batch_quarantine: toolBatchQuarantine,
+  bench_batch_quarantine_revoke: toolBatchQuarantineRevoke,
+  bench_batch_quarantine_list: toolBatchQuarantineList,
+  bench_domain_summary: toolDomainSummary,
 };
 
 export const server = new Server(
