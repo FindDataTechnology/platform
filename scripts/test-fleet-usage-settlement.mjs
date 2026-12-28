@@ -156,7 +156,7 @@ test("period resolver: named windows, calendar keys and explicit ranges", () => 
   assert.equal(r({ from: "2026-12-21", to: "2026-12-20" }).ok, false);
 });
 
-test("busy period: role+period summary returns the role's total with a detail entry; total === Σ details", async () => {
+test("A1: busy period — role+period summary returns the role's total with a detail entry; total === Σ details", async () => {
   const express = (await import("express")).default;
   const { createFleetRoutes } = await import("../server/routes/fleets.js");
   const app = express();
@@ -272,7 +272,7 @@ test("busy period: role+period summary returns the role's total with a detail en
   }
 });
 
-test("empty period: zero totals + note「无记录」— no error, no non-zero number", async () => {
+test("A2: empty period — zero totals + note「无记录」; no error, no non-zero number", async () => {
   const express = (await import("express")).default;
   const { createFleetRoutes } = await import("../server/routes/fleets.js");
   const app = express();

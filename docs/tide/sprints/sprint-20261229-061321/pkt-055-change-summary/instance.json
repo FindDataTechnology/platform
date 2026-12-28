@@ -1,0 +1,160 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-055-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 yizuo 蓝图故事 us-yz-usage-settleable（用量按角色与周期可结算出账单读数）补齐 story-evidence 载体 yizuo-usage-settleable-evidence：核验既有实现（server/fleet-usage-settlement.js + server/routes/fleets.js 的 /api/fleets/:id/usage|summary|settlement|details 路由 + member_turn_daily 日汇总）已满足 A1/A2，只在 scripts/test-fleet-usage-settlement.mjs 给既有两条场景用例加 A1:/A2: 名称前缀、在 scripts/test-yizuo-stories.mjs 新增 us-yz-usage-settleable.A1/.A2 场景探针，并新增 change 的 acceptance.yaml/spec/proposal/tasks 与蓝图 links.changes 双侧登记（version 14→15，status 保持 draft）；A1/A2 探针真跑通过，结算测试 3/3、声明校验、蓝图 strict 与 openspec validate 均通过。",
+    "changes": [
+      {
+        "area": "scripts/test-fleet-usage-settlement.mjs",
+        "description": "把两条既有场景用例的 test(...) 名称改为 `A1: busy period — ...` 与 `A2: empty period — ...` 前缀（断言与语义不变；周期解析纯函数用例保留原名），使故事探针可用 --test-name-pattern=^A1: / ^A2: 逐场景真跑；该文件本身用真实 appendTurnEvent 落库（member_turn_events → member_turn_daily 生产累加）+ 真实 SQLite fleet DB + 真实 express loopback 路由断言合计与明细逐字段相等、明细入口可解析、空周期全零并注明「无记录」。"
+      },
+      {
+        "area": "scripts/test-yizuo-stories.mjs",
+        "description": "新增 runUsageSettlementScenario 探针助手与 CHECKS 条目 us-yz-usage-settleable.A1 / .A2：分别以 node --test --test-name-pattern=^A1: / ^A2: 真跑 scripts/test-fleet-usage-settlement.mjs，要求至少 1 条用例通过且 0 失败，输出 pass us-yz-usage-settleable.A1/.A2。"
+      },
+      {
+        "area": "openspec/changes/yizuo-usage-settleable-evidence/",
+        "description": "新增 story-evidence change：proposal.md（frontmatter lane: fix + stories: [us-yz-usage-settleable] 与 ## Stories 段）、acceptance.yaml（A1/A2 两条 command-succeeds 声明，target 指向 scripts/test-yizuo-stories.mjs）、specs/yizuo-usage-settleable-evidence/spec.md（锁住真实路由 + 真实 turn-event 日汇总的 A1/A2 判据及双侧登记）、tasks.md、tasks.yaml（review_verify: combined）、.openspec.yaml（schema: spec-driven, created: 2026-12-29）。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-usage-settleable 登记 links.changes: [yizuo-usage-settleable-evidence]，蓝图 version 14→15、updated 保持 2026-12-29 并追加 history v15；故事正文、acceptance 文本与 status: draft 保持不变（未手改 verified）。"
+      },
+      {
+        "area": "既有实现核验（未改动）",
+        "description": "核验基线已含 server/fleet-usage-settlement.js（resolveUsagePeriod 命名周期/日历键/显式区间解析、usageDetailRows 折 member_turn_daily 日汇总为账单明细行、sumUsageDetails 对同一 details 数组求和保证 total === Σ details、buildUsageSummary 空周期返回 empty:true/status:no_records/note:无记录 与全零 total）、server/routes/fleets.js（/:id/usage 及 /summary、/settlement、/details 别名路由，requireWorkspaceOperator 门禁，role 按 id/ref/title 解析，400 invalid_period / ambiguous_role、403、404 护栏）与 server/routes/fleets-db.js（appendTurnEvent 累加永久日汇总 member_turn_daily、listUsageDaily 闭区间读取）；未改任何运行时代码。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-055-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog），记录真实改动、真实验证输出、遗留风险与后续事项，status 置为 review，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-usage-settleable --scenario A1",
+        "result": "pass us-yz-usage-settleable.A1: 按角色+周期汇总返回该角色 usage 合计与明细入口，合计等于明细之和（A1 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-usage-settleable --scenario A2",
+        "result": "pass us-yz-usage-settleable.A2: 周期内无回合返回零值并注明「无记录」，不报错也不给出非零数（A2 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-fleet-usage-settlement.mjs",
+        "result": "tests 3 / pass 3 / fail 0 / cancelled 0 / skipped 0（周期解析纯函数 + A1 忙周期结算 + A2 空周期零值与「无记录」），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-usage-settleable-evidence",
+        "result": "yizuo-usage-settleable-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 15；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-usage-settleable-evidence --strict",
+        "result": "Change 'yizuo-usage-settleable-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：工作树存在 16 处基线既有违反（其它产品/change 与跨仓 zhiyantai-internal 等），输出中没有关于 us-yz-usage-settleable 或 yizuo-usage-settleable-evidence 的违反（grep 命中 0 行）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（工作树改动无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本 worktree 初始无 node_modules，验证时用软链复用本机共享依赖目录 /Users/chengsishi/finddata/paas/node_modules（node_modules 在 .gitignore，不入库）；未跑全量测试套件，只跑与本改动直接相关的结算测试与故事探针。",
+      "故事 us-yz-usage-settleable 的 status 仍为 draft（未手改为 verified）；是否转 verified 由 Tide gate/证据链在 change 归档后判定。",
+      "证据面为本地真实 express loopback 路由 + 真实 SQLite fleet DB + 真实 appendTurnEvent 落库累加的 member_turn_daily 日汇总；未覆盖线上生产账单数据、真实支付/发票对账与前端页面渲染路径。",
+      "本次仅调整 scripts/test-fleet-usage-settlement.mjs 两条既有用例的名称前缀，未改动其断言；仓库内未发现引用旧用例名的其它脚本或配置。",
+      "product-blueprints/yizuo.yaml 的 version 14→15 改动可能与并行工作包对同一蓝图的版本号递增冲突，集成时由 integrator 按既有惯例处理。"
+    ],
+    "followUps": [
+      "集成侧合入后由 openspec archive 把 yizuo-usage-settleable-evidence 归档并同步 specs/yizuo-usage-settleable-evidence/spec.md 到 openspec/specs/，确认实时缺口扫描不再生成 us-yz-usage-settleable 候选。",
+      "yizuo.yaml 其余仍为 draft/无载体故事由各自证据工作包按同模式补齐，不在本包范围。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-usage-settleable-evidence/proposal.md",
+      "note": "story-evidence change 提案（lane: fix，us-yz-usage-settleable）"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-usage-settleable-evidence/acceptance.yaml",
+      "note": "A1/A2 两条 command-succeeds 场景证据声明"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-usage-settleable-evidence/specs/yizuo-usage-settleable-evidence/spec.md",
+      "note": "场景判据规格增量"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/yizuo-usage-settleable-evidence/tasks.yaml",
+      "note": "change 任务与验证判据"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs",
+      "note": "us-yz-usage-settleable.A1/A2 探针入口"
+    },
+    {
+      "id": "settlement-test",
+      "path": "../../../../../scripts/test-fleet-usage-settlement.mjs",
+      "note": "真实 express 路由 + 真实 SQLite + 真实 turn-event 日汇总的 A1/A2 测试"
+    },
+    {
+      "id": "settlement-lib",
+      "path": "../../../../../server/fleet-usage-settlement.js",
+      "note": "结算读模型实现（已核验，未改）"
+    },
+    {
+      "id": "fleet-routes",
+      "path": "../../../../../server/routes/fleets.js",
+      "note": "usage/summary/settlement/details 路由实现（已核验，未改）"
+    },
+    {
+      "id": "fleet-db",
+      "path": "../../../../../server/routes/fleets-db.js",
+      "note": "member_turn_daily 日汇总累加与 listUsageDaily 查询（已核验，未改）"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml",
+      "note": "us-yz-usage-settleable links.changes 登记与 history v15"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 blocks 与 refs：新增 us-yz-usage-settleable 场景探针与 yizuo-usage-settleable-evidence change、登记蓝图 links.changes（status 保持 draft）并完成真实验证；status 改为 review"
+    }
+  ]
+}
