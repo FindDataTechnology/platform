@@ -1,0 +1,110 @@
+{
+  "_meta": {
+    "story": "us-bench-domain-units",
+    "captured_at": "2026-12-27T18:56:28.140Z",
+    "endpoint": "https://mcp.finddatatech.cloud/zhiyantai/mcp",
+    "tool": "domain_context",
+    "arguments": {
+      "domains": [
+        "legal",
+        "gov",
+        "data-ontology"
+      ]
+    },
+    "note": "实读 receipts（2026-12-28）：知验台 MCP 真取，原样保存，供纯函数与 MCP 客户端测试做真实形状夹具。"
+  },
+  "contexts": {
+    "legal": {
+      "domain": "legal",
+      "name": "法律域",
+      "next_actions": [
+        {
+          "action": "next_action.action.crosswalk_coverage",
+          "reason": null,
+          "entry": "/d/legal/ontology",
+          "priority": "quality_below_floor"
+        }
+      ],
+      "next_actions_more": 0,
+      "unit_counts_by_kind": {
+        "clause": 4986,
+        "concept": 42,
+        "crosswalk": 1,
+        "defines": 25,
+        "law": 91,
+        "standard": 1,
+        "standard-alignment": 91
+      },
+      "unit_total": 5237,
+      "pending_proposals": 0
+    },
+    "gov": {
+      "domain": "gov",
+      "name": "政务公开",
+      "next_actions": [
+        {
+          "action": "next_action.action.evidence_below_floor",
+          "reason": null,
+          "entry": "/d/gov/library",
+          "priority": "quality_below_floor"
+        },
+        {
+          "action": "next_action.action.crosswalk_coverage",
+          "reason": null,
+          "entry": "/d/gov/ontology",
+          "priority": "quality_below_floor"
+        },
+        {
+          "action": "next_action.action.template_undeclared",
+          "reason": null,
+          "entry": "/d/gov/eval-standards",
+          "priority": "quality_below_floor"
+        }
+      ],
+      "next_actions_more": 0,
+      "unit_counts_by_kind": {
+        "agency": 4,
+        "concept": 3,
+        "defines": 3,
+        "document": 16,
+        "gov-fact": 11,
+        "issued_by": 15,
+        "standard": 3,
+        "standard-alignment": 40
+      },
+      "unit_total": 95,
+      "pending_proposals": 0
+    },
+    "data-ontology": {
+      "domain": "data-ontology",
+      "name": "数据本体域",
+      "next_actions": [
+        {
+          "action": "next_action.action.evidence_below_floor",
+          "reason": null,
+          "entry": "/d/data-ontology/library",
+          "priority": "quality_below_floor"
+        },
+        {
+          "action": "next_action.action.referential",
+          "reason": null,
+          "entry": "/d/data-ontology/knowledge",
+          "priority": "quality_below_floor"
+        },
+        {
+          "action": "next_action.action.crosswalk_coverage",
+          "reason": null,
+          "entry": "/d/data-ontology/ontology",
+          "priority": "quality_below_floor"
+        }
+      ],
+      "next_actions_more": 0,
+      "unit_counts_by_kind": {
+        "entity": 2,
+        "references": 1
+      },
+      "unit_total": 3,
+      "pending_proposals": 0
+    }
+  }
+}

@@ -44,7 +44,12 @@ import {
   listWorkOrders,
   recordRun,
 } from "../lib/bench-ops-client.js";
-import { listPipelineBatches, summarizePipelineDomains } from "../lib/bench-pipeline-client.js";
+import {
+  listPipelineBatches,
+  summarizePipelineDomains,
+  domainListViewFromMcp,
+  domainUnitsViewFromMcp,
+} from "../lib/bench-pipeline-client.js";
 import {
   listQuarantineStates,
   quarantineStatusOf,
@@ -447,6 +452,61 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: "bench_domain_list",
+    description:
+      "List the domains available in the 知验台 MCP domain_list and mark the three " +
+      "evaluation domains (legal / gov / ontology — the live key for ontology is " +
+      "data-ontology). Returns every domain row (key, name, path, parent_key) plus " +
+      "eval_domains with availability and the live domain_key to pass to " +
+      "bench_domain_units; a missing evaluation domain is listed in " +
+      "missing_domains rather than silently omitted. Read-only.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "bench_domain_units",
+    description:
+      "List one evaluation domain's knowledge-unit declarations from the 知验台 " +
+      "MCP domain_units (resolved through domain_list, so ontology maps to the " +
+      "live key data-ontology). Every returned unit carries the fixed field set " +
+      "external_key, kind, tier, keys, display_columns (plus preview, updated_at, " +
+      "domain): keys/display_columns are normalised when upstream declares them " +
+      "(entity declarations in data-ontology carry 「主键 (...) / 显示列 ...」 in " +
+      "the preview text) and stay null when upstream does not — never invented. " +
+      "Returns coverage (counts by kind and tier, entities, units with/missing " +
+      "keys and display_columns, full-domain unit counts from domain_context when " +
+      "available with truncated/scope flags) and gaps so a rubric author can see " +
+      "what is reusable and what is missing. Unknown domains or invalid limits are " +
+      "refused before any call. Read-only.",
+    inputSchema: {
+      type: "object",
+      required: ["domain"],
+      properties: {
+        domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description:
+            "Evaluation domain (legal / gov / ontology; data-ontology accepted as alias).",
+        },
+        kind: {
+          type: "string",
+          description: "Optional: restrict to one unit kind (e.g. entity / clause / law).",
+        },
+        query: {
+          type: "string",
+          description: "Optional substring filter over external_key or preview.",
+        },
+        include_deleted: {
+          type: "boolean",
+          description: "Include soft-deleted units (tombstones). Default false.",
+        },
+        limit: {
+          type: "integer",
+          description: "Page size (default 50, ceiling 500).",
+        },
+      },
+    },
+  },
 ];
 
 function errOut(text) {
@@ -708,6 +768,44 @@ export async function toolDomainSummary(args = {}, opts = {}) {
   }
 }
 
+/** MCP handler for `bench_domain_list` — available domains + eval availability. */
+export async function toolDomainList(_args = {}, opts = {}) {
+  try {
+    const out = await domainListViewFromMcp({
+      env: opts.env,
+      transport: opts.transport,
+      timeoutMs: opts.timeoutMs,
+    });
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** MCP handler for `bench_domain_units` — per-domain units + coverage/gaps. */
+export async function toolDomainUnits(args = {}, opts = {}) {
+  try {
+    const out = await domainUnitsViewFromMcp(
+      {
+        domain: args.domain,
+        kind: args.kind,
+        query: args.query,
+        includeDeleted: args.include_deleted === true,
+        limit: args.limit,
+      },
+      {
+        env: opts.env,
+        transport: opts.transport,
+        timeoutMs: opts.timeoutMs,
+        includeContext: opts.includeContext,
+      },
+    );
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 const HANDLERS = {
   bench_batch_list: toolBatchList,
   bench_work_order_list: toolList,
@@ -722,6 +820,8 @@ const HANDLERS = {
   bench_batch_quarantine_revoke: toolBatchQuarantineRevoke,
   bench_batch_quarantine_list: toolBatchQuarantineList,
   bench_domain_summary: toolDomainSummary,
+  bench_domain_list: toolDomainList,
+  bench_domain_units: toolDomainUnits,
 };
 
 export const server = new Server(
