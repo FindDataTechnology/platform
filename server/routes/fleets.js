@@ -18,12 +18,15 @@ import { auditorMayReadDeputyQueue } from "../../lib/agent-authorization.js";
 import { evaluateTeamMemberCall, revokeTeamPermission } from "../../lib/team-rbac.js";
 import { normalizeMemberKnowledge, checkMemberKnowledgeAgainstGrants } from "../../lib/team-knowledge.js";
 import { normalizeMemberMemory, checkMemberMemoryAgainstGrants } from "../../lib/team-memory.js";
+import { normalizeMemberNotification, checkMemberNotificationChannelAvailable } from "../../lib/team-notify.js";
+import { channelAvailability as getDeploymentChannelAvailability } from "../../lib/notification-channels/index.js";
 import {
   applyUsageIterationProposal,
   rejectUsageIterationProposal,
   runUsageIterationCycle,
 } from "../team-usage-iteration.js";
 import { memberMemoryView, evaluateAndRecordMemberMemoryAccess } from "../member-memory.js";
+import { memberNotificationView } from "../member-notify.js";
 import {
   INTERACTION_TRACE_RETENTION_ENV,
   authorizeInteractionTraceExport,
@@ -578,6 +581,7 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
   // last turn the inspector's timeline uses, so the card's inline reason and
   // the drawer's diagnosis cannot disagree. Null when the last turn did not fail.
   const diagnosis = lastTurn && lastTurn.status === "failed" ? diagnoseFailure(lastTurn, { budgets, member }) : null;
+  const notificationView = member.notification ? memberNotificationView({ fleet, member }) : null;
   return {
     id: member.id,
     fleetId: member.fleetId,
@@ -623,6 +627,12 @@ function memberView(db, fleet, member, tasks, { now = Date.now(), resolver = res
     // 的 `{store, read, write, guidance}` 原文，null = 未声明。
     memory: member.memory ?? null,
     memoryMechanism: memberMemoryView({ fleet, member }).effective,
+    // 逐岗消息通知机制（team-builder us-tb-member-notify-choice）：岗位声明的
+    // `{channel, tier, routes}` 原文 + 归一化生效值 + 本部署渠道可用性；
+    // null = 未声明（不猜默认渠道）。
+    notification: member.notification ?? null,
+    notificationMechanism: notificationView?.effective ?? null,
+    notificationChannelAvailable: notificationView ? notificationView.channelAvailable : null,
     // 逐岗记忆章程（enrich-fleet-template-member-config 3.2）：**读的是真正生效的
     // 那一份**——与 `catalogEntryPersona` 注入 persona 的是同一个 `memory.guidance`。
     // 未声明时报 null（前端显示「未声明章程」），MUST NOT 用包根处理策略冒充：
@@ -959,6 +969,10 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // Tests inject a fake universe through ctx; production always resolves
   // against the live catalog/clusters store.
   const targetResolver = ctx?.fleetTargetResolver ?? resolveTarget;
+  // 逐岗通知渠道可用性：测试/宿主可注入 ctx.channelAvailability，否则读
+  // notification-channels 真实运行态（与投递前置条件同一来源）。
+  const memberNotifyAvailability = () =>
+    (typeof ctx?.channelAvailability === "function" ? ctx.channelAvailability() : getDeploymentChannelAvailability());
   const router = Router();
 
   // 建队/改队即落构建快照（team-builder us-tb-build-snapshot-prefetch）：失败不
@@ -6546,6 +6560,32 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         memory = checked.memory;
       }
 
+      // 逐岗消息通知机制（us-tb-member-notify-choice A2）：形状闸（未知渠道/
+      // 档位/收件人拒收）+ 部署渠道可用性如实报告（不可用即拒，不静默改道）。
+      let notification = null;
+      if (req.body?.notification !== undefined) {
+        const checked = normalizeMemberNotification(
+          req.body.notification,
+          `member '${title.trim().slice(0, 120)}' notification`,
+        );
+        if (!checked.ok) {
+          return res.status(400).json({ error: checked.error, code: "fleet_member_notification_invalid" });
+        }
+        if (checked.notification) {
+          const available = checkMemberNotificationChannelAvailable(checked.notification, memberNotifyAvailability(), {
+            memberRef: title.trim().slice(0, 120),
+          });
+          if (!available.ok) {
+            return res.status(400).json({
+              error: available.error,
+              code: "fleet_member_notification_channel_unavailable",
+              channel: available.channel,
+            });
+          }
+        }
+        notification = checked.notification;
+      }
+
       const member = db.createMember({
         id: memberId(),
         fleetId: fleet.id,
@@ -6565,9 +6605,11 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         workbench: concDims.workbench,
         knowledge,
         memory,
+        notification,
       }, auditMeta(req, "POST /api/fleets/:id/members"));
       if (knowledge !== null) invalidateMemberPatchCache?.();
       if (memory !== null) invalidateMemberPatchCache?.();
+      if (notification !== null) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
       writeMemberFleetPost(fleet, member);
       const tasks = taskIndexFor(fleet.id);
@@ -6773,9 +6815,36 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
         updates.memory = checked.memory;
       }
 
+      // 逐岗消息通知机制（us-tb-member-notify-choice A2）：写面同一套闸——形状
+      // 校验 + 部署渠道可用性如实报告；null 清空声明，不静默改走默认渠道。
+      if (req.body?.notification !== undefined) {
+        const memberRef = member.ref ?? member.title ?? member.id;
+        const checked = normalizeMemberNotification(
+          req.body.notification,
+          `member '${memberRef}' notification`,
+        );
+        if (!checked.ok) {
+          return res.status(400).json({ error: checked.error, code: "fleet_member_notification_invalid" });
+        }
+        if (checked.notification) {
+          const available = checkMemberNotificationChannelAvailable(checked.notification, memberNotifyAvailability(), {
+            memberRef,
+          });
+          if (!available.ok) {
+            return res.status(400).json({
+              error: available.error,
+              code: "fleet_member_notification_channel_unavailable",
+              channel: available.channel,
+            });
+          }
+        }
+        updates.notification = checked.notification;
+      }
+
       const updated = db.updateMember(member.id, updates, auditMeta(req, "PATCH /api/fleets/:id/members/:mid"));
       if (Object.hasOwn(updates, "knowledge")) invalidateMemberPatchCache?.();
       if (Object.hasOwn(updates, "memory")) invalidateMemberPatchCache?.();
+      if (Object.hasOwn(updates, "notification")) invalidateMemberPatchCache?.();
       const reconcile = await runReconcile(fleet.id);
       recordBuildSnapshot(fleet.id, "change");
       const tasks = taskIndexFor(fleet.id);

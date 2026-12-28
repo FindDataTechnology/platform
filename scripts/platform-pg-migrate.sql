@@ -1133,6 +1133,7 @@ CREATE TABLE IF NOT EXISTS fleets.fleet_members (
   rbac TEXT,
   knowledge TEXT,
   memory TEXT,
+  notification TEXT,
   source_removed BIGINT DEFAULT 0,
   origin TEXT DEFAULT 'source'
 );
@@ -1142,6 +1143,8 @@ ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS rbac TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS knowledge TEXT;
 -- 建队期逐岗记忆机制 + 章程声明（team-builder us-tb-member-memory-choice）。
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS memory TEXT;
+-- 建队期逐岗消息通知机制声明（team-builder us-tb-member-notify-choice）。
+ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS notification TEXT;
 CREATE TABLE IF NOT EXISTS fleets.fleet_memory_decisions (
   id TEXT PRIMARY KEY,
   fleet_id TEXT NOT NULL,
@@ -1730,6 +1733,7 @@ ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS harness TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS rbac TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS knowledge TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS memory TEXT;
+ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS notification TEXT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS source_removed BIGINT;
 ALTER TABLE fleets.fleet_members ADD COLUMN IF NOT EXISTS origin TEXT;
 ALTER TABLE fleets.fleets ADD COLUMN IF NOT EXISTS id TEXT;

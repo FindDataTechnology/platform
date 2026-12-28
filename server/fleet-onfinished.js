@@ -17,6 +17,7 @@
 
 import { derivedReportFromTask } from "./fleet-reports.js";
 import { turnDeliversDecisions } from "./fleet-decisions.js";
+import { deliverMemberNotification } from "./member-notify.js";
 
 export function attachFleetOnFinished(engine, db) {
   engine.addOnFinished((task) => {
@@ -35,6 +36,39 @@ export function attachFleetOnFinished(engine, db) {
       }
     } catch (e) {
       console.warn(`[fleets] decision delivery marking failed for ${task?.id}: ${e.message}`);
+    }
+    // 逐岗消息通知（team-builder us-tb-member-notify-choice）：岗位声明了
+    // member.notification 时，done 产出 / failed 异常按声明渠道通知声明的
+    // 收件人。未声明岗位零副作用；失败只记日志，不反过来影响任务收尾。
+    try {
+      const memberId = task?.sourceTag?.memberId ?? task?.origin?.fleet?.memberId ?? null;
+      const type = task?.state === "failed" ? "exception" : task?.state === "done" ? "output" : null;
+      if (memberId && type && typeof db.getMember === "function" && typeof db.getFleet === "function") {
+        const member = db.getMember(memberId);
+        if (member?.notification) {
+          const fleet = db.getFleet(member.fleetId);
+          if (fleet) {
+            const summary = typeof task?.summary === "string" && task.summary
+              ? task.summary
+              : typeof task?.error === "string" && task.error
+                ? task.error
+                : typeof task?.result === "string" && task.result
+                  ? task.result
+                  : "";
+            Promise.resolve(deliverMemberNotification({
+              fleet,
+              member,
+              type,
+              body: summary,
+              ref: { kind: "fleet-task", taskId: task?.id ?? null },
+            })).catch((err) => {
+              console.warn(`[fleets] member notification failed for ${task?.id}: ${err?.message ?? err}`);
+            });
+          }
+        }
+      }
+    } catch (e) {
+      console.warn(`[fleets] member notification hook failed for ${task?.id}: ${e.message}`);
     }
   });
 }
