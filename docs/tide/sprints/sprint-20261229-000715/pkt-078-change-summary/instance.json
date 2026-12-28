@@ -1,0 +1,106 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-078-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前工作树（sprint-20261229-000715 集成分支 b90932cc51）补齐投研故事 us-inv-caliber-diff：新增同一指标对账/快报两口径读数登记与并排对比的纯逻辑库和 REST 面，两口径均有读数时返回各自数值、出处、时点与差值；某口径缺数据时明示「该口径缺报」、value=null、delta=null，绝不以零值参与对比。两条蓝图验收场景 acc-inv-cd-1 / acc-inv-cd-2 经单元测试、路由测试与真实 loopback HTTP 验证通过。",
+    "changes": [
+      {
+        "area": "lib/investment-caliber-diff.js",
+        "description": "新增同一指标两口径对比纯逻辑库：CALIBERS 定义对账（reconcile）与快报（flash）及中文/英文别名；normalizeCaliberReading 校验 indicator/caliber/value/source/as_of（数值、出处、时点必填，缺数据请不登记该口径，不用 null/0 代替）；createCaliberDiffService 提供 record/readings/compare，按 indicator+caliber 登记读数，同指标后写覆盖先写；compareCaliberReadings 为不依赖登记表的纯函数；buildDiff 在两口径齐备时返回 calibers[{side,caliber,label,status,value,source,as_of}]、comparable=true、delta（默认 对账 − 快报）、delta_abs、delta_pct、delta_definition；任一/两口径缺失时对应条目 status=missing、present=false、value=null、source=null、as_of=null、message=「该口径缺报」，missing/missing_calibers/missing_message 明示缺报口径，comparable=false、delta/delta_abs/delta_pct=null，summary 写明差值不计算且不以零值参与对比；真实的 0 仍按有效读数参与对比。"
+      },
+      {
+        "area": "server/routes/investment-caliber-diff.js；server.js",
+        "description": "新增 REST 面 registerInvestmentCaliberDiffRoutes：POST /api/investment-research/caliber-readings（单条或 readings 批量登记口径读数）、GET /api/investment-research/caliber-readings（可按 indicator/caliber 过滤查询）、POST 与 GET /api/investment-research/caliber-diff（支持 indicator、calibers 数组/逗号串或 left/right 指定两口径，默认对账/快报）；缺报场景仍返回 200 并带该口径缺报与 delta=null；非法入参返回 400 { ok:false, schema, error:{ code, message, field? } }。在 server.js 导入并注册 registerInvestmentCaliberDiffRoutes(ctx)；为避开上次落地冲突，本次不修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json。"
+      },
+      {
+        "area": "lib/investment-caliber-diff.test.mjs；server/routes/investment-caliber-diff.test.js",
+        "description": "新增 9 条测试覆盖两条验收场景：acc-inv-cd-1 验证两口径并排返回数值、差值 0.4 与各自 source/as_of，支持口径顺序反转与纯函数对比；acc-inv-cd-2 验证仅登记对账口径时快报条目 status=missing、value=null、message=「该口径缺报」、comparable=false、delta=null 且不出现零值差值；另覆盖真实 0 与缺报区分、两口径都缺报、登记字段校验与具名错误码、后写覆盖/指标隔离/过滤；REST 层覆盖登记→对比→缺报 400 校验与真实 loopback HTTP 端到端调用。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-078-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/investment-caliber-diff.test.mjs server/routes/investment-caliber-diff.test.js",
+        "result": "tests 9 / pass 9 / fail 0（含 acc-inv-cd-1、acc-inv-cd-2、真实 loopback HTTP 登记→对比→缺报校验）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-alert-backtest.test.mjs server/routes/investment-alert-backtest.test.js test/investment-alert-delivery-log.test.mjs",
+        "result": "tests 15 / pass 15 / fail 0（相邻投研告警故事回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check server.js && node --check server/routes/investment-caliber-diff.js && node --check lib/investment-caliber-diff.js",
+        "result": "三项语法检查全部通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "口径读数为进程内内存登记（与 investment-alert-backtest 默认档案同规），重启后不保留；如需跨重启/多副本共享，可注入自定义 caliberDiffService 或接入持久层。",
+      "上游实际投研看板/数据源（us-inv-dashboard-caliber 的 fd-daas-mcp 取数与 domain-demo-readings.snapshot.json）尚未在本仓落地，本包只提供读数登记与并排对比面；真实上游接线需在后续故事中调用 POST /api/investment-research/caliber-readings 或 compareCaliberReadings。",
+      "本次未修改 lib/rbac-host-routes.js 与 rbac/services/facet-host.json（上次落地冲突文件）；新增 2 条 POST 宿主路由尚未生成到 facet-host 动作清单，集成时如需 RBAC 清单一致需统一运行 node scripts/rbac-host-wire-gen.mjs（当前基线已因其它在途工作包路由而 stale）。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）。"
+    ],
+    "followUps": [
+      "us-inv-dashboard-caliber 落地后，把看板读数与 fd-daas-mcp 系列最新值按 indicator 写入 /api/investment-research/caliber-readings，形成真实看板/取数两口径对比。",
+      "如需重启后保留登记读数，可在 server.js 注册处注入基于文件或 PostgreSQL 的 caliberDiffService 实现。",
+      "集成落地前统一重跑 node scripts/rbac-host-wire-gen.mjs 收编新增 POST 路由，避免并行工作包各自生成导致清单冲突。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "caliber-diff-lib",
+      "path": "../../../../../lib/investment-caliber-diff.js"
+    },
+    {
+      "id": "caliber-diff-route",
+      "path": "../../../../../server/routes/investment-caliber-diff.js"
+    },
+    {
+      "id": "caliber-diff-lib-test",
+      "path": "../../../../../lib/investment-caliber-diff.test.mjs"
+    },
+    {
+      "id": "caliber-diff-route-test",
+      "path": "../../../../../server/routes/investment-caliber-diff.test.js"
+    },
+    {
+      "id": "server-wiring",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "investment-research-blueprint",
+      "path": "../../../../../product-blueprints/investment-research.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-078 收口：基于当前工作树重新落地 us-inv-caliber-diff（两口径读数登记/并排对比纯逻辑库 + REST 路由 + 单元与 loopback HTTP 测试），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
