@@ -1,0 +1,174 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-049-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-yz-invite-gated-entry 补齐 story-evidence 载体 yizuo-invite-gated-entry-evidence：新增 A1/A2 场景探针（真跑真实 loopback HTTP 路由 + 邀请门裁决，均 pass）、acceptance.yaml 场景声明、delta spec 与任务清单，并在 product-blueprints/yizuo.yaml 登记 links.changes（version 13→14，故事正文与 status: draft 保持不变、不手改 verified）；同时最小修正本地部署合成身份 owner@local 被邮箱校验误拒的既有缺陷（邀请门测试 17/18→18/18 全绿）。",
+    "changes": [
+      {
+        "area": "scripts/test-yizuo-stories.mjs",
+        "description": "新增 runInviteGateScenario 探针与 us-yz-invite-gated-entry.A1/.A2 两条场景登记：以 --test-name-pattern=^A1|^A2 真跑 server/routes/workspace-invites.test.js（真实 loopback HTTP）与 lib/workspace-invite-gate.test.js（邀请门裁决纯逻辑），要求每条场景至少执行到 1 条用例且 fail=0，两场景各 3 条用例通过。"
+      },
+      {
+        "area": "lib/workspace-invite-gate.js + lib/workspace-invite-gate.test.js",
+        "description": "最小修正既有缺陷：EMAIL_RE 由要求域名带点放宽为接受单标签域（/^[^\\s@]+@[^\\s@]+$/），使宿主本地部署合成身份 owner@local（与 server.js 的 ctx.cellUserEmail || \"owner@local\" 同口径）可建 workspace；补断言 isValidEmail(\"owner@local\") === true 与 isValidEmail(\"a@b@c\") === false；邀请门裁决与 A1/A2 语义不变。"
+      },
+      {
+        "area": "openspec/changes/yizuo-invite-gated-entry-evidence/",
+        "description": "新增 story-evidence 载体 change：acceptance.yaml（A1/A2 两条 command-succeeds 场景声明绑定到探针命令）、specs/yizuo-invite-gated-entry-evidence/spec.md（锁住 A1 未获邀请被明确拒绝并指向 /api/workspaces/invite-requests 且 ui.workbench=false、A2 已登录无权限 401/403 且拒绝体零 workspace 字段、以及声明与蓝图双侧登记判据）、proposal.md、tasks.yaml、tasks.md、.openspec.yaml；openspec validate --strict → valid。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-invite-gated-entry 登记 links.changes: [yizuo-invite-gated-entry-evidence]，version 13→14、updated 置 2026-12-29 并追加 history v14 说明；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-061321/pkt-049-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks 填 summary/changes/verification/risks/followUps，refs 指向 change 各文件、蓝图、探针与被测真源，version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-invite-gated-entry --scenario A1",
+        "result": "exit 0，输出 `pass us-yz-invite-gated-entry.A1: 未获邀请账号被明确拒绝并指向邀请流程，不渲染半截工作台（A1 用例通过 3 条）`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-invite-gated-entry --scenario A2",
+        "result": "exit 0，输出 `pass us-yz-invite-gated-entry.A2: 已登录但无 workspace 权限返回 401/403，不泄露 workspace 内容（A2 用例通过 3 条）`",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/workspace-invite-gate.test.js server/workspace-invite-store.test.js server/routes/workspace-invites.test.js",
+        "result": "exit 0：tests 18 / suites 0 / pass 18 / fail 0 / cancelled 0 / skipped 0；修正前为 17/18（「未启认证的本地部署：不设第二道名单；workspace 不存在给 404」失败：POST /api/workspaces 400 !== 201，因 owner@local 被邮箱正则误拒），修正后单跑该用例 `ok 1 - 未启认证的本地部署：不设第二道名单；workspace 不存在给 404` / pass 1 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-invite-gated-entry-evidence",
+        "result": "exit 0：`yizuo-invite-gated-entry-evidence: 2 scenario declaration(s) valid`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "exit 0：`product-blueprints/yizuo.yaml: OK — 14 story(ies), version 14` + `✔ strict 通过`",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-invite-gated-entry-evidence --strict",
+        "result": "exit 0：`Change 'yizuo-invite-gated-entry-evidence' is valid`（首次校验因 Requirement 文本 >500 字符报 warning，压缩 Requirement 文本后通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product yizuo（核对 us-yz-invite-gated-entry）",
+        "result": "exit 0：changes[0].changeId=yizuo-invite-gated-entry-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=draft、verdict=draft、missingEvidence=[\"A1\",\"A2\"]、reasons 含 not_approved / change_not_passed / evidence_missing（证据待 Tide gate 结算，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，20 处违反均为基线既有欠账（跨仓 repo 读不到 / 单侧登记 / 跨仓 change 引用），grep 确认 0 处涉及 yizuo-invite-gated-entry，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-061321/pkt-049-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "证据对象是服务端真实 loopback HTTP 路由（node:http + fetch）与邀请门纯逻辑裁决；仓库既有测试约定用假 app 表 + 内存 store 隔离真实数据库与线上身份提供方，未覆盖浏览器端到端渲染。",
+      "基线（1f8035da0d4a670f2376814ca2e5b6579efd91de）随附的 server/routes/workspace-invites.test.js 有一处既有缺陷（本地部署合成身份 owner@local 被邮箱校验误拒），本包以放宽 EMAIL_RE 接受单标签域最小修正；后续若收紧邮箱校验需保留 owner@local 例外，否则本地部署路径会回归 400。",
+      "放宽单标签域后，形如 a@b 的地址也会被 isValidEmail 接受（仍拒绝无 @ 或含多个 @ 的字符串）；邀请匹配以归一化后的完整邮箱为准，不影响 workspace 权限边界。",
+      "蓝图故事 status 仍为 draft、tide-blueprint 仍报 evidence_missing（A1/A2 covered=false、gateVerdict=null），证据由 Tide gate 按 acceptance.yaml 与场景探针结算，属正常流程而非阻塞。",
+      "仓库级检查 check-product-blueprint.mjs changes --strict 仍有 20 处基线既有欠账，与本 change 无关，未在本包 scope 修改。",
+      "本 change 未产出 design.md（openspec status 显示 3/4 artifacts complete），与同型 story-evidence change 一致，未阻断 openspec validate --strict。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对 yizuo-invite-gated-entry-evidence 证据结算通过后，us-yz-invite-gated-entry 可按证据晋级（不要手改蓝图 status）。",
+      "归档时把 specs/yizuo-invite-gated-entry-evidence/spec.md 合并到 openspec/specs/yizuo-invite-gated-entry-evidence/spec.md，并保留 acceptance.yaml 供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。",
+      "其他并行工作包修改 product-blueprints/yizuo.yaml 追加 history 时，保持 us-yz-invite-gated-entry 的 links.changes 指向 yizuo-invite-gated-entry-evidence。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-invite-gated-entry-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/yizuo-invite-gated-entry-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/yizuo-invite-gated-entry-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/yizuo-invite-gated-entry-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-delta-spec",
+      "path": "../../../../../openspec/changes/yizuo-invite-gated-entry-evidence/specs/yizuo-invite-gated-entry-evidence/spec.md"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "invite-gate-module",
+      "path": "../../../../../lib/workspace-invite-gate.js"
+    },
+    {
+      "id": "invite-gate-test",
+      "path": "../../../../../lib/workspace-invite-gate.test.js"
+    },
+    {
+      "id": "invite-route-module",
+      "path": "../../../../../server/routes/workspace-invites.js"
+    },
+    {
+      "id": "invite-route-test",
+      "path": "../../../../../server/routes/workspace-invites.test.js"
+    },
+    {
+      "id": "invite-store-module",
+      "path": "../../../../../server/workspace-invite-store.js"
+    },
+    {
+      "id": "invite-store-test",
+      "path": "../../../../../server/workspace-invite-store.test.js"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-049 补齐 us-yz-invite-gated-entry story-evidence 载体 yizuo-invite-gated-entry-evidence：新增 A1/A2 场景探针与 acceptance.yaml/delta spec 并双侧登记 links.changes（version 13→14，不手改 status），最小修正 owner@local 邮箱校验缺陷，补全变更摘要对象实例并记录真实验证输出与遗留风险"
+    }
+  ]
+}
