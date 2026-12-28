@@ -187,6 +187,32 @@ function runPlaygroundScenario(scenario) {
   }
 }
 
+function runRetireScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  // 选到的检出必须确含服务下架/退役实现（Runtime Plane v6+），避免命中旧分支检出后
+  // 把「缺下架能力」误报成行为失败。
+  const planeFile = path.join(root, "services/fleet-observer/workload-plane.js");
+  const observerFile = path.join(root, "services/fleet-observer/observer.js");
+  let planeSrc = "";
+  let observerSrc = "";
+  try { planeSrc = readFileSync(planeFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { observerSrc = readFileSync(observerFile, "utf8"); } catch { /* 下面具名报红 */ }
+  if (!/WORKLOAD_RETIRED/.test(planeSrc) || !/INVALID_RETIREMENT/.test(planeSrc)
+    || !/migration_advice/.test(observerSrc) || !/["']retire["']/.test(observerSrc)) {
+    fail(`fd-wanxing 检出不含服务下架/退役实现（需 Runtime Plane v6+）：${root}`);
+  }
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-retire-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`retire ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
 // ── us-wx-deploy-serve：部署一次即驻留，凭据即门面（acc-wx-5）──────────────
 // 先真跑 fd-wanxing Runtime Plane（声明 → 等待探针 healthy → 上架审核 → 目录
 // 可见 → 统一门面鉴权调用 → 同数据根重启仍驻留），再核对本 change 带日期的
@@ -365,6 +391,16 @@ const CHECKS = {
     // 真跑未过审 / 未开启试调 / 运行时凭据缺失三类拒绝：409 明确报缺什么，
     // 不触达上游、不返回伪造的成功响应体。
     return runPlaygroundScenario("acc-wx-play-2");
+  },
+  "us-wx-retire-service.acc-wx-retire-1": () => {
+    // 真跑 fd-wanxing Runtime Plane：上架服务被调用方订阅后由提供方下架 →
+    // 目录移除、调用方收到 410 WORKLOAD_RETIRED + 结构化迁移建议、订阅者收到通知。
+    return runRetireScenario("acc-wx-retire-1");
+  },
+  "us-wx-retire-service.acc-wx-retire-2": () => {
+    // 真跑 fd-wanxing Runtime Plane：下架完成后查用量与结算，下架前历史调用、
+    // 结算金额与明细保持可查，不随下架消失。
+    return runRetireScenario("acc-wx-retire-2");
   },
   "us-wx-deploy-serve.acc-wx-5": () => {
     // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →
