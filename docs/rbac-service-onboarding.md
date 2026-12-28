@@ -329,7 +329,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator POST upload-url → 200 allow；再查 `file_assets` 3 行、新增 `enforce-allowed.txt`；
   - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `file-service-viewer-get-files` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
-- 复跑：`node scripts/rbac-file-service-acceptance.mjs`（真起上游 8128 + 本地 S3 桩 9010 + Facet 3172 + 代理 3208，临时 SQLite 自动建表，在 tide 库隔离 schema `file_service_acceptance` 落团队授权 + viewer 5 / operator 9 / admin 10 共 24 条核心策略（结束自动 drop schema）并走 shadow → enforce，输出 `FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 转发且 `file_assets` 真实多出 `shadow-blocked.txt` / enforce viewer POST 403 且仍 2 行无 `enforce-blocked.txt` / operator POST 200 后 3 行含 `enforce-allowed.txt` / 无凭证 401 `RBAC_IDENTITY_REQUIRED` / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-file-service-enforce.test.mjs`。
+- 复跑：`node scripts/rbac-file-service-acceptance.mjs`（真起上游 8128 + 本地 S3 桩 9010 + Facet 3172 + 代理 3208，临时 SQLite 自动建表，在 tide 库隔离 schema `file_service_acceptance` 落团队授权 + viewer 5 / operator 9 / admin 10 共 24 条核心策略（结束自动 drop schema）并走 shadow → enforce，输出 `FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 转发且 `file_assets` 真实多出 `shadow-blocked.txt` / enforce viewer POST 403 且仍 2 行无 `enforce-blocked.txt` / operator POST 200 后 3 行含 `enforce-allowed.txt` / 无凭证 401 `RBAC_IDENTITY_REQUIRED` / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-file-service-enforce.test.mjs`。故事证据载体 `openspec/changes/agent-rbac-file-service-enforce-evidence`（`links.changes` + acceptance A1/A2/A3）。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin`、`shilun`、`file-service`（以及并行会话推进的 `zhesi`）共 10+/20。
 
 ### 6.10 电商店面 enforce 试点：fd-erp-vertical-api storefront（2026-12-25）

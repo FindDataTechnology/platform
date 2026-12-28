@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 46
+version: 47
 updated: 2026-12-28
 
 vision: >-
@@ -590,6 +590,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-file-service-enforce-evidence
     acceptance:
       - id: A1
         given: 真实 fd-file-service（8128，临时 SQLite，本地 S3 桩仅用于建桶探活）与 rbac-proxy 3208
@@ -1025,3 +1028,6 @@ history:
   - version: 46
     date: 2026-12-28
     note: "补齐 us-rbac-erp-enforce-pilot 故事证据载体（Goal Loop 自迭代）：新增 change agent-rbac-erp-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 A1/A2 node --test test/rbac-erp-enforce.test.mjs 与 A3 同命令 + rbac-onboarding check --service erp；基于当前 main 新增 scripts/rbac-erp-acceptance.mjs 真起本机 fd-erp-vertical-api（8141，逻辑库 erp_rbac_pilot/schema tenant_pilot_tenant 迁移 24 条）+ 独立 Facet（3178）+ rbac-proxy（3213），400 条核心角色策略（viewer 92/operator 154/admin 154）先 --mode shadow 再切 enforce 并按清单重启，复跑输出 ERP_ENFORCE_ACCEPTANCE 15/15 passed（shadow viewer 读 allow / viewer 写转发上游 verdict=deny mode=shadow / operator 写 allow 真实落库 / rbac_decisions channel=business-api:erp / enforce 400 条 / viewer 未授权写 403 RBAC_DENIED 且业务数据不变 / operator 写 200 落库 / 无凭证 401 / 清单外写 403 RBAC_ROUTE_UNMAPPED / 撤销即拒 403 恢复即放行 200 / 入口 x-rbac-* 头完整 / onboarding check actions=154 errors=0 warnings=0 scan=154/154）；test/rbac-erp-enforce.test.mjs 4/4 锁定清单 enforce 154 动作 7 角色、400 条模板与业务角色 27/18/12/69、验收脚本检查项，并用真 HTTP 伪上游回归 A3「同名 x-rbac-* 头不覆盖」且断言代理把 shadow 拒绝归一化为 deny；docs/rbac-service-onboarding.md 6.2 同步复跑命令与实测；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 47
+    date: 2026-12-28
+    note: "补齐 us-rbac-file-service-enforce 故事证据载体（Goal Loop 自迭代）：上一批 pkt-015 已落地验收脚本/契约测试但未建载体 change 与 links.changes，实时扫描仍判缺口；本包新增 change agent-rbac-file-service-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready），acceptance.yaml 用 command-succeeds 绑定 A1/A2 node --test test/rbac-file-service-enforce.test.mjs 与 A3 同命令 + rbac-onboarding check --service file-service；基于 b02caff424 复跑 scripts/rbac-file-service-acceptance.mjs 输出 FILE_SERVICE_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-file-service 8128 + 本地 S3 桩 9010 + Facet 3172 + rbac-proxy 3208，临时 SQLite 下 shadow viewer POST 转发 verdict=deny mode=shadow 且 file_assets 多出 shadow-blocked.txt、operator 200 落 shadow-allowed.txt、enforce 24 条核心策略落库 viewer 5/operator 9/admin 10、viewer POST 403 RBAC_DENIED 且仍 2 行无 enforce-blocked.txt、operator 200 落 enforce-allowed.txt 后 3 行、无凭证 401 RBAC_IDENTITY_REQUIRED、撤销即拒 403 恢复即放行 200，结束隔离 schema 已 drop）；契约测试 4/4、onboarding check file-service actions=10 errors=0 warnings=0 scan=10/10（全量 services=22 actions=2177 errors=0 warnings=2 为无关 warn）；docs/rbac-service-onboarding.md 6.9 同步故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"
