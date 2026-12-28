@@ -1,0 +1,142 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-053-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-a-resume-draft 故事收口：新增简历草稿纯函数内核 lib/resume-draft.js、CLI scripts/resume-draft.mjs 与 7 条单测；scripts/test-career-stories.mjs 新增 acc-a-resume-1/acc-a-resume-2 两条真跑 CLI 场景判据；新增 career-resume-draft-evidence 证据载体并在 product-blueprints/career.yaml 为 us-a-resume-draft 登记 links.changes（version 14→15，status 保持 ready）；全部验证通过，未触碰 server.js/lib/rbac-host-routes.js/rbac/services/facet-host.json 等宿主路由文件。",
+    "changes": [
+      {
+        "area": "lib/resume-draft.js",
+        "description": "新增简历草稿纯函数内核（零 IO）：normalizeMaterials 只放行 confirmed:true（或 status:\"confirmed\"）且未删除的素材，未确认/已删除只在 excluded 记 id；extractJdKeywords 抽 JD 关键词（显式 keywords 优先，否则英文技术词去停用词 + 中文能力词表按出现顺序，含同义词归一）；buildResumeDraft 按关键词命中数降序重排素材条目与要点（同分保持原序，只重排原文不改写），输出 markdown 每条内容段末尾标 [素材:<id>]（JD 来源标 [JD]）+「出处索引」映回 source 原话；对不上的 JD 关键词只列进「待补充清单」，正文不出现。"
+      },
+      {
+        "area": "scripts/resume-draft.mjs",
+        "description": "新增简历草稿 CLI：draft --materials <file> --jd <file> --out-dir <dir> [--name <slug>] [--role <岗位>] [--now <iso>] [--json]；默认输出目录 JOBSEEKER_RESUME_DIR 或 ~/job；文件名 resume-<slug>.md，已存在则依次以 flag:\"wx\" 写 resume-<slug>-v2.md、-v3.md…（原子占位，绝不覆盖旧版）；JSON 摘要含 file/version/sha256/keywords/matchedKeywords/pendingSupplement/materials/trace；错误面区分用法(2)与校验(1)。"
+      },
+      {
+        "area": "lib/resume-draft.test.mjs",
+        "description": "新增 7 条单测：关键词抽取（纯文本+显式 keywords 优先）、已确认素材过滤与重复/缺 id 报错、acc-a-resume-1 内核（只用已确认素材/每段素材 id/按 JD 关键词重排/出处索引）、acc-a-resume-2 内核（待补充清单/正文不出现/不编造）、CLI 端到端独立文件版本递增且旧版字节不变、CLI acc-a-resume-2、错误面不落盘。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-a-resume-draft.acc-a-resume-1 与 acc-a-resume-2 两条真跑 resume-draft CLI 的场景判据（临时目录、不联网、不写用户目录）：acc-a-resume-1 校验已确认素材生成独立文件 resume-backend.md（每段 [素材:<id>] 或 [JD] 标注、6 条已确认素材 id 与出处索引齐、未确认/已删除素材不写入且 excluded 记 id、待补充清单为空、命中 JD 关键词的要点/条目排前、再次生成另存 -v2.md 且旧版字节不变）；acc-a-resume-2 校验待补充清单恰为 Kubernetes/数据治理/Rust、matched 只有 Node.js、未确认素材不参与匹配、正文不含缺项词、trace 无编造。"
+      },
+      {
+        "area": "openspec/changes/career-resume-draft-evidence/*",
+        "description": "新增 story-evidence change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/career-resume-draft-evidence/spec.md）：acceptance.yaml 以 command-succeeds 声明两条场景指向 node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-1|2（expect pass）；proposal/spec 写明判据口径、诚实边界、非目标与双侧登记要求。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "为 us-a-resume-draft 登记 links.changes: [career-resume-draft-evidence]，blueprint version 14→15、updated 2026-12-29，追加 history v15；故事正文、两条验收场景与 status: ready 保持不变（不手改 verified，由 Tide gate/verdict 结算）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/resume-draft.test.mjs",
+        "result": "tests 7 / suites 0 / pass 7 / fail 0 / cancelled 0 / skipped 0（含 CLI 端到端版本递增与旧版不覆盖、acc-a-resume-1/2 内核与错误面，exit 0，duration 约 0.84s）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-1",
+        "result": "pass us-a-resume-draft.acc-a-resume-1: 已确认素材生成独立文件 resume-backend.md（每段 [素材:<id>] 标注+出处索引，未确认/已删除素材未写入）；按 JD 关键词重排（命中要点/条目排前）；再次生成另存 resume-backend-v2.md 且旧版字节不变（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-resume-draft --scenario acc-a-resume-2",
+        "result": "pass us-a-resume-draft.acc-a-resume-2: JD 关键词 Node.js 命中已确认素材；Kubernetes/数据治理/Rust 对不上 → 列「待补充清单」交人；正文不含缺项关键词、trace 无编造内容（未确认素材不参与匹配）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-resume-draft-evidence",
+        "result": "career-resume-draft-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 15；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/opt/homebrew/bin/openspec validate career-resume-draft-evidence --strict",
+        "result": "Change 'career-resume-draft-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check lib/resume-draft.js lib/resume-draft.test.mjs scripts/resume-draft.mjs scripts/test-career-stories.mjs && node --check lib/resume-draft.js && node --check scripts/resume-draft.mjs && node --check lib/resume-draft.test.mjs && node --check scripts/test-career-stories.mjs && git diff --check",
+        "result": "Checked 4 files in 88ms. No fixes applied.（biome exit 0）；node --check 全部 exit 0；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 ready，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "本实现消费 JSON 素材库中 confirmed:true（或 status:\"confirmed\"）且未删除的素材；人侧口述收集流程 us-h-seeker-narrate-experience 未实现，不伪造人侧确认。",
+      "按 JD 关键词重排是确定性关键词匹配 + 命中数降序重排素材原文，不做 LLM 改写或润色；关键词抽取依赖内置中英文词表，词表外新词需在 JD JSON 用显式 keywords 给出。",
+      "默认输出目录 ~/job 仅在人读/默认路径使用；所有测试与场景探针均用临时目录且结束清理，不写用户目录、不联网。",
+      "本包未触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等上次集成冲突涉及文件，新增文件与改动集中在独立内核/CLI/探针/证据载体。"
+    ],
+    "followUps": [
+      "归档 career-resume-draft-evidence 时按流程把 specs/career-resume-draft-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按 acc-a-resume-1/acc-a-resume-2 场景证据结算 us-a-resume-draft 故事状态，不手工改蓝图状态。",
+      "后续实现 us-h-seeker-narrate-experience 口述素材收集时，可按本内核的素材 JSON 形状（id/kind/confirmed/source/bullets 等）落素材库并接入 resume-draft CLI。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-resume-draft-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/career-resume-draft-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/career-resume-draft-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/career-resume-draft-evidence/specs/career-resume-draft-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "resume-draft-lib",
+      "path": "../../../../../lib/resume-draft.js"
+    },
+    {
+      "id": "resume-draft-cli",
+      "path": "../../../../../scripts/resume-draft.mjs"
+    },
+    {
+      "id": "resume-draft-test",
+      "path": "../../../../../lib/resume-draft.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-053 收口：落地 resume-draft 内核/CLI/单测、两条 career 场景探针、career-resume-draft-evidence 载体与 career.yaml links 登记（version 15）；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}

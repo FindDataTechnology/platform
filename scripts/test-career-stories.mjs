@@ -373,6 +373,120 @@ function trialProduce(dir, { boundary = TRIAL_BOUNDARY, outputs = TRIAL_OUTPUTS,
   return { ...res, outDir };
 }
 
+// ── 真跑仓内简历草稿 CLI（us-a-resume-draft 场景判据） ──
+// 实现本体在本仓 lib/resume-draft.js + scripts/resume-draft.mjs；判据不读静态文本：
+// 真跑 CLI 走完 已确认素材过滤 → JD 关键词重排 → 每段挂素材 id → 待补充清单 → 独立文件不覆盖旧版。
+const RESUME_CLI = path.join(ROOT, "scripts", "resume-draft.mjs");
+const RESUME_NOW = "2026-12-29T02:00:00.000Z";
+function resumeMaterials() {
+  return {
+    schema: "resume-materials/v1",
+    materials: [
+      {
+        id: "mat-profile-1",
+        kind: "profile",
+        confirmed: true,
+        name: "张三",
+        phone: "13800000000",
+        email: "zhang@example.com",
+        city: "深圳",
+        source: "用户原话：我叫张三，在深圳",
+      },
+      {
+        id: "mat-exp-1",
+        kind: "experience",
+        confirmed: true,
+        company: "某支付公司",
+        role: "后端工程师",
+        period: "2021-2024",
+        bullets: [
+          "维护订单后台日常需求",
+          "主导交易系统重构，使用 Node.js 与 PostgreSQL，支撑高并发场景",
+          "设计分布式任务调度，优化数据库查询性能",
+        ],
+        source: "用户原话：我在某支付公司做后端，主导了交易系统重构，系统扛高并发",
+      },
+      {
+        id: "mat-exp-2",
+        kind: "experience",
+        confirmed: true,
+        company: "某电商公司",
+        role: "后端开发",
+        period: "2019-2021",
+        bullets: ["开发商品管理接口，使用 Node.js"],
+        source: "用户原话：之前在电商公司写 Node.js 接口",
+      },
+      {
+        id: "mat-project-1",
+        kind: "project",
+        confirmed: true,
+        name: "简历副驾",
+        role: "核心开发",
+        period: "2024",
+        bullets: ["用 TypeScript 实现关键词匹配与出处标注"],
+        source: "用户原话：做过一个简历副驾",
+      },
+      {
+        id: "mat-skill-1",
+        kind: "skill",
+        confirmed: true,
+        name: "技术栈",
+        items: ["Docker", "PostgreSQL", "Node.js", "TypeScript"],
+        source: "用户原话：我会 Node.js、TypeScript、PostgreSQL、Docker",
+      },
+      {
+        id: "mat-edu-1",
+        kind: "education",
+        confirmed: true,
+        school: "某某大学",
+        major: "计算机科学",
+        degree: "本科",
+        period: "2015-2019",
+        source: "用户原话：本科计算机",
+      },
+      {
+        id: "mat-unconf-1",
+        kind: "experience",
+        confirmed: false,
+        company: "某未确认大厂",
+        role: "架构师",
+        bullets: ["精通 Kubernetes 与数据治理（未确认，不得写入）"],
+        source: "用户还没确认这段",
+      },
+      {
+        id: "mat-deleted-1",
+        kind: "experience",
+        confirmed: true,
+        deleted: true,
+        company: "已删除公司",
+        bullets: ["已删除的段落不得再现"],
+      },
+    ],
+  };
+}
+function runResumeCli(args) {
+  const res = spawnSync(process.execPath, [RESUME_CLI, ...args], { cwd: ROOT, encoding: "utf8", timeout: 60_000 });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json };
+}
+function resumeCliDraft(dir, { tag, jd, name, extraArgs = [] }) {
+  const materialsFile = path.join(dir, "materials.json");
+  const jdFile = path.join(dir, `jd-${tag}.json`);
+  const outDir = path.join(dir, `out-${tag}`);
+  writeFileSync(materialsFile, JSON.stringify(resumeMaterials()));
+  writeFileSync(jdFile, JSON.stringify(jd));
+  const res = runResumeCli([
+    "draft", "--materials", materialsFile, "--jd", jdFile, "--out-dir", outDir,
+    "--name", name, "--now", RESUME_NOW, "--json", ...extraArgs,
+  ]);
+  return { ...res, outDir, materialsFile, jdFile };
+}
+
 const CHECKS = {
   "us-h-seeker-choose-path.acc-h-path-1": () => {
     const r = skill("jobseeker-router");
@@ -1363,6 +1477,116 @@ export async function wages() {
       if (scan2.json?.changed !== 0) fail(`重复陈旧扫描应幂等（changed=0）：${scan2.stdout}`);
 
       return "提交对方→本地履约记录含 承诺 id(cm-trial-20261228)+判据版本(v1)+证据(路径/命令)+日期(2026-12-28)；判据升版标 stale 带 staleReasons、读面区分 standing、重复扫描幂等";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-a-resume-draft：agent 按 JD 草拟简历（只用已确认素材，真跑 resume-draft CLI） ──
+  "us-a-resume-draft.acc-a-resume-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-resume-draft-1-"));
+    try {
+      const jd = {
+        title: "高级后端工程师",
+        company: "某科技公司",
+        text: "负责高并发交易系统，要求熟悉 Node.js、TypeScript、PostgreSQL，有分布式经验。",
+        keywords: ["Node.js", "TypeScript", "PostgreSQL", "高并发", "分布式"],
+      };
+      const run = resumeCliDraft(dir, { tag: "a1", jd, name: "backend" });
+      if (run.status !== 0 || run.json?.ok !== true) fail(`draft 应成功：${run.stderr || run.stdout}`);
+      if (run.json.version !== 1 || run.json.fileName !== "resume-backend.md") {
+        fail(`首个版本应是 resume-backend.md v1：${run.json.fileName} v${run.json.version}`);
+      }
+      const file1 = run.json.file;
+      if (!existsSync(file1)) fail(`简历文件未落盘：${file1}`);
+      const md1 = readFileSync(file1, "utf8");
+      const digest = createHash("sha256").update(md1, "utf8").digest("hex");
+      if (run.json.sha256 !== digest) fail("JSON sha256 与落盘文件不一致");
+
+      // 只用已确认素材：未确认/已删除素材不得写入，只在 excluded 记 id
+      for (const forbidden of ["某未确认大厂", "精通 Kubernetes", "已删除公司", "已删除的段落"]) {
+        if (md1.includes(forbidden)) fail(`未确认/已删除素材被写入正文：${forbidden}`);
+      }
+      if (!(run.json.materials?.excluded?.unconfirmed ?? []).includes("mat-unconf-1")) {
+        fail(`未确认素材未记入 excluded：${JSON.stringify(run.json.materials?.excluded)}`);
+      }
+      if (!(run.json.materials?.excluded?.deleted ?? []).includes("mat-deleted-1")) {
+        fail(`已删除素材未记入 excluded：${JSON.stringify(run.json.materials?.excluded)}`);
+      }
+      if ((run.json.pendingSupplement ?? []).length !== 0) {
+        fail(`JD 关键词全部被已确认素材覆盖时待补充清单应为空：${JSON.stringify(run.json.pendingSupplement)}`);
+      }
+
+      // 每段挂素材 id：待补充清单之前的正文每条列表项/小标题都以 [素材:<id>] 或 [JD] 结尾
+      const body = md1.split("## 待补充清单")[0];
+      const contentLines = body.split("\n").filter((l) => l.startsWith("- ") || l.startsWith("### "));
+      if (contentLines.length < 8) fail(`正文内容段过少：${contentLines.length}`);
+      for (const line of contentLines) {
+        if (!/\[(素材:mat-[a-z0-9-]+|JD)\]$/.test(line)) fail(`正文段缺素材 id：${line}`);
+      }
+      for (const id of ["mat-profile-1", "mat-exp-1", "mat-exp-2", "mat-project-1", "mat-skill-1", "mat-edu-1"]) {
+        if (!md1.includes(`[素材:${id}]`)) fail(`正文缺素材 id 标注：${id}`);
+      }
+      if (!md1.includes("## 出处索引") || !md1.includes("`mat-exp-1`：用户原话：我在某支付公司做后端")) {
+        fail("出处索引缺素材 id → 原话出处");
+      }
+
+      // 按 JD 关键词重排：命中关键词最多的要点排前
+      const expLines = md1.split("## 工作经历")[1].split(/\n## /)[0].split("\n").filter((l) => l.startsWith("- "));
+      const hi = expLines.findIndex((l) => l.includes("主导交易系统重构"));
+      const lo = expLines.findIndex((l) => l.includes("维护订单后台日常需求"));
+      if (!(hi >= 0 && lo > hi)) fail(`工作经历要点未按 JD 关键词重排：${JSON.stringify(expLines)}`);
+      if (!(md1.indexOf("mat-exp-1") < md1.indexOf("mat-exp-2"))) fail("工作经历条目未按 JD 命中数重排");
+
+      // 再生成：不覆盖旧版——另存 -v2.md，旧文件字节不变
+      const again = resumeCliDraft(dir, { tag: "a1", jd, name: "backend" });
+      if (again.status !== 0 || again.json?.version !== 2 || again.json?.fileName !== "resume-backend-v2.md") {
+        fail(`第二次生成应输出独立文件 resume-backend-v2.md：${again.stdout}`);
+      }
+      if (again.json.file === file1) fail("第二次生成复用了旧文件路径");
+      if (readFileSync(file1, "utf8") !== md1) fail("旧版简历文件被覆盖改写");
+      if (!existsSync(path.join(run.outDir, "resume-backend-v2.md"))) fail("v2 文件未落盘");
+
+      return "已确认素材生成独立文件 resume-backend.md（每段 [素材:<id>] 标注+出处索引，未确认/已删除素材未写入）；按 JD 关键词重排（命中要点/条目排前）；再次生成另存 resume-backend-v2.md 且旧版字节不变";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-a-resume-draft.acc-a-resume-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-resume-draft-2-"));
+    try {
+      const jd = {
+        title: "高级后端工程师",
+        company: "某科技公司",
+        text: "要求熟悉 Node.js，了解 Kubernetes、数据治理与 Rust 优先。",
+        keywords: ["Node.js", "Kubernetes", "数据治理", "Rust"],
+      };
+      const run = resumeCliDraft(dir, { tag: "a2", jd, name: "backend-rust" });
+      if (run.status !== 0 || run.json?.ok !== true) fail(`draft 应成功：${run.stderr || run.stdout}`);
+      const pending = (run.json.pendingSupplement ?? []).map((p) => p.keyword);
+      if (JSON.stringify(pending) !== JSON.stringify(["Kubernetes", "数据治理", "Rust"])) {
+        fail(`待补充清单应为对不上的 JD 关键词：${JSON.stringify(pending)}`);
+      }
+      const matched = (run.json.matchedKeywords ?? []).map((m) => m.keyword);
+      if (JSON.stringify(matched) !== JSON.stringify(["Node.js"])) fail(`已匹配关键词应只有 Node.js：${JSON.stringify(matched)}`);
+      // 未确认素材里虽然写了 Kubernetes/数据治理，但不得因此被认作「有素材」
+      if (!(run.json.materials?.excluded?.unconfirmed ?? []).includes("mat-unconf-1")) {
+        fail("未确认素材不应参与匹配");
+      }
+      const md = readFileSync(run.json.file, "utf8");
+      const pendingIdx = md.indexOf("## 待补充清单");
+      if (pendingIdx < 0) fail("输出缺「待补充清单」小节");
+      const body = md.slice(0, pendingIdx);
+      const pendingSection = md.slice(pendingIdx).split("## 出处索引")[0];
+      for (const keyword of ["Kubernetes", "数据治理", "Rust"]) {
+        if (body.includes(keyword)) fail(`对不上的关键词被编造进正文：${keyword}`);
+        if (!pendingSection.includes(`- ${keyword} —— JD 提及，已确认素材无对应内容`)) {
+          fail(`待补充清单未列出缺项：${keyword}`);
+        }
+      }
+      if ((run.json.trace ?? []).some((t) => /Kubernetes|数据治理|Rust/.test(t.text ?? ""))) {
+        fail("trace 出现无素材出处的编造内容");
+      }
+      return "JD 关键词 Node.js 命中已确认素材；Kubernetes/数据治理/Rust 对不上 → 列「待补充清单」交人；正文不含缺项关键词、trace 无编造内容（未确认素材不参与匹配）";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
