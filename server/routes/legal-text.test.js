@@ -1276,3 +1276,131 @@ test("us-st-credential-scope：真实 loopback HTTP 全流程——吊销 agent 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+// ── us-st-large-result-paging：大结果集分页可翻，总量可见 ─────────────────────
+
+function pagingCorpus(count = 12) {
+  return {
+    name: "paging-sample",
+    as_of: "2026-12-28",
+    documents: Array.from({ length: count }, (_, i) => ({
+      stable_id: `statute:paging:${String(i + 1).padStart(2, "0")}`,
+      title: `分页样例条文 ${i + 1}`,
+      text: `合同分页样例正文第 ${i + 1} 条`,
+      doc_type: "statute",
+      level: "national",
+      validity: "effective",
+      source: "paging.fixture",
+      as_of: "2026-12-28",
+    })),
+  };
+}
+
+test("us-st-large-result-paging：GET/POST /api/legal-text/search 分页逐页取回，total 不变、无重复 stable_id", () => {
+  const { call } = harness({ legalTextCorpus: pagingCorpus(12) });
+  const ids = [];
+  for (const page of [1, 2, 3]) {
+    const r = call("get", "/api/legal-text/search", {
+      query: { q: "合同", page: String(page), page_size: "4" },
+    });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.total, 12);
+    assert.equal(r.body.page, page);
+    assert.equal(r.body.page_size, 4);
+    assert.equal(r.body.total_pages, 3);
+    assert.equal(r.body.has_more, page < 3);
+    assert.equal(r.body.hits.length, 4);
+    ids.push(...r.body.hits.map((h) => h.stable_id));
+  }
+  assert.equal(new Set(ids).size, 12, "页间不得出现重复 stable_id");
+  assert.equal(ids.length, 12);
+
+  const post = call("post", "/api/legal-text/search", {
+    body: { query: "合同", page: 2, pageSize: 4 },
+  });
+  assert.equal(post.statusCode, 200);
+  assert.equal(post.body.page, 2);
+  assert.equal(post.body.hits.length, 4);
+  assert.deepEqual(post.body.hits.map((h) => h.stable_id), ids.slice(4, 8));
+});
+
+test("us-st-large-result-paging：超出末页返回 200 空页且不改总量；非法分页参数返回 400", () => {
+  const { call } = harness({ legalTextCorpus: pagingCorpus(12) });
+  const beyond = call("get", "/api/legal-text/search", {
+    query: { q: "合同", page: "99", page_size: "4" },
+  });
+  assert.equal(beyond.statusCode, 200);
+  assert.equal(beyond.body.ok, true);
+  assert.deepEqual(beyond.body.hits, []);
+  assert.equal(beyond.body.total, 12);
+  assert.equal(beyond.body.total_pages, 3);
+  assert.equal(beyond.body.has_more, false);
+  assert.equal(beyond.body.empty_state, null);
+
+  const badPage = call("get", "/api/legal-text/search", { query: { q: "合同", page: "0" } });
+  assert.equal(badPage.statusCode, 400);
+  assert.equal(badPage.body.error.code, "INVALID_PAGINATION");
+  assert.equal(badPage.body.error.field, "page");
+
+  const badSize = call("post", "/api/legal-text/search", { body: { query: "合同", page_size: "abc" } });
+  assert.equal(badSize.statusCode, 400);
+  assert.equal(badSize.body.error.code, "INVALID_PAGINATION");
+  assert.equal(badSize.body.error.field, "page_size");
+});
+
+test("us-st-large-result-paging：现查现导按全量取回，不被 /search 单页上限截断", async () => {
+  const { callAsync } = harness({ legalTextCorpus: pagingCorpus(12) });
+  const r = await callAsync("get", "/api/legal-text/citations/export", {
+    query: { query: "合同", page_size: "4", format: "json" },
+  });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.total, 12);
+  assert.equal(r.body.items.length, 12);
+  assert.equal(r.body.complete, true);
+});
+
+test("us-st-large-result-paging：真实 loopback HTTP 分页逐页取回与超出末页空页", async () => {
+  const { routes } = harness({ legalTextCorpus: pagingCorpus(12) });
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) { res.setHeader("content-type", "application/json; charset=utf-8"); res.end(JSON.stringify(payload)); return this; },
+    };
+    if (req.method === "GET" && url.pathname === "/api/legal-text/search") {
+      routes.get["/api/legal-text/search"]({ query: Object.fromEntries(url.searchParams.entries()) }, send);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/legal-text/search`;
+    const ids = [];
+    for (const page of [1, 2, 3]) {
+      const res = await fetch(`${base}?q=${encodeURIComponent("合同")}&page=${page}&page_size=4`);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.total, 12);
+      assert.equal(body.page, page);
+      assert.equal(body.page_size, 4);
+      assert.equal(body.total_pages, 3);
+      assert.equal(body.hits.length, 4);
+      ids.push(...body.hits.map((h) => h.stable_id));
+    }
+    assert.equal(ids.length, 12);
+    assert.equal(new Set(ids).size, 12);
+
+    const beyondRes = await fetch(`${base}?q=${encodeURIComponent("合同")}&page=99&page_size=4`);
+    assert.equal(beyondRes.status, 200);
+    const beyond = await beyondRes.json();
+    assert.deepEqual(beyond.hits, []);
+    assert.equal(beyond.total, 12);
+    assert.equal(beyond.has_more, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
