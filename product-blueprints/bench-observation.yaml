@@ -5,7 +5,7 @@
 # 现状依据（2026-12-28 只读审计）：现有四套指标目录（`facet-metric-ontology/v1` 62 条、`tide-eval/v2` 日/批字段、`collab-metric-catalog/v1` 35 条、`solution-ops/v1` 5 域）与多个快照落点（`tide_eval_v2_snapshots` 按 bucket 覆盖、`collab_metric_snapshots` 无定时采集且混存 v4–v7、`solution-ops` 请求现算）；知验台已有模板分层、域资产创作/评审/发布、`eval-verdict-ledger` 与 kernel FastAPI，可作为统一观测基础设施。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-28
 
 vision: >-
@@ -69,7 +69,7 @@ user_stories:
     status: draft
     links:
       repos: [zhiyantai-internal]
-      changes: [add-bench-observation]
+      changes: [add-bench-observation, facet-bench-observation-trace]
     roles: [r-platform-architect, r-ops]
     domains: [bench]
     acceptance:
@@ -166,6 +166,9 @@ user_stories:
         then: 返回与知验台 /api/v1/obs/* 及 MCP 同源的 definition_version、catalog_digest、window、sample_count、quality；FACET 侧无本地公式二次计算
 
 history:
+  - version: 2
+    date: 2026-12-28
+    note: us-bench-obs-unified-fact-snapshot.links.changes 追加 facet-bench-observation-trace 做双侧登记（故事 status 保持 draft）
   - version: 1
     date: 2026-12-28
     note: 首版；按用户确认的「知验台作为统一观测基础设施、独立 bench_obs 库、复用本体与 bench」方案登记 4 条知验台 story + 1 条 FACET 消费 story，P0 只落契约与映射

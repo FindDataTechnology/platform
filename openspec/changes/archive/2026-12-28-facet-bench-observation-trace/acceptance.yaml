@@ -1,0 +1,14 @@
+# us-bench-obs-unified-fact-snapshot 场景证据声明（story-evidence-binding 格式）。
+# 本 change 交付 FACET/Tide 薄消费者侧可追溯与 append-only 校验；写侧验收由只读探针在真实
+# kernel 读面 + bench_obs 库上核验（不写库、不改上游仓）。
+scenarios:
+  - story: us-bench-obs-unified-fact-snapshot
+    scenario: acc-bench-obs-fact-1
+    kind: command-succeeds
+    target: node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1
+    expect: "pass"
+  - story: us-bench-obs-unified-fact-snapshot
+    scenario: acc-bench-obs-fact-2
+    kind: command-succeeds
+    target: node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2
+    expect: "pass"
