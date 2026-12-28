@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-28T21:59:25+00:00",
+  "generatedAt": "2026-12-28T22:14:54+00:00",
   "lines": [
     {
       "id": "lex",
@@ -2239,7 +2239,15 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "柏讯 · 模拟交易套件"
+          "柏讯 · 模拟交易工作台"
+        ],
+        "packBindings": [
+          {
+            "packId": "DydB2cal-M9l91IMJYHshA",
+            "displayName": "柏讯 · 模拟交易工作台",
+            "role": "模拟交易工作台",
+            "requirement": "required"
+          }
         ],
         "recipe": null
       },
@@ -2286,6 +2294,57 @@
       ],
       "uses": [
         "trading"
+      ],
+      "abilities": [
+        {
+          "id": "paper-trading-conversation",
+          "label": "模拟盘对话操作",
+          "label_en": "Paper trading conversation",
+          "description": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
+          "description_en": "Conversationally manage paper accounts, positions, orders and cancellations; only the caller's own account, no real funds.",
+          "packId": "DydB2cal-M9l91IMJYHshA",
+          "pack": "柏讯 · 模拟交易工作台",
+          "audience": "professional",
+          "skills": [
+            "paper-trading-conversation"
+          ],
+          "toolkits": [
+            "paper-trading"
+          ]
+        },
+        {
+          "id": "paper-trading-strategy",
+          "label": "策略与回测",
+          "label_en": "Strategy & backtest",
+          "description": "从策略模板或沙箱自定义代码到回测解读与纸面运行，并把模拟盘结果落成可发布产物与数据集 schema。",
+          "description_en": "From strategy templates or sandbox custom code to backtest interpretation and paper live runs, turning results into publishable artifacts and dataset schemas.",
+          "packId": "DydB2cal-M9l91IMJYHshA",
+          "pack": "柏讯 · 模拟交易工作台",
+          "audience": "professional",
+          "skills": [
+            "paper-trading-strategy"
+          ],
+          "toolkits": [
+            "paper-trading",
+            "paper-artifact"
+          ]
+        },
+        {
+          "id": "paper-trading-market-inspection",
+          "label": "行情覆盖检查",
+          "label_en": "Market coverage inspection",
+          "description": "搜索标的历史K线并检查行情覆盖边界：按部署概念族返回，目录有活但无观测时诚实呈现缺口。",
+          "description_en": "Search instruments and historical bars and inspect market coverage: return data by deployed concept families and state live-but-unobserved gaps honestly.",
+          "packId": "DydB2cal-M9l91IMJYHshA",
+          "pack": "柏讯 · 模拟交易工作台",
+          "audience": "professional",
+          "skills": [
+            "paper-trading-market-inspection"
+          ],
+          "toolkits": [
+            "paper-trading"
+          ]
+        }
       ]
     },
     {
@@ -2518,7 +2577,7 @@
         "kind": "pack",
         "packs": [
           "识律政心监测团队",
-          "柏讯 · 政策传导"
+          "柏讯 · 政策传导工作台"
         ],
         "recipe": null
       },
@@ -2834,8 +2893,8 @@
     {
       "id": "education",
       "visibility": "public",
-      "label": "教育（启材 · 学习伙伴与备课套件）",
-      "label_en": "Education (Qicai · learning companion and lesson-prep suite)",
+      "label": "教育（启材 · 教与学工作台）",
+      "label_en": "Education (Qicai · Teaching & Learning Workbench)",
       "tagline": "许可素材目录 + 智能体学习伙伴：先修门控、FSRS 复习与互动课堂",
       "tagline_en": "Licensed material catalog plus an agent learning companion: prerequisite gating, FSRS review and interactive classrooms",
       "line": "wire",
@@ -3084,8 +3143,15 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "启材 · 备课套件",
-          "启材 · 学习伙伴"
+          "启材 · 教与学工作台"
+        ],
+        "packBindings": [
+          {
+            "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+            "displayName": "启材 · 教与学工作台",
+            "role": "教与学工作台",
+            "requirement": "required"
+          }
         ],
         "recipe": null
       },
@@ -3152,6 +3218,46 @@
       ],
       "uses": [
         "edu"
+      ],
+      "abilities": [
+        {
+          "id": "lesson-preparation",
+          "label": "备课与课堂",
+          "label_en": "Lesson preparation & classroom",
+          "description": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
+          "description_en": "Plan lessons and assessments from the Qicai licensed catalog: produce syllabi with per-item attribution and license tiers, quizzes and rubrics, audit commercial use, and turn license-safe material packs into interactive classrooms.",
+          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+          "pack": "启材 · 教与学工作台",
+          "audience": "professional",
+          "skills": [
+            "edu-lesson-plan",
+            "edu-quiz-rubric",
+            "edu-license-audit",
+            "edu-classroom"
+          ],
+          "toolkits": [
+            "lesson-prep",
+            "classroom-kit"
+          ]
+        },
+        {
+          "id": "learning-coach",
+          "label": "学习伙伴与辅导",
+          "label_en": "Learning companion & tutoring",
+          "description": "按到期复习与真实掌握度带学生：先过先修门控，按策略给脚手架而不是答案，每回合检查越界披露，作答记时并用 FSRS-6 排复习，掌握度只由证据推导。",
+          "description_en": "Coach students from due reviews and real mastery: pass prerequisite gates, scaffold instead of disclosing answers, check each turn for over-disclosure, log timed attempts, schedule FSRS-6 reviews and derive mastery only from evidence.",
+          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+          "pack": "启材 · 教与学工作台",
+          "audience": "self-service",
+          "skills": [
+            "edu-tutor",
+            "edu-learn-coach"
+          ],
+          "toolkits": [
+            "lesson-prep",
+            "learn-loop"
+          ]
+        }
       ]
     },
     {
@@ -3955,8 +4061,15 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "萬星 · 视频制作套件",
-          "萬星 · 本地内容发布套件"
+          "萬星 · 视频创作与发布工作台"
+        ],
+        "packBindings": [
+          {
+            "packId": "Zlq2Nry7UxydjLuML14SYQ",
+            "displayName": "萬星 · 视频创作与发布工作台",
+            "role": "视频创作与发布工作台",
+            "requirement": "required"
+          }
         ],
         "recipe": null
       },
@@ -4009,6 +4122,37 @@
       "uses": [
         "video-gen",
         "wanxing"
+      ],
+      "abilities": [
+        {
+          "id": "video-production",
+          "label": "视频制作成片",
+          "label_en": "Video production",
+          "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
+          "description_en": "Turn an idea into a real video with VAAS: probe lanes and templates, generate images per shot, render or image-to-video, add voiceover and fetch verifiable outputs, degrading honestly when a lane is down.",
+          "packId": "Zlq2Nry7UxydjLuML14SYQ",
+          "pack": "萬星 · 视频创作与发布工作台",
+          "audience": "professional",
+          "skills": [
+            "fd-vaas-video-studio"
+          ]
+        },
+        {
+          "id": "local-content-publishing",
+          "label": "本地内容发布",
+          "label_en": "Local content publishing",
+          "description": "把云端产物拉到本机，用本机浏览器登录态分发到视频与图文平台：本机登录、平台适配、人工确认后发布，并在平台失败时原样保留错误。",
+          "description_en": "Pull cloud artifacts locally and distribute to video and image/text platforms with the local browser session: local login, platform adaptation, human confirmation before publishing, and original errors kept on failure.",
+          "packId": "Zlq2Nry7UxydjLuML14SYQ",
+          "pack": "萬星 · 视频创作与发布工作台",
+          "audience": "self-service",
+          "skills": [
+            "fd-vaas-pull-from-cloud",
+            "fd-vaas-login",
+            "fd-vaas-publish-docs",
+            "fd-vaas-publish-videos"
+          ]
+        }
       ]
     },
     {
