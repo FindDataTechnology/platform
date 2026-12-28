@@ -57,6 +57,7 @@ for (const skill of MANIFEST.skills) {
     const fm = parseFrontmatter(content);
     assert.ok(fm, `${skill.name}: no valid frontmatter (--- block missing)`);
     assert.ok(fm.name, `${skill.name}: frontmatter.name missing`);
+    assert.equal(fm.name, skill.name, `${skill.name}: frontmatter.name ≠ manifest skill name`);
     assert.ok(fm.description, `${skill.name}: frontmatter.description missing`);
     // license 是新 skill 的硬性要求；既有 skill 不强求
     if (isNew) {
@@ -100,8 +101,9 @@ for (const skill of MANIFEST.skills) {
   });
 }
 
-test("tide-role and tide-explore are present", () => {
+test("tide-role, tide-explore and rbac-onboarding are present", () => {
   const names = MANIFEST.skills.map(s => s.name);
   assert.ok(names.includes("tide-role"), "tide-role missing from manifest");
   assert.ok(names.includes("tide-explore"), "tide-explore missing from manifest");
+  assert.ok(names.includes("rbac-onboarding"), "rbac-onboarding missing from manifest");
 });

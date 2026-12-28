@@ -142,6 +142,8 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 5. **切 enforce**：把清单 `mode` 与 `rollout.stage` 改为 `enforce`（记录日期）并重启服务/代理；用「未授权写 403 且业务数据不变」「授权读 200」「撤销策略下一请求即拒」三条实证收口。
 6. **回滚**：把清单改回 `shadow`（或代理 `--mode shadow`）；策略撤销即时生效，无需重启 Facet。
 
+> **CLI 边界**：`rbac-onboarding` 的 `list / check / plan / domains` 只做体检与计划（不改清单、不写库）；`plan` 只输出策略骨架，**不自动写策略库**；`scaffold` 只新建一份默认 `mode: "shadow"` 的清单骨架且不覆盖已有文件；**任何命令都不自动把清单 `mode` 切 `enforce`**。策略落库与 `shadow → enforce` 切档必须由管理员 / steward 确认并留实证后人工执行。
+
 ## 5. 智能体团队 / 模式 / Tide 岗位
 
 ### 5.1 模式：`rbac-onboarding` 技能（装在 `tide-guide` pack）
@@ -168,9 +170,9 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 - 实证留档：授权读 200、未授权写 403（业务数据/上游未被触碰）、非法凭证 401、裁决点故障 503；
 - 蓝图 story 状态与 fix-log / 台账记录同步；生产切 enforce 另行按发布流程走。
 
-## 6. 全领域清单现状（2026-12-25）
+## 6. 全领域清单现状（2026-12-28 快照）
 
-`rbac/domains.json` 覆盖 16 个产品域 + 13 个能力域：**17 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 29/29 登记齐备。当前 20 份服务清单、1016 个动作，全部 `shadow` 起步：
+`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2177 个动作**；每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
 
 | 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -179,6 +181,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `restaurant` | erp | external | **enforce**（2026-12-25） | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy`；`identity.require=true` |
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | **enforce**（2026-12-25） | 74（storefront + trade） | `fd-erp-vertical-api` 74/74（FastAPI）；`identity.require=true` |
+| `facet-host` | facet | internal | **enforce**（2026-12-26） | 904（436 写 + 468 读，宿主 `/api/*` 路由自动收编） | 宿主内建 `rbacMiddleware` + `lib/rbac-host-routes.js` 生成表；`scripts/rbac-host-wire-gen.mjs` 守护生成物；`identity.require=true` |
 | `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
 | `research` | investment-research | external | **enforce**（2026-12-25，REST façade 试点） | 9（系列/取数/告警/看板） | 窄 REST façade `scripts/rbac-research-upstream.mjs` 读写 DAAS SQLite 副本（隔离、不写原库）；`identity.require=true`；角色 viewer/alert_operator/dashboard_editor/analyst/admin；本地栈 9/9 角色隔离实证通过 |
 | `paper-trading` | securities-trading | external | **enforce**（2026-12-25） | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（真实 SQLite 迁移 + JWT）；`identity.require=true` |
@@ -193,7 +196,8 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `wire` | data-intelligence | external | **enforce**（2026-12-25） | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285（FastAPI + 现成 SQLite）；`identity.require=true` |
 | `edu-lti` | education | external | **enforce**（2026-12-25） | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3（FastAPI LTI）；`identity.require=true` |
 | `file-service` | artifact-studio | external | **enforce**（2026-12-25） | 10（上传/确认/下载/回收站/配额） | `fd-file-service` 10/10（FastAPI）；`identity.require=true` |
-| `acp-chat` | coding-workspace | internal | **宿主内建强制**（不走代理） | 40（24 写 + 16 读） | `facet/acp-chat.js` 40/40；运行时 `rbacMiddleware` + wire 表；不依赖清单 rollout |
+| `acp-chat` | coding-workspace | internal | **enforce**（宿主内建强制，不走代理） | 45（28 写 + 17 读） | `facet/acp-chat.js` 45/45（`scan.repo=self`）；运行时 `rbacMiddleware` + wire 表；不依赖清单 rollout |
+| `zhiyantai` | law-workbench | external | **enforce**（2026-12-26） | 252（126 写 + 126 读） | `zhiyantai-internal` 25 个路由文件；本机缺该仓时 check 告警跳过扫描；`identity.require=true` |
 
 > 非 HTTP 领域不是「漏了」，而是已在 `rbac/domains.json` 写明归宿：`data-ontology` / `bench` / `marketing` / `yongyi-memory` 走 MCP 工具面（MCP RBAC 统一裁决）；`serious-social` / `facet` / `yizuo-platform` / `zhiyu-communication` / `yizuo-cluster` / `tide-orchestration` 属平台宿主面（`rbacMiddleware` / 统一交流内核 / 基础设施）；`commitment-market` / `service-desk` 本地尚无独立 HTTP 业务仓，未来起 API 前必须先补服务清单。宿主内仍可能有未入清单的独立路由，下一阶段按同一 `rbac/services/` 契约逐服务补齐。
 
