@@ -1,0 +1,15 @@
+# gov-politics us-gov-watermark-regression-guard 场景证据声明（story-evidence-binding 格式）。
+# 判据复用已有可复跑探针（直接调用 lib/gov-watermark-regression.js 的 guardWatermarkRegression，
+# 样例 test/fixtures/gov/watermark-regression.json 显式标注 not_a_receipt，非 fd-info 实时回执）；
+# 故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-gov-watermark-regression-guard
+    scenario: acc-gov-reg-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-1
+    expect: "pass"
+  - story: us-gov-watermark-regression-guard
+    scenario: acc-gov-reg-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-2
+    expect: "pass"
