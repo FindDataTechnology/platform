@@ -10,6 +10,7 @@ import { createSourceAlertRouter, detectSourceAnomaly } from "../lib/source-aler
 import { expandDossierTimeline } from "../lib/entity-dossier-timeline.js";
 import { askWhatWouldOverturn, readEntityDossier } from "../lib/entity-dossier.js";
 import { askPolicyScope, readPolicyScope } from "../lib/policy-scope-citation.js";
+import { diffSourceStream } from "../lib/gov-stream-diff.js";
 import { readRegimeTimeseries, readSharedToolFaceSession } from "../lib/regime-timeseries.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -71,6 +72,13 @@ const REGIME_DOC = () => {
 const REGIME = () => {
   const doc = REGIME_DOC();
   return doc && typeof doc === "object" && doc.regime_timeseries ? doc.regime_timeseries : doc;
+};
+// 信息流两时点差分样例（stream_health 水位端点 + list_since 分页契约形状，合成样例非 fd-info 实时回执）；
+// GOV_STORIES_STREAM_DIFF_FILE 可指向变异副本证判据会红。
+const STREAM_DIFF_DOC = () => {
+  const p = process.env.GOV_STORIES_STREAM_DIFF_FILE;
+  try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/stream-diff.json"); }
+  catch { fail(`信息流差分样例读不出（${p ?? "test/fixtures/gov/stream-diff.json"}）`); }
 };
 // sample.body 是 1000 字截断的 JSON：只解析闭合的整行对象，截断的末行不计入。
 const rows = () => {
@@ -702,6 +710,168 @@ const CHECKS = {
       `会话内顺序 ${out.order.join(" → ")}：stream_health ${out.stream_health.count} 源 + ` +
       `regime_timeseries ${out.regime.rows.length} 行（逐行口径+provenance）；` +
       "换面/未登记/顺序反负例均 fail-closed（合成契约样例，非 virtual/zhengxin 实时回执）";
+  },
+  // ── us-gov-stream-diff：两个时点之间信息流的变化可查 ──
+  "us-gov-stream-diff.acc-gov-diff-1": () => {
+    // 判词（契约形状，合成样例，非 fd-info 实时回执）：某来源有连续水位记录 →
+    // 指定区间回查 → 返回新增/更新条目清单（每条带条目 id 与时间），条目都落在两端水位区间内，
+    // 最新条目对得上终点水位；陈旧/区间外/他源条目不得混入；终点不吻合/分页未翻完 fail-closed。
+    const doc = STREAM_DIFF_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("信息流差分样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const catalog = load("market-catalog.json");
+    const fdInfo = (catalog?.mcpServers ?? []).find((s) => s?.name === "fd-info");
+    if (!fdInfo) fail("market-catalog 缺 fd-info 条目");
+    for (const tool of ["list_since", "stream_health"]) {
+      if (!String(fdInfo.description ?? "").includes(tool)) fail(`fd-info 合同描述缺工具 ${tool}`);
+    }
+    const annotations = load("market-annotations.json");
+    const listSinceAnn = annotations?.entries?.["fd-info"]?.annotation?.tools?.list_since;
+    if (!listSinceAnn) fail("market-annotations 缺 fd-info.list_since 工具注解");
+    if (!/next_cursor/.test(String(listSinceAnn?.canonical?.brief ?? ""))) {
+      fail("fd-info list_since 注解未写明 next_cursor 分页");
+    }
+
+    const from = doc.snapshots?.at_start;
+    const to = doc.snapshots?.at_end;
+    const pages = doc.list_since;
+    if (!from || !to || !Array.isArray(pages)) fail("样例缺 snapshots.at_start/at_end 或 list_since 分页");
+    const out = diffSourceStream({ source: doc.source, from, to, list_since: pages });
+    if (!out.ok) fail(`两时点差分未过：${JSON.stringify(out.gaps)}`);
+    if (out.empty) fail("有水位推进时不应为空差分");
+    const expected = [
+      ["cn-gov:2026-12-06:doc-0006", "new", "2026-12-06T00:00:00Z"],
+      ["cn-gov:2026-12-01:doc-0001", "updated", "2026-12-05T11:00:00Z"],
+      ["cn-gov:2026-12-05:doc-0005", "new", "2026-12-05T09:30:00Z"],
+      ["cn-gov:2026-12-04:doc-0004", "new", "2026-12-04T08:00:00Z"],
+    ];
+    const actual = out.items.map((item) => [item.id, item.change, item.time]);
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      fail(`差分条目与预期不符：${JSON.stringify(actual)}`);
+    }
+    const fromMs = Date.parse(out.watermarks.from.watermark_published);
+    const toMs = Date.parse(out.watermarks.to.watermark_published);
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || !(fromMs < toMs)) {
+      fail(`两端水位不可比：from=${fromMs} to=${toMs}`);
+    }
+    for (const item of out.items) {
+      if (!item.id || !item.time) fail(`条目缺 id 或时间：${JSON.stringify(item)}`);
+      if (!Number.isFinite(item.time_ms)) fail(`条目 ${item.id} 时间不可解析：${item.time}`);
+      if (!(item.time_ms > fromMs && item.time_ms <= toMs)) fail(`条目 ${item.id} 不在两端水位区间 (from, to] 内`);
+      if (item.source !== doc.source) fail(`条目 ${item.id} 来源不是 ${doc.source}`);
+    }
+    if (!out.watermark_diff.changed) fail("两端水位未判为变化");
+    if (out.watermark_diff.end_item_match !== true) fail("差分与终点水位不吻合（end_item_match≠true）");
+    if (out.watermark_diff.newest_published_item_id !== out.watermarks.to.watermark_item_id) {
+      fail(`最新条目 ${out.watermark_diff.newest_published_item_id} ≠ 终点水位条目 ${out.watermarks.to.watermark_item_id}`);
+    }
+    const ids = new Set(out.items.map((item) => item.id));
+    for (const excluded of [
+      "cn-gov:2026-12-03:doc-0002",
+      "cn-gov:2026-12-02:doc-0000",
+      "cn-gov:2026-12-07:doc-0007",
+      "cninfo:2026-12-05:doc-9001",
+    ]) {
+      if (ids.has(excluded)) fail(`陈旧/区间外/他源条目 ${excluded} 混入清单`);
+    }
+    if (out.counts.new !== 3 || out.counts.updated !== 1) {
+      fail(`新增/更新计数不符：new=${out.counts.new} updated=${out.counts.updated}`);
+    }
+    if (
+      out.counts.scanned !==
+      out.counts.items +
+        out.counts.excluded_stale +
+        out.counts.excluded_after_interval +
+        out.counts.excluded_out_of_source
+    ) {
+      fail("扫描条数 ≠ 返回 + 各类排除之和");
+    }
+    if (!out.listing.complete || out.counts.pages !== pages.length) {
+      fail(`分页未按 next_cursor 走完：pages=${out.counts.pages} complete=${out.listing.complete}`);
+    }
+
+    // 负例：终点水位条目对不上 → fail-closed，不拿别的条目凑数
+    const wrongEnd = JSON.parse(JSON.stringify(to));
+    const endRow = (wrongEnd.sources ?? []).find((row) => row?.source === doc.source);
+    if (!endRow) fail("样例终点快照缺目标来源行");
+    endRow.watermark_item_id = "cn-gov:2026-12-06:doc-9999";
+    const mismatch = diffSourceStream({ source: doc.source, from, to: wrongEnd, list_since: pages });
+    if (mismatch.ok) fail("终点水位条目对不上仍判过");
+    if (!mismatch.gaps.some((g) => g.stage === "diff" && g.reason === "end_watermark_item_mismatch")) {
+      fail(`终点水位不吻合未返回 end_watermark_item_mismatch：${JSON.stringify(mismatch.gaps)}`);
+    }
+    // 负例：分页没翻完（只剩首页且 next_cursor 未清）→ fail-closed
+    const partial = diffSourceStream({ source: doc.source, from, to, list_since: [pages[0]] });
+    if (partial.ok || partial.listing.complete) fail("分页未翻完仍判过");
+    if (!partial.gaps.some((g) => g.stage === "listing" && g.reason === "list_incomplete")) {
+      fail("分页未翻完未返回 list_incomplete");
+    }
+    return `${out.source} 两端水位 ${out.watermarks.from.watermark_published} → ${out.watermarks.to.watermark_published}：` +
+      `${out.counts.items} 条（新增 ${out.counts.new} / 更新 ${out.counts.updated}）逐条带 id+时间且都在区间内，` +
+      `最新条目对得上终点水位（${out.watermark_diff.newest_published_item_id}），陈旧/区间外/他源均排除；` +
+      "终点不吻合/分页未翻完负例均 fail-closed（合成契约样例，非 fd-info 实时回执）";
+  },
+  "us-gov-stream-diff.acc-gov-diff-2": () => {
+    // 判词：区间内该来源无变化 → 回查明确返回空并附两端水位，不拿陈旧条目凑数；
+    // 两端水位变了但列表为空时不得伪装成「无变化」空结果（fail-closed）。
+    const doc = STREAM_DIFF_DOC();
+    if (doc?._fixture?.kind !== "synthetic-contract-shape" || doc?._fixture?.not_a_receipt !== true) {
+      fail("信息流差分样例必须显式标注合成契约形状（非实时回执）");
+    }
+    const start = doc.snapshots?.at_start;
+    const end = doc.snapshots?.at_end;
+    const pages = doc.list_since;
+    if (!start || !end || !Array.isArray(pages)) fail("样例缺 snapshots.at_start/at_end 或 list_since");
+    // 两端水位相同（该来源区间内无变化），列表里仍带着终点水位条目本身与更早的陈旧条目
+    const out = diffSourceStream({ source: doc.source, from: end, to: end, list_since: pages });
+    if (!out.ok) fail(`无变化回查未过：${JSON.stringify(out.gaps)}`);
+    if (!out.empty || out.reason !== "no_change") {
+      fail(`无变化应明确返回空（empty=${out.empty} reason=${out.reason}）`);
+    }
+    if (out.items.length !== 0) fail(`无变化却返回了 ${out.items.length} 条陈旧条目凑数`);
+    const fromWm = out.watermarks?.from;
+    const toWm = out.watermarks?.to;
+    if (!fromWm || !toWm) fail("空差分未附两端水位");
+    for (const [side, wm] of [["from", fromWm], ["to", toWm]]) {
+      if (
+        wm.watermark_published !== "2026-12-06T00:00:00Z" ||
+        wm.watermark_item_id !== "cn-gov:2026-12-06:doc-0006"
+      ) {
+        fail(`${side} 端水位不符：${JSON.stringify(wm)}`);
+      }
+    }
+    if (out.counts.excluded_stale <= 0) fail("样例陈旧条目未被识别/排除（excluded_stale=0）");
+    if (
+      out.counts.scanned !==
+      out.counts.excluded_stale + out.counts.excluded_after_interval + out.counts.excluded_out_of_source
+    ) {
+      fail("扫描条数 ≠ 排除条数之和（应全部排除、0 条返回）");
+    }
+    const emptyList = diffSourceStream({ source: doc.source, from: end, to: end, list_since: doc.empty_list_since });
+    if (!emptyList.ok || !emptyList.empty || emptyList.reason !== "no_change") fail("空列表无变化回查未判过");
+    if (
+      emptyList.watermarks?.from?.watermark_item_id !== "cn-gov:2026-12-06:doc-0006" ||
+      emptyList.watermarks?.to?.watermark_item_id !== "cn-gov:2026-12-06:doc-0006"
+    ) {
+      fail("空列表回查未附两端水位");
+    }
+    // 负例：两端水位变了但列表为空 → 不可伪装成「无变化」空结果，必须 fail-closed
+    const changedEmpty = diffSourceStream({
+      source: doc.source,
+      from: start,
+      to: end,
+      list_since: doc.empty_list_since,
+    });
+    if (changedEmpty.ok) fail("水位已变但列表为空仍判过");
+    if (changedEmpty.reason === "no_change") fail("水位已变却报 no_change");
+    if (!changedEmpty.gaps.some((g) => g.stage === "diff" && g.reason === "diff_empty_despite_watermark_change")) {
+      fail(`水位已变空列表未返回 diff_empty_despite_watermark_change：${JSON.stringify(changedEmpty.gaps)}`);
+    }
+    return `无变化回查明确返回空（reason=no_change）并附两端水位 ` +
+      `${fromWm.watermark_published}/${fromWm.watermark_item_id}；` +
+      `${out.counts.scanned} 条陈旧/区间外/他源条目全部排除不计入（stale ${out.counts.excluded_stale}），不凑数；` +
+      "水位变而列表空负例 fail-closed（合成契约样例，非 fd-info 实时回执）";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
