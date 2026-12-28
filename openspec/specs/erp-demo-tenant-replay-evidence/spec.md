@@ -1,6 +1,9 @@
 # erp-demo-tenant-replay-evidence Specification
 
-## ADDED Requirements
+## Purpose
+锁定 erp 蓝图 `us-erp-demo-tenant-replay`（演示租户从空账本重放初始化）两条验收场景的证据口径与可复跑边界：演示租户 `acme` 重置并从空账本重放初始化脚本后余额回到 2026-11-29 `query_balance` 实测回执的初始值且两次重放逐项一致；非演示租户发起同样重置被拒且真实租户账本无变化。证据以判据口径器 `lib/erp-demo-tenant-replay.js`、如实标注非线上回执的 fixture 与 `scripts/test-erp-stories.mjs` 场景探针为准，不改外部产品仓。
+
+## Requirements
 
 ### Requirement: erp 故事 us-erp-demo-tenant-replay 以演示租户重置重放口径与实测余额回执为证据源
 

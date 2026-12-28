@@ -1,0 +1,170 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change erp-demo-tenant-replay-evidence 收尾归档：补齐 tasks.md（2/2 已勾选，编号与 tasks.yaml 的 1.1 / 2.1 一一对应）并为 spec delta 补上 Purpose，执行 openspec archive erp-demo-tenant-replay-evidence --yes 将活跃 change 的 6 个文件整体移入 openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/，同步生成主 spec openspec/specs/erp-demo-tenant-replay-evidence/spec.md（+1 Requirement / 3 Scenario）；归档前后 acc-erp-rp-1 / acc-erp-rp-2 场景探针、12 条单测、openspec strict 校验与蓝图 strict 均通过，archive-hygiene offender 列表已不含本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/erp-demo-tenant-replay-evidence/tasks.md（新建，随归档移入 archive 目录）",
+        "description": "补齐 tasks.yaml 的人读投影与可核对勾选清单：按 tasks.yaml 的 id 1.1 / 2.1 写明交付内容与验证命令（1.1 故事证据载体：判据口径器、fixture、12 条单测、场景判据、acceptance.yaml、spec delta 与蓝图 links.changes；2.1 验证：acc-erp-rp-1 / acc-erp-rp-2 探针、12 条单测、decl 检查、openspec validate 与蓝图 strict），复选状态为全部已勾选 [x]；修复上次失败证据指出的「tasks.yaml 存在但 tasks.md 缺失 / 缺少可核对的勾选清单」问题。"
+      },
+      {
+        "area": "openspec/changes/erp-demo-tenant-replay-evidence/specs/erp-demo-tenant-replay-evidence/spec.md",
+        "description": "为新建能力的 spec delta 补上 schema 要求的 `## Purpose` 段（≥50 字符），锁定 us-erp-demo-tenant-replay 两条场景的证据口径与可复跑边界，避免 openspec archive 为新建主 spec 写入占位 Purpose；Requirement 与 3 条 Scenario 正文保持不变。"
+      },
+      {
+        "area": "openspec/changes/erp-demo-tenant-replay-evidence/ → openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/",
+        "description": "执行 openspec archive erp-demo-tenant-replay-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/erp-demo-tenant-replay-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留该 change；归档输出 Task status: ✓ Complete、Specs to update: erp-demo-tenant-replay-evidence: create、+ 1 added。"
+      },
+      {
+        "area": "openspec/specs/erp-demo-tenant-replay-evidence/spec.md（新建）",
+        "description": "由 openspec archive 从 change delta 同步生成主 spec：含 Purpose、1 条 Requirement 与 3 条 Scenario（acc-erp-rp-1 演示租户重置并重放初始化后余额回到初始值且重放两次逐项一致、acc-erp-rp-2 非演示租户发起同样重置被拒绝且真实租户账本无变化、声明与蓝图双侧登记）；与归档 delta 比对仅 `## Requirements` / `## ADDED Requirements` 标题、Purpose 后空行与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-070653/pkt-009-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、判据口径器、fixture、单测、场景脚本与蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate erp-demo-tenant-replay-evidence --strict",
+        "result": "归档前（补齐 tasks.md 与 Purpose 后）：Change 'erp-demo-tenant-replay-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive erp-demo-tenant-replay-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: erp-demo-tenant-replay-evidence: create；Applying changes to openspec/specs/erp-demo-tenant-replay-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'erp-demo-tenant-replay-evidence' archived as '2026-12-29-erp-demo-tenant-replay-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-demo-tenant-replay --scenario acc-erp-rp-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-erp-demo-tenant-replay.acc-erp-rp-1: 演示租户 acme 重置重放：预置 4 笔上游流水余额已偏离初始值 → 丢弃后从空账本重放 quickstart-demo-init/v1（2 笔分录），余额回到初始值 1300/4000 借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔，与 2026-11-29 实测回执逐项一致）；间隔期再增流水后二次重放余额/分录/摘要逐项一致（digest=5497262f3de2…）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-erp-stories.mjs --story us-erp-demo-tenant-replay --scenario acc-erp-rp-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-erp-demo-tenant-replay.acc-erp-rp-2: 非演示租户 northwind（及未知租户 ghost_tenant）发起重置均被拒（NON_DEMO_TENANT，重置只作用于演示租户 acme）；真实租户账本 2 笔分录、余额 1000 借 300.00/贷 60.00/余 240.00；4000 借 0.00/贷 300.00/余 -300.00；5200 借 60.00/贷 0.00/余 60.00 逐字节无变化",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/erp-demo-tenant-replay.test.mjs",
+        "result": "归档前后各跑一次均 tests 12 / pass 12 / fail 0（cancelled 0 / skipped 0），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate erp-demo-tenant-replay-evidence --type spec --strict",
+        "result": "归档后：Specification 'erp-demo-tenant-replay-evidence' is valid，exit 0；openspec list 中已无 erp-demo-tenant-replay-evidence 活跃项",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs erp-demo-tenant-replay-evidence",
+        "result": "归档前：erp-demo-tenant-replay-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：erp-demo-tenant-replay-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml",
+        "result": "归档前后均输出 product-blueprints/erp.yaml: OK — 11 story(ies), version 13；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 erp-demo-tenant-replay-evidence（grep 命中 0）；剩余 22 个 offender（agent-rbac-* / career-* / gov-politics-* / yizuo-invite-gated-entry-evidence 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u openspec/specs/erp-demo-tenant-replay-evidence/spec.md openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/specs/erp-demo-tenant-replay-evidence/spec.md",
+        "result": "仅 `## Requirements` vs `## ADDED Requirements` 标题、`## Purpose` 后空行与文末换行差异，Requirement / Scenario 正文逐字一致；exit 1（存在预期格式差异）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-070653/pkt-009-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 22 个 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-erp-demo-tenant-replay 的 status 保持 draft（线上重置接口/初始化脚本仍无实测回执，fixture 如实标注按 2026-11-29 回执构造），由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "本包只做收尾归档（tasks.md 补齐、delta Purpose 补齐、openspec archive 与主 spec 同步、变更摘要对象），未改动口径器/测试/蓝图实现文件，验证为归档前后复跑既有探针与单测。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/erp-demo-tenant-replay-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence 留存一致，并确认 scripts/test-erp-stories.mjs 的 acc-erp-rp-1 / acc-erp-rp-2 探针与 test/erp-demo-tenant-replay.test.mjs 在落地工作树可用。",
+      "后续拿到 fd-erp-ledger-mcp 线上重置接口/初始化脚本实测回执后，替换 fixture 的「按回执构造」来源说明，并让 Tide gate/verdict 按证据判定故事状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence/specs/erp-demo-tenant-replay-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/erp-demo-tenant-replay-evidence/spec.md"
+    },
+    {
+      "id": "replay-lib",
+      "path": "../../../../../lib/erp-demo-tenant-replay.js"
+    },
+    {
+      "id": "demo-fixture",
+      "path": "../../../../../test/fixtures/erp/demo-tenant-replay.json"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/erp-demo-tenant-replay.test.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-erp-stories.mjs"
+    },
+    {
+      "id": "erp-blueprint",
+      "path": "../../../../../product-blueprints/erp.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-009 收尾归档 change erp-demo-tenant-replay-evidence：补齐 tasks.md（2/2 已勾选）与 spec delta 的 Purpose，执行 openspec archive 移入 openspec/changes/archive/2026-12-29-erp-demo-tenant-replay-evidence 并同步生成主 spec openspec/specs/erp-demo-tenant-replay-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
