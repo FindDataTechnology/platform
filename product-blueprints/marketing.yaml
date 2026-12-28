@@ -180,6 +180,9 @@ user_stories:
     status: draft
     roles: [r-marketing-ops]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-signal-to-lead-campaign-evidence
     acceptance:
       - id: acc-mkt-chain-1
         given: solves 声称 market-public list_entities 返回 56 个国家实体、信号→实体→战役链路同服务可查（web/public/domains.json:2135-2143），但两只注册 MCP 均无 lead/campaign 工具（market-catalog.json:393-417）
