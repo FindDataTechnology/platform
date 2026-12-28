@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-cw-isolated-workspace.A1 / A2
+scenarios:
+  - story: us-cw-isolated-workspace
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A1
+    expect: "pass"
+  - story: us-cw-isolated-workspace
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-coding-workspace-stories.mjs --story us-cw-isolated-workspace --scenario A2
+    expect: "pass"
