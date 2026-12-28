@@ -1,0 +1,12 @@
+# career us-a-import-jobposting 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-a-import-jobposting
+    scenario: acc-a-import-1
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-1
+    expect: "pass"
+  - story: us-a-import-jobposting
+    scenario: acc-a-import-2
+    kind: command-succeeds
+    target: node scripts/test-career-stories.mjs --story us-a-import-jobposting --scenario acc-a-import-2
+    expect: "pass"
