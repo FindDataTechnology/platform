@@ -1,0 +1,38 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: investment-research-series-registry-evidence
+    files:
+      - scripts/test-investment-research-stories.mjs
+      - openspec/changes/investment-research-series-registry-evidence/.openspec.yaml
+      - openspec/changes/investment-research-series-registry-evidence/acceptance.yaml
+      - openspec/changes/investment-research-series-registry-evidence/proposal.md
+      - openspec/changes/investment-research-series-registry-evidence/specs/investment-research-series-registry-evidence/spec.md
+      - openspec/changes/investment-research-series-registry-evidence/tasks.yaml
+      - openspec/changes/investment-research-series-registry-evidence/tasks.md
+      - product-blueprints/investment-research.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-series-registry-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: investment-research-series-registry-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs investment-research-series-registry-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario acc-inv-reg-1 && node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario acc-inv-reg-2 && node --test lib/investment-series-registry.test.mjs server/routes/investment-series-registry.test.js
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml
+    cls: codeable
