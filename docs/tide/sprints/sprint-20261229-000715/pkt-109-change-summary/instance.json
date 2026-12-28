@@ -1,0 +1,119 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-109-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前工作树重新落地 serious-text 故事 us-st-not-legal-advice：新增共享边界声明模块 legal-text-boundary，检索（含类案检索）结果信封与引证清单导出/回访产物均带人类可读 disclaimer 与可机读 boundary（not_legal_advice / requires_human_review / disclaimer），四种导出渲染格式与 CSV 每行都不丢声明；两条验收场景 acc-st-nla-1 / acc-st-nla-2 经单元测试、路由测试与 story 判据脚本实测通过。",
+    "changes": [
+      {
+        "area": "lib/legal-text-boundary.js",
+        "description": "新增法律文本产物共享边界声明模块：导出 DISCLAIMER（「检索结果不是法律意见；引用前需人工复核」）、可机读 BOUNDARY（not_legal_advice:true / requires_human_review:true / disclaimer）与 boundaryDeclaration() 副本函数，供检索、类案检索、导出与回访四处共用，避免文案漂移与循环依赖。"
+      },
+      {
+        "area": "lib/legal-text-caliber.js",
+        "description": "searchLegalText 每次返回的结果信封（命中、口径零命中、超末页空页）都带顶层 disclaimer 与 boundary 可机读字段；源文件头补充第 9 条纪律说明。"
+      },
+      {
+        "area": "lib/legal-text-similar-case.js",
+        "description": "searchSimilarCases 的结果信封（命中与 NO_SIMILAR_CASES / NO_CASE_DOCUMENTS 空态）同样带 disclaimer 与 boundary，覆盖「任一次检索返回」。"
+      },
+      {
+        "area": "lib/legal-text-citation-export.js",
+        "description": "DISCLAIMER 改为从 legal-text-boundary 复用并保持 re-export；exportCitationList 信封增加 boundary；CSV 渲染新增「边界声明」列并在每条引证行内写入声明，使声明与每条 JSON/CSV 行同行；markdown/text/json 原有声明保留。"
+      },
+      {
+        "area": "lib/legal-text-citation-validity.js",
+        "description": "回访产物信封增加 boundary 可机读字段（DISCLAIMER 统一从 legal-text-boundary 引入），CSV 渲染新增「边界声明」列并在每条回访行内写入声明。"
+      },
+      {
+        "area": "lib/legal-text-caliber.test.js；lib/legal-text-similar-case.test.js；lib/legal-text-citation-export.test.js；lib/legal-text-citation-validity.test.js；server/routes/legal-text.test.js；scripts/test-serious-text-stories.mjs",
+        "description": "补齐单元/路由/story 验收测试：检索与类案检索信封（命中/零命中/超末页）的可机读 boundary 字段；导出与回访信封 boundary、markdown/text/csv/json 四格式声明随产物同行、CSV 每行带声明；新增 us-st-not-legal-advice.acc-st-nla-1 与 acc-st-nla-2 两条 story 判据检查。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-109-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/legal-text-caliber.test.js lib/legal-text-similar-case.test.js lib/legal-text-citation-export.test.js lib/legal-text-citation-validity.test.js server/routes/legal-text.test.js",
+        "result": "tests 82 / pass 82 / fail 0（含新增边界声明单元与路由测试，以及真实 loopback HTTP 回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-1 && node scripts/test-serious-text-stories.mjs --story us-st-not-legal-advice --scenario acc-st-nla-2",
+        "result": "pass us-st-not-legal-advice.acc-st-nla-1（检索/类案检索结果信封带 disclaimer + boundary.not_legal_advice/requires_human_review）；pass us-st-not-legal-advice.acc-st-nla-2（导出 3 条：信封、markdown/text/csv/json 与 CSV 每行均带边界声明）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1/A2 与 --story us-lt-cited-conclusion --scenario A1/A2",
+        "result": "4 项 legal-text story 探针全部 pass（检索口径与引用回链回归未受新增字段影响）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次未修改 lib/rbac-host-routes.js、rbac/services/facet-host.json 与 server.js（上次落地冲突文件），复用既有 /api/legal-text/* 路由，响应体经 ...result / ...exported 展开自动带出新字段；因此无需重新生成 RBAC 清单。",
+      "边界声明是检索/导出/回访信封的附加字段，未改变既有字段语义；下游若对信封做严格键集合断言需容纳 disclaimer/boundary。",
+      "未运行全量单测套件（仓库约定只跑与改动直接相关的测试）。"
+    ],
+    "followUps": [
+      "若后续前端检索页面直接展示结果卡片，可直接读取信封的 boundary.requires_human_review 渲染提示条，无需再硬编码声明文案。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "legal-text-boundary",
+      "path": "../../../../../lib/legal-text-boundary.js"
+    },
+    {
+      "id": "legal-text-caliber",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "legal-text-similar-case",
+      "path": "../../../../../lib/legal-text-similar-case.js"
+    },
+    {
+      "id": "legal-text-citation-export",
+      "path": "../../../../../lib/legal-text-citation-export.js"
+    },
+    {
+      "id": "legal-text-citation-validity",
+      "path": "../../../../../lib/legal-text-citation-validity.js"
+    },
+    {
+      "id": "serious-text-stories-script",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-109 收口：基于当前 main 重新落地 us-st-not-legal-advice（共享边界声明模块 + 检索/类案检索/导出/回访信封与四格式渲染），回填真实验证输出，status 置 review"
+    }
+  ]
+}
