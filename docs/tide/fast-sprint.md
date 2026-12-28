@@ -109,6 +109,13 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
 - **CLI 切换与帮助**：`facet mode use <id|none> --repo .` 校验后原子写 active 模式文件（默认 `~/.facet/dispatch/dev-mode`，支持 `TIDE_DISPATCH_DIR` / `--file`），`facet mode list/show` 返回 `active`；`facet help mode` / `facet help sprint` 补全 `--mode`、`--auto-land`、`--land-remote`、`cleanup`、`land` 等参数与示例。
 - **泵与看板读面**：`tide-launch.sh` 启动日志打印 `dev-mode=...`；`tide-sprint-supervisor.mjs` 读取 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`，传 `sprint loop --mode <id>` 并写 `heartbeat.devMode` / `sprint-runner.json`；`/sprint` 看板的「CLI 等价命令」含 `mode list` / `mode use` / `mode validate`，只读 API `guide.cli` 同步给出 `modeUse` / `modeValidate`。
 
+## 扩展：能力装配 / 对照实验 / 阶段覆盖 / 模式市场（2026-12-29）
+
+- **能力装配**：模式 `method.bindings.abilities` 声明 `packs/skills/note`；`sprint plan` 检查 `packs/<id>/manifest.json` 写入 packet `abilityBinding` 并生成缺失提示，提示词提示不得伪造缺失能力，`sprint run` 子进程注入 `FACET_SPRINT_ABILITY_PACKS` / `FACET_SPRINT_ABILITY_SKILLS` / `FACET_SPRINT_ABILITY_NOTE`。
+- **跨 Sprint 模式实验**：`facet mode experiment start <id> --modes bdd:1,tdd:1 --min-samples 3 --fallback-mode fast-sprint`、`status --sprint-dir <dir>`、`stop [<id>]`；`sprint plan --mode auto` 在实验运行中按 sprintId 确定性分配并写 `modeExperiment`，统计按实验隔离，护栏（completionRate/attentionRate/retryRate）触发后自动回退；默认文件 `~/.facet/dispatch/mode-experiments.json`，可用 `--experiments-file` / `FACET_MODE_EXPERIMENT_FILE` 覆盖。
+- **阶段级动态覆盖**：`facet sprint stage-override --id <sprintId> --packet <pkt> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--clear]` 或 `POST /api/tide/sprint/stage-override`；写 `packet.stageOverrides`/`stageOverrideLog`，下一阶段提示词、责任与阶段进度按覆盖值投影，门禁仍按原模式声明执行；`integrated/landed` 冻结。
+- **模式市场**：`facet mode market publish <id> --out-dir dir [--key private.pem --key-id id]` 生成 `bundles/*.tide-mode.json` 与 `index.json`；`list/install/check/update --registry <url|file>` 支持 semver 范围、sha256、Ed25519 签名校验（`--public-key`/`--key-id`/`--require-signature`）、继承模式与对象模板依赖解析及备份回滚。看板与 `/api/tide/sprint` 暴露 `abilityBinding`、`stageOverrides`、`stageOverrideLog`、`modeExperiment` 与 `capabilities.stageOverride`。
+
 ## 当前 v0 边界
 
 - **文件归属是拆包策略，不是内核锁**：v0 靠按蓝图轮转 + worktree 隔离降低冲突；真正冲突在 `integrate` 串行合并时显式暴露为 `merge_conflict`，不会静默覆盖。

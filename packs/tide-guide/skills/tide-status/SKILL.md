@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.39.0"
+  version: "1.40.0"
 ---
 
 # 看进度与 gate（tide-status）

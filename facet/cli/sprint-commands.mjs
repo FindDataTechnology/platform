@@ -11,7 +11,14 @@ import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { DEFAULT_DEV_MODE_ID, listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
-import { loadModeHistory } from "../../lib/development-mode-stats.js";
+import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
+import {
+  activeExperiment,
+  assignExperimentVariant,
+  defaultExperimentsFile,
+  loadExperiments,
+  saveExperiments,
+} from "../../lib/development-mode-experiments.js";
 import {
   evaluatePacketGates,
   applyIntegrationGateResults,
@@ -29,6 +36,7 @@ import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } fro
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
+import { recordStageOverride } from "../../lib/development-stage-overrides.js";
 import {
   buildSprintPlan,
   resolveSprintName,
@@ -49,7 +57,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints", "clear"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -77,6 +85,7 @@ const USAGE = [
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
+  "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear] [--dir dir]",
   "facet sprint notify --id sprintId --packet pkt-001 --event <packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated> [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -398,25 +407,47 @@ function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = 
   return { excluded: [...excluded], prior };
 }
 
-function resolveModeForPlan(flags, repo) {
+function resolveModeForPlan(flags, repo, { env = process.env, sprintId = null } = {}) {
   const explicit = flags.mode === undefined ? "" : String(flags.mode).trim();
-  if (explicit === "none") return { snapshot: null, recommendation: null };
+  if (explicit === "none") return { snapshot: null, recommendation: null, experiment: null };
   let id = explicit || DEFAULT_DEV_MODE_ID;
   let recommendation = null;
+  let experiment = null;
   if (explicit === "recommend" || explicit === "auto") {
-    const listed = listDevModes({ repoRoot: repo });
-    const history = flags["no-history"] ? null : loadModeHistory({ dir: flags["sprint-dir"] || flags.dir || null });
-    const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes, history });
-    recommendation = picked;
-    if (!picked.recommended) {
-      throw Object.assign(new Error("no valid development modes available for recommendation"), { code: "DEV_MODE_NOT_FOUND" });
+    const expFile = flags["experiments-file"]
+      ? path.resolve(String(flags["experiments-file"]))
+      : defaultExperimentsFile(env);
+    const expState = loadExperiments(expFile);
+    const active = activeExperiment(expState);
+    if (active && sprintId) {
+      const records = flags["no-history"]
+        ? []
+        : loadModeHistoryRecords({ dir: flags["sprint-dir"] || flags.dir || null, env }).records;
+      const assignment = assignExperimentVariant(active, sprintId, { records });
+      if (assignment) {
+        id = assignment.mode;
+        experiment = {
+          ...assignment,
+          experimentFile: expFile,
+          persist: () => saveExperiments(expState, expFile),
+        };
+      }
     }
-    id = picked.recommended.id;
+    if (!experiment) {
+      const listed = listDevModes({ repoRoot: repo });
+      const history = flags["no-history"] ? null : loadModeHistory({ dir: flags["sprint-dir"] || flags.dir || null, env });
+      const picked = recommendDevModes({ goal: flags.goal ?? "", modes: listed.modes, history });
+      recommendation = picked;
+      if (!picked.recommended) {
+        throw Object.assign(new Error("no valid development modes available for recommendation"), { code: "DEV_MODE_NOT_FOUND" });
+      }
+      id = picked.recommended.id;
+    }
   }
   try {
-    return { snapshot: loadDevModeSnapshot(id, { repoRoot: repo }), recommendation };
+    return { snapshot: loadDevModeSnapshot(id, { repoRoot: repo }), recommendation, experiment };
   } catch (err) {
-    if (!explicit && err?.code === "DEV_MODE_NOT_FOUND") return { snapshot: null, recommendation };
+    if (!explicit && err?.code === "DEV_MODE_NOT_FOUND") return { snapshot: null, recommendation, experiment };
     throw err;
   }
 }
@@ -428,12 +459,12 @@ function runPlan({ flags, deps = {} }) {
   if (!baseSha) {
     throw Object.assign(new Error("cannot resolve base commit in " + repo + "; pass --base"), { code: "SPRINT_PLAN_ARGS_INVALID" });
   }
-  const modeResolution = resolveModeForPlan(flags, repo);
+  const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
+  const modeResolution = resolveModeForPlan(flags, repo, { env, sprintId });
   const modeSnapshot = modeResolution.snapshot;
   const planning = modeSnapshot?.planning ?? {};
   const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: planning.capacity ?? 18 });
   const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: planning.limit ?? capacity });
-  const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir(env);
   const policy = flags["include-planned"]
     ? { excluded: [], prior: new Map() }
@@ -473,9 +504,21 @@ function runPlan({ flags, deps = {} }) {
     priorByCandidate: policy.prior,
   });
   const resolvedName = resolveSprintName(sprint);
+  const planExperiment = modeResolution.experiment
+    ? {
+      experimentId: modeResolution.experiment.experimentId,
+      variant: modeResolution.experiment.mode,
+      assignedVariant: modeResolution.experiment.assignedVariant,
+      ...(modeResolution.experiment.fallbackFrom ? { fallbackFrom: modeResolution.experiment.fallbackFrom } : {}),
+      ...(modeResolution.experiment.guardrailReasons?.length ? { guardrailReasons: modeResolution.experiment.guardrailReasons } : {}),
+      at: modeResolution.experiment.at ?? new Date().toISOString(),
+    }
+    : null;
+  if (planExperiment) sprint.modeExperiment = planExperiment;
   let recordPath = null;
   if (!flags["dry-run"]) {
     recordPath = saveSprintRecord(sprint, storeOpts(flags));
+    if (planExperiment && typeof modeResolution.experiment?.persist === "function") modeResolution.experiment.persist();
     if (flags.out) fs.writeFileSync(path.resolve(flags.out), JSON.stringify(sprint, null, 2) + "\n", "utf8");
   }
   const modePlugin = modeSnapshot ? {
@@ -495,6 +538,7 @@ function runPlan({ flags, deps = {} }) {
     mode: modeSnapshot?.id ?? null,
     modePlugin,
     ...(modeResolution.recommendation ? { modeRecommendation: modeResolution.recommendation } : {}),
+    ...(planExperiment ? { modeExperiment: planExperiment } : {}),
     storyGroups: sprint.storyGroups ?? [],
     stats: sprint.stats,
     scan: scan.stats,
@@ -752,6 +796,11 @@ async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume,
     childEnv.FACET_SPRINT_MEMORY_SCOPE = packet.memoryBinding.scope;
     childEnv.FACET_SPRINT_MEMORY_KEY_BY = packet.memoryBinding.keyBy;
     childEnv.FACET_SPRINT_MEMORY_KEY_VALUE = packet.memoryBinding.keyValue;
+  }
+  if (packet.abilityBinding) {
+    childEnv.FACET_SPRINT_ABILITY_PACKS = (packet.abilityBinding.packs ?? []).join(",");
+    childEnv.FACET_SPRINT_ABILITY_SKILLS = (packet.abilityBinding.skills ?? []).join(",");
+    if (packet.abilityBinding.note) childEnv.FACET_SPRINT_ABILITY_NOTE = packet.abilityBinding.note;
   }
   const out = await spawnFacetTurn({ facetScript: script, args, cwd: sprint.repoRoot, timeoutMs, env: childEnv });
   if (!out.result && out.ok) {
@@ -2612,6 +2661,44 @@ function runReopen({ flags }) {
   };
 }
 
+
+function runStageOverride({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const packetId = String(flags.packet ?? "").trim();
+  if (!packetId) throw Object.assign(new Error("stage-override requires --packet packetId"), { code: "USAGE" });
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  if (!method || !Array.isArray(method.stages) || !method.stages.length) {
+    throw Object.assign(new Error("stage-override requires a mode with method stages"), { code: "STAGE_OVERRIDE_UNAVAILABLE" });
+  }
+  const input = { stage: String(flags.stage ?? "").trim() };
+  if (flags.method !== undefined) input.method = String(flags.method);
+  if (flags.role !== undefined) input.role = String(flags.role);
+  if (flags.practices !== undefined) input.practices = String(flags.practices);
+  if (flags["exit-criteria"] !== undefined) input.exitCriteria = String(flags["exit-criteria"]);
+  if (flags.note !== undefined) input.note = String(flags.note);
+  const outcome = recordStageOverride(packet, method, input, {
+    by: flags.by ?? "operator",
+    clear: Boolean(flags.clear),
+  });
+  refreshSprintStats(sprint);
+  if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+  else saveSprintRecord(sprint, { dir });
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    packetId,
+    action: outcome.action,
+    stageId: outcome.stageId,
+    override: outcome.override,
+    stageOverrides: outcome.stageOverrides,
+    stageOverrideLog: outcome.stageOverrideLog,
+    stageProgress: packet.stageProgress ?? null,
+  };
+}
+
 async function runIntegrate({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -2872,6 +2959,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "owner") result = runOwner({ flags });
     else if (cmd === "notify") result = await runNotify({ flags, deps });
     else if (cmd === "reopen") result = runReopen({ flags });
+    else if (cmd === "stage-override") result = runStageOverride({ flags });
     else if (cmd === "judge") result = await runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags, deps });
     else if (cmd === "land") result = await runLand({ flags });

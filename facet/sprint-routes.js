@@ -21,6 +21,7 @@ import { aggregateModeStats } from "../lib/development-mode-stats.js";
 import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS } from "../lib/development-bindings.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
+import { recordStageOverride } from "../lib/development-stage-overrides.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -315,6 +316,7 @@ function summarizeRecord(record, { file = null, mtimeMs = null, now = Date.now()
     mode: record.mode ?? modePlugin?.id ?? null,
     modeName: modePlugin?.name ?? null,
     modePlugin,
+    ...(record.modeExperiment ? { modeExperiment: record.modeExperiment } : {}),
     storyGroups: Array.isArray(record.storyGroups) ? record.storyGroups : [],
     createdAt: toEpochMs(record.createdAt),
     updatedAt: toEpochMs(record.updatedAt) ?? mtimeMs ?? toEpochMs(record.createdAt),
@@ -455,6 +457,16 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
         release: "释放当前 owner 回无主状态",
       },
     },
+    stageOverride: {
+      enabled: Boolean(writeEnabled),
+      method: "POST",
+      endpoint: "/api/tide/sprint/stage-override",
+      body: { sprintId: "sprintId", packetId: "pkt-001", stage: "stageId", method: "可选，当前阶段方法覆盖", role: "可选，必须已在 method.roles 声明", practices: "可选，字符串或字符串数组", exitCriteria: "可选，字符串或字符串数组", note: "备注（可选）", by: "who（可选）", clear: true },
+      rules: {
+        local: "仅本地回环可写、要求同源；托管部署不注册该路由",
+        behavior: "覆盖写入 packet.stageOverrides 与 packet.stageOverrideLog；下一次阶段会话提示词、阶段责任和阶段进度投影使用覆盖值，门禁不删除、不绕过；integrated/landed 冻结",
+      },
+    },
     dashboardUrl: "/sprint",
     dashboardHubUrl: "/#/dashboards",
     query: {
@@ -470,6 +482,8 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要）、gateApprovals/gateApprovalLog（人工/judge 裁决记录）、gateJudgeRuns（judge 评审记录）以及 memoryBinding（解析后的记忆 scope/key）。method.stageExecution=serial 时 packet 逐阶段执行：stageIndex 指向当前阶段、stageResults 记录每阶段提交与门禁结果；中间门禁通过后继续下一阶段，末阶段通过才进入 awaiting_integration。manual/judge 门禁用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 批准/撤销，中间阶段批准后回到 queued 继续下一阶段，末阶段批准后回到 awaiting_integration；未集成串行包可用 `facet sprint reopen --id <sprintId> --packet <pktId> --stage <stageId> [--by who] [--note text] [--force]` 显式回退到指定阶段，旧结果进 packet.stageHistory（接口返回并投影），worktree 重置到该阶段前提交，默认要求干净，integrated/landed 冻结。",
       "本地模式（capabilities.approve=true）可在 /sprint 看板详情直接批准/撤销 manual/judge 门禁，或 POST /api/tide/sprint/approve（body: {sprintId, packetId, gateId, approved, by?, note?}）；托管/登录模式不注册该写路由，仅提供只读投影。",
       "A2A 生命周期事件（packet_blocked/packet_failed/verify_failed/packet_ready/packet_integrated）每次投递（含 skipped）都追加到 packet.a2aLog（最近 20 条经 API 返回：at/attempt/event/ok/skipped/source/outboxId/reason/status/routedBy/owner/roleId/endpoint/transportAttempts/error/reply/receipt；网络错误与 408/429/5xx 默认重试 2 次，4xx 不重试；成功响应可带 tide-a2a-receipt/1 结构化回执 ackId/status/assignee/note/at），packet.a2aNotification 保留最近一次非 skipped 投递结果；最终失败进入 packet.a2aOutbox 待补偿队列（pending/dead，最多 20 条；FACET_A2A_OUTBOX_MAX_ATTEMPTS 默认 3、FACET_A2A_OUTBOX_MAX_PER_CYCLE 默认 5，由 sprint run/loop 自动补偿并在超限标记 dead，手工成功消解条目）；投递失败或漏发可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 或本地 POST /api/tide/sprint/notify（capabilities.notify，同源）手工补发并写入审计。",
+      "阶段级动态覆盖：`facet sprint stage-override --id <sprintId> --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear]` 或本地 POST /api/tide/sprint/stage-override（capabilities.stageOverride，同源）；覆盖写入 packet.stageOverrides/stageOverrideLog，影响下一次阶段提示词、阶段责任与进度投影，但不删除/绕过门禁；integrated/landed 冻结。",
+      "每个 packet 可带 abilityBinding（bindings.abilities 解析出的 packs/skills 及计划期 available/missing 检查）和 memoryBinding；能力快照另注入执行环境 FACET_SPRINT_ABILITY_PACKS/FACET_SPRINT_ABILITY_SKILLS/FACET_SPRINT_ABILITY_NOTE。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
       "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，--no-history 关闭）；facet mode stats 查看按模式汇总的历史效果；facet mode validate --repo . 校验；facet mode use <id> --repo . 写入 ~/.facet/dispatch/dev-mode，supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
@@ -535,6 +549,9 @@ function compactPacket(packet) {
     gateApprovals: packet.gateApprovals && typeof packet.gateApprovals === "object" ? packet.gateApprovals : {},
     ...(Array.isArray(packet.gateApprovalLog) ? { gateApprovalLog: packet.gateApprovalLog.slice(-20) } : {}),
     ...(Array.isArray(packet.gateJudgeRuns) ? { gateJudgeRuns: packet.gateJudgeRuns.slice(-10) } : {}),
+    ...(packet.abilityBinding ? { abilityBinding: packet.abilityBinding } : {}),
+    ...(packet.stageOverrides && Object.keys(packet.stageOverrides).length ? { stageOverrides: packet.stageOverrides } : {}),
+    ...(Array.isArray(packet.stageOverrideLog) ? { stageOverrideLog: packet.stageOverrideLog.slice(-20) } : {}),
     ...(packet.a2aNotification !== undefined ? { a2aNotification: packet.a2aNotification } : {}),
     ...(Array.isArray(packet.a2aLog) ? { a2aLog: packet.a2aLog.slice(-20) } : {}),
     ...(Array.isArray(packet.a2aOutbox) ? { a2aOutbox: packet.a2aOutbox.slice(-10) } : {}),
@@ -578,7 +595,7 @@ export function readSprintSnapshot({
       service: "facet-tide-sprint",
       generatedAt: now,
       readOnly: true,
-      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled) },
+      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled) },
       selectedId: null,
       selected: null,
       sprints: [],
@@ -623,7 +640,7 @@ export function readSprintSnapshot({
     service: "facet-tide-sprint",
     generatedAt: now,
     readOnly: true,
-    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled) },
+    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled) },
     selectedId,
     selected,
     sprints,
@@ -667,6 +684,15 @@ const APPROVE_ERROR_STATUS = Object.freeze({
   PACKET_NOT_FOUND: 404,
   GATE_NOT_FOUND: 404,
   GATE_NOT_APPROVABLE: 409,
+  PACKET_ALREADY_INTEGRATED: 409,
+});
+
+const STAGE_OVERRIDE_ERROR_STATUS = Object.freeze({
+  USAGE: 400,
+  PACKET_NOT_FOUND: 404,
+  STAGE_NOT_FOUND: 404,
+  STAGE_OVERRIDE_INVALID: 400,
+  STAGE_OVERRIDE_UNAVAILABLE: 400,
   PACKET_ALREADY_INTEGRATED: 409,
 });
 
@@ -831,6 +857,75 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           ok: false,
           error: err?.code ? String(err.code).toLowerCase() : "sprint_ownership_failed",
           code: err?.code ?? "SPRINT_OWNERSHIP_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+        });
+      }
+    });
+    app.post("/api/tide/sprint/stage-override", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "stage-override is only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const sprintId = String(body.sprintId ?? body.id ?? "").trim();
+      const packetId = String(body.packetId ?? body.packet ?? "").trim();
+      const stageId = String(body.stage ?? body.stageId ?? "").trim();
+      if (!sprintId || !packetId || !stageId) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "sprintId, packetId and stage are required" });
+        return;
+      }
+      const record = readSprintRecord(sprintId);
+      if (!record) {
+        res.status(404).json({ ok: false, error: "sprint_not_found", code: "SPRINT_NOT_FOUND", detail: "sprint not found: " + sprintId });
+        return;
+      }
+      const packet = (Array.isArray(record.packets) ? record.packets : []).find((p) => p.id === packetId);
+      if (!packet) {
+        res.status(404).json({ ok: false, error: "packet_not_found", code: "PACKET_NOT_FOUND", detail: "packet not found: " + packetId });
+        return;
+      }
+      const method = record.modeSnapshot?.method ?? record.modePlugin?.method ?? null;
+      if (!method || !Array.isArray(method.stages) || !method.stages.length) {
+        res.status(400).json({ ok: false, error: "stage_override_unavailable", code: "STAGE_OVERRIDE_UNAVAILABLE", detail: "mode has no method stages" });
+        return;
+      }
+      const input = { stage: stageId };
+      if (body.method !== undefined) input.method = String(body.method);
+      if (body.role !== undefined) input.role = String(body.role);
+      if (body.practices !== undefined) input.practices = body.practices;
+      if (body.exitCriteria !== undefined) input.exitCriteria = body.exitCriteria;
+      if (body.note !== undefined) input.note = String(body.note);
+      try {
+        const outcome = recordStageOverride(packet, method, input, {
+          by: typeof body.by === "string" && body.by.trim() ? body.by : (user.email || "operator"),
+          clear: body.clear === true,
+        });
+        saveSprintRecord(record);
+        const effective = { ...packet };
+        res.json({
+          ok: true,
+          sprintId,
+          packetId,
+          action: outcome.action,
+          stageId: outcome.stageId,
+          override: outcome.override,
+          stageOverrides: outcome.stageOverrides,
+          stageOverrideLog: outcome.stageOverrideLog,
+          stageProgress: deriveStageProgress(method, effective),
+          responsibility: deriveStageResponsibility(method, effective),
+        });
+      } catch (err) {
+        const status = STAGE_OVERRIDE_ERROR_STATUS[err?.code] ?? 500;
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "sprint_stage_override_failed",
+          code: err?.code ?? "SPRINT_STAGE_OVERRIDE_FAILED",
           detail: String(err?.message ?? err).slice(0, 300),
         });
       }

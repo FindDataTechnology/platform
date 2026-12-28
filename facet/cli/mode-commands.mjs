@@ -5,9 +5,26 @@ import os from "node:os";
 import path from "node:path";
 import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
-import { loadModeHistory } from "../../lib/development-mode-stats.js";
+import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
+import {
+  defaultExperimentsFile,
+  experimentStatus,
+  loadExperiments,
+  saveExperiments,
+  startExperiment,
+  stopExperiment,
+} from "../../lib/development-mode-experiments.js";
+import {
+  checkModeUpdates,
+  loadPublicKeys,
+  publishBundleToRegistry,
+  readAssetBytes,
+  readRegistry,
+  resolveInstallPlan,
+  verifyAndParseBundle,
+} from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
@@ -18,6 +35,14 @@ const USAGE = [
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
   "facet mode stats [--sprint-dir dir]",
   "facet mode use <id|none> [--repo .] [--dir modes dir] [--file active-mode-file]",
+  "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--repo .] [--dir modes dir]",
+  "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
+  "facet mode experiment stop [<id>] [--experiments-file file]",
+  "facet mode market publish <id> --out-dir dir [--base-url url] [--key private.pem] [--key-id id] [--repo .] [--dir modes dir]",
+  "facet mode market list --registry <url|file>",
+  "facet mode market install <id> --registry <url|file> [--version range] [--force] [--repo .] [--dir modes dir] [--public-key pem] [--key-id id] [--require-signature]",
+  "facet mode market check [<id>] --registry <url|file> [--repo .] [--dir modes dir]",
+  "facet mode market update [<id>] --registry <url|file> [--repo .] [--dir modes dir] [--public-key pem] [--key-id id] [--require-signature]",
 ];
 
 function parseModeArgs(argv) {
@@ -57,6 +82,10 @@ function defaultActiveFile() {
 
 function activeFileOf(flags) {
   return flags.file ? path.resolve(String(flags.file)) : defaultActiveFile();
+}
+
+function experimentsFileOf(flags) {
+  return flags["experiments-file"] ? path.resolve(String(flags["experiments-file"])) : defaultExperimentsFile();
 }
 
 function readActiveMode(file) {
@@ -123,6 +152,122 @@ function validateBundleFiles(files) {
   if (total > MAX_BUNDLE_BYTES) throw Object.assign(new Error("mode bundle exceeds 5MB"), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
 }
 
+function buildBundleForMode(id, { repoRoot, dir }) {
+  const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
+  const modeDir = path.dirname(snapshot.manifestPath);
+  const packed = readModeDirFiles(modeDir);
+  const bundle = {
+    schema: MODE_BUNDLE_SCHEMA,
+    exportedAt: new Date().toISOString(),
+    modeId: id,
+    name: snapshot.name ?? null,
+    version: snapshot.version ?? null,
+    description: snapshot.description ?? "",
+    sourceDigest: snapshot.digest ?? null,
+    references: {
+      documents: snapshot.documents ?? [],
+      materials: Array.isArray(snapshot.materials) ? snapshot.materials.map((m) => ({ id: m.id, title: m.title, file: m.file, path: m.path })) : [],
+      method: snapshot.method ?? null,
+    },
+    files: packed.files,
+  };
+  return { snapshot, modeDir, packed, bundle };
+}
+
+function installBundleIntoModes(bundle, { repoRoot, dir, id = null, force = false }) {
+  if (!bundle || bundle.schema !== MODE_BUNDLE_SCHEMA) {
+    throw Object.assign(new Error(`unsupported mode bundle schema: ${bundle?.schema ?? "missing"}`), { code: "DEV_MODE_BUNDLE_INVALID" });
+  }
+  validateBundleFiles(bundle.files);
+  let manifest;
+  try { manifest = JSON.parse(bundle.files["mode.json"]); } catch {
+    throw Object.assign(new Error("bundle mode.json is not valid JSON"), { code: "DEV_MODE_BUNDLE_INVALID" });
+  }
+  const targetId = String(id ?? manifest?.id ?? "").trim();
+  if (!/^[a-z][a-z0-9-]{1,63}$/.test(targetId)) {
+    throw Object.assign(new Error("mode bundle requires a valid mode id (a-z0-9-)"), { code: "DEV_MODE_BUNDLE_INVALID" });
+  }
+  if (id) {
+    manifest.id = targetId;
+    bundle = { ...bundle, files: { ...bundle.files, "mode.json": JSON.stringify(manifest, null, 2) + "\n" } };
+  }
+  const modesDir = resolveDevModesDir({ repoRoot, dir });
+  const targetDir = path.join(modesDir, targetId);
+  if (fs.existsSync(targetDir) && !force) {
+    throw Object.assign(new Error(`development mode already exists: ${targetId} (${targetDir}); pass --force to overwrite`), { code: "DEV_MODE_EXISTS", details: { id: targetId, dir: targetDir } });
+  }
+  fs.mkdirSync(modesDir, { recursive: true });
+  const backupDir = `${targetDir}.backup-${process.pid}`;
+  const existed = fs.existsSync(targetDir);
+  if (existed) fs.renameSync(targetDir, backupDir);
+  try {
+    for (const [rel, content] of Object.entries(bundle.files)) {
+      const dest = path.join(targetDir, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, content, "utf8");
+    }
+    const snapshot = loadDevModeSnapshot(targetId, { repoRoot, dir: modesDir });
+    if (existed) fs.rmSync(backupDir, { recursive: true, force: true });
+    return {
+      ok: true,
+      id: targetId,
+      dir: targetDir,
+      manifestPath: path.join(targetDir, "mode.json"),
+      fileCount: Object.keys(bundle.files).length,
+      summary: summarizeDevMode(snapshot),
+    };
+  } catch (err) {
+    fs.rmSync(targetDir, { recursive: true, force: true });
+    if (existed && fs.existsSync(backupDir)) fs.renameSync(backupDir, targetDir);
+    throw err;
+  }
+}
+
+function installedModesMap(repoRoot, dir) {
+  const listed = listDevModes({ repoRoot, dir });
+  const map = {};
+  for (const mode of listed.modes) {
+    if (mode.ok && mode.id) map[mode.id] = { id: mode.id, version: mode.version ?? "0.0.0" };
+  }
+  return map;
+}
+
+async function marketInstallFromRegistry({ registryInfo, id, version, repoRoot, dir, flags, fetchImpl, force = false }) {
+  const installed = installedModesMap(repoRoot, dir);
+  const plan = resolveInstallPlan({
+    registry: registryInfo.registry,
+    id,
+    version: version || "*",
+    installedModes: id === undefined ? {} : installed,
+    repoRoot,
+  });
+  // `resolveInstallPlan` already treats installed satisfying modes as local
+  // dependencies; filter them out of the fetched entries by re-selecting.
+  const entries = plan.entries;
+  const publicKeys = loadPublicKeys({ publicKeyFile: flags["public-key"] ?? null, keyId: flags["key-id"] ?? null });
+  const requireSignature = Boolean(flags["require-signature"]);
+  const installedResults = [];
+  for (const entry of entries) {
+    if (installed[entry.id]?.version === entry.version && !force) {
+      // Same version already installed: the plan should have skipped it as a
+      // local dependency for non-root modes; for the root target keep the
+      // explicit surface but report it as skipped.
+      installedResults.push({ id: entry.id, version: entry.version, skipped: true, reason: "already_installed" });
+      continue;
+    }
+    const fetched = await readAssetBytes(registryInfo.source, entry.bundleUrl, { fetchImpl });
+    const verified = verifyAndParseBundle(fetched.buffer, entry, { publicKeys, requireSignature });
+    const result = installBundleIntoModes(verified.bundle, { repoRoot, dir, id: entry.id, force: force || Boolean(flags.force) });
+    installedResults.push({
+      ...result,
+      version: entry.version,
+      bundleSource: fetched.source,
+      integrity: verified.integrity,
+    });
+  }
+  return installedResults;
+}
+
 export async function modeMain(argv = [], deps = {}) {
   const log = deps.log ?? ((line) => console.log(line));
   const logError = deps.logError ?? ((line) => console.error(line));
@@ -133,7 +278,8 @@ export async function modeMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, usage: USAGE }));
       return 0;
     }
-    if (positional.length > (["use", "init", "export", "import"].includes(cmd) ? 2 : 1)) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
+    const maxPositional = (cmd === "experiment" || cmd === "market") ? 3 : (["use", "init", "export", "import"].includes(cmd) ? 2 : 1);
+    if (positional.length > maxPositional) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
     const repoRoot = path.resolve(flags.repo ?? process.cwd());
     const dir = flags.dir ? path.resolve(flags.dir) : null;
     const activeFile = activeFileOf(flags);
@@ -232,27 +378,62 @@ export async function modeMain(argv = [], deps = {}) {
       return picked.recommended ? 0 : 1;
     }
 
+
+    if (cmd === "experiment") {
+      const sub = String(positional[1] ?? "status").trim();
+      const file = experimentsFileOf(flags);
+      const state = loadExperiments(file);
+      const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
+      if (sub === "start") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        if (!flags.modes) throw Object.assign(new Error("usage: facet mode experiment start <id> --modes bdd,tdd [--goal ...]"), { code: "USAGE" });
+        const rawModes = String(flags.modes).split(",").map((part) => {
+          const [mode, weight] = part.split(":");
+          return { mode: mode.trim(), ...(weight !== undefined ? { weight: Number(weight) } : {}) };
+        }).filter((m) => m.mode);
+        const fallbackMode = flags["fallback-mode"] ? String(flags["fallback-mode"]).trim() : "";
+        for (const item of rawModes) loadDevModeSnapshot(item.mode, { repoRoot, dir });
+        if (fallbackMode) loadDevModeSnapshot(fallbackMode, { repoRoot, dir });
+        const { previousStopped } = startExperiment({
+          id,
+          modes: rawModes,
+          goal: flags.goal ?? "",
+          strategy: flags.strategy ?? "balanced",
+          minSamples: flags["min-samples"],
+          fallbackMode,
+          createdBy: flags.by ?? "operator",
+          guardrail: {
+            minCompletionRate: flags["guardrail-min-completion-rate"],
+            maxRetryRate: flags["guardrail-max-retry-rate"],
+            maxAttentionRate: flags["guardrail-max-attention-rate"],
+          },
+        }, state);
+        saveExperiments(state, file);
+        const status = experimentStatus(state, { records: history.records }).experiments.find((e) => e.experimentId === id);
+        log(JSON.stringify({ ok: true, file, experiment: status, previousStopped }));
+        return 0;
+      }
+      if (sub === "status") {
+        const status = experimentStatus(state, { records: history.records });
+        const onlyId = flags.id !== undefined ? String(flags.id).trim() : "";
+        const experiments = onlyId ? status.experiments.filter((e) => e.experimentId === onlyId) : status.experiments;
+        log(JSON.stringify({ ok: true, file, historyDir: history.dir, historyRecords: history.records.length, ...status, experiments }));
+        return 0;
+      }
+      if (sub === "stop") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        const stopped = stopExperiment(state, id, { reason: flags.note ? String(flags.note) : "manual" });
+        saveExperiments(state, file);
+        log(JSON.stringify({ ok: true, file, experimentId: stopped.id, status: stopped.status, stoppedAt: stopped.stoppedAt, stoppedReason: stopped.stoppedReason, activeExperimentId: state.activeExperimentId }));
+        return 0;
+      }
+      throw Object.assign(new Error("unknown mode experiment subcommand: " + sub), { code: "USAGE" });
+    }
+
     if (cmd === "export") {
       const id = String(positional[1] ?? flags.id ?? "").trim();
       if (!id) throw Object.assign(new Error("usage: facet mode export <id> [--out file] [--repo .] [--dir modes dir]"), { code: "USAGE" });
-      const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
-      const modeDir = path.dirname(snapshot.manifestPath);
-      const packed = readModeDirFiles(modeDir);
-      const bundle = {
-        schema: MODE_BUNDLE_SCHEMA,
-        exportedAt: new Date().toISOString(),
-        modeId: id,
-        name: snapshot.name ?? null,
-        version: snapshot.version ?? null,
-        description: snapshot.description ?? "",
-        sourceDigest: snapshot.digest ?? null,
-        references: {
-          documents: snapshot.documents ?? [],
-          materials: Array.isArray(snapshot.materials) ? snapshot.materials.map((m) => ({ id: m.id, title: m.title, file: m.file, path: m.path })) : [],
-          method: snapshot.method ?? null,
-        },
-        files: packed.files,
-      };
+      const { packed, bundle } = buildBundleForMode(id, { repoRoot, dir });
       const outFile = path.resolve(String(flags.out ?? `${id}.tide-mode.json`));
       fs.mkdirSync(path.dirname(outFile), { recursive: true });
       fs.writeFileSync(outFile, JSON.stringify(bundle, null, 2) + "\n", "utf8");
@@ -268,40 +449,109 @@ export async function modeMain(argv = [], deps = {}) {
       try { bundle = JSON.parse(fs.readFileSync(bundleFile, "utf8")); } catch (err) {
         throw Object.assign(new Error(`cannot read mode bundle ${bundleFile}: ${err?.message ?? err}`), { code: "DEV_MODE_BUNDLE_INVALID" });
       }
-      if (!bundle || bundle.schema !== MODE_BUNDLE_SCHEMA) throw Object.assign(new Error(`unsupported mode bundle schema: ${bundle?.schema ?? "missing"}`), { code: "DEV_MODE_BUNDLE_INVALID" });
-      validateBundleFiles(bundle.files);
-      let manifest;
-      try { manifest = JSON.parse(bundle.files["mode.json"]); } catch { throw Object.assign(new Error("bundle mode.json is not valid JSON"), { code: "DEV_MODE_BUNDLE_INVALID" }); }
-      const targetId = String(flags.id ?? manifest?.id ?? "").trim();
-      if (!/^[a-z][a-z0-9-]{1,63}$/.test(targetId)) throw Object.assign(new Error("mode bundle requires a valid mode id (a-z0-9-)"), { code: "DEV_MODE_BUNDLE_INVALID" });
-      if (flags.id) {
-        manifest.id = targetId;
-        bundle.files["mode.json"] = JSON.stringify(manifest, null, 2) + "\n";
-      }
-      const modesDir = resolveDevModesDir({ repoRoot, dir });
-      const targetDir = path.join(modesDir, targetId);
-      if (fs.existsSync(targetDir) && !flags.force) {
-        throw Object.assign(new Error(`development mode already exists: ${targetId} (${targetDir}); pass --force to overwrite`), { code: "DEV_MODE_EXISTS", details: { id: targetId, dir: targetDir } });
-      }
-      fs.mkdirSync(modesDir, { recursive: true });
-      const backupDir = `${targetDir}.backup-${process.pid}`;
-      const existed = fs.existsSync(targetDir);
-      if (existed) fs.renameSync(targetDir, backupDir);
-      try {
-        for (const [rel, content] of Object.entries(bundle.files)) {
-          const dest = path.join(targetDir, rel);
-          fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.writeFileSync(dest, content, "utf8");
-        }
-        const snapshot = loadDevModeSnapshot(targetId, { repoRoot, dir: modesDir });
-        if (existed) fs.rmSync(backupDir, { recursive: true, force: true });
-        log(JSON.stringify({ ok: true, id: targetId, dir: targetDir, manifestPath: path.join(targetDir, "mode.json"), fileCount: Object.keys(bundle.files).length, summary: summarizeDevMode(snapshot) }));
+      const result = installBundleIntoModes(bundle, { repoRoot, dir, id: flags.id ? String(flags.id) : null, force: Boolean(flags.force) });
+      log(JSON.stringify(result));
+      return 0;
+    }
+
+    if (cmd === "market") {
+      const sub = String(positional[1] ?? "list").trim();
+      if (sub === "publish") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        if (!id) throw Object.assign(new Error("usage: facet mode market publish <id> --out-dir dir [--repo .] [--dir modes dir] [--base-url url] [--key private.pem] [--key-id id]"), { code: "USAGE" });
+        const outDir = String(flags["out-dir"] ?? "").trim();
+        if (!outDir) throw Object.assign(new Error("market publish requires --out-dir directory"), { code: "USAGE" });
+        const { bundle } = buildBundleForMode(id, { repoRoot, dir });
+        const privateKeyPem = flags.key ? fs.readFileSync(path.resolve(String(flags.key)), "utf8") : null;
+        const result = publishBundleToRegistry({
+          bundle,
+          outDir,
+          baseUrl: flags["base-url"] ?? null,
+          privateKeyPem,
+          keyId: flags["key-id"] ?? null,
+        });
+        log(JSON.stringify({ ok: true, ...result }));
         return 0;
-      } catch (err) {
-        fs.rmSync(targetDir, { recursive: true, force: true });
-        if (existed && fs.existsSync(backupDir)) fs.renameSync(backupDir, targetDir);
-        throw err;
       }
+      if (sub === "list") {
+        const registryInfo = await readRegistry(flags.registry, { fetchImpl: deps.fetch ?? globalThis.fetch });
+        log(JSON.stringify({
+          ok: true,
+          source: registryInfo.source,
+          name: registryInfo.registry.name,
+          updatedAt: registryInfo.registry.updatedAt,
+          count: registryInfo.registry.modes.length,
+          modes: registryInfo.registry.modes,
+        }));
+        return 0;
+      }
+      if (sub === "install") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        if (!id) throw Object.assign(new Error("usage: facet mode market install <id> --registry <url|file> [--version range] [--force] [--repo .] [--dir modes dir]"), { code: "USAGE" });
+        const registryInfo = await readRegistry(flags.registry, { fetchImpl: deps.fetch ?? globalThis.fetch });
+        const installed = await marketInstallFromRegistry({
+          registryInfo,
+          id,
+          version: flags.version ?? "*",
+          repoRoot,
+          dir,
+          flags,
+          fetchImpl: deps.fetch ?? globalThis.fetch,
+        });
+        const target = installed.find((r) => r.id === id) ?? null;
+        const skipped = installed.every((r) => r.skipped);
+        log(JSON.stringify({
+          ok: true,
+          id,
+          version: flags.version ?? "*",
+          registry: registryInfo.source,
+          installed,
+          target,
+          alreadyInstalled: skipped,
+        }));
+        return 0;
+      }
+      if (sub === "check" || sub === "update") {
+        const onlyId = String(positional[2] ?? flags.id ?? "").trim();
+        const registryInfo = await readRegistry(flags.registry, { fetchImpl: deps.fetch ?? globalThis.fetch });
+        const listed = listDevModes({ repoRoot, dir });
+        const installedModes = listed.modes.filter((m) => m.ok).map((m) => ({ id: m.id, version: m.version }));
+        const updates = checkModeUpdates({ registry: registryInfo.registry, installedModes });
+        const selected = onlyId ? updates.updates.filter((u) => u.id === onlyId) : updates.updates;
+        if (sub === "check") {
+          log(JSON.stringify({
+            ok: true,
+            registry: registryInfo.source,
+            installedCount: installedModes.length,
+            updateCount: selected.length,
+            updates: selected,
+            upToDate: updates.upToDate,
+            ...(onlyId && !selected.length && !updates.upToDate.some((u) => u.id === onlyId) ? { note: "mode not found in registry or not installed" } : {}),
+          }));
+          return 0;
+        }
+        if (!selected.length) {
+          log(JSON.stringify({ ok: true, registry: registryInfo.source, updated: [], message: onlyId ? `no update available for ${onlyId}` : "no updates available" }));
+          return 0;
+        }
+        const updated = [];
+        for (const item of selected) {
+          const installed = await marketInstallFromRegistry({
+            registryInfo,
+            id: item.id,
+            version: item.entry.version,
+            repoRoot,
+            dir,
+            flags,
+            fetchImpl: deps.fetch ?? globalThis.fetch,
+            force: true,
+          });
+          updated.push({ id: item.id, fromVersion: item.currentVersion, toVersion: item.latestVersion, installed });
+        }
+        log(JSON.stringify({ ok: true, registry: registryInfo.source, updated }));
+        return 0;
+      }
+      throw Object.assign(new Error("unknown mode market subcommand: " + sub), { code: "USAGE" });
     }
 
     if (cmd === "stats") {

@@ -1143,6 +1143,30 @@
     if (Array.isArray(method.gates) && method.gates.length) extraRows.push(kv("方法门禁", esc(method.gates.map((g) => (g.required ? "[必选] " : "[可选] ") + (g.title || g.id) + " (" + g.stage + "/" + g.type + (g.check ? "/" + g.check : "") + ")").join("；"))));
     if (Array.isArray(method.roles) && method.roles.length) extraRows.push(kv("方法角色", esc(method.roles.map((r) => r.id + " · " + r.title + "：" + r.responsibility).join("；"))));
     if (p.memoryBinding) extraRows.push(kv("记忆绑定", esc(`scope=${p.memoryBinding.scope || "—"} · key_by=${p.memoryBinding.keyBy || "—"} · value=${p.memoryBinding.keyValue || "—"}`), true));
+    if (p.abilityBinding) {
+      const ab = p.abilityBinding;
+      const bits = [
+        ab.packs && ab.packs.length ? "packs=" + ab.packs.join("、") : "",
+        ab.skills && ab.skills.length ? "skills=" + ab.skills.join("、") : "",
+        ab.missingPacks && ab.missingPacks.length ? "缺失 packs=" + ab.missingPacks.join("、") : "",
+        ab.missingSkills && ab.missingSkills.length ? "缺失 skills=" + ab.missingSkills.join("、") : "",
+        ab.note || "",
+      ].filter(Boolean);
+      extraRows.push(kv("能力装配", esc(bits.join(" · ")), true));
+    }
+    if (p.stageOverrides && Object.keys(p.stageOverrides).length) {
+      const ovBits = Object.entries(p.stageOverrides).map(([sid, ov]) => {
+        const parts = [sid];
+        if (ov.method) parts.push("method=" + ov.method);
+        if (ov.role) parts.push("role=" + ov.role);
+        if (Array.isArray(ov.practices) && ov.practices.length) parts.push("practices=" + ov.practices.join("；"));
+        if (Array.isArray(ov.exitCriteria) && ov.exitCriteria.length) parts.push("exit=" + ov.exitCriteria.join("；"));
+        if (ov.note) parts.push("note=" + ov.note);
+        if (ov.by) parts.push("by=" + ov.by);
+        return parts.join(" ");
+      });
+      extraRows.push(kv("阶段覆盖", esc(ovBits.join(" | ")), true));
+    }
     const packetMaterials = Array.isArray(p.materials) ? p.materials : ((state.payload?.selected?.modePlugin?.materials) || []);
     if (packetMaterials.length) extraRows.push(kv("模式辅助材料", esc(packetMaterials.map((m) => m.title || m.id).join("、"))));
     const packetDocuments = Array.isArray(p.documents) ? p.documents : ((state.payload?.selected?.modePlugin?.documents) || []);
