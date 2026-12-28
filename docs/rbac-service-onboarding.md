@@ -383,6 +383,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 - shadow：viewer GET `/api/v1/plans` 200 allow；viewer POST `/api/v1/contact` 202 落 `SHADOW-BLK` + verdict=deny；operator POST 202 落 `SHADOW-OK` allow（`contact_messages` 表可查）。
 - enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且 `contact_messages` 无 `ENF-BLK`；operator POST 202 且表出现 `ENF-OK`；无 RBAC 凭证 401；撤销 `wire-viewer-get-api-v1-plans` 后 403、恢复后 200。
 - 说明：`/internal/admin/*` 是双闸（X-Admin-Token + 管理员 Bearer 身份），本机未配置管理员登录令牌，写实证选公开联系表单（真实落库）；其余 284 个动作仍已按同一清单落策略。
+- 复跑：`node scripts/rbac-wire-acceptance.mjs`（真起上游 8146 + Facet 3180 + 代理 3215，复制仓库现成 SQLite 库到隔离目录，在 tide 库隔离 schema `wire_acceptance` 落团队授权 `wire-acceptance` + 670 条核心策略，岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验，结束自动 drop schema，并走 shadow → enforce，输出 `WIRE_ENFORCE_ACCEPTANCE 12/12 passed`，含 shadow viewer POST 落 `SHADOW-BLK` / operator 落 `SHADOW-OK` / enforce viewer POST 403 且 `contact_messages` 无 `ENF-BLK` / operator POST 202 落 `ENF-OK` / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-wire-enforce.test.mjs`。
 
 ## 7. 复跑命令
 
