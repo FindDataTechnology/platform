@@ -42,7 +42,18 @@ appId: com.finddata.platform
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
 # By id, never by text: the text form matched a subtitle once and submit never
 # ran (run 38157370263).
 - tapOn:

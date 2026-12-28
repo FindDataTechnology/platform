@@ -8,8 +8,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -185,6 +188,7 @@ export default function ZhiyuRoomScreen() {
       await sendMessage(roomId, composed);
       patch(applySent);
       setDrafts([]);
+      Keyboard.dismiss();
     } catch (err) {
       // The text stays: losing a sentence to a blip is worse than a duplicate.
       patch((s) => applySendFailed(s, (err as Error).message || t("zhiyu.sendFailed")));
@@ -261,7 +265,10 @@ export default function ZhiyuRoomScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.paper, paddingTop: insets.top }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: palette.paper, paddingTop: insets.top }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <Text style={styles.title}>{room?.title || t("zhiyu.untitled")}</Text>
       {connNote ? <Text testID="app-zy-conn-note" style={styles.note}>{t("zhiyu.shortPoll")}</Text> : null}
       {note ? <Text testID="app-zy-handoff-note" style={styles.info}>{note}</Text> : null}
@@ -399,7 +406,7 @@ export default function ZhiyuRoomScreen() {
           </Text>
         ))}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -32,7 +32,18 @@ appId: com.finddata.platform
 - tapOn:
     id: 'code-input'
 - inputText: ${CHARTS_CODE}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
 - tapOn:
     id: 'bind-button'
 - extendedWaitUntil:
@@ -45,7 +56,11 @@ appId: com.finddata.platform
 - tapOn:
     id: 'composer-input'
 - inputText: 'draw a bar chart'
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: 'send-button'
 - extendedWaitUntil:
@@ -61,7 +76,11 @@ appId: com.finddata.platform
 - tapOn:
     id: 'composer-input'
 - inputText: 'draw a line chart'
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: 'send-button'
 - extendedWaitUntil:
@@ -77,7 +96,11 @@ appId: com.finddata.platform
 - tapOn:
     id: 'composer-input'
 - inputText: 'draw a pie chart'
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: 'send-button'
 - extendedWaitUntil:
@@ -93,7 +116,11 @@ appId: com.finddata.platform
 - tapOn:
     id: 'composer-input'
 - inputText: 'draw a scatter chart'
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: 'send-button'
 - extendedWaitUntil:

@@ -12,6 +12,7 @@ import {
   Pressable,
   FlatList,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   StyleSheet,
 } from "react-native";
@@ -130,6 +131,9 @@ export default function WorkChatScreen() {
     if (runtime.send({ type: "prompt", text: full })) {
       setDraft("");
       setAttachments([]);
+      // The composer is multiline, so iOS gives the keyboard no Done key.
+      // Dismiss it after a successful send so the transcript/chart is visible.
+      Keyboard.dismiss();
     }
   }, [draft, attachments, isStreaming, pendingQuestion]);
 

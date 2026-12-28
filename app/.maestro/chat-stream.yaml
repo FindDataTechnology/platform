@@ -13,9 +13,15 @@ appId: com.finddata.platform
 - tapOn:
     id: 'composer-input'
 - inputText: '你好'
-# The open keyboard pushes/hides the send button (38161606047: send-button
-# not found mid-keyboard) — same trap the pairing flow already fixed.
-- hideKeyboard
+# Android's soft keyboard covers the send button, so dismiss it first. iOS's
+# multiline composer has no Done key (hideKeyboard fails there), and its
+# KeyboardAvoidingView keeps send-button visible above the keyboard; sending
+# also calls Keyboard.dismiss() so the error/screenshot is unobstructed.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: 'send-button'
 - extendedWaitUntil:

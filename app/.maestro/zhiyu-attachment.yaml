@@ -45,7 +45,18 @@ appId: com.finddata.platform
 - tapOn:
     id: 'code-input'
 - inputText: ${PAIRING_CODE}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: '.*二维码同时携带服务器地址与绑定码.*|.*The QR carries both the server address and the code.*'
+      - waitForAnimationToEnd
 - tapOn:
     id: 'bind-button'
 - extendedWaitUntil:
@@ -91,7 +102,13 @@ appId: com.finddata.platform
 - tapOn:
     id: 'app-zy-composer'
 - inputText: 'maestro attachment check'
-- hideKeyboard
+# Android's keyboard covers the send control; iOS keeps the composer above
+# the keyboard via KeyboardAvoidingView, and the room send dismisses it.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: 'app-zy-send'
 # The sentence we typed must appear in the stream — that is the proof the send
