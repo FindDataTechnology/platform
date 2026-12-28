@@ -12,6 +12,7 @@
 //
 // 手续费由下单请求显式给出（不本地推算费率）；一句话下单缺价格时由账本注入的行情源供价，
 // 没有实时行情时返回 409 error.code=no_quote 且账本不变；只读端点不依赖行情、始终可用。
+// 拒单原因码业务拒绝（余额不足/持仓不足/标的不可交易/数量不合规）统一 422 且不带 receipt/fill。
 // 回执字段全部机读字符串。
 //
 // us-sec-portfolio-breakdown：账户内成交可按 strategy 归因（缺省 default，卖出只能消耗本策略
@@ -22,7 +23,13 @@ import {
   defaultPaperFillLedger,
 } from "../../lib/securities-fill-receipt.js";
 
-const BUSINESS_REJECTIONS = new Set(["INSUFFICIENT_CASH", "INSUFFICIENT_POSITION"]);
+const BUSINESS_REJECTIONS = new Set([
+  "INSUFFICIENT_CASH",
+  "INSUFFICIENT_POSITION",
+  "SYMBOL_NOT_TRADABLE",
+  "INVALID_QUANTITY",
+  "MISSING_QUANTITY",
+]);
 const STATE_REJECTIONS = new Set(["no_quote", "MISSING_MARK_PRICE"]);
 const NOT_FOUND_REJECTIONS = new Set(["CELL_NOT_FOUND"]);
 

@@ -1,0 +1,153 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-099-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为模拟盘市价单与限价单补齐拒单原因码（INSUFFICIENT_CASH / INSUFFICIENT_POSITION / SYMBOL_NOT_TRADABLE / INVALID_QUANTITY / MISSING_QUANTITY）：余额不足、标的不可交易、数量不合规分别具名拒绝且原因码互不混淆，拒单统一返回 422 + error.code/field/symbol 且账户、订单、流水、成交逐字段不变；新增 acc-sec-rj-1 与 acc-sec-rj-2 两条验收场景探针及对应库单测/路由测试，相关测试与证券全套测试全部通过。",
+    "changes": [
+      {
+        "area": "lib/securities-fill-receipt.js",
+        "description": "导出拒单原因码词表 REJECTION_CODES 与默认可交易标的登记 DEFAULT_TRADABLE_SYMBOLS（600519、007355）；PaperFillLedger 构造参数支持 tradableSymbols 注入（期初持仓标的自动纳入可交易集合，非法类型具名报 INVALID_TRADABLE_SYMBOLS）；placeMarketOrder 在解析 symbol/side/quantity 后先校验标的可交易性，未知标的抛 SYMBOL_NOT_TRADABLE（field=symbol、symbol 点名），先于 no_quote 与余额校验；余额不足/持仓不足/数量不合规统一引用 REJECTION_CODES 常量；FillReceiptError.toJSON 透出 symbol 字段。"
+      },
+      {
+        "area": "lib/securities-limit-order.js",
+        "description": "PaperLimitOrderLedger 增加同口径的 tradableSymbols 注入与 #assertTradable 校验，placeLimitOrder 对未知标的抛 SYMBOL_NOT_TRADABLE（field=symbol、symbol 点名）且不落单、不记账；余额不足/持仓不足/数量不合规错误码统一引用 REJECTION_CODES 常量，LimitOrderError.toJSON 透出 symbol 字段。"
+      },
+      {
+        "area": "server/routes/securities-fill-receipts.js",
+        "description": "把 SYMBOL_NOT_TRADABLE、INVALID_QUANTITY、MISSING_QUANTITY 纳入 BUSINESS_REJECTIONS，使市价单/一句话市价单的拒单原因码统一映射为 HTTP 422，响应仅含 {ok:false,error:{code,message,field,symbol}}，不携带 receipt/fill。"
+      },
+      {
+        "area": "server/routes/securities-limit-orders.js",
+        "description": "把 SYMBOL_NOT_TRADABLE、INVALID_QUANTITY、MISSING_QUANTITY 纳入 BUSINESS_REJECTIONS，使限价单拒单统一映射为 HTTP 422，区别于 404 ORDER_NOT_FOUND 与 409 冲突类错误。"
+      },
+      {
+        "area": "lib/securities-fill-receipt.test.mjs、lib/securities-limit-order.test.mjs",
+        "description": "新增拒单原因码单测：余额不足/标的不可交易/数量不合规三种原因码两两不同且拒单后账户与账本不变、同一账户合法小额单仍正常成交；覆盖一句话未知标的先报 SYMBOL_NOT_TRADABLE 而非 no_quote、tradableSymbols 自定义注入、期初持仓自动可交易、非法类型具名拒绝；原用 999999 验证 INSUFFICIENT_POSITION 的既有用例改为可交易但无持仓的 007355。"
+      },
+      {
+        "area": "server/routes/securities-fill-receipts.test.js、server/routes/securities-limit-orders.test.js",
+        "description": "新增 REST 拒单契约测试：POST /paper/orders 与 POST /paper/limit-orders 对余额不足、标的不可交易（含一句话买入 999999）、数量不合规分别返回 422 与互异 error.code，校验 field/symbol/message、无 receipt/fill、账户与账本/订单/流水不变，合法标的仍可正常下单。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "新增 us-sec-reject-reasons 的两条验收场景判据 rejectReasonsAcc1（acc-sec-rj-1）与 rejectReasonsAcc2（acc-sec-rj-2）并注册到 CHECKS，更新脚本头注释与用法说明；不修改 product-blueprints、openspec 与历史台账。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-099-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps、refs、changelog），status 由 draft 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs lib/securities-limit-order.test.mjs server/routes/securities-fill-receipts.test.js server/routes/securities-limit-orders.test.js",
+        "result": "tests 47 / suites 0 / pass 47 / fail 0 / skipped 0（退出码 0）：覆盖新增拒单原因码库单测 4 条与 REST 拒单契约测试 2 条，既有回执/对账/限价单/改撤单用例无回归",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-1",
+        "result": "pass us-sec-reject-reasons.acc-sec-rj-1: cash_balance=500 低于 100 股 @10+fee5 所需 1005 → 422 INSUFFICIENT_CASH（message 含余额不足、field=cash_balance、无 receipt/fill）；账户摘要/持仓/成交逐字段不变且不入账；同一账户 10 股 @10+fee5 正常成交（现金 395）；一句话市价买单同拒（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reject-reasons --scenario acc-sec-rj-2",
+        "result": "pass us-sec-reject-reasons.acc-sec-rj-2: 标的 999999 市价单/一句话/限价单均 422 SYMBOL_NOT_TRADABLE（field=symbol 点名 999999、无 receipt/fill、账户与流水逐字段不变），区别于 INSUFFICIENT_CASH 与 INVALID_QUANTITY（均 422 但码不同）；可交易标的 600519 正常成交（现金 98995）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "19/19 条 securities-trading 场景判据全部 pass（退出码 0；含新增 acc-sec-rj-1/acc-sec-rj-2 与既有账户摘要/确定性重放/成交回执/市价单/限价单/量化证据/订单生命周期/持仓拆解场景）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-*.test.mjs server/routes/securities-*.test.js",
+        "result": "tests 80 / suites 0 / pass 80 / fail 0 / skipped 0（退出码 0）：10 个证券模块与路由测试文件全部通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-paper-trading-board.mjs",
+        "result": "tests 7 / pass 7 / fail 0（退出码 0）：模拟盘看板读取与降级路径无回归",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "默认可交易标的登记为蓝图演示与 demo 真实回执使用的 600519、007355，未接入真实 fd-paper-trading 线上 instruments 列表；扩充标的需通过账本构造参数 tradableSymbols 注入，默认运行时账本尚未暴露运行期配置入口。",
+      "本仓实现为确定性模拟盘口径器，不连真实券商或 paper.finddatatech.cloud 线上服务，未生成线上带日期的真实拒单回执；us-sec-reject-reasons 故事状态仍由 Tide 在集成与结算阶段决定，本次未手改蓝图。",
+      "本次刻意未改动 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json、product-blueprints 与 openspec，仅复用既有模块与已注册路由，规避上次 land 阶段的合并冲突路径。",
+      "既有单测中把 999999 用作无持仓卖单标的的用例改为可交易但无持仓的 007355，断言仍为 INSUFFICIENT_POSITION；如后续有外部脚本依赖 999999 触发持仓不足将改为收到 SYMBOL_NOT_TRADABLE。",
+      "运行探针使用本机 gitignored 的 node_modules 软链（指向 /Users/chengsishi/finddata/paas/node_modules），依赖不入库。"
+    ],
+    "followUps": [
+      "后续故事若需要更多标的（如 000001、600000 等），在构造模拟盘账本时注入 tradableSymbols，或接入 fd-paper-trading 的 instruments 清单作为可交易标的来源。",
+      "集成落地后由 Tide 复核并结算 us-sec-reject-reasons 的故事状态、验收绑定与蓝图链接；本次只提供可复跑探针与单测证据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "fill-receipt-lib-test",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs"
+    },
+    {
+      "id": "limit-order-lib",
+      "path": "../../../../../lib/securities-limit-order.js"
+    },
+    {
+      "id": "limit-order-lib-test",
+      "path": "../../../../../lib/securities-limit-order.test.mjs"
+    },
+    {
+      "id": "fill-receipts-route",
+      "path": "../../../../../server/routes/securities-fill-receipts.js"
+    },
+    {
+      "id": "fill-receipts-route-test",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js"
+    },
+    {
+      "id": "limit-orders-route",
+      "path": "../../../../../server/routes/securities-limit-orders.js"
+    },
+    {
+      "id": "limit-orders-route-test",
+      "path": "../../../../../server/routes/securities-limit-orders.test.js"
+    },
+    {
+      "id": "securities-stories-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "securities-trading-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-099 补全 us-sec-reject-reasons：为市价单与限价单补拒单原因码（余额不足/标的不可交易/数量不合规/持仓不足/数量缺失），新增 acc-sec-rj-1/acc-sec-rj-2 场景探针与库/路由单测，47 条直接相关测试与 80 条证券测试、19 条故事探针全绿；status 置为 review。"
+    }
+  ]
+}

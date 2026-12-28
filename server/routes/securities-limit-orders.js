@@ -13,7 +13,8 @@
 //   GET  /api/securities-trading/paper/quotes                          —— 确定性行情历史
 //
 // 错单不静默成功：不存在的订单号返回 404 + ORDER_NOT_FOUND（「订单不存在」）；
-// 终态订单改/撤返回 409 + ORDER_NOT_OPEN；余额/持仓不足返回 422。
+// 终态订单改/撤返回 409 + ORDER_NOT_OPEN；其余业务拒绝（余额不足/持仓不足/标的不可交易/
+// 数量不合规）返回 422 且带明确 error.code，不改动账户/订单/流水。
 
 import {
   SCHEMA,
@@ -21,7 +22,13 @@ import {
   defaultPaperLimitOrderLedger,
 } from "../../lib/securities-limit-order.js";
 
-const BUSINESS_REJECTIONS = new Set(["INSUFFICIENT_CASH", "INSUFFICIENT_POSITION"]);
+const BUSINESS_REJECTIONS = new Set([
+  "INSUFFICIENT_CASH",
+  "INSUFFICIENT_POSITION",
+  "SYMBOL_NOT_TRADABLE",
+  "INVALID_QUANTITY",
+  "MISSING_QUANTITY",
+]);
 const CONFLICTS = new Set(["ORDER_NOT_OPEN", "DUPLICATE_ORDER_ID", "QUOTE_CONFLICT", "QUOTE_OUT_OF_ORDER"]);
 
 function sendError(res, err) {
