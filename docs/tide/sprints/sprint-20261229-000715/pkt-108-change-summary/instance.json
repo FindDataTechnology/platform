@@ -1,0 +1,130 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-108-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 sentiment-analysis 故事 us-ss-economy-online-revoke（在线吊销一条评分记录：复核后结论可撤回）的 story-evidence 载体：新增 sentiment-analysis-online-revoke-evidence change 并在蓝图登记 links.changes（version 12→13，status 保持 draft）；复核既有真跑探针与两条验收映射（acc-ss-revoke-1 按 doc_id 附理由撤回并保留原始分与撤回理由两条历史、scores 原行不改写、list_scores 默认隐藏而 include_revoked=true 可回查；acc-ss-revoke-2 已撤回记录再次按 doc_id 取回明示撤销态与撤回时间、不回退 found=false 也不把旧分当现行分返回）全部真跑通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-online-revoke-evidence/（.openspec.yaml、acceptance.yaml、proposal.md、specs/sentiment-analysis-evidence/spec.md、tasks.md、tasks.yaml）",
+        "description": "新增 us-ss-economy-online-revoke 的 story-evidence 载体 change：acceptance.yaml 声明 2 条 command-succeeds 场景（acc-ss-revoke-1 / acc-ss-revoke-2，target 指向 node scripts/test-sentiment-analysis-stories.mjs 对应场景命令，expect=pass）；spec 增量写明两条场景的真跑判据与声明/蓝图双侧登记要求；proposal 记录在线撤回实现本体在兄弟仓 fd-sentiment（fd_sentiment/revocations.py、revoke_score、list_scores include_revoked、get_score 撤销态）及本仓既有探针/场景映射/注解已在前序落地进入基线，本包只补载体不重复实现。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-economy-online-revoke 登记 links.changes: [sentiment-analysis-online-revoke-evidence]，version 12→13 并追加 history v13 说明；故事正文、acceptance 与 status: draft 保持不变，未手改 verified。"
+      },
+      {
+        "area": "既有真跑资产复核（未改动）：scripts/sentiment-revoke-probe.py、scripts/test-sentiment-analysis-stories.mjs、market-annotations.json",
+        "description": "复核已入基线的在线撤回真跑探针（驱动真实 MCP 工具面 score_document / revoke_score / list_scores / get_score，临时 SQLite、不触网、FakeLLM）、revokeProbe() 与两条场景映射，以及 market-annotations 的 revoke_score / list_scores（include_revoked） / get_score（revoked_at、never the old score as current）注解；复核后无需改动，两条场景复跑通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-000715/pkt-108-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary、changes、verification、risks、followUps、refs、changelog），并将 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-economy-online-revoke --scenario acc-ss-revoke-1",
+        "result": "pass us-ss-economy-online-revoke.acc-ss-revoke-1: 以 doc_id+理由撤回 rev-doc-1 进入 revoked 态（revoked_at=2026-12-28T18:37:15+00:00，revocation_id=rev-6d9adae70fed），original_score 与 history['score','revocation'] 两条历史保留，scores 原行逐列未改写且 score_revocations 仅追加 1 条；list_scores 默认 0 条、include_revoked=true 回查到 1 条（带撤回理由/时间/证据）；重复撤回幂等、全程未调用模型（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-economy-online-revoke --scenario acc-ss-revoke-2",
+        "result": "pass us-ss-economy-online-revoke.acc-ss-revoke-2: 已撤回的 rev-doc-2 按 doc_id 取回 found=true、status=revoked、revoked=true、revoked_at=2026-12-28T18:37:19+00:00、revocation_reason 保留；顶层无 score/band/confidence（current_score=null），旧分仅在 original_score/history；未撤回的 active-doc-2 仍返回现行分，不存在记录仍 found=false；回查不调模型（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-online-revoke-evidence",
+        "result": "sentiment-analysis-online-revoke-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 13；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-online-revoke-evidence --strict",
+        "result": "Change 'sentiment-analysis-online-revoke-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs sentiment-analysis 7",
+        "result": "probe: sentiment-analysis unlinked stories now=6 (total=16); required < 7；probe: carrier gap shrank — pass（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "tests 13 / pass 13 / fail 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-market-annotations.mjs && node scripts/test-facade-annotations.mjs && node scripts/test-supply-annotations.mjs",
+        "result": "market-annotations tests 10/10 pass、facade 5/5 pass、supply 11/11 pass（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-sentiment-analysis-stories.mjs && python3 -B -m py_compile scripts/sentiment-revoke-probe.py && git diff --check",
+        "result": "无输出，退出码 0（JS/Python 语法与空白检查通过）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条验收场景依赖本机兄弟仓 ~/finddata/fd-sentiment 现有的在线撤回实现（fd_sentiment/revocations.py、server.py 的 revoke_score/list_scores/get_score）与兄弟仓 fd-line-auth；缺该检出或实现时测试脚本具名报红（不 skip），本包按约束不改兄弟仓。",
+      "探针用 FakeLLM 固定返回 score=0.7 / band=strong_bullish / confidence=0.9 与固定逐字证据跨度、as_of 固定为 2026-10-17，落盘为临时 SQLite；判据走真实 MCP 入口与真实 SQLite 落盘，但模型输出为确定性夹具而非线上模型。",
+      "本包只补 story-evidence 载体与蓝图 links.changes：蓝图故事 status 仍为 draft，tide-blueprint 读出场景 evidence 仍为空（covered=false），等待 Tide 集成落地后由 gate/verdict 结算；未伪造探针、未手改蓝图 status。",
+      "未改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 等热点或 domains.json。"
+    ],
+    "followUps": [
+      "Tide 集成落地后由门禁复核两条场景证据并结算 us-ss-economy-online-revoke 状态；实时缺口扫描应识别 sentiment-analysis-online-revoke-evidence 已承载该故事（carrier-gap unlinked 7→6）。",
+      "change 归档时把 specs/sentiment-analysis-evidence/spec.md 的增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "revoke-probe-script",
+      "path": "../../../../../scripts/sentiment-revoke-probe.py"
+    },
+    {
+      "id": "sentiment-story-tests",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "online-revoke-evidence-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-online-revoke-evidence/proposal.md"
+    },
+    {
+      "id": "online-revoke-evidence-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-online-revoke-evidence/acceptance.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-108 收口：为 us-ss-economy-online-revoke 新增 sentiment-analysis-online-revoke-evidence story-evidence change（2 条场景声明 + 规格增量 + tasks），在 product-blueprints/sentiment-analysis.yaml 登记 links.changes 并升 version 12→13（status 保持 draft）；复核既有撤回探针与场景映射真跑通过；补全 blocks/refs/changelog 并置 status=review"
+    }
+  ]
+}
