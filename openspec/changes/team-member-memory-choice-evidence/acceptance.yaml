@@ -1,0 +1,13 @@
+# 故事场景证据声明：us-tb-member-memory-choice 两场景（模板实化两岗 + 真实回合/HTTP 读面；
+# 模板/建队/写面校验 fail-closed 指名岗位与字段）。
+scenarios:
+  - story: us-tb-member-memory-choice
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-team-member-memory-stories.mjs --story us-tb-member-memory-choice --scenario A1
+    expect: "pass"
+  - story: us-tb-member-memory-choice
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-team-member-memory-stories.mjs --story us-tb-member-memory-choice --scenario A2
+    expect: "pass"
