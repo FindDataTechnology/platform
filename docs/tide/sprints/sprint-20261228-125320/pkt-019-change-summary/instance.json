@@ -1,0 +1,144 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-019-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "内部系统按服务清单构建维护的护栏在当前 main 上补齐并转绿：rbac-onboarding check 对 FastAPI/Express 未声明写路由点名 METHOD path 与源文件并 exit 1，清单驱动业务闸覆盖 403/401/shadow 全分支，ERP 供应链 154/154 与 acp-chat 45/45 路由及 wire 表逐条对拍锁进回归测试；同时用 rbac-host-wire-gen 重新生成宿主写路由表，补齐两条漏收编写路由，消除 STALE。",
+    "changes": [
+      {
+        "area": "lib/rbac-host-routes.js；rbac/services/facet-host.json",
+        "description": "在当前工作树上跑 scripts/rbac-host-wire-gen.mjs 重新生成宿主写路由表与 facet-host 清单：436→438 条写、904→906 动作，补齐 POST /api/agent/monitoring/subagent-usage（agent-monitoring-subagent-usage）与 POST /api/tide/sprint/approve（tide-sprint-approve）及对应角色动作项，使 rbac-host-wire-gen --check 与 test/rbac-host-wire.test.mjs 通过。"
+      },
+      {
+        "area": "test/rbac-service-manifest-guardrail.test.mjs（新增）",
+        "description": "新增 4 条故事验收回归（us-rbac-service-manifest-guardrail A1–A4）：A1 临时 FastAPI/Express 仓清单对齐 exit 0、新增未声明 POST/PUT/PATCH/DELETE exit 1 点名 METHOD path 与源文件、补声明转绿；A2 createManifestBusinessGate 未授权/条件不满足 403 RBAC_DENIED、清单外写 403 RBAC_ROUTE_UNMAPPED、handler 不执行、shadow 只记不拦带 x-rbac-mode=shadow、缺/坏凭证 401 RBAC_IDENTITY_INVALID 且带伪身份头也不回退；A3 erp/agriculture/restaurant/hotel/ecommerce 五份清单动作数及真实 FastAPI 扫描全覆盖；A4 acp-chat（scan.repo=self）全路由覆盖且写路由 resource/rbacAction 与 wire 表逐条相等。"
+      },
+      {
+        "area": "test/rbac-manifest-gate.test.mjs",
+        "description": "身份边界用例补充「缺凭证/坏凭证 + 伪造 x-facet-agent-id/x-facet-role-id 头」断言，锁住 401 RBAC_IDENTITY_INVALID 不回退裸身份头的 fail-closed 行为。"
+      },
+      {
+        "area": "test/rbac-onboarding.test.mjs",
+        "description": "FastAPI 负向用例断言错误文本点名源文件 app/main.py；新增 Express 负向用例：新增未声明 PUT/DELETE 路由 exit 1 并点名 DELETE /api/bar/items/:id 与 src/routes.js，补声明后 exit 0。"
+      },
+      {
+        "area": "test/rbac-service-manifest.test.mjs",
+        "description": "ERP 真实路由扫描支持 RBAC_REPOS_ROOT/本机 sibling 仓定位；acp-chat 清单用例锁定 turn=update、pty-open=call、workspace-entry-delete=delete 三条点名映射在清单与 lib/rbac-wire.js 中一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-125320/pkt-019-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，把 status 置为 review 并追加 changelog；保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-service-manifest-guardrail.test.mjs test/rbac-onboarding.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-service-manifest.test.mjs test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/rbac-onboarding-workflow.test.mjs",
+        "result": "tests 44 / pass 44 / fail 0 / skipped 0（A1–A4 全绿，含 ERP 154/154、acp-chat 45/45=28 写+17 读与 wire 表逐条一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json",
+        "result": "exit 0；ok=true；services=22；totalActions=2179；errors=0；warnings=20；acp-chat scan routes=45 covered=45 uncoveredWrites=[] staleActions=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0；ok=true；errors=0；erp 154/154、agriculture 18/18、restaurant 24/24、hotel 5/5、ecommerce 74/74 全部 covered、uncoveredWrites=[]、staleActions=[]（仅剩 facet-host 未配 scan 建议与 zhiyantai 缺兄弟仓两项 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=906 writes=438 reads=468（修复前为 STALE lib/rbac-host-routes.js / STALE rbac/services/facet-host.json）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-*.test.mjs",
+        "result": "tests 205 / pass 204 / fail 1 / skipped 0；唯一失败为 test/rbac-ecommerce-enforce.test.mjs A3「除缺兄弟仓扫描外的告警必须为 0」，因 facet-host.json internal 未配 scan 的既有 warning（改动前基线 check 已输出该 warning，与本次改动无关）",
+        "status": "failed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/rbac-host-routes.js rbac/services/facet-host.json test/rbac-service-manifest-guardrail.test.mjs test/rbac-onboarding.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-service-manifest.test.mjs",
+        "result": "Checked 6 files in 63ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-syntax.mjs",
+        "result": "✓ 1197 个运行时文件语法合法",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图验收 A4 写的是「40/40（24 写 + 16 读）」，是故事初版基线；当前 main 上 acp-chat 清单已演进为 45/45（28 写 + 17 读）。本包按当前真实基线锁定 45/45 与全部 28 条写路由映射，并保留 turn/pty-open/workspace-entry-delete 点名断言；按约束未改 product-blueprints/*.yaml。",
+      "test/rbac-ecommerce-enforce.test.mjs A3 的「除缺兄弟仓扫描外告警必须为 0」在基线 HEAD 即失败（facet-host.json 为 internal 且未配 scan，rbac-onboarding check 输出建议性 warning），属其他工作包遗留断言，本包未越界修改。",
+      "ERP 与四个垂直清单的 154/154 等实测依赖 sibling 仓 fd-erp-vertical-api；公开快照无该仓时 A3 真扫描用例会按既有约定 skip，CI 可通过 RBAC_REPOS_ROOT 指定仓库根执行全覆盖验证。"
+    ],
+    "followUps": [
+      "由 facet-host 相关维护项决定是否为 facet-host 清单补 scan 或在 test/rbac-ecommerce-enforce.test.mjs 中豁免该建议性 warning，消除 rbac 全量套件当前唯一红。",
+      "下次维护 product-blueprints/agent-rbac.yaml 时可把 us-rbac-service-manifest-guardrail 的 40/40 旧计数更新为 45/45。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "facet-host-manifest",
+      "path": "../../../../../rbac/services/facet-host.json"
+    },
+    {
+      "id": "guardrail-test",
+      "path": "../../../../../test/rbac-service-manifest-guardrail.test.mjs"
+    },
+    {
+      "id": "onboarding-test",
+      "path": "../../../../../test/rbac-onboarding.test.mjs"
+    },
+    {
+      "id": "manifest-gate-test",
+      "path": "../../../../../test/rbac-manifest-gate.test.mjs"
+    },
+    {
+      "id": "service-manifest-test",
+      "path": "../../../../../test/rbac-service-manifest.test.mjs"
+    },
+    {
+      "id": "rbac-onboarding-cli",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "erp-manifest",
+      "path": "../../../../../rbac/services/erp.json"
+    },
+    {
+      "id": "acp-chat-manifest",
+      "path": "../../../../../rbac/services/acp-chat.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 blocks（摘要/改动/验证记录/风险/后续）、refs 并置为 review：完成 us-rbac-service-manifest-guardrail 清单护栏验收测试与宿主写路由表重新生成"
+    }
+  ]
+}

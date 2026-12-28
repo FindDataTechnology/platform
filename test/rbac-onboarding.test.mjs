@@ -76,12 +76,59 @@ test("check 负向：仓内新增未声明写路由 → exit 1 并点名该路�
     assert.equal(r.status, 1);
     const out = JSON.parse(r.stdout);
     assert.equal(out.ok, false);
-    assert.ok(out.errors.some((e) => e.includes("POST /api/foo/nuke")), out.errors.join("\n"));
+    assert.ok(out.errors.some((e) => e.includes("POST /api/foo/nuke") && e.includes("app/main.py")), out.errors.join("\n"));
     assert.deepEqual(out.rows[0].scan.uncoveredWrites, ["POST /api/foo/nuke"]);
 
     // 补声明后转绿（负向对照）
     manifest.actions.push({ name: "foo-nuke", title: "危险操作", kind: "delete", method: "POST", path: "/api/foo/nuke" });
     fs.writeFileSync(path.join(svcDir, "foo.json"), JSON.stringify(manifest, null, 2));
+    const r2 = run(["check", "--json", "--services-dir", svcDir, "--repos-root", tmp]);
+    assert.equal(r2.status, 0, r2.stdout);
+    assert.equal(JSON.parse(r2.stdout).ok, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("check 负向 Express：新增未声明 PUT/DELETE 路由 → exit 1 并点名 METHOD path 与源文件，补声明转绿", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rbac-onboarding-express-"));
+  try {
+    const repo = path.join(tmp, "fake-web");
+    const svcDir = path.join(tmp, "services");
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    fs.mkdirSync(svcDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, "src/routes.js"),
+      `router.get("/api/bar/items", h);\nrouter.post("/api/bar/items", h);\nrouter.put("/api/bar/items/:id", h);\nrouter.delete("/api/bar/items/:id", h);\n`,
+    );
+    const manifest = {
+      schema: "rbac-service/v1",
+      service: "bar",
+      title: "Bar API",
+      domain: "bar",
+      kind: "internal",
+      owner: "bar-team",
+      mode: "shadow",
+      rollout: { stage: "shadow", since: "2026-12-25", target: "enforce" },
+      identity: { require: true },
+      scan: { repo: "fake-web", files: ["src/routes.js"], framework: "express", prefix: "/api/bar" },
+      actions: [
+        { name: "items-list", title: "列表", kind: "read", method: "GET", path: "/api/bar/items" },
+        { name: "items-create", title: "创建", kind: "create", method: "POST", path: "/api/bar/items" },
+        { name: "items-update", title: "更新", kind: "update", method: "PUT", path: "/api/bar/items/:id" },
+      ],
+      roles: [{ id: "viewer", actions: ["items-list"] }],
+    };
+    fs.writeFileSync(path.join(svcDir, "bar.json"), JSON.stringify(manifest, null, 2));
+    const r = run(["check", "--json", "--services-dir", svcDir, "--repos-root", tmp]);
+    assert.equal(r.status, 1);
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.ok, false);
+    assert.ok(out.errors.some((e) => e.includes("DELETE /api/bar/items/:id") && e.includes("src/routes.js")), out.errors.join("\n"));
+    assert.deepEqual(out.rows[0].scan.uncoveredWrites, ["DELETE /api/bar/items/:id"]);
+
+    manifest.actions.push({ name: "items-delete", title: "删除", kind: "delete", method: "DELETE", path: "/api/bar/items/:id" });
+    fs.writeFileSync(path.join(svcDir, "bar.json"), JSON.stringify(manifest, null, 2));
     const r2 = run(["check", "--json", "--services-dir", svcDir, "--repos-root", tmp]);
     assert.equal(r2.status, 0, r2.stdout);
     assert.equal(JSON.parse(r2.stdout).ok, true);
