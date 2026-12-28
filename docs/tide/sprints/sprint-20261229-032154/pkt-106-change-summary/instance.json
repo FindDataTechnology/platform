@@ -1,0 +1,126 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-106-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 investment-research 蓝图故事 us-inv-series-registry（数据系列有可浏览的登记册：口径、频率、来源）补齐验收收口：既有实现 lib/investment-series-registry.js + REST 路由（server.js 已注册）未改动，在 scripts/test-investment-research-stories.mjs 新增 acc-inv-reg-1 / acc-inv-reg-2 两条真实 loopback HTTP 场景判据（每条带负例自证），并新增 story-evidence change investment-research-series-registry-evidence（acceptance.yaml 声明 2 条场景、spec/proposal/tasks）与蓝图双侧登记 links.changes（version 11→12）；两条场景探针与既有 7 条单测全部通过，蓝图故事 status 保持 draft（不手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-investment-research-stories.mjs",
+        "description": "新增 us-inv-series-registry.acc-inv-reg-1 / acc-inv-reg-2 两条场景判据与登记册 harness：经真实 http.createServer + fetch loopback HTTP 调真实 REST 路由（POST /api/investment-research/series-registry/register、GET /api/investment-research/series-registry）与真实 lib/investment-series-registry.js。acc-inv-reg-1 登记 5 个系列后断言 5/5 每条带名称、口径说明、更新频率(+标签)、来源与最后更新时间，验证关键词过滤（名称/口径/来源大小写不敏感/频率标签/多词 AND/无命中）、source 与 frequency 过滤；acc-inv-reg-2 断言显式停更与超期未更新系列标 status=source_stopped、status_label=「来源停更」、stale=true、on_shelf=false 且带最后更新时间，不出现在 status=active 结果里，status=stopped 只列过期系列，关键词过滤后标注不变，stale_after_days=5 系列 as_of 到期前后行为可判；两条判据均带负例自证（篡改字段/在架状态同一判据判红）。"
+      },
+      {
+        "area": "openspec/changes/investment-research-series-registry-evidence/acceptance.yaml",
+        "description": "新增 story-evidence 场景声明：以 command-succeeds 将 us-inv-series-registry 的 acc-inv-reg-1 / acc-inv-reg-2 两条场景绑定到 node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario <id>（expect: pass），关闭「无场景声明」缺口。"
+      },
+      {
+        "area": "openspec/changes/investment-research-series-registry-evidence/specs/investment-research-series-registry-evidence/spec.md",
+        "description": "新增规格增量（3 条 Requirement + Scenario，openspec strict 通过）：锁定登记册浏览字段齐全与关键词过滤口径、来源停更/超期未更新系列标「来源停更」与最后更新时间且不进 status=active 的口径，以及 2 条 dotted 场景声明与蓝图 links.changes 双侧登记要求。"
+      },
+      {
+        "area": "openspec/changes/investment-research-series-registry-evidence/{proposal.md,tasks.md,tasks.yaml,.openspec.yaml}",
+        "description": "新增 story-evidence 载体 change 元文件：proposal.md（frontmatter stories: us-inv-series-registry，记录既有实现已落地、本包只补场景探针与证据载体，含判据口径/证据边界/非目标）、tasks.md 与 tasks.yaml（implement/verify 两段与 command-succeeds 验收命令）、.openspec.yaml（schema: spec-driven，created: 2026-12-29）。"
+      },
+      {
+        "area": "product-blueprints/investment-research.yaml",
+        "description": "为 us-inv-series-registry 登记 links.changes: [investment-research-series-registry-evidence]；version 11→12、updated 2026-12-29、history 追加 v12（记录新增两条真实 loopback 场景判据与双侧登记）；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "lib/investment-series-registry.js · server/routes/investment-series-registry.js · server.js（核验，未改动）",
+        "description": "核验既有实现：登记按 source:indicator 幂等 upsert，名称/口径说明/更新频率/来源/最后更新时间必填校验；浏览返回 name/caliber_description/frequency(+frequency_label)/source/last_updated/status/status_label/stale/on_shelf；来源显式 stopped 或超过 stale_after_days（默认 30 天）标 status=source_stopped、status_label=来源停更、on_shelf=false；REST 路由已由 server.js 注册。"
+      },
+      {
+        "area": "lib/investment-series-registry.test.mjs · server/routes/investment-series-registry.test.js（核验，未改动）",
+        "description": "核验既有可执行证据：4 条 lib 单测（acc-inv-reg-1、acc-inv-reg-2、校验与错误码、频率归一化/状态评估纯函数）与 3 条 REST 路由测试（含真实 loopback HTTP），共 7 条全部通过。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario acc-inv-reg-1",
+        "result": "pass us-inv-series-registry.acc-inv-reg-1: 真实 loopback HTTP 登记 5 个系列（含 outcomes 指标值+来源标识 astock:000001_close / astock:000300_close / macro:macro_cpi_yoy）→ GET 浏览 5/5 每条带名称、口径说明、更新频率(+标签)与来源；关键词过滤按名称/口径/来源(大小写不敏感)/频率/多词 AND 命中准确、无命中返回空列表且 total 仍 5；负例（去名称/口径/频率/来源/计数错）均判红，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --story us-inv-series-registry --scenario acc-inv-reg-2",
+        "result": "pass us-inv-series-registry.acc-inv-reg-2: 真实 loopback HTTP 登记 5 个系列（3 在架 + 2 过期：astock-legacy:000001_ma10 显式停更 last_updated=2026-09-30、wind-old:shibor_on 超期 last_updated=2026-10-01）→ GET 浏览 active/stale=3/2，过期系列均标 status=source_stopped、status_label=「来源停更」、stale=true、on_shelf=false 且带最后更新时间；status=active 不含停更/过期系列，status=stopped 仅列 2 条且逐条带「来源停更」与最后更新时间；关键词过滤后标注不变；stale_after_days=5 系列到期前后 as_of 行为可判；负例（改成在架/标签错/丢更新时间/缺系列）均判红，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/investment-series-registry.test.mjs server/routes/investment-series-registry.test.js",
+        "result": "tests 7 / pass 7 / fail 0（4 条 lib 单测 + 3 条 REST 路由测试，含真实 loopback HTTP），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-investment-research-stories.mjs --all",
+        "result": "18 行 pass、0 行 FAIL（investment-research 全部场景含新增 2 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs investment-research-series-registry-evidence",
+        "result": "investment-research-series-registry-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/investment-research.yaml",
+        "result": "product-blueprints/investment-research.yaml: OK — 10 story(ies), version 12；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate investment-research-series-registry-evidence --strict",
+        "result": "Change 'investment-research-series-registry-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/design-lint.mjs --changed",
+        "result": "design-lint: no new violations.，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 仍为 draft，verified 由 Tide gate/证据链结算，本包未手改蓝图故事状态，也未改故事正文与 acceptance。",
+      "既有实现来自前序 sprint，本包未改 lib/investment-series-registry.js、server/routes/investment-series-registry.js 与 server.js，只补场景探针、story-evidence change 与蓝图双侧登记。",
+      "登记册服务为进程内内存服务（不落库），重启后登记数据不保留；本故事两条场景验收的是登记/浏览/过期标注行为，持久化不在本包验收范围。",
+      "web/ 前端暂无消费 /api/investment-research/series-registry 的页面（grep 命中 0）；浏览登记册经 REST GET 面验证，未新增 UI 页面。"
+    ],
+    "followUps": [
+      "归档时把 openspec/changes/investment-research-series-registry-evidence/specs/investment-research-series-registry-evidence/spec.md 合并到 openspec/specs/investment-research-series-registry-evidence/spec.md。",
+      "若后续需要把数据面真实 fd-daas-mcp 系列自动灌入登记册（口径/频率来源标注），可另立 change 增加采集同步，不在本证据收口包内扩展。"
+    ]
+  },
+  "refs": [
+    { "id": "story-probes", "path": "../../../../../scripts/test-investment-research-stories.mjs" },
+    { "id": "series-registry-lib", "path": "../../../../../lib/investment-series-registry.js" },
+    { "id": "series-registry-route", "path": "../../../../../server/routes/investment-series-registry.js" },
+    { "id": "series-registry-lib-test", "path": "../../../../../lib/investment-series-registry.test.mjs" },
+    { "id": "series-registry-route-test", "path": "../../../../../server/routes/investment-series-registry.test.js" },
+    { "id": "acceptance-decl", "path": "../../../../../openspec/changes/investment-research-series-registry-evidence/acceptance.yaml" },
+    { "id": "proposal", "path": "../../../../../openspec/changes/investment-research-series-registry-evidence/proposal.md" },
+    { "id": "blueprint", "path": "../../../../../product-blueprints/investment-research.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 us-inv-series-registry 验收收口：新增 acc-inv-reg-1 / acc-inv-reg-2 真实 loopback HTTP 场景判据、story-evidence change investment-research-series-registry-evidence 与 investment-research.yaml 双侧登记（version 12，status 保持 draft），填入真实验证输出"
+    }
+  ]
+}
