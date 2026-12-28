@@ -17,8 +17,8 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 7
-updated: 2026-12-28
+version: 8
+updated: 2026-12-29
 
 vision: >-
   一张行业无关的复式账本内核：订单、收款、库存按同一口径入账，
@@ -263,6 +263,8 @@ user_stories:
     status: draft
     roles: [r-operator, r-agent]
     domains: [erp]
+    links:
+      changes: [erp-demo-tenant-replay-evidence]
     acceptance:
       - id: acc-erp-rp-1
         given: 演示租户已有若干流水（quickstart demo 的上游）
@@ -275,6 +277,15 @@ user_stories:
 
 
 history:
+  - version: 8
+    date: 2026-12-29
+    note: >-
+      us-erp-demo-tenant-replay 挂 erp-demo-tenant-replay-evidence：2 条场景判据（acc-erp-rp-1
+      演示租户已有上游流水 → 重置并从空账本重放初始化脚本 quickstart-demo-init/v1，余额回到
+      2026-11-29 回执初始值 1300/4000 借 50/贷 50/余额 0（各 2 笔）、重放两次逐项一致；
+      acc-erp-rp-2 非演示租户发起同样重置被拒 NON_DEMO_TENANT、真实租户账本逐字节无变化）；
+      判据口径器 lib/erp-demo-tenant-replay.js 与如实标注非线上重置接口回执的 fixture 可复跑；
+      status 保持 draft（重置接口无线上实测回执，不手改 verified）。
   - version: 7
     date: 2026-12-28
     note: >-

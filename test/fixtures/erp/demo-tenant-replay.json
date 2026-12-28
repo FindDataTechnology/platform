@@ -1,0 +1,126 @@
+{
+  "schema": "erp-demo-tenant-replay-fixture/v1",
+  "source": {
+    "balance_receipt": {
+      "origin": "web/public/domains.json erp.demo.expected + dossier.example_exchange",
+      "as_of": "2026-11-29",
+      "note": "演示租户 acme 的 1300/4000 余额实测回执：借 50.00 / 贷 50.00 / 余额 0.00（各 2 笔）。"
+    },
+    "init_script_note": "初始化脚本与演示流水为按上述 acme 余额读数构造的仓内 demo fixture（quickstart 演示租户形态），不是线上重置接口/初始化脚本的实测回执——外部账本尚无重置接口回执，故事 status 保持 draft。"
+  },
+  "demo_tenants": ["acme"],
+  "init_script": {
+    "id": "quickstart-demo-init/v1",
+    "tenant": "acme",
+    "entries": [
+      {
+        "id": "ACME-JE-0001",
+        "date": "2026-11-29",
+        "memo": "确认平台在途回款：平台在途回款 / 平台销售收入",
+        "ref": "DEMO-PAY-0001",
+        "source": "fixture:quickstart-demo-init",
+        "reversalOf": null,
+        "lines": [
+          { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+          { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+        ]
+      },
+      {
+        "id": "ACME-JE-0002",
+        "date": "2026-11-30",
+        "memo": "冲正：确认平台在途回款 / 平台销售收入",
+        "ref": "DEMO-REV-0001",
+        "source": "fixture:quickstart-demo-init",
+        "reversalOf": "ACME-JE-0001",
+        "lines": [
+          { "accountCode": "4000", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+          { "accountCode": "1300", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+        ]
+      }
+    ]
+  },
+  "expected_initial_balances": {
+    "tenant": "acme",
+    "balances": [
+      { "account_code": "1300", "debit": "50.00", "credit": "50.00", "balance": "0.00", "entries": 2 },
+      { "account_code": "4000", "debit": "50.00", "credit": "50.00", "balance": "0.00", "entries": 2 }
+    ]
+  },
+  "tenants": {
+    "acme": {
+      "entries": [
+        {
+          "id": "ACME-JE-0001",
+          "date": "2026-11-29",
+          "memo": "确认平台在途回款：平台在途回款 / 平台销售收入",
+          "ref": "DEMO-PAY-0001",
+          "source": "fixture:quickstart-demo-init",
+          "lines": [
+            { "accountCode": "1300", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-0002",
+          "date": "2026-11-30",
+          "memo": "冲正：确认平台在途回款 / 平台销售收入",
+          "ref": "DEMO-REV-0001",
+          "source": "fixture:quickstart-demo-init",
+          "reversalOf": "ACME-JE-0001",
+          "lines": [
+            { "accountCode": "4000", "direction": "debit", "amount": "50.00", "currency": "CNY" },
+            { "accountCode": "1300", "direction": "credit", "amount": "50.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-9001",
+          "date": "2026-12-01",
+          "memo": "演示上游流水：新增平台回款",
+          "ref": "DEMO-UP-0001",
+          "source": "fixture:quickstart-demo-upstream",
+          "lines": [
+            { "accountCode": "1300", "direction": "debit", "amount": "120.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "120.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "ACME-JE-9002",
+          "date": "2026-12-02",
+          "memo": "演示上游流水：采购入库",
+          "ref": "DEMO-UP-0002",
+          "source": "fixture:quickstart-demo-upstream",
+          "lines": [
+            { "accountCode": "1200", "direction": "debit", "amount": "80.00", "currency": "CNY" },
+            { "accountCode": "2000", "direction": "credit", "amount": "80.00", "currency": "CNY" }
+          ]
+        }
+      ]
+    },
+    "northwind": {
+      "entries": [
+        {
+          "id": "NW-JE-0001",
+          "date": "2026-11-15",
+          "memo": "真实租户：现销收款",
+          "ref": "NW-PAY-0001",
+          "source": "fixture:real-tenant",
+          "lines": [
+            { "accountCode": "1000", "direction": "debit", "amount": "300.00", "currency": "CNY" },
+            { "accountCode": "4000", "direction": "credit", "amount": "300.00", "currency": "CNY" }
+          ]
+        },
+        {
+          "id": "NW-JE-0002",
+          "date": "2026-11-20",
+          "memo": "真实租户：费用支付",
+          "ref": "NW-EXP-0001",
+          "source": "fixture:real-tenant",
+          "lines": [
+            { "accountCode": "5200", "direction": "debit", "amount": "60.00", "currency": "CNY" },
+            { "accountCode": "1000", "direction": "credit", "amount": "60.00", "currency": "CNY" }
+          ]
+        }
+      ]
+    }
+  }
+}
