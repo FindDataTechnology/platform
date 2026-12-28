@@ -1,0 +1,17 @@
+# 故事场景证据声明：us-rbac-shilun-enforce.A1/A2/A3
+scenarios:
+  - story: us-rbac-shilun-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-shilun-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-shilun-enforce
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-shilun-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-shilun-enforce
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-shilun-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service shilun
+    expect: "pass"
