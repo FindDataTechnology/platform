@@ -52,6 +52,72 @@ export interface RunDetail {
   turns: RunTurn[];
 }
 
+// Run records read face (us-yz-runs-and-usage-visible): one place for cells,
+// turns and usage; an empty workspace carries `empty:true` and `usage:null`
+// (never fabricated zero statistics).
+export interface RunRecordCell {
+  cell: string;
+  cellId: string | null;
+  carriers: string[];
+  turnIds: string[];
+  turns: number;
+  firstTurnAt: number | null;
+  lastTurnAt: number | null;
+  input: number | null;
+  output: number | null;
+  total: number | null;
+  missingUsageTurns: number;
+  pricedTurns: number;
+  unpricedTurns: number;
+  costUsd: number | null;
+}
+
+export interface RunRecordRoleUsage {
+  memberId: string | null;
+  role: string | null;
+  turns: number;
+  meteredTurns: number;
+  missingUsageTurns: number;
+  input: number | null;
+  output: number | null;
+  total: number | null;
+  pricedTurns: number;
+  unpricedTurns: number;
+  costUsd: number | null;
+  settlement: { currency: string; complete: boolean; costUsd: number | null };
+}
+
+export interface RunRecordTurn {
+  id: number | null;
+  turnId: string | null;
+  runId: string | null;
+  memberId: string | null;
+  role: string | null;
+  status: string | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  durationMs: number | null;
+  cell: string | null;
+  cellId: string | null;
+  usage: { input: number | null; output: number | null } | null;
+  cost: { totalUsd: number; pricingAt: number | null } | null;
+  errorKind: string | null;
+}
+
+export interface RunRecords {
+  fleetId: string | null;
+  fleetName: string | null;
+  sampledAt: number;
+  empty: boolean;
+  reason: string | null;
+  cellsSource: "turn_claims" | "unavailable";
+  truncated: boolean;
+  unattributedTurns?: number;
+  cells: RunRecordCell[];
+  turns: RunRecordTurn[];
+  usage: { byRole: RunRecordRoleUsage[] } | null;
+}
+
 export interface TraceEvent {
   seq: number;
   ts: number;
@@ -92,6 +158,12 @@ export async function listRuns(fleetId: string, { status, source, since, until, 
 export async function getRun(fleetId: string, runId: string): Promise<RunDetail> {
   const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/runs/${encodeURIComponent(runId)}`);
   if (!r.ok) throw new Error(`run ${r.status}`);
+  return await r.json();
+}
+
+export async function getRunRecords(fleetId: string): Promise<RunRecords> {
+  const r = await fetch(`/api/fleets/${encodeURIComponent(fleetId)}/run-records`);
+  if (!r.ok) throw new Error(`run records ${r.status}`);
   return await r.json();
 }
 

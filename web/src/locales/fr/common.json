@@ -4985,7 +4985,14 @@
       "stopped": "Arrêtée",
       "stoppedWithReason": "Arrêtée ({{reason}})",
       "stopReasonDefault": "Arrêtée par le propriétaire depuis le cockpit",
-      "noMatch": "Aucune exécution de ce poste sur cette page"
+      "noMatch": "Aucune exécution de ce poste sur cette page",
+      "recordsEmpty": "Aucun historique d'exécution — les cells, tours et usage apparaîtront ici dès que l'équipe s'exécute",
+      "recordsCells": "Cellules d'exécution",
+      "recordsNoCells": "Aucune cellule d'exécution associée",
+      "recordsUsage": "Usage par rôle",
+      "recordsUnpriced": "{{count}} non tarifés",
+      "recordsUnpricedTurn": "non tarifé",
+      "recordsPartial": "règlement partiel"
     },
     "inspector": {
       "roleTitle": "Rôle",
