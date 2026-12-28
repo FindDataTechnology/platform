@@ -1,0 +1,71 @@
+{
+  "schema": "marketing.signals/v1",
+  "status": "failed",
+  "ok": false,
+  "query_succeeded": false,
+  "available": false,
+  "degraded": false,
+  "captured_at": "2026-12-28T18:32:02.330Z",
+  "query": {
+    "tool": "signals_recent",
+    "args": {
+      "limit_per_source": 10,
+      "sources": [
+        "worldbank-procnotices"
+      ]
+    },
+    "requested_at": "2026-12-28T18:32:02.330Z"
+  },
+  "count": 0,
+  "signals": [],
+  "source_failures": [
+    {
+      "source": "worldbank-procnotices",
+      "reason": "RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>; os=50: URLError: <urlopen error [Errno 111] Connection refused>; os=100: URLError: <urlopen error [Errno 111] Connection refused>; os=150: URLError: <urlopen error [Errno 111] Connection ref",
+      "failed_hop": "egress",
+      "code": "EGRESS_ERROR",
+      "retryable": true
+    }
+  ],
+  "failed_hop": "egress",
+  "failure": {
+    "hop": "egress",
+    "hop_label": "出口层（fd-proxy-service）",
+    "code": "EGRESS_ERROR",
+    "message": "source worldbank-procnotices failed: RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>; os=50: URLError: <urlopen error [Errno 111] Connection refused>; os=100: URLError: <urlopen error [Errno 111] Connection refused>; os=150: URLError: <urlopen error [Errno 111] Connection ref",
+    "retryable": true,
+    "retry_after_sec": 30,
+    "retry_after_at": "2026-12-28T18:32:32.330Z"
+  },
+  "retry": {
+    "retryable": true,
+    "retry_after_sec": 30,
+    "retry_after_at": "2026-12-28T18:32:32.330Z",
+    "hint": "建议 30 秒后重试；出口层恢复后重跑同一查询"
+  },
+  "hops": [
+    {
+      "name": "marketing-signals-mcp",
+      "label": "Marketing-signals MCP",
+      "ok": true,
+      "detail": "initialize / tools/list ok"
+    },
+    {
+      "name": "egress",
+      "label": "Egress layer (fd-proxy-service)",
+      "ok": false,
+      "detail": "worldbank-procnotices: RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>; os=50: URLError: <urlopen error [Errno 111] Connection refused>; os=100: URLError: <urlopen error [Errno 111] Connection refused>; os=150: URLError: <urlopen error [Errno 111] Connection ref"
+    },
+    {
+      "name": "overseas-source",
+      "label": "Overseas data source",
+      "ok": false,
+      "detail": "worldbank-procnotices"
+    }
+  ],
+  "leads": [],
+  "leads_complete": false,
+  "partial_results": false,
+  "note": "只陈述可查公开事实；无对外触达能力。",
+  "answer": "境外信号查询失败（不是「没有信号」）· 2026-12-28T18:32:02.330Z\n失败跳：出口层（fd-proxy-service）（egress）\n错误：EGRESS_ERROR — source worldbank-procnotices failed: RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>; os=50: URLError: <urlopen error [Errno 111] Connection refused>; os=100: URLError: <urlopen error [Errno 111] Connection refused>; os=150: URLError: <urlopen error [Errno 111] Connection ref\n重试时机：建议 30 秒后重试（最早 2026-12-28T18:32:32.330Z）；出口层恢复后重跑同一查询。\n失败来源：worldbank-procnotices（RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>; os=50: URLError: <urlopen error [Errno 111] Connection refused>; os=100: URLError: <urlopen error [Errno 111] Connection refused>; os=150: URLError: <urlopen error [Errno 111] Connection ref）\n失败期间的查询不产生半截线索（leads=0）。"
+}

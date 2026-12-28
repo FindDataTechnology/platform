@@ -29,6 +29,13 @@ import {
   buildCoverageView,
   buildDirectorySection,
 } from "../lib/marketing-data-coverage.js";
+import {
+  HOP_EGRESS,
+  HOP_MCP,
+  buildSignalsPayload,
+  classifySourceFailure,
+  extractSignalRows,
+} from "../lib/marketing-signals.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -77,6 +84,36 @@ const COVERAGE_RECEIPT_PATH = (() => {
   return active;
 })();
 const COVERAGE_RECEIPT = () => { try { return load(COVERAGE_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${COVERAGE_RECEIPT_PATH}`); } };
+const OVERSEAS_RECEIPT_PATH = (() => {
+  const rel = "receipts/2026-12-29-marketing-signals.json";
+  const active = `openspec/changes/marketing-overseas-signals/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-overseas-signals"));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const OVERSEAS_RECEIPT = () => { try { return load(OVERSEAS_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${OVERSEAS_RECEIPT_PATH}`); } };
+const OVERSEAS_EGRESS_FAILURE_PATH = (() => {
+  const rel = "receipts/2026-12-29-marketing-signals-egress-failure.json";
+  const active = `openspec/changes/marketing-overseas-signals/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-overseas-signals"));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const OVERSEAS_EGRESS_FAILURE = () => { try { return load(OVERSEAS_EGRESS_FAILURE_PATH); } catch { fail(`缺带日期回执 ${OVERSEAS_EGRESS_FAILURE_PATH}`); } };
 
 // Replay the wrapper against the raw probe returns captured in the dated
 // receipt: same tool surface (list_concepts / data_stats / list_entities),
@@ -466,6 +503,160 @@ const CHECKS = {
     if (forbid.calls !== 0) fail("read_series 被拒概念仍调用了上游");
 
     return `带日期回执 ${receipt.captured_at} · read_series 实测 ${rawSeries.points.length} 点（升序、点字段 date,value,unit,source_used）· 窗口 41 天差 19 天 = missing_dates 19 天（含上游 coverage.missing ${JSON.stringify(rawSeries.coverage.missing)} 展开 8 天），全部留空未插值 · 实测单源 ${wrapped.sources.join(",")} 无切换（已记 gap）；多来源夹具派生切换点 2025-01-06 src_a→src_b（derived，非上游字段）· 未核验概念 upstream_called=false`;
+  },
+  // ── us-mkt-overseas-signals：经出口层取回境外采购与招标信号 ──
+  "us-mkt-overseas-signals.acc-mkt-signal-1": () => {
+    // 判词：marketing-signals 只读工具面（signals_recent / signals_by_entity）+ 2026-12-29 带日期回执；
+    // 按 quickstart「从营销信号里找出最近的境外采购信号，列出来源与时间」查询，返回境外采购/招标信号，
+    // 每条带来源与时间；两种工具形状都归一化成同样的信号行。
+    const catalog = load("market-catalog.json");
+    const face = (catalog?.mcpServers ?? []).find((s) => s?.name === "marketing-signals");
+    if (!face) fail("market-catalog.json 缺 marketing-signals 条目");
+    const desc = String(face.description ?? "");
+    if (!/只读/.test(desc) || !/signals_recent/.test(desc) || !/signals_by_entity/.test(desc)) {
+      fail(`marketing-signals 目录描述未写明只读面与两工具：${desc}`);
+    }
+    const mkt = MKT();
+    if (!(mkt?.dossier?.included?.mcp ?? []).includes("marketing-signals")) {
+      fail("domains.json marketing dossier.included.mcp 缺 marketing-signals");
+    }
+    if (!/境外采购/.test(String(mkt?.dossier?.quickstart ?? ""))) fail("domains.json marketing quickstart 未提境外采购信号");
+
+    const receipt = OVERSEAS_RECEIPT();
+    if (receipt.schema !== "marketing.signals-receipt/v1") fail(`回执 schema=${receipt.schema}`);
+    if (!/^2026-12-2(8|9)T\d{2}:\d{2}:\d{2}/.test(String(receipt.captured_at ?? ""))) {
+      fail(`回执 captured_at 不是带时间戳的 2026-12-29 回执：${receipt.captured_at}`);
+    }
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-29") fail(`回执 captured_at 本地日期不是 2026-12-29：${receipt.captured_at}`);
+    const toolNames = [...(receipt.tool_names ?? [])].sort();
+    if (JSON.stringify(toolNames) !== JSON.stringify(["signals_by_entity", "signals_recent"])) {
+      fail(`marketing-signals 工具面=${JSON.stringify(toolNames)}（应只有 signals_recent / signals_by_entity 只读工具）`);
+    }
+    const overseas = receipt.probes?.signals_recent_overseas;
+    const norm = overseas?.normalized;
+    if (!norm || norm.status !== "ok") fail(`signals_recent 境外采购探针未成功：status=${norm?.status}`);
+    const rows = norm.signals ?? [];
+    if (rows.length === 0) fail("境外采购探针返回 0 条信号");
+    for (const s of rows) {
+      if (!s?.source) fail("信号行缺来源 source");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s?.date ?? ""))) fail(`信号行缺日期 date：${JSON.stringify(s?.date)}`);
+      if (!/采购|招标|tender|procurement/i.test(`${s?.event ?? ""} ${s?.signal ?? ""}`)) {
+        fail(`信号不是采购/招标：${s?.event ?? s?.signal}`);
+      }
+    }
+    if (!rows.some((s) => s.source === "worldbank-procnotices")) fail("境外采购探针未返回 worldbank-procnotices 信号");
+    const rebuilt = buildSignalsPayload({
+      response: overseas.response,
+      query: { tool: "signals_recent", args: { sources: ["worldbank-procnotices"], limit_per_source: 10 } },
+      now: Date.parse(receipt.captured_at),
+    });
+    if (rebuilt.status !== "ok" || rebuilt.count !== rows.length) {
+      fail(`重建 payload 不一致：status=${rebuilt.status} count=${rebuilt.count} rows=${rows.length}`);
+    }
+    if (rebuilt.leads.length !== rows.length || rebuilt.leads_complete !== true) fail("成功结果缺完整线索候选");
+    for (const lead of rebuilt.leads) {
+      if (!lead.source || !lead.date) fail("线索候选缺来源/日期");
+    }
+    for (const s of rows) {
+      if (!String(norm.answer ?? "").includes(s.source) || !String(norm.answer ?? "").includes(s.date)) {
+        fail("文本回答未逐条列出来源与时间");
+      }
+    }
+
+    // signals_by_entity 的 grouping 形状（entities[].signals）也必须归一化成同样的带来源+时间的行
+    const byEntity = [receipt.probes?.signals_by_entity_overseas, receipt.probes?.signals_by_entity_default]
+      .find((p) => Array.isArray(p?.response?.entities) && p.response.entities.some((e) => Array.isArray(e?.signals) && e.signals.length > 0));
+    if (!byEntity) fail("回执缺 signals_by_entity 实测 grouping 形状（entities[].signals）");
+    const byNorm = byEntity.normalized;
+    const extracted = extractSignalRows(byEntity.response);
+    if (byNorm?.status !== "ok" || extracted.length === 0 || extracted.length !== byNorm.signals?.length) {
+      fail(`signals_by_entity 归一化不一致：status=${byNorm?.status} extracted=${extracted.length} normalized=${byNorm?.signals?.length}`);
+    }
+    for (const s of extracted) {
+      if (!s?.source || !/^\d{4}-\d{2}-\d{2}$/.test(String(s?.date ?? ""))) fail("signals_by_entity 行缺来源或日期");
+    }
+    const dates = [...new Set(rows.map((s) => s.date))].join(",");
+    const sources = [...new Set(rows.map((s) => s.source))].join(",");
+    return `回执 ${receipt.captured_at} · 工具面 ${toolNames.join("/")}（只读）· 境外采购信号 ${rows.length} 条（${sources} · ${dates}）每条带来源与时间；signals_by_entity 同样归一化 ${extracted.length} 条`;
+  },
+  "us-mkt-overseas-signals.acc-mkt-signal-2": () => {
+    // 判词：出口层不可用或凭据缺失时显式提示不可用/凭据缺失，不伪造信号行；
+    // marketing-signals 只读、无对外触达能力（market-catalog.json 描述）。
+    const catalog = load("market-catalog.json");
+    const face = (catalog?.mcpServers ?? []).find((s) => s?.name === "marketing-signals");
+    if (!face) fail("market-catalog.json 缺 marketing-signals 条目");
+    const desc = String(face.description ?? "");
+    if (!/只读/.test(desc) || !/无任何对外触达能力/.test(desc)) {
+      fail(`marketing-signals 未定义为只读、无对外触达能力：${desc}`);
+    }
+    const mkt = MKT();
+    const boundaries = JSON.stringify(mkt?.dossier?.boundaries ?? []);
+    if (!/出口层/.test(boundaries) || !/可能延迟或失败|可能失败/.test(boundaries)) {
+      fail("boundaries 未写明境外信号依赖出口层、可能延迟或失败");
+    }
+    if (!/凭据/.test(boundaries)) fail("boundaries 未写明能力边界以实际返回与凭据为准");
+
+    const receipt = OVERSEAS_RECEIPT();
+    const missing = receipt.probes?.missing_credentials;
+    const norm = missing?.normalized;
+    if (!norm || norm.status !== "failed") fail(`凭据缺失探针应为 failed，实得 ${norm?.status}`);
+    if (norm.ok !== false || norm.available !== false) fail("凭据缺失失败态 ok/available 应为 false");
+    if (missing?.raw?.ok !== false || Number(missing?.raw?.status) !== 401) {
+      fail(`凭据缺失实测 HTTP 状态=${missing?.raw?.status}（应 401）`);
+    }
+    if (norm.failed_hop !== HOP_MCP) fail(`凭据缺失 failed_hop=${norm.failed_hop}`);
+    if (norm.failure?.code !== "MCP_UNAUTHORIZED") fail(`凭据缺失 failure.code=${norm.failure?.code}`);
+    if (norm.failure?.credentials_missing !== true) fail("凭据缺失 failure.credentials_missing 应为 true");
+    if (norm.failure?.retryable !== false) fail("凭据缺失不应可重试");
+    if ((norm.signals ?? []).length !== 0 || (norm.leads ?? []).length !== 0) fail("凭据缺失仍返回信号/线索（伪造）");
+    const missingAnswer = String(norm.answer ?? "");
+    if (!/凭据缺失/.test(missingAnswer) || !/不是「没有信号」/.test(missingAnswer)) {
+      fail("凭据缺失回答未显式提示凭据缺失且区别于无信号");
+    }
+    if (/^- \d{4}-\d{2}-\d{2}/m.test(missingAnswer)) fail("凭据缺失回答出现伪造信号行");
+
+    // 未验证境外源（ted）失败：降级 partial 但不把失败源说成空、不拿别的源冒充、不产出半截线索
+    const withTed = receipt.probes?.signals_recent_with_ted?.normalized;
+    if (!withTed) fail("回执缺 sources=['ted','worldbank-procnotices'] 失败路径探针");
+    if (withTed.status !== "partial" || withTed.degraded !== true) {
+      fail(`ted 未验证源应 degraded partial，实得 status=${withTed.status} degraded=${withTed.degraded}`);
+    }
+    const tedFailure = (withTed.source_failures ?? []).find((f) => f.source === "ted");
+    if (!tedFailure || tedFailure.code !== "SOURCE_FAILURE") fail("回执未记录 ted source not in verified set 失败");
+    if ((withTed.signals ?? []).some((s) => s.source === "ted")) fail("partial 结果出现 ted 伪造信号行");
+    if ((withTed.leads ?? []).length !== 0 || withTed.leads_complete !== false) fail("partial 结果不应产出半截线索");
+
+    // 出口层不可用（2026-12-29 带日期回执：世界银行源全部取数失败 Connection refused）：
+    // 显式 failed@egress，0 行/0 线索，带重试时机，不伪造信号行
+    const egressFailure = OVERSEAS_EGRESS_FAILURE();
+    if (!/^2026-12-2(8|9)T\d{2}:\d{2}:\d{2}/.test(String(egressFailure.captured_at ?? ""))) {
+      fail(`出口层失败回执 captured_at 不是带时间戳的 2026-12-29 回执：${egressFailure.captured_at}`);
+    }
+    if (egressFailure.status !== "failed" || egressFailure.ok !== false || egressFailure.available !== false) {
+      fail(`出口层不可用回执应 failed，实得 ${egressFailure.status}`);
+    }
+    if (egressFailure.failed_hop !== HOP_EGRESS || egressFailure.failure?.code !== "EGRESS_ERROR") {
+      fail(`出口层不可用应为 failed@egress/EGRESS_ERROR，实得 ${egressFailure.failed_hop}/${egressFailure.failure?.code}`);
+    }
+    if ((egressFailure.signals ?? []).length !== 0 || (egressFailure.leads ?? []).length !== 0 || egressFailure.count !== 0) {
+      fail("出口层不可用时仍返回信号/线索");
+    }
+    if (egressFailure.retry?.retryable !== true || egressFailure.retry?.retry_after_sec !== 30) {
+      fail(`出口层不可用缺重试时机：${JSON.stringify(egressFailure.retry)}`);
+    }
+    const egressAnswer = String(egressFailure.answer ?? "");
+    if (!/境外信号查询失败/.test(egressAnswer) || !/不是「没有信号」/.test(egressAnswer)) {
+      fail("出口层不可用文案未与空结果区分");
+    }
+    if (!/出口层|egress/i.test(egressAnswer)) fail("出口层不可用文案未点名出口层");
+    if (!/建议 \d+ 秒后重试/.test(egressAnswer)) fail("出口层不可用文案缺重试时机");
+    const connRefused = "RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>";
+    const cls = classifySourceFailure({ source: "worldbank-procnotices", reason: connRefused });
+    if (cls.failed_hop !== HOP_EGRESS || cls.code !== "EGRESS_ERROR") {
+      fail(`连接拒绝未归类到出口层：${JSON.stringify(cls)}`);
+    }
+    return `凭据缺失实测 401 → failed@marketing-signals-mcp(MCP_UNAUTHORIZED, credentials_missing=true, signals=0)；ted 未验证源 → degraded partial 且不伪造 ted 行/半截线索；出口层 ${egressFailure.captured_at} 实测 Connection refused → failed@egress(EGRESS_ERROR, 0 行/0 线索，带重试时机)`;
   },
   "us-mkt-data-coverage-browse.acc-mkt-coverage-1": async () => {
     const receipt = COVERAGE_RECEIPT();

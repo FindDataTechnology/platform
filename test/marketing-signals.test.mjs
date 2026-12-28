@@ -20,6 +20,7 @@ import {
   classifySignalsError,
   classifySourceFailure,
   createMarketingSignalsClient,
+  extractSignalRows,
   normalizeSignalsQuery,
   queryMarketingSignals,
   renderMarketingSignalsText,
@@ -188,11 +189,14 @@ function listen(app) {
   });
 }
 
-function makeRoute({ url, timeoutMs = 150, retryAfterSec = 30, leadSink = null, now = () => FIXED_NOW } = {}) {
+function makeRoute({ url, timeoutMs = 150, retryAfterSec = 30, leadSink = null, now = () => FIXED_NOW, token = "route-token", fetchImpl = fetch } = {}) {
   const app = express();
   registerMarketingSignalsRoutes(app, {
-    env: { MARKETING_SIGNALS_MCP_URL: url, MARKETING_SIGNALS_MCP_TOKEN: "route-token" },
-    fetchImpl: fetch,
+    env: {
+      MARKETING_SIGNALS_MCP_URL: url,
+      ...(token ? { MARKETING_SIGNALS_MCP_TOKEN: token } : {}),
+    },
+    fetchImpl,
     now,
     timeoutMs,
     retryAfterSec,
@@ -234,13 +238,29 @@ describe("normalizeSignalsQuery / classification (pure)", () => {
     assert.equal(auth.hop, HOP_MCP);
     assert.equal(auth.code, "MCP_UNAUTHORIZED");
     assert.equal(auth.retryable, false);
+    assert.equal(auth.credentials_missing, true);
     assert.match(auth.message, /凭据/);
+
+    const missingCreds = classifySignalsError(
+      Object.assign(new Error("凭据缺失：未配置 MARKETING_SIGNALS_MCP_TOKEN"), { code: "MCP_CREDENTIALS_MISSING" }),
+      { phase: "connect" },
+    );
+    assert.equal(missingCreds.hop, HOP_MCP);
+    assert.equal(missingCreds.code, "MCP_CREDENTIALS_MISSING");
+    assert.equal(missingCreds.retryable, false);
+    assert.equal(missingCreds.credentials_missing, true);
   });
 
   test("source failure reasons map to egress vs overseas-source", () => {
     assert.equal(classifySourceFailure({ source: "ted", reason: "egress timeout after 15000ms" }).failed_hop, HOP_EGRESS);
     assert.equal(classifySourceFailure({ source: "ted", reason: "egress timeout after 15000ms" }).code, "EGRESS_TIMEOUT");
     assert.equal(classifySourceFailure({ source: "ted", reason: "source not in verified set" }).failed_hop, HOP_OVERSEAS_SOURCE);
+    const refused = classifySourceFailure({
+      source: "worldbank-procnotices",
+      reason: "RuntimeError: worldbank-procnotices: 全部取数失败 — os=0: URLError: <urlopen error [Errno 111] Connection refused>",
+    });
+    assert.equal(refused.failed_hop, HOP_EGRESS);
+    assert.equal(refused.code, "EGRESS_ERROR");
   });
 });
 
@@ -358,6 +378,62 @@ describe("buildSignalsPayload (pure state semantics)", () => {
     assert.deepEqual(failed.leads, []);
     assert.equal(failed.partial_results, false);
     assert.equal(renderMarketingSignalsText(failed), failed.answer);
+  });
+
+  test("signals_by_entity grouping shape is normalized to rows with source and date", () => {
+    const response = {
+      status: "ok",
+      entity_count: 2,
+      entities: [
+        { entity: "Kenya·Project A", signals: [SAMPLE_SIGNALS[0]] },
+        { entity: "Germany·Project B", signals: [{ ...SAMPLE_SIGNALS[1], entity: undefined }] },
+      ],
+      source_failures: [],
+    };
+    const rows = extractSignalRows(response);
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].entity, "Germany·Project B");
+    const payload = buildSignalsPayload({
+      response,
+      query: { tool: "signals_by_entity", args: { sources: ["worldbank-procnotices"], limit_per_source: 10 } },
+      now: () => FIXED_NOW,
+    });
+    assert.equal(payload.status, "ok");
+    assert.equal(payload.count, 2);
+    assert.equal(payload.signals.length, 2);
+    assert.equal(payload.leads.length, 2);
+    assert.equal(payload.leads_complete, true);
+    for (const row of payload.signals) {
+      assert.ok(row.source);
+      assert.ok(row.date);
+    }
+    assert.match(payload.answer, /2 条/);
+    assert.match(payload.answer, /worldbank-procnotices/);
+    assert.match(payload.answer, /2026-12-16/);
+  });
+
+  test("credential-missing failure is explicit, non-retryable, and has zero rows", () => {
+    const err = Object.assign(new Error("凭据缺失：未配置 MARKETING_SIGNALS_MCP_TOKEN"), {
+      code: "MCP_CREDENTIALS_MISSING",
+    });
+    const failed = buildSignalsFailure({
+      error: err,
+      phase: "connect",
+      query: { tool: "signals_recent", args: { limit_per_source: 10 } },
+      now: () => FIXED_NOW,
+    });
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.ok, false);
+    assert.equal(failed.available, false);
+    assert.equal(failed.failed_hop, HOP_MCP);
+    assert.equal(failed.failure.code, "MCP_CREDENTIALS_MISSING");
+    assert.equal(failed.failure.credentials_missing, true);
+    assert.equal(failed.failure.retryable, false);
+    assert.equal(failed.retry.retry_after_sec, null);
+    assert.deepEqual(failed.signals, []);
+    assert.deepEqual(failed.leads, []);
+    assert.match(failed.answer, /凭据缺失/);
+    assert.match(failed.answer, /不是「没有信号」/);
   });
 });
 
@@ -600,14 +676,58 @@ describe("marketing-signals MCP loopback + route integration", () => {
       assert.equal(body.available, false);
       assert.equal(body.failed_hop, HOP_MCP);
       assert.equal(body.failure.code, "MCP_UNAUTHORIZED");
+      assert.equal(body.failure.credentials_missing, true);
       assert.equal(body.failure.retryable, false);
       assert.match(body.failure.message, /marketing-signals/);
       assert.match(body.failure.message, /凭据/);
+      assert.match(body.answer, /凭据缺失/);
       assert.deepEqual(body.signals, []);
       assert.deepEqual(body.leads, []);
     } finally {
       server.close();
       await mcp.close();
+    }
+  });
+
+  test("missing token returns explicit credential-missing 503 without calling upstream", async () => {
+    let fetchCalls = 0;
+    const app = makeRoute({
+      url: "http://127.0.0.1:1/unused",
+      token: null,
+      fetchImpl: () => {
+        fetchCalls += 1;
+        throw new Error("should not call upstream");
+      },
+    });
+    const server = await listen(app);
+    try {
+      const base = `http://127.0.0.1:${server.address().port}${MARKETING_SIGNALS_PATH}`;
+      const r = await fetch(base);
+      assert.equal(r.status, 503);
+      assert.equal(r.headers.get("retry-after"), null);
+      assert.equal(r.headers.get("access-control-allow-origin"), "*");
+      const body = await r.json();
+      assert.equal(body.status, "failed");
+      assert.equal(body.ok, false);
+      assert.equal(body.query_succeeded, false);
+      assert.equal(body.available, false);
+      assert.equal(body.failed_hop, HOP_MCP);
+      assert.equal(body.failure.code, "MCP_CREDENTIALS_MISSING");
+      assert.equal(body.failure.credentials_missing, true);
+      assert.equal(body.failure.retryable, false);
+      assert.deepEqual(body.signals, []);
+      assert.deepEqual(body.leads, []);
+      assert.equal(body.partial_results, false);
+      assert.match(body.answer, /凭据缺失/);
+      assert.match(body.answer, /不是「没有信号」/);
+      assert.equal(fetchCalls, 0);
+
+      const txt = await fetch(`${base}?format=text`);
+      assert.equal(txt.status, 503);
+      assert.match(txt.headers.get("content-type") || "", /text\/plain/);
+      assert.match(await txt.text(), /凭据缺失/);
+    } finally {
+      server.close();
     }
   });
 
