@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-commitment-ledger-evidence 收尾归档：用 openspec archive 将活跃区 change 移入 openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/，并把增量规格合并进 openspec/specs/career-commitment-ledger-evidence/spec.md（Purpose 为实质段落、Requirements 含 1 条 Requirement 与 3 条 Scenario）；story us-a-commitment-ledger 仍挂该载体 change（scenarioCoverage 2/2）、status 保持 ready，两条场景探针与 8 条登记账单测复跑全绿。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-commitment-ledger-evidence/ → openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/",
+        "description": "先跑 scripts/openspec-ensure-purpose.mjs 确认 delta spec 已有实质 Purpose，再执行 openspec archive career-commitment-ledger-evidence --yes：6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/career-commitment-ledger-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，活跃区不再残留 complete-but-open change。"
+      },
+      {
+        "area": "openspec/specs/career-commitment-ledger-evidence/spec.md",
+        "description": "由 openspec archive 生成的新主规格：Purpose 沿用 delta 的实质段落（非归档占位文案），Requirements 段包含 1 条 Requirement「career 的 ready 故事 us-a-commitment-ledger 以登记账 CLI 的真实输出为证据源」及 3 条 Scenario（acc-a-ledger-1、acc-a-ledger-2、声明与蓝图双侧登记），openspec validate career-commitment-ledger-evidence --strict 判为 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261228-122956/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change、合并主规格、蓝图及登记账内核/CLI/单测/探针），status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-commitment-ledger-evidence",
+        "result": "ensure-purpose: career-commitment-ledger-evidence 已在 delta spec 带 Purpose（或无需补齐）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-commitment-ledger-evidence --yes",
+        "result": "Specs updated successfully；Change 'career-commitment-ledger-evidence' archived as '2026-12-28-career-commitment-ledger-evidence'；exit 0（含一条非阻塞 proposal warning：Why 段超过 1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-commitment-ledger-evidence --strict",
+        "result": "Specification 'career-commitment-ledger-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-commitment-ledger --scenario acc-a-ledger-1",
+        "result": "pass us-a-commitment-ledger.acc-a-ledger-1: 承诺/裁决登记返回内容寻址 id；同内容重复登记 added=false 返回原记录且文件不变；冲突拒绝覆盖；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-commitment-ledger --scenario acc-a-ledger-2",
+        "result": "pass us-a-commitment-ledger.acc-a-ledger-2: 升版/到期裁决标 stale 并带 staleReasons，读面区分 standing；重复扫描 changed=0 且文件不变；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/commitment-ledger.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0 / cancelled 0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 12；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product career",
+        "result": "us-a-commitment-ledger.changes = [career-commitment-ledger-evidence]（归档 change 仍被识别），scenarioCoverage {total:2, declared:2, missing:[]}，declaredStatus/verdict 仍为 ready（gateVerdict=null 待 Tide 判定）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "输出中无 career-commitment-ledger-evidence / us-a-commitment-ledger 相关条目（归档后双侧登记与 acceptance.yaml 声明仍通过校验；其余 10 处既有 ERROR 均属并行 change/跨仓问题，与本包无关）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "career-commitment-ledger-evidence 已从 complete-but-open offender 列表移除；该仓库级测试仍因并行工作包的另外 2 个活跃 change（agent-rbac-host-routes-catalog-evidence 10/10、ops-incident-20261228-0052-node-cheap-6-6443 1/1）未归档而失败，超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 offender 是并行工作包负责的 agent-rbac-host-routes-catalog-evidence 与 ops-incident-20261228-0052-node-cheap-6-6443，需由各自收尾包归档后才会整体转绿。",
+      "openspec archive 对 proposal.md 报一条非阻塞 warning：Why 段超过 1000 字符；不影响 strict 校验与归档结果，未改归档原文。",
+      "归档后 scripts/check-story-acceptance-decl.mjs career-commitment-ledger-evidence 只扫活跃区 change 目录，输出「no acceptance.yaml scenarios (ok)」；归档 acceptance.yaml 的声明有效性由 check-product-blueprint.mjs changes --strict 与 story readout 的 scenarioCoverage 2/2 佐证。",
+      "故事 us-a-commitment-ledger 的最终 verdict 仍需 Tide gate/story verdict 按本 change 证据结算（当前 gateVerdict=null、scenarios.covered=false）；本包保持 story status 为 ready，未手改 verified。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 career-commitment-ledger-evidence 证据结算通过后，us-a-commitment-ledger 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/specs/career-commitment-ledger-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/tasks.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/career-commitment-ledger-evidence/spec.md"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    },
+    {
+      "id": "ledger-lib",
+      "path": "../../../../../lib/commitment-ledger.js"
+    },
+    {
+      "id": "ledger-cli",
+      "path": "../../../../../scripts/commitment-ledger.mjs"
+    },
+    {
+      "id": "ledger-tests",
+      "path": "../../../../../lib/commitment-ledger.test.mjs"
+    },
+    {
+      "id": "scenario-probes",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 完成 career-commitment-ledger-evidence 收尾归档：change 移入 openspec/changes/archive/2026-12-28-career-commitment-ledger-evidence/，增量规格合并进 openspec/specs/career-commitment-ledger-evidence/spec.md，复跑场景探针/单测/openspec 与蓝图校验并记录真实验证输出与遗留风险"
+    }
+  ]
+}
