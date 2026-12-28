@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-033-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change securities-market-order-evidence 收尾归档：先复跑 us-sec-market-order 两条场景判据（acc-sec-3 / acc-sec-4 均 pass）、20 条市价单单测与 11/11 条 securities-trading 场景全绿，再用 openspec archive 将活跃区 change 移入 openspec/changes/archive/2026-12-29-securities-market-order-evidence/（主规格 openspec/specs/securities-market-order-evidence/spec.md 已同步，+0/~0/-0 无文件变更），归档后 Goal Loop 扫描不再出现 us-sec-market-order 故事缺口或该 change 候选，蓝图故事仍挂该载体 change、scenarioCoverage 2/2、status 保持 draft 未手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-market-order-evidence/ → openspec/changes/archive/2026-12-29-securities-market-order-evidence/",
+        "description": "先执行 node scripts/openspec-ensure-purpose.mjs 为 delta spec 补上 ## Purpose（原状态 missing），再执行 openspec archive securities-market-order-evidence --yes：6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/securities-market-order-evidence/spec.md、tasks.md、tasks.yaml）移入归档目录，活跃区不再残留 complete-but-open change；未改历史台账或蓝图历史记录。"
+      },
+      {
+        "area": "openspec/specs/securities-market-order-evidence/spec.md",
+        "description": "实现包 pkt-047 已同步的主规格（Purpose 实质段落 + 1 条 Requirement + 3 条 Scenario）；归档时 openspec archive 判定 Specs already in sync（+0 ~0 -0，无文件变更；delta Purpose 被忽略因主规格已有 Purpose）；openspec validate securities-market-order-evidence --strict 判为 valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-033-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 五件、主规格、securities-trading 蓝图、市价单账本/路由实现与单测、场景探针），status 置为 review，changelog 追加本次收尾归档记录，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-3",
+        "result": "pass us-sec-market-order.acc-sec-3: 一句话「买入 100 股 600519」→ FILLED @12.5 fee 5（fill/position 即时返回：100 @ 12.5）；再买 100 股 @13.5 → 持仓 200 @ 13、现金 97390；账户/成交/回执/对账一致；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-market-order --scenario acc-sec-4",
+        "result": "pass us-sec-market-order.acc-sec-4: 无实时行情下单返回 409 no_quote（无 receipt/fill、账本不变），只读账户/持仓/成交/回执/对账端点仍全部 200；无行情源默认账本同拒；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js",
+        "result": "tests 20 / suites 0 / pass 20 / fail 0 / cancelled 0 / skipped 0；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "11/11 条 securities-trading 场景判据全部 pass（含 us-sec-market-order.acc-sec-3 / acc-sec-4 与既有账户摘要/确定性重放/成交回执/限价单/quant 场景未回归）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-market-order-evidence",
+        "result": "ensure-purpose: + openspec/changes/securities-market-order-evidence/specs/securities-market-order-evidence/spec.md（原状态 missing）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-market-order-evidence --type change --strict",
+        "result": "Change 'securities-market-order-evidence' is valid；exit 0（归档前）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive securities-market-order-evidence --yes",
+        "result": "Task status: ✓ Complete；securities-market-order-evidence: update（delta Purpose ignored，主规格已有 Purpose）；Specs already in sync; no files changed.；Change 'securities-market-order-evidence' archived as '2026-12-29-securities-market-order-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-market-order-evidence --strict",
+        "result": "Specification 'securities-market-order-evidence' is valid；exit 0（归档后）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-market-order-evidence",
+        "result": "归档前：securities-market-order-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：securities-market-order-evidence: no acceptance.yaml scenarios (ok)（exit 0，脚本只扫活跃区 change 目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 8；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product securities-trading",
+        "result": "us-sec-market-order.changes=[securities-market-order-evidence]（归档 change 仍被识别）；scenarioCoverage {total:2, declared:2, missing:[]}；verdict/declaredStatus 均为 draft（gateVerdict=null，待 Tide 判定）；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"securities-trading\", scanChanges: true, limit: 200})'",
+        "result": "total candidates 55；market-order hits=0：归档后该 change 候选与 story:securities-trading:us-sec-market-order 故事缺口均消失；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "securities-market-order-evidence 已从 complete-but-open offender 列表移除（grep 计数 0）；剩余 38 个 offender 均为并行工作包负责的其它活跃 change，该仓库级测试因此仍失败；exit 1",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 38 个 offender 均为并行工作包负责的其它活跃 change，需各自收尾包归档后才会整体转绿。",
+      "归档后 openspec validate securities-market-order-evidence --type change --strict 按预期报 No deltas found（change 不在活跃区），已归档规格以 openspec validate securities-market-order-evidence --strict 的 Specification valid 为准。",
+      "故事 us-sec-market-order 的最终 verdict 仍需 Tide gate/story verdict 按本 change 证据结算（当前 gateVerdict=null、declaredStatus=draft、scenarioCoverage 2/2 declared）；本包未改故事正文、acceptance 文本与 status: draft，未手改 verified；线上 paper.finddatatech.cloud 真实带日期回执与真实 no_quote 仍未在本环境取得（pkt-047 已知证据边界）。",
+      "当前 worktree 无自带 node_modules，运行探针与单测时以 gitignore 的 node_modules 软链指向本地已有依赖（未入库）；归档只移动 change 与补文档，未改市价单实现、单测、探针或蓝图。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 securities-market-order-evidence 证据结算通过后，us-sec-market-order 可按证据晋级；不要手改蓝图 status。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-market-order-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-market-order-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-market-order-evidence/specs/securities-market-order-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-market-order-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-market-order-evidence/tasks.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/securities-market-order-evidence/spec.md"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    },
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "fill-receipt-tests",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs"
+    },
+    {
+      "id": "fill-receipt-routes",
+      "path": "../../../../../server/routes/securities-fill-receipts.js"
+    },
+    {
+      "id": "fill-receipt-routes-tests",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js"
+    },
+    {
+      "id": "scenario-probes",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-033 完成 securities-market-order-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-securities-market-order-evidence/，主规格 openspec/specs/securities-market-order-evidence/spec.md 已同步保持有效；复跑场景探针/单测/openspec 与蓝图校验、Goal Loop 扫描确认故事缺口消失，补全 blocks/refs 并置 status=review"
+    }
+  ]
+}
