@@ -116,9 +116,8 @@ function loadArtifacts(r) {
   return { exportDoc, syntheticDoc, evidence, artifacts };
 }
 
-function repoAnchors() {
-  const bp = loadYaml(readText("product-blueprints/education.yaml"));
-  const st = (bp.user_stories ?? []).find((s) => s?.id === STORY);
+function checkBlueprintStory(bp) {
+  const st = (bp?.user_stories ?? []).find((s) => s?.id === STORY);
   assert(st, `education.yaml 缺故事 ${STORY}`);
   assert(st.status === "draft", `故事 ${STORY} status=${st.status}（本包不把故事标成 verified，应保持 draft）`);
   assert((st.links?.changes ?? []).map(String).includes(CHANGE),
@@ -126,6 +125,15 @@ function repoAnchors() {
   const accIds = (st.acceptance ?? []).map((a) => String(a?.id ?? ""));
   assert(accIds.includes("acc-edu-lm-1") && accIds.includes("acc-edu-lm-2"),
     `education.yaml ${STORY} 验收场景缺 acc-edu-lm-1/acc-edu-lm-2：${accIds.join(",")}`);
+  return st;
+}
+
+function loadBlueprint() {
+  return loadYaml(readText("product-blueprints/education.yaml"));
+}
+
+function repoAnchors() {
+  checkBlueprintStory(loadBlueprint());
   const proposal = readText(`openspec/changes/${CHANGE}/proposal.md`);
   assert(/^---\n[\s\S]*?stories:\s*\n\s*-\s*us-edu-learner-mastery-state\s*\n---/.test(proposal),
     "proposal.md 缺 stories: us-edu-learner-mastery-state 头部声明");
@@ -337,6 +345,48 @@ function checkAudit(r) {
   assert(String(a.note ?? "").includes("进程内"), `audit.note=${a.note}`);
 }
 
+// 4 条诚实边界（4.1 身份与名册 / 4.2 审计持久化 / 4.3 Given 漂移 / 4.4 范围与故事 draft）：
+// 把「未做」固化成判据，口径或边界被改写即具名报红。
+function checkHonestBoundaries(r) {
+  const lim = r.limitations;
+  assert(Array.isArray(lim) && lim.length === 4,
+    `limitations 条数=${Array.isArray(lim) ? lim.length : typeof lim}（应 4 条：身份 / 审计 / Given 漂移 / 范围与 draft）`);
+  const findLim = (needle, label) => {
+    const hit = lim.find((s) => typeof s === "string" && s.includes(needle));
+    assert(hit, `limitations 缺 ${label}（找不到「${needle}」）`);
+    return hit;
+  };
+
+  const idLim = findLim("Logto", "4.1 学生身份与教师名册边界");
+  assert(idLim.includes("匿名 HttpOnly cookie") && idLim.includes("edu_learner")
+    && idLim.includes("RBAC") && idLim.includes("名册") && idLim.includes("尚未实现"),
+  `4.1 limitations 口径漂移：${idLim}`);
+  assert(idLim.includes("docs/education/edu-learning.md") && idLim.includes("未做"),
+    "4.1 limitations 缺文档依据 docs/education/edu-learning.md「未做」");
+  const local = r.acc_edu_lm_1?.local_e2e ?? {};
+  assert(local.anonymous_cookie_issued === true, "4.1 本地学生面未记录匿名 cookie");
+  assert(/^[0-9a-f]{32}$/.test(String(local.teacher_learn_state_all?.learner ?? "")),
+    "4.1 本地 learner_id 不是 32 位匿名 hex");
+  assert(r.acc_edu_lm_1?.public_live?.overview?.set_cookie_http_only === true, "4.1 公网匿名 cookie 非 HttpOnly");
+
+  const auditLim = findLim("Session.audit", "4.2 越界审计持久化边界");
+  assert(auditLim.includes("进程内") && auditLim.includes("重启") && auditLim.includes("没有导出/落盘"),
+    `4.2 limitations 口径漂移：${auditLim}`);
+  const audit = r.acc_edu_lm_1?.audit ?? {};
+  assert(audit.audit_persisted_tool === false, "4.2 audit.audit_persisted_tool 应为 false（MCP 面无导出/落盘工具）");
+  assert(String(audit.note ?? "").includes("进程内") && String(audit.note ?? "").includes("未提供 audit 导出/落盘工具"),
+    `4.2 audit.note 口径漂移：${audit.note}`);
+
+  const driftLim = findLim("蓝图 v5", "4.3 蓝图 Given 快照漂移边界");
+  for (const needle of ["7 工具", "38 知识点", "14 错因", "60 锚集", "8 工具", "208 点", "46 错因", "256 锚"]) {
+    assert(driftLim.includes(needle), `4.3 limitations 缺漂移读数「${needle}」`);
+  }
+
+  const scopeLim = findLim("不改 fd-industry-data", "4.4 范围与故事 draft 边界");
+  assert(scopeLim.includes("不把故事 status 改成 verified") && scopeLim.includes("保持 draft"),
+    `4.4 limitations 口径漂移：${scopeLim}`);
+}
+
 // ── acc-edu-lm-2 校验 ────────────────────────────────────────────────────────
 function checkExportEvidence(r) {
   const { exportDoc, evidence, artifacts } = loadArtifacts(r);
@@ -499,6 +549,7 @@ const CHECKS = {
     checkLocalE2E(r);
     checkLive(r);
     checkAudit(r);
+    checkHonestBoundaries(r);
     repoAnchors();
 
     // 负例自证：缺工具 / 直接写掌握度 / 越界不判 / 越界不审计 / 闭表外错因被接受 / 图错
@@ -527,10 +578,27 @@ const CHECKS = {
     badAction.acc_edu_lm_1.local_e2e.plan.action = "assign_homework";
     expectFail("策略闭集外动作仍判通过", () => checkAction(badAction));
 
+    // 诚实边界负例自证：删 limitation / 声称审计落盘 / 匿名身份漂移 / 删 Given 漂移 / 故事标 verified
+    const missingLim = structuredClone(r);
+    missingLim.limitations.pop();
+    expectFail("删掉一条诚实边界 limitation 仍判通过", () => checkHonestBoundaries(missingLim));
+    const fakeAuditPersist = structuredClone(r);
+    fakeAuditPersist.acc_edu_lm_1.audit.audit_persisted_tool = true;
+    expectFail("声称越界审计已有落盘工具仍判通过", () => checkHonestBoundaries(fakeAuditPersist));
+    const fakeIdentity = structuredClone(r);
+    fakeIdentity.acc_edu_lm_1.public_live.overview.set_cookie_http_only = false;
+    expectFail("匿名 cookie 口径漂移仍判通过", () => checkHonestBoundaries(fakeIdentity));
+    const lostDrift = structuredClone(r);
+    lostDrift.limitations = lostDrift.limitations.map((s) => (String(s).includes("蓝图 v5") ? "蓝图无漂移" : s));
+    expectFail("蓝图 Given 漂移登记被删仍判通过", () => checkHonestBoundaries(lostDrift));
+    const verifiedBp = loadBlueprint();
+    verifiedBp.user_stories.find((s) => s.id === STORY).status = "verified";
+    expectFail("故事被标成 verified 仍判通过", () => checkBlueprintStory(verifiedBp));
+
     return `7 工具（+learn_due）无 set_mastery；legacy 38/14/60 + current 208/46/256；` +
       `本地真实 MCP + /learn 端到端 mastery 0.6→0.666667（evidence_count 4, lm-rules/v2）；` +
       `公网 /learn 2026-12-28 实测同轮 mastery 0.6；闭表错因拒绝/接受、越界 breached+audit 1/2、` +
-      `动作闭集 pp/v1；负例自证`;
+      `动作闭集 pp/v1；诚实边界 4 条判据锁定（匿名身份 / 进程内审计 / Given 漂移 / 故事 draft）；负例自证`;
   },
 
   [`${STORY}.acc-edu-lm-2`]: () => {
@@ -540,6 +608,7 @@ const CHECKS = {
     checkReplay(r);
     checkSynthetic(r);
     checkDelete(r);
+    checkHonestBoundaries(r);
     repoAnchors();
 
     // 负例自证：证据 digest 篡改 / 重放签名漂移 / 翻转不改状态 / delete 后仍有残留
@@ -555,11 +624,14 @@ const CHECKS = {
     const badSub = structuredClone(r);
     badSub.acc_edu_lm_2.replay.subprocess_matches = false;
     expectFail("跨进程重放不一致仍判通过", () => checkReplay(badSub));
+    const fakeScope = structuredClone(r);
+    fakeScope.limitations = fakeScope.limitations.map((s) => (String(s).includes("不改 fd-industry-data") ? "故事已 verified" : s));
+    expectFail("范围与故事 draft 边界被改仍判通过", () => checkHonestBoundaries(fakeScope));
 
     return `证据 4 条 JSONL digest 全复算一致；导出/重建导出逐字段相等（state sha ${r.acc_edu_lm_2.replay.export_state_sha256.slice(0, 12)}…）；` +
       `固定 at（+30 天）重放 0.625、无衰减 0.666667、逆序/跨进程同签名 ${r.acc_edu_lm_2.replay.state_forward_sha256.slice(0, 12)}…；` +
       `旧图 0.4683 vs 0.4045、当前 0.4694 vs 0.4055、A/B/C simulated descriptive_only；` +
-      `动作效果表假设值不外推；learn_delete 清空 4 行；负例自证`;
+      `动作效果表假设值不外推；learn_delete 清空 4 行；诚实边界 4 条判据锁定；负例自证`;
   },
 };
 

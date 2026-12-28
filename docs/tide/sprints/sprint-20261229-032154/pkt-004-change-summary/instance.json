@@ -1,0 +1,126 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "把 education-learner-mastery-evidence 剩余的 4 条诚实边界（4.1 匿名身份与教师名册、4.2 进程内越界审计、4.3 蓝图 Given 快照漂移、4.4 故事保持 draft）从文字说明固化为可执行判据：新增 checkHonestBoundaries 与可注入负例的 checkBlueprintStory，删除/改写任一 boundary 口径或把故事标成 verified 均具名报红；跨仓实现（Logto 登录/RBAC 名册、审计落盘）未做，明确登记为阻塞边界、不伪造完成。",
+    "changes": [
+      {
+        "area": "scripts/test-education-learner-mastery-stories.mjs",
+        "description": "新增 checkHonestBoundaries(receipt)：断言回执 limitations 恰为 4 条并逐条核对口径——4.1 匿名 HttpOnly cookie edu_learner（32 位匿名 learner）、Logto/RBAC/名册尚未实现并引 docs/education/edu-learning.md「未做」；4.2 越界审计仅进程内、audit.audit_persisted_tool === false、note/limitations 写明 MCP 面无导出/落盘工具且重启不保留；4.3 蓝图 v5 的 7 工具/38 知识点/14 错因/60 锚集与当前 8 工具/208 点/46 错因/256 锚双读数登记；4.4 不改 fd-industry-data、故事 status 保持 draft 不标 verified。把 repoAnchors 的蓝图故事校验抽成 checkBlueprintStory(bp)/loadBlueprint() 以便负例注入；acc-edu-lm-1 与 acc-edu-lm-2 均调用新判据，并补删 limitation、audit_persisted_tool=true、匿名 cookie 漂移、删 Given 漂移读数、故事标 verified 等 6 条负例自证。"
+      },
+      {
+        "area": "openspec/changes/education-learner-mastery-evidence/specs/education-learner-mastery-evidence/spec.md",
+        "description": "Requirement 增补「四条未做边界缺失或漂移 MUST 具名报红」；新增 Scenario「四条诚实边界可复核（匿名身份与教师名册 / 进程内审计 / Given 漂移 / 故事 draft）」，写明 WHEN（两条场景命令）与 THEN（4 条 boundary 口径 + 负例拒绝）。"
+      },
+      {
+        "area": "openspec/changes/education-learner-mastery-evidence/tasks.md",
+        "description": "4.1–4.4 勾选并附 2026-12-29 pkt-004 判据化注记：4.1/4.2 明确「跨仓实现未做、不伪造」，只把边界口径登记为判据；4.3 锁定 legacy/current 双读数且蓝图正文未改；4.4 由 checkBlueprintStory 断言 status === draft 且 links.changes 含本 change。未改 product-blueprints/*.yaml、回执与产物。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-1",
+        "result": "PASS us-edu-learner-mastery-state.acc-edu-lm-1 — 7 工具（+learn_due）无 set_mastery；legacy 38/14/60 + current 208/46/256；本地真实 MCP + /learn 端到端 mastery 0.6→0.666667（evidence_count 4, lm-rules/v2）；公网 /learn 2026-12-28 实测同轮 mastery 0.6；闭表错因拒绝/接受、越界 breached+audit 1/2、动作闭集 pp/v1；诚实边界 4 条判据锁定（匿名身份 / 进程内审计 / Given 漂移 / 故事 draft）；负例自证（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --story us-edu-learner-mastery-state --scenario acc-edu-lm-2",
+        "result": "PASS us-edu-learner-mastery-state.acc-edu-lm-2 — 证据 4 条 JSONL digest 全复算一致；导出/重建导出逐字段相等（state sha 379e51733651…）；固定 at（+30 天）重放 0.625、无衰减 0.666667、逆序/跨进程同签名 f14cbdef74f2…；旧图 0.4683 vs 0.4045、当前 0.4694 vs 0.4055、A/B/C simulated descriptive_only；动作效果表假设值不外推；learn_delete 清空 4 行；诚实边界 4 条判据锁定；负例自证（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-learner-mastery-stories.mjs --all",
+        "result": "两条场景均 PASS（exit 0），含新加 6 条诚实边界/故事 draft 负例自证",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs education-learner-mastery-evidence",
+        "result": "education-learner-mastery-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml",
+        "result": "product-blueprints/education.yaml: OK — 17 story(ies), version 6；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate education-learner-mastery-evidence --strict",
+        "result": "Change 'education-learner-mastery-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "/Users/chengsishi/finddata/paas/node_modules/.bin/biome check scripts/test-education-learner-mastery-stories.mjs",
+        "result": "Checked 1 file in 144ms. No fixes applied.（0 errors，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "4.1 学生账号身份与教师名册仍未实现：学生页仍是匿名 HttpOnly cookie（edu_learner 32 位 hex），Logto 账号登录 / RBAC 角色 / 教师按 learner_id 检索的名册属 fd-industry-data，本包按工作边界未改跨仓实现，只把边界口径固化为判据。",
+      "4.2 越界审计仍只在进程内 Session.audit（Session.export() 可见），MCP 工具面没有导出/落盘工具、进程重启不保留；持久化属 fd-industry-data，本包未实现，只断言 audit_persisted_tool=false 与口径不被改写。",
+      "4.3 蓝图 v5 Given 的 7 工具 / 38 知识点 / 14 错因 / 60 锚集与当前默认 8 工具 / 208 点 / 46 错因 / 256 锚的漂移仍按约束只登记（回执 limitations + proposal + 判据双读数），未改蓝图验收正文。",
+      "4.4 故事 us-edu-learner-mastery-state 保持 draft、不标 verified；是否归档或升 verified 仍由流程/人类门决定。",
+      "本包未改动回执 learner-mastery-2026-12-28.json 与 receipts/artifacts/*，其 sha256 互锁保持不变；新增断言只读既有字段，不重写 2026-12-28 证据。"
+    ],
+    "followUps": [
+      "若要闭合 4.1/4.2，在 fd-industry-data 单独提 change：学生面接 Logto 账号登录与 RBAC 角色、提供教师按 learner_id 检索名册；越界审计落盘/可导出工具并写 MCP 面；完成后重新采集带日期回执并同步更新本判据与 limitations。",
+      "归档 education-learner-mastery-evidence 时按流程合并 spec 到 openspec/specs/；故事是否升 verified 由人类确认 4.1/4.2 继续作为诚实边界还是纳入验收。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/specs/education-learner-mastery-evidence/spec.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/education-learner-mastery-evidence/receipts/learner-mastery-2026-12-28.json"
+    },
+    {
+      "id": "verification-script",
+      "path": "../../../../../scripts/test-education-learner-mastery-stories.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/education.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-004 收口（sprint-20261229-032154，基线 66aa4e32f1）：将 4.1–4.4 诚实边界固化为判据（checkHonestBoundaries / checkBlueprintStory + 负例自证），补 spec 场景与 tasks 复核注记；跨仓实现（身份名册、审计持久化）未做并明确记为阻塞边界；补全 blocks 与 refs 并置 status=review"
+    }
+  ]
+}
