@@ -1,0 +1,179 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-079-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main（gov-politics 蓝图 version 10，已含 pkt-066 的 us-gov-stream-diff 登记）重新补全故事 us-gov-watermark-api：新增 lib/gov-watermark-api.js 按来源读取 fd-info/stream_health 合同形状的当前水位值、对应条目 id 与更新时间（全部机读 + 可比较毫秒字段，JSON 无损）；从未成功抓取来源明确返回 state=no_watermark/reason=never_succeeded/watermark=null，不以 0 或空对象冒充；残缺/零水位/来源不匹配 fail-closed。新增 10 条单测、合成契约样例 test/fixtures/gov/watermark-api.json、两条可复跑场景探针与 change gov-politics-watermark-api-evidence（acceptance.yaml 双侧登记，蓝图 version 10→11 + history 11，故事 status 保持 draft）；未触碰上次 land 冲突的 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json。",
+    "changes": [
+      {
+        "area": "lib/gov-watermark-api.js",
+        "description": "新增 readSourceWatermark(rawInput, options)：从单行、{sources:[...]}/{rows:[...]} 快照、JSON 字符串或 MCP content/structuredContent/result 包装中按 source id 定位来源行；有水位时返回 state=watermark、has_watermark=true 与 watermark{published_at, published_ms, item_id, updated_at, updated_ms, last_success_at, lag_p95_seconds}，顶层平铺同名字段；已成功但无水位返回 no_watermark/watermark_missing 并保留 last_success_at；从未成功（无水位且无 last_success_at）返回 no_watermark/never_succeeded/watermark=null；缺来源、缺载荷、不可读载荷、未知来源、单行来源不匹配、缺条目 id、缺/非法更新时间、非法/零水位均 fail-closed 并返回具名 gaps。内置 parseTimeMs（零运行时依赖）。"
+      },
+      {
+        "area": "lib/gov-watermark-api.test.mjs",
+        "description": "新增 10 条单测：合成样例标注校验、有水位来源机读输出与 JSON 无损往返、逐来源独立作答、MCP 包装/JSON 字符串/数组/单行载荷、从未成功来源显式无水位（非 0/空对象）、已成功但无水位保留最近成功时间、显式 watermark_updated_at 优先、epoch 秒/毫秒解析、残缺/非法/零水位 fail-closed、缺查询/未知来源/载荷错误/来源不匹配 fail-closed。"
+      },
+      {
+        "area": "test/fixtures/gov/watermark-api.json",
+        "description": "新增合成契约形状样例（显式 _fixture.kind=synthetic-contract-shape 与 not_a_receipt=true），按 fd-info stream_health 字段形状构造 cn-gov/cninfo/govcn/sse-interaction 四源，覆盖有水位、已成功但无水位、从未成功三类情形；不冒充实时回执。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "在当前 main 已含 pkt-066 stream-diff 判据的版本上新增 us-gov-watermark-api.acc-gov-wm-1 与 acc-gov-wm-2 两条场景判据及 GOV_STORIES_WATERMARK_FILE 变异入口；校验 market-catalog fd-info 合同描述与 market-annotations stream_health 注解在位，直接调用 readSourceWatermark 断言机读字段与 fail-closed 负例。既有 18 条场景判据未改动，合计 20 条全绿。"
+      },
+      {
+        "area": "openspec/changes/gov-politics-watermark-api-evidence/*",
+        "description": "新增故事证据 change（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/gov-politics-watermark-api-evidence/spec.md）：frontmatter 声明 lane=fix、stories=[us-gov-watermark-api]；acceptance.yaml 以 command-succeeds 将 acc-gov-wm-1/acc-gov-wm-2 绑定到可复跑探针命令；spec delta 锁住按来源机读返回水位值/条目 id/更新时间、从未成功抓取明确无水位不冒充、残缺 fail-closed 与「合成样例不构成实时回执、故事保持 draft」的证据边界。"
+      },
+      {
+        "area": "product-blueprints/gov-politics.yaml",
+        "description": "以当前 main 蓝图（version 10，已含 us-gov-stream-diff 的 links.changes 登记）为底，为 us-gov-watermark-api 增加 links.changes: [gov-politics-watermark-api-evidence] 与实现指针注释；version 10→11 并追加 history 11。故事正文、acceptance 文本与 status: draft 均不改；未触碰上次 land 冲突的 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-032154/pkt-079-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 指向真实实现/测试/探针/蓝图/change 路径，status 由 draft 置为 review 并在 changelog 追加本次记录，保留 id、template、objectType、kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/gov-watermark-api.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / skipped 0（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-1",
+        "result": "pass us-gov-watermark-api.acc-gov-wm-1: cn-gov 水位机读：published=2026-12-04T00:00:00Z item=fe660be18facca16f3f5a3c688b4043ad74cba8f updated=2026-12-06T12:16:45Z（毫秒可解析，JSON 无损）；MCP 包装/单行同答；残缺/零水位/缺条目/缺更新时间/来源不匹配负例均 fail-closed（合成契约样例，非 fd-info 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-2",
+        "result": "pass us-gov-watermark-api.acc-gov-wm-2: sse-interaction 明确返回 state=no_watermark（reason=never_succeeded, watermark=null，非 0/空对象）；govcn 返回 no_watermark（reason=watermark_missing，保留 last_success_at=2026-12-05T21:17:06Z）；未知来源/缺载荷负例 fail-closed（合成契约样例，非 fd-info 实时回执）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_WATERMARK_FILE=/tmp/watermark-mutated.json node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-1 / acc-gov-wm-2（把 _fixture.not_a_receipt 改为 false 的变异副本，负例对照）",
+        "result": "两条均 fail us-gov-watermark-api.*: 水位机读样例必须显式标注合成契约形状（非实时回执），exit 1（证明判据会红）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_WATERMARK_FILE=/tmp/watermark-value-mutated.json node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-api --scenario acc-gov-wm-1（把 cn-gov.watermark_published 由 2026-12-04 改为 2026-12-05 的变异副本）",
+        "result": "fail us-gov-watermark-api.acc-gov-wm-1: watermark_published 期望 2026-12-04T00:00:00Z，实为 \"2026-12-05T00:00:00Z\"，exit 1（证明数值断言会红）",
+        "status": "passed"
+      },
+      {
+        "command": "逐条运行 scripts/test-gov-politics-stories.mjs 全部 20 条 gov-politics 场景判据（含 pkt-066 acc-gov-diff-1/2 与既有场景）",
+        "result": "probes pass=20 fail=0 total=20（既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/source-alert-router.test.mjs lib/entity-dossier-timeline.test.mjs lib/policy-scope-citation.test.mjs lib/regime-timeseries.test.mjs lib/entity-dossier.test.mjs lib/gov-stream-diff.test.mjs lib/gov-watermark-api.test.mjs",
+        "result": "tests 71 / pass 71 / fail 0（相邻 gov-politics 单测无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-watermark-api-evidence",
+        "result": "gov-politics-watermark-api-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 11；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-watermark-api-evidence --strict",
+        "result": "退出码 0（Change valid；附 2 条 WARNING：两条 Requirement 文本 >500 字符，提示可拆分/移示例到 Scenario）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-watermark-api-evidence",
+        "result": "ensure-purpose: gov-politics-watermark-api-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ... 扫描 gov-politics 蓝图并筛 us-gov-watermark-api'",
+        "result": "watermarkHits=0：us-gov-watermark-api 不再作为无载体故事缺口出现（stats storyGaps 97，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/unit-shard.mjs --list-runnable | grep gov-watermark-api",
+        "result": "lib/gov-watermark-api.test.mjs 被单元分片收集（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "样例 test/fixtures/gov/watermark-api.json 显式标注 _fixture.not_a_receipt=true，是合成契约形状而非 fd-info 实时调用回执；按蓝图口径 acc-gov-wm-1/acc-gov-wm-2 仍不可判过，故事保持 draft。",
+      "本包只提供库级契约形状读取器与可复跑探针，未新增 server.js / RBAC 路由面，也未触碰上次自动落地 main 冲突的 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。",
+      "当前 main 蓝图已是 version 10（pkt-066 已登记 us-gov-stream-diff），本包在其上追加 version 11 + history 11；同 sprint 其他包若继续改同一蓝图，集成时需按序合并版本号与 history 条目。",
+      "openspec validate --strict 退出 0 但报 2 条 Requirement 文本过长 WARNING（>500 字符），后续归档前可择机把示例段落移入 Scenario 以消警。"
+    ],
+    "followUps": [
+      "归档时合并 openspec/changes/gov-politics-watermark-api-evidence/specs/gov-politics-watermark-api-evidence/spec.md 到 openspec/specs/ 并确认 Goal Loop 扫描仍不报 us-gov-watermark-api 缺口。",
+      "后续拿到 fd-info/stream_health 带日期的真实调用回执后，再评估是否把 us-gov-watermark-api 升为 verified；当前不手改。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "watermark-api",
+      "path": "../../../../../lib/gov-watermark-api.js"
+    },
+    {
+      "id": "watermark-api-test",
+      "path": "../../../../../lib/gov-watermark-api.test.mjs"
+    },
+    {
+      "id": "watermark-fixture",
+      "path": "../../../../../test/fixtures/gov/watermark-api.json"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "evidence-change-proposal",
+      "path": "../../../../../openspec/changes/gov-politics-watermark-api-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-change-acceptance",
+      "path": "../../../../../openspec/changes/gov-politics-watermark-api-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-change-spec",
+      "path": "../../../../../openspec/changes/gov-politics-watermark-api-evidence/specs/gov-politics-watermark-api-evidence/spec.md"
+    },
+    {
+      "id": "evidence-change-tasks",
+      "path": "../../../../../openspec/changes/gov-politics-watermark-api-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-079 收口（sprint-20261229-032154）：基于当前 main（蓝图 version 10）重做 us-gov-watermark-api 故事证据（新增 lib/gov-watermark-api.js、10 条单测、合成契约样例 not_a_receipt 与 acc-gov-wm-1/2 场景判据）；新增 change gov-politics-watermark-api-evidence，蓝图 us-gov-watermark-api 登记 links.changes 并升 version 11（status 保持 draft）；未触碰上次 land 冲突的 server.js/rbac-host-routes/facet-host.json；补全 blocks/refs 并置 status=review"
+    }
+  ]
+}

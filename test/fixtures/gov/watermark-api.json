@@ -1,0 +1,60 @@
+{
+  "_fixture": {
+    "kind": "synthetic-contract-shape",
+    "not_a_receipt": true,
+    "note": "仅供契约形状测试；非 fd-info 实时调用回执，不构成 acc-gov-wm-1/acc-gov-wm-2 已判过依据。",
+    "modeled_on": [
+      "market-catalog.json fd-info 合同五工具：list_since/get_item/search_info/locate_evidence/stream_health（公告/部委/SSE互动三源）",
+      "market-annotations.json fd-info stream_health 工具注解：返回各来源的水位、最近成功时间、入库延迟 p95 与失败计数",
+      "web/public/domains.json gov-politics demo.sample fd-info/stream_health 真实回执字段形状：source/status/watermark_published/watermark_item_id/last_success_at/last_error/consecutive_failures/lag_p95_seconds",
+      "product-blueprints/gov-politics.yaml us-gov-watermark-api：返回当前水位值、对应条目 id 与更新时间，全部机读；从未成功抓取明确返回无水位状态，不返回 0 或空对象冒充"
+    ]
+  },
+  "expected_source": "cn-gov",
+  "never_succeeded_source": "sse-interaction",
+  "missing_watermark_source": "govcn",
+  "stream_health": {
+    "sources": [
+      {
+        "source": "cn-gov",
+        "status": "ok",
+        "watermark_published": "2026-12-04T00:00:00Z",
+        "watermark_item_id": "fe660be18facca16f3f5a3c688b4043ad74cba8f",
+        "last_success_at": "2026-12-06T12:16:45Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 124219.0
+      },
+      {
+        "source": "cninfo",
+        "status": "ok",
+        "watermark_published": "2026-12-04T00:00:00Z",
+        "watermark_item_id": "ffd4d686beba82f65991ca82a1185884d3ee3336",
+        "last_success_at": "2026-12-06T12:15:16Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 87608.0
+      },
+      {
+        "source": "govcn",
+        "status": "ok",
+        "watermark_published": null,
+        "watermark_item_id": null,
+        "last_success_at": "2026-12-05T21:17:06Z",
+        "last_error": null,
+        "consecutive_failures": 0,
+        "lag_p95_seconds": 312802713.0
+      },
+      {
+        "source": "sse-interaction",
+        "status": "error",
+        "watermark_published": null,
+        "watermark_item_id": null,
+        "last_success_at": null,
+        "last_error": "upstream 503",
+        "consecutive_failures": 4,
+        "lag_p95_seconds": null
+      }
+    ]
+  }
+}
