@@ -1,0 +1,15 @@
+# securities-trading us-sec-order-history 场景证据声明（story-evidence-binding 格式）。
+# 判据走既有订单生命周期读侧实现（lib/securities-order-history.js）与 REST 面
+# （server/routes/securities-order-history.js），以有限价单账本流水（journal）为唯一事实源；
+# 两条蓝图验收场景均以真实路由 harness 调用验证，不依赖外部服务。
+scenarios:
+  - story: us-sec-order-history
+    scenario: acc-sec-oh-1
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1
+    expect: "pass"
+  - story: us-sec-order-history
+    scenario: acc-sec-oh-2
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-2
+    expect: "pass"
