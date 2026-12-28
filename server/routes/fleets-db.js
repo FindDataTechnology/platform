@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { storeDir } from "../../paths.js";
 import * as dbModule from "../../db.js";
 import { openPlatformStore, isPgHandle } from "../../lib/platform-store.js";
+import { sqliteTestMode } from "../../lib/platform-pg-url.js";
 import { mergeMandatePolicies, normalizeMandatePolicy } from "../../lib/personal-mandate.js";
 import { normalizeDomainMap } from "../../lib/personal-domain-map.js";
 import { normalizeRuleText, ruleKey } from "../../lib/precedent-candidate.js";
@@ -43,13 +44,20 @@ export function isAttributableTargetKind(kind) {
   return ATTRIBUTABLE_TARGET_KINDS.includes(kind);
 }
 
-export function createFleetDatabase({ file } = {}) {
+export function createFleetDatabase({ file, allowSqliteFile = false } = {}) {
   const dbPath = file || path.join(storeDir("data"), "fleets.db");
 
-  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（fleets schema），DDL 由基线 SQL 落地。
+  // 显式 file 只允许作为测试夹具（或 allowSqliteFile 离线迁移源）；运行时默认走共享 PG（fleets schema）。
+  const testFixture = Boolean(file) && (
+    allowSqliteFile
+    || (sqliteTestMode(process.env) && String(process.env.PLATFORM_ALLOW_PG_IN_TESTS ?? "") !== "1")
+  );
+  if (file && !testFixture) {
+    throw new Error("explicit SQLite file is only allowed as a test fixture (NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1) or with allowSqliteFile: true");
+  }
   const dir = path.dirname(dbPath);
-  if (file && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const store = file
+  if (testFixture && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const store = testFixture
     ? { db: new Database(dbPath), backend: "sqlite" }
     : openPlatformStore({ kind: "fleets", sqlitePath: dbPath });
   const db = store.db;

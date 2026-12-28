@@ -17,14 +17,22 @@ import path from "node:path";
 import fs from "node:fs";
 import { storeDir } from "../paths.js";
 import { openPlatformStore } from "../lib/platform-store.js";
+import { sqliteTestMode } from "../lib/platform-pg-url.js";
 
-export function createTaskFlowDatabase({ file } = {}) {
+export function createTaskFlowDatabase({ file, allowSqliteFile = false } = {}) {
   const dbPath = file || path.join(storeDir("data"), "task-flows.db");
 
-  // 显式 file 是测试夹具：直接开 SQLite；否则 PG-first（task_flows schema）。
+  // 显式 file 只允许作为测试夹具（或 allowSqliteFile 离线迁移源）；运行时默认走共享 PG（task_flows schema）。
+  const testFixture = Boolean(file) && (
+    allowSqliteFile
+    || (sqliteTestMode(process.env) && String(process.env.PLATFORM_ALLOW_PG_IN_TESTS ?? "") !== "1")
+  );
+  if (file && !testFixture) {
+    throw new Error("explicit SQLite file is only allowed as a test fixture (NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1) or with allowSqliteFile: true");
+  }
   const dir = path.dirname(dbPath);
-  if (file && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const store = file
+  if (testFixture && !fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const store = testFixture
     ? { db: new Database(dbPath), backend: "sqlite" }
     : openPlatformStore({ kind: "task_flows", sqlitePath: dbPath });
   const db = store.db;

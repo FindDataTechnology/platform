@@ -24,6 +24,8 @@ import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { createWorkEngine } from "../packages/facet-kernel/src/work.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Hermetic acceptance probe: local JSONL work book is an explicit test fixture.
+process.env.FACET_ALLOW_LOCAL_WORK_STORE = process.env.FACET_ALLOW_LOCAL_WORK_STORE || "1";
 const CLI = path.join(ROOT, "facet/cli/facet.js");
 const STORY = "us-capset-snapshot-trace";
 const SCENARIOS = ["ac-capset-card-valid", "ac-capset-card-tampered", "ac-capset-settle-ref"];

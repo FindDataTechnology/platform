@@ -49,12 +49,15 @@ function deserializeChange(row) {
   };
 }
 
-export function createCapabilityDomainTeamDatabase({ file } = {}) {
+export function createCapabilityDomainTeamDatabase({ file, allowSqliteFile = false } = {}) {
   const dbPath = file || path.join(storeDir("data"), "capability-domain-teams.db");
-  // 显式 file 只作为测试夹具：必须具备 sqlite 测试模式（NODE_TEST_CONTEXT 等）。
-  const testFixture = Boolean(file) && sqliteTestMode(process.env) && String(process.env.PLATFORM_ALLOW_PG_IN_TESTS ?? "") !== "1";
+  // 显式 file 只作为测试夹具（或显式 allowSqliteFile 的离线迁移源）。
+  const testFixture = Boolean(file) && (
+    allowSqliteFile
+    || (sqliteTestMode(process.env) && String(process.env.PLATFORM_ALLOW_PG_IN_TESTS ?? "") !== "1")
+  );
   if (file && !testFixture) {
-    throw new Error("explicit SQLite file is only allowed under the node --test fixture mode");
+    throw new Error("explicit SQLite file is only allowed as a test fixture (NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1) or with allowSqliteFile: true");
   }
   if (file && testFixture) {
     const dir = path.dirname(dbPath);

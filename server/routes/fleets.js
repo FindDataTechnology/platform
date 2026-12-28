@@ -2546,7 +2546,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
 
   const handleUsageSummary = (req, res, { detailView = false } = {}) => {
     try {
-      const owned = requireFleetOperator(req, res);
+      const owned = requireWorkspaceOperator(req, res);
       if (!owned) return;
       const q = req.query ?? {};
       const resolvedPeriod = resolveUsagePeriod({
@@ -5933,7 +5933,7 @@ export function createFleetRoutes(app, ctx = null, { mount = "/api/fleets", guar
   // owner's back); body { state: "active" } restores directly to active.
   router.post("/:id/restore", async (req, res) => {
     try {
-      const owned = requireFleetOperator(req, res);
+      const owned = requireWorkspaceOperator(req, res);
       if (!owned) return;
       const { fleet } = owned;
       if (fleet.state !== "archived") {

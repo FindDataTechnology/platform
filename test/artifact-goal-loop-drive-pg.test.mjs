@@ -23,6 +23,14 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const CLI = path.join(REPO_ROOT, "facet/cli/facet.js");
 
 const T0 = Date.parse("2026-12-27T00:00:00.000Z");
+
+// Deterministic mtime: freshness compares file mtime against the ledger updatedAt
+// (fixed T0 clock), so wall-clock write times would make these tests time-sensitive.
+function writeArtifactAt(file, content, whenMs = T0) {
+  fs.writeFileSync(file, content);
+  const t = new Date(whenMs);
+  fs.utimesSync(file, t, t);
+}
 process.env.TIDE_ALLOW_PG_IN_TESTS = process.env.TIDE_ALLOW_PG_IN_TESTS || "1";
 const baseUrl = process.env.FACET_GOAL_TEST_PG_URL || pgUrl(process.env);
 let pgAvailable = Boolean(baseUrl);
@@ -92,7 +100,7 @@ function makeArtifactWorkEngine({ repo, fileName = "architecture.html", calls })
         async turn(prompt) {
           calls.push({ prompt });
           const version = calls.length;
-          fs.writeFileSync(path.join(repo, fileName), `<html><body>artifact v${version}</body></html>`);
+          writeArtifactAt(path.join(repo, fileName), `<html><body>artifact v${version}</body></html>`, T0 + version * 1000);
           return { text: "done", stopReason: "end_turn" };
         },
         async stop() {},
@@ -388,7 +396,7 @@ test("spawned facet goal status/scan/tick honor real PG Artifact Ledger gate", {
 
   // Register the real file into the shared PG Artifact Ledger as in_review
   // (not yet approved/published), then run a candidate round through the CLI.
-  fs.writeFileSync(path.join(repo, "architecture.html"), "<html><body>cli artifact</body></html>");
+  writeArtifactAt(path.join(repo, "architecture.html"), "<html><body>cli artifact</body></html>", T0);
   const candidateFile = path.join(TMP, "cli-artifact-candidate.json");
   fs.writeFileSync(candidateFile, JSON.stringify({ id: "c-one", title: "实现并产出架构文档", evidence: ["cli artifact"], value: 4, cost: 1 }));
   const artifactStore = createArtifactLedgerStore({ url: testUrl });

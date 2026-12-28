@@ -1,4 +1,4 @@
-// ── Tide read-face DB opener (PG-first, SQLite fallback) ────────────────────
+// ── Tide read-face DB opener (Postgres-only at runtime) ────────────────────
 //
 // The tide board's read faces used to open ~/.facet/tide.db (or $TIDE_DB) with
 // better-sqlite3 directly. Once the ledger lives in the shared Postgres
@@ -6,12 +6,12 @@
 // uses), those direct opens would read a stale local snapshot. This module is
 // the ONE place the read faces decide the backend:
 //
-//   · PG env configured AND the file is the production-default ledger path →
-//     the shared PgSyncDatabase bridge (process-wide, the same connection the
-//     ledger writes through);
-//   · otherwise → better-sqlite3 readonly on the explicit file (test fixtures,
-//     local dev without PG). An explicit non-default sqlite path ALWAYS wins
-//     over inherited TIDE_PG_* env (2026-12-19 test→prod PG leak).
+//   · PG env configured → the shared PgSyncDatabase bridge (process-wide, the
+//     same connection the ledger writes through);
+//   · runtime without any PG URL → fail closed with TIDE_PG_REQUIRED; SQLite
+//     files are no longer read implicitly;
+//   · explicit test fixtures (NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1)
+//     may still use better-sqlite3 readonly on a fixture file.
 //
 // The handle returned is a dual better-sqlite3 / PgSyncDatabase shape: the read
 // faces only use `.prepare().get()/.all()` and `.close()` — both drivers agree
@@ -33,10 +33,24 @@ let bootLogged = false;
  */
 export function tideReadTarget(file, env = process.env) {
   const url = pgUrl(env);
-  if (url && (!file || isProductionDefaultLedgerFile(file, env))) {
-    return { backend: "pg", pgUrl: url, dbFile: file ?? null, explicitSqlite: false };
+  const testMode = Boolean(env?.NODE_TEST_CONTEXT) || String(env?.PLATFORM_ALLOW_SQLITE_TESTS ?? "") === "1";
+  if (testMode) {
+    const pgOptIn = String(env?.TIDE_ALLOW_PG_IN_TESTS ?? "") === "1";
+    // Explicit temp fixtures stay SQLite unless the test explicitly opted into PG;
+    // a production-default path still prefers an inherited PG URL in tests.
+    if (url && (pgOptIn || !file || isProductionDefaultLedgerFile(file, env))) {
+      return { backend: "pg", pgUrl: url, dbFile: file ?? null, explicitSqlite: false };
+    }
+    return { backend: "sqlite", pgUrl: null, dbFile: file ?? null, explicitSqlite: Boolean(file) };
   }
-  return { backend: "sqlite", pgUrl: null, dbFile: file ?? null, explicitSqlite: Boolean(file) };
+  if (!url) {
+    const err = new Error(
+      "[tide-read] PostgreSQL 必需：未设置 TIDE_PG_* / PG_* URL（也读不到 ~/.facet/tide-pg.env）；本地/运行时不再回退 SQLite。",
+    );
+    err.code = "TIDE_PG_REQUIRED";
+    throw err;
+  }
+  return { backend: "pg", pgUrl: url, dbFile: file ?? null, explicitSqlite: false };
 }
 
 /** Name the backend once at boot; later calls no-op. */

@@ -13,8 +13,13 @@ const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet
 function runCli(argv, deps = {}) {
   const out = [];
   const errs = [];
+  // Tests should not depend on the host disk: default the low-disk threshold
+  // to 0 unless the test explicitly injects its own disk-policy env.
+  const env = deps.env ?? { ...process.env };
+  if (env.FACET_SPRINT_MIN_FREE_MB === undefined) env.FACET_SPRINT_MIN_FREE_MB = "0";
   return sprintMain(argv, {
     ...deps,
+    env,
     log: (line) => out.push(line),
     logError: (line) => errs.push(line),
   }).then((code) => ({

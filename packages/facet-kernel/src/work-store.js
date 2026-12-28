@@ -694,6 +694,14 @@ export function chooseBackend({ backend = "auto", url = null, envUrl = null } = 
   );
 }
 
+/** Local sqlite/jsonl backends exist only as explicit test fixtures, never at runtime. */
+function localWorkBackendTestOnly(env = typeof process !== "undefined" ? process.env : {}) {
+  return String(env?.FACET_ALLOW_LOCAL_WORK_STORE ?? "") === "1"
+    || String(env?.PLATFORM_ALLOW_SQLITE_TESTS ?? "") === "1"
+    || Boolean(env?.NODE_TEST_CONTEXT)
+    || Boolean(env?.NODE_TEST_MODE);
+}
+
 // ── Factory ─────────────────────────────────────────────────────────────────
 
 /**
@@ -714,6 +722,12 @@ export function createWorkStore({ dir = null, file = null, backend = "auto", url
   }
   if (chosen === "postgres") return openPostgres(explicitUrl ?? envUrl);
   if (chosen === "memory") return openMemory();
+  if (!localWorkBackendTestOnly()) {
+    throw workStoreError(
+      "LOCAL_BACKEND_TEST_ONLY",
+      `local work backend '${chosen}' is only allowed as an explicit test fixture (NODE_TEST_CONTEXT / PLATFORM_ALLOW_SQLITE_TESTS=1 / FACET_ALLOW_LOCAL_WORK_STORE=1); runtime work books require PostgreSQL (FACET_WORK_STORE_URL)`,
+    );
+  }
   if (!dir && !file) {
     dir = path.join(os.homedir(), ".facet", "work");
   }

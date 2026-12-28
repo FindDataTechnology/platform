@@ -13,8 +13,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createWorkStore, chooseBackend, WORK_BOOK_FILES } from "../packages/facet-kernel/src/work-store.js";
 
 const STORE_MODULE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../packages/facet-kernel/src/work-store.js");
@@ -149,6 +149,29 @@ test("an existing local book is never followed implicitly anymore", () => {
   const s = createWorkStore({ dir, backend: "jsonl" });
   assert.equal(s.backend, "jsonl");
   s.close();
+});
+
+test("local sqlite/jsonl work backends are rejected outside explicit test fixtures", () => {
+  const dir = tmpDir("facet-book-local-runtime-");
+  const env = { ...process.env };
+  for (const key of ["NODE_TEST_CONTEXT", "NODE_TEST_MODE", "PLATFORM_ALLOW_SQLITE_TESTS", "FACET_ALLOW_LOCAL_WORK_STORE", "FACET_WORK_STORE_URL"]) {
+    delete env[key];
+  }
+  const code = `
+    import { createWorkStore } from ${JSON.stringify(pathToFileURL(STORE_MODULE).href)};
+    const dir = process.argv[1];
+    const out = [];
+    for (const backend of ["sqlite", "jsonl"]) {
+      try { createWorkStore({ dir, backend }); out.push(backend + ":unexpected-ok"); }
+      catch (err) { out.push(backend + ":" + err.code); }
+    }
+    console.log(out.join(","));
+  `;
+  const res = spawnSync(process.execPath, ["--input-type=module", "-e", code, dir], { env, encoding: "utf8", timeout: 30_000 });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout.trim(), "sqlite:LOCAL_BACKEND_TEST_ONLY,jsonl:LOCAL_BACKEND_TEST_ONLY");
+  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES.sqlite)), false);
+  assert.equal(fs.existsSync(path.join(dir, WORK_BOOK_FILES.jsonl)), false);
 });
 
 test("opening a jsonl book creates the on-disk marker even before the first write", () => {
