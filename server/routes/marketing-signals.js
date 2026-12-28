@@ -9,7 +9,9 @@
 //
 // Configuration comes from the environment (never borrows user credentials):
 //   MARKETING_SIGNALS_MCP_URL   (default https://mcp.finddatatech.cloud/marketing-signals/mcp)
-//   MARKETING_SIGNALS_MCP_TOKEN (optional bearer token for the gateway route)
+//   MARKETING_SIGNALS_MCP_TOKEN (bearer token for the gateway route; when absent
+//                               the route returns an explicit credential-missing
+//                               503 instead of querying or fabricating rows)
 //   MARKETING_SIGNALS_TIMEOUT_MS (optional, default 20000)
 //   MARKETING_SIGNALS_RETRY_AFTER_SEC (optional, default 30)
 
@@ -61,22 +63,38 @@ export function registerMarketingSignalsRoutes(app, ctx = {}) {
         sources: req.query?.sources,
         limit_per_source: req.query?.limit_per_source,
       });
-      const client =
-        ctx.signalsClient ??
-        ctx.marketingSignalsClient ??
-        createMarketingSignalsClient({
-          ...marketingSignalsMcpConfig(env),
-          fetchImpl,
+      let client = ctx.signalsClient ?? ctx.marketingSignalsClient ?? null;
+      if (!client) {
+        const config = marketingSignalsMcpConfig(env);
+        if (!config.token) {
+          const credErr = new Error("凭据缺失：未配置 MARKETING_SIGNALS_MCP_TOKEN（marketing-signals 网关需要 bearer token）");
+          credErr.code = "MCP_CREDENTIALS_MISSING";
+          payload = buildSignalsFailure({
+            error: credErr,
+            phase: "connect",
+            query,
+            now,
+            retryAfterSec,
+            mcpOk: false,
+          });
+        } else {
+          client = createMarketingSignalsClient({
+            ...config,
+            fetchImpl,
+            timeoutMs,
+          });
+        }
+      }
+      if (!payload) {
+        payload = await queryMarketingSignals({
+          client,
+          query,
+          now,
+          retryAfterSec,
           timeoutMs,
+          leadSink,
         });
-      payload = await queryMarketingSignals({
-        client,
-        query,
-        now,
-        retryAfterSec,
-        timeoutMs,
-        leadSink,
-      });
+      }
     } catch (err) {
       if (err?.code === "INVALID_QUERY") {
         return res.status(400).json({

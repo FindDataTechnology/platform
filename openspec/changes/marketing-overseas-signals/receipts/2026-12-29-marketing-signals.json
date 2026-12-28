@@ -1,0 +1,1888 @@
+{
+  "schema": "marketing.signals-receipt/v1",
+  "captured_at": "2026-12-28T18:31:48.319Z",
+  "endpoint": "https://mcp.finddatatech.cloud/marketing-signals/mcp",
+  "tool_names": [
+    "signals_by_entity",
+    "signals_recent"
+  ],
+  "tools": {
+    "signals_recent": {
+      "name": "signals_recent",
+      "description": "取最近的可用营销信号（默认三个已验证源各 10 条）。",
+      "input_schema": {
+        "properties": {
+          "limit_per_source": {
+            "default": 10,
+            "type": "integer"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    "signals_by_entity": {
+      "name": "signals_by_entity",
+      "description": "按实体聚合最近信号（每个实体按日期倒序）。",
+      "input_schema": {
+        "properties": {
+          "limit_per_source": {
+            "default": 10,
+            "type": "integer"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object",
+        "additionalProperties": false
+      }
+    }
+  },
+  "tools_error": null,
+  "probes": {
+    "signals_recent_overseas": {
+      "tool": "signals_recent",
+      "args": {
+        "limit_per_source": 10,
+        "sources": [
+          "worldbank-procnotices"
+        ]
+      },
+      "attempts": 2,
+      "requested_at": "2026-12-28T18:30:36.906Z",
+      "ok": true,
+      "response": {
+        "status": "ok",
+        "count": 5,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          }
+        ],
+        "source_failures": [],
+        "note": "只陈述可查公开事实；无对外触达能力。"
+      },
+      "normalized": {
+        "schema": "marketing.signals/v1",
+        "status": "ok",
+        "ok": true,
+        "query_succeeded": true,
+        "available": true,
+        "degraded": false,
+        "captured_at": "2026-12-28T18:30:36.906Z",
+        "failed_hop": null,
+        "failure": null,
+        "retry": null,
+        "count": 5,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          }
+        ],
+        "source_failures": [],
+        "leads": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices"
+          }
+        ],
+        "leads_complete": true,
+        "answer": "境外信号（5 条）· 2026-12-28T18:30:36.906Z\n- 2026-12-16 · worldbank-procnotices · Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa\n- 2026-12-16 · worldbank-procnotices · Tajikistan·Sustainable Financing for Rogun Hydropow · 采购公告：Financial Management Specialist\n- 2026-12-16 · worldbank-procnotices · Nigeria·Agro-Climatic Resilience in Semi-Arid La · 采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e\n- 2026-12-16 · worldbank-procnotices · Bosnia and Herzegovina·Geospatial Infrastructure and Valuation  · 采购公告：Preparation and conversion of Real Estate Cadastre data for \n- 2026-12-16 · worldbank-procnotices · Mali·Bamako Urban Resilience project · 采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou"
+      }
+    },
+    "signals_recent_default": {
+      "tool": "signals_recent",
+      "args": {
+        "limit_per_source": 10
+      },
+      "attempts": 2,
+      "requested_at": "2026-12-28T18:31:05.023Z",
+      "ok": true,
+      "response": {
+        "status": "ok",
+        "count": 14,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "兴业银行股份有限公司",
+            "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 695,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国光大银行股份有限公司",
+            "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 180,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "民生人寿保险股份有限公司",
+            "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 184,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人民保险集团股份有限公司",
+            "event": "行政处罚：向监管报送的数据不准确、投资管理不规范",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的数据不准确、投资管理不规范|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 64,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "新华人寿陕西分公司",
+            "event": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销|2026-12-28|nfra-penalty",
+            "detail": {
+              "amount": 55,
+              "office": "陕西金融监管局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+            "event": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理|2026-12-28|nfra-penalty",
+            "detail": {
+              "amount": 24.2,
+              "office": "国家金融监督管理总局淮北监管分局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "浦银理财有限责任公司",
+            "event": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 918.22,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人寿再保险有限责任公司",
+            "event": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 60,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "太平资产管理有限公司",
+            "event": "行政处罚：未按照规定运用保险公司资金",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定运用保险公司资金|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 31,
+              "office": "金融监管总局"
+            }
+          }
+        ],
+        "source_failures": [],
+        "note": "只陈述可查公开事实；无对外触达能力。"
+      },
+      "normalized": {
+        "schema": "marketing.signals/v1",
+        "status": "ok",
+        "ok": true,
+        "query_succeeded": true,
+        "available": true,
+        "degraded": false,
+        "captured_at": "2026-12-28T18:31:05.023Z",
+        "failed_hop": null,
+        "failure": null,
+        "retry": null,
+        "count": 14,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "兴业银行股份有限公司",
+            "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 695,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国光大银行股份有限公司",
+            "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 180,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "民生人寿保险股份有限公司",
+            "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 184,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人民保险集团股份有限公司",
+            "event": "行政处罚：向监管报送的数据不准确、投资管理不规范",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的数据不准确、投资管理不规范|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 64,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "新华人寿陕西分公司",
+            "event": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销|2026-12-28|nfra-penalty",
+            "detail": {
+              "amount": 55,
+              "office": "陕西金融监管局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+            "event": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理|2026-12-28|nfra-penalty",
+            "detail": {
+              "amount": 24.2,
+              "office": "国家金融监督管理总局淮北监管分局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "浦银理财有限责任公司",
+            "event": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 918.22,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人寿再保险有限责任公司",
+            "event": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 60,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "太平资产管理有限公司",
+            "event": "行政处罚：未按照规定运用保险公司资金",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定运用保险公司资金|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 31,
+              "office": "金融监管总局"
+            }
+          }
+        ],
+        "source_failures": [],
+        "leads": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "兴业银行股份有限公司",
+            "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国光大银行股份有限公司",
+            "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "民生人寿保险股份有限公司",
+            "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人民保险集团股份有限公司",
+            "event": "行政处罚：向监管报送的数据不准确、投资管理不规范",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的数据不准确、投资管理不规范|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "新华人寿陕西分公司",
+            "event": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销|2026-12-28|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+            "event": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理|2026-12-28|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "浦银理财有限责任公司",
+            "event": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等|2026-09-24|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人寿再保险有限责任公司",
+            "event": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范|2026-09-24|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "太平资产管理有限公司",
+            "event": "行政处罚：未按照规定运用保险公司资金",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定运用保险公司资金|2026-09-24|nfra-penalty"
+          }
+        ],
+        "leads_complete": true,
+        "answer": "境外信号（14 条）· 2026-12-28T18:31:05.023Z\n- 2026-12-16 · worldbank-procnotices · Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa\n- 2026-12-16 · worldbank-procnotices · Tajikistan·Sustainable Financing for Rogun Hydropow · 采购公告：Financial Management Specialist\n- 2026-12-16 · worldbank-procnotices · Nigeria·Agro-Climatic Resilience in Semi-Arid La · 采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e\n- 2026-12-16 · worldbank-procnotices · Bosnia and Herzegovina·Geospatial Infrastructure and Valuation  · 采购公告：Preparation and conversion of Real Estate Cadastre data for \n- 2026-12-16 · worldbank-procnotices · Mali·Bamako Urban Resilience project · 采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou\n- 2026-11-06 · nfra-penalty · 兴业银行股份有限公司 · 行政处罚：数据安全管理不到位、信息科技外包管理不到位等\n- 2026-11-06 · nfra-penalty · 中国光大银行股份有限公司 · 行政处罚：相关授信审批不审慎、授信授权管理不到位等\n- 2026-11-06 · nfra-penalty · 民生人寿保险股份有限公司 · 行政处罚：财务数据不准确、保险资金运用不规范等\n- 2026-11-06 · nfra-penalty · 中国人民保险集团股份有限公司 · 行政处罚：向监管报送的数据不准确、投资管理不规范\n- 2026-12-28 · nfra-penalty · 新华人寿陕西分公司 · 行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。\n- 2026-12-28 · nfra-penalty · 中国平安人寿保险股份有限公司淮北中心支公司 · 行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位\n- 2026-09-24 · nfra-penalty · 浦银理财有限责任公司 · 行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等\n- 2026-09-24 · nfra-penalty · 中国人寿再保险有限责任公司 · 行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范\n- 2026-09-24 · nfra-penalty · 太平资产管理有限公司 · 行政处罚：未按照规定运用保险公司资金"
+      }
+    },
+    "signals_recent_with_ted": {
+      "tool": "signals_recent",
+      "args": {
+        "limit_per_source": 10,
+        "sources": [
+          "ted",
+          "worldbank-procnotices"
+        ]
+      },
+      "attempts": 1,
+      "requested_at": "2026-12-28T18:31:25.515Z",
+      "ok": false,
+      "response": {
+        "status": "ok",
+        "count": 5,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          }
+        ],
+        "source_failures": [
+          {
+            "source": "ted",
+            "reason": "source not in verified set"
+          }
+        ],
+        "note": "只陈述可查公开事实；无对外触达能力。"
+      },
+      "normalized": {
+        "schema": "marketing.signals/v1",
+        "status": "partial",
+        "ok": true,
+        "query_succeeded": true,
+        "available": true,
+        "degraded": true,
+        "captured_at": "2026-12-28T18:31:25.515Z",
+        "failed_hop": "overseas-source",
+        "failure": {
+          "hop": "overseas-source",
+          "hop_label": "境外数据源",
+          "code": "SOURCE_FAILURE",
+          "message": "source ted failed: source not in verified set",
+          "retryable": true,
+          "retry_after_sec": 30,
+          "retry_after_at": "2026-12-28T18:31:55.515Z"
+        },
+        "retry": {
+          "retryable": true,
+          "retry_after_sec": 30,
+          "retry_after_at": "2026-12-28T18:31:55.515Z",
+          "hint": "建议 30 秒后重试；出口层恢复后重跑同一查询"
+        },
+        "count": 5,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          }
+        ],
+        "source_failures": [
+          {
+            "source": "ted",
+            "reason": "source not in verified set",
+            "failed_hop": "overseas-source",
+            "code": "SOURCE_FAILURE",
+            "retryable": true
+          }
+        ],
+        "leads": [],
+        "leads_complete": false,
+        "answer": "境外信号（部分来源失败）（5 条）· 2026-12-28T18:31:25.515Z\n- 2026-12-16 · worldbank-procnotices · Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa\n- 2026-12-16 · worldbank-procnotices · Tajikistan·Sustainable Financing for Rogun Hydropow · 采购公告：Financial Management Specialist\n- 2026-12-16 · worldbank-procnotices · Nigeria·Agro-Climatic Resilience in Semi-Arid La · 采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e\n- 2026-12-16 · worldbank-procnotices · Bosnia and Herzegovina·Geospatial Infrastructure and Valuation  · 采购公告：Preparation and conversion of Real Estate Cadastre data for \n- 2026-12-16 · worldbank-procnotices · Mali·Bamako Urban Resilience project · 采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou\n部分来源失败：境外数据源（SOURCE_FAILURE）— source ted failed: source not in verified set\n重试时机：建议 30 秒后重试（最早 2026-12-28T18:31:55.515Z）。"
+      }
+    },
+    "signals_by_entity_overseas": {
+      "tool": "signals_by_entity",
+      "args": {
+        "limit_per_source": 10,
+        "sources": [
+          "worldbank-procnotices"
+        ]
+      },
+      "attempts": 1,
+      "requested_at": "2026-12-28T18:31:26.976Z",
+      "ok": true,
+      "response": {
+        "status": "ok",
+        "entity_count": 5,
+        "entities": [
+          {
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+                "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P170941",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+                "event": "采购公告：Financial Management Specialist",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P181029",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+                "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P175237",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+                "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P180409",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Mali·Bamako Urban Resilience project",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Mali·Bamako Urban Resilience project",
+                "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P171658",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          }
+        ],
+        "source_failures": [],
+        "note": "只陈述可查公开事实；无对外触达能力。"
+      },
+      "normalized": {
+        "schema": "marketing.signals/v1",
+        "status": "ok",
+        "ok": true,
+        "query_succeeded": true,
+        "available": true,
+        "degraded": false,
+        "captured_at": "2026-12-28T18:31:26.976Z",
+        "failed_hop": null,
+        "failure": null,
+        "retry": null,
+        "count": 5,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          }
+        ],
+        "source_failures": [],
+        "leads": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices"
+          }
+        ],
+        "leads_complete": true,
+        "answer": "境外信号（5 条）· 2026-12-28T18:31:26.976Z\n- 2026-12-16 · worldbank-procnotices · Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa\n- 2026-12-16 · worldbank-procnotices · Tajikistan·Sustainable Financing for Rogun Hydropow · 采购公告：Financial Management Specialist\n- 2026-12-16 · worldbank-procnotices · Nigeria·Agro-Climatic Resilience in Semi-Arid La · 采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e\n- 2026-12-16 · worldbank-procnotices · Bosnia and Herzegovina·Geospatial Infrastructure and Valuation  · 采购公告：Preparation and conversion of Real Estate Cadastre data for \n- 2026-12-16 · worldbank-procnotices · Mali·Bamako Urban Resilience project · 采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou"
+      }
+    },
+    "signals_by_entity_default": {
+      "tool": "signals_by_entity",
+      "args": {
+        "limit_per_source": 10
+      },
+      "attempts": 1,
+      "requested_at": "2026-12-28T18:31:28.941Z",
+      "ok": true,
+      "response": {
+        "status": "ok",
+        "entity_count": 14,
+        "entities": [
+          {
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+                "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P170941",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+                "event": "采购公告：Financial Management Specialist",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P181029",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+                "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P175237",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+                "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P180409",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "Mali·Bamako Urban Resilience project",
+            "signals": [
+              {
+                "source": "worldbank-procnotices",
+                "entity": "Mali·Bamako Urban Resilience project",
+                "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+                "date": "2026-12-16",
+                "line": "wire",
+                "capability": "世行采购：柏讯·开放数据 / 行业数据",
+                "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+                "detail": {
+                  "project_id": "P171658",
+                  "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "兴业银行股份有限公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "兴业银行股份有限公司",
+                "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+                "date": "2026-11-06",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty",
+                "detail": {
+                  "amount": 695,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "中国光大银行股份有限公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "中国光大银行股份有限公司",
+                "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+                "date": "2026-11-06",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty",
+                "detail": {
+                  "amount": 180,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "民生人寿保险股份有限公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "民生人寿保险股份有限公司",
+                "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+                "date": "2026-11-06",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty",
+                "detail": {
+                  "amount": 184,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "中国人民保险集团股份有限公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "中国人民保险集团股份有限公司",
+                "event": "行政处罚：向监管报送的数据不准确、投资管理不规范",
+                "date": "2026-11-06",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：向监管报送的数据不准确、投资管理不规范|2026-11-06|nfra-penalty",
+                "detail": {
+                  "amount": 64,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "新华人寿陕西分公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "新华人寿陕西分公司",
+                "event": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。",
+                "date": "2026-12-28",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销|2026-12-28|nfra-penalty",
+                "detail": {
+                  "amount": 55,
+                  "office": "陕西金融监管局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+                "event": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位",
+                "date": "2026-12-28",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理|2026-12-28|nfra-penalty",
+                "detail": {
+                  "amount": 24.2,
+                  "office": "国家金融监督管理总局淮北监管分局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "浦银理财有限责任公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "浦银理财有限责任公司",
+                "event": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等",
+                "date": "2026-09-24",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等|2026-09-24|nfra-penalty",
+                "detail": {
+                  "amount": 918.22,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "中国人寿再保险有限责任公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "中国人寿再保险有限责任公司",
+                "event": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范",
+                "date": "2026-09-24",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范|2026-09-24|nfra-penalty",
+                "detail": {
+                  "amount": 60,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          },
+          {
+            "entity": "太平资产管理有限公司",
+            "signals": [
+              {
+                "source": "nfra-penalty",
+                "entity": "太平资产管理有限公司",
+                "event": "行政处罚：未按照规定运用保险公司资金",
+                "date": "2026-09-24",
+                "line": "wire",
+                "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+                "signal": "行政处罚：未按照规定运用保险公司资金|2026-09-24|nfra-penalty",
+                "detail": {
+                  "amount": 31,
+                  "office": "金融监管总局"
+                }
+              }
+            ]
+          }
+        ],
+        "source_failures": [],
+        "note": "只陈述可查公开事实；无对外触达能力。"
+      },
+      "normalized": {
+        "schema": "marketing.signals/v1",
+        "status": "ok",
+        "ok": true,
+        "query_succeeded": true,
+        "available": true,
+        "degraded": false,
+        "captured_at": "2026-12-28T18:31:28.941Z",
+        "failed_hop": null,
+        "failure": null,
+        "retry": null,
+        "count": 14,
+        "signals": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P170941",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P181029",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P175237",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P180409",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices",
+            "detail": {
+              "project_id": "P171658",
+              "url": "https://search.worldbank.org/api/v2/procnotices?rows=50&os=0&srt=noticedate&order=desc&fl=id%2Cnotice_type%2Cnoticedate%2Cnotice_status%2Cnotice_lang_name%2Cproject_id%2Cproject_name%2Cproject_ctry_name%2Cbid_reference_no%2Cbid_description%2Cprocurement_method_name%2Csubmission_deadline_date"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "兴业银行股份有限公司",
+            "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 695,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国光大银行股份有限公司",
+            "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 180,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "民生人寿保险股份有限公司",
+            "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 184,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人民保险集团股份有限公司",
+            "event": "行政处罚：向监管报送的数据不准确、投资管理不规范",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的数据不准确、投资管理不规范|2026-11-06|nfra-penalty",
+            "detail": {
+              "amount": 64,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "新华人寿陕西分公司",
+            "event": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销|2026-12-28|nfra-penalty",
+            "detail": {
+              "amount": 55,
+              "office": "陕西金融监管局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+            "event": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理|2026-12-28|nfra-penalty",
+            "detail": {
+              "amount": 24.2,
+              "office": "国家金融监督管理总局淮北监管分局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "浦银理财有限责任公司",
+            "event": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 918.22,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人寿再保险有限责任公司",
+            "event": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 60,
+              "office": "金融监管总局"
+            }
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "太平资产管理有限公司",
+            "event": "行政处罚：未按照规定运用保险公司资金",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定运用保险公司资金|2026-09-24|nfra-penalty",
+            "detail": {
+              "amount": 31,
+              "office": "金融监管总局"
+            }
+          }
+        ],
+        "source_failures": [],
+        "leads": [
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Kenya·Kenya Digital Economy Acceleration Proje",
+            "event": "采购公告：Framework Agreement for Provision of Broadband Internet Capa",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Framework Agreement for Provision o|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Tajikistan·Sustainable Financing for Rogun Hydropow",
+            "event": "采购公告：Financial Management Specialist",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Financial Management Specialist|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Nigeria·Agro-Climatic Resilience in Semi-Arid La",
+            "event": "采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Provision of 10 solar-powered  (500|2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Bosnia and Herzegovina·Geospatial Infrastructure and Valuation ",
+            "event": "采购公告：Preparation and conversion of Real Estate Cadastre data for ",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Preparation and conversion of Real |2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "worldbank-procnotices",
+            "entity": "Mali·Bamako Urban Resilience project",
+            "event": "采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou",
+            "date": "2026-12-16",
+            "line": "wire",
+            "capability": "世行采购：柏讯·开放数据 / 行业数据",
+            "signal": "采购公告：Travaux d’aménagement des terrains |2026-12-16|worldbank-procnotices"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "兴业银行股份有限公司",
+            "event": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：数据安全管理不到位、信息科技外包管理不到位等|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国光大银行股份有限公司",
+            "event": "行政处罚：相关授信审批不审慎、授信授权管理不到位等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：相关授信审批不审慎、授信授权管理不到位等|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "民生人寿保险股份有限公司",
+            "event": "行政处罚：财务数据不准确、保险资金运用不规范等",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：财务数据不准确、保险资金运用不规范等|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人民保险集团股份有限公司",
+            "event": "行政处罚：向监管报送的数据不准确、投资管理不规范",
+            "date": "2026-11-06",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的数据不准确、投资管理不规范|2026-11-06|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "新华人寿陕西分公司",
+            "event": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销|2026-12-28|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国平安人寿保险股份有限公司淮北中心支公司",
+            "event": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位",
+            "date": "2026-12-28",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理|2026-12-28|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "浦银理财有限责任公司",
+            "event": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等|2026-09-24|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "中国人寿再保险有限责任公司",
+            "event": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范|2026-09-24|nfra-penalty"
+          },
+          {
+            "source": "nfra-penalty",
+            "entity": "太平资产管理有限公司",
+            "event": "行政处罚：未按照规定运用保险公司资金",
+            "date": "2026-09-24",
+            "line": "wire",
+            "capability": "金融处罚：柏讯·企业风险 / 识律·合规检索",
+            "signal": "行政处罚：未按照规定运用保险公司资金|2026-09-24|nfra-penalty"
+          }
+        ],
+        "leads_complete": true,
+        "answer": "境外信号（14 条）· 2026-12-28T18:31:28.941Z\n- 2026-12-16 · worldbank-procnotices · Kenya·Kenya Digital Economy Acceleration Proje · 采购公告：Framework Agreement for Provision of Broadband Internet Capa\n- 2026-12-16 · worldbank-procnotices · Tajikistan·Sustainable Financing for Rogun Hydropow · 采购公告：Financial Management Specialist\n- 2026-12-16 · worldbank-procnotices · Nigeria·Agro-Climatic Resilience in Semi-Arid La · 采购公告：Provision of 10 solar-powered  (5000 Gallons) boreholes to e\n- 2026-12-16 · worldbank-procnotices · Bosnia and Herzegovina·Geospatial Infrastructure and Valuation  · 采购公告：Preparation and conversion of Real Estate Cadastre data for \n- 2026-12-16 · worldbank-procnotices · Mali·Bamako Urban Resilience project · 采购公告：Travaux d’aménagement des terrains municipaux à Daoudabougou\n- 2026-11-06 · nfra-penalty · 兴业银行股份有限公司 · 行政处罚：数据安全管理不到位、信息科技外包管理不到位等\n- 2026-11-06 · nfra-penalty · 中国光大银行股份有限公司 · 行政处罚：相关授信审批不审慎、授信授权管理不到位等\n- 2026-11-06 · nfra-penalty · 民生人寿保险股份有限公司 · 行政处罚：财务数据不准确、保险资金运用不规范等\n- 2026-11-06 · nfra-penalty · 中国人民保险集团股份有限公司 · 行政处罚：向监管报送的数据不准确、投资管理不规范\n- 2026-12-28 · nfra-penalty · 新华人寿陕西分公司 · 行政处罚：未按照规定使用经批准或者备案的保险条款费率，对合作的保险中介机构保险销售行为合规性监督不到位。\n- 2026-12-28 · nfra-penalty · 中国平安人寿保险股份有限公司淮北中心支公司 · 行政处罚：给予投保人、被保险人、受益人保险合同约定以外其他利益；销售误导；对代理人执业登记信息管理不到位\n- 2026-09-24 · nfra-penalty · 浦银理财有限责任公司 · 行政处罚：关联方识别不全面、流动性风险指标不符合监管要求等\n- 2026-09-24 · nfra-penalty · 中国人寿再保险有限责任公司 · 行政处罚：向监管报送的报告数据不真实、再保险业务开展不规范\n- 2026-09-24 · nfra-penalty · 太平资产管理有限公司 · 行政处罚：未按照规定运用保险公司资金"
+      }
+    },
+    "missing_credentials": {
+      "attempted_at": "2026-12-28T18:31:48.319Z",
+      "token_configured": false,
+      "raw": {
+        "ok": false,
+        "code": "MCP_UNAUTHORIZED",
+        "status": 401,
+        "message": "market-public MCP returned 401: {\"error\":\"unauthorized\",\"detail\":\"missing bearer token\"}"
+      },
+      "normalized": {
+        "schema": "marketing.signals/v1",
+        "status": "failed",
+        "ok": false,
+        "query_succeeded": false,
+        "available": false,
+        "degraded": false,
+        "captured_at": "2026-12-28T18:31:48.202Z",
+        "failed_hop": "marketing-signals-mcp",
+        "failure": {
+          "hop": "marketing-signals-mcp",
+          "hop_label": "营销信号 MCP（marketing-signals）",
+          "code": "MCP_UNAUTHORIZED",
+          "message": "marketing-signals MCP returned 401: {\"error\":\"unauthorized\",\"detail\":\"missing bearer token\"}（凭据缺失或无效）",
+          "retryable": false,
+          "credentials_missing": true,
+          "retry_after_sec": null,
+          "retry_after_at": null
+        },
+        "retry": {
+          "retryable": false,
+          "retry_after_sec": null,
+          "retry_after_at": null,
+          "hint": "需先修复上游凭据/配置后再重试"
+        },
+        "count": 0,
+        "signals": [],
+        "source_failures": [],
+        "leads": [],
+        "leads_complete": false,
+        "answer": "境外信号查询失败（不是「没有信号」）· 2026-12-28T18:31:48.202Z\n失败跳：营销信号 MCP（marketing-signals）（marketing-signals-mcp）\n错误：MCP_UNAUTHORIZED — marketing-signals MCP returned 401: {\"error\":\"unauthorized\",\"detail\":\"missing bearer token\"}（凭据缺失或无效）\n凭据缺失或无效：境外信号查询需要有效凭据（MARKETING_SIGNALS_MCP_TOKEN），未返回任何信号行。\n重试时机：需先修复上游凭据/配置后再重试\n失败期间的查询不产生半截线索（leads=0）。"
+      }
+    }
+  },
+  "note": "只陈述可查公开事实；无对外触达能力。token 不入回执。"
+}
