@@ -1,0 +1,117 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "facet-bench-observation-client 完成收口：P1 薄客户端契约校验、按指标组读面开关（tide_eval_v2 默认 bench_obs，可用 env 回滚 legacy）、双跑对拍（reconciled 108/108）与看板/日报接线/legacy 停写均已落地并通过验证，变更已按 openspec archive 归档且规格并入 openspec/specs。",
+    "changes": [
+      {
+        "area": "lib/bench-obs-client.js",
+        "description": "新增只读 HTTP 客户端与响应契约校验（required snapshot 字段、no_denominator 必须 value=null、digit/window/source、timeline、catalog_digest）；snapshotsSafe/timelineSafe 校验失败 fail-closed 返回 available=false + 具名 gap，不静默回退旧公式。"
+      },
+      {
+        "area": "lib/bench-obs-read-switch.js",
+        "description": "新增 METRIC_GROUPS.tide_eval_v2 9 个 canonical 定义、parseEnabledGroups/readSwitchState/readMetricGroup；2026-12-28 切读面后默认 bench_obs，显式 BENCH_OBS_READ_GROUPS=legacy/空串/off/none 回滚；新增 EVAL_V2_FIELD_MAP、mergeEvalV2MetricGroup（缺快照 null + bench_obs_point_missing gap）与 legacyEvalSnapshotWriteState。"
+      },
+      {
+        "area": "scripts/bench-obs-dual-run.mjs 与 scripts/bench-obs-client.test.mjs",
+        "description": "新增 legacy 快照与 bench_obs API 逐点对拍脚本（输出 matched/mismatched/missing 与 passed 的 JSON 报告）及客户端/开关/合并单测；双跑报告 90/90 与 reconciled 108/108 落盘 docs/。"
+      },
+      {
+        "area": "facet/tide-overview-routes.js 与 scripts/tide-eval-report.mjs",
+        "description": "看板 GET /api/tide/eval 与日报 CLI 接入 readMetricGroup/mergeEvalV2MetricGroup：9 个 canonical 字段按 bucket 来自 bench_obs、完整自然日窗口、不可用 fail-closed（available=false + gaps，不透出 legacy 数字）；--snapshot 切到 bench_obs 后停写 legacy tide_eval_v2_snapshots，--force-legacy-snapshot 可单次强制写，回滚 env 恢复。"
+      },
+      {
+        "area": "openspec/（归档收口）",
+        "description": "执行 openspec archive facet-bench-observation-client：变更目录迁至 openspec/changes/archive/2026-12-28-facet-bench-observation-client，规格新增 5 条 requirements 并入 openspec/specs/facet-bench-observation-client/spec.md；tasks.md 中 2.1/2.2/2.3 明确标注「后续（不在本 change）」，保持未勾并以归档留存。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/bench-obs-client.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0（契约校验、no_denominator、默认切 bench_obs 与回滚、9 字段合并与缺快照 null+gap、写停/恢复、timeline 契约）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/tide-eval-cutover.test.mjs scripts/tide-eval-report-cutover.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0（路由切默认 bench_obs、缺快照 null+gap、不可用 fail-closed、legacy 回滚、--snapshot 停写）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/tide-observation-route.test.mjs facet/tide-overview-routes.test.mjs scripts/test-tide-eval-v2.mjs",
+        "result": "tests 13 / pass 13 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-tide-eval-delta.mjs scripts/test-tide-eval-wire.mjs scripts/test-steward-merge-truth.mjs",
+        "result": "tests 22 / pass 22 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/bench-obs-client.js lib/bench-obs-read-switch.js scripts/bench-obs-dual-run.mjs scripts/bench-obs-client.test.mjs facet/tide-overview-routes.js scripts/tide-eval-report.mjs facet/tide-eval-cutover.test.mjs scripts/tide-eval-report-cutover.test.mjs && git diff --check",
+        "result": "Checked 8 files in 306ms. No fixes applied.；git diff --check exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-bench-observation-client --strict（归档前）",
+        "result": "Change 'facet-bench-observation-client' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive facet-bench-observation-client --yes --json && openspec validate facet-bench-observation-client --type spec --strict",
+        "result": "archivedAs=2026-12-28-facet-bench-observation-client，specsUpdated=true，totals.added=5；归档后 Specification 'facet-bench-observation-client' is valid（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "切读面后只读完整自然日（截止昨天），今天部分日不在 /api/tide/eval 窗口内；日报今天行 9 个 canonical 字段为 null/missing + bench_obs_point_missing gap。",
+      "非 canonical eval 字段仍来自已冻结的 legacy 快照骨架，新 bucket 缺这些字段，直到 P2/P3 迁入 bench_obs catalog。",
+      "线上 hosted 尚未接入统一读面网关的部署必须显式设置 BENCH_OBS_READ_GROUPS=legacy，否则 /api/tide/eval 与 tide-eval-report 按 fail-closed 报 unavailable+gap。",
+      "tide_retro_snapshots 未停写；本次归档未包含 P2/P3 扩展与清理项（tasks.md 2.1/2.2/2.3 保持未勾）。"
+    ],
+    "followUps": [
+      "2.1 知验台 eval-verdict-ledger 桥接与域工作区 authoring 绑定。",
+      "2.2 P2 bench-observation-expand：collab 35 / solution-ops 5 域 / platform host.* / facet.* / 成本 token / 空表补采集。",
+      "2.3 P3 清理：旧采集/旧读面停用、看板与日报统一消费知验台读面/MCP、多租户 RLS 与保留策略。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-28-facet-bench-observation-client/tasks.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/facet-bench-observation-client/spec.md"
+    },
+    {
+      "id": "cutover-record",
+      "path": "../../../../../docs/bench-observation-cutover-2026-12-28.md"
+    },
+    {
+      "id": "reconciled-dual-run",
+      "path": "../../../../../docs/bench-observation-dual-run-2026-12-16_2026-12-27.reconciled.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-001 收口：补全变更摘要（实测验证命令与归档结果），状态置 review"
+    }
+  ]
+}
