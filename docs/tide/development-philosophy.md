@@ -102,6 +102,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - **阶段级覆盖**：`facet sprint stage-override` 或看板表单可对未集成包覆盖单阶段 method/role/practices/exitCriteria 及 `addDocuments`/`replaceDocuments`（固定 template pin，生效文档驱动提示词与门禁），写 `stageOverrides/stageOverrideLog`；不修改模式快照、不绕过门禁，已集成/落地冻结。运行态产出台账见 `/sprint` 与 `GET /api/tide/document-ledger`（按 mode/Workstream/Run/template 聚合 pin、自动起草、verify 回执与模板漂移）。
 - **能力装配校验**：内置模式均声明 `method.bindings.abilities`；`facet mode validate` 返回解析后的可用/缺失能力与 `abilityWarnings`，`--strict-abilities` 将缺失升级为校验失败，避免模式引用不存在的 pack/skill。
 - **市场分发**：`facet mode market publish/list/install/check/update` 支持 sha256、Ed25519 签名、semver、模式继承与对象模板依赖解析；bundle 内嵌引用对象模板并在 install/update 一键发布/校验，失败回滚；内部模式与客户自定义模式走同一插件契约。
+- **模板升级与文档迁移**：`facet mode upgrade-documents` 按 registry `replacedBy`（或 `--to`）升级模式文档 pin（默认 dry-run，`--write` 校验后落盘）；`facet sprint document-migrate`（或 `POST /api/tide/sprint/document-migrate`）在未结束包内升级对象实例、重固定 `packet.documents`/`stageOverrides` pin、刷新 `documentResults` 并写 `packet.documentMigrations` 审计；不改 `modeSnapshot` 与已落地记录，失败不产生部分写入。
 
 ## 七、AI 长期协作的组织原则
 

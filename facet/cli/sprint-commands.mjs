@@ -54,6 +54,7 @@ import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
 import { recordStageOverride } from "../../lib/development-stage-overrides.js";
+import { migratePacketDocuments } from "../../lib/development-document-upgrade.js";
 import { acquireGlobalSlot, resolveDispatchDir as resolveSlotDispatchDir, withLandLock } from "../../lib/tide-slot-pool.js";
 import { readWorkstream, claimCandidates } from "../../lib/tide-workstreams.js";
 import {
@@ -77,7 +78,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints", "clear"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -106,6 +107,7 @@ const USAGE = [
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
   "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--add-documents <json|@file>] [--replace-documents <json|@file>] [--note text] [--by who] [--clear] [--dir dir]",
+  "facet sprint document-migrate --id sprintId --packet pkt-001 [--doc <docId>] [--to <templateId@version>] [--fill] [--write] [--by who] [--note text] [--dir dir]",
   "facet sprint notify --id sprintId --packet pkt-001 --event <packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated> [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -2844,6 +2846,41 @@ function runStageOverride({ flags }) {
   };
 }
 
+function runDocumentMigrate({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const packetId = String(flags.packet ?? "").trim();
+  if (!packetId) throw Object.assign(new Error("document-migrate requires --packet packetId"), { code: "USAGE" });
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  const worktree = packet.worktree
+    || path.join(sprint.worktreeRoot || path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId), "workbenches", packetId);
+  const effectiveDocs = packetEffectiveDocuments(packet, { sprint });
+  const outcome = migratePacketDocuments({
+    sprint,
+    packet,
+    documents: effectiveDocs,
+    worktree,
+    toRef: flags.to !== undefined ? String(flags.to).trim() : null,
+    docId: flags.doc !== undefined ? String(flags.doc).trim() : null,
+    fill: Boolean(flags.fill),
+    write: Boolean(flags.write),
+    by: flags.by ?? "operator",
+    note: flags.note ?? "",
+  });
+  if (flags.write && outcome.migrated > 0) {
+    refreshSprintStats(sprint);
+    if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+    else saveSprintRecord(sprint, { dir });
+  }
+  return {
+    ...outcome,
+    effectiveDocuments: packetEffectiveDocuments(packet, { sprint }),
+    documentResults: Array.isArray(packet.documentResults) ? packet.documentResults : [],
+    documentMigrations: Array.isArray(packet.documentMigrations) ? packet.documentMigrations.slice(-20) : [],
+  };
+}
+
 async function runIntegrate({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -3105,6 +3142,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "notify") result = await runNotify({ flags, deps });
     else if (cmd === "reopen") result = runReopen({ flags });
     else if (cmd === "stage-override") result = runStageOverride({ flags });
+    else if (cmd === "document-migrate") result = runDocumentMigrate({ flags });
     else if (cmd === "judge") result = await runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags, deps });
     else if (cmd === "land") result = await runLand({ flags });

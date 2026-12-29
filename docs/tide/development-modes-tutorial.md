@@ -301,6 +301,7 @@ node facet/cli/facet.js object-template migrate --repo . --to doc-change-summary
 
 - `diffBlockSchemas` 会列出新增/删除字段、必填变化与类型变化；`upgradeInstance` 支持 `fill` 补全新增必填字段（仍需人工补实质内容并以 review/approved 结束），升级同步更新模板 pin/digest、patch 版本与 changelog/migrations 记录。
 - 升级/迁移只改变实例引用的模板版本，不重写历史对象；建议先 dry-run 审阅计划，再 `--write` 批量迁移并在 `facet object-template validate --all --deep` 复核。
+- 模式与运行中包也有显式升级入口：`facet mode upgrade-documents [--id <mode>] [--to <id@version>] [--write] --repo .` 按 registry `replacedBy` 升级 `mode.json` 的文档 pin；`facet sprint document-migrate --id <sprintId> --packet <pkt> [--doc <id>] [--to <id@version>] [--fill] [--write]` 在活跃包 worktree 内升级对象实例、同步 `packet.documents`/`stageOverrides` pin、刷新 `documentResults` 并记录 `documentMigrations` 审计（默认 dry-run、不可改已落地记录与 `modeSnapshot`）。
 
 ## 7. 新增一个公司自定义模式
 

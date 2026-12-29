@@ -28,6 +28,7 @@ import { loadModeHistory } from "../lib/development-mode-stats.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
 import { recordStageOverride } from "../lib/development-stage-overrides.js";
 import { buildDocumentLedger } from "../lib/development-document-ledger.js";
+import { migratePacketDocuments } from "../lib/development-document-upgrade.js";
 import {
   listWorkstreams,
   summarizeWorkstream,
@@ -701,7 +702,8 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       modeExperimentApply: "node facet/cli/facet.js mode experiment apply <id> --repo .",
       modeExperimentReport: "node facet/cli/facet.js mode experiment report <id> --out experiment-report.json --sprint-dir <dir>",
       modeMarket: "node facet/cli/facet.js mode market publish|list|install|check|update ...",
-      sprintStageOverride: "node facet/cli/facet.js sprint stage-override --id " + (selectedId || "<sprintId>") + " --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--note text] [--clear]",
+      sprintStageOverride: "node facet/cli/facet.js sprint stage-override --id " + (selectedId || "<sprintId>") + " --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--add-documents <json|@file>] [--replace-documents <json|@file>] [--note text] [--clear]",
+      sprintDocumentMigrate: "node facet/cli/facet.js sprint document-migrate --id " + (selectedId || "<sprintId>") + " --packet <pktId> [--doc <docId>] [--to <templateId@version>] [--fill] [--write] [--by who] [--note text]",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
       modeValidate: "node facet/cli/facet.js mode validate --repo .",
       sprintApprove: selectedId
@@ -755,6 +757,7 @@ function compactPacket(packet) {
     ...(packet.abilityBinding ? { abilityBinding: packet.abilityBinding } : {}),
     ...(packet.stageOverrides && Object.keys(packet.stageOverrides).length ? { stageOverrides: packet.stageOverrides } : {}),
     ...(Array.isArray(packet.stageOverrideLog) ? { stageOverrideLog: packet.stageOverrideLog.slice(-20) } : {}),
+    ...(Array.isArray(packet.documentMigrations) ? { documentMigrations: packet.documentMigrations.slice(-10) } : {}),
     ...(packet.a2aNotification !== undefined ? { a2aNotification: packet.a2aNotification } : {}),
     ...(Array.isArray(packet.a2aLog) ? { a2aLog: packet.a2aLog.slice(-20) } : {}),
     ...(Array.isArray(packet.a2aOutbox) ? { a2aOutbox: packet.a2aOutbox.slice(-10) } : {}),
@@ -851,7 +854,7 @@ export function readSprintSnapshot({
       service: "facet-tide-sprint",
       generatedAt: now,
       readOnly: true,
-      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
+      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), documentMigrate: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
       selectedId: null,
       selected: null,
       sprints: [],
@@ -899,7 +902,7 @@ export function readSprintSnapshot({
     service: "facet-tide-sprint",
     generatedAt: now,
     readOnly: true,
-    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
+    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), documentMigrate: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
     selectedId,
     selected,
     sprints,
@@ -1844,6 +1847,73 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           error: err?.code ? String(err.code).toLowerCase() : "sprint_stage_override_failed",
           code: err?.code ?? "SPRINT_STAGE_OVERRIDE_FAILED",
           detail: String(err?.message ?? err).slice(0, 300),
+        });
+      }
+    });
+    app.post("/api/tide/sprint/document-migrate", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "document-migrate is only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const sprintId = String(body.sprintId ?? body.id ?? "").trim();
+      const packetId = String(body.packetId ?? body.packet ?? "").trim();
+      if (!sprintId || !packetId) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "sprintId and packetId are required" });
+        return;
+      }
+      const record = readSprintRecord(sprintId);
+      if (!record) {
+        res.status(404).json({ ok: false, error: "sprint_not_found", code: "SPRINT_NOT_FOUND", detail: "sprint not found: " + sprintId });
+        return;
+      }
+      const packet = (Array.isArray(record.packets) ? record.packets : []).find((p) => p.id === packetId);
+      if (!packet) {
+        res.status(404).json({ ok: false, error: "packet_not_found", code: "PACKET_NOT_FOUND", detail: "packet not found: " + packetId });
+        return;
+      }
+      try {
+        const outcome = migratePacketDocuments({
+          sprint: record,
+          packet,
+          documents: packetEffectiveDocuments(packet, { sprint: record }),
+          worktree: packet.worktree ?? null,
+          toRef: body.to !== undefined && String(body.to).trim() ? String(body.to).trim() : null,
+          docId: body.doc !== undefined && String(body.doc).trim() ? String(body.doc).trim() : null,
+          fill: body.fill === true,
+          write: body.write === true,
+          by: typeof body.by === "string" && body.by.trim() ? body.by : (user.email || "operator"),
+          note: typeof body.note === "string" ? body.note : "",
+        });
+        if (body.write === true && outcome.migrated > 0) saveSprintRecord(record);
+        res.json({
+          ...outcome,
+          effectiveDocuments: packetEffectiveDocuments(packet, { sprint: record }),
+          documentResults: Array.isArray(packet.documentResults) ? packet.documentResults : [],
+          documentMigrations: Array.isArray(packet.documentMigrations) ? packet.documentMigrations.slice(-20) : [],
+        });
+      } catch (err) {
+        const status = {
+          USAGE: 400,
+          PACKET_FROZEN: 409,
+          WORKTREE_MISSING: 409,
+          OBJECTS_REGISTRY_MISSING: 400,
+          DOCUMENT_NOT_FOUND: 404,
+          TARGET_TEMPLATE_DEPRECATED: 400,
+          TEMPLATE_ID_MISMATCH: 400,
+        }[err?.code] ?? 500;
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "sprint_document_migrate_failed",
+          code: err?.code ?? "SPRINT_DOCUMENT_MIGRATE_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
         });
       }
     });

@@ -855,7 +855,7 @@
     const modeHtml = modeEntries.length
       ? modeEntries.map((m) => {
           const ms = m.summary || {};
-          return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(m.mode) + '</span> <span class="muted">Run ' + esc(String(m.runs)) + ' · 文档 ' + esc(String(ms.total ?? 0)) + ' · 已产出 ' + esc(String(ms.present ?? 0)) + ' · 缺必选 ' + esc(String(ms.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(ms.autoDrafted ?? 0)) + ' · 验证通过 ' + esc(String(ms.autoDraftVerifyPassed ?? 0)) + ' · 模板漂移 ' + esc(String(ms.templateDrift ?? 0)) + '</span></div>';
+          return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(m.mode) + '</span> <span class="muted">Run ' + esc(String(m.runs)) + ' · 文档 ' + esc(String(ms.total ?? 0)) + ' · 已产出 ' + esc(String(ms.present ?? 0)) + ' · 缺必选 ' + esc(String(ms.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(ms.autoDrafted ?? 0)) + ' · 验证通过 ' + esc(String(ms.autoDraftVerifyPassed ?? 0)) + ' · 模板漂移 ' + esc(String(ms.templateDrift ?? 0)) + ' · 模板弃用 ' + esc(String(ms.templateDeprecated ?? 0)) + ' · 待处理 ' + esc(String(ms.actionable ?? 0)) + '</span></div>';
         }).join("")
       : '<div class="muted" style="font-size:11px">暂无按模式汇总的文档产出</div>';
     const wsHtml = wsEntries.length
@@ -872,7 +872,10 @@
         const tagBits = [
           d.autoDrafted ? '<span class="tag" style="background:#fef3c7;color:#92400e">自动起草' + (d.verification?.status ? ' · verify ' + esc(String(d.verification.status)) : '') + '</span>' : '',
           d.templateDrift ? '<span class="tag" style="background:#fee2e2;color:#b91c1c">模板漂移 ' + esc(String(d.templateDrift.kind)) + '</span>' : '',
+          d.templateDeprecation ? '<span class="tag" style="background:#fef3c7;color:#92400e">模板弃用' + (d.templateDeprecation.replacedBy ? ' → ' + esc(String(d.templateDeprecation.replacedBy.id) + '@' + String(d.templateDeprecation.replacedBy.version)) : '') + '</span>' : '',
+          d.remediation ? '<span class="tag" style="background:#e0f2fe;color:#075985" title="' + esc(String(d.remediation.reason || '')) + '">建议 ' + esc(String(d.remediation.action)) + '</span>' : '',
           d.object?.status ? '<span class="tag">对象 ' + esc(String(d.object.status)) + '</span>' : '',
+
         ].filter(Boolean).join(' ');
         return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(String(d.status || 'unknown')) + '</span> ' + esc(d.title || d.documentId || '文档') + ' <span class="muted">' + esc(tpl) + ' · ' + esc(String(d.scope || 'packet')) + (d.required ? ' · 必选' : ' · 可选') + '</span> ' + tagBits + (d.path ? '<div class="muted" style="font-size:10.5px;margin-left:4px">' + esc(String(d.path)) + '</div>' : '') + '</div>';
       }).join("");
@@ -880,7 +883,7 @@
       return '<details style="margin-top:5px"><summary style="font-size:11px;cursor:pointer"><code>' + esc(run.runId) + '</code> <span class="tag">' + esc(run.mode || '—') + '</span> <span class="tag">' + esc(run.workstreamName || run.workstreamId || 'standalone') + '</span> <span class="muted">文档 ' + esc(String(rs.total ?? 0)) + ' · 已产出 ' + esc(String(rs.present ?? 0)) + ' · 自动起草 ' + esc(String(rs.autoDrafted ?? 0)) + ' · verify 通过/失败/待定 ' + esc(String(rs.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyPending ?? 0)) + ' · 漂移 ' + esc(String(rs.templateDrift ?? 0)) + '</span></summary>' + docRows + '</details>';
     }).join("");
     el.innerHTML = '<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff">'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong>模式文档产出台账</strong><span class="muted" style="font-size:11px">Workstream ' + esc(String(ledger.count.workstreams ?? 0)) + ' · Run ' + esc(String(ledger.count.runs ?? 0)) + ' · 文档 ' + esc(String(s.total ?? 0)) + ' · 已产出 ' + esc(String(s.present ?? 0)) + ' · 必选缺失 ' + esc(String(s.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(s.autoDrafted ?? 0)) + ' · 验证通过/失败/待定 ' + esc(String(s.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(s.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(s.autoDraftVerifyPending ?? 0)) + ' · 模板漂移 ' + esc(String(s.templateDrift ?? 0)) + '</span></div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong>模式文档产出台账</strong><span class="muted" style="font-size:11px">Workstream ' + esc(String(ledger.count.workstreams ?? 0)) + ' · Run ' + esc(String(ledger.count.runs ?? 0)) + ' · 文档 ' + esc(String(s.total ?? 0)) + ' · 已产出 ' + esc(String(s.present ?? 0)) + ' · 必选缺失 ' + esc(String(s.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(s.autoDrafted ?? 0)) + ' · 验证通过/失败/待定 ' + esc(String(s.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(s.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(s.autoDraftVerifyPending ?? 0)) + ' · 模板漂移 ' + esc(String(s.templateDrift ?? 0)) + ' · 模板弃用 ' + esc(String(s.templateDeprecated ?? 0)) + ' · 待处理 ' + esc(String(s.actionable ?? 0)) + '</span></div>'
       + '<div style="margin-top:5px">' + modeHtml + '</div>'
       + (wsHtml ? '<div style="margin-top:6px">' + wsHtml + '</div>' : '')
       + (runHtml ? '<div style="margin-top:6px">' + runHtml + '</div>' : '<div class="muted" style="font-size:11px;margin-top:5px">暂无带文档结果的 Run</div>')
@@ -2057,6 +2060,15 @@
         return '<li>' + mark + ' ' + esc((d.required ? "[必选] " : "[可选] ") + (d.title || d.id) + " (" + d.id + formatTag + ")") + ' <span class="muted">' + esc(d.status || "pending") + '</span>' + autoTag + (d.path ? '<div class="mono" style="font-size:11px;margin-top:2px">' + esc(d.path + (d.format === "object" ? "/instance.json" : "")) + '</div>' : "") + (d.detail ? '<div class="muted" style="margin-top:2px">' + esc(d.detail) + '</div>' : "") + '</li>';
       }).join("");
       sections.push('<div class="d-section"><h3>文档产出（已产出 ' + docList.filter((d) => d.status === "present").length + '/' + docList.filter((d) => d.required && d.status !== "not_applicable").length + ' 必选' + (autoFilledIds.size ? ' · 自动起草 ' + autoFilledIds.size : '') + '）</h3><ul class="d-list">' + docRows + '</ul></div>');
+    }
+    if (Array.isArray(p.documentMigrations) && p.documentMigrations.length) {
+      const migRows = p.documentMigrations.slice().reverse().map((entry) => {
+        const at = entry?.at ? fmtFullTime(Date.parse(entry.at)) : "—";
+        const fromRef = entry?.from?.id ? entry.from.id + "@" + entry.from.version : "?";
+        const toRef = entry?.to?.id ? entry.to.id + "@" + entry.to.version : "?";
+        return '<li>' + esc((entry?.docId || "—") + " · " + fromRef + " → " + toRef + " · 结果 " + (entry?.resultStatus || "—") + " · by " + (entry?.by || "—") + " · " + at + (entry?.note ? " — " + entry.note : "")) + '</li>';
+      }).join("");
+      sections.push('<div class="d-section"><h3>文档模板迁移记录（' + p.documentMigrations.length + '）</h3><ul class="d-list">' + migRows + '</ul></div>');
     }
     if (Array.isArray(p.gateApprovalLog) && p.gateApprovalLog.length) {
       const logRows = p.gateApprovalLog.slice().reverse().map((entry) => {

@@ -104,6 +104,8 @@ test("document ledger aggregates runtime results by mode, workstream, run and te
     assert.equal(ledger.summary.autoDrafted, 1);
     assert.equal(ledger.summary.autoDraftVerifyFailed, 1);
     assert.equal(ledger.summary.templateDrift, 1);
+    assert.equal(ledger.summary.templateDeprecated, 0);
+    assert.equal(ledger.summary.actionable, 2);
     assert.equal(ledger.byMode.hybrid.runs, 1);
     assert.equal(ledger.byMode.hybrid.summary.total, 3);
     assert.equal(ledger.byWorkstream["ws-ledger"].workstreamName, "台账工作流");
@@ -112,6 +114,9 @@ test("document ledger aggregates runtime results by mode, workstream, run and te
     assert.equal(ledger.byTemplate["doc-change-summary@1.0.0"].summary.autoDraftVerifyFailed, 1);
     const drifted = ledger.runs[0].documents.find((d) => d.documentId === "discovery-brief");
     assert.equal(drifted.templateDrift.kind, "instance_pin_mismatch");
+    assert.equal(drifted.remediation.action, "migrate_instance");
+    const missingDoc = ledger.runs[0].documents.find((d) => d.documentId === "test-plan");
+    assert.equal(missingDoc.remediation.action, "produce_document");
     const drafted = ledger.runs[0].documents.find((d) => d.documentId === "change-summary");
     assert.equal(drafted.autoDrafted, true);
     assert.equal(drafted.verification.status, "failed");
@@ -164,6 +169,63 @@ test("document ledger aggregates runtime results by mode, workstream, run and te
       if (prevSprintDir === undefined) delete process.env.FACET_SPRINT_DIR; else process.env.FACET_SPRINT_DIR = prevSprintDir;
       if (prevDispatchDir === undefined) delete process.env.FACET_DISPATCH_DIR; else process.env.FACET_DISPATCH_DIR = prevDispatchDir;
     }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("document ledger exposes deprecated template replacements and upgrade remediation", () => {
+  const tmp = tmpDir(TMP_PREFIX);
+  try {
+    const repo = path.join(tmp, "repo");
+    const sprintDir = path.join(tmp, "sprint");
+    const dispatchDir = path.join(tmp, "dispatch");
+    fs.mkdirSync(path.join(repo, "objects", "registry"), { recursive: true });
+    fs.mkdirSync(sprintDir, { recursive: true });
+    fs.mkdirSync(dispatchDir, { recursive: true });
+    const pin = "sha256:" + "c".repeat(64);
+    fs.writeFileSync(path.join(repo, "objects", "registry", "index.json"), JSON.stringify({
+      schema: "object-template-registry/1",
+      templates: {
+        "doc-old": {
+          "1.0.0": { digest: pin, status: "deprecated", replacedBy: { id: "doc-old", version: "1.1.0", digest: "sha256:" + "d".repeat(64) } },
+          "1.1.0": { digest: "sha256:" + "d".repeat(64), status: "active" },
+        },
+      },
+    }, null, 2));
+    fs.writeFileSync(path.join(sprintDir, "sprint-deprecated.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "sprint-deprecated",
+      mode: "tdd",
+      status: "completed",
+      repoRoot: repo,
+      createdAt: 1,
+      updatedAt: 2,
+      packets: [{
+        id: "pkt-1",
+        status: "landed",
+        documentResults: [{
+          id: "test-plan",
+          title: "测试计划",
+          stage: "implement",
+          scope: "packet",
+          required: true,
+          format: "object",
+          template: { id: "doc-old", version: "1.0.0", digest: pin },
+          status: "present",
+          object: { template: { id: "doc-old", version: "1.0.0", digest: pin } },
+        }],
+      }],
+    }, null, 2));
+    const ledger = buildDocumentLedger({ sprintDir, dispatchDir });
+    assert.equal(ledger.summary.templateDeprecated, 1);
+    assert.equal(ledger.summary.actionable, 1);
+    const doc = ledger.runs[0].documents[0];
+    assert.equal(doc.templateDrift, null);
+    assert.equal(doc.templateDeprecation.kind, "template_deprecated");
+    assert.deepEqual(doc.templateDeprecation.replacedBy, { id: "doc-old", version: "1.1.0" });
+    assert.equal(doc.remediation.action, "upgrade_template");
+    assert.deepEqual(doc.remediation.target, { id: "doc-old", version: "1.1.0" });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

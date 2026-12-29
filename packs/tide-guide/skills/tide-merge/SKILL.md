@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.57.0"
+  version: "1.58.0"
 ---
 
 # gate pass 之后：收尾合并（tide-merge）

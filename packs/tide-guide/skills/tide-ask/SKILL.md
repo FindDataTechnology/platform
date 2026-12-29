@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.57.0"
+  version: "1.58.0"
 ---
 
 # 追问一个 worker（tide-ask）

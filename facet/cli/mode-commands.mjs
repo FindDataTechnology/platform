@@ -7,6 +7,7 @@ import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir,
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
 import { compareDevModeExplanations, explainDevMode } from "../../lib/development-mode-explain.js";
 import { resolveTemplate, publishTemplate } from "../../lib/object-templates/store.js";
+import { upgradeModeDocuments } from "../../lib/development-document-upgrade.js";
 import { buildPackInventory, resolveAbilityBinding } from "../../lib/development-bindings.js";
 import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
 import {
@@ -28,7 +29,7 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
@@ -36,6 +37,7 @@ const USAGE = [
   "facet mode explain <id> [--strict] [--repo .] [--dir modes dir]",
   "facet mode compare [id ...] [--ids a,b] [--strict] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--strict-abilities] [--repo .] [--dir modes dir]",
+  "facet mode upgrade-documents [--id fast-sprint] [--to <templateId@version>] [--write] [--repo .] [--dir modes dir]",
   "facet mode recommend [--goal \"...\"] [--strategy balanced|reliability|speed] [--repo .] [--dir modes dir] [--sprint-dir dir] [--no-history]",
   "facet mode export <id> [--out file] [--repo .] [--dir modes dir]",
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
@@ -504,6 +506,18 @@ export async function modeMain(argv = [], deps = {}) {
       const comparison = compareDevModeExplanations(explanations);
       log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, ...comparison }));
       return flags.strict && !comparison.allReady ? 1 : 0;
+    }
+
+    if (cmd === "upgrade-documents") {
+      const result = upgradeModeDocuments({
+        repoRoot,
+        modesDir: dir,
+        modeId: flags.id !== undefined ? String(flags.id).trim() : null,
+        toRef: flags.to !== undefined ? String(flags.to).trim() : null,
+        write: Boolean(flags.write),
+      });
+      log(JSON.stringify(result));
+      return result.ok ? 0 : 1;
     }
 
     if (cmd === "validate") {
