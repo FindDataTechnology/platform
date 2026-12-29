@@ -46,7 +46,7 @@
 ## 生产实证（2026-12-30）
 
 - 生产镜像：`facet-a8eb3d0`（公开快照 `a8eb3d0`，对应 `gitee/main 8e87e81954`）；CCR digest `sha256:80fe135686968a96f3e3db57f33f59faf6b49094db7ac717a1016e286707a95c`；回滚 `facet-ff2b2d3`。
-- 部署方式：GitOps `fd-infra-deploy` 提交 `7f1aec9e`（facet 滚 tag + `domains-catalog` legacy 投影 + 新增 `ability-catalog` ConfigMap + facet 挂载/`ABILITY_CATALOG_FILE`）；`all-services-prod` 同步完成，`deploy/facet` 1/1 Running。
+- 部署方式：GitOps 部署仓库提交 `7f1aec9e`（facet 滚 tag + `domains-catalog` legacy 投影 + 新增 `ability-catalog` ConfigMap + facet 挂载/`ABILITY_CATALOG_FILE`）；`all-services-prod` 同步完成，`deploy/facet` 1/1 Running。
 - `/api/health` → `{"ok":true,"service":"facet","webAsset":"assets/index-D_4G3akw.js"}`（薄 SPA 已换新资产）。
 - `/domains.json` → `domains=17`、`abilityCatalog=57`、`domainBindings=57`、inline legacy abilities=57（companion 合并成功；platform 侧 `/domains.json` 仍保留 inline 57）。
 - `/api/ability-catalog` → `schema_version=2`；summary：`domains=17, packs=22, packs_ready=22, abilities=57, bindings=57, skills=164, toolkits=16, unassigned_skills=0, unassigned_toolkits=1, issues=0`；`refs={packs:23, abilities:57, skills:188, toolkits:23}`。
