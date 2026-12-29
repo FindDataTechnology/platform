@@ -18,7 +18,7 @@
 - [x] 2.6 `node scripts/check-product-blueprint.mjs --strict product-blueprints/bench-observation.yaml` → `OK — 5 story(ies), version 3` / `✔ strict 通过`（exit 0）
 - [x] 2.7 `openspec validate bench-observation-fact-snapshot-evidence --strict` → `Change 'bench-observation-fact-snapshot-evidence' is valid`（exit 0）
 - [x] 2.8 `node scripts/openspec-ensure-purpose.mjs --root . --change bench-observation-fact-snapshot-evidence` → 已具备 Purpose（exit 0）
-- [x] 2.9 只读源码审计（本机上游检出 `/Users/chengsishi/finddata/zhiyantai-internal-obs-p0-wt`，未修改）：`src/bench/obs/` 写语句只落 `obs_catalog_releases` / `obs_fact_events` / `obs_metric_snapshots` / `obs_ingest_checkpoints` / `obs_collector_health` / `obs_retention_policies` / `obs_deletion_audit`，`collectors/` 0 条写语句（仅 SELECT 源表 `task_events` / `session_budget`），全目录 `knowledge_units` 引用 0 处
+- [x] 2.9 只读源码审计（上游 obs 检出 `zhiyantai-internal-obs-p0-wt`，未修改）：`src/bench/obs/` 写语句只落 `obs_catalog_releases` / `obs_fact_events` / `obs_metric_snapshots` / `obs_ingest_checkpoints` / `obs_collector_health` / `obs_retention_policies` / `obs_deletion_audit`，`collectors/` 0 条写语句（仅 SELECT 源表 `task_events` / `session_budget`），全目录 `knowledge_units` 引用 0 处
 - [x] 2.10 `node --input-type=module -e 'import { scanRepoGaps } from "./lib/goal-loop-scanner.js"; ... blueprint:"bench-observation", scanChanges:false, limit:0'` → `us-bench-obs-unified-fact-snapshot` 不再列为 story gap（剩余 3 条为本 blueprint 其他故事）
 - [x] 2.11 `node scripts/check-product-blueprint.mjs changes --strict` → exit 1，`✘ 11 处违反` 与改动前基线一致（含 `add-bench-observation` 跨仓不可读的 RELATION_CHANGE_UNKNOWN，为基线既有），无一条由本 change 新增
 - [x] 2.12 `git diff --check` 通过；变更摘要对象实例经 `validateObjectDocument` 校验有效
