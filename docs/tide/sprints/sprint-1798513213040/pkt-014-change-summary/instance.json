@@ -1,0 +1,171 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 service-desk 故事 us-sd-seamless-handoff 的证据载体 change service-desk-seamless-handoff-evidence：新增 A1/A2 可复跑场景探针（真实临时 SQLite + 真实 express 路由 + 回环 HTTP）并双侧登记到蓝图 links.changes（version 3→4，status 保持 ready），顺带补齐 requestHandoff assigned 分支的顶层 ticketId 契约；两条场景探针、既有 39 条单测、验收声明、openspec strict、蓝图 strict 全部通过。",
+    "changes": [
+      {
+        "area": "scripts/test-service-desk-seamless-handoff.mjs",
+        "description": "新增参数化场景探针（--story us-sd-seamless-handoff --scenario A1|A2 或 --all，无参 exit 0，带 lane-skip 注释）。A1：空会话 409 thread_empty；客户与 agent 两轮真实往返（4 条历史）→ 客服 presence 心跳 → 转人工返回 200 mode=assigned / agentRef / ticketId=sd_* / historyCount=4 / ownerKind=human → 客服台 GET ?all=1 逐条比对转接前历史 + handoff_assigned 记录 → 人工回复落到同一 thread 且 AI 回合数不增 → 客户侧看到同一历史与人工回复 → 重复转人工幂等 → 关停后重开同 SQLite 文件记录仍在。A2：无在线客服时转人工返回 202 mode=waiting / ticketId=sd_* / ownerKind=unassigned / ownerRef=null / agentRef=null，会话保留 4 条历史并追加 handoff_waiting 如实告知（无客服在线 + 异步工单 + ticketId，无 handoff_assigned 假通知），收件箱为 waiting 且未指派，等待期追问不触发 AI 且不假人手，超过 AGENT_ONLINE_WINDOW_MS 的过期心跳走 waiting，客服上线认领转 assigned 并保留完整历史，重开 SQLite 文件仍有 handoff_waiting/handoff_claimed 记录。"
+      },
+      {
+        "area": "facet/task-threads.js · facet/task-threads.test.mjs · facet/task-thread-routes.test.mjs",
+        "description": "探针暴露 requestHandoff 的 assigned 分支缺少顶层 ticketId（waiting 与 duplicate 分支都有，仅 handoff.ticketId 可用）；在 assigned 返回对象补 ticketId: handoff.ticketId，并在 store 单测与路由单测各加一条断言钉住该契约，不改任何既有语义，路由与界面零改动。"
+      },
+      {
+        "area": "openspec/changes/service-desk-seamless-handoff-evidence/",
+        "description": "新增故事证据载体 change：.openspec.yaml、proposal.md（frontmatter stories=[us-sd-seamless-handoff] + ## Stories，说明现有实现已落地、缺口是载体 change 与可执行判据）、acceptance.yaml（A1/A2 两条 command-succeeds 场景声明指向新探针）、tasks.md（10/10 完成）、tasks.yaml（review_verify: combined）、specs/service-desk-seamless-handoff-evidence/spec.md（两条 Requirement + A1/A2 Scenario，已按 openspec strict 精简 Requirement 长度）。"
+      },
+      {
+        "area": "product-blueprints/service-desk.yaml",
+        "description": "us-sd-seamless-handoff 双侧登记 links.changes=[service-desk-seamless-handoff-evidence]；蓝图 version 3→4 并在 history 追加本次修订说明；故事 status 保持 ready，故事正文与 A1/A2 验收场景未改动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-014-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（全部指向真实存在的相对路径），version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-service-desk-seamless-handoff.mjs --story us-sd-seamless-handoff --scenario A1",
+        "result": "exit 0：pass us-sd-seamless-handoff.A1: sd_1 转人工 assigned→agent@servicedesk，4 条多轮历史原样移交，人工续聊 AI 不再插话（重开 SQLite 仍在）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-service-desk-seamless-handoff.mjs --story us-sd-seamless-handoff --scenario A2",
+        "result": "exit 0：pass us-sd-seamless-handoff.A2: sd_1 无客服在线→waiting 异步工单（owner=unassigned，明确告知等待），过期心跳不假接手，上线认领后 assigned（重开 SQLite 仍在）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-service-desk-seamless-handoff.mjs --all",
+        "result": "exit 0：pass us-sd-seamless-handoff.A1 与 pass us-sd-seamless-handoff.A2 两条均通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/task-threads.test.mjs facet/task-thread-routes.test.mjs",
+        "result": "exit 0：tests 39 / pass 39 / fail 0 / skipped 0（含本次新增的 assigned ticketId 断言，约 6.5s）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs service-desk-seamless-handoff-evidence",
+        "result": "exit 0：service-desk-seamless-handoff-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate service-desk-seamless-handoff-evidence --strict",
+        "result": "exit 0：Change 'service-desk-seamless-handoff-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs product-blueprints/service-desk.yaml --strict",
+        "result": "exit 0：product-blueprints/service-desk.yaml: OK — 2 story(ies), version 4；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：11 处违反全部为既有/并行 change 与其他仓（agent-rbac-lex-enforce-evidence、gov-politics-regime-timeseries-evidence、facet-bench-observation-readface、zhiyantai-internal 等），全量输出 grep service-desk/us-sd-seamless/us-sd-ticket 无命中，本包无违规项",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：offender = ops-incident-20261228-0052-node-cheap-6-6443 (1/1)、service-desk-seamless-handoff-evidence (10/10)、wanxing-listing-review-evidence (14/14)；前两项之外的 ops-incident 与 wanxing 为基线既有全勾未归档 change，本 change 已全勾但按流程留待后续收尾归档包执行 openspec archive",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-1798513213040/pkt-014-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present（对象实例有效，doc-change-summary@1.0.0 · review），errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-sd-seamless-handoff 的 status 仍为 ready（未手改 verified）；本 change 目前是活跃 change，按流程由后续收尾归档包执行 openspec archive service-desk-seamless-handoff-evidence --yes 把 delta 规格并入 openspec/specs/，再由 Tide gate/verdict 按 acceptance.yaml 与实测证据结算 verdict。",
+      "归档前 node --test scripts/test-openspec-archive-hygiene.mjs 会把本 change（10/10 全勾未归档）列为 complete-but-open offender；基线原本已有 ops-incident-20261228-0052-node-cheap-6-6443 与 wanxing-listing-review-evidence 两个 offender，本包未顺手归档以免越出工作包边界。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍因既有/并行 change 与其他仓关系报 11 处违反，与本包 service-desk 无关（grep 无 service-desk 命中），单蓝图 strict 已通过。",
+      "本次对运行时代码的唯一改动是 facet/task-threads.js requestHandoff assigned 分支补顶层 ticketId 字段（向后兼容的加法）与两处单测断言；未改转人工主流程、路由或界面。探针使用临时 SQLite 夹具 + 回环 HTTP，不连线上 PG，不代表线上实例实测。",
+      "本工作树基线无 node_modules，按同批工作树惯例建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 以运行测试与校验（不入库、不进入 diff）。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，本包未触碰。"
+    ],
+    "followUps": [
+      "后续收尾包执行 openspec archive service-desk-seamless-handoff-evidence --yes，把 specs/service-desk-seamless-handoff-evidence/spec.md 并入主规格并迁入 archive/；随后由 Tide gate/verdict 对 us-sd-seamless-handoff 结算 verified。",
+      "若后续修改 facet/task-threads.js 的 requestHandoff/resolveHandoff/returnHandoff、在线心跳或线程路由，重跑 node scripts/test-service-desk-seamless-handoff.mjs --all 与 node --test facet/task-threads.test.mjs facet/task-thread-routes.test.mjs。",
+      "如需观察故事缺口收敛，用 node scripts/tide-blueprint.mjs list --product service-desk（需可用的 ledger 读数或 --gates 夹具）确认 us-sd-seamless-handoff 已挂 service-desk-seamless-handoff-evidence。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "handoff-probe-script",
+      "path": "../../../../../scripts/test-service-desk-seamless-handoff.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/service-desk-seamless-handoff-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/service-desk-seamless-handoff-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/service-desk-seamless-handoff-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/service-desk-seamless-handoff-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/service-desk-seamless-handoff-evidence/specs/service-desk-seamless-handoff-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-service-desk",
+      "path": "../../../../../product-blueprints/service-desk.yaml"
+    },
+    {
+      "id": "thread-store",
+      "path": "../../../../../facet/task-threads.js"
+    },
+    {
+      "id": "thread-store-test",
+      "path": "../../../../../facet/task-threads.test.mjs"
+    },
+    {
+      "id": "thread-routes-test",
+      "path": "../../../../../facet/task-thread-routes.test.mjs"
+    },
+    {
+      "id": "thread-routes",
+      "path": "../../../../../facet/task-thread-routes.js"
+    },
+    {
+      "id": "thread-inbox-ui",
+      "path": "../../../../../facet/web/src/ThreadInbox.tsx"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-014 补全故事 us-sd-seamless-handoff：新增 evidence 载体 change service-desk-seamless-handoff-evidence（A1/A2 可复跑场景探针 + 蓝图 links.changes 双侧登记，version 3→4），并补齐 requestHandoff assigned 分支顶层 ticketId；A1/A2 探针、39 条单测、acceptance decl、openspec strict 与蓝图 strict 全绿"
+    }
+  ]
+}

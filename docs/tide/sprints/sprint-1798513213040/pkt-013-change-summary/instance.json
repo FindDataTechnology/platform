@@ -1,0 +1,132 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-013-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 ops 故事 us-alert-reaches-human（任何告警最终能触达人）补齐缺失的故事证据载体：新增 openspec change ops-alert-reaches-human-evidence，以 acceptance.yaml 的 command-succeeds 声明把 A1/A2 绑定到 scripts/test-ops-stories.mjs 的两条既有可复跑探针，并在 product-blueprints/ops.yaml 做双侧登记（version 18→19 + history v19，links.changes 挂本 change，故事正文/验收/status=ready 不变）。已落地的告警→账本桥与 Mattermost 退役实现不改；两条场景探针均 pass、相关单测 33/33 通过、openspec validate 与蓝图 strict 校验通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-alert-reaches-human-evidence/acceptance.yaml",
+        "description": "新增故事场景证据声明：us-alert-reaches-human.A1 / A2 均以 kind=command-succeeds、expect=pass 指向 node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A1 / A2（复用既有可复跑探针，不新增假判据）。"
+      },
+      {
+        "area": "openspec/changes/ops-alert-reaches-human-evidence/proposal.md、.openspec.yaml、tasks.md",
+        "description": "新增证据载体 change 的提案与任务：frontmatter lane=fix、stories=[us-alert-reaches-human] 并带人可读 ## Stories 段；说明缺口为蓝图故事无 links.changes、无 change/acceptance.yaml 载体（2026-12-18 ops-story-evidence 归档时把当时仍判红的告警场景排除），以及本包只补载体不改已落地实现、不把故事标 verified 的边界。"
+      },
+      {
+        "area": "openspec/changes/ops-alert-reaches-human-evidence/specs/ops-alert-reaches-human-evidence/spec.md",
+        "description": "新增规格增量（## ADDED Requirements，3 条 Requirement + 3 个 Scenario）：锁住 A1（四条平台告警规则 synthetic 注入 → 账本先落 form=alert / to=topic:ops.alerts → /comm 读 API 可读 → 投递仅 inbox/email/webhook 且无 mattermost）、A2（native-delivery-retirement.test.js 5/5 通过、内置通道仅 websocket/sse/inbox/email/webhook、mattermost 退役、监控告警通道不含 mattermost）与蓝图双侧登记判据。"
+      },
+      {
+        "area": "product-blueprints/ops.yaml",
+        "description": "在 us-alert-reaches-human 故事上登记 links.changes: [ops-alert-reaches-human-evidence]，蓝图 version 18→19、updated 置 2026-12-29 并追加 history v19 说明；故事正文、Given/When/Then 与 status: ready 未改（不伪造完成）。"
+      },
+      {
+        "area": "已落地实现与既有测试（仅核对复跑，未修改）",
+        "description": "lib/notify-ledger-bridge.js、lib/monitoring-adapter.js、lib/notification-channels/index.js、lib/notification-router.js、lib/alert-reaches-human.test.mjs、lib/native-delivery-retirement.test.js、scripts/test-ops-stories.mjs 均已在基线由前序 change 落地（add-facet-comm-center / retire-mattermost-native-delivery 与既有 pkt 包）；本包复跑确认全绿，未改代码。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A1",
+        "result": "pass us-alert-reaches-human.A1: 告警先写交流账本（topic:ops.alerts），随后 fanout 到 inbox/email/webhook，交流中心 /comm 可读且无 mattermost（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A2",
+        "result": "pass us-alert-reaches-human.A2: 5 个内置通道（websocket/sse/inbox/email/webhook），无 mattermost 专用路径（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/alert-reaches-human.test.mjs lib/native-delivery-retirement.test.js lib/notify-ledger-bridge.test.mjs lib/monitoring-adapter.test.js lib/notification-router.test.js lib/notification-channels/index.test.js",
+        "result": "# tests 33 / # pass 33 / # fail 0 / # skipped 0（含 A1 synthetic 告警真跑临时 SQLite 账本 + 真实通知收件箱 + 真实 express HTTP 读 /api/agent-messages；A2 native-delivery-retirement 5/5）exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ops-alert-reaches-human-evidence",
+        "result": "ops-alert-reaches-human-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ops.yaml",
+        "result": "product-blueprints/ops.yaml: OK — 14 story(ies), version 19；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ops-alert-reaches-human-evidence --strict",
+        "result": "Change 'ops-alert-reaches-human-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍红（11 处基线遗留：facet-bench-observation-readface 场景声明缺失、zhiyantai-internal 跨仓未检出等），逐条 grep 不含 ops-alert-reaches-human-evidence / us-alert-reaches-human，本包未引入新违例（exit 1）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "工作树未安装 node_modules 时脚本探针 spawn 的 lib/alert-reaches-human.test.mjs 会因缺少 express 报 ERR_MODULE_NOT_FOUND；本包为本地测试临时把主仓 node_modules 软链到工作树（node_modules 已被 git 忽略，不在 diff 内），CI/集成环境按常规装依赖即可。",
+      "全仓 check-product-blueprint changes --strict 仍有 11 处与本事无关的基线违例，未处理。",
+      "product-blueprints/ops.yaml 在本包内被修改（仅 links.changes + version/history）；若并行包也编辑 ops.yaml，集成时需按串行集成流程处理冲突。"
+    ],
+    "followUps": [
+      "归档时执行 openspec archive ops-alert-reaches-human-evidence --yes，把 spec 增量合并进 openspec/specs/ops-alert-reaches-human-evidence/spec.md。",
+      "由 Tide 集成门禁按本 change 的 acceptance.yaml 探针结果结算 us-alert-reaches-human 是否升为 verified（本包不手改故事 status）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ops-alert-reaches-human-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/ops-alert-reaches-human-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/ops-alert-reaches-human-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/ops-alert-reaches-human-evidence/specs/ops-alert-reaches-human-evidence/spec.md"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/ops.yaml"
+    },
+    {
+      "id": "alert-reaches-human-test",
+      "path": "../../../../../lib/alert-reaches-human.test.mjs"
+    },
+    {
+      "id": "native-delivery-retirement-test",
+      "path": "../../../../../lib/native-delivery-retirement.test.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 blocks、refs 与 changelog：登记 ops-alert-reaches-human-evidence 证据载体与 A1/A2 验证记录，status 置 review"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# service-desk us-sd-seamless-handoff 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-sd-seamless-handoff
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-service-desk-seamless-handoff.mjs --story us-sd-seamless-handoff --scenario A1
+    expect: "pass"
+  - story: us-sd-seamless-handoff
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-service-desk-seamless-handoff.mjs --story us-sd-seamless-handoff --scenario A2
+    expect: "pass"

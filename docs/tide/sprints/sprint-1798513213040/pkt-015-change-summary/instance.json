@@ -1,0 +1,96 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 team-builder us-tb-build-snapshot-prefetch 构建快照的两处声明缺口：建队/改队快照现会记录模板 fleet 层（及舰队行已落库）的记忆/知库团队授权，且来源 pack manifest 不可用时仍保留成员已落库的知库/记忆/通知/RBAC 声明，不再静默退化为 null；补齐 2 条 A1 回归用例并复跑 A1/A2 单测与路由测试全绿。",
+    "changes": [
+      {
+        "area": "lib/team-build-snapshot.js",
+        "description": "新增 mergeTeamDeclaration 并调整 buildTeamBuildSnapshot：团队级 declarations.memory / declarations.knowledge 不再只读 manifest 顶层字段，而是合并 pack 级配置、解析后的模板 fleet.memory / fleet.knowledge（grants 授权）以及 fleet 行上的 memoryGrants / knowledgeGrants；manifest 缺失时优先保留舰队行授权再回退上一份快照。成员级 declarations.knowledge 增加 member.knowledge 兜底（与 memory/notification/rbac 一致），来源 manifest 不可用时仍保留已落库声明。"
+      },
+      {
+        "area": "test/team-build-snapshot.test.mjs",
+        "description": "新增 2 条 A1 回归用例：其一以带 fleet.memory.grants / fleet.knowledge.grants 与逐岗 memory/knowledge/notification 声明的 manifest 走真实 provisionFleetFromTemplate，断言快照团队级 grants 与成员声明齐全且 validateTeamBuildSnapshot 通过；其二直接调用 buildTeamBuildSnapshot（manifest=null），断言舰队行与成员已落库的知库/记忆/通知/RBAC 声明仍被保留且校验通过。修复前两条用例均红（grants 为 null / knowledge 为 null），修复后转绿。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-015-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化对象实例：写入 summary、changes、verification、risks、followUps 与 refs（指向实现、测试与蓝图），version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/team-build-snapshot.test.mjs test/team-build-snapshot-routes.test.mjs",
+        "result": "exit 0：tests 7 / pass 7 / fail 0；包含既有 A1（建队/改队快照、pack/bench version+digest）、A2（缺字段与外部未声明服务点名、内部组件负例对照）以及新增 A1 团队 grants 与 manifest 缺失兜底用例",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-member-memory-choice.test.mjs test/team-member-notify-choice.test.mjs test/team-rbac-build.test.mjs test/fleet-from-template-story.test.mjs",
+        "result": "exit 0：tests 14 / pass 14 / fail 0（相邻建队能力回归全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/team-build-snapshot.js test/team-build-snapshot.test.mjs",
+        "result": "exit 0：Checked 2 files，No fixes applied",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记问题）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "快照团队级 declarations.memory / knowledge 在 pack 级配置与 fleet 授权同名键冲突时按 manifest → 模板 → 舰队行的顺序后者覆盖前者；当前实际形状下 pack 级为 store/read/write、fleet 级为 grants，键不重叠。",
+      "成员声明在来源 manifest 与舰队行字段同时缺失时仍写显式 null（不伪造），此时校验只查键存在；如需强制成员声明非空需另有业务口径。",
+      "仅在本地以主仓 node_modules 软链方式运行测试（工作树自身未安装依赖），未改 package.json 或锁文件。"
+    ],
+    "followUps": [
+      "由 Tide 集成验证后结算 us-tb-build-snapshot-prefetch 的 story 状态与 A1/A2 证据 verdict（不要手改蓝图 status）。",
+      "若后续建队新增团队级声明维度（例如团队级通知默认），需同步加入 SNAPSHOT_DECLARATION_KEYS、buildTeamBuildSnapshot 与 validateTeamBuildSnapshot。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "team-build-snapshot-lib",
+      "path": "../../../../../lib/team-build-snapshot.js"
+    },
+    {
+      "id": "team-build-snapshot-server",
+      "path": "../../../../../server/team-build-snapshot.js"
+    },
+    {
+      "id": "team-build-snapshot-test",
+      "path": "../../../../../test/team-build-snapshot.test.mjs"
+    },
+    {
+      "id": "team-build-snapshot-routes-test",
+      "path": "../../../../../test/team-build-snapshot-routes.test.mjs"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-015 补全 us-tb-build-snapshot-prefetch：构建快照记录团队级 memory/knowledge grants 与 manifest 缺失时的成员已落库声明，新增 2 条 A1 回归用例，快照单测与路由测试 7/7 通过"
+    }
+  ]
+}
