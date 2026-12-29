@@ -1,0 +1,14 @@
+# us-ability-training-lineage 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：v24 真实导出落盘产物 + 本仓 lib/ability-store.test.js 临时 sqlite 单测；
+# 不写库、不改上游仓、不写导出根目录。
+scenarios:
+  - story: us-ability-training-lineage
+    scenario: acc-ability-training-lineage-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-lineage --scenario acc-ability-training-lineage-1
+    expect: "pass"
+  - story: us-ability-training-lineage
+    scenario: acc-ability-training-lineage-2
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-lineage --scenario acc-ability-training-lineage-2
+    expect: "pass"

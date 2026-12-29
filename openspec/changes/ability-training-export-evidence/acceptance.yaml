@@ -1,0 +1,14 @@
+# us-ability-training-export 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：上游 CLI 重新导出/合并/diff 均写临时目录；篡改与合成回归 fixture 仅用于负向校验；
+# 不写库、不改上游仓、不写 obs-training-exports 根目录。
+scenarios:
+  - story: us-ability-training-export
+    scenario: acc-ability-training-export-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-export --scenario acc-ability-training-export-1
+    expect: "pass"
+  - story: us-ability-training-export
+    scenario: acc-ability-training-export-2
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-export --scenario acc-ability-training-export-2
+    expect: "pass"

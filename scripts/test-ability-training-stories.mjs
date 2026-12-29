@@ -1,0 +1,964 @@
+#!/usr/bin/env node
+// lane-skip: parameterized probe — requires --story/--scenario + local sibling checkouts/artifacts（无参被单元分片收集不算失败）
+// ability-training 故事场景判据（只读真实证据 + 临时目录反证）：
+//   · us-ability-training-lineage（acc-ability-training-lineage-1/2）
+//   · us-ability-training-export（acc-ability-training-export-1/2）
+//   · us-ability-training-readiness（acc-ability-training-readiness-1/2）
+//   · us-ability-training-agentic-projection（acc-ability-training-agentic-1/2）
+//
+// 证据路径（只读，不写库、不改上游仓、不写 obs-training-exports 根目录）：
+//   · 已落盘训练导出/包：../obs-training-exports/2026-12-29-ability-v18|v19|v19-prompt|v19-package|v24-ready|v24-ready-package；
+//   · 上游只读 CLI：../zhiyantai-internal-ability-obs-20261229/scripts/bench_obs.py（validate/export/merge/diff/assess/package/index）；
+//   · 本仓 lib/ability-store.test.js（append-only 谱系幂等单测，临时 sqlite）。
+// 所有重新导出/打包/合并/diff/索引报告均写临时目录（os.tmpdir），结束后清理；可用环境变量覆盖路径：
+//   ABILITY_TRAINING_UPSTREAM_REPO / ABILITY_TRAINING_EXPORTS_DIR / ABILITY_TRAINING_PYTHON。
+//
+// 退出码：0=pass｜1=fail（具名）｜2=用法错误或依赖不可达（fail-closed）。
+
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const arg = (n) => {
+  const i = process.argv.indexOf(`--${n}`);
+  return i >= 0 ? process.argv[i + 1] : null;
+};
+const story = arg("story");
+const scenario = arg("scenario");
+if (!story || !scenario) {
+  console.error("usage: node scripts/test-ability-training-stories.mjs --story <id> --scenario <id>");
+  process.exit(0);
+}
+
+const fail = (msg) => {
+  console.error(`fail ${story}.${scenario}: ${msg}`);
+  process.exit(1);
+};
+
+class DependencyGap extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "DependencyGap";
+  }
+}
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function findSibling(envName, candidates) {
+  const fromEnv = envName ? process.env[envName] : null;
+  if (fromEnv) return path.resolve(fromEnv);
+  const bases = [path.dirname(repoRoot), path.dirname(path.dirname(repoRoot)), repoRoot];
+  for (const base of bases) {
+    for (const candidate of candidates) {
+      const found = path.resolve(base, candidate);
+      if (existsSync(found)) return found;
+    }
+  }
+  return null;
+}
+
+const upstreamRepo = findSibling("ABILITY_TRAINING_UPSTREAM_REPO", [
+  "zhiyantai-internal-ability-obs-20261229",
+  "zhiyantai-internal",
+]);
+const exportsDir = findSibling("ABILITY_TRAINING_EXPORTS_DIR", ["obs-training-exports"]);
+const python =
+  process.env.ABILITY_TRAINING_PYTHON ||
+  findSibling(null, ["law-bench-internal/.venv/bin/python"]) ||
+  "python3";
+
+function requireDependency(label, value) {
+  if (!value || !existsSync(value)) {
+    throw new DependencyGap(`缺少依赖 ${label}（可用环境变量显式指定）`);
+  }
+  return value;
+}
+
+function requireArtifact(name) {
+  const value = path.join(exportsDir, name);
+  if (!existsSync(value)) throw new DependencyGap(`缺少证据产物 ${name}（应位于导出版本根目录）`);
+  return value;
+}
+
+const V18 = () => requireArtifact("2026-12-29-ability-v18");
+const V19 = () => requireArtifact("2026-12-29-ability-v19");
+const V19_PROMPT = () => requireArtifact("2026-12-29-ability-v19-prompt");
+const V19_PKG = () => requireArtifact("2026-12-29-ability-v19-package");
+const V24 = () => requireArtifact("2026-12-29-ability-v24-ready");
+const V24_PKG = () => requireArtifact("2026-12-29-ability-v24-ready-package");
+
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const readJsonl = (file) =>
+  readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line));
+const manifestOf = (dir) => readJson(path.join(dir, "manifest.json"));
+
+function runCli(args, timeout = 240000) {
+  const result = spawnSync(python, ["scripts/bench_obs.py", ...args], {
+    cwd: upstreamRepo,
+    encoding: "utf8",
+    maxBuffer: 128 * 1024 * 1024,
+    timeout,
+  });
+  if (result.error) throw new DependencyGap(`无法启动上游 CLI：${result.error.message}`);
+  return result;
+}
+
+function expectCli(args, expectedStatus, label) {
+  const result = runCli(args);
+  if (result.status !== expectedStatus) {
+    fail(
+      `${label} 退出码 ${result.status} ≠ ${expectedStatus}: ${String(result.stderr || result.stdout).slice(0, 500)}`,
+    );
+  }
+  return result;
+}
+
+function cliJson(args, expectedStatus = 0) {
+  const result = expectCli(args, expectedStatus, args[0]);
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    fail(`${args[0]} 输出不是 JSON: ${String(result.stdout).slice(0, 300)}`);
+  }
+}
+
+function withTmp(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), "ability-training-probe-"));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function nodeTest(pattern, label) {
+  if (!existsSync(path.join(repoRoot, "node_modules"))) {
+    throw new DependencyGap("paas-tide node_modules 未安装（lib/ability-store.test.js 需要）");
+  }
+  const result = spawnSync(
+    process.execPath,
+    ["--test", "--test-name-pattern", pattern, "lib/ability-store.test.js"],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 120000 },
+  );
+  if (result.error) throw new DependencyGap(`无法运行 node --test：${result.error.message}`);
+  if (result.status !== 0 || !/pass 1\b/.test(result.stdout)) {
+    fail(`${label} 单测未通过：${String(result.stdout || result.stderr).slice(0, 500)}`);
+  }
+}
+
+function pythonControl(code, label) {
+  const result = spawnSync(python, ["-c", code], {
+    cwd: upstreamRepo,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 60000,
+  });
+  if (result.error) throw new DependencyGap(`无法启动 python：${result.error.message}`);
+  if (result.status !== 0) {
+    fail(`${label} 失败：${String(result.stderr || result.stdout).slice(0, 500)}`);
+  }
+  return result.stdout.trim();
+}
+
+function hasFailedCheck(result, name) {
+  return Array.isArray(result?.failed_checks) && result.failed_checks.includes(name);
+}
+
+const CHECKS = {
+  "us-ability-training-lineage.acc-ability-training-lineage-1": () => {
+    const dir = V24();
+    const manifest = manifestOf(dir);
+    const lineage = readJsonl(path.join(dir, manifest.files.ability_lineage));
+    const snapshots = readJsonl(path.join(dir, manifest.files.ability_snapshots));
+    const rows = readJsonl(path.join(dir, manifest.files.training_rows));
+
+    const relationIds = new Set(lineage.map((edge) => edge.relation_id));
+    if (lineage.length !== 4 || relationIds.size !== 4) {
+      fail(`谱系边应为 4 条且 relation_id 唯一，实际 ${lineage.length}/${relationIds.size}`);
+    }
+    const splits = lineage.filter((edge) => edge.relation === "split");
+    const deprecations = lineage.filter((edge) => edge.relation === "deprecate");
+    const children = new Set(splits.map((edge) => `${edge.to?.ability_id}@${edge.to?.version}`));
+    const expectedChildren = [
+      "commercial-analysis-company@1.0.0",
+      "commercial-analysis-research@1.0.0",
+      "commercial-analysis-store@1.0.0",
+    ];
+    if (
+      splits.length !== 3 ||
+      !expectedChildren.every((child) => children.has(child)) ||
+      splits.some(
+        (edge) =>
+          edge.from?.ability_id !== "commercial-analysis-pilot" ||
+          edge.from?.version !== "0.1.0" ||
+          edge.to?.digest === edge.from?.digest,
+      )
+    ) {
+      fail(`split 边应为 pilot@0.1.0 → company/research/store@1.0.0，实际 ${JSON.stringify([...children])}`);
+    }
+    if (
+      deprecations.length !== 1 ||
+      deprecations[0].from?.ability_id !== "commercial-analysis-pilot" ||
+      deprecations[0].from?.version !== "0.1.0" ||
+      deprecations[0].to !== null
+    ) {
+      fail("缺少 pilot@0.1.0 的 deprecate 边（to 应为 null）");
+    }
+    const pilotSnapshot = snapshots.find(
+      (snap) => snap.ability_id === "commercial-analysis-pilot" && snap.version === "0.1.0",
+    );
+    if (!pilotSnapshot || pilotSnapshot.deprecated !== true) {
+      fail("历史 pilot@0.1.0 快照应不可变保留并标记 deprecated=true");
+    }
+    if (pilotSnapshot.digest !== splits[0].from.digest) {
+      fail("pilot@0.1.0 快照 digest 与谱系边 from.digest 不一致");
+    }
+    const snapshotDigests = new Map(
+      snapshots.map((snap) => [`${snap.ability_id}@${snap.version}`, snap.digest]),
+    );
+    const rowVersions = new Set();
+    for (const row of rows) {
+      const key = `${row.ability?.ability_id}@${row.ability?.version}`;
+      rowVersions.add(key);
+      if (row.ability?.ability_id === "commercial-analysis-pilot") {
+        fail("存在 pilot@0.1.0 训练行；历史上无样本时不应伪造历史行");
+      }
+      if (snapshotDigests.get(key) !== row.ability?.digest) {
+        fail(`训练行 ${row.sample_key} 的 ability digest 与不可变快照不一致（${key}）`);
+      }
+      if (!Array.isArray(row.ability_lineage_families) || row.ability_lineage_families.length === 0) {
+        fail(`训练行 ${row.sample_key} 缺少 ability_lineage_families`);
+      }
+    }
+    if (rows.length !== 9) fail(`v24 training_rows 应为 9，实际 ${rows.length}`);
+
+    nodeTest("ability lineage relations are append-only", "ability-store 谱系幂等");
+    return `4 条谱系边（3 split + 1 deprecate）relation_id 唯一 · pilot@0.1.0 不可变快照保留 deprecated=true、digest=${pilotSnapshot.digest.slice(0, 12)}… · 9 条训练行按不可变 ${[...rowVersions].sort().join("/")} 指向快照 digest、无 pilot 伪造行 · ability-store 单测重复登记返回 unchanged 通过`;
+  },
+
+  "us-ability-training-lineage.acc-ability-training-lineage-2": () => {
+    const dir = V24();
+    const manifest = manifestOf(dir);
+    const spawns = readJsonl(path.join(dir, manifest.files.spawn_executions));
+    const rows = readJsonl(path.join(dir, manifest.files.training_rows));
+    const scopes = manifest.ability_attribution?.scope_counts || {};
+    if (scopes.single_ability_attributable !== 25 || scopes.multi_ability_unattributed !== 1) {
+      fail(`ability_attribution.scope_counts 应为 25 单能力 / 1 多能力，实际 ${JSON.stringify(scopes)}`);
+    }
+    const multi = spawns.filter((spawn) => (spawn.abilities || []).length > 1);
+    if (multi.length !== 1) fail(`应恰好 1 个多能力 spawn，实际 ${multi.length}`);
+    const multiSpawn = multi[0];
+    const attribution = multiSpawn.ability_attribution || {};
+    if (
+      attribution.scope !== "multi_ability_unattributed" ||
+      attribution.attributable !== false ||
+      attribution.primary_ability !== null
+    ) {
+      fail(`多能力 spawn 归因应为 multi_ability_unattributed/不可归属，实际 ${JSON.stringify(attribution)}`);
+    }
+    const multiKeys = multiSpawn.abilities.map((a) => `${a.ability_id}@${a.version}`);
+    if (
+      multiKeys.length !== 2 ||
+      !multiKeys.includes("commercial-analysis-company@1.0.0") ||
+      !multiKeys.includes("commercial-analysis-research@1.0.0")
+    ) {
+      fail(`多能力 spawn 成员不符：${JSON.stringify(multiKeys)}`);
+    }
+    const sampleKeys = new Set(rows.map((row) => row.sample_key));
+    if (sampleKeys.has(multiSpawn.spawn_execution_id)) {
+      fail("多能力 spawn 进入了 training_rows");
+    }
+    for (const row of rows) {
+      if (row.training_sample?.single_ability !== true) {
+        fail(`training row ${row.sample_key} single_ability 非 true`);
+      }
+      if (row.provenance?.spawn_execution_id !== row.sample_key) {
+        fail(`training row ${row.sample_key} provenance 与 sample_key 不一致`);
+      }
+    }
+    const familyKey = "lineage:commercial-analysis-pilot@0.1.0";
+    const familyCount = manifest.ability_summary?.ability_lineage_family_counts?.[familyKey];
+    const family = manifest.ability_summary?.ability_lineage_families?.[familyKey] || {};
+    const uniqueSpawnsForFamily = new Set(
+      spawns
+        .filter((spawn) => (spawn.ability_lineage_families || []).includes(familyKey))
+        .map((spawn) => spawn.spawn_execution_id),
+    ).size;
+    if (familyCount !== uniqueSpawnsForFamily || familyCount !== 21) {
+      fail(`commercial 家族计数应去重为 21，实际 manifest=${familyCount} unique=${uniqueSpawnsForFamily}`);
+    }
+    const versionTotals = manifest.ability_training_quality?.by_ability_version || {};
+    const familyMemberVersionSum = ["commercial-analysis-company@1.0.0", "commercial-analysis-research@1.0.0", "commercial-analysis-store@1.0.0"]
+      .map((key) => versionTotals[key]?.total || 0)
+      .reduce((a, b) => a + b, 0);
+    if (familyMemberVersionSum !== 22 || familyCount >= familyMemberVersionSum) {
+      fail(`family 去重应小于逐版本成员合计（期望 21 < 22，实际 ${familyCount} vs ${familyMemberVersionSum}）`);
+    }
+    if (
+      !Array.isArray(family.members) ||
+      family.members.length !== 4 ||
+      !Array.isArray(family.roots) ||
+      family.roots.join() !== "commercial-analysis-pilot@0.1.0"
+    ) {
+      fail(`commercial 家族 members/roots 不符：${JSON.stringify(family)}`);
+    }
+    const singleTier = manifest.ability_training_quality?.training_samples?.single_ability_tier_counts || {};
+    const tier = manifest.ability_training_quality?.training_samples?.tier_counts || {};
+    const sum = (obj) => Object.values(obj).reduce((a, b) => a + b, 0);
+    if (sum(singleTier) !== 25 || sum(tier) !== 26) {
+      fail(`single_ability 细分应仅 25 条（总 26），实际 single=${sum(singleTier)} total=${sum(tier)}`);
+    }
+    return `多能力 spawn=${multiSpawn.spawn_execution_id.slice(0, 8)}… abilities=company@1.0.0+research@1.0.0 → scope=multi_ability_unattributed/attributable=false，未进 training_rows（9/9 single_ability=true）· family commercial 去重计 21 < 逐版本合计 22（members=4、roots=pilot@0.1.0，仅历史关联）· single_ability 细分 25 / 总 26`;
+  },
+
+  "us-ability-training-export.acc-ability-training-export-1": () => {
+    const exportArgs = (out) => [
+      "export-training",
+      "--from",
+      "2026-12-21",
+      "--to",
+      "2026-12-29",
+      "--include-incomplete",
+      "--split-basis",
+      "prompt",
+      "--split-seed",
+      "ability-v23-2",
+      "--min-rows-per-split",
+      "1",
+      "--transcript-limit",
+      "50",
+      "--evidence-limit",
+      "20",
+      "--generated-at",
+      "2026-12-29T13:30:00Z",
+      "--out",
+      out,
+    ];
+    return withTmp((tmp) => {
+      const dirA = path.join(tmp, "export-a");
+      const dirB = path.join(tmp, "export-b");
+      expectCli(exportArgs(dirA), 0, "export-training A");
+      expectCli(exportArgs(dirB), 0, "export-training B");
+      const manifestA = manifestOf(dirA);
+      const manifestB = manifestOf(dirB);
+      const reference = manifestOf(V24());
+      if (manifestA.dataset_id !== manifestB.dataset_id) {
+        fail(`两次导出 dataset_id 不同：${manifestA.dataset_id} vs ${manifestB.dataset_id}`);
+      }
+      if (manifestA.dataset_id !== reference.dataset_id) {
+        fail(`复算 dataset_id ${manifestA.dataset_id} ≠ 既有 v24 ${reference.dataset_id}`);
+      }
+      if (
+        manifestA.digest?.training_rows_jsonl !== manifestB.digest?.training_rows_jsonl ||
+        manifestA.digest?.training_rows_jsonl !== reference.digest?.training_rows_jsonl
+      ) {
+        fail("两次导出 training_rows_jsonl digest 不一致或未复现 v24 digest");
+      }
+      const rows = readJsonl(path.join(dirA, manifestA.files.training_rows));
+      const splitsByGroup = new Map();
+      for (const row of rows) {
+        const key = row.group_key;
+        if (!key) fail(`训练行 ${row.sample_key} 缺少 group_key`);
+        if (!splitsByGroup.has(key)) splitsByGroup.set(key, new Set());
+        splitsByGroup.get(key).add(row.split);
+      }
+      const leakedGroups = [...splitsByGroup.entries()].filter(([, splits]) => splits.size > 1);
+      if (leakedGroups.length > 0) {
+        fail(`同一 task group 跨 split：${JSON.stringify(leakedGroups.slice(0, 3))}`);
+      }
+      if (rows.length !== 9) fail(`v24 行数应为 9，实际 ${rows.length}`);
+      if (rows.some((row) => row.signals?.tokens !== null)) {
+        fail("存在非 null tokens（缺失观测应保持 null，不估算/不换算积分）");
+      }
+      const observedCost = rows.filter((row) => row.signals?.cost !== null).length;
+      const observedLatency = rows.filter((row) => row.signals?.latency_ms !== null).length;
+      const lengthSummary = manifestA.length_profile?.summary || {};
+      if (
+        observedCost !== 1 ||
+        observedLatency !== 9 ||
+        lengthSummary.rows_with_observed_tokens !== 0 ||
+        lengthSummary.rows_with_observed_cost !== 1 ||
+        lengthSummary.rows_with_observed_latency_ms !== 9
+      ) {
+        fail(
+          `可选观测计数不符：cost=${observedCost} latency=${observedLatency} profile=${JSON.stringify({ tokens: lengthSummary.rows_with_observed_tokens, cost: lengthSummary.rows_with_observed_cost, latency: lengthSummary.rows_with_observed_latency_ms })}`,
+        );
+      }
+
+      const rowsTamper = path.join(tmp, "rows-tamper");
+      cpSync(dirA, rowsTamper, { recursive: true });
+      const rowsPath = path.join(rowsTamper, manifestA.files.training_rows);
+      const originalLines = readFileSync(rowsPath, "utf8").split("\n").filter(Boolean);
+      const first = JSON.parse(originalLines[0]);
+      first.response = `${first.response || ""}TAMPERED`;
+      originalLines[0] = JSON.stringify(first);
+      writeFileSync(rowsPath, `${originalLines.join("\n")}\n`);
+      const rowsValidation = cliJson(["validate-export", "--dir", rowsTamper], 1);
+      if (rowsValidation.valid !== false || !hasFailedCheck(rowsValidation, "digest:training_rows_jsonl")) {
+        fail(`篡改 training_rows 应报 invalid + digest:training_rows_jsonl，实际 ${JSON.stringify(rowsValidation.failed_checks)}`);
+      }
+
+      const countsTamper = path.join(tmp, "counts-tamper");
+      cpSync(dirA, countsTamper, { recursive: true });
+      const tamperedManifestPath = path.join(countsTamper, "manifest.json");
+      const tamperedManifest = readJson(tamperedManifestPath);
+      tamperedManifest.counts.training_rows = 999;
+      writeFileSync(tamperedManifestPath, `${JSON.stringify(tamperedManifest, null, 2)}\n`);
+      const countsValidation = cliJson(["validate-export", "--dir", countsTamper], 1);
+      if (countsValidation.valid !== false || !hasFailedCheck(countsValidation, "count:training_rows")) {
+        fail(`篡改 manifest counts 应报 invalid + count:training_rows，实际 ${JSON.stringify(countsValidation.failed_checks)}`);
+      }
+      return `两次重导 dataset_id=${manifestA.dataset_id}、training_rows digest=${manifestA.digest.training_rows_jsonl.slice(0, 12)}… 与 v24 一致 · ${splitsByGroup.size} 个 group 全部单 split、0 跨 split · signals tokens 全 null（9/9），cost 观测 1 行、latency 观测 9 行，与 length_profile 一致 · 反证：篡改行 → invalid digest:training_rows_jsonl；篡改计数 → invalid count:training_rows`;
+    });
+  },
+
+  "us-ability-training-export.acc-ability-training-export-2": () => {
+    const v19 = V19();
+    return withTmp((tmp) => {
+      const delta = path.join(tmp, "delta");
+      expectCli(
+        [
+          "export-training",
+          "--from",
+          "2026-12-21",
+          "--to",
+          "2026-12-29",
+          "--include-incomplete",
+          "--split-basis",
+          "group_key",
+          "--split-seed",
+          "bench-obs-default-v1",
+          "--incremental-since",
+          "2026-12-29T05:45:00Z",
+          "--parent-dataset-id",
+          "obs-train-ebe901cfbe2068df",
+          "--generated-at",
+          "2026-12-29T12:00:00Z",
+          "--out",
+          delta,
+        ],
+        0,
+        "export delta",
+      );
+      const merged = path.join(tmp, "merged");
+      expectCli(
+        [
+          "merge-export",
+          "--base",
+          v19,
+          "--delta",
+          delta,
+          "--out",
+          merged,
+          "--generated-at",
+          "2026-12-29T12:00:00Z",
+          "--on-conflict",
+          "delta",
+        ],
+        0,
+        "merge-export",
+      );
+      const mergeValidation = cliJson(["validate-export", "--dir", merged], 0);
+      if (mergeValidation.valid !== true) {
+        fail(`merged validate-export invalid：${JSON.stringify(mergeValidation.failed_checks)}`);
+      }
+      const mergedManifest = manifestOf(merged);
+      const mergedRows = readJsonl(path.join(merged, mergedManifest.files.training_rows));
+      const mergedSpawns = readJsonl(path.join(merged, mergedManifest.files.spawn_executions));
+      if (mergedManifest.merge_provenance?.parent_chain_verified !== true) {
+        fail("merged manifest 缺少 parent_chain_verified=true");
+      }
+      if (
+        mergedManifest.counts?.training_rows !== mergedRows.length ||
+        mergedManifest.training_ready?.eligible_count !== mergedRows.length
+      ) {
+        fail(`merged counts/eligible 与 training_rows 文件不一致（rows=${mergedRows.length}）`);
+      }
+      if (mergedManifest.counts?.spawn_executions !== mergedSpawns.length) {
+        fail(`merged spawn_executions 计数不一致（rows=${mergedSpawns.length}）`);
+      }
+      const requiredBlocks = [
+        "counts",
+        "ability_summary",
+        "content_dedupe",
+        "training_leakage",
+        "normalized_leakage",
+        "split_coverage",
+        "split_manifest",
+        "length_profile",
+      ];
+      for (const key of requiredBlocks) {
+        if (!(key in mergedManifest) || mergedManifest[key] == null) {
+          fail(`merged manifest 缺少重算块 ${key}`);
+        }
+      }
+      if (
+        !mergedManifest.split_coverage.splits ||
+        !mergedManifest.training_leakage.prompt ||
+        !mergedManifest.normalized_leakage.prompt ||
+        !mergedManifest.length_profile.summary
+      ) {
+        fail("merged manifest 的 split_coverage/training_leakage/normalized_leakage/length_profile 结构不完整");
+      }
+
+      const forward = path.join(tmp, "diff-forward.json");
+      expectCli(
+        ["diff-export", "--left", V18(), "--right", v19, "--out", forward],
+        0,
+        "diff-export v18→v19",
+      );
+      const forwardDiff = readJson(forward);
+      if (
+        forwardDiff.changes?.eligible_rows_delta !== 2 ||
+        forwardDiff.changes?.files?.training_rows?.added_count !== 2 ||
+        forwardDiff.validation?.left?.valid !== true ||
+        forwardDiff.validation?.right?.valid !== true ||
+        (forwardDiff.regressions || []).length !== 0
+      ) {
+        fail(`v18→v19 diff 不符：eligible=${forwardDiff.changes?.eligible_rows_delta} added=${forwardDiff.changes?.files?.training_rows?.added_count} regressions=${JSON.stringify(forwardDiff.regressions)}`);
+      }
+      const splitDiffPath = path.join(tmp, "diff-split.json");
+      expectCli(
+        ["diff-export", "--left", v19, "--right", V19_PROMPT(), "--out", splitDiffPath],
+        0,
+        "diff-export v19→v19-prompt",
+      );
+      const splitDiff = readJson(splitDiffPath);
+      if (
+        splitDiff.changes?.training_row_split_changes?.split_changed_count < 1 ||
+        splitDiff.changes?.leakage_cross_split_clusters?.prompt?.right !== 0 ||
+        (splitDiff.regressions || []).length !== 0
+      ) {
+        fail(`v19→v19-prompt diff 应显示 split/泄漏改善，实际 ${JSON.stringify({ split: splitDiff.changes?.training_row_split_changes?.split_changed_count, leakage: splitDiff.changes?.leakage_cross_split_clusters, reg: splitDiff.regressions })}`);
+      }
+
+      const reverse = path.join(tmp, "diff-reverse.json");
+      expectCli(
+        ["diff-export", "--left", v19, "--right", V18(), "--out", reverse, "--fail-on-regression"],
+        3,
+        "diff-export regression",
+      );
+      const reverseDiff = readJson(reverse);
+      if (
+        !(reverseDiff.regressions || []).some((item) => item.startsWith("eligible_rows_decreased:"))
+      ) {
+        fail(`反向 diff 未标 eligible_rows_decreased：${JSON.stringify(reverseDiff.regressions)}`);
+      }
+
+      const regressionFixture = path.join(tmp, "regression-fixture");
+      cpSync(V24(), regressionFixture, { recursive: true });
+      const fixtureManifestPath = path.join(regressionFixture, "manifest.json");
+      const fixtureManifest = readJson(fixtureManifestPath);
+      fixtureManifest.training_ready.eligible_count -= 1;
+      fixtureManifest.training_leakage.prompt.cross_split_cluster_count += 1;
+      fixtureManifest.normalized_leakage.prompt.cross_split_cluster_count += 1;
+      fixtureManifest.split_coverage.empty_splits = [
+        ...new Set([...(fixtureManifest.split_coverage.empty_splits || []), "validation"]),
+      ];
+      writeFileSync(fixtureManifestPath, `${JSON.stringify(fixtureManifest, null, 2)}\n`);
+      const fixtureDiffPath = path.join(tmp, "diff-fixture.json");
+      const fixtureRun = runCli([
+        "diff-export",
+        "--left",
+        V24(),
+        "--right",
+        regressionFixture,
+        "--out",
+        fixtureDiffPath,
+        "--fail-on-regression",
+      ]);
+      if (![1, 3].includes(fixtureRun.status) || !existsSync(fixtureDiffPath)) {
+        fail(`合成回归 fixture 应以非零退出并写出 diff 报告，实际 exit=${fixtureRun.status}`);
+      }
+      const fixtureDiff = readJson(fixtureDiffPath);
+      const fixtureRegs = fixtureDiff.regressions || [];
+      for (const prefix of [
+        "eligible_rows_decreased:",
+        "leakage_cross_split_increased:prompt:",
+        "normalized_leakage_cross_split_increased:prompt:",
+        "new_empty_splits: validation",
+        "right_export_invalid:",
+      ]) {
+        if (!fixtureRegs.some((item) => item.startsWith(prefix))) {
+          fail(`regression 规则缺少 ${prefix}：${JSON.stringify(fixtureRegs)}`);
+        }
+      }
+      return `base v19 + 增量 delta → merge（--on-conflict delta）valid，counts=${mergedManifest.counts.training_rows} 行/eligible=${mergedManifest.training_ready.eligible_count}、counts/ability/去重/泄漏/split 覆盖/lineage/length 块全部重算且结构完整 · diff v18→v19：eligible +2、training_rows added 2、regressions=[] · v19→v19-prompt：split_changed=${splitDiff.changes.training_row_split_changes.split_changed_count}、prompt 泄漏 1→0 · 反证：反向 diff exit 3 标 eligible_rows_decreased；合成回归 fixture 同时触发 eligible/leakage/normalized/new_empty_splits/right_invalid`;
+    });
+  },
+
+  "us-ability-training-readiness.acc-ability-training-readiness-1": () => {
+    const v24 = V24();
+    return withTmp((tmp) => {
+      const ready = cliJson(["assess-export", "--dir", v24, "--preset", "sft-ready"], 0);
+      if (ready.ready !== true || ready.status !== "ready" || (ready.failed_blockers || []).length !== 0) {
+        fail(`v24 sft-ready 应为 ready/无 blocker，实际 status=${ready.status} ready=${ready.ready} blockers=${JSON.stringify(ready.failed_blockers)}`);
+      }
+      const strict = cliJson(["assess-export", "--dir", v24, "--preset", "strict"], 1);
+      if (
+        strict.ready !== false ||
+        strict.status !== "blocked" ||
+        !(strict.failed_blockers || []).includes("eligible_rows_minimum") ||
+        !(strict.failed_blockers || []).includes("split_minimum_rows")
+      ) {
+        fail(`v24 strict 应 blocked 且含 eligible_rows_minimum/split_minimum_rows，实际 ${JSON.stringify({ status: strict.status, blockers: strict.failed_blockers })}`);
+      }
+      const v19Ready = cliJson(["assess-export", "--dir", V19(), "--preset", "sft-ready"], 1);
+      const v19Blockers = v19Ready.failed_blockers || [];
+      for (const blocker of [
+        "split_minimum_rows",
+        "cross_split_leakage",
+        "cross_split_normalized_leakage",
+      ]) {
+        if (!v19Blockers.includes(blocker)) {
+          fail(`v19 sft-ready 应含 blocker ${blocker}，实际 ${JSON.stringify(v19Blockers)}`);
+        }
+      }
+
+      const refusedOut = path.join(tmp, "blocked-package");
+      const refused = runCli([
+        "package-export",
+        "--dir",
+        V19(),
+        "--out",
+        refusedOut,
+        "--require-ready",
+      ]);
+      const refusedText = `${refused.stdout}\n${refused.stderr}`;
+      if (refused.status === 0 || !refusedText.includes("not training-ready") || existsSync(refusedOut)) {
+        fail(`package-export --require-ready 应拒绝 v19 且不产出包，实际 exit=${refused.status} text=${refusedText.slice(0, 200)}`);
+      }
+
+      const packageDir = path.join(tmp, "package");
+      expectCli(
+        ["package-export", "--dir", v24, "--out", packageDir, "--require-ready"],
+        0,
+        "package-export ready",
+      );
+      const packageManifest = readJson(path.join(packageDir, "package_manifest.json"));
+      const referencePackage = readJson(path.join(V24_PKG(), "package_manifest.json"));
+      if (packageManifest.package_id !== referencePackage.package_id) {
+        fail(`重打包 package_id=${packageManifest.package_id} ≠ 既有 v24 包 ${referencePackage.package_id}`);
+      }
+      if (packageManifest.source?.dataset_id !== manifestOf(v24).dataset_id) {
+        fail("包 source.dataset_id 与 v24 不一致");
+      }
+      const packageValidation = cliJson(["validate-package", "--dir", packageDir], 0);
+      if (packageValidation.valid !== true) {
+        fail(`重打包 validate-package invalid：${JSON.stringify(packageValidation.failed_checks)}`);
+      }
+      const bySplit = { train: 5, validation: 1, test: 3 };
+      for (const prefix of ["splits", "sft", "agentic"]) {
+        for (const [split, expected] of Object.entries(bySplit)) {
+          const rows = readJsonl(path.join(packageDir, prefix, `${split}.jsonl`));
+          if (rows.length !== expected) {
+            fail(`${prefix}/${split}.jsonl 行数 ${rows.length} ≠ ${expected}`);
+          }
+        }
+      }
+      const checksByName = new Map((packageValidation.checks || []).map((item) => [item.name, item]));
+      for (const name of [
+        "package_id_recomputes",
+        "length_profile_reconciles",
+        "normalized_leakage_reconciles",
+        "readiness_block_valid",
+        "counts_by_split_reconciles",
+      ]) {
+        if (checksByName.get(name)?.ok !== true) {
+          fail(`包校验缺少通过项 ${name}`);
+        }
+      }
+
+      const tamperedDir = path.join(tmp, "package-tampered");
+      cpSync(packageDir, tamperedDir, { recursive: true });
+      const tamperedPath = path.join(tamperedDir, "package_manifest.json");
+      const tampered = readJson(tamperedPath);
+      tampered.package_id = "obs-pkg-0000000000000000";
+      writeFileSync(tamperedPath, `${JSON.stringify(tampered, null, 2)}\n`);
+      const tamperedValidation = cliJson(["validate-package", "--dir", tamperedDir], 1);
+      if (
+        tamperedValidation.valid !== false ||
+        !hasFailedCheck(tamperedValidation, "package_id_recomputes") ||
+        !hasFailedCheck(tamperedValidation, "dataset_card_package_id")
+      ) {
+        fail(`篡改 package_id 应报 package_id_recomputes + dataset_card_package_id，实际 ${JSON.stringify(tamperedValidation.failed_checks)}`);
+      }
+      return `v24 sft-ready=ready/blockers=[]；strict=blocked（eligible_rows_minimum+split_minimum_rows）；v19 sft-ready=blocked（${v19Blockers.join(",")}）· --require-ready 拒绝 v19 exit=${refused.status} 且不产包 · v24 重打包 package_id=${packageManifest.package_id}，splits/sft/agentic 行数 5/1/3 对齐，length_profile/normalized_leakage/readiness/package_id 复算通过 · 反证：篡改 package_id → invalid package_id_recomputes+dataset_card_package_id`;
+    });
+  },
+
+  "us-ability-training-readiness.acc-ability-training-readiness-2": () => {
+    const v24 = V24();
+    return withTmp((tmp) => {
+      const ready = cliJson(["assess-export", "--dir", v24, "--preset", "sft-ready"], 0);
+      const optional = (ready.checks || []).find((item) => item.name === "optional_signals_observation");
+      if (!optional) fail("assess-export 缺少 optional_signals_observation 检查");
+      if (
+        optional.severity !== "informational" ||
+        optional.passed !== true ||
+        optional.detail?.rows_with_tokens !== 0 ||
+        optional.detail?.rows_with_cost !== 1 ||
+        optional.detail?.rows_with_latency_ms !== 9
+      ) {
+        fail(`optional_signals_observation 应为 informational/passed 且 tokens=0 cost=1 latency=9，实际 ${JSON.stringify(optional)}`);
+      }
+      if (ready.ready !== true || (ready.failed_blockers || []).length !== 0) {
+        fail("tokens=0 的可选观测不应阻塞 ready");
+      }
+      const rows = readJsonl(path.join(v24, "training_rows.jsonl"));
+      if (rows.some((row) => row.signals?.tokens !== null)) fail("tokens 缺失应保持 null（不估算/不换算积分）");
+      const costCount = rows.filter((row) => row.signals?.cost !== null).length;
+      const latencyCount = rows.filter((row) => row.signals?.latency_ms !== null).length;
+      if (costCount !== 1 || latencyCount !== 9) {
+        fail(`真实 signals 观测计数不符：cost=${costCount} latency=${latencyCount}`);
+      }
+      if (rows.some((row) => Object.keys(row.signals || {}).some((key) => /credit|token_estimat|points/i.test(key)))) {
+        fail("signals 中发现积分/估算 token 字段");
+      }
+
+      const snapshotTree = () => {
+        const names = readdirSync(exportsDir).sort();
+        const stats = new Map();
+        for (const name of names) {
+          const manifest = path.join(exportsDir, name, "manifest.json");
+          const pkgManifest = path.join(exportsDir, name, "package_manifest.json");
+          if (existsSync(manifest)) stats.set(name, statSync(manifest).mtimeMs);
+          else if (existsSync(pkgManifest)) stats.set(name, statSync(pkgManifest).mtimeMs);
+        }
+        return { names, stats };
+      };
+      const before = snapshotTree();
+      const indexPath = path.join(tmp, "index.json");
+      expectCli(["index-exports", "--root", exportsDir, "--out", indexPath], 0, "index-exports");
+      const after = snapshotTree();
+      if (JSON.stringify(before.names) !== JSON.stringify(after.names)) {
+        fail("index-exports 改动了导出根目录条目");
+      }
+      for (const [name, mtime] of before.stats.entries()) {
+        if (after.stats.get(name) !== mtime) fail(`index-exports 重写了 ${name} 的 manifest`);
+      }
+      const index = readJson(indexPath);
+      const summary = index.summary || {};
+      const v24Manifest = manifestOf(v24);
+      const v24PkgManifest = readJson(path.join(V24_PKG(), "package_manifest.json"));
+      if (
+        summary.export_count !== (index.exports || []).length ||
+        summary.package_count !== (index.packages || []).length ||
+        summary.export_count < 24 ||
+        summary.package_count < 4
+      ) {
+        fail(`index 数量不一致或不完整：export=${summary.export_count}/${(index.exports || []).length} package=${summary.package_count}/${(index.packages || []).length}`);
+      }
+      if (
+        summary.latest_ready_export?.dataset_id !== v24Manifest.dataset_id ||
+        summary.latest_export?.dataset_id !== v24Manifest.dataset_id ||
+        summary.latest_ready_package?.package_id !== v24PkgManifest.package_id
+      ) {
+        fail(`latest_* 不符：${JSON.stringify({ latest: summary.latest_export, ready: summary.latest_ready_export, pkg: summary.latest_ready_package })}`);
+      }
+      if (!Array.isArray(summary.orphan_packages) || summary.orphan_packages.length !== 0) {
+        fail(`orphan_packages 应为空：${JSON.stringify(summary.orphan_packages)}`);
+      }
+      return `optional_signals_observation severity=informational/passed=true，rows_with_tokens=0 / cost=1 / latency=9，不阻塞 ready（blockers=[]）；9 行 signals.tokens 全 null、无积分/估算字段 · index-exports 只读扫描 ${summary.export_count} exports / ${summary.package_count} packages，latest_ready_export=${summary.latest_ready_export.dataset_id}、latest_ready_package=${summary.latest_ready_package.package_id}、orphan_packages=0，根目录条目与 manifest mtime 均未变化`;
+    });
+  },
+
+  "us-ability-training-agentic-projection.acc-ability-training-agentic-1": () => {
+    const pkg = V24_PKG();
+    const dir = V24();
+    return withTmp((tmp) => {
+      const validation = cliJson(["validate-package", "--dir", pkg], 0);
+      if (validation.valid !== true) fail(`v24 包 validate-package invalid：${JSON.stringify(validation.failed_checks)}`);
+      const packageManifest = readJson(path.join(pkg, "package_manifest.json"));
+      const projection = packageManifest.agentic_projection || {};
+      if (
+        projection.rows_total !== 9 ||
+        projection.rows_with_tool_events !== 6 ||
+        projection.tool_call_count !== 7 ||
+        projection.by_split?.train !== 5 ||
+        projection.by_split?.validation !== 1 ||
+        projection.by_split?.test !== 3 ||
+        !Array.isArray(projection.distinct_tool_names) ||
+        projection.distinct_tool_names.length !== 2
+      ) {
+        fail(`agentic_projection 汇总不符：${JSON.stringify(projection)}`);
+      }
+      const rawRows = readJsonl(path.join(dir, "training_rows.jsonl"));
+      const rawCalls = [];
+      for (const row of rawRows) {
+        for (const turn of row.turns || []) {
+          for (const event of turn.tool_events || []) {
+            if (event?.type === "tool_call") rawCalls.push(event.call_id);
+          }
+        }
+      }
+      const projectedRows = [];
+      for (const split of ["train", "validation", "test"]) {
+        for (const row of readJsonl(path.join(pkg, "agentic", `${split}.jsonl`))) {
+          if (row.split !== split) fail(`agentic/${split}.jsonl 行 split=${row.split}`);
+          projectedRows.push(row);
+        }
+      }
+      if (projectedRows.length !== 9) fail(`agentic 文件总行数 ${projectedRows.length} ≠ 9`);
+      const projectedCalls = [];
+      let rowsWithToolEvents = 0;
+      let toolCallCount = 0;
+      for (const row of projectedRows) {
+        toolCallCount += row.tool_call_count || 0;
+        if ((row.tool_call_count || 0) > 0) rowsWithToolEvents += 1;
+        const assistantCalls = [];
+        for (const message of row.messages || []) {
+          if (Array.isArray(message.tool_calls)) assistantCalls.push(...message.tool_calls);
+        }
+        if (assistantCalls.length !== row.tool_call_count) {
+          fail(`agentic 行 ${row.sample_key} assistant tool_calls=${assistantCalls.length} ≠ tool_call_count=${row.tool_call_count}`);
+        }
+        for (const call of assistantCalls) {
+          if (!call.id || !call.function) fail(`agentic 行 ${row.sample_key} tool_call 缺 id/function`);
+          projectedCalls.push(call.id);
+        }
+        for (const call of assistantCalls) {
+          const matched = (row.messages || []).some(
+            (message) => message.role === "tool" && message.tool_call_id === call.id,
+          );
+          if (!matched) fail(`agentic 行 ${row.sample_key} call_id=${call.id} 缺少 role=tool 结果消息`);
+        }
+      }
+      if (rowsWithToolEvents !== 6 || toolCallCount !== 7) {
+        fail(`agentic 文件汇总不符：rowsWithToolEvents=${rowsWithToolEvents} toolCallCount=${toolCallCount}`);
+      }
+      const rawCallIds = rawCalls.slice().sort();
+      const projCallIds = projectedCalls.slice().sort();
+      if (
+        rawCallIds.length !== 7 ||
+        projCallIds.length !== 7 ||
+        new Set(projCallIds).size !== 7 ||
+        JSON.stringify(rawCallIds) !== JSON.stringify(projCallIds)
+      ) {
+        fail(`call_id 配对不一致：raw=${rawCallIds.length} projected=${projCallIds.length} unique=${new Set(projCallIds).size}`);
+      }
+      const pairSample = projectedRows.find((row) => row.sample_key === "5abdc0ba-d6e2-4c08-b730-39b5985602b9");
+      if (!pairSample || pairSample.tool_call_count !== 2) {
+        fail("样例 5abdc0ba… 应投影为 2 次调用（原 turn 2 call + 2 result，不重复计 result）");
+      }
+
+      const tamperedPkg = path.join(tmp, "agentic-tampered");
+      cpSync(pkg, tamperedPkg, { recursive: true });
+      const agenticPath = path.join(tamperedPkg, "agentic", "train.jsonl");
+      const firstLine = readFileSync(agenticPath, "utf8").split("\n")[0];
+      const tamperedRow = JSON.parse(firstLine);
+      tamperedRow.tool_call_count = 99;
+      writeFileSync(agenticPath, `${JSON.stringify(tamperedRow)}\n${readFileSync(agenticPath, "utf8").split("\n").slice(1).join("\n")}`);
+      const tamperedValidation = cliJson(["validate-package", "--dir", tamperedPkg], 1);
+      if (
+        tamperedValidation.valid !== false ||
+        !hasFailedCheck(tamperedValidation, "file_sha256:agentic/train.jsonl") ||
+        !hasFailedCheck(tamperedValidation, "agentic_matches_splits")
+      ) {
+        fail(`篡改 agentic 文件应报 file_sha256:agentic/train.jsonl + agentic_matches_splits，实际 ${JSON.stringify(tamperedValidation.failed_checks)}`);
+      }
+
+      const control = pythonControl(
+        [
+          "from src.bench.obs import export as e",
+          "sep={'turns':[{'prompt':'p','tool_events':[{'type':'tool_call','call_id':'c1','tool_name':'search','args':{'q':1}},{'type':'tool_result','call_id':'c1','tool_name':'search','result_text':'ok','is_error':False}],'response':''}],'system_prompt':None}",
+          "m=e._training_agentic_messages(sep)",
+          "assert m[1]['role']=='assistant' and len(m[1]['tool_calls'])==1 and m[1]['tool_calls'][0]['id']=='c1'",
+          "assert m[2]['role']=='tool' and m[2]['tool_call_id']=='c1' and m[2]['content']=='ok' and m[2]['is_error'] is False",
+          "assert e._agentic_projection_row(sep)['tool_call_count']==1",
+          "flat={'turns':[{'prompt':'p','tool_events':[{'type':'legacy_tool','call_id':'c2','tool_name':'legacy','result_text':'done'}],'response':''}],'system_prompt':None}",
+          "f=e._training_agentic_messages(flat)",
+          "assert len(f)==3 and len(f[1]['tool_calls'])==1 and f[2]['role']=='tool' and f[2]['content']=='done'",
+          "assert e._agentic_projection_row(flat)['tool_call_count']==1",
+          "miss={'turns':[{'prompt':'p','tool_events':[{'type':'tool_call','call_id':'c3'}],'response':''}],'system_prompt':None}",
+          "mm=e._training_agentic_messages(miss)",
+          "c=mm[1]['tool_calls'][0]['function']",
+          "assert c['name'] is None and c['arguments'] is None",
+          "t=mm[2]",
+          "assert t['role']=='tool' and t['content'] is None and t['name'] is None and 'is_error' not in t",
+          "print('separated=1 flat=1 missing=null')",
+        ].join("\n"),
+        "agentic 纯函数对照",
+      );
+      if (control !== "separated=1 flat=1 missing=null") fail(`agentic 对照输出异常：${control}`);
+      return `validate-package valid · agentic rows=9 / rows_with_tool_events=6 / tool_call_count=7 / distinct_tools=${projection.distinct_tool_names.join(",")} / by_split=5-1-3 · 7 个 call_id 与 raw tool_call 全配对，7 个 role=tool 结果齐全，样例 5abdc0ba…=2 次（2 call+2 result 不双计）· 纯函数对照：分离事件=1、legacy flat=1、缺字段 args/result_text/name=null 且 is_error 不补默认值 · 反证：篡改 agentic → invalid file_sha256+agentic_matches_splits`;
+    });
+  },
+
+  "us-ability-training-agentic-projection.acc-ability-training-agentic-2": () => {
+    return withTmp((tmp) => {
+      const legacyValidation = cliJson(["validate-package", "--dir", V19_PKG()], 0);
+      if (legacyValidation.valid !== true) {
+        fail(`legacy v19 包应 valid，实际 failed=${JSON.stringify(legacyValidation.failed_checks)}`);
+      }
+      const warnings = legacyValidation.warnings || [];
+      for (const needle of [
+        "no agentic projection files (legacy package)",
+        "no normalized_leakage block (legacy package)",
+        "no length_profile block (legacy package)",
+      ]) {
+        if (!warnings.some((warning) => warning.includes(needle))) {
+          fail(`legacy 包缺少 warning「${needle}」：${JSON.stringify(warnings)}`);
+        }
+      }
+      const checksByName = new Map((legacyValidation.checks || []).map((item) => [item.name, item]));
+      if (checksByName.get("package_id_recomputes")?.ok !== true) {
+        fail("legacy 包 package_id 未按旧 seed 复算通过");
+      }
+
+      const missingPkg = path.join(tmp, "missing-agentic");
+      cpSync(V24_PKG(), missingPkg, { recursive: true });
+      rmSync(path.join(missingPkg, "agentic", "test.jsonl"));
+      const missingValidation = cliJson(["validate-package", "--dir", missingPkg], 1);
+      if (
+        missingValidation.valid !== false ||
+        !hasFailedCheck(missingValidation, "file_present:agentic/test.jsonl") ||
+        !hasFailedCheck(missingValidation, "agentic_matches_splits")
+      ) {
+        fail(`新包缺 agentic/test.jsonl 应报 file_present + agentic_matches_splits，实际 ${JSON.stringify(missingValidation.failed_checks)}`);
+      }
+
+      return `legacy v19 包 valid（package_id_recomputes=true），缺 agentic 文件/normalized_leakage/length_profile 仅记 3 类 legacy warning，不误判损坏 · 反证：新包删除 agentic/test.jsonl → invalid（file_present:agentic/test.jsonl + agentic_matches_splits）· 已知限制：新包仅缺失 normalized_leakage/length_profile/readiness 块时当前校验器仍按 legacy warning 放行，不在本 change 宣称已拦截`;
+    });
+  },
+};
+
+const check = CHECKS[`${story}.${scenario}`];
+if (!check) {
+  console.error(`fail: unknown scenario ${story}.${scenario}`);
+  process.exit(2);
+}
+Promise.resolve()
+  .then(() => {
+    requireDependency("上游仓库", upstreamRepo);
+    requireDependency("导出根目录", exportsDir);
+    if (!existsSync(path.join(upstreamRepo, "scripts", "bench_obs.py"))) {
+      throw new DependencyGap(`上游仓库缺少 scripts/bench_obs.py：${upstreamRepo}`);
+    }
+    return check();
+  })
+  .then((detail) => {
+    console.log(`pass ${story}.${scenario}: ${detail}`);
+  })
+  .catch((err) => {
+    if (err instanceof DependencyGap) {
+      console.error(`fail ${story}.${scenario}: dependency gap — ${err.message}`);
+      process.exit(2);
+    }
+    console.error(`fail ${story}.${scenario}: ${err?.message || err}`);
+    process.exit(1);
+  });
