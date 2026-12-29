@@ -1,0 +1,66 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: tide-proposer-sweep
+    harness: claude
+    priority: 0
+    files:
+      - scripts/tide-proposer-gate.mjs
+      - scripts/test-proposer-gate.mjs
+    acceptance:
+      - id: gate-tests-green
+        kind: command-succeeds
+        command: node --test scripts/test-proposer-gate.mjs
+        note: |
+          17 例（含 TIDE_PROPOSER_FORCE=1 环境逃生口）：真形状负例（wave_events id=23493：gaps 0 / depth 12 / story 10 / evidence 17）→ skip no_gaps；
+          同一夹具把 gaps 改成 ["bench"] → run round（负向对照，判决必须翻面）；
+          载体只剩归档副本 → run script；无台账 → skip no_ledger_event；force → run；
+          经符号链接调用闸必须真跑（realpath 比较，否则 stdout 空行 → 入口误判 gate 异常）。
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: tide-proposer-sweep
+    needs: ["1.1"]
+    harness: claude
+    priority: 0
+    files:
+      - scripts/tide-proposer-round.sh
+      - scripts/tide-launch.sh
+    acceptance:
+      - id: round-entry-wired
+        kind: command-succeeds
+        command: bash -n scripts/tide-launch.sh && bash -n scripts/tide-proposer-round.sh
+        note: |
+          两脚本语法清；launcher 维护段只剩一行 `maint_run proposer "bash \"$CODE_ROOT/scripts/tide-proposer-round.sh\" \"$REPO\"" 7200`
+          （`grep -c 'maint_run proposer' scripts/tide-launch.sh` = 1；当前基线按 2026-12-28 的
+          `$CODE_ROOT` 运行时代码根口径接线，`$REPO` 为泵专属落仓）；旧的
+          `--changes tide-proposer-sweep --force-redo bl-tide-proposer-sweep` 只剩注释里的历史说明，不再是被执行的命令行。
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: tide-proposer-sweep
+    needs: ["1.1", "1.2"]
+    files: []
+    acceptance:
+      - id: delta-scenarios-intact
+        kind: command-succeeds
+        command: openspec validate tide-proposer-sweep --strict
+        note: |
+          MODIFIED 必须原名原样保留旧三条 Scenario（缺口存在时/无缺口不空烧/不超 WIP 闸），
+          再核新增三条（载体缺失退 script / 退场轴不点火 / 判决可复算）。
+  - id: "3.1"
+    kind: verify
+    role: tide-verifier
+    change: tide-proposer-sweep
+    needs: ["2.1"]
+    files: []
+    acceptance:
+      - id: gate-real-ledger-verdict
+        kind: command-succeeds
+        command: node scripts/tide-proposer-gate.mjs --repo . --change tide-proposer-sweep
+        note: |
+          真台账只读判决：2026-12-29 实测 PG 活台账 id=64979（gaps=2 `["gamma","delta"]`）→
+          `run round`，exit 0；SQLite 快照 id=23507（gaps=0、三纸面轴非空）→ `skip no_gaps`，exit 0；
+          对照组 `TIDE_PROPOSER_FORCE=1` 同命令输出 `run round`（载体 live）。远端 CI 判官与
+          `MODE=tide` 下 launcher 下一拍 `[proposer-round] gate:` 日志属合入 main 后的观察项。

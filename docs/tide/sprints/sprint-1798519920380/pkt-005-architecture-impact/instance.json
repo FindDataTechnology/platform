@@ -1,0 +1,288 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "tide-proposer-sweep 机制规格：launcher 每 2h 的提案拍不再无条件点火，而是由只读台账的确定性闸（proposerRoundDecision）输出 `<run|skip> <mode|reason>`，经 scripts/tide-proposer-round.sh 映射到卡片回合（run round）/ 脚本退路（run script）/ 跳过（skip ...）三个分支；launcher 只保留 maint_run 的节流、重入锁与 timeout，脚本从运行时代码根 $CODE_ROOT 读取、以泵专属落仓 $REPO 为执行与派发目标。",
+    "invariants": [
+      {
+        "id": "INV-PROPOSER-GATE-PURE",
+        "statement": "proposerRoundDecision 必须是纯函数（无时钟/随机）：只认 LIVE_AXES=[\"gaps\"]，gaps 为空 → run:false/reason no_gaps，gaps 非空（载体 live）→ run:true/mode round，载体只剩归档副本 → mode script，台账无 drive.proposal_suggestions 事件 → skip no_ledger_event，TIDE_PROPOSER_FORCE=1 → run round。",
+        "source": "scripts/tide-proposer-gate.mjs；openspec/changes/tide-proposer-sweep/specs/tide-proposer-proactivity/spec.md",
+        "verification": "node --test scripts/test-proposer-gate.mjs → 22/22 pass（含纯函数正负例、CLI 负向对照翻面、载体归档副本、无台账、force 与符号链接调用）"
+      },
+      {
+        "id": "INV-PROPOSER-ONLY-GAPS",
+        "statement": "判决 SHALL 只认 gaps 轴；depthGaps / storyGaps / evidenceGaps 三条已退场轴只进 axis 观测，MUST NOT 单独触发点火（gaps 空而退场轴非空 → skip no_gaps），roundPlan 传 retirePaperAxes:true 避免 axis:none 空转。",
+        "source": "scripts/tide-proposer-gate.mjs（LIVE_AXES）；scripts/tide-proposer-sweep.mjs（roundPlan）",
+        "verification": "node --test scripts/test-proposer-gate.mjs 的「退场三轴只进观测」与「退场轴非空而 gaps 空 → skip no_gaps」用例；node --test scripts/test-proposer-sweep.mjs 61/61 pass"
+      },
+      {
+        "id": "INV-PROPOSER-ROUND-BRANCHES",
+        "statement": "scripts/tide-proposer-round.sh 必须按闸输出的单行判决分支执行：skip* 只写 `[proposer-round] gate: <判决>` 日志并 exit 0（不调 sweep/drive/backlog）；run round 调 tide-run-backlog --changes tide-proposer-sweep --role proposer 且 MUST NOT 再带 --force-redo bl-tide-proposer-sweep；run script 调 tide-proposer-sweep.mjs 与 tide.mjs drive --first-dispatch --limit 3；TIDE_PROPOSER_BATCH 默认 2 对齐规格 WIP 闸。",
+        "source": "scripts/tide-proposer-round.sh；openspec/changes/tide-proposer-sweep/tasks.md 1.1/1.2/2.1",
+        "verification": "node --test scripts/test-proposer-gate.mjs 的 round.sh 三分支用例（载体缺失/run script、skip no_gaps、run round）；bash -n scripts/tide-launch.sh && bash -n scripts/tide-proposer-round.sh → rc=0"
+      },
+      {
+        "id": "INV-PROPOSER-WIP-BATCH",
+        "statement": "selectGapsFromEvents(events, batchSize=2, isTaken) 必须按稳定顺序取最近可用事件的 gaps，过滤已被立案的领域后再截断到 batchSize，单回合最多处理 2 个领域，其余留给下一拍。",
+        "source": "scripts/tide-proposer-sweep.mjs::selectGapsFromEvents；openspec/specs/tide-proposer-proactivity/spec.md",
+        "verification": "node --test scripts/test-proposer-sweep.mjs → 61/61 pass（批量上限、稳定顺序、已立案跳过）；round.sh：run script 断言 --batch 2"
+      },
+      {
+        "id": "INV-PROPOSER-LAUNCHER-SINGLE-LINE",
+        "statement": "scripts/tide-launch.sh 的提案块在 MODE=tide 且 TIDE_PROPOSER_ENABLED=1 时只保留一行 `maint_run proposer \"bash \\\"$CODE_ROOT/scripts/tide-proposer-round.sh\\\" \\\"$REPO\\\"\" 7200`（maint_run 提供时间戳节流/重入锁/后台/timeout）；旧 `--changes tide-proposer-sweep --force-redo bl-tide-proposer-sweep` 命令行不得再出现。",
+        "source": "scripts/tide-launch.sh 提案块；openspec/changes/tide-proposer-sweep/tasks.yaml 1.2",
+        "verification": "grep -c 'maint_run proposer' scripts/tide-launch.sh → 1；grep -n 'force-redo bl-tide-proposer-sweep' scripts/tide-launch.sh 无匹配；bash -n scripts/tide-launch.sh → rc=0"
+      },
+      {
+        "id": "INV-PROPOSER-GATE-READONLY",
+        "statement": "闸对台账只读（SQLite 以 readonly 打开；PG 只做 SELECT），不写任何事件/卡；同一份台账事件与同一载体目录状态复跑，输出行 `<run|skip> <mode|reason>` 必须逐字相同（byte-equal）。",
+        "source": "scripts/tide-proposer-gate.mjs（readSuggestionsEvents / CLI 输出）；scripts/tide-proposer-round.sh（log gate: $DEC）",
+        "verification": "node --test scripts/test-proposer-gate.mjs 的「同一台账与载体状态复跑两次，输出与上一拍日志行逐字相同」用例；真实 SQLite 快照只读查询 rc=0"
+      },
+      {
+        "id": "INV-PROPOSER-REAL-LEDGER-VERDICT",
+        "statement": "对真实台账的只读判决必须与台账现状一致：2026-12-29 实测 PG 活台账 id=64979（gaps=2 `[\"gamma\",\"delta\"]`，三纸面轴 0）→ `run round`；SQLite 快照 id=23507（gaps=0，depthGaps=11/storyGaps=10/evidenceGaps=17）→ `skip no_gaps`；TIDE_PROPOSER_FORCE=1 → `run round`；三组命令 exit 0。",
+        "source": "scripts/tide-proposer-gate.mjs；openspec/changes/tide-proposer-sweep/notes/20261229-review-verify.md",
+        "verification": "node scripts/tide-proposer-gate.mjs --repo . --change tide-proposer-sweep --json（PG：eventId 64979 run round rc=0）；TIDE_LEDGER_BACKEND=sqlite … --db $HOME/.facet/tide.db --json（eventId 23507 skip no_gaps rc=0）；TIDE_PROPOSER_FORCE=1 …（run round rc=0）"
+      }
+    ],
+    "components": [
+      {
+        "id": "proposer-gate",
+        "name": "提案隔拍判决闸（scripts/tide-proposer-gate.mjs）",
+        "responsibility": "纯函数 proposerRoundDecision 产出 <run|skip> <mode|reason> 判决；只读读取 drive.proposal_suggestions 最近事件并检查载体 change 目录是否 live；CLI 打印单行判决与可选 --json 诊断，支持 TIDE_PROPOSER_FORCE=1 环境逃生口与 --db/<sqlite> 后端选择。",
+        "interfaces": [
+          "node scripts/tide-proposer-gate.mjs --repo <root> --change tide-proposer-sweep [--json] [--db PATH] [--force 0|1]",
+          "proposerRoundDecision(axis, opts)",
+          "carrierDirExists(repoRoot, changeId)",
+          "readSuggestionsEvents({dbPath})",
+          "env: TIDE_PROPOSER_FORCE=1, TIDE_LEDGER_BACKEND=sqlite, TIDE_PG_*"
+        ],
+        "dependsOn": [
+          "tide ledger wave_events (read-only)",
+          "lib/tide-sync-db.js (pgSyncDb / isPgBackend)"
+        ]
+      },
+      {
+        "id": "proposer-round",
+        "name": "提案回合入口（scripts/tide-proposer-round.sh）",
+        "responsibility": "调用闸得到单行判决并按 run round / run script / skip* 三分支路由：run round 走 tide-run-backlog 提案岗卡片回合；run script 走 sweep 脚本与 drive --first-dispatch；skip 只写 gate 日志并退出；默认 BATCH=2、CAP=3600s。",
+        "interfaces": [
+          "bash scripts/tide-proposer-round.sh [REPO] [PROP_WT]",
+          "env: TIDE_PROPOSER_BATCH=2, TIDE_PROPOSER_CAP=3600",
+          "log: [proposer-round] gate: <run|skip> <mode|reason>"
+        ],
+        "dependsOn": [
+          "proposer-gate",
+          "proposer-sweep"
+        ]
+      },
+      {
+        "id": "proposer-sweep",
+        "name": "提案缺口扫描模块（scripts/tide-proposer-sweep.mjs）",
+        "responsibility": "从 drive.proposal_suggestions 事件按稳定顺序挑选至多 batchSize 个缺口领域（跳过已立案）、提供 roundPlan（含退场轴观测 retirePaperAxes）与 deepen 骨架白名单校验；本轮随 change 复用未改。",
+        "interfaces": [
+          "selectGapsFromEvents(events, batchSize = 2, isTaken = () => false)",
+          "roundPlan(repoRoot, events, batchSize)",
+          "node scripts/tide-proposer-sweep.mjs [--batch N] [--repo ROOT] [--dry-run]"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "launcher-proposer-block",
+        "name": "launcher 提案块（scripts/tide-launch.sh）",
+        "responsibility": "在 MODE=tide 且 TIDE_PROPOSER_ENABLED=1 时以 maint_run proposer 每 7200s 节流、带重入锁与后台方式调用 round.sh；脚本路径取不可变运行时代码根 $CODE_ROOT，落仓/派发目标传 $REPO（泵专属 worktree）。",
+        "interfaces": [
+          "maint_run proposer \"bash \\\"$CODE_ROOT/scripts/tide-proposer-round.sh\\\" \\\"$REPO\\\"\" 7200"
+        ],
+        "dependsOn": [
+          "proposer-round",
+          "proposer-gate"
+        ]
+      },
+      {
+        "id": "proposer-gate-tests",
+        "name": "提案闸与入口单测（scripts/test-proposer-gate.mjs）",
+        "responsibility": "锁定纯函数判决、LIVE_AXES 退场轴负例、载体 live/归档副本区分、CLI 负向对照翻面、复跑逐字一致、force 逃生口与 round.sh 三分支行为。",
+        "interfaces": [
+          "node --test scripts/test-proposer-gate.mjs（22 例）"
+        ],
+        "dependsOn": [
+          "proposer-gate",
+          "proposer-round"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "提案隔拍判决语义与只读台账 CLI（scripts/tide-proposer-gate.mjs）",
+        "回合入口三分支路由与 TIDE_PROPOSER_BATCH 默认值（scripts/tide-proposer-round.sh）",
+        "launcher 提案块的单行接线（scripts/tide-launch.sh，$CODE_ROOT + $REPO）",
+        "规格 delta 6 个 Scenario 与对应单测/取证（openspec/changes/tide-proposer-sweep/）"
+      ],
+      "doesNotOwn": [
+        "drive.proposal_suggestions 事件的生成与 gaps/纸面轴计算（drive 侧既有实现）",
+        "tide-run-backlog 的卡片执行、会话配额与 WIP 调度内核",
+        "launcher 主循环与其他维护任务的节流/锁逻辑（maint_run 既有实现）",
+        "合入 main 后的远端 CI 判官、运行中 launcher 下一拍日志观察与 change 归档动作"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-PROPOSER-READONLY-GATE",
+        "decision": "判决与副作用分离：gate 只做纯函数判决与只读台账读取，所有派发/点火副作用集中在 round.sh 的三个分支里。",
+        "consequence": "闸可随时复算、单测友好且无写入风险；代价是判决与执行跨两个文件，以单行 `<run|skip> <mode|reason>` 文本作为契约，改动需两侧同步测试。"
+      },
+      {
+        "id": "ADR-PROPOSER-LIVE-AXIS-GAPS",
+        "decision": "只有 gaps 轴是 live 触发轴，depthGaps/storyGaps/evidenceGaps 降为 axis 观测字段；gaps 为空即使退场轴非空也不点火。",
+        "consequence": "避免空 gaps 拍重复起回合空烧（axis:none）；代价是纸面轴缺口不由提案回合单独消费，需由其他机制/下一轮 gap 计算体现。"
+      },
+      {
+        "id": "ADR-PROPOSER-CODE-ROOT-WIRING",
+        "decision": "launcher 从运行时代码根 $CODE_ROOT 加载 tide-proposer-round.sh，并把泵专属落仓 $REPO 作为参数传入。",
+        "consequence": "与 2026-12-28 的运行时代码根/落仓分离一致，泵运行代码随 release 更新；代价是任务原文中的 `$REPO/scripts/...` 字面接线在本基线适配为 `$CODE_ROOT/scripts/...` + `$REPO` 参数。"
+      },
+      {
+        "id": "ADR-PROPOSER-BATCH-2",
+        "decision": "round.sh 的 TIDE_PROPOSER_BATCH 默认值设为 2，与规格「单回合不超 WIP 闸」及 sweep 函数默认 batchSize=2 对齐。",
+        "consequence": "单回合最多处理 2 个缺口领域，保护在途 WIP；代价是缺口多于 2 个时需按 ≥2h 节拍多拍消费。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "闸与入口单测（22 例，含 6 个 Scenario 的可执行判据与 round.sh 三分支）",
+        "result": "node --test scripts/test-proposer-gate.mjs → tests 22 / pass 22 / fail 0（duration_ms 2344.54）",
+        "status": "passed"
+      },
+      {
+        "check": "sweep 模块单测（WIP 批量上限/稳定顺序/退场轴/白名单）",
+        "result": "node --test scripts/test-proposer-sweep.mjs → tests 61 / pass 61 / fail 0（duration_ms 1089.96）",
+        "status": "passed"
+      },
+      {
+        "check": "launcher 提案块接线与 shell 语法",
+        "result": "bash -n scripts/tide-launch.sh && bash -n scripts/tide-proposer-round.sh → rc=0；grep -c 'maint_run proposer' = 1；旧 --force-redo bl-tide-proposer-sweep 命令行无匹配",
+        "status": "passed"
+      },
+      {
+        "check": "规格与任务校验（6 个 Scenario 旧 3 条逐块 IDENTICAL，tasks 5/5）",
+        "result": "npx openspec validate tide-proposer-sweep --strict → Change 'tide-proposer-sweep' is valid（rc=0）",
+        "status": "passed"
+      },
+      {
+        "check": " biome 与仓库级静态检查（no-workspace-absolute / syntax / diff-check）",
+        "result": "biome: Checked 2 files in 383ms. No fixes applied.(rc=0)；check-no-workspace-absolute: 0 new finding(s) (baseline 306)；check-syntax rc=0；git diff --check rc=0",
+        "status": "passed"
+      },
+      {
+        "check": "真台账 gate 判决（PG 活台账 / SQLite 快照 / force 对照）",
+        "result": "PG eventId 64979 gaps=2 → run round rc=0；SQLite eventId 23507 gaps=0 → skip no_gaps rc=0；TIDE_PROPOSER_FORCE=1 → run round rc=0",
+        "status": "passed"
+      },
+      {
+        "check": "合入 main 后远端 CI 判官绿 + MODE=tide launcher 下一拍 [proposer-round] gate: 日志观察",
+        "result": "本 lane 禁 push/merge；运行中 launcher（release 4cd5c567，MODE=sprint）跑未合入旧码，/tmp/tide-maint.log 无 [proposer-round] gate: 行，需 land 后观察",
+        "status": "pending"
+      }
+    ],
+    "open_questions": [
+      "合入 main 后 MODE=tide 的 launcher 下一拍是否按预期出现 [proposer-round] gate: 日志行、且不再产生旧的 bl-tide-proposer-sweep 波次（留待 land 后观察）。"
+    ],
+    "risks": [
+      {
+        "id": "RISK-POST-LAND-OBSERVATION",
+        "risk": "远端 CI 判官与真机 launcher 下一拍日志无法在本 lane 内观察，合入后若 CI 或运行代码未更新则观察项仍悬空。",
+        "mitigation": "已把观察项写入 tasks.md 3.1、notes/20261229-review-verify.md 与 change-summary 的 followUps；合入后按清单核对 /tmp/tide-maint.log 与 CI 结论。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-LEDGER-DRIFT",
+        "risk": "PG 活台账 gaps 会随 drive 事件变化（当前 id=64979 gaps=2 → run round），真机拍可能立即进入 run round 回合。",
+        "mitigation": "这是判决的预期行为；launcher 仍有 7200s 节流、重入锁与 TIDE_PROPOSER_CAP 上限兜底，避免空转或无限占用。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-LAUNCHER-MERGE-CONFLICT",
+        "risk": "scripts/tide-launch.sh 属高频维护文件，若同批其他改动也改提案块需集成时手工对齐。",
+        "mitigation": "本包只替换提案块单行为 maint_run proposer 调用并保留原文注释说明，改动面最小；集成时以 git diff 检查冲突。",
+        "severity": "low"
+      }
+    ],
+    "views": [
+      {
+        "id": "proposer-round-flow",
+        "purpose": "说明 launcher 拍 → gate 判决 → round.sh 三分支 → sweep/backlog/drive 的控制流与只读边界"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "delta-spec",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/specs/tide-proposer-proactivity/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/tide-proposer-proactivity/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/tasks.yaml"
+    },
+    {
+      "id": "review-verify-note",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/notes/20261229-review-verify.md"
+    },
+    {
+      "id": "proposer-gate",
+      "path": "../../../../../scripts/tide-proposer-gate.mjs"
+    },
+    {
+      "id": "proposer-gate-test",
+      "path": "../../../../../scripts/test-proposer-gate.mjs"
+    },
+    {
+      "id": "proposer-round",
+      "path": "../../../../../scripts/tide-proposer-round.sh"
+    },
+    {
+      "id": "proposer-sweep",
+      "path": "../../../../../scripts/tide-proposer-sweep.mjs"
+    },
+    {
+      "id": "launcher",
+      "path": "../../../../../scripts/tide-launch.sh"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-005-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 为 change tide-proposer-sweep 补全架构规格对象实例并置 status=review：记录提案隔拍判决（proposerRoundDecision 纯函数 + 只读台账 CLI）、round.sh 三分支与 WIP batch=2、launcher $CODE_ROOT 单行接线及 7 条不变量/5 个组件/4 个 ADR；验证项覆盖 22/22 与 61/61 单测、openspec strict、biome 与真台账 gate 判决，CI 判官与 MODE=tide launcher 下一拍登记为 pending 观察项。"
+    }
+  ]
+}
