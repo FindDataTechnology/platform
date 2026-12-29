@@ -10,6 +10,7 @@ import {
   buildRuleReviewLedger,
   contextUsageLevel,
   contextUsagePercent,
+  createAcpSession,
   findAcpConfigOption,
   formatOutcomeCosts,
   parseSseBuffer,
@@ -637,6 +638,52 @@ test("updateAcpSessionConfig/updateAcpSessionContext POST to session routes", as
     assert.equal(context.contextControls.injectPublishedRules, false);
     assert.equal(calls[1].url, "/api/acp-chat/sessions/s%201/context");
     assert.deepEqual(JSON.parse(calls[1].body), { injectPublishedRules: false });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("createAcpSession posts abilityRefs and preserves ability summary fields", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method, body: init?.body });
+    return new Response(
+      JSON.stringify({
+        id: "acp-1",
+        harness: "doubao-acp",
+        cwd: "/repo",
+        title: "新对话",
+        createdAt: "2026-12-29T00:00:00.000Z",
+        updatedAt: "2026-12-29T00:00:00.000Z",
+        turnCount: 0,
+        running: false,
+        abilityRefs: [{ id: "legal-research", range: "*", channel: null }],
+        packId: null,
+        abilityMount: {
+          mountId: "m-1",
+          digest: "abc",
+          abilities: [{ id: "legal-research", version: "1.1.0", digest: "def" }],
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  try {
+    const session = await createAcpSession({
+      harness: "doubao-acp",
+      cwd: "/repo",
+      abilityRefs: [{ id: "legal-research" }],
+    });
+    assert.equal(calls[0].url, "/api/acp-chat/sessions");
+    assert.equal(calls[0].method, "POST");
+    assert.deepEqual(JSON.parse(calls[0].body), {
+      harness: "doubao-acp",
+      cwd: "/repo",
+      abilityRefs: [{ id: "legal-research" }],
+    });
+    assert.deepEqual(session.abilityRefs, [{ id: "legal-research", range: "*", channel: null }]);
+    assert.equal(session.abilityMount.abilities[0].version, "1.1.0");
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -2402,6 +2402,15 @@ export function normalizeModes(modes) {
   return { currentModeId, availableModes };
 }
 
+function mountedAbilitySummaries(snapshot) {
+  const list = Array.isArray(snapshot?.abilities) ? snapshot.abilities : [];
+  return list.map((ability) => ({
+    id: ability?.id ?? null,
+    version: ability?.version ?? null,
+    digest: ability?.digest ?? null,
+  }));
+}
+
 /** A session record is the persisted transcript; live state lives in AcpChatSession. */
 export function emptySessionRecord({ id, harness, cwd, model = null, effort = null, abilityRefs = null, packId = null }) {
   const at = nowIso();
@@ -2549,6 +2558,9 @@ export class AcpChatSession {
       turnCount: turns.length,
       running: this.busy,
       lastStatus: last?.status ?? null,
+      abilityRefs: Array.isArray(this.record.abilityRefs) ? this.record.abilityRefs : [],
+      packId: this.record.packId ?? null,
+      abilityMount: this.record.abilityMount ?? null,
     };
   }
 
@@ -3386,8 +3398,11 @@ export class AcpChatSession {
       if (refreshed?.ok && refreshed.snapshot) {
         snapshot = refreshed.snapshot;
         mountId = refreshed.mountId || mountId;
+        const mountedAbilities = mountedAbilitySummaries(snapshot);
         if (refreshed.changed) {
-          record.abilityMount = { mountId, digest: snapshot.digest, refreshedAt: nowIso() };
+          record.abilityMount = { mountId, digest: snapshot.digest, refreshedAt: nowIso(), abilities: mountedAbilities };
+        } else if (record.abilityMount && !Array.isArray(record.abilityMount.abilities)) {
+          record.abilityMount = { ...record.abilityMount, mountId, digest: snapshot.digest, abilities: mountedAbilities };
         }
       } else {
         mountId = null;
@@ -3405,7 +3420,7 @@ export class AcpChatSession {
       if (resolved?.ok && resolved.snapshot) {
         snapshot = resolved.snapshot;
         mountId = resolved.mountId ?? null;
-        record.abilityMount = { mountId, digest: snapshot.digest, resolvedAt: nowIso() };
+        record.abilityMount = { mountId, digest: snapshot.digest, resolvedAt: nowIso(), abilities: mountedAbilitySummaries(snapshot) };
       } else {
         error = resolved?.error || "ability resolve failed";
       }

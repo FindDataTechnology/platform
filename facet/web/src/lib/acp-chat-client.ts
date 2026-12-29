@@ -88,6 +88,25 @@ export interface AcpHarnessesResponse {
   home: string;
 }
 
+export interface AcpAbilityRef {
+  id: string;
+  range?: string | null;
+}
+
+export interface AcpMountedAbility {
+  id: string | null;
+  version: string | null;
+  digest: string | null;
+}
+
+export interface AcpAbilityMount {
+  mountId?: string | null;
+  digest?: string | null;
+  resolvedAt?: string | null;
+  refreshedAt?: string | null;
+  abilities?: AcpMountedAbility[];
+}
+
 export interface AcpSessionSummary {
   id: string;
   harness: string;
@@ -101,6 +120,9 @@ export interface AcpSessionSummary {
   turnCount: number;
   running: boolean;
   lastStatus?: string | null;
+  abilityRefs?: AcpAbilityRef[];
+  packId?: string | null;
+  abilityMount?: AcpAbilityMount | null;
 }
 
 export type AcpToolStatus = "running" | "ok" | "error";
@@ -584,6 +606,8 @@ export function createAcpSession(input: {
   cwd: string;
   model?: string | null;
   effort?: string | null;
+  abilityRefs?: AcpAbilityRef[];
+  packId?: string | null;
 }): Promise<AcpSessionSummary> {
   return requestJson<AcpSessionSummary>("/api/acp-chat/sessions", {
     method: "POST",

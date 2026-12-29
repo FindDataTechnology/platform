@@ -2530,6 +2530,13 @@ test("AcpChatSession (resident) mounts bound ability and refreshes at turn bound
     assert.ok(first.contextMeta.abilityMountId);
     const firstMountId = first.contextMeta.abilityMountId;
     const firstDigest = first.contextMeta.abilityDigest;
+    assert.deepEqual(session.summary().abilityRefs, [{ id: "legal-research", range: "^1.0.0" }]);
+    assert.equal(session.summary().abilityMount.abilities[0].id, "legal-research");
+    assert.equal(session.summary().abilityMount.abilities[0].version, "1.0.0");
+    const firstAbilityDigest = session.summary().abilityMount.abilities[0].digest;
+    assert.equal(firstAbilityDigest.length, 64);
+    assert.notEqual(firstAbilityDigest, firstDigest, "per-ability digest differs from the mount set digest");
+    assert.deepEqual(session.snapshot().abilityMount.abilities, session.summary().abilityMount.abilities);
 
     store.publish({ manifest: manifest("1.1.0", "v1.1.0 新增类案检索指引") });
     const second = await session.runTurn("第二轮", () => {});
@@ -2540,6 +2547,11 @@ test("AcpChatSession (resident) mounts bound ability and refreshes at turn bound
     assert.equal(second.contextMeta.abilityMountId, firstMountId, "resident session reuses its mount record across turns");
     assert.notEqual(second.contextMeta.abilityDigest, firstDigest, "turn boundary picks up the new ability version");
     assert.equal(second.contextMeta.abilities, 1);
+    assert.equal(session.summary().abilityMount.mountId, firstMountId);
+    assert.equal(session.summary().abilityMount.abilities[0].version, "1.1.0");
+    assert.notEqual(session.summary().abilityMount.abilities[0].digest, firstAbilityDigest);
+    assert.notEqual(session.summary().abilityMount.abilities[0].digest, second.contextMeta.abilityDigest);
+    assert.ok(session.summary().abilityMount.refreshedAt);
     assert.equal(session.record.turns.at(-1).contextManifest.sections.find((sec) => sec.id === "abilities").empty, false);
   } finally {
     await session?.stop();
