@@ -43,6 +43,13 @@ import {
   normalizeVerticalDirectory,
   requestVerticalSeries,
 } from "../lib/market-vertical-directories.js";
+import {
+  analyzeEntityResolveReceipt,
+  buildEntityDirectoryFromReceipt,
+  resolveEntityName,
+  resolveMarketEntity,
+  semanticSearchEntities,
+} from "../lib/market-entity-resolve.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -136,6 +143,21 @@ const OVERSEAS_EGRESS_FAILURE_PATH = (() => {
   return active;
 })();
 const OVERSEAS_EGRESS_FAILURE = () => { try { return load(OVERSEAS_EGRESS_FAILURE_PATH); } catch { fail(`缺带日期回执 ${OVERSEAS_EGRESS_FAILURE_PATH}`); } };
+const ENTITY_RECEIPT_PATH = (() => {
+  const rel = "receipts/2026-12-29-market-entity-resolve.json";
+  const active = `openspec/changes/marketing-name-to-entity/${rel}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-marketing-name-to-entity"));
+    if (dir) {
+      const archived = `openspec/changes/archive/${dir}/${rel}`;
+      if (existsSync(path.join(ROOT, archived))) return archived;
+    }
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const ENTITY_RECEIPT = () => { try { return load(ENTITY_RECEIPT_PATH); } catch { fail(`缺带日期回执 ${ENTITY_RECEIPT_PATH}`); } };
 
 // Replay the wrapper against the raw probe returns captured in the dated
 // receipt: same tool surface (list_concepts / data_stats / list_entities),
@@ -203,6 +225,120 @@ const freshInquiryStore = () => {
 };
 
 const CHECKS = {
+  "us-mkt-name-to-entity.acc-mkt-resolve-1": () => {
+    // 判词：resolve_entity 在册（实测无 name 参数并如实记漂移），semantic_search_entities 为
+    // 唯一模糊查找入口；只给名称时：唯一命中返回 code/中英文名/类型 + 解析依据，
+    // 歧义（深圳）返回候选请用户选、不猜一个；带日期回执的真实名录缺「茅台」「深圳」如实
+    // 「没有匹配实体」，真实存在的「比特币」能解析到 BTC。
+    const receipt = ENTITY_RECEIPT();
+    const localDate = new Date(Date.parse(receipt.captured_at) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (localDate !== "2026-12-29") fail(`回执 captured_at 不是 2026-12-29 当天（本地）：${receipt.captured_at}`);
+    for (const tool of ["resolve_entity", "semantic_search_entities"]) {
+      if (!receipt.tool_names?.includes(tool)) fail(`回执缺工具 ${tool}`);
+      if (!receipt.tools?.[tool]?.input_schema) fail(`回执缺 ${tool} 的 inputSchema`);
+    }
+    const analysis = analyzeEntityResolveReceipt(receipt);
+    if (!analysis.tools.registered) fail("两个实体解析工具未同时登记");
+    if (analysis.tools.resolve_entity.accepts_name !== false) fail("实测 resolve_entity 不见 name 参数，应如实记为不接受 name");
+    if (!analysis.probes.resolve_name_rejected) fail("回执未记录「只给 name 调用 resolve_entity 被拒」探针");
+    if (!analysis.discrepancies.some((d) => d.id === "resolve_entity_annotation_name_drift")) fail("未标出 resolve_entity 注解与实测 schema 的漂移");
+    if (analysis.directory.entity_count !== 50) fail(`公开名录实体数=${analysis.directory.entity_count}（应 50）`);
+
+    // 目标行为：名字→实体（code、中英文名称、实体类型）+ 解析依据
+    const directory = [
+      { id: 1, entity_type: "stock", code: "600519", name_en: "Kweichow Moutai", name_zh: "贵州茅台", anchors: [] },
+      { id: 2, entity_type: "stock", code: "000032", name_en: "Shenzhen Energy", name_zh: "深圳能源", anchors: [] },
+      { id: 3, entity_type: "city", code: "440300", name_en: "Shenzhen", name_zh: "深圳市", anchors: [] },
+    ];
+    const moutai = resolveEntityName("茅台", { entities: directory });
+    if (moutai.status !== "resolved") fail(`「茅台」应解析为单个实体，实得 ${moutai.status}`);
+    if (!moutai.entity || moutai.entity.code !== "600519" || moutai.entity.name_zh !== "贵州茅台" || moutai.entity.name_en !== "Kweichow Moutai" || moutai.entity.entity_type !== "stock") {
+      fail(`解析结果缺 code/中英文名称/实体类型：${JSON.stringify(moutai.entity)}`);
+    }
+    if (!moutai.basis?.kind || !moutai.basis?.reason) fail("解析结果缺解析依据");
+    if (!/解析依据/.test(String(moutai.answer ?? ""))) fail("回答未标明解析依据");
+
+    // 重名或歧义时返回候选请用户选，不猜一个当唯一答案
+    const ambiguous = resolveEntityName("深圳", { entities: directory });
+    if (ambiguous.status !== "ambiguous") fail(`「深圳」存在歧义应返回 ambiguous，实得 ${ambiguous.status}`);
+    if (ambiguous.entity !== null) fail("歧义时不应给出唯一实体");
+    if (ambiguous.candidates.length !== 2) fail(`歧义候选数=${ambiguous.candidates.length}（应 2）`);
+    if (!ambiguous.needs_user_choice) fail("歧义时 needs_user_choice 应为 true");
+    if (!ambiguous.candidates.every((c) => c.code && c.entity_type && c.match_reason)) fail("歧义候选缺 code/类型/依据");
+    if (!/请选择/.test(String(ambiguous.answer ?? ""))) fail("歧义回答未请用户选择");
+
+    // 带日期回执里的真实名录：存在的名字能解析；不存在的名字如实「没有匹配实体」，不编造
+    const live = buildEntityDirectoryFromReceipt(receipt);
+    const btc = resolveEntityName("比特币", { entities: live.entities });
+    if (btc.status !== "resolved" || btc.entity?.code !== "BTC" || btc.entity?.name_en !== "Bitcoin") {
+      fail(`实时名录「比特币」应解析到 BTC/Bitcoin，实得 ${JSON.stringify(btc)}`);
+    }
+    for (const missing of ["茅台", "深圳"]) {
+      const r = resolveEntityName(missing, { entities: live.entities });
+      if (r.status !== "not_found" || r.entity !== null || r.candidates.length !== 0) fail(`实时名录缺「${missing}」时应如实 not_found，实得 ${r.status}`);
+      if (!/没有匹配实体/.test(String(r.answer ?? ""))) fail(`实时名录缺「${missing}」时回答未写「没有匹配实体」`);
+    }
+    return `带日期回执 ${receipt.captured_at} · 2 工具在册（resolve_entity 实测无 name 参数，漂移已记）· 「茅台」→ stock 600519 贵州茅台/Kweichow Moutai（依据 ${moutai.basis.kind}）· 「深圳」歧义 → 2 候选请选 · 实时名录 50 实体中「比特币」→ BTC，缺的「茅台」「深圳」如实没有匹配实体`;
+  },
+  "us-mkt-name-to-entity.acc-mkt-resolve-2": async () => {
+    // 判词：semantic_search_entities 是唯一模糊查找入口；候选逐个带命中理由；
+    // 零命中明确「没有匹配实体」，不编造实体行、不拿相近实体顶替。
+    const receipt = ENTITY_RECEIPT();
+    const analysis = analyzeEntityResolveReceipt(receipt);
+    if (!analysis.discrepancies.some((d) => d.id === "semantic_search_live_zero_hits")) fail("回执未如实记录 semantic_search_entities 实测零命中");
+    const phrase = receipt.semantic_search_probes?.find((p) => p?.query === "卖白酒的上市公司");
+    if (!phrase?.ok) fail("回执缺「卖白酒的上市公司」语义检索探针");
+    if (Number(phrase.result?.count ?? -1) !== 0 || (phrase.result?.results ?? []).length !== 0) fail("回执里「卖白酒的上市公司」实响应为 count=0/results=[]");
+
+    // 候选路径：每个候选带命中理由
+    const hitClient = {
+      async callTool(name, args) {
+        if (name !== "semantic_search_entities") throw new Error(`unexpected tool ${name}`);
+        if (args.query !== "卖白酒的上市公司") return { count: 0, results: [], cached: false };
+        return {
+          count: 2,
+          results: [
+            { entity_type: "stock", code: "600519", name_en: "Kweichow Moutai", name_zh: "贵州茅台", score: 0.92 },
+            { entity_type: "stock", code: "000858", name_en: "Wuliangye", name_zh: "五粮液", score: 0.88 },
+          ],
+          cached: false,
+        };
+      },
+    };
+    const hit = await semanticSearchEntities({ client: hitClient, query: "卖白酒的上市公司", limit: 5 });
+    if (hit.status !== "candidates" || hit.candidates.length !== 2) fail(`候选路径应返回 2 个候选，实得 status=${hit.status} n=${hit.candidates.length}`);
+    if (hit.entity) fail("候选列表不是唯一实体结论");
+    for (const c of hit.candidates) {
+      if (!c.code || !c.entity_type) fail("候选缺 code/entity_type");
+      if (!c.match_reason || !/score=|含|命中/.test(c.match_reason)) fail(`候选 ${c.code} 命中理由不完整：${c.match_reason}`);
+    }
+    if (!/命中理由/.test(String(hit.answer ?? "")) || !hit.answer.includes("贵州茅台") || !hit.answer.includes("五粮液")) {
+      fail("候选回答未逐个说明命中理由");
+    }
+
+    // 零命中路径：明确回「没有匹配实体」，不编造实体行、不拿相近实体顶替
+    const emptyClient = {
+      async callTool(name) {
+        if (name !== "semantic_search_entities") throw new Error(`unexpected tool ${name}`);
+        return { count: 0, results: [], cached: false };
+      },
+    };
+    const none = await semanticSearchEntities({ client: emptyClient, query: "卖白酒的上市公司", limit: 5 });
+    if (none.status !== "not_found" || none.candidates.length !== 0 || none.entity) fail(`零命中应 not_found 且无候选：${JSON.stringify(none)}`);
+    if (!/没有匹配实体/.test(String(none.answer ?? ""))) fail("零命中未明确回「没有匹配实体」");
+    if (/贵州茅台|五粮液|600519|000858/.test(String(none.answer ?? ""))) fail("零命中回答里出现了被顶替的相近实体");
+
+    const combined = await resolveMarketEntity({
+      name: "卖白酒的上市公司",
+      client: emptyClient,
+      directory: [{ id: 1, entity_type: "stock", code: "600519", name_en: "Kweichow Moutai", name_zh: "贵州茅台", anchors: [] }],
+    });
+    if (combined.status !== "not_found" || combined.candidates.length !== 0 || combined.entity !== null) {
+      fail(`目录+语义都无命中应 not_found 且空候选，实得 ${combined.status}`);
+    }
+    if (!/没有匹配实体/.test(String(combined.answer ?? ""))) fail("合并解析零命中未回「没有匹配实体」");
+    return `带日期回执 ${receipt.captured_at} · semantic_search_entities 实测 4 查询全 count=0（已记 gap）· 候选路径 2 候选逐个带命中理由（score=0.92/0.88）· 零命中路径明确「没有匹配实体」且无编造实体行/相近顶替`;
+  },
   "us-mkt-landing-page.acc-mkt-landing-1": () => {
     const e = MKT();
     if (e?.status?.kind !== "available") fail(`status.kind=${e?.status?.kind}（应 available）`);
