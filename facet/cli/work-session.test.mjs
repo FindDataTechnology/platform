@@ -496,12 +496,16 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
     assert.equal(execution1.runtime.promptDelivery, "meta_system_prompt");
     assert.equal(execution1.runtime.abilityPromptRenderer, "ability-context/2");
     assert.match(execution1.runtime.promptDigest, /^[0-9a-f]{64}$/);
+    assert.equal(execution1.runtime.promptChars, execution1.runtime.promptText.length);
     await opened1.session.turn("值守回合 1", { taskId: "duty-ability-1" });
   } finally {
     await opened1?.session?.stop();
   }
   const params1 = JSON.parse(fs.readFileSync(capture1, "utf8"));
   const system1 = params1._meta?.systemPrompt?.append ?? "";
+  const execution1Again = store.getSpawnExecution(opened1.abilityContext.executionId);
+  assert.equal(execution1Again.runtime.promptText, system1);
+  assert.match(execution1Again.runtime.promptText, /SPAWN-ABILITY-V1 先核验效力/);
   assert.match(system1, /SPAWN-ABILITY-V1 先核验效力/);
   assert.match(system1, /legal-research@1\.0\.0/);
   assert.match(system1, /- 验收：逐条核验时效性/);

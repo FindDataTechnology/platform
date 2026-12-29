@@ -1525,6 +1525,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
         model: model || null,
         promptDigest,
         promptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
+        promptText: combinedSystemPrompt ?? null,
         promptDelivery: combinedSystemPrompt
           ? (ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? "meta_system_prompt" : "prompt_prefix")
           : "none",
