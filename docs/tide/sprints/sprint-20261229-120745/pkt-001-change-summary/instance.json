@@ -1,0 +1,127 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "agent-rbac-onboarding-mode-evidence 收尾归档：该 change 的 16 项任务此前已在 sprint-1798513213040/pkt-035 全部完成（证据载体、acceptance.yaml 绑定 A1/A2/A3、spec 增量与主规格同步、docs 快照纠偏、蓝图 links.changes 登记均已落基线 4d0362a8fa），本轮不补写运行时实现，只做收口核验与归档：复跑 A1/A2/A3 判据全绿（test-skills 72/72、rbac-onboarding-workflow 4/4、rbac-onboarding 10/10，声明校验 valid、蓝图 strict OK、openspec strict valid），用 openspec archive 将活跃 change 移入 openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/，同步 docs §5.1 指针到归档路径，并补全本变更摘要对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-onboarding-mode-evidence → openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/",
+        "description": "本轮收口前在 tasks.md 追加「4. 收尾归档（sprint-20261229-120745 pkt-001）」记录复跑结果与归档步骤（原有 1.x–3.x 16 项均已勾选，未改任何已勾结论）；随后执行 `openspec archive agent-rbac-onboarding-mode-evidence --yes`（exit 0，Task status: ✓ Complete，Specs already in sync; no files changed），将 .openspec.yaml / acceptance.yaml / proposal.md / specs/agent-rbac-onboarding-mode/spec.md / tasks.md / tasks.yaml 整体从活跃区移入 archive 目录，活跃区不再保留该 change。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-onboarding-mode/spec.md",
+        "description": "主规格与 change delta 在归档前已同步（归档输出 Specs already in sync; no files changed）；归档后 `openspec validate agent-rbac-onboarding-mode --type spec --strict` 输出 Specification 'agent-rbac-onboarding-mode' is valid（exit 0），A1/A2/A3 与声明校验判据保持可追溯。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "§5.1 的故事场景证据载体指针由活跃路径改为归档路径 `openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence`（标注 2026-12-29 收尾归档），与 zhengxin 等已归档证据载体的文档指针写法一致；链路规则正文与快照数字不动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-120745/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 blocks schema 补全本包变更摘要对象实例：summary 说明收尾归档结论，changes 记录归档移动/文档指针/摘要补全，verification 记录本轮真实复跑输出，risks/followUps 记录环境性与口径风险；status 置 review、version 置 1.0.0，changelog 追加本次收口记录，id/template/objectType/kind 保持不变；refs 全部指向归档后真实存在的相对路径。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test packs/tide-guide/test-skills.test.mjs",
+        "result": "归档前后均 exit 0：tests 72 / pass 72 / fail 0 / skipped 0；含 rbac-onboarding SKILL.md exists、frontmatter 必填字段、version/description 与 manifest 一致及 presence 断言",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding-workflow.test.mjs",
+        "result": "归档前后均 exit 0：tests 4 / pass 4 / fail 0 / skipped 0（A1/A2 文档+技能与 CLI 只读边界/A3 首批清单与全领域 check）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs",
+        "result": "归档前后均 exit 0：tests 10 / pass 10 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-onboarding-mode-evidence",
+        "result": "归档前 exit 0：`agent-rbac-onboarding-mode-evidence: 3 scenario declaration(s) valid`；归档后 exit 0：`agent-rbac-onboarding-mode-evidence: no acceptance.yaml scenarios (ok)`（acceptance.yaml 随归档目录保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "归档前后均 exit 0：`product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 67` + `✔ strict 通过`（蓝图 version 67 为当前基线，高于本 change 成文时的 66，系其它并行 change 递增）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-onboarding-mode-evidence --strict --no-interactive && openspec validate agent-rbac-onboarding-mode --type spec --strict --no-interactive",
+        "result": "归档前 change valid（exit 0）；归档后主规格 `Specification 'agent-rbac-onboarding-mode' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-onboarding-mode-evidence --yes",
+        "result": "exit 0（Task status: ✓ Complete；Specs already in sync; no files changed）：归档为 openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence，活跃区已无该 change；非阻断告警：proposal.md Why section exceeds 1000 characters",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs list && node scripts/rbac-onboarding.mjs check --service erp && node scripts/rbac-onboarding.mjs check --service research && node scripts/rbac-onboarding.mjs check --service acp-chat",
+        "result": "list exit 0 列出 22 份服务清单（erp actions=154、research actions=9、acp-chat actions=45、facet-host actions=992）；erp `OK services=1 actions=154 errors=0 warnings=1`（本 worktree 无 sibling fd-erp-vertical-api 扫描仓 → scan=off 环境性告警）；research `OK services=1 actions=9 errors=0 warnings=0 scan=off`；acp-chat `OK services=1 actions=45 errors=0 warnings=0 scan=45/45 routes`",
+        "status": "passed"
+      },
+      {
+        "command": "node -e \"import('./lib/object-templates/store.js').then(m => console.log(JSON.stringify(m.validateInstance(m.objectsRoot(), 'docs/tide/sprints/sprint-20261229-120745/pkt-001-change-summary'))))\"",
+        "result": "ok=true、errors=[]、checks=[no-placeholder-markers, refs-resolve]，模板 doc-change-summary@1.0.0 摘要一致，blocks 通过 schema 校验，全部 refs 相对路径在归档后存在",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "openspec archive 对 proposal.md 给出非阻断告警「Why section should not exceed 1000 characters」；Why 正文为上一包（pkt-035）成文，本轮不为消除告警改写历史正文。",
+      "本 worktree 未检出 sibling 仓 fd-erp-vertical-api，单服务 `check --service erp` 以 warnings=1（scan=off）通过，ERP 154/154 真仓扫描依赖有该仓的环境（--repos-root /Users/chengsishi/finddata 或 RBAC_REPOS_ROOT），test/rbac-onboarding.test.mjs 的扫描用例按环境跳过断言。",
+      "openspec/specs 与 change 规格里「声明校验与蓝图 strict 通过」场景文案写的是 `version 66`，当前基线蓝图已递增到 version 67（39 stories，strict 通过）；属历史场景口径漂移，不改蓝图也不回改已归档规格文字。",
+      "本包未创建可选文档 architecture-impact：架构未变化（仅归档、文档指针与摘要对象，无运行时/接口/数据模型改动）。",
+      "本次收口只做归档与文档/摘要同步，未改任何运行时实现；实现与证据本身的有效性仍由 Tide gate/verdict 按归档 acceptance.yaml 与场景证据判定。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 按归档的 acceptance.yaml 三条场景证据结算故事 us-rbac-onboarding-mode 的状态（蓝图保持 status: ready，不手改 verified）。",
+      "在检出 fd-erp-vertical-api 兄弟仓的环境复跑 `node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata` 以补齐 ERP 154/154 与全量 22 份 / 2266 动作的扫描证据。",
+      "后续修订蓝图或新证据载体时统一说明快照与版本号口径（如 blueprint version 66→67），避免规格场景文案与当前基线数字漂移。"
+    ]
+  },
+  "refs": [
+    { "id": "archived-proposal", "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/proposal.md" },
+    { "id": "archived-acceptance", "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/acceptance.yaml" },
+    { "id": "archived-change-spec", "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/specs/agent-rbac-onboarding-mode/spec.md" },
+    { "id": "archived-tasks", "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/tasks.md" },
+    { "id": "archived-tasks-yaml", "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/tasks.yaml" },
+    { "id": "main-spec", "path": "../../../../../openspec/specs/agent-rbac-onboarding-mode/spec.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" },
+    { "id": "onboarding-doc", "path": "../../../../../docs/rbac-service-onboarding.md" },
+    { "id": "onboarding-skill", "path": "../../../../../packs/tide-guide/skills/rbac-onboarding/SKILL.md" },
+    { "id": "pack-manifest", "path": "../../../../../packs/tide-guide/manifest.json" },
+    { "id": "workflow-test", "path": "../../../../../test/rbac-onboarding-workflow.test.mjs" },
+    { "id": "onboarding-test", "path": "../../../../../test/rbac-onboarding.test.mjs" },
+    { "id": "skills-test", "path": "../../../../../packs/tide-guide/test-skills.test.mjs" },
+    { "id": "onboarding-cli", "path": "../../../../../scripts/rbac-onboarding.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "sprint-20261229-120745 pkt-001 收尾归档：复跑 A1/A2/A3 判据全绿（test-skills 72/72、workflow 4/4、onboarding 10/10、decl valid、blueprint strict version 67、openspec strict valid），openspec archive 将 agent-rbac-onboarding-mode-evidence 归入 archive/2026-12-29-…，docs §5.1 指针同步归档路径，tasks.md 追加收尾归档记录；补全本变更摘要对象实例并置 status=review"
+    }
+  ]
+}

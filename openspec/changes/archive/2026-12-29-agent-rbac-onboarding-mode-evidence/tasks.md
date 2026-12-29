@@ -24,3 +24,10 @@
 - [x] 3.1 既有实现（`scripts/rbac-onboarding.mjs`、`packs/tide-guide/skills/rbac-onboarding/SKILL.md`、`rbac/services/*.json`）未改动，本包只补证据载体与文档快照纠偏
 - [x] 3.2 不改 `product-blueprints/agent-rbac.yaml` 的 `us-rbac-onboarding-mode` 正文/acceptance/`status`（保持 `ready`，verified 由 Tide gate/verdict 按场景证据判定），不伪造未运行的回执
 - [x] 3.3 全领域 check 的 2 条 warning 是环境性的（本机未检出 `zhiyantai-internal` 扫描仓、`facet-host` 内部系统由 `rbac-host-wire-gen --check` 守护而未配 scan）；有 sibling `fd-erp-vertical-api` 仓时 ERP 扫描 154/154 已实测，缺仓环境按测试约定跳过扫描断言
+
+## 4. 收尾归档（sprint-20261229-120745 pkt-001）
+
+- [x] 4.1 收口前复跑全部验收判据（2026-12-29，基线 4d0362a8fa）：`node --test packs/tide-guide/test-skills.test.mjs` → 72/72 pass；`node --test test/rbac-onboarding-workflow.test.mjs` → 4/4 pass；`node --test test/rbac-onboarding.test.mjs` → 10/10 pass；`node scripts/check-story-acceptance-decl.mjs agent-rbac-onboarding-mode-evidence` → `3 scenario declaration(s) valid`；`node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml` → `OK — 39 story(ies), version 67`；`openspec validate agent-rbac-onboarding-mode-evidence --strict` → valid；单服务 check：erp `actions=154 roles=7 scan=off`（本 worktree 无 sibling 扫描仓，warnings=1 环境性）、research `actions=9 roles=5 scan=off`、acp-chat `actions=45 roles=4 scan=45/45 routes` 均 errors=0
+- [x] 4.2 `openspec archive agent-rbac-onboarding-mode-evidence --yes` 将活跃 change 整体移入 `openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence/`，并把 delta spec 合并进 `openspec/specs/agent-rbac-onboarding-mode/spec.md`（主规格保持有效：`openspec validate agent-rbac-onboarding-mode --type spec --strict`）
+- [x] 4.3 同步 `docs/rbac-service-onboarding.md` §5.1 证据载体指针为归档路径（`openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence`），并在 `docs/tide/sprints/sprint-20261229-120745/pkt-001-change-summary/instance.json` 以 `doc-change-summary@1.0.0`（`status=review`）记录本次收尾归档变更摘要与验证证据
+- [x] 4.4 归档后 `git diff --check` 通过；故事 `us-rbac-onboarding-mode` 的 `status: ready` 保持不变（verified 由 Tide gate/verdict 按场景证据判定，不手改蓝图）
