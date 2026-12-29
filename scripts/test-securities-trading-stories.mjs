@@ -47,6 +47,9 @@
 //             持仓市值与盈亏，两轴各组之和 = 账户总额（对账自洽，reconcile 复算并拒绝篡改）。
 //   acc-sec-bd-2 拆解中的任一格 → 展开其计算证据 → 展示该格的成交明细（逐笔成本/已实现）
 //             与取价口径（marks/provider/最近成交价），并给出分步算式可复核。
+//   acc-sec-ri-1 演示账户已有交易流水 → 连续执行两次重置 → 两次都成功，最终账户摘要
+//             等于初始值（期初持仓不叠加），无重复初始化痕迹。
+//   acc-sec-ri-2 非演示账户请求重置 → 403 RESET_NOT_ALLOWED 被拒绝，账户/成交/回执无变化。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
@@ -57,6 +60,8 @@
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-quant-evidence --scenario acc-sec-5
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-order-history --scenario acc-sec-oh-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-1
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-2
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -1754,6 +1759,125 @@ async function rejectReasonsAcc2() {
     + `可交易标的 600519 正常成交（现金 98995）`;
 }
 
+// ── us-sec-reset-idempotent 场景 ────────────────────────────────────────────
+function resetIdempotentAcc1() {
+  const ledger = new PaperFillLedger({
+    accountId: "paper-demo",
+    startingCash: "100000",
+    openingPositions: [{ symbol: "007355", quantity: "10", avg_price: "3.81" }],
+    demo: true,
+  });
+  const call = paperRouteHarness(ledger);
+  const initial = call("get", "/api/securities-trading/paper/accounts/paper-demo");
+  assert(initial.statusCode === 200 && initial.body?.ok === true,
+    `读取初始摘要失败：${JSON.stringify(initial)}`);
+
+  // Given：演示账户已有交易流水（2 笔市价成交：买入 + 卖出）
+  const buy = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ri-buy-1", symbol: "600519", side: "BUY", quantity: 100, price: "10.5", fee: "5",
+    strategy: "trend", ts: "2026-12-27T01:02:03Z",
+  });
+  assert(buy.statusCode === 200, `演示账户买入失败：${JSON.stringify(buy.body)}`);
+  const sell = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ri-sell-1", symbol: "600519", side: "SELL", quantity: 40, price: "11.2", fee: "1.12",
+    strategy: "trend", ts: "2026-12-27T02:00:00Z",
+  });
+  assert(sell.statusCode === 200, `演示账户卖出失败：${JSON.stringify(sell.body)}`);
+  const before = call("get", "/api/securities-trading/paper/accounts/paper-demo").body;
+  assert(before.fills_count === 2 && before.positions.length === 2 && before.account.cash_balance === "99391.88",
+    `演示账户前置流水未建立：${JSON.stringify(before)}`);
+
+  // When：连续执行两次重置
+  const r1 = call("post", "/api/securities-trading/paper/accounts/paper-demo/reset", { ts: "2026-12-28T10:00:00Z" });
+  const r2 = call("post", "/api/securities-trading/paper/accounts/paper-demo/reset", { ts: "2026-12-28T10:00:01Z" });
+  // Then：两次都返回成功，最终摘要等于初始值，无重复初始化痕迹
+  assert(r1.statusCode === 200 && r1.body?.ok === true,
+    `第一次重置失败：${r1.statusCode} ${JSON.stringify(r1.body)}`);
+  assert(r2.statusCode === 200 && r2.body?.ok === true,
+    `第二次重置失败：${r2.statusCode} ${JSON.stringify(r2.body)}`);
+  assert(r1.body.schema === "securities-account-reset/1" && r2.body.schema === "securities-account-reset/1",
+    "复位回执 schema 漂移");
+  assert(r1.body.reconciliation?.ok === true && r2.body.reconciliation?.ok === true,
+    `复位后对账失败：${JSON.stringify([r1.body.reconciliation, r2.body.reconciliation])}`);
+  assert(JSON.stringify(r1.body.before) === JSON.stringify({
+    account: before.account,
+    positions: before.positions,
+    last_fill: before.last_fill,
+    fills_count: before.fills_count,
+  }), "第一次复位 before 应等于复位前摘要");
+  assert(JSON.stringify(r1.body.cleared) === JSON.stringify({ positions: 2, fills: 2, orders: 2 }),
+    `第一次复位 cleared 漂移：${JSON.stringify(r1.body.cleared)}`);
+  assert(JSON.stringify(r2.body.cleared) === JSON.stringify({ positions: 1, fills: 0, orders: 0 }),
+    `第二次复位 cleared 应为只剩期初持仓 1（无残留流水）：${JSON.stringify(r2.body.cleared)}`);
+  assert(JSON.stringify(r2.body.before) === JSON.stringify(r1.body.after),
+    "第二次复位前摘要应等于第一次复位后摘要");
+  assert(JSON.stringify(r2.body.after) === JSON.stringify(r1.body.after),
+    `两次复位的最终摘要不一致：${JSON.stringify(r2.body.after)} vs ${JSON.stringify(r1.body.after)}`);
+
+  const after = call("get", "/api/securities-trading/paper/accounts/paper-demo");
+  assert(after.statusCode === 200 && JSON.stringify(after.body) === JSON.stringify(initial.body),
+    `重置后摘要不等于初始值：${JSON.stringify(after.body)} vs ${JSON.stringify(initial.body)}`);
+  assert(after.body.positions.length === 1 && after.body.positions[0].quantity === "10",
+    `期初持仓被重复初始化：${JSON.stringify(after.body.positions)}`);
+  assert(after.body.account.cash_balance === "100000" && after.body.account.open_positions === 1,
+    `重置后现金/持仓数未回初始值：${JSON.stringify(after.body.account)}`);
+  assert(after.body.fills_count === 0 && after.body.last_fill === null,
+    `重置后成交未清空：${JSON.stringify({ fills_count: after.body.fills_count, last_fill: after.body.last_fill })}`);
+  const fills = call("get", "/api/securities-trading/paper/accounts/paper-demo/fills").body;
+  assert(Array.isArray(fills.fills) && fills.fills.length === 0, `重置后仍残留成交：${JSON.stringify(fills)}`);
+  const oldReceipt = call("get", "/api/securities-trading/paper/orders/ri-buy-1/receipt");
+  assert(oldReceipt.statusCode === 404, `重置后旧回执应消失：${oldReceipt.statusCode}`);
+
+  // 重置后可继续复用：下一笔订单序号回到初始 000001，且对账通过
+  const next = call("post", "/api/securities-trading/paper/orders", {
+    symbol: "600519", side: "BUY", quantity: 10, price: "10", fee: "1", ts: "2026-12-28T10:01:00Z",
+  });
+  assert(next.statusCode === 200 && next.body.receipt?.order_id === "ord-paper-demo-000001",
+    `重置后复用序号未回初始：${JSON.stringify(next.body?.receipt)}`);
+  const rec = call("get", "/api/securities-trading/paper/accounts/paper-demo/reconciliation").body;
+  assert(rec.ok === true, `重置后继续下单对账失败：${JSON.stringify(rec.reconciliation?.errors)}`);
+
+  return `演示账户 2 笔成交流水（BUY 100@10.5 fee5 → SELL 40@11.2 fee1.12，现金 99391.88）→ 连续两次`
+    + ` POST reset 均 200；最终摘要与初始值逐字段一致（现金 100000、期初持仓 007355×10 单份、`
+    + `fills_count=0、last_fill=null）、成交清空且无重复初始化痕迹；复位后下一笔订单序号回到`
+    + ` ord-paper-demo-000001，对账通过`;
+}
+
+function resetNonDemoAcc2() {
+  const ledger = new PaperFillLedger({ accountId: "pt-live", startingCash: "100000" });
+  const call = paperRouteHarness(ledger);
+  const placed = call("post", "/api/securities-trading/paper/orders", {
+    order_id: "ri-live-1", symbol: "600519", side: "BUY", quantity: 100, price: "10.5", fee: "5",
+    ts: "2026-12-27T01:02:03Z",
+  });
+  assert(placed.statusCode === 200, `非演示账户下单失败：${JSON.stringify(placed.body)}`);
+  const beforeAccount = call("get", "/api/securities-trading/paper/accounts/pt-live").body;
+  const beforeFills = call("get", "/api/securities-trading/paper/accounts/pt-live/fills").body;
+
+  // When：非演示账户请求重置
+  const res = call("post", "/api/securities-trading/paper/accounts/pt-live/reset", { ts: "2026-12-28T10:00:00Z" });
+  // Then：被拒绝，账户无变化
+  assert(res.statusCode === 403 && res.body?.ok === false,
+    `非演示账户重置应 403：${res.statusCode} ${JSON.stringify(res.body)}`);
+  assert(res.body.error?.code === "RESET_NOT_ALLOWED" && res.body.error?.field === "accountId",
+    `拒绝码漂移：${JSON.stringify(res.body.error)}`);
+  const afterAccount = call("get", "/api/securities-trading/paper/accounts/pt-live").body;
+  const afterFills = call("get", "/api/securities-trading/paper/accounts/pt-live/fills").body;
+  assert(JSON.stringify(afterAccount) === JSON.stringify(beforeAccount), "被拒重置后账户摘要变化");
+  assert(JSON.stringify(afterFills) === JSON.stringify(beforeFills), "被拒重置后成交流水变化");
+  assert(call("get", "/api/securities-trading/paper/orders/ri-live-1/receipt").statusCode === 200,
+    "被拒重置后原回执应仍可读");
+  assert(ledger.reconcile().ok === true, "被拒重置后对账应仍通过");
+
+  // 旁证：未知账户重置 404 ACCOUNT_NOT_FOUND，不误报 RESET_NOT_ALLOWED
+  const missing = call("post", "/api/securities-trading/paper/accounts/nope/reset");
+  assert(missing.statusCode === 404 && missing.body?.error?.code === "ACCOUNT_NOT_FOUND",
+    `未知账户重置应 404 ACCOUNT_NOT_FOUND：${missing.statusCode} ${JSON.stringify(missing.body)}`);
+
+  return `非演示账户 pt-live 已有 1 笔成交后请求重置 → HTTP 403 RESET_NOT_ALLOWED（field=accountId）；`
+    + `摘要/成交/回执与请求前逐字段一致，对账仍通过；未知账户重置 404 ACCOUNT_NOT_FOUND`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -1774,6 +1898,8 @@ const CHECKS = {
   "us-sec-portfolio-breakdown.acc-sec-bd-2": portfolioBreakdownAcc2,
   "us-sec-reject-reasons.acc-sec-rj-1": rejectReasonsAcc1,
   "us-sec-reject-reasons.acc-sec-rj-2": rejectReasonsAcc2,
+  "us-sec-reset-idempotent.acc-sec-ri-1": resetIdempotentAcc1,
+  "us-sec-reset-idempotent.acc-sec-ri-2": resetNonDemoAcc2,
 };
 
 if (all) {

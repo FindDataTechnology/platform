@@ -5,6 +5,7 @@
 //   POST /api/securities-trading/paper/orders                       —— 提交市价单（结构化字段或 { sentence }）→ 返回机读成交回执 + fill + 成交后持仓 + 账户摘要
 //   GET  /api/securities-trading/paper/orders/:orderId/receipt      —— 按订单 id 读成交回执
 //   GET  /api/securities-trading/paper/accounts/:accountId          —— 账户摘要（现金/持仓/最近成交）
+//   POST /api/securities-trading/paper/accounts/:accountId/reset    —— 演示账户一键复位（幂等；非演示账户 403 RESET_NOT_ALLOWED，账户不变）
 //   GET  /api/securities-trading/paper/accounts/:accountId/fills    —— 成交回执列表（最新在前）
 //   GET  /api/securities-trading/paper/accounts/:accountId/breakdown —— 持仓双轴拆解（标的 × 策略：市值/盈亏，含对账）
 //   GET  /api/securities-trading/paper/accounts/:accountId/breakdown/cells/:cellId —— 拆解格计算证据（成交明细 + 取价口径 + 分步算式）
@@ -32,10 +33,12 @@ const BUSINESS_REJECTIONS = new Set([
 ]);
 const STATE_REJECTIONS = new Set(["no_quote", "MISSING_MARK_PRICE"]);
 const NOT_FOUND_REJECTIONS = new Set(["CELL_NOT_FOUND"]);
+const FORBIDDEN_REJECTIONS = new Set(["RESET_NOT_ALLOWED"]);
 
 function sendError(res, err) {
   if (err?.name === "FillReceiptError") {
-    const status = BUSINESS_REJECTIONS.has(err.code) ? 422
+    const status = FORBIDDEN_REJECTIONS.has(err.code) ? 403
+      : BUSINESS_REJECTIONS.has(err.code) ? 422
       : STATE_REJECTIONS.has(err.code) ? 409
       : NOT_FOUND_REJECTIONS.has(err.code) ? 404
       : 400;
@@ -93,6 +96,21 @@ export function registerSecuritiesFillReceiptRoutes(ctx = {}) {
   app.get("/api/securities-trading/paper/accounts/:accountId", (req, res) => {
     if (!accountOr404(req, res)) return;
     res.json({ ok: true, schema: SCHEMA, ...ledger.summary() });
+  });
+
+  // 演示账户一键复位（us-sec-reset-idempotent）：可重复执行、结果一致；非演示账户 403 且账户不变。
+  app.post("/api/securities-trading/paper/accounts/:accountId/reset", (req, res) => {
+    if (!accountOr404(req, res)) return;
+    try {
+      const body = req.body ?? {};
+      const receipt = ledger.reset({
+        ...body,
+        ts: body.ts ?? new Date().toISOString(),
+      });
+      res.json({ ok: true, ...receipt });
+    } catch (err) {
+      sendError(res, err);
+    }
   });
 
   app.get("/api/securities-trading/paper/accounts/:accountId/fills", (req, res) => {
