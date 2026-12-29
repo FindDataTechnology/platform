@@ -4048,6 +4048,9 @@ export function registerAcpChatRoutes(
       turnCount: record.turns.length,
       running: false,
       lastStatus: last?.status ?? null,
+      abilityRefs: Array.isArray(record.abilityRefs) ? record.abilityRefs : [],
+      packId: record.packId ?? null,
+      abilityMount: record.abilityMount ?? null,
     };
   }
 
@@ -4654,6 +4657,9 @@ export function registerAcpChatRoutes(
         turnCount: record.turns.length,
         running: false,
         lastStatus: last?.status ?? null,
+        abilityRefs: Array.isArray(record.abilityRefs) ? record.abilityRefs : [],
+        packId: record.packId ?? null,
+        abilityMount: record.abilityMount ?? null,
         availableCommands: Array.isArray(record.availableCommands) ? record.availableCommands : [],
         capabilities: record.capabilities ?? null,
         configOptions: Array.isArray(record.configOptions) ? record.configOptions : [],
