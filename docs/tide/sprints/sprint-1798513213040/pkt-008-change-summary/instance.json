@@ -1,0 +1,160 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "复核确认 change tide-operator-patrol 已完成收尾归档：当前工作树活跃区不存在 openspec/changes/tide-operator-patrol/（git 跟踪文件 0 个），归档副本位于 openspec/changes/archive/2026-12-26-tide-operator-patrol/（8 个跟踪文件，tasks.md 3/3 已勾、0 未勾），主 spec openspec/specs/operator-patrol/spec.md 通过 openspec validate operator-patrol --strict，归档条目在 openspec validate --archived --strict 中 valid=true；归档由基线既有提交 9902edab22 与 f1f4d82a5b 落地，本包无需重复归档，仅复跑判据并补全 change-summary 文档交付物，未改归档、主规格、蓝图或台账。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-26-tide-operator-patrol/ 与 openspec/specs/operator-patrol/spec.md",
+        "description": "复核确认归档完整、未重复归档：active 路径在当前工作树不存在且 git ls-files 计数 0；归档目录含 8 个 git 跟踪文件（.priority、design.md、notes/patrol-checklist.md、notes/red-green-evidence.md、proposal.md、specs/operator-patrol/spec.md、tasks.md、tasks.yaml），tasks.md 已勾 3 项、未勾 0 项；主规格 operator-patrol 承接 3 条 Requirement 与全部 Scenario，openspec validate operator-patrol --strict 通过，归档条目 openspec validate --archived --strict 判定 valid=true。该归档与收尾由基线既有提交 9902edab22（2026-12-26 openspec archive）与 f1f4d82a5b（sprint-20261228-050725 pkt-044：checker 归档路径回退、收尾记录）落地，本包未改动归档文件、主规格、product-blueprints/ 或台账。"
+      },
+      {
+        "area": "scripts/check-operator-patrol.mjs、scripts/test-check-operator-patrol.mjs 与 scripts/tide-launch.sh",
+        "description": "复核验收判据可执行且未改代码：checker 在活跃路径缺失时回退读取归档副本 notes/patrol-checklist.md，全量模式校验 launcher 中 maint_run operatorpatrol 行上的 3600s 节流与 --force-redo bl-tide-operator-patrol--1.1；测试脚本 5 条全部通过（活跃路径通过、归档路径通过、缺清单红、未接 launcher 红、缺节流或缺 force-redo 红）；launcher 第 402 行 operatorpatrol 接线与 bash -n 通过。本包未修改这三个文件。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-008-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（指向归档副本文件、主规格、checker/测试/launcher 与上一轮 pkt-022 摘要），version 由 0.1.0 升至 1.0.0、status 由 draft 置为 review，changelog 追加本次收尾复核记录，保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-operator-patrol.mjs --checklist-only",
+        "result": "exit 0：check-operator-patrol: OK (checklist-only)",
+        "status": "passed"
+      },
+      {
+        "command": "bash -c 'bash -n scripts/tide-launch.sh && grep -q \"operatorpatrol\" scripts/tide-launch.sh && grep -q \"tide-operator-patrol\" scripts/tide-launch.sh && node scripts/check-operator-patrol.mjs'",
+        "result": "exit 0：check-operator-patrol: OK (checklist+launcher)（tasks.yaml 1.2 的验收命令）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-check-operator-patrol.mjs",
+        "result": "exit 0：tests 5 / suites 0 / pass 5 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "bash -n scripts/tide-launch.sh",
+        "result": "exit 0，无输出（脚本语法通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate operator-patrol --strict",
+        "result": "exit 0：Specification 'operator-patrol' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-26-tide-operator-patrol）",
+        "result": "exit 0：1795 条归档条目中命中 {\"id\":\"2026-12-26-tide-operator-patrol\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":10}",
+        "status": "passed"
+      },
+      {
+        "command": "git ls-files openspec/changes/tide-operator-patrol | wc -l; git ls-files openspec/changes/archive/2026-12-26-tide-operator-patrol | wc -l; awk '/^- \\[x\\]/{x++} /^- \\[ \\]/{u++} END{printf \"checked=%d unchecked=%d\\n\", x, u}' openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.md",
+        "result": "exit 0：active 跟踪文件 0 个，归档跟踪文件 8 个，tasks.md checked=3 unchecked=0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate tide-operator-patrol --strict",
+        "result": "exit 1：Unknown item 'tide-operator-patrol'（归档后活跃 change 名失效，属预期；归档后验收改由主 spec operator-patrol 承担）",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：tests 4 / pass 3 / fail 1；offender 为 ops-incident-20261228-0052-node-cheap-6-6443 (1/1) 与 wanxing-listing-review-evidence (14/14)，清单不含 tide-operator-patrol（并行在途 change，超出本包 scope）",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-1798513213040/pkt-008-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present（对象实例有效，doc-change-summary@1.0.0 · review），errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包来源证据描述的「openspec/changes/tide-operator-patrol/ 仍在活跃区」与当前工作树基线 e3d649d9 不符：基线已包含归档提交 9902edab22 与 f1f4d82a5b（以及 sprint-20261228-093959 pkt-022 的 checker 校验增强），活跃区目录不存在；本包未重复执行 openspec archive，也未修改历史归档、主规格、product-blueprints/ 或台账。",
+      "归档副本 tasks.yaml 2.1 的原验收命令包含 openspec validate tide-operator-patrol --strict，归档后该名字不再有效（实测 exit 1）；按不改历史归档的约定未修改归档文件，归档后验收由主 spec openspec validate operator-patrol --strict 承担。",
+      "node --test scripts/test-openspec-archive-hygiene.mjs 的全量断言因同工作树内另外两个并行在途 change（ops-incident-20261228-0052-node-cheap-6-6443 1/1、wanxing-listing-review-evidence 14/14）全部勾选未归档而失败，失败清单不含 tide-operator-patrol，超出本包 scope。",
+      "既有（上一轮 pkt-022 记录）遗留风险仍在：归档后 scripts/tide-launch.sh 第 402 行仍以 --changes tide-operator-patrol --role operator 调用 tide-run-backlog.mjs，而归档回退只开放给 steward 且 changes.phase=archived 时无计划行，巡检回合可能退化为 legacy 卡；属后续 change 范围，本包按最小改动原则未改核心派发逻辑。",
+      "实时共享主树（非本隔离工作树）若仍残留未跟踪的 openspec/changes/tide-operator-patrol/，缺口扫描可能继续生成重复收尾包；本包只在当前工作树内工作，未触碰工作树外文件。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，本包未触碰；fd-memory 中同 change 既有记忆查询无结果，本次已写回本包 scope 的收尾记忆页。"
+    ],
+    "followUps": [
+      "清理实时共享主树中可能残留的未跟踪 openspec/changes/tide-operator-patrol/，避免缺口扫描对已归档 change 重复生成收尾包。",
+      "另立 change 处理归档后 operatorpatrol 巡检的承载（例如给 resolvePlanPathFor 增加 operator 角色的归档回退并同步测试，或将 operatorpatrol 指向常驻载体），避免每小时 maint_run 退化到 legacy 路径。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清单清零。",
+      "若后续改动 scripts/check-operator-patrol.mjs、scripts/test-check-operator-patrol.mjs 或 scripts/tide-launch.sh，需重跑 node scripts/check-operator-patrol.mjs、node scripts/test-check-operator-patrol.mjs 与 bash -n scripts/tide-launch.sh。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/proposal.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.md"
+    },
+    {
+      "id": "archived-patrol-checklist",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/notes/patrol-checklist.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/specs/operator-patrol/spec.md"
+    },
+    {
+      "id": "operator-patrol-spec",
+      "path": "../../../../../openspec/specs/operator-patrol/spec.md"
+    },
+    {
+      "id": "checker",
+      "path": "../../../../../scripts/check-operator-patrol.mjs"
+    },
+    {
+      "id": "checker-test",
+      "path": "../../../../../scripts/test-check-operator-patrol.mjs"
+    },
+    {
+      "id": "launcher",
+      "path": "../../../../../scripts/tide-launch.sh"
+    },
+    {
+      "id": "blueprint-ops",
+      "path": "../../../../../product-blueprints/ops.yaml"
+    },
+    {
+      "id": "prior-change-summary",
+      "path": "../../../../../docs/tide/sprints/sprint-20261228-093959/pkt-022-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 收尾复核 change tide-operator-patrol：确认 active 区无该 change（跟踪文件 0）、归档副本 8 文件且 3/3 任务已勾、主 spec operator-patrol strict 校验通过、归档条目 valid=true；复跑 check-operator-patrol（checklist-only 与全量）、checker 测试 5/5、bash -n 与归档校验，补全 change-summary blocks 并置 status=review"
+    }
+  ]
+}
