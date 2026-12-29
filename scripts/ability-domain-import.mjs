@@ -10,6 +10,7 @@
 //   node scripts/ability-domain-import.mjs [--domains <path>] [--catalog <path>]
 //     [--skills-dir <dir>]... [--base-url <url>] [--token <token>]
 //     [--user <email>] [--groups <csv>]
+//     [--packs-dir <dir>]... [--write-pack-refs]
 //     [--version <semver>] [--report <file>] [--out <file>] [--apply]
 //
 // Defaults to dry-run: no HTTP writes, no store changes. `--report` writes the
@@ -30,6 +31,7 @@ import {
   isValidSemver,
   validateAbilityManifest,
 } from "../packages/facet-kernel/src/ability.js";
+import { applyPackRefWritebacks, buildPackRefPlan } from "../lib/ability-pack-refs.js";
 
 const SCRIPT_NAME = "ability-domain-import.mjs";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,6 +59,10 @@ Options:
   --user <email>          sent as base64url x-facet-user JSON (default groups: creators)
   --groups <csv>          groups for x-facet-user (default: creators)
   --facet-user <value>    raw x-facet-user header value passthrough (wins over --user)
+  --packs-dir <dir>       root containing local pack manifests (repeatable);
+                          required to plan/apply pack abilityRefs writeback
+  --write-pack-refs       plan pack manifest abilityRefs writeback (dry-run);
+                          combine with --apply to write the manifests
   --version <semver>      manifest version (default: ${DEFAULT_VERSION})
   --report <file>         write migration report JSON to file
   --out <file>            write ready ability/1 manifests array to file
@@ -95,17 +101,20 @@ const VALUE_FLAGS = new Set([
   "--user",
   "--groups",
   "--facet-user",
+  "--packs-dir",
   "--version",
   "--report",
   "--out",
 ]);
-const BOOL_FLAGS = new Set(["--apply", "--help"]);
+const BOOL_FLAGS = new Set(["--apply", "--write-pack-refs", "--help"]);
 
 export function parseArgs(argv = []) {
   const opts = {
     domains: null,
     catalog: null,
     skillsDirs: [],
+    packsDirs: [],
+    writePackRefs: false,
     baseUrl: null,
     token: null,
     user: null,
@@ -130,6 +139,7 @@ export function parseArgs(argv = []) {
     if (BOOL_FLAGS.has(flag)) {
       if (value !== null) fail(`flag ${flag} does not take a value`);
       if (flag === "--apply") opts.apply = true;
+      if (flag === "--write-pack-refs") opts.writePackRefs = true;
       if (flag === "--help") opts.help = true;
       continue;
     }
@@ -149,6 +159,10 @@ export function parseArgs(argv = []) {
       case "--skills-dir":
         if (!trimStr(value)) fail("--skills-dir requires a non-empty directory");
         opts.skillsDirs.push(value);
+        break;
+      case "--packs-dir":
+        if (!trimStr(value)) fail("--packs-dir requires a non-empty directory");
+        opts.packsDirs.push(value);
         break;
       case "--base-url":
         opts.baseUrl = value;
@@ -393,6 +407,7 @@ export async function buildDomainImport({
       const item = {
         id,
         domain: domainId,
+        packId: trimStr(ability.packId) || null,
         version,
         status,
         missingSkills,
@@ -443,6 +458,7 @@ export async function buildDomainImport({
     items,
     packBindings,
   };
+  report.packRefPlan = buildPackRefPlan(report);
   return { report, manifests };
 }
 
@@ -603,7 +619,28 @@ export async function runImport(opts, { cwd = process.cwd(), env = process.env, 
   if (opts.apply) {
     applySummary = await applyReadyManifests({ baseUrl, headers, report, manifests, fetchImpl });
   }
-  return { report, manifests, applySummary, reportPath, outPath, warnings, version };
+
+  let packRefWriteback = null;
+  if (opts.writePackRefs) {
+    const packDirs = (opts.packsDirs || []).map((d) => resolveOptionPath(d, cwd));
+    let eligibleAbilityIds = null;
+    if (opts.apply && applySummary) {
+      eligibleAbilityIds = new Set([
+        ...applySummary.applied.map((item) => item.id),
+        ...applySummary.skipped.filter((item) => item.reason === "exists" || item.reason === "unchanged").map((item) => item.id),
+      ]);
+    }
+    packRefWriteback = applyPackRefWritebacks({
+      report,
+      eligibleAbilityIds,
+      packsDirs: packDirs,
+      apply: Boolean(opts.apply),
+    });
+    if (!opts.apply && packDirs.length === 0) {
+      warnings.push("--write-pack-refs without --packs-dir: no local pack manifests were scanned");
+    }
+  }
+  return { report, manifests, applySummary, packRefWriteback, reportPath, outPath, warnings, version };
 }
 
 export async function main(argv = process.argv.slice(2), io = {}) {
@@ -631,7 +668,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     return 1;
   }
   for (const warning of result.warnings) stderr.write(`ability-domain-import: warning: ${warning}\n`);
-  const { report, applySummary, reportPath, outPath } = result;
+  const { report, applySummary, packRefWriteback, reportPath, outPath } = result;
 
   if (opts.apply) {
     for (const f of applySummary.failed) {
@@ -640,11 +677,12 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     const payload = {
       ...applySummary,
       totals: report.totals,
+      ...(packRefWriteback ? { packRefWriteback } : {}),
       ...(reportPath ? { report: reportPath } : {}),
       ...(outPath ? { out: outPath } : {}),
     };
     stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-    return applySummary.failed.length ? 1 : 0;
+    return applySummary.failed.length || packRefWriteback?.failed ? 1 : 0;
   }
 
   if (reportPath) {
@@ -653,9 +691,12 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       mode: "dry-run",
       totals: report.totals,
       report: reportPath,
+      ...(packRefWriteback ? { packRefWriteback } : {}),
       ...(outPath ? { out: outPath } : {}),
     };
     stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else if (packRefWriteback) {
+    stdout.write(`${JSON.stringify({ ...report, packRefWriteback }, null, 2)}\n`);
   } else {
     stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   }

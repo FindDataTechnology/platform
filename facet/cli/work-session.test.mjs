@@ -720,3 +720,103 @@ test("work-session (spawn) enforces ability contract: required MCP blocked, wire
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("work-session (spawn) ability grants precedence and contract events persist", async () => {
+  const dir = tmpDir();
+  const dataRoot = path.join(dir, "data");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  const { db } = openFacetDatabase({ file: path.join(dataRoot, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  const workStore = createWorkStore({ backend: "memory" });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "legal-research",
+      name: "法律检索",
+      description: "检索法律法规并核验效力",
+      version: "1.0.0",
+      skills: [{ name: "research", content: "SPAWN-GRANT 先核验效力" }],
+      permissions: ["legal:read"],
+    },
+  });
+  const packDir = path.join(dir, "pack");
+  fs.mkdirSync(packDir, { recursive: true });
+  fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({
+    id: "duty-pack",
+    name: "值守包",
+    version: "1.0.0",
+    abilityRefs: [{ id: "legal-research", range: "^1.0.0" }],
+    agents: [{ id: "planner", name: "值守规划", persona: "你是值守规划岗。" }],
+    skills: [],
+    mcpServers: [],
+  }, null, 2));
+  const fakeDir = path.join(dir, "fake");
+  fs.mkdirSync(fakeDir, { recursive: true });
+  const capture = path.join(dir, "session-new.json");
+  const fakeAgent = writeFakeAgent(fakeDir, capture);
+  const spawnEnv = cleanEnv({
+    FACET_DATA_ROOT: dataRoot,
+    FACET_BUILD_SHA: "testsha1234",
+    FACET_BUILD_AT: "2026-12-29T00:00:00Z",
+    FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fakeAgent], harness: "acp" }),
+    MCP_CONFIG_PATH: path.join(dir, "missing-mcp.json"),
+    FACET_MCP_CATALOG_FILE: path.join(dir, "missing-catalog.json"),
+  });
+  let opened;
+  try {
+    const noGrantTask = { id: "duty-grant-none", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+    opened = await openWorkHarnessSession(noGrantTask, { env: spawnEnv, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore });
+    assert.equal(opened.abilityContext.contract.ok, true);
+    assert.equal(opened.abilityContext.contract.permissionsEvaluated, false);
+    assert.equal(opened.abilityContext.contract.grantedPermissionsSource, "none");
+    assert.ok(opened.abilityContext.contractEventId);
+    await opened.session.stop();
+    opened = null;
+    let events = store.listContractEvents({ abilityId: "legal-research", ok: true });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].contract.grantedPermissionsSource, "none");
+
+    store.setGrant({ agentId: "duty-grant-ok", permissions: ["legal:read"], updatedBy: "ops" });
+    const grantTask = { id: "duty-grant-ok", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+    opened = await openWorkHarnessSession(grantTask, { env: spawnEnv, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore });
+    assert.equal(opened.abilityContext.contract.ok, true);
+    assert.equal(opened.abilityContext.contract.permissionsEvaluated, true);
+    assert.equal(opened.abilityContext.contract.grantedPermissionsSource, "grant");
+    assert.deepEqual(opened.abilityContext.contract.missingPermissions, []);
+    const grantEventId = opened.abilityContext.contractEventId;
+    assert.ok(grantEventId);
+    await opened.session.stop();
+    opened = null;
+    events = store.listContractEvents({ abilityId: "legal-research", ok: true });
+    assert.equal(events.length, 2);
+    assert.ok(events.some((event) => event.id === grantEventId && event.contract.grantedPermissionsSource === "grant"));
+
+    const recordTask = {
+      id: "duty-grant-ok",
+      card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [], grantedPermissions: ["other:perm"] },
+    };
+    await assert.rejects(
+      () => openWorkHarnessSession(recordTask, { env: spawnEnv, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore }),
+      (e) => e.code === "ABILITY_CONTRACT_VIOLATION" && /legal:read/.test(e.message),
+    );
+    const blocked = store.listContractEvents({ abilityId: "legal-research", ok: false });
+    assert.equal(blocked.length, 1);
+    assert.equal(blocked[0].contract.grantedPermissionsSource, "record");
+    assert.equal(blocked[0].mode, "spawn");
+    assert.equal(blocked[0].agentId, "duty-grant-ok");
+
+    const emptyTask = { id: "duty-grant-empty", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+    store.setGrant({ agentId: "duty-grant-empty", permissions: [] });
+    const envWithGrant = { ...spawnEnv, FACET_ABILITY_GRANTED_PERMISSIONS: "legal:read" };
+    await assert.rejects(
+      () => openWorkHarnessSession(emptyTask, { env: envWithGrant, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore }),
+      (e) => e.code === "ABILITY_CONTRACT_VIOLATION" && /legal:read/.test(e.message),
+    );
+    const envBlocked = store.listContractEvents({ abilityId: "legal-research", ok: false });
+    assert.equal(envBlocked.length, 2);
+    assert.equal(envBlocked[0].contract.grantedPermissionsSource, "grant");
+  } finally {
+    await opened?.session.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

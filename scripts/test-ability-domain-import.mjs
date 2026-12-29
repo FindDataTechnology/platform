@@ -443,3 +443,118 @@ test("failures exit non-zero with clear errors (apply without base-url, invalid 
   assert.equal(summary.failed[0].status, 403);
   assert.match(rejected.stderr, /forbidden: publishing forbidden/);
 });
+test("mergePackAbilityRefs preserves existing refs and only appends missing ids", async () => {
+  const { mergePackAbilityRefs, buildPackRefPlan } = await import("../lib/ability-pack-refs.js");
+  const merged = mergePackAbilityRefs(
+    [
+      { id: "a", range: "^1.0.0" },
+      "b@2.0.0",
+      { id: "c", channel: "stable" },
+    ],
+    [
+      { id: "a", range: "*" },
+      { id: "d", range: "*" },
+      { id: "b", range: "*" },
+      { id: "e", range: "*" },
+    ],
+  );
+  assert.deepEqual(merged.refs, [
+    { id: "a", range: "^1.0.0" },
+    "b@2.0.0",
+    { id: "c", channel: "stable" },
+    { id: "d", range: "*" },
+    { id: "e", range: "*" },
+  ]);
+  assert.deepEqual(merged.added, ["d", "e"]);
+  assert.equal(merged.changed, true);
+  const noop = mergePackAbilityRefs(merged.refs, [{ id: "d", range: "*" }]);
+  assert.equal(noop.changed, false);
+  assert.deepEqual(noop.added, []);
+
+  const plan = buildPackRefPlan({
+    packBindings: { p1: { pack: "包一", abilityRefs: [] } },
+    items: [
+      { id: "ready-b", packId: "p1", status: "ready" },
+      { id: "blocked-x", packId: "p1", status: "blocked" },
+      { id: "ready-a", packId: "p1", status: "ready" },
+    ],
+  });
+  assert.deepEqual(plan.p1.desiredRefs, [{ id: "ready-a", range: "*" }, { id: "ready-b", range: "*" }]);
+  assert.deepEqual(plan.p1.blockedAbilityIds, ["blocked-x"]);
+});
+
+test("--write-pack-refs dry-run plans and --apply writes ready refs idempotently without touching blocked", async (t) => {
+  const root = makeTempRoot(t);
+  const skillsDir = writeSkill(root, "skills", "s1", "# s1\n\n正文\n");
+  const domainsPath = path.join(root, "domains.json");
+  const catalogPath = path.join(root, "skills-catalog.json");
+  writeJson(domainsPath, {
+    domains: [{
+      id: "d1",
+      abilities: [
+        { id: "ready-one", label: "可发布", description: "可发布描述", packId: "p1", pack: "包一", skills: ["s1"] },
+        { id: "blocked-one", label: "被阻塞", description: "被阻塞描述", packId: "p1", pack: "包一", skills: ["missing-skill"] },
+      ],
+    }],
+  });
+  writeJson(catalogPath, { schema: "skill-catalog/1", skills: [{ name: "s1", mcpServers: [], mcpToolsByServer: {} }] });
+  const packsRoot = path.join(root, "packs");
+  const manifestPath = path.join(packsRoot, "p1", "manifest.json");
+  writeJson(manifestPath, {
+    id: "p1",
+    name: "包一",
+    version: "1.0.0",
+    abilityRefs: [{ id: "existing", range: "^1.0.0" }],
+    agents: [],
+    skills: [],
+  });
+
+  const dry = await runCli([
+    "--domains", domainsPath, "--catalog", catalogPath, "--skills-dir", skillsDir,
+    "--packs-dir", packsRoot, "--write-pack-refs",
+  ]);
+  assert.equal(dry.code, 0, dry.stderr);
+  const dryOut = JSON.parse(dry.stdout);
+  assert.equal(dryOut.packRefWriteback.schema, "ability-pack-ref-writeback/1");
+  assert.equal(dryOut.packRefWriteback.mode, "dry-run");
+  assert.equal(dryOut.packRefWriteback.wouldUpdate, 1);
+  assert.deepEqual(dryOut.packRefWriteback.results[0].added, ["ready-one"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(manifestPath, "utf8")).abilityRefs, [{ id: "existing", range: "^1.0.0" }]);
+
+  const stub = await startStub();
+  t.after(() => stub.close());
+  const args = [
+    "--domains", domainsPath, "--catalog", catalogPath, "--skills-dir", skillsDir,
+    "--base-url", stub.base, "--user", "dev@example.com", "--groups", "creators",
+    "--packs-dir", packsRoot, "--write-pack-refs", "--apply",
+  ];
+  const first = await runCli(args);
+  assert.equal(first.code, 0, first.stderr);
+  const firstOut = JSON.parse(first.stdout);
+  assert.equal(firstOut.packRefWriteback.mode, "apply");
+  assert.equal(firstOut.packRefWriteback.updated, 1);
+  assert.deepEqual(firstOut.packRefWriteback.results[0].added, ["ready-one"]);
+  assert.deepEqual(firstOut.packRefWriteback.results[0].blockedAbilityIds, ["blocked-one"]);
+  const written = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.deepEqual(written.abilityRefs, [
+    { id: "existing", range: "^1.0.0" },
+    { id: "ready-one", range: "*" },
+  ]);
+  assert.equal(written.abilityRefs.some((ref) => ref.id === "blocked-one"), false);
+
+  const second = await runCli(args);
+  assert.equal(second.code, 0, second.stderr);
+  const secondOut = JSON.parse(second.stdout);
+  assert.equal(secondOut.packRefWriteback.unchanged, 1);
+  assert.equal(secondOut.packRefWriteback.updated, 0);
+  assert.deepEqual(secondOut.skipped, [{ id: "ready-one", version: "1.0.0", reason: "exists" }]);
+
+  const missing = await runCli([
+    "--domains", domainsPath, "--catalog", catalogPath, "--skills-dir", skillsDir,
+    "--base-url", stub.base, "--packs-dir", path.join(root, "nope"), "--write-pack-refs", "--apply",
+  ]);
+  assert.equal(missing.code, 1);
+  const missingOut = JSON.parse(missing.stdout);
+  assert.equal(missingOut.packRefWriteback.failed, 1);
+  assert.equal(missingOut.packRefWriteback.results[0].error, "pack_manifest_not_found");
+});

@@ -13,14 +13,17 @@ import {
   getVersionedAbility,
   listVersionedAbilities,
   listVersionedAbilityChannelEvents,
+  listVersionedAbilityGrants,
   listVersionedAbilityMounts,
   listVersionedAbilityRelations,
   refreshVersionedAbilityMounts,
   setVersionedAbilityChannel,
+  setVersionedAbilityGrant,
   setVersionLifecycle,
   shortAbilityDigest,
   type VersionedAbilityChannelEvent,
   type VersionedAbilityDetail,
+  type VersionedAbilityGrant,
   type VersionedAbilityLifecycleStatus,
   type VersionedAbilityMount,
   type VersionedAbilityMountRefreshResult,
@@ -67,6 +70,13 @@ export function AbilityCatalogView({
   const [mountRefreshBusy, setMountRefreshBusy] = useState(false);
   const [mountRefreshSummary, setMountRefreshSummary] = useState<VersionedAbilityMountRefreshResult | null>(null);
   const [mountRefreshError, setMountRefreshError] = useState<string | null>(null);
+  const [grants, setGrants] = useState<VersionedAbilityGrant[]>([]);
+  const [grantsError, setGrantsError] = useState(false);
+  const [grantScopeType, setGrantScopeType] = useState<"agent" | "pack">("agent");
+  const [grantScopeId, setGrantScopeId] = useState("");
+  const [grantPermissions, setGrantPermissions] = useState("");
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [grantError, setGrantError] = useState<string | null>(null);
   const [lifecycleStatusDraft, setLifecycleStatusDraft] = useState<"deprecated" | "archived" | "retired">("deprecated");
   const [lifecycleReplacedByDraft, setLifecycleReplacedByDraft] = useState("");
   const [lifecycleReason, setLifecycleReason] = useState("");
@@ -143,6 +153,11 @@ export function AbilityCatalogView({
       setMounts([]);
       setMountRefreshSummary(null);
       setMountRefreshError(null);
+      setGrants([]);
+      setGrantsError(false);
+      setGrantScopeId("");
+      setGrantPermissions("");
+      setGrantError(null);
       setChannelActionError(null);
       setStableDraft("");
       setChannelReason("");
@@ -165,6 +180,11 @@ export function AbilityCatalogView({
     setMountsError(false);
     setMountRefreshSummary(null);
     setMountRefreshError(null);
+    setGrants([]);
+    setGrantsError(false);
+    setGrantScopeId("");
+    setGrantPermissions("");
+    setGrantError(null);
     setChannelActionError(null);
     setChannelReason("");
     setChannelName("");
@@ -175,6 +195,9 @@ export function AbilityCatalogView({
     setLifecycleStatusDraft("deprecated");
     setLifecycleError(null);
     void loadAbilityDetail(id);
+    listVersionedAbilityGrants()
+      .then((rows) => { setGrants(rows); setGrantsError(false); })
+      .catch(() => setGrantsError(true));
     listVersionedAbilityRelations(id)
       .then((rows) => setRelations(rows))
       .catch(() => setRelationsError(true))
@@ -239,6 +262,30 @@ export function AbilityCatalogView({
       setMountRefreshError(err instanceof Error ? err.message : String(err));
     } finally {
       setMountRefreshBusy(false);
+    }
+  };
+
+  const saveGrant = async () => {
+    const scopeId = grantScopeId.trim();
+    const permissions = grantPermissions.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean);
+    if (!scopeId || grantBusy) return;
+    setGrantBusy(true);
+    setGrantError(null);
+    try {
+      const saved = await setVersionedAbilityGrant({
+        ...(grantScopeType === "agent" ? { agentId: scopeId } : { packId: scopeId }),
+        permissions,
+      });
+      setGrants((prev) => {
+        const rest = prev.filter((item) => !(item.scopeType === saved.scopeType && item.scopeId === saved.scopeId));
+        return [...rest, saved].sort((a, b) => a.scopeType.localeCompare(b.scopeType) || a.scopeId.localeCompare(b.scopeId));
+      });
+      setGrantScopeId("");
+      setGrantPermissions("");
+    } catch (err) {
+      setGrantError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGrantBusy(false);
     }
   };
 
@@ -825,6 +872,87 @@ export function AbilityCatalogView({
                                 ) : null}
                               </ul>
                             )}
+                          </div>
+
+                          <div className="space-y-1.5" data-testid={`versioned-ability-grants-${ability.id}`}>
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="text-xs font-medium text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.grants")}
+                              </span>
+                              <span className="text-[0.68rem] text-muted-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.grantsHint")}
+                              </span>
+                            </div>
+                            {grantsError ? (
+                              <p className="text-xs text-destructive">{t("domainsPage.abilityCatalog.versioned.grantsError")}</p>
+                            ) : grants.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.grantsEmpty")}</p>
+                            ) : (
+                              <ul className="space-y-1">
+                                {grants.map((grant) => (
+                                  <li
+                                    key={`${grant.scopeType}:${grant.scopeId}`}
+                                    className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[0.72rem]"
+                                    data-testid="versioned-ability-grant"
+                                  >
+                                    <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
+                                      {grant.scopeType === "agent"
+                                        ? t("domainsPage.abilityCatalog.versioned.grantScopeAgent")
+                                        : t("domainsPage.abilityCatalog.versioned.grantScopePack")}
+                                    </span>
+                                    <code className="font-mono text-foreground">{grant.scopeId}</code>
+                                    <span className="break-all text-muted-foreground">
+                                      {grant.permissions.length > 0 ? grant.permissions.join(" · ") : "—"}
+                                    </span>
+                                    <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">
+                                      {formatDate(grant.updatedAt)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {canManage ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <select
+                                  value={grantScopeType}
+                                  onChange={(e) => setGrantScopeType(e.target.value === "pack" ? "pack" : "agent")}
+                                  className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                                  aria-label={t("domainsPage.abilityCatalog.versioned.grantScopeType")}
+                                  data-testid={`versioned-ability-grant-scope-type-${ability.id}`}
+                                >
+                                  <option value="agent">{t("domainsPage.abilityCatalog.versioned.grantScopeAgent")}</option>
+                                  <option value="pack">{t("domainsPage.abilityCatalog.versioned.grantScopePack")}</option>
+                                </select>
+                                <input
+                                  value={grantScopeId}
+                                  onChange={(e) => setGrantScopeId(e.target.value)}
+                                  placeholder={t("domainsPage.abilityCatalog.versioned.grantScopeIdPlaceholder")}
+                                  className="h-7 w-44 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground"
+                                  data-testid={`versioned-ability-grant-scope-id-${ability.id}`}
+                                />
+                                <input
+                                  value={grantPermissions}
+                                  onChange={(e) => setGrantPermissions(e.target.value)}
+                                  placeholder={t("domainsPage.abilityCatalog.versioned.grantPermissionsPlaceholder")}
+                                  className="h-7 min-w-48 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground"
+                                  data-testid={`versioned-ability-grant-permissions-${ability.id}`}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={grantBusy || !grantScopeId.trim()}
+                                  onClick={() => void saveGrant()}
+                                  className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                  data-testid={`versioned-ability-grant-save-${ability.id}`}
+                                >
+                                  {grantBusy
+                                    ? t("domainsPage.abilityCatalog.versioned.grantSaving")
+                                    : t("domainsPage.abilityCatalog.versioned.grantSave")}
+                                </button>
+                              </div>
+                            ) : null}
+                            {grantError ? (
+                              <p className="text-xs text-destructive" data-testid="versioned-ability-grant-error">{grantError}</p>
+                            ) : null}
                           </div>
                         </>
                       ) : null}

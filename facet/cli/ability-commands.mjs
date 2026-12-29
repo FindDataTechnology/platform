@@ -22,6 +22,24 @@
 //       Show one ability (defaults to stable/latest) including manifest and
 //       all published versions.
 //
+//   facet ability channel <abilityId> --version <v> [--channel stable]
+//                         [--reason <text>] [--actor <actor>]
+//       Move a named channel pointer (e.g. promote canary to stable, or roll
+//       back stable) without republishing.
+//
+//   facet ability lifecycle <abilityId> --version <v>
+//                         --status <deprecated|archived|retired>
+//                         [--replaced-by <abilityId@version>] [--reason <text>]
+//                         [--actor <actor>]
+//       Append an immutable lifecycle relation for a published version.
+//
+//   facet ability mount refresh [--ability-id <id>] [--agent-id <id>]
+//                         [--dry-run] [--limit <n>]
+//       Refresh mounted snapshots after channel moves; --dry-run previews.
+//   facet ability mount list [--ability-id <id>] [--agent-id <id>]
+//                         [--limit <n>]
+//       List mounts with stale drift annotations.
+//
 // Output is one JSON object per line on stdout (`{ok:true,...}`), structured
 // errors on stderr (`{ok:false,error:{code,message,details?}}`), PG required
 // for store commands (FACET_PG_URI / FACET_PG_* or --url).
@@ -33,7 +51,7 @@ import { createAbilityStore } from "../../lib/ability-store.js";
 import { validateAbilityManifest, ABILITY_SCHEMA } from "../../packages/facet-kernel/src/ability.js";
 
 export const ABILITY_USAGE = [
-  "usage: facet ability <validate|publish|list|show> [options]",
+  "usage: facet ability <validate|publish|list|show|channel|lifecycle|mount> [options]",
   "",
   "  validate --file <manifest.json|->",
   "      校验 ability/1 manifest（不读写能力库）；valid 退出 0，invalid 退出 1。",
@@ -43,12 +61,21 @@ export const ABILITY_USAGE = [
   "      列出本地能力库中的 ability（id / latest / stable / channels）。",
   "  show <abilityId> [--version <version>]",
   "      查看单个 ability（默认 stable/latest），含 manifest 与全部已发布版本。",
+  "  channel <abilityId> --version <v> [--channel <name>] [--reason <text>] [--actor <actor>]",
+  "      移动通道指针（如 canary 晋级 stable 或 stable 回滚），不重发版本，追加审计事件。",
+  "  lifecycle <abilityId> --version <v> --status <deprecated|archived|retired>",
+  "            [--replaced-by <abilityId@version>] [--reason <text>] [--actor <actor>]",
+  "      为已发布版本追加不可变生命周期关系，不重写 manifest/digest。",
+  "  mount refresh [--ability-id <id>] [--agent-id <id>] [--dry-run] [--limit <n>]",
+  "      刷新已挂载快照到通道当前位置（--dry-run 只预览不写入）。",
+  "  mount list [--ability-id <id>] [--agent-id <id>] [--limit <n>]",
+  "      列出挂载快照，并标出 stale 漂移能力。",
   "",
   "说明：HTTP `POST /api/abilities` 仍要求 creators/platform/admin 身份；本命令是持有本地 PG 凭据的",
   "运维/单机操作面，不改变 HTTP RBAC，也不提供任何匿名 HTTP 写入能力。",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["help", "json"]);
+const BOOLEAN_FLAGS = new Set(["help", "json", "dry-run"]);
 
 function parseAbilityArgs(argv) {
   const flags = {};
@@ -145,7 +172,7 @@ export async function abilityMain(argv = [], deps = {}) {
     log(ABILITY_USAGE);
     return flags.help ? 0 : 2;
   }
-  const allowed = new Set(["validate", "publish", "list", "show"]);
+  const allowed = new Set(["validate", "publish", "list", "show", "channel", "lifecycle", "mount"]);
   if (!allowed.has(sub)) {
     logError(JSON.stringify(errorPayload(Object.assign(new Error(`unknown ability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND" }))));
     return 2;
@@ -224,6 +251,97 @@ export async function abilityMain(argv = [], deps = {}) {
       }
       log(JSON.stringify({ ok: true, ability }));
       return 0;
+    }
+    if (sub === "channel") {
+      abilityId = String(positional[1] ?? "").trim();
+      if (!abilityId) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const version = flags.version ? String(flags.version) : "";
+      if (!version) throw Object.assign(new Error("缺少 --version <v>"), { code: "USAGE" });
+      const result = store.setChannel({
+        abilityId,
+        channel: flags.channel ? String(flags.channel) : "stable",
+        version,
+        reason: flags.reason != null ? String(flags.reason) : null,
+        actor: flags.actor != null ? String(flags.actor) : null,
+      });
+      log(JSON.stringify({
+        ok: true,
+        unchanged: Boolean(result.unchanged),
+        abilityId: result.abilityId,
+        channel: result.channel,
+        fromVersion: result.fromVersion ?? null,
+        version: result.version,
+        ...(result.event ? { event: result.event } : {}),
+        ability: result.ability,
+      }));
+      return 0;
+    }
+    if (sub === "lifecycle") {
+      abilityId = String(positional[1] ?? "").trim();
+      if (!abilityId) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const version = flags.version ? String(flags.version) : "";
+      if (!version) throw Object.assign(new Error("缺少 --version <v>"), { code: "USAGE" });
+      const status = flags.status ? String(flags.status) : "";
+      if (!status) throw Object.assign(new Error("缺少 --status <deprecated|archived|retired>"), { code: "USAGE" });
+      const result = store.setVersionLifecycle({
+        abilityId,
+        version,
+        status,
+        replacedBy: flags["replaced-by"] != null ? String(flags["replaced-by"]) : null,
+        reason: flags.reason != null ? String(flags.reason) : null,
+        actor: flags.actor != null ? String(flags.actor) : null,
+      });
+      log(JSON.stringify({
+        ok: true,
+        unchanged: Boolean(result.unchanged),
+        abilityId: result.abilityId,
+        version: result.version,
+        relation: result.relation,
+        lifecycle: result.lifecycle,
+        ability: result.ability,
+      }));
+      return 0;
+    }
+    if (sub === "mount") {
+      const action = String(positional[1] ?? "").trim().toLowerCase();
+      if (!action) throw Object.assign(new Error("缺少 mount 子命令（refresh|list）"), { code: "USAGE" });
+      const abilityId = flags["ability-id"] ? String(flags["ability-id"]) : null;
+      const agentId = flags["agent-id"] ? String(flags["agent-id"]) : null;
+      const limit = flags.limit != null ? Number(flags.limit) : 500;
+      if (!Number.isFinite(limit) || limit < 1) throw Object.assign(new Error("--limit 需要正整数"), { code: "USAGE" });
+      if (action === "list") {
+        const mounts = store.listMounts({ abilityId, agentId, limit: Math.min(500, Math.floor(limit)) });
+        log(JSON.stringify({
+          ok: true,
+          schema: "ability-mounts/1",
+          count: mounts.length,
+          stale: mounts.filter((m) => m.stale).length,
+          mounts,
+        }));
+        return 0;
+      }
+      if (action === "refresh") {
+        const dryRun = Boolean(flags["dry-run"]);
+        const result = store.refreshMounts({
+          abilityId,
+          agentId,
+          dryRun,
+          limit: Math.min(500, Math.floor(limit)),
+        });
+        log(JSON.stringify({
+          ok: result.failed.length === 0,
+          schema: "ability-mount-refresh/1",
+          dryRun,
+          total: result.total,
+          changed: result.changed,
+          unchanged: result.unchanged,
+          retained: result.retained,
+          failed: result.failed,
+          results: result.results,
+        }));
+        return result.failed.length === 0 ? 0 : 1;
+      }
+      throw Object.assign(new Error(`unknown mount subcommand '${action}'`), { code: "UNKNOWN_COMMAND" });
     }
     throw Object.assign(new Error(`unknown ability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND" });
   } catch (err) {

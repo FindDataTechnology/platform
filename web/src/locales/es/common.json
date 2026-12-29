@@ -8000,7 +8000,18 @@
         "mountsRefresh": "Actualizar montajes",
         "mountsRefreshSummary": "{{total}} montajes: {{changed}} cambiados · {{unchanged}} sin cambios · {{retained}} retenidos · {{failed}} fallidos",
         "mountStale": "obsoleto",
-        "mountStaleDetail": "montado v{{mounted}}, stable actual v{{stable}}"
+        "mountStaleDetail": "montado v{{mounted}}, stable actual v{{stable}}",
+        "grants": "Concesiones de permisos",
+        "grantsHint": "grantedPermissions persistentes por alcance agent / pack; prioridad: explícito tarea/sesión > concesión > env > sin evaluar",
+        "grantsEmpty": "No hay concesiones persistentes",
+        "grantsError": "Error al cargar las concesiones",
+        "grantScopeAgent": "Agent",
+        "grantScopePack": "Pack",
+        "grantScopeType": "Tipo de alcance",
+        "grantScopeIdPlaceholder": "agent_id o pack_id",
+        "grantPermissionsPlaceholder": "Permisos separados por comas, p. ej. legal:read, web:search",
+        "grantSave": "Guardar concesión",
+        "grantSaving": "Guardando…"
       }
     },
     "detail": {

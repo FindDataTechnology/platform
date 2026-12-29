@@ -5,7 +5,10 @@ import {
   getVersionedAbility,
   getVersionedAbilityStats,
   listVersionedAbilities,
+  listVersionedAbilityContractEvents,
+  listVersionedAbilityGrants,
   listVersionedAbilityRelations,
+  setVersionedAbilityGrant,
   setVersionLifecycle,
   shortAbilityDigest,
 } from "./abilities-client.ts";
@@ -145,6 +148,55 @@ test("registry client reads the operations stats endpoint", async () => {
     const got = await getVersionedAbilityStats();
     assert.deepEqual(got, stats);
     assert.deepEqual(calls, ["/api/abilities/stats"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("registry client reads/writes ability grants and reads contract events", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const entry = { url: String(url), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null };
+    calls.push(entry);
+    if (entry.url === "/api/abilities/grants" && entry.method === "GET") {
+      return new Response(JSON.stringify({
+        ok: true,
+        grants: [{ scopeType: "agent", scopeId: "agent-1", permissions: ["legal:read"], updatedAt: "2026-12-29T00:00:00.000Z", updatedBy: "ops@example.com" }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (entry.url === "/api/abilities/grants" && entry.method === "PUT") {
+      return new Response(JSON.stringify({
+        ok: true,
+        grant: { scopeType: "pack", scopeId: "legal-pack", permissions: ["legal:read"], updatedAt: "2026-12-29T00:00:01.000Z", updatedBy: "ops@example.com" },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (entry.url.startsWith("/api/abilities/contract-events")) {
+      return new Response(JSON.stringify({
+        ok: true,
+        events: [{ id: "evt-1", ok: false, abilities: ["legal-research"], violations: [{ code: "permission_missing" }], contract: { grantedPermissionsSource: "none" } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "not_found", message: "unexpected" }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const grants = await listVersionedAbilityGrants();
+    assert.equal(grants.length, 1);
+    assert.equal(grants[0].scopeId, "agent-1");
+
+    const saved = await setVersionedAbilityGrant({ packId: "legal-pack", permissions: ["legal:read"] });
+    assert.equal(saved.scopeType, "pack");
+    assert.deepEqual(calls[1], {
+      url: "/api/abilities/grants",
+      method: "PUT",
+      body: { packId: "legal-pack", permissions: ["legal:read"] },
+    });
+
+    const events = await listVersionedAbilityContractEvents({ abilityId: "legal-research", ok: false, code: "", limit: 5 });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].contract.grantedPermissionsSource, "none");
+    assert.equal(calls[2].url, "/api/abilities/contract-events?abilityId=legal-research&ok=false&limit=5");
   } finally {
     globalThis.fetch = originalFetch;
   }

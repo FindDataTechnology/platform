@@ -8000,7 +8000,18 @@
         "mountsRefresh": "刷新挂载",
         "mountsRefreshSummary": "共 {{total}} 个挂载：{{changed}} 变更 · {{unchanged}} 无变化 · {{retained}} 保留 · {{failed}} 失败",
         "mountStale": "已过期",
-        "mountStaleDetail": "挂载 v{{mounted}}，当前 stable v{{stable}}"
+        "mountStaleDetail": "挂载 v{{mounted}}，当前 stable v{{stable}}",
+        "grants": "能力权限授予",
+        "grantsHint": "持久化 agent / pack 作用域的 grantedPermissions；优先级：任务/会话显式 > 授权配置 > 环境变量 > 未评估",
+        "grantsEmpty": "暂无持久化授权配置",
+        "grantsError": "授权配置加载失败",
+        "grantScopeAgent": "Agent",
+        "grantScopePack": "Pack",
+        "grantScopeType": "授权作用域类型",
+        "grantScopeIdPlaceholder": "agent_id 或 pack_id",
+        "grantPermissionsPlaceholder": "权限列表，逗号分隔，如 legal:read, web:search",
+        "grantSave": "保存授权",
+        "grantSaving": "保存中…"
       }
     },
     "detail": {

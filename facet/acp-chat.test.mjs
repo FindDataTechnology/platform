@@ -2808,3 +2808,97 @@ test("AcpChatSession ability contract marks optional MCP unresolved transparentl
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("AcpChatSession ability grants: persistent grant, record/env precedence, and contract events persisted", async () => {
+  const { resolveAbilityGrantedPermissions, recordAbilityContractEvent } = await import("../lib/ability-runtime.js");
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const { db } = openFacetDatabase({ file: path.join(root, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "legal-research",
+      name: "法律检索",
+      description: "检索法律法规并核验效力",
+      version: "1.0.0",
+      skills: [{ name: "research", content: "先核验效力再引用" }],
+      permissions: ["legal:read"],
+    },
+  });
+  const abilityRuntime = {
+    resolve: ({ refs, agentId }) => {
+      const r = store.resolve({ bindings: refs, agentId, mode: "resident" });
+      return { ok: true, snapshot: r.snapshot, mountId: r.mountId };
+    },
+    refresh: ({ mountId }) => {
+      const r = store.refreshMount(mountId);
+      return { ok: true, changed: r.changed, snapshot: r.snapshot, mountId };
+    },
+    getGrantedPermissions: ({ agentId, packId }) => resolveAbilityGrantedPermissions({ agentId, packId, store }),
+    recordContractEvent: (record) => recordAbilityContractEvent({ ...record, store }),
+  };
+  const makeSession = () => {
+    const record = recordFor({ workspace });
+    record.abilityRefs = [{ id: "legal-research", range: "^1.0.0" }];
+    return new AcpChatSession({ record, storeDir, log: SILENT, spawnSpecFor: spawnSpecFor(agent), abilityRuntime });
+  };
+  const missingConfig = path.join(root, "missing-mcp.json");
+  let session;
+  try {
+    session = makeSession();
+    session.env = { MCP_CONFIG_PATH: missingConfig, PATH: process.env.PATH || "" };
+    const noGrant = await session.runTurn("没有授权记录时不评估权限", () => {});
+    assert.equal(noGrant.status, "done");
+    let turnAbility = session.record.turns.at(-1).ability;
+    assert.equal(turnAbility.contract.permissionsEvaluated, false);
+    assert.equal(turnAbility.contract.grantedPermissionsSource, "none");
+    let events = store.listContractEvents({ abilityId: "legal-research", ok: true });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].contract.grantedPermissionsSource, "none");
+    assert.equal(events[0].mountId, session.record.abilityMount.mountId);
+
+    store.setGrant({ agentId: "acp-test", permissions: ["legal:read"], updatedBy: "ops" });
+    const granted = await session.runTurn("持久化授权", () => {});
+    assert.equal(granted.status, "done");
+    turnAbility = session.record.turns.at(-1).ability;
+    assert.equal(turnAbility.contract.ok, true);
+    assert.equal(turnAbility.contract.permissionsEvaluated, true);
+    assert.equal(turnAbility.contract.grantedPermissionsSource, "grant");
+    assert.deepEqual(turnAbility.contract.missingPermissions, []);
+    events = store.listContractEvents({ abilityId: "legal-research", ok: true });
+    assert.equal(events.length, 2);
+    assert.equal(events[0].contract.grantedPermissionsSource, "grant");
+
+    session.record.grantedPermissions = ["other:perm"];
+    const recordDenied = await session.runTurn("记录级权限覆盖 grant", () => {});
+    assert.equal(recordDenied.status, "error");
+    assert.match(recordDenied.error, /legal:read/);
+    events = store.listContractEvents({ abilityId: "legal-research", ok: false });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].contract.grantedPermissionsSource, "record");
+
+    delete session.record.grantedPermissions;
+    store.setGrant({ agentId: "acp-test", permissions: [] });
+    session.env = { MCP_CONFIG_PATH: missingConfig, PATH: process.env.PATH || "", FACET_ABILITY_GRANTED_PERMISSIONS: "legal:read" };
+    const envGranted = await session.runTurn("显式空 grant 优先于环境变量", () => {});
+    assert.equal(envGranted.status, "error", "explicit empty persistent grant takes precedence over env");
+    events = store.listContractEvents({ abilityId: "legal-research", ok: false });
+    assert.equal(events.length, 2);
+    assert.equal(events[0].contract.grantedPermissionsSource, "grant");
+
+    const envRecord = recordFor({ workspace });
+    envRecord.id = "acp-test-env";
+    envRecord.abilityRefs = [{ id: "legal-research", range: "^1.0.0" }];
+    const envSession = new AcpChatSession({ record: envRecord, storeDir, log: SILENT, spawnSpecFor: spawnSpecFor(agent), abilityRuntime });
+    envSession.env = { MCP_CONFIG_PATH: missingConfig, PATH: process.env.PATH || "", FACET_ABILITY_GRANTED_PERMISSIONS: "legal:read" };
+    const envOk = await envSession.runTurn("env 兜底", () => {});
+    assert.equal(envOk.status, "done");
+    const envTurn = envSession.record.turns.at(-1).ability;
+    assert.equal(envTurn.contract.grantedPermissionsSource, "env");
+    await envSession.stop();
+  } finally {
+    await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

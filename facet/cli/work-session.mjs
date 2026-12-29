@@ -29,7 +29,12 @@ import { writeCoreEnvFile } from "./core-install.mjs";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
 import { abilityPromptContext } from "../../lib/ability-context.js";
 import { abilityContractDeclarations, evaluateAbilityContract, summarizeAbilityContract } from "../../lib/ability-contract.js";
-import { resolveAbilityRuntime, recordAbilitySpawnExecution } from "../../lib/ability-runtime.js";
+import {
+  resolveAbilityRuntime,
+  recordAbilitySpawnExecution,
+  resolveAbilityGrantedPermissions,
+  recordAbilityContractEvent,
+} from "../../lib/ability-runtime.js";
 import {
   buildWorkMcpPlan,
   mergeWorkMcpPlans,
@@ -1444,25 +1449,52 @@ export async function openWorkHarnessSession(task, opts = {}) {
         const envPermissions = typeof env?.FACET_ABILITY_GRANTED_PERMISSIONS === "string" && env.FACET_ABILITY_GRANTED_PERMISSIONS.trim()
           ? env.FACET_ABILITY_GRANTED_PERMISSIONS.split(",").map((item) => item.trim()).filter(Boolean)
           : null;
+        const spawnAgentId = task?.id ?? task?.taskId ?? null;
+        const spawnPackId = explicitPackId ?? packContext?.pack?.id ?? (typeof packContext?.packId === "string" ? packContext.packId : null) ?? null;
+        const storedPermissions = resolveAbilityGrantedPermissions({ agentId: spawnAgentId, packId: spawnPackId, env });
+        const grantedPermissions = cardPermissions ?? storedPermissions ?? envPermissions;
+        const grantedPermissionsSource = cardPermissions ? "record" : storedPermissions ? "grant" : envPermissions ? "env" : "none";
         const contract = evaluateAbilityContract(resolved.snapshot, {
           mcpPlan,
-          grantedPermissions: cardPermissions ?? envPermissions,
+          grantedPermissions,
         });
+        const contractSummary = summarizeAbilityContract(contract);
+        const contractMeta = contractSummary
+          ? { ...contractSummary, grantedPermissionsSource }
+          : { grantedPermissionsSource };
+        const mountedForEvent = Array.isArray(resolved.snapshot?.abilities)
+          ? resolved.snapshot.abilities.map((entry) => ({ id: entry.id, version: entry.version }))
+          : [];
+        const contractEventBase = {
+          mountId: resolved.mountId,
+          agentId: spawnAgentId,
+          taskId: spawnAgentId,
+          sessionId: typeof opts.sessionKey === "string" ? opts.sessionKey : null,
+          harness: agent.harness,
+          mode: "spawn",
+          digest: resolved.snapshot.digest,
+          abilities: mountedForEvent,
+          contract: contractMeta,
+          violations: contract.violations,
+        };
         if (!contract.ok) {
           const detail = contract.violations.map((violation) => violation.message || violation.code).join("; ");
+          recordAbilityContractEvent({ ...contractEventBase, ok: false, error: `ABILITY_CONTRACT_VIOLATION: ${detail}`, env });
           throw workError(
             "ABILITY_CONTRACT_VIOLATION",
             `ABILITY_CONTRACT_VIOLATION: ${detail} — session not opened`,
             { violations: contract.violations },
           );
         }
+        const contractEvent = recordAbilityContractEvent({ ...contractEventBase, ok: true, error: null, env });
         const ctx = abilityPromptContext(resolved.snapshot, { budgetChars: 16000, contract });
         abilityContext = {
           mountId: resolved.mountId,
           digest: resolved.snapshot.digest,
           abilities: ctx.mounted,
           promptRenderer: ctx.rendererVersion,
-          contract: summarizeAbilityContract(contract),
+          contract: contractMeta,
+          ...(contractEvent?.ok && contractEvent.event?.id ? { contractEventId: contractEvent.event.id } : {}),
         };
         if (ctx.prompt) {
           systemPrompt = systemPrompt ? `${systemPrompt}\n\n${ctx.prompt}` : ctx.prompt;

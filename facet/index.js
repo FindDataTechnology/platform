@@ -755,7 +755,7 @@ try {
   console.warn(`[facet] ability registry unavailable: ${err?.message || err}`);
 }
 if (abilityStore) {
-  registerAbilityRoutes(app, { store: abilityStore, resolveUser });
+  registerAbilityRoutes(app, { store: abilityStore, resolveUser, rbac: { store: rbacStore } });
 }
 
 // Versioned object documents live read face (`/api/object-documents`):

@@ -8000,7 +8000,18 @@
         "mountsRefresh": "マウントを更新",
         "mountsRefreshSummary": "マウント {{total}} 件：{{changed}} 変更 · {{unchanged}} 変更なし · {{retained}} 維持 · {{failed}} 失敗",
         "mountStale": "古い",
-        "mountStaleDetail": "マウント v{{mounted}}、現在の stable v{{stable}}"
+        "mountStaleDetail": "マウント v{{mounted}}、現在の stable v{{stable}}",
+        "grants": "ケイパビリティ権限付与",
+        "grantsHint": "agent / pack スコープの grantedPermissions を永続化。優先順位: タスク/セッション明示 > 設定 > 環境変数 > 未評価",
+        "grantsEmpty": "永続化された権限付与はありません",
+        "grantsError": "権限付与の読み込みに失敗しました",
+        "grantScopeAgent": "Agent",
+        "grantScopePack": "Pack",
+        "grantScopeType": "権限付与スコープ種別",
+        "grantScopeIdPlaceholder": "agent_id または pack_id",
+        "grantPermissionsPlaceholder": "カンマ区切りの権限（例: legal:read, web:search）",
+        "grantSave": "付与を保存",
+        "grantSaving": "保存中…"
       }
     },
     "detail": {

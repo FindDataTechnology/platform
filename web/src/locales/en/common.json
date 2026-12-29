@@ -8000,7 +8000,18 @@
         "mountsRefresh": "Refresh mounts",
         "mountsRefreshSummary": "{{total}} mounts: {{changed}} changed · {{unchanged}} unchanged · {{retained}} retained · {{failed}} failed",
         "mountStale": "stale",
-        "mountStaleDetail": "mounted v{{mounted}}, current stable v{{stable}}"
+        "mountStaleDetail": "mounted v{{mounted}}, current stable v{{stable}}",
+        "grants": "Ability permission grants",
+        "grantsHint": "Persisted grantedPermissions for agent / pack scopes; precedence: task/session explicit > grant > env > unevaluated",
+        "grantsEmpty": "No persisted grants",
+        "grantsError": "Failed to load grants",
+        "grantScopeAgent": "Agent",
+        "grantScopePack": "Pack",
+        "grantScopeType": "Grant scope type",
+        "grantScopeIdPlaceholder": "agent_id or pack_id",
+        "grantPermissionsPlaceholder": "Comma-separated permissions, e.g. legal:read, web:search",
+        "grantSave": "Save grant",
+        "grantSaving": "Saving…"
       }
     },
     "detail": {

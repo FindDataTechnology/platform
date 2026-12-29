@@ -79,7 +79,12 @@ import {
 } from "../lib/rule-publications.js";
 import { abilityPromptContext } from "../lib/ability-context.js";
 import { evaluateAbilityContract, summarizeAbilityContract } from "../lib/ability-contract.js";
-import { refreshAbilityRuntime, resolveAbilityRuntime } from "../lib/ability-runtime.js";
+import {
+  refreshAbilityRuntime,
+  resolveAbilityRuntime,
+  resolveAbilityGrantedPermissions,
+  recordAbilityContractEvent,
+} from "../lib/ability-runtime.js";
 import { normalizeAbilityRefs } from "../packages/facet-kernel/src/ability.js";
 import { createAcpCredentialProvider } from "./acp-credential-provider.js";
 
@@ -2488,7 +2493,12 @@ export class AcpChatSession {
   constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null, abilityRuntime = null, acpCredentialFor = null }) {
     this.storeDir = storeDir;
     this.acpCredentialFor = typeof acpCredentialFor === "function" ? acpCredentialFor : null;
-    this.abilityRuntime = abilityRuntime || { resolve: resolveAbilityRuntime, refresh: refreshAbilityRuntime };
+    this.abilityRuntime = abilityRuntime || {
+      resolve: resolveAbilityRuntime,
+      refresh: refreshAbilityRuntime,
+      getGrantedPermissions: resolveAbilityGrantedPermissions,
+      recordContractEvent: recordAbilityContractEvent,
+    };
     this.rbac = rbac;
     this.rulePublications = rulePublications;
     this.onHandshakeMeta = onHandshakeMeta;
@@ -3455,27 +3465,57 @@ export class AcpChatSession {
     const envPermissions = typeof env?.FACET_ABILITY_GRANTED_PERMISSIONS === "string" && env.FACET_ABILITY_GRANTED_PERMISSIONS.trim()
       ? env.FACET_ABILITY_GRANTED_PERMISSIONS.split(",").map((item) => item.trim()).filter(Boolean)
       : null;
+    const storedPermissions = typeof runtime.getGrantedPermissions === "function"
+      ? runtime.getGrantedPermissions({ agentId: record.id, packId: record.packId ?? null, env })
+      : null;
+    const grantedPermissions = recordPermissions ?? storedPermissions ?? envPermissions;
+    const grantedPermissionsSource = recordPermissions ? "record" : storedPermissions ? "grant" : envPermissions ? "env" : "none";
     const contract = evaluateAbilityContract(snapshot, {
       mcpPlan,
-      grantedPermissions: recordPermissions ?? envPermissions,
+      grantedPermissions,
     });
     const contractSummary = summarizeAbilityContract(contract);
+    const contractMeta = contractSummary
+      ? { ...contractSummary, grantedPermissionsSource }
+      : { grantedPermissionsSource };
+    const recordEvent = (ok, error = null) => {
+      if (typeof runtime.recordContractEvent !== "function") return;
+      try {
+        runtime.recordContractEvent({
+          mountId,
+          agentId: record.id,
+          sessionId: record.id,
+          harness: record.harness ?? null,
+          mode: "resident",
+          digest: snapshot.digest,
+          abilities: contractSummary?.abilities ?? mountedAbilitySummaries(snapshot),
+          contract: contractMeta,
+          ok,
+          violations: contract.violations,
+          error,
+        });
+      } catch {
+        /* observability must never block a turn */
+      }
+    };
     if (!contract.ok) {
       const detail = contract.violations
         .map((violation) => `${violation.abilityId ? `${violation.abilityId}@${violation.abilityVersion ?? "?"}: ` : ""}${violation.message || violation.code}`)
         .join("; ");
       const message = `ABILITY_CONTRACT_VIOLATION: ${detail}`;
+      recordEvent(false, message);
       return {
         prompt: "",
-        meta: { mountId, digest: snapshot.digest, abilities: mountedAbilitySummaries(snapshot), contract: contractSummary, error: message, code: "ABILITY_CONTRACT_VIOLATION" },
+        meta: { mountId, digest: snapshot.digest, abilities: mountedAbilitySummaries(snapshot), contract: contractMeta, error: message, code: "ABILITY_CONTRACT_VIOLATION" },
         error: message,
         code: "ABILITY_CONTRACT_VIOLATION",
       };
     }
+    recordEvent(true, null);
     const ctx = abilityPromptContext(snapshot, { budgetChars: 16000, contract });
     return {
       prompt: ctx.prompt,
-      meta: { mountId, digest: snapshot.digest, abilities: ctx.mounted, contract: contractSummary },
+      meta: { mountId, digest: snapshot.digest, abilities: ctx.mounted, contract: contractMeta },
       error: null,
     };
   }

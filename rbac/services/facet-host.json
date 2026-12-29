@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：485 条写 + 517 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：477 条写 + 519 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -24,17 +24,10 @@
   },
   "actions": [
     {
-      "name": "abilities-get",
+      "name": "abilities",
       "title": "GET /api/abilities",
       "kind": "read",
       "method": "GET",
-      "path": "/api/abilities"
-    },
-    {
-      "name": "abilities-post",
-      "title": "POST /api/abilities",
-      "kind": "create",
-      "method": "POST",
       "path": "/api/abilities"
     },
     {
@@ -45,13 +38,6 @@
       "path": "/api/abilities/{id}"
     },
     {
-      "name": "abilities-id-channels-channel",
-      "title": "PUT /api/abilities/{id}/channels/{channel}",
-      "kind": "update",
-      "method": "PUT",
-      "path": "/api/abilities/{id}/channels/{channel}"
-    },
-    {
       "name": "abilities-id-versions-version",
       "title": "GET /api/abilities/{id}/versions/{version}",
       "kind": "read",
@@ -59,17 +45,10 @@
       "path": "/api/abilities/{id}/versions/{version}"
     },
     {
-      "name": "abilities-id-versions-version-li-65c828",
+      "name": "abilities-id-versions-version-lifecycle",
       "title": "GET /api/abilities/{id}/versions/{version}/lifecycle",
       "kind": "read",
       "method": "GET",
-      "path": "/api/abilities/{id}/versions/{version}/lifecycle"
-    },
-    {
-      "name": "abilities-id-versions-version-li-668a82",
-      "title": "POST /api/abilities/{id}/versions/{version}/lifecycle",
-      "kind": "create",
-      "method": "POST",
       "path": "/api/abilities/{id}/versions/{version}/lifecycle"
     },
     {
@@ -78,6 +57,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/channels/events"
+    },
+    {
+      "name": "abilities-contract-events",
+      "title": "GET /api/abilities/contract-events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/contract-events"
     },
     {
       "name": "abilities-executions",
@@ -94,6 +80,13 @@
       "path": "/api/abilities/executions/{id}"
     },
     {
+      "name": "abilities-grants",
+      "title": "GET /api/abilities/grants",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/grants"
+    },
+    {
       "name": "abilities-mounts",
       "title": "GET /api/abilities/mounts",
       "kind": "read",
@@ -108,39 +101,11 @@
       "path": "/api/abilities/mounts/{id}"
     },
     {
-      "name": "abilities-mounts-id-refresh",
-      "title": "POST /api/abilities/mounts/{id}/refresh",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/abilities/mounts/{id}/refresh"
-    },
-    {
-      "name": "abilities-mounts-refresh",
-      "title": "POST /api/abilities/mounts/refresh",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/abilities/mounts/refresh"
-    },
-    {
-      "name": "abilities-relations-get",
+      "name": "abilities-relations",
       "title": "GET /api/abilities/relations",
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/relations"
-    },
-    {
-      "name": "abilities-relations-post",
-      "title": "POST /api/abilities/relations",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/abilities/relations"
-    },
-    {
-      "name": "abilities-resolve",
-      "title": "POST /api/abilities/resolve",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/abilities/resolve"
     },
     {
       "name": "abilities-stats",
@@ -148,13 +113,6 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/stats"
-    },
-    {
-      "name": "abilities-validate",
-      "title": "POST /api/abilities/validate",
-      "kind": "create",
-      "method": "POST",
-      "path": "/api/abilities/validate"
     },
     {
       "name": "ability-catalog",
@@ -7043,16 +7001,18 @@
       "id": "viewer",
       "title": "只读",
       "actions": [
-        "abilities-get",
+        "abilities",
         "abilities-id",
         "abilities-id-versions-version",
-        "abilities-id-versions-version-li-65c828",
+        "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
+        "abilities-contract-events",
         "abilities-executions",
         "abilities-executions-id",
+        "abilities-grants",
         "abilities-mounts",
         "abilities-mounts-id",
-        "abilities-relations-get",
+        "abilities-relations",
         "abilities-stats",
         "ability-catalog",
         "acp-chat-files",
@@ -7566,25 +7526,19 @@
       "id": "operator",
       "title": "操作员",
       "actions": [
-        "abilities-get",
-        "abilities-post",
+        "abilities",
         "abilities-id",
-        "abilities-id-channels-channel",
         "abilities-id-versions-version",
-        "abilities-id-versions-version-li-65c828",
-        "abilities-id-versions-version-li-668a82",
+        "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
+        "abilities-contract-events",
         "abilities-executions",
         "abilities-executions-id",
+        "abilities-grants",
         "abilities-mounts",
         "abilities-mounts-id",
-        "abilities-mounts-id-refresh",
-        "abilities-mounts-refresh",
-        "abilities-relations-get",
-        "abilities-relations-post",
-        "abilities-resolve",
+        "abilities-relations",
         "abilities-stats",
-        "abilities-validate",
         "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",

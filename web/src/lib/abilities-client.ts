@@ -169,15 +169,56 @@ export interface VersionedAbilityStats {
     total: number;
     resident: number;
     spawn: number;
+    stale?: number;
     byAbility: Array<{ id: string; mounts: number }>;
+  };
+  mountEvents?: {
+    total: number;
+    byKind: Record<string, number>;
   };
   executions: {
     total: number;
     last30d: number;
     byHarness: Record<string, number>;
   };
+  contract?: {
+    events: number;
+    ok: number;
+    blocked: number;
+    violations: number;
+    byCode: Record<string, number>;
+  };
+  grants?: {
+    total: number;
+    byScope: Record<string, number>;
+  };
   channelEvents: number;
   relations: number;
+}
+
+export interface VersionedAbilityGrant {
+  scopeType: "agent" | "pack";
+  scopeId: string;
+  permissions: string[];
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface VersionedAbilityContractEvent {
+  id: string;
+  mountId: string | null;
+  agentId: string | null;
+  sessionId: string | null;
+  taskId: string | null;
+  harness: string | null;
+  mode: string | null;
+  digest: string | null;
+  abilities: string[];
+  contract: (Record<string, unknown> & { grantedPermissionsSource?: string }) | null;
+  ok: boolean;
+  violations: Array<Record<string, unknown>>;
+  error: string | null;
+  createdAt: string;
 }
 
 export interface VersionedAbilityCatalogResponse {
@@ -209,6 +250,37 @@ export async function listVersionedAbilities(): Promise<VersionedAbilitySummary[
 export async function getVersionedAbilityStats(): Promise<VersionedAbilityStats> {
   const data = await getJson<{ ok?: boolean; stats: VersionedAbilityStats }>("/api/abilities/stats");
   return data.stats;
+}
+
+export async function listVersionedAbilityGrants(): Promise<VersionedAbilityGrant[]> {
+  const data = await getJson<{ ok?: boolean; grants?: VersionedAbilityGrant[] }>("/api/abilities/grants");
+  return Array.isArray(data.grants) ? data.grants : [];
+}
+
+export async function setVersionedAbilityGrant(input: {
+  agentId?: string;
+  packId?: string;
+  permissions: string[];
+}): Promise<VersionedAbilityGrant> {
+  const data = await getJson<{ ok?: boolean; grant: VersionedAbilityGrant }>("/api/abilities/grants", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return data.grant;
+}
+
+export async function listVersionedAbilityContractEvents(
+  query: { abilityId?: string; ok?: boolean; code?: string; mountId?: string; limit?: number } = {},
+): Promise<VersionedAbilityContractEvent[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && String(value).trim() !== "") params.set(key, String(value));
+  }
+  const data = await getJson<{ ok?: boolean; events?: VersionedAbilityContractEvent[] }>(
+    `/api/abilities/contract-events?${params.toString()}`,
+  );
+  return Array.isArray(data.events) ? data.events : [];
 }
 
 export async function getVersionedAbility(id: string, version?: string): Promise<VersionedAbilityDetail> {

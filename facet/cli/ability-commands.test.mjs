@@ -126,3 +126,66 @@ test("ability CLI usage errors are structured and unknown subcommands exit 2", a
   assert.equal(r.code, 0);
   assert.ok(String(r.out[0]).startsWith("usage: facet ability"));
 });
+
+test("ability channel moves pointers, lifecycle append relations, mount refresh repairs drift", async () => {
+  const { dir, db, store } = setupStore();
+  try {
+    const v1 = path.join(dir, "v1.json");
+    const v2 = path.join(dir, "v2.json");
+    fs.writeFileSync(v1, JSON.stringify(manifest({ version: "1.0.0" })));
+    fs.writeFileSync(v2, JSON.stringify(manifest({ version: "1.1.0" })));
+    fs.writeFileSync(path.join(dir, "v1.json"), JSON.stringify(manifest({ version: "1.0.0" })));
+    let r = await invoke(["publish", "--file", v1], { store });
+    assert.equal(r.code, 0, JSON.stringify(r.err));
+    store.resolve({ bindings: [{ id: "legal-research", range: "*" }], agentId: "agent-cli", mode: "resident" });
+    r = await invoke(["publish", "--file", v2], { store });
+    assert.equal(r.code, 0, JSON.stringify(r.err));
+
+    r = await invoke(["mount", "list", "--agent-id", "agent-cli"], { store });
+    assert.equal(r.code, 0);
+    assert.equal(r.out[0].stale, 1);
+    assert.deepEqual(r.out[0].mounts[0].staleAbilities[0], {
+      id: "legal-research",
+      mountedVersion: "1.0.0",
+      currentStableVersion: "1.1.0",
+    });
+
+    r = await invoke(["mount", "refresh", "--agent-id", "agent-cli", "--dry-run"], { store });
+    assert.equal(r.code, 0);
+    assert.equal(r.out[0].dryRun, true);
+    assert.equal(r.out[0].changed, 1);
+    assert.equal(store.listMounts({ agentId: "agent-cli" })[0].stale, true, "dry-run does not write");
+
+    r = await invoke(["mount", "refresh", "--agent-id", "agent-cli"], { store });
+    assert.equal(r.code, 0);
+    assert.equal(r.out[0].changed, 1);
+    assert.equal(store.listMounts({ agentId: "agent-cli" })[0].stale, false);
+
+    r = await invoke(["channel", "legal-research", "--version", "1.0.0", "--channel", "stable", "--reason", "rollback", "--actor", "cli-test"], { store });
+    assert.equal(r.code, 0, JSON.stringify(r.err));
+    assert.equal(r.out[0].fromVersion, "1.1.0");
+    assert.equal(r.out[0].version, "1.0.0");
+    assert.equal(r.out[0].event.reason, "rollback");
+    assert.equal(r.out[0].event.actor, "cli-test");
+    r = await invoke(["mount", "list", "--agent-id", "agent-cli"], { store });
+    assert.equal(r.out[0].stale, 1);
+    assert.deepEqual(r.out[0].mounts[0].staleAbilities[0], {
+      id: "legal-research",
+      mountedVersion: "1.1.0",
+      currentStableVersion: "1.0.0",
+    });
+
+    r = await invoke(["lifecycle", "legal-research", "--version", "1.1.0", "--status", "deprecated", "--replaced-by", "legal-research@1.0.0", "--reason", "superseded"], { store });
+    assert.equal(r.code, 0, JSON.stringify(r.err));
+    assert.equal(r.out[0].relation.relation, "deprecate");
+    assert.equal(r.out[0].relation.to.abilityId, "legal-research");
+    assert.equal(r.out[0].relation.to.version, "1.0.0");
+    assert.equal(r.out[0].lifecycle.status, "deprecated");
+
+    r = await invoke(["channel", "legal-research", "--version"], { store });
+    assert.equal(r.code, 2);
+    assert.equal(r.err[0].error.code, "usage");
+  } finally {
+    db.close?.();
+  }
+});

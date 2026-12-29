@@ -35,20 +35,23 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 | --- | --- | --- | --- |
 | GET | `/api/abilities` | 公开读 | 列出能力摘要（latest/stable/digest/updatedAt） |
 | GET | `/api/abilities/stats` | 公开读 | 只读运营聚合（见下）；支持可选 `?now=` 固定 30 天窗口基准 |
+| GET | `/api/abilities/grants?scopeType=&scopeId=` | 公开读 | 列出版本化能力权限授予（agent/pack 作用域） |
+| PUT | `/api/abilities/grants` | 统一 RBAC 写鉴权 | 写入/覆盖授权配置，body `{ agentId \| packId, permissions: string[] }`；`updatedBy` 取登录用户 |
+| GET | `/api/abilities/contract-events?abilityId=&mountId=&ok=&code=&limit=` | 公开读 | 查询运行期能力契约事件（成功/阻断、违规码、授权来源） |
 | GET | `/api/abilities/:id[?version=]` | 公开读 | 能力详情、版本列表（含 `lifecycle` / `replacedBy`）、通道指针与当前版本生命周期 |
 | GET | `/api/abilities/:id/versions/:version` | 公开读 | 不可变版本记录（含 `lifecycle` / `replacedBy`） |
 | GET | `/api/abilities/:id/versions/:version/lifecycle` | 公开读 | 当前版本生命周期 `{ status, replacedBy, reason, at, relationId }` |
-| POST | `/api/abilities/:id/versions/:version/lifecycle` | creators/platform/admin | 追加生命周期事件，body `{ status: "deprecated"\|"archived"\|"retired", replacedBy?, reason? }`；返回 `lifecycle` 与 `ability` |
+| POST | `/api/abilities/:id/versions/:version/lifecycle` | 统一 RBAC 写鉴权（默认 creators/platform/admin） | 追加生命周期事件，body `{ status: "deprecated"\|"archived"\|"retired", replacedBy?, reason? }`；返回 `lifecycle` 与 `ability` |
 | POST | `/api/abilities/validate` | 公开 | 校验 manifest |
-| POST | `/api/abilities` | creators/platform/admin | 发布不可变版本（`channel` 默认 stable）；跨 major 需 `compatibility.breaking: true` |
+| POST | `/api/abilities` | 统一 RBAC 写鉴权（默认 creators/platform/admin） | 发布不可变版本（`channel` 默认 stable）；跨 major 需 `compatibility.breaking: true` |
 | POST | `/api/abilities/resolve` | 公开 | 把 refs 或 packId 解析为 mount 快照 |
 | GET | `/api/abilities/mounts?abilityId=&agentId=&mode=&version=&limit=&offset=` | 公开读 | 分页列出挂载消费方，响应带 `count/total/limit/offset/hasMore` 与 `stale/staleAbilities`（与当前 stable 对比） |
 | GET | `/api/abilities/mounts/:id` | 公开读 | 查看挂载快照与刷新事件 |
 | POST | `/api/abilities/mounts/:id/refresh` | 公开（宿主鉴权面） | 按当前通道指针重新解析挂载；响应含 `retained` / `warning` |
-| POST | `/api/abilities/mounts/refresh` | creators/platform/admin | 批量按 `{abilityId?, agentId?, dryRun?, limit?}` 刷新；dryRun 只报告不写库 |
-| PUT | `/api/abilities/:id/channels/:channel` | creators/platform/admin | 显式晋级/回滚通道指针；请求体 `{ version, reason? }` |
+| POST | `/api/abilities/mounts/refresh` | 统一 RBAC 写鉴权（默认 creators/platform/admin） | 批量按 `{abilityId?, agentId?, dryRun?, limit?}` 刷新；dryRun 只报告不写库 |
+| PUT | `/api/abilities/:id/channels/:channel` | 统一 RBAC 写鉴权（默认 creators/platform/admin） | 显式晋级/回滚通道指针；请求体 `{ version, reason? }` |
 | GET | `/api/abilities/channels/events?abilityId=&channel=&limit=` | 公开读 | append-only 通道指针变更审计 |
-| GET/POST | `/api/abilities/relations` | 读公开 / 写 creators/platform/admin | append-only 能力谱系（`split/merge/rename/replace/deprecate/archive/retire`） |
+| GET/POST | `/api/abilities/relations` | 读公开 / 写统一 RBAC（默认 creators/platform/admin） | append-only 能力谱系（`split/merge/rename/replace/deprecate/archive/retire`） |
 | GET | `/api/abilities/executions*` | 公开读 | 派生执行快照 |
 
 通道移动规则：
@@ -71,8 +74,8 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 `lib/ability-contract.js` 在挂载快照之上评估声明式契约，`lib/ability-context.js` 把结果追加为 `## 能力契约状态` 段落：
 
 - required MCP：manifest 中 `mcpServers` 标 `required: true` 的项必须能解析到运行时 MCP 计划（`resolved` / `rows`），否则 `mcp_unresolved`；可选 MCP 未接线只在摘要中标记，不阻断。
-- 权限：只有调用方提供 `grantedPermissions` 时才评估（缺失报 `permission_missing`，否则 `permissionsEvaluated=false` 不假装通过）；spawn 任务读取 `task.card.grantedPermissions` 或 `FACET_ABILITY_GRANTED_PERMISSIONS`（逗号分隔），ACP 会话读取 `record.grantedPermissions` 或同名环境变量。
-- 阻断：常驻 ACP 会话在 `#prepareAbilityTurn` 阶段评估，契约不满足时不打开 ACP session，抛带 `code: ABILITY_CONTRACT_VIOLATION` 与 `meta.contract` 的错误；spawn 运行时在开工作会话前同样抛 `ABILITY_CONTRACT_VIOLATION`。
+- 权限：只有调用方提供 `grantedPermissions` 时才评估（缺失报 `permission_missing`，否则 `permissionsEvaluated=false` 不假装通过）。授权来源优先级固定为 **记录/任务卡显式 `grantedPermissions` > 持久化 grant（agent/pack，`PUT /api/abilities/grants` 写入） > `FACET_ABILITY_GRANTED_PERMISSIONS` 环境变量 > none**，并在契约摘要中记录 `grantedPermissionsSource: record|grant|env|none`；显式空数组代表「已授权但为空」，优先于环境变量。
+- 阻断与事件：常驻 ACP 会话在 `#prepareAbilityTurn` 阶段评估，契约不满足时不打开 ACP session，抛带 `code: ABILITY_CONTRACT_VIOLATION` 与 `meta.contract` 的错误；spawn 运行时在开工作会话前同样抛 `ABILITY_CONTRACT_VIOLATION`。成功/阻断都会写入 `ability_contract_events`（mount/agent/session/task、harness、mode、abilities、contract 摘要、violations、error），spawn 成功的 `abilityContext.contractEventId` 指向该事件；写事件失败不影响会话。
 - 通过时：ACP 回合 `contextMeta.abilityContract` / spawn `abilityContext.contract` 带摘要，同时 prompt 注入契约状态。
 
 ### 运营统计（只读）
@@ -82,15 +85,18 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 - `abilities: { total, deprecated, byDomain }`（无 domain 计入 `unassigned`）
 - `versions: { total }`
 - `channels: { total, byChannel }`（按 `ability_channels` 行聚合）
-- `mounts: { total, resident, spawn, byAbility: [{ id, mounts }] }`（按 mount 快照中的 ability 去重计数）
+- `mounts: { total, resident, spawn, stale, byAbility: [{ id, mounts }] }`（`stale` 为挂载快照版本与当前 stable 不一致的数量）
+- `mountEvents: { total, byKind }`（`ability_mount_events` 按 kind 聚合，含 patrol 刷新、retained 等）
 - `executions: { total, last30d, byHarness }`（`last30d` 仅统计 `now` 往前 30 × 24h 内的 `created_at`；无 harness 计入 `unknown`）
+- `contract: { events, ok, blocked, violations, byCode }`（`ability_contract_events` 聚合；`byCode` 按违规码计数）
+- `grants: { total, byScope }`（`ability_grants` 按 agent/pack 作用域计数）
 - `channelEvents`（总数）、`relations`（总数）
 
 Store 抛出的错误由路由层统一透传：`error` 为小写错误码，`message` 为错误消息，`details` 原样返回数组或对象（如兼容门禁的 `{ prevMajors, nextVersion }`）。
 
 ## 3. `#/abilities` 可见面
 
-- 顶部 **运营摘要**（`AbilityOpsSummary.tsx`）：调用 `getVersionedAbilityStats()` 展示 abilities / versions / mounts / executions 精简指标与按 harness 的执行分布；统计不可用时降级为提示文案，不阻塞注册表。
+- 顶部 **运营摘要**（`AbilityOpsSummary.tsx`）：调用 `getVersionedAbilityStats()` 展示 abilities / versions / mounts / contract / executions 精简指标、挂载 stale/retained 提示、契约违规码分布与按 harness 的执行分布；统计不可用时降级为提示文案，不阻塞注册表。
 - 注册表列表/展开：版本、契约、技能/MCP/权限、谱系。
 - 版本行显示 `lifecycle` 徽标（deprecated/archived/retired）与替代版本 `replacedBy`；当前查看版本在详情头部显示生命周期状态。
 - 展开后新增：
@@ -98,6 +104,7 @@ Store 抛出的错误由路由层统一透传：`error` 为小写错误码，`me
   - **已挂载消费方**（agentId、resident/spawn、锁定版本、digest、最近刷新时间、stale 徽标）；可管理用户可对当前 ability 批量刷新挂载（dry-run 预览 / 执行）并查看摘要。
   - 对具备 creators/platform/admin 组的已登录用户显示 **稳定版通道** 切换控件：仅可选择 active 的非 prerelease 版本、填写可选原因并移动 `stable`，以及 `canary`/自定义通道名与版本的切换控件，随后刷新列表与变更记录。
   - 对可管理用户显示 **版本生命周期** 控件：选择 `deprecated` / `archived` / `retired`、可选替代版本 `replacedBy` 与原因，调用 `POST /api/abilities/:id/versions/:version/lifecycle` 并刷新详情、谱系与注册表。
+  - 展开后提供 **权限授予配置（grants）** 面板：读取 `GET /api/abilities/grants` 并以 agentId 或 packId 作用域保存权限列表到 `PUT /api/abilities/grants`（可管理用户可见）；`#/abilities` 同时消费 `getVersionedAbilityContractEvents()` 支撑契约事件读面。
 
 ## 4. ACP chat 模型凭证链路
 
@@ -117,6 +124,7 @@ node --test facet/acp-chat.test.mjs facet/acp-credential-provider.test.mjs
 node --test facet/cli/work-session.test.mjs
 node --test web/src/lib/abilities-client.test.mjs
 node --test scripts/test-ability-domain-import.mjs test/ability-acp-local-loop.test.mjs
+node --test test/ability-mount-patrol.test.mjs test/ability-v2-rbac.test.mjs facet/cli/ability-commands.test.mjs
 node scripts/rbac-host-wire-gen.mjs --check
 npm run check:locales
 openspec validate ability-lifecycle-gates --strict
@@ -141,9 +149,14 @@ node scripts/ability-domain-import.mjs --skills-dir ... --out /tmp/ability-domai
 node scripts/ability-domain-import.mjs --skills-dir ... \
   --base-url https://facet.example --token "$TOKEN" \
   --user you@example.com --groups creators --apply
+
+# 领域导入后回写 pack manifest abilityRefs：dry-run 预览（不写盘），加 --apply 才原子写回
+node scripts/ability-domain-import.mjs --skills-dir ... --packs-dir "$HOME/finddata/fleet-packs" --write-pack-refs
+node scripts/ability-domain-import.mjs --skills-dir ... --base-url ... --user ... --groups creators \
+  --packs-dir "$HOME/finddata/fleet-packs" --write-pack-refs --apply
 ```
 
-选项：`--domains`（默认 `web/public/domains.json`）、`--catalog`（默认 `objects/skills-catalog.json`）、`--skills-dir`（可重复；`FACET_ABILITY_SKILLS_DIRS` 冒号分隔追加）、`--base-url`、`--token`（`x-facet-token`）、`--user`/`--groups`（组装 base64url `{email, groups}` 的 `x-facet-user`；`--facet-user` 可原样透传）、`--version`（默认 `1.0.0`）、`--report`、`--out`、`--apply`。脚本不读取任何本机生产凭据，鉴权头只来自显式参数。
+选项：`--domains`（默认 `web/public/domains.json`）、`--catalog`（默认 `objects/skills-catalog.json`）、`--skills-dir`（可重复；`FACET_ABILITY_SKILLS_DIRS` 冒号分隔追加）、`--base-url`、`--token`（`x-facet-token`）、`--user`/`--groups`（组装 base64url `{email, groups}` 的 `x-facet-user`；`--facet-user` 可原样透传）、`--packs-dir`（可重复；扫描其中 `manifest.json` 并以 `manifest.id == packId` 匹配）、`--write-pack-refs`（按 ready-only `packRefPlan` 规划回写；与 `--apply` 同用才写盘）、`--version`（默认 `1.0.0`）、`--report`、`--out`、`--apply`。脚本不读取任何本机生产凭据，鉴权头只来自显式参数。
 
 ### 输入与技能正文定位
 
@@ -162,13 +175,33 @@ node scripts/ability-domain-import.mjs --skills-dir ... \
 
 - `totals`: `{ declared, ready, blocked, missingSkills }`（`missingSkills` 为所有 blocked 项缺失技能次数之和）。
 - `items[]`: `{ id, domain, version, status: "ready"|"blocked", missingSkills, skills, mcpServers, digest? }`；`skills` 是已找到正文的技能名，`missingSkills` 是缺失项（两者并集 = domains.json 声明技能）；`digest` 仅 ready 项有。
-- `packBindings`: `{ [packId]: { pack, abilityRefs: [{ id, range: "*" }] } }`，按 domains.json 的 packId 汇总对应 ability id（去重、保持声明顺序）。它只是建议清单：写回 pack 仍走现有 pack 发布流程，且 blocked 项在补齐技能转 ready 并发布前不应写回。注意 `packBindings` 汇总声明中的全部 ability（含 blocked），消费方需结合 `items[].status` 只写回已发布项。
+- `packBindings`: `{ [packId]: { pack, abilityRefs: [{ id, range: "*" }] } }`，按 domains.json 的 packId 汇总对应 ability id（去重、保持声明顺序）。它汇总声明中的全部 ability（含 blocked），用于兼容既有消费方；实际写回只消费 `packRefPlan` 或结合 `items[].status` 只写 ready 项。
+- `items[]` 额外带 `packId`；`packRefPlan`: `{ [packId]: { packId, pack, desiredRefs: [{ id, range: "*" }], blockedAbilityIds, skippedAbilityIds } }`，按 packId 汇总 **ready-only** 的可写回引用与 blocked 项清单。
+- `--write-pack-refs` 回写结果 `packRefWriteback`（schema `ability-pack-ref-writeback/1`）：扫描 `--packs-dir` 下 `manifest.json`（`manifest.id == packId`），调用 `mergePackAbilityRefs` 保留既有 ref 原顺序/range/channel，仅追加缺失的 ready ability id（默认 `range: "*"`）；blocked 绝不写入。dry-run 返回 `wouldUpdate/unchanged/failed` 且不写盘；与 `--apply` 同用时仅对本次实际发布或已存在（`applied + skipped(exists/unchanged)`）的 ready ability 写回，原子替换 manifest，重复运行幂等（`unchanged`），找不到本地 manifest 返回 `failed: pack_manifest_not_found` 而非虚构写入。stdout apply 摘要带 `packRefWriteback`；任一失败非零退出。
 - `--apply` 的 stdout 摘要（`ability-import-apply/1`）：`applied[] / skipped[] / blocked[] / failed[]`。发布前先 `GET /api/abilities/:id` 检查同版本是否已存在，存在则跳过（`reason: "exists"`），否则 `POST /api/abilities`；任一检查/发布失败以非零退出并输出失败明细。
 
 ### 诚实边界
 
 - 缺任一技能的 ability 标 `blocked` 并列出 `missingSkills`，不生成占位 skill、不从其他来源拼内容；`--apply` 只发布 ready 项，blocked 项既不发 GET 检查也不 POST。
-- 默认 dry-run 无写副作用；`--out` 只导出 ready manifests，不改 store；脚本不修改 `domains.json` 或 pack 数据库。
+- 默认 dry-run 无写副作用；`--out` 只导出 ready manifests，不改 store；脚本不修改 `domains.json` 或 pack 数据库；只有显式 `--write-pack-refs --apply` 才会原子写本地 pack `manifest.json`。
+- 本地 pack manifest 扫描不到对应 `packId` 时如实返回 `pack_manifest_not_found`，不创建新 manifest、不改 market 数据库。
+
+### 法律领域（`serious-text`）盘点（2026-12-29，本地 `--skills-dir "$HOME/finddata/fd-vertical-packs/skills"`）
+
+声明 8 个 ability，`ready 6 / blocked 2`：
+
+| ability | pack | 状态 | 说明 |
+| --- | --- | --- | --- |
+| `legal-research` | `G9yCxgu9RYC1MeR-Ci500g` 识律·法律工作台 | ready | 5/5 skills |
+| `contract-review` | 同上 | ready | 1/1 |
+| `civil-litigation` | 同上 | ready | 1/1 |
+| `criminal-defense` | 同上 | ready | 3/3 |
+| `labor-compensation` | 同上 | ready | 3/3 |
+| `litigation-docs` | 同上 | ready | 3/3 |
+| `policy-interpretation` | 同上 | blocked | 缺 `policy-impact-read`, `political-entity-trail` |
+| `legal-selfhelp` | `kIWhSZNDno-jsOk1e5yoNg` 识律·法律自助 | blocked | 缺 7 个 skills（`selfhelp-router`, `consumer-penalty-calculator`, `injury-compensation-calculator`, `public-security-response`, `assault-liability`, `settlement-agreement`, `marriage-family-workflow`） |
+
+ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-litigation`, `contract-review`, `criminal-defense`, `labor-compensation`, `legal-research`, `litigation-docs`），`policy-interpretation` 列 blocked 不写；`kIWhSZNDno-jsOk1e5yoNg` 当前全部 blocked，期望 refs 为空。本机 `$HOME/finddata` 下未扫描到这两个 market `packId` 对应的本地 pack manifest，因此真实写回需要把 `--packs-dir` 指向持有该 manifest 的目录（否则如实报 `pack_manifest_not_found`）。
 - 不改 kernel/store 模型，发布复用现有 `POST /api/abilities` 的不可变版本与 `409 ability_version_immutable` 语义。
 - 真实导入依赖本地 `--skills-dir` 或可达的 `--base-url`；两者都没给时所有技能记为缺失（全部 blocked，stderr 告警），这是如实结果。
 
@@ -185,3 +218,45 @@ node --test test/ability-acp-local-loop.test.mjs
 - 覆盖 `claude-code` 与 `doubao-acp` 两个 harness 名；`doubao-acp` 仅用一个薄映射走 provider 的 Anthropic 线槽，以验证同一 `AcpChatSession` 的凭证注入合并逻辑，未改生产 provider 的 harness 白名单。
 - 输出 `{ ok, checks, digests, harnesses }`；任一步失败以非零退出并列出 checks；session/stub server/临时目录在 finally 关闭清理。
 - 边界：这是运行时装配与通道刷新的离线回归，不替代真实 ACP CLI（`doubao-acp`）和真实网关的线上验证。
+
+
+## 8. Ability v2 收口（RBAC、授权、巡检与 CLI）
+
+### 统一写鉴权
+
+- 新增纯决策模块 `lib/ability-auth.js`（`ABILITY_WRITE_ACTIONS`、`decideAbilityWrite`）：写路由统一走 `evaluate` 的 RBAC 策略快照（不缓存，撤销即时生效）；显式 allow 策略可让非 creator 组用户执行对应写操作，enforce deny 返回 `403 rbac_denied`，策略加载失败 fail-closed 返回 `403 rbac_error`；无匹配策略时回退旧 creators/platform/admin 组检查（`403 forbidden`）；未登录 `401 authentication_required`。
+- 路由 wire 表 `lib/rbac-wire.js` 增加 9 条 `service: "ability"` 显式动作（资源口径 `api:ability/<action>`），服务清单 `rbac/services/ability.json`，生成产物 `lib/rbac-host-routes.js` 与 `rbac/services/facet-host.json`（`node scripts/rbac-host-wire-gen.mjs --check` 校验同步）。
+
+### 契约事件与授权配置可见面
+
+- `store.setGrant / getGrant / listGrants / getGrantedPermissions` 持久化 `ability_grants`（agent/pack 作用域，权限去重排序，空白清理；显式空数组 ≠ 无记录）。
+- `store.recordContractEvent / listContractEvents` 持久化 `ability_contract_events`；`getStats` 增加 `mounts.stale`、`mountEvents`、`contract`、`grants` 聚合。
+- 运行时（ACP `#prepareAbilityTurn` 与 spawn `facet/cli/work-session.mjs`）统一调用 `resolveAbilityGrantedPermissions` / `recordAbilityContractEvent`，成功与阻断都落事件；前端口径见 `web/src/lib/abilities-client.ts` 的 `listVersionedAbilityGrants / setVersionedAbilityGrant / listVersionedAbilityContractEvents`。
+
+### 挂载漂移确定性巡检
+
+`scripts/ability-mount-patrol.mjs`（无 LLM、无网络、无凭据读取）：
+
+```bash
+# dry-run：只读报告 stale 与将变化的挂载，不写库不写事件；有漂移且 --fail-on-anomaly 时退出 2
+node scripts/ability-mount-patrol.mjs --data-root "$DATA_ROOT"
+node scripts/ability-mount-patrol.mjs --data-root "$DATA_ROOT" --apply
+```
+
+- 读取 `packs.db`（缺文件退出 1），调用 `getStats()` + `refreshMounts({ dryRun: !apply, limit })`；输出 schema `ability-mount-patrol/1`，包含 `mounts.{total,staleBefore,staleAfter}`、`refresh`、`retainedEvents`、`anomaly`、`ok`。
+- `--apply` 复用 store 的刷新路径更新挂载并写 mount event；默认 dry-run 零写入。`--limit` 1..500。
+
+### 轻量 Ability CLI（`facet/cli/ability-commands.mjs`）
+
+```bash
+node facet/cli/facet.js ability validate --file ability.json
+node facet/cli/facet.js ability publish --file ability.json [--channel stable] [--published-by ops]
+node facet/cli/facet.js ability list
+node facet/cli/facet.js ability show legal-research [--version 1.0.0]
+node facet/cli/facet.js ability channel legal-research --version 1.1.0 --channel stable --reason promote --actor ops
+node facet/cli/facet.js ability lifecycle legal-research --version 1.0.0 --status deprecated --replaced-by legal-research@1.1.0
+node facet/cli/facet.js ability mount list --agent-id agent-1
+node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
+```
+
+- 单行 JSON 输出（`{ok:true,...}`）与结构化 stderr 错误；`channel`/`lifecycle` 直接复用 `setChannel` / `setVersionLifecycle`（不重发版本、不改 manifest/digest），`mount refresh` 复用 `refreshMounts`，失败明细非零退出。

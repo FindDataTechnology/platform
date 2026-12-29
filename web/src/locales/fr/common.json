@@ -8000,7 +8000,18 @@
         "mountsRefresh": "Rafraîchir les montages",
         "mountsRefreshSummary": "{{total}} montages : {{changed}} modifiés · {{unchanged}} inchangés · {{retained}} conservés · {{failed}} échoués",
         "mountStale": "obsolète",
-        "mountStaleDetail": "monté v{{mounted}}, stable actuel v{{stable}}"
+        "mountStaleDetail": "monté v{{mounted}}, stable actuel v{{stable}}",
+        "grants": "Attributions de permissions",
+        "grantsHint": "grantedPermissions persistés pour les portées agent / pack ; priorité : explicite tâche/session > attribution > env > non évalué",
+        "grantsEmpty": "Aucune attribution persistée",
+        "grantsError": "Échec du chargement des attributions",
+        "grantScopeAgent": "Agent",
+        "grantScopePack": "Pack",
+        "grantScopeType": "Type de portée",
+        "grantScopeIdPlaceholder": "agent_id ou pack_id",
+        "grantPermissionsPlaceholder": "Permissions séparées par des virgules, ex. legal:read, web:search",
+        "grantSave": "Enregistrer",
+        "grantSaving": "Enregistrement…"
       }
     },
     "detail": {

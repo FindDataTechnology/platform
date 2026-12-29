@@ -46,6 +46,11 @@ export function AbilityOpsSummary({ zh = true }: { zh?: boolean }) {
 
   const harnessEntries = Object.entries(stats.executions.byHarness ?? {})
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const contract = stats.contract ?? { events: 0, ok: 0, blocked: 0, violations: 0, byCode: {} };
+  const violationEntries = Object.entries(contract.byCode ?? {})
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const staleMounts = stats.mounts.stale ?? 0;
+  const retainedEvents = stats.mountEvents?.byKind?.retained ?? 0;
 
   const metrics: Array<{ key: string; label: string; value: number; hint: string }> = [
     {
@@ -67,8 +72,16 @@ export function AbilityOpsSummary({ zh = true }: { zh?: boolean }) {
       label: zh ? "挂载" : "Mounts",
       value: stats.mounts.total,
       hint: zh
-        ? `常驻 ${stats.mounts.resident} · 派生 ${stats.mounts.spawn}`
-        : `resident ${stats.mounts.resident} · spawn ${stats.mounts.spawn}`,
+        ? `常驻 ${stats.mounts.resident} · 派生 ${stats.mounts.spawn} · 过期 ${staleMounts}${retainedEvents ? ` · 保留 ${retainedEvents}` : ""}`
+        : `resident ${stats.mounts.resident} · spawn ${stats.mounts.spawn} · stale ${staleMounts}${retainedEvents ? ` · retained ${retainedEvents}` : ""}`,
+    },
+    {
+      key: "contract",
+      label: zh ? "契约阻断" : "Contract blocks",
+      value: contract.blocked,
+      hint: zh
+        ? `事件 ${contract.events} · 违规 ${contract.violations}${violationEntries.length ? ` · 主因 ${violationEntries[0]?.[0] ?? ""} ${violationEntries[0]?.[1] ?? ""}` : ""}`
+        : `${contract.events} events · ${contract.violations} violations${violationEntries.length ? ` · top ${violationEntries[0]?.[0] ?? ""} ${violationEntries[0]?.[1] ?? ""}` : ""}`,
     },
     {
       key: "executions",
@@ -86,7 +99,7 @@ export function AbilityOpsSummary({ zh = true }: { zh?: boolean }) {
           {zh ? "只读聚合 · 近 30 天执行窗口" : "Read-only aggregate · 30-day execution window"}
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="ability-ops-metrics">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-5" data-testid="ability-ops-metrics">
         {metrics.map((metric) => (
           <div
             key={metric.key}
@@ -98,6 +111,18 @@ export function AbilityOpsSummary({ zh = true }: { zh?: boolean }) {
             <div className="mt-0.5 text-[0.68rem] text-muted-foreground">{metric.hint}</div>
           </div>
         ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem]" data-testid="ability-ops-contract-codes">
+        <span className="font-medium text-muted-foreground">{zh ? "契约违规码" : "Contract violation codes"}</span>
+        {violationEntries.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          violationEntries.map(([code, count]) => (
+            <span key={code} className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">
+              {code} <span className="text-foreground">{count}</span>
+            </span>
+          ))
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem]" data-testid="ability-ops-harness">
         <span className="font-medium text-muted-foreground">{zh ? "按 harness" : "By harness"}</span>

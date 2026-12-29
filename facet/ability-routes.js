@@ -23,6 +23,7 @@
 // not overwrite the existing display-only `/api/ability-catalog` v1 projection.
 
 import { validateAbilityManifest, normalizeAbilityRefs, ABILITY_SCHEMA } from "../packages/facet-kernel/src/ability.js";
+import { decideAbilityWrite } from "../lib/ability-auth.js";
 
 const DEFAULT_PUBLISH_GROUPS = ["creators", "platform", "admin"];
 const LIFECYCLE_STATUSES = new Set(["deprecated", "archived", "retired"]);
@@ -52,12 +53,20 @@ function handleStoreError(res, err) {
   });
 }
 
-export function registerAbilityRoutes(app, { store, resolveUser = null, publishGroups = DEFAULT_PUBLISH_GROUPS } = {}) {
+export function registerAbilityRoutes(app, { store, resolveUser = null, publishGroups = DEFAULT_PUBLISH_GROUPS, rbac = null } = {}) {
   if (!store) throw new TypeError("registerAbilityRoutes requires an ability store");
   const allowed = new Set((publishGroups || DEFAULT_PUBLISH_GROUPS).map((g) => String(g).toLowerCase()));
 
   const auth = (req) => (typeof resolveUser === "function" ? resolveUser(req) : null);
-  const canPublish = (user) => Boolean(user) && (user.groups || []).some((g) => allowed.has(String(g).toLowerCase()));
+  const authorize = async (req, res, descriptor) => {
+    const user = auth(req);
+    const verdict = await decideAbilityWrite({ req, user, descriptor, allowedGroups: allowed, rbac });
+    if (!verdict.ok) {
+      sendError(res, verdict.status, verdict.error, verdict.message, verdict.extra ?? {});
+      return null;
+    }
+    return user;
+  };
 
   app.get("/api/abilities", (_req, res) => {
     res.setHeader("cache-control", "no-store");
@@ -129,10 +138,9 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
-  app.post("/api/abilities/mounts/refresh", (req, res) => {
-    const user = auth(req);
-    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to refresh ability mounts");
-    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Refreshing ability mounts requires one of groups: ${[...allowed].join(", ")}`);
+  app.post("/api/abilities/mounts/refresh", async (req, res) => {
+    const user = await authorize(req, res, "mountsRefresh");
+    if (!user) return;
     try {
       const body = req.body || {};
       const result = store.refreshMounts({
@@ -167,7 +175,9 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     res.json({ ok: true, mount });
   });
 
-  app.post("/api/abilities/mounts/:id/refresh", (req, res) => {
+  app.post("/api/abilities/mounts/:id/refresh", async (req, res) => {
+    const user = await authorize(req, res, "mountRefresh");
+    if (!user) return;
     try {
       const result = store.refreshMount(req.params.id);
       res.json({
@@ -203,10 +213,9 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
-  app.post("/api/abilities/relations", (req, res) => {
-    const user = auth(req);
-    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to record an ability relation");
-    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Recording an ability relation requires one of groups: ${[...allowed].join(", ")}`);
+  app.post("/api/abilities/relations", async (req, res) => {
+    const user = await authorize(req, res, "relationRecord");
+    if (!user) return;
     try {
       const body = req.body || {};
       const result = store.recordRelation({
@@ -238,10 +247,9 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     res.json({ ok: true, execution });
   });
 
-  app.post("/api/abilities", (req, res) => {
-    const user = auth(req);
-    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to publish an ability");
-    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Publishing an ability requires one of groups: ${[...allowed].join(", ")}`);
+  app.post("/api/abilities", async (req, res) => {
+    const user = await authorize(req, res, "publish");
+    if (!user) return;
     try {
       const body = req.body || {};
       const manifest = body.manifest ?? body;
@@ -261,10 +269,9 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
-  app.put("/api/abilities/:id/channels/:channel", (req, res) => {
-    const user = auth(req);
-    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to move an ability channel pointer");
-    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Moving an ability channel requires one of groups: ${[...allowed].join(", ")}`);
+  app.put("/api/abilities/:id/channels/:channel", async (req, res) => {
+    const user = await authorize(req, res, "channelMove");
+    if (!user) return;
     try {
       const body = req.body || {};
       const result = store.setChannel({
@@ -300,10 +307,9 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
-  app.post("/api/abilities/:id/versions/:version/lifecycle", (req, res) => {
-    const user = auth(req);
-    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to change an ability version lifecycle");
-    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Changing an ability version lifecycle requires one of groups: ${[...allowed].join(", ")}`);
+  app.post("/api/abilities/:id/versions/:version/lifecycle", async (req, res) => {
+    const user = await authorize(req, res, "lifecycleSet");
+    if (!user) return;
     try {
       const body = req.body || {};
       const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
@@ -343,6 +349,56 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     const version = store.getVersion(req.params.id, req.params.version);
     if (!version) return sendError(res, 404, "ability_version_not_found", `ability '${req.params.id}@${req.params.version}' not found`);
     res.json({ ok: true, abilityId: req.params.id, ...version });
+  });
+
+  app.get("/api/abilities/grants", (req, res) => {
+    try {
+      const scopeType = req.query.scopeType ?? req.query.scope_type ?? null;
+      const scopeId = req.query.scopeId ?? req.query.scope_id ?? null;
+      const grants = store.listGrants({ scopeType, scopeId });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-grants/1", count: grants.length, grants });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.put("/api/abilities/grants", async (req, res) => {
+    const user = await authorize(req, res, "grantsSet");
+    if (!user) return;
+    try {
+      const body = req.body || {};
+      const permissions = Array.isArray(body.permissions) ? body.permissions : null;
+      const grant = store.setGrant({
+        agentId: typeof body.agentId === "string" && body.agentId.trim() ? body.agentId.trim() : null,
+        packId: typeof body.packId === "string" && body.packId.trim() ? body.packId.trim() : null,
+        permissions,
+        updatedBy: user.email || null,
+      });
+      res.json({ ok: true, grant });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/contract-events", (req, res) => {
+    try {
+      let ok = null;
+      const rawOk = req.query.ok;
+      if (rawOk === "true" || rawOk === "1") ok = true;
+      else if (rawOk === "false" || rawOk === "0" || rawOk === "blocked") ok = false;
+      const events = store.listContractEvents({
+        abilityId: req.query.abilityId ?? req.query.ability_id ?? null,
+        mountId: req.query.mountId ?? req.query.mount_id ?? null,
+        ok,
+        code: typeof req.query.code === "string" && req.query.code.trim() ? req.query.code.trim() : null,
+        limit: req.query.limit,
+      });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-contract-events/1", count: events.length, events });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
   });
 
   app.get("/api/abilities/:id", (req, res) => {
