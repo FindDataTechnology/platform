@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-29T00:11:00+00:00",
+  "generatedAt": "2026-12-29T00:17:29+00:00",
   "lines": [
     {
       "id": "lex",
@@ -5560,22 +5560,22 @@
       "label": "谦面智能体市场",
       "label_en": "Facet Agent Marketplace",
       "line": "facet",
-      "tagline": "167 个公开 pack 匿名可浏览（2026-12-26），按物种分类筛选，可订阅安装进壹座或 CLI",
-      "tagline_en": "167 public packs anonymously browsable (verified 2026-12-26), filter by species/category, subscribable into Base or CLI",
+      "tagline": "37 个公开 pack 匿名可浏览（2026-12-29），按物种分类筛选，可订阅安装进壹座或 CLI",
+      "tagline_en": "37 public packs anonymously browsable (verified 2026-12-29), filter by species/category, subscribable into Base or CLI",
       "faces": [
         {
           "kind": "site",
           "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-12-26"
+          "verified_at": "2026-12-29"
         },
         {
           "kind": "mcp",
           "url": "https://mcp.finddatatech.cloud/facet-market-mcp/mcp",
-          "verified_at": "2026-12-26"
+          "verified_at": "2026-12-29"
         }
       ],
-      "description": "facet-marketplace 官网匿名可浏览 167 个公开 pack（2026-12-26 /api/packs total=167）；facet-market-mcp MCP 暴露包管理工具；/api/packs 返回完整目录。",
-      "description_en": "facet-marketplace website anonymously browses 167 public packs (live 2026-12-26 /api/packs total=167); facet-market-mcp exposes pack management tools; /api/packs returns the full catalog.",
+      "description": "facet-marketplace 官网匿名可浏览 37 个公开 pack（2026-12-29 /api/packs total=37）；facet-market-mcp MCP 暴露包管理工具；/api/packs 返回完整目录。",
+      "description_en": "facet-marketplace website anonymously browses 37 public packs (live 2026-12-29 /api/packs total=37); facet-market-mcp exposes pack management tools; /api/packs returns the full catalog.",
       "used_by": [
         "facet"
       ]
