@@ -1,0 +1,43 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: agent-rbac-erp-verticals-enforce-evidence
+    files:
+      - openspec/changes/agent-rbac-erp-verticals-enforce-evidence/.openspec.yaml
+      - openspec/changes/agent-rbac-erp-verticals-enforce-evidence/acceptance.yaml
+      - openspec/changes/agent-rbac-erp-verticals-enforce-evidence/proposal.md
+      - openspec/changes/agent-rbac-erp-verticals-enforce-evidence/specs/rbac-erp-verticals/spec.md
+      - openspec/changes/agent-rbac-erp-verticals-enforce-evidence/tasks.yaml
+      - openspec/changes/agent-rbac-erp-verticals-enforce-evidence/tasks.md
+      - openspec/specs/rbac-erp-verticals/spec.md
+      - product-blueprints/agent-rbac.yaml
+      - docs/rbac-service-onboarding.md
+      - docs/tide/sprints/sprint-1798513213040/pkt-031-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs agent-rbac-erp-verticals-enforce-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: agent-rbac-erp-verticals-enforce-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs agent-rbac-erp-verticals-enforce-evidence
+      - id: contract-test-green
+        kind: command-succeeds
+        command: node --test test/rbac-erp-verticals-enforce.test.mjs
+      - id: onboarding-check-green
+        kind: command-succeeds
+        command: node scripts/rbac-onboarding.mjs check --service agriculture && node scripts/rbac-onboarding.mjs check --service restaurant && node scripts/rbac-onboarding.mjs check --service hotel
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml
+    cls: codeable
