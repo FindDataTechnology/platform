@@ -233,7 +233,7 @@ export function resolvePublishedDashboardAsset({ manifest, dashboardId = null, u
     entry: section.entry,
   });
   if (!resolved.ok) return resolved;
-  if (!Object.prototype.hasOwnProperty.call(files, resolved.path)) {
+  if (!Object.hasOwn(files, resolved.path)) {
     return { ok: false, status: 404, code: "dashboard_not_found" };
   }
   const body = files[resolved.path];

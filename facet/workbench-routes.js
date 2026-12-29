@@ -10,12 +10,8 @@
 // Storage: PostgreSQL tables workbench_* in the facet RBAC database. Versions
 // are immutable snapshots; every save/restore/publish appends an event.
 
-import { randomUUID } from "node:crypto";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
-import {
-  createDashboardAuthorizer,
-  authorizeWidgets,
-} from "./dashboard-rbac.js";
+import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import {
   personalDashboardResource,
   teamDashboardResource,
@@ -115,7 +111,7 @@ function rowToTemplate(row) {
   };
 }
 
-export function createWorkbenchStore({ query, now = () => new Date() } = {}) {
+export function createWorkbenchStore({ query } = {}) {
   if (typeof query !== "function") throw new TypeError("createWorkbenchStore requires query(sql, params)");
   let schemaReady = null;
   async function ensureSchema() {
