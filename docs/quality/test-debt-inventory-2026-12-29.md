@@ -96,6 +96,8 @@
 | 修复 token 成本硬编码脆弱断言 | `facet/cli/capability-commands.test.mjs` | 14/14 通过 |
 | Tide 失败分类补 ACP initialize/history-only，历史误分类自动升级 | `lib/facet-sprint.js`、`test/facet-sprint.test.mjs` | 33/33 通过 |
 | 新增可复跑测试债审计 | `scripts/audit-test-debt.mjs`、`scripts/test-audit-test-debt.mjs` | 自测 2/2 通过；本报告基线由它生成 |
+| Sprint 01 直接处理：补 P0 CLI/存储/媒体测试 | `test/human-brief-store.test.mjs`、`test/archive-cli.test.mjs`、`test/archive-kf-cli.test.mjs`、`test/video-generation-media.test.mjs`、`facet/cli/spec-commands.test.mjs`、`facet/cli/collab-metrics-commands.test.mjs` | 6 个文件 27 条测试全部通过；biome 通过；`test-unit-shard-coverage` 8/8 |
+| Sprint 01 直接处理：修复宿主 RBAC 生成物漂移 | 重新生成 `lib/rbac-host-routes.js`、`rbac/services/facet-host.json`（987 actions / 479 writes / 508 reads） | `node scripts/rbac-host-wire-gen.mjs --check` 通过；`test/rbac-host-wire.test.mjs` 4/4 通过 |
 
 ## 6. 下一步入口
 
