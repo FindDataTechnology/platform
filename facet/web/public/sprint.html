@@ -884,7 +884,7 @@
           + '<form data-ws-edit-form data-ws-id="' + esc(ws.id) + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:6px">'
           + '<label style="font-size:11px;color:#64748b">名称<br><input name="name" type="text" value="' + esc(ws.name || ws.id) + '" style="width:160px" /></label>'
           + '<label style="font-size:11px;color:#64748b">优先级<br><input name="priority" type="number" min="-100" max="100" value="' + esc(String(ws.priority ?? 0)) + '" style="width:70px" /></label>'
-          + '<label style="font-size:11px;color:#64748b">并发上限<br><input name="maxSlots" type="number" min="1" max="18" value="' + esc(String(ws.maxSlots ?? 1)) + '" style="width:70px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">并发上限<br><input name="maxSlots" type="number" min="1" value="' + esc(String(ws.maxSlots ?? 1)) + '" style="width:70px" /></label>'
           + '<label style="font-size:11px;color:#64748b">每 Run 项数<br><input name="maxItems" type="number" min="1" max="200" value="' + esc(String(ws.maxItems ?? 1)) + '" style="width:70px" /></label>'
           + '<label style="font-size:11px;color:#64748b">标签<br><input name="tags" type="text" value="' + esc((ws.tags || []).join(",")) + '" style="width:120px" /></label>'
           + '<label style="font-size:11px;color:#64748b">自动恢复<br><select name="autoEnabled"><option value="true"' + (policy.enabled !== false ? ' selected' : '') + '>开</option><option value="false"' + (policy.enabled === false ? ' selected' : '') + '>关</option></select></label>'

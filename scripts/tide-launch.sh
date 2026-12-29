@@ -46,13 +46,13 @@ dev_mode() {
 # 配置面先放宽小时闸避免空槽空转。
 # 2026-12-19 21:5x 用户裁决：豆包 ACP 429 限流风暴 → 并发 24→12；harness 切 claude。
 # 2026-12-19 22:4x 用户裁决：claude ACP 容量 12→18（豆包仍 429，全量走 claude）。
-export TIDE_SESSION_MAX_LIVE=18
+export TIDE_SESSION_MAX_LIVE=${TIDE_SESSION_MAX_LIVE:-18}
 # 领取制（tide-dispatch-resilience E，2026-12-16）：1 = drive 只发布计划，槽位
 # worker（tide-slot-worker.mjs × N）原子领取。灰度期先与推制并存；全量切换时
 # 把下方 drive 的 spawn 关掉（TIDE_PULL_ONLY=1）。
 export TIDE_PULL_MODE=1
-export TIDE_LANE_TARGET=18
-export TIDE_SLOT_TARGET=18
+export TIDE_LANE_TARGET=${TIDE_LANE_TARGET:-18}
+export TIDE_SLOT_TARGET=${TIDE_SLOT_TARGET:-18}
 # 2026-12-18 用户裁决「推进到完全处理」：提案岗自动立案恢复（12-16 的暂停已解除）。
 export TIDE_PROPOSER_ENABLED=1
 # 2026-12-16 23:5x 用户点破：「预算拉高啊，我受不了了」——120/时在本机并行

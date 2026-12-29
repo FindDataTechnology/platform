@@ -85,9 +85,9 @@ render_dispatch() {
 		<key>TIDE_PG_PASSWORD</key><string>${TIDE_PG_PASSWORD}</string>
 		<key>TIDE_PG_PORT</key><string>${TIDE_PG_PORT}</string>
 		<key>TIDE_PG_USER</key><string>${TIDE_PG_USER}</string>
-		<key>TIDE_SESSION_MAX_LIVE</key><string>18</string>
+		<key>TIDE_SESSION_MAX_LIVE</key><string>${TIDE_SESSION_MAX_LIVE:-${TIDE_SLOT_TARGET:-18}}</string>
 		<key>TIDE_SESSION_MAX_PER_HOUR</key><string>400</string>
-		<key>TIDE_SLOT_TARGET</key><string>18</string>
+		<key>TIDE_SLOT_TARGET</key><string>${TIDE_SLOT_TARGET:-18}</string>
 	</dict>
 	<key>KeepAlive</key><true/>
 	<key>Label</key><string>${DISPATCH_LABEL}</string>

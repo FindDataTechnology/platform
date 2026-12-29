@@ -29,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
+import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
 
 const env = process.env;
 const repo = path.resolve(env.TIDE_DRIVE_REPO || path.join(os.homedir(), "finddata", "paas-tide-pump-wt"));
@@ -44,7 +45,9 @@ const heartbeatFile = path.join(dispatchDir, "sprint.heartbeat");
 const loopLogFile = env.TIDE_SPRINT_LOOP_LOG || "/tmp/tide-sprint-loop.log";
 const facetCli = env.TIDE_FACET_CLI || path.join(repo, "facet", "cli", "facet.js");
 const intervalMs = Math.max(5, Number(env.TIDE_SPRINT_SUPERVISOR_INTERVAL || 15)) * 1000;
-const capacity = Math.max(1, Math.min(18, Number(env.TIDE_SPRINT_CAPACITY || env.TIDE_SLOT_TARGET || 18)));
+const slotTarget = resolveSlotTarget(env);
+const capacityLimit = resolveSprintCapacityLimit(env);
+const capacity = clampConcurrency(env.TIDE_SPRINT_CAPACITY ?? env.TIDE_SLOT_TARGET, capacityLimit);
 const limit = Math.max(1, Math.min(200, Number(env.TIDE_SPRINT_LIMIT || 200)));
 const landRemote = String(env.TIDE_SPRINT_LAND_REMOTE || "gitee");
 const minFreeMb = Math.max(0, Number(env.FACET_SPRINT_MIN_FREE_MB ?? 3000));
@@ -116,7 +119,7 @@ function activeSprintRunners() {
       ...r,
       pid,
       sprintId: r.sprintId || null,
-      capacity: Math.max(1, Math.min(18, Number(r.capacity) || capacity)),
+      capacity: clampConcurrency(r.capacity, capacityLimit, capacity),
       startedAt: Number(r.startedAt) || Date.now(),
     });
   }
@@ -148,7 +151,7 @@ function writeSprintRunners(list) {
 // its sprint record yet reserves its full capacity while planning.
 function sprintRunnerLoad(entry) {
   const rec = entry.sprintId ? readJson(path.join(storeDir, `${entry.sprintId}.json`)) : null;
-  const cap = Math.max(1, Math.min(18, Number(entry.capacity) || capacity));
+  const cap = clampConcurrency(entry.capacity, capacityLimit, capacity);
   if (!rec) return { load: cap, rec: null, running: 0, queued: 0, awaiting: 0 };
   if (rec.status === "paused_low_disk" || rec.status === "paused_systemic_acp") {
     return { load: 0, rec, running: 0, queued: 0, awaiting: 0 };
@@ -302,7 +305,7 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
     "--workstream-id", workstreamId,
     "--mode", mode || "fast-sprint",
     "--limit", String(Math.max(1, Math.min(200, Number(runLimit) || 200))),
-    "--capacity", String(Math.max(1, Math.min(18, Number(runCapacity) || 18))),
+    "--capacity", String(clampConcurrency(runCapacity, capacityLimit, capacity)),
     "--harness", "doubao-acp",
     "--auto-integrate",
     "--auto-land",
@@ -367,7 +370,7 @@ function tickWorkstreams(workstreams) {
       if (runners.has(rec.sprintId)) continue;
       const capacityForRun = ws.strategy === "per-item" || rec.runKind === "item"
         ? 1
-        : Math.max(1, Math.min(18, Number(ws.maxSlots) || 18));
+        : clampConcurrency(ws.maxSlots, slotTarget, slotTarget);
       const limitForRun = ws.strategy === "per-item" ? 1 : Math.max(1, Math.min(200, Number(ws.maxItems) || 200));
       spawnWorkstreamRunner({
         runId: rec.sprintId,
@@ -380,7 +383,7 @@ function tickWorkstreams(workstreams) {
       });
     }
     let createdNow = [];
-    const maxRuns = ws.strategy === "per-item" ? Math.max(1, Math.min(18, Number(ws.maxSlots) || 1)) : 1;
+    const maxRuns = ws.strategy === "per-item" ? clampConcurrency(ws.maxSlots, slotTarget, 1) : 1;
     const needsMore = active.length === 0 || (ws.strategy === "per-item" && active.length < maxRuns);
     if (needsMore) {
       const until = Number(state.workstreamCooldown?.[ws.id] || 0);
@@ -419,7 +422,7 @@ function tickWorkstreams(workstreams) {
             workstreamId: ws.id,
             repoDir: ws.repo,
             mode: c.mode || ws.mode,
-            capacity: c.capacity ?? (ws.strategy === "per-item" ? 1 : Math.min(18, ws.maxSlots || 18)),
+            capacity: c.capacity ?? (ws.strategy === "per-item" ? 1 : clampConcurrency(ws.maxSlots, slotTarget, slotTarget)),
             limit: ws.strategy === "per-item" ? 1 : (ws.maxItems || 200),
             workstream: ws,
           });
@@ -469,7 +472,7 @@ function syncRepoMain() {
 
 function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
   fs.mkdirSync(dispatchDir, { recursive: true });
-  const slotCapacity = Math.max(1, Math.min(18, Number(runCapacity) || capacity));
+  const slotCapacity = clampConcurrency(runCapacity, capacityLimit, capacity);
   try {
     const pruned = pruneDoubaoAcpLocalStorage({ env: process.env, sprintRoot: storeDir });
     if (pruned.pruned > 0) log(`doubao storage prune: files=${pruned.pruned} removedKeys=${pruned.removedKeys} saved=${pruned.savedBytes}B`);

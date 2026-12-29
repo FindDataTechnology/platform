@@ -36,6 +36,7 @@ import {
 import { resolveDispatchDir, globalSlotStatus } from "../../lib/tide-slot-pool.js";
 import { runPlan } from "./sprint-commands.mjs";
 import { listSprintRecords } from "../../lib/facet-sprint.js";
+import { clampConcurrency, resolveSlotTarget } from "../../lib/tide-concurrency.js";
 
 const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json", "no-auto-recover"]);
 const USAGE = [
@@ -148,8 +149,9 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
       label: ws.label,
     };
   }
+  const slotTarget = resolveSlotTarget(env);
   const created = [];
-  const maxNew = ws.strategy === "per-item" ? Math.min(maxRuns - active.length, 18) : 1;
+  const maxNew = ws.strategy === "per-item" ? Math.min(maxRuns - active.length, slotTarget) : 1;
   for (let i = 0; i < maxNew; i += 1) {
     const runStoreDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : path.join(process.env.HOME || "", ".facet", "sprint");
     let runId = makeRunId(ws.id, i + 1);
@@ -164,8 +166,8 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
         ...(env.FACET_SPRINT_DIR ? { dir: path.resolve(env.FACET_SPRINT_DIR) } : {}),
         id: runId,
         "workstream-id": ws.id,
-        limit: ws.strategy === "per-item" ? "1" : String(ws.maxItems ?? 18),
-        capacity: ws.strategy === "per-item" ? "1" : String(Math.max(1, Math.min(18, ws.maxSlots ?? 18))),
+        limit: ws.strategy === "per-item" ? "1" : String(ws.maxItems ?? slotTarget),
+        capacity: ws.strategy === "per-item" ? "1" : String(clampConcurrency(ws.maxSlots, slotTarget, slotTarget)),
         ...(ws.scope?.includeChanges ? { "include-changes": true } : {}),
       },
       deps: { ...deps, env },
@@ -189,7 +191,7 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
       label: ws.label,
       mode: ws.mode,
       total,
-      capacity: ws.strategy === "per-item" ? 1 : Math.max(1, Math.min(18, ws.maxSlots ?? 18)),
+      capacity: ws.strategy === "per-item" ? 1 : clampConcurrency(ws.maxSlots, slotTarget, slotTarget),
       modeExperiment: plan.modeExperiment ?? null,
     });
   }
@@ -318,7 +320,7 @@ export async function workstreamMain(argv = [], deps = {}) {
         ...(flags.domain !== undefined ? { domain: flags.domain } : {}),
         ...(recoveryPolicyFromFlags(flags) !== undefined ? { recoveryPolicy: recoveryPolicyFromFlags(flags) } : {}),
         paused: Boolean(flags.paused),
-      }, { dispatchDir });
+      }, { dispatchDir, env });
       outputJson({ ok: true, workstream: summarizeWorkstream(ws, { env }) }, log);
       return 0;
     }
