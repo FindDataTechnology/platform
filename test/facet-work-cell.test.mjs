@@ -77,6 +77,40 @@ test("tests with a temp root never use the caller's ambient PG work book", async
   }
 });
 
+test("explicit SQLite e2e fixture opt-in selects the local work book without node --test context", async () => {
+  const prev = {
+    ctx: process.env.NODE_TEST_CONTEXT,
+    testMode: process.env.NODE_TEST_MODE,
+    allow: process.env.PLATFORM_ALLOW_SQLITE_TESTS,
+    local: process.env.FACET_ALLOW_LOCAL_WORK_STORE,
+    url: process.env.FACET_WORK_STORE_URL,
+    backend: process.env.FACET_WORK_STORE_BACKEND,
+  };
+  delete process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_MODE;
+  delete process.env.FACET_WORK_STORE_URL;
+  delete process.env.FACET_WORK_STORE_BACKEND;
+  process.env.PLATFORM_ALLOW_SQLITE_TESTS = "1";
+  delete process.env.FACET_ALLOW_LOCAL_WORK_STORE;
+  try {
+    const cell = await new FacetWorkCell({ root: tmpRoot(), holder: "e2e-fixture" }).init();
+    assert.equal(cell.store.backend, "sqlite");
+    cell.close();
+  } finally {
+    for (const [key, value] of [
+      ["NODE_TEST_CONTEXT", prev.ctx],
+      ["NODE_TEST_MODE", prev.testMode],
+      ["PLATFORM_ALLOW_SQLITE_TESTS", prev.allow],
+      ["FACET_ALLOW_LOCAL_WORK_STORE", prev.local],
+      ["FACET_WORK_STORE_URL", prev.url],
+      ["FACET_WORK_STORE_BACKEND", prev.backend],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("bindings hold execution binding only — no status, no next_run", async () => {
   const root = tmpRoot();
   const cell = await new FacetWorkCell({ root, holder: "t1" }).init();

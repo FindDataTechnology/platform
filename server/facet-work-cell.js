@@ -363,7 +363,10 @@ export class FacetWorkCell {
     // including recurring `title=t/prompt=p` tasks that kept spawning Doubao
     // sessions every five minutes. Mirrors lib/pg-url.js's test guard; an
     // explicit TIDE_ALLOW_PG_IN_TESTS=1 opts back in.
-    const testCtx = Boolean(env.NODE_TEST_CONTEXT) && String(env.TIDE_ALLOW_PG_IN_TESTS ?? "") !== "1";
+    const explicitTestFixture = String(env.PLATFORM_ALLOW_SQLITE_TESTS ?? "") === "1"
+      || String(env.FACET_ALLOW_LOCAL_WORK_STORE ?? "") === "1";
+    const testCtx = (Boolean(env.NODE_TEST_CONTEXT) && String(env.TIDE_ALLOW_PG_IN_TESTS ?? "") !== "1")
+      || explicitTestFixture;
     const explicitStoreUrl = typeof env.FACET_WORK_STORE_URL === "string" && env.FACET_WORK_STORE_URL.trim() ? env.FACET_WORK_STORE_URL.trim() : null;
     // Platform deployments and the container smoke test only inject the
     // platform PG URL (PLATFORM_PG_URI). The work book is its own schema on the
