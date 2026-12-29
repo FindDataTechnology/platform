@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 63
+version: 64
 updated: 2026-12-29
 
 vision: >-
@@ -731,6 +731,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-lex-enforce-evidence
     acceptance:
       - id: A1
         given: 真实 fd-lex-api（8145，SQLite + INTERNAL_API_TOKEN）与 rbac-proxy 3214
@@ -1124,3 +1127,6 @@ history:
   - version: 63
     date: 2026-12-29
     note: "补齐 us-rbac-paper-trading-enforce 故事证据载体（收口验收，sprint-20261229-095739/pkt-026）：基线 a20f6dae2d 已有 paper-trading 账户接口 enforce 实现（rbac/services/paper-trading.json mode/rollout.stage=enforce、identity.require=true、audience=paper-trading、guard.unmatched=deny、43 动作 6 角色）与上一批 pkt-020 落地的验收脚本/契约测试（scripts/rbac-paper-trading-acceptance.mjs 15 项检查、test/rbac-paper-trading-enforce.test.mjs），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-paper-trading-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test test/rbac-paper-trading-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service paper-trading，spec 增量同步 openspec/specs/rbac-paper-trading/spec.md；复跑实测 scripts/rbac-paper-trading-acceptance.mjs → PAPER_TRADING_ENFORCE_ACCEPTANCE 15/15 passed（真起 fd_paper_trading.main:app 8144，alembic upgrade head 建隔离 SQLite 库 + pilot 注册登录取业务 JWT 直连 GET /api/v1/accounts 200 accounts=0 + Facet 3178 隔离 schema paper_trading_acceptance + rbac-proxy 3213；shadow viewer GET 200 allow、viewer POST 201 建 shadow-blk verdict=deny、operator POST 201 建 shadow-ok、列表 2 条；enforce 102/102 核心策略落库、viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且列表无 enf-blk、operator POST 201 allow 建 enf-ok 列表 3 条、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺业务 JWT 放行到上游仍 401 unauthorized（JWT 鉴权正交）、撤销 viewer 读策略即拒 403、恢复同 ID 即放行 200，结束隔离 schema 已 drop 且三端口已释放）；契约测试 3/3 pass、单服务 onboarding check services=1 actions=43 errors=0 warnings=1（paper-trading [external/enforce] roles=6 scan=off，warn 为相邻目录缺 fd-paper-trading 仓跳过扫描）；docs/rbac-service-onboarding.md 6.14 同步 2026-12-29 复跑与故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 64
+    date: 2026-12-29
+    note: "补齐 us-rbac-lex-enforce 故事证据载体（收口验收，sprint-20261229-095739/pkt-019）：基线 a20f6dae2d 已有 lex 管理面套餐写接口 enforce 实现（rbac/services/lex.json mode/rollout.stage=enforce、identity.require=true、audience=lex、guard.unmatched=deny、68 动作 7 角色）与前序 pkt-001 落地的验收脚本/契约测试（scripts/rbac-lex-acceptance.mjs 14 项检查、test/rbac-lex-enforce.test.mjs 3 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-lex-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test test/rbac-lex-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service lex，spec 增量同步 openspec/specs/rbac-lex/spec.md；复跑实测 scripts/rbac-lex-acceptance.mjs → LEX_ENFORCE_ACCEPTANCE 14/14 passed（真起 fd-lex-api 8145 FastAPI+SQLite+INTERNAL_API_TOKEN + Facet 3179 隔离 schema lex_acceptance + rbac-proxy 3214，落团队授权 + viewer 39/operator 65/admin 68 共 172 条核心策略 shadow → enforce：shadow operator PUT 建 pilot 200 allow、viewer GET 200 allow、viewer PUT 转发上游 200 改名 Shadow Blocked verdict=deny、operator PUT 200 改名 Shadow Operator；enforce 172/172 策略落库、viewer GET 200 allow、viewer PUT 403 RBAC_DENIED 且套餐名仍 Shadow Operator、operator PUT 200 改名 Enforce OK 并读回、无凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺 X-Admin-Token 上游仍 401 admin credentials required、撤销读策略 403/恢复 200，结束 schema 已 drop 且三端口已释放），契约测试 3/3 pass，单服务 onboarding check 有 fd-lex 仓时 services=1 actions=68 errors=0 warnings=0（scan=68/68 routes）、默认布局 warnings=1（scan=off）仍 OK；docs/rbac-service-onboarding.md 6.15 同步 2026-12-29 复跑与故事证据载体；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"

@@ -1,0 +1,13 @@
+# 故事场景证据声明：us-rbac-lex-enforce.A1
+# 判据：契约测试锁定 lex 清单 enforce（68 动作 / 7 角色）、
+# viewer 39 / operator 65 / admin 68 共 172 条核心策略模板与验收脚本
+# 8145·3179·3214 端口、14 项检查及 RBAC 与 X-Admin-Token 两层鉴权正交；
+# 单服务 onboarding check 输出 OK services=1 actions=68 errors=0。
+# 更强的真实进程复跑见 scripts/rbac-lex-acceptance.mjs（需本机 fd-lex 仓 +
+# PostgreSQL 5432 + 工作树 node_modules，实测 LEX_ENFORCE_ACCEPTANCE 14/14 passed）。
+scenarios:
+  - story: us-rbac-lex-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-lex-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service lex
+    expect: "pass"
