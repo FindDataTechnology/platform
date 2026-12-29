@@ -1,0 +1,114 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要：政务领域补全 source-readiness-monitoring 来源就绪门与异常卡技能",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全蓝图故事 us-ability-gov-source-readiness：在 docs/vertical-packs/skills 下新增 zx-source-readiness-gate 与 zx-timeseries-anomaly-card 两个政务监测技能，使 web/public/domains.json 的 gov-politics.source-readiness-monitoring 在导入器 dry-run 中达到 status=ready、missingSkills=[]、skills 同时包含两项技能且 manifest 通过 validateAbilityManifest；补齐证据文档与变更摘要对象，线上 apply 留待集成后按统一流程执行。",
+    "changes": [
+      {
+        "area": "docs/vertical-packs/skills/zx-source-readiness-gate/SKILL.md",
+        "description": "新增政务来源就绪门技能：规定分析前逐源核查来源元数据（来源标识/类型口径/快照版本/时间基准/覆盖范围）、可访问性（fd-info stream_health 与 fd-zhengxin-reference source_status，失败按凭据无效/网络不可达/上游错误/参数被拒四分类）与最近更新/水位（last_success_at、watermark_published、watermark_item_id、last_error、consecutive_failures、lag_p95_seconds、snapshot_version）；按就绪/延迟或部分/未就绪或异常三档处置，未就绪整源跳过并输出 blocked 阻塞状态与逐源可复核证据，禁止把 null 水位当 0、把失败当空结果、编造未观测数据。"
+      },
+      {
+        "area": "docs/vertical-packs/skills/zx-timeseries-anomaly-card/SKILL.md",
+        "description": "新增政务时序异常卡技能：规定先定观测时间窗、基线与阈值来源（编制给定或历史分位 P95/P99，不得临时改阈值），再按停更/断流/异常放大/样本不足四类判定逐条出卡；卡片写满国家或来源、指标原名、时间窗与对比期、基线、当前值与差值、阈值来源、判定、快照版本与来源证据；样本不足如实标注 insufficient_sample，跨快照/口径变化标不可比，不编造未观测数据。"
+      },
+      {
+        "area": "docs/tide/sprints/fast-sprint-ability-layer/evidence/source-readiness-monitoring.md",
+        "description": "新增证据文档：记录两个技能路径与要点、导入器 dry-run 命令及实际结果（totals declared=33/ready=1/blocked=32/missingSkills=135；source-readiness-monitoring 为唯一 ready 项，digest=60d9390416bc11b78760f759516a9f0974903bbb1fd81f44640acef960c42007）、validateAbilityManifest 校验通过、front matter 检查、导入器单测 8/8，并声明线上 apply 留待集成后按 docs/ability-layer.md §6 执行。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-layer-rollout-20261230-015425-1/pkt-002-change-summary/instance.json",
+        "description": "补全 Tide 必选 change-summary 对象实例（doc-change-summary@1.0.0）：写入改动清单、真实验证记录、残余风险与后续事项，状态置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --report /tmp/ability-gov-politics-import-report.json",
+        "result": "退出码 0；stdout summary totals={declared:33,ready:1,blocked:32,missingSkills:135}；报告 items 中 source-readiness-monitoring: domain=gov-politics, packId=1HbpcL4LaB-csKpUQgN2Ew, status=ready, missingSkills=[], skills=[zx-source-readiness-gate, zx-timeseries-anomaly-card], mcpServers=[], version=1.0.0, digest=60d9390416bc11b78760f759516a9f0974903bbb1fd81f44640acef960c42007；同领域 policy-transmission-analysis 保持 blocked（缺 policy-detection/policy-mapping/policy-transmission/policy-watch）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --out /tmp/ability-gov-politics-manifests.json && node --input-type=module -e '... validateAbilityManifest(manifest) ...'",
+        "result": "导出 ready manifest 1 条；source-readiness-monitoring@1.0.0 validateAbilityManifest => {ok:true, errors:[]}；manifest.skills 两项内容与 docs/vertical-packs/skills/<name>/SKILL.md 文件内容逐字节一致（content matches file: true x2）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '... 解析两个 SKILL.md front matter 与占位符标记检查 ...'",
+        "result": "zx-source-readiness-gate：front matter name 与目录一致、description 非空（174 字符）、正文无占位符标记；zx-timeseries-anomaly-card：front matter name 与目录一致、description 非空（117 字符）、正文无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-ability-domain-import.mjs",
+        "result": "tests 8 / pass 8 / fail 0（退出码 0，约 2.1s）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两个技能是面向 Agent 的方法与证据规范文档，本次仅通过导入器 dry-run、manifest 校验与 front matter/占位符检查验证可导入性与内容要点；真实政务来源（fd-info stream_health、fd-zhengxin-reference source_status/regime_timeseries）的调用回执不在本包环境中，未做线上实测。",
+      "本次未执行 --apply：source-readiness-monitoring@1.0.0 尚未发布到任何 facet 实例，线上 ability 列表与 resolve 仍看不到本能力，需集成后按 docs/ability-layer.md §6 统一发布并抽验。",
+      "objects/skills-catalog.json 未收录 zx-* 两个技能条目，因此该 ability manifest 的 mcpServers 聚合为空数组；不影响 ready 判定，但如需在运行时声明 fd-info / fd-zhengxin-reference 工具白名单需另行登记 catalog。",
+      "gov-politics 同领域 policy-transmission-analysis 仍为 blocked（缺 4 个 policy-* 技能），不在本包范围；其他领域 blocked 项保持原样。"
+    ],
+    "followUps": [
+      "集成落地后对照 repo 的 docs/vertical-packs/skills 重跑 dry-run，确认 gov-politics/source-readiness-monitoring 仍为 ready，再按 docs/ability-layer.md §6 执行 ability-domain-import.mjs --apply 并抽验 POST /api/abilities/resolve。",
+      "如需运行时工具白名单，可在 objects/skills-catalog.json 登记 zx-source-readiness-gate / zx-timeseries-anomaly-card 的 mcpServers（fd-info、fd-zhengxin-reference）后重跑导入器生成新 digest。",
+      "故事状态推进与 links.changes 登记由整合器/Tide 台账门禁按证据结算，本包不手改 product-blueprints/ability-layer.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "skill-source-readiness-gate",
+      "path": "../../../../../docs/vertical-packs/skills/zx-source-readiness-gate/SKILL.md"
+    },
+    {
+      "id": "skill-timeseries-anomaly-card",
+      "path": "../../../../../docs/vertical-packs/skills/zx-timeseries-anomaly-card/SKILL.md"
+    },
+    {
+      "id": "evidence",
+      "path": "../../../../../docs/tide/sprints/fast-sprint-ability-layer/evidence/source-readiness-monitoring.md"
+    },
+    {
+      "id": "sprint-readme",
+      "path": "../../../../../docs/tide/sprints/fast-sprint-ability-layer/README.md"
+    },
+    {
+      "id": "importer",
+      "path": "../../../../../scripts/ability-domain-import.mjs"
+    },
+    {
+      "id": "importer-test",
+      "path": "../../../../../scripts/test-ability-domain-import.mjs"
+    },
+    {
+      "id": "domains",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/ability-layer.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全变更摘要：记录新增两个政务监测技能与证据文档、导入器 dry-run 实际 ready/blocked 结果、validateAbilityManifest 与单测 8/8 真实验证输出、线上 apply 留待集成后的残余风险与后续事项；状态置 review"
+    }
+  ]
+}
