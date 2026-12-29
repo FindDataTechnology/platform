@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-29T00:17:29+00:00",
+  "generatedAt": "2026-12-29T00:43:16+00:00",
   "lines": [
     {
       "id": "lex",
@@ -4320,8 +4320,7 @@
         ],
         "included": {
           "packs": [
-            "萬星运行台",
-            "萬星机群助手"
+            "萬星运行台"
           ],
           "skills": [],
           "mcp": [
@@ -4471,8 +4470,7 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "萬星运行台",
-          "萬星机群助手"
+          "萬星运行台"
         ],
         "recipe": null
       },
