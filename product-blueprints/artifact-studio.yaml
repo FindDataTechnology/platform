@@ -10,7 +10,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-29
 
 vision: >-
@@ -55,6 +55,9 @@ user_stories:
     i_want: 对一件产物连续改草稿，线上保持旧版直到我显式发布
     so_that: 试验不污染线上
     status: ready
+    links:
+      changes:
+        - artifact-studio-draft-then-publish-evidence
     roles: [r-author]
     domains: []
     acceptance:
@@ -89,6 +92,15 @@ user_stories:
         then: 明示「时间未知」，不留空白冒充新鲜
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: >-
+      补齐 us-as-draft-then-publish 故事证据载体：新增归档 change
+      artifact-studio-draft-then-publish-evidence 并登记到故事 links.changes；
+      acceptance.yaml 以 command-succeeds 绑定 scripts/test-artifact-studio-stories.mjs
+      两条场景判据（真实运行 artifact 路由与账本草稿/线上分离及服务端 spec 门禁，
+      另有 test/artifact-draft-publish-pg.test.mjs 真 PG 复核）；不改故事正文、
+      验收场景与 ready 状态。
   - version: 2
     date: 2026-12-29
     note: >-

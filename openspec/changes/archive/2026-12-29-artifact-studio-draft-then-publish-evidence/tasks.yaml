@@ -1,0 +1,36 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: artifact-studio-draft-then-publish-evidence
+    files:
+      - scripts/test-artifact-studio-stories.mjs
+      - openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/.openspec.yaml
+      - openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/acceptance.yaml
+      - openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/proposal.md
+      - openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/tasks.md
+      - openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/tasks.yaml
+      - openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/specs/artifact-studio-draft-then-publish-evidence/spec.md
+      - openspec/specs/artifact-studio-draft-then-publish-evidence/spec.md
+      - product-blueprints/artifact-studio.yaml
+    acceptance:
+      - id: unit-and-scenarios
+        kind: command-succeeds
+        command: node --test lib/artifact-ledger.test.mjs facet/artifact-routes.test.mjs facet/cli/artifact-commands.test.mjs && node scripts/test-artifact-studio-stories.mjs --all
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: artifact-studio-draft-then-publish-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-artifact-studio-stories.mjs --story us-as-draft-then-publish --scenario A1 && node scripts/test-artifact-studio-stories.mjs --story us-as-draft-then-publish --scenario A2
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs product-blueprints/artifact-studio.yaml --strict
+    cls: codeable

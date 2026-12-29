@@ -1,0 +1,149 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 artifact-studio 蓝图故事 us-as-draft-then-publish 补齐证据载体：扩展 scripts/test-artifact-studio-stories.mjs 新增 A1/A2 两条真实运行路由与账本的可复跑场景判据（--all 4/4 pass），新增归档 change 并在蓝图 links.changes 双侧登记，主规格 strict 通过、相关单测 27/27 与真 PG 端到端 2/2 通过，Goal Loop 扫描该故事 0 命中。",
+    "changes": [
+      {
+        "area": "scripts/test-artifact-studio-stories.mjs",
+        "description": "把探针从单一 us-as-reviewable-artifact 扩展为 story → scenario 路由表：新增 us-as-draft-then-publish.A1 / .A2 两条判据，真实加载 facet/artifact-routes.js 的 /api/artifacts* 路由处理器与 lib/artifact-ledger.js 的 spec 校验/发布门禁（内存 artifact store，不触网）。A1 走 登记→approve→publish(r1)→两次改草稿(r2/r3)不发布→读取 draft/published/详情/列表→重新 approve+publish(r3)，断言线上始终 r1 内容不变、hasUnpublishedChanges=true、publishedVersion=r1、旧审批失效（ARTIFACT_APPROVAL_REQUIRED）、/draft previewable=true 且返回最新 r3；A2 走 已发布 r1→保存缺 title 面板的不合规草稿(draft r2)→publishGate=ARTIFACT_SPEC_INVALID 且 fields 含 content.panels[0].title→publish 无论是否 approve 均 400 且 errors 带 ARTIFACT_SPEC_FIELD_REQUIRED、线上仍 r1→修正结构后 approve+publish 推进 r3。保留原 us-as-reviewable-artifact A1/A2 判据，--all 遍历两个 story 共 4 条场景。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/",
+        "description": "新增 story-evidence 载体 change 并归档：.openspec.yaml、proposal.md（frontmatter stories: [us-as-draft-then-publish] + ## Stories）、acceptance.yaml（2 条 command-succeeds 场景，target 为两条探针命令）、tasks.md / tasks.yaml、specs/artifact-studio-draft-then-publish-evidence/spec.md（3 条 Requirement：草稿改不污染线上且可预览、不合规草稿发布被拒并指出字段、可复跑探针证据与双侧登记）。"
+      },
+      {
+        "area": "openspec/specs/artifact-studio-draft-then-publish-evidence/spec.md",
+        "description": "同步主规格（Requirements 形态，与 change delta 同 3 条 Requirement 与 3 个 Scenario）；openspec validate --type spec --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/artifact-studio.yaml",
+        "description": "为 us-as-draft-then-publish 追加 links.changes: [artifact-studio-draft-then-publish-evidence]（双侧登记）；version 2→3、updated 2026-12-29、history 追加 v3；故事正文、验收场景与 status: ready 保持不变，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798519920380/pkt-012-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例：写入 summary/changes/verification/risks/followUps 与指向归档 change、主规格、蓝图、探针与实现/测试的 refs 相对路径；version 0.1.0→1.0.0、status draft→review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-artifact-studio-stories.mjs --all",
+        "result": "exit 0；4 条场景全 pass：us-as-reviewable-artifact.A1/A2 与新增 us-as-draft-then-publish.A1/A2（A1：r1 已发布后改草稿 r2/r3 不发布，线上始终 r1、/draft previewable=true 返回 r3，显式 approve+publish 才推进；A2：缺 title 面板草稿保存成功、publishGate=ARTIFACT_SPEC_INVALID 且 fields 含 content.panels[0].title、publish 400 带 ARTIFACT_SPEC_FIELD_REQUIRED、线上保持 r1、修正后发布推进 r3）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/artifact-ledger.test.mjs facet/artifact-routes.test.mjs facet/cli/artifact-commands.test.mjs",
+        "result": "exit 0；tests 27 / pass 27 / fail 0（artifact-ledger 11、artifact-routes 12、artifact-commands 4）",
+        "status": "passed"
+      },
+      {
+        "command": "TIDE_ALLOW_PG_IN_TESTS=1 node --test test/artifact-draft-publish-pg.test.mjs",
+        "result": "exit 0；tests 2 / pass 2 / fail 0（真实本地 PostgreSQL 临时库：real PG routes A1 与 A2）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs product-blueprints/artifact-studio.yaml --strict",
+        "result": "exit 0；product-blueprints/artifact-studio.yaml: OK — 2 story(ies), version 3；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate artifact-studio-draft-then-publish-evidence --type spec --strict",
+        "result": "exit 0；Specification 'artifact-studio-draft-then-publish-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs artifact-studio-draft-then-publish-evidence",
+        "result": "exit 0；artifact-studio-draft-then-publish-evidence: no acceptance.yaml scenarios (ok)（归档后脚本只读活跃目录）；对归档目录直调 readAcceptanceDecl + validateAcceptanceDecl 复核：read ok 2 条场景、validate ok、errors 0",
+        "status": "passed"
+      },
+      {
+        "command": "node -e 'import(\"./lib/goal-loop-scanner.js\").then(m => m.scanRepoGaps({ repoRoot: process.cwd() }))'",
+        "result": "exit 0；total gaps 18，artifact-studio 命中 0（us-as-draft-then-publish 不再报 no-carrier）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-as-draft-then-publish 的蓝图 status 仍为 ready、未手改 verified：是否晋级由 Tide gate/verdict 按 acceptance.yaml 场景证据结算。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 以 changeId 直接调用会因只读 openspec/changes/<id> 活跃目录输出 no acceptance.yaml scenarios (ok)；对归档目录需直调 lib/story-evidence-decl.js 复核（read ok 2 / validate ok 0 errors）。",
+      "场景探针用内存 artifact store（test/artifact-memory-store.mjs）不触网；真实 PG 存储路径由 test/artifact-draft-publish-pg.test.mjs 复跑覆盖（2/2 pass），但该 PG 用例需本机 PostgreSQL 且 TIDE_ALLOW_PG_IN_TESTS=1。",
+      "本包只补证据载体与探针，不改 lib/artifact-ledger*.js、facet/artifact-routes.js 等运行时实现；若后续实现变更，需同步复跑探针与 PG 用例以免证据失效。"
+    ],
+    "followUps": [
+      "等 Tide gate/verdict 对 artifact-studio-draft-then-publish-evidence 的场景证据结算后，us-as-draft-then-publish 可自然晋级（不要手改蓝图 status）。",
+      "后续若 artifact-studio 其余故事也补证据载体，可沿用 story→scenario 路由表继续扩展 scripts/test-artifact-studio-stories.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-artifact-studio-draft-then-publish-evidence/specs/artifact-studio-draft-then-publish-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/artifact-studio-draft-then-publish-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/artifact-studio.yaml"
+    },
+    {
+      "id": "story-scenario-probe",
+      "path": "../../../../../scripts/test-artifact-studio-stories.mjs"
+    },
+    {
+      "id": "artifact-ledger",
+      "path": "../../../../../lib/artifact-ledger.js"
+    },
+    {
+      "id": "artifact-ledger-store",
+      "path": "../../../../../lib/artifact-ledger-store.js"
+    },
+    {
+      "id": "artifact-routes",
+      "path": "../../../../../facet/artifact-routes.js"
+    },
+    {
+      "id": "artifact-draft-publish-pg-test",
+      "path": "../../../../../test/artifact-draft-publish-pg.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-012 收尾：补全变更摘要对象实例并置 status=review——记录 us-as-draft-then-publish 证据载体（探针新增 A1/A2、归档 change 与主规格、蓝图 links.changes 双侧登记）及复跑验证结果（--all 4/4 pass、单测 27/27、真 PG 2/2、蓝图 strict、openspec strict、Goal Loop 0 命中）。"
+    }
+  ]
+}

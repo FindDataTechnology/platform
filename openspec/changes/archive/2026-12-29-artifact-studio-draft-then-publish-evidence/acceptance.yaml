@@ -1,0 +1,16 @@
+# artifact-studio 故事场景证据声明（story-evidence-binding 格式）。
+# 判据对象是 lib/artifact-ledger.js 草稿/发布门禁与 artifact-spec/1 校验 +
+# facet/artifact-routes.js 产物路由（/draft /published /reviews /publish），
+# 真实运行仓内实现（内存 artifact store，不触网）；真 PG 存储路径另由
+# test/artifact-draft-publish-pg.test.mjs 覆盖。
+scenarios:
+  - story: us-as-draft-then-publish
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-artifact-studio-stories.mjs --story us-as-draft-then-publish --scenario A1
+    expect: "pass"
+  - story: us-as-draft-then-publish
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-artifact-studio-stories.mjs --story us-as-draft-then-publish --scenario A2
+    expect: "pass"
