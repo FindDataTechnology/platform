@@ -1,0 +1,184 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-batch-list-evidence 收尾归档：执行 openspec archive bench-batch-list-evidence --yes --json，将活跃区 change（5 个文件、16/16 任务已勾）原样移入 openspec/changes/archive/2026-12-29-bench-batch-list-evidence/，并把 delta spec 的 3 条 Requirement 合并为新主规格 openspec/specs/bench-batch-list-evidence/spec.md（added=3, modified=0, removed=0）；归档前后复跑 us-bench-batch-list 两条场景判据 acc-bench-batch-1/acc-bench-batch-2 均 pass（exit 0）、bench-batch-list/pipeline-client 单测 19/19 与 bench-ops-client 43/43 全绿，主规格与归档条目 openspec validate --strict 均 valid，Goal Loop 扫描不再出现该 change 与 us-bench-batch-list 故事缺口；产品蓝图 product-blueprints/bench.yaml 的 us-bench-batch-list 的 links.changes 仍登记 bench-batch-list-evidence、故事 status 保持 draft 未手改。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-batch-list-evidence/ → openspec/changes/archive/2026-12-29-bench-batch-list-evidence/",
+        "description": "执行 openspec archive bench-batch-list-evidence --yes --json：输出 archivedAs=2026-12-29-bench-batch-list-evidence、specsUpdated=true、totals {added:3, modified:0, removed:0, renamed:0}；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/bench-batch-list-evidence/spec.md、tasks.md，tasks.md 16 项任务全部已勾）原样移入归档目录，逐文件与归档前 HEAD 内容 cmp 全部 IDENTICAL；活跃区不再残留该 change，归档 acceptance.yaml 保留 2 条 command-succeeds 场景声明（us-bench-batch-list.acc-bench-batch-1/2）供蓝图统计 scenarioCoverage。"
+      },
+      {
+        "area": "openspec/specs/bench-batch-list-evidence/spec.md",
+        "description": "归档时 openspec 从 delta spec 自动合并生成新主规格：Purpose + 3 条 Requirement（pipeline_list 批次按时间倒序返回且每条含固定 8 字段集、无 domain 如实 null 不猜域；三域批次分组可见、按 domain 筛选字段口径一致且非法 domain fail-closed；场景声明与蓝图双侧登记）及各自 Scenario，`## ADDED Requirements` 归一为 `## Requirements`；判据文本与归档 delta spec 一致，未做改写。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（归档后的 proposal/acceptance/tasks/delta spec、新主规格、bench 蓝图、story 探针与单测/夹具、上一包变更摘要），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录；保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario acc-bench-batch-1（归档前与归档后各一次）",
+        "result": "exit 0：pass us-bench-batch-list.acc-bench-batch-1: 2026-12-27 实读 pipeline_list 6 条经真实客户端按 created_at 倒序返回（#6→#1），每条含 8 个验收字段（实读行无 domain 如实 null、6 条进 unassigned 不猜域）；带 domain 的三域行按时间倒序且 domain 归一 legal / gov / ontology（脚本化 MCP + 实读回执夹具）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario acc-bench-batch-2（归档前与归档后各一次）",
+        "result": "exit 0：pass us-bench-batch-list.acc-bench-batch-2: 三域分组各见（legal 2 / gov 1 / ontology 2，字段集一致）；按 legal / gov / ontology 筛选各只留本域且其他域为 0，data-ontology 归一 ontology；非法 domain 在发起 MCP 调用前拒绝（脚本化 MCP + 三域行夹具）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-list.test.mjs test/bench-pipeline-client.test.mjs",
+        "result": "exit 0：tests 19 / suites 0 / pass 19 / fail 0 / cancelled 0 / skipped 0（duration_ms 1023.54）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-bench-ops-client.mjs",
+        "result": "exit 0：tests 43 / suites 0 / pass 43 / fail 0 / cancelled 0 / skipped 0（duration_ms 934.06）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-list-evidence --strict（归档前）",
+        "result": "exit 0：Change 'bench-batch-list-evidence' is valid（无 archive ADDED already exists 等 INFO）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-list-evidence（归档前 / 归档后）",
+        "result": "归档前 exit 0：bench-batch-list-evidence: 2 scenario declaration(s) valid；归档后 exit 0：bench-batch-list-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，2 条声明随归档 acceptance.yaml 原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "exit 0：product-blueprints/bench.yaml: OK — 10 story(ies), version 11；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-batch-list-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-bench-batch-list-evidence、specsUpdated=true、totals {added:3, modified:0, removed:0, renamed:0}；归档目录 5 个文件与归档前 HEAD 逐文件 cmp 全部 IDENTICAL",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-list-evidence --type spec --strict（归档后主规格）",
+        "result": "exit 0：Specification 'bench-batch-list-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-bench-batch-list-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-bench-batch-list-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":2}（全量 1772 条归档条目中本条目 valid=true）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"bench\", limit: 0})'（归档后）",
+        "result": "stats {blueprintsScanned:1, activeChangesScanned:20, changeGaps:20, storyGaps:1, total:21}；结果 JSON 中不再出现 bench-batch-list-evidence 与 us-bench-batch-list（归档前活跃区 21 个 change 含本 change，故事 us-bench-batch-list 已非 story gap）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs（归档后）",
+        "result": "exit 1：offender 列表为 18 个其他并行活跃 change（bench-batch-compare-evidence 14/14、bench-observation-fact-snapshot-evidence 17/17、career-verdict-evaluate-evidence 19/19、ecommerce-sku-lookup-by-id 5/5、erp-industry-templates-evidence 3/3、facet-capset-declare-evidence 12/12、law-workbench-matter-workspace-evidence 5/5、marketing-campaign-review-evidence 7/7、marketing-name-to-entity 7/7、mobile-cloud-dev-agent-device-evidence 8/8、ops-incident-20261228-0052-node-cheap-6-6443 1/1、securities-reset-idempotent-evidence 14/14、serious-social-message-dedup-evidence 16/16、serious-text-citation-validity-evidence 10/10、team-builder-rbac-by-preference-evidence 12/12、team-member-knowledge-role-evidence 11/11、wanxing-listing-review-evidence 14/14、yizuo-fleet-from-template-evidence 10/10），bench-batch-list-evidence 已不在 offender 列表；其余为并行包，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument({worktree: process.cwd(), doc: {format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-002-change-summary\", template: <doc-change-summary@1.0.0>}})",
+        "result": "status=present：对象实例有效（doc-change-summary@1.0.0 · review），checks=no-placeholder-markers、refs-resolve，errors=[] warnings=[]，13 条 refs 全部解析存在",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档与摘要对象补全，未改任何实现、测试或蓝图：lib/bench-batch-list.js、lib/bench-pipeline-client.js、scripts/test-bench-stories.mjs、product-blueprints/bench.yaml 相对基线 a20f6dae2d25 零改动。",
+      "归档 delta spec 原文仍写 `openspec/changes/bench-batch-list-evidence/acceptance.yaml` 路径，主规格原样保留该历史表述未回改；归档后的 acceptance.yaml 实际位于 openspec/changes/archive/2026-12-29-bench-batch-list-evidence/acceptance.yaml。",
+      "us-bench-batch-list 的 status 仍为 draft，未手改蓝图；是否晋级 verified 由 Tide gate/verdict 按归档后的两条 acceptance 场景证据结算。",
+      "change 既有诚实边界不变：2026-12-27 实读 pipeline_list 6 条无 domain 字段，三域带 domain 的行是在实读行形状上派生的夹具而非新回执；上游在 pipeline_list 行落 domain 后应以新的带日期真实回执复核判据。",
+      "仓库级 node --test scripts/test-openspec-archive-hygiene.mjs 仍因 18 个并行活跃 change 全勾未归档而失败；本 change 已从 offender 列表移除，剩余项超出本包 scope 未改动。",
+      "工作树无 node_modules，验证时按同批惯例临时软链到 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略 node_modules，不入库，git status 未列出）；缺该依赖时 Node ESM 无法解析 yaml 等包。",
+      "开包时工作树已有未提交改动 .facet-acp-sessions.json（运行时会话状态），本包未触碰、未纳入变更。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档 bench-batch-list-evidence 的 acceptance.yaml 两条场景证据结算通过后，再按流程判定 us-bench-batch-list 是否晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零。",
+      "上游 pipeline_list 行落 domain 后，以新的带日期真实回执复核 acc-bench-batch-1/acc-bench-batch-2 判据并按需新开 change。",
+      "后续若改动 lib/bench-batch-list.js、lib/bench-pipeline-client.js 或 scripts/test-bench-stories.mjs，需重跑两条场景探针与两组单测（19 条、43 条）确认口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-list-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-list-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-list-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-list-evidence/specs/bench-batch-list-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/bench-batch-list-evidence/spec.md"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "batch-list-lib",
+      "path": "../../../../../lib/bench-batch-list.js"
+    },
+    {
+      "id": "pipeline-client-lib",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "batch-list-test",
+      "path": "../../../../../test/bench-batch-list.test.mjs"
+    },
+    {
+      "id": "pipeline-client-test",
+      "path": "../../../../../test/bench-pipeline-client.test.mjs"
+    },
+    {
+      "id": "pipeline-list-fixture",
+      "path": "../../../../../test/fixtures/bench/pipeline-list-2026-12-27.json"
+    },
+    {
+      "id": "origin-change-summary",
+      "path": "../../sprint-20261229-092128/pkt-024-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 完成 change bench-batch-list-evidence 收尾归档：openspec archive bench-batch-list-evidence --yes --json 将 change（5 文件、16/16 任务已勾）原样移入 openspec/changes/archive/2026-12-29-bench-batch-list-evidence/（逐文件与 HEAD cmp IDENTICAL），并从 delta spec 合并生成主规格 openspec/specs/bench-batch-list-evidence/spec.md（added=3, modified=0, removed=0）；归档前后复跑 acc-bench-batch-1/2 两条场景判据 pass、单测 19/19 与 43/43 全绿、主规格 strict valid、归档条目 valid=true issues=[]、Goal Loop 扫描不再命中该 change 与 us-bench-batch-list；补全本变更摘要对象实例（status=review, version=1.0.0）并写入 refs 与真实验证输出"
+    }
+  ]
+}
