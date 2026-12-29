@@ -1099,7 +1099,28 @@ const QUOTA_NOTICE_TEXT_PATTERNS = [
   /rate[ _-]?limit[^\n]{0,24}(?:exceeded|reached)/i,
   /resource[ _-]?exhausted/i,
   /\b710022004\b/,
+  /(?:total_quota_limit|answer_quota_limit)/i,
 ];
+// Doubao quota pages arrive as a single long query URL, sometimes URL-encoded
+// (`trigger_scene%22%3A%22total_quota_limit`); decode before matching and allow
+// an error-URL-shaped result past the short-text guard.
+function decodeQuotaText(raw) {
+  let text = raw;
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(text); i += 1) {
+    try {
+      const next = decodeURIComponent(text);
+      if (next === text) break;
+      text = next;
+    } catch {
+      break;
+    }
+  }
+  return text;
+}
+function isQuotaErrorUrl(raw) {
+  if (raw.length > 12000) return false;
+  return /^https?:\/\//i.test(raw) || raw.includes("trigger_scene=") || raw.includes("enter_method=");
+}
 // stopReason vocabulary (ACP protocol plus provider-specific extras).
 const QUOTA_STOP_REASONS = new Set(["quota_exhausted", "quota_exceeded", "rate_limited", "usage_limit", "resource_exhausted", "429"]);
 const INFRA_RETRYABLE_STOP_REASONS = new Set(["error", "max_tokens", "max_turn_requests", "overloaded", "unavailable", "timeout", "internal_error"]);
@@ -1109,10 +1130,13 @@ export function detectQuotaNotice(text) {
   const raw = String(text ?? "").trim();
   if (!raw) return null;
   // Provider quota notices are usually short; only scan modest texts to avoid
-  // flagging a long answer that happens to talk about quota handling.
-  if (raw.length > 1200) return null;
+  // flagging a long answer that happens to talk about quota handling. The
+  // exception is a provider quota error URL, which is a single long string.
+  const errorUrl = isQuotaErrorUrl(raw);
+  if (!errorUrl && raw.length > 1200) return null;
+  const scan = decodeQuotaText(errorUrl ? raw : raw.slice(0, 1200));
   for (const re of QUOTA_NOTICE_TEXT_PATTERNS) {
-    const match = raw.match(re);
+    const match = scan.match(re);
     if (match) return `quota notice in turn text: ${match[0].slice(0, 160)}`;
   }
   return null;

@@ -28,13 +28,40 @@ const QUOTA_NOTICE_PATTERNS = [
   /rate[ _-]?limit[^\n]{0,24}(?:exceeded|reached)/i,
   /resource[ _-]?exhausted/i,
   /\b710022004\b/,
+  /(?:total_quota_limit|answer_quota_limit)/i,
 ];
+
+// Doubao quota pages arrive as a single long query URL, sometimes URL-encoded
+// (`trigger_scene%22%3A%22total_quota_limit`). Decode them before matching and
+// allow an error-URL-shaped result past the short-text guard used for normal
+// assistant prose.
+function decodeQuotaText(raw) {
+  let text = raw;
+  for (let i = 0; i < 2 && /%[0-9a-f]{2}/i.test(text); i += 1) {
+    try {
+      const next = decodeURIComponent(text);
+      if (next === text) break;
+      text = next;
+    } catch {
+      break;
+    }
+  }
+  return text;
+}
+
+function isQuotaErrorUrl(raw) {
+  if (raw.length > 12000) return false;
+  return /^https?:\/\//i.test(raw) || raw.includes("trigger_scene=") || raw.includes("enter_method=");
+}
 
 function firstQuotaMatch(text, maxLen = 1200) {
   const raw = String(text ?? "").trim();
-  if (!raw || raw.length > maxLen) return null;
+  if (!raw) return null;
+  const errorUrl = isQuotaErrorUrl(raw);
+  if (!errorUrl && raw.length > maxLen) return null;
+  const scan = decodeQuotaText(errorUrl ? raw : raw.slice(0, maxLen));
   for (const re of QUOTA_NOTICE_PATTERNS) {
-    const m = raw.match(re);
+    const m = scan.match(re);
     if (m) return m[0].slice(0, 120);
   }
   return null;

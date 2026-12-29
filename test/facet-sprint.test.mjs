@@ -216,6 +216,29 @@ test("runSessionWithQuotaContinue resumes same session with 继续", async () =>
   ]);
 });
 
+test("runSessionWithQuotaContinue recognizes Doubao quota URL and sends 继续", async () => {
+  const prompts = [];
+  let calls = 0;
+  const quotaUrl = "https://www.doubao.com/chat/?message_id=65243979659804674&enter_method=answer_quota_limit&feature_key=doubao_asynchronous_task&trigger_scene=total_quota_limit";
+  const out = await runSessionWithQuotaContinue({
+    prompt: "do the work",
+    config: { max: 2, delayMs: 0 },
+    sleep: async () => {},
+    turn: async (text, { resume }) => {
+      prompts.push({ text, resume });
+      calls += 1;
+      if (calls === 1) return { ok: true, result: { ok: true, text: quotaUrl, sessionId: "sid-url" } };
+      return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE done", sessionId: "sid-url" } };
+    },
+  });
+  assert.equal(out.quotaContinues, 1);
+  assert.equal(out.quotaExhausted, false);
+  assert.deepEqual(prompts, [
+    { text: "do the work", resume: null },
+    { text: "继续", resume: "sid-url" },
+  ]);
+});
+
 test("facet sprint plan -> run (2 parallel mock sessions) -> integrate end-to-end", async () => {
   const repo = makeRepo();
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-store-"));
