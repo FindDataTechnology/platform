@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为故事 us-bench-obs-unified-fact-snapshot（统一观测事实与 append-only 快照落独立库）补故事证据载体收口：复核既有薄消费者侧可追溯实现与两条只读场景探针，修复探针在 obs_* 表 FORCE RLS 下未设 bench_obs.tenant_id 上下文导致只读事务看到 0 行的问题；两条场景探针真实通过（读面 1607/1607 可追溯、facts=83728 重复组=0、rev=[1..19] 旧 revision 仍可查；no_denominator=377 全 value=null 且具名 gap code 齐全），新增 openspec/changes/bench-observation-fact-snapshot-evidence（2 条 command-succeeds 声明覆盖全部场景）并在 product-blueprints/bench-observation.yaml 登记 links.changes、version 2→3（status 保持 draft，不手改 verified）；实时缺口扫描不再把该故事列为 story gap。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-observation-fact-snapshot-evidence/proposal.md、.openspec.yaml（新建）",
+        "description": "新增 story-evidence change：frontmatter lane=fix、stories=[us-bench-obs-unified-fact-snapshot]，Why 记录写侧（zhiyantai-internal src/bench/obs/*）与本仓薄消费侧（已归档 change facet-bench-observation-trace）的既有落地，以及实时缺口扫描 orphan-link 的成因（跨仓 add-bench-observation 不可读 + 仅剩已归档 change，无活跃载体）与探针 RLS 失败现状；What Changes 写明只补场景声明、spec 增量、蓝图双侧登记与探针最小修复，不改既有实现口径、不手改故事 verified。"
+      },
+      {
+        "area": "openspec/changes/bench-observation-fact-snapshot-evidence/acceptance.yaml（新建）",
+        "description": "按 story-evidence-binding 格式声明 2 条 command-succeeds 场景：us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-1 与 acc-bench-obs-fact-2，target 分别指向 node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1|2，expect 为 pass；覆盖该故事全部 2 条 Given/When/Then 场景（满足 open change 覆盖门禁）。"
+      },
+      {
+        "area": "openspec/changes/bench-observation-fact-snapshot-evidence/specs/bench-observation-fact-snapshot-evidence/spec.md（新建）",
+        "description": "新增规格增量（Purpose + 3 条 Requirement / 3 条 Scenario）：锁定 acc-bench-obs-fact-1 以事实唯一约束 + 0 重复组 + 连续多 revision 值变化 + 旧 revision 仍可查为只读判据；锁定 acc-bench-obs-fact-2 以 no_denominator 全 value=null + 具名 quality_gap_code 为判据；锁定 acceptance.yaml 声明与蓝图 links.changes 双侧登记且故事 status 保持 draft。"
+      },
+      {
+        "area": "openspec/changes/bench-observation-fact-snapshot-evidence/tasks.md（新建）",
+        "description": "记录收口任务与已跑验证：复核既有实现与探针、探针 RLS 租户上下文修复、acceptance.yaml / spec 增量 / 蓝图登记，以及 2 条场景探针、9 条 trace 单测、biome、decl 校验、蓝图 strict、openspec strict、ensure-purpose、只读上游源码审计、缺口扫描、changes strict 基线比对与 git diff --check 的真实结果；Workflow follow-up 注明归档时合并 spec 与状态由 Tide 结算。"
+      },
+      {
+        "area": "scripts/test-bench-obs-stories.mjs",
+        "description": "最小修复只读探针：obs_* 表启用 FORCE ROW LEVEL SECURITY（按 bench_obs.tenant_id 隔离）后，未设租户上下文的只读事务 fail-closed 只看到 0 行（修复前 fact-1 报 obs_fact_events 为空、fact-2 报 bench_obs 库没有 no_denominator 快照可核验）；新增 export benchObsTenant()（BENCH_OBS_TENANT 或默认 finddata）并在 BEGIN TRANSACTION READ ONLY 后执行 SELECT set_config('bench_obs.tenant_id', $1, true)（与内核 store.connect() 一致），探针仍全程只读、不写任何表。"
+      },
+      {
+        "area": "product-blueprints/bench-observation.yaml",
+        "description": "为 us-bench-obs-unified-fact-snapshot 的 links.changes 追加 bench-observation-fact-snapshot-evidence（紧跟既有 add-bench-observation, facet-bench-observation-trace），顶层 version 2→3、updated 2026-12-29 并追加 history v3；不改故事标题/正文、两条 acceptance 文本与 status: draft，不改其他故事。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-009-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向真实存在的新增 change 文件、既有实现/探针/单测与 bench-observation 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1",
+        "result": "exit 0：pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-1: 读面 2026-11-29..2026-12-28 1607/1607 可追溯（revision>1=237）· facts=83728 重复组=0 唯一约束=在 · 重算追加 retention: 0815814f7e299b979ec3db33 tide.done_cards_aligned/2026-12-19 rev=[1,2,...,19] 57→25，旧 rev=1 仍可查（修复 RLS 租户上下文前首跑 exit 1：obs_fact_events 为空）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2",
+        "result": "exit 0：pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-2: bench_obs 库 no_denominator=377 全 value=null（非 null=0）且缺码=0 · 读面 2026-11-29..2026-12-28 no_denominator=176 全 null + 具名 codes=[no_agent_token_samples,no_eligible_gate,no_handoff_samples,no_subagent_usage_events,zero_attributed_cards,zero_attributed_minutes,zero_claims,zero_done_cards,zero_gate_total,zero_harness_minutes,zero_sessions]（修复前首跑 exit 1：bench_obs 库没有 no_denominator 快照可核验）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/bench-obs-trace.test.mjs",
+        "result": "exit 0：tests 9 / pass 9 / fail 0（可追溯字段 fail-closed、no_denominator 空值与伪造 0/百分比拒绝、revision 追加/覆盖/跳号/回退/身份漂移、窗口汇总、probe 注入与 HTTP stub CLI 退出码）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-bench-obs-stories.mjs",
+        "result": "exit 0：Checked 1 file in 109ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-observation-fact-snapshot-evidence",
+        "result": "exit 0：bench-observation-fact-snapshot-evidence: 2 scenario declaration(s) valid（两条声明指向真实故事/场景且已在蓝图 links.changes 登记）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench-observation.yaml",
+        "result": "exit 0：product-blueprints/bench-observation.yaml: OK — 5 story(ies), version 3；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-observation-fact-snapshot-evidence --strict",
+        "result": "exit 0：Change 'bench-observation-fact-snapshot-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-observation-fact-snapshot-evidence",
+        "result": "exit 0：ensure-purpose: bench-observation-fact-snapshot-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"bench-observation\", scanChanges: false, limit: 0 })'",
+        "result": "改动前 storyCandidates 含 story:bench-observation:us-bench-obs-unified-fact-snapshot（reason=orphan-link）；改动后该故事不再出现在 storyCandidates，剩余 3 条为同蓝图其他故事（health-replay / ontology-metric-defs / verdict-ledger-bridge），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：✘ 11 处违反，与改动前基线一致（均为既有跨仓/归档登记欠账：add-bench-observation 在 zhiyantai-internal@origin/main 不可读、facet-bench-observation-*、mobile-cloud-dev-agent-device-evidence 等）；无一条由本 change 新增",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-009-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（新增未跟踪文件另经尾随空白扫描无命中）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "acc-bench-obs-fact-1 的「源表与 knowledge_units 均无新增/改动」子句未做成运行时写侧回归测试：探针是只读事务 + 读面校验；该子句以本机上游检出 /Users/chengsishi/finddata/zhiyantai-internal-obs-p0-wt 的只读源码审计佐证（src/bench/obs 写语句只落 obs_* 表、collectors/ 0 条写语句仅 SELECT 源表、全目录 knowledge_units 引用 0 处），该检出不是本仓依赖、换环境不可复现。",
+      "两条场景探针依赖本机正在运行的内核读面 127.0.0.1:8110 与 bench_obs PostgreSQL（凭据/DSN 取自 ~/.facet/bench-obs.env）；环境不可达时探针按设计 exit 2 报 dependency gap，不会伪造通过。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1 的 11 处既有违反中，含 us-bench-obs-unified-fact-snapshot.links.changes 里跨仓 change add-bench-observation 的 RELATION_CHANGE_UNKNOWN（本机读不到 zhiyantai-internal@origin/main）；本包未移除该历史链接、未伪造跨仓核对，该报错属基线既有。",
+      "本工作树初始缺 node_modules，已按同批工作树约定创建指向 /Users/chengsishi/finddata/paas/node_modules 的 gitignored 软链后运行探针与单测；软链不入库，不构成提交改动；工作树还有 .facet-acp-sessions.json 的既有修改（非本包改动）。",
+      "bench-observation-fact-snapshot-evidence change 仍在活跃区未归档；归档时需把 specs/bench-observation-fact-snapshot-evidence/spec.md 合并进 openspec/specs/，并由 Tide gate/verdict 按 acceptance.yaml 与探针证据结算 us-bench-obs-unified-fact-snapshot 的 verified 状态（本包未手改蓝图 status，保持 draft）。"
+    ],
+    "followUps": [
+      "Tide 集成落地后按流程归档 bench-observation-fact-snapshot-evidence 并合并主 spec；复核 goal-loop 扫描 bench-observation 缺口与 acceptance 覆盖读数。",
+      "跨仓 add-bench-observation 的 RELATION_CHANGE_UNKNOWN 需在可读 zhiyantai-internal@origin/main 的环境核对，或由上游仓补充可检索面后消除（非本包范围）。",
+      "us-bench-obs-unified-fact-snapshot 升为 verified 由 Tide gate/verdict 依据 2 条场景声明与探针证据判定，不由本工作包手改蓝图。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-observation-fact-snapshot-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/bench-observation-fact-snapshot-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-observation-fact-snapshot-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/bench-observation-fact-snapshot-evidence/specs/bench-observation-fact-snapshot-evidence/spec.md"
+    },
+    {
+      "id": "stories-probe",
+      "path": "../../../../../scripts/test-bench-obs-stories.mjs"
+    },
+    {
+      "id": "snapshot-trace-lib",
+      "path": "../../../../../lib/bench-obs-snapshot-trace.js"
+    },
+    {
+      "id": "snapshot-trace-test",
+      "path": "../../../../../scripts/bench-obs-trace.test.mjs"
+    },
+    {
+      "id": "bench-observation-blueprint",
+      "path": "../../../../../product-blueprints/bench-observation.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-009 完成故事 us-bench-obs-unified-fact-snapshot 证据收口：复核既有可追溯实现与两条只读探针，修复探针未设 bench_obs.tenant_id RLS 上下文导致只读事务看到 0 行的问题，acc-bench-obs-fact-1/2 实测 pass；新增 story-evidence change bench-observation-fact-snapshot-evidence（acceptance.yaml 2 条声明 + spec 增量 + tasks），在 product-blueprints/bench-observation.yaml 登记 links.changes 并升版 2→3（status 保持 draft），缺口扫描不再把该故事列为 story gap"
+    }
+  ]
+}

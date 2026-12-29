@@ -59,6 +59,11 @@ export function benchObsDsn(env = process.env) {
   return null;
 }
 
+export function benchObsTenant(env = process.env) {
+  const tenant = env.BENCH_OBS_TENANT;
+  return typeof tenant === "string" && tenant.trim() ? tenant.trim() : "finddata";
+}
+
 async function withReadOnlyDb(fn) {
   const dsn = benchObsDsn();
   if (!dsn) throw new DependencyGap("BENCH_OBS_DATABASE_URL 未配置（环境变量或 ~/.facet/bench-obs.env）");
@@ -67,6 +72,9 @@ async function withReadOnlyDb(fn) {
     await client.connect();
     await client.query("BEGIN TRANSACTION READ ONLY");
     try {
+      // obs_* 表启用了 FORCE ROW LEVEL SECURITY（按 bench_obs.tenant_id 隔离），
+      // 未设租户上下文时只读事务 fail-closed 看到 0 行；与 kernel store.connect() 一致先设租户。
+      await client.query("SELECT set_config('bench_obs.tenant_id', $1, true)", [benchObsTenant()]);
       return await fn(client);
     } finally {
       await client.query("ROLLBACK").catch(() => {});
