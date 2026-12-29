@@ -1,0 +1,183 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change sentiment-analysis-gold-eval-evidence（us-ss-gold-eval 金标评测与置信度校准场景证据）收尾归档：归档前按仓库流程为 delta spec 补齐 ## Purpose，并把会造成重名的第三条 Requirement 改名为「us-ss-gold-eval 场景声明与蓝图双侧登记」（与同族已归档 change 的 us-ss-* 前缀命名一致，正文判据未改）；随后执行 openspec archive sentiment-analysis-gold-eval-evidence --yes，将活跃区 6 个文件整体移入 openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/，并把 3 条 Requirement / 3 条 Scenario 合并进既有主 spec openspec/specs/sentiment-analysis-evidence/spec.md（Totals: + 3, ~ 0, - 0, → 0）。归档前后复跑 acc-ss-eval-1 / acc-ss-eval-2 两条场景探针均 pass，主 spec 与 sentiment-analysis 蓝图 strict 校验通过，archive-hygiene offender 列表已移除本 change，goal-loop 扫描不再把 gold-eval 或 us-ss-gold-eval 列为缺口，故事 verdict 不再报 no_linked_change / change_not_passed，保留 not_approved（draft）与 evidence_missing（本工作树无 node_modules，台账模块不可用）。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-gold-eval-evidence/ → openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/",
+        "description": "执行 openspec archive sentiment-analysis-gold-eval-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/sentiment-analysis-evidence/spec.md 共 6 个文件整体移入归档目录，活跃区不再残留该 complete-but-open change（tasks.md 11/11 已勾）；归档前后 sha256 逐文件比对 6/6 一致，归档后的文件内容即为归档前状态。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-gold-eval-evidence/specs/sentiment-analysis-evidence/spec.md（归档前兼容修改）",
+        "description": "归档前两处最小修改使 openspec archive 能合并 delta：① 按仓库归档流程运行 node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-gold-eval-evidence 补上 ## Purpose（原状态 missing）；② 把第三条 Requirement 由「场景声明与蓝图双侧登记」改名为「us-ss-gold-eval 场景声明与蓝图双侧登记」（Scenario 同步改名为「us-ss-gold-eval 声明与蓝图双侧登记」），因为主 spec 已存在同名 Requirement（来自 sentiment-analysis-online-revoke-evidence），openspec validate 提示 Archive would refuse this delta: header already exists；改名与同族已归档的 batch-* / correction-* / retention-policy 等 delta 的 us-ss-* 命名一致，Requirement / Scenario 正文未改。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md",
+        "description": "openspec archive 识别 delta 为 update 模式，把 3 条 Requirement 与 3 条 Scenario 追加进既有主 spec（金标评测按置信度分桶给出命中率与准确率且校准失效显式标出；多次评测运行并排对比且零样本运行如实列出；us-ss-gold-eval 场景声明与蓝图双侧登记），Totals: + 3, ~ 0, - 0, → 0；delta 的 Purpose 被提示 ignored（主 spec 已有 Purpose），主 spec 仅在文件末尾新增 gold-eval 段，其他既有内容未变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798501511565/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、主 spec、探针脚本、场景脚本、蓝图与注解文件；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate sentiment-analysis-gold-eval-evidence --strict",
+        "result": "改名归档前首次运行 exit 0 但带 INFO：sentiment-analysis-evidence/spec.md: Archive would refuse this delta: sentiment-analysis-evidence ADDED failed for header \"### Requirement: 场景声明与蓝图双侧登记\" - already exists；rename 后复跑 exit 0，输出仅 Change 'sentiment-analysis-gold-eval-evidence' is valid，无 INFO/告警",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change sentiment-analysis-gold-eval-evidence",
+        "result": "ensure-purpose: + openspec/changes/sentiment-analysis-gold-eval-evidence/specs/sentiment-analysis-evidence/spec.md（原状态 missing），exit 0；delta 顶部补入 ## Purpose 段",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-gold-eval-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: sentiment-analysis-evidence: update；警告 delta Purpose ignored（主 spec 已有 Purpose）；Applying changes to openspec/specs/sentiment-analysis-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully；Change 'sentiment-analysis-gold-eval-evidence' archived as '2026-12-29-sentiment-analysis-gold-eval-evidence'",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-evidence --type spec --strict",
+        "result": "归档后：Specification 'sentiment-analysis-evidence' is valid，exit 0（主 spec 既有 26 条 + 新增 3 条 = 29 条 Requirement）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list / openspec list --archived",
+        "result": "活跃列表（5 条）已不含 sentiment-analysis-gold-eval-evidence；--archived 列出 2026-12-29-sentiment-analysis-gold-eval-evidence ✓ Complete，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后 sha256 逐文件比对 openspec/changes/sentiment-analysis-gold-eval-evidence 与 openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence",
+        "result": "6/6 IDENTICAL：.openspec.yaml（ce1bf33b…）、acceptance.yaml（8b255466…）、proposal.md（3f5c90c0…）、specs/sentiment-analysis-evidence/spec.md（feaf80d5…）、tasks.md（51028179…）、tasks.yaml（26f77c89…）归档后哈希与归档前一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-1",
+        "result": "归档前与归档后各跑一次均 exit 0：pass us-ss-gold-eval.acc-ss-eval-1: set_version=gold-probe-eval 评测 run_id=eval-c6a310291c45（归档后 eval-31777d73f6d0，prompt v7）：samples=6 hit_rate=0.5；分桶 0.50-0.70=1.0、0.85-1.00=0.0，calibration_ok=false 且 note 显式标「校准失败」；eval_runs 落库原始行核对一致，compare_evaluations 可回读",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-2",
+        "result": "归档前与归档后各跑一次均 exit 0：pass us-ss-gold-eval.acc-ss-eval-2: 3 次评测运行并排（run1 v7/fake-model-a 4 样本 hit_rate=0.5 calibration_ok=true concurrency=1；run2 v6/fake-model-b 4 样本 hit_rate=1.0 calibration_ok=true concurrency=2；零样本 run3 v5/fake-model-c 如实列出 samples=0 hit_rate=null calibration_ok=false status=no_samples）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-gold-eval-evidence",
+        "result": "归档前：sentiment-analysis-gold-eval-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：sentiment-analysis-gold-eval-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档前后均输出 product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 17；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "归档后：4 tests / 3 pass / 1 fail；offender 列表已不含 sentiment-analysis-gold-eval-evidence，剩余 2 项均属其他并行工作包 scope：agent-rbac-host-routes-catalog-evidence (10/10)、ops-incident-20261228-0052-node-cheap-6-6443 (1/1)，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"sentiment-analysis\", limit: 0 })'",
+        "result": "归档后 exit 0：stats blueprintsScanned 1 / activeChangesScanned 4 / changeGaps 4 / storyGaps 2 / total 6；返回 JSON 中 gold-eval 命中 0、us-ss-gold-eval 命中 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-ss-gold-eval --json",
+        "result": "归档后 exit 0：verdict=draft、declaredStatus=draft、tampered=false、scenarioCoverage total=2 declared=2 missing=[]；changes[0].changeId=sentiment-analysis-gold-eval-evidence；reasons 仅剩 not_approved（story 仍 draft）与 evidence_missing（acc-ss-eval-1/2；本工作树无 node_modules，台账模块不可用）；no_linked_change 与 change_not_passed 已消失",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（新增未跟踪文件另经尾随空白扫描无命中）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change 报红（剩余 2 个 offender：agent-rbac-host-routes-catalog-evidence (10/10)、ops-incident-20261228-0052-node-cheap-6-6443 (1/1)）；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "openspec validate sentiment-analysis-gold-eval-evidence --type spec --strict 不适用：本 change 的 delta 归并到既有 capability sentiment-analysis-evidence（openspec/specs/sentiment-analysis-gold-eval-evidence/ 不存在），校验以 openspec validate sentiment-analysis-evidence --type spec --strict 为准并已通过。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-ss-gold-eval 的 status 保持 draft，本包未改蓝图、历史归档或台账；本地 tide-blueprint show 因工作树无 node_modules（缺 better-sqlite3，台账模块不可用）仍报 evidence_missing（acc-ss-eval-1/2）与 not_approved，no_linked_change 与 change_not_passed 已消失，场景证据待 Tide gate 按归档 change 的 acceptance.yaml 产出后结算。",
+      "两条场景判据由兄弟仓 fd-sentiment 的真实 MCP 工具面（run_evaluation / compare_evaluations，临时 SQLite、不触网、FakeLLM 仅替换模型客户端）产出，不是线上真实模型调用回执；如需把故事升为 verified 仍需带日期的真实模型评测回执或 Tide gate 结算。",
+      "历史记忆显示此前 sprint-20261229-032154/pkt-039 与 sprint-20261229-061321/pkt-028 也曾报告完成同一 change 归档，但该归档未留在当前基线 f5cf70fd8d（活跃区仍在、主 spec 无 gold-eval 段）；本包已在当前基线重新完成并保留可复核输出。",
+      "工作树另有既有未提交改动 .facet-acp-sessions.json（会话文件），本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 集成落地后复核 openspec/specs/sentiment-analysis-evidence/spec.md 已含 gold-eval 3 条 Requirement 与 3 条 Scenario，且 openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence 留存一致。",
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide gate 按归档 change 的 acceptance.yaml 与探针输出结算 us-ss-gold-eval 场景证据；如需 verified 另补带日期的真实模型评测回执，当前不手改蓝图状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence/tasks.yaml"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "gold-eval-probe",
+      "path": "../../../../../scripts/sentiment-gold-eval-probe.py"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "sentiment-analysis-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    },
+    {
+      "id": "market-annotations",
+      "path": "../../../../../market-annotations.json"
+    },
+    {
+      "id": "market-catalog",
+      "path": "../../../../../market-catalog.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 收尾归档 change sentiment-analysis-gold-eval-evidence：归档前补齐 delta Purpose 并把重名的场景声明 Requirement 改名为 us-ss-gold-eval 前缀，openspec archive 移入 openspec/changes/archive/2026-12-29-sentiment-analysis-gold-eval-evidence 并合并 3 条 Requirement 进主 spec openspec/specs/sentiment-analysis-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
