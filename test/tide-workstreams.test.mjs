@@ -537,6 +537,16 @@ test("workstream run cancel and detail timeline record cancel/recovery/error eve
   assert.equal(wsSummary.metrics.usage.costUsd, 0.003);
   assert.equal(wsSummary.metrics.blockedGates["verify-command"], 1);
 
+  // A stale runner entry (process exited) makes its orphaned running packet cancelable.
+  fs.writeFileSync(
+    path.join(dispatchDir, "workstream-runners.json"),
+    JSON.stringify({ runners: [{ runId: firstId, workstreamId: "tdd-cancel", pid: 99999999 }] }),
+  );
+  const orphanCancel = cancelWorkstreamRun(firstId, { workstreamId: "tdd-cancel", by: "tester", note: "runner exited", env, sprintDir, dispatchDir });
+  assert.equal(orphanCancel.reason, "canceled");
+  assert.equal(orphanCancel.canceled[0].fromStatus, "running");
+  assert.equal(readSprintRecord(firstId, { dir: sprintDir }).status, "canceled");
+
   // CLI create/edit/clone/archive/list flags work end to end.
   const lines = [];
   const log = (line) => lines.push(line);
