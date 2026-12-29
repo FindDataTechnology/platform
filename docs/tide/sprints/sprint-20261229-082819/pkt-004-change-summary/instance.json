@@ -1,0 +1,152 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change sentiment-analysis-export-evidence 收尾归档：归档前 10/10 任务已勾且 openspec validate --strict 通过，执行 openspec archive sentiment-analysis-export-evidence --yes 将活跃区 6 个文件整体移入 openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/，并把 specs/sentiment-analysis-evidence/spec.md 的 3 条 Requirement（含 3 条 Scenario）合并进主 spec openspec/specs/sentiment-analysis-evidence/spec.md（+3 added / ~0 / -0，主 spec 现为 32 Requirement / 34 Scenario）；归档前后 us-ss-export.acc-ss-exp-1 / acc-ss-exp-2 场景探针、acceptance 声明、蓝图 strict 与主 spec strict 均通过，archive-hygiene offender 列表已不含本 change；未改代码、蓝图或历史台账。",
+    "changes": [
+      {
+        "area": "openspec/changes/sentiment-analysis-export-evidence/ → openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/",
+        "description": "执行 openspec archive sentiment-analysis-export-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/sentiment-analysis-evidence/spec.md 共 6 个文件整体移入归档目录；归档后 delta spec 与归档前逐字一致（diff 退出 0），tasks.md 保持 10/10 已勾；活跃区不再残留该 complete-but-open change；openspec/archive-pending.json 未改动（deferred 仍为空）。"
+      },
+      {
+        "area": "openspec/specs/sentiment-analysis-evidence/spec.md",
+        "description": "openspec archive 识别 delta 为 update 模式，把 3 条 ADDED Requirement 追加合并进既有主 spec（原 29 Requirement / 31 Scenario → 32 Requirement / 34 Scenario）：整批导出以真实 export_score_batch 输出的结构化文件为证据源、导出不存在批次时明确返回未找到且不产出空文件、us-ss-export 场景声明与蓝图双侧登记；3 条 Requirement 与 3 条 Scenario 正文与归档 delta 逐字一致，既有 Requirement 正文未改动；delta Purpose 按 CLI 提示保留既有主 spec Purpose（warning: delta Purpose ignored，属预期）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-082819/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 Tide 初始化的本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps 与 refs（指向归档 change 文件、合并后的主 spec、场景探针与蓝图），status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留原 id、title、template、objectType、kind、owner 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate sentiment-analysis-export-evidence --strict",
+        "result": "归档前：Change 'sentiment-analysis-export-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive sentiment-analysis-export-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: sentiment-analysis-evidence: update；Applying changes to openspec/specs/sentiment-analysis-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'sentiment-analysis-export-evidence' archived as '2026-12-29-sentiment-analysis-export-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-export --scenario acc-ss-exp-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-ss-export.acc-ss-exp-1: 批次 batch-4682b38ebed3（task task-4bce0bacf907）完成计数 4；list_scores 每条含 text/score/source/batch_id；export_score_batch 产出 CSV/JSONL/JSON 三种结构化文件，条数均为 4 且逐条带 source（weibo, cninfo, news-wire, xueqiu），只读零模型调用",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-export --scenario acc-ss-exp-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-ss-export.acc-ss-exp-2: 批次 batch-does-not-exist-404 不存在 → export_score_batch 返回 found=false / error=not_found 与说明「批次 'batch-does-not-exist-404' 不存在（not found）；未生成任何导出文件」，无 content/filename/row_count（不产出空文件）；已有批次 batch-fee0a9f35fcb 仍正常导出 2 条",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-export-evidence",
+        "result": "归档前：sentiment-analysis-export-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：sentiment-analysis-export-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "归档前后均输出 product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 18 与 ✔ strict 通过，exit 0（本包未改动蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-evidence --type spec --strict",
+        "result": "归档后：Specification 'sentiment-analysis-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：归档前 offender 列表含 sentiment-analysis-export-evidence (10/10)（共 5 个）；归档后本 change 已从列表移除，剩余 4 个 offender（agent-rbac-local-directory-evidence、agent-rbac-shop-directory-enforce-evidence、ops-incident-20261228-0052-node-cheap-6-6443、securities-portfolio-breakdown-evidence）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "diff -u <HEAD:openspec/changes/sentiment-analysis-export-evidence/specs/sentiment-analysis-evidence/spec.md> openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/specs/sentiment-analysis-evidence/spec.md",
+        "result": "无差异（exit 0）：归档 delta spec 与归档前逐字一致",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-082819/pkt-004-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿（tests 4 / pass 3 / fail 1）：本 change 已归档移除，剩余 4 个 complete-but-open offender（agent-rbac-local-directory-evidence、agent-rbac-shop-directory-enforce-evidence、ops-incident-20261228-0052-node-cheap-6-6443、securities-portfolio-breakdown-evidence）属并行工作包 scope，需各自收尾归档后整体才转绿。",
+      "check-story-acceptance-decl.mjs 只读活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "蓝图 us-ss-export 的 status 保持 draft，由 Tide gate 按 acceptance.yaml 与场景证据结算 verified；本包未改动 product-blueprints/sentiment-analysis.yaml（基线 version 18）。",
+      "openspec archive 对已存在主 spec 的 delta Purpose 发出 warning（delta Purpose ignored）：归档 delta 的 Purpose 未并入主 spec，主 spec 沿用既有 Purpose，与历史 sentiment 系列 change 归档行为一致。",
+      "fd-memory 侧按 change=sentiment-analysis-export-evidence 检索无既有结论（memory_query results=[]），已写入本次收尾归档记忆页（scope=sprint-20261229-082819/pkt-004，metadata.change=sentiment-analysis-export-evidence），未写凭据或机密。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "可选交付物 architecture-impact 未产出：本次仅归档既有 change 并同步主 spec，未触及 docs/adr、docs/architecture、modes、objects/templates 等架构变更路径。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/sentiment-analysis-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence 留存一致，并确认 acc-ss-exp-1 / acc-ss-exp-2 场景探针在落地工作树可用。",
+      "待 Tide 证据链按 acceptance.yaml 结算后，复核蓝图 us-ss-export 的 verified 状态（不手改）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "sentiment-export-probe",
+      "path": "../../../../../scripts/sentiment-export-probe.py"
+    },
+    {
+      "id": "sentiment-analysis-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 收尾归档 change sentiment-analysis-export-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-sentiment-analysis-export-evidence 并把 3 条 Requirement 合并进主 spec openspec/specs/sentiment-analysis-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑的 acc-ss-exp-1/acc-ss-exp-2 场景探针、acceptance 声明、蓝图 strict、主 spec strict、archive-hygiene 与对象实例校验结果、遗留风险与后续事项"
+    }
+  ]
+}
