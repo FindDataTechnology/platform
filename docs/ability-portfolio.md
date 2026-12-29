@@ -3,13 +3,15 @@
 > 2026-12-30 审计快照。数据源：`web/public/domains.json`、`objects/instances/<domain>-solution/instance.json`、线上 `GET /api/abilities`（`https://facet.finddatatech.cloud`）。
 > 复跑：`node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud`
 
-## 1. 现状：不是「没有能力」，是「方案能力没有转成 Ability」
+> Batch 1 落地后最新数字：10 live / 7 capability-only，abilities 37/37，剩余待构造 capabilities 30（25 declared / 5 planned）；下文 §1 保留为 Batch 1 前的审计基线，最新结果见 §5。
+
+## 1. 初始审计（Batch 1 前）：不是「没有能力」，是「方案能力没有转成 Ability」
 
 **17 个领域 · 7 个已上线 · 10 个只有 solution capability、0 条 ability · 0 个完全空白**
 
 - 已上线 7 个领域：33 条 ability 声明，线上 33 条全部存在（33/33）。
 - 未上线 10 个领域：`law-workbench`、`data-ontology`、`serious-social`、`bench`、`marketing`、`facet`、`commitment-market`、`wanxing`、`yizuo-platform`、`ecommerce`。
-- 这 10 个领域的 canonical solution 文档里已有 **47 个 capability 声明**（38 `declared` / 9 `planned`），其中 9 个带显式 `skills` 字段；其余多为 MCP/API/入口工作流形态。
+- 这 10 个领域的 canonical solution 文档里已有 **47 个 capability 声明**（39 `declared` / 8 `planned`），其中 9 个带显式 `skills` 字段；其余多为 MCP/API/入口工作流形态。
 - 17 个领域合计 71 个 solution capability（59 declared / 12 planned，21 个带 skill 名）。
 - 10 个待建设领域的 `domains.json.backing` 全部是 `kind: none` 或 pack 未绑定 `packBindings`，所以当前 `check-domain-abilities.mjs` 会跳过空 `abilities[]` 而不报错——「没建设」在门禁里是静默的。
 
@@ -129,3 +131,13 @@
 - 一个 ability 算“完成”，必须满足：`domains.json` 声明 + 有效 `packId` 绑定 + 技能/MCP 可解析 + 导入器 dry-run ready + 线上 apply + resolve 200 + 证据文档 + gate receipt；只写文档或只上页面不算完成。
 - 看板上任何 `capability-only` 领域都必须显示缺口原因（没有 declared capability / 有 declared 未构造 / backing 未绑定）；`planned` 只能进 backlog，不能进入“已建设”的分母。
 - 公共展示只展示已发布 ability 与真实成熟度；管理看板才显示未发布、待补和操作按钮。
+
+## 5. Batch 1 落地结果（2026-12-30）
+
+- **看板/展示面**：`#/abilities` 顶部增加「能力建设看板」入口，原有 `AbilityOpsSummary` 从公共目录移到看板；新增 `#/abilities/board`（facet 为 `#/abilities/board`）展示 17 领域覆盖矩阵、状态/模式筛选、capability-only 卡片的领域方案入口与运营摘要。数据来自 `web/public/ability-portfolio.json`（`facet/web/public/ability-portfolio.json` 同步）+ `/domains.json` + 线上 `/api/abilities`；重新生成快照：`node scripts/ability-portfolio-audit.mjs --write`。
+- **线上 ability（4 条新增，在线总数 33→37，覆盖领域 7→10）**：
+  - `law-workbench`：`matter-workspace@1.0.0`（digest `5f13698b4b590601db3ace63e7e5a3ce7818f8a6b9ea533082b13cfbf057c3a5`），绑定公开 pack `识律 · 法律工作台`（`G9yCxgu9RYC1MeR-Ci500g`），复用 `civil-nine-step-workflow`、`contract-review-cn`、`evidence-card-organizer`、`format-conversion-elementized`，dry-run ready → 线上 201 → resolve 200。
+  - `commitment-market`：新建并发布公开 pack `承诺市场工作台`（`lQMUm4COSGNONDeAnOZ3ig` v1，含 `commitment-contract`、`independent-verdict` 两个技能）；发布 `commitment-contract@1.0.0`（digest `53875cd2f3d4a5880aeb76eb628f0d7f85998b786593a43d2af3f269a311d8a2`）与 `independent-verdict@1.0.0`（digest `39d78a378b52c2ce9368d6909a0b7be7e4f25d3ba43985816a828ddca3e63e43`），均 dry-run ready → 线上 201 → resolve 200。
+  - `facet`：把 `backing` 从 `千面工作台` 修正为公开 pack `谦面工作台`（`0RdQE184anPUaMhIvFwndA`）；发布 `market-supply@1.0.0`（digest `ce7bd0260eabc4a9999ac80fc717c4d258e4c86053891cebb143c74076b3ae13`），复用 `facet-browse-guidance`、`facet-install-guidance`、`facet-market-publishing` 与 toolkit `market-ops`，dry-run ready → 线上 201 → resolve 200。
+- **当前审计（`node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud`）**：17 领域 / **10 live** / **7 capability-only** / 0 blank；abilities declared 37 / online 37；剩余 7 个待建设领域的 solution capabilities 为 **30**（25 declared / 5 planned）；逐一缺口仍见看板卡片。
+- **证据与验收命令**：见 `docs/ability-portfolio/evidence-batch1-20261230.md`；前端本地验证：`npm --prefix web run typecheck`、`npm --prefix web run build`、独立预览页 Playwright 检查 17 张领域卡、0 console/page error（截图 `/tmp/ability-portfolio-board.png`）。线上 `#/abilities/board` 与 domains.json 的新增 ability 在部署后复核。

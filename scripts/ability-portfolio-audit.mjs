@@ -7,12 +7,14 @@
 //   node scripts/ability-portfolio-audit.mjs
 //   node scripts/ability-portfolio-audit.mjs --json
 //   node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud
+//   node scripts/ability-portfolio-audit.mjs --write   # 同步 web/public 与 facet/web/public 静态快照
 import fs from "node:fs";
 import path from "node:path";
 
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
+const writeSnapshot = args.includes("--write");
 const onlineIdx = args.indexOf("--online");
 const onlineBase = onlineIdx >= 0
   ? (args[onlineIdx + 1] && !args[onlineIdx + 1].startsWith("--") ? args[onlineIdx + 1].replace(/\/$/, "") : "https://facet.finddatatech.cloud")
@@ -118,6 +120,19 @@ const summary = {
   onlineChecked: Boolean(onlineIds),
   onlineBase,
 };
+
+if (writeSnapshot) {
+  const snapshot = {
+    schema: "ability-portfolio/1",
+    summary: { ...summary, onlineChecked: false, onlineBase: null },
+    domains: rows.map((r) => ({ ...r, abilitiesOnline: null, missingOnline: [] })),
+  };
+  for (const rel of ["web/public/ability-portfolio.json", "facet/web/public/ability-portfolio.json"]) {
+    fs.writeFileSync(path.join(repoRoot, rel), `${JSON.stringify(snapshot, null, 2)}\n`);
+  }
+  console.log(`wrote ability-portfolio snapshot to web/public/ability-portfolio.json and facet/web/public/ability-portfolio.json`);
+  if (!asJson) process.exit(0);
+}
 
 if (asJson) {
   console.log(JSON.stringify({ schema: "ability-portfolio-audit/1", generatedAt: new Date().toISOString(), summary, domains: rows }, null, 2));
