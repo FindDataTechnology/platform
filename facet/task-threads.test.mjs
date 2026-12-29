@@ -178,6 +178,7 @@ test("A1: handoff with an online agent → assigned, owner is the agent, complet
   const r = store.requestHandoff("t1", { requestedBy: "c@x", note: "转人工", now: t0 + 200 });
   assert.equal(r.mode, "assigned");
   assert.equal(r.agentRef, "agent@x");
+  assert.equal(r.ticketId, r.handoff.ticketId, "assigned handoff exposes the same top-level ticketId as waiting/duplicate");
   assert.equal(r.historyCount, 4);
   assert.equal(r.state.ownerKind, "human");
   assert.equal(r.state.ownerRef, "agent@x");
