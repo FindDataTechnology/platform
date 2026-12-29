@@ -1,0 +1,196 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change facet-capset-resolve-evidence 收尾归档：12/12 任务已勾且验收探针 4/4 pass，执行 openspec archive facet-capset-resolve-evidence --yes 将 change 目录 5 个文件原样移入 openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/，并把 4 条 ADDED Requirement（各带 Scenario）并入主规格 openspec/specs/capability-assembly/spec.md（+4 added, ~0, -0；40 insertions），归档后主规格与归档条目 strict 校验均通过、验收探针复跑 4/4 pass、Goal Loop 对本 change 命中 0；同时按 doc-change-summary@1.0.0 补全本包变更摘要对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/facet-capset-resolve-evidence/ → openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/",
+        "description": "执行 openspec archive facet-capset-resolve-evidence --yes：Task status ✓ Complete（12/12 任务已勾），change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/capability-assembly/spec.md、tasks.md）原样移入归档目录（逐文件与 HEAD git show 内容 cmp 全部 IDENTICAL），活跃区不再残留该 change；归档 acceptance.yaml 原样保留供蓝图统计 scenarioCoverage。CLI 对 proposal.md 缺少 What Changes 段给出非阻断 warning（未改写历史文本）。"
+      },
+      {
+        "area": "openspec/specs/capability-assembly/spec.md",
+        "description": "archive 流程将 delta 的 4 条 ADDED Requirement 追加到主规格末尾（+4 added, ~0, -0；1 file changed, 40 insertions）：`facet capability resolve` 按目标/岗位/预算装配最小充分能力集快照、同输入 resolve 的摘要确定可复现且篡改 selected 条目即校验失败、声明权限的能力未授予即 excluded 而显式授权后进入候选并可被选中、必选能力成本超预算时结构化失败且不静默截断（各带对应 Scenario，正文与归档 delta 逐字一致）；既有 Purpose 与既有 Requirement 未改动，归档后 openspec validate capability-assembly --type spec --strict 通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-007-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与真实存在的 refs（归档 change 文件、主规格、蓝图、探针脚本与校验/目录/内核实现文件），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate facet-capset-resolve-evidence --strict（归档前）",
+        "result": "exit 0：Change 'facet-capset-resolve-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-facet-capset-resolve.mjs --all（归档前，临时软链本机同基线运行时 node_modules 后移除）",
+        "result": "exit 0：pass us-capset-resolve.ac-capset-resolve-mixed / pass us-capset-resolve.ac-capset-resolve-digest / pass us-capset-resolve.ac-capset-resolve-permission / pass us-capset-resolve.ac-capset-resolve-budget（4/4 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-facet-capset-resolve.mjs --story us-capset-resolve --scenario <id>（归档前逐场景 4 次）",
+        "result": "4 条场景各自 exit 0：mixed / digest / permission / budget 均输出 pass us-capset-resolve.<scenario>",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-capset-resolve-evidence（归档前）",
+        "result": "exit 0：facet-capset-resolve-evidence: 4 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node --test packages/facet-kernel/src/capability-assembly.test.js facet/cli/capability-commands.test.mjs（归档前）",
+        "result": "exit 0：tests 34 / pass 34 / fail 0 / skipped 0（含既有 us-capset-resolve 用例回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-capability-assembly.yaml",
+        "result": "exit 0：product-blueprints/facet-capability-assembly.yaml: OK — 8 story(ies), version 12；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "scanRepoGaps({ repoRoot: '.', blueprint: 'facet-capability-assembly', ref: 'HEAD' })（归档前）",
+        "result": "stats {blueprintsScanned:1, activeChangesScanned:16, changeGaps:16, storyGaps:0, total:16}；候选含 1 条 change:facet-capset-resolve-evidence（metadata checkedTasks 12 / uncheckedTasks 0），归档前该 change 仍是活跃区缺口",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive facet-capset-resolve-evidence --yes",
+        "result": "exit 0：Proposal warnings 非阻断「Change must have a What Changes section」；Task status: ✓ Complete；Specs to update: capability-assembly: update；+ 4 added，Totals: + 4, ~ 0, - 0, → 0；Specs updated successfully.；Change 'facet-capset-resolve-evidence' archived as '2026-12-29-facet-capset-resolve-evidence'.；归档 5 文件与 HEAD 逐文件 cmp 全部 IDENTICAL，活跃区目录已不存在",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate capability-assembly --type spec --strict（归档后主规格）",
+        "result": "exit 0：Specification 'capability-assembly' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 facet-capset-resolve-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-facet-capset-resolve-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":2}；全量 1785 条中历史 invalid 欠账致整体非零，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-facet-capset-resolve.mjs --all 与逐场景 --story us-capset-resolve --scenario <id>（归档后复跑，临时软链 node_modules 后移除）",
+        "result": "exit 0：4/4 pass（mixed / digest / permission / budget），逐场景 4 次也都 pass 且 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-capset-resolve-evidence（归档后）",
+        "result": "exit 0：facet-capset-resolve-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test packages/facet-kernel/src/capability-assembly.test.js facet/cli/capability-commands.test.mjs（归档后复跑）",
+        "result": "exit 0：tests 34 / pass 34 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-capability-assembly.yaml（归档后复跑）",
+        "result": "exit 0：product-blueprints/facet-capability-assembly.yaml: OK — 8 story(ies), version 12；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "scanRepoGaps({ repoRoot: '.', blueprint: 'facet-capability-assembly', ref: 'HEAD' })（归档后）",
+        "result": "stats {blueprintsScanned:1, activeChangesScanned:15, changeGaps:15, storyGaps:0, total:15}；oursCount=0，facet-capset-resolve-evidence 命中 0 条（本 change 归档缺口消除）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：offender 列表为 12 个其他并行活跃 change（agent-rbac-lex-enforce-evidence 10/10、agent-rbac-paper-trading-enforce-evidence 10/10、bench-cross-domain-view-evidence 15/15、career-arbiter-rerun-verdict-evidence 17/17、erp-industry-templates-evidence 3/3、gov-politics-export-dataset-evidence 15/15、ops-incident-20261228-0052-node-cheap-6-6443 1/1、securities-reset-demo-evidence 15/15、securities-reset-idempotent-evidence 14/14、serious-social-message-dedup-evidence 16/16、serious-text-citation-validity-evidence 10/10、wanxing-listing-review-evidence 14/14）；facet-capset-resolve-evidence 已不在 offender 列表（本包归档生效），其余超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-103232/pkt-007-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档与摘要对象补全，未改运行时实现：scripts/test-facet-capset-resolve.mjs、packages/facet-kernel/src/capability-assembly.js、facet/cli/capability-commands.mjs、lib/capability-catalog.js、packs/* 零改动；归档 move 的 5 个文件与 HEAD 逐字节一致。",
+      "openspec archive 对 proposal.md 给出非阻断 warning「Change must have a What Changes section」（原 proposal 以 Stories/Why/仓库演进与数字对账/判据口径/非目标/证据组织），未改写历史 proposal/tasks 文本，归档后状态以主规格、归档目录与摘要为准。",
+      "基线既有欠账（与本包无关、未修改）：scripts/test-openspec-archive-hygiene.mjs 失败于 12 个其他并行活跃 change 全勾未归档；openspec validate --archived 全量 1785 条中历史 invalid 条目致整体非零（本归档条目 valid=true、issues=[]）。",
+      "本工作树初始无 node_modules，运行 CLI/探针/单测/校验脚本时临时软链本机同基线运行时依赖 /Users/chengsishi/.facet/runtime/releases/a9903ead1282389838b74b4a4ede816a59d18389/node_modules，验证结束即移除，工作树不残留该链接；后续复跑需同样准备依赖。",
+      "故事 us-capset-resolve 的 status 保持 ready 未手改蓝图；tide 是否将其升为 verified 由证据链按归档 acceptance.yaml 与实测证据判定。",
+      "开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时会话状态），本包未触碰、未纳入变更。",
+      "可选交付物 architecture-impact 未产出：本次仅归档 change 与并入既有 capability-assembly 主规格（+4 ADDED Requirement），未改变系统架构，未触发 when=architecture_changed。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 facet-capset-resolve-evidence 证据结算通过后，us-capset-resolve 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包全部完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零（当前余 12 个其他活跃 change）。",
+      "后续若改动 scripts/test-facet-capset-resolve.mjs 或其依赖的 capability-assembly 内核/宿主 CLI，需重跑 node scripts/test-facet-capset-resolve.mjs --all 与相关单测确认故事证据口径未漂移。",
+      "归档目录保留的 specs/capability-assembly/spec.md 是本次 delta 原文；后续 spec 变更以主规格 openspec/specs/capability-assembly/spec.md 为准。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/specs/capability-assembly/spec.md"
+    },
+    {
+      "id": "main-spec-capability-assembly",
+      "path": "../../../../../openspec/specs/capability-assembly/spec.md"
+    },
+    {
+      "id": "facet-capability-assembly-blueprint",
+      "path": "../../../../../product-blueprints/facet-capability-assembly.yaml"
+    },
+    {
+      "id": "capset-resolve-probe",
+      "path": "../../../../../scripts/test-facet-capset-resolve.mjs"
+    },
+    {
+      "id": "capability-assembly-kernel",
+      "path": "../../../../../packages/facet-kernel/src/capability-assembly.js"
+    },
+    {
+      "id": "capability-commands",
+      "path": "../../../../../facet/cli/capability-commands.mjs"
+    },
+    {
+      "id": "capability-catalog",
+      "path": "../../../../../lib/capability-catalog.js"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-007 完成 change facet-capset-resolve-evidence 收尾归档：openspec archive facet-capset-resolve-evidence --yes 将 12/12 已勾 change 的 5 个文件原样移入 openspec/changes/archive/2026-12-29-facet-capset-resolve-evidence/（逐文件 cmp 与 HEAD IDENTICAL），4 条 ADDED Requirement 并入主规格 openspec/specs/capability-assembly/spec.md（+4 added, ~0, -0），归档后主规格/归档条目 strict valid、验收探针 4/4 pass、蓝图 strict 通过、Goal Loop 对本 change 命中 0；补全本变更摘要对象实例（status=review, version=1.0.0）并如实记录验证命令输出与基线既有失败项"
+    }
+  ]
+}
