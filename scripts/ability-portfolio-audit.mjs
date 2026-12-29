@@ -102,7 +102,13 @@ for (const domain of payload.domains ?? []) {
     capabilitiesWithSkills: capWithSkills,
     capabilityIds: caps.map((c) => `${c.id}:${c.status}`),
     backingKind: domain?.backing?.kind ?? "none",
-    packBindings: Array.isArray(domain?.backing?.packBindings) ? domain.backing.packBindings.length : 0,
+    // Legacy pack backings only fill backing.packs; structured bindings fill packBindings.
+    // Count whichever exists so a real pack backing never audits as "pack/0".
+    packBindings: Array.isArray(domain?.backing?.packBindings)
+      ? domain.backing.packBindings.length
+      : Array.isArray(domain?.backing?.packs)
+        ? domain.backing.packs.length
+        : 0,
   });
 }
 

@@ -379,7 +379,7 @@
         "multi-form-delivery:declared"
       ],
       "backingKind": "pack",
-      "packBindings": 0
+      "packBindings": 1
     },
     {
       "domain": "yizuo-platform",
@@ -407,7 +407,7 @@
         "blueprint-co-creation:declared"
       ],
       "backingKind": "pack",
-      "packBindings": 0
+      "packBindings": 1
     },
     {
       "domain": "erp",

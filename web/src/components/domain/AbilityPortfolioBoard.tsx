@@ -129,14 +129,29 @@ export function AbilityPortfolioBoard({
       const domain = String(ability.domain ?? "");
       if (domain) onlineByDomain.set(domain, (onlineByDomain.get(domain) ?? 0) + 1);
     }
+    const domainById = new Map((domainsPayload?.domains ?? []).map((d) => [d.id, d]));
     return base.map((row) => {
       const online = onlineByDomain.get(row.domain) ?? 0;
       const state = row.abilitiesDeclared > 0
         ? online === row.abilitiesDeclared ? "live" : online === 0 ? "unpublished" : "partial"
         : row.capabilities > 0 ? "capability-only" : "blank";
-      return { ...row, state, abilitiesOnline: online };
+      // domains.json keeps legacy pack names under backing.packs; snapshot rows only
+      // carry packBindings. Prefer whichever proves the pack backing so a domain with
+      // a real pack never renders as "pack/0".
+      const domainEntry = domainById.get(row.domain);
+      const packBindings = Math.max(
+        row.packBindings ?? 0,
+        domainEntry?.backing?.packBindings?.length ?? 0,
+        domainEntry?.backing?.packs?.length ?? 0,
+      );
+      return { ...row, state, abilitiesOnline: online, packBindings };
     });
   }, [snapshot, domainsPayload, registry]);
+
+  const zeroAbilityDomains = useMemo(
+    () => rows.filter((r) => r.abilitiesDeclared === 0 && r.capabilities > 0),
+    [rows],
+  );
 
   const summary = useMemo(() => {
     const liveRows = rows.filter((r) => r.state === "live");
@@ -226,10 +241,29 @@ export function AbilityPortfolioBoard({
         <h1 className="text-2xl font-semibold tracking-tight">{zh ? "能力建设看板" : "Ability portfolio board"}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">
           {zh
-            ? "一页看清 17 个领域的覆盖、方案能力（capability）与可发布 ability 的缺口；公共能力目录只展示已发布 ability，建设与运营在这里管理。"
-            : "One view of coverage across all domains: solution capabilities, declared abilities and live gaps. The public catalog only shows published abilities; construction and operations are managed here."}
+            ? "一页看清 17 个领域的建设进度。「方案能力」是蓝图中登记的能力项，「已构造 Ability」才是可绑定、可上线的版本化对象；有方案能力不等于已经造出 Ability。公共能力目录只展示已发布 Ability，建设与运营在这里管理。"
+            : "One view of construction across all 17 domains. Solution capabilities are blueprint items; constructed abilities are the versioned, bindable objects that can go live. A blueprint capability does not imply a built ability. The public catalog only shows published abilities; construction and operations are managed here."}
         </p>
       </header>
+
+      {zeroAbilityDomains.length > 0 ? (
+        <section
+          data-testid="portfolio-zero-explainer"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <strong>
+            {zh
+              ? `${zeroAbilityDomains.length} 个领域的 Ability 为 0，不是数据丢失：`
+              : `${zeroAbilityDomains.length} domains show 0 abilities — this is not missing data: `}
+          </strong>
+          {zh
+            ? `蓝图里已登记 ${zeroAbilityDomains.reduce((n, r) => n + r.capabilities, 0)} 项方案能力，但还没有构造并发布任何版本化 Ability，所以状态是「有方案·待构造」。`
+            : `the blueprint declares ${zeroAbilityDomains.reduce((n, r) => n + r.capabilities, 0)} solution capabilities, but no versioned ability has been constructed and published yet, so they stay “capability only”.`}
+          <span className="mt-1 block text-amber-800/80 dark:text-amber-200/80">
+            {zeroAbilityDomains.map((r) => `${r.label.split("（")[0]} ${r.capabilities}`).join(zh ? "、" : ", ")}
+          </span>
+        </section>
+      ) : null}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label={zh ? "能力组合概览" : "Portfolio overview"}>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-domains">
@@ -243,9 +277,9 @@ export function AbilityPortfolioBoard({
           <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "线上注册表 / domains 声明" : "registry / declared"}</div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-pending">
-          <div className="text-xs text-muted-foreground">{zh ? "待构造方案能力" : "Pending solution capabilities"}</div>
+          <div className="text-xs text-muted-foreground">{zh ? "待构造方案能力（蓝图）" : "Blueprint capabilities pending"}</div>
           <div className="mt-1 text-2xl font-semibold">{summary.pendingCapabilities}</div>
-          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? `已声明 ${summary.pendingDeclared} · 规划 ${summary.pendingPlanned}` : `declared ${summary.pendingDeclared} · planned ${summary.pendingPlanned}`}</div>
+          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? `非 Ability 缺口 · 已声明 ${summary.pendingDeclared} / 规划 ${summary.pendingPlanned}` : `Not an ability gap · declared ${summary.pendingDeclared} / planned ${summary.pendingPlanned}`}</div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-domains-pending">
           <div className="text-xs text-muted-foreground">{zh ? "构造模式" : "Construction modes"}</div>
@@ -319,33 +353,54 @@ export function AbilityPortfolioBoard({
               <span className="rounded bg-muted px-1.5 py-0.5">{modeLabel(row.mode)}</span>
               <span className="rounded bg-muted px-1.5 py-0.5">{row.line || "—"}</span>
               {row.state !== "live" ? (
-                <span className="rounded bg-muted px-1.5 py-0.5">{zh ? `待构造 ${row.capabilitiesDeclared} 已声明` : `${row.capabilitiesDeclared} declared capabilities`}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5">
+                  {row.capabilities > 0
+                    ? (zh ? `待构造：${row.capabilitiesDeclared} 项已声明方案能力` : `To build: ${row.capabilitiesDeclared} declared blueprint capabilities`)
+                    : (zh ? "尚未声明 Ability" : "No ability declared")}
+                </span>
               ) : null}
             </div>
 
             <dl className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded-lg border border-border/70 px-2.5 py-2">
-                <dt className="text-[0.68rem] text-muted-foreground">{zh ? "方案能力" : "Solution capabilities"}</dt>
-                <dd className="mt-0.5 font-semibold text-foreground">
-                  {row.capabilities}
-                  <span className="ml-1 text-[0.68rem] font-normal text-muted-foreground">
-                    {zh ? `已声明 ${row.capabilitiesDeclared} / 规划 ${row.capabilitiesPlanned}` : `${row.capabilitiesDeclared} declared / ${row.capabilitiesPlanned} planned`}
-                  </span>
-                </dd>
+                <dt className="text-[0.68rem] text-muted-foreground">{zh ? "方案能力（蓝图）" : "Solution capabilities (blueprint)"}</dt>
+                {row.capabilities > 0 ? (
+                  <dd className="mt-0.5 font-semibold text-foreground">
+                    {row.capabilities}
+                    <span className="ml-1 text-[0.68rem] font-normal text-muted-foreground">
+                      {zh ? `已声明 ${row.capabilitiesDeclared} / 规划 ${row.capabilitiesPlanned}` : `${row.capabilitiesDeclared} declared / ${row.capabilitiesPlanned} planned`}
+                    </span>
+                  </dd>
+                ) : (
+                  <dd className="mt-0.5 text-[0.7rem] font-normal text-muted-foreground">
+                    {zh ? "未登记（直接以 Ability 提供）" : "Not registered (delivered directly as abilities)"}
+                  </dd>
+                )}
               </div>
               <div className="rounded-lg border border-border/70 px-2.5 py-2">
-                <dt className="text-[0.68rem] text-muted-foreground">{zh ? "Ability 声明/线上" : "Abilities declared / live"}</dt>
-                <dd className="mt-0.5 font-semibold text-foreground">
-                  {row.abilitiesOnline ?? 0}
-                  <span className="ml-1 text-[0.68rem] font-normal text-muted-foreground">
-                    / {row.abilitiesDeclared} {zh ? "声明" : "declared"}
-                  </span>
-                </dd>
+                <dt className="text-[0.68rem] text-muted-foreground">{zh ? "已构造 Ability（线上 / 声明）" : "Constructed abilities (live / declared)"}</dt>
+                {row.abilitiesDeclared > 0 ? (
+                  <dd className="mt-0.5 font-semibold text-foreground">
+                    {row.abilitiesOnline ?? 0}
+                    <span className="ml-1 text-[0.68rem] font-normal text-muted-foreground">
+                      / {row.abilitiesDeclared} {zh ? "已声明" : "declared"}
+                    </span>
+                  </dd>
+                ) : row.capabilities > 0 ? (
+                  <dd className="mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    {zh ? "未构造" : "Not built yet"}
+                    <span className="ml-1 text-[0.68rem] font-normal text-muted-foreground">
+                      {zh ? `蓝图 ${row.capabilities} 项待落地` : `${row.capabilities} blueprint items pending`}
+                    </span>
+                  </dd>
+                ) : (
+                  <dd className="mt-0.5 text-xs font-normal text-muted-foreground">{zh ? "尚未声明" : "None declared"}</dd>
+                )}
               </div>
             </dl>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[0.7rem] text-muted-foreground">
-              <span className="font-mono">
+              <span className="font-mono" data-testid={`portfolio-backing-${row.domain}`}>
                 {zh ? "backing" : "backing"} {row.backingKind}/{row.packBindings}
               </span>
               <div className="flex flex-wrap gap-2">

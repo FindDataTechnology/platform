@@ -141,3 +141,9 @@
   - `facet`：把 `backing` 从 `千面工作台` 修正为公开 pack `谦面工作台`（`0RdQE184anPUaMhIvFwndA`）；发布 `market-supply@1.0.0`（digest `ce7bd0260eabc4a9999ac80fc717c4d258e4c86053891cebb143c74076b3ae13`），复用 `facet-browse-guidance`、`facet-install-guidance`、`facet-market-publishing` 与 toolkit `market-ops`，dry-run ready → 线上 201 → resolve 200。
 - **当前审计（`node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud`）**：17 领域 / **10 live** / **7 capability-only** / 0 blank；abilities declared 37 / online 37；剩余 7 个待建设领域的 solution capabilities 为 **30**（25 declared / 5 planned）；逐一缺口仍见看板卡片。
 - **证据与验收命令**：见 `docs/ability-portfolio/evidence-batch1-20261230.md`；前端本地验证：`npm --prefix web run typecheck`、`npm --prefix web run build`、独立预览页 Playwright 检查 17 张领域卡、0 console/page error（截图 `/tmp/ability-portfolio-board.png`）。线上 `#/abilities/board` 与 domains.json 的新增 ability 在部署后复核。
+
+## 6. 看板口径修正：为什么 7 个领域 Ability 显示为 0（2026-12-30）
+
+- **不是数据丢失**：`data-ontology`、`serious-social`、`bench`、`marketing`、`wanxing`、`yizuo-platform`、`ecommerce` 在蓝图中分别登记了 5 / 4 / 3 / 5 / 4 / 6 / 3 项方案能力（合计 30 项，25 declared / 5 planned），但尚未构造并发布任何版本化 Ability；线上 `/api/abilities` 37 条与 `/domains.json` 的 37 条声明一一对应，没有缺失。
+- **看板修正**：卡片把两列明确为「方案能力（蓝图）」与「已构造 Ability（线上 / 声明）」；0 Ability 的领域不再显示容易误解的 `0 / 0 声明`，改为「未构造 · 蓝图 N 项待落地」；`serious-text` 这类直接以 Ability 提供、未登记蓝图方案的领域显示「未登记（直接以 Ability 提供）」而不是 `0 已声明 0 / 规划 0`；页面顶部新增 7 个 0-Ability 领域的解释条并列出领域名。
+- **backing 计数修正**：`wanxing`、`yizuo-platform` 的 `backing.packs` 有真实 pack（「万星运行台」「学习与技能工作台」）但无结构化 `packBindings`，旧审计与看板显示成 `pack/0`；审计脚本与看板改为两者取其一存在计数，现为 `pack/1`。
