@@ -180,6 +180,85 @@ console.log(JSON.stringify({ ok: true, mode: "loop", sprintId: id, ran: 0, plann
   }
 });
 
+test("tide-sprint-supervisor fills tail slots with an overlapping successor sprint", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-overlap-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(dispatch, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const id = get("--id");
+const cap = Number(get("--capacity") || 18);
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+fs.mkdirSync(dir, { recursive: true });
+const packets = cap >= 18
+  ? [{ id: "pkt-001", status: "running" }, { id: "pkt-002", status: "running" }]
+  : Array.from({ length: cap }, (_, i) => ({ id: "pkt-" + String(i + 1).padStart(3, "0"), status: "queued" }));
+fs.writeFileSync(path.join(dir, id + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: id, status: "running", packets }));
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+setTimeout(() => process.exit(0), 12000);
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  const killRunners = () => {
+    for (const file of ["sprint-runners.json", "sprint-runner.json"]) {
+      try {
+        const data = JSON.parse(fs.readFileSync(path.join(dispatch, file), "utf8"));
+        const pids = Array.isArray(data?.runners) ? data.runners.map((r) => r.pid) : [data?.pid];
+        for (const pid of pids) {
+          if (pid && pidAlive(Number(pid))) { try { process.kill(Number(pid), "SIGTERM"); } catch { /* ignore */ } }
+        }
+      } catch { /* ignore */ }
+    }
+  };
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await waitFor(() => {
+      try { return fs.readFileSync(argsLog, "utf8").trim().split("\n").length >= 2; } catch { return false; }
+    }, 8000);
+    const calls = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const caps = calls.map((a) => Number(a[a.indexOf("--capacity") + 1]));
+    assert.equal(caps[0], 18);
+    assert.equal(caps[1], 16, "successor capacity must be the free tail slots (18 - 2 running)");
+    assert.notEqual(calls[0][calls[0].indexOf("--id") + 1], calls[1][calls[1].indexOf("--id") + 1]);
+    const hb = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.activeRunners?.length === 2 && cur.totalLoad === 18 && cur.freeSlots === 0 ? cur : null;
+      } catch { return null; }
+    }, 8000);
+    assert.equal(hb.activeRunners.length, 2);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(fs.readFileSync(argsLog, "utf8").trim().split("\n").length, 2, "no third runner once all 18 slots are accounted for");
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    killRunners();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("tide-sprint-supervisor schedules multiple pinned-mode workstreams in parallel", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-ws-"));
   const dispatch = path.join(root, "dispatch");
