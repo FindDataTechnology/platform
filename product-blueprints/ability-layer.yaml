@@ -2,11 +2,10 @@
 
 # 定位：把「能力」从散落在领域目录 / pack / 智能体提示词里的隐式约定，做成独立于智能体运行时的
 # 版本化对象 ability/1：发布即不可变、绑定与解析解耦、按通道/门禁/灰度安全升级、按版本观测健康与
-# 结果、按领域批量导入上线。本蓝图 v3 登记长期契约与 11 条故事；其中 7 条为已实现并已在线上验证的
-# 能力（links.changes 指向 ability-layer-evidence 场景证据；2026-12-29 用户批准后 7 条由 draft 置 ready，
-# 尚待 Tide 台账 gate 判词把看板结论推到 verified，不手改 verified），另有 4 条按 ability 拆分的
-# 多领域推广故事保持 draft，供 Tide Fast Sprint 以独立工作包并行补齐缺失技能、dry-run 验收到 ready
-# 并集成；线上 --apply 与 resolve 验收在集成后按领域执行，不手改 verified。
+# 结果、按领域批量导入上线。本蓝图 v5 登记长期契约与 11 条故事：7 条既有能力由 ability-layer-evidence
+# 验收，4 条按 ability 拆分的多领域推广故事由 Tide Fast Sprint 并行补齐缺失技能并经
+# ability-layer-rollout-evidence 验收；截至 2026-12-30 11 条均为 ready 且均由 receipt 判词 verified
+# （27/27 场景有声明），线上 /api/abilities 33 条、四条新增 ability resolve 200，不手改 verified。
 #
 # 与相邻蓝图的边界：
 # - `ability-training.yaml`：ability 层执行观测之后的训练数据导出、就绪门禁、训练包与训练闭环；
@@ -17,7 +16,7 @@
 #   健康与 outcome 观测、领域批量导入。不是第二套模型训练体系，也不是智能体运行时本身。
 
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-30
 
 vision: >-
@@ -274,7 +273,9 @@ user_stories:
     as_a: r-domain-owner
     i_want: 在 docs/vertical-packs/skills/securities-market-structure-read/SKILL.md 编写证券市场结构观察读取技能，并让 domains.json 的 info-source-dashboard 在导入器 dry-run 中达到 ready（missingSkills 为空）
     so_that: 信息源与数据看板能力补齐最后一项技能，投资研究领域可多上线一条能力并继续按 deterministic import 流程维护
-    status: draft
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
     roles: [r-domain-owner, r-platform-operator]
     domains: [facet]
     acceptance:
@@ -316,6 +317,9 @@ user_stories:
         then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/industry-chain-analysis.md 记录四个技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除这四个技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
 
 history:
+  - version: 5
+    date: 2026-12-30
+    note: "Tide Fast Sprint 收口：run-ability-layer-rollout-20261230-021737-1 的 pkt-004 产出 securities-market-structure-read 技能并通过人工 cherry-pick 1d51052bb0 集成（该轮其余 3 包与主线已有产物冲突未自动落地）；四条并行故事全部置 ready 并挂 links.changes=[ability-layer-rollout-evidence]。线上 --apply 后 education 3/3、gov-politics 2/2、investment-research 13/13，/api/abilities 总数 29→33；四条 ability 经 RBAC viewer agent 凭证 POST /api/abilities/resolve 均 200；不手改 verified"
   - version: 4
     date: 2026-12-30
     note: "Tide Fast Sprint 首轮 run-ability-layer-rollout-20261230-015425-1 集成落地 3/4 条故事（education.edu-catalog-watch、gov-politics.source-readiness-monitoring、investment-research.industry-chain-analysis），这 3 条置 ready 并挂 links.changes=[ability-layer-rollout-evidence]；investment-research.info-source-dashboard 因该包会话结束时工作树无改动标记 no_changes，保留 draft 单独重跑收口，不手改 verified"

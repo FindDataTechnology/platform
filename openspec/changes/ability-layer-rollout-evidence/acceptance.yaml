@@ -1,0 +1,67 @@
+# ability-layer 多领域并行推广 4 条故事（12 条 Given/When/Then 场景）的证据声明。
+# 判据为仓内可复跑的 node 命令：校验技能 front matter/正文边界、用导入器 dry-run 验证目标 ability ready、跑导入器单测；
+# 不写线上数据、不需要网络与生产凭据。线上 --apply 与 /api/abilities/resolve 记录见 docs/ability-layer.md §6。
+scenarios:
+  - story: us-ability-education-catalog-watch
+    scenario: acc-ability-education-catalog-watch-1
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-education-catalog-watch acc-1'
+    expect: "pass"
+  - story: us-ability-education-catalog-watch
+    scenario: acc-ability-education-catalog-watch-2
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-education-catalog-watch acc-2'
+    expect: "pass"
+  - story: us-ability-education-catalog-watch
+    scenario: acc-ability-education-catalog-watch-3
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-education-catalog-watch acc-3'
+    expect: "pass"
+
+  - story: us-ability-gov-source-readiness
+    scenario: acc-ability-gov-source-readiness-1
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-gov-source-readiness acc-1'
+    expect: "pass"
+  - story: us-ability-gov-source-readiness
+    scenario: acc-ability-gov-source-readiness-2
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-gov-source-readiness acc-2'
+    expect: "pass"
+  - story: us-ability-gov-source-readiness
+    scenario: acc-ability-gov-source-readiness-3
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-gov-source-readiness acc-3'
+    expect: "pass"
+
+  - story: us-ability-investment-info-source
+    scenario: acc-ability-investment-info-source-1
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-investment-info-source acc-1'
+    expect: "pass"
+  - story: us-ability-investment-info-source
+    scenario: acc-ability-investment-info-source-2
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-investment-info-source acc-2'
+    expect: "pass"
+  - story: us-ability-investment-info-source
+    scenario: acc-ability-investment-info-source-3
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-investment-info-source acc-3'
+    expect: "pass"
+
+  - story: us-ability-investment-industry-chain
+    scenario: acc-ability-investment-industry-chain-1
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-investment-industry-chain acc-1'
+    expect: "pass"
+  - story: us-ability-investment-industry-chain
+    scenario: acc-ability-investment-industry-chain-2
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-investment-industry-chain acc-2'
+    expect: "pass"
+  - story: us-ability-investment-industry-chain
+    scenario: acc-ability-investment-industry-chain-3
+    kind: command-succeeds
+    target: 'node scripts/check-ability-rollout-story.mjs us-ability-investment-industry-chain acc-3'
+    expect: "pass"

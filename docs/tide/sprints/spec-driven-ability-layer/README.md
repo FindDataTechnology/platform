@@ -156,3 +156,9 @@
   content-studio）上线；线上 `/api/abilities` 共 **29** 条，`resolve` 抽验新增 `video-production`、
   `store-business-checkup` 均 200。仅剩 5 个技能名在本机未找到（education 1、gov-politics 1、investment-research 2 条 blocked）。
 - 下一步：剩余 4 个 blocked ability 已按 ability 拆成 4 条具体故事（蓝图 v3），改走 **Tide Fast Sprint** 批量并行 workstream `ability-layer-rollout`（`mode=fast-sprint`、`maxItems=4`、`maxSlots=18`），每个包只新增独立技能目录与独立证据文档、以导入器 dry-run 验收到 ready；详见 `docs/tide/sprints/fast-sprint-ability-layer/README.md`。原 spec-driven `ability-layer` workstream 保留为地基基线与证据历史。
+
+## 2026-12-30 最终收口：Fast Sprint 4 条故事全部上线并 verified
+
+- 剩余 4 个 blocked ability 已由 Fast Sprint workstream `ability-layer-rollout` 两轮 run 推进：run 1（`run-ability-layer-rollout-20261230-015425-1`）3 包集成、pkt-004 `no_changes`；run 2（`run-ability-layer-rollout-20261230-021737-1`）4/4 集成，pkt-004 经 cherry-pick `1d51052bb0` 进入主线；两 workstream 均已 pause。最终 8 个新增技能目录在 `docs/vertical-packs/skills/`，4 份证据文档在 `docs/tide/sprints/fast-sprint-ability-layer/evidence/`。
+- 线上 `ability-domain-import.mjs --apply` 后 `/api/abilities` **29→33**，`edu-catalog-watch`、`source-readiness-monitoring`、`info-source-dashboard`、`industry-chain-analysis` 均 1.0.0；四条经 RBAC viewer agent 凭证 `POST /api/abilities/resolve` 全部 **200**，`education 3/3`、`gov-politics 2/2`、`investment-research 13/13`，0 blocked。
+- 蓝图升至 **v5**：4 条故事均 `ready` 并挂 `links.changes=[ability-layer-rollout-evidence]`；`scripts/check-ability-rollout-story.mjs` + `acceptance.yaml` 的 12 场景经 `tide-gate-record` 全 pass，旧 15 场景重跑全 pass；最终 board `kpis {total:11, verified:11, blocked:0, ready:0, draft:0, verifiedRatio:1}`（27/27 场景有声明），不手改 verified。详见 `docs/ability-layer.md` §6 与 `docs/tide/sprints/fast-sprint-ability-layer/README.md`。

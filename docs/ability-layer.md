@@ -240,19 +240,19 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 
 ### 多领域推广（2026-12-29 晚，其余领域）
 
-沿用 `domains.json` → 本地技能目录 → `ability-domain-import.mjs` dry-run → 线上 `--apply` → 线上 `/api/abilities` + `resolve` 验收；缺技能的能力如实 `blocked`，不生成占位 skill。
+沿用 `domains.json` → 本地技能目录 → `ability-domain-import.mjs` dry-run → 线上 `--apply` → 线上 `/api/abilities` + `resolve` 验收；缺技能的能力如实 `blocked`，不生成占位 skill。下表为 2026-12-30 并行 Fast Sprint 补齐 4 条后、已按同一流程重新 apply 并复核的最终状态。
 
 | 领域 | 声明 | ready / 上线 | blocked（缺技能） | 线上 resolve 抽验 |
 | --- | --- | --- | --- | --- |
 | `securities-trading` | 3 | 3（均 201，`paper-trading-conversation` / `paper-trading-strategy` / `paper-trading-market-inspection` 1.0.0） | 0 | `paper-trading-strategy@1.0.0` 200（digest `eec743f9…`，skill `paper-trading-strategy`） |
-| `education` | 3 | 2（`lesson-preparation`、`learning-coach` 1.0.0） | 1：`edu-catalog-watch` 缺 `edu-watch-sentinel` | `lesson-preparation@1.0.0` 200（digest `eab50a32…`，4 skills） |
-| `gov-politics` | 2 | 1（`policy-transmission-analysis` 1.0.0） | 1：`source-readiness-monitoring` 缺 `zx-source-readiness-gate`、`zx-timeseries-anomaly-card` | `policy-transmission-analysis@1.0.0` 200（digest `a867ce5c…`，4 skills） |
-| `investment-research` | 13 | 11（`macro-region-analysis`、`store-business-checkup`、`corporate-investment-advice`、`quant-strategy-and-rotation`、`event-and-expectation-tracking`、`report-breakdown`、`options-research`、`data-stewardship`、`artifact-building`、`sentiment-analysis`、`portfolio-risk-management`，均 1.0.0） | 2：`info-source-dashboard` 缺 `securities-market-structure-read`；`industry-chain-analysis` 缺 `securities-quote-whitelist-read`、`corporate-business-composition-read`、`corporate-financial-indicators-read`、`corporate-financial-statements-read` | `macro-region-analysis@1.0.0` 200（digest `d6d19b9d…`）；`store-business-checkup@1.0.0` 200（digest `5a1fb603…`，6 skills） |
+| `education` | 3 | 3（`lesson-preparation`、`learning-coach`、`edu-catalog-watch` 1.0.0） | 0 | `lesson-preparation@1.0.0` 200（4 skills）；`edu-catalog-watch@1.0.0` 200（digest `e707302a…`，`edu-watch-sentinel`） |
+| `gov-politics` | 2 | 2（`policy-transmission-analysis`、`source-readiness-monitoring` 1.0.0） | 0 | `policy-transmission-analysis@1.0.0` 200（4 skills）；`source-readiness-monitoring@1.0.0` 200（digest `60d93904…`，2 skills） |
+| `investment-research` | 13 | 13（既有 11 条 + `info-source-dashboard`、`industry-chain-analysis`，均 1.0.0） | 0 | 既有抽验 200；`info-source-dashboard@1.0.0` 200（digest `8baf5b20…`）；`industry-chain-analysis@1.0.0` 200（digest `1068e059…`） |
 | `video-creation` | 3 | 3（`video-production`、`local-content-publishing`、`marketing-collateral` 1.0.0 均 201） | 0 | `video-production@1.0.0` 200（digest `d470f95712d2…`，skill `fd-vaas-video-studio`） |
 
 - 技能来源：`$HOME/finddata/docs/wire-presets/skills`、`$HOME/finddata/docs/education-presets/skills`、`$HOME/finddata/docs/vaas-presets/skills`、`$HOME/finddata/docs/micro-presets/skills`、`$HOME/finddata/DAAS/.claude/skills`、`$HOME/finddata/fleet-packs/marketing/content-studio/skills`（以及 `fleet-packs` 各 pack 的 `skills/` 目录）。
-- 线上实证（`https://facet.finddatatech.cloud`，`x-facet-token` + `x-facet-user`）：`GET /api/abilities` 共 **29** 条，按 domain 分布 `investment-research 11 / serious-text 8 / video-creation 3 / securities-trading 3 / education 2 / erp 1 / gov-politics 1`；以人类 owner 签发的 `viewer + teamId=finddata` agent 身份调用 `POST /api/abilities/resolve` 抽验 `lesson-preparation`、`policy-transmission-analysis`、`macro-region-analysis`、`video-production`、`store-business-checkup` 均 **200** 并返回对应 ability 版本/digest/skills。
-- 仍缺技能（全盘本地未找到，保持 blocked）：`edu-watch-sentinel`（education 1 条）、`zx-source-readiness-gate` / `zx-timeseries-anomaly-card`（gov-politics 1 条）、`securities-market-structure-read` / `securities-quote-whitelist-read` / `corporate-business-composition-read` / `corporate-financial-indicators-read` / `corporate-financial-statements-read`（investment-research 2 条）。
+- 线上实证（`https://facet.finddatatech.cloud`，`x-facet-token` + `x-facet-user`）：2026-12-29 晚初次推广时 `GET /api/abilities` 共 **29** 条；2026-12-30 并行补齐 4 条并重新 `--apply` 后为 **33** 条，按 domain 分布 `investment-research 13 / serious-text 8 / video-creation 3 / securities-trading 3 / education 3 / erp 1 / gov-politics 2`；以人类 owner 签发的 `viewer + teamId=finddata` agent 身份调用 `POST /api/abilities/resolve` 抽验 `lesson-preparation`、`policy-transmission-analysis`、`macro-region-analysis`、`video-production`、`store-business-checkup` 及新增的四条（`edu-catalog-watch`、`source-readiness-monitoring`、`info-source-dashboard`、`industry-chain-analysis`）均 **200** 并返回对应 ability 版本/digest/skills。
+- 仍缺技能：截至 2026-12-30 并行 Fast Sprint 补齐 4 条后为 **0**（原缺的 5 个技能名已全部在 `docs/vertical-packs/skills/` 新增目录中提供，见下节）；若后续换机器/换技能根目录重跑，仍按导入器如实报告缺失，不生成占位 skill。
 
 ### 并行 Tide 模式：Fast Sprint 多领域推广（2026-12-30）
 
@@ -263,6 +263,19 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 - **Workstream**：新建 `ability-layer-rollout`（mode `fast-sprint`，strategy `batch`，scope `{blueprint: "ability-layer"}` 不设 domain，`maxItems=4`，`maxSlots=18`）；原 `ability-layer`（spec-driven，paused）保留为地基基线与证据历史，不在其上混跑。
 - **并行边界**：4 个工作包只写各自的 `docs/vertical-packs/skills/<skill>/SKILL.md` 和 `docs/tide/sprints/fast-sprint-ability-layer/evidence/<ability>.md`，不改 `domains.json`、`objects/skills-catalog.json`、共享文档或其它技能目录；线上 `--apply` / `resolve` 验收在集成后统一按 §6 执行。
 - 详细模式选择、故事→技能映射、dry-run 验收命令与集成后流程见 `docs/tide/sprints/fast-sprint-ability-layer/README.md`。
+
+### Fast Sprint 落地结果（2026-12-30 凌晨）
+
+- **Tide 并行 run**：
+  - `run-ability-layer-rollout-20261230-015425-1`：4 个工作包并行启动，pkt-001/002/003 集成并 landed 到 `gitee/main`（commit `d176b34770` / `21c2791cb2` 系列），pkt-004（info-source）会话结束时工作树无改动被标记 `no_changes`，run 最终 `partially_integrated`（3 integrated / 1 no_changes）。
+  - `run-ability-layer-rollout-20261230-021737-1`：因 workstream 当时仍 active，supervisor 自动启动第二轮重扫 4 条 draft 故事并 4/4 integrated；pkt-004 产出 `securities-market-structure-read/SKILL.md`、`evidence/info-source-dashboard.md`、`pkt-004-change-summary/instance.json`；land 阶段因主线已前进到 `00e7abd078` 且前 3 包重复生成导致 add/add 冲突，人工 cherry-pick pkt-004 commit `59179acd8b` 得到本地 commit `1d51052bb0` 进入主线。随后将 `ability-layer-rollout` 与临时创建的 `ability-layer-rollout-info` 两个 workstream 均 pause，避免再次自动触发。
+- **dry-run 与线上 apply**：4 条故事 dry-run 均 ready（全量技能目录拼接下 `education 3/3`、`gov-politics 2/2`、`investment-research 13/13`，`missingSkills=[]`，0 blocked；报告 `/tmp/apply-education-dry-all.json`、`/tmp/apply-gov-politics-dry-all.json`、`/tmp/apply-investment-research-dry-all.json`）。线上 `ability-domain-import.mjs --apply`（`https://facet.finddatatech.cloud`，`x-facet-token` + `x-facet-user`）后 `/api/abilities` 由 29 增至 **33**，新增 4 条均 `1.0.0`：
+  - `edu-catalog-watch`（digest `e707302a110815285f6bc5d0d44436e4951891edcce56ccbde85832b2e7e3f3b`，技能 `edu-watch-sentinel`）
+  - `source-readiness-monitoring`（digest `60d9390416bc11b78760f759516a9f0974903bbb1fd81f44640acef960c42007`，技能 `zx-source-readiness-gate`、`zx-timeseries-anomaly-card`）
+  - `info-source-dashboard`（digest `8baf5b203516a4ad9696372c1e9d7947fdc6a766381af39849f57363ed4762b5`，技能 `securities-market-structure-read`）
+  - `industry-chain-analysis`（digest `1068e05983806d2ea5b0bbcbf634d9e1ea42f5664c0ea74d5dbef378c6852ef8`，技能 `securities-quote-whitelist-read`、`corporate-business-composition-read`、`corporate-financial-indicators-read`、`corporate-financial-statements-read`）
+- **线上 resolve 验收**：用人类 owner 经 `POST /api/rbac/identity/sign` 重新签发 `viewer + teamId=finddata` agent 凭证，对 4 条新增 ability 调用 `POST /api/abilities/resolve`（body `{"bindings":[{"id":"<ability>","range":"1.0.0"}]}`；该接口不接受 `ref` 字段）全部 **200**；不带认证仍 401 `RBAC_IDENTITY_INVALID/RBAC_IDENTITY_REQUIRED`。
+- **看板与验收证据**：新增 `scripts/check-ability-rollout-story.mjs`（4 条故事 × 3 场景：技能 front matter/无占位符/关键词与不编造边界、领域切片导入器 dry-run ready、证据文档存在 + 导入器单测）与 `openspec/changes/ability-layer-rollout-evidence/acceptance.yaml`；`node scripts/tide-gate-record.mjs --change ability-layer-rollout-evidence` 为 **12/12 pass**。因为蓝图 `updated` 推进到 2026-12-30 使前一天 receipt 场景证据变旧，又重跑 `node scripts/tide-gate-record.mjs --change ability-layer-evidence`（**15/15 pass**）。最终 `node scripts/tide-blueprint.mjs list --product ability-layer --json`（`gateSource: ledger+receipts`）得到 `kpis {total:11, verified:11, blocked:0, ready:0, draft:0, verifiedRatio:1}`，27/27 场景均已声明；蓝图升至 **v5**（`us-ability-investment-info-source` 由 draft 置 ready 并挂 `links.changes=[ability-layer-rollout-evidence]`，4 条故事全部由 receipt 判词转 verified，不手改 verified）。
 
 ## 7. 本地离线 ACP 闭环验证
 
