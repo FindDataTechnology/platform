@@ -185,7 +185,14 @@ Maestro YAML 只负责在正确的交互时刻拍照：
   `code-input` 都停在 1 位）。5 条含配对码的 flow（pairing / capture / charts /
   zhiyu / zhiyu-attachment）在 iOS 上改为每个命令输入 1 位
   （`PAIRING_CODE.slice(i, i+1)`），让受控 `TextInput` 在两次按键之间完成状态
-  提交；Android 保持单次 `inputText` 不变。
+  提交；Android 保持单次 `inputText` 不变。该修复在 run `52412703550` 上验证
+  成功：iOS `code-input` 完整落在 `958737`，服务端也在 4 秒内写入了绑定。
+- Intel runner 的等待窗口：arm64 `macos-latest` 队列在 2026-12-28/29 连续两次
+  15 分钟后取消（无 runner 分配），按 workflow 注释切回 `macos-26-intel` 后能
+  立即拿到 runner，但模拟器/系统整体慢（每个动作 10–30s，配对绑定后路由切换
+  约 2 分钟）。run `52412703550` 的 pairing 失败已不是输入问题，而是 30s 的
+  post-bind `extendedWaitUntil` 过短；因此全部 8 条 flow 的显式等待统一提升到
+  ≥180s（失败时最多多等一会儿，不影响成功路径），job timeout 240 分钟。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
   ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
   附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有

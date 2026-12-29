@@ -15,7 +15,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'composer-input'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: chat-01-work-home
     label: Work chat surface shows the composer and mode controls
@@ -36,14 +36,14 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'composer-input'
-    timeout: 30000
+    timeout: 180000
 # The dead-LLM instance must surface a visible error while keeping the
 # composer usable. Both inline TurnView error blocks and the Work transient
 # error banner carry testID `chat-error`, so either rendering satisfies this.
 - extendedWaitUntil:
     visible:
       id: 'chat-error'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: chat-02-dead-llm-error
     label: Server error is shown inline and the composer stays usable

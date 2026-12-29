@@ -25,13 +25,13 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'mode-work'
-    timeout: 90000
+    timeout: 180000
 - tapOn:
     id: 'mode-work'
 - extendedWaitUntil:
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
-    timeout: 90000
+    timeout: 180000
 # iOS E2E builds prefill the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
 # because Maestro's iOS inputText dropped a long URL tail (pairing.yaml):
 # on iOS this lane uses the prefilled origin; only Android types it.
@@ -73,13 +73,12 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*对话|.*Chat'
-    timeout: 30000
-
+    timeout: 180000
 # ── entry: only rendered when /api/voice/status says the lane is available ──
 - extendedWaitUntil:
     visible:
       id: 'capture-entry'
-    timeout: 30000
+    timeout: 180000
 # Evidence checkpoints: every key interaction leaves a named still under the
 # Maestro artifact bundle (takeScreenshot/) so CI runs are reviewable raw
 # material for the verification/blueprint evidence layer. Names are stable
@@ -105,7 +104,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'capture-timer'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: 02-recording
     label: Recording is active with the capture timer
@@ -116,7 +115,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*付款周期改为三十天.*'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: 03-paused-live-caption
     label: Paused take shows the live transcript caption
@@ -127,7 +126,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'capture-timer'
-    timeout: 10000
+    timeout: 180000
 - takeScreenshot:
     path: 04-resumed
     label: Recording resumed
@@ -136,7 +135,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*合同付款周期评审.*'
-    timeout: 45000
+    timeout: 180000
 - takeScreenshot:
     path: 05-ai-minutes
     label: AI minutes title is shown after stop
@@ -144,8 +143,7 @@ appId: com.finddata.platform
     element:
       id: 'capture-open-picker'
     direction: DOWN
-    timeout: 45000
-
+    timeout: 180000
 # ── create a topic from the prefilled minutes title and send ────────────────
 - tapOn:
     id: 'capture-open-picker'
@@ -153,20 +151,20 @@ appId: com.finddata.platform
     element:
       id: 'capture-new-topic-create'
     direction: DOWN
-    timeout: 15000
+    timeout: 180000
 - tapOn:
     id: 'capture-new-topic-create'
 - scrollUntilVisible:
     element:
       id: 'capture-send-topic'
     direction: DOWN
-    timeout: 20000
+    timeout: 180000
 - extendedWaitUntil:
     # Not the "Send to topic" picker heading: the send button names the
     # selected topic only after createAndSelectTopic finished.
     visible:
       text: '送入.*合同付款周期评审.*|Send to.*合同付款周期评审.*'
-    timeout: 20000
+    timeout: 180000
 - takeScreenshot:
     path: 06-topic-selected
     label: New topic created and selected for delivery
@@ -176,17 +174,17 @@ appId: com.finddata.platform
     element:
       id: 'capture-open-topic'
     direction: DOWN
-    timeout: 30000
+    timeout: 180000
 - tapOn:
     id: 'capture-open-topic'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-stream'
-    timeout: 30000
+    timeout: 180000
 - extendedWaitUntil:
     visible:
       text: '.*合同付款周期评审.*'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: 07-topic-room
     label: Delivered topic opened in the Zhiyu room

@@ -31,7 +31,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'mode-work'
-    timeout: 90000
+    timeout: 180000
 - tapOn:
     id: 'mode-work'
 # A release cold start on the software-rendered CI emulator can take far longer
@@ -39,7 +39,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
-    timeout: 90000
+    timeout: 180000
 - runFlow:
     when:
       platform: Android
@@ -86,15 +86,14 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*智语.*|.*Zhiyu.*'
-    timeout: 30000
-
+    timeout: 180000
 # ── 1 进房 ────────────────────────────────────────────────────────────────
 - tapOn:
     text: '.*智语.*|.*Zhiyu.*'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-list'
-    timeout: 30000
+    timeout: 180000
 - assertVisible: '.*真机走查房.*'
 - takeScreenshot:
     path: zhiyu-01-room-list
@@ -103,8 +102,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'app-zy-stream'
-    timeout: 30000
-
+    timeout: 180000
 # ── 2 看流：尾部起播 ──────────────────────────────────────────────────────
 # The app opens a room with `tailCount: 30` over a seeded 61-row room
 # (system + 第1…第60), so the tail window is 第31…第60. Both assertions matter:
@@ -113,7 +111,7 @@ appId: com.finddata.platform
 # failure this item names.
 - extendedWaitUntil:
     visible: '第 60 条消息'
-    timeout: 20000
+    timeout: 180000
 - assertNotVisible: '第 1 条消息'
 - takeScreenshot:
     path: zhiyu-02-room-tail
@@ -127,7 +125,7 @@ appId: com.finddata.platform
     element:
       id: 'app-zy-load-earlier'
     direction: UP
-    timeout: 20000
+    timeout: 180000
 - tapOn:
     id: 'app-zy-load-earlier'
 # pageSize is 20, so "load earlier" asks for before=32&limit=20 → 第11…第30. The
@@ -138,7 +136,7 @@ appId: com.finddata.platform
     element:
       text: '第 30 条消息'
     direction: UP
-    timeout: 20000
+    timeout: 180000
 - takeScreenshot:
     path: zhiyu-03-load-earlier
     label: Loading earlier prepends the adjacent older message window

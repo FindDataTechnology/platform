@@ -17,7 +17,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'mode-work'
-    timeout: 90000
+    timeout: 180000
 - takeScreenshot:
     path: pairing-01-chat-home
     label: Unpaired cold start lands on the local Chat surface
@@ -28,7 +28,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
-    timeout: 90000
+    timeout: 180000
 # The iOS E2E build prefills the instance origin (EXPO_PUBLIC_E2E_PAIRING_SERVER)
 # so this lane no longer types a long URL into the simulator TextInput:
 # Maestro's iOS inputText dropped the URL tail on run 51932475847 ("h" only),
@@ -84,7 +84,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*对话|.*Chat'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: pairing-03-paired-work
     label: Paired device lands on the Work surface after binding

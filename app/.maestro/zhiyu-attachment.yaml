@@ -36,13 +36,13 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'mode-work'
-    timeout: 90000
+    timeout: 180000
 - tapOn:
     id: 'mode-work'
 - extendedWaitUntil:
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
-    timeout: 90000
+    timeout: 180000
 - runFlow:
     when:
       platform: Android
@@ -87,21 +87,19 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*智语.*|.*Zhiyu.*'
-    timeout: 30000
-
+    timeout: 180000
 # ── into the room ─────────────────────────────────────────────────────────
 - tapOn:
     text: '.*智语.*|.*Zhiyu.*'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-list'
-    timeout: 30000
+    timeout: 180000
 - tapOn: '.*真机走查房.*'
 - extendedWaitUntil:
     visible:
       id: 'app-zy-stream'
-    timeout: 30000
-
+    timeout: 180000
 # ── attach ────────────────────────────────────────────────────────────────
 # The attach control must be present — its absence is the failure mode where
 # the feature compiles but never reaches the screen.
@@ -118,7 +116,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'app-zy-attachment-ready'
-    timeout: 60000
+    timeout: 180000
 - takeScreenshot:
     path: attachment-01-file-ready
     label: Attachment upload reaches the readable ready state
@@ -141,7 +139,7 @@ appId: com.finddata.platform
 # drawn.
 - extendedWaitUntil:
     visible: '.*maestro attachment check.*'
-    timeout: 30000
+    timeout: 180000
 - takeScreenshot:
     path: attachment-02-sent-with-file
     label: Sent message with the attachment appears in the room stream

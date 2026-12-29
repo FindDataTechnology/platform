@@ -23,13 +23,13 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'mode-work'
-    timeout: 90000
+    timeout: 180000
 - tapOn:
     id: 'mode-work'
 - extendedWaitUntil:
     visible:
       text: '连接你的壹座|Connect to your Yizuo'
-    timeout: 90000
+    timeout: 180000
 - runFlow:
     when:
       platform: Android
@@ -74,8 +74,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       text: '.*对话|.*Chat'
-    timeout: 30000
-
+    timeout: 180000
 # Four series, routed by the prompt's wording (the stub reads the last user
 # turn). Each turn: chart-ok must appear AND chart-fallback must not.
 - tapOn:
@@ -91,7 +90,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'chart-ok'
-    timeout: 90000
+    timeout: 180000
 - assertNotVisible:
     id: 'chart-fallback'
 - takeScreenshot:
@@ -111,7 +110,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'chart-ok'
-    timeout: 90000
+    timeout: 180000
 - assertNotVisible:
     id: 'chart-fallback'
 - takeScreenshot:
@@ -131,7 +130,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'chart-ok'
-    timeout: 90000
+    timeout: 180000
 - assertNotVisible:
     id: 'chart-fallback'
 - takeScreenshot:
@@ -151,7 +150,7 @@ appId: com.finddata.platform
 - extendedWaitUntil:
     visible:
       id: 'chart-ok'
-    timeout: 90000
+    timeout: 180000
 - assertNotVisible:
     id: 'chart-fallback'
 - takeScreenshot:
