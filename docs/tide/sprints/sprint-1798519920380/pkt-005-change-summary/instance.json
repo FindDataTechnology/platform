@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change tide-proposer-sweep：把 launcher 提案块从「每 2h 无条件 --force-redo 一个没有目录的 change」换成可复算的隔拍判决（gate 纯函数 + round 入口 + launcher 单行接线），6 个 Scenario 逐条对拍通过，本机单测/openspec strict/lint/syntax 与真台账 gate 判决全绿；远端 CI 判官与 MODE=tide 下 launcher 下一拍日志为合入 main 后的观察项（如实记录，未伪称已观察）。",
+    "changes": [
+      {
+        "area": "openspec/changes/tide-proposer-sweep/（tasks.md、tasks.yaml、notes/20261229-review-verify.md 等）",
+        "description": "把未合入分支 96a49b99ce 的 change 载体恢复到当前基线（proposal/design/delta spec/tasks/notes）；按 2.1 逐条对拍 6 个 Scenario 并补 2026-12-29 复核取证，tasks.md 5/5 任务已勾；tasks.yaml 的 launcher 接线与真台账判决注记按当前基线与实测更新。"
+      },
+      {
+        "area": "scripts/tide-proposer-gate.mjs + scripts/test-proposer-gate.mjs",
+        "description": "隔拍判决纯函数 proposerRoundDecision 与只读台账 CLI（输出 <run|skip> <mode|reason>：run round / run script / skip no_gaps 等）+ TIDE_PROPOSER_FORCE=1 环境逃生口；22 例单测含载体缺失、退场轴负例、复跑逐字一致与 round.sh 三分支。"
+      },
+      {
+        "area": "scripts/tide-proposer-round.sh",
+        "description": "闸 → 回合 → 点火入口：skip* 只打印 gate 日志不派发；run round 调 tide-run-backlog --changes tide-proposer-sweep --role proposer（不再 force-redo 占位卡）；run script 走 tide-proposer-sweep.mjs + drive --first-dispatch；TIDE_PROPOSER_BATCH 默认 2 对齐 WIP 闸。"
+      },
+      {
+        "area": "scripts/tide-launch.sh",
+        "description": "提案块收敛为一行 maint_run proposer \"bash \\\"$CODE_ROOT/scripts/tide-proposer-round.sh\\\" \\\"$REPO\\\"\" 7200（按当前基线 $CODE_ROOT 运行时代码根口径接线），移除无条件调用 --force-redo bl-tide-proposer-sweep 的旧命令行。"
+      },
+      {
+        "area": "scripts/tide-proposer-sweep.mjs",
+        "description": "既有 sweep 模块随 change 复用（gaps 稳定顺序切片、默认 batch=2、退场轴只观测），本轮未改，61 例单测复跑通过。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/test-proposer-gate.mjs",
+        "result": "tests 22 / pass 22 / fail 0（duration_ms 2344.54；含 round.sh 三分支与复跑逐字一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-proposer-sweep.mjs",
+        "result": "tests 61 / pass 61 / fail 0（duration_ms 1089.96）",
+        "status": "passed"
+      },
+      {
+        "command": "bash -n scripts/tide-launch.sh && bash -n scripts/tide-proposer-round.sh; grep -c 'maint_run proposer' scripts/tide-launch.sh",
+        "result": "bash -n rc=0；grep 计数 = 1；旧 --force-redo bl-tide-proposer-sweep 命令行无匹配",
+        "status": "passed"
+      },
+      {
+        "command": "npx openspec validate tide-proposer-sweep --strict",
+        "result": "Change 'tide-proposer-sweep' is valid（rc=0；tasks.md 5/5 已勾、0 未勾；旧 3 条 Scenario 逐块 IDENTICAL）",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/test-proposer-gate.mjs scripts/tide-proposer-gate.mjs",
+        "result": "Checked 2 files in 383ms. No fixes applied.（rc=0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-no-workspace-absolute.mjs && node scripts/check-syntax.mjs && git diff --check",
+        "result": "check-no-workspace-absolute: OK — 0 new finding(s) (baseline 306)；check-syntax rc=0；git diff --check rc=0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-proposer-gate.mjs --repo . --change tide-proposer-sweep --json（PG 活台账）",
+        "result": "run:true, reason:\"gaps\", mode:\"round\", eventId:64979, axis:{gaps:2, depthGaps:0, storyGaps:0, evidenceGaps:0}, events:20（rc=0）",
+        "status": "passed"
+      },
+      {
+        "command": "TIDE_LEDGER_BACKEND=sqlite node scripts/tide-proposer-gate.mjs --repo . --change tide-proposer-sweep --db $HOME/.facet/tide.db --json",
+        "result": "run:false, reason:\"no_gaps\", mode:null, eventId:23507, axis:{gaps:0, depthGaps:11, storyGaps:10, evidenceGaps:17}, events:20（rc=0）",
+        "status": "passed"
+      },
+      {
+        "command": "TIDE_PROPOSER_FORCE=1 node scripts/tide-proposer-gate.mjs --repo . --change tide-proposer-sweep --json",
+        "result": "run:true, reason:\"forced\", mode:\"round\", eventId:null（rc=0）",
+        "status": "passed"
+      },
+      {
+        "command": "合入 main 后：远端 CI 判官绿 + MODE=tide 且 TIDE_PROPOSER_ENABLED=1 的 launcher 下一拍 [proposer-round] gate: 日志",
+        "result": "本 lane 禁 push/merge，运行中 launcher（release 4cd5c567，MODE=sprint）仍是未合入旧码，/tmp/tide-maint.log 无 [proposer-round] gate: 行；需 land 后观察",
+        "status": "pending"
+      }
+    ],
+    "risks": [
+      "远端 CI 判官与真机 launcher 下一拍日志未在 lane 内观察：需合入 main 后确认 CI 绿，并在 MODE=tide 下看到 [proposer-round] gate: 判决行且不再起旧 bl-tide-proposer-sweep 波次。",
+      "PG 活台账最新事件 gaps=2（gamma/delta），闸按现行判决给出 run round；真机下一拍若跑 round 会走 tide-run-backlog 提案岗，受 launcher 2h 节流与 TIDE_PROPOSER_CAP 约束。",
+      "本轮把未合入分支 96a49b99ce 的 change 载体与脚本恢复到当前基线并对 launcher 提案块做单行接线；若并行集成方也改 scripts/tide-launch.sh 需注意冲突。"
+    ],
+    "followUps": [
+      "集成落 main 后观察 CI 判官绿，并在 MODE=tide 且 TIDE_PROPOSER_ENABLED=1 的 launcher 下一拍确认 /tmp/tide-maint.log 出现 [proposer-round] gate: 判决行。",
+      "change 任务已 5/5 勾满；归档由 archive-sweep / 收尾流程在可合后执行，不改历史归档。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/tasks.yaml"
+    },
+    {
+      "id": "review-verify-note",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/notes/20261229-review-verify.md"
+    },
+    {
+      "id": "delta-spec",
+      "path": "../../../../../openspec/changes/tide-proposer-sweep/specs/tide-proposer-proactivity/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/tide-proposer-proactivity/spec.md"
+    },
+    {
+      "id": "proposer-gate",
+      "path": "../../../../../scripts/tide-proposer-gate.mjs"
+    },
+    {
+      "id": "proposer-gate-test",
+      "path": "../../../../../scripts/test-proposer-gate.mjs"
+    },
+    {
+      "id": "proposer-round",
+      "path": "../../../../../scripts/tide-proposer-round.sh"
+    },
+    {
+      "id": "launcher",
+      "path": "../../../../../scripts/tide-launch.sh"
+    },
+    {
+      "id": "proposer-sweep",
+      "path": "../../../../../scripts/tide-proposer-sweep.mjs"
+    },
+    {
+      "id": "architecture-impact",
+      "path": "../pkt-005-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 完成 change tide-proposer-sweep：恢复未合入分支的 change 载体与 gate/round 脚本并把 launcher 提案块接线为 round.sh 单行调用；复核 6 个 Scenario 对拍与 2.1 审核，复跑 22/22、61/61 单测、openspec strict、biome、syntax/abs/diff 检查与 PG/SQLite/force 真台账 gate 判决；补全 change-summary 与 architecture-impact 对象实例并置 status=review，CI 判官与 MODE=tide launcher 下一拍日志登记为 post-land 观察项。"
+    }
+  ]
+}
