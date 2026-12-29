@@ -1,0 +1,170 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-021-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-zhiyu-voice-meeting（语音/会议场景里分身旁听并接话）补齐 story-evidence 载体：新增 change serious-social-voice-meeting-evidence（acceptance.yaml 以 command-succeeds 绑定 acc-zhiyu-voice-1 到 scripts/test-serious-social-stories.mjs 探针 + 规格增量），新增真跑集成测试 scripts/test-zhiyu-voice-meeting.mjs（registerZhiyuRoutes + meeting-agent-routes + 假词元语音通道的 loopback HTTP：场主会中点名分身 → 分身回应回写会话文字记录 → to-say 取到 → speak 合成语音），蓝图登记 links.changes（version 11→12，status 保持 draft）；探针、测试与声明校验全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-social-voice-meeting-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 lane: fix + stories: [us-zhiyu-voice-meeting] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 绑定 acc-zhiyu-voice-1 到可复跑探针 scripts/test-serious-social-stories.mjs --story us-zhiyu-voice-meeting --scenario acc-zhiyu-voice-1（expect: pass）；tasks.md 记录载体任务与真实验证输出。"
+      },
+      {
+        "area": "openspec/changes/serious-social-voice-meeting-evidence/specs/serious-social-voice-meeting-evidence/spec.md",
+        "description": "新增规格增量，锁住三条要求：会中场主点名分身时被点名分身在同一场回应并以 kind=agent + replyToSeq 回写会话文字记录、点名优先于广播且只唤醒被点名席位、to-say 按光标取到回应；被点名分身的回应经 speak 用目录三层音色（部署默认 tencent-tts:101001）合成 WAV 即「在会中开口」；场景判据以真实实现符号锚定 + 真跑 scripts/test-zhiyu-voice-meeting.mjs 的可复跑探针为证据，并与蓝图 links.changes 双侧登记。"
+      },
+      {
+        "area": "scripts/test-zhiyu-voice-meeting.mjs（新增）",
+        "description": "新增真跑集成测试（1 条：acc-zhiyu-voice-1）：registerZhiyuRoutes（含会议 agent 路由与 room-router）+ 假词元语音通道（仅替换上游 STT/TTS，127.0.0.1 loopback）的 loopback HTTP。建房间并让两个分身席位（我的分身 / 旁观分身，facade onBehalfOf=场主）入座 → 开会议且场主 join → POST /api/zhiyu/meetings/:id/utterance 音频经 STT 转写「@我的分身 这个方案你怎么看？」以 per_stream 证据落进房间 → 房间路由只唤醒被点名的分身（callAgent 1 次，提示词含场主原话，旁观分身不被调用）→ 回应以 kind=agent、replyToSeq=原话 seq、senderMemberId=我的分身席位 id、mode=direct 写进 GET /api/zhiyu/rooms/:id/messages 文字记录 → GET /api/zhiyu/meetings/:id/to-say 返回该回应且 ?after=cursor 幂等为空 → POST /api/zhiyu/meetings/:id/speak 以 tencent-tts:101001 合成 WAV（字节等于假 TTS 输出、TTS input=回应文本）。"
+      },
+      {
+        "area": "scripts/test-serious-social-stories.mjs（扩 1 个场景探针）",
+        "description": "新增 us-zhiyu-voice-meeting.acc-zhiyu-voice-1 判据：锚定 gateway/zhiyu/meeting-agent-routes.js（utterance / to-say / speak 三路由）、gateway/zhiyu/meeting-agent.js（deliverEvidenceMessage + humanMessageHook）、gateway/zhiyu/room-router.js（matchMentions/resolveMentions、点名优先 mentioned.length ? mentioned : …、kind: \"agent\" 与 replyToSeq）、gateway/zhiyu/index.js（registerMeetingAgentRoutes 接 humanMessageHook），并真跑 node --test scripts/test-zhiyu-voice-meeting.mjs；任一断言不成立具名 fail 非零退出。"
+      },
+      {
+        "area": "product-blueprints/serious-social.yaml",
+        "description": "为 us-zhiyu-voice-meeting 登记 links.changes: [serious-social-voice-meeting-evidence]，蓝图 version 11→12、updated 2026-12-29，追加 history v12 说明本次只补证据载体；故事正文、acceptance 文本与 status: draft 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "gateway/zhiyu/*（核验，无改动）",
+        "description": "确认既有会议/语音/房间路由链路已满足场景：meeting-agent-routes.js 的 utterance→deliverEvidenceMessage→humanMessageHook、to-say 只吐 kind=agent 行、speak 走 agentVoiceFor 目录三层音色；meeting-agent.js 的 deliverEvidenceMessage 写带 capture.meetingId/meta.meetingId 的人类行并 await humanMessageHook；room-router.js 的 onHumanMessage 点名优先并 runTurn 写 kind=agent + replyToSeq 行；index.js 把 humanMessageHook 接进 registerMeetingAgentRoutes；voice-router.js 的 matchMentions 词法。本次不重实现运行时行为。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-social-stories.mjs --story us-zhiyu-voice-meeting --scenario acc-zhiyu-voice-1",
+        "result": "pass us-zhiyu-voice-meeting.acc-zhiyu-voice-1: 真跑：会中场主点名分身 → 分身回应回写会话文字记录 → to-say 取到 → speak 合成语音（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-voice-meeting.mjs",
+        "result": "tests 1 / pass 1 / fail 0 / cancelled 0 / skipped 0（✔ acc-zhiyu-voice-1: 会中场主点名分身 → 分身回应回写会话文字记录，to-say 取到并以目录音色合成语音，11414.7ms；duration_ms 19668.0；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-social-voice-meeting-evidence",
+        "result": "serious-social-voice-meeting-evidence: 1 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml",
+        "result": "product-blueprints/serious-social.yaml: OK — 7 story(ies), version 12；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-social-voice-meeting-evidence --strict",
+        "result": "Change 'serious-social-voice-meeting-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { loadBlueprintStories, loadInFlightPlans, claimedStoriesFromPlans, runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"；核对 us-zhiyu-voice-meeting.links 与认领该故事的 plan'",
+        "result": "{\"links\":{\"changes\":[\"serious-social-voice-meeting-evidence\"]},\"status\":\"draft\",\"claimed\":true,\"plan\":{\"changeId\":\"serious-social-voice-meeting-evidence\",\"files\":[],\"stories\":[\"us-zhiyu-voice-meeting\"]},\"gapStillOpen\":false}",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-meeting-agent-routes.mjs",
+        "result": "tests 11 / pass 11 / fail 0（既有会议 agent 契约回归通过；exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/lint-changed.mjs",
+        "result": "Checked 2 files；本包 2 个 JS 改动文件无告警（仅基线既有 server/acp-local-harnesses.js 1 条 warning），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍 11 处违反（全部为基线既有的其他 change/story 关系问题，exit 1）；输出中不含 serious-social-voice-meeting-evidence / us-zhiyu-voice-meeting 任何条目，本 change 双侧登记与声明校验通过",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "story-evidence change serious-social-voice-meeting-evidence 停留在 openspec/changes/ 活跃区，归档/合并 specs 由 Tide land 流程处理；归档前 spec delta 尚未合并进 openspec/specs/。",
+      "蓝图 us-zhiyu-voice-meeting 的 status 仍是 draft（非 ready），verified 由 Tide gate/verdict 依据 acceptance.yaml 场景证据判定；本包未手改 status。",
+      "check-product-blueprint changes --strict 的 11 处违反为基线既有（其他 change/story 关系），与本次改动无关。",
+      "工作树初始未带 node_modules，验证通过指向本机共享依赖目录的仅本地、被 .gitignore 忽略的 node_modules 符号链接运行；该链接不入库、不属于本变更内容。测试真跑依赖本机 PostgreSQL zhiyu_test（测试运行时按文件派生 schema 并在进程退出清理）。",
+      "测试中的假词元语音通道只替换上游 STT/TTS（127.0.0.1 loopback），不替换网关路由/store/room-router/meeting-agent-routes；真实上游语音密钥与外网不在本包验证范围。",
+      "工作树初始存在无关的运行态修改 .facet-acp-sessions.json，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 serious-social-voice-meeting-evidence 时，把 specs/serious-social-voice-meeting-evidence/spec.md 合并到 openspec/specs/serious-social-voice-meeting-evidence/spec.md。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 acc-zhiyu-voice-1 场景证据判定 us-zhiyu-voice-meeting 的状态；draft→ready 的 adoption 由人/蓝图流程决定。",
+      "serious-social 蓝图其余 draft 故事（如语音会议之外仍缺证据载体的故事）如需收口另开工作包。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-social-voice-meeting-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-social-voice-meeting-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-social-voice-meeting-evidence/specs/serious-social-voice-meeting-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-social-voice-meeting-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-serious-social",
+      "path": "../../../../../product-blueprints/serious-social.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-social-stories.mjs"
+    },
+    {
+      "id": "voice-meeting-test",
+      "path": "../../../../../scripts/test-zhiyu-voice-meeting.mjs"
+    },
+    {
+      "id": "meeting-agent-routes",
+      "path": "../../../../../gateway/zhiyu/meeting-agent-routes.js"
+    },
+    {
+      "id": "meeting-agent",
+      "path": "../../../../../gateway/zhiyu/meeting-agent.js"
+    },
+    {
+      "id": "room-router",
+      "path": "../../../../../gateway/zhiyu/room-router.js"
+    },
+    {
+      "id": "voice-router",
+      "path": "../../../../../gateway/zhiyu/voice-router.js"
+    },
+    {
+      "id": "zhiyu-routes",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-021 收口 us-zhiyu-voice-meeting：新增 story-evidence change serious-social-voice-meeting-evidence、真跑测试 scripts/test-zhiyu-voice-meeting.mjs 与 acc-zhiyu-voice-1 探针，并在蓝图登记 links.changes（version 11→12，status 保持 draft）；补全 blocks 与 refs，status draft→review"
+    }
+  ]
+}

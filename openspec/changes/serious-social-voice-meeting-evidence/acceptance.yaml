@@ -1,0 +1,10 @@
+# 故事场景证据声明：us-zhiyu-voice-meeting 单场景（真实调用智语会议室语音链路实现）。
+# 判据直接跑 scripts/test-serious-social-stories.mjs 探针；探针锚定真实实现符号并真跑
+# scripts/test-zhiyu-voice-meeting.mjs（registerZhiyuRoutes + meeting-agent-routes +
+# 假词元语音通道的 loopback HTTP），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-zhiyu-voice-meeting
+    scenario: acc-zhiyu-voice-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-voice-meeting --scenario acc-zhiyu-voice-1
+    expect: "pass"
