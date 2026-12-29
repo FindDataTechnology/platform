@@ -1,0 +1,247 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本包只做 change agent-rbac-knowledge-enforce-evidence 的收尾归档与契约锁定，不改运行时实现；本规格锁定 Node/Express 知识库 fd-knowledge 复用 RBAC 代理的 enforce 机制边界：清单 enforce + 52 动作 + 7 角色、viewer 23 / operator 47 / admin 52 共 122 条核心策略模板可落库、真起上游 8104 + Facet 3168 + rbac-proxy 3195 的 shadow → enforce → 撤销/恢复闭环（13/13），以及由契约测试与 onboarding 检查承载的故事场景证据链。",
+    "invariants": [
+      {
+        "id": "INV-KNOWLEDGE-MANIFEST",
+        "statement": "rbac/services/knowledge.json MUST 声明 mode: enforce、rollout.stage: enforce、identity.require: true、identity.audience: knowledge、guard.unmatched: deny，覆盖 52 条动作并保留 viewer/operator/admin 核心角色与 knowledge_editor / reviewer / feed_operator / publisher 4 个业务角色模板；Express 正则参数 :id(*) MUST 规范为 {id}。",
+        "source": "openspec/specs/rbac-knowledge/spec.md；rbac/services/knowledge.json",
+        "verification": "node --test test/rbac-knowledge-enforce.test.mjs（第 1、2 条用例 pass）与 node scripts/rbac-onboarding.mjs check --service knowledge --repos-root /Users/chengsishi/finddata → knowledge [external/enforce] actions=52 roles=7 scan=52/52 routes errors=0 warnings=0"
+      },
+      {
+        "id": "INV-KNOWLEDGE-CORE-POLICIES",
+        "statement": "rbac-onboarding plan --service knowledge --json MUST 产出 viewer 23 / operator 47 / admin 52 共 122 条可直接落库的核心策略模板且全部通过 validatePolicy；viewer MUST NOT 含 post-api-knowledge-pages，operator MUST 含 get-api-knowledge-health 与 post-api-knowledge-pages；4 个业务角色模板 MUST 保留。",
+        "source": "openspec/specs/rbac-knowledge/spec.md；scripts/rbac-onboarding.mjs；lib/rbac-decision.js",
+        "verification": "node --test test/rbac-knowledge-enforce.test.mjs（第 2 条用例 pass：122 条模板 validatePolicy 通过、4 个业务角色模板保留）"
+      },
+      {
+        "id": "INV-KNOWLEDGE-ACCEPTANCE",
+        "statement": "scripts/rbac-knowledge-acceptance.mjs MUST 真起真实 fd-knowledge（8104，Node/Express + 零依赖 node:sqlite）+ 独立 Facet 裁决点（3168，tide 库隔离 schema knowledge_acceptance，结束 drop）+ rbac-proxy（3195），把 122 条核心策略先 shadow 后 enforce 复跑并输出 KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed；缺真实上游、工作树 node_modules 或本地 PostgreSQL 时 MUST 输出 BLOCKED(needs-environment) 并 exit 2；callProxy 仅对转发前瞬时 503 RBAC_UNAVAILABLE（无 x-rbac-verdict）做 20×250ms 有限重试，真实 403 RBAC_DENIED 不重试。",
+        "source": "openspec/specs/rbac-knowledge/spec.md；scripts/rbac-knowledge-acceptance.mjs",
+        "verification": "node scripts/rbac-knowledge-acceptance.mjs → exit 0，KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed（2026-12-29 实跑：shadow 4 项 + enforce 9 项全 PASS）"
+      },
+      {
+        "id": "INV-KNOWLEDGE-EVIDENCE-CHAIN",
+        "statement": "故事 us-rbac-knowledge-enforce 的场景 A1/A2/A3 MUST 由 change acceptance.yaml 的 command-succeeds 绑定到 node --test test/rbac-knowledge-enforce.test.mjs（A3 追加 node scripts/rbac-onboarding.mjs check --service knowledge）；change MUST 在归档为 2026-12-29-agent-rbac-knowledge-enforce-evidence 前保持 11/11 任务已勾、delta spec 带真实 Purpose 且主规格 openspec/specs/rbac-knowledge/spec.md 同步；蓝图故事 status 保持 ready，由 Tide gate/verdict 按场景证据结算，不得手改 verified。",
+        "source": "openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/acceptance.yaml；product-blueprints/agent-rbac.yaml；openspec/specs/rbac-knowledge/spec.md",
+        "verification": "归档前 node scripts/check-story-acceptance-decl.mjs agent-rbac-knowledge-enforce-evidence → 3 scenario declaration(s) valid；openspec archive --yes exit 0（Specs already in sync）；归档后 openspec validate rbac-knowledge --type spec --strict 通过、openspec validate --archived --strict 归档条目 valid=true"
+      }
+    ],
+    "components": [
+      {
+        "id": "knowledge-manifest",
+        "name": "knowledge 服务 RBAC 清单",
+        "responsibility": "声明 fd-knowledge 上游的 enforce 模式、可信身份受众、52 条动作与 7 个角色（viewer/operator/admin 核心角色 + 4 个业务角色），并规范 Express 正则参数为 {id}；作为 rbac-proxy 与 rbac-onboarding 的唯一清单真源。",
+        "interfaces": [
+          "rbac/services/knowledge.json"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "rbac-onboarding-cli",
+        "name": "RBAC onboarding 只读 CLI",
+        "responsibility": "按服务清单生成核心角色策略模板（plan --service knowledge --json，viewer 23 / operator 47 / admin 52 共 122 条）并执行只读 check（actions/roles 统计、真实上游仓路由扫描 scan=52/52、全量 ≥20 服务与 enforce 覆盖检查）。",
+        "interfaces": [
+          "node scripts/rbac-onboarding.mjs check --service knowledge [--repos-root <dir>]",
+          "node scripts/rbac-onboarding.mjs plan --service knowledge --json"
+        ],
+        "dependsOn": [
+          "knowledge-manifest"
+        ]
+      },
+      {
+        "id": "knowledge-acceptance-script",
+        "name": "knowledge 真跑验收脚本",
+        "responsibility": "真起 fd-knowledge 8104、独立 Facet 裁决点 3168（隔离 schema knowledge_acceptance，结束 drop）与 rbac-proxy 3195，落团队授权 knowledge-acceptance 与 122 条核心策略，按 shadow → enforce → 撤销/恢复顺序执行 13 项检查并输出 KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed；缺环境时 BLOCKED(needs-environment) exit 2。",
+        "interfaces": [
+          "node scripts/rbac-knowledge-acceptance.mjs",
+          "KNOWLEDGE_DEFAULT_PORTS = {upstream: 8104, facet: 3168, proxy: 3195}",
+          "KNOWLEDGE_ACCEPTANCE_CHECKS"
+        ],
+        "dependsOn": [
+          "knowledge-manifest",
+          "rbac-onboarding-cli"
+        ]
+      },
+      {
+        "id": "knowledge-contract-test",
+        "name": "knowledge enforce 契约测试",
+        "responsibility": "锁定清单 enforce / 52 动作 / 7 角色、122 条核心策略模板可通过 validatePolicy 且保留 4 个业务角色模板、验收脚本端口/13 项检查证据串，以及全量清单 onboarding check ≥20 服务与 enforce 覆盖 ≥6（含 knowledge）且 knowledge 52/52 路由覆盖。",
+        "interfaces": [
+          "node --test test/rbac-knowledge-enforce.test.mjs"
+        ],
+        "dependsOn": [
+          "knowledge-manifest",
+          "knowledge-acceptance-script",
+          "rbac-onboarding-cli"
+        ]
+      },
+      {
+        "id": "story-evidence-carrier",
+        "name": "us-rbac-knowledge-enforce 故事证据载体",
+        "responsibility": "以归档 change 2026-12-29-agent-rbac-knowledge-enforce-evidence 的 acceptance.yaml（A1/A2/A3 command-succeeds）、蓝图 links.changes 与同步后的主规格 openspec/specs/rbac-knowledge/spec.md 形成双侧登记的证据链；不改写故事 status。",
+        "interfaces": [
+          "openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/acceptance.yaml",
+          "product-blueprints/agent-rbac.yaml#us-rbac-knowledge-enforce.links.changes",
+          "openspec/specs/rbac-knowledge/spec.md"
+        ],
+        "dependsOn": [
+          "knowledge-contract-test",
+          "knowledge-acceptance-script"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "knowledge 服务清单 enforce 契约与 122 条核心角色策略模板的口径锁定（openspec 主规格 rbac-knowledge）",
+        "knowledge 真跑验收脚本（shadow → enforce → 撤销/恢复 13 项检查）与契约测试/onboarding 检查的证据口径",
+        "us-rbac-knowledge-enforce 的 story-evidence 载体（change 归档 + acceptance.yaml + 蓝图 links.changes 登记）"
+      ],
+      "doesNotOwn": [
+        "fd-knowledge 上游服务实现与数据目录（Node/Express + node:sqlite；本包零改动）",
+        "rbac-proxy 与 lib/rbac-decision.js 的运行时裁决语义（既有实现由早先 change 落地，本包零改动）",
+        "蓝图故事 status=verified 的最终裁决（由 Tide gate/verdict 按场景证据结算，本包未手改）",
+        "其他并行 change 的归档与仓库级 archive-hygiene 清零"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-KNOWLEDGE-01",
+        "decision": "本包收尾只执行 openspec 归档与契约/证据锁定，不改 rbac/services/knowledge.json、scripts/rbac-proxy.mjs 或 fd-knowledge 的运行时行为。",
+        "consequence": "变更面限于 openspec 归档/主规格与 sprint 文档对象，行为回归风险低；若后续发现 enforce 行为缺陷需另立 change 修复并重跑 13 项验收与 4 条契约测试。"
+      },
+      {
+        "id": "ADR-KNOWLEDGE-02",
+        "decision": "场景证据用 command-succeeds 绑定到可复跑的契约测试（node --test test/rbac-knowledge-enforce.test.mjs）与 onboarding 单服务检查，更强证据为真起三进程的 scripts/rbac-knowledge-acceptance.mjs（13/13）；不读静态文案、不伪造回执。",
+        "consequence": "证据可复核、可重复执行；真跑验收依赖本机 fd-knowledge 仓、本地 PostgreSQL 5432 与共享 node_modules，换机缺环境时脚本按约定输出 BLOCKED(needs-environment) exit 2。"
+      },
+      {
+        "id": "ADR-KNOWLEDGE-03",
+        "decision": "归档后保持 us-rbac-knowledge-enforce 的 status=ready 与 links.changes 登记不变，不手改 verified。",
+        "consequence": "归档只关闭 change 活跃缺口并让主规格生效，故事最终晋级仍由 Tide gate/verdict 按归档 acceptance.yaml 场景证据结算。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node scripts/rbac-knowledge-acceptance.mjs（归档前）",
+        "result": "exit 0：READY upstream 8104 / facet 3168 / rbac-proxy 3195（shadow → enforce），13 项检查全 PASS，KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed",
+        "status": "passed"
+      },
+      {
+        "check": "node --test test/rbac-knowledge-enforce.test.mjs（归档前与归档后）",
+        "result": "exit 0：tests 4 / pass 4 / fail 0",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/rbac-onboarding.mjs check --service knowledge --repos-root /Users/chengsishi/finddata（归档前与归档后）",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=52 errors=0 warnings=0；knowledge [external/enforce] actions=52 roles=7 scan=52/52 routes",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml（归档后）",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 67；strict 通过",
+        "status": "passed"
+      },
+      {
+        "check": "openspec archive agent-rbac-knowledge-enforce-evidence --yes 与 openspec validate rbac-knowledge --type spec --strict（归档）",
+        "result": "exit 0：Task status Complete；Specs already in sync; no files changed（Totals +0 ~0 -0 →0）；归档为 2026-12-29-agent-rbac-knowledge-enforce-evidence；主规格 Specification 'rbac-knowledge' is valid；归档条目 valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "check": "node --test scripts/test-openspec-archive-hygiene.mjs（归档后）",
+        "result": "exit 1：仓库级 8 个其他活跃 change 为 complete-but-open（本 change 不在 offender 列表）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-KNOWLEDGE-DEPS",
+        "risk": "真跑验收依赖本机 fd-knowledge 仓、本地 PostgreSQL 5432 与共享 node_modules（工作树以 gitignore 软链引用 /Users/chengsishi/finddata/paas/node_modules），缺任一环境无法复跑 13/13。",
+        "mitigation": "保留环境缺失时的既定契约：scripts/rbac-knowledge-acceptance.mjs 输出 BLOCKED(needs-environment) 并 exit 2，不得伪造通过；换机/CI 按仓库常规安装依赖并准备上游仓与 PostgreSQL 后重跑同一命令。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-KNOWLEDGE-ARCHIVE-HYGIENE",
+        "risk": "仓库级 archive-hygiene 测试因其他 8 个并行/既有活跃 change 仍 complete-but-open 而红，会掩盖单个包归档是否生效。",
+        "mitigation": "核对 offender 列表确认本 change 不在其中，并用 openspec list 无活跃条目、openspec validate --archived 条目 valid=true 与 scanRepoGaps 对故事/change 0 命中共同证明归档生效。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-KNOWLEDGE-VERDICT",
+        "risk": "故事 us-rbac-knowledge-enforce 仍为 verdict=ready、A1/A2/A3 covered=false/evidence=[]，晋级尚未结算。",
+        "mitigation": "不手改蓝图 status；由 Tide gate/verdict 按归档 change 的 acceptance.yaml 场景证据与复跑证据结算。",
+        "severity": "medium"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/specs/rbac-knowledge/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/rbac-knowledge/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "knowledge-manifest",
+      "path": "../../../../../rbac/services/knowledge.json"
+    },
+    {
+      "id": "knowledge-acceptance-script",
+      "path": "../../../../../scripts/rbac-knowledge-acceptance.mjs"
+    },
+    {
+      "id": "knowledge-contract-test",
+      "path": "../../../../../test/rbac-knowledge-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-cli",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-001-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 收尾归档 change agent-rbac-knowledge-enforce-evidence：锁定 knowledge RBAC 代理 enforce 机制的清单/核心策略模板/真跑验收/证据链四条不变量、组件与归属边界、三条决策及本次复跑验证（13/13、4/4、scan=52/52、蓝图 strict、归档 valid=true），补全本架构规格对象实例并置 status=review。"
+    }
+  ]
+}
