@@ -573,6 +573,14 @@ jobs:
       - name: Syntax gate (runtime entries must parse)
         run: node scripts/check-syntax.mjs
 
+      # 内部系统按服务清单构建维护（us-rbac-service-manifest-guardrail）：服务清单
+      # rbac/services/<service>.json 与仓内真实路由对不上就红——新增未声明的
+      # POST/PUT/PATCH/DELETE 路由由 check 点名 METHOD path 与源文件并 exit 1。
+      # scan.repo=self 的内部系统（acp-chat）扫本仓源码；缺兄弟仓只告警不阻断，
+      # 因此这条闸在无外部仓的 CI runner / 公开快照上也成立。
+      - name: RBAC service manifest coverage
+        run: node scripts/rbac-onboarding.mjs check
+
       # 启动自愈断言（rewire-fleet-boot-reconcile 2.3）：server.js 必须 import
       # runBootSelfHeals 并调用它，runBootSelfHeals 必须 import 并调用
       # bootReconcileFleets / sweepInterruptedTurnEvents。阻断下一次大清理顺手

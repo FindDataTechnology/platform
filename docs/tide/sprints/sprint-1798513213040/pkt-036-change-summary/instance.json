@@ -1,0 +1,139 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-036-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-service-manifest-guardrail 在当前集成分支核对并收口：A1–A4 四条验收（rbac-onboarding check 对 FastAPI/Express 未声明写路由点名 METHOD path 与源文件并 exit 1、createManifestBusinessGate 403/401/shadow 分档、ERP 供应链 154/154 覆盖、acp-chat 45/45 路由及 28 条写路由与 lib/rbac-wire.js 逐条同口径）已全部通过；本包把 `rbac-onboarding check` 接入 CI gates 车道让「构建/检查时自动发现漏写路由」真正落在每次构建上，并新增真实 facet/acp-chat.js 追加未声明写路由即红、补声明转绿的回归锁。",
+    "changes": [
+      {
+        "area": ".github/workflows/ci.yml",
+        "description": "在 gates job 的 Syntax gate 之后新增 `RBAC service manifest coverage` 步骤，运行 `node scripts/rbac-onboarding.mjs check`：清单与真实路由不一致时 exit 1 直接让 CI 变红，把故事目标「构建/检查时自动发现未纳入统一裁决的写路由」落到 CI 构建入口而不再只靠人工或单测；scan.repo=self 的内部系统（acp-chat）在无兄弟仓的 CI runner / 公开快照上也会扫本仓源码，外部仓缺失只输出 warning 不阻断，因此该闸在两套环境都成立。"
+      },
+      {
+        "area": "test/rbac-service-manifest-guardrail.test.mjs",
+        "description": "新增 A1/A4 负向对照回归：复制真实 `facet/acp-chat.js`（45 条真实路由）到临时仓并在尾部追加未声明的 `router.post(\"/api/acp-chat/__guardrail-probe\")`，跑 CLI `check` 断言 exit 1、errors 点名 `POST /api/acp-chat/__guardrail-probe` 与 `facet/acp-chat.js`、scan.routes=46 / covered=45 / uncoveredWrites 精确命中；再在清单补声明 `guardrail-probe` 动作后复跑转绿（routes=46 / covered=46 / uncoveredWrites=[] / staleActions=[]）。把「存量系统改路由不会绕过权限」锁在真实内部系统源码上，而不是只锁玩具 Express 片段。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-036-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本工作包变更摘要对象实例：填写 summary/changes/verification/risks/followUps 与可解析 refs，把 status 从 draft 置为 review 并追加 changelog 记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-service-manifest-guardrail.test.mjs test/rbac-manifest-gate.test.mjs test/rbac-service-manifest.test.mjs test/rbac-onboarding.test.mjs test/rbac-onboarding-workflow.test.mjs",
+        "result": "tests 36 / pass 36 / fail 0 / cancelled 0 / skipped 0（duration_ms 5321.85，exit 0）。含 A1 清单对齐 exit 0 与未声明 POST/PUT/PATCH/DELETE 点名 METHOD path 与源文件、补声明转绿；A2 403 RBAC_DENIED / 403 RBAC_ROUTE_UNMAPPED / shadow 只记不拦带 x-rbac-mode=shadow / 401 RBAC_IDENTITY_INVALID 不回退且 handler 不执行；A3 ERP 154/154 与 agriculture 18/18、restaurant 24/24、hotel 5/5、ecommerce 74/74 全覆盖且 uncoveredWrites=[]、staleActions=[]；A4 acp-chat 45/45（28 写+17 读）与 wire 表 resource/rbacAction 逐条相等（turn=update、pty-open=call、workspace-entry-delete=delete）；以及本包新增的真实 facet/acp-chat.js 追加未声明写路由即红、补声明转绿回归。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check",
+        "result": "exit 0；RBAC_ONBOARDING_CHECK OK services=22 actions=2266 errors=0 warnings=20；acp-chat [internal/enforce] actions=45 scan=45/45 routes、uncoveredWrites=[]、staleActions=[]。warnings 为缺少兄弟仓跳过扫描与 facet-host 内部系统未配 scan 的建议性告警（CI gates 步骤即执行本命令，保持 exit 0）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --json --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0；ok=true errors=0 warnings=2；19 个可扫描服务全部 covered==routes（erp 154/154、acp-chat 45/45、agriculture 18/18、restaurant 24/24、hotel 5/5、ecommerce 74/74、knowledge 52/52、wire 285/285 等），全部 uncoveredWrites=[]、staleActions=[]；仅剩 facet-host 未配 scan 与 zhiyantai-internal 本机未检出两条环境性 warning。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-workflow-definitions.mjs",
+        "result": "workflow definitions: 32 passed, 0 failed（ci.yml 修改后仍为合法可加载 YAML，含 --check-split 8 与 matrix 一致断言）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-no-workspace-absolute.mjs",
+        "result": "check-no-workspace-absolute: OK — 0 new finding(s) (baseline 306), 52 documented exemption(s)（新增行未引入工作区绝对路径）。",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check test/rbac-service-manifest-guardrail.test.mjs",
+        "result": "Checked 1 file in 99ms. No fixes applied.（exit 0，无 lint 告警）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check && node --test test/rbac-host-wire.test.mjs",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511；host-wire 测试 tests 4 / pass 4 / fail 0（exit 0）。",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误或冲突标记；改动仅 .github/workflows/ci.yml（+8 行）、test/rbac-service-manifest-guardrail.test.mjs（+54 行）与变更摘要对象文件。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-ecommerce-enforce.test.mjs",
+        "result": "1 条既有基线失败：A3「除缺兄弟仓扫描外的告警必须为 0」命中 facet-host.json 内部系统未配 scan 的建议性 warning；本包未改动 ecommerce 清单或该测试，属基线既有失败（前序 pkt-019/pkt-023 摘要已记录）。",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "蓝图 A4 文本的「40/40（24 写 + 16 读）」是 2026-12-25 初版基线；当前集成分支上 acp-chat 清单与 facet/acp-chat.js 已演进为 45/45（28 写 + 17 读），回归测试按当前真实基线锁定 45/45 与全部 28 条写路由的 wire 表映射并保留 turn/pty-open/workspace-entry-delete 点名断言；按工作约束未修改 product-blueprints/agent-rbac.yaml。",
+      "CI gates 步骤在不含兄弟仓的 runner / 公开快照上只实扫 scan.repo=self 的 acp-chat（其余外部服务清单缺仓只 warning 跳过）；外部业务仓的全量扫描仍需本地或各仓 CI 提供 --repos-root 才能核对，A3 真实 ERP 扫描在无 sibling 仓的环境会按既有约定 skip。",
+      "基线既有失败 test/rbac-ecommerce-enforce.test.mjs A3（facet-host 内部系统未配 scan 的告警未在断言里豁免）不在本包改动范围，未处理；全量 rbac 套件因此仍有一条与本次改动无关的红。",
+      "本工作树初始没有 node_modules，为运行依赖 express 的 A2 测试临时链接了兄弟工作树 ../pkt-030/node_modules（node_modules 在 .gitignore，不随提交交付）；CI 由 npm ci 正常安装依赖。"
+    ],
+    "followUps": [
+      "统一 test/rbac-ecommerce-enforce.test.mjs A3 的告警过滤口径（把「内部系统未配 scan」归为已知环境告警）或为 facet-host 补 scan / 把 rbac-host-wire-gen --check 纳入 gates，恢复全量 rbac 测试全绿。",
+      "检出 zhiyantai-internal 等外部兄弟仓后跑 node scripts/rbac-onboarding.mjs check --repos-root <repos-root>，补齐 252 动作等外部仓的扫描证据并消除环境 warning。",
+      "后续新增 internal 服务时按 rbac-onboarding 清单补 scan 配置，使 CI gates 中的 rbac-onboarding check 能持续自动核对写路由全覆盖。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "ci-workflow",
+      "path": "../../../../../.github/workflows/ci.yml"
+    },
+    {
+      "id": "guardrail-test",
+      "path": "../../../../../test/rbac-service-manifest-guardrail.test.mjs"
+    },
+    {
+      "id": "rbac-onboarding-cli",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "route-scan",
+      "path": "../../../../../lib/rbac-route-scan.js"
+    },
+    {
+      "id": "business-api-gate",
+      "path": "../../../../../lib/rbac-business-api.js"
+    },
+    {
+      "id": "acp-chat-manifest",
+      "path": "../../../../../rbac/services/acp-chat.json"
+    },
+    {
+      "id": "erp-manifest",
+      "path": "../../../../../rbac/services/erp.json"
+    },
+    {
+      "id": "rbac-wire",
+      "path": "../../../../../lib/rbac-wire.js"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-036 收口：核对 us-rbac-service-manifest-guardrail A1–A4 验收全绿；CI gates 新增 RBAC service manifest coverage 步骤运行 rbac-onboarding check；新增真实 facet/acp-chat.js 追加未声明写路由即红、补声明转绿的回归测试；补全本变更摘要 blocks/refs 并置 status=review"
+    }
+  ]
+}
