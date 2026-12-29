@@ -1,0 +1,186 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change agent-rbac-knowledge-enforce-evidence：核对 11/11 任务已勾、acceptance.yaml 3 条场景声明有效后执行 openspec archive，将活跃 change 归档为 2026-12-29-agent-rbac-knowledge-enforce-evidence；主规格 rbac-knowledge 已同步且 strict 通过，真跑 scripts/rbac-knowledge-acceptance.mjs 13/13 passed、契约测试 4/4、onboarding 单服务 check scan=52/52 warnings=0、蓝图 strict 通过，Goal Loop 扫描对本 change / 故事 0 命中。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-knowledge-enforce-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/",
+        "description": "归档收尾：先核对 tasks.md 11/11 全部已勾、acceptance.yaml 3 条 command-succeeds 场景声明有效、delta spec 带真实 Purpose，再执行 `openspec archive agent-rbac-knowledge-enforce-evidence --yes` 将活跃 change 目录整体移入归档目录（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml 与 specs/rbac-knowledge/spec.md 原样保留，git 识别为重命名）；不改运行时实现、契约测试或蓝图正文。"
+      },
+      {
+        "area": "openspec/specs/rbac-knowledge/spec.md",
+        "description": "主规格与 change delta 此前已同步（archive 输出 Specs already in sync; no files changed，Totals: + 0, ~ 0, - 0, → 0）；归档后 `openspec validate rbac-knowledge --type spec --strict` 通过，锁定 knowledge 清单 enforce（52 动作 / 7 角色 / 122 条核心策略模板）、验收脚本 shadow → enforce → 撤销/恢复闭环与契约测试/onboarding 检查三条 Requirement 及 A1/A2/A3 三个 Scenario。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-121946/pkt-001-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例：写入 summary/changes/verification/risks/followUps 与指向归档 change、主规格、蓝图、knowledge 清单、验收脚本、契约测试及 onboarding 文档的 refs 相对路径；version 由 0.1.0 置 1.0.0、status 由 draft 置 review，并在 changelog 追加本次收尾记录；id/template/objectType/kind 保持不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-121946/pkt-001-architecture-impact/instance.json",
+        "description": "补全 doc-architecture-spec@1.1.0 架构规格对象实例（evidence 收尾不改运行时）：锁定 knowledge RBAC 代理 enforce 机制的不变量（清单 enforce 与 122 条核心策略模板、真跑验收闭环、契约测试与 onboarding 检查、故事证据载体）、组件/边界/关键决策与本次复跑验证证据，并登记 node_modules 依赖与 archive-hygiene 并发红两条风险。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-knowledge-enforce-evidence",
+        "result": "exit 0；agent-rbac-knowledge-enforce-evidence: 3 scenario declaration(s) valid（归档前执行）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-knowledge-enforce-evidence --strict",
+        "result": "exit 0；Change 'agent-rbac-knowledge-enforce-evidence' is valid（归档前执行）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-knowledge-acceptance.mjs",
+        "result": "exit 0；KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-knowledge 8104 + Facet 3168 隔离 schema knowledge_acceptance + rbac-proxy 3195；shadow viewer GET health 200 allow conceptCount=0、viewer POST pages 转发 201 verdict=deny mode=shadow、operator POST 201 allow、pages=2；enforce 122/122 核心策略落库（viewer 23 / operator 47 / admin 52）、viewer GET 200 allow conceptCount=2、viewer POST 403 RBAC_DENIED 且 pages 仍 2、operator POST 201 且 pages 3、无凭证 401、撤销 403、恢复 200）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-knowledge-enforce.test.mjs",
+        "result": "exit 0；tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0（归档前与归档后各复跑一次均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service knowledge --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0；RBAC_ONBOARDING_CHECK OK services=1 actions=52 errors=0 warnings=0；✓ knowledge [external/enforce] actions=52 roles=7 scan=52/52 routes（归档前与归档后均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service knowledge",
+        "result": "exit 0；RBAC_ONBOARDING_CHECK OK services=1 actions=52 errors=0 warnings=1；✓ knowledge [external/enforce] actions=52 roles=7 scan=off（默认布局缺相邻 fd-knowledge 仓的 warn 不阻断）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0；product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 67；✔ strict 通过（归档前与归档后均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-knowledge-enforce-evidence --yes",
+        "result": "exit 0；Task status: ✓ Complete；Specs to update: rbac-knowledge: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed；Change 'agent-rbac-knowledge-enforce-evidence' archived as '2026-12-29-agent-rbac-knowledge-enforce-evidence'；非阻塞告警 proposal.md Why section 超过 1000 字符",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate rbac-knowledge --type spec --strict",
+        "result": "exit 0；Specification 'rbac-knowledge' is valid（归档后主规格校验通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json",
+        "result": "exit 0；归档条目 2026-12-29-agent-rbac-knowledge-enforce-evidence：valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list | grep -i agent-rbac-knowledge",
+        "result": "grep exit 1 无输出：agent-rbac-knowledge-enforce-evidence 已不在活跃 change 清单",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-knowledge-enforce-evidence",
+        "result": "exit 0；agent-rbac-knowledge-enforce-evidence: no acceptance.yaml scenarios (ok)（归档后该脚本只扫描活跃目录，不再返回声明）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"agent-rbac\", limit: 0 }); ...'",
+        "result": "exit 0；agent-rbac 蓝图 18 条候选中 knowledge-enforce / us-rbac-knowledge-enforce 命中 0 次（故事缺口与 change 缺口均已闭合）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-rbac-knowledge-enforce --json",
+        "result": "exit 0；故事 verdict=ready（declaredStatus=ready，tampered=false），changes[0].changeId=agent-rbac-knowledge-enforce-evidence（gateVerdict=null）；scenarios A1/A2/A3 均 covered=false、evidence=[]，待 Tide gate/verdict 按证据结算",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：仓库级 8 个其他活跃 change 为 complete-but-open（agent-rbac-erp-verticals-enforce-evidence、agent-rbac-onboarding-mode-evidence、bench-observation-ontology-metric-defs-evidence、legal-text-caliber-retrieval-evidence、sentiment-analysis-quickstart-guide-evidence、serious-social-voice-meeting-evidence、serious-text-time-validity-evidence、wanxing-listing-review-evidence），本 change 不在 offender 列表中",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-rbac-knowledge-enforce 的 verdict 保持 ready、scenarios A1/A2/A3 仍 covered=false/evidence=[]：本包未改蓝图文案，是否晋级由 Tide gate/verdict 按归档 change 的 acceptance.yaml 场景证据结算，不手改蓝图 status。",
+      "仓库级 scripts/test-openspec-archive-hygiene.mjs 仍红，为其他并行未归档 complete-but-open change 的既有问题（本次 8 项 offender 不含本 change），与本收尾包无关。",
+      "归档后 check-story-acceptance-decl.mjs 只读 openspec/changes/<changeId> 活跃目录，对已归档 change 返回 no acceptance.yaml scenarios (ok)；change 与故事的对应关系改由蓝图 links.changes（check-product-blueprint --strict 扫描含归档目录）、契约测试与归档内 acceptance.yaml 保留核对。",
+      "openspec archive 对 proposal.md 给出非阻塞告警「Why section should not exceed 1000 characters」，不影响归档结果与主规格 strict 校验。",
+      "当前工作树无自带 node_modules，验证期间按同批其他 worktree 的做法软链到 /Users/chengsishi/finddata/paas/node_modules（已被 gitignore，未入库）；全链路验收依赖本机 fd-knowledge 仓、本地 PostgreSQL 5432 与共享依赖，缺该环境时 scripts/rbac-knowledge-acceptance.mjs 应输出 BLOCKED(needs-environment) 并 exit 2。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档 agent-rbac-knowledge-enforce-evidence 的场景证据结算通过后，us-rbac-knowledge-enforce 可按 A1/A2/A3 晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-knowledge-enforce-evidence/specs/rbac-knowledge/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/rbac-knowledge/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "knowledge-manifest",
+      "path": "../../../../../rbac/services/knowledge.json"
+    },
+    {
+      "id": "knowledge-acceptance-script",
+      "path": "../../../../../scripts/rbac-knowledge-acceptance.mjs"
+    },
+    {
+      "id": "knowledge-contract-test",
+      "path": "../../../../../test/rbac-knowledge-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "architecture-impact",
+      "path": "../pkt-001-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 收尾归档 change agent-rbac-knowledge-enforce-evidence：确认 11/11 任务已勾、acceptance 3 条场景声明有效、delta spec 带 Purpose 后执行 openspec archive --yes 归档为 2026-12-29-agent-rbac-knowledge-enforce-evidence，主规格 openspec/specs/rbac-knowledge/spec.md 已同步且 strict 通过；真跑 scripts/rbac-knowledge-acceptance.mjs 13/13 passed、契约测试 4/4、onboarding check scan=52/52 warnings=0、蓝图 strict 通过、Goal Loop 对故事/change 0 命中；补全本变更摘要对象实例并置 status=review。"
+    }
+  ]
+}
