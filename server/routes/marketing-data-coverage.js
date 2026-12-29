@@ -18,6 +18,7 @@
 // 对不上时以实际返回为准并标出差异（discrepancies）。
 
 import { allowedOrigins } from "./marketing-events.js";
+import { registerMarketEntityResolveRoutes } from "./market-entity-resolve.js";
 import {
   COVERAGE_SCHEMA,
   browseMarketDataCoverage,
@@ -36,6 +37,10 @@ function mcpConfig(env = process.env) {
 
 export function registerMarketingDataCoverageRoutes(app, ctx = {}) {
   if (!app) throw new Error("registerMarketingDataCoverageRoutes requires app");
+  // 访客名字→实体解析（us-mkt-name-to-entity）同属 /api/marketing/public/* 匿名只读面，
+  // 复用本已挂载入口，不改 server.js / RBAC 宿主写路由表（与 marketing-signals 复用
+  // market-concept-read 入口同一做法）。
+  registerMarketEntityResolveRoutes(app, ctx);
   const now = ctx.now ?? Date.now;
   const fetchImpl = ctx.fetchImpl ?? globalThis.fetch;
   const env = ctx.env ?? process.env;

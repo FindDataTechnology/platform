@@ -1,0 +1,727 @@
+{
+  "schema": "market.entity-resolve-receipt/v1",
+  "captured_at": "2026-12-29T01:53:25.988Z",
+  "tool_names": [
+    "data_stats",
+    "flower_price_series",
+    "flower_universe",
+    "get_entity",
+    "hotel_series",
+    "hotel_universe",
+    "list_concepts",
+    "list_entities",
+    "read",
+    "read_series",
+    "resolve_entity",
+    "restaurant_series",
+    "restaurant_universe",
+    "semantic_search_entities"
+  ],
+  "tools": {
+    "resolve_entity": {
+      "name": "resolve_entity",
+      "description": "Resolve an entity <-> per-source identifier, in either direction.\n\nForward (entity -> identifier), the default:\n    resolve_entity(entity_type=\"country\", entity_id=1, source=\"worldbank\")\n    -> {\"identifier\": \"CN\"}   (or null when that source has no mapping)\n\nReverse (external anchor -> entity), pass `identifier` instead of the\nentity: `wikidata` (QID, e.g. Q148) and `datacommons` (DCID, e.g.\ncountry/CHN) are the anchor sources.\n    resolve_entity(source=\"wikidata\", identifier=\"Q148\")\n    -> {\"match\": {\"entity_type\": \"country\", \"code\": \"CN\", ...}}\n    An identifier no entity carries returns {\"match\": null}, not an error.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "identifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      }
+    },
+    "semantic_search_entities": {
+      "name": "semantic_search_entities",
+      "description": "Search entities semantically using vector embeddings.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Natural language query (e.g., \"Asian countries\", \"technology companies\")"
+          },
+          "entity_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional filter by entity type (country, stock, industry, etc.)"
+          },
+          "limit": {
+            "default": 20,
+            "type": "integer",
+            "description": "Maximum number of results to return"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "resolve_entity_probes": [
+    {
+      "label": "name_only_moutai",
+      "args": {
+        "name": "茅台"
+      },
+      "ok": false,
+      "error": "tool resolve_entity returned an error: 1 validation error for call[resolve_entity]\nname\n  Unexpected keyword argument [type=unexpected_keyword_argument, input_value='茅台', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument"
+    },
+    {
+      "label": "name_only_shenzhen",
+      "args": {
+        "name": "深圳"
+      },
+      "ok": false,
+      "error": "tool resolve_entity returned an error: 1 validation error for call[resolve_entity]\nname\n  Unexpected keyword argument [type=unexpected_keyword_argument, input_value='深圳', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/unexpected_keyword_argument"
+    },
+    {
+      "label": "forward_crypto_yfinance",
+      "args": {
+        "entity_type": "crypto",
+        "entity_id": 5,
+        "source": "yfinance"
+      },
+      "ok": true,
+      "result": {
+        "identifier": "BTC-USD"
+      }
+    },
+    {
+      "label": "reverse_yfinance_btc_usd",
+      "args": {
+        "source": "yfinance",
+        "identifier": "BTC-USD"
+      },
+      "ok": true,
+      "result": {
+        "match": {
+          "entity_id": 5,
+          "entity_type": "crypto",
+          "code": "BTC",
+          "name_en": "Bitcoin",
+          "name_zh": "比特币"
+        }
+      }
+    },
+    {
+      "label": "reverse_wikidata_unmatched",
+      "args": {
+        "source": "wikidata",
+        "identifier": "Q148"
+      },
+      "ok": true,
+      "result": {
+        "match": null,
+        "note": "no entity carries this identifier"
+      }
+    },
+    {
+      "label": "empty_args",
+      "args": {},
+      "ok": true,
+      "result": {
+        "identifier": null,
+        "error": "pass (entity_type, entity_id, source) or (source, identifier)"
+      }
+    }
+  ],
+  "semantic_search_probes": [
+    {
+      "query": "卖白酒的上市公司",
+      "args": {
+        "query": "卖白酒的上市公司",
+        "limit": 10
+      },
+      "ok": true,
+      "result": {
+        "count": 0,
+        "results": [],
+        "cached": false
+      }
+    },
+    {
+      "query": "茅台",
+      "args": {
+        "query": "茅台",
+        "limit": 10
+      },
+      "ok": true,
+      "result": {
+        "count": 0,
+        "results": [],
+        "cached": false
+      }
+    },
+    {
+      "query": "深圳",
+      "args": {
+        "query": "深圳",
+        "limit": 10
+      },
+      "ok": true,
+      "result": {
+        "count": 0,
+        "results": [],
+        "cached": false
+      }
+    },
+    {
+      "query": "liquor companies",
+      "args": {
+        "query": "liquor companies",
+        "limit": 10
+      },
+      "ok": true,
+      "result": {
+        "count": 0,
+        "results": [],
+        "cached": false
+      }
+    }
+  ],
+  "list_entities": [
+    {
+      "entity_type": "bond",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "city",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "company",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "country",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "crypto",
+      "total_count": 2,
+      "rows_count": 2,
+      "rows": [
+        {
+          "id": 5,
+          "entity_type": "crypto",
+          "code": "BTC",
+          "name_en": "Bitcoin",
+          "name_zh": "比特币",
+          "anchors": [
+            {
+              "source": "yfinance",
+              "identifier": "BTC-USD"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "entity_type": "crypto",
+          "code": "ETH",
+          "name_en": "Ethereum",
+          "name_zh": "以太坊",
+          "anchors": [
+            {
+              "source": "yfinance",
+              "identifier": "ETH-USD"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "entity_type": "currency_pair",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "etf",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "fund",
+      "total_count": 3,
+      "rows_count": 3,
+      "rows": [
+        {
+          "id": 14,
+          "entity_type": "fund",
+          "code": "159915",
+          "name_en": null,
+          "name_zh": "159915",
+          "anchors": []
+        },
+        {
+          "id": 13,
+          "entity_type": "fund",
+          "code": "510050",
+          "name_en": null,
+          "name_zh": "510050",
+          "anchors": []
+        },
+        {
+          "id": 12,
+          "entity_type": "fund",
+          "code": "510300",
+          "name_en": null,
+          "name_zh": "510300",
+          "anchors": []
+        }
+      ]
+    },
+    {
+      "entity_type": "future",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "index",
+      "total_count": 4,
+      "rows_count": 4,
+      "rows": [
+        {
+          "id": 3,
+          "entity_type": "index",
+          "code": "000001",
+          "name_en": null,
+          "name_zh": "000001",
+          "anchors": []
+        },
+        {
+          "id": 1,
+          "entity_type": "index",
+          "code": "000300",
+          "name_en": null,
+          "name_zh": "000300",
+          "anchors": []
+        },
+        {
+          "id": 2,
+          "entity_type": "index",
+          "code": "000905",
+          "name_en": null,
+          "name_zh": "000905",
+          "anchors": []
+        },
+        {
+          "id": 4,
+          "entity_type": "index",
+          "code": "399001",
+          "name_en": null,
+          "name_zh": "399001",
+          "anchors": []
+        }
+      ]
+    },
+    {
+      "entity_type": "province",
+      "total_count": 31,
+      "rows_count": 31,
+      "rows": [
+        {
+          "id": 20,
+          "entity_type": "province",
+          "code": "110000",
+          "name_en": null,
+          "name_zh": "北京市",
+          "anchors": []
+        },
+        {
+          "id": 21,
+          "entity_type": "province",
+          "code": "120000",
+          "name_en": null,
+          "name_zh": "天津市",
+          "anchors": []
+        },
+        {
+          "id": 22,
+          "entity_type": "province",
+          "code": "130000",
+          "name_en": null,
+          "name_zh": "河北省",
+          "anchors": []
+        },
+        {
+          "id": 23,
+          "entity_type": "province",
+          "code": "140000",
+          "name_en": null,
+          "name_zh": "山西省",
+          "anchors": []
+        },
+        {
+          "id": 24,
+          "entity_type": "province",
+          "code": "150000",
+          "name_en": null,
+          "name_zh": "内蒙古自治区",
+          "anchors": []
+        },
+        {
+          "id": 25,
+          "entity_type": "province",
+          "code": "210000",
+          "name_en": null,
+          "name_zh": "辽宁省",
+          "anchors": []
+        },
+        {
+          "id": 26,
+          "entity_type": "province",
+          "code": "220000",
+          "name_en": null,
+          "name_zh": "吉林省",
+          "anchors": []
+        },
+        {
+          "id": 27,
+          "entity_type": "province",
+          "code": "230000",
+          "name_en": null,
+          "name_zh": "黑龙江省",
+          "anchors": []
+        },
+        {
+          "id": 28,
+          "entity_type": "province",
+          "code": "310000",
+          "name_en": null,
+          "name_zh": "上海市",
+          "anchors": []
+        },
+        {
+          "id": 29,
+          "entity_type": "province",
+          "code": "320000",
+          "name_en": null,
+          "name_zh": "江苏省",
+          "anchors": []
+        },
+        {
+          "id": 30,
+          "entity_type": "province",
+          "code": "330000",
+          "name_en": null,
+          "name_zh": "浙江省",
+          "anchors": []
+        },
+        {
+          "id": 31,
+          "entity_type": "province",
+          "code": "340000",
+          "name_en": null,
+          "name_zh": "安徽省",
+          "anchors": []
+        },
+        {
+          "id": 32,
+          "entity_type": "province",
+          "code": "350000",
+          "name_en": null,
+          "name_zh": "福建省",
+          "anchors": []
+        },
+        {
+          "id": 33,
+          "entity_type": "province",
+          "code": "360000",
+          "name_en": null,
+          "name_zh": "江西省",
+          "anchors": []
+        },
+        {
+          "id": 34,
+          "entity_type": "province",
+          "code": "370000",
+          "name_en": null,
+          "name_zh": "山东省",
+          "anchors": []
+        },
+        {
+          "id": 35,
+          "entity_type": "province",
+          "code": "410000",
+          "name_en": null,
+          "name_zh": "河南省",
+          "anchors": []
+        },
+        {
+          "id": 36,
+          "entity_type": "province",
+          "code": "420000",
+          "name_en": null,
+          "name_zh": "湖北省",
+          "anchors": []
+        },
+        {
+          "id": 37,
+          "entity_type": "province",
+          "code": "430000",
+          "name_en": null,
+          "name_zh": "湖南省",
+          "anchors": []
+        },
+        {
+          "id": 38,
+          "entity_type": "province",
+          "code": "440000",
+          "name_en": null,
+          "name_zh": "广东省",
+          "anchors": []
+        },
+        {
+          "id": 39,
+          "entity_type": "province",
+          "code": "450000",
+          "name_en": null,
+          "name_zh": "广西壮族自治区",
+          "anchors": []
+        },
+        {
+          "id": 40,
+          "entity_type": "province",
+          "code": "460000",
+          "name_en": null,
+          "name_zh": "海南省",
+          "anchors": []
+        },
+        {
+          "id": 41,
+          "entity_type": "province",
+          "code": "500000",
+          "name_en": null,
+          "name_zh": "重庆市",
+          "anchors": []
+        },
+        {
+          "id": 42,
+          "entity_type": "province",
+          "code": "510000",
+          "name_en": null,
+          "name_zh": "四川省",
+          "anchors": []
+        },
+        {
+          "id": 43,
+          "entity_type": "province",
+          "code": "520000",
+          "name_en": null,
+          "name_zh": "贵州省",
+          "anchors": []
+        },
+        {
+          "id": 44,
+          "entity_type": "province",
+          "code": "530000",
+          "name_en": null,
+          "name_zh": "云南省",
+          "anchors": []
+        },
+        {
+          "id": 45,
+          "entity_type": "province",
+          "code": "540000",
+          "name_en": null,
+          "name_zh": "西藏自治区",
+          "anchors": []
+        },
+        {
+          "id": 46,
+          "entity_type": "province",
+          "code": "610000",
+          "name_en": null,
+          "name_zh": "陕西省",
+          "anchors": []
+        },
+        {
+          "id": 47,
+          "entity_type": "province",
+          "code": "620000",
+          "name_en": null,
+          "name_zh": "甘肃省",
+          "anchors": []
+        },
+        {
+          "id": 48,
+          "entity_type": "province",
+          "code": "630000",
+          "name_en": null,
+          "name_zh": "青海省",
+          "anchors": []
+        },
+        {
+          "id": 49,
+          "entity_type": "province",
+          "code": "640000",
+          "name_en": null,
+          "name_zh": "宁夏回族自治区",
+          "anchors": []
+        },
+        {
+          "id": 50,
+          "entity_type": "province",
+          "code": "650000",
+          "name_en": null,
+          "name_zh": "新疆维吾尔自治区",
+          "anchors": []
+        }
+      ]
+    },
+    {
+      "entity_type": "region",
+      "total_count": 0,
+      "rows_count": 0,
+      "rows": []
+    },
+    {
+      "entity_type": "stock",
+      "total_count": 10,
+      "rows_count": 10,
+      "rows": [
+        {
+          "id": 7,
+          "entity_type": "stock",
+          "code": "600000",
+          "name_en": null,
+          "name_zh": "600000",
+          "anchors": []
+        },
+        {
+          "id": 8,
+          "entity_type": "stock",
+          "code": "600036",
+          "name_en": null,
+          "name_zh": "600036",
+          "anchors": []
+        },
+        {
+          "id": 9,
+          "entity_type": "stock",
+          "code": "600585",
+          "name_en": null,
+          "name_zh": "600585",
+          "anchors": []
+        },
+        {
+          "id": 10,
+          "entity_type": "stock",
+          "code": "600900",
+          "name_en": null,
+          "name_zh": "600900",
+          "anchors": []
+        },
+        {
+          "id": 11,
+          "entity_type": "stock",
+          "code": "601318",
+          "name_en": null,
+          "name_zh": "601318",
+          "anchors": []
+        },
+        {
+          "id": 15,
+          "entity_type": "stock",
+          "code": "AAPL",
+          "name_en": null,
+          "name_zh": "AAPL",
+          "anchors": []
+        },
+        {
+          "id": 18,
+          "entity_type": "stock",
+          "code": "AMZN",
+          "name_en": null,
+          "name_zh": "AMZN",
+          "anchors": []
+        },
+        {
+          "id": 19,
+          "entity_type": "stock",
+          "code": "GOOGL",
+          "name_en": null,
+          "name_zh": "GOOGL",
+          "anchors": []
+        },
+        {
+          "id": 16,
+          "entity_type": "stock",
+          "code": "MSFT",
+          "name_en": null,
+          "name_zh": "MSFT",
+          "anchors": []
+        },
+        {
+          "id": 17,
+          "entity_type": "stock",
+          "code": "NVDA",
+          "name_en": null,
+          "name_zh": "NVDA",
+          "anchors": []
+        }
+      ]
+    }
+  ]
+}

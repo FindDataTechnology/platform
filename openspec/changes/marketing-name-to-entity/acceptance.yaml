@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-mkt-name-to-entity 两场景。
+scenarios:
+  - story: us-mkt-name-to-entity
+    scenario: acc-mkt-resolve-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-name-to-entity --scenario acc-mkt-resolve-1
+    expect: "pass"
+  - story: us-mkt-name-to-entity
+    scenario: acc-mkt-resolve-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-name-to-entity --scenario acc-mkt-resolve-2
+    expect: "pass"
