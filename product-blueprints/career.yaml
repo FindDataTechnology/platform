@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 21
+version: 22
 updated: 2026-12-29
 vision: 多形态招聘市场长期共存：传统平台继续存在，我们新增两种能力——对主流平台（BOSS/领英等）的 合法兼容整合，以及以智能体为核心的承诺市场基础设施（可裁承诺、非执行者裁决、试作、在险额）。 面向招聘方与求职者的 packs 按各自的资源禀赋服务：手上只有平台账号的走兼容通道， 有可验证能力的可直接竞承诺，两者可并用、可迁移；组织内部同样两侧受益。
 problem: 传统招聘的判断不可复核：岗位打包、简历自述、面试口头证明，拼成一次无法复跑的判断； 没有冻结判据、没有期限与在险额、执行者自证。另一侧，不同用户的资源差异巨大——有人只有 平台账号、有人能当场交付真活——一套固定玩法服务不了所有人；新市场（承诺市场）缺合法通道与 冷启动，传统平台又明文禁止第三方接入（BOSS 协议 9.1、领英 API 不开放），兼容必须走 用户手动/本机执行的窄路。两边割裂，用户无法随资源变化迁移。
@@ -56,6 +56,9 @@ uses:
   - DataTable
   - FilterBar
 history:
+- version: 22
+  date: '2026-12-29'
+  note: us-h-arbiter-rerun-verdict 挂 career-arbiter-rerun-verdict-evidence（story-evidence 收口）：2 条场景判据（真跑 verdict-rerun CLI：按旧裁决钉住的判据版本复跑→新裁决入账并与旧裁决双向关联（rerunOf/reruns），自包含证据包删原观测后第三方按 reproduce 独立执行同态并换身份入账；判据派发后升版 v1→v2 → check 退 1 指出判据版本不一致并拒绝以新判据裁决老承诺，--criteria current 退 1 账本不变，按冻结 v1 复跑仍成立）；status 保持 ready。
 - version: 21
   date: '2026-12-29'
   note: us-a-verdict-evaluate 挂 career-verdict-evaluate-evidence：2 条场景判据（真跑 verdict-evaluate CLI：承诺到期或候选方声明完成触发→按冻结判据逐条求值产出 pass/fail/undecidable 与证据引用；执行者自评剔除不计入（undecidable + missing 点名独立证据）；缺失观测/无法判定带缺失清单；未到期拒绝、裁决者≠执行者；dataFile 读不到→该项 undecidable（非 fail 非 pass）且 missing 点名缺文件+错误；--register 入账 v-* 幂等）；status 保持 ready。
@@ -361,6 +364,9 @@ user_stories:
   - r-arbiter
   domains:
   - commitment-market
+  links:
+    changes:
+    - career-arbiter-rerun-verdict-evidence
   acceptance:
   - id: acc-h-arbiter-1
     given: 一份带判据版本与证据的裁决
