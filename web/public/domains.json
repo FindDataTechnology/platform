@@ -4,43 +4,43 @@
   "lines": [
     {
       "id": "lex",
-      "label": "识律 Lex",
-      "label_en": "Lex",
+      "label": "识律 Lex · 领域方案",
+      "label_en": "Lex · Domain solutions",
       "note": "文本整体解决方案",
       "note_en": "Text solutions"
     },
     {
       "id": "wire",
-      "label": "柏讯 Wire",
-      "label_en": "Wire",
+      "label": "柏讯 Wire · 领域方案",
+      "label_en": "Wire · Domain solutions",
       "note": "数据整体解决方案",
       "note_en": "Data solutions"
     },
     {
       "id": "facet",
-      "label": "谦面 Facet",
-      "label_en": "Facet",
+      "label": "千面 FACET",
+      "label_en": "FACET",
       "note": "技能与发布的供给面",
       "note_en": "Skills & publishing"
     },
     {
       "id": "constellation",
-      "label": "萬星 Constellation",
+      "label": "万星 Constellation",
       "label_en": "Constellation",
       "note": "运行时",
       "note_en": "Runtime"
     },
     {
       "id": "base",
-      "label": "壹座 Base",
-      "label_en": "Base",
+      "label": "壹座 Base / Platform",
+      "label_en": "Base / Platform",
       "note": "集群平台",
       "note_en": "Cluster platform"
     },
     {
       "id": "erp",
-      "label": "ERP 板块",
-      "label_en": "ERP",
+      "label": "ERP · 企业运营",
+      "label_en": "ERP · Business operations",
       "note": "行业对账与店面",
       "note_en": "Industry reconciliation & storefront"
     }
@@ -54,8 +54,8 @@
       "tagline": "法律/政务文本的检索与预设，按文书口径取数",
       "tagline_en": "Legal/gov text retrieval and presets, by document caliber",
       "line": "lex",
-      "lineLabel": "识律 Lex",
-      "lineLabel_en": "Lex",
+      "lineLabel": "识律 Lex · 领域方案",
+      "lineLabel_en": "Lex · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "识律",
@@ -476,8 +476,8 @@
       "tagline": "按事项收材料、跑审查表、核引证，导出审查报告与 Word 修订稿",
       "tagline_en": "Matter workspace: collect materials, run review tables, verify citations, export reports and Word redlines",
       "line": "lex",
-      "lineLabel": "识律 Lex",
-      "lineLabel_en": "Lex",
+      "lineLabel": "识律 Lex · 领域方案",
+      "lineLabel_en": "Lex · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "知验台",
@@ -740,8 +740,8 @@
       "tagline": "数据本体与法律 KG：实体、关系与引证可机读查询",
       "tagline_en": "Data ontology and legal KG: machine-readable entities, relations and citations",
       "line": "lex",
-      "lineLabel": "识律 Lex",
-      "lineLabel_en": "Lex",
+      "lineLabel": "识律 Lex · 领域方案",
+      "lineLabel_en": "Lex · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "数据本体控制台",
@@ -994,8 +994,8 @@
       "tagline": "和你的智能体分身同场开会说话",
       "tagline_en": "Co-attend with your own agent avatar",
       "line": "lex",
-      "lineLabel": "识律 Lex",
-      "lineLabel_en": "Lex",
+      "lineLabel": "识律 Lex · 领域方案",
+      "lineLabel_en": "Lex · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "智语",
@@ -1176,8 +1176,8 @@
       "tagline": "法律/政务/数据本体三域评测批次可列",
       "tagline_en": "Evaluation batches across legal / gov / ontology domains",
       "line": "lex",
-      "lineLabel": "识律 Lex",
-      "lineLabel_en": "Lex",
+      "lineLabel": "识律 Lex · 领域方案",
+      "lineLabel_en": "Lex · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "知验台",
@@ -1425,8 +1425,8 @@
       "tagline": "数据系列、商业分析与策略事件，一句话问到真实数据行",
       "tagline_en": "Data series, business analysis and strategy/events — ask in one line, get real rows",
       "line": "wire",
-      "lineLabel": "柏讯 Wire",
-      "lineLabel_en": "Wire",
+      "lineLabel": "柏讯 Wire · 领域方案",
+      "lineLabel_en": "Wire · Domain solutions",
       "entry": {
         "kind": "gateway_mcp",
         "name": "数据系列清单 · 投研数据系列与告警",
@@ -1989,8 +1989,8 @@
       "tagline": "模拟盘下单即成交，量化计算口径可查",
       "tagline_en": "Paper orders fill for real; quant metrics are auditable",
       "line": "wire",
-      "lineLabel": "柏讯 Wire",
-      "lineLabel_en": "Wire",
+      "lineLabel": "柏讯 Wire · 领域方案",
+      "lineLabel_en": "Wire · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "模拟盘交易",
@@ -2353,8 +2353,8 @@
       "tagline": "政务信息流与来源水位，健康状态可实时查",
       "tagline_en": "Government info streams with source-level health, live",
       "line": "wire",
-      "lineLabel": "柏讯 Wire",
-      "lineLabel_en": "Wire",
+      "lineLabel": "柏讯 Wire · 领域方案",
+      "lineLabel_en": "Wire · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "政心",
@@ -2691,8 +2691,8 @@
       "tagline": "信号→线索→战役，营销情报一条链路跑通",
       "tagline_en": "Signal → lead → campaign on one marketing-intel path",
       "line": "wire",
-      "lineLabel": "柏讯 Wire",
-      "lineLabel_en": "Wire",
+      "lineLabel": "柏讯 Wire · 领域方案",
+      "lineLabel_en": "Wire · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "营销落地页",
@@ -2801,7 +2801,7 @@
               "en": "Signals, leads, campaigns in separate systems; signals unanswered, leads lost, reviews don't reconcile"
             },
             "evidence": {
-              "zh": "marketing.finddatatech.cloud 落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
+              "zh": "marketing.finddatatech.cloud 落地页含对话营销/万星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
               "en": "marketing.finddatatech.cloud landing page has conversational marketing/Wanxing launch/store support/cross-border ecommerce four lines plus support desk (page structure live 2026-11-28)"
             }
           },
@@ -2927,7 +2927,7 @@
         {
           "problem_zh": "信号、线索、战役各在一套系统，来了没人接、跟丢、复盘对不上",
           "problem_en": "Signals, leads, campaigns in separate systems; signals unanswered, leads lost, reviews don't reconcile",
-          "evidence_zh": "marketing.finddatatech.cloud 落地页含对话营销/萬星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
+          "evidence_zh": "marketing.finddatatech.cloud 落地页含对话营销/万星发布/网店支持/跨境电商四条线与客服台入口（2026-11-28 实测页面结构）",
           "evidence_en": "marketing.finddatatech.cloud landing page has conversational marketing/Wanxing launch/store support/cross-border ecommerce four lines plus support desk (page structure live 2026-11-28)"
         },
         {
@@ -2955,8 +2955,8 @@
       "tagline": "许可素材目录 + 智能体学习伙伴：先修门控、FSRS 复习与互动课堂",
       "tagline_en": "Licensed material catalog plus an agent learning companion: prerequisite gating, FSRS review and interactive classrooms",
       "line": "wire",
-      "lineLabel": "柏讯 Wire",
-      "lineLabel_en": "Wire",
+      "lineLabel": "柏讯 Wire · 领域方案",
+      "lineLabel_en": "Wire · Domain solutions",
       "entry": {
         "kind": "web",
         "name": "启材 · 教育素材目录",
@@ -3336,16 +3336,16 @@
     {
       "id": "facet",
       "visibility": "public",
-      "label": "谦面（Facet · 智能体市场）",
-      "label_en": "Facet (agent marketplace)",
-      "tagline": "智能体市场：公开 pack 匿名可浏览，按物种与分类筛选，订阅安装进工作区",
-      "tagline_en": "Agent marketplace: browse public packs anonymously, filter by species/category, subscribe to install into your workspace",
+      "label": "千面（FACET · 方案与能力目录）",
+      "label_en": "FACET (solutions & capability catalog)",
+      "tagline": "智能体团队、Packs 与能力目录",
+      "tagline_en": "Agent teams, packs and capability catalog",
       "line": "facet",
-      "lineLabel": "谦面 Facet",
-      "lineLabel_en": "Facet",
+      "lineLabel": "千面 FACET",
+      "lineLabel_en": "FACET",
       "entry": {
         "kind": "web",
-        "name": "谦面市场",
+        "name": "千面市场",
         "name_en": "Facet market",
         "url": "https://facet.finddatatech.cloud/"
       },
@@ -3371,7 +3371,7 @@
             "en": "Bundles can be subscribed and installed into Base or the CLI"
           }
         ],
-        "quickstart": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+        "quickstart": "在千面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
         "quickstart_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles.",
         "audience": {
           "fit": [
@@ -3411,7 +3411,7 @@
         ],
         "included": {
           "packs": [
-            "谦面工作台"
+            "千面工作台"
           ],
           "skills": [],
           "mcp": [
@@ -3483,7 +3483,7 @@
       },
       "demo": {
         "kind": "web",
-        "prompt": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
+        "prompt": "在千面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
         "sample": {
           "kind": "json",
           "title": "市场公开目录（示例 3 条 / 共 37）",
@@ -3496,18 +3496,18 @@
         "screens": [
           {
             "src": "/domain-demo/facet/page.webp",
-            "alt": "谦面 Facet 官网",
+            "alt": "千面 Facet 官网",
             "captured_at": "2026-11-29",
             "alt_en": "Facet homepage"
           }
         ],
         "entry": {
           "kind": "product",
-          "label": "打开谦面市场",
+          "label": "打开千面市场",
           "url": "https://facet.finddatatech.cloud/"
         },
         "agent": {
-          "name": "谦面市场助手",
+          "name": "千面市场助手",
           "name_en": "Facet market assistant",
           "blurb": "在 37 个公开 pack 里找套装，说明内容与安装方式。",
           "blurb_en": "Finds bundles among 37 public packs and explains contents and installation."
@@ -3524,7 +3524,7 @@
         },
         "steps": [
           {
-            "zh": "打开谦面市场，按页面提示浏览或登录。",
+            "zh": "打开千面市场，按页面提示浏览或登录。",
             "en": "Open the Facet market and browse or sign in as the page explains."
           },
           {
@@ -3564,7 +3564,7 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "谦面工作台"
+          "千面工作台"
         ],
         "recipe": null
       },
@@ -3616,8 +3616,8 @@
       "tagline": "把岗位打包变成可裁承诺：边界、判据、期限与在险额写进一份可复跑的凭证",
       "tagline_en": "Job packages turned into adjudicable commitments: scope, criteria, deadline and amount at risk in one re-runnable voucher",
       "line": "facet",
-      "lineLabel": "谦面 Facet",
-      "lineLabel_en": "Facet",
+      "lineLabel": "千面 FACET",
+      "lineLabel_en": "FACET",
       "entry": {
         "kind": "internal",
         "name": "承诺市场",
@@ -3880,7 +3880,7 @@
       "tagline": "剧创把剧本转成分镜与生成提示词，真出图并经 VAAS 图生视频出片",
       "tagline_en": "Juchuang turns a script into shots and generation prompts, generates real images, and produces video via VAAS image-to-video",
       "line": "constellation",
-      "lineLabel": "萬星 Constellation",
+      "lineLabel": "万星 Constellation",
       "lineLabel_en": "Constellation",
       "entry": {
         "kind": "web",
@@ -3950,7 +3950,7 @@
         ],
         "included": {
           "packs": [
-            "萬星 · 视频创作与发布工作台"
+            "万星 · 视频创作与发布工作台"
           ],
           "skills": [
             "fd-vaas-video-studio",
@@ -4128,12 +4128,12 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "萬星 · 视频创作与发布工作台"
+          "万星 · 视频创作与发布工作台"
         ],
         "packBindings": [
           {
             "packId": "Zlq2Nry7UxydjLuML14SYQ",
-            "displayName": "萬星 · 视频创作与发布工作台",
+            "displayName": "万星 · 视频创作与发布工作台",
             "role": "视频创作与发布工作台",
             "requirement": "required"
           }
@@ -4198,7 +4198,7 @@
           "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
           "description_en": "Turn an idea into a real video with VAAS: probe lanes and templates, generate images per shot, render or image-to-video, add voiceover and fetch verifiable outputs, degrading honestly when a lane is down.",
           "packId": "Zlq2Nry7UxydjLuML14SYQ",
-          "pack": "萬星 · 视频创作与发布工作台",
+          "pack": "万星 · 视频创作与发布工作台",
           "audience": "professional",
           "skills": [
             "fd-vaas-video-studio"
@@ -4211,7 +4211,7 @@
           "description": "把云端产物拉到本机，用本机浏览器登录态分发到视频与图文平台：本机登录、平台适配、人工确认后发布，并在平台失败时原样保留错误。",
           "description_en": "Pull cloud artifacts locally and distribute to video and image/text platforms with the local browser session: local login, platform adaptation, human confirmation before publishing, and original errors kept on failure.",
           "packId": "Zlq2Nry7UxydjLuML14SYQ",
-          "pack": "萬星 · 视频创作与发布工作台",
+          "pack": "万星 · 视频创作与发布工作台",
           "audience": "self-service",
           "skills": [
             "fd-vaas-pull-from-cloud",
@@ -4227,7 +4227,7 @@
           "description": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
           "description_en": "Turn a product positioning or script into renderable promo videos and text/PDF/web collateral: local render plane bootstrap, five video types out of the box, local rendering, and explicit audience sharing.",
           "packId": "Zlq2Nry7UxydjLuML14SYQ",
-          "pack": "萬星 · 视频创作与发布工作台",
+          "pack": "万星 · 视频创作与发布工作台",
           "audience": "professional",
           "skills": [
             "content-studio"
@@ -4241,21 +4241,21 @@
     {
       "id": "wanxing",
       "visibility": "public",
-      "label": "萬星（Wanxing · AI 原生云端基础设施）",
-      "label_en": "Wanxing (AI-native cloud infrastructure)",
-      "tagline": "AI 原生云端基础设施：负责 AI 的线上运行",
-      "tagline_en": "AI-native cloud infrastructure: responsible for AI's online running",
+      "label": "万星（Constellation · Agent 云端平台）",
+      "label_en": "Constellation (agent cloud platform)",
+      "tagline": "让 Agent 部署到云端、持续运行并与人和其他 Agent 交互",
+      "tagline_en": "Deploy agents to the cloud to run and interact with people and other agents",
       "line": "constellation",
-      "lineLabel": "萬星 Constellation",
+      "lineLabel": "万星 Constellation",
       "lineLabel_en": "Constellation",
       "entry": {
         "kind": "web",
-        "name": "萬星",
+        "name": "万星",
         "name_en": "Wanxing",
         "url": "https://wanxing.finddatatech.cloud/"
       },
       "access": "login",
-      "intro": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费，也没有一个平面能看清所有线上运行。萬星是 AI 原生云端基础设施：任何 AI 能力一次声明即上线运行，租约、配额、计量与观测一个平面管住，并把其他 AI 原生基础设施纳管进来。",
+      "intro": "AI 上线运行要自己处理部署、驻留、门面、鉴权、调度、配额与计费，也没有一个平面能看清所有线上运行。万星是 AI 原生云端基础设施：任何 AI 能力一次声明即上线运行，租约、配额、计量与观测一个平面管住，并把其他 AI 原生基础设施纳管进来。",
       "intro_en": "Running AI online means handling deployment, hosting, facade, auth, scheduling, quota and metering yourself, with no single plane over what is live. Wanxing is AI-native cloud infrastructure: declare any AI capability and it runs, with leases, quotas, metering and observability in one plane — and other AI-native infrastructure managed in the same plane.",
       "state": "surface-only",
       "externalLinkAllowed": false,
@@ -4280,7 +4280,7 @@
             "en": "Deliverable: public cloud, private deployment and multi-machine share one shape"
           }
         ],
-        "quickstart": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+        "quickstart": "列出万星可用的语音模型，并说明其中一个服务的调用方式。",
         "quickstart_en": "List Wanxing's available voice models and explain how to call one of the services.",
         "audience": {
           "fit": [
@@ -4320,7 +4320,7 @@
         ],
         "included": {
           "packs": [
-            "萬星运行台"
+            "万星运行台"
           ],
           "skills": [],
           "mcp": [
@@ -4371,7 +4371,7 @@
               "en": "Deployed services lack per-call metering; console cannot show usage/settlement"
             },
             "evidence": {
-              "zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+              "zh": "万星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
               "en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
             }
           },
@@ -4392,22 +4392,22 @@
       },
       "demo": {
         "kind": "web",
-        "prompt": "列出萬星可用的语音模型，并说明其中一个服务的调用方式。",
+        "prompt": "列出万星可用的语音模型，并说明其中一个服务的调用方式。",
         "screens": [
           {
             "src": "/domain-demo/wanxing/page.webp",
-            "alt": "萬星 Agent 服务目录官网",
+            "alt": "万星 Agent 服务目录官网",
             "captured_at": "2026-11-29",
             "alt_en": "Wanxing agent service catalog"
           }
         ],
         "entry": {
           "kind": "product",
-          "label": "打开萬星",
+          "label": "打开万星",
           "url": "https://wanxing.finddatatech.cloud/"
         },
         "agent": {
-          "name": "萬星服务助手",
+          "name": "万星服务助手",
           "name_en": "Wanxing service assistant",
           "blurb": "查语音模型与服务目录，说明调用方式。",
           "blurb_en": "Looks up voice models and the service catalog, and explains how to call them."
@@ -4417,14 +4417,14 @@
           "product"
         ],
         "expected": {
-          "zh": "你会看到「萬星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。",
+          "zh": "你会看到「万星 Agent 服务目录官网」这样的产品界面；登录后进入对应工作台。",
           "en": "You should see the product surface shown here (\"Wanxing agent service catalog\"); sign in to reach its workspace.",
           "source": "vaas-wanxing/models_voices MCP",
           "as_of": "2026-12-06"
         },
         "steps": [
           {
-            "zh": "打开萬星，按页面提示浏览或登录。",
+            "zh": "打开万星，按页面提示浏览或登录。",
             "en": "Open Wanxing and browse or sign in as the page explains."
           },
           {
@@ -4470,7 +4470,7 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "萬星运行台"
+          "万星运行台"
         ],
         "recipe": null
       },
@@ -4500,7 +4500,7 @@
         {
           "problem_zh": "服务部署后无按调用计量、控制台不可查用量结算",
           "problem_en": "Deployed services lack per-call metering; console cannot show usage/settlement",
-          "evidence_zh": "萬星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
+          "evidence_zh": "万星控制台按角色展示用量与结算（domain-catalog.cn demo.expected 源=vaas-wanxing models_voices 可核）",
           "evidence_en": "Wanxing console shows usage and settlement by role (verifiable in domain-catalog.json demo.expected source=vaas-wanxing models_voices)"
         },
         {
@@ -4517,13 +4517,13 @@
     {
       "id": "yizuo-platform",
       "visibility": "internal",
-      "label": "壹座（Platform · AI 执行底座）",
-      "label_en": "Base (Platform · AI execution)",
-      "tagline": "AI 执行底座：建团队、跑工作面，权限与运行记录可查（内部试用）",
-      "tagline_en": "AI execution base: build teams, run work surfaces, with inspectable permissions and run records (internal trial)",
+      "label": "壹座（Base / Platform · 开源执行底座）",
+      "label_en": "Base / Platform (open-source execution substrate)",
+      "tagline": "开源的执行底座：构建自己的 Harness（内部试用）",
+      "tagline_en": "Open-source execution substrate to build your own Harness (internal preview)",
       "line": "base",
-      "lineLabel": "壹座 Base",
-      "lineLabel_en": "Base",
+      "lineLabel": "壹座 Base / Platform",
+      "lineLabel_en": "Base / Platform",
       "entry": {
         "kind": "web",
         "name": "壹座",
@@ -4721,8 +4721,8 @@
       "tagline": "复式账本内核 + 行业模板，订单·收款·库存三方可对账",
       "tagline_en": "Double-entry ledger core + industry templates; order · payment · inventory reconcilable",
       "line": "erp",
-      "lineLabel": "ERP 板块",
-      "lineLabel_en": "ERP",
+      "lineLabel": "ERP · 企业运营",
+      "lineLabel_en": "ERP · Business operations",
       "entry": {
         "kind": "web",
         "name": "ERP 板块",
@@ -5060,8 +5060,8 @@
       "tagline": "匿名可读、可下单的自有店面：商品、付款指引与查单",
       "tagline_en": "An anonymous-readable, orderable storefront: catalog, payment instructions and order lookup",
       "line": "erp",
-      "lineLabel": "ERP 板块",
-      "lineLabel_en": "ERP",
+      "lineLabel": "ERP · 企业运营",
+      "lineLabel_en": "ERP · Business operations",
       "entry": {
         "kind": "web",
         "name": "演示店面",
@@ -5503,7 +5503,7 @@
     },
     {
       "id": "wanxing",
-      "label": "萬星 AI 原生云端基础设施",
+      "label": "万星 AI 原生云端基础设施",
       "label_en": "Wanxing AI-native cloud infrastructure",
       "line": "constellation",
       "tagline": "负责 AI 的线上运行：驻留、门面、调度、计量与观测，并纳管其他 AI 原生基础设施",
@@ -5520,7 +5520,7 @@
           "verified_at": "2026-12-25"
         }
       ],
-      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；萬星官网是 AI 原生云端基础设施的对外面。",
+      "description": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；万星官网是 AI 原生云端基础设施的对外面。",
       "description_en": "vaas-wanxing exposes models_voices listing available voice models; the Wanxing site is the outward face of the AI-native cloud infrastructure.",
       "used_by": [
         "video-creation",
@@ -5555,7 +5555,7 @@
     },
     {
       "id": "facet-market",
-      "label": "谦面智能体市场",
+      "label": "千面智能体市场",
       "label_en": "Facet Agent Marketplace",
       "line": "facet",
       "tagline": "37 个公开 pack 匿名可浏览（2026-12-29），按物种分类筛选，可订阅安装进壹座或 CLI",
@@ -5653,7 +5653,7 @@
       "faces": [
         {
           "kind": "site",
-          "url": "https://craw.finddatatech.cloud/",
+          "url": null,
           "verified_at": "2026-12-25"
         }
       ],

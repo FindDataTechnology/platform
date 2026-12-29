@@ -497,7 +497,8 @@ const SEED_ORCHESTRATION_NARRATIVE = {
   // 收盘复盘独立窗口（trigger），执行受阻时派单给被动风控岗（dispatch）。
   "invest-trading-fleet.seed.json": { trigger: 4, handoff: 2, dispatch: 1 },
   "service-desk-fleet.seed.json": { trigger: 1, event: 1 }, // inbound bot wake
-  "product-intro-fleet.seed.json": { dispatch: 5 }, // receptionist star: guide→5 line experts (add-product-intro-team)
+  "product-intro-fleet.seed.json": { dispatch: 5 }, // receptionist star: guide→5 experts (FACET/Tide/Base/Constellation/Solutions)
+  "external-presentation-fleet.seed.json": { dispatch: 3, handoff: 3, report: 1 }, // architect→3 executors→reviewer→architect
   // add-team-building-first-run: 架构师分诊到三条造物通道（模板/专家/分身）。
   // 四岗都是被动岗（无 cadence）：建队是被叫醒的动作，不是定时动作。
   "team-builder-fleet.seed.json": { dispatch: 3 },
