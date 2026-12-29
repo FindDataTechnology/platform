@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
+import { DEV_MODE_SCHEMA, activeDevModeFile, findDefaultDevModeId, listDevModes, loadDevModeSnapshot, readActiveDevModeSelector, resolveDevModeSelection, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
-import { compareDevModeExplanations, explainDevMode } from "../../lib/development-mode-explain.js";
+import { compareDevModeExplanations, diffDevModeFromDefault, explainDevMode } from "../../lib/development-mode-explain.js";
 import { resolveTemplate, publishTemplate } from "../../lib/object-templates/store.js";
 import { upgradeModeDocuments } from "../../lib/development-document-upgrade.js";
 import { buildPackInventory, resolveAbilityBinding } from "../../lib/development-bindings.js";
@@ -29,12 +29,12 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose"]);
 const USAGE = [
-  "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
+  "facet mode list [--verbose] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
-  "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
-  "facet mode explain <id> [--strict] [--repo .] [--dir modes dir]",
+  "facet mode show [--id <id>] [--repo .] [--dir modes dir]",
+  "facet mode explain [<id>] [--strict] [--repo .] [--dir modes dir]",
   "facet mode compare [id ...] [--ids a,b] [--strict] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--strict-abilities] [--repo .] [--dir modes dir]",
   "facet mode upgrade-documents [--id fast-sprint] [--to <templateId@version>] [--write] [--repo .] [--dir modes dir]",
@@ -84,10 +84,12 @@ function errorOf(err) {
 }
 
 function defaultActiveFile() {
-  const dispatchDir = process.env.TIDE_DISPATCH_DIR
-    ? path.resolve(process.env.TIDE_DISPATCH_DIR)
-    : path.join(os.homedir(), ".facet", "dispatch");
-  return path.join(dispatchDir, "dev-mode");
+  return activeDevModeFile({ env: process.env });
+}
+
+function selectionEnvFor(activeFile) {
+  if (!activeFile || path.resolve(activeFile) === path.resolve(defaultActiveFile())) return process.env;
+  return { ...process.env, TIDE_DISPATCH_DIR: path.dirname(path.resolve(activeFile)), TIDE_DEV_MODE: "", TIDE_SPRINT_DEV_MODE: "" };
 }
 
 function activeFileOf(flags) {
@@ -148,7 +150,7 @@ function readModeDirFiles(rootDir) {
 function validateBundleFiles(files) {
   if (!files || typeof files !== "object" || Array.isArray(files)) throw Object.assign(new Error("bundle.files must be an object"), { code: "DEV_MODE_BUNDLE_INVALID" });
   const keys = Object.keys(files);
-  if (!keys.length || !Object.prototype.hasOwnProperty.call(files, "mode.json")) throw Object.assign(new Error("bundle.files must contain mode.json"), { code: "DEV_MODE_BUNDLE_INVALID" });
+  if (!keys.length || !Object.hasOwn(files, "mode.json")) throw Object.assign(new Error("bundle.files must contain mode.json"), { code: "DEV_MODE_BUNDLE_INVALID" });
   if (keys.length > MAX_BUNDLE_FILES) throw Object.assign(new Error(`mode bundle exceeds ${MAX_BUNDLE_FILES} files`), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
   let total = 0;
   for (const rel of keys) {
@@ -261,7 +263,7 @@ function validateBundledTemplates(bundle) {
     if (!/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version)) throw Object.assign(new Error(`bundle.objectTemplates[${i}].version must be semver`), { code: "DEV_MODE_BUNDLE_INVALID" });
     if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw Object.assign(new Error(`bundle.objectTemplates[${i}].digest must be sha256`), { code: "DEV_MODE_BUNDLE_INVALID" });
     const files = item.files;
-    if (!files || typeof files !== "object" || Array.isArray(files) || !Object.prototype.hasOwnProperty.call(files, "template.json")) {
+    if (!files || typeof files !== "object" || Array.isArray(files) || !Object.hasOwn(files, "template.json")) {
       throw Object.assign(new Error(`bundle.objectTemplates[${i}].files must be an object including template.json`), { code: "DEV_MODE_BUNDLE_INVALID" });
     }
     const fileKeys = Object.keys(files);
@@ -428,7 +430,33 @@ export async function modeMain(argv = [], deps = {}) {
     if (cmd === "list") {
       const listed = listDevModes({ repoRoot, dir });
       const validCount = listed.modes.filter((m) => m.ok).length;
-      log(JSON.stringify({ ok: true, dir: listed.dir, count: listed.modes.length, validCount, active: readActiveMode(activeFile), activeFile, modes: listed.modes }));
+      const selEnv = selectionEnvFor(activeFile);
+      const activeInfo = readActiveDevModeSelector({ env: selEnv });
+      const activeSelector = readActiveMode(activeFile) || (path.resolve(activeFile) === path.resolve(activeInfo.file) ? activeInfo.selector : null);
+      const defaultInfo = findDefaultDevModeId({ repoRoot, dir });
+      const effectiveSelection = resolveDevModeSelection({ repoRoot, dir, env: selEnv });
+      const inventory = flags.verbose ? buildPackInventory(repoRoot) : null;
+      const modes = listed.modes.map((mode) => {
+        if (!mode.ok) return mode;
+        const enriched = mode.id === defaultInfo?.id ? { ...mode, isDefault: true } : { ...mode, isDefault: false };
+        if (!flags.verbose) return enriched;
+        const abilityBinding = mode.method?.bindings?.abilities ? resolveAbilityBinding(mode.method.bindings, { inventory }) : null;
+        const explain = explainDevMode(mode, { abilityBinding });
+        return { ...enriched, playbook: explain.playbook, diffFromDefault: diffDevModeFromDefault(mode, defaultInfo ? loadDevModeSnapshot(defaultInfo.id, { repoRoot, dir }) : null) };
+      });
+      log(JSON.stringify({
+        ok: true,
+        dir: listed.dir,
+        count: listed.modes.length,
+        validCount,
+        active: activeSelector,
+        activeSource: activeInfo.source,
+        activeFile: activeFile,
+        defaultMode: defaultInfo?.id ?? null,
+        defaultSource: defaultInfo?.source ?? null,
+        effective: { id: effectiveSelection.id, source: effectiveSelection.source, selector: effectiveSelection.selector },
+        modes,
+      }));
       return 0;
     }
 
@@ -472,21 +500,48 @@ export async function modeMain(argv = [], deps = {}) {
     }
 
     if (cmd === "show") {
-      const id = String(flags.id ?? "fast-sprint").trim();
+      const explicit = flags.id !== undefined ? String(flags.id).trim() : "";
+      const selection = resolveDevModeSelection({ explicit, repoRoot, dir, env: selectionEnvFor(activeFile) });
+      const id = selection.id || "fast-sprint";
       const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
-      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, summary: summarizeDevMode(snapshot), mode: snapshot }));
+      const defaultInfo = findDefaultDevModeId({ repoRoot, dir });
+      const defaultSnapshot = defaultInfo && defaultInfo.id !== snapshot.id ? loadDevModeSnapshot(defaultInfo.id, { repoRoot, dir }) : null;
+      const explained = explainDevMode(snapshot);
+      log(JSON.stringify({
+        ok: true,
+        active: readActiveMode(activeFile),
+        activeFile,
+        selection,
+        defaultMode: defaultInfo?.id ?? null,
+        summary: summarizeDevMode(snapshot),
+        mode: snapshot,
+        playbook: explained.playbook,
+        diffFromDefault: diffDevModeFromDefault(snapshot, defaultSnapshot),
+      }));
       return 0;
     }
 
     if (cmd === "explain") {
       const rawId = String(positional[1] ?? flags.id ?? "").trim();
-      if (!rawId) throw Object.assign(new Error("usage: facet mode explain <id> [--strict] [--repo .] [--dir modes dir]"), { code: "USAGE" });
-      const snapshot = loadDevModeSnapshot(rawId, { repoRoot, dir });
+      const selection = resolveDevModeSelection({ explicit: rawId, repoRoot, dir, env: selectionEnvFor(activeFile) });
+      const id = selection.id || "fast-sprint";
+      const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
+      const defaultInfo = findDefaultDevModeId({ repoRoot, dir });
+      const defaultSnapshot = defaultInfo && defaultInfo.id !== snapshot.id ? loadDevModeSnapshot(defaultInfo.id, { repoRoot, dir }) : null;
       const inventory = buildPackInventory(repoRoot);
       const bindings = snapshot.method?.bindings ?? null;
       const abilityBinding = bindings?.abilities ? resolveAbilityBinding(bindings, { inventory }) : null;
       const explained = explainDevMode(snapshot, { abilityBinding });
-      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, ...explained }));
+      const diffFromDefault = diffDevModeFromDefault(snapshot, defaultSnapshot);
+      log(JSON.stringify({
+        ok: true,
+        active: readActiveMode(activeFile),
+        activeFile,
+        selection: rawId ? selection : { ...selection, id: snapshot.id },
+        defaultMode: defaultInfo?.id ?? null,
+        ...explained,
+        ...(diffFromDefault ? { diffFromDefault } : {}),
+      }));
       return flags.strict && !explained.readiness.ok ? 1 : 0;
     }
 
@@ -814,14 +869,26 @@ export async function modeMain(argv = [], deps = {}) {
       if (!rawId) throw Object.assign(new Error("usage: facet mode use <id|none|auto> [--repo .] [--file active-mode-file]"), { code: "USAGE" });
       const selector = rawId === "auto" || rawId === "recommend" ? "auto" : null;
       let summary = null;
+      let effective = null;
       if (selector) {
         const listed = listDevModes({ repoRoot, dir });
         if (!listed.modes.some((m) => m.ok)) {
           throw Object.assign(new Error("no valid development modes available for auto selection"), { code: "DEV_MODE_NOT_FOUND" });
         }
+        effective = { selector: "auto", id: null, source: "auto" };
       } else if (rawId !== "none") {
         const snapshot = loadDevModeSnapshot(rawId, { repoRoot, dir });
         if (snapshot) summary = summarizeDevMode(snapshot);
+        effective = { selector: rawId, id: snapshot?.id ?? rawId, source: "active-override" };
+      } else {
+        const defaultInfo = findDefaultDevModeId({ repoRoot, dir });
+        if (defaultInfo?.id) {
+          const snapshot = loadDevModeSnapshot(defaultInfo.id, { repoRoot, dir });
+          summary = summarizeDevMode(snapshot);
+          effective = { selector: "none", id: snapshot.id, source: defaultInfo.source, note: "active override cleared; default mode applies" };
+        } else {
+          effective = { selector: "none", id: null, source: "none" };
+        }
       }
       writeActiveMode(activeFile, selector ?? rawId);
       log(JSON.stringify({
@@ -829,6 +896,7 @@ export async function modeMain(argv = [], deps = {}) {
         active: selector ?? rawId,
         ...(selector ? { selector } : {}),
         file: activeFile,
+        effective,
         mode: summary,
       }));
       return 0;

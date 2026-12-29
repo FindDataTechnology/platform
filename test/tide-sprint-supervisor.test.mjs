@@ -76,7 +76,7 @@ setTimeout(() => {
     assert.ok(firstArgs.includes("--mode"));
     assert.equal(firstArgs[firstArgs.indexOf("--mode") + 1], "fast-sprint");
     assert.ok(firstArgs.includes("--auto-integrate"));
-    assert.ok(firstArgs.includes("--auto-land"));
+    assert.ok(!firstArgs.includes("--auto-land"), "supervisor must not pass removed --auto-land");
     assert.ok(firstArgs.includes("--include-changes"));
     assert.ok(firstArgs.includes("--capacity"));
     assert.equal(firstArgs[firstArgs.indexOf("--capacity") + 1], "18");

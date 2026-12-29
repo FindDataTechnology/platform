@@ -30,6 +30,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
 import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
+import { sweepOrphanLeases } from "../lib/tide-worktree-lease.js";
 
 const env = process.env;
 const repo = path.resolve(env.TIDE_DRIVE_REPO || path.join(os.homedir(), "finddata", "paas-tide-pump-wt"));
@@ -308,13 +309,12 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
     "--capacity", String(clampConcurrency(runCapacity, capacityLimit, capacity)),
     "--harness", "doubao-acp",
     "--auto-integrate",
-    "--auto-land",
-    "--land-remote", landRemote,
     ...(workstream?.scope?.includeChanges ? ["--include-changes"] : []),
     "--dir", storeDir,
   ];
   const runVerifyCommand = String(workstream?.verifyCommand ?? verifyCommand ?? "").trim();
   if (runVerifyCommand) args.push("--verify-command", runVerifyCommand);
+  if (workstream?.packetVerifyCommand) args.push("--packet-verify-command", String(workstream.packetVerifyCommand));
   const logStream = fs.createWriteStream(wsLogFile, { flags: "a" });
   const child = spawn(process.execPath, args, {
     cwd: repoDir || repo,
@@ -493,8 +493,6 @@ function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
     "--capacity", String(slotCapacity),
     "--harness", "doubao-acp",
     "--auto-integrate",
-    "--auto-land",
-    "--land-remote", landRemote,
     "--include-changes",
   ];
   if (verifyCommand) args.push("--verify-command", verifyCommand);
@@ -732,6 +730,12 @@ process.on("uncaughtException", (err) => { log(`uncaught: ${err?.stack || err}`)
 process.on("unhandledRejection", (err) => { log(`unhandled: ${err?.stack || err}`); });
 
 log(`up pid=${process.pid} repo=${repo} store=${storeDir} mode=${readMode()} devMode=${readDevMode()} capacity=${capacity} limit=${limit} facetCli=${facetCli}`);
+try {
+  const swept = sweepOrphanLeases({ dispatchDir, removeWorktrees: true });
+  if (swept.swept.length) log(`startup worktree lease sweep: released=${swept.swept.length} active=${swept.active}`);
+} catch (err) {
+  log(`startup worktree lease sweep failed: ${err?.message ?? err}`);
+}
 heartbeat({ phase: "starting" });
 
 tick();

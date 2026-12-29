@@ -16,7 +16,7 @@
 | TDD | 如何用红→绿→重构保证实现正确 | `tdd` 模式或各模式 `implement` 阶段方法/practices |
 | Scrum / Sprint | 一批工作如何分组、控制在制、持续交付增量 | batch 策略下的 Sprint Run（`fast-sprint` 默认 Scrum 四阶段）：规划、18 槽并发、串行集成、看板、复盘指标；非 batch Mode 不需要 Sprint |
 | XP / 工程实践 | 小步提交、持续集成、自动化验证、重构 | Run/Packet 的独立 worktree、串行集成、`verify-command`、文档/门禁校验 |
-| DevOps | 如何稳定交付到运行态并观测 | `land`/`verify` 阶段、自动落 main、门禁与健康验收 |
+| DevOps | 如何稳定交付到运行态并观测 | `land`/`verify` 阶段、批次 CI 留证、显式 release 审批落地 main、门禁与健康验收 |
 | 审批 / 治理（Autoforgated 思路） | 谁在什么证据下批准关键决策 | required manual/judge gate + `gateApprovals`/`gateApprovalLog`；阶段覆盖审计 |
 
 Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局 18 槽 + 串行落地锁 + 记忆/能力/文档对象），把方法论做成可版本化、可继承、可实验、可治理的插件与阶段策略**。Mode 决定“工作怎么组织、有没有批次、用什么阶段与门禁、交付哪些文档对象、绑定哪些记忆/A2A/能力”；Workstream 把某个 Mode 的快照绑定到仓库范围并长期或按需运行，多个 Workstream 可并行。Sprint 只是 `fast-sprint` 等 batch 策略 Mode 给一批 Run 起的名字，不是所有 Mode 的共同前提。
@@ -33,7 +33,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 
 运行约定：
 - 全局并发上限仍是 **18**（`TIDE_SLOT_TARGET`/`TIDE_SPRINT_CAPACITY`，槽位租约 `<dispatch>/slots/slot-01..18.lease`，进程死亡自动回收）；
-- 落地用 `<dispatch>/locks/land-<hash>.lock` 按 repo+remote+branch 串行；
+- 落地用 `<dispatch>/locks/land-<hash>.lock` 按 repo+remote+branch 串行；任务包只做实现与定向局部验证，批次统一 `integrate → ci（精确绑定集成 SHA）→ release 显式审批落地`，worktree 租约与孤儿清扫由运行时硬约束维护；
 - 没有 Workstream 时，旧单 Sprint 泵与 `facet sprint` 行为完全保留（`active dev-mode` 仅作为旧路径默认回退）；
 - 存在 Workstream 时，supervisor 按 `workstreams/*.json` 并行调度：为每个 Workstream 启动/复用 `facet sprint loop --workstream-id <id>` runner，`per-item` 会自动补足到 `maxSlots` 个单项 Run。
 
@@ -42,7 +42,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 1. **模式（Mode，`modes/<id>/mode.json`，`tide-development-mode/1`）** ——完整的开发哲学/流程契约与流程插件
    - 编排：`orchestration`（可选，v1 兼容默认）：`strategy: batch|per-item|scope-stream|exploration-round`、`label`、`workUnit`、`timebox: sprint|none`、`maxItems`；`per-item` 强制单次 1 项。内置 `fast-sprint`=batch/Sprint/timebox=sprint，`tdd`/`bdd`=per-item（TDD 循环/行为切片，timebox=none），`ddd`=scope-stream（领域工作流），`discovery`=exploration-round（探索轮）；
    - 规划：`planning.sources/selection/groupBy/capacity/limit`；
-   - 执行：`execution.harness/autoIntegrate/autoLand/landRemote/timeoutMs`；
+   - 执行与治理：`execution.harness/autoIntegrate/autoLand`（只允许 false）`/landRemote/timeoutMs` + `governance.template` 与可调 `governance.params` + `default: true` 默认模式标记；
    - 方法：`method.stages[]`、`method.gates[]`、`method.roles[]`、`method.stageExecution: single|serial`；
    - 文档：`documents[]`（`format: object|file`、模板 pin `{id,version,digest}`、输出路径、`stage`、`when` 条件）；
    - 绑定：`bindings.memory`（fd-memory 域/键）、`bindings.a2a`（生命周期通知与角色/负责人路由）、`bindings.abilities`（Facet pack/skill 能力装配）；

@@ -49,7 +49,11 @@ user_stories:
   - id: us-alpha-two
     title: Alpha two story
     status: ready
-    acceptance: []
+    acceptance:
+      - id: A2
+        given: a repo
+        when: alpha two runs
+        then: it passes
 `);
   fs.writeFileSync(path.join(dir, "product-blueprints", "beta.yaml"), `schema: product-blueprint/v1
 version: 1
@@ -58,7 +62,11 @@ user_stories:
   - id: us-beta-one
     title: Beta one story
     status: ready
-    acceptance: []
+    acceptance:
+      - id: B1
+        given: a repo
+        when: beta runs
+        then: it passes
 `);
   fs.mkdirSync(path.join(dir, "openspec", "changes", "change-x"), { recursive: true });
   fs.writeFileSync(path.join(dir, "openspec", "changes", "change-x", "tasks.md"), "- [ ] finish change x\n");
@@ -527,7 +535,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(r.out.mode, "fast-sprint");
     assert.equal(r.out.autoIntegrate, true, "mode execution default applies");
-    assert.equal(r.out.autoLand, true, "mode execution default applies");
+    assert.equal(r.out.autoLand, false, "packets never auto-land; release requires an explicit approval action");
 
     const prompts = [];
     r = await runSprintCli([
@@ -927,7 +935,7 @@ test("runner records the real verify-command receipt in an auto-drafted change-s
     const verifyCmd = "node -e \"console.log('verify-ok');\"";
     r = await runSprintCli([
       "run", "--id", "auto-verify", "--dir", store, "--capacity", "1", "--timeout-ms", "5000",
-      "--verify-command", verifyCmd, "--no-auto-integrate", "--no-auto-land",
+      "--verify-command", verifyCmd, "--packet-verify-command", verifyCmd, "--no-auto-integrate", "--no-auto-land",
     ], {
       runChatTurn: async ({ packet }) => {
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), "verified work\n");

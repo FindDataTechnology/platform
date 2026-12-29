@@ -509,7 +509,7 @@ test("every skill's internals really are in references/ (信息不丢失)", () =
     "tide-ask": ["TASK_RUN_CWD_MISSING", "facetSessionId", "--resume"],
     "tide-pack-change": ["template.json", "cast --check", "TIDE_ROLE_TOOLS", "provenance"],
     "tide-harness-usage": ["退出码", "--fleet", "--dry-run", "--harness"],
-    "tide-sprint": ["modes/<id>/mode.json", "facet mode validate", "--auto-land", "storyGroups", "paused_low_disk"],
+    "tide-sprint": ["modes/<id>/mode.json", "facet mode validate", "facet sprint release", "storyGroups", "paused_low_disk"],
   };
   const surface = Object.keys(LIMITS).sort();
   assert.deepEqual([...Object.keys(need), ...NO_REFERENCES].sort(), surface, "need 与 LIMITS 必须覆盖同一批技能，否则新技能漏检");

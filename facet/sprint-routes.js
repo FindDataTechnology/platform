@@ -21,9 +21,9 @@ import { aggregateModeStats, loadModeHistoryRecords } from "../lib/development-m
 import { defaultExperimentsFile, experimentReport, experimentStatus, loadExperiments, saveExperiments, startExperiment, stopExperiment } from "../lib/development-mode-experiments.js";
 import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS, buildPackInventory, resolveAbilityBinding } from "../lib/development-bindings.js";
-import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../lib/development-modes.js";
+import { findDefaultDevModeId, listDevModes, loadDevModeSnapshot, resolveDevModeSelection, summarizeDevMode } from "../lib/development-modes.js";
 import { recommendDevModes } from "../lib/development-mode-recommend.js";
-import { explainDevMode } from "../lib/development-mode-explain.js";
+import { explainDevMode, diffDevModeFromDefault } from "../lib/development-mode-explain.js";
 import { loadModeHistory } from "../lib/development-mode-stats.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
 import { recordStageOverride } from "../lib/development-stage-overrides.js";
@@ -104,15 +104,15 @@ export const SPRINT_PIPELINE = Object.freeze([
     id: "integrate",
     title: "集成与验证",
     description:
-      "包完成后提交到自己的分支，合并进 sprint 集成分支并跑验证；冲突自动重试一次，通过后进入 integrated。",
-    source: "facet sprint integrate / land",
+      "包完成后提交到自己的分支并进入等待集成；批次统一合入 sprint 集成分支并 git diff --check，记录集成 headSha，不逐包完整验证；冲突自动重试一次。",
+    source: "facet sprint integrate",
   }),
   Object.freeze({
-    id: "land",
-    title: "落地 main 与续批",
+    id: "release",
+    title: "批次 CI 留证、显式发布与续批",
     description:
-      "fetch 最新 gitee/main，合并集成并 push，清理终态 worktree；没有可跑任务时自动同步 main 再扫描下一批，无新缺口则冷却等待。",
-    source: "tide-sprint-supervisor",
+      "facet sprint ci 在精确集成 SHA 上留批次 CI 回执；facet sprint release --approve --by <name> [--land] 经门禁审批后 fetch 最新远端 main 合并并 push；run/loop 不再自动落地，终态 worktree 租约由 worktree sweep 与清理回收；无新缺口则冷却等待。",
+    source: "facet sprint ci / facet sprint release",
   }),
 ]);
 
@@ -168,14 +168,23 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
   const root = resolveModeRepoRoot({ requested: repoRoot, env });
   const listed = listDevModes({ repoRoot: root });
   const inventory = buildPackInventory(root);
+  const defaultInfo = findDefaultDevModeId({ repoRoot: root, env });
+  const defaultSnapshot = defaultInfo?.id ? loadDevModeSnapshot(defaultInfo.id, { repoRoot: root }) : null;
   const modes = listed.modes.map((m) => {
     const enriched = enrichModeAbilities(m, inventory);
     if (!enriched || enriched.ok === false) return enriched;
     const explain = explainDevMode(enriched, { abilityBinding: enriched.abilityBinding ?? null });
-    return { ...enriched, readiness: explain.readiness, explain };
+    return {
+      ...enriched,
+      isDefault: Boolean(defaultInfo?.id && enriched.id === defaultInfo.id),
+      readiness: explain.readiness,
+      explain,
+      diffFromDefault: diffDevModeFromDefault(enriched, defaultSnapshot),
+    };
   });
   const validModes = modes.filter((m) => m && m.ok !== false);
   const notReady = validModes.filter((m) => !m.readiness?.ok);
+  const selection = resolveDevModeSelection({ repoRoot: root, env });
   return {
     ok: true,
     schema: "tide-development-modes/1",
@@ -184,6 +193,9 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
     directory: listed.dir,
     active: readActiveModeSafe(env),
     activeFile: activeModeFile(env),
+    defaultMode: defaultInfo?.id ?? null,
+    defaultSource: defaultInfo?.source ?? null,
+    effective: { id: selection.id, source: selection.source, selector: selection.selector },
     count: validModes.length,
     readiness: {
       ok: notReady.length === 0,

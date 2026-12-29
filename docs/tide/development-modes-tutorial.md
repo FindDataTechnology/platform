@@ -52,7 +52,7 @@ node facet/cli/facet.js mode use ddd --repo .
 node facet/cli/facet.js mode show --id ddd --repo .
 ```
 
-`mode use` 校验通过后原子写入 `~/.facet/dispatch/dev-mode`，仅作为**旧单 Sprint 泵**的默认回退模式，下一批生效；已开始的 sprint 不会被改动（`modeSnapshot` 固定）。需要同一仓库同时用多个 mode/领域并行时，不要反复切 active，改用下面的 Workstream。
+`mode use` 校验通过后原子写入 `~/.facet/dispatch/dev-mode`，仅作为**旧单 Sprint 泵**的默认回退模式，下一批生效；`mode use none` 清除覆盖并回退 manifest `default:true`（当前 `fast-sprint`）；已开始的 sprint 不会被改动（`modeSnapshot` 固定）。每个 mode 的流程说明与可调治理参数见 `docs/tide/modes/<id>.md` 与 `facet mode explain <id>` 的 `playbook`。需要同一仓库同时用多个 mode/领域并行时，不要反复切 active，改用下面的 Workstream。
 
 ## 2.5 并行开发：为不同 mode / 领域创建 Workstream
 

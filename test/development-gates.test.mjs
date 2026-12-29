@@ -43,6 +43,8 @@ test("fast-sprint gates block a DONE packet whose required document is missing",
     const packet = {
       id: "pkt-001",
       resultMarker: "DONE",
+      commitSha: "abc123",
+      changedFiles: ["src/app.js"],
       lastError: null,
       documents: [
         {

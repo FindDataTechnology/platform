@@ -1,0 +1,46 @@
+{
+  "schema": "tide-workflow-template/1",
+  "id": "batch-ci-release",
+  "version": 1,
+  "description": "批量工作包：包内实现与局部验证 → 集成分支 → 批次 CI → 显式发布审批 → 落地 main。",
+  "invariants": [
+    "runtime-owned-state",
+    "evidence-transition",
+    "worktree-lease",
+    "batch-ci-before-release",
+    "explicit-release"
+  ],
+  "defaults": {
+    "stateMachine": "packet-lifecycle@1",
+    "verification": {
+      "perPacket": "targeted",
+      "batch": "required",
+      "ciProvider": "github-actions"
+    },
+    "release": {
+      "mode": "manual",
+      "requiresBatchCi": true,
+      "requiresApproval": true,
+      "allowedCiProviders": ["github-actions"],
+      "allowPerPacketLand": false
+    },
+    "worktree": {
+      "leaseRequired": true,
+      "cleanupOnTerminal": true,
+      "orphanSweep": true,
+      "maxPerRun": null
+    },
+    "recovery": {
+      "granularity": "stage",
+      "reusePassedStages": true,
+      "resetPacketOnFailure": false
+    },
+    "preflight": {
+      "enabled": true,
+      "requireBlueprintStory": true,
+      "requireAcceptance": true,
+      "requireCleanWorktree": true,
+      "requiredDocuments": []
+    }
+  }
+}

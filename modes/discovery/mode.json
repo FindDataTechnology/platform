@@ -182,7 +182,7 @@
   "execution": {
     "harness": "doubao-acp",
     "autoIntegrate": true,
-    "autoLand": true,
+    "autoLand": false,
     "landRemote": "gitee",
     "timeoutMs": 1800000
   },
@@ -246,5 +246,17 @@
         "decide"
       ]
     }
-  ]
+  ],
+  "governance": {
+    "template": "exploration@1",
+    "params": {
+      "preflight": {
+        "enabled": true,
+        "requireBlueprintStory": false,
+        "requireAcceptance": false,
+        "requireCleanWorktree": true,
+        "requiredDocuments": []
+      }
+    }
+  }
 }

@@ -270,7 +270,7 @@ test("readSprintSnapshot selects the live sprint and projects summary, pipeline,
     assert.equal(queued.group, "yizuo");
 
     assert.equal(snap.pipeline.length, 5);
-    assert.deepEqual(snap.pipeline.map((s) => s.id), ["scan", "plan", "run", "integrate", "land"]);
+    assert.deepEqual(snap.pipeline.map((s) => s.id), ["scan", "plan", "run", "integrate", "release"]);
 
     assert.equal(snap.runtime.heartbeatFresh, true);
     assert.equal(snap.runtime.heartbeatAgeMs, 5_000);
@@ -764,7 +764,7 @@ test("POST /api/tide/sprint/notify is local-only and writes A2A audit + outbox v
   const sprintId = "sprint-20261228-010000";
   const packetId = "pkt-005";
   const recordPath = path.join(fx.sprintDir, `${sprintId}.json`);
-  const receiver = http.createServer((req, res) => {
+  const receiver = http.createServer((_req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ result: { parts: [{ text: JSON.stringify({ schema: "tide-a2a-receipt/1", ackId: "ack-route", status: "accepted" }) }] } }));
   });

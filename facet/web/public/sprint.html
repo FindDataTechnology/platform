@@ -1095,7 +1095,7 @@
     if (activeEl) {
       if (!cat) activeEl.innerHTML = state.modeError ? '<span class="tag" style="background:#fee2e2;color:#b91c1c">目录读取失败</span>' : '<span class="muted" style="font-size:12px">加载中…</span>';
       else {
-        const active = cat.active || "fast-sprint";
+        const active = (cat.effective && cat.effective.id) || cat.active || cat.defaultMode || "fast-sprint";
         const activeMode = (cat.modes || []).find((m) => m.id === active);
         activeEl.innerHTML = '<span class="scan-pill">当前 active <code>' + esc(cat.active || "fast-sprint（默认）") + '</code>' + (activeMode && activeMode.name ? ' · ' + esc(activeMode.name) : '') + '</span>' + (cat.capabilities && cat.capabilities.use === false ? ' <span class="muted" style="font-size:11px">只读</span>' : '');
       }
@@ -1104,7 +1104,7 @@
       if (state.modeError) catalogEl.innerHTML = '<div class="banner error" style="margin:0">模式目录读取失败：' + esc(state.modeError) + '</div>';
       else if (!cat) catalogEl.innerHTML = '<div class="muted" style="font-size:12px">正在加载开发模式目录…</div>';
       else {
-        const active = cat.active || "fast-sprint";
+        const active = (cat.effective && cat.effective.id) || cat.active || cat.defaultMode || "fast-sprint";
         const usable = cat.capabilities && cat.capabilities.use !== false;
         catalogEl.innerHTML = (cat.modes || []).map((m) => {
           if (!m || m.ok === false) return '<div class="mode-card"><div class="mode-card-name">' + esc(m?.id || "未知模式") + '</div><div class="mode-meta" style="color:#b91c1c">' + esc(m?.error?.message || "模式无效") + '</div></div>';
@@ -1128,12 +1128,27 @@
             const gs = Array.isArray(st.gates) && st.gates.length ? st.gates.map((g) => esc(g.id) + (g.judge && g.judge.auto ? "(自动评审)" : "")).join("、") : "—";
             return '<div class="mode-contract-row"><strong>' + (idx + 1) + '. ' + esc(st.title || st.id) + '</strong><div>素材：' + mats + '</div><div>文档：' + ds + ' · 门禁：' + gs + '</div></div>';
           }).join("") + '</div></details>' : "";
+          const pb = m.explain && m.explain.playbook ? m.explain.playbook : null;
+          const pbPhases = pb && Array.isArray(pb.phases) ? pb.phases : [];
+          const pbHard = pb && Array.isArray(pb.hardGuarantees) ? pb.hardGuarantees : [];
+          const pbFlow = pbPhases.length ? pbPhases.map((ph, idx) => '<div class="mode-contract-row"><strong>' + (idx + 1) + '. ' + esc(ph.title || ph.id) + (ph.hard ? ' <span class="mode-needs">硬约束</span>' : '') + '</strong><div>' + esc(ph.description || "") + '</div>'
+            + (ph.hardRule ? '<div>规则：' + esc(ph.hardRule) + '</div>' : '') + '</div>').join("") : "";
+          const pbHardHtml = pbHard.map((g) => '<span class="tag" title="' + esc(g.statement || "") + '">' + esc(g.id) + '</span>').join(" ");
+          const diff = m.diffFromDefault;
+          const diffCount = diff && Array.isArray(diff.changed) ? diff.changed.length : 0;
+          const playbookHtml = pb ? '<details class="mode-contract"><summary>流程 Playbook · 硬约束与差异' + (diffCount ? '（相对默认 ' + diffCount + ' 项差异）' : '') + '</summary><div class="mode-contract-body">'
+            + '<div class="mode-meta">治理模板：' + esc((pb.governance && pb.governance.template) || m.governance?.template || "—") + ' · 默认模式：' + (m.isDefault ? '是' : '否（默认 ' + esc(cat.defaultMode || "—") + '）') + '</div>'
+            + (pbHardHtml ? '<div class="mode-meta">硬约束：' + pbHardHtml + '</div>' : '')
+            + pbFlow
+            + (pb.freedomBoundaries ? '<div class="mode-meta">智能体自由度：' + esc(Array.isArray(pb.freedomBoundaries.agentFlexible) ? pb.freedomBoundaries.agentFlexible.join("、") : "阶段内自由") + '</div>' : '')
+            + '</div></details>' : "";
           const isActive = active === m.id;
           return '<div class="mode-card' + (isActive ? " active" : "") + '">'
-            + '<div class="mode-card-head"><div><div class="mode-card-name">' + esc(m.name || m.id) + (isActive ? ' <span class="tag" style="background:#d1fae5;color:#047857">当前</span>' : '') + '</div><div class="mode-card-id">' + esc(m.id) + ' · v' + esc(m.version || "?") + '</div></div><button type="button" data-mode-use="' + esc(m.id) + '"' + (!usable || isActive ? ' disabled' : '') + '>' + (isActive ? '已激活' : '切换') + '</button></div>'
+            + '<div class="mode-card-head"><div><div class="mode-card-name">' + esc(m.name || m.id) + (m.isDefault ? ' <span class="tag" style="background:#dbeafe;color:#1d4ed8">默认</span>' : '') + (isActive ? ' <span class="tag" style="background:#d1fae5;color:#047857">当前</span>' : '') + '</div><div class="mode-card-id">' + esc(m.id) + ' · v' + esc(m.version || "?") + '</div></div><button type="button" data-mode-use="' + esc(m.id) + '"' + (!usable || isActive ? ' disabled' : '') + '>' + (isActive ? '已激活' : '切换') + '</button></div>'
             + '<div class="mode-chain">' + chain + '</div>'
             + '<div class="mode-meta">' + esc(m.description || "") + '</div>'
             + '<div class="mode-meta">阶段 ' + stages.length + ' · 门禁 ' + gates.length + (judgeGates ? '（自动评审 ' + autoJudge + '/' + judgeGates + '）' : '') + ' · 文档 ' + docs.length + '（必选 ' + reqDocs + '）· 角色 ' + roles + (miss ? ' · <span style="color:#b91c1c">能力缺失 ' + miss + '</span>' : '') + (readyTag ? ' · ' + readyTag : '') + '</div>'
+            + playbookHtml
             + contractHtml
             + '</div>';
         }).join("");

@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
+import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
@@ -27,6 +28,25 @@ function runCli(argv, deps = {}) {
     out: out.length ? JSON.parse(out[out.length - 1]) : null,
     err: errs.length ? JSON.parse(errs[errs.length - 1]) : null,
   }));
+}
+
+function fakeGithubCi() {
+  return async (sprint) => {
+    const sha = integrationHeadSha(sprint);
+    const at = new Date().toISOString();
+    const entry = appendCiRun(sprint, {
+      provider: "github-actions",
+      workflow: "ci.yml",
+      sha,
+      runId: 9001,
+      runUrl: "https://github.com/example/repo/actions/runs/9001",
+      status: "passed",
+      conclusion: "success",
+      startedAt: at,
+      finishedAt: at,
+    });
+    return { ok: true, run: entry, error: null };
+  };
 }
 
 function git(cwd, args) {
@@ -754,7 +774,7 @@ test("facet sprint bounds a hanging worktree cleanup and records the timeout", a
   }
 });
 
-test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packet worktrees", async () => {
+test("facet sprint auto-integrates without auto-land and releases explicitly to gitee main", async () => {
   const repo = makeRepo();
   const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-land-"));
@@ -764,7 +784,7 @@ test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packe
     git(repo, ["remote", "add", "gitee", remote]);
     git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
     await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "land-sprint", "--dir", store]);
-    const r = await runCli(["run", "--id", "land-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--timeout-ms", "5000"], {
+    const r = await runCli(["run", "--id", "land-sprint", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--verify-command", "true", "--timeout-ms", "5000"], {
       sleep: async () => {},
       runChatTurn: async ({ packet }) => {
         fs.writeFileSync(path.join(packet.worktree, "landed.txt"), "landed\n");
@@ -773,14 +793,39 @@ test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packe
     });
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(r.out.stats.byStatus.integrated, 1, JSON.stringify(r.out));
-    assert.ok(r.out.integration?.landedSha, JSON.stringify(r.out.integration));
-    const remoteFiles = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
-    assert.ok(remoteFiles.includes("landed.txt"), remoteFiles.join(","));
-    const rec = JSON.parse(fs.readFileSync(path.join(store, "land-sprint.json"), "utf8"));
-    const packet = rec.packets[0];
+    assert.equal(r.out.autoLand, false, "run never auto-lands");
+    assert.equal(r.out.autoLandRequested, true, "legacy flag is reported as ignored request");
+    assert.equal(r.out.integration?.landedSha ?? null, null, "integrated batch is not landed before CI + approval");
+    const beforeLandFiles = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.ok(!beforeLandFiles.includes("landed.txt"), "remote main must stay unchanged before explicit release");
+    const recBefore = JSON.parse(fs.readFileSync(path.join(store, "land-sprint.json"), "utf8"));
+    const packet = recBefore.packets[0];
+    assert.equal(packet.status, "integrated");
+    assert.equal(packet.landedAt ?? null, null);
+    assert.equal(packet.workflowState, "integrated");
     assert.equal(fs.existsSync(packet.worktree), false, "integrated packet worktree is reclaimed");
     assert.ok(packet.worktreeRemovedAt, "worktreeRemovedAt recorded");
     assert.ok(git(repo, ["show-ref", "--verify", "--hash", "refs/heads/" + packet.branch]));
+
+    // Explicit batch CI bound to the integration SHA, then explicit release approval.
+    const ci = await runCli(["ci", "--id", "land-sprint", "--dir", store, "--provider", "github-actions", "--workflow", "ci.yml"], { runGithubActionsCi: fakeGithubCi() });
+    assert.equal(ci.code, 0, JSON.stringify(ci));
+    assert.equal(ci.out.ciRun.status, "passed", JSON.stringify(ci.out));
+    assert.equal(ci.out.ciRun.sha, r.out.integration.headSha);
+    assert.equal(ci.out.ciRun.provider, "github-actions");
+    const blockedRelease = await runCli(["release", "--id", "land-sprint", "--dir", store, "--approve", "--by", "tester", "--land", "--remote", "gitee"]);
+    assert.equal(blockedRelease.code, 0, JSON.stringify(blockedRelease));
+    assert.equal(blockedRelease.out.released, true, JSON.stringify(blockedRelease.out));
+    assert.ok(blockedRelease.out.landed?.head, JSON.stringify(blockedRelease.out));
+    const remoteFiles = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.ok(remoteFiles.includes("landed.txt"), remoteFiles.join(","));
+    const rec = JSON.parse(fs.readFileSync(path.join(store, "land-sprint.json"), "utf8"));
+    assert.ok(rec.integration.landedSha, "release records landedSha");
+    assert.ok(rec.packets[0].landedAt, "released packet records landedAt");
+    assert.equal(rec.packets[0].workflowState, "landed");
+    assert.equal(rec.releases.length, 1);
+    assert.equal(rec.releases[0].approvedBy, "tester");
+    assert.equal(rec.releases[0].ciRunId, ci.out.ciRun.id);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(remote, { recursive: true, force: true });
@@ -788,7 +833,7 @@ test("facet sprint auto-integrates, auto-lands to gitee main, and reclaims packe
   }
 });
 
-test("facet sprint auto-land does not block dispatching the next queued packet", async () => {
+test("facet sprint loop auto-integrates queued packets but never auto-lands", async () => {
   const repo = makeRepo();
   const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
   const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-auto-land-dispatch-"));
@@ -798,57 +843,28 @@ test("facet sprint auto-land does not block dispatching the next queued packet",
     git(repo, ["remote", "add", "gitee", remote]);
     git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
     await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "1", "--id", "auto-land-dispatch", "--dir", store]);
-    let releaseLand;
-    const landGate = new Promise((resolve) => { releaseLand = resolve; });
-    let markLandStarted;
-    const landStarted = new Promise((resolve) => { markLandStarted = resolve; });
     let chatCalls = 0;
-    let secondStarted = false;
     let landCalls = 0;
-    const runPromise = runCli(["run", "--id", "auto-land-dispatch", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--timeout-ms", "5000"], {
+    const r = await runCli(["run", "--id", "auto-land-dispatch", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--verify-command", "true", "--timeout-ms", "5000"], {
       sleep: async () => {},
-      landIntegration: async ({ sprint, persist }) => {
-        landCalls += 1;
-        markLandStarted();
-        await landGate;
-        const head = "fake-landed-sha";
-        const landedAt = Date.now();
-        sprint.integration = { ...(sprint.integration ?? {}), landedSha: head, landedAt, lastLandError: null };
-        for (const p of sprint.packets) {
-          if (p.status === "integrated") {
-            p.landedAt = p.landedAt ?? landedAt;
-            p.landedSha = p.landedSha ?? head;
-          }
-        }
-        persist();
-        return { ok: true, pushed: true, remote: "gitee", head };
-      },
+      landIntegration: async () => { landCalls += 1; throw new Error("auto-land must not be called"); },
       runChatTurn: async ({ packet }) => {
         chatCalls += 1;
-        if (chatCalls === 2) secondStarted = true;
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `${packet.id}\n`);
         return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nok", sessionId: `sid-${packet.id}` } };
       },
     });
-    let timer;
-    const outcome = await Promise.race([
-      (async () => {
-        await landStarted;
-        while (!secondStarted) await new Promise((resolve) => setTimeout(resolve, 10));
-        return "dispatched";
-      })(),
-      new Promise((resolve) => { timer = setTimeout(() => resolve("blocked"), 1000); }),
-    ]);
-    clearTimeout(timer);
-    releaseLand();
-    const r = await runPromise;
-    assert.equal(outcome, "dispatched", "second packet must dispatch while auto-land is still in flight");
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(chatCalls, 2);
-    assert.ok(landCalls >= 1, "auto-land ran");
+    assert.equal(landCalls, 0, "run loop must never auto-land");
+    assert.equal(r.out.autoLand, false);
+    assert.ok(r.out.autoLandNote, "ignored auto-land request is explained");
     const rec = JSON.parse(fs.readFileSync(path.join(store, "auto-land-dispatch.json"), "utf8"));
     assert.equal(rec.packets.filter((p) => p.status === "integrated").length, 2, JSON.stringify(rec.stats));
-    assert.ok(rec.packets.every((p) => p.landedAt), "all integrated packets landed");
+    assert.ok(rec.packets.every((p) => !p.landedAt), "packets remain unlanded until explicit CI + release");
+    const remoteFiles = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.ok(!remoteFiles.includes("pkt-001.txt") && !remoteFiles.includes("pkt-002.txt"), "remote main untouched by run loop");
+    assert.ok(rec.integration?.headSha, "integration headSha recorded for later CI binding");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(remote, { recursive: true, force: true });
@@ -870,7 +886,7 @@ test("facet sprint land fetches latest remote main even when a stale local gitee
     // refs/remotes/gitee/main and make land skip merging the real remote main.
     git(repo, ["branch", "gitee/main"]);
     await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "land-race", "--dir", store]);
-    const r = await runCli(["run", "--id", "land-race", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--timeout-ms", "5000"], {
+    const r = await runCli(["run", "--id", "land-race", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--verify-command", "true", "--timeout-ms", "5000"], {
       sleep: async () => {},
       runChatTurn: async ({ packet }) => {
         fs.writeFileSync(path.join(packet.worktree, "packet.txt"), "packet\n");
@@ -878,7 +894,12 @@ test("facet sprint land fetches latest remote main even when a stale local gitee
       },
     });
     assert.equal(r.code, 0, JSON.stringify(r));
-    // Another agent advances remote main while the sprint is running.
+    const ci = await runCli(["ci", "--id", "land-race", "--dir", store, "--provider", "github-actions", "--workflow", "ci.yml"], { runGithubActionsCi: fakeGithubCi() });
+    assert.equal(ci.code, 0, JSON.stringify(ci));
+    const approve = await runCli(["release", "--id", "land-race", "--dir", store, "--approve", "--by", "reviewer", "--note", "ci passed"]);
+    assert.equal(approve.code, 0, JSON.stringify(approve));
+    assert.equal(approve.out.released, false);
+    // Another agent advances remote main after CI/approval, before land.
     const clone = spawnSync("git", ["clone", "-q", remote, other], { encoding: "utf8" });
     assert.equal(clone.status, 0, clone.stderr);
     git(other, ["config", "user.email", "other@example.com"]);
@@ -1159,7 +1180,7 @@ test("facet sprint replans unlanded integrated candidates after a land failure",
     git(other, ["add", "shared.txt"]);
     git(other, ["commit", "-qm", "advance remote main"]);
     git(other, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
-    const r = await runCli(["run", "--id", "land-failed", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--auto-land", "--land-remote", "gitee", "--timeout-ms", "5000"], {
+    const r = await runCli(["run", "--id", "land-failed", "--dir", store, "--capacity", "1", "--harness", "doubao-acp", "--auto-integrate", "--verify-command", "true", "--timeout-ms", "5000"], {
       sleep: async () => {},
       runChatTurn: async ({ packet }) => {
         fs.writeFileSync(path.join(packet.worktree, "shared.txt"), "packet branch\n");
@@ -1167,6 +1188,12 @@ test("facet sprint replans unlanded integrated candidates after a land failure",
       },
     });
     assert.equal(r.code, 0, JSON.stringify(r));
+    const ci = await runCli(["ci", "--id", "land-failed", "--dir", store, "--provider", "github-actions", "--workflow", "ci.yml"], { runGithubActionsCi: fakeGithubCi() });
+    assert.equal(ci.code, 0, JSON.stringify(ci));
+    const approve = await runCli(["release", "--id", "land-failed", "--dir", store, "--approve", "--by", "reviewer", "--note", "ci passed"]);
+    assert.equal(approve.code, 0, JSON.stringify(approve));
+    const land = await runCli(["land", "--id", "land-failed", "--dir", store, "--remote", "gitee"]);
+    assert.notEqual(land.code, 0, "conflicting remote main must fail land after passing release gate");
     const rec = JSON.parse(fs.readFileSync(path.join(store, "land-failed.json"), "utf8"));
     assert.equal(rec.packets[0].status, "integrated");
     assert.equal(rec.packets[0].landedAt ?? null, null, "failed land must not mark the packet landed");
