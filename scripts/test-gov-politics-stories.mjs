@@ -14,6 +14,7 @@ import { askPolicyScope, readPolicyScope } from "../lib/policy-scope-citation.js
 import { diffSourceStream } from "../lib/gov-stream-diff.js";
 import { readSourceWatermark } from "../lib/gov-watermark-api.js";
 import { readRegimeTimeseries, readSharedToolFaceSession } from "../lib/regime-timeseries.js";
+import { exportResearchDataset, renderResearchDataset, UNREACHABLE_LABEL } from "../lib/gov-research-dataset-export.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : null; };
@@ -41,6 +42,12 @@ const DOSSIER = () => {
   const p = process.env.GOV_STORIES_DOSSIER_FILE;
   try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/entity-dossier.json"); }
   catch { fail(`实体档案读不出（${p ?? "test/fixtures/gov/entity-dossier.json"}）`); }
+};
+// 研究数据包样例（us-gov-export-dataset 上游形状）；GOV_STORIES_RESEARCH_FILE 可指向变异副本证判据会红。
+const RESEARCH = () => {
+  const p = process.env.GOV_STORIES_RESEARCH_FILE;
+  try { return p ? JSON.parse(readFileSync(p, "utf8")) : load("test/fixtures/gov/research-dataset.json"); }
+  catch { fail(`研究数据包样例读不出（${p ?? "test/fixtures/gov/research-dataset.json"}）`); }
 };
 // 实体档案+判断信封契约样例（合成形状，非 virtual/zhengxin 实时回执）；
 // GOV_STORIES_ENTITY_DOSSIER_FILE 可指向变异副本证判据会红，真实回执缺失时蓝图仍保持 draft。
@@ -1187,6 +1194,70 @@ const CHECKS = {
     return `${never} 明确返回 state=no_watermark（reason=never_succeeded, watermark=null，非 0/空对象）；` +
       `${missing} 返回 no_watermark（reason=watermark_missing，保留 last_success_at=${noWm.last_success_at}）；` +
       "未知来源/缺载荷负例 fail-closed（合成契约样例，非 fd-info 实时回执）";
+  },
+  // ── us-gov-export-dataset：研究结论可整批导出（带出处的数据包） ──
+  "us-gov-export-dataset.acc-gov-export-1": async () => {
+    // 判词：一次研究引用的多条信息流条目 + 若干政体指标整批导出；逐条含出处
+    //（来源+条目 id+取数时间）；条目数与被引用数一致（不丢条、不多出条目）。
+    const research = RESEARCH();
+    const citations = Array.isArray(research?.citations) ? research.citations : [];
+    if (citations.length < 4) fail(`研究样例被引用条目不足（${citations.length}，期望 ≥4）`);
+    const pack = await exportResearchDataset(research, { now: "2026-12-28T00:00:00.000Z" });
+    if (pack.referenced_count !== citations.length) fail(`被引用数 ${pack.referenced_count} ≠ 引用清单 ${citations.length} 条`);
+    if (pack.total !== pack.referenced_count) fail(`条目数 ${pack.total} ≠ 被引用数 ${pack.referenced_count}`);
+    if (pack.items.length !== citations.length) fail(`导出 ${pack.items.length} 条 ≠ 被引用 ${citations.length} 条（条目数与被引用数不一致）`);
+    if (pack.count_matches !== true) fail("count_matches 不为 true");
+    const streamCount = pack.counts?.stream_entries ?? 0;
+    const indicatorCount = pack.counts?.regime_indicators ?? 0;
+    if (streamCount < 2) fail(`信息流条目仅 ${streamCount} 条（期望多条）`);
+    if (indicatorCount < 2) fail(`政体指标仅 ${indicatorCount} 条（期望若干）`);
+    for (const [i, item] of pack.items.entries()) {
+      const src = item.provenance?.source;
+      const id = item.provenance?.item_id;
+      const fetchedAt = item.provenance?.fetched_at;
+      if (!src || !id || !fetchedAt) {
+        fail(`第 ${i + 1} 条 ${item.citation_id ?? ""} 缺出处三件套：source=${JSON.stringify(src)} item_id=${JSON.stringify(id)} fetched_at=${JSON.stringify(fetchedAt)}`);
+      }
+      if (citations[i]?.source && citations[i].source !== src) fail(`第 ${i + 1} 条来源 ${src} 与引用 ${citations[i].source} 不一致`);
+      if (citations[i]?.item_id && citations[i].item_id !== id) fail(`第 ${i + 1} 条条目 id ${id} 与引用 ${citations[i].item_id} 不一致`);
+      if (citations[i]?.fetched_at && citations[i].fetched_at !== fetchedAt) fail(`第 ${i + 1} 条取数时间 ${fetchedAt} 与引用 ${citations[i].fetched_at} 不一致`);
+      if (!item.snapshot || typeof item.snapshot !== "object") fail(`第 ${i + 1} 条缺取数时快照`);
+    }
+    const md = renderResearchDataset(pack, "markdown");
+    for (const item of pack.items) {
+      if (!md.includes(item.provenance.item_id)) fail(`markdown 出处清单缺条目 ${item.citation_id} 的条目 id`);
+      if (!md.includes(`来源 ${item.provenance.source}`)) fail(`markdown 出处清单缺条目 ${item.citation_id} 的来源`);
+      if (!md.includes(`取数时间：${item.provenance.fetched_at}`)) fail(`markdown 出处清单缺条目 ${item.citation_id} 的取数时间`);
+    }
+    return `${pack.total} 条（信息流 ${streamCount} + 政体指标 ${indicatorCount}）整批导出，条目数==被引用数 ${pack.referenced_count}，逐条出处三件套齐`;
+  },
+  "us-gov-export-dataset.acc-gov-export-2": async () => {
+    // 判词：某条引用此刻已不可取 → 该条标注「取数时有效，现不可达」并保留快照，不静默剔除。
+    const research = RESEARCH();
+    const citations = Array.isArray(research?.citations) ? research.citations : [];
+    if (citations.length < 2) fail(`研究样例条目不足（${citations.length}）`);
+    const broken = citations[1];
+    if (!broken?.item_id || !broken?.snapshot) fail("样例第 2 条引用缺 item_id 或 snapshot");
+    const pack = await exportResearchDataset(research, {
+      now: "2026-12-28T00:00:00.000Z",
+      checkReference: (citation) => (citation.item_id === broken.item_id ? { reachable: false, reason: "上游条目已下线" } : true),
+    });
+    if (pack.items.length !== citations.length) fail(`不可达条目被剔除：导出 ${pack.items.length} / 被引用 ${citations.length}`);
+    if (pack.unreachable_count !== 1) fail(`unreachable_count 应为 1，实为 ${pack.unreachable_count}`);
+    if (pack.total !== pack.referenced_count) fail(`条目数 ${pack.total} ≠ 被引用数 ${pack.referenced_count}`);
+    const item = pack.items.find((x) => x.citation_id === broken.citation_id || x.provenance?.item_id === broken.item_id);
+    if (!item) fail(`不可达引用 ${broken.item_id} 不在数据包内`);
+    if (item.source_status?.reachable !== false) fail(`不可达条目 ${broken.item_id} 未标为不可达`);
+    if (!String(item.source_status?.label ?? "").includes(UNREACHABLE_LABEL)) fail(`不可达条目未标注「${UNREACHABLE_LABEL}」：${item.source_status?.label}`);
+    if (JSON.stringify(item.snapshot) !== JSON.stringify(broken.snapshot)) fail(`不可达条目 ${broken.item_id} 的快照未原样保留`);
+    if (item.snapshot_retained !== true) fail("不可达条目 snapshot_retained 不为 true");
+    for (const other of pack.items.filter((x) => x !== item)) {
+      if (other.source_status?.reachable !== true) fail(`其余可取条目 ${other.citation_id ?? other.provenance?.item_id} 被误标不可达`);
+    }
+    const md = renderResearchDataset(pack, "markdown");
+    if (!md.includes(UNREACHABLE_LABEL)) fail("markdown 清单未标注「取数时有效，现不可达」");
+    if (!md.includes(broken.item_id)) fail("markdown 清单剔除了不可达条目");
+    return `不可达条目 ${broken.item_id} 留在数据包（${pack.items.length}/${citations.length}）并标「${UNREACHABLE_LABEL}」，快照原样保留`;
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
