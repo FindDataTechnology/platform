@@ -1,0 +1,189 @@
+{
+  "schema": "agent-device-device-layer-receipt/1",
+  "story": "us-mcd-agent-device-layer",
+  "scenario": "A3",
+  "captured_at": "2026-12-29T01:43:49.353Z",
+  "host": {
+    "label": "macos-client(chengs-mac) via ssh -L -> cheap4",
+    "platform": "darwin",
+    "arch": "arm64",
+    "release": "25.5.0",
+    "transport": "proxy+ssh-L",
+    "daemon_host": "cheap4-cloud-linux-kvm (100.64.0.8) Android 11 emulator adtest",
+    "tunnel": "ssh -N -L 14310:127.0.0.1:4310 root@100.64.0.8",
+    "proxy_base_url": "http://127.0.0.1:14310/agent-device"
+  },
+  "agent_device": {
+    "bin": "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+    "version": "0.22.17",
+    "session": "ad-mcd-a3-android-cheap4"
+  },
+  "request": {
+    "platform": "android",
+    "target": "com.android.settings",
+    "device": null,
+    "press": null,
+    "session": "ad-mcd-a3-android-cheap4"
+  },
+  "ok": true,
+  "doctor": {
+    "exit_code": 0,
+    "status": "pass",
+    "summary": "No blockers found.",
+    "checks": [
+      {
+        "id": "agent-device",
+        "status": "pass",
+        "summary": "agent-device 0.22.17 using /root/.agent-device"
+      },
+      {
+        "id": "device",
+        "status": "pass",
+        "summary": "1 Android device available; 1 booted."
+      },
+      {
+        "id": "session",
+        "status": "info",
+        "summary": "No active session. Doctor will use device inventory only."
+      },
+      {
+        "id": "toolchain",
+        "status": "info",
+        "summary": "Android toolchain: Android Debug Bridge version 1.0.41; ANDROID_HOME/ANDROID_SDK_ROOT set."
+      }
+    ],
+    "source": "ad-a3-doctor.json"
+  },
+  "steps": [
+    {
+      "step": "open",
+      "argv": [
+        "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+        "open",
+        "com.android.settings",
+        "--platform",
+        "android",
+        "--session",
+        "ad-mcd-a3-android-cheap4",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 8891,
+      "summary": {
+        "device": "adtest",
+        "platform": "android",
+        "initial_snapshot_nodes": 34
+      }
+    },
+    {
+      "step": "snapshot",
+      "argv": [
+        "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+        "snapshot",
+        "-i",
+        "--platform",
+        "android",
+        "--session",
+        "ad-mcd-a3-android-cheap4",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 1220,
+      "summary": {
+        "nodes": 34,
+        "truncated": false
+      }
+    },
+    {
+      "step": "press",
+      "argv": [
+        "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+        "press",
+        "@e1",
+        "--settle",
+        "--platform",
+        "android",
+        "--session",
+        "ad-mcd-a3-android-cheap4",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 3065,
+      "summary": {
+        "target": "@e1",
+        "message": "Tapped @e1 (228, 1857)",
+        "settled": true
+      }
+    },
+    {
+      "step": "screenshot",
+      "argv": [
+        "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+        "screenshot",
+        "/Users/chengsishi/.facet/sprint/sprint-20261229-092128/workbenches/pkt-019/openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.png",
+        "--platform",
+        "android",
+        "--session",
+        "ad-mcd-a3-android-cheap4",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 1808,
+      "summary": {
+        "path": "/Users/chengsishi/.facet/sprint/sprint-20261229-092128/workbenches/pkt-019/openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.png",
+        "width": 1080,
+        "height": 1920
+      }
+    },
+    {
+      "step": "close",
+      "argv": [
+        "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+        "close",
+        "--platform",
+        "android",
+        "--session",
+        "ad-mcd-a3-android-cheap4",
+        "--json"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "duration_ms": 1504,
+      "summary": {
+        "message": "Closed: ad-mcd-a3-android-cheap4"
+      }
+    }
+  ],
+  "screenshot": {
+    "file": "openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.png",
+    "bytes": 481154,
+    "sha256": "fa001e7f65ff6a3209d47f863ed11c8336a25337605d775d72cec96bfb67af63",
+    "png": true,
+    "width": 1080,
+    "height": 1920
+  },
+  "cleanup": {
+    "checked_immediately_after_close": true,
+    "wait_ms": 0,
+    "session": "ad-mcd-a3-android-cheap4",
+    "sessions_after": [],
+    "session_listed_after": false,
+    "disconnect": {
+      "argv": [
+        "/private/tmp/ad-tools/node_modules/.bin/agent-device",
+        "disconnect",
+        "--session",
+        "ad-mcd-a3-android-cheap4"
+      ],
+      "exit_code": 0,
+      "ok": true,
+      "message": null
+    },
+    "connection_connected_after": false,
+    "residual_lease": false
+  }
+}

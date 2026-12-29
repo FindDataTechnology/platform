@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   validateRoundtripReceipt,
   validateMissingDeviceReceipt,
+  validateCloudProxyHost,
   untestedWindowsHostClaimErrors,
 } from "../lib/agent-device-device-layer.js";
 
@@ -146,14 +147,11 @@ const CHECKS = {
     return "不存在的设备名：DEVICE_NOT_FOUND + 点名设备 + dispatched=no + 无残留 session";
   },
   "us-mcd-agent-device-layer.A3": () => {
-    const receiptRel = "receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-28.json";
+    const receiptRel = "receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.json";
     const receipt = loadReceipt(receiptRel);
     if (receipt.scenario !== "A3") fail(`回执 scenario=${receipt.scenario}，不是 A3`);
-    if (receipt.host?.transport !== "proxy+ssh-L") fail(`A3 应走 proxy+ssh-L，实际 ${receipt.host?.transport}`);
-    if (!/ssh\b.*-L/.test(String(receipt.host?.tunnel ?? ""))) fail("host.tunnel 未记录 ssh -L 隧道命令");
-    if (!String(receipt.host?.daemon_host ?? "").includes("cheap9")) fail("host.daemon_host 未点名云端设备主机 cheap9");
-    if (!/127\.0\.0\.1/.test(String(receipt.host?.proxy_base_url ?? ""))) fail("proxy_base_url 不是经隧道的本地回环地址");
-    if (receipt.request?.platform !== "android") fail("云端设备主机上必须是模拟器（--platform android）");
+    const hostCheck = validateCloudProxyHost(receipt);
+    if (!hostCheck.ok) fail(`云端设备主机判据失败：${hostCheck.errors.join("；")}`);
     const v = validateRoundtripReceipt(receipt, { pngBuffer: loadReceiptPng(receiptRel, receipt) });
     if (!v.ok) fail(`回执校验失败：${v.errors.join("；")}`);
     if (receipt.cleanup?.disconnect?.ok !== true) fail("proxy 会话 close 后没有 disconnect 释放连接");
@@ -163,7 +161,7 @@ const CHECKS = {
     if (!/未实测 Windows 原生 host/.test(read(changeFile("proposal.md")))) {
       fail("proposal 缺「未实测 Windows 原生 host 前不得写进宣称面」边界声明");
     }
-    return "云端设备主机（cheap9 + Android 模拟器）经 ssh -L + proxy 的真调用回执 + Windows 宣称边界在";
+    return "云端设备主机（cheap4 + Android 11 模拟器）经 ssh -L + proxy 的真调用回执 + Windows 宣称边界在";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

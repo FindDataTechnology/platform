@@ -21,8 +21,8 @@
 #
 # 校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/mobile-cloud-dev.yaml
 schema: product-blueprint/v1
-version: 3
-updated: 2026-12-28
+version: 4
+updated: 2026-12-29
 
 vision: >-
   移动端的开发验证不再吃本机内存：设备跑在云端 runner 或自有常驻主机上，
@@ -155,6 +155,14 @@ user_stories:
         then: 有一条对云端设备主机（proxy 或 ssh -L 路径）的真调用记录可复现；未实测 Windows 原生 host 前不得写进宣称面
 
 history:
+  - version: 4
+    date: '2026-12-29'
+    note: >-
+      复核补齐 us-mcd-agent-device-layer 证据载体：change mobile-cloud-dev-agent-device-evidence 补
+      proposal.md/tasks 使 links.changes 关系可解析；A3 回执改由云端设备主机 cheap4（KVM Android 11
+      模拟器）经 ssh -L + agent-device proxy 真跑落盘（2026-12-29，doctor 全绿 + 五步退出 0 + PNG +
+      disconnect 后无残留；v3 所记 cheap9 复核时已离线、无回执）。A1/A2 回执与 3 条场景判据全部 pass，
+      Goal Loop 扫描不再报该故事缺口；status 保持 draft（CI 模拟器接线未实跑，不手改 verified）。
   - version: 3
     date: '2026-12-28'
     note: >-
