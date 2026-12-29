@@ -1,0 +1,171 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change team-member-knowledge-role-evidence 收尾归档：执行 openspec archive team-member-knowledge-role-evidence --yes 将 change 原样移入 openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/（5 个文件、tasks 11/11 勾选），并把 3 条新增 Requirement 的 delta spec 合并进新建主规格 openspec/specs/team-member-knowledge-role-evidence/spec.md；归档前后复跑 us-tb-member-knowledge-role 的 A1 / A2 两条场景判据与 scripts/test-team-knowledge-role.mjs 7 条单测均 pass，蓝图 strict 通过（9 story(ies), version 10），故事 links.changes 仍指向本 change、status 保持 ready（不手改 verified）。",
+    "changes": [
+      {
+        "area": "openspec/changes/team-member-knowledge-role-evidence/ → openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/",
+        "description": "执行 openspec archive team-member-knowledge-role-evidence --yes：Task status: ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/team-member-knowledge-role-evidence/spec.md、tasks.md，11/11 勾选）原样移入归档目录，活跃区不再残留该 change；归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（declared=2、missing=[]）。CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写原文件。"
+      },
+      {
+        "area": "openspec/specs/team-member-knowledge-role-evidence/spec.md",
+        "description": "openspec archive 合并 delta spec 新建主规格（+ 3 added Requirements，保留 3 条 Scenario）：逐岗知库声明按 audience + 动作裁决且只收窄不放宽 / 岗位知库声明越出团队授权时校验与写面拒绝并逐条点名超出条目 / 故事场景判据以真实实现的可复跑探针为证据并双侧登记；openspec validate team-member-knowledge-role-evidence --strict 输出 Specification 'team-member-knowledge-role-evidence' is valid（exit 0）；归档条目在 openspec validate --archived --strict --json 中 valid=true、issues=[]。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-016-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例（blocks 的 summary/changes/verification/risks/followUps 与 refs），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-member-knowledge-stories.mjs --story us-tb-member-knowledge-role --scenario A1",
+        "result": "归档前复跑 exit 0，输出 `pass us-tb-member-knowledge-role.A1: 甲岗只读 audience=A、乙岗读写 audience=B 经真实模板实化 + 真实 SQLite 落库 + 真实 applyMemberOverrides 下发 library MCP env：甲读 A 成功（负例对照）、甲读 B 被拒（不存在）、甲写 A 与新建页被拒且 A 页未变；乙写 B 成功并可读回、新建页自动落 audience=B，乙读/写 A 均被拒`",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-knowledge-stories.mjs --story us-tb-member-knowledge-role --scenario A2",
+        "result": "归档前复跑 exit 0，输出 `pass us-tb-member-knowledge-role.A2: 越权知库声明在模板解析 / 蓝图校验 / 建队校验均返回 team_knowledge_exceeds_team_grant 并逐条点名超出的 audience/permission（超出的条目：permission:A:write, permission:A:review / audience:C；含「不静默截断」），被拒模板不建队；真实 HTTP from-template 400 带 code+exceeding；岗位 PATCH/POST 同样 400 且不改写既有声明、不建新岗位行`",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-team-knowledge-role.mjs",
+        "result": "归档前复跑：tests 7 / pass 7 / fail 0 / cancelled 0 / skipped 0（exit 0）；7 条覆盖 A1 pure / A2 shape gates / A2 parse / A2 parse/export / A2 provision / member patch / A1 real-run",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-member-knowledge-role-evidence",
+        "result": "归档前：`team-member-knowledge-role-evidence: 2 scenario declaration(s) valid`（exit 0）；归档后：`team-member-knowledge-role-evidence: no acceptance.yaml scenarios (ok)`（该脚本只扫活跃区，exit 0；归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "归档后：`product-blueprints/team-builder.yaml: OK — 9 story(ies), version 10` + `✔ strict 通过`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-member-knowledge-role-evidence --strict（归档前）",
+        "result": "`Change 'team-member-knowledge-role-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive team-member-knowledge-role-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: team-member-knowledge-role-evidence: create；Applying changes to openspec/specs/team-member-knowledge-role-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Specs updated successfully.；Change 'team-member-knowledge-role-evidence' archived as '2026-12-29-team-member-knowledge-role-evidence'.（exit 0；proposal.md Why 段 >1000 字符为非阻断 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-member-knowledge-role-evidence --strict（归档后主规格）",
+        "result": "`Specification 'team-member-knowledge-role-evidence' is valid`（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-team-member-knowledge-role-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-team-member-knowledge-role-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":2}；全量 1772 条中 invalid=505（历史归档既有欠账）致整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product team-builder（核对 us-tb-member-knowledge-role）",
+        "result": "归档后故事仍识别 changes[0].changeId=team-member-knowledge-role-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、declaredStatus=ready、verdict=ready、missingEvidence=[A1,A2]、reasons=[evidence_missing]；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已不在 complete-but-open offender 列表；tests 4 / pass 3 / fail 1（offenders 为 18 个并行活跃 change，如 bench-batch-compare-evidence 14/14、mobile-cloud-dev-agent-device-evidence 8/8 等尚未归档），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，共 12 处违反，均为基线既有欠账（如 us-bench-obs-* 引用跨仓 change、erp-industry-templates-evidence 单侧登记），扫描输出中 0 处涉及 team-member-knowledge-role，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-095739/pkt-016-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "证据为仓内判据样本（scripts/test-team-member-knowledge-stories.mjs 走真实模板解析/建队实化 + 真实 SQLite fleets-db + 真实 applyMemberOverrides 下发 library MCP env + 真实 library MCP 子进程 + 真实回环 HTTP 路由，未连在线知库集群或生产 PG 数据）；故事 us-tb-member-knowledge-role 保持 status=ready，由 Tide gate/verdict 按 acceptance.yaml 与场景证据判定是否 verified，本包不手改。",
+      "归档后 tide-blueprint 仍显示 missingEvidence=[A1,A2]、reasons=[evidence_missing]（scenarios covered=false、gateVerdict=null），证据要由 Tide gate 按 acceptance.yaml 产出，属正常流程而非阻塞。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时叙述（tasks.md 的 Workflow follow-up 仍写「归档时把 spec 合并到 openspec/specs/…」），未回改历史文本；当前状态以主规格、蓝图与本摘要为准。",
+      "proposal.md 的 Why 段超过 1000 字符，openspec archive 给出非阻断 warning，未阻断 validate --strict 与归档。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 18 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 失败于 12 处跨仓/未登记 change 引用（0 处涉及本 change），均超出本包 scope 未改动。",
+      "本工作树初始无 node_modules（探针/测试报 ERR_MODULE_NOT_FOUND），已按同批其他 worktree 的惯例把 node_modules 软链到主仓 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，不入库）后完成真实复跑。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 team-member-knowledge-role-evidence 证据结算通过后，us-tb-member-knowledge-role 可按证据晋级（不要手改蓝图 status）。",
+      "如需在线真实知库集群/生产 PG 端到端实证，可在持有凭据的环境复跑并补充证据；当前不伪造线上证据。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 node scripts/check-product-blueprint.mjs changes --strict，确认仓库级 complete-but-open offender 与跨仓 change 引用清零。",
+      "其他工作包若修改 product-blueprints/team-builder.yaml 追加 history，保持 us-tb-member-knowledge-role 的 links.changes 指向已归档的 team-member-knowledge-role-evidence（归档目录同样计入搜索空间）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/specs/team-member-knowledge-role-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/team-member-knowledge-role-evidence/spec.md"
+    },
+    {
+      "id": "team-builder-blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-team-member-knowledge-stories.mjs"
+    },
+    {
+      "id": "team-knowledge-module",
+      "path": "../../../../../lib/team-knowledge.js"
+    },
+    {
+      "id": "team-knowledge-role-test",
+      "path": "../../../../../scripts/test-team-knowledge-role.mjs"
+    },
+    {
+      "id": "acceptance-decl-script",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 完成 team-member-knowledge-role-evidence 收尾归档：openspec archive 归档至 openspec/changes/archive/2026-12-29-team-member-knowledge-role-evidence/ 并新建主规格 openspec/specs/team-member-knowledge-role-evidence/spec.md，复跑 A1/A2 场景判据与 7 条单测通过，补全变更摘要对象实例并记录真实输出与遗留风险"
+    }
+  ]
+}
