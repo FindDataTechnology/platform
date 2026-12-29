@@ -105,4 +105,8 @@ useDefault = true
     # "api: <key>" credential — generic-api-key's shape heuristic trips on it
     # in lib/ability-auth.js and test/ability-v2-rbac.test.mjs.
     '''api:ability/[a-z-]+''',
+    # Ability-training story fixture (2026-12-29 public-snapshot gate hit):
+    # this deterministic sample_key UUID in scripts/test-ability-training-stories.mjs
+    # is test data, not an API key; generic-api-key's entropy heuristic trips on it.
+    '''5abdc0ba-d6e2-4c08-b730-39b5985602b9''',
   ]
