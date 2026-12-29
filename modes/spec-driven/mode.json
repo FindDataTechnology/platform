@@ -96,6 +96,29 @@
         "description": "规格文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 specify 阶段必选文档）。"
       },
       {
+        "id": "spec-review",
+        "stage": "specify",
+        "title": "规格可执行性评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审规格是否具备明确范围、可验证验收与边界条件。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 spec-driven 规格对象：问题与目标是否明确；非目标/范围边界是否清楚；验收标准是否可执行、可复跑；约束、接口契约与失败路径是否覆盖；规格与蓝图故事是否一致。缺少可验证验收或范围漂移时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
         "id": "acceptance",
         "stage": "verify",
         "title": "规格验收通过",

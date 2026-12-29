@@ -84,8 +84,14 @@
         "stage": "synthesize",
         "title": "证据质量评审",
         "type": "judge",
-        "required": false,
-        "description": "评审证据是否可追溯、是否覆盖反例；当前记录待评审状态。"
+        "required": true,
+        "description": "由 doubao harness 自动评审证据质量与反例覆盖（judge.auto），也可用 sprint judge 手动重评或看板人工批准。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 exploration-brief 与证据材料：结论是否能追溯到真实证据来源；是否覆盖支持与反对证据、反例和未决问题；假设与风险是否明确；决策建议是否超出证据范围。缺少来源、只列观点或忽略反例时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
       },
       {
         "id": "discovery-docs",

@@ -95,6 +95,15 @@
     ],
     "gates": [
       {
+        "id": "red-docs",
+        "stage": "red",
+        "title": "测试计划完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "测试计划对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 red 阶段必选文档）。"
+      },
+      {
         "id": "acceptance",
         "stage": "verify",
         "title": "测试闭环通过",
@@ -222,7 +231,7 @@
       "id": "test-plan",
       "title": "测试计划",
       "stage": "red",
-      "required": false,
+      "required": true,
       "path": "docs/tide/sprints/{sprintId}/{packetId}-test-plan",
       "template": {
         "id": "doc-tdd-test-plan",

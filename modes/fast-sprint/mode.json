@@ -91,6 +91,15 @@
         "description": "运行相关测试/验证命令并核对蓝图验收场景；证据不足或环境缺失必须标记阻塞，不能写成 DONE。"
       },
       {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
         "id": "delivery-docs",
         "stage": "land",
         "title": "文档交付物完成",

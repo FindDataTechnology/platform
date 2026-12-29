@@ -67,7 +67,9 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 | `solution-design` | 领域能力方案评审、架构/能力蓝图迭代 | 方案分析 → 方案产出 → 评审 | `doc-capability-solution`（按领域输出对象实例） |
 
 
-> 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，Spec-Driven 在 specify/land 由 `spec-docs`/`delivery-docs` 卡规格与变更摘要，TDD 在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
+> 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型、在 land 由 `delivery-docs` 卡变更摘要，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，Spec-Driven 在 specify/land 由 `spec-docs`/`delivery-docs` 卡规格与变更摘要，TDD 在 red 由 `red-docs` 卡必选测试计划、在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
+>
+> 质量门禁：所有会改代码的内置模式（`fast-sprint`/`bdd`/`ddd`/`spec-driven`/`tdd`/`hybrid`/`solution-design`）都声明 `verify-command`（配置了验证命令必须通过，未配置时 skipped）；`bdd.scenario-review`、`ddd.domain-review`、`discovery.evidence-review`、`spec-driven.spec-review`、`solution-design.solution-review`、`hybrid.method-review` 均为 required judge 门禁，默认 `doubao` harness + `auto:true` 自动评审，评审结论写入 `gateJudgeRuns`；也可用 `facet sprint judge` 手动重评或看板/`sprint approve` 人工覆盖。
 
 ## 五、选择决策树（给 AI 与客户）
 

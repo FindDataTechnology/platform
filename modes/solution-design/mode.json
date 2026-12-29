@@ -37,6 +37,29 @@
         "description": "canonical capability-solution 对象实例补全并通过模板 pin/blocks schema/占位符/refs/skills 校验，状态达到 review/approved。"
       },
       {
+        "id": "solution-review",
+        "stage": "review",
+        "title": "能力解决方案评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审领域能力解决方案是否覆盖目标能力、蓝图映射、能力与依赖边界和验收路径。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 capability-solution 对象：目标能力与用户故事是否映射到蓝图；能力拆分、依赖和复用边界是否清楚；验收标准是否可执行；风险/反目标与演进路线是否完整；与现有 FACET/ Tide ability 是否存在明确装配关系。缺蓝图依据、能力边界不清或验收不可执行时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "review",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
+      },
+      {
         "id": "integration",
         "stage": "review",
         "title": "串行集成与验证通过",

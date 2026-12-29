@@ -70,7 +70,7 @@ node facet/cli/facet.js workstream resume --id tdd-alpha
 node facet/cli/facet.js workstream remove --id tdd-alpha
 ```
 
-> 阶段执行：内置 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven` 均使用 `method.stageExecution: "serial"`。TDD Workstream 的单项 Run 会按 `red→green→refactor→verify→land` 逐阶段发提示词、逐阶段提交并检查阶段文档门禁（测试计划/变更摘要）；BDD 按 `specify→implement→verify→land`，DDD 领域流按 `discover→model→implement→verify→land`，Discovery 探索轮按 `frame→research→synthesize→decide`，Spec-Driven 按 `specify→design→implement→verify→land`。Workstream 卡片会显示活跃 Run 内每个包的当前阶段 `当前/总阶段` 与阻塞门禁，并列出最近结束 Run 的阶段完成进度与状态（`recentRuns`，最多 5 条）以及活跃/已结束 Run 计数；点「查看」可直接切到该 Run 的详情抽屉。也可用 `facet workstream show|status`、`facet sprint status --id <runId>` 或 `/sprint` 看板查看完整阶段结果与文档门禁。
+> 阶段执行：内置 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven` 均使用 `method.stageExecution: "serial"`。TDD Workstream 的单项 Run 会按 `red→green→refactor→verify→land` 逐阶段发提示词、逐阶段提交并检查阶段文档门禁（red 必选测试计划 `red-docs`、land 必选变更摘要）；BDD 按 `specify→implement→verify→land`（`specify-docs` + `scenario-review` 自动 judge），DDD 领域流按 `discover→model→implement→verify→land`（`model-docs` + `domain-review` 自动 judge、land 必选变更摘要），Discovery 探索轮按 `frame→research→synthesize→decide`（`evidence-review` 自动 judge + 两份必选文档），Spec-Driven 按 `specify→design→implement→verify→land`（`spec-docs` + `spec-review` 自动 judge）。会改代码的模式均声明 `verify-command`，未配置验证命令时明确 skipped；自动 judge 可用 `facet sprint judge` 重评或用看板/`facet sprint approve` 人工覆盖。Workstream 卡片会显示活跃 Run 内每个包的当前阶段 `当前/总阶段` 与阻塞门禁，并列出最近结束 Run 的阶段完成进度与状态（`recentRuns`，最多 5 条）以及活跃/已结束 Run 计数；点「查看」可直接切到该 Run 的详情抽屉。也可用 `facet workstream show|status`、`facet sprint status --id <runId>` 或 `/sprint` 看板查看完整阶段结果与文档门禁。
 
 看板 `/sprint` 顶部「并行工作流（Workstreams）」面板可查看全局槽位 `active/18`、各工作流活跃 Run 与最近结束 Run 的阶段进度/状态统计，并在本地同源模式创建/暂停/恢复/删除工作流。HTTP 面：
 

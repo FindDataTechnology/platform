@@ -154,9 +154,10 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.method.name, "Scrum（敏捷交付）");
   assert.deepEqual(entry.method.stages.map((s) => s.id), ["plan", "implement", "verify", "land"]);
   assert.deepEqual(entry.method.stages.map((s) => s.role), ["worker", "worker", "worker", "integrator"]);
-  assert.equal(entry.method.gates.length, 3);
+  assert.deepEqual(entry.method.gates.map((g) => g.id), ["acceptance", "verify-command", "delivery-docs", "integration"]);
   assert.equal(entry.method.gates[0].stage, "verify");
-  assert.equal(entry.method.gates[1].stage, "land");
+  assert.equal(entry.method.gates[1].stage, "verify");
+  assert.equal(entry.method.gates[2].stage, "land");
   assert.equal(entry.method.roles.length, 2);
   assert.equal(entry.method.roles[0].id, "worker");
 
@@ -175,7 +176,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(summary.documents[0].title, "变更摘要");
   assert.equal(summary.documents[0].template.id, "doc-change-summary");
   assert.equal(summary.method.id, "scrum");
-  assert.equal(summary.method.gates.length, 3);
+  assert.equal(summary.method.gates.length, 4);
   assert.equal(summary.method.gates.some((g) => g.id === "delivery-docs" && g.check === "documents-required"), true);
   assert.equal(summary.method.bindings.memory.keyBy, "change");
 
@@ -197,7 +198,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(fastValidated.ok, true);
   assert.equal(fastValidated.documents.length, 2);
   assert.equal(fastValidated.method.id, "scrum");
-  assert.equal(fastValidated.method.gates.length, 3);
+  assert.equal(fastValidated.method.gates.length, 4);
   assert.equal(fastValidated.documents[0].path, "docs/tide/sprints/{sprintId}/{packetId}-change-summary");
   assert.equal(fastValidated.documents[0].format, "object");
 });
@@ -499,7 +500,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.modePlugin.documents[1].when, "architecture_changed");
     assert.equal(r.out.modePlugin.method.id, "scrum");
     assert.equal(r.out.modePlugin.method.stages.length, 4);
-    assert.equal(r.out.modePlugin.method.gates.length, 3);
+    assert.equal(r.out.modePlugin.method.gates.length, 4);
     assert.equal(r.out.stats.total, 4);
     assert.equal(r.out.scan.changeGaps, 1, "fast-sprint sources include active changes without --include-changes");
     assert.equal(r.out.scan.storyGaps, 3);
@@ -687,7 +688,7 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     assert.equal(planned.code, 0, JSON.stringify(planned));
     assert.equal(planned.out.packets[0].documents[0].path, "docs/tide/sprints/gate-missing/pkt-001-change-summary");
     assert.equal(planned.out.packets[0].documents[0].format, "object");
-    assert.equal(planned.out.packets[0].gateResults.length, 3);
+    assert.equal(planned.out.packets[0].gateResults.length, 4);
     assert.equal(planned.out.packets[0].memoryBinding.keyBy, "change");
     r = await runSprintCli([
       "run", "--id", "gate-missing", "--dir", missingStore, "--capacity", "1", "--timeout-ms", "5000",

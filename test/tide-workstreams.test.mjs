@@ -133,6 +133,21 @@ function objectBlocksForTemplate(templateId, packetId) {
       verification: [{ command: "node --test", expected: "全部相关测试通过" }],
     };
   }
+  if (templateId === "doc-tdd-test-plan") {
+    return {
+      summary: `用红绿重构测试锁定 ${packetId} 的核心行为与边界条件。`,
+      cases: [{
+        id: "TEST-1",
+        behavior: "目标行为在实现前失败、实现后通过",
+        expected: "相关断言全部通过",
+        command: "node --test",
+      }],
+      redGreenLog: [
+        { phase: "red", command: "node --test", result: "新增测试按预期失败" },
+        { phase: "green", command: "node --test", result: "新增测试通过" },
+      ],
+    };
+  }
   if (templateId === "doc-discovery-brief") {
     return {
       summary: `围绕 ${packetId} 汇总探索证据、候选方案并形成可执行推荐。`,
@@ -543,6 +558,9 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
       if (stage.id !== "red") {
         assert.match(prompt, /已完成阶段交接/);
       }
+      if (stage.id === "red") {
+        fillPacketDocuments(packet, "red");
+      }
       if (stage.id === "land") {
         fillPacketDocuments(packet, "land");
       }
@@ -566,6 +584,7 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
   assert.deepEqual(packet.stageResults.map((s) => s.stage), ["red", "green", "refactor", "verify", "land"]);
   assert.ok(packet.stageResults.every((s) => s.status === "passed" && s.marker === "DONE" && s.commitSha));
   assert.equal(new Set(packet.stageResults.map((s) => s.commitSha)).size, 5, "each TDD stage has its own commit");
+  assert.equal(packet.gateResults.find((g) => g.id === "red-docs").status, "passed");
   assert.equal(packet.gateResults.find((g) => g.id === "acceptance").status, "passed");
   assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
   for (const stage of ["red", "green", "refactor", "verify", "land"]) {
@@ -621,12 +640,17 @@ test("BDD, DDD, Discovery and Spec-Driven workstream runs advance their own seri
     const runId = first.created[0].runId;
     assert.equal(first.created[0].runKind, mode === "bdd" ? "item" : mode === "ddd" ? "stream" : mode === "discovery" ? "round" : "sprint", mode);
     const seen = [];
+    const judged = [];
     const r = await runSprintCli([
       "run", "--id", runId, "--workstream-id", wsId, "--dir", env.FACET_SPRINT_DIR,
       "--capacity", "1", "--timeout-ms", "5000", "--no-auto-integrate", "--no-auto-land",
     ], {
       env,
       sleep: async () => {},
+      executeJudgeHarness: async ({ harness, prompt }) => {
+        judged.push({ harness, prompt });
+        return { status: 0, stdout: JSON.stringify({ ok: true, text: "```json\n{\"decision\":\"approve\",\"summary\":\"评审通过\",\"score\":95,\"findings\":[]}\n```" }), stderr: "" };
+      },
       runChatTurn: async ({ sprint, packet, prompt }) => {
         const stage = sprint.modeSnapshot.method.stages[packet.stageIndex];
         seen.push(stage.id);
@@ -647,17 +671,63 @@ test("BDD, DDD, Discovery and Spec-Driven workstream runs advance their own seri
       assert.equal(packet.stageResults.length, expectedStages.length, mode);
       assert.ok(packet.stageResults.every((s) => s.status === "passed" && s.commitSha), mode);
       assert.equal(packet.documentResults.filter((d) => d.required).every((d) => d.status === "present"), true, mode);
-      if (mode === "bdd") assert.equal(packet.gateResults.find((g) => g.id === "specify-docs").status, "passed");
-      if (mode === "ddd") assert.equal(packet.gateResults.find((g) => g.id === "model-docs").status, "passed");
+      if (mode === "bdd") {
+        assert.equal(packet.gateResults.find((g) => g.id === "specify-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "scenario-review").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "verify-command").status, "skipped");
+      }
+      if (mode === "ddd") {
+        assert.equal(packet.gateResults.find((g) => g.id === "model-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "domain-review").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
+      }
       if (mode === "discovery") {
+        assert.equal(packet.gateResults.find((g) => g.id === "evidence-review").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "discovery-docs").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "decision-docs").status, "passed");
       }
       if (mode === "spec-driven") {
         assert.equal(packet.gateResults.find((g) => g.id === "spec-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "spec-review").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
       }
+      assert.ok(packet.gateJudgeRuns?.some((run) => run.auto === true && run.approved === true), mode);
     }
+    assert.ok(judged.length >= 1, mode);
+    assert.ok(judged.every((item) => item.harness === "doubao" && /评审|检查/.test(item.prompt)), mode);
     assert.equal(globalSlotStatus({ dispatchDir }).active, 0, mode);
   }
+});
+
+test("builtin modes declare executable judge gates, verification commands and required stage documentation", () => {
+  const expected = {
+    bdd: { judge: ["scenario-review"], verify: ["verify-command"], requiredDocs: ["feature-spec", "change-summary"] },
+    ddd: { judge: ["domain-review"], verify: ["verify-command"], requiredDocs: ["domain-model", "change-summary"] },
+    discovery: { judge: ["evidence-review"], verify: [], requiredDocs: ["discovery-brief", "decision-summary"] },
+    "spec-driven": { judge: ["spec-review"], verify: ["verify-command"], requiredDocs: ["spec", "change-summary"] },
+    tdd: { judge: [], verify: ["verify-command"], requiredDocs: ["test-plan", "change-summary"] },
+    "fast-sprint": { judge: [], verify: ["verify-command"], requiredDocs: ["change-summary"] },
+    hybrid: { judge: ["method-review"], verify: ["verify-command"], requiredDocs: ["discovery-brief", "domain-model", "behavior-spec", "test-plan", "change-summary"] },
+    "solution-design": { judge: ["solution-review"], verify: ["verify-command"], requiredDocs: ["capability-solution"] },
+  };
+  for (const [mode, cfg] of Object.entries(expected)) {
+    const snap = loadDevModeSnapshot(mode, { repoRoot: REPO_ROOT, env: process.env });
+    for (const gateId of cfg.judge) {
+      const gate = snap.method.gates.find((g) => g.id === gateId);
+      assert.ok(gate, `${mode} has judge gate ${gateId}`);
+      assert.equal(gate.type, "judge");
+      assert.equal(gate.required, true, `${mode}/${gateId} required`);
+      assert.equal(gate.judge?.harness, "doubao", `${mode}/${gateId} harness`);
+      assert.equal(gate.judge?.auto, true, `${mode}/${gateId} auto`);
+      assert.ok(String(gate.judge?.rubric ?? "").length >= 20, `${mode}/${gateId} rubric`);
+    }
+    for (const gateId of cfg.verify) {
+      assert.ok(snap.method.gates.some((g) => g.id === gateId && g.check === "verify-command" && g.required === true), `${mode} verify-command gate`);
+    }
+    for (const docId of cfg.requiredDocs) {
+      assert.equal(snap.documents.find((d) => d.id === docId)?.required, true, `${mode} doc ${docId} required`);
+    }
+  }
+  const tdd = loadDevModeSnapshot("tdd", { repoRoot: REPO_ROOT, env: process.env });
+  assert.ok(tdd.method.gates.some((g) => g.id === "red-docs" && g.stage === "red" && g.check === "documents-stage"));
 });

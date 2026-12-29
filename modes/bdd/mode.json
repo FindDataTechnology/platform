@@ -86,7 +86,21 @@
         "type": "auto",
         "required": true,
         "check": "documents-stage",
-        "description": "行为规格对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+        "description": "行为规格对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 specify 阶段必选文档）。"
+      },
+      {
+        "id": "scenario-review",
+        "stage": "specify",
+        "title": "行为场景评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审行为规格是否覆盖关键场景、边界与失败路径，且验收场景可执行。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 feature-spec 对象：每个行为切片是否给出可验证的 Given/When/Then 场景；是否覆盖正常路径、边界与失败路径；术语是否与蓝图和代码现状一致；缺少真实场景、验收不可执行或与现有行为矛盾时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
       },
       {
         "id": "acceptance",
@@ -96,6 +110,15 @@
         "required": true,
         "check": "result-done",
         "description": "执行相关测试并核对 Given/When/Then；证据不足标 BLOCKED。"
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
       },
       {
         "id": "delivery-docs",
