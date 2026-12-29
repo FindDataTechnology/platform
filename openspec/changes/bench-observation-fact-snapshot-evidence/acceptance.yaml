@@ -1,0 +1,14 @@
+# us-bench-obs-unified-fact-snapshot 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：真实 kernel 读面 /api/v1/obs/snapshots（薄客户端 + 可追溯校验）
+# + 真实 bench_obs PostgreSQL 只读事务（带 bench_obs.tenant_id RLS 上下文）；不写库、不改上游仓。
+scenarios:
+  - story: us-bench-obs-unified-fact-snapshot
+    scenario: acc-bench-obs-fact-1
+    kind: command-succeeds
+    target: node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1
+    expect: "pass"
+  - story: us-bench-obs-unified-fact-snapshot
+    scenario: acc-bench-obs-fact-2
+    kind: command-succeeds
+    target: node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2
+    expect: "pass"
