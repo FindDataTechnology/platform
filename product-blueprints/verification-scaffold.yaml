@@ -1,0 +1,198 @@
+# 产品蓝图：verification-scaffold（AI-native 验证脚手架 · 判定核 · ability 样板件 · 分发标注 · 领域扫描）
+
+# 定位：AI 是概率生成引擎，生成侧已经被 AI 化，瓶颈移到校验侧。本蓝图把「校验侧」做成可复用基础设施：
+# 一个确定性判定核（L0 三态 + 误差界 + 最弱环组合）、一套不含实现的 ability 契约（manifest + content，
+# 平台件 provider 化可换）、一个只需标注不需许可的分发面（platform / verified@L2 / unverified 三档标签
+# 签名可验，组合打 weakest）、一个四问领域扫描器（可执行校验器 / 覆盖范围 / 单次校验成本 / 目标能否降成
+# 可测指标）与一个零配置样板工程（点确认即在十分钟内跑起来的首案：长尾小家电轴流风扇）。
+#
+# 与相邻蓝图的边界：
+# - `ability-layer.yaml`：ability 对象契约、注册表、通道门禁、灰度与健康观测（本蓝图消费它的对象契约，
+#   不自建第二套注册表；v1 只产出本地可解析的 manifest，接入注册表留 v2）；
+# - `ability-training.yaml`：ability 执行观测之后的训练数据导出与训练闭环；
+# - `ability-decision-model.yaml`：ADM 选项打分模型；
+# - 本蓝图：判定核三态与误差界、ability manifest/provider 契约、标签签名与最弱环组合、领域四问扫描、
+#   零配置样板件。不是第二套 ability 注册表，不是第二个物理仿真引擎，也不做领域垂直解决方案。
+#
+# 不变量（本蓝图故事必须一起成立的硬约束）：
+# INV-1 先有 falsifier 再有 prover：任何 story 的验收都必须落在可执行的反例上，不接受「看起来对」；
+# INV-2 验证器误差必须小于被验证对象误差：判据自身的不确定度不得大于被测结论的不确定度；
+# INV-3 不确定必须显式：证据缺失/校验器不可用/超出覆盖范围一律 undetermined，never pass；
+# INV-4 接口固定、实现可换：memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 全部 provider；
+# INV-5 ability 不含实现：manifest 只描述要求与契约，出现实现字段即具名拒绝；
+# INV-6 分发不受约束只受标注：任何件可发到 Market / GitHub / zip，标签必须签名可验；
+# INV-7 最弱环可见而非禁用：未验件可进入组合，但组合必须打 weakest 标记；
+# INV-8 我们不做覆盖：只提供脚手架与方法论，领域覆盖由用户用自然语言构建。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-30
+
+vision: >-
+  AI 已经能生成结论，但没人能证明它对。把「校验」做成可复用的脚手架：领域内已有的校验基准
+  （物理引擎、行业标准、验收规范）被接入成判定核，能力以不含实现的 manifest 形式被描述与替换，
+  用户用自然语言就能在十分钟内把一个从未被覆盖的长尾领域变成「可校验、可评估、可迭代」的工作面。
+
+problem: >-
+  生成侧已经 AI 化，校验侧还停在人工评审：AI 给出的数值结论、参数建议、领域判断，没有确定性判据
+  可以折成通过/不通过，于是只能靠人凭经验点头。同时，物理仿真与行业基准只覆盖了少数高价值领域，
+  长尾（小家电、专用零部件、细分工艺）根本没有基准可用；而有基准的领域，基准又不被认为是 AI 可调用
+  的组件。现有做法要么把能力写死在某条产品线里（一句话都改不动），要么把校验做成许可制（只有平台
+  能发件），两种都无法覆盖「我们不懂的行业」。缺的是一个契约固定、实现可换、分发自由、并且
+  显式承认不确定性的验证脚手架。
+
+outcomes:
+  - id: O1
+    text: 判定核是纯确定性内核：claim + 证据 + 误差界折成 pass / fail / undetermined 三态，证据缺失永不返回 pass；组合裁决取最弱环，组合误差界不小于各子件最大误差界
+  - id: O2
+    text: ability 是可描述不可实现的对象：manifest 覆盖 requires / grades / contract / ontology_ext / paradigm / provider_prefs 六槽，出现实现字段即具名拒绝；provider 绑定缺失时该槽降级并标记 binding_missing，不整体阻断
+  - id: O3
+    text: 平台件全部 provider 化：memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 接口固定、实现可换，同一接口两份实现可互换且裁决结构一致；未实现的等级显式返回 undetermined 与 not_implemented，不 fail-open
+  - id: O4
+    text: 分发不受约束只受标注：任何件可发到 Market / GitHub / zip；platform / verified@L2 / unverified 三档标签可签可验，篡改即验签失败；未验件可进入组合但组合结果打 weakest 标记
+  - id: O5
+    text: 领域四问扫描器给出可判结论：是否有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标；目标不可测时输出 blocked 并要求用户签指标契约，不静默降级
+  - id: O6
+    text: 零配置样板可跑：一条命令生成首案（长尾轴流风扇）的 ability 样板工程并自检通过；样板自检对越界与缺证据分别给出 fail / undetermined，证明判据有区分力而不是自证
+
+roles:
+  - id: R-owner
+    name: 领域负责人（我们或客户里懂行业的人）
+    wants: 把本行业已有的校验基准接进系统，并用一套固定接口把它变成可调用的 ability，而不重写一套产品
+  - id: R-builder
+    name: 自建用户（懂一点技术但不懂这套工具）
+    wants: 点确认就在十分钟内跑起一个样板，之后能改指标、换 provider、加自己的 ability 并分享给别人
+  - id: R-enduser
+    name: 领域从业者（工程师/研究员/设计师）
+    wants: 用自然语言描述目标就得到可校验的结论，并清楚知道这个结论到哪一档可信、哪里还不确定
+  - id: R-signer
+    name: 判据签字人（质量/合规/课题组负责人）
+    wants: 指标契约与容差由自己签字确认，签字记录可追溯，别人的 ability 能进来但不能冒充已验
+  - id: R-plat
+    name: 平台维护者
+    wants: 用索引、验签、依赖解析而不是许可审批来维护生态，并能持续替换内部实现而不破坏用户件
+
+out_of_scope:
+  - 不做领域垂直解决方案：游戏 / 硬件 / 健康 / 科研是同一模式的四个样本，不各建一条产品线，也不承诺替用户覆盖领域
+  - 不自建物理引擎或行业基准：校验侧一律继承行业已有基准与标准，本产品只做接入与判定
+  - 不做 L2 / L3 校验器的自研实现：v1 只固定接口并让未实现等级显式返回 undetermined，实测引擎接入留后续批次
+  - v1 不接入 ability 注册表与线上解析：只产出本地可解析的 manifest 与样板，注册表接入由 `ability-layer` 蓝图承载
+  - 不做收费、托管与 marketplace 审核流程：Market 只做索引、验签、依赖解析，不做许可审批
+  - 不提供图形化工作台：v1 的用户可见面是 CLI 与生成的样板工程目录，面板留后续批次
+
+uses:
+  domains: [facet]
+
+user_stories:
+  - id: us-vs-kernel-tri-state
+    as_a: R-owner
+    i_want: 用一套确定性判定核把 claim、证据与误差界折成 pass / fail / undetermined 三态，并在组合时取最弱环
+    so_that: 证据不足时任何 AI 结论都不会被当成通过，多件组合也不会因为零件可信就整体宣称可信
+    status: draft
+    roles: [R-owner, R-signer]
+    links:
+      changes: [verification-scaffold-core]
+    acceptance:
+      - id: acc-us-vs-kernel-tri-state-1
+        given: 一个 claim 声明了数值目标与允许误差界，但证据文件缺失或没有校验器可跑
+        when: 调用判定核 evaluate 对该 claim 求值
+        then: 结果是 undetermined 且绝不等于 pass，输出里带具名原因（missing_evidence / no_verifier），进程退出码为可判的非零
+      - id: acc-us-vs-kernel-tri-state-2
+        given: 两个子 claim 各自带误差界与裁决态，其中一个为 undetermined
+        when: 判定核把子 claim 组合成父 claim
+        then: 父裁决态等于最弱环（undetermined），父误差界不小于两个子件误差界的最大值，且组合结果记录被降级的子件 id
+
+  - id: us-vs-ability-manifest
+    as_a: R-builder
+    i_want: 用一份只描述要求与契约、不含实现的 manifest 声明我的 ability，并在某个 provider 绑不上时只降级不整体失败
+    so_that: 我能在不懂平台内部的情况下发布能力，平台也能持续换实现而不动我的件
+    status: draft
+    roles: [R-builder, R-plat]
+    links:
+      changes: [verification-scaffold-core]
+    acceptance:
+      - id: acc-us-vs-ability-manifest-1
+        given: 一份包含六个必填槽（requires / grades / contract / ontology_ext / paradigm / provider_prefs）的 manifest
+        when: 用 manifest 校验器检查它，再检查一份额外带 implementation 或 memory_config 字段的 manifest
+        then: 前者通过并输出六槽摘要；后者被具名拒绝，错误码为 MANIFEST_IMPLEMENTATION_FORBIDDEN，且不写出任何解析产物
+      - id: acc-us-vs-ability-manifest-2
+        given: 一个 manifest 声明了某个 provider 槽但运行环境没有绑定实现
+        when: 解析该 manifest 生成可执行计划
+        then: 该槽被降级（等级降为 L1 或态置 undetermined）并带 binding_missing 标记，其余槽照常解析，整体状态不是 blocked
+
+  - id: us-vs-provider-contract
+    as_a: R-plat
+    i_want: 让 memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 五类平台件都通过固定接口接进来，并让未实现的等级显式返回 undetermined
+    so_that: 内部可以持续替换实现、用户也可以自带实现，而任何缺实现都不至于被误判成通过
+    status: draft
+    roles: [R-plat, R-builder]
+    links:
+      changes: [verification-scaffold-core]
+    acceptance:
+      - id: acc-us-vs-provider-contract-1
+        given: 同一类 provider 接口的两份不同实现（例如两份 memory）
+        when: 分别注册并用同一组输入调用
+        then: 两次返回结构一致（同 schema 字段集），接口注册表可枚举实现 id，替换实现不需要改调用方代码
+      - id: acc-us-vs-provider-contract-2
+        given: 一个只实现了 L0 的环境，claim 要求 L2 实测校验
+        when: 通过 verifier provider 求值
+        then: 返回 undetermined 且 reason 为 not_implemented，绝不返回 pass；调用方拿到该态后可继续但结论标为未达 L2
+
+  - id: us-vs-label-signature
+    as_a: R-signer
+    i_want: 任何件无论来自平台、用户还是第三方都只能被标注（platform / verified@L2 / unverified），标签必须签名可验，未验件进入组合要打 weakest
+    so_that: 分享不受审批阻断，但谁签的字、验到哪一档永远可查，不会出现冒充已验的件
+    status: draft
+    roles: [R-signer, R-plat, R-builder]
+    links:
+      changes: [verification-scaffold-core]
+    acceptance:
+      - id: acc-us-vs-label-signature-1
+        given: 一个件带已签名的标签（含等级与误差界）与四件套（标签 / 误差界 / 依赖清单 / 契约原文）
+        when: 验签；然后篡改标签里的等级再验签
+        then: 原始标签验签通过；篡改后验签失败并具名 LABEL_SIGNATURE_INVALID，且失败不修改原文件、不静默降级为 unverified
+      - id: acc-us-vs-label-signature-2
+        given: 一个组合里有 platform 件与 unverified 件
+        when: 计算组合标签
+        then: 组合不被拒绝，但组合标签为 weakest 并列出导致降级的件 id 与等级，组合误差界取各件最大值
+
+  - id: us-vs-domain-scan
+    as_a: R-owner
+    i_want: 用一个四问扫描器判断一个领域能不能被改造成 AI-native：有没有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标
+    so_that: 我在投入之前就知道这个领域会不会死在半路，而不是做完才发现拿不到校验器或指标根本不可测
+    status: draft
+    roles: [R-owner, R-signer]
+    links:
+      changes: [verification-scaffold-core]
+    acceptance:
+      - id: acc-us-vs-domain-scan-1
+        given: 一份领域描述（含校验来源等级：本地可跑 / 需委托 / 只有文献）
+        when: 运行领域扫描器
+        then: 输出四问结论与可得性等级（L1 / L2 / L3），并给出该领域可用的判定核入口与单次校验成本量级
+      - id: acc-us-vs-domain-scan-2
+        given: 一个领域的目标只能写成「更好用 / 更漂亮」这类不可测表述
+        when: 运行领域扫描器
+        then: 输出 blocked 并明确要求先签指标契约（列出待签字段），不静默降级成 draft，也不生成任何 ability 样板
+
+  - id: us-vs-sample-fan
+    as_a: R-builder
+    i_want: 一条命令生成首案样板（长尾轴流风扇）并当场自检通过，且自检能对越界与缺证据分别给出 fail 与 undetermined
+    so_that: 我十分钟内看到「可校验的工作面」长什么样，并相信这套判据不是自证
+    status: draft
+    roles: [R-builder, R-enduser]
+    links:
+      changes: [verification-scaffold-core]
+    acceptance:
+      - id: acc-us-vs-sample-fan-1
+        given: 一个空目录与默认模板名
+        when: 运行 ability-init 生成样板并执行样板自检
+        then: 生成含 manifest、指标契约、样例数据与自检脚本的样板工程，自检输出 pass 并在单机无网络条件下完成
+      - id: acc-us-vs-sample-fan-2
+        given: 已生成的样板工程
+        when: 把样例数据改成越界值再自检；再删掉证据字段再自检
+        then: 越界得到 fail，缺证据得到 undetermined，两次都不是 pass，退出码与输出可判
+
+history:
+  - version: 1
+    date: 2026-12-30
+    note: 首版：把「AI-native 验证脚手架」收敛为判定核 / manifest / provider / 标签签名 / 领域扫描 / 零配置样板六条故事，四条样本方向（游戏/硬件/健康/科研）只作为同一模式的样本，不拆产品线
