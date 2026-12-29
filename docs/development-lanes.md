@@ -255,3 +255,9 @@ CI 与 verify 解耦，任何岗位不得把「CI 跑绿」直接当成 Tide 的
 - **台账字段级诊断**：`tide-mode-document-ledger/1` 的文档 `object.issues` 保留对象模板校验的 `{code,path,message}`（最多 12 条），无效文档的 `remediation.fields` 暴露待修复字段路径；summary 新增 `remediationCounts`（按 `fix_document`/`migrate_instance`/`upgrade_template`/`produce_document`/`complete_document` 等动作计数）。`/sprint` 台账直接展示无效文档的字段路径与消息。
 - **台账深层过滤**：`GET /api/tide/document-ledger` 新增 `?status=&action=&sprintId=&packetId=`，`facet workstream documents` 新增 `--status/--action/--sprint/--packet`；按文档状态/处置动作过滤时只保留命中文档并重算 Run/Packet 计数，`filters` 回显全部过滤条件。
 - **对象库接入运行态产出**：`GET /api/object-documents` 合并 `summarizeDocumentLedgerForObjects` 紧凑视图（summary、`byMode`、`byTemplate`、按处置优先级排序的 `actionables` 前 60 条），counts 新增 `runtimeDocumentRuns/runtimeDocuments/runtimeDocumentPresent/runtimeDocumentRequiredMissing/runtimeDocumentInvalid/runtimeDocumentDrift/runtimeDocumentDeprecated/runtimeDocumentActionable`，每个 `modes[]` 带 `runtime` 统计；`#/objects` 展示「运行态文档产出」总量、每个 Mode 卡片运行态行、按模板汇总及待处理文档（含 `remediation.fields` 字段诊断与 `/sprint` 完整台账入口）。
+
+## 对象库下钻 Sprint 台账与可分享过滤（第五轮，2026-12-29）
+
+- **Sprint 台账过滤栏**：`/sprint`「模式文档产出台账」新增模式/状态/处置/模板/Workstream/sprintId/Packet 过滤表单，过滤条件与页面 URL 同步（`docMode/docStatus/docAction/docTemplate/docWorkstream/docSprint/docPacket`），刷新或分享链接后保持同一视图；无匹配时仍保留过滤栏与清空入口。
+- **Workstreams API 同参过滤**：`GET /api/tide/workstreams` 接受 `mode/status/action/template/workstream/sprintId/packetId`，只作用于返回的 `documentLedger`（Workstream 列表本身不变），与 `GET /api/tide/document-ledger` 同参同语义，避免页面另起一套过滤。
+- **对象库直接下钻**：`#/objects` 的运行态区块为每个 Mode 卡片增加「在台账筛选」、每个模板汇总增加「下钻模板台账」、每条待处理文档增加「在 /sprint 定位」链接（携带 mode/status/action/sprintId/packetId），点击后落到 `/sprint` 已过滤的台账并保留 URL 可分享。

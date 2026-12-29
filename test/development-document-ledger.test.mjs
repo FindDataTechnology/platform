@@ -165,6 +165,20 @@ test("document ledger aggregates runtime results by mode, workstream, run and te
       const wsBody = await wsRes.json();
       assert.equal(wsRes.status, 200, JSON.stringify(wsBody));
       assert.equal(wsBody.documentLedger.count.runs, 1);
+      const wsFiltered = await fetch(`${base}/api/tide/workstreams?mode=hybrid&template=doc-change-summary&status=present&sprintId=sprint-ledger-1&packetId=pkt-001`);
+      const wsFilteredBody = await wsFiltered.json();
+      assert.equal(wsFiltered.status, 200, JSON.stringify(wsFilteredBody));
+      assert.equal(wsFilteredBody.documentLedger.count.documents, 1);
+      assert.equal(wsFilteredBody.documentLedger.filters.mode, "hybrid");
+      assert.equal(wsFilteredBody.documentLedger.filters.status, "present");
+      assert.equal(wsFilteredBody.documentLedger.filters.sprintId, "sprint-ledger-1");
+      assert.equal(wsFilteredBody.documentLedger.filters.packetId, "pkt-001");
+      assert.equal(wsFilteredBody.documentLedger.runs[0].documents[0].documentId, "change-summary");
+      const wsNone = await fetch(`${base}/api/tide/workstreams?status=invalid&action=fix_document`);
+      const wsNoneBody = await wsNone.json();
+      assert.equal(wsNone.status, 200, JSON.stringify(wsNoneBody));
+      assert.equal(wsNoneBody.documentLedger.count.runs, 0);
+      assert.equal(wsNoneBody.workstreams.length, 1);
     } finally {
       await new Promise((resolve) => server.close(resolve));
       if (prevSprintDir === undefined) delete process.env.FACET_SPRINT_DIR; else process.env.FACET_SPRINT_DIR = prevSprintDir;

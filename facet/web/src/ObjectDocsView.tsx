@@ -124,6 +124,31 @@ type RuntimeDocuments = {
   actionables: RuntimeActionable[];
   actionableTotal: number;
 };
+function sprintLedgerUrl(filters: {
+  mode?: string | null;
+  status?: string | null;
+  action?: string | null;
+  template?: string | null;
+  sprintId?: string | null;
+  packetId?: string | null;
+}) {
+  const params = new URLSearchParams();
+  const map: [keyof typeof filters, string][] = [
+    ["mode", "docMode"],
+    ["status", "docStatus"],
+    ["action", "docAction"],
+    ["template", "docTemplate"],
+    ["sprintId", "docSprint"],
+    ["packetId", "docPacket"],
+  ];
+  for (const [key, param] of map) {
+    const value = filters[key];
+    if (value) params.set(param, String(value));
+  }
+  const qs = params.toString();
+  return `/sprint${qs ? `?${qs}` : ""}#workstreamDocumentLedger`;
+}
+
 type ModePlan = {
   id: string;
   file: string;
@@ -891,6 +916,7 @@ export function ObjectDocsView() {
                     {(m.runtime.templateDrift || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("模板漂移")} {m.runtime.templateDrift}</Pill> : null}
                     {(m.runtime.templateDeprecated || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("模板弃用")} {m.runtime.templateDeprecated}</Pill> : null}
                     {(m.runtime.actionable || 0) > 0 ? <Pill>{lt("待处理")} {m.runtime.actionable}</Pill> : null}
+                    <a href={sprintLedgerUrl({ mode: m.id })} className="text-[0.7rem] text-primary no-underline hover:underline">{lt("在台账筛选")} →</a>
                   </div>
                 ) : null}
                 {m.coverage ? (
@@ -1005,6 +1031,8 @@ export function ObjectDocsView() {
                           t.autoDraftVerifyFailed,
                           t.autoDraftVerifyPending,
                         ])}
+                        {" · "}
+                        <a href={sprintLedgerUrl({ template: t.ref })} className="text-primary no-underline hover:underline">{lt("下钻模板台账")} →</a>
                       </div>
                     </li>
                   ))}
@@ -1040,6 +1068,20 @@ export function ObjectDocsView() {
                         </ul>
                       ) : null}
                       {a.path ? <div className="mt-1 break-all font-mono text-[0.68rem] text-muted-foreground">{a.path}</div> : null}
+                      <div className="mt-1">
+                        <a
+                          href={sprintLedgerUrl({
+                            mode: a.mode,
+                            status: a.status,
+                            action: a.remediation?.action,
+                            sprintId: a.sprintId,
+                            packetId: a.packetId,
+                          })}
+                          className="text-primary no-underline hover:underline"
+                        >
+                          {lt("在 /sprint 定位")} →
+                        </a>
+                      </div>
                     </li>
                   ))}
                 </ul>

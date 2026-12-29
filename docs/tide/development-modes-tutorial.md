@@ -302,7 +302,7 @@ node facet/cli/facet.js object-template migrate --repo . --to doc-change-summary
 - `diffBlockSchemas` 会列出新增/删除字段、必填变化与类型变化；`upgradeInstance` 支持 `fill` 补全新增必填字段（仍需人工补实质内容并以 review/approved 结束），升级同步更新模板 pin/digest、patch 版本与 changelog/migrations 记录。
 - 升级/迁移只改变实例引用的模板版本，不重写历史对象；建议先 dry-run 审阅计划，再 `--write` 批量迁移并在 `facet object-template validate --all --deep` 复核。
 - 模式与运行中包也有显式升级入口：`facet mode upgrade-documents [--id <mode>] [--to <id@version>] [--write] --repo .` 按 registry `replacedBy` 升级 `mode.json` 的文档 pin；`facet sprint document-migrate --id <sprintId> --packet <pkt> [--doc <id>] [--to <id@version>] [--fill] [--write]` 在活跃包 worktree 内升级对象实例、同步 `packet.documents`/`stageOverrides` pin、刷新 `documentResults` 并记录 `documentMigrations` 审计（默认 dry-run、不可改已落地记录与 `modeSnapshot`）。
-- 运行态实际产出在 `#/objects` 的「运行态文档产出」与 `/sprint` 台账可见：按 mode/Workstream/Run/template 聚合 pin、自动起草、验证回执、模板漂移/弃用和处置建议；无效对象在 `remediation.fields`/`object.issues` 给出字段级 `{code,path,message}`，并可经 `GET /api/tide/document-ledger?status=&action=&sprintId=&packetId=` 或 `facet workstream documents --status/--action/--sprint/--packet` 下钻。
+- 运行态实际产出在 `#/objects` 的「运行态文档产出」与 `/sprint` 台账可见：按 mode/Workstream/Run/template 聚合 pin、自动起草、验证回执、模板漂移/弃用和处置建议；无效对象在 `remediation.fields`/`object.issues` 给出字段级 `{code,path,message}`，并可经 `GET /api/tide/document-ledger?status=&action=&sprintId=&packetId=` 或 `facet workstream documents --status/--action/--sprint/--packet` 下钻；`/sprint` 台账的过滤条件同步到 URL（`docMode/docStatus/docAction/docTemplate/docWorkstream/docSprint/docPacket`），`#/objects` 的模式/模板/待处理条目可直接跳到对应过滤视图。
 
 ## 7. 新增一个公司自定义模式
 

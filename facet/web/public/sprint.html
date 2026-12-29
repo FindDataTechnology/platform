@@ -634,6 +634,18 @@
     workstreamDetailError: null,
     workstreamError: null,
     workstreamNotice: "",
+    ledgerFilters: (() => {
+      const q = new URLSearchParams(location.search);
+      return {
+        mode: q.get("docMode") || "",
+        status: q.get("docStatus") || "",
+        action: q.get("docAction") || "",
+        template: q.get("docTemplate") || "",
+        workstream: q.get("docWorkstream") || "",
+        sprintId: q.get("docSprint") || "",
+        packetId: q.get("docPacket") || "",
+      };
+    })(),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -684,6 +696,24 @@
     const url = new URL(location.href);
     if (id) url.searchParams.set("id", id); else url.searchParams.delete("id");
     history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+
+  function setUrlLedgerFilters(filters) {
+    const url = new URL(location.href);
+    const map = { mode: "docMode", status: "docStatus", action: "docAction", template: "docTemplate", workstream: "docWorkstream", sprintId: "docSprint", packetId: "docPacket" };
+    for (const [key, param] of Object.entries(map)) {
+      const value = filters && filters[key] ? String(filters[key]).trim() : "";
+      if (value) url.searchParams.set(param, value); else url.searchParams.delete(param);
+    }
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+
+  function ledgerFilterParams(filters) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters || {})) {
+      if (value && String(value).trim()) params.set(key, String(value).trim());
+    }
+    return params;
   }
 
   async function load() {
@@ -767,7 +797,8 @@
   async function loadWorkstreams() {
     state.workstreamsLoading = true;
     try {
-      const res = await fetch("/api/tide/workstreams", { credentials: "same-origin", cache: "no-store" });
+      const qs = ledgerFilterParams(state.ledgerFilters).toString();
+      const res = await fetch("/api/tide/workstreams" + (qs ? "?" + qs : ""), { credentials: "same-origin", cache: "no-store" });
       let body = null;
       try { body = await res.json(); } catch { body = null; }
       if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
@@ -847,7 +878,27 @@
   function renderDocumentLedger(ledger) {
     const el = $("workstreamDocumentLedger");
     if (!el) return;
-    if (!ledger || !ledger.count) { el.innerHTML = ""; return; }
+    const f = state.ledgerFilters || {};
+    const activeFilters = Object.entries(f).filter(([, v]) => String(v || "").trim());
+    const input = (label, name, value, placeholder, width) => '<label style="font-size:10.5px;color:#64748b">' + esc(label) + '<br><input name="' + name + '" value="' + esc(value || "") + '" placeholder="' + esc(placeholder) + '" style="height:26px;width:' + width + 'px" /></label>';
+    const filterForm = '<form data-ledger-filter-form style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-top:8px">'
+      + input("模式", "mode", f.mode, "fast-sprint", 105)
+      + input("状态", "status", f.status, "invalid", 85)
+      + input("处置", "action", f.action, "fix_document", 100)
+      + input("模板", "template", f.template, "doc-change-summary@1.0.0", 175)
+      + input("Workstream", "workstream", f.workstream, "ws-id", 110)
+      + input("sprintId", "sprintId", f.sprintId, "sprint-…", 100)
+      + input("Packet", "packetId", f.packetId, "pkt-001", 90)
+      + '<button type="submit" style="height:26px">应用过滤</button>'
+      + '<button type="button" data-ledger-clear' + (activeFilters.length ? '' : ' disabled') + ' style="height:26px">清空过滤</button>'
+      + '</form>';
+    const activeLine = activeFilters.length
+      ? '<div class="muted" style="font-size:10.5px;margin-top:5px">当前过滤：' + activeFilters.map(([k, v]) => '<code>' + esc(k + '=' + String(v)) + '</code>').join(' · ') + '</div>'
+      : '';
+    if (!ledger || !ledger.count) {
+      el.innerHTML = '<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong>模式文档产出台账</strong><span class="muted" style="font-size:11px">' + (activeFilters.length ? '无匹配文档' : '暂无台账数据') + '</span></div>' + filterForm + activeLine + '</div>';
+      return;
+    }
     const s = ledger.summary || {};
     const runs = Array.isArray(ledger.runs) ? ledger.runs : [];
     const modeEntries = Object.values(ledger.byMode || {});
@@ -864,7 +915,8 @@
           return '<span class="tag" style="margin-right:4px">' + esc(w.workstreamName || w.workstreamId || "(standalone)") + (w.mode ? ' · ' + esc(w.mode) : '') + ' · 文档 ' + esc(String(ws.total ?? 0)) + ' · 已产出 ' + esc(String(ws.present ?? 0)) + ' · 自动起草 ' + esc(String(ws.autoDrafted ?? 0)) + ' · 漂移 ' + esc(String(ws.templateDrift ?? 0)) + '</span>';
         }).join("")
       : "";
-    const runHtml = runs.slice(0, 20).map((run) => {
+    const shownRuns = runs.slice(0, 30);
+    const runHtml = shownRuns.map((run) => {
       const docs = Array.isArray(run.documents) ? run.documents : [];
       if (!docs.length) return "";
       const docRows = docs.map((d) => {
@@ -886,15 +938,19 @@
       const rs = run.summary || {};
       return '<details style="margin-top:5px"><summary style="font-size:11px;cursor:pointer"><code>' + esc(run.runId) + '</code> <span class="tag">' + esc(run.mode || '—') + '</span> <span class="tag">' + esc(run.workstreamName || run.workstreamId || 'standalone') + '</span> <span class="muted">文档 ' + esc(String(rs.total ?? 0)) + ' · 已产出 ' + esc(String(rs.present ?? 0)) + ' · 自动起草 ' + esc(String(rs.autoDrafted ?? 0)) + ' · verify 通过/失败/待定 ' + esc(String(rs.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyPending ?? 0)) + ' · 漂移 ' + esc(String(rs.templateDrift ?? 0)) + '</span></summary>' + docRows + '</details>';
     }).join("");
+    const runHeader = runs.length > shownRuns.length
+      ? '<div class="muted" style="font-size:10.5px;margin-top:6px">匹配 Run ' + esc(String(runs.length)) + '，显示前 ' + esc(String(shownRuns.length)) + ' 个</div>'
+      : '';
     el.innerHTML = '<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff">'
-      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong>模式文档产出台账</strong><span class="muted" style="font-size:11px">Workstream ' + esc(String(ledger.count.workstreams ?? 0)) + ' · Run ' + esc(String(ledger.count.runs ?? 0)) + ' · 文档 ' + esc(String(s.total ?? 0)) + ' · 已产出 ' + esc(String(s.present ?? 0)) + ' · 必选缺失 ' + esc(String(s.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(s.autoDrafted ?? 0)) + ' · 验证通过/失败/待定 ' + esc(String(s.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(s.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(s.autoDraftVerifyPending ?? 0)) + ' · 模板漂移 ' + esc(String(s.templateDrift ?? 0)) + ' · 模板弃用 ' + esc(String(s.templateDeprecated ?? 0)) + ' · 待处理 ' + esc(String(s.actionable ?? 0)) + '</span></div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong>模式文档产出台账</strong><span class="muted" style="font-size:11px">Workstream ' + esc(String(ledger.count.workstreams ?? 0)) + ' · Run ' + esc(String(ledger.count.runs ?? 0)) + ' · Packet ' + esc(String(ledger.count.packets ?? 0)) + ' · 文档 ' + esc(String(s.total ?? 0)) + ' · 已产出 ' + esc(String(s.present ?? 0)) + ' · 必选缺失 ' + esc(String(s.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(s.autoDrafted ?? 0)) + ' · 验证通过/失败/待定 ' + esc(String(s.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(s.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(s.autoDraftVerifyPending ?? 0)) + ' · 模板漂移 ' + esc(String(s.templateDrift ?? 0)) + ' · 模板弃用 ' + esc(String(s.templateDeprecated ?? 0)) + ' · 待处理 ' + esc(String(s.actionable ?? 0)) + '</span></div>'
+      + filterForm + activeLine
       + '<div style="margin-top:5px">' + modeHtml + '</div>'
       + (wsHtml ? '<div style="margin-top:6px">' + wsHtml + '</div>' : '')
-      + (runHtml ? '<div style="margin-top:6px">' + runHtml + '</div>' : '<div class="muted" style="font-size:11px;margin-top:5px">暂无带文档结果的 Run</div>')
-      + '<div class="muted" style="font-size:10.5px;margin-top:5px">只读 API：GET /api/tide/document-ledger?workstream=&mode=&template=</div>'
+      + runHeader
+      + (runHtml ? '<div style="margin-top:6px">' + runHtml + '</div>' : '<div class="muted" style="font-size:11px;margin-top:5px">' + (activeFilters.length ? '当前过滤下没有匹配文档' : '暂无带文档结果的 Run') + '</div>')
+      + '<div class="muted" style="font-size:10.5px;margin-top:5px">只读 API：GET /api/tide/workstreams?mode=&status=&action=&template=&workstream=&sprintId=&packetId= 与 GET /api/tide/document-ledger 同参</div>'
       + '</div>';
   }
-
   function renderWorkstreams() {
     const badge = $("workstreamSlotBadge");
     const list = $("workstreamList");
@@ -2241,6 +2297,26 @@
       if (!btn || btn.disabled) return;
       useMode(btn.dataset.modeUse);
     });
+    const ledgerEl = $("workstreamDocumentLedger");
+    if (ledgerEl) {
+      ledgerEl.addEventListener("submit", (e) => {
+        const form = e.target.closest("form[data-ledger-filter-form]");
+        if (!form) return;
+        e.preventDefault();
+        const fd = new FormData(form);
+        const next = {};
+        for (const key of ["mode", "status", "action", "template", "workstream", "sprintId", "packetId"]) next[key] = String(fd.get(key) || "").trim();
+        state.ledgerFilters = next;
+        setUrlLedgerFilters(next);
+        void loadWorkstreams();
+      });
+      ledgerEl.addEventListener("click", (e) => {
+        if (!e.target.closest("[data-ledger-clear]")) return;
+        state.ledgerFilters = { mode: "", status: "", action: "", template: "", workstream: "", sprintId: "", packetId: "" };
+        setUrlLedgerFilters(state.ledgerFilters);
+        void loadWorkstreams();
+      });
+    }
     $("autoRefresh").addEventListener("change", (e) => {
       state.autoRefresh = !!e.target.checked;
       scheduleTimer();

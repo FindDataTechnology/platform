@@ -764,7 +764,7 @@ function compactPacket(packet) {
   };
 }
 
-export function buildWorkstreamsPayload({ env = process.env, repo = null, writeEnabled = false } = {}) {
+export function buildWorkstreamsPayload({ env = process.env, repo = null, writeEnabled = false, ledgerFilters = {} } = {}) {
   const dispatchDir = resolveSlotDispatchDir(env);
   const repoFilter = typeof repo === "string" && repo.trim() ? path.resolve(repo.trim()) : null;
   const stored = listWorkstreams({ dispatchDir });
@@ -780,6 +780,11 @@ export function buildWorkstreamsPayload({ env = process.env, repo = null, writeE
         label: ws.label,
       };
     });
+  const lf = ledgerFilters && typeof ledgerFilters === "object" ? ledgerFilters : {};
+  const pick = (key, fallbackKey = key) => {
+    const value = lf[key] ?? lf[fallbackKey];
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  };
   return {
     ok: true,
     schema: "tide-workstreams-view/1",
@@ -799,7 +804,16 @@ export function buildWorkstreamsPayload({ env = process.env, repo = null, writeE
     },
     count: workstreams.length,
     workstreams,
-    documentLedger: buildDocumentLedger({ env }),
+    documentLedger: buildDocumentLedger({
+      env,
+      workstreamId: pick("workstreamId", "workstream"),
+      mode: pick("mode"),
+      template: pick("template"),
+      status: pick("status"),
+      action: pick("action"),
+      sprintId: pick("sprintId"),
+      packetId: pick("packetId"),
+    }),
     globalSlots: globalSlotStatus({ dispatchDir }),
     landLocks: landLockStatus({ dispatchDir }),
     guide: {
@@ -1058,7 +1072,16 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     }
     try {
       const repo = typeof req.query?.repo === "string" ? req.query.repo : null;
-      const payload = buildWorkstreamsPayload({ env: process.env, repo, writeEnabled: Boolean(writeEnabled) });
+      const ledgerFilters = {
+        workstream: typeof req.query?.workstream === "string" ? req.query.workstream : null,
+        mode: typeof req.query?.mode === "string" ? req.query.mode : null,
+        template: typeof req.query?.template === "string" ? req.query.template : null,
+        status: typeof req.query?.status === "string" ? req.query.status : null,
+        action: typeof req.query?.action === "string" ? req.query.action : null,
+        sprintId: typeof req.query?.sprintId === "string" ? req.query.sprintId : null,
+        packetId: typeof req.query?.packetId === "string" ? req.query.packetId : null,
+      };
+      const payload = buildWorkstreamsPayload({ env: process.env, repo, writeEnabled: Boolean(writeEnabled), ledgerFilters });
       res.status(200).json(payload);
     } catch (err) {
       console.error("[tide-workstreams] read failed:", err?.message ?? err);
