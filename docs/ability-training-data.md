@@ -171,3 +171,11 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 - `training_sample` 新增 `failure_class`（仅结构化 work evidence 的 `failure_class`/`facts.failureClass`，缺失 null，不从错误文本推断）与 `quality_issue_codes`（缺失/错误/截断的确定性问题码，截断不降 tier）；manifest 全局及 per-harness/domain/version 桶新增 `failure_class_counts`（含显式 `unobserved`）和 `quality_issue_combination_counts`。
 - live 19 spawns：`none=5`、`missing_transcript=3`、`missing_task_input_prompt+missing_outcome+missing_transcript=3`、`missing_outcome+missing_transcript=1`、`missing_transcript_response=2`、`missing_transcript_response+transcript_error=5`；`failure_class={"agent_failed":1,"infra_failed":4,"unobserved":14}`。
 - bench 提交 `4157f35` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §38。
+
+
+### 6.12 按能力谱系家族汇聚训练矩阵（2026-12-29，v15；bench 侧）
+
+- 以已发布 snapshot 版本与 spawn 引用版本为节点，把 `ability_lineage` 中带 `from`/`to` 引用的边（split/merge/rename）做弱连通分量，得到谱系家族：`family_key=lineage:<roots joined by |>`, merge 多根列出全部根，无根环回退 `lineage:cycle:<最小成员>`，无谱系边版本为自身单例，缺失 snapshot 的引用版本成显式单例；`spawn_executions[].ability_lineage_families` 为去重家族列表（同一 spawn 引用同家族多版本只计一次家族成员）。
+- manifest 增加 `ability_summary.ability_lineage_families`（roots/members）与 `ability_lineage_family_counts`，以及 `training_samples.by_ability_lineage_family`、`training_signals.by_ability_lineage_family`、coverage `by_ability_lineage_family` 同构矩阵；已发布 snapshot 家族预置零桶。
+- live 19 spawns 全属唯一家族 `lineage:commercial-analysis-pilot@0.1.0`（成员 company/pilot/research/store），family total 19、single_ability_total 18（tier complete 5 / partial 11 / unusable 2），信号 with_latency 15 / with_tokens 2 / with_cost 3；家族聚合只提供历史上下文，不代表各版本定义等价。
+- bench 提交 `5c313aa` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §39。
