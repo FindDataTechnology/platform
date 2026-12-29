@@ -10,7 +10,7 @@
 #
 # 注册状态：capability 面已进入 web/public/domains.json capabilities；solution 域注册留人裁决。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-29
 
 vision: >-
@@ -59,6 +59,9 @@ user_stories:
     status: ready
     roles: [r-customer, r-agent-cs]
     domains: []
+    links:
+      changes:
+        - service-desk-seamless-handoff-evidence
     acceptance:
       - id: A1
         given: 客户与 agent 已有多轮对话
@@ -91,6 +94,9 @@ user_stories:
         then: 结单有结论与操作者记录，不被静默关闭
 
 history:
+  - version: 4
+    date: 2026-12-29
+    note: 证据登记：us-sd-seamless-handoff 双侧登记 links.changes=[service-desk-seamless-handoff-evidence]（A1/A2 场景判据探针 + story-evidence change）；status 保持 ready，不改故事正文。
   - version: 3
     date: 2026-12-29
     note: 证据登记：us-sd-ticket-ownership 双侧登记 links.changes=[service-desk-ticket-ownership-evidence]（A1/A2 场景判据探针 + story-evidence change）；status 保持 ready，不改故事正文。
