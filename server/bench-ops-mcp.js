@@ -48,6 +48,7 @@ import {
 import {
   listPipelineBatches,
   summarizePipelineDomains,
+  crossDomainViewFromPipeline,
   domainListViewFromMcp,
   domainUnitsViewFromMcp,
   createDomainPrompt,
@@ -445,6 +446,37 @@ const TOOLS = [
       "are included again and annotated in reinstated[]. The full quarantine event " +
       "ledger stays visible under `quarantine`. Read-only: fetches pipeline_list, " +
       "reads the local ledger, writes nothing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "integer",
+          description: "Max batches requested from pipeline_list (default 20).",
+        },
+        default_domain: {
+          type: "string",
+          enum: ["legal", "gov", "ontology"],
+          description:
+            "Explicit attribution for rows that carry no domain field (never overrides a row domain).",
+        },
+      },
+    },
+  },
+  {
+    name: "bench_cross_domain_view",
+    description:
+      "One-table cross-domain evaluation progress view (legal / gov / ontology) " +
+      "from the bench MCP pipeline_list: for each domain, take its most recent " +
+      "batch (newest by created_at then id) and show score, max_score, n_passed, " +
+      "n_criteria, pass_rate, score_rate, rubric_name, created_at and provenance " +
+      "in one row — all three rows carry the same field set so latest progress " +
+      "is directly comparable. A domain with no batch still gets a row with " +
+      "status='no_batch', status_text='暂无批次' and null metrics (never an " +
+      "error or a blank row), and the remaining domains still render. Rows " +
+      "without a domain stay in `unassigned` (never guessed into a domain). " +
+      "Actively quarantined batches are skipped in favour of the latest " +
+      "non-quarantined batch and annotated in excluded_quarantined / note; " +
+      "revoked quarantines count again. Read-only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1006,6 +1038,28 @@ export async function toolBatchQuarantineList(args = {}, opts = {}) {
   }
 }
 
+/** MCP handler for `bench_cross_domain_view` — one-table three-domain progress. */
+export async function toolCrossDomainView(args = {}, opts = {}) {
+  try {
+    const out = await crossDomainViewFromPipeline(
+      {
+        limit: args.limit,
+        defaultDomain: args.default_domain ?? args.defaultDomain ?? null,
+      },
+      {
+        env: opts.env,
+        transport: opts.transport,
+        timeoutMs: opts.timeoutMs,
+        ledgerPath: opts.ledgerPath,
+        quarantineLedger: opts.quarantineLedger,
+      },
+    );
+    return okOut(out);
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 /** MCP handler for `bench_domain_summary` — aggregate excluding quarantined. */
 export async function toolDomainSummary(args = {}, opts = {}) {
   try {
@@ -1210,6 +1264,7 @@ const HANDLERS = {
   bench_batch_quarantine_revoke: toolBatchQuarantineRevoke,
   bench_batch_quarantine_list: toolBatchQuarantineList,
   bench_domain_summary: toolDomainSummary,
+  bench_cross_domain_view: toolCrossDomainView,
   bench_domain_list: toolDomainList,
   bench_domain_units: toolDomainUnits,
   bench_domain_config_set: toolDomainConfigSet,
