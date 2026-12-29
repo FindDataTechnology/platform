@@ -113,6 +113,14 @@ function resolveFdWanxingRoot({ feature = null } = {}) {
         hasFeature = /function slaFor\s*\(/.test(wp) && /latency_ms/.test(wp) && /workloads\/:id\/sla"/.test(ob);
       } catch { hasFeature = false; }
     }
+    if (hasCode && hasDeps && feature === "catalog-browse") {
+      try {
+        const a2a = readFileSync(path.join(dir, "services/wanxing-facade/a2a.js"), "utf8");
+        hasFeature = /export function createA2aFace\s*\(/.test(a2a) && /facets/.test(a2a) && /q\.category/.test(a2a)
+          && existsSync(path.join(dir, "wanxing-web/src/views/CatalogView.jsx"))
+          && existsSync(path.join(dir, "wanxing-web/src/views/AgentDetailView.jsx"));
+      } catch { hasFeature = false; }
+    }
     if (hasCode && hasDeps && hasFeature) return dir;
     tried.push(`${dir}（${!hasCode ? "无实现" : !hasDeps ? "缺依赖" : `无 ${feature} 实现`}）`);
   }
@@ -285,6 +293,71 @@ function runListingReviewScenario(scenario) {
     return out.split("\n").pop();
   } catch (e) {
     fail(`listing-review ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+// ── us-wx-catalog-browse：目录里查得到服务，含定价与调用方式（acc-wx-1/2）──
+// acc-wx-1 真跑兄弟仓 fd-caas 的 vaas MCP 服务（fastmcp 真实客户端 in-memory
+// 调 models_voices，真读 voices_manifest.json + lane_health）；acc-wx-2 真跑兄弟仓
+// fd-wanxing 的 wanxing-facade 公开目录面（真实 Express + SQLite 账本，含类别
+// facets / ?category= 服务端过滤 / 按 slug 展开详情 + agent-card 调用入口）。
+const FD_CAAS_CODE_FILES = [
+  "mcp-server/mcp_server/tools/generate.py",
+  "mcp-server/mcp_server/generators/voices_manifest.json",
+];
+
+function fdCaasCandidates() {
+  const bases = [
+    process.env.FD_CAAS_ROOT,
+    path.resolve(ROOT, "..", "fd-caas"),
+    path.resolve(ROOT, "..", "..", "finddata", "fd-caas"),
+    path.join(process.env.HOME || "", "finddata", "fd-caas"),
+  ].filter(Boolean);
+  const candidates = [];
+  for (const base of bases) {
+    candidates.push(base);
+    try {
+      const out = execFileSync("git", ["-C", base, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
+      for (const line of out.split("\n")) if (line.startsWith("worktree ")) candidates.push(line.slice("worktree ".length).trim());
+    } catch { /* 不是 git 仓或不存在 */ }
+  }
+  return [...new Set(candidates.map((c) => path.resolve(c)))];
+}
+
+function resolveFdCaasRoot() {
+  const tried = [];
+  for (const dir of fdCaasCandidates()) {
+    const hasCode = FD_CAAS_CODE_FILES.every((rel) => existsSync(path.join(dir, rel)));
+    if (hasCode) return dir;
+    tried.push(`${dir}（无 vaas MCP 实现）`);
+  }
+  fail(`找不到可运行的 fd-caas vaas MCP 实现（可用 FD_CAAS_ROOT 指定）：${tried.join("; ") || "无候选路径"}`);
+}
+
+function runCatalogBrowseScenario(scenario) {
+  if (scenario === "acc-wx-1") {
+    const root = resolveFdCaasRoot();
+    try {
+      const out = execFileSync(
+        process.execPath,
+        [path.join(ROOT, "scripts/wanxing-catalog-browse-probe.mjs"), root, scenario],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      ).trim();
+      return out.split("\n").pop();
+    } catch (e) {
+      fail(`catalog-browse ${scenario} 真跑失败（fd-caas=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
+  }
+  const root = resolveFdWanxingRoot({ feature: "catalog-browse" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-catalog-browse-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`catalog-browse ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
 }
 
@@ -527,6 +600,19 @@ const CHECKS = {
     // （observer 与匿名公开面），服务出现在列表与详情且 pricing/calling_method/
     // description/category 等字段与提交一致。
     return runListingReviewScenario("acc-wx-lr-2");
+  },
+  "us-wx-catalog-browse.acc-wx-1": () => {
+    // 真跑兄弟仓 fd-caas 的 vaas MCP 服务：真实 fastmcp 客户端列工具并调用
+    // models_voices，返回语音模型列表逐条含模型标识(public_model)、音色标识
+    // (voices[].id) 与定价(price_note)。
+    return runCatalogBrowseScenario("acc-wx-1");
+  },
+  "us-wx-catalog-browse.acc-wx-2": () => {
+    // 真跑兄弟仓 fd-wanxing 的 wanxing-facade 公开目录（真实 Express + SQLite）：
+    // 模型/语音/生成 三类服务可由 facets 汇总并按类别服务端过滤；每条按 slug
+    // 展开详情行 + agent-card 给出 A2A 调用入口；目录页类别 chips 与详情页
+    // A2A 调用样例在位。
+    return runCatalogBrowseScenario("acc-wx-2");
   },
   "us-wx-deploy-serve.acc-wx-5": () => {
     // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →

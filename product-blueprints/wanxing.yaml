@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 34
+version: 35
 updated: 2026-12-29
 
 vision: >-
@@ -197,6 +197,9 @@ user_stories:
     status: ready
     roles: [r-consumer]
     domains: [wanxing]
+    links:
+      changes:
+        - wanxing-catalog-browse-evidence
     acceptance:
       - id: acc-wx-1
         given: vaas-wanxing MCP（faces gateway_mcp 2026-11-30）
@@ -1381,6 +1384,20 @@ user_stories:
         - wanxing-ai-native-cloud-infra
 
 history:
+  - version: 35
+    date: 2026-12-29
+    note: >-
+      补 us-wx-catalog-browse 的 story-evidence 载体 wanxing-catalog-browse-evidence 并登记 links.changes：
+      两条验收场景由 scripts/wanxing-catalog-browse-probe.mjs 真跑兄弟仓实现。
+      acc-wx-1：fd-caas mcp-server 的 VAAS MCP（fastmcp 真实客户端 in-memory 列工具 30 个含
+      models_voices，调用返回 2 providers / 2 models / 4 voices，逐条含模型标识 public_model、
+      音色标识 voices[].id 与定价 price_note，真读 voices_manifest.json + lane_health）；
+      acc-wx-2：fd-wanxing wanxing-facade 公开目录（真实 Express 路由 + SQLite 账本）渲染
+      模型/语音/生成 三类服务 → facets.categories 三类各 1、?category= 服务端过滤逐类只返回该类
+      且 facets 保持全量 3 类（未知类别 0 条）、每条按 slug 展开详情行 + agent-card 给出 A2A
+      调用入口 url，CatalogView 类别 chips 接 category 查询参数、AgentDetailView 渲染「A2A 调用」
+      curl 样例。纯证据载体补登，故事正文、status=ready 与验收场景不变
+      （verified 由 Tide 证据链判定，不手改）。
   - version: 34
     date: 2026-12-29
     note: >-

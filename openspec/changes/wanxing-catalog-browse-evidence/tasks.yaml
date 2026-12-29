@@ -1,0 +1,36 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: wanxing-catalog-browse-evidence
+    files:
+      - product-blueprints/wanxing.yaml
+      - scripts/test-wanxing-runtime-stories.mjs
+      - scripts/wanxing-catalog-browse-probe.mjs
+      - openspec/changes/wanxing-catalog-browse-evidence/.openspec.yaml
+      - openspec/changes/wanxing-catalog-browse-evidence/acceptance.yaml
+      - openspec/changes/wanxing-catalog-browse-evidence/proposal.md
+      - openspec/changes/wanxing-catalog-browse-evidence/tasks.yaml
+      - openspec/changes/wanxing-catalog-browse-evidence/tasks.md
+      - openspec/changes/wanxing-catalog-browse-evidence/specs/wanxing-catalog-browse-evidence/spec.md
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wanxing-catalog-browse-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: wanxing-catalog-browse-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs wanxing-catalog-browse-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-1 && node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-2
+    cls: codeable
