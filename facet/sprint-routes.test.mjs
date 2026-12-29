@@ -975,3 +975,169 @@ test("GET /api/tide/modes, recommend and local POST /api/tide/modes/use", async 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("mode experiment board API: read, start, fail-closed apply, stop, apply decision, hosted read-only", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-exp-api-"));
+  const dispatchDir = path.join(root, "dispatch");
+  const sprintDir = path.join(root, "sprint");
+  fs.mkdirSync(dispatchDir, { recursive: true });
+  fs.mkdirSync(sprintDir, { recursive: true });
+  const saved = { TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR, FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR };
+  process.env.TIDE_DISPATCH_DIR = dispatchDir;
+  process.env.FACET_SPRINT_DIR = sprintDir;
+  const repo = process.cwd();
+  const resolveUser = (req) => (req?.headers?.authorization === "Bearer test" ? { email: "admin@example.com" } : null);
+  const app = express();
+  app.use(express.json());
+  registerSprintRoutes(app, { resolveUser, writeEnabled: true });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: "Bearer test" };
+  const headers = { ...auth, "content-type": "application/json" };
+  try {
+    assert.equal((await fetch(`${base}/api/tide/modes/experiments`)).status, 401);
+
+    const initial = await (await fetch(`${base}/api/tide/modes/experiments`, { headers: auth })).json();
+    assert.equal(initial.ok, true);
+    assert.equal(initial.viewSchema, "tide-mode-experiments-view/1");
+    assert.equal(initial.capabilities.write, true);
+    assert.equal(initial.activeExperimentId, null);
+    assert.deepEqual(initial.experiments, []);
+
+    const cross = await fetch(`${base}/api/tide/modes/experiments/start`, {
+      method: "POST",
+      headers: { ...headers, origin: "http://evil.example" },
+      body: JSON.stringify({ id: "exp-cross", modes: "bdd:1,tdd:1", repo }),
+    });
+    assert.equal(cross.status, 403);
+    const missingModes = await fetch(`${base}/api/tide/modes/experiments/start`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "exp-missing", repo }),
+    });
+    assert.equal(missingModes.status, 400);
+    const badMode = await fetch(`${base}/api/tide/modes/experiments/start`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "exp-bad", modes: "bdd:1,nope:1", repo }),
+    });
+    assert.equal(badMode.status, 404);
+
+    const start = await fetch(`${base}/api/tide/modes/experiments/start`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        id: "exp-board-1",
+        modes: "bdd:1,tdd:1",
+        goal: "对比 BDD 与 TDD",
+        minSamples: 2,
+        fallbackMode: "fast-sprint",
+        activate: true,
+        repo,
+      }),
+    });
+    assert.equal(start.status, 200, JSON.stringify(await start.clone().json()));
+    const startBody = await start.json();
+    assert.equal(startBody.ok, true);
+    assert.equal(startBody.experimentId, "exp-board-1");
+    assert.equal(startBody.activated, true);
+    assert.equal(startBody.active, "auto");
+    assert.equal(fs.readFileSync(path.join(dispatchDir, "dev-mode"), "utf8").trim(), "auto");
+    assert.ok(fs.existsSync(path.join(dispatchDir, "mode-experiments.json")));
+
+    const mid = await (await fetch(`${base}/api/tide/modes/experiments`, { headers: auth })).json();
+    assert.equal(mid.active, "auto");
+    assert.equal(mid.activeExperimentId, "exp-board-1");
+    assert.equal(mid.experiments.length, 1);
+    assert.equal(mid.experiments[0].status, "running");
+    assert.equal(mid.experiments[0].variants.length, 2);
+
+    const earlyApply = await fetch(`${base}/api/tide/modes/experiments/apply`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "exp-board-1", repo }),
+    });
+    assert.equal(earlyApply.status, 409);
+    const earlyBody = await earlyApply.json();
+    assert.equal(earlyBody.code, "MODE_EXPERIMENT_NO_DECISION");
+
+    const stop = await fetch(`${base}/api/tide/modes/experiments/stop`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "exp-board-1", note: "board stop" }),
+    });
+    assert.equal(stop.status, 200);
+    const stopBody = await stop.json();
+    assert.equal(stopBody.status, "stopped");
+    assert.equal(stopBody.activeExperimentId, null);
+    assert.equal(fs.readFileSync(path.join(dispatchDir, "dev-mode"), "utf8").trim(), "auto");
+
+    const second = await fetch(`${base}/api/tide/modes/experiments/start`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "exp-board-2", modes: [{ mode: "bdd", weight: 1 }, { mode: "tdd", weight: 1 }], repo }),
+    });
+    assert.equal(second.status, 200);
+    const secondBody = await second.json();
+    assert.equal(secondBody.activated, undefined);
+
+    const expFile = path.join(dispatchDir, "mode-experiments.json");
+    const state = JSON.parse(fs.readFileSync(expFile, "utf8"));
+    state.experiments["exp-board-2"].status = "stopped";
+    state.experiments["exp-board-2"].stoppedAt = new Date().toISOString();
+    state.experiments["exp-board-2"].stoppedReason = "seeded";
+    state.experiments["exp-board-2"].result = {
+      schema: "tide-mode-experiment-result/1",
+      experimentId: "exp-board-2",
+      kind: "prefer",
+      decision: "tdd",
+      winner: "tdd",
+      message: "seeded prefer",
+      decidedAt: new Date().toISOString(),
+    };
+    state.activeExperimentId = null;
+    fs.writeFileSync(expFile, JSON.stringify(state, null, 2) + "\n");
+
+    const apply = await fetch(`${base}/api/tide/modes/experiments/apply`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "exp-board-2", repo }),
+    });
+    assert.equal(apply.status, 200, JSON.stringify(await apply.clone().json()));
+    const applyBody = await apply.json();
+    assert.equal(applyBody.ok, true);
+    assert.equal(applyBody.decision, "tdd");
+    assert.equal(applyBody.applied, true);
+    assert.equal(applyBody.active, "tdd");
+    assert.equal(fs.readFileSync(path.join(dispatchDir, "dev-mode"), "utf8").trim(), "tdd");
+
+    const hosted = express();
+    hosted.use(express.json());
+    registerSprintRoutes(hosted, { resolveUser });
+    const hostedServer = await new Promise((resolve) => {
+      const s = hosted.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const hostedBase = `http://127.0.0.1:${hostedServer.address().port}`;
+    try {
+      const hostedRead = await (await fetch(`${hostedBase}/api/tide/modes/experiments`, { headers: auth })).json();
+      assert.equal(hostedRead.capabilities.write, false);
+      const hostedStart = await fetch(`${hostedBase}/api/tide/modes/experiments/start`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ id: "exp-hosted", modes: "bdd:1,tdd:1", repo }),
+      });
+      assert.equal(hostedStart.status, 404);
+    } finally {
+      await new Promise((resolve) => hostedServer.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -114,6 +114,25 @@ node facet/cli/facet.js sprint stage-override \
 
 ## 5. 跑一次跨 Sprint 模式对照实验
 
+看板 `/sprint` 的「模式对照实验」面板可直接操作（仅本地同源写面）：填写实验 ID、对比模式（`bdd:1,tdd:1`）、目标、最小样本、回退模式，勾选“启动后把 active 切为 auto”后启动；实验运行中可「停止并保存结论」或「按裁决应用并停止」，停止后可「应用结论」。托管只读部署显示 CLI 提示。
+
+HTTP 等价：
+
+```bash
+curl -s http://127.0.0.1:3155/api/tide/modes/experiments
+curl -s -X POST http://127.0.0.1:3155/api/tide/modes/experiments/start \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"exp-bdd-tdd","modes":"bdd:1,tdd:1","goal":"对比行为验收与测试先行","minSamples":3,"fallbackMode":"fast-sprint","activate":true,"repo":"."}'
+curl -s -X POST http://127.0.0.1:3155/api/tide/modes/experiments/stop \
+  -H 'Content-Type: application/json' -d '{"id":"exp-bdd-tdd","note":"manual stop"}'
+curl -s -X POST http://127.0.0.1:3155/api/tide/modes/experiments/apply \
+  -H 'Content-Type: application/json' -d '{"id":"exp-bdd-tdd","repo":"."}'
+```
+
+`GET /api/tide/modes/experiments` 返回 `viewSchema=tide-mode-experiments-view/1`、`active`、`activeExperimentId`、`experiments[]`、`capabilities.write`；`start` 校验所有模式/回退模式后写 `~/.facet/dispatch/mode-experiments.json`，`activate:true` 才把 active 切为 `auto`；`stop` 保存 `result`，`autoApply:true` 且存在 `decision` 时才应用；`apply` 无 `decision` 返回 409 `MODE_EXPERIMENT_NO_DECISION`（fail-closed），运行中实验先停止再写 active。托管部署不注册写路由，`capabilities.write=false`。
+
+CLI 等价：
+
 ```bash
 # 启动实验（--activate 同时把 active 切为 auto）
 node facet/cli/facet.js mode experiment start exp-bdd-tdd \
@@ -191,7 +210,7 @@ node facet/cli/facet.js mode use acme-ability --repo .
 | `abilityWarnings` 非 0 | 检查 `packs/*/manifest.json` 是否包含声明的 packs/skills；`--strict-abilities` 会拒绝 |
 | 包卡在 `verify_failed` | 看 `gateResults`/`documentResults`，补文档对象或通过 `facet sprint approve`/`judge` 处理门禁 |
 | 实验没有 `decision` | 继续收集样本；`status` 中 `verdict.kind=collecting` 或 `guardrail_breached` 时不会自动切换模式 |
-| 看板实验面板不显示 | 当前没有运行中/最近实验；启动实验后刷新 `/sprint` |
+| 看板实验面板无内容 | 没有实验时面板显示「新建对照实验」表单；启动后展示样本/护栏/verdict 与停止/应用按钮，托管只读部署需用 CLI |
 | 需要重做某阶段 | 先用 `stage-override` 调整方法；需要回退整段用 `facet sprint reopen` |
 
 ## 9. 相关文档

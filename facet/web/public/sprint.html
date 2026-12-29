@@ -310,6 +310,17 @@
   .exp-verdict { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
   .exp-verdict.bad { border-color: #fde68a; background: #fffbeb; }
   #experimentPanel[hidden] { display: none; }
+  .exp-form-box { margin-top: 10px; }
+  .exp-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
+  .exp-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+  .exp-form input[type="text"], .exp-form input[type="number"], .exp-form input:not([type]) { border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: #1e293b; background: #fff; }
+  .exp-form .exp-check { flex-direction: row; align-items: center; gap: 6px; grid-column: 1 / -1; color: #334155; }
+  .exp-form-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .exp-form-actions button, .exp-actions button { border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+  .exp-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 4px; }
+  .exp-actions button[data-exp-action="apply"] { border-color: #86efac; background: #f0fdf4; color: #166534; }
+  .exp-actions button:disabled, .exp-form-actions button:disabled { opacity: .5; cursor: default; }
+  .exp-notice { margin-top: 8px; font-size: 11.5px; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 6px 9px; }
   .mode-rec-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .mode-rec-bar input { flex: 1 1 320px; min-width: 220px; border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 10px; font-size: 12.5px; }
   .mode-rec-bar select { border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; padding: 8px 10px; font-size: 12.5px; }
@@ -417,15 +428,15 @@
     </div>
   </section>
 
-  <section class="panel" id="experimentPanel" hidden>
+  <section class="panel" id="experimentPanel">
     <div class="panel-head">
       <div>
         <h2>模式对照实验</h2>
-        <p>当前/最近一次跨 Sprint 模式实验：分配记录、样本进度、护栏与 verdict；由 /api/tide/sprint 的 modeExperiments 同源提供</p>
+        <p>当前/最近一次跨 Sprint 模式实验：可直接发起实验、停止并保存结论，或按 verdict 显式应用为 active 模式（仅本地同源写面）；分配记录、样本进度、护栏与 verdict 与 /api/tide/sprint 的 modeExperiments 同源</p>
       </div>
       <div id="experimentBadge"></div>
     </div>
-    <div class="panel-pad" id="experimentBody"></div>
+    <div class="panel-pad" id="experimentBody"><div class="muted" style="font-size:12px">正在加载模式实验…</div></div>
   </section>
 
   <section class="panel">
@@ -558,6 +569,9 @@
     modeRec: null,
     modeLoading: false,
     modeError: null,
+    experimentDraft: null,
+    experimentNotice: "",
+    experimentSig: "",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -927,24 +941,65 @@
     ].join("");
   }
 
+  function captureExperimentDraft() {
+    const form = $("experimentForm");
+    if (!form) return;
+    const fd = new FormData(form);
+    state.experimentDraft = {
+      id: fd.get("id") || "",
+      modes: fd.get("modes") || "",
+      goal: fd.get("goal") || "",
+      minSamples: fd.get("minSamples") || "3",
+      fallbackMode: fd.get("fallbackMode") || "",
+      activate: Boolean(form.querySelector('[name="activate"]')?.checked),
+    };
+  }
+
+  function experimentStartFormHtml(open) {
+    const d = state.experimentDraft || {};
+    const val = (k, fb) => (d[k] !== undefined ? d[k] : fb);
+    const checked = d.activate === undefined ? true : Boolean(d.activate);
+    return '<details class="guide-box exp-form-box"' + (open ? " open" : "") + '><summary>新建对照实验</summary>'
+      + '<form id="experimentForm" class="exp-form">'
+      + '<div class="exp-form-grid">'
+      + '<label>实验 ID<input name="id" required placeholder="exp-bdd-tdd" value="' + esc(val("id", "")) + '" /></label>'
+      + '<label>对比模式（逗号分隔，可带权重）<input name="modes" required placeholder="bdd:1,tdd:1" value="' + esc(val("modes", "bdd:1,tdd:1")) + '" /></label>'
+      + '<label>目标（可选）<input name="goal" placeholder="例如：比较行为验收与测试先行" value="' + esc(val("goal", "")) + '" /></label>'
+      + '<label>最小样本<input name="minSamples" type="number" min="1" max="100" value="' + esc(val("minSamples", "3")) + '" /></label>'
+      + '<label>回退模式（可选）<input name="fallbackMode" placeholder="fast-sprint" value="' + esc(val("fallbackMode", "")) + '" /></label>'
+      + '<label class="exp-check"><input name="activate" type="checkbox"' + (checked ? " checked" : "") + ' /> 启动后把 active 切为 auto（下一批起按实验分流；不勾选则仅登记实验）</label>'
+      + '</div><div class="exp-form-actions"><button type="submit" data-exp-submit>启动实验</button><span class="muted" style="font-size:11.5px">仅本地同源可写；模式需通过 validate</span></div></form></details>';
+  }
+
   function renderExperiments() {
     const panel = $("experimentPanel");
     const body = $("experimentBody");
     const badge = $("experimentBadge");
-    const m = state.payload?.modeExperiments;
+    if (!panel || !body || !badge) return;
+    const payload = state.payload;
+    const m = payload?.modeExperiments;
     const list = Array.isArray(m?.experiments) ? m.experiments : [];
+    const sel = payload?.selected;
+    const selExp = sel && sel.modeExperiment;
+    const writable = Boolean(payload?.capabilities?.modeExperiment);
+    const sig = JSON.stringify({ list, activeId: m?.activeExperimentId || "", selExp: selExp || null, writable, notice: state.experimentNotice || "" });
+    if (state.experimentSig === sig && body.dataset.rendered === "1") return;
+    state.experimentSig = sig;
+    captureExperimentDraft();
+    panel.hidden = false;
+    const noticeHtml = state.experimentNotice ? '<div class="exp-notice">' + esc(state.experimentNotice) + '</div>' : "";
+    const startForm = experimentStartFormHtml(!list.length);
     if (!list.length) {
-      panel.hidden = true;
-      body.innerHTML = "";
+      badge.innerHTML = '<span class="status-badge st-unknown">暂无实验</span>';
+      body.innerHTML = '<div class="muted" style="font-size:12px">当前没有跨 Sprint 模式对照实验。启动一个实验后，运行中的泵会在下一批把不同 sprint 按确定性权重分给各模式，并在样本达标后给出 verdict。</div>'
+        + startForm + noticeHtml + (writable ? "" : '<div class="muted" style="font-size:11.5px;margin-top:8px">当前为只读模式，不能发起/停止/应用实验；CLI: node facet/cli/facet.js mode experiment ...</div>');
+      body.dataset.rendered = "1";
       return;
     }
     const active = list.find((e) => e.experimentId === m.activeExperimentId)
       || list.find((e) => e.status === "running")
       || list.slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
-    panel.hidden = false;
     badge.innerHTML = '<span class="status-badge ' + (active.status === "running" ? "st-running" : "st-unknown") + '">' + (active.status === "running" ? "运行中" : "已停止") + '</span>';
-    const sel = state.payload?.selected;
-    const selExp = sel && sel.modeExperiment;
     const v = active.verdict || {};
     const variants = Array.isArray(active.variants) ? active.variants : [];
     const pct = (n) => (n == null ? "—" : Math.round(n * 100) + "%");
@@ -977,16 +1032,25 @@
       + '<span>' + esc(v.message || "") + '</span></div>'
       + (Array.isArray(v.rationale) && v.rationale.length ? '<ul class="d-list" style="margin-top:4px">' + v.rationale.map((r) => '<li>' + esc(r) + '</li>').join("") + '</ul>' : "")
       + '</div>';
+    const running = active.status === "running";
+    const decision = running ? (v.decision || null) : ((active.result && active.result.decision) || v.decision || null);
+    const actionHtml = '<div class="exp-actions">'
+      + (running ? '<button type="button" data-exp-action="stop" data-exp-id="' + esc(active.experimentId) + '"' + (writable ? "" : " disabled") + '>停止并保存结论</button>' : '')
+      + '<button type="button" data-exp-action="apply" data-exp-id="' + esc(active.experimentId) + '"' + (!writable || !decision ? " disabled" : "") + '>' + (running ? '按裁决应用并停止' : '应用结论') + '</button>'
+      + (decision ? '<span class="muted" style="font-size:11.5px">目标模式 <code>' + esc(decision) + '</code></span>' : '<span class="muted" style="font-size:11.5px">尚无 decision，样本达标或护栏触发后才能应用</span>')
+      + (writable ? '' : '<span class="muted" style="font-size:11.5px">只读</span>')
+      + '</div>';
     const assigns = Array.isArray(active.recentAssignments) ? active.recentAssignments : [];
     const assignHtml = assigns.length
-      ? '<details open class="guide-box"><summary>最近分配记录（' + assigns.length + '）</summary><ul class="d-list">' + assigns.map((a) => '<li>' + esc((a.sprintId || "—") + " → " + (a.mode || "—") + (a.assignedVariant && a.assignedVariant !== a.mode ? " (assigned " + a.assignedVariant + ")" : "") + (a.fallbackFrom ? " · 回退自 " + a.fallbackFrom : "") + (a.at ? " · " + a.at : "")) + '</li>').join("") + '</ul></details>'
+      ? '<details class="guide-box" style="margin-top:8px"><summary>最近分配记录（' + assigns.length + '）</summary><ul class="d-list">' + assigns.map((a) => '<li>' + esc((a.sprintId || "—") + " → " + (a.mode || "—") + (a.assignedVariant && a.assignedVariant !== a.mode ? " (assigned " + a.assignedVariant + ")" : "") + (a.fallbackFrom ? " · 回退自 " + a.fallbackFrom : "") + (a.at ? " · " + a.at : "")) + '</li>').join("") + '</ul></details>'
       : "";
     body.innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:8px">实验 <code>' + esc(active.experimentId) + '</code>'
       + (active.goal ? ' · 目标：' + esc(active.goal) : "")
       + ' · 最小样本 ' + esc(active.minSamples ?? "—")
       + (active.guardrail?.fallbackMode ? ' · 回退模式 <code>' + esc(active.guardrail.fallbackMode) + '</code>' : "")
-      + '</div>' + currentAssign + verdictHtml + '<div class="exp-grid">' + variantHtml + '</div>' + assignHtml
-      + '<div class="mono" style="font-size:11px;margin-top:8px">CLI: node facet/cli/facet.js mode experiment apply ' + esc(active.experimentId) + ' --repo . · mode experiment report ' + esc(active.experimentId) + ' --out experiment-report.json</div>';
+      + '</div>' + currentAssign + verdictHtml + '<div class="exp-grid">' + variantHtml + '</div>' + actionHtml + assignHtml + startForm + noticeHtml
+      + '<div class="mono" style="font-size:11px;margin-top:8px">CLI: node facet/cli/facet.js mode experiment status · stop · apply ' + esc(active.experimentId) + ' --repo . · report ' + esc(active.experimentId) + ' --out experiment-report.json</div>';
+    body.dataset.rendered = "1";
   }
 
   function renderPipeline() {
@@ -1650,6 +1714,73 @@
 
   function bindEvents() {
     $("refreshBtn").addEventListener("click", () => { load(); loadModes(); });
+    $("experimentBody").addEventListener("input", captureExperimentDraft);
+    $("experimentBody").addEventListener("change", captureExperimentDraft);
+    $("experimentBody").addEventListener("submit", async (e) => {
+      const form = e.target.closest("#experimentForm");
+      if (!form) return;
+      e.preventDefault();
+      captureExperimentDraft();
+      const fd = new FormData(form);
+      const body = {
+        id: String(fd.get("id") || "").trim(),
+        modes: String(fd.get("modes") || "").trim(),
+        goal: String(fd.get("goal") || ""),
+        minSamples: Number(fd.get("minSamples") || 3),
+        fallbackMode: String(fd.get("fallbackMode") || "").trim(),
+        activate: Boolean(form.querySelector('[name="activate"]')?.checked),
+      };
+      if (!body.id || !body.modes) { window.alert("请填写实验 ID 和对比模式"); return; }
+      const submit = form.querySelector("[data-exp-submit]");
+      const original = submit ? submit.textContent : "";
+      if (submit) { submit.disabled = true; submit.textContent = "启动中…"; }
+      try {
+        const res = await fetch("/api/tide/modes/experiments/start", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        let resBody = null;
+        try { resBody = await res.json(); } catch { resBody = null; }
+        if (!res.ok || !resBody || !resBody.ok) throw new Error((resBody && (resBody.detail || resBody.error)) || ("HTTP " + res.status));
+        state.experimentDraft = null;
+        state.experimentNotice = "已启动实验 " + (resBody.experimentId || body.id) + (resBody.activated ? "，active 已切为 auto（下一批起分流）" : "（未启用 auto，仅登记实验）");
+        await load();
+      } catch (err) {
+        window.alert("启动实验失败：" + (err instanceof Error ? err.message : String(err)));
+        if (submit) { submit.disabled = false; submit.textContent = original; }
+      }
+    });
+    $("experimentBody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-exp-action]");
+      if (!btn || btn.disabled) return;
+      const action = btn.dataset.expAction;
+      const id = btn.dataset.expId || "";
+      if (action === "stop" && !window.confirm("停止实验并保存当前结论？")) return;
+      if (action === "apply" && !window.confirm("按当前裁决应用为 active 模式？运行中的实验会先停止。")) return;
+      const original = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "处理中…";
+      try {
+        const res = await fetch("/api/tide/modes/experiments/" + action, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        let resBody = null;
+        try { resBody = await res.json(); } catch { resBody = null; }
+        if (!res.ok || !resBody || !resBody.ok) throw new Error((resBody && (resBody.detail || resBody.error)) || ("HTTP " + res.status));
+        if (action === "apply") state.experimentNotice = "已按裁决应用为 active 模式：" + (resBody.decision || resBody.active) + (resBody.stopped ? "（实验已停止）" : "");
+        else state.experimentNotice = "实验 " + (resBody.experimentId || id) + " 已停止，结论已保存" + (resBody.applied ? "，并已应用为 " + resBody.applied.mode : "");
+        await load();
+      } catch (err) {
+        window.alert((action === "apply" ? "应用实验失败：" : "停止实验失败：") + (err instanceof Error ? err.message : String(err)));
+        btn.disabled = false;
+        btn.textContent = original;
+      }
+    });
     $("modeRecommendBtn").addEventListener("click", async () => {
       const goal = ($("modeGoalInput") && $("modeGoalInput").value) ? $("modeGoalInput").value.trim() : "";
       const strategy = ($("modeStrategySelect") && $("modeStrategySelect").value) ? $("modeStrategySelect").value : "balanced";

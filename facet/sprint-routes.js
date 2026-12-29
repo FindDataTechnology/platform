@@ -17,8 +17,8 @@ import path from "node:path";
 import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate } from "../lib/facet-sprint.js";
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
-import { aggregateModeStats } from "../lib/development-mode-stats.js";
-import { defaultExperimentsFile, experimentStatus, loadExperiments } from "../lib/development-mode-experiments.js";
+import { aggregateModeStats, loadModeHistoryRecords } from "../lib/development-mode-stats.js";
+import { defaultExperimentsFile, experimentStatus, loadExperiments, saveExperiments, startExperiment, stopExperiment } from "../lib/development-mode-experiments.js";
 import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS, buildPackInventory, resolveAbilityBinding } from "../lib/development-bindings.js";
 import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../lib/development-modes.js";
@@ -159,6 +159,55 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
     modes,
     capabilities: { use: Boolean(writeEnabled) },
   };
+}
+
+export function buildExperimentsPayload({ repoRoot = null, env = process.env, writeEnabled = false, now = Date.now() } = {}) {
+  const root = resolveModeRepoRoot({ requested: repoRoot, env });
+  const file = defaultExperimentsFile(env);
+  const history = loadModeHistoryRecords({ env });
+  const status = experimentStatus(loadExperiments(file), { records: history.records });
+  return {
+    ok: true,
+    viewSchema: "tide-mode-experiments-view/1",
+    experimentSchema: status.schema,
+    generatedAt: now,
+    repoRoot: root,
+    file,
+    historyDir: history.dir,
+    historyRecords: history.records.length,
+    active: readActiveModeSafe(env),
+    capabilities: { write: Boolean(writeEnabled) },
+    defaults: {
+      minSamples: 3,
+      strategy: "balanced",
+      guardrail: { minCompletionRate: 0.5, maxRetryRate: 0.8, maxAttentionRate: 0.6, fallbackMode: null },
+    },
+    activeExperimentId: status.activeExperimentId,
+    experiments: status.experiments,
+  };
+}
+
+function experimentErrorStatus(code) {
+  if (code === "MODE_EXPERIMENT_NOT_FOUND" || code === "DEV_MODE_NOT_FOUND") return 404;
+  if (code === "MODE_EXPERIMENT_EXISTS") return 409;
+  if (code === "MODE_EXPERIMENT_NO_DECISION") return 409;
+  if (code === "MODE_EXPERIMENT_INVALID" || code === "DEV_MODE_INVALID" || code === "USAGE") return 400;
+  return 500;
+}
+
+function parseExperimentModeIds(rawModes) {
+  const items = typeof rawModes === "string" ? rawModes.split(",") : (Array.isArray(rawModes) ? rawModes : []);
+  const ids = [];
+  for (const item of items) {
+    if (typeof item === "string") {
+      const id = item.split(":")[0].trim();
+      if (id) ids.push(id);
+    } else if (item && typeof item === "object") {
+      const id = String(item.mode ?? "").trim();
+      if (id) ids.push(id);
+    }
+  }
+  return ids;
 }
 
 function readJsonSafe(file) {
@@ -525,6 +574,29 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
         },
       },
     },
+    modeExperiments: {
+      read: { method: "GET", endpoint: "/api/tide/modes/experiments", query: { repo: "仓库根（可选）" } },
+      start: {
+        enabled: Boolean(writeEnabled),
+        method: "POST",
+        endpoint: "/api/tide/modes/experiments/start",
+        body: { id: "实验 id", modes: "bdd:1,tdd:1 或 [{mode,weight}]", goal: "可选", strategy: "balanced|reliability|speed", minSamples: 3, fallbackMode: "可选", guardrail: "可选", activate: "true 时把 active 切为 auto" },
+        rules: { local: "仅本地回环可写、要求同源；托管部署不注册写路由" },
+      },
+      stop: {
+        enabled: Boolean(writeEnabled),
+        method: "POST",
+        endpoint: "/api/tide/modes/experiments/stop",
+        body: { id: "实验 id（缺省用 active）", note: "停止原因", autoApply: "true 时若有 decision 则写回 active 模式" },
+      },
+      apply: {
+        enabled: Boolean(writeEnabled),
+        method: "POST",
+        endpoint: "/api/tide/modes/experiments/apply",
+        body: { id: "实验 id（缺省用 active）", repo: "仓库根（可选）" },
+        rules: { failClosed: "无 verdict decision 时返回 409 MODE_EXPERIMENT_NO_DECISION；运行中实验先停止并保存 result 再写 active" },
+      },
+    },
     stageOverride: {
       enabled: Boolean(writeEnabled),
       method: "POST",
@@ -554,7 +626,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "每个 packet 可带 abilityBinding（bindings.abilities 解析出的 packs/skills 及计划期 available/missing 检查）和 memoryBinding；能力快照另注入执行环境 FACET_SPRINT_ABILITY_PACKS/FACET_SPRINT_ABILITY_SKILLS/FACET_SPRINT_ABILITY_NOTE。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
       "选择开发模式：GET /api/tide/modes 返回 8 个内置/自定义模式目录（阶段链、门禁、角色、文档、能力装配与缺失提示、当前 active）；GET /api/tide/modes/recommend?goal=...&strategy=balanced 返回排序建议与原因（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，noHistory=1 关闭）；本地 POST /api/tide/modes/use（capabilities.modeUse，同源）body {id:\"ddd\"|\"auto\"|\"none\"} 校验后写入 ~/.facet/dispatch/dev-mode，下一次规划生效；/sprint 看板提供「开发模式选择」面板（目标推荐 + 目录卡片 + 切换按钮）。CLI 等价：facet mode list/show/validate/recommend/use；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
-      "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint [--activate] --repo .`、`status --sprint-dir <dir>`、`stop [<id>] [--auto-apply]`、`apply [<id>]`、`report [<id>] [--out file]`；`--activate` 或 `facet mode use auto` 让 supervisor 传 `--mode auto`，运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。verdict 在样本达标后给出 prefer/fallback/inconclusive 与 decision（默认只建议，apply 或 stop --auto-apply 才切 active 模式）；/sprint 看板与 GET /api/tide/sprint 顶层 modeExperiments 展示实验、样本、护栏、verdict 与最近分配记录。",
+      "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint [--activate] --repo .`、`status --sprint-dir <dir>`、`stop [<id>] [--auto-apply]`、`apply [<id>]`、`report [<id>] [--out file]`；HTTP/看板同样可操作：GET /api/tide/modes/experiments 读实验、POST /api/tide/modes/experiments/start 发起、/stop 停止（autoApply 可选）、/apply 按裁决显式切 active（无 decision fail-closed 409），仅本地同源写面；`--activate` 或 `facet mode use auto` 让 supervisor 传 `--mode auto`，运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。verdict 在样本达标后给出 prefer/fallback/inconclusive 与 decision（默认只建议，apply 或 stop --auto-apply 才切 active 模式）；/sprint 看板与 GET /api/tide/sprint 顶层 modeExperiments 展示实验、样本、护栏、verdict 与最近分配记录。",
       "模式市场分发：`facet mode market publish <id> --out-dir <dir> [--key private.pem --key-id id]`、`list --registry <url|file>`、`install <id> --registry ... [--public-key pem --key-id id --require-signature]`、`check/update`；安装校验 sha256、Ed25519 签名、semver、模式继承与对象模板依赖，更新保留备份回滚。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
@@ -671,7 +743,7 @@ export function readSprintSnapshot({
       service: "facet-tide-sprint",
       generatedAt: now,
       readOnly: true,
-      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled) },
+      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
       selectedId: null,
       selected: null,
       sprints: [],
@@ -717,7 +789,7 @@ export function readSprintSnapshot({
     service: "facet-tide-sprint",
     generatedAt: now,
     readOnly: true,
-    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled) },
+    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
     selectedId,
     selected,
     sprints,
@@ -877,10 +949,220 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     }
   });
 
+  app.get("/api/tide/modes/experiments", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const repo = typeof req.query?.repo === "string" ? req.query.repo : null;
+      res.status(200).json(buildExperimentsPayload({ repoRoot: repo, env: process.env, writeEnabled: Boolean(writeEnabled) }));
+    } catch (err) {
+      console.error("[tide-modes] experiments read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "mode_experiments_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
   // Local-only write face: direct approval from the /sprint board. Mounted
   // ONLY when the process is in local loopback-no-login posture; hosted
   // deployments do not register the handler at all (route-not-present).
   if (writeEnabled) {
+    app.post("/api/tide/modes/experiments/start", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "mode experiments are only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const rawModes = body.modes ?? body.variants;
+      if (rawModes === undefined || rawModes === null) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "modes is required (e.g. bdd:1,tdd:1 or [{mode,weight}])" });
+        return;
+      }
+      try {
+        const repo = resolveModeRepoRoot({ requested: typeof body.repo === "string" ? body.repo : null, env: process.env });
+        for (const modeId of parseExperimentModeIds(rawModes)) {
+          loadDevModeSnapshot(modeId, { repoRoot: repo });
+        }
+        const guardrailInput = body.guardrail && typeof body.guardrail === "object" && !Array.isArray(body.guardrail) ? body.guardrail : {};
+        const fallbackMode = String(body.fallbackMode ?? guardrailInput.fallbackMode ?? "").trim();
+        if (fallbackMode) loadDevModeSnapshot(fallbackMode, { repoRoot: repo });
+        const file = defaultExperimentsFile(process.env);
+        const state = loadExperiments(file);
+        const { experiment, previousStopped } = startExperiment({
+          id: String(body.id ?? body.experimentId ?? "").trim(),
+          modes: rawModes,
+          goal: typeof body.goal === "string" ? body.goal : "",
+          strategy: typeof body.strategy === "string" && body.strategy.trim() ? body.strategy.trim() : "balanced",
+          minSamples: body.minSamples,
+          fallbackMode,
+          createdBy: typeof body.createdBy === "string" && body.createdBy.trim() ? body.createdBy.trim() : (user.email || "operator"),
+          guardrail: {
+            minCompletionRate: body.minCompletionRate ?? guardrailInput.minCompletionRate,
+            maxRetryRate: body.maxRetryRate ?? guardrailInput.maxRetryRate,
+            maxAttentionRate: body.maxAttentionRate ?? guardrailInput.maxAttentionRate,
+          },
+        }, state);
+        saveExperiments(state, file);
+        let activated = false;
+        const activeFile = activeModeFile(process.env);
+        if (body.activate === true) {
+          writeActiveModeAtomic(activeFile, "auto");
+          activated = true;
+        }
+        const history = loadModeHistoryRecords({ env: process.env });
+        const status = experimentStatus(loadExperiments(file), { records: history.records });
+        const summary = status.experiments.find((e) => e.experimentId === experiment.id) ?? null;
+        res.status(200).json({
+          ok: true,
+          file,
+          experimentId: experiment.id,
+          experiment: summary,
+          previousStopped,
+          ...(activated ? { activated: true, active: "auto", activeFile } : {}),
+        });
+      } catch (err) {
+        const status = experimentErrorStatus(err?.code);
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "mode_experiment_start_failed",
+          code: err?.code ?? "MODE_EXPERIMENT_START_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
+        });
+      }
+    });
+
+    app.post("/api/tide/modes/experiments/stop", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "mode experiments are only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      try {
+        const repo = resolveModeRepoRoot({ requested: typeof body.repo === "string" ? body.repo : null, env: process.env });
+        const file = defaultExperimentsFile(process.env);
+        const state = loadExperiments(file);
+        const history = loadModeHistoryRecords({ env: process.env });
+        const stopped = stopExperiment(state, String(body.id ?? body.experimentId ?? "").trim(), {
+          reason: typeof body.note === "string" && body.note.trim() ? body.note.trim() : "manual",
+          records: history.records,
+        });
+        saveExperiments(state, file);
+        let applied = null;
+        const autoApply = body.autoApply === true;
+        if (autoApply) {
+          const decision = stopped.result?.decision ?? null;
+          if (decision) {
+            loadDevModeSnapshot(decision, { repoRoot: repo });
+            const activeFile = activeModeFile(process.env);
+            writeActiveModeAtomic(activeFile, decision);
+            applied = { mode: decision, active: decision, activeFile };
+          }
+        }
+        res.status(200).json({
+          ok: true,
+          file,
+          experimentId: stopped.id,
+          status: stopped.status,
+          stoppedAt: stopped.stoppedAt,
+          stoppedReason: stopped.stoppedReason,
+          activeExperimentId: state.activeExperimentId,
+          verdict: stopped.result ?? null,
+          result: stopped.result ?? null,
+          ...(autoApply ? { autoApply: true, applied } : {}),
+        });
+      } catch (err) {
+        const status = experimentErrorStatus(err?.code);
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "mode_experiment_stop_failed",
+          code: err?.code ?? "MODE_EXPERIMENT_STOP_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
+        });
+      }
+    });
+
+    app.post("/api/tide/modes/experiments/apply", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "mode experiments are only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      try {
+        const repo = resolveModeRepoRoot({ requested: typeof body.repo === "string" ? body.repo : null, env: process.env });
+        const file = defaultExperimentsFile(process.env);
+        const state = loadExperiments(file);
+        const targetId = String(body.id ?? body.experimentId ?? state.activeExperimentId ?? "").trim();
+        const exp = targetId ? state.experiments?.[targetId] : null;
+        if (!exp) {
+          throw Object.assign(new Error("mode experiment not found: " + (targetId || "(none)")), { code: "MODE_EXPERIMENT_NOT_FOUND" });
+        }
+        const history = loadModeHistoryRecords({ env: process.env });
+        const status = experimentStatus(loadExperiments(file), { records: history.records });
+        const summary = status.experiments.find((e) => e.experimentId === exp.id);
+        const decision = exp.status === "running" ? summary?.verdict?.decision ?? null : (exp.result?.decision ?? summary?.verdict?.decision ?? null);
+        if (!decision) {
+          throw Object.assign(new Error("experiment verdict has no decision yet: " + (summary?.verdict?.kind ?? "unknown")), {
+            code: "MODE_EXPERIMENT_NO_DECISION",
+            details: { verdict: summary?.verdict ?? null },
+          });
+        }
+        loadDevModeSnapshot(decision, { repoRoot: repo });
+        const wasRunning = exp.status === "running";
+        const source = wasRunning ? "verdict" : "result";
+        if (wasRunning) {
+          stopExperiment(state, exp.id, { reason: `applied verdict: ${decision}`, records: history.records });
+          saveExperiments(state, file);
+        }
+        const activeFile = activeModeFile(process.env);
+        writeActiveModeAtomic(activeFile, decision);
+        const after = experimentStatus(loadExperiments(file), { records: history.records });
+        res.status(200).json({
+          ok: true,
+          file,
+          experimentId: exp.id,
+          decision,
+          applied: true,
+          active: decision,
+          activeFile,
+          stopped: wasRunning,
+          source,
+          verdict: summary?.verdict ?? null,
+          activeExperimentId: after.activeExperimentId,
+        });
+      } catch (err) {
+        const status = experimentErrorStatus(err?.code);
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "mode_experiment_apply_failed",
+          code: err?.code ?? "MODE_EXPERIMENT_APPLY_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
+        });
+      }
+    });
     app.post("/api/tide/modes/use", (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       if (isCrossOriginRequest(req)) {
