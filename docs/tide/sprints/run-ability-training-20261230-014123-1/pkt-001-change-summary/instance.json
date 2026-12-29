@@ -3,8 +3,8 @@
   "envelope": "spec-envelope/1",
   "id": "pkt-001-change-summary",
   "title": "变更摘要",
-  "version": "0.1.0",
-  "status": "draft",
+  "version": "1.0.0",
+  "status": "review",
   "owner": "tide",
   "objectType": "document",
   "kind": "change-summary",
@@ -14,15 +14,137 @@
     "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
   },
   "blocks": {
-    "summary": "",
-    "changes": [],
-    "verification": []
+    "summary": "交付故事 us-ability-training-adapter-consumption（Active adapter 消费解析）：上游 bench-obs 新增只读命令 resolve-active-adapter --registry REG --out ACTIVE_JSON，按 registry active 指针重新核对 active.json、adapter record、training_run.json、adapter_manifest.json 与 adapter_dir 全部文件摘要，成功时确定性写出 13 键 schema=bench-observation-active-adapter.v1 的 active_adapter.json（含 adapter_dir 与六项 provenance、adapter_manifest_digest、verified_files_digest），缺文件/内容或摘要漂移/provenance 不一致分别 fail-closed 报 ACTIVE_ADAPTER_MISSING / ACTIVE_ADAPTER_MUTATED / ACTIVE_ADAPTER_PROVENANCE_MISMATCH，不写或不覆盖 --out、不改 registry/active/audit、不复制权重；apply-eval-gate 的 adapter record 增量写 adapter_dir 与 run_dir 并把 run 缺 adapter_dir 收紧为 RUN_INVALID，回滚后下一次解析即时切回旧 active。本仓探针补齐两条验收场景，上游 pytest 与既有 loop/heldout-eval 探针均无回归。",
+    "changes": [
+      {
+        "area": "上游 zhiyantai-internal-ability-obs-20261229/src/bench/obs/training_loop.py（commit 48e6fca · v30，+242 行）",
+        "description": "新增 ACTIVE_ADAPTER_SCHEMA=\"bench-observation-active-adapter.v1\"、_resolve_active_adapter_document(registry_dir)（按 (a)→(g) 顺序只读重校验 active.json→adapters/<id>.json→adapter_dir/run_dir/training_run.json/adapter_manifest.json 存在性→逐文件枚举文件摘要→manifest/run provenance→active↔record 绑定；错误码优先 NO_ACTIVE_ADAPTER > REGISTRY_INVALID > ACTIVE_ADAPTER_MISSING > ACTIVE_ADAPTER_MUTATED > ACTIVE_ADAPTER_PROVENANCE_MISMATCH，缺文件优先于摘要漂移）与 resolve_active_adapter(registry_dir, out_path)（全量校验与组装在内存完成后才 _write_json 写出 --out 单文件，13 键输出含 verified_files_digest，复用 _adapter_files 同算法，成功时等于 adapter_digest）。apply_adapter_gate 的 record 增量写入 adapter_dir（复制 run.adapter_dir）与 run_dir（_resolve_run_dir 规范化绝对目录）两键，既有字段与 ADAPTER_REGISTRY_POLICY 不变；_verify_run_adapter 将 adapter_dir 校验收紧为非空白字符串（否则 RUN_INVALID，早于任何 registry 写盘）；rollback_adapter / validate_adapter_registry / registry_status 不改。"
+      },
+      {
+        "area": "上游 zhiyantai-internal-ability-obs-20261229/scripts/bench_obs.py（commit 48e6fca，+21 行）",
+        "description": "新增 resolve-active-adapter 子命令（--registry 必填、--out 必填）与 cmd_resolve_active_adapter：成功时 stdout 输出与 --out 文件逐字节相同的 JSON（json.dumps(ensure_ascii=False, indent=2, sort_keys=True) + 换行）并 exit 0；TrainingLoopError 时 stderr 输出一行 resolve-active-adapter: {code, message, details?} 并 exit 1，argparse 用法错误 exit 2。"
+      },
+      {
+        "area": "上游 zhiyantai-internal-ability-obs-20261229/tests/test_bench_obs_runtime.py（commit 48e6fca，+630 行）",
+        "description": "新增两个函数名含 adapter_consumption 的纯 tmp_path pytest 用例：test_adapter_consumption_resolve_switch_determinism_and_readonly（登记 record 含 adapter_dir/run_dir、13 键输出与字段一致、序列化与 CLI stdout 同字节、重复解析确定性、只读指纹、A→B→A 切换与回滚恢复、空 registry NO_ACTIVE_ADAPTER、--help、RUN_INVALID）与 test_adapter_consumption_rejects_missing_mutated_provenance_and_recovers（删文件/改权重/新增未记录文件/篡改 manifest、record/run/active provenance 不一致、旧记录缺字段等反例断言错误码与 --out/registry 指纹不变，rollback 到有效 adapter 后恢复成功）。"
+      },
+      {
+        "area": "scripts/test-ability-training-stories.mjs（+412 行，本仓 commit 649997bc9f）",
+        "description": "头部故事清单补 us-ability-training-adapter-consumption（acc-ability-training-adapter-consumption-1/2）；新增只读指纹助手 snapshotTree/snapshotDiff/fingerprintTree 与两条可复跑验收探针：场景 1 验证 A 登记 record 含 adapter_dir/run_dir 与 provenance、active=A→晋升 B→rollback A 三次解析均输出 13 键 active_adapter.json、A→B→A 即时切换且两次 A 逐字节一致、verified_files_digest==adapter_digest 且等于 JS 重算 files digest、解析只读（registry/adapter 指纹不变、只新增 --out）、空 registry 报 NO_ACTIVE_ADAPTER；场景 2 验证缺 weights.bin/adapter_manifest.json→ACTIVE_ADAPTER_MISSING、改权重/新增 extra.bin/篡改 manifest 字节→ACTIVE_ADAPTER_MUTATED、改 record base_model/adapter_dir、run provenance、active base_model→ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均 exit 1、--out 守卫字节不变且新 out 未创建、active 指针与指纹零变化，随后 rollback --to B 解析恢复成功输出 B。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-spec/instance.json 与 pkt-001-design.md",
+        "description": "规格 v0.2.0（review）固化 us-ability-training-adapter-consumption 的目标/非目标、REQ-CONSUME-01..05、6 条接口契约（resolve-active-adapter 命令、13 键 active_adapter.json、record 增量字段与回滚联动、重校验清单与错误码优先级、错误码/退出码、只读不复制）与 7 条验证命令；设计文档记录现状基线、规格→模块/函数映射、校验流水线 (a)-(g)、数据契约、调用链、关键取舍 D1-D8、8 条兼容/迁移风险结论与验证策略，不改规格。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 land 阶段变更摘要对象：写入 summary、changes、verification、risks、followUps 与 refs（指向本包规格/设计、探针脚本、蓝图与校验脚本、能力训练数据文档与模板 schema）；version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } }); console.log(JSON.stringify(r));\"",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-spec-driven-spec@1.0.0 · review），v0.2.0，checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-1",
+        "result": "exit 0：pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-1——A 登记 record 含 adapter_dir 与 run_dir 及既有包/报告/provenance 字段；active=A→晋升 B→rollback A 三次解析均输出 schema=bench-observation-active-adapter.v1 的 13 键 active_adapter.json、字段与 record/run/manifest 一致、verified_files_digest=23a41b23020e…==adapter_digest 且等于 JS 重算 files digest；A→B→A 即时切换、两次 A 逐字节一致；解析只读（registry/adapter 指纹不变、只新增 --out）；空 registry 报 NO_ACTIVE_ADAPTER 且不产 out",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-2",
+        "result": "exit 0：pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-2——缺 weights.bin/adapter_manifest.json → ACTIVE_ADAPTER_MISSING；改权重内容/新增 extra.bin/篡改 manifest 字节 → ACTIVE_ADAPTER_MUTATED；改 record base_model/record adapter_dir/run provenance/active base_model → ACTIVE_ADAPTER_PROVENANCE_MISMATCH；全部反例均 exit 1、--out 守卫字节不变且新 out 未创建、active 指针不变、registry active/audit 与 adapter 文件指纹及整树零变化；保留 A 篡改后显式 rollback --to B → 解析恢复成功输出 B（verified_files_digest=047ef02523c1…）",
+        "status": "passed"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k \"adapter_consumption or heldout_eval\"",
+        "result": "exit 0：5 passed, 27 deselected, 8 warnings in 7.63s；选中 test_adapter_consumption_resolve_switch_determinism_and_readonly、test_adapter_consumption_rejects_missing_mutated_provenance_and_recovers 与 3 个既有 test_heldout_eval_* 用例全部通过",
+        "status": "passed"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python scripts/bench_obs.py resolve-active-adapter --help",
+        "result": "exit 0：usage: bench_obs resolve-active-adapter [-h] --registry REGISTRY --out OUT（--registry 说明 adapter registry directory，--out 说明 output path for active_adapter.json）",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-3",
+        "result": "exit 0：pass us-ability-training-loop.acc-ability-training-loop-3——registry 5 条审计：fresh blocked 不设 active → A registered → B low 被 max_drop 阻止 active 保留 A → B good 晋升（previous=A）→ rollback 回 A；adapter-status valid=true / 2 adapters / audit seq 1..5 连续（apply-eval-gate/rollback-adapter 既有语义无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "for sc in acc-ability-training-heldout-eval-1 acc-ability-training-heldout-eval-2; do ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario $sc; done",
+        "result": "exit 0：两条既有 heldout-eval 探针均输出 pass（acc-ability-training-heldout-eval-1: v24 包导出 eval_set.jsonl/eval_set_manifest.json 字节与 sha256 一致…；acc-ability-training-heldout-eval-2: 合法冻结目录报告绑定 eval_set_manifest_sha256/ eval_set_digest…），相邻故事无回归",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "result": "exit 0：product-blueprints/ability-training.yaml: OK — 14 story(ies), version 7；✔ strict 通过（本包未改蓝图，us-ability-training-adapter-consumption 保持 draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'change-summary', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-change-summary', template: { id: 'doc-change-summary', version: '1.0.0', digest: 'sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7' } } }); console.log(JSON.stringify(r));\"",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），version=1.0.0，checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import fs from 'node:fs'; import { resolveDocumentPlan, evaluatePacketGates } from './lib/development-gates.js'; const mode=JSON.parse(fs.readFileSync('modes/spec-driven/mode.json','utf8')); const r=evaluatePacketGates({ method: mode.method, documents: resolveDocumentPlan(mode.documents, { sprintId: 'run-ability-training-20261230-014123-1', packetId: 'pkt-001' }), packet: { resultMarker: 'DONE' }, worktree: process.cwd(), stage: 'land' }); console.log(JSON.stringify({ ok: r.ok, documentResults: r.documentResults.map(d => ({ id: d.id, status: d.status })), gateResults: r.gateResults.map(g => ({ id: g.id, status: g.status, blocking: g.blocking, detail: g.detail })), blocking: r.blocking.map(b => b.id) }));\"",
+        "result": "exit 0：stage=land ok=true；documentResults=[spec: present, change-summary: present]；delivery-docs=passed（阶段 land 必选文档已产出：change-summary@docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-change-summary）；integration=pending、blocking=false（等待串行集成器合并并执行集成验证）；blocking=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "变更前登记的旧 registry record 不含 adapter_dir/run_dir，解析按规格 nonGoal 不迁移、fail-closed 报 ACTIVE_ADAPTER_MISSING（details 指名字段）；旧记录重复 apply-eval-gate 遇不等 record 走既有 ADAPTER_RECORD_CONFLICT，不静默改写；validate-adapter-registry / adapter-status / rollback-adapter 不读这两个字段，旧 registry 其余功能不受影响。",
+      "上游改动位于共享上游仓 /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 的 commit 48e6fca（feat(bench-obs): resolve and verify the active adapter for consumption (v30)，含 training_loop.py / scripts/bench_obs.py / tests/test_bench_obs_runtime.py 三个文件），不属于本仓 worktree 提交；落地/发布时须确保该上游提交进入上游发布基线。",
+      "探针与 pytest 依赖本机只读上游仓、obs-training-exports 的 v24 ready 包与 law-bench-internal venv（通过 ABILITY_TRAINING_* 环境变量注入），换机或 CI 缺这些环境时相关验证不可直接复跑。",
+      "防篡改边界：不防御同时改写 active/record/run/manifest 与文件且全部摘要自洽的拥有者级篡改（无外部签名/远程 attestation）；不自动修复或自动回滚，恢复依赖显式 rollback-adapter 切到仍有效的已登记 adapter。",
+      "调用方把 --out 指向 registry 或 adapter_dir 内时实现不做额外拒绝（规格未定义该错误码），只保证只写 --out 一条路径；同一 --out 的并发写非原子（复用既有 _write_json 直接 write_text），规格只要求同一 active 串行重复字节一致。",
+      "integration-verify 门禁由系统串行集成器在合并到 main 时评估；本阶段只提供 worktree 内集成验证证据，未 git push、未合并或改写主分支历史。"
+    ],
+    "followUps": [
+      "串行集成器合并后执行 integration-verify：在 main 复跑两条 adapter-consumption 探针、上游 pytest -k \"adapter_consumption or heldout_eval\"、loop-3 回归探针与蓝图 strict 校验。",
+      "由 Tide gate/verdict 依据两条探针与上游 pytest 证据结算 us-ability-training-adapter-consumption 故事状态；本包保持蓝图 status=draft，未手改 verified。",
+      "上游仓 v30 提交发布时把 training_loop.py、scripts/bench_obs.py、tests/test_bench_obs_runtime.py 三文件同步到上游正式远端；如需让旧 registry 支持消费解析，另立变更提供重新登记或迁移方案。"
+    ]
   },
-  "refs": [],
+  "refs": [
+    {
+      "id": "spec",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-spec/instance.json"
+    },
+    {
+      "id": "design",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-design.md"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-ability-training-stories.mjs"
+    },
+    {
+      "id": "blueprint-ability-training",
+      "path": "../../../../../product-blueprints/ability-training.yaml"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "ability-training-data-doc",
+      "path": "../../../../../docs/ability-training-data.md"
+    },
+    {
+      "id": "change-summary-template-schema",
+      "path": "../../../../../objects/templates/doc-change-summary/1.0.0/blocks.schema.json"
+    }
+  ],
   "changelog": [
     {
       "version": "0.1.0",
       "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "land 阶段补全变更摘要：记录 us-ability-training-adapter-consumption「Active adapter 消费解析」的上游 resolve-active-adapter / record 增量 adapter_dir、run_dir / RUN_INVALID 收紧与两条验收探针场景，写入 10 条真实验证回执、6 条残余风险与 3 条后续事项，refs 指向规格/设计/探针/蓝图/数据文档/模板 schema；status 由 draft 置为 review"
     }
   ]
 }
