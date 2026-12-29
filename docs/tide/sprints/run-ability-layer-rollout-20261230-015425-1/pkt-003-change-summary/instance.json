@@ -1,0 +1,139 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "pkt-003 补全 investment-research.industry-chain-analysis 的 4 个缺失技能（securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read）并写入证据文档；导入器 dry-run 中 industry-chain-analysis 由 blocked 变为 ready（missingSkills=[]、skills 含全部 11 项、manifest 通过 validateAbilityManifest），导入器单测 8/8 通过；线上 --apply 与 resolve 验收留待集成后按 docs/ability-layer.md §6 执行。",
+    "changes": [
+      {
+        "area": "docs/vertical-packs/skills/securities-quote-whitelist-read/SKILL.md",
+        "description": "新增证券行情白名单只读技能：以用户/配置/上游确认的白名单（证券代码+交易所精确匹配）为唯一准入，无白名单不取数、白名单外标的不读取不引用；每个报价标注数值、单位币种、交易日期、复权口径与来源工具；缺数据写「未取得」+原因+复核路径；明确禁止越出白名单与编造报价，只读不构成投资建议。"
+      },
+      {
+        "area": "docs/vertical-packs/skills/corporate-business-composition-read/SKILL.md",
+        "description": "新增公司业务构成只读技能：锁定主体与具体报告期后，从定期报告「主营业务分行业/分产品/分地区」、附注「分部报告」与 firm-year 面板按业务（行业）、产品、地区三个维度读取收入/成本/毛利率/占比；逐表逐行标注报告期与口径（合并/母公司、营业收入/主营业务收入、分部口径、审计状态、币种单位、可比性提示），做合计交叉核对；缺数据如实列缺口并给复核路径，不摊派、不估算。"
+      },
+      {
+        "area": "docs/vertical-packs/skills/corporate-financial-indicators-read/SKILL.md",
+        "description": "新增公司财务指标只读技能：坚持先定义后取数（优先指标规则集，其次明确写出报表科目公式并标注自算口径），每个指标同时给出指标定义、报告期（年报/半年报/季报、单季/累计、时点/期间）与来源（工具+规则集/变量+期数）；覆盖通道 A/B/Q 分工与多来源冲突并列展示；缺数据如实说明并给复核路径，不估算、不预测、不估值。"
+      },
+      {
+        "area": "docs/vertical-packs/skills/corporate-financial-statements-read/SKILL.md",
+        "description": "新增公司三表阅读技能：资产负债表、利润表、现金流量表三表联动核对（净利润↔经营现金流、收入↔应收/合同负债、成本↔存货/应付、资本开支↔长期资产、财务费用↔有息负债、净利润↔未分配利润、表内恒等式），写明同比/环比口径与累计↔单季换算算式、基期为负/零处理与季节性提示，并逐条列出异常线索与数据局限及其复核路径；缺数据如实说明，不做审计或造假判定。"
+      },
+      {
+        "area": "docs/tide/sprints/fast-sprint-ability-layer/evidence/industry-chain-analysis.md",
+        "description": "新增本包证据文档：记录四个技能路径与只读边界、新增前后同一 dry-run 命令的 blocked→ready 对照（industry-chain-analysis status=ready、missingSkills=[]、skills 11 项、digest 1068e05983806d2ea5b0bbcbf634d9e1ea42f5664c0ea74d5dbef378c6852ef8、全局 ready 15 / blocked 18）、validateAbilityManifest ok=true、front matter/占位符检查与导入器单测 8/8，以及线上 --apply 留待集成后执行。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-layer-rollout-20261230-015425-1/pkt-003-change-summary/instance.json",
+        "description": "补全 Tide 必选 change-summary 对象（v0.2.0，status=review）：汇总改动清单、真实验证命令与结果、遗留风险与后续事项，作为 land 阶段文档交付物。"
+      },
+      {
+        "area": "未改动范围：web/public/domains.json、objects/skills-catalog.json、product-blueprints/、其它技能目录与共享文档",
+        "description": "保持零改动：不改 domains.json、skills-catalog.json、蓝图、历史台账或其它技能目录，也未执行线上 --apply；architecture_changed 条件未触发，不生成 architecture-impact 对象。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir \"$HOME/finddata/docs/wire-presets/skills\" --report /tmp/ability-investment-industry-chain-import-report.json",
+        "result": "exit 0（dry-run）；totals declared=33 / ready=15 / blocked=18 / missingSkills=64；报告 items 中 industry-chain-analysis status=ready、missingSkills=[]、skills 含全部 11 项（7 项既有 + 4 项新增）、digest=1068e05983806d2ea5b0bbcbf634d9e1ea42f5664c0ea74d5dbef378c6852ef8；新增前同一命令该能力为 blocked 且缺失项恰为本次新增 4 个技能",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '导入 scripts/ability-domain-import.mjs 的 runImport 生成 manifests，并用 packages/facet-kernel/src/ability.js 的 validateAbilityManifest 校验 industry-chain-analysis manifest'",
+        "result": "{\"ok\":true,\"errors\":[],\"manifestId\":\"industry-chain-analysis\",\"version\":\"1.0.0\",\"skills\":11,\"digestMatches\":true}；退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-ability-domain-import.mjs",
+        "result": "tests 8 / pass 8 / fail 0（约 2.2s，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "解析四个 SKILL.md 的 front matter 并扫描占位符标记（no-placeholder-markers 同口径）",
+        "result": "四个技能 name 均与目录一致、description 非空（144–160 字符）、placeholder=false",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "线上能力注册表尚未发布 industry-chain-analysis@1.0.0：本包按 fast-sprint 并行边界未执行 --apply，线上导入与 POST /api/abilities/resolve 抽验留待集成后按 docs/ability-layer.md §6 统一执行。",
+      "dry-run 依赖本机 $HOME/finddata/docs/wire-presets/skills 提供 7 个既有技能；缺该目录时 industry-chain-analysis 会如实报 blocked 与 missingSkills，需在具备该技能目录的环境重跑。",
+      "4 个新增技能尚未登记进 objects/skills-catalog.json，本次 manifest 的 mcpServers 聚合仅来自既有 7 个技能的 catalog 条目；新增技能正文中引用的工具没有对应的 catalog allowTools 声明。",
+      "技能正文列出的行情/披露工具名与 wire-presets 既有技能的常见入口一致，实际调用前仍需按技能内规则先用 tool_search 确认在册，不得臆造工具名。",
+      "报告全局仍有 18 个 blocked ability（missingSkills 64，含 investment-research 的 info-source-dashboard 仍缺 15 项）；本包只对 industry-chain-analysis 的 ready 负责，不改变其它领域状态。"
+    ],
+    "followUps": [
+      "集成后按 docs/ability-layer.md §6 对 investment-research 执行 ability-domain-import.mjs --apply（只发布 ready 项），并抽验 POST /api/abilities/resolve 返回 industry-chain-analysis@1.0.0（skills 11 项）。",
+      "如需让 ability manifest 带全 MCP allowTools 声明，可为四个新增技能在 objects/skills-catalog.json 补充 mcpServers/mcpToolsByServer 条目（本包按边界未改该文件）。",
+      "按 docs/tide/sprints/fast-sprint-ability-layer/README.md 的集成后流程重跑 dry-run，并在 docs/ability-layer.md 记录线上状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "evidence",
+      "path": "../../fast-sprint-ability-layer/evidence/industry-chain-analysis.md"
+    },
+    {
+      "id": "skill-securities-quote-whitelist-read",
+      "path": "../../../../vertical-packs/skills/securities-quote-whitelist-read/SKILL.md"
+    },
+    {
+      "id": "skill-corporate-business-composition-read",
+      "path": "../../../../vertical-packs/skills/corporate-business-composition-read/SKILL.md"
+    },
+    {
+      "id": "skill-corporate-financial-indicators-read",
+      "path": "../../../../vertical-packs/skills/corporate-financial-indicators-read/SKILL.md"
+    },
+    {
+      "id": "skill-corporate-financial-statements-read",
+      "path": "../../../../vertical-packs/skills/corporate-financial-statements-read/SKILL.md"
+    },
+    {
+      "id": "ability-domain-import",
+      "path": "../../../../../scripts/ability-domain-import.mjs"
+    },
+    {
+      "id": "ability-domain-import-test",
+      "path": "../../../../../scripts/test-ability-domain-import.mjs"
+    },
+    {
+      "id": "domains-json",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "ability-layer-blueprint",
+      "path": "../../../../../product-blueprints/ability-layer.yaml"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../ability-layer.md"
+    },
+    {
+      "id": "fast-sprint-readme",
+      "path": "../../fast-sprint-ability-layer/README.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "land 阶段补全变更摘要：记录四个新增技能（securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read）、证据文档与未改动边界，写入 dry-run（industry-chain-analysis blocked→ready、missingSkills=[]、skills 11 项）、validateAbilityManifest ok=true、front matter 检查与导入器单测 8/8 的真实结果，写明线上 --apply 留待集成后执行与残余风险；状态置 review"
+    }
+  ]
+}
