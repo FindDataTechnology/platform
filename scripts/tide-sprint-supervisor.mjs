@@ -37,6 +37,8 @@ const storeDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : pat
 const supervisorPidFile = path.join(dispatchDir, "sprint-supervisor.pid");
 const runnerPidFile = path.join(dispatchDir, "sprint-runner.pid");
 const runnerStateFile = path.join(dispatchDir, "sprint-runner.json");
+const workstreamRunnerFile = path.join(dispatchDir, "workstream-runners.json");
+const workstreamsDir = path.join(dispatchDir, "workstreams");
 const heartbeatFile = path.join(dispatchDir, "sprint.heartbeat");
 const loopLogFile = env.TIDE_SPRINT_LOOP_LOG || "/tmp/tide-sprint-loop.log";
 const facetCli = env.TIDE_FACET_CLI || path.join(repo, "facet", "cli", "facet.js");
@@ -58,6 +60,7 @@ const state = {
   cooldownUntil: 0,
   lastMode: null,
   lastTickAt: null,
+  workstreamCooldown: {},
 };
 
 function log(line) {
@@ -161,6 +164,215 @@ function heartbeat(extra = {}) {
     cooldownUntil: state.cooldownUntil || null,
     ...extra,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Workstream plane: multiple pinned-mode workstreams run concurrently.
+// Legacy single-Sprint pump above remains untouched when no workstreams exist.
+// ---------------------------------------------------------------------------
+
+function readWorkstreamRecords() {
+  let names = [];
+  try { names = fs.readdirSync(workstreamsDir).filter((n) => n.endsWith(".json")); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    const rec = readJson(path.join(workstreamsDir, name));
+    if (rec?.schema === "tide-workstream/1") out.push(rec);
+  }
+  out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  return out;
+}
+
+function readWorkstreamRunners() {
+  const raw = readJson(workstreamRunnerFile);
+  const map = new Map();
+  const entries = Array.isArray(raw?.runners) ? raw.runners : [];
+  for (const r of entries) {
+    if (!r?.runId || !r?.pid) continue;
+    if (!pidAlive(Number(r.pid))) continue;
+    map.set(r.runId, r);
+  }
+  return map;
+}
+
+function writeWorkstreamRunners(map) {
+  writeJsonAtomic(workstreamRunnerFile, { runners: [...map.values()], updatedAt: Date.now(), supervisorPid: process.pid });
+}
+
+function syncRepoMainAt(repoDir) {
+  if (!repoDir || !fs.existsSync(path.join(repoDir, ".git"))) return;
+  if (String(env.TIDE_SPRINT_SYNC_BEFORE_PLAN ?? "1") === "0") return;
+  const refspec = `+refs/heads/main:refs/remotes/${landRemote}/main`;
+  const fetched = spawnSync("git", ["-C", repoDir, "fetch", landRemote, refspec], { encoding: "utf8", timeout: 60000 });
+  if (fetched.status !== 0) return;
+  const sha = spawnSync("git", ["-C", repoDir, "rev-parse", "--verify", `refs/remotes/${landRemote}/main`], { encoding: "utf8", timeout: 10000 }).stdout?.trim();
+  if (!sha) return;
+  const reset = spawnSync("git", ["-C", repoDir, "reset", "--hard", sha], { encoding: "utf8", timeout: 60000 });
+  if (reset.status === 0) log(`workstream repo synced ${repoDir} -> ${landRemote}/main ${sha.slice(0, 10)}`);
+}
+
+function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: runCapacity, limit: runLimit, workstream }) {
+  fs.mkdirSync(dispatchDir, { recursive: true });
+  const wsLogFile = env.TIDE_WORKSTREAM_LOOP_LOG
+    ? path.join(path.dirname(env.TIDE_WORKSTREAM_LOOP_LOG), `${runId}.log`)
+    : path.join(dispatchDir, "logs", `${runId}.log`);
+  fs.mkdirSync(path.dirname(wsLogFile), { recursive: true });
+  const args = [
+    facetCli,
+    "sprint",
+    "loop",
+    "--repo", repoDir || repo,
+    "--id", runId,
+    "--workstream-id", workstreamId,
+    "--mode", mode || "fast-sprint",
+    "--limit", String(Math.max(1, Math.min(200, Number(runLimit) || 200))),
+    "--capacity", String(Math.max(1, Math.min(18, Number(runCapacity) || 18))),
+    "--harness", "doubao-acp",
+    "--auto-integrate",
+    "--auto-land",
+    "--land-remote", landRemote,
+    ...(workstream?.scope?.includeChanges ? ["--include-changes"] : []),
+    "--dir", storeDir,
+  ];
+  if (verifyCommand) args.push("--verify-command", verifyCommand);
+  const logStream = fs.createWriteStream(wsLogFile, { flags: "a" });
+  const child = spawn(process.execPath, args, {
+    cwd: repoDir || repo,
+    env: { ...process.env, TIDE_DRIVE_REPO: repoDir || repo },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const startedAt = Date.now();
+  const runners = readWorkstreamRunners();
+  const entry = { runId, workstreamId, pid: child.pid, mode: mode || null, startedAt, logFile: wsLogFile, supervisorPid: process.pid };
+  runners.set(runId, entry);
+  writeWorkstreamRunners(runners);
+  const onData = (chunk) => {
+    try { logStream.write(chunk); } catch { /* ignore */ }
+  };
+  child.stdout.on("data", onData);
+  child.stderr.on("data", onData);
+  log(`spawned workstream runner workstream=${workstreamId} run=${runId} mode=${mode} pid=${child.pid} capacity=${runCapacity}`);
+  const settle = (code, signal) => {
+    try { logStream.end(); } catch { /* ignore */ }
+    const current = readWorkstreamRunners();
+    const cur = current.get(runId);
+    if (cur && Number(cur.pid) === Number(child.pid)) {
+      current.delete(runId);
+      writeWorkstreamRunners(current);
+    }
+    const elapsed = Date.now() - startedAt;
+    log(`workstream runner exited workstream=${workstreamId} run=${runId} code=${code ?? signal} elapsed=${Math.round(elapsed / 1000)}s`);
+    if (workstream?.id) state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [workstream.id]: Date.now() + (code === 0 ? 2000 : 30000) };
+  };
+  child.on("error", (err) => settle(null, String(err?.message || "error")));
+  child.on("close", (code, signal) => settle(code, signal));
+  return entry;
+}
+
+function tickWorkstreams(workstreams) {
+  const freeMb = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
+  if (freeMb !== null && freeMb < minFreeMb) {
+    const cooldownUntil = Date.now() + 60000;
+    heartbeat({ phase: "paused_low_disk", workstreamMode: true, freeMb, needMb: minFreeMb, cooldownUntil });
+    log(`workstream paused: free disk ${freeMb}MB < ${minFreeMb}MB`);
+    return { workstreams: [], runners: [], pausedLowDisk: true, freeMb };
+  }
+  const runners = readWorkstreamRunners();
+  const records = readRecords();
+  const summaries = [];
+  const syncedRepos = new Set();
+  for (const ws of workstreams) {
+    if (ws.status !== "active") {
+      summaries.push({ id: ws.id, mode: ws.mode, strategy: ws.strategy, status: ws.status, activeRuns: 0, running: 0 });
+      continue;
+    }
+    const active = records.filter((r) => r.workstreamId === ws.id && isUnfinished(r));
+    for (const rec of active) {
+      if (runners.has(rec.sprintId)) continue;
+      const capacityForRun = ws.strategy === "per-item" || rec.runKind === "item"
+        ? 1
+        : Math.max(1, Math.min(18, Number(ws.maxSlots) || 18));
+      const limitForRun = ws.strategy === "per-item" ? 1 : Math.max(1, Math.min(200, Number(ws.maxItems) || 200));
+      spawnWorkstreamRunner({
+        runId: rec.sprintId,
+        workstreamId: ws.id,
+        repoDir: ws.repo,
+        mode: rec.mode || ws.mode,
+        capacity: capacityForRun,
+        limit: limitForRun,
+        workstream: ws,
+      });
+    }
+    let createdNow = [];
+    const maxRuns = ws.strategy === "per-item" ? Math.max(1, Math.min(18, Number(ws.maxSlots) || 1)) : 1;
+    const needsMore = active.length === 0 || (ws.strategy === "per-item" && active.length < maxRuns);
+    if (needsMore) {
+      const until = Number(state.workstreamCooldown?.[ws.id] || 0);
+      if (Date.now() < until) {
+        summaries.push({ id: ws.id, mode: ws.mode, strategy: ws.strategy, status: ws.status, activeRuns: active.length, running: [...runners.values()].filter((r) => r.workstreamId === ws.id).length, cooldownUntil: until });
+        continue;
+      }
+      if (ws.repo && !syncedRepos.has(ws.repo)) {
+        syncedRepos.add(ws.repo);
+        syncRepoMainAt(ws.repo);
+      }
+      const res = spawnSync(process.execPath, [facetCli, "workstream", "tick", "--id", ws.id], {
+        cwd: ws.repo,
+        env: { ...process.env, TIDE_DISPATCH_DIR: dispatchDir, FACET_SPRINT_DIR: storeDir },
+        encoding: "utf8",
+        timeout: 180000,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      let parsed = null;
+      try {
+        const lines = String(res.stdout || "").split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
+        for (let i = lines.length - 1; i >= 0; i -= 1) {
+          try { parsed = JSON.parse(lines[i]); break; } catch { /* keep looking */ }
+        }
+      } catch { /* ignore */ }
+      if (res.status !== 0 || !parsed?.ok) {
+        state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [ws.id]: Date.now() + 60000 };
+        log(`workstream tick failed ${ws.id}: ${String(res.stderr || res.stdout || "").trim().slice(-300)}`);
+      } else if (!parsed.created?.length) {
+        const wait = parsed.reason === "no_gaps" ? 600000 : 30000;
+        state.workstreamCooldown = { ...(state.workstreamCooldown || {}), [ws.id]: Date.now() + wait };
+      } else {
+        for (const c of parsed.created) {
+          spawnWorkstreamRunner({
+            runId: c.runId,
+            workstreamId: ws.id,
+            repoDir: ws.repo,
+            mode: c.mode || ws.mode,
+            capacity: c.capacity ?? (ws.strategy === "per-item" ? 1 : Math.min(18, ws.maxSlots || 18)),
+            limit: ws.strategy === "per-item" ? 1 : (ws.maxItems || 200),
+            workstream: ws,
+          });
+          createdNow.push(c.runId);
+        }
+      }
+    }
+    const liveNow = readWorkstreamRunners();
+    summaries.push({
+      id: ws.id,
+      name: ws.name,
+      mode: ws.mode,
+      strategy: ws.strategy,
+      label: ws.label,
+      status: ws.status,
+      activeRuns: active.length + createdNow.length,
+      running: [...liveNow.values()].filter((r) => r.workstreamId === ws.id).length,
+      createdNow,
+    });
+  }
+  const liveRunners = [...readWorkstreamRunners().values()].map((r) => ({ runId: r.runId, workstreamId: r.workstreamId, pid: r.pid, mode: r.mode, startedAt: r.startedAt }));
+  heartbeat({
+    phase: "running",
+    workstreamMode: true,
+    workstreams: summaries,
+    runners: liveRunners,
+    workstreamRunnerFile,
+  });
+  return { workstreams: summaries, runners: liveRunners };
 }
 
 function liveRunnerState() {
@@ -290,6 +502,11 @@ function tick() {
   if (mode !== state.lastMode) {
     log(`mode=${mode}`);
     state.lastMode = mode;
+  }
+  const workstreams = readWorkstreamRecords();
+  if (mode === "sprint" && workstreams.length > 0) {
+    tickWorkstreams(workstreams);
+    return;
   }
   const live = liveRunnerState();
   if (live) {

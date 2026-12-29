@@ -4,6 +4,14 @@
   "name": "快捷开发模式",
   "version": "1.0.0",
   "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、自动集成并落地 main；给人看板和智能体只读接口共用同一份数据。",
+  "orchestration": {
+    "strategy": "batch",
+    "label": "Sprint",
+    "workUnit": "story",
+    "timebox": "sprint",
+    "maxItems": 18,
+    "description": "按蓝图分批形成 Sprint，每批一个 Run；18 槽全局共享并发，批次内统一集成与落地。"
+  },
   "method": {
     "id": "scrum",
     "name": "Scrum（敏捷交付）",

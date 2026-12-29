@@ -4,6 +4,14 @@
   "name": "BDD 行为驱动模式",
   "version": "1.0.0",
   "description": "先把用户故事写成可执行的 Given/When/Then 行为场景，再实现、验证并交付；适合需求澄清与验收标准并重的业务增量。",
+  "orchestration": {
+    "strategy": "per-item",
+    "label": "行为切片",
+    "workUnit": "feature-slice",
+    "timebox": "none",
+    "maxItems": 1,
+    "description": "按行为场景切片逐项推进，每个切片独立成 Run，不依赖 Sprint 批次。"
+  },
   "method": {
     "id": "bdd",
     "name": "BDD（行为驱动）",

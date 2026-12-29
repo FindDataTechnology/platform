@@ -1434,6 +1434,47 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "workstream",
+    summary: "并行开发工作流（tide-workstream/1）：每个 Workstream 固定一个 mode 快照与仓库范围，按 mode 的编排策略（batch/per-item/scope-stream/exploration-round）持续领取工作项；多个 Workstream 并行共享全局 18 槽与串行落地锁",
+    usage: "  facet workstream <create|list|show|status|pause|resume|remove|tick> [options]",
+    usageLines: [
+      "  facet workstream <create|list|show|status|pause|resume|remove|tick> [options]",
+      "                          # 创建/查看/切换并行 mode 工作流，tick 为活跃工作流规划下一批或下一项 Run；输出单行 JSON",
+    ],
+    flags: [
+      { flag: "--id <id>", desc: "工作流 id（create 必填，规则 ^[a-z][a-z0-9-]{1,63}$）" },
+      { flag: "--mode <modeId>", desc: "绑定的开发模式（默认 fast-sprint；快照在创建时固定，不随仓库 manifest 漂移）" },
+      { flag: "--repo <dir>", desc: "仓库根目录（默认当前目录）" },
+      { flag: "--blueprint <id>", desc: "限定蓝图 id；不填表示全仓范围" },
+      { flag: "--domain <name>", desc: "限定 blueprint domain；不填表示全仓范围" },
+      { flag: "--strategy <name>", desc: "覆盖 mode 默认编排策略：batch|per-item|scope-stream|exploration-round" },
+      { flag: "--max-items <n>", desc: "非 per-item 策略每个 Run 最多领取的工作项数（默认取 mode.orchestration.maxItems）" },
+      { flag: "--max-slots <n>", desc: "本工作流并发上限（per-item 同时活跃的单项 Run 数；其他策略为单 Run 本地 worker 上限）" },
+      { flag: "--force", desc: "create 覆盖已存在同 id 工作流" },
+      { flag: "--dry-run", desc: "tick 只说明将创建多少个 Run，不写记录/claim" },
+    ],
+    subcommands: [
+      { name: "create", summary: "创建 Workstream：固定 modeSnapshot 到仓库范围（mode 的 orchestration 决定策略与标签）" },
+      { name: "list", summary: "列出 Workstream 及活跃 Run、全局 18 槽占用" },
+      { name: "show", summary: "查看单个 Workstream、快照与历史/活跃 Run" },
+      { name: "status", summary: "汇总工作流、workstream Run 与全局槽位状态" },
+      { name: "pause", summary: "暂停 Workstream，不再规划新 Run" },
+      { name: "resume", summary: "恢复 Workstream 调度" },
+      { name: "remove", summary: "删除 Workstream 配置（不删除已产生的 Run 记录）" },
+      { name: "tick", summary: "按策略规划下一批/下一项 Run 并原子 claim 工作项（supervisor 与定时任务调用）" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet workstream create --id sprint-main --mode fast-sprint --repo . --blueprint my-blueprint --max-slots 10",
+      "facet workstream create --id tdd-loop --mode tdd --repo . --blueprint my-blueprint --max-slots 4",
+      "facet workstream list --repo .",
+      "facet workstream tick --id tdd-loop",
+    ],
+    details: [
+      "Workstream 是 mode 的运行主体，不是 Sprint：mode 的 orchestration 声明策略；batch 的 Run 对 fast-sprint 才叫 Sprint，per-item 的 Run 是单个工作项（如 TDD 循环/BDD 切片），scope-stream 是领域连续流，exploration-round 是探索轮。工作项通过 <dispatch>/claims 原子占用，防止多个工作流重复领取同一蓝图故事/change；workstream Run 在共享 <dispatch>/slots 租约池中占用全局 18 槽（TIDE_SLOT_TARGET），落地走 <dispatch>/locks 全局串行锁避免并行合并冲突。旧 `facet sprint` 与 facet-sprint/1 记录保持兼容。",
+    ],
+  },
+  {
     name: "sprint",
     summary: "Fast Sprint 快速迭代模式（facet-sprint/1）：由开发模式插件声明规划/分组/材料，从实时蓝图/OpenSpec 缺口拆工作包，每包独立 worktree + 持久 ACP 会话并发执行，串行集成并自动落地",
     usage: "  facet sprint <plan|list|show|run|loop|status|recover|cleanup|approve|owner|judge|integrate|land> [options]",
@@ -10148,6 +10189,11 @@ if (isMain) {
     }
     // `facet sprint <plan|list|show|run|loop|status|recover|integrate>` — Fast Sprint
     // （facet-sprint/1）：实时缺口 → 独立工作包 → 每包一个 worktree + ACP 会话。
+    if (rawArgs[0] === "workstream") {
+      const { workstreamMain } = await import("./workstream-commands.mjs");
+      const code = await workstreamMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
     if (rawArgs[0] === "sprint") {
       const { sprintMain } = await import("./sprint-commands.mjs");
       const code = await sprintMain(rawArgs.slice(1));

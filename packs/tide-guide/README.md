@@ -1,6 +1,6 @@
 # tide-guide（潮汐使用指南）
 
-随包分发**十四份技能**：从装完自检（`tide-onboard`）、目标对齐与分道（`tide-goal`）、全流程编排（`tide-flow`）、调研与蓝图（`tide-explore`），到派发一个 backlog 波次（`tide-dispatch`）、看进度与追问（`tide-status` / `tide-ask`）、gate pass 后收尾合并（`tide-merge`）；以及多开发模式 Sprint（`tide-sprint`：8 个内置模式 `fast-sprint`/`bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`，按模式注入阶段方法/门禁/角色/对象文档/能力装配，支持模式实验 verdict/report/apply、阶段覆盖、18 槽并发自动集成落地与 `/sprint` 看板）、CI 证据映射（`tide-evidence`）、岗位对话（`tide-role`）、harness 配置（`tide-harness-usage`）、改编制（`tide-pack-change`）与统一 RBAC 接入（`rbac-onboarding`）。
+随包分发**十四份技能**：从装完自检（`tide-onboard`）、目标对齐与分道（`tide-goal`）、全流程编排（`tide-flow`）、调研与蓝图（`tide-explore`），到派发一个 backlog 波次（`tide-dispatch`）、看进度与追问（`tide-status` / `tide-ask`）、gate pass 后收尾合并（`tide-merge`）；以及多开发模式与并行 Workstream（`tide-sprint`：8 个内置模式 `fast-sprint`/`bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`，Mode 声明 orchestration 编排策略，Workstream 固定 mode 快照按领域并行且共享全局 18 槽与串行落地锁，只有 batch 策略的 Run 才叫 Sprint，支持模式实验 verdict/report/apply、阶段覆盖、18 槽并发自动集成落地与 `/sprint` 看板）、CI 证据映射（`tide-evidence`）、岗位对话（`tide-role`）、harness 配置（`tide-harness-usage`）、改编制（`tide-pack-change`）与统一 RBAC 接入（`rbac-onboarding`）。
 
 `SKILL.md` 是**人读面**（一般 ≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办；各技能预算见 `scripts/tide.test.mjs` 的 `LIMITS`）；agent 才需要的判定枚举、flag 全表、JSON 形状、故障排查在对应技能的 `references/`。
 
@@ -96,7 +96,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.46.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.47.0）。`version` 是装机方判断「要不要重装」的唯一信号。
 - **新增技能 ⇒ 同时改三处**：新建 `skills/<name>/SKILL.md`，把 `<name>` 加进 `manifest.skills[]`，再补 `manifest.i18n.en.skills[<name>]`；同时补同包能力目录 `manifest.capabilities[]`。install 只装清单里列出的技能——`tide-merge` 进 1.2.0、`tide-onboard` 进 1.6.0、`tide-sprint` 进 1.18.0 都是这么做的。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
 - `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。

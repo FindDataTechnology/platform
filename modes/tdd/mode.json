@@ -4,6 +4,14 @@
   "name": "TDD 测试驱动模式",
   "version": "1.0.0",
   "description": "先写失败测试再实现到通过，随后重构；适合逻辑清晰、可用自动化测试快速反馈的代码改动。",
+  "orchestration": {
+    "strategy": "per-item",
+    "label": "TDD 循环",
+    "workUnit": "test-cycle",
+    "timebox": "none",
+    "maxItems": 1,
+    "description": "每个测试闭环工作项单独成一个 Run，按红-绿-重构-验证推进；没有 Sprint 批次概念，Workstream 持续领取下一项。"
+  },
   "method": {
     "id": "tdd",
     "name": "TDD（测试驱动）",

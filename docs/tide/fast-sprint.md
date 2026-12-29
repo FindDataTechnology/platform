@@ -63,6 +63,17 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
 - 状态：`queued` → `running` → `awaiting_integration`（有提交） / `blocked` / `no_changes` / `interrupted`（额度或超时）/ `failed`；sprint 状态含 `paused_low_disk`、`paused_systemic_acp`；
 - `facet sprint integrate` 默认只合并 `awaiting_integration` 的包到 `sprint/<sprintId>/integration` 分支，不改主分支；验收命令通过 `--verify-command` 传入（省略时只做 `git diff --check`）；`--auto-land` / `sprint land` 才推进远端 main。
 
+## 并行工作流与 Mode 编排（2026-12-29）
+
+- **Mode 是完整的开发哲学/流程契约**：manifest 可声明 `orchestration`（`strategy: batch|per-item|scope-stream|exploration-round`、`label`、`workUnit`、`timebox: sprint|none`、`maxItems`；`per-item` 强制 1）。`fast-sprint`=batch/Sprint/timebox=sprint；`tdd`/`bdd`=per-item（无 Sprint）；`ddd`=scope-stream；`discovery`=exploration-round。未声明时兼容默认 batch（label Sprint/story/sprint）。快照/摘要/digest 包含 orchestration。
+- **Workstream 是 Mode 的运行实例**（`tide-workstream/1`，`<dispatch>/workstreams/<id>.json`）：固定 `modeSnapshot`、仓库与 `scope {blueprint, domain, includeChanges}`、`maxSlots`；多个 Workstream 并行且互不覆盖 mode，旧全局 `facet mode use` 仅作为无 Workstream 时单 Sprint 泵的回退。工作项 claim 存 `<dispatch>/claims/*.json` 原子领取（默认 TTL 24h），避免不同 Workstream 重复规划同一 story/change；带 blueprint/domain scope 默认不扫仓库级 changes。
+- **Run 复用 `facet-sprint/1` 存储/看板**：附加 `workstreamId`、`runKind`（batch→sprint、per-item→item、scope-stream→stream、exploration-round→round）、`modeLabel`、`orchestration`、`globalSlotPool=true`、`slotPoolLimit=18`；只有 batch 策略的 Run 才叫 Sprint。TDD/BDD 的 per-item Workstream 最多并行 `maxSlots` 个单项 Run，其余策略同时 1 个 Run。
+- **共享并发内核**：`lib/tide-slot-pool.js` 提供全局 18 槽租约（`<dispatch>/slots/slot-01..18.lease`，pid 死亡自动回收）与仓库级落地锁（`<dispatch>/locks/land-<hash>.lock`，按 repo+remote+branch 串行）；`facet sprint run/loop --workstream-id` 在 packet 执行前后 acquire/release 槽位，集成落地包在落锁内；不按 Workstream 各开 18 槽。
+- **CLI**：`facet workstream create --id <id> --mode <mode> --repo <dir> [--blueprint <id>|--domain <name>] [--strategy ...] [--max-items N] [--max-slots N] [--force]`；`list|status|show|pause|resume|remove|tick --id <id> [--dry-run]`。`facet sprint plan/loop --workstream-id <id>` 固定使用 Workstream 的 mode 快照与 scope。
+- **Supervisor**：存在 `<dispatch>/workstreams/*.json` 且泵 mode=sprint 时走多工作流调度：复用/补起每个未完成 Run 的 `facet sprint loop --workstream-id <id>` runner；无活跃 Run 或 per-item 未满 `maxSlots` 时调用 `facet workstream tick --id <id>` 并启动 created Run；心跳写 `workstreamMode/workstreams/runners`，runner 状态 `<dispatch>/workstream-runners.json`，日志 `<dispatch>/logs/<runId>.log`；同时保留低磁盘暂停守卫与 repo 级 sync 去重。没有 Workstream 文件时旧单 Sprint 路径完全保留。
+- **HTTP/看板**：`GET /api/tide/workstreams`（`tide-workstreams-view/1`，含 `globalSlots`、`landLocks`、`capabilities.write`）；本地同源 `POST /api/tide/workstreams/create`、`POST /api/tide/workstreams/action`（`pause|resume|remove`）；`GET /api/tide/sprint` 顶层增加 `workstreams` 与 `globalSlots`；`/sprint` 顶部新增「并行工作流（Workstreams）」面板（槽位 active/18、工作流卡片、活跃 Run、创建/暂停/恢复/删除）。模式面板文案改为 active 仅作旧单 Sprint 回退。
+- **测试**：`node --test test/tide-workstreams.test.mjs test/tide-sprint-supervisor.test.mjs test/development-modes.test.mjs test/development-mode-extensions.test.mjs`。
+
 ## 与 Tide pump 的关系（模式切换，2026-12-27）
 
 泵仍然只有一条 launchd 入口（`cloud.finddata.tide-dispatch.plist` → `scripts/tide-launch.sh`），内部新增模式选择：

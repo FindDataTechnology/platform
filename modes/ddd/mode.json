@@ -4,6 +4,14 @@
   "name": "DDD 领域驱动模式",
   "version": "1.0.0",
   "description": "围绕领域语言、限界上下文与聚合边界建模，再实现和验证；适合能力建设、业务域重构和复杂规则建模。",
+  "orchestration": {
+    "strategy": "scope-stream",
+    "label": "领域工作流",
+    "workUnit": "domain-cycle",
+    "timebox": "none",
+    "maxItems": 12,
+    "description": "围绕绑定领域持续运行的工作流，按限界上下文/领域能力连续消费工作项；不分 Sprint 批次。"
+  },
   "method": {
     "id": "ddd",
     "name": "DDD（领域驱动）",

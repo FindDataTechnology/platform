@@ -179,3 +179,111 @@ console.log(JSON.stringify({ ok: true, mode: "loop", sprintId: id, ran: 0, plann
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("tide-sprint-supervisor schedules multiple pinned-mode workstreams in parallel", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tide-sprint-sup-ws-"));
+  const dispatch = path.join(root, "dispatch");
+  const store = path.join(root, "store");
+  const repo = path.join(root, "repo");
+  const wsDir = path.join(dispatch, "workstreams");
+  const fakeCli = path.join(root, "fake-facet.mjs");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  for (const [id, mode, strategy] of [["tdd-a", "tdd", "per-item"], ["fast-b", "fast-sprint", "batch"]]) {
+    fs.writeFileSync(path.join(wsDir, `${id}.json`), JSON.stringify({
+      schema: "tide-workstream/1",
+      id,
+      name: id,
+      repo,
+      mode,
+      strategy,
+      label: strategy === "per-item" ? "TDD 循环" : "Sprint",
+      maxSlots: strategy === "per-item" ? 1 : 18,
+      maxItems: strategy === "per-item" ? 1 : 18,
+      scope: { blueprint: "alpha", domain: null, includeChanges: false },
+      status: "active",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }), "utf8");
+  }
+  fs.writeFileSync(fakeCli, `import fs from "node:fs";
+import path from "node:path";
+const args = process.argv.slice(2);
+const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const id = get("--id");
+const dir = get("--dir") || process.env.FACET_SPRINT_DIR;
+fs.appendFileSync(process.env.FAKE_ARGS_LOG, JSON.stringify(args) + "\\n");
+if (args[0] === "workstream" && args[1] === "tick") {
+  const runId = "run-" + id;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, runId + ".json"), JSON.stringify({ schema: "facet-sprint/1", sprintId: runId, workstreamId: id, runKind: id.startsWith("tdd") ? "item" : "sprint", modeLabel: id.startsWith("tdd") ? "TDD 循环" : "Sprint", mode: id.startsWith("tdd") ? "tdd" : "fast-sprint", status: "running", packets: [{ id: "pkt-001", status: "queued" }] }));
+  console.log(JSON.stringify({ ok: true, workstreamId: id, planned: true, created: [{ runId, mode: id.startsWith("tdd") ? "tdd" : "fast-sprint", capacity: id.startsWith("tdd") ? 1 : 18, total: 1 }], activeRuns: [runId] }));
+  process.exit(0);
+}
+if (args[0] === "sprint" && args[1] === "loop") {
+  setTimeout(() => process.exit(0), 10000);
+} else {
+  process.exit(0);
+}
+`, "utf8");
+  const argsLog = path.join(root, "args.log");
+  let child = null;
+  try {
+    child = spawn(process.execPath, [SUPERVISOR], {
+      env: {
+        ...process.env,
+        TIDE_DRIVE_REPO: repo,
+        TIDE_DISPATCH_DIR: dispatch,
+        FACET_SPRINT_DIR: store,
+        TIDE_FACET_CLI: fakeCli,
+        TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
+        FACET_SPRINT_MIN_FREE_MB: "0",
+        TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        FAKE_ARGS_LOG: argsLog,
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    const hb = await waitFor(() => {
+      try {
+        const cur = JSON.parse(fs.readFileSync(path.join(dispatch, "sprint.heartbeat"), "utf8"));
+        return cur.workstreamMode && Array.isArray(cur.workstreams) && cur.workstreams.length === 2 && cur.runners?.length === 2 ? cur : null;
+      } catch { return null; }
+    }, 8000);
+    assert.equal(hb.phase, "running");
+    assert.equal(hb.workstreams.length, 2);
+    assert.equal(hb.runners.length, 2);
+    assert.deepEqual(hb.workstreams.map((w) => w.id).sort(), ["fast-b", "tdd-a"]);
+    await waitFor(() => {
+      try {
+        const current = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+        return current.filter((a) => a[0] === "sprint" && a[1] === "loop").length >= 2;
+      } catch { return false; }
+    }, 5000);
+    const lines = fs.readFileSync(argsLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const loops = lines.filter((a) => a[0] === "sprint" && a[1] === "loop");
+    assert.equal(loops.length, 2);
+    assert.deepEqual(loops.map((a) => a[a.indexOf("--workstream-id") + 1]).sort(), ["fast-b", "tdd-a"]);
+    const tddLoop = loops.find((a) => a.includes("tdd-a"));
+    assert.equal(tddLoop[tddLoop.indexOf("--mode") + 1], "tdd");
+    assert.equal(tddLoop[tddLoop.indexOf("--capacity") + 1], "1");
+    assert.equal(tddLoop[tddLoop.indexOf("--limit") + 1], "1");
+    assert.ok(!tddLoop.includes("--include-changes"), "scoped workstreams do not scan repo-wide changes by default");
+    const fastLoop = loops.find((a) => a.includes("fast-b"));
+    assert.equal(fastLoop[fastLoop.indexOf("--capacity") + 1], "18");
+    const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+    assert.equal(runnersRaw.runners.length, 2);
+  } finally {
+    if (child && child.pid) {
+      try { child.kill("SIGTERM"); } catch { /* ignore */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
+      for (const r of runnersRaw.runners ?? []) {
+        if (r.pid && pidAlive(r.pid)) { try { process.kill(r.pid, "SIGTERM"); } catch { /* ignore */ } }
+      }
+    } catch { /* ignore */ }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

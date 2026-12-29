@@ -26,6 +26,16 @@ import { recommendDevModes } from "../lib/development-mode-recommend.js";
 import { loadModeHistory } from "../lib/development-mode-stats.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
 import { recordStageOverride } from "../lib/development-stage-overrides.js";
+import {
+  listWorkstreams,
+  summarizeWorkstream,
+  createWorkstream,
+  readWorkstream,
+  pauseWorkstream,
+  resumeWorkstream,
+  removeWorkstream,
+} from "../lib/tide-workstreams.js";
+import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDispatchDir } from "../lib/tide-slot-pool.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -432,6 +442,10 @@ function summarizeRecord(record, { file = null, mtimeMs = null, now = Date.now()
     status: record.status || "unknown",
     mode: record.mode ?? modePlugin?.id ?? null,
     modeName: modePlugin?.name ?? null,
+    ...(record.workstreamId ? { workstreamId: record.workstreamId } : {}),
+    ...(record.runKind ? { runKind: record.runKind } : {}),
+    ...(record.modeLabel ? { modeLabel: record.modeLabel } : {}),
+    ...(record.orchestration ? { orchestration: record.orchestration } : {}),
     modePlugin,
     ...(record.modeExperiment ? { modeExperiment: record.modeExperiment } : {}),
     storyGroups: Array.isArray(record.storyGroups) ? record.storyGroups : [],
@@ -721,6 +735,41 @@ function compactPacket(packet) {
   };
 }
 
+export function buildWorkstreamsPayload({ env = process.env, repo = null, writeEnabled = false } = {}) {
+  const dispatchDir = resolveSlotDispatchDir(env);
+  const repoFilter = typeof repo === "string" && repo.trim() ? path.resolve(repo.trim()) : null;
+  const stored = listWorkstreams({ dispatchDir });
+  const workstreams = stored
+    .filter((ws) => !repoFilter || path.resolve(ws.repo) === repoFilter)
+    .map((ws) => {
+      const summary = summarizeWorkstream(ws, { env });
+      return {
+        ...summary,
+        modeSnapshot: ws.modeSnapshot ?? null,
+        orchestration: ws.modeSnapshot?.orchestration ?? null,
+        strategy: ws.strategy,
+        label: ws.label,
+      };
+    });
+  return {
+    ok: true,
+    schema: "tide-workstreams-view/1",
+    generatedAt: Date.now(),
+    readOnly: true,
+    capabilities: { write: Boolean(writeEnabled), create: Boolean(writeEnabled), lifecycle: Boolean(writeEnabled) },
+    count: workstreams.length,
+    workstreams,
+    globalSlots: globalSlotStatus({ dispatchDir }),
+    landLocks: landLockStatus({ dispatchDir }),
+    guide: {
+      cli: "facet workstream create|list|show|tick|pause|resume|remove",
+      create: writeEnabled ? "POST /api/tide/workstreams/create" : null,
+      action: writeEnabled ? "POST /api/tide/workstreams/action" : null,
+      note: "一个 Workstream 固定一个 mode 快照与仓库范围；多个 Workstream 并行，共享全局 18 槽与串行落地锁。Sprint 仅是 batch 策略下 fast-sprint 的批次名称。",
+    },
+  };
+}
+
 export function readSprintSnapshot({
   env = process.env,
   dir = null,
@@ -736,6 +785,9 @@ export function readSprintSnapshot({
   const modeExperiments = experimentStatus(loadExperiments(defaultExperimentsFile(env)), { records: records.map((entry) => entry.record) });
   const dispatchDir = resolveDispatchDir(env);
   const heartbeat = readJsonSafe(path.join(dispatchDir, "sprint.heartbeat"));
+  const workstreams = listWorkstreams({ dispatchDir: resolveSlotDispatchDir(env) })
+    .map((ws) => summarizeWorkstream(ws, { env }));
+  const workstreamSlots = globalSlotStatus({ dispatchDir: resolveSlotDispatchDir(env) });
   const requestedId = typeof id === "string" && id.trim() ? id.trim() : null;
   const selectedId = pickSelectedId(records, heartbeat, requestedId);
 
@@ -766,6 +818,8 @@ export function readSprintSnapshot({
       messages: [...messages, "no sprint records in store"],
       modeStats,
       modeExperiments,
+      workstreams,
+      globalSlots: workstreamSlots,
       pipeline: SPRINT_PIPELINE,
       runtime: publicRuntime(env, now, null),
       guide: publicGuide({ selectedId: null, repoRoot: null, env, writeEnabled }),
@@ -812,6 +866,8 @@ export function readSprintSnapshot({
     messages,
     modeStats,
     modeExperiments,
+    workstreams,
+    globalSlots: workstreamSlots,
     pipeline: SPRINT_PIPELINE,
     runtime: publicRuntime(env, now, record),
     guide: publicGuide({ selectedId, repoRoot: record.repoRoot || null, env, writeEnabled }),
@@ -911,6 +967,113 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       });
     }
   });
+
+  app.options("/api/tide/workstreams", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.status(204).end();
+  });
+
+  app.get("/api/tide/workstreams", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const repo = typeof req.query?.repo === "string" ? req.query.repo : null;
+      const payload = buildWorkstreamsPayload({ env: process.env, repo, writeEnabled: Boolean(writeEnabled) });
+      res.status(200).json(payload);
+    } catch (err) {
+      console.error("[tide-workstreams] read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "workstreams_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  if (writeEnabled) {
+    app.post("/api/tide/workstreams/create", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "workstream writes are only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      try {
+        const repo = resolveModeRepoRoot({ requested: typeof body.repo === "string" ? body.repo : null, env: process.env });
+        const ws = createWorkstream({
+          id: body.id,
+          mode: body.mode ?? "fast-sprint",
+          repo,
+          name: body.name,
+          blueprint: body.blueprint,
+          domain: body.domain,
+          strategy: body.strategy,
+          maxItems: body.maxItems !== undefined ? Number(body.maxItems) : undefined,
+          maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
+          includeChanges: body.includeChanges === true,
+          paused: body.paused === true,
+        }, { env: process.env, dispatchDir: resolveSlotDispatchDir(process.env), overwrite: body.force === true });
+        res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+      } catch (err) {
+        const code = err?.code ?? "WORKSTREAM_ERROR";
+        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (code === "WORKSTREAM_ID_INVALID" || code === "WORKSTREAM_STRATEGY_INVALID" || code === "USAGE" || code === "DEV_MODE_INVALID" || code === "DEV_MODE_NOT_FOUND" ? 400 : 500));
+        res.status(status).json({
+          ok: false,
+          error: String(code).toLowerCase(),
+          code,
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
+        });
+      }
+    });
+
+    app.post("/api/tide/workstreams/action", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "workstream writes are only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const id = String(body.id ?? "").trim();
+      const action = String(body.action ?? "").trim();
+      if (!id || !["pause", "resume", "remove"].includes(action)) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|remove) are required" });
+        return;
+      }
+      try {
+        const dispatchDir = resolveSlotDispatchDir(process.env);
+        if (action === "remove") {
+          const removed = removeWorkstream(id, { dispatchDir });
+          if (!removed) {
+            res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
+            return;
+          }
+          res.status(200).json({ ok: true, id, removed: true });
+          return;
+        }
+        const existing = readWorkstream(id, { dispatchDir });
+        if (!existing) {
+          res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
+          return;
+        }
+        const ws = action === "pause" ? pauseWorkstream(id, { dispatchDir }) : resumeWorkstream(id, { dispatchDir });
+        res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+      } catch (err) {
+        res.status(500).json({ ok: false, error: "workstream_action_failed", code: err?.code ?? "WORKSTREAM_ERROR", detail: String(err?.message ?? err).slice(0, 300) });
+      }
+    });
+  }
 
   app.options("/api/tide/modes", (req, res) => {
     for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);

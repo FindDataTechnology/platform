@@ -1,3 +1,17 @@
+async function landIntegration(args) {
+  const sprint = args?.sprint;
+  const dispatchDir = resolveSlotDispatchDir(args?.env ?? process.env);
+  const useLock = Boolean(sprint?.workstreamId || sprint?.globalSlotPool);
+  if (!useLock) return landIntegrationUnlocked(args);
+  return withLandLock({
+    repoRoot: sprint.repoRoot,
+    remote: args.remote ?? "gitee",
+    branch: "main",
+    dispatchDir,
+    fn: () => landIntegrationUnlocked(args),
+  });
+}
+
 // facet sprint CLI: plan / list / show / run / loop / status / recover / cleanup / integrate / land (facet-sprint/1)
 //
 // Fast iteration mode: live gap scanner -> independent packets -> one worktree
@@ -39,6 +53,8 @@ import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
 import { recordStageOverride } from "../../lib/development-stage-overrides.js";
+import { acquireGlobalSlot, resolveDispatchDir as resolveSlotDispatchDir, withLandLock } from "../../lib/tide-slot-pool.js";
+import { readWorkstream, claimCandidates, releaseClaimsForRun } from "../../lib/tide-workstreams.js";
 import {
   buildSprintPlan,
   resolveSprintName,
@@ -410,6 +426,7 @@ function planCandidatePolicy(records, sprintId, { env = process.env, repoRoot = 
 }
 
 function resolveModeForPlan(flags, repo, { env = process.env, sprintId = null } = {}) {
+  if (flags._modeSnapshot) return { snapshot: flags._modeSnapshot, recommendation: null, experiment: null };
   const explicit = flags.mode === undefined ? "" : String(flags.mode).trim();
   if (explicit === "none") return { snapshot: null, recommendation: null, experiment: null };
   let id = explicit || DEFAULT_DEV_MODE_ID;
@@ -454,19 +471,25 @@ function resolveModeForPlan(flags, repo, { env = process.env, sprintId = null } 
   }
 }
 
-function runPlan({ flags, deps = {} }) {
+export function runPlan({ flags, deps = {} }) {
   const env = deps.env ?? process.env;
-  const repo = path.resolve(flags.repo ?? process.cwd());
+  const workstreamId = flags["workstream-id"] ? String(flags["workstream-id"]).trim() : null;
+  const workstream = workstreamId ? readWorkstream(workstreamId, { dispatchDir: resolveSlotDispatchDir(env) }) : null;
+  if (workstreamId && !workstream) {
+    throw Object.assign(new Error(`workstream not found: ${workstreamId}`), { code: "WORKSTREAM_NOT_FOUND" });
+  }
+  const repo = path.resolve(flags.repo ?? workstream?.repo ?? process.cwd());
   const baseSha = flags.base ?? tryGit(repo, ["rev-parse", "HEAD"]);
   if (!baseSha) {
     throw Object.assign(new Error("cannot resolve base commit in " + repo + "; pass --base"), { code: "SPRINT_PLAN_ARGS_INVALID" });
   }
   const sprintId = String(flags.id ?? "").trim() || `sprint-${Date.now()}`;
-  const modeResolution = resolveModeForPlan(flags, repo, { env, sprintId });
+  const modeResolution = resolveModeForPlan(workstream ? { ...flags, _modeSnapshot: workstream.modeSnapshot } : flags, repo, { env, sprintId });
   const modeSnapshot = modeResolution.snapshot;
   const planning = modeSnapshot?.planning ?? {};
-  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: planning.capacity ?? 18 });
-  const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: planning.limit ?? capacity });
+  const strategy = workstream?.strategy ?? modeSnapshot?.orchestration?.strategy ?? "batch";
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: strategy === "per-item" ? 1 : (workstream?.maxSlots ?? planning.capacity ?? 18) });
+  const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: workstream?.maxItems ?? (strategy === "per-item" ? 1 : (planning.limit ?? capacity)) });
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir(env);
   const policy = flags["include-planned"]
     ? { excluded: [], prior: new Map() }
@@ -477,22 +500,35 @@ function runPlan({ flags, deps = {} }) {
     });
   const excludeIds = policy.excluded;
   const modeSources = new Set(Array.isArray(planning.sources) ? planning.sources : []);
+  const scopeScoped = Boolean(workstream && (workstream.scope?.blueprint || workstream.scope?.domain));
   const scanBlueprints = !flags["no-blueprints"] && (!modeSources.size || modeSources.has("blueprints"));
-  const scanChanges = !flags["no-changes"] && (Boolean(flags["include-changes"]) || modeSources.has("changes"));
+  const scanChanges = !flags["no-changes"] && (Boolean(flags["include-changes"]) || Boolean(workstream?.scope?.includeChanges) || (!scopeScoped && modeSources.has("changes")));
   const scan = scanRepoGaps({
     repoRoot: repo,
-    blueprint: flags.blueprint ?? null,
-    domain: flags.domain ?? null,
+    blueprint: flags.blueprint ?? workstream?.scope?.blueprint ?? null,
+    domain: flags.domain ?? workstream?.scope?.domain ?? null,
     scanBlueprints,
     scanChanges,
     excludeIds,
     limit: 200,
   });
   const blueprintIndex = loadBlueprintIndex(repo);
+  let planCandidates = scan.candidates;
+  if (workstream && !flags["dry-run"]) {
+    const claimed = claimCandidates({
+      dispatchDir: resolveSlotDispatchDir(env),
+      workstreamId: workstream.id,
+      runId: sprintId,
+      repoRoot: repo,
+      candidates: planCandidates,
+      limit,
+    });
+    planCandidates = claimed.selected;
+  }
   const worktreeRoot = path.join(dir, sprintId);
   const sprint = buildSprintPlan({
     repoRoot: repo,
-    candidates: scan.candidates,
+    candidates: planCandidates,
     blueprintIndex,
     limit,
     capacity,
@@ -517,6 +553,15 @@ function runPlan({ flags, deps = {} }) {
     }
     : null;
   if (planExperiment) sprint.modeExperiment = planExperiment;
+  if (workstream) {
+    const runKind = strategy === "batch" ? "sprint" : ({ "per-item": "item", "scope-stream": "stream", "exploration-round": "round" }[strategy] || strategy);
+    sprint.workstreamId = workstream.id;
+    sprint.runKind = runKind;
+    sprint.modeLabel = workstream.label;
+    sprint.orchestration = workstream.modeSnapshot?.orchestration ?? modeSnapshot?.orchestration ?? null;
+    sprint.globalSlotPool = true;
+    sprint.slotPoolLimit = 18;
+  }
   let recordPath = null;
   if (!flags["dry-run"]) {
     recordPath = saveSprintRecord(sprint, storeOpts(flags));
@@ -1801,6 +1846,8 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     const systemicThreshold = Math.max(1, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_THRESHOLD ?? 3) || 3);
     const systemicWindowMs = Math.max(1000, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS ?? 180000) || 180000);
     const systemicFailures = [];
+    const useGlobalSlotPool = Boolean(sprint.workstreamId || sprint.globalSlotPool || env.TIDE_GLOBAL_SLOT_POOL === "1");
+    const globalSlotLimit = Math.max(1, Math.min(18, Number(env.TIDE_SLOT_TARGET || sprint.slotPoolLimit || 18) || 18));
     const worker = async () => {
       for (;;) {
         if (lowDisk || systemicPause) return;
@@ -1831,7 +1878,28 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
           }
         }
         if (!worktreeReady) continue;
-        const done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen: () => Boolean(systemicPause), verifyCommand });
+        let globalSlotLease = null;
+        if (useGlobalSlotPool) {
+          globalSlotLease = await acquireGlobalSlot({
+            dispatchDir: resolveSlotDispatchDir(env),
+            limit: globalSlotLimit,
+            owner: { runId: sprint.sprintId, workstreamId: sprint.workstreamId ?? null, packetId: packet.id },
+            timeoutMs: Math.max(0, Number(env.TIDE_GLOBAL_SLOT_WAIT_MS ?? 2 * 60 * 60 * 1000) || 0),
+            pollMs: Math.max(100, Number(env.TIDE_GLOBAL_SLOT_POLL_MS || 500) || 500),
+          });
+          if (!globalSlotLease) {
+            packet.status = "queued";
+            queue.unshift(packet);
+            persist();
+            return;
+          }
+        }
+        let done;
+        try {
+          done = await runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, persist, facetScript, isCircuitOpen: () => Boolean(systemicPause), verifyCommand });
+        } finally {
+          if (globalSlotLease) globalSlotLease.release();
+        }
         if (done.status === "queued" && isSystemicAcpError(done.lastError)) {
           const now = Date.now();
           systemicFailures.push(now);
@@ -2173,7 +2241,7 @@ async function fetchRemoteMain({ sprint, remote }) {
   return sha;
 }
 
-async function landIntegration({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000 }) {
+async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000 }) {
   if (!sprint.worktreeRoot) throw Object.assign(new Error("sprint has no worktreeRoot"), { code: "SPRINT_LAND_FAILED" });
   const integrationBranch = sprint.integration?.branch || sprintIntegrationBranch(sprint.sprintId);
   const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");

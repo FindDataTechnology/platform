@@ -417,11 +417,33 @@
     <div class="kpis" id="kpis"></div>
   </section>
 
+  <section class="panel" id="workstreamPanel">
+    <div class="panel-head">
+      <div>
+        <h2>并行工作流（Workstreams）</h2>
+        <p>每个工作流固定一个 mode 快照与仓库范围，按 mode 的编排策略（batch / per-item / scope-stream / exploration-round）持续领取工作项；多个工作流并行共享全局 18 槽与串行落地。Sprint 只是 batch 策略下 fast-sprint 的批次名称。</p>
+      </div>
+      <div id="workstreamSlotBadge"></div>
+    </div>
+    <div class="panel-pad">
+      <div id="workstreamList"><div class="muted" style="font-size:12px">正在加载工作流…</div></div>
+      <form id="workstreamForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:12px;padding-top:10px;border-top:1px dashed #d1d5db">
+        <label style="font-size:11px;color:#64748b">工作流 id<br><input id="wsIdInput" type="text" placeholder="tdd-loop" style="width:120px" /></label>
+        <label style="font-size:11px;color:#64748b">mode<br><select id="wsModeSelect" style="width:150px"><option value="fast-sprint">fast-sprint</option><option value="tdd">tdd</option><option value="bdd">bdd</option><option value="ddd">ddd</option><option value="discovery">discovery</option><option value="hybrid">hybrid</option><option value="spec-driven">spec-driven</option><option value="solution-design">solution-design</option></select></label>
+        <label style="font-size:11px;color:#64748b">蓝图（可选）<br><input id="wsBlueprintInput" type="text" placeholder="all" style="width:120px" /></label>
+        <label style="font-size:11px;color:#64748b">领域（可选）<br><input id="wsDomainInput" type="text" placeholder="all" style="width:110px" /></label>
+        <label style="font-size:11px;color:#64748b">最大并发/项数<br><input id="wsMaxSlotsInput" type="number" min="1" max="18" value="4" style="width:80px" /></label>
+        <button id="wsCreateBtn" type="submit">创建工作流</button>
+      </form>
+      <div id="workstreamNotice" class="muted" style="font-size:11.5px;margin-top:8px"></div>
+    </div>
+  </section>
+
   <section class="panel" id="modePanel">
     <div class="panel-head">
       <div>
         <h2>开发模式选择</h2>
-        <p>8 个内置模式共享同一套 Sprint 内核；把选择权交给 AI/客户——按目标推荐或直接切换 active 模式（仅本地，下一次规划生效，当前批次模式快照不变）</p>
+        <p>8 个内置模式共享同一套执行内核；这里的 active 仅作为旧 Sprint 泵的默认回退模式。并行开发不同 mode 请使用上方 Workstreams——每个工作流固定自己的 mode 快照，互不覆盖。</p>
       </div>
       <div id="modeActiveBadge"></div>
     </div>
@@ -597,6 +619,9 @@
     experimentNotice: "",
     experimentSig: "",
     modeCompareSig: "",
+    workstreamsPayload: null,
+    workstreamError: null,
+    workstreamNotice: "",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -674,6 +699,7 @@
       state.payload = body;
       state.error = null;
       renderAll();
+      if (!state.workstreamsLoading) void loadWorkstreams();
     } catch (err) {
       if (seq !== state.fetchSeq) return;
       state.error = err instanceof Error ? err.message : String(err);
@@ -724,6 +750,82 @@
     dot.classList.add("on");
     const phase = stageLabel(rt.phase || rt.pumpMode || "running");
     text.textContent = "泵在线 · " + phase + " · 心跳 " + fmtAge(rt.heartbeatAgeMs) + "前";
+  }
+
+  async function loadWorkstreams() {
+    state.workstreamsLoading = true;
+    try {
+      const res = await fetch("/api/tide/workstreams", { credentials: "same-origin", cache: "no-store" });
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+      state.workstreamsPayload = body;
+      state.workstreamError = null;
+    } catch (err) {
+      state.workstreamError = err instanceof Error ? err.message : String(err);
+    } finally {
+      state.workstreamsLoading = false;
+      renderWorkstreams();
+    }
+  }
+
+  function renderWorkstreams() {
+    const badge = $("workstreamSlotBadge");
+    const list = $("workstreamList");
+    const notice = $("workstreamNotice");
+    const form = $("workstreamForm");
+    if (!badge || !list) return;
+    const p = state.workstreamsPayload;
+    if (!p) {
+      badge.innerHTML = state.workstreamError ? '<span class="tag" style="background:#fee2e2;color:#b91c1c">工作流读取失败</span>' : '<span class="muted" style="font-size:12px">加载中…</span>';
+      list.innerHTML = '<div class="muted" style="font-size:12px">' + (state.workstreamError ? esc(state.workstreamError) : '正在加载工作流…') + '</div>';
+      return;
+    }
+    const slots = p.globalSlots || {};
+    badge.innerHTML = '<span class="scan-pill">全局并发 <code>' + esc(String(slots.active ?? 0)) + ' / ' + esc(String(slots.limit ?? 18)) + '</code></span>';
+    const writable = Boolean(p.capabilities && p.capabilities.write);
+    if (form) {
+      const btn = $("wsCreateBtn");
+      if (btn) { btn.disabled = !writable; btn.title = writable ? "" : "当前仅只读（托管模式或非本地同源）"; }
+    }
+    const items = Array.isArray(p.workstreams) ? p.workstreams : [];
+    if (!items.length) {
+      list.innerHTML = '<div class="muted" style="font-size:12px">还没有 Workstream。创建一个（例如 mode=tdd 的 loop 工作流）即可与 fast-sprint 并行；旧单 Sprint 泵在无 Workstream 时保持原行为。</div>';
+    } else {
+      list.innerHTML = items.map((ws) => {
+        const runs = Array.isArray(ws.activeRuns) ? ws.activeRuns : [];
+        const runsHtml = runs.length
+          ? runs.map((r) => '<div style="font-size:11.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 个工作项 · ' + esc(JSON.stringify(r.byStatus || {})) + '</span></div>').join('')
+          : '<div class="muted" style="font-size:11.5px;margin-top:4px">暂无活跃 Run</div>';
+        return '<article style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff">'
+          + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">'
+          + '<div><strong>' + esc(ws.name || ws.id) + '</strong> <code style="font-size:11px">' + esc(ws.id) + '</code> '
+          + '<span class="tag" style="background:#eef2ff;color:#3730a3">' + esc(ws.mode) + '</span> '
+          + '<span class="tag" style="background:#ecfdf5;color:#047857">' + esc(ws.label || ws.strategy) + '</span> '
+          + '<span class="tag">' + esc(ws.strategy) + '</span> '
+          + '<span class="tag">' + esc(ws.status) + '</span>'
+          + '</div><div style="display:flex;gap:6px">'
+          + '<button type="button" data-ws-action="' + (ws.status === "paused" ? "resume" : "pause") + '" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>' + (ws.status === "paused" ? "恢复" : "暂停") + '</button>'
+          + '<button type="button" data-ws-action="remove" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>删除</button>'
+          + '</div></div>'
+          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 历史 Run ' + esc(ws.runCount ?? 0) + '</div>'
+          + runsHtml + '</article>';
+      }).join("");
+    }
+    if (notice) notice.textContent = state.workstreamNotice || (writable ? "本地可写：创建后会由 supervisor 自动 tick 并拉起 Run；未启动 supervisor 时可手动 `facet workstream tick --id <id>`。" : "只读视图：仅本地同源模式可创建/暂停/删除工作流。");
+  }
+
+  async function submitWorkstreamAction(body) {
+    const res = await fetch("/api/tide/workstreams/" + (body.action ? "action" : "create"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    let out = null;
+    try { out = await res.json(); } catch { out = null; }
+    if (!res.ok || !out || !out.ok) throw new Error((out && (out.detail || out.error)) || ("HTTP " + res.status));
+    return out;
   }
 
   async function loadModes() {
@@ -897,6 +999,7 @@
   function renderAll() {
     renderError();
     renderOverview();
+    renderWorkstreams();
     renderModes();
     renderExperiments();
     renderModeCompare();
@@ -2142,6 +2245,49 @@
         btn.textContent = originalText;
       }
     });
+    const wsForm = $("workstreamForm");
+    if (wsForm) {
+      wsForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = ($("wsIdInput")?.value || "").trim();
+        if (!id) { window.alert("请填写工作流 id"); return; }
+        const mode = $("wsModeSelect")?.value || "fast-sprint";
+        const maxSlots = Number($("wsMaxSlotsInput")?.value || 4);
+        const blueprint = ($("wsBlueprintInput")?.value || "").trim();
+        const domain = ($("wsDomainInput")?.value || "").trim();
+        state.workstreamNotice = "创建工作流中…";
+        renderWorkstreams();
+        try {
+          await submitWorkstreamAction({ id, mode, maxSlots, ...(blueprint ? { blueprint } : {}), ...(domain ? { domain } : {}) });
+          state.workstreamNotice = "已创建 " + id + "（mode=" + mode + "），等待 supervisor tick 拉起 Run";
+          await loadWorkstreams();
+        } catch (err) {
+          state.workstreamNotice = "创建失败：" + (err instanceof Error ? err.message : String(err));
+          renderWorkstreams();
+        }
+      });
+    }
+    const wsList = $("workstreamList");
+    if (wsList) {
+      wsList.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-ws-action]");
+        if (!btn) return;
+        const id = btn.dataset.wsId;
+        const action = btn.dataset.wsAction;
+        if (action === "remove" && !window.confirm("确认删除工作流 " + id + "？（不会删除已产生的 Run 记录）")) return;
+        btn.disabled = true;
+        state.workstreamNotice = "正在执行 " + action + "…";
+        renderWorkstreams();
+        try {
+          await submitWorkstreamAction({ id, action });
+          state.workstreamNotice = "已执行 " + action + "：" + id;
+          await loadWorkstreams();
+        } catch (err) {
+          state.workstreamNotice = "操作失败：" + (err instanceof Error ? err.message : String(err));
+          renderWorkstreams();
+        }
+      });
+    }
     $("drawerClose").addEventListener("click", closeDrawer);
     $("drawerBackdrop").addEventListener("click", closeDrawer);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.selectedPacketId) closeDrawer(); });
@@ -2163,6 +2309,7 @@
   bindEvents();
   load();
   loadModes();
+  loadWorkstreams();
   scheduleTimer();
 })();
 </script>

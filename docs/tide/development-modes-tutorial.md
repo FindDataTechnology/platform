@@ -1,7 +1,7 @@
 # Tide 多开发模式快速上手教程
 
-> 适用版本：FACET runtime `9bad744f2f` 及以上（`facet mode` / `facet sprint` / `/sprint` 看板）。
-> 目标：用 10 分钟从“选模式”走到“跑一批、看证据、做实验、做阶段覆盖”。
+> 适用版本：含 Workstream 并行编排的 FACET runtime（`facet mode` / `facet workstream` / `facet sprint` / `/sprint` 看板）。
+> 目标：用 10 分钟从“选模式”走到“并行工作流/跑一批、看证据、做实验、做阶段覆盖”。Sprint 只是 `batch` 策略（如 `fast-sprint`）的批次名称，TDD/BDD/DDD/Discovery 等 Mode 可以没有 Sprint。
 
 ## 0. 先确认当前版本与可用模式
 
@@ -46,9 +46,55 @@ node facet/cli/facet.js mode use ddd --repo .
 node facet/cli/facet.js mode show --id ddd --repo .
 ```
 
-`mode use` 校验通过后原子写入 `~/.facet/dispatch/dev-mode`，泵下一批生效；已开始的 sprint 不会被改动（`modeSnapshot` 固定）。
+`mode use` 校验通过后原子写入 `~/.facet/dispatch/dev-mode`，仅作为**旧单 Sprint 泵**的默认回退模式，下一批生效；已开始的 sprint 不会被改动（`modeSnapshot` 固定）。需要同一仓库同时用多个 mode/领域并行时，不要反复切 active，改用下面的 Workstream。
+
+## 2.5 并行开发：为不同 mode / 领域创建 Workstream
+
+Workstream 是某个 Mode 的长期或按需运行实例：固定 `modeSnapshot`、仓库与 `scope`（blueprint/domain），按模式编排策略领取工作项并生成 Run。多个 Workstream 并行、共享全局 18 槽与串行落地锁，工作项通过 claim 原子领取，避免同一 story/change 被两个工作流重复规划。
+
+```bash
+# TDD 单项循环：每 Run 只含 1 个 story，最多并行 2 个 Run（没有 Sprint 概念）
+node facet/cli/facet.js workstream create --id tdd-alpha --mode tdd --repo . --blueprint alpha --max-slots 2
+
+# 另一个领域用 DDD 领域流并行（scope-stream，同时 1 个 Run）
+node facet/cli/facet.js workstream create --id ddd-core --mode ddd --repo . --domain core --max-slots 6
+
+# 批量快速迭代仍可用 fast-sprint（batch，Run 名为 Sprint）
+node facet/cli/facet.js workstream create --id sprint-beta --mode fast-sprint --repo . --blueprint beta --max-items 18
+
+node facet/cli/facet.js workstream list --repo .
+node facet/cli/facet.js workstream show --id tdd-alpha
+node facet/cli/facet.js workstream tick --id tdd-alpha   # 手动推进一次；supervisor 会自动 tick
+node facet/cli/facet.js workstream pause --id tdd-alpha
+node facet/cli/facet.js workstream resume --id tdd-alpha
+node facet/cli/facet.js workstream remove --id tdd-alpha
+```
+
+看板 `/sprint` 顶部「并行工作流（Workstreams）」面板可查看全局槽位 `active/18`、各工作流活跃 Run 与历史 Run，并在本地同源模式创建/暂停/恢复/删除工作流。HTTP 面：
+
+```bash
+curl -s http://127.0.0.1:3155/api/tide/workstreams
+curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/create \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"tdd-alpha","mode":"tdd","blueprint":"alpha","maxSlots":2}'
+curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/action \
+  -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","action":"pause"}'
+```
+
+编排策略由 mode manifest 的 `orchestration` 声明，创建 Workstream 时固定进快照：
+
+| 策略 | 典型 Mode | Run 形态 | timebox |
+| --- | --- | --- | --- |
+| `batch` | `fast-sprint` | 一批 `runKind=sprint`（Sprint） | `sprint` |
+| `per-item` | `tdd` / `bdd` | 单个 `runKind=item`，最多并行 `maxSlots` 个 | `none` |
+| `scope-stream` | `ddd` | 领域范围连续 `runKind=stream` | `none` |
+| `exploration-round` | `discovery` | 探索轮 `runKind=round` | `none` |
+
+没有 Workstream 文件时，旧单 Sprint 泵行为保持不变；有 Workstream 时 supervisor 走多工作流调度（`supervisor` 自动为每个 Workstream 启停 runner，并在 per-item 有空位时自动补足 Run）。
 
 ## 3. 规划一批 Sprint 并查看执行
+
+> 这一节是 `batch` 策略（如 `fast-sprint`）的 Sprint 操作；非 batch Mode 请用 `facet workstream` 或 `facet sprint plan --mode <id> --workstream-id <id>`。
 
 ```bash
 # 先干跑看规划结果
@@ -68,7 +114,8 @@ http://127.0.0.1:3155/sprint
 看板上可查看：
 
 - 当前批次、开发模式、方法阶段/门禁；
-- **开发模式选择面板**：当前 active 模式、8 个模式卡片（阶段链、门禁/文档/角色数、能力缺失提示）、按目标/策略推荐（`balanced|reliability|speed`）与一键切换；
+- **并行工作流面板**：Workstream 列表/活跃 Run/全局 18 槽状态，可本地创建/暂停/恢复/删除；
+- **开发模式选择面板**：当前 active（旧单 Sprint 泵回退模式）、8 个模式卡片（阶段链、门禁/文档/角色数、能力缺失提示）、按目标/策略推荐（`balanced|reliability|speed`）与一键切换；
 - 每包阶段进度、门禁结果、文档对象校验状态；
 - 能力装配（packs/skills）与缺失提示；
 - 记忆绑定、A2A 投递与手工补发；
@@ -206,7 +253,7 @@ node facet/cli/facet.js mode validate --id acme-ability --strict-abilities --rep
 node facet/cli/facet.js mode use acme-ability --repo .
 ```
 
-模式可声明 `extends`、`planning`、`execution`、`prompt`、`materials`、`documents`、`method`（阶段/门禁/角色）和 `bindings`（memory/a2a/abilities）；详细字段见 `docs/tide/fast-sprint.md` 与 `packs/tide-guide/skills/tide-sprint/references/sprint-internals.md`。
+模式可声明 `extends`、`orchestration`（`batch|per-item|scope-stream|exploration-round`、`label`、`workUnit`、`timebox`、`maxItems`）、`planning`、`execution`、`prompt`、`materials`、`documents`、`method`（阶段/门禁/角色）和 `bindings`（memory/a2a/abilities）；详细字段见 `docs/tide/fast-sprint.md` 与 `packs/tide-guide/skills/tide-sprint/references/sprint-internals.md`。
 
 ## 8. 常见问题
 
@@ -218,6 +265,9 @@ node facet/cli/facet.js mode use acme-ability --repo .
 | 实验没有 `decision` | 继续收集样本；`status` 中 `verdict.kind=collecting` 或 `guardrail_breached` 时不会自动切换模式 |
 | 看板实验面板无内容 | 没有实验时面板显示「新建对照实验」表单；启动后展示样本/护栏/verdict 与停止/应用按钮，托管只读部署需用 CLI |
 | 需要重做某阶段 | 先用 `stage-override` 调整方法；需要回退整段用 `facet sprint reopen` |
+| 想同时用 TDD 和 fast-sprint 迭代 | 不要切 active；分别创建 Workstream（如 `tdd-alpha` + `sprint-beta`），共享 18 槽并行 |
+| `WORKSTREAM_EXISTS` | 更换 `--id`，或确认后加 `--force` 覆盖；用 `facet workstream list` 查看现有工作流 |
+| 工作流没有自动启动 | 确认 supervisor 在 sprint 泵模式且存在 `<dispatch>/workstreams/*.json`；也可手动 `facet workstream tick --id <id>` |
 
 ## 9. 相关文档
 
