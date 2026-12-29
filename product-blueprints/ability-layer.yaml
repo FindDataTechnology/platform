@@ -2,10 +2,11 @@
 
 # 定位：把「能力」从散落在领域目录 / pack / 智能体提示词里的隐式约定，做成独立于智能体运行时的
 # 版本化对象 ability/1：发布即不可变、绑定与解析解耦、按通道/门禁/灰度安全升级、按版本观测健康与
-# 结果、按领域批量导入上线。本蓝图 v1 登记长期契约与 8 条故事；其中 7 条为已实现并已在线上验证的
+# 结果、按领域批量导入上线。本蓝图 v3 登记长期契约与 11 条故事；其中 7 条为已实现并已在线上验证的
 # 能力（links.changes 指向 ability-layer-evidence 场景证据；2026-12-29 用户批准后 7 条由 draft 置 ready，
-# 尚待 Tide 台账 gate 判词把看板结论推到 verified，不手改 verified），第 8 条 us-ability-multi-domain-rollout
-# 为规划中的多领域推广故事，保持 draft、不补证据、不手改 verified。
+# 尚待 Tide 台账 gate 判词把看板结论推到 verified，不手改 verified），另有 4 条按 ability 拆分的
+# 多领域推广故事保持 draft，供 Tide Fast Sprint 以独立工作包并行补齐缺失技能、dry-run 验收到 ready
+# 并集成；线上 --apply 与 resolve 验收在集成后按领域执行，不手改 verified。
 #
 # 与相邻蓝图的边界：
 # - `ability-training.yaml`：ability 层执行观测之后的训练数据导出、就绪门禁、训练包与训练闭环；
@@ -16,8 +17,8 @@
 #   健康与 outcome 观测、领域批量导入。不是第二套模型训练体系，也不是智能体运行时本身。
 
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-29
+version: 3
+updated: 2026-12-30
 
 vision: >-
   能力（skills + MCP servers + 权限 + 契约）成为可版本化、可评审、可回滚的独立对象：发布即不可变，
@@ -47,7 +48,7 @@ outcomes:
   - id: O6
     text: 领域能力可确定性导入：从 domains.json + skills 目录生成 ability/1 manifest（缺技能如实 blocked 并列出缺失项），默认 dry-run，apply 幂等发布 ready 版本并回写 pack abilityRefs；法律 serious-text 8 个 ability 已在线上注册表可解析
   - id: O7
-    text: 长期可并行迭代（规划中）：把领域导入从法律推广到其余领域，各领域绑定独立 Workstream 并行推进而不互相阻塞，共享平台槽位与门禁
+    text: 多领域 ability 可并行补齐上线：把剩余 blocked ability 按能力拆成互不冲突的独立故事，由 Tide Fast Sprint 同一批工作包并行补齐缺失技能、以导入器 dry-run 验收到 ready 并集成；集成后按领域执行线上 apply 与 resolve 验收
 
 roles:
   - id: r-ability-author
@@ -220,25 +221,98 @@ user_stories:
         when: 运行 `--write-pack-refs` 的 dry-run 与 `--apply`
         then: 合并保留已有 refs 且只追加缺失 id，apply 幂等写入 ready refs 且不触碰 blocked 项
 
-  - id: us-ability-multi-domain-rollout
-    title: 把 ability 导入从法律推广到其余领域，按领域并行长期迭代（规划中，待实现）
+  - id: us-ability-education-catalog-watch
+    title: 教育领域补全 edu-catalog-watch：edu-watch-sentinel 技能与 dry-run ready
     as_a: r-domain-owner
-    i_want: 以本蓝图与 spec-driven 基线为地基，对其余领域逐个补齐缺失技能并做确定性导入上线，每个领域绑定独立 Workstream 并行推进、共享平台槽位
-    so_that: 领域方案的能力清单全部在线可解析并按领域节奏升级，不再互相阻塞，也不会退回单点手工维护
+    i_want: 在 docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md 编写许可目录盯梢技能，并让 domains.json 的 edu-catalog-watch 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 教育领域不再因缺 edu-watch-sentinel 保持 blocked，能力清单可继续按确定性导入流程上线
     status: draft
     roles: [r-domain-owner, r-platform-operator]
     domains: [facet]
     acceptance:
-      - id: acc-ability-multi-domain-rollout-1
-        given: 其余领域（除已在线的 serious-text 法律 8 个 ability 外）在 domains.json 中的领域能力声明
-        when: 对每个目标领域执行导入器 dry-run 并由领域负责人补齐缺失技能
-        then: 每个上线领域的报告 blocked=0、ready manifest 通过结构校验且版本可幂等发布，缺失技能在补齐前如实留在 blocked
-      - id: acc-ability-multi-domain-rollout-2
-        given: 多个领域各有独立 Workstream 绑定本蓝图与各自领域范围
-        when: 并行推进各领域实现并执行线上解析验收
-        then: 各领域 ability 在线上 `/api/abilities` 可查、`/api/abilities/resolve` 按 stable 通道解析到预期版本，且一个领域的阻塞不影响其他领域的推进
+      - id: acc-ability-education-catalog-watch-1
+        given: web/public/domains.json 的 education.edu-catalog-watch 仅声明技能 edu-watch-sentinel，当前仓库技能目录 docs/vertical-packs/skills 尚无该目录
+        when: 新增 docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md 并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --report /tmp/ability-education-import-report.json`
+        then: SKILL.md 含合法 front matter（name=edu-watch-sentinel、description 非空）且无 TODO/TBD/FIXME 占位符；报告 items 中 edu-catalog-watch status=ready、missingSkills=[]、skills 含 edu-watch-sentinel；manifest 通过 validateAbilityManifest
+      - id: acc-ability-education-catalog-watch-2
+        given: 新增的 edu-watch-sentinel 技能正文
+        when: 审阅技能的工作流与写面边界
+        then: 正文明确触发场景、每回合逐条目输出新资源/更新/撤回清单（含类别、目标标识与观测值）、零增量回合照记台账不静默、写面只使用订阅工具且无订阅工具时如实阻塞不伪造结果
+      - id: acc-ability-education-catalog-watch-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/edu-catalog-watch.md 记录技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除该技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+  - id: us-ability-gov-source-readiness
+    title: 政务领域补全 source-readiness-monitoring：来源就绪门与异常卡技能
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills 下编写 zx-source-readiness-gate 与 zx-timeseries-anomaly-card 两个技能，并让 domains.json 的 source-readiness-monitoring 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 政务领域不再因缺来源就绪与异常监测技能保持 blocked，能按同一确定性流程上线并复核来源证据
+    status: draft
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-gov-source-readiness-1
+        given: web/public/domains.json 的 gov-politics.source-readiness-monitoring 仅声明 zx-source-readiness-gate 与 zx-timeseries-anomaly-card，仓库技能目录尚无这两个技能
+        when: 新增 docs/vertical-packs/skills/zx-source-readiness-gate/SKILL.md 与 docs/vertical-packs/skills/zx-timeseries-anomaly-card/SKILL.md，并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --report /tmp/ability-gov-politics-import-report.json`
+        then: 两个 SKILL.md 的 front matter name 与目录一致、description 非空且无 TODO/TBD/FIXME 占位符；报告 items 中 source-readiness-monitoring status=ready、missingSkills=[]、skills 同时包含两个技能；manifest 通过 validateAbilityManifest
+      - id: acc-ability-gov-source-readiness-2
+        given: 新增的两个政务监测技能正文
+        when: 审阅就绪门与异常卡的方法和证据要求
+        then: zx-source-readiness-gate 明确在分析前核查来源元数据、可访问性与最近更新/水位并输出可复核证据与阻塞状态；zx-timeseries-anomaly-card 明确时间窗与基线、停更/断流/异常放大判定、样本不足如实标注并输出可复核来源证据；两者均不编造未观测数据
+      - id: acc-ability-gov-source-readiness-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/source-readiness-monitoring.md 记录两个技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除这两个技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+  - id: us-ability-investment-info-source
+    title: 投资研究补全 info-source-dashboard：securities-market-structure-read 技能
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills/securities-market-structure-read/SKILL.md 编写证券市场结构观察读取技能，并让 domains.json 的 info-source-dashboard 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 信息源与数据看板能力补齐最后一项技能，投资研究领域可多上线一条能力并继续按 deterministic import 流程维护
+    status: draft
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-investment-info-source-1
+        given: web/public/domains.json 的 investment-research.info-source-dashboard 声明 15 个技能，其中 14 个已在 DAAS 技能目录，仓库技能目录缺 securities-market-structure-read
+        when: 新增 docs/vertical-packs/skills/securities-market-structure-read/SKILL.md，并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir "$HOME/finddata/DAAS/.claude/skills" --report /tmp/ability-investment-info-source-import-report.json`
+        then: SKILL.md front matter name=securities-market-structure-read、description 非空且无 TODO/TBD/FIXME 占位符；报告 items 中 info-source-dashboard status=ready、missingSkills=[]、skills 含全部 15 项；manifest 通过 validateAbilityManifest
+      - id: acc-ability-investment-info-source-2
+        given: 新增的 securities-market-structure-read 技能正文
+        when: 审阅技能的数据口径、来源与只读边界
+        then: 正文明确适用问题与触发词、读取证券市场结构观察数据时需标注口径/时间窗/来源、只做读取与解释不改写源数据、缺数据或接口不可用时如实说明并给出复核路径而不编造数值，并说明与 fd-daas-* 数据技能的分工衔接
+      - id: acc-ability-investment-info-source-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/info-source-dashboard.md 记录技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除该技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
+
+  - id: us-ability-investment-industry-chain
+    title: 投资研究补全 industry-chain-analysis：行情白名单与公司业务/指标/财报阅读技能
+    as_a: r-domain-owner
+    i_want: 在 docs/vertical-packs/skills 下编写 securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read 四个技能，并让 domains.json 的 industry-chain-analysis 在导入器 dry-run 中达到 ready（missingSkills 为空）
+    so_that: 行业与产业链分析能力补齐全部缺失技能后可进入确定性导入上线，公司业务构成、指标与财报阅读有明确可复核边界
+    status: draft
+    roles: [r-domain-owner, r-platform-operator]
+    domains: [facet]
+    acceptance:
+      - id: acc-ability-investment-industry-chain-1
+        given: web/public/domains.json 的 investment-research.industry-chain-analysis 声明 11 个技能，其中 7 个已在 wire-presets 技能目录，仓库技能目录缺 4 个 company/quote 读取技能
+        when: 新增 docs/vertical-packs/skills 下 securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read 四个 SKILL.md，并运行 `node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir "$HOME/finddata/docs/wire-presets/skills" --report /tmp/ability-investment-industry-chain-import-report.json`
+        then: 四个 SKILL.md front matter name 与目录一致、description 非空且无 TODO/TBD/FIXME 占位符；报告 items 中 industry-chain-analysis status=ready、missingSkills=[]、skills 含全部 11 项；manifest 通过 validateAbilityManifest
+      - id: acc-ability-investment-industry-chain-2
+        given: 新增的四个投资研究技能正文
+        when: 审阅各技能的数据范围、报告期/口径与只读边界
+        then: securities-quote-whitelist-read 限定白名单内标的行情读取并禁止越出白名单或编造报价；corporate-business-composition-read 明确按业务/产品/地区构成读取并标注报告期与口径；corporate-financial-indicators-read 明确指标定义、报告期与来源；corporate-financial-statements-read 明确三表联动、同比/环比与异常/局限说明；四者缺数据时均如实说明并给复核路径
+      - id: acc-ability-investment-industry-chain-3
+        given: 当前工作树与共享文档
+        when: 核对改动范围并运行 `node scripts/test-ability-domain-import.mjs`
+        then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/industry-chain-analysis.md 记录四个技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除这四个技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
 
 history:
+  - version: 3
+    date: 2026-12-30
+    note: "把规划故事 us-ability-multi-domain-rollout 拆成 4 条可按 ability 并行执行的具体故事（education.edu-catalog-watch、gov-politics.source-readiness-monitoring、investment-research.info-source-dashboard、investment-research.industry-chain-analysis），每条只新增独立技能目录与独立证据文档、由导入器 dry-run 验收到 ready；配套 Tide Fast Sprint workstream 与 docs/tide/sprints/fast-sprint-ability-layer/README.md；不手改 verified"
   - version: 2
     date: 2026-12-29
     note: "7 条已实现故事经用户 2026-12-29 批准由 draft 置 ready，并附 15 条验收场景复跑快照 ability-layer-gates-snapshot.json（--gates 判定 verified 7 / draft 1；Tide 台账尚无 gate 判词，不手改 verified）；规划故事 us-ability-multi-domain-rollout 保持 draft"

@@ -155,4 +155,4 @@
 - 技能目录扩展后补齐：`store-business-checkup`（micro-presets）与 `video-creation` 全部 3 条（vaas-presets /
   content-studio）上线；线上 `/api/abilities` 共 **29** 条，`resolve` 抽验新增 `video-production`、
   `store-business-checkup` 均 200。仅剩 5 个技能名在本机未找到（education 1、gov-politics 1、investment-research 2 条 blocked）。
-- 下一步：补齐缺失技能后重跑对应领域导入；`ability-layer` workstream 可在地基 7/7 verified 之上恢复并行。
+- 下一步：剩余 4 个 blocked ability 已按 ability 拆成 4 条具体故事（蓝图 v3），改走 **Tide Fast Sprint** 批量并行 workstream `ability-layer-rollout`（`mode=fast-sprint`、`maxItems=4`、`maxSlots=18`），每个包只新增独立技能目录与独立证据文档、以导入器 dry-run 验收到 ready；详见 `docs/tide/sprints/fast-sprint-ability-layer/README.md`。原 spec-driven `ability-layer` workstream 保留为地基基线与证据历史。

@@ -254,6 +254,16 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 - 线上实证（`https://facet.finddatatech.cloud`，`x-facet-token` + `x-facet-user`）：`GET /api/abilities` 共 **29** 条，按 domain 分布 `investment-research 11 / serious-text 8 / video-creation 3 / securities-trading 3 / education 2 / erp 1 / gov-politics 1`；以人类 owner 签发的 `viewer + teamId=finddata` agent 身份调用 `POST /api/abilities/resolve` 抽验 `lesson-preparation`、`policy-transmission-analysis`、`macro-region-analysis`、`video-production`、`store-business-checkup` 均 **200** 并返回对应 ability 版本/digest/skills。
 - 仍缺技能（全盘本地未找到，保持 blocked）：`edu-watch-sentinel`（education 1 条）、`zx-source-readiness-gate` / `zx-timeseries-anomaly-card`（gov-politics 1 条）、`securities-market-structure-read` / `securities-quote-whitelist-read` / `corporate-business-composition-read` / `corporate-financial-indicators-read` / `corporate-financial-statements-read`（investment-research 2 条）。
 
+### 并行 Tide 模式：Fast Sprint 多领域推广（2026-12-30）
+
+为了让剩余 4 个 blocked ability 并行推进，而不是继续逐项手工补技能：
+
+- **蓝图 v3** 把原规划故事 `us-ability-multi-domain-rollout` 拆成 4 条按 ability 执行的具体故事（每条只新增独立技能目录与独立 `evidence/<ability>.md`，互不冲突）：`us-ability-education-catalog-watch`、`us-ability-gov-source-readiness`、`us-ability-investment-info-source`、`us-ability-investment-industry-chain`；蓝图仍共 11 条故事（7 条既有 + 4 条 draft），不手改 `verified`。
+- **为什么选 Fast Sprint**：本次是独立的技能正文补齐与 dry-run 验收，不涉及跨组件契约/架构变更，不需要 `spec-driven` 的串行阶段；`bdd`/`tdd` 是 per-item 单闭环；`fast-sprint` 的 batch + story 工作单元正好把 4 条故事一次规划为 4 个独立 worktree 工作包，共享全局 18 槽，自动集成与落地。
+- **Workstream**：新建 `ability-layer-rollout`（mode `fast-sprint`，strategy `batch`，scope `{blueprint: "ability-layer"}` 不设 domain，`maxItems=4`，`maxSlots=18`）；原 `ability-layer`（spec-driven，paused）保留为地基基线与证据历史，不在其上混跑。
+- **并行边界**：4 个工作包只写各自的 `docs/vertical-packs/skills/<skill>/SKILL.md` 和 `docs/tide/sprints/fast-sprint-ability-layer/evidence/<ability>.md`，不改 `domains.json`、`objects/skills-catalog.json`、共享文档或其它技能目录；线上 `--apply` / `resolve` 验收在集成后统一按 §6 执行。
+- 详细模式选择、故事→技能映射、dry-run 验收命令与集成后流程见 `docs/tide/sprints/fast-sprint-ability-layer/README.md`。
+
 ## 7. 本地离线 ACP 闭环验证
 
 `scripts/ability-acp-local-loop.mjs` 用临时数据库 + 127.0.0.1 stub 网关 + 假 ACP 子进程跑完整链路，不触外网、不读生产凭据：
