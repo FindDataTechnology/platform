@@ -4,7 +4,8 @@
 // erp-balance-drilldown-evidence / erp-credit-exposure-evidence /
 // erp-demo-tenant-replay-evidence / erp-invoicing-out-of-scope-evidence /
 // erp-no-funds-negative-evidence / erp-posting-gap-queue-evidence /
-// erp-readonly-agent-access-evidence / erp-template-switch-evidence）。
+// erp-readonly-agent-access-evidence / erp-template-switch-evidence /
+// erp-industry-templates-evidence）。
 // 覆盖 us-erp-ledger-balance（acc-erp-1 / acc-erp-2）、
 // us-erp-three-way-match（acc-erp-3 / acc-erp-4）、
 // us-erp-balance-drilldown（acc-erp-10 / acc-erp-11）、
@@ -13,8 +14,9 @@
 // us-erp-invoicing-out-of-scope（acc-erp-inv-1 / acc-erp-inv-2）、
 // us-erp-no-funds-negative（acc-erp-nf-1 / acc-erp-nf-2）、
 // us-erp-posting-gap-queue（acc-erp-6 / acc-erp-7）、
-// us-erp-readonly-agent-access（acc-erp-12 / acc-erp-13）与
-// us-erp-template-switch（acc-erp-ts-1 / acc-erp-ts-2）。
+// us-erp-readonly-agent-access（acc-erp-12 / acc-erp-13）、
+// us-erp-template-switch（acc-erp-ts-1 / acc-erp-ts-2）与
+// us-erp-industry-templates（acc-erp-5）。
 //
 // 证据源（均为本仓在册的真实锚，不伪造内核重跑）：
 //   - web/public/domains.json erp 条目：2026-11-29 fd-erp-ledger-mcp query_balance
@@ -85,6 +87,19 @@
 //   - lib/erp-template-switch.js：故事判据用的租户行业模板成套切换、旧模板专有科目
 //     「保留余额」处置与切换后过账口径器（非账本内核替代；未知租户/同模板切换/历史分录
 //     非法/切换前日期事件 fail-closed）；
+//   - openspec/changes/erp-industry-templates-evidence/receipts/new-tenant-template-init-2026-12-29.json
+//     （判据脚本同时兼容归档后的路径）：2026-12-29 本地真跑带日期的新租户模板初始化回执
+//     （如实标注 local-real-run，非生产线上调用回执）——真实 fd-erp-vertical-templates@20edf96
+//     三套 account-mapping pack（load_mapping_pack / apply_mapping）+ 真实 fd-erp-ledger-mcp@34e8e40
+//     内核（create_schema/migrate → seed_universal_accounts → submit_proposal → confirm_proposal →
+//     query_balance/query_entries）连真实 PostgreSQL 临时库（采集后 DROP）；三套模板各自
+//     初始化新租户 schema 并把首笔 order.placed 88.88 CNY 按模板规则映射落账、借贷平衡；
+//   - test/fixtures/erp/industry-template-init.json：三套行业模板各自初始化一个新租户
+//     （newco_crossborder/newco_restaurant/newco_warehousing，2026-12-29）与首笔过账/余额预期
+//     （仓内判据样本 + 2026-12-29 本地真跑实测回执，非线上回执，story 保持 draft）；
+//   - lib/erp-industry-templates.js：故事判据用的新租户行业模板初始化（复用
+//     initializeTenantFromTemplate）与首笔过账 postFirstEntry 口径器（非账本内核替代；
+//     未知模板/已存在租户/缺日期/非法日期/未模板初始化/重复分录 fail-closed）；
 //   - lib/erp-readonly-agent-access.js：故事判据用的只读凭据接入、只读工具放行、写操作
 //     403 拒绝与账本前后快照对照口径器（非账本内核/MCP 网关替代；未知工具/凭据/账本 fail-closed）。
 //
@@ -141,6 +156,11 @@ import {
   listPostingGaps,
 } from "../lib/erp-posting-gap-queue.js";
 import {
+  UNIVERSAL_ACCOUNTS,
+  UNIVERSAL_PRESET_VERSION,
+  postFirstEntry,
+} from "../lib/erp-industry-templates.js";
+import {
   DISPOSITION_LABEL,
   RETIRED_ACCOUNT_DISPOSITION,
   initializeTenantFromTemplate,
@@ -188,6 +208,19 @@ const READONLY_RECEIPT_FILE = (() => {
     const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
       .find((n) => n.endsWith("-erp-readonly-agent-access-evidence"));
     if (dir) return `openspec/changes/archive/${dir}/${READONLY_RECEIPT_REL}`;
+  } catch { /* archive dir not present yet */ }
+  return active;
+})();
+const TEMPLATE_INIT_RECEIPT_REL = "receipts/new-tenant-template-init-2026-12-29.json";
+// 归档后回执搬到 openspec/changes/archive/<date>-erp-industry-templates-evidence/；
+// 先看 active 路径，再用 archive 目录，两处都能复跑。
+const TEMPLATE_INIT_RECEIPT_FILE = (() => {
+  const active = `openspec/changes/erp-industry-templates-evidence/${TEMPLATE_INIT_RECEIPT_REL}`;
+  if (existsSync(path.join(ROOT, active))) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec", "changes", "archive"))
+      .find((n) => n.endsWith("-erp-industry-templates-evidence"));
+    if (dir) return `openspec/changes/archive/${dir}/${TEMPLATE_INIT_RECEIPT_REL}`;
   } catch { /* archive dir not present yet */ }
   return active;
 })();
@@ -2477,6 +2510,302 @@ const CHECKS = {
     if (fixture.pre_switch_event.occurredAt >= fixture.switched_at) fail("fixture pre_switch_event 日期不早于切换日（负例无效）");
 
     return `模板切换不改写历史、只影响切换后过账：切换前 ${historyCount} 笔跨境历史分录（X-* 科目）切后逐字节不变，回查历史科目余额逐字段与切前一致（${balancesBefore.balances.map((b) => `${b.account_code} 余 ${b.balance}`).join("，")}）；切换后 ${fixture.post_switch_events.length} 笔事件按餐饮模板过账（${newEntries.map((x) => `${x.action} ${x.lines[0].accountCode}/${x.lines[1].accountCode}`).join("；")}），落账科目全部在当前科目表内、不命中退役旧科目，新科目余额按预期、旧科目余额不变，全账借 ${after.totals.debit} = 贷 ${after.totals.credit} 自洽；发生日早于切换日的事件按新模板过账被拒（EVENT_BEFORE_SWITCH）且账本不变（仓内判据样本，非线上实测回执，story 保持 draft）`;
+  },
+
+  // ── acc-erp-5：新租户选一个行业模板（跨境/餐饮/仓配），科目表与过账规则直接可用 ──
+  "us-erp-industry-templates.acc-erp-5": () => {
+    const e = erpEntry();
+    const outcomes = Array.isArray(e.dossier?.outcomes) ? e.dossier.outcomes : [];
+    const outcome2 = String(outcomes[1]?.zh ?? "");
+    if (!/行业/.test(outcome2) || !/模板/.test(outcome2) || !/套用/.test(outcome2)) {
+      fail(`erp dossier.outcomes[1] 未承诺行业模板套用：${outcome2}`);
+    }
+    const boundaries = Array.isArray(e.dossier?.boundaries) ? e.dossier.boundaries : [];
+    const boundary3 = String(boundaries[2]?.zh ?? "");
+    if (boundary3 !== "行业模板只覆盖跨境/餐饮/仓配") {
+      fail(`erp dossier.boundaries[2]="${boundary3}"（应「行业模板只覆盖跨境/餐饮/仓配」）`);
+    }
+    const templateIds = Object.keys(INDUSTRY_TEMPLATES);
+    if (templateIds.join(",") !== "crossborder,restaurant,warehousing") {
+      fail(`行业模板集=${templateIds.join(",")}（应跨境/餐饮/仓配三套）`);
+    }
+
+    const f = load("test/fixtures/erp/industry-template-init.json");
+    const note = String(f.source?.fixture_note ?? "");
+    for (const token of ["不是线上", "实测回执", "保持 draft", "local-real-run"]) {
+      if (!note.includes(token)) fail(`fixture.source.fixture_note 缺如实标注「${token}」`);
+    }
+    const initializedAt = String(f.initialized_at ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(initializedAt)) fail(`fixture.initialized_at=${initializedAt}（应为 YYYY-MM-DD 带日期）`);
+    if (f.universal_preset_version !== UNIVERSAL_PRESET_VERSION) {
+      fail(`fixture.universal_preset_version=${f.universal_preset_version}（应 ${UNIVERSAL_PRESET_VERSION}）`);
+    }
+    if (JSON.stringify(f.universal_accounts) !== JSON.stringify(UNIVERSAL_ACCOUNTS)) {
+      fail("fixture.universal_accounts 与内核通用科目最小集 v1 不一致");
+    }
+    const universalCodes = new Set(UNIVERSAL_ACCOUNTS.map((a) => a.code));
+
+    // 1) 2026-12-29 本地真跑带日期回执（local-real-run，非线上调用回执）
+    const receiptPath = TEMPLATE_INIT_RECEIPT_FILE;
+    const rec = load(receiptPath);
+    if (rec?.story !== "us-erp-industry-templates" || !(rec?.scenarios ?? []).includes("acc-erp-5")) {
+      fail(`回执 story/scenarios=${rec?.story}/${JSON.stringify(rec?.scenarios)}（应含 us-erp-industry-templates/acc-erp-5）`);
+    }
+    if (rec?.schema !== "erp-industry-template-init-local-run-receipt/v1") fail(`回执 schema=${rec?.schema}`);
+    if (rec?.dated !== true) fail("回执未标记 dated=true（带日期回执缺失）");
+    if (rec?.receipt_date !== initializedAt || rec?.initialized_at !== initializedAt) {
+      fail(`回执日期 receipt_date=${rec?.receipt_date} initialized_at=${rec?.initialized_at}（应 fixture ${initializedAt}）`);
+    }
+    const prov = rec?.provenance ?? {};
+    if (prov.kind !== "local-real-run") fail(`回执 provenance.kind=${prov.kind}（应如实标注 local-real-run）`);
+    for (const token of ["fd-erp-vertical-templates", "fd-erp-ledger-mcp", "PostgreSQL", "不是生产线上调用回执"]) {
+      if (!String(prov.note ?? "").includes(token)) fail(`回执 provenance 未如实标注：缺「${token}」`);
+    }
+    if (!/^[0-9a-f]{40}$/.test(String(prov.templates_commit ?? ""))) {
+      fail(`回执缺 fd-erp-vertical-templates 源码 commit：${prov.templates_commit}`);
+    }
+    if (!/^[0-9a-f]{40}$/.test(String(prov.ledger_commit ?? ""))) {
+      fail(`回执缺 fd-erp-ledger-mcp 源码 commit：${prov.ledger_commit}`);
+    }
+    if (!String(f.source?.templates_source ?? "").includes(prov.templates_commit)) {
+      fail("fixture.templates_source 与回执 templates_commit 不同源");
+    }
+    if (!String(f.source?.universal_preset_source ?? "").includes(prov.ledger_commit)) {
+      fail("fixture.universal_preset_source 与回执 ledger_commit 不同源");
+    }
+    const minimal = (rec?.universal_accounts_minimal_v1 ?? []).map((a) => ({
+      code: a?.code,
+      name: a?.name,
+      account_type: a?.account_type,
+    }));
+    if (JSON.stringify(minimal) !== JSON.stringify(UNIVERSAL_ACCOUNTS)) {
+      fail("回执 universal_accounts_minimal_v1 与内核通用科目最小集 v1 不一致");
+    }
+    const checks = rec?.checks ?? {};
+    for (const key of [
+      "three_templates_initialized",
+      "all_mapping_targets_present_in_kernel_accounts",
+      "all_first_postings_balanced",
+      "all_template_presentations_include_rule_accounts",
+      "all_tenants_new_schema",
+    ]) {
+      if (checks[key] !== true) fail(`回执 checks.${key}=${checks[key]}`);
+    }
+    if (Object.keys(rec?.templates ?? {}).sort().join(",") !== templateIds.slice().sort().join(",")) {
+      fail(`回执模板集合=${Object.keys(rec?.templates ?? {}).join(",")}（应 ${templateIds.join(",")}）`);
+    }
+
+    // 2) 仓内口径器复跑：三套模板各自初始化一个新租户 → 首笔过账 → 余额重算，与回执同源对账
+    const store = { tenants: {} };
+    const specByTemplate = new Map((f.new_tenants ?? []).map((x) => [x?.template, x]));
+    const landed = [];
+    for (const templateId of templateIds) {
+      const tpl = INDUSTRY_TEMPLATES[templateId];
+      const spec = specByTemplate.get(templateId);
+      const exp = f.expected?.[templateId];
+      const event = f.first_entries?.[templateId];
+      if (!spec?.tenant || !exp || !event) fail(`fixture 缺模板 ${templateId} 的新租户/首笔事件/预期`);
+      const rt = rec?.templates?.[templateId];
+      if (!rt) fail(`回执缺模板 ${templateId} 的真跑记录`);
+
+      // 2a) 回执与模板源/fixture 对账（真实 pack + 真实内核）
+      if (rt.tenant !== spec.tenant) fail(`${templateId} 回执 tenant=${rt.tenant}（应 ${spec.tenant}）`);
+      if (rt.template_label !== exp.template_label) fail(`${templateId} 回执 template_label=${rt.template_label}（应 ${exp.template_label}）`);
+      if (rt.vertical !== tpl.vertical || rt.template_version !== tpl.version || rt.template_label !== tpl.label) {
+        fail(`${templateId} 回执模板元数据=${rt.vertical}/${rt.template_version}/${rt.template_label}（应 ${tpl.vertical}/${tpl.version}/${tpl.label}）`);
+      }
+      if (rt.manifest_version !== exp.manifest_version) {
+        fail(`${templateId} 回执 manifest_version=${rt.manifest_version}（应 ${exp.manifest_version}）`);
+      }
+      if (JSON.stringify(rt.industry_accounts) !== JSON.stringify(tpl.accounts)) {
+        fail(`${templateId} 回执真实模板 pack 行业科目与模板源不一致`);
+      }
+      const kl = rt.kernel_layer ?? {};
+      if (kl.preset_version !== "v1" || kl.mapping_targets_present !== true) {
+        fail(`${templateId} 回执内核 seed/映射目标校验不通过`);
+      }
+      const seeded = new Set(kl.accounts_codes ?? []);
+      if (seeded.size < UNIVERSAL_ACCOUNTS.length) fail(`${templateId} 回执内核已 seed 科目过少：${seeded.size}`);
+      for (const a of tpl.accounts) {
+        if (!seeded.has(a.maps_to)) fail(`${templateId} 回执内核缺模板映射目标 ${a.code}→${a.maps_to}`);
+      }
+      for (const action of ACTIONS) {
+        const pr = rt.posting_rules?.[action];
+        const er = exp.posting_rules?.[action];
+        if (
+          !pr ||
+          pr.debit !== er.debit ||
+          pr.credit !== er.credit ||
+          pr.debit_maps_to !== er.debit_maps_to ||
+          pr.credit_maps_to !== er.credit_maps_to
+        ) {
+          fail(`${templateId} 回执过账规则 ${action} 与 fixture 预期不一致`);
+        }
+      }
+      const fp = rt.first_posting ?? {};
+      if (
+        fp.action !== event.action ||
+        fp.amount !== exp.first_posting.amount ||
+        fp.currency !== event.currency ||
+        fp.booked_on !== event.occurredAt ||
+        fp.ref !== event.ref ||
+        fp.stable_id !== event.stable_id
+      ) {
+        fail(`${templateId} 回执首笔过账事件元数据与 fixture 不一致`);
+      }
+      if (fp.template_debit !== exp.first_posting.debit || fp.template_credit !== exp.first_posting.credit) {
+        fail(`${templateId} 回执首笔过账模板落科目=${fp.template_debit}/${fp.template_credit}（应 ${exp.first_posting.debit}/${exp.first_posting.credit}）`);
+      }
+      if (fp.kernel_debit_account !== exp.first_posting.debit_maps_to || fp.kernel_credit_account !== exp.first_posting.credit_maps_to) {
+        fail(`${templateId} 回执首笔过账内核落科目=${fp.kernel_debit_account}/${fp.kernel_credit_account}（应 ${exp.first_posting.debit_maps_to}/${exp.first_posting.credit_maps_to}）`);
+      }
+      if (fp.balanced !== true || fp.submit?.ok !== true || fp.confirm?.ok !== true || fp.confirm?.lines !== 2) {
+        fail(`${templateId} 回执首笔过账未在真实内核确认门平衡落账`);
+      }
+      const jl = fp.journal_lines ?? [];
+      if (
+        jl.length !== 2 ||
+        jl[0]?.account_code !== fp.kernel_debit_account ||
+        jl[0]?.direction !== "debit" ||
+        jl[1]?.account_code !== fp.kernel_credit_account ||
+        jl[1]?.direction !== "credit" ||
+        micro(jl[0]?.amount, "journal_lines[0].amount") !== micro(jl[1]?.amount, "journal_lines[1].amount")
+      ) {
+        fail(`${templateId} 回执内核分录两行与模板规则映射不一致`);
+      }
+      const qbr = fp.query_balance ?? [];
+      const debitRow = qbr.find((r) => r?.account_code === fp.kernel_debit_account);
+      const creditRow = qbr.find((r) => r?.account_code === fp.kernel_credit_account);
+      if (
+        !debitRow ||
+        !creditRow ||
+        debitRow.debit !== fp.amount ||
+        debitRow.credit !== "0.00" ||
+        creditRow.credit !== fp.amount ||
+        creditRow.debit !== "0.00" ||
+        Number(debitRow.balance) !== Number(fp.amount) ||
+        Number(creditRow.balance) !== -Number(fp.amount)
+      ) {
+        fail(`${templateId} 回执 query_balance 读数与首笔过账不符：${JSON.stringify(qbr)}`);
+      }
+      const pres = fp.template_presentation ?? {};
+      const presByCode = new Map();
+      for (const row of pres.rows ?? []) {
+        for (const [code, meta] of Object.entries(row.industry_accounts ?? {})) presByCode.set(code, { row, meta });
+      }
+      const debitPres = presByCode.get(exp.first_posting.debit);
+      const creditPres = presByCode.get(exp.first_posting.credit);
+      if (
+        !debitPres ||
+        !creditPres ||
+        debitPres.meta?.maps_to !== exp.first_posting.debit_maps_to ||
+        creditPres.meta?.maps_to !== exp.first_posting.credit_maps_to ||
+        Number(debitPres.row?.balance) !== 88.88 ||
+        Number(creditPres.row?.balance) !== -88.88 ||
+        (pres.unmapped_balances ?? []).length !== 0
+      ) {
+        fail(`${templateId} 回执真实模板层 apply_mapping 呈现与首笔过账不符`);
+      }
+
+      // 2b) 仓内口径器：用模板初始化新租户 + 首笔过账 + 余额重算
+      const result = initializeTenantFromTemplate(store, spec.tenant, templateId, { initializedAt });
+      const { tenant, receipt } = result;
+      if (tenant.template !== templateId || tenant.templateLabel !== tpl.label || tenant.templateVersion !== tpl.version) {
+        fail(`${templateId} 新租户模板元数据=${tenant.template}/${tenant.templateLabel}/${tenant.templateVersion}`);
+      }
+      if (
+        JSON.stringify(tenant.chartOfAccounts) !== JSON.stringify(tpl.accounts) ||
+        JSON.stringify(tenant.chartOfAccounts.map((a) => a.code)) !== JSON.stringify(exp.account_codes)
+      ) {
+        fail(`${templateId} 新租户科目表未按模板生成`);
+      }
+      for (const a of tenant.chartOfAccounts) {
+        if (!universalCodes.has(a.maps_to)) fail(`${templateId} 科目 ${a.code} maps_to=${a.maps_to} 不在内核通用科目最小集`);
+      }
+      if (
+        tenant.accountMapping.length !== tpl.accounts.length ||
+        tenant.accountMapping.some((m) => m.maps_to !== tpl.accounts.find((a) => a.code === m.code)?.maps_to)
+      ) {
+        fail(`${templateId} 新租户科目映射未按模板生成`);
+      }
+      if (Object.keys(tenant.postingRules).sort().join(",") !== [...ACTIONS].sort().join(",")) {
+        fail(`${templateId} 新租户过账规则动作集不全`);
+      }
+      for (const action of ACTIONS) {
+        const er = exp.posting_rules[action];
+        const rule = tenant.postingRules[action];
+        if (rule.debit !== er.debit || rule.credit !== er.credit) fail(`${templateId} 过账规则 ${action} 落科目与预期不符`);
+        const debitTpl = tenant.chartOfAccounts.find((a) => a.code === rule.debit);
+        const creditTpl = tenant.chartOfAccounts.find((a) => a.code === rule.credit);
+        if (debitTpl?.maps_to !== er.debit_maps_to || creditTpl?.maps_to !== er.credit_maps_to) {
+          fail(`${templateId} 过账规则 ${action} 映射目标与预期不符`);
+        }
+      }
+      if (
+        receipt.dated !== true ||
+        receipt.initializedAt !== initializedAt ||
+        !String(receipt.receiptId ?? "").includes(initializedAt) ||
+        !/^[0-9a-f]{64}$/.test(String(receipt.receiptDigest ?? ""))
+      ) {
+        fail(`${templateId} 新租户模板初始化回执缺日期/摘要`);
+      }
+
+      const first = postFirstEntry(store, spec.tenant, event);
+      const entry = first.entry;
+      if (entry.id !== exp.first_posting.entry_id) fail(`${templateId} 首笔分录 id=${entry.id}（应 ${exp.first_posting.entry_id}）`);
+      if (entry.date !== event.occurredAt || entry.template !== templateId || entry.action !== event.action) {
+        fail(`${templateId} 首笔分录元数据不符`);
+      }
+      const [dl, cl] = entry.lines;
+      if (dl?.accountCode !== exp.first_posting.debit || dl?.direction !== "debit" || dl?.amount !== exp.first_posting.amount || dl?.currency !== event.currency) {
+        fail(`${templateId} 首笔过账借方 ${JSON.stringify(dl)} 不符合模板规则 ${exp.first_posting.debit}`);
+      }
+      if (cl?.accountCode !== exp.first_posting.credit || cl?.direction !== "credit" || cl?.amount !== exp.first_posting.amount || cl?.currency !== event.currency) {
+        fail(`${templateId} 首笔过账贷方 ${JSON.stringify(cl)} 不符合模板规则 ${exp.first_posting.credit}`);
+      }
+      if (first.balanced !== true || store.tenants[spec.tenant].entries.length !== 1) fail(`${templateId} 首笔过账未平衡追加`);
+      const balances = queryTenantBalances(store, spec.tenant);
+      if (JSON.stringify(balances.balances) !== JSON.stringify(exp.balances)) {
+        fail(`${templateId} 首笔过账后余额=${JSON.stringify(balances.balances)}（应 ${JSON.stringify(exp.balances)}）`);
+      }
+      if (balances.totals?.debit !== exp.totals.debit || balances.totals?.credit !== exp.totals.credit || balances.balanced !== true) {
+        fail(`${templateId} 首笔过账后借贷合计=${balances.totals?.debit}/${balances.totals?.credit}（应 ${exp.totals.debit}/${exp.totals.credit}）`);
+      }
+      // 仓内口径器读数与真实内核回执模板层读数同源一致
+      if (exp.first_posting.debit_maps_to !== fp.kernel_debit_account || exp.first_posting.credit_maps_to !== fp.kernel_credit_account || tenant.templateVersion !== rt.template_version) {
+        fail(`${templateId} 仓内口径器读数与真实回执不同源`);
+      }
+      landed.push(
+        `${tpl.label}(${templateId}@${tpl.version}): ${tenant.chartOfAccounts.length} 科目 → 首笔 ${entry.action} ${exp.first_posting.amount} ${exp.first_posting.debit}/${exp.first_posting.credit}→${fp.kernel_debit_account}/${fp.kernel_credit_account}`,
+      );
+    }
+    if (Object.keys(store.tenants).length !== 3) fail(`新租户数=${Object.keys(store.tenants).length}（应 3）`);
+
+    // 3) fail-closed 负例：未知模板 / 已存在租户 / 缺日期 / 非法日期，store 逐字节不变
+    const beforeNeg = JSON.stringify(store);
+    expectErrorCode(
+      () => initializeTenantFromTemplate(store, "newco_bad", "retail", { initializedAt }),
+      "UNKNOWN_TEMPLATE",
+      "未知行业模板初始化",
+    );
+    expectErrorCode(
+      () => initializeTenantFromTemplate(store, f.new_tenants[0].tenant, "restaurant", { initializedAt }),
+      "TENANT_EXISTS",
+      "已存在租户再用模板初始化",
+    );
+    expectErrorCode(
+      () => initializeTenantFromTemplate(store, "newco_bad", "crossborder", {}),
+      "INITIALIZED_AT_REQUIRED",
+      "新租户模板初始化缺日期",
+    );
+    expectErrorCode(
+      () => initializeTenantFromTemplate(store, "newco_bad", "crossborder", { initializedAt: "2026-02-30" }),
+      "INVALID_DATE",
+      "新租户模板初始化非法日期",
+    );
+    if (JSON.stringify(store) !== beforeNeg) fail("被拒的新租户模板初始化改动了 store（应 fail-closed）");
+
+    return `三套行业模板模板化新租户可用：${landed.join("；")}；2026-12-29 本地真跑带日期回执（${receiptPath}，真实 fd-erp-vertical-templates@${String(prov.templates_commit).slice(0, 7)} 模板 pack + 真实 fd-erp-ledger-mcp@${String(prov.ledger_commit).slice(0, 7)} 内核 + 真实 PostgreSQL 临时库，local-real-run 非生产回执）证实真实内核 seed 科目且首笔过账两行平衡、模板呈现落到规则行业科目；fail-closed（UNKNOWN_TEMPLATE/TENANT_EXISTS/INITIALIZED_AT_REQUIRED/INVALID_DATE）store 不变；故事 status 保持 draft`;
   },
 };
 
