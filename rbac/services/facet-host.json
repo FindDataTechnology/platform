@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：467 条写 + 496 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：469 条写 + 498 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -3748,6 +3748,20 @@
       "path": "/api/inbox/lanes"
     },
     {
+      "name": "infra-ciyuan-doctor",
+      "title": "GET /api/infra/ciyuan/doctor",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/ciyuan/doctor"
+    },
+    {
+      "name": "infra-ciyuan-doctor-md",
+      "title": "GET /api/infra/ciyuan/doctor.md",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/infra/ciyuan/doctor.md"
+    },
+    {
       "name": "infra-ciyuan-summary",
       "title": "GET /api/infra/ciyuan/summary",
       "kind": "read",
@@ -6142,11 +6156,25 @@
       "path": "/api/tide/sprint/approve"
     },
     {
+      "name": "tide-sprint-notify",
+      "title": "POST /api/tide/sprint/notify",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/sprint/notify"
+    },
+    {
       "name": "tide-sprint-ownership",
       "title": "POST /api/tide/sprint/ownership",
       "kind": "create",
       "method": "POST",
       "path": "/api/tide/sprint/ownership"
+    },
+    {
+      "name": "tide-sprint-stage-override",
+      "title": "POST /api/tide/sprint/stage-override",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/sprint/stage-override"
     },
     {
       "name": "tide-stories",
@@ -7041,6 +7069,8 @@
         "human-briefs-brief-id",
         "inbox",
         "inbox-lanes",
+        "infra-ciyuan-doctor",
+        "infra-ciyuan-doctor-md",
         "infra-ciyuan-summary",
         "infra-knowledge-health",
         "infra-knowledge-page",
@@ -7804,6 +7834,8 @@
         "human-briefs-brief-id-actions",
         "inbox",
         "inbox-lanes",
+        "infra-ciyuan-doctor",
+        "infra-ciyuan-doctor-md",
         "infra-ciyuan-summary",
         "infra-knowledge-health",
         "infra-knowledge-page",
@@ -8146,7 +8178,9 @@
         "tide-slots",
         "tide-sprint",
         "tide-sprint-approve",
+        "tide-sprint-notify",
         "tide-sprint-ownership",
+        "tide-sprint-stage-override",
         "tide-stories",
         "tide-tasks",
         "toolkits",
