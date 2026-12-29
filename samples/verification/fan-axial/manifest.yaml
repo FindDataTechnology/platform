@@ -1,0 +1,18 @@
+schema: ability-manifest/1
+id: fan-axial-l0
+version: 0.1.0
+title: 轴流风扇气动 L0 判定
+requires:
+  providers: [verifier, memory]
+  grades: [L0]
+grades: [L0, L1]
+contract:
+  metric: airflow
+  unit: m3/h
+  tolerance: 0.05
+  owner: "" # 待签：由判据签字人填写
+ontology_ext: [rotating-machinery.axial-fan]
+paradigm: physics-calibration-v1
+provider_prefs:
+  verifier: l0-numeric
+  memory: local-json

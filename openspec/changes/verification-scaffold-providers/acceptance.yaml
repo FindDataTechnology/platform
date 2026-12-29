@@ -3,10 +3,10 @@ scenarios:
   - story: us-vs-provider-contract
     scenario: acc-us-vs-provider-contract-1
     kind: command-succeeds
-    target: 'node scripts/probe-providers.mjs --story us-vs-provider-contract --scenario acc-us-vs-provider-contract-1'
+    target: 'node scripts/probe-verification-providers.mjs --story us-vs-provider-contract --scenario acc-us-vs-provider-contract-1'
     expect: "pass"
   - story: us-vs-provider-contract
     scenario: acc-us-vs-provider-contract-2
     kind: command-succeeds
-    target: 'node scripts/probe-providers.mjs --story us-vs-provider-contract --scenario acc-us-vs-provider-contract-2'
+    target: 'node scripts/probe-verification-providers.mjs --story us-vs-provider-contract --scenario acc-us-vs-provider-contract-2'
     expect: "pass"

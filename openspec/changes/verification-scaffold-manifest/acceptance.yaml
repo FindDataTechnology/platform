@@ -3,10 +3,10 @@ scenarios:
   - story: us-vs-ability-manifest
     scenario: acc-us-vs-ability-manifest-1
     kind: command-succeeds
-    target: 'node scripts/probe-manifest.mjs --story us-vs-ability-manifest --scenario acc-us-vs-ability-manifest-1'
+    target: 'node scripts/probe-ability-manifest.mjs --story us-vs-ability-manifest --scenario acc-us-vs-ability-manifest-1'
     expect: "pass"
   - story: us-vs-ability-manifest
     scenario: acc-us-vs-ability-manifest-2
     kind: command-succeeds
-    target: 'node scripts/probe-manifest.mjs --story us-vs-ability-manifest --scenario acc-us-vs-ability-manifest-2'
+    target: 'node scripts/probe-ability-manifest.mjs --story us-vs-ability-manifest --scenario acc-us-vs-ability-manifest-2'
     expect: "pass"

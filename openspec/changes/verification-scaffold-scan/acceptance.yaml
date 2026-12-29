@@ -3,10 +3,10 @@ scenarios:
   - story: us-vs-domain-scan
     scenario: acc-us-vs-domain-scan-1
     kind: command-succeeds
-    target: 'node scripts/probe-scan.mjs --story us-vs-domain-scan --scenario acc-us-vs-domain-scan-1'
+    target: 'node scripts/probe-verification-scan.mjs --story us-vs-domain-scan --scenario acc-us-vs-domain-scan-1'
     expect: "pass"
   - story: us-vs-domain-scan
     scenario: acc-us-vs-domain-scan-2
     kind: command-succeeds
-    target: 'node scripts/probe-scan.mjs --story us-vs-domain-scan --scenario acc-us-vs-domain-scan-2'
+    target: 'node scripts/probe-verification-scan.mjs --story us-vs-domain-scan --scenario acc-us-vs-domain-scan-2'
     expect: "pass"

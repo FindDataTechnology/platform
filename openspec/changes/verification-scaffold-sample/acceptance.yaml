@@ -3,10 +3,10 @@ scenarios:
   - story: us-vs-sample-fan
     scenario: acc-us-vs-sample-fan-1
     kind: command-succeeds
-    target: 'node scripts/probe-sample.mjs --story us-vs-sample-fan --scenario acc-us-vs-sample-fan-1'
+    target: 'node scripts/probe-verification-sample.mjs --story us-vs-sample-fan --scenario acc-us-vs-sample-fan-1'
     expect: "pass"
   - story: us-vs-sample-fan
     scenario: acc-us-vs-sample-fan-2
     kind: command-succeeds
-    target: 'node scripts/probe-sample.mjs --story us-vs-sample-fan --scenario acc-us-vs-sample-fan-2'
+    target: 'node scripts/probe-verification-sample.mjs --story us-vs-sample-fan --scenario acc-us-vs-sample-fan-2'
     expect: "pass"

@@ -3,10 +3,10 @@ scenarios:
   - story: us-vs-kernel-tri-state
     scenario: acc-us-vs-kernel-tri-state-1
     kind: command-succeeds
-    target: 'node scripts/probe-kernel.mjs --story us-vs-kernel-tri-state --scenario acc-us-vs-kernel-tri-state-1'
+    target: 'node scripts/probe-verification-kernel.mjs --story us-vs-kernel-tri-state --scenario acc-us-vs-kernel-tri-state-1'
     expect: "pass"
   - story: us-vs-kernel-tri-state
     scenario: acc-us-vs-kernel-tri-state-2
     kind: command-succeeds
-    target: 'node scripts/probe-kernel.mjs --story us-vs-kernel-tri-state --scenario acc-us-vs-kernel-tri-state-2'
+    target: 'node scripts/probe-verification-kernel.mjs --story us-vs-kernel-tri-state --scenario acc-us-vs-kernel-tri-state-2'
     expect: "pass"

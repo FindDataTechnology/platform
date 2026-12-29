@@ -3,10 +3,10 @@ scenarios:
   - story: us-vs-label-signature
     scenario: acc-us-vs-label-signature-1
     kind: command-succeeds
-    target: 'node scripts/probe-label.mjs --story us-vs-label-signature --scenario acc-us-vs-label-signature-1'
+    target: 'node scripts/probe-ability-label.mjs --story us-vs-label-signature --scenario acc-us-vs-label-signature-1'
     expect: "pass"
   - story: us-vs-label-signature
     scenario: acc-us-vs-label-signature-2
     kind: command-succeeds
-    target: 'node scripts/probe-label.mjs --story us-vs-label-signature --scenario acc-us-vs-label-signature-2'
+    target: 'node scripts/probe-ability-label.mjs --story us-vs-label-signature --scenario acc-us-vs-label-signature-2'
     expect: "pass"
