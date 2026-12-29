@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "solution-design",
   "name": "领域方案设计模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。",
   "method": {
     "id": "solution-design",
@@ -152,6 +152,16 @@
         "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
       },
       "format": "object"
+    }
+  ],
+  "materials": [
+    {
+      "id": "solution-design-guide",
+      "title": "领域能力解决方案设计手册",
+      "file": "materials/solution-design-guide.md",
+      "stages": [
+        "review"
+      ]
     }
   ]
 }

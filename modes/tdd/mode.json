@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "tdd",
   "name": "TDD 测试驱动模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "先写失败测试再实现到通过，随后重构；适合逻辑清晰、可用自动化测试快速反馈的代码改动。",
   "orchestration": {
     "strategy": "per-item",
@@ -239,6 +239,27 @@
         "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
       },
       "format": "object"
+    }
+  ],
+  "materials": [
+    {
+      "id": "tdd-cycle",
+      "title": "TDD 红-绿-重构手册",
+      "file": "materials/tdd-cycle.md",
+      "stages": [
+        "red",
+        "green",
+        "refactor"
+      ]
+    },
+    {
+      "id": "tdd-delivery",
+      "title": "TDD 验证与交付手册",
+      "file": "materials/tdd-delivery.md",
+      "stages": [
+        "verify",
+        "land"
+      ]
     }
   ]
 }

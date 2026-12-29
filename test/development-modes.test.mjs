@@ -544,7 +544,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.stats.byStatus.awaiting_integration, 4, JSON.stringify(r.out));
     assert.equal(prompts.length, 4);
     for (const { prompt } of prompts) {
-      assert.match(prompt, /开发模式：快捷开发模式（fast-sprint v1\.0\.0）/);
+      assert.match(prompt, /开发模式：快捷开发模式（fast-sprint v1\.\d+\.\d+）/);
       assert.match(prompt, /开发方法：Scrum（敏捷交付）（scrum）/);
       assert.match(prompt, /方法阶段：/);
       assert.match(prompt, /1\. plan · Sprint 规划/);
@@ -1834,4 +1834,26 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
   }
+});
+
+test("builtin mode stage playbooks are injected only for matching serial stages", () => {
+  const cases = [
+    ["tdd", "red", "TDD 红-绿-重构手册", "TDD 验证与交付手册"],
+    ["bdd", "implement", "BDD 实现与验证手册", "BDD 场景编写手册"],
+    ["ddd", "model", "DDD 领域建模手册", "DDD 实现与交付手册"],
+    ["discovery", "decide", "Discovery 决策手册", "Discovery 证据与方案手册"],
+    ["spec-driven", "specify", "Spec-Driven 规格与设计手册", "Spec-Driven 实现与交付手册"],
+    ["hybrid", "implement", "Hybrid TDD 实现与交付手册", "Hybrid 探索-建模-行为规格手册"],
+    ["solution-design", "review", "领域能力解决方案设计手册", null],
+  ];
+  for (const [modeId, stageId, expectedTitle, excludedTitle] of cases) {
+    const modeSnapshot = loadDevModeSnapshot(modeId, { repoRoot: REPO_ROOT });
+    const prompt = buildPacketPrompt({ id: "pkt-001", title: "演示工作包" }, { modeSnapshot, stage: { id: stageId } });
+    assert.match(prompt, new RegExp(`当前阶段 ${stageId}`), modeId);
+    assert.ok(prompt.includes(expectedTitle), `${modeId}@${stageId} includes ${expectedTitle}`);
+    if (excludedTitle) assert.ok(!prompt.includes(excludedTitle), `${modeId}@${stageId} excludes ${excludedTitle}`);
+  }
+  const fast = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+  const fastPrompt = buildPacketPrompt({ id: "pkt-001", title: "演示工作包" }, { modeSnapshot: fast });
+  for (const material of fast.materials) assert.ok(fastPrompt.includes(material.title), material.id);
 });

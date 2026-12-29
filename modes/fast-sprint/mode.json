@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "fast-sprint",
   "name": "快捷开发模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、自动集成并落地 main；给人看板和智能体只读接口共用同一份数据。",
   "orchestration": {
     "strategy": "batch",

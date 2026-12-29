@@ -70,6 +70,8 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 > 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型、在 land 由 `delivery-docs` 卡变更摘要，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，Spec-Driven 在 specify/land 由 `spec-docs`/`delivery-docs` 卡规格与变更摘要，TDD 在 red 由 `red-docs` 卡必选测试计划、在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
 >
 > 质量门禁：所有会改代码的内置模式（`fast-sprint`/`bdd`/`ddd`/`spec-driven`/`tdd`/`hybrid`/`solution-design`）都声明 `verify-command`（配置了验证命令必须通过，未配置时 skipped）；`bdd.scenario-review`、`ddd.domain-review`、`discovery.evidence-review`、`spec-driven.spec-review`、`solution-design.solution-review`、`hybrid.method-review` 均为 required judge 门禁，默认 `doubao` harness + `auto:true` 自动评审，评审结论写入 `gateJudgeRuns`；也可用 `facet sprint judge` 手动重评或看板/`sprint approve` 人工覆盖。
+>
+> 阶段级方法素材：8 个内置模式均自带辅助材料，其中 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven`/`hybrid`/`solution-design` 的手册按 `stages` 绑定到具体阶段（例如 TDD 红-绿-重构手册只在 red/green/refactor 注入、验证与交付手册只在 verify/land 注入；BDD 场景编写只在 specify 注入；DDD 建模只在 discover/model 注入；Discovery 决策手册只在 decide 注入；Hybrid 分前半段方法链与后半段 TDD 交付注入）；构建 prompt 时只拼接当前阶段匹配的素材，且素材快照计入模式 digest 并展示在看板/API。
 
 ## 五、选择决策树（给 AI 与客户）
 

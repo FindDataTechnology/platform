@@ -555,6 +555,13 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
       assert.ok(stage, `stage at index ${packet.stageIndex} exists`);
       stagesSeen.push(stage.id);
       assert.match(prompt, new RegExp(`只执行阶段 ${stage.id}`));
+      const allMaterials = sprint.modeSnapshot?.materials ?? [];
+      for (const material of allMaterials) {
+        const applies = !material.stages || material.stages.includes(stage.id);
+        const modeId = sprint.modeSnapshot?.id ?? "mode";
+        if (applies) assert.ok(prompt.includes(material.title), `${modeId}/${stage.id} injects ${material.id}`);
+        else assert.ok(!prompt.includes(material.title), `${modeId}/${stage.id} excludes ${material.id}`);
+      }
       if (stage.id !== "red") {
         assert.match(prompt, /已完成阶段交接/);
       }
@@ -727,6 +734,22 @@ test("builtin modes declare executable judge gates, verification commands and re
     for (const docId of cfg.requiredDocs) {
       assert.equal(snap.documents.find((d) => d.id === docId)?.required, true, `${mode} doc ${docId} required`);
     }
+    assert.ok(snap.materials.length >= 1, `${mode} ships auxiliary materials`);
+    const stageIds = snap.method.stages.map((stage) => stage.id).sort();
+    const covered = new Set();
+    for (const material of snap.materials) {
+      assert.ok(material.content.length >= 80, `${mode}/${material.id} has substantive content`);
+      if (material.stages) {
+        assert.ok(material.stages.length >= 1, `${mode}/${material.id} has stages`);
+        for (const stageId of material.stages) {
+          assert.ok(stageIds.includes(stageId), `${mode}/${material.id} stage ${stageId} valid`);
+          covered.add(stageId);
+        }
+      } else {
+        for (const stageId of stageIds) covered.add(stageId);
+      }
+    }
+    assert.deepEqual([...covered].sort(), stageIds, `${mode} materials cover every stage`);
   }
   const tdd = loadDevModeSnapshot("tdd", { repoRoot: REPO_ROOT, env: process.env });
   assert.ok(tdd.method.gates.some((g) => g.id === "red-docs" && g.stage === "red" && g.check === "documents-stage"));

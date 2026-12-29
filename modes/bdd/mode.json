@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "bdd",
   "name": "BDD 行为驱动模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "先把用户故事写成可执行的 Given/When/Then 行为场景，再实现、验证并交付；适合需求澄清与验收标准并重的业务增量。",
   "orchestration": {
     "strategy": "per-item",
@@ -233,6 +233,26 @@
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
       "format": "object"
+    }
+  ],
+  "materials": [
+    {
+      "id": "bdd-scenarios",
+      "title": "BDD 场景编写手册",
+      "file": "materials/bdd-scenarios.md",
+      "stages": [
+        "specify"
+      ]
+    },
+    {
+      "id": "bdd-implementation",
+      "title": "BDD 实现与验证手册",
+      "file": "materials/bdd-implementation.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
     }
   ]
 }
