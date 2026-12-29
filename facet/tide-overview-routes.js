@@ -31,6 +31,7 @@ import { listManagedMappings } from "../lib/verify-evidence-mapping.js";
 import { reportRetro } from "../scripts/tide-retro.mjs";
 import { readEvalV2Report } from "../packages/facet-runtime/src/index.js";
 import { createBenchObsClientFromEnv } from "../lib/bench-obs-client.js";
+import { explainDefinition } from "../lib/bench-obs-definition-trace.js";
 import { readSwitchState, readMetricGroup, mergeEvalV2MetricGroup } from "../lib/bench-obs-read-switch.js";
 import {
   buildCustomerView,
@@ -273,37 +274,117 @@ export function observationRange(days = 7, now = Date.now()) {
   return { days: n, from, to };
 }
 
-/** Pure projection of the kernel `/api/v1/obs/*` payloads for the dashboard. */
-export function summarizeObservation({ snapshots = [], definitions = [], state, range, now = Date.now() }) {
+/**
+ * Pure projection of the kernel `/api/v1/obs/*` payloads for the dashboard.
+ *
+ * Story `us-bench-obs-ontology-metric-defs`: every snapshot travels with its
+ * published MetricDefinition caliber — exclusions, denominator composition,
+ * null policy, owner and definition_version — so a number can always be
+ * explained without a second local formula. A snapshot whose definition is
+ * missing from the published catalog, lacks caliber fields, or disagrees on
+ * definition_version / catalog_digest is never treated as complete:
+ * `ok=false` with named gaps (fail-closed, per-definition gaps deduplicated).
+ */
+export function summarizeObservation({ snapshots = [], definitions = [], catalogDigest = null, state, range, now = Date.now() }) {
+  const gaps = [];
+  const seenGaps = new Set();
+  const addGap = (gap) => {
+    const key = `${gap.code}|${gap.definition_id ?? ""}|${gap.snapshot_id ?? ""}`;
+    if (seenGaps.has(key)) return;
+    seenGaps.add(key);
+    gaps.push(gap);
+  };
+  const explainedById = new Map();
+  const projectedDefinitions = definitions.map((d) => {
+    const explained = explainDefinition(d, { catalogDigest });
+    const id = explained.definition?.id ?? (typeof d?.id === "string" ? d.id : null);
+    if (id) explainedById.set(id, explained);
+    return {
+      id,
+      title: explained.definition?.title ?? id,
+      unit: explained.definition?.unit ?? null,
+      version: explained.definition?.version ?? d?.version ?? d?.definition_version ?? null,
+      definition_version: explained.definition?.version ?? d?.definition_version ?? null,
+      status: explained.definition?.status ?? d?.status ?? null,
+      kind: explained.definition?.kind ?? d?.kind ?? null,
+      owner: explained.definition?.owner ?? null,
+      catalog_digest: explained.definition?.catalog_digest ?? catalogDigest ?? null,
+      explainable: explained.explainable,
+      population: explained.caliber?.population ?? null,
+      numerator: explained.caliber?.numerator ?? null,
+      denominator: explained.caliber?.denominator ?? null,
+      exclusions: explained.caliber?.exclusions ?? [],
+      null_policy: explained.caliber?.null_policy ?? null,
+      dimensions: explained.caliber?.dimensions ?? [],
+      aliases: explained.caliber?.aliases ?? [],
+      caliber_gaps: explained.gaps,
+    };
+  });
   const byBucket = new Map();
   for (const s of snapshots) {
     if (!s || typeof s !== "object" || !s.bucket) continue;
     let row = byBucket.get(s.bucket);
     if (!row) {
-      row = { bucket: s.bucket, values: {}, quality: {} };
+      row = { bucket: s.bucket, values: {}, quality: {}, definition_versions: {}, catalog_digests: {} };
       byBucket.set(s.bucket, row);
     }
     row.values[s.definition_id] = s.value;
     row.quality[s.definition_id] = s.quality?.status ?? null;
+    row.definition_versions[s.definition_id] = s.definition_version ?? null;
+    row.catalog_digests[s.definition_id] = s.catalog_digest ?? null;
+    const explained = explainedById.get(s.definition_id);
+    if (!explained) {
+      addGap({
+        code: "definition_not_published",
+        definition_id: s.definition_id ?? null,
+        snapshot_id: s.snapshot_id ?? null,
+        detail: `snapshot ${s.snapshot_id ?? "?"} references ${s.definition_id ?? "?"} which is not in the published catalog`,
+      });
+      continue;
+    }
+    if (!explained.explainable) {
+      addGap({
+        code: "definition_caliber_incomplete",
+        definition_id: s.definition_id ?? null,
+        snapshot_id: s.snapshot_id ?? null,
+        detail: `definition ${s.definition_id} misses caliber fields: ${explained.gaps.map((gap) => gap.field ?? gap.code).join(",")}`,
+      });
+    }
+    const publishedVersion = explained.definition?.version ?? null;
+    const snapshotVersion = Number.isInteger(s.definition_version) ? s.definition_version : null;
+    if (publishedVersion !== null && snapshotVersion !== null && publishedVersion !== snapshotVersion) {
+      addGap({
+        code: "definition_version_mismatch",
+        definition_id: s.definition_id ?? null,
+        snapshot_id: s.snapshot_id ?? null,
+        detail: `snapshot definition_version=${snapshotVersion} but published definition version=${publishedVersion}`,
+      });
+    }
+    const expectedDigest = explained.definition?.catalog_digest ?? catalogDigest ?? null;
+    if (expectedDigest && typeof s.catalog_digest === "string" && s.catalog_digest && s.catalog_digest !== expectedDigest) {
+      addGap({
+        code: "catalog_digest_mismatch",
+        definition_id: s.definition_id ?? null,
+        snapshot_id: s.snapshot_id ?? null,
+        detail: `snapshot catalog_digest=${s.catalog_digest} but published catalog release digest=${expectedDigest}`,
+      });
+    }
   }
   const days = [...byBucket.values()].sort((a, b) => String(a.bucket).localeCompare(String(b.bucket)));
   const digests = [...new Set(snapshots.map((s) => s.catalog_digest).filter(Boolean))];
+  const ok = gaps.length === 0;
   return {
-    ok: true,
+    ok,
     available: true,
+    caliber_complete: ok,
+    gaps,
     schema: "tide-observation-read/v1",
     group: state?.group ?? "tide_eval_v2",
     backend: "bench_obs",
     switch: state ?? null,
     range,
     catalog_digests: digests,
-    definitions: definitions.map((d) => ({
-      id: d.id,
-      title: d.title ?? d.id,
-      unit: d.unit ?? null,
-      version: d.version ?? d.definition_version ?? null,
-      status: d.status ?? null,
-    })),
+    definitions: projectedDefinitions,
     days,
     snapshot_count: snapshots.length,
     fetched_at: new Date(Number(now)).toISOString(),
@@ -1082,6 +1163,7 @@ export function registerTideOverviewRoutes(app, {
     res.status(200).json(summarizeObservation({
       snapshots,
       definitions: Array.isArray(defsBody?.definitions) ? defsBody.definitions : [],
+      catalogDigest: typeof defsBody?.digest === "string" && defsBody.digest ? defsBody.digest : null,
       state,
       range,
     }));
