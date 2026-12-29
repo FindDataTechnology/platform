@@ -423,18 +423,19 @@ node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs
 `scripts/rbac-local-stack.mjs` 把本机全部外部 enforce 服务清单的「真实上游 + `rbac-proxy`」统一编排起来，共用一个带 `RBAC_IDENTITY_SECRET` 的独立 Facet 裁决点（端口 3270，读共享 tide 库里的策略；缺策略按清单 `plan` 自动补齐），并逐个做运行时三实证。测试：`test/rbac-local-stack.test.mjs`。
 
 ```bash
-node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 19 个 enforce 服务全量实证
+node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 当前全部外部 enforce 服务（20 个）全量实证
 node scripts/rbac-local-stack.mjs verify   # 重跑实证（不重启）
 node scripts/rbac-local-stack.mjs status   # 代理 UP/DOWN
 node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 ```
 
-- **端口**：上游 8202–8247、代理 3250–3268、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite、DAAS SQLite 副本均复制隔离，不写用户仓库）。
-- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **19/19**（19 个外部服务全部 enforce，新增 `zhesi` 业务角色隔离实证；`acp-chat` 为宿主内建强制，不在代理栈）。
-- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个变更动作（优先 `create/update/delete`，避免把只读 `call` 类 POST 当写探针）→ `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。实测输出 `LOCAL_STACK_VERIFY 19/19 passed`。
+- **端口**：上游 8202–8248、代理 3250–3269、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite、DAAS SQLite 副本均复制隔离，不写用户仓库）。
+- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **19/19**（19 个外部服务全部 enforce，新增 `zhesi` 业务角色隔离实证；`acp-chat` 为宿主内建强制，不在代理栈）；2026-12-29 复跑当前 main 已扩到 **20/20**（补入 `research`/`zhiyantai`，`zhesi` 3259 在列）。
+- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个变更动作（优先 `create/update/delete`，避免把只读 `call` 类 POST 当写探针）→ `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。2026-12-25 当时实测输出 `LOCAL_STACK_VERIFY 19/19 passed`；2026-12-29 当前 20 个外部 enforce 清单输出 `LOCAL_STACK_VERIFY 20/20 passed`。
 - **业务角色隔离实证**：除每服务三实证外，`verifyErpRoles()` 跑 `ERP_ROLE_SEPARATION 6/6 passed`，`verifyResearchRoles()` 跑 `RESEARCH_ROLE_SEPARATION 9/9 passed`，`verifyZhesiRoles()` 跑 `ZHESI_ROLE_SEPARATION 6/6 passed`（debater 不可授 grants、grant_operator 可授 grants 不可综合、synthesis_editor 可综合不可授 grants）。
 - **业务鉴权与 RBAC 正交**：ERP 四垂直面另带 `X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Customer` 与 `ERP_PAGESET_AUTH`；`juchuang`/`zhengxin`/`zhesi`/`shilun` 带业务 `Authorization: Bearer token1`；`paper-trading` 先直连上游注册登录拿 JWT；`lex` 带 `X-Admin-Token`；`open-data-control` 带 `SCOPE_API_TOKEN`；`wanxing` 用 dummy 上游依赖与 `WANXING_CONSOLE_TOKEN`。
 - **环境注意**：`open-data-control` 必须从临时目录（非仓库目录）启动，避免仓库 `.env.local` 覆盖 `FD_OPEN_DATA_MCP_DATABASE_URL`；`fd-file-service/.venv/bin/python` 软链已重指 `/opt/homebrew/bin/python3.12`（与 paper/lex/wire 同类的本机 venv 修复，不入仓）。
+- **高负载瞬时 503**：本机并行会话多、负载高时，Facet 策略读面 800ms 超时熔断（30s 内走默认档）或 rbac-proxy 1500ms 裁决超时，会让个别服务行返回 `503 RBAC_UNAVAILABLE` / `"This operation was aborted"`；属环境瞬时抖动（非清单或角色策略缺陷），负载回落后重跑 `verify` 即可复验，不代表 enforce 失效。
 - **已知边界不变**：`wanxing` 控制台写落库仍缺 Logto 部署者身份；`edu-lti` 真实 IdP launch 缺 JWKS；均如实标注，不是全闭环。
 
 
@@ -539,6 +540,7 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
   - synthesis_editor `POST /api/v1/synthesis/detect-tensions` → 200 allow；synthesis_editor 调 `POST /api/v1/grants` → 403 `RBAC_DENIED`。
 - 实测：`LOCAL_STACK_VERIFY 19/19 passed`、`ZHESI_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0`。19 个外部服务清单现已全部 enforce。
 - **复跑（2026-12-28）**：新增独立验收脚本 `scripts/rbac-zhesi-acceptance.mjs`（真实 fd-zhesi 上游 8148 + Facet 3182 + rbac-proxy 3217；82 条角色策略在位时复用已有 bare 岗位策略，缺失才按团队归属补落库；撤销/恢复用独立探测 agent 策略，不碰共享岗位策略）与契约测试 `test/rbac-zhesi-enforce.test.mjs`（清单 enforce/20 动作/6 角色 82 模板/越面不生成策略/本地栈 6 项同名检查）。实测 `node scripts/rbac-zhesi-acceptance.mjs` → `ZHESI_ROLE_SEPARATION 6/6 passed`、`ZHESI_ENFORCE_ACCEPTANCE 11/11 passed`（含无凭证 401、撤销即拒 403、恢复即放行 200）；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`（当前工作树 20 个外部 enforce 清单，含 zhesi 与 research/zhiyantai）、`ZHESI_ROLE_SEPARATION 6/6 passed`（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）。
+- **复跑（2026-12-29，sprint-1798513213040 pkt-010 收口）**：基线已含 `rbac/services/zhesi.json`（mode/rollout.stage=enforce、identity.require=true、20 动作 / 6 角色）、`scripts/rbac-local-stack.mjs` 的 `verifyZhesiRoles()`（6 项）、独立验收脚本与契约测试，本次未改实现代码，只补复跑记录。实测：`node --test test/rbac-zhesi-enforce.test.mjs test/rbac-local-stack.test.mjs test/rbac-business-roles.test.mjs` → `tests 12 / pass 12 / fail 0`；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-zhesi-acceptance.mjs` → `ZHESI_ROLE_SEPARATION 6/6 passed`、`ZHESI_ENFORCE_ACCEPTANCE 11/11 passed`（82 条角色策略在位 `added=0`；无凭证 401；撤销即拒 403；恢复即放行 200）；本地栈（由 `up` 拉起后 `verify`）→ `LOCAL_STACK_VERIFY 20/20 passed`（zhesi 3259 读 200 allow / 写 403 / 无凭证 401）、`ZHESI_ROLE_SEPARATION 6/6 passed`（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）、`ERP_ROLE_SEPARATION 6/6`、`RESEARCH_ROLE_SEPARATION 9/9`、`ACP_CHAT_ROLE_SEPARATION 6/6`；`RBAC_ONBOARDING_CHECK OK services=1 actions=20 errors=0 warnings=0`（`zhesi [external/enforce] actions=20 roles=6 scan=20/20 routes`）。
 
 ```bash
 FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
