@@ -1,0 +1,189 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-paper-trading-enforce-evidence 收尾归档：主规格 rbac-paper-trading 与 change delta 已一致（openspec archive 判定 Specs already in sync、未改写规格），用 openspec archive 将 change 5 个文件原样移入 openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/，活跃区不再残留 complete-but-open 的该 change；复跑真实上游验收 15/15、契约测试 3/3 与 onboarding check OK 确认行为未漂移，story us-rbac-paper-trading-enforce 保持 status=ready 未手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-paper-trading-enforce-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/",
+        "description": "执行 openspec archive agent-rbac-paper-trading-enforce-evidence --yes：change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/rbac-paper-trading/spec.md）原样移入归档目录，归档前后 sha256 逐文件比对 5/5 一致（归档未改写 change 内容）；活跃区不再残留 10/10 已勾选的 complete-but-open change，归档 acceptance.yaml 保留供 tide-blueprint 继续统计 scenarioCoverage（total=1、declared=1、missing=[]）。"
+      },
+      {
+        "area": "openspec/specs/rbac-paper-trading/spec.md",
+        "description": "核对 change delta（specs/rbac-paper-trading/spec.md）与主规格已同步：两者仅标题行不同（# Delta for rbac-paper-trading / ## ADDED Requirements 对 # rbac-paper-trading Specification / ## Requirements），3 条 Requirement 与 3 个 Scenario 正文逐字一致，Purpose 相同；openspec archive 输出 Totals: + 0, ~ 0, - 0, → 0 与 Specs already in sync; no files changed，本包未改动该主规格文件。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes(3)/verification(14)/risks/followUps）与 refs（归档 change 5 个文件、合并后的 rbac-paper-trading 主规格、蓝图、清单、验收脚本、契约测试、校验脚本与前序 pkt-026 摘要共 15 条），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-paper-trading-enforce.test.mjs",
+        "result": "exit 0：tests 3 / pass 3 / fail 0 / skipped 0（625ms 级；清单 enforce + 可信身份 + 43 动作 + 6 角色、viewer 21/operator 38/admin 43 共 102 条核心策略模板 validatePolicy 通过、验收脚本锁定 8144/3178/3213 端口与 15 项检查及 JWT 正交证据）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service paper-trading",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=43 errors=0 warnings=1（paper-trading [external/enforce] actions=43 roles=6 scan=off；warning 为相邻目录缺 fd-paper-trading 仓跳过扫描）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-paper-trading-acceptance.mjs",
+        "result": "exit 0：PAPER_TRADING_ENFORCE_ACCEPTANCE 15/15 passed——真起 fd-paper-trading 8144（SQLite alembic 迁移 + pilot 注册登录 JWT，直连 GET /api/v1/accounts 200 accounts=0）+ Facet 3178（隔离 schema paper_trading_acceptance）+ rbac-proxy 3213；shadow viewer GET 200 allow / viewer POST 201 verdict=deny / operator POST 201 allow / 列表 2 条；enforce 102/102 核心策略落库、viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且列表无 enf-blk、operator POST 201 建 enf-ok 列表 3 条、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺业务 JWT 放行到上游仍 401 unauthorized（JWT 鉴权正交）、撤销 viewer 读策略即拒 403、恢复同 ID 即放行 200；结束隔离 schema 已 drop 且三端口释放",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-paper-trading-enforce-evidence --strict（归档前）",
+        "result": "exit 0：Change 'agent-rbac-paper-trading-enforce-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate rbac-paper-trading --type spec --strict（归档前后各一次）",
+        "result": "exit 0：Specification 'rbac-paper-trading' is valid（两次均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-paper-trading-enforce-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: rbac-paper-trading: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed；Change 'agent-rbac-paper-trading-enforce-evidence' archived as '2026-12-29-agent-rbac-paper-trading-enforce-evidence'",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选本归档条目）",
+        "result": "条目 {\"id\":\"2026-12-29-agent-rbac-paper-trading-enforce-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[]}；全量命令整体 exit 1 系 1785 条历史归档 change 的既有欠账，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-paper-trading-enforce-evidence",
+        "result": "归档前 exit 0：agent-rbac-paper-trading-enforce-evidence: 1 scenario declaration(s) valid；归档后 exit 0：agent-rbac-paper-trading-enforce-evidence: no acceptance.yaml scenarios (ok)（脚本只扫活跃区，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 64；✔ strict 通过（本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "exit 0：us-rbac-paper-trading-enforce 归档后仍识别 changes[0].changeId=agent-rbac-paper-trading-enforce-evidence、scenarioCoverage {total:1, declared:1, missing:[]}、declaredStatus=ready、verdict=ready（gateVerdict=null、scenarios[A1].covered=false 待 Tide 判定）",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后 sha256 逐文件比对（archive/2026-12-29-* 对 /tmp 预先记录的 change 文件哈希）",
+        "result": ".openspec.yaml / acceptance.yaml / proposal.md / tasks.md / specs/rbac-paper-trading/spec.md 共 5 个文件哈希全部相同（HASHES IDENTICAL 5/5），活跃区原路径已不存在",
+        "status": "passed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-103232/pkt-003-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；15 条 refs 全部解析存在，blocks 含 summary/changes(3)/verification(14)/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1（仓库级既有失败）：本 change 已从 complete-but-open offender 列表移除（归档前 13 项含 agent-rbac-paper-trading-enforce-evidence (10/10)，归档后 12 项不再包含，grep 计数 3 → 0）；测试仍因 12 个并行活跃 change 全勾未归档（agent-rbac-lex-enforce-evidence 10/10、bench-cross-domain-view-evidence 15/15 等）失败，超出本包 scope 未改动",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "归档后 openspec validate agent-rbac-paper-trading-enforce-evidence --strict 会报 Unknown item（归档 change 不再按活跃 id 校验）；归档条目在 openspec validate --archived --strict --json 中 valid=true，主规格 openspec validate rbac-paper-trading --strict 判 valid。",
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除（13 → 12），剩余 12 项 offender 是并行工作包负责的活跃 change，需各自收尾归档后才会整体转绿。",
+      "product-blueprints/agent-rbac.yaml 未被本包修改（version 64，links.changes 与 A1 声明由前序 sprint-20261229-095739/pkt-026 登记完成）；同 sprint 并行包若同时修改蓝图 version/history，串行集成时需由集成分支统一版本与 history 条目。",
+      "story us-rbac-paper-trading-enforce 的最终 verdict 仍需 Tide gate/story verdict 按验收证据结算（当前 gateVerdict=null、scenarios[A1].covered=false）；本包保持 status=ready，未手改 verified。",
+      "真实验收脚本依赖本机 fd-paper-trading 仓、工作树 node_modules（本 worktree 以 gitignored 软链指向 /Users/chengsishi/finddata/paas/node_modules，不入库）与本地 PostgreSQL 5432；CI 缺该环境时脚本按契约输出 BLOCKED(needs-environment) 并 exit 2。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 依据归档 change 的 acceptance.yaml（command-succeeds 绑定 us-rbac-paper-trading-enforce.A1）与蓝图 story evidence 判定故事状态。",
+      "并行工作包各自完成收尾归档后，复跑 node --test scripts/test-openspec-archive-hygiene.mjs 确认活跃区不再残留 complete-but-open change。",
+      "后续若 fd-paper-trading 账户接口扩展端点或角色，同步更新 rbac/services/paper-trading.json、scripts/rbac-paper-trading-acceptance.mjs 与 test/rbac-paper-trading-enforce.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/.openspec.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/specs/rbac-paper-trading/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-paper-trading/spec.md"
+    },
+    {
+      "id": "blueprint-agent-rbac",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "paper-trading-manifest",
+      "path": "../../../../../rbac/services/paper-trading.json"
+    },
+    {
+      "id": "paper-trading-acceptance-script",
+      "path": "../../../../../scripts/rbac-paper-trading-acceptance.mjs"
+    },
+    {
+      "id": "paper-trading-test",
+      "path": "../../../../../test/rbac-paper-trading-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-onboarding-script",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "rbac-onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "prior-evidence-change-summary",
+      "path": "../../../../../docs/tide/sprints/sprint-20261229-095739/pkt-026-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 完成 change agent-rbac-paper-trading-enforce-evidence 收尾归档：确认主规格与 delta 已同步后用 openspec archive 移入 openspec/changes/archive/2026-12-29-agent-rbac-paper-trading-enforce-evidence/（Specs already in sync），复跑真实上游验收 15/15、契约测试 3/3、onboarding check OK 与 openspec strict 校验通过并补全本摘要"
+    }
+  ]
+}
