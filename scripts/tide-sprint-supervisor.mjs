@@ -561,7 +561,7 @@ function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
       state.runnerSprintId = next.sprintId || null;
       state.cooldownUntil = reason === "completed"
         ? 0
-        : Date.now() + Math.min(cooldownMs, reason === "no_gaps" ? 600000 : 30000);
+        : Date.now() + Math.min(cooldownMs, 30000);
       try { fs.writeFileSync(runnerPidFile, String(next.pid) + "\n", "utf8"); } catch { /* ignore */ }
       writeJsonAtomic(runnerStateFile, { pid: next.pid, sprintId: next.sprintId || null, devMode, reuse: !!next.reuse, startedAt: next.startedAt, logFile: next.logFile || loopLogFile, capacity: next.capacity, promotedAfter: sprintId, supervisorPid: process.pid });
       heartbeat({ phase: "running", runnerPid: next.pid, sprintId: next.sprintId || null, startedAt: next.startedAt || null, activeRunners: remaining.length });
