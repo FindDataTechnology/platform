@@ -349,6 +349,54 @@ export async function getVersionedAbilityChannelImpact(
   return { impact: data.impact, diff: data.diff ?? null };
 }
 
+export interface VersionedAbilityHealthVersion {
+  version: string;
+  digest: string | null;
+  publishedAt: string | null;
+  lifecycle: string;
+  replacedBy: unknown;
+  channels: string[];
+  mounts: { total: number; resident: number; spawn: number };
+  executions: { total: number; window: number; lastAt: string | null };
+}
+
+export interface VersionedAbilityHealth {
+  schema: string;
+  abilityId: string;
+  generatedAt: string;
+  windowDays: number;
+  stableVersion: string | null;
+  latestVersion: string | null;
+  channels: Record<string, string>;
+  versions: VersionedAbilityHealthVersion[];
+  mounts: {
+    total: number;
+    resident: number;
+    spawn: number;
+    stale: number;
+    byVersion: Record<string, number>;
+  };
+  executions: {
+    total: number;
+    window: number;
+    lastAt: string | null;
+    byHarness: Record<string, number>;
+    byVersion: Record<string, number>;
+  };
+  contract: {
+    events: number;
+    window: number;
+    ok: number;
+    blocked: number;
+    violations: number;
+    byCode: Record<string, number>;
+    okRate: number | null;
+    blockedRate: number | null;
+    lastAt: string | null;
+  };
+  lastActivityAt: string | null;
+}
+
 export async function listVersionedAbilities(): Promise<VersionedAbilitySummary[]> {
   const data = await getJson<VersionedAbilityCatalogResponse>("/api/abilities");
   return Array.isArray(data.abilities) ? data.abilities : [];
@@ -357,6 +405,20 @@ export async function listVersionedAbilities(): Promise<VersionedAbilitySummary[
 export async function getVersionedAbilityStats(): Promise<VersionedAbilityStats> {
   const data = await getJson<{ ok?: boolean; stats: VersionedAbilityStats }>("/api/abilities/stats");
   return data.stats;
+}
+
+export async function getVersionedAbilityHealth(
+  id: string,
+  options: { windowDays?: number; now?: string } = {},
+): Promise<VersionedAbilityHealth> {
+  const params = new URLSearchParams();
+  if (options.windowDays != null) params.set("windowDays", String(options.windowDays));
+  if (options.now) params.set("now", options.now);
+  const query = params.toString();
+  const data = await getJson<{ ok?: boolean; health: VersionedAbilityHealth }>(
+    `/api/abilities/${encodeURIComponent(id)}/health${query ? `?${query}` : ""}`,
+  );
+  return data.health;
 }
 
 export async function listVersionedAbilityGrants(): Promise<VersionedAbilityGrant[]> {

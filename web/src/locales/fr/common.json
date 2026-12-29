@@ -8037,7 +8037,20 @@
         "impactNoConsumers": "Aucun montage ne consomme cette capacité",
         "impactBlockedWarn": "Certains montages échoueraient à se résoudre ; corrigez-les avant de changer le canal",
         "impactAffectedMounts": "Montages à actualiser",
-        "impactBlockedMounts": "Montages en échec de résolution"
+        "impactBlockedMounts": "Montages en échec de résolution",
+        "healthTitle": "Santé d'exécution des versions",
+        "healthHint": "Observations en lecture seule des montages, exécutions et contrats sur les {{days}} derniers jours",
+        "healthLoading": "Calcul de la santé d'exécution…",
+        "healthError": "Échec du chargement de la santé d'exécution",
+        "healthMounts": "Montages",
+        "healthExecutions": "Exécutions",
+        "healthContract": "Contrat réussi",
+        "healthWindow": "Dans la fenêtre",
+        "healthLastActive": "Dernière exécution",
+        "healthStaleWarn": "{{count}} montage(s) reste(nt) sur une version non stable",
+        "healthBlockedWarn": "{{count}} événement(s) de contrat bloqué(s)",
+        "healthContractSummary": "{{window}} évaluation(s) de contrat sur {{days}} jours : {{ok}}/{{events}} réussies",
+        "healthViolations": "Causes de blocage"
       }
     },
     "detail": {

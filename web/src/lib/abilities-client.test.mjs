@@ -5,6 +5,7 @@ import {
   getVersionedAbility,
   getVersionedAbilityChannelImpact,
   getVersionedAbilityDiff,
+  getVersionedAbilityHealth,
   getVersionedAbilityStats,
   listVersionedAbilities,
   listVersionedAbilityContractEvents,
@@ -260,6 +261,40 @@ test("registry client reads ability version diff and channel move impact preview
       "/api/abilities/legal-research/diff?from=1.0.0&to=2.0.0",
       "/api/abilities/legal-research/channels/stable/impact?version=2.0.0",
     ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("registry client reads ability health with optional window parameters", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url) === "/api/abilities/legal-research/health?windowDays=7&now=2026-12-29T00%3A00%3A00.000Z") {
+      return new Response(JSON.stringify({
+        ok: true,
+        health: {
+          schema: "ability-health/1", abilityId: "legal-research", generatedAt: "2026-12-29T00:00:00.000Z",
+          windowDays: 7, stableVersion: "1.0.0", latestVersion: "1.1.0", channels: { stable: "1.0.0" },
+          versions: [{ version: "1.0.0", digest: "a", publishedAt: "2026-12-29T00:00:00.000Z", lifecycle: "active", replacedBy: null, channels: ["stable"], mounts: { total: 1, resident: 1, spawn: 0 }, executions: { total: 0, window: 0, lastAt: null } }],
+          mounts: { total: 1, resident: 1, spawn: 0, stale: 0, byVersion: { "1.0.0": 1 } },
+          executions: { total: 0, window: 0, lastAt: null, byHarness: {}, byVersion: {} },
+          contract: { events: 0, window: 0, ok: 0, blocked: 0, violations: 0, byCode: {}, okRate: null, blockedRate: null, lastAt: null },
+          lastActivityAt: null,
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "not_found", message: "unexpected" }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const health = await getVersionedAbilityHealth("legal-research", { windowDays: 7, now: "2026-12-29T00:00:00.000Z" });
+    assert.equal(health.schema, "ability-health/1");
+    assert.equal(health.windowDays, 7);
+    assert.equal(health.mounts.total, 1);
+    assert.equal(health.contract.okRate, null);
+    assert.deepEqual(calls, ["/api/abilities/legal-research/health?windowDays=7&now=2026-12-29T00%3A00%3A00.000Z"]);
   } finally {
     globalThis.fetch = originalFetch;
   }

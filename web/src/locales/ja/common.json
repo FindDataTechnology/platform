@@ -8037,7 +8037,20 @@
         "impactNoConsumers": "この ability を利用するマウントはありません",
         "impactBlockedWarn": "解決に失敗するマウントがあります。先に修正してから切り替えてください",
         "impactAffectedMounts": "更新予定のマウント",
-        "impactBlockedMounts": "解決に失敗するマウント"
+        "impactBlockedMounts": "解決に失敗するマウント",
+        "healthTitle": "バージョン稼働ヘルス",
+        "healthHint": "直近 {{days}} 日のマウント・実行・契約の観測（読み取り専用）",
+        "healthLoading": "稼働ヘルスを集計中…",
+        "healthError": "稼働ヘルスの読み込みに失敗しました",
+        "healthMounts": "マウント",
+        "healthExecutions": "実行",
+        "healthContract": "契約合格",
+        "healthWindow": "ウィンドウ内",
+        "healthLastActive": "最終実行",
+        "healthStaleWarn": "{{count}} 件のマウントが非安定バージョンのままです",
+        "healthBlockedWarn": "{{count}} 件の契約イベントがブロックされました",
+        "healthContractSummary": "直近 {{days}} 日間の契約評価 {{window}} 件：{{ok}}/{{events}} 合格",
+        "healthViolations": "ブロック原因"
       }
     },
     "detail": {

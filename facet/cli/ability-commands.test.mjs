@@ -229,3 +229,23 @@ test("ability diff and impact subcommands emit structured JSON without mutating 
   assert.equal(r.code, 2);
   assert.equal(r.out.length, 0);
 });
+
+test("ability health subcommand emits structured JSON and rejects invalid window", async () => {
+  const { store } = setupStore();
+  store.publish({ manifest: manifest({ version: "1.0.0" }) });
+  store.resolve({ bindings: [{ id: "legal-research", range: "*" }], agentId: "agent-cli", mode: "resident" });
+  let r = await invoke(["health", "legal-research", "--window-days", "7", "--now", "2026-12-29T00:00:00.000Z"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].ok, true);
+  assert.equal(r.out[0].health.schema, "ability-health/1");
+  assert.equal(r.out[0].health.windowDays, 7);
+  assert.equal(r.out[0].health.mounts.total, 1);
+  assert.equal(r.out[0].health.mounts.stale, 0);
+
+  r = await invoke(["health", "legal-research", "--window-days", "0"], { store });
+  assert.equal(r.code, 1);
+  assert.equal(r.err[0].error.code, "ability_health_window_invalid");
+  r = await invoke(["health"], { store });
+  assert.equal(r.code, 2);
+  assert.equal(r.err[0].error.code, "usage");
+});

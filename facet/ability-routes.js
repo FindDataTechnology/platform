@@ -12,6 +12,7 @@
 // GET  /api/abilities/mounts?abilityId=&limit=      list recorded mounts / consumers
 // GET  /api/abilities/mounts/:id                    inspect a recorded mount
 // POST /api/abilities/mounts/:id/refresh            re-resolve at current catalog
+// GET  /api/abilities/:id/health?windowDays=&now=   per-version mounts/executions + contract health (read-only)
 // GET  /api/abilities/:id/diff?from=&to=            manifest diff between two versions
 // GET  /api/abilities/:id/channels/:channel/impact?version=  read-only mount impact preview for a channel move
 // PUT  /api/abilities/:id/channels/:channel         move channel pointer (promote/rollback, creator/platform)
@@ -266,6 +267,19 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         publishedAt: result.publishedAt,
         compatibility: result.compatibility ?? null,
       });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/:id/health", (req, res) => {
+    try {
+      const windowDaysRaw = typeof req.query.windowDays === "string" ? req.query.windowDays.trim() : "";
+      const windowDays = windowDaysRaw === "" ? 30 : Number(windowDaysRaw);
+      const now = typeof req.query.now === "string" && req.query.now.trim() ? req.query.now.trim() : undefined;
+      const health = store.getAbilityHealth({ abilityId: req.params.id, windowDays, ...(now ? { now } : {}) });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, health });
     } catch (err) {
       handleStoreError(res, err);
     }

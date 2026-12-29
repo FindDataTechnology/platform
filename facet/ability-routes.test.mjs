@@ -543,3 +543,41 @@ test("v3 read routes: version diff and channel move impact preview are public an
     await s.teardown();
   }
 });
+
+test("v4 read route: ability health is public, validates windowDays, and reports mounts", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities/resolve", {
+      bindings: [{ id: "legal-research", range: "*", channel: "stable" }],
+      agentId: "agent-health",
+      mode: "resident",
+    });
+    assert.equal(r.status, 200);
+
+    s.setUser(null);
+    r = await s.request("GET", "/api/abilities/legal-research/health?windowDays=7&now=2026-12-29T00:00:00.000Z");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.health.schema, "ability-health/1");
+    assert.equal(r.body.health.windowDays, 7);
+    assert.equal(r.body.health.mounts.total, 1);
+    assert.equal(r.body.health.mounts.resident, 1);
+    assert.equal(r.body.health.versions[0].mounts.total, 1);
+
+    r = await s.request("GET", "/api/abilities/legal-research/health");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.health.windowDays, 30);
+
+    r = await s.request("GET", "/api/abilities/legal-research/health?windowDays=0");
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_health_window_invalid");
+    r = await s.request("GET", "/api/abilities/missing/health");
+    assert.equal(r.status, 404);
+    assert.equal(r.body.error, "ability_not_found");
+  } finally {
+    await s.teardown();
+  }
+});

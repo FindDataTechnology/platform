@@ -13,6 +13,7 @@ import {
   getVersionedAbility,
   getVersionedAbilityChannelImpact,
   getVersionedAbilityDiff,
+  getVersionedAbilityHealth,
   listVersionedAbilities,
   listVersionedAbilityChannelEvents,
   listVersionedAbilityGrants,
@@ -28,6 +29,7 @@ import {
   type VersionedAbilityDetail,
   type VersionedAbilityDiff,
   type VersionedAbilityGrant,
+  type VersionedAbilityHealth,
   type VersionedAbilityLifecycleStatus,
   type VersionedAbilityMount,
   type VersionedAbilityMountRefreshResult,
@@ -94,7 +96,11 @@ export function AbilityCatalogView({
   const [impactData, setImpactData] = useState<{ impact: VersionedAbilityChannelImpact; diff: VersionedAbilityDiff | null } | null>(null);
   const [impactBusy, setImpactBusy] = useState(false);
   const [impactError, setImpactError] = useState<string | null>(null);
+  const [healthData, setHealthData] = useState<VersionedAbilityHealth | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const detailSeqRef = useRef(0);
+  const healthSeqRef = useRef(0);
   const auth = useAuthStore();
   const canManage = Boolean(
     auth.authenticated
@@ -164,6 +170,21 @@ export function AbilityCatalogView({
     }
   };
 
+  const loadAbilityHealth = (id: string) => {
+    const seq = ++healthSeqRef.current;
+    setHealthLoading(true);
+    setHealthError(null);
+    getVersionedAbilityHealth(id)
+      .then((next) => { if (seq === healthSeqRef.current) setHealthData(next); })
+      .catch((err) => {
+        if (seq === healthSeqRef.current) {
+          setHealthData(null);
+          setHealthError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => { if (seq === healthSeqRef.current) setHealthLoading(false); });
+  };
+
   const reloadRegistry = () => {
     listVersionedAbilities()
       .then((abilities) => { setRegistry(abilities); setRegistryError(false); })
@@ -180,6 +201,7 @@ export function AbilityCatalogView({
   const toggleAbility = (id: string) => {
     if (expandedId === id) {
       detailSeqRef.current += 1;
+      healthSeqRef.current += 1;
       setExpandedId(null);
       setDetail(null);
       setDetailError(false);
@@ -211,6 +233,9 @@ export function AbilityCatalogView({
       setImpactData(null);
       setImpactError(null);
       setImpactBusy(false);
+      setHealthData(null);
+      setHealthLoading(false);
+      setHealthError(null);
       return;
     }
     setExpandedId(id);
@@ -246,7 +271,11 @@ export function AbilityCatalogView({
     setImpactData(null);
     setImpactError(null);
     setImpactBusy(false);
+    setHealthData(null);
+    setHealthLoading(false);
+    setHealthError(null);
     void loadAbilityDetail(id);
+    loadAbilityHealth(id);
     listVersionedAbilityGrants()
       .then((rows) => { setGrants(rows); setGrantsError(false); })
       .catch(() => setGrantsError(true));
@@ -273,6 +302,7 @@ export function AbilityCatalogView({
       setImpactError(null);
       reloadRegistry();
       reloadChannelEvents(abilityId);
+      loadAbilityHealth(abilityId);
     } catch (err) {
       setChannelActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -296,6 +326,7 @@ export function AbilityCatalogView({
       setImpactError(null);
       reloadRegistry();
       reloadChannelEvents(abilityId);
+      loadAbilityHealth(abilityId);
     } catch (err) {
       setChannelActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -329,6 +360,7 @@ export function AbilityCatalogView({
       if (!dryRun) {
         const rows = await listVersionedAbilityMounts(abilityId);
         setMounts(rows);
+        loadAbilityHealth(abilityId);
       }
     } catch (err) {
       setMountRefreshError(err instanceof Error ? err.message : String(err));
@@ -378,6 +410,7 @@ export function AbilityCatalogView({
       setLifecycleReplacedByDraft("");
       setLifecycleReason("");
       reloadRegistry();
+      loadAbilityHealth(abilityId);
       listVersionedAbilityRelations(abilityId)
         .then((rows) => setRelations(rows))
         .catch(() => setRelationsError(true));
@@ -772,6 +805,108 @@ export function AbilityCatalogView({
                                   </div>
                                 ) : null}
                               </div>
+                            ) : null}
+                          </div>
+
+                          <div className="space-y-2 rounded-md border border-border bg-background p-2.5 text-xs" data-testid={`versioned-ability-health-${ability.id}`}>
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="font-medium text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.healthTitle")}
+                              </span>
+                              {healthData ? (
+                                <span className="text-[0.68rem] text-muted-foreground">
+                                  {t("domainsPage.abilityCatalog.versioned.healthHint", { days: healthData.windowDays })}
+                                </span>
+                              ) : null}
+                              {healthLoading ? (
+                                <span className="text-[0.68rem] text-muted-foreground">
+                                  {t("domainsPage.abilityCatalog.versioned.healthLoading")}
+                                </span>
+                              ) : null}
+                            </div>
+                            {healthError ? (
+                              <p className="text-xs text-destructive" data-testid="versioned-ability-health-error">
+                                {t("domainsPage.abilityCatalog.versioned.healthError")}: {healthError}
+                              </p>
+                            ) : healthData ? (
+                              <>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem]" data-testid={`versioned-ability-health-summary-${ability.id}`}>
+                                  <span className="rounded bg-muted px-1.5 py-0.5">
+                                    {t("domainsPage.abilityCatalog.versioned.healthMounts")}: {healthData.mounts.total}
+                                  </span>
+                                  <span className="rounded bg-muted px-1.5 py-0.5">
+                                    {t("domainsPage.abilityCatalog.versioned.healthExecutions")}: {healthData.executions.total}
+                                  </span>
+                                  <span className="rounded bg-muted px-1.5 py-0.5">
+                                    {t("domainsPage.abilityCatalog.versioned.healthContract")}:{" "}
+                                    {healthData.contract.events > 0
+                                      ? `${healthData.contract.ok}/${healthData.contract.events} (${Math.round((healthData.contract.okRate ?? 0) * 1000) / 10}%)`
+                                      : "—"}
+                                  </span>
+                                </div>
+                                {healthData.mounts.stale > 0 || healthData.contract.blocked > 0 ? (
+                                  <p
+                                    className="text-[0.72rem] text-amber-700 dark:text-amber-400"
+                                    data-testid={`versioned-ability-health-warnings-${ability.id}`}
+                                  >
+                                    {[
+                                      healthData.mounts.stale > 0
+                                        ? t("domainsPage.abilityCatalog.versioned.healthStaleWarn", { count: healthData.mounts.stale })
+                                        : "",
+                                      healthData.contract.blocked > 0
+                                        ? t("domainsPage.abilityCatalog.versioned.healthBlockedWarn", { count: healthData.contract.blocked })
+                                        : "",
+                                    ].filter(Boolean).join(" · ")}
+                                  </p>
+                                ) : null}
+                                <ul className="space-y-1">
+                                  {healthData.versions.map((entry) => (
+                                    <li
+                                      key={entry.version}
+                                      className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[0.72rem]"
+                                      data-testid={`versioned-ability-health-version-${ability.id}`}
+                                      data-version={entry.version}
+                                    >
+                                      <code className="font-mono text-foreground">v{entry.version}</code>
+                                      {entry.lifecycle && entry.lifecycle !== "active" ? (
+                                        <span className="rounded border border-destructive/40 px-1.5 py-0.5 text-[0.65rem] text-destructive">
+                                          {lifecycleLabel(entry.lifecycle)}
+                                        </span>
+                                      ) : null}
+                                      {(entry.channels ?? []).map((channel) => (
+                                        <span key={channel} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.65rem] text-muted-foreground">
+                                          {channel}
+                                        </span>
+                                      ))}
+                                      <span className="text-muted-foreground">
+                                        {t("domainsPage.abilityCatalog.versioned.healthMounts")} {entry.mounts.total}
+                                        {" ("}{t("domainsPage.abilityCatalog.versioned.mountResident")} {entry.mounts.resident}
+                                        {" / "}{t("domainsPage.abilityCatalog.versioned.mountSpawn")} {entry.mounts.spawn}{")"}
+                                      </span>
+                                      <span className="text-muted-foreground">
+                                        {t("domainsPage.abilityCatalog.versioned.healthExecutions")} {entry.executions.total}
+                                        {" · "}{t("domainsPage.abilityCatalog.versioned.healthWindow")} {entry.executions.window}
+                                      </span>
+                                      <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">
+                                        {t("domainsPage.abilityCatalog.versioned.healthLastActive")} {formatDate(entry.executions.lastAt)}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                                {healthData.contract.events > 0 ? (
+                                  <div className="text-[0.68rem] text-muted-foreground" data-testid={`versioned-ability-health-contract-${ability.id}`}>
+                                    {t("domainsPage.abilityCatalog.versioned.healthContractSummary", {
+                                      ok: healthData.contract.ok,
+                                      events: healthData.contract.events,
+                                      days: healthData.windowDays,
+                                      window: healthData.contract.window,
+                                    })}
+                                    {Object.keys(healthData.contract.byCode ?? {}).length > 0
+                                      ? ` · ${t("domainsPage.abilityCatalog.versioned.healthViolations")}: ${Object.entries(healthData.contract.byCode).map(([code, count]) => `${code}×${count}`).join(" · ")}`
+                                      : ""}
+                                  </div>
+                                ) : null}
+                              </>
                             ) : null}
                           </div>
 

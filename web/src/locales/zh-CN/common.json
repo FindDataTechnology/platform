@@ -8037,7 +8037,20 @@
         "impactNoConsumers": "没有挂载消费该能力",
         "impactBlockedWarn": "存在会解析失败的挂载，建议先处理后再切换",
         "impactAffectedMounts": "将刷新的挂载",
-        "impactBlockedMounts": "会解析失败的挂载"
+        "impactBlockedMounts": "会解析失败的挂载",
+        "healthTitle": "版本运行健康",
+        "healthHint": "近 {{days}} 天的挂载、执行与契约观测（只读）",
+        "healthLoading": "正在统计运行健康…",
+        "healthError": "加载运行健康失败",
+        "healthMounts": "挂载",
+        "healthExecutions": "执行",
+        "healthContract": "契约通过",
+        "healthWindow": "窗口内",
+        "healthLastActive": "最近执行",
+        "healthStaleWarn": "{{count}} 个挂载仍停留在非稳定版本",
+        "healthBlockedWarn": "{{count}} 次契约事件被阻断",
+        "healthContractSummary": "近 {{days}} 天内 {{window}} 次契约评估：{{ok}}/{{events}} 通过",
+        "healthViolations": "阻断原因"
       }
     },
     "detail": {

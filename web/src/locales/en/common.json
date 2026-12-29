@@ -8037,7 +8037,20 @@
         "impactNoConsumers": "No mounts consume this ability",
         "impactBlockedWarn": "Some mounts would fail to resolve; fix them before moving the channel",
         "impactAffectedMounts": "Mounts that will refresh",
-        "impactBlockedMounts": "Mounts that will fail to resolve"
+        "impactBlockedMounts": "Mounts that will fail to resolve",
+        "healthTitle": "Version runtime health",
+        "healthHint": "Read-only mounts, executions and contract observations over the last {{days}} days",
+        "healthLoading": "Computing runtime health…",
+        "healthError": "Failed to load runtime health",
+        "healthMounts": "Mounts",
+        "healthExecutions": "Executions",
+        "healthContract": "Contract pass",
+        "healthWindow": "In window",
+        "healthLastActive": "Last execution",
+        "healthStaleWarn": "{{count}} mount(s) remain on a non-stable version",
+        "healthBlockedWarn": "{{count}} contract event(s) blocked",
+        "healthContractSummary": "{{window}} contract check(s) in the last {{days}} days: {{ok}}/{{events}} passed",
+        "healthViolations": "Blocking causes"
       }
     },
     "detail": {

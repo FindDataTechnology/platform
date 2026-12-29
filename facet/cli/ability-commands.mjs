@@ -27,6 +27,9 @@
 //       Move a named channel pointer (e.g. promote canary to stable, or roll
 //       back stable) without republishing.
 //
+//   facet ability health <abilityId> [--window-days 30] [--now <iso>]
+//       Read-only per-version mounts/executions + contract health report.
+//
 //   facet ability diff <abilityId> --from <v> --to <v>
 //       Compare two immutable manifests (contract/skills/mcp/permissions).
 //
@@ -57,7 +60,7 @@ import { createAbilityStore } from "../../lib/ability-store.js";
 import { validateAbilityManifest, ABILITY_SCHEMA } from "../../packages/facet-kernel/src/ability.js";
 
 export const ABILITY_USAGE = [
-  "usage: facet ability <validate|publish|list|show|diff|impact|channel|lifecycle|mount> [options]",
+  "usage: facet ability <validate|publish|list|show|health|diff|impact|channel|lifecycle|mount> [options]",
   "",
   "  validate --file <manifest.json|->",
   "      校验 ability/1 manifest（不读写能力库）；valid 退出 0，invalid 退出 1。",
@@ -67,6 +70,8 @@ export const ABILITY_USAGE = [
   "      列出本地能力库中的 ability（id / latest / stable / channels）。",
   "  show <abilityId> [--version <version>]",
   "      查看单个 ability（默认 stable/latest），含 manifest 与全部已发布版本。",
+  "  health <abilityId> [--window-days <n>] [--now <iso>]",
+  "      只读报告各版本挂载/执行/契约健康度与当前通道指针（默认 30 天窗口）。",
   "  diff <abilityId> --from <v> --to <v>",
   "      对比两个不可变版本的 manifest（契约/技能/MCP/权限/元数据）并输出升级提示。",
   "  impact <abilityId> --version <v> [--channel <name>]",
@@ -182,7 +187,7 @@ export async function abilityMain(argv = [], deps = {}) {
     log(ABILITY_USAGE);
     return flags.help ? 0 : 2;
   }
-  const allowed = new Set(["validate", "publish", "list", "show", "diff", "impact", "channel", "lifecycle", "mount"]);
+  const allowed = new Set(["validate", "publish", "list", "show", "health", "diff", "impact", "channel", "lifecycle", "mount"]);
   if (!allowed.has(sub)) {
     logError(JSON.stringify(errorPayload(Object.assign(new Error(`unknown ability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND" }))));
     return 2;
@@ -260,6 +265,15 @@ export async function abilityMain(argv = [], deps = {}) {
         return 1;
       }
       log(JSON.stringify({ ok: true, ability }));
+      return 0;
+    }
+    if (sub === "health") {
+      const id = String(positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const windowDays = flags["window-days"] != null ? Number(flags["window-days"]) : 30;
+      const now = flags.now ? String(flags.now) : undefined;
+      const health = store.getAbilityHealth({ abilityId: id, windowDays, ...(now ? { now } : {}) });
+      log(JSON.stringify({ ok: true, health }));
       return 0;
     }
     if (sub === "diff") {

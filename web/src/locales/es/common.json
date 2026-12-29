@@ -8037,7 +8037,20 @@
         "impactNoConsumers": "Ningún montaje consume esta habilidad",
         "impactBlockedWarn": "Algunos montajes fallarían al resolver; corrígelos antes de cambiar el canal",
         "impactAffectedMounts": "Montajes que se actualizarán",
-        "impactBlockedMounts": "Montajes que fallarán al resolver"
+        "impactBlockedMounts": "Montajes que fallarán al resolver",
+        "healthTitle": "Salud de ejecución de versiones",
+        "healthHint": "Observaciones de solo lectura de montajes, ejecuciones y contratos durante los últimos {{days}} días",
+        "healthLoading": "Calculando salud de ejecución…",
+        "healthError": "Error al cargar la salud de ejecución",
+        "healthMounts": "Montajes",
+        "healthExecutions": "Ejecuciones",
+        "healthContract": "Contrato aprobado",
+        "healthWindow": "En la ventana",
+        "healthLastActive": "Última ejecución",
+        "healthStaleWarn": "{{count}} montaje(s) siguen en una versión no estable",
+        "healthBlockedWarn": "{{count}} evento(s) de contrato bloqueado(s)",
+        "healthContractSummary": "{{window}} evaluaciones de contrato en los últimos {{days}} días: {{ok}}/{{events}} aprobadas",
+        "healthViolations": "Causas de bloqueo"
       }
     },
     "detail": {
