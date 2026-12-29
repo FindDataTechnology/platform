@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 67
+version: 68
 updated: 2026-12-29
 
 vision: >-
@@ -299,6 +299,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-operator, r-agent]
     domains: [yizuo-platform, erp]
+    links:
+      changes:
+        - agent-rbac-conditions-mcp-evidence
     acceptance:
       - id: A1
         given: 一条带条件的 allow 策略（如 args.amount <= 1000）
@@ -1163,3 +1166,6 @@ history:
   - version: 67
     date: 2026-12-29
     note: "补齐 us-rbac-erp-verticals-enforce 故事证据载体（收口验收，sprint-1798513213040/pkt-031）：基线 7344570372 已含农业/餐饮/酒店三垂直面 enforce 实现（rbac/services/agriculture.json 18 动作 / restaurant.json 24 动作 / hotel.json 5 动作，均 mode/rollout.stage=enforce、identity.require=true、guard.unmatched=deny，shared upstream fd-erp-vertical-api）与前序 pkt-013（sprint-20261228-122956）落地的验收脚本/契约测试（scripts/rbac-erp-verticals-acceptance.mjs 22 项检查、test/rbac-erp-verticals-enforce.test.mjs 4 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-erp-verticals-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1/A2 到 node --test test/rbac-erp-verticals-enforce.test.mjs、A3 到同命令 + rbac-onboarding check --service agriculture/restaurant/hotel，spec 增量同步 openspec/specs/rbac-erp-verticals/spec.md；复跑实测 node scripts/rbac-erp-verticals-acceptance.mjs → ERP_VERTICALS_ACCEPTANCE 22/22 passed（真起 fd-erp-vertical-api 8150 + Facet 3184 + rbac-proxy fleet 3219/3220/3221，shadow 117 条核心策略落库 agriculture 46/restaurant 59/hotel 12、viewer 读 200 allow、viewer 未授权写转发上游 verdict=deny mode=shadow 且落库、operator 写 200 allow 落库、三服务各自 business-api:<service> 审计通道；enforce 授权读 200 allow、viewer 未授权写 403 RBAC_DENIED 且业务数据不变、operator 写 200 落库、逐服务撤销 403/恢复 200 allow、无凭证 401；onboarding 三服务 check actions=18/24/5 errors=0 warnings=0 scan 全满，全量 check services=22 actions=2266 errors=0 warnings=2 且 enforce 含 erp/agriculture/restaurant/hotel），契约测试 4/4，docs/rbac-service-onboarding.md 6.3 同步 2026-12-29 复跑与故事证据载体；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 68
+    date: 2026-12-29
+    note: "补齐 us-rbac-conditions-mcp 故事证据载体（收口验收，sprint-20261229-134919/pkt-007）：基线 6d2433108d 已含条件策略与 MCP 执行面统一强制实现（lib/rbac-conditions.js、lib/rbac-decision.js、lib/rbac-mcp-adapter.js、server/mcp-satellite-host.js、lib/team-rbac.js、server/routes/fleets.js、lib/rbac-runner-bridge.js、agent-runner/fleet-bridge.js）与真 PostgreSQL/真 MCP 卫星 host 探针 scripts/test-rbac-conditions-mcp.mjs（A1–A4 4/4 PASS），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-conditions-mcp-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），补齐自包含验收测试（test/rbac-conditions.test.mjs 的 facet HTTP 条件策略 400/200/403/撤销即拒用例、test/team-rbac-routes.test.mjs 的模板 conditions 交集+团队 authorize args/context+撤销即拒用例、test/rbac-runner-bridge.test.mjs 的 RUNNER_FLEET_RBAC=0 回滚开关断言、scripts/test-mcp-satellite-host-rbac.mjs 全部 channel=mcp 断言），acceptance.yaml 以 command-succeeds 将 A1–A4 绑定到 node --test 自包含判据命令，spec 增量同步 openspec/specs/agent-rbac-conditions-mcp/spec.md；复跑实测 node --test test/rbac-conditions.test.mjs 10/10、五文件组合 21/21 pass，真 PG 探针 RBAC_CONDITIONS_MCP pass (4/4)；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"

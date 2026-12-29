@@ -161,3 +161,103 @@ test("routes: from-template compiles RBAC; authorize allow -> revoke -> deny wit
     server.close();
   }
 });
+test("routes: template conditions compile into member rbac; authorize uses args/context; revoke takes effect next call", async () => {
+  const manifest = {
+    agents: [{ id: "tpl-cond", name: "Conditional Publisher" }],
+    mcpServers: [{ registryName: "erp", allowTools: ["erp.post_event"] }],
+    fleet: {
+      name: "条件 RBAC 路由队",
+      members: [
+        {
+          ref: "publisher",
+          title: "Publisher",
+          target: { kind: "pack-preset", packId: "pack_rbac_cond_route", presetId: "tpl-cond" },
+          rbac: [
+            { action: "call", resource: "tool:erp.post_event", conditions: { field: "args.amount", op: "lte", value: 1000 } },
+            { action: "update", resource: "api:packs/publish" },
+          ],
+        },
+      ],
+      rbac: {
+        userPreferences: [
+          { action: "call", resource: "tool:erp.*", conditions: { field: "args.amount", op: "lte", value: 1500 } },
+          { action: "update", resource: "api:packs/*" },
+        ],
+        teamGrants: [
+          { action: "call", resource: "tool:erp.post_event", conditions: { field: "env.tenant", op: "eq", value: "acme" } },
+          { action: "update", resource: "api:packs/publish" },
+        ],
+      },
+    },
+  };
+  dbModule.upsertInstalledPack({
+    packId: "pack_rbac_cond_route",
+    name: manifest.fleet.name,
+    version: "1.0.0",
+    manifest,
+    report: { agents: [{ id: "tpl-cond", status: "installed" }], skills: [] },
+  });
+
+  const app = express();
+  app.use(express.json());
+  createFleetRoutes(app, { authEnabled: false, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, p, body) =>
+    fetch(`${base}${p}`, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+
+  try {
+    const created = await call("POST", "/api/fleets/from-template", { packId: "pack_rbac_cond_route" });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.ok, true);
+    const fleetId = created.body.fleet.id;
+    const member = fleetDb.listMembers(fleetId)[0];
+    const toolPerm = member?.rbac?.permissions?.find((p) => p.action === "call" && p.resource === "tool:erp.post_event");
+    assert.ok(toolPerm, `成员 rbac 缺工具权限：${JSON.stringify(member?.rbac?.permissions)}`);
+    const condJson = JSON.stringify(toolPerm.conditions ?? null);
+    assert.ok(condJson.includes("args.amount") && condJson.includes("env.tenant"), `交集后条件丢失：${condJson}`);
+
+    const authUrl = `/api/fleets/${fleetId}/members/${member.id}/rbac/authorize`;
+    const authBody = (extra = {}) => ({ action: "call", resource: "tool:erp.post_event", ...extra });
+    const allow = await call("POST", authUrl, authBody({ args: { amount: 500 }, context: { env: { tenant: "acme" } } }));
+    assert.equal(allow.status, 200, `满足条件应 200，实得 ${allow.status} ${JSON.stringify(allow.body)}`);
+    assert.equal(allow.body.allowed, true);
+    assert.equal(allow.body.verdict, "allow");
+
+    const over = await call("POST", authUrl, authBody({ args: { amount: 5000 }, context: { env: { tenant: "acme" } } }));
+    assert.equal(over.status, 403);
+    assert.equal(over.body.error, "RBAC_DENIED");
+    assert.equal(over.body.verdict, "default-deny");
+
+    const wrongTenant = await call("POST", authUrl, authBody({ args: { amount: 500 }, context: { env: { tenant: "other" } } }));
+    assert.equal(wrongTenant.status, 403);
+    assert.equal(wrongTenant.body.verdict, "default-deny");
+
+    const noContext = await call("POST", authUrl, authBody());
+    assert.equal(noContext.status, 403);
+    assert.equal(noContext.body.verdict, "default-deny");
+
+    const revoke = await call("DELETE", `/api/fleets/${fleetId}/members/${member.id}/rbac`, {
+      action: "call",
+      resource: "tool:erp.post_event",
+    });
+    assert.equal(revoke.status, 200);
+    assert.ok(revoke.body.removed >= 1);
+
+    const afterRevoke = await call("POST", authUrl, authBody({ args: { amount: 500 }, context: { env: { tenant: "acme" } } }));
+    assert.equal(afterRevoke.status, 403, "撤销后下一请求即拒");
+    assert.equal(afterRevoke.body.verdict, "default-deny");
+
+    const decisions = await call("GET", `/api/fleets/${fleetId}/members/${member.id}/rbac/decisions?limit=50`);
+    assert.equal(decisions.status, 200);
+    assert.ok(decisions.body.decisions.some((d) => d.verdict === "allow"));
+    assert.ok(decisions.body.decisions.some((d) => d.verdict === "default-deny"));
+  } finally {
+    server.close();
+  }
+});

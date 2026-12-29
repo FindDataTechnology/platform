@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { authorizeRunnerToolCall } from "../lib/rbac-runner-bridge.js";
 import { createRunnerFleetRbacAdapter } from "../agent-runner/fleet-bridge.js";
+import { loadConfig } from "../agent-runner/config.js";
 
 const fleet = { id: "fleet_1", ownerEmail: "owner@test" };
 const member = {
@@ -184,4 +185,13 @@ test("Runner adapter：无身份 call 直接 fail-closed；远端裁决带 beare
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+test("RUNNER_FLEET_RBAC=0 可回滚：默认开，显式 0 关闭 RBAC 适配器注入", () => {
+  const baseEnv = {
+    AGENT_RUNNER_FLEET_BRIDGE_URL: "http://127.0.0.1:1",
+    AGENT_RUNNER_FLEET_BRIDGE_TOKEN: "runner-tok",
+  };
+  assert.equal(loadConfig(baseEnv).fleetBridgeRbac, true, "默认应注入远端 RBAC adapter");
+  assert.equal(loadConfig({ ...baseEnv, RUNNER_FLEET_RBAC: "0" }).fleetBridgeRbac, false, "=0 应回滚");
 });

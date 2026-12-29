@@ -126,6 +126,7 @@ test("MCP 工具调用按统一裁决点强制：list 投影工具面、call 校
     assert.ok(audit.length >= 4, `应产生决策记录，实际 ${audit.length}`);
     assert.ok(audit.some((r) => r.decision === true && r.policyId === "alpha-read"));
     assert.ok(audit.some((r) => r.decision === false && r.channel === "mcp"));
+    assert.ok(audit.every((r) => r.channel === "mcp"), "每次判定都应落 channel=mcp 决策记录");
 
     const health = await (await fetch(`http://127.0.0.1:${host.port}/healthz`)).json();
     assert.equal(health.rbac.enabled, true);
