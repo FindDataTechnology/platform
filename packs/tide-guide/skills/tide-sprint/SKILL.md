@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.54.0"
+  version: "1.55.0"
 ---
 # 快捷开发模式（tide-sprint）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
@@ -22,7 +22,7 @@ facet mode recommend --goal "做领域建模和限界上下文" --strategy relia
 facet mode use <id|auto|none> --repo .              # 旧单 Sprint 泵 active 回退模式，下一拍生效（auto=按实验/推荐）
 facet workstream create --id tdd-alpha --mode tdd --repo . --blueprint alpha --max-slots 2   # 固定 mode 快照；TDD 每 Run 1 项、最多 2 个 Run（无 Sprint）
 facet workstream create --id sprint-beta --mode fast-sprint --repo . --blueprint beta --max-items 18   # batch 策略的 Run 才叫 Sprint
-facet workstream pause|resume|remove|recover|retry --id tdd-alpha [--run <id>] [--packets a,b] [--dry-run]   # 生命周期；recover/retry 重排失败/受阻包（写恢复审计），supervisor 自动续跑
+facet workstream pause|resume|remove|recover|retry --id tdd-alpha [--run <id>] [--packets a,b] [--dry-run]   # 生命周期；recover/retry 重排失败/受阻包（集成失败切 fresh -rN 分支，串行阶段未完原地续跑，写恢复审计），supervisor 自动续跑
 curl -s http://127.0.0.1:3155/api/tide/workstreams   # workstreams + globalSlots(active/18) + landLocks
 curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/create -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","mode":"tdd","blueprint":"alpha","maxSlots":2}'   # 本地同源写面
 curl -s 'http://127.0.0.1:3155/api/tide/modes?repo=.' # 模式目录/active/能力缺失/readiness 就绪度+explain 阶段契约；推荐见 /api/tide/modes/recommend?goal=..&strategy=balanced&repo=.

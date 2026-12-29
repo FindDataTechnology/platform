@@ -530,6 +530,96 @@ test("workstream run recovery requeues failed/blocked packets, is dry-run safe, 
   assert.equal(findRecoverableWorkstreamRun("tdd-recover", { env }), null);
 });
 
+test("workstream recovery mirrors runner requeue rules for serial stage-incomplete and integration failures", () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-requeue-kind", mode: "tdd", repo, blueprint: "alpha", maxSlots: 1 }, { env, dispatchDir });
+  const created = tickWorkstreamById("tdd-requeue-kind", { env }).created[0];
+  const runId = created.runId ?? created.sprintId ?? created.id;
+
+  // Serial stage-incomplete verify_failed keeps its worktree/session so the stage loop resumes in place.
+  const staged = readSprintRecord(runId, { dir: sprintDir });
+  Object.assign(staged.packets[0], {
+    status: "verify_failed",
+    stageIndex: 1,
+    branch: `sprint/${runId}/pkt-001`,
+    worktree: path.join(sprintDir, runId, "workbenches", "pkt-001"),
+    commitSha: "staged-sha",
+    sessionId: "staged-session",
+    lastError: "stage gate failed",
+  });
+  staged.status = "verify_failed";
+  saveSprintRecord(staged, { dir: sprintDir });
+  const stagedResult = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(stagedResult.recovered[0].retryKind, "staged-incomplete");
+  assert.equal(stagedResult.recovered[0].newBranch, undefined);
+  const afterStaged = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(afterStaged.packets[0].status, "queued");
+  assert.equal(afterStaged.packets[0].branch, `sprint/${runId}/pkt-001`);
+  assert.equal(afterStaged.packets[0].worktree, path.join(sprintDir, runId, "workbenches", "pkt-001"));
+  assert.equal(afterStaged.packets[0].commitSha, "staged-sha");
+  assert.equal(afterStaged.packets[0].sessionId, "staged-session");
+  assert.equal(afterStaged.packets[0].manualRetries, 1);
+  assert.equal(afterStaged.packets[0].retryHistory[0].status, "verify_failed");
+  assert.equal(afterStaged.packets[0].recoveryLog[0].retryKind, "staged-incomplete");
+
+  // Integration-attention verify_failed (all serial stages done) gets a fresh branch/worktree `-rN`.
+  const fresh = readSprintRecord(runId, { dir: sprintDir });
+  Object.assign(fresh.packets[0], {
+    status: "verify_failed",
+    stageIndex: 5,
+    baseBranch: `sprint/${runId}/pkt-001`,
+    branch: `sprint/${runId}/pkt-001-r1`,
+    worktree: path.join(sprintDir, runId, "workbenches", "pkt-001-r1"),
+    commitSha: "integrated-sha",
+    changedFiles: ["src/a.js"],
+    sessionId: "session-2",
+    resultMarker: "DONE",
+    summary: "old summary",
+    integratedAt: 123,
+    landedAt: 456,
+    conflictRetries: 2,
+    lastError: "verify command failed",
+  });
+  saveSprintRecord(fresh, { dir: sprintDir });
+  const freshResult = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(freshResult.recovered[0].retryKind, "fresh-branch");
+  assert.equal(freshResult.recovered[0].newBranch, `sprint/${runId}/pkt-001-r2`);
+  assert.equal(freshResult.recovered[0].newWorktree, path.join(sprintDir, runId, "workbenches", "pkt-001-r2"));
+  const afterFresh = readSprintRecord(runId, { dir: sprintDir });
+  const p = afterFresh.packets[0];
+  assert.equal(p.status, "queued");
+  assert.equal(p.branch, `sprint/${runId}/pkt-001-r2`);
+  assert.equal(p.baseBranch, `sprint/${runId}/pkt-001`);
+  assert.equal(p.worktree, path.join(sprintDir, runId, "workbenches", "pkt-001-r2"));
+  assert.equal(p.manualRetries, 2);
+  assert.equal(p.commitSha, null);
+  assert.equal(p.changedFiles, null);
+  assert.equal(p.sessionId, null);
+  assert.equal(p.resultMarker, null);
+  assert.equal(p.summary, null);
+  assert.equal(p.integratedAt, null);
+  assert.equal(p.landedAt, null);
+  assert.equal(p.landedSha, null);
+  assert.equal(p.conflictRetries, 0);
+  assert.equal(p.retryHistory.at(-1).branch, `sprint/${runId}/pkt-001-r1`);
+  assert.equal(p.retryHistory.at(-1).commitSha, "integrated-sha");
+  assert.equal(p.retryHistory.at(-1).error, "verify command failed");
+  assert.equal(p.recoveryLog.at(-1).retryKind, "fresh-branch");
+  assert.equal(p.recoveryLog.at(-1).newBranch, `sprint/${runId}/pkt-001-r2`);
+  assert.equal(p.recoveryLog.at(-1).abandonedWorktree, path.join(sprintDir, runId, "workbenches", "pkt-001-r1"));
+
+  // merge_conflict at integration also gets a fresh branch even without serial stages.
+  const conflict = readSprintRecord(runId, { dir: sprintDir });
+  conflict.packets[0].status = "merge_conflict";
+  conflict.packets[0].stageIndex = 5;
+  conflict.packets[0].lastError = "merge conflict";
+  saveSprintRecord(conflict, { dir: sprintDir });
+  const conflictResult = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(conflictResult.recovered[0].retryKind, "fresh-branch");
+  assert.equal(conflictResult.recovered[0].newBranch, `sprint/${runId}/pkt-001-r3`);
+});
+
 test("workstream HTTP API lists, creates, pauses, resumes and removes only same-origin", async () => {
   const repo = makeRepo();
   const { dispatchDir, sprintDir } = workspaceEnv();

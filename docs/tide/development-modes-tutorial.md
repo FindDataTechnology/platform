@@ -78,7 +78,7 @@ node facet/cli/facet.js workstream retry --id tdd-alpha --note "修复环境后�
 node facet/cli/facet.js workstream remove --id tdd-alpha
 ```
 
-> Run 恢复：`workstream recover|retry`（HTTP `POST /api/tide/workstreams/action {"id","action":"recover","run?","packets?","note?"}`）只重新排队 `failed`/`verify_failed`/`merge_conflict`/`blocked`/`needs_attention`/`interrupted` 包，保留阶段进度、文档对象与门禁证据；存在 `running` 包时 fail-closed（`WORKSTREAM_RUN_ACTIVE`）。每次恢复写入 `packet.recoveryLog` 与 `record.recoveryLog`（操作者/说明/原状态/原错误），并把 Run 置回 `planned`，活跃 Workstream 的 supervisor 下一拍会按 `queued` 自动重新拉起该 Run；看板最近 Run 行显示可恢复包数并提供「重试 N 项」按钮。
+> Run 恢复：`workstream recover|retry`（HTTP `POST /api/tide/workstreams/action {"id","action":"recover","run?","packets?","note?"}`）只重新排队 `failed`/`verify_failed`/`merge_conflict`/`blocked`/`needs_attention`/`interrupted` 包，保留阶段进度、文档对象与门禁证据；存在 `running` 包时 fail-closed（`WORKSTREAM_RUN_ACTIVE`）。重排规则与 runner 的 `--force` 对齐并返回 `recovered[].retryKind`：集成阶段 `verify_failed`/`merge_conflict`（非串行阶段未完成）走 `fresh-branch`，基于固定 `baseBranch` 生成新分支与 worktree `-rN`（多次重试保持 `-r1/-r2`，不嵌套 `-r1-r2`），清空旧 commit/session/结果标记与集成/落地字段并记录 `retryHistory`；串行阶段未完成的 `verify_failed` 走 `staged-incomplete`，保持原 worktree/session 原地续跑；其余走 `resume`。每次恢复写入 `packet.recoveryLog` 与 `record.recoveryLog`（操作者/说明/原状态/原错误/重排类型/新分支），并把 Run 置回 `planned`，活跃 Workstream 的 supervisor 下一拍会按 `queued` 自动重新拉起该 Run；看板最近 Run 行显示可恢复包数并提供「重试 N 项」按钮。
 
 > 阶段素材：8 个内置模式都带有执行手册素材；除 `fast-sprint` 的两份通用材料外，其余 7 个模式的手册按 `stages` 精确绑定阶段，阶段提示词只注入匹配的素材（如 TDD `red/green/refactor` 注入红绿重构手册、`verify/land` 注入验证交付手册；BDD `specify` 注入场景手册、其余阶段注入实现验证手册）。素材内容与 `sha256` 随模式快照冻结，可在看板模式卡片与 `/api/tide/modes` 查看。
 >

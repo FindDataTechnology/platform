@@ -2105,7 +2105,7 @@ function requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleClea
 function requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup = null }) {
   if (!INTEGRATION_ATTENTION_STATUSES.has(packet.status)) return false;
   const oldWorktree = packet.worktree;
-  const baseBranch = packet.branch || packet.baseBranch || `sprint/${sprint.sprintId}/${packet.id}`;
+  const baseBranch = packet.baseBranch || packet.branch || `sprint/${sprint.sprintId}/${packet.id}`;
   const next = Number(packet.manualRetries ?? 0) + 1;
   packet.retryHistory = [
     ...(packet.retryHistory ?? []),
