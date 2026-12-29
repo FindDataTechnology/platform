@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { SERVICES, upstreamDefs } from "../scripts/rbac-local-stack.mjs";
+import { SERVICES, STACK_TEAM, policyPostBody, upstreamDefs } from "../scripts/rbac-local-stack.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -109,4 +109,27 @@ test("Coding 工作区 acp-chat 清单已切 enforce 并纳入本地栈角色隔
   ]) {
     assert.ok(script.includes(`await check("${name}"`), `verifyAcpChatRoles 缺少检查：${name}`);
   }
+});
+
+test("全部外部服务清单均已 enforce 且强制可信身份（us-rbac-zhesi-enforce：外部覆盖无 shadow 缺口）", () => {
+  const manifests = fs.readdirSync(path.join(ROOT, "rbac/services")).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services", f), "utf8")));
+  const external = manifests.filter((m) => m.kind === "external");
+  assert.ok(external.length >= 19, `外部服务清单应至少 19 份，实际 ${external.length}`);
+  for (const m of external) {
+    assert.equal(m.mode, "enforce", `${m.service} 仍为 ${m.mode}，外部服务不允许 shadow 缺口`);
+    assert.equal(m.rollout?.stage, "enforce", `${m.service} rollout.stage 未同步 enforce`);
+    assert.equal(m.identity?.require, true, `${m.service} 必须要求可信身份`);
+  }
+});
+
+test("本地栈补齐缺失岗位策略时注入团队归属并同步签发团队身份（保存面 role 声明要求 teamId）", () => {
+  assert.equal(STACK_TEAM, "rbac-local-stack");
+  const roleBody = policyPostBody({ id: "demo-admin-x", principal: { kind: "role", id: "admin" }, resource: "api:demo/x", actions: ["read"], effect: "allow", title: "t" });
+  assert.equal(roleBody.teamId, STACK_TEAM, "role 策略必须带 teamId，否则 Facet 保存面 ROLE_TEAM_REQUIRED 拒收");
+  assert.deepEqual(roleBody.principal, { kind: "role", id: "admin" });
+  const agentBody = policyPostBody({ id: "demo-agent-x", principal: { kind: "agent", id: "bot" }, resource: "api:demo/x", actions: ["read"], effect: "allow" });
+  assert.equal("teamId" in agentBody, false, "非 role 策略不注入 teamId");
+  const script = fs.readFileSync(path.join(ROOT, "scripts/rbac-local-stack.mjs"), "utf8");
+  assert.match(script, /"--team", STACK_TEAM/, "本地栈签发的身份必须带团队，才能命中按团队落库的岗位策略");
+  assert.match(script, /principal: \{ kind: "team", id: STACK_TEAM \}/, "补齐岗位策略前必须先确保团队授权在位");
 });
