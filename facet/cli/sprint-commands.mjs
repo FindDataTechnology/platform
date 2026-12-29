@@ -60,6 +60,7 @@ import {
   buildSprintPlan,
   resolveSprintName,
   buildPacketPrompt,
+  packetEffectiveDocuments,
   parseSprintResult,
   runSessionWithQuotaContinue,
   loadBlueprintIndex,
@@ -104,7 +105,7 @@ const USAGE = [
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
-  "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear] [--dir dir]",
+  "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--add-documents <json|@file>] [--replace-documents <json|@file>] [--note text] [--by who] [--clear] [--dir dir]",
   "facet sprint notify --id sprintId --packet pkt-001 --event <packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated> [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -1002,7 +1003,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     if (!isInsideWorktree(packet.worktree)) {
       await (deps.ensureWorktreeAsync ?? ensureWorktreeAsync)({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
     }
-    const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet });
+    const effectiveDocs = packetEffectiveDocuments(packet, { sprint });
+    const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet: { ...packet, documents: effectiveDocs } });
     if (scaffold.initialized.length || scaffold.skipped.length || scaffold.errors.length) packet.documentScaffold = scaffold;
     const turn = deps.runChatTurn
       ? async (text, { resume }) => deps.runChatTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume })
@@ -1059,7 +1061,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     };
     const gateCtx = () => ({
       method: modeMethod,
-      documents: packet.documents ?? [],
+      documents: packetEffectiveDocuments(packet, { sprint }),
       packet,
       worktree: packet.worktree,
       verifyCommand,
@@ -1169,7 +1171,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           result: `${timedOut ? "verify command timed out" : `exit ${v.status ?? "null"}`}${tail ? `；输出：${tail}` : ""}`,
         };
       }
-      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet, sprint, commit, stage, verificationReceipt });
+      const effectivePacket = { ...packet, documents: packetEffectiveDocuments(packet, { sprint }) };
+      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet: effectivePacket, sprint, commit, stage, verificationReceipt });
       if (autofill.filled.length || autofill.skipped.length || autofill.errors.length) packet.documentAutofill = autofill;
       if (!autofill.filled.length) return commit;
       const paths = autofill.filled.map((f) => f.path).filter(Boolean);
@@ -2778,6 +2781,25 @@ function runReopen({ flags }) {
 }
 
 
+function parseDocumentListFlag(raw, name) {
+  if (raw === undefined) return undefined;
+  let textValue = String(raw ?? "").trim();
+  if (textValue.startsWith("@")) {
+    const file = path.resolve(textValue.slice(1));
+    try { textValue = fs.readFileSync(file, "utf8"); } catch (err) {
+      throw Object.assign(new Error(`cannot read --${name} file ${file}: ${err?.message ?? err}`), { code: "USAGE" });
+    }
+  }
+  let parsed;
+  try { parsed = JSON.parse(textValue); } catch (err) {
+    throw Object.assign(new Error(`--${name} must be a JSON array of document requirements: ${err?.message ?? err}`), { code: "USAGE" });
+  }
+  if (!Array.isArray(parsed)) {
+    throw Object.assign(new Error(`--${name} must be a JSON array of document requirements`), { code: "USAGE" });
+  }
+  return parsed;
+}
+
 function runStageOverride({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -2794,10 +2816,15 @@ function runStageOverride({ flags }) {
   if (flags.role !== undefined) input.role = String(flags.role);
   if (flags.practices !== undefined) input.practices = String(flags.practices);
   if (flags["exit-criteria"] !== undefined) input.exitCriteria = String(flags["exit-criteria"]);
+  if (flags["add-documents"] !== undefined) input.addDocuments = parseDocumentListFlag(flags["add-documents"], "add-documents");
+  if (flags["replace-documents"] !== undefined) input.replaceDocuments = parseDocumentListFlag(flags["replace-documents"], "replace-documents");
   if (flags.note !== undefined) input.note = String(flags.note);
   const outcome = recordStageOverride(packet, method, input, {
     by: flags.by ?? "operator",
     clear: Boolean(flags.clear),
+    repoRoot: sprint.repoRoot ?? null,
+    documents: sprint.modeSnapshot?.documents ?? sprint.modePlugin?.documents ?? [],
+    sprintId: sprint.sprintId,
   });
   refreshSprintStats(sprint);
   if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
@@ -2811,6 +2838,7 @@ function runStageOverride({ flags }) {
     override: outcome.override,
     stageOverrides: outcome.stageOverrides,
     stageOverrideLog: outcome.stageOverrideLog,
+    effectiveDocuments: outcome.effectiveDocuments ?? packetEffectiveDocuments(packet, { sprint }),
     stageProgress: deriveStageProgress(method, packet),
     responsibility: deriveStageResponsibility(method, packet),
   };

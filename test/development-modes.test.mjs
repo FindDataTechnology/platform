@@ -713,6 +713,15 @@ test("facet mode explain/compare and catalog expose stage contracts and readines
   assert.equal(bdd.autoJudgeGateCount, 1);
   assert.equal(bdd.judgeGates[0].id, "scenario-review");
   assert.equal(cmp.out.schema, "tide-development-mode-compare/1");
+  const specifyStage = bdd.stageDocuments.find((stage) => stage.stage === "specify");
+  assert.ok(specifyStage && specifyStage.documents.some((doc) => doc.id === "feature-spec" && doc.scope === "packet" && doc.required && doc.template?.id));
+  const hybrid = cmp.out.modes.find((mode) => mode.id === "hybrid");
+  assert.ok(hybrid.stageDocuments.some((stage) => stage.stage === "discover" && stage.documents.some((doc) => doc.id === "discovery-brief")));
+  const solution = cmp.out.modes.find((mode) => mode.id === "solution-design");
+  const reviewStage = solution.stageDocuments.find((stage) => stage.stage === "review");
+  assert.ok(reviewStage && reviewStage.documents.some((doc) => doc.id === "capability-solution" && doc.scope === "domain"));
+  assert.equal(fast.stageDocuments.every((stage) => Array.isArray(stage.documents)), true);
+  assert.ok(fast.stageDocuments.some((stage) => stage.stage === "land" && stage.documents.some((doc) => doc.id === "change-summary")));
 
   const bddSummary = summarizeDevMode(loadDevModeSnapshot("bdd", { repoRoot: REPO_ROOT }));
   const brokenMaterials = explainDevMode({ ...bddSummary, materials: [] });

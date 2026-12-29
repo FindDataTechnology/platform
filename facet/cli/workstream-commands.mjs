@@ -37,6 +37,7 @@ import { resolveDispatchDir, globalSlotStatus } from "../../lib/tide-slot-pool.j
 import { runPlan } from "./sprint-commands.mjs";
 import { listSprintRecords } from "../../lib/facet-sprint.js";
 import { clampConcurrency, resolveSlotTarget } from "../../lib/tide-concurrency.js";
+import { buildDocumentLedger } from "../../lib/development-document-ledger.js";
 
 const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json", "no-auto-recover"]);
 const USAGE = [
@@ -52,6 +53,7 @@ const USAGE = [
   "facet workstream auto-recover --id <id> [--dry-run] [--sprint-dir <dir>]",
   "facet workstream recover|retry --id <id> [--run <runId>] [--packets pkt-001,pkt-002] [--by <who>] [--note <text>] [--sprint-dir <dir>] [--dry-run]",
   "facet workstream status [--repo <dir>]",
+  "facet workstream documents [--id <workstreamId>] [--mode <modeId>] [--template <templateId|id@version>] [--sprint-dir <dir>]",
 ];
 
 function parseArgs(argv) {
@@ -277,6 +279,19 @@ export async function workstreamMain(argv = [], deps = {}) {
     }
     if (cmd === "status") {
       outputJson(runStatus({ flags, env }), log);
+      return 0;
+    }
+    if (cmd === "documents") {
+      const sprintDir = flags["sprint-dir"] ? path.resolve(String(flags["sprint-dir"])) : null;
+      const ledger = buildDocumentLedger({
+        env,
+        sprintDir,
+        dispatchDir,
+        workstreamId: flags.id ?? positional[1] ?? null,
+        mode: flags.mode ?? null,
+        template: flags.template ?? null,
+      });
+      outputJson({ ok: true, ...ledger }, log);
       return 0;
     }
     if (cmd === "show") {

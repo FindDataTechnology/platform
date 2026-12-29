@@ -444,6 +444,7 @@
         <button id="wsCreateBtn" type="submit">创建工作流</button>
       </form>
       <div id="workstreamDetail" style="margin-top:10px"></div>
+      <div id="workstreamDocumentLedger" style="margin-top:12px"></div>
       <div id="workstreamNotice" class="muted" style="font-size:11.5px;margin-top:8px"></div>
     </div>
   </section>
@@ -843,6 +844,50 @@
       + '</div>';
   }
 
+  function renderDocumentLedger(ledger) {
+    const el = $("workstreamDocumentLedger");
+    if (!el) return;
+    if (!ledger || !ledger.count) { el.innerHTML = ""; return; }
+    const s = ledger.summary || {};
+    const runs = Array.isArray(ledger.runs) ? ledger.runs : [];
+    const modeEntries = Object.values(ledger.byMode || {});
+    const wsEntries = Object.values(ledger.byWorkstream || {});
+    const modeHtml = modeEntries.length
+      ? modeEntries.map((m) => {
+          const ms = m.summary || {};
+          return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(m.mode) + '</span> <span class="muted">Run ' + esc(String(m.runs)) + ' · 文档 ' + esc(String(ms.total ?? 0)) + ' · 已产出 ' + esc(String(ms.present ?? 0)) + ' · 缺必选 ' + esc(String(ms.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(ms.autoDrafted ?? 0)) + ' · 验证通过 ' + esc(String(ms.autoDraftVerifyPassed ?? 0)) + ' · 模板漂移 ' + esc(String(ms.templateDrift ?? 0)) + '</span></div>';
+        }).join("")
+      : '<div class="muted" style="font-size:11px">暂无按模式汇总的文档产出</div>';
+    const wsHtml = wsEntries.length
+      ? wsEntries.map((w) => {
+          const ws = w.summary || {};
+          return '<span class="tag" style="margin-right:4px">' + esc(w.workstreamName || w.workstreamId || "(standalone)") + (w.mode ? ' · ' + esc(w.mode) : '') + ' · 文档 ' + esc(String(ws.total ?? 0)) + ' · 已产出 ' + esc(String(ws.present ?? 0)) + ' · 自动起草 ' + esc(String(ws.autoDrafted ?? 0)) + ' · 漂移 ' + esc(String(ws.templateDrift ?? 0)) + '</span>';
+        }).join("")
+      : "";
+    const runHtml = runs.slice(0, 20).map((run) => {
+      const docs = Array.isArray(run.documents) ? run.documents : [];
+      if (!docs.length) return "";
+      const docRows = docs.map((d) => {
+        const tpl = d.template && d.template.id ? (d.template.id + '@' + d.template.version) : '无模板';
+        const tagBits = [
+          d.autoDrafted ? '<span class="tag" style="background:#fef3c7;color:#92400e">自动起草' + (d.verification?.status ? ' · verify ' + esc(String(d.verification.status)) : '') + '</span>' : '',
+          d.templateDrift ? '<span class="tag" style="background:#fee2e2;color:#b91c1c">模板漂移 ' + esc(String(d.templateDrift.kind)) + '</span>' : '',
+          d.object?.status ? '<span class="tag">对象 ' + esc(String(d.object.status)) + '</span>' : '',
+        ].filter(Boolean).join(' ');
+        return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(String(d.status || 'unknown')) + '</span> ' + esc(d.title || d.documentId || '文档') + ' <span class="muted">' + esc(tpl) + ' · ' + esc(String(d.scope || 'packet')) + (d.required ? ' · 必选' : ' · 可选') + '</span> ' + tagBits + (d.path ? '<div class="muted" style="font-size:10.5px;margin-left:4px">' + esc(String(d.path)) + '</div>' : '') + '</div>';
+      }).join("");
+      const rs = run.summary || {};
+      return '<details style="margin-top:5px"><summary style="font-size:11px;cursor:pointer"><code>' + esc(run.runId) + '</code> <span class="tag">' + esc(run.mode || '—') + '</span> <span class="tag">' + esc(run.workstreamName || run.workstreamId || 'standalone') + '</span> <span class="muted">文档 ' + esc(String(rs.total ?? 0)) + ' · 已产出 ' + esc(String(rs.present ?? 0)) + ' · 自动起草 ' + esc(String(rs.autoDrafted ?? 0)) + ' · verify 通过/失败/待定 ' + esc(String(rs.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyPending ?? 0)) + ' · 漂移 ' + esc(String(rs.templateDrift ?? 0)) + '</span></summary>' + docRows + '</details>';
+    }).join("");
+    el.innerHTML = '<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff">'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><strong>模式文档产出台账</strong><span class="muted" style="font-size:11px">Workstream ' + esc(String(ledger.count.workstreams ?? 0)) + ' · Run ' + esc(String(ledger.count.runs ?? 0)) + ' · 文档 ' + esc(String(s.total ?? 0)) + ' · 已产出 ' + esc(String(s.present ?? 0)) + ' · 必选缺失 ' + esc(String(s.requiredMissing ?? 0)) + ' · 自动起草 ' + esc(String(s.autoDrafted ?? 0)) + ' · 验证通过/失败/待定 ' + esc(String(s.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(s.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(s.autoDraftVerifyPending ?? 0)) + ' · 模板漂移 ' + esc(String(s.templateDrift ?? 0)) + '</span></div>'
+      + '<div style="margin-top:5px">' + modeHtml + '</div>'
+      + (wsHtml ? '<div style="margin-top:6px">' + wsHtml + '</div>' : '')
+      + (runHtml ? '<div style="margin-top:6px">' + runHtml + '</div>' : '<div class="muted" style="font-size:11px;margin-top:5px">暂无带文档结果的 Run</div>')
+      + '<div class="muted" style="font-size:10.5px;margin-top:5px">只读 API：GET /api/tide/document-ledger?workstream=&mode=&template=</div>'
+      + '</div>';
+  }
+
   function renderWorkstreams() {
     const badge = $("workstreamSlotBadge");
     const list = $("workstreamList");
@@ -941,6 +986,7 @@
       }).join("");
     }
     if (notice) notice.textContent = state.workstreamNotice || (writable ? "本地可写：创建后会由 supervisor 自动 tick 并拉起 Run；未启动 supervisor 时可手动 `facet workstream tick --id <id>`。" : "只读视图：仅本地同源模式可创建/暂停/删除工作流。");
+    renderDocumentLedger(p.documentLedger || null);
     renderWorkstreamDetail();
   }
 
@@ -1936,6 +1982,8 @@
           + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><select data-ov-role style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px">' + roleOpts + '</select>'
           + '<input type="text" data-ov-practices value="' + esc(Array.isArray(defaultOv.practices) ? defaultOv.practices.join(";") : "") + '" placeholder="实践要点（分号分隔）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:170px;flex:1" /></div>'
           + '<input type="text" data-ov-exit value="' + esc(Array.isArray(defaultOv.exitCriteria) ? defaultOv.exitCriteria.join(";") : "") + '" placeholder="退出标准（分号分隔）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px" />'
+          + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><input type="text" data-ov-add-docs value="' + esc(Array.isArray(defaultOv.addDocuments) ? JSON.stringify(defaultOv.addDocuments) : "") + '" placeholder="追加文档需求 JSON 数组（可选，固定 template pin）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:220px;flex:1" />'
+          + '<input type="text" data-ov-replace-docs value="' + esc(Array.isArray(defaultOv.replaceDocuments) ? JSON.stringify(defaultOv.replaceDocuments) : "") + '" placeholder="替换该阶段文档需求 JSON 数组（[] = 移除）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:220px;flex:1" /></div>'
           + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><input type="text" data-ov-note value="' + esc(defaultOv.note || "") + '" maxlength="500" placeholder="备注 / 切换理由" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:170px;flex:1" />'
           + '<input type="text" data-ov-by value="' + esc(defaultOv.by || "") + '" maxlength="80" placeholder="操作者（可选）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;width:120px" /></div>'
           + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-ov-save style="font-size:11.5px;padding:3px 9px;border:1px solid #2563eb;border-radius:4px;background:#fff;color:#1d4ed8">保存覆盖</button>'
@@ -1953,7 +2001,7 @@
           const at = entry?.at ? fmtFullTime(Date.parse(entry.at)) : "—";
           const detail = entry?.action === "clear"
             ? (entry.previous ? "previous=" + JSON.stringify(entry.previous) : "清除")
-            : [entry.method ? "method=" + entry.method : "", entry.role ? "role=" + entry.role : "", Array.isArray(entry.practices) && entry.practices.length ? "practices=" + entry.practices.join(";") : "", entry.note ? "note=" + entry.note : ""].filter(Boolean).join(" · ");
+            : [entry.method ? "method=" + entry.method : "", entry.role ? "role=" + entry.role : "", Array.isArray(entry.practices) && entry.practices.length ? "practices=" + entry.practices.join(";") : "", Array.isArray(entry.addDocuments) && entry.addDocuments.length ? "+doc=" + entry.addDocuments.map((d) => d.id).join(",") : "", Array.isArray(entry.replaceDocuments) ? "replaceDocs=" + (entry.replaceDocuments.length ? entry.replaceDocuments.map((d) => d.id).join(",") : "∅") : "", entry.note ? "note=" + entry.note : ""].filter(Boolean).join(" · ");
           return '<li>' + esc((entry?.action || "override") + " · " + (entry?.stageId || "—") + " · by " + (entry?.by || "—") + " · " + at + (detail ? " — " + detail : "")) + '</li>';
         }).join("") + '</ul>'
         : "";
@@ -2225,6 +2273,8 @@
       setVal("[data-ov-role]", ov.role);
       setVal("[data-ov-practices]", Array.isArray(ov.practices) ? ov.practices.join(";") : "");
       setVal("[data-ov-exit]", Array.isArray(ov.exitCriteria) ? ov.exitCriteria.join(";") : "");
+      setVal("[data-ov-add-docs]", Array.isArray(ov.addDocuments) ? JSON.stringify(ov.addDocuments) : "");
+      setVal("[data-ov-replace-docs]", Array.isArray(ov.replaceDocuments) ? JSON.stringify(ov.replaceDocuments) : "");
       setVal("[data-ov-note]", ov.note);
       setVal("[data-ov-by]", ov.by);
     });
@@ -2248,16 +2298,36 @@
           const roleVal = val("[data-ov-role]");
           const practices = splitList(val("[data-ov-practices]"));
           const exitCriteria = splitList(val("[data-ov-exit]"));
+          const addDocsRaw = val("[data-ov-add-docs]");
+          const replaceDocsRaw = val("[data-ov-replace-docs]");
           const note = val("[data-ov-note]");
           const by = val("[data-ov-by]");
+          const parseDocs = (raw, label) => {
+            if (!raw) return undefined;
+            let parsed;
+            try { parsed = JSON.parse(raw); } catch (err) { throw new Error(label + " 不是合法 JSON：" + (err instanceof Error ? err.message : String(err))); }
+            if (!Array.isArray(parsed)) throw new Error(label + " 必须是 JSON 数组");
+            return parsed;
+          };
+          let addDocs;
+          let replaceDocs;
+          try {
+            addDocs = parseDocs(addDocsRaw, "追加文档需求");
+            replaceDocs = parseDocs(replaceDocsRaw, "替换文档需求");
+          } catch (err) {
+            window.alert(err instanceof Error ? err.message : String(err));
+            return;
+          }
           if (methodVal) payload.method = methodVal;
           if (roleVal) payload.role = roleVal;
           if (practices.length) payload.practices = practices;
           if (exitCriteria.length) payload.exitCriteria = exitCriteria;
+          if (addDocs !== undefined) payload.addDocuments = addDocs;
+          if (replaceDocs !== undefined) payload.replaceDocuments = replaceDocs;
           if (note) payload.note = note;
           if (by) payload.by = by;
-          if (!payload.method && !payload.role && !payload.practices && !payload.exitCriteria && !payload.note) {
-            window.alert("至少填写一项覆盖内容（method/role/practices/exitCriteria/note）");
+          if (!payload.method && !payload.role && !payload.practices && !payload.exitCriteria && addDocs === undefined && replaceDocs === undefined && !payload.note) {
+            window.alert("至少填写一项覆盖内容（method/role/practices/exitCriteria/note/addDocuments/replaceDocuments）");
             return;
           }
         }

@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate } from "../lib/facet-sprint.js";
+import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate, packetEffectiveDocuments } from "../lib/facet-sprint.js";
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats, loadModeHistoryRecords } from "../lib/development-mode-stats.js";
@@ -27,6 +27,7 @@ import { explainDevMode } from "../lib/development-mode-explain.js";
 import { loadModeHistory } from "../lib/development-mode-stats.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
 import { recordStageOverride } from "../lib/development-stage-overrides.js";
+import { buildDocumentLedger } from "../lib/development-document-ledger.js";
 import {
   listWorkstreams,
   summarizeWorkstream,
@@ -795,6 +796,7 @@ export function buildWorkstreamsPayload({ env = process.env, repo = null, writeE
     },
     count: workstreams.length,
     workstreams,
+    documentLedger: buildDocumentLedger({ env }),
     globalSlots: globalSlotStatus({ dispatchDir }),
     landLocks: landLockStatus({ dispatchDir }),
     guide: {
@@ -1003,6 +1005,34 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
         error: "sprint_read_failed",
         detail: String(err?.message ?? err).slice(0, 240),
       });
+    }
+  });
+
+  app.options("/api/tide/document-ledger", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.status(204).end();
+  });
+
+  app.get("/api/tide/document-ledger", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const ledger = buildDocumentLedger({
+        env: process.env,
+        dispatchDir: resolveSlotDispatchDir(process.env),
+        workstreamId: typeof req.query?.workstream === "string" ? req.query.workstream : null,
+        mode: typeof req.query?.mode === "string" ? req.query.mode : null,
+        template: typeof req.query?.template === "string" ? req.query.template : null,
+      });
+      res.status(200).json({ ok: true, ...ledger });
+    } catch (err) {
+      console.error("[tide-document-ledger] read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "document_ledger_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
     }
   });
 
@@ -1781,11 +1811,16 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       if (body.role !== undefined) input.role = String(body.role);
       if (body.practices !== undefined) input.practices = body.practices;
       if (body.exitCriteria !== undefined) input.exitCriteria = body.exitCriteria;
+      if (body.addDocuments !== undefined) input.addDocuments = body.addDocuments;
+      if (body.replaceDocuments !== undefined) input.replaceDocuments = body.replaceDocuments;
       if (body.note !== undefined) input.note = String(body.note);
       try {
         const outcome = recordStageOverride(packet, method, input, {
           by: typeof body.by === "string" && body.by.trim() ? body.by : (user.email || "operator"),
           clear: body.clear === true,
+          repoRoot: record.repoRoot ?? null,
+          documents: record.modeSnapshot?.documents ?? record.modePlugin?.documents ?? [],
+          sprintId: record.sprintId,
         });
         saveSprintRecord(record);
         const effective = { ...packet };
@@ -1798,6 +1833,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           override: outcome.override,
           stageOverrides: outcome.stageOverrides,
           stageOverrideLog: outcome.stageOverrideLog,
+          effectiveDocuments: outcome.effectiveDocuments ?? packetEffectiveDocuments(packet, {}),
           stageProgress: deriveStageProgress(method, effective),
           responsibility: deriveStageResponsibility(method, effective),
         });

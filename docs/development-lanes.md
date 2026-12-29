@@ -235,3 +235,10 @@ CI 与 verify 解耦，任何岗位不得把「CI 跑绿」直接当成 Tide 的
 - **审核岗（reviewer）**：只读核对映射、bundle、`import-receipt.json`、`mapping-spec.json`、`mapping-resolution.json` 与客户视图；DRAFT/映射无效/缺快照/映射过期（stale）/provenance 对不上或 mock 冒充真实一律 BLOCK。
 - **主理人（steward）**：只合并 gate 的 `verify-evidence-bundle` 为 pass 且证据链快照完整的 change；归档保留 `notes/verify-evidence-map.json` 与 `notes/verify-evidence/`，不得手改快照或绕过 gate。
 - **看板**：`#/tide?view=evidence` 看客户可见证据，`#/tide?view=mappings` 看受管映射生命周期/规则/解析统计/错误；`GET /api/tide/evidence-mappings` 只读服务端配置的单一工作区（`TIDE_WORKSPACE`/`FACET_WORKSPACE`/启动 cwd），不接受任意路径。契约与命令见 `docs/verify-evidence-bundle.md`。
+
+## 模式文档闭环（第二轮，2026-12-29）
+
+- **运行态文档产出台账**：`lib/development-document-ledger.js`（`tide-mode-document-ledger/1`）只读聚合 sprint 记录里的 `packet.documentResults`/`documentAutofill`，按 mode、Workstream、Run、template 汇总实际文档状态、模板 pin、自动起草、verify 回执与模板漂移（实例 pin 不一致 `instance_pin_mismatch` 或 registry 摘要变化 `registry_pin_changed`）。看板 `/sprint` 的「并行工作流」面板底部展示台账；只读 API `GET /api/tide/document-ledger?workstream=&mode=&template=`，`GET /api/tide/workstreams` 同步携带 `documentLedger`；CLI `facet workstream documents [--id ...] [--mode ...] [--template ...] [--sprint-dir ...]`。
+- **阶段覆盖文档需求**：`facet sprint stage-override` / `POST /api/tide/sprint/stage-override` 新增 `addDocuments` 与 `replaceDocuments`（CLI `--add-documents`/`--replace-documents` 接受 JSON 或 `@file`）：文档必须声明完整 pin `template:{id,version,digest}` 且通过 registry 校验、id 不可重复；`replaceDocuments: []` 显式移除该阶段文档。覆盖后的 `effectiveDocuments` 统一驱动阶段提示词、阶段交接、对象初始化/自动起草与门禁 `documents`。每次覆盖按阶段原子替换旧覆盖记录（append-only `stageOverrideLog`），`--clear` 清除；integrated/landed 冻结。
+- **模式市场随包对象模板**：`facet mode market publish` 将模式文档引用的对象模板（`objectTemplates: [{id,version,digest,files}]`）内嵌进 bundle，registry 条目记录 `bundledTemplates`；`market install/update` 在目标 repo 缺失对应模板时自动发布并校验摘要（同版本异内容仍 `TEMPLATE_VERSION_IMMUTABLE`），未随包且缺失时预检仍返回 `MODE_TEMPLATE_DEPENDENCY_MISSING`；导出导入同样携带模板。
+- **阶段文档矩阵**：`facet mode compare` 每个模式新增 `documents`、`documentsByStage`、`stageDocuments`（按 stageFlow 顺序列出各阶段文档的 scope/required/when/format/template pin），不再只返回文档数量。

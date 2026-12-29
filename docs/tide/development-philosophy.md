@@ -71,7 +71,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 >
 > 质量门禁：所有会改代码的内置模式（`fast-sprint`/`bdd`/`ddd`/`spec-driven`/`tdd`/`hybrid`/`solution-design`）都声明 `verify-command`（配置了验证命令必须通过，未配置时 skipped）；`bdd.scenario-review`、`ddd.domain-review`、`discovery.evidence-review`、`spec-driven.spec-review`、`solution-design.solution-review`、`hybrid.method-review` 均为 required judge 门禁，默认 `doubao` harness + `auto:true` 自动评审，评审结论写入 `gateJudgeRuns`；也可用 `facet sprint judge` 手动重评或看板/`sprint approve` 人工覆盖。
 >
-> 模式契约可检查：`facet mode explain <id> --strict` 把模式展开为逐阶段契约（阶段素材/文档/门禁/角色）并执行 readiness 检查（阶段素材覆盖、必选文档↔文档门禁、judge 配置与 auto、verify-command、模板 pin、能力装配），`facet mode compare --strict` 输出 8 模式对照矩阵；`/api/tide/modes` 与 `/sprint` 模式卡片展示就绪徽标与阶段契约。`facet mode stats` 聚合自动评审 gateJudgeRuns 的通过/驳回/异常与高频驳回门禁，并进入推荐理由。
+> 模式契约可检查：`facet mode explain <id> --strict` 把模式展开为逐阶段契约（阶段素材/文档/门禁/角色）并执行 readiness 检查（阶段素材覆盖、必选文档↔文档门禁、judge 配置与 auto、verify-command、模板 pin、能力装配），`facet mode compare --strict` 输出 8 模式对照矩阵（含 `stageDocuments`/`documentsByStage` 阶段文档矩阵）；`/api/tide/modes` 与 `/sprint` 模式卡片展示就绪徽标与阶段契约。`facet mode stats` 聚合自动评审 gateJudgeRuns 的通过/驳回/异常与高频驳回门禁，并进入推荐理由。
 >
 > 阶段级方法素材：8 个内置模式均自带辅助材料，其中 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven`/`hybrid`/`solution-design` 的手册按 `stages` 绑定到具体阶段（例如 TDD 红-绿-重构手册只在 red/green/refactor 注入、验证与交付手册只在 verify/land 注入；BDD 场景编写只在 specify 注入；DDD 建模只在 discover/model 注入；Discovery 决策手册只在 decide 注入；Hybrid 分前半段方法链与后半段 TDD 交付注入）；构建 prompt 时只拼接当前阶段匹配的素材，且素材快照计入模式 digest 并展示在看板/API。
 
@@ -99,9 +99,9 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - **跨 Sprint 对照实验**：`facet mode experiment start <id> --modes bdd:1,tdd:1 --min-samples 3 --fallback-mode fast-sprint [--activate]`；按 sprintId 确定性分流，统计按实验隔离；达到样本后输出 `verdict`（`collecting` / `prefer` / `inconclusive` / `guardrail_breached` / `fallback`）。
 - **结果化与报告**：`experiment stop [<id>]` 保存 `result`；`experiment status` 透出 `verdict/result/recentAssignments`；`experiment report [<id>] [--out file]` 输出 `tide-mode-experiment-report/1`（变体指标、样本、scopedSprints、分配记录）。`/sprint` 看板展示当前/最近实验、样本进度、护栏与回退原因。
 - **显式应用**：只有 `experiment stop --auto-apply` 或 `experiment apply [<id>]` 才会把裁决写回 active `dev-mode`；无裁决 fail-closed（`MODE_EXPERIMENT_NO_DECISION`），不会静默切模式。
-- **阶段级覆盖**：`facet sprint stage-override` 或看板表单可对未集成包覆盖单阶段 method/role/practices/exitCriteria，写 `stageOverrides/stageOverrideLog`；不修改模式快照、不绕过门禁，已集成/落地冻结。
+- **阶段级覆盖**：`facet sprint stage-override` 或看板表单可对未集成包覆盖单阶段 method/role/practices/exitCriteria 及 `addDocuments`/`replaceDocuments`（固定 template pin，生效文档驱动提示词与门禁），写 `stageOverrides/stageOverrideLog`；不修改模式快照、不绕过门禁，已集成/落地冻结。运行态产出台账见 `/sprint` 与 `GET /api/tide/document-ledger`（按 mode/Workstream/Run/template 聚合 pin、自动起草、verify 回执与模板漂移）。
 - **能力装配校验**：内置模式均声明 `method.bindings.abilities`；`facet mode validate` 返回解析后的可用/缺失能力与 `abilityWarnings`，`--strict-abilities` 将缺失升级为校验失败，避免模式引用不存在的 pack/skill。
-- **市场分发**：`facet mode market publish/list/install/check/update` 支持 sha256、Ed25519 签名、semver、模式继承与对象模板依赖解析，失败回滚；内部模式与客户自定义模式走同一插件契约。
+- **市场分发**：`facet mode market publish/list/install/check/update` 支持 sha256、Ed25519 签名、semver、模式继承与对象模板依赖解析；bundle 内嵌引用对象模板并在 install/update 一键发布/校验，失败回滚；内部模式与客户自定义模式走同一插件契约。
 
 ## 七、AI 长期协作的组织原则
 
