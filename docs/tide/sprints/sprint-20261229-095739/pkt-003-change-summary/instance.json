@@ -1,0 +1,185 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-observation-fact-snapshot-evidence 收尾归档：用 openspec archive 把活跃区 17/17 任务已勾选的 complete-but-open change 整体移入 openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/（5 个文件与归档前逐一 sha256 一致），并把规格增量（Purpose 与 3 条 Requirement，含 acc-bench-obs-fact-1/2 两条场景及声明/蓝图双侧登记）合并进主规格 openspec/specs/bench-observation-fact-snapshot-evidence/spec.md；归档前后复跑两条只读场景探针（真实知验台内核读面 + 真实 bench_obs 只读事务）、9 条 bench-obs-trace 单测与声明/蓝图/主规格 strict 校验全绿，故事 us-bench-obs-unified-fact-snapshot 保持 draft 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-observation-fact-snapshot-evidence/ → openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/",
+        "description": "收尾归档：执行 openspec archive bench-observation-fact-snapshot-evidence --yes --json（exit 0，archivedAs=2026-12-29-bench-observation-fact-snapshot-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0）；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/bench-observation-fact-snapshot-evidence/spec.md 共 5 个文件原样移入归档目录（逐一 sha256 与归档前一致），活跃区不再残留该 complete-but-open change（openspec list 不再列出，archive-hygiene offender 列表命中 0）。"
+      },
+      {
+        "area": "openspec/specs/bench-observation-fact-snapshot-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 Purpose 与 3 条 Requirement（acc-bench-obs-fact-1 以事实唯一约束与多 revision 追加保留为证据；acc-bench-obs-fact-2 以 no_denominator 全 null 与具名 gap code 为证据；场景声明与蓝图双侧登记）合并入主规格（## ADDED Requirements → ## Requirements，其余正文逐字一致，totals: added 3, modified 0, removed 0, renamed 0）；归档后 openspec validate bench-observation-fact-snapshot-evidence --strict 输出 Specification 'bench-observation-fact-snapshot-evidence' is valid，openspec validate --archived 输出 ✓ change/2026-12-29-bench-observation-fact-snapshot-evidence。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、bench-observation 蓝图、场景探针、相关实现与单测、声明/蓝图校验与归档卫生脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-1: 读面 2026-11-29..2026-12-28 1607/1607 可追溯（revision>1=237）· facts=83739 重复组=0 唯一约束=在 · 重算追加 retention: 0815814f7e299b979ec3db33 tide.done_cards_aligned/2026-12-19 rev=[1..19] 57→25，旧 rev=1 仍可查",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-2: bench_obs 库 no_denominator=377 全 value=null（非 null=0）且缺码=0 · 读面 2026-11-29..2026-12-28 no_denominator=176 全 null + 具名 codes=[no_agent_token_samples,no_eligible_gate,no_handoff_samples,no_subagent_usage_events,zero_attributed_cards,zero_attributed_minutes,zero_claims,zero_done_cards,zero_gate_total,zero_harness_minutes,zero_sessions] · top codes zero_done_cards×88,zero_attributed_cards×86,no_eligible_gate×40,no_agent_token_samples×27,no_handoff_samples×27",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/bench-obs-trace.test.mjs",
+        "result": "归档前后各跑一次均 exit 0：tests 9 / pass 9 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-observation-fact-snapshot-evidence --strict；openspec validate --archived",
+        "result": "归档前：Change 'bench-observation-fact-snapshot-evidence' is valid（exit 0）；归档后主规格：Specification 'bench-observation-fact-snapshot-evidence' is valid（exit 0）；openspec validate --archived 输出 ✓ change/2026-12-29-bench-observation-fact-snapshot-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-observation-fact-snapshot-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-bench-observation-fact-snapshot-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-observation-fact-snapshot-evidence",
+        "result": "归档前：bench-observation-fact-snapshot-evidence: 2 scenario declaration(s) valid（exit 0）；归档后该脚本只扫活跃区 change 目录，输出 bench-observation-fact-snapshot-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与归档前 sha256 一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench-observation.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/bench-observation.yaml: OK — 5 story(ies), version 3；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-bench-obs-stories.mjs",
+        "result": "归档前 exit 0：Checked 1 file in 440ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-bench-obs-unified-fact-snapshot）",
+        "result": "归档后：us-bench-obs-unified-fact-snapshot draft changes(3): add-bench-observation:未判, facet-bench-observation-trace:未判, bench-observation-fact-snapshot-evidence:未判（故事仍识别该载体 change，status 保持 draft 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-observation-fact-snapshot-evidence",
+        "result": "归档前 exit 0：ensure-purpose: bench-observation-fact-snapshot-evidence 已在 delta spec 带 Purpose（或无需补齐）；归档后该脚本只认活跃区 change 目录，输出 ensure-purpose: change directory missing: openspec/changes/bench-observation-fact-snapshot-evidence（exit 1），属归档后预期",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后 5 个文件逐一 shasum -a 256 比对；diff 归档 delta 与主规格；git diff --check",
+        "result": "5 个迁移文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/bench-observation-fact-snapshot-evidence/spec.md、tasks.md）sha256 与归档前逐一一致（SHA256_IDENTICAL 5/5）；主规格与归档 delta 仅 ## ADDED Requirements → ## Requirements 及空行/尾换行差异；git diff --check exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（归档前列表 19 项含 bench-observation-fact-snapshot-evidence (17/17)，归档后列表 18 项且不再含本 change，命中 0）；该仓库级测试仍因并行工作包负责的 18 个活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      },
+      {
+        "command": "fd-memory memory_query / memory_write_page（metadata.change=bench-observation-fact-snapshot-evidence，scope=sprint-20261229-095739/pkt-003）",
+        "result": "检索 results=[]（无既有结论）；已写入本次收尾归档记忆页 default/notes/b8a8b6c5.md（含变更摘要、验证证据与遗留风险，未写凭据或机密）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 18 项 offender（bench-batch-compare-evidence、bench-batch-list-evidence、career-verdict-evaluate-evidence、ecommerce-sku-lookup-by-id、erp-industry-templates-evidence、facet-capset-declare-evidence、law-workbench-matter-workspace-evidence、marketing-campaign-review-evidence、marketing-name-to-entity、mobile-cloud-dev-agent-device-evidence、ops-incident-20261228-0052-node-cheap-6-6443、securities-reset-idempotent-evidence、serious-social-message-dedup-evidence、serious-text-citation-validity-evidence、team-builder-rbac-by-preference-evidence、team-member-knowledge-role-evidence、wanxing-listing-review-evidence、yizuo-fleet-from-template-evidence）均属并行工作包的活跃 change，需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档文件 sha256 一致性佐证。",
+      "归档后 scripts/openspec-ensure-purpose.mjs 只认活跃区 change 目录，报 change directory missing（exit 1），属归档后预期；归档前该检查 exit 0（已在 delta spec 带 Purpose）。",
+      "本 worktree 初始无 node_modules；跑场景探针、单测与校验脚本时按仓库既有做法临时建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules，验证后已移除软链，未提交任何依赖变更。",
+      "两条场景探针为只读实证（真实 kernel 读面 /api/v1/obs/snapshots + 真实 bench_obs 库只读事务，不写库、不改上游仓 zhiyantai-internal）；'源表与 knowledge_units 无新增/改动'仍以 change 内既有只读源码审计记录为准，本包归档未重跑上游写侧源码审计；facts 计数因实时采集由 tasks 记录的 83728 增至 83739，判据仍 pass。",
+      "故事 us-bench-obs-unified-fact-snapshot 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示三个载体 change 均「未判」）；本包保持 status=draft，未手改 verified。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 bench-observation-fact-snapshot-evidence 证据结算通过后，us-bench-obs-unified-fact-snapshot 可按证据晋级（不要手改蓝图 status）；跨仓 change add-bench-observation 在本机仍不可读（RELATION_CHANGE_UNKNOWN 属基线既有）。",
+      "其余并行收尾包归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。",
+      "如需复核最新数据面计数，重跑两条只读场景探针即可（本次归档前后均为 pass）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/specs/bench-observation-fact-snapshot-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/bench-observation-fact-snapshot-evidence/spec.md"
+    },
+    {
+      "id": "bench-observation-blueprint",
+      "path": "../../../../../product-blueprints/bench-observation.yaml"
+    },
+    {
+      "id": "bench-obs-stories-probe",
+      "path": "../../../../../scripts/test-bench-obs-stories.mjs"
+    },
+    {
+      "id": "bench-obs-trace-impl",
+      "path": "../../../../../lib/bench-obs-snapshot-trace.js"
+    },
+    {
+      "id": "bench-obs-client-impl",
+      "path": "../../../../../lib/bench-obs-client.js"
+    },
+    {
+      "id": "bench-obs-trace-probe",
+      "path": "../../../../../scripts/bench-obs-trace-probe.mjs"
+    },
+    {
+      "id": "bench-obs-trace-test",
+      "path": "../../../../../scripts/bench-obs-trace.test.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 完成 bench-observation-fact-snapshot-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/，主规格 openspec/specs/bench-observation-fact-snapshot-evidence/spec.md 合并 3 条 Requirement；归档前后复跑 acc-bench-obs-fact-1/2 场景探针、9 条 bench-obs-trace 单测、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}
