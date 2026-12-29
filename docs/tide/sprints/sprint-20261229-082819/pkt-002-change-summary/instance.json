@@ -1,0 +1,201 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-shop-directory-enforce-evidence 收尾归档：先将主规格 openspec/specs/rbac-shop-directory/spec.md 的 A3 判据行同步为基线 a480da3ef2 的便携写法 $HOME/finddata（与 delta 逐字一致，消除 archive ADDED already exists 拒绝），再执行 openspec archive agent-rbac-shop-directory-enforce-evidence --yes 将 change 目录 5 个文件原样移入 openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/（11/11 任务已勾，归档判定 Specs already in sync 零改动）；归档前后复跑真实验收 scripts/rbac-shop-directory-acceptance.mjs 14/14 passed（真起 fd-shop-directory 8103 + Facet 3182 + rbac-proxy 3194，shadow → enforce → 撤销/恢复，业务写令牌与 RBAC 身份层正交）、契约测试 4/4 pass（默认布局与 FD_REPOS_ROOT=$HOME/finddata）、单服务 onboarding check services=1 actions=4 errors=0 warnings=0（scan=4/4），Goal Loop 扫描对本 change 命中由 1 降为 0，蓝图 strict 通过（39 story(ies), version 62），故事 links.changes 仍指向本 change、status 保持 ready、scenarioCoverage declared=3/missing=[]。",
+    "changes": [
+      {
+        "area": "openspec/specs/rbac-shop-directory/spec.md",
+        "description": "同步主规格 A3 场景 THEN 行的路径写法：`/Users/chengsishi/finddata` → `$HOME/finddata`（2 处），与基线 HEAD a480da3ef2 已更新的 delta/proposal/tasks 保持一致。原因：主规格缺少这次便携化同步，导致 delta 的 ADDED Requirement 块与主规格块内容不等，openspec validate 给出 INFO「Archive would refuse this delta: ADDED failed for header … already exists」且 archive 会拒绝合并；同步后主体与 delta 逐字一致（仅文件标题与 `## Requirements`/`## ADDED Requirements` 头不同），openspec validate 无该 INFO，archive 输出 Specs already in sync; no files changed。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-shop-directory-enforce-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/",
+        "description": "执行 openspec archive agent-rbac-shop-directory-enforce-evidence --yes：Task status ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/rbac-shop-directory/spec.md、tasks.md，11/11 任务已勾）原样移入归档目录（逐文件与 HEAD 内容 cmp 全部 IDENTICAL），活跃区不再残留该 change；归档 acceptance.yaml 保留供蓝图统计 scenarioCoverage（declared=3、missing=[]）。CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写原文件。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-082819/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs，version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-shop-directory-acceptance.mjs（归档前，临时软链 node_modules）",
+        "result": "exit 0：READY upstream http://127.0.0.1:8103 (fd_shop_directory.app:create_app)、READY facet http://127.0.0.1:3182、READY rbac-proxy http://127.0.0.1:3194 mode=shadow→enforce；14 项 PASS：shadow viewer GET 200 allow、无 RBAC 凭证读 401 RBAC_IDENTITY_REQUIRED、viewer 带业务写令牌 POST 200 转发且 verdict=deny mode=shadow 落 shadow-blocked、operator POST 200 allow 落 shadow-allowed；enforce 10 条核心角色策略落库 active-core=10/10、viewer GET 200 allow（2 条影子登记）、viewer POST 403 RBAC_DENIED 且再读仍 2 条无 enforce-blocked、operator POST 200 allow 落 enforce-allowed 再读 3 条、无 RBAC 凭证 GET 401、RBAC 放行但缺业务写令牌上游 403 WRITE_DENIED（两层鉴权正交）、撤销 viewer 读策略下一 GET 403、恢复同 ID 下一 GET 200 allow；末尾 SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed；结束脚本 finally DROP SCHEMA shop_directory_acceptance，8103/3182/3194 端口均 free",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-shop-directory-enforce.test.mjs（归档前与归档后各跑一次，默认布局与 FD_REPOS_ROOT=$HOME/finddata 各一次）",
+        "result": "exit 0：tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0（shop-directory 清单 enforce 且目录读写按角色隔离；viewer/operator/admin 核心 10 条策略模板可直接落库；验收脚本锁定 A1/A2 端口、检查项与业务写令牌正交；A3 onboarding check 全绿且 enforce 覆盖 >= 5 含 shop-directory）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service shop-directory --repos-root $HOME/finddata",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0 warnings=0；shop-directory [external/enforce] actions=4 roles=5 scan=4/4 routes",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service shop-directory（默认无真实上游仓布局）",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0 warnings=1；warn 扫描仓库不存在，跳过扫描：/Users/chengsishi/.facet/sprint/sprint-20261229-082819/workbenches/fd-shop-directory（默认布局无 sibling 真实上游仓的预期提示）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root $HOME/finddata（全量，归档后）",
+        "result": "exit 1：RBAC_ONBOARDING_CHECK FAILED services=22 actions=2240 errors=1 warnings=2；唯一 error 为 knowledge.json 写路由未在清单声明 DELETE /api/knowledge/pages/{id}/artifacts/:sha256（无关服务、不在本包范围）；warnings 为 facet-host 内部系统未配 scan 与 zhiyantai-internal 扫描仓库不存在；shop-directory 行 ✓ [external/enforce] actions=4 roles=5 scan=4/4 routes 零 error 零 warning；22 份清单全部 enforce",
+        "status": "failed"
+      },
+      {
+        "command": "openspec validate agent-rbac-shop-directory-enforce-evidence --strict（同步主规格前 / 后）",
+        "result": "同步前 exit 0 输出 Change '…' is valid，但附 INFO「rbac-shop-directory/spec.md: Archive would refuse this delta: rbac-shop-directory ADDED failed for header \"### Requirement: shop-directory 契约测试与 onboarding 检查\" - already exists」；同步主规格 1 行后 exit 0 仅输出 Change 'agent-rbac-shop-directory-enforce-evidence' is valid，该 INFO 消失",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-shop-directory-enforce-evidence（归档前）",
+        "result": "exit 0：ensure-purpose: agent-rbac-shop-directory-enforce-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-shop-directory-enforce-evidence（归档前 / 归档后）",
+        "result": "归档前 exit 0：agent-rbac-shop-directory-enforce-evidence: 3 scenario declaration(s) valid；归档后 exit 0：agent-rbac-shop-directory-enforce-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-shop-directory-enforce-evidence --yes",
+        "result": "exit 0：Proposal warnings 非阻断「Why section should not exceed 1000 characters」；Task status: ✓ Complete；Specs to update: rbac-shop-directory: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'agent-rbac-shop-directory-enforce-evidence' archived as '2026-12-29-agent-rbac-shop-directory-enforce-evidence'.；归档目录 5 文件与 HEAD 逐文件 cmp 全部 IDENTICAL",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate rbac-shop-directory --type spec --strict（归档后主规格）",
+        "result": "exit 0：Specification 'rbac-shop-directory' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-agent-rbac-shop-directory-enforce-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-agent-rbac-shop-directory-enforce-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":1}；全量 1767 条中 invalid=505（历史归档既有欠账）致整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 62；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac（核对 us-rbac-shop-directory-enforce，归档后）",
+        "result": "exit 0：故事 changes[0].changeId=agent-rbac-shop-directory-enforce-evidence、scenarioCoverage {total:3, declared:3, missing:[]}、verdict=ready、missingEvidence=[A1,A2,A3]、reasons=[evidence_missing]（证据由 Tide gate/verdict 按 acceptance.yaml 结算，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '… scanRepoGaps({ blueprint: \"agent-rbac\", ref: \"HEAD\" })'（归档前 / 归档后）",
+        "result": "归档前 stats {blueprintsScanned:1, activeChangesScanned:7, changeGaps:7, storyGaps:13, total:20}，含 1 条 change:agent-rbac-shop-directory-enforce-evidence（收尾归档候选）；归档后 stats {blueprintsScanned:1, activeChangesScanned:6, changeGaps:6, storyGaps:13, total:19}，对 shop-directory 的命中 0 条（本 change 归档缺口消除）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：offender 为 4 个并行活跃 change（agent-rbac-local-directory-evidence 10/10、ops-incident-20261228-0052-node-cheap-6-6443 1/1、securities-portfolio-breakdown-evidence 13/13、sentiment-analysis-export-evidence 10/10）；agent-rbac-shop-directory-enforce-evidence 已不在 offender 列表，其余超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：基线既有欠账（大量 STORY_DECLARATION_MISSING 等 WARN），输出中 0 处涉及 agent-rbac-shop-directory-enforce-evidence，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "validateInstance(objects, docs/tide/sprints/sprint-20261229-082819/pkt-002-change-summary)（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档、主规格 1 行同步与摘要对象补全，未改运行时实现：rbac/services/shop-directory.json、scripts/rbac-proxy.mjs、scripts/rbac-shop-directory-acceptance.mjs、test/rbac-shop-directory-enforce.test.mjs 零改动。",
+      "主规格 openspec/specs/rbac-shop-directory/spec.md 同步了 1 行（A3 THEN 的 `/Users/chengsishi/finddata` → `$HOME/finddata`）以对齐基线 HEAD a480da3ef2 已改的 delta：否则 delta 的 ADDED 块与主规格内容不等，openspec archive 会以「ADDED failed … already exists」拒绝合并；同步后 archive 判定 Specs already in sync 零改动。",
+      "故事 us-rbac-shop-directory-enforce 的 status 仍为 ready，未手改蓝图；tide-blueprint 归档后仍显示 missingEvidence=[A1,A2,A3]、verdict=ready，是否升为 verified 由 Tide gate/verdict 按 acceptance.yaml 与实测证据判定。",
+      "全量 onboarding check（--repos-root $HOME/finddata）当前为 services=22 actions=2240 errors=1 warnings=2，较 change 内记录的 2236 动作有 +4 漂移（其他并行变更带来），唯一 error 仍是无关的 knowledge.json 漏声明 fd-knowledge 新增 DELETE /api/knowledge/pages/{id}/artifacts/:sha256，应由 us-rbac-knowledge-enforce 后续收口，不属本故事。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 4 个并行活跃 change 全勾未归档；check-product-blueprint.mjs changes --strict 失败于基线既有 WARN（0 处涉及本 change）；openspec validate --archived 全量 1767 条中 invalid=505（历史欠账）；均超出本包 scope 未改动。",
+      "真实验收脚本依赖本机 fd-shop-directory 仓（$HOME/finddata）+ 工作树 node_modules；本次按同批惯例临时软链 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，不入库），验证后已移除；后续复跑需同样准备依赖，缺环境时脚本应输出 BLOCKED(needs-environment) 并 exit 2。",
+      "归档 change 的 proposal.md / tasks.md 保留创建时叙述（tasks.md 的 Workflow follow-up 仍写归档时确认 spec 同步），未回改历史文本；当前状态以主规格、归档目录与本摘要为准。",
+      "开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时会话状态），本包未触碰、未纳入变更。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 agent-rbac-shop-directory-enforce-evidence 证据结算通过后，us-rbac-shop-directory-enforce 可按证据晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零。",
+      "全量 onboarding check 的唯一 error 由 us-rbac-knowledge-enforce 收口同步 rbac/services/knowledge.json 清单后消除，随后复跑确认 services=22 errors=0。",
+      "后续若改动 rbac/services/shop-directory.json、scripts/rbac-shop-directory-acceptance.mjs、scripts/rbac-proxy.mjs 或 test/rbac-shop-directory-enforce.test.mjs，需重跑 node scripts/rbac-shop-directory-acceptance.mjs、node --test test/rbac-shop-directory-enforce.test.mjs 与单服务 onboarding check，确认 shop-directory 口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/specs/rbac-shop-directory/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/rbac-shop-directory/spec.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "rbac-shop-directory-manifest",
+      "path": "../../../../../rbac/services/shop-directory.json"
+    },
+    {
+      "id": "rbac-shop-directory-acceptance-script",
+      "path": "../../../../../scripts/rbac-shop-directory-acceptance.mjs"
+    },
+    {
+      "id": "rbac-shop-directory-tests",
+      "path": "../../../../../test/rbac-shop-directory-enforce.test.mjs"
+    },
+    {
+      "id": "rbac-onboarding-script",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "rbac-proxy-script",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "rbac-onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 完成 change agent-rbac-shop-directory-enforce-evidence 收尾归档：主规格 A3 判据行同步为 $HOME/finddata（对齐基线 a480da3ef2 的 delta，消除 archive ADDED already exists 拒绝），openspec archive agent-rbac-shop-directory-enforce-evidence --yes 将 change（11/11 任务已勾）原样移入 openspec/changes/archive/2026-12-29-agent-rbac-shop-directory-enforce-evidence/（5 文件与 HEAD cmp 全部 IDENTICAL，Specs already in sync; no files changed）；复跑真实验收 scripts/rbac-shop-directory-acceptance.mjs 14/14 passed（真起 fd-shop-directory 8103 + Facet 3182 + rbac-proxy 3194 shadow→enforce→撤销/恢复）、契约测试 4/4 pass（默认布局与 FD_REPOS_ROOT=$HOME/finddata）、单服务 onboarding check services=1 actions=4 errors=0 warnings=0（scan=4/4）、主规格/蓝图 strict 校验通过、归档条目 valid=true、Goal Loop 对本 change 命中 1→0；补全本变更摘要对象实例（status=review）并记录真实命令输出"
+    }
+  ]
+}
