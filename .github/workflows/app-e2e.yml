@@ -488,13 +488,13 @@ jobs:
     # workflow) must stay explicitly excluded here.
     if: github.event_name == 'workflow_dispatch'
     needs: gates
-    # macOS arm64 capacity crunch returned on 2026-12-28/29: two dispatched
-    # iOS jobs sat in the shared macos-latest queue and were cancelled after
-    # ~15m without a runner (jobs 162083331690, 162118998063). Per the note
-    # below, back to macos-26-intel with timeout-minutes: 240; Intel is slower
-    # (64-82m prebuild+pods+Xcode, 6-10m boot, ~7m Maestro driver startup) but
-    # actually gets a runner, which is the only way this lane can go green.
-    runs-on: macos-26-intel
+    # Intel runners (macos-26-intel) build slowly and their simulator XCUITest
+    # driver has now failed to start twice in a row even with a 20m
+    # MAESTRO_DRIVER_STARTUP_TIMEOUT (runs 52428183169 / 52441422528). The
+    # arm64 macos-26 pool briefly had no capacity on 2026-12-28/29 (two jobs
+    # cancelled after ~15m queued, 162083331690 / 162118998063); prefer arm64
+    # again now that it is the only pool where Maestro iOS can actually run.
+    runs-on: macos-26
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4

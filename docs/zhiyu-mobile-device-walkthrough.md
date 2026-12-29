@@ -199,7 +199,11 @@ Maestro YAML 只负责在正确的交互时刻拍照：
   driver 就绪（`iOSDriverTimeoutException`，模拟器桌面和
   `maestro-driver-ios` 应用均已出现，flow 尚未开始）。因此该值提升到
   `1200000`（20 分钟）；上一次 run `52412703550` 的 driver 冷启动约为 3 分 42 秒，
-  说明高负载 Intel runner 的冷启动波动很大。
+  说明高负载 Intel runner 的冷启动波动很大。随后 run `52441422528`（iOS job
+  `162225910160`）即使把窗口提升到 20 分钟，`xcodebuild test-without-building`
+  仍始终没有拉起 XCUITest runner（模拟器桌面可见，flow 仍未开始），因此 iOS
+  job 从 `macos-26-intel` 切回 arm64 `macos-26`，不再依赖 Intel 模拟器的
+  driver 冷启动。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
   ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
   附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有
