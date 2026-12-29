@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：477 条写 + 525 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：481 条写 + 532 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -1912,6 +1912,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/dashboards"
+    },
+    {
+      "name": "dashboards-authorize",
+      "title": "POST /api/dashboards/authorize",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/dashboards/authorize"
     },
     {
       "name": "data-anchors-catalog",
@@ -6198,6 +6205,13 @@
       "path": "/api/tide/eval"
     },
     {
+      "name": "tide-eval-run",
+      "title": "GET /api/tide/eval/run",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/eval/run"
+    },
+    {
       "name": "tide-evidence",
       "title": "GET /api/tide/evidence",
       "kind": "read",
@@ -6231,6 +6245,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/tide/modes"
+    },
+    {
+      "name": "tide-modes-benchmark",
+      "title": "GET /api/tide/modes/benchmark",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/benchmark"
     },
     {
       "name": "tide-modes-experiments",
@@ -6275,6 +6296,20 @@
       "path": "/api/tide/modes/recommend"
     },
     {
+      "name": "tide-modes-route",
+      "title": "GET /api/tide/modes/route",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/route"
+    },
+    {
+      "name": "tide-modes-scorecards",
+      "title": "GET /api/tide/modes/scorecards",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/scorecards"
+    },
+    {
       "name": "tide-modes-stats",
       "title": "GET /api/tide/modes/stats",
       "kind": "read",
@@ -6287,6 +6322,13 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/tide/modes/use"
+    },
+    {
+      "name": "tide-monitor",
+      "title": "GET /api/tide/monitor",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/monitor"
     },
     {
       "name": "tide-observation",
@@ -6889,6 +6931,41 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/work-narratives/sync"
+    },
+    {
+      "name": "workbench",
+      "title": "GET /api/workbench",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workbench"
+    },
+    {
+      "name": "workbench-dashboard-id",
+      "title": "PUT /api/workbench/{dashboardId}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/workbench/{dashboardId}"
+    },
+    {
+      "name": "workbench-dashboard-id-publish",
+      "title": "POST /api/workbench/{dashboardId}/publish",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workbench/{dashboardId}/publish"
+    },
+    {
+      "name": "workbench-dashboard-id-restore",
+      "title": "POST /api/workbench/{dashboardId}/restore",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/workbench/{dashboardId}/restore"
+    },
+    {
+      "name": "workbench-dashboard-id-versions",
+      "title": "GET /api/workbench/{dashboardId}/versions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/workbench/{dashboardId}/versions"
     },
     {
       "name": "workspaces-get",
@@ -7508,15 +7585,20 @@
         "tide-attention",
         "tide-document-ledger",
         "tide-eval",
+        "tide-eval-run",
         "tide-evidence",
         "tide-evidence-bundle",
         "tide-evidence-bundles",
         "tide-evidence-mappings",
         "tide-modes",
+        "tide-modes-benchmark",
         "tide-modes-experiments",
         "tide-modes-experiments-report",
         "tide-modes-recommend",
+        "tide-modes-route",
+        "tide-modes-scorecards",
         "tide-modes-stats",
+        "tide-monitor",
         "tide-observation",
         "tide-overview",
         "tide-pool-policy-get",
@@ -7560,6 +7642,8 @@
         "work-narratives-id-export",
         "work-narratives-digest-md",
         "work-narratives-projection",
+        "workbench",
+        "workbench-dashboard-id-versions",
         "workspaces-get",
         "workspaces-id",
         "workspaces-id-invites-get",
@@ -7844,6 +7928,7 @@
         "custody-retention-apply",
         "custody-retention-preview",
         "dashboards",
+        "dashboards-authorize",
         "data-anchors-catalog",
         "delegation-agents",
         "delegation-tasks-get",
@@ -8456,19 +8541,24 @@
         "tide-attention",
         "tide-document-ledger",
         "tide-eval",
+        "tide-eval-run",
         "tide-evidence",
         "tide-evidence-bundle",
         "tide-evidence-bundles",
         "tide-evidence-mappings",
         "tide-modes",
+        "tide-modes-benchmark",
         "tide-modes-experiments",
         "tide-modes-experiments-apply",
         "tide-modes-experiments-report",
         "tide-modes-experiments-start",
         "tide-modes-experiments-stop",
         "tide-modes-recommend",
+        "tide-modes-route",
+        "tide-modes-scorecards",
         "tide-modes-stats",
         "tide-modes-use",
+        "tide-monitor",
         "tide-observation",
         "tide-overview",
         "tide-pool-policy-get",
@@ -8555,6 +8645,11 @@
         "work-narratives-digest-md",
         "work-narratives-projection",
         "work-narratives-sync",
+        "workbench",
+        "workbench-dashboard-id",
+        "workbench-dashboard-id-publish",
+        "workbench-dashboard-id-restore",
+        "workbench-dashboard-id-versions",
         "workspaces-get",
         "workspaces-post",
         "workspaces-id",

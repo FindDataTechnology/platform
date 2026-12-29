@@ -38,7 +38,7 @@ const PACKS = [
 
 function fakeApp() {
   const routes = [];
-  return { routes, get(path, handler) { routes.push({ path, handler }); } };
+  return { routes, get(path, handler) { routes.push({ method: "get", path, handler }); }, post(path, handler) { routes.push({ method: "post", path, handler }); } };
 }
 
 function fakeRes() {
@@ -62,18 +62,19 @@ function mockDb({ ready = true, listReturns = [], listThrows = false } = {}) {
   };
 }
 
-function callCatalog({ db = mockDb(), resolveUser = () => ({ email: "owner@local" }) } = {}) {
+async function callCatalog({ db = mockDb(), resolveUser = () => ({ email: "owner@local" }) } = {}) {
   const app = fakeApp();
   registerDashboardRoutes(app, { resolveUser, db });
-  assert.equal(app.routes.length, 1);
-  assert.equal(app.routes[0].path, "/api/dashboards");
+  const route = app.routes.find((r) => r.method === "get" && r.path === "/api/dashboards");
+  assert.ok(route, "GET /api/dashboards must be registered");
+  assert.ok(app.routes.some((r) => r.method === "post" && r.path === "/api/dashboards/authorize"));
   const res = fakeRes();
-  app.routes[0].handler({}, res);
+  await route.handler({}, res);
   return res;
 }
 
-test("catalog includes built-in boards even when no pack has a dashboard", () => {
-  const res = callCatalog({ db: mockDb({ listReturns: PACKS }) });
+test("catalog includes built-in boards even when no pack has a dashboard", async () => {
+  const res = await callCatalog({ db: mockDb({ listReturns: PACKS }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   const builtins = res.body.dashboards.filter((d) => d.source === "builtin");
@@ -86,8 +87,8 @@ test("catalog includes built-in boards even when no pack has a dashboard", () =>
   assert.equal(res.body.error, undefined);
 });
 
-test("installed packs with manifest.dashboard appear automatically; undeclared packs are excluded", () => {
-  const res = callCatalog({ db: mockDb({ listReturns: PACKS }) });
+test("installed packs with manifest.dashboard appear automatically; undeclared packs are excluded", async () => {
+  const res = await callCatalog({ db: mockDb({ listReturns: PACKS }) });
   const packs = res.body.dashboards.filter((d) => d.source === "pack");
   assert.deepEqual(packs.map((d) => d.packId), ["alpha-pack", "beta-pack"]);
   assert.equal(packs[0].key, "pack:alpha-pack");
@@ -106,8 +107,8 @@ test("install/uninstall lifecycle is reflected by re-reading the catalog, no hos
   assert.deepEqual(afterUninstall.map((b) => b.packId), ["alpha-pack"]);
 });
 
-test("store not ready → built-ins still listed, honest store reason", () => {
-  const res = callCatalog({ db: mockDb({ ready: false }) });
+test("store not ready → built-ins still listed, honest store reason", async () => {
+  const res = await callCatalog({ db: mockDb({ ready: false }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 4);
@@ -115,8 +116,8 @@ test("store not ready → built-ins still listed, honest store reason", () => {
   assert.deepEqual(res.body.store, { ready: false, reason: "store_not_ready" });
 });
 
-test("installed packs unreadable → built-ins still usable, error reason is surfaced", () => {
-  const res = callCatalog({ db: mockDb({ ready: true, listThrows: true }) });
+test("installed packs unreadable → built-ins still usable, error reason is surfaced", async () => {
+  const res = await callCatalog({ db: mockDb({ ready: true, listThrows: true }) });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.dashboards.filter((d) => d.source === "builtin").length, 4);
@@ -125,8 +126,8 @@ test("installed packs unreadable → built-ins still usable, error reason is sur
   assert.ok(res.body.error.detail.length <= 200);
 });
 
-test("hosted anonymous request → 401", () => {
-  const res = callCatalog({ resolveUser: () => null });
+test("hosted anonymous request → 401", async () => {
+  const res = await callCatalog({ resolveUser: () => null });
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.loginUrl, "/auth/login");
 });
@@ -152,13 +153,13 @@ test("layer providers project their declared dashboards through the same catalog
   assert.ok(layerBoards.some((d) => d.key === "layer:rbac:rbac-console" && d.href === "#/rbac"));
 });
 
-test("platform workbench URL env overrides replace only the configured layer link", () => {
+test("platform workbench URL env overrides replace only the configured layer link", async () => {
   const prevMemory = process.env.FACET_MEMORY_WORKBENCH_URL;
   const prevKnowledge = process.env.FACET_KNOWLEDGE_WORKBENCH_URL;
   process.env.FACET_MEMORY_WORKBENCH_URL = "http://127.0.0.1:49375/portal";
   delete process.env.FACET_KNOWLEDGE_WORKBENCH_URL;
   try {
-    const res = callCatalog({ db: mockDb({ listReturns: [] }) });
+    const res = await callCatalog({ db: mockDb({ listReturns: [] }) });
     const memory = res.body.dashboards.find((d) => d.key === "layer:memory:memory-workbench");
     const knowledge = res.body.dashboards.find((d) => d.key === "layer:knowledge:knowledge-workbench");
     assert.equal(memory.href, "http://127.0.0.1:49375/portal");

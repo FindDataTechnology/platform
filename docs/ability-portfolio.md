@@ -182,3 +182,11 @@
 - **看板**：`#/abilities/board` 新增「能力资产总账」区块，展示全局 Ability/绑定、唯一 Skills/Toolkits 与覆盖率、公开 Packs（含看板数）、MCP 服务/工具、看板声明；明确 RBAC 是 Ability 与智能体之间的授权门，不计入 Ability 数量。`/abilities` 与领域详情继续正常展示 hydration 后的 Ability。
 - **RBAC 与看板/工作台模型**：完整对象模型、两层授权门（挂载门 + 执行门）、角色模板（viewer/reviewer/approver/admin + agent 收窄绑定）、看板/工作台权限与「每用户独特工作台=个人组合层而非复制 Ability」的设计见 `docs/capability-inventory-and-rbac-gate.md`。角色模板/看板资源命名与个人工作台持久化列为下一批运行时接入项，本批先固化数据模型、API 口径与可见面。
 - **验证**：见 `docs/ability-portfolio/evidence-batch4-20261230.md`。
+
+
+## 9. Batch 5–7：看板 RBAC、个人工作台与资产覆盖收口（2026-12-30）
+
+- **总账**：Ability **59** / binding **59**（新增 `data-source-discovery` 绑定 investment-research、`literature-evidence-search` 绑定 serious-text）；公开 packs 48 个，唯一 skills 249（覆盖 206 / 非 Ability 资产 29 / 排除 14 / 缺口 0），唯一 toolkits 18（覆盖 18 / 缺口 0）。`ability-coverage.json` 与 `#/abilities/board` 看板共同展示分类和缺口；RBAC 仍不计入 Ability 数量。
+- **看板权限**：看板是 RBAC 复合资源。挂载门过滤 `/api/dashboards` 与静态看板路由；`POST /api/dashboards/authorize` 对看板入口与每个 widget 的 `ability:<id> call` 分别裁决，入口权限不传递给组件。
+- **角色模板**：viewer / reviewer / approver / admin 四档模板 + 显式角色绑定，落 PG `rbac_role_templates` / `rbac_role_assignments` 并提供 API 与 `#/rbac` 可见面展示；管理写接口仅平台管理员可调。
+- **个人工作台**：`#/workbench`（API `/api/workbench*`）按用户隔离保存可引用 Ability、看板引用、布局与选中项，带不可变版本历史、恢复、事件记录与发布团队模板；个人编辑与团队发布拆权，发布默认拒绝并仅管理员/approver 放行。

@@ -98,6 +98,8 @@ export function RbacView() {
   const [viewQuery, setViewQuery] = useState({ principal: "agent:", teamId: "", roleId: "" });
   const [projection, setProjection] = useState<{ host: Views; self: Views } | null>(null);
   const [mcpCount, setMcpCount] = useState<number | null>(null);
+  const [roleTemplates, setRoleTemplates] = useState<{ id: string; name?: string; description?: string; actions?: string[]; resources?: string[]; groups?: string[]; revokedAt?: string | null }[]>([]);
+  const [roleAssignments, setRoleAssignments] = useState<{ id: number | string; principalKind?: string; principalId?: string; roleId?: string; scope?: string; revokedAt?: string | null }[]>([]);
 
   const [form, setForm] = useState({
     kind: "user" as (typeof KINDS)[number],
@@ -116,11 +118,13 @@ export function RbacView() {
     // the core surface, settings/surface are independent read-outs. Settle all
     // four, keep whatever answered, and surface the real reason for the rest
     // (instead of leaving every label stuck on "读取中…").
-    const [p, d, st, sf] = await Promise.allSettled([
+    const [p, d, st, sf, rt, ra] = await Promise.allSettled([
       jfetch(`/api/rbac/policies${includeRevoked ? "?includeRevoked=1" : ""}`),
       jfetch(`/api/rbac/decisions?limit=100${principalFilter ? `&principal=${encodeURIComponent(principalFilter)}` : ""}`),
       jfetch(`/api/rbac/settings`),
       jfetch(`/api/rbac/surface`),
+      jfetch(`/api/rbac/role-templates`),
+      jfetch(`/api/rbac/role-assignments`),
     ]);
     const problemOf = (r: PromiseSettledResult<unknown>): string | null => {
       if (r.status === "rejected") return r.reason instanceof Error ? r.reason.message : String(r.reason);
@@ -152,6 +156,13 @@ export function RbacView() {
     } else {
       setSurface(null);
       addProblem(sf);
+    }
+
+    if (rt.status === "fulfilled" && rt.value?.ok !== false) {
+      setRoleTemplates((rt.value?.templates ?? []).filter((t: { revokedAt?: string | null }) => !t.revokedAt));
+    }
+    if (ra.status === "fulfilled" && ra.value?.ok !== false) {
+      setRoleAssignments((ra.value?.assignments ?? []).filter((a: { revokedAt?: string | null }) => !a.revokedAt));
     }
 
     // Counts ride the policies read alone; a decisions failure must not blank
@@ -330,6 +341,35 @@ export function RbacView() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="rounded-lg border p-4 space-y-3" data-testid="rbac-role-templates">
+        <h2 className="font-medium">{lt("角色模板与看板门（dashboard / ability 资源授权）")}</h2>
+        <p className="text-sm text-muted-foreground">
+          {lt("角色模板决定看板查看、个人工作台编辑与团队模板发布；人类账号的个人编辑默认放行但仍受显式 deny 约束，发布团队模板默认拒绝并按 approver / admin 角色放行。")}
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {roleTemplates.map((t) => (
+            <div key={t.id} className="rounded border p-3 text-sm space-y-1" data-testid={`rbac-role-template-${t.id}`}>
+              <div className="font-medium">{t.name || t.id} <span className="text-muted-foreground">({t.id})</span></div>
+              <div className="text-muted-foreground">{lt(t.description || "")}</div>
+              <div className="text-xs text-muted-foreground">{lt("动作：")}{(t.actions ?? []).join(", ")}</div>
+              <div className="text-xs text-muted-foreground">{lt("资源：")}{(t.resources ?? []).join(", ")}</div>
+              <div className="text-xs text-muted-foreground">{lt("组：")}{(t.groups ?? []).join(", ") || "—"}</div>
+            </div>
+          ))}
+          {roleTemplates.length === 0 && <div className="text-sm text-muted-foreground">{loading ? lt("读取中…") : lt("无角色模板")}</div>}
+        </div>
+        <div className="text-sm">
+          <span className="text-muted-foreground">{lt("显式角色绑定：")}{roleAssignments.length}</span>
+          {roleAssignments.length > 0 && (
+            <ul className="mt-1 space-y-1 text-xs">
+              {roleAssignments.slice(0, 10).map((a) => (
+                <li key={String(a.id)}>{a.principalKind}{lt("：")}{a.principalId} → {a.roleId}{a.scope ? ` (${a.scope})` : ""}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <section className="rounded-lg border p-4 space-y-3">

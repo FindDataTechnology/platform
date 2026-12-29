@@ -1,0 +1,224 @@
+{
+  "schema": "ability-coverage/v1",
+  "generatedAt": "2026-12-30T08:00:00+08:00",
+  "scope": "public_published_packs",
+  "note": "Covered assets count from abilityCatalog[].skills; remaining public-pack skills classify as non_ability (reusable sub-steps/templates owned by a broader ability) or excluded (onboarding/developer docs outside ability scope).",
+  "skills": {
+    "solution-catalog-attribution": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "目录归属说明，属于市场供给能力的附属数据，不是独立能力"
+    },
+    "steward-evolution-loop": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "团队主理人自迭代流程，归属团队主理方法论步骤"
+    },
+    "steward-market-selection": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "团队主理人市场选择流程，归属团队主理方法论"
+    },
+    "corpus-product": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "寻数分身语料导航，归属知识上下文说明"
+    },
+    "corpus-method": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "寻数分身语料方法说明，归属知识上下文说明"
+    },
+    "internal-comms": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "内部沟通文稿流程，归属内容创作工作流"
+    },
+    "brief-draft": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "简报草稿流程，归属内容创作工作流"
+    },
+    "quick-look": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "快看版式/流程，归属内容创作工作流"
+    },
+    "market-flash-briefing": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "市场快报流程，归属投研简报组合"
+    },
+    "discernment-nudge": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "判断力提醒步骤，归属内容审阅检查清单"
+    },
+    "topic-pitch-card": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "选题提案卡片模板，归属内容流水线方法"
+    },
+    "writing-standards": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "写作规范检查项，归属内容质量检查"
+    },
+    "review-checklist": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "内容审阅检查清单，归属内容质量检查"
+    },
+    "dept-patrol-report-framework": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "部门巡检报告框架，归属巡检汇报工作流"
+    },
+    "escalation-decision-card": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "升级决策卡片模板，归属巡检汇报工作流"
+    },
+    "facade-manifest-template": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "门面清单模板，属于 pack 声明资产而非 Ability"
+    },
+    "digital-twin-manifest-template": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "数字分身清单模板，属于 pack 声明资产而非 Ability"
+    },
+    "lex-intent-protocol": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "识律意图协议说明，属于控制台交互协议，非独立能力"
+    },
+    "lex-quota-billing": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "识律配额与计费说明，属于控制台运营说明，非独立能力"
+    },
+    "corpus-company": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "寻数分身公司语料导航，归属知识上下文说明"
+    },
+    "corpus-projects": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "寻数分身项目语料导航，归属知识上下文说明"
+    },
+    "corpus-capabilities": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "寻数分身能力语料导航，归属知识上下文说明"
+    },
+    "intel-item-five-elements": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "情报条目五要素模板，归属晨报情报工作流"
+    },
+    "brief-synthesis-template": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "简报综合模板，归属晨报情报工作流"
+    },
+    "fleet-authoring-flow": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "舰队编写流程，归属团队架构/编写方法"
+    },
+    "fleet-edge-vocabulary": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "舰队协作术语表，属于词汇参考，非独立能力"
+    },
+    "ticket-triage-five-steps": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "工单分诊五步法，归属客服班组工作流"
+    },
+    "cs-reply-etiquette": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "客服回复礼仪规范，归属内容质量检查"
+    },
+    "skill-authoring-discipline": {
+      "status": "non_ability",
+      "category": "sub_ability_asset",
+      "reason": "技能编写纪律，属于技能创作方法论"
+    },
+    "academy-guide": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "学习与技能工作台的新手导览，属于入门文档而非能力"
+    },
+    "skill-creator": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "技能创作工具说明，属于构建工具/入门文档，不进入能力总账"
+    },
+    "yizuo-wanxing-guide": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "壹座与万星平台导览文档"
+    },
+    "facet-pack-builder": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "FACET pack 构建指南，属于开发者文档"
+    },
+    "xingyan-academy-yizuo": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "星研院课程导览"
+    },
+    "xingyan-academy-wanxing-facet": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "星研院课程导览"
+    },
+    "mcp-builder": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "MCP 构建器说明文档，属于开发工具"
+    },
+    "webapp-testing": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "网页应用测试说明文档"
+    },
+    "facade-builder-guide": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "门面构建导览文档"
+    },
+    "digital-twin-guide": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "数字分身导览文档"
+    },
+    "lex-console-tour": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "识律控制台导览"
+    },
+    "lex-credentials-guide": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "识律凭证配置指南"
+    },
+    "wanxing-console-guide": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "万星控制台导览文档"
+    },
+    "harness-constructor": {
+      "status": "excluded",
+      "category": "onboarding_or_tooling_doc",
+      "reason": "Harness 构建器使用说明，属于开发工具文档"
+    }
+  },
+  "toolkits": {}
+}

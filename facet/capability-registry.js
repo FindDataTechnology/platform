@@ -169,6 +169,9 @@ export function normalizeInstalledPacks(rawPacks) {
         kind: "pack",
         openMode: "new-tab",
         height: Number.isInteger(section?.height) ? section.height : null,
+        ...(Array.isArray(section?.requiredGroups) && section.requiredGroups.length > 0
+          ? { requiredGroups: [...new Set(section.requiredGroups.map((g) => String(g).trim()).filter(Boolean))] }
+          : {}),
       };
     });
 
@@ -637,6 +640,7 @@ export function buildCapabilityRegistry({
       kind: "pack",
       openMode: d.openMode ?? "new-tab",
       height: Number.isInteger(d.height) ? d.height : null,
+      ...(Array.isArray(d.requiredGroups) && d.requiredGroups.length > 0 ? { requiredGroups: d.requiredGroups } : {}),
     }));
 
     const packAgents = arr(pack.agentProfiles);

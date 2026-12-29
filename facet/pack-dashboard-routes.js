@@ -38,6 +38,8 @@ import {
 } from "../lib/pack-dashboard-spec.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { storeDir } from "../paths.js";
+import { createDashboardAuthorizer } from "./dashboard-rbac.js";
+import { dashboardGroupsAllow, dashboardResourceKey, requiredGroupsOf } from "../lib/dashboard-rbac.js";
 
 export const DASHBOARD_ROUTE_PREFIX = "/api/pack-dashboard";
 
@@ -236,10 +238,13 @@ export async function resolveDashboardFile({ root, relPath }) {
  * `getInstalledPack(packId)` is injected (facet passes db.getInstalledPack) so
  * this module never imports the database.
  */
-export function registerPackDashboardRoutes(app, { getInstalledPack, rootDir = storeDir(DASHBOARD_STORE_SUBDIR) } = {}) {
+export function registerPackDashboardRoutes(app, { getInstalledPack, rootDir = storeDir(DASHBOARD_STORE_SUBDIR), resolveUser = null, rbacStore = null } = {}) {
   if (typeof getInstalledPack !== "function") {
     throw new TypeError("registerPackDashboardRoutes requires getInstalledPack(packId)");
   }
+  const authorizer = rbacStore && typeof resolveUser === "function"
+    ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-pack-dashboard" })
+    : null;
 
   const handler = async (req, res) => {
     const packId = String(req.params?.packId ?? "");
@@ -262,7 +267,29 @@ export function registerPackDashboardRoutes(app, { getInstalledPack, rootDir = s
       packId,
     });
     if (!route.ok) return res.status(route.status).end();
-    const { resolved, root } = route;
+    const { resolved, root, declaration } = route;
+    const requiredGroups = requiredGroupsOf(declaration?.section ?? {});
+    const user = typeof resolveUser === "function" ? resolveUser(req) : null;
+    const dashboardKey = declaration?.legacy ? `pack:${packId}` : `pack:${packId}:${declaration?.id ?? "default"}`;
+    const dashboardEntry = { key: dashboardKey, requiredGroups };
+    if (requiredGroups.length > 0) {
+      if (!user || !dashboardGroupsAllow(dashboardEntry, user)) {
+        return res.status(403).json({ ok: false, error: "dashboard_forbidden", reason: "required_groups_not_met" });
+      }
+    }
+    if (authorizer && user) {
+      const gate = await authorizer.authorize({
+        req,
+        resolveUser,
+        action: "read",
+        resource: dashboardResourceKey(dashboardEntry),
+        dashboard: dashboardEntry,
+        audit: true,
+      });
+      if (!gate.allowed) {
+        return res.status(403).json({ ok: false, error: "dashboard_forbidden", reason: gate.reason });
+      }
+    }
     const onDisk = await resolveDashboardFile({ root, relPath: resolved.path });
     if (!onDisk.ok) return res.status(onDisk.status).end();
 

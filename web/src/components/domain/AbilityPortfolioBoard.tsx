@@ -61,8 +61,8 @@ function fallbackRows(payload: DomainPayload, registry: VersionedAbilitySummary[
 
 type AbilityInventory = {
   packs?: { total?: number; with_skills?: number; with_toolkits?: number; with_mcp?: number; with_dashboards?: number };
-  skills?: { unique?: number; refs?: number; covered_by_abilities?: number; uncovered_by_abilities?: number };
-  toolkits?: { unique?: number; refs?: number; covered_by_abilities?: number; uncovered_by_abilities?: number };
+  skills?: { unique?: number; refs?: number; covered_by_abilities?: number; uncovered_by_abilities?: number; classified_non_ability?: number; excluded_from_ability_scope?: number; unresolved_gaps?: number };
+  toolkits?: { unique?: number; refs?: number; covered_by_abilities?: number; uncovered_by_abilities?: number; classified_non_ability?: number; excluded_from_ability_scope?: number; unresolved_gaps?: number };
   mcp?: { servers_unique?: number; tools_unique?: number; tool_names_unique?: number };
   dashboards?: { declarations?: number; unique_ids?: number; packs_with_dashboards?: number };
   abilities?: { total?: number; bound?: number; unbound?: number; bindings?: number };
@@ -327,13 +327,22 @@ export function AbilityPortfolioBoard({
                   : "Abilities are a global capability set; domains reference them through bindings. Skills, toolkits, MCP and dashboards are counted as unique assets. RBAC is the authorization gate between agents and abilities and is not counted as an ability."}
               </p>
             </div>
-            <a
-              href={surface === "facet" ? "#/rbac" : "/rbac"}
-              className="text-xs text-primary no-underline hover:underline"
-              data-testid="portfolio-inventory-rbac-link"
-            >
-              {zh ? "RBAC 授权门 →" : "RBAC gate →"}
-            </a>
+            <span className="flex items-center gap-3">
+              <a
+                href={surface === "facet" ? "#/workbench" : "/workbench"}
+                className="text-xs text-primary no-underline hover:underline"
+                data-testid="portfolio-inventory-workbench-link"
+              >
+                {zh ? "我的工作台 →" : "My workbench →"}
+              </a>
+              <a
+                href={surface === "facet" ? "#/rbac" : "/rbac"}
+                className="text-xs text-primary no-underline hover:underline"
+                data-testid="portfolio-inventory-rbac-link"
+              >
+                {zh ? "RBAC 授权门 →" : "RBAC gate →"}
+              </a>
+            </span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-abilities">
@@ -350,8 +359,8 @@ export function AbilityPortfolioBoard({
               <div className="mt-1 text-2xl font-semibold">{inventory.skills?.unique ?? "—"}</div>
               <div className="mt-1 text-[0.7rem] text-muted-foreground">
                 {zh
-                  ? `被 Ability 覆盖 ${inventory.skills?.covered_by_abilities ?? 0} · 未覆盖 ${inventory.skills?.uncovered_by_abilities ?? 0} · 引用 ${inventory.skills?.refs ?? 0} 次`
-                  : `Covered ${inventory.skills?.covered_by_abilities ?? 0} · uncovered ${inventory.skills?.uncovered_by_abilities ?? 0} · ${inventory.skills?.refs ?? 0} refs`}
+                  ? `被 Ability 覆盖 ${inventory.skills?.covered_by_abilities ?? 0} · 非 Ability 资产 ${inventory.skills?.classified_non_ability ?? 0} · 排除 ${inventory.skills?.excluded_from_ability_scope ?? 0} · 缺口 ${inventory.skills?.unresolved_gaps ?? Math.max(0, (inventory.skills?.uncovered_by_abilities ?? 0) - (inventory.skills?.classified_non_ability ?? 0) - (inventory.skills?.excluded_from_ability_scope ?? 0))} · 引用 ${inventory.skills?.refs ?? 0} 次`
+                  : `Covered ${inventory.skills?.covered_by_abilities ?? 0} · non-ability ${inventory.skills?.classified_non_ability ?? 0} · excluded ${inventory.skills?.excluded_from_ability_scope ?? 0} · gaps ${inventory.skills?.unresolved_gaps ?? Math.max(0, (inventory.skills?.uncovered_by_abilities ?? 0) - (inventory.skills?.classified_non_ability ?? 0) - (inventory.skills?.excluded_from_ability_scope ?? 0))} · ${inventory.skills?.refs ?? 0} refs`}
               </div>
             </div>
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-toolkits">
@@ -359,8 +368,8 @@ export function AbilityPortfolioBoard({
               <div className="mt-1 text-2xl font-semibold">{inventory.toolkits?.unique ?? "—"}</div>
               <div className="mt-1 text-[0.7rem] text-muted-foreground">
                 {zh
-                  ? `被 Ability 覆盖 ${inventory.toolkits?.covered_by_abilities ?? 0} · 未覆盖 ${inventory.toolkits?.uncovered_by_abilities ?? 0} · 引用 ${inventory.toolkits?.refs ?? 0} 次`
-                  : `Covered ${inventory.toolkits?.covered_by_abilities ?? 0} · uncovered ${inventory.toolkits?.uncovered_by_abilities ?? 0} · ${inventory.toolkits?.refs ?? 0} refs`}
+                  ? `被 Ability 覆盖 ${inventory.toolkits?.covered_by_abilities ?? 0} · 非 Ability 资产 ${inventory.toolkits?.classified_non_ability ?? 0} · 排除 ${inventory.toolkits?.excluded_from_ability_scope ?? 0} · 缺口 ${inventory.toolkits?.unresolved_gaps ?? 0} · 引用 ${inventory.toolkits?.refs ?? 0} 次`
+                  : `Covered ${inventory.toolkits?.covered_by_abilities ?? 0} · non-ability ${inventory.toolkits?.classified_non_ability ?? 0} · excluded ${inventory.toolkits?.excluded_from_ability_scope ?? 0} · gaps ${inventory.toolkits?.unresolved_gaps ?? 0} · ${inventory.toolkits?.refs ?? 0} refs`}
               </div>
             </div>
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-packs">

@@ -278,6 +278,7 @@ export function buildAbilityInventory({
   allPackRows = [],
   abilities = [],
   bindings = [],
+  coverageDispositions = null,
   now = new Date(),
 } = {}) {
   const rows = Array.isArray(allPackRows) ? allPackRows : [];
@@ -359,6 +360,31 @@ export function buildAbilityInventory({
   const allToolkits = [...toolkitMap.keys()];
   const uncoveredSkills = allSkills.filter((s) => !abilitySkills.has(s));
   const uncoveredToolkits = allToolkits.filter((t) => !abilityToolkits.has(t));
+  const skillDispositions = coverageDispositions?.skills && typeof coverageDispositions.skills === "object"
+    ? coverageDispositions.skills
+    : {};
+  const toolkitDispositions = coverageDispositions?.toolkits && typeof coverageDispositions.toolkits === "object"
+    ? coverageDispositions.toolkits
+    : {};
+  const classifyUncovered = (names, table) => {
+    const out = { non_ability: 0, excluded: 0, ability_gap: 0, unclassified: 0 };
+    const unresolved = [];
+    for (const name of names) {
+      const status = String(table?.[name]?.status ?? "").trim();
+      if (status === "non_ability" || status === "excluded" || status === "ability_gap") {
+        out[status] += 1;
+        if (status === "ability_gap") unresolved.push(name);
+      } else {
+        out.unclassified += 1;
+        unresolved.push(name);
+      }
+    }
+    return { ...out, unresolved };
+  };
+  const skillClass = classifyUncovered(uncoveredSkills, skillDispositions);
+  const toolkitClass = classifyUncovered(uncoveredToolkits, toolkitDispositions);
+  const coveredSkills = allSkills.filter((s) => abilitySkills.has(s));
+  const coveredToolkits = allToolkits.filter((t) => abilityToolkits.has(t));
   const boundAbilityIds = new Set(
     (Array.isArray(bindings) ? bindings : []).map((b) => String(b?.abilityId ?? "").trim()).filter(Boolean),
   );
@@ -378,14 +404,30 @@ export function buildAbilityInventory({
     skills: {
       unique: skillToPacks.size,
       refs: skillRefs,
-      covered_by_abilities: abilitySkills.size,
+      covered_by_abilities: coveredSkills.length,
       uncovered_by_abilities: uncoveredSkills.length,
+      classified_non_ability: skillClass.non_ability,
+      excluded_from_ability_scope: skillClass.excluded,
+      unresolved_gaps: skillClass.ability_gap + skillClass.unclassified,
+      unclassified: skillClass.unclassified,
     },
     toolkits: {
       unique: toolkitMap.size,
       refs: toolkitRefs,
-      covered_by_abilities: abilityToolkits.size,
+      covered_by_abilities: coveredToolkits.length,
       uncovered_by_abilities: uncoveredToolkits.length,
+      classified_non_ability: toolkitClass.non_ability,
+      excluded_from_ability_scope: toolkitClass.excluded,
+      unresolved_gaps: toolkitClass.ability_gap + toolkitClass.unclassified,
+      unclassified: toolkitClass.unclassified,
+    },
+    coverage_dispositions: {
+      schema: coverageDispositions?.schema ?? null,
+      generated_at: coverageDispositions?.generatedAt ?? null,
+      unresolved_gaps: {
+        skills: skillClass.unresolved,
+        toolkits: toolkitClass.unresolved,
+      },
     },
     mcp: {
       servers_unique: mcpServers.size,
@@ -506,6 +548,7 @@ export function buildAbilityCatalog(domains = [], packRowsByDomainId = new Map()
         allPackRows: options.allPackRows,
         abilities: Array.isArray(options?.abilityCatalog) ? options.abilityCatalog : catalogAbilities,
         bindings: bindingPairs,
+        coverageDispositions: options?.coverageDispositions ?? null,
         now,
       })
     : undefined;

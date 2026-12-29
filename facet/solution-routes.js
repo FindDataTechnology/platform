@@ -18,6 +18,8 @@ import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
 import { buildSolutionAbilities, buildAbilityCatalog, hydrateDomainsPayload } from "./domain-abilities.js";
 import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { dashboardAssetHeaders, resolveDashboardAssetPath } from "./pack-dashboard-routes.js";
+import { createDashboardAuthorizer } from "./dashboard-rbac.js";
+import { dashboardGroupsAllow, dashboardResourceKey, requiredGroupsOf } from "../lib/dashboard-rbac.js";
 
 export const SOLUTION_OPS_ENV = "SOLUTION_OPS_FILE";
 export const DEFAULT_SOLUTION_OPS_FILE = "/etc/solution-ops/solution-ops.json";
@@ -550,7 +552,8 @@ export async function buildSolutionOps({
  * @param {string} opts.dataRoot  FACET_DATA_ROOT (packs.db lives here)
  * @param {string} [opts.webDist] FACET_WEB_DIST (the built SPA dir holding domains.json)
  */
-export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) {
+export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist, rbacStore = null }) {
+  const dashboardAuthorizer = rbacStore ? createDashboardAuthorizer({ store: rbacStore, channel: "facet-solution-dashboard" }) : null;
   const router = Router();
 
   // Fallback is the bundled FACET SPA file; a DOMAINS_CATALOG_FILE runtime
@@ -612,7 +615,7 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
   // published manifest (`dashboards[].files`). Works without installing the pack
   // on this standalone FACET; bytes are restricted to declared assets under the
   // declared assetsDir and served with the same `sandbox allow-scripts` CSP.
-  const publishedDashboardHandler = (req, res) => {
+  const publishedDashboardHandler = async (req, res) => {
     try {
       const domain = findDomain(loadDomains(fallbackFile), req.params.id);
       if (!domain) return res.status(404).end();
@@ -620,6 +623,29 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
       const dashboardId = String(req.params.dashboardId ?? "") || null;
       const row = lookupDomainPacks(domain, packsDb).find((p) => p.packId === packId);
       if (!row) return res.status(404).end();
+      const decl = findDashboardDeclaration(row.manifest, dashboardId);
+      if (!decl) return res.status(404).end();
+      const requiredGroups = requiredGroupsOf(decl.section ?? {});
+      const dashboardEntry = {
+        key: decl.legacy ? `pack:${packId}` : `pack:${packId}:${decl.id}`,
+        requiredGroups,
+      };
+      const user = typeof resolveUser === "function" ? resolveUser(req) : null;
+      if (requiredGroups.length > 0) {
+        if (!user || !dashboardGroupsAllow(dashboardEntry, user)) {
+          return res.status(403).json({ ok: false, error: "dashboard_forbidden", reason: "required_groups_not_met" });
+        }
+      }
+      if (dashboardAuthorizer && user) {
+        const gate = await dashboardAuthorizer.authorize({
+          req, resolveUser,
+          action: "read",
+          resource: dashboardResourceKey(dashboardEntry),
+          dashboard: dashboardEntry,
+          audit: true,
+        });
+        if (!gate.allowed) return res.status(403).json({ ok: false, error: "dashboard_forbidden", reason: gate.reason });
+      }
       const asset = resolvePublishedDashboardAsset({
         manifest: row.manifest,
         dashboardId,
@@ -721,6 +747,16 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
   // ── GET /api/ability-catalog ───────────────────────────────────────────────
   // Cross-domain ability catalog: same managed report as /api/solutions/:id/abilities,
   // aggregated across every domain that authors an ability layer.
+  const readCoverageDispositions = () => {
+    try {
+      const file = path.join(webDist || path.join(dataRoot, "web", "dist"), "ability-coverage.json");
+      const doc = JSON.parse(fs.readFileSync(file, "utf-8"));
+      return doc && typeof doc === "object" ? doc : null;
+    } catch {
+      return null;
+    }
+  };
+
   const buildCatalogResponse = () => {
     const data = loadCatalogData(fallbackFile);
     const domains = data ? hydrateDomainsPayload(data) : [];
@@ -734,6 +770,7 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
       abilityCatalog: Array.isArray(data?.abilityCatalog) ? data.abilityCatalog : undefined,
       domainBindings: Array.isArray(data?.domainBindings) ? data.domainBindings : undefined,
       allPackRows: allPublicPackRows(),
+      coverageDispositions: readCoverageDispositions(),
     });
   };
 

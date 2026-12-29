@@ -95,6 +95,7 @@ import { registerAgentMonitoringRoutes } from "./agent-monitoring.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerWorkbenchRoutes } from "./workbench-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
 import { registerExecutionPlanRoutes } from "./execution-plan-routes.js";
@@ -440,7 +441,15 @@ registerMypacksRoutes(app, { resolveUser });
 // Unified dashboard discovery (Facet dashboard platform): built-in Facet boards
 // + dashboards declared by installed packs. Read-only, same auth posture as
 // /api/mypacks; no board link needs hard-coding in product views.
-registerDashboardRoutes(app, { resolveUser });
+registerDashboardRoutes(app, { resolveUser, rbacStore });
+// Personal workbench (per-principal overlay + team-template publish gate).
+registerWorkbenchRoutes(app, {
+  resolveUser,
+  rbacStore,
+  rbacQuery: rbacPool ? (sql, params) => rbacPool.query(sql, params) : null,
+  webDist: WEB_DIST,
+  adminGroups,
+});
 registerCapabilityRoutes(app, { resolveUser });
 registerGoalRoutes(app, { resolveUser });
 registerExecutionPlanRoutes(app, { resolveUser });
@@ -716,7 +725,7 @@ registerTideConfigRoute(app, {
 // so there is no operator data to keep behind a local-only gate; the DATA
 // endpoints the dashboard reads keep their own auth/CORS. Unknown or
 // uninstalled pack ⇒ 404, which is what makes uninstall close the URL.
-registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalledPack(packId) });
+registerPackDashboardRoutes(app, { getInstalledPack: (packId) => db.getInstalledPack(packId), resolveUser, rbacStore });
 
 // My chart packs (add-facet-pack-dashboard-ia): the "我的" dashboard lists the
 // packs this owner published; read-only, owner-scoped through resolveUser.
@@ -742,6 +751,7 @@ registerSolutionRoutes(app, {
   resolveUser,
   dataRoot: DATA_ROOT,
   webDist: WEB_DIST,
+  rbacStore,
 });
 
 // Versioned Ability registry (ability layer): packs/agents bind abilityRefs;

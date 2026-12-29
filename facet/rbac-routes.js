@@ -16,6 +16,7 @@
 // 不让 DB 抖动变成放行或不放行的静默决定。
 
 import { randomUUID } from "node:crypto";
+import { DEFAULT_ROLE_TEMPLATES } from "../lib/dashboard-rbac.js";
 import {
   ACTIONS,
   PRINCIPAL_KINDS,
@@ -105,6 +106,33 @@ const SCHEMA_SQL = [
   `ALTER TABLE rbac_policies ALTER COLUMN mode SET DEFAULT 'enforce'`,
   // 统一权限内核 v1：策略可选条件表达式（jsonb；结构与求值见 lib/rbac-conditions.js）。
   `ALTER TABLE rbac_policies ADD COLUMN IF NOT EXISTS conditions jsonb`,
+  // 角色模板与显式角色绑定：dashboard/workbench 等复合资源按模板裁决；
+  // 个人编辑（dashboard:self:*）自服务，团队模板发布（dashboard:team:*）要求 approver+。
+  `CREATE TABLE IF NOT EXISTS rbac_role_templates (
+     id text PRIMARY KEY,
+     name text NOT NULL,
+     description text,
+     actions text[] NOT NULL,
+     resources text[] NOT NULL,
+     groups text[] NOT NULL DEFAULT '{}',
+     created_by text,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     revoked_at timestamptz
+   )`,
+  `CREATE TABLE IF NOT EXISTS rbac_role_assignments (
+     id bigserial PRIMARY KEY,
+     principal_kind text NOT NULL,
+     principal_id text NOT NULL,
+     role_id text NOT NULL,
+     scope text NOT NULL DEFAULT 'platform',
+     created_by text,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     revoked_at timestamptz
+   )`,
+  `CREATE INDEX IF NOT EXISTS rbac_role_assignments_live_idx
+     ON rbac_role_assignments (principal_kind, principal_id)
+     WHERE revoked_at IS NULL`,
 ];
 
 /** 一行 DB row → 策略对象（读面与裁决共用同形）。 */
@@ -128,6 +156,36 @@ function rowToPolicy(row) {
   };
 }
 
+function rowToRoleTemplate(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? "",
+    actions: Array.isArray(row.actions) ? row.actions : [],
+    resources: Array.isArray(row.resources) ? row.resources : [],
+    groups: Array.isArray(row.groups) ? row.groups : [],
+    createdBy: row.created_by ?? null,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
+    revokedAt: row.revoked_at ? (row.revoked_at instanceof Date ? row.revoked_at.toISOString() : row.revoked_at) : null,
+  };
+}
+
+function rowToRoleAssignment(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    principalKind: row.principal_kind,
+    principalId: row.principal_id,
+    roleId: row.role_id,
+    scope: row.scope ?? "platform",
+    createdBy: row.created_by ?? null,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    revokedAt: row.revoked_at ? (row.revoked_at instanceof Date ? row.revoked_at.toISOString() : row.revoked_at) : null,
+  };
+}
+
 /**
  * 策略/决策的存取层。`query` 注入以便单测用内存假实现（与仓库其他 lib 同一条
  * 纪律：不 import 全局池，测试不该碰真库）。
@@ -146,6 +204,15 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
     if (!schemaReady) {
       schemaReady = (async () => {
         for (const sql of SCHEMA_SQL) await query(sql);
+        // 默认角色模板只种一次（不覆盖已有编辑）；应用层仍可修改/撤销。
+        for (const t of DEFAULT_ROLE_TEMPLATES) {
+          await query(
+            `INSERT INTO rbac_role_templates (id, name, description, actions, resources, groups, created_by)
+             VALUES ($1,$2,$3,$4,$5,$6,'system')
+             ON CONFLICT (id) DO NOTHING`,
+            [t.id, t.name, t.description, t.actions, t.resources, t.groups],
+          );
+        }
       })().catch((e) => {
         schemaReady = null;
         throw e;
@@ -346,6 +413,99 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
     }
   }
 
+  async function listRoleTemplates({ includeRevoked = false } = {}) {
+    await ensureSchema();
+    const r = await query(
+      includeRevoked
+        ? "SELECT * FROM rbac_role_templates ORDER BY created_at ASC"
+        : "SELECT * FROM rbac_role_templates WHERE revoked_at IS NULL ORDER BY created_at ASC",
+    );
+    return (r.rows ?? []).map(rowToRoleTemplate);
+  }
+
+  async function upsertRoleTemplate(input = {}, { actor } = {}) {
+    await ensureSchema();
+    const id = String(input.id ?? "").trim();
+    const actions = Array.isArray(input.actions) ? [...new Set(input.actions.map((x) => String(x).trim()).filter(Boolean))] : [];
+    const resources = Array.isArray(input.resources) ? [...new Set(input.resources.map((x) => String(x).trim()).filter(Boolean))] : [];
+    const groups = Array.isArray(input.groups) ? [...new Set(input.groups.map((x) => String(x).trim()).filter(Boolean))] : [];
+    if (!/^[a-z][a-z0-9_-]{1,40}$/.test(id)) {
+      const e = new Error("role template id must match ^[a-z][a-z0-9_-]{1,40}$");
+      e.code = "INVALID_ROLE_TEMPLATE";
+      throw e;
+    }
+    if (actions.length === 0 || resources.length === 0) {
+      const e = new Error("role template requires non-empty actions[] and resources[]");
+      e.code = "INVALID_ROLE_TEMPLATE";
+      throw e;
+    }
+    const badAction = actions.find((a) => a !== "*" && !["read", "create", "update", "delete", "call"].includes(a));
+    if (badAction) {
+      const e = new Error(`unsupported action: ${badAction}`);
+      e.code = "INVALID_ROLE_TEMPLATE";
+      throw e;
+    }
+    const r = await query(
+      `INSERT INTO rbac_role_templates (id, name, description, actions, resources, groups, created_by, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,now())
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name, description = EXCLUDED.description,
+         actions = EXCLUDED.actions, resources = EXCLUDED.resources, groups = EXCLUDED.groups,
+         updated_at = now(), revoked_at = NULL
+       RETURNING *`,
+      [id, String(input.name ?? id), String(input.description ?? ""), actions, resources, groups, actor ?? null],
+    );
+    return rowToRoleTemplate(r.rows?.[0]);
+  }
+
+  async function revokeRoleTemplate(id, { actor } = {}) {
+    await ensureSchema();
+    const r = await query(
+      "UPDATE rbac_role_templates SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING *",
+      [String(id)],
+    );
+    void actor;
+    return rowToRoleTemplate(r.rows?.[0]);
+  }
+
+  async function listRoleAssignments({ includeRevoked = false } = {}) {
+    await ensureSchema();
+    const r = await query(
+      includeRevoked
+        ? "SELECT * FROM rbac_role_assignments ORDER BY created_at DESC"
+        : "SELECT * FROM rbac_role_assignments WHERE revoked_at IS NULL ORDER BY created_at DESC",
+    );
+    return (r.rows ?? []).map(rowToRoleAssignment);
+  }
+
+  async function assignRole(input = {}, { actor } = {}) {
+    await ensureSchema();
+    const principalKind = String(input.principalKind ?? input.principal_kind ?? "user").trim();
+    const principalId = String(input.principalId ?? input.principal_id ?? "").trim();
+    const roleId = String(input.roleId ?? input.role_id ?? "").trim();
+    const scope = String(input.scope ?? "platform").trim() || "platform";
+    if (!["user", "agent", "service", "role", "group"].includes(principalKind) || !principalId || !roleId) {
+      const e = new Error("principalKind/principalId/roleId required");
+      e.code = "INVALID_ROLE_ASSIGNMENT";
+      throw e;
+    }
+    const r = await query(
+      `INSERT INTO rbac_role_assignments (principal_kind, principal_id, role_id, scope, created_by)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [principalKind, principalId, roleId, scope, actor ?? null],
+    );
+    return rowToRoleAssignment(r.rows?.[0]);
+  }
+
+  async function revokeRoleAssignment(id) {
+    await ensureSchema();
+    const r = await query(
+      "UPDATE rbac_role_assignments SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING *",
+      [Number(id)],
+    );
+    return rowToRoleAssignment(r.rows?.[0]);
+  }
+
   async function setDefaultEffect(effect, { actor } = {}) {
     if (effect !== "allow" && effect !== "deny") {
       const err = new Error("defaultEffect 只能是 allow 或 deny");
@@ -372,6 +532,12 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
     peekDefaultEffect,
     setDefaultEffect,
     fallbackDefaultEffect,
+    listRoleTemplates,
+    upsertRoleTemplate,
+    revokeRoleTemplate,
+    listRoleAssignments,
+    assignRole,
+    revokeRoleAssignment,
   };
 }
 
@@ -676,6 +842,16 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
     // 调用方只把返回值当“是否放行”用；签名凭证主体可能没有人类 user，
     // 必须返回真值，否则路由会静默 return、请求永远无响应。
     return user ?? true;
+  };
+  const requireAdmin = (req, res) => {
+    const user = requireUser(req, res);
+    if (!user) return null;
+    const isAdmin = typeof user === "object" && (user.isAdmin === true || user.is_admin === true || (Array.isArray(user.groups) && user.groups.includes("owners")));
+    if (!isAdmin) {
+      res.status(403).json({ ok: false, error: "admin_required", code: "RBAC_ADMIN_REQUIRED" });
+      return null;
+    }
+    return user;
   };
   const identityPosture = () => {
     const cfg = issuerConfigFromEnv();
@@ -1110,6 +1286,69 @@ export function registerRbacRoutes(app, { resolveUser, store, actorOf = null, ge
   });
 
   // 全局档位（agent-rbac 收编）：默认档可查可改，读面不再写死「放行」。
+  // ── 角色模板 / 角色绑定（dashboard/workbench 的授权门使用）──────────────
+  app.get("/api/rbac/role-templates", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const templates = await store.listRoleTemplates({ includeRevoked: req.query?.includeRevoked === "1" });
+      res.json({ ok: true, templates, count: templates.length });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.post("/api/rbac/role-templates", async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      const template = await store.upsertRoleTemplate(req.body ?? {}, { actor: actor(req) });
+      res.json({ ok: true, template });
+    } catch (e) {
+      res.status(e.code === "INVALID_ROLE_TEMPLATE" ? 400 : 500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.delete("/api/rbac/role-templates/:id", async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      const revoked = await store.revokeRoleTemplate(req.params.id, { actor: actor(req) });
+      if (!revoked) return res.status(404).json({ ok: false, error: "role template not found or already revoked" });
+      res.json({ ok: true, template: revoked });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.get("/api/rbac/role-assignments", async (req, res) => {
+    if (!requireUser(req, res)) return;
+    try {
+      const assignments = await store.listRoleAssignments({ includeRevoked: req.query?.includeRevoked === "1" });
+      res.json({ ok: true, assignments, count: assignments.length });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.post("/api/rbac/role-assignments", async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      const assignment = await store.assignRole(req.body ?? {}, { actor: actor(req) });
+      res.json({ ok: true, assignment });
+    } catch (e) {
+      res.status(e.code === "INVALID_ROLE_ASSIGNMENT" ? 400 : 500).json({ ok: false, error: e.message });
+    }
+  });
+
+  app.delete("/api/rbac/role-assignments/:id", async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    try {
+      const revoked = await store.revokeRoleAssignment(req.params.id);
+      if (!revoked) return res.status(404).json({ ok: false, error: "role assignment not found or already revoked" });
+      res.json({ ok: true, assignment: revoked });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e.message });
+    }
+  });
+
   app.get("/api/rbac/settings", async (req, res) => {
     if (!requireUser(req, res)) return;
     try {

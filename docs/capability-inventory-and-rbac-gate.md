@@ -137,3 +137,14 @@ Dashboard 是**复合资源**，不是 Ability：它把若干 Ability/工具/查
 2. 个人工作台持久化（按 principal 保存布局/Ability/看板引用）与挂载门快照联动，交付个人工作台 API 与可见面；可直接参考 `fd-ability-workbench` v0.7 的 dashboard spec/versions/proposals/evals/events 结构，但授权口径以本模型为准。
 3. 挂载门在执行路径（ACP/spawn/resolve）逐步接入：先 shadow 记录，再 enforce；执行门复用现有 `evaluateToolCall` 与决策审计。
 4. 能力域绑定管理 API/看板：支持一个 Ability 多域绑定（`relation=owns/calls/planned`）、解绑不改 Ability 本体、共享 Ability 去重计数。
+
+## 7. 运行时落地（2026-12-30 Batch 5–7）
+
+§6 的 1、2 项已实现并进入 FACET 运行时；3、4 项保留为后续执行门深化项：
+
+- **资源命名与授权点**：`lib/dashboard-rbac.js` 提供 `dashboard:<key>`、`dashboard:self:<kind>:<id>`、`dashboard:team:<id>` 三类资源键、声明式 `requiredGroups` 组门、角色模板匹配（组绑定 + 显式 assignment）；`facet/dashboard-rbac.js` 复用 `lib/rbac-decision.js` 单一裁决点，逐次写入 `rbac_decisions`。
+- **看板挂载门**：`GET /api/dashboards` 在 RBAC 存储可用时逐条过滤，返回 `rbac:{filtered,omitted}`；pack 看板静态路由与 solution 发布看板先校验 `requiredGroups`，再校验 `dashboard:<key>` 的 `read`，通过后才发文件。
+- **看板入口 + 逐组件执行门**：新增 `POST /api/dashboards/authorize`（body `{dashboardKey, widgets}`）。先裁决看板入口 `call`，再对每个 widget 的 `ability:<id>` 单独裁决 `call`；看板入口允许不会传递为 widget 允许。任一拒绝返回 403 + `deniedWidgets`。
+- **角色模板与显式绑定**：`rbac_role_templates` / `rbac_role_assignments` 表与 `/api/rbac/role-templates`、`/api/rbac/role-assignments` 读写接口；默认种 viewer/reviewer/approver/admin 四档。写接口要求平台管理员（`user.isAdmin` 或 `owners` 组），防普通用户自提权；`#/rbac` 可见面展示角色模板与显式绑定。
+- **个人独特工作台**：`workbench_dashboards / workbench_dashboard_versions / workbench_events / workbench_templates` 按 `user + desk + dashboard` 隔离，个人工作台只保存引用与 overlay（布局/选中 Ability/引用看板），不复制 Ability、不计入 Ability 总数；`GET /api/workbench`、`PUT /api/workbench/:dashboardId`、版本历史/恢复、发布团队模板接口已接入；`#/workbench` 可见面可编辑、保存、恢复与发布。个人编辑默认放行且受显式 deny 约束；发布团队模板默认拒绝，仅平台管理员组或 approver/admin 角色模板放行。
+- **覆盖总账**：`public/ability-coverage.json` 对 43 个未被 Ability 引用的公开页 skill 逐条定性（29 个 `non_ability` 子资产、14 个 `excluded` 导览/工具文档），`buildAbilityInventory` 输出分类计数与 `unresolved_gaps`，`/api/ability-inventory` 与看板卡片展示；当前缺口 0。另补 2 条 Ability（`data-source-discovery`、`literature-evidence-search`）并回收 42 个公开 skill / 2 个 toolkit 引用，总账 59 Ability / 59 binding，skills 覆盖 206/249，toolkits 覆盖 18/18。

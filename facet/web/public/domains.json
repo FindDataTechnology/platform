@@ -292,6 +292,12 @@
             "displayName": "识律 · 法律自助",
             "role": "法律自助",
             "requirement": "optional"
+          },
+          {
+            "packId": "1OQ93FLBzzVGcn2js31ADA",
+            "displayName": "文本引擎工作台",
+            "role": "文本引擎与文稿证据",
+            "requirement": "optional"
           }
         ]
       },
@@ -1650,6 +1656,12 @@
             "packId": "aMdkHzCbsc3fPsYiqMDUOA",
             "displayName": "柏讯 · 舆情与风险工作台",
             "role": "舆情与风险分析",
+            "requirement": "optional"
+          },
+          {
+            "packId": "jjTwg8Tzl3zs9qwMDaezdA",
+            "displayName": "数据自助工作台",
+            "role": "数据源发现与自助采集",
             "requirement": "optional"
           }
         ]
@@ -5667,7 +5679,10 @@
         "decision-review-log",
         "decision-review-settlement",
         "decision-review-reflection",
-        "decision-review-portfolio"
+        "decision-review-portfolio",
+        "invest-view-card",
+        "morning-note-template",
+        "invest-decision-log"
       ],
       "toolkits": [
         "research-data",
@@ -5774,7 +5789,14 @@
       "skills": [
         "wire-artifact-build",
         "fleet-signal-triage",
-        "fleet-artifact-draft-discipline"
+        "fleet-artifact-draft-discipline",
+        "doc-studio",
+        "canvas-design",
+        "frontend-design",
+        "theme-factory",
+        "web-artifacts-builder",
+        "nano-pdf",
+        "brand-guidelines"
       ]
     },
     {
@@ -5987,7 +6009,8 @@
         "facet-market-publishing"
       ],
       "toolkits": [
-        "market-ops"
+        "market-ops",
+        "catalog-ops"
       ]
     },
     {
@@ -6082,7 +6105,16 @@
       "pack": "万星 · 视频创作与发布工作台",
       "audience": "professional",
       "skills": [
-        "fd-vaas-video-studio"
+        "fd-vaas-video-studio",
+        "video-evidence-ledger",
+        "video-preproduction-sample",
+        "video-voiceover-direction",
+        "video-review-checklist",
+        "video-reply-policy",
+        "video-promo-playbook"
+      ],
+      "toolkits": [
+        "vaas-produce"
       ]
     },
     {
@@ -6111,7 +6143,23 @@
       "pack": "万星 · 视频创作与发布工作台",
       "audience": "professional",
       "skills": [
-        "content-studio"
+        "content-studio",
+        "content-evidence-ledger",
+        "marketing-material-gate",
+        "deck-playbook",
+        "landing-page-playbook",
+        "doc-playbook",
+        "visual-design-playbook",
+        "article-playbook",
+        "content-review-checklist",
+        "content-voiceover-direction",
+        "web-copywriting-discipline",
+        "web-offer-clarity",
+        "web-cadence-brief-contract",
+        "web-assertion-source-ledger",
+        "web-machine-readable-sections",
+        "slack-gif-creator",
+        "algorithmic-art"
       ],
       "toolkits": [
         "content-studio"
@@ -6199,6 +6247,40 @@
       "audience": "business",
       "skills": [
         "ecommerce-storefront-catalog"
+      ]
+    },
+    {
+      "id": "data-source-discovery",
+      "label": "数据源发现与自助采集",
+      "label_en": "Data source discovery & self-serve collection",
+      "description": "发现可用数据源并完成自助采集、数据流转与治理，不依赖手写爬虫或自有电脑。",
+      "description_en": "Discover usable data sources and run self-serve collection, data flow and stewardship without writing crawlers or owning a machine.",
+      "packId": "jjTwg8Tzl3zs9qwMDaezdA",
+      "pack": "数据自助工作台",
+      "audience": "business",
+      "skills": [
+        "fd-source-discovery",
+        "self-serve-crawl",
+        "data-flow-steward"
+      ]
+    },
+    {
+      "id": "literature-evidence-search",
+      "label": "文献与文稿证据检索",
+      "label_en": "Literature & document evidence search",
+      "description": "检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索，形成可追溯证据。",
+      "description_en": "Search papers and long-form documents for literature, methods, related work, structure and character/scene evidence with traceability.",
+      "packId": "1OQ93FLBzzVGcn2js31ADA",
+      "pack": "文本引擎工作台",
+      "audience": "professional",
+      "skills": [
+        "paper-literature-search",
+        "paper-method-tracking",
+        "paper-related-work",
+        "screenplay-structure-analysis",
+        "screenplay-character-search",
+        "screenplay-scene-search",
+        "screenplay-similar-passages"
       ]
     }
   ],
@@ -6486,6 +6568,16 @@
     {
       "domainId": "ecommerce",
       "abilityId": "ecommerce-storefront-catalog",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "data-source-discovery",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "literature-evidence-search",
       "relation": "owns"
     }
   ]
