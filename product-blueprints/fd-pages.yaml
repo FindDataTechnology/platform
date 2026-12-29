@@ -10,8 +10,11 @@
 #   不手改 status: verified，由 Tide 看板按已归档证据结算。
 # - v0.18 候选故事（us-fp-domain-self-service-activation / us-fp-custom-domain-edge-tls）双侧登记到
 #   活跃 change `fd-pages-v018-domain-self-service-tls`，等待 Tide BDD 实现与生产验收。
+# - v0.19/v0.20 生产运维故事（us-fp-backup-automation / us-fp-observability-alerts）登记到已归档载体
+#   `fd-pages-v019-v020-production-operations`；这两项由运维自动化直接实现并在生产验收，属应用层运维闭环，
+#   云厂商负责的对象存储、CDN、多副本、WAF/DDoS 与公网证书基础设施不在蓝图范围内。
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-30
 
 history:
@@ -24,6 +27,9 @@ history:
   - version: 3
     date: 2026-12-30
     note: 规划 v0.18 下一轮：新增 us-fp-domain-self-service-activation 与 us-fp-custom-domain-edge-tls 两条故事并双侧登记到活跃 change fd-pages-v018-domain-self-service-tls；目标是把自定义域名从“人工边缘配置 + 激活自检”推进到“独立自定义域名边缘按域授权自动签发/续期 HTTPS + 用户一键自助激活 active”，不再受 SafeLine 社区版站点数与静态多 SAN 证书清单限制。
+  - version: 4
+    date: 2026-12-30
+    note: 回填 v0.19/v0.20 已上线生产运维能力：新增 us-fp-backup-automation（集群外定时备份、远端校验、每周恢复演练与心跳）与 us-fp-observability-alerts（/metrics 指标、14 条主动告警规则与 Mattermost 送达/去重/恢复验证），双侧登记到归档 change fd-pages-v019-v020-production-operations；同时明确 out_of_scope 只保留云厂商基础设施，不把已补齐的应用层运维自动化列为缺口。
 
 vision: >-
   把任意静态站点（ZIP 或多文件 HTML/前端构建产物）变成受控、可追溯、可迁移的分享链接或自定义域名：
@@ -47,6 +53,10 @@ outcomes:
     text: 站点与元数据可移植备份并校验恢复，为对象存储/多副本的后继演进铺路
   - id: O5
     text: 自定义域名完成归属验证与 DNS 指向后可自助触发、自动完成边缘 HTTPS 签发与 active 激活，无需人工改边缘配置
+  - id: O6
+    text: 站点与数据库备份定时外置留存、每日检查远端最新备份并每周恢复演练，备份可用性可验证
+  - id: O7
+    text: 发布、时延、存储配额、定时发布/Webhook 积压与自定义域名状态可观测，异常能主动告警并按规则去重与恢复
 
 roles:
   - id: r-publisher
@@ -65,8 +75,7 @@ roles:
 out_of_scope:
   - 动态 ERP/店铺后端运行时不在 fd-pages 范围，边界与架构建议见 docs/RUNTIME_BOUNDARY.md
   - 不在 cheap 集群内保存备份（遵守既有备份裁决），备份副本应放外部主机或 RustFS
-  - 不自研 WAF/CDN；自定义域名自动 HTTPS 由独立自定义域名边缘入口（按域授权 + on-demand TLS/ACME）承担，不改造既有 SafeLine 主站与平台证书链路，也不承诺全球 CDN/多活
-  - 不在本轮改造 CDN、对象存储、多副本或备份定时任务；自定义域名边缘是独立新增入口，不影响既有主站拓扑
+  - 不自研 WAF/CDN/对象存储/多副本与公网证书基础设施；这些云厂商能力不在 fd-pages 自建范围。自定义域名自动 HTTPS 由独立自定义域名边缘入口（按域授权 + on-demand TLS/ACME）承担，不改造既有 SafeLine 主站与平台证书链路，也不承诺全球 CDN/多活
 
 uses:
   domains: []
@@ -247,3 +256,53 @@ user_stories:
         given: 自定义域名边缘配置需要部署或变更
         when: 通过部署仓应用配置并执行健康检查与回滚演练
         then: 既有 pages.finddatatech.cloud/SafeLine 主站链路不受影响；边缘配置可重复部署/校验、失败可回滚，并有健康与证书到期可观测检查及操作文档；生产使用真实可控测试域名完成 TXT→DNS→自动签发→active→删除/暂停撤销的全链路验收
+
+  - id: us-fp-backup-automation
+    title: 备份外置留存、远端校验与每周恢复演练自动化
+    as_a: r-operator
+    i_want: 定时把 fd-pages 数据库与站点数据备份到集群外主机，每日检查远端最新备份与心跳、每周自动执行恢复演练，并在缺失或过期时告警
+    so_that: 备份是否真的可恢复不再依赖人工记忆，故障前能提前发现备份链路失效
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v019-v020-production-operations]
+    acceptance:
+      - id: A1
+        given: 生产 fd-pages 数据与集群外备份主机（遵守不在 cheap 集群内保存备份的既有裁决）
+        when: 定时器每日执行备份任务并上传 bundle
+        then: 备份产物包含数据库与站点文件并带 UTC 时间戳目录写入外部主机，同时更新本机状态/心跳；cron 与脚本源登记在部署仓，生产已产出真实 bundle（如 20261229T221301Z/20261229T221713Z）且不创建集群内备份卷或 backup PVC
+      - id: A2
+        given: 已完成至少一次成功备份且外部主机可达
+        when: 每日检查任务核对远端最新备份新鲜度与心跳，每周执行恢复演练
+        then: 检查任务对缺失/过期/上传失败返回非零并告警；恢复演练在隔离临时实例恢复数据库与站点文件，核验数据计数与健康/就绪/公开分享页面及标题匹配，并清理临时资源，生产记录包含 COUNTS_OK（计数一致）、healthz=200、readyz=200、publicShare=200、publicShareTitleMatch=true
+      - id: A3
+        given: 备份失败、远端最新备份过期或恢复演练失败
+        when: 检查/演练任务运行并触发告警
+        then: 通过既有 Mattermost 运维通道发送明确失败信息（含任务/原因），恢复后能发送恢复通知；状态与日志可追溯，且不把失败/缺失静默当作成功
+
+  - id: us-fp-observability-alerts
+    title: 指标可观测性与主动告警评估闭环
+    as_a: r-operator
+    i_want: 从 `/healthz`、`/readyz`、`/metrics` 读取服务版本、请求计数/时延、存储配额与数据盘、定时发布/Webhook 积压和活跃自定义域名，并由定时告警规则评估异常后主动通知且支持去重与恢复
+    so_that: 性能、容量与积压异常在用户受影响前暴露，告警链路本身也经过真实送达验证
+    status: ready
+    roles: [r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v019-v020-production-operations]
+    acceptance:
+      - id: A1
+        given: 运行中的生产 fd-pages v0.20.0 实例
+        when: 请求健康端点与 `/metrics`
+        then: "健康端点 `/healthz` 返回 ok=true、service=fd-pages、version=0.20.0 的 JSON，`/readyz` 反映就绪；`/metrics` 暴露请求计数与时延直方图、存储配额与数据盘使用、定时发布/Webhook 积压、active 自定义域名等指标，且不暴露令牌或敏感数据"
+      - id: A2
+        given: 部署仓提供的主动告警脚本与定时器（14 条规则）
+        when: 定时评估生产指标与备份/健康状态
+        then: 输出可解析的 `evaluated/firing/unknown/delivery_failures` 摘要；`unknown` 明确保留不被当作健康；触发时按规则去重、异常恢复后发送恢复通知；生产验收记录包含 `evaluated=14 firing=0 unknown=0 sent=0 delivery_failures=0` 等稳定运行输出
+      - id: A3
+        given: 一条可安全自证的告警规则与真实 Mattermost 通知通道
+        when: 制造测试告警并在确认送达后恢复
+        then: 告警真实送达且去重有效、恢复通知可见，随后清理测试站点/版本/分享/域名/API 令牌/Webhook 与临时 Pod；生产业务表保持测试后零残留，验收证据写入部署仓文档与 `docs/STABILITY.md`
