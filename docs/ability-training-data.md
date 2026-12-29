@@ -157,3 +157,10 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 - 新增 `training_samples.by_ability_version`、`training_signals.by_ability_version`、transcript coverage `by_ability_version` 与 `ability_summary.ability_version_counts`，键为 `<ability_id>@<version>`；多能力 spawn 在每个引用版本各计一次，digest 仍在 spawn abilities / ability_snapshots 中。
 - 所有已发布 ability 快照版本（含无 spawn 样本的版本）预置零计数桶，显式暴露版本级零样本；live 19 spawns 实测：`research@1.0.0` 成员 18（complete 5 / partial 11 / unusable 2）、`company@1.0.0` 成员 1（unusable）、`store@1.0.0` 成员 1（unusable）、已 deprecated 的 `pilot@0.1.0` 成员 0。
 - bench 提交 `1cfed46` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §36。
+
+
+### 6.10 Split-safe 任务分组与单能力矩阵细分（2026-12-29，v13；bench 侧）
+
+- `spawn_executions[].training_group` 给出确定性 split 分组键：观测到 `task_id`（execution 或 `tide.session_opened` 推断）时为 `task:<task_id>`，缺失时为每个执行唯一的 `execution:<spawn_execution_id>` 回退组（不折叠为共享 unknown）；manifest `ability_training_quality.training_groups` 汇总 16 个任务组（14 个单样本、1 个 2 次、1 个 3 次，5 条执行处于多次尝试任务组），下游应按 `group_key` 整组划分。
+- 所有 per-harness / per-domain / per-version 矩阵桶新增 `single_ability_*` 细分；live 中 `commercial-analysis-company@1.0.0` total 1 但单能力 total 0（仅多能力 spawn），`research@1.0.0` total 18 / 单能力 17（complete 5 / partial 11 / unusable 1）。
+- bench 提交 `53e61af` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §37。
