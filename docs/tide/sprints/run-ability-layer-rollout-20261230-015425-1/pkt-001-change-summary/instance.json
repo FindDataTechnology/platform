@@ -1,0 +1,115 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全故事 us-ability-education-catalog-watch：新增 docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md 许可目录盯梢技能（每回合逐条目输出新资源/更新/撤回清单、零增量照记台账、写面仅限订阅两工具且缺工具时如实阻塞），导入器 dry-run 使 education.edu-catalog-watch 达到 status=ready（missingSkills=[]、skills 含 edu-watch-sentinel、manifest 通过 validateAbilityManifest），导入器回归单测 8/8 通过。",
+    "changes": [
+      {
+        "area": "docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md",
+        "description": "新增许可目录盯梢技能：front matter 为 name=edu-watch-sentinel、description 非空，正文无占位符标记；写清触发场景、每回合只读巡检流程（edu_overview/edu_search/edu_item_detail → 逐条比对上回合台账）、新资源/更新/撤回三类清单逐条目输出（类别、目标标识、观测值）、零增量回合照记台账不静默并按 reason 区分无命中与通道故障；写面边界仅 edu_subscribe/edu_unsubscribe 且仅碰订阅表，未连接 edu-catalog 或未暴露订阅工具时如实 BLOCKED 不伪造结果；工具面列出 edu-catalog 五工具。"
+      },
+      {
+        "area": "docs/tide/sprints/fast-sprint-ability-layer/evidence/edu-catalog-watch.md",
+        "description": "新增证据文档：记录技能路径与 sha256、dry-run 命令与实际输出（totals declared 33 / ready 1 / blocked 32 / missingSkills 136；edu-catalog-watch status=ready、missingSkills=[]、skills=[edu-watch-sentinel]、digest e707302a110815285f6bc5d0d44436e4951891edcce56ccbde85832b2e7e3f3b、mcpServers=[]）、validateAbilityManifest 通过、导入器单测 8/8 通过、改动范围以及线上 apply 留待集成后执行。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-layer-rollout-20261230-015425-1/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes(3)/verification(5)/risks(4)/followUps(3)）与 refs，version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --report /tmp/ability-education-import-report.json",
+        "result": "exit 0：totals {declared:33, ready:1, blocked:32, missingSkills:136}；报告 items 中 edu-catalog-watch（domain=education, packId=FOiQib_-akGSs2Z7A6ptSQ, version=1.0.0）status=ready、missingSkills=[]、skills=[\"edu-watch-sentinel\"]、digest=e707302a110815285f6bc5d0d44436e4951891edcce56ccbde85832b2e7e3f3b；同报告 education 其它 ability 如实 blocked（lesson-preparation 缺 edu-lesson-plan/edu-quiz-rubric/edu-license-audit/edu-classroom，learning-coach 缺 edu-tutor/edu-learn-coach）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import fs from \"node:fs\"; import { buildDomainImport } from \"./scripts/ability-domain-import.mjs\"; import { validateAbilityManifest } from \"./packages/facet-kernel/src/ability.js\"; const raw=fs.readFileSync(\"docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md\",\"utf8\"); const { manifests }=await buildDomainImport({ domainsDoc: JSON.parse(fs.readFileSync(\"web/public/domains.json\",\"utf8\")), catalog: JSON.parse(fs.readFileSync(\"objects/skills-catalog.json\",\"utf8\")), resolveSkillContent: async (n) => n === \"edu-watch-sentinel\" ? { name: n, content: raw } : null }); const m=manifests.find((x)=>x.id===\"edu-catalog-watch\"); const v=validateAbilityManifest(m.manifest); console.log(JSON.stringify({ id: m.id, ok: v.ok, errors: v.errors, skills: m.manifest.skills.map((s)=>s.name), mcpServers: m.manifest.mcpServers, digest: m.digest }));'",
+        "result": "exit 0：{\"id\":\"edu-catalog-watch\",\"ok\":true,\"errors\":[],\"skills\":[\"edu-watch-sentinel\"],\"mcpServers\":[],\"digest\":\"e707302a110815285f6bc5d0d44436e4951891edcce56ccbde85832b2e7e3f3b\"}——manifest 通过 validateAbilityManifest",
+        "status": "passed"
+      },
+      {
+        "command": "node -e 'const fs=require(\"fs\");const raw=fs.readFileSync(\"docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md\",\"utf8\");const fm=raw.match(/^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n/);const body=fm?fm[1]:\"\";console.log(JSON.stringify({frontMatter:!!fm,name:/^name:\\s*edu-watch-sentinel\\s*$/m.test(body),descriptionNonEmpty:/^description:\\s*\\S.+$/m.test(body)}))'",
+        "result": "exit 0：{\"frontMatter\":true,\"name\":true,\"descriptionNonEmpty\":true}；另经大小写不敏感占位符标记扫描为 false（SKILL.md 无占位符标记）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ability-domain-import.mjs",
+        "result": "exit 0：tests 8 / pass 8 / fail 0 / cancelled 0 / skipped 0（duration_ms 1670.595209）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; const r=validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/run-ability-layer-rollout-20261230-015425-1/pkt-001-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }); console.log(JSON.stringify(r));'",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=no-placeholder-markers/refs-resolve，errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "objects/skills-catalog.json 尚无 edu-watch-sentinel 条目，导入器聚合出的 manifest mcpServers=[]；按本包范围约束未改 catalog，待后续补条目后重新生成 manifest 才带 edu-catalog 的 allowTools。",
+      "本次 dry-run 只用 --skills-dir docs/vertical-packs/skills 单一目录：报告 ready 1 / blocked 32，education 的 lesson-preparation 与 learning-coach 因技能正文位于 docs/education-presets 未纳入该目录而如实 blocked，不属于本包验收范围。",
+      "线上 ability-domain-import.mjs --apply 与 /api/abilities/resolve 未执行，线上 edu-catalog-watch 尚未发布，按 README 集成后流程由集成阶段统一执行。",
+      "architecture-impact 对象 when=architecture_changed 未触发（改动不涉及架构路径），Tide 按 not_applicable 处理，未生成其 instance.json。"
+    ],
+    "followUps": [
+      "集成后按 docs/tide/sprints/fast-sprint-ability-layer/README.md「集成后流程」重跑 4 条 dry-run，并由集成阶段对 education 执行 ability-domain-import.mjs --apply（只发布 ready 版本）与线上 resolve 抽验。",
+      "为 edu-watch-sentinel 补 objects/skills-catalog.json 条目（mcpServers 含 edu-catalog 及五个工具 allowTools），使派生 manifest 的 mcpServers 非空。",
+      "由 Tide gate/verdict 依据本包证据结算 us-ability-education-catalog-watch 状态；本包保持蓝图 status=draft，未手改 verified。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "skill",
+      "path": "../../../../../docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md"
+    },
+    {
+      "id": "evidence",
+      "path": "../../../../../docs/tide/sprints/fast-sprint-ability-layer/evidence/edu-catalog-watch.md"
+    },
+    {
+      "id": "blueprint-ability-layer",
+      "path": "../../../../../product-blueprints/ability-layer.yaml"
+    },
+    {
+      "id": "domains-json",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "ability-domain-import",
+      "path": "../../../../../scripts/ability-domain-import.mjs"
+    },
+    {
+      "id": "test-ability-domain-import",
+      "path": "../../../../../scripts/test-ability-domain-import.mjs"
+    },
+    {
+      "id": "fast-sprint-readme",
+      "path": "../../../../../docs/tide/sprints/fast-sprint-ability-layer/README.md"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../../docs/ability-layer.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 pkt-001 变更摘要：edu-watch-sentinel 技能与 edu-catalog-watch dry-run ready 的改动、验证与风险，status 置 review"
+    }
+  ]
+}
