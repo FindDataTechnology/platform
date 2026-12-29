@@ -435,6 +435,7 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
       else if (rawOk === "false" || rawOk === "0" || rawOk === "blocked") ok = false;
       const events = store.listContractEvents({
         abilityId: req.query.abilityId ?? req.query.ability_id ?? null,
+        version: req.query.version ?? req.query.abilityVersion ?? req.query.ability_version ?? null,
         mountId: req.query.mountId ?? req.query.mount_id ?? null,
         ok,
         code: typeof req.query.code === "string" && req.query.code.trim() ? req.query.code.trim() : null,

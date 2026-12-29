@@ -8050,7 +8050,8 @@
         "healthStaleWarn": "{{count}} mount(s) remain on a non-stable version",
         "healthBlockedWarn": "{{count}} contract event(s) blocked",
         "healthContractSummary": "{{window}} contract check(s) in the last {{days}} days: {{ok}}/{{events}} passed",
-        "healthViolations": "Blocking causes"
+        "healthViolations": "Blocking causes",
+        "healthUnattributed": "{{count}} legacy contract event(s) without version attribution"
       }
     },
     "detail": {

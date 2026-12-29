@@ -2857,6 +2857,9 @@ test("AcpChatSession ability grants: persistent grant, record/env precedence, an
     assert.equal(events.length, 1);
     assert.equal(events[0].contract.grantedPermissionsSource, "none");
     assert.equal(events[0].mountId, session.record.abilityMount.mountId);
+    assert.equal(events[0].abilityEntries[0].id, "legal-research");
+    assert.equal(events[0].abilityEntries[0].version, "1.0.0");
+    assert.ok(events[0].abilityEntries[0].digest);
 
     store.setGrant({ agentId: "acp-test", permissions: ["legal:read"], updatedBy: "ops" });
     const granted = await session.runTurn("持久化授权", () => {});

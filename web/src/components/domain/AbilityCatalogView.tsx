@@ -887,6 +887,10 @@ export function AbilityCatalogView({
                                         {t("domainsPage.abilityCatalog.versioned.healthExecutions")} {entry.executions.total}
                                         {" · "}{t("domainsPage.abilityCatalog.versioned.healthWindow")} {entry.executions.window}
                                       </span>
+                                      <span className="text-muted-foreground">
+                                        {t("domainsPage.abilityCatalog.versioned.healthContract")}{" "}
+                                        {entry.contract && entry.contract.events > 0 ? `${entry.contract.ok}/${entry.contract.events}` : "—"}
+                                      </span>
                                       <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">
                                         {t("domainsPage.abilityCatalog.versioned.healthLastActive")} {formatDate(entry.executions.lastAt)}
                                       </span>
@@ -904,6 +908,14 @@ export function AbilityCatalogView({
                                     {Object.keys(healthData.contract.byCode ?? {}).length > 0
                                       ? ` · ${t("domainsPage.abilityCatalog.versioned.healthViolations")}: ${Object.entries(healthData.contract.byCode).map(([code, count]) => `${code}×${count}`).join(" · ")}`
                                       : ""}
+                                  </div>
+                                ) : null}
+                                {healthData.contract.unattributed > 0 ? (
+                                  <div
+                                    className="text-[0.68rem] text-muted-foreground"
+                                    data-testid={`versioned-ability-health-unattributed-${ability.id}`}
+                                  >
+                                    {t("domainsPage.abilityCatalog.versioned.healthUnattributed", { count: healthData.contract.unattributed })}
                                   </div>
                                 ) : null}
                               </>

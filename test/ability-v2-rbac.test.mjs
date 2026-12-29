@@ -245,18 +245,31 @@ test("ability routes: grants/contract-events reads + RBAC-gated writes + fail-cl
       sessionId: "s1",
       harness: "doubao-acp",
       mode: "resident",
-      abilities: ["legal-research"],
+      abilities: [{ id: "legal-research", version: "1.0.0" }],
       ok: false,
       violations: [{ code: "permission_missing", permission: "legal:write", message: "missing" }],
       error: "blocked",
     });
-    store.recordContractEvent({ mountId: mount.mountId, agentId: "a1", abilities: ["legal-research"], ok: true, error: null });
+    store.recordContractEvent({
+      mountId: mount.mountId,
+      agentId: "a1",
+      abilities: [{ id: "legal-research", version: "1.0.0" }],
+      ok: true,
+      error: null,
+    });
     r = await request("GET", "/api/abilities/contract-events?abilityId=legal-research&ok=false&code=permission_missing");
     assert.equal(r.status, 200);
     assert.equal(r.body.count, 1);
     assert.equal(r.body.events[0].id, blocked.id);
     assert.equal(r.body.events[0].contract, null);
+    assert.deepEqual(r.body.events[0].abilityEntries, [{ id: "legal-research", version: "1.0.0", digest: null }]);
     assert.equal(r.body.events[0].violations[0].code, "permission_missing");
+    r = await request("GET", "/api/abilities/contract-events?abilityId=legal-research&version=1.0.0");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.count, 2);
+    r = await request("GET", "/api/abilities/contract-events?abilityId=legal-research&version=9.9.9");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.count, 0);
     r = await request("GET", `/api/abilities/contract-events?mountId=${mount.mountId}`);
     assert.equal(r.body.count, 2);
   } finally {

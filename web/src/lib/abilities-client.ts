@@ -295,6 +295,7 @@ export interface VersionedAbilityContractEvent {
   mode: string | null;
   digest: string | null;
   abilities: string[];
+  abilityEntries?: Array<{ id: string; version: string | null; digest: string | null }>;
   contract: (Record<string, unknown> & { grantedPermissionsSource?: string }) | null;
   ok: boolean;
   violations: Array<Record<string, unknown>>;
@@ -349,6 +350,18 @@ export async function getVersionedAbilityChannelImpact(
   return { impact: data.impact, diff: data.diff ?? null };
 }
 
+export interface VersionedAbilityHealthContract {
+  events: number;
+  window: number;
+  ok: number;
+  blocked: number;
+  violations: number;
+  byCode: Record<string, number>;
+  okRate: number | null;
+  blockedRate: number | null;
+  lastAt: string | null;
+}
+
 export interface VersionedAbilityHealthVersion {
   version: string;
   digest: string | null;
@@ -358,6 +371,7 @@ export interface VersionedAbilityHealthVersion {
   channels: string[];
   mounts: { total: number; resident: number; spawn: number };
   executions: { total: number; window: number; lastAt: string | null };
+  contract: VersionedAbilityHealthContract;
 }
 
 export interface VersionedAbilityHealth {
@@ -383,17 +397,7 @@ export interface VersionedAbilityHealth {
     byHarness: Record<string, number>;
     byVersion: Record<string, number>;
   };
-  contract: {
-    events: number;
-    window: number;
-    ok: number;
-    blocked: number;
-    violations: number;
-    byCode: Record<string, number>;
-    okRate: number | null;
-    blockedRate: number | null;
-    lastAt: string | null;
-  };
+  contract: VersionedAbilityHealthContract & { unattributed: number };
   lastActivityAt: string | null;
 }
 
@@ -440,7 +444,7 @@ export async function setVersionedAbilityGrant(input: {
 }
 
 export async function listVersionedAbilityContractEvents(
-  query: { abilityId?: string; ok?: boolean; code?: string; mountId?: string; limit?: number } = {},
+  query: { abilityId?: string; version?: string; ok?: boolean; code?: string; mountId?: string; limit?: number } = {},
 ): Promise<VersionedAbilityContractEvent[]> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {

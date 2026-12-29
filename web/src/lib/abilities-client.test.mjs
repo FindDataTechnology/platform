@@ -278,10 +278,10 @@ test("registry client reads ability health with optional window parameters", asy
         health: {
           schema: "ability-health/1", abilityId: "legal-research", generatedAt: "2026-12-29T00:00:00.000Z",
           windowDays: 7, stableVersion: "1.0.0", latestVersion: "1.1.0", channels: { stable: "1.0.0" },
-          versions: [{ version: "1.0.0", digest: "a", publishedAt: "2026-12-29T00:00:00.000Z", lifecycle: "active", replacedBy: null, channels: ["stable"], mounts: { total: 1, resident: 1, spawn: 0 }, executions: { total: 0, window: 0, lastAt: null } }],
+          versions: [{ version: "1.0.0", digest: "a", publishedAt: "2026-12-29T00:00:00.000Z", lifecycle: "active", replacedBy: null, channels: ["stable"], mounts: { total: 1, resident: 1, spawn: 0 }, executions: { total: 0, window: 0, lastAt: null }, contract: { events: 0, window: 0, ok: 0, blocked: 0, violations: 0, byCode: {}, okRate: null, blockedRate: null, lastAt: null } }],
           mounts: { total: 1, resident: 1, spawn: 0, stale: 0, byVersion: { "1.0.0": 1 } },
           executions: { total: 0, window: 0, lastAt: null, byHarness: {}, byVersion: {} },
-          contract: { events: 0, window: 0, ok: 0, blocked: 0, violations: 0, byCode: {}, okRate: null, blockedRate: null, lastAt: null },
+          contract: { events: 0, window: 0, ok: 0, blocked: 0, violations: 0, byCode: {}, okRate: null, blockedRate: null, lastAt: null, unattributed: 0 },
           lastActivityAt: null,
         },
       }), { status: 200, headers: { "content-type": "application/json" } });
@@ -295,6 +295,39 @@ test("registry client reads ability health with optional window parameters", asy
     assert.equal(health.mounts.total, 1);
     assert.equal(health.contract.okRate, null);
     assert.deepEqual(calls, ["/api/abilities/legal-research/health?windowDays=7&now=2026-12-29T00%3A00%3A00.000Z"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("registry client filters contract events by version and keeps abilityEntries", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url) === "/api/abilities/contract-events?abilityId=legal-research&version=1.1.0&ok=false&limit=10") {
+      return new Response(JSON.stringify({
+        ok: true,
+        schema: "ability-contract-events/1",
+        count: 1,
+        events: [{
+          id: "evt-v2",
+          ok: false,
+          abilities: ["legal-research"],
+          abilityEntries: [{ id: "legal-research", version: "1.1.0", digest: "d2" }],
+          violations: [{ code: "mcp_unresolved" }],
+          contract: null,
+        }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "not_found", message: "unexpected" }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const events = await listVersionedAbilityContractEvents({ abilityId: "legal-research", version: "1.1.0", ok: false, limit: 10 });
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0].abilityEntries, [{ id: "legal-research", version: "1.1.0", digest: "d2" }]);
+    assert.deepEqual(calls, ["/api/abilities/contract-events?abilityId=legal-research&version=1.1.0&ok=false&limit=10"]);
   } finally {
     globalThis.fetch = originalFetch;
   }

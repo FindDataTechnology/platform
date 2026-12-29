@@ -37,7 +37,7 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 | GET | `/api/abilities/stats` | 公开读 | 只读运营聚合（见下）；支持可选 `?now=` 固定 30 天窗口基准 |
 | GET | `/api/abilities/grants?scopeType=&scopeId=` | 公开读 | 列出版本化能力权限授予（agent/pack 作用域） |
 | PUT | `/api/abilities/grants` | 统一 RBAC 写鉴权 | 写入/覆盖授权配置，body `{ agentId \| packId, permissions: string[] }`；`updatedBy` 取登录用户 |
-| GET | `/api/abilities/contract-events?abilityId=&mountId=&ok=&code=&limit=` | 公开读 | 查询运行期能力契约事件（成功/阻断、违规码、授权来源） |
+| GET | `/api/abilities/contract-events?abilityId=&version=&mountId=&ok=&code=&limit=` | 公开读 | 查询运行期能力契约事件（成功/阻断、违规码、授权来源）；每条带 `abilityEntries[]` 版本归因，`version=` 按同一 ability 条目的版本过滤（也接受 `abilityVersion=`） |
 | GET | `/api/abilities/:id[?version=]` | 公开读 | 能力详情、版本列表（含 `lifecycle` / `replacedBy`）、通道指针与当前版本生命周期 |
 | GET | `/api/abilities/:id/versions/:version` | 公开读 | 不可变版本记录（含 `lifecycle` / `replacedBy`） |
 | GET | `/api/abilities/:id/versions/:version/lifecycle` | 公开读 | 当前版本生命周期 `{ status, replacedBy, reason, at, relationId }` |
@@ -262,6 +262,7 @@ node facet/cli/facet.js ability publish --file ability.json [--channel stable] [
 node facet/cli/facet.js ability list
 node facet/cli/facet.js ability show legal-research [--version 1.0.0]
 node facet/cli/facet.js ability health legal-research --window-days 30
+node facet/cli/facet.js ability events legal-research --version 1.1.0 --ok false --limit 20
 node facet/cli/facet.js ability diff legal-research --from 1.0.0 --to 1.1.0
 node facet/cli/facet.js ability impact legal-research --version 1.1.0 --channel stable
 node facet/cli/facet.js ability channel legal-research --version 1.1.0 --channel stable --reason promote --actor ops
@@ -291,8 +292,19 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
   - `versions[]`：逐版本 `publishedAt/digest/lifecycle/channels[]`、`mounts.{total,resident,spawn}`、`executions.{total,window,lastAt}`；
   - `mounts`：扫描 `ability_mounts` 中 snapshot 含该 ability 的记录，按挂载时锁定版本归属；`stale` 与 `listMounts` 口径一致（版本 ≠ 当前 `stableVersion`）；
   - `executions`：扫描 `ability_spawn_executions` 的 `abilities` JSON，按版本/harness 计数，`window` 为时间窗口内次数；`lastAt` 为最近一次执行；
-  - `contract`：扫描 `ability_contract_events` 中 `ability_ids` 含该 ability 的事件，输出 `events/window/ok/blocked/violations/byCode/okRate/blockedRate/lastAt`（无事件时 rates 为 null）；契约事件当前只按 ability 维度保留 id，不按版本拆分，因此该段是 ability 级观测；
+  - `contract`：扫描 `ability_contract_events` 中 `ability_ids` 含该 ability 的事件，输出 `events/window/ok/blocked/violations/byCode/okRate/blockedRate/lastAt`（无事件时 rates 为 null）与 `unattributed`（无版本归因的历史/无版本事件数）；各 `versions[].contract` 为按 `ability_entries` 归因到该版本的契约统计（v5，见 §11）；
   - `lastActivityAt` 为最近一次执行或契约事件的较大 ISO 时间。
 - **HTTP / CLI / 客户端**：`GET /api/abilities/:id/health?windowDays=&now=` 公开只读；`facet ability health <id> [--window-days <n>] [--now <iso>]` 输出单行 JSON；`abilities-client.ts` 提供 `VersionedAbilityHealth` 类型与 `getVersionedAbilityHealth(id, { windowDays?, now? })`。
 - **可见面**：`#/abilities` 展开详情新增「版本运行健康」面板（`data-testid=versioned-ability-health-{id}`），展示挂载/执行/契约汇总、逐版本挂载与窗口内执行、最近执行时间、通道标签，以及非稳定版本挂载与契约阻断提示；面板随展开加载，并在通道切换、生命周期应用、非 dry-run 挂载刷新后刷新。
-- **开放边界**：只做观测展示，不据此自动回滚、不改变通道移动门禁；per-version 契约阻断细分不在本版范围（事件表仅存 ability id）。
+- **开放边界**：只做观测展示，不据此自动回滚、不改变通道移动门禁；历史事件无版本归因保留为 `contract.unattributed`，不伪造版本。
+
+
+## 11. Ability v5：契约事件版本归因（per-version contract）
+
+- **存储与迁移**：`ability_contract_events` 新增 `ability_entries TEXT`（JSON 数组 `[{ id, version, digest }]`）；`initSchema` 通过 `PRAGMA table_info(ability_contract_events)` 检测旧表并执行 `ALTER TABLE ... ADD COLUMN ability_entries TEXT`，旧事件保持可读。
+- **写入/读取**：`recordContractEvent` 把传入的 `abilities`（字符串或 `{ id, version, digest? }`）规范化为 `abilityEntries` 并写入，同时保留既有 `abilityIds` 列与 `event.abilities` 字段兼容旧消费方；读取时老事件无 `ability_entries` 则回退为 `{ id, version: null, digest: null }`（不伪造版本）。ACP 常驻与 spawn 运行时原本已传 `{ id, version }`（ACP 另带 digest），因此无需改运行时调用即可获得版本归因。
+- **过滤**：`listContractEvents({ abilityId?, version?, ok?, code?, mountId?, limit? })` 新增 `version` 过滤；同时给出 `abilityId` 与 `version` 时要求**同一条目**同时匹配，避免多 ability 事件跨条目误配；HTTP `GET /api/abilities/contract-events?version=`（别名 `abilityVersion`）透传。
+- **健康报告**：`getAbilityHealth` 输出 `versions[].contract`（schema 同能力级契约桶：`events/window/ok/blocked/violations/byCode/okRate/blockedRate/lastAt`），顶层 `contract.unattributed` 统计无版本归因事件；`versions[].contract.events` 之和 + `unattributed` = 顶层 `contract.events`。
+- **CLI / 客户端**：`facet ability events <abilityId> [--version <v>] [--ok true|false] [--code <code>] [--limit <n>]` 输出 `{ ok: true, schema: "ability-contract-events/1", count, events }`；`abilities-client.ts` 的 `VersionedAbilityContractEvent` 增加可选 `abilityEntries`，`listVersionedAbilityContractEvents` 支持 `version` 查询。
+- **可见面**：`#/abilities` 展开详情的「版本运行健康」逐版本行展示契约通过数 `ok/events`（无事件显示 `—`）；顶层存在无版本归因事件时展示提示；五语言 locale 同步。
+- **测试命令**：`node --test lib/ability-store.test.js test/ability-v2-rbac.test.mjs facet/cli/ability-commands.test.mjs web/src/lib/abilities-client.test.mjs`（另覆盖旧表迁移与旧事件读取）。

@@ -249,3 +249,49 @@ test("ability health subcommand emits structured JSON and rejects invalid window
   assert.equal(r.code, 2);
   assert.equal(r.err[0].error.code, "usage");
 });
+
+
+test("ability events subcommand lists version-attributed contract events with filters", async () => {
+  const { store } = setupStore();
+  store.publish({ manifest: manifest({ version: "1.0.0" }) });
+  const okEvent = store.recordContractEvent({
+    abilities: [{ id: "legal-research", version: "1.0.0", digest: "d1" }],
+    ok: true,
+    createdAt: "2026-12-28T01:00:00.000Z",
+  });
+  const blocked = store.recordContractEvent({
+    abilities: [{ id: "legal-research", version: "1.0.0" }],
+    ok: false,
+    violations: [{ code: "mcp_unresolved", message: "missing mcp" }],
+    createdAt: "2026-12-28T02:00:00.000Z",
+  });
+  store.recordContractEvent({
+    abilities: ["legal-research"],
+    ok: true,
+    createdAt: "2026-12-28T03:00:00.000Z",
+  });
+
+  let r = await invoke(["events", "legal-research", "--version", "1.0.0", "--ok", "false", "--code", "mcp_unresolved"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].ok, true);
+  assert.equal(r.out[0].schema, "ability-contract-events/1");
+  assert.equal(r.out[0].count, 1);
+  assert.equal(r.out[0].events[0].id, blocked.id);
+  assert.deepEqual(r.out[0].events[0].abilityEntries, [{ id: "legal-research", version: "1.0.0", digest: null }]);
+
+  r = await invoke(["events", "legal-research", "--version", "1.0.0", "--limit", "10"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].count, 2);
+  assert.ok(r.out[0].events.some((event) => event.id === okEvent.id));
+
+  r = await invoke(["events", "legal-research", "--version", "9.9.9"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].count, 0);
+
+  r = await invoke(["events"], { store });
+  assert.equal(r.code, 2);
+  assert.equal(r.err[0].error.code, "usage");
+  r = await invoke(["events", "legal-research", "--ok", "maybe"], { store });
+  assert.equal(r.code, 2);
+  assert.equal(r.err[0].error.code, "usage");
+});

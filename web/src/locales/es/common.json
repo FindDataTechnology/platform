@@ -8050,7 +8050,8 @@
         "healthStaleWarn": "{{count}} montaje(s) siguen en una versión no estable",
         "healthBlockedWarn": "{{count}} evento(s) de contrato bloqueado(s)",
         "healthContractSummary": "{{window}} evaluaciones de contrato en los últimos {{days}} días: {{ok}}/{{events}} aprobadas",
-        "healthViolations": "Causas de bloqueo"
+        "healthViolations": "Causas de bloqueo",
+        "healthUnattributed": "{{count}} evento(s) de contrato heredado(s) sin atribución de versión"
       }
     },
     "detail": {

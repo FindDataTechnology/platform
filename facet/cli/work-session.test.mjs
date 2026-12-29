@@ -775,6 +775,7 @@ test("work-session (spawn) ability grants precedence and contract events persist
     let events = store.listContractEvents({ abilityId: "legal-research", ok: true });
     assert.equal(events.length, 1);
     assert.equal(events[0].contract.grantedPermissionsSource, "none");
+    assert.deepEqual(events[0].abilityEntries, [{ id: "legal-research", version: "1.0.0", digest: null }]);
 
     store.setGrant({ agentId: "duty-grant-ok", permissions: ["legal:read"], updatedBy: "ops" });
     const grantTask = { id: "duty-grant-ok", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };

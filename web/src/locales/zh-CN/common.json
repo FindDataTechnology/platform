@@ -8050,7 +8050,8 @@
         "healthStaleWarn": "{{count}} 个挂载仍停留在非稳定版本",
         "healthBlockedWarn": "{{count}} 次契约事件被阻断",
         "healthContractSummary": "近 {{days}} 天内 {{window}} 次契约评估：{{ok}}/{{events}} 通过",
-        "healthViolations": "阻断原因"
+        "healthViolations": "阻断原因",
+        "healthUnattributed": "{{count}} 条历史契约事件无版本归因"
       }
     },
     "detail": {

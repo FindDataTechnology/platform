@@ -8050,7 +8050,8 @@
         "healthStaleWarn": "{{count}} 件のマウントが非安定バージョンのままです",
         "healthBlockedWarn": "{{count}} 件の契約イベントがブロックされました",
         "healthContractSummary": "直近 {{days}} 日間の契約評価 {{window}} 件：{{ok}}/{{events}} 合格",
-        "healthViolations": "ブロック原因"
+        "healthViolations": "ブロック原因",
+        "healthUnattributed": "{{count}} 件の過去契約イベントにバージョン帰属がありません"
       }
     },
     "detail": {
