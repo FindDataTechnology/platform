@@ -127,7 +127,13 @@ curl -s -X POST http://127.0.0.1:3155/api/tide/modes/experiments/stop \
   -H 'Content-Type: application/json' -d '{"id":"exp-bdd-tdd","note":"manual stop"}'
 curl -s -X POST http://127.0.0.1:3155/api/tide/modes/experiments/apply \
   -H 'Content-Type: application/json' -d '{"id":"exp-bdd-tdd","repo":"."}'
+
+# 导出实验报告 / 查看模式历史统计
+curl -s 'http://127.0.0.1:3155/api/tide/modes/experiments/report?id=exp-bdd-tdd&download=1' -o experiment-report.json
+curl -s http://127.0.0.1:3155/api/tide/modes/stats
 ```
+
+看板实验面板提供「导出报告 JSON」按钮；「模式效果对比」面板按历史 sprint 聚合各模式的完成率、关注率、重试率、均耗、文档问题、高频失败门禁、A2A 投递与可展开的阶段明细（与 `GET /api/tide/modes/stats` 同源）。
 
 `GET /api/tide/modes/experiments` 返回 `viewSchema=tide-mode-experiments-view/1`、`active`、`activeExperimentId`、`experiments[]`、`capabilities.write`；`start` 校验所有模式/回退模式后写 `~/.facet/dispatch/mode-experiments.json`，`activate:true` 才把 active 切为 `auto`；`stop` 保存 `result`，`autoApply:true` 且存在 `decision` 时才应用；`apply` 无 `decision` 返回 409 `MODE_EXPERIMENT_NO_DECISION`（fail-closed），运行中实验先停止再写 active。托管部署不注册写路由，`capabilities.write=false`。
 

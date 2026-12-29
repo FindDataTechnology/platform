@@ -321,6 +321,19 @@
   .exp-actions button[data-exp-action="apply"] { border-color: #86efac; background: #f0fdf4; color: #166534; }
   .exp-actions button:disabled, .exp-form-actions button:disabled { opacity: .5; cursor: default; }
   .exp-notice { margin-top: 8px; font-size: 11.5px; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 6px 9px; }
+  .cmp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .cmp-table th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+  .cmp-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .cmp-table td.num, .cmp-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cmp-mode { font-weight: 700; }
+  .cmp-mode-id { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .cmp-bar { height: 5px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 4px; min-width: 74px; }
+  .cmp-bar > i { display: block; height: 100%; border-radius: 999px; background: #10b981; }
+  .cmp-bar.warn > i { background: #f59e0b; }
+  .cmp-bar.bad > i { background: #ef4444; }
+  .cmp-stages { margin-top: 8px; }
+  .cmp-stages .cmp-table { margin-top: 6px; }
+  .cmp-scroll { overflow-x: auto; }
   .mode-rec-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .mode-rec-bar input { flex: 1 1 320px; min-width: 220px; border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 10px; font-size: 12.5px; }
   .mode-rec-bar select { border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; padding: 8px 10px; font-size: 12.5px; }
@@ -437,6 +450,17 @@
       <div id="experimentBadge"></div>
     </div>
     <div class="panel-pad" id="experimentBody"><div class="muted" style="font-size:12px">正在加载模式实验…</div></div>
+  </section>
+
+  <section class="panel" id="modeComparePanel">
+    <div class="panel-head">
+      <div>
+        <h2>模式效果对比</h2>
+        <p>按本机历史 sprint 记录聚合各开发模式的完成率、关注率、重试率、均耗、文档问题、高频失败门禁与阶段效果；与 GET /api/tide/modes/stats 同源</p>
+      </div>
+      <div id="modeCompareBadge"></div>
+    </div>
+    <div class="panel-pad" id="modeCompareBody"><div class="muted" style="font-size:12px">正在加载模式效果对比…</div></div>
   </section>
 
   <section class="panel">
@@ -572,6 +596,7 @@
     experimentDraft: null,
     experimentNotice: "",
     experimentSig: "",
+    modeCompareSig: "",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -715,6 +740,7 @@
     } finally {
       state.modeLoading = false;
       renderModes();
+      renderModeCompare();
     }
   }
 
@@ -799,11 +825,81 @@
     }
   }
 
+  function renderModeCompare() {
+    const body = $("modeCompareBody");
+    const badge = $("modeCompareBadge");
+    if (!body || !badge) return;
+    const stats = state.payload?.modeStats;
+    const modesObj = stats && stats.modes && typeof stats.modes === "object" ? stats.modes : {};
+    const entries = Object.entries(modesObj).map(([id, st]) => ({ id, ...st }));
+    const names = {};
+    for (const m of (state.modeCatalog?.modes || [])) names[m.id] = m.name || m.id;
+    const sig = JSON.stringify({ names, total: stats?.totalSprints ?? 0, entries });
+    if (state.modeCompareSig === sig && body.dataset.rendered === "1") return;
+    state.modeCompareSig = sig;
+    if (!entries.length) {
+      badge.innerHTML = '<span class="status-badge st-unknown">暂无历史</span>';
+      body.innerHTML = '<div class="muted" style="font-size:12px">历史 sprint 中还没有模式记录；运行一次带 mode 的 sprint 后这里会出现模式对比。</div>';
+      body.dataset.rendered = "1";
+      return;
+    }
+    entries.sort((a, b) => (Number(b.packets) || 0) - (Number(a.packets) || 0) || a.id.localeCompare(b.id));
+    badge.innerHTML = '<span class="scan-pill">历史 ' + esc(stats?.totalSprints ?? 0) + ' sprint · ' + entries.length + ' 模式</span>';
+    const pct = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : Math.round(Number(n) * 100) + "%");
+    const bar = (n, cls) => {
+      if (n == null || !Number.isFinite(Number(n))) return "";
+      const p = Math.max(0, Math.min(100, Math.round(Number(n) * 100)));
+      return '<div class="cmp-bar ' + (cls || "") + '"><i style="width:' + p + '%"></i></div>';
+    };
+    const rows = entries.map((e) => {
+      const gates = Array.isArray(e.topGateFailures) && e.topGateFailures.length
+        ? e.topGateFailures.slice(0, 3).map((g) => g.id + "×" + g.count).join("、")
+        : "—";
+      const a2a = e.a2a && e.a2a.attempts
+        ? (e.a2a.delivered + "/" + (e.a2a.delivered + e.a2a.failed)) + (e.a2a.skipped ? "（跳过 " + e.a2a.skipped + "）" : "")
+        : "—";
+      const attCls = Number(e.attentionRate) >= 0.4 ? "bad" : (Number(e.attentionRate) >= 0.2 ? "warn" : "");
+      return '<tr>'
+        + '<td><div class="cmp-mode">' + esc(names[e.id] || e.id) + '</div><div class="cmp-mode-id">' + esc(e.id) + '</div></td>'
+        + '<td class="num">' + esc((e.sprints ?? 0) + ' / ' + (e.packets ?? 0)) + '</td>'
+        + '<td class="num"><div>' + esc(pct(e.completionRate)) + ' <span class="muted">(' + esc((e.completed ?? 0) + '/' + (e.finished ?? 0)) + ')</span></div>' + bar(e.completionRate) + '</td>'
+        + '<td class="num"><div>' + esc(pct(e.attentionRate)) + '</div>' + bar(e.attentionRate, attCls) + '</td>'
+        + '<td class="num">' + esc(pct(e.retryRate)) + '</td>'
+        + '<td class="num">' + esc(e.avgDurationSec != null ? Math.round(e.avgDurationSec) + "s" : "—") + '</td>'
+        + '<td class="num">' + esc(e.documentIssues ?? 0) + '</td>'
+        + '<td style="font-family:var(--mono);font-size:10.5px">' + esc(gates) + '</td>'
+        + '<td class="num">' + esc(a2a) + '</td>'
+        + '</tr>';
+    }).join("");
+    const stageBlocks = entries.filter((e) => e.stages && Object.keys(e.stages).length).map((e) => {
+      const stages = Object.values(e.stages);
+      const srows = stages.map((st) => {
+        const top = Array.isArray(st.topGateBlocking) && st.topGateBlocking.length
+          ? st.topGateBlocking.slice(0, 2).map((g) => g.id + "×" + g.count).join("、")
+          : "—";
+        return '<tr><td>' + esc(st.title || st.id) + ' <span class="mono muted">' + esc(st.id) + '</span>' + (st.method ? ' <span class="tag">' + esc(st.method) + '</span>' : '') + '</td>'
+          + '<td class="num">' + esc(st.attempts ?? 0) + '</td>'
+          + '<td class="num">' + esc(st.passed ?? 0) + '</td>'
+          + '<td class="num">' + esc(st.blocked ?? 0) + '</td>'
+          + '<td class="num">' + esc(st.failed ?? 0) + '</td>'
+          + '<td class="num">' + esc(pct(st.passRate)) + '</td>'
+          + '<td class="num">' + esc(pct(st.blockRate)) + '</td>'
+          + '<td class="num">' + esc(st.avgDurationSec != null ? Math.round(st.avgDurationSec) + "s" : "—") + '</td>'
+          + '<td style="font-family:var(--mono);font-size:10.5px">' + esc(top) + '</td></tr>';
+      }).join("");
+      return '<details class="guide-box cmp-stages"><summary>阶段明细 · ' + esc(names[e.id] || e.id) + ' <span class="muted">（' + stages.length + ' 阶段）</span></summary>'
+        + '<div class="cmp-scroll"><table class="cmp-table"><thead><tr><th>阶段</th><th class="num">尝试</th><th class="num">通过</th><th class="num">阻断</th><th class="num">失败</th><th class="num">通过率</th><th class="num">阻断率</th><th class="num">均耗</th><th>高频阻断门禁</th></tr></thead><tbody>' + srows + '</tbody></table></div></details>';
+    }).join("");
+    body.innerHTML = '<div class="cmp-scroll"><table class="cmp-table"><thead><tr><th>开发模式</th><th class="num">sprint / 包</th><th class="num">完成率</th><th class="num">关注率</th><th class="num">重试率</th><th class="num">均耗</th><th class="num">文档问题</th><th>高频失败门禁</th><th class="num">A2A 投递</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + stageBlocks;
+    body.dataset.rendered = "1";
+  }
+
   function renderAll() {
     renderError();
     renderOverview();
     renderModes();
     renderExperiments();
+    renderModeCompare();
     renderPipeline();
     renderBoard();
     renderRuntime();
@@ -1037,6 +1133,7 @@
     const actionHtml = '<div class="exp-actions">'
       + (running ? '<button type="button" data-exp-action="stop" data-exp-id="' + esc(active.experimentId) + '"' + (writable ? "" : " disabled") + '>停止并保存结论</button>' : '')
       + '<button type="button" data-exp-action="apply" data-exp-id="' + esc(active.experimentId) + '"' + (!writable || !decision ? " disabled" : "") + '>' + (running ? '按裁决应用并停止' : '应用结论') + '</button>'
+      + '<button type="button" data-exp-action="report" data-exp-id="' + esc(active.experimentId) + '">导出报告 JSON</button>'
       + (decision ? '<span class="muted" style="font-size:11.5px">目标模式 <code>' + esc(decision) + '</code></span>' : '<span class="muted" style="font-size:11.5px">尚无 decision，样本达标或护栏触发后才能应用</span>')
       + (writable ? '' : '<span class="muted" style="font-size:11.5px">只读</span>')
       + '</div>';
@@ -1757,6 +1854,35 @@
       if (!btn || btn.disabled) return;
       const action = btn.dataset.expAction;
       const id = btn.dataset.expId || "";
+      if (action === "report") {
+        const original = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "导出中…";
+        try {
+          const res = await fetch("/api/tide/modes/experiments/report?id=" + encodeURIComponent(id) + "&download=1", { credentials: "same-origin", cache: "no-store" });
+          if (!res.ok) {
+            let resBody = null;
+            try { resBody = await res.json(); } catch { resBody = null; }
+            throw new Error((resBody && (resBody.detail || resBody.error)) || ("HTTP " + res.status));
+          }
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "tide-mode-experiment-report-" + String(id || "latest").replace(/[^a-zA-Z0-9._-]/g, "_") + ".json";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          state.experimentNotice = "已导出实验报告 " + (id || "latest");
+          renderExperiments();
+        } catch (err) {
+          window.alert("导出实验报告失败：" + (err instanceof Error ? err.message : String(err)));
+          btn.disabled = false;
+          btn.textContent = original;
+        }
+        return;
+      }
       if (action === "stop" && !window.confirm("停止实验并保存当前结论？")) return;
       if (action === "apply" && !window.confirm("按当前裁决应用为 active 模式？运行中的实验会先停止。")) return;
       const original = btn.textContent;

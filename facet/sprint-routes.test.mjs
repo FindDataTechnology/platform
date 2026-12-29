@@ -985,6 +985,11 @@ test("mode experiment board API: read, start, fail-closed apply, stop, apply dec
   const saved = { TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR, FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR };
   process.env.TIDE_DISPATCH_DIR = dispatchDir;
   process.env.FACET_SPRINT_DIR = sprintDir;
+  fs.writeFileSync(path.join(sprintDir, "sprint-stats-seed.json"), JSON.stringify({
+    sprintId: "sprint-stats-seed",
+    mode: "bdd",
+    packets: [{ id: "p1", status: "integrated", attempts: 1 }],
+  }));
   const repo = process.cwd();
   const resolveUser = (req) => (req?.headers?.authorization === "Bearer test" ? { email: "admin@example.com" } : null);
   const app = express();
@@ -1046,6 +1051,31 @@ test("mode experiment board API: read, start, fail-closed apply, stop, apply dec
     assert.equal(startBody.active, "auto");
     assert.equal(fs.readFileSync(path.join(dispatchDir, "dev-mode"), "utf8").trim(), "auto");
     assert.ok(fs.existsSync(path.join(dispatchDir, "mode-experiments.json")));
+
+    const statsUnauth = await fetch(`${base}/api/tide/modes/stats`);
+    assert.equal(statsUnauth.status, 401);
+    const statsRes = await fetch(`${base}/api/tide/modes/stats`, { headers: auth });
+    assert.equal(statsRes.status, 200);
+    const statsBody = await statsRes.json();
+    assert.equal(statsBody.ok, true);
+    assert.equal(statsBody.schema, "tide-mode-stats/1");
+    assert.equal(statsBody.totalSprints, 1);
+    assert.equal(statsBody.modes.bdd.packets, 1);
+    assert.equal(statsBody.modes.bdd.completed, 1);
+    assert.equal(statsBody.modes.bdd.completionRate, 1);
+
+    const reportUnauth = await fetch(`${base}/api/tide/modes/experiments/report?id=exp-board-1`);
+    assert.equal(reportUnauth.status, 401);
+    const reportRes = await fetch(`${base}/api/tide/modes/experiments/report?id=exp-board-1&download=1`, { headers: auth });
+    assert.equal(reportRes.status, 200);
+    assert.match(reportRes.headers.get("content-disposition") || "", /attachment; filename="tide-mode-experiment-report-exp-board-1\.json"/);
+    const reportBody = await reportRes.json();
+    assert.equal(reportBody.schema, "tide-mode-experiment-report/1");
+    assert.equal(reportBody.experimentId, "exp-board-1");
+    assert.equal(reportBody.status, "running");
+    assert.equal(reportBody.goal, "对比 BDD 与 TDD");
+    const reportMissing = await fetch(`${base}/api/tide/modes/experiments/report?id=no-such-exp`, { headers: auth });
+    assert.equal(reportMissing.status, 404);
 
     const mid = await (await fetch(`${base}/api/tide/modes/experiments`, { headers: auth })).json();
     assert.equal(mid.active, "auto");

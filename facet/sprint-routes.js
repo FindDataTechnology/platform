@@ -18,7 +18,7 @@ import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, 
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats, loadModeHistoryRecords } from "../lib/development-mode-stats.js";
-import { defaultExperimentsFile, experimentStatus, loadExperiments, saveExperiments, startExperiment, stopExperiment } from "../lib/development-mode-experiments.js";
+import { defaultExperimentsFile, experimentReport, experimentStatus, loadExperiments, saveExperiments, startExperiment, stopExperiment } from "../lib/development-mode-experiments.js";
 import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS, buildPackInventory, resolveAbilityBinding } from "../lib/development-bindings.js";
 import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../lib/development-modes.js";
@@ -184,6 +184,20 @@ export function buildExperimentsPayload({ repoRoot = null, env = process.env, wr
     },
     activeExperimentId: status.activeExperimentId,
     experiments: status.experiments,
+  };
+}
+
+export function buildModeStatsPayload({ env = process.env, now = Date.now() } = {}) {
+  const history = loadModeHistoryRecords({ env });
+  const aggregated = aggregateModeStats(history.records);
+  return {
+    ok: true,
+    schema: "tide-mode-stats/1",
+    generatedAt: now,
+    historyDir: history.dir,
+    exists: history.exists,
+    errors: history.errors,
+    ...aggregated,
   };
 }
 
@@ -574,8 +588,10 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
         },
       },
     },
+    modeStats: { method: "GET", endpoint: "/api/tide/modes/stats" },
     modeExperiments: {
       read: { method: "GET", endpoint: "/api/tide/modes/experiments", query: { repo: "仓库根（可选）" } },
+      report: { method: "GET", endpoint: "/api/tide/modes/experiments/report", query: { id: "实验 id（缺省 active 或最近）", download: "1 时带 Content-Disposition 附件名" } },
       start: {
         enabled: Boolean(writeEnabled),
         method: "POST",
@@ -946,6 +962,52 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     } catch (err) {
       console.error("[tide-modes] recommend failed:", err?.message ?? err);
       res.status(500).json({ ok: false, error: "mode_recommend_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  app.get("/api/tide/modes/stats", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      res.status(200).json(buildModeStatsPayload({ env: process.env }));
+    } catch (err) {
+      console.error("[tide-modes] stats read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "mode_stats_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  app.get("/api/tide/modes/experiments/report", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const history = loadModeHistoryRecords({ env: process.env });
+      const report = experimentReport(loadExperiments(defaultExperimentsFile(process.env)), {
+        experimentId: typeof req.query?.id === "string" ? req.query.id.trim() : "",
+        records: history.records,
+      });
+      if (req.query?.download === "1" || req.query?.download === "true") {
+        const safeId = String(report.experimentId || "latest").replace(/[^a-zA-Z0-9._-]/g, "_");
+        res.setHeader("Content-Disposition", `attachment; filename="tide-mode-experiment-report-${safeId}.json"`);
+      }
+      res.status(200).json(report);
+    } catch (err) {
+      const status = experimentErrorStatus(err?.code);
+      res.status(status).json({
+        ok: false,
+        error: err?.code ? String(err.code).toLowerCase() : "mode_experiment_report_failed",
+        code: err?.code ?? "MODE_EXPERIMENT_REPORT_FAILED",
+        detail: String(err?.message ?? err).slice(0, 300),
+      });
     }
   });
 
