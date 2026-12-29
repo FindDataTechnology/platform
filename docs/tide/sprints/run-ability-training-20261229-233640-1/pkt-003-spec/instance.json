@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "pkt-003-spec",
   "title": "冻结 held-out 评估集规格（us-ability-training-heldout-eval）",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "review",
   "owner": "tide",
   "objectType": "document",
@@ -55,7 +55,7 @@
         "statement": "validate-eval-set --package DIR --eval-set DIR MUST 输出 JSON（schema=bench-observation-eval-set-validation.v1，含 valid、checks[{name,ok,detail?}]、failed_checks、errors[{code,message,sample_keys?}]、package_id、dataset_id、package_manifest_sha256、eval_set_manifest_sha256、split、row_count、ability_keys）；合法冻结目录 MUST exit 0、valid=true 且 failed_checks 为空；任何失败 MUST exit 1、valid=false 并给具名错误码：eval sample_key 与包内 train 或 validation split 的 sample_key 相交报 EVAL_SET_LEAKAGE（即使同时存在 manifest/文件 digest 不一致也 MUST 保留该码），未知 sample_key、行与 test split 的 ability 不一致、未覆盖全部 test 行、manifest/文件 digest 或 row_count/ability_keys/samples_by_ability 不一致、manifest 与包绑定不符均报 EVAL_SET_INVALID，包自身 validate-package 失败报 PACKAGE_INVALID。校验 MUST 至少覆盖 package_valid（只要求 validate-package valid=true，不要求 readiness=ready）、manifest 存在/解析/schema、eval_set.jsonl 存在/bytes/sha256/JSONL 解析/三字段行结构/sample_key 唯一、规范 digest 与覆盖计数重算一致、包绑定一致（package_id、dataset_id、package_manifest_sha256、split=test）、no_train_validation_leakage、已知 test 样本与全覆盖。",
         "acceptance": [
           "对 REQ-HELDOUT-01 导出的合法目录执行 validate-eval-set --package 指向 v24 ready 包、--eval-set 指向导出目录：exit 0、valid=true、failed_checks=[]、row_count=3、ability_keys 与 manifest 一致、eval_set_manifest_sha256 等于 eval_set_manifest.json 文件 sha256。",
-          "把 eval_set.jsonl 中一行替换为包内 train 或 validation split 的 sample_key（例如 v24 train 的 180d536b-84e0-43bd-98ec-b4eb99f6ad99）：exit 1、valid=false、errors[].code 含 EVAL_SET_LEAKAGE 且 sample_keys 列出泄漏键。",
+          "把 eval_set.jsonl 中一行替换为包内 train 或 validation split 的 sample_key（例如 v24 validation split 的 180d536b-84e0-43bd-98ec-b4eb99f6ad99，或 train split 的 d3336527-4652-4cd3-80da-0bf23133ece9）：exit 1、valid=false、errors[].code 含 EVAL_SET_LEAKAGE 且 sample_keys 列出泄漏键。",
           "把行替换为包外未知 sample_key，或篡改 eval_set.jsonl 任意字节、manifest 的 eval_set.sha256 / eval_set.digest / row_count / package_manifest_sha256 字段：exit 1、valid=false、errors[].code 含 EVAL_SET_INVALID。",
           "对缺 package_manifest.json 或 validate-package 失败的包：exit 1、valid=false、failed_checks 含 package_valid、errors[].code 含 PACKAGE_INVALID。"
         ]
@@ -162,6 +162,10 @@
     {
       "version": "0.2.0",
       "change": "补全 us-ability-training-heldout-eval 规格：目标/非目标、5 条 REQ（导出确定性、manifest 绑定、validate-eval-set、build-eval-report 目录模式与兼容、可复跑证据）、接口契约与验证命令，状态置 review"
+    },
+    {
+      "version": "0.3.0",
+      "change": "design 阶段核对样例归属：v24 的 180d536b-84e0-43bd-98ec-b4eb99f6ad99 属 validation split（非 train），并补 train split 样例 d3336527-4652-4cd3-80da-0bf23133ece9；需求与契约无其他变更"
     }
   ]
 }

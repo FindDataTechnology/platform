@@ -7,6 +7,7 @@
 //   · us-ability-training-agentic-projection（acc-ability-training-agentic-1/2）
 //   · us-ability-training-package-integrity（acc-ability-training-package-integrity-1）
 //   · us-ability-training-loop（acc-ability-training-loop-1/2/3）
+//   · us-ability-training-heldout-eval（acc-ability-training-heldout-eval-1/2）
 //
 // 证据路径（只读，不写库、不改上游仓、不写 obs-training-exports 根目录）：
 //   · 已落盘训练导出/包：../obs-training-exports/2026-12-29-ability-v18|v19|v19-prompt|v19-package|v24-ready|v24-ready-package；
@@ -18,12 +19,14 @@
 // 退出码：0=pass｜1=fail（具名）｜2=用法错误或依赖不可达（fail-closed）。
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -259,6 +262,10 @@ function canonicalJson(value) {
   return value;
 }
 
+function sha256Hex(data) {
+  return createHash("sha256").update(data).digest("hex");
+}
+
 function loopTrainer(tmp) {
   const file = path.join(tmp, "trainer_fixture.py");
   writeFileSync(
@@ -276,6 +283,17 @@ function loopTrainer(tmp) {
       "canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':'))",
       'adapter.joinpath("adapter.json").write_text(canonical + "\\n", encoding="utf-8")',
       'adapter.joinpath("weights.bin").write_bytes(hashlib.sha256(canonical.encode()).digest() * 4)',
+      "cfg = job.get('config') or {}",
+      "adapter_manifest = {",
+      '    "schema": "bench-observation-adapter-manifest.v1",',
+      '    "base_model": cfg.get("base_model", "Qwen/Qwen3-8B"),',
+      '    "base_model_revision": cfg.get("base_model_revision", "rev-probe-2026-12-29"),',
+      '    "adapter_format": cfg.get("adapter_format", "peft-lora"),',
+      '    "tokenizer": cfg.get("tokenizer"),',
+      '    "tokenizer_revision": cfg.get("tokenizer_revision"),',
+      '    "peft_config": None,',
+      "}",
+      'adapter.joinpath("adapter_manifest.json").write_text(json.dumps(adapter_manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\\n", encoding="utf-8")',
       "",
     ].join("\n"),
     "utf8",
@@ -289,6 +307,8 @@ function setupLoop(tmp, seed = 42, suffix = String(seed)) {
     configPath,
     JSON.stringify({
       base_model: "Qwen/Qwen3-8B",
+      base_model_revision: "rev-probe-2026-12-29",
+      adapter_format: "peft-lora",
       seed,
       hyperparameters: { epochs: 1, lr: 0.0001 },
     }) + "\n",
@@ -1461,6 +1481,472 @@ const CHECKS = {
         fail(`registry status/audit 不符：valid=${status.valid} adapters=${JSON.stringify(status.adapters)} events=${JSON.stringify(events)}`);
       }
       return `registry 5 条审计：fresh blocked 不设 active → A registered（record 绑定 package/dataset/input digests/config_hash/seed/eval_report）→ B low 被 max_drop 阻止 active 保留 A 且 rollback_basis=A → B good 晋升（previous=A）→ rollback 回 A；adapter-status valid=true / 2 adapters / audit seq 1..5 连续`;
+    });
+  },
+
+  "us-ability-training-heldout-eval.acc-ability-training-heldout-eval-1": () => {
+    return withTmp((tmp) => {
+      const outA = path.join(tmp, "eval-set-a");
+      const outB = path.join(tmp, "eval-set-b");
+      const summaryA = cliJson(["export-eval-set", "--package", V24_PKG(), "--out", outA], 0);
+      const summaryB = cliJson(["export-eval-set", "--package", V24_PKG(), "--out", outB], 0);
+
+      const evalA = path.join(outA, "eval_set.jsonl");
+      const evalB = path.join(outB, "eval_set.jsonl");
+      const manA = path.join(outA, "eval_set_manifest.json");
+      const manB = path.join(outB, "eval_set_manifest.json");
+      for (const file of [evalA, evalB, manA, manB]) {
+        if (!existsSync(file) || !statSync(file).isFile()) fail(`导出缺少文件：${file}`);
+      }
+      const evalBytesA = readFileSync(evalA);
+      const evalBytesB = readFileSync(evalB);
+      const manBytesA = readFileSync(manA);
+      const manBytesB = readFileSync(manB);
+      if (!evalBytesA.equals(evalBytesB)) fail("两次导出的 eval_set.jsonl 字节不一致");
+      if (!manBytesA.equals(manBytesB)) fail("两次导出的 eval_set_manifest.json 字节不一致");
+      const evalSha = sha256Hex(evalBytesA);
+      const manSha = sha256Hex(manBytesA);
+      if (evalSha !== summaryA.eval_set_sha256 || evalSha !== summaryB.eval_set_sha256) {
+        fail(`eval_set sha256 与导出摘要不一致：${evalSha}`);
+      }
+      if (manSha !== summaryA.eval_set_manifest_sha256 || manSha !== summaryB.eval_set_manifest_sha256) {
+        fail(`manifest sha256 与导出摘要不一致：${manSha}`);
+      }
+      if (summaryA.schema !== "bench-observation-eval-set-export.v1") {
+        fail(`导出摘要 schema 不符：${summaryA.schema}`);
+      }
+      if (
+        summaryA.package_id !== "obs-pkg-2da2df50bb509089" ||
+        summaryA.dataset_id !== "obs-train-e2b7a74f7a2c24f2" ||
+        summaryA.split !== "test" ||
+        summaryA.row_count !== 3 ||
+        summaryB.row_count !== 3
+      ) {
+        fail("导出摘要绑定字段不符");
+      }
+      if (summaryA.out_dir !== realpathSync(outA)) fail(`out_dir 应为 resolve 后的绝对路径：${summaryA.out_dir}`);
+      if (summaryA.eval_set_path !== path.join(realpathSync(outA), "eval_set.jsonl")) fail("eval_set_path 不符");
+      if (summaryA.manifest_path !== path.join(realpathSync(outA), "eval_set_manifest.json")) fail("manifest_path 不符");
+
+      const text = evalBytesA.toString("utf8");
+      if (!text.endsWith("\n")) fail("eval_set.jsonl 未以换行结尾");
+      const lines = text.slice(0, -1).split("\n");
+      if (lines.length !== 3) fail(`eval_set.jsonl 应 3 行，实际 ${lines.length}`);
+      const rows = lines.map((line) => JSON.parse(line));
+      const expectedRows = [
+        {
+          sample_key: "29160de4-5b2f-426d-a1bc-148808ba284c",
+          ability_id: "commercial-analysis-research",
+          ability_version: "1.0.0",
+        },
+        {
+          sample_key: "3392484a-4bb6-493f-b101-a78af63130a1",
+          ability_id: "local-ops-smoke",
+          ability_version: "1.0.1",
+        },
+        {
+          sample_key: "9afedee9-b4c2-4736-bd7e-6d832abb3fdd",
+          ability_id: "local-ops-smoke",
+          ability_version: "1.0.0",
+        },
+      ];
+      for (let i = 0; i < expectedRows.length; i += 1) {
+        const row = rows[i];
+        const expected = expectedRows[i];
+        if (
+          Object.keys(row).length !== 3 ||
+          row.sample_key !== expected.sample_key ||
+          row.ability_id !== expected.ability_id ||
+          row.ability_version !== expected.ability_version
+        ) {
+          fail(`eval_set 第 ${i} 行不符：${JSON.stringify(row)}`);
+        }
+        if (JSON.stringify(canonicalJson(row)) !== lines[i]) {
+          fail(`eval_set 第 ${i} 行不是 canonical JSON：${lines[i]}`);
+        }
+        for (const forbidden of ["messages", "response", "prompt"]) {
+          if (forbidden in row) fail(`eval_set 行不应含训练字段 ${forbidden}`);
+        }
+      }
+      const sortedKeys = rows.map((row) => row.sample_key);
+      if (JSON.stringify(sortedKeys) !== JSON.stringify([...sortedKeys].sort())) {
+        fail("eval_set 行未按 sample_key 升序排列");
+      }
+
+      const normalized = rows.map((row) => ({
+        ...row,
+        ability_key: `${row.ability_id}@${row.ability_version}`,
+      }));
+      const canonicalDigest = sha256Hex(
+        Buffer.from(
+          normalized.map((row) => `${JSON.stringify(canonicalJson(row))}\n`).join(""),
+          "utf8",
+        ),
+      );
+      const expectedDigest = "6a4254d0f2f033d09e2bebca7af85b29eb7ba274232f32aacd20492412122a15";
+      if (canonicalDigest !== expectedDigest || summaryA.eval_set_digest !== expectedDigest) {
+        fail(`规范 digest 不符：${canonicalDigest}/${summaryA.eval_set_digest}`);
+      }
+
+      const manText = manBytesA.toString("utf8");
+      const manifest = JSON.parse(manText);
+      const expectedAbilityKeys = [
+        "commercial-analysis-research@1.0.0",
+        "local-ops-smoke@1.0.0",
+        "local-ops-smoke@1.0.1",
+      ];
+      if (manifest.schema !== "bench-observation-eval-set-manifest.v1") {
+        fail(`manifest schema 不符：${manifest.schema}`);
+      }
+      if (manifest.package_id !== "obs-pkg-2da2df50bb509089") fail("manifest package_id 不符");
+      if (manifest.dataset_id !== "obs-train-e2b7a74f7a2c24f2") fail("manifest dataset_id 不符");
+      if (manifest.package_manifest_sha256 !== "11684a1848359255b93382fdb2d43ccb065d7fbd0f22531c77be53c01cf0908a") {
+        fail("manifest package_manifest_sha256 不符");
+      }
+      if (manifest.split !== "test") fail("manifest split 应为 test");
+      if (manifest.row_count !== 3) fail("manifest row_count 应为 3");
+      if (JSON.stringify(manifest.ability_keys) !== JSON.stringify(expectedAbilityKeys)) {
+        fail(`manifest ability_keys 不符：${JSON.stringify(manifest.ability_keys)}`);
+      }
+      const expectedSamples = {
+        "commercial-analysis-research@1.0.0": 1,
+        "local-ops-smoke@1.0.0": 1,
+        "local-ops-smoke@1.0.1": 1,
+      };
+      if (JSON.stringify(manifest.samples_by_ability) !== JSON.stringify(expectedSamples)) {
+        fail(`manifest samples_by_ability 不符：${JSON.stringify(manifest.samples_by_ability)}`);
+      }
+      const evalBlock = manifest.eval_set || {};
+      if (
+        evalBlock.file !== "eval_set.jsonl" ||
+        evalBlock.rows !== 3 ||
+        evalBlock.bytes !== evalBytesA.length ||
+        evalBlock.sha256 !== evalSha ||
+        evalBlock.digest !== expectedDigest ||
+        evalSha !== "8cb38d0d3f15e8b8bfb13f1d608479c45f68a15ef604f86b537329a3cd84df8b" ||
+        evalBytesA.length !== 346
+      ) {
+        fail(`manifest eval_set 块不符：${JSON.stringify(evalBlock)}`);
+      }
+      if (!manifest.policy || typeof manifest.policy !== "object" || Array.isArray(manifest.policy)) {
+        fail("manifest 缺少 policy");
+      }
+      if (manText.includes("generated_at") || manText.includes("created_at")) {
+        fail("manifest 不应含时间戳");
+      }
+      if (
+        manText.includes(tmp) ||
+        manText.includes(realpathSync(tmp)) ||
+        manText.includes(outA) ||
+        manText.includes(realpathSync(outA))
+      ) {
+        fail("manifest 不应含绝对路径");
+      }
+      if (manText !== `${JSON.stringify(manifest, null, 2)}\n`) {
+        fail("manifest 不是 indent=2 换行结尾的确定序列化");
+      }
+
+      const validation = cliJson(["validate-eval-set", "--package", V24_PKG(), "--eval-set", outA], 0);
+      if (validation.schema !== "bench-observation-eval-set-validation.v1") {
+        fail(`validation schema 不符：${validation.schema}`);
+      }
+      if (
+        validation.valid !== true ||
+        !Array.isArray(validation.failed_checks) ||
+        validation.failed_checks.length !== 0
+      ) {
+        fail(
+          `合法评估集 validate 应 valid=true/failed_checks=[]，实际 ${JSON.stringify({
+            valid: validation.valid,
+            failed: validation.failed_checks,
+            errors: validation.errors,
+          })}`,
+        );
+      }
+      if ((validation.errors || []).length !== 0) {
+        fail(`合法评估集 errors 应为空：${JSON.stringify(validation.errors)}`);
+      }
+      if (validation.row_count !== 3) fail(`validation row_count 应为 3，实际 ${validation.row_count}`);
+      if (JSON.stringify(validation.ability_keys) !== JSON.stringify(expectedAbilityKeys)) {
+        fail("validation ability_keys 不符");
+      }
+      if (validation.eval_set_manifest_sha256 !== manSha) {
+        fail("validation eval_set_manifest_sha256 应为 manifest 文件 sha256");
+      }
+      if (validation.package_manifest_sha256 !== manifest.package_manifest_sha256) {
+        fail("validation package_manifest_sha256 不符");
+      }
+      const requiredChecks = [
+        "package_valid",
+        "eval_set_manifest_exists",
+        "eval_set_manifest_json_parse",
+        "eval_set_manifest_schema",
+        "eval_set_file_exists",
+        "eval_set_file_sha256",
+        "eval_set_file_bytes",
+        "eval_set_jsonl_parse",
+        "eval_rows_schema",
+        "eval_rows_unique_sample_keys",
+        "eval_set_digest_matches_manifest",
+        "manifest_row_count_matches",
+        "manifest_ability_keys_match",
+        "manifest_binds_package",
+        "manifest_split_is_test",
+        "no_train_validation_leakage",
+        "eval_rows_known_in_package_test_split",
+        "eval_rows_cover_test_split",
+      ];
+      const checkMap = new Map((validation.checks || []).map((item) => [item.name, item]));
+      for (const name of requiredChecks) {
+        if (checkMap.get(name)?.ok !== true) fail(`validate-eval-set check 缺失或未通过：${name}`);
+      }
+      if (!(validation.checks || []).every((item) => item.ok === true)) {
+        fail(`validate-eval-set 存在未通过 check：${JSON.stringify(validation.checks)}`);
+      }
+
+      const legacyOut = path.join(tmp, "legacy-v19-out");
+      const legacyResult = runCli(["export-eval-set", "--package", V19_PKG(), "--out", legacyOut]);
+      if (
+        legacyResult.status !== 1 ||
+        !String(legacyResult.stderr).includes("PACKAGE_NOT_READY") ||
+        existsSync(legacyOut)
+      ) {
+        fail(
+          `v19 legacy 包应 PACKAGE_NOT_READY 且不产产物，实际 rc=${legacyResult.status} stderr=${String(legacyResult.stderr).slice(0, 200)}`,
+        );
+      }
+
+      return `v24 包两次导出 eval_set.jsonl(346B/3行/canonical digest=${expectedDigest.slice(0, 12)}…)/eval_set_manifest.json 字节与 sha256 完全一致；eval_set 三键按 sample_key 升序；manifest 绑定 package_id=obs-pkg-2da2df50bb509089、dataset_id=obs-train-e2b7a74f7a2c24f2、package_manifest_sha256=11684a18…、split=test、row_count=3、ability_keys 3 项与 eval_set 块 sha256/digest；validate-eval-set exit 0、valid=true、failed_checks=[]、manifest_sha256=${manSha.slice(0, 12)}…；v19 legacy 包导出被 PACKAGE_NOT_READY 拒绝且不产产物`;
+    });
+  },
+
+  "us-ability-training-heldout-eval.acc-ability-training-heldout-eval-2": () => {
+    return withTmp((tmp) => {
+      const evalDir = path.join(tmp, "eval-frozen");
+      cliJson(["export-eval-set", "--package", V24_PKG(), "--out", evalDir], 0);
+      const evalFile = path.join(evalDir, "eval_set.jsonl");
+      const manifestFile = path.join(evalDir, "eval_set_manifest.json");
+      const manifestBytes = readFileSync(manifestFile);
+      const manifest = JSON.parse(manifestBytes.toString("utf8"));
+      const manifestSha = sha256Hex(manifestBytes);
+
+      const base = setupLoop(tmp, 42, "42");
+      const resultsFile = path.join(tmp, "heldout-results.jsonl");
+      const resultRows = [
+        { sample_key: "29160de4-5b2f-426d-a1bc-148808ba284c", metrics: { accuracy: 1.0, faithfulness: 0.9 } },
+        { sample_key: "3392484a-4bb6-493f-b101-a78af63130a1", metrics: { accuracy: 0.5, faithfulness: 0.7 } },
+        { sample_key: "9afedee9-b4c2-4736-bd7e-6d832abb3fdd", metrics: { accuracy: 0.0, faithfulness: null } },
+      ];
+      writeFileSync(
+        resultsFile,
+        resultRows.map((row) => `${JSON.stringify(row)}\n`).join(""),
+        "utf8",
+      );
+
+      const dirReport = buildLoopReport(tmp, base.runDir, evalDir, resultsFile, "heldout-report-dir.json");
+      const r = dirReport.report;
+      if (r.eval_set_manifest_sha256 !== manifestSha) {
+        fail(`冻结目录报告应绑定 eval_set_manifest_sha256=${manifestSha}，实际 ${r.eval_set_manifest_sha256}`);
+      }
+      if (r.eval_set_digest !== manifest.eval_set.digest) {
+        fail("报告 eval_set_digest 应等于 manifest.eval_set.digest");
+      }
+      const reportEvalBlock = r.eval_set || {};
+      if (
+        reportEvalBlock.manifest_sha256 !== manifestSha ||
+        reportEvalBlock.package_id !== manifest.package_id ||
+        reportEvalBlock.dataset_id !== manifest.dataset_id ||
+        reportEvalBlock.package_manifest_sha256 !== manifest.package_manifest_sha256 ||
+        reportEvalBlock.split !== "test" ||
+        reportEvalBlock.digest !== manifest.eval_set.digest ||
+        reportEvalBlock.rows !== 3 ||
+        JSON.stringify(reportEvalBlock.abilities) !== JSON.stringify(manifest.ability_keys)
+      ) {
+        fail(`报告 eval_set 块不符：${JSON.stringify(reportEvalBlock)}`);
+      }
+      if (r.sample_count !== 3 || r.result_count !== 3 || r.missing_sample_count !== 0) {
+        fail(`冻结目录报告计数不符：${r.sample_count}/${r.result_count}/${r.missing_sample_count}`);
+      }
+      const metric = (actual, value, n, nullCount, absent) =>
+        actual?.value === value && actual?.n === n && actual?.null === nullCount && actual?.absent === absent;
+      if (
+        !metric(r.metrics?.accuracy, 0.5, 3, 0, 0) ||
+        !metric(r.metrics?.faithfulness, 0.8, 2, 1, 0)
+      ) {
+        fail(`冻结目录报告 metrics 不符：${JSON.stringify(r.metrics)}`);
+      }
+      const again = buildLoopReport(tmp, base.runDir, evalDir, resultsFile, "heldout-report-dir-again.json");
+      if (again.report.report_id !== r.report_id) fail("同 run/目录/results 应复算同一 report_id");
+      if (readFileSync(again.path, "utf8") !== readFileSync(dirReport.path, "utf8")) {
+        fail("同 run/目录/results 重跑报告字节应一致");
+      }
+
+      const bareFile = path.join(tmp, "eval-set-bare.jsonl");
+      writeFileSync(bareFile, readFileSync(evalFile));
+      const fileReport = buildLoopReport(tmp, base.runDir, bareFile, resultsFile, "heldout-report-file.json");
+      if ("eval_set_manifest_sha256" in fileReport.report) {
+        fail("裸 JSONL 报告不应含 eval_set_manifest_sha256");
+      }
+      if (
+        JSON.stringify(Object.keys(fileReport.report.eval_set || {}).sort()) !==
+        JSON.stringify(["abilities", "digest", "rows"])
+      ) {
+        fail(`裸 JSONL eval_set 块应仅含 abilities/digest/rows：${JSON.stringify(fileReport.report.eval_set)}`);
+      }
+      for (const field of ["sample_count", "result_count", "missing_sample_count", "metrics", "by_ability"]) {
+        if (JSON.stringify(fileReport.report[field]) !== JSON.stringify(r[field])) {
+          fail(`冻结目录与裸 JSONL 报告的 ${field} 应一致`);
+        }
+      }
+      const legacyReportId = pythonControl(
+        [
+          "import json",
+          "from src.bench.obs import training_loop as obs_loop",
+          `report = json.load(open(${JSON.stringify(fileReport.path)}, encoding="utf-8"))`,
+          'core = {key: report[key] for key in ("run_id", "job_id", "package_id", "dataset_id", "package_manifest_sha256", "config_hash", "seed", "adapter_id", "adapter_digest", "eval_set_digest", "metrics", "by_ability")}',
+          'print("obs-eval-" + obs_loop._sha256_text(obs_loop._canonical_json({"schema": "bench-observation-eval-report.v1", **core}))[:16])',
+        ].join("\n"),
+        "裸 JSONL report_id 复算",
+      );
+      if (fileReport.report.report_id !== legacyReportId) {
+        fail(`裸 JSONL report_id 公式不符：${fileReport.report.report_id} vs ${legacyReportId}`);
+      }
+      if (fileReport.report.report_id === r.report_id) {
+        fail("冻结目录与裸 JSONL 的 report_id 应不同（后者纳入 manifest sha256）");
+      }
+
+      const copyDir = (name) => {
+        const target = path.join(tmp, name);
+        cpSync(evalDir, target, { recursive: true });
+        return target;
+      };
+      const replaceRow = (dir, sampleKey, replacement) => {
+        const rows = readJsonl(path.join(dir, "eval_set.jsonl")).map((row) =>
+          row.sample_key === sampleKey ? replacement : row,
+        );
+        writeFileSync(
+          path.join(dir, "eval_set.jsonl"),
+          rows.map((row) => `${JSON.stringify(canonicalJson(row))}\n`).join(""),
+          "utf8",
+        );
+      };
+
+      const leakKeyVal = "180d536b-84e0-43bd-98ec-b4eb99f6ad99";
+      const leakKeyTrain = "d3336527-4652-4cd3-80da-0bf23133ece9";
+      const leakageDirs = [];
+      for (const leakKey of [leakKeyVal, leakKeyTrain]) {
+        const leakDir = copyDir(`eval-leak-${leakKey.slice(0, 8)}`);
+        replaceRow(leakDir, "29160de4-5b2f-426d-a1bc-148808ba284c", {
+          sample_key: leakKey,
+          ability_id: "commercial-analysis-research",
+          ability_version: "1.0.0",
+        });
+        const validation = cliJson(["validate-eval-set", "--package", V24_PKG(), "--eval-set", leakDir], 1);
+        if (validation.valid !== false) fail(`泄漏评估集应 invalid：${leakKey}`);
+        const leakage = (validation.errors || []).find((entry) => entry.code === "EVAL_SET_LEAKAGE");
+        if (!leakage || !Array.isArray(leakage.sample_keys) || !leakage.sample_keys.includes(leakKey)) {
+          fail(
+            `泄漏评估集应报 EVAL_SET_LEAKAGE 且 sample_keys 含 ${leakKey}：${JSON.stringify(validation.errors)}`,
+          );
+        }
+        if (hasFailedCheck(validation, "no_train_validation_leakage") !== true) {
+          fail("泄漏评估集 failed_checks 应含 no_train_validation_leakage");
+        }
+        leakageDirs.push(leakDir);
+      }
+
+      const unknownDir = copyDir("eval-unknown");
+      replaceRow(unknownDir, "29160de4-5b2f-426d-a1bc-148808ba284c", {
+        sample_key: "00000000-0000-4000-8000-000000000000",
+        ability_id: "commercial-analysis-research",
+        ability_version: "1.0.0",
+      });
+      const unknownValidation = cliJson(
+        ["validate-eval-set", "--package", V24_PKG(), "--eval-set", unknownDir],
+        1,
+      );
+      const unknownCodes = (unknownValidation.errors || []).map((entry) => entry.code);
+      if (unknownValidation.valid !== false || !unknownCodes.includes("EVAL_SET_INVALID")) {
+        fail(`未知 sample_key 应 EVAL_SET_INVALID：${JSON.stringify(unknownValidation.errors)}`);
+      }
+      if (unknownCodes.includes("EVAL_SET_LEAKAGE")) fail("未知 sample_key 不应报 EVAL_SET_LEAKAGE");
+
+      const tamperManifest = (name, mutate) => {
+        const dir = copyDir(name);
+        const file = path.join(dir, "eval_set_manifest.json");
+        const doc = readJson(file);
+        mutate(doc);
+        writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+        return dir;
+      };
+      const tamperedDigestDir = tamperManifest("eval-tamper-digest", (doc) => {
+        doc.eval_set.digest = "0".repeat(64);
+      });
+      const tamperedShaDir = tamperManifest("eval-tamper-sha", (doc) => {
+        doc.eval_set.sha256 = "0".repeat(64);
+      });
+      for (const [label, dir] of [
+        ["tamper-digest", tamperedDigestDir],
+        ["tamper-sha", tamperedShaDir],
+      ]) {
+        const validation = cliJson(["validate-eval-set", "--package", V24_PKG(), "--eval-set", dir], 1);
+        const codes = (validation.errors || []).map((entry) => entry.code);
+        if (validation.valid !== false || !codes.includes("EVAL_SET_INVALID")) {
+          fail(`${label} 应 EVAL_SET_INVALID：${JSON.stringify(validation.errors)}`);
+        }
+      }
+
+      // build-eval-report must reject every invalid frozen directory without writing --out.
+      for (const [label, dir] of [
+        ["leak-val", leakageDirs[0]],
+        ["leak-train", leakageDirs[1]],
+        ["unknown", unknownDir],
+        ["tamper-digest", tamperedDigestDir],
+        ["tamper-sha", tamperedShaDir],
+      ]) {
+        const out = path.join(tmp, `report-invalid-${label}.json`);
+        const result = runCli([
+          "build-eval-report",
+          "--run",
+          base.runDir,
+          "--eval-set",
+          dir,
+          "--results",
+          resultsFile,
+          "--out",
+          out,
+        ]);
+        if (result.status === 0) fail(`build-eval-report 对 invalid 目录 ${label} 应非零退出`);
+        if (!String(result.stderr).includes("EVAL_SET_INVALID")) {
+          fail(
+            `build-eval-report 对 invalid 目录 ${label} stderr 应含 EVAL_SET_INVALID：${String(result.stderr).slice(0, 200)}`,
+          );
+        }
+        if (existsSync(out)) fail(`build-eval-report 对 invalid 目录 ${label} 不应产生 --out 报告`);
+      }
+
+      // Legacy bare JSONL usage still works with the full legacy eval-set path (loop-2 style inputs).
+      const legacyInputs = writeLoopInputs(tmp);
+      const legacyReport = buildLoopReport(
+        tmp,
+        base.runDir,
+        legacyInputs.evalSet,
+        legacyInputs.resultsGood,
+        "heldout-legacy-report.json",
+      );
+      if (
+        "eval_set_manifest_sha256" in legacyReport.report ||
+        !String(legacyReport.report.report_id || "").startsWith("obs-eval-")
+      ) {
+        fail(`旧裸 JSONL 用法报告不符：${JSON.stringify(Object.keys(legacyReport.report))}`);
+      }
+      if (legacyReport.report.sample_count !== 9 || legacyReport.report.result_count !== 9) {
+        fail(
+          `旧裸 JSONL 报告计数不符：${legacyReport.report.sample_count}/${legacyReport.report.result_count}`,
+        );
+      }
+
+      return `合法冻结目录 → 报告绑定 eval_set_manifest_sha256=${manifestSha.slice(0, 12)}… 与 eval_set_digest=${manifest.eval_set.digest.slice(0, 12)}…、eval_set 块含 manifest_sha256/package_id/dataset_id/package_manifest_sha256/split=test，metrics/by_ability 与裸 JSONL 文件模式一致且重跑同一 report_id；validation 键 180d536b…/d3336527… 泄漏反例 → EVAL_SET_LEAKAGE（sample_keys 含泄漏键）；未知 sample_key 与篡改 manifest digest/sha256 反例 → EVAL_SET_INVALID；build-eval-report 对 5 类 invalid 目录均非零退出、stderr 含 EVAL_SET_INVALID 且不产报告；旧裸 JSONL 9 行报告仍成功且 report_id=${legacyReport.report.report_id}（公式与旧实现一致）`;
     });
   },
 };
