@@ -1,0 +1,194 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 ability-decision-model 蓝图故事 us-adm-incremental-retrain（ability 变更 → 冒烟 → 重训（replay + KL）→ 评测门 → 生效）的验收收口：核验既有实现（lib/adm-registry-smoke.js 的 runAdmRegistryDiff / runAdmRegistryPatrol / registerRetrainedAdapter、lib/adm-smoke-probes.json 固定 64 条 probe 与 facet adm registry diff / adapter register CLI）未改运行时，新增走真实 CLI 子进程的可复跑场景探针 scripts/test-adm-registry-smoke.mjs（ac-adm-registry-smoke pass），新增归档 story-evidence change facet-adm-incremental-retrain-evidence（3 条 Requirement 并入 ability-decision-model 主规格，合并后共 12 条），蓝图 us-adm-incremental-retrain 追加 links.changes 并保留既有故事 links（version 5→6、history v6）；故事 status 保持 draft，未手改 verified，scanRepoGaps 不再把该故事列为 no-carrier story gap（storyGaps=0）。",
+    "changes": [
+      {
+        "area": "scripts/test-adm-registry-smoke.mjs（新建）",
+        "description": "新增参数化场景探针（--story us-adm-incremental-retrain --scenario ac-adm-registry-smoke 或 --all；无参按 lane-skip 打印 usage 并 exit 0，未知参数 exit 2）。证据对象为真实用户面：隔离临时根 + copy 自仓库 packs/tide-guide 与 packs/architecture-artifacts 的 packs 副本 + sqlite work book 测试夹具 + 仓库固定 probe 集 lib/adm-smoke-probes.json（64 条，50–100 内），经真实 node facet/cli/facet.js adm registry diff / adm adapter register CLI 子进程与真实 runAdmRegistryPatrol 执行并读回落盘文件。覆盖：基线 diff 建状态（probeCount=64、score=1、不建 active 指针）→ 注册 active 根适配器 adm-parent 并记录 active-adapter.json 原始字节 → 新增 capability atom gamma 致 registryDigest v1→v2 但 probe 不掉（drop 0 ≤ 阈值 0.05）→ 不派生重训卡且 work book 无新任务 → 清空 tide-dispatch triggers/provides 致 v2→v3、重放 64 条固定 probe 60 通过/4 失败（score 0.9375、baseline 1、drop 0.0625 > 0.05）→ 才派生重训 work 卡（input.kind=adm.retrain、adm-retrain-card/1；dataset=adm-retrain-dataset/1 且 replayRatio=0.25 ∈ [0.2,0.3]、replay.stratified=true、分层维度 [verdict,domain]、freshRatio=0.75；klAnchor=adm-kl-anchor/1 enabled、parentAdapterId=adm-parent、reference=parent_adapter_logits、coefficient=0.5、temperature=2；卡内记录 parentAdapterId 与 trainingWindow=adm-training-window/1），active 指针逐字节不变 → facet adm adapter register 未过 eval gate 的候选 status=candidate、gate.ok=false、activated=false 且 active 指针字节不变、记录仍含 parentAdapterId 与 trainingWindow → 过 gate 后 active 指针推进到 adm-retrain-1（previousActiveAdapterId=adm-parent）、新记录含 parentAdapterId 与训练窗口、旧记录 adm-parent.json 保留 → --replay-ratio 0.5 越界被 CLI 以 exit 2 USAGE 拒绝 → 巡检路径 disabled 不写文件、启用后按 minIntervalMs 节流、掉点超阈值 action=retrain_derived 且不创建 active 指针。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/（新建，归档区直落）",
+        "description": "按同批 pkt-063 / pkt-076 的 story-evidence 载体布局直接落归档区的 change：.openspec.yaml、proposal.md（frontmatter lane: fix + stories: us-adm-incremental-retrain，含 Why/Stories/What Changes/判据口径/非目标/Impact，说明既有实现来自 1f78a582bc pkt-066 与 73e818f57b 等提交）、acceptance.yaml（以 command-succeeds 把 us-adm-incremental-retrain.ac-adm-registry-smoke 绑定到探针命令，expect=pass）、tasks.md、tasks.yaml（review_verify: combined，implement + verify 两张卡，files 指向归档路径与合并后主规格）与 specs/ability-decision-model/spec.md（3 条 ADDED Requirements：registryDigest 变更先重放固定 probe 掉点超阈值才派生重训卡；未过 eval gate 前 active 指针不动且新适配器记录 parentAdapterId 与训练窗口；增量重训场景判据以可复跑探针为证据并双侧登记）。"
+      },
+      {
+        "area": "openspec/specs/ability-decision-model/spec.md",
+        "description": "在既有 9 条 Requirement（含 pkt-063 适配器 registryDigest 两条与 pkt-076 resource-plan/1 三条）之后追加本故事 3 条 Requirement：registryDigest 变更先重放固定 probe，掉点超阈值才派生重训卡；未过 eval gate 前 active 指针不动，新适配器记录 parentAdapterId 与训练窗口；增量重训场景判据以真实实现的可复跑探针为证据并双侧登记。合并后能力规格共 12 条 Requirement，openspec validate ability-decision-model --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/ability-decision-model.yaml",
+        "description": "为 us-adm-incremental-retrain 追加 links.changes: [facet-adm-incremental-retrain-evidence] 完成双侧登记；在既有 version 5（已含 us-adm-adapter-registry 与 us-adm-resource-plan-approval 的 links）基础上 version 5→6、updated 保持 2026-12-29 并在 history 顶部追加 v6 说明；保留既有故事 links，故事正文、ac-adm-registry-smoke 验收场景与 status: draft 均保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-008-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后能力主规格、蓝图、探针脚本与既有实现/测试/校验脚本），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-adm-registry-smoke.mjs --story us-adm-incremental-retrain --scenario ac-adm-registry-smoke",
+        "result": "exit 0：pass us-adm-incremental-retrain.ac-adm-registry-smoke（真实 CLI 子进程 + 固定 probe 64 条 + sqlite work book + runAdmRegistryPatrol 全链路断言通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-adm-registry-smoke.mjs --all",
+        "result": "exit 0：pass us-adm-incremental-retrain.ac-adm-registry-smoke；无参运行输出 usage 并 exit 0（lane-skip）；从 /tmp 目录运行同一命令亦 pass",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/adm-registry-smoke.test.mjs test/adm-adapter-registry.test.mjs",
+        "result": "exit 0：tests 12 / pass 12 / fail 0（固定 probe 集、atom diff、probe 掉点、replay/KL 配方、eval gate、registerRetrainedAdapter、runAdmRegistryDiff、runAdmRegistryPatrol、CLI 与适配器 promote/rollback）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-adm-incremental-retrain-evidence（归档前活跃区校验；归档后活跃区无残留）",
+        "result": "归档前 exit 0：facet-adm-incremental-retrain-evidence: 1 scenario declaration(s) valid；归档后 exit 0：facet-adm-incremental-retrain-evidence: no acceptance.yaml scenarios (ok)",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-adm-incremental-retrain-evidence --strict（归档前活跃区）与 openspec validate ability-decision-model --strict",
+        "result": "均 exit 0：Change 'facet-adm-incremental-retrain-evidence' is valid；Specification 'ability-decision-model' is valid（合并后 12 条 Requirement）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-decision-model.yaml",
+        "result": "exit 0：product-blueprints/ability-decision-model.yaml: OK — 5 story(ies), version 6；✔ strict 通过；us-adm-incremental-retrain 保持 status: draft 且 links.changes 含 facet-adm-incremental-retrain-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"ability-decision-model\", limit: 200 })'",
+        "result": "exit 0：stats={blueprintsScanned:1, activeChangesScanned:3, changeGaps:3, storyGaps:0, total:3}；candidates 中 us-adm-incremental-retrain / facet-adm-incremental-retrain-evidence 条目为 0（不再判为 no-carrier story gap；3 条 changeGaps 为基线自带的其他活跃 change）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/test-adm-registry-smoke.mjs",
+        "result": "SYNTAX_OK，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check 与新增文件 git diff --no-index --check /dev/null <file>",
+        "result": "exit 0（已跟踪改动无空白错误；新增探针与归档 change 6 个文件逐个检查均 ok）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：11 处既有违反均为其他蓝图/change（bench-obs、mobile-cloud-dev 等），grep ability-decision-model / us-adm-incremental-retrain / facet-adm-incremental-retrain-evidence 命中 0 条",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：失败项为基线自带 complete-but-open change ops-incident-20261228-0052-node-cheap-6-6443 (1/1)，不含 facet-adm-incremental-retrain-evidence（本 change 以归档区直落，无活跃区残留）",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "本包未改运行时实现（lib/adm-registry-smoke.js、lib/adm-smoke-probes.json、facet/cli/adm-commands.mjs、facet/cli/facet.js、scripts/tide-drive.mjs 均为既有落地行为，git log 指向 1f78a582bc / 73e818f57b 等提交），只做验收核验与证据载体收口；若后续改动这些实现，需复跑 scripts/test-adm-registry-smoke.mjs 与 test/adm-registry-smoke.test.mjs。",
+      "探针使用隔离临时根上的 sqlite work book 测试夹具（经 PLATFORM_ALLOW_SQLITE_TESTS=1 显式允许）与仓库自带 64 条固定 probe 集；不触网、不依赖外部 PG。真实共享 work 台账的 PostgreSQL 路径不在本探针覆盖范围（本故事 ac-adm-registry-smoke 只要求 registry diff/巡检/重训卡派生与 eval gate/active 指针落盘）。",
+      "探针通过复制仓库 packs/tide-guide 与 packs/architecture-artifacts 到临时目录并改写副本 manifest 制造 capability atoms 变更（新增 gamma atom 与清空 tide-dispatch triggers/provides），不改仓库真实 packs；若固定 probe 集或 packs manifest 结构变化，需同步复核探针断言（probeCount=64、score/drop 数值）。",
+      "为运行依赖 better-sqlite3 / js-yaml 的测试与蓝图校验脚本，本工作树内创建了指向 /Users/chengsishi/finddata/paas/node_modules 的临时软链（node_modules 已被 .gitignore 忽略，不属于提交改动）。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍有 11 处既有跨仓/单侧关系违反（bench-obs、mobile-cloud-dev 等），scripts/test-openspec-archive-hygiene.mjs 仍有 1 个失败用例（ops-incident-... complete-but-open change）；均非本 change 引入，需各自归属方处理。",
+      "故事 us-adm-incremental-retrain 保持 status: draft，最终 verified 判定留给 Tide gate/verdict 按归档场景证据结算，未手改蓝图状态。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "本环境未发现 packs=tide-guide 的本地 skill 目录，已按 fast-sprint 注入材料与仓库 AGENTS.md 执行；~/.agents/skills 下的 tide-flow / tide-evidence 已查阅（tide-evidence 面向 CI 原始材料→Tide verify 证明映射，本包为 story-evidence 承载 change 收口，无需 CI raw evidence 导入）。fd-memory 已通过 memory_query 检索本 change（既有 pkt-008 结论 0 条），并用 memory_write_page 写回本包结论（default/notes/2706866f.md）。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按归档的 facet-adm-incremental-retrain-evidence 场景证据结算 us-adm-incremental-retrain 是否晋级 verified。",
+      "ability-decision-model 蓝图 5 条故事均已具备 story-evidence 载体与 links.changes（storyGaps=0），后续如变更运行时行为需同步复跑对应场景探针。",
+      "其他并行工作包的 complete-but-open change 各自收尾归档后，复跑 node --test scripts/test-openspec-archive-hygiene.mjs 与 openspec validate --archived --strict。",
+      "既有跨仓/单侧关系违反（11 处）由对应故事归属方修复后复跑 node scripts/check-product-blueprint.mjs changes --strict。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/.openspec.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-facet-adm-incremental-retrain-evidence/specs/ability-decision-model/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/ability-decision-model/spec.md"
+    },
+    {
+      "id": "ability-decision-model-blueprint",
+      "path": "../../../../../product-blueprints/ability-decision-model.yaml"
+    },
+    {
+      "id": "adm-registry-smoke-lib",
+      "path": "../../../../../lib/adm-registry-smoke.js"
+    },
+    {
+      "id": "adm-smoke-probes",
+      "path": "../../../../../lib/adm-smoke-probes.json"
+    },
+    {
+      "id": "adm-registry-smoke-test",
+      "path": "../../../../../test/adm-registry-smoke.test.mjs"
+    },
+    {
+      "id": "adm-adapter-registry-test",
+      "path": "../../../../../test/adm-adapter-registry.test.mjs"
+    },
+    {
+      "id": "adm-commands-cli",
+      "path": "../../../../../facet/cli/adm-commands.mjs"
+    },
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    },
+    {
+      "id": "adm-registry-smoke-probe",
+      "path": "../../../../../scripts/test-adm-registry-smoke.mjs"
+    },
+    {
+      "id": "story-acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 完成 ability-decision-model us-adm-incremental-retrain 证据收口：新增走真实 facet CLI 子进程与仓库固定 64 条 probe 的可复跑场景探针 scripts/test-adm-registry-smoke.mjs（ac-adm-registry-smoke pass），新增归档 story-evidence change facet-adm-incremental-retrain-evidence 并把 3 条 Requirement 追加进 ability-decision-model 主规格（合并后 12 条），蓝图 story 追加 links.changes 并保留既有故事 links（version 5→6、history v6、status 保持 draft），复跑既有 12 条相关单测与声明/蓝图/openspec/scanRepoGaps 校验通过并记录验证输出与遗留风险"
+    }
+  ]
+}
