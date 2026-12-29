@@ -1,6 +1,6 @@
 # facet-guide（谦面使用指南）
 
-随包分发的四个动词技能，教任何 harness 里的 AI 用 facet：装包、连 MCP、跑本地会话、选 harness。
+随包分发的五个技能（四个动词技能 + facet-core），教任何 harness 里的 AI 用 facet：装包、连 MCP、跑本地会话、选 harness，以及不开看板直接用 Facet Core。
 
 ## 源在哪
 
@@ -11,7 +11,8 @@ packs/facet-guide/
     ├── facet-install/SKILL.md
     ├── facet-connect/SKILL.md
     ├── facet-chat/SKILL.md
-    └── facet-harness/SKILL.md
+    ├── facet-harness/SKILL.md
+    └── facet-core/SKILL.md
 ```
 
 **正本只有这一份。** 装机副本是它的物化产物，不要直接改副本。
@@ -28,7 +29,7 @@ packs/facet-guide/
 | `zcode` | `~/.zcode/skills/` |
 | `gemini-cli` / `qwen` / `opencode` / `qoder` / `pi` / `openclaw` / `hermes` / `trae` / `workbuddy` | 各自的 `<dotdir>/skills/` |
 
-本机实例：`~/.claude/skills/{facet-install,facet-connect,facet-chat,facet-harness}/SKILL.md`。
+本机实例：`~/.claude/skills/{facet-install,facet-connect,facet-chat,facet-harness,facet-core}/SKILL.md`（`~/.claude/skills` 下多为指向 `~/.agents/skills` 的链接；豆包等扫描 `~/.agents/skills`）。
 项目级安装（`--project <dir>`）落在 `<dir>/<dotdir>/skills/`，不动用户级目录。
 
 ## 改完怎么同步
@@ -68,13 +69,13 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.3.0）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.6.1）。`version` 是装机方判断「要不要重装」的唯一信号；改了正文不 bump，等于分发面撒谎。
 - **新增技能 ⇒ 同时改两处**：新建 `skills/<name>/SKILL.md`，并把 `<name>` 加进 `manifest.skills[]`。install 只装清单里列出的技能，漏登记 = 装了也看不见。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐，便于单文件排查。
 
 ## 与 Tide 的边界
 
-facet 提供通用运行面与 `facet tide` 同源入口；Tide 的开发流程模板（`flow_template` / `tide flow list|show|summary|resolve`）属于 Tide 域，由 `tide-guide` 维护。`facet-guide` 只保证 `facet tide flow …` 与 `tide flow …` 等价，不在通用 facet 技能里复制流程语义。
+facet 提供通用运行面与 `facet tide` 同源入口；Tide 的开发流程模板（`flow_template` / `tide flow list|show|summary|resolve`）及多开发模式（`facet mode list|show|validate|recommend|use`、`facet sprint *`、`/sprint` 看板）属于 Tide 域，由 `tide-guide` 维护。`facet-guide` 只保证 `facet tide flow …` 与 `tide flow …` 等价，不在通用 facet 技能里复制模式、文档模板或门禁语义；开发哲学与八模式选择见 `docs/tide/development-philosophy.md`，快速上手见 `docs/tide/development-modes-tutorial.md`。
 
 ## 内容纪律
 

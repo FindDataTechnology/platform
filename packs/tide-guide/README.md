@@ -1,6 +1,6 @@
 # tide-guide（潮汐使用指南）
 
-随包分发**十四份技能**：从装完自检（`tide-onboard`）、目标对齐与分道（`tide-goal`）、全流程编排（`tide-flow`）、调研与蓝图（`tide-explore`），到派发一个 backlog 波次（`tide-dispatch`）、看进度与追问（`tide-status` / `tide-ask`）、gate pass 后收尾合并（`tide-merge`）；以及快速迭代开发模式插件（`tide-sprint`：实时缺口 story 分组进 sprint、按模式注入辅助材料、18 槽并发自动集成落地、`/sprint` 看板）、CI 证据映射（`tide-evidence`）、岗位对话（`tide-role`）、harness 配置（`tide-harness-usage`）、改编制（`tide-pack-change`）与统一 RBAC 接入（`rbac-onboarding`）。
+随包分发**十四份技能**：从装完自检（`tide-onboard`）、目标对齐与分道（`tide-goal`）、全流程编排（`tide-flow`）、调研与蓝图（`tide-explore`），到派发一个 backlog 波次（`tide-dispatch`）、看进度与追问（`tide-status` / `tide-ask`）、gate pass 后收尾合并（`tide-merge`）；以及多开发模式 Sprint（`tide-sprint`：8 个内置模式 `fast-sprint`/`bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`，按模式注入阶段方法/门禁/角色/对象文档/能力装配，支持模式实验 verdict/report/apply、阶段覆盖、18 槽并发自动集成落地与 `/sprint` 看板）、CI 证据映射（`tide-evidence`）、岗位对话（`tide-role`）、harness 配置（`tide-harness-usage`）、改编制（`tide-pack-change`）与统一 RBAC 接入（`rbac-onboarding`）。
 
 `SKILL.md` 是**人读面**（一般 ≤60 行：何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办；各技能预算见 `scripts/tide.test.mjs` 的 `LIMITS`）；agent 才需要的判定枚举、flag 全表、JSON 形状、故障排查在对应技能的 `references/`。
 
@@ -96,7 +96,7 @@ done
 
 ## 版本约定
 
-- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.18.0）。`version` 是装机方判断「要不要重装」的唯一信号。
+- **内容变更 ⇒ 必须 bump `manifest.json` 的 `version`**（语义版本，当前 1.43.0）。`version` 是装机方判断「要不要重装」的唯一信号。
 - **新增技能 ⇒ 同时改三处**：新建 `skills/<name>/SKILL.md`，把 `<name>` 加进 `manifest.skills[]`，再补 `manifest.i18n.en.skills[<name>]`；同时补同包能力目录 `manifest.capabilities[]`。install 只装清单里列出的技能——`tide-merge` 进 1.2.0、`tide-onboard` 进 1.6.0、`tide-sprint` 进 1.18.0 都是这么做的。
 - 技能 frontmatter 的 `metadata.version` 跟包版本对齐；`scripts/check-tide-skill-sync.mjs` 把这条做成红灯，四处版本不一致即违例。
 - `manifest.skills[].description` 与对应 `SKILL.md` 的 frontmatter `description` 保持一致（触发面是同一句话）。
@@ -106,5 +106,5 @@ done
 - **正文写给人看**：`SKILL.md` 只留「何时用 → 一条命令 → 真实输出 → 人会犯的错 → 失败怎么办」，行数预算见 `scripts/tide.test.mjs` 的 `LIMITS`（tide-status ≤45、tide-ask ≤30、tide-sprint ≤60 等）；`assertMergeAllowed` / `MERGE_REQUIRES_CONDUCTOR` / `env_gated_pending` / `TIDE_SESSION_MAX` / `pairId` / `queueHealth` 这类内部术语只准出现在 `references/`。`node --test scripts/tide.test.mjs` 会同时扫行数与黑名单。
 - 技能里的每条示例命令都必须在真实 CLI 上可跑：`tide dispatch` 用 `--dry-run`（建波次 + 报计划、不派发、会把波次关掉）当冒烟面，读命令用 `--json` 核结构；人读样例按实跑输出抄，change 名在前、内部 id 在行尾括号。`facet sprint plan` 同样支持 `--dry-run`，开发模式用 `facet mode list|show|validate|use` 核对。
 - flag 归属别混：`tide dispatch --harness` 是 **agent 名**（`doubao`/`claude`，未配置时内建 `dsh`；运行线用 `--runner facet|acp`，`--facet-harness` 是驱动不读取的兼容位），`tide ask --harness` 与 `facet chat --harness` 是**运行线**（`dsh`/`acp`）。技能里必须写明差异。
-- 术语统一叫 **backlog 波次**，与台账 waveId（`backlog-<ts>`）和 `tide help` 一致；快速迭代面统一叫 **fast-sprint / 开发模式插件**（`facet sprint` + `modes/<id>/mode.json` + `/sprint` 看板），不要混称为波次。
+- 术语统一叫 **backlog 波次**，与台账 waveId（`backlog-<ts>`）和 `tide help` 一致；快速迭代面统一叫 **开发模式插件 / Sprint**（`facet sprint` + `modes/<id>/mode.json` + `/sprint` 看板；默认模式 `fast-sprint`，其余内置模式为 `bdd`/`spec-driven`/`ddd`/`discovery`/`tdd`/`hybrid`/`solution-design`），不要混称为波次。
 - 发布走 pack 发布通道（`facet publish packs/tide-guide/manifest.json`）；发布后市场目录的 SKILL.md 应与正本一致。

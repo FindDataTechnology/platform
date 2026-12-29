@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.6.0"
+  version: "1.6.1"
 ---
 
 # 跑一轮本地会话（facet-chat）
@@ -74,6 +74,8 @@ facet tide flow resolve <changeId>
 ```
 
 facet 只负责把命令转到同一入口，不在 facet 通用技能里重定义 Tide 流程语义；细节见 `tide-guide` 的 `tide-flow`。
+
+开发模式入口同样由 Tide 域维护：`facet mode list|show|validate --strict-abilities|recommend|use` 查看/校验/选择 8 个内置模式（fast-sprint/bdd/spec-driven/ddd/discovery/tdd/hybrid/solution-design），`facet mode experiment start|status|report|apply` 做模式对照实验，`facet sprint plan|loop|status` 与 `/sprint` 看板跑多模式 Sprint；操作细节与阶段覆盖/对象文档见 `tide-guide` 的 `tide-sprint`，`facet-guide` 不复制模式语义。
 
 ## 前置
 

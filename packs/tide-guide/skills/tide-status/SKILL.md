@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.42.0"
+  version: "1.43.0"
 ---
 
 # 看进度与 gate（tide-status）
@@ -19,7 +19,7 @@ tide show <taskId>     # 摘要头（gate 人话 + 下一步 + runCwd）+ 最近
 ```
 默认只列最近 10 个波次；`--all` 全量，`--json` 给脚本。行尾 `[LIVE]` = 还在跑。台账是进度的**唯一**口径（`openspec status` 只答工件写完没）；taskId 形如 `bl-<change>--<任务id>`，tasks.md 勾选只是投影不算交付。
 
-> 快速迭代（fast-sprint）进度不在 backlog 波次台账：用 `facet sprint status --id <sprintId>`、`/sprint` 看板或 `GET /api/tide/sprint` 查看；开发模式与材料见 `tide-sprint`。
+> 开发模式 Sprint 进度不在 backlog 波次台账：用 `facet sprint status --id <sprintId>`、`/sprint` 看板或 `GET /api/tide/sprint` 查看；多模式选择、实验 verdict/report/apply、阶段覆盖与对象文档见 `tide-sprint`。
 
 读面与 blocked 归因：先念 `tide status` 的 `data:` 行（`sqlite 快照`=旧数据，先修数据源）；流程模板只读面 `tide flow summary|resolve`；报「在推进」前须同时读到 `task.gate.checks` 明细与 live `session_budget` 行。细则见 `references/gate-verdicts.md`。gate 卡在 `verify-evidence-bundle` 或 `evidence_provenance_failed` 时转 `tide-evidence`（CI 原始材料→受管映射→bundle）；看板 `#/tide?view=evidence` 看客户证据、`#/tide?view=mappings` 看受管映射生命周期。
 

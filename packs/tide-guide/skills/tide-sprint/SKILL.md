@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.42.0"
+  version: "1.43.0"
 ---
 # 快捷开发模式（tide-sprint）
 

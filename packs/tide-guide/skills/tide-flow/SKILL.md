@@ -5,7 +5,7 @@ allowed-tools: Bash(tide:*), Bash(facet:*), Bash(git:*), Bash(npx:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.42.0"
+  version: "1.43.0"
 ---
 
 > **入口梯度**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide`（逐级降级，语义等价）；档位与自检见 `tide-onboard`。
@@ -48,8 +48,8 @@ tide status            # 只读探测：当前波次与 change 在途状态
 
 选择规则是确定性的（AI 不参与）：显式 `flow_template`（proposal frontmatter 或 `tasks.yaml` 顶层，后者优先；支持 id/别名/`id@version`）> landed > `tier: quick` > `review_verify: combined` > 全 env-gated > 默认完整流程。未知显式模板 fail-closed（不派发、不静默回退），用 `tide flow resolve <changeId>` 核对；详见 `docs/development-flows.md`。立 change 时默认完整，中小改写 `flow_template: tide-simple`（或 `review_verify: combined`），环境依赖写 `tide-env-gated` 或 tasks 全标 `env-gated`；已 landed change 由 `tide closeout --apply` 确定性收口。
 
-## 开发模式插件（快捷开发模式 fast-sprint）
-多 story 高并发快速迭代不是 change 车道：需要实时扫描蓝图/活跃 change 缺口、按 `groupBy` 把 story 组织成 sprint、按模式注入辅助材料并 18 槽自动集成落地时，转 `tide-sprint`。用 `facet mode list|show|validate` 查看/校验模式，`facet mode use <id>` 切换泵的开发模式，`/sprint` 看板看进度；模式只声明差异（规划来源/分组/材料/执行默认值），与 `tide flow` 的 change 执行拓扑分工详见 `docs/development-flows.md` 与 `docs/tide/fast-sprint.md`。
+## 开发模式插件（多模式 Sprint：fast-sprint/bdd/spec-driven/ddd/discovery/tdd/hybrid/solution-design）
+多 story 高并发迭代不是 change 车道：需要从蓝图/活跃 change 缺口按模式组织 sprint、按阶段注入方法/门禁/角色/对象文档/能力装配并由 18 槽自动集成落地时，转 `tide-sprint`。`facet mode list|show|validate --strict-abilities` 查看/校验 8 个内置模式（可继承或市场安装自定义模式），`facet mode recommend --goal "..."` 让 AI/客户选择，`facet mode use <id|auto>` 切换泵的开发模式；`facet mode experiment start/status/report/apply` 做跨 Sprint 模式对照实验（verdict/report/显式 apply），`/sprint` 看板看进度、实验面板与阶段覆盖。与 `tide flow` 的 change 执行拓扑分工见 `docs/development-flows.md`；开发哲学、八模式矩阵、决策树与阶段组合见 `docs/tide/development-philosophy.md`，快速上手见 `docs/tide/development-modes-tutorial.md`，操作细节见 `tide-sprint`。
 ## flow state（deep 专用，中断可续）
 
 唯一状态文件 `openspec/changes/<change-id>/flow-state.md`；每步变化立刻写：
