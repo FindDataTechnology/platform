@@ -1664,6 +1664,18 @@ export function registerPackRoutes(app, {
   // human deploy. Absent ⇒ no behavior change (legacy mounts/tests).
   onPublished = null,
 }) {
+  // Machine-surface refresh also covers listing changes that do not mint a new
+  // version: unpublish, visibility flips, and curation metadata. Without this
+  // the browse API drops a pack immediately while /marketplace.json, llms.txt
+  // and catalog.json keep advertising it until the next daily export.
+  const notifyCatalogChanged = (payload) => {
+    if (typeof onPublished !== "function") return;
+    try {
+      onPublished(payload);
+    } catch {
+      // A hook failure must never fail the already-committed registry write.
+    }
+  };
   // Agent-serving wiring (3.2): injected config wins (tests), env falls back
   // to the dedicated AGENT_SERVING_* names, then the market-bridge vars —
   // on single-process deployments the registry is the same host either way.
@@ -2109,6 +2121,7 @@ export function registerPackRoutes(app, {
     if (result.error === "invalid_domains") {
       return res.status(400).json({ error: "domains must be at most 3 vocabulary slugs" });
     }
+    notifyCatalogChanged({ id: req.params.id, version: null });
     res.json(result);
   });
 
@@ -2123,6 +2136,7 @@ export function registerPackRoutes(app, {
     const result = registry.setVisibility({ id: req.params.id, actor: { email: user.email, admin: isAdmin(user) }, visibility });
     if (result.error === "not_found") return res.status(404).json({ error: "Pack not found" });
     if (result.error === "forbidden") return res.status(403).json({ error: "The pack author or an admin is required" });
+    notifyCatalogChanged({ id: req.params.id, version: null });
     res.json(result);
   });
 
@@ -4051,6 +4065,7 @@ export function registerPackRoutes(app, {
     if (!registry.setUnlisted({ email: user.email, id: req.params.id })) {
       return res.status(404).json({ error: "Pack not found" });
     }
+    notifyCatalogChanged({ id: req.params.id, version: null });
     res.json({ ok: true, deployments: registry.deployments(req.params.id) });
   });
 

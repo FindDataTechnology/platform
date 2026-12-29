@@ -26,6 +26,7 @@ const SURFACE = {
   "counts.json": '{"generatedAt":"2026-11-20","stale":false,"packs":1,"byCategory":[{"category":"pack","count":1}]}\n',
   "llms.txt": "# previous llms\n",
   "llms-full.txt": "# previous llms full\n",
+  "marketplace.json": '{"name":"facet","previous":true}\n',
 };
 
 function seedSite() {
@@ -90,6 +91,7 @@ test("a successful export swaps the whole family and refreshes the root faces", 
     "counts.json": '{"generatedAt":"2026-11-21","stale":false,"packs":2,"byCategory":[{"category":"pack","count":2}]}\n',
     "llms.txt": "# new llms\n",
     "llms-full.txt": "# new llms full\n",
+    "marketplace.json": '{"name":"facet","next":true}\n',
   };
   const res = await runExportOnce({
     siteRoot: root,
@@ -102,6 +104,7 @@ test("a successful export swaps the whole family and refreshes the root faces", 
   }
   // the compatibility door's root copies follow
   assert.equal(fs.readFileSync(path.join(root, "llms.txt"), "utf8"), "# new llms\n");
+  assert.equal(fs.readFileSync(path.join(root, "marketplace.json"), "utf8"), '{"name":"facet","next":true}\n');
   assert.deepEqual(
     fs.readdirSync(root).filter((n) => n.startsWith(".previous-") || n.startsWith(".staging-")),
     [],

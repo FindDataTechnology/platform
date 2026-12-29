@@ -104,6 +104,39 @@ if (liveBase) {
   } catch (err) {
     failures.push(`live catalog: ${err.message}`);
   }
+  // Domain backings are user-facing install/entry points: an unlisted or
+  // renamed pack turns those links into anonymous 404s even though /api/packs
+  // itself is healthy. Check across ALL domains, not just ability domains.
+  try {
+    const listed = [];
+    for (let page = 1; page <= 50; page += 1) {
+      const res = await fetch(`${liveBase.replace(/\/$/, "")}/api/packs?page=${page}&pageSize=100`);
+      if (!res.ok) throw new Error(`HTTP ${res.status} from /api/packs page ${page}`);
+      const body = await res.json();
+      const packs = body?.packs ?? [];
+      listed.push(...packs);
+      if (listed.length >= (body?.total ?? 0) || packs.length === 0) break;
+    }
+    const publicNames = new Set(listed.map((p) => p?.name).filter(Boolean));
+    const publicIds = new Set(listed.map((p) => p?.id).filter(Boolean));
+    for (const domain of payload?.domains ?? []) {
+      const backing = domain?.backing ?? {};
+      if (backing.kind !== "pack") continue;
+      const names = (backing.packs ?? [])
+        .map((p) => (typeof p === "string" ? p : p?.displayName ?? p?.name ?? ""))
+        .filter(Boolean);
+      if (names.length === 0) failures.push(`live domains ${domain.id}: backing.kind=pack has no packs`);
+      for (const name of names) {
+        if (!publicNames.has(name)) failures.push(`live domains ${domain.id}: backing pack "${name}" is not in public /api/packs`);
+      }
+      for (const pb of backing.packBindings ?? []) {
+        if (pb?.packId && !publicIds.has(pb.packId)) failures.push(`live domains ${domain.id}: backing packId ${pb.packId} is not in public /api/packs`);
+      }
+    }
+    summaries.push(`live domains: backing packs checked against ${publicNames.size} public packs`);
+  } catch (err) {
+    failures.push(`live domains: ${err.message}`);
+  }
 }
 
 for (const line of summaries) console.log(`ok  ${line}`);

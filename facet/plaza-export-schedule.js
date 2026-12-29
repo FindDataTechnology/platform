@@ -144,7 +144,7 @@ export async function runExportOnce({
 
   // The plaza host historically also served the surfaces at the site root (the
   // deploy script copied them up); keep that true for the compatibility door.
-  for (const f of ["llms.txt", "llms-full.txt", "catalog.json"]) {
+  for (const f of ["llms.txt", "llms-full.txt", "catalog.json", "marketplace.json"]) {
     const src = path.join(generatedDir, f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(siteRoot, f));
   }

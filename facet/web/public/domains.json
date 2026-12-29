@@ -1,6 +1,6 @@
 {
   "schema": "domains-site/v1",
-  "generatedAt": "2026-12-28T23:17:58+00:00",
+  "generatedAt": "2026-12-29T00:11:00+00:00",
   "lines": [
     {
       "id": "lex",
@@ -1141,10 +1141,8 @@
         "fresh": true
       },
       "backing": {
-        "kind": "pack",
-        "packs": [
-          "情报舆情团队"
-        ],
+        "kind": "none",
+        "packs": [],
         "recipe": null
       },
       "faces": [
@@ -1247,9 +1245,7 @@
           }
         ],
         "included": {
-          "packs": [
-            "评测团队"
-          ],
+          "packs": [],
           "skills": [],
           "mcp": [
             "zhiyantai"
@@ -1382,10 +1378,8 @@
         "fresh": true
       },
       "backing": {
-        "kind": "pack",
-        "packs": [
-          "评测团队"
-        ],
+        "kind": "none",
+        "packs": [],
         "recipe": null
       },
       "faces": [
@@ -3356,8 +3350,8 @@
         "url": "https://facet.finddatatech.cloud/"
       },
       "access": "public",
-      "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：167 个公开 pack 匿名可浏览（2026-12-26 实测）、按物种与分类筛选、订阅后一键装配进壹座工作区或 CLI；无登录也能先看清技能、MCP 与角色声明。",
-      "intro_en": "Skills, MCP servers and personas are scattered across configs, with no no-login market to inspect first. You get 167 public packs to browse anonymously (verified 2026-12-26), filter by species and category, and subscribe to install into a Base workspace or the CLI; skills, MCP and persona declarations are visible before sign-in.",
+      "intro": "技能、MCP 和角色散在配置里，客户没有免登的市场先看。你会拿到：37 个公开 pack 匿名可浏览（2026-12-29 实测）、按物种与分类筛选、订阅后一键装配进壹座工作区或 CLI；无登录也能先看清技能、MCP 与角色声明。",
+      "intro_en": "Skills, MCP servers and personas are scattered across configs, with no no-login market to inspect first. You get 37 public packs to browse anonymously (verified 2026-12-29), filter by species and category, and subscribe to install into a Base workspace or the CLI; skills, MCP and persona declarations are visible before sign-in.",
       "state": "surface-only",
       "externalLinkAllowed": false,
       "dossier": {
@@ -3365,8 +3359,8 @@
         "problem_en": "Skills, MCP servers and personas are scattered across repos and config; a customer who wants an installable bundle has no no-login market to browse first.",
         "outcomes": [
           {
-            "zh": "167 个公开 pack 匿名可浏览（2026-12-26 实测），按物种与分类筛选",
-            "en": "167 public packs anonymously browsable (verified 2026-12-26), filterable by species and category"
+            "zh": "37 个公开 pack 匿名可浏览（2026-12-29 实测），按物种与分类筛选",
+            "en": "37 public packs anonymously browsable (verified 2026-12-29), filterable by species and category"
           },
           {
             "zh": "按物种与分类筛选，先看内容再决定装不装",
@@ -3417,7 +3411,7 @@
         ],
         "included": {
           "packs": [
-            "谦面市场助手"
+            "谦面工作台"
           ],
           "skills": [],
           "mcp": [
@@ -3458,8 +3452,8 @@
               "en": "Skills, MCPs and personas scattered across repos/config; customers have no no-login market to browse first"
             },
             "evidence": {
-              "zh": "facet.finddatatech.cloud 匿名可浏览 167 个公开 pack，/api/packs 返回完整目录含 name、category（2026-12-26 实测 total=167）",
-              "en": "facet.finddatatech.cloud anonymously browses 167 public packs; /api/packs returns the full catalog with name and category (live 2026-12-26, total=167)"
+              "zh": "facet.finddatatech.cloud 匿名可浏览 37 个公开 pack，/api/packs 返回完整目录含 name、category（2026-12-29 实测 total=37）",
+              "en": "facet.finddatatech.cloud anonymously browses 37 public packs; /api/packs returns the full catalog with name and category (live 2026-12-29, total=37)"
             }
           },
           {
@@ -3468,8 +3462,8 @@
               "en": "Finding bundles requires guessing names; cannot filter by species and category"
             },
             "evidence": {
-              "zh": "市场页面提供物种与分类筛选，前端直接消费 /api/packs 字段；2026-12-26 实测公开 pack 总数 167",
-              "en": "Market page filters by species and category and consumes /api/packs fields directly; live 2026-12-26 public pack total is 167"
+              "zh": "市场页面提供物种与分类筛选，前端直接消费 /api/packs 字段；2026-12-29 实测公开 pack 总数 37",
+              "en": "Market page filters by species and category and consumes /api/packs fields directly; live 2026-12-29 public pack total is 37"
             }
           },
           {
@@ -3478,7 +3472,7 @@
               "en": "Bundle install requires backend login; no subscribe-to-install entry"
             },
             "evidence": {
-              "zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 教与学工作台」(FOiQib_-akGSs2Z7A6ptSQ) 等公开 pack 可直接安装（2026-12-26 实测）",
+              "zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 教与学工作台」(FOiQib_-akGSs2Z7A6ptSQ) 等公开 pack 可直接安装（2026-12-29 实测）",
               "en": "Pack detail pages expose subscribe-to-install; installed packs are available in a Base workspace or the CLI; public packs such as Qicai Teaching & Learning Workbench (FOiQib_-akGSs2Z7A6ptSQ) install directly (live 2026-12-29)"
             }
           }
@@ -3492,12 +3486,12 @@
         "prompt": "在谦面市场找一个投研相关的套装，说明它包含哪些技能与 MCP。",
         "sample": {
           "kind": "json",
-          "title": "市场公开目录（示例 3 条 / 共 167）",
-          "source": "facet.finddatatech.cloud /api/packs · 2026-12-26",
-          "as_of": "2026-12-26",
-          "body": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
-          "body_en": "{\"total\":167,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
-          "title_en": "Public market catalog (3 of 167)"
+          "title": "市场公开目录（示例 3 条 / 共 37）",
+          "source": "facet.finddatatech.cloud /api/packs · 2026-12-29",
+          "as_of": "2026-12-29",
+          "body": "{\"total\":37,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略与事件分析工作台\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
+          "body_en": "{\"total\":37,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
+          "title_en": "Public market catalog (3 of 37)"
         },
         "screens": [
           {
@@ -3515,18 +3509,18 @@
         "agent": {
           "name": "谦面市场助手",
           "name_en": "Facet market assistant",
-          "blurb": "在 167 个公开 pack 里找套装，说明内容与安装方式。",
-          "blurb_en": "Finds bundles among 167 public packs and explains contents and installation."
+          "blurb": "在 37 个公开 pack 里找套装，说明内容与安装方式。",
+          "blurb_en": "Finds bundles among 37 public packs and explains contents and installation."
         },
         "prompt_en": "Find an investment-research pack in the Facet market and describe the skills and MCP servers it bundles.",
         "channels": [
           "product"
         ],
         "expected": {
-          "zh": "{\"total\":167,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略工坊\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
-          "en": "{\"total\":167,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
-          "source": "facet.finddatatech.cloud /api/packs · 2026-12-26",
-          "as_of": "2026-12-26"
+          "zh": "{\"total\":37,\"packs\":[{\"name\":\"柏讯 · 投研交易舱\",\"category\":\"fleet\"},{\"name\":\"柏讯 · 策略与事件分析工作台\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
+          "en": "{\"total\":37,\"packs\":[{\"name\":\"Wire · Research Trading Cockpit\",\"category\":\"fleet\"},{\"name\":\"Wire · Strategy Workshop\",\"category\":\"wire\"},{\"name\":\"柏讯 · 模拟交易工作台\",\"category\":\"wire\"}]}",
+          "source": "facet.finddatatech.cloud /api/packs · 2026-12-29",
+          "as_of": "2026-12-29"
         },
         "steps": [
           {
@@ -3549,14 +3543,14 @@
         },
         "channel_evidence": {
           "product": {
-            "verified_at": "2026-12-26",
-            "evidence": "product: facet.finddatatech.cloud 200；/api/packs total=167（2026-12-26）"
+            "verified_at": "2026-12-29",
+            "evidence": "product: facet.finddatatech.cloud 200；/api/packs total=37（2026-12-29）"
           }
         }
       },
       "status": {
         "kind": "available",
-        "last_verified": "2026-12-26",
+        "last_verified": "2026-12-29",
         "time_to_try_sec": 120
       },
       "evidence": {
@@ -3570,7 +3564,7 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "谦面市场助手"
+          "谦面工作台"
         ],
         "recipe": null
       },
@@ -3578,12 +3572,12 @@
         {
           "kind": "web",
           "url": "https://facet.finddatatech.cloud/",
-          "verified_at": "2026-12-26"
+          "verified_at": "2026-12-29"
         },
         {
           "kind": "gateway_mcp",
           "url": "https://mcp.finddatatech.cloud/facet-market-mcp/mcp",
-          "verified_at": "2026-12-26"
+          "verified_at": "2026-12-29"
         }
       ],
       "distinct": {
@@ -3594,19 +3588,19 @@
         {
           "problem_zh": "技能、MCP、角色散在仓库配置里，客户无免登市场先看",
           "problem_en": "Skills, MCPs and personas scattered across repos/config; customers have no no-login market to browse first",
-          "evidence_zh": "facet.finddatatech.cloud 匿名可浏览 167 个公开 pack，/api/packs 返回完整目录含 name、category（2026-12-26 实测 total=167）",
-          "evidence_en": "facet.finddatatech.cloud anonymously browses 167 public packs; /api/packs returns the full catalog with name and category (live 2026-12-26, total=167)"
+          "evidence_zh": "facet.finddatatech.cloud 匿名可浏览 37 个公开 pack，/api/packs 返回完整目录含 name、category（2026-12-29 实测 total=37）",
+          "evidence_en": "facet.finddatatech.cloud anonymously browses 37 public packs; /api/packs returns the full catalog with name and category (live 2026-12-29, total=37)"
         },
         {
           "problem_zh": "找套装只能猜名字，无法按物种与分类筛选",
           "problem_en": "Finding bundles requires guessing names; cannot filter by species and category",
-          "evidence_zh": "市场页面提供物种与分类筛选，前端直接消费 /api/packs 字段；2026-12-26 实测公开 pack 总数 167",
-          "evidence_en": "Market page filters by species and category and consumes /api/packs fields directly; live 2026-12-26 public pack total is 167"
+          "evidence_zh": "市场页面提供物种与分类筛选，前端直接消费 /api/packs 字段；2026-12-29 实测公开 pack 总数 37",
+          "evidence_en": "Market page filters by species and category and consumes /api/packs fields directly; live 2026-12-29 public pack total is 37"
         },
         {
           "problem_zh": "套装安装需登录后台，无订阅安装入口",
           "problem_en": "Bundle install requires backend login; no subscribe-to-install entry",
-          "evidence_zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 教与学工作台」(FOiQib_-akGSs2Z7A6ptSQ) 等公开 pack 可直接安装（2026-12-26 实测）",
+          "evidence_zh": "pack 详情页含「订阅安装」入口，安装后进壹座 workspace 或 CLI 可用；「启材 · 教与学工作台」(FOiQib_-akGSs2Z7A6ptSQ) 等公开 pack 可直接安装（2026-12-29 实测）",
           "evidence_en": "Pack detail pages expose subscribe-to-install; installed packs are available in a Base workspace or the CLI; public packs such as Qicai Teaching & Learning Workbench (FOiQib_-akGSs2Z7A6ptSQ) install directly (live 2026-12-29)"
         }
       ],
@@ -3625,10 +3619,9 @@
       "lineLabel": "谦面 Facet",
       "lineLabel_en": "Facet",
       "entry": {
-        "kind": "facet_pack",
-        "name": "承诺市场 · 需求方",
-        "name_en": "Commitment market · buyer",
-        "url": "https://facet.finddatatech.cloud/#/packs/sZCzVC4Jg6NOdg5JfdPFdQ"
+        "kind": "internal",
+        "name": "承诺市场",
+        "name_en": "Commitment market"
       },
       "access": "public",
       "intro": "招聘把岗位、简历自述和面试口头证明混成一次不可复核的判断。承诺市场把一份工作拆成可裁承诺：写明交付与拒收、冻结判据、给期限与在险额、由非执行者裁决，且通过有保质期。",
@@ -3692,13 +3685,7 @@
           }
         ],
         "included": {
-          "packs": [
-            "承诺市场 · 需求方",
-            "承诺市场 · 供给方",
-            "承诺协议",
-            "裁决协议",
-            "责任协议"
-          ],
+          "packs": [],
           "skills": [],
           "mcp": [
             "fd-find-data-business-mcp",
@@ -3851,14 +3838,8 @@
         "fresh": true
       },
       "backing": {
-        "kind": "pack",
-        "packs": [
-          "承诺市场 · 需求方",
-          "承诺市场 · 供给方",
-          "承诺协议",
-          "裁决协议",
-          "责任协议"
-        ],
+        "kind": "none",
+        "packs": [],
         "recipe": null
       },
       "distinct": {
@@ -4339,7 +4320,8 @@
         ],
         "included": {
           "packs": [
-            "萬星机群运营团队"
+            "萬星运行台",
+            "萬星机群助手"
           ],
           "skills": [],
           "mcp": [
@@ -4489,7 +4471,8 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "萬星机群运营团队"
+          "萬星运行台",
+          "萬星机群助手"
         ],
         "recipe": null
       },
@@ -4611,7 +4594,7 @@
         ],
         "included": {
           "packs": [
-            "平台指南"
+            "学习与技能工作台"
           ],
           "skills": [],
           "mcp": [],
@@ -4698,7 +4681,7 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "平台指南"
+          "学习与技能工作台"
         ],
         "recipe": null
       },
