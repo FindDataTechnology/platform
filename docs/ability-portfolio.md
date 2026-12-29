@@ -174,3 +174,11 @@
 - **发布实证**：importer dry-run 8 ready / 0 blocked / 0 missing；线上 apply 8 × 201；RBAC viewer resolve 8 × 200 `ok:true`。
 - **边界**：这是把既有 pack skills 编排成更细颗粒度 Ability（非新增工具实现）；planning 的 12 条 solution capability 仍未冒充已交付；更进一步的领域能力拆分（如 facet 平台 6 项 declared capability、其他聚合能力）留待后续批次。
 - **证据文档**：`docs/ability-portfolio/evidence-batch3-20261230.md`。
+
+## 9. Batch 4：全局能力总账、能力域解耦绑定与 RBAC 授权门（2026-12-30）
+
+- **模型修正**：`domains.json` 不再把 Ability 内嵌在能力域里；顶层新增 `abilityCatalog`（全局唯一 Ability 集合）与 `domainBindings`（能力域↔Ability 多对多绑定，`relation=owns/calls/planned`）。前后端与审计脚本通过 hydration 兼容旧视图；共享 Ability 只存一份，`summary.abilities` 是去重后的全局数量，`summary.bindings` 单独计绑定数。
+- **唯一资产盘点修正**：`/api/ability-catalog`（`schema_version: 2`）的 `summary.skills/toolkits/packs` 改为去重计数，旧引用次数求和保留在 `summary.refs`；新增 `/api/ability-inventory` 跨公开 packs 盘点唯一 skills、toolkits、MCP servers/tools、dashboards、packs 及 Ability 覆盖率（`buildAbilityInventory`，统一经 `normalizeToolkits` / `normalizeDashboardDeclarations` 解析，兼容数据侧 dashboard toolkit 特殊声明）。动态的 RBAC 策略/决策、MCP 目录、skills catalog 仍走 `/api/infra/overview` 等运行时读面，不塞进 262KB 限制的 domains-catalog ConfigMap。
+- **看板**：`#/abilities/board` 新增「能力资产总账」区块，展示全局 Ability/绑定、唯一 Skills/Toolkits 与覆盖率、公开 Packs（含看板数）、MCP 服务/工具、看板声明；明确 RBAC 是 Ability 与智能体之间的授权门，不计入 Ability 数量。`/abilities` 与领域详情继续正常展示 hydration 后的 Ability。
+- **RBAC 与看板/工作台模型**：完整对象模型、两层授权门（挂载门 + 执行门）、角色模板（viewer/reviewer/approver/admin + agent 收窄绑定）、看板/工作台权限与「每用户独特工作台=个人组合层而非复制 Ability」的设计见 `docs/capability-inventory-and-rbac-gate.md`。角色模板/看板资源命名与个人工作台持久化列为下一批运行时接入项，本批先固化数据模型、API 口径与可见面。
+- **验证**：见 `docs/ability-portfolio/evidence-batch4-20261230.md`。

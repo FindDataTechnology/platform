@@ -1,5 +1,7 @@
 # 版本化 Ability 层：发布通道与消费可见面
 
+> 对象模型补充（2026-12-30）：Ability 是全局唯一能力对象，能力域通过 `domainBindings` 绑定/调用，不再内嵌持有；`domains.json` 顶层 `abilityCatalog` + `domainBindings` 为 canonical 声明，inline `domains[].abilities[]` 仅是 hydration 兼容投影。RBAC 是 Ability 与智能体之间的授权门，不属于 Ability 层、不计入 Ability 数量；完整模型见 `docs/capability-inventory-and-rbac-gate.md`。
+
 > 代码：`packages/facet-kernel/src/ability.js`（纯解析）、`lib/ability-store.js`（持久化）、`facet/ability-routes.js`（HTTP）、`facet/acp-chat.js` + `facet/acp-credential-provider.js`（ACP 会话挂载与凭证）
 > 可见面：`web/src/components/domain/AbilityCatalogView.tsx`（`#/abilities`）、`web/src/lib/abilities-client.ts`
 

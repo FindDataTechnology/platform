@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, abilityRows, catalogAbilities, filterCatalogAbilities, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
+import { groupDomains, domainById, domainTrialPrompt, evidenceState, backingKind, packLabels, cardEvidenceState, packHref, filterDomains, filterBuckets, coverageStats, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, capabilityUsedByRows, abilityRows, catalogAbilities, filterCatalogAbilities, hydrateDomainAbilities, employerReadingStale, type DomainPayload } from "./domainsRender.ts";
 
 const payload: DomainPayload = {
   lines: [
@@ -390,9 +390,32 @@ test("abilityRows: normalizes skill lists, keeps order, drops empty labels and d
   assert.deepEqual(abilityRows(undefined), []);
 });
 
+test("hydrateDomainAbilities: canonical catalog + domainBindings hydrate legacy domain.abilities", () => {
+  const p = {
+    lines: [],
+    domains: [
+      { id: "a", label: "A", tagline: "t", line: "l", entry: { kind: "web", name: "A", url: "https://a" }, state: "clickable", externalLinkAllowed: true },
+      { id: "b", label: "B", tagline: "t", line: "l", entry: { kind: "web", name: "B", url: "https://b" }, state: "clickable", externalLinkAllowed: true },
+    ],
+    abilityCatalog: [
+      { id: "shared", label: "共享", skills: ["s1"] },
+      { id: "only-a", label: "A 专属", skills: ["s2"] },
+    ],
+    domainBindings: [
+      { domainId: "a", abilityId: "shared", relation: "owns" },
+      { domainId: "a", abilityId: "only-a", relation: "owns" },
+      { domainId: "b", abilityId: "shared", relation: "calls" },
+    ],
+  } as DomainPayload;
+  const hydrated = hydrateDomainAbilities(p);
+  assert.deepEqual(hydrated.domains[0]!.abilities?.map((x) => x.id), ["shared", "only-a"]);
+  assert.deepEqual(hydrated.domains[1]!.abilities?.map((x) => x.id), ["shared"]);
+  assert.deepEqual(catalogAbilities(hydrated.domains).map((x) => `${x.domainId}:${x.id}`), ["a:shared", "a:only-a", "b:shared"]);
+});
+
 test("payload contract: serious-text converges to two agent packs with an ability layer", () => {
   const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
-  const payload = JSON.parse(raw) as DomainPayload;
+  const payload = hydrateDomainAbilities(JSON.parse(raw) as DomainPayload);
   const legal = payload.domains.find((d) => d.id === "serious-text");
   assert.ok(legal, "serious-text domain must exist");
   const bindings = legal.backing?.packBindings ?? [];
@@ -474,7 +497,7 @@ test("filterCatalogAbilities: filters by audience and free-text across label/dom
 
 test("catalog contract: serious-text contributes all eight abilities to the cross-domain catalog", () => {
   const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
-  const payload = JSON.parse(raw) as DomainPayload;
+  const payload = hydrateDomainAbilities(JSON.parse(raw) as DomainPayload);
   const rows = catalogAbilities(payload.domains);
   const legal = rows.filter((r) => r.domainId === "serious-text");
   assert.equal(legal.length, 8);

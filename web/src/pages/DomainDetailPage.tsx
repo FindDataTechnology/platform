@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import type { AlertDeliveryLogPayload } from "@/components/domain/AlertDeliveryLogSection";
 import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
-import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
+import { domainById, domainTrialPrompt, hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
 
 export function DomainDetailPage() {
@@ -19,7 +19,7 @@ export function DomainDetailPage() {
   const [alertDeliveryLog, setAlertDeliveryLog] = useState<AlertDeliveryLogPayload | null>(null);
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(setData).catch(() => setErr(true));
+      .then((d) => setData(hydrateDomainAbilities(d as DomainPayload))).catch(() => setErr(true));
   }, []);
 
   useEffect(() => {

@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
-import { groupDomains, cardEvidenceState, filterDomains, coverageStats, type DomainPayload } from "@/lib/domainsRender";
+import { groupDomains, cardEvidenceState, filterDomains, coverageStats, hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
 import { CARD_FIELDS } from "@/lib/cardFields";
 import { Button } from "@/components/ui/button";
 
@@ -37,7 +37,7 @@ export function DomainsPage() {
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   useEffect(() => {
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => setData(d)).catch(() => setErr(true));
+      .then((d) => setData(hydrateDomainAbilities(d as DomainPayload))).catch(() => setErr(true));
   }, []);
   const writeFilter = (nextStatus: string, nextQuery: string) => {
     const url = new URL(window.location.href);

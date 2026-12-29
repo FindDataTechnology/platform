@@ -148,7 +148,49 @@ export type DomainCapability = {
   faces?: { kind: string; url?: string }[];
   used_by?: string[];
 };
-export type DomainPayload = { lines: DomainLine[]; domains: Domain[]; capabilities?: DomainCapability[] };
+export type DomainAbilityBinding = {
+  domainId: string;
+  abilityId: string;
+  relation?: string;
+  channel?: string;
+};
+export type DomainPayload = {
+  lines: DomainLine[];
+  domains: Domain[];
+  capabilities?: DomainCapability[];
+  /** Canonical global ability catalog (top-level, not owned by a domain). */
+  abilityCatalog?: DomainAbility[];
+  /** Many-to-many bindings from capability domains to global abilities. */
+  domainBindings?: DomainAbilityBinding[];
+};
+
+/** Hydrate canonical top-level abilityCatalog + domainBindings into the legacy
+ *  domains[].abilities view used by detail/catalog components. Payloads that
+ *  still carry inline domain.abilities (no canonical catalog) pass through. */
+export function hydrateDomainAbilities(payload: DomainPayload): DomainPayload {
+  if (!Array.isArray(payload.abilityCatalog) || !Array.isArray(payload.domainBindings)) return payload;
+  const byId = new Map<string, DomainAbility>();
+  for (const ability of payload.abilityCatalog) {
+    const id = String(ability?.id ?? "").trim();
+    if (id && !byId.has(id)) byId.set(id, ability);
+  }
+  const byDomain = new Map<string, DomainAbility[]>();
+  for (const binding of payload.domainBindings) {
+    const domainId = String(binding?.domainId ?? "").trim();
+    const abilityId = String(binding?.abilityId ?? "").trim();
+    const ability = byId.get(abilityId);
+    if (!domainId || !ability) continue;
+    if (!byDomain.has(domainId)) byDomain.set(domainId, []);
+    byDomain.get(domainId)!.push(ability);
+  }
+  return {
+    ...payload,
+    domains: payload.domains.map((domain) => ({
+      ...domain,
+      abilities: byDomain.get(domain.id) ?? domain.abilities ?? [],
+    })),
+  };
+}
 
 /** Cross-domain ability catalog entry: the authored domain ability plus the
  *  domain/line context needed to browse abilities across solutions. */

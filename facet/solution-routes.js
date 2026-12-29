@@ -15,7 +15,7 @@ import { Router } from "express";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
-import { buildSolutionAbilities, buildAbilityCatalog } from "./domain-abilities.js";
+import { buildSolutionAbilities, buildAbilityCatalog, hydrateDomainsPayload } from "./domain-abilities.js";
 import { findDashboardDeclaration, normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { dashboardAssetHeaders, resolveDashboardAssetPath } from "./pack-dashboard-routes.js";
 
@@ -24,9 +24,18 @@ export const DEFAULT_SOLUTION_OPS_FILE = "/etc/solution-ops/solution-ops.json";
 
 // Read per request: DOMAINS_CATALOG_FILE (runtime mount) overrides the bundled
 // dist file, so catalog edits take effect without restarting FACET.
-function loadDomains(fallbackFile) {
+function loadCatalogData(fallbackFile) {
   const catalog = readDomainsCatalogText({ fallbackFile });
-  return Array.isArray(catalog?.data?.domains) ? catalog.data.domains : [];
+  if (!catalog?.data || !Array.isArray(catalog.data.domains)) return null;
+  return catalog.data;
+}
+
+function loadDomains(fallbackFile) {
+  const data = loadCatalogData(fallbackFile);
+  if (!data) return [];
+  // Canonical source: top-level abilityCatalog + domainBindings. Legacy
+  // domain.abilities[] (when no canonical fields exist) is preserved as-is.
+  return hydrateDomainsPayload(data);
 }
 
 function findDomain(domains, id) {
@@ -111,6 +120,35 @@ export function lookupDomainPacks(domain, packsDb) {
     push(latestPackBy(packsDb, { name }));
   }
   return out;
+}
+
+/**
+ * Latest published public (and not unlisted) pack row for every public pack.
+ * Mirrors the public catalog admission rule (visibility=public, unlisted=0)
+ * and uses one window query instead of N+1 lookups. Used by the unique-asset
+ * inventory; callers may cache the result briefly.
+ */
+export function lookupAllPublicLatestPacks(packsDb) {
+  if (!packsDb) return [];
+  const sql = `SELECT pack_id, name, version, manifest, visibility, unlisted FROM (
+      SELECT p.id AS pack_id, pv.name AS name, pv.version AS version, pv.manifest AS manifest,
+             p.visibility AS visibility, p.unlisted AS unlisted,
+             ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY pv.published_at DESC, pv.version DESC) AS rn
+        FROM pack_versions pv JOIN packs p ON p.id = pv.pack_id
+       WHERE p.visibility = 'public' AND COALESCE(p.unlisted, 0) = 0
+    ) latest WHERE rn = 1`;
+  try {
+    return packsDb.prepare(sql).all().map((row) => ({
+      packId: String(row.pack_id),
+      name: String(row.name),
+      version: row.version == null ? null : Number(row.version),
+      visibility: row.visibility ?? null,
+      unlisted: row.unlisted == null ? null : Number(row.unlisted),
+      manifest: parseJson(row.manifest) ?? {},
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /** Project toolkit/dashboard declarations from pack manifests; no secrets/URLs. */
@@ -526,6 +564,13 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
   } catch {
     packsDb = null;
   }
+  let allPublicPacksCache = null;
+  const allPublicPackRows = () => {
+    if (allPublicPacksCache && Date.now() - allPublicPacksCache.at < 15000) return allPublicPacksCache.rows;
+    const rows = lookupAllPublicLatestPacks(packsDb);
+    allPublicPacksCache = { at: Date.now(), rows };
+    return rows;
+  };
 
   // ── GET /api/solutions/:id/ops ─────────────────────────────────────────────
   // Public read model (CORS * so pack dashboards in sandboxed iframe can read
@@ -676,22 +721,55 @@ export function registerSolutionRoutes(app, { resolveUser, dataRoot, webDist }) 
   // ── GET /api/ability-catalog ───────────────────────────────────────────────
   // Cross-domain ability catalog: same managed report as /api/solutions/:id/abilities,
   // aggregated across every domain that authors an ability layer.
+  const buildCatalogResponse = () => {
+    const data = loadCatalogData(fallbackFile);
+    const domains = data ? hydrateDomainsPayload(data) : [];
+    const packRowsByDomainId = new Map();
+    for (const domain of domains) {
+      if (Array.isArray(domain?.abilities) && domain.abilities.length > 0) {
+        packRowsByDomainId.set(domain.id, lookupDomainPacks(domain, packsDb));
+      }
+    }
+    return buildAbilityCatalog(domains, packRowsByDomainId, new Date(), {
+      abilityCatalog: Array.isArray(data?.abilityCatalog) ? data.abilityCatalog : undefined,
+      domainBindings: Array.isArray(data?.domainBindings) ? data.domainBindings : undefined,
+      allPackRows: allPublicPackRows(),
+    });
+  };
+
   app.get("/api/ability-catalog", (_req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "public, max-age=15");
     res.setHeader("X-Content-Type-Options", "nosniff");
     try {
-      const domains = loadDomains(fallbackFile);
-      const packRowsByDomainId = new Map();
-      for (const domain of domains) {
-        if (Array.isArray(domain?.abilities) && domain.abilities.length > 0) {
-          packRowsByDomainId.set(domain.id, lookupDomainPacks(domain, packsDb));
-        }
-      }
-      res.json(buildAbilityCatalog(domains, packRowsByDomainId));
+      res.json(buildCatalogResponse());
     } catch (err) {
       res.status(500).json({
         schema: "ability-catalog/v1",
+        ok: false,
+        error: String(err?.message || err).slice(0, 200),
+      });
+    }
+  });
+
+  // ── GET /api/ability-inventory ─────────────────────────────────────────────
+  // Unique-asset inventory (packs/skills/toolkits/MCP/dashboards) plus the
+  // ability binding summary. Distinct from /api/ability-catalog's domain view.
+  app.get("/api/ability-inventory", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "public, max-age=15");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    try {
+      const catalog = buildCatalogResponse();
+      res.json({
+        ...(catalog.inventory ?? { schema: "ability-inventory/v1", generated_at: new Date().toISOString() }),
+        summary: catalog.summary,
+        abilityCatalog: catalog.abilities,
+        bindings: catalog.bindings,
+      });
+    } catch (err) {
+      res.status(500).json({
+        schema: "ability-inventory/v1",
         ok: false,
         error: String(err?.message || err).slice(0, 200),
       });

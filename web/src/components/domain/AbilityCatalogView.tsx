@@ -5,7 +5,7 @@
 // versions, contracts and append-only lineage).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { catalogAbilities, filterCatalogAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
+import { catalogAbilities, filterCatalogAbilities, hydrateDomainAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
 import { useAuthStore } from "@/hooks/useAuth";
 import {
   abilityManifestList,
@@ -123,7 +123,7 @@ export function AbilityCatalogView({
     let alive = true;
     fetch("/domains.json")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => { if (alive) setData(d); })
+      .then((d) => { if (alive) setData(hydrateDomainAbilities(d as DomainPayload)); })
       .catch(() => { if (alive) setErr(true); });
     return () => { alive = false; };
   }, []);

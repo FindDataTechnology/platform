@@ -41,6 +41,26 @@ const SOLUTION_REPOS = {
 };
 
 const domainsPayload = JSON.parse(readFileSync(DOMAINS_PATH, 'utf8'));
+// Canonical ability catalog + bindings live at the top level; hydrate the
+// legacy per-domain view for deterministic solution-catalog rendering.
+{
+  const catalog = Array.isArray(domainsPayload.abilityCatalog) ? domainsPayload.abilityCatalog : null;
+  const bindings = Array.isArray(domainsPayload.domainBindings) ? domainsPayload.domainBindings : null;
+  if (catalog && bindings) {
+    const byId = new Map(catalog.filter((a) => a && a.id).map((a) => [a.id, a]));
+    const byDomain = new Map();
+    for (const b of bindings) {
+      const ability = byId.get(b?.abilityId);
+      if (!b?.domainId || !ability) continue;
+      if (!byDomain.has(b.domainId)) byDomain.set(b.domainId, []);
+      byDomain.get(b.domainId).push(ability);
+    }
+    domainsPayload.domains = (domainsPayload.domains ?? []).map((d) => ({
+      ...d,
+      abilities: byDomain.get(d.id) ?? d.abilities ?? [],
+    }));
+  }
+}
 const familiesPayload = JSON.parse(readFileSync(FAMILIES_PATH, 'utf8'));
 let probesPayload = null;
 try { probesPayload = JSON.parse(readFileSync(PROBES_PATH, 'utf8')); } catch { probesPayload = null; }

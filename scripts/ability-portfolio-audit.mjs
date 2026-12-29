@@ -22,6 +22,27 @@ const onlineBase = onlineIdx >= 0
 
 const domainsPath = path.join(repoRoot, "web/public/domains.json");
 const payload = JSON.parse(fs.readFileSync(domainsPath, "utf8"));
+const canonicalAbilityById = new Map(
+  (Array.isArray(payload.abilityCatalog) ? payload.abilityCatalog : [])
+    .filter((a) => a && typeof a.id === "string")
+    .map((a) => [a.id, a]),
+);
+const canonicalBindingsByDomain = new Map();
+if (Array.isArray(payload.domainBindings)) {
+  for (const b of payload.domainBindings) {
+    const domainId = String(b?.domainId ?? "");
+    const ability = canonicalAbilityById.get(String(b?.abilityId ?? ""));
+    if (!domainId || !ability) continue;
+    if (!canonicalBindingsByDomain.has(domainId)) canonicalBindingsByDomain.set(domainId, []);
+    canonicalBindingsByDomain.get(domainId).push(ability);
+  }
+}
+function abilitiesOfDomain(domain) {
+  if (Array.isArray(payload.abilityCatalog) && Array.isArray(payload.domainBindings)) {
+    return canonicalBindingsByDomain.get(domain.id) ?? [];
+  }
+  return Array.isArray(domain.abilities) ? domain.abilities : [];
+}
 let onlineIds = null;
 if (onlineBase) {
   try {
@@ -58,7 +79,7 @@ function readSolution(domainId) {
 
 const rows = [];
 for (const domain of payload.domains ?? []) {
-  const abilities = Array.isArray(domain.abilities) ? domain.abilities : [];
+  const abilities = abilitiesOfDomain(domain);
   const solution = readSolution(domain.id);
   const caps = solution?.capabilities ?? [];
   const capDeclared = caps.filter((c) => c.status === "declared").length;

@@ -80,5 +80,36 @@ async function get(app, pathname) {
   console.log("ok 4 evidence placeholder");
 }
 
+
+// Canonical ability model: top-level abilityCatalog + domainBindings hydrate
+// domain details and the cross-domain catalog; inventory endpoint is served.
+{
+  const webDist2 = path.join(tmp, "app2", "web", "dist");
+  fs.mkdirSync(webDist2, { recursive: true });
+  fs.writeFileSync(
+    path.join(webDist2, "domains.json"),
+    JSON.stringify({
+      schema: "domains-site/v1",
+      domains: [{ id: "serious-text", label: "严肃文本", backing: { packBindings: [] }, faces: [], packs: [] }],
+      abilityCatalog: [{ id: "research", label: "法律检索", skills: ["s1"] }],
+      domainBindings: [{ domainId: "serious-text", abilityId: "research", relation: "owns" }],
+    }),
+  );
+  const app = mount({ webDist: webDist2 });
+  const detail = await get(app, "/api/solutions/serious-text");
+  assert.equal(detail.status, 200);
+  assert.equal(JSON.parse(detail.body).abilities?.[0]?.id, "research");
+  const catalog = await get(app, "/api/ability-catalog");
+  assert.equal(catalog.status, 200);
+  const cat = JSON.parse(catalog.body);
+  assert.equal(cat.summary.abilities, 1);
+  assert.equal(cat.summary.skills, 1);
+  assert.equal(cat.bindings[0].abilityId, "research");
+  const inv = await get(app, "/api/ability-inventory");
+  assert.equal(inv.status, 200);
+  assert.equal(JSON.parse(inv.body).abilities.total, 1);
+  console.log("ok 5 canonical abilityCatalog + domainBindings hydrate");
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log("facet solution routes: 4/4");
+console.log("facet solution routes: 5/5");

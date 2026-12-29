@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { buildSolutionAbilities, buildAbilityCatalog } from "../facet/domain-abilities.js";
+import {
+  buildSolutionAbilities,
+  buildAbilityCatalog,
+  buildAbilityInventory,
+  hydrateDomainsPayload,
+} from "../facet/domain-abilities.js";
 
 const domain = {
   id: "serious-text",
@@ -111,9 +116,13 @@ const packRows = [
   assert.equal(catalog.schema, "ability-catalog/v1");
   assert.equal(catalog.ok, true);
   assert.deepEqual(catalog.summary, {
-    domains: 2, packs: 3, packs_ready: 3, abilities: 3, skills: 4, toolkits: 1,
+    domains: 2, packs: 3, packs_ready: 3, abilities: 3, bindings: 3, skills: 4, toolkits: 1,
     unassigned_skills: 0, unassigned_toolkits: 0, issues: 0,
+    refs: { packs: 3, abilities: 3, skills: 4, toolkits: 1 },
   });
+  assert.equal(catalog.schema_version, 2);
+  assert.equal(catalog.abilities.length, 3);
+  assert.equal(catalog.bindings.length, 3);
   assert.deepEqual(catalog.domains.map((d) => d.domainId), ["serious-text", "health"]);
   assert.equal(catalog.domains[1].domainLabel_en, "Health");
   assert.equal(catalog.domains[1].lineLabel, "照护");
@@ -123,6 +132,76 @@ const packRows = [
   assert.equal(broken.ok, false);
   assert.ok(broken.summary.issues > 0);
   assert.deepEqual(buildAbilityCatalog([], new Map()).domains, []);
+}
+
+// Canonical model: top-level abilityCatalog + domainBindings hydrate the same
+// domain reports; summary counts are unique across shared abilities/packs.
+{
+  const shared = {
+    id: "shared-ability", label: "共享能力", packId: "p-work", skills: ["s1", "s2"], toolkits: ["tk1"],
+  };
+  const canonical = hydrateDomainsPayload({
+    domains: [domain, { ...domain, id: "second-domain", abilities: undefined }],
+    abilityCatalog: [...domain.abilities, shared],
+    domainBindings: [
+      { domainId: "serious-text", abilityId: "research", relation: "owns" },
+      { domainId: "serious-text", abilityId: "selfhelp", relation: "owns" },
+      { domainId: "serious-text", abilityId: "shared-ability", relation: "owns" },
+      { domainId: "second-domain", abilityId: "shared-ability", relation: "calls" },
+    ],
+  });
+  assert.equal(canonical[0].abilities.length, 3);
+  assert.equal(canonical[1].abilities.length, 1);
+  assert.equal(canonical[1].abilities[0].id, "shared-ability");
+  const bindings = new Map([[domain.id, packRows], ["second-domain", packRows]]);
+  const r = buildAbilityCatalog(canonical, bindings, new Date("2026-12-27T02:00:00Z"), {
+    abilityCatalog: [...domain.abilities, shared],
+    domainBindings: [
+      { domainId: "serious-text", abilityId: "research", relation: "owns" },
+      { domainId: "serious-text", abilityId: "selfhelp", relation: "owns" },
+      { domainId: "serious-text", abilityId: "shared-ability", relation: "owns" },
+      { domainId: "second-domain", abilityId: "shared-ability", relation: "calls" },
+    ],
+    allPackRows: packRows,
+  });
+  // Summary is unique assets: 3 unique abilities (4 domain bindings/refs), 2 unique packs, 3 skills, 1 toolkit.
+  assert.equal(r.summary.abilities, 3);
+  assert.equal(r.summary.bindings, 4);
+  assert.equal(r.summary.packs, 2);
+  assert.equal(r.summary.skills, 3);
+  assert.equal(r.summary.refs.abilities, 4);
+  const sharedOut = r.abilities.find((a) => a.id === "shared-ability");
+  assert.deepEqual(sharedOut.domainIds.sort(), ["second-domain", "serious-text"]);
+}
+
+// Unique inventory separates asset counts from reference sums.
+{
+  const rows = [
+    ...packRows,
+    {
+      packId: "p-dash", name: "看板包", version: "1",
+      manifest: {
+        skills: [{ name: "s1" }],
+        toolkits: [{ id: "tk2", title: "看板", mcpServers: [{ registryName: "srv-a", allowTools: ["t1", "t2"] }] }],
+        dashboards: [{ id: "board-1", title: "看板", files: { "index.html": "<html></html>" } }],
+      },
+    },
+  ];
+  const inv = buildAbilityInventory({
+    allPackRows: rows,
+    abilities: domain.abilities,
+    bindings: [{ domainId: "serious-text", abilityId: "research" }, { domainId: "serious-text", abilityId: "selfhelp" }],
+    now: new Date("2026-12-27T03:00:00Z"),
+  });
+  assert.equal(inv.schema, "ability-inventory/v1");
+  assert.equal(inv.packs.total, 3);
+  assert.equal(inv.skills.unique, 3); // s1/s2/s9 (duplicate s1 across packs counted once)
+  assert.equal(inv.toolkits.unique, 2);
+  assert.equal(inv.mcp.servers_unique, 1);
+  assert.equal(inv.mcp.tools_unique, 2);
+  assert.equal(inv.dashboards.declarations, 1);
+  assert.equal(inv.abilities.bound, 2);
+  assert.equal(inv.abilities.unbound, 0);
 }
 
 console.log("facet domain abilities: ok");

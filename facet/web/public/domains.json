@@ -338,134 +338,6 @@
       ],
       "uses": [
         "lex"
-      ],
-      "abilities": [
-        {
-          "id": "legal-research",
-          "label": "法律检索与效力核查",
-          "label_en": "Legal research & validity check",
-          "description": "按文书口径检索法条、案例与法律文档，核验条文效力、生命周期与法律概念关系。",
-          "description_en": "Retrieve statutes, cases and legal documents by document caliber, and verify validity, lifecycle and legal concept relationships.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "statute-validity-check",
-            "case-retrieval-report",
-            "legal-concept-map",
-            "legal-corpus-explorer",
-            "statute-lifecycle-tracker"
-          ],
-          "toolkits": [
-            "legal-research"
-          ]
-        },
-        {
-          "id": "contract-review",
-          "label": "合同审查",
-          "label_en": "Contract review",
-          "description": "以行业审查卡为骨架审查中国法合同，核验法条效力并输出风险清单、审查备忘录与修订对比表。",
-          "description_en": "Review PRC-law contracts with industry review cards, verify statutory validity, and produce a risk list, review memo and redline table.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "contract-review-cn"
-          ]
-        },
-        {
-          "id": "civil-litigation",
-          "label": "民事诉讼九步",
-          "label_en": "Civil litigation nine-step workflow",
-          "description": "按九步流程梳理民事案件事实、争点、证据与诉讼路径。",
-          "description_en": "Work through civil case facts, issues, evidence and litigation paths with a nine-step workflow.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "civil-nine-step-workflow"
-          ]
-        },
-        {
-          "id": "criminal-defense",
-          "label": "刑事辩护",
-          "label_en": "Criminal defense",
-          "description": "覆盖刑事辩护工作流、认罪认罚与不起诉评估、庭审发问提纲。",
-          "description_en": "Covers the criminal defense workflow, plea and non-prosecution assessment, and trial examination outlines.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "criminal-defense-workflow",
-            "criminal-plea-and-nonprosecution",
-            "criminal-trial-examination-outline"
-          ]
-        },
-        {
-          "id": "labor-compensation",
-          "label": "劳动争议与赔偿计算",
-          "label_en": "Labor disputes & compensation",
-          "description": "劳动仲裁流程、劳动赔偿与人身损害赔偿计算。",
-          "description_en": "Labor arbitration workflow plus labor compensation and personal injury damage calculators.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "labor-arbitration-workflow",
-            "labor-compensation-calculator",
-            "personal-injury-calculator"
-          ]
-        },
-        {
-          "id": "litigation-docs",
-          "label": "诉讼文书与证据整理",
-          "label_en": "Litigation drafting & evidence",
-          "description": "起草诉讼文书、整理证据卡并将材料格式化为要素式文书。",
-          "description_en": "Draft litigation documents, organize evidence cards and format materials into element-based filings.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "litigation-drafting",
-            "evidence-card-organizer",
-            "format-conversion-elementized"
-          ]
-        },
-        {
-          "id": "policy-interpretation",
-          "label": "政策与政治主体解读",
-          "label_en": "Policy & political-entity reading",
-          "description": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
-          "description_en": "Extract a policy's scope and nominal direction verbatim, and trace public information and sources on political entities.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "policy-impact-read",
-            "political-entity-trail"
-          ]
-        },
-        {
-          "id": "legal-selfhelp",
-          "label": "法律自助",
-          "label_en": "Legal self-service",
-          "description": "面向普通人的问题分流、消费维权、人身损害与治安应对、婚姻家事、和解协议与文书草稿。",
-          "description_en": "Plain-language routing for the public: consumer rights, personal injury, public-security response, family matters, settlement agreements and document drafts.",
-          "packId": "kIWhSZNDno-jsOk1e5yoNg",
-          "pack": "识律 · 法律自助",
-          "audience": "self-service",
-          "skills": [
-            "selfhelp-router",
-            "consumer-penalty-calculator",
-            "injury-compensation-calculator",
-            "public-security-response",
-            "assault-liability",
-            "settlement-agreement",
-            "marriage-family-workflow",
-            "evidence-card-organizer",
-            "litigation-drafting"
-          ]
-        }
       ]
     },
     {
@@ -740,93 +612,6 @@
       ],
       "uses": [
         "lex"
-      ],
-      "abilities": [
-        {
-          "id": "matter-workspace",
-          "label": "法律事项工作台",
-          "label_en": "Legal matter workspace",
-          "description": "把案件或合同材料收进同一事项工作台：按民事九步工作流梳理事实与请求，做合同审查并整理证据卡，可把工作底稿转成要素化交付；所有结论须标注证据与原法依据，不替代律师判断与出庭。",
-          "description_en": "Run a legal matter in one workspace: organize facts and claims through the civil nine-step workflow, review contracts and assemble evidence cards, and export elementized work products; every conclusion must cite evidence and applicable law, and it does not replace lawyer judgment or court appearance.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "civil-nine-step-workflow",
-            "contract-review-cn",
-            "evidence-card-organizer",
-            "format-conversion-elementized"
-          ],
-          "toolkits": [
-            "legal-research"
-          ]
-        },
-        {
-          "id": "review-table-provenance",
-          "label": "审查表与引证核验",
-          "label_en": "Review table & citation provenance",
-          "description": "输出逐条审查结论的审查表，逐项标注引证核验状态（ok/warn/fail/unverified）与风险提示，法条依据经效力与生命周期核查。",
-          "description_en": "Produce a clause-by-clause review table with citation verification status (ok/warn/fail/unverified) and risk notes, backed by statute validity and lifecycle checks.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "contract-review-cn",
-            "statute-validity-check",
-            "case-retrieval-report",
-            "legal-concept-map",
-            "legal-corpus-explorer",
-            "statute-lifecycle-tracker"
-          ]
-        },
-        {
-          "id": "deliverable-export",
-          "label": "审查交付物导出",
-          "label_en": "Deliverable export",
-          "description": "把审查结果导出为 Markdown/Word 审查报告、引证清单 CSV、带 w:ins 修订与批注的 Word 修订稿，以及含 size/sha256 manifest 的交付包 zip。",
-          "description_en": "Export review results as Markdown/Word review reports, citation CSV, Word redlines with w:ins revisions and comments, and a delivery zip with a size/sha256 manifest.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "litigation-drafting",
-            "format-conversion-elementized"
-          ]
-        },
-        {
-          "id": "batch-review",
-          "label": "多文件批量审查",
-          "label_en": "Batch document review",
-          "description": "对多份文件批量执行中国法合同审查（单次上限 120 格），汇总逐份风险与引证核验结果，并支持批量导出 CSV。",
-          "description_en": "Run PRC-law contract review across multiple documents in one batch (up to 120 cells), aggregate per-file risks and citation verification, and export CSV in bulk.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "contract-review-cn",
-            "statute-validity-check"
-          ]
-        },
-        {
-          "id": "vertical-packs",
-          "label": "垂直行业包与合规模块",
-          "label_en": "Vertical packs & compliance modules",
-          "description": "按劳动争议、刑事辩护、政策解读等垂直场景加载对应行业审查卡、合规模块与技能模板，逐项给出法条依据与适用边界。",
-          "description_en": "Load vertical review cards, compliance modules and skill templates for labor, criminal defense and policy scenarios, with statutory bases and applicability boundaries.",
-          "packId": "G9yCxgu9RYC1MeR-Ci500g",
-          "pack": "识律 · 法律工作台",
-          "audience": "professional",
-          "skills": [
-            "criminal-defense-workflow",
-            "criminal-plea-and-nonprosecution",
-            "criminal-trial-examination-outline",
-            "labor-arbitration-workflow",
-            "labor-compensation-calculator",
-            "personal-injury-calculator",
-            "policy-impact-read",
-            "political-entity-trail"
-          ]
-        }
       ]
     },
     {
@@ -1091,34 +876,6 @@
       ],
       "uses": [
         "ontology"
-      ],
-      "abilities": [
-        {
-          "id": "ontology-entity-query",
-          "label": "本体与实体查询",
-          "label_en": "Ontology & entity query",
-          "description": "读取数据本体域的实体声明（external_key、kind、tier、keys、display_columns），按 silver/gold 单元质量门判断能否代表 actor 执行；gold 必须人工签名。",
-          "description_en": "Read entity declarations in the data-ontology domain (external_key, kind, tier, keys, display_columns) and apply the silver/gold unit quality gate; gold requires a human signature.",
-          "packId": "8b7pwPfqEjyXk4VkzZAvfQ",
-          "pack": "数据本体工作台",
-          "audience": "professional",
-          "skills": [
-            "ontology-entity-query"
-          ]
-        },
-        {
-          "id": "legal-kg-citation-trace",
-          "label": "法律 KG 引证追溯",
-          "label_en": "Legal KG citation trace",
-          "description": "经 fd-text-core 只读工具查询法律知识图谱的相关实体、引用方与被推翻/取代链路，返回带 provenance 的引证清单。",
-          "description_en": "Query the legal knowledge graph through fd-text-core read-only tools for related entities, citing parties and overruling/replacement links, returning a provenance-carrying citation list.",
-          "packId": "8b7pwPfqEjyXk4VkzZAvfQ",
-          "pack": "数据本体工作台",
-          "audience": "professional",
-          "skills": [
-            "legal-kg-citation-trace"
-          ]
-        }
       ]
     },
     {
@@ -1370,35 +1127,6 @@
       ],
       "uses": [
         "sentiment"
-      ],
-      "abilities": [
-        {
-          "id": "zhiyu-coattend-room",
-          "label": "同场分身会议室",
-          "label_en": "Co-attend avatar room",
-          "description": "人与自己的智能体分身在同一个语音/会议空间同场说话，双方发言可分可回溯，并提供分身在场与授权状态的单一读面。",
-          "description_en": "A human and their agent avatar attend the same voice/meeting room together, with separable, traceable speech and a single read surface for presence and authorization.",
-          "packId": "UMS1dhAD6eeFe4HEkZf9kQ",
-          "pack": "智语 · 同场分身工作台",
-          "audience": "professional",
-          "skills": [
-            "zhiyu-coattend-room"
-          ]
-        },
-        {
-          "id": "zhiyu-bridge-guest",
-          "label": "IM 桥与访客席位",
-          "label_en": "IM bridge & guest seats",
-          "description": "把同一场智语对话去重同步到企业微信、飞书、Telegram、微信公众号四平台 IM 群，并为网站嵌入签发不登录、权限止于本场的访客席位。",
-          "description_en": "Sync one Zhiyu conversation to WeCom, Feishu, Telegram and WeChat Official Account IM groups without duplicates, and issue no-login guest seats scoped to the declared room only.",
-          "packId": "UMS1dhAD6eeFe4HEkZf9kQ",
-          "pack": "智语 · 同场分身工作台",
-          "audience": "professional",
-          "skills": [
-            "zhiyu-im-bridge",
-            "zhiyu-guest-lane"
-          ]
-        }
       ]
     },
     {
@@ -1658,21 +1386,6 @@
       ],
       "uses": [
         "ontology"
-      ],
-      "abilities": [
-        {
-          "id": "bench-eval-query",
-          "label": "评测批次查询",
-          "label_en": "Evaluation batch query",
-          "description": "经 zhiyantai MCP 的 pipeline_list 读取法律、政务、数据本体三域评测批次，统一返回 contract_type、rubric_name、score、n_passed、n_criteria 与 domain。",
-          "description_en": "Read evaluation batches across legal, government and data-ontology domains through zhiyantai MCP pipeline_list, returning contract_type, rubric_name, score, n_passed, n_criteria and domain.",
-          "packId": "ffhc7HMhtG7sDBXJvg5elQ",
-          "pack": "知验台评测工作台",
-          "audience": "professional",
-          "skills": [
-            "bench-eval-query"
-          ]
-        }
       ]
     },
     {
@@ -1979,264 +1692,6 @@
       ],
       "uses": [
         "daas"
-      ],
-      "abilities": [
-        {
-          "id": "info-source-dashboard",
-          "label": "信息源与数据看板",
-          "label_en": "Information source & data dashboard",
-          "description": "自助取数、实体与集合、指标查询与规则/指标集/看板搭建、PDF 语义检索、一键研究与头脑风暴，并读取证券市场结构观察数据。",
-          "description_en": "Self-serve data fetch, entities and collections, indicator queries and rule/indicator-set/dashboard building, PDF semantic search, one-click research and brainstorming, plus securities market structure reading.",
-          "packId": "50Tp176hW0HYTTWXZbarKA",
-          "pack": "柏讯 · 数据自助分析",
-          "audience": "business",
-          "skills": [
-            "fd-daas-based-data-fetch",
-            "fd-daas-fetch-data",
-            "fd-datasource-akshare",
-            "fd-daas-research",
-            "fd-daas-brainstorm",
-            "fd-daas-dashboard",
-            "fd-daas-pdf",
-            "fd-daas-entities-collection",
-            "research-workflow",
-            "fd-daas-entities-collection-creator",
-            "fd-daas-indicators-creator",
-            "fd-daas-indicators-collection-creator",
-            "fd-daas-rules-creator",
-            "fd-daas-dashboard-creator",
-            "securities-market-structure-read"
-          ]
-        },
-        {
-          "id": "store-business-checkup",
-          "label": "单店经营体检",
-          "label_en": "Single-store business checkup",
-          "description": "采集门店营收、成本、毛利与现金流参数，计算盈亏平衡、毛利结构、现金周期，并结合餐饮/零售行业环境信号输出经营行动清单。",
-          "description_en": "Collect store revenue, cost, margin and cash-flow parameters, compute break-even, margin structure and cash cycle, and produce an operating action list with catering/retail environment signals.",
-          "packId": "egaYyOaZVTf0FWlLvaGAQA",
-          "pack": "柏讯 · 商业分析工作台",
-          "audience": "business",
-          "skills": [
-            "mb-business-checkup",
-            "mb-breakeven-calculator",
-            "mb-margin-structure-calculator",
-            "mb-cashflow-terms-calculator",
-            "mb-signal-catering",
-            "mb-signal-retail"
-          ]
-        },
-        {
-          "id": "macro-region-analysis",
-          "label": "宏观与区域分析",
-          "label_en": "Macro & regional analysis",
-          "description": "宏观周期与景气、中国宏观简报、统计推断与区域经济比较，输出带来源与数据期数的判断。",
-          "description_en": "Macro cycle and prosperity, China macro brief, statistical inference and regional economy comparison, with provenance and data periods.",
-          "packId": "egaYyOaZVTf0FWlLvaGAQA",
-          "pack": "柏讯 · 商业分析工作台",
-          "audience": "professional",
-          "skills": [
-            "macro-cycle-analysis",
-            "china-macro-brief-workflow",
-            "statistical-inference",
-            "regional-economy-compare"
-          ],
-          "toolkits": [
-            "research-data"
-          ]
-        },
-        {
-          "id": "industry-chain-analysis",
-          "label": "行业与产业链分析",
-          "label_en": "Industry & supply-chain analysis",
-          "description": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及上市公司业务构成、财务指标与财报阅读。",
-          "description_en": "Industry prosperity and supply-chain mapping, transmission validation, beneficiary screening, prosperity tracking, and listed-company business composition, financial indicators and statement reading.",
-          "packId": "egaYyOaZVTf0FWlLvaGAQA",
-          "pack": "柏讯 · 商业分析工作台",
-          "audience": "professional",
-          "skills": [
-            "industry-chain-analysis",
-            "panel-econometrics",
-            "corporate-fundamental-analysis",
-            "chain-mapping",
-            "chain-transmission",
-            "chain-beneficiary",
-            "chain-watch",
-            "securities-quote-whitelist-read",
-            "corporate-business-composition-read",
-            "corporate-financial-indicators-read",
-            "corporate-financial-statements-read"
-          ],
-          "toolkits": [
-            "research-data",
-            "valuation-quant"
-          ]
-        },
-        {
-          "id": "corporate-investment-advice",
-          "label": "公司投研与投资建议",
-          "label_en": "Corporate research & investment advice",
-          "description": "从个股数据、同业对比、估值建模到报告与投委裁决、多空质询、决策记录与复盘，输出带证据与目标价的建议卡。",
-          "description_en": "From equity data, peer comparison and valuation modeling to report, investment committee adjudication, bull/bear cases, decision log and review, producing evidence-backed advice cards with target price.",
-          "packId": "egaYyOaZVTf0FWlLvaGAQA",
-          "pack": "柏讯 · 商业分析工作台",
-          "audience": "professional",
-          "skills": [
-            "equity-research-data",
-            "equity-research-peers",
-            "equity-research-modeling",
-            "equity-research-thesis",
-            "equity-research-report",
-            "equity-valuation",
-            "earnings-cycle-analysis",
-            "stock-research-workflow",
-            "ic-adjudication",
-            "ic-bull-case",
-            "ic-bear-case",
-            "decision-review-log",
-            "decision-review-settlement",
-            "decision-review-reflection",
-            "decision-review-portfolio"
-          ],
-          "toolkits": [
-            "research-data",
-            "valuation-quant"
-          ]
-        },
-        {
-          "id": "quant-strategy-and-rotation",
-          "label": "策略、因子与轮动",
-          "label_en": "Strategy, factors & rotation",
-          "description": "策略设计与回测解读、风控参数与模拟盘督导，因子库/暴露/筛选，以及自适应行业轮动状态、排序、组合与回测。",
-          "description_en": "Strategy design and backtest interpretation, risk controls and paper-trading supervision, factor library/exposure/screening, and adaptive industry rotation regime, ranking, portfolio and backtest.",
-          "packId": "_FN7pti9TH5JMg3YnQut0w",
-          "pack": "柏讯 · 策略与事件分析工作台",
-          "audience": "professional",
-          "skills": [
-            "strategy-design",
-            "strategy-backtest-interpretation",
-            "strategy-risk-controls",
-            "strategy-paper-supervision",
-            "factor-library",
-            "factor-exposure",
-            "factor-screening",
-            "factor-backtest-protocol",
-            "rotation-regime",
-            "rotation-ranking",
-            "rotation-portfolio",
-            "rotation-run"
-          ]
-        },
-        {
-          "id": "event-and-expectation-tracking",
-          "label": "事件与预期差跟踪",
-          "label_en": "Events & expectation-gap tracking",
-          "description": "公告事件识别、阅读、历史反应与跟踪，互动问答预期差抽取、信号解读、业绩对照与陈述，以及信息冲击检测、阅读、窗口统计与跟踪。",
-          "description_en": "Announcement event detection, reading, historical reaction and tracking; expectation-gap Q&A extraction, signal reading, forecast check and statement; information shock detection, reading, window statistics and tracking.",
-          "packId": "_FN7pti9TH5JMg3YnQut0w",
-          "pack": "柏讯 · 策略与事件分析工作台",
-          "audience": "professional",
-          "skills": [
-            "event-detection",
-            "event-reading",
-            "event-history",
-            "event-watch",
-            "gap-qa-extraction",
-            "gap-signal-reading",
-            "gap-forecast-check",
-            "gap-statement",
-            "shock-detection",
-            "shock-reading",
-            "shock-window",
-            "shock-watch"
-          ]
-        },
-        {
-          "id": "report-breakdown",
-          "label": "研报与公告拆解",
-          "label_en": "Report & announcement breakdown",
-          "description": "拆解公告与研报要点，提取事件、财务、产业链与预期差线索，形成可追溯的研报拆解稿。",
-          "description_en": "Break down announcements and research reports into event, financial, supply-chain and expectation-gap evidence, producing a traceable breakdown draft.",
-          "packId": "egaYyOaZVTf0FWlLvaGAQA",
-          "pack": "柏讯 · 商业分析工作台",
-          "audience": "professional",
-          "skills": [
-            "report-breakdown"
-          ]
-        },
-        {
-          "id": "options-research",
-          "label": "期权研究与定价",
-          "label_en": "Options research & pricing",
-          "description": "期权定价、波动率与策略构建，输出带假设、参数与风险提示的期权研究结论。",
-          "description_en": "Options pricing, volatility and strategy construction, with explicit assumptions, parameters and risk notes.",
-          "packId": "_FN7pti9TH5JMg3YnQut0w",
-          "pack": "柏讯 · 策略与事件分析工作台",
-          "audience": "professional",
-          "skills": [
-            "options-strategy",
-            "options-pricing"
-          ]
-        },
-        {
-          "id": "data-stewardship",
-          "label": "数据治理与修正",
-          "label_en": "Data stewardship & corrections",
-          "description": "读取数据集行、提交修正、查看与撤回修正记录并导出数据集，保证数据可追溯。",
-          "description_en": "Read dataset rows, submit and revert corrections, inspect correction history and export datasets with traceability.",
-          "packId": "50Tp176hW0HYTTWXZbarKA",
-          "pack": "柏讯 · 数据自助分析",
-          "audience": "business",
-          "skills": [
-            "wire-data-steward"
-          ]
-        },
-        {
-          "id": "artifact-building",
-          "label": "产物构建与发布",
-          "label_en": "Artifact building & publishing",
-          "description": "基于数据与信号构建表单、文档、看板等 artifact，并完成草稿、发布、归档与恢复。",
-          "description_en": "Build forms, documents and dashboards from data and signals, with draft, publish, archive and restore lifecycle.",
-          "packId": "50Tp176hW0HYTTWXZbarKA",
-          "pack": "柏讯 · 数据自助分析",
-          "audience": "business",
-          "skills": [
-            "wire-artifact-build",
-            "fleet-signal-triage",
-            "fleet-artifact-draft-discipline"
-          ]
-        },
-        {
-          "id": "sentiment-analysis",
-          "label": "公告舆情审读与跟踪",
-          "label_en": "Announcement sentiment review & tracking",
-          "description": "公告文本审读、舆情趋势跟踪与信号桥接，输出带原文引用与观察维度的舆情结论。",
-          "description_en": "Review announcement text, track sentiment trends and bridge signals, with verbatim citations and observation dimensions.",
-          "packId": "aMdkHzCbsc3fPsYiqMDUOA",
-          "pack": "柏讯 · 舆情与风险工作台",
-          "audience": "professional",
-          "skills": [
-            "sentiment-document-review",
-            "sentiment-trend-watch",
-            "sentiment-signal-bridge"
-          ]
-        },
-        {
-          "id": "portfolio-risk-management",
-          "label": "组合风险与再平衡",
-          "label_en": "Portfolio risk & rebalance",
-          "description": "风险预算、回撤体检、止损纪律与再平衡方案，输出带数据口径与风控参数的风险管理建议。",
-          "description_en": "Risk budgeting, drawdown review, stop discipline and rebalance planning with explicit data caliber and risk parameters.",
-          "packId": "aMdkHzCbsc3fPsYiqMDUOA",
-          "pack": "柏讯 · 舆情与风险工作台",
-          "audience": "professional",
-          "skills": [
-            "portfolio-budget",
-            "portfolio-drawdown-review",
-            "portfolio-stop-discipline",
-            "portfolio-rebalance-plan"
-          ]
-        }
       ]
     },
     {
@@ -2550,57 +2005,6 @@
       ],
       "uses": [
         "trading"
-      ],
-      "abilities": [
-        {
-          "id": "paper-trading-conversation",
-          "label": "模拟盘对话操作",
-          "label_en": "Paper trading conversation",
-          "description": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
-          "description_en": "Conversationally manage paper accounts, positions, orders and cancellations; only the caller's own account, no real funds.",
-          "packId": "DydB2cal-M9l91IMJYHshA",
-          "pack": "柏讯 · 模拟交易工作台",
-          "audience": "professional",
-          "skills": [
-            "paper-trading-conversation"
-          ],
-          "toolkits": [
-            "paper-trading"
-          ]
-        },
-        {
-          "id": "paper-trading-strategy",
-          "label": "策略与回测",
-          "label_en": "Strategy & backtest",
-          "description": "从策略模板或沙箱自定义代码到回测解读与纸面运行，并把模拟盘结果落成可发布产物与数据集 schema。",
-          "description_en": "From strategy templates or sandbox custom code to backtest interpretation and paper live runs, turning results into publishable artifacts and dataset schemas.",
-          "packId": "DydB2cal-M9l91IMJYHshA",
-          "pack": "柏讯 · 模拟交易工作台",
-          "audience": "professional",
-          "skills": [
-            "paper-trading-strategy"
-          ],
-          "toolkits": [
-            "paper-trading",
-            "paper-artifact"
-          ]
-        },
-        {
-          "id": "paper-trading-market-inspection",
-          "label": "行情覆盖检查",
-          "label_en": "Market coverage inspection",
-          "description": "搜索标的历史K线并检查行情覆盖边界：按部署概念族返回，目录有活但无观测时诚实呈现缺口。",
-          "description_en": "Search instruments and historical bars and inspect market coverage: return data by deployed concept families and state live-but-unobserved gaps honestly.",
-          "packId": "DydB2cal-M9l91IMJYHshA",
-          "pack": "柏讯 · 模拟交易工作台",
-          "audience": "professional",
-          "skills": [
-            "paper-trading-market-inspection"
-          ],
-          "toolkits": [
-            "paper-trading"
-          ]
-        }
       ]
     },
     {
@@ -2902,43 +2306,6 @@
       ],
       "uses": [
         "gov-info"
-      ],
-      "abilities": [
-        {
-          "id": "source-readiness-monitoring",
-          "label": "政务源水位与异常监测",
-          "label_en": "Government stream health & anomaly monitoring",
-          "description": "先核来源就绪与水位，再以时序异常卡暴露停更、断流或异常放大，并给出可复核的来源证据。",
-          "description_en": "Check source readiness and volume first, then surface stalled, broken or abnormally amplified streams with a time-series anomaly card and re-checkable provenance.",
-          "packId": "1HbpcL4LaB-csKpUQgN2Ew",
-          "pack": "识律政心监测团队",
-          "audience": "professional",
-          "skills": [
-            "zx-source-readiness-gate",
-            "zx-timeseries-anomaly-card"
-          ],
-          "toolkits": []
-        },
-        {
-          "id": "policy-transmission-analysis",
-          "label": "政策识别与传导分析",
-          "label_en": "Policy detection & transmission analysis",
-          "description": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
-          "description_en": "Detect policy signals, map key points, compute regional/entity transmission and keep watching, producing a sourced policy transmission working paper.",
-          "packId": "ceuUUWYFYH_HiYnJ6UYqSg",
-          "pack": "柏讯 · 政策传导工作台",
-          "audience": "professional",
-          "skills": [
-            "policy-detection",
-            "policy-mapping",
-            "policy-transmission",
-            "policy-watch"
-          ],
-          "toolkits": [
-            "policy-signals",
-            "policy-model"
-          ]
-        }
       ]
     },
     {
@@ -3213,34 +2580,6 @@
       ],
       "uses": [
         "marketing-intel"
-      ],
-      "abilities": [
-        {
-          "id": "marketing-landing-catalog",
-          "label": "落地页与实体目录",
-          "label_en": "Landing page & entity catalog",
-          "description": "核对营销公开落地页与客服台入口，并经 market-public/list_entities 按实体类型返回带 code、名称与外部 anchors 的真实目录行。",
-          "description_en": "Verify the public marketing landing page and support entry, and query real entity rows with code, name and external anchors by entity type via market-public/list_entities.",
-          "packId": "eAsx-RYwIdUGWG2Pufz0dA",
-          "pack": "营销信号与落地页工作台",
-          "audience": "business",
-          "skills": [
-            "marketing-landing-catalog"
-          ]
-        },
-        {
-          "id": "marketing-signal-watch",
-          "label": "营销信号观察",
-          "label_en": "Marketing signal watch",
-          "description": "经 marketing-signals 只读面 signals_recent / signals_by_entity 查看近期与实体信号，逐条保留 provenance 与时间；不创建线索或战役。",
-          "description_en": "View recent and per-entity signals through the read-only marketing-signals surface (signals_recent / signals_by_entity), preserving provenance and timestamps; creates no leads or campaigns.",
-          "packId": "eAsx-RYwIdUGWG2Pufz0dA",
-          "pack": "营销信号与落地页工作台",
-          "audience": "business",
-          "skills": [
-            "marketing-signal-watch"
-          ]
-        }
       ]
     },
     {
@@ -3571,62 +2910,6 @@
       ],
       "uses": [
         "edu"
-      ],
-      "abilities": [
-        {
-          "id": "lesson-preparation",
-          "label": "备课与课堂",
-          "label_en": "Lesson preparation & classroom",
-          "description": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
-          "description_en": "Plan lessons and assessments from the Qicai licensed catalog: produce syllabi with per-item attribution and license tiers, quizzes and rubrics, audit commercial use, and turn license-safe material packs into interactive classrooms.",
-          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
-          "pack": "启材 · 教与学工作台",
-          "audience": "professional",
-          "skills": [
-            "edu-lesson-plan",
-            "edu-quiz-rubric",
-            "edu-license-audit",
-            "edu-classroom"
-          ],
-          "toolkits": [
-            "lesson-prep",
-            "classroom-kit"
-          ]
-        },
-        {
-          "id": "learning-coach",
-          "label": "学习伙伴与辅导",
-          "label_en": "Learning companion & tutoring",
-          "description": "按到期复习与真实掌握度带学生：先过先修门控，按策略给脚手架而不是答案，每回合检查越界披露，作答记时并用 FSRS-6 排复习，掌握度只由证据推导。",
-          "description_en": "Coach students from due reviews and real mastery: pass prerequisite gates, scaffold instead of disclosing answers, check each turn for over-disclosure, log timed attempts, schedule FSRS-6 reviews and derive mastery only from evidence.",
-          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
-          "pack": "启材 · 教与学工作台",
-          "audience": "self-service",
-          "skills": [
-            "edu-tutor",
-            "edu-learn-coach"
-          ],
-          "toolkits": [
-            "lesson-prep",
-            "learn-loop"
-          ]
-        },
-        {
-          "id": "edu-catalog-watch",
-          "label": "许可目录盯梢",
-          "label_en": "Licensed catalog watch",
-          "description": "对启材许可目录做订阅增量与撤回巡检：每回合给出逐条目新资源/更新/撤回清单（含类别、目标标识与观测值），零增量照记台账不静默；写面只用订阅两工具。",
-          "description_en": "Watch the Qicai licensed catalog for subscription increments and retirements: each round returns a per-item list of new, updated and retired entries with category, target id and observed value, and records zero-increment rounds instead of staying silent; writes are limited to the subscribe tools.",
-          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
-          "pack": "启材 · 教与学工作台",
-          "audience": "professional",
-          "skills": [
-            "edu-watch-sentinel"
-          ],
-          "toolkits": [
-            "catalog-watch"
-          ]
-        }
       ]
     },
     {
@@ -3910,82 +3193,6 @@
       ],
       "uses": [
         "facet-market"
-      ],
-      "abilities": [
-        {
-          "id": "market-supply",
-          "label": "市场供给与发布",
-          "label_en": "Market supply & publishing",
-          "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
-          "description_en": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates.",
-          "packId": "0RdQE184anPUaMhIvFwndA",
-          "pack": "谦面工作台",
-          "audience": "professional",
-          "skills": [
-            "facet-browse-guidance",
-            "facet-install-guidance",
-            "facet-market-publishing"
-          ],
-          "toolkits": [
-            "market-ops"
-          ]
-        },
-        {
-          "id": "facet-pack-recommend",
-          "label": "功能集推荐与概念解释",
-          "label_en": "Pack recommendation & concepts",
-          "description": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
-          "description_en": "Recommend packs after clarifying the user need, and explain pack concepts, subscription vs installation, version snapshot semantics and MCP tool-permission disclosure.",
-          "packId": "0RdQE184anPUaMhIvFwndA",
-          "pack": "谦面工作台",
-          "audience": "business",
-          "skills": [
-            "facet-recommend",
-            "facet-concepts",
-            "facet-permissions"
-          ]
-        },
-        {
-          "id": "facet-pack-forge",
-          "label": "功能集铸造与合规改编",
-          "label_en": "Pack forging & adaptation",
-          "description": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
-          "description_en": "Discover available MCP tools and skills, assemble a pack manifest and run pre-publish validation; check licenses and attribution before adapting external skills.",
-          "packId": "0RdQE184anPUaMhIvFwndA",
-          "pack": "谦面工作台",
-          "audience": "professional",
-          "skills": [
-            "facet-validate-guidance",
-            "facet-forge-assembly",
-            "facet-forge-adaptation"
-          ]
-        },
-        {
-          "id": "facet-pack-acceptance",
-          "label": "功能集发布后验收",
-          "label_en": "Pack post-publish acceptance",
-          "description": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
-          "description_en": "Use the post-publish checklist to verify installability, real usability, actual tool calls, and honest degradation when tools are unavailable.",
-          "packId": "0RdQE184anPUaMhIvFwndA",
-          "pack": "谦面工作台",
-          "audience": "business",
-          "skills": [
-            "facet-forge-acceptance"
-          ]
-        },
-        {
-          "id": "facet-gateway-operations",
-          "label": "谦面网关目录运维",
-          "label_en": "Facet gateway operations",
-          "description": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
-          "description_en": "Safely browse, register, update, enable/disable and deduplicate AgentCard gateway entries, explaining gateway errors and preserving change evidence.",
-          "packId": "0RdQE184anPUaMhIvFwndA",
-          "pack": "谦面工作台",
-          "audience": "professional",
-          "skills": [
-            "facet-gateway-ops"
-          ]
-        }
       ]
     },
     {
@@ -4260,35 +3467,7 @@
       "uses_reason": {
         "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
         "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
-      },
-      "abilities": [
-        {
-          "id": "commitment-contract",
-          "label": "承诺契约",
-          "label_en": "Commitment contract",
-          "description": "把招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺，并输出可供应征方复跑的契约草案；不编造缺失的岗位条件。",
-          "description_en": "Turn a hiring role into an arbitrable commitment with explicit deliverables, acceptance criteria, deadlines and stake at risk, producing a contract draft candidates can verify; never invent missing role terms.",
-          "packId": "lQMUm4COSGNONDeAnOZ3ig",
-          "pack": "承诺市场工作台",
-          "audience": "professional",
-          "skills": [
-            "commitment-contract"
-          ]
-        },
-        {
-          "id": "independent-verdict",
-          "label": "独立裁决",
-          "label_en": "Independent verdict",
-          "description": "依据承诺条款与可复跑证据对履行结果出具独立判词，列明采信证据、争议点与边界；不替代司法或平台的最终裁决。",
-          "description_en": "Issue an independent verdict on fulfillment from commitment terms and replayable evidence, listing accepted evidence, disputes and limits; does not replace final judicial or platform decisions.",
-          "packId": "lQMUm4COSGNONDeAnOZ3ig",
-          "pack": "承诺市场工作台",
-          "audience": "professional",
-          "skills": [
-            "independent-verdict"
-          ]
-        }
-      ]
+      }
     },
     {
       "id": "video-creation",
@@ -4607,53 +3786,6 @@
       "uses": [
         "video-gen",
         "wanxing"
-      ],
-      "abilities": [
-        {
-          "id": "video-production",
-          "label": "视频制作成片",
-          "label_en": "Video production",
-          "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
-          "description_en": "Turn an idea into a real video with VAAS: probe lanes and templates, generate images per shot, render or image-to-video, add voiceover and fetch verifiable outputs, degrading honestly when a lane is down.",
-          "packId": "Zlq2Nry7UxydjLuML14SYQ",
-          "pack": "万星 · 视频创作与发布工作台",
-          "audience": "professional",
-          "skills": [
-            "fd-vaas-video-studio"
-          ]
-        },
-        {
-          "id": "local-content-publishing",
-          "label": "本地内容发布",
-          "label_en": "Local content publishing",
-          "description": "把云端产物拉到本机，用本机浏览器登录态分发到视频与图文平台：本机登录、平台适配、人工确认后发布，并在平台失败时原样保留错误。",
-          "description_en": "Pull cloud artifacts locally and distribute to video and image/text platforms with the local browser session: local login, platform adaptation, human confirmation before publishing, and original errors kept on failure.",
-          "packId": "Zlq2Nry7UxydjLuML14SYQ",
-          "pack": "万星 · 视频创作与发布工作台",
-          "audience": "self-service",
-          "skills": [
-            "fd-vaas-pull-from-cloud",
-            "fd-vaas-login",
-            "fd-vaas-publish-docs",
-            "fd-vaas-publish-videos"
-          ]
-        },
-        {
-          "id": "marketing-collateral",
-          "label": "宣传物料制作",
-          "label_en": "Marketing collateral production",
-          "description": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
-          "description_en": "Turn a product positioning or script into renderable promo videos and text/PDF/web collateral: local render plane bootstrap, five video types out of the box, local rendering, and explicit audience sharing.",
-          "packId": "Zlq2Nry7UxydjLuML14SYQ",
-          "pack": "万星 · 视频创作与发布工作台",
-          "audience": "professional",
-          "skills": [
-            "content-studio"
-          ],
-          "toolkits": [
-            "content-studio"
-          ]
-        }
       ]
     },
     {
@@ -4938,34 +4070,6 @@
       ],
       "uses": [
         "wanxing"
-      ],
-      "abilities": [
-        {
-          "id": "wanxing-declare-run",
-          "label": "声明上线与交付形态",
-          "label_en": "Declare-to-run & delivery forms",
-          "description": "把 agent、模型端点、MCP/工具服务、沙箱或数据抓取作业一次声明即上线，核对驻留、可达、健康自愈与稳定入口，并说明公有云/私有化/多机同形交付边界。",
-          "description_en": "Declare an agent, model endpoint, MCP/tool service, sandbox or data/crawl job to go live, verify residency, reachability, self-healing and stable entry, and state public/private/multi-machine delivery boundaries.",
-          "packId": "z63scmeO7gW0JqkCDaxh8A",
-          "pack": "万星 · 云端运行工作台",
-          "audience": "professional",
-          "skills": [
-            "wanxing-declare-run"
-          ]
-        },
-        {
-          "id": "wanxing-control-plane",
-          "label": "线上运行控制平面",
-          "label_en": "Runtime control plane",
-          "description": "用一套口径查看线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并纳管 runner 机群、模型网关、registry、记忆、共享工作区与沙箱。",
-          "description_en": "View leases, quota and concurrency, budget, credentials/permissions, admission, metering, audit, observability and SLA under one model, and manage runner fleets, model gateways, registries, memory, shared workspaces and sandboxes by contract.",
-          "packId": "z63scmeO7gW0JqkCDaxh8A",
-          "pack": "万星 · 云端运行工作台",
-          "audience": "professional",
-          "skills": [
-            "wanxing-control-plane"
-          ]
-        }
       ]
     },
     {
@@ -5173,36 +4277,7 @@
       "uses_reason": {
         "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
         "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
-      },
-      "abilities": [
-        {
-          "id": "base-workspace-assembly",
-          "label": "按角色装配工作区",
-          "label_en": "Role workspace assembly",
-          "description": "按角色装配套装、专家与首屏，按模板实例化智能体团队并值守，核查工作面、运行记录、RBAC 权限裁决与用量结算。",
-          "description_en": "Assemble packs, experts and first screens per role, instantiate agent teams from templates with on-call coverage, and audit work surfaces, run records, RBAC decisions and usage settlement.",
-          "packId": "L7xkQ1zHY5XnMHdtw9Dcgg",
-          "pack": "壹座 · 建队与验收工作台",
-          "audience": "professional",
-          "skills": [
-            "base-workspace-assembly"
-          ]
-        },
-        {
-          "id": "base-story-acceptance",
-          "label": "故事验收与蓝图共创",
-          "label_en": "Story acceptance & blueprint co-creation",
-          "description": "由 gate receipt 与 change 关联聚合出用户故事的 verified / blocked / unknown 状态，支持故事与 change 双向追溯，并可用 tide-explore 人机共创产品蓝图。",
-          "description_en": "Aggregate story-level verified/blocked/unknown status from gate receipts and change links with bidirectional story-change tracing, and co-create product blueprints through tide-explore.",
-          "packId": "L7xkQ1zHY5XnMHdtw9Dcgg",
-          "pack": "壹座 · 建队与验收工作台",
-          "audience": "professional",
-          "skills": [
-            "base-story-acceptance",
-            "tide-explore"
-          ]
-        }
-      ]
+      }
     },
     {
       "id": "erp",
@@ -5521,26 +4596,6 @@
       ],
       "uses": [
         "erp"
-      ],
-      "abilities": [
-        {
-          "id": "erp-ledger-core",
-          "label": "复式账本内核与对账",
-          "label_en": "Double-entry ledger core & reconciliation",
-          "description": "按复式账本纪律查询科目余额、分录、事件与对账报告；写入走提案或事件留痕，不改账；覆盖账本读、写与裁决三类工具包。",
-          "description_en": "Follow double-entry discipline to query balances, entries, events and reconciliation reports; writes go through proposals or events with an audit trail and never mutate the ledger directly; covers read, write and decision toolkits.",
-          "packId": "0tTprnlfj0d13u9QNgnKOA",
-          "pack": "ERP 账本内核能力包",
-          "audience": "professional",
-          "skills": [
-            "erp-ledger-discipline"
-          ],
-          "toolkits": [
-            "ledger-read",
-            "ledger-write",
-            "ledger-decide"
-          ]
-        }
       ]
     },
     {
@@ -5833,21 +4888,6 @@
       ],
       "uses": [
         "erp"
-      ],
-      "abilities": [
-        {
-          "id": "ecommerce-storefront-catalog",
-          "label": "匿名店面商品目录",
-          "label_en": "Anonymous storefront catalog",
-          "description": "读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，校验租户路径隔离（无租户头 401、不泄露他租户），并说明与 ERP 账本同源及下单付款边界。",
-          "description_en": "Read anonymous on-sale SKUs, prices and stock under /shop/<tenant>/*, verify tenant path isolation (401 without tenant header, no cross-tenant leak), and state ERP-ledger shared-source and order/payment boundaries.",
-          "packId": "hvOuQgfSFZzJWYeUHkOxPQ",
-          "pack": "电商店面工作台",
-          "audience": "business",
-          "skills": [
-            "ecommerce-storefront-catalog"
-          ]
-        }
       ]
     }
   ],
@@ -6232,6 +5272,1221 @@
       "description": "人工客服的桌：在 Facet 线程收件箱查看会话、认领并跟进，与智能体接待并存。",
       "description_en": "The human service desk in Facet threads: watch conversations, claim and follow up — alongside agent reception.",
       "used_by": []
+    }
+  ],
+  "abilityCatalog": [
+    {
+      "id": "legal-research",
+      "label": "法律检索与效力核查",
+      "label_en": "Legal research & validity check",
+      "description": "按文书口径检索法条、案例与法律文档，核验条文效力、生命周期与法律概念关系。",
+      "description_en": "Retrieve statutes, cases and legal documents by document caliber, and verify validity, lifecycle and legal concept relationships.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "statute-validity-check",
+        "case-retrieval-report",
+        "legal-concept-map",
+        "legal-corpus-explorer",
+        "statute-lifecycle-tracker"
+      ],
+      "toolkits": [
+        "legal-research"
+      ]
+    },
+    {
+      "id": "contract-review",
+      "label": "合同审查",
+      "label_en": "Contract review",
+      "description": "以行业审查卡为骨架审查中国法合同，核验法条效力并输出风险清单、审查备忘录与修订对比表。",
+      "description_en": "Review PRC-law contracts with industry review cards, verify statutory validity, and produce a risk list, review memo and redline table.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "contract-review-cn"
+      ]
+    },
+    {
+      "id": "civil-litigation",
+      "label": "民事诉讼九步",
+      "label_en": "Civil litigation nine-step workflow",
+      "description": "按九步流程梳理民事案件事实、争点、证据与诉讼路径。",
+      "description_en": "Work through civil case facts, issues, evidence and litigation paths with a nine-step workflow.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "civil-nine-step-workflow"
+      ]
+    },
+    {
+      "id": "criminal-defense",
+      "label": "刑事辩护",
+      "label_en": "Criminal defense",
+      "description": "覆盖刑事辩护工作流、认罪认罚与不起诉评估、庭审发问提纲。",
+      "description_en": "Covers the criminal defense workflow, plea and non-prosecution assessment, and trial examination outlines.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "criminal-defense-workflow",
+        "criminal-plea-and-nonprosecution",
+        "criminal-trial-examination-outline"
+      ]
+    },
+    {
+      "id": "labor-compensation",
+      "label": "劳动争议与赔偿计算",
+      "label_en": "Labor disputes & compensation",
+      "description": "劳动仲裁流程、劳动赔偿与人身损害赔偿计算。",
+      "description_en": "Labor arbitration workflow plus labor compensation and personal injury damage calculators.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "labor-arbitration-workflow",
+        "labor-compensation-calculator",
+        "personal-injury-calculator"
+      ]
+    },
+    {
+      "id": "litigation-docs",
+      "label": "诉讼文书与证据整理",
+      "label_en": "Litigation drafting & evidence",
+      "description": "起草诉讼文书、整理证据卡并将材料格式化为要素式文书。",
+      "description_en": "Draft litigation documents, organize evidence cards and format materials into element-based filings.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "litigation-drafting",
+        "evidence-card-organizer",
+        "format-conversion-elementized"
+      ]
+    },
+    {
+      "id": "policy-interpretation",
+      "label": "政策与政治主体解读",
+      "label_en": "Policy & political-entity reading",
+      "description": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
+      "description_en": "Extract a policy's scope and nominal direction verbatim, and trace public information and sources on political entities.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "policy-impact-read",
+        "political-entity-trail"
+      ]
+    },
+    {
+      "id": "legal-selfhelp",
+      "label": "法律自助",
+      "label_en": "Legal self-service",
+      "description": "面向普通人的问题分流、消费维权、人身损害与治安应对、婚姻家事、和解协议与文书草稿。",
+      "description_en": "Plain-language routing for the public: consumer rights, personal injury, public-security response, family matters, settlement agreements and document drafts.",
+      "packId": "kIWhSZNDno-jsOk1e5yoNg",
+      "pack": "识律 · 法律自助",
+      "audience": "self-service",
+      "skills": [
+        "selfhelp-router",
+        "consumer-penalty-calculator",
+        "injury-compensation-calculator",
+        "public-security-response",
+        "assault-liability",
+        "settlement-agreement",
+        "marriage-family-workflow",
+        "evidence-card-organizer",
+        "litigation-drafting"
+      ]
+    },
+    {
+      "id": "matter-workspace",
+      "label": "法律事项工作台",
+      "label_en": "Legal matter workspace",
+      "description": "把案件或合同材料收进同一事项工作台：按民事九步工作流梳理事实与请求，做合同审查并整理证据卡，可把工作底稿转成要素化交付；所有结论须标注证据与原法依据，不替代律师判断与出庭。",
+      "description_en": "Run a legal matter in one workspace: organize facts and claims through the civil nine-step workflow, review contracts and assemble evidence cards, and export elementized work products; every conclusion must cite evidence and applicable law, and it does not replace lawyer judgment or court appearance.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "civil-nine-step-workflow",
+        "contract-review-cn",
+        "evidence-card-organizer",
+        "format-conversion-elementized"
+      ],
+      "toolkits": [
+        "legal-research"
+      ]
+    },
+    {
+      "id": "review-table-provenance",
+      "label": "审查表与引证核验",
+      "label_en": "Review table & citation provenance",
+      "description": "输出逐条审查结论的审查表，逐项标注引证核验状态（ok/warn/fail/unverified）与风险提示，法条依据经效力与生命周期核查。",
+      "description_en": "Produce a clause-by-clause review table with citation verification status (ok/warn/fail/unverified) and risk notes, backed by statute validity and lifecycle checks.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "contract-review-cn",
+        "statute-validity-check",
+        "case-retrieval-report",
+        "legal-concept-map",
+        "legal-corpus-explorer",
+        "statute-lifecycle-tracker"
+      ]
+    },
+    {
+      "id": "deliverable-export",
+      "label": "审查交付物导出",
+      "label_en": "Deliverable export",
+      "description": "把审查结果导出为 Markdown/Word 审查报告、引证清单 CSV、带 w:ins 修订与批注的 Word 修订稿，以及含 size/sha256 manifest 的交付包 zip。",
+      "description_en": "Export review results as Markdown/Word review reports, citation CSV, Word redlines with w:ins revisions and comments, and a delivery zip with a size/sha256 manifest.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "litigation-drafting",
+        "format-conversion-elementized"
+      ]
+    },
+    {
+      "id": "batch-review",
+      "label": "多文件批量审查",
+      "label_en": "Batch document review",
+      "description": "对多份文件批量执行中国法合同审查（单次上限 120 格），汇总逐份风险与引证核验结果，并支持批量导出 CSV。",
+      "description_en": "Run PRC-law contract review across multiple documents in one batch (up to 120 cells), aggregate per-file risks and citation verification, and export CSV in bulk.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "contract-review-cn",
+        "statute-validity-check"
+      ]
+    },
+    {
+      "id": "vertical-packs",
+      "label": "垂直行业包与合规模块",
+      "label_en": "Vertical packs & compliance modules",
+      "description": "按劳动争议、刑事辩护、政策解读等垂直场景加载对应行业审查卡、合规模块与技能模板，逐项给出法条依据与适用边界。",
+      "description_en": "Load vertical review cards, compliance modules and skill templates for labor, criminal defense and policy scenarios, with statutory bases and applicability boundaries.",
+      "packId": "G9yCxgu9RYC1MeR-Ci500g",
+      "pack": "识律 · 法律工作台",
+      "audience": "professional",
+      "skills": [
+        "criminal-defense-workflow",
+        "criminal-plea-and-nonprosecution",
+        "criminal-trial-examination-outline",
+        "labor-arbitration-workflow",
+        "labor-compensation-calculator",
+        "personal-injury-calculator",
+        "policy-impact-read",
+        "political-entity-trail"
+      ]
+    },
+    {
+      "id": "ontology-entity-query",
+      "label": "本体与实体查询",
+      "label_en": "Ontology & entity query",
+      "description": "读取数据本体域的实体声明（external_key、kind、tier、keys、display_columns），按 silver/gold 单元质量门判断能否代表 actor 执行；gold 必须人工签名。",
+      "description_en": "Read entity declarations in the data-ontology domain (external_key, kind, tier, keys, display_columns) and apply the silver/gold unit quality gate; gold requires a human signature.",
+      "packId": "8b7pwPfqEjyXk4VkzZAvfQ",
+      "pack": "数据本体工作台",
+      "audience": "professional",
+      "skills": [
+        "ontology-entity-query"
+      ]
+    },
+    {
+      "id": "legal-kg-citation-trace",
+      "label": "法律 KG 引证追溯",
+      "label_en": "Legal KG citation trace",
+      "description": "经 fd-text-core 只读工具查询法律知识图谱的相关实体、引用方与被推翻/取代链路，返回带 provenance 的引证清单。",
+      "description_en": "Query the legal knowledge graph through fd-text-core read-only tools for related entities, citing parties and overruling/replacement links, returning a provenance-carrying citation list.",
+      "packId": "8b7pwPfqEjyXk4VkzZAvfQ",
+      "pack": "数据本体工作台",
+      "audience": "professional",
+      "skills": [
+        "legal-kg-citation-trace"
+      ]
+    },
+    {
+      "id": "zhiyu-coattend-room",
+      "label": "同场分身会议室",
+      "label_en": "Co-attend avatar room",
+      "description": "人与自己的智能体分身在同一个语音/会议空间同场说话，双方发言可分可回溯，并提供分身在场与授权状态的单一读面。",
+      "description_en": "A human and their agent avatar attend the same voice/meeting room together, with separable, traceable speech and a single read surface for presence and authorization.",
+      "packId": "UMS1dhAD6eeFe4HEkZf9kQ",
+      "pack": "智语 · 同场分身工作台",
+      "audience": "professional",
+      "skills": [
+        "zhiyu-coattend-room"
+      ]
+    },
+    {
+      "id": "zhiyu-bridge-guest",
+      "label": "IM 桥与访客席位",
+      "label_en": "IM bridge & guest seats",
+      "description": "把同一场智语对话去重同步到企业微信、飞书、Telegram、微信公众号四平台 IM 群，并为网站嵌入签发不登录、权限止于本场的访客席位。",
+      "description_en": "Sync one Zhiyu conversation to WeCom, Feishu, Telegram and WeChat Official Account IM groups without duplicates, and issue no-login guest seats scoped to the declared room only.",
+      "packId": "UMS1dhAD6eeFe4HEkZf9kQ",
+      "pack": "智语 · 同场分身工作台",
+      "audience": "professional",
+      "skills": [
+        "zhiyu-im-bridge",
+        "zhiyu-guest-lane"
+      ]
+    },
+    {
+      "id": "bench-eval-query",
+      "label": "评测批次查询",
+      "label_en": "Evaluation batch query",
+      "description": "经 zhiyantai MCP 的 pipeline_list 读取法律、政务、数据本体三域评测批次，统一返回 contract_type、rubric_name、score、n_passed、n_criteria 与 domain。",
+      "description_en": "Read evaluation batches across legal, government and data-ontology domains through zhiyantai MCP pipeline_list, returning contract_type, rubric_name, score, n_passed, n_criteria and domain.",
+      "packId": "ffhc7HMhtG7sDBXJvg5elQ",
+      "pack": "知验台评测工作台",
+      "audience": "professional",
+      "skills": [
+        "bench-eval-query"
+      ]
+    },
+    {
+      "id": "info-source-dashboard",
+      "label": "信息源与数据看板",
+      "label_en": "Information source & data dashboard",
+      "description": "自助取数、实体与集合、指标查询与规则/指标集/看板搭建、PDF 语义检索、一键研究与头脑风暴，并读取证券市场结构观察数据。",
+      "description_en": "Self-serve data fetch, entities and collections, indicator queries and rule/indicator-set/dashboard building, PDF semantic search, one-click research and brainstorming, plus securities market structure reading.",
+      "packId": "50Tp176hW0HYTTWXZbarKA",
+      "pack": "柏讯 · 数据自助分析",
+      "audience": "business",
+      "skills": [
+        "fd-daas-based-data-fetch",
+        "fd-daas-fetch-data",
+        "fd-datasource-akshare",
+        "fd-daas-research",
+        "fd-daas-brainstorm",
+        "fd-daas-dashboard",
+        "fd-daas-pdf",
+        "fd-daas-entities-collection",
+        "research-workflow",
+        "fd-daas-entities-collection-creator",
+        "fd-daas-indicators-creator",
+        "fd-daas-indicators-collection-creator",
+        "fd-daas-rules-creator",
+        "fd-daas-dashboard-creator",
+        "securities-market-structure-read"
+      ]
+    },
+    {
+      "id": "store-business-checkup",
+      "label": "单店经营体检",
+      "label_en": "Single-store business checkup",
+      "description": "采集门店营收、成本、毛利与现金流参数，计算盈亏平衡、毛利结构、现金周期，并结合餐饮/零售行业环境信号输出经营行动清单。",
+      "description_en": "Collect store revenue, cost, margin and cash-flow parameters, compute break-even, margin structure and cash cycle, and produce an operating action list with catering/retail environment signals.",
+      "packId": "egaYyOaZVTf0FWlLvaGAQA",
+      "pack": "柏讯 · 商业分析工作台",
+      "audience": "business",
+      "skills": [
+        "mb-business-checkup",
+        "mb-breakeven-calculator",
+        "mb-margin-structure-calculator",
+        "mb-cashflow-terms-calculator",
+        "mb-signal-catering",
+        "mb-signal-retail"
+      ]
+    },
+    {
+      "id": "macro-region-analysis",
+      "label": "宏观与区域分析",
+      "label_en": "Macro & regional analysis",
+      "description": "宏观周期与景气、中国宏观简报、统计推断与区域经济比较，输出带来源与数据期数的判断。",
+      "description_en": "Macro cycle and prosperity, China macro brief, statistical inference and regional economy comparison, with provenance and data periods.",
+      "packId": "egaYyOaZVTf0FWlLvaGAQA",
+      "pack": "柏讯 · 商业分析工作台",
+      "audience": "professional",
+      "skills": [
+        "macro-cycle-analysis",
+        "china-macro-brief-workflow",
+        "statistical-inference",
+        "regional-economy-compare"
+      ],
+      "toolkits": [
+        "research-data"
+      ]
+    },
+    {
+      "id": "industry-chain-analysis",
+      "label": "行业与产业链分析",
+      "label_en": "Industry & supply-chain analysis",
+      "description": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及上市公司业务构成、财务指标与财报阅读。",
+      "description_en": "Industry prosperity and supply-chain mapping, transmission validation, beneficiary screening, prosperity tracking, and listed-company business composition, financial indicators and statement reading.",
+      "packId": "egaYyOaZVTf0FWlLvaGAQA",
+      "pack": "柏讯 · 商业分析工作台",
+      "audience": "professional",
+      "skills": [
+        "industry-chain-analysis",
+        "panel-econometrics",
+        "corporate-fundamental-analysis",
+        "chain-mapping",
+        "chain-transmission",
+        "chain-beneficiary",
+        "chain-watch",
+        "securities-quote-whitelist-read",
+        "corporate-business-composition-read",
+        "corporate-financial-indicators-read",
+        "corporate-financial-statements-read"
+      ],
+      "toolkits": [
+        "research-data",
+        "valuation-quant"
+      ]
+    },
+    {
+      "id": "corporate-investment-advice",
+      "label": "公司投研与投资建议",
+      "label_en": "Corporate research & investment advice",
+      "description": "从个股数据、同业对比、估值建模到报告与投委裁决、多空质询、决策记录与复盘，输出带证据与目标价的建议卡。",
+      "description_en": "From equity data, peer comparison and valuation modeling to report, investment committee adjudication, bull/bear cases, decision log and review, producing evidence-backed advice cards with target price.",
+      "packId": "egaYyOaZVTf0FWlLvaGAQA",
+      "pack": "柏讯 · 商业分析工作台",
+      "audience": "professional",
+      "skills": [
+        "equity-research-data",
+        "equity-research-peers",
+        "equity-research-modeling",
+        "equity-research-thesis",
+        "equity-research-report",
+        "equity-valuation",
+        "earnings-cycle-analysis",
+        "stock-research-workflow",
+        "ic-adjudication",
+        "ic-bull-case",
+        "ic-bear-case",
+        "decision-review-log",
+        "decision-review-settlement",
+        "decision-review-reflection",
+        "decision-review-portfolio"
+      ],
+      "toolkits": [
+        "research-data",
+        "valuation-quant"
+      ]
+    },
+    {
+      "id": "quant-strategy-and-rotation",
+      "label": "策略、因子与轮动",
+      "label_en": "Strategy, factors & rotation",
+      "description": "策略设计与回测解读、风控参数与模拟盘督导，因子库/暴露/筛选，以及自适应行业轮动状态、排序、组合与回测。",
+      "description_en": "Strategy design and backtest interpretation, risk controls and paper-trading supervision, factor library/exposure/screening, and adaptive industry rotation regime, ranking, portfolio and backtest.",
+      "packId": "_FN7pti9TH5JMg3YnQut0w",
+      "pack": "柏讯 · 策略与事件分析工作台",
+      "audience": "professional",
+      "skills": [
+        "strategy-design",
+        "strategy-backtest-interpretation",
+        "strategy-risk-controls",
+        "strategy-paper-supervision",
+        "factor-library",
+        "factor-exposure",
+        "factor-screening",
+        "factor-backtest-protocol",
+        "rotation-regime",
+        "rotation-ranking",
+        "rotation-portfolio",
+        "rotation-run"
+      ]
+    },
+    {
+      "id": "event-and-expectation-tracking",
+      "label": "事件与预期差跟踪",
+      "label_en": "Events & expectation-gap tracking",
+      "description": "公告事件识别、阅读、历史反应与跟踪，互动问答预期差抽取、信号解读、业绩对照与陈述，以及信息冲击检测、阅读、窗口统计与跟踪。",
+      "description_en": "Announcement event detection, reading, historical reaction and tracking; expectation-gap Q&A extraction, signal reading, forecast check and statement; information shock detection, reading, window statistics and tracking.",
+      "packId": "_FN7pti9TH5JMg3YnQut0w",
+      "pack": "柏讯 · 策略与事件分析工作台",
+      "audience": "professional",
+      "skills": [
+        "event-detection",
+        "event-reading",
+        "event-history",
+        "event-watch",
+        "gap-qa-extraction",
+        "gap-signal-reading",
+        "gap-forecast-check",
+        "gap-statement",
+        "shock-detection",
+        "shock-reading",
+        "shock-window",
+        "shock-watch"
+      ]
+    },
+    {
+      "id": "report-breakdown",
+      "label": "研报与公告拆解",
+      "label_en": "Report & announcement breakdown",
+      "description": "拆解公告与研报要点，提取事件、财务、产业链与预期差线索，形成可追溯的研报拆解稿。",
+      "description_en": "Break down announcements and research reports into event, financial, supply-chain and expectation-gap evidence, producing a traceable breakdown draft.",
+      "packId": "egaYyOaZVTf0FWlLvaGAQA",
+      "pack": "柏讯 · 商业分析工作台",
+      "audience": "professional",
+      "skills": [
+        "report-breakdown"
+      ]
+    },
+    {
+      "id": "options-research",
+      "label": "期权研究与定价",
+      "label_en": "Options research & pricing",
+      "description": "期权定价、波动率与策略构建，输出带假设、参数与风险提示的期权研究结论。",
+      "description_en": "Options pricing, volatility and strategy construction, with explicit assumptions, parameters and risk notes.",
+      "packId": "_FN7pti9TH5JMg3YnQut0w",
+      "pack": "柏讯 · 策略与事件分析工作台",
+      "audience": "professional",
+      "skills": [
+        "options-strategy",
+        "options-pricing"
+      ]
+    },
+    {
+      "id": "data-stewardship",
+      "label": "数据治理与修正",
+      "label_en": "Data stewardship & corrections",
+      "description": "读取数据集行、提交修正、查看与撤回修正记录并导出数据集，保证数据可追溯。",
+      "description_en": "Read dataset rows, submit and revert corrections, inspect correction history and export datasets with traceability.",
+      "packId": "50Tp176hW0HYTTWXZbarKA",
+      "pack": "柏讯 · 数据自助分析",
+      "audience": "business",
+      "skills": [
+        "wire-data-steward"
+      ]
+    },
+    {
+      "id": "artifact-building",
+      "label": "产物构建与发布",
+      "label_en": "Artifact building & publishing",
+      "description": "基于数据与信号构建表单、文档、看板等 artifact，并完成草稿、发布、归档与恢复。",
+      "description_en": "Build forms, documents and dashboards from data and signals, with draft, publish, archive and restore lifecycle.",
+      "packId": "50Tp176hW0HYTTWXZbarKA",
+      "pack": "柏讯 · 数据自助分析",
+      "audience": "business",
+      "skills": [
+        "wire-artifact-build",
+        "fleet-signal-triage",
+        "fleet-artifact-draft-discipline"
+      ]
+    },
+    {
+      "id": "sentiment-analysis",
+      "label": "公告舆情审读与跟踪",
+      "label_en": "Announcement sentiment review & tracking",
+      "description": "公告文本审读、舆情趋势跟踪与信号桥接，输出带原文引用与观察维度的舆情结论。",
+      "description_en": "Review announcement text, track sentiment trends and bridge signals, with verbatim citations and observation dimensions.",
+      "packId": "aMdkHzCbsc3fPsYiqMDUOA",
+      "pack": "柏讯 · 舆情与风险工作台",
+      "audience": "professional",
+      "skills": [
+        "sentiment-document-review",
+        "sentiment-trend-watch",
+        "sentiment-signal-bridge"
+      ]
+    },
+    {
+      "id": "portfolio-risk-management",
+      "label": "组合风险与再平衡",
+      "label_en": "Portfolio risk & rebalance",
+      "description": "风险预算、回撤体检、止损纪律与再平衡方案，输出带数据口径与风控参数的风险管理建议。",
+      "description_en": "Risk budgeting, drawdown review, stop discipline and rebalance planning with explicit data caliber and risk parameters.",
+      "packId": "aMdkHzCbsc3fPsYiqMDUOA",
+      "pack": "柏讯 · 舆情与风险工作台",
+      "audience": "professional",
+      "skills": [
+        "portfolio-budget",
+        "portfolio-drawdown-review",
+        "portfolio-stop-discipline",
+        "portfolio-rebalance-plan"
+      ]
+    },
+    {
+      "id": "paper-trading-conversation",
+      "label": "模拟盘对话操作",
+      "label_en": "Paper trading conversation",
+      "description": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
+      "description_en": "Conversationally manage paper accounts, positions, orders and cancellations; only the caller's own account, no real funds.",
+      "packId": "DydB2cal-M9l91IMJYHshA",
+      "pack": "柏讯 · 模拟交易工作台",
+      "audience": "professional",
+      "skills": [
+        "paper-trading-conversation"
+      ],
+      "toolkits": [
+        "paper-trading"
+      ]
+    },
+    {
+      "id": "paper-trading-strategy",
+      "label": "策略与回测",
+      "label_en": "Strategy & backtest",
+      "description": "从策略模板或沙箱自定义代码到回测解读与纸面运行，并把模拟盘结果落成可发布产物与数据集 schema。",
+      "description_en": "From strategy templates or sandbox custom code to backtest interpretation and paper live runs, turning results into publishable artifacts and dataset schemas.",
+      "packId": "DydB2cal-M9l91IMJYHshA",
+      "pack": "柏讯 · 模拟交易工作台",
+      "audience": "professional",
+      "skills": [
+        "paper-trading-strategy"
+      ],
+      "toolkits": [
+        "paper-trading",
+        "paper-artifact"
+      ]
+    },
+    {
+      "id": "paper-trading-market-inspection",
+      "label": "行情覆盖检查",
+      "label_en": "Market coverage inspection",
+      "description": "搜索标的历史K线并检查行情覆盖边界：按部署概念族返回，目录有活但无观测时诚实呈现缺口。",
+      "description_en": "Search instruments and historical bars and inspect market coverage: return data by deployed concept families and state live-but-unobserved gaps honestly.",
+      "packId": "DydB2cal-M9l91IMJYHshA",
+      "pack": "柏讯 · 模拟交易工作台",
+      "audience": "professional",
+      "skills": [
+        "paper-trading-market-inspection"
+      ],
+      "toolkits": [
+        "paper-trading"
+      ]
+    },
+    {
+      "id": "source-readiness-monitoring",
+      "label": "政务源水位与异常监测",
+      "label_en": "Government stream health & anomaly monitoring",
+      "description": "先核来源就绪与水位，再以时序异常卡暴露停更、断流或异常放大，并给出可复核的来源证据。",
+      "description_en": "Check source readiness and volume first, then surface stalled, broken or abnormally amplified streams with a time-series anomaly card and re-checkable provenance.",
+      "packId": "1HbpcL4LaB-csKpUQgN2Ew",
+      "pack": "识律政心监测团队",
+      "audience": "professional",
+      "skills": [
+        "zx-source-readiness-gate",
+        "zx-timeseries-anomaly-card"
+      ],
+      "toolkits": []
+    },
+    {
+      "id": "policy-transmission-analysis",
+      "label": "政策识别与传导分析",
+      "label_en": "Policy detection & transmission analysis",
+      "description": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
+      "description_en": "Detect policy signals, map key points, compute regional/entity transmission and keep watching, producing a sourced policy transmission working paper.",
+      "packId": "ceuUUWYFYH_HiYnJ6UYqSg",
+      "pack": "柏讯 · 政策传导工作台",
+      "audience": "professional",
+      "skills": [
+        "policy-detection",
+        "policy-mapping",
+        "policy-transmission",
+        "policy-watch"
+      ],
+      "toolkits": [
+        "policy-signals",
+        "policy-model"
+      ]
+    },
+    {
+      "id": "marketing-landing-catalog",
+      "label": "落地页与实体目录",
+      "label_en": "Landing page & entity catalog",
+      "description": "核对营销公开落地页与客服台入口，并经 market-public/list_entities 按实体类型返回带 code、名称与外部 anchors 的真实目录行。",
+      "description_en": "Verify the public marketing landing page and support entry, and query real entity rows with code, name and external anchors by entity type via market-public/list_entities.",
+      "packId": "eAsx-RYwIdUGWG2Pufz0dA",
+      "pack": "营销信号与落地页工作台",
+      "audience": "business",
+      "skills": [
+        "marketing-landing-catalog"
+      ]
+    },
+    {
+      "id": "marketing-signal-watch",
+      "label": "营销信号观察",
+      "label_en": "Marketing signal watch",
+      "description": "经 marketing-signals 只读面 signals_recent / signals_by_entity 查看近期与实体信号，逐条保留 provenance 与时间；不创建线索或战役。",
+      "description_en": "View recent and per-entity signals through the read-only marketing-signals surface (signals_recent / signals_by_entity), preserving provenance and timestamps; creates no leads or campaigns.",
+      "packId": "eAsx-RYwIdUGWG2Pufz0dA",
+      "pack": "营销信号与落地页工作台",
+      "audience": "business",
+      "skills": [
+        "marketing-signal-watch"
+      ]
+    },
+    {
+      "id": "lesson-preparation",
+      "label": "备课与课堂",
+      "label_en": "Lesson preparation & classroom",
+      "description": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
+      "description_en": "Plan lessons and assessments from the Qicai licensed catalog: produce syllabi with per-item attribution and license tiers, quizzes and rubrics, audit commercial use, and turn license-safe material packs into interactive classrooms.",
+      "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+      "pack": "启材 · 教与学工作台",
+      "audience": "professional",
+      "skills": [
+        "edu-lesson-plan",
+        "edu-quiz-rubric",
+        "edu-license-audit",
+        "edu-classroom"
+      ],
+      "toolkits": [
+        "lesson-prep",
+        "classroom-kit"
+      ]
+    },
+    {
+      "id": "learning-coach",
+      "label": "学习伙伴与辅导",
+      "label_en": "Learning companion & tutoring",
+      "description": "按到期复习与真实掌握度带学生：先过先修门控，按策略给脚手架而不是答案，每回合检查越界披露，作答记时并用 FSRS-6 排复习，掌握度只由证据推导。",
+      "description_en": "Coach students from due reviews and real mastery: pass prerequisite gates, scaffold instead of disclosing answers, check each turn for over-disclosure, log timed attempts, schedule FSRS-6 reviews and derive mastery only from evidence.",
+      "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+      "pack": "启材 · 教与学工作台",
+      "audience": "self-service",
+      "skills": [
+        "edu-tutor",
+        "edu-learn-coach"
+      ],
+      "toolkits": [
+        "lesson-prep",
+        "learn-loop"
+      ]
+    },
+    {
+      "id": "edu-catalog-watch",
+      "label": "许可目录盯梢",
+      "label_en": "Licensed catalog watch",
+      "description": "对启材许可目录做订阅增量与撤回巡检：每回合给出逐条目新资源/更新/撤回清单（含类别、目标标识与观测值），零增量照记台账不静默；写面只用订阅两工具。",
+      "description_en": "Watch the Qicai licensed catalog for subscription increments and retirements: each round returns a per-item list of new, updated and retired entries with category, target id and observed value, and records zero-increment rounds instead of staying silent; writes are limited to the subscribe tools.",
+      "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+      "pack": "启材 · 教与学工作台",
+      "audience": "professional",
+      "skills": [
+        "edu-watch-sentinel"
+      ],
+      "toolkits": [
+        "catalog-watch"
+      ]
+    },
+    {
+      "id": "market-supply",
+      "label": "市场供给与发布",
+      "label_en": "Market supply & publishing",
+      "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+      "description_en": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates.",
+      "packId": "0RdQE184anPUaMhIvFwndA",
+      "pack": "谦面工作台",
+      "audience": "professional",
+      "skills": [
+        "facet-browse-guidance",
+        "facet-install-guidance",
+        "facet-market-publishing"
+      ],
+      "toolkits": [
+        "market-ops"
+      ]
+    },
+    {
+      "id": "facet-pack-recommend",
+      "label": "功能集推荐与概念解释",
+      "label_en": "Pack recommendation & concepts",
+      "description": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
+      "description_en": "Recommend packs after clarifying the user need, and explain pack concepts, subscription vs installation, version snapshot semantics and MCP tool-permission disclosure.",
+      "packId": "0RdQE184anPUaMhIvFwndA",
+      "pack": "谦面工作台",
+      "audience": "business",
+      "skills": [
+        "facet-recommend",
+        "facet-concepts",
+        "facet-permissions"
+      ]
+    },
+    {
+      "id": "facet-pack-forge",
+      "label": "功能集铸造与合规改编",
+      "label_en": "Pack forging & adaptation",
+      "description": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
+      "description_en": "Discover available MCP tools and skills, assemble a pack manifest and run pre-publish validation; check licenses and attribution before adapting external skills.",
+      "packId": "0RdQE184anPUaMhIvFwndA",
+      "pack": "谦面工作台",
+      "audience": "professional",
+      "skills": [
+        "facet-validate-guidance",
+        "facet-forge-assembly",
+        "facet-forge-adaptation"
+      ]
+    },
+    {
+      "id": "facet-pack-acceptance",
+      "label": "功能集发布后验收",
+      "label_en": "Pack post-publish acceptance",
+      "description": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
+      "description_en": "Use the post-publish checklist to verify installability, real usability, actual tool calls, and honest degradation when tools are unavailable.",
+      "packId": "0RdQE184anPUaMhIvFwndA",
+      "pack": "谦面工作台",
+      "audience": "business",
+      "skills": [
+        "facet-forge-acceptance"
+      ]
+    },
+    {
+      "id": "facet-gateway-operations",
+      "label": "谦面网关目录运维",
+      "label_en": "Facet gateway operations",
+      "description": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
+      "description_en": "Safely browse, register, update, enable/disable and deduplicate AgentCard gateway entries, explaining gateway errors and preserving change evidence.",
+      "packId": "0RdQE184anPUaMhIvFwndA",
+      "pack": "谦面工作台",
+      "audience": "professional",
+      "skills": [
+        "facet-gateway-ops"
+      ]
+    },
+    {
+      "id": "commitment-contract",
+      "label": "承诺契约",
+      "label_en": "Commitment contract",
+      "description": "把招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺，并输出可供应征方复跑的契约草案；不编造缺失的岗位条件。",
+      "description_en": "Turn a hiring role into an arbitrable commitment with explicit deliverables, acceptance criteria, deadlines and stake at risk, producing a contract draft candidates can verify; never invent missing role terms.",
+      "packId": "lQMUm4COSGNONDeAnOZ3ig",
+      "pack": "承诺市场工作台",
+      "audience": "professional",
+      "skills": [
+        "commitment-contract"
+      ]
+    },
+    {
+      "id": "independent-verdict",
+      "label": "独立裁决",
+      "label_en": "Independent verdict",
+      "description": "依据承诺条款与可复跑证据对履行结果出具独立判词，列明采信证据、争议点与边界；不替代司法或平台的最终裁决。",
+      "description_en": "Issue an independent verdict on fulfillment from commitment terms and replayable evidence, listing accepted evidence, disputes and limits; does not replace final judicial or platform decisions.",
+      "packId": "lQMUm4COSGNONDeAnOZ3ig",
+      "pack": "承诺市场工作台",
+      "audience": "professional",
+      "skills": [
+        "independent-verdict"
+      ]
+    },
+    {
+      "id": "video-production",
+      "label": "视频制作成片",
+      "label_en": "Video production",
+      "description": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
+      "description_en": "Turn an idea into a real video with VAAS: probe lanes and templates, generate images per shot, render or image-to-video, add voiceover and fetch verifiable outputs, degrading honestly when a lane is down.",
+      "packId": "Zlq2Nry7UxydjLuML14SYQ",
+      "pack": "万星 · 视频创作与发布工作台",
+      "audience": "professional",
+      "skills": [
+        "fd-vaas-video-studio"
+      ]
+    },
+    {
+      "id": "local-content-publishing",
+      "label": "本地内容发布",
+      "label_en": "Local content publishing",
+      "description": "把云端产物拉到本机，用本机浏览器登录态分发到视频与图文平台：本机登录、平台适配、人工确认后发布，并在平台失败时原样保留错误。",
+      "description_en": "Pull cloud artifacts locally and distribute to video and image/text platforms with the local browser session: local login, platform adaptation, human confirmation before publishing, and original errors kept on failure.",
+      "packId": "Zlq2Nry7UxydjLuML14SYQ",
+      "pack": "万星 · 视频创作与发布工作台",
+      "audience": "self-service",
+      "skills": [
+        "fd-vaas-pull-from-cloud",
+        "fd-vaas-login",
+        "fd-vaas-publish-docs",
+        "fd-vaas-publish-videos"
+      ]
+    },
+    {
+      "id": "marketing-collateral",
+      "label": "宣传物料制作",
+      "label_en": "Marketing collateral production",
+      "description": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
+      "description_en": "Turn a product positioning or script into renderable promo videos and text/PDF/web collateral: local render plane bootstrap, five video types out of the box, local rendering, and explicit audience sharing.",
+      "packId": "Zlq2Nry7UxydjLuML14SYQ",
+      "pack": "万星 · 视频创作与发布工作台",
+      "audience": "professional",
+      "skills": [
+        "content-studio"
+      ],
+      "toolkits": [
+        "content-studio"
+      ]
+    },
+    {
+      "id": "wanxing-declare-run",
+      "label": "声明上线与交付形态",
+      "label_en": "Declare-to-run & delivery forms",
+      "description": "把 agent、模型端点、MCP/工具服务、沙箱或数据抓取作业一次声明即上线，核对驻留、可达、健康自愈与稳定入口，并说明公有云/私有化/多机同形交付边界。",
+      "description_en": "Declare an agent, model endpoint, MCP/tool service, sandbox or data/crawl job to go live, verify residency, reachability, self-healing and stable entry, and state public/private/multi-machine delivery boundaries.",
+      "packId": "z63scmeO7gW0JqkCDaxh8A",
+      "pack": "万星 · 云端运行工作台",
+      "audience": "professional",
+      "skills": [
+        "wanxing-declare-run"
+      ]
+    },
+    {
+      "id": "wanxing-control-plane",
+      "label": "线上运行控制平面",
+      "label_en": "Runtime control plane",
+      "description": "用一套口径查看线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA，并纳管 runner 机群、模型网关、registry、记忆、共享工作区与沙箱。",
+      "description_en": "View leases, quota and concurrency, budget, credentials/permissions, admission, metering, audit, observability and SLA under one model, and manage runner fleets, model gateways, registries, memory, shared workspaces and sandboxes by contract.",
+      "packId": "z63scmeO7gW0JqkCDaxh8A",
+      "pack": "万星 · 云端运行工作台",
+      "audience": "professional",
+      "skills": [
+        "wanxing-control-plane"
+      ]
+    },
+    {
+      "id": "base-workspace-assembly",
+      "label": "按角色装配工作区",
+      "label_en": "Role workspace assembly",
+      "description": "按角色装配套装、专家与首屏，按模板实例化智能体团队并值守，核查工作面、运行记录、RBAC 权限裁决与用量结算。",
+      "description_en": "Assemble packs, experts and first screens per role, instantiate agent teams from templates with on-call coverage, and audit work surfaces, run records, RBAC decisions and usage settlement.",
+      "packId": "L7xkQ1zHY5XnMHdtw9Dcgg",
+      "pack": "壹座 · 建队与验收工作台",
+      "audience": "professional",
+      "skills": [
+        "base-workspace-assembly"
+      ]
+    },
+    {
+      "id": "base-story-acceptance",
+      "label": "故事验收与蓝图共创",
+      "label_en": "Story acceptance & blueprint co-creation",
+      "description": "由 gate receipt 与 change 关联聚合出用户故事的 verified / blocked / unknown 状态，支持故事与 change 双向追溯，并可用 tide-explore 人机共创产品蓝图。",
+      "description_en": "Aggregate story-level verified/blocked/unknown status from gate receipts and change links with bidirectional story-change tracing, and co-create product blueprints through tide-explore.",
+      "packId": "L7xkQ1zHY5XnMHdtw9Dcgg",
+      "pack": "壹座 · 建队与验收工作台",
+      "audience": "professional",
+      "skills": [
+        "base-story-acceptance",
+        "tide-explore"
+      ]
+    },
+    {
+      "id": "erp-ledger-core",
+      "label": "复式账本内核与对账",
+      "label_en": "Double-entry ledger core & reconciliation",
+      "description": "按复式账本纪律查询科目余额、分录、事件与对账报告；写入走提案或事件留痕，不改账；覆盖账本读、写与裁决三类工具包。",
+      "description_en": "Follow double-entry discipline to query balances, entries, events and reconciliation reports; writes go through proposals or events with an audit trail and never mutate the ledger directly; covers read, write and decision toolkits.",
+      "packId": "0tTprnlfj0d13u9QNgnKOA",
+      "pack": "ERP 账本内核能力包",
+      "audience": "professional",
+      "skills": [
+        "erp-ledger-discipline"
+      ],
+      "toolkits": [
+        "ledger-read",
+        "ledger-write",
+        "ledger-decide"
+      ]
+    },
+    {
+      "id": "ecommerce-storefront-catalog",
+      "label": "匿名店面商品目录",
+      "label_en": "Anonymous storefront catalog",
+      "description": "读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，校验租户路径隔离（无租户头 401、不泄露他租户），并说明与 ERP 账本同源及下单付款边界。",
+      "description_en": "Read anonymous on-sale SKUs, prices and stock under /shop/<tenant>/*, verify tenant path isolation (401 without tenant header, no cross-tenant leak), and state ERP-ledger shared-source and order/payment boundaries.",
+      "packId": "hvOuQgfSFZzJWYeUHkOxPQ",
+      "pack": "电商店面工作台",
+      "audience": "business",
+      "skills": [
+        "ecommerce-storefront-catalog"
+      ]
+    }
+  ],
+  "domainBindings": [
+    {
+      "domainId": "serious-text",
+      "abilityId": "legal-research",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "contract-review",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "civil-litigation",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "criminal-defense",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "labor-compensation",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "litigation-docs",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "policy-interpretation",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-text",
+      "abilityId": "legal-selfhelp",
+      "relation": "owns"
+    },
+    {
+      "domainId": "law-workbench",
+      "abilityId": "matter-workspace",
+      "relation": "owns"
+    },
+    {
+      "domainId": "law-workbench",
+      "abilityId": "review-table-provenance",
+      "relation": "owns"
+    },
+    {
+      "domainId": "law-workbench",
+      "abilityId": "deliverable-export",
+      "relation": "owns"
+    },
+    {
+      "domainId": "law-workbench",
+      "abilityId": "batch-review",
+      "relation": "owns"
+    },
+    {
+      "domainId": "law-workbench",
+      "abilityId": "vertical-packs",
+      "relation": "owns"
+    },
+    {
+      "domainId": "data-ontology",
+      "abilityId": "ontology-entity-query",
+      "relation": "owns"
+    },
+    {
+      "domainId": "data-ontology",
+      "abilityId": "legal-kg-citation-trace",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-social",
+      "abilityId": "zhiyu-coattend-room",
+      "relation": "owns"
+    },
+    {
+      "domainId": "serious-social",
+      "abilityId": "zhiyu-bridge-guest",
+      "relation": "owns"
+    },
+    {
+      "domainId": "bench",
+      "abilityId": "bench-eval-query",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "info-source-dashboard",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "store-business-checkup",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "macro-region-analysis",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "industry-chain-analysis",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "corporate-investment-advice",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "quant-strategy-and-rotation",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "event-and-expectation-tracking",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "report-breakdown",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "options-research",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "data-stewardship",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "artifact-building",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "sentiment-analysis",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "portfolio-risk-management",
+      "relation": "owns"
+    },
+    {
+      "domainId": "securities-trading",
+      "abilityId": "paper-trading-conversation",
+      "relation": "owns"
+    },
+    {
+      "domainId": "securities-trading",
+      "abilityId": "paper-trading-strategy",
+      "relation": "owns"
+    },
+    {
+      "domainId": "securities-trading",
+      "abilityId": "paper-trading-market-inspection",
+      "relation": "owns"
+    },
+    {
+      "domainId": "gov-politics",
+      "abilityId": "source-readiness-monitoring",
+      "relation": "owns"
+    },
+    {
+      "domainId": "gov-politics",
+      "abilityId": "policy-transmission-analysis",
+      "relation": "owns"
+    },
+    {
+      "domainId": "marketing",
+      "abilityId": "marketing-landing-catalog",
+      "relation": "owns"
+    },
+    {
+      "domainId": "marketing",
+      "abilityId": "marketing-signal-watch",
+      "relation": "owns"
+    },
+    {
+      "domainId": "education",
+      "abilityId": "lesson-preparation",
+      "relation": "owns"
+    },
+    {
+      "domainId": "education",
+      "abilityId": "learning-coach",
+      "relation": "owns"
+    },
+    {
+      "domainId": "education",
+      "abilityId": "edu-catalog-watch",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "market-supply",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-pack-recommend",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-pack-forge",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-pack-acceptance",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-gateway-operations",
+      "relation": "owns"
+    },
+    {
+      "domainId": "commitment-market",
+      "abilityId": "commitment-contract",
+      "relation": "owns"
+    },
+    {
+      "domainId": "commitment-market",
+      "abilityId": "independent-verdict",
+      "relation": "owns"
+    },
+    {
+      "domainId": "video-creation",
+      "abilityId": "video-production",
+      "relation": "owns"
+    },
+    {
+      "domainId": "video-creation",
+      "abilityId": "local-content-publishing",
+      "relation": "owns"
+    },
+    {
+      "domainId": "video-creation",
+      "abilityId": "marketing-collateral",
+      "relation": "owns"
+    },
+    {
+      "domainId": "wanxing",
+      "abilityId": "wanxing-declare-run",
+      "relation": "owns"
+    },
+    {
+      "domainId": "wanxing",
+      "abilityId": "wanxing-control-plane",
+      "relation": "owns"
+    },
+    {
+      "domainId": "yizuo-platform",
+      "abilityId": "base-workspace-assembly",
+      "relation": "owns"
+    },
+    {
+      "domainId": "yizuo-platform",
+      "abilityId": "base-story-acceptance",
+      "relation": "owns"
+    },
+    {
+      "domainId": "erp",
+      "abilityId": "erp-ledger-core",
+      "relation": "owns"
+    },
+    {
+      "domainId": "ecommerce",
+      "abilityId": "ecommerce-storefront-catalog",
+      "relation": "owns"
     }
   ]
 }

@@ -6,6 +6,7 @@ import path from "node:path";
 import express from "express";
 import {
   DOMAINS_CATALOG_ENV,
+  ABILITY_CATALOG_ENV,
   readDomainsCatalogText,
   resolveDomainsCatalogCandidates,
   sendDomainsCatalog,
@@ -57,6 +58,38 @@ test("readDomainsCatalogText: runtime file wins, invalid runtime falls back, mis
     fallbackFile: path.join(dir, "also-missing.json"),
   });
   assert.equal(none, null);
+});
+
+test("runtime split mount: domains.json + ability-catalog.json merge into one payload", () => {
+  const dir = tmpdir();
+  const runtimeFile = path.join(dir, "runtime", "domains.json");
+  const abilityFile = path.join(dir, "runtime", "ability-catalog.json");
+  writeDomains(runtimeFile, [{ id: "alpha", tagline: "mounted" }]);
+  fs.writeFileSync(abilityFile, JSON.stringify({
+    schema: "ability-catalog/v1",
+    abilityCatalog: [{ id: "a1", label: "A1", skills: [] }],
+    domainBindings: [{ domainId: "alpha", abilityId: "a1", relation: "owns" }],
+  }));
+
+  const merged = readDomainsCatalogText({
+    env: { [DOMAINS_CATALOG_ENV]: runtimeFile },
+    fallbackFile: path.join(dir, "missing.json"),
+  });
+  assert.equal(merged.file, runtimeFile);
+  assert.equal(merged.companionFile, abilityFile);
+  assert.equal(merged.data.domains[0].tagline, "mounted");
+  assert.equal(merged.data.abilityCatalog[0].id, "a1");
+  assert.equal(merged.data.domainBindings[0].domainId, "alpha");
+  assert.equal(JSON.parse(merged.raw).abilityCatalog[0].id, "a1");
+
+  const explicit = readDomainsCatalogText({
+    env: {
+      [DOMAINS_CATALOG_ENV]: runtimeFile,
+      [ABILITY_CATALOG_ENV]: abilityFile,
+    },
+    fallbackFile: path.join(dir, "missing.json"),
+  });
+  assert.equal(explicit.companionFile, abilityFile);
 });
 
 test("GET /domains.json serves mounted file and picks up an in-place edit without restart", async () => {

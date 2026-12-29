@@ -34,14 +34,42 @@ for (const rel of files) {
     failures.push(`${rel}: invalid JSON (${err.message})`);
     continue;
   }
+  // Canonical model: global abilityCatalog + domainBindings at top level.
+  let abilitiesByDomain = new Map();
+  if (Array.isArray(payload?.abilityCatalog) || Array.isArray(payload?.domainBindings)) {
+    if (!Array.isArray(payload.abilityCatalog)) failures.push(`${rel}: abilityCatalog must be an array`);
+    if (!Array.isArray(payload.domainBindings)) failures.push(`${rel}: domainBindings must be an array`);
+    const catalog = Array.isArray(payload.abilityCatalog) ? payload.abilityCatalog : [];
+    const bindings = Array.isArray(payload.domainBindings) ? payload.domainBindings : [];
+    const domainIds = new Set((payload.domains ?? []).map((d) => d?.id).filter(Boolean));
+    const byId = new Map();
+    for (const a of catalog) {
+      const id = String(a?.id ?? "").trim();
+      if (!id) failures.push(`${rel} abilityCatalog: ability missing id`);
+      else if (byId.has(id)) failures.push(`${rel} abilityCatalog: duplicate id ${id}`);
+      else byId.set(id, a);
+    }
+    for (const b of bindings) {
+      if (!domainIds.has(b?.domainId)) failures.push(`${rel} domainBindings: unknown domainId ${b?.domainId || "(none)"}`);
+      if (!byId.has(b?.abilityId)) failures.push(`${rel} domainBindings: unknown abilityId ${b?.abilityId || "(none)"}`);
+      if (b?.domainId && byId.has(b?.abilityId)) {
+        if (!abilitiesByDomain.has(b.domainId)) abilitiesByDomain.set(b.domainId, []);
+        abilitiesByDomain.get(b.domainId).push(byId.get(b.abilityId));
+      }
+    }
+    summaries.push(`${rel}: canonical catalog ${byId.size} abilities, ${bindings.length} bindings`);
+  }
   for (const domain of payload?.domains ?? []) {
-    if (!Array.isArray(domain?.abilities) || !domain.abilities.length) continue;
+    const domainAbilities = Array.isArray(payload?.abilityCatalog) && Array.isArray(payload?.domainBindings)
+      ? (abilitiesByDomain.get(domain.id) ?? [])
+      : (Array.isArray(domain?.abilities) ? domain.abilities : []);
+    if (!domainAbilities.length) continue;
     const bindings = new Set((domain.backing?.packBindings ?? []).map((b) => b?.packId).filter(Boolean));
     if ((domain.backing?.legacyPackBindings ?? []).length) {
       failures.push(`${rel} ${domain.id}: legacyPackBindings must be removed`);
     }
     const seen = new Set();
-    for (const [i, a] of domain.abilities.entries()) {
+    for (const [i, a] of domainAbilities.entries()) {
       const id = String(a?.id ?? "").trim();
       const label = String(a?.label ?? a?.label_en ?? "").trim();
       if (!id || !label) failures.push(`${rel} ${domain.id} abilities[${i}]: missing id or label`);
@@ -54,7 +82,7 @@ for (const rel of files) {
         failures.push(`${rel} ${domain.id} ability ${id}: must list at least one skill`);
       }
     }
-    summaries.push(`${rel} ${domain.id}: ${bindings.size} packs, ${domain.abilities.length} abilities`);
+    summaries.push(`${rel} ${domain.id}: ${bindings.size} packs, ${domainAbilities.length} abilities`);
   }
 }
 
@@ -66,8 +94,19 @@ if (liveBase) {
     failures.push(`live: cannot read ${files[0]} (${err.message})`);
     payload = null;
   }
+  const liveBindingsByDomain = new Map();
+  if (Array.isArray(payload?.domainBindings) && Array.isArray(payload?.abilityCatalog)) {
+    for (const b of payload.domainBindings) {
+      if (!b?.domainId || !b?.abilityId) continue;
+      if (!liveBindingsByDomain.has(b.domainId)) liveBindingsByDomain.set(b.domainId, 0);
+      liveBindingsByDomain.set(b.domainId, liveBindingsByDomain.get(b.domainId) + 1);
+    }
+  }
   for (const domain of payload?.domains ?? []) {
-    if (!Array.isArray(domain?.abilities) || !domain.abilities.length) continue;
+    const liveCount = Array.isArray(payload?.abilityCatalog) && Array.isArray(payload?.domainBindings)
+      ? (liveBindingsByDomain.get(domain.id) ?? 0)
+      : (Array.isArray(domain?.abilities) ? domain.abilities.length : 0);
+    if (!liveCount) continue;
     const url = `${liveBase.replace(/\/$/, "")}/api/solutions/${encodeURIComponent(domain.id)}/abilities`;
     try {
       const res = await fetch(url);
