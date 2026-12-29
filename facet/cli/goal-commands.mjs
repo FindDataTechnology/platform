@@ -328,6 +328,7 @@ async function createGoalDriveRuntime({ flags, deps = {}, goal, repoRoot }) {
         workStore,
         workSpace: config.space,
         workNode: "facet-goal-drive",
+        workSurface: "facet.goal_drive",
         acp: deps.acp ?? null,
       }),
     }));

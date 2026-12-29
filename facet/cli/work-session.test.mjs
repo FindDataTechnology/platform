@@ -479,12 +479,14 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   const fake1 = writeFakeAgent(dir, capture1);
   const env1 = cleanEnv({
     FACET_DATA_ROOT: dataRoot,
+    FACET_BUILD_SHA: "testsha1234",
+    FACET_BUILD_AT: "2026-12-29T00:00:00Z",
     FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake1], harness: "acp" }),
   });
   const task = { id: "duty-ability-1", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
   let opened1;
   try {
-    opened1 = await openWorkHarnessSession(task, { env: env1, cwd: dir, pack: packDir, agent: "planner", mcpKey: null, workStore, workSpace: "ability-dogfood", workNode: "test-node" });
+    opened1 = await openWorkHarnessSession(task, { env: env1, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore, workSpace: "ability-dogfood", workNode: "test-node", workSurface: "facet.work" });
     assert.equal(opened1.abilityContext.abilities[0].id, "legal-research");
     assert.equal(opened1.abilityContext.abilities[0].version, "1.0.0");
     assert.ok(opened1.abilityContext.mountId);
@@ -515,6 +517,11 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   assert.equal(transcript1.abilityDigest, opened1.abilityContext.digest);
   assert.equal(transcript1.space, "ability-dogfood");
   assert.equal(transcript1.node, "test-node");
+  assert.equal(transcript1.surface, "facet.work");
+  assert.equal(transcript1.role, "planner");
+  assert.equal(transcript1.buildSha, "testsha1234");
+  assert.equal(transcript1.builtAt, "2026-12-29T00:00:00Z");
+  assert.equal(transcript1.promptRenderer, "ability-context/2");
   assert.equal(transcript1.sessionId, opened1.sessionId);
   assert.equal(transcript1.harness, "acp");
   assert.equal(transcript1.turnIndex, 1);
@@ -540,6 +547,8 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   assert.ok(transcript1.durationMs >= 0);
   const system1 = params1._meta?.systemPrompt?.append ?? "";
   const execution1Again = store.getSpawnExecution(opened1.abilityContext.executionId);
+  assert.equal(transcript1.systemPromptDigest, execution1Again.runtime.promptDigest);
+  assert.equal(transcript1.systemPromptChars, execution1Again.runtime.promptChars);
   assert.equal(execution1Again.runtime.promptText, system1);
   assert.match(execution1Again.runtime.promptText, /SPAWN-ABILITY-V1 先核验效力/);
   assert.match(system1, /SPAWN-ABILITY-V1 先核验效力/);

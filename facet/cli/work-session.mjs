@@ -35,6 +35,7 @@ import {
   summarizeWorkMcpPlan,
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
+import { resolveRuntimeInfo } from "../runtime-info.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
@@ -1167,6 +1168,16 @@ function attachWorkTranscript(session, {
   executionId = null,
   mountId = null,
   abilityDigest = null,
+  surface = null,
+  role = null,
+  buildSha = null,
+  builtAt = null,
+  promptRenderer = null,
+  runtimeAssemblyId = null,
+  runtimeAssemblyDigest = null,
+  systemPromptDigest = null,
+  systemPromptChars = null,
+  onError = null,
 } = {}) {
   if (!store || typeof store.append !== "function" || !session || typeof session.turn !== "function") return session;
   let turnIndex = 0;
@@ -1210,6 +1221,15 @@ function attachWorkTranscript(session, {
         executionId,
         mountId,
         abilityDigest,
+        surface,
+        role,
+        buildSha,
+        builtAt,
+        promptRenderer,
+        runtimeAssemblyId,
+        runtimeAssemblyDigest,
+        systemPromptDigest,
+        systemPromptChars,
         harness,
         model: resultObj.model ?? model ?? null,
         attempt,
@@ -1236,7 +1256,18 @@ function attachWorkTranscript(session, {
       };
       try {
         store.append("transcript", entry);
-      } catch { /* transcript persistence is observational; never fail the turn */ }
+      } catch (err) {
+        // Transcript persistence is observational (never fail the turn), but
+        // append failures must be visible: emit an explicit gap signal and
+        // let the caller opt into its own hook (bench export reports missing
+        // transcripts as unavailable rather than fabricating rows).
+        try { if (typeof onError === "function") onError(err, entry); } catch { /* best-effort */ }
+        try {
+          process.stderr.write(
+            `[facet-work] transcript append failed task=${taskId ?? "?"} turn=${turnIndex}: ${err?.message || String(err)}\n`,
+          );
+        } catch { /* best-effort */ }
+      }
       if (thrown) throw thrown;
       return raw;
     },
@@ -1252,6 +1283,7 @@ function attachWorkTranscript(session, {
  */
 export async function openWorkHarnessSession(task, opts = {}) {
   const env = opts.env ?? process.env;
+  const transcriptRuntimeInfo = resolveRuntimeInfo({ env });
   const cardInput = task?.card?.input && typeof task.card.input === "object" ? task.card.input : {};
   const cardCwd = typeof cardInput.cwd === "string" && cardInput.cwd.trim() ? cardInput.cwd.trim() : null;
   const cliCwd = typeof opts.cliCwd === "string" && opts.cliCwd.trim() ? opts.cliCwd.trim() : null;
@@ -1616,13 +1648,13 @@ export async function openWorkHarnessSession(task, opts = {}) {
         : {}),
     }
     : null;
+  const promptDigest = combinedSystemPrompt
+    ? createHash("sha256").update(combinedSystemPrompt).digest("hex")
+    : null;
   // Ability training snapshot: record the immutable execution-level evidence
   // (mount digests + effective runtime assembly + task/session ids) at spawn.
   // Ability ids stay a multi-valued feature; never assume a 1:1 binding.
   if (abilityContext?.mountId && env?.FACET_WORK_ABILITY_EXECUTION_SNAPSHOT !== "0") {
-    const promptDigest = combinedSystemPrompt
-      ? createHash("sha256").update(combinedSystemPrompt).digest("hex")
-      : null;
     const mcpNames = mcpRows
       .map((row) => (typeof row?.name === "string" && row.name ? row.name : null))
       .filter(Boolean);
@@ -1721,6 +1753,16 @@ export async function openWorkHarnessSession(task, opts = {}) {
       executionId: abilityContext?.executionId ?? null,
       mountId: abilityContext?.mountId ?? null,
       abilityDigest: abilityContext?.digest ?? null,
+      surface: opts.workSurface ?? null,
+      role: runtimeRole,
+      buildSha: transcriptRuntimeInfo.buildSha ?? null,
+      builtAt: transcriptRuntimeInfo.builtAt ?? null,
+      promptRenderer: abilityContext?.promptRenderer ?? null,
+      runtimeAssemblyId: runtimeAssembly?.assemblyId ?? null,
+      runtimeAssemblyDigest: runtimeAssembly?.digest ?? null,
+      systemPromptDigest: promptDigest,
+      systemPromptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
+      onError: typeof opts.onTranscriptError === "function" ? opts.onTranscriptError : null,
     });
   const baseSession = deliverPackPersona(transcriptSession, {
     systemPrompt: packPersonaPrompt,
