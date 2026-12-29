@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SolutionOpsSection, type SolutionOpsPayload } from "./SolutionOpsSection";
 import { AlertDeliveryLogSection, type AlertDeliveryLogPayload } from "./AlertDeliveryLogSection";
+import { SolutionLayers } from "./SolutionLayers";
 
 const DEMO = "https://demo.finddatatech.cloud";
 const SHOT_VERSION = "20261130";
@@ -104,9 +105,9 @@ const pretty = (v: unknown) => {
   }
 };
 
-function Block({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
+function Block({ title, className = "", id, children }: { title: string; className?: string; id?: string; children: ReactNode }) {
   return (
-    <section className={`border-t border-border pt-5 ${className}`}>
+    <section id={id} className={`scroll-mt-24 border-t border-border pt-5 ${className}`}>
       <h2 className="mb-4 text-[1.02rem] font-semibold tracking-tight text-foreground">{title}</h2>
       {children}
     </section>
@@ -406,6 +407,9 @@ export function DomainSolutionView({
   const faceLabel = (kind: string) => (FACE_KINDS.has(kind) ? t(`domainsPage.face.${kind}`) : kind);
   const dossier = d.dossier ?? null;
   const abilities = abilityRows(d.abilities);
+  const useCount = capabilityUsesRows(d.dossier?.uses ?? d.uses ?? [], capabilities ?? [], zh).length;
+  const packCount = packLabels(d.backing).length;
+  const skillCount = abilities.reduce((n, a) => n + (a.skills?.length ?? 0), 0);
   const status = d.status ?? { kind: "internal", last_verified: null, time_to_try_sec: null };
   const cls = cardEvidenceState(d);
   const isAvailable = cls === "available";
@@ -442,7 +446,7 @@ export function DomainSolutionView({
   const { distinct, solves } = readSolutionAxes(dossier, zh);
 
   return (
-    <article className="mx-auto max-w-6xl pb-16" data-testid="domain-solution-view" data-domain={d.id}>
+    <article id="domain-overview" className="mx-auto max-w-6xl scroll-mt-24 pb-16" data-testid="domain-solution-view" data-domain={d.id}>
       <p className="mb-6 font-mono text-[0.78rem] text-muted-foreground">
         {onBack ? (
           <Button variant="bare" type="button" onClick={onBack} className="text-primary no-underline">{t("facetDomains.backAll")}</Button>
@@ -458,6 +462,20 @@ export function DomainSolutionView({
             <span className={`rounded-full border px-2.5 py-1 ${isAvailable ? "border-primary text-primary" : "border-border"}`}>{statusLabel}</span>
             <span>{t("domainsPage.detail.lastVerified")}: {status.last_verified || t("domainsPage.detail.notVerified")}</span>
             {status.time_to_try_sec ? <span>{t("domainsPage.detail.firstWarmup")}: ~{Math.max(1, Math.round(status.time_to_try_sec / 60))} {t("domainsPage.detail.demo.minute")}</span> : null}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2" data-testid="domain-stats">
+            <a href="#domain-abilities" className="inline-flex items-baseline gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground no-underline hover:border-primary/50">
+              <b className="font-mono text-[0.95rem] text-primary">{abilities.length}</b><span>{zh ? "Ability" : "Abilities"}</span>
+            </a>
+            <a href="#domain-abilities" className="inline-flex items-baseline gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground no-underline hover:border-primary/50">
+              <b className="font-mono text-[0.95rem] text-primary">{useCount}</b><span>{zh ? "能力域" : "Capability domains"}</span>
+            </a>
+            <a href="#domain-stack" className="inline-flex items-baseline gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground no-underline hover:border-primary/50">
+              <b className="font-mono text-[0.95rem] text-primary">{packCount}</b><span>Packs</span>
+            </a>
+            <a href="#domain-abilities" className="inline-flex items-baseline gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground no-underline hover:border-primary/50">
+              <b className="font-mono text-[0.95rem] text-primary">{skillCount}</b><span>{zh ? "技能" : "Skills"}</span>
+            </a>
           </div>
           <div className="mt-6 flex flex-wrap gap-2.5">
             {canLink ? <a href={d.entry.url} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-primary px-5 py-2.5 text-[0.92rem] font-semibold text-primary-foreground no-underline">{t("domainsPage.detail.open")} ↗</a> : null}
@@ -495,6 +513,14 @@ export function DomainSolutionView({
         </aside>
       </section>
 
+      <nav aria-label={zh ? "本页导航" : "On this page"} className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/20 px-3 py-2 font-mono text-[0.74rem]" data-testid="domain-jump-nav">
+        <a href="#domain-overview" className="rounded-md px-2 py-1 text-muted-foreground no-underline hover:bg-background hover:text-primary">{zh ? "概览" : "Overview"}</a>
+        <a href="#domain-stack" className="rounded-md px-2 py-1 text-muted-foreground no-underline hover:bg-background hover:text-primary">{zh ? "分层架构" : "Architecture"}</a>
+        <a href="#domain-abilities" className="rounded-md px-2 py-1 text-muted-foreground no-underline hover:bg-background hover:text-primary">{zh ? "能力域与 Ability" : "Capabilities"}</a>
+        <a href="#domain-demo" className="rounded-md px-2 py-1 text-muted-foreground no-underline hover:bg-background hover:text-primary">{zh ? "现场试" : "Try it"}</a>
+        <span className="ml-auto text-primary">{abilities.length} Ability · {useCount} {zh ? "能力域" : "domains"}</span>
+      </nav>
+
       {dossier?.problem ? <p className="mt-8 max-w-[68ch] text-[1.08rem] leading-8">{pick(dossier.problem, dossier.problem_en)}</p> : null}
 
       {distinct ? (
@@ -514,6 +540,8 @@ export function DomainSolutionView({
           </ul>
         </section>
       ) : null}
+
+      <SolutionLayers d={d} capabilities={capabilities} zh={zh} />
 
       <div className="mt-8 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.audience ? (
@@ -590,7 +618,7 @@ export function DomainSolutionView({
         ) : null}
 
         {abilities.length ? (
-          <Block title={t("domainsPage.detail.abilities.title")} className="lg:col-span-7">
+          <Block id="domain-abilities" title={`${t("domainsPage.detail.abilities.title")} · ${abilities.length}`} className="lg:col-span-7">
             <ul className="space-y-4" data-testid="domain-abilities">
               {abilities.map((a) => (
                 <li key={a.id} className="border-t border-border pt-4 first:border-t-0 first:pt-0">
@@ -634,7 +662,16 @@ export function DomainSolutionView({
               ))}
             </ul>
           </Block>
-        ) : null}
+        ) : (
+          <Block id="domain-abilities" title={`${t("domainsPage.detail.abilities.title")} · 0`} className="lg:col-span-7">
+            <p data-testid="domain-empty-abilities" className="m-0 text-[0.88rem] leading-7 text-muted-foreground">
+              {zh ? "该方案尚未在统一 Ability 目录中登记独立 Ability；当前通过能力域与入口交付。" : "No standalone Ability has been registered for this solution yet; current delivery runs through the capability domains and entry points."}
+            </p>
+            <p className="mt-3 font-mono text-[0.76rem]">
+              <a href="#/abilities" className="text-primary no-underline">{zh ? "在千面查看全部 Ability" : "Browse all Abilities in FACET"} →</a>
+            </p>
+          </Block>
+        )}
 
         <Block title={t("domainsPage.detail.included.title")} className="lg:col-span-5">
           <div className="space-y-2 text-[0.88rem] leading-7 text-muted-foreground">

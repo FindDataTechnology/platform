@@ -1,6 +1,71 @@
 {
   "schema": "solution-catalog/1",
   "generatedAt": "2026-12-29T00:43:16+00:00",
+  "architecture": [
+    {
+      "id": "entry",
+      "label": {
+        "zh": "入口与交互",
+        "en": "Entry & interaction"
+      },
+      "summary": {
+        "zh": "官网、落地页、对话、控制台、API、MCP 等用户进入方案的面。",
+        "en": "Sites, landing pages, conversations, consoles, APIs and MCP surfaces where users enter."
+      }
+    },
+    {
+      "id": "agents",
+      "label": {
+        "zh": "智能体与团队",
+        "en": "Agents & teams"
+      },
+      "summary": {
+        "zh": "承载方案的智能体、岗位与团队套装。",
+        "en": "Agents, roles and team packs that carry the solution."
+      }
+    },
+    {
+      "id": "abilities",
+      "label": {
+        "zh": "Ability 能力层",
+        "en": "Ability layer"
+      },
+      "summary": {
+        "zh": "可被独立调用、组合与评测的能力原子。",
+        "en": "Atomic abilities that can be invoked, composed and evaluated."
+      }
+    },
+    {
+      "id": "capabilities",
+      "label": {
+        "zh": "Capability 能力域",
+        "en": "Capability domains"
+      },
+      "summary": {
+        "zh": "按领域组织的能力域、工具面与连接器。",
+        "en": "Domain-organized capabilities, tool surfaces and connectors."
+      }
+    },
+    {
+      "id": "foundation",
+      "label": {
+        "zh": "数据与运行底座",
+        "en": "Data & runtime foundation"
+      },
+      "summary": {
+        "zh": "数据本体、知识、记忆、模型与运行环境。",
+        "en": "Data ontology, knowledge, memory, models and runtime environment."
+      }
+    }
+  ],
+  "summary": {
+    "solutions": 17,
+    "families": 8,
+    "abilities": 33,
+    "solutionsWithAbilities": 7,
+    "capabilityDomains": 16,
+    "usedCapabilityDomains": 12
+  },
   "families": [
     {
       "id": "platform",
@@ -212,6 +277,284 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "legal-research",
+          "label": {
+            "zh": "法律检索与效力核查",
+            "en": "Legal research & validity check"
+          },
+          "description": {
+            "zh": "按文书口径检索法条、案例与法律文档，核验条文效力、生命周期与法律概念关系。",
+            "en": "Retrieve statutes, cases and legal documents by document caliber, and verify validity, lifecycle and legal concept relationships."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "statute-validity-check",
+            "case-retrieval-report",
+            "legal-concept-map",
+            "legal-corpus-explorer",
+            "statute-lifecycle-tracker"
+          ],
+          "toolkits": [
+            "legal-research"
+          ]
+        },
+        {
+          "id": "contract-review",
+          "label": {
+            "zh": "合同审查",
+            "en": "Contract review"
+          },
+          "description": {
+            "zh": "以行业审查卡为骨架审查中国法合同，核验法条效力并输出风险清单、审查备忘录与修订对比表。",
+            "en": "Review PRC-law contracts with industry review cards, verify statutory validity, and produce a risk list, review memo and redline table."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "contract-review-cn"
+          ]
+        },
+        {
+          "id": "civil-litigation",
+          "label": {
+            "zh": "民事诉讼九步",
+            "en": "Civil litigation nine-step workflow"
+          },
+          "description": {
+            "zh": "按九步流程梳理民事案件事实、争点、证据与诉讼路径。",
+            "en": "Work through civil case facts, issues, evidence and litigation paths with a nine-step workflow."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "civil-nine-step-workflow"
+          ]
+        },
+        {
+          "id": "criminal-defense",
+          "label": {
+            "zh": "刑事辩护",
+            "en": "Criminal defense"
+          },
+          "description": {
+            "zh": "覆盖刑事辩护工作流、认罪认罚与不起诉评估、庭审发问提纲。",
+            "en": "Covers the criminal defense workflow, plea and non-prosecution assessment, and trial examination outlines."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "criminal-defense-workflow",
+            "criminal-plea-and-nonprosecution",
+            "criminal-trial-examination-outline"
+          ]
+        },
+        {
+          "id": "labor-compensation",
+          "label": {
+            "zh": "劳动争议与赔偿计算",
+            "en": "Labor disputes & compensation"
+          },
+          "description": {
+            "zh": "劳动仲裁流程、劳动赔偿与人身损害赔偿计算。",
+            "en": "Labor arbitration workflow plus labor compensation and personal injury damage calculators."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "labor-arbitration-workflow",
+            "labor-compensation-calculator",
+            "personal-injury-calculator"
+          ]
+        },
+        {
+          "id": "litigation-docs",
+          "label": {
+            "zh": "诉讼文书与证据整理",
+            "en": "Litigation drafting & evidence"
+          },
+          "description": {
+            "zh": "起草诉讼文书、整理证据卡并将材料格式化为要素式文书。",
+            "en": "Draft litigation documents, organize evidence cards and format materials into element-based filings."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "litigation-drafting",
+            "evidence-card-organizer",
+            "format-conversion-elementized"
+          ]
+        },
+        {
+          "id": "policy-interpretation",
+          "label": {
+            "zh": "政策与政治主体解读",
+            "en": "Policy & political-entity reading"
+          },
+          "description": {
+            "zh": "按原文提取政策作用范围与名义方向，跟踪政治主体公开信息与出处。",
+            "en": "Extract a policy's scope and nominal direction verbatim, and trace public information and sources on political entities."
+          },
+          "audience": "professional",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "skills": [
+            "policy-impact-read",
+            "political-entity-trail"
+          ]
+        },
+        {
+          "id": "legal-selfhelp",
+          "label": {
+            "zh": "法律自助",
+            "en": "Legal self-service"
+          },
+          "description": {
+            "zh": "面向普通人的问题分流、消费维权、人身损害与治安应对、婚姻家事、和解协议与文书草稿。",
+            "en": "Plain-language routing for the public: consumer rights, personal injury, public-security response, family matters, settlement agreements and document drafts."
+          },
+          "audience": "self-service",
+          "packId": "kIWhSZNDno-jsOk1e5yoNg",
+          "pack": "识律 · 法律自助",
+          "skills": [
+            "selfhelp-router",
+            "consumer-penalty-calculator",
+            "injury-compensation-calculator",
+            "public-security-response",
+            "assault-liability",
+            "settlement-agreement",
+            "marriage-family-workflow",
+            "evidence-card-organizer",
+            "litigation-drafting"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "lex",
+          "label": {
+            "zh": "识律法律平台",
+            "en": "Lex Legal Platform"
+          },
+          "tagline": {
+            "zh": "按文书口径检索条文、决定书、指导案例，结果带 provenance",
+            "en": "Retrieve statutes, decisions, guiding cases by document caliber with provenance"
+          },
+          "description": {
+            "zh": "fd-legal-search-mcp 只读 law_search 工具；fd-text-core 与 fd-lex 提供检索预设与网页入口。",
+            "en": "fd-legal-search-mcp read-only law_search tool; fd-text-core and fd-lex provide retrieval presets and web entry."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/mcp"
+            },
+            {
+              "kind": "site",
+              "url": "https://lex.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "gateway_mcp",
+            "web",
+            "workspace"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "识律 · 法律工作台",
+            "识律 · 法律自助"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "8 个已登记的 Ability 能力原子。",
+            "en": "8 registered abilities."
+          },
+          "items": [
+            "法律检索与效力核查",
+            "合同审查",
+            "民事诉讼九步",
+            "刑事辩护",
+            "劳动争议与赔偿计算",
+            "诉讼文书与证据整理",
+            "政策与政治主体解读",
+            "法律自助"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "识律法律平台"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 8,
+        "capabilities": 1,
+        "packs": 4,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
         "packs": [
           "G9yCxgu9RYC1MeR-Ci500g",
@@ -226,6 +569,9 @@
           "litigation-docs",
           "policy-interpretation",
           "legal-selfhelp"
+        ],
+        "capabilities": [
+          "lex"
         ],
         "repos": [
           "fd-lex",
@@ -390,7 +736,115 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "lex",
+          "label": {
+            "zh": "识律法律平台",
+            "en": "Lex Legal Platform"
+          },
+          "tagline": {
+            "zh": "按文书口径检索条文、决定书、指导案例，结果带 provenance",
+            "en": "Retrieve statutes, decisions, guiding cases by document caliber with provenance"
+          },
+          "description": {
+            "zh": "fd-legal-search-mcp 只读 law_search 工具；fd-text-core 与 fd-lex 提供检索预设与网页入口。",
+            "en": "fd-legal-search-mcp read-only law_search tool; fd-text-core and fd-lex provide retrieval presets and web entry."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-legal-search-mcp/mcp"
+            },
+            {
+              "kind": "site",
+              "url": "https://lex.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "识律法律平台"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 0,
+        "evidence": 5,
+        "repos": 3
+      },
       "related": {
+        "capabilities": [
+          "lex"
+        ],
         "repos": [
           "zhiyantai-internal",
           "fd-legal-search-mcp",
@@ -553,7 +1007,116 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "ontology",
+          "label": {
+            "zh": "数据本体与法律知识图谱",
+            "en": "Data Ontology & Legal KG"
+          },
+          "tagline": {
+            "zh": "领域、实体、关系以可机读本体声明，法律 KG 关系查询上 MCP 工具面",
+            "en": "Domains, entities, relations as machine-readable ontology, with legal-KG relation queries on the MCP tool surface"
+          },
+          "description": {
+            "zh": "知验台控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列；fd-text-core MCP 提供 kg_related / kg_citing / kg_overruled_by 只读关系查询（每条带 provenance=1，需凭据）。",
+            "en": "Zhiyantai console provides domain_list and domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns; fd-text-core MCP provides read-only kg_related / kg_citing / kg_overruled_by relation queries (provenance=1 per row, credentials required)."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://zhiyantai.finddatatech.cloud/"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-text-core/mcp"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web",
+            "gateway_mcp"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "数据本体与法律知识图谱"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 0,
+        "evidence": 5,
+        "repos": 3
+      },
       "related": {
+        "capabilities": [
+          "ontology"
+        ],
         "repos": [
           "fd-ontology-kernel",
           "fd-text-core",
@@ -687,7 +1250,111 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "sentiment",
+          "label": {
+            "zh": "情感评分",
+            "en": "Sentiment Scoring"
+          },
+          "tagline": {
+            "zh": "批量提交文本，按条返回情感评分，每条带来源可回查",
+            "en": "Submit text in batches, get per-item sentiment scores with traceable sources"
+          },
+          "description": {
+            "zh": "fd-sentiment 暴露 list_scores / list_score_batches / get_score_batch 工具与 /review 历史评分回查页：批量评分记录落 batch_id，结果可在回查页按批次分组分页浏览（/review?page=&per_page=）并用一个 batch_id 整批取回成员（/review?batch_id= 或 get_score_batch）；list_scores 的 doc_id / prompt_version / since–until 筛选是独立维度，不冒充按批次回查；提交文本保留策略可机读（get_retention_policy）：默认落库原文保留 365 天（自 scored_at 起算），score_document / score_batch 支持 persist_text=false 不落库（原文不写入 scores.text，任何回查面都不返回原文）。独立能力，当前未绑定领域方案（2026-12-16 严肃社交拆分后）。",
+            "en": "fd-sentiment exposes list_scores / list_score_batches / get_score_batch and the /review historical score review page: batch scores persist batch_id, results are browsable grouped by batch with pagination (/review?page=&per_page=) and each batch is retrievable by one batch_id (/review?batch_id= or get_score_batch); list_scores doc_id / prompt_version / since-until filters are independent and do not impersonate batch review; the text retention policy is machine-readable (get_retention_policy): submitted text is stored by default for 365 days from scored_at, and score_document / score_batch accept persist_text=false to store no original text (scores.text stays NULL and no lookup surface returns it); standalone capability not bound to a domain solution after the 2026-12-16 serious-social split."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-sentiment/mcp"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "情感评分"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 0,
+        "evidence": 3,
+        "repos": 3
+      },
       "related": {
+        "capabilities": [
+          "sentiment"
+        ],
         "repos": [
           "fd-bot",
           "fd-conversation-kit",
@@ -840,7 +1507,115 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "ontology",
+          "label": {
+            "zh": "数据本体与法律知识图谱",
+            "en": "Data Ontology & Legal KG"
+          },
+          "tagline": {
+            "zh": "领域、实体、关系以可机读本体声明，法律 KG 关系查询上 MCP 工具面",
+            "en": "Domains, entities, relations as machine-readable ontology, with legal-KG relation queries on the MCP tool surface"
+          },
+          "description": {
+            "zh": "知验台控制台提供 domain_list、domain_units MCP 工具，实体声明含外部键、类型、层级、主键与显示列；fd-text-core MCP 提供 kg_related / kg_citing / kg_overruled_by 只读关系查询（每条带 provenance=1，需凭据）。",
+            "en": "Zhiyantai console provides domain_list and domain_units MCP tools; entity declarations carry external key, kind, tier, keys and display columns; fd-text-core MCP provides read-only kg_related / kg_citing / kg_overruled_by relation queries (provenance=1 per row, credentials required)."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://zhiyantai.finddatatech.cloud/"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-text-core/mcp"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "数据本体与法律知识图谱"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 0,
+        "evidence": 5,
+        "repos": 3
+      },
       "related": {
+        "capabilities": [
+          "ontology"
+        ],
         "repos": [
           "zhiyantai-internal",
           "fd-bench-web",
@@ -999,6 +1774,436 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "info-source-dashboard",
+          "label": {
+            "zh": "信息源与数据看板",
+            "en": "Information source & data dashboard"
+          },
+          "description": {
+            "zh": "自助取数、实体与集合、指标查询与规则/指标集/看板搭建、PDF 语义检索、一键研究与头脑风暴，并读取证券市场结构观察数据。",
+            "en": "Self-serve data fetch, entities and collections, indicator queries and rule/indicator-set/dashboard building, PDF semantic search, one-click research and brainstorming, plus securities market structure reading."
+          },
+          "audience": "business",
+          "packId": "50Tp176hW0HYTTWXZbarKA",
+          "pack": "柏讯 · 数据自助分析",
+          "skills": [
+            "fd-daas-based-data-fetch",
+            "fd-daas-fetch-data",
+            "fd-datasource-akshare",
+            "fd-daas-research",
+            "fd-daas-brainstorm",
+            "fd-daas-dashboard",
+            "fd-daas-pdf",
+            "fd-daas-entities-collection",
+            "research-workflow",
+            "fd-daas-entities-collection-creator",
+            "fd-daas-indicators-creator",
+            "fd-daas-indicators-collection-creator",
+            "fd-daas-rules-creator",
+            "fd-daas-dashboard-creator",
+            "securities-market-structure-read"
+          ]
+        },
+        {
+          "id": "store-business-checkup",
+          "label": {
+            "zh": "单店经营体检",
+            "en": "Single-store business checkup"
+          },
+          "description": {
+            "zh": "采集门店营收、成本、毛利与现金流参数，计算盈亏平衡、毛利结构、现金周期，并结合餐饮/零售行业环境信号输出经营行动清单。",
+            "en": "Collect store revenue, cost, margin and cash-flow parameters, compute break-even, margin structure and cash cycle, and produce an operating action list with catering/retail environment signals."
+          },
+          "audience": "business",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "skills": [
+            "mb-business-checkup",
+            "mb-breakeven-calculator",
+            "mb-margin-structure-calculator",
+            "mb-cashflow-terms-calculator",
+            "mb-signal-catering",
+            "mb-signal-retail"
+          ]
+        },
+        {
+          "id": "macro-region-analysis",
+          "label": {
+            "zh": "宏观与区域分析",
+            "en": "Macro & regional analysis"
+          },
+          "description": {
+            "zh": "宏观周期与景气、中国宏观简报、统计推断与区域经济比较，输出带来源与数据期数的判断。",
+            "en": "Macro cycle and prosperity, China macro brief, statistical inference and regional economy comparison, with provenance and data periods."
+          },
+          "audience": "professional",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "skills": [
+            "macro-cycle-analysis",
+            "china-macro-brief-workflow",
+            "statistical-inference",
+            "regional-economy-compare"
+          ],
+          "toolkits": [
+            "research-data"
+          ]
+        },
+        {
+          "id": "industry-chain-analysis",
+          "label": {
+            "zh": "行业与产业链分析",
+            "en": "Industry & supply-chain analysis"
+          },
+          "description": {
+            "zh": "行业景气与产业链映射、传导验证、受益标的、景气跟踪，以及上市公司业务构成、财务指标与财报阅读。",
+            "en": "Industry prosperity and supply-chain mapping, transmission validation, beneficiary screening, prosperity tracking, and listed-company business composition, financial indicators and statement reading."
+          },
+          "audience": "professional",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "skills": [
+            "industry-chain-analysis",
+            "panel-econometrics",
+            "corporate-fundamental-analysis",
+            "chain-mapping",
+            "chain-transmission",
+            "chain-beneficiary",
+            "chain-watch",
+            "securities-quote-whitelist-read",
+            "corporate-business-composition-read",
+            "corporate-financial-indicators-read",
+            "corporate-financial-statements-read"
+          ],
+          "toolkits": [
+            "research-data",
+            "valuation-quant"
+          ]
+        },
+        {
+          "id": "corporate-investment-advice",
+          "label": {
+            "zh": "公司投研与投资建议",
+            "en": "Corporate research & investment advice"
+          },
+          "description": {
+            "zh": "从个股数据、同业对比、估值建模到报告与投委裁决、多空质询、决策记录与复盘，输出带证据与目标价的建议卡。",
+            "en": "From equity data, peer comparison and valuation modeling to report, investment committee adjudication, bull/bear cases, decision log and review, producing evidence-backed advice cards with target price."
+          },
+          "audience": "professional",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "skills": [
+            "equity-research-data",
+            "equity-research-peers",
+            "equity-research-modeling",
+            "equity-research-thesis",
+            "equity-research-report",
+            "equity-valuation",
+            "earnings-cycle-analysis",
+            "stock-research-workflow",
+            "ic-adjudication",
+            "ic-bull-case",
+            "ic-bear-case",
+            "decision-review-log",
+            "decision-review-settlement",
+            "decision-review-reflection",
+            "decision-review-portfolio"
+          ],
+          "toolkits": [
+            "research-data",
+            "valuation-quant"
+          ]
+        },
+        {
+          "id": "quant-strategy-and-rotation",
+          "label": {
+            "zh": "策略、因子与轮动",
+            "en": "Strategy, factors & rotation"
+          },
+          "description": {
+            "zh": "策略设计与回测解读、风控参数与模拟盘督导，因子库/暴露/筛选，以及自适应行业轮动状态、排序、组合与回测。",
+            "en": "Strategy design and backtest interpretation, risk controls and paper-trading supervision, factor library/exposure/screening, and adaptive industry rotation regime, ranking, portfolio and backtest."
+          },
+          "audience": "professional",
+          "packId": "_FN7pti9TH5JMg3YnQut0w",
+          "pack": "柏讯 · 策略与事件分析工作台",
+          "skills": [
+            "strategy-design",
+            "strategy-backtest-interpretation",
+            "strategy-risk-controls",
+            "strategy-paper-supervision",
+            "factor-library",
+            "factor-exposure",
+            "factor-screening",
+            "factor-backtest-protocol",
+            "rotation-regime",
+            "rotation-ranking",
+            "rotation-portfolio",
+            "rotation-run"
+          ]
+        },
+        {
+          "id": "event-and-expectation-tracking",
+          "label": {
+            "zh": "事件与预期差跟踪",
+            "en": "Events & expectation-gap tracking"
+          },
+          "description": {
+            "zh": "公告事件识别、阅读、历史反应与跟踪，互动问答预期差抽取、信号解读、业绩对照与陈述，以及信息冲击检测、阅读、窗口统计与跟踪。",
+            "en": "Announcement event detection, reading, historical reaction and tracking; expectation-gap Q&A extraction, signal reading, forecast check and statement; information shock detection, reading, window statistics and tracking."
+          },
+          "audience": "professional",
+          "packId": "_FN7pti9TH5JMg3YnQut0w",
+          "pack": "柏讯 · 策略与事件分析工作台",
+          "skills": [
+            "event-detection",
+            "event-reading",
+            "event-history",
+            "event-watch",
+            "gap-qa-extraction",
+            "gap-signal-reading",
+            "gap-forecast-check",
+            "gap-statement",
+            "shock-detection",
+            "shock-reading",
+            "shock-window",
+            "shock-watch"
+          ]
+        },
+        {
+          "id": "report-breakdown",
+          "label": {
+            "zh": "研报与公告拆解",
+            "en": "Report & announcement breakdown"
+          },
+          "description": {
+            "zh": "拆解公告与研报要点，提取事件、财务、产业链与预期差线索，形成可追溯的研报拆解稿。",
+            "en": "Break down announcements and research reports into event, financial, supply-chain and expectation-gap evidence, producing a traceable breakdown draft."
+          },
+          "audience": "professional",
+          "packId": "egaYyOaZVTf0FWlLvaGAQA",
+          "pack": "柏讯 · 商业分析工作台",
+          "skills": [
+            "report-breakdown"
+          ]
+        },
+        {
+          "id": "options-research",
+          "label": {
+            "zh": "期权研究与定价",
+            "en": "Options research & pricing"
+          },
+          "description": {
+            "zh": "期权定价、波动率与策略构建，输出带假设、参数与风险提示的期权研究结论。",
+            "en": "Options pricing, volatility and strategy construction, with explicit assumptions, parameters and risk notes."
+          },
+          "audience": "professional",
+          "packId": "_FN7pti9TH5JMg3YnQut0w",
+          "pack": "柏讯 · 策略与事件分析工作台",
+          "skills": [
+            "options-strategy",
+            "options-pricing"
+          ]
+        },
+        {
+          "id": "data-stewardship",
+          "label": {
+            "zh": "数据治理与修正",
+            "en": "Data stewardship & corrections"
+          },
+          "description": {
+            "zh": "读取数据集行、提交修正、查看与撤回修正记录并导出数据集，保证数据可追溯。",
+            "en": "Read dataset rows, submit and revert corrections, inspect correction history and export datasets with traceability."
+          },
+          "audience": "business",
+          "packId": "50Tp176hW0HYTTWXZbarKA",
+          "pack": "柏讯 · 数据自助分析",
+          "skills": [
+            "wire-data-steward"
+          ]
+        },
+        {
+          "id": "artifact-building",
+          "label": {
+            "zh": "产物构建与发布",
+            "en": "Artifact building & publishing"
+          },
+          "description": {
+            "zh": "基于数据与信号构建表单、文档、看板等 artifact，并完成草稿、发布、归档与恢复。",
+            "en": "Build forms, documents and dashboards from data and signals, with draft, publish, archive and restore lifecycle."
+          },
+          "audience": "business",
+          "packId": "50Tp176hW0HYTTWXZbarKA",
+          "pack": "柏讯 · 数据自助分析",
+          "skills": [
+            "wire-artifact-build",
+            "fleet-signal-triage",
+            "fleet-artifact-draft-discipline"
+          ]
+        },
+        {
+          "id": "sentiment-analysis",
+          "label": {
+            "zh": "公告舆情审读与跟踪",
+            "en": "Announcement sentiment review & tracking"
+          },
+          "description": {
+            "zh": "公告文本审读、舆情趋势跟踪与信号桥接，输出带原文引用与观察维度的舆情结论。",
+            "en": "Review announcement text, track sentiment trends and bridge signals, with verbatim citations and observation dimensions."
+          },
+          "audience": "professional",
+          "packId": "aMdkHzCbsc3fPsYiqMDUOA",
+          "pack": "柏讯 · 舆情与风险工作台",
+          "skills": [
+            "sentiment-document-review",
+            "sentiment-trend-watch",
+            "sentiment-signal-bridge"
+          ]
+        },
+        {
+          "id": "portfolio-risk-management",
+          "label": {
+            "zh": "组合风险与再平衡",
+            "en": "Portfolio risk & rebalance"
+          },
+          "description": {
+            "zh": "风险预算、回撤体检、止损纪律与再平衡方案，输出带数据口径与风控参数的风险管理建议。",
+            "en": "Risk budgeting, drawdown review, stop discipline and rebalance planning with explicit data caliber and risk parameters."
+          },
+          "audience": "professional",
+          "packId": "aMdkHzCbsc3fPsYiqMDUOA",
+          "pack": "柏讯 · 舆情与风险工作台",
+          "skills": [
+            "portfolio-budget",
+            "portfolio-drawdown-review",
+            "portfolio-stop-discipline",
+            "portfolio-rebalance-plan"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "daas",
+          "label": {
+            "zh": "数据访问服务",
+            "en": "Data Access Service"
+          },
+          "tagline": {
+            "zh": "统一的数据系列、告警与看板入口",
+            "en": "Unified access to data series, alerts and dashboards"
+          },
+          "description": {
+            "zh": "提供 fd-daas-mcp 网关 MCP 面，支持 alerts_list_series 等只读工具，数据源覆盖 A 股、宏观、另类数据。",
+            "en": "Exposes fd-daas-mcp gateway MCP face with read-only tools like alerts_list_series, covering A-share, macro and alternative data."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "gateway_mcp",
+            "workspace"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "柏讯 · 商业分析工作台",
+            "柏讯 · 策略与事件分析工作台",
+            "柏讯 · 数据自助分析",
+            "柏讯 · 舆情与风险工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "13 个已登记的 Ability 能力原子。",
+            "en": "13 registered abilities."
+          },
+          "items": [
+            "信息源与数据看板",
+            "单店经营体检",
+            "宏观与区域分析",
+            "行业与产业链分析",
+            "公司投研与投资建议",
+            "策略、因子与轮动",
+            "事件与预期差跟踪",
+            "研报与公告拆解",
+            "期权研究与定价",
+            "数据治理与修正",
+            "产物构建与发布",
+            "公告舆情审读与跟踪",
+            "组合风险与再平衡"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "数据访问服务"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 13,
+        "capabilities": 1,
+        "packs": 8,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
         "packs": [
           "egaYyOaZVTf0FWlLvaGAQA",
@@ -1020,6 +2225,9 @@
           "artifact-building",
           "sentiment-analysis",
           "portfolio-risk-management"
+        ],
+        "capabilities": [
+          "daas"
         ],
         "repos": [
           "fd-daas-mcp",
@@ -1194,6 +2402,182 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "paper-trading-conversation",
+          "label": {
+            "zh": "模拟盘对话操作",
+            "en": "Paper trading conversation"
+          },
+          "description": {
+            "zh": "用对话操作模拟盘账户、持仓、下单与撤单；只操作调用者本人账户，模拟盘无真实资金。",
+            "en": "Conversationally manage paper accounts, positions, orders and cancellations; only the caller's own account, no real funds."
+          },
+          "audience": "professional",
+          "packId": "DydB2cal-M9l91IMJYHshA",
+          "pack": "柏讯 · 模拟交易工作台",
+          "skills": [
+            "paper-trading-conversation"
+          ],
+          "toolkits": [
+            "paper-trading"
+          ]
+        },
+        {
+          "id": "paper-trading-strategy",
+          "label": {
+            "zh": "策略与回测",
+            "en": "Strategy & backtest"
+          },
+          "description": {
+            "zh": "从策略模板或沙箱自定义代码到回测解读与纸面运行，并把模拟盘结果落成可发布产物与数据集 schema。",
+            "en": "From strategy templates or sandbox custom code to backtest interpretation and paper live runs, turning results into publishable artifacts and dataset schemas."
+          },
+          "audience": "professional",
+          "packId": "DydB2cal-M9l91IMJYHshA",
+          "pack": "柏讯 · 模拟交易工作台",
+          "skills": [
+            "paper-trading-strategy"
+          ],
+          "toolkits": [
+            "paper-trading",
+            "paper-artifact"
+          ]
+        },
+        {
+          "id": "paper-trading-market-inspection",
+          "label": {
+            "zh": "行情覆盖检查",
+            "en": "Market coverage inspection"
+          },
+          "description": {
+            "zh": "搜索标的历史K线并检查行情覆盖边界：按部署概念族返回，目录有活但无观测时诚实呈现缺口。",
+            "en": "Search instruments and historical bars and inspect market coverage: return data by deployed concept families and state live-but-unobserved gaps honestly."
+          },
+          "audience": "professional",
+          "packId": "DydB2cal-M9l91IMJYHshA",
+          "pack": "柏讯 · 模拟交易工作台",
+          "skills": [
+            "paper-trading-market-inspection"
+          ],
+          "toolkits": [
+            "paper-trading"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "trading",
+          "label": {
+            "zh": "模拟交易与量化",
+            "en": "Paper Trading & Quant"
+          },
+          "tagline": {
+            "zh": "可落地的模拟盘下单与 52 个确定性量化工具",
+            "en": "Runnable paper trading and 52 deterministic quant tools"
+          },
+          "description": {
+            "zh": "fd-paper-trading 提供模拟下单、成交、持仓；fd-quant 暴露 52 个确定性计算工具（compute_sma 等），结果带计算证据。",
+            "en": "fd-paper-trading provides paper order, fill, position; fd-quant exposes 52 deterministic compute tools with evidence."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://facet.finddatatech.cloud/#/packs/DydB2cal-M9l91IMJYHshA"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/virtual/quant/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "facet_pack",
+            "gateway_mcp",
+            "product",
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "柏讯 · 模拟交易工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "3 个已登记的 Ability 能力原子。",
+            "en": "3 registered abilities."
+          },
+          "items": [
+            "模拟盘对话操作",
+            "策略与回测",
+            "行情覆盖检查"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "模拟交易与量化"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 3,
+        "capabilities": 1,
+        "packs": 2,
+        "evidence": 5,
+        "repos": 3
+      },
       "related": {
         "packs": [
           "DydB2cal-M9l91IMJYHshA"
@@ -1202,6 +2586,9 @@
           "paper-trading-conversation",
           "paper-trading-strategy",
           "paper-trading-market-inspection"
+        ],
+        "capabilities": [
+          "trading"
         ],
         "repos": [
           "fd-paper-trading",
@@ -1371,6 +2758,165 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "source-readiness-monitoring",
+          "label": {
+            "zh": "政务源水位与异常监测",
+            "en": "Government stream health & anomaly monitoring"
+          },
+          "description": {
+            "zh": "先核来源就绪与水位，再以时序异常卡暴露停更、断流或异常放大，并给出可复核的来源证据。",
+            "en": "Check source readiness and volume first, then surface stalled, broken or abnormally amplified streams with a time-series anomaly card and re-checkable provenance."
+          },
+          "audience": "professional",
+          "packId": "1HbpcL4LaB-csKpUQgN2Ew",
+          "pack": "识律政心监测团队",
+          "skills": [
+            "zx-source-readiness-gate",
+            "zx-timeseries-anomaly-card"
+          ]
+        },
+        {
+          "id": "policy-transmission-analysis",
+          "label": {
+            "zh": "政策识别与传导分析",
+            "en": "Policy detection & transmission analysis"
+          },
+          "description": {
+            "zh": "从政策信号识别、要点映射到区域/实体传导测算与持续跟踪，输出有来源的政策传导工作底稿。",
+            "en": "Detect policy signals, map key points, compute regional/entity transmission and keep watching, producing a sourced policy transmission working paper."
+          },
+          "audience": "professional",
+          "packId": "ceuUUWYFYH_HiYnJ6UYqSg",
+          "pack": "柏讯 · 政策传导工作台",
+          "skills": [
+            "policy-detection",
+            "policy-mapping",
+            "policy-transmission",
+            "policy-watch"
+          ],
+          "toolkits": [
+            "policy-signals",
+            "policy-model"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "gov-info",
+          "label": {
+            "zh": "政务信息与政体指标",
+            "en": "Government Info & Regime Indicators"
+          },
+          "tagline": {
+            "zh": "按来源看信息流水位、实时源健康、政体指标与实体档案",
+            "en": "Per-source stream volume, live source health, regime indicators and entity profiles"
+          },
+          "description": {
+            "zh": "fd-info 提供 stream_health；virtual/zhengxin 暴露 6 个工具（source_status、regime_timeseries 等）；政心官网为产品面。",
+            "en": "fd-info provides stream_health; virtual/zhengxin exposes 6 tools; Zhengxin website is the product face."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-info/mcp"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/virtual/zhengxin/"
+            },
+            {
+              "kind": "site",
+              "url": "https://zhengxin.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "gateway_mcp",
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "识律政心监测团队",
+            "柏讯 · 政策传导工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "2 个已登记的 Ability 能力原子。",
+            "en": "2 registered abilities."
+          },
+          "items": [
+            "政务源水位与异常监测",
+            "政策识别与传导分析"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "政务信息与政体指标"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 2,
+        "capabilities": 1,
+        "packs": 4,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
         "packs": [
           "1HbpcL4LaB-csKpUQgN2Ew",
@@ -1379,6 +2925,9 @@
         "abilities": [
           "source-readiness-monitoring",
           "policy-transmission-analysis"
+        ],
+        "capabilities": [
+          "gov-info"
         ],
         "repos": [
           "fd-zhengxin",
@@ -1535,7 +3084,111 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "marketing-intel",
+          "label": {
+            "zh": "营销情报",
+            "en": "Marketing Intelligence"
+          },
+          "tagline": {
+            "zh": "信号→线索→战役一条链路，境外采购招标经出口层真实取回",
+            "en": "Signal→lead→campaign on one path; overseas procurement signals fetched via egress layer"
+          },
+          "description": {
+            "zh": "market-public 与 marketing-signals 服务经 fd-proxy-service 出口层抓取境外信号；营销落地页含客服台入口。",
+            "en": "market-public and marketing-signals fetch overseas signals via fd-proxy-service egress; marketing landing page includes support desk."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://marketing.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "营销情报"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 0,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
+        "capabilities": [
+          "marketing-intel"
+        ],
         "repos": [
           "fd-caas",
           "fd-proxy-service",
@@ -1730,6 +3383,199 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "lesson-preparation",
+          "label": {
+            "zh": "备课与课堂",
+            "en": "Lesson preparation & classroom"
+          },
+          "description": {
+            "zh": "用启材许可目录备一课并出题评分：生成带逐条素材署名与许可层的课纲、题目与量规，审计课程能否商用，并把许可合规的素材包变成互动课堂。",
+            "en": "Plan lessons and assessments from the Qicai licensed catalog: produce syllabi with per-item attribution and license tiers, quizzes and rubrics, audit commercial use, and turn license-safe material packs into interactive classrooms."
+          },
+          "audience": "professional",
+          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+          "pack": "启材 · 教与学工作台",
+          "skills": [
+            "edu-lesson-plan",
+            "edu-quiz-rubric",
+            "edu-license-audit",
+            "edu-classroom"
+          ],
+          "toolkits": [
+            "lesson-prep",
+            "classroom-kit"
+          ]
+        },
+        {
+          "id": "learning-coach",
+          "label": {
+            "zh": "学习伙伴与辅导",
+            "en": "Learning companion & tutoring"
+          },
+          "description": {
+            "zh": "按到期复习与真实掌握度带学生：先过先修门控，按策略给脚手架而不是答案，每回合检查越界披露，作答记时并用 FSRS-6 排复习，掌握度只由证据推导。",
+            "en": "Coach students from due reviews and real mastery: pass prerequisite gates, scaffold instead of disclosing answers, check each turn for over-disclosure, log timed attempts, schedule FSRS-6 reviews and derive mastery only from evidence."
+          },
+          "audience": "self-service",
+          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+          "pack": "启材 · 教与学工作台",
+          "skills": [
+            "edu-tutor",
+            "edu-learn-coach"
+          ],
+          "toolkits": [
+            "lesson-prep",
+            "learn-loop"
+          ]
+        },
+        {
+          "id": "edu-catalog-watch",
+          "label": {
+            "zh": "许可目录盯梢",
+            "en": "Licensed catalog watch"
+          },
+          "description": {
+            "zh": "对启材许可目录做订阅增量与撤回巡检：每回合给出逐条目新资源/更新/撤回清单（含类别、目标标识与观测值），零增量照记台账不静默；写面只用订阅两工具。",
+            "en": "Watch the Qicai licensed catalog for subscription increments and retirements: each round returns a per-item list of new, updated and retired entries with category, target id and observed value, and records zero-increment rounds instead of staying silent; writes are limited to the subscribe tools."
+          },
+          "audience": "professional",
+          "packId": "FOiQib_-akGSs2Z7A6ptSQ",
+          "pack": "启材 · 教与学工作台",
+          "skills": [
+            "edu-watch-sentinel"
+          ],
+          "toolkits": [
+            "catalog-watch"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "edu",
+          "label": {
+            "zh": "教育与学习伙伴",
+            "en": "Education & learning companion"
+          },
+          "tagline": {
+            "zh": "许可素材目录 + 学习伙伴：208 知识点图谱、先修门控与 FSRS 复习",
+            "en": "Licensed material catalog plus a learning companion: 208-node graph, prerequisite gating and FSRS review"
+          },
+          "description": {
+            "zh": "edu-catalog MCP 暴露 edu_search/edu_item_detail/edu_overview 只读工具，返回 license_tier、source_url、ingested_at；启材官网与 /learn 学习页为检索、订阅与上课面。edu-learning MCP 提供 8 个学习工具（含先修门控、慢答检测与 FSRS-6 learn_due），工作台把备课与学习两条能力线接到同一份目录与学习状态。",
+            "en": "edu-catalog MCP exposes read-only edu_search/edu_item_detail/edu_overview returning license_tier, source_url, ingested_at; the Qicai site and /learn are the search, subscribe and study faces. edu-learning MCP provides 8 learning tools (prerequisite gating, slow-answer detection, FSRS-6 learn_due), shared by the workbench's lesson-prep and learning paths."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://qicai.finddatatech.cloud/"
+            },
+            {
+              "kind": "site",
+              "url": "https://qicai.finddatatech.cloud/learn"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/edu-catalog/mcp"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/edu-classroom/mcp"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/edu-learning/mcp"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "product",
+            "gateway_mcp",
+            "facet_pack",
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "启材 · 教与学工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "3 个已登记的 Ability 能力原子。",
+            "en": "3 registered abilities."
+          },
+          "items": [
+            "备课与课堂",
+            "学习伙伴与辅导",
+            "许可目录盯梢"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "教育与学习伙伴"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 3,
+        "capabilities": 1,
+        "packs": 2,
+        "evidence": 5,
+        "repos": 2
+      },
       "related": {
         "packs": [
           "FOiQib_-akGSs2Z7A6ptSQ"
@@ -1738,6 +3584,9 @@
           "lesson-preparation",
           "learning-coach",
           "edu-catalog-watch"
+        ],
+        "capabilities": [
+          "edu"
         ],
         "repos": [
           "fd-qicai-web",
@@ -1898,7 +3747,118 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "facet-market",
+          "label": {
+            "zh": "千面智能体市场",
+            "en": "Facet Agent Marketplace"
+          },
+          "tagline": {
+            "zh": "37 个公开 pack 匿名可浏览（2026-12-29），按物种分类筛选，可订阅安装进壹座或 CLI",
+            "en": "37 public packs anonymously browsable (verified 2026-12-29), filter by species/category, subscribable into Base or CLI"
+          },
+          "description": {
+            "zh": "facet-marketplace 官网匿名可浏览 37 个公开 pack（2026-12-29 /api/packs total=37）；facet-market-mcp MCP 暴露包管理工具；/api/packs 返回完整目录。",
+            "en": "facet-marketplace website anonymously browses 37 public packs (live 2026-12-29 /api/packs total=37); facet-market-mcp exposes pack management tools; /api/packs returns the full catalog."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://facet.finddatatech.cloud/"
+            },
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/facet-market-mcp/mcp"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web",
+            "gateway_mcp"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "千面工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "千面智能体市场"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 1,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
+        "capabilities": [
+          "facet-market"
+        ],
         "repos": [
           "facet",
           "facet-tide",
@@ -2030,6 +3990,83 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "internal"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "0 个能力域及对应工具面。",
+            "en": "0 capability domains and tool surfaces."
+          },
+          "items": []
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 0,
+        "packs": 0,
+        "evidence": 4,
+        "repos": 3
+      },
       "related": {
         "repos": [
           "fd-commitment-registry",
@@ -2199,6 +4236,202 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "video-production",
+          "label": {
+            "zh": "视频制作成片",
+            "en": "Video production"
+          },
+          "description": {
+            "zh": "用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、按需图生视频或确定性渲染成片、配旁白并取回可核产物，车道不可用时如实降级。",
+            "en": "Turn an idea into a real video with VAAS: probe lanes and templates, generate images per shot, render or image-to-video, add voiceover and fetch verifiable outputs, degrading honestly when a lane is down."
+          },
+          "audience": "professional",
+          "packId": "Zlq2Nry7UxydjLuML14SYQ",
+          "pack": "万星 · 视频创作与发布工作台",
+          "skills": [
+            "fd-vaas-video-studio"
+          ]
+        },
+        {
+          "id": "local-content-publishing",
+          "label": {
+            "zh": "本地内容发布",
+            "en": "Local content publishing"
+          },
+          "description": {
+            "zh": "把云端产物拉到本机，用本机浏览器登录态分发到视频与图文平台：本机登录、平台适配、人工确认后发布，并在平台失败时原样保留错误。",
+            "en": "Pull cloud artifacts locally and distribute to video and image/text platforms with the local browser session: local login, platform adaptation, human confirmation before publishing, and original errors kept on failure."
+          },
+          "audience": "self-service",
+          "packId": "Zlq2Nry7UxydjLuML14SYQ",
+          "pack": "万星 · 视频创作与发布工作台",
+          "skills": [
+            "fd-vaas-pull-from-cloud",
+            "fd-vaas-login",
+            "fd-vaas-publish-docs",
+            "fd-vaas-publish-videos"
+          ]
+        },
+        {
+          "id": "marketing-collateral",
+          "label": {
+            "zh": "宣传物料制作",
+            "en": "Marketing collateral production"
+          },
+          "description": {
+            "zh": "把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料：本地渲染面自举、五种视频类型开箱可用、本地出片，物料按受众显式分享。",
+            "en": "Turn a product positioning or script into renderable promo videos and text/PDF/web collateral: local render plane bootstrap, five video types out of the box, local rendering, and explicit audience sharing."
+          },
+          "audience": "professional",
+          "packId": "Zlq2Nry7UxydjLuML14SYQ",
+          "pack": "万星 · 视频创作与发布工作台",
+          "skills": [
+            "content-studio"
+          ],
+          "toolkits": [
+            "content-studio"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "video-gen",
+          "label": {
+            "zh": "视频生成（剧创→VAAS）",
+            "en": "Video Generation (Juchuang→VAAS)"
+          },
+          "tagline": {
+            "zh": "剧本→分镜→生成提示词→真实出图→图生视频，产物带 asset_id 与 file_path",
+            "en": "Script→storyboard→prompts→real images→image-to-video, outputs carry asset_id and file_path"
+          },
+          "description": {
+            "zh": "fd-juchuang-api 编排剧创分镜生成，调用 VAAS（vaas-wanxing）图生视频；真实产物 asset 与 file_path 可核。",
+            "en": "fd-juchuang-api orchestrates Juchuang storyboard generation, calls VAAS (vaas-wanxing) image-to-video; real output assets and file_paths are verifiable."
+          },
+          "faces": [
+            {
+              "kind": "site",
+              "url": "https://juchuang.finddatatech.cloud/"
+            },
+            {
+              "kind": "site",
+              "url": "https://juchuang.finddatatech.cloud/workbench"
+            }
+          ]
+        },
+        {
+          "id": "wanxing",
+          "label": {
+            "zh": "万星 AI 原生云端基础设施",
+            "en": "Wanxing AI-native cloud infrastructure"
+          },
+          "tagline": {
+            "zh": "负责 AI 的线上运行：驻留、门面、调度、计量与观测，并纳管其他 AI 原生基础设施",
+            "en": "Responsible for AI's online running: residency, facade, scheduling, metering and observability, managing other AI-native infrastructure"
+          },
+          "description": {
+            "zh": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；万星官网是 AI 原生云端基础设施的对外面。",
+            "en": "vaas-wanxing exposes models_voices listing available voice models; the Wanxing site is the outward face of the AI-native cloud infrastructure."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/vaas-wanxing/mcp"
+            },
+            {
+              "kind": "site",
+              "url": "https://wanxing.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web",
+            "gateway_mcp"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "万星 · 视频创作与发布工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "3 个已登记的 Ability 能力原子。",
+            "en": "3 registered abilities."
+          },
+          "items": [
+            "视频制作成片",
+            "本地内容发布",
+            "宣传物料制作"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "2 个能力域及对应工具面。",
+            "en": "2 capability domains and tool surfaces."
+          },
+          "items": [
+            "视频生成（剧创→VAAS）",
+            "万星 AI 原生云端基础设施"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 3,
+        "capabilities": 2,
+        "packs": 2,
+        "evidence": 5,
+        "repos": 2
+      },
       "related": {
         "packs": [
           "Zlq2Nry7UxydjLuML14SYQ"
@@ -2207,6 +4440,10 @@
           "video-production",
           "local-content-publishing",
           "marketing-collateral"
+        ],
+        "capabilities": [
+          "video-gen",
+          "wanxing"
         ],
         "repos": [
           "fd-juchuang",
@@ -2367,7 +4604,118 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "wanxing",
+          "label": {
+            "zh": "万星 AI 原生云端基础设施",
+            "en": "Wanxing AI-native cloud infrastructure"
+          },
+          "tagline": {
+            "zh": "负责 AI 的线上运行：驻留、门面、调度、计量与观测，并纳管其他 AI 原生基础设施",
+            "en": "Responsible for AI's online running: residency, facade, scheduling, metering and observability, managing other AI-native infrastructure"
+          },
+          "description": {
+            "zh": "vaas-wanxing 暴露 models_voices 工具列出可用语音模型；万星官网是 AI 原生云端基础设施的对外面。",
+            "en": "vaas-wanxing exposes models_voices listing available voice models; the Wanxing site is the outward face of the AI-native cloud infrastructure."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/vaas-wanxing/mcp"
+            },
+            {
+              "kind": "site",
+              "url": "https://wanxing.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "gateway_mcp",
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "万星运行台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "万星 AI 原生云端基础设施"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 1,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
+        "capabilities": [
+          "wanxing"
+        ],
         "repos": [
           "fd-wanxing",
           "sub2api",
@@ -2495,6 +4843,85 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "web"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "学习与技能工作台"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "0 个能力域及对应工具面。",
+            "en": "0 capability domains and tool surfaces."
+          },
+          "items": []
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 0,
+        "packs": 1,
+        "evidence": 4,
+        "repos": 6
+      },
       "related": {
         "repos": [
           "platform",
@@ -2668,6 +5095,141 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [
+        {
+          "id": "erp-ledger-core",
+          "label": {
+            "zh": "复式账本内核与对账",
+            "en": "Double-entry ledger core & reconciliation"
+          },
+          "description": {
+            "zh": "按复式账本纪律查询科目余额、分录、事件与对账报告；写入走提案或事件留痕，不改账；覆盖账本读、写与裁决三类工具包。",
+            "en": "Follow double-entry discipline to query balances, entries, events and reconciliation reports; writes go through proposals or events with an audit trail and never mutate the ledger directly; covers read, write and decision toolkits."
+          },
+          "audience": "professional",
+          "packId": "0tTprnlfj0d13u9QNgnKOA",
+          "pack": "ERP 账本内核能力包",
+          "skills": [
+            "erp-ledger-discipline"
+          ],
+          "toolkits": [
+            "ledger-read",
+            "ledger-write",
+            "ledger-decide"
+          ]
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "erp",
+          "label": {
+            "zh": "ERP 平台（账本与行业垂类）",
+            "en": "ERP Platform (Ledger & Verticals)"
+          },
+          "tagline": {
+            "zh": "行业无关复式账本内核 + 跨境/餐饮/仓配垂类模板，三方同口径对账",
+            "en": "Industry-agnostic double-entry ledger core + cross-border/restaurant/warehousing templates, three-way reconciliation on one caliber"
+          },
+          "description": {
+            "zh": "fd-erp-ledger-mcp 提供 query_balance 等账本工具；fd-erp-vertical-api 提供行业垂类接口；ERP 官网为板块面。",
+            "en": "fd-erp-ledger-mcp provides query_balance and ledger tools; fd-erp-vertical-api provides vertical APIs; ERP website is the board face."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/mcp"
+            },
+            {
+              "kind": "site",
+              "url": "https://erp.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "gateway_mcp",
+            "web",
+            "workspace"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": [
+            "ERP 账本内核能力包",
+            "ERP 订单到收款团队"
+          ]
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "1 个已登记的 Ability 能力原子。",
+            "en": "1 registered abilities."
+          },
+          "items": [
+            "复式账本内核与对账"
+          ]
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "ERP 平台（账本与行业垂类）"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 1,
+        "capabilities": 1,
+        "packs": 4,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
         "packs": [
           "0tTprnlfj0d13u9QNgnKOA",
@@ -2675,6 +5237,9 @@
         ],
         "abilities": [
           "erp-ledger-core"
+        ],
+        "capabilities": [
+          "erp"
         ],
         "repos": [
           "fd-erp",
@@ -2845,7 +5410,117 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "abilities": [],
+      "capabilities": [
+        {
+          "id": "erp",
+          "label": {
+            "zh": "ERP 平台（账本与行业垂类）",
+            "en": "ERP Platform (Ledger & Verticals)"
+          },
+          "tagline": {
+            "zh": "行业无关复式账本内核 + 跨境/餐饮/仓配垂类模板，三方同口径对账",
+            "en": "Industry-agnostic double-entry ledger core + cross-border/restaurant/warehousing templates, three-way reconciliation on one caliber"
+          },
+          "description": {
+            "zh": "fd-erp-ledger-mcp 提供 query_balance 等账本工具；fd-erp-vertical-api 提供行业垂类接口；ERP 官网为板块面。",
+            "en": "fd-erp-ledger-mcp provides query_balance and ledger tools; fd-erp-vertical-api provides vertical APIs; ERP website is the board face."
+          },
+          "faces": [
+            {
+              "kind": "mcp",
+              "url": "https://mcp.finddatatech.cloud/fd-erp-ledger-mcp/mcp"
+            },
+            {
+              "kind": "site",
+              "url": "https://erp.finddatatech.cloud/"
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "entry",
+          "label": {
+            "zh": "入口与交互",
+            "en": "Entry & interaction"
+          },
+          "summary": {
+            "zh": "用户从哪里进入方案，以及方案对外暴露的形态。",
+            "en": "Where users enter the solution and the surfaces it exposes."
+          },
+          "items": [
+            "gateway_mcp",
+            "web",
+            "product"
+          ]
+        },
+        {
+          "id": "agents",
+          "label": {
+            "zh": "智能体与团队",
+            "en": "Agents & teams"
+          },
+          "summary": {
+            "zh": "承载方案的智能体、岗位与套装。",
+            "en": "The agents, roles and packs that carry the solution."
+          },
+          "items": []
+        },
+        {
+          "id": "abilities",
+          "label": {
+            "zh": "Ability 能力层",
+            "en": "Ability layer"
+          },
+          "summary": {
+            "zh": "0 个已登记的 Ability 能力原子。",
+            "en": "0 registered abilities."
+          },
+          "items": []
+        },
+        {
+          "id": "capabilities",
+          "label": {
+            "zh": "Capability 能力域",
+            "en": "Capability domains"
+          },
+          "summary": {
+            "zh": "1 个能力域及对应工具面。",
+            "en": "1 capability domains and tool surfaces."
+          },
+          "items": [
+            "ERP 平台（账本与行业垂类）"
+          ]
+        },
+        {
+          "id": "foundation",
+          "label": {
+            "zh": "数据与运行底座",
+            "en": "Data & runtime foundation"
+          },
+          "summary": {
+            "zh": "由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。",
+            "en": "Runs on the Base, FACET and Constellation foundation for runtime, data and models."
+          },
+          "items": [
+            "壹座 Base",
+            "千面 FACET",
+            "万星 Constellation"
+          ]
+        }
+      ],
+      "counts": {
+        "abilities": 0,
+        "capabilities": 1,
+        "packs": 0,
+        "evidence": 5,
+        "repos": 4
+      },
       "related": {
+        "capabilities": [
+          "erp"
+        ],
         "repos": [
           "fd-erp",
           "fd-erp-ledger-mcp",

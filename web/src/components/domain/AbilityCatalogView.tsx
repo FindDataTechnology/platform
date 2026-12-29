@@ -17,6 +17,7 @@ export function AbilityCatalogView({
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   const [audience, setAudience] = useState("all");
+  const [domainFilter, setDomainFilter] = useState("all");
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -29,7 +30,17 @@ export function AbilityCatalogView({
   }, []);
 
   const all = useMemo(() => catalogAbilities(data?.domains), [data]);
-  const filtered = useMemo(() => filterCatalogAbilities(all, { q: query, audience }), [all, query, audience]);
+  const filtered = useMemo(() => filterCatalogAbilities(all, { q: query, audience, domainId: domainFilter }), [all, query, audience, domainFilter]);
+  const domainOptions = useMemo(() => {
+    const seen = new Map<string, { id: string; label: string; count: number }>();
+    for (const a of all) {
+      const cur = seen.get(a.domainId);
+      const label = zh ? a.domainLabel || a.domainLabel_en || a.domainId : a.domainLabel_en || a.domainLabel || a.domainId;
+      if (cur) cur.count += 1;
+      else seen.set(a.domainId, { id: a.domainId, label, count: 1 });
+    }
+    return Array.from(seen.values());
+  }, [all, zh]);
   const pick = (z?: string, e?: string) => (zh ? z || e || "" : e || z || "");
   const domainHref = (id: string) =>
     surface === "facet" ? `#/domains/${encodeURIComponent(id)}` : `/domains/${encodeURIComponent(id)}`;
@@ -88,6 +99,18 @@ export function AbilityCatalogView({
         <button type="button" onClick={() => setAudience("self-service")} aria-pressed={active("self-service")} className={chipCls(active("self-service"))}>
           {t("domainsPage.abilityCatalog.selfService")}
         </button>
+        <select
+          value={domainFilter}
+          onChange={(e) => setDomainFilter(e.target.value)}
+          aria-label={zh ? "按方案筛选 Ability" : "Filter Abilities by solution"}
+          data-testid="ability-catalog-domain-filter"
+          className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        >
+          <option value="all">{zh ? `全部方案（${domainOptions.length}）` : `All solutions (${domainOptions.length})`}</option>
+          {domainOptions.map((o) => (
+            <option key={o.id} value={o.id}>{o.label} ({o.count})</option>
+          ))}
+        </select>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}

@@ -186,16 +186,18 @@ export function catalogAbilities(domains: Domain[] | null | undefined): DomainAb
  *  except "all"/empty, so a bad filter cannot silently widen the result. */
 export function filterCatalogAbilities(
   entries: DomainAbilityEntry[] | null | undefined,
-  { q, audience }: { q?: string; audience?: string } = {},
+  { q, audience, domainId }: { q?: string; audience?: string; domainId?: string } = {},
 ): DomainAbilityEntry[] {
   const needle = String(q ?? "").trim().toLowerCase();
   const aud = String(audience ?? "").trim();
+  const dom = String(domainId ?? "").trim();
   return (entries ?? []).filter((e) => {
     if (aud && aud !== "all" && e.audience !== aud) return false;
+    if (dom && dom !== "all" && e.domainId !== dom) return false;
     if (!needle) return true;
     const haystack = [
       e.label, e.label_en, e.description, e.description_en,
-      e.domainLabel, e.domainLabel_en, e.pack,
+      e.domainId, e.domainLabel, e.domainLabel_en, e.pack,
       ...(e.skills ?? []), ...(e.toolkits ?? []),
     ].filter(Boolean).join(" ").toLowerCase();
     return haystack.includes(needle);

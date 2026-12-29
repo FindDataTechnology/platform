@@ -200,10 +200,41 @@ function collectEvidence(d) {
   return evidence;
 }
 
+function packLabels(d) {
+  const bindings = d.backing?.packBindings ?? [];
+  if (bindings.length) return bindings.map((b) => b.displayName).filter(Boolean);
+  return (d.backing?.packs ?? [])
+    .map((p) => (typeof p === 'string' ? p : p?.displayName ?? p?.packId ?? ''))
+    .filter(Boolean);
+}
+
 function buildSolution(d) {
   const dz = d.dossier ?? {};
   const status = statusOf(d);
   const family = familyByDomain.get(d.id) ?? familiesPayload.groups?.at(-1)?.id ?? 'other';
+  const capabilityById = new Map((domainsPayload.capabilities ?? []).map((c) => [c.id, c]));
+  const abilityDetails = (d.abilities ?? []).map((a) => ({
+    id: a.id,
+    label: loc(a.label ?? a.label_en, a.label_en),
+    ...(a.description || a.description_en ? { description: loc(a.description, a.description_en) } : {}),
+    ...(a.audience ? { audience: a.audience } : {}),
+    ...(a.packId || a.pack ? { packId: a.packId ?? null, pack: a.pack ?? null } : {}),
+    ...(Array.isArray(a.skills) && a.skills.length ? { skills: a.skills } : {}),
+    ...(Array.isArray(a.toolkits) && a.toolkits.length ? { toolkits: a.toolkits } : {}),
+  }));
+  const capabilityDetails = (d.uses ?? [])
+    .map((id) => capabilityById.get(id))
+    .filter(Boolean)
+    .map((c) => ({
+      id: c.id,
+      label: loc(c.label ?? c.id, c.label_en),
+      ...(c.tagline || c.tagline_en ? { tagline: loc(c.tagline, c.tagline_en) } : {}),
+      ...(c.description || c.description_en ? { description: loc(c.description, c.description_en) } : {}),
+      ...(Array.isArray(c.faces) && c.faces.length
+        ? { faces: c.faces.map((f) => ({ kind: f.kind, ...(f.url ? { url: f.url } : {}) })) }
+        : {}),
+    }));
+  const packNames = packLabels(d);
   const summary = loc(
     dz.distinct || dz.distinct_en || d.distinct?.zh || d.intro,
     dz.distinct_en || d.distinct?.en || d.intro_en,
@@ -223,8 +254,42 @@ function buildSolution(d) {
   const related = {};
   if (packs.length) related.packs = packs;
   if (abilities.length) related.abilities = abilities;
+  if ((d.uses ?? []).length) related.capabilities = d.uses;
   const repos = SOLUTION_REPOS[d.id] ?? [];
   if (repos.length) related.repos = repos;
+  const evidence = collectEvidence(d);
+  const layers = [
+    {
+      id: 'entry',
+      label: loc('入口与交互', 'Entry & interaction'),
+      summary: loc('用户从哪里进入方案，以及方案对外暴露的形态。', 'Where users enter the solution and the surfaces it exposes.'),
+      items: [...new Set([...(d.faces ?? []).map((f) => f.kind), ...(d.entry?.kind ? [d.entry.kind] : [])])],
+    },
+    {
+      id: 'agents',
+      label: loc('智能体与团队', 'Agents & teams'),
+      summary: loc('承载方案的智能体、岗位与套装。', 'The agents, roles and packs that carry the solution.'),
+      items: packNames.length ? packNames : abilities.length ? [loc('可单独调用', 'Directly invocable')] : [],
+    },
+    {
+      id: 'abilities',
+      label: loc('Ability 能力层', 'Ability layer'),
+      summary: loc(`${abilityDetails.length} 个已登记的 Ability 能力原子。`, `${abilityDetails.length} registered abilities.`),
+      items: abilityDetails.map((a) => a.label.zh),
+    },
+    {
+      id: 'capabilities',
+      label: loc('Capability 能力域', 'Capability domains'),
+      summary: loc(`${capabilityDetails.length} 个能力域及对应工具面。`, `${capabilityDetails.length} capability domains and tool surfaces.`),
+      items: capabilityDetails.map((c) => c.label.zh),
+    },
+    {
+      id: 'foundation',
+      label: loc('数据与运行底座', 'Data & runtime foundation'),
+      summary: loc('由壹座 Base、千面 FACET 与万星 Constellation 提供运行、数据与模型基础设施。', 'Runs on the Base, FACET and Constellation foundation for runtime, data and models.'),
+      items: ['壹座 Base', '千面 FACET', '万星 Constellation'],
+    },
+  ];
   const siblings = (domainsPayload.domains ?? [])
     .filter((x) => x.id !== d.id && familyByDomain.get(x.id) === family)
     .map((x) => x.id);
@@ -243,7 +308,17 @@ function buildSolution(d) {
     statusNote: ACCESS_NOTE[d.access] ?? ACCESS_NOTE.none,
     boundaries,
     entries: collectEntries(d, status),
-    evidence: collectEvidence(d),
+    evidence,
+    abilities: abilityDetails,
+    capabilities: capabilityDetails,
+    layers,
+    counts: {
+      abilities: abilityDetails.length,
+      capabilities: capabilityDetails.length,
+      packs: new Set([...packNames, ...packs]).size,
+      evidence: evidence.length,
+      repos: repos.length,
+    },
     related: Object.keys(related).length ? related : undefined,
     updatedAt: generatedAt,
     owner: 'finddata',
@@ -256,11 +331,30 @@ function normalize(solution) {
   return solution;
 }
 
+const builtSolutions = domainsPayload.domains.map((d) => normalize(buildSolution(d)));
+const allAbilities = builtSolutions.reduce((n, s) => n + (s.counts?.abilities ?? 0), 0);
+const capabilityDomains = (domainsPayload.capabilities ?? []).length;
+const usedCapabilities = new Set(builtSolutions.flatMap((s) => s.capabilities?.map((c) => c.id) ?? []));
 const catalog = {
   schema: 'solution-catalog/1',
   generatedAt,
+  architecture: [
+    { id: 'entry', label: locPair(null, '入口与交互', 'Entry & interaction'), summary: locPair(null, '官网、落地页、对话、控制台、API、MCP 等用户进入方案的面。', 'Sites, landing pages, conversations, consoles, APIs and MCP surfaces where users enter.') },
+    { id: 'agents', label: locPair(null, '智能体与团队', 'Agents & teams'), summary: locPair(null, '承载方案的智能体、岗位与团队套装。', 'Agents, roles and team packs that carry the solution.') },
+    { id: 'abilities', label: locPair(null, 'Ability 能力层', 'Ability layer'), summary: locPair(null, '可被独立调用、组合与评测的能力原子。', 'Atomic abilities that can be invoked, composed and evaluated.') },
+    { id: 'capabilities', label: locPair(null, 'Capability 能力域', 'Capability domains'), summary: locPair(null, '按领域组织的能力域、工具面与连接器。', 'Domain-organized capabilities, tool surfaces and connectors.') },
+    { id: 'foundation', label: locPair(null, '数据与运行底座', 'Data & runtime foundation'), summary: locPair(null, '数据本体、知识、记忆、模型与运行环境。', 'Data ontology, knowledge, memory, models and runtime environment.') },
+  ],
+  summary: {
+    solutions: builtSolutions.length,
+    families: (familiesPayload.groups ?? []).length,
+    abilities: allAbilities,
+    solutionsWithAbilities: builtSolutions.filter((s) => (s.counts?.abilities ?? 0) > 0).length,
+    capabilityDomains,
+    usedCapabilityDomains: usedCapabilities.size,
+  },
   families: (familiesPayload.groups ?? []).map((g) => ({ id: g.id, name: locPair(g.name) })),
-  solutions: domainsPayload.domains.map((d) => normalize(buildSolution(d))),
+  solutions: builtSolutions,
 };
 
 writeFileSync(OUT_PATH, `${JSON.stringify(catalog, null, 2)}\n`);

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
-import { groupDomains, cardEvidenceState, filterDomains, coverageStats, type DomainPayload } from "@/lib/domainsRender";
+import { groupDomains, cardEvidenceState, filterDomains, coverageStats, abilityRows, packLabels, type DomainPayload } from "@/lib/domainsRender";
 import { CARD_FIELDS } from "./lib/cardFields";
 
 // domain-card-field-parity: 字段面声明在纯常量 `./lib/cardFields`（与本面
@@ -60,6 +60,9 @@ export function DomainsView() {
   const filtered = filterDomains(data, { status, q: query });
   const groups = groupDomains({ lines: data.lines, domains: filtered });
   const cov = coverageStats(data);
+  const abilityTotal = data.domains.reduce((n, d) => n + abilityRows(d.abilities).length, 0);
+  const capabilityTotal = (data.capabilities ?? []).length;
+  const solutionsWithAbilities = data.domains.filter((d) => abilityRows(d.abilities).length > 0).length;
   const active = (key: string) => (status === key || (!status && key === "all") ? true : false);
   const chipCls = (on: boolean) =>
     `inline-flex min-h-7 items-center rounded-full border px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
@@ -72,14 +75,22 @@ export function DomainsView() {
         <p className="max-w-3xl text-sm text-muted-foreground">{t("facetDomains.subtitle")}</p>
       </header>
 
-      <div className="flex flex-wrap justify-end gap-4">
-        <a href="#/objects" data-testid="domain-objects-link" className="text-xs text-primary no-underline hover:underline">
-          {t("facetShell.entries.objects")} →
-        </a>
-        <a href="#/abilities" data-testid="domain-abilities-link" className="text-xs text-primary no-underline hover:underline">
-          {t("domainsPage.abilityCatalog.browse")} →
-        </a>
-      </div>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4" data-testid="domains-summary">
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-xs text-muted-foreground">
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{data.domains.length}</b>{zh ? "个方案" : "solutions"}</span>
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{abilityTotal}</b>Ability</span>
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{capabilityTotal}</b>{zh ? "个能力域" : "capability domains"}</span>
+          <span className="inline-flex items-baseline gap-1.5"><b className="font-mono text-xl leading-none text-primary">{solutionsWithAbilities}</b>{zh ? "个方案已登记 Ability" : "solutions with Abilities"}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="#/abilities" data-testid="domain-abilities-link" className="inline-flex items-center rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground no-underline hover:brightness-105">
+            {zh ? `在 Ability 目录查看全部 ${abilityTotal} 个` : `Browse all ${abilityTotal} Abilities`} ↗
+          </a>
+          <a href="#/objects" data-testid="domain-objects-link" className="inline-flex items-center rounded-lg border border-border px-3.5 py-2 text-xs text-foreground no-underline hover:border-primary/50">
+            {t("facetShell.entries.objects")} →
+          </a>
+        </div>
+      </section>
 
       <section
         className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-border py-2 text-xs text-muted-foreground"
@@ -149,6 +160,11 @@ export function DomainsView() {
                     )
                   ) : null}
                   <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.72rem]" data-testid="domain-card-counts">
+                    <span className="text-primary">{abilityRows(d.abilities).length} {zh ? "个 Ability" : "Abilities"}</span>
+                    <span className="text-muted-foreground">{(d.dossier?.uses ?? d.uses ?? []).length} {zh ? "个能力域" : "capability domains"}</span>
+                    {packLabels(d.backing).length ? <span className="text-muted-foreground">{packLabels(d.backing).length} Packs</span> : null}
+                  </span>
                   <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${isGreen ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`}>
                       <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isGreen ? "bg-primary" : "bg-muted-foreground"}`} />
