@@ -3034,6 +3034,228 @@ export async function wages() {
       rmSync(dir, { recursive: true, force: true });
     }
   },
+  // ── us-a-verdict-evaluate：按冻结判据逐条求值裁决（非执行者视角，真实命令输出锚） ──
+  "us-a-verdict-evaluate.acc-a-verdict-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "verdict-evaluate-probe-"));
+    try {
+      const verdictCli = path.join(ROOT, "scripts/verdict-evaluate.mjs");
+      const ledger = path.join(dir, "ledger.json");
+      const cm = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["一份带证据的周报"],
+          refuse: ["不写生产"],
+          criteria: [
+            { criterion: "deliverable-landed", version: 1, kind: "artifact-landed", statement: "交付物落盘", counterCase: "只有口头承诺" },
+            { criterion: "rerun-passed", version: 1, kind: "rerun-pass" },
+            { criterion: "self-reported", version: 1, kind: "self-report" },
+            { criterion: "reference-checked", version: 1, kind: "reference" },
+          ],
+          deadline: "2027-01-15T00:00:00Z",
+          atRisk: 100,
+        }),
+        "--json",
+      ]);
+      const inputFile = path.join(dir, "eval-input.json");
+      writeFileSync(
+        inputFile,
+        JSON.stringify({
+          trigger: "deadline",
+          verdictBy: "verdict-agent-1",
+          executor: "candidate-li",
+          observations: [
+            { criterion: "deliverable-landed", outcome: "met", evidence: [{ ref: "path:deliverables/weekly.md", by: "independent-reviewer" }] },
+            { criterion: "rerun-passed", outcome: "not-met", evidence: [{ ref: "command:node scripts/verify.mjs", by: "independent-reviewer" }] },
+            { criterion: "self-reported", outcome: "met", evidence: [{ ref: "note:done", by: "candidate-li" }] },
+          ],
+        }),
+      );
+      const runEval = (extra, now) =>
+        spawnSync(
+          process.execPath,
+          [verdictCli, "evaluate", "--ledger", ledger, "--commitment", cm.id, "--input", inputFile, "--now", now, ...extra, "--json"],
+          { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+        );
+      // 承诺到期触发（now >= deadline）
+      const r = runEval([], "2027-01-16T00:00:00.000Z");
+      if (r.status !== 0) fail(`到期求值应成功：status=${r.status} stderr=${r.stderr}`);
+      const out = JSON.parse(r.stdout);
+      const byName = Object.fromEntries((out.criteria ?? []).map((c) => [c.criterion, c]));
+      if (out.state !== "fail") fail(`有一条判据 fail，整体应为 fail：${out.state}`);
+      if (out.trigger !== "deadline" || out.evaluatedAt !== "2027-01-16T00:00:00.000Z") {
+        fail(`触发/求值时间不符：${JSON.stringify({ trigger: out.trigger, evaluatedAt: out.evaluatedAt })}`);
+      }
+      if (byName["deliverable-landed"]?.state !== "pass") fail(`deliverable-landed 应为 pass：${JSON.stringify(byName["deliverable-landed"])}`);
+      if (byName["deliverable-landed"]?.evidence?.[0]?.ref !== "path:deliverables/weekly.md") fail("pass 判据缺证据引用");
+      if (byName["rerun-passed"]?.state !== "fail") fail(`rerun-passed 应为 fail：${JSON.stringify(byName["rerun-passed"])}`);
+      if (byName["rerun-passed"]?.evidence?.[0]?.ref !== "command:node scripts/verify.mjs") fail("fail 判据缺证据引用");
+      const selfRep = byName["self-reported"];
+      if (selfRep?.state !== "undecidable") fail(`执行者自评不应计入（应 undecidable）：${JSON.stringify(selfRep)}`);
+      if ((selfRep?.evidence ?? []).length !== 0) fail("执行者自评不得进入采纳证据");
+      if (!(selfRep?.excludedEvidence ?? []).some((e) => e.reason === "executor-self-assessment" && e.by === "candidate-li")) {
+        fail(`自评应被剔除到 excludedEvidence：${JSON.stringify(selfRep?.excludedEvidence)}`);
+      }
+      if (!(selfRep?.missing ?? []).includes("criterion:self-reported:independent-evidence")) {
+        fail(`自评-only 判据 missing 应点名独立证据：${JSON.stringify(selfRep?.missing)}`);
+      }
+      const ref = byName["reference-checked"];
+      if (ref?.state !== "undecidable" || !(ref?.missing ?? []).includes("criterion:reference-checked:observation-missing")) {
+        fail(`缺观测判据应 undecidable 且 missing 点名：${JSON.stringify(ref)}`);
+      }
+      if ((out.evidence ?? []).some((e) => e.by === "candidate-li" || e.ref === "note:done")) fail("整体 evidence 混入执行者自评");
+      if (!(out.missing ?? []).includes("criterion:self-reported:independent-evidence")) fail("整体 missing 缺自评判据点名");
+
+      // 候选方声明完成（未到期）触发：一份只含 1 条判据的承诺全部 pass → 整体 pass
+      const cmPass = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["一份可复跑产物"],
+          refuse: ["不发布"],
+          criteria: [{ criterion: "landed", version: 1, kind: "artifact-landed" }],
+          deadline: "2027-01-15T00:00:00Z",
+          atRisk: 10,
+        }),
+        "--json",
+      ]);
+      const passInput = path.join(dir, "eval-pass-input.json");
+      writeFileSync(
+        passInput,
+        JSON.stringify({
+          trigger: "declared-done",
+          declaredBy: "candidate-li",
+          verdictBy: "verdict-agent-1",
+          executor: "candidate-li",
+          observations: [
+            { criterion: "landed", outcome: "met", evidence: [{ ref: "path:out/landed.txt", by: "independent-reviewer" }] },
+          ],
+        }),
+      );
+      const rPass = spawnSync(
+        process.execPath,
+        [verdictCli, "evaluate", "--ledger", ledger, "--commitment", cmPass.id, "--input", passInput, "--now", "2027-01-01T00:00:00.000Z", "--json"],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      if (rPass.status !== 0) fail(`候选方声明完成触发求值应成功：status=${rPass.status} stderr=${rPass.stderr}`);
+      const outPass = JSON.parse(rPass.stdout);
+      if (outPass.trigger !== "declared-done" || outPass.state !== "pass") {
+        fail(`候选方声明完成触发应可得 pass：${JSON.stringify({ trigger: outPass.trigger, state: outPass.state })}`);
+      }
+
+      // 未到期且无声明 → 拒绝求值（exit 1）
+      const notDue = runEval([], "2027-01-01T00:00:00.000Z");
+      if (notDue.status !== 1 || !/EVALUATE_NOT_TRIGGERED/.test(notDue.stderr)) {
+        fail(`未到期且无声明应 EVALUATE_NOT_TRIGGERED：status=${notDue.status} stderr=${notDue.stderr}`);
+      }
+
+      // 执行者与裁决者分离：verdictBy 不得等于 executor
+      const selfJudge = runEval(["--verdict-by", "candidate-li"], "2027-01-16T00:00:00.000Z");
+      if (selfJudge.status !== 1 || !/EVALUATOR_IS_EXECUTOR/.test(selfJudge.stderr)) {
+        fail(`裁决者即执行者应 EVALUATOR_IS_EXECUTOR：status=${selfJudge.status} stderr=${selfJudge.stderr}`);
+      }
+
+      // --register 入账：v-* 裁决带整体 state、证据引用与缺失清单
+      const reg = runEval(["--register"], "2027-01-16T00:00:00.000Z");
+      if (reg.status !== 0) fail(`--register 求值应成功：${reg.stderr}`);
+      const regOut = JSON.parse(reg.stdout);
+      if (!/^v-[0-9a-f]{12}$/.test(regOut.registered?.id ?? "")) fail(`裁决未返回 v-* id：${JSON.stringify(regOut.registered)}`);
+      if (regOut.registered?.added !== true || regOut.registered?.state !== "fail") fail("首次登记裁决应 added=true/state=fail");
+      const view = runLedger(["read", "--ledger", ledger, "--commitment", cm.id, "--json"]);
+      const v = (view.verdicts ?? []).find((x) => x.id === regOut.registered.id);
+      if (!v || v.state !== "fail" || v.verdictBy !== "verdict-agent-1") fail(`读面裁决记录不符：${JSON.stringify(v)}`);
+      if (!(v.evidence ?? []).some((e) => e.ref === "path:deliverables/weekly.md")) fail("入账裁决缺证据引用");
+      if (!(v.missing ?? []).some((m) => m.includes("criterion:self-reported:independent-evidence"))) fail("入账裁决缺缺失清单");
+      const versions = JSON.stringify(v.criterionVersions);
+      if (versions !== JSON.stringify({ "deliverable-landed": 1, "reference-checked": 1, "rerun-passed": 1, "self-reported": 1 })) {
+        fail(`入账裁决判据版本快照不符：${versions}`);
+      }
+      return "到期/声明完成触发求值逐条三态+证据引用；执行者自评被剔除且 missing 点名；未到期拒绝、裁决者≠执行者、--register 入账 v-*";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-a-verdict-evaluate.acc-a-verdict-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "verdict-evaluate-unreadable-probe-"));
+    try {
+      const verdictCli = path.join(ROOT, "scripts/verdict-evaluate.mjs");
+      const ledger = path.join(dir, "ledger.json");
+      const cm = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["一份带证据的交付"],
+          refuse: ["不写生产"],
+          criteria: [
+            { criterion: "deliverable-landed", version: 1, kind: "artifact-landed" },
+            { criterion: "rerun-passed", version: 1, kind: "rerun-pass" },
+          ],
+          deadline: "2027-01-15T00:00:00Z",
+          atRisk: 100,
+        }),
+        "--json",
+      ]);
+      const goodData = path.join(dir, "rerun-data.json");
+      writeFileSync(
+        goodData,
+        JSON.stringify({ outcome: "met", evidence: [{ ref: "path:reports/rerun.json", by: "independent-ci" }] }),
+      );
+      const missingData = path.join(dir, "deliverable-data.json"); // 故意不创建 → 读不到
+      const inputFile = path.join(dir, "eval-input.json");
+      writeFileSync(
+        inputFile,
+        JSON.stringify({
+          trigger: "deadline",
+          verdictBy: "verdict-agent-2",
+          executor: "candidate-li",
+          observations: [
+            {
+              criterion: "deliverable-landed",
+              dataFile: missingData,
+              outcome: "met",
+              evidence: [{ ref: "note:trust-me", by: "independent-reviewer" }],
+            },
+            { criterion: "rerun-passed", dataFile: goodData },
+          ],
+        }),
+      );
+      const r = spawnSync(
+        process.execPath,
+        [verdictCli, "evaluate", "--ledger", ledger, "--commitment", cm.id, "--input", inputFile, "--now", "2027-01-16T00:00:00.000Z", "--register", "--json"],
+        { cwd: ROOT, encoding: "utf8", timeout: 30_000 },
+      );
+      if (r.status !== 0) fail(`数据读不到时求值应完成（exit 0）：status=${r.status} stderr=${r.stderr}`);
+      const out = JSON.parse(r.stdout);
+      const byName = Object.fromEntries((out.criteria ?? []).map((c) => [c.criterion, c]));
+      const unreadable = byName["deliverable-landed"];
+      if (unreadable?.state !== "undecidable") {
+        fail(`数据读不到的判据必须是 undecidable（不是 fail 不是 pass）：${JSON.stringify(unreadable)}`);
+      }
+      if ((unreadable.evidence ?? []).length !== 0) fail("数据读不到时自述的证据不得被采信");
+      const detail = (unreadable.missing ?? []).find((m) => m.startsWith("criterion:deliverable-landed:data-unreadable("));
+      if (!detail) fail(`缺失清单未点名 data-unreadable：${JSON.stringify(unreadable.missing)}`);
+      if (!detail.includes(missingData)) fail(`缺失清单未点名缺哪个文件：${detail}`);
+      if (!detail.includes("ENOENT")) fail(`缺失清单未点名错误：${detail}`);
+      if (byName["rerun-passed"]?.state !== "pass") fail(`数据可读的判据应正常 pass：${JSON.stringify(byName["rerun-passed"])}`);
+      if (out.state !== "undecidable") fail(`有判据 undecidable 且无 fail 时整体必须是 undecidable：${out.state}`);
+      if (!/^v-[0-9a-f]{12}$/.test(out.registered?.id ?? "")) fail(`undecidable 裁决也应能登记 v-*：${JSON.stringify(out.registered)}`);
+      const view = runLedger(["read", "--ledger", ledger, "--json"]);
+      const v = (view.verdicts ?? []).find((x) => x.id === out.registered.id);
+      if (!v || v.state !== "undecidable") fail(`入账裁决 state 应为 undecidable：${JSON.stringify(v)}`);
+      if (!(v.missing ?? []).some((m) => m.startsWith("criterion:deliverable-landed:data-unreadable("))) {
+        fail("入账裁决 missing 未点名读不到数据");
+      }
+      return "dataFile 读不到 → 该项 undecidable（非 fail 非 pass）且缺失清单点名缺文件+错误；整体 undecidable 入账 v-*";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
