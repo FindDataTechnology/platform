@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：477 条写 + 524 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：477 条写 + 525 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -155,6 +155,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/ability-catalog"
+    },
+    {
+      "name": "ability-inventory",
+      "title": "GET /api/ability-inventory",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/ability-inventory"
     },
     {
       "name": "acp-chat-files",
@@ -7055,6 +7062,7 @@
         "abilities-relations",
         "abilities-stats",
         "ability-catalog",
+        "ability-inventory",
         "acp-chat-files",
         "acp-chat-harnesses",
         "acp-chat-outcomes",
@@ -7585,6 +7593,7 @@
         "abilities-relations",
         "abilities-stats",
         "ability-catalog",
+        "ability-inventory",
         "acp-chat-files",
         "acp-chat-harnesses",
         "acp-chat-outcomes",
