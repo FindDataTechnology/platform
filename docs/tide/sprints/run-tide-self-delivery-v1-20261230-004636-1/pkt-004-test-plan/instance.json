@@ -1,0 +1,226 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-test-plan",
+  "title": "测试计划：模式文档契约、运行态台账与对象库读模型",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "test-plan",
+  "template": {
+    "id": "doc-tdd-test-plan",
+    "version": "1.0.0",
+    "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
+  },
+  "blocks": {
+    "summary": "为故事 us-tide-mode-document-ledger 锁定可复跑证据：A1 对象模板深度校验（12 模板版本 / 10 类模板 / 30 实例 / 8 模式 18 条声明）与 registry/pin 完整性失败路径（篡改 TEMPLATE_PACKAGE_TAMPERED、未发布 TEMPLATE_NOT_PUBLISHED、弃用 TEMPLATE_DEPRECATED 警告、版本不可变 TEMPLATE_VERSION_IMMUTABLE）；A2 合成 verify-hybrid 台账（完成 Run 5 份必选 present + 取消 Run 5 份 closedFromStatus=pending 只记 not_applicable 与 requiredClosedByCanceled=5、notApplicableByPacketStatus={canceled:5}）与多 packet 状态分桶守恒；A3 内置对象库 30 实例 / invalidInstances=0 / 全部 templateState active / 仅 facet-capability-assembly@doc-architecture-spec@1.1.0 与两处页面口径；hybrid 六阶段五份必选对象文档的阶段门禁与字段级诊断。策略：新增 test/tide-mode-document-ledger-acceptance.test.mjs 6 条测试以 SCN 编号命名，存量测试按场景映射复用；本包定位为已有基线补证据，产品代码零改动，所有失败路径在 os.tmpdir() 合成夹具验证后清理，不触碰仓内 objects/ 与运行态。",
+    "cases": [
+      {
+        "id": "TEST-A1-DEEP-VALIDATE",
+        "behavior": "[SCN-A1-DEEP-VALIDATE] 对象模板注册表（objects/registry）、objects/templates 10 类共 12 个模板版本、objects/instances 30 个内置实例与 objects/modes 8 个模式共 18 条文档声明在深度校验下全部可解析；hybrid 5 份必选文档（discovery-brief、domain-model、behavior-spec、test-plan、change-summary）固定精确模板 pin（doc-discovery-brief、doc-ddd-domain-model、doc-bdd-scenarios、doc-tdd-test-plan、doc-change-summary 各 @1.0.0），每条 pin 的 digest 与 registry 一致，无 @latest 或断链",
+        "expected": "checkAll(OBJECTS_DIR) 返回 ok=true、errors=[]、warnings=[]、templates.count=12、instances.count=30、modes.count=8；CLI 深度校验输出 ok=true、deep=true、errors=[]、warnings=[]（退出码 0）",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs"
+      },
+      {
+        "id": "TEST-A1-PIN-FAIL-CLOSED",
+        "behavior": "[SCN-A1-PIN-FAIL-CLOSED] 模式文档声明出现非精确版本（latest）、pin digest 与 registry 不一致、引用 deprecated 模板，或同模式内 documents[].id 重复、scope 非 domain|packet|run、format 非 file|object、path 非安全相对路径时，模式清单校验 fail-closed 拒绝并指明原因",
+        "expected": "development-modes 的 pinned object-template references 用例与 development-gates 的 pin mismatch / bad pin digest / deprecated 用例全部通过，错误消息指明违规字段与替代版本",
+        "command": "node --test test/development-modes.test.mjs test/development-gates.test.mjs"
+      },
+      {
+        "id": "TEST-A1-REGISTRY-INTEGRITY",
+        "behavior": "[SCN-A1-REGISTRY-INTEGRITY] 已发布模板包被原地改写（prompt.md 追加内容）报 TEMPLATE_PACKAGE_TAMPERED；templates/ 下存在未发布 registry 的版本（9.9.9）报 TEMPLATE_NOT_PUBLISHED；实例固定在 deprecated doc-architecture-spec@1.0.0 时 validateInstance 与 checkAll 给出 TEMPLATE_DEPRECATED 警告；向已发布版本 publishTemplate 被拒绝并报 TEMPLATE_VERSION_IMMUTABLE",
+        "expected": "在临时目录复制 objects/ 后逐项断言：checkAll ok=false 且 errors 含 {code:TEMPLATE_PACKAGE_TAMPERED,id:doc-discovery-brief,version:1.0.0}、{code:TEMPLATE_NOT_PUBLISHED,id:doc-discovery-brief,version:9.9.9}；warnings 含 {code:TEMPLATE_DEPRECATED,scope:instance,name:facet-capability-assembly-legacy}；publishTemplate 返回 ok=false 且 errors 含 TEMPLATE_VERSION_IMMUTABLE",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs test/object-template-cli.test.mjs"
+      },
+      {
+        "id": "TEST-A1-OBJECT-GATE",
+        "behavior": "[SCN-A1-OBJECT-GATE] 对象化文档实例 <doc.path>/instance.json 在阶段门禁 documents-stage 校验模板 pin、blocks schema、refs 与 status：draft 或 blocks 未补齐判 invalid 并带 DOCUMENT_STATUS_NOT_REVIEWED / BLOCK_SCHEMA 字段级诊断；补齐 blocks 且 status=review|approved 且 pin 与声明一致判 present；template.digest 篡改判 invalid 并报 DOCUMENT_TEMPLATE_PIN_MISMATCH；instance.json 缺失或实例目录越出工作树判 missing",
+        "expected": "development-gates「object-format documents scaffold draft instances, validate template pins, and block unreviewed objects」通过，缺失/越界/未审状态/摘要不符分别返回 missing 与 invalid 并附结构化诊断",
+        "command": "node --test test/development-gates.test.mjs"
+      },
+      {
+        "id": "TEST-A2-HYBRID-LEDGER",
+        "behavior": "[SCN-A2-HYBRID-LEDGER] 合成 verify-hybrid workstream（1 个 integrated 完成 Run 的 5 份必选文档全部 present；1 个 canceled 取消 Run 的 5 份必选文档原状态 pending）聚合运行态台账：完成 Run 逐条 present；取消 Run 逐条 not_applicable 且 closedFromStatus=pending、remediation=null；summary.present=5、invalid=0、missing=0、pending=0、notApplicable=5、requiredMissing=0、requiredClosedByCanceled=5、notApplicableByPacketStatus={canceled:5}；带与不带 workstreamId 过滤结果一致",
+        "expected": "buildDocumentLedger 在 workstreamId=verify-hybrid 与全量两种查询下均给出上述 summary；完成 Run 文档保持 present，取消 Run 文档不在 present 计数内",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-A2-FULL-SUMMARY",
+        "behavior": "[SCN-A2-FULL-SUMMARY] 混合 packet 状态（integrated / verify_failed / blocked / landed）全量台账：summary 同时给出 requiredClosedByCanceled 与按 packetStatus 分桶的 notApplicableByPacketStatus；状态桶之和等于 total（计数守恒）；required / requiredPresent / requiredMissing 口径一致且只有 canceled 包关闭的 required 文档计入 requiredClosedByCanceled",
+        "expected": "summary.total=9、present=3、invalid=1、pending=1、missing=1、notApplicable=3、unverified=0、unknown=0（之和=9）；notApplicableByPacketStatus deepEqual {integrated:1,verify_failed:1,blocked:1}；required=5、requiredPresent=3、requiredMissing=2、requiredClosedByCanceled=0；remediationCounts 存在",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs"
+      },
+      {
+        "id": "TEST-A2-CANCEL-CLOSURE",
+        "behavior": "[SCN-A2-CANCEL-CLOSURE] 取消包未决文档（pending / invalid）投影为 not_applicable 并记录 closedFromStatus 原状态；required 且因 canceled 关闭计入 requiredClosedByCanceled 与 notApplicableByPacketStatus；不计入 present / requiredPresent / requiredMissing，requiredMissing=0 不被误读为全部必选已真实交付；已 present 文档不受取消影响；对象库 compactSummary（summarizeDocumentLedgerForObjects）保留 requiredClosedByCanceled 与 notApplicableByPacketStatus",
+        "expected": "「document ledger treats unresolved documents of canceled packets as not applicable」通过（closedFromStatus=invalid、remediation=null、requiredClosedByCanceled=1、notApplicableByPacketStatus={canceled:1}）；acceptance 场景 canceled pending×5 得 requiredClosedByCanceled=5、compact.summary 同值",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-A2-INVALID-DIAGNOSTICS",
+        "behavior": "[SCN-A2-INVALID-DIAGNOSTICS] 无效文档 object.issues 含结构化 {code,path,message}（如 BLOCK_SCHEMA 指向 $.blocks.summary、DOCUMENT_STATUS_NOT_REVIEWED），remediation.action=fix_document、remediation.codes 汇总问题码、remediation.fields 最多 8 条保留字段级定位；按 status、action、sprintId、packetId、workstream、mode、template 过滤后文档与 Run/Packet 计数同步收窄",
+        "expected": "「document ledger exposes field-level diagnostics and filters by status, action, sprint and packet」通过，过滤结果与 issues/fields 断言一致",
+        "command": "node --test test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-A2-REMEDIATION-PRIORITY",
+        "behavior": "[SCN-A2-REMEDIATION-PRIORITY] 处置建议映射与 actionables 优先级排序（fix_document 先于 produce_document 与 complete_document 等）；deprecated 模板给出 upgrade_template；mode upgrade-documents 默认 dry-run 不写盘、--write 按 replacedBy 改写 deprecated pin；sprint document-migrate 把 packet 对象实例 pin 升级并写 documentResults 与 audit",
+        "expected": "「document ledger exposes deprecated template replacements and upgrade remediation」「document ledger classifies pending documents by packet progress state」「mode upgrade-documents rewrites deprecated template pins via replacedBy with dry-run and rollback safety」「sprint document-migrate upgrades packet instance pin, overrides, results and audit with dry-run, API and CLI」全部通过",
+        "command": "node --test test/development-document-ledger.test.mjs test/development-document-upgrade.test.mjs"
+      },
+      {
+        "id": "TEST-A3-OBJECT-LIBRARY",
+        "behavior": "[SCN-A3-OBJECT-LIBRARY] 内置对象库读模型 buildObjectLibrary(builtin)：counts.templates=12、activeTemplates=10、instances=30、invalidInstances=0；30 个实例 integrity.ok 全真、templateState.status 全 active 且 deprecated 实例数为 0；templates 中 latest 恰 10 个；runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus，actionables 与待处理列表合并",
+        "expected": "acceptance 测试对象库断言全通过；object-routes「buildObjectLibrary summarises pinned templates, mode plans and linked domain instances」与「object library read model merges runtime document ledger and actionables」通过",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs facet/object-routes.test.mjs"
+      },
+      {
+        "id": "TEST-A3-CAPABILITY-V11",
+        "behavior": "[SCN-A3-CAPABILITY-V11] facet-capability-assembly 在对象库中仅剩 1 个实例，template pin 为 doc-architecture-spec@1.1.0（title 含 v1.1 升级说明）；不存在任何实例仍固定在 doc-architecture-spec@1.0.0 或 doc-capability-solution@1.0.0；旧 facet-capability-assembly@1.0.0 不再存在",
+        "expected": "id=facet-capability-assembly 的实例恰好 1 个、template.id=doc-architecture-spec、template.version=1.1.0、title 匹配 /v1\\.1/；legacyPins 为空数组",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs"
+      },
+      {
+        "id": "TEST-A3-RUNTIME-COMPACT",
+        "behavior": "[SCN-A3-RUNTIME-COMPACT] 对象库 runtimeDocuments 紧凑视图（summary、byMode、byWorkstream、byTemplate 与 actionables）保留 requiredClosedByCanceled 与 notApplicableByPacketStatus；actionables 按处置优先级排序、最多加载 60 条并保留 actionableTotal，active 项排除 recover_packet；运行态台账读取异常时降级而不影响静态模板、实例与模式计划",
+        "expected": "object-routes「object library read model merges runtime document ledger and actionables」通过，runtimeDocuments.summary 含两字段、actionables 排序与截断符合口径",
+        "command": "node --test facet/object-routes.test.mjs test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-A3-UI-WORDING",
+        "behavior": "[SCN-A3-UI-WORDING] 页面可见面口径：facet/web/public/sprint.html 的 byMode 行展示「取消包关闭」并绑定 requiredClosedByCanceled；facet/web/src/ObjectDocsView.tsx 展示「取消包关闭必选」并绑定 runtime.summary.requiredClosedByCanceled",
+        "expected": "两处源码文本断言通过：sprint.html 含「取消包关闭」与 requiredClosedByCanceled；ObjectDocsView.tsx 含「取消包关闭必选」与 requiredClosedByCanceled（3155 实测 /sprint HTML 含「取消包关闭」2 处、SPA bundle 含对应文案）",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs"
+      },
+      {
+        "id": "TEST-GATE-STAGE-DOC",
+        "behavior": "[SCN-GATE-STAGE-DOC] hybrid 六阶段（discover/model/specify/implement/verify/land）五份必选对象文档的阶段门禁 documents-stage：draft 或未补齐 blocks 使门禁失败并报 invalid 附字段级诊断；补齐 blocks 且 status=review|approved 且 pin 与声明一致判 present 并通过当前阶段门禁；必选对象文档缺失判 missing 且 requiredMissing 同步增加，不以占位文件冒充 present",
+        "expected": "「all built-in development modes use object documents with pinned dedicated templates」「hybrid mode composes stage methods and pins all five method documents」「documents-stage gates check required docs bound to the gate stage and attribute the blocked stage」「BDD, DDD, Discovery and Spec-Driven workstream runs advance their own serial stage loops and stage-scoped docs gates」通过",
+        "command": "node --test test/development-mode-object-templates.test.mjs test/development-gates.test.mjs test/tide-workstreams.test.mjs"
+      }
+    ],
+    "redGreenLog": [
+      {
+        "phase": "green",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0；新增 6 条以 SCN 编号命名的行为锁定测试首跑即绿（基线已实现 A1/A2/A3，本包不为制造红灯而回退产品代码）"
+      },
+      {
+        "phase": "green",
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs test/development-document-ledger.test.mjs test/development-mode-object-templates.test.mjs test/object-template-cli.test.mjs test/development-gates.test.mjs test/development-document-upgrade.test.mjs facet/object-routes.test.mjs facet/sprint-routes.test.mjs test/development-modes.test.mjs test/tide-workstreams.test.mjs",
+        "result": "tests 101 / pass 101 / fail 0（约 50.4s，退出码 0）"
+      },
+      {
+        "phase": "green",
+        "command": "node facet/cli/facet.js object-template validate --all --deep --repo .",
+        "result": "ok=true, templates.count=12, instances.count=30, modes.count=8, errors=[], warnings=[], deep=true（退出码 0）"
+      },
+      {
+        "phase": "green",
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/tide.yaml",
+        "result": "OK — 56 story(ies), version 61；strict 通过（退出码 0，未改蓝图）"
+      }
+    ],
+    "refactorNotes": [
+      "本包定位为已有基线补证据：A1/A2/A3 在基线与 3155 运行态均已成立，本轮产品代码零改动（lib/、facet/、objects/ 未改），只新增 test/tide-mode-document-ledger-acceptance.test.mjs 并补齐本测试计划。",
+      "TDD 如实记录：新增测试针对基线既有实现，首跑即绿，未伪造红灯；redGreenLog 只记实际执行过的命令与真实输出。",
+      "重构边界（保持行为不变）：requiredClosedByCanceled 仅统计 packetStatus=canceled 关闭的 required 文档；notApplicableByPacketStatus 按 packetStatus 分桶且与 notApplicable 计数守恒；取消关闭文档保留 closedFromStatus 且 remediation=null；模板 pin 必须精确版本且 digest 与 registry 一致，失败路径 fail-closed（TEMPLATE_PACKAGE_TAMPERED / TEMPLATE_NOT_PUBLISHED / TEMPLATE_VERSION_IMMUTABLE / DOCUMENT_TEMPLATE_PIN_MISMATCH）。",
+      "测试隔离：registry 完整性与台账场景均在 os.tmpdir() 临时目录复制 objects/ 或写合成 sprint 记录，finally 清理；不修改仓内 objects/、product-blueprints/*.yaml 与 ~/.facet 运行态。",
+      "环境说明：worktree 初始无 node_modules，本次运行测试与 CLI 前在 worktree 根临时软链主仓 node_modules，验证完成后已移除；未新增依赖、未执行 npm ci。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "feature-spec",
+      "path": "../pkt-004-feature-spec/instance.json"
+    },
+    {
+      "id": "domain-model",
+      "path": "../pkt-004-domain-model/instance.json"
+    },
+    {
+      "id": "discovery-brief",
+      "path": "../pkt-004-discovery-brief/instance.json"
+    },
+    {
+      "id": "acceptance-test",
+      "path": "../../../../../test/tide-mode-document-ledger-acceptance.test.mjs"
+    },
+    {
+      "id": "ledger-test",
+      "path": "../../../../../test/development-document-ledger.test.mjs"
+    },
+    {
+      "id": "object-templates-test",
+      "path": "../../../../../test/development-mode-object-templates.test.mjs"
+    },
+    {
+      "id": "object-template-cli-test",
+      "path": "../../../../../test/object-template-cli.test.mjs"
+    },
+    {
+      "id": "gates-test",
+      "path": "../../../../../test/development-gates.test.mjs"
+    },
+    {
+      "id": "document-upgrade-test",
+      "path": "../../../../../test/development-document-upgrade.test.mjs"
+    },
+    {
+      "id": "object-routes-test",
+      "path": "../../../../../facet/object-routes.test.mjs"
+    },
+    {
+      "id": "sprint-routes-test",
+      "path": "../../../../../facet/sprint-routes.test.mjs"
+    },
+    {
+      "id": "modes-test",
+      "path": "../../../../../test/development-modes.test.mjs"
+    },
+    {
+      "id": "workstreams-test",
+      "path": "../../../../../test/tide-workstreams.test.mjs"
+    },
+    {
+      "id": "document-ledger-lib",
+      "path": "../../../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-template-store",
+      "path": "../../../../../lib/object-templates/store.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../../../facet/object-routes.js"
+    },
+    {
+      "id": "hybrid-mode-declaration",
+      "path": "../../../../../objects/modes/hybrid.json"
+    },
+    {
+      "id": "object-registry",
+      "path": "../../../../../objects/registry/index.json"
+    },
+    {
+      "id": "sprint-page",
+      "path": "../../../../../facet/web/public/sprint.html"
+    },
+    {
+      "id": "objects-view",
+      "path": "../../../../../facet/web/src/ObjectDocsView.tsx"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-tdd-test-plan@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "按行为规格与 TDD 实现补齐测试计划：14 条 TEST-* 用例逐条映射 SCN 场景（A1 深度校验/失败路径/registry 完整性/对象门禁，A2 hybrid 台账/全量分桶守恒/取消关闭/字段级诊断/处置优先级，A3 对象库/v11/紧凑视图/页面口径，hybrid 阶段文档门禁）；新增 test/tide-mode-document-ledger-acceptance.test.mjs 6 条锁定测试；redGreenLog 记录 4 条真实执行过的 green 命令与输出；refactorNotes 声明零产品改动与重构不变量；状态置 review"
+    }
+  ]
+}

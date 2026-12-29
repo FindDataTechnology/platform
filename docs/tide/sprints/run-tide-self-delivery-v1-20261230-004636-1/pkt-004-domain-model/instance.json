@@ -1,0 +1,286 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-domain-model",
+  "title": "领域模型：模式文档契约与运行态台账",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "domain-model",
+  "template": {
+    "id": "doc-ddd-domain-model",
+    "version": "1.0.0",
+    "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
+  },
+  "blocks": {
+    "summary": "本上下文负责 Tide 模式文档契约与运行态台账：以模式文档声明（模板 pin）、模板注册表与模板包、对象化文档实例与阶段文档门禁、运行态文档台账、取消包关闭口径、对象库读模型六个聚合为核心，明确「模板 pin 精确可验、门禁只认有效对象实例、台账只读投影且取消关闭不冒充 present、无效文档带字段级诊断、对象库与页面共用同一口径」的不变量；上游是对象模板注册表与 Sprint/Workstream 运行记录，下游是 /api/tide/document-ledger、/api/object-documents、/sprint 与 #/objects。",
+    "boundedContext": {
+      "name": "Tide 模式文档契约与运行态台账上下文",
+      "responsibility": "保证每个开发模式声明的阶段文档可校验、可诊断、可追溯：mode.json 与 objects/modes 声明精确模板 pin；对象实例在阶段文档门禁通过模板校验；运行态文档台账只读聚合 Sprint/Workstream 记录，单列因 packet canceled 关闭的必选文档 requiredClosedByCanceled，不把取消关闭冒充 present，并把字段级诊断与处置建议投影到 API、/sprint 与 #/objects。",
+      "inScope": [
+        "模式文档声明（mode.json documents[] 与 objects/modes/*.json）及模板 pin {id, version, digest} 的精确性",
+        "对象模板注册表（objects/registry/index.json）与模板包的摘要、发布、弃用/替换关系校验",
+        "对象化文档实例（<path>/instance.json）与阶段文档门禁（documents-stage）的有效性判定",
+        "运行态文档台账（tide-mode-document-ledger/1）的汇总、过滤、字段级诊断与处置建议",
+        "取消包关闭口径：requiredClosedByCanceled、notApplicableByPacketStatus、closedFromStatus 与 not_applicable 投影",
+        "对象库读模型（GET /api/object-documents 的 counts/instances/templateState/runtimeDocuments）与 /sprint、#/objects 只读展示口径"
+      ],
+      "outOfScope": [
+        "对象模板包的发布/替换/不可变存储内核实现（对象模板注册表与 store 属于上游）",
+        "Sprint/Workstream 调度、包执行、ACP 会话与合并落地算法（Tide 执行内核）",
+        "模板升级与包内迁移命令的执行实现（mode upgrade-documents / sprint document-migrate 在本上下文仅作为处置动作被引用）",
+        "具体业务领域 capability-solution 文档的内容策划（领域规划域）"
+      ]
+    },
+    "ubiquitousLanguage": [
+      {
+        "term": "模式文档声明（mode document declaration）",
+        "definition": "mode.json 与 objects/modes/<mode>.json 的 documents[] 条目，声明 id、title、stage、scope、required、when、format、path 与模板 pin；8 个内置模式共 18 条声明，hybrid 为 6 阶段 5 份必选文档。"
+      },
+      {
+        "term": "模板 pin",
+        "definition": "文档声明或对象实例固定的模板引用 {id, version, digest}。version 必须是精确版本号（禁止 @latest），digest 必须等于 objects/registry/index.json 的登记摘要，也等于模板包重算摘要。"
+      },
+      {
+        "term": "模板注册表（template registry）",
+        "definition": "objects/registry/index.json 维护的模板 id → version → {digest, status, replacedBy, fileCount} 登记表；status 取 active 或 deprecated，deprecated 通过 replacedBy 指向替代版本。"
+      },
+      {
+        "term": "模板包（template package）",
+        "definition": "objects/templates/<id>/<version>/ 下的不可变模板目录，含 template.json、blocks.schema.json、prompt.md 等文件，由 validateTemplatePackage 校验并计算摘要。"
+      },
+      {
+        "term": "对象化文档实例（object document instance）",
+        "definition": "位于 <doc.path>/instance.json 的对象实例，包含 schema、envelope、id、version、status、template、blocks、refs、changelog；是 format=object 文档的唯一交付载体。"
+      },
+      {
+        "term": "阶段文档门禁（stage document gate）",
+        "definition": "documents-stage 门禁对阶段必选对象文档的判定：对象实例模板 pin 与声明一致、blocks 通过模板 schema 与 checks、refs 可解析，且实例 status 为 review 或 approved 时为 present。"
+      },
+      {
+        "term": "文档状态（document status）",
+        "definition": "运行态台账中的文档状态取值：present、pending、invalid、missing、unverified、not_applicable、unknown；必选文档 required=true，requiredMissing 只统计 missing/invalid/unverified。"
+      },
+      {
+        "term": "运行态文档台账（runtime document ledger）",
+        "definition": "由 lib/development-document-ledger.js 的 buildDocumentLedger 只读聚合出的 tide-mode-document-ledger/1 投影，按 mode、Workstream、Run、template 汇总文档状态、模板 pin、漂移、弃用、字段级诊断与处置建议。"
+      },
+      {
+        "term": "取消关闭（canceled closure）",
+        "definition": "当 packetStatus 为 canceled 时，未决状态（pending/invalid/missing/unverified/unknown）的文档在台账中被投影为 not_applicable 并用 closedFromStatus 保留原状态；required=true 且因 canceled 关闭的文档计入 requiredClosedByCanceled，并按包状态分桶到 notApplicableByPacketStatus.canceled，不得计入 present/requiredPresent。"
+      },
+      {
+        "term": "字段级诊断（field-level diagnostics）",
+        "definition": "对象模板校验失败时返回的结构化错误 {code, path, message}，在台账文档中暴露为 object.issues（最多 12 条）与 remediation.fields（最多 8 条），例如 BLOCK_SCHEMA 指向 $.blocks.summary、DOCUMENT_STATUS_NOT_REVIEWED 指向实例 status。"
+      },
+      {
+        "term": "处置建议（remediation）",
+        "definition": "台账为每条文档按确定性优先级计算的 {action, reason}：fix_document、migrate_instance、upgrade_template、inspect_registry_integrity、produce_document、complete_document、inspect_document_state、recover_packet，可附带 codes、fields、target。"
+      },
+      {
+        "term": "模板漂移（template drift）",
+        "definition": "文档 pin 与实例实际 pin 或 registry 同版本摘要不一致，分为 instance_pin_mismatch 与 registry_pin_changed，分别给出 expected 与 actual 摘要。"
+      },
+      {
+        "term": "模板弃用（template deprecation）",
+        "definition": "文档 pin 的模板版本在 registry 中 status 为 deprecated，记录 templateDeprecation 与 replacedBy，并给出 upgrade_template 处置建议。"
+      },
+      {
+        "term": "对象库读模型（object-documents read model）",
+        "definition": "GET /api/object-documents 返回的 facet-object-documents/1 只读投影：counts（templates、activeTemplates、instances、invalidInstances 等）、instances[].templateState 与合并后的 runtimeDocuments 紧凑台账视图（summary、byMode、byWorkstream、byTemplate、actionables）。"
+      }
+    ],
+    "aggregates": [
+      {
+        "name": "ModeDocumentContract",
+        "root": "modes/<id>/mode.json 与 objects/modes/<id>.json 的 documents[]",
+        "invariants": [
+          "每条文档声明必须固定精确版本模板 pin {id, version, digest}：version 不能是 @latest，digest 必须等于 objects/registry/index.json 的对应摘要，否则 MODE_PLAN_INVALID 或 MODE_TEMPLATE_DIGEST_MISMATCH（依据：探索简报 F1/A1；lib/object-templates/store.js planMode）。",
+          "同一模式内 documents[].id 唯一；scope 属于 domain|packet|run；format 属于 file|object；path 必须是安全的相对路径（依据：F1；planMode 校验）。",
+          "8 个内置模式共 18 条文档声明全部可解析，hybrid 声明 discover/model/specify/implement/verify/land 6 阶段与 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 5 份必选文档，pin 分别为 doc-discovery-brief@1.0.0、doc-ddd-domain-model@1.0.0、doc-bdd-scenarios@1.0.0、doc-tdd-test-plan@1.0.0、doc-change-summary@1.0.0（依据：F1/A1）。",
+          "文档声明引用的模板若在 registry 中 deprecated 或无法解析，模式文档模板校验必须报错并给出替代版本，fail-closed（依据：F1；lib/development-doc-objects.js validateModeDocumentTemplates）。"
+        ]
+      },
+      {
+        "name": "TemplateRegistryPackage",
+        "root": "objects/registry/index.json 与 objects/templates/<id>/<version>/",
+        "invariants": [
+          "每个已登记模板版本的对象目录必须通过 validateTemplatePackage；模板包重算摘要与 registry.digest 不一致报 TEMPLATE_PACKAGE_TAMPERED（依据：F1；store.checkAll）。",
+          "templates/ 下存在但未发布到 registry 的模板版本报 TEMPLATE_NOT_PUBLISHED；registry 有登记但模板目录不可解析同样计为错误（依据：F1；checkAll）。",
+          "模板版本不可变：已发布的 id@version 内容不可改写，弃用通过 status=deprecated 与 replacedBy {id, version} 表达替代关系（依据：F1/F7；object-template replace 语义）。",
+          "深度校验 --all --deep 必须返回 ok=true、errors=[]、warnings=[]：12 个模板版本、10 类模板（doc-architecture-spec 与 doc-capability-solution 各有 1.0.0+1.1.0，其余 8 类各 1.0.0）（依据：A1/F1）。",
+          "实例校验对固定在 deprecated 模板上的实例产生 TEMPLATE_DEPRECATED 警告；当前 30 个内置实例全部固定在 active 模板，deprecated 告警为 0（依据：A3/F5）。"
+        ]
+      },
+      {
+        "name": "ObjectDocumentInstance",
+        "root": "docs/tide/sprints/{sprintId}/{packetId}-{docId}/instance.json",
+        "invariants": [
+          "实例 template {id, version, digest} 必须与所属模式文档声明的 pin 完全一致，不一致报 DOCUMENT_TEMPLATE_PIN_MISMATCH（依据：F8；validateObjectDocument）。",
+          "实例 blocks 必须通过模板 blocks.schema.json 与全部 checks：refs 必须是可解析的相对路径，内容不得含未完成占位标记（依据：F8；validateInstanceData）。",
+          "实例 status 必须为 review 或 approved 才被阶段文档门禁判定为 present；draft 报 DOCUMENT_STATUS_NOT_REVIEWED（依据：F8/A3 无效文档诊断；OBJECT_DOC_STATUSES）。",
+          "门禁结果对无效文档必须携带结构化 object.errors/issues（{code, path, message}），供台账与页面做字段级定位（依据：F4/F8）。"
+        ]
+      },
+      {
+        "name": "RuntimeDocumentLedger",
+        "root": "buildDocumentLedger() 投影（schema tide-mode-document-ledger/1）",
+        "invariants": [
+          "只读聚合：只读取 Sprint 记录与 Workstream 定义，不修改运行记录，不重算原始文档判定（依据：F3/F4；lib/development-document-ledger.js 文件头与 summarizeDocuments）。",
+          "计数守恒：summary.total 等于各状态计数（present/missing/invalid/pending/unverified/notApplicable/unknown）之和，也等于 runs、byMode、byWorkstream、byTemplate 各桶 summary 之和（依据：F3/F4 实测数据）。",
+          "过滤条件 workstream/mode/template/status/action/sprintId/packetId 生效时，命中文档与 Run/Packet 计数同步收窄，filters 回显全部过滤条件；按 status/action 过滤时不保留零命中 Run（依据：F4；过滤实现 L375-384）。",
+          "无效或不一致文档必须给出确定性 remediation 与字段级诊断：invalid → fix_document 并带 object.issues（≤12 条）与 remediation.fields（≤8 条，含 path 如 $.blocks.summary）；missing → produce_document；instance_pin_mismatch → migrate_instance；registry_pin_changed → inspect_registry_integrity；deprecated → upgrade_template；停滞包 pending → recover_packet（依据：A2/F4/F7；remediationOf）。",
+          "hybrid 运行态台账（?workstream=verify-hybrid）汇总 present=5、invalid=0、missing=0、pending=0，其中完成 Run 的 5 份必选文档全部 present，取消 Run 的 5 份必选文档 not_applicable 且 requiredClosedByCanceled=5、notApplicableByPacketStatus={canceled:5}（依据：A2/F3）。"
+        ]
+      },
+      {
+        "name": "CanceledPacketClosure",
+        "root": "packetStatus=canceled 的文档状态投影（effectiveStatus、requiredClosedByCanceled、notApplicableByPacketStatus）",
+        "invariants": [
+          "packetStatus=canceled 时，未决状态（pending/invalid/missing/unverified/unknown）的文档一律投影为 not_applicable 并记录 closedFromStatus，不得计入 present、requiredPresent 或 requiredMissing（依据：A2/F3；UNRESOLVED_DOCUMENT_STATUSES 与 effectiveStatus）。",
+          "required=true 且因 canceled 归为 not_applicable 的文档计入 summary.requiredClosedByCanceled；所有 not_applicable 文档按 packetStatus 分桶计入 summary.notApplicableByPacketStatus（当前全量含 7 个状态桶：canceled:466、integrated:443、merge_conflict:43、verify_failed:21、no_changes:21、blocked:3、failed:22，依据：F3/F4）。",
+          "已 present 的文档不因包取消而改写为 not_applicable；取消关闭只作用于未决文档（依据：F3；effectiveStatus 仅在 UNRESOLVED_DOCUMENT_STATUSES 命中时改写）。",
+          "全量 summary 必含 requiredClosedByCanceled 与 notApplicableByPacketStatus 两个字段（即使为 0 或空对象也保持结构存在），对象库 compactSummary 与 /api/object-documents runtimeDocuments.summary 同样保留（依据：A2/A3/F4/F5；compactSummary 白名单）。"
+        ]
+      },
+      {
+        "name": "ObjectDocumentLibrary",
+        "root": "GET /api/object-documents 响应（schema facet-object-documents/1）",
+        "invariants": [
+          "内置对象库读模型计数为 counts.templates=12、activeTemplates=10、instances=30、invalidInstances=0；30 个实例 integrity.ok 全真且 templateState.status 全为 active（deprecated 告警 0）（依据：A3/F5）。",
+          "旧 facet-capability-assembly@1.0.0 不得存在：facet-capability-assembly 实例仅保留 pin doc-architecture-spec@1.1.0 的 v11 实例（旧目录已在 ab096d8777 删除），实例模板引用集合不含任何 1.0.0 的 architecture-spec/capability-solution（依据：A3/F5）。",
+          "runtimeDocuments 为 summarizeDocumentLedgerForObjects 产出的紧凑视图：summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus，含 byMode/byWorkstream/byTemplate，不含逐文档明细；actionables 按处置优先级排序并截断到 60 条，actionableTotal 保留总数（依据：A3/F5；compactSummary/actionables 实现）。",
+          "页面可见面与 API 同口径：/sprint 的 byMode 行展示「取消包关闭」= ms.requiredClosedByCanceled（facet/web/public/sprint.html:910），#/objects 运行态区块展示「取消包关闭必选」= runtime.summary.requiredClosedByCanceled（facet/web/src/ObjectDocsView.tsx:1035）（依据：A3/F6）。"
+        ]
+      }
+    ],
+    "domainEvents": [
+      {
+        "name": "ModeDocumentContractValidated",
+        "trigger": "运行 object-template validate --all --deep --repo . 完成模板包、实例与模式声明校验",
+        "consumers": [
+          "阶段文档门禁",
+          "对象库读模型",
+          "蓝图验收证据"
+        ]
+      },
+      {
+        "name": "StageDocumentGateEvaluated",
+        "trigger": "documents-stage 门禁对 packet worktree 内对象实例执行模板 pin、blocks schema、refs 与状态校验",
+        "consumers": [
+          "运行态文档台账",
+          "阶段推进"
+        ]
+      },
+      {
+        "name": "DocumentInvalidated",
+        "trigger": "对象实例校验失败（如 BLOCK_SCHEMA、DOCUMENT_STATUS_NOT_REVIEWED、DOCUMENT_TEMPLATE_PIN_MISMATCH）",
+        "consumers": [
+          "运行态文档台账 remediation.fields",
+          "对象库 actionables 列表",
+          "/sprint 字段级诊断行"
+        ]
+      },
+      {
+        "name": "PacketCanceledDocumentsClosed",
+        "trigger": "packetStatus 变为 canceled 且该包仍存在未决状态文档",
+        "consumers": [
+          "运行态文档台账 summary（requiredClosedByCanceled / notApplicableByPacketStatus）",
+          "/sprint 模式文档产出台账",
+          "#/objects 运行态文档区块"
+        ]
+      },
+      {
+        "name": "TemplateDeprecatedOrDrifted",
+        "trigger": "registry 将模板版本标记 deprecated 或 pin 与实例/registry 摘要不一致",
+        "consumers": [
+          "台账 remediation（upgrade_template / migrate_instance / inspect_registry_integrity）",
+          "模式文档升级与包内迁移"
+        ]
+      },
+      {
+        "name": "ObjectLibraryProjected",
+        "trigger": "GET /api/object-documents 读取内置对象库并合并运行态台账紧凑视图",
+        "consumers": [
+          "#/objects 页面",
+          "Sprint 看板 /sprint"
+        ]
+      }
+    ],
+    "contextMappings": [
+      "上游对象模板注册表（objects/registry/index.json、lib/object-templates/store.js）提供不可变模板摘要与 deprecated/replacedBy 关系；本上下文只读消费，不反向修改模板包或注册表。",
+      "上游 Sprint/Workstream 运行记录（packet.documentResults、packet.documentAutofill、packet.status）是运行态台账唯一事实来源；台账不重算文档有效性，只做状态投影、计数与处置建议。",
+      "下游读面 GET /api/tide/document-ledger、GET /api/tide/workstreams 的 documentLedger、GET /api/object-documents 与 /sprint、#/objects 共用同一台账口径，不另起计数器定义。",
+      "运行态历史数据（verify-hybrid 等 Run）存在 ~/.facet 运行态，不在仓库插桩；验收 A2 的实跑证据来自 3155 实时 API，仓库内以 test/development-document-ledger.test.mjs 与 facet/object-routes.test.mjs 的同语义夹具测试覆盖。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "discovery-brief",
+      "path": "../pkt-004-discovery-brief/instance.json"
+    },
+    {
+      "id": "tide-blueprint",
+      "path": "../../../../../product-blueprints/tide.yaml"
+    },
+    {
+      "id": "object-registry",
+      "path": "../../../../../objects/registry/index.json"
+    },
+    {
+      "id": "hybrid-mode",
+      "path": "../../../../../modes/hybrid/mode.json"
+    },
+    {
+      "id": "hybrid-mode-declaration",
+      "path": "../../../../../objects/modes/hybrid.json"
+    },
+    {
+      "id": "document-ledger-lib",
+      "path": "../../../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "development-doc-objects",
+      "path": "../../../../../lib/development-doc-objects.js"
+    },
+    {
+      "id": "object-template-store",
+      "path": "../../../../../lib/object-templates/store.js"
+    },
+    {
+      "id": "sprint-routes",
+      "path": "../../../../../facet/sprint-routes.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../../../facet/object-routes.js"
+    },
+    {
+      "id": "object-docs-view",
+      "path": "../../../../../facet/web/src/ObjectDocsView.tsx"
+    },
+    {
+      "id": "sprint-page",
+      "path": "../../../../../facet/web/public/sprint.html"
+    },
+    {
+      "id": "document-ledger-test",
+      "path": "../../../../../test/development-document-ledger.test.mjs"
+    },
+    {
+      "id": "development-lanes",
+      "path": "../../../../../docs/development-lanes.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-ddd-domain-model@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "基于探索简报补全领域模型：界定模式文档契约与运行态台账上下文的 6 个聚合（ModeDocumentContract、TemplateRegistryPackage、ObjectDocumentInstance、RuntimeDocumentLedger、CanceledPacketClosure、ObjectDocumentLibrary）、14 条通用语言、可追溯到 F1-F9/A1-A3 的不变量、6 个领域事件与上下文映射，状态置 review"
+    }
+  ]
+}
