@@ -81,6 +81,9 @@ type RuntimeSummary = {
   templateDrift: number;
   templateDeprecated: number;
   actionable: number;
+  pendingActive?: number;
+  pendingStalled?: number;
+  pendingByPacketStatus?: Record<string, number>;
   remediationCounts: Record<string, number>;
 };
 type RuntimeModeSummary = RuntimeSummary & { mode: string; runs: number; packets: number };
@@ -1027,6 +1030,9 @@ export function ObjectDocsView() {
               {lt("必选缺失")} {runtime.summary?.requiredMissing ?? 0}
             </Pill>
             <Pill>{lt("自动起草")} {runtime.summary?.autoDrafted ?? 0}</Pill>
+            <Pill tone={(runtime.summary?.pendingStalled || 0) > 0 ? "border-warning/55 text-warning" : undefined}>
+              {lt("pending 进行中/停滞")} {runtime.summary?.pendingActive ?? 0}/{runtime.summary?.pendingStalled ?? 0}
+            </Pill>
             <Pill>{lt("verify 通过/失败/待定")} {runtime.summary?.autoDraftVerifyPassed ?? 0}/{runtime.summary?.autoDraftVerifyFailed ?? 0}/{runtime.summary?.autoDraftVerifyPending ?? 0}</Pill>
             <Pill tone={(runtime.summary?.templateDrift || 0) > 0 ? "border-warning/55 text-warning" : undefined}>
               {lt("模板漂移")} {runtime.summary?.templateDrift ?? 0}
@@ -1171,7 +1177,9 @@ export function ObjectDocsView() {
                     <div className="mt-1 break-words text-muted-foreground">
                       {a.workstreamName || a.workstreamId ? <span>{a.workstreamName || a.workstreamId} · </span> : null}
                       <span className="font-mono">{a.sprintId}</span> / <span className="font-mono">{a.packetId}</span>
-                      {a.mode ? ` · ${a.mode}` : ""} · {a.remediation?.reason}
+                      {a.mode ? ` · ${a.mode}` : ""}
+                      {a.packetStatus ? <span className="font-mono"> · {lt("包")} {a.packetStatus}</span> : null}
+                      {a.remediation?.reason ? ` · ${a.remediation.reason}` : ""}
                     </div>
                     {(a.remediation?.fields || []).length > 0 ? (
                       <ul className="mt-1 space-y-0.5 text-destructive">

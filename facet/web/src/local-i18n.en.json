@@ -1385,5 +1385,7 @@
   "模式": "Mode",
   "共 {{0}} 条，已加载 {{1}} 条，当前筛选 {{2}} 条，显示前 {{3}} 条": "{{0}} total, {{1}} loaded, {{2}} match current filters, showing first {{3}}",
   "当前筛选下没有待处理的文档": "No actionable documents match the current filters",
-  "对象库仅加载前 {{0}} 条待处理文档，完整台账请到 /sprint 过滤查看。": "Object library loads only the first {{0}} actionable documents; use /sprint filters for the full ledger."
+  "对象库仅加载前 {{0}} 条待处理文档，完整台账请到 /sprint 过滤查看。": "Object library loads only the first {{0}} actionable documents; use /sprint filters for the full ledger.",
+  "pending 进行中/停滞": "pending active/stalled",
+  "包": "Packet"
 }

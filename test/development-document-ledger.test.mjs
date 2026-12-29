@@ -397,3 +397,55 @@ test("document ledger exposes field-level diagnostics and filters by status, act
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("document ledger classifies pending documents by packet progress state", () => {
+  const tmp = tmpDir(TMP_PREFIX);
+  try {
+    const sprintDir = path.join(tmp, "sprint");
+    const dispatchDir = path.join(tmp, "dispatch");
+    fs.mkdirSync(sprintDir, { recursive: true });
+    fs.mkdirSync(dispatchDir, { recursive: true });
+    fs.writeFileSync(path.join(sprintDir, "sprint-pending.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "sprint-pending",
+      mode: "fast-sprint",
+      status: "partially_integrated",
+      createdAt: 1,
+      updatedAt: 2,
+      packets: [
+        {
+          id: "pkt-running",
+          status: "running",
+          documentResults: [{ id: "change-summary", title: "变更摘要", scope: "packet", required: true, format: "object", status: "pending" }],
+        },
+        {
+          id: "pkt-failed",
+          status: "failed",
+          documentResults: [{ id: "change-summary", title: "变更摘要", scope: "packet", required: true, format: "object", status: "pending" }],
+        },
+        {
+          id: "pkt-interrupted",
+          status: "interrupted",
+          documentResults: [{ id: "change-summary", title: "变更摘要", scope: "packet", required: true, format: "object", status: "pending" }],
+        },
+      ],
+    }, null, 2));
+    const ledger = buildDocumentLedger({ sprintDir, dispatchDir });
+    assert.equal(ledger.summary.pending, 3);
+    assert.equal(ledger.summary.pendingActive, 1);
+    assert.equal(ledger.summary.pendingStalled, 2);
+    assert.deepEqual(ledger.summary.pendingByPacketStatus, { running: 1, failed: 1, interrupted: 1 });
+    const compact = summarizeDocumentLedgerForObjects(ledger);
+    assert.equal(compact.summary.pendingActive, 1);
+    assert.equal(compact.summary.pendingStalled, 2);
+    assert.deepEqual(compact.summary.pendingByPacketStatus, { running: 1, failed: 1, interrupted: 1 });
+    const running = buildDocumentLedger({ sprintDir, dispatchDir, status: "pending" });
+    assert.equal(running.count.documents, 3);
+    const failedOnly = buildDocumentLedger({ sprintDir, dispatchDir, packetId: "pkt-failed" });
+    assert.equal(failedOnly.summary.pendingActive, 0);
+    assert.equal(failedOnly.summary.pendingStalled, 1);
+    assert.deepEqual(failedOnly.summary.pendingByPacketStatus, { failed: 1 });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

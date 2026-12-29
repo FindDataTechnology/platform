@@ -267,3 +267,10 @@ CI 与 verify 解耦，任何岗位不得把「CI 跑绿」直接当成 Tide 的
 - **紧凑台账补齐 `byWorkstream`**：`summarizeDocumentLedgerForObjects` 与 `GET /api/object-documents` 的 `runtimeDocuments` 新增 `byWorkstream`（workstreamId/workstreamName/mode/runs/packets + 全量 summary，不含 documents），对象库可直接按 Workstream 查看运行态文档产出。
 - **`#/objects` 新增「按 Workstream 汇总」**：展示每个 Workstream 的已产出/必选缺失/校验异常/漂移/弃用/待处理统计，并可一键跳到 `/sprint` 已过滤台账（携带 `docWorkstream` 与 `docMode`）。
 - **待处理文档本地筛选**：对象库「待处理文档」按处置动作（`fix_document`/`migrate_instance`/`produce_document` 等）与模式下拉筛选，显示总条数/已加载条数/当前筛选命中/前 12 条；当 `actionableTotal` 超过对象库加载上限（60 条）时提示到 `/sprint` 查看完整过滤结果。
+
+
+## 模式文档真实实例与 pending 进度分类（第七轮，2026-12-29）
+
+- **补齐 6 类零实例模板**：`objects/instances/` 新增 `tide-business-plan`（`doc-business-plan@1.0.0`，approved）、`tide-bdd-runtime-ledger`（`doc-bdd-scenarios@1.0.0`）、`tide-ddd-document-governance`（`doc-ddd-domain-model@1.0.0`）、`tide-discovery-document-gaps`（`doc-discovery-brief@1.0.0`）、`tide-spec-runtime-ledger`（`doc-spec-driven-spec@1.0.0`）、`tide-tdd-runtime-ledger`（`doc-tdd-test-plan@1.0.0`），对象库从 25→31 实例、6 类模板不再零实例；商业计划书与 Discovery 简报中的市场规模/财务数字明确标为 unknown/assumed，不伪造外部数据与历史回执。
+- **pending 不再混为一类**：`summarizeDocuments` 新增 `pendingActive` / `pendingStalled` / `pendingByPacketStatus`（并入 `mergeSummary` 与对象库紧凑 `summary`）；`#/objects` 运行态摘要 Pill 显示「pending 进行中/停滞」，`/sprint` 台账摘要与模式行显示同样口径，文档行展示所属包 `packetStatus`，待处理卡片展示包状态。running/queued 包中的 pending 可随运行自然产出，failed/interrupted/no_changes 等停滞包遗留需恢复/重跑或关闭，不直接改写历史包文档。
+- **验证**：`facet object-template validate --all --deep --repo .` → `OK templates=12 instances=31 modes=8 errors=0 warnings=1`（唯一 warning 为预期的历史夹具 `facet-capability-assembly@doc-architecture-spec@1.0.0`）；台账/对象库测试新增 pending 分类断言；规划仓 `objects/cli.mjs check` 同步为 `templates=12 instances=31 modes=8 errors=0 warnings=1`，README 计数修正为 test 28 / pipeline 34。

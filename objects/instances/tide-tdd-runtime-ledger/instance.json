@@ -1,0 +1,108 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-tdd-runtime-ledger",
+  "title": "运行态文档台账与对象库读模型测试计划",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "test-plan",
+  "template": {
+    "id": "doc-tdd-test-plan",
+    "version": "1.0.0",
+    "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
+  },
+  "blocks": {
+    "summary": "为运行态文档台账、对象库 runtimeDocuments 与 Sprint 过滤下钻锁定行为用例、可执行测试命令与真实绿灯回执，确保后续迭代不会破坏字段诊断、过滤计数与读模型兼容性。",
+    "cases": [
+      {
+        "id": "TEST-001",
+        "behavior": "台账按 mode/Workstream/Run/template 聚合文档结果并输出 remediationCounts",
+        "expected": "test/development-document-ledger.test.mjs 第 1 个测试断言通过：count、summary、byWorkstream、byTemplate、templateDrift 与 remediation 动作符合预期",
+        "command": "node --test test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-002",
+        "behavior": "无效实例输出字段级 object.issues 与 remediation.fields，并支持 status/action/sprint/packet 过滤及紧凑对象视图",
+        "expected": "第 3 个测试断言通过：$.blocks.summary 字段路径、fix_document/produce_document/complete_document 计数、byWorkstream 汇总与 CLI 过滤参数生效",
+        "command": "node --test test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-003",
+        "behavior": "/api/tide/workstreams 与 /api/tide/document-ledger 支持同参过滤且 workstreams 列表不被过滤",
+        "expected": "第 1 个测试 HTTP 段断言通过：过滤后 count.documents=1、filters 回显 mode/status/sprintId/packetId，无匹配时 ledger 为空但 workstreams 仍在",
+        "command": "node --test test/development-document-ledger.test.mjs"
+      },
+      {
+        "id": "TEST-004",
+        "behavior": "对象库读模型合并 runtimeDocuments 紧凑台账、counts、mode.runtime 与 byWorkstream",
+        "expected": "facet/object-routes.test.mjs 运行态合并测试通过：summary/remediationCounts/byMode/byWorkstream/byTemplate/actionables/objectIssues 均符合契约",
+        "command": "node --test facet/object-routes.test.mjs"
+      },
+      {
+        "id": "TEST-005",
+        "behavior": "对象库与 Sprint 页面新增筛选控件与文案通过前端构建和 locale 检查",
+        "expected": "vite 构建成功，check-locales 通过，生成的 bundle 包含运行态文案与新筛选标记",
+        "command": "npm --prefix facet/web run build"
+      },
+      {
+        "id": "TEST-006",
+        "behavior": "对象模板深度校验覆盖新增真实文档实例",
+        "expected": "object-template validate --all --deep 通过，6 类新增实例零 ERROR 并正确计数",
+        "command": "node facet/cli/facet.js object-template validate --all --deep --repo ."
+      }
+    ],
+    "redGreenLog": [
+      {
+        "phase": "green",
+        "command": "node --test test/development-document-ledger.test.mjs",
+        "result": "3 tests passed / 0 failed（聚合、弃用升级处置、字段诊断与过滤）"
+      },
+      {
+        "phase": "green",
+        "command": "node --test facet/object-routes.test.mjs",
+        "result": "9 tests passed / 0 failed（含 runtimeDocuments、byWorkstream 与 actionables）"
+      },
+      {
+        "phase": "green",
+        "command": "node --test test/development-document-ledger.test.mjs facet/object-routes.test.mjs facet/sprint-routes.test.mjs test/tide-workstreams.test.mjs packs/tide-guide/test-skills.test.mjs",
+        "result": "回归通过，台账/对象库/Sprint/Workstream/技能包无失败"
+      },
+      {
+        "phase": "refactor",
+        "command": "npm --prefix facet/web run build",
+        "result": "构建成功，locale 检查通过并输出前端资源"
+      }
+    ],
+    "refactorNotes": [
+      "保持 buildDocumentLedger 为纯读投影，前端筛选与 URL 同步不反向改写 Sprint 记录",
+      "对象库 runtimeDocuments 只携带紧凑摘要和截断 actionables，避免把每桶 documents 明细塞进对象库响应",
+      "新增模板实例后需同步更新规划仓 README 的实例与测试计数"
+    ]
+  },
+  "refs": [
+    {
+      "id": "ledger-test",
+      "path": "../../../test/development-document-ledger.test.mjs"
+    },
+    {
+      "id": "object-test",
+      "path": "../../../facet/object-routes.test.mjs"
+    },
+    {
+      "id": "ledger",
+      "path": "../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "tdd-mode",
+      "path": "../../../modes/tdd/mode.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-tdd-test-plan@1.0.0 编写首份测试计划实例，记录运行态台账与对象库读模型的用例、命令和真实绿灯回执"
+    }
+  ]
+}

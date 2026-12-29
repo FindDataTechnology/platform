@@ -1,0 +1,117 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-discovery-document-gaps",
+  "title": "运行态模式文档交付缺口探索简报",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "discovery-brief",
+  "template": {
+    "id": "doc-discovery-brief",
+    "version": "1.0.0",
+    "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
+  },
+  "blocks": {
+    "summary": "对 Tide 对象库与 3155 运行态台账做缺口盘点：模板与模式契约已齐，主要缺口集中在 6 类模板零实例、运行态仅有 fast-sprint 产出、历史失败/中断包留下大量 pending 文档，以及部分 verify_failed 包存在字段级无效 change-summary。",
+    "problem": "如何在不伪造历史文档与测试回执的前提下，补齐模式文档的真实对象实例并区分运行态待处理文档中需要立即修复、可恢复或可关闭的部分？",
+    "findings": [
+      {
+        "claim": "对象库有 12 个模板版本但只有 4 类模板存在实例，商业计划书、BDD、DDD、Discovery、Spec-Driven、TDD 六类模板零实例。",
+        "evidence": "GET /api/object-documents 返回 25 个实例，kind 仅覆盖 capability-solution、architecture-spec、module-spec、change-summary；模板列表包含 12 个版本。",
+        "confidence": "high"
+      },
+      {
+        "claim": "运行态文档台账仅记录 fast-sprint 模式，其他模式尚无真实运行产出。",
+        "evidence": "GET /api/tide/document-ledger 的 byMode 仅包含 fast-sprint；其他模式只有 mode.json 声明与模板。",
+        "confidence": "high"
+      },
+      {
+        "claim": "待处理 pending 文档中大量来自非运行中的失败或中断包，不能全部当作当前必补项。",
+        "evidence": "运行态台账中 pending 记录分布在 failed/verify_failed/interrupted/running/no_changes 等不同 packetStatus，需要按包状态区分恢复/关闭与继续执行。",
+        "confidence": "high"
+      },
+      {
+        "claim": "无效 change-summary 的根因集中在空壳 draft、占位符标记、refs 缺 path 与 blocks 多余 refs 字段。",
+        "evidence": "字段级诊断为 $.blocks.summary 长度不足、$.blocks.changes 为空、CHECK_PLACEHOLDER、REF_INVALID 与 $.blocks.refs 不允许字段。",
+        "confidence": "high"
+      },
+      {
+        "claim": "商业计划书模板只有模板与校验能力，没有真实案例填充与评审通过实例。",
+        "evidence": "规划对象库实例列表不存在 kind=business-plan 的实例。",
+        "confidence": "high"
+      }
+    ],
+    "options": [
+      {
+        "name": "先补真实静态文档实例并输出运行态分类处置建议",
+        "pros": [
+          "六类模板立即获得真实、可校验、可评审的实例",
+          "不伪造失败包文档或测试通过记录",
+          "为后续各模式真实运行提供契约样例"
+        ],
+        "cons": [
+          "静态实例不能替代各模式真实 Workstream 运行态产出",
+          "仍需选择真实任务运行非 fast-sprint 模式"
+        ]
+      },
+      {
+        "name": "批量重写历史失败包的 invalid change-summary 并强制通过",
+        "pros": [
+          "可快速把台账 invalid 数量清零"
+        ],
+        "cons": [
+          "可能为 verify_failed 包伪造已完成文档与验收结论",
+          "无法改变包本身 verify 失败事实，审计语义失真"
+        ]
+      },
+      {
+        "name": "先只清理台账展示、不补文档实例",
+        "pros": [
+          "改动最小"
+        ],
+        "cons": [
+          "六类模板仍零实例，商业计划书无法宣称端到端交付",
+          "其他模式无法从对象库获得可参考实例"
+        ]
+      }
+    ],
+    "recommendation": "采用方案 A：先补齐六类模板的真实实例并通过深度校验；对运行态台账保持只读事实，区分活跃运行中的 pending 与失败/中断包留下的停滞文档，优先恢复仍活跃的 verify_failed 包，其余历史失败记录明确标记为待清理或关闭，不用虚假文档掩盖。随后用真实任务各运行一次非 fast-sprint 模式验证运行态链路。",
+    "openQuestions": [
+      "历史 verify_failed 包是否还有业务价值需要恢复，还是统一标记关闭？",
+      "哪些非 fast-sprint 模式应先跑真实任务？建议从已有明确目标的 discovery 与 tdd 开始。",
+      "对象库运行态汇总是否需要直接提供按 packetStatus 区分的 pending 细分？"
+    ],
+    "nextSteps": [
+      "补 6 个真实文档实例并运行 object-template validate --all --deep",
+      "在台账与对象库展示 pending 的 packetStatus 细分，突出活跃与停滞",
+      "选择真实任务运行 discovery/tdd 等模式并记录运行态产出",
+      "更新规划对象库 README 的测试计数与实例说明"
+    ]
+  },
+  "refs": [
+    {
+      "id": "ledger",
+      "path": "../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../facet/object-routes.js"
+    },
+    {
+      "id": "development-lanes",
+      "path": "../../../docs/development-lanes.md"
+    },
+    {
+      "id": "discovery-mode",
+      "path": "../../../modes/discovery/mode.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-discovery-brief@1.0.0 编写首份探索简报实例，记录对象库模板实例缺口与运行态文档真实状态"
+    }
+  ]
+}

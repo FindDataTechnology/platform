@@ -69,7 +69,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.ok, true);
   assert.equal(lib.schema, "facet-object-documents/1");
   assert.equal(lib.counts.templates, 12);
-  assert.equal(lib.counts.instances, 25);
+  assert.equal(lib.counts.instances, 31);
   assert.equal(lib.counts.invalidInstances, 0);
   assert.equal(lib.counts.domainCapabilityDocuments, 20);
   assert.equal(lib.counts.pilotCapabilityDocuments, 1);
@@ -369,7 +369,7 @@ test("routes are anonymous GET, no-store, and read the store live on every reque
   assert.equal(list.headers["cache-control"], "no-store");
   assert.equal(list.body.ok, true);
   assert.equal(list.body.store.source, "configured");
-  assert.equal(list.body.counts.instances, 25);
+  assert.equal(list.body.counts.instances, 31);
 
   const detail = await call("GET", "/api/object-documents/:id", { params: { id: "investment-research-solution" } });
   assert.equal(detail.statusCode, 200);
