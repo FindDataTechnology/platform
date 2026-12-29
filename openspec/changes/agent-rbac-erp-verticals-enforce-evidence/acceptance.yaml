@@ -1,0 +1,29 @@
+# 故事场景证据声明：us-rbac-erp-verticals-enforce.A1/A2/A3
+# 判据（自包含，不依赖本机数据库/兄弟仓）：
+#   · node --test test/rbac-erp-verticals-enforce.test.mjs：锁死三份独立清单
+#     （agriculture / restaurant / hotel）共用同一真实上游 fd-erp-vertical-api、
+#     enforce + 可信身份与 18/24/5 动作，plan 117 条核心角色策略模板（46/59/12）
+#     可直接落库，验收脚本 8150/3184/3219-3221 端口、22 项检查与 shadow → enforce
+#     证据串，以及真实扫描仓存在时的 onboarding check（三服务 18/24/5 零错误零告警，
+#     全量 errors=0 且 enforce 含 erp/agriculture/restaurant/hotel）；
+#   · node scripts/rbac-onboarding.mjs check --service <agriculture|restaurant|hotel>：
+#     单服务清单盘点 exit 0（缺兄弟仓时扫描以环境告警跳过，不阻断）。
+# 更强的真实进程复跑见 scripts/rbac-erp-verticals-acceptance.mjs（需本机
+# fd-erp-vertical-api + PostgreSQL 5432 + 工作树 node_modules，实测输出
+# ERP_VERTICALS_ACCEPTANCE 22/22 passed）。
+scenarios:
+  - story: us-rbac-erp-verticals-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-erp-verticals-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-erp-verticals-enforce
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-erp-verticals-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-erp-verticals-enforce
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-erp-verticals-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service agriculture && node scripts/rbac-onboarding.mjs check --service restaurant && node scripts/rbac-onboarding.mjs check --service hotel
+    expect: "pass"
