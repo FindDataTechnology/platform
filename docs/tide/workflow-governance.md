@@ -39,7 +39,7 @@
 2. **阶段实现**：模型在阶段内自由实现；阶段退出由证据与门禁裁决。serial 模式支持阶段级恢复与复用已通过阶段。
 3. **包内局部验证**：默认 `verification.perPacket=targeted`；完整验证不在包内重复执行（`--packet-verify-command` 仅在治理允许或显式指定时用于包内定向命令；`--verify-command` 作为批次 CI 命令记录）。
 4. **集成批次**：`facet sprint integrate --id <sprint>` 只做合并与 `git diff --check`，记录集成 `headSha`，不再逐包完整 verify；任务包不能自行 merge/land（`execution.autoLand=true` 被判非法，sprint run 强制 `autoLand=false`）。
-5. **批次 CI 留证**：`facet sprint ci --id <sprint> [--provider github-actions|local]` 在集成 worktree/精确 SHA 上运行批次验证并写入 `tide-ci-run/1` 回执；GitHub Actions 适配器校验 remote 为 github.com，推临时分支 `tide-ci/<sha>` 并 `gh workflow run`，轮询严格匹配 `headSha===sha`。
+5. **批次 CI 留证**：`facet sprint ci --id <sprint> [--provider github-actions|local]` 在集成 worktree/精确 SHA 上运行批次验证并写入 `tide-ci-run/1` 回执；GitHub Actions 适配器校验 remote 为 github.com，推临时分支 `tide-ci/<sha>` 并以全量 `ci.yml` 为默认 workflow 执行 `gh workflow run`（旧专用 `tide-sprint-verify.yml` 仅显式 `--workflow` 回退），轮询严格匹配 `headSha===sha`。
 6. **显式发布**：`facet sprint release --id <sprint> --check` 查看门禁；`--approve --by <name> [--note]` 记录审批（要求除审批外其余发布条件已满足，即强制先 `ci` 后 `release`）；`--land` 落地 main 并写 `tide-release-record/1`、`landedSha`。`evaluateReleaseGate` 要求集成批次 + 精确 SHA passed CI（provider 在 allowedCiProviders）+ 显式审批；`release.mode=none` 禁止发布。
 7. **阶段级恢复**：`facet sprint recover --id <sprint>` 保留已通过阶段、提交与会话，回退到失败/阻断阶段；`--reset` 才彻底重建包（清空阶段记录、重置分支后缀）。
 8. **worktree 租约与回收**：`lib/tide-worktree-lease.js` 维护 `<dispatch>/worktrees/leases.json`（租约、PID、心跳、配额）；`facet sprint worktree sweep` 与 sprint run/supervisor 启动时清扫终态/死 PID/丢失目录/过期租约并执行 `git worktree remove --force` + `git worktree prune`。

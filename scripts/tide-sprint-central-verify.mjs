@@ -30,7 +30,9 @@ import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 export const CENTRAL_VERIFY_SCHEMA = "tide-sprint-central-verify/1";
 const DEFAULT_REPO = "FindDataTechnology/platform";
-const DEFAULT_WORKFLOW = "tide-sprint-verify.yml";
+// fast-sprint batches are verified by the same full ci.yml all landings use;
+// the dedicated tide-sprint-verify.yml remains an explicit fallback via --workflow.
+const DEFAULT_WORKFLOW = "ci.yml";
 const DEFAULT_GITHUB_URL = "git@github.com:FindDataTechnology/platform.git";
 
 export function safeRefPart(value, fallback = "batch") {
@@ -335,7 +337,7 @@ function parseCliArgs(argv) {
 async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   if (args.help) {
-    console.error("usage: node scripts/tide-sprint-central-verify.mjs [--repo owner/name] [--workflow tide-sprint-verify.yml] [--timeout-ms N] [--poll-ms N]");
+    console.error("usage: node scripts/tide-sprint-central-verify.mjs [--repo owner/name] [--workflow ci.yml] [--timeout-ms N] [--poll-ms N]");
     process.exit(0);
   }
   const env = process.env;

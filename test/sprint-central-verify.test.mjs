@@ -173,6 +173,7 @@ test("verifyWithGitHubPreview passes with a real workflow conclusion and cleans 
     assert.equal(evidence.jobs[0].conclusion, "success");
     assert.equal(evidence.verifiedCommit, "verified123");
     assert.equal(evidence.snapshotCommit, "snapshot123");
+    assert.ok(fake.calls.some((c) => c[0] === "gh" && c.join(" ").includes("workflow run ci.yml")), "default dispatch uses the full ci.yml workflow");
     assert.ok(fake.calls.some((c) => c.includes("push") && c.includes("--delete")), "preview branch is deleted");
     assert.ok(fake.calls.some((c) => c.includes("update-ref") && c.includes("-d")), "local preview ref is deleted");
     assert.equal(fs.existsSync(path.join(repoRoot, "dist-opensource", "preview", safeRefPart(evidence.ref, "preview"))), false, "snapshot dir removed");

@@ -3526,7 +3526,7 @@ async function runCi({ flags, deps = {} }) {
       provider: "github-actions",
       sha,
       integrationSha: sha,
-      workflow: flags.workflow ?? "tide-sprint-verify.yml",
+      workflow: flags.workflow ?? "ci.yml",
       command: centralVerify.command,
       runId: verifier?.runId ?? null,
       runUrl: verifier?.runUrl ?? null,

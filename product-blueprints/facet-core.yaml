@@ -786,6 +786,9 @@ allowlist:
   text: "// ONLY when the process is in local loopback-no-login posture; hosted"
   class: doc-comment
 history:
+- version: 40
+  date: '2026-12-30'
+  note: "ac-oct-2 allowlist 补 facet/runtime-status.js 与 facet/sprint-routes.js 两条 doc-comment 分类（托管部署与本地回环无登录姿态说明）；判据本身未动。"
 - version: 39
   date: 2026-12-25
   note: ac-oct-2 allowlist 补 facet work 多机/手机控制面（mobile-work-routes、work-commands CLI 帮助）与 dashboard-routes 注释的 8 处宿主词；判据本身未动。
