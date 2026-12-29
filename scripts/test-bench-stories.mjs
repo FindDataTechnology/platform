@@ -2,7 +2,7 @@
 // lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // bench 故事场景判据（openspec: bench-story-evidence / bench-batch-provenance-evidence /
 // bench-batch-quarantine-evidence / bench-batch-compare-evidence / bench-batch-list-evidence /
-// bench-rubric-config-evidence）。
+// bench-cross-domain-view-evidence / bench-rubric-config-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 zhiyantai
 // + lib/bench-batch-provenance.js / lib/bench-batch-list.js / lib/bench-batch-compare.js
 // + lib/bench-batch-quarantine.js / lib/bench-quarantine-store.js
@@ -10,7 +10,8 @@
 // + lib/bench-rubric-config.js / lib/bench-rubric-config-store.js / lib/bench-pipeline-client.js 的真实执行
 // （us-bench-batch-list 两场景、us-bench-batch-provenance 两场景、
 // us-bench-batch-quarantine 两场景、us-bench-batch-compare 两场景、
-// us-bench-verdict-export 两场景、us-bench-rubric-config 两场景）。
+// us-bench-cross-domain-view 两场景、us-bench-verdict-export 两场景、
+// us-bench-rubric-config 两场景）。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -60,7 +61,14 @@ import {
   setDomainEvalConfig,
 } from "../lib/bench-rubric-config-store.js";
 import {
+  CROSS_DOMAIN_VIEW_SCHEMA,
+  NO_BATCH_TEXT,
+  PROGRESS_FIELDS,
+  renderCrossDomainTable,
+} from "../lib/bench-cross-domain-view.js";
+import {
   createDomainPrompt,
+  crossDomainViewFromPipeline,
   listPipelineBatches,
   pipelineListForDomain,
   runDomainSelfHeal,
@@ -417,6 +425,213 @@ const BL_THREE_DOMAIN_ROWS = [
 ];
 
 const CHECKS = {
+  "us-bench-cross-domain-view.acc-bench-cross-1": async () => {
+    // 判词（pipeline_list 三域批次行含 domain → 取每域最近一批，按 domain 分组
+    // 展示 score / n_passed / n_criteria；三域同屏可比、字段口径一致）：
+    // 经真实客户端 crossDomainViewFromPipeline 走完整 MCP 握手（脚本化传输，不联网）。
+    // 夹具：BL_THREE_DOMAIN_ROWS（2026-12-27 实读 pipeline_list 行形状 + domain 标识）。
+    if (!lb) fail("market-catalog 缺 zhiyantai 条目（law-bench MCP 不在册）");
+    for (const row of BL_THREE_DOMAIN_ROWS) {
+      if (typeof row.domain !== "string" || !row.domain.trim()) {
+        fail(`批次 #${row.id} 缺 domain 标识（acc-bench-cross-1 Given）`);
+      }
+    }
+    const { toolCalls, transport } = scriptedRubricMcp({
+      pipeline_list: () => BL_THREE_DOMAIN_ROWS,
+    });
+    const view = await crossDomainViewFromPipeline(
+      { limit: 20 },
+      { env: RUBRIC_PROBE_ENV, transport, quarantineLedger: [] },
+    );
+    expectEq(toolCalls.map((c) => c.name), ["pipeline_list"], "实际调用 pipeline_list");
+    expectEq(toolCalls[0].args, { limit: 20 }, "pipeline_list 入参");
+    expectEq(view.schema, CROSS_DOMAIN_VIEW_SCHEMA, "对比视图 schema");
+    expectEq(view.fields, [...PROGRESS_FIELDS], "视图字段口径");
+    expectEq(
+      view.rows.map((r) => r.domain),
+      ["legal", "gov", "ontology"],
+      "三域分组顺序",
+    );
+    expectEq(view.rows.map((r) => r.label), ["法律", "政务", "数据本体"], "三域标签");
+    expectEq(view.covered_domains, ["legal", "gov", "ontology"], "三域均覆盖");
+    expectEq(view.missing_domains, [], "无缺域");
+
+    // 每域取最近一批（created_at 倒序）：legal #14（不是 #11）、gov #12、
+    // ontology #13（data-ontology 活键归一 ontology，且比 #15 新）。
+    expectEq(
+      view.rows.map((r) => ({
+        domain: r.domain,
+        batch_id: r.batch_id,
+        score: r.score,
+        max_score: r.max_score,
+        n_passed: r.n_passed,
+        n_criteria: r.n_criteria,
+        pass_rate: r.pass_rate,
+        score_rate: r.score_rate,
+        created_at: r.created_at,
+      })),
+      [
+        {
+          domain: "legal",
+          batch_id: 14,
+          score: 0,
+          max_score: 2,
+          n_passed: 0,
+          n_criteria: 2,
+          pass_rate: 0,
+          score_rate: 0,
+          created_at: "2026-12-22T08:00:00Z",
+        },
+        {
+          domain: "gov",
+          batch_id: 12,
+          score: 4,
+          max_score: 5,
+          n_passed: 4,
+          n_criteria: 5,
+          pass_rate: 0.8,
+          score_rate: 0.8,
+          created_at: "2026-12-21T08:00:00Z",
+        },
+        {
+          domain: "ontology",
+          batch_id: 13,
+          score: 3,
+          max_score: 3,
+          n_passed: 3,
+          n_criteria: 3,
+          pass_rate: 1,
+          score_rate: 1,
+          created_at: "2026-12-19T08:00:00Z",
+        },
+      ],
+      "三域最新一批的 score / n_passed / n_criteria 与派生比率",
+    );
+    const keySets = view.rows.map((row) => Object.keys(row).sort().join("|"));
+    expectEq(new Set(keySets).size, 1, "三域行字段集合完全一致");
+    for (const row of view.rows) {
+      for (const field of PROGRESS_FIELDS) {
+        if (!(field in row)) fail(`${row.domain} 行缺字段 ${field}`);
+      }
+      if (row.has_batch !== true || row.status !== "ready" || row.status_text !== null) {
+        fail(`${row.domain} 行应为 ready 且有批次`);
+      }
+      if (row.latest_batch?.id !== row.batch_id) {
+        fail(`${row.domain} latest_batch 与 batch_id 不一致`);
+      }
+      if (row.latest_batch?.domain !== row.domain) {
+        fail(`${row.domain} latest_batch.domain 不一致`);
+      }
+    }
+    const table = renderCrossDomainTable(view);
+    expectEq(table.split("\n").length, 5, "对比表表头 + 分隔 + 三域三行");
+    for (const needle of [
+      "| 法律 | #14 sale / contract_sale_v2 | 0/2 | 0 | 2 | 0% | 0% | 2026-12-22T08:00:00Z |",
+      "| 政务 | #12 gov-doc / gov_doc_v1 | 4/5 | 4 | 5 | 80% | 80% | 2026-12-21T08:00:00Z |",
+      "| 数据本体 | #13 ontology / ontology_v1 | 3/3 | 3 | 3 | 100% | 100% | 2026-12-19T08:00:00Z |",
+    ]) {
+      if (!table.includes(needle)) fail(`对比表缺行：${needle}`);
+    }
+    if (table.includes(NO_BATCH_TEXT)) fail("三域均有批次时不应出现「暂无批次」");
+    return "pipeline_list 三域批次行（含 domain）经真实客户端 MCP 握手 → 取三域最近各一批" +
+      "（legal #14 / gov #12 / ontology #13），按 domain 分组同屏展示 score / n_passed / " +
+      "n_criteria 与派生通过率/得分率，三域行字段集与 PROGRESS_FIELDS 完全一致" +
+      "（脚本化 MCP + 三域行夹具）";
+  },
+  "us-bench-cross-domain-view.acc-bench-cross-2": async () => {
+    // 判词（三域中某域暂无批次 → 渲染对比视图时该域显示「暂无批次」，
+    // 不报错、不空白、不阻塞其余两域展示；2026-12-27 实读回执 6 条无 domain
+    // 时三域全部如实「暂无批次」，行留在 unassigned 不猜域）。
+    const { toolCalls, transport } = scriptedRubricMcp({
+      pipeline_list: () => BL_THREE_DOMAIN_ROWS.filter((row) => row.domain !== "gov"),
+    });
+    const view = await crossDomainViewFromPipeline(
+      { limit: 20 },
+      { env: RUBRIC_PROBE_ENV, transport, quarantineLedger: [] },
+    );
+    expectEq(
+      toolCalls.map((c) => c.name),
+      ["pipeline_list"],
+      "缺域时仍只调 pipeline_list 一次",
+    );
+    const gov = view.domains.gov;
+    expectEq(
+      {
+        has_batch: gov.has_batch,
+        status: gov.status,
+        status_text: gov.status_text,
+        batch_id: gov.batch_id,
+        score: gov.score,
+        max_score: gov.max_score,
+        n_passed: gov.n_passed,
+        n_criteria: gov.n_criteria,
+        pass_rate: gov.pass_rate,
+        score_rate: gov.score_rate,
+        latest_batch: gov.latest_batch,
+      },
+      {
+        has_batch: false,
+        status: "no_batch",
+        status_text: "暂无批次",
+        batch_id: null,
+        score: null,
+        max_score: null,
+        n_passed: null,
+        n_criteria: null,
+        pass_rate: null,
+        score_rate: null,
+        latest_batch: null,
+      },
+      "缺域 gov 显示「暂无批次」且指标为 null",
+    );
+    expectEq(gov.status_text, NO_BATCH_TEXT, "缺域文案常量");
+    expectEq(view.missing_domains, ["gov"], "明确标出缺域");
+    expectEq(view.covered_domains, ["legal", "ontology"], "其余两域仍覆盖");
+    expectEq(
+      view.rows.map((r) => [r.domain, r.has_batch, r.batch_id, r.n_passed, r.n_criteria]),
+      [
+        ["legal", true, 14, 0, 2],
+        ["gov", false, null, null, null],
+        ["ontology", true, 13, 3, 3],
+      ],
+      "缺域不阻塞其余两域展示",
+    );
+    const table = renderCrossDomainTable(view);
+    for (const needle of [
+      "| 政务 | 暂无批次 | - | - | - | - | - | - |",
+      "| 法律 | #14 sale / contract_sale_v2 | 0/2 | 0 | 2 | 0% | 0% |",
+      "| 数据本体 | #13 ontology / ontology_v1 | 3/3 | 3 | 3 | 100% | 100% |",
+    ]) {
+      if (!table.includes(needle)) fail(`对比表缺行：${needle}`);
+    }
+
+    // 实读 2026-12-27 pipeline_list 回执 6 条无 domain：三域全部如实「暂无批次」，
+    // 6 条留在 unassigned，不猜域、不报错、不空白。
+    let live;
+    try {
+      live = load("test/fixtures/bench/pipeline-list-2026-12-27.json");
+    } catch (err) {
+      fail(`2026-12-27 实读 pipeline_list 回执夹具读不出（${err?.message ?? err}）`);
+    }
+    const liveMcp = scriptedRubricMcp({ pipeline_list: () => live.rows });
+    const liveView = await crossDomainViewFromPipeline(
+      { limit: 20 },
+      { env: RUBRIC_PROBE_ENV, transport: liveMcp.transport, quarantineLedger: [] },
+    );
+    expectEq(
+      liveView.rows.map((r) => r.status_text),
+      ["暂无批次", "暂无批次", "暂无批次"],
+      "实读无 domain 回执三域均如实暂无批次",
+    );
+    expectEq(liveView.unassigned_count, 6, "实读 6 条无 domain 留在 unassigned 不猜域");
+    expectEq(liveView.missing_domains, ["legal", "gov", "ontology"], "三域均标缺");
+    if (renderCrossDomainTable(liveView).match(/暂无批次/g)?.length !== 3) {
+      fail("实读回执渲染表应三行都显示「暂无批次」");
+    }
+    return "缺域（gov）显示「暂无批次」且指标为 null，不报错不空白、其余两域 legal #14 与 " +
+      "ontology #13 照常展示；2026-12-27 实读 pipeline_list 6 条无 domain 时三域全部如实" +
+      "「暂无批次」、6 条留在 unassigned 不猜域（脚本化 MCP + 实读回执夹具）";
+  },
   "us-bench-batch-list.acc-bench-batch-1": async () => {
     // 判词（2026-12-27 实读知验台 MCP pipeline_list 6 条 + 实读行形状派生的三域行；
     // 经本仓真实客户端 listPipelineBatches 走完整 MCP 握手，脚本化传输，不联网）：
