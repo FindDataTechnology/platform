@@ -1,0 +1,164 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-verdict-evaluate-evidence 收尾归档：tasks.md 19/19 已勾选，归档前 acc-a-verdict-1/acc-a-verdict-2 真跑探针、lib/verdict-evaluate.test.mjs 9 条单测、场景声明检查与蓝图 strict 全绿；执行 openspec archive career-verdict-evaluate-evidence --yes 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/，并首次由 delta 同步生成主 spec openspec/specs/career-verdict-evaluate-evidence/spec.md（+1 Requirement / 3 Scenario）；归档后 openspec validate --type spec、两条场景探针与单测复跑均通过，archive-hygiene offender 列表已移除本 change，Goal Loop 扫描不再出现 us-a-verdict-evaluate 缺口。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-verdict-evaluate-evidence/ → openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/",
+        "description": "执行 openspec archive career-verdict-evaluate-evidence --yes 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/career-verdict-evaluate-evidence/spec.md 共 5 个文件整体移入归档目录，活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/career-verdict-evaluate-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec：新增 1 条 Requirement（career 的 ready 故事 us-a-verdict-evaluate 以按冻结判据求值 CLI 的真实输出为证据源）与 3 条 Scenario（acc-a-verdict-1 / acc-a-verdict-2 / 声明与蓝图双侧登记），Totals: + 1, ~ 0, - 0, → 0；与归档 delta 比对仅 ## Purpose 后空行、## Requirements vs ## ADDED Requirements 标题与文末换行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-004-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、求值内核/CLI、单测、场景探针与 career 蓝图；status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录，保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate career-verdict-evaluate-evidence --strict",
+        "result": "归档前：Change 'career-verdict-evaluate-evidence' is valid，exit 0；归档后改用 --type spec：Specification 'career-verdict-evaluate-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-verdict-evaluate-evidence --yes",
+        "result": "Task status: ✓ Complete；Specs to update: career-verdict-evaluate-evidence: create；Applying changes to openspec/specs/career-verdict-evaluate-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'career-verdict-evaluate-evidence' archived as '2026-12-29-career-verdict-evaluate-evidence'.；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-verdict-evaluate --scenario acc-a-verdict-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-a-verdict-evaluate.acc-a-verdict-1: 到期/声明完成触发求值逐条三态+证据引用；执行者自评被剔除且 missing 点名；未到期拒绝、裁决者≠执行者、--register 入账 v-*",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-verdict-evaluate --scenario acc-a-verdict-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-a-verdict-evaluate.acc-a-verdict-2: dataFile 读不到 → 该项 undecidable（非 fail 非 pass）且缺失清单点名缺文件+错误；整体 undecidable 入账 v-*",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/verdict-evaluate.test.mjs",
+        "result": "归档前后各跑一次均 tests 9 / pass 9 / fail 0 / skipped 0，exit 0（归档后 duration_ms 约 2918ms）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-verdict-evaluate-evidence",
+        "result": "归档前：career-verdict-evaluate-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：career-verdict-evaluate-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "归档前后均输出 product-blueprints/career.yaml: OK — 23 story(ies), version 21；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 career-verdict-evaluate-evidence；剩余 18 个 offender（bench-batch-compare-evidence (14/14)、bench-batch-list-evidence (16/16)、bench-observation-fact-snapshot-evidence (17/17)、ecommerce-sku-lookup-by-id (5/5)、erp-industry-templates-evidence (3/3)、facet-capset-declare-evidence (12/12)、law-workbench-matter-workspace-evidence (5/5)、marketing-campaign-review-evidence (7/7)、marketing-name-to-entity (7/7)、mobile-cloud-dev-agent-device-evidence (8/8)、ops-incident-20261228-0052-node-cheap-6-6443 (1/1)、securities-reset-idempotent-evidence (14/14)、serious-social-message-dedup-evidence (16/16)、serious-text-citation-validity-evidence (10/10)、team-builder-rbac-by-preference-evidence (12/12)、team-member-knowledge-role-evidence (11/11)、wanxing-listing-review-evidence (14/14)、yizuo-fleet-from-template-evidence (10/10)）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"career\", scanChanges: true, limit: 100 }); const arr = r.candidates ?? r.gaps ?? r; console.log(\"candidates_len=\" + arr.length); console.log(\"contains us-a-verdict-evaluate=\" + JSON.stringify(arr).includes(\"us-a-verdict-evaluate\"));'",
+        "result": "candidates_len=21，contains us-a-verdict-evaluate=false，exit 0 — 链接的 change 已归档，Goal Loop 扫描不再产出 us-a-verdict-evaluate 缺口",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/career-verdict-evaluate-evidence/spec.md openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/specs/career-verdict-evaluate-evidence/spec.md",
+        "result": "仅 ## Purpose 后空行、## Requirements vs ## ADDED Requirements 标题与文末换行差异，1 条 Requirement / 3 条 Scenario 正文逐字一致；diff 以 exit 1 退出（存在预期文本差异，非校验失败）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/verdict-evaluate.js && node --check scripts/verdict-evaluate.mjs && node --check lib/verdict-evaluate.test.mjs && node --check scripts/test-career-stories.mjs",
+        "result": "输出 SYNTAX_OK，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-004-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 complete-but-open change（18 个）报红；本 change 已从 offender 列表移除，需其他并行收口包完成归档后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-a-verdict-evaluate 的 status 保持 ready（蓝图 version 21 未改），由 Tide 门禁按 acceptance.yaml 与场景证据结算 verified；本包未修改蓝图正文、历史归档或台账。",
+      "当前工作树未预装 node_modules，声明检查与蓝图 strict 检查在临时软链主仓 node_modules（已被 .gitignore 忽略、不随交付提交）后运行通过；换环境复跑前需先安装依赖。",
+      "工作树既有的 .facet-acp-sessions.json 修改非本包产生，本包未触碰。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/career-verdict-evaluate-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence 留存一致，并确认 scripts/test-career-stories.mjs 的 us-a-verdict-evaluate acc-a-verdict-1/acc-a-verdict-2 探针在落地工作树可用。",
+      "后续若修改 lib/verdict-evaluate.js 或 scripts/verdict-evaluate.mjs 的冻结判据求值/自评剔除/数据读不到降级语义，同步更新场景探针与已归档主 spec。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/specs/career-verdict-evaluate-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/career-verdict-evaluate-evidence/spec.md"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../lib/verdict-evaluate.js"
+    },
+    {
+      "id": "cli",
+      "path": "../../../../../scripts/verdict-evaluate.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../lib/verdict-evaluate.test.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 收尾归档 change career-verdict-evaluate-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-career-verdict-evaluate-evidence 并同步生成主 spec openspec/specs/career-verdict-evaluate-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
