@@ -3,8 +3,8 @@
   "envelope": "spec-envelope/1",
   "id": "pkt-001-change-summary",
   "title": "变更摘要",
-  "version": "0.1.0",
-  "status": "draft",
+  "version": "1.0.0",
+  "status": "review",
   "owner": "tide",
   "objectType": "document",
   "kind": "change-summary",
@@ -14,15 +14,149 @@
     "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
   },
   "blocks": {
-    "summary": "",
-    "changes": [],
-    "verification": []
+    "summary": "为蓝图故事 us-ability-training-adapter-consumption（Active adapter 消费解析）补齐活跃 story-evidence change ability-training-adapter-consumption-evidence 与蓝图 links 双侧登记，收口实时缺口扫描（no-carrier=0）；在 land 阶段复跑两条只读验收探针、上游 pytest、回归探针与全部结构/声明/蓝图机检均通过，蓝图故事 status 保持 draft、未手改 verified、未归档。",
+    "changes": [
+      {
+        "area": "openspec/changes/ability-training-adapter-consumption-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、specs/ability-training-adapter-consumption-evidence/spec.md、tasks.md）",
+        "description": "新增活跃 story-evidence 载体 change：proposal.md frontmatter 为 lane: fix + stories: [us-ability-training-adapter-consumption]，正文含 Why / Stories / What Changes / 判据口径 / Non-goals / Impact；acceptance.yaml 以 2 条 command-succeeds 声明把蓝图两条验收场景绑定到既有只读探针命令（node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-1|2，expect: \"pass\"）；delta spec 固化 13 键 active_adapter.json、A→B→A 即时切换与字节确定、缺文件 ACTIVE_ADAPTER_MISSING / 内容或摘要漂移 ACTIVE_ADAPTER_MUTATED / provenance 不一致 ACTIVE_ADAPTER_PROVENANCE_MISMATCH 的 fail-closed 判据与双侧登记要求；tasks.md 全部为实测通过项（- [x]）。"
+      },
+      {
+        "area": "product-blueprints/ability-training.yaml",
+        "description": "为 us-ability-training-adapter-consumption 补 links.repos: [zhiyantai-internal] 与 links.changes: [ability-training-adapter-consumption-evidence]，形成与 change 侧 proposal 的双侧登记；蓝图 version 7→8、updated 保持 2026-12-30、history 追加 v8 条目；故事 status 保持 draft，title/as_a/i_want/so_that/roles/domains 与两条 acceptance 的 given/when/then 文本未改动，其它故事未触碰。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261230-033831-1/pkt-001-spec/instance.json 与 pkt-001-design.md（specify/design 阶段产物，本阶段未改动）",
+        "description": "规格 v0.2.0（review）定义 REQ-CLOSE-01..05、6 条接口契约与 10 条验证命令；设计文档给出规格→文件映射、数据契约、调用链、关键取舍 D1-D8、10 条兼容/迁移风险结论与验证策略，作为本次 land 集成验证的判据来源。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261230-033831-1/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 land 阶段变更摘要对象：写入 summary、changes、verification、risks、followUps 与 refs（指向规格/设计、evidence change 5 文件、探针脚本、蓝图与校验脚本、模板 schema）；version 0.1.0→1.0.0，status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      },
+      {
+        "area": "复用且未改动：scripts/test-ability-training-stories.mjs、上游 zhiyantai-internal-ability-obs-20261229 @ 48e6fca、既有 evidence change 与 openspec/changes/archive/**",
+        "description": "本包为收口/证据载体性质：不新增运行时代码、不修改上游 resolve-active-adapter 实现、不修改探针与检查器、不修改既有 change 或归档；上游仓 git status --short 为空（HEAD 48e6fca），探针只写系统临时目录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ability-training-adapter-consumption-evidence --strict",
+        "result": "exit 0：Change 'ability-training-adapter-consumption-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ability-training-adapter-consumption-evidence",
+        "result": "exit 0：ability-training-adapter-consumption-evidence: 2 scenario declaration(s) valid（对照蓝图校验故事/场景存在且 links.changes 已登记本 change）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "result": "exit 0：product-blueprints/ability-training.yaml: OK — 14 story(ies), version 8；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { scanRepoGaps } from './lib/goal-loop-scanner.js'; const r = scanRepoGaps({ repoRoot: process.cwd(), blueprint: 'ability-training', limit: 0 }); const hit = r.candidates.filter((c) => c.metadata?.storyId === 'us-ability-training-adapter-consumption' && c.metadata?.reason === 'no-carrier'); console.log(JSON.stringify({ noCarrier: hit.length })); process.exit(hit.length === 0 ? 0 : 1);\"",
+        "result": "exit 0：{\"noCarrier\":0}（实时缺口扫描不再产出 us-ability-training-adapter-consumption 的 no-carrier 候选）",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-1",
+        "result": "exit 0：pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-1——A 登记 record 含 adapter_dir/run_dir 与 provenance；active=A→晋升 B→rollback A 三次解析均输出 schema=bench-observation-active-adapter.v1 的 13 键 active_adapter.json、字段与 record/run/manifest 一致、verified_files_digest=23a41b23020e…==adapter_digest 且等于 JS 重算 files digest；A→B→A 即时切换且两次 A 逐字节一致；解析只读（registry/adapter 指纹不变、只新增 --out）；空 registry 报 NO_ACTIVE_ADAPTER 且不产 out",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-2",
+        "result": "exit 0：pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-2——缺 weights.bin/adapter_manifest.json → ACTIVE_ADAPTER_MISSING；改权重内容/新增 extra.bin/篡改 manifest 字节 → ACTIVE_ADAPTER_MUTATED；改 record base_model/record adapter_dir/run provenance/active base_model → ACTIVE_ADAPTER_PROVENANCE_MISMATCH；全部反例 exit 1、--out 守卫字节不变且新 out 未创建、active 指针不变、registry active/audit 与 adapter 文件指纹及整树零变化；保留 A 篡改后显式 rollback --to B → 解析恢复成功输出 B（verified_files_digest=047ef02523c1…）",
+        "status": "passed"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k \"adapter_consumption or heldout_eval\"",
+        "result": "exit 0：5 passed, 27 deselected, 8 warnings in 9.94s；上游仓 git status --short 为空，HEAD 48e6fca",
+        "status": "passed"
+      },
+      {
+        "command": "for spec in us-ability-training-loop:acc-ability-training-loop-3 us-ability-training-heldout-eval:acc-ability-training-heldout-eval-1 us-ability-training-heldout-eval:acc-ability-training-heldout-eval-2; do node scripts/test-ability-training-stories.mjs --story ${spec%%:*} --scenario ${spec##*:}; done",
+        "result": "exit 0：三条回归探针均输出 pass（loop-3 registry 5 条审计与 rollback 语义无回归；heldout-eval-1 v24 包导出字节与 sha256 一致；heldout-eval-2 报告绑定 eval_set_manifest_sha256/eval_set_digest 且反例拒绝正常）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白错误与冲突标记）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'change-summary', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261230-033831-1/pkt-001-change-summary', template: { id: 'doc-change-summary', version: '1.0.0', digest: 'sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7' } } }); console.log(JSON.stringify(r));\"",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），version=1.0.0，checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "实时扫描收口依赖活跃 change 目录 openspec/changes/ability-training-adapter-consumption-evidence/ 与蓝图 links.changes 同时存在：若后续有人移除 links.changes 或删除该 change 目录（非归档），故事会重新出现 no-carrier 缺口；归档路径由扫描器 archivedIds 兜底（设计 §4.4-4）。",
+      "故事 status 保持 draft，是否转 verified 由 Tide gate/verdict 依据两条场景证据判定；本包未手改蓝图状态、未归档、未伪造证据。",
+      "两条探针与上游 pytest 依赖本机只读环境（上游仓 zhiyantai-internal-ability-obs-20261229 @ 48e6fca、obs-training-exports 的 v24 ready 包、law-bench-internal venv），通过 ABILITY_TRAINING_* 环境变量注入；换机或 CI 缺这些环境时相关验证不可直接复跑，须先注入变量，否则应如实报环境阻塞。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 在基线已有 17 处与本包无关的既有违规（其它 change 的 STORIES_SECTION_MISMATCH / STORY_DECLARATION_MISSING、测试工作台未检出 zhiyantai-internal sibling 仓的 STORY_LINK_REPO_UNRESOLVED 等），不属于本包门禁；本包以声明校验 + 单文件 strict + 探针闭环，未修绿该全局命令。",
+      "上游实现（resolve-active-adapter、adapter record 增量 adapter_dir/run_dir、RUN_INVALID 收紧）位于共享上游仓 commit 48e6fca（v30），不属于本仓 worktree 提交；集成/发布时须确保该提交进入上游发布基线。",
+      "本阶段遵守工作约束：未 git push、未切分支、未合并或改写主分支历史；integration-verify 由后续串行集成器评估。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 按两条只读场景探针与上游 pytest 证据结算 us-ability-training-adapter-consumption 故事状态（在此之前保持 draft）。",
+      "归档时将 specs/ability-training-adapter-consumption-evidence/spec.md 合并进 openspec/specs/ability-training-adapter-consumption-evidence/spec.md；集成时确认上游 commit 48e6fca 进入 zhiyantai-internal 发布基线。",
+      "如后续需要真实推理消费侧加载或旧 registry 记录迁移，另立规格实现 tokenizer/peft_config 加载与兼容迁移方案，不扩展本证据载体 change 的范围。"
+    ]
   },
-  "refs": [],
+  "refs": [
+    {
+      "id": "spec",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261230-033831-1/pkt-001-spec/instance.json"
+    },
+    {
+      "id": "design",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261230-033831-1/pkt-001-design.md"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/ability-training-adapter-consumption-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/ability-training-adapter-consumption-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/ability-training-adapter-consumption-evidence/tasks.md"
+    },
+    {
+      "id": "evidence-delta-spec",
+      "path": "../../../../../openspec/changes/ability-training-adapter-consumption-evidence/specs/ability-training-adapter-consumption-evidence/spec.md"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-ability-training-stories.mjs"
+    },
+    {
+      "id": "blueprint-ability-training",
+      "path": "../../../../../product-blueprints/ability-training.yaml"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "change-summary-template-schema",
+      "path": "../../../../../objects/templates/doc-change-summary/1.0.0/blocks.schema.json"
+    }
+  ],
   "changelog": [
     {
       "version": "0.1.0",
       "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "land 阶段补全变更摘要：记录 us-ability-training-adapter-consumption 的活跃 story-evidence change（ability-training-adapter-consumption-evidence 5 文件包）、蓝图 links 双侧登记与 version 7→8、land 复跑的 openspec/声明/蓝图/缺口扫描/两条验收探针/上游 pytest/回归探针/git diff --check 真实回执、6 条残余风险与 3 条后续事项，refs 指向规格/设计/evidence change/探针/蓝图/校验脚本/模板 schema；status 由 draft 置为 review"
     }
   ]
 }
