@@ -1,0 +1,204 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change career-arbiter-rerun-verdict-evidence（17/17 任务已勾）收尾归档：执行 openspec archive 将 openspec/changes/career-arbiter-rerun-verdict-evidence/ 的 5 个文件原样迁入 openspec/changes/archive/2026-12-29-career-arbiter-rerun-verdict-evidence/，并把 delta spec 合并为正式规格 openspec/specs/career-arbiter-rerun-verdict-evidence/spec.md（Purpose + 1 条 Requirement / 3 条场景）；归档前后复跑 acc-h-arbiter-1 / acc-h-arbiter-2 场景判据全 pass、verdict-rerun 单测 11/11、蓝图 strict 与 openspec 校验均通过，未改运行时代码与蓝图故事 status（保持 ready）。",
+    "changes": [
+      {
+        "area": "openspec/changes/career-arbiter-rerun-verdict-evidence/ → openspec/changes/archive/2026-12-29-career-arbiter-rerun-verdict-evidence/",
+        "description": "执行 openspec archive career-arbiter-rerun-verdict-evidence --yes：Task status ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/career-arbiter-rerun-verdict-evidence/spec.md、tasks.md，17/17 任务已勾）原样迁入归档目录（逐文件 sha256 与归档前完全一致），活跃区不再残留该 change；归档 acceptance.yaml 保留供蓝图统计 scenarioCoverage。"
+      },
+      {
+        "area": "openspec/specs/career-arbiter-rerun-verdict-evidence/spec.md（新增）",
+        "description": "openspec archive 按 delta 合并生成正式规格：delta 的 `## ADDED Requirements` 转为 `## Requirements`，落入 Purpose + 1 条 Requirement（career 的 ready 故事 us-h-arbiter-rerun-verdict 以按判据版本复跑裁决 CLI 的真实输出为证据源）与其下 3 条 Scenario（acc-h-arbiter-1、acc-h-arbiter-2、声明与蓝图双侧登记）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-005-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（指向归档目录文件、合并后的主规格、场景判据脚本、蓝图与既有实现/测试），version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-arbiter-rerun-verdict --scenario acc-h-arbiter-1（归档前）",
+        "result": "exit 0：pass us-h-arbiter-rerun-verdict.acc-h-arbiter-1: 按旧裁决钉住判据版本复跑→新裁决入账（rerunOf→旧、旧.reruns→新）；证据包自包含（冻结判据全文+观测），删原观测后第三方按 reproduce 独立执行同态并换身份入账",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-arbiter-rerun-verdict --scenario acc-h-arbiter-2（归档前）",
+        "result": "exit 0：pass us-h-arbiter-rerun-verdict.acc-h-arbiter-2: 判据派发后改动（v1→v2）：check 退 1 指出判据版本不一致（weekly-report 1→2）并拒绝以新判据裁决老承诺；--criteria current 退 1 CRITERIA_VERSION_MISMATCH 且账本不变；按冻结 v1 复跑仍成立并把 v1 钉进新裁决",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/verdict-rerun.test.mjs（归档前）",
+        "result": "exit 0：tests 11 / suites 0 / pass 11 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-arbiter-rerun-verdict-evidence（归档前）",
+        "result": "exit 0：career-arbiter-rerun-verdict-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml（归档前）",
+        "result": "exit 0：product-blueprints/career.yaml: OK — 23 story(ies), version 22；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-arbiter-rerun-verdict-evidence --strict（归档前）",
+        "result": "exit 0：Change 'career-arbiter-rerun-verdict-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change career-arbiter-rerun-verdict-evidence（归档前）",
+        "result": "exit 0：ensure-purpose: career-arbiter-rerun-verdict-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive career-arbiter-rerun-verdict-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: career-arbiter-rerun-verdict-evidence: create；Applying changes to openspec/specs/career-arbiter-rerun-verdict-evidence/spec.md: + 1 added；Totals: + 1, ~ 0, - 0, → 0；Specs updated successfully.；Change 'career-arbiter-rerun-verdict-evidence' archived as '2026-12-29-career-arbiter-rerun-verdict-evidence'。归档目录 5 文件逐文件 sha256 与归档前完全一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-arbiter-rerun-verdict --scenario acc-h-arbiter-1 / acc-h-arbiter-2（归档后复跑）",
+        "result": "exit 0：两条场景判据均 pass（acc-h-arbiter-1：按旧裁决钉住判据版本复跑→新裁决入账（rerunOf→旧、旧.reruns→新）…；acc-h-arbiter-2：判据派发后改动（v1→v2）：check 退 1 指出判据版本不一致并拒绝以新判据裁决老承诺…）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-arbiter-rerun-verdict-evidence --strict（归档后主规格）",
+        "result": "exit 0：Specification 'career-arbiter-rerun-verdict-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-career-arbiter-rerun-verdict-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-career-arbiter-rerun-verdict-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":2}（全量已归档条目仅筛选本条目，历史欠账不计入本包判据）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-arbiter-rerun-verdict-evidence（归档后）",
+        "result": "exit 0：career-arbiter-rerun-verdict-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，acceptance.yaml 随归档目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml（归档后）",
+        "result": "exit 0：product-blueprints/career.yaml: OK — 23 story(ies), version 22；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list（归档后活跃 change 列表）",
+        "result": "exit 0：career-arbiter-rerun-verdict-evidence 已不在活跃 change 列表（仅保留归档目录与主规格）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product career（核对 us-h-arbiter-rerun-verdict，归档后）",
+        "result": "exit 0：story changes[0].changeId=career-arbiter-rerun-verdict-evidence、scenarioCoverage {total:2, declared:2, missing:[]}、missingEvidence=[acc-h-arbiter-1, acc-h-arbiter-2]、reasons=[evidence_missing]、declaredStatus=ready、verdict=ready（证据由 Tide gate/verdict 按 acceptance.yaml 结算，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'scanRepoGaps({ repoRoot: cwd, blueprint: \"career\", ref: \"HEAD\", limit: 0 })'（归档后）",
+        "result": "exit 0：stats {blueprintsScanned:1, activeChangesScanned:15, changeGaps:15, storyGaps:0, total:15, skippedExisting:0, returned:15}；JSON.stringify 结果 0 次提及 career-arbiter-rerun-verdict-evidence，0 条候选含 us-h-arbiter-rerun-verdict（本 change 归档缺口消除）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs（归档后）",
+        "result": "exit 1：actual 列表 12 个（agent-rbac-lex-enforce-evidence、agent-rbac-paper-trading-enforce-evidence、bench-cross-domain-view-evidence、erp-industry-templates-evidence、facet-capset-resolve-evidence、gov-politics-export-dataset-evidence、ops-incident-20261228-0052-node-cheap-6-6443、securities-reset-demo-evidence、securities-reset-idempotent-evidence、serious-social-message-dedup-evidence、serious-text-citation-validity-evidence、wanxing-listing-review-evidence），不再包含 career-arbiter-rerun-verdict-evidence（本 change 已不在 offender 列表）；其余为并行包/既有全勾未归档 change，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "openspec validate --specs --strict（全仓主规格）",
+        "result": "exit 1：Totals: 504 passed, 338 failed (842 items)（全仓基线既有失败，本 change 合并的主规格单独校验 valid，未在本包范围修改其他规格）",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-103232/pkt-005-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present（对象实例有效，doc-change-summary@1.0.0 · review），errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包仅做收尾归档（迁移 change 目录、合并 delta spec 到主规格、补全 change-summary）；未改任何运行时代码（lib/verdict-rerun.js、scripts/verdict-rerun.mjs、lib/commitment-ledger.js、lib/verdict-rerun.test.mjs、scripts/test-career-stories.mjs、server.js 零改动），两条场景行为由归档前后复跑场景判据与既有 11 条单测佐证。",
+      "故事 us-h-arbiter-rerun-verdict 的 status 仍为 ready（未手改 verified）；tide-blueprint 显示 missingEvidence=[acc-h-arbiter-1, acc-h-arbiter-2]、reasons=[evidence_missing]、verdict=ready，是否晋级由 Tide gate/verdict 按 acceptance.yaml 与实测证据结算，属正常流程。",
+      "归档后 `node scripts/check-story-acceptance-decl.mjs career-arbiter-rerun-verdict-evidence` 只扫活跃区，输出 no acceptance.yaml scenarios (ok)；声明本身随归档目录原样保留（归档前该命令输出 2 scenario declaration(s) valid）。",
+      "全仓 `node --test scripts/test-openspec-archive-hygiene.mjs` 仍因 12 个并行/既有未归档 change 失败（本 change 已不在 offender 列表）；全仓 `openspec validate --specs --strict` 仍有 338 项既有失败（0 处涉及本 change 的主规格，其单独校验 valid）；均超出本包 scope。",
+      "本工作树基线无 node_modules，按同批工作树惯例建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 以执行蓝图/验收声明等校验（不入库、不进入 diff）。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，本包未触碰；fd-memory 以 change=career-arbiter-rerun-verdict-evidence、scope=sprint-20261229-103232/pkt-005 检索无既有结论（results=[]），只查到上一轮 pkt-020（sprint-20261229-095739）的 story-evidence 收口记忆；本次已写回收尾记忆页。"
+    ],
+    "followUps": [
+      "归档后由 Tide gate/verdict 对 career-arbiter-rerun-verdict-evidence 结算证据 verdict；us-h-arbiter-rerun-verdict 是否升 verified 由证据链判定（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零。",
+      "若后续改动 scripts/test-career-stories.mjs、scripts/verdict-rerun.mjs、lib/verdict-rerun.js 或 lib/commitment-ledger.js，需重跑 acc-h-arbiter-1 / acc-h-arbiter-2 与 node --test lib/verdict-rerun.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-arbiter-rerun-verdict-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-arbiter-rerun-verdict-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-arbiter-rerun-verdict-evidence/tasks.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-career-arbiter-rerun-verdict-evidence/specs/career-arbiter-rerun-verdict-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/career-arbiter-rerun-verdict-evidence/spec.md"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "verdict-rerun-cli",
+      "path": "../../../../../scripts/verdict-rerun.mjs"
+    },
+    {
+      "id": "verdict-rerun",
+      "path": "../../../../../lib/verdict-rerun.js"
+    },
+    {
+      "id": "verdict-rerun-test",
+      "path": "../../../../../lib/verdict-rerun.test.mjs"
+    },
+    {
+      "id": "commitment-ledger",
+      "path": "../../../../../lib/commitment-ledger.js"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 收尾归档 change career-arbiter-rerun-verdict-evidence：openspec archive 迁入 archive/2026-12-29-* 并把 delta spec 合并为主规格，归档前后 acc-h-arbiter-1/acc-h-arbiter-2 场景判据与 verdict-rerun 单测 11/11 复跑全绿"
+    }
+  ]
+}
