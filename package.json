@@ -24,6 +24,7 @@
     "test:unit:shard:check": "node scripts/unit-shard.mjs --check-artifacts",
     "test:tide": "node --test scripts/tide.test.mjs",
     "check:domain-abilities": "node scripts/check-domain-abilities.mjs",
+    "check:ability-portfolio": "node scripts/ability-portfolio-audit.mjs",
     "check:domain-documents": "node scripts/check-domain-documents.mjs",
     "check:domain-docs-patrol": "node scripts/domain-docs-patrol.mjs --strict",
     "domain-docs:patrol": "node scripts/domain-docs-patrol.mjs --enqueue",

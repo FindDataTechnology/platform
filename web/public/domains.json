@@ -693,8 +693,18 @@
         "fresh": true
       },
       "backing": {
-        "kind": "none",
-        "packs": [],
+        "kind": "pack",
+        "packs": [
+          "识律 · 法律工作台"
+        ],
+        "packBindings": [
+          {
+            "packId": "G9yCxgu9RYC1MeR-Ci500g",
+            "displayName": "识律 · 法律工作台",
+            "role": "法律事项工作台",
+            "requirement": "required"
+          }
+        ],
         "recipe": null
       },
       "faces": [
@@ -730,6 +740,27 @@
       ],
       "uses": [
         "lex"
+      ],
+      "abilities": [
+        {
+          "id": "matter-workspace",
+          "label": "法律事项工作台",
+          "label_en": "Legal matter workspace",
+          "description": "把案件或合同材料收进同一事项工作台：按民事九步工作流梳理事实与请求，做合同审查并整理证据卡，可把工作底稿转成要素化交付；所有结论须标注证据与原法依据，不替代律师判断与出庭。",
+          "description_en": "Run a legal matter in one workspace: organize facts and claims through the civil nine-step workflow, review contracts and assemble evidence cards, and export elementized work products; every conclusion must cite evidence and applicable law, and it does not replace lawyer judgment or court appearance.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "civil-nine-step-workflow",
+            "contract-review-cn",
+            "evidence-card-organizer",
+            "format-conversion-elementized"
+          ],
+          "toolkits": [
+            "legal-research"
+          ]
+        }
       ]
     },
     {
@@ -3623,7 +3654,15 @@
       "backing": {
         "kind": "pack",
         "packs": [
-          "千面工作台"
+          "谦面工作台"
+        ],
+        "packBindings": [
+          {
+            "packId": "0RdQE184anPUaMhIvFwndA",
+            "displayName": "谦面工作台",
+            "role": "市场与建包工作台",
+            "requirement": "required"
+          }
         ],
         "recipe": null
       },
@@ -3665,6 +3704,26 @@
       ],
       "uses": [
         "facet-market"
+      ],
+      "abilities": [
+        {
+          "id": "market-supply",
+          "label": "市场供给与发布",
+          "label_en": "Market supply & publishing",
+          "description": "在谦面市场完成供给侧的找包、装包与上架：按需求推荐 pack 并讲清权限与安装路径，安装到目标 harness，在确认门后用市场发布工具校验并发布新版本；不绕过校验与权限门。",
+          "description_en": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates.",
+          "packId": "0RdQE184anPUaMhIvFwndA",
+          "pack": "谦面工作台",
+          "audience": "professional",
+          "skills": [
+            "facet-browse-guidance",
+            "facet-install-guidance",
+            "facet-market-publishing"
+          ],
+          "toolkits": [
+            "market-ops"
+          ]
+        }
       ]
     },
     {
@@ -3897,8 +3956,18 @@
         "fresh": true
       },
       "backing": {
-        "kind": "none",
-        "packs": [],
+        "kind": "pack",
+        "packs": [
+          "承诺市场工作台"
+        ],
+        "packBindings": [
+          {
+            "packId": "lQMUm4COSGNONDeAnOZ3ig",
+            "displayName": "承诺市场工作台",
+            "role": "承诺契约与独立裁决工作台",
+            "requirement": "required"
+          }
+        ],
         "recipe": null
       },
       "distinct": {
@@ -3929,7 +3998,35 @@
       "uses_reason": {
         "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
         "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
-      }
+      },
+      "abilities": [
+        {
+          "id": "commitment-contract",
+          "label": "承诺契约",
+          "label_en": "Commitment contract",
+          "description": "把招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺，并输出可供应征方复跑的契约草案；不编造缺失的岗位条件。",
+          "description_en": "Turn a hiring role into an arbitrable commitment with explicit deliverables, acceptance criteria, deadlines and stake at risk, producing a contract draft candidates can verify; never invent missing role terms.",
+          "packId": "lQMUm4COSGNONDeAnOZ3ig",
+          "pack": "承诺市场工作台",
+          "audience": "professional",
+          "skills": [
+            "commitment-contract"
+          ]
+        },
+        {
+          "id": "independent-verdict",
+          "label": "独立裁决",
+          "label_en": "Independent verdict",
+          "description": "依据承诺条款与可复跑证据对履行结果出具独立判词，列明采信证据、争议点与边界；不替代司法或平台的最终裁决。",
+          "description_en": "Issue an independent verdict on fulfillment from commitment terms and replayable evidence, listing accepted evidence, disputes and limits; does not replace final judicial or platform decisions.",
+          "packId": "lQMUm4COSGNONDeAnOZ3ig",
+          "pack": "承诺市场工作台",
+          "audience": "professional",
+          "skills": [
+            "independent-verdict"
+          ]
+        }
+      ]
     },
     {
       "id": "video-creation",

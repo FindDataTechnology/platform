@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
 import { useAuthStore } from "@/hooks/useAuth";
-import { AbilityOpsSummary } from "@/components/domain/AbilityOpsSummary";
 import {
   abilityManifestList,
   getVersionedAbility,
@@ -631,9 +630,16 @@ export function AbilityCatalogView({
 
   return (
     <div className="space-y-8" data-testid="ability-catalog">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <a href={backHref} className="text-xs text-muted-foreground no-underline hover:text-foreground">
           ← {t("domainsPage.abilityCatalog.back")}
+        </a>
+        <a
+          href={surface === "facet" ? "#/abilities/board" : "/abilities/board"}
+          className="text-xs text-primary no-underline hover:underline"
+          data-testid="ability-catalog-board-link"
+        >
+          {zh ? "能力建设看板 →" : "Ability portfolio board →"}
         </a>
       </div>
       <header className="space-y-2">
@@ -641,7 +647,6 @@ export function AbilityCatalogView({
         <p className="max-w-3xl text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.subtitle")}</p>
       </header>
 
-      <AbilityOpsSummary zh={zh} />
 
       <section className="space-y-3" data-testid="versioned-ability-registry">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

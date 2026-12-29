@@ -20,6 +20,7 @@ import { DocsView } from "./DocsView";
 import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { AbilityCatalogView } from "@/components/domain/AbilityCatalogView";
+import { AbilityPortfolioBoard } from "@/components/domain/AbilityPortfolioBoard";
 import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
@@ -65,7 +66,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -96,6 +97,7 @@ const VIEW_HASH: Record<View, string> = {
   // 对象详情是 `<id>` 地址，同 domainDetail：go("objectDetail") 不该被调用。
   objectDetail: "#/objects",
   abilities: "#/abilities",
+  abilitiesBoard: "#/abilities/board",
   mine: "#/mine",
   curate: "#/curate",
   studio: "#/studio",
@@ -202,6 +204,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/domains") return "domains";
   if (path.startsWith("#/objects/") && path.length > "#/objects/".length) return "objectDetail";
   if (path === "#/objects") return "objects";
+  if (path === "#/abilities/board") return "abilitiesBoard";
   if (path === "#/abilities") return "abilities";
   if (path === "#/docs") return "docs";
   // 设置面匿名可达（facet-settings-surface D5）：身份门在页内按 pane 给登录引导，
@@ -1298,6 +1301,11 @@ export function App() {
           {view === "abilities" && (
             <Container>
               <AbilityCatalogView surface="facet" backHref="#/domains" />
+            </Container>
+          )}
+          {view === "abilitiesBoard" && (
+            <Container>
+              <AbilityPortfolioBoard surface="facet" backHref="#/domains" />
             </Container>
           )}
           {view === "domainDetail" && (
