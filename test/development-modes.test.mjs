@@ -14,7 +14,8 @@ import {
 } from "../lib/development-modes.js";
 import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
-import { readSprintSnapshot } from "../facet/sprint-routes.js";
+import { buildModesPayload, readSprintSnapshot } from "../facet/sprint-routes.js";
+import { compareDevModeExplanations, explainDevMode } from "../lib/development-mode-explain.js";
 import { methodPromptLines } from "../lib/development-methods.js";
 import { buildPacketPrompt } from "../lib/facet-sprint.js";
 
@@ -675,6 +676,117 @@ test("facet mode recommend exposes ranked choices for AI/customer selection", as
   assert.equal(r.out.recommended.id, "ddd");
   assert.equal(r.out.candidates.length >= 6, true);
   assert.match(r.out.recommended.reason, /领域/);
+});
+
+test("facet mode explain/compare and catalog expose stage contracts and readiness", async () => {
+  const ids = ["fast-sprint", "tdd", "bdd", "ddd", "discovery", "spec-driven", "hybrid", "solution-design"];
+  const listed = listDevModes({ repoRoot: REPO_ROOT });
+  for (const id of ids) assert.ok(listed.modes.some((mode) => mode.id === id), `missing builtin ${id}`);
+  for (const id of ids) {
+    const r = await runModeCli(["explain", id, "--strict", "--repo", REPO_ROOT]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ok, true);
+    assert.equal(r.out.schema, "tide-development-mode-explain/1");
+    assert.equal(r.out.readiness.ok, true, `${id}: ${JSON.stringify(r.out.readiness)}`);
+    assert.ok(r.out.stages.length >= 1);
+    for (const stage of r.out.stages) {
+      assert.ok(stage.materials.length >= 1, `${id}/${stage.id} has no playbook material`);
+      assert.ok(Array.isArray(stage.documents));
+      assert.ok(Array.isArray(stage.gates));
+    }
+    assert.ok(r.out.readiness.checks.some((check) => check.id === "document-gates" && check.ok));
+    assert.ok(r.out.readiness.checks.some((check) => check.id === "verify-command" && check.ok));
+  }
+  const cmp = await runModeCli(["compare", "--strict", "--repo", REPO_ROOT]);
+  assert.equal(cmp.code, 0, JSON.stringify(cmp));
+  assert.ok(cmp.out.count >= 8);
+  assert.equal(cmp.out.allReady, true);
+  const tdd = cmp.out.modes.find((mode) => mode.id === "tdd");
+  assert.deepEqual(tdd.stageFlow, ["red", "green", "refactor", "verify", "land"]);
+  assert.equal(tdd.stageCount, 5);
+  const fast = cmp.out.modes.find((mode) => mode.id === "fast-sprint");
+  assert.equal(fast.sprintBatch, true);
+  const bdd = cmp.out.modes.find((mode) => mode.id === "bdd");
+  assert.equal(bdd.judgeGateCount, 1);
+  assert.equal(bdd.autoJudgeGateCount, 1);
+  assert.equal(bdd.judgeGates[0].id, "scenario-review");
+  assert.equal(cmp.out.schema, "tide-development-mode-compare/1");
+
+  const bddSummary = summarizeDevMode(loadDevModeSnapshot("bdd", { repoRoot: REPO_ROOT }));
+  const brokenMaterials = explainDevMode({ ...bddSummary, materials: [] });
+  assert.equal(brokenMaterials.readiness.ok, false);
+  assert.ok(brokenMaterials.readiness.failedChecks.includes("stage-materials"));
+  const brokenJudge = explainDevMode({
+    ...bddSummary,
+    method: {
+      ...bddSummary.method,
+      gates: bddSummary.method.gates.map((gate) => gate.type === "judge" ? { ...gate, judge: { harness: "doubao" } } : gate),
+    },
+  });
+  assert.equal(brokenJudge.readiness.ok, false);
+  assert.ok(brokenJudge.readiness.failedChecks.includes("judge-config"));
+  assert.equal(compareDevModeExplanations([brokenJudge]).allReady, false);
+
+  const payload = buildModesPayload({ repoRoot: REPO_ROOT });
+  assert.equal(payload.readiness.ok, true);
+  assert.ok(payload.readiness.total >= 8);
+  assert.equal(payload.modes.filter((mode) => ids.includes(mode.id)).every((mode) => mode.readiness?.ok && Array.isArray(mode.explain?.stages)), true);
+});
+
+test("mode stats aggregates gate judge outcomes and recommend surfaces them", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-cli-judge-"));
+  try {
+    fs.writeFileSync(
+      path.join(dir, "sprint-bdd.json"),
+      JSON.stringify({
+        sprintId: "sprint-bdd",
+        mode: "bdd",
+        packets: [
+          {
+            status: "integrated",
+            attempts: 1,
+            gateJudgeRuns: [
+              { gateId: "scenario-review", ok: true, approved: true },
+              { gateId: "scenario-review", ok: true, approved: false },
+              { gateId: "scenario-review", ok: false },
+            ],
+          },
+          {
+            status: "integrated",
+            attempts: 1,
+            gateJudgeRuns: [{ gateId: "scenario-review", ok: true, approved: true }],
+          },
+        ],
+      }),
+    );
+    const stats = await runModeCli(["stats", "--sprint-dir", dir]);
+    assert.equal(stats.code, 0, JSON.stringify(stats));
+    const bdd = stats.out.modes.bdd;
+    assert.equal(bdd.judge.runs, 4);
+    assert.equal(bdd.judge.approved, 2);
+    assert.equal(bdd.judge.rejected, 1);
+    assert.equal(bdd.judge.errors, 1);
+    assert.equal(bdd.judge.approvalRate, 0.6667);
+    assert.equal(bdd.judge.errorRate, 0.25);
+    assert.equal(bdd.judge.byGate["scenario-review"].runs, 4);
+    const rec = await runModeCli([
+      "recommend",
+      "--goal",
+      "行为场景验收",
+      "--repo",
+      REPO_ROOT,
+      "--sprint-dir",
+      dir,
+    ]);
+    assert.equal(rec.code, 0, JSON.stringify(rec));
+    const candidate = rec.out.candidates.find((item) => item.id === "bdd");
+    assert.equal(candidate.history.judge.runs, 4);
+    assert.match(candidate.reason, /自动评审通过 2\/3（67%）/);
+    assert.match(candidate.reason, /驳回 1/);
+    assert.match(candidate.reason, /异常 1/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("sprint run blocks a DONE packet with missing required document and passes integration gate after landing", async () => {

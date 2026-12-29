@@ -8,7 +8,11 @@
 ```bash
 node facet/cli/facet.js mode list --repo .
 node facet/cli/facet.js mode validate --strict-abilities --repo .
+node facet/cli/facet.js mode explain tdd --strict --repo .      # 单模式阶段契约（素材/文档/门禁/角色）+ readiness 就绪检查
+node facet/cli/facet.js mode compare --strict --repo .         # 8 模式并排对照（阶段链、自动评审门禁、素材覆盖、就绪度）
 ```
+
+`mode explain` 输出 `tide-development-mode-explain/1`（`stages[]` 带每阶段匹配素材、文档、门禁与角色，`readiness.checks` 检查阶段素材覆盖、文档门禁互相对应、judge 配置/auto、verify-command、模板 pin 与能力装配）；`mode compare` 输出 `tide-development-mode-compare/1`（`allReady` 与每模式 stageFlow/门禁/文档/素材/就绪度矩阵）。`--strict` 在存在未就绪项时返回非 0。
 
 预期：看到 8 个内置模式（`fast-sprint` / `bdd` / `spec-driven` / `ddd` / `discovery` / `tdd` / `hybrid` / `solution-design`），`ok: true`，`abilityWarnings: 0`，并显示当前 `active` 模式。
 
@@ -36,6 +40,8 @@ node facet/cli/facet.js mode recommend --goal "先做领域建模和限界上下
 | 逻辑复杂、回归风险高 | `tdd` |
 | 一批工作跨多个方法阶段 | `hybrid` |
 | 领域能力方案评审/迭代 | `solution-design` |
+
+拿不准差异时用 `node facet/cli/facet.js mode compare --repo .` 直接看 8 个模式的阶段链、自动评审门禁、文档/素材覆盖与就绪度；`mode recommend` 现在还会附带自动评审门禁的通过/驳回/异常证据。
 
 也可以让系统自动选：`facet mode use auto`，泵下一批会按运行中实验或推荐器决定。
 
@@ -119,7 +125,7 @@ http://127.0.0.1:3155/sprint
 
 - 当前批次、开发模式、方法阶段/门禁；
 - **并行工作流面板**：Workstream 列表/活跃 Run/全局 18 槽状态，可本地创建/暂停/恢复/删除；
-- **开发模式选择面板**：当前 active（旧单 Sprint 泵回退模式）、8 个模式卡片（阶段链、门禁/文档/角色数、能力缺失提示）、按目标/策略推荐（`balanced|reliability|speed`）与一键切换；
+- **开发模式选择面板**：当前 active（旧单 Sprint 泵回退模式）、8 个模式卡片（就绪徽标、阶段链、门禁/自动评审数、文档/角色数、能力缺失提示、可展开的「阶段契约 · 素材/文档/门禁」）、按目标/策略推荐（`balanced|reliability|speed`）与一键切换；
 - 每包阶段进度、门禁结果、文档对象校验状态；
 - 能力装配（packs/skills）与缺失提示；
 - 记忆绑定、A2A 投递与手工补发；
@@ -141,7 +147,7 @@ curl -s -X POST http://127.0.0.1:3155/api/tide/modes/use \
   -H 'Content-Type: application/json' -d '{"id":"ddd","repo":"."}'
 ```
 
-`/api/tide/modes` 返回 `schema=tide-development-modes/1`、`active`、`count`、`modes[]`（每项含 `method.stages/gates/roles`、`documents`、`abilityBinding` 与缺失 packs/skills）与 `capabilities.use`；`/api/tide/modes/recommend` 返回 `tide-mode-recommendation/1` 与 `recommended/candidates`；`/api/tide/modes/use` 校验后原子写 `~/.facet/dispatch/dev-mode`，支持 `id=<modeId>|auto|none`，只影响下一次规划（当前 sprint 的 `modeSnapshot` 不变），托管部署不注册写路由（404）。
+`/api/tide/modes` 返回 `schema=tide-development-modes/1`、`active`、`count`、顶层 `readiness`（ready/total/notReady）与 `modes[]`（每项含 `method.stages/gates/roles`、`documents`、`abilityBinding` 与缺失 packs/skills、`readiness` 与 `explain` 阶段契约）以及 `capabilities.use`；`GET /api/tide/modes/stats` 的每模式统计新增 `judge`（runs/approved/rejected/errors/approvalRate/errorRate/byGate/topRejectedGates），推荐结果 `history.judge` 与 reason 也会引用自动评审通过率证据；`/api/tide/modes/recommend` 返回 `tide-mode-recommendation/1` 与 `recommended/candidates`；`/api/tide/modes/use` 校验后原子写 `~/.facet/dispatch/dev-mode`，支持 `id=<modeId>|auto|none`，只影响下一次规划（当前 sprint 的 `modeSnapshot` 不变），托管部署不注册写路由（404）。
 
 ## 4. 做一次“每包阶段覆盖”
 

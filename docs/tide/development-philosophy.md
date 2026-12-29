@@ -71,6 +71,8 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 >
 > 质量门禁：所有会改代码的内置模式（`fast-sprint`/`bdd`/`ddd`/`spec-driven`/`tdd`/`hybrid`/`solution-design`）都声明 `verify-command`（配置了验证命令必须通过，未配置时 skipped）；`bdd.scenario-review`、`ddd.domain-review`、`discovery.evidence-review`、`spec-driven.spec-review`、`solution-design.solution-review`、`hybrid.method-review` 均为 required judge 门禁，默认 `doubao` harness + `auto:true` 自动评审，评审结论写入 `gateJudgeRuns`；也可用 `facet sprint judge` 手动重评或看板/`sprint approve` 人工覆盖。
 >
+> 模式契约可检查：`facet mode explain <id> --strict` 把模式展开为逐阶段契约（阶段素材/文档/门禁/角色）并执行 readiness 检查（阶段素材覆盖、必选文档↔文档门禁、judge 配置与 auto、verify-command、模板 pin、能力装配），`facet mode compare --strict` 输出 8 模式对照矩阵；`/api/tide/modes` 与 `/sprint` 模式卡片展示就绪徽标与阶段契约。`facet mode stats` 聚合自动评审 gateJudgeRuns 的通过/驳回/异常与高频驳回门禁，并进入推荐理由。
+>
 > 阶段级方法素材：8 个内置模式均自带辅助材料，其中 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven`/`hybrid`/`solution-design` 的手册按 `stages` 绑定到具体阶段（例如 TDD 红-绿-重构手册只在 red/green/refactor 注入、验证与交付手册只在 verify/land 注入；BDD 场景编写只在 specify 注入；DDD 建模只在 discover/model 注入；Discovery 决策手册只在 decide 注入；Hybrid 分前半段方法链与后半段 TDD 交付注入）；构建 prompt 时只拼接当前阶段匹配的素材，且素材快照计入模式 digest 并展示在看板/API。
 
 ## 五、选择决策树（给 AI 与客户）

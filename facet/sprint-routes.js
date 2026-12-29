@@ -23,6 +23,7 @@ import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS, buildPackInventory, resolveAbilityBinding } from "../lib/development-bindings.js";
 import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../lib/development-modes.js";
 import { recommendDevModes } from "../lib/development-mode-recommend.js";
+import { explainDevMode } from "../lib/development-mode-explain.js";
 import { loadModeHistory } from "../lib/development-mode-stats.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
 import { recordStageOverride } from "../lib/development-stage-overrides.js";
@@ -156,7 +157,14 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
   const root = resolveModeRepoRoot({ requested: repoRoot, env });
   const listed = listDevModes({ repoRoot: root });
   const inventory = buildPackInventory(root);
-  const modes = listed.modes.map((m) => enrichModeAbilities(m, inventory));
+  const modes = listed.modes.map((m) => {
+    const enriched = enrichModeAbilities(m, inventory);
+    if (!enriched || enriched.ok === false) return enriched;
+    const explain = explainDevMode(enriched, { abilityBinding: enriched.abilityBinding ?? null });
+    return { ...enriched, readiness: explain.readiness, explain };
+  });
+  const validModes = modes.filter((m) => m && m.ok !== false);
+  const notReady = validModes.filter((m) => !m.readiness?.ok);
   return {
     ok: true,
     schema: "tide-development-modes/1",
@@ -165,7 +173,13 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
     directory: listed.dir,
     active: readActiveModeSafe(env),
     activeFile: activeModeFile(env),
-    count: modes.filter((m) => m && m.ok !== false).length,
+    count: validModes.length,
+    readiness: {
+      ok: notReady.length === 0,
+      ready: validModes.length - notReady.length,
+      total: validModes.length,
+      notReady: notReady.map((m) => ({ id: m.id, failedChecks: m.readiness?.failedChecks ?? [] })),
+    },
     modes,
     capabilities: { use: Boolean(writeEnabled) },
   };
@@ -655,7 +669,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "阶段级动态覆盖：`facet sprint stage-override --id <sprintId> --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear]`、本地 /sprint 看板包详情表单，或本地 POST /api/tide/sprint/stage-override（capabilities.stageOverride，同源）；覆盖写入 packet.stageOverrides/stageOverrideLog，影响下一次阶段提示词、阶段责任与进度投影，但不删除/绕过门禁；integrated/landed 冻结。",
       "每个 packet 可带 abilityBinding（bindings.abilities 解析出的 packs/skills 及计划期 available/missing 检查）和 memoryBinding；能力快照另注入执行环境 FACET_SPRINT_ABILITY_PACKS/FACET_SPRINT_ABILITY_SKILLS/FACET_SPRINT_ABILITY_NOTE。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
-      "选择开发模式：GET /api/tide/modes 返回 8 个内置/自定义模式目录（阶段链、门禁、角色、文档、能力装配与缺失提示、当前 active）；GET /api/tide/modes/recommend?goal=...&strategy=balanced 返回排序建议与原因（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，noHistory=1 关闭）；本地 POST /api/tide/modes/use（capabilities.modeUse，同源）body {id:\"ddd\"|\"auto\"|\"none\"} 校验后写入 ~/.facet/dispatch/dev-mode，下一次规划生效；/sprint 看板提供「开发模式选择」面板（目标推荐 + 目录卡片 + 切换按钮）。CLI 等价：facet mode list/show/validate/recommend/use；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
+      "选择开发模式：GET /api/tide/modes 返回 8 个内置/自定义模式目录（阶段链、门禁、角色、文档、能力装配与缺失提示、当前 active、readiness 就绪度与 explain 阶段契约）；GET /api/tide/modes/recommend?goal=...&strategy=balanced 返回排序建议与原因（默认附带历史完成率/重试率/耗时/门禁失败、自动评审通过/驳回/异常与 A2A 投递健康证据，noHistory=1 关闭）；本地 POST /api/tide/modes/use（capabilities.modeUse，同源）body {id:\"ddd\"|\"auto\"|\"none\"} 校验后写入 ~/.facet/dispatch/dev-mode，下一次规划生效；/sprint 看板提供「开发模式选择」面板（目标推荐 + 目录卡片 + 切换按钮）。CLI 等价：facet mode list/show/explain/compare/validate/recommend/use；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint [--activate] --repo .`、`status --sprint-dir <dir>`、`stop [<id>] [--auto-apply]`、`apply [<id>]`、`report [<id>] [--out file]`；HTTP/看板同样可操作：GET /api/tide/modes/experiments 读实验、POST /api/tide/modes/experiments/start 发起、/stop 停止（autoApply 可选）、/apply 按裁决显式切 active（无 decision fail-closed 409），仅本地同源写面；`--activate` 或 `facet mode use auto` 让 supervisor 传 `--mode auto`，运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。verdict 在样本达标后给出 prefer/fallback/inconclusive 与 decision（默认只建议，apply 或 stop --auto-apply 才切 active 模式）；/sprint 看板与 GET /api/tide/sprint 顶层 modeExperiments 展示实验、样本、护栏、verdict 与最近分配记录。",
       "模式市场分发：`facet mode market publish <id> --out-dir <dir> [--key private.pem --key-id id]`、`list --registry <url|file>`、`install <id> --registry ... [--public-key pem --key-id id --require-signature]`、`check/update`；安装校验 sha256、Ed25519 签名、semver、模式继承与对象模板依赖，更新保留备份回滚。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
@@ -669,6 +683,8 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
         ? `node facet/cli/facet.js sprint show --id ${selectedId}`
         : "node facet/cli/facet.js sprint show --id <sprintId>",
       modes: "node facet/cli/facet.js mode list --repo .",
+      modeExplain: "node facet/cli/facet.js mode explain <id> --strict --repo .",
+      modeCompare: "node facet/cli/facet.js mode compare --strict --repo .",
       modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
       modeStats: "node facet/cli/facet.js mode stats",
       modeExperiment: "node facet/cli/facet.js mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --activate --repo .",

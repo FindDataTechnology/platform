@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
+import { compareDevModeExplanations, explainDevMode } from "../../lib/development-mode-explain.js";
 import { buildPackInventory, resolveAbilityBinding } from "../../lib/development-bindings.js";
 import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
 import {
@@ -26,11 +27,13 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
   "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
+  "facet mode explain <id> [--strict] [--repo .] [--dir modes dir]",
+  "facet mode compare [id ...] [--ids a,b] [--strict] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--strict-abilities] [--repo .] [--dir modes dir]",
   "facet mode recommend [--goal \"...\"] [--strategy balanced|reliability|speed] [--repo .] [--dir modes dir] [--sprint-dir dir] [--no-history]",
   "facet mode export <id> [--out file] [--repo .] [--dir modes dir]",
@@ -282,7 +285,7 @@ export async function modeMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, usage: USAGE }));
       return 0;
     }
-    const maxPositional = (cmd === "experiment" || cmd === "market") ? 3 : (["use", "init", "export", "import"].includes(cmd) ? 2 : 1);
+    const maxPositional = cmd === "compare" ? 64 : (cmd === "experiment" || cmd === "market") ? 3 : (["use", "init", "export", "import", "explain"].includes(cmd) ? 2 : 1);
     if (positional.length > maxPositional) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
     const repoRoot = path.resolve(flags.repo ?? process.cwd());
     const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -339,6 +342,36 @@ export async function modeMain(argv = [], deps = {}) {
       const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
       log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, summary: summarizeDevMode(snapshot), mode: snapshot }));
       return 0;
+    }
+
+    if (cmd === "explain") {
+      const rawId = String(positional[1] ?? flags.id ?? "").trim();
+      if (!rawId) throw Object.assign(new Error("usage: facet mode explain <id> [--strict] [--repo .] [--dir modes dir]"), { code: "USAGE" });
+      const snapshot = loadDevModeSnapshot(rawId, { repoRoot, dir });
+      const inventory = buildPackInventory(repoRoot);
+      const bindings = snapshot.method?.bindings ?? null;
+      const abilityBinding = bindings?.abilities ? resolveAbilityBinding(bindings, { inventory }) : null;
+      const explained = explainDevMode(snapshot, { abilityBinding });
+      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, ...explained }));
+      return flags.strict && !explained.readiness.ok ? 1 : 0;
+    }
+
+    if (cmd === "compare") {
+      let ids = positional.slice(1).map((id) => String(id).trim()).filter(Boolean);
+      if (flags.ids) ids = String(flags.ids).split(",").map((id) => id.trim()).filter(Boolean);
+      if (!ids.length) {
+        ids = listDevModes({ repoRoot, dir }).modes.filter((mode) => mode.ok !== false).map((mode) => mode.id);
+      }
+      const inventory = buildPackInventory(repoRoot);
+      const explanations = ids.map((id) => {
+        const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
+        const bindings = snapshot.method?.bindings ?? null;
+        const abilityBinding = bindings?.abilities ? resolveAbilityBinding(bindings, { inventory }) : null;
+        return explainDevMode(snapshot, { abilityBinding });
+      });
+      const comparison = compareDevModeExplanations(explanations);
+      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, ...comparison }));
+      return flags.strict && !comparison.allReady ? 1 : 0;
     }
 
     if (cmd === "validate") {

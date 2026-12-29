@@ -348,6 +348,12 @@
   .mode-chain { display: flex; flex-wrap: wrap; gap: 4px; }
   .mode-chain span { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: #f1f5f9; color: #475569; }
   .mode-meta { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+  .mode-ready { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #d1fae5; color: #047857; font-size: 10.5px; font-weight: 700; }
+  .mode-needs { display: inline-block; padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #b45309; font-size: 10.5px; font-weight: 700; }
+  .mode-contract { border-top: 1px dashed var(--border); padding-top: 6px; }
+  .mode-contract summary { cursor: pointer; font-size: 11.5px; font-weight: 600; color: #4f46e5; }
+  .mode-contract-body { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+  .mode-contract-row { font-size: 11px; line-height: 1.45; color: #475569; padding-left: 7px; border-left: 2px solid #e0e7ff; }
   .mode-rec-result { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
   .mode-rec-result[hidden] { display: none; }
   .mode-rec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px dashed #bfdbfe; font-size: 12px; }
@@ -895,12 +901,25 @@
           const roles = (m.method && Array.isArray(m.method.roles)) ? m.method.roles.length : 0;
           const ab = m.abilityBinding || {};
           const miss = (ab.missingPacks || []).length + (ab.missingSkills || []).length;
+          const readiness = m.readiness || (m.explain && m.explain.readiness) || null;
+          const failedChecks = (readiness && Array.isArray(readiness.failedChecks)) ? readiness.failedChecks : [];
+          const readyTag = readiness ? (readiness.ok ? '<span class="mode-ready">就绪</span>' : '<span class="mode-needs" title="' + esc(failedChecks.join("、")) + '">待完善 ' + failedChecks.length + '</span>') : '';
+          const judgeGates = gates.filter((g) => g && g.type === "judge").length;
+          const autoJudge = gates.filter((g) => g && g.type === "judge" && g.judge && g.judge.auto === true && g.required).length;
+          const contractStages = (m.explain && Array.isArray(m.explain.stages)) ? m.explain.stages : [];
+          const contractHtml = contractStages.length ? '<details class="mode-contract"><summary>阶段契约 · 素材/文档/门禁</summary><div class="mode-contract-body">' + contractStages.map((st, idx) => {
+            const mats = Array.isArray(st.materials) && st.materials.length ? st.materials.map((x) => esc(x.title || x.id)).join("、") : '<span style="color:#b91c1c">无阶段素材</span>';
+            const ds = Array.isArray(st.documents) && st.documents.length ? st.documents.map((d) => esc(d.id) + (d.required ? "*" : "")).join("、") : "—";
+            const gs = Array.isArray(st.gates) && st.gates.length ? st.gates.map((g) => esc(g.id) + (g.judge && g.judge.auto ? "(自动评审)" : "")).join("、") : "—";
+            return '<div class="mode-contract-row"><strong>' + (idx + 1) + '. ' + esc(st.title || st.id) + '</strong><div>素材：' + mats + '</div><div>文档：' + ds + ' · 门禁：' + gs + '</div></div>';
+          }).join("") + '</div></details>' : "";
           const isActive = active === m.id;
           return '<div class="mode-card' + (isActive ? " active" : "") + '">'
             + '<div class="mode-card-head"><div><div class="mode-card-name">' + esc(m.name || m.id) + (isActive ? ' <span class="tag" style="background:#d1fae5;color:#047857">当前</span>' : '') + '</div><div class="mode-card-id">' + esc(m.id) + ' · v' + esc(m.version || "?") + '</div></div><button type="button" data-mode-use="' + esc(m.id) + '"' + (!usable || isActive ? ' disabled' : '') + '>' + (isActive ? '已激活' : '切换') + '</button></div>'
             + '<div class="mode-chain">' + chain + '</div>'
             + '<div class="mode-meta">' + esc(m.description || "") + '</div>'
-            + '<div class="mode-meta">阶段 ' + stages.length + ' · 门禁 ' + gates.length + ' · 文档 ' + docs.length + '（必选 ' + reqDocs + '）· 角色 ' + roles + (miss ? ' · <span style="color:#b91c1c">能力缺失 ' + miss + '</span>' : '') + '</div>'
+            + '<div class="mode-meta">阶段 ' + stages.length + ' · 门禁 ' + gates.length + (judgeGates ? '（自动评审 ' + autoJudge + '/' + judgeGates + '）' : '') + ' · 文档 ' + docs.length + '（必选 ' + reqDocs + '）· 角色 ' + roles + (miss ? ' · <span style="color:#b91c1c">能力缺失 ' + miss + '</span>' : '') + (readyTag ? ' · ' + readyTag : '') + '</div>'
+            + contractHtml
             + '</div>';
         }).join("");
       }
@@ -917,7 +936,7 @@
     }
     if (noticeEl) {
       if (state.modeNotice) noticeEl.textContent = state.modeNotice;
-      else if (cat) noticeEl.textContent = "仓库：" + (cat.repoRoot || "—") + " · 模式目录 " + (cat.count || 0) + " 个 · 切换只影响下一次规划；已开始 sprint 的 modeSnapshot 固定。";
+      else if (cat) noticeEl.textContent = "仓库：" + (cat.repoRoot || "—") + " · 模式目录 " + (cat.count || 0) + " 个" + (cat.readiness ? (cat.readiness.ok ? "（全部就绪）" : "（待完善 " + cat.readiness.notReady.length + " 个）") : "") + " · 切换只影响下一次规划；已开始 sprint 的 modeSnapshot 固定。";
       else noticeEl.textContent = "";
     }
   }

@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.52.0"
+  version: "1.53.0"
 ---
 # 快捷开发模式（tide-sprint）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
@@ -17,7 +17,7 @@ metadata:
 `--mode` 缺省用 active（未配置默认 `fast-sprint`）；`--repo` 缺省当前目录；`--id`/`--packet`/`--stage` 缺省先跑 `facet sprint status` 再定；多活跃批次/同名模式/候选不唯一属于歧义（多个候选）时列候选请用户选，不要猜。
 ## 一条命令
 ```bash
-facet mode list|show --id fast-sprint|validate [--strict-abilities] --repo .   # 目录/详情/校验（schema、材料、模板 pin、method、能力装配）
+facet mode list|show --id fast-sprint|explain <id> --strict|compare [--strict]|validate [--strict-abilities] --repo .   # 目录/详情/阶段契约与就绪检查/对照/校验
 facet mode recommend --goal "做领域建模和限界上下文" --strategy reliability --repo .   # AI/客户排序建议（附历史效果/阶段证据，--no-history 关闭）
 facet mode use <id|auto|none> --repo .              # 旧单 Sprint 泵 active 回退模式，下一拍生效（auto=按实验/推荐）
 facet workstream create --id tdd-alpha --mode tdd --repo . --blueprint alpha --max-slots 2   # 固定 mode 快照；TDD 每 Run 1 项、最多 2 个 Run（无 Sprint）
@@ -25,7 +25,7 @@ facet workstream create --id sprint-beta --mode fast-sprint --repo . --blueprint
 facet workstream pause|resume|remove --id tdd-alpha   # 生命周期；supervisor 自动 tick 并补足 per-item Run
 curl -s http://127.0.0.1:3155/api/tide/workstreams   # workstreams + globalSlots(active/18) + landLocks
 curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/create -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","mode":"tdd","blueprint":"alpha","maxSlots":2}'   # 本地同源写面
-curl -s 'http://127.0.0.1:3155/api/tide/modes?repo=.' # 模式目录/active/能力缺失；推荐见 /api/tide/modes/recommend?goal=..&strategy=balanced&repo=.
+curl -s 'http://127.0.0.1:3155/api/tide/modes?repo=.' # 模式目录/active/能力缺失/readiness 就绪度+explain 阶段契约；推荐见 /api/tide/modes/recommend?goal=..&strategy=balanced&repo=.
 curl -s -X POST http://127.0.0.1:3155/api/tide/modes/use -H 'Content-Type: application/json' -d '{"id":"ddd","repo":"."}'
 facet mode experiment start exp-bdd-tdd --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --activate --repo .   # status|stop [--auto-apply]|apply|report [--out file]
 facet mode market publish <id> --out-dir dist/modes --key private.pem --key-id acme --repo .   # list|install|check|update --registry <url|file> [--public-key ... --require-signature]
@@ -39,11 +39,11 @@ facet sprint judge --id <sprintId> --packet pkt-001 --gate <gateId> --harness do
 facet sprint stage-override --id <sprintId> --packet pkt-001 --stage discover --method "TDD 验证驱动发现" --role worker --practices "先写契约;再补实现" --note "..."   # 阶段级覆盖（--clear）
 facet sprint owner --id <sprintId> --packet pkt-001 --action claim|assign|takeover|release --by alice [--to bob] [--note ...]
 facet sprint reopen --id <sprintId> --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force]   # 阶段回退重做
-facet mode stats --sprint-dir <dir> && facet sprint status --id <sprintId>   # 模式历史效果与当前批次状态
+facet mode stats --sprint-dir <dir> && facet sprint status --id <sprintId>   # 模式历史效果（含自动评审通过/驳回/异常统计）与当前批次状态
 ```
 仓库有 `modes/fast-sprint/mode.json` 时 `facet sprint plan/loop` 默认加载 fast-sprint；`--mode <id>` 指定其他模式，`--mode none` 回退旧行为，`--mode auto`（= `recommend`）优先实验分流再推荐；`--experiments-file` 可指定实验状态文件。常驻泵由 `scripts/tide-sprint-supervisor.mjs` 拉起 `loop`；源码树内可用 `node facet/cli/facet.js ...` 等价调用。
 ## 看进度与运行态
-- 看板 `http://127.0.0.1:3155/sprint`：顶部「并行工作流（Workstreams）」面板（槽位 `active/18`、工作流卡片、活跃 Run 的每包阶段 `当前/总阶段` 与阻塞门禁、最近结束 Run 的阶段完成进度与状态、点「查看」跳转 Run 详情、本地创建/暂停/恢复/删除）；「开发模式选择」面板（active、8 模式卡片、阶段链/门禁/文档/角色/能力缺失、按目标推荐与本地切换）；「模式对照实验」面板（实验目标/样本/分配/verdict/变体指标/最近分配、停止并保存/按裁决应用/应用/导出报告 JSON/新建表单，托管只读禁用写按钮）；「模式效果对比」面板（历史完成率/关注率/重试率/均耗/文档问题/高频失败门禁/A2A/阶段明细）；详情抽屉含每包阶段与门禁进度、文档产出（file/object 实例校验）、能力装配、记忆绑定、阶段覆盖表单与审计、A2A 路由结果。
+- 看板 `http://127.0.0.1:3155/sprint`：顶部「并行工作流（Workstreams）」面板（槽位 `active/18`、工作流卡片、活跃 Run 的每包阶段 `当前/总阶段` 与阻塞门禁、最近结束 Run 的阶段完成进度与状态、点「查看」跳转 Run 详情、本地创建/暂停/恢复/删除）；「开发模式选择」面板（active、8 模式卡片、就绪徽标、阶段契约折叠（每阶段素材/文档/门禁）、阶段链/门禁/文档/角色/能力缺失、按目标推荐与本地切换）；「模式对照实验」面板（实验目标/样本/分配/verdict/变体指标/最近分配、停止并保存/按裁决应用/应用/导出报告 JSON/新建表单，托管只读禁用写按钮）；「模式效果对比」面板（历史完成率/关注率/重试率/均耗/文档问题/高频失败门禁/A2A/阶段明细）；详情抽屉含每包阶段与门禁进度、文档产出（file/object 实例校验）、能力装配、记忆绑定、阶段覆盖表单与审计、A2A 路由结果。
 - 只读 API：`GET /api/tide/sprint`（`?id`/`?status`/`?view=summary`；顶层含 `workstreams`、`globalSlots`、`modeExperiments`、`modeStats`、`selected.modePlugin`、`capabilities.approve|ownership|stageOverride|modeUse|modeExperiment`、`abilityBinding`、`stageOverrides`、`ownership`/`ownershipLog`、`gateResults`/`documentResults`、`memoryBinding`、`a2aNotification`）；`GET /api/tide/workstreams`（`tide-workstreams-view/1`，含 `workstreams[]`、`globalSlots`、`landLocks`、`capabilities.write`）；`GET /api/tide/modes`、`GET /api/tide/modes/recommend`、`GET /api/tide/modes/stats`（`tide-mode-stats/1`）、`GET /api/tide/modes/experiments`、`GET /api/tide/modes/experiments/report?id=&download=1`；本地同源写面 `POST /api/tide/workstreams/create|action`、`POST /api/tide/modes/use`、`POST /api/tide/modes/experiments/start|stop|apply`、`POST /api/tide/sprint/approve|ownership|stage-override|notify`（托管模式只读且 `capabilities=false`）；无 decision 应用实验返回 409 `MODE_EXPERIMENT_NO_DECISION`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`/`record.cleanup`/`cleanup`，有 Workstream 时含 `workstreamMode`/`workstreams`/`runners`）与 `sprint-runner.json`（另有 `workstream-runners.json`、`<dispatch>/logs/<runId>.log`）；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `<dispatch>/dev-mode` > `fast-sprint`。
 ## Handle states
