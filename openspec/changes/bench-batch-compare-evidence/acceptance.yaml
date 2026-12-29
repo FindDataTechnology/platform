@@ -1,0 +1,14 @@
+# bench 批次对照 us-bench-batch-compare 两场景证据声明（story-evidence-binding 格式）。
+# 判据直接调用真实实现（lib/bench-batch-compare.js 的 compareBatches），
+# 夹具取知验台内核 criteria_results 落盘形状，不读静态文案、不伪造回执。
+scenarios:
+  - story: us-bench-batch-compare
+    scenario: acc-bench-cmp-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario acc-bench-cmp-1
+    expect: "pass"
+  - story: us-bench-batch-compare
+    scenario: acc-bench-cmp-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario acc-bench-cmp-2
+    expect: "pass"

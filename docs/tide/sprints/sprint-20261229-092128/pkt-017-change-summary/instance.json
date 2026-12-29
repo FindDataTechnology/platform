@@ -1,0 +1,160 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-zhiyu-message-dedup（多渠道消息去重——同一句话只出现一次）补齐 story-evidence 载体：新增 change serious-social-message-dedup-evidence（acceptance.yaml 以 command-succeeds 绑定 acc-zhiyu-dedup-1 到 scripts/test-serious-social-stories.mjs 探针 + 规格增量），在 product-blueprints/serious-social.yaml 为该故事登记 links.changes（version 10→11，status 保持 draft）；核验既有跨渠道去重实现与探针（真跑 scripts/test-zhiyu-message-dedup.mjs 4/4 通过），探针与声明校验全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-social-message-dedup-evidence/{proposal.md,acceptance.yaml,tasks.md,.openspec.yaml}",
+        "description": "新增 story-evidence change：proposal 以 lane: fix + stories: [us-zhiyu-message-dedup] 与 ## Stories 段完成 change 侧登记；acceptance.yaml 以 command-succeeds 绑定 acc-zhiyu-dedup-1 到可复跑探针 scripts/test-serious-social-stories.mjs --story us-zhiyu-message-dedup --scenario acc-zhiyu-dedup-1（expect: pass）；tasks.md 记录载体任务与真实验证输出。"
+      },
+      {
+        "area": "openspec/changes/serious-social-message-dedup-evidence/specs/serious-social-message-dedup-evidence/spec.md",
+        "description": "新增规格增量，锁住三条要求：同一条源消息经 IM 桥与嵌入窗两路到达时会话流只保留一行并标注真实来源渠道（先到通道落行，后到通道 duplicate 返回原行 seq，不新起席位、不重复调度）；不同源消息不按内容误合并、同源消息重发仍折叠；IM 桥透传真实 platform 与平台消息 id，场景判据以真实实现的可复跑探针为证据且与蓝图双侧登记。"
+      },
+      {
+        "area": "product-blueprints/serious-social.yaml",
+        "description": "为 us-zhiyu-message-dedup 登记 links.changes: [serious-social-message-dedup-evidence]，蓝图 version 10→11、updated 2026-12-29，追加 history v11 说明本次只补证据载体；故事正文、acceptance 文本与 status: draft 均未改动（不手改 verified）。"
+      },
+      {
+        "area": "scripts/test-serious-social-stories.mjs、scripts/test-zhiyu-message-dedup.mjs（核验，无改动）",
+        "description": "确认既有 us-zhiyu-message-dedup.acc-zhiyu-dedup-1 探针锚定 gateway/zhiyu/store.js（source_message_id 唯一索引 + messageAppend 去重 + messageBySourceMessageId）、gateway/zhiyu/im-bridge.js（sourceMessageIdFromBody / imSourceChannel / sourceMeta）、gateway/zhiyu/index.js（嵌入窗 sourceMessageIdFromBody + source: sourceMeta(channel, sourceMessageId)）并真跑 scripts/test-zhiyu-message-dedup.mjs；该测试走真实 registerZhiyuRoutes + createZhiyuImBridge 的 loopback HTTP 路径，覆盖 IM 桥先到/嵌入窗先到的跨渠道去重与真实渠道标签（im:<platform> / embed）、不同源消息不按内容误合并、cell 桥透传 platform/sourceMessageId；已有实现与测试均来自 sprint-20261227-222603 pkt-034（commit 8173d8633b），本次不重实现。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-social-stories.mjs --story us-zhiyu-message-dedup --scenario acc-zhiyu-dedup-1",
+        "result": "pass us-zhiyu-message-dedup.acc-zhiyu-dedup-1: 真跑：IM 桥 + 嵌入窗同源消息 → 会话流一行 + meta.source.channel 真实渠道（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-message-dedup.mjs",
+        "result": "tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0（acc-zhiyu-dedup-1 IM 桥先到 + 反向嵌入窗先到；不同源消息不按内容误合并；cell 桥透传 platform/sourceMessageId）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-social-message-dedup-evidence",
+        "result": "serious-social-message-dedup-evidence: 1 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml",
+        "result": "product-blueprints/serious-social.yaml: OK — 7 story(ies), version 11；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-social-message-dedup-evidence --strict",
+        "result": "Change 'serious-social-message-dedup-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { loadBlueprintStories, loadInFlightPlans, claimedStoriesFromPlans, runStoryGapScan } from \"./scripts/lib/story-gap-scan.mjs\"；核对 us-zhiyu-message-dedup.links 与认领该故事的 plan'",
+        "result": "story links: {\"changes\":[\"serious-social-message-dedup-evidence\"]}；claimed.has(us-zhiyu-message-dedup)=true；plan={\"changeId\":\"serious-social-message-dedup-evidence\",\"files\":[],\"stories\":[\"us-zhiyu-message-dedup\"]}；gap contains dedup=false",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "整仓仍 11 处违反（全部为基线既有的其他 change/story 关系问题），输出中不含 serious-social-message-dedup-evidence / us-zhiyu-message-dedup 任何条目；本 change 双侧登记与声明校验通过",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-017-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "story-evidence change serious-social-message-dedup-evidence 停留在 openspec/changes/ 活跃区，归档/合并 specs 由 Tide land 流程处理；归档前 spec delta 尚未合并进 openspec/specs/。",
+      "蓝图 us-zhiyu-message-dedup 的 status 仍是 draft（非 ready），verified 由 Tide gate/verdict 依据 acceptance.yaml 场景证据判定；本包未手改 status。",
+      "check-product-blueprint changes --strict 的 11 处违反为基线既有（其他 change/story 关系），与本次改动无关。",
+      "工作树初始未带 node_modules，首次运行探针报 ERR_MODULE_NOT_FOUND(express)；已建 gitignored 的 node_modules→本机共享 node_modules 软链后复跑通过（不在 git 改动中）。",
+      "工作树初始存在无关的运行态修改 .facet-acp-sessions.json，本包未触碰。"
+    ],
+    "followUps": [
+      "Tide 串行集成并归档 serious-social-message-dedup-evidence 时，把 specs/serious-social-message-dedup-evidence/spec.md 合并到 openspec/specs/serious-social-message-dedup-evidence/spec.md。",
+      "由 Tide gate/verdict 消费 acceptance.yaml 的 acc-zhiyu-dedup-1 场景证据判定 us-zhiyu-message-dedup 的状态；draft→ready 的 adoption 由人/蓝图流程决定。",
+      "同蓝图其他 draft 故事（语音/会议旁听接话等）如需收口另开工作包。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-social-message-dedup-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-social-message-dedup-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-social-message-dedup-evidence/specs/serious-social-message-dedup-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-social-message-dedup-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint-serious-social",
+      "path": "../../../../../product-blueprints/serious-social.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-social-stories.mjs"
+    },
+    {
+      "id": "message-dedup-test",
+      "path": "../../../../../scripts/test-zhiyu-message-dedup.mjs"
+    },
+    {
+      "id": "message-source",
+      "path": "../../../../../gateway/zhiyu/message-source.js"
+    },
+    {
+      "id": "zhiyu-store",
+      "path": "../../../../../gateway/zhiyu/store.js"
+    },
+    {
+      "id": "zhiyu-im-bridge",
+      "path": "../../../../../gateway/zhiyu/im-bridge.js"
+    },
+    {
+      "id": "zhiyu-routes",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    },
+    {
+      "id": "server-im-bridge",
+      "path": "../../../../../server/zhiyu-im-bridge.js"
+    },
+    {
+      "id": "web-source-label",
+      "path": "../../../../../web/src/lib/zhiyu-source.ts"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-017 收口 us-zhiyu-message-dedup：核验 acc-zhiyu-dedup-1 既有实现与探针通过，新增 story-evidence change serious-social-message-dedup-evidence 并在蓝图登记 links.changes（version 10→11，status 保持 draft）"
+    }
+  ]
+}

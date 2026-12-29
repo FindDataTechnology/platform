@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // bench 故事场景判据（openspec: bench-story-evidence / bench-batch-provenance-evidence /
-// bench-batch-quarantine-evidence / bench-rubric-config-evidence）。
+// bench-batch-quarantine-evidence / bench-batch-compare-evidence / bench-rubric-config-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 zhiyantai
 // + lib/bench-batch-provenance.js / lib/bench-batch-list.js / lib/bench-batch-compare.js
 // + lib/bench-batch-quarantine.js / lib/bench-quarantine-store.js
 // + lib/bench-verdict-export.js / lib/bench-verdict-export-store.js
 // + lib/bench-rubric-config.js / lib/bench-rubric-config-store.js / lib/bench-pipeline-client.js 的真实执行
 // （us-bench-batch-provenance 两场景、us-bench-batch-quarantine 两场景、
-// us-bench-verdict-export 两场景、us-bench-rubric-config 两场景）。
+// us-bench-batch-compare 两场景、us-bench-verdict-export 两场景、
+// us-bench-rubric-config 两场景）。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareBatches } from "../lib/bench-batch-compare.js";
+import { CROSS_VERSION_WARNING, compareBatches } from "../lib/bench-batch-compare.js";
 import { BATCH_FIELDS, listBatchGroups, normalizeBatchRow } from "../lib/bench-batch-list.js";
 import {
   PROVENANCE_CHANGED_WARNING,
@@ -276,7 +277,127 @@ function qbRows() {
   ];
 }
 
+// ── us-bench-batch-compare：两批评测结果可对照 ─────────────────────────────
+// 夹具形状取自知验台内核真实落盘：criterion_id = "<namespace>/<external_key>::<checker>"，
+// verdict = PASS/FAIL；两批同域（legal）不同时间点。
+const CMP_DIGEST_V1 = "a".repeat(64);
+const CMP_DIGEST_V2 = "b".repeat(64);
+const CMP_CROSS_LEFT = {
+  id: 41,
+  domain: "legal",
+  scored_at: "2026-12-20T10:00:00Z",
+  rubric_name: "data-checks:qa-pair",
+  ruler_kind: "checker-set",
+  ruler_key: "data-checks:qa-pair",
+  ruler_digest: CMP_DIGEST_V1,
+  criteria_results: [
+    { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+    { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "PASS" },
+    { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+    { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "FAIL" },
+  ],
+};
+const CMP_CROSS_RIGHT = {
+  ...CMP_CROSS_LEFT,
+  id: 42,
+  scored_at: "2026-12-22T10:00:00Z",
+  ruler_digest: CMP_DIGEST_V2,
+  criteria_results: [
+    { criterion_id: "legal/clause-a::body-nonempty", title: "body-nonempty", verdict: "PASS" },
+    { criterion_id: "legal/clause-a::party-present", title: "party-present", verdict: "FAIL" },
+    { criterion_id: "legal/clause-b::body-nonempty", title: "body-nonempty", verdict: "FAIL" },
+    { criterion_id: "legal/clause-b::party-present", title: "party-present", verdict: "FAIL" },
+  ],
+};
+// 两批同 rubric 同域：总分与得分分布完全相同（pass 5/8、mean 0.625、分桶一致），
+// 但 unit-a 跌、unit-b 涨——只有逐单元对照能看出结构差异。
+const CMP_SAME_LEFT = {
+  id: 51,
+  domain: "legal",
+  scored_at: "2026-12-20T10:00:00Z",
+  rubric_name: "data-checks:qa-pair",
+  ruler_kind: "checker-set",
+  ruler_key: "data-checks:qa-pair",
+  ruler_digest: CMP_DIGEST_V1,
+  criteria_results: [
+    { criterion_id: "legal/unit-a::c1", title: "c1", verdict: "PASS" },
+    { criterion_id: "legal/unit-a::c2", title: "c2", verdict: "PASS" },
+    { criterion_id: "legal/unit-b::c1", title: "c1", verdict: "PASS" },
+    { criterion_id: "legal/unit-b::c2", title: "c2", verdict: "FAIL" },
+    { criterion_id: "legal/unit-c::c1", title: "c1", verdict: "PASS" },
+    { criterion_id: "legal/unit-c::c2", title: "c2", verdict: "PASS" },
+    { criterion_id: "legal/unit-d::c1", title: "c1", verdict: "FAIL" },
+    { criterion_id: "legal/unit-d::c2", title: "c2", verdict: "FAIL" },
+  ],
+};
+const CMP_SAME_RIGHT = {
+  ...CMP_SAME_LEFT,
+  id: 52,
+  scored_at: "2026-12-23T10:00:00Z",
+  criteria_results: [
+    { criterion_id: "legal/unit-a::c1", title: "c1", verdict: "PASS" },
+    { criterion_id: "legal/unit-a::c2", title: "c2", verdict: "FAIL" },
+    { criterion_id: "legal/unit-b::c1", title: "c1", verdict: "PASS" },
+    { criterion_id: "legal/unit-b::c2", title: "c2", verdict: "PASS" },
+    { criterion_id: "legal/unit-c::c1", title: "c1", verdict: "PASS" },
+    { criterion_id: "legal/unit-c::c2", title: "c2", verdict: "PASS" },
+    { criterion_id: "legal/unit-d::c1", title: "c1", verdict: "FAIL" },
+    { criterion_id: "legal/unit-d::c2", title: "c2", verdict: "FAIL" },
+  ],
+};
+
 const CHECKS = {
+  "us-bench-batch-compare.acc-bench-cmp-1": () => {
+    const out = compareBatches(CMP_CROSS_LEFT, CMP_CROSS_RIGHT);
+    expectEq(out.domain, { left: "legal", right: "legal", same: true }, "同域对照");
+    expectEq(out.rubric_versions.same, false, "rubric 版本应判不同");
+    expectEq(out.rubric_versions.left.digest, CMP_DIGEST_V1, "左批 ruler_digest");
+    expectEq(out.rubric_versions.right.digest, CMP_DIGEST_V2, "右批 ruler_digest");
+    expectEq(out.rubric_versions.left.label, "data-checks:qa-pair", "左批 rubric 标签");
+    expectEq(out.comparable, false, "跨版本 comparable 应为 false");
+    expectEq(out.warning, CROSS_VERSION_WARNING, "跨版本提示语");
+    expectEq(out.warning, "跨版本，分数不可直接比", "跨版本固定提示语");
+    expectEq(out.unit_changes, null, "跨版本不出逐单元涨跌");
+    expectEq(out.score_distribution.left.n_units, 2, "左批单元数");
+    expectEq(out.score_distribution.right.n_units, 2, "右批单元数");
+    expectEq(out.score_distribution.buckets.length, 6, "得分分布分桶数");
+    expectEq(out.score_distribution.left.mean_ratio, 0.75, "左批均分率");
+    expectEq(out.score_distribution.right.mean_ratio, 0.25, "右批均分率");
+    expectEq(out.score_distribution.left.verdict_counts, { pass: 3, fail: 1, invalid: 0, other: 0 }, "左批判定计数");
+    expectEq(out.score_distribution.right.verdict_counts, { pass: 1, fail: 3, invalid: 0, other: 0 }, "右批判定计数");
+    const full = out.score_distribution.buckets.find((b) => b.label === "1");
+    const zero = out.score_distribution.buckets.find((b) => b.label === "0");
+    expectEq({ left: full.left, right: full.right, delta: full.delta }, { left: 1, right: 0, delta: -1 }, "满桶对照");
+    expectEq({ left: zero.left, right: zero.right, delta: zero.delta }, { left: 0, right: 1, delta: 1 }, "零桶对照");
+    return "同域跨版本两批返回 rubric 版本与 6 桶得分分布对照，并标注「跨版本，分数不可直接比」且不给逐单元涨跌";
+  },
+  "us-bench-batch-compare.acc-bench-cmp-2": () => {
+    const out = compareBatches(CMP_SAME_LEFT, CMP_SAME_RIGHT);
+    expectEq(out.domain, { left: "legal", right: "legal", same: true }, "同域对照");
+    expectEq(out.rubric_versions.same, true, "rubric 版本应判相同");
+    expectEq(out.comparable, true, "同版本 comparable 应为 true");
+    expectEq(out.warning, null, "同版本不应有警告");
+    expectEq(out.score_distribution.left.mean_ratio, 0.625, "左批均分率");
+    expectEq(out.score_distribution.right.mean_ratio, 0.625, "右批均分率");
+    expectEq(out.score_distribution.delta.mean_ratio, 0, "单一总分差为 0（总分相同）");
+    expectEq(out.score_distribution.left.verdict_counts.pass, 5, "左批 pass 数");
+    expectEq(out.score_distribution.right.verdict_counts.pass, 5, "右批 pass 数");
+    if (!Array.isArray(out.unit_changes) || out.unit_changes.length !== 4) {
+      fail(`逐单元对照应列出 4 个单元，实际 ${JSON.stringify(out.unit_changes)}`);
+    }
+    const byUnit = new Map(out.unit_changes.map((c) => [c.unit, c]));
+    const pick = (unit) => {
+      const row = byUnit.get(unit);
+      if (!row) fail(`逐单元对照缺单元 ${unit}`);
+      return { delta_score: row.delta_score, delta_ratio: row.delta_ratio, direction: row.direction };
+    };
+    expectEq(pick("legal/unit-a"), { delta_score: -1, delta_ratio: -0.5, direction: "down" }, "unit-a 变化");
+    expectEq(pick("legal/unit-b"), { delta_score: 1, delta_ratio: 0.5, direction: "up" }, "unit-b 变化");
+    expectEq(pick("legal/unit-c"), { delta_score: 0, delta_ratio: 0, direction: "same" }, "unit-c 变化");
+    expectEq(pick("legal/unit-d"), { delta_score: 0, delta_ratio: 0, direction: "same" }, "unit-d 变化");
+    expectEq(out.unit_change_summary, { up: 1, down: 1, same: 2, added: 0, removed: 0, total: 4 }, "变化方向汇总");
+    return "同版本两批总分与分布相同（mean 0.625、pass 5/8）仍逐单元列出 unit-a 跌 -0.5 / unit-b 涨 +0.5 / 2 单元持平";
+  },
   "us-bench-mcp-batch.acc-bench-mcp-1": () => {
     if (!lb) fail("market-catalog 缺 zhiyantai 条目（批量读的通道不在了）");
     if (!/知验台|zhiyantai/.test(demoSource)) fail(`demo 出处不指向知验台 MCP：${demoSource}`);

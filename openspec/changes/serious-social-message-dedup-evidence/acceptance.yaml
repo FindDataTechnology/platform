@@ -1,0 +1,9 @@
+# 故事场景证据声明：us-zhiyu-message-dedup 单场景（真实调用智语房间跨渠道去重实现）。
+# 判据直接跑 scripts/test-zhiyu-message-dedup.mjs（registerZhiyuRoutes + 嵌入窗 widget 路由 +
+# IM 桥入站路由的真实 loopback HTTP 路径），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-zhiyu-message-dedup
+    scenario: acc-zhiyu-dedup-1
+    kind: command-succeeds
+    target: node scripts/test-serious-social-stories.mjs --story us-zhiyu-message-dedup --scenario acc-zhiyu-dedup-1
+    expect: "pass"

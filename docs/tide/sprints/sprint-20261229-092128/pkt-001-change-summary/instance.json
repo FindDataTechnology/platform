@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在当前 main 基线 5c215bb79e 上重新落地 us-rbac-lex-enforce 的可复跑验收证据：新增 scripts/rbac-lex-acceptance.mjs（真起 fd-lex-api 8145 + 独立 Facet 3179 + rbac-proxy 3214，在 tide 库隔离 schema lex_acceptance 落团队授权与 172 条核心角色策略并走 shadow → enforce）与 test/rbac-lex-enforce.test.mjs 契约测试，更新 docs/rbac-service-onboarding.md §6.15 复跑实测口径；真实复跑 LEX_ENFORCE_ACCEPTANCE 14/14 passed、契约测试 3/3 pass、onboarding check 68/68 routes errors=0 warnings=0，并按 doc-change-summary@1.0.0 补全本变更摘要对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "scripts/rbac-lex-acceptance.mjs（新增）",
+        "description": "新增 lex 管理面套餐写接口 enforce 真实验收脚本：默认端口 upstream=8145 / facet=3179 / proxy=3214；策略落共享 tide 库内隔离 schema lex_acceptance（开跑前 CREATE，结束 DROP，不污染共享策略），先落团队授权 lex-acceptance 使岗位声明满足「岗位 ⊆ 团队」约束；调用 scripts/rbac-onboarding.mjs plan --service lex 取得 viewer 39 / operator 65 / admin 68 共 172 条核心策略模板并逐条 POST /api/rbac/policies（先 shadow 档，重启代理后切 enforce）；验证 shadow operator PUT 建 pilot 套餐 / viewer GET allow / viewer PUT 转发上游 200 但 verdict=deny 改名 Shadow Blocked / operator PUT 改名 Shadow Operator；enforce 下 viewer GET 200 allow、viewer PUT 403 RBAC_DENIED 且 upstream 套餐名仍 Shadow Operator、operator PUT 200 改名 Enforce OK 并读回、无 RBAC 凭证 401、仅带 RBAC 凭证缺 X-Admin-Token 放行到上游仍 401（RBAC 与 lex 管理鉴权正交）、撤销 lex-viewer-get-api-admin-plans 即拒 403 与恢复即放行 200。缺失真实 fd-lex 上游或工作树 node_modules 时输出 BLOCKED(needs-environment) 并退出 2，不伪造通过。"
+      },
+      {
+        "area": "test/rbac-lex-enforce.test.mjs（新增）",
+        "description": "新增 3 条契约测试：① 锁定 rbac/services/lex.json 处于 enforce（68 动作、7 角色、identity.require/audience=lex、guard.unmatched=deny、viewer 可读 plans 但无套餐写权限、operator 可读写、admin=*、PUT /api/admin/plans/{code} 为 update）；② 断言 rbac-onboarding plan 输出 68 动作与 viewer 39 / operator 65 / admin 68 共 172 条核心策略模板全部可直接通过 validatePolicy，且保留 customer 37 / esign_operator 50 / account_manager 45 / billing_operator 46 业务角色模板；③ 锁定验收脚本 A1 端口、14 项检查项文案与关键证据锚点（fd_lex_api.main:app、INTERNAL_API_TOKEN、x-admin-token、--mode shadow、teamId、CREATE SCHEMA、Shadow Operator、Enforce OK、admin credentials required、lex-viewer-get-api-admin-plans、RBAC_IDENTITY_(REQUIRED|INVALID)）。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.15 lex）",
+        "description": "在 lex 管理面套餐写接口章节追加 2026-12-29 复跑记录：验收脚本真实输出 LEX_ENFORCE_ACCEPTANCE 14/14 passed、隔离 schema 与团队授权配置、契约测试 3/3 与 onboarding check 命令口径。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps 与指向真实文件的 refs；status 由 draft 置为 review、version 置 1.0.0 并追加 changelog；保留 id、template、objectType、kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-lex-enforce.test.mjs",
+        "result": "exit 0：tests 3 / pass 3 / fail 0 / skipped 0（清单 enforce 与套餐读写角色隔离、172 条核心策略模板可落库、验收脚本端口/检查项/证据锚点）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-lex-acceptance.mjs",
+        "result": "exit 0：LEX_ENFORCE_ACCEPTANCE 14/14 passed——shadow operator PUT 建 pilot 200 allow、viewer GET 200 allow、viewer PUT 上游 200 改名 Shadow Blocked verdict=deny、operator PUT 200 改名 Shadow Operator；enforce 172/172 策略落库、viewer GET 200 allow（name=Shadow Operator）、viewer PUT 403 RBAC_DENIED、套餐名仍 Shadow Operator、operator PUT 200 改名 Enforce OK 且上游读回确认、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺 X-Admin-Token 上游仍 401 admin credentials required（verdict=allow/mode=enforce，两层鉴权正交）、撤销 viewer 读策略即拒 403、恢复即放行 200；结束隔离 schema lex_acceptance 已 drop、8145/3179/3214 无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service lex --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=68 errors=0 warnings=0；✓ lex [external/enforce] actions=68 roles=7 scan=68/68 routes",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service lex（无 repos-root 的默认 CI 布局）",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=1 actions=68 errors=0 warnings=1（warn 为扫描仓库不存在 scan=off，属环境提示不阻断）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-001-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实复跑依赖本机 fd-lex 仓（/Users/chengsishi/finddata/fd-lex/server/.venv/bin/uvicorn + fd_lex_api/main.py）、PostgreSQL 127.0.0.1:5432 的 fd 角色与工作树可解析的 node_modules；CI/缺依赖环境运行 scripts/rbac-lex-acceptance.mjs 会输出 BLOCKED(needs-environment) 并退出 2（契约测试仍可独立通过）。",
+      "本工作树初始无 node_modules，测试与真实验收通过临时软链 /Users/chengsishi/finddata/paas/node_modules 运行（.gitignore 已忽略 node_modules）；集成工作树复跑验收脚本时需保证依赖可解析。",
+      "本次基于当前 main 重新落地旧候选（未落地的 7cda5fc7c0）的 3 个文件并适配 main 新增的岗位 ⊆ 团队约束与隔离 schema 约定；未触碰导致上次 land 冲突的 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js，避免与最新 main 冲突。",
+      "工作树初始即存在 .facet-acp-sessions.json 的既有修改与 docs/tide/sprints/sprint-20261229-092128/ 未跟踪对象骨架（Tide 运行时文件），非本包改动；未改 product-blueprints/agent-rbac.yaml、openspec 历史归档或台账，故事 status 仍由 Tide gate/verdict 结算。"
+    ],
+    "followUps": [
+      "Tide 串行集成后，在集成分支复跑 node --test test/rbac-lex-enforce.test.mjs、node scripts/rbac-lex-acceptance.mjs 与 node scripts/rbac-onboarding.mjs check --service lex --repos-root $HOME/finddata 复核口径未漂移。",
+      "若后续 rbac/services/lex.json 动作/角色或 fd-lex 管理面套餐路由变更，需同步更新 LEX_CORE_POLICY_COUNT、角色分布断言与验收脚本检查项。",
+      "由 Tide gate/verdict 依据本包 acceptance.yaml/对象实例与真实验收输出，结算 us-rbac-lex-enforce 是否晋级；不要手改蓝图 status。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "lex-acceptance-script",
+      "path": "../../../../../scripts/rbac-lex-acceptance.mjs"
+    },
+    {
+      "id": "lex-enforce-test",
+      "path": "../../../../../test/rbac-lex-enforce.test.mjs"
+    },
+    {
+      "id": "lex-service-manifest",
+      "path": "../../../../../rbac/services/lex.json"
+    },
+    {
+      "id": "onboarding-command",
+      "path": "../../../../../scripts/rbac-onboarding.mjs"
+    },
+    {
+      "id": "rbac-decision-lib",
+      "path": "../../../../../lib/rbac-decision.js"
+    },
+    {
+      "id": "rbac-proxy-script",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 在当前 main 基线重新落地 us-rbac-lex-enforce：新增 scripts/rbac-lex-acceptance.mjs（隔离 schema lex_acceptance + 团队授权 + 172 条核心策略 shadow → enforce 真实验收）与 test/rbac-lex-enforce.test.mjs（3 条契约测试），更新 docs/rbac-service-onboarding.md §6.15 复跑口径，补全本变更摘要对象实例并记录真实命令输出（LEX_ENFORCE_ACCEPTANCE 14/14 passed、契约测试 3/3、onboarding check 68/68 routes errors=0 warnings=0）"
+    }
+  ]
+}
