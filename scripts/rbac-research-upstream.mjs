@@ -55,6 +55,10 @@ function ensureSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS ix_observations_source ON observations (source);
     CREATE INDEX IF NOT EXISTS ix_observations_indicator ON observations (indicator);
+    -- 系列聚合（GROUP BY source, function_name, indicator + MIN/MAX(date)）走覆盖索引：
+    -- DAAS 副本 observations 当前约 9 万行，无此索引时 /api/research/series 单次 5s+，
+    -- 本地栈探针（1.5s 中止）会在高负载下把请求排队拖垮上游。索引只建在隔离副本上。
+    CREATE INDEX IF NOT EXISTS ix_observations_series ON observations (source, function_name, indicator, date);
     CREATE TABLE IF NOT EXISTS alert_rules (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL UNIQUE,
