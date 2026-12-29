@@ -1,0 +1,38 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: legal-text-caliber-retrieval-evidence
+    files:
+      - scripts/test-legal-text-stories.mjs
+      - openspec/changes/legal-text-caliber-retrieval-evidence/.openspec.yaml
+      - openspec/changes/legal-text-caliber-retrieval-evidence/acceptance.yaml
+      - openspec/changes/legal-text-caliber-retrieval-evidence/proposal.md
+      - openspec/changes/legal-text-caliber-retrieval-evidence/specs/legal-text-caliber-retrieval-evidence/spec.md
+      - openspec/changes/legal-text-caliber-retrieval-evidence/tasks.yaml
+      - openspec/changes/legal-text-caliber-retrieval-evidence/tasks.md
+      - product-blueprints/legal-text.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs legal-text-caliber-retrieval-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: legal-text-caliber-retrieval-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs legal-text-caliber-retrieval-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1 && node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A2 && node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/legal-text.yaml
+    cls: codeable

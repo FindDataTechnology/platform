@@ -617,8 +617,12 @@ jobs:
           export PATH="$HOME/.maestro/bin:$PATH"
           # Intel simulators launch the XCUITest driver slowly; the default
           # startup wait timed out at 2m49s before the first flow (run
-          # 52013868252). Give each Maestro session up to 10 minutes.
-          export MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
+          # 52013868252), took ~3m42s in run 52412703550, and still had not
+          # started after 10 minutes in run 52428183169 (job 162181333366,
+          # simulator boot + install themselves took ~11m). Give each Maestro
+          # session up to 20 minutes so a loaded Intel runner can warm the
+          # driver and begin the flows.
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=1200000
           cd app
           # Capture UI/log evidence on failure; without it the macOS runner
           # tears down Maestro's debug dir and pairing failures are blind.

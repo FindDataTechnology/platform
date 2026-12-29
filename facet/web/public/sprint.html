@@ -439,8 +439,11 @@
         <label style="font-size:11px;color:#64748b">蓝图（可选）<br><input id="wsBlueprintInput" type="text" placeholder="all" style="width:120px" /></label>
         <label style="font-size:11px;color:#64748b">领域（可选）<br><input id="wsDomainInput" type="text" placeholder="all" style="width:110px" /></label>
         <label style="font-size:11px;color:#64748b">最大并发/项数<br><input id="wsMaxSlotsInput" type="number" min="1" max="18" value="4" style="width:80px" /></label>
+        <label style="font-size:11px;color:#64748b">优先级<br><input id="wsPriorityInput" type="number" min="-100" max="100" value="0" style="width:70px" /></label>
+        <label style="font-size:11px;color:#64748b">标签（逗号分隔）<br><input id="wsTagsInput" type="text" placeholder="team-a,urgent" style="width:130px" /></label>
         <button id="wsCreateBtn" type="submit">创建工作流</button>
       </form>
+      <div id="workstreamDetail" style="margin-top:10px"></div>
       <div id="workstreamNotice" class="muted" style="font-size:11.5px;margin-top:8px"></div>
     </div>
   </section>
@@ -626,6 +629,8 @@
     experimentSig: "",
     modeCompareSig: "",
     workstreamsPayload: null,
+    workstreamDetail: null,
+    workstreamDetailError: null,
     workstreamError: null,
     workstreamNotice: "",
   };
@@ -775,6 +780,37 @@
     }
   }
 
+  function renderWorkstreamDetail() {
+    const el = $("workstreamDetail");
+    if (!el) return;
+    const d = state.workstreamDetail;
+    if (!d) { el.innerHTML = state.workstreamDetailError ? '<div class="muted" style="font-size:11.5px">时间线读取失败：' + esc(state.workstreamDetailError) + '</div>' : ""; return; }
+    const timeline = Array.isArray(d.timeline) ? d.timeline : [];
+    const packets = Array.isArray(d.packets) ? d.packets : [];
+    const fmtAt = (at) => { if (!at) return "—"; try { return new Date(Number(at)).toLocaleString(); } catch { return String(at); } };
+    const timelineHtml = timeline.length
+      ? '<div style="display:flex;flex-direction:column;gap:3px;margin-top:6px">' + timeline.slice(-40).map((ev) => {
+          const label = { run_created: "Run 创建", packet_retry: "重试", packet_recovered: "恢复", packet_canceled: "取消", stage_override: "阶段覆盖", packet_integrated: "已集成", packet_landed: "已落地", packet_error: "错误", run_canceled: "Run 取消", run_recovered: "Run 恢复" }[ev.type] || ev.type;
+          const extra = [ev.packetId, ev.by, ev.retryKind, ev.fromStatus && ev.toStatus ? (ev.fromStatus + "→" + ev.toStatus) : "", ev.newBranch, ev.error || ev.note].filter(Boolean).join(" · ");
+          return '<div style="font-size:11px"><span class="muted">' + esc(fmtAt(ev.at)) + '</span> <span class="tag">' + esc(label) + '</span> ' + esc(extra) + '</div>';
+        }).join("") + '</div>'
+      : '<div class="muted" style="font-size:11.5px;margin-top:4px">暂无时间线事件</div>';
+    const packetsHtml = packets.length
+      ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + packets.map((pkt) => {
+          const gates = Array.isArray(pkt.gateResults) ? pkt.gateResults.filter((g) => g && g.status && g.status !== "passed").length : 0;
+          const docs = Array.isArray(pkt.documentResults) ? pkt.documentResults.length : 0;
+          const stage = pkt.totalStages ? (pkt.currentStage === "done" ? "完成" : (pkt.currentStage || "—") + " " + Math.min(pkt.stageIndex + 1, pkt.totalStages) + "/" + pkt.totalStages) : "";
+          return '<span class="tag" title="' + esc(pkt.lastError || "") + '">' + esc(pkt.id) + ' · ' + esc(pkt.status || "—") + (stage ? ' · ' + esc(stage) : '') + (pkt.retryCount || pkt.recoveryCount ? ' · 重试 ' + esc(String(pkt.retryCount)) + '/恢复 ' + esc(String(pkt.recoveryCount)) : '') + (gates ? ' · 阻塞门禁 ' + gates : '') + (docs ? ' · 文档 ' + docs : '') + '</span>';
+        }).join("") + '</div>'
+      : '';
+    el.innerHTML = '<div style="border:1px solid #c7d2fe;border-radius:10px;padding:10px 12px;background:#f8fafc">'
+      + '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><strong>运行详情</strong> <code>' + esc(d.runId) + '</code> <span class="tag">' + esc(d.workstreamName || d.workstreamId) + '</span> <span class="tag">' + esc(d.mode || "") + '</span> <span class="tag">' + esc(d.summary?.status || "") + '</span></div><div><button type="button" data-ws-detail-close>关闭</button></div></div>'
+      + '<div class="muted" style="font-size:11px;margin-top:4px">tokens ' + esc(String(d.summary?.usage?.totalTokens ?? 0)) + ' · 回合 ' + esc(String(d.summary?.usage?.turns ?? 0)) + ' · 用时 ' + esc(String(Math.round((Number(d.summary?.usage?.durationMs) || 0) / 1000))) + 's' + (d.summary?.usage?.costUsd !== null && d.summary?.usage?.costUsd !== undefined ? ' · $' + esc(String(d.summary.usage.costUsd)) : '') + (Array.isArray(d.summary?.blockedGates) && d.summary.blockedGates.length ? ' · 阻塞门禁 ' + esc(d.summary.blockedGates.join(",")) : '') + '</div>'
+      + packetsHtml + timelineHtml
+      + '<div class="muted" style="font-size:11px;margin-top:6px">日志：' + esc(d.logPath || "—") + (d.logExists ? '（存在）' : '（尚未生成）') + '</div>'
+      + '</div>';
+  }
+
   function renderWorkstreams() {
     const badge = $("workstreamSlotBadge");
     const list = $("workstreamList");
@@ -785,6 +821,7 @@
     if (!p) {
       badge.innerHTML = state.workstreamError ? '<span class="tag" style="background:#fee2e2;color:#b91c1c">工作流读取失败</span>' : '<span class="muted" style="font-size:12px">加载中…</span>';
       list.innerHTML = '<div class="muted" style="font-size:12px">' + (state.workstreamError ? esc(state.workstreamError) : '正在加载工作流…') + '</div>';
+      renderWorkstreamDetail();
       return;
     }
     const slots = p.globalSlots || {};
@@ -810,7 +847,7 @@
                     return '<span class="tag">' + esc(p.id) + ' · ' + esc(stage) + ' · ' + esc(p.status || "—") + '</span>' + blocked;
                   }).join('') + '</div>'
                 : '';
-              return '<div style="font-size:11.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 个工作项 · ' + esc(JSON.stringify(r.byStatus || {})) + '</span><button type="button" data-ws-run="' + esc(r.runId) + '" title="在下方查看该 Run 的包、阶段进度与门禁">查看</button></div>' + progressHtml;
+              return '<div style="font-size:11.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 个工作项 · ' + esc(JSON.stringify(r.byStatus || {})) + '</span><button type="button" data-ws-run="' + esc(r.runId) + '" title="在下方查看该 Run 的包、阶段进度与门禁">查看</button><button type="button" data-ws-detail="' + esc(r.runId) + '" data-ws-id="' + esc(ws.id) + '">时间线</button></div>' + progressHtml;
             }).join('')
           : '<div class="muted" style="font-size:11.5px;margin-top:4px">暂无活跃 Run</div>';
         const recentRuns = Array.isArray(ws.recentRuns) ? ws.recentRuns : [];
@@ -822,25 +859,57 @@
                 const recoverable = Number(r.recoverableCount) || 0;
                 const recoverBtn = recoverable > 0 ? '<button type="button" data-ws-recover="' + esc(r.runId) + '" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + ' title="把失败/受阻/待关注包重新排队，supervisor 会再次拉起该 Run">重试 ' + recoverable + ' 项</button>' : '';
                 const recoveryNote = Number(r.recoveryCount) > 0 ? ' · 已恢复 ' + esc(r.recoveryCount) + ' 次' : '';
-                return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(statusLabel(r.status)) + '</span><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 项' + stages + recoveryNote + '</span><button type="button" data-ws-run="' + esc(r.runId) + '">查看</button>' + recoverBtn + '</div>';
+                const runUsage = r.usage || {};
+                const usageNote = (Number(runUsage.totalTokens) > 0 ? ' · tokens ' + esc(String(runUsage.totalTokens)) : '') + (runUsage.costUsd !== null && runUsage.costUsd !== undefined ? ' · $' + esc(String(runUsage.costUsd)) : '') + (Array.isArray(r.blockedGates) && r.blockedGates.length ? ' · 阻塞门禁 ' + esc(r.blockedGates.join(",")) : '');
+                const statuses = Object.keys(r.byStatus || {});
+                const cancelable = r.status !== "canceled" && statuses.some((st) => ["queued", "interrupted", "failed", "verify_failed", "merge_conflict", "blocked", "needs_attention", "awaiting_integration"].includes(st));
+                const cancelBtn = cancelable ? '<button type="button" data-ws-cancel="' + esc(r.runId) + '" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + ' title="取消剩余未完成工作项（运行中的包需等待停止）">取消</button>' : '';
+                return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(statusLabel(r.status)) + '</span><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 项' + stages + recoveryNote + usageNote + '</span><button type="button" data-ws-run="' + esc(r.runId) + '">查看</button><button type="button" data-ws-detail="' + esc(r.runId) + '" data-ws-id="' + esc(ws.id) + '">时间线</button>' + recoverBtn + cancelBtn + '</div>';
               }).join('') + '</div>'
           : '';
+        const health = ws.health || {};
+        const healthState = health.state || "idle";
+        const healthStyle = healthState === "attention" ? "background:#fef3c7;color:#92400e" : (healthState === "paused" ? "background:#fee2e2;color:#b91c1c" : (healthState === "running" ? "background:#dbeafe;color:#1d4ed8" : (healthState === "archived" ? "background:#e5e7eb;color:#374151" : "background:#ecfdf5;color:#047857")));
+        const tagsHtml = (Array.isArray(ws.tags) ? ws.tags : []).map((tag) => '<span class="tag">#' + esc(tag) + '</span>').join(" ");
+        const policy = ws.recoveryPolicy || {};
+        const metrics = ws.metrics || {};
+        const archived = ws.status === "archived";
+        const detailBtn = ''
+          + '<button type="button" data-ws-action="' + (ws.status === "paused" ? "resume" : "pause") + '" data-ws-id="' + esc(ws.id) + '"' + (writable && !archived ? "" : " disabled") + '>' + (ws.status === "paused" ? "恢复" : "暂停") + '</button>'
+          + '<button type="button" data-ws-action="auto-recover" data-ws-id="' + esc(ws.id) + '"' + (writable && ws.status === "active" ? "" : " disabled") + ' title="按恢复策略重新排队，并检查连续失败熔断">自动恢复</button>'
+          + '<button type="button" data-ws-action="clone" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>克隆</button>'
+          + '<button type="button" data-ws-action="archive" data-ws-id="' + esc(ws.id) + '"' + (writable && !archived ? "" : " disabled") + '>归档</button>'
+          + '<button type="button" data-ws-action="remove" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>删除</button>';
+        const editForm = !writable || archived ? '' : '<details style="margin-top:8px"><summary style="font-size:11.5px;cursor:pointer">编辑工作流</summary>'
+          + '<form data-ws-edit-form data-ws-id="' + esc(ws.id) + '" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:6px">'
+          + '<label style="font-size:11px;color:#64748b">名称<br><input name="name" type="text" value="' + esc(ws.name || ws.id) + '" style="width:160px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">优先级<br><input name="priority" type="number" min="-100" max="100" value="' + esc(String(ws.priority ?? 0)) + '" style="width:70px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">并发上限<br><input name="maxSlots" type="number" min="1" max="18" value="' + esc(String(ws.maxSlots ?? 1)) + '" style="width:70px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">每 Run 项数<br><input name="maxItems" type="number" min="1" max="200" value="' + esc(String(ws.maxItems ?? 1)) + '" style="width:70px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">标签<br><input name="tags" type="text" value="' + esc((ws.tags || []).join(",")) + '" style="width:120px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">自动恢复<br><select name="autoEnabled"><option value="true"' + (policy.enabled !== false ? ' selected' : '') + '>开</option><option value="false"' + (policy.enabled === false ? ' selected' : '') + '>关</option></select></label>'
+          + '<label style="font-size:11px;color:#64748b">最多尝试<br><input name="maxAttempts" type="number" min="0" max="10" value="' + esc(String(policy.maxAttempts ?? 2)) + '" style="width:60px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">退避(秒)<br><input name="backoffSec" type="number" min="0" value="' + esc(String(Math.round((policy.backoffMs ?? 30000) / 1000))) + '" style="width:70px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">熔断(连续失败)<br><input name="breaker" type="number" min="0" max="50" value="' + esc(String(policy.maxConsecutiveFailures ?? 5)) + '" style="width:80px" /></label>'
+          + '<button type="submit">保存</button></form></details>';
         return '<article style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff">'
           + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">'
           + '<div><strong>' + esc(ws.name || ws.id) + '</strong> <code style="font-size:11px">' + esc(ws.id) + '</code> '
           + '<span class="tag" style="background:#eef2ff;color:#3730a3">' + esc(ws.mode) + '</span> '
           + '<span class="tag" style="background:#ecfdf5;color:#047857">' + esc(ws.label || ws.strategy) + '</span> '
           + '<span class="tag">' + esc(ws.strategy) + '</span> '
-          + '<span class="tag">' + esc(ws.status) + '</span>'
-          + '</div><div style="display:flex;gap:6px">'
-          + '<button type="button" data-ws-action="' + (ws.status === "paused" ? "resume" : "pause") + '" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>' + (ws.status === "paused" ? "恢复" : "暂停") + '</button>'
-          + '<button type="button" data-ws-action="remove" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>删除</button>'
-          + '</div></div>'
-          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 历史 Run ' + esc(ws.runCount ?? 0) + ' · 活跃 ' + esc(ws.activeRunCount ?? runs.length) + ' · 已结束 ' + esc(ws.finishedRunCount ?? 0) + '</div>'
-          + runsHtml + recentHtml + '</article>';
+          + '<span class="tag">' + esc(ws.status) + '</span> '
+          + '<span class="tag" style="' + healthStyle + '" title="' + esc(health.reason || "") + '">' + esc(healthState) + (health.reason && healthState !== "idle" ? ' · ' + esc(health.reason) : '') + '</span> '
+          + (Number(ws.priority ?? 0) !== 0 ? '<span class="tag" style="background:#fae8ff;color:#86198f">P' + esc(String(ws.priority)) + '</span> ' : '')
+          + tagsHtml
+          + '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + detailBtn + '</div></div>'
+          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 历史 Run ' + esc(ws.runCount ?? 0) + ' · 活跃 ' + esc(ws.activeRunCount ?? runs.length) + ' · 已结束 ' + esc(ws.finishedRunCount ?? 0) + (ws.pausedReason && ws.status === "paused" ? ' · 暂停原因：' + esc(ws.pausedReason) : '') + '</div>'
+          + '<div class="muted" style="font-size:11px;margin-top:3px">恢复策略：' + (policy.enabled === false ? '关闭' : '开启') + ' · 最多 ' + esc(String(policy.maxAttempts ?? 2)) + ' 次 · 退避 ' + esc(String(Math.round((policy.backoffMs ?? 30000) / 1000))) + 's · 熔断 ' + esc(String(policy.maxConsecutiveFailures ?? 5)) + ' 次连续失败 · 自动恢复 ' + esc(String(metrics.autoRecoveryCount ?? 0)) + ' 次 · 恢复动作 ' + esc(String(metrics.recoveredActions ?? 0)) + ' · 成功率 ' + (metrics.successRate === null || metrics.successRate === undefined ? '—' : esc(String(Math.round(Number(metrics.successRate) * 100)) + '%')) + ' · 连续失败 ' + esc(String(health.consecutiveFailedRuns ?? 0)) + ' · tokens ' + esc(String(metrics.usage?.totalTokens ?? 0)) + (metrics.usage?.costUsd !== null && metrics.usage?.costUsd !== undefined ? ' · $' + esc(String(metrics.usage.costUsd)) : '') + (metrics.blockedGates && Object.keys(metrics.blockedGates).length ? ' · 阻塞门禁 ' + esc(Object.entries(metrics.blockedGates).map(([k, v]) => k + '×' + v).join(", ")) : '') + '</div>'
+          + runsHtml + recentHtml + editForm + '</article>';
       }).join("");
     }
     if (notice) notice.textContent = state.workstreamNotice || (writable ? "本地可写：创建后会由 supervisor 自动 tick 并拉起 Run；未启动 supervisor 时可手动 `facet workstream tick --id <id>`。" : "只读视图：仅本地同源模式可创建/暂停/删除工作流。");
+    renderWorkstreamDetail();
   }
 
   async function submitWorkstreamAction(body) {
@@ -2299,7 +2368,10 @@
         state.workstreamNotice = "创建工作流中…";
         renderWorkstreams();
         try {
-          await submitWorkstreamAction({ id, mode, maxSlots, ...(blueprint ? { blueprint } : {}), ...(domain ? { domain } : {}) });
+          const priorityEl = $("wsPriorityInput");
+          const tagsEl = $("wsTagsInput");
+          const tags = tagsEl && tagsEl.value.trim() ? tagsEl.value.split(",").map((t) => t.trim()).filter(Boolean) : undefined;
+          await submitWorkstreamAction({ id, mode, maxSlots, ...(blueprint ? { blueprint } : {}), ...(domain ? { domain } : {}), ...(priorityEl && priorityEl.value !== "" ? { priority: Number(priorityEl.value) } : {}), ...(tags && tags.length ? { tags } : {}) });
           state.workstreamNotice = "已创建 " + id + "（mode=" + mode + "），等待 supervisor tick 拉起 Run";
           await loadWorkstreams();
         } catch (err) {
@@ -2310,7 +2382,90 @@
     }
     const wsList = $("workstreamList");
     if (wsList) {
+      wsList.addEventListener("submit", async (e) => {
+        const editForm = e.target.closest("form[data-ws-edit-form]");
+        if (!editForm) return;
+        e.preventDefault();
+        const wsId = editForm.dataset.wsId;
+        const fd = new FormData(editForm);
+        editForm.querySelectorAll("button, input, select").forEach((el) => { el.disabled = true; });
+        state.workstreamNotice = "正在保存工作流 " + wsId + "…";
+        renderWorkstreams();
+        try {
+          await submitWorkstreamAction({
+            id: wsId,
+            action: "edit",
+            name: String(fd.get("name") || "").trim(),
+            priority: Number(fd.get("priority") || 0),
+            maxSlots: Number(fd.get("maxSlots") || 1),
+            maxItems: Number(fd.get("maxItems") || 1),
+            tags: String(fd.get("tags") || "").split(",").map((t) => t.trim()).filter(Boolean),
+            recoveryPolicy: {
+              enabled: String(fd.get("autoEnabled")) === "true",
+              maxAttempts: Number(fd.get("maxAttempts") || 0),
+              backoffMs: Math.max(0, Math.round(Number(fd.get("backoffSec") || 0) * 1000)),
+              maxConsecutiveFailures: Number(fd.get("breaker") || 0),
+            },
+          });
+          state.workstreamNotice = "已保存工作流 " + wsId;
+          await loadWorkstreams();
+        } catch (err) {
+          state.workstreamNotice = "保存失败：" + (err instanceof Error ? err.message : String(err));
+          renderWorkstreams();
+        }
+      });
       wsList.addEventListener("click", async (e) => {
+        const detailClose = e.target.closest("[data-ws-detail-close]");
+        if (detailClose) {
+          state.workstreamDetail = null;
+          state.workstreamDetailError = null;
+          renderWorkstreamDetail();
+          return;
+        }
+        const detailBtn = e.target.closest("[data-ws-detail]");
+        if (detailBtn) {
+          const runId = detailBtn.dataset.wsDetail;
+          if (!runId) return;
+          state.workstreamDetail = null;
+          state.workstreamDetailError = null;
+          state.workstreamNotice = "正在读取运行时间线 " + runId + "…";
+          renderWorkstreams();
+          try {
+            const res = await fetch("/api/tide/workstreams/run?id=" + encodeURIComponent(runId), { credentials: "same-origin", cache: "no-store" });
+            const out = await res.json().catch(() => null);
+            if (!res.ok || !out || !out.ok) throw new Error((out && (out.detail || out.error)) || ("HTTP " + res.status));
+            state.workstreamDetail = out;
+            state.workstreamDetailError = null;
+            state.workstreamNotice = "已加载运行时间线 " + runId;
+          } catch (err) {
+            state.workstreamDetail = null;
+            state.workstreamDetailError = err instanceof Error ? err.message : String(err);
+            state.workstreamNotice = "时间线读取失败：" + state.workstreamDetailError;
+          }
+          renderWorkstreams();
+          return;
+        }
+        const cancelBtn = e.target.closest("[data-ws-cancel]");
+        if (cancelBtn) {
+          const runId = cancelBtn.dataset.wsCancel;
+          const wsId = cancelBtn.dataset.wsId;
+          if (!runId || !wsId) return;
+          if (!window.confirm("确认取消 " + runId + " 中剩余未完成的工作项？")) return;
+          cancelBtn.disabled = true;
+          state.workstreamNotice = "正在取消 " + runId + "…";
+          renderWorkstreams();
+          try {
+            const out = await submitWorkstreamAction({ id: wsId, action: "cancel", run: runId, note: "dashboard cancel" });
+            const n = Array.isArray(out.canceled) ? out.canceled.length : 0;
+            state.workstreamNotice = out.reason === "canceled" ? ("已取消 " + n + " 个工作项（" + runId + "）") : ("未取消任何工作项（" + (out.reason || "none") + "）");
+            await loadWorkstreams();
+            await load();
+          } catch (err) {
+            state.workstreamNotice = "取消失败：" + (err instanceof Error ? err.message : String(err));
+            renderWorkstreams();
+          }
+          return;
+        }
         const runBtn = e.target.closest("[data-ws-run]");
         if (runBtn) {
           const runId = runBtn.dataset.wsRun;
@@ -2348,18 +2503,56 @@
         if (!btn) return;
         const id = btn.dataset.wsId;
         const action = btn.dataset.wsAction;
+        if (action === "clone") {
+          const newId = window.prompt("新工作流 id（小写字母/数字/连字符）", id + "-copy");
+          if (!newId) return;
+          const name = window.prompt("新工作流名称（可留空）", "") || undefined;
+          btn.disabled = true;
+          state.workstreamNotice = "正在克隆 " + id + " → " + newId + "…";
+          renderWorkstreams();
+          try {
+            await submitWorkstreamAction({ id, action: "clone", newId: newId.trim(), ...(name ? { name } : {}) });
+            state.workstreamNotice = "已克隆为 " + newId.trim() + "（沿用同一 mode 快照、策略与恢复策略）";
+            await loadWorkstreams();
+          } catch (err) {
+            state.workstreamNotice = "克隆失败：" + (err instanceof Error ? err.message : String(err));
+            renderWorkstreams();
+          }
+          return;
+        }
+        if (action === "archive" && !window.confirm("确认归档工作流 " + id + "？（归档后不再调度，可保留历史 Run）")) return;
         if (action === "remove" && !window.confirm("确认删除工作流 " + id + "？（不会删除已产生的 Run 记录）")) return;
         btn.disabled = true;
         state.workstreamNotice = "正在执行 " + action + "…";
         renderWorkstreams();
         try {
-          await submitWorkstreamAction({ id, action });
-          state.workstreamNotice = "已执行 " + action + "：" + id;
+          let force = false;
+          try {
+            await submitWorkstreamAction({ id, action });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (action === "remove" && /active run/i.test(msg) && window.confirm(msg + "\n仍要强制删除工作流及其认领记录吗？")) {
+              force = true;
+              await submitWorkstreamAction({ id, action, force: true });
+            } else {
+              throw err;
+            }
+          }
+          state.workstreamNotice = action === "auto-recover" ? "已执行一次自动恢复检查：" + id : "已执行 " + action + "：" + id;
           await loadWorkstreams();
         } catch (err) {
           state.workstreamNotice = "操作失败：" + (err instanceof Error ? err.message : String(err));
           renderWorkstreams();
         }
+      });
+    }
+    const wsDetail = $("workstreamDetail");
+    if (wsDetail) {
+      wsDetail.addEventListener("click", (e) => {
+        if (!e.target.closest("[data-ws-detail-close]")) return;
+        state.workstreamDetail = null;
+        state.workstreamDetailError = null;
+        renderWorkstreamDetail();
       });
     }
     $("drawerClose").addEventListener("click", closeDrawer);

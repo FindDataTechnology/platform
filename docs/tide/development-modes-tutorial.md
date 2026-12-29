@@ -78,7 +78,33 @@ node facet/cli/facet.js workstream retry --id tdd-alpha --note "修复环境后�
 node facet/cli/facet.js workstream remove --id tdd-alpha
 ```
 
-> Run 恢复：`workstream recover|retry`（HTTP `POST /api/tide/workstreams/action {"id","action":"recover","run?","packets?","note?"}`）只重新排队 `failed`/`verify_failed`/`merge_conflict`/`blocked`/`needs_attention`/`interrupted` 包，保留阶段进度、文档对象与门禁证据；存在 `running` 包时 fail-closed（`WORKSTREAM_RUN_ACTIVE`）。每次恢复写入 `packet.recoveryLog` 与 `record.recoveryLog`（操作者/说明/原状态/原错误），并把 Run 置回 `planned`，活跃 Workstream 的 supervisor 下一拍会按 `queued` 自动重新拉起该 Run；看板最近 Run 行显示可恢复包数并提供「重试 N 项」按钮。
+### 2.5.1 生命周期、归属与自动恢复
+
+```bash
+# 编辑可变配置（名称/并发/每 Run 项数/优先级/标签/恢复策略；mode/repo/strategy 不可变，改它请 clone）
+node facet/cli/facet.js workstream edit --id tdd-alpha --priority 5 --tags billing,core --max-slots 3 --auto-recover true --recover-attempts 3 --recover-backoff-ms 60000 --breaker-failures 4 --note "扩容"
+
+# 克隆（沿用 mode 快照/策略/归属）与归档、删除保护
+node facet/cli/facet.js workstream clone --id tdd-alpha --new-id tdd-alpha-2 --priority 2
+node facet/cli/facet.js workstream archive --id tdd-alpha --reason "迁移到新工作流"
+node facet/cli/facet.js workstream remove --id tdd-alpha --force   # 存在活跃 Run 时需 --force，且会清理该工作流 claims
+
+# 自动恢复策略与熔断（tick 时先跑；连续失败达到 breaker-failures 自动 pause 并写 circuit_breaker 日志）
+node facet/cli/facet.js workstream auto-recover --id tdd-alpha --dry-run
+node facet/cli/facet.js workstream tick --id tdd-alpha
+
+# 取消未落地的 Run（含 running 包时 fail-closed WORKSTREAM_RUN_ACTIVE）与查看 Run 时间线/详情
+node facet/cli/facet.js workstream cancel --id tdd-alpha --run <runId> --note "需求变化"
+node facet/cli/facet.js workstream run --id <runId> --workstream tdd-alpha
+```
+
+- Workstream 新字段：`priority`（-100..100，supervisor 按优先级降序→创建时间→id 调度）、`tags`（去重小写，最多 8 个，`list --tag` 过滤）、`recoveryPolicy`（`enabled/maxAttempts/backoffMs/statuses/maxConsecutiveFailures`）、`owner/team`（HTTP 创建自动取当前登录邮箱与首个用户组；非 owner/同组/管理员写操作返回 403 `WORKSTREAM_FORBIDDEN`；CLI `--owner/--team` 可指定）、`editLog/pauseLog`（各最多 20 条审计）。
+- 配额：`FACET_WORKSTREAM_QUOTA` 默认 50（全局）、`FACET_WORKSTREAM_USER_QUOTA` 默认 20（每 owner），超限返回 429 `WORKSTREAM_QUOTA_EXCEEDED` / `WORKSTREAM_USER_QUOTA_EXCEEDED`。
+- 自动恢复：`autoRecoverWorkstreamRuns` 只处理策略允许的状态且受尝试次数/退避约束，跳过 `failureRetryable=false`；连续失败达到阈值自动暂停（熔断），`autoRecover` 次数写 `metrics.autoRecoveryCount/lastAutoRecoveryAt`。
+- 观测：`summarizeWorkstreamRun`/`summarizeWorkstream` 聚合 `usage`（`turns/durationMs/inputTokens/outputTokens/totalTokens/costUsd/costReported/usageReported`，来自每个 packet 的 `packet.usage`，运行期每回合由 sprint runner 自动累计）、`blockedGates` 计数、健康状态 `health`（idle/running/attention/paused/archived）。
+- HTTP 面新增：`GET /api/tide/workstreams/run?id=<runId>[&workstream=<id>]`；`POST /api/tide/workstreams/action` 支持 `edit|update|clone|archive|cancel|auto-recover|detail` 及 `remove` 的 `force`；`create` 可传 `priority/tags/recoveryPolicy/owner/team`。
+
+> Run 恢复：`workstream recover|retry`（HTTP `POST /api/tide/workstreams/action {"id","action":"recover","run?","packets?","note?"}`）只重新排队 `failed`/`verify_failed`/`merge_conflict`/`blocked`/`needs_attention`/`interrupted` 包，保留阶段进度、文档对象与门禁证据；存在 `running` 包时 fail-closed（`WORKSTREAM_RUN_ACTIVE`）。重排规则与 runner 的 `--force` 对齐并返回 `recovered[].retryKind`：集成阶段 `verify_failed`/`merge_conflict`（非串行阶段未完成）走 `fresh-branch`，基于固定 `baseBranch` 生成新分支与 worktree `-rN`（多次重试保持 `-r1/-r2`，不嵌套 `-r1-r2`），清空旧 commit/session/结果标记与集成/落地字段并记录 `retryHistory`；串行阶段未完成的 `verify_failed` 走 `staged-incomplete`，保持原 worktree/session 原地续跑；其余走 `resume`。每次恢复写入 `packet.recoveryLog` 与 `record.recoveryLog`（操作者/说明/原状态/原错误/重排类型/新分支），并把 Run 置回 `planned`，活跃 Workstream 的 supervisor 下一拍会按 `queued` 自动重新拉起该 Run；看板最近 Run 行显示可恢复包数并提供「重试 N 项」按钮。
 
 > 阶段素材：8 个内置模式都带有执行手册素材；除 `fast-sprint` 的两份通用材料外，其余 7 个模式的手册按 `stages` 精确绑定阶段，阶段提示词只注入匹配的素材（如 TDD `red/green/refactor` 注入红绿重构手册、`verify/land` 注入验证交付手册；BDD `specify` 注入场景手册、其余阶段注入实现验证手册）。素材内容与 `sha256` 随模式快照冻结，可在看板模式卡片与 `/api/tide/modes` 查看。
 >
@@ -95,6 +121,9 @@ curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/action \
   -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","action":"pause"}'
 curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/action \
   -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","action":"recover","run":"<runId>","note":"修复后重试"}'
+curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/action \
+  -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","action":"auto-recover","dryRun":true}'
+curl -s "http://127.0.0.1:3155/api/tide/workstreams/run?id=<runId>&workstream=tdd-alpha"
 ```
 
 编排策略由 mode manifest 的 `orchestration` 声明，创建 Workstream 时固定进快照：
@@ -256,6 +285,23 @@ node facet/cli/facet.js object-template validate --all --deep --repo .
 
 不通过会进入 `verify_failed` 并阻断集成。
 
+### 6.1 模板升级与批量迁移
+
+模板演进通过 schema diff + 升级计划完成，已有对象实例无需手改：
+
+```bash
+# 单实例升级：不带 --out 为 dry-run 计划（输出 schemaDiff/filledFields/errors），带 --out 才写新实例
+node facet/cli/facet.js object-template upgrade <instanceDir> doc-change-summary@2 --repo .
+node facet/cli/facet.js object-template upgrade <instanceDir> doc-change-summary@2 --fill --out /tmp/upgraded --repo .
+
+# 批量迁移：扫描 repo 或指定目录中的 instance.json，默认 dry-run，--write 才原地原子升级
+node facet/cli/facet.js object-template migrate --repo . --to doc-change-summary@2 --from doc-change-summary@1 --fill
+node facet/cli/facet.js object-template migrate --repo . --to doc-change-summary@2 --write
+```
+
+- `diffBlockSchemas` 会列出新增/删除字段、必填变化与类型变化；`upgradeInstance` 支持 `fill` 补全新增必填字段（仍需人工补实质内容并以 review/approved 结束），升级同步更新模板 pin/digest、patch 版本与 changelog/migrations 记录。
+- 升级/迁移只改变实例引用的模板版本，不重写历史对象；建议先 dry-run 审阅计划，再 `--write` 批量迁移并在 `facet object-template validate --all --deep` 复核。
+
 ## 7. 新增一个公司自定义模式
 
 ```bash
@@ -283,6 +329,12 @@ node facet/cli/facet.js mode use acme-ability --repo .
 | 需要重做某阶段 | 先用 `stage-override` 调整方法；需要回退整段用 `facet sprint reopen` |
 | 想同时用 TDD 和 fast-sprint 迭代 | 不要切 active；分别创建 Workstream（如 `tdd-alpha` + `sprint-beta`），共享 18 槽并行 |
 | `WORKSTREAM_EXISTS` | 更换 `--id`，或确认后加 `--force` 覆盖；用 `facet workstream list` 查看现有工作流 |
+| `WORKSTREAM_QUOTA_EXCEEDED` / `WORKSTREAM_USER_QUOTA_EXCEEDED` | 清理/归档旧工作流，或调高 `FACET_WORKSTREAM_QUOTA` / `FACET_WORKSTREAM_USER_QUOTA` |
+| `WORKSTREAM_FORBIDDEN` | 当前登录用户不是该工作流 owner/所属 team 且非管理员；由 owner 操作或 `clone` 出新工作流 |
+| `WORKSTREAM_ACTIVE_RUNS` | Workstream 仍有活跃 Run；等结束或确认后 `remove --force` |
+| `WORKSTREAM_RUN_ACTIVE` / `WORKSTREAM_RUN_ACTIVE_CANCEL` | Run 内仍有 running 包，等待结束后再恢复/取消 |
+| 工作流连续失败被暂停 | 查看 `pauseLog` 的 `circuit_breaker` 记录与 `health.consecutiveFailedRuns`；修复原因后 `facet workstream resume` |
+| 模板升级后仍有必填缺失 | 用 `object-template upgrade ... --fill`，按 `plan.errors` 补全实例 blocks 并将 `status` 设为 `review/approved` |
 | 工作流没有自动启动 | 确认 supervisor 在 sprint 泵模式且存在 `<dispatch>/workstreams/*.json`；也可手动 `facet workstream tick --id <id>` |
 | Run 失败/受阻/待关注 | 看板最近 Run 点「重试 N 项」，或 `facet workstream recover --id <id> --dry-run` 后 `facet workstream retry --id <id> --note "<原因>"`；存在运行中包返回 `WORKSTREAM_RUN_ACTIVE`，另请检查 supervisor 是否在跑、工作流是否 paused |
 

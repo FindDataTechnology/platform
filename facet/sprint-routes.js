@@ -32,11 +32,18 @@ import {
   summarizeWorkstream,
   createWorkstream,
   readWorkstream,
+  editWorkstream,
+  cloneWorkstream,
+  archiveWorkstream,
   pauseWorkstream,
   resumeWorkstream,
   removeWorkstream,
   findRecoverableWorkstreamRun,
   recoverWorkstreamRun,
+  cancelWorkstreamRun,
+  autoRecoverWorkstreamRuns,
+  workstreamRunDetail,
+  canMutateWorkstream,
 } from "../lib/tide-workstreams.js";
 import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDispatchDir } from "../lib/tide-slot-pool.js";
 
@@ -774,15 +781,27 @@ export function buildWorkstreamsPayload({ env = process.env, repo = null, writeE
     schema: "tide-workstreams-view/1",
     generatedAt: Date.now(),
     readOnly: true,
-    capabilities: { write: Boolean(writeEnabled), create: Boolean(writeEnabled), lifecycle: Boolean(writeEnabled), recover: Boolean(writeEnabled) },
+    capabilities: {
+      write: Boolean(writeEnabled),
+      create: Boolean(writeEnabled),
+      lifecycle: Boolean(writeEnabled),
+      edit: Boolean(writeEnabled),
+      clone: Boolean(writeEnabled),
+      archive: Boolean(writeEnabled),
+      cancel: Boolean(writeEnabled),
+      recover: Boolean(writeEnabled),
+      detail: true,
+      autoRecover: Boolean(writeEnabled),
+    },
     count: workstreams.length,
     workstreams,
     globalSlots: globalSlotStatus({ dispatchDir }),
     landLocks: landLockStatus({ dispatchDir }),
     guide: {
-      cli: "facet workstream create|list|show|tick|pause|resume|remove|recover|retry",
+      cli: "facet workstream create|edit|clone|list|show|tick|pause|resume|archive|remove|cancel|run|auto-recover|recover|retry",
       create: writeEnabled ? "POST /api/tide/workstreams/create" : null,
       action: writeEnabled ? "POST /api/tide/workstreams/action" : null,
+      detail: "GET /api/tide/workstreams/run?id=<runId>",
       recover: writeEnabled ? "POST /api/tide/workstreams/action {action:\"recover\", id, run?, packets?, by?, note?}" : null,
       note: "一个 Workstream 固定一个 mode 快照与仓库范围；多个 Workstream 并行，共享全局 18 槽与串行落地锁。Sprint 仅是 batch 策略下 fast-sprint 的批次名称。",
     },
@@ -1010,6 +1029,34 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     }
   });
 
+  app.get("/api/tide/workstreams/run", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const runId = typeof req.query?.id === "string" ? req.query.id.trim() : "";
+      if (!runId) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "WORKSTREAM_RUN_REQUIRED", detail: "id (runId) is required" });
+        return;
+      }
+      const detail = workstreamRunDetail(runId, { env: process.env, dispatchDir: resolveSlotDispatchDir(process.env) });
+      const expectedWorkstream = typeof req.query?.workstream === "string" ? req.query.workstream.trim() : "";
+      if (expectedWorkstream && detail.workstreamId !== expectedWorkstream) {
+        res.status(409).json({ ok: false, error: "workstream_run_mismatch", code: "WORKSTREAM_RUN_MISMATCH", detail: `run ${runId} belongs to workstream ${detail.workstreamId}` });
+        return;
+      }
+      res.status(200).json(detail);
+    } catch (err) {
+      const code = err?.code ?? "WORKSTREAM_ERROR";
+      const status = ["WORKSTREAM_RUN_NOT_FOUND", "WORKSTREAM_RUN_UNBOUND"].includes(code) ? 404 : (code === "WORKSTREAM_RUN_REQUIRED" ? 400 : 500);
+      res.status(status).json({ ok: false, error: String(code).toLowerCase(), code, detail: String(err?.message ?? err).slice(0, 300) });
+    }
+  });
+
   if (writeEnabled) {
     app.post("/api/tide/workstreams/create", (req, res) => {
       res.setHeader("Cache-Control", "no-store");
@@ -1035,13 +1082,19 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           strategy: body.strategy,
           maxItems: body.maxItems !== undefined ? Number(body.maxItems) : undefined,
           maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
+          priority: body.priority !== undefined ? Number(body.priority) : undefined,
+          tags: body.tags,
+          recoveryPolicy: body.recoveryPolicy,
+          owner: typeof body.owner === "string" && body.owner.trim() ? body.owner.trim() : (user?.email ? String(user.email) : undefined),
+          team: typeof body.team === "string" && body.team.trim() ? body.team.trim() : (Array.isArray(user?.groups) && user.groups.length ? String(user.groups[0]) : undefined),
+          createdBy: user?.email ? String(user.email) : undefined,
           includeChanges: body.includeChanges === true,
           paused: body.paused === true,
         }, { env: process.env, dispatchDir: resolveSlotDispatchDir(process.env), overwrite: body.force === true });
         res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
       } catch (err) {
         const code = err?.code ?? "WORKSTREAM_ERROR";
-        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (code === "WORKSTREAM_ID_INVALID" || code === "WORKSTREAM_STRATEGY_INVALID" || code === "USAGE" || code === "DEV_MODE_INVALID" || code === "DEV_MODE_NOT_FOUND" ? 400 : 500));
+        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_QUOTA_EXCEEDED" || code === "WORKSTREAM_USER_QUOTA_EXCEEDED" ? 429 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (code === "WORKSTREAM_ID_INVALID" || code === "WORKSTREAM_STRATEGY_INVALID" || code === "USAGE" || code === "DEV_MODE_INVALID" || code === "DEV_MODE_NOT_FOUND" ? 400 : 500)));
         res.status(status).json({
           ok: false,
           error: String(code).toLowerCase(),
@@ -1066,8 +1119,8 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       const id = String(body.id ?? "").trim();
       const action = String(body.action ?? "").trim();
-      if (!id || !["pause", "resume", "remove", "recover"].includes(action)) {
-        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|remove|recover) are required" });
+      if (!id || !["pause", "resume", "remove", "recover", "archive", "cancel", "auto-recover", "edit", "update", "clone"].includes(action)) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|archive|remove|edit|clone|cancel|auto-recover|recover) are required" });
         return;
       }
       try {
@@ -1076,6 +1129,10 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           const existing = readWorkstream(id, { dispatchDir });
           if (!existing) {
             res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
+            return;
+          }
+          if (!canMutateWorkstream(existing, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
             return;
           }
           let runId = String(body.run ?? "").trim();
@@ -1099,8 +1156,14 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           res.status(200).json({ ...result, workstream: summarizeWorkstream(existing, { env: process.env }) });
           return;
         }
+        const by = typeof body.by === "string" && body.by.trim() ? body.by.trim() : (user?.email ? String(user.email) : "dashboard");
         if (action === "remove") {
-          const removed = removeWorkstream(id, { dispatchDir });
+          const removeExisting = readWorkstream(id, { dispatchDir });
+          if (removeExisting && !canMutateWorkstream(removeExisting, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+            return;
+          }
+          const removed = removeWorkstream(id, { dispatchDir, force: body.force === true, env: process.env });
           if (!removed) {
             res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
             return;
@@ -1108,18 +1171,90 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           res.status(200).json({ ok: true, id, removed: true });
           return;
         }
+        if (action === "clone") {
+          const cloneSource = readWorkstream(id, { dispatchDir });
+          if (cloneSource && !canMutateWorkstream(cloneSource, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+            return;
+          }
+          const newId = String(body.newId ?? "").trim();
+          const ws = cloneWorkstream(id, newId, {
+            name: body.name,
+            maxItems: body.maxItems !== undefined ? Number(body.maxItems) : undefined,
+            maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
+            priority: body.priority !== undefined ? Number(body.priority) : undefined,
+            tags: body.tags,
+            recoveryPolicy: body.recoveryPolicy,
+            blueprint: body.blueprint,
+            domain: body.domain,
+            paused: body.paused === true,
+          }, { dispatchDir });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
         const existing = readWorkstream(id, { dispatchDir });
         if (!existing) {
           res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
           return;
         }
-        const ws = action === "pause" ? pauseWorkstream(id, { dispatchDir }) : resumeWorkstream(id, { dispatchDir });
+        if (!canMutateWorkstream(existing, user)) {
+          res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+          return;
+        }
+        if (action === "edit" || action === "update") {
+          const patch = {};
+          for (const key of ["name", "mode", "repo", "strategy", "maxItems", "maxSlots", "priority", "tags", "recoveryPolicy", "scope", "blueprint", "domain", "includeChanges"]) {
+            if (body[key] !== undefined) patch[key] = key === "maxItems" || key === "maxSlots" || key === "priority" ? Number(body[key]) : body[key];
+          }
+          const ws = editWorkstream(id, patch, { dispatchDir, env: process.env, by, note: typeof body.note === "string" ? body.note : "" });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "archive") {
+          const ws = archiveWorkstream(id, { dispatchDir, by });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "pause") {
+          const ws = pauseWorkstream(id, { dispatchDir, reason: typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "paused", by });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "resume") {
+          const ws = resumeWorkstream(id, { dispatchDir, by });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "cancel") {
+          let runId = String(body.run ?? "").trim();
+          if (!runId) {
+            const latest = findRecoverableWorkstreamRun(id, { env: process.env });
+            if (!latest) {
+              res.status(404).json({ ok: false, error: "workstream_run_no_cancelable", code: "WORKSTREAM_RUN_NO_CANCELABLE", detail: `no cancelable run for workstream: ${id}` });
+              return;
+            }
+            runId = latest.runId;
+          }
+          const result = cancelWorkstreamRun(runId, { workstreamId: id, by, note: typeof body.note === "string" ? body.note : "", env: process.env, dispatchDir });
+          const latest = readWorkstream(id, { dispatchDir }) ?? existing;
+          res.status(200).json({ ...result, workstream: summarizeWorkstream(latest, { env: process.env }) });
+          return;
+        }
+        if (action === "auto-recover") {
+          const result = autoRecoverWorkstreamRuns(id, { env: process.env, dispatchDir, dryRun: body.dryRun === true });
+          const latest = readWorkstream(id, { dispatchDir }) ?? existing;
+          res.status(200).json({ ...result, workstream: summarizeWorkstream(latest, { env: process.env }) });
+          return;
+        }
+        const ws = resumeWorkstream(id, { dispatchDir, by });
         res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
       } catch (err) {
         const code = err?.code ?? "WORKSTREAM_ERROR";
-        const status = ["WORKSTREAM_NOT_FOUND", "WORKSTREAM_RUN_NOT_FOUND", "WORKSTREAM_RUN_NO_RECOVERABLE", "WORKSTREAM_RUN_UNBOUND"].includes(code)
+        const status = ["WORKSTREAM_NOT_FOUND", "WORKSTREAM_RUN_NOT_FOUND", "WORKSTREAM_RUN_NO_RECOVERABLE", "WORKSTREAM_RUN_NO_CANCELABLE", "WORKSTREAM_RUN_UNBOUND"].includes(code)
           ? 404
-          : (["WORKSTREAM_RUN_ACTIVE", "WORKSTREAM_RUN_MISMATCH", "WORKSTREAM_PACKET_NOT_RECOVERABLE"].includes(code) ? 409 : 500);
+          : (["WORKSTREAM_RUN_ACTIVE", "WORKSTREAM_RUN_MISMATCH", "WORKSTREAM_PACKET_NOT_RECOVERABLE", "WORKSTREAM_ACTIVE_RUNS", "WORKSTREAM_ARCHIVED", "WORKSTREAM_EXISTS", "WORKSTREAM_RUN_ACTIVE_CANCEL"].includes(code)
+            ? 409
+            : (["WORKSTREAM_ID_INVALID", "WORKSTREAM_FIELD_IMMUTABLE", "WORKSTREAM_NAME_INVALID", "WORKSTREAM_SLOTS_INVALID", "WORKSTREAM_ITEMS_INVALID", "WORKSTREAM_PRIORITY_INVALID", "WORKSTREAM_STRATEGY_INVALID", "USAGE"].includes(code) ? 400 : 500));
         res.status(status).json({
           ok: false,
           error: String(code).toLowerCase(),

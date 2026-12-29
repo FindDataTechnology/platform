@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-020-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 us-ss-quickstart-guide（首跑者 3 步拿到第一条可引用评分）补齐本仓侧的 domains.json 三步 quickstart 指引与真跑证据载体：两份 domains.json 的 serious-social 条目新增 quickstart_guide（装「情报舆情团队」pack + 凭据/通道预检 → quickstart 语料提交一次 score_batch → 按 doc_id 回查带 evidence_spans 的评分与 /review?doc_id= 页面），pack 身份以仓内 docs/fleet-templates/staging/teams/intel-sentiment.json 团队模板核对而不回改已同步在架 pack 的 serious-social.backing；新增 scripts/sentiment-quickstart-probe.py 并在 scripts/test-sentiment-analysis-stories.mjs 注册两条蓝图场景检查；两条场景（acc-ss-quick-1/acc-ss-quick-2）真实跑通，openspec 严格校验、蓝图 strict（version 19）与领域门禁通过，故事 status 保持 draft。",
+    "changes": [
+      {
+        "area": "web/public/domains.json、facet/web/public/domains.json",
+        "description": "在 serious-social 条目新增 quickstart_guide：title/summary 中英、pack=情报舆情团队、3 步 steps（1 装 pack + 凭据/通道预检；2 quickstart 语料 score_batch；3 按 doc_id 回查带 evidence_spans 的评分与 /review?doc_id=<doc_id> 页面）、三条 quickstart 语料（与 fd-sentiment QUICKSTART_CORPUS 同源）、preflight.credentials/channel 环境变量清单、review_url_template=/review?doc_id={doc_id}、command=python -m fd_sentiment.quickstart；两份副本逐字节一致，serious-social.backing 保持 kind=none/packs=[]（不回改平台 05b4c6a945 与在架 pack 的同步结果）。"
+      },
+      {
+        "area": "scripts/sentiment-quickstart-probe.py（新增）",
+        "description": "真跑兄弟仓 fd-sentiment 的 run_quickstart（临时 SQLite、不触网、FakeLLM 仅替换模型客户端）：校验两份 domains.json quickstart_guide 一致且语料/fd-sentiment 同源，并以 docs/fleet-templates/staging/teams/intel-sentiment.json 核对「情报舆情团队」name 与 packId；acc-ss-quick-1 走完三步并核对三条评分逐字 evidence_spans、scores 原始行 evidence_json、batch_id=quickstart、模型调用 3 次、真实 ASGI GET /review?doc_id=qs-comment-1 200 渲染 data-testid=doc-summary/data-doc-id/evidence-span 与引文、未知 doc_id 404 含 data-testid=doc-missing；acc-ss-quick-2 覆盖缺凭据/通道未开（缺失与显式禁用）/未装 pack/缺省环境，断言 stopped_at_step=1、error=quickstart_preflight_failed、message/missing 点名缺失项、零模型调用、零落库、pack 安装回调未触发。"
+      },
+      {
+        "area": "scripts/test-sentiment-analysis-stories.mjs",
+        "description": "新增 quickstartProbe(scenario) 封装并注册 us-ss-quickstart-guide.acc-ss-quick-1 与 acc-ss-quick-2 两条场景检查，同时锚定两份 domains.json 的 quickstart_guide 形状（3 步/pack/语料/凭据与通道预检项/review_url_template）与两份一致性，并校验 docs/fleet-templates/staging/teams/intel-sentiment.json 团队模板名为「情报舆情团队」。"
+      },
+      {
+        "area": "openspec/changes/sentiment-analysis-quickstart-guide-evidence/",
+        "description": "新增承载 change：proposal.md（lane fix、stories us-ss-quickstart-guide，Why/What Changes/判据口径/非目标/Impact）、tasks.md、tasks.yaml、acceptance.yaml（2 条 command-succeeds 场景声明）、specs/sentiment-analysis-evidence/spec.md 规格增量（3 条 ADDED Requirements + Scenario 块，按 strict 校验要求将 Requirement 正文压在 500 字符内）、.openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/sentiment-analysis.yaml",
+        "description": "为 us-ss-quickstart-guide 登记 links.changes: [sentiment-analysis-quickstart-guide-evidence]，version 18→19 并新增 history 条目说明 2 条场景判据、团队模板 pack 核对与改动；故事正文、acceptance 与 status: draft 保持不动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-020-change-summary/instance.json",
+        "description": "补全本工作包必选变更摘要对象实例（blocks.summary/changes/verification/risks/followUps、refs 用 {id,path} 对象指向真实相对路径），status 设为 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-quickstart-guide --scenario acc-ss-quick-1",
+        "result": "exit 0：pass us-ss-quickstart-guide.acc-ss-quick-1: domains.json quickstart_guide 三步（装「情报舆情团队」pack + 预检 / score_batch 三条语料 / 按 doc_id 回查）走通：3 条评分全部带逐字 evidence_spans（qs-comment-1 等），scores 原始行落库 3 条，GET /review?doc_id=qs-comment-1 200 渲染 data-doc-id 与 evidence-span，未知 doc_id 404 明示缺失",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-quickstart-guide --scenario acc-ss-quick-2",
+        "result": "exit 0：pass us-ss-quickstart-guide.acc-ss-quick-2: 第一步预检拦截：缺凭据→step1；通道未开（base_url/model 缺失）→step1；通道未开（显式禁用）→step1；未装 pack→step1；缺凭据/通道未开/未装 pack 均 stopped_at_step=1、error=quickstart_preflight_failed、message 点名缺什么（FD_SENTIMENT_LLM_API_KEY / FD_SENTIMENT_LLM_BASE_URL / FD_SENTIMENT_MODEL / FD_SENTIMENT_CHANNEL_ENABLED / 情报舆情团队），零模型调用零落库",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs sentiment-analysis-quickstart-guide-evidence",
+        "result": "exit 0：sentiment-analysis-quickstart-guide-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/sentiment-analysis.yaml",
+        "result": "exit 0：product-blueprints/sentiment-analysis.yaml: OK — 16 story(ies), version 19；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate sentiment-analysis-quickstart-guide-evidence --strict",
+        "result": "exit 0：Change 'sentiment-analysis-quickstart-guide-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-domain-access.mjs && node scripts/check-domains-no-private-paths.mjs && node scripts/check-domain-abilities.mjs && node scripts/check-domain-documents.mjs",
+        "result": "全部 exit 0：domain access vocabulary + copy parity OK (2 files)；domains.json 无私有仓路径；domain abilities gate: ok；domain documents gate: ok（两份 domains.json 均 domains=17 ok=17）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-domain-entry.mjs && node scripts/test-domains-privacy-gate.mjs",
+        "result": "exit 0：各 4 条测试全部 pass（fail 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-sentiment-analysis-stories.mjs --story us-ss-audit --scenario acc-ss-audit-1；--story us-ss-batch-review --scenario acc-ss-review-1；--story us-ss-retention-policy --scenario acc-ss-ret-1",
+        "result": "三条相关既有场景回归均 pass（exit 0）：evidence_spans 注解锚、按批次回查与 /review 页面、文本保留策略探针未受 domains.json 新增 quickstart_guide 影响",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无输出）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --json",
+        "result": "exit 1：20 条基线既有 errors（agent-rbac / gov-politics / facet-bench / zhiyantai 等其它 change 与 repo 引用），过滤结果不含 sentiment-analysis-quickstart-guide-evidence 或 us-ss-quickstart-guide，本 change 未新增违反",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-1798513213040/pkt-020-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针真跑兄弟仓 fd-sentiment 的当前本地工作树（fd_sentiment/quickstart.py 与 review_page.render_doc_detail 等在该仓本地未提交），依赖 ~/finddata/fd-sentiment 与可运行 fastmcp 的 Python（可用 FD_SENTIMENT_ROOT / FD_SENTIMENT_PYTHON 指定）；不触网、临时 SQLite 落库、仅以 FakeLLM 替换模型客户端，验证的是兄弟仓真实实现与 ASGI /review 页面行为，不声称公网线上或真实模型网关实测。若兄弟仓清理工作树，需先提交其 quickstart 实现。",
+      "「情报舆情团队」是 fleet 团队模板而非市场在架 pack：本包不把其写回 serious-social.backing（平台 05b4c6a945 已按在架 pack 将 backing 同步为 none）；探针改以 docs/fleet-templates/staging/teams/intel-sentiment.json 的 name/packId 核对 pack 身份。",
+      "故事 us-ss-quickstart-guide 保持 status=draft，需本 change 经 Tide 卡片门禁通过并归档后由 story-verdict 按场景证据结算 verified，本包不手改故事状态；change 归档时需将其 specs/sentiment-analysis-evidence/spec.md 增量合并进 openspec/specs/sentiment-analysis-evidence/spec.md。"
+    ],
+    "followUps": [
+      "Tide 集成分支合并后运行交付文档门禁与串行集成验证，归档 change 并将规格增量合入 openspec/specs/sentiment-analysis-evidence/spec.md。",
+      "兄弟仓 fd-sentiment 提交 fd_sentiment/quickstart.py 与 review_page.render_doc_detail，并将首跑三步用法补入其 README，避免本地未提交实现丢失。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "quickstart-probe",
+      "path": "../../../../../scripts/sentiment-quickstart-probe.py"
+    },
+    {
+      "id": "stories-probe",
+      "path": "../../../../../scripts/test-sentiment-analysis-stories.mjs"
+    },
+    {
+      "id": "domains-web",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "domains-facet",
+      "path": "../../../../../facet/web/public/domains.json"
+    },
+    {
+      "id": "intel-sentiment-team-template",
+      "path": "../../../../../docs/fleet-templates/staging/teams/intel-sentiment.json"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/sentiment-analysis-quickstart-guide-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/sentiment-analysis-quickstart-guide-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/sentiment-analysis-quickstart-guide-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/sentiment-analysis-quickstart-guide-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/sentiment-analysis-quickstart-guide-evidence/specs/sentiment-analysis-evidence/spec.md"
+    },
+    {
+      "id": "sentiment-blueprint",
+      "path": "../../../../../product-blueprints/sentiment-analysis.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-020 收尾取证：为 us-ss-quickstart-guide 补齐 domains.json serious-social.quickstart_guide 与 scripts/sentiment-quickstart-probe.py 真跑探针，注册 acc-ss-quick-1/acc-ss-quick-2 场景并双侧登记 sentiment-analysis-quickstart-guide-evidence（蓝图 version 18→19，status 保持 draft）；补全 blocks、refs 与 changelog 并置为 review"
+    }
+  ]
+}

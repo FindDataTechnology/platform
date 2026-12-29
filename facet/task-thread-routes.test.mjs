@@ -367,6 +367,8 @@ test("A1: seamless handoff — multi-turn agent chat → online human reads full
     assert.equal(res.ok, true);
     assert.equal(res.mode, "assigned");
     assert.equal(res.agentRef, "agent@x");
+    assert.equal(res.ticketId, res.handoff.ticketId);
+    assert.ok(String(res.ticketId).startsWith("sd_"));
     assert.equal(res.historyCount, 4);
     assert.equal(res.state.ownerKind, "human");
     assert.equal(res.state.ownerRef, "agent@x");

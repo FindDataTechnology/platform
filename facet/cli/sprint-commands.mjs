@@ -858,6 +858,43 @@ async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume,
   return out;
 }
 
+function usageNumberOf(usage, keys) {
+  if (!usage || typeof usage !== "object") return null;
+  for (const key of keys) {
+    const value = Number(usage[key]);
+    if (Number.isFinite(value) && value >= 0) return value;
+  }
+  return null;
+}
+
+/** Accumulate per-packet turn count/duration and harness-reported token/cost usage. */
+function recordTurnUsage(packet, outcome, durationMs) {
+  const prev = packet.usage && typeof packet.usage === "object" ? packet.usage : {};
+  const source = outcome?.session?.result?.usage ?? outcome?.session?.result?.turnUsage ?? outcome?.session?.usage ?? outcome?.usage ?? null;
+  const input = usageNumberOf(source, ["inputTokens", "input_tokens", "promptTokens", "prompt_tokens"]);
+  const output = usageNumberOf(source, ["outputTokens", "output_tokens", "completionTokens", "completion_tokens"]);
+  const total = usageNumberOf(source, ["totalTokens", "total_tokens"]) ?? (input !== null || output !== null ? (input ?? 0) + (output ?? 0) : null);
+  const cost = usageNumberOf(source, ["costUsd", "cost_usd", "totalCostUsd", "total_cost_usd"]);
+  const next = {
+    turns: (Number(prev.turns) || 0) + 1,
+    durationMs: (Number(prev.durationMs) || 0) + Math.max(0, Number(durationMs) || 0),
+    inputTokens: (Number(prev.inputTokens) || 0) + (input ?? 0),
+    outputTokens: (Number(prev.outputTokens) || 0) + (output ?? 0),
+    totalTokens: (Number(prev.totalTokens) || 0) + (total ?? 0),
+    updatedAt: Date.now(),
+  };
+  if (input !== null || output !== null || total !== null) next.usageReported = true;
+  else if (prev.usageReported) next.usageReported = true;
+  if (cost !== null) {
+    next.costUsd = (Number(prev.costUsd) || 0) + cost;
+    next.costBasis = typeof source?.costBasis === "string" && source.costBasis ? source.costBasis : (typeof source?.cost_basis === "string" && source.cost_basis ? source.cost_basis : (prev.costBasis ?? "harness"));
+  } else if (prev.costUsd !== undefined) {
+    next.costUsd = prev.costUsd;
+    if (prev.costBasis) next.costBasis = prev.costBasis;
+  }
+  packet.usage = next;
+}
+
 function dirtyEntries(worktree) {
   const raw = tryGit(worktree, ["status", "--porcelain"]);
   if (!raw) return [];
@@ -1218,6 +1255,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           const firstPrompt = resumingInterrupted && priorSession && idx === initialStageIndex ? "继续" : fullPrompt;
           const outcome = await executeTurnFlow({ firstPrompt, fullPrompt });
           if (outcome.kind === "requeue") return requeueSystemic(outcome.errText);
+          recordTurnUsage(packet, outcome, Date.now() - stageStartedAt);
           if (outcome.kind === "stop") {
             packet.status = outcome.status;
             packet.lastError = outcome.error;
@@ -1297,8 +1335,10 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       const fullPrompt = buildPacketPrompt(packet, { sprint });
       const priorSession = packet.sessionId || readSessionFile(packet.worktree);
       const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;
+      const turnStartedAt = Date.now();
       const outcome = await executeTurnFlow({ firstPrompt, fullPrompt });
       if (outcome.kind === "requeue") return requeueSystemic(outcome.errText);
+      recordTurnUsage(packet, outcome, Date.now() - turnStartedAt);
       if (outcome.kind === "stop") {
         packet.status = outcome.status;
         packet.lastError = outcome.error;
@@ -2105,7 +2145,7 @@ function requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleClea
 function requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup = null }) {
   if (!INTEGRATION_ATTENTION_STATUSES.has(packet.status)) return false;
   const oldWorktree = packet.worktree;
-  const baseBranch = packet.branch || packet.baseBranch || `sprint/${sprint.sprintId}/${packet.id}`;
+  const baseBranch = packet.baseBranch || packet.branch || `sprint/${sprint.sprintId}/${packet.id}`;
   const next = Number(packet.manualRetries ?? 0) + 1;
   packet.retryHistory = [
     ...(packet.retryHistory ?? []),

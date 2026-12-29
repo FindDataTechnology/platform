@@ -14,6 +14,9 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   createWorkstream,
+  editWorkstream,
+  cloneWorkstream,
+  archiveWorkstream,
   listWorkstreams,
   readWorkstream,
   pauseWorkstream,
@@ -26,18 +29,26 @@ import {
   summarizeWorkstreamRun,
   findRecoverableWorkstreamRun,
   recoverWorkstreamRun,
+  cancelWorkstreamRun,
+  autoRecoverWorkstreamRuns,
+  workstreamRunDetail,
 } from "../../lib/tide-workstreams.js";
 import { resolveDispatchDir, globalSlotStatus } from "../../lib/tide-slot-pool.js";
 import { runPlan } from "./sprint-commands.mjs";
 import { listSprintRecords } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json"]);
+const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json", "no-auto-recover"]);
 const USAGE = [
-  "facet workstream create --id <id> --mode <modeId> --repo <dir> [--blueprint <id>] [--domain <name>] [--strategy <batch|per-item|scope-stream|exploration-round>] [--max-items <n>] [--max-slots <n>] [--name <label>] [--force]",
-  "facet workstream list [--repo <dir>]",
+  "facet workstream create --id <id> --mode <modeId> --repo <dir> [--blueprint <id>] [--domain <name>] [--strategy <strategy>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--owner <id>] [--team <team>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--name <label>] [--force]",
+  "facet workstream edit --id <id> [--name <label>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--blueprint <id>] [--domain <name>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--note <text>]",
+  "facet workstream clone --id <sourceId> --new-id <newId> [--name <label>] [--max-slots <n>] [--priority <n>] [--paused]",
+  "facet workstream list [--repo <dir>] [--status <status>] [--tag <tag>]",
   "facet workstream show --id <id>",
-  "facet workstream pause|resume|remove --id <id>",
+  "facet workstream pause|resume|archive|remove --id <id> [--reason <text>] [--force]",
+  "facet workstream cancel --id <id> [--run <runId>] [--by <who>] [--note <text>] [--sprint-dir <dir>]",
+  "facet workstream run|detail --id <id> --run <runId> [--sprint-dir <dir>]",
   "facet workstream tick --id <id> [--dry-run]",
+  "facet workstream auto-recover --id <id> [--dry-run] [--sprint-dir <dir>]",
   "facet workstream recover|retry --id <id> [--run <runId>] [--packets pkt-001,pkt-002] [--by <who>] [--note <text>] [--sprint-dir <dir>] [--dry-run]",
   "facet workstream status [--repo <dir>]",
 ];
@@ -66,6 +77,31 @@ function parseArgs(argv) {
   return { flags, positional };
 }
 
+function parseBool(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  if (value === true || value === 1 || value === "1") return true;
+  if (value === false || value === 0 || value === "0") return false;
+  const text = String(value).trim().toLowerCase();
+  if (["true", "yes", "on", "1"].includes(text)) return true;
+  if (["false", "no", "off", "0"].includes(text)) return false;
+  return fallback;
+}
+
+function parseTags(value) {
+  if (value === undefined) return undefined;
+  return String(value).split(",").map((tag) => tag.trim()).filter(Boolean);
+}
+
+function recoveryPolicyFromFlags(flags, base = undefined) {
+  const policy = { ...(base && typeof base === "object" ? base : {}) };
+  const enabled = flags["no-auto-recover"] ? false : parseBool(flags["auto-recover"], undefined);
+  if (enabled !== undefined) policy.enabled = enabled;
+  if (flags["recover-attempts"] !== undefined) policy.maxAttempts = Number(flags["recover-attempts"]);
+  if (flags["recover-backoff-ms"] !== undefined) policy.backoffMs = Number(flags["recover-backoff-ms"]);
+  if (flags["breaker-failures"] !== undefined) policy.maxConsecutiveFailures = Number(flags["breaker-failures"]);
+  return Object.keys(policy).length ? policy : undefined;
+}
+
 function formatError(err) {
   return { ok: false, error: { code: err?.code ?? "WORKSTREAM_ERROR", message: err?.message ?? String(err), ...(err?.details ? { details: err.details } : {}) } };
 }
@@ -86,13 +122,18 @@ export function tickWorkstreamById(id, { env = process.env, deps = {}, dryRun = 
   const ws = readWorkstream(id, { dispatchDir });
   if (!ws) throw Object.assign(new Error(`workstream not found: ${id}`), { code: "WORKSTREAM_NOT_FOUND" });
   if (ws.status !== "active") {
-    return { ok: true, workstreamId: ws.id, planned: false, reason: "paused", created: [], activeRuns: [] };
+    return { ok: true, workstreamId: ws.id, planned: false, reason: ws.status === "archived" ? "archived" : "paused", pausedReason: ws.pausedReason ?? null, created: [], activeRuns: [] };
   }
   reconcileClaims({ dispatchDir, env });
-  const active = activeRunsForWorkstream(ws.id, { env });
+  const sprintDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : null;
+  const autoRecovery = autoRecoverWorkstreamRuns(ws.id, { env, sprintDir, dispatchDir, dryRun });
+  if (autoRecovery.paused) {
+    return { ok: true, workstreamId: ws.id, planned: false, reason: "circuit_breaker", pausedReason: autoRecovery.pausedReason, autoRecovery, created: [], activeRuns: [] };
+  }
+  const active = activeRunsForWorkstream(ws.id, { env, sprintDir });
   const maxRuns = ws.strategy === "per-item" ? Math.max(1, Number(ws.maxSlots) || 1) : 1;
   if (active.length >= maxRuns) {
-    return { ok: true, workstreamId: ws.id, planned: false, reason: "active_run_exists", created: [], activeRuns: active.map((r) => r.sprintId) };
+    return { ok: true, workstreamId: ws.id, planned: false, reason: "active_run_exists", autoRecovery, created: [], activeRuns: active.map((r) => r.sprintId) };
   }
   if (dryRun) {
     return {
@@ -204,12 +245,16 @@ export async function workstreamMain(argv = [], deps = {}) {
         mode: flags.mode ?? "fast-sprint",
         repo: flags.repo ?? process.cwd(),
         name: flags.name,
-        blueprints: flags.blueprints,
         blueprint: flags.blueprint,
         domain: flags.domain,
         strategy: flags.strategy,
         maxItems: flags["max-items"] !== undefined ? Number(flags["max-items"]) : undefined,
         maxSlots: flags["max-slots"] !== undefined ? Number(flags["max-slots"]) : undefined,
+        priority: flags.priority !== undefined ? Number(flags.priority) : undefined,
+        tags: parseTags(flags.tags),
+        owner: flags.owner,
+        team: flags.team,
+        recoveryPolicy: recoveryPolicyFromFlags(flags),
         includeChanges: Boolean(flags["include-changes"]),
         paused: Boolean(flags.paused),
       }, { env, dispatchDir, overwrite: Boolean(flags.force) });
@@ -218,8 +263,12 @@ export async function workstreamMain(argv = [], deps = {}) {
     }
     if (cmd === "list") {
       const repoFilter = flags.repo ? path.resolve(String(flags.repo)) : null;
+      const statusFilter = flags.status ? String(flags.status).trim() : null;
+      const tagFilter = flags.tag ? String(flags.tag).trim().toLowerCase() : null;
       const workstreams = listWorkstreams({ dispatchDir })
         .filter((ws) => !repoFilter || path.resolve(ws.repo) === repoFilter)
+        .filter((ws) => !statusFilter || ws.status === statusFilter)
+        .filter((ws) => !tagFilter || (Array.isArray(ws.tags) && ws.tags.includes(tagFilter)))
         .map((ws) => summarizeWorkstream(ws, { env }));
       outputJson({ ok: true, count: workstreams.length, workstreams, globalSlots: globalSlotStatus({ dispatchDir }) }, log);
       return 0;
@@ -239,14 +288,87 @@ export async function workstreamMain(argv = [], deps = {}) {
       outputJson({ ok: true, workstream: summarizeWorkstream(ws, { env }), record: ws, runs }, log);
       return 0;
     }
-    if (cmd === "pause" || cmd === "resume" || cmd === "remove") {
+    if (cmd === "edit" || cmd === "update") {
+      const id = String(flags.id ?? positional[1] ?? "").trim();
+      const ws = editWorkstream(id, {
+        ...(flags.name !== undefined ? { name: flags.name } : {}),
+        ...(flags["max-items"] !== undefined ? { maxItems: Number(flags["max-items"]) } : {}),
+        ...(flags["max-slots"] !== undefined ? { maxSlots: Number(flags["max-slots"]) } : {}),
+        ...(flags.priority !== undefined ? { priority: Number(flags.priority) } : {}),
+        ...(flags.tags !== undefined ? { tags: parseTags(flags.tags) } : {}),
+        ...(flags.blueprint !== undefined ? { blueprint: flags.blueprint } : {}),
+        ...(flags.domain !== undefined ? { domain: flags.domain } : {}),
+        ...(flags["include-changes"] !== undefined || flags["no-include-changes"] !== undefined ? { includeChanges: Boolean(flags["include-changes"]) } : {}),
+        ...(recoveryPolicyFromFlags(flags) !== undefined ? { recoveryPolicy: recoveryPolicyFromFlags(flags) } : {}),
+      }, { dispatchDir, env, by: flags.by ?? "cli", note: flags.note ?? "" });
+      outputJson({ ok: true, workstream: summarizeWorkstream(ws, { env }) }, log);
+      return 0;
+    }
+    if (cmd === "clone") {
+      const sourceId = String(flags.id ?? positional[1] ?? "").trim();
+      const newId = String(flags["new-id"] ?? positional[2] ?? "").trim();
+      if (!sourceId || !newId) throw Object.assign(new Error("clone requires --id <source> --new-id <new>"), { code: "USAGE" });
+      const ws = cloneWorkstream(sourceId, newId, {
+        ...(flags.name !== undefined ? { name: flags.name } : {}),
+        ...(flags["max-items"] !== undefined ? { maxItems: Number(flags["max-items"]) } : {}),
+        ...(flags["max-slots"] !== undefined ? { maxSlots: Number(flags["max-slots"]) } : {}),
+        ...(flags.priority !== undefined ? { priority: Number(flags.priority) } : {}),
+        ...(flags.tags !== undefined ? { tags: parseTags(flags.tags) } : {}),
+        ...(flags.blueprint !== undefined ? { blueprint: flags.blueprint } : {}),
+        ...(flags.domain !== undefined ? { domain: flags.domain } : {}),
+        ...(recoveryPolicyFromFlags(flags) !== undefined ? { recoveryPolicy: recoveryPolicyFromFlags(flags) } : {}),
+        paused: Boolean(flags.paused),
+      }, { dispatchDir });
+      outputJson({ ok: true, workstream: summarizeWorkstream(ws, { env }) }, log);
+      return 0;
+    }
+    if (cmd === "run" || cmd === "detail") {
+      const id = String(flags.id ?? positional[1] ?? "").trim();
+      const runId = String(flags.run ?? positional[2] ?? "").trim();
+      if (!runId) throw Object.assign(new Error("run detail requires --run <runId>"), { code: "USAGE" });
+      const sprintDir = flags["sprint-dir"] ? path.resolve(String(flags["sprint-dir"])) : null;
+      const detail = workstreamRunDetail(runId, { env, sprintDir, dispatchDir });
+      if (id && detail.workstreamId !== id) throw Object.assign(new Error(`run ${runId} belongs to workstream ${detail.workstreamId}, not ${id}`), { code: "WORKSTREAM_RUN_MISMATCH" });
+      outputJson(detail, log);
+      return 0;
+    }
+    if (cmd === "auto-recover") {
+      const id = String(flags.id ?? positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("auto-recover requires --id <workstream-id>"), { code: "USAGE" });
+      const sprintDir = flags["sprint-dir"] ? path.resolve(String(flags["sprint-dir"])) : null;
+      const out = autoRecoverWorkstreamRuns(id, { env, sprintDir, dispatchDir, dryRun: Boolean(flags["dry-run"]) });
+      outputJson({ ...out, workstream: summarizeWorkstream(readWorkstream(id, { dispatchDir }), { env, sprintDir }) }, log);
+      return 0;
+    }
+    if (cmd === "cancel") {
+      const id = String(flags.id ?? positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("cancel requires --id <workstream-id>"), { code: "USAGE" });
+      const sprintDir = flags["sprint-dir"] ? path.resolve(String(flags["sprint-dir"])) : null;
+      let runId = String(flags.run ?? positional[2] ?? "").trim();
+      if (!runId) {
+        const runs = listSprintRecords({ dir: sprintDir, env })
+          .filter((r) => r.workstreamId === id)
+          .filter((r) => (r.packets ?? []).some((p) => ["queued", "running", "awaiting_integration", "interrupted", "failed", "verify_failed", "merge_conflict", "blocked", "needs_attention"].includes(p.status)))
+          .sort((a, b) => Number(b.updatedAt ?? b.createdAt ?? 0) - Number(a.updatedAt ?? a.createdAt ?? 0));
+        if (!runs.length) throw Object.assign(new Error(`no cancelable run for workstream: ${id}`), { code: "WORKSTREAM_RUN_NO_CANCELABLE" });
+        runId = runs[0].sprintId;
+      }
+      const out = cancelWorkstreamRun(runId, { workstreamId: id, by: flags.by ?? "cli", note: flags.note ?? "", env, sprintDir, dispatchDir });
+      outputJson({ ...out, workstream: summarizeWorkstream(readWorkstream(id, { dispatchDir }), { env, sprintDir }) }, log);
+      return 0;
+    }
+    if (cmd === "pause" || cmd === "resume" || cmd === "archive" || cmd === "remove") {
       const id = String(flags.id ?? positional[1] ?? "").trim();
       if (cmd === "remove") {
-        const removed = removeWorkstream(id, { dispatchDir });
+        const removed = removeWorkstream(id, { dispatchDir, force: Boolean(flags.force), env });
         outputJson({ ok: true, id, removed }, log);
         return 0;
       }
-      const ws = cmd === "pause" ? pauseWorkstream(id, { dispatchDir }) : resumeWorkstream(id, { dispatchDir });
+      const ws = cmd === "pause"
+        ? pauseWorkstream(id, { dispatchDir, reason: flags.reason ?? "paused", by: flags.by ?? "cli" })
+        : cmd === "resume"
+          ? resumeWorkstream(id, { dispatchDir, by: flags.by ?? "cli" })
+          : archiveWorkstream(id, { dispatchDir, by: flags.by ?? "cli" });
       outputJson({ ok: true, workstream: summarizeWorkstream(ws, { env }) }, log);
       return 0;
     }

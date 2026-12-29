@@ -1128,6 +1128,121 @@ function attachRuntimeLifecycle(session, {
   return wrapper;
 }
 
+function safeTranscriptValue(value) {
+  if (value === undefined || value === null) return null;
+  try { return JSON.parse(JSON.stringify(value)); } catch { return null; }
+}
+
+function normalizeTranscriptToolEvent(ev) {
+  if (!ev || typeof ev !== "object") return null;
+  const out = {
+    type: typeof ev.type === "string" ? ev.type : null,
+    callId: ev.callId ?? null,
+    toolName: ev.toolName ?? null,
+  };
+  if (ev.args !== undefined && ev.args !== null) out.args = safeTranscriptValue(ev.args);
+  if (ev.resultText !== undefined && ev.resultText !== null) out.resultText = String(ev.resultText);
+  if (typeof ev.isError === "boolean") out.isError = ev.isError;
+  return out;
+}
+
+/**
+ * Persist one `transcript` work record per real session turn (append-only in
+ * the shared work store): actual prompt sent to the harness, final response,
+ * stop reason, observed usage/context/cost, model, ability spawn execution id,
+ * and normalized tool_call/tool_result events from the adapter's onEvent lane.
+ * Observation is non-load-bearing: a failed transcript append never fails the
+ * turn, and no missing metric is invented.
+ */
+function attachWorkTranscript(session, {
+  store = null,
+  taskId = null,
+  space = null,
+  node = null,
+  sessionId = null,
+  sessionKey = null,
+  harness = null,
+  model = null,
+  attempt = 1,
+  executionId = null,
+  mountId = null,
+  abilityDigest = null,
+} = {}) {
+  if (!store || typeof store.append !== "function" || !session || typeof session.turn !== "function") return session;
+  let turnIndex = 0;
+  return {
+    ...session,
+    async turn(prompt, options = {}) {
+      const promptText = String(prompt ?? "");
+      const startedAt = Date.now();
+      const toolEvents = [];
+      const originalOnEvent = typeof options?.onEvent === "function" ? options.onEvent : null;
+      const turnOptions = {
+        ...(options && typeof options === "object" ? options : {}),
+        onEvent: (ev) => {
+          try {
+            const normalized = normalizeTranscriptToolEvent(ev);
+            if (normalized) toolEvents.push(normalized);
+          } catch { /* observation never load-bearing */ }
+          try { originalOnEvent?.(ev); } catch { /* observation never load-bearing */ }
+        },
+      };
+      turnIndex += 1;
+      let raw = null;
+      let thrown = null;
+      try {
+        raw = await session.turn(promptText, turnOptions);
+      } catch (err) {
+        thrown = err;
+      }
+      const endedAt = Date.now();
+      const resultObj = raw && typeof raw === "object" ? raw : { text: raw };
+      const response = typeof resultObj.text === "string"
+        ? resultObj.text
+        : resultObj.text == null ? "" : String(resultObj.text);
+      const entry = {
+        schema: "work-transcript/1",
+        taskId,
+        space,
+        node,
+        sessionId,
+        sessionKey,
+        executionId,
+        mountId,
+        abilityDigest,
+        harness,
+        model: resultObj.model ?? model ?? null,
+        attempt,
+        turnIndex,
+        at: startedAt,
+        startedAt,
+        endedAt,
+        durationMs: Math.max(0, endedAt - startedAt),
+        prompt: promptText,
+        promptChars: promptText.length,
+        response,
+        responseChars: response.length,
+        stopReason: resultObj.stopReason ?? null,
+        usage: safeTranscriptValue(resultObj.usage),
+        contextWindow: safeTranscriptValue(resultObj.contextWindow),
+        cost: safeTranscriptValue(resultObj.cost),
+        cancelled: resultObj.cancelled === true,
+        resumed: typeof resultObj.resumed === "string" ? resultObj.resumed : null,
+        resumeDegraded: resultObj.resumeDegraded === true,
+        toolEvents,
+        toolEventCount: toolEvents.length,
+        error: thrown ? (thrown?.message || String(thrown)) : null,
+        errorCode: thrown?.code ?? null,
+      };
+      try {
+        store.append("transcript", entry);
+      } catch { /* transcript persistence is observational; never fail the turn */ }
+      if (thrown) throw thrown;
+      return raw;
+    },
+  };
+}
+
 /**
  * Open a real ACP session for one work task:
  *   session.turn(prompt, { taskId }) → { text, stopReason, usage }
@@ -1591,7 +1706,23 @@ export async function openWorkHarnessSession(task, opts = {}) {
     }
     : null;
   const promptPrefix = systemPrompt && !ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? systemPrompt : null;
-  const baseSession = deliverPackPersona(opened.session, {
+  const transcriptSession = env?.FACET_WORK_TRANSCRIPT_RECORD === "0"
+    ? opened.session
+    : attachWorkTranscript(opened.session, {
+      store: opts.workStore ?? null,
+      taskId,
+      space: opts.workSpace ?? null,
+      node: opts.workNode ?? null,
+      sessionId: opened.sessionId,
+      sessionKey,
+      harness: agent.harness,
+      model: model || null,
+      attempt,
+      executionId: abilityContext?.executionId ?? null,
+      mountId: abilityContext?.mountId ?? null,
+      abilityDigest: abilityContext?.digest ?? null,
+    });
+  const baseSession = deliverPackPersona(transcriptSession, {
     systemPrompt: packPersonaPrompt,
     harness: agent.harness,
   });

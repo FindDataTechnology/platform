@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 64
+version: 66
 updated: 2026-12-29
 
 vision: >-
@@ -377,6 +377,12 @@ user_stories:
     status: ready
     roles: [r-owner, r-operator, r-agent]
     domains: [erp, yizuo-platform]
+    links:
+      # 指针：接入代理与统一裁决实现已在基线（lib/rbac-business-proxy.js /
+      # scripts/rbac-proxy.mjs / facet/rbac-routes.js / rbac/services/erp.json）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 真子进程探针）。
+      changes:
+        - agent-rbac-external-proxy-evidence
     acceptance:
       - id: A1
         given: "`rbac/services/erp.json`、桩上游与有效签名凭证"
@@ -403,6 +409,12 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [erp, yizuo-platform, facet]
+    links:
+      # 指针：rbac-onboarding 技能/文档/CLI 与回归测试已落地（packs/tide-guide、
+      # docs/rbac-service-onboarding.md、scripts/rbac-onboarding.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑判据）。
+      changes:
+        - agent-rbac-onboarding-mode-evidence
     acceptance:
       - id: A1
         given: tide-guide pack
@@ -523,6 +535,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-knowledge-enforce-evidence
     acceptance:
       - id: A1
         given: 真实 fd-knowledge（8104，零依赖 SQLite）与 rbac-proxy 3195
@@ -1130,3 +1145,12 @@ history:
   - version: 64
     date: 2026-12-29
     note: "补齐 us-rbac-lex-enforce 故事证据载体（收口验收，sprint-20261229-095739/pkt-019）：基线 a20f6dae2d 已有 lex 管理面套餐写接口 enforce 实现（rbac/services/lex.json mode/rollout.stage=enforce、identity.require=true、audience=lex、guard.unmatched=deny、68 动作 7 角色）与前序 pkt-001 落地的验收脚本/契约测试（scripts/rbac-lex-acceptance.mjs 14 项检查、test/rbac-lex-enforce.test.mjs 3 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-lex-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test test/rbac-lex-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service lex，spec 增量同步 openspec/specs/rbac-lex/spec.md；复跑实测 scripts/rbac-lex-acceptance.mjs → LEX_ENFORCE_ACCEPTANCE 14/14 passed（真起 fd-lex-api 8145 FastAPI+SQLite+INTERNAL_API_TOKEN + Facet 3179 隔离 schema lex_acceptance + rbac-proxy 3214，落团队授权 + viewer 39/operator 65/admin 68 共 172 条核心策略 shadow → enforce：shadow operator PUT 建 pilot 200 allow、viewer GET 200 allow、viewer PUT 转发上游 200 改名 Shadow Blocked verdict=deny、operator PUT 200 改名 Shadow Operator；enforce 172/172 策略落库、viewer GET 200 allow、viewer PUT 403 RBAC_DENIED 且套餐名仍 Shadow Operator、operator PUT 200 改名 Enforce OK 并读回、无凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺 X-Admin-Token 上游仍 401 admin credentials required、撤销读策略 403/恢复 200，结束 schema 已 drop 且三端口已释放），契约测试 3/3 pass，单服务 onboarding check 有 fd-lex 仓时 services=1 actions=68 errors=0 warnings=0（scan=68/68 routes）、默认布局 warnings=1（scan=off）仍 OK；docs/rbac-service-onboarding.md 6.15 同步 2026-12-29 复跑与故事证据载体；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 66
+    date: 2026-12-29
+    note: "补齐 us-rbac-knowledge-enforce 故事证据载体（收口验收，sprint-1798513213040/pkt-033）：基线 e3d649d983 与 sprint 集成已含 Node/Express 知识库 fd-knowledge 的 RBAC 代理 enforce 实现（rbac/services/knowledge.json mode/rollout.stage=enforce、identity.require=true、audience=knowledge、52 动作 7 角色，Express 正则参数 :id(*) 已规范为 {id}）、验收脚本 scripts/rbac-knowledge-acceptance.mjs（真起 fd-knowledge 8104 + Facet 3168 隔离 schema knowledge_acceptance + rbac-proxy 3195，13 项检查）与契约测试 test/rbac-knowledge-enforce.test.mjs（4 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-knowledge-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 将 A1/A2 绑定到 node --test test/rbac-knowledge-enforce.test.mjs、A3 绑定到同命令 + node scripts/rbac-onboarding.mjs check --service knowledge，spec 增量同步 openspec/specs/rbac-knowledge/spec.md；复跑实测 scripts/rbac-knowledge-acceptance.mjs → KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed（真起 fd-knowledge 8104 零依赖 node:sqlite + Facet 3168 + rbac-proxy 3195，落团队授权 knowledge-acceptance + viewer 23/operator 47/admin 52 共 122 条核心策略走 shadow → enforce：shadow viewer GET health 200 allow（conceptCount=0）、viewer POST pages 转发 201 verdict=deny mode=shadow 落 shadow-blocked-know、operator POST 201 allow 落 shadow-allowed-know 且 pages=2；enforce 122/122 核心策略落库、viewer GET health 200 allow（conceptCount=2）、viewer POST 403 RBAC_DENIED 且再读仍 2 页无 enforce-blocked-know、operator POST 201 落 enforce-allowed-know 且再读 3 页、无凭证 401 RBAC_IDENTITY_INVALID、撤销 knowledge-viewer-get-api-knowledge-health 即拒 403、恢复同 ID 即放行 200，结束隔离 schema 已 drop 且三端口已释放）；契约测试 4/4 pass；单服务 onboarding check services=1 actions=52 errors=0 warnings=0（knowledge [external/enforce] actions=52 roles=7 scan=52/52 routes，默认布局 scan=off warnings=1 仍 OK）；全量 check 当前 services=22 actions=2266 errors=0（22 份清单全部 enforce 含 knowledge，warnings 为 facet-host 未配 scan 与 zhiyantai-internal 扫描仓缺失，蓝图 A3 的 20/1016 为 2026-12-25 快照）；docs/rbac-service-onboarding.md §6.5 同步 2026-12-29 复跑与故事证据载体；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 65
+    date: 2026-12-29
+    note: "补齐 us-rbac-external-proxy 故事证据载体（收口验收，sprint-1798513213040/pkt-032）：基线 e3d649d983 + sprint 集成已含接入代理实现（lib/rbac-business-proxy.js、scripts/rbac-proxy.mjs、facet/rbac-routes.js 的 POST /api/rbac/authorize、rbac/services/erp.json）与端到端测试（test/rbac-external-proxy-story.test.mjs 覆盖 A1–A4），但故事无 links.changes 与承载 change，实时缺口扫描持续判缺口；本包新增 change agent-rbac-external-proxy-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 将 A1/A2/A3/A4 绑定到 node --test test/rbac-external-proxy-story.test.mjs && node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario A1|A2|A3|A4，新增真子进程 CLI 探针 scripts/test-rbac-external-proxy.mjs（真起 node scripts/rbac-proxy.mjs 子进程 + 真 registerRbacRoutes loopback + 桩上游 + 真签名凭证），spec 增量同步 openspec/specs/agent-rbac-external-proxy/spec.md；复跑实测端到端测试 4/4 pass、探针 --all 输出 PASS A1/A2/A3/A4 与末行 RBAC_EXTERNAL_PROXY pass；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 66
+    date: 2026-12-29
+    note: "补齐 us-rbac-onboarding-mode 故事证据载体（收口验收，sprint-1798513213040/pkt-035）：基线 8c22401a56 已含 rbac-onboarding 模式实现（packs/tide-guide 的 rbac-onboarding 技能与 manifest 声明一致、packs/tide-guide/README.md 列出该技能、docs/rbac-service-onboarding.md 的 scaffold→check→plan→入口（createManifestBusinessGate/rbac-proxy）→shadow→enforce 链路 / Tide 七岗职责 / 领域 DoD / CLI 只读边界、scripts/rbac-onboarding.mjs 只读 CLI 与 test/rbac-onboarding.test.mjs 10 条、test/rbac-onboarding-workflow.test.mjs 4 条、packs/tide-guide/test-skills.test.mjs 72 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-onboarding-mode-evidence（acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test packs/tide-guide/test-skills.test.mjs、A2 到 node --test test/rbac-onboarding-workflow.test.mjs && node --test test/rbac-onboarding.test.mjs、A3 到 workflow 测试 + rbac-onboarding list + erp/research/acp-chat 单服务 check），spec 增量同步 openspec/specs/agent-rbac-onboarding-mode/spec.md，并修正 docs/rbac-service-onboarding.md §6 快照漂移（22 份清单 2177→2266 动作，facet-host 904→992 动作=481 写+511 读，domains 30/30 errors=0，本机 finddata 布局 check services=22 actions=2266 errors=0 warnings=2 均为环境性）；复跑实测 test-skills 72/72、rbac-onboarding-workflow 4/4、rbac-onboarding 10/10，单服务 check erp actions=154/roles=7 scan=154/154、research actions=9/roles=5 scan=off、acp-chat actions=45/roles=4 scan=45/45，全量 check --repos-root /Users/chengsishi/finddata services=22 actions=2266 errors=0 warnings=2（19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions）；蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"

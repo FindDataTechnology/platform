@@ -193,6 +193,13 @@ Maestro YAML 只负责在正确的交互时刻拍照：
   约 2 分钟）。run `52412703550` 的 pairing 失败已不是输入问题，而是 30s 的
   post-bind `extendedWaitUntil` 过短；因此全部 8 条 flow 的显式等待统一提升到
   ≥180s（失败时最多多等一会儿，不影响成功路径），job timeout 240 分钟。
+- XCUITest driver 冷启动窗口：run `52428183169`（iOS job `162181333366`）的
+  构建 65 分钟后模拟器 boot + install 又花了约 11 分钟，随后 Maestro 在
+  `MAESTRO_DRIVER_STARTUP_TIMEOUT=600000`（10 分钟）内仍未等到 XCUITest
+  driver 就绪（`iOSDriverTimeoutException`，模拟器桌面和
+  `maestro-driver-ios` 应用均已出现，flow 尚未开始）。因此该值提升到
+  `1200000`（20 分钟）；上一次 run `52412703550` 的 driver 冷启动约为 3 分 42 秒，
+  说明高负载 Intel runner 的冷启动波动很大。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
   ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
   附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有

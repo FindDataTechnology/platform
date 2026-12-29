@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-st-time-validity 两场景（真实调用按时间效力筛选实现）。
+# 判据直接调用真实实现（lib/legal-text-caliber.js 的 validateCorpus / searchLegalText），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-st-time-validity
+    scenario: acc-st-validity-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-time-validity --scenario acc-st-validity-1
+    expect: "pass"
+  - story: us-st-time-validity
+    scenario: acc-st-validity-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-time-validity --scenario acc-st-validity-2
+    expect: "pass"

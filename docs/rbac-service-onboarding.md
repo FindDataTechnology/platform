@@ -150,6 +150,8 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 
 `packs/tide-guide/skills/rbac-onboarding/SKILL.md` 是给智能体团队的执行口径：识别场景（新服务接入 / 维护存量 / 外部接入 / 切档）→ 读清单与文档 → 跑 `check` → 补清单/挂闸/挂代理 → 跑单测与实证 → 交证据。
 
+故事场景证据载体：`openspec/changes/agent-rbac-onboarding-mode-evidence`（`us-rbac-onboarding-mode` 的 A1 技能声明一致 / A2 接入链·七岗·DoD·CLI 只读边界 / A3 首批清单与全领域体检），可复跑回归 `packs/tide-guide/test-skills.test.mjs` + `test/rbac-onboarding-workflow.test.mjs` + `test/rbac-onboarding.test.mjs`。
+
 ### 5.2 复用 Tide 七岗（不新增岗位）
 
 | 岗位 | 在这套机制里的职责 | 产出 / 判据 |
@@ -170,9 +172,9 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 - 实证留档：授权读 200、未授权写 403（业务数据/上游未被触碰）、非法凭证 401、裁决点故障 503；
 - 蓝图 story 状态与 fix-log / 台账记录同步；生产切 enforce 另行按发布流程走。
 
-## 6. 全领域清单现状（2026-12-28 快照）
+## 6. 全领域清单现状（2026-12-29 快照）
 
-`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2177 个动作**；每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
+`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2266 个动作（全部 enforce）**；本机 `finddata` 布局实测 `RBAC_ONBOARDING_CHECK OK services=22 actions=2266 errors=0 warnings=2`（2 条为环境性告警：`facet-host` 内部系统未配 scan、本机未检出 `zhiyantai-internal` 扫描仓；19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions）。每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
 
 | 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -181,7 +183,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `restaurant` | erp | external | **enforce**（2026-12-25） | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy`；`identity.require=true` |
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | **enforce**（2026-12-25） | 74（storefront + trade） | `fd-erp-vertical-api` 74/74（FastAPI）；`identity.require=true` |
-| `facet-host` | facet | internal | **enforce**（2026-12-26） | 904（436 写 + 468 读，宿主 `/api/*` 路由自动收编） | 宿主内建 `rbacMiddleware` + `lib/rbac-host-routes.js` 生成表；`scripts/rbac-host-wire-gen.mjs` 守护生成物；`identity.require=true` |
+| `facet-host` | facet | internal | **enforce**（2026-12-26） | 992（481 写 + 511 读，宿主 `/api/*` 路由自动收编） | 宿主内建 `rbacMiddleware` + `lib/rbac-host-routes.js` 生成表；`scripts/rbac-host-wire-gen.mjs` 守护生成物（`--check` 输出 `HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511`）；`identity.require=true` |
 | `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
 | `research` | investment-research | external | **enforce**（2026-12-25，REST façade 试点） | 9（系列/取数/告警/看板） | 窄 REST façade `scripts/rbac-research-upstream.mjs` 读写 DAAS SQLite 副本（隔离、不写原库）；`identity.require=true`；角色 viewer/alert_operator/dashboard_editor/analyst/admin；本地栈 9/9 角色隔离实证通过 |
 | `paper-trading` | securities-trading | external | **enforce**（2026-12-25） | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（真实 SQLite 迁移 + JWT）；`identity.require=true` |
@@ -191,7 +193,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `zhesi` | gov-politics | external | **enforce**（2026-12-25，含业务角色隔离实证） | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20（FastAPI + 业务 Bearer token1）；`identity.require=true`；角色 debater/synthesis_editor/grant_operator；本地栈 6/6 角色隔离实证通过 |
 | `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
 | `wanxing` | wanxing / wanxing-runtime | external | **enforce**（2026-12-25） | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86（Node/Express facade）；`identity.require=true`；控制台写接口另需 Logto 部署者身份 |
-| `knowledge` | document-processing | external | **enforce**（2026-12-25） | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化）；`identity.require=true` |
+| `knowledge` | document-processing | external | **enforce**（2026-12-25） | 52（知识页/检索/审核/发布） | `fd-knowledge` 52/52（Express 正则参数规范化）；`identity.require=true` |
 | `open-data-control` | crawl-platform | external | **enforce**（2026-12-25） | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9（FastAPI + SQLite + SCOPE_API_TOKEN）；`identity.require=true` |
 | `wire` | data-intelligence | external | **enforce**（2026-12-25） | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285（FastAPI + 现成 SQLite）；`identity.require=true` |
 | `edu-lti` | education | external | **enforce**（2026-12-25） | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3（FastAPI LTI）；`identity.require=true` |
@@ -259,7 +261,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 `fd-knowledge` 是 Node/Express、零依赖 SQLite 模式的独立仓库，用来验证代理机制在 Node 服务上同样成立：
 
 - 真实上游：`node src/cli.js serve --port 8104 --data-dir /tmp/knowledge-rbac-pilot`（空知识包起步）；`rbac-proxy` 3195。
-- 策略落库：`plan --service knowledge --json` 写入 121 条角色策略（viewer 23 / operator 47 / admin 51）。
+- 策略落库：`plan --service knowledge --json` 写入 122 条角色策略（viewer 23 / operator 47 / admin 52；2026-12-29 fd-knowledge 新增 DELETE `/api/knowledge/pages/{id}/artifacts/:sha256` 后 admin 模板 +1，动作 52）。
 - shadow 观察：viewer `GET /api/knowledge/health` 200 allow；viewer `POST /api/knowledge/pages` 转发上游且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建了 `shadow-blocked-know`）；operator 写 201 allow（`shadow-allowed-know`）。
 - 切 enforce 后：
   - viewer `GET /api/knowledge/health` 200 allow（`conceptCount=2`）；
@@ -267,7 +269,8 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator `POST /api/knowledge/pages` → 201（`enforce-allowed-know`）；再查共 3 页；
   - 撤销 `knowledge-viewer-get-api-knowledge-health` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge` 共 6/20。
-- 复跑：`node scripts/rbac-knowledge-acceptance.mjs`（真起 fd-knowledge 8104 + Facet 3168 + 代理 3195，在 tide 库隔离 schema `knowledge_acceptance` 落团队授权 `knowledge-acceptance` + 121 条核心策略（岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验，结束自动 drop schema）并走 shadow → enforce，输出 `KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 201 verdict=deny / operator POST 201 且 pages=2 / enforce viewer GET health 200 allow（`conceptCount=2`）/ viewer POST 403 且仍 2 页无 `enforce-blocked-know` / operator POST 201 且 3 页 / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-knowledge-enforce.test.mjs`。
+- 复跑：`node scripts/rbac-knowledge-acceptance.mjs`（真起 fd-knowledge 8104 + Facet 3168 + 代理 3195，在 tide 库隔离 schema `knowledge_acceptance` 落团队授权 `knowledge-acceptance` + 122 条核心策略（岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验，结束自动 drop schema）并走 shadow → enforce，输出 `KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 201 verdict=deny / operator POST 201 且 pages=2 / enforce viewer GET health 200 allow（`conceptCount=2`）/ viewer POST 403 且仍 2 页无 `enforce-blocked-know` / operator POST 201 且 3 页 / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-knowledge-enforce.test.mjs`。
+- **复跑（2026-12-29，收口验收 + 故事证据载体）**：`node scripts/rbac-knowledge-acceptance.mjs` → `KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed`（真起 fd-knowledge 8104 零依赖 `node:sqlite` + Facet 3168 隔离 schema `knowledge_acceptance` + rbac-proxy 3195，落团队授权 `knowledge-acceptance` + viewer 23 / operator 47 / admin 52 共 122 条核心策略并走 shadow → enforce，结束 drop）；`node --test test/rbac-knowledge-enforce.test.mjs` → 4/4 pass；`node scripts/rbac-onboarding.mjs check --service knowledge --repos-root /Users/chengsishi/finddata` → `RBAC_ONBOARDING_CHECK OK services=1 actions=52 errors=0 warnings=0`（`knowledge [external/enforce] actions=52 roles=7 scan=52/52 routes`），默认布局 `check --service knowledge` → `warnings=1`（scan=off）仍 OK；全量 check 带真实仓 `services=22 actions=2266 errors=0`（22 份清单全部 enforce 含 knowledge，warnings 为 facet-host 内部系统未配 scan 与 zhiyantai-internal 扫描仓缺失；蓝图 A3 的 20/1016 为 2026-12-25 快照）。故事证据载体 `openspec/changes/agent-rbac-knowledge-enforce-evidence`（2026-12-29 收口；`links.changes` + acceptance A1/A2/A3，`status: ready` 由 Tide gate 按证据结算）。
 
 ### 6.6 带业务 Bearer 鉴权的独立仓 enforce 试点：剧创 fd-juchuang（2026-12-25）
 
@@ -415,7 +418,8 @@ node scripts/rbac-onboarding.mjs plan --service erp --json
 RBAC_IDENTITY_SECRET=… node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190 --facet http://127.0.0.1:3155
 node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs \
   test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
-  test/rbac-onboarding.test.mjs
+  test/rbac-onboarding.test.mjs test/rbac-onboarding-workflow.test.mjs \
+  packs/tide-guide/test-skills.test.mjs
 ```
 
 ### 6.17 本地整套运行栈：一条命令跑通全部 enforce 服务（2026-12-25）
@@ -423,18 +427,19 @@ node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs
 `scripts/rbac-local-stack.mjs` 把本机全部外部 enforce 服务清单的「真实上游 + `rbac-proxy`」统一编排起来，共用一个带 `RBAC_IDENTITY_SECRET` 的独立 Facet 裁决点（端口 3270，读共享 tide 库里的策略；缺策略按清单 `plan` 自动补齐），并逐个做运行时三实证。测试：`test/rbac-local-stack.test.mjs`。
 
 ```bash
-node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 19 个 enforce 服务全量实证
+node scripts/rbac-local-stack.mjs up       # 起栈 + 校验策略 + 当前全部外部 enforce 服务（20 个）全量实证
 node scripts/rbac-local-stack.mjs verify   # 重跑实证（不重启）
 node scripts/rbac-local-stack.mjs status   # 代理 UP/DOWN
 node scripts/rbac-local-stack.mjs down     # 停掉本脚本起的进程
 ```
 
-- **端口**：上游 8202–8247、代理 3250–3268、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite、DAAS SQLite 副本均复制隔离，不写用户仓库）。
-- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **19/19**（19 个外部服务全部 enforce，新增 `zhesi` 业务角色隔离实证；`acp-chat` 为宿主内建强制，不在代理栈）。
-- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个变更动作（优先 `create/update/delete`，避免把只读 `call` 类 POST 当写探针）→ `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。实测输出 `LOCAL_STACK_VERIFY 19/19 passed`。
+- **端口**：上游 8202–8248、代理 3250–3269、本栈 Facet 3270；全部避开 3155 Facet 与 8100–8146 试点端口。运行日志与临时库在 `/tmp/rbac-local-stack/`（ERP 主数据、wire SQLite、DAAS SQLite 副本均复制隔离，不写用户仓库）。
+- **范围**：按工作树清单 `mode=enforce` 动态过滤（不把 shadow 服务假报 ready）。2026-12-25 本机实测覆盖 **19/19**（19 个外部服务全部 enforce，新增 `zhesi` 业务角色隔离实证；`acp-chat` 为宿主内建强制，不在代理栈）；2026-12-29 复跑当前 main 已扩到 **20/20**（补入 `research`/`zhiyantai`，`zhesi` 3259 在列）。
+- **每服务三实证**：① 签发 `viewer` 凭证读 → `x-rbac-verdict=allow`、`x-rbac-mode=enforce` 且 200/307（`edu-lti` 为 307 登录跳转）；② 同凭证打清单首个变更动作（优先 `create/update/delete`，避免把只读 `call` 类 POST 当写探针）→ `403` 且 body `code=RBAC_DENIED`（请求不触达上游）；③ 不带 RBAC 凭证 → `401 RBAC_IDENTITY_REQUIRED`。2026-12-25 当时实测输出 `LOCAL_STACK_VERIFY 19/19 passed`；2026-12-29 当前 20 个外部 enforce 清单输出 `LOCAL_STACK_VERIFY 20/20 passed`。
 - **业务角色隔离实证**：除每服务三实证外，`verifyErpRoles()` 跑 `ERP_ROLE_SEPARATION 6/6 passed`，`verifyResearchRoles()` 跑 `RESEARCH_ROLE_SEPARATION 9/9 passed`，`verifyZhesiRoles()` 跑 `ZHESI_ROLE_SEPARATION 6/6 passed`（debater 不可授 grants、grant_operator 可授 grants 不可综合、synthesis_editor 可综合不可授 grants）。
 - **业务鉴权与 RBAC 正交**：ERP 四垂直面另带 `X-ERP-Tenant`/`X-ERP-Staff`/`X-ERP-Customer` 与 `ERP_PAGESET_AUTH`；`juchuang`/`zhengxin`/`zhesi`/`shilun` 带业务 `Authorization: Bearer token1`；`paper-trading` 先直连上游注册登录拿 JWT；`lex` 带 `X-Admin-Token`；`open-data-control` 带 `SCOPE_API_TOKEN`；`wanxing` 用 dummy 上游依赖与 `WANXING_CONSOLE_TOKEN`。
 - **环境注意**：`open-data-control` 必须从临时目录（非仓库目录）启动，避免仓库 `.env.local` 覆盖 `FD_OPEN_DATA_MCP_DATABASE_URL`；`fd-file-service/.venv/bin/python` 软链已重指 `/opt/homebrew/bin/python3.12`（与 paper/lex/wire 同类的本机 venv 修复，不入仓）。
+- **高负载瞬时 503**：本机并行会话多、负载高时，Facet 策略读面 800ms 超时熔断（30s 内走默认档）或 rbac-proxy 1500ms 裁决超时，会让个别服务行返回 `503 RBAC_UNAVAILABLE` / `"This operation was aborted"`；属环境瞬时抖动（非清单或角色策略缺陷），负载回落后重跑 `verify` 即可复验，不代表 enforce 失效。
 - **已知边界不变**：`wanxing` 控制台写落库仍缺 Logto 部署者身份；`edu-lti` 真实 IdP launch 缺 JWKS；均如实标注，不是全闭环。
 
 
@@ -539,6 +544,7 @@ FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up
   - synthesis_editor `POST /api/v1/synthesis/detect-tensions` → 200 allow；synthesis_editor 调 `POST /api/v1/grants` → 403 `RBAC_DENIED`。
 - 实测：`LOCAL_STACK_VERIFY 19/19 passed`、`ZHESI_ROLE_SEPARATION 6/6 passed`、`RBAC_ONBOARDING_CHECK OK services=21 actions=1672 errors=0`。19 个外部服务清单现已全部 enforce。
 - **复跑（2026-12-28）**：新增独立验收脚本 `scripts/rbac-zhesi-acceptance.mjs`（真实 fd-zhesi 上游 8148 + Facet 3182 + rbac-proxy 3217；82 条角色策略在位时复用已有 bare 岗位策略，缺失才按团队归属补落库；撤销/恢复用独立探测 agent 策略，不碰共享岗位策略）与契约测试 `test/rbac-zhesi-enforce.test.mjs`（清单 enforce/20 动作/6 角色 82 模板/越面不生成策略/本地栈 6 项同名检查）。实测 `node scripts/rbac-zhesi-acceptance.mjs` → `ZHESI_ROLE_SEPARATION 6/6 passed`、`ZHESI_ENFORCE_ACCEPTANCE 11/11 passed`（含无凭证 401、撤销即拒 403、恢复即放行 200）；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up` → `LOCAL_STACK_VERIFY 20/20 passed`（当前工作树 20 个外部 enforce 清单，含 zhesi 与 research/zhiyantai）、`ZHESI_ROLE_SEPARATION 6/6 passed`（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）。
+- **复跑（2026-12-29，sprint-1798513213040 pkt-010 收口）**：基线已含 `rbac/services/zhesi.json`（mode/rollout.stage=enforce、identity.require=true、20 动作 / 6 角色）、`scripts/rbac-local-stack.mjs` 的 `verifyZhesiRoles()`（6 项）、独立验收脚本与契约测试，本次未改实现代码，只补复跑记录。实测：`node --test test/rbac-zhesi-enforce.test.mjs test/rbac-local-stack.test.mjs test/rbac-business-roles.test.mjs` → `tests 12 / pass 12 / fail 0`；`FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-zhesi-acceptance.mjs` → `ZHESI_ROLE_SEPARATION 6/6 passed`、`ZHESI_ENFORCE_ACCEPTANCE 11/11 passed`（82 条角色策略在位 `added=0`；无凭证 401；撤销即拒 403；恢复即放行 200）；本地栈（由 `up` 拉起后 `verify`）→ `LOCAL_STACK_VERIFY 20/20 passed`（zhesi 3259 读 200 allow / 写 403 / 无凭证 401）、`ZHESI_ROLE_SEPARATION 6/6 passed`（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）、`ERP_ROLE_SEPARATION 6/6`、`RESEARCH_ROLE_SEPARATION 9/9`、`ACP_CHAT_ROLE_SEPARATION 6/6`；`RBAC_ONBOARDING_CHECK OK services=1 actions=20 errors=0 warnings=0`（`zhesi [external/enforce] actions=20 roles=6 scan=20/20 routes`）。
 
 ```bash
 FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up

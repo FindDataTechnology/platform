@@ -251,7 +251,11 @@ function readWorkstreamRecords() {
     const rec = readJson(path.join(workstreamsDir, name));
     if (rec?.schema === "tide-workstream/1") out.push(rec);
   }
-  out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  // Higher priority workstreams are ticked first; older workstreams win ties
+  // so a steady queue makes progress without explicit priority tuning.
+  out.sort((a, b) => (Number(b.priority ?? 0) - Number(a.priority ?? 0))
+    || (Number(a.createdAt ?? 0) - Number(b.createdAt ?? 0))
+    || String(a.id).localeCompare(String(b.id)));
   return out;
 }
 

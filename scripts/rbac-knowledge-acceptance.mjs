@@ -6,7 +6,7 @@
 //   · 独立 Facet 裁决点（默认 3168，策略读写面落 tide 库内隔离 schema knowledge_acceptance）
 //   · rbac-proxy（默认 3195，rbac/services/knowledge.json 清单 enforce）
 // 验证链路：
-//   1) 落库团队授权 knowledge-acceptance + viewer(23)/operator(47)/admin(51) 共 121 条核心角色策略
+//   1) 落库团队授权 knowledge-acceptance + viewer(23)/operator(47)/admin(52) 共 122 条核心角色策略
 //      （岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验；隔离 schema 不污染共享策略），先 shadow 再 enforce
 //   2) shadow：viewer GET /api/knowledge/health 200 allow；viewer POST /api/knowledge/pages
 //      转发上游 201 + verdict=deny mode=shadow（落 shadow-blocked-know）；
@@ -44,8 +44,8 @@ export const KNOWLEDGE_PORTS = Object.freeze({
   proxy: Number(process.env.KNOWLEDGE_PROXY_PORT || KNOWLEDGE_DEFAULT_PORTS.proxy),
 });
 export const KNOWLEDGE_CORE_ROLES = Object.freeze(["viewer", "operator", "admin"]);
-export const KNOWLEDGE_CORE_POLICY_COUNT = 121;
-export const KNOWLEDGE_CORE_POLICY_BY_ROLE = Object.freeze({ viewer: 23, operator: 47, admin: 51 });
+export const KNOWLEDGE_CORE_POLICY_COUNT = 122;
+export const KNOWLEDGE_CORE_POLICY_BY_ROLE = Object.freeze({ viewer: 23, operator: 47, admin: 52 });
 export const KNOWLEDGE_VIEWER_READ_POLICY_ID = "knowledge-viewer-get-api-knowledge-health";
 export const KNOWLEDGE_OPERATOR_WRITE_POLICY_ID = "knowledge-operator-post-api-knowledge-pages";
 export const KNOWLEDGE_SHADOW_BLOCKED_PAGE_ID = "shadow-blocked-know";
@@ -57,7 +57,7 @@ export const KNOWLEDGE_ACCEPTANCE_CHECKS = Object.freeze([
   "shadow viewer POST /api/knowledge/pages 201 verdict=deny mode=shadow",
   "shadow operator POST /api/knowledge/pages 201 verdict=allow mode=shadow",
   "shadow 页面真实新增 pages=2",
-  "enforce 121 条核心角色策略落库",
+  "enforce 122 条核心角色策略落库",
   "enforce viewer GET /api/knowledge/health 200 allow conceptCount=2",
   "enforce viewer POST /api/knowledge/pages 403 RBAC_DENIED",
   "enforce viewer 被拒后 pages 仍 2 页且无 enforce-blocked-know",
@@ -195,11 +195,18 @@ async function callProxy(method, pathname, { role = null, body = null } = {}) {
     headers["content-type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${PROXY}${pathname}`, { method, headers, body: payload, redirect: "manual" });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch {}
-  return { status: res.status, text, json, verdict: res.headers.get("x-rbac-verdict"), mode: res.headers.get("x-rbac-mode") };
+  // 代理转发前瞬时 503（RBAC_UNAVAILABLE，无 x-rbac-verdict）做有限重试；真实 403 RBAC_DENIED 不重试。
+  for (let attempt = 1; ; attempt += 1) {
+    const res = await fetch(`${PROXY}${pathname}`, { method, headers, body: payload, redirect: "manual" });
+    const text = await res.text();
+    if (res.status === 503 && !res.headers.get("x-rbac-verdict") && /RBAC_UNAVAILABLE/.test(text) && attempt < 20) {
+      await sleep(250);
+      continue;
+    }
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    return { status: res.status, text, json, verdict: res.headers.get("x-rbac-verdict"), mode: res.headers.get("x-rbac-mode") };
+  }
 }
 
 const pageIds = (r) => (r.json?.pages || []).map((p) => p.id);
@@ -265,7 +272,7 @@ export async function runKnowledgeAcceptance() {
     await waitUp(`${FACET}/api/rbac/policies`, 60000, "Facet 裁决点");
     console.log(`READY facet ${FACET}`);
 
-    // 3) 落库团队授权 + 121 条核心策略（先 shadow 档）并起 shadow 代理
+    // 3) 落库团队授权 + 122 条核心策略（先 shadow 档）并起 shadow 代理
     await upsertTeamGrant();
     for (const tpl of templates) await upsertPolicy(tpl, "shadow");
     proxy = spawnService("rbac-proxy", [process.execPath, "scripts/rbac-proxy.mjs", "--manifest", "rbac/services/knowledge.json", "--port", String(KNOWLEDGE_PORTS.proxy), "--facet", FACET, "--upstream", `knowledge=${UPSTREAM}`, "--mode", "shadow"], ROOT, { RBAC_IDENTITY_SECRET: SECRET });

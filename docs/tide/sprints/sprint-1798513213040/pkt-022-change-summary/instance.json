@@ -1,0 +1,162 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-022-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 serious-text 故事 us-st-time-validity（按时间效力筛选——只取现行有效的条文）的场景证据载体：核验基线已有实现（commit 5c313d9ff9：lib/legal-text-caliber.js 的多历史版本筛选 / 显式效力状态字段 / include_historical 取回与生效区间 / 未标注效力归一化为「效力未知」，以及 server/routes/legal-text.js 的参数透传），新增 change serious-text-time-validity-evidence（acceptance.yaml 以 command-succeeds 绑定两条可复跑探针、spec 增量锁住口径）并在 product-blueprints/serious-text.yaml 登记 links.changes（version 16→17，故事 status 保持 draft）；两条场景探针 pass、单测 59/59 通过、声明/蓝图/openspec 校验全绿。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-time-validity-evidence/acceptance.yaml（新建）",
+        "description": "按 story-evidence-binding 格式声明 us-st-time-validity 的 acc-st-validity-1 / acc-st-validity-2 两条场景：kind=command-succeeds，target 为既有场景探针 node scripts/test-serious-text-stories.mjs --story us-st-time-validity --scenario acc-st-validity-1|2，expect=pass；不读静态文案、不伪造回执。"
+      },
+      {
+        "area": "openspec/changes/serious-text-time-validity-evidence/specs/serious-text-time-validity-evidence/spec.md（新建）",
+        "description": "新增含 Purpose 的规格增量与 3 条 Requirement / 3 条 Scenario：①仅现行有效（preset=effective-only / validity=effective）只回现行版本，命中显式带效力状态字段（validity_status/validity_label/caliber.validity）与 is_current/version_status，默认隐藏历史版本，include_historical=true 取回历史版本并标注生效区间（effective_from/effective_to/effective_interval.label），同组多条 effective 取生效起始日最新者，非法 include_historical 报 INVALID_FILTER；②未标注效力状态（缺 validity/空白）归一化为 unknown「效力未知」、validity_known=false、is_current=false，不被仅现行有效混入且计入 excluded_by_caliber；③探针直接调用真实实现 lib/legal-text-caliber.js 的 validateCorpus/searchLegalText，acceptance.yaml 与蓝图 links.changes 双侧登记。"
+      },
+      {
+        "area": "openspec/changes/serious-text-time-validity-evidence/proposal.md、tasks.md、.openspec.yaml（新建）",
+        "description": "新增 story-evidence 载体 change 的说明与计划：frontmatter lane=fix、stories=[us-st-time-validity] 并含 ## Stories；Why 说明基线已有实现与探针（pkt-062 / commit 5c313d9ff9）及缺口仅是缺少证据载体与声明；tasks.md 记录载体登记与已执行的验证命令结果；.openspec.yaml 声明 schema: spec-driven / created: 2026-12-29。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "在 us-st-time-validity 故事上登记 links.changes: [serious-text-time-validity-evidence]（附实现与探针指针注释）；version 16→17、updated 保持 2026-12-29、history 顶部追加 v17 记录；不改故事正文、acceptance 文本与 status: draft，不手改 verified，不改其他故事。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-022-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（相对路径指向新建 change 文件、既有实现/测试/探针与蓝图）；version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-time-validity --scenario acc-st-validity-1",
+        "result": "exit 0：pass us-st-time-validity.acc-st-validity-1: 多版本语料仅现行有效检索只回现行版本 statute:demo:1:v2021（带 validity_status=effective）；include_historical 取回 2 个版本并标注历史版本生效区间 1999-10-01 至 2021-01-01",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-time-validity --scenario acc-st-validity-2",
+        "result": "exit 0：pass us-st-time-validity.acc-st-validity-2: 未标注效力的条目标为「效力未知」（validity=unknown, is_current=false），不被仅现行有效检索混入",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js",
+        "result": "exit 0：tests 59 / suites 0 / pass 59 / fail 0 / cancelled 0 / skipped 0（含 us-st-time-validity 多版本/未知效力/GET-POST 路由/真实 loopback HTTP 用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-time-validity-evidence",
+        "result": "exit 0：serious-text-time-validity-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 17；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-time-validity-evidence --strict",
+        "result": "exit 0：Change 'serious-text-time-validity-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-text-time-validity-evidence",
+        "result": "exit 0：ensure-purpose: serious-text-time-validity-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"serious-text\", scanChanges: true, limit: 80})'",
+        "result": "exit 0：storyGaps=0（us-st-time-validity 不再以 no-carrier 列入故事缺口）；changeGaps 中新增「完成 change：serious-text-time-validity-evidence（收尾归档）」（待归档属预期收尾项）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-1798513213040/pkt-022-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：整仓 ERROR 均来自其他并行 change/story（agent-rbac-lex-enforce-evidence、gov-politics-regime-timeseries-evidence、facet-bench-observation-readface、zhiyantai-internal 跨仓链接等）；输出中无 serious-text-time-validity-evidence / us-st-time-validity 相关条目",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "change serious-text-time-validity-evidence 仍在活跃区待收尾归档，主 spec 未同步（归档时合并）；gap 扫描因此把该 change 列为「收尾归档」候选属预期。",
+      "故事 us-st-time-validity 的 status 保持 draft，未手改 verified；由 Tide gate/verdict 按 acceptance.yaml 与场景证据结算。",
+      "本包未改运行时实现（实现已于 sprint-20261228-050725 pkt-062 / commit 5c313d9ff9 落地），仅补证据载体与双侧登记；若后续改动 lib/legal-text-caliber.js 的版本判定或 include_historical 语义，需同步重跑两条探针与 59 条单测。",
+      "整仓 node scripts/check-product-blueprint.mjs changes --strict 因其他并行 change/story 的既有登记问题报红；本 change 不在其错误列表中，蓝图 strict 与 acceptance 声明校验已独立通过。",
+      "当前工作树原本缺 node_modules，为运行 blueprint/声明校验脚本临时创建了 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules；软链不入库，不影响提交内容。"
+    ],
+    "followUps": [
+      "归档 serious-text-time-validity-evidence 时把 specs/serious-text-time-validity-evidence/spec.md 合并进 openspec/specs/serious-text-time-validity-evidence/spec.md 并确认 Purpose 非占位。",
+      "由 Tide 集成门禁/故事裁决按 acceptance.yaml 与两条场景探针的实测输出评估 us-st-time-validity 的故事状态。",
+      "后续改动 lib/legal-text-caliber.js 或 server/routes/legal-text.js 的时效筛选/历史版本逻辑时，重跑 acc-st-validity-1|2 探针与 legal-text 单测确认判据未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-text-time-validity-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-text-time-validity-evidence/specs/serious-text-time-validity-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-time-validity-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-text-time-validity-evidence/tasks.md"
+    },
+    {
+      "id": "caliber-lib",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "caliber-tests",
+      "path": "../../../../../lib/legal-text-caliber.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-route-tests",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-022 补齐 us-st-time-validity 故事证据：新增 change serious-text-time-validity-evidence（acceptance.yaml 两条场景声明、spec 增量、proposal/tasks）并在 product-blueprints/serious-text.yaml 登记 links.changes（version 16→17，status 保持 draft）；核实既有实现与 59 条单测、两条场景探针通过，补全变更摘要对象实例并置 status=review"
+    }
+  ]
+}
