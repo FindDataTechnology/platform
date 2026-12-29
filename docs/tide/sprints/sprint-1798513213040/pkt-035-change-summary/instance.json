@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-035-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-onboarding-mode 收口补齐故事证据载体：新增 change agent-rbac-onboarding-mode-evidence（acceptance.yaml 以 command-succeeds 把 A1/A2/A3 绑定到 packs/tide-guide/test-skills.test.mjs、test/rbac-onboarding-workflow.test.mjs、test/rbac-onboarding.test.mjs 与 rbac-onboarding list + erp/research/acp-chat 单服务 check），蓝图故事登记 links.changes（version 65→66，status 保持 ready）；同步修正 docs/rbac-service-onboarding.md §6 快照漂移（22 份清单 2177→2266 动作、facet-host 904→992 动作 = 481 写 + 511 读，本机 finddata 布局 check errors=0 warnings=2 均为环境性）并补 §5.1 证据载体指针与 §7 复跑命令。复跑实测 test-skills 72/72、workflow 4/4、onboarding 10/10 全绿，单服务 check erp 154/154、research scan=off、acp-chat 45/45，声明校验/蓝图 strict/openspec strict/git diff --check 全过。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-onboarding-mode-evidence/",
+        "description": "新增故事 us-rbac-onboarding-mode 的证据载体 change：.openspec.yaml（spec-driven，created 2026-12-29）、acceptance.yaml（3 条 command-succeeds 场景声明：A1 → node --test packs/tide-guide/test-skills.test.mjs；A2 → node --test test/rbac-onboarding-workflow.test.mjs && node --test test/rbac-onboarding.test.mjs；A3 → workflow 测试 && rbac-onboarding list && check --service erp/research/acp-chat）、proposal.md（lane: fix / stories: us-rbac-onboarding-mode，说明实现已在基线、缺口是 links.changes 与承载 change 缺失 + docs §6 快照漂移）、tasks.md 与 tasks.yaml（证据载体、验证与诚实边界均按实际结果勾选）、specs/agent-rbac-onboarding-mode/spec.md（5 条 ADDED Requirement + A1/A2/A3a/A3b/声明校验场景，锁住技能声明一致、文档+技能接入链/七岗/DoD/CLI 只读边界、首批清单合法且 shadow 起步的历史口径、全领域 check 0 errors 与自包含判据双侧登记）。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-onboarding-mode/spec.md",
+        "description": "同步主规格 agent-rbac-onboarding-mode（Purpose + 5 条 Requirement + 场景），与 change 规格增量口径一致，供 openspec validate --type spec --strict 校验通过。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-onboarding-mode 登记 links.changes: [agent-rbac-onboarding-mode-evidence]（仅指针注释 + links，故事正文/验收条文/status: ready 保持不改）；蓝图 version 65→66 并追加 history v66 记录本包收口口径与复跑实测；check-product-blueprint --strict 输出 OK — 39 story(ies), version 66。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "§5.1 补故事场景证据载体指针（change agent-rbac-onboarding-mode-evidence 与三条可复跑回归）；§6 快照日期更新为 2026-12-29 并纠偏数字：22 份服务清单 / 2266 个动作（全部 enforce）、facet-host 992（481 写 + 511 读，rbac-host-wire-gen --check 守护）、本机 finddata 布局 check services=22 actions=2266 errors=0 warnings=2（2 条环境性告警）；§7 复跑命令追加 test/rbac-onboarding-workflow.test.mjs 与 packs/tide-guide/test-skills.test.mjs。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-035-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 blocks schema 补全本变更摘要对象实例（summary/changes/verification/risks/followUps/refs），status 置 review、version 1.0.0，changelog 追加本次收口记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test packs/tide-guide/test-skills.test.mjs",
+        "result": "tests 72 / pass 72 / fail 0 / cancelled 0 / skipped 0（exit 0）；含 rbac-onboarding SKILL.md 存在、frontmatter 必填字段/name/version/description 与 manifest 一致及 presence 断言",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding-workflow.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0（exit 0）；A1 技能声明一致、A2 文档+技能链路/七岗/DoD/CLI 边界、A2 CLI 只读边界、A3 erp/research/acp-chat 清单合法与全领域 check 全过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0 / cancelled 0 / skipped 0（exit 0）；含库内清单全绿 / ERP 供应链 154/154 路由全覆盖（本机 finddata 兄弟仓实测）、check 负向 FastAPI+Express、plan 策略骨架不落库、domains 30 领域、scaffold 默认 shadow 不覆盖、domain-sweep 幂等",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs test/rbac-onboarding-workflow.test.mjs packs/tide-guide/test-skills.test.mjs",
+        "result": "tests 86 / pass 86 / fail 0 / cancelled 0 / skipped 0（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs list",
+        "result": "exit 0；列出 22 份服务清单，全部 enforce；erp actions=154、research actions=9、acp-chat actions=45、facet-host actions=992",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0；RBAC_ONBOARDING_CHECK OK services=22 actions=2266 errors=0 warnings=2；19 个可扫描服务全部 covered=routes（erp 154/154、acp-chat 45/45、wire 285/285、zhiyantai scan=off 因本机缺 zhiyantai-internal 仓）；2 条 warning 为环境性：facet-host 内部系统未配 scan、zhiyantai-internal 扫描仓不存在；uncoveredWrites/staleActions 均为空",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service erp --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=154 errors=0 warnings=0；erp [external/enforce] actions=154 roles=7 scan=154/154 routes（不带 --repos-root 的默认布局下同命令 exit 0、warnings=1 为缺 sibling 仓的环境性扫描跳过告警）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service research",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=9 errors=0 warnings=0；research [external/enforce] actions=9 roles=5 scan=off",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service acp-chat",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=45 errors=0 warnings=0；acp-chat [internal/enforce] actions=45 roles=4 scan=45/45 routes",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs domains --json",
+        "result": "exit 0；ok=true domains=30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "exit 0；HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-onboarding-mode-evidence",
+        "result": "agent-rbac-onboarding-mode-evidence: 3 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 66 + ✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-onboarding-mode-evidence --strict --no-interactive && openspec validate agent-rbac-onboarding-mode --type spec --strict --no-interactive",
+        "result": "Change 'agent-rbac-onboarding-mode-evidence' is valid；Specification 'agent-rbac-onboarding-mode' is valid（均 exit 0，无 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图 A3 文案仍是 2026-12-25 成文基线（20 份清单 / 1016 动作 / 0 告警 / 全部 shadow 起步 / acp-chat 40 = 24 写 + 16 读）；当前实测为 22 份清单 / 2266 动作 / 全部 enforce / acp-chat 45 = 28 写 + 17 读，warnings=2 为环境性。本包不改蓝图正文，回归测试对数量取下界并锁定当前事实，证据载体规格里如实写明历史口径。",
+      "全领域 check 的 2 条 warning 是环境性的：本机未检出 zhiyantai-internal 扫描仓导致 zhiyantai 252 动作 scan=off；facet-host 为 internal 系统且未配 scan（992 动作由 scripts/rbac-host-wire-gen.mjs --check 守护，实测 actions=992 writes=481 reads=511）。",
+      "ERP 154/154 真仓扫描依赖本机 sibling 仓 fd-erp-vertical-api（通过 --repos-root /Users/chengsishi/finddata 或 RBAC_REPOS_ROOT 提供）；无该仓的环境单服务 check 以 warnings=1 跳过扫描但仍 exit 0，test/rbac-onboarding.test.mjs 的 ERP 154/154 用例按环境跳过。",
+      "本包只补故事证据载体与文档快照纠偏，未改 RBAC 运行时、rbac-onboarding CLI、SKILL.md 与 rbac/services/*.json；运行时行为风险不因本包增减。",
+      "本包未创建可选文档 architecture-impact：架构本身未变化（仅证据载体、规格与快照纠偏）。"
+    ],
+    "followUps": [
+      "归档时由 Tide gate/verdict 按 acceptance.yaml 三条场景证据判定故事状态（蓝图 status 保持 ready，不手改 verified）；change 规格已同步落盘到 openspec/specs/agent-rbac-onboarding-mode/spec.md。",
+      "检出 zhiyantai-internal 仓后跑 node scripts/rbac-onboarding.mjs check --service zhiyantai --repos-root <repos-root> 补齐 zhiyantai 252 动作扫描证据。",
+      "评估为 facet-host 增配 scan 或把 rbac-host-wire-gen --check 纳入构建闸，消除全领域 check 的内部系统未配 scan 告警。",
+      "下次蓝图修订时评估是否把 us-rbac-onboarding-mode 的 A3 快照文案（20 份 / 1016 动作 / acp-chat 40）更新为当前事实或明确标注历史基线，避免读者误读。"
+    ]
+  },
+  "refs": [
+    { "id": "change-proposal", "path": "../../../../../openspec/changes/agent-rbac-onboarding-mode-evidence/proposal.md" },
+    { "id": "change-acceptance", "path": "../../../../../openspec/changes/agent-rbac-onboarding-mode-evidence/acceptance.yaml" },
+    { "id": "change-spec", "path": "../../../../../openspec/changes/agent-rbac-onboarding-mode-evidence/specs/agent-rbac-onboarding-mode/spec.md" },
+    { "id": "change-tasks", "path": "../../../../../openspec/changes/agent-rbac-onboarding-mode-evidence/tasks.md" },
+    { "id": "change-tasks-yaml", "path": "../../../../../openspec/changes/agent-rbac-onboarding-mode-evidence/tasks.yaml" },
+    { "id": "main-spec", "path": "../../../../../openspec/specs/agent-rbac-onboarding-mode/spec.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" },
+    { "id": "onboarding-doc", "path": "../../../../../docs/rbac-service-onboarding.md" },
+    { "id": "onboarding-skill", "path": "../../../../../packs/tide-guide/skills/rbac-onboarding/SKILL.md" },
+    { "id": "pack-manifest", "path": "../../../../../packs/tide-guide/manifest.json" },
+    { "id": "workflow-test", "path": "../../../../../test/rbac-onboarding-workflow.test.mjs" },
+    { "id": "onboarding-test", "path": "../../../../../test/rbac-onboarding.test.mjs" },
+    { "id": "skills-test", "path": "../../../../../packs/tide-guide/test-skills.test.mjs" },
+    { "id": "onboarding-cli", "path": "../../../../../scripts/rbac-onboarding.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-035 收口：新增 agent-rbac-onboarding-mode-evidence（acceptance 绑定 A1/A2/A3、spec 增量与主规格同步、tasks.yaml/tasks.md、蓝图 links.changes 与 version 66），修正 docs/rbac-service-onboarding.md §6 快照为 22 份/2266 动作（facet-host 992=481 写+511 读）并补 §5.1/§7，记录 test-skills 72/72、workflow 4/4、onboarding 10/10、check 与 openspec/blueprint 验证结果，status 置 review"
+    }
+  ]
+}
