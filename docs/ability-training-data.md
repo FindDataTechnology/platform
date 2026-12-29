@@ -142,3 +142,11 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 - 依据用户明确口径：豆包按积分计费、没有 token usage 概念；不同 harness 对 usage/cost 上报有各自取舍，不应强求不开放的接口。tokens/cost 在训练数据契约中明确为**可选观测信号**，不是 sample 完整性要求，不用积分反推或伪造 token/成本。
 - bench 训练数据导出新增 `manifest.ability_training_quality.training_sample_policy`（`required_for_complete=[task_input_prompt,outcome,transcript_response]`，`optional_signals` 含 `latency_ms/tokens/cost/tool_events/build_sha/prompt_digest`）、`training_samples.by_harness`（tier/outcome scope/outcome status 分布）与 `training_signals.by_harness`（with/without_observed_* 计数）；只陈述观测事实，不推断 harness 永久不支持，也不影响 `training_sample.tier`。
 - 本机 live 实测：`doubao` 9 条 spawn 中 `with_tokens=0, with_cost=0`，但 4 条仍为 `tier=complete`；`opencode` 2 条 `with_tokens=2, with_cost=2`；`acp` 4 条 `with_cost=1, with_tokens=0`；`codex` 1 条无 tokens/cost；`unrecorded` 3 条无信号。bench 提交 `d9afd80` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §34。
+
+
+### 6.8 能力领域矩阵与训练样本保真度字段（2026-12-29，v11；bench 侧）
+
+- `spawn_executions[].ability_domains` 由 spawn abilities 联表不可变 `ability_snapshots[].domain` 派生；`missing_snapshot`/`unrecorded` 为显式哨兵，多领域跨能力 spawn 计入每个所属领域，且能力领域与观测域导出参数 `domains` 分属不同 taxonomy，后者不裁剪 ability 层导出。
+- `manifest.ability_training_quality` 增加 `training_samples.by_ability_domain`、`training_signals.by_ability_domain`（以及 transcript coverage `by_ability_domain`），与 per-harness 矩阵同构；`ability_summary.ability_domain_counts` 给出成员计数。
+- `training_sample` 新增 `has_acceptance`、`transcript_truncated`、`evidence_truncated` 及 `with_acceptance`、`with_truncated_transcript`、`with_truncated_evidence` flags；截断显式保留、不重建缺失轮次、不降低 tier，但完整轨迹训练下游应显式过滤。
+- 本机 live 实测 v11：19 spawns 全部为 `commercial-analysis` 能力域；`with_acceptance=16`、截断计数 0；`dataset_id=obs-train-f350e7263e353769`。bench 提交 `6f9125b` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §35。
