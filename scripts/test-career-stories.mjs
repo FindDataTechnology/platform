@@ -55,6 +55,7 @@ const boardSection = (html, channel) => {
 const LEDGER_CLI = path.join(ROOT, "scripts/commitment-ledger.mjs");
 const ATTEST_CLI = path.join(ROOT, "scripts/employer-attest.mjs");
 const RECRUITER_PATH_CLI = path.join(ROOT, "scripts/recruiter-path.mjs");
+const RERUN_CLI = path.join(ROOT, "scripts/verdict-rerun.mjs");
 const runLedger = (args) =>
   JSON.parse(
     execFileSync(process.execPath, [LEDGER_CLI, ...args], {
@@ -73,6 +74,20 @@ const runRecruiterGuide = (args) =>
       stdio: ["ignore", "pipe", "pipe"],
     }),
   );
+const runRerun = (args) => {
+  const res = spawnSync(process.execPath, [RERUN_CLI, ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  let json = null;
+  try {
+    json = JSON.parse(res.stdout);
+  } catch {
+    /* 人读面 / 错误走 stderr */
+  }
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr, json };
+};
 
 // ── 真跑兄弟仓 fd-recruitment-mcp（us-a-import-jobposting 场景判据） ──
 // 实现本体在 fd-recruitment-mcp（server.preview_job_posting / import_job_posting /
@@ -3252,6 +3267,303 @@ export async function wages() {
         fail("入账裁决 missing 未点名读不到数据");
       }
       return "dataFile 读不到 → 该项 undecidable（非 fail 非 pass）且缺失清单点名缺文件+错误；整体 undecidable 入账 v-*";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  // ── us-h-arbiter-rerun-verdict：仲裁者按判据版本复跑裁决（真跑 verdict-rerun CLI） ──
+  "us-h-arbiter-rerun-verdict.acc-h-arbiter-1": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-arbiter-rerun-1-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      const cm = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["一份周报草稿"],
+          refuse: ["不写生产"],
+          criteria: [
+            { criterion: "weekly-report", version: 1, kind: "report-landed", statement: "周报已落盘并可读" },
+            { criterion: "tests-green", version: 1, kind: "tests-pass" },
+          ],
+          deadline: "2027-06-30T00:00:00Z",
+          atRisk: 50,
+          executorKind: "human-with-agents",
+        }),
+        "--json",
+      ]);
+      const old = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          commitmentId: cm.id,
+          state: "pass",
+          verdictBy: "arbiter-alice",
+          criterionVersions: { "tests-green": 1, "weekly-report": 1 },
+          evidence: [
+            { criterion: "weekly-report", version: 1, ref: "file:reports/weekly.md#weekly" },
+            { criterion: "tests-green", version: 1, ref: "cmd: npm test -- weekly-report" },
+          ],
+          decidedAt: "2026-12-27T00:00:00.000Z",
+          expiresAt: "2027-06-30T00:00:00Z",
+        }),
+        "--json",
+      ]);
+      if (!/^v-[0-9a-f]{12}$/.test(old.id ?? "")) fail(`旧裁决未返回合法 id：${old.id}`);
+      if (old.record?.criterionVersions?.["weekly-report"] !== 1) fail("旧裁决缺判据版本快照");
+      if (!Array.isArray(old.record?.evidence) || old.record.evidence.length !== 2) fail("旧裁决缺证据");
+      const obsFile = path.join(dir, "observations.json");
+      writeFileSync(
+        obsFile,
+        JSON.stringify({
+          "weekly-report": { state: "pass", evidence: ["file:reports/weekly.md#weekly"] },
+          "tests-green": { state: "pass", evidence: [{ ref: "cmd: npm test -- weekly-report", exitCode: 0 }] },
+        }),
+        "utf8",
+      );
+      const receipt = path.join(dir, "rerun-evidence.json");
+      const first = runRerun([
+        "rerun",
+        "--ledger",
+        ledger,
+        "--verdict",
+        old.id,
+        "--verdict-by",
+        "arbiter-bob",
+        "--observations",
+        obsFile,
+        "--receipt",
+        receipt,
+        "--now",
+        "2026-12-28T01:00:00.000Z",
+        "--json",
+      ]);
+      if (first.status !== 0 || first.json?.ok !== true) fail(`复跑应成功：${first.stderr || first.stdout}`);
+      const out1 = first.json;
+      if (out1.added !== true || !/^v-[0-9a-f]{12}$/.test(out1.id ?? "") || out1.id === old.id) {
+        fail(`复跑应产生新裁决入账：id=${out1.id} added=${out1.added}`);
+      }
+      if (out1.state !== "pass") fail(`复跑结论应为 pass：${out1.state}`);
+      if (out1.criterionVersions?.["weekly-report"] !== 1 || out1.criterionVersions?.["tests-green"] !== 1) {
+        fail(`复跑应用旧判据版本：${JSON.stringify(out1.criterionVersions)}`);
+      }
+      if (out1.record?.rerunOf !== old.id) fail(`新裁决未关联旧裁决：${JSON.stringify(out1.record)}`);
+      if (out1.record?.criterionVersions?.["weekly-report"] !== 1) fail("新裁决未钉旧判据版本");
+      const receiptDoc = existsSync(receipt) ? JSON.parse(readFileSync(receipt, "utf8")) : null;
+      if (!receiptDoc || receiptDoc.schema !== "verdict-rerun-evidence/v1") fail("复跑证据包未写出或 schema 不符");
+      if (receiptDoc.verdictId !== old.id) fail("复跑证据包未钉旧裁决 id");
+      if (
+        !Array.isArray(receiptDoc.criteria) ||
+        !receiptDoc.criteria.some(
+          (c) => c.criterion === "weekly-report" && c.version === 1 && c.statement === "周报已落盘并可读",
+        )
+      ) {
+        fail(`复跑证据包缺冻结判据定义：${JSON.stringify(receiptDoc.criteria)}`);
+      }
+      if (!receiptDoc.observations || !receiptDoc.observations["weekly-report"]) {
+        fail("复跑证据包未带观测数据（第三方无法独立执行）");
+      }
+      const repro = out1.rerunEvidence?.reproduce;
+      if (!Array.isArray(repro?.args) || !repro.args.includes("--from-receipt")) {
+        fail("复跑证据缺可执行 reproduce 命令");
+      }
+      const read1 = runLedger(["read", "--ledger", ledger, "--json"]);
+      if (read1.counts?.verdicts !== 2) fail(`复跑后账本应有 2 条裁决：${JSON.stringify(read1.counts)}`);
+      const oldView = read1.verdicts.find((v) => v.id === old.id);
+      const newView = read1.verdicts.find((v) => v.id === out1.id);
+      if (!oldView?.reruns?.includes(out1.id)) fail(`旧裁决读面未列出复跑新裁决：${JSON.stringify(oldView)}`);
+      if (newView?.rerunOf !== old.id) fail(`新裁决读面未指回旧裁决：${JSON.stringify(newView)}`);
+
+      // 第三方可独立执行：删掉原观测文件，仅凭账本 + 证据包按 reproduce.args 复跑
+      rmSync(obsFile);
+      const again = spawnSync(process.execPath, [RERUN_CLI, ...repro.args], {
+        cwd: ROOT,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      if (again.status !== 0) fail(`第三方按证据包独立复跑失败：${again.stderr || again.stdout}`);
+      const againJson = JSON.parse(again.stdout);
+      if (againJson.state !== "pass" || againJson.id !== out1.id || againJson.added !== false) {
+        fail(`第三方独立复跑应同态幂等：state=${againJson.state} id=${againJson.id} added=${againJson.added}`);
+      }
+      // 第三方换自己的身份复跑：产出独立裁决入账，仍关联同一旧裁决
+      const thirdArgs = repro.args.map((a) => (a === "arbiter-bob" ? "arbiter-carol" : a));
+      const third = spawnSync(process.execPath, [RERUN_CLI, ...thirdArgs], {
+        cwd: ROOT,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      if (third.status !== 0) fail(`第三方换身份复跑失败：${third.stderr || third.stdout}`);
+      const thirdJson = JSON.parse(third.stdout);
+      if (
+        thirdJson.added !== true ||
+        thirdJson.id === out1.id ||
+        thirdJson.record?.verdictBy !== "arbiter-carol" ||
+        thirdJson.record?.rerunOf !== old.id
+      ) {
+        fail(
+          `第三方换身份复跑未独立入账关联：${JSON.stringify({ id: thirdJson.id, added: thirdJson.added, record: thirdJson.record })}`,
+        );
+      }
+      const read2 = runLedger(["read", "--ledger", ledger, "--json"]);
+      if (read2.counts?.verdicts !== 3) fail(`第三方复跑后账本应有 3 条裁决：${read2.counts?.verdicts}`);
+      if (!read2.verdicts.find((v) => v.id === old.id)?.reruns?.includes(thirdJson.id)) {
+        fail("旧裁决未关联第三方复跑裁决");
+      }
+      return "按旧裁决钉住判据版本复跑→新裁决入账（rerunOf→旧、旧.reruns→新）；证据包自包含（冻结判据全文+观测），删原观测后第三方按 reproduce 独立执行同态并换身份入账";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  "us-h-arbiter-rerun-verdict.acc-h-arbiter-2": () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "career-arbiter-rerun-2-"));
+    try {
+      const ledger = path.join(dir, "ledger.json");
+      const cm = runLedger([
+        "register-commitment",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          deliver: ["一份周报草稿"],
+          refuse: ["不写生产"],
+          criteria: [{ criterion: "weekly-report", version: 1, kind: "report-landed", statement: "周报已落盘并可读" }],
+          deadline: "2027-06-30T00:00:00Z",
+          atRisk: 50,
+        }),
+        "--json",
+      ]);
+      const old = runLedger([
+        "register-verdict",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          commitmentId: cm.id,
+          state: "pass",
+          verdictBy: "arbiter-alice",
+          criterionVersions: { "weekly-report": 1 },
+          evidence: [{ criterion: "weekly-report", version: 1, ref: "file:reports/weekly.md" }],
+          decidedAt: "2026-12-27T00:00:00.000Z",
+          expiresAt: "2027-06-30T00:00:00Z",
+        }),
+        "--json",
+      ]);
+      const check0 = runRerun(["check", "--ledger", ledger, "--verdict", old.id, "--json"]);
+      if (check0.status !== 0 || check0.json?.consistent !== true) {
+        fail(`未改判据时核对应一致：${check0.stdout || check0.stderr}`);
+      }
+      // 判据在派发后被改动（违规）：weekly-report 升版 v1 → v2
+      const bump = runLedger([
+        "register-criterion",
+        "--ledger",
+        ledger,
+        "--data",
+        JSON.stringify({
+          commitmentId: cm.id,
+          criterion: "weekly-report",
+          version: 2,
+          kind: "report-landed",
+          statement: "周报落盘且通过新规评审",
+        }),
+        "--json",
+      ]);
+      if (bump.added !== true || bump.record?.version !== 2) fail("判据升版 v2 未入账");
+      const ledgerAfterBump = readFileSync(ledger, "utf8");
+
+      const check1 = runRerun(["check", "--ledger", ledger, "--verdict", old.id, "--json"]);
+      if (check1.status !== 1) fail(`判据被改动后核对应 exit 1：status=${check1.status}`);
+      const bad = check1.json;
+      if (bad?.consistent !== false || bad?.refused !== true || bad?.code !== "CRITERIA_VERSION_MISMATCH") {
+        fail(`核对未指出判据版本不一致：${JSON.stringify(bad)}`);
+      }
+      if (!/判据版本不一致/.test(bad.message ?? "") || !/拒绝以新判据裁决老承诺/.test(bad.message ?? "")) {
+        fail(`核对文案未指出不一致/拒绝新判据：${bad.message}`);
+      }
+      const mm = bad.mismatches?.find((m) => m.criterion === "weekly-report");
+      if (mm?.frozen !== 1 || mm?.current !== 2) {
+        fail(`不一致明细缺 weekly-report 1→2：${JSON.stringify(bad.mismatches)}`);
+      }
+
+      const obsFile = path.join(dir, "obs-v1.json");
+      writeFileSync(
+        obsFile,
+        JSON.stringify({ "weekly-report": { state: "pass", evidence: ["file:reports/weekly.md"] } }),
+        "utf8",
+      );
+      // 拒绝以新判据裁决老承诺（--criteria current）：exit 1，账本不变
+      const currentRes = runRerun([
+        "rerun",
+        "--ledger",
+        ledger,
+        "--verdict",
+        old.id,
+        "--verdict-by",
+        "arbiter-bob",
+        "--criteria",
+        "current",
+        "--observations",
+        obsFile,
+        "--now",
+        "2026-12-28T01:00:00.000Z",
+        "--json",
+      ]);
+      if (currentRes.status !== 1) fail(`以新判据裁决老承诺应 exit 1：status=${currentRes.status}`);
+      let errJson = null;
+      try {
+        errJson = JSON.parse(currentRes.stderr);
+      } catch {
+        /* ignore */
+      }
+      if (errJson?.error?.code !== "CRITERIA_VERSION_MISMATCH") {
+        fail(`应报 CRITERIA_VERSION_MISMATCH：${currentRes.stderr}`);
+      }
+      if (!/拒绝以新判据裁决老承诺/.test(errJson?.error?.message ?? "")) {
+        fail(`拒绝文案缺拒绝新判据：${errJson?.error?.message}`);
+      }
+      if (readFileSync(ledger, "utf8") !== ledgerAfterBump) fail("拒绝以新判据裁决时不得改写账本");
+      if (runLedger(["read", "--ledger", ledger, "--json"]).counts?.verdicts !== 1) {
+        fail("拒绝时不得入账新裁决");
+      }
+
+      // 按冻结 v1 仍可复跑：新裁决钉 v1 不钉 v2，报告如实指出当前版本不一致
+      const frozenRes = runRerun([
+        "rerun",
+        "--ledger",
+        ledger,
+        "--verdict",
+        old.id,
+        "--verdict-by",
+        "arbiter-bob",
+        "--observations",
+        obsFile,
+        "--now",
+        "2026-12-28T02:00:00.000Z",
+        "--json",
+      ]);
+      if (frozenRes.status !== 0 || frozenRes.json?.state !== "pass") {
+        fail(`按冻结 v1 复跑应成立：${frozenRes.stderr || frozenRes.stdout}`);
+      }
+      const f = frozenRes.json;
+      if (f.criteriaSource !== "frozen" || f.criterionVersions?.["weekly-report"] !== 1) {
+        fail(`冻结复跑未用 v1：${JSON.stringify(f.criterionVersions)}`);
+      }
+      if (f.criteriaCheck?.consistent !== false || f.criteriaCheck?.code !== "CRITERIA_VERSION_MISMATCH") {
+        fail("冻结复跑报告未指出当前判据版本不一致");
+      }
+      if (f.record?.criterionVersions?.["weekly-report"] !== 1 || f.record?.rerunOf !== old.id) {
+        fail("新裁决未钉历史 v1 并关联旧裁决");
+      }
+      const view = runLedger(["read", "--ledger", ledger, "--json"]);
+      if (view.counts?.verdicts !== 2) fail(`冻结复跑后账本应有 2 条裁决：${view.counts?.verdicts}`);
+      if (view.commitments?.[0]?.criteriaVersion?.["weekly-report"] !== 2) {
+        fail("承诺当前判据版本应为 v2（被违规改动事实保留）");
+      }
+      return "判据派发后改动（v1→v2）：check 退 1 指出判据版本不一致（weekly-report 1→2）并拒绝以新判据裁决老承诺；--criteria current 退 1 CRITERIA_VERSION_MISMATCH 且账本不变；按冻结 v1 复跑仍成立并把 v1 钉进新裁决";
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
