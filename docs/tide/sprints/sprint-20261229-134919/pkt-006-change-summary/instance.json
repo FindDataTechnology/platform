@@ -1,0 +1,161 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change ability-observability-and-compat 的 4 项收尾任务：新增跨 major 发布的 compatibility.breaking 兼容门禁、只读运营统计聚合 getStats 与 GET /api/abilities/stats、前端 abilities-client stats 类型与 AbilityOpsSummary 顶部摘要组件，并同步 docs/ability-layer.md、RBAC host wire 与 openspec 校验；相关 33 条单测、RBAC host wire check 与 openspec strict 校验均通过。",
+    "changes": [
+      {
+        "area": "packages/facet-kernel/src/ability.js + packages/facet-kernel/src/ability.test.js",
+        "description": "validateAbilityManifest 增加可选 compatibility 校验：必须为对象、breaking 必须为 boolean、notes 若提供必须为 string，否则报 ABILITY_COMPATIBILITY_INVALID；补 2 条 kernel 测试覆盖合法声明与非法类型。"
+      },
+      {
+        "area": "lib/ability-store.js + lib/ability-store.test.js",
+        "description": "publish 在写入前查询该 ability 已有版本 major，跨 major（nextMajor > max(prevMajors)）未声明 compatibility.breaking===true 时抛 ABILITY_BREAKING_CHANGE_UNDECLARED（400，details={prevMajors,nextVersion}），首次发布与同 major 不受影响，声明后发布结果回带 compatibility；新增只读 getStats({ now }) 聚合 abilities/versions/channels/mounts/executions(last30d)/channelEvents/relations，并补兼容门禁、统计聚合与只读性测试。"
+      },
+      {
+        "area": "facet/ability-routes.js + facet/ability-routes.test.mjs",
+        "description": "新增 GET /api/abilities/stats 只读路由（返回 { ok:true, stats }，允许 ?now= 固定窗口）；handleStoreError 透传对象形态 details；POST /api/abilities 响应回带 compatibility；补路由级 2.0.0 无声明 400 错误码/详情透传、声明后 201 与 stats 统计/错误码透传测试。"
+      },
+      {
+        "area": "web/src/lib/abilities-client.ts + web/src/lib/abilities-client.test.mjs + web/src/components/domain/AbilityOpsSummary.tsx + web/src/components/domain/AbilityCatalogView.tsx",
+        "description": "abilities-client 增加 VersionedAbilityStats 类型与 getVersionedAbilityStats()；新增 AbilityOpsSummary 组件展示 abilities/versions/mounts/executions 与按 harness 分布，并在 AbilityCatalogView 头部接入（失败降级不阻塞注册表）；客户端测试覆盖 /api/abilities/stats 调用与返回形状。"
+      },
+      {
+        "area": "docs/ability-layer.md",
+        "description": "补充大版本兼容门禁规则、运营统计只读字段口径、#/abilities 运营摘要说明与相关测试命令清单。"
+      },
+      {
+        "area": "lib/rbac-host-routes.js + rbac/services/facet-host.json",
+        "description": "运行 scripts/rbac-host-wire-gen.mjs 同步生成物：登记 abilities-stats 只读路由；生成器同时带入基线已存在的 tide-sprint-document-migrate 路由漂移，以保证 rbac-host-wire-gen --check 全绿。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-134919/pkt-006-change-summary/instance.json + pkt-006-architecture-impact/instance.json",
+        "description": "补全 change-summary 与 architecture-impact 两个 object-template 对象实例（blocks/refs/changelog），status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test packages/facet-kernel/src/ability.test.js lib/ability-store.test.js facet/ability-routes.test.mjs web/src/lib/abilities-client.test.mjs",
+        "result": "tests 33 / pass 33 / fail 0 / skipped 0（exit 0；含兼容门禁、getStats 只读聚合、stats 路由、stats 客户端用例）",
+        "status": "passed"
+      },
+      {
+        "command": "npm --prefix web run typecheck 2>&1 | grep -E \"AbilityOpsSummary|AbilityCatalogView|abilities-client\"",
+        "result": "无输出：本次新增/修改的 AbilityOpsSummary.tsx、AbilityCatalogView.tsx、abilities-client.ts 零类型错误；全量 tsc 仍有 61 条基线既有错误（缺失 @finddatatechnology/facet-components、其他文件 implicit any），均不在本次改动文件",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=999 writes=483 reads=516（exit 0；已同步新增 GET /api/abilities/stats）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-observability-and-compat --strict",
+        "result": "Change 'ability-observability-and-compat' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "全量 web tsc 存在 61 条基线既有错误（本地 node_modules 缺少 @finddatatechnology/facet-components 等），本次只确认改动文件零新增错误，未修复基线依赖安装问题。",
+      "跨 major 门禁对 prerelease 大版本（如 2.0.0-beta.1）同样生效，既有测试中的 major prerelease 发布已补 compatibility.breaking 声明；外部调用方发布新 major 必须显式声明。",
+      "rbac-host-wire-gen 同步时带入基线已漂移的 tide-sprint-document-migrate 生成条目，属于生成物对源码的确定性同步，非本工作包功能改动。"
+    ],
+    "followUps": [
+      "后续如需给 #/abilities 增加按 domain 的统计可视化，可在 AbilityOpsSummary 现有 stats 类型上扩展，无需改动 store 聚合契约。",
+      "修复本地 web 依赖安装（@finddatatechnology/facet-components）后复跑全量 typecheck 以消除基线错误。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ability-observability-and-compat/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/ability-observability-and-compat/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/ability-observability-and-compat/specs/ability-observability-and-compat/spec.md"
+    },
+    {
+      "id": "ability-kernel",
+      "path": "../../../../../packages/facet-kernel/src/ability.js"
+    },
+    {
+      "id": "ability-kernel-test",
+      "path": "../../../../../packages/facet-kernel/src/ability.test.js"
+    },
+    {
+      "id": "ability-store",
+      "path": "../../../../../lib/ability-store.js"
+    },
+    {
+      "id": "ability-store-test",
+      "path": "../../../../../lib/ability-store.test.js"
+    },
+    {
+      "id": "ability-routes",
+      "path": "../../../../../facet/ability-routes.js"
+    },
+    {
+      "id": "ability-routes-test",
+      "path": "../../../../../facet/ability-routes.test.mjs"
+    },
+    {
+      "id": "abilities-client",
+      "path": "../../../../../web/src/lib/abilities-client.ts"
+    },
+    {
+      "id": "abilities-client-test",
+      "path": "../../../../../web/src/lib/abilities-client.test.mjs"
+    },
+    {
+      "id": "ability-ops-summary",
+      "path": "../../../../../web/src/components/domain/AbilityOpsSummary.tsx"
+    },
+    {
+      "id": "ability-catalog-view",
+      "path": "../../../../../web/src/components/domain/AbilityCatalogView.tsx"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../../docs/ability-layer.md"
+    },
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "rbac-facet-host",
+      "path": "../../../../../rbac/services/facet-host.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-006 完成 ability-observability-and-compat：实现兼容门禁、getStats 只读聚合与 stats 路由、前端 stats 客户端/AbilityOpsSummary 摘要，更新 docs/ability-layer.md 与 RBAC host wire，填入真实验证输出并置 status=review。"
+    }
+  ]
+}

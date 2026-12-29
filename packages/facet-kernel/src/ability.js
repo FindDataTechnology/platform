@@ -183,6 +183,18 @@ export function validateAbilityManifest(manifest) {
   if (manifest.contract !== undefined) {
     if (!isObj(manifest.contract)) fail("contract must be an object", "contract");
   }
+  if (manifest.compatibility !== undefined) {
+    if (!isObj(manifest.compatibility)) {
+      fail("compatibility must be an object", "compatibility", "ABILITY_COMPATIBILITY_INVALID");
+    } else {
+      if (typeof manifest.compatibility.breaking !== "boolean") {
+        fail("compatibility.breaking must be a boolean", "compatibility.breaking", "ABILITY_COMPATIBILITY_INVALID");
+      }
+      if (manifest.compatibility.notes !== undefined && typeof manifest.compatibility.notes !== "string") {
+        fail("compatibility.notes must be a string", "compatibility.notes", "ABILITY_COMPATIBILITY_INVALID");
+      }
+    }
+  }
   if (manifest.permissions !== undefined) {
     if (!Array.isArray(manifest.permissions) || manifest.permissions.some((p) => typeof p !== "string" || !p.trim())) {
       fail("permissions must be an array of non-empty strings", "permissions");

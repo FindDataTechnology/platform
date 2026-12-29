@@ -215,7 +215,7 @@ test("channel pointer moves are authenticated, audited, and mounts list by abili
     s.setUser({ email: "owner@example.com", groups: ["platform"] });
     await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
     await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
-    await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0-beta.1"), channel: "canary" });
+    await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0-beta.1", { compatibility: { breaking: true, notes: "v2 预览" } }), channel: "canary" });
 
     let r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research" }], agentId: "chat-1", mode: "resident" });
     const mountId = r.body.mountId;
@@ -261,6 +261,78 @@ test("channel pointer moves are authenticated, audited, and mounts list by abili
     r = await s.request("POST", `/api/abilities/mounts/${mountId}/refresh`);
     assert.equal(r.status, 200);
     assert.equal(r.body.snapshot.abilities[0].version, "1.0.0");
+  } finally {
+    await s.teardown();
+  }
+});
+
+test("cross-major publish gate returns 400 with code and details, declared breaking succeeds", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0") });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_breaking_change_undeclared");
+    assert.deepEqual(r.body.details, { prevMajors: [1], nextVersion: "2.0.0" });
+
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0", { compatibility: { breaking: false } }) });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_breaking_change_undeclared");
+
+    r = await s.request("POST", "/api/abilities", {
+      manifest: manifest("2.0.0", { compatibility: { breaking: true, notes: "契约升级" } }),
+    });
+    assert.equal(r.status, 201);
+    assert.deepEqual(r.body.compatibility, { breaking: true, notes: "契约升级" });
+  } finally {
+    await s.teardown();
+  }
+});
+
+test("GET /api/abilities/stats returns read-only aggregates and surfaces store errors", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0", { domain: "legal" }) });
+
+    let r = await s.request("GET", "/api/abilities/stats");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.stats.abilities.total, 1);
+    assert.equal(r.body.stats.versions.total, 1);
+    assert.equal(r.body.stats.channels.total, 1);
+    assert.equal(r.body.stats.mounts.total, 0);
+    assert.equal(r.body.stats.executions.total, 0);
+
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research" }], agentId: "agent-1", mode: "spawn" });
+    assert.equal(r.status, 200);
+    const mountId = r.body.mountId;
+    s.store.recordSpawnExecution({ mountId, agentId: "agent-1", harness: "acp" });
+
+    r = await s.request("GET", "/api/abilities/stats");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.stats.mounts.total, 1);
+    assert.equal(r.body.stats.mounts.spawn, 1);
+    assert.deepEqual(r.body.stats.mounts.byAbility, [{ id: "legal-research", mounts: 1 }]);
+    assert.equal(r.body.stats.executions.total, 1);
+    assert.equal(r.body.stats.executions.last30d, 1);
+    assert.deepEqual(r.body.stats.executions.byHarness, { acp: 1 });
+
+    const original = s.store.getStats;
+    s.store.getStats = () => {
+      throw Object.assign(new Error("stats backend unavailable"), { code: "ABILITY_STATS_UNAVAILABLE", status: 503 });
+    };
+    try {
+      r = await s.request("GET", "/api/abilities/stats");
+      assert.equal(r.status, 503);
+      assert.equal(r.body.error, "ability_stats_unavailable");
+      assert.match(r.body.message, /stats backend unavailable/);
+    } finally {
+      s.store.getStats = original;
+    }
   } finally {
     await s.teardown();
   }
