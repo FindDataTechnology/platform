@@ -317,3 +317,54 @@ test("HTTP 中间件把请求 body 装进 args 条件上下文，超限即拒并
   assert.equal(events[1].decision, false);
   assert.equal(events[1].verdict, "default-deny");
 });
+
+test("MCP adapter list 投影：条件 allow 仍列出，无条件 deny 不列出，每次判定落 channel=mcp 记录", async () => {
+  const { createMcpRbacAdapter } = await import("../lib/rbac-mcp-adapter.js");
+  const policies = [
+    {
+      id: "alpha-write-small",
+      principal: { kind: "agent", id: "impl-1" },
+      resource: "tool:alpha.write_tool",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+      conditions: { field: "args.x", op: "lte", value: 10 },
+    },
+    {
+      id: "alpha-denied-allow",
+      principal: { kind: "agent", id: "impl-1" },
+      resource: "tool:alpha.denied_tool",
+      actions: ["call"],
+      effect: "allow",
+      mode: "enforce",
+    },
+    {
+      id: "alpha-denied-deny",
+      principal: { kind: "agent", id: "impl-1" },
+      resource: "tool:alpha.denied_tool",
+      actions: ["call"],
+      effect: "deny",
+      mode: "enforce",
+    },
+  ];
+  const events = [];
+  const adapter = createMcpRbacAdapter({
+    resolvePolicies: () => policies,
+    defaultEffect: "deny",
+    onDecision: (payload) => events.push(payload),
+  });
+  const headers = { "x-fleet-fleet-id": "team-1", "x-fleet-member-id": "impl-1" };
+
+  const conditional = await adapter.decide({ principal: agent, server: "alpha", tool: "write_tool", args: {}, headers, phase: "list" });
+  assert.equal(conditional.allowed, true, "带条件 allow 的工具在 list 阶段不应消失");
+  assert.match(conditional.reason, /工具面投影/);
+
+  const hardDenied = await adapter.decide({ principal: agent, server: "alpha", tool: "denied_tool", args: {}, headers, phase: "list" });
+  assert.equal(hardDenied.allowed, false, "无条件 deny 的工具不得出现在 list 投影里");
+
+  const deniedCall = await adapter.decide({ principal: agent, server: "alpha", tool: "denied_tool", args: {}, headers, phase: "call" });
+  assert.equal(deniedCall.allowed, false, "无条件 deny 的工具调用必须被拒");
+
+  assert.equal(events.length, 3);
+  assert.ok(events.every((e) => e.record.channel === "mcp"), "每次判定都应落 channel=mcp 记录");
+});

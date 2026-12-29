@@ -1,0 +1,104 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-conditions-mcp（条件策略与 MCP 执行面统一强制 · 规则层 v1）基于当前 main 收口：修复 MCP tools/list 把无条件 deny / 岗位收窄明确拒绝（verdict=deny）的工具投影进清单的缺口（cell 共享卫星 adapter 与 Runner 远端裁决桥同尺，只对 default-deny 的条件 allow 做工具面投影），并补齐 A1–A4 四段真跑验收探针 scripts/test-rbac-conditions-mcp.mjs；A1 条件策略/保存面 400/facet HTTP、A2 MCP 卫星 host、A3 建队模板条件交集/团队 authorize/撤销、A4 Runner 远端裁决与回滚全链路实测 4/4 通过（修复前 A2 实红：list 含 denied_tool）。",
+    "changes": [
+      {
+        "area": "lib/rbac-mcp-adapter.js",
+        "description": "tools/list 工具面投影增加 out.verdict === \"default-deny\" 门槛：带条件 allow 在参数未知（default-deny）时仍列出、调用时按参数强制；无条件 deny 或岗位收窄命中（verdict=deny）明确被拒的工具不再出现在清单里，与双视图投影「无条件 deny 仍优先」同尺。tools/call 与决策记录（channel=mcp）逻辑不变。"
+      },
+      {
+        "area": "lib/rbac-runner-bridge.js",
+        "description": "Runner 远端裁决桥的 phase=list 投影同步增加 out.verdict === \"default-deny\" 门槛：有 ACP 岗位头/回合身份时未授权或明确拒绝的工具不投影进 list；无条件/条件拒绝仍以 call fail-closed 兜底，无身份 list 只投影不隐藏工具的行为不变。"
+      },
+      {
+        "area": "scripts/test-rbac-conditions-mcp.mjs",
+        "description": "新增 996 行四段可复跑验收探针（--story us-rbac-conditions-mcp --scenario A1|A2|A3|A4 或 --all）：A1 条件求值/保存面 validatePolicy 拒收 + 真 PostgreSQL 临时 schema + 真 Express loopback facet RBAC 栈（400 拒非法条件 → 201 建条件策略 → 满足 200 allow → 超限/缺上下文 403 default-deny → 脏 deny fail-closed → 决策记录相反判定）；A2 真 MCP 共享卫星 host（stdio 子进程）+ 统一 adapter（可信身份头 list 只投影授权工具面、条件允许工具保留、硬 deny/未授权不列出 → call 转发前强制 → 超条件/未授权/无身份/策略读面异常 RBAC_DENIED 或空工具面 → 每次判定落 channel=mcp 记录）；A3 真平台 fleet 路由（SQLite 临时库）+ 真 facet 栈（PostgreSQL 临时 schema）：建队模板四层权限带 conditions 编译保留条件 → 团队 authorize 带 args/context 200 allow / 403 default-deny → 撤销后下一请求即拒 → facet 条件策略创建/授权/撤销同尺；A4 真 MCP 客户端 → Runner 共享卫星 host 远端 adapter → 平台 loopback runner bearer 裁决（turn_token 与 ACP 岗位头、fleet_members.rbac 编译含 conditions、落 fleet_rbac_decisions channel=mcp-runner、条件不满足/未授权/无身份/远端异常 fail-closed 不转发、RUNNER_FLEET_RBAC=0 回滚）。"
+      },
+      {
+        "area": "test/rbac-conditions.test.mjs",
+        "description": "新增 MCP adapter list 投影单测：条件 allow 的 write_tool 在 list 阶段仍可投影（reason 含「工具面投影」），allow+deny 的 denied_tool 在 list 不投影、call 被拒，3 次判定均落 channel=mcp 决策记录。"
+      },
+      {
+        "area": "test/rbac-runner-bridge.test.mjs",
+        "description": "在 identity 头路径与 list 投影用例中补充断言：未获授权工具 dispatch_post 不出现在有身份的 list 投影（allowed=false），封装既有「岗位收窄不列出」语义。"
+      },
+      {
+        "area": "docs/rbac-rule-layer.md",
+        "description": "MCP 接入细节与 Runner 共享卫星接入细节补充「无条件 deny / 岗位收窄明确拒绝（verdict=deny）的工具不列出」口径，并在测试与复跑清单加入 scripts/test-rbac-conditions-mcp.mjs 的单场景与 --all 复跑命令。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "FACET_PG_URI=postgres://chengsishi@127.0.0.1:5432/postgres node scripts/test-rbac-conditions-mcp.mjs --all",
+        "result": "RBAC_CONDITIONS_MCP pass (4/4)：PASS A1（条件策略保存 400 → 满足 200 allow → 超限/缺上下文 403 default-deny → 脏 deny fail-closed）、PASS A2（list 只投影授权工具面·条件工具保留·硬 deny 隐藏 → call 转发前强制 → 每次判定 channel=mcp）、PASS A3（platform 模板条件交集 → 200 allow/403 default-deny → 撤销即拒；facet 条件策略创建 201 → 500 200 allow → 5000 403 default-deny → 撤销后 500 403）、PASS A4（turn_token/ACP 岗位头远端裁决 → 落 fleet_rbac_decisions → 条件/未授权/无身份/远端异常 fail-closed 不转发 → 回滚开关）；exit 0。修复前基线跑同探针 A2 实红（list 投影多出 denied_tool），A1/A3/A4 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-conditions.test.mjs test/rbac-runner-bridge.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0 / skipped 0，exit 0（含新增 MCP adapter list 投影与 Runner 未授权 list 断言）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-mcp-satellite-host-rbac.mjs scripts/test-runner-fleet-rbac.mjs",
+        "result": "tests 5 / pass 5 / fail 0，exit 0（真 MCP 卫星 host adapter 强制与 Runner 三跳远端裁决）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-projection.test.mjs test/rbac-decision.test.mjs test/rbac-single-decision-point.test.mjs test/rbac-authorize-identity.test.mjs test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs test/rbac-runtime.test.mjs",
+        "result": "tests 43 / pass 43 / fail 0 / skipped 0，exit 0（相关裁决/投影/团队 RBAC/身份与撤销回归全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "npx biome check lib/rbac-mcp-adapter.js lib/rbac-runner-bridge.js test/rbac-conditions.test.mjs test/rbac-runner-bridge.test.mjs scripts/test-rbac-conditions-mcp.mjs && git diff --check",
+        "result": "Checked 5 files in 174ms. No fixes applied；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "A1/A3 探针依赖本机 PostgreSQL（FACET_PG_URI）创建临时 schema 后清理；未配置 FACET_PG_URI 时脚本按设计直接报错失败，不是假绿。A2/A4 依赖 node_modules 中的 @modelcontextprotocol/sdk 起真 stdio MCP 卫星子进程。",
+      "本次改动前条件策略/团队编译/MCP 与 Runner 执行面主体实现已随 2026-12-25 主线提交 af42100ba6、2df68702fa、51527d625e 在 main；本包是在当前 main 上补齐被漏掉的 list 投影硬拒绝口径、四段真跑验收探针与回归断言，不改蓝图归档或历史台账。",
+      "上次 land 失败的冲突文件 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js 本包均未触碰，与当前 main 无重叠。",
+      "验收探针 A3 的团队 authorize 路由与 facet 策略面在当前 main 上仅作为真跑证据被调用，未改其实现；若后续 main 调整 fleet RBAC 路由或 PostgreSQL schema 需复跑探针确认。"
+    ],
+    "followUps": [
+      "把 scripts/test-rbac-conditions-mcp.mjs 接入对应 change（agent-rbac-conditions-mcp-evidence）的证据链，并登记 A1–A4 逐条场景结果。",
+      "在具备 PostgreSQL 与已安装依赖的 CI/发布环境复跑 FACET_PG_URI=... node scripts/test-rbac-conditions-mcp.mjs --all 留档。",
+      "后续若 MCP 投影口径扩展到条件 deny 等新语义，同步更新 docs/rbac-rule-layer.md 与 adapter/bridge 单测。"
+    ]
+  },
+  "refs": [
+    { "id": "acceptance-probe", "path": "../../../../../scripts/test-rbac-conditions-mcp.mjs" },
+    { "id": "mcp-adapter", "path": "../../../../../lib/rbac-mcp-adapter.js" },
+    { "id": "runner-bridge", "path": "../../../../../lib/rbac-runner-bridge.js" },
+    { "id": "conditions-lib", "path": "../../../../../lib/rbac-conditions.js" },
+    { "id": "team-rbac", "path": "../../../../../lib/team-rbac.js" },
+    { "id": "conditions-test", "path": "../../../../../test/rbac-conditions.test.mjs" },
+    { "id": "runner-bridge-test", "path": "../../../../../test/rbac-runner-bridge.test.mjs" },
+    { "id": "rule-layer-doc", "path": "../../../../../docs/rbac-rule-layer.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-008 收口：基于当前 main 修复 MCP/Runner list 投影对无条件 deny 的漏拦（补 out.verdict === default-deny 门槛），恢复四段真跑验收探针 scripts/test-rbac-conditions-mcp.mjs，补单测/文档并填入真实 4/4 验证输出与 refs，status 置 review"
+    }
+  ]
+}

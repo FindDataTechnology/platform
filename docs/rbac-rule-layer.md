@@ -94,7 +94,7 @@
 
 - 工具资源规范名：`tool:<server>.<leaf>`（对应 `mcp__<server>__<leaf>`）。
 - 兼容建队模板的裸叶名：adapter 在求值前把 `tool:write_tool` / `tool:write_*` 绑定到当前 server（`tool:alpha.write_tool` / `tool:alpha.write_*`）；已带 server 前缀的保持不变；`tool:*` 全局。
-- `tools/list` 是投影不是安全边界：带条件的 allow 工具仍会列出（调用时按参数裁决）。
+- `tools/list` 是投影不是安全边界：带条件的 allow 工具仍会列出（调用时按参数裁决）；无条件 deny / 岗位收窄明确拒绝（verdict=deny）的工具不列出。
 - 未识别主体、策略读面失败、adapter 抛错/返回格式非法：全部 fail-closed。
 - 请求头带 `x-rbac-identity` / `Authorization: Bearer rbac1.…` 时先验签；验签失败不回退裸 `x-fleet-*` 头，也不回退人类账号（`RBAC_IDENTITY_REQUIRE=1` 时裸 fleet 头一律拒绝）。
 - 平台共享 host 在 `server.js` 注入策略源：成员按 `fleet_members.rbac` 编译的权限裁决并落 `fleet_rbac_decisions`；人类账号注入显式 `tool:*` allow 策略以沿用既有登录鉴权；`MCP_SATELLITE_RBAC=0` 可回滚。
@@ -104,7 +104,7 @@
 
 - Runner pod 一个共享 patch 服务多个 home，dsh 行的身份不在 headers/env，而在每轮提示词里的 `turn_token`（tool 参数）；所以 Runner adapter 的 `phase=call` 从 `args.turn_token` 取身份。
 - 平台 `POST /api/runner-fleet/rbac/authorize` 挂在 runner bearer 门内：`turn_token` 必须能在服务端「当前在飞回合」台账解析，且 `fleetId/memberId` 与成员记录一致；无效 token 不会回退到其他身份头。
-- `tools/list` 无逐回合身份/参数可查，只做工具面投影（返回全量工具，调用时强制）；有 ACP 岗位头的行可用身份做条件投影（带条件工具仍列出）。
+- `tools/list` 无逐回合身份/参数可查，只做工具面投影（返回全量工具，调用时强制）；有 ACP 岗位头的行可用身份做条件投影（带条件工具仍列出，未授权/明确拒绝的工具不列出）。
 - 远端策略读面异常 / 网络失败 / 返回格式非法：Runner adapter 一律 fail-closed（调用被拒，不转发到业务路由）。
 - 环境变量 `RUNNER_FLEET_RBAC=0` 关闭 Runner side adapter，回滚到旧行为（cell 侧 `MCP_SATELLITE_RBAC=0` 独立控制）。
 
@@ -148,6 +148,8 @@ node --test scripts/test-member-mcp-patch.mjs
 node --test test/rbac-projection.test.mjs test/rbac-runner-bridge.test.mjs
 node --test scripts/test-runner-fleet-rbac.mjs
 node --test test/rbac-identity.test.mjs test/rbac-replay.test.mjs
+node scripts/test-rbac-conditions-mcp.mjs --story us-rbac-conditions-mcp --scenario A1|A2|A3|A4
+FACET_PG_URI=postgres://user@127.0.0.1:5432/postgres node scripts/test-rbac-conditions-mcp.mjs --all
 node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs \
   test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
   test/rbac-onboarding.test.mjs
