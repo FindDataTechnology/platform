@@ -449,19 +449,36 @@ test("stage-override local API writes audit and is unavailable in hosted mode", 
     });
     try {
       const base = `http://127.0.0.1:${server.address().port}`;
+      const baseDoc = snapshot.documents.find((d) => d.stage === "discover");
       const res = await fetch(`${base}/api/tide/sprint/stage-override`, {
         method: "POST",
         headers: { "content-type": "application/json", origin: base },
-        body: JSON.stringify({ sprintId: "sprint-api-ov", packetId: "pkt-001", stage: "discover", method: "覆盖方法", practices: ["a", "b"], note: "api" }),
+        body: JSON.stringify({
+          sprintId: "sprint-api-ov", packetId: "pkt-001", stage: "discover", method: "覆盖方法", practices: ["a", "b"], note: "api",
+          addDocuments: [{ id: "api-extra", title: "API 覆盖文档", stage: "discover", scope: "packet", required: true, format: "object", path: "docs/tide/sprints/{sprintId}/{packetId}-api-extra", template: baseDoc.template }],
+        }),
       });
       const body = await res.json();
       assert.equal(res.status, 200, JSON.stringify(body));
       assert.equal(body.ok, true);
       assert.equal(body.override.by, "tester@example.com");
       assert.equal(body.stageProgress[0].method, "覆盖方法");
+      assert.deepEqual(body.effectiveDocuments.filter((d) => d.stage === "discover").map((d) => d.id), ["discovery-brief", "api-extra"]);
       const persisted = JSON.parse(fs.readFileSync(path.join(sprintDir, "sprint-api-ov.json"), "utf8"));
       assert.equal(persisted.packets[0].stageOverrides.discover.note, "api");
+      assert.equal(persisted.packets[0].stageOverrides.discover.addDocuments.length, 1);
       assert.equal(persisted.packets[0].stageOverrideLog.length, 1);
+      const res2 = await fetch(`${base}/api/tide/sprint/stage-override`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: base },
+        body: JSON.stringify({ sprintId: "sprint-api-ov", packetId: "pkt-001", stage: "discover", replaceDocuments: [], note: "api clear docs" }),
+      });
+      const body2 = await res2.json();
+      assert.equal(res2.status, 200, JSON.stringify(body2));
+      assert.equal(body2.effectiveDocuments.filter((d) => d.stage === "discover").length, 0);
+      const persisted2 = JSON.parse(fs.readFileSync(path.join(sprintDir, "sprint-api-ov.json"), "utf8"));
+      assert.deepEqual(persisted2.packets[0].stageOverrides.discover.replaceDocuments, []);
+      assert.equal(persisted2.packets[0].stageOverrideLog.length, 2);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
