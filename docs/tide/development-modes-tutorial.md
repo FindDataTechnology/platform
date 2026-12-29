@@ -70,7 +70,7 @@ node facet/cli/facet.js workstream resume --id tdd-alpha
 node facet/cli/facet.js workstream remove --id tdd-alpha
 ```
 
-> 阶段执行：内置 `tdd`/`bdd`/`ddd`/`discovery` 均使用 `method.stageExecution: "serial"`。TDD Workstream 的单项 Run 会按 `red→green→refactor→verify→land` 逐阶段发提示词、逐阶段提交并检查阶段文档门禁（测试计划/变更摘要）；BDD 按 `specify→implement→verify→land`，DDD 领域流按 `discover→model→implement→verify→land`，Discovery 探索轮按 `frame→research→synthesize→decide`。查看阶段结果/阶段文档门禁可用 `facet sprint status --id <runId>` 或 `/sprint` 看板。
+> 阶段执行：内置 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven` 均使用 `method.stageExecution: "serial"`。TDD Workstream 的单项 Run 会按 `red→green→refactor→verify→land` 逐阶段发提示词、逐阶段提交并检查阶段文档门禁（测试计划/变更摘要）；BDD 按 `specify→implement→verify→land`，DDD 领域流按 `discover→model→implement→verify→land`，Discovery 探索轮按 `frame→research→synthesize→decide`，Spec-Driven 按 `specify→design→implement→verify→land`。Workstream 卡片会显示活跃 Run 内每个包的当前阶段 `当前/总阶段` 与阻塞门禁，点「查看」可直接切到该 Run 的详情抽屉；也可用 `facet sprint status --id <runId>` 或 `/sprint` 看板查看完整阶段结果与文档门禁。
 
 看板 `/sprint` 顶部「并行工作流（Workstreams）」面板可查看全局槽位 `active/18`、各工作流活跃 Run 与历史 Run，并在本地同源模式创建/暂停/恢复/删除工作流。HTTP 面：
 

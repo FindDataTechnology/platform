@@ -49,7 +49,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
    - 继承：`extends` + `facet mode init <id> --from <base>`，材料/文档/阶段/门禁/角色按 id 合并，绑定递归合并，快照记录 `lineage` 与 `digest`。
 2. **工作流（Workstream，`tide-workstream/1`，`<dispatch>/workstreams/<id>.json`）** ——某个 Mode 的运行实例，固定 `modeSnapshot`（含 orchestration）、仓库与作用域（`scope: {blueprint, domain, includeChanges}`）、并发上限 `maxSlots`；`per-item` 最多并行 `maxSlots` 个单项 Run，其余策略同时一个 Run。多个 Workstream 可并行运行、互不覆盖 mode，同仓库不同蓝图/领域可分别用不同 mode。
 3. **运行体（Run）与执行单元（Packet/Job）** ——Workstream 领取工作项后生成 Run（沿用 `facet-sprint/1` 存储，附 `workstreamId/runKind/modeLabel/orchestration/globalSlotPool`）；`runKind` 由策略映射：`batch→sprint`、`per-item→item`、`scope-stream→stream`、`exploration-round→round`。Run 内含 Packet（独立 worktree + ACP 会话 + 阶段/门禁/文档/证据），并行执行但共享全局 18 槽与仓库级 main 落地锁；工作项用 `<dispatch>/claims/<sha1(repo+candidateId)>.json` 原子领取，避免多个 Workstream 规划同一 story/change。
-4. **阶段方法（Stage Method）**：阶段可声明 `method`、`practices`、`role`、`exitCriteria`；同一模式可以在发现阶段用 Discovery、建模阶段用 DDD、规格阶段用 BDD、实现阶段用 TDD、交付阶段用 DevOps。`serial` 模式按阶段断点执行，每阶段独立提示词/提交/门禁并维护 `stageIndex` 与 `stageResults`；内置 `tdd`、`bdd`、`ddd`、`discovery`、`hybrid` 已启用 `stageExecution: "serial"`，TDD 的 `red→green→refactor→verify→land` 是真正串行循环而不是一次纵切。
+4. **阶段方法（Stage Method）**：阶段可声明 `method`、`practices`、`role`、`exitCriteria`；同一模式可以在发现阶段用 Discovery、建模阶段用 DDD、规格阶段用 BDD、实现阶段用 TDD、交付阶段用 DevOps。`serial` 模式按阶段断点执行，每阶段独立提示词/提交/门禁并维护 `stageIndex` 与 `stageResults`；内置 `tdd`、`bdd`、`ddd`、`discovery`、`spec-driven`、`hybrid` 已启用 `stageExecution: "serial"`，TDD 的 `red→green→refactor→verify→land` 是真正串行循环而不是一次纵切。
 5. **门禁与审批（Gate）**：`auto`（`result-done`/`documents-required`/`documents-stage`/`verify-command`/`integration-verify`/shell `command`）、`manual`、`judge`（外部命令或本地 ACP harness，严格 JSON 裁决，fail-closed）；所有审批写入 `gateApprovals/gateApprovalLog/gateJudgeRuns`，已集成包冻结。
 6. **对象化文档与知识外挂（Object Template + Memory）**：文档是 `object-template` 管理的 Git 可版本化对象，模式固定模板版本与摘要，运行期初始 draft、完成时校验 pin/blocks/refs/review；长期记忆走 fd-memory，能力装配走 `bindings.abilities`，Agent 间通知走 A2A + outbox。AI 是概率生成器且上下文有限，所以用外部对象、模板、快照与门禁承载长期结构和可追溯证据，而不是依赖会话记忆。
 
@@ -59,7 +59,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 | --- | --- | --- | --- |
 | `fast-sprint` | 批量实时缺口、快速迭代、已有明确验收 | Scrum：plan → implement → verify → land | `doc-change-summary`、`doc-architecture-spec` |
 | `bdd` | 行为口径需与业务/客户对齐，外部可观察场景优先 | serial：specify（行为规格）→ implement → verify → land | `doc-bdd-scenarios`、`doc-change-summary` |
-| `spec-driven` | 契约/接口/规格复杂，需先固化可评审规格 | 规格 → 实现 → 验证/交付 | `doc-spec-driven-spec`、`doc-change-summary` |
+| `spec-driven` | 契约/接口/规格复杂，需先固化可评审规格 | serial：specify（规格）→ design → implement → verify → land | `doc-spec-driven-spec`、`doc-change-summary` |
 | `ddd` | 领域边界、聚合、上下文语言复杂 | serial：discover → model（领域建模）→ implement → verify → land | `doc-ddd-domain-model`、`doc-change-summary` |
 | `discovery` | 方向未定、需先取证与形成决策 | serial：frame → research → synthesize（探索简报）→ decide（决策摘要） | `doc-discovery-brief`、`doc-change-summary` |
 | `tdd` | 逻辑复杂、回归风险高、需要测试先行 | serial：red（测试计划）→ green → refactor → verify → land | `doc-tdd-test-plan`、`doc-change-summary` |
@@ -67,7 +67,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 | `solution-design` | 领域能力方案评审、架构/能力蓝图迭代 | 方案分析 → 方案产出 → 评审 | `doc-capability-solution`（按领域输出对象实例） |
 
 
-> 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，TDD 在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
+> 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，Spec-Driven 在 specify/land 由 `spec-docs`/`delivery-docs` 卡规格与变更摘要，TDD 在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
 
 ## 五、选择决策树（给 AI 与客户）
 

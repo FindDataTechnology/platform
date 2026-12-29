@@ -120,6 +120,19 @@ function objectBlocksForTemplate(templateId, packetId) {
       ],
     };
   }
+  if (templateId === "doc-spec-driven-spec") {
+    return {
+      summary: `规格明确 ${packetId} 的目标、接口契约、验收条件与验证方式。`,
+      goals: ["明确接口契约与验收边界"],
+      nonGoals: ["不扩展未声明能力"],
+      requirements: [{
+        id: "REQ-1",
+        statement: "实现必须严格满足已声明的规格契约与验收条件",
+        acceptance: ["相关测试与验收命令全部通过"],
+      }],
+      verification: [{ command: "node --test", expected: "全部相关测试通过" }],
+    };
+  }
   if (templateId === "doc-discovery-brief") {
     return {
       summary: `围绕 ${packetId} 汇总探索证据、候选方案并形成可执行推荐。`,
@@ -449,6 +462,17 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(list.count, 1);
     assert.equal(list.workstreams[0].mode, "tdd");
 
+    const ticked = tickWorkstreamById("tdd-api", { env: process.env });
+    assert.equal(ticked.created.length, 2);
+    const withRuns = await (await fetch(`${base}/api/tide/workstreams`)).json();
+    assert.equal(withRuns.workstreams[0].activeRuns.length, 2);
+    for (const activeRun of withRuns.workstreams[0].activeRuns) {
+      assert.equal(activeRun.totalStages, 5);
+      assert.equal(activeRun.stageProgress.length, 1);
+      assert.equal(activeRun.stageProgress[0].currentStage, "red");
+      assert.equal(activeRun.stageProgress[0].stageIndex, 0);
+    }
+
     const pausedRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
@@ -482,7 +506,7 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
 test("TDD workstream run executes red-green-refactor-verify-land as a serial stage loop without Sprint", async () => {
   const repo = makeRepo();
   const { dispatchDir, env } = workspaceEnv();
-  for (const mode of ["tdd", "bdd", "ddd", "discovery"]) {
+  for (const mode of ["tdd", "bdd", "ddd", "discovery", "spec-driven"]) {
     const snap = loadDevModeSnapshot(mode, { repoRoot: repo, env });
     assert.equal(snap.method.stageExecution, "serial", `${mode} should execute stage loop serially`);
   }
@@ -496,6 +520,12 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
   const first = tickWorkstreamById("tdd-loop", { env });
   assert.equal(first.created.length, 1);
   const runId = first.created[0].runId;
+  const queuedView = summarizeWorkstream(readWorkstream("tdd-loop", { dispatchDir }), { env });
+  assert.equal(queuedView.activeRuns.length, 1);
+  assert.equal(queuedView.activeRuns[0].totalStages, 5);
+  assert.equal(queuedView.activeRuns[0].stageProgress.length, 1);
+  assert.equal(queuedView.activeRuns[0].stageProgress[0].currentStage, "red");
+  assert.equal(queuedView.activeRuns[0].stageProgress[0].stageIndex, 0);
 
   const stagesSeen = [];
   const r = await runSprintCli([
@@ -545,8 +575,8 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
   assert.equal(globalSlotStatus({ dispatchDir }).active, 0, "global slot lease released after run");
 });
 
-test("BDD, DDD and Discovery workstream runs advance their own serial stage loops and stage-scoped docs gates", async () => {
-  for (const mode of ["bdd", "ddd", "discovery"]) {
+test("BDD, DDD, Discovery and Spec-Driven workstream runs advance their own serial stage loops and stage-scoped docs gates", async () => {
+  for (const mode of ["bdd", "ddd", "discovery", "spec-driven"]) {
     const repo = makeRepo();
     const { dispatchDir, env } = workspaceEnv();
     const wsId = `${mode}-loop`;
@@ -556,7 +586,7 @@ test("BDD, DDD and Discovery workstream runs advance their own serial stage loop
     const first = tickWorkstreamById(wsId, { env });
     assert.equal(first.created.length, 1, mode);
     const runId = first.created[0].runId;
-    assert.equal(first.created[0].runKind, mode === "bdd" ? "item" : mode === "ddd" ? "stream" : "round", mode);
+    assert.equal(first.created[0].runKind, mode === "bdd" ? "item" : mode === "ddd" ? "stream" : mode === "discovery" ? "round" : "sprint", mode);
     const seen = [];
     const r = await runSprintCli([
       "run", "--id", runId, "--workstream-id", wsId, "--dir", env.FACET_SPRINT_DIR,
@@ -589,6 +619,10 @@ test("BDD, DDD and Discovery workstream runs advance their own serial stage loop
       if (mode === "discovery") {
         assert.equal(packet.gateResults.find((g) => g.id === "discovery-docs").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "decision-docs").status, "passed");
+      }
+      if (mode === "spec-driven") {
+        assert.equal(packet.gateResults.find((g) => g.id === "spec-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
       }
     }
     assert.equal(globalSlotStatus({ dispatchDir }).active, 0, mode);

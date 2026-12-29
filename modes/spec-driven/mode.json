@@ -92,8 +92,8 @@
         "title": "规格文档完成",
         "type": "auto",
         "required": true,
-        "check": "documents-required",
-        "description": "规格文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+        "check": "documents-stage",
+        "description": "规格文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 specify 阶段必选文档）。"
       },
       {
         "id": "acceptance",
@@ -103,6 +103,15 @@
         "required": true,
         "check": "result-done",
         "description": "相关测试与规格核对完成。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "交付文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "交付阶段必选文档对象（变更摘要等）补全并通过模板校验后放行集成。"
       },
       {
         "id": "integration",
@@ -157,7 +166,8 @@
         ],
         "note": "维护规范文档与可评审架构工件。"
       }
-    }
+    },
+    "stageExecution": "serial"
   },
   "planning": {
     "sources": [
