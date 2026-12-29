@@ -1,0 +1,184 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change wanxing-catalog-browse-evidence（wanxing 蓝图 us-wx-catalog-browse 的故事证据载体）：15/15 任务已勾且 delta spec 已带 Purpose，执行 openspec archive --yes 将活跃 change 目录移入 openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/ 并把 delta spec 合并为主规格 openspec/specs/wanxing-catalog-browse-evidence/spec.md（+4 Requirement / 4 Scenario）；归档前后两条场景判据 acc-wx-1 / acc-wx-2 复跑均 pass，蓝图 strict、主规格 strict、声明校验与单测 13/13 通过，活跃 change 清单不再含本 change，本摘要对象实例按 doc-change-summary@1.0.0 补全为 review。",
+    "changes": [
+      {
+        "area": "openspec/changes/wanxing-catalog-browse-evidence/ → openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/",
+        "description": "归档收尾：先确认 delta spec 的 `## Purpose` 已存在（node scripts/openspec-ensure-purpose.mjs 报「已在 delta spec 带 Purpose（或无需补齐）」，未改 spec 内容），再执行 `openspec archive wanxing-catalog-browse-evidence --yes`：Task status ✓ Complete，原样移动 .openspec.yaml / acceptance.yaml / proposal.md / tasks.yaml / tasks.md / specs/wanxing-catalog-browse-evidence/spec.md 到归档目录（openspec 仅提示 proposal Why 段超 1000 字符的 non-blocking warning，归档文本按冻结历史原样保留）；归档后 openspec list 不再列出本 change。"
+      },
+      {
+        "area": "openspec/specs/wanxing-catalog-browse-evidence/spec.md",
+        "description": "openspec archive 合并生成主规格（+4 added / ~0 / -0）：把 delta spec 转为 `## Purpose` + `## Requirements`（4 条 Requirement / 4 个 Scenario），锁定 acc-wx-1 models_voices 返回逐条含 model_id/voice_id/pricing、acc-wx-2 公开目录 facets 与 ?category= 过滤/按 slug 展开/agent-card 调用入口、探针缺兄弟仓具名报红、acceptance.yaml 与蓝图 links.changes 双侧登记；`openspec validate wanxing-catalog-browse-evidence --strict` 报 Specification is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-115240/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary / changes / verification / risks / followUps，refs 指向归档 change 的文件（proposal / acceptance / tasks.md / tasks.yaml / delta spec）、合并后的主规格、product-blueprints/wanxing.yaml 与探针/运行器脚本；version 0.1.0 → 1.0.0、status draft → review，changelog 追加本次记录，保留 id/title/owner/objectType/kind/template 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate wanxing-catalog-browse-evidence --strict（归档前）",
+        "result": "exit 0：Change 'wanxing-catalog-browse-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change wanxing-catalog-browse-evidence",
+        "result": "exit 0：ensure-purpose: wanxing-catalog-browse-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-catalog-browse-evidence（归档前）",
+        "result": "exit 0：wanxing-catalog-browse-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-1（归档前、归档后各复跑一次）",
+        "result": "exit 0：pass us-wx-catalog-browse.acc-wx-1: ok acc-wx-1 (/Users/chengsishi/finddata/fd-caas@e8c4c26c): models_voices 经真实 fastmcp 客户端可调（tools=30，listed=true）：2 providers / 2 models / 4 voices，逐条含 model_id(public_model)/voice_id(voices[].id)/pricing(price_note)；样例 model_id=tencent-tts voice_id=101001 pricing=腾讯云精品音色 后付费 ¥0.3/万字符（通用档）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-2（归档前、归档后各复跑一次）",
+        "result": "exit 0：pass us-wx-catalog-browse.acc-wx-2: ok acc-wx-2 (临时检出 fd-wanxing-root-*/repo@d88d9f9): 公开目录 facets 三类（模型/语音/生成 各 1）→ ?category= 逐类过滤只返回该类服务（模型=packs-cat-model-a 语音=packs-cat-voice-a 生成=packs-cat-gen-a；未知类别 0 条）且 facets 保持全量 3 类；每条按 slug 展开详情行 + agent-card 调用入口（/api/wanxing/v1/a2a/<slug>）；CatalogView 类别 chips→category 参数、AgentDetailView 渲染 A2A 调用 curl 样例",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml（归档前、归档后均执行）",
+        "result": "exit 0：product-blueprints/wanxing.yaml: OK — 62 story(ies), version 35；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "exit 0：tests 13 / pass 13 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/wanxing-catalog-browse-probe.mjs scripts/test-wanxing-runtime-stories.mjs",
+        "result": "exit 0：Checked 2 files in 128ms. No fixes applied.",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive wanxing-catalog-browse-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: wanxing-catalog-browse-evidence: create；Applying changes to openspec/specs/wanxing-catalog-browse-evidence/spec.md: + 4 added；Specs updated successfully；Change 'wanxing-catalog-browse-evidence' archived as '2026-12-29-wanxing-catalog-browse-evidence'（另输出 non-blocking warning：proposal.md Why section 超 1000 字符）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-catalog-browse-evidence --strict（归档后主规格）",
+        "result": "exit 0：Specification 'wanxing-catalog-browse-evidence' is valid（主规格 4 Requirement / 4 Scenario）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list | grep -i catalog-browse",
+        "result": "grep exit 1、无输出：wanxing-catalog-browse-evidence 已不在活跃 change 清单",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-catalog-browse-evidence（归档后）",
+        "result": "exit 0：wanxing-catalog-browse-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫描 openspec/changes/<id> 活跃目录；归档行的 acceptance.yaml 由 loadChanges 读取归档目录，check-product-blueprint --strict 已通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs wanxing 62",
+        "result": "exit 0：probe: wanxing unlinked stories now=0 (total=62); required < 62；probe: carrier gap shrank — pass",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-wx-catalog-browse --json",
+        "result": "exit 0：归档后仍识别 change wanxing-catalog-browse-evidence（changes 数组含该 changeId，gateVerdict=null）；scenarioCoverage: total 2 / declared 2 / missing []",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：仓库级仍因其他 9 个并行 complete-but-open change 报红（agent-rbac-external-proxy-evidence 等）；输出 offender 列表中已不含 wanxing-catalog-browse-evidence（本 change 已在归档目录）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-115240/pkt-002-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档提案 warning：proposal.md 的 Why 段超过 1000 字符（openspec archive 的 non-blocking warning），归档文本按冻结历史原样保留，未修改。",
+      "仓库级 archive hygiene 测试 scripts/test-openspec-archive-hygiene.mjs 仍 exit 1，offenders 为其他并行 complete-but-open change（agent-rbac-external-proxy-evidence、agent-rbac-onboarding-mode-evidence、bench-observation-ontology-metric-defs-evidence、legal-text-caliber-retrieval-evidence、sentiment-analysis-quickstart-guide-evidence、serious-social-voice-meeting-evidence、serious-text-time-validity-evidence、service-desk-seamless-handoff-evidence、wanxing-listing-review-evidence），不在本包范围。",
+      "Tide gate/verdict 尚未结算：tide-blueprint show 显示 gateVerdict=null、scenario 证据为空，故事 us-wx-catalog-browse 仍为 status: ready（未手改 verified，由 Tide 证据链判定）。",
+      "acc-wx-2 本机复跑走 resolveFdWanxingRoot(feature='catalog-browse') 的临时检出（主检出 /Users/chengsishi/finddata/fd-wanxing 分支 ds/atoms-observe 缺 services/fleet-observer/workload-plane.js），临时检出钉住提交 d88d9f9 并复用其 node_modules，实耗约 4s；其他环境需具备可用检出或 FD_WANXING_ROOT，缺失时探针具名报红。",
+      "acc-wx-1 依赖本机兄弟仓 fd-caas 检出与 mcp-server/.venv（fastmcp 4.2.5）；本包未改兄弟仓 fd-caas / fd-wanxing 任何文件。",
+      "临时验证依赖：本工作树初始无 node_modules，校验/单测期间临时软链 /Users/chengsishi/.facet/runtime/current/node_modules，收尾时移除；后续复跑需同样准备依赖。",
+      "可选的 architecture-impact 对象未产出：本次仅为 change 收尾归档（目录移动 + 主规格合并 + 摘要对象），未触发 architecture_changed。",
+      "本包未新增/修改代码或探针；change 的代码与探针由前序 sprint 的 pkt-016 落地（本包只做归档与验证）。fd-memory 检索 key_by=change / wanxing-catalog-browse-evidence 与关键词检索均 total=0（无既有结论），收尾已用 memory_write_page 写回本包记录。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 对 change wanxing-catalog-browse-evidence 的两条场景证据（acc-wx-1 / acc-wx-2）结算；通过后由证据链决定是否把 us-wx-catalog-browse 由 ready 晋级（不要手改蓝图 status）。",
+      "其他并行 complete-but-open change 由各自工作包/批次完成归档，直至 scripts/test-openspec-archive-hygiene.mjs 全绿。",
+      "若 wanxing-web 需要按「模型/语音/生成」等业务类别展示目录，另立 change 统一 wanxing-web/src/labels.js 的 CATEGORY_LABELS 与策展数据词表。",
+      "若 fd-caas models_voices 返回结构（public_model / voices[].id / price_note）或 fd-wanxing a2a.js 目录路由契约变化，同步更新 scripts/wanxing-catalog-browse-probe.mjs 并复跑两条场景。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/specs/wanxing-catalog-browse-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/wanxing-catalog-browse-evidence/spec.md"
+    },
+    {
+      "id": "wanxing-blueprint",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    },
+    {
+      "id": "catalog-browse-probe",
+      "path": "../../../../../scripts/wanxing-catalog-browse-probe.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories-runner",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 收尾归档 change wanxing-catalog-browse-evidence：openspec archive --yes 将 change 移入 openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/ 并合并主规格 openspec/specs/wanxing-catalog-browse-evidence/spec.md（+4 Requirement / 4 Scenario）；归档前后 acc-wx-1 / acc-wx-2 复跑均 pass，蓝图 strict、主规格 strict、声明校验、单测 13/13、biome、git diff --check 通过；补全本变更摘要对象实例（status=review, version=1.0.0）并如实记录验证输出与遗留风险"
+    }
+  ]
+}
