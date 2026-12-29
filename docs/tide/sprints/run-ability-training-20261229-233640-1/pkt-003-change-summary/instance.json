@@ -1,0 +1,133 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成故事 us-ability-training-heldout-eval：上游 bench-obs 新增 export-eval-set / validate-eval-set 与 build-eval-report 的冻结评估集目录模式（绑定 package_id/dataset_id/package_manifest_sha256 与 manifest digest，具名拒绝 train/validation 泄漏 EVAL_SET_LEAKAGE 与未知/篡改样本 EVAL_SET_INVALID，旧裸 JSONL 用法与 report_id 公式保持兼容），本仓探针补齐两条验收场景并全部通过。",
+    "changes": [
+      {
+        "area": "上游 zhiyantai-internal-ability-obs-20261229/src/bench/obs/training_loop.py（共享工作树，未提交）",
+        "description": "新增 EVAL_SET_MANIFEST_SCHEMA / EVAL_SET_EXPORT_SCHEMA / EVAL_SET_VALIDATION_SCHEMA / EVAL_SET_POLICY、export_eval_set（仅读 ready 包的 splits/test.jsonl，投影为 sample_key/ability_id/ability_version 三键并按 sample_key 升序 canonical JSONL 写出）、_inspect_frozen_eval_set、validate_eval_set（19 项固定顺序 checks，错误聚合 PACKAGE_INVALID→EVAL_SET_LEAKAGE→EVAL_SET_INVALID）与 _load_frozen_eval_set_for_report；build_eval_report 按 --eval-set 路径类型分流：目录模式校验目录自洽与 run.package 绑定并在报告中新增 eval_set_manifest_sha256 与 eval_set 块 5 个字段（计入 report_id core），普通文件模式保持旧裸 JSONL 代码路径与报告结构不变。"
+      },
+      {
+        "area": "上游 zhiyantai-internal-ability-obs-20261229/scripts/bench_obs.py（共享工作树，未提交）",
+        "description": "新增 export-eval-set --package DIR --out DIR 与 validate-eval-set --package DIR --eval-set DIR 两个子命令及 cmd_export_eval_set / cmd_validate_eval_set（validate exit 0=valid、1=invalid、2=用法错误），并更新 build-eval-report --eval-set 的 help 为 JSONL 文件或冻结评估集目录。"
+      },
+      {
+        "area": "上游 zhiyantai-internal-ability-obs-20261229/tests/test_bench_obs_runtime.py（共享工作树，未提交）",
+        "description": "追加 3 个函数名含 heldout_eval 的 pytest 用例：导出确定性与 manifest 绑定及 validate 正例/错误码；train/validation 泄漏、未知 sample_key、ability 不符与 manifest 篡改的聚合反例；build-eval-report 目录绑定、invalid 目录不产报告与旧裸 JSONL 兼容回归。"
+      },
+      {
+        "area": "scripts/test-ability-training-stories.mjs",
+        "description": "新增 us-ability-training-heldout-eval.acc-ability-training-heldout-eval-1 与 acc-ability-training-heldout-eval-2 两条可复跑探针：v24 ready 包两次导出字节/sha256 一致、manifest 绑定字段、validate-eval-set exit 0 且 failed_checks 为空；合法冻结目录报告绑定 eval_set_manifest_sha256 与 eval_set_digest、EVAL_SET_LEAKAGE / EVAL_SET_INVALID 反例、build-eval-report 对 5 类 invalid 目录非零退出且不产报告、旧裸 JSONL 用法仍生成报告；同时为兼容并行 pkt-001 在上游强化的训练 provenance 规则，setupLoop/loopTrainer 补入 base_model_revision / adapter_format 与 adapter_manifest.json。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-spec/instance.json 与 pkt-003-design.md",
+        "description": "规格 v0.3.0 勘误 v24 泄漏样例归属（180d536b 属 validation split，补 train 样例 d3336527）并固化 REQ-HELDOUT-01..05 与接口契约；设计文档记录模块/数据契约映射、19 项 checks、兼容与迁移风险结论与验证策略。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes(6)/verification(7)/risks(4)/followUps(3)）与 refs，version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } }); console.log(JSON.stringify(r));\"",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-spec-driven-spec@1.0.0 · review），v0.3.0，checks=no-placeholder-markers/refs-resolve，errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-1",
+        "result": "exit 0：pass us-ability-training-heldout-eval.acc-ability-training-heldout-eval-1——v24 包两次导出 eval_set.jsonl(346B/3行/canonical digest=6a4254d0f2f0…)/eval_set_manifest.json 字节与 sha256 完全一致；三键行按 sample_key 升序；manifest 绑定 package_id=obs-pkg-2da2df50bb509089、dataset_id=obs-train-e2b7a74f7a2c24f2、package_manifest_sha256=11684a18…、split=test、row_count=3、ability_keys 3 项与 eval_set 块 sha256/digest；validate-eval-set exit 0、valid=true、failed_checks=[]、manifest_sha256=aedbfa70f5ce…；v19 legacy 包导出被 PACKAGE_NOT_READY 拒绝且不产产物",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-2",
+        "result": "exit 0：pass us-ability-training-heldout-eval.acc-ability-training-heldout-eval-2——合法冻结目录报告绑定 eval_set_manifest_sha256=aedbfa70f5ce… 与 eval_set_digest=6a4254d0f2f0…，eval_set 块含 manifest_sha256/package_id/dataset_id/package_manifest_sha256/split=test，metrics/by_ability 与裸 JSONL 文件模式一致且重跑同一 report_id；validation 键 180d536b…/train 键 d3336527… 泄漏反例 → EVAL_SET_LEAKAGE（sample_keys 含泄漏键）；未知 sample_key 与篡改 manifest digest/sha256 反例 → EVAL_SET_INVALID；build-eval-report 对 5 类 invalid 目录均非零退出、stderr 含 EVAL_SET_INVALID 且不产报告；旧裸 JSONL 9 行报告成功且 report_id=obs-eval-916226edf347dec2（公式与旧实现一致）",
+        "status": "passed"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k heldout_eval",
+        "result": "exit 0：3 passed, 27 deselected, 8 warnings in 2.53s",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-2",
+        "result": "exit 0：pass us-ability-training-loop.acc-ability-training-loop-2——eval_set 9 行/5 ability，overall accuracy=0.833333(n9)、faithfulness=0.8(n8/null1)，gate min=0.95→below_min 拒绝、faithfulness min=0.5→ability_metric_missing 拒绝、min=0.45→通过；report_id=obs-eval-916226edf347dec2（共享上游受并行 pkt-001 provenance 改动影响，见 risks）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "result": "exit 0：product-blueprints/ability-training.yaml: OK — 9 story(ies), version 4；✔ strict 通过（worktree 以 gitignored 软链 node_modules 复用仓库依赖后执行；本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'change-summary', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-change-summary', template: { id: 'doc-change-summary', version: '1.0.0', digest: 'sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7' } } }); console.log(JSON.stringify(r));\"",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=no-placeholder-markers/refs-resolve，errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "并行工作包 pkt-001 在共享上游仓强制训练 config 含 base_model_revision / adapter_format 并把 adapter_manifest.json 计入 adapter digest，导致 loop-2 探针字面 report_id 从规格文案中的 obs-eval-f56343a6f9b94da0 变为 obs-eval-916226edf347dec2；pkt-003 旧裸 JSONL 报告结构、指标聚合与 report_id 公式未变（探针按当前上游实现公式复算一致），该跨包偏差留待集成阶段裁定，未通过修改蓝图/台账/规格文案掩盖。",
+      "上游改动位于共享工作树 /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229（src/bench/obs/training_loop.py、scripts/bench_obs.py、tests/test_bench_obs_runtime.py 三个文件未提交，与 pkt-001/pkt-002 共用），未 commit/push；落地时需把上游变更一并纳入发布基线。",
+      "探针与 verify-command 门禁依赖本机只读上游仓、obs-training-exports 的 v24 ready 包、law-bench-internal venv 与 worktree 中 gitignored 的 node_modules 软链（指向 paas-tide 依赖）；换机或 CI 缺这些环境时相关验证不可直接复跑（规格 verification 已通过 ABILITY_TRAINING_* 环境变量注入路径）。",
+      "validate-eval-set 的 checks 共 19 项，除规格点名的 18 项外含 1 项设计补充的 manifest_samples_by_ability_match（规格要求「至少含」18 项，不冲突）。"
+    ],
+    "followUps": [
+      "集成阶段在统一上游基线上裁定 pkt-001 provenance 变更对 loop-2 report_id 字面期望的影响（更新规格/探针期望或保持当前实现口径）。",
+      "由 Tide gate/verdict 依据两条探针与上游 pytest 证据结算 us-ability-training-heldout-eval 故事状态；本包保持蓝图 status=draft，未手改 verified。",
+      "上游变更提交/发布时同步 training_loop.py、scripts/bench_obs.py、tests/test_bench_obs_runtime.py 三个文件到上游仓正式远端。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "spec",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-spec/instance.json"
+    },
+    {
+      "id": "design",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-design.md"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-ability-training-stories.mjs"
+    },
+    {
+      "id": "blueprint-ability-training",
+      "path": "../../../../../product-blueprints/ability-training.yaml"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "ability-training-data-doc",
+      "path": "../../../../../docs/ability-training-data.md"
+    },
+    {
+      "id": "loop-evidence-spec",
+      "path": "../../../../../openspec/changes/ability-training-loop-evidence/specs/ability-training-loop-evidence/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 完成 us-ability-training-heldout-eval land：补全 change-summary（summary/changes/verification/risks/followUps 与 refs），记录上游 export-eval-set/validate-eval-set/冻结目录报告模式、探针两条场景与全部验证回执、loop-2 跨包 report_id 残余风险与后续事项；status 置 review"
+    }
+  ]
+}
