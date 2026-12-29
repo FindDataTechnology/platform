@@ -1,0 +1,200 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-social-voice-meeting-evidence（19/19 任务已勾、实现已在基线 ac68985fc2 中）收尾归档：执行 openspec archive 把 5 个文件原样移入 openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/（sha256 逐一与归档前一致），把 3 条 Requirement 合并进主规格 openspec/specs/serious-social-voice-meeting-evidence/spec.md；归档前后复跑 us-zhiyu-voice-meeting.acc-zhiyu-voice-1 场景探针与 scripts/test-zhiyu-voice-meeting.mjs loopback HTTP 集成测试、声明/蓝图/主规格 strict 校验与归档校验全部通过，故事 us-zhiyu-voice-meeting 保持 status: draft 且 links.changes 登记未改（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-social-voice-meeting-evidence/ → openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/",
+        "description": "收尾归档：执行 openspec archive serious-social-voice-meeting-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、specs/serious-social-voice-meeting-evidence/spec.md、tasks.md 共 5 个文件原样移入归档目录（逐一 sha256 与归档前一致），活跃区不再残留该 change（git status 显示 5 个活跃区文件删除 + 归档目录新增；openspec list --json 不再命中）。"
+      },
+      {
+        "area": "openspec/specs/serious-social-voice-meeting-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 3 条 Requirement（会中场主点名分身 → 被点名分身在同一场回应并以 kind=agent + replyToSeq 回写会话文字记录、点名优先且只唤醒被点名席位、to-say 按光标取到；回应经 speak 用目录三层音色合成 WAV（部署默认 tencent-tts:101001）；场景判据以真实实现符号锚定 + 真跑 scripts/test-zhiyu-voice-meeting.mjs 的可复跑探针为证据且与蓝图 links.changes 双侧登记）合并入主规格（totals: added 3 / modified 0 / removed 0 / renamed 0）；delta spec 自带 ## Purpose 段，合并后主规格 Purpose 为完整正文而非占位句，openspec validate serious-social-voice-meeting-evidence --strict 输出 Specification is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-121014/pkt-005-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板在 Tide 初始化的骨架上补全 blocks（summary/changes/verification/risks/followUps）与 refs（归档 change 各文件、合并后的主规格、serious-social 蓝图、场景探针与真跑测试、既有会议/语音实现文件、上一轮故事证据载体摘要），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind 字段。"
+      },
+      {
+        "area": "工作树本机环境（不入库）",
+        "description": "本 worktree 未带 node_modules，探针与单测无法加载 express；按同批其余 worktree 既有做法建立本地软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules（node_modules 已在 .gitignore 中，不产生可提交改动，仅用于本机复跑验证）。运行态文件 .facet-acp-sessions.json 的既有修改未触碰。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-social-stories.mjs --story us-zhiyu-voice-meeting --scenario acc-zhiyu-voice-1（归档前）",
+        "result": "exit 0：pass us-zhiyu-voice-meeting.acc-zhiyu-voice-1: 真跑：会中场主点名分身 → 分身回应回写会话文字记录 → to-say 取到 → speak 合成语音",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-voice-meeting.mjs（归档前）",
+        "result": "exit 0：✔ acc-zhiyu-voice-1: 会中场主点名分身 → 分身回应回写会话文字记录，to-say 取到并以目录音色合成语音（2543ms）；tests 1 / pass 1 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-social-voice-meeting-evidence（归档前）",
+        "result": "exit 0：serious-social-voice-meeting-evidence: 1 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-social-voice-meeting-evidence --strict（归档前，校验 change）",
+        "result": "exit 0：Change 'serious-social-voice-meeting-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml（归档前后各一次）",
+        "result": "exit 0：product-blueprints/serious-social.yaml: OK — 7 story(ies), version 12；✔ strict 通过（us-zhiyu-voice-meeting 仍为 status: draft、links.changes=[serious-social-voice-meeting-evidence]，未改）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-social-voice-meeting-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-serious-social-voice-meeting-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "shasum -a 256 比对归档前后 5 个文件",
+        "result": "5/5 sha256 完全一致（.openspec.yaml ce1bf33b…、acceptance.yaml a65487f7…、proposal.md f6825121…、specs/…/spec.md 8a40aa35…、tasks.md e5e02c75…）；活跃区目录已不存在",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-social-voice-meeting-evidence --strict（归档后，校验合并后的主规格）",
+        "result": "exit 0：Specification 'serious-social-voice-meeting-evidence' is valid（主规格含完整 Purpose 与 3 条 Requirement / 3 个 Scenario）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --json（过滤该 change 条目）",
+        "result": "exit 0：条目 id=2026-12-29-serious-social-voice-meeting-evidence：valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list --json；node scripts/tide-blueprint.mjs list；node scripts/check-story-acceptance-decl.mjs serious-social-voice-meeting-evidence（归档后）",
+        "result": "openspec list：活跃 change 14 个、has voice-meeting=False；tide-blueprint list：us-zhiyu-voice-meeting draft changes(1): serious-social-voice-meeting-evidence:未判；声明校验 exit 0：serious-social-voice-meeting-evidence: no acceptance.yaml scenarios (ok)（脚本只扫活跃区，归档 acceptance.yaml sha256 与归档前一致）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-social-stories.mjs --story us-zhiyu-voice-meeting --scenario acc-zhiyu-voice-1 与 node --test scripts/test-zhiyu-voice-meeting.mjs（归档后复跑）",
+        "result": "exit 0：探针输出 pass us-zhiyu-voice-meeting.acc-zhiyu-voice-1；测试 ✔ acc-zhiyu-voice-1（1827ms），tests 1 / pass 1 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-meeting-agent-routes.mjs",
+        "result": "exit 0：tests 11 / pass 11 / fail 0 / skipped 0（既有会议 agent 契约回归不受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-121014/pkt-005-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present（对象实例有效，doc-change-summary@1.0.0 · review），errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1 / fail 1：本 change 已从 complete-but-open offender 列表移除；剩余 10 个 offender 均为并行工作包或既有活跃 change（agent-rbac-erp-verticals-enforce-evidence、agent-rbac-external-proxy-evidence、agent-rbac-knowledge-enforce-evidence、agent-rbac-onboarding-mode-evidence、bench-observation-ontology-metric-defs-evidence、legal-text-caliber-retrieval-evidence、sentiment-analysis-quickstart-guide-evidence、serious-text-time-validity-evidence、wanxing-catalog-browse-evidence、wanxing-listing-review-evidence），超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本 worktree 基线 ac68985fc2 上该 change 仍在活跃区（上一 sprint sprint-20261229-114008/pkt-006 的收尾记录只留在 fd-memory 笔记中，归档对象在 git 全 refs 里查无提交、未落入本基线）；本包在当前 worktree 重新执行归档，产出唯一一份 archive/2026-12-29-serious-social-voice-meeting-evidence 目录。集成时如再次遇到同 change 的归档产物，应以本包归档为准并去重，避免出现两份归档目录或与活跃区删除冲突。",
+      "本包仅做收尾归档（迁移 change 目录、合并主规格、补全 change-summary），未改任何运行时代码或测试（gateway/zhiyu/*、scripts/test-zhiyu-voice-meeting.mjs、scripts/test-serious-social-stories.mjs 与 product-blueprints/serious-social.yaml 在基线中已具备，本次零改动）。",
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 10 个 offender 均属并行工作包的活跃 change，需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 1 条 valid 输出与归档文件 sha256 一致性佐证。",
+      "故事 us-zhiyu-voice-meeting 保持 status: draft、links.changes=[serious-social-voice-meeting-evidence]；归档后该 change 被 story-gap-scan 视为已交付（archived 从在途声明中过滤），最终 verdict 仍由 Tide gate/verdict 按场景证据结算，本包未手改 blueprint。",
+      "本 worktree 原本没有 node_modules，验证时以软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 复用共享依赖（软链被 .gitignore 忽略、不入库）；换机/CI 复跑仍需按仓库常规安装依赖，且 scripts/test-zhiyu-voice-meeting.mjs 依赖本机 PostgreSQL zhiyu_test。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，本包未触碰；architecture-impact 交付物为可选（when=architecture_changed），本次归档未改架构规格，未生成该对象实例。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 serious-social-voice-meeting-evidence 场景证据结算通过后，us-zhiyu-voice-meeting 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行收尾包归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。",
+      "若后续改动 gateway/zhiyu/meeting-agent-routes.js、meeting-agent.js、room-router.js 或 scripts/test-zhiyu-voice-meeting.mjs，需重跑 node scripts/test-serious-social-stories.mjs --story us-zhiyu-voice-meeting --scenario acc-zhiyu-voice-1 与 node --test scripts/test-zhiyu-voice-meeting.mjs scripts/test-meeting-agent-routes.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/specs/serious-social-voice-meeting-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-voice-meeting-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/serious-social-voice-meeting-evidence/spec.md"
+    },
+    {
+      "id": "serious-social-blueprint",
+      "path": "../../../../../product-blueprints/serious-social.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-social-stories.mjs"
+    },
+    {
+      "id": "voice-meeting-test",
+      "path": "../../../../../scripts/test-zhiyu-voice-meeting.mjs"
+    },
+    {
+      "id": "meeting-agent-routes",
+      "path": "../../../../../gateway/zhiyu/meeting-agent-routes.js"
+    },
+    {
+      "id": "meeting-agent",
+      "path": "../../../../../gateway/zhiyu/meeting-agent.js"
+    },
+    {
+      "id": "room-router",
+      "path": "../../../../../gateway/zhiyu/room-router.js"
+    },
+    {
+      "id": "zhiyu-index",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    },
+    {
+      "id": "prior-voice-meeting-evidence-summary",
+      "path": "../../../../../docs/tide/sprints/sprint-1798513213040/pkt-021-change-summary/instance.json"
+    },
+    {
+      "id": "prior-closeout-packet-summary",
+      "path": "../../../../../docs/tide/sprints/sprint-20261229-114008/pkt-008-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 收尾归档 change serious-social-voice-meeting-evidence：执行 openspec archive 迁入 archive/2026-12-29-serious-social-voice-meeting-evidence（5 文件 sha256 不变），主规格合并 3 条 Requirement，归档前后场景探针、loopback HTTP 集成测试、声明/蓝图/主规格 strict 校验全绿"
+    }
+  ]
+}
