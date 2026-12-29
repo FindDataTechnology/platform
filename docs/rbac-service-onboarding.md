@@ -191,7 +191,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `zhesi` | gov-politics | external | **enforce**（2026-12-25，含业务角色隔离实证） | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20（FastAPI + 业务 Bearer token1）；`identity.require=true`；角色 debater/synthesis_editor/grant_operator；本地栈 6/6 角色隔离实证通过 |
 | `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
 | `wanxing` | wanxing / wanxing-runtime | external | **enforce**（2026-12-25） | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86（Node/Express facade）；`identity.require=true`；控制台写接口另需 Logto 部署者身份 |
-| `knowledge` | document-processing | external | **enforce**（2026-12-25） | 51（知识页/检索/审核/发布） | `fd-knowledge` 51/51（Express 正则参数规范化）；`identity.require=true` |
+| `knowledge` | document-processing | external | **enforce**（2026-12-25） | 52（知识页/检索/审核/发布） | `fd-knowledge` 52/52（Express 正则参数规范化）；`identity.require=true` |
 | `open-data-control` | crawl-platform | external | **enforce**（2026-12-25） | 9（scope / edge 控制面） | `fd-open-data-mcp` 9/9（FastAPI + SQLite + SCOPE_API_TOKEN）；`identity.require=true` |
 | `wire` | data-intelligence | external | **enforce**（2026-12-25） | 285（数据集/实体/数据面/市场/管线/质量/溯源） | `fd-wire` 285/285（FastAPI + 现成 SQLite）；`identity.require=true` |
 | `edu-lti` | education | external | **enforce**（2026-12-25） | 3（LTI 登录/launch/深链） | `fd-industry-data` 3/3（FastAPI LTI）；`identity.require=true` |
@@ -259,7 +259,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 `fd-knowledge` 是 Node/Express、零依赖 SQLite 模式的独立仓库，用来验证代理机制在 Node 服务上同样成立：
 
 - 真实上游：`node src/cli.js serve --port 8104 --data-dir /tmp/knowledge-rbac-pilot`（空知识包起步）；`rbac-proxy` 3195。
-- 策略落库：`plan --service knowledge --json` 写入 121 条角色策略（viewer 23 / operator 47 / admin 51）。
+- 策略落库：`plan --service knowledge --json` 写入 122 条角色策略（viewer 23 / operator 47 / admin 52；2026-12-29 fd-knowledge 新增 DELETE `/api/knowledge/pages/{id}/artifacts/:sha256` 后 admin 模板 +1，动作 52）。
 - shadow 观察：viewer `GET /api/knowledge/health` 200 allow；viewer `POST /api/knowledge/pages` 转发上游且 201 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（影子建了 `shadow-blocked-know`）；operator 写 201 allow（`shadow-allowed-know`）。
 - 切 enforce 后：
   - viewer `GET /api/knowledge/health` 200 allow（`conceptCount=2`）；
@@ -267,7 +267,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - operator `POST /api/knowledge/pages` → 201（`enforce-allowed-know`）；再查共 3 页；
   - 撤销 `knowledge-viewer-get-api-knowledge-health` → 下一 GET 立即 403；重新 POST 同 ID → 下一 GET 恢复 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge` 共 6/20。
-- 复跑：`node scripts/rbac-knowledge-acceptance.mjs`（真起 fd-knowledge 8104 + Facet 3168 + 代理 3195，在 tide 库隔离 schema `knowledge_acceptance` 落团队授权 `knowledge-acceptance` + 121 条核心策略（岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验，结束自动 drop schema）并走 shadow → enforce，输出 `KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 201 verdict=deny / operator POST 201 且 pages=2 / enforce viewer GET health 200 allow（`conceptCount=2`）/ viewer POST 403 且仍 2 页无 `enforce-blocked-know` / operator POST 201 且 3 页 / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-knowledge-enforce.test.mjs`。
+- 复跑：`node scripts/rbac-knowledge-acceptance.mjs`（真起 fd-knowledge 8104 + Facet 3168 + 代理 3195，在 tide 库隔离 schema `knowledge_acceptance` 落团队授权 `knowledge-acceptance` + 122 条核心策略（岗位声明带团队前缀，满足岗位 ⊆ 团队保存期校验，结束自动 drop schema）并走 shadow → enforce，输出 `KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer POST 201 verdict=deny / operator POST 201 且 pages=2 / enforce viewer GET health 200 allow（`conceptCount=2`）/ viewer POST 403 且仍 2 页无 `enforce-blocked-know` / operator POST 201 且 3 页 / 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-knowledge-enforce.test.mjs`。
 
 ### 6.6 带业务 Bearer 鉴权的独立仓 enforce 试点：剧创 fd-juchuang（2026-12-25）
 

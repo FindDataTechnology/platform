@@ -1,0 +1,108 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-all-domains 收口同步：rbac-domain-sweep 合并 fd-knowledge 新增的 DELETE /api/knowledge/pages/:id(*)/artifacts/:sha256 路由（规范为 {id}/:sha256）进 knowledge 清单（51→52 动作，保留既有动作语义与 enforce 配置），并同步 knowledge 验收脚本/契约测试/文档的 122 条核心策略口径（viewer 23 / operator 47 / admin 52）；domains 30/30 errors=0，全量 check 22 份清单 2266 动作 errors=0（19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions，2 条环境 warning），相关测试 24/24 通过且知识库真跑验收 13/13 通过。",
+    "changes": [
+      {
+        "area": "rbac/services/knowledge.json",
+        "description": "通过 node scripts/rbac-domain-sweep.mjs --service knowledge 合并磁盘上 fd-knowledge 新增的删除路由 DELETE /api/knowledge/pages/:id(*)/artifacts/:sha256：规范化路径 /api/knowledge/pages/{id}/artifacts/:sha256，新增 delete 动作 delete-api-knowledge-pages-id-267e72（51→52 动作）；既有 51 个动作的 name/title/kind 与 7 个角色 grant、mode=enforce/rollout/identity/guard/upstream 原样保留，新 DELETE 按默认策略只由 admin(*) 覆盖，不自动授予 viewer/operator/业务角色。"
+      },
+      {
+        "area": "scripts/rbac-knowledge-acceptance.mjs",
+        "description": "同步 knowledge 核心角色策略口径：KNOWLEDGE_CORE_POLICY_COUNT 121→122，KNOWLEDGE_CORE_POLICY_BY_ROLE admin 51→52（viewer 23 / operator 47 不变），并更新检查项文案与注释，保证真跑验收脚本与当前 52 动作清单一致。"
+      },
+      {
+        "area": "test/rbac-knowledge-enforce.test.mjs",
+        "description": "契约测试同步锁定 52 个动作、admin 52 / 核心策略模板 122 条、knowledge 52/52 路由扫描覆盖；业务角色数（knowledge_editor 39 / reviewer 26 / feed_operator 31 / publisher 29）不变。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "更新知识库 fd-knowledge 试点与清单表的动作/策略口径：52 动作、52/52 扫描、122 条核心角色策略（admin 52），注明 2026-12-29 新增 DELETE 页面附件路由导致 admin 模板 +1。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-onboarding.mjs domains",
+        "result": "RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0（exit 0；17 产品域 + 13 能力域=30，验收文本 29/29 为 law-workbench 域加入前口径）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata --allow-missing-repos",
+        "result": "exit 0；18 个检出仓全部 routes==actions（lex 68 / shilun 16 / zhengxin 20 / zhesi 20 / juchuang 77 / wanxing 86 / paper-trading 43 / knowledge 52 / erp 154 / agriculture 18 / restaurant 24 / hotel 5 / ecommerce 74 / shop-directory 4 / open-data-control 9 / edu-lti 3 / file-service 10 / wire 285），zhiyantai 因本机无 zhiyantai-internal 仓告警跳过并保留现有清单；合并 knowledge 后复跑幂等（git status rbac/ 仅 knowledge.json 一处新增）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2266 errors=0 warnings=2（exit 0）；19 个可扫描服务全部 covered=routes（knowledge 52/52、erp 154/154、wire 285/285、lex 68/68 等），uncoveredWrites=0、staleActions=0；2 条 warning 为 facet-host 内部系统未配 scan、zhiyantai-internal 本机未检出（验收文本 20/1016/warnings=0 为 2026-12-25 基线口径）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-onboarding.test.mjs test/rbac-service-manifest.test.mjs test/rbac-knowledge-enforce.test.mjs",
+        "result": "tests 24 / pass 24 / fail 0 / skipped 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-knowledge-acceptance.mjs",
+        "result": "KNOWLEDGE_ENFORCE_ACCEPTANCE 13/13 passed（exit 0；真起 fd-knowledge 8104 + Facet 3168 + rbac-proxy 3195，enforce 122 条核心角色策略落库 active-core=122/122 byRole={\"viewer\":23,\"operator\":47,\"admin\":52}，shadow→enforce 全部通过并清理隔离 schema）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-*.test.mjs test/team-rbac-build.test.mjs",
+        "result": "tests 242 / pass 241 / fail 1；唯一失败为 test/rbac-ecommerce-enforce.test.mjs 的 A3 断言（要求全量 check 除缺兄弟仓扫描外无 warning，但基线已存在的 facet-host 内部系统未配 scan warning 命中），与本次 knowledge 清单改动无关，属当前 main 基线既有失败",
+        "status": "failed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/rbac-knowledge-acceptance.mjs test/rbac-knowledge-enforce.test.mjs && git diff --check",
+        "result": "Checked 2 files in 188ms. No fixes applied（0 warning）；git diff --check 无输出 exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "zhiyantai 清单 252 动作本轮未获扫描证据：本机 /Users/chengsishi/finddata 只有旧的 law-bench-internal 与 zhiyantai-internal-*-wt 工作树，未检出 zhiyantai-internal 仓，check/sweep 对 zhiyantai 只给 warning 并保留现有清单。",
+      "facet-host 是 internal 系统且未配 scan（992 动作由 scripts/rbac-host-wire-gen.mjs 守护），不在可扫描服务之列，check 以 warning 提示。",
+      "基线既有失败：test/rbac-ecommerce-enforce.test.mjs 的 A3 只过滤“扫描仓库不存在”类 warning，未过滤 facet-host 内部系统未配 scan 的校验 warning，导致全量 rbac 测试 241/242；该失败与本包改动无交集，未顺手修改以免扩大范围。",
+      "验收文本的 29/29 领域、20 份清单、1016 动作、warnings=0 是 2026-12-25 基线；当前主线已新增 law-workbench 域与 research/acp-chat/zhiyantai/facet-host 清单，实测为 30/30、22 份、2266 动作、warnings=2（均为环境性告警）。",
+      "新增 DELETE /api/knowledge/pages/{id}/artifacts/:sha256 当前仅 admin(*) 可授权；若业务角色（knowledge_editor/operator 等）需要删除页面附件引用，需单独补角色策略模板与授权确认。"
+    ],
+    "followUps": [
+      "检出 zhiyantai-internal 仓后跑 node scripts/rbac-onboarding.mjs check --service zhiyantai --repos-root <repos-root> 与 node scripts/rbac-domain-sweep.mjs --service zhiyantai --repos-root <repos-root> 补齐 252 路由扫描证据。",
+      "评估 test/rbac-ecommerce-enforce.test.mjs A3 的 warning 过滤口径（是否把 facet-host 内部系统未配 scan 归为已知环境告警），或为 facet-host 配 scan / 把 rbac-host-wire-gen --check 纳入构建闸，恢复全量 rbac 测试全绿。",
+      "根据知识库实际授权需要，确认是否把新 DELETE 页面附件路由授予 knowledge_editor/publisher 等业务角色，并同步 acceptance 常量与契约测试。"
+    ]
+  },
+  "refs": [
+    { "id": "knowledge-manifest", "path": "../../../../../rbac/services/knowledge.json" },
+    { "id": "knowledge-acceptance-script", "path": "../../../../../scripts/rbac-knowledge-acceptance.mjs" },
+    { "id": "knowledge-enforce-test", "path": "../../../../../test/rbac-knowledge-enforce.test.mjs" },
+    { "id": "onboarding-doc", "path": "../../../../../docs/rbac-service-onboarding.md" },
+    { "id": "domain-sweep-script", "path": "../../../../../scripts/rbac-domain-sweep.mjs" },
+    { "id": "onboarding-script", "path": "../../../../../scripts/rbac-onboarding.mjs" },
+    { "id": "route-scan", "path": "../../../../../lib/rbac-route-scan.js" },
+    { "id": "domains-registry", "path": "../../../../../rbac/domains.json" },
+    { "id": "onboarding-sources", "path": "../../../../../rbac/onboarding-sources.json" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-023 收口：同步 fd-knowledge 新增 DELETE 页面附件路由到 knowledge 清单（52 动作），更新 knowledge 验收脚本/契约测试/文档的 122 条核心策略口径，记录 domains/check/真跑验收与既有基线失败，status 置 review"
+    }
+  ]
+}
