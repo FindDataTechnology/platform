@@ -28,4 +28,4 @@
 #### Scenario: A3 契约测试与 onboarding 检查
 - **GIVEN** 仓库内全部服务清单、`test/rbac-shop-directory-enforce.test.mjs` 与 `scripts/rbac-onboarding.mjs`
 - **WHEN** 运行 `node --test test/rbac-shop-directory-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service shop-directory`
-- **THEN** 契约测试 4/4 通过（默认布局下全量 check `ok=true`、`errors=[]`、`services=22`、`totalActions=2236`、enforce 22/22 含五个服务；带 `--repos-root /Users/chengsishi/finddata` 时 shop-directory 行 `actions=4 roles=5 scan=4/4 routes` 且自身零 error 零 warning）；单服务 check 输出 `RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0`（带 `--repos-root /Users/chengsishi/finddata` 时 `warnings=0`、`scan=4/4 routes`）
+- **THEN** 契约测试 4/4 通过（默认布局下全量 check `ok=true`、`errors=[]`、`services=22`、`totalActions=2236`、enforce 22/22 含五个服务；带 `--repos-root $HOME/finddata` 时 shop-directory 行 `actions=4 roles=5 scan=4/4 routes` 且自身零 error 零 warning）；单服务 check 输出 `RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0`（带 `--repos-root $HOME/finddata` 时 `warnings=0`、`scan=4/4 routes`）
