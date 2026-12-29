@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-29
 
 vision: >-
@@ -298,6 +298,8 @@ user_stories:
     status: draft
     roles: [r-trader, r-steward]
     domains: [securities-trading]
+    links:
+      changes: [securities-reset-idempotent-evidence]
     acceptance:
       - id: acc-sec-ri-1
         given: 演示账户已有交易流水
@@ -330,6 +332,18 @@ user_stories:
 
 
 history:
+  - version: 13
+    date: 2026-12-29
+    note: >-
+      us-sec-reset-idempotent 挂 securities-reset-idempotent-evidence：2 条场景判据
+      （acc-sec-ri-1 演示账户 paper-demo 已有 2 笔成交流水 BUY 100@10.5 fee5 → SELL 40@11.2
+      fee1.12、现金 99391.88 → 连续两次 POST /paper/accounts/paper-demo/reset 均 200，
+      reconciliation.ok=true，第一次 cleared={positions:2,fills:2,orders:2}、第二次
+      cleared={positions:1,fills:0,orders:0}，两次 after 逐字段一致且等于初始摘要（现金 100000、
+      期初持仓 007355×10 单份、fills_count=0、last_fill=null），旧回执 404，复位后下一笔订单号
+      ord-paper-demo-000001 且对账通过；acc-sec-ri-2 非演示账户 pt-live 请求重置 → 403
+      RESET_NOT_ALLOWED field=accountId，摘要/成交/回执逐字段不变、对账仍通过，未知账户 404
+      ACCOUNT_NOT_FOUND）；status 保持 draft（仓内账本 + REST 面证据，不手改 verified）。
   - version: 12
     date: 2026-12-29
     note: >-

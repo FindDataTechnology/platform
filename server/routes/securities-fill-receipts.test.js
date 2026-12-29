@@ -210,7 +210,7 @@ test("真实 loopback HTTP：下单 → 回执 → 摘要 → 对账（手续费
       hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, send);
     });
   });
-  assert.equal(routes.post.length, 1);
+  assert.equal(routes.post.length, 2);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const { port } = server.address();
@@ -468,7 +468,7 @@ test("真实 loopback HTTP：一句话市价单 → 成交价/fill/持仓；无�
       hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, send);
     });
   });
-  assert.equal(routes.post.length, 1);
+  assert.equal(routes.post.length, 2);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const { port } = server.address();
@@ -529,4 +529,72 @@ test("真实 loopback HTTP：一句话市价单 → 成交价/fill/持仓；无�
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+test("重置幂等 REST：演示账户连点两次均 200 且摘要回初始；非演示账户 403 且账户不变", () => {
+  const demoLedger = new PaperFillLedger({
+    accountId: "pt-demo",
+    startingCash: "100000",
+    openingPositions: [{ symbol: "007355", quantity: "10", avg_price: "3.81" }],
+    demo: true,
+  });
+  const demo = harness(demoLedger);
+  const initial = demo.call("get", "/api/securities-trading/paper/accounts/pt-demo");
+  assert.equal(initial.statusCode, 200);
+  const placed = demo.call("post", "/api/securities-trading/paper/orders", { ...ORDER, order_id: "reset-1" });
+  assert.equal(placed.statusCode, 200);
+  const placed2 = demo.call("post", "/api/securities-trading/paper/orders", { ...ORDER, order_id: "reset-2" });
+  assert.equal(placed2.statusCode, 200);
+  assert.equal(demoLedger.summary().fills_count, 2);
+
+  const reset1 = demo.call("post", "/api/securities-trading/paper/accounts/pt-demo/reset", { ts: "2026-12-28T10:00:00Z" });
+  assert.equal(reset1.statusCode, 200);
+  assert.equal(reset1.body.ok, true);
+  assert.equal(reset1.body.account_id, "pt-demo");
+  assert.equal(reset1.body.schema, "securities-account-reset/1");
+  assert.deepEqual(reset1.body.after, {
+    account: initial.body.account,
+    positions: initial.body.positions,
+    last_fill: initial.body.last_fill,
+    fills_count: initial.body.fills_count,
+  });
+  assert.equal(reset1.body.reconciliation.ok, true, JSON.stringify(reset1.body.reconciliation.errors));
+
+  const reset2 = demo.call("post", "/api/securities-trading/paper/accounts/pt-demo/reset", { ts: "2026-12-28T10:00:01Z" });
+  assert.equal(reset2.statusCode, 200);
+  assert.equal(reset2.body.ok, true);
+  assert.deepEqual(reset2.body.cleared, { positions: 1, fills: 0, orders: 0 });
+  assert.deepEqual(reset2.body.after, reset1.body.after, "两次重置后的摘要必须一致");
+  assert.equal(reset2.body.reconciliation.ok, true, JSON.stringify(reset2.body.reconciliation.errors));
+
+  const after = demo.call("get", "/api/securities-trading/paper/accounts/pt-demo");
+  assert.deepEqual(after.body, initial.body, "重置后摘要应等于初始值且无重复初始化痕迹");
+  const fills = demo.call("get", "/api/securities-trading/paper/accounts/pt-demo/fills");
+  assert.deepEqual(fills.body.fills, []);
+  const receipt = demo.call("get", "/api/securities-trading/paper/orders/reset-1/receipt");
+  assert.equal(receipt.statusCode, 404);
+
+  // 坏时间戳 400 INVALID_TIME，账本不变
+  const badTs = demo.call("post", "/api/securities-trading/paper/accounts/pt-demo/reset", { ts: "not-a-time" });
+  assert.equal(badTs.statusCode, 400);
+  assert.equal(badTs.body.error.code, "INVALID_TIME");
+  assert.deepEqual(demo.call("get", "/api/securities-trading/paper/accounts/pt-demo").body, initial.body);
+
+  // 非演示账户：403 RESET_NOT_ALLOWED，账户/成交逐字段不变
+  const realLedger = new PaperFillLedger({ accountId: "pt-real", startingCash: "100000" });
+  const real = harness(realLedger);
+  assert.equal(real.call("post", "/api/securities-trading/paper/orders", { ...ORDER, order_id: "real-1" }).statusCode, 200);
+  const beforeAccount = real.call("get", "/api/securities-trading/paper/accounts/pt-real").body;
+  const beforeFills = real.call("get", "/api/securities-trading/paper/accounts/pt-real/fills").body;
+  const rejected = real.call("post", "/api/securities-trading/paper/accounts/pt-real/reset", { ts: "2026-12-28T10:00:00Z" });
+  assert.equal(rejected.statusCode, 403);
+  assert.equal(rejected.body.ok, false);
+  assert.equal(rejected.body.error.code, "RESET_NOT_ALLOWED");
+  assert.equal(rejected.body.error.field, "accountId");
+  assert.deepEqual(real.call("get", "/api/securities-trading/paper/accounts/pt-real").body, beforeAccount);
+  assert.deepEqual(real.call("get", "/api/securities-trading/paper/accounts/pt-real/fills").body, beforeFills);
+  assert.equal(realLedger.receiptFor("real-1")?.order_id, "real-1");
+
+  const missing = real.call("post", "/api/securities-trading/paper/accounts/nope/reset");
+  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.body.error.code, "ACCOUNT_NOT_FOUND");
 });
