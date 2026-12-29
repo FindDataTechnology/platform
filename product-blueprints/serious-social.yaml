@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 vision: 严肃场合里，人和自己的智能体分身坐在同一张桌子边说话：语音会议、IM 群、网站 接待都是同一场对话的不同入口；分身带着你的授权与上下文在场，谁说的、对谁说的、 有没重复，全程可判。
 problem: 智能体要么在封闭的聊天框里，要么只能替人跑腿——「和我一起在场」这件事没有产品 形态。会议要它旁听记要、群聊要它替你接话、网站接待要它先应门，可这些场景各用 一套系统，分身的话在不同渠道重复、丢失或串台；更没有一处能判定「此刻它是否在 场、以谁的授权说话」。
@@ -128,6 +128,9 @@ user_stories:
   status: draft
   roles:
   - r-host
+  links:
+    changes:
+    - serious-social-message-dedup-evidence
   acceptance:
   - id: acc-zhiyu-dedup-1
     given: 同一空间接了 IM 桥与嵌入窗
@@ -161,6 +164,9 @@ uses:
   domains:
   - serious-social
 history:
+- version: 11
+  date: '2026-12-29'
+  note: 补齐 us-zhiyu-message-dedup 故事证据载体：新增 change serious-social-message-dedup-evidence，蓝图故事登记 links.changes，acceptance.yaml 以 command-succeeds 绑定 scripts/test-serious-social-stories.mjs 的 acc-zhiyu-dedup-1 判据（真跑 scripts/test-zhiyu-message-dedup.mjs：registerZhiyuRoutes + IM 桥 + 嵌入窗的 loopback HTTP，同源消息经两路只留一行且 meta.source.channel 标注真实渠道）；不改故事正文与 draft 状态。
 - version: 10
   date: '2026-12-29'
   note: 补齐 us-zhiyu-room-scope 故事证据载体：新增 change serious-social-room-scope-evidence，蓝图故事登记 links.changes，acceptance.yaml 以 command-succeeds 绑定 scripts/test-serious-social-stories.mjs 的 acc-zhiyu-scope-1 判据（真跑 scripts/test-zhiyu-room-scope.mjs：registerZhiyuRoutes + fleet-room-bridge + capture-ingest + meeting-agent-routes 的 loopback HTTP，A/B 独立空间互不可见、作用域只认 ACTIVE 席位）；不改故事正文与 draft 状态。
