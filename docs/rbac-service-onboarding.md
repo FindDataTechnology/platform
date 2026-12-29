@@ -150,7 +150,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 
 `packs/tide-guide/skills/rbac-onboarding/SKILL.md` 是给智能体团队的执行口径：识别场景（新服务接入 / 维护存量 / 外部接入 / 切档）→ 读清单与文档 → 跑 `check` → 补清单/挂闸/挂代理 → 跑单测与实证 → 交证据。
 
-故事场景证据载体：`openspec/changes/agent-rbac-onboarding-mode-evidence`（`us-rbac-onboarding-mode` 的 A1 技能声明一致 / A2 接入链·七岗·DoD·CLI 只读边界 / A3 首批清单与全领域体检），可复跑回归 `packs/tide-guide/test-skills.test.mjs` + `test/rbac-onboarding-workflow.test.mjs` + `test/rbac-onboarding.test.mjs`。
+故事场景证据载体：`openspec/changes/archive/2026-12-29-agent-rbac-onboarding-mode-evidence`（2026-12-29 收尾归档；`us-rbac-onboarding-mode` 的 A1 技能声明一致 / A2 接入链·七岗·DoD·CLI 只读边界 / A3 首批清单与全领域体检），可复跑回归 `packs/tide-guide/test-skills.test.mjs` + `test/rbac-onboarding-workflow.test.mjs` + `test/rbac-onboarding.test.mjs`。
 
 ### 5.2 复用 Tide 七岗（不新增岗位）
 
