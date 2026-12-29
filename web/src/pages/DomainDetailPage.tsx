@@ -1,4 +1,4 @@
-// 领域方案详情（壹座面）——与官网 /domains/<id>、谦面 #/domains/<id> 同源。
+// 领域方案详情（壹座面）——与官网 /domains/<id>、千面 #/domains/<id> 同源。
 // 版式由共享的 DomainSolutionView 负责；这里只做取数、路由与页面容器。
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";

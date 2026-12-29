@@ -1,6 +1,6 @@
-# @finddatatechnology/facet — 谦面 CLI
+# @finddatatechnology/facet — 千面 CLI
 
-把[谦面](https://facet.finddatatech.cloud)智能体里的**技能**装进你正在用的编辑器，需要时一键连上包里的 **MCP**。
+把[千面](https://facet.finddatatech.cloud)智能体里的**技能**装进你正在用的编辑器，需要时一键连上包里的 **MCP**。
 
 ```bash
 npx @finddatatechnology/facet install <packRef>
@@ -9,7 +9,7 @@ npx @finddatatechnology/facet install <packRef>
 - `<packRef>`：智能体 id（市场详情页可见），或任何含 id 的 URL。
 - `--target claude-code|cursor|zcode|codex|gemini-cli|qwen|opencode|qoder|pi|openclaw|hermes|trae|workbuddy`：安装目标（默认 `claude-code`，大小写不敏感，`CC` 是 `claude-code` 的别名），各按其原生布局落盘（如 `~/.claude/skills/<skill>/SKILL.md`、`~/.codex/skills/…`、`~/.gemini/skills/…`、`~/.workbuddy/skills/…`）。
 - `--project <dir>`：改为项目级（`<dir>/.<target>/skills/…`）。
-- `--base <url>`：换谦面部署地址（默认 `https://facet.finddatatech.cloud`）。
+- `--base <url>`：换千面部署地址（默认 `https://facet.finddatatech.cloud`）。
 - `--registry <url>`：注册处地址（默认 `https://mcp.finddatatech.cloud`）。
 - `--oauth`：免键（OAuth）条目车道——写静态 client_id 形状而非凭据（目前仅 `workbuddy` 提供写入；两层状态见「版本说明」）；`--oauth-client <id>` 覆盖 client_id。
 
@@ -22,7 +22,7 @@ npx @finddatatechnology/facet list                          # 列已上架智能
 npx @finddatatechnology/facet list --line lex                # 按产品线过滤（lex / wire / …）
 npx @finddatatechnology/facet search 合同                     # 按关键词搜
 npx @finddatatechnology/facet search 合同 --line lex --json    # 出原始行，便于脚本消费
-npx @finddatatechnology/facet list --base https://facet.example.internal   # 自部署谦面
+npx @finddatatechnology/facet list --base https://facet.example.internal   # 自部署千面
 ```
 
 - `--limit <n>`：每页条数（上限 100）。
@@ -46,7 +46,7 @@ facet run  --pack <packRef> --role <roleId> --task "…" [--endpoint <a2a-url>]
 
 ## 连接 MCP（connect）
 
-智能体引用的 MCP 经谦面注册处网关调用，需要一把 `wgk-` 调用键（免费注册即得，带月度免费额度）：
+智能体引用的 MCP 经千面注册处网关调用，需要一把 `wgk-` 调用键（免费注册即得，带月度免费额度）：
 
 ```bash
 npx @finddatatechnology/facet connect            # 打开铸造页 → 粘贴 wgk- 键 → 验活后 0600 存本地
@@ -64,7 +64,7 @@ npx @finddatatechnology/facet install <packRef> --write-mcp   # 写目标编辑�
 无键时 install 行为与旧版一致：只打印 MCP 端点与凭据要求，零写入——`workbuddy` 目标另有
 `--oauth` 免键前瞻条目（服务端已就绪、5.9.3 客户端消费待版本，见下「版本说明」）。
 
-## 调用者偏好（萬星）
+## 调用者偏好（万星）
 
 调用 Agent 服务的程序可以用**调用键**（sub2api 的 `sk-…`）管理自己对该服务的偏好：
 
@@ -75,9 +75,9 @@ npx @finddatatechnology/facet prefs <agent-slug> --key sk-… --set-reap 30
 npx @finddatatechnology/facet prefs <agent-slug> --key sk-… --clear all
 ```
 
-- **回合完成回调**：被叫回合结束时萬星门面向该 URL 发签名 POST（`X-Facet-Signature: t=<unix>,v1=<HMAC-SHA256("<t>.<body>")>`），尽力送达、有界重试；体带 `trace_id`，接收方可幂等去重。
+- **回合完成回调**：被叫回合结束时万星门面向该 URL 发签名 POST（`X-Facet-Signature: t=<unix>,v1=<HMAC-SHA256("<t>.<body>")>`），尽力送达、有界重试；体带 `trace_id`，接收方可幂等去重。
 - **上下文收割窗**：外部会话空闲多久被回收的分钟数；不设即随平台默认。
-- `--key` 缺省读环境变量 `FACET_CALLER_KEY`；`--wanxing <url>` 换萬星门面地址。
+- `--key` 缺省读环境变量 `FACET_CALLER_KEY`；`--wanxing <url>` 换万星门面地址。
 - 密钥只入平台存储用于签名，永不回显。
 
 ## 它做什么、不做什么
@@ -93,7 +93,7 @@ npx @finddatatechnology/facet prefs <agent-slug> --key sk-… --clear all
 
 ## 更新已装的包（update）
 
-安装会记下**装自哪个谦面**；`update` 按记录回那个地址取新版，不会把自部署的包悄悄换成官方市场上的同名包。
+安装会记下**装自哪个千面**；`update` 按记录回那个地址取新版，不会把自部署的包悄悄换成官方市场上的同名包。
 
 ```bash
 npx @finddatatechnology/facet update              # 全部已装包各取最新版
@@ -161,7 +161,7 @@ WorkBuddy 5.9.3 的用户级 mcp.json 加载器暂不消费 `oauth` 块（客户
 
 ## 隐私
 
-CLI 只读谦面的公开市场接口（与注册处拉取技能正文用的是同一条匿名路由），不发送任何本地数据。
+CLI 只读千面的公开市场接口（与注册处拉取技能正文用的是同一条匿名路由），不发送任何本地数据。
 ## 本地看板（facet board，可选构建）
 
 发布包默认只带核心 CLI（`dist/facet.js`，解包 < 4 MiB），不含平台看板服务端与 SPA。发布形态下 `facet board` 会明确报缺 `dist/board/index.js`，不会假装启动。需要本地调试看板时显式开启：

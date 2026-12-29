@@ -1,4 +1,4 @@
-// CiyuanAccountConnectPanel.tsx — the 词元 (萬星·词元) account card
+// CiyuanAccountConnectPanel.tsx — the 词元 (万星·词元) account card
 // (ciyuan-account-lane). Zero-paste: the user types their 词元 email + password
 // once; the platform server logs in and mints a key server-side and stores only
 // the key (the password never persists anywhere — the field is cleared the
@@ -6,7 +6,7 @@
 // lane (the user's own 词元 quota bills their chats); in a shared single-process
 // deployment the card says so and the account only serves the operations MCP.
 // A pasted `sk-` key stays available as the escape hatch when 词元 login is down
-// (same validation as the retired 萬星 Caller row).
+// (same validation as the retired 万星 Caller row).
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -120,7 +120,7 @@ export function CiyuanAccountConnectPanel({ compact = false, className = "" }: C
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Icon name="sparkles" size={16} className="text-muted-foreground" />
-          {t("settings.ciyuanAccount.title", "萬星·词元 账号")}
+          {t("settings.ciyuanAccount.title", "万星·词元 账号")}
         </div>
         <span data-testid="ciyuan-account-state" data-state={state} className="text-xs text-muted-foreground">
           {state === "connected"

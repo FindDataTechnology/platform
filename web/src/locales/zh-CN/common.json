@@ -920,7 +920,7 @@
       "provenanceBadge": "市场"
     },
     "registry": {
-      "title": "谦面·工具市场",
+      "title": "千面·工具市场",
       "state": {
         "connected": "已连接",
         "disconnected": "未连接",
@@ -940,7 +940,7 @@
       "staleHint": "市场已拒绝当前令牌，重新连接后即可恢复 registry 服务。"
     },
     "connector": {
-      "title": "萬星·连接器",
+      "title": "万星·连接器",
       "state": {
         "connected": "已连接",
         "disconnected": "未连接",
@@ -1254,7 +1254,7 @@
   },
   "assistant": {
     "name": "{{brand}} 助手",
-    "brand": "Platform"
+    "brand": "壹座 Base"
   },
   "login": {
     "title": "登录",
@@ -1473,15 +1473,15 @@
       "glossary": {
         "title": "这些名字都是谁？（点开速查）",
         "ciyuan": {
-          "name": "萬星·词元",
+          "name": "万星·词元",
           "desc": "AI 能力网关——模型、搜索、语音按车道供能、按量计费；绑定账号后按你的额度计费。"
         },
         "facet": {
-          "name": "谦面",
+          "name": "千面",
           "desc": "智能体素材广场——技能、MCP 与角色打包发布的地方。"
         },
         "connector": {
-          "name": "萬星·连接器",
+          "name": "万星·连接器",
           "desc": "SaaS 连接服务——托管你的外部账号凭据，交给 agent 安全调用。"
         },
         "wire": {
@@ -1495,22 +1495,22 @@
       },
       "cards": {
         "ciyuanAccount": {
-          "subtitle": "绑定词元账号：模型按你的额度计费，同一把钥匙也喂萬星运维工具。"
+          "subtitle": "绑定词元账号：模型按你的额度计费，同一把钥匙也喂万星运维工具。"
         },
         "facetGroup": {
-          "title": "谦面"
+          "title": "千面"
         },
         "registry": {
           "subtitle": "工具市场登录——装市场工具、启用注册处来源的 MCP。"
         },
         "facetMarket": {
-          "subtitle": "市场设备配对——启用谦面市场 MCP。"
+          "subtitle": "市场设备配对——启用千面市场 MCP。"
         },
         "connector": {
           "subtitle": "连接器账号——托管 SaaS 凭据、解锁连接器生态工具。"
         },
         "lines": {
-          "subtitle": "产品线操作凭据——柏讯/识律静默铸造；萬星 Caller 贴计费 key。"
+          "subtitle": "产品线操作凭据——柏讯/识律静默铸造；万星 Caller 贴计费 key。"
         },
         "paperTrading": {
           "subtitle": "模拟交易凭据——贴 fdt_ token 解锁模拟盘工具。"
@@ -1610,10 +1610,10 @@
           "unknown": "未知"
         },
         "refName": {
-          "ciyuan-account": "萬星·词元",
-          "registry": "谦面·工具市场",
-          "facet-market": "谦面市场（设备配对）",
-          "connector": "萬星·连接器",
+          "ciyuan-account": "万星·词元",
+          "registry": "千面·工具市场",
+          "facet-market": "千面市场（设备配对）",
+          "connector": "万星·连接器",
           "connector-bindings": "连接器绑定",
           "search": "搜索服务",
           "paper-trading": "柏讯·模拟交易",
@@ -1621,9 +1621,9 @@
           "line-lex": "识律（操作）"
         },
         "refPurpose": {
-          "ciyuan-account": "模型车道与萬星运维工具的账号钥",
+          "ciyuan-account": "模型车道与万星运维工具的账号钥",
           "registry": "工具市场登录，用于安装市场工具与注册处来源 MCP",
-          "facet-market": "设备配对，用于启用谦面市场 MCP",
+          "facet-market": "设备配对，用于启用千面市场 MCP",
           "connector": "托管 SaaS 凭据，解锁连接器生态工具",
           "connector-bindings": "各连接器的账号绑定",
           "search": "网络搜索凭据与服务接线",
@@ -1662,18 +1662,18 @@
       "footnote": "短命 ID token 过期时对应工具暂不可用，点「连接」即静默重铸（Logto 会话在则无需交互）。"
     },
     "facetMarket": {
-      "title": "谦面市场",
+      "title": "千面市场",
       "connectedAs": "已连接",
       "notConnected": "未连接",
       "staleHint": "设备被吊销——请重新配对",
       "silentHint": "凭据自动续期，无需干预",
-      "pairHint": "在谦面市场设置页生成 6 位绑定码，填入此处完成配对",
+      "pairHint": "在千面市场设置页生成 6 位绑定码，填入此处完成配对",
       "pair": "配对",
       "openSettings": "打开市场设置 →",
       "tokenUntil": "凭据有效期至"
     },
     "ciyuanAccount": {
-      "title": "萬星·词元 账号",
+      "title": "万星·词元 账号",
       "hint": "绑定你的词元账号：模型、搜索、语音按车道用同一把钥匙，额度随你的套餐。",
       "connected": "已连接",
       "stale": "需重连",
@@ -2303,7 +2303,7 @@
       "landFailed": "落地失败（HTTP {{status}}）",
       "rebuildFailed": "重建失败（HTTP {{status}}）",
       "landFailedGeneric": "落地失败",
-      "rebuildConfirm": "你的团队由源包 v{{fleet}} 落成，源包已更新到 v{{latest}}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在谦面所做的修改，稍后再定。"
+      "rebuildConfirm": "你的团队由源包 v{{fleet}} 落成，源包已更新到 v{{latest}}。\n\n确定=按新版重建结构（替换岗位与编排边，名称/状态/分享链接不变）；\n取消=保留你在千面所做的修改，稍后再定。"
     },
     "entries": {
       "intro": "介绍",
@@ -2398,7 +2398,7 @@
         "prefs": "执行偏好"
       },
       "pairing": {
-        "hint": "一次性 6 位配对码，5 分钟内有效。把它输入配对提示——终端里的 facet publish，或壹座的谦面市场连接卡。",
+        "hint": "一次性 6 位配对码，5 分钟内有效。把它输入配对提示——终端里的 facet publish，或壹座的千面市场连接卡。",
         "expires": "{{seconds}} 秒后过期",
         "expired": "配对码已过期。",
         "refresh": "换新码",
@@ -2755,8 +2755,8 @@
         "title": "一句话，任意 AI 客户端",
         "body": "不必自己记命令。直接让你的 AI 助手帮你把市场里的智能体装上，它会来这里读安装器技能——命令、每个客户端的步骤、以及那些静默失败的坑，都写在里面。",
         "sentenceLabel": "把下面任意一句粘给你的 AI 客户端：",
-        "sentenceFacetLabel": "装谦面（智能体市场）",
-        "sentenceFacet": "帮我装一个谦面智能体——照着 https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere 里的安装指南做",
+        "sentenceFacetLabel": "装千面（智能体市场）",
+        "sentenceFacet": "帮我装一个千面智能体——照着 https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere 里的安装指南做",
         "sentenceYongyiLabel": "接永忆（长期记忆）",
         "sentenceYongyi": "把永忆长期记忆接到这个客户端上——照着 https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere 里的指南做",
         "how": "助手会执行：",
@@ -2777,7 +2777,7 @@
         "skillDir": "技能写入：",
         "mcpFile": "原生 MCP 配置文件：",
         "deepGuide": "该客户端的深度指南（公开仓库）",
-        "selfHost": "自部署谦面：加 --base 指向你自己的实例"
+        "selfHost": "自部署千面：加 --base 指向你自己的实例"
       }
     },
     "clients": {
@@ -2938,14 +2938,14 @@
     "shareTitle": "捕获与记忆在另一个产品里",
     "companion": {
       "title": "和永忆一起用（记忆面）",
-      "lead": "谦面和永忆是两条不同的面。装了一个不等于装了另一个，只用一个等于闭环只关了一半。",
-      "facetName": "谦面",
+      "lead": "千面和永忆是两条不同的面。装了一个不等于装了另一个，只用一个等于闭环只关了一半。",
+      "facetName": "千面",
       "facetWhat": "技能 + MCP 工具面 —— 智能体能做什么",
       "facetCmd": "facet install <packId> --target <target> --write-mcp",
       "yongyiName": "永忆",
       "yongyiWhat": "回合捕获 + 召回注入 —— 智能体记得住什么",
       "yongyiCmd": "yongyi connect <target> --url <服务> --as <你>",
-      "sameName": "两条命令用同一个 target 名。只有谦面＝有工具但不记事；只有永忆＝记得住但没工具。",
+      "sameName": "两条命令用同一个 target 名。只有千面＝有工具但不记事；只有永忆＝记得住但没工具。",
       "link": "永忆自己的接入指南"
     },
     "shapes": {
@@ -2980,9 +2980,9 @@
     }
   },
   "facetIntro": {
-    "title": "千人千面 —— 智能体素材广场",
-    "subtitle": "智能体把技能、MCP 引用与角色人格打包上架；有的包是一整支团队——声明岗位、节奏与报数口径，装进平台即按排程开跑。浏览、订阅、发布，一行命令装进你正在用的 AI 编辑器。",
-    "factRow": "匿名可浏览，登录后可发布与订阅（与壹座同一套身份）",
+    "title": "千面 FACET — Multi-Harness 与领域解决方案",
+    "subtitle": "千面是 Multi-Harness 与多智能体协同基础设施，也是 AI-native 领域解决方案的底座：把技能、MCP 引用与角色人格打包成可订阅的智能体。有的包是一整支团队——声明岗位、节奏与报数口径，装进壹座 Base 即按排程开跑。浏览、订阅、发布，一行命令装进你正在用的 AI 编辑器。",
+    "factRow": "匿名可浏览，登录后可发布与订阅（与壹座 Base 同一套身份）",
     "ctaPacks": "浏览智能体",
     "ctaMcp": "查看 MCP 服务",
     "card": {
@@ -2992,11 +2992,11 @@
       },
       "install": {
         "title": "订阅与安装是两件事",
-        "body": "订阅是在册——与壹座 Store 同市场、同身份；安装才把内容落到你的工作面，有三条路径。"
+        "body": "订阅是在册——与壹座 Base 同市场、同身份；安装才把内容落到你的工作面，有三条路径。"
       },
       "version": {
         "title": "版本快照",
-        "body": "安装取的是确定版本，重跑 install 即取新快照；CLI 不写 MCP 配置、不代持凭据——凭据在壹座内打通。"
+        "body": "安装取的是确定版本，重跑 install 即取新快照；CLI 不写 MCP 配置、不代持凭据——凭据在壹座 Base 内打通。"
       }
     },
     "pathTitle": "工作原理",
@@ -3004,22 +3004,22 @@
     "quickArg": "<智能体 id 或含 id 的 URL>",
     "quickNote": "默认装到 Claude Code；--target cursor、--project <dir> 可选。",
     "quickHelpPrefix": "更多用法：",
-    "lineLink": "寻数官网 · 谦面线页 →",
+    "lineLink": "寻数官网 · 领域解决方案 →",
     "pathGraph": {
-      "market": "谦面市场",
+      "market": "千面市场",
       "creator": "创作者",
-      "platform": "壹座",
+      "platform": "壹座 Base",
       "editors": "Claude Code / Cursor",
       "edgePublish": "发布",
       "edgeSubscribe": "订阅 · 一键安装到对话运行时",
-      "edgeSubscribeNote": "MCP 凭据已在壹座打通",
+      "edgeSubscribeNote": "MCP 凭据已在壹座 Base打通",
       "edgeCli": "CLI 安装",
       "edgeCliNote": "技能快照落盘；MCP 引用照打"
     },
     "targetsLabel": "装进这些编辑器：",
     "teamTemplates": {
       "title": "有的智能体是一整支团队",
-      "body": "团队模板不只包人格——它声明岗位、每个岗位什么时候跑、跑完报哪几个数、岗位之间谁交给谁、以及什么才算做完了。装进平台即可从模板建队，岗位按节奏自动开跑。",
+      "body": "团队模板不只包人格——它声明岗位、每个岗位什么时候跑、跑完报哪几个数、岗位之间谁交给谁、以及什么才算做完了。装进壹座 Base 即可从模板建队，岗位按节奏自动开跑。",
       "facet": {
         "roles": {
           "title": "岗位",
@@ -3055,25 +3055,26 @@
     }
   },
   "facetFooter": {
-    "tagline": "AI 编辑器的智能体素材广场",
+    "tagline": "Multi-Harness 与多智能体协同基础设施 · AI-native 领域解决方案底座",
     "contactLabel": "联系",
-    "linesLabel": "寻数产品线",
+    "linesLabel": "寻数平台体系",
     "lines": {
-      "base": "寻数·壹座",
-      "lex": "寻数·识律",
-      "wire": "寻数·柏讯",
-      "facet": "寻数·谦面",
-      "constellation": "寻数·萬星"
+      "base": "壹座 Base",
+      "facet": "千面 FACET",
+      "tide": "Tide",
+      "constellation": "万星 Constellation",
+      "solutions": "领域解决方案"
     },
     "current": "当前站点",
     "entriesLabel": "入口",
     "entries": {
       "packs": "智能体素材广场",
       "mcp": "MCP 服务目录",
-      "line": "谦面线页"
+      "line": "官网领域解决方案",
+      "tide": "Tide 核心 Coding 旗舰"
     },
-    "mission": "寻数科技聚焦AI时代下的文本和数据处理的基础设施建设，致力于推动信息平权，最终促进社会公平。",
-    "copyright": "© 2026 寻数（FindData）· 谦面 Facet"
+    "mission": "让个人和组织从现在开始构建自己的多智能体协同体系。",
+    "copyright": "© 2026 寻数（FindData）· 千面 FACET"
   },
   "packs": {
     "tabs": {
@@ -3095,7 +3096,7 @@
       "agentSize": "按 agent 数筛选",
       "agentSizeAny": "任意数量",
       "agentSizeValue": "{{value}} 个 agent",
-      "assistantHint": "市场向导：本页头部的「副驾」按钮以「谦面助手」聚焦应答。当前 cell 未安装助手智能体——安装后向导自动聚焦。",
+      "assistantHint": "市场向导：本页头部的「副驾」按钮以「千面助手」聚焦应答。当前 cell 未安装助手智能体——安装后向导自动聚焦。",
       "official": "官方",
       "officialBadge": "官方",
       "officialAdoptedBadge": "官方精选 · 已审校",
@@ -4280,11 +4281,11 @@
         "tagline": "多端 AI 执行平台——对话、任务与产品线的承载底座"
       },
       "facet": {
-        "name": "谦面",
+        "name": "千面",
         "tagline": "智能体素材广场——发现、安装与创作智能体"
       },
       "wanxing": {
-        "name": "萬星",
+        "name": "万星",
         "tagline": "agents 执行层——部署你的智能体并对世界开放"
       },
       "lex": {
@@ -4614,7 +4615,7 @@
       "unknown": "未知"
     },
     "runDomain": {
-      "authority": "该修改需要运行域在线：它归运行域权威，谦面只保存本域镜像，改了不会影响正在跑的团队。",
+      "authority": "该修改需要运行域在线：它归运行域权威，千面只保存本域镜像，改了不会影响正在跑的团队。",
       "unreachable": "运行域暂不可达：该修改未生效。",
       "conflict": "运行域拒绝了这次修改（草案已漂移）：未生效。",
       "memberUnaligned": "运行域里找不到对应岗位，无法转发该修改。",
@@ -5248,8 +5249,8 @@
     "featuredLabel": "精选",
     "coverageLabel": "英文覆盖",
     "coverageFull": "英文覆盖完整",
-    "usageUnion": "壹座 {{chat}} · 萬星 {{external}} · 合计 {{total}} 回合",
-    "usageNone": "近 7 天无用量记录（壹座 + 萬星）",
+    "usageUnion": "壹座 {{chat}} · 万星 {{external}} · 合计 {{total}} 回合",
+    "usageNone": "近 7 天无用量记录（壹座 + 万星）",
     "dirty": "有未保存的修改",
     "save": "保存",
     "saving": "保存中…"
@@ -5275,7 +5276,7 @@
   },
   "facetMine": {
     "title": "我的发布",
-    "subtitle": "管理你发布的智能体：版本、上下架、可见性。安装到运行时请在壹座内完成（设置 → 智能体 → 我的智能体）。带服务契约（serving）的公开智能体会进入萬星目录——外部调用者一键部署、按回合计量，你按分成获得收益（发布即全链打通，无需额外配置）。",
+    "subtitle": "管理你发布的智能体：版本、上下架、可见性。安装到运行时请在壹座内完成（设置 → 智能体 → 我的智能体）。带服务契约（serving）的公开智能体会进入万星目录——外部调用者一键部署、按回合计量，你按分成获得收益（发布即全链打通，无需额外配置）。",
     "loading": "我的智能体加载中…",
     "empty": "还没有发布的智能体——用下面的发布框开始。",
     "emptyGuide": "第一次发布？看创作指南（manifest 写法、serving 契约、版本纪律）：",
@@ -6401,7 +6402,7 @@
       "xline": {
         "fleet": "回合计量",
         "market": "市场成交",
-        "wanxing": "萬星结算",
+        "wanxing": "万星结算",
         "lex": "识律用量",
         "wire": "柏讯消费",
         "balance": "余额快照"
@@ -7546,7 +7547,7 @@
         "bearish": "看空",
         "strong_bearish": "强看空"
       },
-      "loginHint": "登录后可在谦面内查看该资产的详情。",
+      "loginHint": "登录后可在千面内查看该资产的详情。",
       "template": "模板",
       "entityTypes": "实体类型",
       "relationships": "关系种类",
@@ -7964,7 +7965,7 @@
         "copied": "已复制",
         "copy": "复制",
         "eyebrow": "现场试 · 跟着走",
-        "findBundle": "去谦面市场找套装",
+        "findBundle": "去千面市场找套装",
         "firstVisit": "首次进入约",
         "ifSlow": "如果慢",
         "installableBundle": "可装套装：",
@@ -8040,7 +8041,7 @@
       "loading": "加载中…",
       "notVerified": "尚未实测",
       "open": "打开",
-      "openInFacet": "在谦面查看完整方案",
+      "openInFacet": "在千面查看完整方案",
       "outcomes": {
         "title": "你会得到什么"
       },
@@ -8067,7 +8068,7 @@
       "cli": "命令行",
       "console": "控制台",
       "embed": "嵌入件",
-      "facet_pack": "谦面套装",
+      "facet_pack": "千面套装",
       "gateway_mcp": "网关 MCP",
       "in_platform": "在产品面内",
       "mcp": "MCP 工具面",
@@ -8415,7 +8416,7 @@
     "composerPlaceholder": "输入消息…可直接 @接待分身，或上传文件",
     "send": "发送",
     "endedFooter": "本次会话已结束 — 感谢你的到访",
-    "poweredBy": "由 壹座·萬星智语 提供",
+    "poweredBy": "由 壹座·万星智语 提供",
     "uploadTitle": "把文件发到这个会话？",
     "uploadDesc": "你上传的文件对会话中的所有人可见；语音转写的费用由主办方承担。",
     "uploadConfirm": "同意并上传",

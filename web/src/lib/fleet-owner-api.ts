@@ -190,7 +190,7 @@ export interface ConsoleHandle {
  * Which fleet (if any) this pack deployed on THIS host.
  *
  * Uses `GET /api/fleets/console-handle` — the ONE lookup both hosts serve
- * (壹座 `server/routes/fleets.js` and 谦面 `facet/fleets-routes.js`). The old
+ * (壹座 `server/routes/fleets.js` and 千面 `facet/fleets-routes.js`). The old
  * `by-source` route existed only on the facet side, so this component worked on
  * one host and 404'd on the other (facet-console-block-declaration).
  *

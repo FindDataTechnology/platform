@@ -1,18 +1,15 @@
-// The five-line ladder as a text figure (facet-platform spec: "The shell
-// footer carries the five-line ladder"): two-character mark + Chinese numeral
-// + contract line name, the facet row marked 当前站点, every row a link to
-// that line's official page. Marks and numerals are brand characters — never
-// translated; the line-name column follows the locale (contract Chinese names
-// under zh, English concept names elsewhere).
+// The platform ladder as a text figure: three platform pillars — Base, FACET,
+// Constellation. Each row carries a two-character mark, the localized pillar
+// name, and links to its official page; the FACET row is marked as the current
+// site. Tide and domain solutions are listed separately as entries in the
+// footer, not as old product lines.
 import { useTranslation } from "react-i18next";
 import { SiteMark } from "./SiteMark";
 
 const LADDER = [
-  { slug: "base", mark: "壹座", numeral: "一" },
-  { slug: "lex", mark: "识律", numeral: "十" },
-  { slug: "wire", mark: "柏讯", numeral: "百" },
-  { slug: "facet", mark: "谦面", numeral: "千" },
-  { slug: "constellation", mark: "萬星", numeral: "万" },
+  { slug: "base", mark: "壹座" },
+  { slug: "facet", mark: "千面" },
+  { slug: "constellation", mark: "万星" },
 ] as const;
 
 export function LineLadder() {
@@ -22,7 +19,7 @@ export function LineLadder() {
 
   return (
     <ul className="space-y-2">
-      {LADDER.map(({ slug, mark, numeral }) => {
+      {LADDER.map(({ slug, mark }) => {
         const current = slug === "facet";
         return (
           <li key={slug}>
@@ -35,7 +32,6 @@ export function LineLadder() {
               }`}
             >
               <SiteMark chars={mark} size="sm" variant={current ? "seal" : "outline"} />
-              <span className="w-4 text-center text-xs text-muted-foreground">{numeral}</span>
               <span>{t(`facetFooter.lines.${slug}`)}</span>
               {current && (
                 <span className="rounded-full border border-border px-2 py-px text-[10px] font-mono leading-4 text-muted-foreground">

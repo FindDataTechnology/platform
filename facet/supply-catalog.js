@@ -398,7 +398,7 @@ function _parseGold(entries) {
   return { items, parsedAll };
 }
 
-// /api/v1/distribution/{domain}/{kind} 的载荷压成谦面详情面板要的紧凑结构。
+// /api/v1/distribution/{domain}/{kind} 的载荷压成千面详情面板要的紧凑结构。
 // - ontology：按实体类型/关系种类计数成词表（不逐条吐 5000+ 实体）；
 // - ruler/fact 等：条目截断到 cap 条（fact 有 100+ 条，不能整包回）。
 // 源里没有的字段就是 null，绝不补默认值；截断如实标 truncated。

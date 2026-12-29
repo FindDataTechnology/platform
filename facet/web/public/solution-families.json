@@ -1,0 +1,14 @@
+{
+  "schema": "solution-families/v1",
+  "groups": [
+    { "id": "platform", "name": { "zh": "平台入口", "en": "Platform entry" }, "domainIds": ["facet", "wanxing", "yizuo-platform"] },
+    { "id": "trading-research", "name": { "zh": "交易与投研", "en": "Trading & research" }, "domainIds": ["investment-research", "securities-trading"] },
+    { "id": "data-assets", "name": { "zh": "数据流与数据资产", "en": "Data flow & assets" }, "domainIds": ["data-ontology"] },
+    { "id": "erp-operations", "name": { "zh": "ERP 与企业运营", "en": "ERP & business operations" }, "domainIds": ["erp", "ecommerce"] },
+    { "id": "legal-governance", "name": { "zh": "法律与政务", "en": "Legal & government" }, "domainIds": ["serious-text", "law-workbench", "bench", "gov-politics"] },
+    { "id": "marketing-growth", "name": { "zh": "营销与增长", "en": "Marketing & growth" }, "domainIds": ["marketing"] },
+    { "id": "education-content", "name": { "zh": "教育与内容创作", "en": "Education & content creation" }, "domainIds": ["education", "video-creation"] },
+    { "id": "collaboration-social", "name": { "zh": "协同与社交", "en": "Collaboration & social" }, "domainIds": ["serious-social", "commitment-market"] }
+  ],
+  "fallback": { "zh": "其他领域方案", "en": "Other solutions" }
+}

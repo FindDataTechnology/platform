@@ -91,7 +91,7 @@ export function registerMarketplaceJson(app, { registry, resolveUser, officialAu
       source: `./packs/${p.id}/v${p.version}`,
       description: p.description || p.name,
       version: String(p.version),
-      author: { name: "FindData · 谦面" },
+      author: { name: "FindData · 千面" },
       // Curation metadata (add-facet-content-management): consumers may
       // group by vertical or promote featured entries; plain Claude Code
       // ignores unknown keys harmlessly. add-legacy-pack-rebrand 2.x: the
@@ -111,8 +111,8 @@ export function registerMarketplaceJson(app, { registry, resolveUser, officialAu
     res.set("Cache-Control", CACHE);
     res.json({
       name: "facet",
-      owner: { name: "FindData · 谦面" },
-      metadata: { description: "谦面功能集市场 — 技能/MCP/角色功能集，安装为 Claude Code 插件", homepage: process.env.PAAS_BASE_URL || "" },
+      owner: { name: "FindData · 千面" },
+      metadata: { description: "千面功能集市场 — 技能/MCP/角色功能集，安装为 Claude Code 插件", homepage: process.env.PAAS_BASE_URL || "" },
       plugins,
     });
   });
@@ -155,7 +155,7 @@ export function registerMarketplaceJson(app, { registry, resolveUser, officialAu
       name: req.params.id,
       description: row.description || row.name,
       version: String(req.params.version),
-      author: { name: "FindData · 谦面" },
+      author: { name: "FindData · 千面" },
     });
   });
 

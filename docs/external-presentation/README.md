@@ -1,6 +1,6 @@
-# 寻数对外展示总纲 v0.1
+# 寻数对外展示总纲 v0.2
 
-> 状态：draft（首版，2026-12-29）
+> 状态：approved（2026-12-29 用户确认：壹座英文名定为 Base；旧 /products 保留为历史兼容入口）
 > 适用范围：官网、宣传页、千面、壹座、万星、GitHub 组织主页与仓库、对外物料
 > 目的：让个人和组织一眼理解「寻数是谁、怎么看下一代软件、有哪些基础设施与领域解决方案、从哪里开始」。
 
@@ -36,7 +36,7 @@
 |---|---|---|---|
 | 公司 | 寻数科技 / 寻数 | FindData | 对外可用「寻数科技（FindData）」 |
 | FACET | 千面 | FACET | 不再使用「谦面」 |
-| DSH | 壹座 | Base 或 Platform | 技术代号 DeepSeek Harness / DSH 可用于技术文档 |
+| DSH | 壹座 | Base | 技术代号 DeepSeek Harness / DSH 可用于技术文档；Platform 仅作描述词或旧仓库名，不作产品名 |
 | 万星 | 万星 | Constellation | 只用简体中文，不再使用「萬星」 |
 | 万星词元 | 万星词元 | — | 仅用于万星内部模块介绍 |
 | Tide | Tide | Tide | 保留英文名 |
@@ -164,12 +164,25 @@
 
 ## 10. 当前试点与演进
 
-首轮试点：**官网 + GitHub 组织主页**。
+### Sprint 1（已完成，2026-12-29）：官网 + GitHub 组织主页试点
 
-1. 建立对外展示总纲与 solution catalog schema（本文件）
-2. 建立公司级 Brand Pack v0.2
-3. 建立对外展示岗位链并更新产品导览旧口径
-4. 官网首屏、导航、领域方案入口与新叙事对齐
-5. GitHub 组织 Profile 与核心仓库描述统一
+1. [x] 建立对外展示总纲与 solution catalog schema（本文件）
+2. [x] 建立公司级 Brand Pack v0.2
+3. [x] 建立对外展示岗位链并更新产品导览旧口径
+4. [x] 官网首屏、导航、领域方案入口与新叙事对齐（PR #6）
+5. [x] GitHub 组织 Profile 与核心仓库描述统一
+6. [x] 定名：壹座 = Base（DSH 技术代号）；Platform 仅作描述词 / 旧仓库名
+7. [x] 旧 `/products` 从主导航降级到页脚「产品档案 / Product archive」
 
-后续迭代：千面 / 壹座 / 万星产品内文案、领域解决方案逐个补齐八段页、宣传页与投放归因。
+### Sprint 2（已完成，2026-12-29）：统一目录 + 产品内文案对齐
+
+1. [x] 从 `domains.json` + `solution-families.json` 生成统一 `solution-catalog/1` 数据（全 17 个方案、8 大业务族）并加契约校验
+2. [x] 千面 FACET 产品内文案、标题、页脚与三支柱口径对齐（三支柱平台阶梯、Tide 与领域解决方案入口、五语 locale）
+3. [x] 万星 Constellation 公开页面 / 文档命名与三支柱口径对齐（标题、首页、页脚、README、PRODUCT.md）
+4. [x] 壹座 Base 共享 locale 与 App Center 品牌口径对齐（assistant.brand、botsPage.type、共享导航文案）
+5. [x] 官网旧 `/solution/` 页面架构篇同步为三支柱口径，并通过 content check / astro build / discoverable check
+
+### Sprint 3（下一阶段）
+
+- 每个领域解决方案补齐八段页与更细的真实运行证据
+- 对外宣传页 / 视频物料接入统一方案目录与投放归因

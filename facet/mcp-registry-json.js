@@ -40,7 +40,7 @@ export const PLACEHOLDER_VERSION = "0.0.1";
 // Funnel hook (design D6): the tail of the human-facing description only. No
 // manifest structural field carries marketing copy — structure is machine
 // contract, prose is for people.
-export const FUNNEL_COPY = "想 7×24 常驻 → 萬星";
+export const FUNNEL_COPY = "想 7×24 常驻 → 万星";
 
 // The registry rejects a description longer than 100 characters with a 422
 // (`{"errors":[{"message":"expected length <= 100","location":"body.description"}]}`)

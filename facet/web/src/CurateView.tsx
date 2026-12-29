@@ -1,5 +1,5 @@
 // 内容运营板 — the facet curation board (add-facet-content-management), the
-// admin surface that makes 谦面's content manageable in its own domain.
+// admin surface that makes 千面's content manageable in its own domain.
 //
 // Shape (overhaul-facet-shell-ia-and-space D6): master–detail. The board used
 // to be one flat column of full-width rows, each carrying five inline

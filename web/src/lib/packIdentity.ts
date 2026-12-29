@@ -13,8 +13,8 @@ const LINE_MARK_CHARS: Record<string, string> = {
   "壹座 · 智能体团队": "壹",
   "识律 · 法律智能": "律",
   "柏讯 · 数据与情报": "柏",
-  "谦面 · 业务流": "谦",
-  "萬星 · 智能体连接": "万",
+  "千面 · 业务流": "谦",
+  "万星 · 智能体连接": "万",
 };
 
 /** The single character for a pack's seal. A declared line → its brand char;

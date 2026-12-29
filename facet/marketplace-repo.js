@@ -35,7 +35,7 @@ import { LANE, CAPABILITIES, selectLane } from "./cli/mcp-auth-capability.js";
 export const MANIFEST_DIR = ".codebuddy-plugin";
 export const MANIFEST_NAME = "marketplace.json";
 
-export const DEFAULT_OWNER = { name: "FindData · 谦面" };
+export const DEFAULT_OWNER = { name: "FindData · 千面" };
 export const DEFAULT_MARKET_NAME = "facet";
 
 // Credential shapes that must never appear in exported bytes. The generator
@@ -309,7 +309,7 @@ function renderReadme(pack, { registry, manifest }) {
     }
     lines.push(
       "",
-      "连接方式：支持 MCP OAuth 的客户端可直接对该端点授权；否则用谦面 CLI 铸取调用键后写入本机配置：",
+      "连接方式：支持 MCP OAuth 的客户端可直接对该端点授权；否则用千面 CLI 铸取调用键后写入本机配置：",
       "",
       "```",
       "npx @finddatatechnology/facet connect",
@@ -323,7 +323,7 @@ function renderReadme(pack, { registry, manifest }) {
   lines.push(
     "---",
     "",
-    "装好只是开始。想让这套能力 **7×24 常驻**（定时运行、多岗协作、产出直接交付），到萬星开一支智能体团队：<https://finddatatech.cloud>",
+    "装好只是开始。想让这套能力 **7×24 常驻**（定时运行、多岗协作、产出直接交付），到万星开一支智能体团队：<https://finddatatech.cloud>",
     "",
   );
   return lines.join("\n");

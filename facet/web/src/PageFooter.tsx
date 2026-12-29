@@ -57,20 +57,22 @@ export function FilingFooter() {
   );
 }
 
+const TIDE_REPO = "https://github.com/FindDataTechnology/facet-tide";
+
 export function PageFooter() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase();
   const lineHref = lang.startsWith("zh")
-    ? "https://www.finddatatech.cloud/zh/products/facet/"
-    : "https://www.finddatatech.cloud/products/facet/";
+    ? "https://www.finddatatech.cloud/zh/domains/"
+    : "https://www.finddatatech.cloud/domains/";
 
   return (
     <footer data-testid="facet-footer" className="mt-12 border-t border-border pt-8">
       <Container className="grid grid-cols-1 gap-8 md:grid-cols-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <SiteMark chars="谦面" size="lg" />
-            <span className="text-base font-semibold">谦面 Facet</span>
+            <SiteMark chars="千面" size="lg" />
+            <span className="text-base font-semibold">千面 FACET</span>
           </div>
           <p className="mt-3 text-sm text-muted-foreground">{t("facetFooter.tagline")}</p>
           <h3 className="mt-6 text-xs font-medium text-muted-foreground">
@@ -105,6 +107,11 @@ export function PageFooter() {
             <li>
               <a className="hover:text-foreground" href="#/mcp">
                 {t("facetFooter.entries.mcp")}
+              </a>
+            </li>
+            <li>
+              <a className="hover:text-foreground" href={TIDE_REPO} target="_blank" rel="noopener noreferrer">
+                {t("facetFooter.entries.tide")}
               </a>
             </li>
             <li>

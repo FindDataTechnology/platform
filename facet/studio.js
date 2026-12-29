@@ -1,14 +1,14 @@
 // Supply-domain Studio assembly (add-supply-studio-migration 1.x, W2 D1/D5).
 //
-// 蓝图创作面迁谦面：路由树、生命周期状态机、校验、凭据禁带闸**逐字复用**
+// 蓝图创作面迁千面：路由树、生命周期状态机、校验、凭据禁带闸**逐字复用**
 // platform 侧同一模块（server/routes/blueprints.js + blueprint-validate.js +
 // blueprint-trial.js），这里只做进程装配——同镜像双角色拆分（壹座=platform
-// 角色、谦面=facet 角色）的核心改动点：
+// 角色、千面=facet 角色）的核心改动点：
 //
 //   * store    = createBlueprintDatabase({ file: FACET_DATA_ROOT/studio-docs.db })
-//                （D1：谦面侧独立文档库，schema/语义与壹座 blueprints.db 逐字
+//                （D1：千面侧独立文档库，schema/语义与壹座 blueprints.db 逐字
 //                对齐——文档 id/形状跨迁移稳定，迁移=对账 content_json 相等）
-//   * identity = 谦面 resolveUser（Logto 轻账号一张票；ctx.resolveUser 注入缝）
+//   * identity = 千面 resolveUser（Logto 轻账号一张票；ctx.resolveUser 注入缝）
 //   * publisher= 进程内 pack registry 直调（publish/publishVersion + getPack
 //                读 packRowPublic），替代 platform 侧的 HTTP publish client——
 //                发布闸（collectPublishVerdict 的闸序）在 packs.js 路由层，

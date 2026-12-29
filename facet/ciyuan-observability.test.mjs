@@ -85,7 +85,7 @@ test("ciyuan layer clears the MCP gap when the ciyuan pack declares its read-onl
     packs: [
       {
         packId: "ciyuan",
-        name: "萬星词元",
+        name: "万星词元",
         mcpBindings: [
           {
             server: "ciyuan-admin",
@@ -286,7 +286,7 @@ test("ciyuan layer distinguishes declared binding from a live MCP channel", asyn
   const packs = [
     {
       packId: "ciyuan",
-      name: "萬星词元",
+      name: "万星词元",
       mcpBindings: [{ server: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard"] }],
     },
   ];
@@ -633,7 +633,7 @@ test("endpoint consistency warns on split FACET/MCP/recipe instances and renders
     localRecipeBaseUrl: "http://127.0.0.1:32081",
   });
   const md = buildCiyuanDoctorMarkdown(layer);
-  assert.match(md, /# 萬星词元 · 统一只读自检/);
+  assert.match(md, /# 万星词元 · 统一只读自检/);
   assert.match(md, /\| 端点一致性 \| ! warn \|/);
   assert.match(md, /## 修复计划/);
   assert.match(md, /1\. \*\*端点一致性\*\*/);
@@ -685,7 +685,7 @@ test("ciyuan doctor route serves JSON and Markdown with no-credentials CORS", as
   await routes.get("GET /api/infra/ciyuan/doctor")({ headers: {}, query: { format: "markdown" } }, mdRes);
   assert.equal(mdRes.statusCode, 200);
   assert.match(mdRes.typeValue, /text\/markdown/);
-  assert.match(String(mdRes.body), /# 萬星词元 · 统一只读自检/);
+  assert.match(String(mdRes.body), /# 万星词元 · 统一只读自检/);
 
   const mdRouteRes = makeRes();
   await routes.get("GET /api/infra/ciyuan/doctor.md")({ headers: {}, query: {} }, mdRouteRes);

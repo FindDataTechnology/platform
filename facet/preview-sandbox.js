@@ -1,6 +1,6 @@
 // Preview sandbox v1 (add-supply-studio-migration 3.x, design D3).
 //
-// 发布前的试跑 = ephemeral 干跑三件套，在谦面服务端执行、零持久化：
+// 发布前的试跑 = ephemeral 干跑三件套，在千面服务端执行、零持久化：
 //   1. 静态校验   — validateBlueprint（凭据禁带/数据源/清单/验收/工具面，全链）
 //   2. manifest 组装 — assembleManifest（铸造产物形状预览，不落市场）
 //   3. LLM 起草干跑 — 复用 studio-draft 的判官车道（env 路由→sub2api 内网），

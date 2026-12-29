@@ -865,7 +865,7 @@ export function App() {
       : view === "legalTerms" ? t("legal.terms.title")
       : view === "legalPrivacy" ? t("legal.privacy.title")
       : view === "chat" ? t("nav.chat") : t(`facetShell.${ns}.${view}`);
-    document.title = `${label} · 谦面 Facet`;
+    document.title = `${label} · 千面 FACET`;
   }, [view, packsView, t]);
 
   // Signed-out viewers subscribing from the detail dialog land on the login
@@ -985,7 +985,7 @@ export function App() {
               title={t("facetShell.entries.intro")}
             >
               <SiteMark chars="谦" size="sm" />
-              <span className="text-sm font-semibold">谦面 Facet</span>
+              <span className="text-sm font-semibold">千面 FACET</span>
             </button>
             <span className="text-xs text-muted-foreground" aria-hidden>/</span>
             <span className="truncate text-xs text-muted-foreground" data-testid="facet-header-current">
@@ -1021,7 +1021,7 @@ export function App() {
             title={t("facetShell.entries.intro")}
           >
             <SiteMark chars="谦" size="md" />
-            <span className="text-base font-semibold md:text-lg">谦面 Facet</span>
+            <span className="text-base font-semibold md:text-lg">千面 FACET</span>
           </button>
           {/* Primary row carries local work surfaces only; cloud-facing pages
               live in the cloud-guide menu on the right. Wrapping is kept for

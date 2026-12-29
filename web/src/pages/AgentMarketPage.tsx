@@ -136,7 +136,7 @@ export function AgentMarketPage() {
       actions={
         <div className="flex items-center gap-2">
           {/* 领域方案入口（domain-catalog-display）：把规划中的领域作为一等展示，
-              与官网 /domains、谦面 #/domains 同源。 */}
+              与官网 /domains、千面 #/domains 同源。 */}
           <Button
             variant="outline"
             size="sm"

@@ -1029,10 +1029,10 @@ function mdCell(value) {
 
 export function buildCiyuanDoctorMarkdown(layer = {}) {
   const doc = layer?.details?.doctor;
-  if (!doc || !Array.isArray(doc.checks)) return "# 萬星词元 · 统一只读自检\n\n快照未携带 details.doctor。\n";
+  if (!doc || !Array.isArray(doc.checks)) return "# 万星词元 · 统一只读自检\n\n快照未携带 details.doctor。\n";
   const s = doc.summary || {};
   const lines = [
-    "# 萬星词元 · 统一只读自检",
+    "# 万星词元 · 统一只读自检",
     "",
     `- 整体：**${doc.status}**（${s.pass ?? 0} pass · ${s.warn ?? 0} warn · ${s.fail ?? 0} fail · ${s.skip ?? 0} skip）`,
     `- 词元层：${layer.status || "unknown"}`,
@@ -1136,7 +1136,7 @@ export async function buildCiyuanLayer({
       order: 6,
       name: "词元",
       englishName: "Ciyuan",
-      role: "萬星生态的 AI 能力网关（模型、搜索、语音）：FACET 按契约只读纳管健康、账号池与用量，不夺其产权。",
+      role: "万星生态的 AI 能力网关（模型、搜索、语音）：FACET 按契约只读纳管健康、账号池与用量，不夺其产权。",
       status: "unconfigured",
       summary: [
         { key: "health", label: "健康", value: null, hint: "未配置 FACET_CIYUAN_URL" },
@@ -1277,7 +1277,7 @@ export async function buildCiyuanLayer({
     order: 6,
     name: "词元",
     englishName: "Ciyuan",
-    role: "萬星生态的 AI 能力网关（模型、搜索、语音）：FACET 按契约只读纳管健康、账号池与用量，不夺其产权。",
+    role: "万星生态的 AI 能力网关（模型、搜索、语音）：FACET 按契约只读纳管健康、账号池与用量，不夺其产权。",
     status,
     summary,
     agent: commonAgent,

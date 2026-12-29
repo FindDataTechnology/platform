@@ -20,7 +20,7 @@ export function tabsOf(data: { tabs?: string[] } | null | undefined): string[] {
 }
 
 /** A line whose every block is the honest "no upstream yet" sentinel has
- *  nothing to page through — one statement, not N identical ones. 萬星's three
+ *  nothing to page through — one statement, not N identical ones. 万星's three
  *  tabs each rendered the same 建设中 line, so the reader clicked three times
  *  to learn nothing twice more. */
 export function whollyUnderConstruction(blocks: BlockLike[] | null | undefined): boolean {

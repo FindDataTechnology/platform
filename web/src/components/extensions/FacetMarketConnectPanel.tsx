@@ -1,5 +1,5 @@
 // FacetMarketConnectPanel.tsx
-// The 谦面市场 device credential card (facet-market-credentials, C1.1-B):
+// The 千面市场 device credential card (facet-market-credentials, C1.1-B):
 // one device identity per user — pair by the 6-digit bind code minted on the
 // facet market's settings page; the server owns the Ed25519 key and mints
 // 12h tokens silently. No token ever transits the browser: the card only
@@ -73,7 +73,7 @@ export function FacetMarketConnectPanel({ compact = false, className = "" }: Fac
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Icon name="sparkles" size={16} className="text-muted-foreground" />
-          {t("settings.facetMarket.title", "谦面市场")}
+          {t("settings.facetMarket.title", "千面市场")}
         </div>
         {conn.connected ? (
           <span className="text-xs text-muted-foreground">
@@ -100,7 +100,7 @@ export function FacetMarketConnectPanel({ compact = false, className = "" }: Fac
       ) : (
         <div className="mt-2 space-y-2">
           <Label htmlFor="facet-market-bindcode" className="text-xs text-muted-foreground">
-            {t("settings.facetMarket.pairHint", "在谦面市场设置页生成 6 位绑定码，填入此处完成配对")}
+            {t("settings.facetMarket.pairHint", "在千面市场设置页生成 6 位绑定码，填入此处完成配对")}
           </Label>
           <div className="flex items-center gap-2">
             <Input

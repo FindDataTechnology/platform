@@ -58,8 +58,8 @@ export function ProductIntroSection({ signedIn = false }: { signedIn?: boolean }
   const { t, i18n } = useTranslation();
   const lang = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase();
   const lineUrl = lang.startsWith("zh")
-    ? "https://www.finddatatech.cloud/zh/products/facet/"
-    : "https://www.finddatatech.cloud/products/facet/";
+    ? "https://www.finddatatech.cloud/zh/domains/"
+    : "https://www.finddatatech.cloud/domains/";
 
   return (
     <div className="space-y-10">

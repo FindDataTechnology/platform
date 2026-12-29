@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── @finddatatechnology/facet — 谦面 CLI (add-facet-platform S3; add-ecosystem-bridge) ──
+// ── @finddatatechnology/facet — 千面 CLI (add-facet-platform S3; add-ecosystem-bridge) ──
 //
 // Installs a published pack's skills from the facet marketplace into editor
 // targets (Claude Code, Cursor, ZCode, Codex, Gemini CLI, WorkBuddy). Marketplace fetches
@@ -126,7 +126,7 @@ const DEFAULT_OAUTH_SCOPE = "openid gateway:access offline_access";
 // file stays the hand-written if-else chain (D3: help refactor only) —
 // scripts/test-facet-cli-help.mjs asserts the table's command set equals the
 // set the dispatcher accepts, by reading the chain.
-const USAGE_PREAMBLE = `facet v${VERSION} — 谦面智能体安装器 / 萬星调用者偏好
+const USAGE_PREAMBLE = `facet v${VERSION} — 千面智能体安装器 / 万星调用者偏好
 
 用法：`;
 
@@ -138,7 +138,7 @@ const GLOBAL_NOTES = `
   --target   安装目标（CC 是别名）：写技能到目标编辑器的技能目录。不给时自动
              发现本机已装的 harness（唯一命中即用，多个列出让你选，零命中回落 claude-code）
   --project  项目级安装：写进 <dir>/<dotdir>/skills/ 而非用户级目录
-  --base     谦面地址（默认 ${DEFAULT_BASE}）
+  --base     千面地址（默认 ${DEFAULT_BASE}）
   --registry 注册处地址——打印 MCP 端点；connect 用它验活与铸造
   --oauth    workbuddy 免键(OAuth)条目：mcp.json 写 oauth.clientId（静态客户端，与
              客户端连接器模板同形）。服务端侧已端到端实证；5.9.3 客户端的用户文件加载
@@ -172,15 +172,15 @@ const GLOBAL_NOTES = `
   兼容线：base url 需提供 /v1/messages，key 以 x-api-key 发送。
   前置：node 版本需满足随包 dsh 的 engines（当前 >=24.9）。
 
-  prefs 子命令（萬星调用者偏好，调用键即凭证）：
+  prefs 子命令（万星调用者偏好，调用键即凭证）：
   <agent-slug>   目录页的 agent 标识（如 packs-xxxx-agent）
   --key          sub2api 调用键（sk-…）；缺省读环境变量 FACET_CALLER_KEY
-  --wanxing      萬星门面地址（默认 https://wanxing.finddatatech.cloud）
+  --wanxing      万星门面地址（默认 https://wanxing.finddatatech.cloud）
   --set-callback 回合完成回调：URL 与 HMAC 签名密钥（两者同设同清）
   --set-reap     上下文收割窗（分钟）；--clear 显式清除即回落平台默认
 
   key 子命令（模型调用键 sk-，付你自己的词元费 facet-key-provisioning）：
-  provision      登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
+  provision      登一次万星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600；
                  --target 顺带写入该编辑器的 LLM 配置；--key 供无浏览器/CI 粘贴已有键
   status         看本地模型键是否在、归属哪组、是否有效（打一次 /v1/models）
   注：sk-（模型调用）与 facet connect 铸的 wgk-（工具面调用）是不同域，不能互换。
@@ -205,7 +205,7 @@ const GLOBAL_NOTES = `
 
   update 子命令（F2.3）：按 ~/.facet/installed.json 的记录重取各包最新版——已最新
   即 no-op，升级打印 v旧 → v新；零订阅副作用（快照模型）。来源市场随记录走：
-  装自哪个谦面就从哪个谦面更新（--base 可覆盖；老记录无 base 才回落官方并明说）。
+  装自哪个千面就从哪个千面更新（--base 可覆盖；老记录无 base 才回落官方并明说）。
 
   list / search 子命令（fix-supply-machine-faces 5.x）：不知道 id 时先看目录。
   读的是 install 用的同一个 /api/packs，打印的 id 可直接喂给 install。
@@ -240,7 +240,7 @@ export const COMMANDS = [
       { flag: "<packRef>", desc: "智能体 id，或含 id 的 URL" },
       { flag: "--target <t>", desc: "安装目标；不给时自动发现本机已装的 harness" },
       { flag: "--project <dir>", desc: "项目级安装（写进 <dir>/<dotdir>/skills/）" },
-      { flag: "--base <url>", desc: "谦面地址" },
+      { flag: "--base <url>", desc: "千面地址" },
       { flag: "--registry <url>", desc: "注册处地址（MCP 端点与验活）" },
       { flag: "--write-mcp / --no-write-mcp", desc: "写入（或不写）目标编辑器的 MCP 连接配置" },
       { flag: "--oauth [--oauth-client <id>]", desc: "workbuddy 免键条目（写静态 oauth.clientId）" },
@@ -292,7 +292,7 @@ export const COMMANDS = [
       "facet update <id> --dry-run --json",
     ],
     details: [
-      "来源随安装记录走：装自哪个谦面就从哪个谦面更新；老记录没有 base 才回落官方并明说。",
+      "来源随安装记录走：装自哪个千面就从哪个千面更新；老记录没有 base 才回落官方并明说。",
       "升级使用三向合并：base=旧 pack 版本（注册表缓存或本地备份）、theirs=新 pack 版本、ours=本地文件。无冲突自动合并，冲突生成 .rej 文件供人工处理，不静默覆盖。",
       "--dry-run 只显示 diff 与冲突预估，不写盘。",
     ],
@@ -365,7 +365,7 @@ export const COMMANDS = [
       "  facet list [--base <url>] [--line <l>] [--limit <n>] [--json]     # 列目录（不知 id 时用）",
     ],
     flags: [
-      { flag: "--base <url>", desc: "谦面地址" },
+      { flag: "--base <url>", desc: "千面地址" },
       { flag: "--line <l>", desc: "按产品线过滤" },
       { flag: "--limit <n>", desc: "最多返回条数（上限 100）" },
       { flag: "--json", desc: "输出原始行" },
@@ -389,7 +389,7 @@ export const COMMANDS = [
     ],
     flags: [
       { flag: "<关键词>", desc: "搜索词" },
-      { flag: "--base <url>", desc: "谦面地址" },
+      { flag: "--base <url>", desc: "千面地址" },
       { flag: "--line <l>", desc: "按产品线过滤" },
       { flag: "--limit <n>", desc: "最多返回条数" },
       { flag: "--json", desc: "输出原始行" },
@@ -553,7 +553,7 @@ export const COMMANDS = [
   },
   {
     name: "prefs",
-    summary: "萬星调用者偏好（回调 / 收割窗）",
+    summary: "万星调用者偏好（回调 / 收割窗）",
     usage: "  facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]\n                          [--set-callback <url> <secret>] [--set-reap <minutes>]\n                          [--clear callback|reap|all] [--show]",
     usageLines: [
       "  facet prefs <agent-slug> [--key sk-…] [--wanxing <url>]",
@@ -563,7 +563,7 @@ export const COMMANDS = [
     flags: [
       { flag: "<agent-slug>", desc: "目录页的 agent 标识" },
       { flag: "--key sk-…", desc: "sub2api 调用键；缺省读 FACET_CALLER_KEY" },
-      { flag: "--wanxing <url>", desc: "萬星门面地址" },
+      { flag: "--wanxing <url>", desc: "万星门面地址" },
       { flag: "--set-callback <url> <secret>", desc: "回合完成回调（同设同清）" },
       { flag: "--set-reap <minutes>", desc: "上下文收割窗" },
       { flag: "--clear callback|reap|all", desc: "显式清除" },
@@ -658,12 +658,12 @@ export const COMMANDS = [
       { flag: "--target <t>", desc: "顺带写入该编辑器的 LLM 配置" },
       { flag: "--key sk-…", desc: "无浏览器/CI 粘贴已有键" },
       { flag: "--router <url>", desc: "词元网关地址" },
-      { flag: "--email / --password", desc: "登一次萬星词元账号" },
+      { flag: "--email / --password", desc: "登一次万星词元账号" },
       { flag: "--group <id>", desc: "键所属组" },
       { flag: "--name <n>", desc: "键名" },
     ],
     subcommands: [
-      { name: "provision", summary: "登一次萬星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600" },
+      { name: "provision", summary: "登一次万星词元账号 → 铸一把属于你自己的 sk- 键，存本地 0600" },
       { name: "status", summary: "看本地模型键是否在、归属哪组、是否有效" },
     ],
     exitCodes: {"0":"成功","1":"失败（网络/参数/凭证/未找到）","2":"用法错误（未知参数）"},
@@ -4622,7 +4622,7 @@ async function installPack(opts) {
     }
   }
 
-  say.log(`谦面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
+  say.log(`千面 Facet · 安装 ${detail.name}（${detail.id}）v${version} → ${opts.target}（${scope}）`);
   if (skills.length === 0 && !hasModules) say.log("  （该智能体没有技能或声明式模块条目）");
   // Every byte this install writes is reported back: --json's `written[]` is
   // the evidence a dispatcher checks, so it must be collected at the writer.
@@ -5189,7 +5189,7 @@ async function cmdRun(opts) {
   });
 }
 
-// ── prefs: 萬星调用者偏好（add-caller-preferences） ─────────────────────────
+// ── prefs: 万星调用者偏好（add-caller-preferences） ─────────────────────────
 // The caller's own surface for their per-agent preferences: the sub2api
 // caller key is the credential (no login, matching the A2A door's rule).
 async function prefs(opts) {
@@ -5292,7 +5292,7 @@ function assertDomain(key, want) {
     throw new Error(tmsg("wgk- 是工具面调用键（facet connect 铸），不是模型调用键；模型键以 sk- 开头。"));
   }
   if (want === "model" && !k.startsWith("sk-")) {
-    throw new Error(tmsg("模型调用键应以 sk- 开头（萬星词元键）。"));
+    throw new Error(tmsg("模型调用键应以 sk- 开头（万星词元键）。"));
   }
 }
 
@@ -5320,7 +5320,7 @@ async function keyProvision(opts) {
     } else if (process.stdin.isTTY) {
       const rl = (await import("node:readline/promises")).createInterface({ input: process.stdin });
       try {
-        const e = email || (await rl.question(`萬星词元账号邮箱（${router}）：`)).trim();
+        const e = email || (await rl.question(`万星词元账号邮箱（${router}）：`)).trim();
         const p = password || (await rl.question("密码（不回显，回车确认）：")).trim();
         jwt = await routerLogin(router, e, p);
       } finally { rl.close(); }
@@ -5342,7 +5342,7 @@ async function keyProvision(opts) {
   await saveLlmKey({ key, router, name, groupId: usedGid, verifiedAt: new Date().toISOString() });
   console.log(tmsgT("✓ 模型调用键已就绪，存 {0}（0600）", [llmKeyPath()]));
   console.log(`  ${maskKey(key)}${createdInfo ? `  ${createdInfo}` : ""}`);
-  console.log(tmsgT("  计入你自己的词元余额（萬星词元·{0}）。", [router]));
+  console.log(tmsgT("  计入你自己的词元余额（万星词元·{0}）。", [router]));
   if (opts.targetExplicit) {
     const files = await writeLlmConfig(opts.target, key, router);
     console.log(tmsgT("  已写入 {0} 的 LLM 配置：{1}", [opts.target, files.join("、")]));
@@ -6142,7 +6142,7 @@ function printListing({ base, payload }, { search = "" } = {}) {
 // ── credential self-check (add-caller-key-provisioning 2.1/2.2) ──────────────
 //
 // Two keys, two domains, never merged (spec facet-key-provisioning):
-//   wgk-  tool surface    — authorizes calling 谦面 MCP/tool faces
+//   wgk-  tool surface    — authorizes calling 千面 MCP/tool faces
 //   sk-   model billing   — pays for the customer's own LLM calls (sub2api)
 //
 // After an install the customer has the skills on disk but the model side may be
@@ -6285,7 +6285,7 @@ async function writeLlmConfig(target, key, router) {
     if (major >= 2) {
       doc.providers ??= {};
       doc.providers.facet = {
-        name: "谦面·萬星词元",
+        name: "千面·万星词元",
         package: "aisdk:@ai-sdk/openai-compatible",
         settings: { baseURL: `${router}/v1`, apiKey: key },
         models: { [modelId]: { modelID: modelId, capabilities: { tools: true, input: ["text"], output: ["text"] } } },
@@ -6294,7 +6294,7 @@ async function writeLlmConfig(target, key, router) {
       doc.provider ??= {};
       doc.provider.facet = {
         npm: "@ai-sdk/openai-compatible",
-        name: "谦面·萬星词元",
+        name: "千面·万星词元",
         options: { baseURL: `${router}/v1`, apiKey: key },
         models: { [modelId]: { name: modelId } },
       };
@@ -6318,7 +6318,7 @@ async function writeLlmConfig(target, key, router) {
     // setting OPENAI_BASE_URL in the env, which the built-in provider honors).
     if (!/^\s*model_provider\s*=/m.test(text)) text = `model_provider = "facet"\n` + text;
     if (!/^\s*model\s*=/m.test(text)) text = `model = "${modelId}"\n` + text;
-    const block = `\n[model_providers.facet]\nname = "谦面·萬星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
+    const block = `\n[model_providers.facet]\nname = "千面·万星词元"\nbase_url = "${router}/v1"\nenv_key = "OPENAI_API_KEY"\nwire_api = "responses"\n`;
     if (!/\[model_providers\.facet\]/.test(text)) text = text.replace(/\s*$/, "\n") + block;
     await mkdir(path.dirname(cfg), { recursive: true });
     await writeFile(cfg, text, "utf8");
@@ -6379,7 +6379,7 @@ async function writeLlmConfig(target, key, router) {
       authType: "bearer",
       baseUrl: `${router}/v1`,
       apiKey: key,
-      displayName: "谦面·萬星词元",
+      displayName: "千面·万星词元",
       models: [{ model: modelId, displayName: modelId, contextWindow: 128000, maxOutputTokens: 16384, capabilities: { tools: true } }],
     };
     doc.security ??= {};
@@ -6413,11 +6413,11 @@ export function printCredentialGuidance({ tool, model }, target, base = DEFAULT_
   if (tool && model) return; // nothing missing — do not disturb a working setup
   console.log(tmsg("\n凭据自检（两把键，两个域，缺哪把补哪把）："));
   if (!tool) {
-    console.log(tmsg("  缺 · 工具面调用键（wgk-）：授权访问谦面 MCP / 工具面。"));
+    console.log(tmsg("  缺 · 工具面调用键（wgk-）：授权访问千面 MCP / 工具面。"));
     console.log(tmsgT("    补：facet connect --registry {0}   （登录后铸 wgk- 键，存本地 0600）", [String(base).replace(/\/+$/, "")]));
   }
   if (!model) {
-    console.log(tmsg("  缺 · 模型调用键（sk-）：付你自己的 LLM 调用费（萬星词元）。"));
+    console.log(tmsg("  缺 · 模型调用键（sk-）：付你自己的 LLM 调用费（万星词元）。"));
     console.log(tmsg("    补：facet key provision --target ") + target + tmsg("   （一键铸 sk- 键 + 写入该 harness 的 LLM 配置）"));
     console.log(tmsg("        —— 无浏览器/CI：facet key provision --key sk-…（先到 router 控制台建键）"));
   }
@@ -6696,7 +6696,7 @@ async function listRun(opts) {
     console.log(JSON.stringify(listing.payload.packs ?? [], null, 2));
     return;
   }
-  console.log(tmsgT("谦面目录 · {0}{1}", [listing.base, opts.line ? tmsgT(" · {0}", [opts.line]) : ""]));
+  console.log(tmsgT("千面目录 · {0}{1}", [listing.base, opts.line ? tmsgT(" · {0}", [opts.line]) : ""]));
   console.log("");
   printListing(listing);
 }
@@ -6709,7 +6709,7 @@ async function searchRun(opts) {
     console.log(JSON.stringify(listing.payload.packs ?? [], null, 2));
     return;
   }
-  console.log(tmsgT("谦面搜索 · {0} · 「{1}」", [listing.base, query]));
+  console.log(tmsgT("千面搜索 · {0} · 「{1}」", [listing.base, query]));
   console.log("");
   printListing(listing, { search: query });
 }

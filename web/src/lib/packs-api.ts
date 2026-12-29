@@ -1254,7 +1254,7 @@ export function getPackUsageBoard(days = 7) {
   }>;
 }
 
-// Union of the chat lane (壹座 pack_usage_events) and the external lane (萬星
+// Union of the chat lane (壹座 pack_usage_events) and the external lane (万星
 // A2A + chat `turns7d`). A pack used only externally has chatTurns=0 but a
 // non-zero totalTurns — the curation board must not call that "no usage".
 export type PackUsageUnionRow = {

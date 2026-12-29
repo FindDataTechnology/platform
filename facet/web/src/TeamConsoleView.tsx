@@ -1,5 +1,5 @@
 // TeamConsoleView — the facet's share page for one team's console
-// (add-pack-console: facet-platform "谦面提供团队控制台分享页").
+// (add-pack-console: facet-platform "千面提供团队控制台分享页").
 //
 // Path-addressed (`/t/<slug>`), not hash-addressed: a shared link must look like
 // a page, and the facet server's SPA fallback already serves index.html for any

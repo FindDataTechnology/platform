@@ -395,7 +395,7 @@ export function platformProviderDeclarations({
         {
           id: "ciyuan-workbench",
           title: "词元工作台",
-          description: "萬星词元控制台：账号池、API Key、用量与语音凭证",
+          description: "万星词元控制台：账号池、API Key、用量与语音凭证",
           href: workbenchHref("ciyuan", `${ws}/ciyuan`),
           kind: "external",
           openMode: "new-tab",

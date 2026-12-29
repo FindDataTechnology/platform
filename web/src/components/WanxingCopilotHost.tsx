@@ -1,7 +1,7 @@
 // 万星跨线副驾的宿主上下文（adopt-wanxing-copilot-in-paas 2.2/2.4）。
 //
 // 只做四件事：把「用户在哪个页面、看哪条线的板」递过去；路由变化时推一次；
-// 按路由决定萬星 widget 是否在场（unify-yizuo-copilot-surface D1/D3）；
+// 按路由决定万星 widget 是否在场（unify-yizuo-copilot-surface D1/D3）；
 // 把收起态 iframe 的多余可点区域裁掉。
 // 不实现 identify()——壹座的身份是 forward_auth（代理头注入，浏览器无 ID token），
 // 与万星 identify 契约不兼容；身份升级走万星自己的 popup 登录（design D4）。
@@ -11,7 +11,7 @@
 //
 // 去重机制：`copilot.js` 把 iframe `appendChild` 到宿主 body，带
 // `data-wanxing-copilot`——宿主天然拥有它，`style.display = "none"` 即可退场，
-// 不需要给萬星加钩子、不需要跨仓发版。必须用 display 而不是 visibility/opacity：
+// 不需要给万星加钩子、不需要跨仓发版。必须用 display 而不是 visibility/opacity：
 // 收起态 iframe 只有 80px 高但仍是 position:fixed 的透明文档，会吃掉那一角的点击。
 // loader 是 defer 且要先 fetch 绑定解析才 mount，所以还要观测新增节点。
 //

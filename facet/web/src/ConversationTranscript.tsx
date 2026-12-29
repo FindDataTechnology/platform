@@ -1,4 +1,4 @@
-// 谦面 (facet) conversation surface — openspec: facet-market-conversation-surface.
+// 千面 (facet) conversation surface — openspec: facet-market-conversation-surface.
 //
 // The window is facet's own mount of the ONE conversation presentation: the
 // turns render through the same chat-kit components 壹座 uses (reached through
@@ -445,7 +445,7 @@ export function ConversationWindow({
         <footer className="flex items-center justify-between gap-2 border-t border-border px-4 py-2">
           <span className="text-[11px] text-muted-foreground">{t("facetShell.conversation.localNote")}</span>
           {/* The old jump survives as a SECONDARY link: the conversation stays
-              in 谦面; 壹座 is where you go for the rest. */}
+              in 千面; 壹座 is where you go for the rest. */}
           <a
             href={platformUrl}
             target="_blank"

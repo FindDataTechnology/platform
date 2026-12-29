@@ -356,7 +356,7 @@ export function BoardsPage() {
           {/* Blocks for the current tab. The tab field is the contract (D2);
               the normalized-id fallback only serves adapters that predate it,
               and it compares whole names (hyphen ≡ underscore) — never the old
-              substring guess that left 谦面's two tabs permanently empty. */}
+              substring guess that left 千面's two tabs permanently empty. */}
           <div className="space-y-4">
             {data.blocks
               .filter((block) => {

@@ -640,7 +640,7 @@ export default function App() {
 
             <Route path="/blueprints" element={<StudioRouteRedirect params={{ from: "blueprint" }} />} />
 
-            {/* 萬星·智语 (add-zhiyu-room): rooms list + the room itself. */}
+            {/* 万星·智语 (add-zhiyu-room): rooms list + the room itself. */}
             <Route path="/zhiyu" element={zhiyuDeclared ? <ZhiyuPage /> : <Navigate to="/chat" replace />} />
             <Route path="/zhiyu/:roomId" element={zhiyuDeclared ? <ZhiyuRoomPage /> : <Navigate to="/chat" replace />} />
             {config.meeting?.enabled ? <Route path="/meetings/:meetingId" element={<MeetingRoomPage />} /> : null}
@@ -687,7 +687,7 @@ export default function App() {
       {/* 万星跨线副驾的退场闸。它必须同时挂在「早返回」分支与这里的主布局：
           早返回分支（/login、/share、/zhiyu 访客车道）拿的是同一份 copilotHost，
           而**登录后的所有正常页面走的是这个 return**——2026-11-20 生产实测，
-          这里漏挂的直接后果是 /chat 上萬星 loader 注入的 420×80 iframe 一直
+          这里漏挂的直接后果是 /chat 上万星 loader 注入的 420×80 iframe 一直
           压在发送按钮上（elementFromPoint 命中 IFRAME，鼠标点不动发送；
           键盘回车仍可发，所以问题很隐蔽）。守卫 dispatch 的结论由
           shouldMountWanxingCopilot 给出：/chat 本就该退场。 */}
@@ -696,7 +696,7 @@ export default function App() {
       {/* Copilot dock (add-line-boards-and-action-gate): iframe dock.
           Its entry is now page-held (scope-copilot-dock-to-line-surfaces) —
           only line-context surfaces mount <CopilotDockTrigger />, so there is
-          no global floating button competing with the 萬星 copilot.
+          no global floating button competing with the 万星 copilot.
           `send` restores the main chat's agent when the dock closes
           (copilot-dock-focused-preset). */}
       <Suspense fallback={null}>

@@ -6,7 +6,7 @@
 // code→token exchange, so no token ever passes through browser JS. ID tokens
 // are short-lived — the platform omits those MCP servers when a token expires,
 // so the card says "自动续期" and the next connect click re-mints silently.
-// The former 萬星 Caller row moved into the 词元 account card
+// The former 万星 Caller row moved into the 词元 account card
 // (CiyuanAccountConnectPanel, ciyuan-account-lane): one key serves the model
 // lane and the operations MCP alike.
 

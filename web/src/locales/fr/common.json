@@ -1254,7 +1254,7 @@
   },
   "assistant": {
     "name": "Assistant {{brand}}",
-    "brand": "Platform"
+    "brand": "Base"
   },
   "login": {
     "title": "Connexion",
@@ -1495,7 +1495,7 @@
       },
       "cards": {
         "ciyuanAccount": {
-          "subtitle": "Liez votre compte 词元 : les conversations sont facturées sur votre propre quota et la même clé alimente les outils d'exploitation 萬星."
+          "subtitle": "Liez votre compte 词元 : les conversations sont facturées sur votre propre quota et la même clé alimente les outils d'exploitation 万星."
         },
         "facetGroup": {
           "title": "Facet"
@@ -1673,7 +1673,7 @@
       "tokenUntil": "Identifiant valide jusqu'au"
     },
     "ciyuanAccount": {
-      "title": "Compte 萬星·词元",
+      "title": "Compte 万星·词元",
       "hint": "Liez votre compte 词元 : une seule clé ouvre modèles, recherche et voix par voie ; la disponibilité suit votre forfait.",
       "connected": "Connecté",
       "stale": "Reconnexion requise",
@@ -2303,7 +2303,7 @@
       "landFailed": "Échec de la création (HTTP {{status}})",
       "rebuildFailed": "Échec de la reconstruction (HTTP {{status}})",
       "landFailedGeneric": "Échec de la création",
-      "rebuildConfirm": "Votre équipe a été créée depuis le pack source v{{fleet}}. La source est désormais en v{{latest}}.\n\nOK = reconstruire la structure depuis la nouvelle version (postes et liens remplacés ; nom/état/lien de partage inchangés) ;\nAnnuler = conserver vos modifications dans 谦面 et décider plus tard."
+      "rebuildConfirm": "Votre équipe a été créée depuis le pack source v{{fleet}}. La source est désormais en v{{latest}}.\n\nOK = reconstruire la structure depuis la nouvelle version (postes et liens remplacés ; nom/état/lien de partage inchangés) ;\nAnnuler = conserver vos modifications dans 千面 et décider plus tard."
     },
     "entries": {
       "intro": "Présentation",
@@ -2755,8 +2755,8 @@
         "title": "Une phrase, n'importe quel client IA",
         "body": "Pas besoin de retenir la commande. Demandez à votre assistant IA d'installer un agent du marché : il lira la compétence d'installation publiée ici — la commande, les étapes par client et les pièges qui échouent en silence.",
         "sentenceLabel": "Collez l'une de ces phrases dans votre client IA :",
-        "sentenceFacetLabel": "Installer 谦面 (marché d'agents)",
-        "sentenceFacet": "Installe-moi un agent 谦面 — suis le guide sur https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
+        "sentenceFacetLabel": "Installer 千面 (marché d'agents)",
+        "sentenceFacet": "Installe-moi un agent 千面 — suis le guide sur https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
         "sentenceYongyiLabel": "Connecter 永忆 (mémoire longue durée)",
         "sentenceYongyi": "Connecte la mémoire longue durée 永忆 à ce client — suis le guide sur https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
         "how": "Ce que l'assistant exécute :",
@@ -2980,9 +2980,9 @@
     }
   },
   "facetIntro": {
-    "title": "Mille facettes — la Place des Matériaux d'Agents",
-    "subtitle": "Les agents empaquettent des compétences, des références MCP et des personas. Certains packs sont toute une équipe : postes, cadence et reporting sont déclarés, donc l'installer dans une plateforme le met en marche selon son calendrier. Parcourir, s'abonner, publier, et installer dans l'éditeur d'IA que vous utilisez déjà en une ligne.",
-    "factRow": "Navigation anonyme ; connectez-vous pour publier et vous abonner (même identité que Platform)",
+    "title": "FACET — Multi-Harness et solutions métier",
+    "subtitle": "FACET est l'infrastructure Multi-Harness et de collaboration multi-agents, et le socle des solutions métier AI-native. Elle empaquette compétences, références MCP et personas en agents auxquels on s'abonne. Certains packs sont toute une équipe : postes, cadence et reporting sont déclarés, donc l'installer dans Base le met en marche selon son calendrier. Parcourir, s'abonner, publier, et installer dans l'éditeur d'IA que vous utilisez déjà en une ligne.",
+    "factRow": "Navigation anonyme ; connectez-vous pour publier et vous abonner (même identité que Base)",
     "ctaPacks": "Parcourir les agents",
     "ctaMcp": "Voir les services MCP",
     "card": {
@@ -2992,11 +2992,11 @@
       },
       "install": {
         "title": "S'abonner et installer sont deux actes",
-        "body": "L'abonnement est enregistré dans le marché — le même marché et la même identité que la Store intégrée à Platform. Installer met le contenu sur votre poste de travail ; il existe trois chemins."
+        "body": "L'abonnement est enregistré dans le marché — le même marché et la même identité que la Store intégrée à Base. Installer met le contenu sur votre poste de travail ; il existe trois chemins."
       },
       "version": {
         "title": "Instantanés de version",
-        "body": "L'installation prend une version précise ; relancer install prend un nouvel instantané. La CLI n'écrit aucune configuration MCP et ne détient aucun identifiant — ils sont raccordés dans Platform."
+        "body": "L'installation prend une version précise ; relancer install prend un nouvel instantané. La CLI n'écrit aucune configuration MCP et ne détient aucun identifiant — ils sont raccordés dans Base."
       }
     },
     "pathTitle": "Fonctionnement",
@@ -3004,22 +3004,22 @@
     "quickArg": "<id de l'agent ou une URL contenant l'id>",
     "quickNote": "Installe dans Claude Code par défaut ; --target cursor et --project <dir> sont optionnels.",
     "quickHelpPrefix": "Autres usages :",
-    "lineLink": "Site officiel FindData — ligne Facet →",
+    "lineLink": "Site officiel FindData — solutions métier →",
     "pathGraph": {
       "market": "Marché Facet",
       "creator": "Créateur",
-      "platform": "Platform (壹座)",
+      "platform": "Base",
       "editors": "Claude Code / Cursor",
       "edgePublish": "publier",
       "edgeSubscribe": "s'abonner · installation en un clic dans l'environnement de conversation",
-      "edgeSubscribeNote": "Les identifiants MCP sont déjà câblés dans Platform",
+      "edgeSubscribeNote": "Les identifiants MCP sont déjà câblés dans Base",
       "edgeCli": "installation par CLI",
       "edgeCliNote": "instantané de la compétence sur disque ; références MCP imprimées"
     },
     "targetsLabel": "S'installe dans :",
     "teamTemplates": {
       "title": "Certains agents sont toute une équipe",
-      "body": "Un modèle d'équipe empaquette plus que des personas : il déclare les postes, quand chacun s'exécute, quels chiffres il rapporte, qui transmet quoi à qui, et ce qui compte comme terminé. Installez-le dans une plateforme et vous obtenez une équipe construite à partir de lui, qui se déclenche selon sa cadence déclarée.",
+      "body": "Un modèle d'équipe empaquette plus que des personas : il déclare les postes, quand chacun s'exécute, quels chiffres il rapporte, qui transmet quoi à qui, et ce qui compte comme terminé. Installez-le dans Base et vous obtenez une équipe construite à partir de lui, qui se déclenche selon sa cadence déclarée.",
       "facet": {
         "roles": {
           "title": "Postes",
@@ -3055,25 +3055,26 @@
     }
   },
   "facetFooter": {
-    "tagline": "La Place des Matériaux d'Agents pour les éditeurs d'IA",
+    "tagline": "Infrastructure Multi-Harness et de collaboration multi-agents · socle des solutions métier AI-native",
     "contactLabel": "Contact",
-    "linesLabel": "Lignes de produits FindData",
+    "linesLabel": "Plateforme FindData",
     "lines": {
       "base": "Base",
-      "lex": "Lex",
-      "wire": "Wire",
-      "facet": "Facet",
-      "constellation": "Constellation"
+      "facet": "FACET",
+      "tide": "Tide",
+      "constellation": "Constellation",
+      "solutions": "Solutions métier"
     },
     "current": "Site actuel",
     "entriesLabel": "Accès",
     "entries": {
       "packs": "Place des Matériaux d'Agents",
       "mcp": "Catalogue des services MCP",
-      "line": "Page de la ligne Facet"
+      "line": "Solutions métier sur le site officiel",
+      "tide": "Tide, le vaisseau amiral Coding"
     },
-    "mission": "FindData construit une infrastructure de traitement de texte et de données pour l'ère de l'IA, en promouvant l'égalité d'accès à l'information et, à terme, l'équité sociale.",
-    "copyright": "© 2026 FindData · Facet"
+    "mission": "Permettre aux individus et aux organisations de construire dès maintenant leurs propres systèmes de collaboration multi-agents.",
+    "copyright": "© 2026 FindData · FACET"
   },
   "packs": {
     "tabs": {
@@ -3095,7 +3096,7 @@
       "agentSize": "Filtrer par nombre d'agents",
       "agentSizeAny": "Tous",
       "agentSizeValue": "{{value}} agents",
-      "assistantHint": "Guide du marché : le bouton « Copilote » de l'en-tête de cette page répond avec 谦面助手 en focus. L'agent assistant n'est pas installé sur cette cellule — installez-le pour focaliser le guide.",
+      "assistantHint": "Guide du marché : le bouton « Copilote » de l'en-tête de cette page répond avec 千面助手 en focus. L'agent assistant n'est pas installé sur cette cellule — installez-le pour focaliser le guide.",
       "official": "Officiel",
       "officialBadge": "Officiel",
       "officialAdoptedBadge": "Sélection officielle · Vérifié",

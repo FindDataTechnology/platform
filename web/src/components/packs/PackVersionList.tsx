@@ -1,6 +1,6 @@
 // PackVersionList — the shared version-history presentation (add-facet-
 // version-history): one component serves the public pack detail (壹座 and
-// 谦面 market shells ride the same PackMarketView tree) and the facet
+// 千面 market shells ride the same PackMarketView tree) and the facet
 // creator console's #/mine — the surfaces cannot drift (spec:
 // facet-platform, The facet surface carries a creator console). Lazy by
 // contract: the list fetches only when the disclosure opens, so it never

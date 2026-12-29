@@ -1135,7 +1135,7 @@
     "editBot": "Edit bot",
     "empty": "No bots configured yet.",
     "formHint": "Credentials are stored on the server and never sent back to the browser.",
-    "type": "Platform",
+    "type": "Base",
     "name": "Name",
     "enabled": "Enabled",
     "keepStored": "Configured — leave blank to keep",
@@ -1254,7 +1254,7 @@
   },
   "assistant": {
     "name": "{{brand}} Assistant",
-    "brand": "Platform"
+    "brand": "Base"
   },
   "login": {
     "title": "Sign in",
@@ -2625,7 +2625,7 @@
       "hubHint": "One place for Facet's built-in boards and dashboards from installed packs. Packs with a dashboard appear here automatically when installed and disappear when removed.",
       "hubPlatformTitle": "Platform boards",
       "hubPackSource": "Pack",
-      "hubBuiltinSource": "Platform",
+      "hubBuiltinSource": "Base",
       "hubObservabilityTitle": "Facet observability board",
       "hubObservabilityDesc": "Seat wall, runtime health, Tide closeout quality and eval metrics",
       "hubTideTitle": "Tide human board",
@@ -2980,9 +2980,9 @@
     }
   },
   "facetIntro": {
-    "title": "A thousand facets — the Agent Materials Plaza",
-    "subtitle": "Agents bundle skills, MCP references, and personas. Some packs are a whole team — roles, cadence and reporting are declared, so installing one into a platform puts it on a schedule. Browse, subscribe, publish, and install into the AI editor you already use in one line.",
-    "factRow": "Anonymous browsing; sign in to publish and subscribe (same identity as Platform)",
+    "title": "FACET — Multi-Harness and domain solutions",
+    "subtitle": "FACET is Multi-Harness and multi-agent collaboration infrastructure, and the foundation for AI-native domain solutions. It packages skills, MCP references and personas into subscribable agents. Some packs are a whole team — roles, cadence and reporting are declared, so installing one into Base puts it on a schedule. Browse, subscribe, publish, and install into the AI editor you already use in one line.",
+    "factRow": "Anonymous browsing; sign in to publish and subscribe (same identity as Base)",
     "ctaPacks": "Browse agents",
     "ctaMcp": "View MCP services",
     "card": {
@@ -2992,11 +2992,11 @@
       },
       "install": {
         "title": "Subscribing and installing are two acts",
-        "body": "A subscription is a record in the market — the same market and identity as the Store embedded in Platform. Installing is what puts content on your work surface; there are three paths."
+        "body": "A subscription is a record in the market — the same market and identity as the Store embedded in Base. Installing is what puts content on your work surface; there are three paths."
       },
       "version": {
         "title": "Version snapshots",
-        "body": "An install takes a definite version; re-running install takes a new snapshot. The CLI writes no MCP configuration and holds no credentials — credentials are wired inside Platform."
+        "body": "An install takes a definite version; re-running install takes a new snapshot. The CLI writes no MCP configuration and holds no credentials — credentials are wired inside Base."
       }
     },
     "pathTitle": "How it works",
@@ -3004,22 +3004,22 @@
     "quickArg": "<agent id or a URL containing the id>",
     "quickNote": "Installs to Claude Code by default; --target cursor and --project <dir> are optional.",
     "quickHelpPrefix": "More usage:",
-    "lineLink": "FindData official — Facet line →",
+    "lineLink": "FindData official — domain solutions →",
     "pathGraph": {
       "market": "Facet market",
       "creator": "Creator",
-      "platform": "Platform (Yizuo)",
+      "platform": "Base",
       "editors": "Claude Code / Cursor",
       "edgePublish": "publish",
       "edgeSubscribe": "subscribe · one-click install into the conversation runtime",
-      "edgeSubscribeNote": "MCP credentials already wired in Platform",
+      "edgeSubscribeNote": "MCP credentials already wired in Base",
       "edgeCli": "CLI install",
       "edgeCliNote": "skill snapshot on disk; MCP references printed"
     },
     "targetsLabel": "Installs into:",
     "teamTemplates": {
       "title": "Some agents are a whole team",
-      "body": "A team template packs more than personas — it declares the roles, when each one runs, which numbers each reports, who hands what to whom, and what counts as done. Install one into a platform and you get a team built from it, firing on its declared cadence.",
+      "body": "A team template packs more than personas — it declares the roles, when each one runs, which numbers each reports, who hands what to whom, and what counts as done. Install one into Base and you get a team built from it, firing on its declared cadence.",
       "facet": {
         "roles": {
           "title": "Roles",
@@ -3055,25 +3055,26 @@
     }
   },
   "facetFooter": {
-    "tagline": "The Agent Materials Plaza for AI editors",
+    "tagline": "Multi-Harness and multi-agent collaboration infrastructure · foundation for AI-native domain solutions",
     "contactLabel": "Contact",
-    "linesLabel": "FindData product lines",
+    "linesLabel": "FindData platform",
     "lines": {
       "base": "Base",
-      "lex": "Lex",
-      "wire": "Wire",
-      "facet": "Facet",
-      "constellation": "Constellation"
+      "facet": "FACET",
+      "tide": "Tide",
+      "constellation": "Constellation",
+      "solutions": "Domain solutions"
     },
     "current": "This site",
     "entriesLabel": "Entries",
     "entries": {
       "packs": "Agent Materials Plaza",
       "mcp": "MCP service catalog",
-      "line": "Facet line page"
+      "line": "Domain solutions on the official site",
+      "tide": "Tide Coding flagship"
     },
-    "mission": "FindData builds text- and data-processing infrastructure for the AI era, advancing equal access to information and, ultimately, social equity.",
-    "copyright": "© 2026 FindData · Facet"
+    "mission": "Let individuals and organizations build their own multi-agent collaboration systems, starting now.",
+    "copyright": "© 2026 FindData · FACET"
   },
   "packs": {
     "tabs": {

@@ -4,7 +4,7 @@
 // Hosts import from here instead of reaching into individual files. The set is
 // the shipped 壹座 chat presentation; later phases decouple the store-bound
 // pieces (Composer/ControlStrip/ChatHeader) behind ConversationController so
-// facet and 萬星 can consume the same kit.
+// facet and 万星 can consume the same kit.
 export { Chat, PendingLane, WakeStrip } from "./Chat";
 export { ConversationShell } from "./ConversationShell";
 export type { ConversationShellProps, ConversationShellVariant } from "./ConversationShell";

@@ -1,4 +1,4 @@
-// 领域方案（domain solutions）——谦面面。渲染与官网 /domains 同源的
+// 领域方案（domain solutions）——千面面。渲染与官网 /domains 同源的
 // `public/domains.json`。`access` 是**浏览器**能到什么（public/login/auth/tool），
 // 与探针读数 state 不是一回事：只有 public/login 是真链接，绝不把卡片点进 401/JSON。
 import { useEffect, useState } from "react";
@@ -20,7 +20,7 @@ export function DomainsView() {
   const [err, setErr] = useState(false);
   const [nonce, setNonce] = useState(0);
   // 筛选状态写进 hash query（domain-solution-filters）：与 CatalogView 同模式
-  // （谦面壳没有 Router 祖先），`#/domains?status=&q=` 刷新/分享保态。
+  // （千面壳没有 Router 祖先），`#/domains?status=&q=` 刷新/分享保态。
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("status") ?? "");
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("q") ?? "");
 

@@ -1163,7 +1163,7 @@ if (SITE_ROOT) {
   // 样式/语种文件。**根路径归 SPA**（merge-plaza-into-facet-entry D1）。
   //
   // 2026-11-21 的回归就出在这一行：原来写 `index: "index.html"`，而 seedFrontHall
-  // 又把广场页铺成了站点根的 index.html，于是 `GET /` 被它吃掉，谦面 SPA 的
+  // 又把广场页铺成了站点根的 index.html，于是 `GET /` 被它吃掉，千面 SPA 的
   // hash 视图（我的发布 / 运营板 / 创作台）全部不可达——产品失去操作界面。
   //
   // 两道保险都要在：

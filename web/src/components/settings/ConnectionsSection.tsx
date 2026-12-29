@@ -169,7 +169,7 @@ export function ConnectionsSection() {
           the deep-linked card is never hidden. */}
       <div className="grid grid-cols-1 gap-4 min-[1100px]:grid-cols-2" data-testid="connections-grid">
         {/* 词元 account first (ciyuan-account-lane): the one key behind the model
-            lane and the 萬星 operations MCP. `line-wanxing-caller` is the retired
+            lane and the 万星 operations MCP. `line-wanxing-caller` is the retired
             panel id kept as an alias so older deep links still land here. */}
         <CardAnchor
           ids={["ciyuan-account", "line-wanxing-caller"]}
@@ -183,7 +183,7 @@ export function ConnectionsSection() {
           <CiyuanAccountConnectPanel />
         </CardAnchor>
 
-        {/* 谦面 grouped card: the tool market login and the market device
+        {/* 千面 grouped card: the tool market login and the market device
             pairing are two rows of one brand family (settings-connect-center
             D1) — same brand, two products, two auth models. */}
         <section

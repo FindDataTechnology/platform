@@ -1,5 +1,5 @@
 // connector-mint.ts
-// The credentialed mint against the 萬星 connector (add-connector-account-picker).
+// The credentialed mint against the 万星 connector (add-connector-account-picker).
 //
 // Runs in the BROWSER on the platform origin — the cross-mint API authenticates
 // with the connector's own OIDC session cookie (oomol_connect_tenant_session;

@@ -71,7 +71,7 @@ export function registerPairingRoutes(app, { appAuth, mpBindings, resolveUser, r
   <div style="text-align:center;background:#fff;padding:48px 64px;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.08)">
     <div style="color:#6b7280;font-size:14px">facet CLI · 发布配对码（${user.email}）</div>
     <div style="font-size:56px;letter-spacing:12px;font-weight:700;color:#111827;margin:24px 0">${code}</div>
-    <div style="color:#9ca3af;font-size:13px">正在打开谦面设置页…若未自动跳转，点下面的链接。设置页会显示新码与二维码。</div>
+    <div style="color:#9ca3af;font-size:13px">正在打开千面设置页…若未自动跳转，点下面的链接。设置页会显示新码与二维码。</div>
     <div style="margin-top:20px"><a href="/#/settings/pairing" style="color:#2563eb;font-size:14px">打开设置页 · 换新码</a></div>
   </div>
 </body>`);

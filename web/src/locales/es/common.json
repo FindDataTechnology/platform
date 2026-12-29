@@ -1254,7 +1254,7 @@
   },
   "assistant": {
     "name": "Asistente de {{brand}}",
-    "brand": "Platform"
+    "brand": "Base"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -1495,7 +1495,7 @@
       },
       "cards": {
         "ciyuanAccount": {
-          "subtitle": "Vincula tu cuenta de 词元: los chats se facturan a tu propia cuota y la misma clave alimenta las herramientas de operación de 萬星."
+          "subtitle": "Vincula tu cuenta de 词元: los chats se facturan a tu propia cuota y la misma clave alimenta las herramientas de operación de 万星."
         },
         "facetGroup": {
           "title": "Facet"
@@ -1673,7 +1673,7 @@
       "tokenUntil": "Credencial válida hasta"
     },
     "ciyuanAccount": {
-      "title": "Cuenta 萬星·词元",
+      "title": "Cuenta 万星·词元",
       "hint": "Vincula tu cuenta de 词元: una sola clave habilita modelos, búsqueda y voz por carril; la disponibilidad sigue tu plan.",
       "connected": "Conectado",
       "stale": "Requiere reconexión",
@@ -2303,7 +2303,7 @@
       "landFailed": "Error al crear (HTTP {{status}})",
       "rebuildFailed": "Error al reconstruir (HTTP {{status}})",
       "landFailedGeneric": "Error al crear",
-      "rebuildConfirm": "Tu equipo se creó desde el paquete de origen v{{fleet}}. El origen está ahora en v{{latest}}.\n\nAceptar = reconstruir la estructura con la nueva versión (se reemplazan puestos y aristas; nombre/estado/enlace para compartir no cambian);\nCancelar = conservar tus cambios en 谦面 y decidir más tarde."
+      "rebuildConfirm": "Tu equipo se creó desde el paquete de origen v{{fleet}}. El origen está ahora en v{{latest}}.\n\nAceptar = reconstruir la estructura con la nueva versión (se reemplazan puestos y aristas; nombre/estado/enlace para compartir no cambian);\nCancelar = conservar tus cambios en 千面 y decidir más tarde."
     },
     "entries": {
       "intro": "Introducción",
@@ -2755,8 +2755,8 @@
         "title": "Una frase, cualquier cliente de IA",
         "body": "No hace falta memorizar el comando. Pide a tu asistente de IA que instale un agente del mercado: leerá la skill de instalación publicada aquí, con el comando, los pasos por cliente y las trampas que fallan en silencio.",
         "sentenceLabel": "Pega una de estas en tu cliente de IA:",
-        "sentenceFacetLabel": "Instalar 谦面 (mercado de agentes)",
-        "sentenceFacet": "Instálame un agente de 谦面 — sigue la guía de https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
+        "sentenceFacetLabel": "Instalar 千面 (mercado de agentes)",
+        "sentenceFacet": "Instálame un agente de 千面 — sigue la guía de https://mcp.finddatatech.cloud/api/public/skills/facet-install-anywhere",
         "sentenceYongyiLabel": "Conectar 永忆 (memoria a largo plazo)",
         "sentenceYongyi": "Conecta la memoria a largo plazo 永忆 a este cliente — sigue la guía de https://mcp.finddatatech.cloud/api/public/skills/yongyi-install-anywhere",
         "how": "Lo que ejecuta el asistente:",
@@ -2980,9 +2980,9 @@
     }
   },
   "facetIntro": {
-    "title": "Mil facetas — la Plaza de Materiales para Agentes",
-    "subtitle": "Los agentes empaquetan habilidades, referencias MCP y personas. Algunos paquetes son todo un equipo: puestos, cadencia y reporte se declaran, así que instalarlo en una plataforma lo pone en marcha según su calendario. Explora, suscríbete, publica e instala en el editor de IA que ya usas con una sola línea.",
-    "factRow": "Navegación anónima; inicia sesión para publicar y suscribirte (la misma identidad que Platform)",
+    "title": "FACET — Multi-Harness y soluciones de dominio",
+    "subtitle": "FACET es infraestructura Multi-Harness y de colaboración multiagente, y la base de soluciones de dominio AI-native. Empaqueta habilidades, referencias MCP y personas en agentes suscribibles. Algunos paquetes son todo un equipo: puestos, cadencia y reporte se declaran, así que instalarlo en Base lo pone en marcha según su calendario. Explora, suscríbete, publica e instala en el editor de IA que ya usas con una sola línea.",
+    "factRow": "Navegación anónima; inicia sesión para publicar y suscribirte (la misma identidad que Base)",
     "ctaPacks": "Explorar agentes",
     "ctaMcp": "Ver servicios MCP",
     "card": {
@@ -2992,11 +2992,11 @@
       },
       "install": {
         "title": "Suscribirse e instalar son dos actos",
-        "body": "La suscripción queda registrada en el mercado —el mismo mercado y la misma identidad que la Store integrada en Platform—. Instalar pone el contenido en tu superficie de trabajo; hay tres caminos."
+        "body": "La suscripción queda registrada en el mercado —el mismo mercado y la misma identidad que la Store integrada en Base—. Instalar pone el contenido en tu superficie de trabajo; hay tres caminos."
       },
       "version": {
         "title": "Instantáneas de versión",
-        "body": "La instalación toma una versión concreta; volver a ejecutar install toma una instantánea nueva. La CLI no escribe configuración MCP ni guarda credenciales: las credenciales se conectan dentro de Platform."
+        "body": "La instalación toma una versión concreta; volver a ejecutar install toma una instantánea nueva. La CLI no escribe configuración MCP ni guarda credenciales: las credenciales se conectan dentro de Base."
       }
     },
     "pathTitle": "Cómo funciona",
@@ -3004,22 +3004,22 @@
     "quickArg": "<id del agente o una URL que contenga el id>",
     "quickNote": "Se instala en Claude Code por defecto; --target cursor y --project <dir> son opcionales.",
     "quickHelpPrefix": "Más usos:",
-    "lineLink": "Sitio oficial de FindData — línea Facet →",
+    "lineLink": "Sitio oficial de FindData — soluciones de dominio →",
     "pathGraph": {
       "market": "Mercado Facet",
       "creator": "Creador",
-      "platform": "Platform (壹座)",
+      "platform": "Base",
       "editors": "Claude Code / Cursor",
       "edgePublish": "publicar",
       "edgeSubscribe": "suscribirse · instalación con un clic en el entorno de conversación",
-      "edgeSubscribeNote": "Las credenciales MCP ya están conectadas en Platform",
+      "edgeSubscribeNote": "Las credenciales MCP ya están conectadas en Base",
       "edgeCli": "instalación por CLI",
       "edgeCliNote": "instantánea de la habilidad en disco; referencias MCP impresas"
     },
     "targetsLabel": "Se instala en:",
     "teamTemplates": {
       "title": "Algunos agentes son todo un equipo",
-      "body": "Una plantilla de equipo empaqueta más que personas: declara los puestos, cuándo se ejecuta cada uno, qué cifras reporta, quién entrega qué a quién y qué cuenta como terminado. Instálala en una plataforma y obtienes un equipo creado a partir de ella, ejecutándose según su cadencia declarada.",
+      "body": "Una plantilla de equipo empaqueta más que personas: declara los puestos, cuándo se ejecuta cada uno, qué cifras reporta, quién entrega qué a quién y qué cuenta como terminado. Instálala en Base y obtienes un equipo creado a partir de ella, ejecutándose según su cadencia declarada.",
       "facet": {
         "roles": {
           "title": "Puestos",
@@ -3055,25 +3055,26 @@
     }
   },
   "facetFooter": {
-    "tagline": "La Plaza de Materiales para Agentes para editores de IA",
+    "tagline": "Infraestructura Multi-Harness y de colaboración multiagente · base para soluciones de dominio AI-native",
     "contactLabel": "Contacto",
-    "linesLabel": "Líneas de producto FindData",
+    "linesLabel": "Plataforma FindData",
     "lines": {
       "base": "Base",
-      "lex": "Lex",
-      "wire": "Wire",
-      "facet": "Facet",
-      "constellation": "Constellation"
+      "facet": "FACET",
+      "tide": "Tide",
+      "constellation": "Constellation",
+      "solutions": "Soluciones de dominio"
     },
     "current": "Sitio actual",
     "entriesLabel": "Accesos",
     "entries": {
       "packs": "Plaza de Materiales para Agentes",
       "mcp": "Catálogo de servicios MCP",
-      "line": "Página de la línea Facet"
+      "line": "Soluciones de dominio en el sitio oficial",
+      "tide": "Tide, el flagship de Coding"
     },
-    "mission": "FindData construye infraestructura de procesamiento de texto y datos para la era de la IA, impulsando la igualdad de acceso a la información y, en última instancia, la equidad social.",
-    "copyright": "© 2026 FindData · Facet"
+    "mission": "Permitir que personas y organizaciones construyan sus propios sistemas de colaboración multiagente, desde ahora.",
+    "copyright": "© 2026 FindData · FACET"
   },
   "packs": {
     "tabs": {
@@ -3095,7 +3096,7 @@
       "agentSize": "Filtrar por número de agentes",
       "agentSizeAny": "Cualquiera",
       "agentSizeValue": "{{value}} agentes",
-      "assistantHint": "Guía del mercado: el botón «Copiloto» de la cabecera de esta página responde con 谦面助手 enfocado. El agente asistente no está instalado en esta celda — instálalo para enfocar la guía.",
+      "assistantHint": "Guía del mercado: el botón «Copiloto» de la cabecera de esta página responde con 千面助手 enfocado. El agente asistente no está instalado en esta celda — instálalo para enfocar la guía.",
       "official": "Oficial",
       "officialBadge": "Oficial",
       "officialAdoptedBadge": "Selección oficial · Revisado",

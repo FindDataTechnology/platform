@@ -1,4 +1,4 @@
-// ZhiyuPage.tsx — 萬星·智语: rooms list + pending invites + room creation
+// ZhiyuPage.tsx — 万星·智语: rooms list + pending invites + room creation
 // (add-zhiyu-room group 9).
 //
 // Reads are server-owned like every other surface: the page re-fetches the

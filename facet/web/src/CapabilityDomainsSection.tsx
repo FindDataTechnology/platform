@@ -107,14 +107,14 @@ const DOMAINS: Domain[] = [
     slug: "wanxing-runtime",
     cluster: "run",
     url: "https://wanxing.finddatatech.cloud/",
-    zh: { name: "萬星·运行时与连接器", summary: "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。", boundary: "负责运行，不负责素材发布与市场分发。" },
+    zh: { name: "万星·运行时与连接器", summary: "把集群上线运行：驻留、门面、按量计费，连到外部工具与服务。", boundary: "负责运行，不负责素材发布与市场分发。" },
     en: { name: "Wanxing runtime & connectors", summary: "Take clusters online: residency, facade, usage billing, connected to external tools and services.", boundary: "Runs clusters; it does not publish or distribute materials." },
   },
   {
     slug: "yizuo-cluster",
     cluster: "run",
     url: "https://agent.finddatatech.cloud/",
-    zh: { name: "壹座·集群编排与团队", summary: "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。", boundary: "负责编排，不负责跨机驻留与计费（归萬星）。" },
+    zh: { name: "壹座·集群编排与团队", summary: "集群的主人在这里组队、管理与迭代：把能力域组合成持续运行的智能体团队。", boundary: "负责编排，不负责跨机驻留与计费（归万星）。" },
     en: { name: "Yizuo cluster orchestration", summary: "Cluster owners compose, manage and iterate here: combine capability domains into a continuously-running agent team.", boundary: "Orchestrates; cross-machine residency and billing belong to Wanxing." },
   },
 ];

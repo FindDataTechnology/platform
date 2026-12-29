@@ -630,7 +630,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
 
   const rejectRunDomainOwned = (res, what) =>
     res.status(409).json({
-      error: `${what}归运行域权威，请在平台（运行域）修改；谦面的组织只是本域镜像，改了不会影响正在跑的团队。`,
+      error: `${what}归运行域权威，请在平台（运行域）修改；千面的组织只是本域镜像，改了不会影响正在跑的团队。`,
       code: "ORG_AUTHORITY_RUN_DOMAIN",
       authority: "run-domain",
     });
@@ -1247,7 +1247,7 @@ export function registerFleetRoutes(app, { resolveUser, dataRoot, fleetDb = null
     if (!EDGE_KINDS.includes(kind)) return res.status(400).json({ error: `unknown edge kind '${kind}' (one of ${EDGE_KINDS.join("|")})` });
     if (!FACET_EDGE_KINDS.includes(kind)) {
       return res.status(400).json({
-        error: `'${kind}' 类编排依赖调度/外部源，属运行域配置，需在平台设置；谦面只能声明 ${FACET_EDGE_KINDS.join(" / ")}。`,
+        error: `'${kind}' 类编排依赖调度/外部源，属运行域配置，需在平台设置；千面只能声明 ${FACET_EDGE_KINDS.join(" / ")}。`,
         code: "EDGE_KIND_RUN_DOMAIN",
         supported: FACET_EDGE_KINDS,
       });

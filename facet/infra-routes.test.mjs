@@ -95,7 +95,7 @@ test("buildMcpLayer accepts the flat mcp-local report shape used by index.js", (
     packs: normalizeInstalledPacks([
       {
         packId: "ciyuan",
-        name: "萬星词元",
+        name: "万星词元",
         manifest: {
           mcpServers: [
             { registryName: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard", "ciyuan_list_groups"] },
@@ -105,7 +105,7 @@ test("buildMcpLayer accepts the flat mcp-local report shape used by index.js", (
     ]),
     report: {
       plugin: { id: "mcp-local", state: "active", surface: "mcp-local-catalog", reason: null },
-      installed: { id: "installed", state: "present", count: 1, packs: ["萬星词元"] },
+      installed: { id: "installed", state: "present", count: 1, packs: ["万星词元"] },
       snapshot: { id: "snapshot", state: "present", count: 37, asOf: "2026-12-16T19:09:20.901Z" },
       gateway: { id: "gateway", state: "unavailable", count: 0, reason: "gateway /api/servers is empty" },
       shadowed: [],

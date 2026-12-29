@@ -1,4 +1,4 @@
-// 领域方案（壹座面）——渲染与官网 /domains、谦面 #/domains 同源的 `public/domains.json`。
+// 领域方案（壹座面）——渲染与官网 /domains、千面 #/domains 同源的 `public/domains.json`。
 // `access` 是浏览器能到什么（public/login/auth/tool），不是探针读数；只有 public/login 是真链接。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";

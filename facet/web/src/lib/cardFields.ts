@@ -1,6 +1,6 @@
 // Card field declaration for the Facet face (`#/domains`).
 //
-// openspec/changes/domain-card-field-parity：官网 /domains、壹座 /domains、谦面
+// openspec/changes/domain-card-field-parity：官网 /domains、壹座 /domains、千面
 // #/domains 三面必须声明同一份卡片字段面。声明放在这个纯常量文件里（没有 JSX、
 // 没有 TS 运行时语法），闸就可以用普通 Node 直接 `import()` 三份 `.ts` 做比对，
 // 而不必先解析 `.tsx`。

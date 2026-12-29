@@ -1,7 +1,7 @@
 // Facet → run-domain client (facet-agui-run-and-review).
 //
 // Facet owns the ORGANIZATION of a team; the run domain owns whether it runs.
-// This client is the one read+controlled-write surface 谦面 uses across the
+// This client is the one read+controlled-write surface 千面 uses across the
 // shared service credential (RUN_DOMAIN_BASE_URL + FACET_INTERNAL_TOKEN):
 //
 //   read           run blocks (full ConsoleViewModel) for a linked fleet

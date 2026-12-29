@@ -1,5 +1,5 @@
 // ConnectorConnectPanel.tsx
-// The 萬星 connector account control (connector-credentials;
+// The 万星 connector account control (connector-credentials;
 // add-connector-account-picker): a list of connector accounts with per-row
 // state and actions, a zero-paste "connect new account" entry (probe → login
 // popup → cross-origin mint → store), and manual paste kept as the always-

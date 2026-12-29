@@ -432,7 +432,7 @@ export function FleetsPage() {
   useEffect(() => {
     setFailuresOnly(false);
   }, [selectedId]);
-  // 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
+  // 万星 console 部署者记忆浏览（add-unified-memory-and-outputs 4.1）
   const [memoryFor, setMemoryFor] = useState<MemberView | null>(null);
   const [decisionsOpen, setDecisionsOpen] = useState(false);
   // object-lens-foundation: ?focus=<kind>:<id> resolves to one object address.

@@ -1,4 +1,4 @@
-# 谦面 Facet — 设计真源（DESIGN.md）
+# 千面 Facet — 设计真源（DESIGN.md）
 
 双面共用的设计契约：独立站（`facet/web/src` 薄壳）与壹座 Store 面（`web/src/components/packs/`）消费同一份 `web/src` 源码与 token（`web/src/styles/globals.css`）。本文是呈现层纪律的单一真源；token 数值仍以 globals.css 为准。
 

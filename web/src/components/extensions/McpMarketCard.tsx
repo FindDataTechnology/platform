@@ -37,7 +37,7 @@ export function McpMarketCard({ server, onInstall }: McpMarketCardProps) {
                 : t("extensions.market.readyToUse")}
             </span>
             {/* 市场来源标签：两个供货通道（registry / facet-catalog）同等对待。
-                不再写死 "Registry"——谦面目录供货的条目不是 registry，那样标是
+                不再写死 "Registry"——千面目录供货的条目不是 registry，那样标是
                 在说一件不成立的事。 */}
             {isMarketOrigin(server.origin) && (
               <span

@@ -400,7 +400,7 @@ function PackDraftEditor({
   }, [refreshMarketCatalog]);
 
   // 作者可引用的工具 = 市场来源（registry 与 facet-catalog，判据在 core）
-  // ∪ 应用自带的起步件。此前只认 registry，谦面目录供货的条目全被漏掉。
+  // ∪ 应用自带的起步件。此前只认 registry，千面目录供货的条目全被漏掉。
   // 自由填 endpoint/command 仍然不允许（spec: pack-authoring）。
   const referencableMcp = (marketCatalog?.mcpServers ?? []).filter(
     (s) => isMarketOrigin(s.origin) || s.origin === "bundled",

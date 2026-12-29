@@ -169,7 +169,7 @@ export async function runExportOnce({
  * unify-supply-spine-lineage D2 的另一半（2026-11-21）：机器面由导出产出，
  * 但**门厅首页**是随镜像走的代码（index.html/style.css/script.js/locales），
  * 它不该由导出器生成——导出器只产数据。缺了它，facet 根路径会落到 SPA 兜底，
- * 访客看到的是「谦面介绍页」而不是素材广场，于是「把 agent. 跳过来」就成了退步。
+ * 访客看到的是「千面介绍页」而不是素材广场，于是「把 agent. 跳过来」就成了退步。
  *
  * 幂等：每次都覆盖，因为它们是镜像的一部分（换镜像=换门厅），不是运行时状态。
  *
@@ -183,7 +183,7 @@ export function seedFrontHall({ siteRoot, from, log = () => {} } = {}) {
   //
   // 这里**不再铺 index.html**，而且要主动删掉残留：`facet/index.js` 把
   // express.static(SITE_ROOT) 挂在 WEB_DIST 之前、带着 index:"index.html"，
-  // 所以站点根一旦有这个文件，`GET /` 就被它吃掉，谦面 SPA 的八个 hash 视图
+  // 所以站点根一旦有这个文件，`GET /` 就被它吃掉，千面 SPA 的八个 hash 视图
   // 全部不可达（我的发布 / 运营板 / 创作台 —— 产品失去操作界面）。
   //
   // 只改"不铺"不够：hostPath 上上一版铺进去的那个文件还在，旧文件照旧接管。

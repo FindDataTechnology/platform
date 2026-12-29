@@ -1,4 +1,4 @@
-// DomainSolutionView — the shared domain-solution detail body for 壹座 and 谦面.
+// DomainSolutionView — the shared domain-solution detail body for 壹座 and 千面.
 // Same reading order as the official site's /domains/<id>: a live-run console
 // hero, an asymmetric 12-column core, then the try-it walkthrough band.
 // Pages own data loading, routing and the back link; this file owns the shape.
@@ -381,7 +381,7 @@ export function DomainSolutionView({
   alertDeliveryLog = null,
 }: {
   d: Domain;
-  // Callers (壹座 DomainDetailPage / 谦面 DomainDetailView) pass the locale flag;
+  // Callers (壹座 DomainDetailPage / 千面 DomainDetailView) pass the locale flag;
   // the value is re-derived from i18n below, so the prop is accepted for API
   // parity only. The re-merge that dropped it left both callers passing an
   // unknown prop (TS error) — keep it in the type.
@@ -391,7 +391,7 @@ export function DomainSolutionView({
   surface?: Surface;
   trialHref?: string;
   capabilities?: DomainCapability[];
-  // 方案运行面（toolkit / dashboard / 评估 / 监控）。仅谦面详情页取数后传入；
+  // 方案运行面（toolkit / dashboard / 评估 / 监控）。仅千面详情页取数后传入；
   // 官网与壹座不传时渲染完全不变。
   ops?: SolutionOpsPayload | null;
   installedDashboards?: Set<string> | null;

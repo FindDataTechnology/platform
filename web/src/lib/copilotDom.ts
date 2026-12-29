@@ -1,7 +1,7 @@
-// 萬星副驾 iframe 的 DOM 侧同步（单一实现，云端 web 与本地 facet/web 共用）。
+// 万星副驾 iframe 的 DOM 侧同步（单一实现，云端 web 与本地 facet/web 共用）。
 //
 // 收起态 iframe 不是「一枚圆钮」，而是一块透明的 420×80（窄屏 100vw×80）文档，
-// 会吃掉整条底部区域的点击；而萬星 iframe 的 z-index 是 2147483000，高于应用里
+// 会吃掉整条底部区域的点击；而万星 iframe 的 z-index 是 2147483000，高于应用里
 // 任何 dialog / sheet。因此需要两件事：
 //   1. 收起态用 clip-path 只保留右下角 64×64 圆钮区，展开后撤掉裁剪；
 //   2. 模态层打开时整个 iframe display:none 并释放页面底部安全留白。
@@ -46,7 +46,7 @@ export function hasOpenAriaModal(): boolean {
   return false;
 }
 
-/** 按当前显隐状态同步萬星 widget 的 display、裁剪与页面底部安全留白。 */
+/** 按当前显隐状态同步万星 widget 的 display、裁剪与页面底部安全留白。 */
 export function syncCopilotFrames(show: boolean): void {
   for (const frame of document.querySelectorAll<HTMLIFrameElement>(COPILOT_FRAME_SELECTOR)) {
     const nextDisplay = show ? "" : "none";

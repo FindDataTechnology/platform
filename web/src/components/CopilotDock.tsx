@@ -8,7 +8,7 @@
 // `<CopilotDockTrigger />` in their own header — the line boards, the pack
 // market, the fleets hub. Everywhere else the dock has nothing to add: with no
 // board line its iframe is just a second conversation beside the main one, and
-// the 萬星 cross-line copilot already owns the conversation entry there.
+// the 万星 cross-line copilot already owns the conversation entry there.
 //
 // Why an iframe: useChatStore is a module singleton. A second conversation
 // panel in the same document would fight the main chat for its state. A
@@ -66,7 +66,7 @@ export const BOARD_VIEW_EVENT = "copilot-dock:view-summary";
 export const BOARD_VIEW_REQUEST = "copilot-dock:view-summary-request";
 
 /** Whether an `/agents` `?tab=` value addresses the pack market — the surface
- *  whose focused assistant is the 谦面 line.
+ *  whose focused assistant is the 千面 line.
  *
  *  Three values qualify, and the old check only accepted the middle one: the
  *  market page normalizes its own slug (`LEGACY_TAB.market → agents`) and writes
@@ -225,7 +225,7 @@ export function CopilotDock({ send, navCollapsed = false }: Props) {
   // D1) — the same focused-preset resolution serves both. The market surface
   // moved out of the (now dissolved) agents hub to its own /packs route, and
   // the dock's facet line had to move with it: without this the market opened
-  // a context-free dock on the one surface whose whole contract is the 谦面
+  // a context-free dock on the one surface whose whole contract is the 千面
   // assistant line. The legacy /agents?tab=market URL stays mapped so old
   // bookmarks keep behaving. Other routes open context-free.
   // Derived during RENDER, not in an effect. An effect resolves it one commit

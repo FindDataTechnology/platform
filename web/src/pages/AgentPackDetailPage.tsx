@@ -60,7 +60,7 @@ export function AgentPackDetailPage() {
         // 报告末尾的下一步：带着刚装好的角色/集群去对话。
         onOpenChat={(target) => navigate(target)}
         // 看板入口（reach-pack-console）：建完队直达集群控制台；已发布给对外
-        // 分享链接——share 面只存在于谦面（facet `/t/<slug>`），跨域新开。
+        // 分享链接——share 面只存在于千面（facet `/t/<slug>`），跨域新开。
         onGotoConsole={(fleetId) => navigate(`/fleets/${encodeURIComponent(fleetId)}/console`)}
         onGotoBoard={(slug) => window.open(`${STUDIO_ORIGIN}/t/${encodeURIComponent(slug)}`, "_blank", "noopener")}
         trialRequest={trialRequest}

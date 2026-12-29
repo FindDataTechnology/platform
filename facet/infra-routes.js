@@ -1275,7 +1275,7 @@ export async function buildInfraOverview(deps = {}) {
       order: 6,
       name: "词元",
       englishName: "Ciyuan",
-      role: "萬星生态的 AI 能力网关（模型、搜索、语音）。",
+      role: "万星生态的 AI 能力网关（模型、搜索、语音）。",
       status: "unavailable",
       summary: [],
       agent: { headline: "词元观测构建失败", tools: [], scopes: [], rows: [], notes: [] },

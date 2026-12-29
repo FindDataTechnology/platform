@@ -1,6 +1,6 @@
 // ── 知验台资源主视图的投影（openspec: bench-contract-parity §3）──────────────
 //
-// `facet-bench-resources` spec 把谦面定为知验台数据的**客户主视图**：已发布本体 +
+// `facet-bench-resources` spec 把千面定为知验台数据的**客户主视图**：已发布本体 +
 // 覆盖率 + 按可见性裁剪。本文件只做那三件事的**判定**，一行 JSX 都没有 ——
 // 组件（`BenchResourcesSection.tsx`）只负责把这里的结果画出来。
 //

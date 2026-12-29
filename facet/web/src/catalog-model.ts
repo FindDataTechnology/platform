@@ -315,7 +315,7 @@ export function toCatalogItem(
         // kind 作本地化身份 chip；缺/篡改如实标，不冒充正常资产。
         badges: [kindLabel, missing ? firstStr(raw.reason) || "missing" : ""].filter(Boolean),
         kindKey: kind,
-        // 就地开谦面内详情（登录门内取内容），不再外链知验台官网。
+        // 就地开千面内详情（登录门内取内容），不再外链知验台官网。
         href: null,
         depth: true,
         detail: false,

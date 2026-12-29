@@ -1,5 +1,5 @@
-// MemoryDrawer.tsx — 萬星 console 部署者记忆浏览（add-unified-memory-and-outputs
-// 4.1, spec: memory-portal-ui「萬星 console 部署者记忆浏览」）。部署者看自己
+// MemoryDrawer.tsx — 万星 console 部署者记忆浏览（add-unified-memory-and-outputs
+// 4.1, spec: memory-portal-ui「万星 console 部署者记忆浏览」）。部署者看自己
 // 部署的记忆根（d-<packId>，project=<agentId>），经 /api/memory/deployer-entries
 // 的 platform lane，与壹座面板共用同一 visibility 读面语义。
 

@@ -1,4 +1,4 @@
-// 领域方案详情（谦面面）——与官网 /domains/<id>、壹座 /domains/:id 同源。
+// 领域方案详情（千面面）——与官网 /domains/<id>、壹座 /domains/:id 同源。
 // 版式由共享的 DomainSolutionView 负责；这里只做取数、hash 路由、返回与安装态。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -87,7 +87,7 @@ export function DomainDetailView({ id }: { id: string }) {
   const domainLabel = d ? pick(d.label, d.label_en) : "";
   useEffect(() => {
     if (!domainLabel) return;
-    document.title = `${domainLabel} · 谦面 Facet`;
+    document.title = `${domainLabel} · 千面 FACET`;
   }, [domainLabel]);
   const related = d && data
     ? data.domains

@@ -86,7 +86,7 @@ export function MineView() {
         <DashboardSection />
       </div>
 
-      {/* 我的订阅 (fix-facet-subscription-ui-honest 2.1): 谦面只记录订阅,
+      {/* 我的订阅 (fix-facet-subscription-ui-honest 2.1): 千面只记录订阅,
           不执行安装，所以需要独立的读面让用户看到已订阅的包。 */}
       <section data-testid="facet-mine-subscriptions" className="space-y-2">
         <div className="flex items-center justify-between">

@@ -1,4 +1,4 @@
-// Facet 本地壳同样在 index.html 加载了萬星 copilot.js：它注入的 iframe 与云端
+// Facet 本地壳同样在 index.html 加载了万星 copilot.js：它注入的 iframe 与云端
 // 宿主面对的是同一个问题（web/src/components/WanxingCopilotHost.tsx）。
 // DOM 侧同步共用 @/lib/copilotDom；这里只补 facet 自己的路由/浮层判断：
 //   - 收起态 iframe 裁到右下角 64×64 圆钮，别让整条透明热区吃掉底部点击；
