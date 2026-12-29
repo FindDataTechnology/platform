@@ -1,0 +1,218 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-architecture-impact",
+  "title": "架构规格更新",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本规格锁定「全领域解决方案统一接入 RBAC 清单与全量路由覆盖」机制：rbac/domains.json 登记全部产品域/能力域的处理方式，rbac/onboarding-sources.json 作为跨仓路由扫描源真源，scripts/rbac-domain-sweep.mjs 按源的显式文件白名单扫描 FastAPI/Express 真实路由并幂等合并进 rbac/services/<service>.json，scripts/rbac-onboarding.mjs check 校验清单契约与源码路由覆盖（写路由漏声明即红）。本包不改判定运行时，只补齐 fd-zhengxin 新增 solution_ops.py 扫描源（zhengxin 20→21 动作，核心角色策略模板 51 条）并统一 check 环境性告警的测试口径。",
+    "invariants": [
+      {
+        "id": "INV-RBAC-DOMAINS",
+        "statement": "rbac/domains.json MUST 覆盖 web/public/domains.json 与 site-plaza/capability-domains.json 的全部领域（当前 17 产品域 + 13 能力域 = 30）；http-api 域 MUST 至少绑定一份存在的 rbac/services/*.json 清单，mcp-surface / platform-host / no-api 域 MUST 写明 surfaces 与理由；domains 命令 MUST 输出 0 errors。",
+        "source": "rbac/domains.json；scripts/rbac-onboarding.mjs#cmdDomains；test/rbac-onboarding.test.mjs",
+        "verification": "node scripts/rbac-onboarding.mjs domains → RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0（exit 0）"
+      },
+      {
+        "id": "INV-RBAC-SWEEP-SOURCE",
+        "statement": "rbac/onboarding-sources.json MUST 列出每个外部服务的 repo/framework/files（或 roots）；仓内存在路由源码文件时 MUST 在 files 白名单中列出（如 fd-zhengxin 的 server/fd_zhengxin_api/solution_ops.py），否则 sweep/check 会静默漏扫；sweep MUST 只补新路由、保留既有动作 name/title/kind 与 mode/rollout/identity/guard/upstream，复跑 MUST 幂等。",
+        "source": "rbac/onboarding-sources.json；scripts/rbac-domain-sweep.mjs；test/rbac-onboarding.test.mjs",
+        "verification": "node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata --allow-missing-repos → exit 0，18 个已检出仓 routes==actions（zhengxin 21=21），复跑后 git status rbac/ 仅两份预期文件改动；回归用例「zhengxin 清单已纳入 solution-ops 运维只读面」pass"
+      },
+      {
+        "id": "INV-RBAC-ROUTE-SCAN",
+        "statement": "lib/rbac-route-scan.js 扫描 FastAPI MUST 识别 @app/@router 的 get/post/put/patch/delete 与 api_route(methods=[...])，并对非 app 的 APIRouter(prefix=...) 自动补全前缀到动作路径；扫描 Express MUST 忽略 app.use 中间件、把带正则参数（:id(*) 等）规范为 {id} 且保留普通 :id 路径兼容；写方法（POST/PUT/PATCH/DELETE）未在清单声明 MUST 报错 exit 1。",
+        "source": "lib/rbac-route-scan.js；lib/rbac-service-manifest.js；test/rbac-onboarding.test.mjs",
+        "verification": "node --test test/rbac-onboarding.test.mjs → 「FastAPI / Express 路由扫描：识别写方法、APIRouter 前缀并忽略 app.use」「路由匹配兼容 :id 与 {id}」「check 负向」等用例 pass；全量 check 19 个可扫描服务 covered=routes、uncoveredWrites=0、staleActions=0"
+      },
+      {
+        "id": "INV-RBAC-ZHENGXIN-MANIFEST",
+        "statement": "rbac/services/zhengxin.json MUST 保持 external / enforce / identity.require=true / guard.unmatched=deny，声明 21 条动作（含新增读动作 get-api-solution-gov-politics-ops = GET /api/solution/gov-politics/ops, kind=read），scan.files MUST 与 onboarding-sources 的 zhengxin files 一致；plan --service zhengxin MUST 产出 viewer 10 / operator 20 / admin 21 共 51 条核心策略模板，业务角色 researcher 18 / card_editor 11 / card_reviewer 12 保留。",
+        "source": "rbac/services/zhengxin.json；scripts/rbac-zhengxin-acceptance.mjs；test/rbac-zhengxin-enforce.test.mjs",
+        "verification": "node --test test/rbac-zhengxin-enforce.test.mjs → 4/4 pass（21 动作、51 条核心模板、业务角色 18/11/12、scan 21/21）；node scripts/rbac-onboarding.mjs plan --service zhengxin --json → actions=21、byRole={viewer:10,operator:20,admin:21,researcher:18,card_editor:11,card_reviewer:12}"
+      },
+      {
+        "id": "INV-RBAC-CHECK-WARNINGS",
+        "statement": "rbac-onboarding check MUST 在全量清单上 0 errors；警告口径 MUST 仅允许两类已知环境性告警：本机未检出的扫描仓（扫描仓库不存在）与 internal+enforce 未配 scan（facet-host 由 scripts/rbac-host-wire-gen.mjs --check 守护）；其他警告（uncovered/stale/未声明等）一律不允许；ecommerce 契约测试与验收脚本的过滤口径 MUST 与 rbac-onboarding-workflow.test.mjs 一致。",
+        "source": "scripts/rbac-onboarding.mjs；lib/rbac-service-manifest.js；test/rbac-ecommerce-enforce.test.mjs；scripts/rbac-ecommerce-acceptance.mjs；test/rbac-onboarding-workflow.test.mjs",
+        "verification": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata → RBAC_ONBOARDING_CHECK OK services=22 actions=2272 errors=0 warnings=2（仅 facet-host 未配 scan 与 zhiyantai-internal 缺失两条环境告警）；FD_REPOS_ROOT=/Users/chengsishi/finddata node --test test/rbac-*.test.mjs → 247/247 pass"
+      }
+    ],
+    "components": [
+      {
+        "id": "domains-registry",
+        "name": "领域注册表 rbac/domains.json",
+        "responsibility": "登记全部产品域与能力域的处理状态（http-api / mcp-surface / platform-host / no-api）、绑定的服务清单与入口理由，由 rbac-onboarding domains 校验与领域来源文件一一覆盖。",
+        "interfaces": ["rbac/domains.json", "node scripts/rbac-onboarding.mjs domains [--json]"],
+        "dependsOn": []
+      },
+      {
+        "id": "onboarding-sources",
+        "name": "全领域扫描源 rbac/onboarding-sources.json",
+        "responsibility": "声明每个外部服务的 repo、framework、显式 files 白名单或 roots、prefix/exclude 与负责人/上游环境变量；是 sweep 与 check 扫描范围的唯一真源；本包为 zhengxin 补入 solution_ops.py。",
+        "interfaces": ["rbac/onboarding-sources.json"],
+        "dependsOn": []
+      },
+      {
+        "id": "route-scan-lib",
+        "name": "路由扫描与覆盖校验库 lib/rbac-route-scan.js",
+        "responsibility": "从 FastAPI/Express 源码提取 (method, path)（含 APIRouter 前缀补全与 Express :id(*) → {id} 规范化），按清单 actions 计算 covered / uncoveredWrites / staleActions。",
+        "interfaces": ["scanFastapiSource", "scanExpressSource", "scanRepoRoutes", "checkManifestCoverage"],
+        "dependsOn": ["onboarding-sources"]
+      },
+      {
+        "id": "domain-sweep-cli",
+        "name": "领域路由同步脚本 scripts/rbac-domain-sweep.mjs",
+        "responsibility": "按 onboarding-sources 扫描真实路由并幂等合并进 rbac/services/<service>.json：只补新路由，保留既有动作语义与 enforce 配置，按角色模板派生新动作授权，写后 validateServiceManifest 校验。",
+        "interfaces": ["node scripts/rbac-domain-sweep.mjs [--service <name>] [--repos-root <dir>] [--allow-missing-repos] [--dry-run]"],
+        "dependsOn": ["onboarding-sources", "route-scan-lib"]
+      },
+      {
+        "id": "onboarding-cli",
+        "name": "接入与合规 CLI scripts/rbac-onboarding.mjs",
+        "responsibility": "提供 list/check/plan/scaffold/domains 只读能力：校验清单契约与源码路由覆盖、输出角色策略模板与切换步骤、校验领域注册表覆盖；不自动改库或改档。",
+        "interfaces": ["node scripts/rbac-onboarding.mjs check [--service <name>] [--repos-root <dir>] [--json]", "node scripts/rbac-onboarding.mjs plan --service <name> [--json]", "node scripts/rbac-onboarding.mjs domains [--json]"],
+        "dependsOn": ["domains-registry", "route-scan-lib", "service-manifests"]
+      },
+      {
+        "id": "service-manifests",
+        "name": "服务接入清单 rbac/services/*.json",
+        "responsibility": "22 份业务服务清单（全部 enforce），其中 zhengxin 21 动作含 solution-ops 只读面、核心角色模板 viewer 10 / operator 20 / admin 21；作为 rbac-proxy 运行时业务闸与 policy plan 的唯一契约。",
+        "interfaces": ["rbac/services/zhengxin.json", "rbac/services/<service>.json"],
+        "dependsOn": ["onboarding-sources"]
+      },
+      {
+        "id": "contract-tests",
+        "name": "契约测试与验收脚本",
+        "responsibility": "test/rbac-onboarding.test.mjs / test/rbac-zhengxin-enforce.test.mjs / test/rbac-ecommerce-enforce.test.mjs / test/rbac-onboarding-workflow.test.mjs 与 scripts/rbac-zhengxin-acceptance.mjs / scripts/rbac-ecommerce-acceptance.mjs 锁定清单计数、扫描覆盖、环境告警白名单与验收口径。",
+        "interfaces": ["node --test test/rbac-*.test.mjs", "node scripts/rbac-zhengxin-acceptance.mjs"],
+        "dependsOn": ["onboarding-cli", "service-manifests"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "领域注册表、跨仓扫描源白名单、服务清单与路由覆盖检查（rbac/domains.json、rbac/onboarding-sources.json、rbac/services/*.json、lib/rbac-route-scan.js、scripts/rbac-onboarding.mjs、scripts/rbac-domain-sweep.mjs）",
+        "check 的告警分类口径与对应契约测试/验收脚本过滤规则（两类已知环境性告警）",
+        "zhengxin 清单 solution-ops 只读动作的扫描/合并/角色模板派生口径与文档同步"
+      ],
+      "doesNotOwn": [
+        "上游业务仓实现与部署（fd-zhengxin 等仓零改动；solution_ops.py 由上游 commit 3cda91b 新增）",
+        "rbac-proxy / lib/rbac-decision.js / lib/rbac-business-api.js 的运行时裁决与代理转发语义",
+        "facet-host 997 条宿主路由的生成与守护（由 scripts/rbac-host-wire-gen.mjs 与 test/rbac-host-wire.test.mjs 负责）",
+        "product-blueprints/agent-rbac.yaml 的故事状态结算（保持 ready，由 Tide gate 结算）",
+        "本机未检出仓 zhiyantai-internal 的源码与扫描证据"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-RBAC-01",
+        "decision": "跨仓扫描范围继续由 rbac/onboarding-sources.json 的显式 files 白名单声明；发现 fd-zhengxin 新增 solution_ops.py 未覆盖时，补白名单 + sweep 合并，并在 test/rbac-onboarding.test.mjs 增加回归用例锁定源清单与 manifest scan.files 同步。",
+        "consequence": "改动面最小且保持既有扫描契约确定性；代价是仓库新增路由文件若不同步 white-list 仍可能漏扫——本轮已暴露该风险，后续应把未列白名单路由文件检测前移到 check。"
+      },
+      {
+        "id": "ADR-RBAC-02",
+        "decision": "新增 GET /api/solution/gov-politics/ops 按 sweep 既有角色派生规则处理：作为 read 动作自动追加到 viewer、operator 与非 viewer 业务角色 researcher/card_editor/card_reviewer，admin 保持 *；不手工改角色动作以免破坏 sweep 复跑幂等。",
+        "consequence": "清单与验收常量统一更新为 21 动作 / 51 条核心模板 / 业务角色 18・11・12；若匿名运维读面需要更小授权面，应通过调整角色模板生成规则统一变更，而不是单份清单特例。"
+      },
+      {
+        "id": "ADR-RBAC-03",
+        "decision": "check 环境性告警白名单统一为「扫描仓库不存在」与「内部系统未配 scan」两类；test/rbac-ecommerce-enforce.test.mjs 与 scripts/rbac-ecommerce-acceptance.mjs 对齐 test/rbac-onboarding-workflow.test.mjs 的过滤正则，同时保留对 uncovered/stale/未声明类告警的严格断言。",
+        "consequence": "修复主线既有 ecommerce A3 红测并使全量 rbac 测试恢复全绿；不再把 facet-host 由 wire-gen 守护的已知状态误判为回归，但 check 汇总 warnings 仍如实保留 2 条环境告警。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node scripts/rbac-onboarding.mjs domains",
+        "result": "exit 0：RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata --allow-missing-repos",
+        "result": "exit 0：18 个已检出仓 routes==actions（[zhengxin] routes=21 actions=21 writes=11 files=12），zhiyantai 缺仓跳过保留现有清单；复跑幂等仅 onboarding-sources.json 与 zhengxin.json 两处改动",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "exit 0：RBAC_ONBOARDING_CHECK OK services=22 actions=2272 errors=0 warnings=2；19 个可扫描服务全部 covered=routes（zhengxin 21/21），uncoveredWrites=0、staleActions=0；2 warning 为 facet-host 未配 scan 与 zhiyantai-internal 缺仓",
+        "status": "passed"
+      },
+      {
+        "check": "FD_REPOS_ROOT=/Users/chengsishi/finddata node --test test/rbac-*.test.mjs",
+        "result": "exit 0：tests 247 / pass 247 / fail 0 / skipped 0（含新增 solution-ops 回归用例、zhengxin 21/21 扫描断言与 ecommerce A3 告警过滤修复）",
+        "status": "passed"
+      },
+      {
+        "check": "./node_modules/.bin/biome check <7 changed files> && git diff --check",
+        "result": "Checked 7 files in 310ms. No fixes applied（0 warning）；git diff --check exit 0",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/rbac-zhengxin-acceptance.mjs",
+        "result": "失败：READY upstream http://127.0.0.1:8106 后，Facet 裁决点 3182 在 60s 内未就绪（fetch failed），51 条核心策略落库与 shadow→enforce 13 项真跑未完成",
+        "status": "failed"
+      }
+    ],
+    "open_questions": [
+      "本机 Facet 裁决点（facet/index.js，PORT=3182）为何在 60s 内未监听端口（日志仅打印 direct login disabled 与 tide-read 行），需排查后复跑 zhengxin 真跑验收。",
+      "是否应把「仓内存在未列入 onboarding-sources files 的路由源码文件」检测内置到 rbac-onboarding check，以替代人工白名单盘点。",
+      "zhiyantai-internal 仓在本机未检出：其 252 动作清单的扫描覆盖证据仍待补。"
+    ],
+    "risks": [
+      {
+        "id": "RISK-RBAC-SOURCE-DRIFT",
+        "risk": "onboarding-sources.json 的显式 files 白名单漏列仓库新增路由文件时，sweep 与 check 均不会发现，导致「全量路由覆盖」静默出现缺口（本轮 fd-zhengxin solution_ops.py 即为实例）。",
+        "mitigation": "为本次补入的 solution_ops.py 与角色授权新增回归测试锁定；后续把未列白名单路由文件发现前移到 check 或 sweep 提示。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-RBAC-ZHENGXIN-LIVE",
+        "risk": "zhengxin 51 条核心策略模板与 shadow→enforce 真跑验收本轮未完成（Facet 3182 未就绪），清单与模板口径仅由静态/契约测试证明。",
+        "mitigation": "保留失败记录不伪造通过；排查本机 Facet 起服后在具备真实 fd-zhengxin 与 PG 的环境复跑 scripts/rbac-zhengxin-acceptance.mjs 取得 13/13 实测。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-RBAC-ZHIYANTAI-SCAN",
+        "risk": "zhiyantai 清单 252 动作缺少本机扫描证据（未检出 zhiyantai-internal，仅旧 law-bench-internal 仓且路由已漂移），如果上游有新增写路由不会被 check 捕获。",
+        "mitigation": "检出 zhiyantai-internal 后运行 check/sweep --service zhiyantai 并补齐清单；在此之前 check 持续输出缺仓 warning 提示。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    { "id": "domains-registry", "path": "../../../../../rbac/domains.json" },
+    { "id": "onboarding-sources", "path": "../../../../../rbac/onboarding-sources.json" },
+    { "id": "zhengxin-manifest", "path": "../../../../../rbac/services/zhengxin.json" },
+    { "id": "route-scan", "path": "../../../../../lib/rbac-route-scan.js" },
+    { "id": "service-manifest-lib", "path": "../../../../../lib/rbac-service-manifest.js" },
+    { "id": "onboarding-script", "path": "../../../../../scripts/rbac-onboarding.mjs" },
+    { "id": "domain-sweep-script", "path": "../../../../../scripts/rbac-domain-sweep.mjs" },
+    { "id": "zhengxin-acceptance-script", "path": "../../../../../scripts/rbac-zhengxin-acceptance.mjs" },
+    { "id": "ecommerce-acceptance-script", "path": "../../../../../scripts/rbac-ecommerce-acceptance.mjs" },
+    { "id": "zhengxin-enforce-test", "path": "../../../../../test/rbac-zhengxin-enforce.test.mjs" },
+    { "id": "onboarding-test", "path": "../../../../../test/rbac-onboarding.test.mjs" },
+    { "id": "ecommerce-enforce-test", "path": "../../../../../test/rbac-ecommerce-enforce.test.mjs" },
+    { "id": "onboarding-workflow-test", "path": "../../../../../test/rbac-onboarding-workflow.test.mjs" },
+    { "id": "onboarding-doc", "path": "../../../../../docs/rbac-service-onboarding.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" },
+    { "id": "change-summary", "path": "../pkt-016-change-summary/instance.json" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-016 补全架构规格：锁定全领域 RBAC 接入机制五条不变量（领域登记 30/30、扫描源白名单与 sweep 幂等、FastAPI APIRouter 前缀/Express 正则参数扫描、zhengxin 21 动作与 51 条核心策略模板、check 环境性告警白名单），记录组件/边界/三条决策与本次 domains/sweep/check/247 测试验证及真跑阻塞风险，status 置 review"
+    }
+  ]
+}

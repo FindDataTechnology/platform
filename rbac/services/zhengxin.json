@@ -36,7 +36,8 @@
       "server/fd_zhengxin_api/main.py",
       "server/fd_zhengxin_api/perspectives.py",
       "server/fd_zhengxin_api/pulse.py",
-      "server/fd_zhengxin_api/situation_api.py"
+      "server/fd_zhengxin_api/situation_api.py",
+      "server/fd_zhengxin_api/solution_ops.py"
     ],
     "framework": "fastapi",
     "exclude": [
@@ -190,6 +191,13 @@
       "kind": "delete",
       "method": "DELETE",
       "path": "/api/v1/situation/{sid}"
+    },
+    {
+      "name": "get-api-solution-gov-politics-ops",
+      "title": "GET /api/solution/gov-politics/ops",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/solution/gov-politics/ops"
     }
   ],
   "roles": [
@@ -205,7 +213,8 @@
         "get-api-v1-map-history-version",
         "get-api-v1-me",
         "get-api-v1-pulse-spectrum-issue",
-        "get-api-v1-situation-export"
+        "get-api-v1-situation-export",
+        "get-api-solution-gov-politics-ops"
       ]
     },
     {
@@ -230,7 +239,8 @@
         "get-api-v1-me",
         "post-api-v1-loops-perspectives",
         "get-api-v1-pulse-spectrum-issue",
-        "get-api-v1-situation-export"
+        "get-api-v1-situation-export",
+        "get-api-solution-gov-politics-ops"
       ]
     },
     {
@@ -260,7 +270,8 @@
         "post-api-v1-loops-perspectives",
         "get-api-v1-pulse-spectrum-issue",
         "get-api-v1-situation-export",
-        "delete-api-v1-situation-sid"
+        "delete-api-v1-situation-sid",
+        "get-api-solution-gov-politics-ops"
       ]
     },
     {
@@ -276,7 +287,8 @@
         "get-api-v1-map-history-version",
         "get-api-v1-me",
         "get-api-v1-pulse-spectrum-issue",
-        "get-api-v1-situation-export"
+        "get-api-v1-situation-export",
+        "get-api-solution-gov-politics-ops"
       ]
     },
     {
@@ -293,7 +305,8 @@
         "get-api-v1-map-history-version",
         "get-api-v1-me",
         "get-api-v1-pulse-spectrum-issue",
-        "get-api-v1-situation-export"
+        "get-api-v1-situation-export",
+        "get-api-solution-gov-politics-ops"
       ]
     }
   ]

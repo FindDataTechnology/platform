@@ -1,0 +1,125 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-all-domains 收口同步：把 fd-zhengxin 新增的 solution-ops/v1 运维只读路由（GET /api/solution/gov-politics/ops）补入 onboarding 扫描源并 sweep 进 zhengxin 清单（20→21 动作，保留既有动作语义与 enforce 配置），同步 zhengxin 角色策略口径（viewer 10 / operator 20 / admin 21 共 51 条核心模板；业务角色 researcher 18 / card_editor 11 / card_reviewer 12）、验收脚本、契约测试与文档；同时把 ecommerce 验收测试/脚本的已知环境告警过滤对齐 onboarding-workflow（缺兄弟仓扫描、facet-host 内部系统未配 scan），修复基线既有红测。domains 30/30 errors=0，全量 check services=22 actions=2272 errors=0（19 个可扫描服务全部 covered=routes，zhengxin 21/21），全量 rbac 测试 247/247 通过。",
+    "changes": [
+      {
+        "area": "rbac/onboarding-sources.json",
+        "description": "zhengxin 扫描源 files 补入 server/fd_zhengxin_api/solution_ops.py：fd-zhengxin 在 commit 3cda91b 新增匿名只读 solution-ops/v1 运维读面，此前未列入扫描白名单导致 check 漏扫该真实路由；补入后 sweep 扫描文件 11→12、路由 20→21。"
+      },
+      {
+        "area": "rbac/services/zhengxin.json",
+        "description": "通过 node scripts/rbac-domain-sweep.mjs --service zhengxin --repos-root /Users/chengsishi/finddata 合并新增读动作 get-api-solution-gov-politics-ops（GET /api/solution/gov-politics/ops，kind=read），动作 20→21；既有 20 个动作的 name/title/kind 与 mode=enforce/rollout/identity/guard/upstream 原样保留，scan.files 同步补 solution_ops.py；按 sweep 既定规则新读动作追加到 viewer/operator/researcher/card_editor/card_reviewer（admin 保持 *）。"
+      },
+      {
+        "area": "scripts/rbac-zhengxin-acceptance.mjs",
+        "description": "同步 zhengxin 核心角色策略口径：ZHENGXIN_CORE_POLICY_COUNT 48→51，ZHENGXIN_CORE_POLICY_BY_ROLE viewer 9→10 / operator 19→20 / admin 20→21，同步检查项文案、错误分支阈值与注释，保证真跑验收脚本与 21 动作清单一致。"
+      },
+      {
+        "area": "test/rbac-zhengxin-enforce.test.mjs",
+        "description": "契约测试锁定 21 动作、核心策略模板 51 条（viewer 10 / operator 20 / admin 21）、业务角色 researcher 18 / card_editor 11 / card_reviewer 12、scan 21/21；新增断言 solution-ops 读动作存在且授予 viewer/operator。"
+      },
+      {
+        "area": "test/rbac-onboarding.test.mjs",
+        "description": "新增回归用例：锁定 onboarding-sources 与 zhengxin 清单 scan.files 同步包含 solution_ops.py、清单含 get-api-solution-gov-politics-ops 且核心/业务角色均获该只读动作，防止新增路由文件再次漏扫。"
+      },
+      {
+        "area": "test/rbac-ecommerce-enforce.test.mjs / scripts/rbac-ecommerce-acceptance.mjs",
+        "description": "已知环境性告警过滤对齐 test/rbac-onboarding-workflow.test.mjs：除「扫描仓库不存在」外同时允许「内部系统未配 scan」（facet-host 由 scripts/rbac-host-wire-gen.mjs --check 守护），修复基线既有的 ecommerce A3 红测，不放宽 uncovered/stale 等其他告警。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "更新当前清单总量（22 份 / 2272 动作）与 zhengxin 行（21 动作、21/21 扫描、51 条核心角色策略 viewer 10 / operator 20 / admin 21；业务角色 researcher 18 / card_editor 11 / card_reviewer 12），注明 2026-12-29 sweep 合入 solution-ops 只读面。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-onboarding.mjs domains",
+        "result": "RBAC_DOMAINS OK domains=30/30 services=22 byStatus={\"http-api\":18,\"mcp-surface\":4,\"platform-host\":6,\"no-api\":2} errors=0（exit 0；17 产品域 + 13 能力域=30，验收文本 29/29 为 law-workbench 域加入前口径）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-domain-sweep.mjs --repos-root /Users/chengsishi/finddata --allow-missing-repos",
+        "result": "exit 0；18 个已检出仓全部 routes==actions（zhengxin routes=21 actions=21 writes=11 files=12；lex 68 / shilun 16 / zhesi 20 / juchuang 77 / wanxing 86 / paper-trading 43 / knowledge 52 / erp 154 / agriculture 18 / restaurant 24 / hotel 5 / ecommerce 74 / shop-directory 4 / open-data-control 9 / edu-lti 3 / file-service 10 / wire 285），zhiyantai 因本机无 zhiyantai-internal 仓告警跳过并保留现有清单；合并后复跑幂等（git status rbac/ 仅 onboarding-sources.json 与 services/zhengxin.json 两处改动）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=22 actions=2272 errors=0 warnings=2（exit 0）；19 个可扫描服务全部 covered=routes（zhengxin 21/21、knowledge 52/52、erp 154/154、wire 285/285 等），uncoveredWrites=0、staleActions=0；2 条 warning 为 facet-host 内部系统未配 scan、本机未检出 zhiyantai-internal 扫描仓（验收文本 20 清单/1016 动作/warnings=0 为 2026-12-25 基线口径）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node --test test/rbac-onboarding.test.mjs test/rbac-service-manifest.test.mjs test/rbac-zhengxin-enforce.test.mjs test/rbac-ecommerce-enforce.test.mjs test/rbac-onboarding-workflow.test.mjs",
+        "result": "tests 33 / pass 33 / fail 0 / skipped 0，exit 0（含 zhengxin A3 真扫描断言 21/21、ecommerce A3 环境告警过滤修复、新增 solution-ops 漏扫回归用例）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node --test test/rbac-*.test.mjs",
+        "result": "tests 247 / pass 247 / fail 0 / cancelled 0 / skipped 0，exit 0（基线既有 ecommerce A3 红测已随本次告警过滤对齐转绿）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check rbac/onboarding-sources.json rbac/services/zhengxin.json scripts/rbac-zhengxin-acceptance.mjs scripts/rbac-ecommerce-acceptance.mjs test/rbac-zhengxin-enforce.test.mjs test/rbac-ecommerce-enforce.test.mjs test/rbac-onboarding.test.mjs && git diff --check",
+        "result": "Checked 7 files in 310ms. No fixes applied（0 warning）；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-zhengxin-acceptance.mjs",
+        "result": "READY upstream http://127.0.0.1:8106 后失败：ZHENGXIN_ENFORCE_ACCEPTANCE_ERROR Facet 裁决点 未就绪（http://127.0.0.1:3182/api/rbac/policies）：fetch failed；本机 Facet 起服 60s 未就绪，真跑验收（51 条核心策略落库 + shadow→enforce 13 项）本轮未完成，不记为通过",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "zhengxin 51 条核心策略模板与 shadow→enforce 真跑验收本轮未完成：scripts/rbac-zhengxin-acceptance.mjs 因本机 Facet 裁决点 3182 在 60s 内未就绪（fetch failed）中止；当前仅由 plan/check 与契约测试覆盖模板口径和 21/21 路由扫描，未经真实代理链路复验。",
+      "zhiyantai 清单 252 动作仍无扫描证据：本机 /Users/chengsishi/finddata 未检出 zhiyantai-internal 仓（仅 law-bench-internal 旧仓及其 worktree，路由已漂移），check/sweep 只给「扫描仓库不存在」warning 并保留现有清单。",
+      "facet-host 为 internal 且未配 scan（997 动作由 scripts/rbac-host-wire-gen.mjs 守护），check 保留「内部系统未配 scan」warning；ecommerce 测试/验收脚本现与 onboarding-workflow 一致将其归为已知环境告警。",
+      "验收文本 29/29 领域、20 份清单、1016 动作、warnings=0 是 2026-12-25 基线；当前主线实测 30/30、22 份、2272 动作、warnings=2（均为环境性告警）。",
+      "新增 GET /api/solution/gov-politics/ops 为匿名只读运维读面；sweep 默认把新读动作授予 viewer/operator 与业务角色 researcher/card_editor/card_reviewer（admin 保持 *）。若该运维读面只应对特定角色可见，需调整角色模板约定而非手改清单（否则破坏 sweep 幂等）。",
+      "onboarding-sources 采用显式 files 白名单：仓库新增路由文件若未同步加白名单会静默漏扫（本次 fd-zhengxin solution_ops.py 即为此前遗漏），已加回归测试但自动发现机制尚未前移到 check。"
+    ],
+    "followUps": [
+      "排查本机 Facet 裁决点 3182 起服 60s 未就绪原因（日志仅打印 direct login disabled / tide-read backend=pg），修复环境后复跑 node scripts/rbac-zhengxin-acceptance.mjs 取得 ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed。",
+      "检出 zhiyantai-internal 仓后跑 node scripts/rbac-onboarding.mjs check --service zhiyantai --repos-root <root> 与 node scripts/rbac-domain-sweep.mjs --service zhiyantai --repos-root <root> 补齐 252 路由扫描证据。",
+      "评估把「仓内存在未列入 onboarding-sources files 的路由源码文件」检查前移到 rbac-onboarding check（例如输出 warning/建议文件清单），避免新增路由文件漏扫只能靠人工盘点发现。",
+      "确认 solution-ops 匿名运维读面在各角色模板中的授权范围是否符合预期；如需收窄，按 sweep 角色派生规则统一调整并同步 zhengxin 验收常量与契约测试。"
+    ]
+  },
+  "refs": [
+    { "id": "onboarding-sources", "path": "../../../../../rbac/onboarding-sources.json" },
+    { "id": "zhengxin-manifest", "path": "../../../../../rbac/services/zhengxin.json" },
+    { "id": "zhengxin-acceptance-script", "path": "../../../../../scripts/rbac-zhengxin-acceptance.mjs" },
+    { "id": "zhengxin-enforce-test", "path": "../../../../../test/rbac-zhengxin-enforce.test.mjs" },
+    { "id": "onboarding-test", "path": "../../../../../test/rbac-onboarding.test.mjs" },
+    { "id": "ecommerce-enforce-test", "path": "../../../../../test/rbac-ecommerce-enforce.test.mjs" },
+    { "id": "ecommerce-acceptance-script", "path": "../../../../../scripts/rbac-ecommerce-acceptance.mjs" },
+    { "id": "onboarding-doc", "path": "../../../../../docs/rbac-service-onboarding.md" },
+    { "id": "onboarding-script", "path": "../../../../../scripts/rbac-onboarding.mjs" },
+    { "id": "domain-sweep-script", "path": "../../../../../scripts/rbac-domain-sweep.mjs" },
+    { "id": "route-scan", "path": "../../../../../lib/rbac-route-scan.js" },
+    { "id": "domains-registry", "path": "../../../../../rbac/domains.json" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/agent-rbac.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-016 收口：补齐 fd-zhengxin solution_ops.py 扫描源并 sweep 合入 GET /api/solution/gov-politics/ops（zhengxin 20→21 动作，核心策略模板 51 条），同步验收脚本/契约测试/回归用例/文档，修复 ecommerce A3 已知环境告警过滤红测；记录 domains/check/全量 247 测试通过与 zhengxin 真跑验收因 Facet 未就绪失败，status 置 review"
+    }
+  ]
+}
