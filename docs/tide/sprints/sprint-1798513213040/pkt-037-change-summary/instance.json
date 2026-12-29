@@ -1,0 +1,160 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-037-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-trusted-identity-replay 在当前集成分支核对并补齐验收闭环：可信身份凭证（lib/rbac-identity.js + Facet HTTP/MCP adapter/平台 MCP 注入）与规则层离线重放（scripts/rbac-replay.mjs 冻结 31 条语料）的核心实现已在基线提交 51527d625e/c0eaf61b45 落地，本包把平台 MCP 注入的主体推导抽成与 Facet HTTP/MCP adapter 共用的 resolvePlatformMcpPrincipal 并补上「有效凭证优先、无效/过期/受众不符/缺密钥不降级」回归，另补齐 A1 的 HTTP 401 reasonCode 矩阵（过期/篡改/受众不符/缺密钥）、A2 的 CLI sign|verify|show 回归、A3 的 31 条精确计数 + ~/.facet/rbac 默认留档 + 规则退化负向对照，并把 `node scripts/rbac-replay.mjs run` 接入 CI gates 让每次构建都能证明规则语义未漂移。",
+    "changes": [
+      {
+        "area": "lib/rbac-mcp-adapter.js",
+        "description": "新增导出 resolvePlatformMcpPrincipal(headers, { humanId })，把平台 MCP 注入（satellite RBAC adapter 的 resolvePrincipal）与 Facet HTTP / MCP adapter 统一到 rbac-identity 的同一套验签：带凭证时合法主体优先（不回落 fleet 头或人类账号），非法/过期/受众不符/缺密钥一律返回 null fail-closed 不降级；未带凭证时默认档保留 fleet 头 → 人类账号的旧客户端兼容，RBAC_IDENTITY_REQUIRE=1 时一律 null 一键收口。"
+      },
+      {
+        "area": "server.js",
+        "description": "平台 MCP 注入（ensureSatelliteHost 的 mcpRbac）的 resolvePrincipal 从内联 verifyIdentityHeaders + principalFromFleetHeaders 闭包改为调用 resolvePlatformMcpPrincipal(headers, { humanId })，去掉 server.js 里重复的一份主体推导与多余动态 import；行为与原闭包等价（有效凭证优先、无效凭证不回退人类账号、默认档兼容旧 fleet 头），但校验逻辑只留一份可测入口。"
+      },
+      {
+        "area": "test/rbac-identity.test.mjs",
+        "description": "补充验收回归：①CLI `scripts/rbac-identity.mjs sign|verify|show` 真实子进程签发 service 短票、验证通过、受众不符 BAD_AUDIENCE、篡改 BAD_SIGNATURE、show 不泄露密钥；②middleware 对过期/篡改/受众不符/缺密钥凭证统一 401 RBAC_IDENTITY_INVALID 且 reasonCode 分别为 EXPIRED/BAD_SIGNATURE/BAD_AUDIENCE/SECRET_INVALID，同时携带 x-facet-agent-id 也不进入裁决、不回退裸身份头；③默认开关兼容旧客户端裸身份头且合法签名凭证优先于裸头；④平台 MCP 注入 resolvePlatformMcpPrincipal：x-rbac-identity/Bearer 有效凭证优先，无效/过期/受众不符/缺密钥不降级到 fleet 头或 humanId，默认档 fleet 头与人类账号兜底，严格模式收口。"
+      },
+      {
+        "area": "test/rbac-replay.test.mjs",
+        "description": "把 A3 锁死：冻结语料恰好 31 条且 id 唯一；CLI build→run→status 断言输出 `RBAC_REPLAY_OK 31/31 passed (100%)`、replay-latest.json 与 append-only replay-history.jsonl 含 31/31 留档、第二次 run 追加历史；以 HOME=临时目录验证默认留档路径 `~/.facet/rbac/`；新增负向对照——篡改 explicit-allow 的冻结期望模拟规则层退化后 run 输出 `RBAC_REPLAY_FAIL 30/31` 且 exit 1、stderr 点名 FAIL explicit-allow、status exit 1，证明规则层任何退化都会让重放失败。"
+      },
+      {
+        "area": ".github/workflows/ci.yml",
+        "description": "gates job 在 RBAC service manifest coverage 之后新增 `RBAC rule-layer offline replay` 步骤，每次构建执行 `node scripts/rbac-replay.mjs run`：31 条冻结语料全量命中即 RBAC_REPLAY_OK 31/31，任何期望被打破即 RBAC_REPLAY_FAIL 并 exit 1 变红，使 A3 的 CI 重放不再只依赖 unit 分片（docs/data tier 下也执行）。"
+      },
+      {
+        "area": "docs/rbac-rule-layer.md",
+        "description": "§6 规则层离线重放补充 CI gates 直接执行 `node scripts/rbac-replay.mjs run`、退化即 RBAC_REPLAY_FAIL exit 1 的口径，与新增 CI 步骤保持一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-037-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全本工作包变更摘要对象实例的 summary/changes/verification/risks/followUps 与真实存在的相对路径 refs，把 status 从 draft 置为 review 并追加 changelog；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-identity.test.mjs test/rbac-replay.test.mjs",
+        "result": "tests 14 / pass 14 / fail 0 / cancelled 0 / skipped 0（duration_ms 2713.66，exit 0）。覆盖 A1 验签/过期/篡改/受众不符/缺密钥/middleware 401 reasonCode 矩阵/不回退裸头、A2 MCP adapter 与平台 MCP 注入有效优先与不降级/严格模式收口/CLI sign|verify|show、A3 31 条冻结语料全绿与 build|run|status 留档/默认 ~/.facet/rbac/ 路径/规则退化负向对照 exit 1。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-identity.test.mjs test/rbac-replay.test.mjs test/rbac-authorize-identity.test.mjs test/rbac-entry-identity-routes.test.mjs test/rbac-single-decision-point.test.mjs scripts/test-mcp-satellite-host-rbac.mjs",
+        "result": "tests 34 / pass 34 / fail 0 / cancelled 0 / skipped 0（duration_ms 7709.63，exit 0）。包含入口签发路由（owner 人类会话/独立入口 bearer 可签、agent 不能自签、超长 TTL 与非法主体 400、未配置密钥 503、严格模式裸头/伪造凭证 401 且人类会话不受影响）、MCP adapter 与统一裁决点、satellite host RBAC 合跑。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-entry-identity-check.test.mjs",
+        "result": "tests 1 / pass 1 / fail 0（duration_ms 37480.5，exit 0）。真实 Facet 子进程 + PostgreSQL 5432 上 `ENTRY_IDENTITY_CHECK ok=13 fail=0 total=13`：严格模式拒绝裸 x-facet-agent-id 401 RBAC_IDENTITY_REQUIRED、伪造凭证 401 RBAC_IDENTITY_INVALID、合法短票命中 allow 策略/未授权 default-deny 403 RBAC_DENIED、签票与裁决落 rbac_decisions 审计。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-replay.mjs build && node scripts/rbac-replay.mjs run && node scripts/rbac-replay.mjs status",
+        "result": "RBAC replay corpus: 31 cases -> /Users/chengsishi/.facet/rbac/replay-corpus.json；RBAC_REPLAY_OK 31/31 passed (100%) in 12ms；status 输出 total=31 passed=31 failed=0 pass_rate=100 failedIds=[]（exit 0）；~/.facet/rbac/ 下 replay-corpus.json、replay-latest.json、replay-history.jsonl 均存在，history 已追加 31/31 记录。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-workflow-definitions.mjs",
+        "result": "workflow definitions: 32 passed, 0 failed（ci.yml 新增 RBAC rule-layer offline replay 步骤后仍为合法可加载 YAML，--check-split 8 与 matrix 一致）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-syntax.mjs",
+        "result": "✓ 1326 个运行时文件语法合法（exit 0，server.js 改动可解析）。",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/rbac-mcp-adapter.js server.js test/rbac-identity.test.mjs test/rbac-replay.test.mjs",
+        "result": "Checked 4 files in 199ms. No fixes applied.（exit 0，无 lint/格式告警）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-no-workspace-absolute.mjs",
+        "result": "check-no-workspace-absolute: OK — 0 new finding(s) (baseline 306), 52 documented exemption(s)。",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误或冲突标记；改动限于 .github/workflows/ci.yml、docs/rbac-rule-layer.md、lib/rbac-mcp-adapter.js、server.js、test/rbac-identity.test.mjs、test/rbac-replay.test.mjs 与变更摘要对象。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本工作树初始没有 node_modules，为运行依赖 express/@modelcontextprotocol/sdk 的测试临时把 node_modules 链接到兄弟工作树 ../pkt-018/node_modules（node_modules 在 .gitignore，不随提交交付；链接若被兄弟工作树清理会失效，CI 由 npm ci 正常安装）。",
+      "真实进程验收 test/rbac-entry-identity-check.test.mjs 依赖本机 PostgreSQL 5432（fd@127.0.0.1/tide）与本地临时 facet 进程；本机 13/13 通过，无 PG 的环境需按 CI 的 postgres service 注入 FACET_PG_URI/ZHIYU_TEST_PG_URL 才能复跑。",
+      "平台 MCP 注入内联闭包抽成 resolvePlatformMcpPrincipal 后行为保持等价（默认档 fleet 头→人类账号，严格模式一律只认凭证且无凭证时含人类兜底也返回 null），但只做了单元回归与 Facet 真实进程测试，未在生产集群滚动发布后实测。",
+      "冻结语料固定为 31 条（测试断言 cases.length===31）；后续规则层扩展语料时要同步更新 test/rbac-replay.test.mjs 的计数断言与 docs/rbac-rule-layer.md 基线描述，否则会以明确的计数失败提醒更新。",
+      "按工作约束未修改 product-blueprints/agent-rbac.yaml：故事状态仍为 ready，完成态由 Tide 集成验证后结算；蓝图 history v7 的「生产发布」「网关/平台入口接签票并切 RBAC_IDENTITY_REQUIRE=1」仍属后续发布事项。"
+    ],
+    "followUps": [
+      "把平台 MCP 注入路径补一条真实进程集成测试（当前平台侧由 resolvePlatformMcpPrincipal 单测覆盖，Facet HTTP/MCP adapter 由 rbac-entry-identity-check 真进程覆盖），进一步锁住 server.js 装配。",
+      "生产发布后在线上验证入口签票与 RBAC_IDENTITY_REQUIRE=1 严格模式切换，并留存 in-pod/线上实证（蓝图 history v7 仍待项）。",
+      "后续规则层迭代按 scripts/rbac-replay.mjs build 更新冻结语料与期望，保持 RBAC_REPLAY_OK 31/31 或同步扩展条数断言。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "rbac-identity-lib",
+      "path": "../../../../../lib/rbac-identity.js"
+    },
+    {
+      "id": "rbac-identity-cli",
+      "path": "../../../../../scripts/rbac-identity.mjs"
+    },
+    {
+      "id": "rbac-replay-cli",
+      "path": "../../../../../scripts/rbac-replay.mjs"
+    },
+    {
+      "id": "rbac-mcp-adapter",
+      "path": "../../../../../lib/rbac-mcp-adapter.js"
+    },
+    {
+      "id": "server-entry",
+      "path": "../../../../../server.js"
+    },
+    {
+      "id": "identity-test",
+      "path": "../../../../../test/rbac-identity.test.mjs"
+    },
+    {
+      "id": "replay-test",
+      "path": "../../../../../test/rbac-replay.test.mjs"
+    },
+    {
+      "id": "ci-workflow",
+      "path": "../../../../../.github/workflows/ci.yml"
+    },
+    {
+      "id": "rule-layer-doc",
+      "path": "../../../../../docs/rbac-rule-layer.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-037 收口：核对 us-rbac-trusted-identity-replay A1–A3 验收（可信身份凭证 + 31 条冻结语料离线重放）；抽出 resolvePlatformMcpPrincipal 共用平台 MCP 注入验签；补齐 middleware 401 reasonCode 矩阵/CLI/平台注入回归、replay 31 条精确计数与规则退化负向对照、CI gates 重放步骤；补全本变更摘要 blocks/refs 并置 status=review"
+    }
+  ]
+}

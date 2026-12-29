@@ -1,5 +1,7 @@
 // 规则层 P2：RBAC 可信身份凭证（短期签名主体）与执行面接入。
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import test from "node:test";
 import {
   signIdentity,
@@ -8,7 +10,7 @@ import {
   tokenFromHeaders,
   RBAC_IDENTITY_LIMITS,
 } from "../lib/rbac-identity.js";
-import { principalFromFleetHeaders } from "../lib/rbac-mcp-adapter.js";
+import { principalFromFleetHeaders, resolvePlatformMcpPrincipal } from "../lib/rbac-mcp-adapter.js";
 import { rbacMiddleware } from "../facet/rbac-routes.js";
 
 const SECRET = "rbac-identity-test-secret-0123456789";
@@ -214,5 +216,154 @@ test("strict identity mode: device-pairing doors reach their own auth instead of
     assert.equal(next, false);
     assert.equal(res.code, 401);
     assert.equal(res.body.reasonCode, "RBAC_IDENTITY_REQUIRED");
+  });
+});
+
+test("identity CLI: sign|verify|show 可签发并验证短期凭证", () => {
+  const script = join(import.meta.dirname, "..", "scripts", "rbac-identity.mjs");
+  const baseEnv = { ...process.env, RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_AUDIENCE: "facet" };
+  const sign = spawnSync(
+    process.execPath,
+    [script, "sign", "--kind", "service", "--id", "ops-runner", "--audience", "facet", "--ttl", "120", "--json"],
+    { encoding: "utf8", env: baseEnv },
+  );
+  assert.equal(sign.status, 0, sign.stderr);
+  const signed = JSON.parse(sign.stdout);
+  assert.match(signed.token, /^rbac1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  assert.deepEqual(signed.principal, { kind: "service", id: "ops-runner" });
+
+  const verify = spawnSync(process.execPath, [script, "verify", signed.token], { encoding: "utf8", env: baseEnv });
+  assert.equal(verify.status, 0, verify.stderr);
+  const verified = JSON.parse(verify.stdout);
+  assert.equal(verified.ok, true);
+  assert.deepEqual(verified.principal, { kind: "service", id: "ops-runner" });
+
+  const wrongAudience = spawnSync(process.execPath, [script, "verify", signed.token], {
+    encoding: "utf8",
+    env: { ...baseEnv, RBAC_IDENTITY_AUDIENCE: "other" },
+  });
+  assert.equal(wrongAudience.status, 1);
+  assert.equal(JSON.parse(wrongAudience.stdout).code, "BAD_AUDIENCE");
+
+  const [p, body, sig] = signed.token.split(".");
+  const tampered = `${p}.${body}.${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+  const bad = spawnSync(process.execPath, [script, "verify", tampered], { encoding: "utf8", env: baseEnv });
+  assert.equal(bad.status, 1);
+  assert.equal(JSON.parse(bad.stdout).code, "BAD_SIGNATURE");
+
+  const show = spawnSync(process.execPath, [script, "show"], {
+    encoding: "utf8",
+    env: { ...baseEnv, RBAC_IDENTITY_REQUIRE: "1" },
+  });
+  assert.equal(show.status, 0);
+  const shown = JSON.parse(show.stdout);
+  assert.equal(shown.configured, true);
+  assert.equal(shown.require, true);
+  assert.equal(shown.expectedAudience, "facet");
+  assert.ok(!show.stdout.includes(SECRET), "show 不能打印密钥");
+});
+
+test("middleware: 过期/篡改/受众不符/缺密钥凭证 401 带 reasonCode 且绝不回退裸身份头", async () => {
+  const now = Date.now();
+  const valid = signIdentity({ kind: "agent", id: "signed-bot" }, { secret: SECRET, ttlSec: 600, now });
+  const [p, body, sig] = valid.split(".");
+  const tampered = `${p}.${body}.${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+  const expired = signIdentity({ kind: "agent", id: "signed-bot" }, { secret: SECRET, ttlSec: 60, now: now - 3_600_000 });
+  const audToken = signIdentity({ kind: "agent", id: "signed-bot" }, { secret: SECRET, ttlSec: 600, now, audience: "facet" });
+  const cases = [
+    { name: "过期", token: expired, env: { RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_AUDIENCE: null }, reason: "EXPIRED" },
+    { name: "篡改", token: tampered, env: { RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_AUDIENCE: null }, reason: "BAD_SIGNATURE" },
+    { name: "受众不符", token: audToken, env: { RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_AUDIENCE: "other" }, reason: "BAD_AUDIENCE" },
+    { name: "缺密钥", token: valid, env: { RBAC_IDENTITY_SECRET: null, RBAC_IDENTITY_AUDIENCE: null }, reason: "SECRET_INVALID" },
+  ];
+  for (const c of cases) {
+    await withEnv({ RBAC_IDENTITY_REQUIRE: null, ...c.env }, async () => {
+      const store = fakeStore({ defaultEffect: "allow" });
+      const mw = rbacMiddleware({ resolveUser, store, channel: "facet-api" });
+      const res = fakeRes();
+      let next = false;
+      await mw(
+        fakeReq({
+          headers: { "x-rbac-identity": c.token, authorization: `Bearer ${c.token}`, "x-facet-agent-id": "signed-bot" },
+        }),
+        res,
+        () => {
+          next = true;
+        },
+      );
+      assert.equal(next, false, `${c.name} 凭证不得放行`);
+      assert.equal(res.code, 401, `${c.name} 凭证必须 401`);
+      assert.equal(res.body.code, "RBAC_IDENTITY_INVALID", `${c.name} 凭证 code`);
+      assert.equal(res.body.reasonCode, c.reason, `${c.name} 凭证 reasonCode`);
+      assert.equal(store.decisions.length, 0, `${c.name} 凭证不得进入裁决，更不能按裸 x-facet-agent-id 放行`);
+    });
+  }
+});
+
+test("middleware: 默认开关兼容旧客户端裸身份头，合法签名凭证优先于裸身份头", async () => {
+  await withEnv({ RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_REQUIRE: null }, async () => {
+    const store = fakeStore({ defaultEffect: "allow" });
+    const mw = rbacMiddleware({ resolveUser, store, channel: "facet-api" });
+    const legacy = fakeRes();
+    let next = false;
+    await mw(fakeReq({ headers: { "x-facet-agent-id": "legacy-bot", "x-facet-team-id": "team-legacy" } }), legacy, () => {
+      next = true;
+    });
+    assert.equal(next, true);
+    assert.equal(store.decisions[0].principalId, "legacy-bot");
+
+    const token = signIdentity({ kind: "agent", id: "signed-bot", teamId: "team-signed" }, { secret: SECRET, now: Date.now() });
+    const signedRes = fakeRes();
+    let signedNext = false;
+    await mw(
+      fakeReq({ headers: { "x-rbac-identity": token, "x-facet-agent-id": "legacy-bot", "x-facet-team-id": "team-legacy" } }),
+      signedRes,
+      () => {
+        signedNext = true;
+      },
+    );
+    assert.equal(signedNext, true);
+    assert.equal(store.decisions[1].principalId, "signed-bot");
+    assert.equal(store.decisions[1].teamId, "team-signed");
+  });
+});
+
+test("platform MCP injection: 与 Facet HTTP / MCP adapter 共用验签，有效凭证优先、无效凭证不降级", async () => {
+  const humanId = "owner@local";
+  await withEnv({ RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_REQUIRE: null, RBAC_IDENTITY_AUDIENCE: "facet" }, () => {
+    const now = Date.now();
+    const token = signIdentity({ kind: "agent", id: "m_signed", teamId: "f_signed" }, { secret: SECRET, now, audience: "facet" });
+    const fleet = { "x-fleet-fleet-id": "f_other", "x-fleet-member-id": "m_other" };
+    // 有效凭证（x-rbac-identity / Bearer）优先，不回落 fleet 头或人类账号
+    assert.deepEqual(resolvePlatformMcpPrincipal({ "x-rbac-identity": token, ...fleet }, { humanId }), {
+      kind: "agent",
+      id: "m_signed",
+      teamId: "f_signed",
+    });
+    assert.deepEqual(resolvePlatformMcpPrincipal({ authorization: `Bearer ${token}`, ...fleet }, { humanId }), {
+      kind: "agent",
+      id: "m_signed",
+      teamId: "f_signed",
+    });
+    // 无效 / 过期 / 受众不符凭证 → null，不降级为 fleet 头或人类账号
+    assert.equal(resolvePlatformMcpPrincipal({ "x-rbac-identity": "rbac1.bad.sig", ...fleet }, { humanId }), null);
+    const expired = signIdentity({ kind: "agent", id: "m_exp" }, { secret: SECRET, ttlSec: 60, now: now - 3_600_000 });
+    assert.equal(resolvePlatformMcpPrincipal({ "x-rbac-identity": expired }, { humanId }), null);
+    const otherAud = signIdentity({ kind: "agent", id: "m_aud" }, { secret: SECRET, now, audience: "other" });
+    assert.equal(resolvePlatformMcpPrincipal({ "x-rbac-identity": otherAud }, { humanId }), null);
+    // 未带凭证：默认档兼容旧客户端（fleet 头 → 人类账号）
+    assert.deepEqual(resolvePlatformMcpPrincipal(fleet, { humanId }), { kind: "agent", id: "m_other", teamId: "f_other" });
+    assert.deepEqual(resolvePlatformMcpPrincipal({}, { humanId: "Owner@Local " }), { kind: "user", id: "owner@local" });
+  });
+  await withEnv({ RBAC_IDENTITY_SECRET: SECRET, RBAC_IDENTITY_REQUIRE: "1", RBAC_IDENTITY_AUDIENCE: null }, () => {
+    const token = signIdentity({ kind: "agent", id: "m_signed" }, { secret: SECRET, now: Date.now() });
+    assert.deepEqual(resolvePlatformMcpPrincipal({ "x-rbac-identity": token }, { humanId }), { kind: "agent", id: "m_signed" });
+    // 严格模式：裸 fleet 头与无凭证的人类兜底一律收口
+    assert.equal(resolvePlatformMcpPrincipal({ "x-fleet-fleet-id": "f_1", "x-fleet-member-id": "m_1" }, { humanId }), null);
+    assert.equal(resolvePlatformMcpPrincipal({}, { humanId }), null);
+  });
+  await withEnv({ RBAC_IDENTITY_SECRET: null, RBAC_IDENTITY_REQUIRE: null, RBAC_IDENTITY_AUDIENCE: null }, () => {
+    const token = signIdentity({ kind: "agent", id: "m_signed" }, { secret: SECRET, now: Date.now() });
+    assert.equal(resolvePlatformMcpPrincipal({ "x-rbac-identity": token }, { humanId }), null, "缺密钥时必须 fail-closed");
   });
 });

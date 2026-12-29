@@ -1658,23 +1658,18 @@ async function initDshAgent() {
     let mcpRbac = null;
     if (String(process.env.MCP_SATELLITE_RBAC ?? "1") !== "0") {
       try {
-        const [{ createMcpRbacAdapter, principalFromFleetHeaders }, { policiesFromMemberRbac }, { identityConfigFromEnv, verifyIdentityHeaders }] = await Promise.all([
+        const [{ createMcpRbacAdapter, resolvePlatformMcpPrincipal }, { policiesFromMemberRbac }] = await Promise.all([
           import("./lib/rbac-mcp-adapter.js"),
           import("./lib/team-rbac.js"),
-          import("./lib/rbac-identity.js"),
         ]);
         const fleetDbForRbac = getFleetDatabase();
         const humanId = String(process.env.CELL_USER_EMAIL || ctx.runtimeOwnerEmail || "owner@local")
           .trim()
           .toLowerCase();
         mcpRbac = createMcpRbacAdapter({
-          resolvePrincipal: (headers) => {
-            // 带了身份凭证但验签失败/过期：不能回退成人类账号，直接 fail-closed。
-            const verified = verifyIdentityHeaders(headers ?? {}, identityConfigFromEnv());
-            if (!verified.ok) return null;
-            if (verified.principal) return verified.principal;
-            return principalFromFleetHeaders(headers) ?? (humanId ? { kind: "user", id: humanId } : null);
-          },
+          // 凭证校验与 Facet HTTP / MCP adapter 同一套（lib/rbac-identity.js）：
+          // 有效凭证优先不回落人类账号；无效凭证 fail-closed 不降级（见 resolvePlatformMcpPrincipal）。
+          resolvePrincipal: (headers) => resolvePlatformMcpPrincipal(headers, { humanId }),
           resolvePolicies: ({ principal }) => {
             if (principal.kind === "user") {
               return [
