@@ -1,6 +1,9 @@
 # mobile-cloud-dev-evidence Specification
 
-## ADDED Requirements
+## Purpose
+锁定 mobile-cloud-dev 蓝图故事 `us-mcd-agent-device-layer`（agent 交互式设备层——开源 agent-device，Steel 同款形态）三条验收场景的可执行判据：A1 设备主机 doctor 全绿 + open/snapshot/press/screenshot/close 往返 + PNG 证据 + close 后无残留 lease；A2 不存在的设备名报错 DEVICE_NOT_FOUND 并点名设备、不派发到别的设备；A3 云端设备主机（proxy + ssh -L 路径）真调用记录可复现，且不把未实测的 Windows 原生 host 写进宣称面。
+
+## Requirements
 
 ### Requirement: us-mcd-agent-device-layer 的验收以 agent-device 真跑回执为证据源
 
