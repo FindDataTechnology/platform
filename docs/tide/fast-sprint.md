@@ -105,7 +105,7 @@ node facet/cli/facet.js mode use fast-sprint --repo .   # 校验后写 ~/.facet/
 开发模式插件不只是代码内核：对应流程、技能与泵读面同步接线。
 
 - **Tide skill**：`packs/tide-guide/skills/tide-sprint/SKILL.md`（人读面）+ `references/sprint-internals.md`（agent 全表）；`tide-flow` / `tide-dispatch` / `tide-status` / `tide-merge` / `tide-goal` / `tide-onboard` 均写明何时转 `tide-sprint`、以及 fast-sprint 与 backlog 波次 / change admit 的边界；`tide-guide` manifest 升 `1.18.0`（14 skills + capability + i18n）。装完同步：`node scripts/check-tide-skill-sync.mjs --fix`。
-- **流程文档**：`docs/development-lanes.md` §十一「开发模式插件：快捷开发模式」与 `docs/development-flows.md`「开发模式插件（与流程模板的分工）」说明三车道、flow_template 与开发模式插件的分工与边界；`docs/tide/development-philosophy.md` 是开发哲学与模式选择手册的 canonical 入口。
+- **流程文档**：`docs/development-lanes.md` §十一「开发模式插件：快捷开发模式」与 `docs/development-flows.md`「开发模式插件（与流程模板的分工）」说明三车道、flow_template 与开发模式插件的分工与边界；`docs/tide/development-philosophy.md` 是开发哲学与模式选择手册的 canonical 入口，`docs/tide/development-modes-tutorial.md` 是快速上手教程。
 - **CLI 切换与帮助**：`facet mode use <id|none> --repo .` 校验后原子写 active 模式文件（默认 `~/.facet/dispatch/dev-mode`，支持 `TIDE_DISPATCH_DIR` / `--file`），`facet mode list/show` 返回 `active`；`facet help mode` / `facet help sprint` 补全 `--mode`、`--auto-land`、`--land-remote`、`cleanup`、`land` 等参数与示例。
 - **泵与看板读面**：`tide-launch.sh` 启动日志打印 `dev-mode=...`；`tide-sprint-supervisor.mjs` 读取 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `~/.facet/dispatch/dev-mode` > 默认 `fast-sprint`，传 `sprint loop --mode <id>` 并写 `heartbeat.devMode` / `sprint-runner.json`；`/sprint` 看板的「CLI 等价命令」含 `mode list` / `mode use` / `mode validate`，只读 API `guide.cli` 同步给出 `modeUse` / `modeValidate`。
 

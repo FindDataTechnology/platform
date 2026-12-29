@@ -82,6 +82,7 @@ Tide 的设计哲学因此是：**共享一个 Sprint 执行内核，把方法�
 
 ## 七、相关入口
 
+- 快速上手教程：`docs/tide/development-modes-tutorial.md`
 - 操作与 CLI：`docs/tide/fast-sprint.md`、`packs/tide-guide/skills/tide-sprint/SKILL.md`、`references/sprint-internals.md`
 - 三车道与流程模板：`docs/development-lanes.md` §十一、`docs/development-flows.md`
 - 对象模板作者面：`facet object-template --help`、`docs/domain-solution-iteration.md`
