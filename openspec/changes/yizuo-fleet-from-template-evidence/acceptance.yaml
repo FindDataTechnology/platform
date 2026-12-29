@@ -1,0 +1,15 @@
+# yizuo us-yz-fleet-from-template 场景证据声明（story-evidence-binding 格式）。
+# 判据直接跑真实 from-template / start HTTP 路由 + 真实已装包 + 真实 sqlite
+# 团队库 + 真实 cron/任务 cell 物化（test/fleet-from-template-story.test.mjs），
+# 不读静态文案、不伪造回执。
+scenarios:
+  - story: us-yz-fleet-from-template
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-fleet-from-template --scenario A1
+    expect: "pass"
+  - story: us-yz-fleet-from-template
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-yizuo-stories.mjs --story us-yz-fleet-from-template --scenario A2
+    expect: "pass"

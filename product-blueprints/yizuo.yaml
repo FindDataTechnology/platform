@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-29
 vision: 让「人只描述价值、AI 负责执行与验证」成为日常：产品蓝图与用户故事是唯一的意图来源，开发、验收、合并、面板都从它推导，人随时可介入。
 problem: 现在能动但不能成链：团队蓝图（队伍怎么组成）与平台能力图（有什么可拼）都有，唯独「为什么造、给谁、做成什么样」没有工件；OpenSpec 的 WHEN/THEN 只活在单个 change 的 delta 里，churn 一次就归档；验收判据的单元是 task 而不是 story，于是「这个用户故事到底验没验过」没有一处能回答。
@@ -158,6 +158,9 @@ user_stories:
   - R-owner
   domains:
   - yizuo-platform
+  links:
+    changes:
+    - yizuo-fleet-from-template-evidence
   acceptance:
   - id: A1
     given: 某 pack 带 fleet 模板段（server/fleet-template.js 单一解析器校验 members/ref 树/cadence/orchestration）
@@ -351,6 +354,9 @@ user_stories:
     when: 核对当前团队状态
     then: 最新一条审计的前后值与当前状态吻合，无账实不符
 history:
+- version: 16
+  date: '2026-12-29'
+  note: 为 us-yz-fleet-from-template 补 story-evidence 载体 yizuo-fleet-from-template-evidence 并双侧登记 links.changes（新增 test/fleet-from-template-story.test.mjs 真实 from-template/start 路由 + 真实已装包 + 真实 sqlite + 真实 cron 物化 A1/A2 场景探针：模板成员/ref 树/cadence/编排按模板成立并在负责人启动后按模板 cadence 进入值守 on_duty、成环或坏 cron 模板预校验与实例化均拒收且点名具体边/具体 cron 零残留；成环错误文案补 parentRef 指向）；故事 status 保持 ready，verified 由 Tide 证据链判定。
 - version: 15
   date: '2026-12-29'
   note: 为 us-yz-usage-settleable 补 story-evidence 载体 yizuo-usage-settleable-evidence 并双侧登记 links.changes（A1/A2 两条场景探针：按角色+周期汇总返回 usage 合计与可解析明细入口且合计逐字段等于明细之和、周期内无回合返回全零并注明「无记录」不报错不发非零数，经真实 express 路由 + 真实 fleet sqlite + 真实 turn-event 日汇总真跑复核）；故事 status 保持 draft，verified 由 Tide 证据链判定。

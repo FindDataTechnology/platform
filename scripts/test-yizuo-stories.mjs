@@ -74,6 +74,25 @@ const runFleetCadenceScenario = (scenario, label) => {
   return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
 };
 
+// us-yz-fleet-from-template（智能体团队按模板实例化并值守）：A1/A2 由
+// test/fleet-from-template-story.test.mjs 的真实 from-template/start 路由 +
+// 真实已装包 + 真实 sqlite 团队库 + 真实 cron 物化跑出。
+const runFleetFromTemplateScenario = (scenario, label) => {
+  let out = "";
+  try {
+    out = execFileSync(
+      "node",
+      ["--test", `--test-name-pattern=^${scenario}:`, path.join(ROOT, "test/fleet-from-template-story.test.mjs")],
+      { cwd: ROOT, encoding: "utf8", timeout: 180_000, maxBuffer: 32 << 20, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (e) {
+    fail(`${label} 未通过：${`${e?.stdout ?? ""}${e?.stderr ?? ""}`.trim().slice(-400)}`);
+  }
+  const m = /^(?:#|ℹ)\s*pass\s+(\d+)/m.exec(out);
+  if (!m || Number(m[1]) < 1) fail(`${label} 没有执行到用例`);
+  return `${label}（${scenario} 用例通过 ${m[1]} 条）`;
+};
+
 // us-yz-role-assembled-workspace（按角色开 workspace，首配装好套装、专家与
 // 首屏）：A1/A2 由 test/role-workspace.test.mjs 的真实 HTTP 路由 + 真实布局
 // 解析跑出；A2 断言拒绝路径零副作用（不写角色、不装包、不切专家、不推进阶段）。
@@ -273,6 +292,10 @@ const CHECKS = {
     runFleetCadenceScenario("A1", "列表每队显示下次触发时间与最近回合结果（成功/失败/进行中）"),
   "us-yz-fleet-cadence-visible.A2": () =>
     runFleetCadenceScenario("A2", "连续失败标红并给出最近一次失败原因，不显示为正常"),
+  "us-yz-fleet-from-template.A1": () =>
+    runFleetFromTemplateScenario("A1", "模板实例化后团队按成员与编排成立并进入值守（cron 按模板 cadence）"),
+  "us-yz-fleet-from-template.A2": () =>
+    runFleetFromTemplateScenario("A2", "ref 树成环或 cron 不可解析时预校验拒收并指出边/cron，不成立半支团队"),
   "us-yz-role-assembled-workspace.A1": () =>
     runRoleWorkspaceScenario("A1", "按角色开 workspace 首配产出套装、专家与首屏且打开即在工作面"),
   "us-yz-role-assembled-workspace.A2": () =>
