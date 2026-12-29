@@ -1,342 +1,672 @@
 #!/usr/bin/env node
-// Ability domain importer — turns web/public/domains.json ability declarations
-// into validated ability/1 manifests + an honest gap report. Dry-run by
-// default; --apply publishes ready manifests through the Facet HTTP API.
+// ── ability-domain-import ────────────────────────────────────────────────────
+// Migrate the domain ability declarations in `web/public/domains.json` into
+// deterministic `ability/1` manifests + an honest migration report, grouped by
+// source packId for later pack-manifest `abilityRefs` writeback.
 //
-// Honesty rules: never fabricate skill content, never mark MCP servers
-// required, never overwrite immutable published versions. Missing local skill
-// content may be fetched from GET /api/skills-catalog/:name/content when
-// --base-url is provided; otherwise the ability is reported as blocked.
+// openspec: ability-domain-import
+//
+// Usage:
+//   node scripts/ability-domain-import.mjs [--domains <path>] [--catalog <path>]
+//     [--skills-dir <dir>]... [--base-url <url>] [--token <token>]
+//     [--user <email>] [--groups <csv>]
+//     [--version <semver>] [--report <file>] [--out <file>] [--apply]
+//
+// Defaults to dry-run: no HTTP writes, no store changes. `--report` writes the
+// migration report JSON to a file; without it the report is printed on stdout.
+// `--apply` publishes ready manifests via `POST <base-url>/api/abilities`
+// after a `GET <base-url>/api/abilities/:id` existence check (idempotent);
+// blocked abilities are never published.
+//
+// The script never reads local production credentials: tokens/identity only
+// come from explicit CLI flags.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { abilityDigest, validateAbilityManifest } from "../packages/facet-kernel/src/ability.js";
+import { isScriptEntry } from "./lib/entrypoint.mjs";
+import {
+  abilityDigest,
+  isValidSemver,
+  validateAbilityManifest,
+} from "../packages/facet-kernel/src/ability.js";
 
+const SCRIPT_NAME = "ability-domain-import.mjs";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function parseArgs(argv) {
-  const args = {
-    domains: path.join(REPO_ROOT, "web/public/domains.json"),
-    catalog: path.join(REPO_ROOT, "objects/skills-catalog.json"),
+export const DEFAULT_DOMAINS_PATH = path.join(REPO_ROOT, "web", "public", "domains.json");
+export const DEFAULT_CATALOG_PATH = path.join(REPO_ROOT, "objects", "skills-catalog.json");
+export const DEFAULT_VERSION = "1.0.0";
+export const REPORT_SCHEMA = "ability-import-report/1";
+export const APPLY_SCHEMA = "ability-import-apply/1";
+export const SUMMARY_SCHEMA = "ability-import-summary/1";
+
+const SKILL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export const USAGE = `Usage:
+  node scripts/ability-domain-import.mjs [options]
+
+Options:
+  --domains <path>        domains.json path (default: web/public/domains.json)
+  --catalog <path>        skills-catalog.json path (default: objects/skills-catalog.json)
+  --skills-dir <dir>      directory containing <skill>/SKILL.md (repeatable;
+                          also read from FACET_ABILITY_SKILLS_DIRS, colon-separated)
+  --base-url <url>        Facet base URL: fetch skill content from
+                          /api/skills-catalog/:name/content; required with --apply
+  --token <token>         sent as x-facet-token header (only when provided)
+  --user <email>          sent as base64url x-facet-user JSON (default groups: creators)
+  --groups <csv>          groups for x-facet-user (default: creators)
+  --facet-user <value>    raw x-facet-user header value passthrough (wins over --user)
+  --version <semver>      manifest version (default: ${DEFAULT_VERSION})
+  --report <file>         write migration report JSON to file
+  --out <file>            write ready ability/1 manifests array to file
+  --apply                 publish ready manifests via HTTP API (idempotent)
+  --help                  show this help
+`;
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function trimStr(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function readJsonFile(file, label) {
+  let raw;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (err) {
+    fail(`cannot read ${label} '${file}': ${err.message}`);
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    fail(`invalid JSON in ${label} '${file}': ${err.message}`);
+  }
+}
+
+const VALUE_FLAGS = new Set([
+  "--domains",
+  "--catalog",
+  "--skills-dir",
+  "--base-url",
+  "--token",
+  "--user",
+  "--groups",
+  "--facet-user",
+  "--version",
+  "--report",
+  "--out",
+]);
+const BOOL_FLAGS = new Set(["--apply", "--help"]);
+
+export function parseArgs(argv = []) {
+  const opts = {
+    domains: null,
+    catalog: null,
     skillsDirs: [],
     baseUrl: null,
     token: null,
     user: null,
-    version: "1.0.0",
+    groups: ["creators"],
+    facetUser: null,
+    version: DEFAULT_VERSION,
     report: null,
     out: null,
     apply: false,
     help: false,
   };
-  const envDirs = String(process.env.FACET_ABILITY_SKILLS_DIRS || "")
-    .split(":")
-    .map((d) => d.trim())
-    .filter(Boolean);
-  args.skillsDirs.push(...envDirs);
   for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    const next = () => {
-      if (i + 1 >= argv.length) throw new Error(`missing value for ${arg}`);
+    const raw = argv[i];
+    if (typeof raw !== "string" || !raw) continue;
+    let flag = raw;
+    let value = null;
+    const eq = raw.indexOf("=");
+    if (raw.startsWith("--") && eq > 0) {
+      flag = raw.slice(0, eq);
+      value = raw.slice(eq + 1);
+    }
+    if (BOOL_FLAGS.has(flag)) {
+      if (value !== null) fail(`flag ${flag} does not take a value`);
+      if (flag === "--apply") opts.apply = true;
+      if (flag === "--help") opts.help = true;
+      continue;
+    }
+    if (!VALUE_FLAGS.has(flag)) fail(`unknown argument '${raw}'`);
+    if (value === null) {
+      if (i + 1 >= argv.length) fail(`flag ${flag} requires a value`);
+      value = argv[i + 1];
       i += 1;
-      return argv[i];
-    };
-    switch (arg) {
-      case "--domains": args.domains = next(); break;
-      case "--catalog": args.catalog = next(); break;
-      case "--skills-dir": args.skillsDirs.push(next()); break;
-      case "--base-url": args.baseUrl = next().replace(/\/+$/, ""); break;
-      case "--token": args.token = next(); break;
-      case "--user": args.user = next(); break;
-      case "--version": args.version = next(); break;
-      case "--report": args.report = next(); break;
-      case "--out": args.out = next(); break;
-      case "--apply": args.apply = true; break;
-      case "--help":
-      case "-h": args.help = true; break;
+    }
+    switch (flag) {
+      case "--domains":
+        opts.domains = value;
+        break;
+      case "--catalog":
+        opts.catalog = value;
+        break;
+      case "--skills-dir":
+        if (!trimStr(value)) fail("--skills-dir requires a non-empty directory");
+        opts.skillsDirs.push(value);
+        break;
+      case "--base-url":
+        opts.baseUrl = value;
+        break;
+      case "--token":
+        opts.token = value;
+        break;
+      case "--user":
+        opts.user = value;
+        break;
+      case "--groups":
+        opts.groups = String(value)
+          .split(",")
+          .map((g) => g.trim())
+          .filter(Boolean);
+        break;
+      case "--facet-user":
+        opts.facetUser = value;
+        break;
+      case "--version":
+        opts.version = value;
+        break;
+      case "--report":
+        opts.report = value;
+        break;
+      case "--out":
+        opts.out = value;
+        break;
       default:
-        throw new Error(`unknown argument: ${arg}`);
+        fail(`unknown argument '${raw}'`);
     }
   }
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(args.version)) {
-    throw new Error(`--version must be semver (got ${args.version})`);
-  }
-  if (args.apply && !args.baseUrl) throw new Error("--apply requires --base-url (never guesses a target)");
-  return args;
+  return opts;
 }
 
-function readJson(file, label) {
+export function normalizeBaseUrl(raw) {
+  const text = trimStr(raw);
+  if (!text) return null;
+  let url;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (err) {
-    throw new Error(`cannot read ${label} ${file}: ${err?.message || err}`);
+    url = new URL(text);
+  } catch {
+    fail(`invalid --base-url '${raw}'`);
   }
+  if (url.protocol !== "http:" && url.protocol !== "https:") fail(`--base-url must use http(s): '${raw}'`);
+  return text.replace(/\/+$/, "");
 }
 
-function apiHeaders(args) {
+export function buildRequestHeaders({ token = null, user = null, groups = ["creators"], facetUser = null } = {}) {
   const headers = { accept: "application/json" };
-  if (args.token) headers["x-facet-token"] = args.token;
-  if (args.user) headers["x-facet-user"] = args.user;
+  if (trimStr(token)) headers["x-facet-token"] = String(token);
+  if (trimStr(facetUser)) {
+    headers["x-facet-user"] = String(facetUser);
+  } else if (trimStr(user)) {
+    const doc = { email: String(user).trim(), groups: (Array.isArray(groups) ? groups : []).map((g) => String(g)) };
+    headers["x-facet-user"] = Buffer.from(JSON.stringify(doc), "utf8").toString("base64url");
+  }
   return headers;
 }
 
-async function readRemoteSkillContent(args, name) {
-  if (!args.baseUrl) return null;
+/** Merge catalog mcpServers + mcpToolsByServer across the used skills (dedup,
+ * first-seen order, never marks required). */
+export function aggregateMcpServers(skillNames = [], catalogByName = new Map()) {
+  const servers = new Map();
+  const ensure = (name) => {
+    if (!servers.has(name)) servers.set(name, new Set());
+    return servers.get(name);
+  };
+  for (const skillName of skillNames) {
+    const entry = catalogByName.get(skillName);
+    if (!entry || typeof entry !== "object") continue;
+    const declared = Array.isArray(entry.mcpServers) ? entry.mcpServers : [];
+    const toolsByServer = entry.mcpToolsByServer && typeof entry.mcpToolsByServer === "object" ? entry.mcpToolsByServer : {};
+    for (const raw of declared) {
+      const name = trimStr(raw);
+      if (!name) continue;
+      const tools = ensure(name);
+      const list = Array.isArray(toolsByServer[name]) ? toolsByServer[name] : [];
+      for (const tool of list) {
+        const t = trimStr(tool);
+        if (t) tools.add(t);
+      }
+    }
+    for (const [rawName, list] of Object.entries(toolsByServer)) {
+      const name = trimStr(rawName);
+      if (!name) continue;
+      const tools = ensure(name);
+      for (const tool of Array.isArray(list) ? list : []) {
+        const t = trimStr(tool);
+        if (t) tools.add(t);
+      }
+    }
+  }
+  return [...servers.entries()].map(([registryName, tools]) => ({
+    registryName,
+    allowTools: [...tools],
+  }));
+}
+
+/** Build one deterministic ability/1 manifest from a domains.json declaration. */
+export function buildAbilityManifest({ domain, ability, version, skillContents = [], mcpServers = [] }) {
+  const label = trimStr(ability?.label) || trimStr(ability?.label_en);
+  const description = trimStr(ability?.description) || trimStr(ability?.description_en);
+  const packId = trimStr(ability?.packId);
+  const manifest = {
+    schema: "ability/1",
+    id: ability.id,
+    name: label,
+    description,
+    owner: `finddata/${domain.id}`,
+    domain: domain.id,
+    version,
+    contract: {
+      input: "用户自然语言请求；domains.json 未声明更细的输入结构，由纳入的 skills 指引处理。",
+      output: description,
+      boundary: `迁移自 web/public/domains.json（domain=${domain.id}${packId ? `, packId=${packId}` : ""}）；仅嵌入已存在于来源的 SKILL.md 原文，不生成占位技能，不声明未登记权限。`,
+      verifiers: [],
+    },
+    skills: skillContents.map(({ name, content }) => ({ name, content })),
+    mcpServers,
+    permissions: [],
+  };
+  return manifest;
+}
+
+export function indexCatalog(catalog, catalogPath = "skills-catalog") {
+  if (!catalog || typeof catalog !== "object" || !Array.isArray(catalog.skills)) {
+    fail(`catalog '${catalogPath}' must contain a skills array`);
+  }
+  const byName = new Map();
+  for (const entry of catalog.skills) {
+    if (!entry || typeof entry !== "object") continue;
+    const name = trimStr(entry.name) || trimStr(entry.id);
+    if (name && !byName.has(name)) byName.set(name, entry);
+  }
+  return byName;
+}
+
+/** Resolve skill content from local skills dirs first, then remote catalog API. */
+export function createSkillResolver({ skillsDirs = [], baseUrl = null, headers = {}, fetchImpl = fetch } = {}) {
+  const cache = new Map();
+  const lookup = async (skillName) => {
+    const name = trimStr(skillName);
+    if (!name || !SKILL_NAME_RE.test(name) || name.includes("..")) return null;
+    for (const dir of skillsDirs) {
+      const file = path.join(dir, name, "SKILL.md");
+      let exists = false;
+      try {
+        exists = fs.existsSync(file) && fs.statSync(file).isFile();
+      } catch {
+        exists = false;
+      }
+      if (!exists) continue;
+      let content = "";
+      try {
+        content = fs.readFileSync(file, "utf8");
+      } catch {
+        content = "";
+      }
+      if (content.trim()) return { name, content, source: file };
+    }
+    if (baseUrl) {
+      const url = `${baseUrl}/api/skills-catalog/${encodeURIComponent(name)}/content`;
+      let res;
+      try {
+        res = await fetchImpl(url, { headers });
+      } catch (err) {
+        fail(`skill content fetch failed for '${name}': ${err.message}`);
+      }
+      if (res.status === 404) return null;
+      if (!res.ok) fail(`skill content fetch failed for '${name}': HTTP ${res.status} from ${url}`);
+      let body = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      const content = typeof body?.content === "string" ? body.content : "";
+      if (content.trim()) return { name, content, source: url };
+    }
+    return null;
+  };
+  return async function resolveSkillContent(skillName) {
+    const name = trimStr(skillName);
+    if (!cache.has(name)) cache.set(name, lookup(name));
+    return cache.get(name);
+  };
+}
+
+/**
+ * Build the migration report + ready manifests from parsed inputs.
+ * `resolveSkillContent(name)` returns `{ name, content }` or null.
+ */
+export async function buildDomainImport({
+  domainsDoc,
+  catalog,
+  version = DEFAULT_VERSION,
+  resolveSkillContent,
+  domainsLabel = "domains.json",
+  catalogLabel = "skills-catalog.json",
+}) {
+  if (!isValidSemver(version)) fail(`invalid version '${version}' (expected semver x.y.z)`);
+  if (!domainsDoc || typeof domainsDoc !== "object" || !Array.isArray(domainsDoc.domains)) {
+    fail(`domains '${domainsLabel}' must contain a domains array`);
+  }
+  const catalogByName = indexCatalog(catalog, catalogLabel);
+  const seenAbilityIds = new Set();
+  const items = [];
+  const manifests = [];
+  const packBindings = {};
+  const packSeenRefs = new Map();
+
+  for (const domain of domainsDoc.domains) {
+    if (!domain || typeof domain !== "object") continue;
+    const domainId = trimStr(domain.id);
+    const abilities = Array.isArray(domain.abilities) ? domain.abilities : [];
+    if (!abilities.length) continue;
+    if (!domainId) fail(`domain with abilities is missing id in '${domainsLabel}'`);
+    for (const ability of abilities) {
+      if (!ability || typeof ability !== "object") fail(`domain '${domainId}' contains a non-object ability`);
+      const id = trimStr(ability.id);
+      if (!id) fail(`domain '${domainId}' contains an ability without id`);
+      if (seenAbilityIds.has(id)) fail(`duplicate ability id '${id}' across domains`);
+      seenAbilityIds.add(id);
+      const declaredSkills = (Array.isArray(ability.skills) ? ability.skills : []).map((s) => trimStr(s)).filter(Boolean);
+      if (declaredSkills.length === 0) {
+        // Declared ability with no skills cannot be migrated honestly: fail
+        // instead of emitting an empty/placeholder manifest.
+        fail(`ability '${id}' (domain '${domainId}') declares no skills`);
+      }
+      const uniqueSkills = [...new Set(declaredSkills)];
+      const skillContents = [];
+      const missingSkills = [];
+      for (const skillName of uniqueSkills) {
+        const resolved = typeof resolveSkillContent === "function" ? await resolveSkillContent(skillName) : null;
+        const content = typeof resolved?.content === "string" ? resolved.content : "";
+        if (content.trim()) skillContents.push({ name: skillName, content });
+        else missingSkills.push(skillName);
+      }
+      const mcpServers = aggregateMcpServers(uniqueSkills, catalogByName);
+      const status = missingSkills.length === 0 ? "ready" : "blocked";
+      const item = {
+        id,
+        domain: domainId,
+        version,
+        status,
+        missingSkills,
+        skills: skillContents.map((s) => s.name),
+        mcpServers,
+      };
+      if (status === "ready") {
+        const manifest = buildAbilityManifest({ domain, ability, version, skillContents, mcpServers });
+        const verdict = validateAbilityManifest(manifest);
+        if (!verdict.ok) {
+          const details = verdict.errors.map((e) => `${e.entry || "manifest"}: ${e.error}`).join("; ");
+          fail(`ability '${id}' produced an invalid ability/1 manifest: ${details}`);
+        }
+        const digest = abilityDigest(manifest);
+        item.digest = digest;
+        manifests.push({ id, domain: domainId, packId: trimStr(ability.packId) || null, manifest, digest });
+      }
+      items.push(item);
+
+      const packId = trimStr(ability.packId);
+      if (packId) {
+        if (!packBindings[packId]) {
+          packBindings[packId] = {
+            pack: trimStr(ability.pack) || trimStr(ability.packName) || packId,
+            abilityRefs: [],
+          };
+          packSeenRefs.set(packId, new Set());
+        }
+        const seen = packSeenRefs.get(packId);
+        if (!seen.has(id)) {
+          seen.add(id);
+          packBindings[packId].abilityRefs.push({ id, range: "*" });
+        }
+      }
+    }
+  }
+
+  const totals = {
+    declared: items.length,
+    ready: items.filter((i) => i.status === "ready").length,
+    blocked: items.filter((i) => i.status === "blocked").length,
+    missingSkills: items.reduce((sum, i) => sum + i.missingSkills.length, 0),
+  };
+
+  const report = {
+    schema: REPORT_SCHEMA,
+    totals,
+    items,
+    packBindings,
+  };
+  return { report, manifests };
+}
+
+async function fetchJsonSafe(res) {
   try {
-    const response = await fetch(`${args.baseUrl}/api/skills-catalog/${encodeURIComponent(name)}/content`, {
-      headers: apiHeaders(args),
-    });
-    if (!response.ok) return null;
-    const body = await response.json().catch(() => null);
-    const content = typeof body?.content === "string" ? body.content.trim() : "";
-    return content || null;
+    return await res.json();
   } catch {
     return null;
   }
 }
 
-function readLocalSkillContent(skillsDirs, name) {
-  for (const dir of skillsDirs) {
-    const candidates = [
-      path.join(dir, name, "SKILL.md"),
-      path.join(dir, name, "skill.md"),
-      path.join(dir, `${name}.md`),
-    ];
-    for (const file of candidates) {
-      try {
-        if (!fs.statSync(file).isFile()) continue;
-        const content = fs.readFileSync(file, "utf8").trim();
-        if (content) return { content, source: file };
-      } catch {
-        /* try next candidate */
-      }
-    }
+function errorTextFromBody(body, status) {
+  if (body && typeof body === "object") {
+    const err = typeof body.error === "string" && body.error ? body.error : "";
+    const msg = typeof body.message === "string" && body.message ? body.message : "";
+    if (err && msg) return `${err}: ${msg}`;
+    if (err) return err;
+    if (msg) return msg;
   }
-  return null;
+  return `HTTP ${status}`;
 }
 
-function catalogMcpForSkill(catalogBySkill, skillName) {
-  const entry = catalogBySkill.get(skillName);
-  if (!entry) return [];
-  const servers = new Map();
-  for (const raw of Array.isArray(entry.mcpServers) ? entry.mcpServers : []) {
-    const name = typeof raw === "string" ? raw.trim() : String(raw?.registryName ?? raw?.name ?? "").trim();
-    if (!name) continue;
-    if (!servers.has(name)) servers.set(name, new Set());
-  }
-  for (const [server, tools] of Object.entries(entry.mcpToolsByServer && typeof entry.mcpToolsByServer === "object" ? entry.mcpToolsByServer : {})) {
-    const name = String(server || "").trim();
-    if (!name) continue;
-    if (!servers.has(name)) servers.set(name, new Set());
-    if (Array.isArray(tools)) for (const tool of tools) if (typeof tool === "string" && tool.trim()) servers.get(name).add(tool.trim());
-  }
-  return [...servers.entries()].map(([registryName, tools]) => ({ registryName, allowTools: [...tools].sort() }));
-}
-
-function mergeMcp(target, additions) {
-  for (const addition of additions) {
-    const existing = target.get(addition.registryName);
-    if (!existing) {
-      target.set(addition.registryName, new Set(addition.allowTools));
-      continue;
-    }
-    for (const tool of addition.allowTools) existing.add(tool);
-  }
-}
-
-export async function buildImportPlan(args) {
-  const domainsDoc = readJson(args.domains, "domains");
-  const catalogDoc = fs.existsSync(args.catalog) ? readJson(args.catalog, "skills catalog") : { skills: [] };
-  const catalogBySkill = new Map();
-  for (const entry of Array.isArray(catalogDoc.skills) ? catalogDoc.skills : []) {
-    for (const key of [entry?.id, entry?.name]) {
-      if (typeof key === "string" && key.trim() && !catalogBySkill.has(key.trim())) catalogBySkill.set(key.trim(), entry);
-    }
-  }
-  const skillsDirs = args.skillsDirs.map((dir) => path.resolve(dir));
-  const items = [];
-  const readyManifests = [];
-  const packBindingsMap = new Map();
-  let missingSkillsTotal = 0;
-
-  for (const domain of Array.isArray(domainsDoc.domains) ? domainsDoc.domains : []) {
-    for (const ability of Array.isArray(domain.abilities) ? domain.abilities : []) {
-      const id = typeof ability?.id === "string" ? ability.id.trim() : "";
-      if (!id) continue;
-      const declaredSkills = Array.isArray(ability.skills) ? ability.skills.map((s) => String(s || "").trim()).filter(Boolean) : [];
-      const missingSkills = [];
-      const resolvedSkills = [];
-      for (const skillName of declaredSkills) {
-        let found = readLocalSkillContent(skillsDirs, skillName);
-        if (!found) {
-          const remote = await readRemoteSkillContent(args, skillName);
-          if (remote) found = { content: remote, source: "http" };
-        }
-        if (!found) {
-          missingSkills.push(skillName);
-          continue;
-        }
-        resolvedSkills.push({ name: skillName, content: found.content });
-      }
-      missingSkillsTotal += missingSkills.length;
-      const mcpMap = new Map();
-      for (const skill of resolvedSkills) mergeMcp(mcpMap, catalogMcpForSkill(catalogBySkill, skill.name));
-      const mcpServers = [...mcpMap.entries()]
-        .map(([registryName, tools]) => ({ registryName, allowTools: [...tools].sort() }))
-        .sort((a, b) => a.registryName.localeCompare(b.registryName));
-      const label = String(ability.label || ability.name || id);
-      const description = String(ability.description || ability.description_en || label);
-      const status = declaredSkills.length > 0 && missingSkills.length === 0 ? "ready" : "blocked";
-      const manifest = status === "ready"
-        ? {
-            schema: "ability/1",
-            id,
-            name: label,
-            description,
-            owner: `finddata/${domain.id}`,
-            domain: domain.id,
-            version: args.version,
-            contract: {
-              input: `按 domains.json 领域「${domain.label || domain.id}」声明的输入使用（迁移声明，未细化输入契约）`,
-              output: description,
-              boundary: `迁移自 domains.json（${domain.id}/${id}）；未在 domains.json 声明的边界不臆造。`,
-              verifiers: [],
-            },
-            skills: resolvedSkills.map((skill) => ({ name: skill.name, content: skill.content })),
-            mcpServers,
-            permissions: [],
-          }
-        : null;
-      let digest = null;
-      if (manifest) {
-        const verdict = validateAbilityManifest(manifest);
-        if (!verdict.ok) {
-          throw new Error(`generated manifest for ${id} failed validation: ${verdict.errors.map((e) => e.error).join("; ")}`);
-        }
-        digest = abilityDigest(manifest);
-        readyManifests.push(manifest);
-      }
-      items.push({
-        id,
-        domain: domain.id,
-        version: args.version,
-        status,
-        missingSkills,
-        skills: resolvedSkills.map((skill) => skill.name),
-        mcpServers,
-        ...(digest ? { digest } : {}),
-      });
-      const packId = typeof ability.packId === "string" && ability.packId.trim() ? ability.packId.trim() : null;
-      if (packId && status === "ready") {
-        const existing = packBindingsMap.get(packId) ?? { pack: String(ability.pack || packId), abilityRefs: [] };
-        if (!existing.abilityRefs.some((ref) => ref.id === id)) existing.abilityRefs.push({ id, range: "*" });
-        packBindingsMap.set(packId, existing);
-      }
-    }
-  }
-  const packBindings = Object.fromEntries(
-    [...packBindingsMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([packId, entry]) => [
-      packId,
-      { pack: entry.pack, abilityRefs: entry.abilityRefs.slice().sort((a, b) => a.id.localeCompare(b.id)) },
-    ]),
-  );
-  const report = {
-    schema: "ability-import-report/1",
-    version: args.version,
-    totals: {
-      declared: items.length,
-      ready: items.filter((item) => item.status === "ready").length,
-      blocked: items.filter((item) => item.status === "blocked").length,
-      missingSkills: missingSkillsTotal,
-    },
-    items,
-    packBindings,
+/** Publish ready manifests: GET existence check then POST only when absent. */
+export async function applyReadyManifests({
+  baseUrl,
+  headers = {},
+  report,
+  manifests,
+  fetchImpl = fetch,
+}) {
+  const manifestById = new Map(manifests.map((entry) => [entry.id, entry]));
+  const summary = {
+    schema: APPLY_SCHEMA,
+    applied: [],
+    skipped: [],
+    blocked: report.items.filter((item) => item.status === "blocked").map((item) => item.id),
+    failed: [],
   };
-  return { report, readyManifests };
-}
-
-async function applyReadyManifests(args, readyManifests, report) {
-  const summary = { requested: readyManifests.length, published: 0, skippedExisting: 0, blocked: report.totals.blocked, failed: 0, httpPosts: 0, items: [] };
-  for (const manifest of readyManifests) {
-    const id = manifest.id;
-    const version = manifest.version;
-    let exists = false;
-    const getResponse = await fetch(`${args.baseUrl}/api/abilities/${encodeURIComponent(id)}`, { headers: apiHeaders(args) });
-    if (getResponse.status === 200) {
-      const body = await getResponse.json().catch(() => null);
-      const versions = Array.isArray(body?.versions) ? body.versions.map((entry) => entry?.version) : [];
-      exists = version === body?.version || versions.includes(version);
-    } else if (getResponse.status !== 404) {
-      summary.failed += 1;
-      summary.items.push({ id, action: "error", status: getResponse.status, error: `GET failed with ${getResponse.status}` });
+  for (const item of report.items) {
+    if (item.status !== "ready") continue;
+    const entry = manifestById.get(item.id);
+    if (!entry) {
+      summary.failed.push({ id: item.id, version: item.version, step: "prepare", error: "ready item has no manifest" });
       continue;
     }
-    if (exists) {
-      summary.skippedExisting += 1;
-      summary.items.push({ id, version, action: "skipped_existing" });
+    const idSegment = encodeURIComponent(item.id);
+    const checkUrl = `${baseUrl}/api/abilities/${idSegment}`;
+    let checkRes;
+    try {
+      checkRes = await fetchImpl(checkUrl, { method: "GET", headers });
+    } catch (err) {
+      summary.failed.push({ id: item.id, version: item.version, step: "check", error: err.message });
       continue;
     }
-    const postResponse = await fetch(`${args.baseUrl}/api/abilities`, {
-      method: "POST",
-      headers: { ...apiHeaders(args), "content-type": "application/json" },
-      body: JSON.stringify({ manifest }),
-    });
-    summary.httpPosts += 1;
-    const body = await postResponse.json().catch(() => null);
-    if (postResponse.ok) {
-      summary.published += 1;
-      summary.items.push({ id, version, action: body?.unchanged ? "unchanged" : "published", status: postResponse.status });
+    if (checkRes.status !== 404) {
+      if (!checkRes.ok) {
+        const body = await fetchJsonSafe(checkRes);
+        summary.failed.push({ id: item.id, version: item.version, step: "check", status: checkRes.status, error: errorTextFromBody(body, checkRes.status) });
+        continue;
+      }
+      const body = await fetchJsonSafe(checkRes);
+      const ability = body && typeof body === "object" ? body.ability ?? body : null;
+      const versions = Array.isArray(ability?.versions) ? ability.versions : [];
+      const exists =
+        versions.some((v) => (typeof v === "string" ? v : v?.version) === item.version) ||
+        ability?.version === item.version;
+      if (exists) {
+        summary.skipped.push({ id: item.id, version: item.version, reason: "exists" });
+        continue;
+      }
+    }
+    const postUrl = `${baseUrl}/api/abilities`;
+    let postRes;
+    try {
+      postRes = await fetchImpl(postUrl, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ manifest: entry.manifest }),
+      });
+    } catch (err) {
+      summary.failed.push({ id: item.id, version: item.version, step: "publish", error: err.message });
+      continue;
+    }
+    const body = await fetchJsonSafe(postRes);
+    if (!postRes.ok) {
+      summary.failed.push({
+        id: item.id,
+        version: item.version,
+        step: "publish",
+        status: postRes.status,
+        error: errorTextFromBody(body, postRes.status),
+      });
+      continue;
+    }
+    if (body && body.unchanged === true) {
+      summary.skipped.push({ id: item.id, version: item.version, reason: "unchanged" });
     } else {
-      summary.failed += 1;
-      summary.items.push({ id, version, action: "error", status: postResponse.status, error: body?.error || body?.message || `HTTP ${postResponse.status}` });
+      summary.applied.push({
+        id: item.id,
+        version: item.version,
+        digest: typeof body?.digest === "string" && body.digest ? body.digest : entry.digest,
+        status: postRes.status,
+      });
     }
   }
   return summary;
 }
 
-async function main() {
-  let args;
-  try {
-    args = parseArgs(process.argv.slice(2));
-  } catch (err) {
-    console.error(`ability-domain-import: ${err.message}`);
-    process.exit(2);
-  }
-  if (args.help) {
-    console.log(`Usage: node scripts/ability-domain-import.mjs [options]
-  --domains <file>       domains.json (default web/public/domains.json)
-  --catalog <file>       skills-catalog.json (default objects/skills-catalog.json)
-  --skills-dir <dir>     skill root directory (repeatable; env FACET_ABILITY_SKILLS_DIRS colon-separated)
-  --base-url <url>       Facet base URL (also enables /api/skills-catalog/:name/content fallback)
-  --token <token>        sent as x-facet-token
-  --user <email>         sent as x-facet-user
-  --version <semver>     version to publish (default 1.0.0)
-  --report <file>        write ability-import-report/1 JSON here
-  --out <file>           write ready ability/1 manifests array here
-  --apply                POST ready manifests to --base-url (idempotent; skips existing versions)
-`);
-    return;
-  }
-  try {
-    const { report, readyManifests } = await buildImportPlan(args);
-    if (args.out) {
-      fs.mkdirSync(path.dirname(path.resolve(args.out)), { recursive: true });
-      fs.writeFileSync(args.out, `${JSON.stringify(readyManifests, null, 2)}\n`);
-    }
-    if (args.apply) {
-      report.apply = await applyReadyManifests(args, readyManifests, report);
-    }
-    if (args.report) {
-      fs.mkdirSync(path.dirname(path.resolve(args.report)), { recursive: true });
-      fs.writeFileSync(args.report, `${JSON.stringify(report, null, 2)}\n`);
-    }
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-    if (args.apply && report.apply.failed > 0) process.exit(1);
-  } catch (err) {
-    console.error(`ability-domain-import: ${err?.message || err}`);
-    process.exit(1);
-  }
+function resolveOptionPath(value, cwd) {
+  return path.resolve(cwd, value);
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) await main();
+export async function runImport(opts, { cwd = process.cwd(), env = process.env, fetchImpl = fetch } = {}) {
+  const domainsPath = opts.domains ? resolveOptionPath(opts.domains, cwd) : DEFAULT_DOMAINS_PATH;
+  const catalogPath = opts.catalog ? resolveOptionPath(opts.catalog, cwd) : DEFAULT_CATALOG_PATH;
+  const version = opts.version || DEFAULT_VERSION;
+  if (!isValidSemver(version)) fail(`invalid --version '${version}' (expected semver x.y.z)`);
+  const baseUrl = normalizeBaseUrl(opts.baseUrl);
+  if (opts.apply && !baseUrl) fail("--apply requires --base-url");
+
+  const cliDirs = (opts.skillsDirs || []).map((d) => resolveOptionPath(d, cwd));
+  const envDirs = String(env?.FACET_ABILITY_SKILLS_DIRS || "")
+    .split(":")
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .map((d) => resolveOptionPath(d, cwd));
+  const skillsDirs = [...new Set([...cliDirs, ...envDirs])];
+  const missingDirs = skillsDirs.filter((d) => !fs.existsSync(d));
+  const warnings = [];
+  for (const dir of missingDirs) warnings.push(`skills dir does not exist: ${dir}`);
+  if (!skillsDirs.length && !baseUrl) warnings.push("no --skills-dir / FACET_ABILITY_SKILLS_DIRS / --base-url given: every skill will be missing (all abilities blocked)");
+
+  const domainsDoc = readJsonFile(domainsPath, "domains");
+  const catalog = readJsonFile(catalogPath, "catalog");
+  const headers = buildRequestHeaders(opts);
+  const resolveSkillContent = createSkillResolver({ skillsDirs, baseUrl, headers, fetchImpl });
+  const { report, manifests } = await buildDomainImport({
+    domainsDoc,
+    catalog,
+    version,
+    resolveSkillContent,
+    domainsLabel: domainsPath,
+    catalogLabel: catalogPath,
+  });
+
+  const reportPath = opts.report ? resolveOptionPath(opts.report, cwd) : null;
+  const outPath = opts.out ? resolveOptionPath(opts.out, cwd) : null;
+  if (reportPath) {
+    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+    fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  }
+  if (outPath) {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, `${JSON.stringify(manifests.map((m) => m.manifest), null, 2)}\n`);
+  }
+
+  let applySummary = null;
+  if (opts.apply) {
+    applySummary = await applyReadyManifests({ baseUrl, headers, report, manifests, fetchImpl });
+  }
+  return { report, manifests, applySummary, reportPath, outPath, warnings, version };
+}
+
+export async function main(argv = process.argv.slice(2), io = {}) {
+  const stdout = io.stdout || process.stdout;
+  const stderr = io.stderr || process.stderr;
+  const cwd = io.cwd || process.cwd();
+  const env = io.env || process.env;
+  const fetchImpl = io.fetchImpl || fetch;
+  let opts;
+  try {
+    opts = parseArgs(argv);
+  } catch (err) {
+    stderr.write(`ability-domain-import: ${err.message}\n`);
+    return 1;
+  }
+  if (opts.help) {
+    stdout.write(USAGE);
+    return 0;
+  }
+  let result;
+  try {
+    result = await runImport(opts, { cwd, env, fetchImpl });
+  } catch (err) {
+    stderr.write(`ability-domain-import: ${err.message}\n`);
+    return 1;
+  }
+  for (const warning of result.warnings) stderr.write(`ability-domain-import: warning: ${warning}\n`);
+  const { report, applySummary, reportPath, outPath } = result;
+
+  if (opts.apply) {
+    for (const f of applySummary.failed) {
+      stderr.write(`ability-domain-import: ${f.step} failed for '${f.id}@${f.version}': ${f.error}\n`);
+    }
+    const payload = {
+      ...applySummary,
+      totals: report.totals,
+      ...(reportPath ? { report: reportPath } : {}),
+      ...(outPath ? { out: outPath } : {}),
+    };
+    stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return applySummary.failed.length ? 1 : 0;
+  }
+
+  if (reportPath) {
+    const payload = {
+      schema: SUMMARY_SCHEMA,
+      mode: "dry-run",
+      totals: report.totals,
+      report: reportPath,
+      ...(outPath ? { out: outPath } : {}),
+    };
+    stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  } else {
+    stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  }
+  return 0;
+}
+
+if (isScriptEntry(SCRIPT_NAME, import.meta.url, process.argv[1])) {
+  main().then((code) => {
+    process.exitCode = code;
+  }).catch((err) => {
+    process.stderr.write(`ability-domain-import: ${err?.stack || err}\n`);
+    process.exitCode = 1;
+  });
+}

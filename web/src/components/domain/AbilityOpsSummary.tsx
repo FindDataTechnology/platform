@@ -1,100 +1,116 @@
-// Compact operations summary for the versioned ability registry. Renders
-// read-only counts from GET /api/abilities/stats so operators can see the
-// blast radius of capabilities, channels, mounts and executions at a glance.
+// Compact operations summary for the versioned ability registry (`GET /api/abilities/stats`).
+// Shows adoption/consumption counters (abilities / versions / mounts / executions)
+// without turning the catalog into an analytics dashboard.
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { getVersionedAbilityStats, type VersionedAbilityStats } from "@/lib/abilities-client";
 
-export function AbilityOpsSummary() {
-  const { t } = useTranslation();
+export function AbilityOpsSummary({ zh = true }: { zh?: boolean }) {
   const [stats, setStats] = useState<VersionedAbilityStats | null>(null);
+  const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
     getVersionedAbilityStats()
       .then((next) => {
-        if (alive) {
-          setStats(next);
-          setFailed(false);
-        }
+        if (!alive) return;
+        setStats(next);
+        setFailed(false);
       })
       .catch(() => {
         if (alive) setFailed(true);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => {
       alive = false;
     };
   }, []);
 
-  if (failed || !stats) return null;
+  if (failed) {
+    return (
+      <p className="text-xs text-muted-foreground" data-testid="ability-ops-summary-error">
+        {zh ? "运营统计暂不可用" : "Operations stats unavailable"}
+      </p>
+    );
+  }
+  if (loading || !stats) {
+    return (
+      <p className="text-xs text-muted-foreground" data-testid="ability-ops-summary-loading">
+        {zh ? "加载运营统计…" : "Loading operations stats…"}
+      </p>
+    );
+  }
 
-  const tiles = [
+  const harnessEntries = Object.entries(stats.executions.byHarness ?? {})
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  const metrics: Array<{ key: string; label: string; value: number; hint: string }> = [
     {
       key: "abilities",
-      label: t("domainsPage.abilityCatalog.versioned.opsAbilities"),
+      label: zh ? "能力" : "Abilities",
       value: stats.abilities.total,
-      hint: `${t("domainsPage.abilityCatalog.versioned.opsDeprecated")} ${stats.abilities.deprecated}`,
+      hint: zh
+        ? `已弃用 ${stats.abilities.deprecated} · ${Object.keys(stats.abilities.byDomain ?? {}).length} 个领域`
+        : `${stats.abilities.deprecated} deprecated · ${Object.keys(stats.abilities.byDomain ?? {}).length} domains`,
     },
     {
       key: "versions",
-      label: t("domainsPage.abilityCatalog.versioned.opsVersions"),
+      label: zh ? "版本" : "Versions",
       value: stats.versions.total,
-      hint: `${t("domainsPage.abilityCatalog.versioned.opsChannelEvents")} ${stats.channelEvents}`,
-    },
-    {
-      key: "channels",
-      label: t("domainsPage.abilityCatalog.versioned.opsChannels"),
-      value: stats.channels.total,
-      hint: Object.entries(stats.channels.byChannel)
-        .map(([name, count]) => `${name} ${count}`)
-        .join(" · "),
+      hint: zh ? `通道 ${stats.channels.total}` : `${stats.channels.total} channels`,
     },
     {
       key: "mounts",
-      label: t("domainsPage.abilityCatalog.versioned.opsMounts"),
+      label: zh ? "挂载" : "Mounts",
       value: stats.mounts.total,
-      hint: `${t("domainsPage.abilityCatalog.versioned.opsResident")} ${stats.mounts.resident} · ${t("domainsPage.abilityCatalog.versioned.opsSpawn")} ${stats.mounts.spawn}`,
+      hint: zh
+        ? `常驻 ${stats.mounts.resident} · 派生 ${stats.mounts.spawn}`
+        : `resident ${stats.mounts.resident} · spawn ${stats.mounts.spawn}`,
     },
     {
       key: "executions",
-      label: t("domainsPage.abilityCatalog.versioned.opsExecutions"),
+      label: zh ? "执行" : "Executions",
       value: stats.executions.total,
-      hint: `${t("domainsPage.abilityCatalog.versioned.opsLast30d")} ${stats.executions.last30d}`,
-    },
-    {
-      key: "relations",
-      label: t("domainsPage.abilityCatalog.versioned.opsRelations"),
-      value: stats.relations,
-      hint: Object.entries(stats.executions.byHarness)
-        .map(([name, count]) => `${name} ${count}`)
-        .join(" · "),
+      hint: zh ? `近 30 天 ${stats.executions.last30d}` : `${stats.executions.last30d} in last 30d`,
     },
   ];
 
   return (
-    <div
-      className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs md:grid-cols-3 xl:grid-cols-6"
-      data-testid="ability-ops-summary"
-    >
-      <div className="col-span-full text-xs font-medium text-foreground">
-        {t("domainsPage.abilityCatalog.versioned.opsTitle")}
+    <section className="space-y-3 rounded-lg border border-border p-4" data-testid="ability-ops-summary">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold tracking-tight">{zh ? "运营摘要" : "Operations summary"}</h2>
+        <span className="text-[0.68rem] text-muted-foreground">
+          {zh ? "只读聚合 · 近 30 天执行窗口" : "Read-only aggregate · 30-day execution window"}
+        </span>
       </div>
-      {tiles.map((tile) => (
-        <div
-          key={tile.key}
-          className="rounded-md border border-border bg-background p-2"
-          data-testid={`ability-ops-${tile.key}`}
-        >
-          <div className="text-[0.68rem] text-muted-foreground">{tile.label}</div>
-          <div className="mt-0.5 font-mono text-base text-foreground">{tile.value}</div>
-          {tile.hint ? (
-            <div className="mt-0.5 truncate font-mono text-[0.62rem] text-muted-foreground" title={tile.hint}>
-              {tile.hint}
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </div>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="ability-ops-metrics">
+        {metrics.map((metric) => (
+          <div
+            key={metric.key}
+            className="rounded-md border border-border bg-muted/20 p-2.5"
+            data-testid={`ability-ops-metric-${metric.key}`}
+          >
+            <div className="text-[0.68rem] uppercase tracking-[0.08em] text-muted-foreground">{metric.label}</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold text-foreground">{metric.value}</div>
+            <div className="mt-0.5 text-[0.68rem] text-muted-foreground">{metric.hint}</div>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 text-[0.72rem]" data-testid="ability-ops-harness">
+        <span className="font-medium text-muted-foreground">{zh ? "按 harness" : "By harness"}</span>
+        {harnessEntries.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          harnessEntries.map(([harness, count]) => (
+            <span key={harness} className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">
+              {harness} <span className="text-foreground">{count}</span>
+            </span>
+          ))
+        )}
+      </div>
+    </section>
   );
 }

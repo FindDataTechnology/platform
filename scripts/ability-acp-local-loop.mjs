@@ -115,7 +115,7 @@ async function startStubGateway() {
   };
 }
 
-async function runHarness(harness, options, checks) {
+async function runHarness(harness, checks) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `ability-acp-loop-${harness}-`));
   const dataRoot = path.join(root, "data");
   const workspace = path.join(root, "workspace");
@@ -284,7 +284,7 @@ async function main() {
   try {
     for (const harness of HARNESSES) {
       harnesses.push(harness);
-      digests[harness] = await runHarness(harness, { json }, checks);
+      digests[harness] = await runHarness(harness, checks);
     }
     const summary = { ok: true, checks, digests, harnesses };
     if (json) process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);

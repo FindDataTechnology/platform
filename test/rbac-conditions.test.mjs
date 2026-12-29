@@ -2,7 +2,8 @@
 // Run: node --test test/rbac-conditions.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rbacMiddleware } from "../facet/rbac-routes.js";
+import express from "express";
+import { rbacMiddleware, registerRbacRoutes } from "../facet/rbac-routes.js";
 import { evaluateConditions, validateConditions } from "../lib/rbac-conditions.js";
 import { evaluate, validatePolicy } from "../lib/rbac-decision.js";
 import { evaluateToolCall } from "../lib/rbac-toolface.js";
@@ -367,4 +368,171 @@ test("MCP adapter list 投影：条件 allow 仍列出，无条件 deny 不列�
 
   assert.equal(events.length, 3);
   assert.ok(events.every((e) => e.record.channel === "mcp"), "每次判定都应落 channel=mcp 记录");
+});
+
+// ── facet HTTP 条件策略：保存面 400 / 条件裁决 / 撤销即拒（A1+A3 自包含闭环）──
+
+function makeMemoryRbacStore(initial = [], defaultEffect = "deny") {
+  const rows = new Map(
+    initial.map((p) => [p.id, { ...structuredClone(p), revokedAt: null, createdAt: new Date().toISOString() }]),
+  );
+  const decisions = [];
+  return {
+    fallbackDefaultEffect: defaultEffect,
+    decisions,
+    async livePolicies() {
+      return [...rows.values()].filter((p) => !p.revokedAt).map((p) => structuredClone(p));
+    },
+    async listPolicies({ includeRevoked = false } = {}) {
+      return [...rows.values()].filter((p) => includeRevoked || !p.revokedAt).map((p) => structuredClone(p));
+    },
+    async upsertPolicy(policy) {
+      const check = validatePolicy(policy);
+      if (!check.ok) {
+        const err = new Error(check.errors.join("；"));
+        err.code = "INVALID_POLICY";
+        err.errors = check.errors;
+        throw err;
+      }
+      const prior = rows.get(policy.id);
+      const saved = {
+        ...structuredClone(policy),
+        mode: policy.mode ?? "enforce",
+        revokedAt: null,
+        createdAt: prior?.createdAt ?? new Date().toISOString(),
+      };
+      rows.set(saved.id, saved);
+      return structuredClone(saved);
+    },
+    async revokePolicy(id) {
+      const prior = rows.get(id);
+      if (!prior || prior.revokedAt) return null;
+      const revoked = { ...prior, revokedAt: new Date().toISOString() };
+      rows.set(id, revoked);
+      return structuredClone(revoked);
+    },
+    async recordDecision(rec) {
+      decisions.push(rec);
+    },
+    async listDecisions() {
+      return decisions;
+    },
+    async getSettings() {
+      return {};
+    },
+    async getDefaultEffect() {
+      return defaultEffect;
+    },
+  };
+}
+
+async function withFacetHttp(store, fn) {
+  const app = express();
+  app.use(express.json());
+  const human = { email: "owner@local" };
+  registerRbacRoutes(app, { resolveUser: () => human, store });
+  let handlerHits = 0;
+  app.use(rbacMiddleware({ resolveUser: () => human, store, channel: "facet-api" }));
+  app.post("/api/packs", (_req, res) => {
+    handlerHits += 1;
+    res.json({ ok: true, reached: "packs-handler" });
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, p, { headers = {}, body } = {}) => {
+    const h = { ...headers };
+    if (body !== undefined) h["content-type"] = "application/json";
+    const r = await fetch(base + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let json = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = { raw: text.slice(0, 200) };
+    }
+    return { status: r.status, body: json, text, headers: r.headers };
+  };
+  try {
+    return await fn({ call, hits: () => handlerHits });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test("facet HTTP 条件策略：非法条件 400 不落库 → 满足 200 allow → 超限/缺上下文 403 default-deny → 撤销即拒", async () => {
+  const store = makeMemoryRbacStore([], "deny");
+  await withFacetHttp(store, async ({ call, hits }) => {
+    const AGENT = "agent-cond-http";
+    const basePolicy = {
+      principal: { kind: "agent", id: AGENT },
+      resource: "api:packs/publish",
+      actions: ["create"],
+      effect: "allow",
+      mode: "enforce",
+    };
+
+    const bad = await call("POST", "/api/rbac/policies", {
+      body: { ...basePolicy, id: "bad-cond", conditions: { field: "args.amount", op: "regex", value: ".*" } },
+    });
+    assert.equal(bad.status, 400, `非法条件应 400，实得 ${bad.status} ${bad.text.slice(0, 200)}`);
+    assert.equal(bad.body.ok, false);
+    assert.match(String(bad.body.error ?? ""), /conditions/);
+    assert.equal((await call("GET", "/api/rbac/policies")).body.count, 0, "非法条件策略不应落库");
+
+    const created = await call("POST", "/api/rbac/policies", {
+      body: { ...basePolicy, id: "p-cond-http", conditions: { field: "args.amount", op: "lte", value: 1000 } },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.policy?.conditions?.field, "args.amount");
+
+    const headers = { "x-facet-agent-id": AGENT };
+    const before = hits();
+    const small = await call("POST", "/api/packs", { headers, body: { amount: 300 } });
+    assert.equal(small.status, 200, `条件满足应 200，实得 ${small.status} ${small.text.slice(0, 200)}`);
+    assert.equal(small.body.reached, "packs-handler");
+    assert.equal(small.headers.get("x-rbac-verdict"), "allow");
+    assert.equal(hits(), before + 1);
+
+    const big = await call("POST", "/api/packs", { headers, body: { amount: 3000 } });
+    assert.equal(big.status, 403, `超条件应 403，实得 ${big.status}`);
+    assert.equal(big.body.code, "RBAC_DENIED");
+    assert.equal(big.body.verdict, "default-deny");
+    assert.equal(hits(), before + 1, "被拒请求不得触达 handler");
+
+    const empty = await call("POST", "/api/packs", { headers, body: {} });
+    assert.equal(empty.status, 403);
+    assert.equal(empty.body.verdict, "default-deny");
+    assert.equal(hits(), before + 1, "缺上下文不得触达 handler");
+
+    const authNoArgs = await call("POST", "/api/rbac/authorize", {
+      headers,
+      body: { action: "create", resource: "api:packs/publish" },
+    });
+    assert.equal(authNoArgs.status, 200);
+    assert.equal(authNoArgs.body.decision, false);
+    assert.equal(authNoArgs.body.verdict, "default-deny");
+
+    const authOk = await call("POST", "/api/rbac/authorize", {
+      headers,
+      body: { action: "create", resource: "api:packs/publish", args: { amount: 300 } },
+    });
+    assert.equal(authOk.status, 200);
+    assert.equal(authOk.body.decision, true);
+    assert.equal(authOk.body.verdict, "allow");
+
+    const revoked = await call("DELETE", "/api/rbac/policies/p-cond-http");
+    assert.equal(revoked.status, 200);
+    const afterRevoke = await call("POST", "/api/packs", { headers, body: { amount: 300 } });
+    assert.equal(afterRevoke.status, 403, "撤销后下一请求即拒");
+    assert.equal(afterRevoke.body.verdict, "default-deny");
+
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(store.decisions.length >= 3, `应产生决策记录，实得 ${store.decisions.length}`);
+    assert.ok(store.decisions.some((r) => r.channel === "facet-api" && r.verdict === "allow"));
+    assert.ok(store.decisions.some((r) => r.channel === "facet-api" && r.verdict === "default-deny"));
+  });
 });

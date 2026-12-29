@@ -172,6 +172,11 @@ export async function listVersionedAbilities(): Promise<VersionedAbilitySummary[
   return Array.isArray(data.abilities) ? data.abilities : [];
 }
 
+export async function getVersionedAbilityStats(): Promise<VersionedAbilityStats> {
+  const data = await getJson<{ ok?: boolean; stats: VersionedAbilityStats }>("/api/abilities/stats");
+  return data.stats;
+}
+
 export async function getVersionedAbility(id: string, version?: string): Promise<VersionedAbilityDetail> {
   const query = version ? `?version=${encodeURIComponent(version)}` : "";
   const data = await getJson<{ ok?: boolean; ability: VersionedAbilityDetail }>(
@@ -252,11 +257,6 @@ export async function setVersionedAbilityLifecycle(
     },
   );
   return { lifecycle: data.lifecycle, ability: data.ability };
-}
-
-export async function getVersionedAbilityStats(): Promise<VersionedAbilityStats> {
-  const data = await getJson<{ ok?: boolean; stats: VersionedAbilityStats }>("/api/abilities/stats");
-  return data.stats;
 }
 
 export async function setVersionedAbilityChannel(

@@ -1,0 +1,316 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本包是 us-rbac-conditions-mcp 的收口验收与证据载体补齐，不改运行时实现；本规格锁定「条件策略（属性/参数级）+ 所有执行面统一走同一颗裁决点 + MCP 只投影工具面并在转发前强制裁决 + 未识别主体/策略读面异常 fail-closed」的有限边界机制：包括条件求值与保存面 400、Facet HTTP / 团队 authorize 带 args 的 200 allow / 403 default-deny 与撤销即拒、共享 MCP 卫星 host 的 tools/list 投影与 tools/call 前裁决（channel=mcp）、Runner 远端 RBAC adapter（turn_token → /api/runner-fleet/rbac/authorize → fleet_rbac_decisions → RUNNER_FLEET_RBAC=0 回滚），以及自包含 node --test 判据 + 真 PostgreSQL/MCP 探针的双层证据链。",
+    "invariants": [
+      {
+        "id": "INV-COND-DECISION",
+        "statement": "带 conditions 的策略 MUST 由 lib/rbac-decision.js 的唯一纯函数裁决点 evaluate() 按上下文求值（lib/rbac-conditions.js 校验与求值）：满足时 allow 命中，不满足或缺上下文时 allow 不命中并按默认档拒绝；条件非法/无法求值时 allow 不命中、deny 按命中 fail-closed；POST /api/rbac/policies 对非法条件 MUST 返回 400 且不落库。",
+        "source": "lib/rbac-conditions.js；lib/rbac-decision.js；facet/rbac-routes.js；test/rbac-conditions.test.mjs",
+        "verification": "node --test test/rbac-conditions.test.mjs → tests 10 / pass 10（含 facet HTTP：非法条件 400 不落库、满足 200 allow、超限/缺上下文 403 default-deny、撤销后下一请求 403）；真 PG 探针 --scenario A1 PASS"
+      },
+      {
+        "id": "INV-MCP-PROJECTION-GATE",
+        "statement": "MCP 共享卫星 host（server/mcp-satellite-host.js）注入统一 RBAC adapter（lib/rbac-mcp-adapter.js）后：tools/list MUST 只投影授权工具面（条件 allow 保留以便按 args 裁决，无条件 deny/未授权隐藏，无身份或策略读面异常返回空工具面）；tools/call MUST 在转发前裁决，仅 allowed=true 才转发到卫星；超条件/未授权/无身份/策略异常 MUST 返回 RBAC_DENIED 或 fail-closed，且每次判定落决策记录 channel=mcp。",
+        "source": "server/mcp-satellite-host.js；lib/rbac-mcp-adapter.js；scripts/test-mcp-satellite-host-rbac.mjs",
+        "verification": "node --test test/rbac-conditions.test.mjs scripts/test-mcp-satellite-host-rbac.mjs → 全部 pass（真 MCP SDK 子进程卫星 + 真 host，审计记录逐条 channel=mcp）；真 PG 探针 --scenario A2 PASS"
+      },
+      {
+        "id": "INV-TEAM-FACET-PARITY",
+        "statement": "建队模板四层权限项的 conditions MUST 经 compileTeamRbac 交集后保留并落到成员 rbac.permissions；团队 POST /api/fleets/:fleetId/members/:memberId/rbac/authorize MUST 按 args/context 裁决（200 allow / 403 RBAC_DENIED default-deny）；成员 rbac 与本地 facet 条件策略撤销后 MUST 下一请求即拒，且 platform 与 facet 实测口径一致（200 allow / 403 default-deny）。",
+        "source": "lib/team-rbac.js；server/routes/fleets.js；facet/rbac-routes.js；test/team-rbac-routes.test.mjs；test/rbac-conditions.test.mjs",
+        "verification": "node --test test/rbac-conditions.test.mjs test/team-rbac-routes.test.mjs → 全部 pass（模板 conditions 交集含 args.amount/env.tenant；authorize 200/403/403/403/撤销后 403）；真 PG 探针 --scenario A3 PASS"
+      },
+      {
+        "id": "INV-RUNNER-REMOTE-RBAC",
+        "statement": "Runner 侧共享 MCP satellite host MUST 注入远端 RBAC adapter（agent-runner/fleet-bridge.js + lib/rbac-runner-bridge.js）：tools/call 以 turn_token（或 ACP 岗位头）经 runner bearer 送回平台 /api/runner-fleet/rbac/authorize，按 fleet_members.rbac（含 conditions）编译策略裁决并落 fleet_rbac_decisions；无身份/条件不满足/远端裁决异常 MUST fail-closed 且被拒请求不转发到业务路由；tools/list 无身份仅做工具面投影不隐藏工具；RUNNER_FLEET_RBAC=0 MUST 可关闭注入回滚。",
+        "source": "lib/rbac-runner-bridge.js；agent-runner/fleet-bridge.js；agent-runner/config.js；test/rbac-runner-bridge.test.mjs；scripts/test-runner-fleet-rbac.mjs",
+        "verification": "node --test test/rbac-runner-bridge.test.mjs scripts/test-runner-fleet-rbac.mjs → 全部 pass（含 RUNNER_FLEET_RBAC=0 回滚开关断言）；真 PG 探针 --scenario A4 PASS"
+      },
+      {
+        "id": "INV-EVIDENCE-CHAIN",
+        "statement": "故事 us-rbac-conditions-mcp 的 A1–A4 MUST 由 change agent-rbac-conditions-mcp-evidence 的 acceptance.yaml 以 command-succeeds 绑定到自包含 node --test 判据命令，并在蓝图 product-blueprints/agent-rbac.yaml 的 links.changes 登记该 change；同时保留 scripts/test-rbac-conditions-mcp.mjs --all 的真 PostgreSQL/真 MCP 探针复跑证据；故事 status 保持 ready，不得手改 verified。",
+        "source": "openspec/changes/agent-rbac-conditions-mcp-evidence/acceptance.yaml；product-blueprints/agent-rbac.yaml；scripts/test-rbac-conditions-mcp.mjs；openspec/specs/agent-rbac-conditions-mcp/spec.md",
+        "verification": "node scripts/check-story-acceptance-decl.mjs agent-rbac-conditions-mcp-evidence → 4 scenario declaration(s) valid；openspec validate agent-rbac-conditions-mcp-evidence --strict → valid；FACET_PG_URI=... node scripts/test-rbac-conditions-mcp.mjs --all → RBAC_CONDITIONS_MCP pass (4/4)"
+      }
+    ],
+    "components": [
+      {
+        "id": "conditions-evaluator",
+        "name": "条件校验与求值内核",
+        "responsibility": "校验 conditions 结构/运算符/字段路径/值并做属性/参数级求值；为 evaluate() 与保存面 validatePolicy() 提供同一把尺，缺上下文/非法条件 fail-closed。",
+        "interfaces": [
+          "evaluateConditions",
+          "validateConditions",
+          "validatePolicy"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "decision-point",
+        "name": "统一裁决点",
+        "responsibility": "唯一纯函数 evaluate() 汇总 deny 优先、默认档、条件命中与决策记录构造 decisionRecord()；所有执行面只通过它得出允许/拒绝结论。",
+        "interfaces": [
+          "evaluate",
+          "decisionRecord"
+        ],
+        "dependsOn": [
+          "conditions-evaluator"
+        ]
+      },
+      {
+        "id": "facet-http-and-team-routes",
+        "name": "Facet HTTP 与团队 RBAC 路由",
+        "responsibility": "facet/rbac-routes.js 提供 POST /api/rbac/policies（非法条件 400）、/api/rbac/authorize、rbacMiddleware（body→args 条件上下文）与撤销；server/routes/fleets.js 的 rbac/authorize 按 args/context 裁决；lib/team-rbac.js 编译四层模板并保留交集 conditions。",
+        "interfaces": [
+          "POST /api/rbac/policies",
+          "POST /api/rbac/authorize",
+          "POST /api/fleets/:fleetId/members/:memberId/rbac/authorize",
+          "compileTeamRbac"
+        ],
+        "dependsOn": [
+          "decision-point"
+        ]
+      },
+      {
+        "id": "mcp-satellite-rbac",
+        "name": "MCP 共享卫星 host + 统一 RBAC adapter",
+        "responsibility": "createMcpSatelliteHost 注入 createMcpRbacAdapter：tools/list 按授权工具面投影，tools/call 转发前裁决并落 channel=mcp 决策记录；无身份或策略读面异常 fail-closed。",
+        "interfaces": [
+          "createMcpSatelliteHost",
+          "createMcpRbacAdapter"
+        ],
+        "dependsOn": [
+          "decision-point"
+        ]
+      },
+      {
+        "id": "runner-remote-rbac",
+        "name": "Runner 远端 RBAC adapter",
+        "responsibility": "agent-runner/fleet-bridge.js + lib/rbac-runner-bridge.js 在 Runner 卫星 host 注入远端 adapter：tools/call 经 runner bearer 送回平台 /api/runner-fleet/rbac/authorize，按 fleet_members.rbac 编译含 conditions 策略裁决并落 fleet_rbac_decisions；支持 RUNNER_FLEET_RBAC=0 关闭注入。",
+        "interfaces": [
+          "createRunnerFleetRbacAdapter",
+          "authorizeRunnerToolCall",
+          "loadConfig.fleetBridgeRbac"
+        ],
+        "dependsOn": [
+          "mcp-satellite-rbac",
+          "decision-point"
+        ]
+      },
+      {
+        "id": "story-evidence-carrier",
+        "name": "us-rbac-conditions-mcp 故事证据载体",
+        "responsibility": "通过 change agent-rbac-conditions-mcp-evidence 的 acceptance.yaml（A1–A4 command-succeeds）、蓝图 links.changes 登记、主规格同步与自包含/真 PG 双层测试形成可复核证据链；不改故事 status。",
+        "interfaces": [
+          "openspec/changes/agent-rbac-conditions-mcp-evidence/acceptance.yaml",
+          "product-blueprints/agent-rbac.yaml#us-rbac-conditions-mcp.links.changes",
+          "openspec/specs/agent-rbac-conditions-mcp/spec.md"
+        ],
+        "dependsOn": [
+          "conditions-evaluator",
+          "mcp-satellite-rbac",
+          "facet-http-and-team-routes",
+          "runner-remote-rbac"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "条件策略校验/求值与统一裁决点的语义口径（openspec 主规格 agent-rbac-conditions-mcp）",
+        "MCP 共享卫星 host 工具面投影/转发前裁决/Runner 远端裁决/回滚开关的证据口径",
+        "us-rbac-conditions-mcp 的 story-evidence 载体（change + acceptance.yaml + 蓝图 links.changes 登记 + 自包含测试补齐）"
+      ],
+      "doesNotOwn": [
+        "本包不改 lib/rbac-conditions.js、lib/rbac-decision.js、lib/rbac-mcp-adapter.js、server/mcp-satellite-host.js、lib/team-rbac.js、lib/rbac-runner-bridge.js、agent-runner/fleet-bridge.js、facet/rbac-routes.js 的运行时行为（既有实现，本包零改动）",
+        "各业务卫星 MCP server 自身的业务逻辑与部署拓扑（本机制只做工具面投影/裁决边界）",
+        "蓝图故事 status=verified 的最终裁决（由 Tide gate/verdict 按场景证据结算，本包未手改）",
+        "其他并行 change 的归档与仓库级 archive-hygiene 清零"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-COND-MCP-01",
+        "decision": "收口包只补故事证据载体、自包含验收测试与 acceptance.yaml 声明，不改已经生效的运行时实现。",
+        "consequence": "变更面限于 openspec/change、测试与文档对象，行为回归风险低；若后续发现条件或 MCP 执行面缺陷需另立 change 修复并重跑自包含测试与真 PG 探针。"
+      },
+      {
+        "id": "ADR-COND-MCP-02",
+        "decision": "acceptance.yaml 的四条 scenario 绑定到不依赖外部数据库的自包含 node --test 命令（test/rbac-conditions.test.mjs、scripts/test-mcp-satellite-host-rbac.mjs、test/team-rbac-routes.test.mjs、test/rbac-runner-bridge.test.mjs、scripts/test-runner-fleet-rbac.mjs），同时以 scripts/test-rbac-conditions-mcp.mjs --all 的真 PostgreSQL/真 MCP 探针作为更强端到端复跑证据；不在判据命令里直接依赖 FACET_PG_URI。",
+        "consequence": "判据在无本地 PostgreSQL 的 gate/CI 环境也能稳定复跑；真 PG 探针需在带 PostgreSQL 与 node_modules 的环境复跑，缺配置时按设计具名 FAIL 非零退出，不静默放绿。"
+      },
+      {
+        "id": "ADR-COND-MCP-03",
+        "decision": "登记 links.changes 但保持故事 status=ready，不手改蓝图归档/历史台账，也不在本包归档 change。",
+        "consequence": "实时缺口扫描不再把故事判为 no-carrier 缺口；change 本身仍为活跃 complete-but-open 收尾候选，待后续收尾包归档后彻底闭合，故事晋级由 Tide gate/verdict 结算。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test test/rbac-conditions.test.mjs",
+        "result": "exit 0；tests 10 / pass 10 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "check": "node --test test/rbac-conditions.test.mjs test/team-rbac-routes.test.mjs test/rbac-runner-bridge.test.mjs scripts/test-mcp-satellite-host-rbac.mjs scripts/test-runner-fleet-rbac.mjs",
+        "result": "exit 0；tests 21 / pass 21 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "check": "FACET_PG_URI=postgres://chengsishi@127.0.0.1:5432/postgres node scripts/test-rbac-conditions-mcp.mjs --all",
+        "result": "exit 0；A1–A4 PASS，末行 RBAC_CONDITIONS_MCP pass (4/4)",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-story-acceptance-decl.mjs agent-rbac-conditions-mcp-evidence",
+        "result": "exit 0；agent-rbac-conditions-mcp-evidence: 4 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0；product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 68；strict 通过",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate agent-rbac-conditions-mcp-evidence --strict",
+        "result": "exit 0；Change 'agent-rbac-conditions-mcp-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "check": "git diff --check",
+        "result": "exit 0；无空白/冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "open_questions": [],
+    "risks": [
+      {
+        "id": "RISK-COND-MCP-PG",
+        "risk": "真 PostgreSQL 探针依赖本地 PostgreSQL 5432、共享 node_modules（工作树软链 /Users/chengsishi/finddata/paas/node_modules）与 FACET_PG_URI；换机缺环境时无法复跑 4/4。",
+        "mitigation": "acceptance.yaml 判据使用自包含 node --test 命令；真 PG 探针缺配置时按设计具名 FAIL 非零退出，不静默放绿；在带 PostgreSQL 的 CI/环境按同一命令复跑并留档。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-COND-MCP-ACTIVE",
+        "risk": "本 change 保持活跃未归档，实时缺口扫描仍会把它列为 complete-but-open 的收尾候选。",
+        "mitigation": "由后续收尾包执行 openspec archive --yes 归档并复核主规格同步（已同步落盘）与 goal-loop 扫描结果。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-COND-MCP-VERDICT",
+        "risk": "故事 us-rbac-conditions-mcp 的 status 保持 ready，晋级尚未结算。",
+        "mitigation": "不手改蓝图 status；由 Tide gate/verdict 按 change acceptance.yaml 的 A1–A4 场景证据与复跑证据结算。",
+        "severity": "medium"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/specs/agent-rbac-conditions-mcp/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-conditions-mcp/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "conditions-kernel",
+      "path": "../../../../../lib/rbac-conditions.js"
+    },
+    {
+      "id": "decision-point",
+      "path": "../../../../../lib/rbac-decision.js"
+    },
+    {
+      "id": "mcp-adapter",
+      "path": "../../../../../lib/rbac-mcp-adapter.js"
+    },
+    {
+      "id": "mcp-satellite-host",
+      "path": "../../../../../server/mcp-satellite-host.js"
+    },
+    {
+      "id": "team-rbac",
+      "path": "../../../../../lib/team-rbac.js"
+    },
+    {
+      "id": "runner-bridge",
+      "path": "../../../../../lib/rbac-runner-bridge.js"
+    },
+    {
+      "id": "runner-fleet-bridge",
+      "path": "../../../../../agent-runner/fleet-bridge.js"
+    },
+    {
+      "id": "facet-rbac-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "acceptance-probe",
+      "path": "../../../../../scripts/test-rbac-conditions-mcp.mjs"
+    },
+    {
+      "id": "conditions-test",
+      "path": "../../../../../test/rbac-conditions.test.mjs"
+    },
+    {
+      "id": "team-routes-test",
+      "path": "../../../../../test/team-rbac-routes.test.mjs"
+    },
+    {
+      "id": "runner-bridge-test",
+      "path": "../../../../../test/rbac-runner-bridge.test.mjs"
+    },
+    {
+      "id": "mcp-host-test",
+      "path": "../../../../../scripts/test-mcp-satellite-host-rbac.mjs"
+    },
+    {
+      "id": "runner-fleet-test",
+      "path": "../../../../../scripts/test-runner-fleet-rbac.mjs"
+    },
+    {
+      "id": "change-summary-instance",
+      "path": "../pkt-007-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-007 补齐 us-rbac-conditions-mcp 故事证据与收口验收：锁定条件裁决、MCP 卫星 host 工具面投影与转发前裁决、团队/本地 facet 条件一致性、Runner 远端 RBAC adapter 与回滚开关、双层证据链五条不变量，登记组件/边界/决策与本次真 PG 探针 4/4 及自包含测试 21/21 验证结果，补全本架构规格对象实例并置 status=review。"
+    }
+  ]
+}

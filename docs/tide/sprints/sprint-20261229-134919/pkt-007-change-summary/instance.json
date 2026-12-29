@@ -1,0 +1,155 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐故事 us-rbac-conditions-mcp 的证据载体（收口验收，基线 6d2433108d）：不改运行时实现，新增 openspec change agent-rbac-conditions-mcp-evidence（acceptance.yaml 以 command-succeeds 绑定 A1–A4 到自包含 node --test 判据），补齐 facet HTTP 条件策略 400/200/403/撤销即拒、团队模板 conditions 交集 + authorize args/context + 撤销即拒、RUNNER_FLEET_RBAC=0 回滚与 MCP 全部 channel=mcp 断言；真 PostgreSQL + 真 MCP 卫星 host 探针 scripts/test-rbac-conditions-mcp.mjs --all 输出 RBAC_CONDITIONS_MCP pass (4/4)，蓝图登记 links.changes（status 保持 ready）并升至 v68。",
+    "changes": [
+      {
+        "area": "test/rbac-conditions.test.mjs",
+        "description": "新增真 Facet HTTP loopback 用例（registerRbacRoutes + rbacMiddleware + 内存 store）：POST /api/rbac/policies 非法条件 400 不落库；条件 allow（args.amount <= 1000）创建 201；满足 200 allow 并触达 handler、超限 3000 与缺上下文 403 RBAC_DENIED default-deny 且不触达 handler；/api/rbac/authorize 带/不带 args 分别 decision=true/allow 与 decision=false/default-deny；DELETE 撤销后下一请求 403 default-deny；决策记录 channel=facet-api（该文件 tests 10/10 pass）。"
+      },
+      {
+        "area": "test/team-rbac-routes.test.mjs",
+        "description": "新增真团队路由用例：建队模板四层权限项带 conditions（成员 args.amount、userPreferences args.amount、teamGrants env.tenant），从模板建队后成员 rbac.permissions 保留交集条件；POST /api/fleets/:fleetId/members/:memberId/rbac/authorize 带 args/context 200 allow；超限/错误租户/缺上下文 403 default-deny；DELETE 撤销权限后下一请求 403 default-deny，决策记录含 allow 与 default-deny。"
+      },
+      {
+        "area": "test/rbac-runner-bridge.test.mjs",
+        "description": "新增 RUNNER_FLEET_RBAC 回滚开关断言：默认（未设或非 0）fleetBridgeRbac=true 注入远端 RBAC adapter，RUNNER_FLEET_RBAC=0 时 false 关闭注入可回滚旧行为。"
+      },
+      {
+        "area": "scripts/test-mcp-satellite-host-rbac.mjs",
+        "description": "加强审计断言：所有判定记录（含 list 与 call 阶段）均满足 channel=mcp。"
+      },
+      {
+        "area": "openspec/changes/agent-rbac-conditions-mcp-evidence/、openspec/specs/agent-rbac-conditions-mcp/spec.md",
+        "description": "新增故事证据 change：proposal.md（Why/Stories/What Changes/判据口径/Non-goals/Impact）、acceptance.yaml（A1–A4 四条 command-succeeds 声明分别绑定自包含 node --test 命令）、tasks.md（1.1–1.6 与 2.1–2.4 全部已勾）、specs/agent-rbac-conditions-mcp/spec.md（五条 Requirement 与对应 Scenario），并同步主规格 openspec/specs/agent-rbac-conditions-mcp/spec.md；openspec validate --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-conditions-mcp 登记 links.changes: [agent-rbac-conditions-mcp-evidence]（status 保持 ready，不手改 verified），蓝图 version 67 → 68 并追加 history v68；check-product-blueprint --strict 通过（39 stories, version 68）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-134919/pkt-007-change-summary/instance.json、pkt-007-architecture-impact/instance.json",
+        "description": "补全 doc-change-summary@1.0.0 与 doc-architecture-spec@1.1.0 两个对象实例：写入 blocks 与真实存在的 refs 相对路径，version 置 1.0.0、status 置 review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-conditions.test.mjs",
+        "result": "exit 0；tests 10 / pass 10 / fail 0 / skipped 0（含新增 facet HTTP 条件策略 400/200/403/撤销即拒用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-conditions.test.mjs test/team-rbac-routes.test.mjs test/rbac-runner-bridge.test.mjs scripts/test-mcp-satellite-host-rbac.mjs scripts/test-runner-fleet-rbac.mjs",
+        "result": "exit 0；tests 21 / pass 21 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "FACET_PG_URI=postgres://chengsishi@127.0.0.1:5432/postgres node scripts/test-rbac-conditions-mcp.mjs --all",
+        "result": "exit 0；A1–A4 全部 PASS（A3 platform 模板条件交集 200 allow / 403 default-deny / 撤销即拒 + facet 条件策略 201 / 200 / 403 / 撤销后 403；A4 turn_token/ACP 岗位头远端裁决落 fleet_rbac_decisions、条件/未授权/无身份/远端异常 fail-closed 不转发、回滚开关），末行 RBAC_CONDITIONS_MCP pass (4/4)",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-conditions-mcp-evidence",
+        "result": "exit 0；agent-rbac-conditions-mcp-evidence: 4 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0；product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 68；strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-conditions-mcp-evidence --strict",
+        "result": "exit 0；Change 'agent-rbac-conditions-mcp-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0；无空白/冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真 PostgreSQL 探针依赖本地 PostgreSQL 5432 与共享 node_modules（工作树以 gitignore 软链引用 /Users/chengsishi/finddata/paas/node_modules）；换机缺 FACET_PG_URI 时探针按设计具名 FAIL 非零退出，不得静默放绿。",
+      "本 change 保持活跃（未归档），实时缺口扫描仍会将其作为 complete-but-open 的收尾候选，待下一轮收尾归档后彻底闭合。",
+      "故事 status 保持 ready 且未手改 verified，最终晋级由 Tide gate/verdict 按 acceptance.yaml 场景证据结算。"
+    ],
+    "followUps": [
+      "后续收尾包归档 change agent-rbac-conditions-mcp-evidence（openspec archive --yes），确认主规格 openspec/specs/agent-rbac-conditions-mcp/spec.md 保持同步后重跑 check-story-acceptance-decl 与 goal-loop 扫描确认故事缺口闭合。",
+      "在 CI/带 PostgreSQL 的环境复跑 FACET_PG_URI=... node scripts/test-rbac-conditions-mcp.mjs --all，持续留档 4/4 证据。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/agent-rbac-conditions-mcp-evidence/specs/agent-rbac-conditions-mcp/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-conditions-mcp/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "acceptance-probe",
+      "path": "../../../../../scripts/test-rbac-conditions-mcp.mjs"
+    },
+    {
+      "id": "conditions-test",
+      "path": "../../../../../test/rbac-conditions.test.mjs"
+    },
+    {
+      "id": "team-routes-test",
+      "path": "../../../../../test/team-rbac-routes.test.mjs"
+    },
+    {
+      "id": "runner-bridge-test",
+      "path": "../../../../../test/rbac-runner-bridge.test.mjs"
+    },
+    {
+      "id": "mcp-host-test",
+      "path": "../../../../../scripts/test-mcp-satellite-host-rbac.mjs"
+    },
+    {
+      "id": "architecture-impact-instance",
+      "path": "../pkt-007-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-007 补齐 us-rbac-conditions-mcp 故事证据：新增 change agent-rbac-conditions-mcp-evidence 与四条 scenario 的 command-succeeds 声明，补齐自包含测试与真 PG/MCP 探针复跑（4/4），登记蓝图 links.changes（status 保持 ready，version 68），补全本变更摘要并置 status=review。"
+    }
+  ]
+}

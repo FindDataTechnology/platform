@@ -1,57 +1,82 @@
-# 版本化 Ability 层：发布通道、生命周期与消费运行时
+# 版本化 Ability 层：发布通道与消费可见面
 
 > 代码：`packages/facet-kernel/src/ability.js`（纯解析）、`lib/ability-store.js`（持久化）、`lib/ability-contract.js`（运行时契约）、`facet/ability-routes.js`（HTTP）、`facet/acp-chat.js` + `facet/acp-credential-provider.js`（ACP 常驻会话）、`facet/cli/work-session.mjs`（spawn 任务运行时）
 > 可见面：`web/src/components/domain/AbilityCatalogView.tsx` + `AbilityOpsSummary.tsx`（`#/abilities`）、`web/src/lib/abilities-client.ts`
 
 ## 1. 对象模型
 
-Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1`）：manifest 包含 `id / version / name / description / contract / skills / mcpServers / permissions / compatibility`，发布后写入 `ability_versions`，同版本不同 digest 会被 `409 ability_version_immutable` 拒绝。Pack 与智能体只持 `abilityRefs: [{ id, range, channel? }]`；运行时在回合/任务边界解析成 `ability-mount/1` 快照（含每个 ability 的 digest 与集合 digest）。
+Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1`）：manifest 包含 `id / version / name / description / contract / skills / mcpServers / permissions`，可选 `compatibility: { breaking: boolean, notes?: string }`，发布后写入 `ability_versions`，同版本不同 digest 会被 `409 ability_version_immutable` 拒绝。Pack 与智能体只持 `abilityRefs: [{ id, range, channel? }]`；运行时在回合/任务边界解析成 `ability-mount/1` 快照（含每个 ability 的 digest 与集合 digest）。
 
-通道是可变指针，版本本身不可变：
+### 大版本兼容门禁
 
-- `stable`：默认通道；`POST /api/abilities` 发布非 prerelease 且 semver 更大时自动前移。
-- `canary` / `custom` 等命名通道：可显式指定，不影响 `stable`。
-- 通道指针可显式移动，无需重新发布版本或修改任何消费方。
+- `validateAbilityManifest` 校验可选 `compatibility` 对象：`breaking` 必须是 boolean，`notes` 若提供必须是 string，否则返回 `ABILITY_COMPATIBILITY_INVALID`。
+- `store.publish` 在写入前检查该 ability 已发布版本的 major：新版本 major 高于既有最高 major 时，manifest 必须声明 `compatibility.breaking === true`，否则抛 `ABILITY_BREAKING_CHANGE_UNDECLARED`（HTTP 400，响应 `error: "ability_breaking_change_undeclared"`，`details: { prevMajors, nextVersion }`）。
+- 首次发布（如 `1.0.0`）与同 major 的 minor/patch 发布不受影响；声明 `breaking: true` 后允许发布，发布响应回带 `compatibility`。门禁只拒绝未声明的破坏性大版本，不做自动兼容性 diff。
+
+### 版本生命周期
 
 版本生命周期附加在不可变版本之上（不改变 digest）：
 
-- `active`（默认）/ `deprecated` / `archived` / `retired`，通过 `POST /api/abilities/:id/versions/:version/lifecycle` 设置；`replacedBy` 支持同 ability 的版本简写（如 `"1.1.0"`）。
+- `active`（默认）/ `deprecated` / `archived` / `retired`，通过 `GET/POST /api/abilities/:id/versions/:version/lifecycle` 查看/设置；`replacedBy` 支持同 ability 的版本简写（如 `"1.1.0"`）。
 - range 解析只选 `active`；固定通道 / 精确版本命中非 `active` 版本时返回 lifecycle 错误（`replacedBy` 附在 details 中）。
 - 挂载刷新时若绑定范围内只剩 deprecated 版本：保留旧快照并记录 `retained` 事件，响应带 `retained: true, warning`；archived/retired 仍直接拒绝。
 - 通道指针不能指向非 `active` 版本。
 
-破坏性兼容声明：跨 major 发布（下一 major 高于已有最高 major）必须带 `compatibility: { breaking: true, notes? }`，否则 `400 ability_breaking_change_undeclared`。
+通道是可变指针，版本本身不可变：
+
+- `stable`：默认通道；`POST /api/abilities` 发布非 prerelease 且 semver 更大时自动前移。
+- `canary` 等命名通道：可显式指定，不影响 `stable`。
+- 通道指针可显式移动，无需重新发布版本或修改任何消费方。
 
 ## 2. HTTP API（`/api/abilities*`）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/abilities` | 公开读 | 列出能力摘要（latest/stable/digest/updatedAt） |
-| GET | `/api/abilities/:id[?version=]` | 公开读 | 能力详情、版本列表（带 lifecycle）与通道指针 |
+| GET | `/api/abilities/stats` | 公开读 | 只读运营聚合（见下）；支持可选 `?now=` 固定 30 天窗口基准 |
+| GET | `/api/abilities/:id[?version=]` | 公开读 | 能力详情、版本列表与通道指针 |
 | GET | `/api/abilities/:id/versions/:version` | 公开读 | 不可变版本记录 |
 | GET/POST | `/api/abilities/:id/versions/:version/lifecycle` | 读公开 / 写 creators/platform/admin | 查看/设置版本 lifecycle（`status/replacedBy/reason`） |
 | POST | `/api/abilities/validate` | 公开 | 校验 manifest（含 `compatibility.breaking` 布尔约束） |
-| POST | `/api/abilities` | creators/platform/admin | 发布不可变版本（`channel` 默认 stable） |
+| POST | `/api/abilities` | creators/platform/admin | 发布不可变版本（`channel` 默认 stable）；跨 major 需 `compatibility.breaking: true` |
 | POST | `/api/abilities/resolve` | 公开 | 把 refs 或 packId 解析为 mount 快照 |
 | GET | `/api/abilities/mounts?abilityId=&agentId=&mode=&version=&limit=&offset=` | 公开读 | 分页列出挂载消费方，响应带 `count/total/limit/offset/hasMore` 与 `stale/staleAbilities`（与当前 stable 对比） |
 | GET | `/api/abilities/mounts/:id` | 公开读 | 查看挂载快照与刷新事件 |
-| POST | `/api/abilities/mounts/:id/refresh` | 公开（宿主鉴权面） | 按当前通道指针重新解析挂载；耗尽保留时返回 `retained/warning` |
+| POST | `/api/abilities/mounts/:id/refresh` | 公开（宿主鉴权面） | 按当前通道指针重新解析挂载 |
 | POST | `/api/abilities/mounts/refresh` | creators/platform/admin | 批量按 `{abilityId?, agentId?, dryRun?, limit?}` 刷新；dryRun 只报告不写库 |
 | PUT | `/api/abilities/:id/channels/:channel` | creators/platform/admin | 显式晋级/回滚通道指针；请求体 `{ version, reason? }` |
 | GET | `/api/abilities/channels/events?abilityId=&channel=&limit=` | 公开读 | append-only 通道指针变更审计 |
 | GET/POST | `/api/abilities/relations` | 读公开 / 写 creators/platform/admin | append-only 能力谱系（`deprecate/archive/retire` 可带替代目标约束） |
-| GET | `/api/abilities/stats` | 公开读 | 观测聚合：abilities/versions/channels/mounts/executions(30 天, 按 harness)/channelEvents/relations |
 | GET | `/api/abilities/executions*` | 公开读 | 派生执行快照 |
 
 通道移动规则：
 
 - `stable` 只能指向非 prerelease 版本（否则 `400 ability_channel_prerelease`）。
 - 保留通道名 `latest` 不可显式写入（由 `latest_version` 派生）。
-- 目标是已发布版本，不存在报 `404 ability_version_not_found`；非 active 版本报 lifecycle 冲突。
+- 目标是已发布版本，不存在报 `404 ability_version_not_found`。
 - 指针不变时返回 `unchanged: true`，不追加审计；变更则追加 `ability_channel_events` 一行（`fromVersion / toVersion / reason / actor / at`）。
 - 移动 `stable` 同时更新 `abilities.stable_version`；常驻 ACP 会话在下一回合 `refreshMount` 自动看到新版本，派生任务下次解析直接生效。
 
-## 3. 运行时能力契约
+### 通道治理与挂载观察
+
+- `listMounts` 支持 `abilityId / agentId / mode / version / limit / offset` 过滤与 `countMounts` 总数；每条挂载带 `stale/staleAbilities`，与 ability 当前 `stableVersion` 对比得出。
+- `refreshMounts({ abilityId, agentId, dryRun, limit })` 批量重解析挂载；`dryRun` 不写库、不写事件，只返回将变化的摘要。
+- 单挂载刷新耗尽保留时返回 `retained: true, warning`；`#/abilities` 用 stale 徽标 + 批量刷新控件暴露这些能力。
+
+### 运营统计（只读）
+
+`store.getStats({ now })` 用只读查询聚合，`GET /api/abilities/stats` 返回 `{ ok: true, stats }`（`cache-control: no-store`）：
+
+- `abilities: { total, deprecated, byDomain }`（无 domain 计入 `unassigned`）
+- `versions: { total }`
+- `channels: { total, byChannel }`（按 `ability_channels` 行聚合）
+- `mounts: { total, resident, spawn, byAbility: [{ id, mounts }] }`（按 mount 快照中的 ability 去重计数）
+- `executions: { total, last30d, byHarness }`（`last30d` 仅统计 `now` 往前 30 × 24h 内的 `created_at`；无 harness 计入 `unknown`）
+- `channelEvents`（总数）、`relations`（总数）
+
+Store 抛出的错误由路由层统一透传：`error` 为小写错误码，`message` 为错误消息，`details` 原样返回数组或对象（如兼容门禁的 `{ prevMajors, nextVersion }`）。
+
+### 运行时能力契约
 
 `lib/ability-contract.js` 在挂载快照之上评估声明式契约，`lib/ability-context.js` 把结果追加为 `## 能力契约状态` 段落：
 
@@ -60,30 +85,17 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 - 阻断：常驻 ACP 会话在 `#prepareAbilityTurn` 阶段评估，契约不满足时不打开 ACP session，抛带 `code: ABILITY_CONTRACT_VIOLATION` 与 `meta.contract` 的错误；spawn 运行时在开工作会话前同样抛 `ABILITY_CONTRACT_VIOLATION`。
 - 通过时：ACP 回合 `contextMeta.abilityContract` / spawn `abilityContext.contract` 带摘要，同时 prompt 注入契约状态。
 
-## 4. `#/abilities` 可见面
+## 3. `#/abilities` 可见面
 
+- 顶部 **运营摘要**（`AbilityOpsSummary.tsx`）：调用 `getVersionedAbilityStats()` 展示 abilities / versions / mounts / executions 精简指标与按 harness 的执行分布；统计不可用时降级为提示文案，不阻塞注册表。
 - 注册表列表/展开：版本（带 lifecycle 后缀）、契约、技能/MCP/权限、谱系。
 - 展开后新增：
   - 通道指针与**通道变更记录**（最近 10 条，含操作者与原因）。
   - **已挂载消费方**（agentId、resident/spawn、锁定版本、digest、最近刷新时间、stale 徽标）；支持批量刷新 dry-run/执行，以及 `canary`/`custom` 通道指针控件。
   - 版本 **lifecycle 管理** 控件（状态/替代版本/原因/应用）。
   - 对具备 creators/platform/admin 组的已登录用户显示 **稳定版通道** 切换控件：选择非 prerelease 版本、填写可选原因并移动 `stable`，随后刷新列表与变更记录。
-- 顶部 **运营摘要**（`AbilityOpsSummary`）：ability/版本/通道/挂载/30 天执行（resident/spawn 与按 harness）/通道事件/谱系/弃用版本计数。
 
-## 5. 领域目录导入
-
-`scripts/ability-domain-import.mjs` 从 `web/public/domains.json` 的 `abilities` 声明与 skills 目录（`--skills-dir` 可多次，或 `FACET_ABILITY_SKILLS_DIRS`；也可经 `/api/skills-catalog/:name/content` 兜底）生成/应用 ability manifest：
-
-```bash
-node scripts/ability-domain-import.mjs --skills-dir "$HOME/finddata/fd-vertical-packs/skills" --report /tmp/ability-domain-import-report.json
-node scripts/ability-domain-import.mjs --skills-dir "$HOME/finddata/fd-vertical-packs/skills" --base-url http://127.0.0.1:3155 --token "$TOKEN" --user owner@example.com --apply
-```
-
-- 默认 dry-run，报告格式 `ability-import-report/1`：`totals { declared, ready, blocked, missingSkills }`、逐项 `items`（状态/缺失 skills 或 declared MCP/digest）与 `packBindings`；本地技能缺失时记入 blocked 而不是猜测内容。
-- `--apply` 先按 id+version 检查是否已存在（存在则 skip），只 POST `ready` 项；任一失败非零退出。
-- 领域 catalog 的 MCP 会聚合进 manifest `mcpServers`（`{registryName, allowTools}`），不自动标 `required`。
-
-## 6. ACP chat 模型凭证链路
+## 4. ACP chat 模型凭证链路
 
 `facet/acp-credential-provider.js` 在 `registerAcpChatRoutes` 中按需启用：
 
@@ -91,6 +103,69 @@ node scripts/ability-domain-import.mjs --skills-dir "$HOME/finddata/fd-vertical-
 - 会话创建时把登录用户 `ownerEmail` 写入 `acp-chat/<id>.json`（不进入 API 摘要）。
 - 启动 `claude-code`（及其 ACP 别名）会话前：通过 `fd-payments` 的 `createGatewayAdmin` 按邮箱找到网关用户，为其铸造一次 ACP 组 key（进程内按邮箱缓存），并把 `ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_API_KEY / ANTHROPIC_MODEL`（`record.model || LLM_MODEL || DEFAULT_MODEL`）覆盖到子进程 env。
 - 网关不可用/未找到用户/铸造失败时只告警并返回 `null`，不阻塞会话启动。
+
+## 5. 测试
+
+```bash
+node --test packages/facet-kernel/src/ability.test.js lib/ability-store.test.js facet/ability-routes.test.mjs
+node --test lib/ability-contract.test.js lib/ability-context.test.mjs
+node --test facet/acp-chat.test.mjs facet/acp-credential-provider.test.mjs
+node --test facet/cli/work-session.test.mjs
+node --test web/src/lib/abilities-client.test.mjs
+node --test scripts/test-ability-domain-import.mjs test/ability-acp-local-loop.test.mjs
+node scripts/rbac-host-wire-gen.mjs --check
+npm run check:locales
+```
+
+## 6. 领域 ability 导入（ability-domain-import）
+
+`scripts/ability-domain-import.mjs` 把 `web/public/domains.json` 的领域 ability 声明迁成确定性的 `ability/1` manifest 与一份如实报缺口的迁移报告；默认 dry-run，不修改 `domains.json`、pack manifest 或 ability store。
+
+### 命令
+
+```bash
+# dry-run：本地技能目录定位 <skill>/SKILL.md，报告写文件（stdout 为 totals 摘要）
+node scripts/ability-domain-import.mjs \
+  --skills-dir "$HOME/finddata/fd-vertical-packs/skills" \
+  --report /tmp/ability-domain-import-report.json
+
+# 导出 ready manifests 数组（不写 store）
+node scripts/ability-domain-import.mjs --skills-dir ... --out /tmp/ability-domain-manifests.json
+
+# 通过现有 HTTP API 发布 ready 项（同版本已存在则跳过；blocked 绝不发布）
+node scripts/ability-domain-import.mjs --skills-dir ... \
+  --base-url https://facet.example --token "$TOKEN" \
+  --user you@example.com --groups creators --apply
+```
+
+选项：`--domains`（默认 `web/public/domains.json`）、`--catalog`（默认 `objects/skills-catalog.json`）、`--skills-dir`（可重复；`FACET_ABILITY_SKILLS_DIRS` 冒号分隔追加）、`--base-url`、`--token`（`x-facet-token`）、`--user`/`--groups`（组装 base64url `{email, groups}` 的 `x-facet-user`；`--facet-user` 可原样透传）、`--version`（默认 `1.0.0`）、`--report`、`--out`、`--apply`。脚本不读取任何本机生产凭据，鉴权头只来自显式参数。
+
+### 输入与技能正文定位
+
+- 读取 `domains.json` 的 `domains[].abilities[]`（`id/label/description/packId/pack/skills`）与 `objects/skills-catalog.json` 的 `skills[]`（`name`/`id`、`mcpServers`、`mcpToolsByServer`）。
+- 技能正文先按 `--skills-dir` 顺序查找 `<dir>/<skill>/SKILL.md`；给了 `--base-url` 时再回退 `GET <base-url>/api/skills-catalog/<name>/content`。只接受非空内容，空文件 / 404 / 空白字符串一律记为缺失。
+
+### Manifest 映射（确定性）
+
+- `schema: "ability/1"`、`id` = ability.id、`name` = `label`、`description` = `description`、`owner` = `finddata/<domainId>`、`domain` = `<domainId>`、`version` = `--version`（默认 `1.0.0`）。
+- `contract`: `output` = description；`input` 如实说明 domains.json 未声明更细的输入结构；`boundary` 注明迁移自 domains.json；`verifiers: []`。
+- `skills`: 实际解析到的 `{ name, content }`（SKILL.md 原文）；`permissions: []`。
+- `mcpServers`: 由所用 skill 的 catalog `mcpServers` + `mcpToolsByServer` 聚合去重为 `{ registryName, allowTools }`（allowTools 按首次出现顺序合并去重；catalog 未声明工具时为空数组；不加 `required`）。
+- `digest` 等于 `abilityDigest(manifest)`（canonical JSON 的 sha256），同输入重复运行结果一致。
+
+### 报告字段（`ability-import-report/1`）
+
+- `totals`: `{ declared, ready, blocked, missingSkills }`（`missingSkills` 为所有 blocked 项缺失技能次数之和）。
+- `items[]`: `{ id, domain, version, status: "ready"|"blocked", missingSkills, skills, mcpServers, digest? }`；`skills` 是已找到正文的技能名，`missingSkills` 是缺失项（两者并集 = domains.json 声明技能）；`digest` 仅 ready 项有。
+- `packBindings`: `{ [packId]: { pack, abilityRefs: [{ id, range: "*" }] } }`，按 domains.json 的 packId 汇总对应 ability id（去重、保持声明顺序）。它只是建议清单：写回 pack 仍走现有 pack 发布流程，且 blocked 项在补齐技能转 ready 并发布前不应写回。注意 `packBindings` 汇总声明中的全部 ability（含 blocked），消费方需结合 `items[].status` 只写回已发布项。
+- `--apply` 的 stdout 摘要（`ability-import-apply/1`）：`applied[] / skipped[] / blocked[] / failed[]`。发布前先 `GET /api/abilities/:id` 检查同版本是否已存在，存在则跳过（`reason: "exists"`），否则 `POST /api/abilities`；任一检查/发布失败以非零退出并输出失败明细。
+
+### 诚实边界
+
+- 缺任一技能的 ability 标 `blocked` 并列出 `missingSkills`，不生成占位 skill、不从其他来源拼内容；`--apply` 只发布 ready 项，blocked 项既不发 GET 检查也不 POST。
+- 默认 dry-run 无写副作用；`--out` 只导出 ready manifests，不改 store；脚本不修改 `domains.json` 或 pack 数据库。
+- 不改 kernel/store 模型，发布复用现有 `POST /api/abilities` 的不可变版本与 `409 ability_version_immutable` 语义。
+- 真实导入依赖本地 `--skills-dir` 或可达的 `--base-url`；两者都没给时所有技能记为缺失（全部 blocked，stderr 告警），这是如实结果。
 
 ## 7. 本地离线 ACP 闭环验证
 
@@ -105,15 +180,3 @@ node --test test/ability-acp-local-loop.test.mjs
 - 覆盖 `claude-code` 与 `doubao-acp` 两个 harness 名；`doubao-acp` 仅用一个薄映射走 provider 的 Anthropic 线槽，以验证同一 `AcpChatSession` 的凭证注入合并逻辑，未改生产 provider 的 harness 白名单。
 - 输出 `{ ok, checks, digests, harnesses }`；任一步失败以非零退出并列出 checks；session/stub server/临时目录在 finally 关闭清理。
 - 边界：这是运行时装配与通道刷新的离线回归，不替代真实 ACP CLI（`doubao-acp`）和真实网关的线上验证。
-
-## 8. 测试
-
-```bash
-node --test packages/facet-kernel/src/ability.test.js lib/ability-store.test.js facet/ability-routes.test.mjs
-node --test lib/ability-contract.test.js lib/ability-context.test.mjs
-node --test facet/acp-chat.test.mjs facet/acp-credential-provider.test.mjs
-node --test facet/cli/work-session.test.mjs
-node --test scripts/ability-domain-import.test.mjs test/ability-acp-local-loop.test.mjs
-node scripts/rbac-host-wire-gen.mjs --check
-npm run check:locales
-```

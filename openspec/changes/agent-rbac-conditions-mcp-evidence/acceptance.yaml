@@ -1,0 +1,25 @@
+# 故事场景证据声明：us-rbac-conditions-mcp.A1/A2/A3/A4
+# 判据自包含（不依赖外部数据库/线上服务）：四条场景均绑定 node --test 自包含用例；
+# 真 PostgreSQL + 真 Facet/团队路由 + 真 MCP 卫星 host 的端到端复跑见
+# `node scripts/test-rbac-conditions-mcp.mjs --all`（需 FACET_PG_URI，见 proposal.md 判据口径）。
+scenarios:
+  - story: us-rbac-conditions-mcp
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-conditions.test.mjs
+    expect: "pass"
+  - story: us-rbac-conditions-mcp
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-conditions.test.mjs scripts/test-mcp-satellite-host-rbac.mjs
+    expect: "pass"
+  - story: us-rbac-conditions-mcp
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-conditions.test.mjs test/team-rbac-routes.test.mjs
+    expect: "pass"
+  - story: us-rbac-conditions-mcp
+    scenario: A4
+    kind: command-succeeds
+    target: node --test test/rbac-runner-bridge.test.mjs scripts/test-runner-fleet-rbac.mjs
+    expect: "pass"

@@ -108,6 +108,8 @@ const USAGE = [
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
   "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--add-documents <json|@file>] [--replace-documents <json|@file>] [--note text] [--by who] [--clear] [--dir dir]",
   "facet sprint document-migrate --id sprintId --packet pkt-001 [--doc <docId>] [--to <templateId@version>] [--fill] [--write] [--by who] [--note text] [--dir dir]",
+  "facet sprint close-packet --id sprintId --packet pkt-001[,pkt-002] --note text [--by who] [--write] [--dir dir]",
+  "facet sprint waive-document --id sprintId --packet pkt-001 --doc <docId> --note text [--by who] [--write] [--dir dir]",
   "facet sprint notify --id sprintId --packet pkt-001 --event <packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated> [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -2881,6 +2883,119 @@ function runDocumentMigrate({ flags }) {
   };
 }
 
+const CLOSEABLE_PACKET_STATUSES = new Set(["failed", "verify_failed", "interrupted", "blocked", "no_changes", "merge_conflict", "needs_attention"]);
+const UNRESOLVED_DOCUMENT_STATUSES = new Set(["pending", "invalid", "missing", "unverified", "unknown"]);
+
+function runClosePacket({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const packetArg = String(flags.packet ?? "").trim();
+  if (!packetArg) throw Object.assign(new Error("close-packet requires --packet packetId[,packetId]"), { code: "USAGE" });
+  const note = String(flags.note ?? "").trim();
+  if (!note) throw Object.assign(new Error("close-packet requires --note explaining why the packet is abandoned"), { code: "USAGE" });
+  const actor = String(flags.by ?? "operator").trim() || "operator";
+  const write = Boolean(flags.write);
+  const at = new Date().toISOString();
+  const closed = [];
+  const skipped = [];
+  for (const packetId of packetArg.split(",").map((v) => v.trim()).filter(Boolean)) {
+    const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+    if (!packet) { skipped.push({ id: packetId, reason: "PACKET_NOT_FOUND" }); continue; }
+    if (!CLOSEABLE_PACKET_STATUSES.has(packet.status)) {
+      skipped.push({ id: packetId, reason: "PACKET_NOT_CLOSEABLE", status: packet.status });
+      continue;
+    }
+    const fromStatus = packet.status;
+    const unresolved = (Array.isArray(packet.documentResults) ? packet.documentResults : [])
+      .filter((doc) => UNRESOLVED_DOCUMENT_STATUSES.has(doc?.status));
+    const waived = unresolved.map((doc) => ({ id: doc.id ?? null, fromStatus: doc.status, toStatus: "not_applicable" }));
+    if (write) {
+      packet.closedFromStatus = fromStatus;
+      packet.status = "canceled";
+      packet.canceledAt = at;
+      packet.canceledBy = actor;
+      packet.cancelNote = note;
+      packet.cancelLog = [...(Array.isArray(packet.cancelLog) ? packet.cancelLog : []), {
+        at, by: actor, note, fromStatus, toStatus: "canceled", source: "close-packet",
+      }].slice(-50);
+      for (const doc of unresolved) {
+        doc.closedFromStatus = doc.status;
+        doc.status = "not_applicable";
+        doc.closedAt = at;
+        doc.closedBy = actor;
+        doc.closeNote = note;
+      }
+    }
+    closed.push({ id: packetId, fromStatus, toStatus: "canceled", waivedDocuments: waived });
+  }
+  if (write && closed.length) {
+    sprint.packetCloseLog = [...(Array.isArray(sprint.packetCloseLog) ? sprint.packetCloseLog : []), {
+      at, by: actor, note, packetIds: closed.map((entry) => entry.id),
+    }].slice(-50);
+    refreshSprintStats(sprint);
+    saveSprintRecord(sprint, { dir });
+  }
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    dryRun: !write,
+    closed,
+    skipped,
+    packetCloseLog: Array.isArray(sprint.packetCloseLog) ? sprint.packetCloseLog.slice(-20) : [],
+  };
+}
+
+function runWaiveDocument({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const packetId = String(flags.packet ?? "").trim();
+  const docId = String(flags.doc ?? "").trim();
+  if (!packetId || !docId) throw Object.assign(new Error("waive-document requires --packet and --doc"), { code: "USAGE" });
+  const note = String(flags.note ?? "").trim();
+  if (!note) throw Object.assign(new Error("waive-document requires --note explaining why the conditional document is not applicable"), { code: "USAGE" });
+  const actor = String(flags.by ?? "operator").trim() || "operator";
+  const write = Boolean(flags.write);
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  if (["queued", "running"].includes(packet.status)) {
+    throw Object.assign(new Error(`packet ${packetId} is still ${packet.status}; wait for it to stop before waiving`), { code: "PACKET_ACTIVE", details: { packetId, status: packet.status } });
+  }
+  const doc = (Array.isArray(packet.documentResults) ? packet.documentResults : []).find((entry) => entry?.id === docId);
+  if (!doc) throw Object.assign(new Error("document not found: " + docId), { code: "DOCUMENT_NOT_FOUND", details: { packetId, docId } });
+  if (doc.required === true) {
+    throw Object.assign(new Error(`document ${docId} is required=true and cannot be waived; complete it or close the packet`), { code: "DOCUMENT_REQUIRED_NOT_WAIVABLE", details: { packetId, docId } });
+  }
+  const alreadyResolved = ["present", "not_applicable"].includes(doc.status);
+  const at = new Date().toISOString();
+  if (write && !alreadyResolved) {
+    const fromStatus = doc.status;
+    doc.waivedFromStatus = fromStatus;
+    doc.waivedAt = at;
+    doc.waivedBy = actor;
+    doc.waiveReason = note;
+    doc.status = "not_applicable";
+    packet.documentWaiverLog = [...(Array.isArray(packet.documentWaiverLog) ? packet.documentWaiverLog : []), {
+      at, by: actor, docId, fromStatus, toStatus: "not_applicable", note,
+    }].slice(-50);
+    sprint.documentWaiverLog = [...(Array.isArray(sprint.documentWaiverLog) ? sprint.documentWaiverLog : []), {
+      at, by: actor, packetId, docId, fromStatus, toStatus: "not_applicable", note,
+    }].slice(-100);
+    refreshSprintStats(sprint);
+    saveSprintRecord(sprint, { dir });
+  }
+  return {
+    ok: true,
+    sprintId: sprint.sprintId,
+    dryRun: !write,
+    packetId,
+    docId,
+    alreadyResolved,
+    fromStatus: alreadyResolved ? doc.status : (write ? doc.waivedFromStatus : doc.status),
+    toStatus: alreadyResolved ? doc.status : "not_applicable",
+    documentWaiverLog: Array.isArray(packet.documentWaiverLog) ? packet.documentWaiverLog.slice(-20) : [],
+  };
+}
+
 async function runIntegrate({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -3143,6 +3258,8 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "reopen") result = runReopen({ flags });
     else if (cmd === "stage-override") result = runStageOverride({ flags });
     else if (cmd === "document-migrate") result = runDocumentMigrate({ flags });
+    else if (cmd === "close-packet") result = runClosePacket({ flags });
+    else if (cmd === "waive-document") result = runWaiveDocument({ flags });
     else if (cmd === "judge") result = await runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags, deps });
     else if (cmd === "land") result = await runLand({ flags });

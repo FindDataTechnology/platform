@@ -1,6 +1,7 @@
 // ── Ability registry routes ──────────────────────────────────────────────────
 //
 // GET  /api/abilities                               list abilities (public read)
+// GET  /api/abilities/stats                         read-only operations stats
 // GET  /api/abilities/:id[?version=]                latest/stable/selected version
 // GET  /api/abilities/:id/versions/:version          immutable version record
 // POST /api/abilities/validate                      validate an ability manifest
@@ -29,10 +30,14 @@ function sendError(res, status, error, message, extra = {}) {
 
 function handleStoreError(res, err) {
   const status = Number(err?.status) || 400;
+  const details = err?.details;
+  const hasDetails = Array.isArray(details)
+    ? details.length > 0
+    : Boolean(details && typeof details === "object" && Object.keys(details).length > 0);
   res.status(status).json({
     error: String(err?.code || "ability_error").toLowerCase(),
     message: err?.message || String(err),
-    ...(err?.details ? { details: err.details } : {}),
+    ...(hasDetails ? { details } : {}),
   });
 }
 
@@ -120,9 +125,10 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
-  app.get("/api/abilities/stats", (_req, res) => {
+  app.get("/api/abilities/stats", (req, res) => {
     try {
-      const stats = store.getStats();
+      const now = typeof req.query.now === "string" && req.query.now.trim() ? req.query.now.trim() : undefined;
+      const stats = store.getStats(now ? { now } : {});
       res.setHeader("cache-control", "no-store");
       res.json({ ok: true, schema: "ability-stats/1", stats });
     } catch (err) {
@@ -237,7 +243,7 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         digest: result.digest,
         channel: result.channel || body.channel || "stable",
         publishedAt: result.publishedAt,
-        ...(result.compatibility ? { compatibility: result.compatibility } : {}),
+        compatibility: result.compatibility ?? null,
       });
     } catch (err) {
       handleStoreError(res, err);

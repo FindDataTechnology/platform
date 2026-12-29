@@ -130,3 +130,20 @@ test("resolveAbilityBindings skips deprecated versions for ranges and reports li
   assert.equal(allDeprecated.errors[0].lifecycle, "archived");
   assert.equal(allDeprecated.errors[0].unavailable.length, 2);
 });
+
+test("validateAbilityManifest accepts optional compatibility declaration", () => {
+  assert.deepEqual(
+    validateAbilityManifest(base({ compatibility: { breaking: true, notes: "契约升级：skills 结构变化" } })),
+    { ok: true, errors: [] },
+  );
+  assert.deepEqual(validateAbilityManifest(base({ compatibility: { breaking: false } })), { ok: true, errors: [] });
+});
+
+test("validateAbilityManifest rejects malformed compatibility declarations", () => {
+  for (const compatibility of ["breaking", { breaking: "yes" }, { notes: "missing breaking" }, { breaking: true, notes: 42 }]) {
+    const r = validateAbilityManifest(base({ compatibility }));
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.some((e) => e.code === "ABILITY_COMPATIBILITY_INVALID"), JSON.stringify(compatibility));
+    assert.ok(r.errors.some((e) => e.entry?.startsWith("compatibility")));
+  }
+});
