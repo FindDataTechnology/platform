@@ -1,0 +1,142 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-yz-fleet-from-template 收口证据：补真实 from-template/start 路由 + 真实已装包 + 真实 SQLite 团队库 + 真实 cron 物化的 A1/A2 场景探针，成环错误文案点名具体 parentRef 边，创建 story-evidence change yizuo-fleet-from-template-evidence 并在蓝图 links.changes 双侧登记（status 保持 ready）。",
+    "changes": [
+      {
+        "area": "test/fleet-from-template-story.test.mjs",
+        "description": "新增 A1/A2 真实路径测试：A1 经 POST /api/fleets/from-template 实例化带三名成员/ref 树/cadence/orchestration 的 pack 模板，断言成员、parentId、cadence 与 ref 重写后的 orchestration 落库且出生暂停，POST /:id/start 后按模板 cadence 物化/恢复真实值守任务、两个 cadence 岗位 on_duty 且 nextRunAt 对齐；A2 对成环与坏 cron 模板断言 parseFleetTemplate 预校验与真实 from-template 路由均拒收并点名具体边/具体 cron，fleets/fleet_members 零行且值守任务数不变。"
+      },
+      {
+        "area": "server/fleet-template.js",
+        "description": "成环错误文案从 `member 'x' parentRef chain forms a cycle` 补为 `member 'x' parentRef 'y' chain forms a cycle`，让预校验与实例化拒收明确指认是哪条 parentRef 边；handoff_cycle 码与拒绝语义不变。"
+      },
+      {
+        "area": "scripts/test-yizuo-stories.mjs",
+        "description": "新增 runFleetFromTemplateScenario 与 us-yz-fleet-from-template.A1 / .A2 两条 CHECKS 判据，按既有 yizuo 故事探针口径真跑 test/fleet-from-template-story.test.mjs 的同名用例并校验至少 1 条通过。"
+      },
+      {
+        "area": "openspec/changes/yizuo-fleet-from-template-evidence/",
+        "description": "新增 story-evidence 载体 change：acceptance.yaml（A1/A2 两条 command-succeeds 声明）、specs/yizuo-fleet-from-template-evidence/spec.md 规格增量、proposal.md、tasks.md、tasks.yaml 与 .openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/yizuo.yaml",
+        "description": "为 us-yz-fleet-from-template 登记 links.changes: [yizuo-fleet-from-template-evidence]，version 15→16、updated 2026-12-29、追加 history v16；故事正文、acceptance 与 status: ready 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-006-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 由 draft 置为 review 并追加 changelog 记录；保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/fleet-from-template-story.test.mjs",
+        "result": "tests 2 / pass 2 / fail 0（A1 与 A2 均通过，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-fleet-from-template --scenario A1",
+        "result": "pass us-yz-fleet-from-template.A1: 模板实例化后团队按成员与编排成立并进入值守（cron 按模板 cadence）（A1 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-fleet-from-template --scenario A2",
+        "result": "pass us-yz-fleet-from-template.A2: ref 树成环或 cron 不可解析时预校验拒收并指出边/cron，不成立半支团队（A2 用例通过 1 条），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-from-template-story.test.mjs test/fleet-template-portability.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0（含既有导出/导入 7 条，成环文案改动兼容 /cycle/ 既有断言），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-fleet-from-template-evidence",
+        "result": "yizuo-fleet-from-template-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "product-blueprints/yizuo.yaml: OK — 14 story(ies), version 16；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-fleet-from-template-evidence --strict",
+        "result": "Change 'yizuo-fleet-from-template-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-006-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "A1 证据验证到真实值守任务物化（cron/tz/prompt/nextRun 对齐模板 cadence）与岗位 on_duty 读面，不发起真实模型回合执行（不会触发值守任务的 LLM 调用）。",
+      "node scripts/check-product-blueprint.mjs changes --strict 对全仓仍有 11 处既有跨仓/单侧登记违反（zhiyantai-internal、bench、mobile-cloud-dev 等与本包无关的并行条目），本包未触碰；本 change 未出现在其中。",
+      "工作树无自带 node_modules，运行测试时按同 sprint 兄弟 workbench 惯例临时软链共享 node_modules（gitignore 目录，不入库）；未改 package 依赖。",
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具，未能执行同 change 的 fd-memory 检索与写回；未伪造写入。"
+    ],
+    "followUps": [
+      "由 Tide 串行集成后验证本包落 main，并按证据链结算 us-yz-fleet-from-template 的 story verdict（不手改蓝图 status）。",
+      "归档时把 yizuo-fleet-from-template-evidence/spec.md 合并到 openspec/specs/ 并归档 change。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "story-evidence-test",
+      "path": "../../../../../test/fleet-from-template-story.test.mjs"
+    },
+    {
+      "id": "story-probes",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "template-parser",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/yizuo-fleet-from-template-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/yizuo-fleet-from-template-evidence/specs/yizuo-fleet-from-template-evidence/spec.md"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/yizuo-fleet-from-template-evidence/proposal.md"
+    },
+    {
+      "id": "story-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-006 收口 us-yz-fleet-from-template：补 A1/A2 真实路径场景探针与探针条目、成环错误点名 parentRef 边、创建 yizuo-fleet-from-template-evidence 并双侧登记 links.changes，按模板补全 instance.json 并置 status=review"
+    }
+  ]
+}

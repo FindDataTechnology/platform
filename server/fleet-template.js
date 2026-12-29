@@ -740,7 +740,13 @@ export function parseFleetTemplate(manifest, options = {}) {
     const walked = new Set();
     while (cursor != null) {
       if (cursor === m.ref || walked.has(cursor)) {
-        return { ok: false, error: `member '${m.ref}' parentRef chain forms a cycle`, code: "handoff_cycle" };
+        return {
+          ok: false,
+          // Name the edge, not just the member: `alpha parentRef 'beta'` is the
+          // exact parentRef link that closes the loop (A2 指出是哪条边).
+          error: `member '${m.ref}' parentRef '${m.parentRef}' chain forms a cycle`,
+          code: "handoff_cycle",
+        };
       }
       walked.add(cursor);
       cursor = byRef.get(cursor)?.parentRef ?? null;
