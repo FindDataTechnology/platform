@@ -756,12 +756,12 @@ const BT_INDICATOR = "000001_close";
 const BT_SOURCE = "astock";
 const BT_START = Date.UTC(2026, 0, 1);
 const BT_VALUES = [10, 11, 12, 15, 13, 9, 12, 16, 18, 11];
-const BT_POINTS = BT_VALUES.map((value, i) => ({
+const _BT_POINTS = BT_VALUES.map((value, i) => ({
   date: new Date(BT_START + i * DAY_MS).toISOString().slice(0, 10),
   value,
 }));
 const BT_RULE = { id: "close-above-13", indicator: BT_INDICATOR, source: BT_SOURCE, operator: "gt", threshold: 13 };
-const BT_REQUEST = { rule: BT_RULE, from: "2026-01-01", to: "2026-01-10" };
+const _BT_REQUEST = { rule: BT_RULE, from: "2026-01-01", to: "2026-01-10" };
 const BT_EXPECTED_TS = [
   "2026-01-04T00:00:00.000Z",
   "2026-01-08T00:00:00.000Z",

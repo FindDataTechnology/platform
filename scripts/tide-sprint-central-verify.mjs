@@ -149,7 +149,7 @@ export async function verifyWithGitHubPreview({
   const snapshotDir = path.join(repoRoot, outRel);
   const ghRepo = repo || DEFAULT_REPO;
   const ghWorkflow = workflow || DEFAULT_WORKFLOW;
-  const remoteUrl = githubUrl || `git@github.com:${ghRepo}.git`;
+  const remoteUrl = githubUrl || (ghRepo === DEFAULT_REPO ? DEFAULT_GITHUB_URL : `git@github.com:${ghRepo}.git`);
   const warnings = [];
   let cloneDir = null;
   let pushed = false;

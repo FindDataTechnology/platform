@@ -18,7 +18,6 @@
 // 默认账本：--ledger 取 COMMITMENT_LEDGER_FILE 或 ~/.career/commitment-ledger.json。
 // 退出码：0 = 求值完成（三态均可）；1 = 拒绝求值（未触发/执行者即裁决者/字段非法）；2 = 用法或 IO 错误。
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
@@ -109,11 +108,6 @@ function parseArgs(argv) {
     else throw new UsageError(`多余参数: ${tok}`);
   }
   return args;
-}
-
-function defaultLedgerPath() {
-  if (process.env.COMMITMENT_LEDGER_FILE) return path.resolve(process.env.COMMITMENT_LEDGER_FILE);
-  return path.join(homedir(), ".career", "commitment-ledger.json");
 }
 
 function loadLedger(file) {
