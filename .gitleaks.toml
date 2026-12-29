@@ -100,4 +100,9 @@ useDefault = true
     # server env passes toy non-secret keys to e2e/capture-upstream-mock.mjs;
     # the literal assignment trips generic-api-key's shape check.
     '''LLM_API_KEY="" VOICE_API_KEY=x VOICE_API_BASE=http://127\.0\.0\.1:3291''',
+    # Ability RBAC resource ids (2026-12-29 public-snapshot gate hit):
+    # "api:ability/<action>" is a resource identifier (colon + slash), not an
+    # "api: <key>" credential — generic-api-key's shape heuristic trips on it
+    # in lib/ability-auth.js and test/ability-v2-rbac.test.mjs.
+    '''api:ability/[a-z-]+''',
   ]
