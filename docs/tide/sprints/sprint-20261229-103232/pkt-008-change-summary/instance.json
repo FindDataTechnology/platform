@@ -1,0 +1,176 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change gov-politics-export-dataset-evidence：delta spec 已带 Purpose，执行 openspec archive --yes 将活跃 change 目录（15/15 任务已勾）移入 openspec/changes/archive/2026-12-29-gov-politics-export-dataset-evidence/，并合并主规格 openspec/specs/gov-politics-export-dataset-evidence/spec.md（+3 条 Requirement / 3 个 Scenario）；归档后两条场景判据 acc-gov-export-1 / acc-gov-export-2 复跑均 pass，导出单测 13/13 通过，主规格与蓝图 strict 校验通过，载体缺口归零，Goal Loop 对本故事/本 change 0 命中。",
+    "changes": [
+      {
+        "area": "openspec/changes/gov-politics-export-dataset-evidence/ → openspec/changes/archive/2026-12-29-gov-politics-export-dataset-evidence/",
+        "description": "归档收尾：先确认 delta spec 的 `## Purpose` 已存在（node scripts/openspec-ensure-purpose.mjs 报「已在 delta spec 带 Purpose（或无需补齐）」，未改 spec 内容），再执行 `openspec archive gov-politics-export-dataset-evidence --yes` 将活跃 change 目录整体移入归档目录；.openspec.yaml、proposal.md、acceptance.yaml、tasks.md（15/15 已勾）、specs/gov-politics-export-dataset-evidence/spec.md 均原样保留，不改代码、测试或蓝图正文。"
+      },
+      {
+        "area": "openspec/specs/gov-politics-export-dataset-evidence/spec.md",
+        "description": "openspec archive 合并生成主规格（+3 added，0 modified/removed）：锁定整批导出逐条出处三件套且条目数与被引用数一致、不可取引用标注「取数时有效，现不可达」并保留快照不静默剔除、故事场景判据以可复跑探针为证据且合成样例不构成实时回执三条 Requirement 与对应 3 个 Scenario；Purpose 沿用 delta spec，openspec validate gov-politics-export-dataset-evidence --strict 通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-008-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例：写入 summary/changes/verification/risks/followUps 与指向归档 change、主规格、蓝图、研究样例与场景探针的 refs 相对路径；version 由 0.1.0 置 1.0.0、status 由 draft 置 review，并在 changelog 追加本次收尾记录；id/template/objectType/kind 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-1",
+        "result": "exit 0；pass us-gov-export-dataset.acc-gov-export-1: 5 条（信息流 3 + 政体指标 2）整批导出，条目数==被引用数 5，逐条出处三件套齐（归档前与归档后各复跑一次均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-2",
+        "result": "exit 0；pass us-gov-export-dataset.acc-gov-export-2: 不可达条目 cninfo:2026-12-04:doc-0002 留在数据包（5/5）并标「取数时有效，现不可达」，快照原样保留（归档前与归档后各复跑一次均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/gov-research-dataset-export.test.mjs",
+        "result": "exit 0；tests 13 / pass 13 / fail 0 / skipped 0（归档前执行）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs gov-politics-export-dataset-evidence",
+        "result": "exit 0；gov-politics-export-dataset-evidence: 2 scenario declaration(s) valid（归档前执行；归档后该脚本只扫描 openspec/changes/<id> 活跃目录，不再响应已归档 change，由归档内 acceptance.yaml 与 check-product-blueprint.mjs 保留核对）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change gov-politics-export-dataset-evidence",
+        "result": "exit 0；ensure-purpose: gov-politics-export-dataset-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-export-dataset-evidence --strict",
+        "result": "exit 0；Change 'gov-politics-export-dataset-evidence' is valid（归档前执行）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive gov-politics-export-dataset-evidence --yes",
+        "result": "exit 0；Task status: ✓ Complete；Specs to update: gov-politics-export-dataset-evidence: create；Applying changes to openspec/specs/gov-politics-export-dataset-evidence/spec.md: + 3 added（Totals: + 3, ~ 0, - 0, → 0）；Change 'gov-politics-export-dataset-evidence' archived as '2026-12-29-gov-politics-export-dataset-evidence'；另有非阻塞告警 proposal.md Why section > 1000 characters",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate gov-politics-export-dataset-evidence --strict",
+        "result": "exit 0；Specification 'gov-politics-export-dataset-evidence' is valid（归档后主规格 3 Requirement / 3 Scenario）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list | grep -i gov-politics-export",
+        "result": "grep exit 1 无输出：gov-politics-export-dataset-evidence 已不在活跃 change 清单",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/gov-politics.yaml",
+        "result": "exit 0；product-blueprints/gov-politics.yaml: OK — 12 story(ies), version 13；✔ strict 通过（归档前与归档后均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs gov-politics 12",
+        "result": "exit 0；probe: gov-politics unlinked stories now=0 (total=12); required < 12；probe: carrier gap shrank — pass",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-gov-export-dataset --json",
+        "result": "exit 0；归档后仍识别 change gov-politics-export-dataset-evidence（changes 数组含该 changeId，gateVerdict=null）；declaredStatus/verdict=draft；scenarioCoverage {total:2, declared:2, missing:[]}；reasons 为 not_approved（story 仍为 draft）与 evidence_missing（acc-gov-export-1 / acc-gov-export-2 待 Tide 结算）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import {scanRepoGaps} from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"gov-politics\", limit: 0})'",
+        "result": "exit 0；gov-politics 蓝图候选清单中 us-gov-export-dataset 出现 0 次、gov-politics-export-dataset-evidence 出现 0 次（本 change 与故事缺口已闭合）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：仓库级仍因其他并行未归档 complete-but-open change 报红（本次 offender 12 项：agent-rbac-lex-enforce-evidence 等）；输出中 gov-politics-export-dataset-evidence 出现 0 次，本 change 已在归档目录且不在 offender 列表",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-103232/pkt-008-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-gov-export-dataset 的 status 保持 draft、verdict=draft，本包未修改 product-blueprints/gov-politics.yaml；gateVerdict 仍为 null（Tide gate/verdict 未结算），tide-blueprint show 仍列 not_approved 与 evidence_missing acc-gov-export-1/acc-gov-export-2，是否晋级由 Tide 按 acceptance.yaml 场景证据结算，不手改蓝图。",
+      "场景探针使用合成研究样例（test/fixtures/gov/research-dataset.json 的 _fixture.not_a_receipt=true），可达性判据由注入 checkReference 表达，不构成 fd-info / fd-zhengxin-reference 实时调用回执。",
+      "归档后 check-story-acceptance-decl.mjs 只读 openspec/changes/<changeId> 活跃目录，对已归档 change 不再响应；change↔故事关系改由 check-product-blueprint.mjs（扫描含 archive 目录）与归档内 acceptance.yaml 保留核对。",
+      "仓库级 test-openspec-archive-hygiene.mjs 仍红，为其他并行未归档 complete-but-open change 的既有问题（本次 12 项 offender 不含本 change），与本收尾包无关。",
+      "openspec archive 对 proposal.md 给出非阻塞告警「Why section should not exceed 1000 characters」，不影响归档结果与主规格 strict 校验。",
+      "当前工作树无 node_modules，按同批其他 worktree 的做法软链到 /Users/chengsishi/finddata/paas/node_modules（已被 gitignore，未入库）以运行 blueprint 校验脚本。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档 gov-politics-export-dataset-evidence 的场景证据结算通过后，us-gov-export-dataset 可按 acc-gov-export-1/acc-gov-export-2 晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "如需完整实时回执，后续接入 fd-info / fd-zhengxin-reference 实时调用并更新样例 not_a_receipt 标注（当前诚实边界为合成样例）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-export-dataset-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-export-dataset-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-export-dataset-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-gov-politics-export-dataset-evidence/specs/gov-politics-export-dataset-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/gov-politics-export-dataset-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "export-implementation",
+      "path": "../../../../../lib/gov-research-dataset-export.js"
+    },
+    {
+      "id": "research-fixture",
+      "path": "../../../../../test/fixtures/gov/research-dataset.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 收尾归档 change gov-politics-export-dataset-evidence：确认 delta spec 有 Purpose 后执行 openspec archive --yes 归档为 2026-12-29-gov-politics-export-dataset-evidence，并合并主规格 openspec/specs/gov-politics-export-dataset-evidence/spec.md（+3 Requirement / 3 Scenario）；复跑 acc-gov-export-1/acc-gov-export-2 均 pass、单测 13/13、主规格与蓝图 strict 通过、载体缺口归零、Goal Loop 对本 change 0 命中；补全本变更摘要对象实例并置 status=review。"
+    }
+  ]
+}
