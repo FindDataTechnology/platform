@@ -140,6 +140,34 @@ test("session harness executor: abilityContext executionId is attributed to evid
   assert.equal(runRow.executionId, "exec-abc");
 });
 
+test("session harness executor: thrown turn keeps ability spawn execution attribution", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({
+      harness: "fake-acp",
+      abilityContext: {
+        mountId: "mount-fail",
+        executionId: "exec-fail-abc",
+        digest: "e".repeat(64),
+        promptRenderer: "ability-context/2",
+      },
+      session: makeSession({ turnThrows: new Error("ACP initialize timed out after 30000ms") }),
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("ability-attribution-failure"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "predicate_failed");
+  const [ev] = store.listRecords("evidence", { taskId: "ability-attribution-failure" });
+  assert.equal(ev.executionId, "exec-fail-abc");
+  assert.equal(ev.evidence.facts.abilityContext.executionId, "exec-fail-abc");
+  assert.equal(ev.evidence.evidence.abilityContext.executionId, "exec-fail-abc");
+  assert.equal(ev.evidence.failureClass, "infra_failed");
+  assert.equal(store.listRecords("ledger", { taskId: "ability-attribution-failure" })[0].executionId, "exec-fail-abc");
+  assert.equal(store.listRecords("run", { taskId: "ability-attribution-failure" })[0].executionId, "exec-fail-abc");
+});
+
 test("session harness executor: openSession may return { session, harness } and stop failures never rewrite the verdict", async () => {
   const calls = { turns: [], stops: 0 };
   const store = createWorkStore({ backend: "memory" });
