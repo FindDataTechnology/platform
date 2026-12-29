@@ -434,16 +434,42 @@ test("document ledger classifies pending documents by packet progress state", ()
     assert.equal(ledger.summary.pending, 3);
     assert.equal(ledger.summary.pendingActive, 1);
     assert.equal(ledger.summary.pendingStalled, 2);
+    assert.equal(ledger.summary.actionable, 1);
+    assert.deepEqual(ledger.summary.remediationCounts, { complete_document: 1, recover_packet: 2 });
     assert.deepEqual(ledger.summary.pendingByPacketStatus, { running: 1, failed: 1, interrupted: 1 });
+    const byPacket = new Map(ledger.runs[0].documents.map((doc) => [doc.packetId, doc]));
+    assert.equal(byPacket.get("pkt-running").remediation.action, "complete_document");
+    assert.equal(byPacket.get("pkt-failed").remediation.action, "recover_packet");
+    assert.equal(byPacket.get("pkt-interrupted").remediation.action, "recover_packet");
     const compact = summarizeDocumentLedgerForObjects(ledger);
     assert.equal(compact.summary.pendingActive, 1);
     assert.equal(compact.summary.pendingStalled, 2);
+    assert.equal(compact.summary.actionable, 1);
+    assert.equal(compact.actionableTotal, 1);
+    assert.equal(compact.actionables[0].packetId, "pkt-running");
+    assert.equal(compact.actionables[0].remediation.action, "complete_document");
     assert.deepEqual(compact.summary.pendingByPacketStatus, { running: 1, failed: 1, interrupted: 1 });
+
+    const recover = buildDocumentLedger({ sprintDir, dispatchDir, action: "recover_packet" });
+    assert.equal(recover.count.runs, 1);
+    assert.equal(recover.count.documents, 2);
+    assert.equal(recover.summary.actionable, 0);
+    assert.equal(recover.summary.pendingStalled, 2);
+    assert.equal(recover.summary.remediationCounts.recover_packet, 2);
+    assert.deepEqual(recover.runs[0].documents.map((doc) => doc.packetId).sort(), ["pkt-failed", "pkt-interrupted"]);
+
+    const complete = buildDocumentLedger({ sprintDir, dispatchDir, action: "complete_document" });
+    assert.equal(complete.count.documents, 1);
+    assert.equal(complete.summary.actionable, 1);
+    assert.equal(complete.summary.pendingActive, 1);
+    assert.equal(complete.runs[0].documents[0].packetId, "pkt-running");
+
     const running = buildDocumentLedger({ sprintDir, dispatchDir, status: "pending" });
     assert.equal(running.count.documents, 3);
     const failedOnly = buildDocumentLedger({ sprintDir, dispatchDir, packetId: "pkt-failed" });
     assert.equal(failedOnly.summary.pendingActive, 0);
     assert.equal(failedOnly.summary.pendingStalled, 1);
+    assert.equal(failedOnly.summary.actionable, 0);
     assert.deepEqual(failedOnly.summary.pendingByPacketStatus, { failed: 1 });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
