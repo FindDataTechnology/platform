@@ -1,0 +1,27 @@
+# 故事场景证据声明：us-rbac-external-proxy.A1/A2/A3/A4
+# 判据自包含（不依赖外部数据库/线上服务）：
+#   · node --test test/rbac-external-proxy-story.test.mjs：真实 registerRbacRoutes +
+#     真实 scripts/rbac-proxy.mjs startProxy + 桩上游 + rbac/services/erp.json 的四条场景端到端测试；
+#   · node scripts/test-rbac-external-proxy.mjs：真实子进程 `node scripts/rbac-proxy.mjs`
+#     （CLI 参数解析 + RBAC_IDENTITY_SECRET 环境 + loopback HTTP）逐场景复跑。
+scenarios:
+  - story: us-rbac-external-proxy
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-external-proxy-story.test.mjs && node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario A1
+    expect: "pass"
+  - story: us-rbac-external-proxy
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-external-proxy-story.test.mjs && node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario A2
+    expect: "pass"
+  - story: us-rbac-external-proxy
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-external-proxy-story.test.mjs && node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario A3
+    expect: "pass"
+  - story: us-rbac-external-proxy
+    scenario: A4
+    kind: command-succeeds
+    target: node --test test/rbac-external-proxy-story.test.mjs && node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario A4
+    expect: "pass"
