@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-025-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 securities-trading 故事 us-sec-reset-demo（试完一键复位，演示账户可复用）：基于当前基线（reset()/reconcileAccountReset 与 POST /api/securities-trading/paper/accounts/:accountId/reset 已由 securities-reset-idempotent-evidence 落入）补齐 acc-sec-7 场景探针（demo.sample 同状态演示账户 pt-trial → POST reset → 清空持仓/成交、现金与权益回初始值 100000、复位回执可对账、复位后可复用）、lib 单测与真实 loopback HTTP 用例；按当前源码精确重生成 RBAC 宿主路由表补入复位写路由（--check 通过）；新增故事证据载体 change securities-reset-demo-evidence（acceptance.yaml + spec delta 与主 spec 同步）并在 product-blueprints/securities-trading.yaml 登记 links.changes（version 13→14，故事 status 保持 draft）。验证：探针 --all 22/22 pass、相关单测/路由测试 35/35 pass、rbac-host-wire 4/4 pass、openspec/blueprint 校验通过。未取得 paper.finddatatech.cloud 线上带日期复位回执，不改 domains.json 的 evidence.reset_ok=null，不把故事手改 verified。",
+    "changes": [
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "新增 resetDemoAcc7()（us-sec-reset-demo.acc-sec-7）场景探针并注册 CHECKS（同步文件头注释与用法行，新增 reconcileAccountReset 导入）：给定演示账户 pt-trial（demo:true，期初现金 100000、期初无持仓）由 2 笔无手续费买入（BUY 10@3.97 + BUY 7894@3.81）喂成与 demo.sample 同状态（现金 69884.16、权益 100000、持仓 007355×7904 @3.81020243、最近成交 BUY 7894 @3.81、fills_count=2）→ POST /api/securities-trading/paper/accounts/pt-trial/reset → 断言 200、schema=securities-account-reset/1、cleared={positions:1,fills:2,orders:2}、before 逐字段一致、after 现金/权益 100000、open_positions=0、positions=[]、fills_count=0、last_fill=null、reconciliation.ok=true；只读面同源（摘要=after、成交空、旧回执 404、对账 NO_RECEIPTS 且 cash.actual=100000、拆解空账户）；篡改摘要被 reconcileAccountReset 具名拒绝（RESET_CASH_MISMATCH/RESET_POSITIONS_MISMATCH）；复位后可复用重新下单 ord-pt-trial-000001 现金 98995；未知账户复位 404 ACCOUNT_NOT_FOUND。"
+      },
+      {
+        "area": "lib/securities-fill-receipt.test.mjs / server/routes/securities-fill-receipts.test.js",
+        "description": "各新增 1 条 us-sec-reset-demo 直接用例：lib 单测覆盖 demo.sample 同状态演示账户 reset() 清空持仓与成交、现金/权益回初始值 100000、复位后自动订单序号从 ord-pt-trial-000001 重新起算与重新入账；路由测试新增真实 loopback HTTP 用例（HTTP 下单喂成 demo.sample 同状态 → POST /accounts/pt-trial/reset → 摘要回初始态、旧回执 404 → 复位后重新下单现金 98995）。合计 node --test 35/35 pass。"
+      },
+      {
+        "area": "lib/rbac-host-routes.js / rbac/services/facet-host.json",
+        "description": "由 node scripts/rbac-host-wire-gen.mjs 按当前源码精确重生成：仅补入复位写路由动作 securities-trading-paper-account-5efca0（HOST_WRITE_ROUTE_TABLE +1 行；facet-host actions 增加该动作、operator 角色加该动作，合计 +10/-1 行），修复复位路由落地后未收编导致的 --check STALE；未改 server.js，避开上次候选落地时 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 的合并冲突面。"
+      },
+      {
+        "area": "openspec/changes/securities-reset-demo-evidence/* 与 openspec/specs/securities-reset-demo-evidence/spec.md",
+        "description": "新增故事证据载体 change：proposal.md（Why/What Changes/判据口径/Non-goals/Impact）、acceptance.yaml（1 条 command-succeeds 声明 us-sec-reset-demo/acc-sec-7，target=node scripts/test-securities-trading-stories.mjs --story us-sec-reset-demo --scenario acc-sec-7）、tasks.md/tasks.yaml（review_verify: combined，含 implement 与 3 条 verify 任务）、.openspec.yaml、delta spec（2 条 Requirement，acc-sec-7 与声明/蓝图双侧登记），并同步主 spec；openspec validate --type change/--type spec --strict 均 valid。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml",
+        "description": "为 us-sec-reset-demo 登记 links.changes: [securities-reset-demo-evidence]，version 13→14、updated 2026-12-29 并追加 history v14；不改故事正文、acceptance 文本与 status: draft（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-025-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全对象实例 blocks（summary/changes/verification/risks/followUps）与 refs，version 1.0.0、status review、追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reset-demo --scenario acc-sec-7",
+        "result": "exit 0：pass us-sec-reset-demo.acc-sec-7 — 演示账户 pt-trial 复位前持仓 007355×7904 @3.81020243、2 笔成交（BUY 7894 @3.81）、现金 69884.16（与 demo.sample 一致）；POST /accounts/pt-trial/reset → 200（schema=securities-account-reset/1，cleared={positions:1,fills:2,orders:2}），持仓清空、现金/权益回初始值 100000、fills_count=0、last_fill=null、reconciliation.ok=true；旧回执 404、拆解空账户；复位后重新下单 ord-pt-trial-000001 现金 98995；未知账户 404",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "22 条场景判据全部 pass（含新增 us-sec-reset-demo.acc-sec-7 与既有 21 条），0 fail，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js",
+        "result": "tests 35 / pass 35 / fail 0（含新增 lib 单测与真实 loopback HTTP reset 用例），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs",
+        "result": "tests 4 / pass 4 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-reset-demo-evidence",
+        "result": "securities-reset-demo-evidence: 1 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 14；strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-reset-demo-evidence --type change --strict && openspec validate securities-reset-demo-evidence --type spec --strict",
+        "result": "Change 'securities-reset-demo-evidence' is valid / Specification 'securities-reset-demo-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-reset-demo-evidence",
+        "result": "ensure-purpose: securities-reset-demo-evidence 已在 delta spec 带 Purpose，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未接 paper.finddatatech.cloud 线上模拟盘：acc-sec-7 判据是仓内 PaperFillLedger + REST 面的确定性复跑证据，不是线上带日期的真实复位回执；web/public/domains.json 的 evidence.reset_ok 仍为 null，故事 status 保持 draft，verified 由 Tide gate 判定。",
+      "基线已由 securities-reset-idempotent-evidence 落了 reset()/reconcileAccountReset 与 POST reset 路由实现，本包未改 lib/securities-fill-receipt.js 与 server/routes/securities-fill-receipts.js；两者行为由既有 + 新增用例共同锁住（35/35 pass）。",
+      "独立限价单账本（lib/securities-limit-order.js 的挂单/冻结）不在本复位对象内：复位只覆盖 PaperFillLedger 的市价/一句话成交账本，未新增限价单复位路径。",
+      "scripts/test-securities-trading-stories.mjs 的 acc-sec-7 探针用 2 笔无手续费种子买入复刻 demo.sample 状态（10@3.97 + 7894@3.81）；若 demo.sample 实录更新，探针按最新实录字段对表会如实暴露差异。"
+    ],
+    "followUps": [
+      "若后续取得 paper.finddatatech.cloud 线上带日期的真实复位回执，再交给 Tide 结算把 evidence.reset_ok 与 us-sec-reset-demo 的 verified 状态更新（当前不手改 domains.json/蓝图状态）。",
+      "归档 securities-reset-demo-evidence 时确认主 spec 与 delta spec 同步（已同步落盘），并按仓库 openspec 流程归档。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/securities-reset-demo-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/securities-reset-demo-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/securities-reset-demo-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/securities-reset-demo-evidence/tasks.yaml"
+    },
+    {
+      "id": "delta-spec",
+      "path": "../../../../../openspec/changes/securities-reset-demo-evidence/specs/securities-reset-demo-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/securities-reset-demo-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "fill-receipt-routes",
+      "path": "../../../../../server/routes/securities-fill-receipts.js"
+    },
+    {
+      "id": "fill-receipt-lib-test",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs"
+    },
+    {
+      "id": "fill-receipt-routes-test",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js"
+    },
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "rbac-facet-host",
+      "path": "../../../../../rbac/services/facet-host.json"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-025 补全 securities-trading 故事 us-sec-reset-demo：新增 acc-sec-7 场景探针（demo.sample 同状态演示账户 pt-trial → POST reset → 清空持仓/成交、现金与权益回 100000、回执对账、复位后复用）、lib 单测与真实 loopback HTTP reset 用例，重生成 RBAC 宿主路由表补入复位写路由，新增故事证据载体 change securities-reset-demo-evidence（acceptance.yaml + delta spec + 主 spec）并在 product-blueprints/securities-trading.yaml 登记 links.changes（version 13→14，故事保持 draft），补全本变更摘要对象实例（status=review）。"
+    }
+  ]
+}
