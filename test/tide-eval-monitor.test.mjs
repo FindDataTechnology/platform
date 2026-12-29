@@ -1,0 +1,436 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents, writeTideEvent, emitTideEvent } from "../lib/tide-telemetry.js";
+import { deriveSprintEvents } from "../lib/tide-run-events.js";
+import { saveSprintRecord, readSprintRecord } from "../lib/facet-sprint.js";
+import { evaluateRun, buildModeScorecards, wilsonInterval } from "../lib/tide-evaluation.js";
+import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
+import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
+import { recommendModesForTask } from "../lib/tide-mode-router.js";
+import { createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark } from "../lib/tide-mode-benchmark.js";
+import { normalizeTaskProfile, inferTaskProfile } from "../lib/tide-task-profile.js";
+import { createWorkstream, saveWorkstream, readWorkstream } from "../lib/tide-workstreams.js";
+import { listDevModes, loadDevModeSnapshot } from "../lib/development-modes.js";
+import { buildTideMonitorPayload, buildRunEvalPayload, buildModeRouterPayload, buildModeScorecardsPayload, buildBenchmarkPayload } from "../facet/sprint-routes.js";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function tmpDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function makeRecord(id = "run-test-001", overrides = {}) {
+  const now = Date.now();
+  return {
+    schema: "facet-sprint/1",
+    sprintId: id,
+    repoRoot: REPO_ROOT,
+    baseSha: "base",
+    createdAt: now - 60_000,
+    updatedAt: now,
+    status: "running",
+    capacity: 18,
+    mode: "fast-sprint",
+    modeSnapshot: { id: "fast-sprint", version: "1.2.0", digest: "sha-demo" },
+    workstreamId: "ws-test",
+    packets: [
+      {
+        id: "pkt-001",
+        title: "implement feature",
+        blueprint: "demo",
+        storyId: "s1",
+        status: "running",
+        attempts: 1,
+        stageIndex: 0,
+        stageResults: [],
+        gateResults: [],
+        gateApprovalLog: [],
+        retryHistory: [],
+        recoveryLog: [],
+        cancelLog: [],
+        changedFiles: [],
+        usage: { totalTokens: 1200 },
+        startedAt: now - 30_000,
+      },
+    ],
+    integration: {},
+    ciRuns: [],
+    releases: [],
+    ...overrides,
+  };
+}
+
+function makeCompletedExample(id = "run-done-001", { mode = "fast-sprint", ci = true, landed = true, head = "abc123" } = {}) {
+  const now = Date.now();
+  const rec = makeRecord(id, {
+    status: "integrated",
+    createdAt: now - 120_000,
+    updatedAt: now - 1000,
+    mode,
+    modeSnapshot: { id: mode, version: "1.2.0", digest: "sha-" + mode },
+    packets: [
+      {
+        id: "pkt-001",
+        title: "implement feature",
+        blueprint: "demo",
+        storyId: "s1",
+        status: "integrated",
+        attempts: 1,
+        stageResults: [{ stage: "implement", status: "passed" }],
+        gateResults: [{ gateId: "verify", status: "passed" }],
+        gateApprovalLog: [],
+        retryHistory: [],
+        recoveryLog: [],
+        cancelLog: [],
+        changedFiles: ["a.js"],
+        commitSha: "pkt-sha",
+        usage: { totalTokens: 1200 },
+        startedAt: now - 100_000,
+        finishedAt: now - 50_000,
+      },
+      {
+        id: "pkt-002",
+        title: "no change needed",
+        blueprint: "demo",
+        storyId: "s2",
+        status: "no_changes",
+        attempts: 1,
+        stageResults: [],
+        gateResults: [],
+        gateApprovalLog: [],
+        retryHistory: [],
+        recoveryLog: [],
+        cancelLog: [],
+        changedFiles: [],
+      },
+    ],
+    integration: { head, ...(landed ? { landedSha: "landed-sha", landedRemote: "gitee" } : {}) },
+    ciRuns: ci ? [{ id: "ci-001", provider: "github-actions", sha: head, integrationSha: head, status: "passed", finishedAt: new Date(now - 2000).toISOString() }] : [],
+    releases: landed ? [{ id: "rel-001", approvedBy: "alice", approvedAt: new Date(now - 1500).toISOString(), sha: head, ciRunId: "ci-001" }] : [],
+  });
+  return rec;
+}
+
+test("tide telemetry writes append-only events, redacts secrets and filters", () => {
+  const dir = tmpDir("tide-telemetry-");
+  const file = resolveTideTelemetryFile({ env: {}, dispatchDir: dir });
+  const ev1 = writeTideEvent({ type: "tide.test.one", payload: { runId: "r1", token: "secret", nested: { password: "pw", ok: true } } }, { dispatchDir: dir });
+  assert.equal(ev1.file, file);
+  assert.equal(ev1.event.schema, "tide-event/1");
+  assert.equal(ev1.event.payload.token, undefined);
+  assert.equal(ev1.event.payload.nested.password, undefined);
+  assert.equal(ev1.event.payload.nested.ok, true);
+  writeTideEvent({ type: "tide.test.two", payload: { runId: "r2" } }, { dispatchDir: dir });
+  assert.throws(() => writeTideEvent({ type: "not-tide.event", payload: {} }, { dispatchDir: dir }), /invalid tide event type/);
+  assert.equal(readTideEvents({ dispatchDir: dir }).length, 2);
+  assert.equal(readTideEvents({ dispatchDir: dir, runId: "r1" }).length, 1);
+  assert.equal(readTideEvents({ dispatchDir: dir, type: "tide.test.two" }).length, 1);
+  assert.equal(summarizeTideEvents(readTideEvents({ dispatchDir: dir })).counts["tide.test.one"], 1);
+  // Best-effort emitter must not throw when the target is unwritable.
+  const bad = emitTideEvent({ type: "tide.test.bad", payload: {} }, { file: "/dev/null/nope/events.jsonl" });
+  assert.equal(bad, null);
+});
+
+test("sprint record persistence projects planned/status/stage/CI/conflict/land events", () => {
+  const dir = tmpDir("tide-events-sprint-");
+  const sprintDir = tmpDir("tide-sprint-");
+  const env = { ...process.env, TIDE_DISPATCH_DIR: dir, FACET_SPRINT_DIR: sprintDir };
+  const rec = makeRecord("run-events-001");
+  rec.packets[0].status = "queued";
+  saveSprintRecord(rec, { env });
+  let events = readTideEvents({ env });
+  assert.ok(events.some((e) => e.type === "tide.run.planned"));
+  assert.ok(events.some((e) => e.type === "tide.packet.planned"));
+
+  rec.status = "running";
+  rec.packets[0].status = "running";
+  rec.packets[0].stageIndex = 1;
+  rec.packets[0].stageResults = [{ stage: "specify", status: "passed", commitSha: "c1" }];
+  saveSprintRecord(rec, { env });
+  events = readTideEvents({ env });
+  assert.ok(events.some((e) => e.type === "tide.packet.stage" && e.payload.stage === "specify"));
+  assert.ok(events.some((e) => e.type === "tide.packet.status" && e.payload.to === "running"));
+
+  rec.packets[0].status = "integrated";
+  rec.packets[0].attempts = 2;
+  rec.packets[0].retryHistory = [{ at: Date.now(), status: "failed", error: "wrong sha" }];
+  rec.packets[0].gateApprovalLog = [{ gateId: "spec-review", approved: true, by: "judge:auto", at: new Date().toISOString() }];
+  rec.status = "integrated";
+  rec.integration = { head: "deadbeef" };
+  rec.ciRuns = [{ id: "ci-001", provider: "github-actions", sha: "deadbeef", status: "passed", finishedAt: new Date().toISOString() }];
+  saveSprintRecord(rec, { env });
+  events = readTideEvents({ env });
+  assert.ok(events.some((e) => e.type === "tide.packet.retry"));
+  assert.ok(events.some((e) => e.type === "tide.packet.gate" && e.payload.gateId === "spec-review"));
+  assert.ok(events.some((e) => e.type === "tide.integration.merged" && e.payload.sha === "deadbeef"));
+  assert.ok(events.some((e) => e.type === "tide.ci.finished" && e.payload.status === "passed"));
+  assert.ok(events.some((e) => e.type === "tide.run.finished" && e.payload.to === "integrated"));
+
+  rec.integration.lastLandError = "CONFLICT (content): merge conflict in blueprint.yaml";
+  saveSprintRecord(rec, { env });
+  assert.ok(readTideEvents({ env }).some((e) => e.type === "tide.integration.conflict"));
+
+  rec.integration.landedSha = "landed1";
+  rec.releases = [{ id: "rel-001", approvedBy: "alice", approvedAt: new Date().toISOString(), sha: "deadbeef", ciRunId: "ci-001" }];
+  saveSprintRecord(rec, { env });
+  events = readTideEvents({ env });
+  assert.ok(events.some((e) => e.type === "tide.integration.landed" && e.payload.sha === "landed1"));
+  assert.ok(events.some((e) => e.type === "tide.release.approved" && e.payload.by === "alice"));
+
+  // Saving an identical record again emits nothing new.
+  const countBefore = readTideEvents({ env }).length;
+  saveSprintRecord(rec, { env });
+  assert.equal(readTideEvents({ env }).length, countBefore);
+  assert.equal(readSprintRecord("run-events-001", { env })?.status, "integrated");
+
+  // Pure projection is deterministic and does not require files.
+  const projected = deriveSprintEvents(makeRecord("a"), rec);
+  assert.ok(projected.every((e) => e.schema === "tide-event/1"));
+});
+
+test("evaluation treats integrated-without-CI, no_changes and canceled as non-success", () => {
+  const noCi = makeCompletedExample("run-noci", { ci: false });
+  const evalNoCi = evaluateRun(noCi);
+  assert.equal(evalNoCi.metrics.verifiedSuccess, 0);
+  assert.equal(evalNoCi.metrics.ciPassed, false);
+  assert.equal(evalNoCi.outcomes.no_change, 1);
+  assert.equal(evalNoCi.outcomes.integrated_unverified, 1);
+  assert.equal(evalNoCi.metrics.artifactDenominator, 1);
+
+  const wrongSha = makeCompletedExample("run-wrongsha", { ci: true, head: "head-x" });
+  wrongSha.ciRuns[0].sha = "other";
+  wrongSha.ciRuns[0].integrationSha = "other";
+  assert.equal(evaluateRun(wrongSha).metrics.verifiedSuccess, 0);
+
+  const good = makeCompletedExample("run-good");
+  const evalGood = evaluateRun(good);
+  assert.equal(evalGood.metrics.verifiedSuccess, 1);
+  assert.equal(evalGood.metrics.landedSuccess, 1);
+  assert.equal(evalGood.metrics.firstPass, 1);
+  assert.equal(evalGood.metrics.verifiedSuccessRate, 0.5); // 1 strict success / 2 planned packets (no_changes is not success)
+  assert.equal(evalGood.outcomes.verified_success ?? evalGood.outcomes.landed_success, 1);
+  assert.ok(evalGood.metrics.verifiedSuccessInterval.low <= 0.5);
+  assert.match(summarizeRun(good, evalGood), /1\/2 包严格有效完成/);
+  assert.match(summarizeRun(good, evalGood), /批次 CI 已通过/);
+
+  const notLanded = evaluateRun(makeCompletedExample("run-unlanded", { landed: false }));
+  assert.equal(notLanded.metrics.verifiedSuccess, 1);
+  assert.equal(notLanded.metrics.landedSuccess, 0);
+
+  const canceled = makeCompletedExample("run-canceled");
+  canceled.status = "canceled";
+  canceled.packets = [{ ...canceled.packets[0], status: "canceled" }];
+  const evalCanceled = evaluateRun(canceled);
+  assert.equal(evalCanceled.metrics.verifiedSuccess, 0);
+  assert.equal(evalCanceled.outcomes.aborted, 1);
+
+  // Human retry + human approval count as intervention; judge/auto does not.
+  const intervened = makeCompletedExample("run-human");
+  intervened.packets[0].attempts = 2;
+  intervened.packets[0].manualRetries = 1;
+  intervened.packets[0].gateApprovalLog = [{ gateId: "spec-review", approved: true, by: "alice" }];
+  const evalIntervened = evaluateRun(intervened);
+  assert.equal(evalIntervened.metrics.humanInterventionCount, 2);
+  assert.equal(evalIntervened.metrics.firstPass, 0);
+
+  const wilson = wilsonInterval(8, 10);
+  assert.ok(wilson.low < 0.8 && wilson.high > 0.8);
+  assert.equal(wilsonInterval(0, 0).rate, null);
+});
+
+test("mode scorecards aggregate by task class with strict rates", () => {
+  const records = [
+    makeCompletedExample("r1", { mode: "fast-sprint" }),
+    { ...makeCompletedExample("r2", { mode: "spec-driven", landed: false }), taskProfile: normalizeTaskProfile({ taskClass: "spec-contract", artifactType: "spec", specReviewNeed: 5, source: "specified" }) },
+    makeCompletedExample("r3", { mode: "fast-sprint", ci: false }),
+  ];
+  const cards = buildModeScorecards(records);
+  const fast = cards.modes.find((m) => m.mode === "fast-sprint");
+  assert.equal(fast.overall.finalizedRuns, 2);
+  assert.equal(fast.overall.packets, 4);
+  assert.equal(fast.overall.verifiedSuccess, 1);
+  assert.equal(fast.overall.verifiedSuccessRate.rate, 0.25);
+  const spec = cards.modes.find((m) => m.mode === "spec-driven");
+  assert.equal(spec.byTaskClass[0].taskClass, "spec-contract");
+  assert.equal(spec.overall.verifiedSuccessRate.rate, 0.5);
+});
+
+test("monitoring produces active-run stalls, aggregate missing-CI/conflict/drift alerts and timelines", () => {
+  const now = Date.now();
+  const stale = makeRecord("run-stale", { createdAt: now - 3_600_000, updatedAt: now - 2_000_000 });
+  const noCi = makeCompletedExample("run-noci2", { ci: false });
+  const conflict = makeCompletedExample("run-conflict");
+  conflict.status = "partially_integrated";
+  conflict.integration.lastLandError = "CONFLICT in shared blueprint";
+  const drift = { workstreamId: "ws-old", mode: "spec-driven", differences: ["governance"], legacyGovernance: true };
+  const events = [{ eventId: "e1", at: now - 1000, type: "tide.packet.status", payload: { runId: "run-stale", packetId: "pkt-001", error: "ACP initialize failed: ACP initialized timed out after 30000ms" } }];
+  const health = buildTideHealth({ records: [stale, noCi, conflict], events, modeDrifts: [drift], now, staleRunMs: 900_000 });
+  assert.equal(health.status, "degraded");
+  assert.ok(health.alerts.some((a) => a.code === "RUN_STALLED" && a.runId === "run-stale"));
+  assert.ok(health.alerts.some((a) => a.code === "ACP_INIT_TIMEOUT"));
+  const missing = health.alerts.find((a) => a.code === "INTEGRATED_WITHOUT_CI");
+  assert.ok(missing);
+  assert.ok(missing.runIds.includes("run-noci2"));
+  const conflictAlert = health.alerts.find((a) => a.code === "INTEGRATION_CONFLICT");
+  assert.ok(conflictAlert.runIds.includes("run-conflict"));
+  assert.ok(health.alerts.some((a) => a.code === "MODE_SNAPSHOT_DRIFT"));
+  assert.equal(health.activeRuns.length, 1);
+
+  const timeline = runTimeline(stale, { events });
+  assert.ok(timeline.some((p) => p.type === "tide.packet.status"));
+  assert.ok(timeline.some((p) => p.type === "run_created"));
+  assert.ok(summarizeRun(stale).includes("尚无绑定集成 SHA 的通过 CI"));
+});
+
+test("mode lifecycle detects legacy drift, validates corrected contracts, and migrates explicitly", () => {
+  const dispatchDir = tmpDir("tide-ws-lifecycle-");
+  const env = { ...process.env, TIDE_DISPATCH_DIR: dispatchDir };
+  const ws = createWorkstream({ id: "ws-life", mode: "spec-driven", repo: REPO_ROOT, blueprint: "demo", maxItems: 5, maxSlots: 3 }, { env, dispatchDir });
+  assert.ok(ws.modeSnapshot.governance, "new workstream snapshot should carry resolved governance");
+  assert.equal(ws.modeSnapshot.execution.autoLand, false);
+  const contract = validateModeContract(ws.modeSnapshot, { repoRoot: REPO_ROOT, env });
+  assert.equal(contract.ok, true);
+  assert.equal(contract.warnings.length, 0);
+  const profile = resolveModeEvaluationProfile("spec-driven", { repoRoot: REPO_ROOT, env });
+  assert.equal(profile.source, "manifest");
+  assert.ok(profile.taskClasses["spec-contract"] > 0.9);
+
+  // Simulate an old pinned snapshot (legacy null governance + manifest autoLand).
+  const legacy = { ...ws.modeSnapshot, governance: null, digest: "legacy-digest", execution: { ...ws.modeSnapshot.execution, autoLand: true } };
+  saveWorkstream({ ...ws, modeSnapshot: legacy, modeSummary: null }, { dispatchDir });
+  const drift = checkWorkstreamModeDrift(readWorkstream("ws-life", { dispatchDir }), { env, repoRoot: REPO_ROOT });
+  assert.equal(drift.ok, false);
+  assert.equal(drift.legacyGovernance, true);
+  assert.ok(drift.differences.includes("governance"));
+  assert.ok(drift.differences.includes("execution.autoLand"));
+  assert.equal(drift.repairable, true);
+
+  const dry = migrateWorkstreamMode("ws-life", { apply: false, env, dispatchDir, repoRoot: REPO_ROOT });
+  assert.equal(dry.applied, false);
+  assert.equal(readWorkstream("ws-life", { dispatchDir }).modeSnapshot.digest, "legacy-digest");
+
+  const applied = migrateWorkstreamMode("ws-life", { apply: true, by: "test", env, dispatchDir, repoRoot: REPO_ROOT });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.applied, true);
+  const after = readWorkstream("ws-life", { dispatchDir });
+  assert.equal(after.modeSnapshot.digest, loadDevModeSnapshot("spec-driven", { repoRoot: REPO_ROOT, env }).digest);
+  assert.ok(after.modeSnapshot.governance);
+  assert.equal(after.modeSnapshot.execution.autoLand, false);
+  assert.equal(after.maxItems, 5, "migration must preserve workstream-level capacity");
+  assert.equal(after.modeMigrationLog.length, 1);
+  assert.equal(checkWorkstreamModeDrift(after, { env, repoRoot: REPO_ROOT }).ok, true);
+  assert.ok(readTideEvents({ dispatchDir }).some((e) => e.type === "tide.workstream.mode_migrated"));
+  assert.ok(readTideEvents({ dispatchDir }).some((e) => e.type === "tide.workstream.created"));
+});
+
+test("task profile and deterministic mode router prefer matching mode and never auto-promote", () => {
+  const specProfile = normalizeTaskProfile({ artifactType: "spec", specReviewNeed: 5, acceptanceTestability: 4, source: "specified" });
+  assert.equal(specProfile.taskClass, "spec-contract");
+  const specRoute = recommendModesForTask({ profile: specProfile, repoRoot: REPO_ROOT, records: [], events: [] });
+  assert.equal(specRoute.recommended, "spec-driven");
+  assert.equal(specRoute.confidence.limited, true);
+  assert.equal(specRoute.cannotAutoPromoteDefault, true);
+  assert.equal(specRoute.candidates[0].mode, "spec-driven");
+
+  const exploration = inferTaskProfile({ goal: "调研评测体系并探索方案" });
+  assert.ok(["exploration", "research"].includes(exploration.taskClass));
+  const exploreRoute = recommendModesForTask({ profile: exploration, repoRoot: REPO_ROOT, records: [], events: [] });
+  assert.equal(exploreRoute.recommended, "discovery");
+
+  const listed = listDevModes({ repoRoot: REPO_ROOT });
+  assert.equal(listed.modes.filter((m) => m.ok).length, 8);
+  assert.ok(listed.modes.every((m) => !m.governance?.preflight || (m.governance.preflight.requireBlueprintStory === true && m.governance.preflight.requireAcceptance === true)));
+});
+
+test("paired benchmark refuses conclusions before preregistered samples and compares task-matched arms", () => {
+  const plan = createBenchmarkPlan({
+    id: "bench-demo",
+    tasks: [
+      { id: "task-a", goal: "implement feature", profile: { taskClass: "implementation", artifactType: "code" } },
+      { id: "task-b", goal: "fix bug", profile: { taskClass: "maintenance", artifactType: "code" } },
+    ],
+    arms: [
+      { id: "single-agent-direct", kind: "baseline" },
+      { id: "fast-sprint", kind: "tide", mode: "fast-sprint" },
+    ],
+    requiredSamples: 1,
+  });
+  assert.equal(plan.rows.length, 4);
+  const tagged = [];
+  // Baseline fails task-a/task-b with no CI / no integration; Tide succeeds both.
+  for (const task of ["task-a", "task-b"]) {
+    const base = makeCompletedExample(`base-${task}`, { ci: false });
+    tagged.push(tagRunForBenchmark(base, { benchmarkId: "bench-demo", taskId: task, arm: "single-agent-direct" }));
+    const arm = makeCompletedExample(`arm-${task}`, { ci: true });
+    tagged.push(tagRunForBenchmark(arm, { benchmarkId: "bench-demo", taskId: task, arm: "fast-sprint" }));
+  }
+  const report = evaluateBenchmarkReport({ plan, records: tagged });
+  assert.equal(report.status, "complete");
+  assert.equal(report.conclusionAllowed, true);
+  assert.equal(report.taggedRuns, 4);
+  assert.equal(report.sampleRequirements.sufficientCells, 4);
+  const compare = report.comparisons.find((c) => c.armId === "fast-sprint");
+  assert.equal(compare.sufficient, true);
+  assert.equal(compare.wins, 2);
+  assert.equal(compare.claim, "better_on_verified_completion");
+
+  const partial = evaluateBenchmarkReport({ plan, records: tagged.slice(0, 1) });
+  assert.equal(partial.status, "insufficient_samples");
+  assert.equal(partial.conclusionAllowed, false);
+});
+
+test("API builders expose monitor, run evaluation, scorecards, router and benchmark projections", () => {
+  const root = tmpDir("tide-api-builder-");
+  const sprintDir = path.join(root, "sprint");
+  const dispatchDir = path.join(root, "dispatch");
+  fs.mkdirSync(sprintDir, { recursive: true });
+  fs.mkdirSync(dispatchDir, { recursive: true });
+  const env = { ...process.env, FACET_SPRINT_DIR: sprintDir, TIDE_DISPATCH_DIR: dispatchDir };
+  const rec = makeCompletedExample("run-api-001");
+  saveSprintRecord(rec, { env });
+  // A second save projects timeline/evidence events.
+  rec.packets[0].gateApprovalLog = [{ gateId: "spec-review", approved: true, by: "judge:auto", at: new Date().toISOString() }];
+  saveSprintRecord(rec, { env });
+
+  const monitor = buildTideMonitorPayload({ env, repoRoot: REPO_ROOT });
+  assert.equal(monitor.ok, true);
+  assert.equal(monitor.schema, "tide-monitor/1");
+  assert.ok(monitor.eventSummary.total >= 3);
+  assert.equal(monitor.health.schema, "tide-health/1");
+  assert.ok(monitor.scorecards.modes.some((m) => m.mode === "fast-sprint"));
+
+  const run = buildRunEvalPayload({ runId: "run-api-001", env });
+  assert.equal(run.ok, true);
+  assert.equal(run.evaluation.metrics.verifiedSuccess, 1);
+  assert.ok(run.timeline.length >= 2);
+  assert.match(run.summary, /run-api-001/);
+
+  const cards = buildModeScorecardsPayload({ env, repoRoot: REPO_ROOT });
+  assert.equal(cards.ok, true);
+  assert.ok(cards.profiles["fast-sprint"].taskClasses.implementation > 0.9);
+  assert.equal(cards.contracts["spec-driven"].errors.length, 0);
+
+  const routed = buildModeRouterPayload({ goal: "编写接口契约与规格评审", profile: { taskClass: "spec-contract", artifactType: "spec", specReviewNeed: 5 }, env, repoRoot: REPO_ROOT });
+  assert.equal(routed.ok, true);
+  assert.equal(routed.recommended, "spec-driven");
+
+  const plan = createBenchmarkPlan({
+    id: "bench-api",
+    tasks: [{ id: "task-a", goal: "implement feature", profile: { taskClass: "implementation", artifactType: "code" } }],
+    arms: [{ id: "single-agent-direct", kind: "baseline" }, { id: "fast-sprint", kind: "tide", mode: "fast-sprint" }],
+    requiredSamples: 1,
+  });
+  const planFile = path.join(root, "plan.json");
+  fs.writeFileSync(planFile, JSON.stringify(plan), "utf8");
+  tagRunForBenchmark(rec, { benchmarkId: "bench-api", taskId: "task-a", arm: "fast-sprint" });
+  saveSprintRecord(tagRunForBenchmark(rec, { benchmarkId: "bench-api", taskId: "task-a", arm: "fast-sprint" }), { env });
+  const bench = buildBenchmarkPayload({ planFile, env });
+  assert.equal(bench.ok, true);
+  assert.equal(bench.report.taggedRuns, 1);
+  assert.equal(bench.report.status, "insufficient_samples");
+});

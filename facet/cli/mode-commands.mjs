@@ -28,8 +28,16 @@ import {
   resolveInstallPlan,
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
+import { buildModeScorecards } from "../../lib/tide-evaluation.js";
+import { buildTideHealth } from "../../lib/tide-monitoring.js";
+import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../../lib/tide-mode-lifecycle.js";
+import { recommendModesForTask } from "../../lib/tide-mode-router.js";
+import { createBenchmarkPlan, evaluateBenchmarkReport } from "../../lib/tide-mode-benchmark.js";
+import { inferTaskProfile, normalizeTaskProfile } from "../../lib/tide-task-profile.js";
+import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../../lib/tide-telemetry.js";
+import { listWorkstreams } from "../../lib/tide-workstreams.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all"]);
 const USAGE = [
   "facet mode list [--verbose] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
@@ -42,6 +50,12 @@ const USAGE = [
   "facet mode export <id> [--out file] [--repo .] [--dir modes dir]",
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
   "facet mode stats [--sprint-dir dir]",
+  "facet mode scorecards [--no-history] [--out file]",
+  "facet mode monitor [--out file]",
+  "facet mode doctor [--id workstream-id] [--apply] [--all]",
+  "facet mode route [--goal \"...\"] [--profile json] [--strategy balanced|reliability|speed] [--repo .] [--no-history]",
+  "facet mode benchmark plan --id <id> --tasks tasks.json [--arms fast-sprint,spec-driven] [--samples 3] [--out plan.json] [--repo .]",
+  "facet mode benchmark report --plan plan.json [--out report.json] [--sprint-dir dir]",
   "facet mode use <id|none|auto> [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--activate] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
@@ -421,7 +435,7 @@ export async function modeMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, usage: USAGE }));
       return 0;
     }
-    const maxPositional = cmd === "compare" ? 64 : (cmd === "experiment" || cmd === "market") ? 3 : (["use", "init", "export", "import", "explain"].includes(cmd) ? 2 : 1);
+    const maxPositional = cmd === "compare" ? 64 : (cmd === "experiment" || cmd === "market" || cmd === "benchmark") ? 3 : (["use", "init", "export", "import", "explain"].includes(cmd) ? 2 : 1);
     if (positional.length > maxPositional) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
     const repoRoot = path.resolve(flags.repo ?? process.cwd());
     const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -862,6 +876,153 @@ export async function modeMain(argv = [], deps = {}) {
       const history = loadModeHistory({ dir: flags["sprint-dir"] ?? null });
       log(JSON.stringify({ ok: true, ...history }));
       return 0;
+    }
+
+    if (cmd === "scorecards") {
+      const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
+      const events = readTideEvents({ env: process.env, limit: 10_000 });
+      const scorecards = buildModeScorecards(history.records, { events });
+      const payload = {
+        ok: true,
+        ...scorecards,
+        historyDir: history.dir,
+        telemetryFile: resolveTideTelemetryFile({ env: process.env }),
+        telemetry: summarizeTideEvents(events),
+        definitions: {
+          verifiedSuccess: "integrated/landed packet + batch CI passed on exact integration head SHA",
+          firstPass: "verified success with no retry/recovery",
+          canceled: "excluded from completion",
+          noChange: "excluded from completion",
+        },
+      };
+      if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(payload, null, 2) + "\n", "utf8");
+      log(JSON.stringify(payload));
+      return 0;
+    }
+
+    if (cmd === "monitor") {
+      const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
+      const events = readTideEvents({ env: process.env, limit: 10_000 });
+      const workstreams = listWorkstreams();
+      const modeDrifts = listWorkstreamModeDrifts({ env: process.env });
+      const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts });
+      const payload = {
+        ok: true,
+        schema: "tide-monitor/1",
+        generatedAt: Date.now(),
+        historyDir: history.dir,
+        telemetryFile: resolveTideTelemetryFile({ env: process.env }),
+        eventSummary: summarizeTideEvents(events),
+        health,
+        scorecards: buildModeScorecards(history.records, { events }),
+        modeDrifts,
+      };
+      if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(payload, null, 2) + "\n", "utf8");
+      log(JSON.stringify(payload));
+      return payload.health.status === "healthy" ? 0 : 1;
+    }
+
+    if (cmd === "doctor") {
+      const listed = listDevModes({ repoRoot, dir });
+      const contracts = listed.modes.map((mode) => {
+        if (!mode.ok) return { id: mode.id, ok: false, errors: [mode.error?.message ?? "invalid mode"] };
+        const check = validateModeContract(mode, { repoRoot, env: process.env });
+        return { id: mode.id, version: mode.version ?? null, ...check, profile: resolveModeEvaluationProfile(mode.id, { repoRoot, env: process.env }) };
+      });
+      const onlyId = flags.id ? String(flags.id).trim() : "";
+      let drifts = listWorkstreamModeDrifts({ env: process.env, repoRoot });
+      if (onlyId) drifts = drifts.filter((d) => d.workstreamId === onlyId);
+      const apply = Boolean(flags.apply);
+      if (apply && !onlyId && !flags.all) {
+        throw Object.assign(new Error("mode doctor --apply requires --id <workstream-id> or --all"), { code: "USAGE" });
+      }
+      const migrations = [];
+      if (apply) {
+        for (const drift of drifts.filter((d) => d.repairable)) {
+          try {
+            migrations.push(migrateWorkstreamMode(drift.workstreamId, { apply: true, by: String(flags.by ?? "mode-doctor"), note: String(flags.note ?? ""), env: process.env, repoRoot }));
+          } catch (err) {
+            migrations.push({ ok: false, applied: false, workstreamId: drift.workstreamId, error: String(err?.message ?? err) });
+          }
+        }
+      }
+      const contractsOk = contracts.every((c) => c.ok !== false && (c.errors?.length ?? 0) === 0);
+      const payload = {
+        ok: contractsOk,
+        schema: "tide-mode-doctor/1",
+        generatedAt: Date.now(),
+        repoRoot,
+        contracts,
+        workstreamModeDrifts: drifts,
+        ...(apply ? { migrations, remainingDrifts: listWorkstreamModeDrifts({ env: process.env, repoRoot }) } : {}),
+      };
+      log(JSON.stringify(payload));
+      return payload.ok && (!apply || migrations.every((m) => m.ok !== false)) ? 0 : 1;
+    }
+
+    if (cmd === "route") {
+      const strategy = String(flags.strategy ?? "balanced").trim();
+      if (!["balanced", "reliability", "speed"].includes(strategy)) {
+        throw Object.assign(new Error("mode route --strategy must be balanced|reliability|speed"), { code: "USAGE" });
+      }
+      let profile = null;
+      if (flags.profile) {
+        const raw = String(flags.profile).trim();
+        try {
+          profile = raw.startsWith("{") ? JSON.parse(raw) : JSON.parse(fs.readFileSync(path.resolve(raw), "utf8"));
+        } catch (err) {
+          throw Object.assign(new Error("mode route --profile must be valid JSON or a JSON file: " + String(err?.message ?? err)), { code: "USAGE" });
+        }
+      }
+      const goal = String(flags.goal ?? "");
+      const inputProfile = profile ? normalizeTaskProfile(profile) : inferTaskProfile({ goal });
+      const listed = listDevModes({ repoRoot, dir });
+      const history = flags["no-history"] ? { records: [] } : loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
+      const events = flags["no-history"] ? [] : readTideEvents({ env: process.env, limit: 10_000 });
+      const picked = recommendModesForTask({
+        profile: inputProfile,
+        goal,
+        modes: listed.modes,
+        repoRoot,
+        env: process.env,
+        records: history.records,
+        events,
+        strategy,
+      });
+      log(JSON.stringify({ ok: true, repoRoot, active: readActiveMode(activeFile), historyDir: history.dir, ...picked }));
+      return 0;
+    }
+
+    if (cmd === "benchmark") {
+      const sub = String(positional[1] ?? "report").trim();
+      if (sub === "plan") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        if (!id) throw Object.assign(new Error("usage: facet mode benchmark plan --id <id> --tasks tasks.json"), { code: "USAGE" });
+        if (!flags.tasks) throw Object.assign(new Error("benchmark plan requires --tasks <json>"), { code: "USAGE" });
+        const tasksRaw = JSON.parse(fs.readFileSync(path.resolve(String(flags.tasks)), "utf8"));
+        const tasks = Array.isArray(tasksRaw) ? tasksRaw : (Array.isArray(tasksRaw?.tasks) ? tasksRaw.tasks : []);
+        const arms = flags.arms ? String(flags.arms).split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+        const plan = createBenchmarkPlan({
+          id,
+          tasks,
+          ...(arms ? { arms } : {}),
+          requiredSamples: flags.samples ?? 3,
+          createdBy: flags.by ?? "operator",
+        });
+        if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(plan, null, 2) + "\n", "utf8");
+        log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), plan }));
+        return 0;
+      }
+      if (sub === "report") {
+        if (!flags.plan) throw Object.assign(new Error("benchmark report requires --plan <plan.json>"), { code: "USAGE" });
+        const plan = JSON.parse(fs.readFileSync(path.resolve(String(flags.plan)), "utf8"));
+        const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
+        const report = evaluateBenchmarkReport({ plan, records: history.records });
+        if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(report, null, 2) + "\n", "utf8");
+        log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), report }));
+        return report.conclusionAllowed ? 0 : 1;
+      }
+      throw Object.assign(new Error("unknown mode benchmark subcommand: " + sub), { code: "USAGE" });
     }
 
     if (cmd === "use") {

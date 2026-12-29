@@ -5,7 +5,7 @@
 
 ## 1. 定位与适用场景
 
-- **名称**：Discovery 探索发现模式（版本 1.1.0）
+- **名称**：Discovery 探索发现模式（版本 1.2.0）
 - **一句话定位**：先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。
 - **工作单元**：Sprint/工作包（阶段串行）
 - **编排策略**：`exploration-round`（workUnit=`hypothesis`）
@@ -18,7 +18,7 @@
 - **默认模式**：否
 - **继承链**：无（独立 manifest）
 - **清单路径**：`modes/discovery/mode.json`
-- **快照摘要**：`c0bf8f1bc3c2af9a79b57f9e36fdbb598eccd763777b35896f4a48b32a26aad4`
+- **快照摘要**：`876e196f826e0253cff43757a51225f7415871db45fe38454f2019e33454ac84`
 
 对比默认模式 `fast-sprint`：
 
@@ -26,8 +26,6 @@
 | --- | --- | --- |
 | `governance.template` | `"exploration@1"` | `"batch-ci-release@1"` |
 | `governance.templateId` | `"exploration"` | `"batch-ci-release"` |
-| `governance.preflight.requireAcceptance` | `false` | `true` |
-| `governance.preflight.requireBlueprintStory` | `false` | `true` |
 | `governance.verification.batch` | `"optional"` | `"required"` |
 | `governance.verification.ciProvider` | `"local"` | `"github-actions"` |
 | `governance.release.allowedCiProviders` | `[]` | `["github-actions"]` |
@@ -65,14 +63,14 @@
 ### 4.1 前置文档核对（preflight）
 
 - 启用：是
-- 要求蓝图 story 与蓝图文档：否
-- 要求验收标准：否
+- 要求蓝图 story 与蓝图文档：是
+- 要求验收标准：是
 - 额外必读文档：无
 - 变更来源任务（changeId/active_change）：核对 `openspec/changes/{changeId}/tasks.md|tasks.yaml|acceptance.yaml|proposal.md|change.yaml|change.md` 至少存在一个非空文件。
 
 核对项：
-- 不强制蓝图 story 引用（change/领域来源仍核对变更源文档）
-- 不强制蓝图验收标准（按 mode 模板参数）
+- 工作包必须引用蓝图与 story，且对应蓝图文档存在非空
+- 工作包必须带验收标准（蓝图 story 的 acceptance）
 - worktree 进入执行前保持干净基线
 
 ### 4.2 文档交付
@@ -154,8 +152,8 @@
 | `governance.release.allowedCiProviders` | `[]` | params | 允许作为发布证据的 CI provider 列表。 |
 | `governance.worktree.maxPerRun` | `null` | params | 每 run 活动 packet 租约上限；null 表示跟随全局槽位配置。 |
 | `governance.preflight.enabled` | `true` | params | 是否启用执行前文档/来源核对。 |
-| `governance.preflight.requireBlueprintStory` | `false` | params | 是否强制蓝图 story 引用及蓝图文档存在（change 来源自动核对变更文档）。 |
-| `governance.preflight.requireAcceptance` | `false` | params | 是否强制验收标准；默认 fast-sprint 开启。 |
+| `governance.preflight.requireBlueprintStory` | `true` | params | 是否强制蓝图 story 引用及蓝图文档存在（change 来源自动核对变更文档）。 |
+| `governance.preflight.requireAcceptance` | `true` | params | 是否强制验收标准；默认 fast-sprint 开启。 |
 | `governance.preflight.requiredDocuments` | `[]` | params | 额外必读文档相对路径列表（支持 {sprintId}/{packetId}/{blueprint} 占位符）。 |
 | `governance.recovery.reusePassedStages` | `true` | params | 恢复时复用已通过阶段证据。 |
 

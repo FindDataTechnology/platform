@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "tdd",
   "name": "TDD 测试驱动模式",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "先写失败测试再实现到通过，随后重构；适合逻辑清晰、可用自动化测试快速反馈的代码改动。",
   "orchestration": {
     "strategy": "per-item",
@@ -269,8 +269,8 @@
     "params": {
       "preflight": {
         "enabled": true,
-        "requireBlueprintStory": false,
-        "requireAcceptance": false,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
         "requireCleanWorktree": true,
         "requiredDocuments": []
       }

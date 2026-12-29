@@ -1,0 +1,25 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "discovery",
+  "taskClasses": {
+    "exploration": 0.95,
+    "research": 0.95,
+    "spec-contract": 0.35,
+    "implementation": 0.2,
+    "documentation": 0.5,
+    "unknown": 0.4
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.75,
+    "firstPassRate": 0.5,
+    "maxHumanInterventionRate": 0.25,
+    "maxConflictRate": 0.15
+  },
+  "strengths": [
+    "假设-实验-证据决策",
+    "探索类任务收口"
+  ],
+  "knownFailureModes": [
+    "交付物不是代码时的验收口径需单独定义"
+  ]
+}

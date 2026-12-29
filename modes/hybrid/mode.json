@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "hybrid",
   "name": "混合方法工程模式",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。",
   "method": {
     "id": "hybrid",
@@ -359,8 +359,8 @@
     "params": {
       "preflight": {
         "enabled": true,
-        "requireBlueprintStory": false,
-        "requireAcceptance": false,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
         "requireCleanWorktree": true,
         "requiredDocuments": []
       }

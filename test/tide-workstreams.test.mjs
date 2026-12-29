@@ -67,11 +67,15 @@ user_stories:
   - id: us-alpha-one
     title: Alpha one story
     status: ready
-    acceptance: []
+    acceptance:
+      - id: acc-alpha-one
+        statement: Alpha one acceptance
   - id: us-alpha-two
     title: Alpha two story
     status: ready
-    acceptance: []
+    acceptance:
+      - id: acc-alpha-two
+        statement: Alpha two acceptance
 `);
   fs.writeFileSync(path.join(dir, "product-blueprints", "beta.yaml"), `schema: product-blueprint/v1
 version: 1
@@ -80,7 +84,9 @@ user_stories:
   - id: us-beta-one
     title: Beta one story
     status: ready
-    acceptance: []
+    acceptance:
+      - id: acc-beta-one
+        statement: Beta one acceptance
 `);
   fs.mkdirSync(path.join(dir, "openspec", "changes", "change-x"), { recursive: true });
   fs.writeFileSync(path.join(dir, "openspec", "changes", "change-x", "tasks.md"), "- [ ] finish change x\n");

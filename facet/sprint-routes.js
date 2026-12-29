@@ -48,6 +48,13 @@ import {
   canMutateWorkstream,
 } from "../lib/tide-workstreams.js";
 import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDispatchDir } from "../lib/tide-slot-pool.js";
+import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../lib/tide-telemetry.js";
+import { buildModeScorecards, evaluateRun, latestBatchCi } from "../lib/tide-evaluation.js";
+import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
+import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
+import { recommendModesForTask } from "../lib/tide-mode-router.js";
+import { evaluateBenchmarkReport } from "../lib/tide-mode-benchmark.js";
+import { inferTaskProfile, normalizeTaskProfile } from "../lib/tide-task-profile.js";
 
 const SPRINT_SCHEMA = "facet-sprint/1";
 
@@ -174,17 +181,22 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
     const enriched = enrichModeAbilities(m, inventory);
     if (!enriched || enriched.ok === false) return enriched;
     const explain = explainDevMode(enriched, { abilityBinding: enriched.abilityBinding ?? null });
+    const evaluationProfile = resolveModeEvaluationProfile(enriched.id, { repoRoot: root, env });
+    const contract = validateModeContract(enriched, { repoRoot: root, env });
     return {
       ...enriched,
       isDefault: Boolean(defaultInfo?.id && enriched.id === defaultInfo.id),
       readiness: explain.readiness,
       explain,
       diffFromDefault: diffDevModeFromDefault(enriched, defaultSnapshot),
+      evaluationProfile,
+      contract,
     };
   });
   const validModes = modes.filter((m) => m && m.ok !== false);
   const notReady = validModes.filter((m) => !m.readiness?.ok);
   const selection = resolveDevModeSelection({ repoRoot: root, env });
+  const workstreamModeDrifts = listWorkstreamModeDrifts({ env, dispatchDir: resolveSlotDispatchDir(env), repoRoot: root });
   return {
     ok: true,
     schema: "tide-development-modes/1",
@@ -203,6 +215,7 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
       total: validModes.length,
       notReady: notReady.map((m) => ({ id: m.id, failedChecks: m.readiness?.failedChecks ?? [] })),
     },
+    workstreamModeDrifts: { count: workstreamModeDrifts.length, items: workstreamModeDrifts },
     modes,
     capabilities: { use: Boolean(writeEnabled) },
   };
@@ -246,6 +259,126 @@ export function buildModeStatsPayload({ env = process.env, now = Date.now() } = 
     errors: history.errors,
     ...aggregated,
   };
+}
+
+export function buildModeScorecardsPayload({ env = process.env, now = Date.now(), repoRoot = null } = {}) {
+  const history = loadModeHistoryRecords({ env });
+  const events = readTideEvents({ env, limit: 10_000 });
+  const scorecards = buildModeScorecards(history.records, { events, generatedAt: now });
+  const root = resolveModeRepoRoot({ requested: repoRoot, env });
+  const modes = listDevModes({ repoRoot: root }).modes ?? [];
+  const profiles = {};
+  const contracts = {};
+  for (const mode of modes) {
+    if (!mode?.id || mode.ok === false) continue;
+    profiles[mode.id] = resolveModeEvaluationProfile(mode.id, { repoRoot: root, env });
+    contracts[mode.id] = validateModeContract(mode, { repoRoot: root, env });
+  }
+  return {
+    ok: true,
+    ...scorecards,
+    historyDir: history.dir,
+    telemetryFile: resolveTideTelemetryFile({ env }),
+    telemetry: summarizeTideEvents(events),
+    profiles,
+    contracts,
+    definitions: {
+      verifiedSuccess: "integrated or landed packet AND batch CI passed on exact integration head SHA",
+      noChange: "reported as no_change; excluded from success",
+      canceled: "aborted; not counted as completion",
+      firstPass: "verified success without retry/recovery",
+      humanIntervention: "manual retries + human gate approvals + human recoveries/cancels",
+    },
+  };
+}
+
+export function buildTideMonitorPayload({ env = process.env, now = Date.now(), repoRoot = null } = {}) {
+  const history = loadModeHistoryRecords({ env });
+  const dispatchDir = resolveSlotDispatchDir(env);
+  const events = readTideEvents({ env, limit: 10_000 });
+  const workstreams = listWorkstreams({ dispatchDir });
+  const modeDrifts = listWorkstreamModeDrifts({ env, dispatchDir, repoRoot });
+  const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now });
+  const scorecards = buildModeScorecards(history.records, { events, generatedAt: now });
+  return {
+    ok: true,
+    schema: "tide-monitor/1",
+    generatedAt: now,
+    historyDir: history.dir,
+    telemetryFile: resolveTideTelemetryFile({ env }),
+    eventSummary: summarizeTideEvents(events),
+    recentEvents: events.slice(-80),
+    health,
+    scorecards,
+    modeDrifts,
+    workstreams: workstreams.map((ws) => ({
+      id: ws.id,
+      name: ws.name ?? ws.id,
+      mode: ws.mode,
+      status: ws.status ?? "active",
+      maxItems: ws.maxItems ?? null,
+      maxSlots: ws.maxSlots ?? null,
+      repo: ws.repo ?? null,
+    })),
+  };
+}
+
+export function buildModeRouterPayload({
+  goal = "",
+  profile = null,
+  strategy = "balanced",
+  noHistory = false,
+  repoRoot = null,
+  env = process.env,
+} = {}) {
+  const repo = resolveModeRepoRoot({ requested: repoRoot, env });
+  const listed = listDevModes({ repoRoot: repo });
+  const history = noHistory ? { records: [] } : loadModeHistoryRecords({ env });
+  const events = noHistory ? [] : readTideEvents({ env, limit: 10_000 });
+  const inputProfile = profile && typeof profile === "object" && Object.keys(profile).length
+    ? normalizeTaskProfile(profile)
+    : inferTaskProfile({ goal });
+  const picked = recommendModesForTask({
+    profile: inputProfile,
+    goal,
+    modes: listed.modes,
+    repoRoot: repo,
+    env,
+    records: history.records,
+    events,
+    strategy,
+  });
+  return { ok: true, repoRoot: repo, active: readActiveModeSafe(env), historyDir: history.dir, ...picked };
+}
+
+export function buildRunEvalPayload({ runId = null, env = process.env, now = Date.now() } = {}) {
+  const id = String(runId ?? "").trim();
+  if (!id) return { ok: false, error: "run_id_required" };
+  const record = readSprintRecord(id, { env });
+  if (!record) return { ok: false, error: "run_not_found", runId: id };
+  const allEvents = readTideEvents({ env, limit: 10_000 });
+  const events = allEvents.filter((event) => event?.payload?.runId === id || event?.payload?.sprintId === id);
+  const evaluation = evaluateRun(record, { events });
+  return {
+    ok: true,
+    schema: "tide-run-eval-view/1",
+    generatedAt: now,
+    evaluation,
+    summary: summarizeRun(record, evaluation),
+    timeline: runTimeline(record, { events }),
+    latestCi: latestBatchCi(record),
+    eventCount: events.length,
+  };
+}
+
+export function buildBenchmarkPayload({ planFile = null, env = process.env, now = Date.now() } = {}) {
+  if (!planFile || !fs.existsSync(planFile)) {
+    return { ok: true, schema: "tide-mode-benchmark-view/1", generatedAt: now, plan: null, report: null, error: "benchmark plan file not provided or missing" };
+  }
+  const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
+  const history = loadModeHistoryRecords({ env });
+  const report = evaluateBenchmarkReport({ plan, records: history.records });
+  return { ok: true, schema: "tide-mode-benchmark-view/1", generatedAt: now, planFile, plan, report };
 }
 
 function experimentErrorStatus(code) {
@@ -1192,12 +1325,33 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       const id = String(body.id ?? "").trim();
       const action = String(body.action ?? "").trim();
-      if (!id || !["pause", "resume", "remove", "recover", "archive", "cancel", "auto-recover", "edit", "update", "clone"].includes(action)) {
-        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|archive|remove|edit|clone|cancel|auto-recover|recover) are required" });
+      if (!id || !["pause", "resume", "remove", "recover", "archive", "cancel", "auto-recover", "edit", "update", "clone", "mode-migrate"].includes(action)) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|archive|remove|edit|clone|cancel|auto-recover|recover|mode-migrate) are required" });
         return;
       }
       try {
         const dispatchDir = resolveSlotDispatchDir(process.env);
+        if (action === "mode-migrate") {
+          const existing = readWorkstream(id, { dispatchDir });
+          if (!existing) {
+            res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
+            return;
+          }
+          if (!canMutateWorkstream(existing, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+            return;
+          }
+          const by = typeof body.by === "string" && body.by.trim() ? body.by.trim() : (user?.email ? String(user.email) : "dashboard");
+          const result = migrateWorkstreamMode(id, {
+            apply: body.apply === true,
+            by,
+            note: typeof body.note === "string" ? body.note : "",
+            env: process.env,
+            dispatchDir,
+          });
+          res.status(result.ok ? 200 : 409).json(result);
+          return;
+        }
         if (action === "recover") {
           const existing = readWorkstream(id, { dispatchDir });
           if (!existing) {
@@ -1406,6 +1560,114 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     } catch (err) {
       console.error("[tide-modes] stats read failed:", err?.message ?? err);
       res.status(500).json({ ok: false, error: "mode_stats_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  app.get("/api/tide/modes/scorecards", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const repo = resolveModeRepoRoot({ requested: typeof req.query?.repo === "string" ? req.query.repo : null, env: process.env });
+      res.status(200).json(buildModeScorecardsPayload({ env: process.env, repoRoot: repo }));
+    } catch (err) {
+      console.error("[tide-modes] scorecards failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "mode_scorecards_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  app.get("/api/tide/modes/route", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const repo = resolveModeRepoRoot({ requested: typeof req.query?.repo === "string" ? req.query.repo : null, env: process.env });
+      let profile = null;
+      if (typeof req.query?.profile === "string" && req.query.profile.trim()) {
+        try { profile = JSON.parse(req.query.profile); } catch { profile = null; }
+      }
+      const strategy = typeof req.query?.strategy === "string" && req.query.strategy.trim() ? req.query.strategy.trim() : "balanced";
+      if (!["balanced", "reliability", "speed"].includes(strategy)) {
+        res.status(400).json({ ok: false, error: "invalid_strategy", detail: "strategy must be balanced|reliability|speed" });
+        return;
+      }
+      res.status(200).json(buildModeRouterPayload({
+        goal: typeof req.query?.goal === "string" ? req.query.goal : "",
+        profile,
+        strategy,
+        noHistory: req.query?.noHistory === "1" || req.query?.noHistory === "true",
+        repoRoot: repo,
+        env: process.env,
+      }));
+    } catch (err) {
+      console.error("[tide-modes] route failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "mode_route_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  app.get("/api/tide/modes/benchmark", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const planFile = typeof req.query?.plan === "string" && req.query.plan.trim() ? path.resolve(req.query.plan) : null;
+      res.status(200).json(buildBenchmarkPayload({ planFile, env: process.env }));
+    } catch (err) {
+      console.error("[tide-modes] benchmark failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "mode_benchmark_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  const monitorHandler = (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const repo = resolveModeRepoRoot({ requested: typeof req.query?.repo === "string" ? req.query.repo : null, env: process.env });
+      res.status(200).json(buildTideMonitorPayload({ env: process.env, repoRoot: repo }));
+    } catch (err) {
+      console.error("[tide-monitor] read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "tide_monitor_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  };
+  app.get("/api/tide/monitor", monitorHandler);
+  app.get("/api/tide/eval", monitorHandler);
+
+  app.get("/api/tide/eval/run", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const runId = typeof req.query?.runId === "string" ? req.query.runId : (typeof req.query?.id === "string" ? req.query.id : "");
+      const payload = buildRunEvalPayload({ runId, env: process.env });
+      if (!payload.ok) {
+        res.status(payload.error === "run_not_found" ? 404 : 400).json(payload);
+        return;
+      }
+      res.status(200).json(payload);
+    } catch (err) {
+      console.error("[tide-eval] run read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "tide_run_eval_failed", detail: String(err?.message ?? err).slice(0, 240) });
     }
   });
 

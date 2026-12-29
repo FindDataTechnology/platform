@@ -1,0 +1,26 @@
+{
+  "schema": "tide-mode-eval-profile/1",
+  "mode": "solution-design",
+  "taskClasses": {
+    "spec-contract": 0.75,
+    "implementation": 0.5,
+    "exploration": 0.8,
+    "documentation": 0.7,
+    "research": 0.75,
+    "large-cross-cutting": 0.75,
+    "maintenance": 0.3,
+    "unknown": 0.5
+  },
+  "slo": {
+    "verifiedCompletionRate": 0.85,
+    "firstPassRate": 0.6,
+    "maxHumanInterventionRate": 0.2,
+    "maxConflictRate": 0.1
+  },
+  "strengths": [
+    "方案设计与架构权衡"
+  ],
+  "knownFailureModes": [
+    "实现与验证不足"
+  ]
+}

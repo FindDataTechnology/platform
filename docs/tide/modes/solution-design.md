@@ -5,7 +5,7 @@
 
 ## 1. 定位与适用场景
 
-- **名称**：领域方案设计模式（版本 1.1.0）
+- **名称**：领域方案设计模式（版本 1.2.0）
 - **一句话定位**：面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。
 - **工作单元**：Sprint/工作包（单会话）
 - **编排策略**：`batch`（workUnit=`story`）
@@ -18,14 +18,11 @@
 - **默认模式**：否
 - **继承链**：无（独立 manifest）
 - **清单路径**：`modes/solution-design/mode.json`
-- **快照摘要**：`3f744f7fb8d13a136972c20008a5789397c961d5c9a27c11ca79a952a3ebf6e2`
+- **快照摘要**：`e6b545e2bab61358f9e02b4ba4c184008db7756c9114c0d6c605ad1cafcc820b`
 
 对比默认模式 `fast-sprint`：
 
-| 参数路径 | 本模式 | 默认模式 |
-| --- | --- | --- |
-| `governance.preflight.requireAcceptance` | `false` | `true` |
-| `governance.preflight.requireBlueprintStory` | `false` | `true` |
+- 治理参数与默认模式一致。
 
 - 阶段流：`review`
 - 相对默认新增：`review`；缺少：`plan`、`implement`、`verify`、`land`
@@ -55,14 +52,14 @@
 ### 4.1 前置文档核对（preflight）
 
 - 启用：是
-- 要求蓝图 story 与蓝图文档：否
-- 要求验收标准：否
+- 要求蓝图 story 与蓝图文档：是
+- 要求验收标准：是
 - 额外必读文档：无
 - 变更来源任务（changeId/active_change）：核对 `openspec/changes/{changeId}/tasks.md|tasks.yaml|acceptance.yaml|proposal.md|change.yaml|change.md` 至少存在一个非空文件。
 
 核对项：
-- 不强制蓝图 story 引用（change/领域来源仍核对变更源文档）
-- 不强制蓝图验收标准（按 mode 模板参数）
+- 工作包必须引用蓝图与 story，且对应蓝图文档存在非空
+- 工作包必须带验收标准（蓝图 story 的 acceptance）
 - worktree 进入执行前保持干净基线
 
 ### 4.2 文档交付
@@ -144,8 +141,8 @@
 | `governance.release.allowedCiProviders` | `["github-actions"]` | params | 允许作为发布证据的 CI provider 列表。 |
 | `governance.worktree.maxPerRun` | `null` | params | 每 run 活动 packet 租约上限；null 表示跟随全局槽位配置。 |
 | `governance.preflight.enabled` | `true` | params | 是否启用执行前文档/来源核对。 |
-| `governance.preflight.requireBlueprintStory` | `false` | params | 是否强制蓝图 story 引用及蓝图文档存在（change 来源自动核对变更文档）。 |
-| `governance.preflight.requireAcceptance` | `false` | params | 是否强制验收标准；默认 fast-sprint 开启。 |
+| `governance.preflight.requireBlueprintStory` | `true` | params | 是否强制蓝图 story 引用及蓝图文档存在（change 来源自动核对变更文档）。 |
+| `governance.preflight.requireAcceptance` | `true` | params | 是否强制验收标准；默认 fast-sprint 开启。 |
 | `governance.preflight.requiredDocuments` | `[]` | params | 额外必读文档相对路径列表（支持 {sprintId}/{packetId}/{blueprint} 占位符）。 |
 | `governance.recovery.reusePassedStages` | `true` | params | 恢复时复用已通过阶段证据。 |
 

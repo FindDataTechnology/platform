@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "ddd",
   "name": "DDD 领域驱动模式",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "围绕领域语言、限界上下文与聚合边界建模，再实现和验证；适合能力建设、业务域重构和复杂规则建模。",
   "orchestration": {
     "strategy": "scope-stream",
@@ -284,8 +284,8 @@
     "params": {
       "preflight": {
         "enabled": true,
-        "requireBlueprintStory": false,
-        "requireAcceptance": false,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
         "requireCleanWorktree": true,
         "requiredDocuments": []
       }

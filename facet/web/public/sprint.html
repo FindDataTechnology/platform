@@ -496,6 +496,17 @@
     <div class="panel-pad" id="modeCompareBody"><div class="muted" style="font-size:12px">正在加载模式效果对比…</div></div>
   </section>
 
+  <section class="panel" id="monitorEvalPanel">
+    <div class="panel-head">
+      <div>
+        <h2>监控与评测（tide-monitor / tide-eval）</h2>
+        <p>统一事件账本、活性/门禁/集成/CI/质量告警与严格有效完成率（集成或落地 + 绑定精确集成 SHA 的通过批次 CI）；与 GET /api/tide/monitor 同源</p>
+      </div>
+      <div id="monitorEvalBadge"></div>
+    </div>
+    <div class="panel-pad" id="monitorEvalBody"><div class="muted" style="font-size:12px">正在加载监控与评测…</div></div>
+  </section>
+
   <section class="panel">
     <div class="panel-head">
       <div>
@@ -1083,6 +1094,7 @@
       state.modeLoading = false;
       renderModes();
       renderModeCompare();
+      void loadMonitor();
     }
   }
 
@@ -2776,6 +2788,89 @@
     });
   }
 
+  async function loadMonitor() {
+    try {
+      const res = await fetch("/api/tide/monitor", { credentials: "same-origin", cache: "no-store" });
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+      state.monitorData = body;
+      state.monitorError = null;
+    } catch (err) {
+      state.monitorError = err instanceof Error ? err.message : String(err);
+    } finally {
+      renderMonitor();
+    }
+  }
+
+  function fmtMonitorDuration(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return "—";
+    const sec = Math.round(ms / 1000);
+    if (sec < 60) return sec + "s";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return min + "m";
+    return Math.floor(min / 60) + "h" + (min % 60) + "m";
+  }
+
+  function fmtRateCell(rate, n) {
+    if (!rate || rate.rate == null) return (n ? "0%" : "—");
+    return Math.round(rate.rate * 1000) / 10 + "%" + (rate.low != null ? " [" + Math.round(rate.low * 100) + "–" + Math.round(rate.high * 100) + "%]" : "") + " · n=" + rate.n;
+  }
+
+  function renderMonitor() {
+    const body = $("monitorEvalBody");
+    const badge = $("monitorEvalBadge");
+    if (!body || !badge) return;
+    const data = state.monitorData;
+    if (state.monitorError) {
+      badge.innerHTML = '<span class="tag" style="background:#fee2e2;color:#b91c1c">读取失败</span>';
+      body.innerHTML = '<div class="banner error" style="margin:0">监控与评测读取失败：' + esc(state.monitorError) + '</div>';
+      return;
+    }
+    if (!data) { body.innerHTML = '<div class="muted" style="font-size:12px">正在加载监控与评测…</div>'; return; }
+    const health = data.health || {};
+    const counts = health.counts || {};
+    const statusColor = health.status === "healthy" ? "#dcfce7;color:#166534" : (health.status === "attention" ? "#fef3c7;color:#92400e" : "#fee2e2;color:#b91c1c");
+    badge.innerHTML = '<span class="tag" style="background:' + statusColor + '">' + esc(String(health.status || "unknown")) + '</span>';
+    const alerts = (health.alerts || []).slice(0, 12).map((a) => '<div class="mode-rec-row"><div><strong>' + esc(a.code) + '</strong> <span class="muted">· ' + esc(a.severity) + '</span><div class="muted">' + esc(a.message || "") + '</div></div></div>').join("");
+    const modes = (data.scorecards && data.scorecards.modes) || [];
+    const rows = modes.map((m) => {
+      const o = m.overall || {};
+      return '<tr><td><strong>' + esc(m.mode) + '</strong></td><td>' + (o.finalizedRuns ?? 0) + '/' + (o.runs ?? 0) + '</td><td>' + (o.packets ?? 0) + '</td><td>' + fmtRateCell(o.verifiedSuccessRate, o.packets) + '</td><td>' + fmtRateCell(o.landedSuccessRate, o.packets) + '</td><td>' + fmtRateCell(o.firstPassRate, o.packets) + '</td><td>' + (o.humanInterventionRate == null ? "—" : Math.round(o.humanInterventionRate * 100) + "%") + '</td><td>' + (o.conflictRate == null ? "—" : Math.round(o.conflictRate * 100) + "%") + '</td><td>' + fmtMonitorDuration(o.avgDurationMs) + '</td></tr>';
+    }).join("");
+    const drifts = data.modeDrifts || [];
+    const driftHtml = drifts.length ? drifts.slice(0, 20).map((d) => '<div class="mode-rec-row"><div><strong>' + esc(d.workstreamId) + '</strong> <span class="mono muted">' + esc(d.mode) + '</span><div class="muted">差异：' + esc((d.differences || []).join("、")) + (d.repairable ? "" : " · 不可自动迁移") + '</div></div>' + (d.repairable ? '<button type="button" data-monitor-migrate="' + esc(d.workstreamId) + '">迁移到当前快照</button>' : '') + '</div>').join("") : '<div class="muted" style="font-size:12px">没有 mode 快照漂移</div>';
+    const eventSummary = data.eventSummary || {};
+    body.innerHTML = ''
+      + '<div class="muted" style="font-size:12px;margin-bottom:8px">active run ' + (counts.activeRuns ?? 0) + ' · 卡住 ' + (counts.stalledRuns ?? 0) + ' · 告警 ' + (counts.alerts ?? 0) + '（error ' + (counts.error ?? 0) + ' / warning ' + (counts.warning ?? 0) + '） · 24h 事件 ' + (counts.events24h ?? 0) + ' / 总事件 ' + (eventSummary.total ?? counts.events ?? 0) + '</div>'
+      + '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">告警</div>' + (alerts || '<div class="muted" style="font-size:12px">当前无告警</div>')
+      + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">mode 评测记分卡（严格有效完成）</div>'
+      + '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th align="left">mode</th><th>已结束/总 run</th><th>包</th><th>严格有效完成</th><th>落地成功</th><th>首过</th><th>人工介入</th><th>冲突</th><th>均耗</th></tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="muted">暂无历史数据</td></tr>') + '</tbody></table></div>'
+      + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">workstream mode 快照漂移（' + drifts.length + '）</div>' + driftHtml;
+  }
+
+  async function migrateMonitorWorkstream(id) {
+    try {
+      const res = await fetch("/api/tide/workstreams/action", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action: "mode-migrate", apply: true, by: "dashboard" }),
+      });
+      let out = null;
+      try { out = await res.json(); } catch { out = null; }
+      if (!res.ok || !out || !out.ok) throw new Error((out && (out.detail || out.error || out.error?.message)) || ("HTTP " + res.status));
+      await Promise.all([loadModes(), loadWorkstreams(), loadMonitor()]);
+    } catch (err) {
+      window.alert("迁移 mode 快照失败：" + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-monitor-migrate]") : null;
+    if (btn) void migrateMonitorWorkstream(btn.getAttribute("data-monitor-migrate"));
+  });
+
   function scheduleTimer() {
     if (state.timer) clearInterval(state.timer);
     state.timer = null;
@@ -2783,6 +2878,8 @@
     state.timer = setInterval(() => {
       if (document.hidden || state.refreshing) return;
       load();
+      state.monitorTick = (state.monitorTick || 0) + 1;
+      if (state.monitorTick % 3 === 0) void loadMonitor();
     }, 5000);
   }
 

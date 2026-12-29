@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "spec-driven",
   "name": "Spec-Driven 规范驱动模式",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "先形成可审查的规格/契约再实现；适合接口、协议、跨团队契约和需求边界需要稳定记录的变更。",
   "method": {
     "id": "spec-driven",
@@ -276,8 +276,8 @@
     "params": {
       "preflight": {
         "enabled": true,
-        "requireBlueprintStory": false,
-        "requireAcceptance": false,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
         "requireCleanWorktree": true,
         "requiredDocuments": []
       }

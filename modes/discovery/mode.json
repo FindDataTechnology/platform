@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "discovery",
   "name": "Discovery 探索发现模式",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。",
   "orchestration": {
     "strategy": "exploration-round",
@@ -252,8 +252,8 @@
     "params": {
       "preflight": {
         "enabled": true,
-        "requireBlueprintStory": false,
-        "requireAcceptance": false,
+        "requireBlueprintStory": true,
+        "requireAcceptance": true,
         "requireCleanWorktree": true,
         "requiredDocuments": []
       }

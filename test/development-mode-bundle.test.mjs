@@ -23,19 +23,20 @@ test("mode export/import round-trips a shareable bundle with materials and rejec
     const exported = await callMode(["export", "fast-sprint", "--repo", REPO_ROOT, "--out", bundleFile]);
     assert.equal(exported.code, 0, JSON.stringify(exported));
     assert.equal(exported.out[0].schema, "tide-development-mode-bundle/1");
-    assert.equal(exported.out[0].fileCount, 3);
+    assert.equal(exported.out[0].fileCount, 4);
     const bundle = JSON.parse(fs.readFileSync(bundleFile, "utf8"));
     assert.equal(bundle.schema, "tide-development-mode-bundle/1");
     assert.equal(bundle.modeId, "fast-sprint");
     assert.ok(bundle.files["mode.json"]);
     assert.ok(bundle.files["materials/story-sprint-guide.md"]);
+    assert.ok(bundle.files["evaluation.json"]);
     assert.equal(bundle.references.documents.length, 2);
 
     const modesDir = path.join(tmp, "modes");
     const imported = await callMode(["import", bundleFile, "--id", "fast-copy", "--repo", REPO_ROOT, "--dir", modesDir]);
     assert.equal(imported.code, 0, JSON.stringify(imported));
     assert.equal(imported.out[0].id, "fast-copy");
-    assert.equal(imported.out[0].fileCount, 3);
+    assert.equal(imported.out[0].fileCount, 4);
     const snapshot = loadDevModeSnapshot("fast-copy", { repoRoot: REPO_ROOT, dir: modesDir });
     assert.equal(snapshot.id, "fast-copy");
     assert.equal(snapshot.materials.length, 2);

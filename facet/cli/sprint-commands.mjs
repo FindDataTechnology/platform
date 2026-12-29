@@ -104,7 +104,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-auto-verify", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill", "approve", "reset", "observe", "land", "all"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -174,7 +174,7 @@ const USAGE = [
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
   "facet sprint run --id sprintId [--capacity 1..TIDE_SLOT_TARGET] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--packet-verify-command '...'] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
-  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--verify-command '...'] [--dir dir]",
+  "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--no-auto-verify] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--reset] [--dir dir]",
   "facet sprint cleanup --id sprintId [--dir dir]",
@@ -3481,7 +3481,7 @@ async function runCi({ flags, deps = {} }) {
   const env = deps.env ?? process.env;
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
-  const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
+  const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null), env });
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   let integrationInfo;
   try {
@@ -3497,9 +3497,10 @@ async function runCi({ flags, deps = {} }) {
   const provider = String(flags.provider ?? configuredProvider).trim() || configuredProvider;
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: 3600000 });
   const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? sprint.verifyCommand ?? null;
-  if (verifyCommand) sprint.integration = { ...(sprint.integration ?? {}), verifyCommand };
   const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
   const centralVerify = resolveCentralVerify({ modeExecution: modeExec, flags, sprintIntegration: sprint.integration });
+  const effectiveVerifyCommand = verifyCommand ?? centralVerify?.command ?? null;
+  if (effectiveVerifyCommand) sprint.integration = { ...(sprint.integration ?? {}), verifyCommand: effectiveVerifyCommand };
   let outcome;
   if (provider === "github-actions" && centralVerify && !flags.workflow) {
     // Fast-sprint and other centralVerify modes run one GitHub Actions preview
@@ -3557,7 +3558,7 @@ async function runCi({ flags, deps = {} }) {
     });
   } else if (provider === "local") {
     const runner = deps.runLocalCi ?? runLocalCi;
-    outcome = await runner(sprint, { command: verifyCommand, cwd: integrationInfo.worktree, timeoutMs, env });
+    outcome = await runner(sprint, { command: effectiveVerifyCommand, cwd: integrationInfo.worktree, timeoutMs, env });
   } else {
     throw Object.assign(new Error(`unsupported CI provider: ${provider} (use github-actions or local)`), { code: "CI_PROVIDER_UNSUPPORTED", details: { provider } });
   }
@@ -3706,6 +3707,28 @@ async function runLoop({ flags, deps = {} }) {
     const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate, "verify-command": flags["verify-command"] ?? latest?.integration?.verifyCommand ?? undefined }, deps });
     postIntegrate = { integrated: integrateOut.integrated, results: integrateOut.results };
   }
+  // Unified verification: once a batch has integrated packets on an exact
+  // integration head SHA and no CI receipt exists for that SHA yet, run the
+  // local batch verify automatically. Landing remains separate and always
+  // requires an explicit release approval + allowed-provider CI receipt.
+  let autoBatchVerify = null;
+  if (autoIntegrate && !flags["no-auto-verify"]) {
+    const afterIntegrate = readSprintRecord(id, { dir, env });
+    const head = integrationHeadSha(afterIntegrate ?? {});
+    const integrated = (afterIntegrate?.packets ?? []).filter((p) => p.status === "integrated").length;
+    const governance = afterIntegrate ? governanceOfSprint(afterIntegrate, env) : null;
+    const modeExec = afterIntegrate?.modeSnapshot?.execution ?? afterIntegrate?.modePlugin?.execution ?? {};
+    const hasReceiptForHead = (afterIntegrate?.ciRuns ?? []).some((run) => run && run.sha === head && ["passed", "failed", "failed_setup", "error", "canceled", "cancelled"].includes(String(run.status)));
+    const hasVerifyCommand = Boolean(flags["verify-command"] || afterIntegrate?.integration?.verifyCommand || afterIntegrate?.verifyCommand || resolveCentralVerify({ modeExecution: modeExec, flags: {}, sprintIntegration: afterIntegrate?.integration ?? null })?.command);
+    if (head && integrated > 0 && governance?.release?.mode !== "none" && modeExec.autoBatchVerify !== false && hasVerifyCommand && (postIntegrate?.integrated > 0 || !hasReceiptForHead)) {
+      try {
+        const ciOut = await runCi({ flags: { ...flags, id, provider: "local", "verify-command": flags["verify-command"] ?? afterIntegrate?.integration?.verifyCommand ?? undefined }, deps });
+        autoBatchVerify = { ok: Boolean(ciOut?.ok), provider: ciOut?.provider ?? "local", sha: ciOut?.sha ?? head, ciRun: ciOut?.ciRun ?? null, error: ciOut?.error ?? null };
+      } catch (err) {
+        autoBatchVerify = { ok: false, provider: "local", sha: head, error: { code: err?.code ?? "AUTO_VERIFY_FAILED", message: String(err?.message ?? err).slice(0, 500) } };
+      }
+    }
+  }
   const finalRecord = readSprintRecord(id, { dir, env });
   const finalName = finalRecord ? resolveSprintName(finalRecord) : null;
   const finalGate = finalRecord ? evaluateReleaseGate(finalRecord, governanceOfSprint(finalRecord, env)) : null;
@@ -3720,6 +3743,7 @@ async function runLoop({ flags, deps = {} }) {
     reusedPlan: Boolean(existing),
     stats: finalRecord?.stats ?? result.stats,
     postIntegrate,
+    autoBatchVerify,
     releaseGate: finalGate,
     nextAction: finalGate && !finalGate.ok && finalGate.code === "RELEASE_CI_REQUIRED" || finalGate?.code === "RELEASE_CI_SHA_MISMATCH" || finalGate?.code === "RELEASE_CI_NOT_PASSED"
       ? "facet sprint ci --id " + id
