@@ -213,6 +213,12 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 - 不改 kernel/store 模型，发布复用现有 `POST /api/abilities` 的不可变版本与 `409 ability_version_immutable` 语义。
 - 真实导入依赖本地 `--skills-dir` 或可达的 `--base-url`；两者都没给时所有技能记为缺失（全部 blocked，stderr 告警），这是如实结果。
 
+### 法律领域补全与线上导入（2026-12-29 晚，`--skills-dir "$HOME/finddata/docs/legal-presets/skills"`）
+
+同一份 `domains.json` 换用 `docs/legal-presets/skills` 重扫：声明 8 / ready 8 / blocked 0（`policy-interpretation` 2/2 skills；`legal-selfhelp` 9/9 skills）。本地临时实例与线上 `https://facet.finddatatech.cloud` 均执行 `--apply`：7 个新建 `201`，线上既有 `legal-research` 是早期验证用的手工 manifest（1.0.0/1.1.0，单 skill、无 MCP），故以 domains 派生 manifest 发布 `1.2.0` 到 `canary`，再走 v6 晋级门禁：`GET .../channels/stable/promotion?version=1.2.0` → `confirmation_required`（`contract_changed`、`skills_removed`），`PUT .../channels/stable {gate:true, confirm:true}` → `allow`，`stable` 从 `1.1.0` 移到 `1.2.0`。
+
+线上实证：`/api/abilities` 为 8 个法律 ability（`legal-research@1.2.0`，其余 `1.0.0`）；`POST /api/abilities/resolve` 返回 8 个解析结果（各带 skills 与 `fd-find-data-business-mcp` / `fd-legal-search-mcp` 等 mcpServers）；`#/abilities` 匿名可见面显示 8 个卡片（含 `legal-selfhelp`、`policy-interpretation`、`legal-research` v1.2.0）；`promotion` / `rollouts` / `health` 读面 200；`PUT .../rollout` 设置 20%（baseline 1.1.0）→ 列表 1 条 → `{clear:true}` 清除为 0；未带身份调用写接口均 `401 RBAC_IDENTITY_REQUIRED`；对不存在的 execution 上报 outcome 返回 `404 ability_execution_not_found`。线上 `#/abilities` 的通道管理/灰度/回滚控件只在登录创作者/平台身份且 `canManage` 时渲染（与 RBAC 一致），匿名访问仅展示只读目录。
+
 ## 7. 本地离线 ACP 闭环验证
 
 `scripts/ability-acp-local-loop.mjs` 用临时数据库 + 127.0.0.1 stub 网关 + 假 ACP 子进程跑完整链路，不触外网、不读生产凭据：
