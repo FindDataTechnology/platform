@@ -204,6 +204,7 @@ Maestro YAML 只负责在正确的交互时刻拍照：
   仍始终没有拉起 XCUITest runner（模拟器桌面可见，flow 仍未开始），因此 iOS
   job 从 `macos-26-intel` 切回 arm64 `macos-26`，不再依赖 Intel 模拟器的
   driver 冷启动。
+- 队列波动的处置与最终成功取证：`macos-26` 在 run `52453988423` 仍排队约 18 分钟无 runner 被取消后，`app-e2e.yml` 的 `workflow_dispatch` 新增 `ios_runner` 选择（`macos-26` / `macos-latest` / `macos-15` / `macos-15-intel` / `macos-26-intel`），并把它加入 dispatch 的 concurrency group 以便并行探测。run `52457228747`（head `86eb7adb`）以 `ios_runner=macos-latest` 立即拿到 runner，iOS 从 05:34:54Z 跑到 06:20:19Z 成功，双端产物均为 29 checkpoint + 8 录屏且 `checkpointCatalog.ok=true` / `recordingsOk=true`，Tide verify 导入 `verdict=pass`（16 场景 / 58 图 / 16 录屏 / 74 artifacts）。
 - 证据性质是 **mixed**：App、server.js、真实 local-zhiyu 内核和 PG 是本地的，
   ASR / AI 纪要上游是 `e2e/capture-upstream-mock.mjs` 的 stub；图表 / 房间 /
   附件 / dead-LLM 使用 `e2e/chaos-llm.js`、`e2e/zhiyu-gateway-mock.mjs` 与既有
