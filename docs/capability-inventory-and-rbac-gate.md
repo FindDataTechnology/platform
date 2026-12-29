@@ -96,18 +96,44 @@ RBAC 不做成 Ability 层，也不参与 Ability 计数；它挂在智能体与
 - 优先级固定：显式 deny 优先于 allow，未命中走默认档；平台基线不能被领域/agent 放大；支持 shadow 先观察再 enforce。
 - Ability manifest 只声明 `required permissions/actions` 与 `skills/mcpServers`，不内嵌策略；策略/角色模板/决策记录属于 RBAC 平面，不是 Ability。
 
-## 5. 看板/工作台：能力来源 + 权限门 + 每用户独特工作台
+## 5. 看板/工作台：能力来源 + 授权资源 + 每用户独特工作台
 
-数据侧正在调整 packs（含 dashboard toolkit 特殊处理），本模型只通过统一声明解析感知看板能力，不修改数据侧 pack：
+数据侧正在调整 packs（含 dashboard toolkit 特殊处理），本模型只通过统一声明解析感知看板能力，不修改数据侧 pack。`fd-ability-workbench` v0.7 工作树里的 dashboard spec / versions / proposals / evals / events 与 per-user dashboard 持久化，正好提供了应用层参考实现；下面把二者对齐到同一授权模型。
 
-- **看板是能力来源，不是 Ability**：pack 通过 `manifest.dashboards[]`（或 legacy `manifest.dashboard`）声明看板；平台层/内置看板也进入同一能力目录。它们计入 `inventory.dashboards`，不计入 Ability 数量。
-- **权限控制**：看板 visibility 默认受当前身份与 requiredGroups 约束；后续把看板操作纳入 RBAC 执行门，资源形如 `dashboard:<packId>:<dashboardId>`（或平台看板 `dashboard:<id>`），动作映射 `read`（查看/嵌入）、`update`（改布局/配置）、`call`（执行看板内操作）；导出/发布/分享走 `approver` 以上角色模板。deny 优先，决策写审计。
-- **每用户独特工作台**：工作台是某个 principal 的**个人组合层**（绑定/收藏的 Ability、看板模块、布局、默认上下文），引用全局 Ability 与看板而不是复制它们；可保存为个人草稿、团队模板或领域模板。渲染/打开时由挂载门过滤出该用户可用的能力与看板模块，执行时再由执行门逐次裁决；因此「不同用户拥有不同工作台」不等于「每人一份 Ability」。
-- **权限配置面**：角色模板管理（viewer/reviewer/approver/admin）、领域/团队/agent 绑定、看板资源范围、影子/强制切换和决策审计；与 `#/rbac` 现有策略/决策/表面读面共用同一裁决内核。
+### 5.1 Dashboard 与 RBAC 的关系：有，而且必须分层
+
+Dashboard 是**复合资源**，不是 Ability：它把若干 Ability/工具/查询/展示单元组织成一个视图，但既不能绕过能力授权，也不产生新的能力本体。RBAC 与 Dashboard 有三层关系：
+
+1. **资源门**：看板本身受 `dashboard:<scope>:<id>` 资源约束，最低动作是 `read`（打开/嵌入）、`update`（改布局/保存）、`call`（批量刷新/执行入口）、分享/发布。看板的 `requiredGroups` 只是声明式可见性，最终裁决仍走统一 RBAC 执行门，不另建一套看板权限系统。
+2. **组件门（授权不传递）**：打开看板不等于获得看板内所有 Ability 的调用权。渲染时按挂载门过滤掉无权组件或显示占位；每个 widget 的执行/下钻/导出还要对 `ability:<id>`（或 `mcp:<server>/<tool>`）单独过一次执行门。看板级 `call` 只能做入口校验，不能替代逐组件裁决。
+3. **投影门（同源不同视图）**：同一份看板对不同 principal 返回不同的已授权投影——无权限组件被裁剪，viewer 的敏感字段按现有脱敏规则处理，个人覆盖（布局/筛选/选中 Ability）只叠加在投影之上。这样才同时满足「权限控制」和「不同用户拥有独特工作台」。
+
+| 动作 | 资源示例 | 建议角色模板 | 说明 |
+| --- | --- | --- | --- |
+| 查看/嵌入个人或共享看板 | `dashboard:team/xxx` | `viewer` | 只投影已授权的组件与字段，不隐含执行权 |
+| 编辑自己的个人工作台（布局/筛选/选中/参数） | `dashboard:self:<desk>/<id>` | 任意已登录 principal（仅本人） | 个人组合层，自服务，不改共享定义 |
+| 保存为团队模板/发布/分享 | `dashboard:team/xxx` | `approver` 起 | 这是对外生效动作，必须与个人编辑分开授权 |
+| 批量刷新/执行 | 逐组件的 `ability:<id>` 的 `call` | 由组件权限决定 | 看板级 `call` 仅作入口检查，不放大权限 |
+| 提交变更提案/运行看板评测 | `dashboard:<id>` | `reviewer` 起 | 提案不直接生效，评测记录结果 |
+| 审批提案/回滚版本/导出审计 | `dashboard:<id>` | `approver` / `admin` | 决策写审计；显式 deny 优先 |
+
+### 5.2 每用户独特工作台的对象模型
+
+- **看板实例按 principal 隔离**：实例键至少为 `tenant_id + user_id + desk_id + dashboard_id`；每个实例有不可变版本历史、当前激活指针、布局/筛选/选中项/参数等个人 overlay。
+- **共享模板是引用源，不是副本**：pack 的 `dashboards[]`、内置看板或团队发布的模板提供初始 spec 和能力声明；个人工作台只保存「引用 + overlay」，不复制 Ability 本体，也不把看板计入 Ability 数量。
+- **自迭代回路属于实例**：交互事件、候选提案、评测结果、版本恢复都挂在个人/共享看板实例上；采纳前不改变全局模板或 Ability。
+- **与工作台权限的衔接**：`desk_scope`、租户隔离解决「能看到哪些研究台」；个人 overlay 解决「这个用户的工作台长什么样」。两者都不能替代逐组件执行门。
+
+### 5.3 对 `fd-ability-workbench` v0.7 工作树的核对结论
+
+已核对（只读，未改动对方正在写的文件）：v0.7 新增 `dashboard.py`、`dashboards/dashboard_versions/dashboard_events/dashboard_proposals/dashboard_eval_runs` 表，以及 `dashboard.manage / dashboard.evaluate / dashboard.propose / dashboard.run` 四个 action；个人实例按 `tenant_id + user_id + desk_id + dashboard_id` 存储，带版本、提案、评测、事件、模板导出，与此处模型一致。需要对齐的两点：
+
+- **个人编辑与发布模板拆权**：目前 `save_dashboard_as_template` 用的是 `dashboard.manage`，而 analyst 也拥有该 action；按本模型，analyst 可自服务编辑自己的个人工作台，但保存为团队模板/发布应要求 `approver` 以上（或独立 action，如 `dashboard.publish`），避免个人编辑权悄悄升级为团队发布权。
+- **run 与组件执行门分离**：`dashboard.run` 目前 aggregate 到看板级；执行每个 widget 时仍要逐 Ability 做 `call` 裁决，viewer 的投影/脱敏规则也要覆盖看板响应，而不只覆盖单 Ability 抽屉。
 
 ## 6. 后续项（按依赖顺序）
 
-1. 看板资源注册到统一资源命名，补 `dashboard:*` 的 RBAC 策略模板与 `/api/dashboards` 可见性过滤测试（等待数据侧 packs dashboard toolkit 变更稳定后接入同一 `normalizeDashboardDeclarations`）。
-2. 个人工作台持久化（按 principal 保存布局/Ability/看板引用）与挂载门快照联动，交付个人工作台 API 与可见面。
+1. 看板资源注册到统一资源命名，补 `dashboard:*` 的 RBAC 策略模板与 `/api/dashboards` 可见性过滤测试（等待数据侧 packs dashboard toolkit 变更稳定后接入同一 `normalizeDashboardDeclarations`）；按 §5.3 先拆分个人编辑权与模板发布权。
+2. 个人工作台持久化（按 principal 保存布局/Ability/看板引用）与挂载门快照联动，交付个人工作台 API 与可见面；可直接参考 `fd-ability-workbench` v0.7 的 dashboard spec/versions/proposals/evals/events 结构，但授权口径以本模型为准。
 3. 挂载门在执行路径（ACP/spawn/resolve）逐步接入：先 shadow 记录，再 enforce；执行门复用现有 `evaluateToolCall` 与决策审计。
 4. 能力域绑定管理 API/看板：支持一个 Ability 多域绑定（`relation=owns/calls/planned`）、解绑不改 Ability 本体、共享 Ability 去重计数。
