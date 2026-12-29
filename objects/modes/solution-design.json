@@ -1,11 +1,11 @@
 {
   "schema": "tide-development-mode-documents/1",
   "modeId": "solution-design",
-  "description": "领域方案设计模式：review 阶段产出能力解决方案，记录能力原子、岗位档案、证据与缺口。",
+  "description": "面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。",
   "documents": [
     {
       "id": "capability-solution",
-      "template": "doc-capability-solution@latest",
+      "template": "doc-capability-solution@1.1.0",
       "stage": "review",
       "required": true
     }

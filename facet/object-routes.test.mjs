@@ -75,7 +75,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.pilotCapabilityDocuments, 1);
   assert.equal(lib.counts.domainCapabilityAtoms, 96);
   assert.equal(lib.counts.capabilityAtoms, 103);
-  assert.equal(lib.modes.length, 3);
+  assert.equal(lib.modes.length, 9);
   assert.equal(lib.templates.filter((t) => t.latest).length, 10);
   assert.equal(lib.counts.capabilitySkillBindings, 97);
   assert.equal(lib.counts.capabilitiesWithSkills, 46);

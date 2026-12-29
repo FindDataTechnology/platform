@@ -1,17 +1,17 @@
 {
   "schema": "tide-development-mode-documents/1",
   "modeId": "fast-sprint",
-  "description": "编码开发模式：land 阶段产出变更摘要；若改动涉及架构，则追加架构规格更新。",
+  "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、自动集成并落地 main；给人看板和智能体只读接口共用同一份数据。",
   "documents": [
     {
       "id": "change-summary",
-      "template": "doc-change-summary@latest",
+      "template": "doc-change-summary@1.0.0",
       "stage": "land",
       "required": true
     },
     {
       "id": "architecture-impact",
-      "template": "doc-architecture-spec@latest",
+      "template": "doc-architecture-spec@1.1.0",
       "stage": "land",
       "required": false,
       "when": "architecture_changed"

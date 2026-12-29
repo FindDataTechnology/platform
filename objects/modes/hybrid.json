@@ -1,0 +1,37 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "hybrid",
+  "description": "按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。",
+  "documents": [
+    {
+      "id": "discovery-brief",
+      "template": "doc-discovery-brief@1.0.0",
+      "stage": "discover",
+      "required": true
+    },
+    {
+      "id": "domain-model",
+      "template": "doc-ddd-domain-model@1.0.0",
+      "stage": "model",
+      "required": true
+    },
+    {
+      "id": "behavior-spec",
+      "template": "doc-bdd-scenarios@1.0.0",
+      "stage": "specify",
+      "required": true
+    },
+    {
+      "id": "test-plan",
+      "template": "doc-tdd-test-plan@1.0.0",
+      "stage": "implement",
+      "required": true
+    },
+    {
+      "id": "change-summary",
+      "template": "doc-change-summary@1.0.0",
+      "stage": "land",
+      "required": true
+    }
+  ]
+}

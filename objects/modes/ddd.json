@@ -1,0 +1,19 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "ddd",
+  "description": "围绕领域语言、限界上下文与聚合边界建模，再实现和验证；适合能力建设、业务域重构和复杂规则建模。",
+  "documents": [
+    {
+      "id": "domain-model",
+      "template": "doc-ddd-domain-model@1.0.0",
+      "stage": "model",
+      "required": true
+    },
+    {
+      "id": "change-summary",
+      "template": "doc-change-summary@1.0.0",
+      "stage": "land",
+      "required": false
+    }
+  ]
+}

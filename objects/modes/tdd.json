@@ -1,0 +1,19 @@
+{
+  "schema": "tide-development-mode-documents/1",
+  "modeId": "tdd",
+  "description": "先写失败测试再实现到通过，随后重构；适合逻辑清晰、可用自动化测试快速反馈的代码改动。",
+  "documents": [
+    {
+      "id": "change-summary",
+      "template": "doc-change-summary@1.0.0",
+      "stage": "land",
+      "required": true
+    },
+    {
+      "id": "test-plan",
+      "template": "doc-tdd-test-plan@1.0.0",
+      "stage": "red",
+      "required": false
+    }
+  ]
+}
