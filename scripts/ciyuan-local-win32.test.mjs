@@ -412,6 +412,17 @@ test("runWindowsDeploy runs native flow: PG reuse, Redis, key mint, settings wir
     assert.equal(stateEnv.SUB2API_ADMIN_KEY, "sk-ro-secret");
     const ps1 = fs.readFileSync(path.join(stateDir, "facet-env.ps1"), "utf8");
     assert.match(ps1, /\$env:FACET_CIYUAN_URL = "http:\/\/127\.0\.0\.1:32080"/);
+    const meta = JSON.parse(fs.readFileSync(path.join(stateDir, "deploy.json"), "utf8"));
+    assert.equal(meta.platform, "win32");
+    assert.equal(meta.mode, "native");
+    assert.equal(meta.noDocker, true);
+    assert.equal(meta.sub2apiExe, resources.sub2apiExe);
+    assert.equal(meta.redisExe, resources.redisExe);
+    assert.equal(meta.service.kind, "schtasks");
+    assert.equal(meta.service.label, "cloud.finddata.ciyuan-local");
+    assert.equal(meta.baseUrl, "http://127.0.0.1:32080");
+    assert.equal(JSON.stringify(meta).includes("sk-ro-secret"), false);
+    assert.equal(JSON.stringify(meta).includes("CIYUAN_LOCAL_DB_PASSWORD"), false);
     assert.equal(JSON.stringify(result).includes("sk-ro-secret"), false);
     const mcp = JSON.parse(fs.readFileSync(path.join(homeDir, ".facet", "mcp.json"), "utf8"));
     assert.equal(mcp.mcpServers["ciyuan-admin"].command, "node");

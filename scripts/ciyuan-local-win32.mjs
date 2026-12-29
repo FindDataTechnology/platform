@@ -66,6 +66,7 @@ export function windowsPaths({ homeDir = os.homedir(), stateDir } = {}) {
     redisLog: path.join(root, "logs", "redis.log"),
     facetEnvFile: path.join(root, "facet-env.ps1"),
     runCmd: path.join(root, "run-ciyuan.cmd"),
+    deployMetaFile: path.join(root, "deploy.json"),
   };
 }
 
@@ -842,6 +843,27 @@ export async function runWindowsDeploy({
     runFn,
     port,
   });
+
+  // 只读观测元信息（无密钥）：供 FACET localRecipe 在 Windows 上定位随包二进制、
+  // 登录任务脚本与 pid，避免把未复制到 state/bin 的随包 exe 误报为缺失。
+  const deployMeta = {
+    version: 1,
+    platform: "win32",
+    mode: "native",
+    noDocker: true,
+    stateDir,
+    baseUrl,
+    port: Number(port),
+    facetUrl,
+    sub2apiExe: preflight.binaries.sub2apiExe,
+    redisExe: preflight.binaries.redisExe,
+    database: { host: PG_HOST, port: Number(PG_PORT), user: PG_USER, database: PG_DB },
+    redis: { host: "127.0.0.1", port: Number(redisPort) },
+    service: { kind: "schtasks", label: WINDOWS_TASK_NAME, taskFile: paths.runCmd, installed: service.installed === true },
+    updatedAt: new Date().toISOString(),
+  };
+  fs.mkdirSync(path.dirname(paths.deployMetaFile), { recursive: true });
+  fs.writeFileSync(paths.deployMetaFile, `${JSON.stringify(deployMeta, null, 2)}\n`, { mode: 0o644 });
 
   const verify = deps.verifyLocalDeploy
     ? await deps.verifyLocalDeploy({ baseUrl, facetUrl, fetchImpl, verifyFacet: !opts.noWire })

@@ -102,7 +102,7 @@
     <h1>萬星词元 · 管理看板</h1>
     <p class="sub">词元是独立服务：FACET 只按契约只读纳管健康、账号池、分组与用量摘要，不复制计费真源，不在本页修改任何配置。写操作请前往词元工作台。</p>
     <div class="badges">
-      <span class="badge soft">v0.12 Windows 原生直装 + Pack 0.12.0</span>
+      <span class="badge soft">v0.13 跨平台本地部署观测 + Pack 0.13.0</span>
       <span id="statusBadge" class="badge soft">加载中…</span>
       <span id="doctorBadge" class="badge soft">自检加载中…</span>
       <span id="checkedBadge" class="badge soft">等待快照</span>
@@ -137,9 +137,9 @@
       <li><strong>写操作：</strong>账号、余额、API Key、分组、语音凭证都在词元工作台完成；本看板不提供写入口。</li>
       <li><strong>缺口诚实：</strong>读不到的数据显示「—」，不补 0、不编造；具体原因列在「来源与缺口」。</li>
       <li><strong>MCP 只读桥接：</strong>本 pack 声明 <span class="mono">ciyuan-admin</span>（6 个只读工具：dashboard / ops / groups / accounts / runtime status / doctor），支持 operator stdio 与 <span class="mono">fd-mcp-gateway</span> 双通道；下方卡片分别显示声明绑定与两条通道的只读检测状态（mcp.json / 网关目录），未挂载时不会假装可用。</li>
-      <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd 运行态）；不读取 .env 内容。直接部署用 <span class="mono">node scripts/ciyuan-local-deploy.mjs</span>（macOS/Linux 自动取得公开 sub2api 仓并启动服务；Windows 走原生直装，不依赖 Docker，复用本机 PostgreSQL 5432 的 <span class="mono">ciyuan/ciyuan_local</span> 逻辑隔离，并把 <span class="mono">sub2api.exe</span>/Redis 随 FACET 安装包携带），也可手工走 <span class="mono">sub2api/deploy/facet-local.sh</span>。</li>
+      <li><strong>本地部署自检：</strong>下方向导读取 <span class="mono">details.localRecipe</span> 的只读元信息（状态目录、.env 权限、二进制、launchd / Windows 登录任务运行态）；不读取 .env 内容。直接部署用 <span class="mono">node scripts/ciyuan-local-deploy.mjs</span>（macOS/Linux 自动取得公开 sub2api 仓并启动服务；Windows 走原生直装，不依赖 Docker，复用本机 PostgreSQL 5432 的 <span class="mono">ciyuan/ciyuan_local</span> 逻辑隔离，并把 <span class="mono">sub2api.exe</span>/Redis 随 FACET 安装包携带），也可手工走 <span class="mono">sub2api/deploy/facet-local.sh</span>。</li>
       <li><strong>统一自检 doctor：</strong>顶部「统一自检」卡片把健康探针、管理只读面、端点一致性、MCP 绑定与双通道、本地 recipe、本地端口探针、缺口收敛为 8 项 pass/warn/fail/skip 检查、修复提示与修复计划；同一结果可通过 <span class="mono">node scripts/ciyuan-doctor.mjs</span> 或专用只读面 <span class="mono">GET /api/infra/ciyuan/doctor</span>（<span class="mono">?format=markdown</span> / <span class="mono">/doctor.md</span>）读取，不执行任何写操作。</li>
-      <li><strong>本地端口探针：</strong>对本地 recipe 的 HTTP（默认 32080）与 Redis（默认 6390）做 127.0.0.1 TCP 监听探测（只识监听态，不发认证、不读 <span class="mono">.env</span>）；用于发现「launchd 运行但端口未监听」「端口有进程但 launchd 未加载」「Redis 未监听」。</li>
+      <li><strong>本地端口探针：</strong>对本地 recipe 的 HTTP（默认 32080）与 Redis（默认 6390）做 127.0.0.1 TCP 监听探测（只识监听态，不发认证、不读 <span class="mono">.env</span>）；按平台识别 launchd（macOS）或 Windows 登录任务（schtasks），用于发现「服务运行但端口未监听」「端口有进程但服务未加载/未注册」「Redis 未监听」。</li>
     </ul>
   </div>
 
@@ -313,16 +313,25 @@
     const env = r.envFile || {};
     const bin = r.binary || {};
     const svc = r.service || {};
+    const winSvc = svc.kind === "schtasks";
+    const svcName = winSvc ? "Windows 登录任务" : "launchd";
+    const svcInstalled = Boolean(svc.plistExists || svc.taskFileExists);
     const envTone = env.exists ? (env.safe ? "ok" : "warn") : "soft";
-    const envLabel = env.exists ? (".env " + env.mode + (env.safe ? " 安全" : " · 需 600")) : ".env 缺失";
+    const envLabel = env.exists
+      ? (".env " + (env.mode || "—") + (env.safe ? (env.permissionModel === "windows-acl" ? " · Windows ACL" : " 安全") : " · 需 600"))
+      : ".env 缺失";
     const binTone = bin.exists ? "ok" : "warn";
     const binLabel = bin.exists ? "二进制就绪" : "二进制缺失";
-    const svcTone = svc.loaded ? "ok" : svc.plistExists ? "warn" : "soft";
-    const svcLabel = svc.loaded ? ("launchd " + (svc.runtimeState || "loaded")) : svc.plistExists ? "plist 未加载" : "未安装 launchd";
+    const svcTone = svc.loaded ? "ok" : svcInstalled ? "warn" : "soft";
+    const svcLabel = svc.loaded
+      ? (svcName + " " + (svc.runtimeState || (winSvc ? "registered" : "loaded")))
+      : svcInstalled
+        ? (winSvc ? "计划任务未注册" : "plist 未加载")
+        : ("未安装 " + svcName);
     const binDetail = bin.exists
-      ? ((bin.size != null ? (bin.size / 1048576).toFixed(1) + " MB" : "—") + " · " + fmtWhen(bin.mtime))
-      : (bin.path || "bin/sub2api");
-    const svcDetail = [svc.label || "cloud.finddata.ciyuan-local", svc.pid ? ("pid " + svc.pid) : null, svc.plistPath].filter(Boolean).join(" · ");
+      ? ((bin.size != null ? (bin.size / 1048576).toFixed(1) + " MB" : "—") + " · " + fmtWhen(bin.mtime) + (bin.source === "bundled" ? " · 随包" : ""))
+      : (bin.path || (winSvc ? "bin/sub2api.exe" : "bin/sub2api"));
+    const svcDetail = [svc.label || "cloud.finddata.ciyuan-local", svc.pid ? ("pid " + svc.pid) : null, svc.plistPath || svc.taskFile].filter(Boolean).join(" · ");
     const db = r.database || {};
     const redis = r.redis || {};
     const ls = r.listeners || {};
@@ -344,7 +353,7 @@
         '<div class="channel"><div class="ch-head">' + pill(stMap[st[0]][0], "状态") + '<strong>部署状态</strong></div><div class="ch-detail">' + esc(r.state) + " · 检查于 " + esc(fmtWhen(r.checkedAt)) + "</div></div>" +
         '<div class="channel"><div class="ch-head">' + pill(envTone, envLabel) + '<strong>.env 权限</strong></div><div class="ch-detail">' + esc(env.path || "—") + "</div></div>" +
         '<div class="channel"><div class="ch-head">' + pill(binTone, binLabel) + '<strong>二进制</strong></div><div class="ch-detail">' + esc(binDetail) + "</div></div>" +
-        '<div class="channel"><div class="ch-head">' + pill(svcTone, svcLabel) + '<strong>launchd</strong></div><div class="ch-detail">' + esc(svcDetail || "—") + "</div></div>" +
+        '<div class="channel"><div class="ch-head">' + pill(svcTone, svcLabel) + '<strong>' + esc(svcName) + '</strong></div><div class="ch-detail">' + esc(svcDetail || "—") + "</div></div>" +
       "</div>" +
       listenHtml +
       "<p>本地地址 <span class=\"mono\">" + esc(r.baseUrl || "—") + "</span> · Redis <span class=\"mono\">" + esc((redis.host || "127.0.0.1") + ":" + (redis.port == null ? "—" : redis.port)) +

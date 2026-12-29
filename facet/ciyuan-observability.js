@@ -284,7 +284,7 @@ function mcpChannelSources(channels) {
 export function resolveLocalRecipeStateDir(env = {}) {
   const explicit = String(env?.CIYUAN_LOCAL_STATE_DIR || "").trim();
   if (explicit) return path.resolve(explicit);
-  const home = String(env?.HOME || os.homedir() || "").trim();
+  const home = String(env?.USERPROFILE || env?.HOME || os.homedir() || "").trim();
   return path.join(home, ".facet", "ciyuan-local");
 }
 
@@ -330,6 +330,57 @@ function defaultLaunchctlInspect({ uid, label, timeoutMs = 900 }) {
   });
 }
 
+function defaultSchtasksInspect({ label, timeoutMs = 900 }) {
+  return new Promise((resolve) => {
+    execFile(
+      "schtasks",
+      ["/Query", "/TN", label, "/FO", "LIST"],
+      { timeout: timeoutMs, maxBuffer: 1024 * 1024, windowsHide: true },
+      (err, stdout, stderr) => {
+        if (err) {
+          const text = String(stderr || stdout || err.message || "").trim();
+          if (/cannot find|does not exist|找不到|没有与指定标准|系统找不到/i.test(text)) {
+            resolve({ loaded: false, runtimeState: null, error: null });
+            return;
+          }
+          resolve({ loaded: false, runtimeState: null, error: errorText(text || "schtasks query failed") });
+          return;
+        }
+        const out = String(stdout || "");
+        const statusMatch = out.match(/(?:Status|状态)\s*[:：]\s*(.+)/i);
+        const raw = statusMatch ? statusMatch[1].trim() : "";
+        const runtimeState = /running|正在运行/i.test(raw)
+          ? "running"
+          : /ready|就绪|准备/i.test(raw)
+            ? "ready"
+            : raw || "registered";
+        resolve({ loaded: true, runtimeState, error: null });
+      },
+    );
+  });
+}
+
+function readTextSafe(fsImpl, file) {
+  try {
+    if (!fsImpl.existsSync(file)) return "";
+    return String(fsImpl.readFileSync(file, "utf8") || "");
+  } catch {
+    return "";
+  }
+}
+
+function readWindowsDeployMeta(fsImpl, file) {
+  const raw = readTextSafe(fsImpl, file).trim();
+  if (!raw) return null;
+  try {
+    const doc = JSON.parse(raw);
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+    return doc;
+  } catch {
+    return null;
+  }
+}
+
 function probeTcpPort(host, port, timeoutMs = 600) {
   return new Promise((resolve) => {
     if (!Number.isInteger(port) || port <= 0 || port > 65535) return resolve(null);
@@ -353,55 +404,99 @@ export async function inspectLocalRecipe({
   stateDir = "",
   fsImpl = fs,
   launchctlFn = null,
+  schtasksFn = null,
   portProbeFn = null,
+  platform = process.platform,
   now = () => new Date(),
 } = {}) {
   const checkedAt = now().toISOString();
   const dir = path.resolve(stateDir || resolveLocalRecipeStateDir(env));
-  const home = String(env?.HOME || os.homedir() || "").trim();
+  const home = String(env?.USERPROFILE || env?.HOME || os.homedir() || "").trim();
   const label = DEFAULT_LOCAL_RECIPE_SERVICE;
+  const isWindows = platform === "win32";
   const envPath = path.join(dir, ".env");
-  const binPath = path.join(dir, "bin", "sub2api");
-  const plistPath = home ? path.join(home, "Library", "LaunchAgents", `${label}.plist`) : "";
+  const binPath = path.join(dir, "bin", isWindows ? "sub2api.exe" : "sub2api");
+  const plistPath = !isWindows && home ? path.join(home, "Library", "LaunchAgents", `${label}.plist`) : "";
+  const taskFile = isWindows ? path.join(dir, "run-ciyuan.cmd") : "";
+  const deployMetaPath = isWindows ? path.join(dir, "deploy.json") : "";
+  const serverPidPath = isWindows ? path.join(dir, "run", "server.pid") : "";
   const stateStat = statSafe(fsImpl, dir);
   const envStat = statSafe(fsImpl, envPath);
-  const binStat = statSafe(fsImpl, binPath);
-  const plistStat = plistPath ? statSafe(fsImpl, plistPath) : null;
+  const plistStat = !isWindows && plistPath ? statSafe(fsImpl, plistPath) : null;
+  const taskFileStat = isWindows && taskFile ? statSafe(fsImpl, taskFile) : null;
+  const taskFileExists = Boolean(taskFileStat?.isFile());
+  const plistExists = Boolean(plistStat?.isFile());
   const stateDirExists = Boolean(stateStat?.isDirectory());
+  const envMode = envStat?.isFile() ? fileMode(envStat) : null;
   const envFile = {
     path: envPath,
     exists: Boolean(envStat?.isFile()),
-    mode: envStat?.isFile() ? fileMode(envStat) : null,
-    safe: envStat?.isFile() ? (envStat.mode & 0o077) === 0 : false,
+    mode: envStat?.isFile() ? (isWindows ? "ACL" : envMode) : null,
+    safe: envStat?.isFile() ? (isWindows ? true : (envStat.mode & 0o077) === 0) : false,
+    permissionModel: isWindows ? "windows-acl" : "posix-mode",
   };
+  const deployMeta = isWindows ? readWindowsDeployMeta(fsImpl, deployMetaPath) : null;
+  let actualBinPath = binPath;
+  let binStat = statSafe(fsImpl, actualBinPath);
+  let binarySource = "state-dir";
+  if (isWindows && !binStat?.isFile() && typeof deployMeta?.sub2apiExe === "string" && path.isAbsolute(deployMeta.sub2apiExe)) {
+    const bundledStat = statSafe(fsImpl, deployMeta.sub2apiExe);
+    if (bundledStat?.isFile()) {
+      actualBinPath = deployMeta.sub2apiExe;
+      binStat = bundledStat;
+      binarySource = "bundled";
+    }
+  }
   const binary = {
-    path: binPath,
+    path: actualBinPath,
     exists: Boolean(binStat?.isFile()),
     size: binStat?.isFile() ? binStat.size : null,
     mtime: binStat?.isFile() ? new Date(binStat.mtimeMs).toISOString() : null,
+    source: binarySource,
   };
-  const plistExists = Boolean(plistStat?.isFile());
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
-  const platformSupported = process.platform === "darwin" && uid != null;
-  let launch = { loaded: false, runtimeState: null, pid: null, error: null, checked: false };
-  if (typeof launchctlFn === "function") {
-    try {
-      const got = (await launchctlFn({ uid, label, plistPath })) || {};
-      launch = {
-        loaded: Boolean(got.loaded),
-        runtimeState: got.runtimeState ?? null,
-        pid: Number.isFinite(got.pid) ? got.pid : null,
-        error: got.error ? errorText(got.error) : null,
-        checked: true,
-      };
-    } catch (err) {
-      launch = { loaded: false, runtimeState: null, pid: null, error: errorText(err), checked: true };
+  const platformSupported = isWindows || (platform === "darwin" && uid != null);
+  const pidText = isWindows ? readTextSafe(fsImpl, serverPidPath).trim() : "";
+  const pidFilePid = /^\d+$/.test(pidText) ? Number(pidText) : null;
+  let launch = { loaded: false, runtimeState: null, pid: pidFilePid, error: null, checked: false };
+  if (isWindows) {
+    if (typeof schtasksFn === "function") {
+      try {
+        const got = (await schtasksFn({ label, taskName: label, taskFile })) || {};
+        launch = {
+          loaded: Boolean(got.loaded),
+          runtimeState: got.runtimeState ?? null,
+          pid: Number.isFinite(got.pid) ? got.pid : pidFilePid,
+          error: got.error ? errorText(got.error) : null,
+          checked: true,
+        };
+      } catch (err) {
+        launch = { loaded: false, runtimeState: null, pid: pidFilePid, error: errorText(err), checked: true };
+      }
+    } else if (taskFileExists) {
+      const got = await defaultSchtasksInspect({ label });
+      launch = { ...got, pid: pidFilePid, checked: true };
     }
-  } else if (platformSupported && plistExists) {
-    const got = await defaultLaunchctlInspect({ uid, label });
-    launch = { ...got, checked: true };
+  } else {
+    if (typeof launchctlFn === "function") {
+      try {
+        const got = (await launchctlFn({ uid, label, plistPath })) || {};
+        launch = {
+          loaded: Boolean(got.loaded),
+          runtimeState: got.runtimeState ?? null,
+          pid: Number.isFinite(got.pid) ? got.pid : null,
+          error: got.error ? errorText(got.error) : null,
+          checked: true,
+        };
+      } catch (err) {
+        launch = { loaded: false, runtimeState: null, pid: null, error: errorText(err), checked: true };
+      }
+    } else if (platformSupported && plistExists) {
+      const got = await defaultLaunchctlInspect({ uid, label });
+      launch = { ...got, checked: true };
+    }
   }
-  const detected = Boolean(stateDirExists || envFile.exists || binary.exists || plistExists);
+  const detected = Boolean(stateDirExists || envFile.exists || binary.exists || plistExists || taskFileExists);
   let recipeState = "absent";
   if (detected) {
     if (envFile.exists && !envFile.safe) recipeState = "warning";
@@ -436,13 +531,18 @@ export async function inspectLocalRecipe({
     state: recipeState,
     stateDir: dir,
     stateDirExists,
-    stateDirMode: stateStat?.isDirectory() ? fileMode(stateStat) : null,
+    stateDirMode: stateStat?.isDirectory() ? (isWindows ? "ACL" : fileMode(stateStat)) : null,
+    platform: isWindows ? "win32" : platform,
     envFile,
     binary,
     service: {
+      kind: isWindows ? "schtasks" : "launchd",
       label,
-      plistPath: plistPath || null,
-      plistExists,
+      plistPath: isWindows ? null : plistPath || null,
+      plistExists: isWindows ? false : plistExists,
+      taskName: isWindows ? label : null,
+      taskFile: isWindows ? taskFile : null,
+      taskFileExists: isWindows ? taskFileExists : false,
       loaded: launch.loaded,
       runtimeState: launch.runtimeState,
       pid: launch.pid,
@@ -471,7 +571,11 @@ export function summarizeLocalRecipe(recipe) {
   if (recipe.envFile?.exists) bits.push(`.env ${recipe.envFile.mode}${recipe.envFile.safe ? "" : "（需 600）"}`);
   else bits.push(".env 缺失");
   const svc = recipe.service || {};
-  if (svc.loaded) bits.push(`launchd ${svc.runtimeState || "loaded"}${svc.pid ? ` pid ${svc.pid}` : ""}`);
+  if (svc.kind === "schtasks") {
+    if (svc.loaded) bits.push(`Windows 登录任务 ${svc.runtimeState || "registered"}${svc.pid ? ` pid ${svc.pid}` : ""}`);
+    else if (svc.taskFileExists) bits.push("Windows 登录任务未注册");
+    else bits.push("未注册 Windows 登录任务");
+  } else if (svc.loaded) bits.push(`launchd ${svc.runtimeState || "loaded"}${svc.pid ? ` pid ${svc.pid}` : ""}`);
   else if (svc.plistExists) bits.push("launchd 未加载");
   else bits.push("未安装 launchd");
   bits.push(recipe.binary?.exists ? "二进制就绪" : "二进制缺失");
@@ -505,16 +609,23 @@ function localRecipeGaps(recipe) {
       message: `本地 recipe 的 .env 权限为 ${recipe.envFile.mode}（${recipe.envFile.path}），应限制为 600。`,
     });
   }
+  const isWindows = recipe.service?.kind === "schtasks" || /\.exe$/i.test(recipe.binary?.path || "");
   if (!recipe.binary?.exists) {
     gaps.push({
       code: "ciyuan_local_binary_missing",
-      message: `本地 recipe 状态目录存在但缺少二进制 ${recipe.binary?.path || "bin/sub2api"}；运行 deploy/facet-local.sh up --build 可修复。`,
+      message: isWindows
+        ? `本地 recipe 状态目录存在但缺少二进制 ${recipe.binary?.path || "bin/sub2api.exe"}；运行 node scripts\\ciyuan-local-deploy.mjs 重新检查/部署可修复。`
+        : `本地 recipe 状态目录存在但缺少二进制 ${recipe.binary?.path || "bin/sub2api"}；运行 deploy/facet-local.sh up --build 可修复。`,
     });
   }
-  if (recipe.service?.plistExists && recipe.service?.checked && !recipe.service.loaded && !recipe.service.error) {
+  const svc = recipe.service || {};
+  const serviceInstalled = Boolean(svc.plistExists || svc.taskFileExists);
+  if (serviceInstalled && svc.checked && !svc.loaded && !svc.error) {
     gaps.push({
       code: "ciyuan_local_service_not_loaded",
-      message: `本地 recipe 已安装 launchd 服务 ${recipe.service.label} 但当前未加载；运行 deploy/facet-local.sh install-service 或检查 launchctl。`,
+      message: svc.kind === "schtasks"
+        ? `本地 recipe 已写入 Windows 登录任务脚本 ${svc.taskFile || svc.label} 但计划任务未注册；重新运行 node scripts\\ciyuan-local-deploy.mjs 注册登录自启，或检查 schtasks /Query /TN ${svc.label}。`
+        : `本地 recipe 已安装 launchd 服务 ${svc.label} 但当前未加载；运行 deploy/facet-local.sh install-service 或检查 launchctl。`,
     });
   }
   return gaps;
@@ -806,11 +917,13 @@ export function buildCiyuanDoctor(layer = {}) {
   } else if (recipe.state === "present") {
     add("local_recipe", "本地部署 recipe", "pass", summarizeLocalRecipe(recipe));
   } else {
+    const isWindowsRecipe = recipe.service?.kind === "schtasks" || /\.exe$/i.test(recipe.binary?.path || "");
     const fixes = [];
     if (recipe.envFile?.exists && !recipe.envFile.safe) fixes.push(`chmod 600 ${recipe.envFile.path}`);
-    if (!recipe.binary?.exists) fixes.push("bash deploy/facet-local.sh up --build");
-    if (recipe.service?.plistExists && recipe.service?.checked && !recipe.service.loaded) {
-      fixes.push("bash deploy/facet-local.sh install-service");
+    if (!recipe.binary?.exists) fixes.push(isWindowsRecipe ? "node scripts\\ciyuan-local-deploy.mjs" : "bash deploy/facet-local.sh up --build");
+    const svc = recipe.service || {};
+    if ((svc.plistExists || svc.taskFileExists) && svc.checked && !svc.loaded) {
+      fixes.push(isWindowsRecipe ? "node scripts\\ciyuan-local-deploy.mjs" : "bash deploy/facet-local.sh install-service");
     }
     add("local_recipe", "本地部署 recipe", "fail", summarizeLocalRecipe(recipe), fixes.join("；") || "按 gaps[].message 修复");
   }
@@ -829,13 +942,19 @@ export function buildCiyuanDoctor(layer = {}) {
     const redisText = `Redis :${redis.port ?? "—"} ${redis.listening === true ? "监听" : redis.listening === false ? "未监听" : "未知"}`;
     const detail = `${httpText} · ${redisText}`;
     const loaded = recipe.service?.loaded === true;
+    const svc = recipe.service || {};
+    const isWindowsSvc = svc.kind === "schtasks";
+    const svcName = isWindowsSvc ? "Windows 登录任务" : "launchd";
+    const deployHint = isWindowsSvc ? "node scripts\\ciyuan-local-deploy.mjs" : "bash deploy/facet-local.sh install-service 或 up";
     if (http.listening !== true && loaded) {
       add(
         "local_ports",
         "本地端口探针",
         "fail",
         detail,
-        "launchd 运行中但本地 HTTP 端口未监听：运行 bash deploy/facet-local.sh status / logs 排查，勿重复启动",
+        isWindowsSvc
+          ? "Windows 登录任务已注册但本地 HTTP 端口未监听：检查 ~/.facet/ciyuan-local/logs/service.log 与 run-ciyuan.cmd，勿重复启动"
+          : "launchd 运行中但本地 HTTP 端口未监听：运行 bash deploy/facet-local.sh status / logs 排查，勿重复启动",
       );
     } else if (http.listening !== true && !loaded) {
       add(
@@ -844,7 +963,7 @@ export function buildCiyuanDoctor(layer = {}) {
         "fail",
         detail,
         recipe.state === "present"
-          ? "本地 recipe 已就绪但端口未监听：运行 bash deploy/facet-local.sh install-service 或 up"
+          ? `本地 recipe 已就绪但端口未监听：运行 ${deployHint}`
           : "本地 recipe 未就绪：先按 local_recipe 修复，再确认端口监听",
       );
     } else if (http.listening === true && !loaded) {
@@ -852,8 +971,10 @@ export function buildCiyuanDoctor(layer = {}) {
         "local_ports",
         "本地端口探针",
         "warn",
-        `${detail} · launchd 未加载`,
-        "端口已有进程监听但 launchd 未加载：可能是手工启动或其他进程占用；核对是否为预期实例，避免重复启动",
+        `${detail} · ${svcName}未加载`,
+        isWindowsSvc
+          ? "端口已有进程监听但 Windows 登录任务未注册：重新运行 node scripts\\ciyuan-local-deploy.mjs 注册登录自启，或核对手工启动实例，避免重复启动"
+          : "端口已有进程监听但 launchd 未加载：可能是手工启动或其他进程占用；核对是否为预期实例，避免重复启动",
       );
     } else if (http.listening === true && redis.listening !== true) {
       add(
@@ -861,14 +982,16 @@ export function buildCiyuanDoctor(layer = {}) {
         "本地端口探针",
         "warn",
         detail,
-        "HTTP 在监听但本地 Redis 端口未监听：运行 bash deploy/facet-local.sh up 检查 Redis 状态",
+        isWindowsSvc
+          ? "HTTP 在监听但本地 Redis 端口未监听：重新运行 node scripts\\ciyuan-local-deploy.mjs --serve 或检查 Redis 6390"
+          : "HTTP 在监听但本地 Redis 端口未监听：运行 bash deploy/facet-local.sh up 检查 Redis 状态",
       );
     } else {
       add(
         "local_ports",
         "本地端口探针",
         "pass",
-        `${detail}${recipe.service?.pid ? ` · launchd pid ${recipe.service.pid}` : ""}`,
+        `${detail}${svc.pid ? ` · ${svcName} pid ${svc.pid}` : ""}`,
       );
     }
   }

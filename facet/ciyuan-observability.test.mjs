@@ -770,3 +770,194 @@ test("inspectLocalRecipe probes local ports without reading .env or using FACET_
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("Windows local recipe: bundled exe via deploy.json, schtasks state, Windows ACL, no false launchd gaps", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-recipe-win-"));
+  try {
+    const home = path.join(root, "home");
+    const stateDir = path.join(home, ".facet", "ciyuan-local");
+    fs.mkdirSync(path.join(stateDir, "run"), { recursive: true });
+    fs.writeFileSync(path.join(stateDir, ".env"), "SUB2API_ADMIN_KEY=win-secret-value\n", { mode: 0o644 });
+    fs.writeFileSync(path.join(stateDir, "run-ciyuan.cmd"), "@echo off\r\n");
+    fs.writeFileSync(path.join(stateDir, "run", "server.pid"), "9876\n");
+    const bundledExe = path.join(root, "resources", "ciyuan", "win32-x64", "sub2api.exe");
+    fs.mkdirSync(path.dirname(bundledExe), { recursive: true });
+    fs.writeFileSync(bundledExe, "MZ-test");
+    fs.writeFileSync(
+      path.join(stateDir, "deploy.json"),
+      JSON.stringify({ version: 1, platform: "win32", mode: "native", noDocker: true, sub2apiExe: bundledExe }),
+    );
+    const calls = [];
+    const recipe = await inspectLocalRecipe({
+      env: { HOME: home },
+      platform: "win32",
+      schtasksFn: async (arg) => {
+        calls.push(arg);
+        return { loaded: true, runtimeState: "running", pid: null };
+      },
+      portProbeFn: async () => true,
+      now: NOW,
+    });
+    assert.equal(recipe.platform, "win32");
+    assert.equal(recipe.detected, true);
+    assert.equal(recipe.state, "present");
+    assert.equal(recipe.envFile.mode, "ACL");
+    assert.equal(recipe.envFile.safe, true);
+    assert.equal(recipe.envFile.permissionModel, "windows-acl");
+    assert.equal(recipe.binary.exists, true);
+    assert.equal(recipe.binary.path, bundledExe);
+    assert.equal(recipe.binary.source, "bundled");
+    assert.equal(recipe.service.kind, "schtasks");
+    assert.equal(recipe.service.label, "cloud.finddata.ciyuan-local");
+    assert.equal(recipe.service.taskFileExists, true);
+    assert.equal(recipe.service.loaded, true);
+    assert.equal(recipe.service.runtimeState, "running");
+    assert.equal(recipe.service.pid, 9876);
+    assert.equal(recipe.service.plistExists, false);
+    assert.equal(recipe.secretsRead, false);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].taskName, "cloud.finddata.ciyuan-local");
+    assert.ok(!JSON.stringify(recipe).includes("win-secret-value"));
+
+    const layer = await buildCiyuanLayer({
+      baseUrl: "http://127.0.0.1:32080",
+      snapshotFn: async () => snapshot(),
+      env: { SUB2API_BASE_URL: "http://127.0.0.1:32080" },
+      packs: [{ packId: "ciyuan", mcpBindings: [{ server: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard"] }] }],
+      mcpChannelsFn: async () => ({
+        checkedAt: "2026-12-29T06:00:00.000Z",
+        anyLive: true,
+        operator: { id: "operator", state: "mounted", mounted: true, detail: "mcp.json" },
+        gateway: { id: "gateway", state: "registered", registered: true, enabled: true, detail: "gateway" },
+      }),
+      localRecipe: recipe,
+      now: NOW,
+    });
+    const doctor = layer.details.doctor;
+    assert.equal(doctor.status, "ok", JSON.stringify(doctor.checks));
+    assert.equal(doctor.summary.pass, 8);
+    assert.equal(layer.gaps.some((g) => g.code === "ciyuan_local_env_permissive"), false);
+    const ports = doctor.checks.find((c) => c.id === "local_ports");
+    assert.equal(ports.status, "pass");
+    assert.match(ports.detail, /Windows 登录任务 pid 9876/);
+    assert.doesNotMatch(ports.detail, /launchd/);
+    const localRecipe = doctor.checks.find((c) => c.id === "local_recipe");
+    assert.match(localRecipe.detail, /Windows 登录任务 running/);
+    assert.match(layer.sources.find((s) => s.id === "local_recipe").detail, /Windows 登录任务 running/);
+    assert.match(layer.agent.scopes.find((s) => s.label === "本地部署")?.value ?? "", /Windows 登录任务 running/);
+    assert.ok(!JSON.stringify(recipe).includes("win-secret-value"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Windows local recipe: unregistered task and missing exe surface Windows-specific fixes", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ciyuan-recipe-win-bad-"));
+  try {
+    const home = path.join(root, "home");
+    const stateDir = path.join(home, ".facet", "ciyuan-local");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(stateDir, ".env"), "SUB2API_ADMIN_KEY=secret\n");
+    fs.writeFileSync(path.join(stateDir, "run-ciyuan.cmd"), "@echo off\r\n");
+    fs.writeFileSync(
+      path.join(stateDir, "deploy.json"),
+      JSON.stringify({ version: 1, platform: "win32", sub2apiExe: path.join(root, "missing", "sub2api.exe") }),
+    );
+    const recipe = await inspectLocalRecipe({
+      env: { HOME: home },
+      platform: "win32",
+      schtasksFn: async () => ({ loaded: false, runtimeState: null, pid: null, error: null }),
+      portProbeFn: async () => false,
+      now: NOW,
+    });
+    assert.equal(recipe.state, "partial");
+    assert.equal(recipe.binary.exists, false);
+    assert.equal(recipe.binary.path, path.join(stateDir, "bin", "sub2api.exe"));
+    assert.equal(recipe.service.taskFileExists, true);
+    assert.equal(recipe.service.loaded, false);
+
+    const layer = await buildCiyuanLayer({
+      baseUrl: "http://127.0.0.1:32080",
+      snapshotFn: async () => snapshot(),
+      localRecipeFn: async () => recipe,
+      now: NOW,
+    });
+    const gaps = Object.fromEntries(layer.gaps.map((g) => [g.code, g.message]));
+    assert.match(gaps.ciyuan_local_binary_missing, /node scripts\\ciyuan-local-deploy\.mjs/);
+    assert.match(gaps.ciyuan_local_service_not_loaded, /Windows 登录任务/);
+    assert.match(gaps.ciyuan_local_service_not_loaded, /schtasks/);
+    assert.doesNotMatch(gaps.ciyuan_local_service_not_loaded, /launchd/);
+    const doctor = layer.details.doctor;
+    const localRecipe = doctor.checks.find((c) => c.id === "local_recipe");
+    assert.equal(localRecipe.status, "fail");
+    assert.match(localRecipe.fix, /ciyuan-local-deploy\.mjs/);
+    assert.doesNotMatch(localRecipe.fix, /facet-local\.sh/);
+    const ports = doctor.checks.find((c) => c.id === "local_ports");
+    assert.equal(ports.status, "fail");
+    assert.doesNotMatch(ports.fix, /facet-local\.sh/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Windows local recipe: orphan listener and stopped task messages are platform-aware", () => {
+  const recipeBase = {
+    detected: true,
+    state: "present",
+    stateDir: "C:\\Users\\u\\.facet\\ciyuan-local",
+    baseUrl: "http://127.0.0.1:32080",
+    envFile: { path: ".env", exists: true, mode: "ACL", safe: true, permissionModel: "windows-acl" },
+    binary: { path: "C:\\ciyuan\\sub2api.exe", exists: true },
+    service: {
+      kind: "schtasks",
+      label: "cloud.finddata.ciyuan-local",
+      taskName: "cloud.finddata.ciyuan-local",
+      taskFile: "run-ciyuan.cmd",
+      taskFileExists: true,
+      loaded: false,
+      runtimeState: null,
+      pid: null,
+      checked: true,
+      plistExists: false,
+    },
+    listeners: {
+      http: { host: "127.0.0.1", port: 32080, listening: true },
+      redis: { host: "127.0.0.1", port: 6390, listening: true },
+    },
+  };
+  const layer = {
+    status: "ok",
+    gaps: [],
+    details: {
+      baseUrl: "http://127.0.0.1:32080",
+      endpoints: { facetBaseUrl: "http://127.0.0.1:32080", workbenchUrl: "http://127.0.0.1:32080", mcpBaseUrl: "http://127.0.0.1:32080", localRecipeBaseUrl: "http://127.0.0.1:32080" },
+      health: { ok: true, status: 200, error: null },
+      stats: { total_users: 1 },
+      mcpBinding: { bound: true, servers: ["ciyuan-admin"], tools: [{ name: "ciyuan_get_dashboard", server: "ciyuan-admin" }] },
+      mcpChannels: { anyLive: true, operator: { state: "mounted" }, gateway: { state: "registered", enabled: true } },
+      localRecipe: recipeBase,
+    },
+  };
+  const orphan = buildCiyuanDoctor(layer).checks.find((c) => c.id === "local_ports");
+  assert.equal(orphan.status, "warn");
+  assert.match(orphan.detail, /Windows 登录任务未加载/);
+  assert.match(orphan.fix, /Windows 登录任务未注册/);
+  assert.match(orphan.fix, /node scripts\\ciyuan-local-deploy\.mjs/);
+  assert.doesNotMatch(orphan.fix, /launchd/);
+
+  const stopped = buildCiyuanDoctor({
+    ...layer,
+    details: {
+      ...layer.details,
+      localRecipe: {
+        ...recipeBase,
+        state: "present",
+        service: { ...recipeBase.service, loaded: false, taskFileExists: true },
+        listeners: { http: { port: 32080, listening: false }, redis: { port: 6390, listening: true } },
+      },
+    },
+  }).checks.find((c) => c.id === "local_ports");
+  assert.equal(stopped.status, "fail");
+  assert.match(stopped.fix, /ciyuan-local-deploy\.mjs/);
+  assert.doesNotMatch(stopped.fix, /facet-local\.sh/);
+});

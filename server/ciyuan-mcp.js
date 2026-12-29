@@ -62,7 +62,7 @@ export const TOOLS = [
   {
     name: "ciyuan_get_runtime_status",
     description:
-      "读取萬星词元健康探针与本地部署 recipe 的只读元信息（状态目录、.env 权限、二进制、launchd 运行态；绝不读取密钥内容）。只读。",
+      "读取萬星词元健康探针与本地部署 recipe 的只读元信息（状态目录、.env 权限、二进制、服务运行态——macOS launchd / Windows schtasks 登录任务；绝不读取密钥内容）。只读。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
