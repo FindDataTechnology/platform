@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   ErpTemplateInitError,
   UNIVERSAL_ACCOUNTS,
@@ -18,16 +20,24 @@ import { ACTIONS, INDUSTRY_TEMPLATES } from "../lib/erp-three-way-match.js";
 
 const fixture = () =>
   JSON.parse(readFileSync(new URL("./fixtures/erp/industry-template-init.json", import.meta.url), "utf8"));
-const receipt = () =>
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "../openspec/changes/erp-industry-templates-evidence/receipts/new-tenant-template-init-2026-12-29.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const RECEIPT_REL = "receipts/new-tenant-template-init-2026-12-29.json";
+// 归档后回执搬到 openspec/changes/archive/<date>-erp-industry-templates-evidence/；
+// 先看 active 路径，再用 archive 目录，归档前后都可复跑。
+const receiptFile = () => {
+  const active = path.join(ROOT, "openspec/changes/erp-industry-templates-evidence", RECEIPT_REL);
+  if (existsSync(active)) return active;
+  try {
+    const dir = readdirSync(path.join(ROOT, "openspec/changes/archive")).find((n) =>
+      n.endsWith("-erp-industry-templates-evidence"),
+    );
+    if (dir) return path.join(ROOT, "openspec/changes/archive", dir, RECEIPT_REL);
+  } catch {
+    /* archive dir not present yet */
+  }
+  return active;
+};
+const receipt = () => JSON.parse(readFileSync(receiptFile(), "utf8"));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 const expectInitCode = (fn, code) => {
