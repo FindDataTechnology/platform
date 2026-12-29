@@ -1,0 +1,124 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在当前 main 上重新落地 gov-politics 故事 us-gov-export-dataset（研究结论可整批导出（带出处的数据包））：新增 lib/gov-research-dataset-export.js 实现信息流条目与政体指标整批导出（逐条出处三件套、条目数与被引用数一致、不可达引用标注「取数时有效，现不可达」并原样保留快照不静默剔除），配套 13 条单测、5 条引用研究样例与 scripts/test-gov-politics-stories.mjs 两条场景判据均通过；按工作包约束未改动 product-blueprints/gov-politics.yaml，故事状态保持 draft。",
+    "changes": [
+      {
+        "area": "lib/gov-research-dataset-export.js",
+        "description": "新增研究结论数据包导出实现：exportResearchDataset(research, options) 逐条提取 provenance 三件套（source/item_id/fetched_at，政体指标缺 item_id 时按 指标:国家:年 派生确定性条目 id，信息流条目不编造）、缺出处报 PROVENANCE_INCOMPLETE 拒绝导出、声明被引用数与 citations 数量不符报 COUNT_MISMATCH；可注入 checkReference（同步/异步/抛错均可）判定此刻可达性，不可取条目保留在数据包并标「取数时有效，现不可达」（含原因）、原样保留取数时快照（snapshot_retained: true），不静默剔除；renderResearchDataset 支持 json（数据包本体）与 markdown（随结论交付的出处清单）。"
+      },
+      {
+        "area": "lib/gov-research-dataset-export.test.mjs",
+        "description": "新增 13 条单测覆盖两条验收场景与边界：多条信息流+政体指标整批导出与出处三件套、条目数==被引用数、不可达标注与快照原样保留、checkReference 返回 false/字符串/抛错均不丢条、缺出处与缺快照拒绝、政体指标条目 id 推导、计数不符拒绝、非法输入、快照输入隔离、kind 归一与 provenance 别名不拿 published_at 冒充取数时间、defaultCheckReference 与渲染错误。"
+      },
+      {
+        "area": "test/fixtures/gov/research-dataset.json",
+        "description": "新增上游研究样例：research_id + citation_count=5，5 条引用（3 条 stream_entry 来自 cn-gov/cninfo/news-rss + 2 条 regime_indicator 来自 v-dem，均带 fetched_at 与取数时 snapshot）；样例标注为合成数据非真实回执，供场景判据与单测使用，GOV_STORIES_RESEARCH_FILE 可指向变异副本做负例对照。"
+      },
+      {
+        "area": "scripts/test-gov-politics-stories.mjs",
+        "description": "新增 import 与 RESEARCH 样例加载器，并追加 us-gov-export-dataset.acc-gov-export-1（5 条整批导出、逐条出处三件套与引用一致、条目数==被引用数 5、markdown 出处清单齐）与 acc-gov-export-2（注入 checkReference 令第 2 条不可达后仍导出 5/5、unreachable_count=1、标注「取数时有效，现不可达」、快照深度相等且 snapshot_retained=true、其余条目仍可取）两条可复跑场景判据；不改既有场景判据。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-014-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/gov-research-dataset-export.test.mjs",
+        "result": "tests 13 / pass 13 / fail 0 / skipped 0（覆盖 acc-gov-export-1/2、缺出处与缺快照拒绝、政体指标 id 推导、计数不符拒绝、非法输入、快照隔离、渲染等）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-1",
+        "result": "pass us-gov-export-dataset.acc-gov-export-1: 5 条（信息流 3 + 政体指标 2）整批导出，条目数==被引用数 5，逐条出处三件套齐（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-2",
+        "result": "pass us-gov-export-dataset.acc-gov-export-2: 不可达条目 cninfo:2026-12-04:doc-0002 留在数据包（5/5）并标「取数时有效，现不可达」，快照原样保留（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "GOV_STORIES_RESEARCH_FILE=/tmp/research-dataset-mutated.json node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-1（变异副本删 c5 并把 citation_count 改为 4）",
+        "result": "fail us-gov-export-dataset.acc-gov-export-1: 政体指标仅 1 条（期望若干）（退出码 1，证明判据非空转）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/gov-research-dataset-export.js && node --check lib/gov-research-dataset-export.test.mjs && node --check scripts/test-gov-politics-stories.mjs",
+        "result": "SYNTAX_OK（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-gov-politics-stories.mjs --story us-gov-watermark-regression-guard --scenario acc-gov-reg-1",
+        "result": "pass us-gov-watermark-regression-guard.acc-gov-reg-1: cn-gov T1=2026-12-04T00:00:00Z I1=fe660be18facca16f3f5a3c688b4043ad74cba8f：水位早于 T1 → regression…（既有场景探针未受改动影响，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; ... validateObjectDocument({worktree: process.cwd(), doc})'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；errors=[]（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包实现与场景判据承接 2026-12-28 旧集成分支 pkt-096/pkt-077 未落地代码的思路并在当前 main 重新落地（此前 main 无 lib/gov-research-dataset-export.js）；导出样例 test/fixtures/gov/research-dataset.json 为合成上游形状（3 条信息流 + 2 条政体指标，非带日期真实 virtual/zhengxin/fd-info 回执），真实可达性判据由注入的 checkReference 表达，不在导出时联网。",
+      "按工作包约束未修改 product-blueprints/gov-politics.yaml（未登记 links.changes，未新增 openspec change 载体），故事状态保持 draft；上游 us-gov-regime-indicators（政体指标经同一工具面取用）仍为 draft，acc-gov-export-1 的「outcomes[2] 同一工具面取用」以样例中 regime_indicator 引用形状体现，未接真实 regime_timeseries 工具面。",
+      "导出实现当前只有库接口（exportResearchDataset/renderResearchDataset）与探针/单测，未新增 HTTP 路由或 UI 入口；若后续需要在研究页面提供导出按钮，应在独立故事内接入既有产物/下载面。"
+    ],
+    "followUps": [
+      "拿到带日期的 fd-info / virtual/zhengxin 或 fd-zhengxin-reference 实时调用回执后，复核 test/fixtures/gov/research-dataset.json 的字段形状并同步更新场景判据与蓝图 updated/version。",
+      "若研究交付面需要一键导出，基于 exportResearchDataset/renderResearchDataset 接入研究页面的导出按钮与下载路由（另行立项，不扩本包范围）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "gov-research-dataset-export",
+      "path": "../../../../../lib/gov-research-dataset-export.js"
+    },
+    {
+      "id": "gov-research-dataset-export-test",
+      "path": "../../../../../lib/gov-research-dataset-export.test.mjs"
+    },
+    {
+      "id": "gov-research-dataset-fixture",
+      "path": "../../../../../test/fixtures/gov/research-dataset.json"
+    },
+    {
+      "id": "gov-research-dataset-export-probe",
+      "path": "../../../../../scripts/test-gov-politics-stories.mjs"
+    },
+    {
+      "id": "gov-politics-blueprint",
+      "path": "../../../../../product-blueprints/gov-politics.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-014 收口：在当前 main 重新落地 lib/gov-research-dataset-export.js、13 条单测、研究样例与两条场景判据；按工作包约束未改蓝图，单测 13/13、两条场景判据与负例对照均通过，填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
