@@ -465,3 +465,67 @@ test("skill coverage triage is fail-closed when the snapshot is missing or stale
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("object library read model merges runtime document ledger and actionables", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-runtime-docs-"));
+  try {
+    const sprintDir = path.join(tmp, "sprint");
+    const dispatchDir = path.join(tmp, "dispatch");
+    fs.mkdirSync(sprintDir, { recursive: true });
+    fs.mkdirSync(dispatchDir, { recursive: true });
+    const pin = "sha256:" + "f".repeat(64);
+    fs.writeFileSync(path.join(sprintDir, "sprint-obj-ledger.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "sprint-obj-ledger",
+      mode: "fast-sprint",
+      status: "partially_integrated",
+      createdAt: 500,
+      updatedAt: 501,
+      packets: [{
+        id: "pkt-obj-1",
+        status: "verify_failed",
+        documentResults: [{
+          id: "change-summary",
+          title: "变更摘要",
+          stage: "land",
+          scope: "packet",
+          required: true,
+          format: "object",
+          template: { id: "doc-change-summary", version: "1.0.0", digest: pin },
+          status: "invalid",
+          path: "docs/tide/sprints/sprint-obj-ledger/pkt-obj-1-change-summary",
+          object: {
+            id: "pkt-obj-1-change-summary",
+            status: "draft",
+            errors: [{ code: "BLOCK_SCHEMA", path: "$.blocks.summary", message: "字符串长度小于 16" }],
+          },
+        }],
+      }],
+    }, null, 2));
+    const env = { FACET_OBJECTS_ROOT: DEFAULT_OBJECTS_DIR, FACET_SPRINT_DIR: sprintDir, FACET_DISPATCH_DIR: dispatchDir };
+    const call = register({ env, webDist: null });
+    const list = await call("GET", "/api/object-documents");
+    assert.equal(list.statusCode, 200, JSON.stringify(list.body));
+    assert.equal(list.body.counts.runtimeDocumentRuns, 1);
+    assert.equal(list.body.counts.runtimeDocuments, 1);
+    assert.equal(list.body.counts.runtimeDocumentInvalid, 1);
+    assert.equal(list.body.counts.runtimeDocumentActionable, 1);
+    assert.equal(list.body.runtimeDocuments.summary.total, 1);
+    assert.equal(list.body.runtimeDocuments.summary.remediationCounts.fix_document, 1);
+    assert.equal(list.body.runtimeDocuments.byMode["fast-sprint"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.byMode["fast-sprint"].actionable, 1);
+    assert.equal(list.body.runtimeDocuments.byTemplate["doc-change-summary@1.0.0"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.actionables.length, 1);
+    assert.equal(list.body.runtimeDocuments.actionables[0].documentId, "change-summary");
+    assert.equal(list.body.runtimeDocuments.actionables[0].remediation.action, "fix_document");
+    assert.equal(list.body.runtimeDocuments.actionables[0].remediation.fields[0].path, "$.blocks.summary");
+    assert.equal(list.body.runtimeDocuments.actionables[0].objectIssues[0].path, "$.blocks.summary");
+    const fastSprint = list.body.modes.find((m) => m.id === "fast-sprint");
+    assert.equal(fastSprint.runtime.runs, 1);
+    assert.equal(fastSprint.runtime.invalid, 1);
+    assert.equal(fastSprint.runtime.actionable, 1);
+    assert.equal(list.body.modes.find((m) => m.id === "tdd")?.runtime, undefined);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

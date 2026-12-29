@@ -1357,5 +1357,19 @@
   "正在加载能力目录…": "Loading ability catalog…",
   "尚未发布任何版本化能力。可在能力目录或通过 POST /api/abilities 发布。": "No versioned abilities published yet. Publish from the ability catalog or via POST /api/abilities.",
   "已选 {{0}} 个能力，将在发送首条消息创建会话时绑定": "{{0}} selected; bound when the first message creates the session",
-  "未选择能力；将创建普通对话": "No abilities selected; a plain conversation will be created"
+  "未选择能力；将创建普通对话": "No abilities selected; a plain conversation will be created",
+  "在 Sprint 看板查看完整台账": "Open full ledger in Sprint board",
+  "汇总各 Workstream / Run / Packet 实际产出的模式文档：模板 pin、自动起草、验证回执、模板漂移/弃用与可执行的处置建议。数据与 /sprint 的文档台账同源。": "Aggregates actual mode documents produced by Workstream / Run / Packet: template pins, auto-drafts, verification receipts, template drift/deprecation, and actionable remediation. Same source as the /sprint document ledger.",
+  "漂移": "Drift",
+  "必选缺失": "Required missing",
+  "按模板汇总": "By template",
+  "运行态文档产出": "Runtime document output",
+  "暂无运行态文档产出": "No runtime document output yet",
+  "当前没有待处理的文档": "No actionable documents",
+  "verify 通过/失败/待定": "verify pass/fail/pending",
+  "共 {{0}} 条，显示前 {{1}} 条": "{{0}} total, showing first {{1}}",
+  "运行态 {{0}} Run · {{1}} 包 · 文档 {{2}}/{{3}}": "Runtime: {{0}} runs · {{1}} packets · documents {{2}}/{{3}}",
+  "运行态文档产出：{{0}}/{{1}} 已产出 · 必选缺失 {{2}} · 待处理 {{3}} · 模板漂移 {{4}} · 模板弃用 {{5}}": "Runtime documents: {{0}}/{{1}} present · required missing {{2}} · actionable {{3}} · template drift {{4}} · deprecated {{5}}",
+  "Run {{0}} · 已产出 {{1}} · 自动起草 {{2}} · verify 通过/失败/待定 {{3}}/{{4}}/{{5}}": "Run {{0}} · present {{1}} · auto-drafted {{2}} · verify pass/fail/pending {{3}}/{{4}}/{{5}}",
+  "Run {{0}} · Packet {{1}} · 文档 {{2}}": "Run {{0}} · Packet {{1}} · documents {{2}}"
 }

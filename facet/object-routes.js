@@ -29,6 +29,7 @@ import {
 } from "../lib/object-templates/store.js";
 import { readDomainsCatalogText } from "../lib/domains-catalog.js";
 import { buildSkillReadiness } from "./skill-readiness.js";
+import { buildDocumentLedger, summarizeDocumentLedgerForObjects } from "../lib/development-document-ledger.js";
 
 export const OBJECT_DOCUMENTS_SCHEMA = "facet-object-documents/1";
 export const OBJECT_DOCUMENT_SCHEMA = "facet-object-document/1";
@@ -501,6 +502,7 @@ export function buildObjectLibrary({
   env = process.env,
   webDist = null,
   installedPacks = [],
+  runtimeDocuments = null,
 } = {}) {
   const registryFile = path.join(dir, "registry", "index.json");
   if (!fs.existsSync(registryFile)) {
@@ -640,7 +642,12 @@ export function buildObjectLibrary({
     consistent: coverageConsistent,
     summary: coverageSummary,
   };
-  const modes = listModePlans(dir).map((mode) => attachModeCoverage(mode, instances, domainCatalog.list));
+  const modeRuntime = runtimeDocuments?.byMode ?? {};
+  const modes = listModePlans(dir).map((mode) => {
+    const withCoverage = attachModeCoverage(mode, instances, domainCatalog.list);
+    const runtime = modeRuntime[mode.id] ?? null;
+    return runtime ? { ...withCoverage, runtime } : withCoverage;
+  });
   const scopedCoverage = modes.map((m) => (m.coverage ? { modeId: m.id, ...m.coverage.summary, allCovered: m.coverage.ok } : null)).filter(Boolean);
   const uncoveredDomainIds = new Set();
   for (const mode of modes) {
@@ -704,6 +711,14 @@ export function buildObjectLibrary({
       domainGaps: domainRollup.gaps,
       documentPlanModes: modes.length,
       uncoveredDomains: uncoveredDomainIds.size,
+      runtimeDocumentRuns: runtimeDocuments?.count?.runs ?? 0,
+      runtimeDocuments: runtimeDocuments?.summary?.total ?? 0,
+      runtimeDocumentPresent: runtimeDocuments?.summary?.present ?? 0,
+      runtimeDocumentRequiredMissing: runtimeDocuments?.summary?.requiredMissing ?? 0,
+      runtimeDocumentInvalid: runtimeDocuments?.summary?.invalid ?? 0,
+      runtimeDocumentDrift: runtimeDocuments?.summary?.templateDrift ?? 0,
+      runtimeDocumentDeprecated: runtimeDocuments?.summary?.templateDeprecated ?? 0,
+      runtimeDocumentActionable: runtimeDocuments?.summary?.actionable ?? 0,
     },
     documentCoverage: scopedCoverage,
     skillCatalog,
@@ -712,6 +727,7 @@ export function buildObjectLibrary({
     templates,
     modes,
     instances,
+    ...(runtimeDocuments ? { runtimeDocuments } : {}),
   };
 }
 
@@ -836,12 +852,34 @@ export function registerObjectRoutes(app, {
     res.setHeader("X-Content-Type-Options", "nosniff");
   };
   const storeForRequest = () => resolveObjectsRoot({ env, dataRoot, fallbackDir });
+  const runtimeDocumentsForRequest = () => {
+    try {
+      return summarizeDocumentLedgerForObjects(buildDocumentLedger({ env }));
+    } catch (err) {
+      return {
+        schema: null,
+        error: String(err?.message || err).slice(0, 240),
+        summary: null,
+        byMode: {},
+        byTemplate: {},
+        actionables: [],
+        actionableTotal: 0,
+      };
+    }
+  };
 
   router.get("/", (_req, res) => {
     cors(res);
     const { dir, source } = storeForRequest();
     try {
-      res.json(buildObjectLibrary({ dir, source, env, webDist, installedPacks: installedPacksForRequest() }));
+      res.json(buildObjectLibrary({
+        dir,
+        source,
+        env,
+        webDist,
+        installedPacks: installedPacksForRequest(),
+        runtimeDocuments: runtimeDocumentsForRequest(),
+      }));
     } catch (err) {
       res.status(503).json({
         ok: false,

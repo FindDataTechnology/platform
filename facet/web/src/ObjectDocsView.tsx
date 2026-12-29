@@ -54,6 +54,76 @@ type ModePlanCoverageDoc = {
   summary?: { domains: number; ok: number; missing: number; invalid: number; templateMismatch: number };
   missingDomains?: string[];
 };
+type RuntimeIssue = { code?: string; path?: string; message?: string };
+type RuntimeRemediation = {
+  action: string;
+  reason?: string;
+  target?: { id: string; version: string } | null;
+  codes?: string[];
+  fields?: RuntimeIssue[];
+};
+type RuntimeSummary = {
+  total: number;
+  present: number;
+  missing: number;
+  invalid: number;
+  pending: number;
+  unverified: number;
+  notApplicable: number;
+  unknown: number;
+  required: number;
+  requiredPresent: number;
+  requiredMissing: number;
+  autoDrafted: number;
+  autoDraftVerifyPassed: number;
+  autoDraftVerifyFailed: number;
+  autoDraftVerifyPending: number;
+  templateDrift: number;
+  templateDeprecated: number;
+  actionable: number;
+  remediationCounts: Record<string, number>;
+};
+type RuntimeModeSummary = RuntimeSummary & { mode: string; runs: number; packets: number };
+type RuntimeTemplateSummary = RuntimeSummary & {
+  ref: string;
+  templateId: string | null;
+  templateVersion: string | null;
+  templateDigest?: string | null;
+  modes: string[];
+  runs: number;
+};
+type RuntimeActionable = {
+  sprintId: string | null;
+  workstreamId: string | null;
+  workstreamName: string | null;
+  mode: string | null;
+  packetId: string | null;
+  packetTitle: string | null;
+  packetStatus: string | null;
+  documentId: string | null;
+  title: string | null;
+  stage: string | null;
+  scope: string;
+  required: boolean;
+  status: string;
+  template: string | null;
+  path: string | null;
+  remediation: RuntimeRemediation;
+  objectIssues: RuntimeIssue[];
+  templateDrift: { kind?: string; template?: string; expected?: string; actual?: string } | null;
+  templateDeprecation: { kind?: string; template?: string; replacedBy?: { id?: string; version?: string } | null } | null;
+};
+type RuntimeDocuments = {
+  schema: string | null;
+  error?: string;
+  generatedAt: number | null;
+  count?: { workstreams?: number; runs?: number; packets?: number; documents?: number } | null;
+  summary: RuntimeSummary | null;
+  byMode: Record<string, RuntimeModeSummary>;
+  byTemplate: Record<string, RuntimeTemplateSummary>;
+  actionables: RuntimeActionable[];
+  actionableTotal: number;
+};
 type ModePlan = {
   id: string;
   file: string;
@@ -74,6 +144,7 @@ type ModePlan = {
     summary: { domains: number; requiredDocuments: number; ok: number; missing: number; invalid: number; templateMismatch: number };
     documents: ModePlanCoverageDoc[];
   };
+  runtime?: RuntimeModeSummary | null;
   integrity: { ok: boolean; errors: { code?: string; message: string }[] };
 };
 type SkillReadinessServer = {
@@ -219,6 +290,14 @@ type LibraryPayload = {
     skillCoverageBound?: number;
     skillCoverageUnbound?: number;
     skillCoverageUnregistered?: number;
+    runtimeDocumentRuns?: number;
+    runtimeDocuments?: number;
+    runtimeDocumentPresent?: number;
+    runtimeDocumentRequiredMissing?: number;
+    runtimeDocumentInvalid?: number;
+    runtimeDocumentDrift?: number;
+    runtimeDocumentDeprecated?: number;
+    runtimeDocumentActionable?: number;
   };
   skillCatalog?: {
     schema: string;
@@ -237,6 +316,7 @@ type LibraryPayload = {
   templates: ObjectTemplate[];
   modes: ModePlan[];
   instances: ObjectDocSummary[];
+  runtimeDocuments?: RuntimeDocuments | null;
 };
 type CapabilityBlock = { id: string; summary: string; status: string; roles?: string[]; skills?: string[]; toolkits?: string[] };
 type ProfileBlock = {
@@ -525,6 +605,16 @@ export function ObjectDocsView() {
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [data, kindFilter, domainFilter, query]);
+  const runtime = data?.runtimeDocuments?.summary ? data.runtimeDocuments : null;
+  const runtimeTemplates = useMemo(() => (
+    runtime
+      ? Object.values(runtime.byTemplate || {}).sort((a, b) => (
+          (Number(b.actionable) || 0) - (Number(a.actionable) || 0)
+          || (Number(b.invalid) || 0) - (Number(a.invalid) || 0)
+          || String(a.ref).localeCompare(String(b.ref))
+        ))
+      : []
+  ), [runtime]);
 
   if (error && !data) {
     return (
@@ -639,6 +729,28 @@ export function ObjectDocsView() {
                     data.skillRuntime.installedPacks,
                     data.skillRuntime.installedServers,
                   ])}
+            </Pill>
+          ) : null}
+          {runtime ? (
+            <Pill
+              tone={
+                (runtime.summary?.invalid || 0) > 0 || (runtime.summary?.templateDeprecated || 0) > 0
+                  ? "border-destructive/50 text-destructive"
+                  : (runtime.summary?.actionable || 0) > 0
+                    ? "border-warning/55 text-warning"
+                    : "border-primary/35 text-primary"
+              }
+            >
+              <span data-testid="runtime-doc-summary">
+                {ltFmt("运行态文档产出：{{0}}/{{1}} 已产出 · 必选缺失 {{2}} · 待处理 {{3}} · 模板漂移 {{4}} · 模板弃用 {{5}}", [
+                  runtime.summary?.present ?? 0,
+                  runtime.summary?.total ?? 0,
+                  runtime.summary?.requiredMissing ?? 0,
+                  runtime.summary?.actionable ?? 0,
+                  runtime.summary?.templateDrift ?? 0,
+                  runtime.summary?.templateDeprecated ?? 0,
+                ])}
+              </span>
             </Pill>
           ) : null}
         </div>
@@ -769,6 +881,18 @@ export function ObjectDocsView() {
                   {!m.integrity.ok ? <Pill tone="border-destructive/50 text-destructive">{lt("计划异常")}</Pill> : null}
                 </div>
                 {m.description ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{m.description}</p> : null}
+                {m.runtime ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid={`mode-runtime-${m.id}`}>
+                    <Pill tone="border-primary/35 text-primary">
+                      {ltFmt("运行态 {{0}} Run · {{1}} 包 · 文档 {{2}}/{{3}}", [m.runtime.runs, m.runtime.packets, m.runtime.present, m.runtime.total])}
+                    </Pill>
+                    {(m.runtime.requiredMissing || 0) > 0 ? <Pill tone="border-destructive/50 text-destructive">{lt("必选缺失")} {m.runtime.requiredMissing}</Pill> : null}
+                    {(m.runtime.invalid || 0) > 0 ? <Pill tone="border-destructive/50 text-destructive">{lt("校验异常")} {m.runtime.invalid}</Pill> : null}
+                    {(m.runtime.templateDrift || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("模板漂移")} {m.runtime.templateDrift}</Pill> : null}
+                    {(m.runtime.templateDeprecated || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("模板弃用")} {m.runtime.templateDeprecated}</Pill> : null}
+                    {(m.runtime.actionable || 0) > 0 ? <Pill>{lt("待处理")} {m.runtime.actionable}</Pill> : null}
+                  </div>
+                ) : null}
                 {m.coverage ? (
                   <div className="mt-2 space-y-1.5" data-testid={`mode-coverage-${m.id}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -816,6 +940,114 @@ export function ObjectDocsView() {
           </ul>
         </div>
       </section>
+
+      {runtime ? (
+        <section className="space-y-4 border-t border-border pt-6" data-testid="runtime-document-ledger">
+          <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+            <div>
+              <h2 className="text-base font-semibold">{lt("运行态文档产出")}</h2>
+              <p className="mt-0.5 max-w-3xl text-xs leading-5 text-muted-foreground">
+                {lt("汇总各 Workstream / Run / Packet 实际产出的模式文档：模板 pin、自动起草、验证回执、模板漂移/弃用与可执行的处置建议。数据与 /sprint 的文档台账同源。")}
+              </p>
+            </div>
+            <a href="/sprint" className="shrink-0 text-xs text-primary no-underline hover:underline">{lt("在 Sprint 看板查看完整台账")} →</a>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Pill tone="border-primary/35 text-primary">
+              {ltFmt("Run {{0}} · Packet {{1}} · 文档 {{2}}", [
+                data.counts.runtimeDocumentRuns ?? 0,
+                runtime.count?.packets ?? 0,
+                runtime.summary?.total ?? 0,
+              ])}
+            </Pill>
+            <Pill>{lt("已产出")} {runtime.summary?.present ?? 0}</Pill>
+            <Pill tone={(runtime.summary?.requiredMissing || 0) > 0 ? "border-destructive/50 text-destructive" : undefined}>
+              {lt("必选缺失")} {runtime.summary?.requiredMissing ?? 0}
+            </Pill>
+            <Pill>{lt("自动起草")} {runtime.summary?.autoDrafted ?? 0}</Pill>
+            <Pill>{lt("verify 通过/失败/待定")} {runtime.summary?.autoDraftVerifyPassed ?? 0}/{runtime.summary?.autoDraftVerifyFailed ?? 0}/{runtime.summary?.autoDraftVerifyPending ?? 0}</Pill>
+            <Pill tone={(runtime.summary?.templateDrift || 0) > 0 ? "border-warning/55 text-warning" : undefined}>
+              {lt("模板漂移")} {runtime.summary?.templateDrift ?? 0}
+            </Pill>
+            <Pill tone={(runtime.summary?.templateDeprecated || 0) > 0 ? "border-warning/55 text-warning" : undefined}>
+              {lt("模板弃用")} {runtime.summary?.templateDeprecated ?? 0}
+            </Pill>
+            {Object.entries(runtime.summary?.remediationCounts || {}).map(([action, count]) => (
+              <Pill key={action} tone={action === "fix_document" || action === "migrate_instance" ? "border-warning/55 text-warning" : undefined}>
+                <span className="font-mono">{action}</span> {count}
+              </Pill>
+            ))}
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <h3 className="text-sm font-semibold">{lt("按模板汇总")}</h3>
+              {runtimeTemplates.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{lt("暂无运行态文档产出")}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {runtimeTemplates.map((t) => (
+                    <li key={t.ref} className="rounded-lg border border-border p-2.5 text-[0.72rem]" data-testid={`runtime-template-${t.ref}`}>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-medium">{t.ref}</span>
+                        {t.modes?.length ? <span className="text-muted-foreground">{t.modes.join(" · ")}</span> : null}
+                        <Pill>{t.present}/{t.total}</Pill>
+                        {(t.requiredMissing || 0) > 0 ? <Pill tone="border-destructive/50 text-destructive">{lt("必选缺失")} {t.requiredMissing}</Pill> : null}
+                        {(t.templateDrift || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("漂移")} {t.templateDrift}</Pill> : null}
+                        {(t.templateDeprecated || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("弃用")} {t.templateDeprecated}</Pill> : null}
+                        {(t.actionable || 0) > 0 ? <Pill>{lt("待处理")} {t.actionable}</Pill> : null}
+                      </div>
+                      <div className="mt-1 text-muted-foreground">
+                        {ltFmt("Run {{0}} · 已产出 {{1}} · 自动起草 {{2}} · verify 通过/失败/待定 {{3}}/{{4}}/{{5}}", [
+                          t.runs,
+                          t.present,
+                          t.autoDrafted,
+                          t.autoDraftVerifyPassed,
+                          t.autoDraftVerifyFailed,
+                          t.autoDraftVerifyPending,
+                        ])}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-semibold">{lt("待处理文档")}</h3>
+                <span className="text-[0.72rem] text-muted-foreground">{ltFmt("共 {{0}} 条，显示前 {{1}} 条", [runtime.actionableTotal ?? 0, Math.min(runtime.actionables?.length ?? 0, 12)])}</span>
+              </div>
+              {(runtime.actionables || []).length === 0 ? (
+                <p className="text-xs text-muted-foreground">{lt("当前没有待处理的文档")}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {(runtime.actionables || []).slice(0, 12).map((a, idx) => (
+                    <li key={`${a.sprintId}-${a.packetId}-${a.documentId}-${idx}`} className="rounded-lg border border-border p-2.5 text-[0.72rem]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Pill tone={a.status === "invalid" ? "border-destructive/50 text-destructive" : undefined}>{a.status}</Pill>
+                        <span className="font-medium">{a.title || a.documentId}</span>
+                        {a.template ? <span className="min-w-0 truncate font-mono text-muted-foreground" title={a.template}>{a.template}</span> : null}
+                        <Pill tone="border-primary/35 text-primary"><span className="font-mono">{a.remediation?.action}</span></Pill>
+                      </div>
+                      <div className="mt-1 break-words text-muted-foreground">
+                        <span className="font-mono">{a.sprintId}</span> / <span className="font-mono">{a.packetId}</span>
+                        {a.mode ? ` · ${a.mode}` : ""} · {a.remediation?.reason}
+                      </div>
+                      {(a.remediation?.fields || []).length > 0 ? (
+                        <ul className="mt-1 space-y-0.5 text-destructive">
+                          {(a.remediation?.fields || []).slice(0, 3).map((f, i) => (
+                            <li key={i} className="break-words font-mono">{f.path || f.code}{f.message ? ` · ${f.message}` : ""}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {a.path ? <div className="mt-1 break-all font-mono text-[0.68rem] text-muted-foreground">{a.path}</div> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
     </Container>
   );
 }

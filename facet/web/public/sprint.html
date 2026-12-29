@@ -877,7 +877,11 @@
           d.object?.status ? '<span class="tag">对象 ' + esc(String(d.object.status)) + '</span>' : '',
 
         ].filter(Boolean).join(' ');
-        return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(String(d.status || 'unknown')) + '</span> ' + esc(d.title || d.documentId || '文档') + ' <span class="muted">' + esc(tpl) + ' · ' + esc(String(d.scope || 'packet')) + (d.required ? ' · 必选' : ' · 可选') + '</span> ' + tagBits + (d.path ? '<div class="muted" style="font-size:10.5px;margin-left:4px">' + esc(String(d.path)) + '</div>' : '') + '</div>';
+        const issueFields = Array.isArray(d.remediation?.fields) ? d.remediation.fields.slice(0, 3) : [];
+        const fieldBits = issueFields.length
+          ? '<div style="font-size:10.5px;margin-left:4px;color:#b91c1c">' + issueFields.map((f) => esc(String(f.path || f.code || '')) + (f.message ? ' · ' + esc(String(f.message)) : '')).join('；') + '</div>'
+          : '';
+        return '<div style="font-size:11px;margin-top:3px"><span class="tag">' + esc(String(d.status || 'unknown')) + '</span> ' + esc(d.title || d.documentId || '文档') + ' <span class="muted">' + esc(tpl) + ' · ' + esc(String(d.scope || 'packet')) + (d.required ? ' · 必选' : ' · 可选') + '</span> ' + tagBits + fieldBits + (d.path ? '<div class="muted" style="font-size:10.5px;margin-left:4px">' + esc(String(d.path)) + '</div>' : '') + '</div>';
       }).join("");
       const rs = run.summary || {};
       return '<details style="margin-top:5px"><summary style="font-size:11px;cursor:pointer"><code>' + esc(run.runId) + '</code> <span class="tag">' + esc(run.mode || '—') + '</span> <span class="tag">' + esc(run.workstreamName || run.workstreamId || 'standalone') + '</span> <span class="muted">文档 ' + esc(String(rs.total ?? 0)) + ' · 已产出 ' + esc(String(rs.present ?? 0)) + ' · 自动起草 ' + esc(String(rs.autoDrafted ?? 0)) + ' · verify 通过/失败/待定 ' + esc(String(rs.autoDraftVerifyPassed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyFailed ?? 0)) + '/' + esc(String(rs.autoDraftVerifyPending ?? 0)) + ' · 漂移 ' + esc(String(rs.templateDrift ?? 0)) + '</span></summary>' + docRows + '</details>';

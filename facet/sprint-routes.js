@@ -1031,6 +1031,10 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
         workstreamId: typeof req.query?.workstream === "string" ? req.query.workstream : null,
         mode: typeof req.query?.mode === "string" ? req.query.mode : null,
         template: typeof req.query?.template === "string" ? req.query.template : null,
+        status: typeof req.query?.status === "string" ? req.query.status : null,
+        action: typeof req.query?.action === "string" ? req.query.action : null,
+        sprintId: typeof req.query?.sprintId === "string" ? req.query.sprintId : null,
+        packetId: typeof req.query?.packetId === "string" ? req.query.packetId : null,
       });
       res.status(200).json({ ok: true, ...ledger });
     } catch (err) {

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDocumentLedger } from "../lib/development-document-ledger.js";
+import { buildDocumentLedger, summarizeDocumentLedgerForObjects } from "../lib/development-document-ledger.js";
 import express from "express";
 import { workstreamMain } from "../facet/cli/workstream-commands.mjs";
 import { registerSprintRoutes } from "../facet/sprint-routes.js";
@@ -106,6 +106,7 @@ test("document ledger aggregates runtime results by mode, workstream, run and te
     assert.equal(ledger.summary.templateDrift, 1);
     assert.equal(ledger.summary.templateDeprecated, 0);
     assert.equal(ledger.summary.actionable, 2);
+    assert.deepEqual(ledger.summary.remediationCounts, { migrate_instance: 1, produce_document: 1 });
     assert.equal(ledger.byMode.hybrid.runs, 1);
     assert.equal(ledger.byMode.hybrid.summary.total, 3);
     assert.equal(ledger.byWorkstream["ws-ledger"].workstreamName, "台账工作流");
@@ -226,6 +227,151 @@ test("document ledger exposes deprecated template replacements and upgrade remed
     assert.deepEqual(doc.templateDeprecation.replacedBy, { id: "doc-old", version: "1.1.0" });
     assert.equal(doc.remediation.action, "upgrade_template");
     assert.deepEqual(doc.remediation.target, { id: "doc-old", version: "1.1.0" });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("document ledger exposes field-level diagnostics and filters by status, action, sprint and packet", async () => {
+  const tmp = tmpDir(TMP_PREFIX);
+  try {
+    const sprintDir = path.join(tmp, "sprint");
+    const dispatchDir = path.join(tmp, "dispatch");
+    fs.mkdirSync(sprintDir, { recursive: true });
+    fs.mkdirSync(dispatchDir, { recursive: true });
+    const pin = "sha256:" + "e".repeat(64);
+    const writeSprint = (id, packets, createdAt) => {
+      fs.writeFileSync(path.join(sprintDir, `${id}.json`), JSON.stringify({
+        schema: "facet-sprint/1",
+        sprintId: id,
+        mode: "fast-sprint",
+        status: "partially_integrated",
+        createdAt,
+        updatedAt: createdAt + 1,
+        packets,
+      }, null, 2));
+    };
+    writeSprint("sprint-diag-1", [
+      {
+        id: "pkt-diag-1",
+        status: "verify_failed",
+        documentResults: [{
+          id: "change-summary",
+          title: "变更摘要",
+          stage: "land",
+          scope: "packet",
+          required: true,
+          format: "object",
+          template: { id: "doc-change-summary", version: "1.0.0", digest: pin },
+          status: "invalid",
+          detail: "对象实例校验失败",
+          path: "docs/tide/sprints/sprint-diag-1/pkt-diag-1-change-summary",
+          object: {
+            id: "pkt-diag-1-change-summary",
+            status: "draft",
+            errors: [
+              { code: "BLOCK_SCHEMA", path: "$.blocks.summary", message: "字符串长度小于 16" },
+              { code: "DOCUMENT_STATUS_NOT_REVIEWED", message: "文档状态不是 review/approved" },
+            ],
+          },
+        }, {
+          id: "architecture-impact",
+          title: "架构规格更新",
+          stage: "land",
+          scope: "packet",
+          required: false,
+          format: "object",
+          template: { id: "doc-architecture-spec", version: "1.1.0", digest: pin },
+          status: "missing",
+        }],
+      },
+      {
+        id: "pkt-diag-2",
+        status: "done",
+        documentResults: [{
+          id: "change-summary",
+          title: "变更摘要",
+          stage: "land",
+          scope: "packet",
+          required: true,
+          format: "file",
+          path: "docs/tide/sprints/sprint-diag-1/pkt-diag-2-change-summary.md",
+          status: "present",
+        }],
+      },
+    ], 200);
+    writeSprint("sprint-diag-2", [{
+      id: "pkt-diag-3",
+      status: "running",
+      documentResults: [{
+        id: "change-summary",
+        title: "变更摘要",
+        stage: "land",
+        scope: "packet",
+        required: true,
+        format: "object",
+        template: { id: "doc-change-summary", version: "1.0.0", digest: pin },
+        status: "pending",
+      }],
+    }], 300);
+
+    const all = buildDocumentLedger({ sprintDir, dispatchDir });
+    assert.equal(all.count.runs, 2);
+    assert.equal(all.count.documents, 4);
+    assert.deepEqual(all.summary.remediationCounts, { fix_document: 1, produce_document: 1, complete_document: 1 });
+
+    const invalid = buildDocumentLedger({ sprintDir, dispatchDir, status: "invalid" });
+    assert.equal(invalid.count.runs, 1);
+    assert.equal(invalid.count.packets, 1);
+    assert.equal(invalid.count.documents, 1);
+    assert.equal(invalid.filters.status, "invalid");
+    assert.equal(invalid.summary.remediationCounts.fix_document, 1);
+    const doc = invalid.runs[0].documents[0];
+    assert.equal(doc.object.issues[0].path, "$.blocks.summary");
+    assert.equal(doc.remediation.action, "fix_document");
+    assert.equal(doc.remediation.fields[0].path, "$.blocks.summary");
+    assert.ok(doc.remediation.fields.some((f) => f.code === "DOCUMENT_STATUS_NOT_REVIEWED"));
+
+    const fix = buildDocumentLedger({ sprintDir, dispatchDir, action: "fix_document" });
+    assert.equal(fix.count.documents, 1);
+    assert.equal(fix.runs[0].documents[0].packetId, "pkt-diag-1");
+    assert.equal(buildDocumentLedger({ sprintDir, dispatchDir, action: "upgrade_template" }).count.runs, 0);
+
+    const packetFiltered = buildDocumentLedger({ sprintDir, dispatchDir, sprintId: "sprint-diag-1", packetId: "pkt-diag-2" });
+    assert.equal(packetFiltered.count.packets, 1);
+    assert.equal(packetFiltered.count.documents, 1);
+    assert.equal(packetFiltered.runs[0].documents[0].status, "present");
+    assert.equal(packetFiltered.filters.sprintId, "sprint-diag-1");
+    assert.equal(packetFiltered.filters.packetId, "pkt-diag-2");
+    assert.equal(buildDocumentLedger({ sprintDir, dispatchDir, sprintId: "missing-sprint" }).count.runs, 0);
+
+    const compact = summarizeDocumentLedgerForObjects(all);
+    assert.equal(compact.schema, "tide-mode-document-ledger/1");
+    assert.equal(compact.summary.total, 4);
+    assert.equal(compact.summary.actionable, 3);
+    assert.deepEqual(compact.summary.remediationCounts, { fix_document: 1, produce_document: 1, complete_document: 1 });
+    assert.equal(compact.byMode["fast-sprint"].runs, 2);
+    assert.equal(compact.byMode["fast-sprint"].documents, undefined);
+    assert.equal(compact.byTemplate["doc-change-summary@1.0.0"].total, 2);
+    assert.equal(compact.byTemplate["doc-change-summary@1.0.0"].present, 0);
+    assert.equal(compact.actionableTotal, 3);
+    assert.equal(compact.actionables[0].remediation.action, "fix_document");
+    assert.equal(compact.actionables[0].objectIssues[0].path, "$.blocks.summary");
+    assert.equal(compact.actionables[0].template, "doc-change-summary@1.0.0");
+    assert.ok(compact.actionables.every((a) => a.remediation?.action));
+
+    const out = [];
+    const errs = [];
+    const code = await workstreamMain(["documents", "--sprint", "sprint-diag-1", "--packet", "pkt-diag-1", "--status", "invalid"], {
+      env: { ...process.env, FACET_DISPATCH_DIR: dispatchDir, FACET_SPRINT_DIR: sprintDir },
+      log: (line) => out.push(line),
+      logError: (line) => errs.push(line),
+    });
+    assert.equal(code, 0, JSON.stringify(errs));
+    const cliPayload = JSON.parse(out[0]);
+    assert.equal(cliPayload.filters.sprintId, "sprint-diag-1");
+    assert.equal(cliPayload.filters.status, "invalid");
+    assert.equal(cliPayload.count.documents, 1);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

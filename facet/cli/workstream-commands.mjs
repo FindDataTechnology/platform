@@ -53,7 +53,7 @@ const USAGE = [
   "facet workstream auto-recover --id <id> [--dry-run] [--sprint-dir <dir>]",
   "facet workstream recover|retry --id <id> [--run <runId>] [--packets pkt-001,pkt-002] [--by <who>] [--note <text>] [--sprint-dir <dir>] [--dry-run]",
   "facet workstream status [--repo <dir>]",
-  "facet workstream documents [--id <workstreamId>] [--mode <modeId>] [--template <templateId|id@version>] [--sprint-dir <dir>]",
+  "facet workstream documents [--id <workstreamId>] [--mode <modeId>] [--template <templateId|id@version>] [--status <status>] [--action <remediation>] [--sprint <sprintId>] [--packet <packetId>] [--sprint-dir <dir>]",
 ];
 
 function parseArgs(argv) {
@@ -290,6 +290,10 @@ export async function workstreamMain(argv = [], deps = {}) {
         workstreamId: flags.id ?? positional[1] ?? null,
         mode: flags.mode ?? null,
         template: flags.template ?? null,
+        status: flags.status ?? null,
+        action: flags.action ?? null,
+        sprintId: flags.sprint ?? flags.sprintId ?? null,
+        packetId: flags.packet ?? flags.packetId ?? null,
       });
       outputJson({ ok: true, ...ledger }, log);
       return 0;
