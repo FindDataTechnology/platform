@@ -1,0 +1,13 @@
+# 故事场景证据声明：us-rbac-paper-trading-enforce.A1
+# 判据：契约测试锁定 paper-trading 清单 enforce（43 动作 / 6 角色）、
+# viewer 21 / operator 38 / admin 43 共 102 条核心策略模板与验收脚本
+# 8144·3178·3213 端口、15 项检查及 JWT 鉴权正交；单服务 onboarding check
+# 输出 OK services=1 actions=43 errors=0。更强的真实进程复跑见
+# scripts/rbac-paper-trading-acceptance.mjs（需本机 fd-paper-trading 仓 + PostgreSQL 5432，
+# 实测 PAPER_TRADING_ENFORCE_ACCEPTANCE 15/15 passed）。
+scenarios:
+  - story: us-rbac-paper-trading-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-paper-trading-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service paper-trading
+    expect: "pass"
