@@ -137,5 +137,9 @@
   2. 本机 runtime（loopback 无登录）的 `localIdentity().groups=[]`，本地 POST 写 ability 返回 403；
      本地写路径验收需要本地身份/策略配置，不能拿线上 token 冒本地身份（保留为已知限制）。
 - 后续按领域拆 Workstream 并行（`ability-layer-<domain>`），沿用 18 槽与同一蓝图；ERP resolve
-  线上验收已通过，下一站是将其余领域（investment-research / securities-trading / gov-politics /
-  education / video-creation）按 domains.json → 技能 → dry-run → apply → 线上验收逐域推广。
+  线上验收已通过。其余领域已按同一流程推广（详见 `docs/ability-layer.md` §6「多领域推广」）：
+  - `securities-trading` 3/3 ready 上线；`education` 2/3 ready（1 blocked）；`gov-politics` 1/2 ready
+    （1 blocked）；`investment-research` 10/13 ready（3 blocked，缺 25 个技能）；`video-creation` 0/3
+    ready（缺 `fd-vaas-*` / `content-studio`，未 apply）。线上 `/api/abilities` 共 25 条，
+    `resolve` 抽验 `lesson-preparation`、`policy-transmission-analysis`、`macro-region-analysis` 均 200。
+  - 被技能目录缺失阻塞的能力如实保持 blocked，不生成占位 skill；补齐技能目录后可重跑同一导入。

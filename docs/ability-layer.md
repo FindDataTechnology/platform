@@ -237,6 +237,21 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 - 实测：`node scripts/tide-gate-record.mjs --change ability-layer-evidence` 跑完 15/15 pass；随后不带 `--gates` 运行 `node scripts/tide-blueprint.mjs list --product ability-layer --json` 得到 `gateSource: ledger+receipts`、`kpis {total:8, verified:7, blocked:0, ready:0, draft:1, verifiedRatio:0.875}`，7 条已实现故事全部 `verified`，规划故事保持 `draft`。
 - 单测：新增 `scripts/tide-gate-record.test.mjs`（pass/fail 真跑、CLI 写 receipt 后被 `gatesFromLedger` 读回并产出故事证据、失败退出码 1 不伪造 pass）；与 `scripts/tide-blueprint.test.mjs` 合跑 19/19 pass。
 
+### 多领域推广（2026-12-29 晚，其余领域）
+
+沿用 `domains.json` → 本地技能目录 → `ability-domain-import.mjs` dry-run → 线上 `--apply` → 线上 `/api/abilities` + `resolve` 验收；缺技能的能力如实 `blocked`，不生成占位 skill。
+
+| 领域 | 声明 | ready / 上线 | blocked（缺技能） | 线上 resolve 抽验 |
+| --- | --- | --- | --- | --- |
+| `securities-trading` | 3 | 3（均 201，`paper-trading-conversation` / `paper-trading-strategy` / `paper-trading-market-inspection` 1.0.0） | 0 | `paper-trading-strategy@1.0.0` 200（digest `eec743f9…`，skill `paper-trading-strategy`） |
+| `education` | 3 | 2（`lesson-preparation`、`learning-coach` 1.0.0） | 1：`edu-catalog-watch` 缺 `edu-watch-sentinel` | `lesson-preparation@1.0.0` 200（digest `eab50a32…`，4 skills） |
+| `gov-politics` | 2 | 1（`policy-transmission-analysis` 1.0.0） | 1：`source-readiness-monitoring` 缺 `zx-source-readiness-gate`、`zx-timeseries-anomaly-card` | `policy-transmission-analysis@1.0.0` 200（digest `a867ce5c…`，4 skills） |
+| `investment-research` | 13 | 10（`macro-region-analysis`、`corporate-investment-advice`、`quant-strategy-and-rotation`、`event-and-expectation-tracking`、`report-breakdown`、`options-research`、`data-stewardship`、`artifact-building`、`sentiment-analysis`、`portfolio-risk-management`，均 1.0.0 201） | 3：`info-source-dashboard`（缺 15）、`store-business-checkup`（缺 6）、`industry-chain-analysis`（缺 `securities-quote-whitelist-read` 等 4） | `macro-region-analysis@1.0.0` 200（digest `d6d19b9d…`，4 skills） |
+| `video-creation` | 3 | 0（未 apply） | 3 全 blocked：`fd-vaas-*` 5 个与 `content-studio` 未在候选目录找到 | — |
+
+- 技能来源：`$HOME/finddata/docs/wire-presets/skills`（securities-trading / gov-politics / investment-research 的已备技能）与 `$HOME/finddata/docs/education-presets/skills`（education）。
+- 线上实证（`https://facet.finddatatech.cloud`，`x-facet-token` + `x-facet-user`）：`GET /api/abilities` 共 **25** 条，按 domain 分布 `investment-research 10 / serious-text 8 / securities-trading 3 / education 2 / erp 1 / gov-politics 1`；以人类 owner 签发的 `viewer + teamId=finddata` agent 身份调用 `POST /api/abilities/resolve` 抽验 3 个领域各 1 条均 **200** 并返回对应 ability 版本/digest/skills。
+
 ## 7. 本地离线 ACP 闭环验证
 
 `scripts/ability-acp-local-loop.mjs` 用临时数据库 + 127.0.0.1 stub 网关 + 假 ACP 子进程跑完整链路，不触外网、不读生产凭据：
