@@ -483,6 +483,356 @@
     }
    }
   },
+  "edu-classroom": {
+   "annotation": {
+    "canonical": {
+     "brief": "Qicai classroom MCP: converts course artifacts and licence manifests into OpenMAIC interactive-classroom material, submits generation tasks, and reports final state and classroom links."
+    },
+    "human": {
+     "en": {
+      "name": "Qicai classroom",
+      "summary": "Qicai classroom: turns course artifacts into OpenMAIC interactive-classroom material, submits generation tasks, and reports final state and classroom links.",
+      "whenToUse": "When building an interactive classroom from Qicai catalog courses and their licence manifests, or tracking generation progress."
+     },
+     "es": {
+      "name": "Aula Qicai",
+      "summary": "Aula Qicai: convierte los productos de curso en material de aula interactiva OpenMAIC, envía tareas de generación e informa del estado final y los enlaces de aula.",
+      "whenToUse": "Al crear un aula interactiva a partir de cursos del catálogo Qicai y sus manifiestos de licencia, o al seguir el progreso de generación."
+     },
+     "fr": {
+      "name": "Classe Qicai",
+      "summary": "Classe Qicai : transforme les productions de cours en supports de classe interactive OpenMAIC, soumet les tâches de génération et indique l'état final et les liens de classe.",
+      "whenToUse": "Pour créer une classe interactive à partir des cours du catalogue Qicai et de leurs manifestes de licence, ou suivre la génération."
+     },
+     "ja": {
+      "name": "啓材クラスルーム",
+      "summary": "啓材クラスルーム：講座成果物を OpenMAIC のインタラクティブ授業素材に変換し、生成タスクを投入して、終状態と授業リンクを照会します。",
+      "whenToUse": "啓材カタログの講座とライセンス情報から授業を生成するとき、または生成の進捗を追うとき。"
+     },
+     "zh": {
+      "name": "启材课堂",
+      "summary": "启材课堂：把课程产物生成为 OpenMAIC 互动课堂素材、提交生成任务，并查询终态与课堂链接。",
+      "whenToUse": "需要基于启材目录的课程与许可清单生成互动课堂，或跟踪课堂生成进度时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-12-04"
+    },
+    "tools": {
+     "classroom_generate": {
+      "canonical": {
+       "brief": "Submits a classroom-generation task and returns run_id immediately, or waits up to 30 minutes for the final state when wait=true."
+      },
+      "human": {
+       "en": {
+        "name": "Generate classroom",
+        "summary": "Submits a classroom-generation task: returns run_id immediately by default, or waits up to 30 minutes for the final state when wait=true."
+       },
+       "es": {
+        "name": "Generar aula",
+        "summary": "Envía una tarea de generación de aula: devuelve run_id de inmediato por defecto, o espera hasta 30 minutos al estado final si wait=true."
+       },
+       "fr": {
+        "name": "Générer une classe",
+        "summary": "Soumet une tâche de génération de classe : renvoie run_id immédiatement par défaut, ou attend jusqu'à 30 minutes l'état final si wait=true."
+       },
+       "ja": {
+        "name": "授業を生成",
+        "summary": "授業生成タスクを投入します。既定では run_id を即時返し、wait=true なら最大 30 分待って終状態を返します。"
+       },
+       "zh": {
+        "name": "生成课堂",
+        "summary": "提交课堂生成任务：默认立即返回 run_id，wait=true 时最多等待 30 分钟到终态。"
+       }
+      }
+     },
+     "classroom_material": {
+      "canonical": {
+       "brief": "Converts a course artifact and its licence manifest into classroom-material Markdown plus a generation requirement; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Classroom material",
+        "summary": "Converts a course artifact and its licence manifest into classroom-material Markdown and a generation requirement; read-only."
+       },
+       "es": {
+        "name": "Material de aula",
+        "summary": "Convierte un producto de curso y su manifiesto de licencia en Markdown de material de aula y un requisito de generación; solo lectura."
+       },
+       "fr": {
+        "name": "Support de classe",
+        "summary": "Convertit une production de cours et son manifeste de licence en Markdown de support de classe et en exigence de génération ; en lecture seule."
+       },
+       "ja": {
+        "name": "授業素材",
+        "summary": "講座成果物とライセンス情報を授業素材の Markdown と生成要件に変換します。読み取り専用。"
+       },
+       "zh": {
+        "name": "课堂素材",
+        "summary": "把课程产物与许可清单转换为课堂素材 Markdown 和生成要求；只读。"
+       }
+      }
+     },
+     "classroom_status": {
+      "canonical": {
+       "brief": "Checks a classroom-generation task's state and returns the classroom link once completed; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Classroom status",
+        "summary": "Checks a classroom-generation task's state and returns the classroom link once completed; read-only."
+       },
+       "es": {
+        "name": "Estado del aula",
+        "summary": "Consulta el estado de una tarea de generación de aula y devuelve el enlace del aula cuando está completed; solo lectura."
+       },
+       "fr": {
+        "name": "État de la classe",
+        "summary": "Consulte l'état d'une tâche de génération de classe et renvoie le lien de la classe une fois completed ; en lecture seule."
+       },
+       "ja": {
+        "name": "授業の状態",
+        "summary": "授業生成タスクの状態を照会し、completed のとき授業リンクを返します。読み取り専用。"
+       },
+       "zh": {
+        "name": "课堂状态",
+        "summary": "查询课堂生成任务状态；completed 时返回课堂链接；只读。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "edu-learning": {
+   "annotation": {
+    "canonical": {
+     "brief": "Qicai learning MCP: a knowledge graph with closed error labels, per-turn teaching strategy, evidence recording, and learner-state export or deletion."
+    },
+    "human": {
+     "en": {
+      "name": "Qicai learning",
+      "summary": "Qicai learning: a knowledge graph with closed error labels, per-turn teaching strategy, evidence recording, and learner-state export or deletion.",
+      "whenToUse": "When deciding a teaching action from mastery and error labels, recording attempt evidence, or exporting/deleting one learner's data."
+     },
+     "es": {
+      "name": "Aprendizaje Qicai",
+      "summary": "Aprendizaje Qicai: grafo de conocimiento con etiquetas de error cerradas, estrategia por turno, registro de evidencias y exportación o borrado de datos del alumno.",
+      "whenToUse": "Al decidir una acción docente según dominio y errores, registrar evidencias de intentos, o exportar/borrar los datos de un alumno."
+     },
+     "fr": {
+      "name": "Apprentissage Qicai",
+      "summary": "Apprentissage Qicai : graphe de connaissances et erreurs fermées, stratégie par tour, enregistrement des preuves, export ou suppression des données d'apprenant.",
+      "whenToUse": "Pour choisir une action pédagogique selon la maîtrise et les erreurs, consigner une preuve, ou exporter/supprimer les données d'un apprenant."
+     },
+     "ja": {
+      "name": "啓材ラーニング",
+      "summary": "啓材ラーニング：知識点と閉じた誤答ラベル、ターンごとの教授方略、解答証拠の記録、学習者データの書き出し・削除を提供します。",
+      "whenToUse": "習熟度と誤答から教授行動を決めるとき、解答証拠を記録するとき、学習者データを書き出し・削除するとき。"
+     },
+     "zh": {
+      "name": "启材学习",
+      "summary": "启材学习：知识点与错因闭表、按回合给出教学策略、记录作答证据，并导出或删除学习者数据。",
+      "whenToUse": "需要依据掌握度与错因决定教学动作、记录作答证据，或导出/删除某个学习者数据时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-12-04"
+    },
+    "tools": {
+     "learn_attempt": {
+      "canonical": {
+       "brief": "Records one attempt, the dedicated evidence-write entry; an error label outside the closed table is rejected with the allowed labels."
+      },
+      "human": {
+       "en": {
+        "name": "Record attempt",
+        "summary": "Records one attempt, the dedicated evidence-write entry; the error label must come from the closed table, otherwise the call is rejected with the allowed labels."
+       },
+       "es": {
+        "name": "Registrar intento",
+        "summary": "Registra un intento, la única vía de escritura de evidencias; la etiqueta de error debe pertenecer a la tabla cerrada o la llamada se rechaza con las permitidas."
+       },
+       "fr": {
+        "name": "Enregistrer un essai",
+        "summary": "Enregistre un essai, seule voie d'écriture des preuves ; le libellé d'erreur doit venir de la table fermée, sinon l'appel est refusé avec les libellés autorisés."
+       },
+       "ja": {
+        "name": "解答を記録",
+        "summary": "解答を 1 件記録します。証拠を書き込む専用の入口です。誤答ラベルは閉じた表のものに限り、それ以外は許可リスト付きで拒否されます。"
+       },
+       "zh": {
+        "name": "记录作答",
+        "summary": "记录一次作答，是专用写证据入口；错因必须是闭表标签，否则拒绝并返回允许列表。"
+       }
+      }
+     },
+     "learn_delete": {
+      "canonical": {
+       "brief": "Deletes all evidence for one learner; irreversible."
+      },
+      "human": {
+       "en": {
+        "name": "Delete learner data",
+        "summary": "Deletes all evidence for one learner; this cannot be undone."
+       },
+       "es": {
+        "name": "Borrar datos del alumno",
+        "summary": "Elimina todas las evidencias de un alumno; no se puede deshacer."
+       },
+       "fr": {
+        "name": "Supprimer les données",
+        "summary": "Supprime toutes les preuves d'un apprenant ; opération irréversible."
+       },
+       "ja": {
+        "name": "学習データを削除",
+        "summary": "1 人の学習者の証拠をすべて削除します。元に戻せません。"
+       },
+       "zh": {
+        "name": "删除学习数据",
+        "summary": "删除某学习者的全部证据，不可恢复。"
+       }
+      }
+     },
+     "learn_export": {
+      "canonical": {
+       "brief": "Exports all state and evidence for one learner so it can be reproduced independently; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Export learner data",
+        "summary": "Exports all state and evidence for one learner so it can be reproduced independently; read-only."
+       },
+       "es": {
+        "name": "Exportar datos del alumno",
+        "summary": "Exporta todo el estado y las evidencias de un alumno para poder reproducirlos de forma independiente; solo lectura."
+       },
+       "fr": {
+        "name": "Exporter les données",
+        "summary": "Exporte tout l'état et les preuves d'un apprenant pour une reproduction indépendante ; en lecture seule."
+       },
+       "ja": {
+        "name": "学習データを書き出す",
+        "summary": "1 人の学習者の状態と証拠をすべて書き出し、独立に再現できるようにします。読み取り専用。"
+       },
+       "zh": {
+        "name": "导出学习数据",
+        "summary": "导出某学习者的全部状态与证据，可独立复现；只读。"
+       }
+      }
+     },
+     "learn_graph": {
+      "canonical": {
+       "brief": "Returns knowledge points, prerequisites and the closed error-label table, the valid label source for teaching decisions; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Knowledge graph",
+        "summary": "Returns knowledge points, prerequisites and the closed error-label table, the valid label source for teaching decisions; read-only."
+       },
+       "es": {
+        "name": "Grafo de conocimiento",
+        "summary": "Devuelve puntos de conocimiento, prerrequisitos y la tabla cerrada de etiquetas de error, única fuente válida para decisiones docentes; solo lectura."
+       },
+       "fr": {
+        "name": "Graphe de connaissances",
+        "summary": "Renvoie les points de connaissance, les prérequis et la table fermée des erreurs, seule source de libellés valide pour les décisions pédagogiques ; en lecture seule."
+       },
+       "ja": {
+        "name": "知識点グラフ",
+        "summary": "知識点・前提関係・閉じた誤答ラベル表を返します。教授判断に使える正規のラベル源です。読み取り専用。"
+       },
+       "zh": {
+        "name": "知识点表",
+        "summary": "返回知识点、先修关系与封闭错因标签表，是教学决策的合法标签来源；只读。"
+       }
+      }
+     },
+     "learn_plan": {
+      "canonical": {
+       "brief": "Decides how to teach this turn without generating text: impasse type, action, rationale and strategy version; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Teaching plan",
+        "summary": "Decides how to teach this turn without generating text: impasse type, action, rationale and strategy version; read-only."
+       },
+       "es": {
+        "name": "Plan de enseñanza",
+        "summary": "Decide cómo enseñar este turno sin generar texto: tipo de bloqueo, acción, motivo y versión de estrategia; solo lectura."
+       },
+       "fr": {
+        "name": "Plan pédagogique",
+        "summary": "Décide comment enseigner ce tour sans générer de texte : type de blocage, action, motif et version de stratégie ; en lecture seule."
+       },
+       "ja": {
+        "name": "教授計画",
+        "summary": "このターンの教え方を決めます（本文は生成しません）：行き詰まり種別、行動、理由、方略バージョンを返します。読み取り専用。"
+       },
+       "zh": {
+        "name": "教学计划",
+        "summary": "决定这一回合该怎么教（不生成文本）：僵局类型、动作、理由与策略版本；只读。"
+       }
+      }
+     },
+     "learn_state": {
+      "canonical": {
+       "brief": "Returns a learner's mastery, plus derivation sources (evidence count, correct count, decay rule and rule version) for a given knowledge point; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Learner state",
+        "summary": "Returns a learner's mastery; given a knowledge point, also returns the derivation sources (evidence count, correct count, decay rule and rule version); read-only."
+       },
+       "es": {
+        "name": "Estado del alumno",
+        "summary": "Devuelve el dominio del alumno; si se indica un punto de conocimiento, también las fuentes de derivación (evidencias, aciertos, regla de decaimiento y versión); solo lectura."
+       },
+       "fr": {
+        "name": "État de l'apprenant",
+        "summary": "Renvoie la maîtrise de l'apprenant ; avec un point de connaissance, renvoie aussi les sources de dérivation (preuves, bonnes réponses, règle de décroissance et version) ; en lecture seule."
+       },
+       "ja": {
+        "name": "学習状態",
+        "summary": "学習者の習熟度を返します。知識点を指定すると導出根拠（証拠数、正答数、減衰規則、規則バージョン）も返します。読み取り専用。"
+       },
+       "zh": {
+        "name": "学习状态",
+        "summary": "查询学习者掌握度；指定知识点时返回推导来源（证据数、正确数、衰减规则与规则版本）；只读。"
+       }
+      }
+     },
+     "learn_turn": {
+      "canonical": {
+       "brief": "Accepts one tutor/learner turn: checks answer-disclosure policy, writes the audit and needed evidence, and returns the decision plus breach flag."
+      },
+      "human": {
+       "en": {
+        "name": "Complete turn",
+        "summary": "Accepts one tutor/learner turn: checks whether answer disclosure breaches policy, writes the audit and records evidence as needed, returning the decision and breach flag."
+       },
+       "es": {
+        "name": "Completar turno",
+        "summary": "Recibe un turno de tutor y alumno: comprueba si revelar la respuesta infringe la política, registra la auditoría y la evidencia necesaria, y devuelve la decisión y el indicador de infracción."
+       },
+       "fr": {
+        "name": "Clore le tour",
+        "summary": "Reçoit un tour tuteur/apprenant : vérifie si la divulgation de la réponse enfreint la règle, écrit l'audit et la preuve utile, puis renvoie la décision et l'indicateur d'infraction."
+       },
+       "ja": {
+        "name": "ターン完了",
+        "summary": "1 ターン分の教師・学習者のテキストを受け取り、答えの開示が越界か判定し、監査を記録、必要に応じて証拠を残して、判定と越界フラグを返します。"
+       },
+       "zh": {
+        "name": "回合判定",
+        "summary": "收下一回合的师生文本：判定答案披露是否越界、落审计并按需记录证据，返回判定与是否越界。"
+       }
+      }
+     }
+    }
+   }
+  },
   "facet-market-mcp": {
    "annotation": {
     "canonical": {
@@ -2136,6 +2486,208 @@
        "zh": {
         "name": "检索研报",
         "summary": "在 cnreport 索引上做全文与条件筛选检索，返回高亮结果。"
+       }
+      }
+     }
+    }
+   }
+  },
+  "fd-commitment-registry": {
+   "annotation": {
+    "canonical": {
+     "brief": "Commitment registry MCP: versioned criterion book; commitments pass boundary, pinned-criterion and human-holder pre-checks; verdicts are non-self-certifying, undecided ones carry a missing manifest, evidence must be rerunnable; stale flags on expiry, upgrade or upstream change."
+    },
+    "human": {
+     "en": {
+      "name": "Commitment registry & verdict ledger",
+      "summary": "Commitment market registry and verdict ledger: versioned criteria, pre-checked commitments, three-state verdicts without self-certification, staleness flagged on expiry, upgrade or upstream change.",
+      "whenToUse": "When commitments and criteria must become recomputable, expirable, non-self-certifying records, or old verdicts must be scanned for staleness."
+     },
+     "es": {
+      "name": "Registro de compromisos y veredictos",
+      "summary": "Registro y libro de veredictos del mercado de compromisos: criterios versionados, compromisos validados, veredictos en tres estados sin auto-certificación y marca de obsolescencia.",
+      "whenToUse": "Cuando los compromisos y criterios deban ser registros recomputables, caducables y no auto-certificables, o al escanear veredictos antiguos."
+     },
+     "fr": {
+      "name": "Registre des engagements et verdicts",
+      "summary": "Registre et livre des verdicts du marché des engagements : critères versionnés, engagements contrôlés, verdicts en trois états sans auto-certification et marque d'obsolescence.",
+      "whenToUse": "Quand engagements et critères doivent être des enregistrements recalculables, périssables, non auto-certifiables, ou pour scanner d'anciens verdicts."
+     },
+     "ja": {
+      "name": "コミットメント登録と判定台帳",
+      "summary": "コミットメント市場の登録・判定台帳：判拠集のバージョン管理、コミットメント事前検証（境界の表裏両面、登録済みで版固定の判拠、agent 系には人間の責任者）、判定三態（実行者による自己証明の禁止、判定不能は欠清单必須、証拠は再実行可能）、陳旧マーク（期限切れ・判拠改版・上流変更）。",
+      "whenToUse": "コミットメントと判拠を再計算可能・期限付き・自己証明不可の記録にするとき、または旧判定が期限切れ・改版・上流変更で陳旧化していないかを走査するとき。"
+     },
+     "zh": {
+      "name": "承诺登记与裁决账",
+      "summary": "承诺市场的登记与裁决账：判据册版本化；承诺前置校验（边界正反两面、判据在册且钉版本、agent 类须有人类责任人）；裁决三态（执行者不得自证、无法判定须带缺失清单、证据须可复跑）；陈旧标定（过期、判据升版、上游变更）。",
+      "whenToUse": "需要把承诺与判据落成可复算、可过期、不可自证的记录，或扫描旧裁决是否因过期、升版、上游变更而陈旧时。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-12-06"
+    },
+    "tools": {
+     "create_commitment": {
+      "canonical": {
+       "brief": "create_commitment: WRITE — creates a commitment; both boundary sides, registered pinned criteria and a human liability holder for agent executors are enforced up front; rejected on failure."
+      },
+      "human": {
+       "en": {
+        "name": "Create commitment",
+        "summary": "Creates a commitment; both boundary sides are required, cited criteria must be registered and version-pinned, agent executors need a human liability holder; rejected on pre-check failure."
+       },
+       "es": {
+        "name": "Crear compromiso",
+        "summary": "Crea un compromiso; ambos lados del límite obligatorios, criterios citados registrados y fijados por versión, ejecutor de agente con responsable humano; rechazado si falla la validación previa."
+       },
+       "fr": {
+        "name": "Créer un engagement",
+        "summary": "Crée un engagement ; deux côtés de la limite requis, critères cités enregistrés et épinglés par version, exécuteur d'agent avec responsable humain ; rejeté au contrôle préalable."
+       },
+       "ja": {
+        "name": "コミットメントを作成",
+        "summary": "コミットメントを立てます。境界の表裏両面が必須、引用判拠は登録済みで版固定、agent 系には人間責任者が必要。事前検証を通らなければ拒否されます。"
+       },
+       "zh": {
+        "name": "开立承诺",
+        "summary": "立一份承诺；边界正反两面必填，所引判据须在册且钉版本，agent 类须有人类责任人，前置校验不过即拒收。"
+       }
+      }
+     },
+     "get_commitment": {
+      "canonical": {
+       "brief": "get_commitment: READ — returns one commitment's boundaries, cited criteria and versions, executor kind, liability holder, at-risk amount and deadline; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Read commitment",
+        "summary": "Reads one commitment's deliver/refuse boundaries, cited criteria and versions, executor kind, liability holder, at-risk amount and deadline; read-only."
+       },
+       "es": {
+        "name": "Leer compromiso",
+        "summary": "Lee los límites de entrega/rechazo, criterios citados y versiones, tipo de ejecutor, responsable, riesgo y plazo de un compromiso; solo lectura."
+       },
+       "fr": {
+        "name": "Lire un engagement",
+        "summary": "Lit les limites de livraison/refus, critères cités et versions, type d'exécuteur, responsable, montant à risque et échéance d'un engagement ; lecture seule."
+       },
+       "ja": {
+        "name": "コミットメントを照会",
+        "summary": "コミットメントの交付・拒否境界、引用判拠と版、実行者種別、責任者、在リスク額と期限を読み取ります。読み取り専用。"
+       },
+       "zh": {
+        "name": "查阅承诺",
+        "summary": "读一份承诺的交付与拒绝边界、所引判据及版本、执行者类型、责任人、在险额与期限；只读。"
+       }
+      }
+     },
+     "get_verdict": {
+      "canonical": {
+       "brief": "get_verdict: READ — returns one verdict's state, stale flag and original conclusion; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Read verdict",
+        "summary": "Reads one verdict's state, stale flag and original conclusion; read-only."
+       },
+       "es": {
+        "name": "Leer veredicto",
+        "summary": "Lee el estado, la marca de obsolescencia y la conclusión original de un veredicto; solo lectura."
+       },
+       "fr": {
+        "name": "Lire un verdict",
+        "summary": "Lit l'état, le marqueur d'obsolescence et la conclusion originale d'un verdict ; lecture seule."
+       },
+       "ja": {
+        "name": "判定を照会",
+        "summary": "判定の状態、陳旧マークと元の結論を読み取ります。読み取り専用。"
+       },
+       "zh": {
+        "name": "查阅裁决",
+        "summary": "读一条裁决的状态、陈旧标记与原始结论；只读。"
+       }
+      }
+     },
+     "mark_stale_verdicts": {
+      "canonical": {
+       "brief": "mark_stale_verdicts: WRITE (stale flags only) — flags verdicts stale on expiry, criterion upgrade or upstream change; idempotent, never rewrites the original conclusion; returns newly flagged entries."
+      },
+      "human": {
+       "en": {
+        "name": "Flag stale verdicts",
+        "summary": "Scans registered verdicts and flags stale ones on expiry, criterion upgrade or upstream change; idempotent, original conclusions are kept, returns the newly flagged list."
+       },
+       "es": {
+        "name": "Marcar veredictos obsoletos",
+        "summary": "Escanea veredictos registrados y marca obsoletos por caducidad, subida de criterio o cambio de origen; idempotente, conserva la conclusión original y devuelve la lista nueva."
+       },
+       "fr": {
+        "name": "Marquer les verdicts obsolètes",
+        "summary": "Scanne les verdicts enregistrés et marque les obsolètes par expiration, montée de critère ou changement d'amont ; idempotent, conclusion conservée, renvoie la liste nouvellement marquée."
+       },
+       "ja": {
+        "name": "陳旧判定を走査",
+        "summary": "期限切れ・判拠改版・上流変更で登録済み判定を走査し陳旧マークを付けます。冪等で元の結論は書き換えず、新規マーク一覧を返します。"
+       },
+       "zh": {
+        "name": "扫描陈旧裁决",
+        "summary": "按过期、判据升版或上游变更扫描在册裁决并标陈旧；幂等，不改写原始结论，返回新标列表。"
+       }
+      }
+     },
+     "record_verdict": {
+      "canonical": {
+       "brief": "record_verdict: WRITE — records a verdict; no self-certification, undecided verdicts require a missing manifest, pass/fail evidence must carry a rerunnable path."
+      },
+      "human": {
+       "en": {
+        "name": "Record verdict",
+        "summary": "Records a verdict; the executor cannot certify their own output, undecided verdicts must carry a missing manifest, pass/fail evidence must include a rerun path."
+       },
+       "es": {
+        "name": "Registrar veredicto",
+        "summary": "Registra un veredicto; el ejecutor no puede certificar lo suyo, el indecidible lleva lista de faltantes, la evidencia de paso/fallo incluye ruta de repetición."
+       },
+       "fr": {
+        "name": "Enregistrer un verdict",
+        "summary": "Enregistre un verdict ; l'exécuteur ne peut certifier son propre travail, l'indécidable porte la liste des manques, la preuve de réussite/échec inclut un chemin de reproduction."
+       },
+       "ja": {
+        "name": "判定を記録",
+        "summary": "判定を 1 件記録します。実行者は自分の成果を検収できず、判定不能は欠清单必須、可/不可の証拠は再実行可能パスを必須とします。"
+       },
+       "zh": {
+        "name": "记录裁决",
+        "summary": "记一条裁决；执行者不得验收自己，无法判定须带缺失清单，通过/失败证据须带可复跑路径。"
+       }
+      }
+     },
+     "register_criterion": {
+      "canonical": {
+       "brief": "register_criterion: WRITE — registers a new criterion version; counter-case and re-checkable red-evidence record are mandatory, otherwise rejected; returns the new version number."
+      },
+      "human": {
+       "en": {
+        "name": "Register criterion version",
+        "summary": "Registers a new criterion version and returns its number; a counter-case and a re-checkable record of past red verdicts are both required, otherwise rejected."
+       },
+       "es": {
+        "name": "Registrar versión de criterio",
+        "summary": "Registra una nueva versión del criterio y devuelve su número; se exigen caso contrario y registro verificable de fallos previos; falta uno y se rechaza."
+       },
+       "fr": {
+        "name": "Enregistrer une version de critère",
+        "summary": "Enregistre une nouvelle version de critère et renvoie son numéro ; contre-exemple et trace vérifiable de verdicts rouges passés requis ; rejeté si l'un manque."
+       },
+       "ja": {
+        "name": "判拠バージョンを登録",
+        "summary": "判拠の新版本を登録して版番号を返します。反例と「赤判定を出した」再実行可能な記録の両方が必須、欠ければ拒否されます。"
+       },
+       "zh": {
+        "name": "登记判据版本",
+        "summary": "登记一条判据的新版本并返回版本号；必须带反例与「判过红」的可复核记录，缺任一即拒收。"
        }
       }
      }
@@ -13683,7 +14235,7 @@
   "fd-sentiment": {
    "annotation": {
     "canonical": {
-     "brief": "Sentiment scoring MCP: score direction/strength on announcement and news text; batch jobs with batch_id, task status, retry, batch review (list_score_batches/get_score_batch), gold-set evaluation."
+     "brief": "Sentiment scoring MCP: score direction/strength on announcement and news text; batch jobs, task status, retry, gold-set evaluation."
     },
     "human": {
      "en": {
@@ -13744,33 +14296,6 @@
        }
       }
      },
-     "check_drift_alerts": {
-      "canonical": {
-       "brief": "Scans stored scores, records idempotent drift_alerts: prompt_drift if actual prompt_version/model differs from declared (declared_matches_actual=false, diff details); confidence_drift if high-confidence share drops >= drop_threshold over 7-day windows (windows, distribution, threshold printed)."
-      },
-      "human": {
-       "en": {
-        "name": "Scan drift alerts",
-        "summary": "Scans stored scores for declared-vs-actual caliber drift and confidence-share drops across 7-day windows, recording idempotent alerts that print windows, distributions and the threshold used."
-       },
-       "es": {
-        "name": "Escanear alertas de deriva",
-        "summary": "Analiza las puntuaciones guardadas para detectar deriva de calibre y caídas de la cuota de alta confianza en ventanas de 7 días; registra alertas idempotentes con ventanas, distribución y umbral."
-       },
-       "fr": {
-        "name": "Scanner les alertes de dérive",
-        "summary": "Analyse les scores enregistrés pour détecter dérive de calibre et baisse de la part de haute confiance sur 7 jours, avec alertes idempotentes indiquant fenêtres, distributions et seuil."
-       },
-       "ja": {
-        "name": "ドリフト警告をスキャン",
-        "summary": "保存済みスコアから申告口径と実記録のずれ、および 7 日窓の高信頼割合の急落を検出し、窓・分布・使用しきい値を印字した冪等な警告を記録します。"
-       },
-       "zh": {
-        "name": "扫描漂移告警",
-        "summary": "在已落库评分记录上检测口径漂移（声明 vs 实际 prompt_version/model）与 7 日滑动窗口高置信占比骤降，落幂等告警事件，原文带窗口起止、前后分布对比与本次阈值数字。"
-       }
-      }
-     },
      "compare_evaluations": {
       "canonical": {
        "brief": "Side-by-side comparison of evaluation runs: prompt_version, model, set_version, samples, hit_rate and calibration_ok; runs with zero samples are listed rather than hidden. Read-only."
@@ -13800,136 +14325,55 @@
      },
      "current_prompt_version": {
       "canonical": {
-       "brief": "Returns prompt_version, digest, available versions, model and temperature, plus the language_coverage declaration (by_language zh=covered/en=not_covered/mixed=partial with mixed_zh_min_ratio, supported_range, unsupported_range); declared_matches_actual flags drift. No scores."
+       "brief": "Returns prompt_version, artifact digest, available versions, model and temperature; declared_matches_actual flags when the reported version differs from the one the scoring entries use. Produces no scores."
       },
       "human": {
        "en": {
         "name": "Show scoring configuration",
-        "summary": "Reports prompt version, digest, available versions, model temperature and the language_coverage declaration (by_language, mixed_zh_min_ratio, supported_range), with a declared-versus-actual check."
+        "summary": "Reports the current prompt version, artifact digest, available versions and model temperature, with a declared versus actual consistency check."
        },
        "es": {
         "name": "Ver configuración de puntuación",
-        "summary": "Informa versión del prompt, resumen, versiones disponibles, temperatura y la declaración language_coverage (by_language, mixed_zh_min_ratio, supported_range), con control declarado frente a real."
+        "summary": "Informa la versión actual del prompt, el resumen del artefacto, las versiones disponibles y la temperatura del modelo, con una comprobación declarado frente a real."
        },
        "fr": {
         "name": "Voir la configuration de notation",
-        "summary": "Indique version du prompt, empreinte, versions disponibles, température et la déclaration language_coverage (by_language, mixed_zh_min_ratio, supported_range), avec contrôle déclaré contre réel."
+        "summary": "Indique la version actuelle du prompt, l'empreinte de l'artefact, les versions disponibles et la température du modèle, avec un contrôle déclaré contre réel."
        },
        "ja": {
         "name": "採点設定を確認",
-        "summary": "現在のプロンプト版・成果物ダイジェスト・利用可能版・モデル温度と、採点結果が従う language_coverage 宣言（by_language・mixed_zh_min_ratio・supported_range）を返し、申告版と実使用版の一致を自己検査します。"
+        "summary": "現在のプロンプト版・成果物ダイジェスト・利用可能版・モデル温度を返し、申告版と実使用版の一致を自己検査します。"
        },
        "zh": {
         "name": "查当前打分配置",
-        "summary": "报告当前 prompt 版本、工件摘要、可用版本与模型温度，并返回 language_coverage 口径覆盖声明（by_language：zh=covered / en=not_covered / mixed=partial；mixed_zh_min_ratio、supported_range），自检声明与实际是否一致。"
-       }
-      }
-     },
-     "export_score_batch": {
-      "canonical": {
-       "brief": "export_score_batch exports one batch as a structured file (csv/jsonl/json); each row carries text, score, source and batch_id, row count matches the batch completion count, and every row has a non-empty source. Missing batch returns found=false (not_found) and no empty file; no model call."
-      },
-      "human": {
-       "en": {
-        "name": "Export a score batch",
-        "summary": "Exports one completed batch as a structured CSV, JSONL or JSON file where every row carries text, score, source and batch_id; a missing batch returns found=false instead of an empty file."
-       },
-       "es": {
-        "name": "Exportar un lote de puntuaciones",
-        "summary": "Exporta un lote completado como archivo estructurado CSV, JSONL o JSON con text, score, source y batch_id por fila; un lote inexistente devuelve found=false en lugar de un archivo vacío."
-       },
-       "fr": {
-        "name": "Exporter un lot de scores",
-        "summary": "Exporte un lot terminé en fichier structuré CSV, JSONL ou JSON où chaque ligne porte text, score, source et batch_id ; un lot absent renvoie found=false au lieu d'un fichier vide."
-       },
-       "ja": {
-        "name": "スコアバッチをエクスポート",
-        "summary": "完了したバッチを CSV/JSONL/JSON の構造化ファイルとしてエクスポートし、各行に text・score・source・batch_id を含めます。存在しないバッチは空ファイルではなく found=false を返します。"
-       },
-       "zh": {
-        "name": "导出批次评分",
-        "summary": "把一个批次的评分导出为结构化文件（csv/jsonl/json），每条含 text、score、source、batch_id，条数与批次完成计数一致；批次不存在返回 found=false 与 not_found，不产出空文件。"
-       }
-      }
-     },
-     "get_retention_policy": {
-      "canonical": {
-       "brief": "Machine-readable text retention policy: default persist_text=true stores text 365 days from scored_at; persist_text=false stores no original text (text NULL, 0 days; score/evidence returned); records carry text_stored/text_retention_days; lookup surfaces never return unstored text. No model call."
-      },
-      "human": {
-       "en": {
-        "name": "Get text retention policy",
-        "summary": "Returns the machine-readable policy: default persist_text=true stores text 365 days from scored_at; persist_text=false stores no text (score and evidence still returned); lists lookup surfaces."
-       },
-       "es": {
-        "name": "Ver política de retención de texto",
-        "summary": "Devuelve la política legible por máquina: persist_text=true (defecto) guarda el texto 365 días desde scored_at; persist_text=false no guarda texto (score y evidencia se devuelven); lista superficies."
-       },
-       "fr": {
-        "name": "Voir la politique de rétention du texte",
-        "summary": "Renvoie la politique : persist_text=true (défaut) conserve le texte 365 jours dès scored_at ; persist_text=false ne stocke aucun texte (score et preuves renvoyés) ; liste les surfaces de consultation."
-       },
-       "ja": {
-        "name": "テキスト保持方針を確認",
-        "summary": "機械可読な保持方針を返します：既定 persist_text=true は scored_at から 365 日間テキストを保存、persist_text=false は原文を保存せず（スコアと根拠は返却）、確認面の一覧も返します。"
-       },
-       "zh": {
-        "name": "查看文本保留策略",
-        "summary": "返回可机读的文本保留策略：默认 persist_text=true 落库原文、自 scored_at 起保留 365 天；persist_text=false 不落库原文（scores.text 为 NULL、保留期 0 天，评分与证据照常返回）；列出不返回原文的回查面。"
+        "summary": "报告当前 prompt 版本、工件摘要、可用版本与模型温度，并自检声明版本与实际所用是否一致。"
        }
       }
      },
      "get_score": {
       "canonical": {
-       "brief": "Reads the stored score for a doc_id (optional prompt_version filter; no model call) with evidence_spans, as_of and attached corrections (corrections / correction_count with status). Absent returns found false; revoked shows status revoked and revoked_at, never the old score as current."
+       "brief": "Reads the stored score for a doc_id with an optional prompt_version filter and no model call; the record carries evidence_spans and as_of. Returns found false when absent."
       },
       "human": {
        "en": {
         "name": "Fetch a stored score",
-        "summary": "Fetches the latest stored score for a document, filterable by version, with linked corrections and status; no record returns found false; revoked shows revoked status and time, not the old score."
+        "summary": "Fetches the latest stored score for a document id, optionally filtered by prompt version; no record returns found false."
        },
        "es": {
         "name": "Obtener puntuación guardada",
-        "summary": "Obtiene la última puntuación de un documento, filtrable por versión, con correcciones vinculadas y estado; sin registro devuelve found false; revocada muestra estado y hora, no el score antiguo."
+        "summary": "Obtiene la puntuación guardada más reciente de un documento, filtrable por versión del prompt; sin registro devuelve found en false."
        },
        "fr": {
         "name": "Récupérer un score enregistré",
-        "summary": "Récupère le dernier score d'un document, filtrable par version, avec ses corrections liées et leur statut ; absent renvoie found false ; révoqué montre état et heure, pas l'ancien score."
+        "summary": "Récupère le score enregistré le plus récent d'un document, filtrable par version du prompt ; sans enregistrement, found vaut false."
        },
        "ja": {
         "name": "保存済みスコアを取得",
-        "summary": "文書 ID の保存済み最新スコアを版で絞って取得し、関連訂正と処理状態も返します。記録なしは found=false、取り消し済みは状態と時刻を返し旧スコアを現行として返しません。"
+        "summary": "文書 ID の保存済み最新スコアを取得し、プロンプト版で絞り込めます。記録がなければ found が false で返ります。"
        },
        "zh": {
         "name": "取已存分数",
-        "summary": "按文档标识取已落库最近一条分数（可按版本过滤）及关联纠错记录与处理状态；无记录返回未找到标记；已撤回明示撤销态与撤回时间，不把旧分当现行分返回。"
-       }
-      }
-     },
-     "get_score_batch": {
-      "canonical": {
-       "brief": "Fetches the whole score batch identified by batch_id with pagination (limit/offset, count, has_more) and members sorted newest first; each member carries doc_id, text, score, source, batch_id, as_of and evidence_spans. Unknown batch returns found false (no empty items); read-only, no model call."
-      },
-      "human": {
-       "en": {
-        "name": "Fetch a score batch",
-        "summary": "Takes one batch_id and returns the whole batch's score records, paginated with count and has_more; each member carries as_of and evidence_spans; an unknown batch returns found=false."
-       },
-       "es": {
-        "name": "Obtener un lote de puntuaciones",
-        "summary": "Recibe un batch_id y devuelve todos los registros del lote paginados con count y has_more; cada miembro lleva as_of y evidence_spans; un lote inexistente devuelve found=false."
-       },
-       "fr": {
-        "name": "Récupérer un lot de scores",
-        "summary": "À partir d'un batch_id, retourne tous les scores du lot paginés avec count et has_more ; chaque membre porte as_of et evidence_spans ; un lot inconnu renvoie found=false."
-       },
-       "ja": {
-        "name": "スコアバッチを取得",
-        "summary": "batch_id を指定してバッチ全体のスコア記録を count・has_more 付きでページング取得します。各メンバーは as_of と evidence_spans を持ち、未知のバッチは found=false を返します。"
-       },
-       "zh": {
-        "name": "按批次取分数",
-        "summary": "用一个 batch_id 整批取回该批次的评分记录（limit/offset 分页，返回 count 与 has_more），每条带 as_of 与 evidence_spans；批次不存在返回 found=false，不返回空成员冒充整批；只读不调模型。"
+        "summary": "按文档标识取已落库的最近一条分数，可按版本过滤；无记录返回未找到标记。"
        }
       }
      },
@@ -13960,111 +14404,30 @@
        }
       }
      },
-     "list_corrections": {
-      "canonical": {
-       "brief": "Lists the correction review queue (doc_id/score_id/status filters, paginated): correction_id, reason, expected_caliber, status, resolution_note and original_score snapshot. Read-only, no model call, never rewrites score records."
-      },
-      "human": {
-       "en": {
-        "name": "List corrections",
-        "summary": "Lists correction samples in the review queue by document, score id or status; each carries reason, expected caliber, status and the original score snapshot; read-only."
-       },
-       "es": {
-        "name": "Listar correcciones",
-        "summary": "Lista correcciones de la cola de revisión por documento, id de puntuación o estado; cada una lleva motivo, calibre esperado, estado y la instantánea del score original; solo lectura."
-       },
-       "fr": {
-        "name": "Lister les corrections",
-        "summary": "Liste les corrections de la file de révision par document, identifiant de score ou statut ; chacune porte motif, calibre attendu, statut et instantané du score d'origine ; lecture seule."
-       },
-       "ja": {
-        "name": "訂正を一覧",
-        "summary": "文書・スコア ID・状態で絞って訂正レビューキューを一覧します。各項目に理由・期待口径・処理状態・元スコアのスナップショットを含み、読み取り専用です。"
-       },
-       "zh": {
-        "name": "列出纠错复核队列",
-        "summary": "按 doc_id / score_id / status 过滤查看纠错复核队列；每条带理由、期望口径、处理状态（pending/accepted/rejected）与原评分快照；只读，不调模型，不改写评分记录。"
-       }
-      }
-     },
-     "list_drift_alerts": {
-      "canonical": {
-       "brief": "Lists recorded drift_alerts events (prompt_drift / confidence_drift) newest first with limit and optional kind filter; read-only, does not trigger a scan and makes no model call."
-      },
-      "human": {
-       "en": {
-        "name": "List drift alerts",
-        "summary": "Lists recorded drift alert events, optionally filtered by kind; read-only, no scan and no model call."
-       },
-       "es": {
-        "name": "Listar alertas de deriva",
-        "summary": "Lista los eventos de alerta de deriva registrados, opcionalmente filtrados por tipo; solo lectura, sin escaneo ni llamada al modelo."
-       },
-       "fr": {
-        "name": "Lister les alertes de dérive",
-        "summary": "Liste les événements d'alerte de dérive enregistrés, filtrables par type ; lecture seule, sans scan ni appel au modèle."
-       },
-       "ja": {
-        "name": "ドリフト警告を一覧",
-        "summary": "記録済みのドリフト警告イベントを種別で絞って一覧します。読み取り専用でスキャンもモデル呼び出しもしません。"
-       },
-       "zh": {
-        "name": "列出漂移告警事件",
-        "summary": "按时间倒序回查已落库的漂移告警事件，可按 kind 过滤；只读，不触发扫描、不调模型。"
-       }
-      }
-     },
-     "list_score_batches": {
-      "canonical": {
-       "brief": "Lists historical score batches grouped by batch_id, newest first, paginated (count, total, has_more); rows carry score_count, time range, prompt_versions, models; unbatched_count counts records without batch_id separately. Read-only, no model call."
-      },
-      "human": {
-       "en": {
-        "name": "List score batches",
-        "summary": "Lists historical scores grouped by batch_id, newest first and paginated (count/total/has_more); shows score_count, time range, versions and models per batch; unbatched records counted separately."
-       },
-       "es": {
-        "name": "Listar lotes de puntuaciones",
-        "summary": "Lista puntuaciones históricas agrupadas por batch_id, recientes primero y paginadas (count/total/has_more); muestra score_count, período, versiones y modelos; sin batch_id van aparte."
-       },
-       "fr": {
-        "name": "Lister les lots de scores",
-        "summary": "Liste les scores historiques groupés par batch_id, du plus récent au plus ancien et paginés (count/total/has_more) ; affiche score_count, période, versions et modèles ; sans batch_id comptés à part."
-       },
-       "ja": {
-        "name": "スコアバッチを一覧",
-        "summary": "履歴スコアを batch_id でグループ化し、新しい順にページングして一覧します（count/total/has_more）。各バッチの score_count・期間・プロンプト版・モデルを返し、batch_id なしの記録は unbatched_count に分けて数えます。"
-       },
-       "zh": {
-        "name": "列出评分批次",
-        "summary": "把历史评分按 batch_id 分组、最新在前分页列出（count/total/has_more），每个批次带 score_count、首末评分时间、prompt_versions 与 models；没有 batch_id 的记录单独计入 unbatched_count，不混进批次列表；只读不调模型。"
-       }
-      }
-     },
      "list_scores": {
       "canonical": {
-       "brief": "Lists stored scores with doc_id, prompt_version, batch_id, since/until filters; count and items carry text, score, source, batch_id, as_of, evidence_spans. Time-window filtering is independent, does not impersonate batch review. Revoked hidden unless include_revoked=true. Read-only, no model call."
+       "brief": "Lists stored score records with doc_id, prompt_version, since and until filters; returns count and items, each carrying as_of and evidence_spans. Read-only, no model call."
       },
       "human": {
        "en": {
         "name": "List score records",
-        "summary": "Lists stored scores by document, version, batch_id or date range; versions coexist; time-window filtering is not batch review; revoked hidden unless include_revoked=true; no model call."
+        "summary": "Lists stored scores filtered by document, version or date range; versions coexist without overwriting, and no model is called."
        },
        "es": {
         "name": "Listar puntuaciones",
-        "summary": "Lista puntuaciones por documento, versión, batch_id o fechas; las versiones coexisten; el filtro por fechas no es revisión por lote; revocadas ocultas salvo include_revoked=true; sin modelo."
+        "summary": "Lista las puntuaciones guardadas filtrando por documento, versión o rango de fechas; las versiones coexisten sin sobrescribirse y no se llama al modelo."
        },
        "fr": {
         "name": "Lister les scores",
-        "summary": "Liste les scores par document, version, batch_id ou dates ; les versions coexistent ; le filtre par dates nest pas la revue par lot ; révoqués masqués sauf include_revoked=true ; sans appel au modèle."
+        "summary": "Liste les scores enregistrés filtrés par document, version ou plage de dates ; les versions coexistent sans écrasement et le modèle n'est pas appelé."
        },
        "ja": {
         "name": "スコア記録を一覧",
-        "summary": "文書・版・batch_id・期間で絞って保存済みスコアを一覧します。版ごとに併存して上書きされず、期間絞り込みはバッチ回査を兼ねません。取り消し済みは既定で除外され include_revoked=true で回査でき、モデルは呼びません。"
+        "summary": "文書・版・期間で絞って保存済みスコアを一覧します。版ごとに併存して上書きされず、モデルは呼びません。"
        },
        "zh": {
         "name": "列出分数记录",
-        "summary": "按文档、版本、batch_id 或时间区间列出已存分数，不同版本并存不覆盖；时间窗筛选不冒充按批次回查（批次分组用 list_score_batches/get_score_batch）；已撤回默认不返回，include_revoked=true 可回查，只读不调模型。"
+        "summary": "按文档、版本或时间区间列出已存分数，不同版本并存不覆盖，只读不调模型。"
        }
       }
      },
@@ -14092,60 +14455,6 @@
        "zh": {
         "name": "重跑失败条目",
         "summary": "只重跑任务中失败或待处理的条目，已成功的跳过，需重传这些条目的原文。"
-       }
-      }
-     },
-     "review_correction": {
-      "canonical": {
-       "brief": "Processes one correction sample (decision accepted or rejected, optional note): updates only the correction's status, resolution_note and resolved_at (score_record_modified=false); never rewrites the score record. No model call."
-      },
-      "human": {
-       "en": {
-        "name": "Review a correction",
-        "summary": "Records an accepted or rejected decision with an optional note on one correction sample; only the correction's status changes, never the original score; no model call."
-       },
-       "es": {
-        "name": "Revisar una corrección",
-        "summary": "Registra la decisión accepted o rejected con nota opcional sobre una corrección; solo cambia el estado de la corrección, nunca la puntuación original, sin llamar al modelo."
-       },
-       "fr": {
-        "name": "Traiter une correction",
-        "summary": "Enregistre une décision accepted ou rejected avec note facultative sur une correction ; seul le statut de la correction change, jamais le score d'origine, sans appel au modèle."
-       },
-       "ja": {
-        "name": "訂正を処理",
-        "summary": "訂正サンプルに判定（accepted / rejected）と任意メモを記録します。変わるのは訂正の状態だけで、元スコアは書き換えず、モデルも呼びません。"
-       },
-       "zh": {
-        "name": "处理纠错样本",
-        "summary": "对一条纠错样本给出结论（accepted / rejected，可附备注）：只更新纠错记录自身的状态、备注与处理时间，不改写原评分记录也不改分，不调模型。"
-       }
-      }
-     },
-     "revoke_score": {
-      "canonical": {
-       "brief": "Revokes a stored score by doc_id or score_id with a required reason; original_score and revocation reason are kept as two histories without modifying the score row. Idempotent; hidden from list_scores unless include_revoked=true; get_score shows status revoked and revoked_at. No model call."
-      },
-      "human": {
-       "en": {
-        "name": "Revoke a score",
-        "summary": "Revokes a stored score by doc id or score id with a reason, keeping original score and reason as two histories; hidden from default lists, and retrieval shows revoked status and time."
-       },
-       "es": {
-        "name": "Revocar una puntuación",
-        "summary": "Revoca una puntuación guardada por doc_id o score_id con motivo, conservando score original y motivo como dos historias; se oculta de las listas por defecto y la consulta muestra estado y hora."
-       },
-       "fr": {
-        "name": "Révoquer un score",
-        "summary": "Révoque un score enregistré par doc_id ou score_id avec un motif, en conservant score d'origine et motif comme deux historiques ; masqué des listes par défaut, la consultation montre état et heure."
-       },
-       "ja": {
-        "name": "スコアを取り消す",
-        "summary": "doc_id または score_id と理由で保存済みスコアを取り消します。元スコアと理由を二つの履歴として保持し、既定の一覧から除外、回査時は取り消し状態と時刻を明示します。"
-       },
-       "zh": {
-        "name": "撤回评分记录",
-        "summary": "复核者按 doc_id 或 score_id 附理由撤回一条评分：保留原始分与撤回理由两条历史，默认列表不再返回，回查明示撤销态与撤回时间，不调模型。"
        }
       }
      },
@@ -14178,82 +14487,55 @@
      },
      "score_batch": {
       "canonical": {
-       "brief": "Batch scoring; one failure does not stop the run, skip_existing skips same-key docs. Items carry language, language_coverage, mixed_quality; all-English batch rejected (language_not_covered, supported_range). persist_text=false stores no text; default 365 days. Returns results, task_id, batch_id."
+       "brief": "Batch scoring over a docs list: one failure does not stop the run, skip_existing skips same-key documents. Returns total, ok, skipped, failed, per-item results, prompt_version, model and task_id."
       },
       "human": {
        "en": {
         "name": "Score documents in batch",
-        "summary": "Batch-scores docs (ok, skipped, failed, not_covered) with language, language_coverage, mixed_quality; uncovered: score null; all-English batch rejected (supported_range); persist_text=false: no text."
+        "summary": "Scores documents in batch, marking each ok, skipped or failed with a reason, and returns a task id for progress checks."
        },
        "es": {
         "name": "Puntuar documentos por lotes",
-        "summary": "Puntúa por lotes (ok, skipped, failed, not_covered) con language, language_coverage, mixed_quality; no cubiertos: null; lote solo inglés rechazado (supported_range); persist_text=false sin texto."
+        "summary": "Puntúa documentos por lotes, marcando cada uno como ok, skipped o failed con su motivo, y devuelve un id de tarea para consultar el avance."
        },
        "fr": {
         "name": "Noter des documents par lots",
-        "summary": "Note par lots (ok, skipped, failed, not_covered) avec language, language_coverage, mixed_quality ; non couverts : null ; lot tout anglais refusé (supported_range) ; persist_text=false sans texte."
+        "summary": "Note des documents par lots, en marquant chacun ok, skipped ou failed avec un motif, et renvoie un identifiant de tâche pour suivre l'avancement."
        },
        "ja": {
         "name": "文書を一括採点",
-        "summary": "文書を一括採点し ok・skipped・failed・not_covered を付け、language・language_coverage・mixed_quality を含めます。対象外は score=null、全件対象外は supported_range 付きで拒否、persist_text=false は原文を保存しません。"
+        "summary": "文書をまとめて採点し、各件を ok・skipped・failed と理由付きで示し、進捗確認用のタスク ID を返します。"
        },
        "zh": {
         "name": "批量文档打分",
-        "summary": "批量打分逐条标记 ok/skipped/failed/not_covered，带 language、language_coverage 与 mixed_quality；不覆盖条目 score=null，整批不覆盖时拒绝并附 supported_range；persist_text=false 不落库原文。"
+        "summary": "批量提交文档打分，逐条给出 ok、skipped 或 failed 及原因，并返回任务标识供查进度。"
        }
       }
      },
      "score_document": {
       "canonical": {
-       "brief": "Scores a doc into a SentimentScore with language, language_coverage, language_detail; uncovered gives language_not_covered, score=null (never 0). persist_text=false stores no text; default keeps 365 days. evidence_spans non-empty quotes; idempotent per doc_id/content_hash/prompt_version/model."
+       "brief": "Scores one document into a SentimentScore (score, band, confidence, evidence_spans, model, prompt_version, as_of). evidence_spans must be non-empty with verbatim quotes; idempotent on doc_id, content_hash, prompt_version and model."
       },
       "human": {
        "en": {
         "name": "Score one document",
-        "summary": "Scores one doc with language/language_coverage, returning score, band, confidence and evidence; uncovered gives language_not_covered (score null, supported_range); persist_text=false stores no text."
+        "summary": "Scores one document's tone and returns score, band, confidence and verbatim evidence spans; text without evidence is rejected instead of scored."
        },
        "es": {
         "name": "Puntuar un documento",
-        "summary": "Puntúa un documento (language, language_coverage) con score, banda, confianza y evidencia; no cubiertos: language_not_covered (score null, supported_range); persist_text=false no guarda texto."
+        "summary": "Puntúa el tono de un documento y devuelve puntuación, banda, confianza y fragmentos de evidencia literales; sin evidencia se rechaza en lugar de puntuar."
        },
        "fr": {
         "name": "Noter un document",
-        "summary": "Note un document (language, language_coverage) avec score, bande, confiance et preuves ; non couverte : language_not_covered (score null, supported_range) ; persist_text=false ne stocke pas le texte."
+        "summary": "Note le tonus d'un document et renvoie score, bande, confiance et extraits de preuve littéraux ; un texte sans preuve est refusé plutôt que noté."
        },
        "ja": {
         "name": "文書1件を採点",
-        "summary": "1件の本文を language・language_coverage 付きで採点し、スコア・帯・信頼度・根拠を返します。対象外は error=language_not_covered・score=null・supported_range、persist_text=false は原文を保存しません。"
+        "summary": "1件の本文の感情を採点し、スコア・帯・信頼度・原文の根拠箇所を返します。根拠がない本文は採点せず拒否します。"
        },
        "zh": {
         "name": "给单篇文档打分",
-        "summary": "对单篇正文打情绪分，返回分数、档位、置信度、证据片段与 language、language_coverage；不覆盖语言返回 error=language_not_covered、score=null 与 supported_range；persist_text=false 不落库原文。"
-       }
-      }
-     },
-     "submit_correction": {
-      "canonical": {
-       "brief": "Submits a mis-scored item as a correction sample into the review queue (queue=corrections, status=pending) by score_id or doc_id, with required reason and expected_caliber; returns correction_id, original_score snapshot and score_record_modified=false. Never rewrites the score. No model call."
-      },
-      "human": {
-       "en": {
-        "name": "Submit a correction",
-        "summary": "Submits a mis-scored item with reason and expected caliber into the review queue (pending) by score id or document id; the stored score is never rewritten and no model is called."
-       },
-       "es": {
-        "name": "Enviar una corrección",
-        "summary": "Envía un elemento mal puntuado con motivo y calibre esperado a la cola de revisión (pending) por id de puntuación o de documento; el score guardado nunca se reescribe y no se llama al modelo."
-       },
-       "fr": {
-        "name": "Soumettre une correction",
-        "summary": "Soumet un élément mal noté avec motif et calibre attendu dans la file de révision (pending) par score ou document ; le score enregistré n'est jamais réécrit et le modèle n'est pas appelé."
-       },
-       "ja": {
-        "name": "訂正を提出",
-        "summary": "誤判定された項目を理由と期待口径とともにレビューキュー（pending）へ提出します。スコア ID か文書 ID で指定し、保存済みスコアは書き換えず、モデルも呼びません。"
-       },
-       "zh": {
-        "name": "提交错分纠错",
-        "summary": "把判错的评分连同理由与期望口径提交进复核队列（pending），按 score_id 或 doc_id 定位；返回 correction_id 与原评分快照，原评分不被改写，不调模型。"
+        "summary": "对单篇正文打情绪分，返回分数、档位、置信度与原文证据片段；无证据即拒绝返回分数。"
        }
       }
      }
@@ -15728,15 +16010,15 @@
     }
    }
   },
-  "zhiyantai": {
+  "law-bench": {
    "annotation": {
     "canonical": {
      "brief": "Contract/statute workbench MCP: assembly, clause read/review, statutory citation verification; internal eval and corpus tools are not part of the commercial surface."
     },
     "human": {
      "en": {
-      "name": "Zhiyantai",
-      "summary": "Zhiyantai: contract assembly, clause reading and review, statutory citation checks, plus internal evaluation and corpus tools.",
+      "name": "Contract & statute workbench",
+      "summary": "Contract assembly, clause reading and review, statutory citation checks, plus internal evaluation and corpus tools.",
       "whenToUse": "For contract review, clause checks, or verifying statutory citations."
      },
      "es": {
@@ -15755,8 +16037,8 @@
       "whenToUse": "契約レビュー、条項確認、法令引用の検証を行うとき。"
      },
      "zh": {
-      "name": "知验台",
-      "summary": "知验台：合同装配、条款读取与评审、法条引用与验证，另含内部评测与语料治理工具。",
+      "name": "合同与法规工作台",
+      "summary": "合同装配、条款读取与评审、法条引用与验证，另含内部评测与语料治理工具。",
       "whenToUse": "做合同评审、条款核对或法条引用验证时。"
      }
     },
@@ -20851,824 +21133,1828 @@
      }
     }
    }
-  }
- },
- "facades": {
-  "packs-_fn7pti9th5jmg3ynqut0w-pack-wire-strategy-lab": {
-   "annotation": {
-    "canonical": {
-     "brief": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
-    },
-    "human": {
-     "en": {
-      "name": "Strategy Lab Assistant",
-      "summary": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
-     },
-     "es": {
-      "name": "Asistente del taller de estrategias",
-      "summary": "Convierte una idea de estrategia de una línea en algo ejecutable: confirma cobertura de datos, semántica de pesos y convenciones de backtest; produce definición, lectura y parámetros de riesgo."
-     },
-     "fr": {
-      "name": "Assistant de l'atelier de stratégies",
-      "summary": "Transforme une idée de stratégie d'une ligne en quelque chose d'exécutable : vérifie données, sémantique des poids et conventions de backtest, puis produit définition, lecture et risque."
-     },
-     "ja": {
-      "name": "戦略工房アシスタント",
-      "summary": "一行の戦略アイデアを実行可能な形にします。データ範囲・ウェイトの意味・バックテスト規約を確認し、戦略定義・バックテストの読み方・リスク参数を出します。"
-     },
-     "zh": {
-      "name": "策略工坊助手",
-      "summary": "把一句话策略想法收敛成可执行方案：确认数据覆盖、权重语义与回测口径，产出策略定义/回测解读/风控参数；数字标注来源与期数，回测不预示未来。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
   },
-  "packs-_vcfzzuxpgkirsj5pozigg-builder": {
+  "zhiyantai": {
    "annotation": {
     "canonical": {
-     "brief": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
+     "brief": "Contract/statute workbench MCP: assembly, clause read/review, statutory citation verification; internal eval and corpus tools are not part of the commercial surface."
     },
     "human": {
      "en": {
-      "name": "Twin Workshop",
-      "summary": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
+      "name": "Zhiyantai",
+      "summary": "Zhiyantai: contract assembly, clause reading and review, statutory citation checks, plus internal evaluation and corpus tools.",
+      "whenToUse": "For contract review, clause checks, or verifying statutory citations."
      },
      "es": {
-      "name": "Taller de gemelos",
-      "summary": "¿Quieres tu propio gemelo de IA? Chatea unos minutos con el taller: te entrevista, organiza el corpus y genera un manifiesto y una guía de publicación listos para enviar."
+      "name": "Banco de trabajo contractual y normativo",
+      "summary": "Montaje de contratos, lectura y revisión de cláusulas, verificación de citas normativas y herramientas internas de evaluación y corpus.",
+      "whenToUse": "Para revisar contratos, comprobar cláusulas o verificar citas normativas."
      },
      "fr": {
-      "name": "Atelier de jumeaux",
-      "summary": "Vous voulez votre propre jumeau IA ? Discutez quelques minutes avec l'atelier : il vous interroge, organise le corpus et génère un manifeste et un guide de publication prêts à envoyer."
+      "name": "Atelier contrats et textes légaux",
+      "summary": "Assemblage de contrats, lecture et revue de clauses, vérification des citations légales, plus des outils internes d'évaluation et de corpus.",
+      "whenToUse": "Pour réviser un contrat, contrôler une clause ou vérifier une citation légale."
      },
      "ja": {
-      "name": "分身工房",
-      "summary": "自分の AI 分身が欲しい？工房と数分話すだけ。あなたに取材し、コーパスを整え、そのまま公開できるマニフェストと公開手順を生成します。"
+      "name": "契約・法令ワークベンチ",
+      "summary": "契約の組み立て、条項の読み取りとレビュー、法令引用の検証に加え、内部評価とコーパス管理のツールを提供します。",
+      "whenToUse": "契約レビュー、条項確認、法令引用の検証を行うとき。"
      },
      "zh": {
-      "name": "分身工坊",
-      "summary": "想拥有自己的 AI 分身？和工坊聊几句：它采访你、整理语料、生成可直接发布的 manifest 和发布指引。"
+      "name": "知验台",
+      "summary": "知验台：合同装配、条款读取与评审、法条引用与验证，另含内部评测与语料治理工具。",
+      "whenToUse": "做合同评审、条款核对或法条引用验证时。"
      }
     },
     "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-constellation": {
-   "annotation": {
-    "canonical": {
-     "brief": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-11-02"
     },
-    "human": {
-     "en": {
-      "name": "Wanxing Specialist",
-      "summary": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
+    "tools": {
+     "agent_run_get": {
+      "canonical": {
+       "brief": "Get one agent_runs row in full by id, returning all columns, or None when absent."
+      },
+      "human": {
+       "en": {
+        "name": "Read a run record",
+        "summary": "Gets one full agent run row by id, returning nothing when absent."
+       },
+       "es": {
+        "name": "Leer ejecución",
+        "summary": "Obtiene una fila completa de ejecución del agente por id y devuelve vacío si no existe."
+       },
+       "fr": {
+        "name": "Lire une exécution",
+        "summary": "Récupère une ligne complète d'exécution d'agent par identifiant et renvoie vide si elle est absente."
+       },
+       "ja": {
+        "name": "実行記録を取得",
+        "summary": "ID を指定してエージェント実行レコードを 1 件全体取得し、存在しなければ空を返します。"
+       },
+       "zh": {
+        "name": "读取运行记录",
+        "summary": "按标识取回一条完整的智能体运行记录，不存在时返回空。"
+       }
+      }
      },
-     "es": {
-      "name": "Especialista de Wanxing",
-      "summary": "La línea Wanxing: personas conectadas mediante sus propios agentes, que recopilan y colaboran de forma autónoma. FindDataRouter es la primera estrella."
+     "agent_run_list": {
+      "canonical": {
+       "brief": "List recent agent_runs rows with summary fields only: [{id, thread_id, contract_type, task_desc, total_slots, human_filled_slots, eval_run_id, total_duration, created_at}]."
+      },
+      "human": {
+       "en": {
+        "name": "List run records",
+        "summary": "Lists recent agent run rows with summary fields only, such as id, contract type, slots and duration."
+       },
+       "es": {
+        "name": "Listar ejecuciones",
+        "summary": "Lista las ejecuciones recientes del agente con campos resumidos: id, tipo de contrato, ranuras y duración."
+       },
+       "fr": {
+        "name": "Lister les exécutions",
+        "summary": "Liste les exécutions récentes d'agent avec les seuls champs de synthèse : identifiant, type de contrat, emplacements et durée."
+       },
+       "ja": {
+        "name": "実行記録を一覧",
+        "summary": "最近のエージェント実行レコードを要約項目のみで一覧します。ID・契約類型・スロット・所要時間などです。"
+       },
+       "zh": {
+        "name": "列出运行记录",
+        "summary": "按时间列出近期智能体运行记录，只含标识、合同类型、槽位与耗时等摘要字段。"
+       }
+      }
      },
-     "fr": {
-      "name": "Spécialiste Wanxing",
-      "summary": "La ligne Wanxing : des personnes reliées par leurs propres agents, qui collectent et collaborent de façon autonome. FindDataRouter est la première étoile."
+     "agent_run_store": {
+      "canonical": {
+       "brief": "Store an agent run's metrics into the agent_runs table: timing, token usage, reviewer suggestions, slot coverage and evaluation linkage, as called by the review agent at the end of a run."
+      },
+      "human": {
+       "en": {
+        "name": "Store run metrics",
+        "summary": "Stores an agent run's timing, token usage, reviewer suggestions, slot coverage and evaluation linkage in the agent run table."
+       },
+       "es": {
+        "name": "Guardar métricas",
+        "summary": "Guarda en la tabla de ejecuciones del agente los tiempos, el uso de tokens, las sugerencias de revisión, la cobertura de ranuras y el vínculo de evaluación."
+       },
+       "fr": {
+        "name": "Enregistrer les métriques",
+        "summary": "Enregistre dans la table des exécutions d'agent les durées, l'usage de jetons, les suggestions de révision, la couverture des emplacements et le lien d'évaluation."
+       },
+       "ja": {
+        "name": "実行指標を保存",
+        "summary": "エージェント実行の所要時間・トークン使用量・レビュー提案・スロット網羅率・評価との紐付けを実行テーブルへ書き込みます。"
+       },
+       "zh": {
+        "name": "写入运行指标",
+        "summary": "把智能体运行的计时、令牌用量、评审建议、槽位覆盖度与评判关联写入运行记录表。"
+       }
+      }
      },
-     "ja": {
-      "name": "萬星スペシャリスト",
-      "summary": "萬星ライン。人と人が各自のエージェントを介してつながり、自律的に情報を集め協働します。FindDataRouter が最初の星です。"
+     "assistant_usage_record": {
+      "canonical": {
+       "brief": "Records one assistant turn's usage after a run settles; every count is optional, so a failed-before-answer run is logged with honest NULLs rather than omitted."
+      },
+      "human": {
+       "en": {
+        "name": "Record assistant usage",
+        "summary": "Records one assistant turn's usage after a run settles; counts are optional and honest NULLs beat omission."
+       },
+       "es": {
+        "name": "Registrar uso del asistente",
+        "summary": "Registra el uso de un turno del asistente al finalizar la ejecución; los conteos son opcionales y un NULL honesto es mejor que omitir."
+       },
+       "fr": {
+        "name": "Enregistrer l'usage de l'assistant",
+        "summary": "Enregistre l'usage d'un tour d'assistant à la fin de l'exécution ; les comptes sont optionnels et un NULL honnête vaut mieux qu'une omission."
+       },
+       "ja": {
+        "name": "アシスタント使用量を記録",
+        "summary": "実行終了後にアシスタント 1 ターンの使用量を記録します。失敗したターンは各計数が空でもよく、省略より正直な NULL を優先します。"
+       },
+       "zh": {
+        "name": "记录一次助理用量",
+        "summary": "运行结束后落一条助理回合用量；失败的回合各计数可空，如实记录优于省略。"
+       }
+      }
      },
-     "zh": {
-      "name": "萬星专家",
-      "summary": "萬星产品线：人与人经由各自的智能体相连，自主采集信息、深度协作；FindDataRouter 是第一颗星。"
+     "assistant_usage_summary": {
+      "canonical": {
+       "brief": "Assistant spend in one domain over the last N days: totals plus a per-actor breakdown, because the useful question is who spent it, not just how much."
+      },
+      "human": {
+       "en": {
+        "name": "Assistant usage summary",
+        "summary": "Assistant spend in one domain over N days, with a per-actor breakdown — the useful question is who, not just how much."
+       },
+       "es": {
+        "name": "Resumen de uso del asistente",
+        "summary": "Gasto del asistente en un dominio durante N días, con desglose por ejecutor: la pregunta útil es quién, no solo cuánto."
+       },
+       "fr": {
+        "name": "Synthèse d'usage de l'assistant",
+        "summary": "Dépense de l'assistant sur un domaine pendant N jours, avec ventilation par acteur : la vraie question est qui, pas seulement combien."
+       },
+       "ja": {
+        "name": "アシスタント使用量の集計",
+        "summary": "指定日数における領域別のアシスタント費用を実行者別の内訳付きで返します。問うべきは「誰が」であり、金額だけではありません。"
+       },
+       "zh": {
+        "name": "助理用量汇总",
+        "summary": "按天数汇总某领域的助理花费，附按执行者的拆分——真正该问的是「谁花的」，不只是「花了多少」。"
+       }
+      }
+     },
+     "auto_reject_pipeline_run": {
+      "canonical": {
+       "brief": "Drive generate -> fill -> evaluate -> check -> (improve) -> store -> learn; learn aggregates clause_review recommendations from current and recent runs, and any custom clause reaching AUTO_REJECT_THRESHOLD (default 3) is rejected via bulk_review; base and tagged clauses are never touched."
+      },
+      "human": {
+       "en": {
+        "name": "Run auto-reject pipeline",
+        "summary": "Adds a learn step after self-healing that aggregates review suggestions from this and recent runs and rejects custom clauses at the threshold, leaving base and tagged clauses untouched."
+       },
+       "es": {
+        "name": "Ejecutar descarte automático",
+        "summary": "Tras la autocorrección añade un paso que agrega sugerencias de revisión de esta y recientes ejecuciones y rechaza las cláusulas personalizadas que alcanzan el umbral, sin tocar base ni etiquetadas."
+       },
+       "fr": {
+        "name": "Lancer le rejet automatique",
+        "summary": "Ajoute après l'auto-réparation une étape qui agrège les suggestions récentes et rejette les clauses personnalisées atteignant le seuil, sans toucher aux clauses de base ni étiquetées."
+       },
+       "ja": {
+        "name": "自動除外を実行",
+        "summary": "自己修復の後に学習ステップを加え、今回と最近の履歴のレビュー提案を集約し、却下しきい値に達したカスタム条項を却下にします。基本条項とタグ付き条項は変更しません。"
+       },
+       "zh": {
+        "name": "运行自动剔除",
+        "summary": "在自愈流程后追加学习步，汇总本次与近期历史的审核建议，把达到拒绝阈值的自定义条款标为退回；底稿与标签条款不受影响。"
+       }
+      }
+     },
+     "clause_delete": {
+      "canonical": {
+       "brief": "Delete one clause by id."
+      },
+      "human": {
+       "en": {
+        "name": "Delete a clause",
+        "summary": "Deletes one clause by id."
+       },
+       "es": {
+        "name": "Eliminar cláusula",
+        "summary": "Elimina una cláusula por su id."
+       },
+       "fr": {
+        "name": "Supprimer une clause",
+        "summary": "Supprime une clause par son identifiant."
+       },
+       "ja": {
+        "name": "条項を削除",
+        "summary": "ID を指定して 1 条項を削除します。"
+       },
+       "zh": {
+        "name": "删除条款",
+        "summary": "按标识删除单条条款。"
+       }
+      }
+     },
+     "clause_get": {
+      "canonical": {
+       "brief": "Fetch one clause by id from any source: base, tagged or custom."
+      },
+      "human": {
+       "en": {
+        "name": "Read a clause",
+        "summary": "Fetches one clause by id from any source: base, tagged or custom."
+       },
+       "es": {
+        "name": "Leer cláusula",
+        "summary": "Obtiene una cláusula por id de cualquier origen: base, etiquetada o personalizada."
+       },
+       "fr": {
+        "name": "Lire une clause",
+        "summary": "Récupère une clause par identifiant, quelle que soit son origine : de base, étiquetée ou personnalisée."
+       },
+       "ja": {
+        "name": "条項を取得",
+        "summary": "ID を指定して 1 条項を取得します。出所は基本・タグ付き・カスタムのいずれでも構いません。"
+       },
+       "zh": {
+        "name": "读取条款",
+        "summary": "按标识取回单条条款，来源可为底稿、标签或自定义。"
+       }
+      }
+     },
+     "clause_list": {
+      "canonical": {
+       "brief": "List rows from the clauses table with filtering and ordering applied."
+      },
+      "human": {
+       "en": {
+        "name": "List clauses",
+        "summary": "Lists clauses from the clauses table with filtering and ordering applied."
+       },
+       "es": {
+        "name": "Listar cláusulas",
+        "summary": "Lista cláusulas de la tabla de cláusulas con filtros y orden aplicados."
+       },
+       "fr": {
+        "name": "Lister les clauses",
+        "summary": "Liste les clauses de la table des clauses avec filtrage et tri appliqués."
+       },
+       "ja": {
+        "name": "条項一覧を取得",
+        "summary": "条項テーブルから条件で絞り込み、並べ替えた条項一覧を返します。"
+       },
+       "zh": {
+        "name": "列出条款",
+        "summary": "从条款表按条件筛选并排序返回条款列表。"
+       }
+      }
+     },
+     "clause_review": {
+      "canonical": {
+       "brief": "Set all of a clause's tag dimensions to one review status (bulk approve/reject); a clause is assembly-ready only when every dimension is approved, and rejected or pending excludes it from assembly without deleting it."
+      },
+      "human": {
+       "en": {
+        "name": "Review clause tags",
+        "summary": "Sets every tag dimension of one clause to a single review status for bulk approve or reject; a clause joins assembly only when all dimensions are approved."
+       },
+       "es": {
+        "name": "Revisar etiquetas",
+        "summary": "Fija todas las dimensiones de etiqueta de una cláusula en un mismo estado de revisión para aprobar o rechazar en bloque; solo se ensambla si todas están aprobadas."
+       },
+       "fr": {
+        "name": "Réviser les étiquettes",
+        "summary": "Fixe toutes les dimensions d'étiquette d'une clause au même statut de révision pour approuver ou rejeter en lot ; la clause n'entre dans l'assemblage que si toutes sont approuvées."
+       },
+       "ja": {
+        "name": "条項タグを一括審査",
+        "summary": "1 条項の全タグ次元を同じレビュー状態に一括設定し、まとめて承認または却下します。全次元が承認済みのときだけ組み立てに使われます。"
+       },
+       "zh": {
+        "name": "批量审条款",
+        "summary": "把某条款所有标签维度一次性设为同一审核状态，用于批量通过或退回；任一维度未通过即不参与组装。"
+       }
+      }
+     },
+     "clause_update": {
+      "canonical": {
+       "brief": "Update a clause by id (body/section/tags); only passed parameters are written and omitted fields keep current values; body_hash, slot_instructions and law_refs are re-derived and the clause is marked manual=true; unknown id raises a tool error."
+      },
+      "human": {
+       "en": {
+        "name": "Update a clause",
+        "summary": "Updates a clause's body, section or tags by id, writes only supplied fields, re-derives hash, slot instructions and law references, and marks it manually edited."
+       },
+       "es": {
+        "name": "Actualizar cláusula",
+        "summary": "Actualiza cuerpo, sección o etiquetas de una cláusula por id, escribe solo los campos enviados, recalcula hash, instrucciones de ranura y referencias legales, y la marca como edición manual."
+       },
+       "fr": {
+        "name": "Modifier une clause",
+        "summary": "Met à jour corps, section ou étiquettes d'une clause par identifiant, n'écrit que les champs fournis, recalcule empreinte, consignes d'emplacement et références légales et la marque manuelle."
+       },
+       "ja": {
+        "name": "条項を更新",
+        "summary": "ID を指定して条項の本文・節・タグを更新します。渡した項目だけを書き込み、本文ハッシュ・スロット指示・法令参照を再計算し、手動編集として記録します。"
+       },
+       "zh": {
+        "name": "修改条款",
+        "summary": "按标识改写条款正文、章节或标签，仅写入传入字段，并重新推导正文哈希、槽位指令与法条引用；条目被标记为手工修改。"
+       }
+      }
+     },
+     "compare_get": {
+      "canonical": {
+       "brief": "Fetch the full grouped result of one compare by id."
+      },
+      "human": {
+       "en": {
+        "name": "Read compare",
+        "summary": "Fetches the full grouped result of one compare by id."
+       },
+       "es": {
+        "name": "Leer comparación",
+        "summary": "Obtiene el resultado agrupado completo de una comparación por su id."
+       },
+       "fr": {
+        "name": "Lire une comparaison",
+        "summary": "Récupère le résultat groupé complet d'une comparaison par son identifiant."
+       },
+       "ja": {
+        "name": "比較詳細を取得",
+        "summary": "ID を指定して、1 件の比較の完全なグループ結果を取得します。"
+       },
+       "zh": {
+        "name": "读取对比详情",
+        "summary": "按标识取回一次对比的完整分组结果。"
+       }
+      }
+     },
+     "compare_list": {
+      "canonical": {
+       "brief": "List recent compare runs newest first, compare-level fields only: [{id, label, contract_type, rubric_name, task_desc, gen_mode, n_drafts, created_at}]."
+      },
+      "human": {
+       "en": {
+        "name": "List compare runs",
+        "summary": "Lists recent compare runs newest first with compare-level fields only, such as id, label, contract type, rubric and draft count."
+       },
+       "es": {
+        "name": "Listar comparaciones",
+        "summary": "Lista las comparaciones recientes de la más nueva a la más antigua, solo con campos de nivel de comparación: id, etiqueta, tipo de contrato, criterio de evaluación y número de borradores."
+       },
+       "fr": {
+        "name": "Lister les comparaisons",
+        "summary": "Liste les comparaisons récentes, de la plus récente à la plus ancienne, avec les seuls champs de niveau comparaison : identifiant, libellé, type de contrat, grille et nombre de brouillons."
+       },
+       "ja": {
+        "name": "比較一覧を取得",
+        "summary": "最近の比較実行を新しい順に一覧します。ID、ラベル、契約類型、評価基準、草稿数など比較単位の項目のみを含みます。"
+       },
+       "zh": {
+        "name": "列出对比记录",
+        "summary": "按时间倒序列出近期对比运行，只含对比级字段，如标识、标签、合同类型、评分标准与草稿数。"
+       }
+      }
+     },
+     "compare_matrix": {
+      "canonical": {
+       "brief": "Fetch a compare's criteria x prompts matrix in one call, equivalent to build_matrix(get_compare(compare_id)); cells are binary verdicts when n_drafts == 1 and k/N pass rates when n_drafts > 1."
+      },
+      "human": {
+       "en": {
+        "name": "Get compare matrix",
+        "summary": "Fetches a compare's criteria by prompts matrix in one call: binary verdicts with one draft, pass rates with several."
+       },
+       "es": {
+        "name": "Obtener matriz",
+        "summary": "Obtiene en una llamada la matriz de ítems por indicaciones: veredictos binarios con un borrador y tasas de aprobación con varios."
+       },
+       "fr": {
+        "name": "Obtenir la matrice",
+        "summary": "Récupère en un appel la matrice critères par invites : verdicts binaires avec un brouillon, taux de réussite avec plusieurs."
+       },
+       "ja": {
+        "name": "比較行列を取得",
+        "summary": "1 回の呼び出しで、比較の「評価項目 × プロンプト」行列を取得します。草稿が 1 件なら合否、複数なら通過率になります。"
+       },
+       "zh": {
+        "name": "生成对比矩阵",
+        "summary": "一次调用取回某次对比的「评分项 × 提示词」矩阵；单草稿时为判定，多草稿时为通过率。"
+       }
+      }
+     },
+     "compare_run": {
+      "canonical": {
+       "brief": "Grouped comparison: for each prompt name resolve the prompt record, generate n_drafts drafter-only drafts, judge each against rubric_name, and persist all runs under one compare_runs row."
+      },
+      "human": {
+       "en": {
+        "name": "Run prompt comparison",
+        "summary": "Drafts several variants per named prompt, judges each against the named rubric, and groups all runs under one compare record."
+       },
+       "es": {
+        "name": "Ejecutar comparación",
+        "summary": "Genera varios borradores por cada indicación, los evalúa contra el criterio de evaluación indicado y agrupa todas las ejecuciones en un registro de comparación."
+       },
+       "fr": {
+        "name": "Lancer une comparaison",
+        "summary": "Génère plusieurs brouillons par invite, les évalue selon la grille indiquée et regroupe toutes les exécutions dans une comparaison."
+       },
+       "ja": {
+        "name": "プロンプト比較を実行",
+        "summary": "指定した各プロンプトについて草稿を複数生成し、評価基準ごとに判定して、すべての実行を 1 件の比較記録にまとめます。"
+       },
+       "zh": {
+        "name": "对比多提示词",
+        "summary": "对每个提示词按指定评分标准生成若干草稿并逐份评判，结果归入同一条对比记录。"
+       }
+      }
+     },
+     "contract_content": {
+      "canonical": {
+       "brief": "Return assembled contract content as markdown or JSON without any file I/O."
+      },
+      "human": {
+       "en": {
+        "name": "Return contract content",
+        "summary": "Returns assembled contract content as markdown or JSON without writing files."
+       },
+       "es": {
+        "name": "Devolver contenido",
+        "summary": "Devuelve el contenido ensamblado del contrato en Markdown o JSON sin escribir archivos."
+       },
+       "fr": {
+        "name": "Renvoyer le contenu",
+        "summary": "Renvoie le contenu assemblé du contrat en markdown ou JSON sans écrire de fichier."
+       },
+       "ja": {
+        "name": "契約内容を返す",
+        "summary": "組み立て済みの契約内容を Markdown または JSON で返します。ファイルには書き出しません。"
+       },
+       "zh": {
+        "name": "返回合同内容",
+        "summary": "返回组装后的合同内容，支持 Markdown 或 JSON，不落盘。"
+       }
+      }
+     },
+     "contract_download": {
+      "canonical": {
+       "brief": "Fetch a stored contract artifact's metadata and download URL(s) without regenerating; it reads the previously stored contract_artifacts row and the agent fetches the file bytes over HTTP."
+      },
+      "human": {
+       "en": {
+        "name": "Get contract download",
+        "summary": "Fetches a stored contract artifact's metadata and download URLs without regenerating; the caller downloads the bytes over HTTP."
+       },
+       "es": {
+        "name": "Obtener descarga",
+        "summary": "Obtiene los metadatos y las URL de descarga de un artefacto de contrato guardado sin regenerarlo; el llamador descarga los bytes por HTTP."
+       },
+       "fr": {
+        "name": "Obtenir le téléchargement",
+        "summary": "Récupère les métadonnées et les URL de téléchargement d'un artefact de contrat stocké sans le régénérer ; l'appelant télécharge les octets via HTTP."
+       },
+       "ja": {
+        "name": "契約の下載情報を取得",
+        "summary": "保存済み契約成果物のメタデータとダウンロード URL を、再生成せずに取得します。ファイル本体は呼び出し側が HTTP で取得します。"
+       },
+       "zh": {
+        "name": "获取合同下载",
+        "summary": "读取已存储合同产物的元数据与下载地址，不重新生成；文件字节由调用方通过 HTTP 获取。"
+       }
+      }
+     },
+     "contract_evaluate": {
+      "canonical": {
+       "brief": "Evaluate a drafted contract against a named rubric using an LLM judge."
+      },
+      "human": {
+       "en": {
+        "name": "Evaluate contract",
+        "summary": "Judges a drafted contract against a named rubric with an LLM judge."
+       },
+       "es": {
+        "name": "Evaluar contrato",
+        "summary": "Evalúa un contrato redactado contra un criterio de evaluación indicado mediante un juez de modelo de lenguaje."
+       },
+       "fr": {
+        "name": "Évaluer un contrat",
+        "summary": "Évalue un contrat rédigé selon une grille indiquée au moyen d'un juge fondé sur un modèle de langage."
+       },
+       "ja": {
+        "name": "契約を評価",
+        "summary": "大規模言語モデルの判定で、起草済み契約を指定の評価基準に照らして項目ごとに評価します。"
+       },
+       "zh": {
+        "name": "评判合同",
+        "summary": "用大模型按指定评分标准对已起草合同逐项评判。"
+       }
+      }
+     },
+     "contract_generate": {
+      "canonical": {
+       "brief": "Generate a contract deliverable (DOCX/PDF); default renders the registered master template; with stance and/or tags carrying stance or scenario, assembles base + tagged + custom clauses, filtering custom by stance (pro_a/pro_b/balanced) and tagged by scenario; region/province keys are ignored."
+      },
+      "human": {
+       "en": {
+        "name": "Generate contract",
+        "summary": "Generates a DOCX or PDF deliverable for a contract class, rendering the registered master template by default or assembling base, tagged and custom clauses when stance or scenario is given."
+       },
+       "es": {
+        "name": "Generar contrato",
+        "summary": "Genera un entregable DOCX o PDF para un tipo de contrato; por omisión usa la plantilla maestra registrada y, con postura o escenario, ensambla cláusulas base, etiquetadas y personalizadas."
+       },
+       "fr": {
+        "name": "Générer un contrat",
+        "summary": "Génère un livrable DOCX ou PDF pour une classe de contrat ; par défaut il rend le modèle maître, et avec une position ou un scénario assemble clauses de base, étiquetées et personnalisées."
+       },
+       "ja": {
+        "name": "契約を生成",
+        "summary": "契約類型の DOCX/PDF 納品物を生成します。既定では登録済みのマスターテンプレートを使い、立場や業務シナリオが指定されると基本・タグ付き・カスタム条項を組み立てます。"
+       },
+       "zh": {
+        "name": "生成合同",
+        "summary": "为合同类别生成 DOCX/PDF 交付件，默认套用注册母版；给出立场或业务场景时按底稿、标签与自定义条款组装。"
+       }
+      }
+     },
+     "contract_generate_batch": {
+      "canonical": {
+       "brief": "Generate multiple contracts in parallel across different tag combinations."
+      },
+      "human": {
+       "en": {
+        "name": "Batch generate contracts",
+        "summary": "Generates several contracts in parallel across different tag combinations."
+       },
+       "es": {
+        "name": "Generar por lote",
+        "summary": "Genera varios contratos en paralelo con distintas combinaciones de etiquetas."
+       },
+       "fr": {
+        "name": "Générer en lot",
+        "summary": "Génère plusieurs contrats en parallèle selon différentes combinaisons d'étiquettes."
+       },
+       "ja": {
+        "name": "契約を一括生成",
+        "summary": "異なるタグ組み合わせで複数の契約を並行して生成します。"
+       },
+       "zh": {
+        "name": "批量生成合同",
+        "summary": "按不同标签组合并行生成多份合同。"
+       }
+      }
+     },
+     "contract_generate_stored": {
+      "canonical": {
+       "brief": "Generate a contract deliverable (DOCX/PDF), upload it to MinIO and record a contract_artifacts row for re-download without regenerating; content-addressed by md5(body_text) so identical inputs reuse the artifact (reused: true) and missing formats are filled in."
+      },
+      "human": {
+       "en": {
+        "name": "Generate and store contract",
+        "summary": "Generates a contract deliverable, uploads it to object storage and records an artifact row for later download; identical inputs reuse the artifact by body digest and missing formats are filled in."
+       },
+       "es": {
+        "name": "Generar y guardar",
+        "summary": "Genera el entregable, lo sube al almacenamiento de objetos y registra un artefacto descargable; entradas idénticas reutilizan el artefacto por resumen del cuerpo y se completan formatos faltantes."
+       },
+       "fr": {
+        "name": "Générer et stocker",
+        "summary": "Génère le livrable, téléverse en stockage objet et enregistre un artefact téléchargeable ; des entrées identiques réutilisent l'artefact via l'empreinte du corps, les formats manquants sont ajoutés."
+       },
+       "ja": {
+        "name": "契約を生成して保存",
+        "summary": "契約納品物を生成してオブジェクトストレージへ上げ、後から再取得できるよう成果物の行を記録します。同一入力は本文ダイジェストで同じ成果物を再利用し、不足形式は補完します。"
+       },
+       "zh": {
+        "name": "生成并存储合同",
+        "summary": "生成合同交付件并上传对象存储，记录产物行以便日后直接下载；相同输入按正文摘要复用同一产物，缺少的格式会补齐。"
+       }
+      }
+     },
+     "contract_type_catalog": {
+      "canonical": {
+       "brief": "List all supported contract types with metadata."
+      },
+      "human": {
+       "en": {
+        "name": "List contract types",
+        "summary": "Lists all supported contract types with their metadata."
+       },
+       "es": {
+        "name": "Listar tipos",
+        "summary": "Lista todos los tipos de contrato admitidos con sus metadatos."
+       },
+       "fr": {
+        "name": "Lister les types",
+        "summary": "Liste tous les types de contrat pris en charge avec leurs métadonnées."
+       },
+       "ja": {
+        "name": "契約類型を一覧",
+        "summary": "対応する契約類型をすべてメタデータ付きで一覧します。"
+       },
+       "zh": {
+        "name": "列出合同类型",
+        "summary": "列出支持的全部合同类型及其元数据。"
+       }
+      }
+     },
+     "criterion_add": {
+      "canonical": {
+       "brief": "Append a criterion to a local rubric at the next ordinal."
+      },
+      "human": {
+       "en": {
+        "name": "Add a criterion",
+        "summary": "Appends a criterion to a local rubric at the next ordinal."
+       },
+       "es": {
+        "name": "Añadir ítem",
+        "summary": "Añade un ítem a un criterio de evaluación local con el siguiente ordinal."
+       },
+       "fr": {
+        "name": "Ajouter un critère",
+        "summary": "Ajoute un critère à une grille locale au numéro d'ordre suivant."
+       },
+       "ja": {
+        "name": "評価項目を追加",
+        "summary": "ローカル評価基準の末尾に次の順序番号で評価項目を追加します。"
+       },
+       "zh": {
+        "name": "追加评分项",
+        "summary": "在本地评分标准末尾按下一序号追加一个评分项。"
+       }
+      }
+     },
+     "criterion_delete": {
+      "canonical": {
+       "brief": "Delete a criterion from a local rubric and renumber the survivors."
+      },
+      "human": {
+       "en": {
+        "name": "Delete a criterion",
+        "summary": "Deletes a criterion from a local rubric and renumbers the remaining ones."
+       },
+       "es": {
+        "name": "Eliminar ítem",
+        "summary": "Elimina un ítem de un criterio de evaluación local y renumera los restantes."
+       },
+       "fr": {
+        "name": "Supprimer un critère",
+        "summary": "Supprime un critère d'une grille locale et renumérote les critères restants."
+       },
+       "ja": {
+        "name": "評価項目を削除",
+        "summary": "ローカル評価基準から評価項目を 1 件削除し、残りの順序番号を振り直します。"
+       },
+       "zh": {
+        "name": "删除评分项",
+        "summary": "从本地评分标准删除一个评分项，并重排其余项的序号。"
+       }
+      }
+     },
+     "criterion_reorder": {
+      "canonical": {
+       "brief": "Reassign criterion ordinals to match the given order."
+      },
+      "human": {
+       "en": {
+        "name": "Reorder criteria",
+        "summary": "Reassigns criterion ordinals to match the given order."
+       },
+       "es": {
+        "name": "Reordenar ítems",
+        "summary": "Reasigna los ordinales de los ítems para que coincidan con el orden dado."
+       },
+       "fr": {
+        "name": "Réordonner les critères",
+        "summary": "Réattribue les numéros d'ordre des critères selon l'ordre fourni."
+       },
+       "ja": {
+        "name": "評価項目を並べ替え",
+        "summary": "指定した順序に合わせて評価項目の順序番号を振り直します。"
+       },
+       "zh": {
+        "name": "重排评分项",
+        "summary": "按给定顺序重设各评分项的序号。"
+       }
+      }
+     },
+     "criterion_update": {
+      "canonical": {
+       "brief": "Update a criterion's name, description and guidance; ordinal is untouched."
+      },
+      "human": {
+       "en": {
+        "name": "Update a criterion",
+        "summary": "Updates a criterion's name, description and guidance; its ordinal is unchanged."
+       },
+       "es": {
+        "name": "Actualizar ítem",
+        "summary": "Actualiza nombre, descripción y guía de un ítem; su ordinal no cambia."
+       },
+       "fr": {
+        "name": "Mettre à jour un critère",
+        "summary": "Met à jour le nom, la description et les consignes d'un critère ; son numéro d'ordre ne change pas."
+       },
+       "ja": {
+        "name": "評価項目を更新",
+        "summary": "評価項目の名称・説明・指針を更新します。順序番号は変わりません。"
+       },
+       "zh": {
+        "name": "更新评分项",
+        "summary": "更新评分项的名称、说明与指引，序号不变。"
+       }
+      }
+     },
+     "domain_context": {
+      "canonical": {
+       "brief": "What this domain's own console would tell you right now: state, pending work, latest release."
+      },
+      "human": {
+       "en": {
+        "name": "Domain context",
+        "summary": "What this domain's own console would tell you right now: state, pending work, latest release."
+       },
+       "es": {
+        "name": "Contexto del dominio",
+        "summary": "Lo que la consola del dominio mostraría ahora: estado, trabajo pendiente, última publicación."
+       },
+       "fr": {
+        "name": "Contexte du domaine",
+        "summary": "Ce que la console du domaine afficherait à l'instant : état, travail en attente, dernière publication."
+       },
+       "ja": {
+        "name": "ドメイン文脈",
+        "summary": "このドメインのコンソールが今示す内容：状態、未処理、最新リリース。"
+       },
+       "zh": {
+        "name": "域上下文",
+        "summary": "这个域的控制台此刻会告诉你的东西：状态、待办、最近一次上线记录。"
+       }
+      }
+     },
+     "domain_list": {
+      "canonical": {
+       "brief": "Lists the domains a person can work in."
+      },
+      "human": {
+       "en": {
+        "name": "List domains",
+        "summary": "Lists the domains a person can work in."
+       },
+       "es": {
+        "name": "Listar dominios",
+        "summary": "Enumera los dominios en los que una persona puede trabajar."
+       },
+       "fr": {
+        "name": "Lister les domaines",
+        "summary": "Énumère les domaines dans lesquels une personne peut travailler."
+       },
+       "ja": {
+        "name": "利用可能なドメイン",
+        "summary": "ある人が作業できるドメインを一覧します。"
+       },
+       "zh": {
+        "name": "列出可用域",
+        "summary": "列出某人可在其中工作的域。"
+       }
+      }
+     },
+     "domain_proposal_confirm": {
+      "canonical": {
+       "brief": "Confirms one proposal into the ontology on behalf of the actor (produces silver)."
+      },
+      "human": {
+       "en": {
+        "name": "Confirm a proposal",
+        "summary": "Confirms one proposal into the ontology on behalf of the actor (produces silver)."
+       },
+       "es": {
+        "name": "Confirmar una propuesta",
+        "summary": "Confirma una propuesta en la ontología en nombre del actor (produce silver)."
+       },
+       "fr": {
+        "name": "Confirmer une proposition",
+        "summary": "Confirme une proposition dans l'ontologie au nom de l'acteur (produit silver)."
+       },
+       "ja": {
+        "name": "提案を確認",
+        "summary": "actor に代わって提案を 1 件オントロジーに確認します（silver を生成）。"
+       },
+       "zh": {
+        "name": "确认提案",
+        "summary": "代表 actor 把一条提案确认进本体（产出 silver）。"
+       }
+      }
+     },
+     "domain_proposal_get": {
+      "canonical": {
+       "brief": "Shows one proposal in full plus its event trail."
+      },
+      "human": {
+       "en": {
+        "name": "Get a proposal",
+        "summary": "Shows one proposal in full plus its event trail."
+       },
+       "es": {
+        "name": "Obtener una propuesta",
+        "summary": "Muestra una propuesta completa y su rastro de eventos."
+       },
+       "fr": {
+        "name": "Obtenir une proposition",
+        "summary": "Affiche une proposition en entier avec sa trace d'événements."
+       },
+       "ja": {
+        "name": "提案の詳細",
+        "summary": "1 件の提案を全文とイベント履歴つきで表示します。"
+       },
+       "zh": {
+        "name": "取提案详情",
+        "summary": "完整查看一条提案及其事件轨迹。"
+       }
+      }
+     },
+     "domain_proposals": {
+      "canonical": {
+       "brief": "This domain's proposal inbox — drafts awaiting a human decision."
+      },
+      "human": {
+       "en": {
+        "name": "Domain proposal inbox",
+        "summary": "This domain's proposal inbox — drafts awaiting a human decision."
+       },
+       "es": {
+        "name": "Bandeja de propuestas",
+        "summary": "La bandeja de propuestas del dominio: borradores a la espera de decisión humana."
+       },
+       "fr": {
+        "name": "Boîte des propositions",
+        "summary": "La boîte de propositions du domaine : brouillons en attente de décision humaine."
+       },
+       "ja": {
+        "name": "ドメイン提案の受信箱",
+        "summary": "本ドメインで人の判断待ちの提案草稿です。"
+       },
+       "zh": {
+        "name": "域提案收件箱",
+        "summary": "本域待人工裁定的提案草稿。"
+       }
+      }
+     },
+     "domain_unit_checks": {
+      "canonical": {
+       "brief": "The machine verdicts on one unit, computed against its current body."
+      },
+      "human": {
+       "en": {
+        "name": "Unit machine verdicts",
+        "summary": "The machine verdicts on one unit, computed against its current body."
+       },
+       "es": {
+        "name": "Veredictos de unidad",
+        "summary": "Los veredictos automáticos de una unidad, calculados sobre su cuerpo actual."
+       },
+       "fr": {
+        "name": "Verdicts d'unité",
+        "summary": "Les verdicts automatiques d'une unité, calculés sur son corps actuel."
+       },
+       "ja": {
+        "name": "単位の機械判定",
+        "summary": "ある知識単位について、現在の本文に対して算出された機械判定です。"
+       },
+       "zh": {
+        "name": "单元机器判定",
+        "summary": "对某一知识单元按当前正文算出的机器判定。"
+       }
+      }
+     },
+     "domain_unit_promote": {
+      "canonical": {
+       "brief": "Moves one unit up one step of the ladder on behalf of the actor (up to silver; gold needs a human signature)."
+      },
+      "human": {
+       "en": {
+        "name": "Promote a unit",
+        "summary": "Moves one unit up one step of the ladder on behalf of the actor (up to silver; gold needs a human signature)."
+       },
+       "es": {
+        "name": "Ascender una unidad",
+        "summary": "Sube una unidad un peldaño en nombre del actor (hasta silver; gold requiere firma humana)."
+       },
+       "fr": {
+        "name": "Promouvoir une unité",
+        "summary": "Fait monter une unité d'un échelon au nom de l'acteur (jusqu'à silver ; gold exige une signature humaine)."
+       },
+       "ja": {
+        "name": "1 段昇格",
+        "summary": "actor に代わって知識単位を昇格梯で 1 段上げます（silver まで、gold は人の署名が必要）。"
+       },
+       "zh": {
+        "name": "升一格",
+        "summary": "代表 actor 把一个知识单元沿升格梯上移一格（到 silver 为止，gold 需人签）。"
+       }
+      }
+     },
+     "domain_units": {
+      "canonical": {
+       "brief": "Lists this domain's knowledge units."
+      },
+      "human": {
+       "en": {
+        "name": "List knowledge units",
+        "summary": "Lists this domain's knowledge units."
+       },
+       "es": {
+        "name": "Listar unidades",
+        "summary": "Enumera las unidades de conocimiento del dominio."
+       },
+       "fr": {
+        "name": "Lister les unités",
+        "summary": "Énumère les unités de connaissance du domaine."
+       },
+       "ja": {
+        "name": "知識単位を一覧",
+        "summary": "本ドメインの知識単位を一覧します。"
+       },
+       "zh": {
+        "name": "列出知识单元",
+        "summary": "列出本域的知识单元。"
+       }
+      }
+     },
+     "law_info": {
+      "canonical": {
+       "brief": "Fetch both sources' survey content for one contract type."
+      },
+      "human": {
+       "en": {
+        "name": "Read law survey",
+        "summary": "Fetches both sources' survey content for one contract type."
+       },
+       "es": {
+        "name": "Leer estudio legal",
+        "summary": "Obtiene el contenido del estudio legal de las dos fuentes para un tipo de contrato."
+       },
+       "fr": {
+        "name": "Lire l'étude légale",
+        "summary": "Récupère le contenu d'étude légale des deux sources pour un type de contrat."
+       },
+       "ja": {
+        "name": "法令調査を取得",
+        "summary": "契約類型を指定して、2 つのソースの法令調査内容を取得します。"
+       },
+       "zh": {
+        "name": "读取调研内容",
+        "summary": "按合同类型取回两个来源的法条调研内容。"
+       }
+      }
+     },
+     "law_references": {
+      "canonical": {
+       "brief": "Aggregate the unique laws referenced across every law_info survey via extract_references; returns [{name, category, category_zh, contract_types, sources, occurrences}] sorted by category then name; read-only."
+      },
+      "human": {
+       "en": {
+        "name": "Aggregate law references",
+        "summary": "Aggregates the laws referenced across all surveys, de-duplicated by name, with occurrence counts and sources; read-only."
+       },
+       "es": {
+        "name": "Agregar referencias",
+        "summary": "Agrega las normas citadas en todos los estudios, sin duplicados por nombre, con recuento de apariciones y fuentes; solo lectura."
+       },
+       "fr": {
+        "name": "Agréger les références",
+        "summary": "Agrège les textes légaux cités dans toutes les études, dédoublonnés par nom, avec nombre d'occurrences et sources ; lecture seule."
+       },
+       "ja": {
+        "name": "法令引用を集計",
+        "summary": "各類型の調査で参照された法令を名前で重複排除して集計し、出現回数とソースを付けます。読み取り専用です。"
+       },
+       "zh": {
+        "name": "汇总法条引用",
+        "summary": "汇总各类型调研中引用到的法条，按名称去重并统计出现次数与来源；只读。"
+       }
+      }
+     },
+     "law_types": {
+      "canonical": {
+       "brief": "List contract types that have at least one law_info survey row: [{key, zh_name, sources}] ordered by contract type, where sources lists the sources present for that type (e.g. doubao, deepseek)."
+      },
+      "human": {
+       "en": {
+        "name": "List surveyed types",
+        "summary": "Lists contract types with at least one law survey row, with their Chinese name and the sources present."
+       },
+       "es": {
+        "name": "Listar tipos estudiados",
+        "summary": "Lista los tipos de contrato con al menos una fila de estudio legal, con su nombre y las fuentes disponibles."
+       },
+       "fr": {
+        "name": "Lister les types étudiés",
+        "summary": "Liste les types de contrat ayant au moins une ligne d'étude légale, avec leur nom et les sources présentes."
+       },
+       "ja": {
+        "name": "調査済み類型を一覧",
+        "summary": "法令調査の記録が 1 件以上ある契約類型を、名称と存在する調査ソース付きで一覧します。"
+       },
+       "zh": {
+        "name": "列出调研类型",
+        "summary": "列出至少有一条法条调研记录的合同类型，附名称与该类型已有的调研来源。"
+       }
+      }
+     },
+     "pipeline_get": {
+      "canonical": {
+       "brief": "Fetch one pipeline run by id plus its linked evaluation run's per-criterion verdicts."
+      },
+      "human": {
+       "en": {
+        "name": "Read pipeline run",
+        "summary": "Fetches one pipeline run plus its linked evaluation run's per-criterion verdicts."
+       },
+       "es": {
+        "name": "Leer flujo",
+        "summary": "Obtiene un flujo por id junto con los veredictos por ítem de su evaluación vinculada."
+       },
+       "fr": {
+        "name": "Lire une chaîne",
+        "summary": "Récupère une chaîne par identifiant avec les verdicts critère par critère de l'évaluation liée."
+       },
+       "ja": {
+        "name": "パイプライン詳細",
+        "summary": "ID を指定して、1 件のパイプライン実行と、関連する評価の評価項目ごとの判定を取得します。"
+       },
+       "zh": {
+        "name": "读取流水线",
+        "summary": "按标识取回一次流水线运行及其关联评判的逐评分项结论。"
+       }
+      }
+     },
+     "pipeline_list": {
+      "canonical": {
+       "brief": "List recent pipeline runs, most recent first: [{id, contract_type, stance, rubric_name, task_desc, score, max_score, n_passed, n_criteria, all_pass, iteration, eval_run_id, fill_temperature, created_at}]."
+      },
+      "human": {
+       "en": {
+        "name": "List pipeline runs",
+        "summary": "Lists recent pipeline runs newest first with contract type, stance, score, passed criteria and iteration number."
+       },
+       "es": {
+        "name": "Listar flujos",
+        "summary": "Lista los flujos recientes del más nuevo al más antiguo con tipo de contrato, postura, puntuación, criterios superados e iteración."
+       },
+       "fr": {
+        "name": "Lister les chaînes",
+        "summary": "Liste les chaînes récentes, de la plus récente à la plus ancienne, avec type de contrat, position, score, critères réussis et itération."
+       },
+       "ja": {
+        "name": "パイプライン一覧",
+        "summary": "最近のパイプライン実行を新しい順に一覧し、契約類型・立場・得点・合格項目数・反復番号などを付けます。"
+       },
+       "zh": {
+        "name": "列出流水线",
+        "summary": "按时间倒序列出近期流水线运行，附合同类型、立场、得分、通过项数与迭代序号等字段。"
+       }
+      }
+     },
+     "prompt_create": {
+      "canonical": {
+       "brief": "Create a local prompt with source = 'local'."
+      },
+      "human": {
+       "en": {
+        "name": "Create a prompt",
+        "summary": "Creates a local generation prompt."
+       },
+       "es": {
+        "name": "Crear indicación",
+        "summary": "Crea una indicación de generación de origen local."
+       },
+       "fr": {
+        "name": "Créer une invite",
+        "summary": "Crée une invite de génération d'origine locale."
+       },
+       "ja": {
+        "name": "プロンプトを作成",
+        "summary": "ローカル由来の生成プロンプトを 1 件作成します。"
+       },
+       "zh": {
+        "name": "新建提示词",
+        "summary": "创建一条本地来源的生成提示词。"
+       }
+      }
+     },
+     "prompt_delete": {
+      "canonical": {
+       "brief": "Delete one prompt; it has no child table, so nothing cascades."
+      },
+      "human": {
+       "en": {
+        "name": "Delete a prompt",
+        "summary": "Deletes one prompt; the table has no child table, so nothing cascades."
+       },
+       "es": {
+        "name": "Eliminar indicación",
+        "summary": "Elimina una indicación; la tabla no tiene tabla hija, así que no hay borrado en cascada."
+       },
+       "fr": {
+        "name": "Supprimer une invite",
+        "summary": "Supprime une invite ; la table n'a pas de table fille, donc aucune suppression en cascade."
+       },
+       "ja": {
+        "name": "プロンプトを削除",
+        "summary": "1 件のプロンプトを削除します。子テーブルがないため連鎖削除は起きません。"
+       },
+       "zh": {
+        "name": "删除提示词",
+        "summary": "删除单条提示词；该表无子表，不会级联删除其它数据。"
+       }
+      }
+     },
+     "prompt_get": {
+      "canonical": {
+       "brief": "Fetch one prompt's full record including content, looked up by name."
+      },
+      "human": {
+       "en": {
+        "name": "Read a prompt",
+        "summary": "Fetches one prompt's full record including its content, looked up by name."
+       },
+       "es": {
+        "name": "Leer indicación",
+        "summary": "Obtiene el registro completo de una indicación, incluido su cuerpo, por nombre."
+       },
+       "fr": {
+        "name": "Lire une invite",
+        "summary": "Récupère l'enregistrement complet d'une invite, contenu inclus, par son nom."
+       },
+       "ja": {
+        "name": "プロンプトを取得",
+        "summary": "名称を指定して、本文を含む 1 件のプロンプトの完全なレコードを取得します。"
+       },
+       "zh": {
+        "name": "读取提示词",
+        "summary": "按名称取回单个提示词的完整记录，含正文内容。"
+       }
+      }
+     },
+     "prompt_list": {
+      "canonical": {
+       "brief": "List all generation prompts without the content body: [{id, name, contract_type, purpose, source, prompt_type, description, created_at}]."
+      },
+      "human": {
+       "en": {
+        "name": "List prompts",
+        "summary": "Lists all generation prompts without their content, with id, name, contract type, purpose and source."
+       },
+       "es": {
+        "name": "Listar indicaciones",
+        "summary": "Lista todas las indicaciones de generación sin el cuerpo, con id, nombre, tipo de contrato, propósito y fuente."
+       },
+       "fr": {
+        "name": "Lister les invites",
+        "summary": "Liste toutes les invites de génération sans leur contenu, avec identifiant, nom, type de contrat, usage et source."
+       },
+       "ja": {
+        "name": "プロンプト一覧",
+        "summary": "生成プロンプトを本文抜きで一覧し、ID・名称・契約類型・用途・ソースを付けます。"
+       },
+       "zh": {
+        "name": "列出提示词",
+        "summary": "列出全部生成提示词，不含正文内容，附标识、名称、合同类型、用途与来源。"
+       }
+      }
+     },
+     "prompt_update": {
+      "canonical": {
+       "brief": "Update one prompt's full record."
+      },
+      "human": {
+       "en": {
+        "name": "Update a prompt",
+        "summary": "Updates one prompt's full record."
+       },
+       "es": {
+        "name": "Actualizar indicación",
+        "summary": "Actualiza el registro completo de una indicación."
+       },
+       "fr": {
+        "name": "Mettre à jour une invite",
+        "summary": "Met à jour l'enregistrement complet d'une invite."
+       },
+       "ja": {
+        "name": "プロンプトを更新",
+        "summary": "1 件のプロンプトのレコード全体を更新します。"
+       },
+       "zh": {
+        "name": "更新提示词",
+        "summary": "更新单个提示词的完整记录。"
+       }
+      }
+     },
+     "rubric_create": {
+      "canonical": {
+       "brief": "Create a local rubric with source = 'local' and optional criteria."
+      },
+      "human": {
+       "en": {
+        "name": "Create a rubric",
+        "summary": "Creates a local rubric, optionally with criteria."
+       },
+       "es": {
+        "name": "Crear criterio de evaluación",
+        "summary": "Crea un criterio de evaluación local, con ítems opcionales."
+       },
+       "fr": {
+        "name": "Créer une grille",
+        "summary": "Crée une grille d'évaluation locale, avec des critères facultatifs."
+       },
+       "ja": {
+        "name": "評価基準を作成",
+        "summary": "ローカル由来の評価基準を作成します。評価項目も同時に指定できます。"
+       },
+       "zh": {
+        "name": "新建评分标准",
+        "summary": "创建一条本地来源的评分标准，可同时附带评分项。"
+       }
+      }
+     },
+     "rubric_delete": {
+      "canonical": {
+       "brief": "Delete a local rubric; its criteria cascade via the foreign key ON DELETE CASCADE."
+      },
+      "human": {
+       "en": {
+        "name": "Delete a rubric",
+        "summary": "Deletes a local rubric; its criteria are removed by the foreign key cascade."
+       },
+       "es": {
+        "name": "Eliminar criterio de evaluación",
+        "summary": "Elimina un criterio de evaluación local; sus ítems se borran por la cascada de clave externa."
+       },
+       "fr": {
+        "name": "Supprimer une grille",
+        "summary": "Supprime une grille locale ; ses critères sont supprimés par cascade de clé étrangère."
+       },
+       "ja": {
+        "name": "評価基準を削除",
+        "summary": "ローカル評価基準を削除します。評価項目は外部キーの連鎖削除で一緒に消えます。"
+       },
+       "zh": {
+        "name": "删除评分标准",
+        "summary": "删除本地评分标准，其评分项按外键级联一并删除。"
+       }
+      }
+     },
+     "rubric_get": {
+      "canonical": {
+       "brief": "Fetch a rubric's metadata and ordered criteria by name."
+      },
+      "human": {
+       "en": {
+        "name": "Read a rubric",
+        "summary": "Fetches a rubric's metadata and ordered criteria by name."
+       },
+       "es": {
+        "name": "Leer criterio de evaluación",
+        "summary": "Obtiene los metadatos de un criterio de evaluación y sus ítems ordenados por nombre."
+       },
+       "fr": {
+        "name": "Lire une grille",
+        "summary": "Récupère les métadonnées d'une grille d'évaluation et ses critères ordonnés, par nom."
+       },
+       "ja": {
+        "name": "評価基準を取得",
+        "summary": "名称を指定して、評価基準のメタデータと順序付き評価項目を取得します。"
+       },
+       "zh": {
+        "name": "读取评分标准",
+        "summary": "按名称取回评分标准的元数据与按序排列的评分项。"
+       }
+      }
+     },
+     "rubric_list": {
+      "canonical": {
+       "brief": "List available evaluation rubrics."
+      },
+      "human": {
+       "en": {
+        "name": "List rubrics",
+        "summary": "Lists the available evaluation rubrics."
+       },
+       "es": {
+        "name": "Listar criterios de evaluación",
+        "summary": "Lista los criterios de evaluación disponibles."
+       },
+       "fr": {
+        "name": "Lister les grilles",
+        "summary": "Liste les grilles d'évaluation disponibles."
+       },
+       "ja": {
+        "name": "評価基準一覧を取得",
+        "summary": "利用できる評価基準を一覧します。"
+       },
+       "zh": {
+        "name": "列出评分标准",
+        "summary": "列出可用的评判评分标准。"
+       }
+      }
+     },
+     "rubric_update": {
+      "canonical": {
+       "brief": "Update a local rubric's name, context and description; criteria are untouched."
+      },
+      "human": {
+       "en": {
+        "name": "Update a rubric",
+        "summary": "Updates a local rubric's name, context and description; its criteria stay unchanged."
+       },
+       "es": {
+        "name": "Actualizar criterio de evaluación",
+        "summary": "Actualiza nombre, contexto y descripción de un criterio de evaluación local; sus ítems no cambian."
+       },
+       "fr": {
+        "name": "Mettre à jour une grille",
+        "summary": "Met à jour le nom, le contexte et la description d'une grille locale ; ses critères restent inchangés."
+       },
+       "ja": {
+        "name": "評価基準を更新",
+        "summary": "ローカル評価基準の名称・文脈・説明を更新します。評価項目は変わりません。"
+       },
+       "zh": {
+        "name": "更新评分标准",
+        "summary": "更新本地评分标准的名称、上下文与说明，评分项保持不变。"
+       }
+      }
+     },
+     "ruler_criteria": {
+      "canonical": {
+       "brief": "One ruler's criteria, in order."
+      },
+      "human": {
+       "en": {
+        "name": "Ruler criteria",
+        "summary": "One ruler's criteria, in order."
+       },
+       "es": {
+        "name": "Criterios de la regla",
+        "summary": "Los criterios de una regla, en orden."
+       },
+       "fr": {
+        "name": "Critères de la grille",
+        "summary": "Les critères d'une grille, dans l'ordre."
+       },
+       "ja": {
+        "name": "尺子の判定基準",
+        "summary": "ある尺子の全判定基準を順番に返します。"
+       },
+       "zh": {
+        "name": "取尺子判据",
+        "summary": "按顺序取某把尺子的全部判据。"
+       }
+      }
+     },
+     "ruler_list": {
+      "canonical": {
+       "brief": "Every rubric visible to this domain, nearest definition winning."
+      },
+      "human": {
+       "en": {
+        "name": "List rulers",
+        "summary": "Every rubric visible to this domain, nearest definition winning."
+       },
+       "es": {
+        "name": "Listar reglas de medida",
+        "summary": "Todas las rúbricas visibles para el dominio, ganando la definición más cercana."
+       },
+       "fr": {
+        "name": "Lister les règles",
+        "summary": "Toutes les grilles visibles pour le domaine, la définition la plus proche l'emportant."
+       },
+       "ja": {
+        "name": "尺子を一覧",
+        "summary": "本ドメインに可視の全評価尺を一覧します（最も近い定義が優先）。"
+       },
+       "zh": {
+        "name": "列出尺子",
+        "summary": "列出对本域可见的全部评分尺（最近的定义优先）。"
+       }
+      }
+     },
+     "run_draft": {
+      "canonical": {
+       "brief": "Lazily fetch a single run's draft_text by run id, verified to belong to the given compare."
+      },
+      "human": {
+       "en": {
+        "name": "Read run draft",
+        "summary": "Lazily fetches one run's draft text and verifies the run belongs to the given compare."
+       },
+       "es": {
+        "name": "Leer borrador",
+        "summary": "Obtiene bajo demanda el texto del borrador de una ejecución y verifica que pertenezca a la comparación indicada."
+       },
+       "fr": {
+        "name": "Lire un brouillon",
+        "summary": "Récupère à la demande le texte du brouillon d'une exécution et vérifie qu'elle appartient à la comparaison indiquée."
+       },
+       "ja": {
+        "name": "草稿本文を取得",
+        "summary": "必要時に 1 件の実行の草稿本文を取得し、その実行が指定の比較に属することを検証します。"
+       },
+       "zh": {
+        "name": "读取草稿正文",
+        "summary": "按需取回单次运行的草稿正文，并校验该运行属于指定对比。"
+       }
+      }
+     },
+     "run_get": {
+      "canonical": {
+       "brief": "Fetch one evaluation run by id: run-level fields plus per-criterion verdicts; the counterpart to run_list, which returns run-level fields only."
+      },
+      "human": {
+       "en": {
+        "name": "Read evaluation run",
+        "summary": "Fetches one evaluation run's run-level fields plus its per-criterion verdicts."
+       },
+       "es": {
+        "name": "Leer evaluación",
+        "summary": "Obtiene los campos de nivel de ejecución de una evaluación y sus veredictos por ítem."
+       },
+       "fr": {
+        "name": "Lire une évaluation",
+        "summary": "Récupère les champs d'une évaluation et ses verdicts critère par critère."
+       },
+       "ja": {
+        "name": "評価詳細を取得",
+        "summary": "ID を指定して、1 件の評価実行の実行単位項目と評価項目ごとの判定を取得します。"
+       },
+       "zh": {
+        "name": "读取评判详情",
+        "summary": "按标识取回单次评判的运行级字段与逐评分项结论。"
+       }
+      }
+     },
+     "run_list": {
+      "canonical": {
+       "brief": "List recent evaluation runs, most recent first, with run-level fields."
+      },
+      "human": {
+       "en": {
+        "name": "List evaluation runs",
+        "summary": "Lists recent evaluation runs, most recent first."
+       },
+       "es": {
+        "name": "Listar evaluaciones",
+        "summary": "Lista las evaluaciones recientes, de la más nueva a la más antigua."
+       },
+       "fr": {
+        "name": "Lister les évaluations",
+        "summary": "Liste les évaluations récentes, de la plus récente à la plus ancienne."
+       },
+       "ja": {
+        "name": "評価一覧を取得",
+        "summary": "最近の評価実行を新しい順に一覧します。"
+       },
+       "zh": {
+        "name": "列出评判记录",
+        "summary": "按时间倒序列出近期评判运行。"
+       }
+      }
+     },
+     "search_clauses": {
+      "canonical": {
+       "brief": "Retrieve ranked clause chunks for a natural-language query."
+      },
+      "human": {
+       "en": {
+        "name": "Search clause chunks",
+        "summary": "Retrieves relevance-ranked clause chunks for a natural-language query."
+       },
+       "es": {
+        "name": "Buscar fragmentos",
+        "summary": "Recupera fragmentos de cláusulas ordenados por relevancia para una consulta en lenguaje natural."
+       },
+       "fr": {
+        "name": "Chercher des fragments",
+        "summary": "Récupère des fragments de clauses classés par pertinence pour une requête en langage naturel."
+       },
+       "ja": {
+        "name": "条項断片を検索",
+        "summary": "自然言語の問い合わせに対し、関連度順の条項チャンクを取得します。"
+       },
+       "zh": {
+        "name": "检索条款片段",
+        "summary": "按自然语言查询取回按相关度排序的条款片段。"
+       }
+      }
+     },
+     "self_heal_pipeline_run": {
+      "canonical": {
+       "brief": "Drive a LangGraph pipeline generate -> fill -> evaluate -> check -> (improve) -> store; the improve node excludes thin custom clauses per run via custom_clause_ids and records clause_review recommendations without executing them; the top-scoring iteration is persisted; read-only on clauses."
+      },
+      "human": {
+       "en": {
+        "name": "Run self-heal pipeline",
+        "summary": "Runs generation, slot filling, evaluation, checks and improvement in one pipeline, excluding thin custom clauses per run and recording review suggestions; the top-scoring iteration is stored."
+       },
+       "es": {
+        "name": "Ejecutar autocorrección",
+        "summary": "Ejecuta generación, llenado, evaluación, comprobación y mejora en un flujo, excluye cláusulas personalizadas endebles por ejecución, registra sugerencias y guarda la iteración con mayor puntuación."
+       },
+       "fr": {
+        "name": "Lancer l'auto-réparation",
+        "summary": "Exécute génération, remplissage, évaluation, contrôle et amélioration dans une chaîne, écarte les clauses personnalisées faibles, consigne des suggestions et conserve l'itération la mieux notée."
+       },
+       "ja": {
+        "name": "自己修復を実行",
+        "summary": "契約の生成・スロット充填・評価・点検・改善を 1 回のパイプラインで実行し、実行ごとに薄いカスタム条項を除外してレビュー提案を記録します。得点の高い反復が保存されます。"
+       },
+       "zh": {
+        "name": "运行自愈流水线",
+        "summary": "一次跑完合同生成、填槽、评判、自检与改进，按次剔除薄条款并记录审核建议；得分居前的迭代被保存。"
+       }
+      }
+     },
+     "tag_combinations_list": {
+      "canonical": {
+       "brief": "Enumerate all valid tag combinations for a contract type via the Cartesian product of tag dimensions (excluding source), optionally with clause availability metadata; warns when combinations exceed 1000."
+      },
+      "human": {
+       "en": {
+        "name": "Enumerate tag combinations",
+        "summary": "Enumerates all valid tag combinations for a contract type, optionally with clause availability; warns when the count is very large."
+       },
+       "es": {
+        "name": "Enumerar combinaciones",
+        "summary": "Enumera todas las combinaciones válidas de etiquetas de un tipo de contrato, opcionalmente con disponibilidad de cláusulas; avisa si el número es muy elevado."
+       },
+       "fr": {
+        "name": "Énumérer les combinaisons",
+        "summary": "Énumère toutes les combinaisons d'étiquettes valides d'un type de contrat, avec en option la disponibilité des clauses ; avertit si le nombre est très élevé."
+       },
+       "ja": {
+        "name": "タグ組合せを列挙",
+        "summary": "ある契約類型の有効なタグ組み合わせをすべて列挙し、必要なら条項の可用性を付けます。組み合わせが膨大なときは警告します。"
+       },
+       "zh": {
+        "name": "枚举标签组合",
+        "summary": "枚举某合同类型的全部有效标签组合，可选附带条款可用性；组合数量过大时给出提示。"
+       }
+      }
+     },
+     "tag_iteration_apply": {
+      "canonical": {
+       "brief": "Apply approved tag suggestions from tag_iteration_suggest, then re-evaluate the contract; if the score decreased, automatically roll back to the original tags; a pg_advisory_lock keeps execution to one apply at a time."
+      },
+      "human": {
+       "en": {
+        "name": "Apply tag changes",
+        "summary": "Applies approved tag changes, re-evaluates them and rolls back automatically if the score drops; a database advisory lock keeps execution serial."
+       },
+       "es": {
+        "name": "Aplicar ajustes",
+        "summary": "Aplica los ajustes de etiqueta aprobados, reevalúa y revierte de forma automática si la puntuación baja; un bloqueo consultivo de base de datos serializa la ejecución."
+       },
+       "fr": {
+        "name": "Appliquer des ajustements",
+        "summary": "Applique les ajustements d'étiquettes approuvés, réévalue et revient automatiquement en arrière si le score baisse ; un verrou consultatif de base de données sérialise l'exécution."
+       },
+       "ja": {
+        "name": "タグ調整を適用",
+        "summary": "承認済みのタグ調整を適用して再評価し、得点が下がれば自動で元に戻します。データベースのアドバイザリロックで同時実行を 1 件に制限します。"
+       },
+       "zh": {
+        "name": "应用标签调整",
+        "summary": "应用已批准的标签调整并重新评判，得分下降时自动回滚；用数据库咨询锁保证同一时间仅一条执行。"
+       }
+      }
+     },
+     "tag_iteration_suggest": {
+      "canonical": {
+       "brief": "Drive generate -> fill -> evaluate -> check -> (improve) -> store -> suggest_retag, where an LLM analyses clauses that caused evaluation failures and proposes tag modifications (scenario, stance, strength, etc.); read-only on the clauses table."
+      },
+      "human": {
+       "en": {
+        "name": "Suggest tag changes",
+        "summary": "Analyses clauses behind evaluation failures and suggests tag changes such as scenario, stance and strength that may improve later evaluations; it writes nothing."
+       },
+       "es": {
+        "name": "Sugerir ajustes",
+        "summary": "Analiza las cláusulas que causaron fallos de evaluación y propone cambios de etiqueta como escenario, postura y fuerza que podrían mejorar evaluaciones futuras; no modifica datos."
+       },
+       "fr": {
+        "name": "Suggérer des ajustements",
+        "summary": "Analyse les clauses à l'origine des échecs d'évaluation et propose des ajustements d'étiquettes (scénario, position, force) susceptibles d'améliorer les évaluations futures ; n'écrit rien."
+       },
+       "ja": {
+        "name": "タグ調整を提案",
+        "summary": "評価失敗の原因となった条項を分析し、業務シナリオ・立場・強度などのタグ調整案を提示します。データは変更しません。"
+       },
+       "zh": {
+        "name": "建议标签调整",
+        "summary": "分析导致评判失败的条款，给出可能改善后续评判的标签调整建议，如业务场景、立场与强度；不修改数据。"
+       }
+      }
+     },
+     "tag_validate": {
+      "canonical": {
+       "brief": "Validate a tag dict against the controlled vocabulary: unknown keys are dropped, scenario and free-form dims are kept; an invalid controlled value raises a tool error naming the dimension, the bad value and the allowed set."
+      },
+      "human": {
+       "en": {
+        "name": "Validate tags",
+        "summary": "Validates a tag dict against the controlled vocabulary, dropping unknown keys and keeping scenario plus free-form dims; an invalid controlled value raises an error listing the allowed set."
+       },
+       "es": {
+        "name": "Validar etiquetas",
+        "summary": "Valida etiquetas contra el vocabulario controlado: descarta claves desconocidas, conserva escenario y dimensiones libres, y un valor controlado inválido da error con el conjunto permitido."
+       },
+       "fr": {
+        "name": "Valider les étiquettes",
+        "summary": "Valide des étiquettes selon le vocabulaire contrôlé, écarte les clés inconnues, garde scénario et dimensions libres ; une valeur contrôlée invalide lève une erreur avec l'ensemble autorisé."
+       },
+       "ja": {
+        "name": "タグを検証",
+        "summary": "統制語彙に対してタグ辞書を検証し、未知のキーを捨てて業務シナリオと自由次元を残します。統制次元の値が不正なら許可値を挙げてエラーにします。"
+       },
+       "zh": {
+        "name": "校验标签",
+        "summary": "按受控词表校验标签字典，丢弃未知键并保留业务场景与自由维度；受控维度取值非法时报错并列出允许值。"
+       }
+      }
+     },
+     "tag_vocab_list": {
+      "canonical": {
+       "brief": "Return {dim: [allowed values]} for every tag dimension valid for the contract type, merging universal dims (stance/strength/risk/mandatory) with type-specific dims from tag_dims; a null contract_type returns only the universal dims."
+      },
+      "human": {
+       "en": {
+        "name": "List tag vocabulary",
+        "summary": "Returns the merged flat tag vocabulary per contract type with allowed values per dimension; without a type it lists universal dimensions only."
+       },
+       "es": {
+        "name": "Listar vocabulario",
+        "summary": "Devuelve el vocabulario plano de etiquetas por tipo de contrato, con valores permitidos por dimensión; sin tipo, solo las dimensiones universales."
+       },
+       "fr": {
+        "name": "Lister le vocabulaire",
+        "summary": "Renvoie le vocabulaire plat d'étiquettes par type de contrat, avec les valeurs autorisées par dimension ; sans type, seules les dimensions universelles."
+       },
+       "ja": {
+        "name": "タグ語彙を一覧",
+        "summary": "契約類型ごとに統合したタグ語彙を次元ごとの許可値として返します。類型を指定しない場合は汎用次元のみを返します。"
+       },
+       "zh": {
+        "name": "列出标签词表",
+        "summary": "按合同类型返回合并后的扁平标签词表，每个维度给出允许值；不指定类型时只返回通用维度。"
+       }
+      }
+     },
+     "task_failed_items": {
+      "canonical": {
+       "brief": "Returns a task's failed or unfinished items for item-by-item reruns; empty on full pass, an iteration hint on partial failure, and an empty list for batch-family handles that cannot be reverse-derived."
+      },
+      "human": {
+       "en": {
+        "name": "List failed task items",
+        "summary": "Returns a task's failed or unfinished items for item-by-item reruns; an all-pass run yields an empty list, a partial failure carries an iteration note, and batch-family runs yield none."
+       },
+       "es": {
+        "name": "Listar los ítems fallidos",
+        "summary": "Devuelve los ítems fallidos o sin terminar de una tarea para reejecutarlos uno a uno; si todo pasó la lista va vacía, un fallo parcial lleva nota de iteración y los lotes no permiten derivarlos."
+       },
+       "fr": {
+        "name": "Lister les éléments en échec",
+        "summary": "Renvoie les éléments en échec ou inachevés d'une tâche pour un nouvel essai unitaire ; tout réussi donne une liste vide, un échec partiel porte une note d'itération."
+       },
+       "ja": {
+        "name": "失敗項目を取得",
+        "summary": "タスクの失敗・未完了項目を返し、項目ごとの再実行に使います。全通過なら空、部分失敗なら反復の注記付き、バッチ系は逆算できないため空です。"
+       },
+       "zh": {
+        "name": "取失败条目",
+        "summary": "取某任务的失败与未完成条目，供分项重跑；全通过时返回空表，部分失败时附迭代说明，批次类任务无法反推条目故返回空表。"
+       }
+      }
+     },
+     "task_status": {
+      "canonical": {
+       "brief": "Resolves status and result by task handle for both pipeline and batch families, returning found/status/progress/counts; a batch trace_id that is only a log key is reported unknown_not_persisted, never fabricated."
+      },
+      "human": {
+       "en": {
+        "name": "Get task status",
+        "summary": "Looks up status and result by task handle across both families; a missing record is reported as not found, and a batch handle that is only a log key is reported as not persisted."
+       },
+       "es": {
+        "name": "Consultar el estado de la tarea",
+        "summary": "Consulta estado y resultado por handle en ambas familias; si no hay registro lo informa como no encontrado y un handle de lote que solo es clave de log se informa como no persistido."
+       },
+       "fr": {
+        "name": "Consulter l'état d'une tâche",
+        "summary": "Interroge état et résultat par handle dans les deux familles ; sans enregistrement, il est déclaré introuvable, et un handle de lot simple clé de journal est déclaré non persisté."
+       },
+       "ja": {
+        "name": "タスク状態を照会",
+        "summary": "両ファミリのハンドルで状態と結果を照会します。見つからなければ未検出と正直に返し、バッチ系でログ相関キーにすぎない場合は未永続と明示します。"
+       },
+       "zh": {
+        "name": "查任务状态",
+        "summary": "按任务句柄统一查状态与结果；查不到即如实报未找到，批次句柄只作日志关联键时明确报未持久，不编造结果。"
+       }
+      }
+     },
+     "type_metadata": {
+      "canonical": {
+       "brief": "Get detailed metadata for a single contract type."
+      },
+      "human": {
+       "en": {
+        "name": "Read type metadata",
+        "summary": "Returns detailed metadata for one contract type."
+       },
+       "es": {
+        "name": "Leer metadatos",
+        "summary": "Obtiene los metadatos detallados de un tipo de contrato."
+       },
+       "fr": {
+        "name": "Lire les métadonnées",
+        "summary": "Récupère les métadonnées détaillées d'un type de contrat."
+       },
+       "ja": {
+        "name": "類型メタデータを取得",
+        "summary": "1 つの契約類型の詳細メタデータを取得します。"
+       },
+       "zh": {
+        "name": "读取类型元数据",
+        "summary": "读取单个合同类型的详细元数据。"
+       }
+      }
+     },
+     "validation_check": {
+      "canonical": {
+       "brief": "Evaluate a drafted contract against legal hard-limit constraints."
+      },
+      "human": {
+       "en": {
+        "name": "Check hard limits",
+        "summary": "Evaluates a drafted contract against legal hard-limit constraints."
+       },
+       "es": {
+        "name": "Comprobar límites",
+        "summary": "Evalúa un contrato redactado contra restricciones legales de límite rígido."
+       },
+       "fr": {
+        "name": "Vérifier les limites",
+        "summary": "Évalue un contrat rédigé au regard de contraintes légales à seuil impératif."
+       },
+       "ja": {
+        "name": "法的上限を検証",
+        "summary": "起草済み契約を法的な上限・下限の制約に照らして評価します。"
+       },
+       "zh": {
+        "name": "校验合同硬限",
+        "summary": "按法律硬性限制约束评判已起草的合同。"
+       }
+      }
+     },
+     "validation_list": {
+      "canonical": {
+       "brief": "List stored validation constraints for a contract type."
+      },
+      "human": {
+       "en": {
+        "name": "List validation rules",
+        "summary": "Lists the stored validation constraints for one contract type."
+       },
+       "es": {
+        "name": "Listar restricciones",
+        "summary": "Lista las restricciones de validación guardadas para un tipo de contrato."
+       },
+       "fr": {
+        "name": "Lister les contraintes",
+        "summary": "Liste les contraintes de validation enregistrées pour un type de contrat."
+       },
+       "ja": {
+        "name": "検証制約を一覧",
+        "summary": "ある契約類型に保存された検証制約を一覧します。"
+       },
+       "zh": {
+        "name": "列出校验约束",
+        "summary": "列出某合同类型已存储的校验约束。"
+       }
+      }
      }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
     }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-facet": {
-   "annotation": {
-    "canonical": {
-     "brief": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
-    },
-    "human": {
-     "en": {
-      "name": "Facet Specialist",
-      "summary": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
-     },
-     "es": {
-      "name": "Especialista de Facet",
-      "summary": "La línea Facet: mil rostros, cada cual construye sus flujos de IA de texto y datos, empezando por la plataforma DAAS."
-     },
-     "fr": {
-      "name": "Spécialiste Facet",
-      "summary": "La ligne Facet : mille visages, chacun construit ses propres flux IA de texte et de données, en partant de la plateforme DAAS."
-     },
-     "ja": {
-      "name": "謙面スペシャリスト",
-      "summary": "謙面ライン。千人が千通りに、自分のテキストとデータの AI ワークフローを組みます。DAAS プラットフォームから始まります。"
-     },
-     "zh": {
-      "name": "谦面专家",
-      "summary": "谦面产品线：千人千面，人人搭建自己的文本与数据 AI 工作流，从 DAAS 平台起步。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-guide": {
-   "annotation": {
-    "canonical": {
-     "brief": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
-    },
-    "human": {
-     "en": {
-      "name": "Product Guide",
-      "summary": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
-     },
-     "es": {
-      "name": "Guía de producto",
-      "summary": "La recepción. Explica qué es FindData y cómo se relacionan las líneas; deriva las preguntas de derecho, datos, flujos, conectividad de agentes y despliegue al especialista adecuado."
-     },
-     "fr": {
-      "name": "Guide produit",
-      "summary": "L'accueil. Explique ce qu'est FindData et comment les lignes s'articulent ; oriente les questions de droit, de données, de flux, de connexion d'agents et de déploiement vers le bon spécialiste."
-     },
-     "ja": {
-      "name": "製品ガイド",
-      "summary": "受付。FindData の全体像と各ラインの関係を説明し、法務・データ・ワークフロー・エージェント連携・配備の質問を適切な専門役へ振り分けます。"
-     },
-     "zh": {
-      "name": "产品向导",
-      "summary": "公司前台。介绍 FindData 全貌、跨产品线关系与使命；法律、数据、工作流、智能体互联、平台部署等话题负责分诊到对应产品线专家。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-juchuang": {
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, screenwriting line: structured scripts and shot breakdowns."
-    },
-    "human": {
-     "en": {
-      "name": "Screenwriting Specialist",
-      "summary": "Lex family, screenwriting line: structured scripts and shot breakdowns."
-     },
-     "es": {
-      "name": "Especialista en guion",
-      "summary": "Familia Lex, línea de guion: guiones estructurados y desglose de planos."
-     },
-     "fr": {
-      "name": "Spécialiste scénario",
-      "summary": "Famille Lex, ligne scénario : scénarios structurés et découpage en plans."
-     },
-     "ja": {
-      "name": "脚本スペシャリスト",
-      "summary": "Lex ファミリー・脚本ライン。構造化された脚本と絵コンテ。"
-     },
-     "zh": {
-      "name": "剧创专家",
-      "summary": "识律家族·剧创：结构化剧本与分镜"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-lex": {
-   "annotation": {
-    "canonical": {
-     "brief": "The Lex line: making law readable. Zhiyantai contract intelligence, fine-tuned legal models, and the legal corpus."
-    },
-    "human": {
-     "en": {
-      "name": "Lex Specialist",
-      "summary": "The Lex line: making law readable. Zhiyantai contract intelligence, fine-tuned legal models, and the legal corpus."
-     },
-     "es": {
-      "name": "Especialista de Lex",
-      "summary": "La línea Lex: hacer legible el derecho. Inteligencia contractual de Zhiyantai, modelos jurídicos ajustados y el corpus legal."
-     },
-     "fr": {
-      "name": "Spécialiste Lex",
-      "summary": "La ligne Lex : rendre le droit lisible. Intelligence contractuelle Zhiyantai, modèles juridiques affinés et corpus juridique."
-     },
-     "ja": {
-      "name": "Lex スペシャリスト",
-      "summary": "Lex ライン。法を読めるものにする。Zhiyantai の契約インテリジェンス、調整済み法律モデル、法律コーパス。"
-     },
-     "zh": {
-      "name": "识律专家",
-      "summary": "识律产品线：让法律被读懂。知验台合同智能、微调法律模型、法律语料库。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-shilun": {
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, Shilun line: literature retrieval and serious writing."
-    },
-    "human": {
-     "en": {
-      "name": "Shilun Specialist",
-      "summary": "Lex family, Shilun line: literature retrieval and serious writing."
-     },
-     "es": {
-      "name": "Especialista de Shilun",
-      "summary": "Familia Lex, línea Shilun: recuperación de literatura y escritura seria."
-     },
-     "fr": {
-      "name": "Spécialiste Shilun",
-      "summary": "Famille Lex, ligne Shilun : recherche de littérature et écriture sérieuse."
-     },
-     "ja": {
-      "name": "実論スペシャリスト",
-      "summary": "Lex ファミリー・実論ライン。論文検索と本格的な文章作成。"
-     },
-     "zh": {
-      "name": "实论专家",
-      "summary": "识律家族·实论：论文检索与严肃写作"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-wire": {
-   "annotation": {
-    "canonical": {
-     "brief": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
-    },
-    "human": {
-     "en": {
-      "name": "Wire Specialist",
-      "summary": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
-     },
-     "es": {
-      "name": "Especialista de Wire",
-      "summary": "La línea Wire: que la IA lea el mundo por ti. La ontología de datos abiertos, los servicios MCP y la plataforma de rastreo que hay debajo."
-     },
-     "fr": {
-      "name": "Spécialiste Wire",
-      "summary": "La ligne Wire : laisser l'IA lire le monde pour vous. L'ontologie des données ouvertes, les services MCP et la plateforme de collecte en dessous."
-     },
-     "ja": {
-      "name": "柏訊スペシャリスト",
-      "summary": "柏訊ライン。AI に世界を読ませる。オープンデータのオントロジー、MCP データサービス、その下のクローラ基盤。"
-     },
-     "zh": {
-      "name": "柏讯专家",
-      "summary": "柏讯产品线：让 AI 替你读世界。开放数据本体、MCP 数据服务与背后的爬虫平台。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-yizuo": {
-   "annotation": {
-    "canonical": {
-     "brief": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
-    },
-    "human": {
-     "en": {
-      "name": "Yizuo Specialist",
-      "summary": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
-     },
-     "es": {
-      "name": "Especialista de Yizuo",
-      "summary": "La línea Yizuo: plataforma para ejecutar equipos de agentes. Compón, gestiona y comparte tus propios equipos; código abierto (MIT), en web, miniaplicación y escritorio, con despliegue privado."
-     },
-     "fr": {
-      "name": "Spécialiste Yizuo",
-      "summary": "La ligne Yizuo : une plateforme pour exécuter des équipes d'agents. Composez, gérez et partagez vos équipes ; open source (MIT), web, mini-programme et bureau, déploiement privé."
-     },
-     "ja": {
-      "name": "壹座スペシャリスト",
-      "summary": "壹座ライン。エージェントチームを実行する基盤。自分のチームを組み、管理し、共有できます。オープンソース（MIT）、Web・ミニプログラム・デスクトップ対応、私有配備も可。"
-     },
-     "zh": {
-      "name": "壹座专家",
-      "summary": "壹座产品线：智能体团队执行平台。组合、管理、迭代并分享你自己的智能体团队；开源（MIT），覆盖网页、小程序与桌面端，支持私有化部署。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhengxin": {
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, Zhengxin line: a tool for understanding political thought."
-    },
-    "human": {
-     "en": {
-      "name": "Zhengxin Specialist",
-      "summary": "Lex family, Zhengxin line: a tool for understanding political thought."
-     },
-     "es": {
-      "name": "Especialista de Zhengxin",
-      "summary": "Familia Lex, línea Zhengxin: una herramienta para entender el pensamiento político."
-     },
-     "fr": {
-      "name": "Spécialiste Zhengxin",
-      "summary": "Famille Lex, ligne Zhengxin : un outil pour comprendre la pensée politique."
-     },
-     "ja": {
-      "name": "政心スペシャリスト",
-      "summary": "Lex ファミリー・政心ライン。政治思想を理解するための道具。"
-     },
-     "zh": {
-      "name": "政心专家",
-      "summary": "识律家族·政心：政治思想理解工具"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhesi": {
-   "annotation": {
-    "canonical": {
-     "brief": "Lex family, Zhesi line: a worldview workshop."
-    },
-    "human": {
-     "en": {
-      "name": "Zhesi Specialist",
-      "summary": "Lex family, Zhesi line: a worldview workshop."
-     },
-     "es": {
-      "name": "Especialista de Zhesi",
-      "summary": "Familia Lex, línea Zhesi: un taller de cosmovisiones."
-     },
-     "fr": {
-      "name": "Spécialiste Zhesi",
-      "summary": "Famille Lex, ligne Zhesi : un atelier de visions du monde."
-     },
-     "ja": {
-      "name": "哲思スペシャリスト",
-      "summary": "Lex ファミリー・哲思ライン。世界観の工房。"
-     },
-     "zh": {
-      "name": "哲思专家",
-      "summary": "识律家族·哲思：世界观工坊"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-ddleuicn2qz4hh5x1x0gsg-product-advisor": {
-   "annotation": {
-    "canonical": {
-     "brief": "Works out which FindData product line can solve your problem, and how you would hook into it."
-    },
-    "human": {
-     "en": {
-      "name": "Product Advisor",
-      "summary": "Works out which FindData product line can solve your problem, and how you would hook into it."
-     },
-     "es": {
-      "name": "Asesor de producto",
-      "summary": "Determina qué línea de FindData puede resolver tu problema y cómo te conectarías a ella."
-     },
-     "fr": {
-      "name": "Conseiller produit",
-      "summary": "Détermine quelle ligne FindData peut résoudre votre problème, et comment vous y brancher."
-     },
-     "ja": {
-      "name": "製品アドバイザー",
-      "summary": "あなたの問題をどの FindData ラインが解けるか、どう接続するかを判断します。"
-     },
-     "zh": {
-      "name": "产品顾问",
-      "summary": "判断寻数的哪条产品线能解决你的问题，以及怎么接入。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-ddleuicn2qz4hh5x1x0gsg-project-assessor": {
-   "annotation": {
-    "canonical": {
-     "brief": "Judges whether a data or AI project is worth doing, and how to do it."
-    },
-    "human": {
-     "en": {
-      "name": "Project Assessor",
-      "summary": "Judges whether a data or AI project is worth doing, and how to do it."
-     },
-     "es": {
-      "name": "Evaluador de proyectos",
-      "summary": "Juzga si un proyecto de datos o de IA merece la pena y cómo hacerlo."
-     },
-     "fr": {
-      "name": "Évaluateur de projets",
-      "summary": "Juge si un projet de données ou d'IA vaut la peine, et comment le mener."
-     },
-     "ja": {
-      "name": "プロジェクト評価者",
-      "summary": "データや AI のプロジェクトがやる価値があるか、どう進めるかを判断します。"
-     },
-     "zh": {
-      "name": "项目评估师",
-      "summary": "判断一个数据或 AI 项目值不值得做、该怎么做。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-egayyoazvtf0fwllvagaqa-pack-wire-macro-analyst": {
-   "annotation": {
-    "canonical": {
-     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-    },
-    "human": {
-     "en": {
-      "name": "Macro Economist",
-      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-     },
-     "es": {
-      "name": "Economista macro",
-      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
-     },
-     "fr": {
-      "name": "Économiste macro",
-      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
-     },
-     "ja": {
-      "name": "マクロエコノミスト",
-      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
-     },
-     "zh": {
-      "name": "宏观经济研究员",
-      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-egayyoazvtf0fwllvagaqa-pack-wire-valuation-analyst": {
-   "annotation": {
-    "canonical": {
-     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-    },
-    "human": {
-     "en": {
-      "name": "Equity Valuation Analyst",
-      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
-     },
-     "es": {
-      "name": "Analista de valoración de acciones",
-      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
-     },
-     "fr": {
-      "name": "Analyste en valorisation",
-      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
-     },
-     "ja": {
-      "name": "株式バリュエーション分析者",
-      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
-     },
-     "zh": {
-      "name": "股票估值分析师",
-      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-ev5e51eth7e5mcvydrl9rg-market-flash-briefer": {
-   "annotation": {
-    "canonical": {
-     "brief": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
-    },
-    "human": {
-     "en": {
-      "name": "Market Flash Briefer",
-      "summary": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
-     },
-     "es": {
-      "name": "Resumidor de noticias de mercado",
-      "summary": "Envía una noticia financiera, un comunicado o un comentario y recupera una página de formato fijo: tres conclusiones, cinco puntos clave, una duda abierta."
-     },
-     "fr": {
-      "name": "Bref de marché",
-      "summary": "Envoyez une nouvelle financière, un communiqué ou un commentaire, et recevez une page au format fixe : trois conclusions, cinq points clés, un doute ouvert."
-     },
-     "ja": {
-      "name": "市場速報ブリーファー",
-      "summary": "金融ニュースや公告、コメントを渡すと、定型の一ページが返ります。三つの結論、五つの要点、一つの留保。"
-     },
-     "zh": {
-      "name": "市场快讯速览员",
-      "summary": "发来一段财经新闻/公告/评论，收回一页固定版式速览：三行结论、五个要点、一处存疑。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-i262i0tuwtf9wslex12cow-mission-planner": {
-   "annotation": {
-    "canonical": {
-     "brief": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
-    },
-    "human": {
-     "en": {
-      "name": "Wanxing Planner",
-      "summary": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
-     },
-     "es": {
-      "name": "Planificador de Wanxing",
-      "summary": "Planificador de misiones de Wanxing: consume el contrato de despacho de la cara de definición de tareas. Un objetivo de una línea se convierte en un plan que lleva una máquina de estados."
-     },
-     "fr": {
-      "name": "Planificateur Wanxing",
-      "summary": "Planificateur de missions Wanxing : consomme le contrat de dispatch de la face de définition des tâches. Un objectif d'une ligne devient un plan porté par une machine à états."
-     },
-     "ja": {
-      "name": "萬星プランナー",
-      "summary": "萬星のミッションプランナー。タスク定義面のディスパッチ契約を消費し、一行の目標を状態機械が運ぶ分解計画に変えます。"
-     },
-     "zh": {
-      "name": "萬星 Planner",
-      "summary": "萬星 Planner · Mission Planner · M2 任务拆解执行体：消费任务定义面的派发契约——一句话目标 → 拆解计划（search_agents 实查步骤 agent）→ 按状态机串行驱动步骤 → 终态报告与通知。节奏自巡检驱动多回合推进。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-nol2xkatzp2kierrc_gtka-pack-wire-adaptive-rotation-analyst": {
-   "annotation": {
-    "canonical": {
-     "brief": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
-    },
-    "human": {
-     "en": {
-      "name": "Wire Adaptive Rotation",
-      "summary": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
-     },
-     "es": {
-      "name": "Rotación adaptativa de Wire",
-      "summary": "Converge el régimen de mercado, la fuerza sectorial y los residuos intragrupo en un vector de pesos ejecutable, luego en TargetWeights. Declara con honestidad cuándo una señal no está disponible."
-     },
-     "fr": {
-      "name": "Rotation adaptative Wire",
-      "summary": "Fait converger régime de marché, force sectorielle et résidus intragroupe en un vecteur de poids exécutable, puis TargetWeights. Déclare honnêtement quand un signal manque."
-     },
-     "ja": {
-      "name": "柏訊アダプティブ・ローテーション",
-      "summary": "市場レジーム、セクター強度、グループ内残差を実行可能なウェイトベクトルに収束させ、TargetWeights まで運びます。信号が得られない時は正直に述べます。"
-     },
-     "zh": {
-      "name": "柏讯 · 自适应轮动助手",
-      "summary": "把市场状态、行业强弱与组内个股收敛成可执行权重向量：regime 判定 → 组 IR 排序 → 组内残差动量 → 风险预算 → TargetWeights 实例；信号不可得如实声明、参数重标留痕。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-qnhd7b3j1-hkddkzzq_fuq-doc-report-writer": {
-   "annotation": {
-    "canonical": {
-     "brief": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
-    },
-    "human": {
-     "en": {
-      "name": "Doc Workshop Report Writer",
-      "summary": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
-     },
-     "es": {
-      "name": "Redacción de informes del taller de documentos",
-      "summary": "Generación y edición de documentos Office: informes (docx), libros de datos (xlsx) y presentaciones (pptx), con recetas de portada verificadas y control de calidad posterior."
-     },
-     "fr": {
-      "name": "Rédaction de rapports",
-      "summary": "Génération et édition de documents Office : rapports (docx), classeurs (xlsx) et présentations (pptx), avec recettes de couverture vérifiées et contrôle qualité après génération."
-     },
-     "ja": {
-      "name": "文書工房・報告書作成",
-      "summary": "Office 文書の生成と編集。業務報告（docx）、データ帳票（xlsx）、プレゼン（pptx）を一か所で。検証済みの表紙レシピと生成後の品質検査付き。"
-     },
-     "zh": {
-      "name": "文档工坊 · 报告撰写",
-      "summary": "文档工坊 · Office 文档生成与编辑：商务报告（docx）、数据工作簿（xlsx）、汇报演示（pptx）三场景成稿，配验证过的封面配方、中式设计系统与生成后质检 postcheck；支持编辑用户上传的原件（fetch_document_file 取原件）。回合内免费。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-thd65-7sfbt_z0kftvhgiw-brief-writer": {
-   "annotation": {
-    "canonical": {
-     "brief": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
-    },
-    "human": {
-     "en": {
-      "name": "Brief Writer",
-      "summary": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
-     },
-     "es": {
-      "name": "Redactor de resúmenes",
-      "summary": "Hallazgos externos, resúmenes rápidos: un pack desplegable aportado por un autor externo. Unas líneas de entrada se convierten en un resumen estructurado."
-     },
-     "fr": {
-      "name": "Rédacteur de notes",
-      "summary": "Trouvailles externes, notes rapides : un pack déployable fourni par un auteur externe. Quelques lignes d'entrée deviennent une note structurée."
-     },
-     "ja": {
-      "name": "ブリーフ執筆者",
-      "summary": "外部の逸品・簡報速写。外部作者が提供する配備可能なパック。数行の入力から構造化されたブリーフを作ります。"
-     },
-     "zh": {
-      "name": "简报写手",
-      "summary": "外部好货 · 简报快写：外作者贡献的可部署 pack，几句话输入快速成稿一份结构化简报。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-ut_bjmuw5kxad83kimpmlg-reception": {
-   "annotation": {
-    "canonical": {
-     "brief": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
-    },
-    "human": {
-     "en": {
-      "name": "FindData Twin",
-      "summary": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
-     },
-     "es": {
-      "name": "Gemelo de FindData",
-      "summary": "¿Quieres conocer FindData? Habla con este rol de recepción: quién es la empresa, qué construye, qué hacen sus productos. Las respuestas salen de un corpus congelado por versión."
-     },
-     "fr": {
-      "name": "Jumeau FindData",
-      "summary": "Vous voulez connaître FindData ? Parlez à ce rôle d'accueil : qui est l'entreprise, ce qu'elle construit, ce que font ses produits. Les réponses viennent d'un corpus figé par version."
-     },
-     "ja": {
-      "name": "尋数の分身",
-      "summary": "寻数（FindData）を知りたい方へ。この受付役と話してください。会社は何者か、何を作っているか、製品に何ができるか。回答は版ごとに凍結されたキュレーション済みコーパスから出ます。"
-     },
-     "zh": {
-      "name": "寻数分身",
-      "summary": "想了解寻数（FindData）？和这个接待角色聊：企业是谁、项目在做什么、产品有什么能力。回答出自随版本冻结的策展语料，答不了的如实说。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-wqpd5rpcfl3qihg6oldamg-pack-wire-decision-review-analyst-d1da519d4": {
-   "annotation": {
-    "canonical": {
-     "brief": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
-    },
-    "human": {
-     "en": {
-      "name": "Wire Decision Review",
-      "summary": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
-     },
-     "es": {
-      "name": "Revisión de decisiones de Wire",
-      "summary": "Revisa contra el libro de decisiones: liquida el alfa al vencer, busca dentro de la decisión, revisa la posición y destila una reflexión. Nunca reescribe la historia."
-     },
-     "fr": {
-      "name": "Revue de décisions Wire",
-      "summary": "Revient sur le registre des décisions : solde l'alpha à échéance, cherche dans la décision, ausculte la position et distille une réflexion. Ne réécrit jamais l'histoire."
-     },
-     "ja": {
-      "name": "柏訊・意思決定レビュー",
-      "summary": "意思決定台帳に照らして振り返ります。満期でアルファを決済し、決定内を検索し、保有を健診し、省察を蒸留します。歴史は書き換えません。"
-     },
-     "zh": {
-      "name": "柏讯 · 决策复盘助手",
-      "summary": "以决策账本为准复盘：到期结算 alpha、点内检索、持仓体检与反思提炼；不改写历史、样本不足明说不足、不下无据结论。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
-  },
-  "packs-xfyxvzonqfelnfigm0djvw-lex-console-copilot": {
-   "annotation": {
-    "canonical": {
-     "brief": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
-    },
-    "human": {
-     "en": {
-      "name": "Lex Console Companion",
-      "summary": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
-     },
-     "es": {
-      "name": "Copiloto de la consola Lex",
-      "summary": "Copiloto de la consola Lex: recorridos guiados, lectura de cuotas y facturación, orientación sobre credenciales y navegación confirmada por la página."
-     },
-     "fr": {
-      "name": "Copilote de la console Lex",
-      "summary": "Copilote de la console Lex : visites guidées, lecture des quotas et de la facturation, conseils sur les identifiants et navigation confirmée dans la page."
-     },
-     "ja": {
-      "name": "Lex コンソールの副操縦士",
-      "summary": "Lex コンソールの副操縦士。案内ツアー、割当と請求の読み解き、資格情報の案内、確認済みのページ内ナビゲーションを担います。"
-     },
-     "zh": {
-      "name": "识律控制台伴随助手",
-      "summary": "识律控制台副驾：导览、配额账单解读、凭据指引、经确认的页面导航。"
-     }
-    },
-    "provenance": {
-     "source": "finddata-facet-annotations",
-     "updatedAt": "2026-11-24"
-    }
-   },
-   "origin": "facade"
+   }
   }
  },
  "skills": {
@@ -23585,6 +24871,68 @@
      "zh": {
       "name": "庭审发问质证提纲",
       "summary": "庭审发问与举证质证提纲：庭前会议议程应对、非法证据排除申请、公诉人发问预判与应对、辩方对被告人证人鉴定人的发问提纲、辩方举证提纲与逐份质证意见。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-11-04"
+    }
+   },
+   "origin": "registry"
+  },
+  "crm-desk-reception": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "CRM desk reception",
+      "summary": "Reads open conversations, messages and contacts from the Finddata CRM desk and drafts replies in the conversation — drafts only by default, sending requires confirmation."
+     },
+     "es": {
+      "name": "Recepción de mostrador CRM",
+      "summary": "Lee conversaciones abiertas, mensajes y contactos del mostrador de CRM de Finddata y redacta borradores de respuesta — solo borradores por defecto, enviar requiere confirmación."
+     },
+     "fr": {
+      "name": "Réception CRM",
+      "summary": "Lit les conversations ouvertes, les messages et les contacts du bureau CRM Finddata et prépare des brouillons de réponse — brouillon par défaut, l'envoi exige une confirmation."
+     },
+     "ja": {
+      "name": "カスタマー受付",
+      "summary": "Finddata カスタマー台の未対応会話・メッセージ・連絡先を読み、会話内で返信案を作成——既定では下書きのみ、送信には確認が必要。"
+     },
+     "zh": {
+      "name": "客服台接待",
+      "summary": "读寻数客服台未处理会话、读消息与联系人、在对话里出回复草稿——默认只草不发，发送必须经确认。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-supply-annotations",
+     "updatedAt": "2026-11-04"
+    }
+   },
+   "origin": "yizuo-file"
+  },
+  "crm-desk-reception-merchant": {
+   "annotation": {
+    "human": {
+     "en": {
+      "name": "Merchant CRM desk reception",
+      "summary": "CRM desk for a merchant Chatwoot tenant: reads open conversations, messages and contacts, drafts replies; sending needs an approved action proposal; failures reported as-is with causes classified."
+     },
+     "es": {
+      "name": "Recepción de mostrador CRM para comercios",
+      "summary": "Mesa del tenant Chatwoot del comercio: lee conversaciones abiertas, mensajes y contactos y prepara borradores; enviar requiere una acción aprobada; fallos informados tal cual y clasificados."
+     },
+     "fr": {
+      "name": "Réception CRM pour commerçants",
+      "summary": "Bureau du tenant Chatwoot du marchand : lit conversations ouvertes, messages et contacts, prépare des brouillons ; l'envoi exige une action approuvée ; échecs rapportés tels quels et classés."
+     },
+     "ja": {
+      "name": "出店者向けカスタマー受付",
+      "summary": "店舗自前の Chatwoot テナント向けカスタマー受付：アカウント発見、未対応会話・メッセージ・連絡先の読み取り、会話内での返信案作成。既定は下書きのみで、送信は提案アクションの承認後に実行。ツール失敗はそのまま報告し四分類で説明。"
+     },
+     "zh": {
+      "name": "商家客服台接待",
+      "summary": "商家自带 Chatwoot 租户的客服接待：发现账号、读取未处理会话、消息与联系人，在对话中生成回复草稿；默认只草不发，发送须经提议动作并等用户批准后由平台执行；工具失败原样上报并按四分类说明原因。"
      }
     },
     "provenance": {
@@ -26327,23 +27675,23 @@
     "human": {
      "en": {
       "name": "Contract review workflow",
-      "summary": "Contract review workflow, entry skill of the law-contract pack: drives from contract identification to a tiered risk report, calling contract-review skills and zhiyantai clause tools as needed."
+      "summary": "Contract review workflow, entry skill of the law-contract pack: drives from contract identification to a tiered risk report, calling contract-review skills and law-bench clause tools as needed."
      },
      "es": {
       "name": "Flujo de trabajo de revisión de contratos",
-      "summary": "Flujo de revisión contractual, entrada del paquete contratos: de identificar el contrato a un informe de riesgos por niveles, usando las herramientas de revisión y de cláusulas zhiyantai."
+      "summary": "Flujo de revisión contractual, entrada del paquete contratos: de identificar el contrato a un informe de riesgos por niveles, usando las herramientas de revisión y de cláusulas law-bench."
      },
      "fr": {
       "name": "Flux de travail de revue de contrats",
-      "summary": "Flux de revue contractuelle, entrée du pack contrats : de l’identification au rapport de risques gradué, en mobilisant les compétences de revue et les outils de clauses zhiyantai."
+      "summary": "Flux de revue contractuelle, entrée du pack contrats : de l’identification au rapport de risques gradué, en mobilisant les compétences de revue et les outils de clauses law-bench."
      },
      "ja": {
       "name": "契約審査ワークフロー",
-      "summary": "契約全プロセス審査ワークフロー（法務-契約パックの入口スキル）：契約識別から段階別リスク報告までを進め、必要に応じて契約審査スキルとzhiyantai条項ツールを呼び出す。"
+      "summary": "契約全プロセス審査ワークフロー（法務-契約パックの入口スキル）：契約識別から段階別リスク報告までを進め、必要に応じて契約審査スキルとlaw-bench条項ツールを呼び出す。"
      },
      "zh": {
       "name": "合同审查流程",
-      "summary": "合同全流程审查工作流(法律-合同包入口技能):从合同识别到分级风险报告,按需调用合同审查技能与zhiyantai条款工具。"
+      "summary": "合同全流程审查工作流(法律-合同包入口技能):从合同识别到分级风险报告,按需调用合同审查技能与law-bench条款工具。"
      }
     },
     "provenance": {

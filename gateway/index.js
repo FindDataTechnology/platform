@@ -1724,6 +1724,61 @@ async function aggregateCellPackUsage(windowDays) {
   return { windowDays, cells: cellsSeen, rows };
 }
 
+
+// ── MCP declaration drift across hosted cells ────────────────────────────────
+// The callback lives on each cell's own platform server (`/api/ops/mcp-declaration-drift`,
+// implemented in server/routes/monitoring.js and backed by its wake metrics).
+// The hosted gateway is the only process that knows every running cell's port, so
+// it fronts the same PACK_USAGE_TOKEN-protected read surface and unions the cell
+// answers. A cell that never woke contributes no `at`/declared count; if no cell
+// answers at all we return 503 so the probe can distinguish "cannot judge" from
+// "no MCP servers declared".
+async function aggregateCellMcpDeclarationDrift(token) {
+  const cells = [...registry.cells.values()].filter((cell) => cell.state === "running" && cell.port);
+  const answers = [];
+  await Promise.all(cells.map(async (cell) => {
+    try {
+      const r = await fetch(`http://127.0.0.1:${cell.port}/api/ops/mcp-declaration-drift`, {
+        headers: { accept: "application/json", authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (r.ok) answers.push(await r.json());
+    } catch {
+      // A cell whose platform server predates this route (or is restarting) is skipped.
+    }
+  }));
+  if (!answers.length) return null;
+  const nums = (key) => answers
+    .map((a) => a?.[key])
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
+  const declared = nums("mcpDeclaredCount");
+  const registered = nums("mcpRegisteredCount");
+  const ats = nums("at");
+  const waking = answers.filter((a) => typeof a?.at === "number" || typeof a?.mcpDeclaredCount === "number");
+  const known = waking.every((a) => a?.mcpUnregisteredKnown === true);
+  const unregistered = known
+    ? [...new Set(answers.flatMap((a) => (Array.isArray(a?.mcpUnregistered) ? a.mcpUnregistered : [])))]
+    : null;
+  const ambiguous = [...new Set(answers.flatMap((a) => (Array.isArray(a?.mcpUnregisteredAmbiguous) ? a.mcpUnregisteredAmbiguous : [])))];
+  return {
+    at: ats.length ? Math.max(...ats) : null,
+    mcpUnregistered: unregistered,
+    mcpUnregisteredKnown: waking.length ? known : null,
+    mcpUnregisteredAmbiguous: ambiguous,
+    mcpDeclaredCount: declared.length ? declared.reduce((n, v) => n + v, 0) : null,
+    mcpRegisteredCount: registered.length ? registered.reduce((n, v) => n + v, 0) : null,
+  };
+}
+
+app.get("/api/ops/mcp-declaration-drift", async (req, res) => {
+  const token = process.env.PACK_USAGE_TOKEN?.trim();
+  if (!token) return res.status(503).json({ error: "drift read surface not configured" });
+  if (req.headers.authorization !== `Bearer ${token}`) return res.status(401).json({ error: "ops credential required" });
+  const body = await aggregateCellMcpDeclarationDrift(token);
+  if (!body) return res.status(503).json({ error: "no running cell answered the drift read" });
+  res.json(body);
+});
+
 app.get("/api/ops/pack-usage", async (req, res) => {
   const token = process.env.PACK_USAGE_TOKEN?.trim();
   if (!token) return res.status(503).json({ error: "pack usage surface not configured on this deployment" });
