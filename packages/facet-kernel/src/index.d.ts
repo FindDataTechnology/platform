@@ -290,6 +290,7 @@ export interface RunCard {
   budget?: Record<string, unknown>;
   deadline: { seconds_max: number };
   allowed_harnesses?: string[];
+  abilityRefs?: Array<string | { id: string; range?: string; channel?: string }>;
   space?: string;
   workbench?: string;
   cadence?: unknown;

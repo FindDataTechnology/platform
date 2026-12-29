@@ -598,3 +598,96 @@ test("重置幂等 REST：演示账户连点两次均 200 且摘要回初始；�
   assert.equal(missing.statusCode, 404);
   assert.equal(missing.body.error.code, "ACCOUNT_NOT_FOUND");
 });
+
+test("真实 loopback HTTP：演示账户 demo.sample 同状态一键复位 → 持仓清空、现金回初始值并可复用", async () => {
+  const ledger = new PaperFillLedger({ accountId: "pt-trial", startingCash: "100000", demo: true });
+  const { match } = harness(ledger);
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1");
+    const hit = match(req.method.toLowerCase(), url.pathname);
+    const send = {
+      status(code) { res.statusCode = code; return this; },
+      json(payload) {
+        res.setHeader("content-type", "application/json; charset=utf-8");
+        res.end(JSON.stringify(payload));
+        return this;
+      },
+    };
+    let raw = "";
+    req.on("data", (chunk) => { raw += chunk; });
+    req.on("end", () => {
+      if (!hit) {
+        res.statusCode = 404;
+        res.end();
+        return;
+      }
+      const body = raw ? JSON.parse(raw) : {};
+      hit.handler({ params: hit.params, query: Object.fromEntries(url.searchParams.entries()), body }, send);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}/api/securities-trading/paper`;
+    const post = async (path, body) => {
+      const res = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const get = async (path) => {
+      const res = await fetch(`${base}${path}`);
+      return { status: res.status, body: await res.json() };
+    };
+
+    // Given：与 demo.sample 同状态的演示账户（现金 69884.16、007355×7904 @3.81020243、2 笔成交）
+    const seed1 = await post("/orders", {
+      order_id: "demo-seed-1", symbol: "007355", side: "BUY", quantity: 10, price: "3.97", fee: "0",
+      ts: "2026-10-25T07:04:06Z",
+    });
+    assert.equal(seed1.status, 200);
+    const seed2 = await post("/orders", {
+      order_id: "demo-seed-2", symbol: "007355", side: "BUY", quantity: 7894, price: "3.81", fee: "0",
+      ts: "2026-10-26T07:04:06Z",
+    });
+    assert.equal(seed2.status, 200);
+    const before = await get("/accounts/pt-trial");
+    assert.equal(before.status, 200);
+    assert.equal(before.body.account.cash_balance, "69884.16");
+    assert.equal(before.body.account.equity, "100000");
+    assert.deepEqual(before.body.positions, [{ symbol: "007355", quantity: "7904", avg_price: "3.81020243" }]);
+    assert.equal(before.body.fills_count, 2);
+
+    // When：POST reset
+    const reset = await post("/accounts/pt-trial/reset", { ts: "2026-12-29T01:00:00Z" });
+    assert.equal(reset.status, 200);
+    assert.equal(reset.body.ok, true);
+    assert.equal(reset.body.schema, "securities-account-reset/1");
+    assert.deepEqual(reset.body.cleared, { positions: 1, fills: 2, orders: 2 });
+    // Then：清空持仓与成交、现金/权益回初始值
+    assert.equal(reset.body.after.account.cash_balance, "100000");
+    assert.equal(reset.body.after.account.equity, "100000");
+    assert.deepEqual(reset.body.after.positions, []);
+    assert.equal(reset.body.after.fills_count, 0);
+    assert.equal(reset.body.reconciliation.ok, true, JSON.stringify(reset.body.reconciliation.errors));
+
+    const after = await get("/accounts/pt-trial");
+    assert.deepEqual(after.body.account, reset.body.after.account);
+    assert.deepEqual(after.body.positions, []);
+    assert.equal(after.body.fills_count, 0);
+    assert.equal((await get("/orders/demo-seed-2/receipt")).status, 404);
+
+    // 可复用：复位后重新下单按初始现金入账、自动序号从 1 起
+    const reused = await post("/orders", {
+      symbol: "007355", side: "BUY", quantity: 100, price: "10", fee: "5", ts: "2026-12-29T01:01:00Z",
+    });
+    assert.equal(reused.status, 200);
+    assert.equal(reused.body.receipt.order_id, "ord-pt-trial-000001");
+    assert.equal(reused.body.summary.account.cash_balance, "98995");
+    assert.equal(reused.body.summary.fills_count, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

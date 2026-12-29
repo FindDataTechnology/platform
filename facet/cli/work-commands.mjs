@@ -277,6 +277,10 @@ const openSession = deps.openSession ?? ((task, meta = {}) => {
           config: deps.harnessConfig ?? null,
           acp: deps.acp ?? null,
           attempt: meta?.attempt ?? 1,
+          workStore: store,
+          workSpace: space,
+          workNode: node ?? null,
+          workSurface: "facet.work",
           ...(deps.harnessLayerStore ? { harnessLayerStore: deps.harnessLayerStore } : {}),
         });
       });
@@ -299,6 +303,10 @@ const openSession = deps.openSession ?? ((task, meta = {}) => {
         acp: deps.acp ?? null,
         config: deps.harnessConfig ?? null,
         home: deps.home ?? null,
+        workStore: store,
+        workSpace: space,
+        workNode: node ?? null,
+        workSurface: "facet.duty",
       }));
     }
     // Deterministic tool executor (kernel createToolExecutor): one JSON-RPC

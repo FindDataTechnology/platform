@@ -80,6 +80,7 @@ import {
 import { abilityPromptContext } from "../lib/ability-context.js";
 import { refreshAbilityRuntime, resolveAbilityRuntime } from "../lib/ability-runtime.js";
 import { normalizeAbilityRefs } from "../packages/facet-kernel/src/ability.js";
+import { createAcpCredentialProvider } from "./acp-credential-provider.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -2402,8 +2403,17 @@ export function normalizeModes(modes) {
   return { currentModeId, availableModes };
 }
 
+function mountedAbilitySummaries(snapshot) {
+  const list = Array.isArray(snapshot?.abilities) ? snapshot.abilities : [];
+  return list.map((ability) => ({
+    id: ability?.id ?? null,
+    version: ability?.version ?? null,
+    digest: ability?.digest ?? null,
+  }));
+}
+
 /** A session record is the persisted transcript; live state lives in AcpChatSession. */
-export function emptySessionRecord({ id, harness, cwd, model = null, effort = null, abilityRefs = null, packId = null }) {
+export function emptySessionRecord({ id, harness, cwd, model = null, effort = null, abilityRefs = null, packId = null, ownerEmail = null }) {
   const at = nowIso();
   return {
     id,
@@ -2411,6 +2421,7 @@ export function emptySessionRecord({ id, harness, cwd, model = null, effort = nu
     cwd,
     model: model || null,
     effort: effort || null,
+    ...(ownerEmail ? { ownerEmail } : {}),
     ...(Array.isArray(abilityRefs) && abilityRefs.length ? { abilityRefs } : {}),
     ...(packId ? { packId } : {}),
     abilityMount: null,
@@ -2473,8 +2484,9 @@ function writeRecord(dir, record) {
 
 /** Streamable session record + ACP child process. One session = one agent child. */
 export class AcpChatSession {
-  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null, abilityRuntime = null }) {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null, abilityRuntime = null, acpCredentialFor = null }) {
     this.storeDir = storeDir;
+    this.acpCredentialFor = typeof acpCredentialFor === "function" ? acpCredentialFor : null;
     this.abilityRuntime = abilityRuntime || { resolve: resolveAbilityRuntime, refresh: refreshAbilityRuntime };
     this.rbac = rbac;
     this.rulePublications = rulePublications;
@@ -2549,6 +2561,9 @@ export class AcpChatSession {
       turnCount: turns.length,
       running: this.busy,
       lastStatus: last?.status ?? null,
+      abilityRefs: Array.isArray(this.record.abilityRefs) ? this.record.abilityRefs : [],
+      packId: this.record.packId ?? null,
+      abilityMount: this.record.abilityMount ?? null,
     };
   }
 
@@ -2782,9 +2797,21 @@ export class AcpChatSession {
         status: 400,
       });
     }
+    let credentialEnv = null;
+    if (this.acpCredentialFor) {
+      try {
+        credentialEnv = await this.acpCredentialFor({
+          email: this.record.ownerEmail ?? null,
+          harness: this.record.harness,
+          model: this.record.model || null,
+        });
+      } catch (err) {
+        this.log?.warn?.(`[facet-acp-chat] credential resolve failed: ${err?.message || err}`);
+      }
+    }
     const proc = spawn(spec.command, spec.args ?? [], {
       cwd: this.record.cwd,
-      env: { ...(spec.env ?? process.env) },
+      env: { ...(spec.env ?? process.env), ...(credentialEnv ?? {}) },
       stdio: ["pipe", "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
@@ -3386,8 +3413,11 @@ export class AcpChatSession {
       if (refreshed?.ok && refreshed.snapshot) {
         snapshot = refreshed.snapshot;
         mountId = refreshed.mountId || mountId;
+        const mountedAbilities = mountedAbilitySummaries(snapshot);
         if (refreshed.changed) {
-          record.abilityMount = { mountId, digest: snapshot.digest, refreshedAt: nowIso() };
+          record.abilityMount = { mountId, digest: snapshot.digest, refreshedAt: nowIso(), abilities: mountedAbilities };
+        } else if (record.abilityMount && !Array.isArray(record.abilityMount.abilities)) {
+          record.abilityMount = { ...record.abilityMount, mountId, digest: snapshot.digest, abilities: mountedAbilities };
         }
       } else {
         mountId = null;
@@ -3405,7 +3435,7 @@ export class AcpChatSession {
       if (resolved?.ok && resolved.snapshot) {
         snapshot = resolved.snapshot;
         mountId = resolved.mountId ?? null;
-        record.abilityMount = { mountId, digest: snapshot.digest, resolvedAt: nowIso() };
+        record.abilityMount = { mountId, digest: snapshot.digest, resolvedAt: nowIso(), abilities: mountedAbilitySummaries(snapshot) };
       } else {
         error = resolved?.error || "ability resolve failed";
       }
@@ -3761,6 +3791,7 @@ export function registerAcpChatRoutes(
     rbac = null,
     rbacStore = null,
     agentMonitoring = null,
+    acpCredentialFor = null,
   } = {},
 ) {
   if (typeof resolveUser !== "function") throw new TypeError("registerAcpChatRoutes requires resolveUser(req)");
@@ -3772,6 +3803,9 @@ export function registerAcpChatRoutes(
   const live = new Map();
   const execRuns = new Map();
   const ptyRuns = new Map();
+  const credentialResolver = typeof acpCredentialFor === "function"
+    ? acpCredentialFor
+    : createAcpCredentialProvider({ env: process.env, log }).resolveFor;
   const router = Router();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
   const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -4010,6 +4044,7 @@ export function registerAcpChatRoutes(
         rbac,
         rulePublications: rulePublicationStore,
         onHandshakeMeta: rememberHarnessMeta,
+        acpCredentialFor: credentialResolver,
       });
       live.set(record.id, session);
     }
@@ -4033,6 +4068,9 @@ export function registerAcpChatRoutes(
       turnCount: record.turns.length,
       running: false,
       lastStatus: last?.status ?? null,
+      abilityRefs: Array.isArray(record.abilityRefs) ? record.abilityRefs : [],
+      packId: record.packId ?? null,
+      abilityMount: record.abilityMount ?? null,
     };
   }
 
@@ -4610,7 +4648,10 @@ export function registerAcpChatRoutes(
         abilityRefs = normalized.refs.length ? normalized.refs : null;
       }
       const packId = typeof body.packId === "string" && body.packId.trim() ? body.packId.trim() : null;
-      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model, effort, abilityRefs, packId });
+      const record = emptySessionRecord({
+        id: newId("acp"), harness, cwd, model, effort, abilityRefs, packId,
+        ownerEmail: req.acpChatUser?.email || null,
+      });
       writeRecord(storeDir, record);
       const session = getLiveSession(record);
       res.status(201).json(session.summary());
@@ -4639,6 +4680,9 @@ export function registerAcpChatRoutes(
         turnCount: record.turns.length,
         running: false,
         lastStatus: last?.status ?? null,
+        abilityRefs: Array.isArray(record.abilityRefs) ? record.abilityRefs : [],
+        packId: record.packId ?? null,
+        abilityMount: record.abilityMount ?? null,
         availableCommands: Array.isArray(record.availableCommands) ? record.availableCommands : [],
         capabilities: record.capabilities ?? null,
         configOptions: Array.isArray(record.configOptions) ? record.configOptions : [],
@@ -5498,6 +5542,12 @@ export function registerAcpChatRoutes(
         session = getLiveSession(record);
       }
       if (session.busy) return res.status(409).json({ error: "session is busy", code: "BUSY" });
+      // Older sessions predate ownerEmail; backfill from the authenticated caller
+      // so the ACP credential provider can mint a model key on their next turn.
+      if (!session.record.ownerEmail) {
+        const turnUser = resolveUser(req);
+        if (turnUser?.email) session.record.ownerEmail = turnUser.email;
+      }
 
       res.status(200);
       res.setHeader("Content-Type", "text/event-stream; charset=utf-8");

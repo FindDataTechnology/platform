@@ -46,13 +46,13 @@ dev_mode() {
 # 配置面先放宽小时闸避免空槽空转。
 # 2026-12-19 21:5x 用户裁决：豆包 ACP 429 限流风暴 → 并发 24→12；harness 切 claude。
 # 2026-12-19 22:4x 用户裁决：claude ACP 容量 12→18（豆包仍 429，全量走 claude）。
-export TIDE_SESSION_MAX_LIVE=18
+export TIDE_SESSION_MAX_LIVE=${TIDE_SESSION_MAX_LIVE:-18}
 # 领取制（tide-dispatch-resilience E，2026-12-16）：1 = drive 只发布计划，槽位
 # worker（tide-slot-worker.mjs × N）原子领取。灰度期先与推制并存；全量切换时
 # 把下方 drive 的 spawn 关掉（TIDE_PULL_ONLY=1）。
 export TIDE_PULL_MODE=1
-export TIDE_LANE_TARGET=18
-export TIDE_SLOT_TARGET=18
+export TIDE_LANE_TARGET=${TIDE_LANE_TARGET:-18}
+export TIDE_SLOT_TARGET=${TIDE_SLOT_TARGET:-18}
 # 2026-12-18 用户裁决「推进到完全处理」：提案岗自动立案恢复（12-16 的暂停已解除）。
 export TIDE_PROPOSER_ENABLED=1
 # 2026-12-16 23:5x 用户点破：「预算拉高啊，我受不了了」——120/时在本机并行
@@ -384,13 +384,11 @@ while true; do
   #      「重启后还是不动」就是它）；② 无 timeout ⇒ 回合跑完前不可能让出。
   # 现在改成与 maint_run 同形的纪律：**时间戳节流 + 重入锁 + 后台 + timeout**，
   # 与主泵完全解耦——提案岗再慢也不影响 drive 节拍。
+  # 2026-12-26（tide-proposer-sweep）：隔拍判决搬进 scripts/tide-proposer-round.sh
+  # （闸 → 回合 → 点火）。launcher 只保留 maint_run 的节流/后台/重入锁/timeout；
+  # 空 gaps 拍不再无条件起一个没有 change 目录的提案回合。
   if [ "$MODE" = "tide" ] && [ "${TIDE_PROPOSER_ENABLED:-0}" = "1" ]; then
-    maint_run proposer "PROP_WT=\"\$HOME/finddata/paas-tide-drive-tide-proposer-sweep-wt\"; \
-      if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach refs/remotes/gitee/main -q 2>/dev/null || true; fi; \
-      if [ -d \"\$PROP_WT\" ]; then \
-        timeout 60 git -C \"\$PROP_WT\" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard refs/remotes/gitee/main -q 2>/dev/null; \
-        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node \"$CODE_ROOT/scripts/tide-run-backlog.mjs\" --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
-      else echo 'tide launcher: ⚠ proposer worktree add failed — proposer round skipped (不跑主树)'; fi" 7200
+    maint_run proposer "bash \"$CODE_ROOT/scripts/tide-proposer-round.sh\" \"$REPO\"" 7200
   fi
   # 调度岗巡检（~1h 一拍）：判断层巡检是岗位的活，脚本只按点唤醒
   # 同上（2026-12-19 第三层根因）：也曾是同步 + TICK%240==0（TICK=0 必真）⇒

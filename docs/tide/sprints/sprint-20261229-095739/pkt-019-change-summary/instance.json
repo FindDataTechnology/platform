@@ -1,0 +1,141 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-019-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-rbac-lex-enforce 收口验收：基线 a20f6dae2d 已含 lex 管理面套餐写接口 enforce 实现与可真跑的验收脚本/契约测试，但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 story-evidence change agent-rbac-lex-enforce-evidence（acceptance.yaml 用 command-succeeds 声明 A1，spec 增量同步 openspec/specs/rbac-lex/spec.md），在蓝图故事登记 links.changes（status 保持 ready，不手改 verified），并在本机真跑复验 A1：验收脚本 14/14 passed、契约测试 3/3 pass、onboarding check OK。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-lex-enforce-evidence/*（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/rbac-lex/spec.md）",
+        "description": "新增 story-evidence change：acceptance.yaml 用 command-succeeds 把 A1 绑定到 `node --test test/rbac-lex-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service lex`（expect pass），注明更强的真实进程复跑见 scripts/rbac-lex-acceptance.mjs；proposal/tasks 记录基线已有实现（rbac/services/lex.json 68 动作 7 角色 enforce、验收脚本 14 项检查、契约测试）与本包只补证据载体的范围；delta spec 锁定清单 enforce/172 条核心策略模板、真实上游 shadow→enforce 14 项检查（含 RBAC 与 X-Admin-Token 两层鉴权正交）及证据边界。"
+      },
+      {
+        "area": "openspec/specs/rbac-lex/spec.md",
+        "description": "新增主规格并同步 change delta：锁定 lex 清单 enforce（68 动作 / viewer 39 / operator 65 / admin 68 / 业务角色 customer 37、esign_operator 50、account_manager 45、billing_operator 46）、scripts/rbac-lex-acceptance.mjs 真起 fd-lex-api 8145（FastAPI + SQLite + INTERNAL_API_TOKEN）+ Facet 3179（隔离 schema lex_acceptance）+ rbac-proxy 3214 的 14 项验收口径，以及故事 status 保持 ready 不手改 verified 的边界。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-lex-enforce 登记 links.changes: [agent-rbac-lex-enforce-evidence]（故事正文、acceptance 文本与 status: ready 不变）；蓝图 version 63→64、updated 2026-12-29 并追加 history v64 记录本次收口实测口径。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md",
+        "description": "§6.15 lex 增补 2026-12-29 复跑与故事证据载体说明：change 名、A1 绑定命令、实测 14/14 passed / 契约 3/3 / onboarding check services=1 actions=68 errors=0、故事 status 保持 ready。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-019-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全对象实例（blocks.summary/changes/verification/risks/followUps + refs），status 置 review，changelog 追加本次收口记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-lex-acceptance.mjs",
+        "result": "LEX_ENFORCE_ACCEPTANCE 14/14 passed，exit 0：真起 fd-lex-api（8145，FastAPI fd_lex_api.main:app + SQLite + INTERNAL_API_TOKEN）、Facet（3179）与 rbac-proxy（3214）；shadow operator PUT 建 pilot 套餐 200 allow、viewer GET 200 allow、viewer PUT 转发上游 200 改名 Shadow Blocked verdict=deny、operator PUT 200 改名 Shadow Operator；enforce 172/172 核心策略落库，viewer GET 200 allow（name=Shadow Operator）、viewer PUT 403 RBAC_DENIED 且套餐名仍 Shadow Operator、operator PUT 200 allow 改名 Enforce OK 并读回、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺 X-Admin-Token 放行到上游仍 401 admin credentials required（两层鉴权正交）、撤销 viewer 读策略即拒 403、恢复同 ID 即放行 200；结束隔离 schema lex_acceptance 已 drop 且 8145/3179/3214 无残留监听。",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-lex-enforce.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（清单 enforce 与套餐读写动作按角色隔离、172 条核心策略模板与四个业务角色模板 validatePolicy 校验、验收脚本端口/检查项/X-Admin-Token 正交契约）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service lex --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=68 errors=0 warnings=0（lex [external/enforce] actions=68 roles=7 scan=68/68 routes）；默认布局 `node scripts/rbac-onboarding.mjs check --service lex` → RBAC_ONBOARDING_CHECK OK services=1 actions=68 errors=0 warnings=1（scan=off 环境提示，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-lex-enforce-evidence",
+        "result": "agent-rbac-lex-enforce-evidence: 1 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 64，strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-lex-enforce-evidence --strict && openspec validate rbac-lex --type spec --strict",
+        "result": "Change 'agent-rbac-lex-enforce-evidence' is valid；Specification 'rbac-lex' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "us-rbac-lex-enforce 的 changes 已识别 agent-rbac-lex-enforce-evidence，scenarioCoverage total=1/declared=1/missing=[]，verdict=ready、declaredStatus=ready（未手改；change gate 未判属预期）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-019-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }); console.log(JSON.stringify({ status: r.status, detail: r.detail, errors: r.errors ?? [], warnings: r.warnings ?? [] }));'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实进程验收 scripts/rbac-lex-acceptance.mjs 依赖本机 sibling 仓 fd-lex（含 .venv/bin/uvicorn）、工作树 node_modules（本包临时软链 /Users/chengsishi/finddata/paas/node_modules，gitignored 不入库）与 127.0.0.1:5432 共享 tide/facet 库；缺少任一会输出 BLOCKED(needs-environment) 并 exit 2，不伪造通过。",
+      "acceptance.yaml 的 A1 判据命令绑定自包含的契约测试 + 单服务 onboarding check（与其它 enforce 故事载体同口径）；更强的真实上游 14 项检查由本机复跑实证记入 proposal/change-summary，CI 默认布局不跑真实上游。",
+      "tide-blueprint board 当前对故事仍显示 verdict=ready / change gate 未判，需由集成后的 Tide gate 复跑 A1 声明命令并按场景证据结算故事状态；本包未手改故事 status。"
+    ],
+    "followUps": [
+      "Tide gate 复跑 `node --test test/rbac-lex-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service lex` 与 `node scripts/rbac-lex-acceptance.mjs`，按 A1 证据结算 us-rbac-lex-enforce 状态。",
+      "归档 agent-rbac-lex-enforce-evidence 时确认 openspec/specs/rbac-lex/spec.md 已与 delta 同步落盘（已同步）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-lex-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-lex-enforce.test.mjs"
+    },
+    {
+      "id": "manifest",
+      "path": "../../../../../rbac/services/lex.json"
+    },
+    {
+      "id": "evidence-change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-lex-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-lex-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "spec",
+      "path": "../../../../../openspec/specs/rbac-lex/spec.md"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-019 收口 us-rbac-lex-enforce：新增 story-evidence change agent-rbac-lex-enforce-evidence 并在蓝图登记 links.changes（version 64 / history v64），真跑复验 A1 验收脚本 14/14 passed、契约测试 3/3、onboarding check OK"
+    }
+  ]
+}

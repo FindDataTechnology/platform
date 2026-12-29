@@ -1,0 +1,22 @@
+# facet-capability-assembly us-capset-resolve 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-capset-resolve
+    scenario: ac-capset-resolve-mixed
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-resolve.mjs --story us-capset-resolve --scenario ac-capset-resolve-mixed
+    expect: "pass"
+  - story: us-capset-resolve
+    scenario: ac-capset-resolve-digest
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-resolve.mjs --story us-capset-resolve --scenario ac-capset-resolve-digest
+    expect: "pass"
+  - story: us-capset-resolve
+    scenario: ac-capset-resolve-permission
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-resolve.mjs --story us-capset-resolve --scenario ac-capset-resolve-permission
+    expect: "pass"
+  - story: us-capset-resolve
+    scenario: ac-capset-resolve-budget
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-resolve.mjs --story us-capset-resolve --scenario ac-capset-resolve-budget
+    expect: "pass"

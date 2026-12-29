@@ -1,0 +1,196 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change securities-reset-demo-evidence 收尾归档：归档前 15/15 任务已勾、openspec validate --type change/--type spec --strict 均 valid、delta spec 与主规格仅标题行不同（Specs already in sync）；执行 openspec archive securities-reset-demo-evidence --yes 将该 change 的 6 个文件原样移入 openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/（逐文件 sha256 与归档前完全一致），活跃区不再残留该 change，主规格与 product-blueprints/securities-trading.yaml 零改动（us-sec-reset-demo 故事 status 保持 draft）；归档前后复跑 acc-sec-7 探针 pass（exit 0）、securities --all 22/22 pass、node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js 35/35 pass、rbac-host-wire --check 与 test 4/4 pass、蓝图 strict 通过（11 story(ies), version 14）、归档条目 openspec validate --archived --strict valid=true issues=[]；补全本工作包 change-summary 对象实例（status=review）并写回 Facet 记忆。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-reset-demo-evidence/ → openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/",
+        "description": "执行 openspec archive securities-reset-demo-evidence --yes（exit 0）：Task status ✓ Complete；Specs to update: securities-reset-demo-evidence: update；Totals +0 ~0 -0 →0；Specs already in sync; no files changed.；Change 'securities-reset-demo-evidence' archived as '2026-12-29-securities-reset-demo-evidence'。6 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/securities-reset-demo-evidence/spec.md、tasks.md、tasks.yaml）原样移入归档目录，归档前后 sha256 逐文件比对完全一致（HASHES_IDENTICAL），活跃区目录已不存在；归档 acceptance.yaml 随目录保留。CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写原文。"
+      },
+      {
+        "area": "openspec/specs/securities-reset-demo-evidence/spec.md（核验，未改动）",
+        "description": "归档前核对 delta spec 与主规格仅 2 行标题差异（`# Delta for securities-reset-demo-evidence` / `## ADDED Requirements` vs `# securities-reset-demo-evidence Specification` / `## Requirements`），正文逐字一致；openspec archive 判定 Specs already in sync; no files changed.，主规格未被改写；归档后 openspec validate securities-reset-demo-evidence --type spec --strict 输出 Specification 'securities-reset-demo-evidence' is valid（exit 0）；openspec validate --archived --strict --json 中该归档条目 {id: 2026-12-29-securities-reset-demo-evidence, valid: true, issues: []}。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml（核验，未改动）",
+        "description": "us-sec-reset-demo 的 links.changes 仍登记 [securities-reset-demo-evidence]，故事 status 保持 draft（未手改 verified）；node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml 通过：OK — 11 story(ies), version 14，strict 通过（exit 0）。证据结算留给 Tide gate/verdict。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs / lib/securities-fill-receipt.test.mjs / server/routes/securities-fill-receipts.test.js / lib/rbac-host-routes.js / rbac/services/facet-host.json（核验，未改动）",
+        "description": "既有实现与场景探针零改动；归档前后分别复跑 us-sec-reset-demo.acc-sec-7 探针均 pass（exit 0），securities --all 22 条场景全部 pass / 0 fail，node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js 35/35 pass，node scripts/rbac-host-wire-gen.mjs --check 输出 HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511，test/rbac-host-wire.test.mjs 4/4 pass。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-009-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（指向归档后的 5 个 change 文件、主规格、既有探针/实现/测试、RBAC 宿主路由表与蓝图），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate securities-reset-demo-evidence --type change --strict && openspec validate securities-reset-demo-evidence --type spec --strict（归档前）",
+        "result": "Change 'securities-reset-demo-evidence' is valid；Specification 'securities-reset-demo-evidence' is valid（均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/changes/securities-reset-demo-evidence/specs/securities-reset-demo-evidence/spec.md openspec/specs/securities-reset-demo-evidence/spec.md（归档前）",
+        "result": "仅 2 行标题差异（delta 标题行与 `## ADDED Requirements` vs 主规格标题行与 `## Requirements`），其余正文逐字一致；openspec archive 判定 Specs already in sync",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reset-demo --scenario acc-sec-7（归档前 / 归档后各一次）",
+        "result": "exit 0：pass us-sec-reset-demo.acc-sec-7 — 演示账户 pt-trial 复位前 持仓 007355×7904 @3.81020243、2 笔成交（BUY 7894 @ 3.81000000）、现金 69884.16（与 demo.sample 一致）；POST /accounts/pt-trial/reset → 200（schema=securities-account-reset/1，cleared={positions:1,fills:2,orders:2}），持仓清空、现金/权益回初始值 100000、fills_count=0、last_fill=null、reconciliation.ok=true；旧回执 404、拆解空账户；复位后重新下单 ord-pt-trial-000001 现金 98995；未知账户 404",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all（归档前 / 归档后各一次）",
+        "result": "exit 0：22 条 pass / 0 条 fail（含 us-sec-reset-demo.acc-sec-7 与既有 21 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js（归档前 / 归档后各一次）",
+        "result": "exit 0：tests 35 / pass 35 / fail 0 / skipped 0（含 demo.sample 同状态 reset() 单测与真实 loopback HTTP reset 用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check（归档前）",
+        "result": "exit 0：HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-host-wire.test.mjs（归档前）",
+        "result": "exit 0：tests 4 / pass 4 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-reset-demo-evidence（归档前 / 归档后）",
+        "result": "归档前 exit 0：securities-reset-demo-evidence: 1 scenario declaration(s) valid；归档后 exit 0：securities-reset-demo-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml（归档前）",
+        "result": "exit 0：product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 14；strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-reset-demo-evidence（归档前）",
+        "result": "exit 0：ensure-purpose: securities-reset-demo-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive securities-reset-demo-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: securities-reset-demo-evidence: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'securities-reset-demo-evidence' archived as '2026-12-29-securities-reset-demo-evidence'（Why 段 >1000 字符为 CLI 非阻断 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后逐文件 shasum -a 256 比对（6 个文件，路径前缀归一化后 diff）",
+        "result": "HASHES_IDENTICAL（exit 0）：6 个文件归档前后逐字节一致；活跃区 openspec/changes/securities-reset-demo-evidence 已不存在",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-reset-demo-evidence --type spec --strict && openspec validate --archived --strict --json（归档后）",
+        "result": "exit 0：Specification 'securities-reset-demo-evidence' is valid；归档条目 {id: 2026-12-29-securities-reset-demo-evidence, type: change, valid: true, issues: []}",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs（归档后）",
+        "result": "exit 非 0：仓库级扫描仍列出 12 个「已全勾但未归档」的其它活跃 change（agent-rbac-lex-enforce-evidence 等，属并行工作包/在途 change），securities-reset-demo-evidence 已不在 offender 列表；该失败与本次归档无关且为基线既有状态",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级归档卫生门 scripts/test-openspec-archive-hygiene.mjs 在本基线仍为红：offenders 是 12 个其它已全勾但未归档的活跃 change（并行工作包/在途 change），securities-reset-demo-evidence 已从列表移除；本包未触碰其它 change。",
+      "us-sec-reset-demo 故事 status 保持 draft、web/public/domains.json 的 evidence.reset_ok 仍为 null；未取得 paper.finddatatech.cloud 线上带日期真实复位回执，acc-sec-7 判据仍是仓内 PaperFillLedger + REST 的确定性复跑证据，verified 由 Tide gate/结算判定。",
+      "本次仅做 openspec 收尾归档：未改动实现代码、主规格与 product-blueprints/securities-trading.yaml；归档 CLI 对 proposal.md Why 段超 1000 字符给出非阻断 warning，原文未改写。",
+      "worktree 内新增了 gitignored 的 node_modules 软链（指向 /Users/chengsishi/finddata/paas/node_modules，与同批 worktree 一致，便于运行 node 测试），不入库。"
+    ],
+    "followUps": [
+      "若后续取得 paper.finddatatech.cloud 线上带日期的真实复位回执，再交给 Tide 结算把 evidence.reset_ok 与 us-sec-reset-demo 的 verified 状态更新（当前不手改 domains.json/蓝图状态）。",
+      "其余 12 个已全勾但仍在活跃区的 change 由各自工作包或 tide-archive-sweep 归档收口。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/specs/securities-reset-demo-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/securities-reset-demo-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "fill-receipt-routes",
+      "path": "../../../../../server/routes/securities-fill-receipts.js"
+    },
+    {
+      "id": "fill-receipt-lib-test",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs"
+    },
+    {
+      "id": "fill-receipt-routes-test",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js"
+    },
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "rbac-facet-host",
+      "path": "../../../../../rbac/services/facet-host.json"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-009 完成 change securities-reset-demo-evidence 收尾归档：openspec archive securities-reset-demo-evidence --yes 将 6 个文件原样移入 openspec/changes/archive/2026-12-29-securities-reset-demo-evidence/（sha256 逐文件一致），主规格与基线蓝图零改动；归档前后复跑 acc-sec-7 探针 pass、securities --all 22/22 pass、fill-receipt 单测/路由测试 35/35 pass、rbac-host-wire 4/4 pass、蓝图 strict 通过；补全本变更摘要对象实例（status=review）。"
+    }
+  ]
+}

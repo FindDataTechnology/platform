@@ -1,0 +1,180 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-024-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-bench-obs-ontology-metric-defs 消费层口径与证据：新增 MetricDefinition 口径校验/alias 唯一解析/快照+定义联合解释（fail-closed），/api/tide/observation 同时返回排除项、分母构成、null_policy、definition_version 与 catalog_digest（定义缺失或口径不全时 ok=false + 具名 gaps），两条验收场景只读探针（真实 kernel 读面 + bench_obs 只读库 + summarizeObservation 真实 payload 投影）实跑 pass，完成 openspec 证据 change、acceptance.yaml 与蓝图 links.changes 登记；故事 status 保持 draft。",
+    "changes": [
+      {
+        "area": "lib/bench-obs-definition-trace.js（新增）",
+        "description": "新增 FACET 薄定义口径层：explainDefinition 校验并投影 unit/population/numerator/denominator.description/exclusions/null_policy/dimensions/owner/version/aliases，缺字段返回具名 gap；buildDefinitionIndex/resolveDefinitionRef 建立 canonical id+alias 索引，旧 ID alias 唯一解析到 canonical 定义，重复 id、多定义争用 alias、alias 遮蔽 canonical id 均 fail-closed；explainSnapshotWithDefinition 联合解释快照与定义，同时返回排除项、分母构成、null_policy、definition_version 与 digest，缺定义/口径不全/version 或 digest 不符时 explainable=false。"
+      },
+      {
+        "area": "facet/tide-overview-routes.js + facet/tide-observation-route.test.mjs",
+        "description": "扩展 summarizeObservation 与 GET /api/tide/observation：definitions[] 返回 exclusions/denominator/null_policy/owner/aliases/dimensions/definition_version/catalog_digest/explainable；逐日行返回 definition_versions 与 catalog_digests；路由把 definitions({domain:'tide'}).digest 作为 catalogDigest 传入；快照定义未发布、口径不全或 version/digest 不一致时 ok=false、caliber_complete=false 并列具名 gaps（按 code+definition_id+snapshot_id 去重）。测试补齐口径成功路径与 fail-closed 反证。"
+      },
+      {
+        "area": "scripts/test-bench-obs-stories.mjs + scripts/bench-obs-definition-trace.test.mjs（新增）",
+        "description": "新增 acc-bench-obs-defs-1/2 两条只读探针（真实 kernel catalog-release/definitions/snapshots 读面 + bench_obs 只读事务 + summarizeObservation 真实 payload 投影）：核验 release digest 与 payload 重算一致、定义口径齐全、obs_catalog_releases (catalog_release_id,digest) 唯一约束与 0 重复组、活跃快照带 definition_id/definition_version/catalog_digest 且对得上 release、旧 ID alias 唯一解析且歧义 alias fail-closed、alias 上 0 快照；核验 retro.gate_pass_code 排除项/分母构成/null_policy 与 30 天快照逐条联合解释、no_denominator 全 null+具名 gap、FACET 投影 caliber_complete=true 及去掉定义后 fail-closed。新增 7 条定义口径/alias/联合解释单测。"
+      },
+      {
+        "area": "openspec/changes/bench-observation-ontology-metric-defs-evidence/*（新增）",
+        "description": "新增证据 change：proposal.md（lane: fix，stories: us-bench-obs-ontology-metric-defs，判据口径与 non-goals）、acceptance.yaml（2 条 command-succeeds 场景指向探针）、tasks.md（任务与 2026-12-29 实测记录）、specs/bench-observation-ontology-metric-defs-evidence/spec.md（规格增量，openspec validate --strict valid）、.openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/bench-observation.yaml",
+        "description": "为 us-bench-obs-ontology-metric-defs.links.changes 追加 bench-observation-ontology-metric-defs-evidence；version 3→4、updated 2026-12-29、追加 history v4；故事正文、验收文本与 status: draft 保持不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-024-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary/changes/verification/risks/followUps 与真实相对路径 refs，version 0.1.0→1.0.0、status draft→review、changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-ontology-metric-defs --scenario acc-bench-obs-defs-1",
+        "result": "pass（exit 0）：release=pack-observation-v2 digest=9412259bbdd3… payload 重算一致，35/35 定义口径齐全 · releases=8 唯一约束=在 重复组=0 · 活跃快照组=228 缺字段=0 未知digest=0 不在release=0 版本不符=0 多口径定义=0 · 唯一解析 alias=62/63，歧义 alias=1 个（forced_closed_cards）已 fail-closed 拒绝 · gate_pass_code→retro.gate_pass_code@v1、done_cards→tide.done_cards@v1、sessions_per_done→tide.sessions_per_done_card@v1 · alias 上快照=0 canonical 快照=31/31/33",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-ontology-metric-defs --scenario acc-bench-obs-defs-2",
+        "result": "pass（exit 0）：retro.gate_pass_code@v1 exclusions=[gate_infra_red,no_eligible_gate]、分母构成 gate_total - gate_infra_red…、null_policy=gate_total - gate_infra_red <= 0 · 快照 30/30 可同时解释（排除项+分母构成+definition_version=1+digest 一致）· no_denominator=13 全 null + gap=no_eligible_gate · FACET 读面 caliber_complete=true（排除项/分母构成/版本同返，逐日 definition_versions 在）· 反证：去掉定义 → ok=false gap=definition_not_published",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/bench-obs-definition-trace.test.mjs facet/tide-observation-route.test.mjs scripts/bench-obs-trace.test.mjs scripts/bench-obs-client.test.mjs",
+        "result": "tests 30 / pass 30 / fail 0（含新增 7 条定义口径/alias/联合解释单测与 6 条 observation 路由口径/fail-closed 测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test facet/tide-observation-route.test.mjs facet/tide-eval-cutover.test.mjs facet/observability-html.test.mjs facet/tide-overview-routes.test.mjs",
+        "result": "tests 24 / pass 24 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/bench-obs-definition-trace.js facet/tide-overview-routes.js facet/tide-observation-route.test.mjs scripts/bench-obs-definition-trace.test.mjs scripts/test-bench-obs-stories.mjs",
+        "result": "Checked 5 files in 235ms. No fixes applied.（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-observation-ontology-metric-defs-evidence",
+        "result": "bench-observation-ontology-metric-defs-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench-observation.yaml",
+        "result": "product-blueprints/bench-observation.yaml: OK — 5 story(ies), version 4 / ✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-observation-ontology-metric-defs-evidence --strict",
+        "result": "Change 'bench-observation-ontology-metric-defs-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-observation-ontology-metric-defs-evidence",
+        "result": "ensure-purpose: bench-observation-ontology-metric-defs-evidence 已在 delta spec 带 Purpose（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：11 处违反，与改动前基线一致（含 add-bench-observation 跨仓不可读的 RELATION_CHANGE_UNKNOWN 等既有项），无一条由本 change 新增",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记问题",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ...'（blueprint=bench-observation, scanChanges=false, limit=0）",
+        "result": "剩余 3 条故事缺口（us-bench-obs-health-replay / us-bench-obs-verdict-ledger-bridge / us-bench-obs-unified-fact-snapshot），us-bench-obs-ontology-metric-defs 不再列为 story gap",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1|acc-bench-obs-fact-2",
+        "result": "既有两条 fact 场景探针回归通过（exit 0）：读面快照全可追溯、facts 唯一约束在、no_denominator 全 null+具名 gap（期间共享 kernel 重启短暂不可达后恢复复跑）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "知验台内核仓 zhiyantai-internal（域资产工作区提交/评审/发布 UI、src/bench/obs/*、tide-observation-v2.yaml 种子目录）不在本工作树内，未改动；Tide 的 repo 解析器也读不到该仓 origin/main（/Users/chengsishi/.../workbenches/zhiyantai-internal 不是 git 仓），本包仅对其本机只读检出做口径复核；add-bench-observation 跨仓链接仍是基线既有的 RELATION_CHANGE_UNKNOWN。",
+      "实时 tide-observation-v2 存在 alias 歧义：forced_closed_cards 同时被 tide.forced_closed_cards 与 tide.batch.forced_closed_cards 声明。本仓消费层已 fail-closed（resolveDefinitionRef 返回 ambiguous_definition_alias，不任选其一），但该 alias 在知验台侧种子目录去重并发布新 catalog release 前仍无法唯一解析。",
+      "summarizeObservation 对 snapshot.catalog_digest 与 definitions({domain:'tide'}).digest（最新 release）做一致性校验：当前 7 天窗口 63 条 tide/retro 快照全部匹配最新 digest；若未来定义升级为同 version 不同 digest 或未重采集旧桶，旧快照会被标记为 catalog_digest_mismatch 并 fail-closed（属于有意保守，但需知验台侧重采集或做已发布 digest 白名单）。",
+      "验收探针需要本地 kernel 读面（127.0.0.1:8110）与 bench_obs DB 可用；本包实跑期间遇到同 Sprint 其他包重启共享 kernel 的瞬时不可达（探针 exit 2 dependency gap），恢复后复跑 acc-bench-obs-defs-1/2 与既有 acc-bench-obs-fact-1/2 均 pass；Tide gate 执行验收时需保证 kernel 与 bench_obs 可读。",
+      "工作树中 .facet-acp-sessions.json 为既有未暂存改动（非本包产生），未修改也未纳入本包变更。"
+    ],
+    "followUps": [
+      "知验台侧对 tide-observation-v2 的 forced_closed_cards 别名去重（保留 tide.forced_closed_cards，移除或改名 tide.batch.forced_closed_cards 的旧 alias）并发布新的不可变 catalog release。",
+      "Tide 集成后归档 bench-observation-ontology-metric-defs-evidence，将其 spec.md 合并进 openspec/specs/bench-observation-ontology-metric-defs-evidence/spec.md，由 gate/verdict 按两条场景证据判定 us-bench-obs-ontology-metric-defs 是否 verified。",
+      "若后续在 FACET/Tide 看板（observability.html）暴露口径明细，可直接消费 /api/tide/observation 新增的 definitions[].exclusions / denominator / null_policy / definition_version 字段，不再本地重写解释。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "definition-trace-lib",
+      "path": "../../../../../lib/bench-obs-definition-trace.js"
+    },
+    {
+      "id": "snapshot-trace-lib",
+      "path": "../../../../../lib/bench-obs-snapshot-trace.js"
+    },
+    {
+      "id": "overview-routes",
+      "path": "../../../../../facet/tide-overview-routes.js"
+    },
+    {
+      "id": "observation-route-test",
+      "path": "../../../../../facet/tide-observation-route.test.mjs"
+    },
+    {
+      "id": "stories-probe",
+      "path": "../../../../../scripts/test-bench-obs-stories.mjs"
+    },
+    {
+      "id": "definition-trace-test",
+      "path": "../../../../../scripts/bench-obs-definition-trace.test.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-observation-ontology-metric-defs-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/bench-observation-ontology-metric-defs-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-observation-ontology-metric-defs-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/bench-observation-ontology-metric-defs-evidence/specs/bench-observation-ontology-metric-defs-evidence/spec.md"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/bench-observation.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-024 补全 us-bench-obs-ontology-metric-defs 消费层定义口径与场景证据：新增 lib/bench-obs-definition-trace.js、扩展 summarizeObservation 读面口径与 fail-closed、补 acc-bench-obs-defs-1/2 只读探针与 13 条单测、新增 openspec change bench-observation-ontology-metric-defs-evidence 与 acceptance.yaml、蓝图 links.changes/version 4/history v4；两条探针实跑 pass，状态 review。"
+    }
+  ]
+}

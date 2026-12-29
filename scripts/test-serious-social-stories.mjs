@@ -124,6 +124,33 @@ const CHECKS = {
     }
     return "真跑：A/B 独立空间 → B 成员查不到 A 的会话/成员/嵌入席位；退场成员即刻收口";
   },
+  "us-zhiyu-voice-meeting.acc-zhiyu-voice-1": () => {
+    // 真跑场景（us-zhiyu-voice-meeting / acc-zhiyu-voice-1）：一场进行中的语音/会议，
+    // 场主在会中点名分身 → 分身被唤醒并回应 → 回应以 kind=agent + replyToSeq 回写进
+    // 同一会话文字记录；会议 worker 的 to-say 读面取到该回应，speak 用目录音色
+    // 合成 WAV（分身在会中开口）。
+    const routes = read("gateway/zhiyu/meeting-agent-routes.js");
+    if (!/\/api\/zhiyu\/meetings\/:id\/utterance/.test(routes)) fail("会议 utterance 路由不在（场主说话进不了房间）");
+    if (!/\/api\/zhiyu\/meetings\/:id\/to-say/.test(routes)) fail("会议 to-say 读面不在（分身回应传不到会议 worker）");
+    if (!/\/api\/zhiyu\/meetings\/:id\/speak/.test(routes)) fail("会议 speak 路由不在（分身无法在会中开口）");
+    const agent = read("gateway/zhiyu/meeting-agent.js");
+    if (!/deliverEvidenceMessage/.test(agent) || !/humanMessageHook/.test(agent)) fail("会议消息未走 deliverEvidenceMessage + humanMessageHook");
+    const router = read("gateway/zhiyu/room-router.js");
+    if (!/matchMentions/.test(router) || !/resolveMentions/.test(router)) fail("房间路由未按 @名字 点名分身");
+    if (!/mentioned\.length \? mentioned :/.test(router)) fail("点名未优先于广播征询");
+    if (!/replyToSeq: message\.seq/.test(router)) fail("分身回应未以 replyToSeq 回写会话文字记录");
+    const index = read("gateway/zhiyu/index.js");
+    if (!/registerMeetingAgentRoutes\(app, \{[\s\S]{0,200}?humanMessageHook/.test(index)) fail("会议 agent 路由未接 humanMessageHook");
+    if (!/kind: "agent"/.test(router)) fail("房间路由不产生 kind=agent 回应行");
+    try {
+      execFileSync(process.execPath, ["--test", path.join(ROOT, "scripts/test-zhiyu-voice-meeting.mjs")], {
+        cwd: ROOT, encoding: "utf8", timeout: 180_000, stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (e) {
+      fail(`真跑场景测试失败: ${String(e.stdout || e.stderr || e.message).slice(-800)}`);
+    }
+    return "真跑：会中场主点名分身 → 分身回应回写会话文字记录 → to-say 取到 → speak 合成语音";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

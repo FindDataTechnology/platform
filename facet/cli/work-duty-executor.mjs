@@ -249,7 +249,7 @@ export function failureDraft(error, { stage = null, packPath = null, duty = null
  * `opts.pack` and the resolved role on `opts.agent`. The session is stopped
  * once its one turn resolves — the round only needs the answer text.
  */
-async function openDutyHarnessSession(ctx, { env = process.env, packTools = null, acp = null, config = null, base = null, explicitHarness = null } = {}) {
+async function openDutyHarnessSession(ctx, { env = process.env, packTools = null, acp = null, config = null, base = null, explicitHarness = null, workStore = null, workSpace = null, workNode = null, workSurface = "facet.duty" } = {}) {
   const opened = await openWorkHarnessSession(ctx?.task ?? null, {
     // Carry the round's env (including any steward role-token patch prepared
     // for the assigned role) into the ACP session so obligation rows and the
@@ -266,6 +266,10 @@ async function openDutyHarnessSession(ctx, { env = process.env, packTools = null
     ...(packTools ? { packTools } : {}),
     ...(config ? { config } : {}),
     ...(base ? { base } : {}),
+    ...(workStore ? { workStore } : {}),
+    ...(workSpace ? { workSpace } : {}),
+    ...(workNode ? { workNode } : {}),
+    workSurface,
   });
   if (!opened || !opened.session) {
     throw workError("NO_EXECUTOR", `no ACP session opened for duty '${ctx?.duty ?? "?"}'`);
@@ -327,6 +331,10 @@ export function createStewardDutyExecutor({
   config = null,
   base = null,
   home = null,
+  workStore = null,
+  workSpace = null,
+  workNode = null,
+  workSurface = "facet.duty",
 } = {}) {
   const defaultEnv = env ?? process.env;
   const injected = typeof openSession === "function" ? openSession : null;
@@ -367,6 +375,10 @@ export function createStewardDutyExecutor({
         config,
         base,
         explicitHarness: norm.harness,
+        workStore,
+        workSpace,
+        workNode,
+        workSurface,
       }));
 
       let result;

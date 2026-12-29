@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-023-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在基线 a20f6dae2d 上重新补齐 us-edu-public-catalog-live 的证据载体 change education-public-catalog-evidence：2026-12-29 10:22 CST 重新实测公网 https://qicai.finddatatech.cloud/api/mcp 匿名 initialize 200（331ms、via 1.1 Caddy、32 hex Mcp-Session-Id）与同会话 3 只读工具真调（edu_overview status=ok、按许可层分组 2668 条并与 fd_edu 库计数逐项对账，edu_search / edu_item_detail 返回带许可层的真实条目），同时登记 Caddy 5 上游、fd-prod/edu-catalog 部署、pytest 34 passed 与恢复前 2026-12-25 channel_failure 留档；蓝图仅补 links.changes 与 history v7（version 7），故事 status 保持 draft、不标 verified。",
+    "changes": [
+      {
+        "area": "scripts/probe-education-public-catalog.mjs",
+        "description": "新增公网公开面只读探针：按 MCP streamable-http 匿名依次调用 initialize（Accept 带 application/json 与 text/event-stream）→ notifications/initialized → tools/list → edu_overview / edu_search / edu_item_detail → 4 次 initialize 稳定性复测 → qicai 首页与 hoisted JS 检查，输出原始回执 JSON 且不落完整会话 id（只记 sha256 与形态）。"
+      },
+      {
+        "area": "scripts/test-education-public-catalog-stories.mjs",
+        "description": "新增 us-edu-public-catalog-live 的 2 条场景判据（acc-edu-pub-1 / acc-edu-pub-2）：在 JS 里独立复算许可层分组求和、by_channel 与 fd_edu 库 education_source / published_items 计数三方对账，校验回执与 raw/pytest 产物 sha256 互锁、Caddy 5 上游与 5 台 Ready 节点、仅 3 只读工具、首页真 MCP 调用、恢复前失败留档，并带 14 组篡改负例自证。"
+      },
+      {
+        "area": "openspec/changes/education-public-catalog-evidence/（.openspec.yaml、proposal.md、specs/education-public-catalog-evidence/spec.md、acceptance.yaml、tasks.md、receipts/public-catalog-2026-12-29.json、receipts/artifacts/{public-catalog-raw.json,pytest.txt}）",
+        "description": "新增教育公开目录故事证据载体 change：回执与产物为本包 2026-12-29 10:22 CST 实测重采（raw 记录公网探针、Caddy route_block 与 5 上游直探、集群节点、fd-prod/edu-catalog 部署、fd_edu 库计数、fd-industry-data@d067ac4 文件指纹、fd-qicai-web@9d53eb3 源码指纹与行号漂移、pytest 34 passed in 28.20s），acceptance.yaml 以可跑命令声明覆盖 2 条场景。"
+      },
+      {
+        "area": "product-blueprints/education.yaml",
+        "description": "只做双侧登记：为 us-edu-public-catalog-live 补 links.changes: [education-public-catalog-evidence]，蓝图 version 6→7、updated 2026-12-29 并追加 history v7；故事正文、验收场景与 status: draft 均未改动，不把未完成工作标成完成。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-023-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例（summary、changes、verification、risks、followUps 与 refs），status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/probe-education-public-catalog.mjs --out /tmp/pkt023-probe-public.json",
+        "result": "exit 0；captured_at=2026-12-29T10:22:14.299+08:00；initialize 200（331ms，via 1.1 Caddy，text/event-stream，Mcp-Session-Id 32 hex sha256=55afb337…f9997）；tools/list 仅 edu_search / edu_item_detail / edu_overview；edu_overview 200（3658ms）status=ok、published_by_license_layer={oa_cc_by:122, cc0_pd:230, metadata_only:134, cc-by-nc:2182}；edu_search(calculus, limit=2) 200（3596ms）2 条；edu_item_detail(edu.book.wikibooks.en.5899) 200（3513ms）oa_cc_by；4 次 stability 全 200 带会话（46–55ms）；首页 200（7662 bytes，104ms）+ hoisted JS 200（8506 bytes）且含 callTool(\"edu_search\"/\"edu_overview\")",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-1",
+        "result": "PASS us-edu-public-catalog-live.acc-edu-pub-1 — 匿名 initialize 200（331ms，via 1.1 Caddy）+ 32 hex Mcp-Session-Id；Caddy /api/mcp→/public/mcp 轮询 5 台 Ready 节点 31909（5/5 直探 400 健康）；4 次稳定性复测全 200 带会话；负例自证；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-2",
+        "result": "PASS us-edu-public-catalog-live.acc-edu-pub-2 — 3 只读工具匿名真调（tools/list 仅 edu_search/edu_item_detail/edu_overview）；edu_overview ok（3658ms）许可层 {oa_cc_by:122,cc0_pd:230,metadata_only:134,cc-by-nc:2182} 合计 2668 = fd_edu 库计数；edu_search(calculus) 2 条带许可层/来源/as_of；edu_item_detail edu.book.wikibooks.en.5899 oa_cc_by + 卡片边界；首页 200 且 hoisted JS 调 edu_search/edu_overview；恢复前 2026-12-25 20:48 channel_failure 在册；负例自证；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-education-public-catalog-stories.mjs --all",
+        "result": "PASS us-edu-public-catalog-live.acc-edu-pub-1 与 PASS us-edu-public-catalog-live.acc-edu-pub-2，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs education-public-catalog-evidence",
+        "result": "education-public-catalog-evidence: 2 scenario declaration(s) valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml",
+        "result": "product-blueprints/education.yaml: OK — 17 story(ies), version 7；✔ strict 通过；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate education-public-catalog-evidence --strict",
+        "result": "Change 'education-public-catalog-evidence' is valid；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "cd <git archive d067ac4 隔离目录> && ~/finddata/fd-industry-data/.venv/bin/python -m pytest tests/test_edu_public_read_tier.py tests/test_edu_catalog_surface.py tests/test_edu_catalog_schema_sql.py -q",
+        "result": ".................................. [100%] 34 passed in 28.20s；exit 0（产物写入 receipts/artifacts/pytest.txt）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1，12 处违反，均为仓库既有问题（zhiyantai-internal 仓不可读、其他 change 的 story 关系/声明缺失），不涉及本 change education-public-catalog-evidence 或故事 us-edu-public-catalog-live；本包未改动这些既有问题",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "重建后的 fd_edu 目录为 7 通道 2668 条，缺 gutenberg_catalog 与 podcast_rss；首页写死的示例查询 Democracy and Education 返回真 no_match（0 条），页面右栏显示「未实时确认」；不影响 2 条验收判据要求的 initialize 与按许可层分组的 edu_overview 概况。",
+      "edu-catalog 为单副本单 Pod（fd-prod/edu-catalog 1/1），会话存于进程内，不支持跨 Pod 会话共享。",
+      "蓝图 acc-edu-pub-2 Given 引用 fd-qicai-web src/pages/index.astro:21/:59/:316 是旧快照，当前 fd-qicai-web@9d53eb3 行号为 :21/:60/:341/:356；按工作约束未改验收正文，只在回执登记漂移。",
+      "2026-12-28 02:12 CST 左右单次公网 initialize 曾出现一次 502，随后复现不了（2026-12-28 连续 10 次 + 本次 5 次均 200），根因未定位。",
+      "本包仅在平台仓登记证据载体与判据，不改 fd-industry-data / fd-qicai-web 实现或生产目录数据；也不触碰 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json，避免与最新 main 冲突。",
+      "仓库级 check-product-blueprint.mjs changes --strict 仍有 12 处与本包无关的既有违反（含 zhiyantai-internal 仓不可读），未在本包处理。"
+    ],
+    "followUps": [
+      "若要把 us-edu-public-catalog-live 的 status 升为 verified，需人类确认上述诚实边界后按流程/归档门处理（本包保持 draft）。",
+      "若需覆盖首页写死的 Democracy and Education 示例查询，需在 fd-industry-data / fd-qicai-web 侧补灌缺失通道或调整示例查询（不在本包范围）。",
+      "仓库级 check-product-blueprint.mjs changes --strict 的 12 处既有违反需在对应仓/change 处置。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/specs/education-public-catalog-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/tasks.md"
+    },
+    {
+      "id": "receipt",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/receipts/public-catalog-2026-12-29.json"
+    },
+    {
+      "id": "raw-artifact",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/receipts/artifacts/public-catalog-raw.json"
+    },
+    {
+      "id": "pytest-artifact",
+      "path": "../../../../../openspec/changes/education-public-catalog-evidence/receipts/artifacts/pytest.txt"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-education-public-catalog.mjs"
+    },
+    {
+      "id": "story-test-script",
+      "path": "../../../../../scripts/test-education-public-catalog-stories.mjs"
+    },
+    {
+      "id": "education-blueprint",
+      "path": "../../../../../product-blueprints/education.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-023 基于当前 main（a20f6dae2d）重做 us-edu-public-catalog-live 证据载体：10:22 CST 重采公网匿名 initialize / 3 只读工具 / 首页真响应回执与产物，新增探针与场景判据脚本、openspec change 与蓝图 links/history v7 登记；补全变更摘要对象实例并记录真实验证结果、遗留风险与后续事项"
+    }
+  ]
+}

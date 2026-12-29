@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "discovery",
   "name": "Discovery 探索发现模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。",
   "orchestration": {
     "strategy": "exploration-round",
@@ -84,8 +84,14 @@
         "stage": "synthesize",
         "title": "证据质量评审",
         "type": "judge",
-        "required": false,
-        "description": "评审证据是否可追溯、是否覆盖反例；当前记录待评审状态。"
+        "required": true,
+        "description": "由 doubao harness 自动评审证据质量与反例覆盖（judge.auto），也可用 sprint judge 手动重评或看板人工批准。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 exploration-brief 与证据材料：结论是否能追溯到真实证据来源；是否覆盖支持与反对证据、反例和未决问题；假设与风险是否明确；决策建议是否超出证据范围。缺少来源、只列观点或忽略反例时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
       },
       {
         "id": "discovery-docs",
@@ -203,7 +209,8 @@
         "version": "1.0.0",
         "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "decision-summary",
@@ -216,7 +223,28 @@
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "discovery-evidence",
+      "title": "Discovery 证据与方案手册",
+      "file": "materials/discovery-evidence.md",
+      "stages": [
+        "frame",
+        "research",
+        "synthesize"
+      ]
+    },
+    {
+      "id": "discovery-decision",
+      "title": "Discovery 决策手册",
+      "file": "materials/discovery-decision.md",
+      "stages": [
+        "decide"
+      ]
     }
   ]
 }

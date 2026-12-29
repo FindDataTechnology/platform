@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
+import { compareDevModeExplanations, explainDevMode } from "../../lib/development-mode-explain.js";
+import { resolveTemplate, publishTemplate } from "../../lib/object-templates/store.js";
+import { upgradeModeDocuments } from "../../lib/development-document-upgrade.js";
 import { buildPackInventory, resolveAbilityBinding } from "../../lib/development-bindings.js";
 import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
 import {
@@ -26,12 +29,15 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
   "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
+  "facet mode explain <id> [--strict] [--repo .] [--dir modes dir]",
+  "facet mode compare [id ...] [--ids a,b] [--strict] [--repo .] [--dir modes dir]",
   "facet mode validate [--id fast-sprint] [--strict-abilities] [--repo .] [--dir modes dir]",
+  "facet mode upgrade-documents [--id fast-sprint] [--to <templateId@version>] [--write] [--repo .] [--dir modes dir]",
   "facet mode recommend [--goal \"...\"] [--strategy balanced|reliability|speed] [--repo .] [--dir modes dir] [--sprint-dir dir] [--no-history]",
   "facet mode export <id> [--out file] [--repo .] [--dir modes dir]",
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
@@ -156,10 +162,70 @@ function validateBundleFiles(files) {
   if (total > MAX_BUNDLE_BYTES) throw Object.assign(new Error("mode bundle exceeds 5MB"), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
 }
 
+function readTemplateDirFiles(rootDir) {
+  const files = {};
+  let count = 0;
+  let totalBytes = 0;
+  const walk = (dir, relBase) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === ".DS_Store") continue;
+      const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+      const abs = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) throw Object.assign(new Error(`object template contains symlink: ${rel}`), { code: "DEV_MODE_BUNDLE_INVALID" });
+      if (entry.isDirectory()) { walk(abs, rel); continue; }
+      if (!entry.isFile()) continue;
+      const buf = fs.readFileSync(abs);
+      count += 1;
+      totalBytes += buf.length;
+      if (count > MAX_BUNDLE_FILES) throw Object.assign(new Error(`mode bundle object template exceeds ${MAX_BUNDLE_FILES} files`), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
+      if (totalBytes > MAX_BUNDLE_BYTES) throw Object.assign(new Error("mode bundle object template exceeds 5MB"), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
+      if (buf.includes(0)) throw Object.assign(new Error(`binary object template asset is not supported: ${rel}`), { code: "DEV_MODE_BUNDLE_BINARY" });
+      files[rel] = buf.toString("utf8");
+    }
+  };
+  walk(rootDir, "");
+  return { files, count, totalBytes };
+}
+
+function collectReferencedTemplates(snapshot, repoRoot) {
+  const refs = new Map();
+  for (const doc of Array.isArray(snapshot?.documents) ? snapshot.documents : []) {
+    const pin = doc?.template;
+    if (!pin?.id || !pin?.version) continue;
+    const key = `${pin.id}@${pin.version}`;
+    if (!refs.has(key)) refs.set(key, { id: pin.id, version: pin.version, digest: pin.digest ?? null });
+    else if (pin.digest && refs.get(key).digest && refs.get(key).digest !== pin.digest) {
+      throw Object.assign(new Error(`mode ${snapshot?.id ?? ""} pins conflicting digests for template ${key}`), { code: "DEV_MODE_BUNDLE_INVALID" });
+    }
+  }
+  const objectsRoot = path.join(path.resolve(repoRoot), "objects");
+  const out = [];
+  for (const pin of refs.values()) {
+    let resolved;
+    try {
+      resolved = resolveTemplate(objectsRoot, `${pin.id}@${pin.version}`);
+    } catch (err) {
+      throw Object.assign(new Error(`cannot bundle referenced object template ${pin.id}@${pin.version}: ${err?.message ?? err}`), { code: "DEV_MODE_BUNDLE_TEMPLATE_MISSING" });
+    }
+    if (pin.digest && resolved.digest !== pin.digest) {
+      throw Object.assign(new Error(`cannot bundle referenced object template ${pin.id}@${pin.version}: pin ${pin.digest} != registry ${resolved.digest}`), { code: "DEV_MODE_BUNDLE_TEMPLATE_MISMATCH" });
+    }
+    const packedTemplate = readTemplateDirFiles(resolved.dir);
+    out.push({
+      id: pin.id,
+      version: pin.version,
+      digest: resolved.digest,
+      files: packedTemplate.files,
+    });
+  }
+  return out;
+}
+
 function buildBundleForMode(id, { repoRoot, dir }) {
   const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
   const modeDir = path.dirname(snapshot.manifestPath);
   const packed = readModeDirFiles(modeDir);
+  const objectTemplates = collectReferencedTemplates(snapshot, repoRoot);
   const bundle = {
     schema: MODE_BUNDLE_SCHEMA,
     exportedAt: new Date().toISOString(),
@@ -173,9 +239,77 @@ function buildBundleForMode(id, { repoRoot, dir }) {
       materials: Array.isArray(snapshot.materials) ? snapshot.materials.map((m) => ({ id: m.id, title: m.title, file: m.file, path: m.path })) : [],
       method: snapshot.method ?? null,
     },
+    ...(objectTemplates.length ? { objectTemplates } : {}),
     files: packed.files,
   };
   return { snapshot, modeDir, packed, bundle };
+}
+
+function validateBundledTemplates(bundle) {
+  const list = bundle?.objectTemplates;
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) throw Object.assign(new Error("bundle.objectTemplates must be an array"), { code: "DEV_MODE_BUNDLE_INVALID" });
+  if (list.length > 32) throw Object.assign(new Error("bundle.objectTemplates exceeds 32 entries"), { code: "DEV_MODE_BUNDLE_INVALID" });
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw Object.assign(new Error(`bundle.objectTemplates[${i}] must be an object`), { code: "DEV_MODE_BUNDLE_INVALID" });
+    const id = String(item.id ?? "").trim();
+    const version = String(item.version ?? "").trim();
+    const digest = String(item.digest ?? "").trim();
+    if (!/^[a-z0-9][a-z0-9-]{0,95}$/.test(id)) throw Object.assign(new Error(`bundle.objectTemplates[${i}].id is invalid`), { code: "DEV_MODE_BUNDLE_INVALID" });
+    if (!/^\d+\.\d+\.\d+(?:[-+].*)?$/.test(version)) throw Object.assign(new Error(`bundle.objectTemplates[${i}].version must be semver`), { code: "DEV_MODE_BUNDLE_INVALID" });
+    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw Object.assign(new Error(`bundle.objectTemplates[${i}].digest must be sha256`), { code: "DEV_MODE_BUNDLE_INVALID" });
+    const files = item.files;
+    if (!files || typeof files !== "object" || Array.isArray(files) || !Object.prototype.hasOwnProperty.call(files, "template.json")) {
+      throw Object.assign(new Error(`bundle.objectTemplates[${i}].files must be an object including template.json`), { code: "DEV_MODE_BUNDLE_INVALID" });
+    }
+    const fileKeys = Object.keys(files);
+    if (fileKeys.length > MAX_BUNDLE_FILES) throw Object.assign(new Error(`bundled object template ${id}@${version} exceeds ${MAX_BUNDLE_FILES} files`), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
+    let total = 0;
+    for (const rel of fileKeys) {
+      const normalized = rel.replace(/\\/g, "/");
+      if (!normalized || path.isAbsolute(normalized) || normalized.split("/").includes("..") || normalized.startsWith("/")) {
+        throw Object.assign(new Error(`unsafe file path in bundled object template ${id}@${version}: ${rel}`), { code: "DEV_MODE_BUNDLE_INVALID" });
+      }
+      if (typeof files[rel] !== "string") throw Object.assign(new Error(`bundled object template file must be text: ${rel}`), { code: "DEV_MODE_BUNDLE_INVALID" });
+      total += Buffer.byteLength(files[rel], "utf8");
+    }
+    if (total > MAX_BUNDLE_BYTES) throw Object.assign(new Error(`bundled object template ${id}@${version} exceeds 5MB`), { code: "DEV_MODE_BUNDLE_TOO_LARGE" });
+    out.push({ id, version, digest, files });
+  }
+  return out;
+}
+
+function installBundledTemplates(assets, { repoRoot }) {
+  if (!assets.length) return [];
+  if (!repoRoot) throw Object.assign(new Error("installing bundled object templates requires a repo root (--repo)"), { code: "DEV_MODE_BUNDLE_TEMPLATE_ROOT_MISSING" });
+  const objectsRoot = path.join(path.resolve(repoRoot), "objects");
+  fs.mkdirSync(objectsRoot, { recursive: true });
+  const results = [];
+  for (const asset of assets) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-bundle-template-"));
+    try {
+      for (const [rel, content] of Object.entries(asset.files)) {
+        const dest = path.join(tmpDir, rel);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, content, "utf8");
+      }
+      const published = publishTemplate(objectsRoot, tmpDir);
+      if (!published.ok) {
+        const message = (published.errors ?? []).map((e) => `${e.code || "ERROR"}: ${e.message || e}`).join("; ");
+        const code = (published.errors ?? []).some((e) => e.code === "TEMPLATE_VERSION_IMMUTABLE") ? "TEMPLATE_VERSION_IMMUTABLE" : "DEV_MODE_BUNDLE_TEMPLATE_INVALID";
+        throw Object.assign(new Error(`bundled object template ${asset.id}@${asset.version} install failed: ${message}`), { code });
+      }
+      if (published.digest !== asset.digest) {
+        throw Object.assign(new Error(`bundled object template ${asset.id}@${asset.version} digest mismatch: bundle ${asset.digest}, package ${published.digest}`), { code: "DEV_MODE_BUNDLE_TEMPLATE_MISMATCH" });
+      }
+      results.push({ id: asset.id, version: asset.version, digest: published.digest, status: published.status });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+  return results;
 }
 
 function installBundleIntoModes(bundle, { repoRoot, dir, id = null, force = false }) {
@@ -183,6 +317,7 @@ function installBundleIntoModes(bundle, { repoRoot, dir, id = null, force = fals
     throw Object.assign(new Error(`unsupported mode bundle schema: ${bundle?.schema ?? "missing"}`), { code: "DEV_MODE_BUNDLE_INVALID" });
   }
   validateBundleFiles(bundle.files);
+  const bundledTemplates = validateBundledTemplates(bundle);
   let manifest;
   try { manifest = JSON.parse(bundle.files["mode.json"]); } catch {
     throw Object.assign(new Error("bundle mode.json is not valid JSON"), { code: "DEV_MODE_BUNDLE_INVALID" });
@@ -200,6 +335,7 @@ function installBundleIntoModes(bundle, { repoRoot, dir, id = null, force = fals
   if (fs.existsSync(targetDir) && !force) {
     throw Object.assign(new Error(`development mode already exists: ${targetId} (${targetDir}); pass --force to overwrite`), { code: "DEV_MODE_EXISTS", details: { id: targetId, dir: targetDir } });
   }
+  const templatesInstalled = installBundledTemplates(bundledTemplates, { repoRoot });
   fs.mkdirSync(modesDir, { recursive: true });
   const backupDir = `${targetDir}.backup-${process.pid}`;
   const existed = fs.existsSync(targetDir);
@@ -218,6 +354,7 @@ function installBundleIntoModes(bundle, { repoRoot, dir, id = null, force = fals
       dir: targetDir,
       manifestPath: path.join(targetDir, "mode.json"),
       fileCount: Object.keys(bundle.files).length,
+      ...(templatesInstalled.length ? { templatesInstalled } : {}),
       summary: summarizeDevMode(snapshot),
     };
   } catch (err) {
@@ -282,7 +419,7 @@ export async function modeMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, usage: USAGE }));
       return 0;
     }
-    const maxPositional = (cmd === "experiment" || cmd === "market") ? 3 : (["use", "init", "export", "import"].includes(cmd) ? 2 : 1);
+    const maxPositional = cmd === "compare" ? 64 : (cmd === "experiment" || cmd === "market") ? 3 : (["use", "init", "export", "import", "explain"].includes(cmd) ? 2 : 1);
     if (positional.length > maxPositional) throw Object.assign(new Error("unexpected positional arguments for mode " + cmd), { code: "USAGE" });
     const repoRoot = path.resolve(flags.repo ?? process.cwd());
     const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -339,6 +476,48 @@ export async function modeMain(argv = [], deps = {}) {
       const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
       log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, summary: summarizeDevMode(snapshot), mode: snapshot }));
       return 0;
+    }
+
+    if (cmd === "explain") {
+      const rawId = String(positional[1] ?? flags.id ?? "").trim();
+      if (!rawId) throw Object.assign(new Error("usage: facet mode explain <id> [--strict] [--repo .] [--dir modes dir]"), { code: "USAGE" });
+      const snapshot = loadDevModeSnapshot(rawId, { repoRoot, dir });
+      const inventory = buildPackInventory(repoRoot);
+      const bindings = snapshot.method?.bindings ?? null;
+      const abilityBinding = bindings?.abilities ? resolveAbilityBinding(bindings, { inventory }) : null;
+      const explained = explainDevMode(snapshot, { abilityBinding });
+      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, ...explained }));
+      return flags.strict && !explained.readiness.ok ? 1 : 0;
+    }
+
+    if (cmd === "compare") {
+      let ids = positional.slice(1).map((id) => String(id).trim()).filter(Boolean);
+      if (flags.ids) ids = String(flags.ids).split(",").map((id) => id.trim()).filter(Boolean);
+      if (!ids.length) {
+        ids = listDevModes({ repoRoot, dir }).modes.filter((mode) => mode.ok !== false).map((mode) => mode.id);
+      }
+      const inventory = buildPackInventory(repoRoot);
+      const explanations = ids.map((id) => {
+        const snapshot = loadDevModeSnapshot(id, { repoRoot, dir });
+        const bindings = snapshot.method?.bindings ?? null;
+        const abilityBinding = bindings?.abilities ? resolveAbilityBinding(bindings, { inventory }) : null;
+        return explainDevMode(snapshot, { abilityBinding });
+      });
+      const comparison = compareDevModeExplanations(explanations);
+      log(JSON.stringify({ ok: true, active: readActiveMode(activeFile), activeFile, ...comparison }));
+      return flags.strict && !comparison.allReady ? 1 : 0;
+    }
+
+    if (cmd === "upgrade-documents") {
+      const result = upgradeModeDocuments({
+        repoRoot,
+        modesDir: dir,
+        modeId: flags.id !== undefined ? String(flags.id).trim() : null,
+        toRef: flags.to !== undefined ? String(flags.to).trim() : null,
+        write: Boolean(flags.write),
+      });
+      log(JSON.stringify(result));
+      return result.ok ? 0 : 1;
     }
 
     if (cmd === "validate") {

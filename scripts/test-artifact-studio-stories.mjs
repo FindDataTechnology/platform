@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario or --all；无参被单元分片收集不算失败
-// artifact-studio 故事场景判据（product-blueprints/artifact-studio.yaml us-as-reviewable-artifact）：
-//   A1 —— 含看板面板的产物在评审读面带每块面板的取数时间；刷新后仍为旧数据的面板标「陈旧」并保留真实旧取数时间
-//   A2 —— 面板快照无取数时间时明示「时间未知」，不留空白冒充新鲜
+// artifact-studio 故事场景判据（product-blueprints/artifact-studio.yaml）：
+//   us-as-reviewable-artifact:
+//     A1 —— 含看板面板的产物在评审读面带每块面板的取数时间；刷新后仍为旧数据的面板标「陈旧」并保留真实旧取数时间
+//     A2 —— 面板快照无取数时间时明示「时间未知」，不留空白冒充新鲜
+//   us-as-draft-then-publish:
+//     A1 —— 一件已发布的产物连续改草稿若干次但不发布：线上版本不变，草稿可预览
+//     A2 —— 草稿结构不合服务端 spec 时尝试发布：发布被拒并指出不合规字段，线上保持旧版
 // 真跑仓内实现：facet/artifact-routes.js 的 /api/artifacts* 路由处理器 + lib/artifact-ledger.js 的
-// 面板新鲜度核心（artifact-panel-freshness/1）+ facet/web/public/artifacts.html 的面板卡接线；
-// 不触网、不依赖外部 PG。判据不成立时具名 FAIL 非零退出，不放绿。
+// 面板新鲜度核心（artifact-panel-freshness/1）、服务端 spec 门禁（artifact-spec/1）与草稿/线上分离，
+// 以及 facet/web/public/artifacts.html 的面板卡接线；不触网、不依赖外部 PG。
+// 判据不成立时具名 FAIL 非零退出，不放绿。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +26,6 @@ import {
 import { makeMemoryArtifactStore } from "../test/artifact-memory-store.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const STORY = "us-as-reviewable-artifact";
 const UI_FILE = path.join(ROOT, "facet", "web", "public", "artifacts.html");
 
 const arg = (name) => {
@@ -32,12 +36,8 @@ const story = arg("story");
 const scenario = arg("scenario");
 const all = process.argv.includes("--all");
 if (!story && !all) {
-  console.log("usage: --story us-as-reviewable-artifact --scenario A1|A2 | --all（acceptance 探针，无参即空跑）");
+  console.log("usage: --story us-as-reviewable-artifact|us-as-draft-then-publish --scenario A1|A2 | --all（acceptance 探针，无参即空跑）");
   process.exit(0);
-}
-if (story && story !== STORY) {
-  console.error(`fail: unknown story ${story}`);
-  process.exit(2);
 }
 
 function must(cond, msg) {
@@ -361,28 +361,183 @@ async function checkA2() {
   return "缺失/非法/空白取数时间面板及 spec-only 面板均明示「时间未知」（state=unknown、fresh=false、timeLabel/fetchedAtLabel 与徽章非空）；详情/列表/纯账本一致，/artifacts 页面渲染「时间未知」徽章与取数时间回落文案";
 }
 
+async function checkDraftA1() {
+  const { app } = setup();
+  const onlineV1 = JSON.stringify({ panels: [{ id: "p1", title: "收入" }] });
+  const draftV2 = JSON.stringify({ panels: [{ id: "p1", title: "收入 v2" }] });
+  const draftV3 = JSON.stringify({ panels: [{ id: "p1", title: "收入 v3" }] });
+
+  let res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-draft-a1", title: "收入看板", kind: "dashboard", content: onlineV1 },
+  });
+  must(res.statusCode === 201, `登记产物失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.artifact?.status === "draft" && res.body.artifact?.revision === 1, `新产物应为 draft r1：${JSON.stringify(res.body.artifact && { status: res.body.artifact.status, revision: res.body.artifact.revision })}`);
+
+  res = await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-draft-a1" },
+    body: { decision: "approve", note: "初版通过" },
+  });
+  must(res.statusCode === 200, `初版评审失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", {
+    params: { artifactId: "art-draft-a1" },
+    body: { note: "上线 r1" },
+  });
+  must(res.statusCode === 200, `初版发布失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === onlineV1, `初版线上快照不对：${JSON.stringify(res.body.published && { version: res.body.published.version })}`);
+  must(res.body.hasUnpublishedChanges === false, `初版发布后仍标未发布变更：${res.body.hasUnpublishedChanges}`);
+
+  // 第一次改草稿：revision 前进到 r2，线上仍是 r1 快照。
+  res = await app.call("POST", "/api/artifacts", { body: { id: "art-draft-a1", content: draftV2 } });
+  must(res.statusCode === 200, `改草稿 v2 失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.artifact?.revision === 2 && res.body.artifact?.status === "draft", `草稿 v2 状态不对：${JSON.stringify(res.body.artifact && { status: res.body.artifact.status, revision: res.body.artifact.revision })}`);
+  must(res.body.hasUnpublishedChanges === true, "改草稿 v2 后未标记有未发布变更");
+  must(res.body.artifact?.publishedVersion === "r1", `草稿 v2 后 publishedVersion=${res.body.artifact?.publishedVersion}（应 r1）`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === onlineV1, "改草稿 v2 污染了线上版本");
+  must(res.body.artifact?.publishGate?.reason === "ARTIFACT_APPROVAL_REQUIRED", `草稿 v2 应因缺当前 revision 评审被门禁挡住：${JSON.stringify(res.body.artifact?.publishGate)}`);
+
+  // 第二次改草稿：revision 前进到 r3，线上仍是 r1 快照（改若干次都不发布）。
+  res = await app.call("POST", "/api/artifacts", { body: { id: "art-draft-a1", content: draftV3 } });
+  must(res.statusCode === 200, `改草稿 v3 失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.artifact?.revision === 3 && res.body.artifact?.status === "draft", `草稿 v3 状态不对：${JSON.stringify(res.body.artifact && { status: res.body.artifact.status, revision: res.body.artifact.revision })}`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === onlineV1, "改草稿 v3 污染了线上版本");
+
+  // 草稿端点可预览最新工作副本；线上端点保持旧版。
+  res = await app.call("GET", "/api/artifacts/:artifactId/draft", { params: { artifactId: "art-draft-a1" } });
+  must(res.statusCode === 200, `草稿预览失败：HTTP ${res.statusCode}`);
+  must(res.body.previewable === true, `草稿端点 previewable=${res.body.previewable}（应 true）`);
+  must(res.body.draft?.revision === 3 && res.body.draft?.content === draftV3, "草稿预览未返回最新 r3 草稿内容");
+  must(res.body.publishedVersion === "r1" && res.body.hasUnpublishedChanges === true, `草稿预览未同时带线上 r1 与未发布标记：${JSON.stringify({ publishedVersion: res.body.publishedVersion, hasUnpublishedChanges: res.body.hasUnpublishedChanges })}`);
+
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-draft-a1" } });
+  must(res.statusCode === 200, `线上版本读面失败：HTTP ${res.statusCode}`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === onlineV1, "线上版本端点被草稿改动改写");
+
+  res = await app.call("GET", "/api/artifacts/:artifactId", { params: { artifactId: "art-draft-a1" } });
+  must(res.statusCode === 200, `详情读面失败：HTTP ${res.statusCode}`);
+  must(res.body.draft?.revision === 3 && res.body.draft?.content === draftV3, "详情草稿不是最新 r3");
+  must(res.body.published?.version === "r1" && res.body.published?.content === onlineV1, "详情线上版本不是旧版 r1");
+  must(res.body.hasUnpublishedChanges === true, "详情未标记有未发布变更");
+
+  res = await app.call("GET", "/api/artifacts", { query: {} });
+  must(res.statusCode === 200, `列表读面失败：HTTP ${res.statusCode}`);
+  const listed = res.body.artifacts?.find((a) => a.id === "art-draft-a1");
+  must(listed && listed.revision === 3 && listed.publishedVersion === "r1" && listed.hasUnpublishedChanges === true, `列表读面草稿/线上版本不对：${JSON.stringify(listed && { revision: listed.revision, publishedVersion: listed.publishedVersion, hasUnpublishedChanges: listed.hasUnpublishedChanges })}`);
+
+  // 发布是显式一步：当前 revision 通过评审后再显式发布，线上才推进到 r3。
+  res = await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-draft-a1" },
+    body: { decision: "approve", note: "r3 通过" },
+  });
+  must(res.statusCode === 200, `r3 评审失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-draft-a1" }, body: {} });
+  must(res.statusCode === 200, `r3 显式发布失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.published?.version === "r3" && res.body.published?.content === draftV3, "显式发布后线上未推进到 r3");
+  must(res.body.hasUnpublishedChanges === false, "显式发布后仍标未发布变更");
+
+  return "已发布 r1 产物连续两次改草稿（r2/r3）不发布：线上版本始终 r1 且内容不变，草稿预览返回最新 r3（previewable=true），详情/列表/线上端点一致；旧审批失效，显式 approve+publish 才把线上推进到 r3";
+}
+
+async function checkDraftA2() {
+  const { app } = setup();
+  const validV1 = JSON.stringify({ panels: [{ id: "p1", title: "收入" }] });
+  const invalidV2 = JSON.stringify({ panels: [{ id: "p2" }] });
+  const fixedV3 = JSON.stringify({ panels: [{ id: "p2", title: "订单" }] });
+
+  let res = await app.call("POST", "/api/artifacts", {
+    body: { id: "art-draft-a2", title: "经营看板", kind: "dashboard", content: validV1 },
+  });
+  must(res.statusCode === 201, `登记产物失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  res = await app.call("POST", "/api/artifacts/:artifactId/reviews", {
+    params: { artifactId: "art-draft-a2" },
+    body: { decision: "approve" },
+  });
+  must(res.statusCode === 200, `初版评审失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-draft-a2" }, body: {} });
+  must(res.statusCode === 200, `初版发布失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === validV1, "初版线上快照不对");
+
+  // 结构不合服务端 spec 的草稿可以自由保存（草稿随便改），但 publishGate 立即指出不合规字段。
+  res = await app.call("POST", "/api/artifacts", { body: { id: "art-draft-a2", content: invalidV2 } });
+  must(res.statusCode === 200, `不合规草稿应可保存：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.artifact?.revision === 2 && res.body.artifact?.status === "draft", "不合规草稿保存后应为 draft r2");
+  must(res.body.artifact?.publishGate?.reason === "ARTIFACT_SPEC_INVALID", `不合规草稿 publishGate.reason=${res.body.artifact?.publishGate?.reason}（应 ARTIFACT_SPEC_INVALID）`);
+  must(Array.isArray(res.body.artifact?.publishGate?.fields) && res.body.artifact.publishGate.fields.includes("content.panels[0].title"), `publishGate 未指出不合规字段 content.panels[0].title：${JSON.stringify(res.body.artifact?.publishGate?.fields)}`);
+
+  const assertSpecRejected = (body, label) => {
+    must(body?.ok === false && body?.error === "ARTIFACT_SPEC_INVALID", `${label} 未以 ARTIFACT_SPEC_INVALID 拒绝：${JSON.stringify({ ok: body?.ok, error: body?.error })}`);
+    must(Array.isArray(body.fields) && body.fields.includes("content.panels[0].title"), `${label} 未指出不合规字段 content.panels[0].title：${JSON.stringify(body.fields)}`);
+    must(
+      Array.isArray(body.errors) && body.errors.some((e) => e.field === "content.panels[0].title" && e.code === "ARTIFACT_SPEC_FIELD_REQUIRED"),
+      `${label} 缺字段级错误说明：${JSON.stringify(body.errors)}`,
+    );
+  };
+
+  // 尝试发布：被拒并指出不合规字段，线上保持旧版 r1。
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-draft-a2" }, body: {} });
+  must(res.statusCode === 400, `不合规草稿发布应拒绝 400，收到 ${res.statusCode} ${JSON.stringify(res.body)}`);
+  assertSpecRejected(res.body, "发布（未评审）");
+
+  res = await app.call("GET", "/api/artifacts/:artifactId/published", { params: { artifactId: "art-draft-a2" } });
+  must(res.statusCode === 200, `线上版本读面失败：HTTP ${res.statusCode}`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === validV1, "被拒发布污染了线上版本");
+
+  // 即使当前 revision 通过评审，spec 门禁仍拒绝，线上仍是旧版。
+  res = await app.call("POST", "/api/artifacts/:artifactId/reviews", { params: { artifactId: "art-draft-a2" }, body: { decision: "approve" } });
+  must(res.statusCode === 200, `不合规草稿评审失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-draft-a2" }, body: {} });
+  must(res.statusCode === 400, `已评审但不合规草稿发布应拒绝 400，收到 ${res.statusCode}`);
+  assertSpecRejected(res.body, "发布（已评审）");
+
+  res = await app.call("GET", "/api/artifacts/:artifactId", { params: { artifactId: "art-draft-a2" } });
+  must(res.statusCode === 200, `详情读面失败：HTTP ${res.statusCode}`);
+  must(res.body.published?.version === "r1" && res.body.published?.content === validV1, "发布被拒后详情线上版本不是旧版 r1");
+  must(res.body.draft?.revision === 2 && res.body.hasUnpublishedChanges === true, "发布被拒后草稿/未发布标记不对");
+
+  // 修正草稿结构后，重新评审 + 显式发布成功，线上推进到 r3。
+  res = await app.call("POST", "/api/artifacts", { body: { id: "art-draft-a2", content: fixedV3 } });
+  must(res.statusCode === 200, `修正草稿失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.artifact?.revision === 3, `修正草稿后 revision=${res.body.artifact?.revision}（应 3）`);
+  must(res.body.artifact?.publishGate?.reason === "ARTIFACT_APPROVAL_REQUIRED", `修正后应只缺当前 revision 评审：${JSON.stringify(res.body.artifact?.publishGate)}`);
+  res = await app.call("POST", "/api/artifacts/:artifactId/reviews", { params: { artifactId: "art-draft-a2" }, body: { decision: "approve" } });
+  must(res.statusCode === 200, `修正版评审失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  res = await app.call("POST", "/api/artifacts/:artifactId/publish", { params: { artifactId: "art-draft-a2" }, body: {} });
+  must(res.statusCode === 200, `修正版发布失败：HTTP ${res.statusCode} ${JSON.stringify(res.body)}`);
+  must(res.body.published?.version === "r3" && res.body.published?.content === fixedV3, "修正版发布后线上未推进到 r3");
+  must(res.body.hasUnpublishedChanges === false, "修正版发布后仍标未发布变更");
+
+  return "不合规草稿（缺 title 的面板）可自由保存但 publishGate=ARTIFACT_SPEC_INVALID 并指出 content.panels[0].title；尝试发布（无论是否已评审）均 400 拒绝且带字段级 errors，线上始终 r1；修正结构后重新评审+发布才推进到 r3";
+}
+
 const CHECKS = {
-  A1: checkA1,
-  A2: checkA2,
+  "us-as-reviewable-artifact": { A1: checkA1, A2: checkA2 },
+  "us-as-draft-then-publish": { A1: checkDraftA1, A2: checkDraftA2 },
 };
 
 if (all) {
   let failed = 0;
-  for (const [id, run] of Object.entries(CHECKS)) {
-    try {
-      const detail = await run();
-      console.log(`pass ${STORY}.${id}: ${detail}`);
-    } catch (err) {
-      failed += 1;
-      console.error(`fail ${STORY}.${id}: ${err?.message || String(err)}`);
+  for (const [storyId, checks] of Object.entries(CHECKS)) {
+    for (const [id, run] of Object.entries(checks)) {
+      try {
+        const detail = await run();
+        console.log(`pass ${storyId}.${id}: ${detail}`);
+      } catch (err) {
+        failed += 1;
+        console.error(`fail ${storyId}.${id}: ${err?.message || String(err)}`);
+      }
     }
   }
   process.exit(failed ? 1 : 0);
 }
 
-const run = CHECKS[scenario];
+const storyChecks = CHECKS[story];
+if (!storyChecks) {
+  console.error(`fail: unknown story ${story}`);
+  process.exit(2);
+}
+const run = storyChecks[scenario];
 if (!run) {
-  console.error(`fail: unknown scenario ${STORY}.${scenario}`);
+  console.error(`fail: unknown scenario ${story}.${scenario}`);
   process.exit(2);
 }
 try {

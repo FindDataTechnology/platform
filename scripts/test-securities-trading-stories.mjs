@@ -50,6 +50,8 @@
 //   acc-sec-ri-1 演示账户已有交易流水 → 连续执行两次重置 → 两次都成功，最终账户摘要
 //             等于初始值（期初持仓不叠加），无重复初始化痕迹。
 //   acc-sec-ri-2 非演示账户请求重置 → 403 RESET_NOT_ALLOWED 被拒绝，账户/成交/回执无变化。
+//   acc-sec-7 演示账户已有持仓与成交（demo.sample 实录同状态）→ POST reset →
+//             一键清空持仓与成交、现金/权益回初始值 100000，复位回执可对账，复位后账户可继续演。
 //
 // 用法：node scripts/test-securities-trading-stories.mjs --story us-sec-account-summary --scenario acc-sec-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-deterministic-replay --scenario acc-sec-replay-1
@@ -62,6 +64,7 @@
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-1
 //      node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-2
+//      node scripts/test-securities-trading-stories.mjs --story us-sec-reset-demo --scenario acc-sec-7
 //      node scripts/test-securities-trading-stories.mjs --all
 
 import fs from "node:fs";
@@ -69,7 +72,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PaperTradingBoardAdapter } from "../lib/board-adapters.js";
 import { MarketDataArchive, ReplayDataMissingError, replayStrategy } from "../lib/securities-replay.js";
-import { PaperFillLedger, REJECTION_CODES, reconcileFillReceipts, reconcilePortfolioBreakdown } from "../lib/securities-fill-receipt.js";
+import { PaperFillLedger, REJECTION_CODES, reconcileAccountReset, reconcileFillReceipts, reconcilePortfolioBreakdown } from "../lib/securities-fill-receipt.js";
 import { LimitOrderError, PaperLimitOrderLedger } from "../lib/securities-limit-order.js";
 import { registerSecuritiesReplayRoutes } from "../server/routes/securities-replay.js";
 import { registerSecuritiesFillReceiptRoutes } from "../server/routes/securities-fill-receipts.js";
@@ -1878,6 +1881,145 @@ function resetNonDemoAcc2() {
     + `摘要/成交/回执与请求前逐字段一致，对账仍通过；未知账户重置 404 ACCOUNT_NOT_FOUND`;
 }
 
+// ── us-sec-reset-demo 场景 ──────────────────────────────────────────────────
+// acc-sec-7：Given 演示账户已有持仓与成交（demo.sample 实录，web/public/domains.json）；
+// When POST /api/securities-trading/paper/accounts/{id}/reset（对应蓝图点名的
+// POST /api/v1/accounts/{id}/reset 的仓内账本 REST 面）；Then 一键清空持仓与现金回初始值，
+// 复位回执可对账，复位后账户可继续演（演示账户可复用）。
+function resetDemoAcc7() {
+  const entry = loadEntry();
+  const { body: demo } = receiptOf(entry);
+  const demoPosition = demo.positions[0];
+  const demoFill = demo.last_fill;
+
+  // Given：演示账户 pt-trial 已有与 demo.sample 同状态的持仓与成交（期初现金 100000、期初无持仓）
+  const startingCash = "100000";
+  const ledger = new PaperFillLedger({ accountId: "pt-trial", startingCash, demo: true });
+  const call = paperRouteHarness(ledger);
+  const seedFills = [
+    // 两笔无手续费买入喂成 demo.sample 的同一状态：007355 ×7904 @ 3.81020243，最近成交 BUY 7894 @ 3.81
+    { order_id: "demo-seed-1", symbol: "007355", side: "BUY", quantity: 10, price: "3.97", fee: "0", ts: "2026-10-25T07:04:06Z" },
+    { order_id: "demo-seed-2", symbol: "007355", side: "BUY", quantity: 7894, price: "3.81", fee: "0", ts: demoFill.ts },
+  ];
+  for (const fill of seedFills) {
+    const seeded = call("post", "/api/securities-trading/paper/orders", fill);
+    assert(seeded.statusCode === 200 && seeded.body?.receipt?.status === "FILLED",
+      `演示账户种子成交 ${fill.order_id} 失败：${seeded.statusCode} ${JSON.stringify(seeded.body)}`);
+  }
+  const before = call("get", "/api/securities-trading/paper/accounts/pt-trial");
+  assert(before.statusCode === 200, `演示账户摘要读取失败：${before.statusCode}`);
+  assert(Number(before.body.account.cash_balance) === Number(demo.account.cash_balance),
+    `复位前现金应等于 demo.sample：${before.body.account.cash_balance} vs ${demo.account.cash_balance}`);
+  assert(Number(before.body.account.equity) === Number(demo.account.equity),
+    `复位前权益应等于 demo.sample：${before.body.account.equity} vs ${demo.account.equity}`);
+  assert(before.body.account.open_positions === demo.account.open_positions,
+    `复位前持仓数应等于 demo.sample：${before.body.account.open_positions}`);
+  assert(before.body.positions.length === 1
+    && before.body.positions[0].symbol === demoPosition.symbol
+    && before.body.positions[0].quantity === String(demoPosition.quantity)
+    && before.body.positions[0].avg_price === String(demoPosition.avg_price),
+  `复位前持仓应与 demo.sample 一致：${JSON.stringify(before.body.positions)}`);
+  assert(before.body.fills_count === 2, `复位前成交数应为 2：${before.body.fills_count}`);
+  const lastFill = before.body.last_fill;
+  assert(lastFill?.symbol === demoFill.symbol && lastFill?.side === demoFill.side
+    && lastFill?.quantity === String(demoFill.quantity)
+    && Number(lastFill?.price) === Number(demoFill.price)
+    && lastFill?.ts === demoFill.ts,
+  `复位前最近成交应与 demo.sample 一致：${JSON.stringify(lastFill)}`);
+
+  // When：POST 一键复位
+  const resetAt = "2026-12-29T01:00:00Z";
+  const res = call("post", "/api/securities-trading/paper/accounts/pt-trial/reset", { ts: resetAt });
+  assert(res.statusCode === 200 && res.body?.ok === true,
+    `一键复位应成功：${res.statusCode} ${JSON.stringify(res.body)}`);
+  const receipt = res.body;
+  assert(receipt.schema === "securities-account-reset/1", `复位回执 schema 漂移：${receipt.schema}`);
+  assert(receipt.account_id === "pt-trial" && receipt.reset_at === resetAt,
+    `复位回执账户/时间漂移：${JSON.stringify({ account_id: receipt.account_id, reset_at: receipt.reset_at })}`);
+  assert(JSON.stringify(receipt.cleared) === JSON.stringify({ positions: 1, fills: 2, orders: 2 }),
+    `复位清理计数漂移：${JSON.stringify(receipt.cleared)}`);
+  assert(JSON.stringify(receipt.before) === JSON.stringify({
+    account: before.body.account,
+    positions: before.body.positions,
+    last_fill: before.body.last_fill,
+    fills_count: before.body.fills_count,
+  }), "复位回执 before 必须与复位前账户摘要逐字段一致");
+
+  // Then：一键清空持仓与现金回初始值（现金/权益 100000，无持仓、无成交、对账自洽）
+  const after = receipt.after;
+  assert(after?.account?.cash_balance === startingCash,
+    `复位后现金未回初始值：${after?.account?.cash_balance}`);
+  assert(after.account.equity === startingCash,
+    `复位后权益未回初始值：${after.account.equity}`);
+  assert(after.account.open_positions === 0,
+    `复位后持仓数未清零：${after.account.open_positions}`);
+  assert(Array.isArray(after.positions) && after.positions.length === 0,
+    `复位后持仓未清空：${JSON.stringify(after.positions)}`);
+  assert(after.fills_count === 0 && after.last_fill === null,
+    `复位后成交未清空：fills_count=${after.fills_count}`);
+  assert(receipt.reconciliation?.ok === true && (receipt.reconciliation.errors ?? []).length === 0,
+    `复位后对账未通过：${JSON.stringify(receipt.reconciliation?.errors)}`);
+
+  // 只读面回读同源：摘要/成交/旧回执/对账/拆解都回到初始态
+  const account = call("get", "/api/securities-trading/paper/accounts/pt-trial");
+  assert(account.statusCode === 200
+    && JSON.stringify(account.body.account) === JSON.stringify(after.account)
+    && JSON.stringify(account.body.positions) === JSON.stringify(after.positions)
+    && account.body.last_fill === null && account.body.fills_count === 0,
+  `复位后摘要未回初始态：${JSON.stringify(account.body)}`);
+  const fills = call("get", "/api/securities-trading/paper/accounts/pt-trial/fills");
+  assert(fills.statusCode === 200 && Array.isArray(fills.body.fills) && fills.body.fills.length === 0,
+    `复位后成交列表未清空：${JSON.stringify(fills.body)}`);
+  const oldReceipt = call("get", "/api/securities-trading/paper/orders/demo-seed-2/receipt");
+  assert(oldReceipt.statusCode === 404, `复位后旧成交回执应不可读：${oldReceipt.statusCode}`);
+  const reconciliation = call("get", "/api/securities-trading/paper/accounts/pt-trial/reconciliation");
+  assert(reconciliation.statusCode === 200
+    && reconciliation.body.reconciliation.errors.some((e) => e.code === "NO_RECEIPTS")
+    && reconciliation.body.reconciliation.cash.actual === startingCash
+    && reconciliation.body.reconciliation.positions.length === 0,
+  `复位后对账端点未回初始态：${JSON.stringify(reconciliation.body?.reconciliation)}`);
+  const breakdown = call("get", "/api/securities-trading/paper/accounts/pt-trial/breakdown");
+  assert(breakdown.statusCode === 200
+    && breakdown.body.account.cash_balance === startingCash
+    && breakdown.body.account.market_value === "0"
+    && breakdown.body.cells.length === 0
+    && breakdown.body.reconciliation.ok === true,
+  `复位后持仓拆解未回空账户：${JSON.stringify(breakdown.body?.account)}`);
+
+  // 复位对账不是空口号：篡改后的摘要被 reconcileAccountReset 具名抓住
+  const tampered = structuredClone(after);
+  tampered.account.cash_balance = before.body.account.cash_balance;
+  tampered.account.open_positions = before.body.account.open_positions;
+  tampered.positions = before.body.positions;
+  const tamperRec = reconcileAccountReset({ summary: tampered, startingCash, openingPositions: [] });
+  assert(tamperRec.ok === false
+    && tamperRec.errors.some((e) => e.code === "RESET_CASH_MISMATCH")
+    && tamperRec.errors.some((e) => e.code === "RESET_POSITIONS_MISMATCH"),
+  `篡改复位后摘要应被具名拒绝：${JSON.stringify(tamperRec.errors)}`);
+
+  // 可复用：复位后可重新下单继续演，订单序号从 1 重新起算
+  const replay = call("post", "/api/securities-trading/paper/orders", {
+    symbol: "007355", side: "BUY", quantity: 100, price: "10", fee: "5", ts: "2026-12-29T01:01:00Z",
+  });
+  assert(replay.statusCode === 200 && replay.body?.receipt?.status === "FILLED",
+    `复位后重新下单失败：${replay.statusCode} ${JSON.stringify(replay.body)}`);
+  assert(replay.body.receipt.order_id === "ord-pt-trial-000001",
+    `复位后订单序号应从 1 重新起算：${replay.body.receipt.order_id}`);
+  assert(replay.body.summary.account.cash_balance === "98995" && replay.body.summary.fills_count === 1,
+    `复位后重新下单未按初始现金入账：${JSON.stringify(replay.body.summary?.account)}`);
+
+  // 旁证：未知账户复位 404 ACCOUNT_NOT_FOUND
+  const unknown = call("post", "/api/securities-trading/paper/accounts/other/reset", {});
+  assert(unknown.statusCode === 404 && unknown.body?.error?.code === "ACCOUNT_NOT_FOUND",
+    `未知账户复位应 404 ACCOUNT_NOT_FOUND：${unknown.statusCode} ${JSON.stringify(unknown.body)}`);
+
+  return `演示账户 pt-trial 复位前：持仓 007355×${demoPosition.quantity} @${demoPosition.avg_price}、`
+    + `${before.body.fills_count} 笔成交（BUY ${demoFill.quantity} @ ${demoFill.price}）、现金 ${before.body.account.cash_balance}（与 demo.sample 一致）；`
+    + `POST /accounts/pt-trial/reset → 200（schema=securities-account-reset/1，cleared={positions:1,fills:2,orders:2}），`
+    + `持仓清空、现金/权益回初始值 ${startingCash}、fills_count=0、last_fill=null、reconciliation.ok=true；`
+    + `旧回执 404、拆解空账户；复位后重新下单 ord-pt-trial-000001 现金 98995（演示账户可复用）；未知账户 404`;
+}
+
 const CHECKS = {
   "us-sec-account-summary.acc-sec-1": accountSummaryAcc1,
   "us-sec-account-summary.acc-sec-2": publicFaceAcc2,
@@ -1900,6 +2042,7 @@ const CHECKS = {
   "us-sec-reject-reasons.acc-sec-rj-2": rejectReasonsAcc2,
   "us-sec-reset-idempotent.acc-sec-ri-1": resetIdempotentAcc1,
   "us-sec-reset-idempotent.acc-sec-ri-2": resetNonDemoAcc2,
+  "us-sec-reset-demo.acc-sec-7": resetDemoAcc7,
 };
 
 if (all) {

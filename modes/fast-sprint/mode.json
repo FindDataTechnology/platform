@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "fast-sprint",
   "name": "快捷开发模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、自动集成并落地 main；给人看板和智能体只读接口共用同一份数据。",
   "orchestration": {
     "strategy": "batch",
@@ -89,6 +89,15 @@
         "required": true,
         "check": "result-done",
         "description": "运行相关测试/验证命令并核对蓝图验收场景；证据不足或环境缺失必须标记阻塞，不能写成 DONE。"
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
       },
       {
         "id": "delivery-docs",
@@ -199,13 +208,14 @@
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "architecture-impact",
       "title": "架构规格更新",
       "stage": "land",
-      "required": false,
+      "required": true,
       "when": "architecture_changed",
       "path": "docs/tide/sprints/{sprintId}/{packetId}-architecture-impact",
       "template": {
@@ -213,7 +223,8 @@
         "version": "1.1.0",
         "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     }
   ]
 }

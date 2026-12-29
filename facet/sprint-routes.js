@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate } from "../lib/facet-sprint.js";
+import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, decideSprintGate, packetEffectiveDocuments } from "../lib/facet-sprint.js";
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats, loadModeHistoryRecords } from "../lib/development-mode-stats.js";
@@ -23,17 +23,29 @@ import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS, buildPackInventory, resolveAbilityBinding } from "../lib/development-bindings.js";
 import { listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../lib/development-modes.js";
 import { recommendDevModes } from "../lib/development-mode-recommend.js";
+import { explainDevMode } from "../lib/development-mode-explain.js";
 import { loadModeHistory } from "../lib/development-mode-stats.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
 import { recordStageOverride } from "../lib/development-stage-overrides.js";
+import { buildDocumentLedger } from "../lib/development-document-ledger.js";
+import { migratePacketDocuments } from "../lib/development-document-upgrade.js";
 import {
   listWorkstreams,
   summarizeWorkstream,
   createWorkstream,
   readWorkstream,
+  editWorkstream,
+  cloneWorkstream,
+  archiveWorkstream,
   pauseWorkstream,
   resumeWorkstream,
   removeWorkstream,
+  findRecoverableWorkstreamRun,
+  recoverWorkstreamRun,
+  cancelWorkstreamRun,
+  autoRecoverWorkstreamRuns,
+  workstreamRunDetail,
+  canMutateWorkstream,
 } from "../lib/tide-workstreams.js";
 import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDispatchDir } from "../lib/tide-slot-pool.js";
 
@@ -156,7 +168,14 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
   const root = resolveModeRepoRoot({ requested: repoRoot, env });
   const listed = listDevModes({ repoRoot: root });
   const inventory = buildPackInventory(root);
-  const modes = listed.modes.map((m) => enrichModeAbilities(m, inventory));
+  const modes = listed.modes.map((m) => {
+    const enriched = enrichModeAbilities(m, inventory);
+    if (!enriched || enriched.ok === false) return enriched;
+    const explain = explainDevMode(enriched, { abilityBinding: enriched.abilityBinding ?? null });
+    return { ...enriched, readiness: explain.readiness, explain };
+  });
+  const validModes = modes.filter((m) => m && m.ok !== false);
+  const notReady = validModes.filter((m) => !m.readiness?.ok);
   return {
     ok: true,
     schema: "tide-development-modes/1",
@@ -165,7 +184,13 @@ export function buildModesPayload({ repoRoot = null, env = process.env, writeEna
     directory: listed.dir,
     active: readActiveModeSafe(env),
     activeFile: activeModeFile(env),
-    count: modes.filter((m) => m && m.ok !== false).length,
+    count: validModes.length,
+    readiness: {
+      ok: notReady.length === 0,
+      ready: validModes.length - notReady.length,
+      total: validModes.length,
+      notReady: notReady.map((m) => ({ id: m.id, failedChecks: m.readiness?.failedChecks ?? [] })),
+    },
     modes,
     capabilities: { use: Boolean(writeEnabled) },
   };
@@ -655,7 +680,7 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "阶段级动态覆盖：`facet sprint stage-override --id <sprintId> --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear]`、本地 /sprint 看板包详情表单，或本地 POST /api/tide/sprint/stage-override（capabilities.stageOverride，同源）；覆盖写入 packet.stageOverrides/stageOverrideLog，影响下一次阶段提示词、阶段责任与进度投影，但不删除/绕过门禁；integrated/landed 冻结。",
       "每个 packet 可带 abilityBinding（bindings.abilities 解析出的 packs/skills 及计划期 available/missing 检查）和 memoryBinding；能力快照另注入执行环境 FACET_SPRINT_ABILITY_PACKS/FACET_SPRINT_ABILITY_SKILLS/FACET_SPRINT_ABILITY_NOTE。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
-      "选择开发模式：GET /api/tide/modes 返回 8 个内置/自定义模式目录（阶段链、门禁、角色、文档、能力装配与缺失提示、当前 active）；GET /api/tide/modes/recommend?goal=...&strategy=balanced 返回排序建议与原因（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，noHistory=1 关闭）；本地 POST /api/tide/modes/use（capabilities.modeUse，同源）body {id:\"ddd\"|\"auto\"|\"none\"} 校验后写入 ~/.facet/dispatch/dev-mode，下一次规划生效；/sprint 看板提供「开发模式选择」面板（目标推荐 + 目录卡片 + 切换按钮）。CLI 等价：facet mode list/show/validate/recommend/use；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
+      "选择开发模式：GET /api/tide/modes 返回 8 个内置/自定义模式目录（阶段链、门禁、角色、文档、能力装配与缺失提示、当前 active、readiness 就绪度与 explain 阶段契约）；GET /api/tide/modes/recommend?goal=...&strategy=balanced 返回排序建议与原因（默认附带历史完成率/重试率/耗时/门禁失败、自动评审通过/驳回/异常与 A2A 投递健康证据，noHistory=1 关闭）；本地 POST /api/tide/modes/use（capabilities.modeUse，同源）body {id:\"ddd\"|\"auto\"|\"none\"} 校验后写入 ~/.facet/dispatch/dev-mode，下一次规划生效；/sprint 看板提供「开发模式选择」面板（目标推荐 + 目录卡片 + 切换按钮）。CLI 等价：facet mode list/show/explain/compare/validate/recommend/use；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
       "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint [--activate] --repo .`、`status --sprint-dir <dir>`、`stop [<id>] [--auto-apply]`、`apply [<id>]`、`report [<id>] [--out file]`；HTTP/看板同样可操作：GET /api/tide/modes/experiments 读实验、POST /api/tide/modes/experiments/start 发起、/stop 停止（autoApply 可选）、/apply 按裁决显式切 active（无 decision fail-closed 409），仅本地同源写面；`--activate` 或 `facet mode use auto` 让 supervisor 传 `--mode auto`，运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。verdict 在样本达标后给出 prefer/fallback/inconclusive 与 decision（默认只建议，apply 或 stop --auto-apply 才切 active 模式）；/sprint 看板与 GET /api/tide/sprint 顶层 modeExperiments 展示实验、样本、护栏、verdict 与最近分配记录。",
       "模式市场分发：`facet mode market publish <id> --out-dir <dir> [--key private.pem --key-id id]`、`list --registry <url|file>`、`install <id> --registry ... [--public-key pem --key-id id --require-signature]`、`check/update`；安装校验 sha256、Ed25519 签名、semver、模式继承与对象模板依赖，更新保留备份回滚。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
@@ -669,13 +694,16 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
         ? `node facet/cli/facet.js sprint show --id ${selectedId}`
         : "node facet/cli/facet.js sprint show --id <sprintId>",
       modes: "node facet/cli/facet.js mode list --repo .",
+      modeExplain: "node facet/cli/facet.js mode explain <id> --strict --repo .",
+      modeCompare: "node facet/cli/facet.js mode compare --strict --repo .",
       modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
       modeStats: "node facet/cli/facet.js mode stats",
       modeExperiment: "node facet/cli/facet.js mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --activate --repo .",
       modeExperimentApply: "node facet/cli/facet.js mode experiment apply <id> --repo .",
       modeExperimentReport: "node facet/cli/facet.js mode experiment report <id> --out experiment-report.json --sprint-dir <dir>",
       modeMarket: "node facet/cli/facet.js mode market publish|list|install|check|update ...",
-      sprintStageOverride: "node facet/cli/facet.js sprint stage-override --id " + (selectedId || "<sprintId>") + " --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--note text] [--clear]",
+      sprintStageOverride: "node facet/cli/facet.js sprint stage-override --id " + (selectedId || "<sprintId>") + " --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--add-documents <json|@file>] [--replace-documents <json|@file>] [--note text] [--clear]",
+      sprintDocumentMigrate: "node facet/cli/facet.js sprint document-migrate --id " + (selectedId || "<sprintId>") + " --packet <pktId> [--doc <docId>] [--to <templateId@version>] [--fill] [--write] [--by who] [--note text]",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
       modeValidate: "node facet/cli/facet.js mode validate --repo .",
       sprintApprove: selectedId
@@ -729,13 +757,14 @@ function compactPacket(packet) {
     ...(packet.abilityBinding ? { abilityBinding: packet.abilityBinding } : {}),
     ...(packet.stageOverrides && Object.keys(packet.stageOverrides).length ? { stageOverrides: packet.stageOverrides } : {}),
     ...(Array.isArray(packet.stageOverrideLog) ? { stageOverrideLog: packet.stageOverrideLog.slice(-20) } : {}),
+    ...(Array.isArray(packet.documentMigrations) ? { documentMigrations: packet.documentMigrations.slice(-10) } : {}),
     ...(packet.a2aNotification !== undefined ? { a2aNotification: packet.a2aNotification } : {}),
     ...(Array.isArray(packet.a2aLog) ? { a2aLog: packet.a2aLog.slice(-20) } : {}),
     ...(Array.isArray(packet.a2aOutbox) ? { a2aOutbox: packet.a2aOutbox.slice(-10) } : {}),
   };
 }
 
-export function buildWorkstreamsPayload({ env = process.env, repo = null, writeEnabled = false } = {}) {
+export function buildWorkstreamsPayload({ env = process.env, repo = null, writeEnabled = false, ledgerFilters = {} } = {}) {
   const dispatchDir = resolveSlotDispatchDir(env);
   const repoFilter = typeof repo === "string" && repo.trim() ? path.resolve(repo.trim()) : null;
   const stored = listWorkstreams({ dispatchDir });
@@ -751,20 +780,48 @@ export function buildWorkstreamsPayload({ env = process.env, repo = null, writeE
         label: ws.label,
       };
     });
+  const lf = ledgerFilters && typeof ledgerFilters === "object" ? ledgerFilters : {};
+  const pick = (key, fallbackKey = key) => {
+    const value = lf[key] ?? lf[fallbackKey];
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  };
   return {
     ok: true,
     schema: "tide-workstreams-view/1",
     generatedAt: Date.now(),
     readOnly: true,
-    capabilities: { write: Boolean(writeEnabled), create: Boolean(writeEnabled), lifecycle: Boolean(writeEnabled) },
+    capabilities: {
+      write: Boolean(writeEnabled),
+      create: Boolean(writeEnabled),
+      lifecycle: Boolean(writeEnabled),
+      edit: Boolean(writeEnabled),
+      clone: Boolean(writeEnabled),
+      archive: Boolean(writeEnabled),
+      cancel: Boolean(writeEnabled),
+      recover: Boolean(writeEnabled),
+      detail: true,
+      autoRecover: Boolean(writeEnabled),
+    },
     count: workstreams.length,
     workstreams,
+    documentLedger: buildDocumentLedger({
+      env,
+      workstreamId: pick("workstreamId", "workstream"),
+      mode: pick("mode"),
+      template: pick("template"),
+      status: pick("status"),
+      action: pick("action"),
+      sprintId: pick("sprintId"),
+      packetId: pick("packetId"),
+    }),
     globalSlots: globalSlotStatus({ dispatchDir }),
     landLocks: landLockStatus({ dispatchDir }),
     guide: {
-      cli: "facet workstream create|list|show|tick|pause|resume|remove",
+      cli: "facet workstream create|edit|clone|list|show|tick|pause|resume|archive|remove|cancel|run|auto-recover|recover|retry",
       create: writeEnabled ? "POST /api/tide/workstreams/create" : null,
       action: writeEnabled ? "POST /api/tide/workstreams/action" : null,
+      detail: "GET /api/tide/workstreams/run?id=<runId>",
+      recover: writeEnabled ? "POST /api/tide/workstreams/action {action:\"recover\", id, run?, packets?, by?, note?}" : null,
       note: "一个 Workstream 固定一个 mode 快照与仓库范围；多个 Workstream 并行，共享全局 18 槽与串行落地锁。Sprint 仅是 batch 策略下 fast-sprint 的批次名称。",
     },
   };
@@ -811,7 +868,7 @@ export function readSprintSnapshot({
       service: "facet-tide-sprint",
       generatedAt: now,
       readOnly: true,
-      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
+      capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), documentMigrate: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
       selectedId: null,
       selected: null,
       sprints: [],
@@ -859,7 +916,7 @@ export function readSprintSnapshot({
     service: "facet-tide-sprint",
     generatedAt: now,
     readOnly: true,
-    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
+    capabilities: { approve: Boolean(writeEnabled), ownership: Boolean(writeEnabled), notify: Boolean(writeEnabled), stageOverride: Boolean(writeEnabled), documentMigrate: Boolean(writeEnabled), modeUse: Boolean(writeEnabled), modeExperiment: Boolean(writeEnabled) },
     selectedId,
     selected,
     sprints,
@@ -968,6 +1025,38 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     }
   });
 
+  app.options("/api/tide/document-ledger", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.status(204).end();
+  });
+
+  app.get("/api/tide/document-ledger", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const ledger = buildDocumentLedger({
+        env: process.env,
+        dispatchDir: resolveSlotDispatchDir(process.env),
+        workstreamId: typeof req.query?.workstream === "string" ? req.query.workstream : null,
+        mode: typeof req.query?.mode === "string" ? req.query.mode : null,
+        template: typeof req.query?.template === "string" ? req.query.template : null,
+        status: typeof req.query?.status === "string" ? req.query.status : null,
+        action: typeof req.query?.action === "string" ? req.query.action : null,
+        sprintId: typeof req.query?.sprintId === "string" ? req.query.sprintId : null,
+        packetId: typeof req.query?.packetId === "string" ? req.query.packetId : null,
+      });
+      res.status(200).json({ ok: true, ...ledger });
+    } catch (err) {
+      console.error("[tide-document-ledger] read failed:", err?.message ?? err);
+      res.status(500).json({ ok: false, error: "document_ledger_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
   app.options("/api/tide/workstreams", (req, res) => {
     for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
     res.status(204).end();
@@ -983,11 +1072,48 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
     }
     try {
       const repo = typeof req.query?.repo === "string" ? req.query.repo : null;
-      const payload = buildWorkstreamsPayload({ env: process.env, repo, writeEnabled: Boolean(writeEnabled) });
+      const ledgerFilters = {
+        workstream: typeof req.query?.workstream === "string" ? req.query.workstream : null,
+        mode: typeof req.query?.mode === "string" ? req.query.mode : null,
+        template: typeof req.query?.template === "string" ? req.query.template : null,
+        status: typeof req.query?.status === "string" ? req.query.status : null,
+        action: typeof req.query?.action === "string" ? req.query.action : null,
+        sprintId: typeof req.query?.sprintId === "string" ? req.query.sprintId : null,
+        packetId: typeof req.query?.packetId === "string" ? req.query.packetId : null,
+      };
+      const payload = buildWorkstreamsPayload({ env: process.env, repo, writeEnabled: Boolean(writeEnabled), ledgerFilters });
       res.status(200).json(payload);
     } catch (err) {
       console.error("[tide-workstreams] read failed:", err?.message ?? err);
       res.status(500).json({ ok: false, error: "workstreams_read_failed", detail: String(err?.message ?? err).slice(0, 240) });
+    }
+  });
+
+  app.get("/api/tide/workstreams/run", (req, res) => {
+    for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+    res.setHeader("Cache-Control", "no-store");
+    const user = resolveUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+      return;
+    }
+    try {
+      const runId = typeof req.query?.id === "string" ? req.query.id.trim() : "";
+      if (!runId) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "WORKSTREAM_RUN_REQUIRED", detail: "id (runId) is required" });
+        return;
+      }
+      const detail = workstreamRunDetail(runId, { env: process.env, dispatchDir: resolveSlotDispatchDir(process.env) });
+      const expectedWorkstream = typeof req.query?.workstream === "string" ? req.query.workstream.trim() : "";
+      if (expectedWorkstream && detail.workstreamId !== expectedWorkstream) {
+        res.status(409).json({ ok: false, error: "workstream_run_mismatch", code: "WORKSTREAM_RUN_MISMATCH", detail: `run ${runId} belongs to workstream ${detail.workstreamId}` });
+        return;
+      }
+      res.status(200).json(detail);
+    } catch (err) {
+      const code = err?.code ?? "WORKSTREAM_ERROR";
+      const status = ["WORKSTREAM_RUN_NOT_FOUND", "WORKSTREAM_RUN_UNBOUND"].includes(code) ? 404 : (code === "WORKSTREAM_RUN_REQUIRED" ? 400 : 500);
+      res.status(status).json({ ok: false, error: String(code).toLowerCase(), code, detail: String(err?.message ?? err).slice(0, 300) });
     }
   });
 
@@ -1016,13 +1142,19 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           strategy: body.strategy,
           maxItems: body.maxItems !== undefined ? Number(body.maxItems) : undefined,
           maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
+          priority: body.priority !== undefined ? Number(body.priority) : undefined,
+          tags: body.tags,
+          recoveryPolicy: body.recoveryPolicy,
+          owner: typeof body.owner === "string" && body.owner.trim() ? body.owner.trim() : (user?.email ? String(user.email) : undefined),
+          team: typeof body.team === "string" && body.team.trim() ? body.team.trim() : (Array.isArray(user?.groups) && user.groups.length ? String(user.groups[0]) : undefined),
+          createdBy: user?.email ? String(user.email) : undefined,
           includeChanges: body.includeChanges === true,
           paused: body.paused === true,
         }, { env: process.env, dispatchDir: resolveSlotDispatchDir(process.env), overwrite: body.force === true });
         res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
       } catch (err) {
         const code = err?.code ?? "WORKSTREAM_ERROR";
-        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (code === "WORKSTREAM_ID_INVALID" || code === "WORKSTREAM_STRATEGY_INVALID" || code === "USAGE" || code === "DEV_MODE_INVALID" || code === "DEV_MODE_NOT_FOUND" ? 400 : 500));
+        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_QUOTA_EXCEEDED" || code === "WORKSTREAM_USER_QUOTA_EXCEEDED" ? 429 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (code === "WORKSTREAM_ID_INVALID" || code === "WORKSTREAM_STRATEGY_INVALID" || code === "USAGE" || code === "DEV_MODE_INVALID" || code === "DEV_MODE_NOT_FOUND" ? 400 : 500)));
         res.status(status).json({
           ok: false,
           error: String(code).toLowerCase(),
@@ -1047,14 +1179,51 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       const id = String(body.id ?? "").trim();
       const action = String(body.action ?? "").trim();
-      if (!id || !["pause", "resume", "remove"].includes(action)) {
-        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|remove) are required" });
+      if (!id || !["pause", "resume", "remove", "recover", "archive", "cancel", "auto-recover", "edit", "update", "clone"].includes(action)) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|archive|remove|edit|clone|cancel|auto-recover|recover) are required" });
         return;
       }
       try {
         const dispatchDir = resolveSlotDispatchDir(process.env);
+        if (action === "recover") {
+          const existing = readWorkstream(id, { dispatchDir });
+          if (!existing) {
+            res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
+            return;
+          }
+          if (!canMutateWorkstream(existing, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+            return;
+          }
+          let runId = String(body.run ?? "").trim();
+          if (!runId) {
+            const latest = findRecoverableWorkstreamRun(id, { env: process.env });
+            if (!latest) {
+              res.status(404).json({ ok: false, error: "workstream_run_no_recoverable", code: "WORKSTREAM_RUN_NO_RECOVERABLE", detail: `no run with recoverable failed/blocked packets for workstream: ${id}` });
+              return;
+            }
+            runId = latest.runId;
+          }
+          const result = recoverWorkstreamRun(runId, {
+            workstreamId: id,
+            packetIds: body.packets ?? null,
+            by: typeof body.by === "string" && body.by.trim() ? body.by.trim() : (user?.email ? String(user.email) : "dashboard"),
+            note: typeof body.note === "string" ? body.note : "",
+            dryRun: body.dryRun === true,
+            env: process.env,
+            dispatchDir,
+          });
+          res.status(200).json({ ...result, workstream: summarizeWorkstream(existing, { env: process.env }) });
+          return;
+        }
+        const by = typeof body.by === "string" && body.by.trim() ? body.by.trim() : (user?.email ? String(user.email) : "dashboard");
         if (action === "remove") {
-          const removed = removeWorkstream(id, { dispatchDir });
+          const removeExisting = readWorkstream(id, { dispatchDir });
+          if (removeExisting && !canMutateWorkstream(removeExisting, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+            return;
+          }
+          const removed = removeWorkstream(id, { dispatchDir, force: body.force === true, env: process.env });
           if (!removed) {
             res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
             return;
@@ -1062,15 +1231,97 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           res.status(200).json({ ok: true, id, removed: true });
           return;
         }
+        if (action === "clone") {
+          const cloneSource = readWorkstream(id, { dispatchDir });
+          if (cloneSource && !canMutateWorkstream(cloneSource, user)) {
+            res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+            return;
+          }
+          const newId = String(body.newId ?? "").trim();
+          const ws = cloneWorkstream(id, newId, {
+            name: body.name,
+            maxItems: body.maxItems !== undefined ? Number(body.maxItems) : undefined,
+            maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
+            priority: body.priority !== undefined ? Number(body.priority) : undefined,
+            tags: body.tags,
+            recoveryPolicy: body.recoveryPolicy,
+            blueprint: body.blueprint,
+            domain: body.domain,
+            paused: body.paused === true,
+          }, { dispatchDir });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
         const existing = readWorkstream(id, { dispatchDir });
         if (!existing) {
           res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
           return;
         }
-        const ws = action === "pause" ? pauseWorkstream(id, { dispatchDir }) : resumeWorkstream(id, { dispatchDir });
+        if (!canMutateWorkstream(existing, user)) {
+          res.status(403).json({ ok: false, error: "workstream_forbidden", code: "WORKSTREAM_FORBIDDEN", detail: "current user is not owner/team member of this workstream" });
+          return;
+        }
+        if (action === "edit" || action === "update") {
+          const patch = {};
+          for (const key of ["name", "mode", "repo", "strategy", "maxItems", "maxSlots", "priority", "tags", "recoveryPolicy", "scope", "blueprint", "domain", "includeChanges"]) {
+            if (body[key] !== undefined) patch[key] = key === "maxItems" || key === "maxSlots" || key === "priority" ? Number(body[key]) : body[key];
+          }
+          const ws = editWorkstream(id, patch, { dispatchDir, env: process.env, by, note: typeof body.note === "string" ? body.note : "" });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "archive") {
+          const ws = archiveWorkstream(id, { dispatchDir, by });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "pause") {
+          const ws = pauseWorkstream(id, { dispatchDir, reason: typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : "paused", by });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "resume") {
+          const ws = resumeWorkstream(id, { dispatchDir, by });
+          res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
+          return;
+        }
+        if (action === "cancel") {
+          let runId = String(body.run ?? "").trim();
+          if (!runId) {
+            const latest = findRecoverableWorkstreamRun(id, { env: process.env });
+            if (!latest) {
+              res.status(404).json({ ok: false, error: "workstream_run_no_cancelable", code: "WORKSTREAM_RUN_NO_CANCELABLE", detail: `no cancelable run for workstream: ${id}` });
+              return;
+            }
+            runId = latest.runId;
+          }
+          const result = cancelWorkstreamRun(runId, { workstreamId: id, by, note: typeof body.note === "string" ? body.note : "", env: process.env, dispatchDir });
+          const latest = readWorkstream(id, { dispatchDir }) ?? existing;
+          res.status(200).json({ ...result, workstream: summarizeWorkstream(latest, { env: process.env }) });
+          return;
+        }
+        if (action === "auto-recover") {
+          const result = autoRecoverWorkstreamRuns(id, { env: process.env, dispatchDir, dryRun: body.dryRun === true });
+          const latest = readWorkstream(id, { dispatchDir }) ?? existing;
+          res.status(200).json({ ...result, workstream: summarizeWorkstream(latest, { env: process.env }) });
+          return;
+        }
+        const ws = resumeWorkstream(id, { dispatchDir, by });
         res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
       } catch (err) {
-        res.status(500).json({ ok: false, error: "workstream_action_failed", code: err?.code ?? "WORKSTREAM_ERROR", detail: String(err?.message ?? err).slice(0, 300) });
+        const code = err?.code ?? "WORKSTREAM_ERROR";
+        const status = ["WORKSTREAM_NOT_FOUND", "WORKSTREAM_RUN_NOT_FOUND", "WORKSTREAM_RUN_NO_RECOVERABLE", "WORKSTREAM_RUN_NO_CANCELABLE", "WORKSTREAM_RUN_UNBOUND"].includes(code)
+          ? 404
+          : (["WORKSTREAM_RUN_ACTIVE", "WORKSTREAM_RUN_MISMATCH", "WORKSTREAM_PACKET_NOT_RECOVERABLE", "WORKSTREAM_ACTIVE_RUNS", "WORKSTREAM_ARCHIVED", "WORKSTREAM_EXISTS", "WORKSTREAM_RUN_ACTIVE_CANCEL"].includes(code)
+            ? 409
+            : (["WORKSTREAM_ID_INVALID", "WORKSTREAM_FIELD_IMMUTABLE", "WORKSTREAM_NAME_INVALID", "WORKSTREAM_SLOTS_INVALID", "WORKSTREAM_ITEMS_INVALID", "WORKSTREAM_PRIORITY_INVALID", "WORKSTREAM_STRATEGY_INVALID", "USAGE"].includes(code) ? 400 : 500));
+        res.status(status).json({
+          ok: false,
+          error: String(code).toLowerCase(),
+          code,
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
+        });
       }
     });
   }
@@ -1590,11 +1841,16 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       if (body.role !== undefined) input.role = String(body.role);
       if (body.practices !== undefined) input.practices = body.practices;
       if (body.exitCriteria !== undefined) input.exitCriteria = body.exitCriteria;
+      if (body.addDocuments !== undefined) input.addDocuments = body.addDocuments;
+      if (body.replaceDocuments !== undefined) input.replaceDocuments = body.replaceDocuments;
       if (body.note !== undefined) input.note = String(body.note);
       try {
         const outcome = recordStageOverride(packet, method, input, {
           by: typeof body.by === "string" && body.by.trim() ? body.by : (user.email || "operator"),
           clear: body.clear === true,
+          repoRoot: record.repoRoot ?? null,
+          documents: record.modeSnapshot?.documents ?? record.modePlugin?.documents ?? [],
+          sprintId: record.sprintId,
         });
         saveSprintRecord(record);
         const effective = { ...packet };
@@ -1607,6 +1863,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           override: outcome.override,
           stageOverrides: outcome.stageOverrides,
           stageOverrideLog: outcome.stageOverrideLog,
+          effectiveDocuments: outcome.effectiveDocuments ?? packetEffectiveDocuments(packet, {}),
           stageProgress: deriveStageProgress(method, effective),
           responsibility: deriveStageResponsibility(method, effective),
         });
@@ -1617,6 +1874,73 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           error: err?.code ? String(err.code).toLowerCase() : "sprint_stage_override_failed",
           code: err?.code ?? "SPRINT_STAGE_OVERRIDE_FAILED",
           detail: String(err?.message ?? err).slice(0, 300),
+        });
+      }
+    });
+    app.post("/api/tide/sprint/document-migrate", (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      if (isCrossOriginRequest(req)) {
+        res.status(403).json({ ok: false, error: "cross_origin_forbidden", detail: "document-migrate is only available same-origin" });
+        return;
+      }
+      const user = resolveUser(req);
+      if (!user) {
+        res.status(401).json({ ok: false, error: "Authentication required", loginUrl: "/auth/login" });
+        return;
+      }
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const sprintId = String(body.sprintId ?? body.id ?? "").trim();
+      const packetId = String(body.packetId ?? body.packet ?? "").trim();
+      if (!sprintId || !packetId) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "sprintId and packetId are required" });
+        return;
+      }
+      const record = readSprintRecord(sprintId);
+      if (!record) {
+        res.status(404).json({ ok: false, error: "sprint_not_found", code: "SPRINT_NOT_FOUND", detail: "sprint not found: " + sprintId });
+        return;
+      }
+      const packet = (Array.isArray(record.packets) ? record.packets : []).find((p) => p.id === packetId);
+      if (!packet) {
+        res.status(404).json({ ok: false, error: "packet_not_found", code: "PACKET_NOT_FOUND", detail: "packet not found: " + packetId });
+        return;
+      }
+      try {
+        const outcome = migratePacketDocuments({
+          sprint: record,
+          packet,
+          documents: packetEffectiveDocuments(packet, { sprint: record }),
+          worktree: packet.worktree ?? null,
+          toRef: body.to !== undefined && String(body.to).trim() ? String(body.to).trim() : null,
+          docId: body.doc !== undefined && String(body.doc).trim() ? String(body.doc).trim() : null,
+          fill: body.fill === true,
+          write: body.write === true,
+          by: typeof body.by === "string" && body.by.trim() ? body.by : (user.email || "operator"),
+          note: typeof body.note === "string" ? body.note : "",
+        });
+        if (body.write === true && outcome.migrated > 0) saveSprintRecord(record);
+        res.json({
+          ...outcome,
+          effectiveDocuments: packetEffectiveDocuments(packet, { sprint: record }),
+          documentResults: Array.isArray(packet.documentResults) ? packet.documentResults : [],
+          documentMigrations: Array.isArray(packet.documentMigrations) ? packet.documentMigrations.slice(-20) : [],
+        });
+      } catch (err) {
+        const status = {
+          USAGE: 400,
+          PACKET_FROZEN: 409,
+          WORKTREE_MISSING: 409,
+          OBJECTS_REGISTRY_MISSING: 400,
+          DOCUMENT_NOT_FOUND: 404,
+          TARGET_TEMPLATE_DEPRECATED: 400,
+          TEMPLATE_ID_MISMATCH: 400,
+        }[err?.code] ?? 500;
+        res.status(status).json({
+          ok: false,
+          error: err?.code ? String(err.code).toLowerCase() : "sprint_document_migrate_failed",
+          code: err?.code ?? "SPRINT_DOCUMENT_MIGRATE_FAILED",
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
         });
       }
     });

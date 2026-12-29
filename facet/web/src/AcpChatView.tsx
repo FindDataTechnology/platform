@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
+  BookOpen,
   Braces,
   Check,
   CheckCircle2,
@@ -42,6 +43,11 @@ import {
   X,
 } from "lucide-react";
 import { lt, ltFmt } from "./local-i18n";
+import {
+  listVersionedAbilities,
+  shortAbilityDigest,
+  type VersionedAbilitySummary,
+} from "@/lib/abilities-client";
 import { AcpContextInspector } from "./AcpContextInspector";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
@@ -110,6 +116,7 @@ const LS = {
   cwd: "facet.acpChat.cwd",
   session: "facet.acpChat.lastSessionId",
   drafts: "facet.acpChat.drafts.v1",
+  abilityRefs: "facet.acpChat.abilityRefs.v1",
   attachmentDrafts: "facet.acpChat.attachmentDrafts.v1",
   workspaceOpen: "facet.acpChat.workspaceOpen",
   sidebarCollapsed: "facet.acpChat.sidebarCollapsed",
@@ -137,6 +144,34 @@ function writeLs(key: string, value: string): void {
   } catch {
     /* storage disabled: preferences fall back to defaults */
   }
+}
+
+function readDraftAbilityRefs(): string[] {
+  try {
+    const raw = readLs(LS.abilityRefs);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const ids = parsed
+      .map((item) => (typeof item === "string" ? item : item && typeof item === "object" ? (item as { id?: unknown }).id : null))
+      .filter((id): id is string => typeof id === "string" && Boolean(id.trim()))
+      .map((id) => id.trim());
+    return Array.from(new Set(ids));
+  } catch {
+    return [];
+  }
+}
+
+function writeDraftAbilityRefs(ids: readonly string[]): void {
+  writeLs(LS.abilityRefs, ids.length > 0 ? JSON.stringify(ids) : "");
+}
+
+function abilityRefKey(refs: readonly string[] | readonly { id?: unknown }[] | null | undefined): string {
+  const ids = (refs ?? [])
+    .map((ref) => (typeof ref === "string" ? ref : ref && typeof ref === "object" ? ref.id : null))
+    .filter((id): id is string => typeof id === "string" && Boolean(id.trim()))
+    .map((id) => id.trim());
+  return Array.from(new Set(ids)).sort().join(",");
 }
 
 // Slash commands are harness/cwd-scoped ACP capabilities learned only after a
@@ -632,6 +667,11 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [harnessManagerOpen, setHarnessManagerOpen] = useState(false);
+  const [abilityManagerOpen, setAbilityManagerOpen] = useState(false);
+  const [abilityCatalog, setAbilityCatalog] = useState<VersionedAbilitySummary[]>([]);
+  const [abilityCatalogLoading, setAbilityCatalogLoading] = useState(true);
+  const [abilityCatalogError, setAbilityCatalogError] = useState<string | null>(null);
+  const [draftAbilityRefs, setDraftAbilityRefs] = useState<string[]>(readDraftAbilityRefs);
   const [harnessQuery, setHarnessQuery] = useState("");
   const [harnessFilter, setHarnessFilter] = useState<"ready" | "all">("all");
   const [installingHarnessId, setInstallingHarnessId] = useState<string | null>(null);
@@ -689,8 +729,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const commandsReadyRef = useRef<Set<string>>(new Set());
   const warmCommandsPromiseRef = useRef<Map<string, Promise<AcpAvailableCommand[]>>>(new Map());
   const stickToBottomRef = useRef(true);
-  const configRef = useRef({ harness, cwd, defaultCwd, model, effort, harnesses });
-  configRef.current = { harness, cwd, defaultCwd, model, effort, harnesses };
+  const configRef = useRef({ harness, cwd, defaultCwd, model, effort, harnesses, abilityRefs: draftAbilityRefs });
+  configRef.current = { harness, cwd, defaultCwd, model, effort, harnesses, abilityRefs: draftAbilityRefs };
   const ensureSessionRef = useRef<() => Promise<string>>(async () => {
     throw new Error(lt("ACP 对话尚未初始化"));
   });
@@ -716,6 +756,40 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const shownCwd = cwd;
   const workspaceCwd = activeSession?.cwd || cwd.trim() || defaultCwd;
   const activeCommands = activeId ? commandsBySession[activeId] ?? EMPTY_COMMANDS : EMPTY_COMMANDS;
+
+  const loadAbilityCatalog = useCallback(async () => {
+    setAbilityCatalogLoading(true);
+    try {
+      const abilities = await listVersionedAbilities();
+      setAbilityCatalog(abilities);
+      setAbilityCatalogError(null);
+    } catch (err) {
+      setAbilityCatalogError(errorMessage(err));
+    } finally {
+      setAbilityCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAbilityCatalog();
+  }, [loadAbilityCatalog]);
+
+  const toggleDraftAbility = (id: string) => {
+    setDraftAbilityRefs((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      writeDraftAbilityRefs(next);
+      return next;
+    });
+  };
+
+  const activeAbilityMount = activeSession?.abilityMount ?? null;
+  const activeBoundAbilityIds = activeSession
+    ? abilityRefKey(activeSession.abilityRefs).split(",").filter(Boolean)
+    : draftAbilityRefs;
+  const activeAbilityCount =
+    activeSession && activeAbilityMount?.abilities?.length
+      ? activeAbilityMount.abilities.length
+      : activeBoundAbilityIds.length;
 
   const refreshVoiceStatus = useCallback(async () => {
     try {
@@ -1054,6 +1128,18 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
               writeCachedCommands(detail.harness, detail.cwd, commands);
             }
             hydrateSessionDetail(detail);
+            setSessions((prev) =>
+              prev.map((session) =>
+                session.id === detail.id
+                  ? {
+                      ...session,
+                      abilityRefs: detail.abilityRefs ?? session.abilityRefs,
+                      packId: detail.packId ?? session.packId,
+                      abilityMount: detail.abilityMount ?? session.abilityMount,
+                    }
+                  : session,
+              ),
+            );
             setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
             setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
             setPendingPermissionsBySession((prev) => ({ ...prev, [detail.id]: detail.pendingPermissions ?? [] }));
@@ -1401,6 +1487,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       }
       const targetModel = cfg.model.trim() || null;
       const targetEffort = cfg.effort.trim() || null;
+      const targetAbilityIds = Array.isArray(cfg.abilityRefs) ? cfg.abilityRefs : [];
+      const targetAbilityKey = abilityRefKey(targetAbilityIds);
       // Reuse an empty session created by an earlier warm/upload for the same
       // config instead of accumulating hidden 0-turn sessions in the data dir.
       const reusable = sessionsRef.current.find(
@@ -1410,7 +1498,8 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           s.harness === cfg.harness &&
           s.cwd === targetCwd &&
           (s.model ?? null) === targetModel &&
-          (s.effort ?? null) === targetEffort,
+          (s.effort ?? null) === targetEffort &&
+          abilityRefKey(s.abilityRefs) === targetAbilityKey,
       );
       const created =
         reusable ??
@@ -1419,6 +1508,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           cwd: targetCwd,
           model: targetModel,
           effort: targetEffort,
+          ...(targetAbilityIds.length > 0 ? { abilityRefs: targetAbilityIds.map((id) => ({ id })) } : {}),
         }));
       // The unsent new-conversation draft now belongs to this lazily created
       // session; a future "新建对话" should start from a blank draft.
@@ -1475,6 +1565,18 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
         writeCachedCommands(detail.harness, detail.cwd, commands);
       }
       hydrateSessionDetail(detail);
+      setSessions((prev) =>
+        prev.map((session) =>
+          session.id === detail.id
+            ? {
+                ...session,
+                abilityRefs: detail.abilityRefs ?? session.abilityRefs,
+                packId: detail.packId ?? session.packId,
+                abilityMount: detail.abilityMount ?? session.abilityMount,
+              }
+            : session,
+        ),
+      );
       setTurnsBySession((prev) => ({ ...prev, [detail.id]: detail.turns }));
       setCommandsBySession((prev) => ({ ...prev, [detail.id]: commands }));
       setPendingPermissionsBySession((prev) => ({ ...prev, [detail.id]: detail.pendingPermissions ?? [] }));
@@ -2444,6 +2546,24 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
           </div>
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAbilityManagerOpen(true)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                activeAbilityCount > 0
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+              title={
+                activeSession
+                  ? lt("查看当前会话绑定的版本化能力与最近挂载快照")
+                  : lt("为新会话绑定版本化能力（stable 通道，运行时自动刷新）")
+              }
+              data-testid="acp-ability-manager-toggle"
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden />
+              {activeAbilityCount > 0 ? ltFmt("能力 {{0}}", [activeAbilityCount]) : lt("能力")}
+            </button>
             <span
               className="hidden items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground xl:inline-flex"
               data-testid="acp-status-badge"
@@ -2624,6 +2744,39 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                           {lt("思考")} {selectedEffort}
                         </span>
                       ) : null}
+                    </div>
+                    <div
+                      className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted-foreground"
+                      data-testid="acp-welcome-abilities"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setAbilityManagerOpen(true)}
+                        className="inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-background px-2.5 py-1 text-primary transition-colors hover:bg-primary/5"
+                        data-testid="acp-ability-pick-welcome"
+                      >
+                        <BookOpen className="h-3 w-3" aria-hidden />
+                        {activeSession ? lt("查看已绑定能力") : lt("绑定能力")}
+                      </button>
+                      {activeBoundAbilityIds.length > 0 ? (
+                        activeBoundAbilityIds.map((id) => {
+                          const meta = abilityCatalog.find((a) => a.id === id);
+                          const mounted = activeAbilityMount?.abilities?.find((a) => a.id === id);
+                          const version = mounted?.version || meta?.stableVersion || meta?.latestVersion;
+                          return (
+                            <span
+                              key={id}
+                              className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-foreground"
+                              data-testid={`acp-welcome-ability-${id}`}
+                            >
+                              {meta?.name || id}
+                              {version ? <span className="font-mono text-[10px] text-muted-foreground">v{version}</span> : null}
+                            </span>
+                          );
+                        })
+                      ) : (
+                        <span className="opacity-75">{lt("未绑定能力（普通对话）；绑定后每轮自动解析并挂载能力契约")}</span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-2" data-testid="acp-harness-cards">
                       {featuredHarnesses.map((h) => {
@@ -3081,6 +3234,182 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
       </section>
 
       {/* Harness manager sheet: all curated + ACP Registry harnesses, install on demand. */}
+      {abilityManagerOpen ? (
+        <div
+          className="absolute inset-0 z-40 flex justify-end bg-black/25"
+          onClick={() => setAbilityManagerOpen(false)}
+          data-testid="acp-ability-manager-backdrop"
+        >
+          <aside
+            className="flex h-full w-[540px] max-w-[94vw] flex-col border-l border-border bg-card shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            data-testid="acp-ability-manager"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <BookOpen className="h-4 w-4 text-primary" aria-hidden />
+                  {activeSession ? lt("会话绑定的能力") : lt("为新会话绑定能力")}
+                </div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  {activeSession
+                    ? lt("新会话创建时绑定 abilityRefs，每轮自动解析 stable 通道并刷新快照")
+                    : lt("选定后写入新建会话的 abilityRefs；运行时每轮自动解析并刷新到最新 stable 版本")}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void loadAbilityCatalog()}
+                  disabled={abilityCatalogLoading}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-border px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  title={lt("刷新版本化能力目录")}
+                  data-testid="acp-ability-refresh"
+                >
+                  {abilityCatalogLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  {lt("刷新目录")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAbilityManagerOpen(false)}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label={lt("关闭能力管理")}
+                  data-testid="acp-ability-manager-close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+              {activeSession ? (
+                activeBoundAbilityIds.length > 0 ? (
+                  <>
+                    <div className="rounded-lg border border-border bg-muted/20 p-3 text-[11px] text-muted-foreground" data-testid="acp-ability-mount-summary">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">{lt("绑定引用")}</span>
+                        {activeBoundAbilityIds.map((id) => (
+                          <span key={id} className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                            {id}
+                          </span>
+                        ))}
+                      </div>
+                      {activeAbilityMount ? (
+                        <div className="mt-2 space-y-1 font-mono text-[10px]">
+                          <div>
+                            {lt("挂载 ID")}：{activeAbilityMount.mountId || "—"} · digest {shortAbilityDigest(activeAbilityMount.digest, 16) || "—"}
+                          </div>
+                          {activeAbilityMount.refreshedAt ? <div>{lt("最近刷新")}：{activeAbilityMount.refreshedAt}</div> : null}
+                          {activeAbilityMount.resolvedAt ? <div>{lt("最近解析")}：{activeAbilityMount.resolvedAt}</div> : null}
+                        </div>
+                      ) : (
+                        <div className="mt-2 text-[10px]">{lt("尚未发送消息：首轮将解析绑定并生成挂载快照")}</div>
+                      )}
+                    </div>
+                    {(activeAbilityMount?.abilities ?? []).map((mounted) => (
+                      <div
+                        key={`${mounted.id}:${mounted.version}`}
+                        className="rounded-lg border border-border p-3 text-xs"
+                        data-testid={`acp-ability-mounted-${mounted.id}`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground">{mounted.id}</span>
+                          <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            v{mounted.version || "—"}
+                          </span>
+                          <span className="ml-auto font-mono text-[10px] text-muted-foreground" title={mounted.digest || ""}>
+                            {shortAbilityDigest(mounted.digest, 16)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                    {activeAbilityMount?.abilities?.length ? null : (
+                      <div className="space-y-2">
+                        {activeBoundAbilityIds.map((id) => {
+                          const meta = abilityCatalog.find((a) => a.id === id);
+                          return (
+                            <div key={id} className="rounded-lg border border-border p-3 text-xs">
+                              <div className="flex items-center gap-2">
+                                <span className="font-semibold text-foreground">{meta?.name || id}</span>
+                                <span className="font-mono text-[10px] text-muted-foreground">{id}</span>
+                              </div>
+                              {meta?.description ? <p className="mt-1 text-[11px] text-muted-foreground">{meta.description}</p> : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="acp-ability-active-empty">
+                    {lt("当前会话未绑定版本化能力。点击“新建对话”后可为新会话绑定。")}
+                  </p>
+                )
+              ) : abilityCatalogError ? (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive" data-testid="acp-ability-error">
+                  {ltFmt("加载能力目录失败：{{0}}", [abilityCatalogError])}
+                </div>
+              ) : abilityCatalogLoading && abilityCatalog.length === 0 ? (
+                <div className="flex items-center gap-2 p-3 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> {lt("正在加载能力目录…")}
+                </div>
+              ) : abilityCatalog.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground" data-testid="acp-ability-empty">
+                  {lt("尚未发布任何版本化能力。可在能力目录或通过 POST /api/abilities 发布。")}
+                </p>
+              ) : (
+                abilityCatalog
+                  .filter((ability) => !ability.deprecated)
+                  .map((ability) => {
+                    const checked = draftAbilityRefs.includes(ability.id);
+                    return (
+                      <button
+                        key={ability.id}
+                        type="button"
+                        onClick={() => toggleDraftAbility(ability.id)}
+                        aria-pressed={checked}
+                        className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                          checked ? "border-primary/60 bg-primary/5" : "border-border hover:bg-muted/40"
+                        }`}
+                        data-testid={`acp-ability-option-${ability.id}`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
+                              checked ? "border-primary bg-primary text-primary-foreground" : "border-border"
+                            }`}
+                          >
+                            {checked ? <Check className="h-3 w-3" aria-hidden /> : null}
+                          </span>
+                          <span className="text-sm font-semibold text-foreground">{ability.name}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground">{ability.id}</span>
+                          <span className="ml-auto rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                            {ability.stableVersion ? `stable v${ability.stableVersion}` : `latest v${ability.latestVersion}`}
+                          </span>
+                        </div>
+                        {ability.description ? (
+                          <p className="mt-1 pl-6 text-[11px] leading-5 text-muted-foreground">{ability.description}</p>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap items-center gap-2 pl-6 font-mono text-[10px] text-muted-foreground">
+                          {ability.domain ? <span>{ability.domain}</span> : null}
+                          {ability.owner ? <span>· {ability.owner}</span> : null}
+                          <span title={ability.digest}>· {shortAbilityDigest(ability.digest, 16)}</span>
+                        </div>
+                      </button>
+                    );
+                  })
+              )}
+            </div>
+            {activeSession ? null : (
+              <div className="border-t border-border px-4 py-3 text-[11px] text-muted-foreground" data-testid="acp-ability-selected-summary">
+                {draftAbilityRefs.length > 0
+                  ? ltFmt("已选 {{0}} 个能力，将在发送首条消息创建会话时绑定", [draftAbilityRefs.length])
+                  : lt("未选择能力；将创建普通对话")}
+              </div>
+            )}
+          </aside>
+        </div>
+      ) : null}
+
       {harnessManagerOpen ? (
         <div
           className="absolute inset-0 z-40 flex justify-end bg-black/25"

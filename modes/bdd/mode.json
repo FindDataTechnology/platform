@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "bdd",
   "name": "BDD 行为驱动模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "先把用户故事写成可执行的 Given/When/Then 行为场景，再实现、验证并交付；适合需求澄清与验收标准并重的业务增量。",
   "orchestration": {
     "strategy": "per-item",
@@ -86,7 +86,21 @@
         "type": "auto",
         "required": true,
         "check": "documents-stage",
-        "description": "行为规格对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+        "description": "行为规格对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 specify 阶段必选文档）。"
+      },
+      {
+        "id": "scenario-review",
+        "stage": "specify",
+        "title": "行为场景评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审行为规格是否覆盖关键场景、边界与失败路径，且验收场景可执行。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 feature-spec 对象：每个行为切片是否给出可验证的 Given/When/Then 场景；是否覆盖正常路径、边界与失败路径；术语是否与蓝图和代码现状一致；缺少真实场景、验收不可执行或与现有行为矛盾时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
       },
       {
         "id": "acceptance",
@@ -96,6 +110,15 @@
         "required": true,
         "check": "result-done",
         "description": "执行相关测试并核对 Given/When/Then；证据不足标 BLOCKED。"
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
       },
       {
         "id": "delivery-docs",
@@ -196,7 +219,8 @@
         "version": "1.0.0",
         "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "change-summary",
@@ -209,7 +233,28 @@
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "bdd-scenarios",
+      "title": "BDD 场景编写手册",
+      "file": "materials/bdd-scenarios.md",
+      "stages": [
+        "specify"
+      ]
+    },
+    {
+      "id": "bdd-implementation",
+      "title": "BDD 实现与验证手册",
+      "file": "materials/bdd-implementation.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
     }
   ]
 }

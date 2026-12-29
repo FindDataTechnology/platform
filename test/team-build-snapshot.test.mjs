@@ -11,6 +11,7 @@ import path from "node:path";
 import { provisionFleetFromTemplate, upgradeFleetFromTemplate } from "../server/fleet-provisioner.js";
 import { createFleetDatabase } from "../server/routes/fleets-db.js";
 import {
+  buildTeamBuildSnapshot,
   manifestDigest,
   validateTeamBuildSnapshot,
   BUILD_SNAPSHOT_SCHEMA,
@@ -336,4 +337,114 @@ test("A2 negative control: connector_bindings declaration is captured as a decla
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("A1: team-level memory/knowledge grants from fleet declarations are captured, not dropped", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "team-build-snapshot-grants-"));
+  const db = createFleetDatabase({ file: path.join(dir, "fleets.db") });
+  try {
+    const grantManifest = {
+      domain: ["ops"],
+      fleet: {
+        name: "Grant Team",
+        memory: {
+          grants: { stores: ["member", "fleet"], scopes: ["own", "shared"], writeAuthorities: ["private"] },
+        },
+        knowledge: { grants: [{ audience: "team-kb", permissions: ["read", "write"] }] },
+        members: [
+          {
+            ref: "lead",
+            title: "Lead",
+            target: { kind: "existing-persona", id: "p1" },
+            memory: {
+              store: { home: "member" },
+              read: { scope: "own" },
+              write: { authority: "private" },
+            },
+            knowledge: { audience: "team-kb", permissions: ["read", "write"] },
+            notification: { channel: "inbox", tier: "exceptions" },
+            rbac: [{ action: "call", resource: "tool:memory_query" }],
+          },
+        ],
+        rbac: {
+          userPreferences: [{ action: "call", resource: "tool:memory_query" }],
+          teamGrants: [{ action: "call", resource: "tool:*" }],
+        },
+      },
+    };
+    const out = await provisionFleetFromTemplate({
+      packId: "pack-grant",
+      version: "1.0.0",
+      manifest: grantManifest,
+      ownerEmail: "owner@example.com",
+      now: 1700000000000,
+      deps: {
+        ...depsFor(db),
+        channelAvailability: {
+          websocket: { available: true, reason: null },
+          sse: { available: true, reason: null },
+          inbox: { available: true, reason: null },
+          email: { available: true, reason: null },
+          webhook: { available: true, reason: null },
+        },
+      },
+    });
+    assert.equal(out.ok, true);
+    const snapshot = db.getBuildSnapshot(out.fleet.id);
+    assert.ok(snapshot);
+    assert.deepEqual(snapshot.declarations.memory.grants, {
+      stores: ["member", "fleet"],
+      scopes: ["own", "shared"],
+      writeAuthorities: ["private"],
+    });
+    assert.deepEqual(snapshot.declarations.knowledge.grants, [
+      { audience: "team-kb", permissions: ["read", "write"] },
+    ]);
+    assert.equal(snapshot.members.length, 1);
+    const lead = snapshot.members[0];
+    assert.deepEqual(lead.declarations.knowledge, { audience: "team-kb", permissions: ["read", "write"] });
+    assert.equal(lead.declarations.notification.channel, "inbox");
+    assert.equal(lead.declarations.notification.tier, "exceptions");
+    assert.equal(lead.declarations.memory.store.home, "member");
+    const validation = validateTeamBuildSnapshot(snapshot);
+    assert.equal(validation.ok, true, JSON.stringify(validation.errors));
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("A1: snapshot keeps persisted member knowledge/notification declarations when source manifest is unavailable", () => {
+  const snapshot = buildTeamBuildSnapshot({
+    fleet: {
+      id: "fleet_fallback",
+      name: "Fallback Team",
+      knowledgeGrants: [{ audience: "team-kb", permissions: ["read"] }],
+      memoryGrants: { stores: ["member"], scopes: ["own"] },
+    },
+    members: [
+      {
+        id: "m_knowledge",
+        ref: "lead",
+        title: "Lead",
+        targetKind: "persona",
+        targetId: "p1",
+        knowledge: { audience: "team-kb", permissions: ["read"] },
+        memory: { store: { home: "member" }, read: { scope: "own" }, write: { authority: "none" } },
+        notification: { channel: "email", tier: "all" },
+        rbac: { version: 1, permissions: [] },
+      },
+    ],
+    manifest: null,
+    now: 1700000000000,
+  });
+  assert.deepEqual(snapshot.declarations.knowledge.grants, [{ audience: "team-kb", permissions: ["read"] }]);
+  assert.deepEqual(snapshot.declarations.memory.grants, { stores: ["member"], scopes: ["own"] });
+  const lead = snapshot.members[0];
+  assert.deepEqual(lead.declarations.knowledge, { audience: "team-kb", permissions: ["read"] });
+  assert.deepEqual(lead.declarations.notification, { channel: "email", tier: "all" });
+  assert.equal(lead.declarations.memory.store.home, "member");
+  assert.deepEqual(lead.declarations.rbac, { version: 1, permissions: [] });
+  const validation = validateTeamBuildSnapshot(snapshot);
+  assert.equal(validation.ok, true, JSON.stringify(validation.errors));
 });

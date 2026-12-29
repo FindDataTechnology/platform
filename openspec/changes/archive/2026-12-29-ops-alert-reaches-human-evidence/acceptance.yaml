@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-alert-reaches-human 两场景（复用既有可复跑探针）。
+scenarios:
+  - story: us-alert-reaches-human
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A1
+    expect: "pass"
+  - story: us-alert-reaches-human
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A2
+    expect: "pass"

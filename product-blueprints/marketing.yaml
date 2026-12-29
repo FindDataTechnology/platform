@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-29
 
 vision: >-
@@ -225,6 +225,9 @@ user_stories:
     status: draft
     roles: [r-inquirer, r-agent]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-name-to-entity
     acceptance:
       - id: acc-mkt-resolve-1
         given: resolve_entity 在册，注解写明它是「后续读数的必要入口」，示例即「茅台」「深圳」（market-annotations.json:17980-18005）；semantic_search_entities 是公开面唯一的模糊查找入口（:18061-18087）
@@ -366,6 +369,16 @@ user_stories:
 
 
 history:
+  - version: 11
+    date: '2026-12-29'
+    note: >-
+      us-mkt-name-to-entity 挂 marketing-name-to-entity：新增访客名字→实体解析
+      （lib/market-entity-resolve.js + 公开只读 GET /api/marketing/public/entities/resolve|search，
+      复用既有 /api/marketing/public/* 匿名入口，不改 server.js/RBAC）；语义模糊查找走
+      semantic_search_entities 并逐候选给命中理由，零命中明确回「没有匹配实体」；歧义返回候选请用户选。
+      2026-12-29 带日期回执：resolve_entity 实测 schema 无 name 参数（注解漂移已记，实为 anchors 映射）、
+      semantic_search_entities 4 查询均 count=0（gap 如实记录）、公开名录 50 实体中无「茅台」「深圳」
+      故如实 not_found，真实存在的「比特币」解析到 BTC；status 保持 draft，不手改 verified。
   - version: 10
     date: '2026-12-29'
     note: >-

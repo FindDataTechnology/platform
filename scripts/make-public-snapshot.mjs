@@ -126,6 +126,9 @@ const EXCLUDE_PATHS = new Set([
   "scripts/probe-crawl-render-parity.mjs",
   "scripts/test-crawl-render-parity.mjs",
   "scripts/test-edge-entry-probe.mjs",
+  // education-public-catalog live evidence (2026-12-29): 断言真实集群 Caddy upstream
+  // （tailnet IP 列表）与线上回执，属内部运维实证，不随公开快照出货。
+  "scripts/test-education-public-catalog-stories.mjs",
   // ops-controlplane-ha (2026-12-26 7cdc3ec863): 控制面 HA 运行手册/规格/测试
   // 含 tailnet IP、集群节点名和私有仓路径；同 registry-maintenance 一类。
   "docs/runbooks/control-plane-ha.md",

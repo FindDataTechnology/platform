@@ -35,6 +35,7 @@ import {
   summarizeWorkMcpPlan,
 } from "./work-mcp.mjs";
 import { loadHarnessConfig } from "./harness-config.mjs";
+import { resolveRuntimeInfo } from "../runtime-info.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { createWorkNarrativeStore } from "../../lib/work-narrative-store.js";
 import { createHarnessLayerStore } from "../../lib/harness-layer-store.js";
@@ -1128,6 +1129,151 @@ function attachRuntimeLifecycle(session, {
   return wrapper;
 }
 
+function safeTranscriptValue(value) {
+  if (value === undefined || value === null) return null;
+  try { return JSON.parse(JSON.stringify(value)); } catch { return null; }
+}
+
+function normalizeTranscriptToolEvent(ev) {
+  if (!ev || typeof ev !== "object") return null;
+  const out = {
+    type: typeof ev.type === "string" ? ev.type : null,
+    callId: ev.callId ?? null,
+    toolName: ev.toolName ?? null,
+  };
+  if (ev.args !== undefined && ev.args !== null) out.args = safeTranscriptValue(ev.args);
+  if (ev.resultText !== undefined && ev.resultText !== null) out.resultText = String(ev.resultText);
+  if (typeof ev.isError === "boolean") out.isError = ev.isError;
+  return out;
+}
+
+/**
+ * Persist one `transcript` work record per real session turn (append-only in
+ * the shared work store): actual prompt sent to the harness, final response,
+ * stop reason, observed usage/context/cost, model, ability spawn execution id,
+ * and normalized tool_call/tool_result events from the adapter's onEvent lane.
+ * Observation is non-load-bearing: a failed transcript append never fails the
+ * turn, and no missing metric is invented.
+ */
+function attachWorkTranscript(session, {
+  store = null,
+  taskId = null,
+  space = null,
+  node = null,
+  sessionId = null,
+  sessionKey = null,
+  harness = null,
+  model = null,
+  attempt = 1,
+  executionId = null,
+  mountId = null,
+  abilityDigest = null,
+  surface = null,
+  role = null,
+  buildSha = null,
+  builtAt = null,
+  promptRenderer = null,
+  runtimeAssemblyId = null,
+  runtimeAssemblyDigest = null,
+  systemPromptDigest = null,
+  systemPromptChars = null,
+  onError = null,
+} = {}) {
+  if (!store || typeof store.append !== "function" || !session || typeof session.turn !== "function") return session;
+  let turnIndex = 0;
+  return {
+    ...session,
+    async turn(prompt, options = {}) {
+      const promptText = String(prompt ?? "");
+      const startedAt = Date.now();
+      const toolEvents = [];
+      const originalOnEvent = typeof options?.onEvent === "function" ? options.onEvent : null;
+      const turnOptions = {
+        ...(options && typeof options === "object" ? options : {}),
+        onEvent: (ev) => {
+          try {
+            const normalized = normalizeTranscriptToolEvent(ev);
+            if (normalized) toolEvents.push(normalized);
+          } catch { /* observation never load-bearing */ }
+          try { originalOnEvent?.(ev); } catch { /* observation never load-bearing */ }
+        },
+      };
+      turnIndex += 1;
+      let raw = null;
+      let thrown = null;
+      try {
+        raw = await session.turn(promptText, turnOptions);
+      } catch (err) {
+        thrown = err;
+      }
+      const endedAt = Date.now();
+      const resultObj = raw && typeof raw === "object" ? raw : { text: raw };
+      const response = typeof resultObj.text === "string"
+        ? resultObj.text
+        : resultObj.text == null ? "" : String(resultObj.text);
+      const entry = {
+        schema: "work-transcript/1",
+        taskId,
+        space,
+        node,
+        sessionId,
+        sessionKey,
+        executionId,
+        mountId,
+        abilityDigest,
+        surface,
+        role,
+        buildSha,
+        builtAt,
+        promptRenderer,
+        runtimeAssemblyId,
+        runtimeAssemblyDigest,
+        systemPromptDigest,
+        systemPromptChars,
+        harness,
+        model: resultObj.model ?? model ?? null,
+        attempt,
+        turnIndex,
+        at: startedAt,
+        startedAt,
+        endedAt,
+        durationMs: Math.max(0, endedAt - startedAt),
+        prompt: promptText,
+        promptChars: promptText.length,
+        response,
+        responseChars: response.length,
+        stopReason: resultObj.stopReason ?? null,
+        usage: safeTranscriptValue(resultObj.usage),
+        contextWindow: safeTranscriptValue(resultObj.contextWindow),
+        cost: safeTranscriptValue(resultObj.cost),
+        cancelled: resultObj.cancelled === true,
+        resumed: typeof resultObj.resumed === "string" ? resultObj.resumed : null,
+        resumeDegraded: resultObj.resumeDegraded === true,
+        toolEvents,
+        toolEventCount: toolEvents.length,
+        error: thrown ? (thrown?.message || String(thrown)) : null,
+        errorCode: thrown?.code ?? null,
+      };
+      try {
+        store.append("transcript", entry);
+      } catch (err) {
+        // Transcript persistence is observational (never fail the turn), but
+        // append failures must be visible: emit an explicit gap signal and
+        // let the caller opt into its own hook (bench export reports missing
+        // transcripts as unavailable rather than fabricating rows).
+        try { if (typeof onError === "function") onError(err, entry); } catch { /* best-effort */ }
+        try {
+          process.stderr.write(
+            `[facet-work] transcript append failed task=${taskId ?? "?"} turn=${turnIndex}: ${err?.message || String(err)}\n`,
+          );
+        } catch { /* best-effort */ }
+      }
+      if (thrown) throw thrown;
+      return raw;
+    },
+  };
+}
+
 /**
  * Open a real ACP session for one work task:
  *   session.turn(prompt, { taskId }) → { text, stopReason, usage }
@@ -1137,6 +1283,7 @@ function attachRuntimeLifecycle(session, {
  */
 export async function openWorkHarnessSession(task, opts = {}) {
   const env = opts.env ?? process.env;
+  const transcriptRuntimeInfo = resolveRuntimeInfo({ env });
   const cardInput = task?.card?.input && typeof task.card.input === "object" ? task.card.input : {};
   const cardCwd = typeof cardInput.cwd === "string" && cardInput.cwd.trim() ? cardInput.cwd.trim() : null;
   const cliCwd = typeof opts.cliCwd === "string" && opts.cliCwd.trim() ? opts.cliCwd.trim() : null;
@@ -1268,7 +1415,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
       });
       if (resolved.ok && resolved.snapshot) {
         const ctx = abilityPromptContext(resolved.snapshot, { budgetChars: 16000 });
-        abilityContext = { mountId: resolved.mountId, digest: resolved.snapshot.digest, abilities: ctx.mounted };
+        abilityContext = { mountId: resolved.mountId, digest: resolved.snapshot.digest, abilities: ctx.mounted, promptRenderer: ctx.rendererVersion };
         if (ctx.prompt) {
           systemPrompt = systemPrompt ? `${systemPrompt}\n\n${ctx.prompt}` : ctx.prompt;
           if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
@@ -1501,13 +1648,13 @@ export async function openWorkHarnessSession(task, opts = {}) {
         : {}),
     }
     : null;
+  const promptDigest = combinedSystemPrompt
+    ? createHash("sha256").update(combinedSystemPrompt).digest("hex")
+    : null;
   // Ability training snapshot: record the immutable execution-level evidence
   // (mount digests + effective runtime assembly + task/session ids) at spawn.
   // Ability ids stay a multi-valued feature; never assume a 1:1 binding.
   if (abilityContext?.mountId && env?.FACET_WORK_ABILITY_EXECUTION_SNAPSHOT !== "0") {
-    const promptDigest = combinedSystemPrompt
-      ? createHash("sha256").update(combinedSystemPrompt).digest("hex")
-      : null;
     const mcpNames = mcpRows
       .map((row) => (typeof row?.name === "string" && row.name ? row.name : null))
       .filter(Boolean);
@@ -1525,9 +1672,11 @@ export async function openWorkHarnessSession(task, opts = {}) {
         model: model || null,
         promptDigest,
         promptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
+        promptText: combinedSystemPrompt ?? null,
         promptDelivery: combinedSystemPrompt
           ? (ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? "meta_system_prompt" : "prompt_prefix")
           : "none",
+        abilityPromptRenderer: abilityContext.promptRenderer ?? null,
         mcpServers: mcpNames,
         mcpCount: mcpRows.length,
         pack: packContext?.pack
@@ -1589,7 +1738,33 @@ export async function openWorkHarnessSession(task, opts = {}) {
     }
     : null;
   const promptPrefix = systemPrompt && !ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? systemPrompt : null;
-  const baseSession = deliverPackPersona(opened.session, {
+  const transcriptSession = env?.FACET_WORK_TRANSCRIPT_RECORD === "0"
+    ? opened.session
+    : attachWorkTranscript(opened.session, {
+      store: opts.workStore ?? null,
+      taskId,
+      space: opts.workSpace ?? null,
+      node: opts.workNode ?? null,
+      sessionId: opened.sessionId,
+      sessionKey,
+      harness: agent.harness,
+      model: model || null,
+      attempt,
+      executionId: abilityContext?.executionId ?? null,
+      mountId: abilityContext?.mountId ?? null,
+      abilityDigest: abilityContext?.digest ?? null,
+      surface: opts.workSurface ?? null,
+      role: runtimeRole,
+      buildSha: transcriptRuntimeInfo.buildSha ?? null,
+      builtAt: transcriptRuntimeInfo.builtAt ?? null,
+      promptRenderer: abilityContext?.promptRenderer ?? null,
+      runtimeAssemblyId: runtimeAssembly?.assemblyId ?? null,
+      runtimeAssemblyDigest: runtimeAssembly?.digest ?? null,
+      systemPromptDigest: promptDigest,
+      systemPromptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
+      onError: typeof opts.onTranscriptError === "function" ? opts.onTranscriptError : null,
+    });
+  const baseSession = deliverPackPersona(transcriptSession, {
     systemPrompt: packPersonaPrompt,
     harness: agent.harness,
   });

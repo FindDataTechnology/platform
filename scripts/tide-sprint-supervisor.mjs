@@ -29,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
+import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
 
 const env = process.env;
 const repo = path.resolve(env.TIDE_DRIVE_REPO || path.join(os.homedir(), "finddata", "paas-tide-pump-wt"));
@@ -37,13 +38,16 @@ const storeDir = env.FACET_SPRINT_DIR ? path.resolve(env.FACET_SPRINT_DIR) : pat
 const supervisorPidFile = path.join(dispatchDir, "sprint-supervisor.pid");
 const runnerPidFile = path.join(dispatchDir, "sprint-runner.pid");
 const runnerStateFile = path.join(dispatchDir, "sprint-runner.json");
+const runnersStateFile = path.join(dispatchDir, "sprint-runners.json");
 const workstreamRunnerFile = path.join(dispatchDir, "workstream-runners.json");
 const workstreamsDir = path.join(dispatchDir, "workstreams");
 const heartbeatFile = path.join(dispatchDir, "sprint.heartbeat");
 const loopLogFile = env.TIDE_SPRINT_LOOP_LOG || "/tmp/tide-sprint-loop.log";
 const facetCli = env.TIDE_FACET_CLI || path.join(repo, "facet", "cli", "facet.js");
 const intervalMs = Math.max(5, Number(env.TIDE_SPRINT_SUPERVISOR_INTERVAL || 15)) * 1000;
-const capacity = Math.max(1, Math.min(18, Number(env.TIDE_SPRINT_CAPACITY || env.TIDE_SLOT_TARGET || 18)));
+const slotTarget = resolveSlotTarget(env);
+const capacityLimit = resolveSprintCapacityLimit(env);
+const capacity = clampConcurrency(env.TIDE_SPRINT_CAPACITY ?? env.TIDE_SLOT_TARGET, capacityLimit);
 const limit = Math.max(1, Math.min(200, Number(env.TIDE_SPRINT_LIMIT || 200)));
 const landRemote = String(env.TIDE_SPRINT_LAND_REMOTE || "gitee");
 const minFreeMb = Math.max(0, Number(env.FACET_SPRINT_MIN_FREE_MB ?? 3000));
@@ -98,6 +102,77 @@ function writeJsonAtomic(file, value) {
     fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", "utf8");
     fs.renameSync(tmp, file);
   } catch { /* heartbeat is best-effort */ }
+}
+
+// All live single-mode sprint loop processes. The legacy single-runner file
+// (`sprint-runner.json`) remains as a compatibility/primary pointer; this file
+// lets the supervisor fill free slots at a sprint tail with an overlapping
+// successor batch instead of dropping from 18 to a handful until the last
+// packet of the old batch exits.
+function activeSprintRunners() {
+  const raw = readJson(runnersStateFile);
+  const map = new Map();
+  for (const r of Array.isArray(raw?.runners) ? raw.runners : []) {
+    const pid = Number(r?.pid);
+    if (!Number.isInteger(pid) || pid <= 0 || !pidAlive(pid)) continue;
+    map.set(pid, {
+      ...r,
+      pid,
+      sprintId: r.sprintId || null,
+      capacity: clampConcurrency(r.capacity, capacityLimit, capacity),
+      startedAt: Number(r.startedAt) || Date.now(),
+    });
+  }
+  // Adopt a live runner started by an older supervisor build (or before a
+  // supervisor restart) that has not been written to sprint-runners.json yet.
+  const legacy = readJson(runnerStateFile);
+  const legacyPid = Number(legacy?.pid || 0);
+  if (legacyPid > 0 && pidAlive(legacyPid) && !map.has(legacyPid)) {
+    map.set(legacyPid, {
+      pid: legacyPid,
+      sprintId: legacy.sprintId || state.runnerSprintId || null,
+      capacity,
+      startedAt: Number(legacy.startedAt) || Date.now(),
+      logFile: legacy.logFile || loopLogFile,
+      legacy: true,
+    });
+  }
+  return [...map.values()].sort((a, b) => Number(a.startedAt || 0) - Number(b.startedAt || 0));
+}
+
+function writeSprintRunners(list) {
+  writeJsonAtomic(runnersStateFile, { runners: list, updatedAt: Date.now(), supervisorPid: process.pid });
+}
+
+// How many of the global 18 slots this runner is actually committed to use.
+// A runner with queued packets will grow up to its capacity; a tail runner
+// (0 queued) will never exceed its current running packets, so its remaining
+// slots are genuinely free for the next batch. A runner that has not written
+// its sprint record yet reserves its full capacity while planning.
+function sprintRunnerLoad(entry) {
+  const rec = entry.sprintId ? readJson(path.join(storeDir, `${entry.sprintId}.json`)) : null;
+  const cap = clampConcurrency(entry.capacity, capacityLimit, capacity);
+  if (!rec) return { load: cap, rec: null, running: 0, queued: 0, awaiting: 0 };
+  if (rec.status === "paused_low_disk" || rec.status === "paused_systemic_acp") {
+    return { load: 0, rec, running: 0, queued: 0, awaiting: 0 };
+  }
+  const packets = Array.isArray(rec.packets) ? rec.packets : [];
+  if (packets.length === 0) return { load: cap, rec, running: 0, queued: 0, awaiting: 0 };
+  let running = 0;
+  let queued = 0;
+  let awaiting = 0;
+  for (const p of packets) {
+    if (p?.status === "running") running += 1;
+    else if (p?.status === "queued") queued += 1;
+    else if (p?.status === "awaiting_integration") awaiting += 1;
+  }
+  return { load: Math.min(cap, running + queued), rec, running, queued, awaiting };
+}
+
+function pruneAndReadSprintRunners() {
+  const list = activeSprintRunners();
+  writeSprintRunners(list);
+  return list;
 }
 
 function diskFreeMb(dir) {
@@ -179,7 +254,11 @@ function readWorkstreamRecords() {
     const rec = readJson(path.join(workstreamsDir, name));
     if (rec?.schema === "tide-workstream/1") out.push(rec);
   }
-  out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  // Higher priority workstreams are ticked first; older workstreams win ties
+  // so a steady queue makes progress without explicit priority tuning.
+  out.sort((a, b) => (Number(b.priority ?? 0) - Number(a.priority ?? 0))
+    || (Number(a.createdAt ?? 0) - Number(b.createdAt ?? 0))
+    || String(a.id).localeCompare(String(b.id)));
   return out;
 }
 
@@ -226,7 +305,7 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
     "--workstream-id", workstreamId,
     "--mode", mode || "fast-sprint",
     "--limit", String(Math.max(1, Math.min(200, Number(runLimit) || 200))),
-    "--capacity", String(Math.max(1, Math.min(18, Number(runCapacity) || 18))),
+    "--capacity", String(clampConcurrency(runCapacity, capacityLimit, capacity)),
     "--harness", "doubao-acp",
     "--auto-integrate",
     "--auto-land",
@@ -291,7 +370,7 @@ function tickWorkstreams(workstreams) {
       if (runners.has(rec.sprintId)) continue;
       const capacityForRun = ws.strategy === "per-item" || rec.runKind === "item"
         ? 1
-        : Math.max(1, Math.min(18, Number(ws.maxSlots) || 18));
+        : clampConcurrency(ws.maxSlots, slotTarget, slotTarget);
       const limitForRun = ws.strategy === "per-item" ? 1 : Math.max(1, Math.min(200, Number(ws.maxItems) || 200));
       spawnWorkstreamRunner({
         runId: rec.sprintId,
@@ -304,7 +383,7 @@ function tickWorkstreams(workstreams) {
       });
     }
     let createdNow = [];
-    const maxRuns = ws.strategy === "per-item" ? Math.max(1, Math.min(18, Number(ws.maxSlots) || 1)) : 1;
+    const maxRuns = ws.strategy === "per-item" ? clampConcurrency(ws.maxSlots, slotTarget, 1) : 1;
     const needsMore = active.length === 0 || (ws.strategy === "per-item" && active.length < maxRuns);
     if (needsMore) {
       const until = Number(state.workstreamCooldown?.[ws.id] || 0);
@@ -343,7 +422,7 @@ function tickWorkstreams(workstreams) {
             workstreamId: ws.id,
             repoDir: ws.repo,
             mode: c.mode || ws.mode,
-            capacity: c.capacity ?? (ws.strategy === "per-item" ? 1 : Math.min(18, ws.maxSlots || 18)),
+            capacity: c.capacity ?? (ws.strategy === "per-item" ? 1 : clampConcurrency(ws.maxSlots, slotTarget, slotTarget)),
             limit: ws.strategy === "per-item" ? 1 : (ws.maxItems || 200),
             workstream: ws,
           });
@@ -375,19 +454,6 @@ function tickWorkstreams(workstreams) {
   return { workstreams: summaries, runners: liveRunners };
 }
 
-function liveRunnerState() {
-  const byFile = readJson(runnerStateFile);
-  const pidFromFile = Number(readText(runnerPidFile) || 0);
-  const pid = byFile?.pid && pidAlive(Number(byFile.pid)) ? Number(byFile.pid) : (pidAlive(pidFromFile) ? pidFromFile : null);
-  if (!pid) return null;
-  return {
-    pid,
-    sprintId: byFile?.pid === pid ? byFile.sprintId : state.runnerSprintId,
-    startedAt: byFile?.pid === pid ? byFile.startedAt : null,
-    logFile: byFile?.pid === pid ? byFile.logFile : loopLogFile,
-  };
-}
-
 function syncRepoMain() {
   if (!fs.existsSync(path.join(repo, ".git"))) return;
   if (String(env.TIDE_SPRINT_SYNC_BEFORE_PLAN ?? "1") === "0") return;
@@ -404,8 +470,9 @@ function syncRepoMain() {
   else log(`sync reset ${sha.slice(0, 10)} failed (continuing): ${String(reset.stderr || reset.stdout || "").trim().slice(-200)}`);
 }
 
-function spawnRunner({ sprintId, reuse }) {
+function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
   fs.mkdirSync(dispatchDir, { recursive: true });
+  const slotCapacity = clampConcurrency(runCapacity, capacityLimit, capacity);
   try {
     const pruned = pruneDoubaoAcpLocalStorage({ env: process.env, sprintRoot: storeDir });
     if (pruned.pruned > 0) log(`doubao storage prune: files=${pruned.pruned} removedKeys=${pruned.removedKeys} saved=${pruned.savedBytes}B`);
@@ -421,7 +488,7 @@ function spawnRunner({ sprintId, reuse }) {
     "--id", sprintId,
     "--mode", devMode,
     "--limit", String(limit),
-    "--capacity", String(capacity),
+    "--capacity", String(slotCapacity),
     "--harness", "doubao-acp",
     "--auto-integrate",
     "--auto-land",
@@ -433,7 +500,7 @@ function spawnRunner({ sprintId, reuse }) {
 
   fs.mkdirSync(path.dirname(loopLogFile), { recursive: true });
   const logStream = fs.createWriteStream(loopLogFile, { flags: "a" });
-  logStream.write(`\n=== ${new Date().toISOString()} start sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} capacity=${capacity} limit=${limit} repo=${repo} ===\n`);
+  logStream.write(`\n=== ${new Date().toISOString()} start sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} capacity=${slotCapacity} limit=${limit} repo=${repo} ===\n`);
   const child = spawn(process.execPath, args, {
     cwd: repo,
     env: { ...process.env, TIDE_DRIVE_REPO: repo },
@@ -447,12 +514,15 @@ function spawnRunner({ sprintId, reuse }) {
   };
   child.stdout.on("data", onData);
   child.stderr.on("data", onData);
+  const active = activeSprintRunners().filter((r) => Number(r.pid) !== Number(child.pid));
+  active.push({ pid: child.pid, sprintId, capacity: slotCapacity, startedAt, logFile: loopLogFile, supervisorPid: process.pid, reuse: !!reuse });
+  writeSprintRunners(active);
   state.runnerPid = child.pid;
   state.runnerSprintId = sprintId;
   try { fs.writeFileSync(runnerPidFile, String(child.pid) + "\n", "utf8"); } catch { /* ignore */ }
-  writeJsonAtomic(runnerStateFile, { pid: child.pid, sprintId, devMode, reuse, startedAt, logFile: loopLogFile, supervisorPid: process.pid });
-  log(`spawned sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} pid=${child.pid} capacity=${capacity} limit=${limit}`);
-  heartbeat({ phase: "running", runnerPid: child.pid, sprintId, startedAt, reuse });
+  writeJsonAtomic(runnerStateFile, { pid: child.pid, sprintId, devMode, reuse, startedAt, logFile: loopLogFile, capacity: slotCapacity, supervisorPid: process.pid });
+  log(`spawned sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} pid=${child.pid} capacity=${slotCapacity} limit=${limit}`);
+  heartbeat({ phase: "running", runnerPid: child.pid, sprintId, startedAt, reuse, capacity: slotCapacity });
 
   let settled = false;
   const settle = (code, signal, err) => {
@@ -484,12 +554,32 @@ function spawnRunner({ sprintId, reuse }) {
       cooldownMs = 30000;
       reason = "quick_exit";
     }
+    const remaining = activeSprintRunners().filter((r) => Number(r.pid) !== Number(child.pid));
+    writeSprintRunners(remaining);
+    const isPrimary = Number(state.runnerPid) === Number(child.pid);
+    log(`sprint loop exited id=${sprintId} code=${code ?? signal} elapsed=${Math.round(elapsedMs / 1000)}s reason=${reason} capacity=${slotCapacity} activeRunners=${remaining.length} stats=${JSON.stringify(stats)}`);
+    if (!isPrimary) return;
+    if (remaining.length > 0) {
+      // Promote another live overlapping runner to the primary pointer. Only
+      // no_gaps / error exits pause slot refilling; normal completion lets the
+      // tick immediately fill slots freed by this runner.
+      const next = remaining[remaining.length - 1];
+      state.runnerPid = Number(next.pid);
+      state.runnerSprintId = next.sprintId || null;
+      state.cooldownUntil = reason === "completed"
+        ? 0
+        : Date.now() + Math.min(cooldownMs, 30000);
+      try { fs.writeFileSync(runnerPidFile, String(next.pid) + "\n", "utf8"); } catch { /* ignore */ }
+      writeJsonAtomic(runnerStateFile, { pid: next.pid, sprintId: next.sprintId || null, devMode, reuse: !!next.reuse, startedAt: next.startedAt, logFile: next.logFile || loopLogFile, capacity: next.capacity, promotedAfter: sprintId, supervisorPid: process.pid });
+      heartbeat({ phase: "running", runnerPid: next.pid, sprintId: next.sprintId || null, startedAt: next.startedAt || null, activeRunners: remaining.length });
+      return;
+    }
     state.cooldownUntil = Date.now() + cooldownMs;
     state.runnerPid = null;
     state.runnerSprintId = null;
     try { fs.rmSync(runnerPidFile, { force: true }); } catch { /* ignore */ }
     writeJsonAtomic(runnerStateFile, { pid: null, sprintId, finishedAt: Date.now(), exitCode: code, signal: signal ?? null, elapsedMs, reason, stats });
-    log(`sprint loop exited id=${sprintId} code=${code ?? signal} elapsed=${Math.round(elapsedMs / 1000)}s reason=${reason} cooldown=${Math.round(cooldownMs / 1000)}s stats=${JSON.stringify(stats)}`);
+    log(`cooldown=${Math.round(cooldownMs / 1000)}s stats=${JSON.stringify(stats)}`);
     heartbeat({ phase: "cooldown", lastSprintId: sprintId, lastExitReason: reason, lastExitCode: code, lastStats: stats, elapsedMs, cooldownUntil: state.cooldownUntil });
   };
   child.on("error", (error) => settle(null, null, error));
@@ -508,19 +598,49 @@ function tick() {
     tickWorkstreams(workstreams);
     return;
   }
-  const live = liveRunnerState();
-  if (live) {
-    state.runnerPid = live.pid;
-    state.runnerSprintId = live.sprintId || state.runnerSprintId;
-    const rec = live.sprintId ? readJson(path.join(storeDir, `${live.sprintId}.json`)) : null;
+  const active = pruneAndReadSprintRunners();
+  if (active.length) {
+    const details = active.map((entry) => ({ ...entry, ...sprintRunnerLoad(entry) }));
+    const totalLoad = details.reduce((sum, d) => sum + Number(d.load || 0), 0);
+    const freeSlots = Math.max(0, capacity - totalLoad);
+    const primary = details.find((d) => Number(d.pid) === Number(state.runnerPid)) || details[details.length - 1];
+    const rec = primary.rec;
+    if (Number(primary.pid) !== Number(state.runnerPid)) {
+      state.runnerPid = Number(primary.pid);
+      state.runnerSprintId = primary.sprintId || null;
+    }
     heartbeat({
       phase: "running",
-      runnerPid: live.pid,
-      sprintId: live.sprintId || null,
-      startedAt: live.startedAt || null,
+      runnerPid: primary.pid,
+      sprintId: primary.sprintId || null,
+      startedAt: primary.startedAt || null,
       record: summarize(rec),
       cleanup: rec?.cleanup ?? null,
+      activeRunners: details.map((d) => ({
+        pid: d.pid,
+        sprintId: d.sprintId || null,
+        capacity: d.capacity,
+        load: d.load,
+        running: d.running,
+        queued: d.queued,
+        awaiting: d.awaiting,
+      })),
+      totalLoad,
+      freeSlots,
     });
+    if (mode !== "sprint" || freeSlots <= 0) return;
+    if (Date.now() < state.cooldownUntil) return;
+    const freeMb = diskFreeMb(fs.existsSync(repo) ? repo : dispatchDir);
+    if (freeMb !== null && freeMb < minFreeMb) {
+      log(`skip overlapping sprint: free disk ${freeMb}MB < ${minFreeMb}MB (active=${details.length} freeSlots=${freeSlots})`);
+      return;
+    }
+    if (!fs.existsSync(facetCli)) return;
+    // Tail overlap: the active runner(s) have no more queued work, so their
+    // unused slots are safe to fill with a fresh batch now instead of waiting
+    // for the last running packet to exit.
+    syncRepoMain();
+    spawnRunner({ sprintId: makeSprintId(), reuse: false, runCapacity: freeSlots });
     return;
   }
   if (mode !== "sprint") {

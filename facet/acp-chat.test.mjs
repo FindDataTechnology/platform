@@ -31,6 +31,13 @@ const SILENT = { info() {}, warn() {}, error() {} };
 const FAKE_AGENT_SOURCE = String.raw`
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
+if (process.env.FAKE_ACP_ENV_FILE) {
+  appendFileSync(process.env.FAKE_ACP_ENV_FILE, JSON.stringify({
+    ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL ?? null,
+    ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN ?? null,
+    ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL ?? null,
+  }) + "\n");
+}
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 let mcpServersSeen = [];
 let pending = null;
@@ -2530,6 +2537,13 @@ test("AcpChatSession (resident) mounts bound ability and refreshes at turn bound
     assert.ok(first.contextMeta.abilityMountId);
     const firstMountId = first.contextMeta.abilityMountId;
     const firstDigest = first.contextMeta.abilityDigest;
+    assert.deepEqual(session.summary().abilityRefs, [{ id: "legal-research", range: "^1.0.0" }]);
+    assert.equal(session.summary().abilityMount.abilities[0].id, "legal-research");
+    assert.equal(session.summary().abilityMount.abilities[0].version, "1.0.0");
+    const firstAbilityDigest = session.summary().abilityMount.abilities[0].digest;
+    assert.equal(firstAbilityDigest.length, 64);
+    assert.notEqual(firstAbilityDigest, firstDigest, "per-ability digest differs from the mount set digest");
+    assert.deepEqual(session.snapshot().abilityMount.abilities, session.summary().abilityMount.abilities);
 
     store.publish({ manifest: manifest("1.1.0", "v1.1.0 新增类案检索指引") });
     const second = await session.runTurn("第二轮", () => {});
@@ -2540,9 +2554,138 @@ test("AcpChatSession (resident) mounts bound ability and refreshes at turn bound
     assert.equal(second.contextMeta.abilityMountId, firstMountId, "resident session reuses its mount record across turns");
     assert.notEqual(second.contextMeta.abilityDigest, firstDigest, "turn boundary picks up the new ability version");
     assert.equal(second.contextMeta.abilities, 1);
+    assert.equal(session.summary().abilityMount.mountId, firstMountId);
+    assert.equal(session.summary().abilityMount.abilities[0].version, "1.1.0");
+    assert.notEqual(session.summary().abilityMount.abilities[0].digest, firstAbilityDigest);
+    assert.notEqual(session.summary().abilityMount.abilities[0].digest, second.contextMeta.abilityDigest);
+    assert.ok(session.summary().abilityMount.refreshedAt);
     assert.equal(session.record.turns.at(-1).contextManifest.sections.find((sec) => sec.id === "abilities").empty, false);
   } finally {
     await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("routes: reloaded session summary/detail keeps abilityRefs, packId and abilityMount", async () => {
+  const { root, workspace } = makeTempRoot();
+  const dataRoot = path.join(root, "data");
+  const storeDir = path.join(dataRoot, "acp-chat");
+  fs.mkdirSync(storeDir, { recursive: true });
+  const record = recordFor({ workspace });
+  record.id = "acp-reloaded-ability";
+  record.abilityRefs = [{ id: "legal-research", range: "*", channel: "stable" }];
+  record.packId = "legal-solution";
+  record.abilityMount = {
+    mountId: "mount-1",
+    digest: "a".repeat(64),
+    resolvedAt: "2026-12-29T00:00:00.000Z",
+    abilities: [{ id: "legal-research", version: "1.1.0", digest: "b".repeat(64) }],
+  };
+  fs.writeFileSync(path.join(storeDir, `${record.id}.json`), JSON.stringify(record, null, 2));
+
+  const app = express();
+  app.use(express.json());
+  registerAcpChatRoutes(app, {
+    resolveUser: (req) => ({ email: String(req.headers["x-test-user"] || "") }),
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => ["claude-code"],
+    spawnSpecFor: spawnSpecFor(path.join(root, "unused-agent.mjs")),
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "x-test-user": "u@local" };
+  try {
+    const listed = await (await fetch(`${base}/api/acp-chat/sessions`, { headers })).json();
+    const row = listed.sessions.find((s) => s.id === record.id);
+    assert.ok(row, "reloaded session must appear in the list");
+    assert.deepEqual(row.abilityRefs, record.abilityRefs);
+    assert.equal(row.packId, "legal-solution");
+    assert.deepEqual(row.abilityMount, record.abilityMount);
+
+    const detail = await (await fetch(`${base}/api/acp-chat/sessions/${record.id}`, { headers })).json();
+    assert.deepEqual(detail.abilityRefs, record.abilityRefs);
+    assert.equal(detail.packId, "legal-solution");
+    assert.deepEqual(detail.abilityMount, record.abilityMount);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("ACP chat session receives minted Anthropic credential env for claude-code", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const envFile = path.join(root, "agent-env.jsonl");
+  const calls = [];
+  let session;
+  try {
+    const record = recordFor({ workspace });
+    record.ownerEmail = "owner@example.com";
+    session = new AcpChatSession({
+      record,
+      storeDir,
+      log: SILENT,
+      spawnSpecFor: spawnSpecFor(agent, { FAKE_ACP_ENV_FILE: envFile }),
+      acpCredentialFor: async (args) => {
+        calls.push(args);
+        return {
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:32080",
+          ANTHROPIC_AUTH_TOKEN: "sk-minted",
+          ANTHROPIC_API_KEY: "sk-minted",
+          ANTHROPIC_MODEL: "deepseek-flash",
+        };
+      },
+    });
+    const result = await session.runTurn("hello", () => {});
+    assert.equal(result.status, "done");
+    assert.deepEqual(calls[0], { email: "owner@example.com", harness: "claude-code", model: null });
+    const seen = JSON.parse(fs.readFileSync(envFile, "utf8").trim().split("\n")[0]);
+    assert.deepEqual(seen, {
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:32080",
+      ANTHROPIC_AUTH_TOKEN: "sk-minted",
+      ANTHROPIC_MODEL: "deepseek-flash",
+    });
+  } finally {
+    await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("route session creation records owner email for later credential resolution", async () => {
+  const { root, workspace } = makeTempRoot();
+  const dataRoot = path.join(root, "data");
+  const app = express();
+  app.use(express.json());
+  registerAcpChatRoutes(app, {
+    resolveUser: (req) => ({ email: String(req.headers["x-test-user"] || "") }),
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => ["claude-code"],
+    spawnSpecFor: spawnSpecFor(path.join(root, "unused-agent.mjs")),
+    acpCredentialFor: async () => null,
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const res = await fetch(`${base}/api/acp-chat/sessions`, {
+      method: "POST",
+      headers: { "x-test-user": "owner@example.com", "content-type": "application/json" },
+      body: JSON.stringify({ harness: "claude-code", cwd: workspace }),
+    });
+    assert.equal(res.status, 201);
+    const created = await res.json();
+    const saved = JSON.parse(fs.readFileSync(path.join(dataRoot, "acp-chat", `${created.id}.json`), "utf8"));
+    assert.equal(saved.ownerEmail, "owner@example.com");
+    assert.equal(created.ownerEmail, undefined, "owner email is not exposed in session summaries");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

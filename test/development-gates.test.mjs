@@ -812,6 +812,39 @@ test("architecture_changed is derived from changedFiles when the packet has no e
   }
 });
 
+test("conditional required document blocks when condition hits and is not_applicable when it misses", () => {
+  const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+  const documents = [{
+    id: "architecture-impact",
+    title: "架构规格更新",
+    stage: "land",
+    scope: "packet",
+    required: true,
+    when: "architecture_changed",
+    path: "docs/tide/sprints/s1/pkt-cond-architecture-impact.md",
+    template: { id: "doc-architecture-spec", version: "1.1.0" },
+  }];
+  const missed = evaluatePacketGates({
+    method: snapshot.method,
+    documents,
+    packet: { id: "pkt-cond", resultMarker: "DONE", lastError: null, changedFiles: ["app/src/lib/foo.ts"] },
+    worktree: null,
+  });
+  assert.equal(missed.documentResults[0].status, "not_applicable");
+  assert.equal(missed.ok, true, "未命中条件时不阻断");
+
+  const hit = evaluatePacketGates({
+    method: snapshot.method,
+    documents,
+    packet: { id: "pkt-cond", resultMarker: "DONE", lastError: null, changedFiles: ["lib/development-gates.js"] },
+    worktree: null,
+  });
+  assert.equal(hit.documentResults[0].applicable, true);
+  assert.equal(hit.documentResults[0].status, "missing");
+  assert.equal(hit.documentResults[0].required, true);
+  assert.equal(hit.ok, false, "条件命中且缺文档时阻断");
+});
+
 test("explicit conditions propagate to conditional gate documents", async () => {
   const { resolvePacketConditions, isArchitecturePath } = await import("../lib/development-conditions.js");
   assert.deepEqual(resolvePacketConditions({ conditions: ["architecture_changed"] }), ["architecture_changed"]);

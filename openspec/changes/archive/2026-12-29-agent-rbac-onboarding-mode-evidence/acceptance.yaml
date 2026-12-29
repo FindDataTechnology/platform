@@ -1,0 +1,27 @@
+# 故事场景证据声明：us-rbac-onboarding-mode.A1/A2/A3
+# A1 判据：tide-guide pack 声明 rbac-onboarding 技能，SKILL.md 与 manifest 声明一致，
+#   packs/tide-guide/test-skills.test.mjs 全绿。
+# A2 判据：docs/rbac-service-onboarding.md 与 rbac-onboarding SKILL.md 写清
+#   scaffold → check → plan → 入口（清单闸/代理）→ shadow → enforce、Tide 七岗职责、
+#   领域 DoD 与 CLI 只读边界（不自动写策略库、不自动切 enforce）；
+#   test/rbac-onboarding-workflow.test.mjs 临时目录实跑 scaffold→list→check→plan 证明清单不被改写。
+# A3 判据：首批 erp / research / acp-chat 清单合法且 check 0 errors；全领域清单 >= 20 份 / >= 1016 动作，
+#   无 uncovered/stale/未声明告警（仅容忍本机缺扫描仓与内部系统未配 scan 两类环境性告警）；
+#   ERP 154 动作（本机有 fd-erp-vertical-api 兄弟仓时扫描 154/154）、research 9 动作 scan=off、
+#   acp-chat 扫描 covered=routes（基线 24 写 + 16 读，当前 28 写 + 17 读）。
+scenarios:
+  - story: us-rbac-onboarding-mode
+    scenario: A1
+    kind: command-succeeds
+    target: node --test packs/tide-guide/test-skills.test.mjs
+    expect: "pass"
+  - story: us-rbac-onboarding-mode
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-onboarding-workflow.test.mjs && node --test test/rbac-onboarding.test.mjs
+    expect: "pass"
+  - story: us-rbac-onboarding-mode
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-onboarding-workflow.test.mjs && node scripts/rbac-onboarding.mjs list && node scripts/rbac-onboarding.mjs check --service erp && node scripts/rbac-onboarding.mjs check --service research && node scripts/rbac-onboarding.mjs check --service acp-chat
+    expect: "pass"

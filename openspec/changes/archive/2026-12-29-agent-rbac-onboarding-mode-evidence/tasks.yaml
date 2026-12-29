@@ -1,0 +1,42 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: agent-rbac-onboarding-mode-evidence
+    files:
+      - openspec/changes/agent-rbac-onboarding-mode-evidence/.openspec.yaml
+      - openspec/changes/agent-rbac-onboarding-mode-evidence/acceptance.yaml
+      - openspec/changes/agent-rbac-onboarding-mode-evidence/proposal.md
+      - openspec/changes/agent-rbac-onboarding-mode-evidence/specs/agent-rbac-onboarding-mode/spec.md
+      - openspec/changes/agent-rbac-onboarding-mode-evidence/tasks.yaml
+      - openspec/changes/agent-rbac-onboarding-mode-evidence/tasks.md
+      - openspec/specs/agent-rbac-onboarding-mode/spec.md
+      - product-blueprints/agent-rbac.yaml
+      - docs/rbac-service-onboarding.md
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs agent-rbac-onboarding-mode-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: agent-rbac-onboarding-mode-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs agent-rbac-onboarding-mode-evidence
+      - id: skills-green
+        kind: command-succeeds
+        command: node --test packs/tide-guide/test-skills.test.mjs
+      - id: onboarding-green
+        kind: command-succeeds
+        command: node --test test/rbac-onboarding-workflow.test.mjs && node --test test/rbac-onboarding.test.mjs
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml
+    cls: codeable

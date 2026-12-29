@@ -349,7 +349,7 @@ test("object-template --runtime seeds and publishes into the user runtime overla
     const list = run(["list", "--runtime"]);
     assert.equal(list.ok, true);
     assert.equal(list.root, path.join(dataRoot, "objects"));
-    assert.equal(list.count, 12, "builtin 11 templates seeded plus the custom one");
+    assert.equal(list.count, 13, "builtin 12 templates seeded plus the custom one");
     const ids = list.templates.map((t) => t.id);
     assert.equal(ids.includes("doc-change-summary"), true);
     assert.equal(ids.includes("doc-acme-runtime"), true);
@@ -357,7 +357,7 @@ test("object-template --runtime seeds and publishes into the user runtime overla
     // Without --runtime the existing runtime overlay wins over <cwd>/objects.
     const implicit = run(["list"]);
     assert.equal(implicit.root, path.join(dataRoot, "objects"));
-    assert.equal(implicit.count, 12);
+    assert.equal(implicit.count, 13);
 
     assert.throws(
       () => run(["list", "--runtime", "--repo", tmp]),
@@ -377,4 +377,74 @@ test("facet CLI registers object-template as an early command", () => {
   const help = JSON.parse(stdout.trim().split("\n").at(-1));
   assert.equal(help.ok, true);
   assert.equal(help.usage.some((line) => line.includes("facet object-template init")), true);
+});
+test("object-template upgrade/migrate plans schema diffs, fills new required fields and upgrades instances in place", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-object-template-migrate-"));
+  try {
+    let res = await runOtCli(["init", "doc-migrate", "--title", "迁移模板", "--repo", tmp]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+    res = await runOtCli(["publish", path.join(tmp, "objects", "templates", "doc-migrate", "1.0.0"), "--repo", tmp]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+    res = await runOtCli(["init", "doc-migrate", "--version", "1.1.0", "--title", "迁移模板", "--repo", tmp]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+    const v11SchemaFile = path.join(tmp, "objects", "templates", "doc-migrate", "1.1.0", "blocks.schema.json");
+    const v11Schema = JSON.parse(fs.readFileSync(v11SchemaFile, "utf8"));
+    v11Schema.required.push("rationale");
+    v11Schema.properties.rationale = { title: "决策依据", type: "string" };
+    writeJson(v11SchemaFile, v11Schema);
+    res = await runOtCli(["publish", path.join(tmp, "objects", "templates", "doc-migrate", "1.1.0"), "--repo", tmp]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+
+    const root = path.join(tmp, "objects");
+    const instanceDir = path.join(tmp, "docs", "adr-1");
+    const created = initInstance(root, { templateRef: "doc-migrate@1.0.0", outDir: instanceDir, id: "adr-1", title: "ADR 1" });
+    created.instance.blocks.summary = "采用版本化对象模板并保持实例可迁移";
+    created.instance.status = "review";
+    writeJson(path.join(instanceDir, "instance.json"), created.instance);
+
+    // Dry-run reports the added required field and blocks the incompatible upgrade.
+    res = await runOtCli(["migrate", "--to", "doc-migrate@1.1.0", "--repo", tmp]);
+    assert.equal(res.code, 1, JSON.stringify(res));
+    assert.equal(res.out.dryRun, true);
+    assert.equal(res.out.matched, 1);
+    assert.equal(res.out.failed, 1);
+    assert.ok(res.out.results[0].schemaDiff.requiredAdded.includes("$.blocks.rationale"));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(instanceDir, "instance.json"), "utf8")).template.version, "1.0.0");
+
+    // --fill --write fills the new required field and upgrades the instance atomically.
+    res = await runOtCli(["migrate", "--to", "doc-migrate@1.1.0", "--repo", tmp, "--fill", "--write"]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+    assert.equal(res.out.upgraded, 1);
+    assert.equal(res.out.failed, 0);
+    const migrated = JSON.parse(fs.readFileSync(path.join(instanceDir, "instance.json"), "utf8"));
+    assert.equal(migrated.template.version, "1.1.0");
+    assert.equal(migrated.version, "0.1.1");
+    assert.equal(migrated.blocks.rationale, "");
+    assert.equal(migrated.migrations.length, 1);
+    assert.equal(migrated.migrations[0].fromTemplate, "doc-migrate@1.0.0");
+    assert.equal(migrated.migrations[0].toTemplate, "doc-migrate@1.1.0");
+    assert.deepEqual(migrated.migrations[0].filledFields, ["$.blocks.rationale"]);
+
+    // Re-running is a no-op skipped instance; upgrade to new dir keeps the source untouched.
+    res = await runOtCli(["migrate", "--to", "doc-migrate@1.1.0", "--repo", tmp, "--write"]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+    assert.equal(res.out.skipped, 1);
+    assert.equal(res.out.upgraded, 0);
+
+    const v10Dir = path.join(tmp, "docs", "adr-legacy");
+    const legacy = initInstance(root, { templateRef: "doc-migrate@1.0.0", outDir: v10Dir, id: "adr-legacy", title: "Legacy ADR" });
+    legacy.instance.blocks.summary = "旧实例在升级前保持原有模板版本";
+    writeJson(path.join(v10Dir, "instance.json"), legacy.instance);
+    const outDir = path.join(tmp, "docs", "adr-legacy-upgraded");
+    res = await runOtCli(["upgrade", v10Dir, "doc-migrate@1.1.0", "--out", outDir, "--fill", "--repo", tmp]);
+    assert.equal(res.code, 0, JSON.stringify(res));
+    assert.equal(res.out.ok, true);
+    assert.equal(res.out.outDir, outDir);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(v10Dir, "instance.json"), "utf8")).template.version, "1.0.0");
+    const copied = JSON.parse(fs.readFileSync(path.join(outDir, "instance.json"), "utf8"));
+    assert.equal(copied.template.version, "1.1.0");
+    assert.equal(copied.blocks.rationale, "");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

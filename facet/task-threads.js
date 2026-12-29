@@ -386,7 +386,7 @@ export function createThreadStore({ file } = {}) {
           meta: { code: "handoff_assigned", handoffId: handoff.id, ticketId: handoff.ticketId, agentRef, historyCount },
           now: at,
         });
-        return { ok: true, mode: "assigned", status: "assigned", handoff, agentRef, state: readStateImpl(id), historyCount };
+        return { ok: true, mode: "assigned", status: "assigned", handoff, ticketId: handoff.ticketId, agentRef, state: readStateImpl(id), historyCount };
       }
       const info = insertHandoff.run(id, "waiting", who, null, memo, null, at, at);
       const handoff = rowToHandoff(getHandoffById.get(info.lastInsertRowid));

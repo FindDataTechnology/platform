@@ -23,6 +23,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
+import { resolveSlotTarget, resolveSprintCapacityLimit } from "../../lib/tide-concurrency.js";
 import { DEFAULT_DEV_MODE_ID, listDevModes, loadDevModeSnapshot, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
 import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
@@ -53,12 +54,14 @@ import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
 import { recordStageOverride } from "../../lib/development-stage-overrides.js";
+import { migratePacketDocuments } from "../../lib/development-document-upgrade.js";
 import { acquireGlobalSlot, resolveDispatchDir as resolveSlotDispatchDir, withLandLock } from "../../lib/tide-slot-pool.js";
 import { readWorkstream, claimCandidates } from "../../lib/tide-workstreams.js";
 import {
   buildSprintPlan,
   resolveSprintName,
   buildPacketPrompt,
+  packetEffectiveDocuments,
   parseSprintResult,
   runSessionWithQuotaContinue,
   loadBlueprintIndex,
@@ -75,7 +78,7 @@ import {
   failureInfoOfPacket,
 } from "../../lib/facet-sprint.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints", "clear"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "include-changes", "include-planned", "retry-failed", "force", "no-blueprints", "no-changes", "auto-integrate", "no-auto-integrate", "auto-land", "no-auto-land", "no-push", "revoke", "no-history", "all-sprints", "clear", "write", "fill"]);
 // Candidate ids already covered by a prior/active sprint in these states are
 // not planned again automatically. `interrupted` is intentionally absent: a
 // quota/timeout-interrupted packet is retried by a fresh packet in the next
@@ -94,7 +97,7 @@ const USAGE = [
   "facet sprint plan --repo . [--mode fast-sprint|recommend|none] [--goal \"...\"] [--limit 18] [--capacity 18] [--blueprint name] [--domain d] [--include-changes] [--include-planned] [--retry-failed] [--id id] [--name label] [--dir dir] [--out sprint.json]",
   "facet sprint list [--dir dir]",
   "facet sprint show --id sprintId [--dir dir]",
-  "facet sprint run --id sprintId [--capacity 1..18] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
+  "facet sprint run --id sprintId [--capacity 1..TIDE_SLOT_TARGET] [--harness doubao-acp] [--only pkt-001,pkt-002] [--force] [--auto-integrate] [--auto-land] [--land-remote gitee] [--verify-command '...'] [--timeout-ms 1800000] [--dir dir]",
   "facet sprint loop [--repo .] [--mode fast-sprint|recommend|none] [--limit 200] [--capacity 18] [--harness doubao-acp] [--id id] [--name label] [--include-changes] [--include-planned] [--retry-failed] [--no-auto-integrate] [--no-auto-land] [--land-remote gitee] [--verify-command '...'] [--dir dir]",
   "facet sprint status --id sprintId [--dir dir]",
   "facet sprint recover --id sprintId [--dir dir]",
@@ -103,7 +106,8 @@ const USAGE = [
   "facet sprint approve --id sprintId --packet pkt-001 --gate <gateId> [--by who] [--note text] [--revoke] [--dir dir]",
   "facet sprint owner --id sprintId --packet pkt-001 --action <claim|assign|takeover|release> [--to who] [--by who] [--note text] [--dir dir]",
   "facet sprint reopen --id sprintId --packet pkt-001 --stage <stageId> [--by who] [--note text] [--force] [--dir dir]",
-  "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear] [--dir dir]",
+  "facet sprint stage-override --id sprintId --packet pkt-001 --stage <stageId> [--method <text>] [--role <roleId>] [--practices 'a;b'] [--exit-criteria 'a;b'] [--add-documents <json|@file>] [--replace-documents <json|@file>] [--note text] [--by who] [--clear] [--dir dir]",
+  "facet sprint document-migrate --id sprintId --packet pkt-001 [--doc <docId>] [--to <templateId@version>] [--fill] [--write] [--by who] [--note text] [--dir dir]",
   "facet sprint notify --id sprintId --packet pkt-001 --event <packet_blocked|packet_failed|verify_failed|packet_ready|packet_integrated> [--dir dir]",
   "facet sprint judge --id sprintId --packet pkt-001 --gate <gateId> [--command '...' | --harness doubao] [--rubric text] [--timeout-ms 600000] [--dir dir]",
   "facet sprint integrate --id sprintId [--verify-command '...'] [--only pkt-001,pkt-002] [--dir dir]",
@@ -488,7 +492,9 @@ export function runPlan({ flags, deps = {} }) {
   const modeSnapshot = modeResolution.snapshot;
   const planning = modeSnapshot?.planning ?? {};
   const strategy = workstream?.strategy ?? modeSnapshot?.orchestration?.strategy ?? "batch";
-  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: strategy === "per-item" ? 1 : (workstream?.maxSlots ?? planning.capacity ?? 18) });
+  const capacityLimit = resolveSprintCapacityLimit(env);
+  const defaultCapacity = strategy === "per-item" ? 1 : (workstream?.maxSlots ?? planning.capacity ?? capacityLimit);
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: capacityLimit, fallback: Math.max(1, Math.min(capacityLimit, Number(defaultCapacity) || capacityLimit)) });
   const limit = intFlag(flags.limit, "limit", { min: 1, max: 200, fallback: workstream?.maxItems ?? (strategy === "per-item" ? 1 : (planning.limit ?? capacity)) });
   const dir = flags.dir ? path.resolve(flags.dir) : sprintStoreDir(env);
   const policy = flags["include-planned"]
@@ -534,6 +540,7 @@ export function runPlan({ flags, deps = {} }) {
     capacity,
     sprintId,
     baseSha,
+    env,
     scanStats: scan.stats,
     filters: scan.filters,
     worktreeRoot,
@@ -560,7 +567,7 @@ export function runPlan({ flags, deps = {} }) {
     sprint.modeLabel = workstream.label;
     sprint.orchestration = workstream.modeSnapshot?.orchestration ?? modeSnapshot?.orchestration ?? null;
     sprint.globalSlotPool = true;
-    sprint.slotPoolLimit = 18;
+    sprint.slotPoolLimit = resolveSlotTarget(env);
   }
   let recordPath = null;
   if (!flags["dry-run"]) {
@@ -858,6 +865,43 @@ async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume,
   return out;
 }
 
+function usageNumberOf(usage, keys) {
+  if (!usage || typeof usage !== "object") return null;
+  for (const key of keys) {
+    const value = Number(usage[key]);
+    if (Number.isFinite(value) && value >= 0) return value;
+  }
+  return null;
+}
+
+/** Accumulate per-packet turn count/duration and harness-reported token/cost usage. */
+function recordTurnUsage(packet, outcome, durationMs) {
+  const prev = packet.usage && typeof packet.usage === "object" ? packet.usage : {};
+  const source = outcome?.session?.result?.usage ?? outcome?.session?.result?.turnUsage ?? outcome?.session?.usage ?? outcome?.usage ?? null;
+  const input = usageNumberOf(source, ["inputTokens", "input_tokens", "promptTokens", "prompt_tokens"]);
+  const output = usageNumberOf(source, ["outputTokens", "output_tokens", "completionTokens", "completion_tokens"]);
+  const total = usageNumberOf(source, ["totalTokens", "total_tokens"]) ?? (input !== null || output !== null ? (input ?? 0) + (output ?? 0) : null);
+  const cost = usageNumberOf(source, ["costUsd", "cost_usd", "totalCostUsd", "total_cost_usd"]);
+  const next = {
+    turns: (Number(prev.turns) || 0) + 1,
+    durationMs: (Number(prev.durationMs) || 0) + Math.max(0, Number(durationMs) || 0),
+    inputTokens: (Number(prev.inputTokens) || 0) + (input ?? 0),
+    outputTokens: (Number(prev.outputTokens) || 0) + (output ?? 0),
+    totalTokens: (Number(prev.totalTokens) || 0) + (total ?? 0),
+    updatedAt: Date.now(),
+  };
+  if (input !== null || output !== null || total !== null) next.usageReported = true;
+  else if (prev.usageReported) next.usageReported = true;
+  if (cost !== null) {
+    next.costUsd = (Number(prev.costUsd) || 0) + cost;
+    next.costBasis = typeof source?.costBasis === "string" && source.costBasis ? source.costBasis : (typeof source?.cost_basis === "string" && source.cost_basis ? source.cost_basis : (prev.costBasis ?? "harness"));
+  } else if (prev.costUsd !== undefined) {
+    next.costUsd = prev.costUsd;
+    if (prev.costBasis) next.costBasis = prev.costBasis;
+  }
+  packet.usage = next;
+}
+
 function dirtyEntries(worktree) {
   const raw = tryGit(worktree, ["status", "--porcelain"]);
   if (!raw) return [];
@@ -961,7 +1005,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     if (!isInsideWorktree(packet.worktree)) {
       await (deps.ensureWorktreeAsync ?? ensureWorktreeAsync)({ repo: sprint.repoRoot, baseRef: sprint.baseSha, worktree: packet.worktree, label: packet.id });
     }
-    const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet });
+    const effectiveDocs = packetEffectiveDocuments(packet, { sprint });
+    const scaffold = scaffoldObjectDocuments({ worktree: packet.worktree, packet: { ...packet, documents: effectiveDocs } });
     if (scaffold.initialized.length || scaffold.skipped.length || scaffold.errors.length) packet.documentScaffold = scaffold;
     const turn = deps.runChatTurn
       ? async (text, { resume }) => deps.runChatTurn({ sprint, packet, harness, timeoutMs, prompt: text, resume })
@@ -1018,7 +1063,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     };
     const gateCtx = () => ({
       method: modeMethod,
-      documents: packet.documents ?? [],
+      documents: packetEffectiveDocuments(packet, { sprint }),
       packet,
       worktree: packet.worktree,
       verifyCommand,
@@ -1128,7 +1173,8 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           result: `${timedOut ? "verify command timed out" : `exit ${v.status ?? "null"}`}${tail ? `；输出：${tail}` : ""}`,
         };
       }
-      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet, sprint, commit, stage, verificationReceipt });
+      const effectivePacket = { ...packet, documents: packetEffectiveDocuments(packet, { sprint }) };
+      const autofill = autofillObjectDocuments({ worktree: packet.worktree, packet: effectivePacket, sprint, commit, stage, verificationReceipt });
       if (autofill.filled.length || autofill.skipped.length || autofill.errors.length) packet.documentAutofill = autofill;
       if (!autofill.filled.length) return commit;
       const paths = autofill.filled.map((f) => f.path).filter(Boolean);
@@ -1218,6 +1264,7 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
           const firstPrompt = resumingInterrupted && priorSession && idx === initialStageIndex ? "继续" : fullPrompt;
           const outcome = await executeTurnFlow({ firstPrompt, fullPrompt });
           if (outcome.kind === "requeue") return requeueSystemic(outcome.errText);
+          recordTurnUsage(packet, outcome, Date.now() - stageStartedAt);
           if (outcome.kind === "stop") {
             packet.status = outcome.status;
             packet.lastError = outcome.error;
@@ -1297,8 +1344,10 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
       const fullPrompt = buildPacketPrompt(packet, { sprint });
       const priorSession = packet.sessionId || readSessionFile(packet.worktree);
       const firstPrompt = resumingInterrupted && priorSession ? "继续" : fullPrompt;
+      const turnStartedAt = Date.now();
       const outcome = await executeTurnFlow({ firstPrompt, fullPrompt });
       if (outcome.kind === "requeue") return requeueSystemic(outcome.errText);
+      recordTurnUsage(packet, outcome, Date.now() - turnStartedAt);
       if (outcome.kind === "stop") {
         packet.status = outcome.status;
         packet.lastError = outcome.error;
@@ -1364,7 +1413,8 @@ async function runRun({ flags, deps = {} }) {
   if (!sprint.worktreeRoot) sprint.worktreeRoot = path.join(dir ?? sprintStoreDir(env), sprint.sprintId);
   const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
   const runMethod = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
-  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: sprint.capacity ?? 18 });
+  const capacityLimit = resolveSprintCapacityLimit(env);
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: capacityLimit, fallback: Math.max(1, Math.min(capacityLimit, Number(sprint.capacity) || capacityLimit)) });
   const harnessRequested = String(flags.harness ?? modeExec.harness ?? "doubao-acp").trim();
   const harness = facetHarnessName(harnessRequested);
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: modeExec.timeoutMs ?? 1800000 });
@@ -1476,9 +1526,10 @@ async function runRun({ flags, deps = {} }) {
     let integrationChain = Promise.resolve();
     const worktreeCleanupTimeoutMs = Math.max(100, Number(env.FACET_SPRINT_WORKTREE_CLEANUP_TIMEOUT_MS ?? 300000) || 300000);
     const configuredCleanupConcurrency = Number(env.FACET_SPRINT_WORKTREE_CLEANUP_CONCURRENCY ?? 4);
+    const cleanupLimit = Math.max(1, resolveSlotTarget(env));
     const cleanupConcurrency = Number.isInteger(configuredCleanupConcurrency) && configuredCleanupConcurrency >= 1
-      ? Math.min(18, configuredCleanupConcurrency)
-      : 4;
+      ? Math.min(cleanupLimit, configuredCleanupConcurrency)
+      : Math.min(cleanupLimit, 4);
     let cleanupSlots = cleanupConcurrency;
     const cleanupWaiters = [];
     const acquireCleanupSlot = () => {
@@ -1847,7 +1898,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     const systemicWindowMs = Math.max(1000, Number(env.FACET_SPRINT_SYSTEMIC_FAILURE_WINDOW_MS ?? 180000) || 180000);
     const systemicFailures = [];
     const useGlobalSlotPool = Boolean(sprint.workstreamId || sprint.globalSlotPool || env.TIDE_GLOBAL_SLOT_POOL === "1");
-    const globalSlotLimit = Math.max(1, Math.min(18, Number(env.TIDE_SLOT_TARGET || sprint.slotPoolLimit || 18) || 18));
+    const globalSlotLimit = Math.max(1, Math.floor(Number(env.TIDE_SLOT_TARGET || sprint.slotPoolLimit || resolveSlotTarget(env)) || resolveSlotTarget(env)));
     const worker = async () => {
       for (;;) {
         if (lowDisk || systemicPause) return;
@@ -2105,7 +2156,7 @@ function requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleClea
 function requeueIntegrationFailedPacket({ sprint, packet, scheduleCleanup = null }) {
   if (!INTEGRATION_ATTENTION_STATUSES.has(packet.status)) return false;
   const oldWorktree = packet.worktree;
-  const baseBranch = packet.branch || packet.baseBranch || `sprint/${sprint.sprintId}/${packet.id}`;
+  const baseBranch = packet.baseBranch || packet.branch || `sprint/${sprint.sprintId}/${packet.id}`;
   const next = Number(packet.manualRetries ?? 0) + 1;
   packet.retryHistory = [
     ...(packet.retryHistory ?? []),
@@ -2732,6 +2783,25 @@ function runReopen({ flags }) {
 }
 
 
+function parseDocumentListFlag(raw, name) {
+  if (raw === undefined) return undefined;
+  let textValue = String(raw ?? "").trim();
+  if (textValue.startsWith("@")) {
+    const file = path.resolve(textValue.slice(1));
+    try { textValue = fs.readFileSync(file, "utf8"); } catch (err) {
+      throw Object.assign(new Error(`cannot read --${name} file ${file}: ${err?.message ?? err}`), { code: "USAGE" });
+    }
+  }
+  let parsed;
+  try { parsed = JSON.parse(textValue); } catch (err) {
+    throw Object.assign(new Error(`--${name} must be a JSON array of document requirements: ${err?.message ?? err}`), { code: "USAGE" });
+  }
+  if (!Array.isArray(parsed)) {
+    throw Object.assign(new Error(`--${name} must be a JSON array of document requirements`), { code: "USAGE" });
+  }
+  return parsed;
+}
+
 function runStageOverride({ flags }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
@@ -2748,10 +2818,15 @@ function runStageOverride({ flags }) {
   if (flags.role !== undefined) input.role = String(flags.role);
   if (flags.practices !== undefined) input.practices = String(flags.practices);
   if (flags["exit-criteria"] !== undefined) input.exitCriteria = String(flags["exit-criteria"]);
+  if (flags["add-documents"] !== undefined) input.addDocuments = parseDocumentListFlag(flags["add-documents"], "add-documents");
+  if (flags["replace-documents"] !== undefined) input.replaceDocuments = parseDocumentListFlag(flags["replace-documents"], "replace-documents");
   if (flags.note !== undefined) input.note = String(flags.note);
   const outcome = recordStageOverride(packet, method, input, {
     by: flags.by ?? "operator",
     clear: Boolean(flags.clear),
+    repoRoot: sprint.repoRoot ?? null,
+    documents: sprint.modeSnapshot?.documents ?? sprint.modePlugin?.documents ?? [],
+    sprintId: sprint.sprintId,
   });
   refreshSprintStats(sprint);
   if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
@@ -2765,8 +2840,44 @@ function runStageOverride({ flags }) {
     override: outcome.override,
     stageOverrides: outcome.stageOverrides,
     stageOverrideLog: outcome.stageOverrideLog,
+    effectiveDocuments: outcome.effectiveDocuments ?? packetEffectiveDocuments(packet, { sprint }),
     stageProgress: deriveStageProgress(method, packet),
     responsibility: deriveStageResponsibility(method, packet),
+  };
+}
+
+function runDocumentMigrate({ flags }) {
+  const sprint = loadRecordOrThrow(flags);
+  const dir = flags.dir ? path.resolve(flags.dir) : null;
+  const packetId = String(flags.packet ?? "").trim();
+  if (!packetId) throw Object.assign(new Error("document-migrate requires --packet packetId"), { code: "USAGE" });
+  const packet = (sprint.packets ?? []).find((p) => p.id === packetId);
+  if (!packet) throw Object.assign(new Error("packet not found: " + packetId), { code: "PACKET_NOT_FOUND", details: { packetId } });
+  const worktree = packet.worktree
+    || path.join(sprint.worktreeRoot || path.join(dir ?? sprintStoreDir(process.env), sprint.sprintId), "workbenches", packetId);
+  const effectiveDocs = packetEffectiveDocuments(packet, { sprint });
+  const outcome = migratePacketDocuments({
+    sprint,
+    packet,
+    documents: effectiveDocs,
+    worktree,
+    toRef: flags.to !== undefined ? String(flags.to).trim() : null,
+    docId: flags.doc !== undefined ? String(flags.doc).trim() : null,
+    fill: Boolean(flags.fill),
+    write: Boolean(flags.write),
+    by: flags.by ?? "operator",
+    note: flags.note ?? "",
+  });
+  if (flags.write && outcome.migrated > 0) {
+    refreshSprintStats(sprint);
+    if (flags.file) fs.writeFileSync(path.resolve(flags.file), JSON.stringify(sprint, null, 2) + "\n", "utf8");
+    else saveSprintRecord(sprint, { dir });
+  }
+  return {
+    ...outcome,
+    effectiveDocuments: packetEffectiveDocuments(packet, { sprint }),
+    documentResults: Array.isArray(packet.documentResults) ? packet.documentResults : [],
+    documentMigrations: Array.isArray(packet.documentMigrations) ? packet.documentMigrations.slice(-20) : [],
   };
 }
 
@@ -3031,6 +3142,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "notify") result = await runNotify({ flags, deps });
     else if (cmd === "reopen") result = runReopen({ flags });
     else if (cmd === "stage-override") result = runStageOverride({ flags });
+    else if (cmd === "document-migrate") result = runDocumentMigrate({ flags });
     else if (cmd === "judge") result = await runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags, deps });
     else if (cmd === "land") result = await runLand({ flags });

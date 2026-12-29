@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "hybrid",
   "name": "混合方法工程模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。",
   "method": {
     "id": "hybrid",
@@ -272,7 +272,8 @@
         "version": "1.0.0",
         "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "domain-model",
@@ -285,7 +286,8 @@
         "version": "1.0.0",
         "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "behavior-spec",
@@ -298,7 +300,8 @@
         "version": "1.0.0",
         "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "test-plan",
@@ -311,7 +314,8 @@
         "version": "1.0.0",
         "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "change-summary",
@@ -324,7 +328,30 @@
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "hybrid-discovery-ddd-bdd",
+      "title": "Hybrid 探索-建模-行为规格手册",
+      "file": "materials/hybrid-discovery-ddd-bdd.md",
+      "stages": [
+        "discover",
+        "model",
+        "specify"
+      ]
+    },
+    {
+      "id": "hybrid-implementation",
+      "title": "Hybrid TDD 实现与交付手册",
+      "file": "materials/hybrid-implementation.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
     }
   ]
 }

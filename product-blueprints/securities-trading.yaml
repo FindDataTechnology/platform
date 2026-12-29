@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-29
 
 vision: >-
@@ -175,6 +175,8 @@ user_stories:
     status: draft
     roles: [r-steward]
     domains: [securities-trading]
+    links:
+      changes: [securities-reset-demo-evidence]
     acceptance:
       - id: acc-sec-7
         given: 演示账户已有持仓与成交（demo.sample 实录，web/public/domains.json:1601-1602）
@@ -332,6 +334,18 @@ user_stories:
 
 
 history:
+  - version: 14
+    date: 2026-12-29
+    note: >-
+      us-sec-reset-demo 挂 securities-reset-demo-evidence：1 条场景判据（acc-sec-7 演示账户
+      pt-trial 与 demo.sample 同状态——现金 69884.16、权益 100000、007355×7904 @3.81020243、
+      最近成交 BUY 7894 @3.81、2 笔成交——POST /api/securities-trading/paper/accounts/pt-trial/reset
+      返回 securities-account-reset/1 复位回执，清空持仓 1/成交 2/订单 2，现金与权益回到 100000、
+      positions=[]、fills_count=0、last_fill=null、reconciliation.ok=true；只读面回读同源、篡改
+      摘要被 reconcileAccountReset 具名拒绝；复位后可复用重新下单 ord-pt-trial-000001 现金 98995；
+      复位写路由收编进 RBAC 宿主路由表）；status 保持 draft（仓内账本 + REST 证据，未取得
+      paper.finddatatech.cloud 线上带日期复位回执，不改 domains.json 的 evidence.reset_ok，
+      不手改 verified）。
   - version: 13
     date: 2026-12-29
     note: >-

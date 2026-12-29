@@ -69,13 +69,13 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.ok, true);
   assert.equal(lib.schema, "facet-object-documents/1");
   assert.equal(lib.counts.templates, 12);
-  assert.equal(lib.counts.instances, 25);
+  assert.equal(lib.counts.instances, 31);
   assert.equal(lib.counts.invalidInstances, 0);
   assert.equal(lib.counts.domainCapabilityDocuments, 20);
   assert.equal(lib.counts.pilotCapabilityDocuments, 1);
   assert.equal(lib.counts.domainCapabilityAtoms, 96);
   assert.equal(lib.counts.capabilityAtoms, 103);
-  assert.equal(lib.modes.length, 9);
+  assert.equal(lib.modes.length, 8, "仅 Tide 有效 mode 的 8 个计划（architecture-review 已移除）");
   assert.equal(lib.templates.filter((t) => t.latest).length, 10);
   assert.equal(lib.counts.capabilitySkillBindings, 97);
   assert.equal(lib.counts.capabilitiesWithSkills, 46);
@@ -168,6 +168,8 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   // 带领域目录时暴露 mode 文档计划覆盖：当前 17 个领域全部有合规方案对象。
   const withDomains = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: WEB_PUBLIC });
   const solutionMode = withDomains.modes.find((m) => m.id === "solution-design");
+  assert.equal(lib.modes.find((m) => m.id === "bdd")?.coverage, undefined, "packet-scoped mode 不附带领域覆盖");
+  assert.equal(solutionMode.coverage.documents[0].scope, "domain", "领域覆盖由显式 scope=domain 决定");
   assert.ok(solutionMode?.coverage, "solution-design mode exposes domain coverage");
   assert.equal(solutionMode.coverage.summary.domains, 17);
   assert.equal(solutionMode.coverage.summary.ok, 17);
@@ -367,7 +369,7 @@ test("routes are anonymous GET, no-store, and read the store live on every reque
   assert.equal(list.headers["cache-control"], "no-store");
   assert.equal(list.body.ok, true);
   assert.equal(list.body.store.source, "configured");
-  assert.equal(list.body.counts.instances, 25);
+  assert.equal(list.body.counts.instances, 31);
 
   const detail = await call("GET", "/api/object-documents/:id", { params: { id: "investment-research-solution" } });
   assert.equal(detail.statusCode, 200);
@@ -459,6 +461,73 @@ test("skill coverage triage is fail-closed when the snapshot is missing or stale
     assert.equal(stale.skillCoverage.consistent, false, "snapshot summary no longer matches live instances");
     assert.equal(stale.counts.skillCoverageUnbound, 58);
     assert.equal(stale.counts.skillCoverageUnregistered, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("object library read model merges runtime document ledger and actionables", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-objects-runtime-docs-"));
+  try {
+    const sprintDir = path.join(tmp, "sprint");
+    const dispatchDir = path.join(tmp, "dispatch");
+    fs.mkdirSync(sprintDir, { recursive: true });
+    fs.mkdirSync(dispatchDir, { recursive: true });
+    const pin = "sha256:" + "f".repeat(64);
+    fs.writeFileSync(path.join(sprintDir, "sprint-obj-ledger.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "sprint-obj-ledger",
+      mode: "fast-sprint",
+      status: "partially_integrated",
+      createdAt: 500,
+      updatedAt: 501,
+      packets: [{
+        id: "pkt-obj-1",
+        status: "verify_failed",
+        documentResults: [{
+          id: "change-summary",
+          title: "变更摘要",
+          stage: "land",
+          scope: "packet",
+          required: true,
+          format: "object",
+          template: { id: "doc-change-summary", version: "1.0.0", digest: pin },
+          status: "invalid",
+          path: "docs/tide/sprints/sprint-obj-ledger/pkt-obj-1-change-summary",
+          object: {
+            id: "pkt-obj-1-change-summary",
+            status: "draft",
+            errors: [{ code: "BLOCK_SCHEMA", path: "$.blocks.summary", message: "字符串长度小于 16" }],
+          },
+        }],
+      }],
+    }, null, 2));
+    const env = { FACET_OBJECTS_ROOT: DEFAULT_OBJECTS_DIR, FACET_SPRINT_DIR: sprintDir, FACET_DISPATCH_DIR: dispatchDir };
+    const call = register({ env, webDist: null });
+    const list = await call("GET", "/api/object-documents");
+    assert.equal(list.statusCode, 200, JSON.stringify(list.body));
+    assert.equal(list.body.counts.runtimeDocumentRuns, 1);
+    assert.equal(list.body.counts.runtimeDocuments, 1);
+    assert.equal(list.body.counts.runtimeDocumentInvalid, 1);
+    assert.equal(list.body.counts.runtimeDocumentActionable, 1);
+    assert.equal(list.body.runtimeDocuments.summary.total, 1);
+    assert.equal(list.body.runtimeDocuments.summary.remediationCounts.fix_document, 1);
+    assert.equal(list.body.runtimeDocuments.byMode["fast-sprint"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.byMode["fast-sprint"].actionable, 1);
+    assert.equal(list.body.runtimeDocuments.byTemplate["doc-change-summary@1.0.0"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.byWorkstream["(standalone)"].mode, "fast-sprint");
+    assert.equal(list.body.runtimeDocuments.byWorkstream["(standalone)"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.byWorkstream["(standalone)"].documents, undefined);
+    assert.equal(list.body.runtimeDocuments.actionables.length, 1);
+    assert.equal(list.body.runtimeDocuments.actionables[0].documentId, "change-summary");
+    assert.equal(list.body.runtimeDocuments.actionables[0].remediation.action, "fix_document");
+    assert.equal(list.body.runtimeDocuments.actionables[0].remediation.fields[0].path, "$.blocks.summary");
+    assert.equal(list.body.runtimeDocuments.actionables[0].objectIssues[0].path, "$.blocks.summary");
+    const fastSprint = list.body.modes.find((m) => m.id === "fast-sprint");
+    assert.equal(fastSprint.runtime.runs, 1);
+    assert.equal(fastSprint.runtime.invalid, 1);
+    assert.equal(fastSprint.runtime.actionable, 1);
+    assert.equal(list.body.modes.find((m) => m.id === "tdd")?.runtime, undefined);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

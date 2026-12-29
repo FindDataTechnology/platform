@@ -17,13 +17,16 @@ import {
   checkAll,
   diffTemplates,
   listTemplates,
+  migrateInstances,
+  planInstanceUpgrade,
   publishTemplate,
   replaceTemplate,
   resolveTemplate,
+  upgradeInstance,
   validateTemplatePackage,
 } from "../../lib/object-templates/store.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "force", "all", "deep", "runtime"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "force", "all", "deep", "runtime", "fill", "write"]);
 const USAGE = [
   "facet object-template init <id> [--version 1.0.0] [--kind <kind>] [--object-type document] [--title ...] [--description ...] [--repo .] [--root objects dir] [--runtime] [--force]",
   "facet object-template validate [<packageDir> | <id@version> | --all] [--repo .] [--root objects dir] [--runtime] [--deep]",
@@ -32,6 +35,8 @@ const USAGE = [
   "facet object-template show <id[@version|@latest]> [--repo .] [--root objects dir] [--runtime]",
   "facet object-template diff <fromRef> <toRef> [--repo .] [--root objects dir] [--runtime]",
   "facet object-template replace <oldRef> <newRef> [--repo .] [--root objects dir] [--runtime]",
+  "facet object-template upgrade <instanceDir> <toRef> --out <newDir> [--fill] [--repo .] [--root objects dir] [--runtime]",
+  "facet object-template migrate [<dirs...>] --to <id@version> [--from <id[@version]>] [--fill] [--write] [--repo .] [--root objects dir] [--runtime]",
 ];
 
 function parseObjectTemplateArgs(argv) {
@@ -196,6 +201,7 @@ export async function objectTemplateMain(argv = [], deps = {}) {
     if (cmd === "init" && positional.length > 2) throw Object.assign(new Error("unexpected positional arguments for object-template init"), { code: "USAGE" });
     if (["show", "publish"].includes(cmd) && positional.length > 2) throw Object.assign(new Error(`unexpected positional arguments for object-template ${cmd}`), { code: "USAGE" });
     if (["diff", "replace"].includes(cmd) && positional.length > 3) throw Object.assign(new Error(`unexpected positional arguments for object-template ${cmd}`), { code: "USAGE" });
+    if (cmd === "upgrade" && positional.length > 3) throw Object.assign(new Error("unexpected positional arguments for object-template upgrade"), { code: "USAGE" });
     if (cmd === "list" && positional.length > 1) throw Object.assign(new Error("unexpected positional arguments for object-template list"), { code: "USAGE" });
     if (cmd === "validate" && positional.length > 2) throw Object.assign(new Error("unexpected positional arguments for object-template validate"), { code: "USAGE" });
 
@@ -353,6 +359,38 @@ export async function objectTemplateMain(argv = [], deps = {}) {
       const res = replaceTemplate(root, oldRef, newRef);
       log(JSON.stringify({ ok: true, root, ...res }));
       return 0;
+    }
+
+    if (cmd === "upgrade") {
+      const instanceDir = String(positional[1] ?? "").trim();
+      const toRef = String(positional[2] ?? flags.to ?? "").trim();
+      if (!instanceDir || !toRef) throw Object.assign(new Error("usage: facet object-template upgrade <instanceDir> <toRef> --out <newDir> [--fill]"), { code: "USAGE" });
+      if (!flags.out) {
+        const plan = planInstanceUpgrade(root, path.resolve(instanceDir), toRef, { fill: Boolean(flags.fill) });
+        log(JSON.stringify({ ok: plan.ok, root, dryRun: true, plan }));
+        return plan.ok ? 0 : 1;
+      }
+      const res = upgradeInstance(root, path.resolve(instanceDir), toRef, path.resolve(String(flags.out)), { fill: Boolean(flags.fill) });
+      log(JSON.stringify({ ok: true, root, ...res }));
+      return 0;
+    }
+
+    if (cmd === "migrate") {
+      const toRef = String(flags.to ?? positional[1] ?? "").trim();
+      if (!toRef) throw Object.assign(new Error("usage: facet object-template migrate [<dirs...>] --to <id@version> [--from <id[@version]>] [--fill] [--write]"), { code: "USAGE" });
+      const explicitDirs = flags.to !== undefined ? positional.slice(1) : positional.slice(2);
+      const dirs = explicitDirs.length
+        ? explicitDirs.map((dir) => path.resolve(String(dir)))
+        : [typeof flags.repo === "string" && flags.repo.trim() ? path.resolve(flags.repo) : path.dirname(root)];
+      const res = migrateInstances(root, {
+        toRef,
+        fromRef: flags.from ?? null,
+        dirs,
+        write: Boolean(flags.write),
+        fill: Boolean(flags.fill),
+      });
+      log(JSON.stringify({ ...res, dryRun: !flags.write }));
+      return res.ok ? 0 : 1;
     }
 
     throw Object.assign(new Error(`unknown object-template subcommand: ${cmd}`), { code: "USAGE" });

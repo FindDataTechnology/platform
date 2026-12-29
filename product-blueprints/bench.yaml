@@ -71,7 +71,7 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -225,6 +225,8 @@ user_stories:
     i_want: 在同一个视图里对比法律、政务、数据本体三域的最新批次得分与通过率
     so_that: 资源投入时能看哪个域评测覆盖最薄弱，优先补齐
     status: draft
+    links:
+      changes: [bench-cross-domain-view-evidence]
     roles: [r-eval-team, r-steward]
     domains: [bench]
     acceptance:
@@ -320,6 +322,17 @@ user_stories:
         then: 隔离条目单独成节并注明原因，不混入通过率分母
 
 history:
+  - version: 12
+    date: 2026-12-29
+    note: >-
+      us-bench-cross-domain-view 挂 bench-cross-domain-view-evidence：2 条场景判据
+      （pipeline_list 三域批次行含 domain，经真实客户端 MCP 握手取三域最近各一批
+      legal #14 / gov #12 / ontology #13，按 domain 分组同屏展示 score / n_passed /
+      n_criteria 与派生通过率/得分率，三域行字段集与 PROGRESS_FIELDS 完全一致；
+      缺域 gov 显示「暂无批次」且指标为 null，不报错不阻塞其余两域展示；2026-12-27
+      实读 pipeline_list 6 条无 domain 时三域全部如实「暂无批次」、6 条留 unassigned
+      不猜域）；蓝图登记 links.changes，故事 status 保持 draft（verified 由 Tide
+      gate/verdict 按场景证据判定）。
   - version: 11
     date: 2026-12-29
     note: >-

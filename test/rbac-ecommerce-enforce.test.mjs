@@ -119,8 +119,9 @@ test("A3：全部服务清单 onboarding check 通过且 enforce 覆盖含 ecomm
   assert.ok(summary.services >= 20, `services=${summary.services}`);
   assert.ok(summary.totalActions >= 1016, `actions=${summary.totalActions}`);
   assert.deepEqual(summary.errors, []);
-  const nonMissingWarnings = (summary.warnings || []).filter((w) => !String(w).includes("扫描仓库不存在"));
-  assert.deepEqual(nonMissingWarnings, [], "除缺兄弟仓扫描外的告警必须为 0");
+  // 允许两类环境性告警：本机未检出的扫描仓、内部系统未配 scan（facet-host 由 wire-gen 守护，见 rbac-host-wire.test.mjs）。
+  const nonMissingWarnings = (summary.warnings || []).filter((w) => !/扫描仓库不存在|内部系统未配 scan/.test(String(w)));
+  assert.deepEqual(nonMissingWarnings, [], "除环境性告警（缺兄弟仓扫描、内部系统未配 scan）外的告警必须为 0");
   const enforce = (summary.rows || []).filter((r) => r.mode === "enforce").map((r) => r.service);
   assert.ok(enforce.length >= 11, `enforce=${enforce.length}`);
   assert.ok(enforce.includes("ecommerce"), "enforce 覆盖必须含 ecommerce");

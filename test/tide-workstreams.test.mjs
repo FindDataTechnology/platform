@@ -8,18 +8,28 @@ import { fileURLToPath } from "node:url";
 import { loadDevModeSnapshot, validateDevModeManifest } from "../lib/development-modes.js";
 import {
   createWorkstream,
+  editWorkstream,
+  cloneWorkstream,
+  archiveWorkstream,
   readWorkstream,
   listWorkstreams,
   pauseWorkstream,
   resumeWorkstream,
   removeWorkstream,
+  cancelWorkstreamRun,
+  autoRecoverWorkstreamRuns,
+  workstreamRunDetail,
+  consecutiveFailedRuns,
   claimCandidates,
   listClaims,
   releaseClaimsForRun,
   reconcileClaims,
   summarizeWorkstream,
   activeRunsForWorkstream,
+  findRecoverableWorkstreamRun,
+  recoverWorkstreamRun,
 } from "../lib/tide-workstreams.js";
+import { readSprintRecord, saveSprintRecord } from "../lib/facet-sprint.js";
 import {
   acquireGlobalSlot,
   globalSlotStatus,
@@ -131,6 +141,21 @@ function objectBlocksForTemplate(templateId, packetId) {
         acceptance: ["相关测试与验收命令全部通过"],
       }],
       verification: [{ command: "node --test", expected: "全部相关测试通过" }],
+    };
+  }
+  if (templateId === "doc-tdd-test-plan") {
+    return {
+      summary: `用红绿重构测试锁定 ${packetId} 的核心行为与边界条件。`,
+      cases: [{
+        id: "TEST-1",
+        behavior: "目标行为在实现前失败、实现后通过",
+        expected: "相关断言全部通过",
+        command: "node --test",
+      }],
+      redGreenLog: [
+        { phase: "red", command: "node --test", result: "新增测试按预期失败" },
+        { phase: "green", command: "node --test", result: "新增测试通过" },
+      ],
     };
   }
   if (templateId === "doc-discovery-brief") {
@@ -248,6 +273,8 @@ test("workstream CRUD pins mode snapshot, scope and strategy, and pause/resume/r
     repo,
     blueprint: "alpha",
     maxSlots: 2,
+    owner: "a@example.com",
+    team: "team-alpha",
   }, { env, dispatchDir });
   assert.equal(ws.schema, "tide-workstream/1");
   assert.equal(ws.mode, "tdd");
@@ -261,15 +288,282 @@ test("workstream CRUD pins mode snapshot, scope and strategy, and pause/resume/r
   assert.equal(ws.modeSnapshot.schema, "tide-development-mode-snapshot/1");
 
   assert.throws(() => createWorkstream({ id: "tdd-alpha", mode: "tdd", repo }, { env, dispatchDir }), (e) => e.code === "WORKSTREAM_EXISTS");
+  assert.throws(() => createWorkstream({ id: "tdd-quota", mode: "tdd", repo, owner: "a@example.com" }, { env: { ...env, FACET_WORKSTREAM_QUOTA: "1" }, dispatchDir }), (e) => e.code === "WORKSTREAM_QUOTA_EXCEEDED");
+  assert.throws(() => createWorkstream({ id: "tdd-quota2", mode: "tdd", repo, owner: "a@example.com" }, { env: { ...env, FACET_WORKSTREAM_USER_QUOTA: "1" }, dispatchDir }), (e) => e.code === "WORKSTREAM_USER_QUOTA_EXCEEDED");
   assert.equal(listWorkstreams({ dispatchDir }).length, 1);
 
-  assert.equal(pauseWorkstream("tdd-alpha", { dispatchDir }).status, "paused");
-  assert.equal(readWorkstream("tdd-alpha", { dispatchDir }).status, "paused");
+  // Mutable settings are edited with audit; pinned mode/repo/strategy cannot change in place.
+  const edited = editWorkstream("tdd-alpha", {
+    name: "Alpha TDD (edited)",
+    priority: 25,
+    tags: ["Team-A", "urgent", "team-a"],
+    maxSlots: 3,
+    scope: { blueprint: "beta" },
+    recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 0, statuses: ["failed", "verify_failed"], maxConsecutiveFailures: 4 },
+  }, { dispatchDir, by: "tester", note: "tune policy" });
+  assert.equal(edited.name, "Alpha TDD (edited)");
+  assert.equal(edited.priority, 25);
+  assert.deepEqual(edited.tags, ["team-a", "urgent"]);
+  assert.equal(edited.maxSlots, 3);
+  assert.equal(edited.scope.blueprint, "beta");
+  assert.equal(edited.recoveryPolicy.maxAttempts, 3);
+  assert.equal(edited.recoveryPolicy.maxConsecutiveFailures, 4);
+  assert.equal(edited.editLog.length, 1);
+  assert.equal(edited.editLog[0].by, "tester");
+  assert.ok(edited.editLog[0].changes.includes("priority"));
+  assert.throws(() => editWorkstream("tdd-alpha", { mode: "bdd" }, { dispatchDir }), (e) => e.code === "WORKSTREAM_FIELD_IMMUTABLE");
+  assert.throws(() => editWorkstream("tdd-alpha", { maxSlots: 99 }, { dispatchDir }), (e) => e.code === "WORKSTREAM_SLOTS_INVALID");
+
+  const cloned = cloneWorkstream("tdd-alpha", "tdd-beta", { name: "Beta clone", priority: 5, paused: true }, { dispatchDir });
+  assert.equal(cloned.id, "tdd-beta");
+  assert.equal(cloned.clonedFrom, "tdd-alpha");
+  assert.deepEqual(cloned.modeSnapshot, edited.modeSnapshot);
+  assert.equal(cloned.strategy, "per-item");
+  assert.equal(cloned.status, "paused");
+  assert.equal(cloned.priority, 5);
+  assert.equal(cloned.scope.blueprint, "beta");
+  assert.equal(listWorkstreams({ dispatchDir }).length, 2);
+
+  assert.equal(pauseWorkstream("tdd-alpha", { dispatchDir, reason: "maintenance", by: "tester" }).status, "paused");
+  assert.equal(readWorkstream("tdd-alpha", { dispatchDir }).pausedReason, "maintenance");
   assert.equal(resumeWorkstream("tdd-alpha", { dispatchDir }).status, "active");
+  assert.equal(readWorkstream("tdd-alpha", { dispatchDir }).pausedReason, null);
+  assert.equal(archiveWorkstream("tdd-alpha", { dispatchDir }).status, "archived");
+  assert.throws(() => resumeWorkstream("tdd-alpha", { dispatchDir }), (e) => e.code === "WORKSTREAM_ARCHIVED");
   assert.equal(removeWorkstream("tdd-alpha", { dispatchDir }), true);
   assert.equal(readWorkstream("tdd-alpha", { dispatchDir }), null);
   assert.equal(removeWorkstream("tdd-alpha", { dispatchDir }), false);
+  assert.equal(removeWorkstream("tdd-beta", { dispatchDir }), true);
 });
+
+test("workstream remove protects active runs unless forced and clears its claims", () => {
+  const repo = makeRepo();
+  const { dispatchDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-guard", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }, { env, dispatchDir });
+  const ticked = tickWorkstreamById("tdd-guard", { env });
+  assert.equal(ticked.created.length, 2);
+  assert.equal(listClaims({ dispatchDir }).length, 2);
+  assert.throws(() => removeWorkstream("tdd-guard", { dispatchDir, env }), (e) => e.code === "WORKSTREAM_ACTIVE_RUNS" && e.details.runIds.length === 2);
+  assert.ok(readWorkstream("tdd-guard", { dispatchDir }), "guarded remove keeps the workstream");
+  assert.equal(listClaims({ dispatchDir }).length, 2, "guarded remove keeps claims");
+  assert.equal(removeWorkstream("tdd-guard", { dispatchDir, env, force: true }), true);
+  assert.equal(readWorkstream("tdd-guard", { dispatchDir }), null);
+  assert.equal(listClaims({ dispatchDir }).length, 0, "forced remove clears claims owned by the workstream");
+});
+
+test("workstream auto recovery honors policy attempts/backoff/statuses and trips the circuit breaker", () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({
+    id: "tdd-auto",
+    mode: "tdd",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 1,
+    recoveryPolicy: { enabled: true, maxAttempts: 1, backoffMs: 0, statuses: ["failed", "verify_failed"], maxConsecutiveFailures: 0 },
+  }, { env, dispatchDir });
+  const created = tickWorkstreamById("tdd-auto", { env }).created[0];
+  const runId = created.runId ?? created.sprintId ?? created.id;
+  const record = readSprintRecord(runId, { dir: sprintDir });
+  Object.assign(record.packets[0], { status: "failed", failureRetryable: true, lastError: "boom", finishedAt: Date.now() - 10 });
+  record.status = "failed";
+  saveSprintRecord(record, { dir: sprintDir });
+
+  // Dry run reports without mutating.
+  const dry = autoRecoverWorkstreamRuns("tdd-auto", { env, dispatchDir, dryRun: true });
+  assert.equal(dry.attempts, 1);
+  assert.equal(readSprintRecord(runId, { dir: sprintDir }).packets[0].status, "failed");
+
+  const auto = autoRecoverWorkstreamRuns("tdd-auto", { env, dispatchDir });
+  assert.equal(auto.attempts, 1);
+  assert.equal(auto.recovered[0].recovered[0].fromStatus, "failed");
+  let after = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(after.packets[0].status, "queued");
+  assert.equal(after.packets[0].recoveryLog.at(-1).by, "workstream-auto");
+  assert.equal(readWorkstream("tdd-auto", { dispatchDir }).autoRecoveryCount, 1);
+  const summary = summarizeWorkstream(readWorkstream("tdd-auto", { dispatchDir }), { env });
+  assert.equal(summary.metrics.autoRecoveredPackets, 1);
+  assert.equal(summary.health.state, "running");
+
+  // Simulate another failure: maxAttempts=1 has been exhausted.
+  Object.assign(after.packets[0], { status: "failed", failureRetryable: true, finishedAt: Date.now() });
+  after.status = "failed";
+  saveSprintRecord(after, { dir: sprintDir });
+  const exhausted = autoRecoverWorkstreamRuns("tdd-auto", { env, dispatchDir });
+  assert.equal(exhausted.attempts, 0);
+  assert.ok(exhausted.skipped.some((item) => item.reason === "max_attempts"));
+
+  // Backoff gate and non-retryable failures are skipped on a second workstream.
+  createWorkstream({
+    id: "tdd-backoff",
+    mode: "tdd",
+    repo,
+    blueprint: "beta",
+    maxSlots: 1,
+    recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 60000, statuses: ["failed"], maxConsecutiveFailures: 0 },
+  }, { env, dispatchDir });
+  const backoffRun = tickWorkstreamById("tdd-backoff", { env }).created[0];
+  const backoffId = backoffRun.runId ?? backoffRun.sprintId ?? backoffRun.id;
+  const br = readSprintRecord(backoffId, { dir: sprintDir });
+  Object.assign(br.packets[0], { status: "failed", failureRetryable: true, finishedAt: Date.now() });
+  br.status = "failed";
+  saveSprintRecord(br, { dir: sprintDir });
+  const backoff = autoRecoverWorkstreamRuns("tdd-backoff", { env, dispatchDir });
+  assert.equal(backoff.attempts, 0);
+  assert.ok(backoff.skipped.some((item) => item.reason === "backoff"));
+
+  // Non-retryable failure skips even when statuses include it.
+  const nr = readSprintRecord(backoffId, { dir: sprintDir });
+  Object.assign(nr.packets[0], { status: "failed", failureRetryable: false, finishedAt: Date.now() - 120000 });
+  saveSprintRecord(nr, { dir: sprintDir });
+  const nonRetryable = autoRecoverWorkstreamRuns("tdd-backoff", { env, dispatchDir });
+  assert.equal(nonRetryable.attempts, 0);
+  assert.ok(nonRetryable.skipped.some((item) => item.reason === "not_retryable"));
+
+  // Circuit breaker: two consecutive failed runs pause the workstream automatically.
+  createWorkstream({
+    id: "tdd-breaker",
+    mode: "tdd",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 1,
+    recoveryPolicy: { enabled: true, maxAttempts: 5, backoffMs: 0, statuses: ["failed"], maxConsecutiveFailures: 2 },
+  }, { env, dispatchDir });
+  for (const [idx, ts] of [[1, 1000], [2, 2000]]) {
+    saveSprintRecord({
+      schema: "facet-sprint/1",
+      sprintId: `sprint-breaker-${idx}`,
+      workstreamId: "tdd-breaker",
+      status: "failed",
+      createdAt: ts,
+      updatedAt: ts,
+      packets: [{ id: "pkt-001", title: "x", status: "failed", failureRetryable: true, finishedAt: ts, retryHistory: [], recoveryLog: [] }],
+    }, { dir: sprintDir });
+  }
+  assert.equal(consecutiveFailedRuns("tdd-breaker", { env }), 2);
+  const tripped = autoRecoverWorkstreamRuns("tdd-breaker", { env, dispatchDir });
+  assert.equal(tripped.paused, true);
+  assert.match(tripped.pausedReason, /circuit_breaker/);
+  const pausedWs = readWorkstream("tdd-breaker", { dispatchDir });
+  assert.equal(pausedWs.status, "paused");
+  assert.match(pausedWs.pausedReason, /circuit_breaker/);
+  assert.equal(pausedWs.pauseLog.at(-1).action, "circuit_breaker");
+  assert.equal(tickWorkstreamById("tdd-breaker", { env }).reason, "paused");
+});
+
+test("workstream run cancel and detail timeline record cancel/recovery/error events", async () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-cancel", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }, { env, dispatchDir });
+  const ticked = tickWorkstreamById("tdd-cancel", { env });
+  const firstId = ticked.created[0].runId ?? ticked.created[0].sprintId ?? ticked.created[0].id;
+  const secondId = ticked.created[1].runId ?? ticked.created[1].sprintId ?? ticked.created[1].id;
+
+  // Running packets cannot be canceled.
+  const running = readSprintRecord(firstId, { dir: sprintDir });
+  running.packets[0].status = "running";
+  running.status = "running";
+  saveSprintRecord(running, { dir: sprintDir });
+  assert.throws(() => cancelWorkstreamRun(firstId, { workstreamId: "tdd-cancel", env, sprintDir, dispatchDir }), (e) => e.code === "WORKSTREAM_RUN_ACTIVE");
+
+  // Failed/blocked packets become terminal canceled with audit log.
+  const failed = readSprintRecord(secondId, { dir: sprintDir });
+  const prevWt = fs.mkdtempSync(path.join(os.tmpdir(), "ws-doc-prev-"));
+  const curWt = fs.mkdtempSync(path.join(os.tmpdir(), "ws-doc-cur-"));
+  for (const [wt, blocks, title] of [[prevWt, { summary: "旧摘要" }, "旧标题"], [curWt, { summary: "新摘要" }, "新标题"]]) {
+    const dir = path.join(wt, "objects", "doc-a");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "instance.json"), JSON.stringify({ status: "review", title, version: 1, blocks, template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:x" } }));
+    fs.writeFileSync(path.join(dir, "README.md"), "# " + title);
+  }
+  const docResult = { id: "summary", title: "变更摘要", format: "object", required: true, status: "present", path: "objects/doc-a", detail: "对象实例有效", template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:x" } };
+  saveSprintRecord({
+    schema: "facet-sprint/1",
+    sprintId: "prev-doc-run",
+    workstreamId: "tdd-cancel",
+    status: "done",
+    createdAt: (failed.createdAt || Date.now()) - 10000,
+    updatedAt: (failed.createdAt || Date.now()) - 9000,
+    packets: [{ id: "pkt-001", itemId: "story-1", title: "same item", status: "done", worktree: prevWt, documentResults: [docResult] }],
+  }, { dir: sprintDir });
+  Object.assign(failed.packets[0], {
+    itemId: "story-1",
+    title: "same item",
+    status: "failed",
+    lastError: "boom",
+    finishedAt: Date.now() - 500,
+    worktree: curWt,
+    documentResults: [docResult],
+    usage: { turns: 2, durationMs: 1500, inputTokens: 100, outputTokens: 40, totalTokens: 140, costUsd: 0.003, usageReported: true },
+    gateResults: [{ id: "verify-command", type: "auto", status: "failed", blocking: true, detail: "exit 1" }],
+  });
+  failed.status = "failed";
+  saveSprintRecord(failed, { dir: sprintDir });
+  const canceled = cancelWorkstreamRun(secondId, { workstreamId: "tdd-cancel", by: "tester", note: "stop this", env, sprintDir, dispatchDir });
+  assert.equal(canceled.reason, "canceled");
+  assert.equal(canceled.canceled.length, 1);
+  assert.equal(canceled.canceled[0].fromStatus, "failed");
+  const afterCancel = readSprintRecord(secondId, { dir: sprintDir });
+  assert.equal(afterCancel.status, "canceled");
+  assert.equal(afterCancel.packets[0].status, "canceled");
+  assert.equal(afterCancel.packets[0].canceledBy, "tester");
+  assert.equal(afterCancel.cancelLog.at(-1).by, "tester");
+  assert.equal(cancelWorkstreamRun(secondId, { workstreamId: "tdd-cancel", env, sprintDir, dispatchDir }).reason, "already_canceled");
+
+  // Detail endpoint-shaped timeline contains creation, error, cancel and packet progress metadata.
+  const detail = workstreamRunDetail(secondId, { env, sprintDir, dispatchDir });
+  assert.equal(detail.ok, true);
+  assert.equal(detail.workstreamId, "tdd-cancel");
+  assert.ok(detail.timeline.some((ev) => ev.type === "run_created"));
+  assert.ok(detail.timeline.some((ev) => ev.type === "packet_error" && /boom/.test(ev.error)));
+  assert.ok(detail.timeline.some((ev) => ev.type === "packet_canceled"));
+  assert.ok(detail.timeline.some((ev) => ev.type === "run_canceled"));
+  assert.equal(detail.packets.length, 1);
+  assert.equal(detail.packets[0].status, "canceled");
+  assert.equal(detail.packets[0].usage.totalTokens, 140);
+  assert.deepEqual(detail.packets[0].blockedGates, ["verify-command"]);
+  assert.equal(detail.summary.usage.totalTokens, 140);
+  assert.equal(detail.summary.usage.costUsd, 0.003);
+  assert.deepEqual(detail.summary.blockedGates, ["verify-command"]);
+  assert.equal(detail.packets[0].documentSummary.total, 1);
+  assert.equal(detail.packets[0].documentSummary.present, 1);
+  assert.equal(detail.packets[0].documents[0].instance.blocks.summary, "新摘要");
+  assert.match(detail.packets[0].documents[0].instance.markdown, /# 新标题/);
+  assert.equal(detail.packets[0].documents[0].diff.againstRunId, "prev-doc-run");
+  assert.deepEqual(detail.packets[0].documents[0].diff.changed.map((c) => c.field), ["summary"]);
+  assert.equal(typeof detail.logPath, "string");
+  const wsSummary = summarizeWorkstream(readWorkstream("tdd-cancel", { dispatchDir }), { env });
+  assert.equal(wsSummary.metrics.usage.totalTokens, 140);
+  assert.equal(wsSummary.metrics.usage.costUsd, 0.003);
+  assert.equal(wsSummary.metrics.blockedGates["verify-command"], 1);
+
+  // CLI create/edit/clone/archive/list flags work end to end.
+  const lines = [];
+  const log = (line) => lines.push(line);
+  const parseLast = () => JSON.parse(lines.filter((l) => l.trim().startsWith("{")).at(-1));
+  assert.equal(await workstreamMain(["create", "--id", "cli-tdd", "--mode", "tdd", "--repo", repo, "--blueprint", "alpha", "--priority", "7", "--tags", "alpha,urgent", "--recover-attempts", "3", "--recover-backoff-ms", "0", "--breaker-failures", "4"], { env, log }), 0);
+  let out = parseLast();
+  assert.equal(out.workstream.priority, 7);
+  assert.deepEqual(out.workstream.tags, ["alpha", "urgent"]);
+  assert.equal(out.workstream.recoveryPolicy.maxAttempts, 3);
+  assert.equal(await workstreamMain(["edit", "--id", "cli-tdd", "--priority", "9", "--no-auto-recover", "--note", "pause auto"], { env, log }), 0);
+  out = parseLast();
+  assert.equal(out.workstream.priority, 9);
+  assert.equal(out.workstream.recoveryPolicy.enabled, false);
+  assert.equal(await workstreamMain(["clone", "--id", "cli-tdd", "--new-id", "cli-tdd-2", "--paused"], { env, log }), 0);
+  out = parseLast();
+  assert.equal(out.workstream.id, "cli-tdd-2");
+  assert.equal(out.workstream.status, "paused");
+  assert.equal(await workstreamMain(["archive", "--id", "cli-tdd"], { env, log }), 0);
+  assert.equal(parseLast().workstream.status, "archived");
+  assert.equal(await workstreamMain(["list", "--repo", repo, "--status", "paused"], { env, log }), 0);
+  out = parseLast();
+  assert.ok(out.workstreams.some((ws) => ws.id === "cli-tdd-2"));
+  assert.ok(!out.workstreams.some((ws) => ws.id === "cli-tdd"));
+  assert.equal(await workstreamMain(["detail", "--id", "tdd-cancel", "--run", secondId, "--sprint-dir", sprintDir], { env, log }), 0);
+  assert.equal(parseLast().runId, secondId);
+});
+
 
 test("claimCandidates is atomic across workstreams and release/reconcile unblock work items", () => {
   const repo = makeRepo();
@@ -421,6 +715,187 @@ test("TDD workstream tick creates single-item runs scoped to blueprint and claim
   assert.ok(snapshot.globalSlots);
 });
 
+test("workstream run recovery requeues failed/blocked packets, is dry-run safe, fail-closed while running and audit logged", async () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-recover", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }, { env, dispatchDir });
+  const ticked = tickWorkstreamById("tdd-recover", { env });
+  assert.equal(ticked.created.length, 2);
+  const runId = ticked.created[0].runId ?? ticked.created[0].sprintId ?? ticked.created[0].id;
+  const record = readSprintRecord(runId, { dir: sprintDir });
+  assert.ok(record, "ticked run should be readable");
+  assert.equal(record.packets.length, 1);
+  record.packets[0].status = "failed";
+  record.packets[0].lastError = "harness exited 1";
+  record.packets[0].failureKind = "harness_error";
+  record.packets[0].failureRetryable = true;
+  record.status = "failed";
+  saveSprintRecord(record, { dir: sprintDir });
+
+  const latest = findRecoverableWorkstreamRun("tdd-recover", { env });
+  assert.equal(latest.runId, runId);
+  assert.equal(latest.recoverableCount, 1);
+  const summary = summarizeWorkstream(readWorkstream("tdd-recover", { dispatchDir }), { env });
+  assert.equal(summary.recentRuns[0].recoverableCount, 1);
+  assert.equal(summary.recentRuns[0].recoverablePackets[0].status, "failed");
+
+  // A running packet blocks recovery (fail-closed).
+  const activeRecord = readSprintRecord(runId, { dir: sprintDir });
+  activeRecord.packets[0].status = "running";
+  saveSprintRecord(activeRecord, { dir: sprintDir });
+  assert.throws(() => recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir }), (err) => err.code === "WORKSTREAM_RUN_ACTIVE");
+  const restored = readSprintRecord(runId, { dir: sprintDir });
+  restored.packets[0].status = "failed";
+  saveSprintRecord(restored, { dir: sprintDir });
+
+  // Dry run reports what would change without mutating the record.
+  const dry = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir, dryRun: true });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.recovered.length, 1);
+  assert.equal(dry.recovered[0].fromStatus, "failed");
+  assert.equal(readSprintRecord(runId, { dir: sprintDir }).packets[0].status, "failed");
+
+  // Selecting a non-recoverable packet is rejected with details.
+  assert.throws(
+    () => recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir, packetIds: ["pkt-does-not-exist"] }),
+    (err) => err.code === "WORKSTREAM_PACKET_NOT_RECOVERABLE" && err.details.packets[0].reason === "not_found",
+  );
+
+  const result = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir, by: "tester", note: "retry after fix" });
+  assert.equal(result.ok, true);
+  assert.equal(result.willRun, true);
+  assert.equal(result.recovered.length, 1);
+  assert.equal(result.recovered[0].fromStatus, "failed");
+  assert.equal(result.recovered[0].toStatus, "queued");
+  const after = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(after.packets[0].status, "queued");
+  assert.equal(after.packets[0].lastError, null);
+  assert.equal(after.packets[0].failureKind, null);
+  assert.equal(after.packets[0].failureRetryable, null);
+  assert.equal(after.packets[0].recoveryCount, 1);
+  assert.equal(after.packets[0].recoveryLog.length, 1);
+  assert.equal(after.packets[0].recoveryLog[0].by, "tester");
+  assert.equal(after.packets[0].recoveryLog[0].note, "retry after fix");
+  assert.equal(after.packets[0].recoveryLog[0].previousError, "harness exited 1");
+  assert.equal(after.status, "planned");
+  assert.equal(after.recoveryLog.length, 1);
+  assert.equal(after.recoveryLog[0].action, "workstream_recover");
+  assert.equal(after.stats.byStatus.queued, 1);
+  assert.equal(activeRunsForWorkstream("tdd-recover", { env }).some((r) => r.sprintId === runId), true, "requeued run becomes active again");
+
+  // CLI `retry` picks the latest recoverable run automatically and appends audit history.
+  const blocked = readSprintRecord(runId, { dir: sprintDir });
+  blocked.packets[0].status = "blocked";
+  blocked.packets[0].lastError = "missing env";
+  blocked.status = "needs_attention";
+  saveSprintRecord(blocked, { dir: sprintDir });
+  const lines = [];
+  const code = await workstreamMain(["retry", "--id", "tdd-recover", "--sprint-dir", sprintDir, "--by", "cli", "--note", "second pass"], { env, log: (line) => lines.push(line) });
+  assert.equal(code, 0);
+  const out = JSON.parse(lines[lines.length - 1]);
+  assert.equal(out.runId, runId);
+  assert.equal(out.recovered[0].fromStatus, "blocked");
+  const finalRecord = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(finalRecord.packets[0].recoveryCount, 2);
+  assert.equal(finalRecord.packets[0].recoveryLog[1].fromStatus, "blocked");
+
+  // No recoverable packets left: explicit run returns a no-op reason; auto lookup throws.
+  const noop = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(noop.recovered.length, 0);
+  assert.equal(noop.reason, "no_recoverable_packets");
+  assert.equal(findRecoverableWorkstreamRun("tdd-recover", { env }), null);
+});
+
+test("workstream recovery mirrors runner requeue rules for serial stage-incomplete and integration failures", () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-requeue-kind", mode: "tdd", repo, blueprint: "alpha", maxSlots: 1 }, { env, dispatchDir });
+  const created = tickWorkstreamById("tdd-requeue-kind", { env }).created[0];
+  const runId = created.runId ?? created.sprintId ?? created.id;
+
+  // Serial stage-incomplete verify_failed keeps its worktree/session so the stage loop resumes in place.
+  const staged = readSprintRecord(runId, { dir: sprintDir });
+  Object.assign(staged.packets[0], {
+    status: "verify_failed",
+    stageIndex: 1,
+    branch: `sprint/${runId}/pkt-001`,
+    worktree: path.join(sprintDir, runId, "workbenches", "pkt-001"),
+    commitSha: "staged-sha",
+    sessionId: "staged-session",
+    lastError: "stage gate failed",
+  });
+  staged.status = "verify_failed";
+  saveSprintRecord(staged, { dir: sprintDir });
+  const stagedResult = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(stagedResult.recovered[0].retryKind, "staged-incomplete");
+  assert.equal(stagedResult.recovered[0].newBranch, undefined);
+  const afterStaged = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(afterStaged.packets[0].status, "queued");
+  assert.equal(afterStaged.packets[0].branch, `sprint/${runId}/pkt-001`);
+  assert.equal(afterStaged.packets[0].worktree, path.join(sprintDir, runId, "workbenches", "pkt-001"));
+  assert.equal(afterStaged.packets[0].commitSha, "staged-sha");
+  assert.equal(afterStaged.packets[0].sessionId, "staged-session");
+  assert.equal(afterStaged.packets[0].manualRetries, 1);
+  assert.equal(afterStaged.packets[0].retryHistory[0].status, "verify_failed");
+  assert.equal(afterStaged.packets[0].recoveryLog[0].retryKind, "staged-incomplete");
+
+  // Integration-attention verify_failed (all serial stages done) gets a fresh branch/worktree `-rN`.
+  const fresh = readSprintRecord(runId, { dir: sprintDir });
+  Object.assign(fresh.packets[0], {
+    status: "verify_failed",
+    stageIndex: 5,
+    baseBranch: `sprint/${runId}/pkt-001`,
+    branch: `sprint/${runId}/pkt-001-r1`,
+    worktree: path.join(sprintDir, runId, "workbenches", "pkt-001-r1"),
+    commitSha: "integrated-sha",
+    changedFiles: ["src/a.js"],
+    sessionId: "session-2",
+    resultMarker: "DONE",
+    summary: "old summary",
+    integratedAt: 123,
+    landedAt: 456,
+    conflictRetries: 2,
+    lastError: "verify command failed",
+  });
+  saveSprintRecord(fresh, { dir: sprintDir });
+  const freshResult = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(freshResult.recovered[0].retryKind, "fresh-branch");
+  assert.equal(freshResult.recovered[0].newBranch, `sprint/${runId}/pkt-001-r2`);
+  assert.equal(freshResult.recovered[0].newWorktree, path.join(sprintDir, runId, "workbenches", "pkt-001-r2"));
+  const afterFresh = readSprintRecord(runId, { dir: sprintDir });
+  const p = afterFresh.packets[0];
+  assert.equal(p.status, "queued");
+  assert.equal(p.branch, `sprint/${runId}/pkt-001-r2`);
+  assert.equal(p.baseBranch, `sprint/${runId}/pkt-001`);
+  assert.equal(p.worktree, path.join(sprintDir, runId, "workbenches", "pkt-001-r2"));
+  assert.equal(p.manualRetries, 2);
+  assert.equal(p.commitSha, null);
+  assert.equal(p.changedFiles, null);
+  assert.equal(p.sessionId, null);
+  assert.equal(p.resultMarker, null);
+  assert.equal(p.summary, null);
+  assert.equal(p.integratedAt, null);
+  assert.equal(p.landedAt, null);
+  assert.equal(p.landedSha, null);
+  assert.equal(p.conflictRetries, 0);
+  assert.equal(p.retryHistory.at(-1).branch, `sprint/${runId}/pkt-001-r1`);
+  assert.equal(p.retryHistory.at(-1).commitSha, "integrated-sha");
+  assert.equal(p.retryHistory.at(-1).error, "verify command failed");
+  assert.equal(p.recoveryLog.at(-1).retryKind, "fresh-branch");
+  assert.equal(p.recoveryLog.at(-1).newBranch, `sprint/${runId}/pkt-001-r2`);
+  assert.equal(p.recoveryLog.at(-1).abandonedWorktree, path.join(sprintDir, runId, "workbenches", "pkt-001-r1"));
+
+  // merge_conflict at integration also gets a fresh branch even without serial stages.
+  const conflict = readSprintRecord(runId, { dir: sprintDir });
+  conflict.packets[0].status = "merge_conflict";
+  conflict.packets[0].stageIndex = 5;
+  conflict.packets[0].lastError = "merge conflict";
+  saveSprintRecord(conflict, { dir: sprintDir });
+  const conflictResult = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(conflictResult.recovered[0].retryKind, "fresh-branch");
+  assert.equal(conflictResult.recovered[0].newBranch, `sprint/${runId}/pkt-001-r3`);
+});
+
 test("workstream HTTP API lists, creates, pauses, resumes and removes only same-origin", async () => {
   const repo = makeRepo();
   const { dispatchDir, sprintDir } = workspaceEnv();
@@ -430,7 +905,8 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
   process.env.FACET_SPRINT_DIR = sprintDir;
   const app = express();
   app.use(express.json());
-  registerSprintRoutes(app, { resolveUser: () => ({ email: "tester@example.com" }), writeEnabled: true });
+  let currentUser = { email: "tester@example.com", groups: ["team-alpha"] };
+  registerSprintRoutes(app, { resolveUser: () => currentUser, writeEnabled: true });
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
@@ -439,6 +915,9 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(empty.count, 0);
     assert.equal(empty.globalSlots.limit, 18);
     assert.equal(empty.capabilities.write, true);
+    assert.equal(empty.capabilities.edit, true);
+    assert.equal(empty.capabilities.cancel, true);
+    assert.equal(empty.capabilities.detail, true);
 
     const cross = await fetch(`${base}/api/tide/workstreams/create`, {
       method: "POST",
@@ -450,13 +929,29 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     const createdRes = await fetch(`${base}/api/tide/workstreams/create`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
-      body: JSON.stringify({ id: "tdd-api", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }),
+      body: JSON.stringify({ id: "tdd-api", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2, priority: 3, tags: ["api"], recoveryPolicy: { enabled: true, maxAttempts: 2, backoffMs: 0 } }),
     });
     const created = await createdRes.json();
     assert.equal(createdRes.status, 200, JSON.stringify(created));
     assert.equal(created.workstream.id, "tdd-api");
     assert.equal(created.workstream.strategy, "per-item");
     assert.equal(created.workstream.label, "TDD 循环");
+    assert.equal(created.workstream.priority, 3);
+    assert.deepEqual(created.workstream.tags, ["api"]);
+    assert.equal(created.workstream.recoveryPolicy.backoffMs, 0);
+    assert.equal(created.workstream.owner, "tester@example.com");
+    assert.equal(created.workstream.team, "team-alpha");
+    assert.ok(created.workstream.health && created.workstream.metrics);
+
+    currentUser = { email: "other@example.com", groups: ["team-beta"] };
+    const forbiddenRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "pause" }),
+    });
+    assert.equal(forbiddenRes.status, 403);
+    assert.equal((await forbiddenRes.json()).code, "WORKSTREAM_FORBIDDEN");
+    currentUser = { email: "tester@example.com", groups: ["team-alpha"] };
 
     const list = await (await fetch(`${base}/api/tide/workstreams`)).json();
     assert.equal(list.count, 1);
@@ -472,6 +967,80 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
       assert.equal(activeRun.stageProgress[0].currentStage, "red");
       assert.equal(activeRun.stageProgress[0].stageIndex, 0);
     }
+    const failedRunId = withRuns.workstreams[0].activeRuns[0].runId;
+    const failedRecord = readSprintRecord(failedRunId, { dir: sprintDir });
+    failedRecord.packets[0].status = "verify_failed";
+    failedRecord.packets[0].lastError = "acceptance gate failed";
+    failedRecord.status = "verify_failed";
+    saveSprintRecord(failedRecord, { dir: sprintDir });
+    const recoveredRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "recover", note: "retry from board" }),
+    });
+    const recovered = await recoveredRes.json();
+    assert.equal(recoveredRes.status, 200, JSON.stringify(recovered));
+    assert.equal(recovered.runId, failedRunId);
+    assert.equal(recovered.recovered.length, 1);
+    assert.equal(recovered.recovered[0].fromStatus, "verify_failed");
+    assert.equal(recovered.willRun, true);
+    const recoveredRecord = readSprintRecord(failedRunId, { dir: sprintDir });
+    assert.equal(recoveredRecord.packets[0].status, "queued");
+    assert.equal(recoveredRecord.packets[0].recoveryLog[0].by, "tester@example.com");
+    assert.equal(recoveredRecord.packets[0].recoveryLog[0].note, "retry from board");
+
+    const detailRes = await fetch(`${base}/api/tide/workstreams/run?id=${encodeURIComponent(failedRunId)}`);
+    const detail = await detailRes.json();
+    assert.equal(detailRes.status, 200, JSON.stringify(detail));
+    assert.equal(detail.workstreamId, "tdd-api");
+    assert.ok(detail.timeline.some((ev) => ev.type === "packet_recovered" && ev.by === "tester@example.com"));
+    assert.equal(detail.packets.length, 1);
+
+    const editRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "edit", priority: 9, tags: ["api", "board"], recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 0, maxConsecutiveFailures: 7 }, note: "from board" }),
+    });
+    const edited = await editRes.json();
+    assert.equal(editRes.status, 200, JSON.stringify(edited));
+    assert.equal(edited.workstream.priority, 9);
+    assert.deepEqual(edited.workstream.tags, ["api", "board"]);
+    assert.equal(edited.workstream.recoveryPolicy.maxAttempts, 3);
+    assert.equal(edited.workstream.recoveryPolicy.maxConsecutiveFailures, 7);
+    assert.equal(edited.workstream.editLog.at(-1).by, "tester@example.com");
+
+    const immutableRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "edit", mode: "bdd" }),
+    });
+    assert.equal(immutableRes.status, 400);
+    assert.equal((await immutableRes.json()).code, "WORKSTREAM_FIELD_IMMUTABLE");
+
+    const cloneRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "clone", newId: "tdd-api-copy", name: "API copy", paused: true }),
+    });
+    const cloned = await cloneRes.json();
+    assert.equal(cloneRes.status, 200, JSON.stringify(cloned));
+    assert.equal(cloned.workstream.id, "tdd-api-copy");
+    assert.equal(cloned.workstream.clonedFrom, "tdd-api");
+    assert.equal(cloned.workstream.status, "paused");
+    const cloneRemove = await (await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api-copy", action: "remove" }),
+    })).json();
+    assert.equal(cloneRemove.removed, true);
+
+    const noRecoverableRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "recover" }),
+    });
+    assert.equal(noRecoverableRes.status, 404);
+    assert.equal((await noRecoverableRes.json()).code, "WORKSTREAM_RUN_NO_RECOVERABLE");
 
     const pausedRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
@@ -489,10 +1058,30 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     })).json();
     assert.equal(resumed.workstream.status, "active");
 
-    const removed = await (await fetch(`${base}/api/tide/workstreams/action`, {
+    const cancelRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "cancel", run: failedRunId, note: "stop from board" }),
+    });
+    const canceled = await cancelRes.json();
+    assert.equal(cancelRes.status, 200, JSON.stringify(canceled));
+    assert.equal(canceled.reason, "canceled");
+    assert.equal(canceled.canceled[0].fromStatus, "queued");
+    assert.equal(readSprintRecord(failedRunId, { dir: sprintDir }).status, "canceled");
+
+    const guardedRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
       body: JSON.stringify({ id: "tdd-api", action: "remove" }),
+    });
+    const guarded = await guardedRes.json();
+    assert.equal(guardedRes.status, 409, JSON.stringify(guarded));
+    assert.equal(guarded.code, "WORKSTREAM_ACTIVE_RUNS");
+
+    const removed = await (await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "remove", force: true }),
     })).json();
     assert.equal(removed.removed, true);
     assert.equal((await (await fetch(`${base}/api/tide/workstreams`)).json()).count, 0);
@@ -540,8 +1129,18 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
       assert.ok(stage, `stage at index ${packet.stageIndex} exists`);
       stagesSeen.push(stage.id);
       assert.match(prompt, new RegExp(`只执行阶段 ${stage.id}`));
+      const allMaterials = sprint.modeSnapshot?.materials ?? [];
+      for (const material of allMaterials) {
+        const applies = !material.stages || material.stages.includes(stage.id);
+        const modeId = sprint.modeSnapshot?.id ?? "mode";
+        if (applies) assert.ok(prompt.includes(material.title), `${modeId}/${stage.id} injects ${material.id}`);
+        else assert.ok(!prompt.includes(material.title), `${modeId}/${stage.id} excludes ${material.id}`);
+      }
       if (stage.id !== "red") {
         assert.match(prompt, /已完成阶段交接/);
+      }
+      if (stage.id === "red") {
+        fillPacketDocuments(packet, "red");
       }
       if (stage.id === "land") {
         fillPacketDocuments(packet, "land");
@@ -566,6 +1165,7 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
   assert.deepEqual(packet.stageResults.map((s) => s.stage), ["red", "green", "refactor", "verify", "land"]);
   assert.ok(packet.stageResults.every((s) => s.status === "passed" && s.marker === "DONE" && s.commitSha));
   assert.equal(new Set(packet.stageResults.map((s) => s.commitSha)).size, 5, "each TDD stage has its own commit");
+  assert.equal(packet.gateResults.find((g) => g.id === "red-docs").status, "passed");
   assert.equal(packet.gateResults.find((g) => g.id === "acceptance").status, "passed");
   assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
   for (const stage of ["red", "green", "refactor", "verify", "land"]) {
@@ -621,12 +1221,17 @@ test("BDD, DDD, Discovery and Spec-Driven workstream runs advance their own seri
     const runId = first.created[0].runId;
     assert.equal(first.created[0].runKind, mode === "bdd" ? "item" : mode === "ddd" ? "stream" : mode === "discovery" ? "round" : "sprint", mode);
     const seen = [];
+    const judged = [];
     const r = await runSprintCli([
       "run", "--id", runId, "--workstream-id", wsId, "--dir", env.FACET_SPRINT_DIR,
       "--capacity", "1", "--timeout-ms", "5000", "--no-auto-integrate", "--no-auto-land",
     ], {
       env,
       sleep: async () => {},
+      executeJudgeHarness: async ({ harness, prompt }) => {
+        judged.push({ harness, prompt });
+        return { status: 0, stdout: JSON.stringify({ ok: true, text: "```json\n{\"decision\":\"approve\",\"summary\":\"评审通过\",\"score\":95,\"findings\":[]}\n```" }), stderr: "" };
+      },
       runChatTurn: async ({ sprint, packet, prompt }) => {
         const stage = sprint.modeSnapshot.method.stages[packet.stageIndex];
         seen.push(stage.id);
@@ -647,17 +1252,79 @@ test("BDD, DDD, Discovery and Spec-Driven workstream runs advance their own seri
       assert.equal(packet.stageResults.length, expectedStages.length, mode);
       assert.ok(packet.stageResults.every((s) => s.status === "passed" && s.commitSha), mode);
       assert.equal(packet.documentResults.filter((d) => d.required).every((d) => d.status === "present"), true, mode);
-      if (mode === "bdd") assert.equal(packet.gateResults.find((g) => g.id === "specify-docs").status, "passed");
-      if (mode === "ddd") assert.equal(packet.gateResults.find((g) => g.id === "model-docs").status, "passed");
+      if (mode === "bdd") {
+        assert.equal(packet.gateResults.find((g) => g.id === "specify-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "scenario-review").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "verify-command").status, "skipped");
+      }
+      if (mode === "ddd") {
+        assert.equal(packet.gateResults.find((g) => g.id === "model-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "domain-review").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
+      }
       if (mode === "discovery") {
+        assert.equal(packet.gateResults.find((g) => g.id === "evidence-review").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "discovery-docs").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "decision-docs").status, "passed");
       }
       if (mode === "spec-driven") {
         assert.equal(packet.gateResults.find((g) => g.id === "spec-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "spec-review").status, "passed");
         assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
       }
+      assert.ok(packet.gateJudgeRuns?.some((run) => run.auto === true && run.approved === true), mode);
     }
+    assert.ok(judged.length >= 1, mode);
+    assert.ok(judged.every((item) => item.harness === "doubao" && /评审|检查/.test(item.prompt)), mode);
     assert.equal(globalSlotStatus({ dispatchDir }).active, 0, mode);
   }
+});
+
+test("builtin modes declare executable judge gates, verification commands and required stage documentation", () => {
+  const expected = {
+    bdd: { judge: ["scenario-review"], verify: ["verify-command"], requiredDocs: ["feature-spec", "change-summary"] },
+    ddd: { judge: ["domain-review"], verify: ["verify-command"], requiredDocs: ["domain-model", "change-summary"] },
+    discovery: { judge: ["evidence-review"], verify: [], requiredDocs: ["discovery-brief", "decision-summary"] },
+    "spec-driven": { judge: ["spec-review"], verify: ["verify-command"], requiredDocs: ["spec", "change-summary"] },
+    tdd: { judge: [], verify: ["verify-command"], requiredDocs: ["test-plan", "change-summary"] },
+    "fast-sprint": { judge: [], verify: ["verify-command"], requiredDocs: ["change-summary"] },
+    hybrid: { judge: ["method-review"], verify: ["verify-command"], requiredDocs: ["discovery-brief", "domain-model", "behavior-spec", "test-plan", "change-summary"] },
+    "solution-design": { judge: ["solution-review"], verify: ["verify-command"], requiredDocs: ["capability-solution"] },
+  };
+  for (const [mode, cfg] of Object.entries(expected)) {
+    const snap = loadDevModeSnapshot(mode, { repoRoot: REPO_ROOT, env: process.env });
+    for (const gateId of cfg.judge) {
+      const gate = snap.method.gates.find((g) => g.id === gateId);
+      assert.ok(gate, `${mode} has judge gate ${gateId}`);
+      assert.equal(gate.type, "judge");
+      assert.equal(gate.required, true, `${mode}/${gateId} required`);
+      assert.equal(gate.judge?.harness, "doubao", `${mode}/${gateId} harness`);
+      assert.equal(gate.judge?.auto, true, `${mode}/${gateId} auto`);
+      assert.ok(String(gate.judge?.rubric ?? "").length >= 20, `${mode}/${gateId} rubric`);
+    }
+    for (const gateId of cfg.verify) {
+      assert.ok(snap.method.gates.some((g) => g.id === gateId && g.check === "verify-command" && g.required === true), `${mode} verify-command gate`);
+    }
+    for (const docId of cfg.requiredDocs) {
+      assert.equal(snap.documents.find((d) => d.id === docId)?.required, true, `${mode} doc ${docId} required`);
+    }
+    assert.ok(snap.materials.length >= 1, `${mode} ships auxiliary materials`);
+    const stageIds = snap.method.stages.map((stage) => stage.id).sort();
+    const covered = new Set();
+    for (const material of snap.materials) {
+      assert.ok(material.content.length >= 80, `${mode}/${material.id} has substantive content`);
+      if (material.stages) {
+        assert.ok(material.stages.length >= 1, `${mode}/${material.id} has stages`);
+        for (const stageId of material.stages) {
+          assert.ok(stageIds.includes(stageId), `${mode}/${material.id} stage ${stageId} valid`);
+          covered.add(stageId);
+        }
+      } else {
+        for (const stageId of stageIds) covered.add(stageId);
+      }
+    }
+    assert.deepEqual([...covered].sort(), stageIds, `${mode} materials cover every stage`);
+  }
+  const tdd = loadDevModeSnapshot("tdd", { repoRoot: REPO_ROOT, env: process.env });
+  assert.ok(tdd.method.gates.some((g) => g.id === "red-docs" && g.stage === "red" && g.check === "documents-stage"));
 });

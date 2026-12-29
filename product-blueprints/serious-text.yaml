@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: 2026-12-29
 
 vision: >-
@@ -290,6 +290,12 @@ user_stories:
     status: draft
     roles: [r-lawyer]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-28 pkt-062 落地（lib/legal-text-caliber.js /
+      # server/routes/legal-text.js / scripts/test-serious-text-stories.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-time-validity-evidence
     acceptance:
       - id: acc-st-validity-1
         given: 语料含同一法条的多历史版本
@@ -530,6 +536,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 17
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-time-validity 故事证据载体：新增 change serious-text-time-validity-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-caliber.js 的 validateCorpus / searchLegalText：同一法条多历史版本语料下以 preset=effective-only 检索只回现行版本并显式带 validity_status=effective / caliber.validity 效力状态字段，include_historical=true 取回 2 个版本且历史版本标注生效区间 1999-10-01 至 2021-01-01；未标注效力状态的条目归一化为 unknown「效力未知」、is_current=false，不被仅现行有效检索混入）；不改故事正文与 draft 状态。
   - version: 16
     date: 2026-12-29
     note: >-

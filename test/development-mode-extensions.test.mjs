@@ -26,6 +26,7 @@ import { methodPromptLines } from "../lib/development-methods.js";
 import {
   readRegistry,
   resolveInstallPlan,
+  templateExists,
   satisfiesVersion,
   sha256Hex,
 } from "../lib/development-mode-market.js";
@@ -448,25 +449,125 @@ test("stage-override local API writes audit and is unavailable in hosted mode", 
     });
     try {
       const base = `http://127.0.0.1:${server.address().port}`;
+      const baseDoc = snapshot.documents.find((d) => d.stage === "discover");
       const res = await fetch(`${base}/api/tide/sprint/stage-override`, {
         method: "POST",
         headers: { "content-type": "application/json", origin: base },
-        body: JSON.stringify({ sprintId: "sprint-api-ov", packetId: "pkt-001", stage: "discover", method: "覆盖方法", practices: ["a", "b"], note: "api" }),
+        body: JSON.stringify({
+          sprintId: "sprint-api-ov", packetId: "pkt-001", stage: "discover", method: "覆盖方法", practices: ["a", "b"], note: "api",
+          addDocuments: [{ id: "api-extra", title: "API 覆盖文档", stage: "discover", scope: "packet", required: true, format: "object", path: "docs/tide/sprints/{sprintId}/{packetId}-api-extra", template: baseDoc.template }],
+        }),
       });
       const body = await res.json();
       assert.equal(res.status, 200, JSON.stringify(body));
       assert.equal(body.ok, true);
       assert.equal(body.override.by, "tester@example.com");
       assert.equal(body.stageProgress[0].method, "覆盖方法");
+      assert.deepEqual(body.effectiveDocuments.filter((d) => d.stage === "discover").map((d) => d.id), ["discovery-brief", "api-extra"]);
       const persisted = JSON.parse(fs.readFileSync(path.join(sprintDir, "sprint-api-ov.json"), "utf8"));
       assert.equal(persisted.packets[0].stageOverrides.discover.note, "api");
+      assert.equal(persisted.packets[0].stageOverrides.discover.addDocuments.length, 1);
       assert.equal(persisted.packets[0].stageOverrideLog.length, 1);
+      const res2 = await fetch(`${base}/api/tide/sprint/stage-override`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: base },
+        body: JSON.stringify({ sprintId: "sprint-api-ov", packetId: "pkt-001", stage: "discover", replaceDocuments: [], note: "api clear docs" }),
+      });
+      const body2 = await res2.json();
+      assert.equal(res2.status, 200, JSON.stringify(body2));
+      assert.equal(body2.effectiveDocuments.filter((d) => d.stage === "discover").length, 0);
+      const persisted2 = JSON.parse(fs.readFileSync(path.join(sprintDir, "sprint-api-ov.json"), "utf8"));
+      assert.deepEqual(persisted2.packets[0].stageOverrides.discover.replaceDocuments, []);
+      assert.equal(persisted2.packets[0].stageOverrideLog.length, 2);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
   } finally {
     if (prevDir === undefined) delete process.env.FACET_SPRINT_DIR;
     else process.env.FACET_SPRINT_DIR = prevDir;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("stage overrides add and replace stage document requirements with pin validation", async () => {
+  const tmp = tmpDir("facet-stage-ov-docs-");
+  try {
+    const dir = path.join(tmp, "sprints");
+    fs.mkdirSync(dir, { recursive: true });
+    const snapshot = loadDevModeSnapshot("hybrid", { repoRoot: REPO_ROOT });
+    const baseDoc = snapshot.documents.find((d) => d.stage === "discover");
+    assert.ok(baseDoc?.template?.digest);
+    const record = {
+      schema: "facet-sprint/1",
+      sprintId: "sprint-stage-ov-docs",
+      status: "running",
+      repoRoot: REPO_ROOT,
+      baseSha: "abcdef1234567890",
+      mode: "hybrid",
+      modeSnapshot: snapshot,
+      packets: [{ id: "pkt-001", title: "文档覆盖测试", status: "queued", stageIndex: 0, stageResults: [], documents: [], gateResults: [] }],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(path.join(dir, "sprint-stage-ov-docs.json"), JSON.stringify(record, null, 2));
+    const extra = {
+      id: "override-note",
+      title: "覆盖说明",
+      stage: "discover",
+      scope: "packet",
+      required: true,
+      format: "object",
+      path: "docs/tide/sprints/{sprintId}/{packetId}-override-note",
+      template: baseDoc.template,
+    };
+    const added = await callSprint([
+      "stage-override", "--id", "sprint-stage-ov-docs", "--packet", "pkt-001", "--stage", "discover",
+      "--add-documents", JSON.stringify([extra]), "--by", "tester", "--dir", dir,
+    ]);
+    assert.equal(added.code, 0, JSON.stringify(added));
+    const discoverAfterAdd = added.out[0].effectiveDocuments.filter((d) => d.stage === "discover");
+    assert.deepEqual(discoverAfterAdd.map((d) => d.id), ["discovery-brief", "override-note"]);
+    assert.equal(discoverAfterAdd[1].path, "docs/tide/sprints/sprint-stage-ov-docs/pkt-001-override-note");
+    assert.equal(discoverAfterAdd[1].overridden, true);
+    const persisted = JSON.parse(fs.readFileSync(path.join(dir, "sprint-stage-ov-docs.json"), "utf8"));
+    const prompt = buildPacketPrompt(persisted.packets[0], { sprint: persisted, modeSnapshot: snapshot });
+    assert.match(prompt, /覆盖说明/);
+    assert.match(prompt, /override-note/);
+
+    const replacement = { ...extra, id: "discover-alt", title: "替代探索文档" };
+    const replaced = await callSprint([
+      "stage-override", "--id", "sprint-stage-ov-docs", "--packet", "pkt-001", "--stage", "discover",
+      "--replace-documents", JSON.stringify([replacement]), "--by", "tester", "--dir", dir,
+    ]);
+    assert.equal(replaced.code, 0, JSON.stringify(replaced));
+    const discoverAfterReplace = replaced.out[0].effectiveDocuments.filter((d) => d.stage === "discover");
+    assert.deepEqual(discoverAfterReplace.map((d) => d.id), ["discover-alt"]);
+    assert.equal(replaced.out[0].effectiveDocuments.some((d) => d.id === "domain-model" && d.stage === "model"), true);
+
+    // Invalid template pin is rejected before saving.
+    const bad = { ...extra, id: "bad-doc", template: { ...baseDoc.template, digest: "sha256:" + "0".repeat(64) } };
+    const badRes = await callSprint([
+      "stage-override", "--id", "sprint-stage-ov-docs", "--packet", "pkt-001", "--stage", "discover",
+      "--add-documents", JSON.stringify([bad]), "--dir", dir,
+    ]);
+    assert.notEqual(badRes.code, 0);
+    assert.match(JSON.stringify(badRes.errs), /STAGE_OVERRIDE_INVALID/);
+
+    // Adding a document id that already exists is rejected.
+    const duplicateRes = await callSprint([
+      "stage-override", "--id", "sprint-stage-ov-docs", "--packet", "pkt-001", "--stage", "discover",
+      "--add-documents", JSON.stringify([{ ...extra, id: "discovery-brief" }]), "--dir", dir,
+    ]);
+    assert.notEqual(duplicateRes.code, 0);
+    assert.match(JSON.stringify(duplicateRes.errs), /duplicate document id/);
+
+    const cleared = await callSprint([
+      "stage-override", "--id", "sprint-stage-ov-docs", "--packet", "pkt-001", "--stage", "discover",
+      "--clear", "--by", "tester", "--dir", dir,
+    ]);
+    assert.equal(cleared.code, 0, JSON.stringify(cleared));
+    assert.deepEqual(cleared.out[0].effectiveDocuments.filter((d) => d.stage === "discover").map((d) => d.id), ["discovery-brief"]);
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
@@ -630,12 +731,38 @@ test("mode market publishes signed bundles, verifies integrity, resolves depende
     assert.notEqual(tampered.code, 0);
     assert.equal(tampered.errs[0].error.code, "MODE_BUNDLE_CHECKSUM_MISMATCH");
 
-    // Missing object template dependency is reported.
-    const noTemplateRepo = path.join(tmp, "repo-without-templates");
-    fs.mkdirSync(noTemplateRepo, { recursive: true });
+    // The published bundle carries referenced object templates, so installing
+    // into a repo without any templates one-click publishes them.
+    const freshRepo = path.join(tmp, "repo-without-templates");
+    fs.mkdirSync(freshRepo, { recursive: true });
+    const freshConsumer = path.join(tmp, "fresh-consumer-modes");
+    const installedFresh = await callMode([
+      "market", "install", "market-demo", "--registry", path.join(registryDir, "index.json"),
+      "--repo", freshRepo, "--dir", freshConsumer, "--public-key", pubFile, "--key-id", "test-key", "--require-signature",
+    ], { cwd: freshRepo });
+    assert.equal(installedFresh.code, 0, JSON.stringify(installedFresh));
+    const installedRecord = installedFresh.out[0].installed[0];
+    assert.ok(Array.isArray(installedRecord.templatesInstalled) && installedRecord.templatesInstalled.length > 0);
     const regInfo = await readRegistry(path.join(registryDir, "index.json"));
+    const demoEntry = regInfo.registry.modes.find((m) => m.id === "market-demo" && m.version === "1.1.0");
+    assert.ok(Array.isArray(demoEntry.bundledTemplates) && demoEntry.bundledTemplates.length > 0);
+    for (const dep of demoEntry.dependencies.templates) {
+      assert.equal(templateExists(freshRepo, dep.id, dep.version), true, `${dep.id}@${dep.version} should be installed from bundle`);
+    }
+    assert.ok(loadDevModeSnapshot("market-demo", { repoRoot: freshRepo, dir: freshConsumer }).id === "market-demo");
+
+    // Without bundled templates in the registry entry, missing object template
+    // dependency is still reported (preflight guard remains).
+    const noBundleRegistry = path.join(tmp, "registry-no-bundled");
+    fs.mkdirSync(noBundleRegistry, { recursive: true });
+    const stripped = JSON.parse(fs.readFileSync(path.join(registryDir, "index.json"), "utf8"));
+    for (const m of stripped.modes) delete m.bundledTemplates;
+    fs.writeFileSync(path.join(noBundleRegistry, "index.json"), JSON.stringify(stripped, null, 2) + "\n");
+    const strippedInfo = await readRegistry(path.join(noBundleRegistry, "index.json"));
+    const emptyRepo = path.join(tmp, "empty-repo");
+    fs.mkdirSync(emptyRepo, { recursive: true });
     assert.throws(
-      () => resolveInstallPlan({ registry: regInfo.registry, id: "market-demo", repoRoot: noTemplateRepo }),
+      () => resolveInstallPlan({ registry: strippedInfo.registry, id: "market-demo", repoRoot: emptyRepo }),
       (err) => err.code === "MODE_TEMPLATE_DEPENDENCY_MISSING",
     );
     assert.equal(satisfiesVersion("1.1.0", "^1.0.0"), true);

@@ -1,6 +1,6 @@
 # Tide 开发哲学与多模式选择手册（canonical）
 
-> 状态：v1.1（2026-12-29）。本文回答：经典开发方法在 AI 长期迭代中如何拆解为可插拔的**开发哲学（Mode）**、并行运行实例（Workstream）、通用执行体（Run/Packet）与阶段方法、门禁、角色、文档对象、能力装配；Sprint 只是部分 Mode（batch 策略）的可选批次形态，不再要求所有项目只遵循一种开发模式，也不要求同一时间只能有一个 mode。
+> 状态：v1.2（2026-12-29）。本文回答：经典开发方法在 AI 长期迭代中如何拆解为可插拔的**开发哲学（Mode）**、并行运行实例（Workstream）、通用执行体（Run/Packet）与阶段方法、门禁、角色、文档对象、能力装配；Sprint 只是部分 Mode（batch 策略）的可选批次形态，不再要求所有项目只遵循一种开发模式，也不要求同一时间只能有一个 mode。
 
 ## 一、核心判断：开发模式是“组合”，不是“唯一流派”
 
@@ -47,11 +47,11 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
    - 文档：`documents[]`（`format: object|file`、模板 pin `{id,version,digest}`、输出路径、`stage`、`when` 条件）；
    - 绑定：`bindings.memory`（fd-memory 域/键）、`bindings.a2a`（生命周期通知与角色/负责人路由）、`bindings.abilities`（Facet pack/skill 能力装配）；
    - 继承：`extends` + `facet mode init <id> --from <base>`，材料/文档/阶段/门禁/角色按 id 合并，绑定递归合并，快照记录 `lineage` 与 `digest`。
-2. **工作流（Workstream，`tide-workstream/1`，`<dispatch>/workstreams/<id>.json`）** ——某个 Mode 的运行实例，固定 `modeSnapshot`（含 orchestration）、仓库与作用域（`scope: {blueprint, domain, includeChanges}`）、并发上限 `maxSlots`；`per-item` 最多并行 `maxSlots` 个单项 Run，其余策略同时一个 Run。多个 Workstream 可并行运行、互不覆盖 mode，同仓库不同蓝图/领域可分别用不同 mode。摘要、CLI、API 与 `/sprint` 卡片同时暴露 `activeRuns` 和 `recentRuns` 的每包阶段进度/阻塞门禁、`activeRunCount/finishedRunCount/runStatusCounts`，既可看当前在做哪一阶段，也可回看最近结束 Run 的结果与阶段进度。
+2. **工作流（Workstream，`tide-workstream/1`，`<dispatch>/workstreams/<id>.json`）** ——某个 Mode 的运行实例，固定 `modeSnapshot`（含 orchestration）、仓库与作用域（`scope: {blueprint, domain, includeChanges}`）、并发上限 `maxSlots`，并可配置 `priority`（-100..100，调度公平）、`tags`（最多 8 个）、`recoveryPolicy`（自动恢复开关/次数/退避/熔断阈值）、`owner/team`（写操作归属保护；非 owner/同组/管理员拒绝，配额由 `FACET_WORKSTREAM_QUOTA`/`FACET_WORKSTREAM_USER_QUOTA` 控制）。`per-item` 最多并行 `maxSlots` 个单项 Run，其余策略同时一个 Run。多个 Workstream 可并行运行、互不覆盖 mode，同仓库不同蓝图/领域可分别用不同 mode；可变字段经 `edit` 审计修改，`mode/repo/strategy` 不可变（变更走 `clone`），支持 `archive`、带活跃 Run 保护的 `remove`、`cancel` 未落地 Run、`auto-recover`（连续失败达到阈值自动 pause 熔断）。摘要、CLI、API、Run 详情时间线与 `/sprint` 卡片同时暴露 `activeRuns`/`recentRuns` 的每包阶段进度/阻塞门禁、`activeRunCount/finishedRunCount/runStatusCounts`、`health`、`metrics`（成功率、恢复/取消计数、`blockedGates`、`usage` token/成本/回合/时长聚合），既可看当前在做哪一阶段，也可回看最近结束 Run 的结果与阶段进度；失败/受阻/待关注包可在看板或 `facet workstream recover|retry` 重新排队（保留阶段/文档/门禁证据、写恢复审计、运行中 fail-closed；集成失败对齐 runner 规则切 fresh `-rN` 分支、串行阶段未完成原地续跑），由 supervisor 自动续跑。
 3. **运行体（Run）与执行单元（Packet/Job）** ——Workstream 领取工作项后生成 Run（沿用 `facet-sprint/1` 存储，附 `workstreamId/runKind/modeLabel/orchestration/globalSlotPool`）；`runKind` 由策略映射：`batch→sprint`、`per-item→item`、`scope-stream→stream`、`exploration-round→round`。Run 内含 Packet（独立 worktree + ACP 会话 + 阶段/门禁/文档/证据），并行执行但共享全局 18 槽与仓库级 main 落地锁；工作项用 `<dispatch>/claims/<sha1(repo+candidateId)>.json` 原子领取，避免多个 Workstream 规划同一 story/change。
 4. **阶段方法（Stage Method）**：阶段可声明 `method`、`practices`、`role`、`exitCriteria`；同一模式可以在发现阶段用 Discovery、建模阶段用 DDD、规格阶段用 BDD、实现阶段用 TDD、交付阶段用 DevOps。`serial` 模式按阶段断点执行，每阶段独立提示词/提交/门禁并维护 `stageIndex` 与 `stageResults`；内置 `tdd`、`bdd`、`ddd`、`discovery`、`spec-driven`、`hybrid` 已启用 `stageExecution: "serial"`，TDD 的 `red→green→refactor→verify→land` 是真正串行循环而不是一次纵切。
 5. **门禁与审批（Gate）**：`auto`（`result-done`/`documents-required`/`documents-stage`/`verify-command`/`integration-verify`/shell `command`）、`manual`、`judge`（外部命令或本地 ACP harness，严格 JSON 裁决，fail-closed）；所有审批写入 `gateApprovals/gateApprovalLog/gateJudgeRuns`，已集成包冻结。
-6. **对象化文档与知识外挂（Object Template + Memory）**：文档是 `object-template` 管理的 Git 可版本化对象，模式固定模板版本与摘要，运行期初始 draft、完成时校验 pin/blocks/refs/review；长期记忆走 fd-memory，能力装配走 `bindings.abilities`，Agent 间通知走 A2A + outbox。AI 是概率生成器且上下文有限，所以用外部对象、模板、快照与门禁承载长期结构和可追溯证据，而不是依赖会话记忆。
+6. **对象化文档与知识外挂（Object Template + Memory）**：文档是 `object-template` 管理的 Git 可版本化对象，模式固定模板版本与摘要，运行期初始 draft、完成时校验 pin/blocks/refs/review；模板演进通过 `object-template upgrade/migrate`（schema diff、dry-run 计划、`--fill` 补全新必填字段、批量 `--write` 原地升级）迁移已有实例并保留历史，不手改模板 pin；长期记忆走 fd-memory，能力装配走 `bindings.abilities`，Agent 间通知走 A2A + outbox。AI 是概率生成器且上下文有限，所以用外部对象、模板、快照与门禁承载长期结构和可追溯证据，而不是依赖会话记忆。
 
 ## 四、内置八模式选择矩阵
 
@@ -67,7 +67,13 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 | `solution-design` | 领域能力方案评审、架构/能力蓝图迭代 | 方案分析 → 方案产出 → 评审 | `doc-capability-solution`（按领域输出对象实例） |
 
 
-> 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，Spec-Driven 在 specify/land 由 `spec-docs`/`delivery-docs` 卡规格与变更摘要，TDD 在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
+> 阶段文档门禁按阶段收口：BDD 在 specify 由 `specify-docs` 卡行为规格，DDD 在 model 由 `model-docs` 卡领域模型、在 land 由 `delivery-docs` 卡变更摘要，Discovery 在 synthesize/decide 由 `discovery-docs`/`decision-docs` 分别卡探索简报与决策摘要，Spec-Driven 在 specify/land 由 `spec-docs`/`delivery-docs` 卡规格与变更摘要，TDD 在 red 由 `red-docs` 卡必选测试计划、在 land 由 `delivery-docs` 卡变更摘要；被阻断的阶段保留 worktree/session 与阶段结果，审批/补齐后下一轮从断点继续，不需要重跑已完成阶段。
+>
+> 质量门禁：所有会改代码的内置模式（`fast-sprint`/`bdd`/`ddd`/`spec-driven`/`tdd`/`hybrid`/`solution-design`）都声明 `verify-command`（配置了验证命令必须通过，未配置时 skipped）；`bdd.scenario-review`、`ddd.domain-review`、`discovery.evidence-review`、`spec-driven.spec-review`、`solution-design.solution-review`、`hybrid.method-review` 均为 required judge 门禁，默认 `doubao` harness + `auto:true` 自动评审，评审结论写入 `gateJudgeRuns`；也可用 `facet sprint judge` 手动重评或看板/`sprint approve` 人工覆盖。
+>
+> 模式契约可检查：`facet mode explain <id> --strict` 把模式展开为逐阶段契约（阶段素材/文档/门禁/角色）并执行 readiness 检查（阶段素材覆盖、必选文档↔文档门禁、judge 配置与 auto、verify-command、模板 pin、能力装配），`facet mode compare --strict` 输出 8 模式对照矩阵（含 `stageDocuments`/`documentsByStage` 阶段文档矩阵）；`/api/tide/modes` 与 `/sprint` 模式卡片展示就绪徽标与阶段契约。`facet mode stats` 聚合自动评审 gateJudgeRuns 的通过/驳回/异常与高频驳回门禁，并进入推荐理由。
+>
+> 阶段级方法素材：8 个内置模式均自带辅助材料，其中 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven`/`hybrid`/`solution-design` 的手册按 `stages` 绑定到具体阶段（例如 TDD 红-绿-重构手册只在 red/green/refactor 注入、验证与交付手册只在 verify/land 注入；BDD 场景编写只在 specify 注入；DDD 建模只在 discover/model 注入；Discovery 决策手册只在 decide 注入；Hybrid 分前半段方法链与后半段 TDD 交付注入）；构建 prompt 时只拼接当前阶段匹配的素材，且素材快照计入模式 digest 并展示在看板/API。
 
 ## 五、选择决策树（给 AI 与客户）
 
@@ -86,16 +92,17 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - `facet mode use <id|auto>`：`auto` 让泵在实验或推荐结果中选择；
 - `facet sprint plan --mode auto|recommend --goal "..."`；
 - `facet mode validate [--strict-abilities]` 检查 manifest、模板 pin、能力缺失；
-- `facet workstream create --id <id> --mode <mode> --repo <dir> [--blueprint <id>|--domain <name>] [--max-items N] [--max-slots N]`：创建并行工作流；`facet workstream list|show|tick|pause|resume|remove` 管理运行；`/sprint` 看板提供 Workstream 面板与全局槽位状态。
+- `facet workstream create --id <id> --mode <mode> --repo <dir> [--blueprint <id>|--domain <name>] [--max-items N] [--max-slots N] [--priority N] [--tags a,b] [--owner <id>] [--team <team>]`：创建并行工作流；`facet workstream list|show|edit|clone|archive|tick|pause|resume|remove|recover|retry|cancel|auto-recover|run` 管理生命周期、取消与 Run 详情（`recover|retry` 支持 `--run`/`--packets`/`--note`/`--dry-run`，`remove` 活跃 Run 需 `--force`）；`/sprint` 看板提供 Workstream 面板、编辑/克隆/归档/自动恢复/取消与时间线详情。
 
 ## 六、模式实验、覆盖与治理闭环
 
 - **跨 Sprint 对照实验**：`facet mode experiment start <id> --modes bdd:1,tdd:1 --min-samples 3 --fallback-mode fast-sprint [--activate]`；按 sprintId 确定性分流，统计按实验隔离；达到样本后输出 `verdict`（`collecting` / `prefer` / `inconclusive` / `guardrail_breached` / `fallback`）。
 - **结果化与报告**：`experiment stop [<id>]` 保存 `result`；`experiment status` 透出 `verdict/result/recentAssignments`；`experiment report [<id>] [--out file]` 输出 `tide-mode-experiment-report/1`（变体指标、样本、scopedSprints、分配记录）。`/sprint` 看板展示当前/最近实验、样本进度、护栏与回退原因。
 - **显式应用**：只有 `experiment stop --auto-apply` 或 `experiment apply [<id>]` 才会把裁决写回 active `dev-mode`；无裁决 fail-closed（`MODE_EXPERIMENT_NO_DECISION`），不会静默切模式。
-- **阶段级覆盖**：`facet sprint stage-override` 或看板表单可对未集成包覆盖单阶段 method/role/practices/exitCriteria，写 `stageOverrides/stageOverrideLog`；不修改模式快照、不绕过门禁，已集成/落地冻结。
+- **阶段级覆盖**：`facet sprint stage-override` 或看板表单可对未集成包覆盖单阶段 method/role/practices/exitCriteria 及 `addDocuments`/`replaceDocuments`（固定 template pin，生效文档驱动提示词与门禁），写 `stageOverrides/stageOverrideLog`；不修改模式快照、不绕过门禁，已集成/落地冻结。运行态产出台账见 `/sprint`、`#/objects` 与 `GET /api/tide/document-ledger`（按 mode/Workstream/Run/template 聚合 pin、自动起草、verify 回执、模板漂移与字段级 `object.issues`/`remediation.fields` 诊断；对象库 API `runtimeDocuments`（含 `byWorkstream`）与模式 `runtime` 同源，`#/objects` 可按模式/模板/待处理文档下钻到 `/sprint` 已过滤台账）。
 - **能力装配校验**：内置模式均声明 `method.bindings.abilities`；`facet mode validate` 返回解析后的可用/缺失能力与 `abilityWarnings`，`--strict-abilities` 将缺失升级为校验失败，避免模式引用不存在的 pack/skill。
-- **市场分发**：`facet mode market publish/list/install/check/update` 支持 sha256、Ed25519 签名、semver、模式继承与对象模板依赖解析，失败回滚；内部模式与客户自定义模式走同一插件契约。
+- **市场分发**：`facet mode market publish/list/install/check/update` 支持 sha256、Ed25519 签名、semver、模式继承与对象模板依赖解析；bundle 内嵌引用对象模板并在 install/update 一键发布/校验，失败回滚；内部模式与客户自定义模式走同一插件契约。
+- **模板升级与文档迁移**：`facet mode upgrade-documents` 按 registry `replacedBy`（或 `--to`）升级模式文档 pin（默认 dry-run，`--write` 校验后落盘）；`facet sprint document-migrate`（或 `POST /api/tide/sprint/document-migrate`）在未结束包内升级对象实例、重固定 `packet.documents`/`stageOverrides` pin、刷新 `documentResults` 并写 `packet.documentMigrations` 审计；不改 `modeSnapshot` 与已落地记录，失败不产生部分写入。
 
 ## 七、AI 长期协作的组织原则
 
@@ -111,5 +118,5 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - 三车道与流程模板：`docs/development-lanes.md` §十一、`docs/development-flows.md`
 - 对象模板作者面：`facet object-template --help`、`docs/domain-solution-iteration.md`
 - 看板与只读 API：`/sprint`、`GET /api/tide/sprint`（含 `modeExperiments`、`modeStats`、`stageOverrides`、`abilityBinding`、`workstreams`、`globalSlots`）
-- 并行工作流 API：`GET /api/tide/workstreams`（本地同源可写），`POST /api/tide/workstreams/create`、`POST /api/tide/workstreams/action`（`pause|resume|remove`）；存储 `<dispatch>/workstreams/*.json`、claims `<dispatch>/claims/*.json`、槽位 `<dispatch>/slots/*.lease`、落地锁 `<dispatch>/locks/*.lock`
+- 并行工作流 API：`GET /api/tide/workstreams`、`GET /api/tide/workstreams/run?id=&workstream=`（本地同源可写），`POST /api/tide/workstreams/create`、`POST /api/tide/workstreams/action`（`pause|resume|remove|recover|archive|cancel|auto-recover|edit|update|clone`）；存储 `<dispatch>/workstreams/*.json`、claims `<dispatch>/claims/*.json`、槽位 `<dispatch>/slots/*.lease`、落地锁 `<dispatch>/locks/*.lock`
 - Mode 编排策略：`orchestration.strategy=batch|per-item|scope-stream|exploration-round`，`timebox=sprint|none`；`fast-sprint` 的 batch Run 才叫 Sprint；TDD/BDD/DDD/Discovery 不要求 Sprint。

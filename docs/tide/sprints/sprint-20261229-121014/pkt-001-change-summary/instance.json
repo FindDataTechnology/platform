@@ -1,0 +1,163 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change ops-alert-reaches-human-evidence（ops 蓝图 us-alert-reaches-human 的故事证据载体）：9/10 任务此前已勾，本包补 `## Purpose` 并勾选 4.1 后执行 `openspec archive ops-alert-reaches-human-evidence --yes`，将 change 移入 openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/ 并把 delta spec 合并为主规格 openspec/specs/ops-alert-reaches-human-evidence/spec.md（+3 Requirement / 3 Scenario）；归档前后 A1/A2 场景探针均 pass，相关单测 33/33、蓝图 strict（14 stories, version 19）与主规格 strict 均通过，未改实现代码与蓝图故事状态（保持 ready），本摘要对象实例按 doc-change-summary@1.0.0 补全为 review。",
+    "changes": [
+      {
+        "area": "openspec/changes/ops-alert-reaches-human-evidence/ → openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/",
+        "description": "归档收尾：先运行 `node scripts/openspec-ensure-purpose.mjs --root . --change ops-alert-reaches-human-evidence` 为 delta spec 补 `## Purpose`（裁剪文本原为半句，手工改写为完整 Purpose 句），把 tasks.md 4.1 勾为 `[x]`，再执行 `openspec archive ops-alert-reaches-human-evidence --yes --json`：archivedAs=2026-12-29-ops-alert-reaches-human-evidence、specsUpdated=true、added=3/modified=0/removed=0/renamed=0；.openspec.yaml / acceptance.yaml / proposal.md / tasks.md / specs/ops-alert-reaches-human-evidence/spec.md 整体移入归档目录，`openspec list` 活跃清单不再含本 change。"
+      },
+      {
+        "area": "openspec/specs/ops-alert-reaches-human-evidence/spec.md",
+        "description": "openspec archive 合并生成主规格（+3 Requirement / 3 Scenario）：锁定 A1（四条平台告警规则注入 → 账本先落 alert → /comm 可读 → 仅 inbox/email/webhook 投递且无 mattermost）、A2（内置通道仅 5 个通用/原生通道、mattermost 退役）、以及蓝图双侧登记判据（links.changes / stories frontmatter / acceptance.yaml 声明 / version 19 且故事 status 保持 ready）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-121014/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary / changes / verification / risks / followUps，refs 指向归档 change 文件、合并后的主规格、product-blueprints/ops.yaml 与探针/测试脚本；version 0.1.0 → 1.0.0、status draft → review，changelog 追加本次记录，保留 id/title/owner/objectType/kind/template 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ops-alert-reaches-human-evidence --strict（归档前）",
+        "result": "exit 0：Change 'ops-alert-reaches-human-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change ops-alert-reaches-human-evidence",
+        "result": "exit 0：ensure-purpose: + openspec/changes/ops-alert-reaches-human-evidence/specs/ops-alert-reaches-human-evidence/spec.md（原状态 missing）；随后手工把裁剪半句改写为完整 Purpose 句",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A1（归档前、归档后各复跑一次）",
+        "result": "exit 0：pass us-alert-reaches-human.A1: 告警先写交流账本（topic:ops.alerts），随后 fanout 到 inbox/email/webhook，交流中心 /comm 可读且无 mattermost",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ops-stories.mjs --story us-alert-reaches-human --scenario A2（归档前、归档后各复跑一次）",
+        "result": "exit 0：pass us-alert-reaches-human.A2: 5 个内置通道（websocket/sse/inbox/email/webhook），无 mattermost 专用路径",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/alert-reaches-human.test.mjs lib/native-delivery-retirement.test.js lib/notify-ledger-bridge.test.mjs lib/monitoring-adapter.test.js lib/notification-router.test.js lib/notification-channels/index.test.js",
+        "result": "exit 0：tests 33 / pass 33 / fail 0 / cancelled 0 / skipped 0（工作树先软链 gitignored 的 node_modules → /Users/chengsishi/finddata/paas/node_modules 以解析 express 等依赖）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ops-alert-reaches-human-evidence（归档前）",
+        "result": "exit 0：ops-alert-reaches-human-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ops.yaml（归档前、归档后均执行）",
+        "result": "exit 0：product-blueprints/ops.yaml: OK — 14 story(ies), version 19；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ops-alert-reaches-human-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-ops-alert-reaches-human-evidence，specsUpdated=true，totals added=3 modified=0 removed=0 renamed=0；文件整体移入 openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ops-alert-reaches-human-evidence --strict（归档后主规格）",
+        "result": "exit 0：Specification 'ops-alert-reaches-human-evidence' is valid；openspec validate --specs --strict 输出中命中 `✓ spec/ops-alert-reaches-human-evidence`",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list | grep -i ops-alert（归档后）",
+        "result": "无输出（grep exit 1）：ops-alert-reaches-human-evidence 已不在活跃 change 清单",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ops-alert-reaches-human-evidence（归档后）",
+        "result": "exit 0：ops-alert-reaches-human-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫描活跃 change 目录；归档目录的 acceptance.yaml 由 loadChanges / 蓝图 strict 读取，已通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：全仓仍因其他 11 个并行 complete-but-open change（agent-rbac-erp-verticals-enforce-evidence 等）报红；actual offender 列表不含 ops-alert-reaches-human-evidence",
+        "status": "failed"
+      },
+      {
+        "command": "openspec validate --specs --strict（全仓）",
+        "result": "exit 1：Totals: 515 passed, 338 failed (853 items) 为基线存量；逐条过滤 ops-alert 命中 `✓ spec/ops-alert-reaches-human-evidence`，本包未引入新失败",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-121014/pkt-001-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "全仓级门禁仍有基线存量红：`openspec validate --specs --strict` 338/853 失败与 `scripts/test-openspec-archive-hygiene.mjs` 11 个其他并行 complete-but-open change 均不涉及本 change（ops-alert-reaches-human-evidence 不在 offender/失败清单中），未在本包范围内处理。",
+      "工作树不含 node_modules，验证前以 gitignored 软链指向 /Users/chengsishi/finddata/paas/node_modules（与同仓既有工作树约定一致），该软链不入库、不影响集成 diff。",
+      "us-alert-reaches-human 的蓝图 status 仍为 ready，是否升为 verified 留给 Tide 集成门禁按本 change 的 A1/A2 场景探针结果结算。"
+    ],
+    "followUps": [
+      "Tide 集成门禁在合并本包后按 A1/A2 场景探针结果结算 us-alert-reaches-human 的故事状态（本包不手改蓝图 status）。",
+      "其他 11 个已 complete 但未归档的并行 change 由各自工作包继续收口，降低 archive-hygiene 全仓红。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/specs/ops-alert-reaches-human-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/ops-alert-reaches-human-evidence/spec.md"
+    },
+    {
+      "id": "ops-blueprint",
+      "path": "../../../../../product-blueprints/ops.yaml"
+    },
+    {
+      "id": "ops-stories-runner",
+      "path": "../../../../../scripts/test-ops-stories.mjs"
+    },
+    {
+      "id": "alert-reaches-human-test",
+      "path": "../../../../../lib/alert-reaches-human.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 收尾归档 change ops-alert-reaches-human-evidence：补 delta spec Purpose 并勾选 tasks.md 4.1，openspec archive --yes 将 change 移入 openspec/changes/archive/2026-12-29-ops-alert-reaches-human-evidence/ 并合并主规格 openspec/specs/ops-alert-reaches-human-evidence/spec.md（+3 Requirement / 3 Scenario）；归档前后 A1/A2 探针 pass、单测 33/33、蓝图 strict（14 stories, version 19）、主规格 strict 与 git diff --check 通过；补全本变更摘要对象实例（status=review, version=1.0.0）并如实记录验证输出与遗留风险"
+    }
+  ]
+}

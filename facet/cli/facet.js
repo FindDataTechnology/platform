@@ -1270,7 +1270,7 @@ export const COMMANDS = [
       { flag: "--branch <name>", desc: "apply 的分支（默认当前分支）" },
       { flag: "--wave <id>", desc: "apply 指定 wave id" },
       { flag: "--fleet <id>", desc: "apply 的 fleet 归属（默认 plan-<planId>）" },
-      { flag: "--capacity <n>", desc: "apply 的 wave 并发（1..18）" },
+      { flag: "--capacity <n>", desc: "apply 的 wave 并发（1..TIDE_SLOT_TARGET）" },
       { flag: "--db <path>", desc: "apply/status 的 sqlite 台账路径（缺省按 Tide PG 环境或 ~/.facet/tide.db）" },
       { flag: "--force", desc: "apply 允许对已物化计划再次物化" },
       { flag: "--json", desc: "结构化输出（默认也为单行 JSON）" },
@@ -1435,7 +1435,7 @@ export const COMMANDS = [
   },
   {
     name: "workstream",
-    summary: "并行开发工作流（tide-workstream/1）：每个 Workstream 固定一个 mode 快照与仓库范围，按 mode 的编排策略（batch/per-item/scope-stream/exploration-round）持续领取工作项；多个 Workstream 并行共享全局 18 槽与串行落地锁",
+    summary: "并行开发工作流（tide-workstream/1）：每个 Workstream 固定一个 mode 快照与仓库范围，按 mode 的编排策略（batch/per-item/scope-stream/exploration-round）持续领取工作项；多个 Workstream 并行共享全局槽位（TIDE_SLOT_TARGET）与串行落地锁",
     usage: "  facet workstream <create|list|show|status|pause|resume|remove|tick> [options]",
     usageLines: [
       "  facet workstream <create|list|show|status|pause|resume|remove|tick> [options]",
@@ -1455,7 +1455,7 @@ export const COMMANDS = [
     ],
     subcommands: [
       { name: "create", summary: "创建 Workstream：固定 modeSnapshot 到仓库范围（mode 的 orchestration 决定策略与标签）" },
-      { name: "list", summary: "列出 Workstream 及活跃 Run、全局 18 槽占用" },
+      { name: "list", summary: "列出 Workstream 及活跃 Run、全局槽位占用" },
       { name: "show", summary: "查看单个 Workstream、快照与历史/活跃 Run" },
       { name: "status", summary: "汇总工作流、workstream Run 与全局槽位状态" },
       { name: "pause", summary: "暂停 Workstream，不再规划新 Run" },
@@ -1471,7 +1471,7 @@ export const COMMANDS = [
       "facet workstream tick --id tdd-loop",
     ],
     details: [
-      "Workstream 是 mode 的运行主体，不是 Sprint：mode 的 orchestration 声明策略；batch 的 Run 对 fast-sprint 才叫 Sprint，per-item 的 Run 是单个工作项（如 TDD 循环/BDD 切片），scope-stream 是领域连续流，exploration-round 是探索轮。工作项通过 <dispatch>/claims 原子占用，防止多个工作流重复领取同一蓝图故事/change；workstream Run 在共享 <dispatch>/slots 租约池中占用全局 18 槽（TIDE_SLOT_TARGET），落地走 <dispatch>/locks 全局串行锁避免并行合并冲突。旧 `facet sprint` 与 facet-sprint/1 记录保持兼容。",
+      "Workstream 是 mode 的运行主体，不是 Sprint：mode 的 orchestration 声明策略；batch 的 Run 对 fast-sprint 才叫 Sprint，per-item 的 Run 是单个工作项（如 TDD 循环/BDD 切片），scope-stream 是领域连续流，exploration-round 是探索轮。工作项通过 <dispatch>/claims 原子占用，防止多个工作流重复领取同一蓝图故事/change；workstream Run 在共享 <dispatch>/slots 租约池中占用全局槽位（TIDE_SLOT_TARGET，默认 18，可配置），落地走 <dispatch>/locks 全局串行锁避免并行合并冲突。旧 `facet sprint` 与 facet-sprint/1 记录保持兼容。",
     ],
   },
   {
@@ -1487,7 +1487,7 @@ export const COMMANDS = [
       { flag: "--mode <id|recommend|auto|none>", desc: "开发模式插件 id（仓库有 modes/fast-sprint 时默认 fast-sprint；recommend/auto 按 --goal 推荐；none 关闭模式注入回退旧行为）" },
       { flag: "--goal <text>", desc: "配合 --mode recommend|auto：描述目标，用于推荐最匹配的开发模式" },
       { flag: "--limit <n>", desc: "plan 生成的工作包数量（1..200，默认按模式或 capacity）" },
-      { flag: "--capacity <n>", desc: "run 并发会话数（1..18，默认 18）" },
+      { flag: "--capacity <n>", desc: "run 并发会话数（1..TIDE_SLOT_TARGET，默认取 TIDE_SPRINT_CAPACITY/TIDE_SLOT_TARGET）" },
       { flag: "--blueprint <name>", desc: "plan 只扫描指定蓝图" },
       { flag: "--domain <name>", desc: "plan 只扫描指定领域" },
       { flag: "--include-changes", desc: "plan 同时纳入活跃 openspec 目录缺口（fast-sprint 模式已默认包含）" },
@@ -1511,7 +1511,7 @@ export const COMMANDS = [
       { name: "list", summary: "列出本地 sprint 记录" },
       { name: "show", summary: "查看 sprint 全部工作包、模式快照与 story 分组" },
       { name: "run", summary: "为工作包创建独立 worktree，并发启动持久 ACP 会话（额度提示自动同会话续跑），继承模式执行默认值" },
-      { name: "loop", summary: "全速模式：按模式排缺口包，18 槽持续补位，自动串行集成并落 main，低磁盘/系统级故障自动暂停与恢复" },
+      { name: "loop", summary: "全速模式：按模式排缺口包，按配置槽位持续补位，自动串行集成并落 main，低磁盘/系统级故障自动暂停与恢复" },
       { name: "status", summary: "查看工作包状态、会话、分支、提交、阻塞与运行态" },
       { name: "recover", summary: "把已跑完但结算失败的 worktree 改动补提交为待集成分支（不重开会话）" },
       { name: "cleanup", summary: "回收已集成/blocked/no_changes 等终态包 worktree（保留分支与提交）" },

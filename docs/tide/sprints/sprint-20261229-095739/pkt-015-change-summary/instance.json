@@ -1,0 +1,186 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change team-builder-rbac-by-preference-evidence（12/12 任务已勾）收尾归档：执行 openspec archive 将 openspec/changes/team-builder-rbac-by-preference-evidence/ 5 个文件原样迁入 openspec/changes/archive/2026-12-29-team-builder-rbac-by-preference-evidence/，并把 delta spec 合并为正式规格 openspec/specs/team-builder-rbac-by-preference-evidence/spec.md（Purpose + 4 条 Requirement）；归档前后复跑 A1/A2/A3 探针全 pass、既有 team-rbac 单测 4/4、蓝图 strict 与归档条目校验全通过，未改运行时代码与蓝图故事 status（保持 ready）。",
+    "changes": [
+      {
+        "area": "openspec/changes/team-builder-rbac-by-preference-evidence/ → openspec/changes/archive/2026-12-29-team-builder-rbac-by-preference-evidence/",
+        "description": "执行 openspec archive team-builder-rbac-by-preference-evidence --yes：Task status ✓ Complete；change 目录 5 个文件（.openspec.yaml、acceptance.yaml、proposal.md、specs/team-builder-rbac-by-preference-evidence/spec.md、tasks.md，12/12 任务已勾）原样迁入归档目录（逐文件 sha256 与 HEAD 完全一致），活跃区不再残留该 change；归档 acceptance.yaml 保留供蓝图统计 scenarioCoverage。CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写原文件。"
+      },
+      {
+        "area": "openspec/specs/team-builder-rbac-by-preference-evidence/spec.md（新增）",
+        "description": "openspec archive 按 delta 合并生成正式规格：delta 的 `## ADDED Requirements` 转为 `## Requirements`，落入 Purpose + 4 条 Requirement（A1 四层交集只收窄不放宽并落决策记录；A2 撤销即时生效且决策记录含 allow→default-deny；A3 未知权限项 fail-closed 且指明「待 agent-rbac 裁决」；可复跑探针与 acceptance/蓝图双侧登记）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-015-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（指向归档目录文件、合并后的主规格、探针、蓝图与既有实现/测试），version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate team-builder-rbac-by-preference-evidence --strict（归档前）",
+        "result": "exit 0：Change 'team-builder-rbac-by-preference-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A1",
+        "result": "exit 0：pass us-tb-rbac-by-preference.A1: 四层交集=call tool:memory_query / update api:packs/publish；越界 delete 被 403 拒并落 default-deny 决策记录（principal/action/resource/verdict/reason 齐全；与 evaluateTeamMemberCall 同判定）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A2",
+        "result": "exit 0：pass us-tb-rbac-by-preference.A2: 撤销 update api:packs/publish（member 不变、不重新登录）→ 下一调用 403 default-deny，未撤销权限仍 allow；决策记录含 allow→default-deny 两条相反判定",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A3",
+        "result": "exit 0：pass us-tb-rbac-by-preference.A3: 7 类未知权限项经 parseFleetTemplate / compileTeamRbac / validateBlueprint / provision / HTTP from-template 均 fail-closed（code=team_rbac_unknown_permission，含「待 agent-rbac 裁决」），零建队残留；合法声明正例通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs",
+        "result": "exit 0：tests 4 / suites 0 / pass 4 / fail 0 / cancelled 0 / skipped 0（既有构建/路由测试全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-builder-rbac-by-preference-evidence（归档前 / 归档后）",
+        "result": "归档前 exit 0：team-builder-rbac-by-preference-evidence: 3 scenario declaration(s) valid；归档后 exit 0：team-builder-rbac-by-preference-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区，acceptance.yaml 随归档目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml（归档前 / 归档后）",
+        "result": "exit 0：product-blueprints/team-builder.yaml: OK — 9 story(ies), version 10；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive team-builder-rbac-by-preference-evidence --yes",
+        "result": "exit 0：Proposal warnings 非阻断「Why section should not exceed 1000 characters」；Task status: ✓ Complete；Specs to update: team-builder-rbac-by-preference-evidence: create；Applying changes to openspec/specs/team-builder-rbac-by-preference-evidence/spec.md: + 4 added；Totals: + 4, ~ 0, - 0, → 0；Specs updated successfully.；Change 'team-builder-rbac-by-preference-evidence' archived as '2026-12-29-team-builder-rbac-by-preference-evidence'.；归档目录 5 文件与 HEAD 逐文件 sha256 全部 IDENTICAL",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-builder-rbac-by-preference-evidence --strict（归档后主规格）",
+        "result": "exit 0：Specification 'team-builder-rbac-by-preference-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-team-builder-rbac-by-preference-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-team-builder-rbac-by-preference-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":12}（全量 1772 条中仅筛选本条目，历史欠账不计入本包判据）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list（归档后活跃 change 列表）",
+        "result": "exit 0：team-builder-rbac-by-preference-evidence 已不在活跃 change 列表（仅保留归档目录与主规格）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product team-builder（核对 us-tb-rbac-by-preference，归档后）",
+        "result": "exit 0：story changes[0].changeId=team-builder-rbac-by-preference-evidence、scenarioCoverage {total:3, declared:3, missing:[]}、missingEvidence=[A1,A2,A3]、reasons=[evidence_missing]、declaredStatus=ready、verdict=ready（证据由 Tide gate/verdict 按 acceptance.yaml 结算，属正常流程）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'scanRepoGaps({ repoRoot: cwd, blueprint: \"team-builder\", ref: \"HEAD\", limit: 0 })'（归档后）",
+        "result": "exit 0：stats {blueprintsScanned:1, activeChangesScanned:20, changeGaps:20, storyGaps:1, total:21}；JSON.stringify 结果 0 次提及 team-builder-rbac-by-preference-evidence，候选列表 0 条含 us-tb-rbac-by-preference（本 change 归档缺口消除）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs（归档前 / 归档后）",
+        "result": "exit 1：归档前 offender 共 19 个（含 team-builder-rbac-by-preference-evidence (12/12)）；归档后 actual 列表 18 个、不再包含本 change（grep 0 次），其余为并行包/既有全勾未归档 change，超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：12 处基线既有违反（跨仓 RELATION_CHANGE_UNKNOWN / 单侧登记 RELATION_ONE_SIDED 等），输出中 0 处涉及 team-builder-rbac-by-preference-evidence，未在本包范围修改",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-015-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present（对象实例有效，doc-change-summary@1.0.0 · review），errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包仅做收尾归档（迁移 change 目录、合并 delta spec 到主规格、补全 change-summary）；未改任何运行时代码（scripts/test-team-builder-stories.mjs、lib/team-rbac.js、server/fleet-template.js、server/fleet-provisioner.js、server/routes/fleets*.js 零改动），A1/A2/A3 行为由归档前复跑探针与既有 4 条单测佐证。",
+      "故事 us-tb-rbac-by-preference 的 status 仍为 ready（未手改 verified）；tide-blueprint 显示 missingEvidence=[A1,A2,A3]、reasons=[evidence_missing]、verdict=ready，是否晋级由 Tide gate/verdict 按 acceptance.yaml 与实测证据结算，属正常流程。",
+      "归档后 `node scripts/check-story-acceptance-decl.mjs team-builder-rbac-by-preference-evidence` 只扫活跃区，输出 no acceptance.yaml scenarios (ok)；声明本身随归档目录原样保留（归档前该命令输出 3 scenario declaration(s) valid）。",
+      "全仓 `node --test scripts/test-openspec-archive-hygiene.mjs` 仍因 18 个并行/既有未归档 change 失败（本 change 已不在 offender 列表，grep 0 次）；`node scripts/check-product-blueprint.mjs changes --strict` 仍有 12 处基线既有违反（0 处涉及本 change）；均超出本包 scope。",
+      "本工作树基线无 node_modules，按同批工作树惯例建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 以执行探针与校验（不入库、不进入 diff）。",
+      "归档 CLI 对 proposal.md Why 段超过 1000 字符给出非阻断 warning，未改写归档文件；归档目录 5 个文件与 HEAD 逐文件 sha256 完全一致，历史文本按原样保留。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，本包未触碰；fd-memory 以 change=team-builder-rbac-by-preference-evidence 检索无既有结论（results=[]），本次已写回收尾记忆页。"
+    ],
+    "followUps": [
+      "归档后由 Tide gate/verdict 对 team-builder-rbac-by-preference-evidence 结算证据 verdict；us-tb-rbac-by-preference 是否升 verified 由证据链判定（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零。",
+      "若后续改动 scripts/test-team-builder-stories.mjs 或 team-rbac 运行时代码（lib/team-rbac.js / server/fleet-template.js / server/fleet-provisioner.js / server/routes/fleets*.js），需重跑 A1/A2/A3 探针与 node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-builder-rbac-by-preference-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-builder-rbac-by-preference-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-builder-rbac-by-preference-evidence/tasks.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-team-builder-rbac-by-preference-evidence/specs/team-builder-rbac-by-preference-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/team-builder-rbac-by-preference-evidence/spec.md"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-team-builder-stories.mjs"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "team-rbac",
+      "path": "../../../../../lib/team-rbac.js"
+    },
+    {
+      "id": "team-rbac-build-test",
+      "path": "../../../../../test/team-rbac-build.test.mjs"
+    },
+    {
+      "id": "team-rbac-routes-test",
+      "path": "../../../../../test/team-rbac-routes.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-015 收尾归档 change team-builder-rbac-by-preference-evidence：openspec archive 迁入 archive/2026-12-29-* 并把 delta spec 合并为主规格，归档前后 A1/A2/A3 探针与 team-rbac 单测 4/4 复跑全绿"
+    }
+  ]
+}

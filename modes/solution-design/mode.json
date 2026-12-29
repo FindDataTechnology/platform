@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "solution-design",
   "name": "领域方案设计模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。",
   "method": {
     "id": "solution-design",
@@ -35,6 +35,29 @@
         "required": true,
         "check": "documents-required",
         "description": "canonical capability-solution 对象实例补全并通过模板 pin/blocks schema/占位符/refs/skills 校验，状态达到 review/approved。"
+      },
+      {
+        "id": "solution-review",
+        "stage": "review",
+        "title": "能力解决方案评审",
+        "type": "judge",
+        "required": true,
+        "description": "评审领域能力解决方案是否覆盖目标能力、蓝图映射、能力与依赖边界和验收路径。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 capability-solution 对象：目标能力与用户故事是否映射到蓝图；能力拆分、依赖和复用边界是否清楚；验收标准是否可执行；风险/反目标与演进路线是否完整；与现有 FACET/ Tide ability 是否存在明确装配关系。缺蓝图依据、能力边界不清或验收不可执行时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "review",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
       },
       {
         "id": "integration",
@@ -128,7 +151,18 @@
         "version": "1.1.0",
         "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "domain"
+    }
+  ],
+  "materials": [
+    {
+      "id": "solution-design-guide",
+      "title": "领域能力解决方案设计手册",
+      "file": "materials/solution-design-guide.md",
+      "stages": [
+        "review"
+      ]
     }
   ]
 }

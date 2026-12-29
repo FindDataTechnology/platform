@@ -68,7 +68,8 @@
         "server/fd_zhengxin_api/main.py",
         "server/fd_zhengxin_api/perspectives.py",
         "server/fd_zhengxin_api/pulse.py",
-        "server/fd_zhengxin_api/situation_api.py"
+        "server/fd_zhengxin_api/situation_api.py",
+        "server/fd_zhengxin_api/solution_ops.py"
       ],
       "exclude": ["/health", "/healthz", "/api/version", "/.well-known/*", "/metrics", "/openapi.json", "/docs", "/redoc"]
     },

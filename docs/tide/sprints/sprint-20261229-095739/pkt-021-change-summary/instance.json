@@ -1,0 +1,97 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-021-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为蓝图故事 us-capset-resolve 补齐 4 条可复跑验收场景探针与 story-evidence change，并登记到故事 links.changes；不重复改装配实现、不手改故事 ready 状态，同时如实对账仓库演进后的装配数字（v0 基线 4b0da68060 锁定故事原文 1926/1588/3611、usedTokens=7125、deferred=31；当前检出 a20f6dae2d 为 1926/1732/4157、usedTokens=7815、deferred=56）。",
+    "changes": [
+      {
+        "area": "scripts/test-facet-capset-resolve.mjs",
+        "description": "新增参数化场景探针（--story us-capset-resolve --scenario <id> / --all）：全部走真实 facet capability resolve --json CLI 子进程（隔离 FACET_* 环境并指向不存在的 FACET_CORE_ENV_FILE，默认读检出 packs/）。ac-capset-resolve-mixed 校验 selected 三项及 SKILL.md 成本重算、budget 不等式与 remainingTokens、deferred 全 no_match、excluded 含 rbac-onboarding(permission)、三桶恰分目录原子与 registry.atomCount，并从 v0 基线 4b0da68060 快照锁定故事原文数字；ac-capset-resolve-digest 校验重复 resolve 逐字节一致与 sha256 digest、9 种 selected 篡改均被 verifyCapabilitySetSnapshot 报 digest mismatch；ac-capset-resolve-permission 校验未授权 excluded→--allow-permission 后 selected(why=match)；ac-capset-resolve-budget 校验 --require 超预算退出码 1、stdout 无截断快照、stderr 返回 CAPABILITY_BUDGET_EXCEEDED(usedTokens/maxTokens/required)。"
+      },
+      {
+        "area": "openspec/changes/facet-capset-resolve-evidence/",
+        "description": "新增 story-evidence change：proposal.md（含 stories 登记与仓库演进数字对账口径）、tasks.md、acceptance.yaml（4 条 command-succeeds 场景命令）、specs/capability-assembly/spec.md（4 条 ADDED Requirements）与 .openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/facet-capability-assembly.yaml",
+        "description": "为 us-capset-resolve 增加 links.changes: [facet-capset-resolve-evidence]；version 11→12、updated 2026-12-29，追加 history v12 记录 4 条场景证据；不改故事正文与 status=ready。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-021-change-summary/instance.json",
+        "description": "补全必选对象文档 change-summary（status=review）并写入真实验证记录、数字漂移对账与遗留风险。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-facet-capset-resolve.mjs --all",
+        "result": "pass us-capset-resolve.ac-capset-resolve-mixed；pass us-capset-resolve.ac-capset-resolve-digest；pass us-capset-resolve.ac-capset-resolve-permission；pass us-capset-resolve.ac-capset-resolve-budget（4/4，exit 0；逐场景 --story us-capset-resolve --scenario <id> 4 次也分别 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test packages/facet-kernel/src/capability-assembly.test.js facet/cli/capability-commands.test.mjs",
+        "result": "tests 34 / pass 34 / fail 0 / cancelled 0 / skipped 0（duration_ms 1774.132292，含既有 us-capset-resolve 四条用例回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-capset-resolve-evidence",
+        "result": "facet-capset-resolve-evidence: 4 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-capset-resolve-evidence --strict",
+        "result": "Change 'facet-capset-resolve-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-capability-assembly.yaml",
+        "result": "product-blueprints/facet-capability-assembly.yaml: OK — 8 story(ies), version 12；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node -e 'import(\"./lib/goal-loop-scanner.js\").then(m=>{const s=m.scanRepoGaps({repoRoot:process.cwd(), blueprint:\"facet-capability-assembly\", scanChanges:false, limit:0}); console.log(JSON.stringify({storyGaps:s.stats.storyGaps,candidates:s.candidates.map(c=>c.id)}))})'",
+        "result": "改前 storyGaps=1，candidates=[\"story:facet-capability-assembly:us-capset-resolve\"]；改后 storyGaps=0，candidates=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事原文 ac-capset-resolve-mixed 的数字（1926/1588/3611、usedTokens=7125、deferred=31）对应 2026-12-25 v0 基线 4b0da68060（16 pack、tide-guide v1.14.0 12 条声明、35 原子）；当前基线 a20f6dae2d 已演进为 23 pack / 60 原子（tide-guide v1.50.0 14 条声明），实际输出为 tide-explore 1926 / tide-goal 1732 / tide-flow 4157、usedTokens=7815、deferred=56、excluded=1。探针分别验证历史快照原文数字与当前仓库等价对账不变量，未用旧数字冒充当前状态。",
+      "探针场景 ac-capset-resolve-mixed 使用 git archive 4b0da68060 提取历史 packs 快照，要求当前检出包含该提交（浅克隆会显式失败而非假通过）；执行 facet capability resolve CLI 要求已安装项目 node_modules。",
+      "本工作树初始无 node_modules；验证 CLI / 内核与 CLI 单测 / 校验脚本时临时符号链接到同基线运行时依赖 /Users/chengsishi/.facet/runtime/releases/a20f6dae2d25d18970d70ee4f6ce25aa88d4e2ca/node_modules，验证结束已移除，未提交该链接。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict --self paas-tide 仍因 12 处与本包无关的既有违反 exit 1（us-bench-obs-*、erp-industry-templates-evidence、zhiyantai-internal 跨仓等）；按 facet-capset-resolve-evidence / us-capset-resolve 过滤后零报错零告警。"
+    ],
+    "followUps": [
+      "由 Tide 集成/验证链合入后按 acceptance.yaml 复跑 4 条场景并结算 verified；本包未修改故事 status，也未把 change 归档或合并进 openspec/specs。",
+      "全仓 changes 严格校验的 12 处无关既有违反留待对应工作包处理。"
+    ]
+  },
+  "refs": [
+    { "id": "resolve-probe", "path": "../../../../../scripts/test-facet-capset-resolve.mjs" },
+    { "id": "resolve-proposal", "path": "../../../../../openspec/changes/facet-capset-resolve-evidence/proposal.md" },
+    { "id": "resolve-acceptance", "path": "../../../../../openspec/changes/facet-capset-resolve-evidence/acceptance.yaml" },
+    { "id": "resolve-tasks", "path": "../../../../../openspec/changes/facet-capset-resolve-evidence/tasks.md" },
+    { "id": "resolve-spec", "path": "../../../../../openspec/changes/facet-capset-resolve-evidence/specs/capability-assembly/spec.md" },
+    { "id": "capability-assembly-blueprint", "path": "../../../../../product-blueprints/facet-capability-assembly.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 us-capset-resolve 故事证据：新增 4 场景探针与 story-evidence change、登记蓝图 links.changes/history v12，并记录真实运行结果、数字漂移对账与遗留风险"
+    }
+  ]
+}

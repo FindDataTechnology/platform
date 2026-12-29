@@ -2,7 +2,7 @@
   "schema": "tide-development-mode/1",
   "id": "ddd",
   "name": "DDD 领域驱动模式",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "围绕领域语言、限界上下文与聚合边界建模，再实现和验证；适合能力建设、业务域重构和复杂规则建模。",
   "orchestration": {
     "strategy": "scope-stream",
@@ -108,8 +108,23 @@
         "stage": "model",
         "title": "领域模型评审",
         "type": "judge",
-        "required": false,
-        "description": "由评审者/LLM judge 复核领域语言与边界；当前记录待评审状态。"
+        "required": true,
+        "description": "由 doubao harness 自动评审领域模型与边界（judge.auto），也可用 sprint judge 手动重评或看板人工批准。",
+        "judge": {
+          "harness": "doubao",
+          "rubric": "检查 domain-model 对象：限界上下文与统一语言是否清楚；聚合根、实体、值对象与不变量是否明确且无矛盾；领域事件与外部依赖是否完整；模型是否能映射到验收场景与实现边界。缺少真实约束、不变量不可验证或上下文边界混乱时不要通过。",
+          "timeoutMs": 600000,
+          "auto": true
+        }
+      },
+      {
+        "id": "verify-command",
+        "stage": "verify",
+        "title": "验证命令通过",
+        "type": "auto",
+        "required": true,
+        "check": "verify-command",
+        "description": "配置了 verify command 时必须通过；未配置时明确跳过。"
       },
       {
         "id": "acceptance",
@@ -119,6 +134,15 @@
         "required": true,
         "check": "result-done",
         "description": "相关领域测试与验收完成。"
+      },
+      {
+        "id": "delivery-docs",
+        "stage": "land",
+        "title": "变更摘要完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "变更摘要对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 land 阶段必选文档）。"
       },
       {
         "id": "integration",
@@ -216,20 +240,43 @@
         "version": "1.0.0",
         "digest": "sha256:9c793054f582fb97ed848eba42eb0e5dcd1e2236fd5f4d46bd61901c7809b109"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "change-summary",
       "title": "变更摘要",
       "stage": "land",
-      "required": false,
+      "required": true,
       "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
       "template": {
         "id": "doc-change-summary",
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
+    }
+  ],
+  "materials": [
+    {
+      "id": "ddd-modeling",
+      "title": "DDD 领域建模手册",
+      "file": "materials/ddd-modeling.md",
+      "stages": [
+        "discover",
+        "model"
+      ]
+    },
+    {
+      "id": "ddd-delivery",
+      "title": "DDD 实现与交付手册",
+      "file": "materials/ddd-delivery.md",
+      "stages": [
+        "implement",
+        "verify",
+        "land"
+      ]
     }
   ]
 }

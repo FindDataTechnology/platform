@@ -53,6 +53,18 @@ on:
     branches: [main]
     paths: ["app/**", "packages/core/**", ".github/workflows/app-e2e.yml"]
   workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: "Runner label for the iOS Maestro lane (dispatch only)"
+        required: false
+        default: "macos-26"
+        type: choice
+        options:
+          - macos-26
+          - macos-latest
+          - macos-15
+          - macos-15-intel
+          - macos-26-intel
   # Nightly Maestro-android acceptance: 00:17 Beijing. Staggered 90 minutes
   # ahead of app-build's iOS cron (01:47) so the two long legs never contend,
   # and clear of the pool-side `nonweb-daily` dispatch (03:30 Beijing). This
@@ -68,7 +80,7 @@ on:
 # Splitting the group by event name keeps push-vs-push cancellation (the
 # behaviour landings rely on) while giving schedule and dispatch their own slot.
 concurrency:
-  group: app-e2e-${{ github.event_name }}-${{ github.ref }}
+  group: app-e2e-${{ github.event_name }}-${{ github.ref }}-${{ inputs.ios_runner || 'default' }}
   cancel-in-progress: true
 
 jobs:
@@ -488,13 +500,13 @@ jobs:
     # workflow) must stay explicitly excluded here.
     if: github.event_name == 'workflow_dispatch'
     needs: gates
-    # macOS arm64 capacity crunch returned on 2026-12-28/29: two dispatched
-    # iOS jobs sat in the shared macos-latest queue and were cancelled after
-    # ~15m without a runner (jobs 162083331690, 162118998063). Per the note
-    # below, back to macos-26-intel with timeout-minutes: 240; Intel is slower
-    # (64-82m prebuild+pods+Xcode, 6-10m boot, ~7m Maestro driver startup) but
-    # actually gets a runner, which is the only way this lane can go green.
-    runs-on: macos-26-intel
+    # Intel runners (macos-26-intel) build slowly and their simulator XCUITest
+    # driver has now failed to start twice in a row even with a 20m
+    # MAESTRO_DRIVER_STARTUP_TIMEOUT (runs 52428183169 / 52441422528). The
+    # arm64 macos-26 pool briefly had no capacity on 2026-12-28/29 (two jobs
+    # cancelled after ~15m queued, 162083331690 / 162118998063); prefer arm64
+    # again now that it is the only pool where Maestro iOS can actually run.
+    runs-on: ${{ inputs.ios_runner || 'macos-26' }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -617,8 +629,12 @@ jobs:
           export PATH="$HOME/.maestro/bin:$PATH"
           # Intel simulators launch the XCUITest driver slowly; the default
           # startup wait timed out at 2m49s before the first flow (run
-          # 52013868252). Give each Maestro session up to 10 minutes.
-          export MAESTRO_DRIVER_STARTUP_TIMEOUT=600000
+          # 52013868252), took ~3m42s in run 52412703550, and still had not
+          # started after 10 minutes in run 52428183169 (job 162181333366,
+          # simulator boot + install themselves took ~11m). Give each Maestro
+          # session up to 20 minutes so a loaded Intel runner can warm the
+          # driver and begin the flows.
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=1200000
           cd app
           # Capture UI/log evidence on failure; without it the macOS runner
           # tears down Maestro's debug dir and pairing failures are blind.

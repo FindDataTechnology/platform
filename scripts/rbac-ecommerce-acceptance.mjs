@@ -228,7 +228,7 @@ function runOnboardingCheck() {
   let summary;
   try { summary = JSON.parse(out.stdout); } catch (e) { return { ok: false, detail: `JSON 解析失败：${e.message}` }; }
   const enforceServices = (summary.rows || []).filter((r) => r.mode === "enforce").map((r) => r.service);
-  const nonMissingWarnings = (summary.warnings || []).filter((w) => !String(w).includes("扫描仓库不存在"));
+  const nonMissingWarnings = (summary.warnings || []).filter((w) => !/扫描仓库不存在|内部系统未配 scan/.test(String(w)));
   const ecommerceRow = (summary.rows || []).find((r) => r.service === "ecommerce");
   const ok = summary.ok === true
     && (summary.errors || []).length === 0

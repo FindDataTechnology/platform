@@ -1,0 +1,155 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change yizuo-fleet-from-template-evidence 收尾归档：tasks.md 10/10 已勾选，A1/A2 场景探针与 9 条 fleet 模板单测在归档前后复跑全绿；执行 openspec archive yizuo-fleet-from-template-evidence --yes 将活跃 change 整体移入 openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/，并首次由 delta 同步生成主 spec openspec/specs/yizuo-fleet-from-template-evidence/spec.md（+1 条 Requirement / 3 条 Scenario）；归档后 openspec validate、蓝图 strict、A1/A2 探针与单测复跑均通过，archive-hygiene offender 列表已移除本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/yizuo-fleet-from-template-evidence/ → openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/",
+        "description": "执行 openspec archive yizuo-fleet-from-template-evidence --yes --json 完成收尾归档：.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml、specs/yizuo-fleet-from-template-evidence/spec.md 共 6 个文件整体移入归档目录（git status 显示原路径删除 + 归档目录新增），活跃区不再残留该 complete-but-open change，archive-hygiene offender 列表移除本 change。"
+      },
+      {
+        "area": "openspec/specs/yizuo-fleet-from-template-evidence/spec.md（新建）",
+        "description": "openspec archive 识别 delta 为 create 模式，把归档 change 的 spec 增量合并为主 spec（totals: +1 added / 0 modified / 0 removed / 0 renamed）：新增 1 条 Requirement（us-yz-fleet-from-template 的验收以真实实例化/启动路由与真实 cron 物化为证据源）与 3 条 Scenario（A1 模板实例化后成员与编排成立并进入值守；A2 ref 树成环或 cron 不可解析时拒收并指出边/cron、不成立半支团队；声明与蓝图双侧登记）；与归档 delta 比对仅 `## Requirements` / `## ADDED Requirements` 标题与 Purpose 后空行差异，正文逐字一致。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-018-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档 change 各文件、新建主 spec、场景探针脚本、单测、文案实现文件与蓝图，status 由 draft 置为 review、version 置 1.0.0 并在 changelog 追加本次记录；保留原 id、template、objectType、kind 字段不变。可选交付物 architecture-impact 因本次仅归档（未改架构）不产出。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate yizuo-fleet-from-template-evidence --strict",
+        "result": "归档前：Change 'yizuo-fleet-from-template-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive yizuo-fleet-from-template-evidence --yes --json",
+        "result": "archivedAs=2026-12-29-yizuo-fleet-from-template-evidence，specsUpdated=true，totals={added:1, modified:0, removed:0, renamed:0}，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate yizuo-fleet-from-template-evidence --type spec --strict",
+        "result": "归档后：Specification 'yizuo-fleet-from-template-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "diff -u openspec/specs/yizuo-fleet-from-template-evidence/spec.md openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/specs/yizuo-fleet-from-template-evidence/spec.md",
+        "result": "仅 ## Requirements vs ## ADDED Requirements 标题、## Purpose 后空行两处差异，Requirement / Scenario 正文逐字一致；diff exit 1（有差异）、内容核对一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-fleet-from-template --scenario A1",
+        "result": "归档前后各跑一次均 exit 0：pass us-yz-fleet-from-template.A1: 模板实例化后团队按成员与编排成立并进入值守（cron 按模板 cadence）（A1 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-yizuo-stories.mjs --story us-yz-fleet-from-template --scenario A2",
+        "result": "归档前后各跑一次均 exit 0：pass us-yz-fleet-from-template.A2: ref 树成环或 cron 不可解析时预校验拒收并指出边/cron，不成立半支团队（A2 用例通过 1 条）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/fleet-from-template-story.test.mjs test/fleet-template-portability.test.mjs",
+        "result": "归档前后各跑一次均 tests 9 / pass 9 / fail 0（fleet-from-template-story 2 条 + fleet-template-portability 7 条），exit 0（工作树未预装 node_modules，验证时临时软链主仓 /Users/chengsishi/finddata/paas/node_modules，已被 .gitignore 忽略、不纳入交付）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs yizuo-fleet-from-template-evidence",
+        "result": "归档前：yizuo-fleet-from-template-evidence: 2 scenario declaration(s) valid（exit 0）；归档后：yizuo-fleet-from-template-evidence: no acceptance.yaml scenarios (ok)（该脚本只读活跃 change 目录，属仓库既有行为，exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/yizuo.yaml",
+        "result": "归档前后均输出 product-blueprints/yizuo.yaml: OK — 14 story(ies), version 16；✔ strict 通过；exit 0（本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表中已不含 yizuo-fleet-from-template-evidence；剩余 18 个 offender（bench-batch-compare-evidence、bench-batch-list-evidence、bench-observation-fact-snapshot-evidence、career-verdict-evaluate-evidence 等）属其他并行工作包 scope，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-018-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因其他并行包未归档的 18 个 complete-but-open change 报红；本 change 已从 offender 列表移除，需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 输出 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml；归档前已复核 2 scenario declaration(s) valid。",
+      "故事 us-yz-fleet-from-template 的 status 保持 ready（蓝图 version 16），verified 由 Tide 门禁按 acceptance.yaml 与场景证据结算；本包未修改蓝图正文、历史归档或台账。",
+      "当前工作树未预装 node_modules，场景探针与单测在临时软链主仓 node_modules 后运行通过；换环境复跑前需先安装依赖（该软链被 .gitignore 忽略，不随交付提交）。",
+      "工作树起始时 .facet-acp-sessions.json 已有运行态改动（非本包产生），本包未触碰也未纳入交付。"
+    ],
+    "followUps": [
+      "其他并行工作包收口各自 complete-but-open 的 change，使整仓 archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/yizuo-fleet-from-template-evidence/spec.md 与归档目录 openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence 留存一致，并确认 scripts/test-yizuo-stories.mjs 的 A1/A2 探针在落地工作树可用。",
+      "Tide 证据链按 acceptance.yaml 与场景证据结算故事 us-yz-fleet-from-template 的 verified 状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/specs/yizuo-fleet-from-template-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/yizuo-fleet-from-template-evidence/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-yizuo-stories.mjs"
+    },
+    {
+      "id": "unit-test",
+      "path": "../../../../../test/fleet-from-template-story.test.mjs"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "yizuo-blueprint",
+      "path": "../../../../../product-blueprints/yizuo.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-018 收尾归档 change yizuo-fleet-from-template-evidence：openspec archive 移入 openspec/changes/archive/2026-12-29-yizuo-fleet-from-template-evidence 并同步生成主 spec openspec/specs/yizuo-fleet-from-template-evidence/spec.md；补全变更摘要对象实例并记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}

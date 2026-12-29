@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-032-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 agent-rbac 蓝图故事 us-rbac-external-proxy（外部系统不改代码经接入代理纳入统一裁决）补齐 story-evidence 载体：新增 change agent-rbac-external-proxy-evidence（acceptance.yaml 以 command-succeeds 将 A1–A4 绑定到既有端到端测试 + 新增真子进程 CLI 探针 scripts/test-rbac-external-proxy.mjs，并含 delta spec / proposal / tasks），在 product-blueprints/agent-rbac.yaml 为故事登记 links.changes（version 64→65，status 保持 ready）；接入代理与 /api/rbac/authorize 既有运行时实现未改，端到端测试 4/4、CLI 探针 A1–A4 全部 PASS、相关回归 13/13、声明/蓝图/openspec strict 校验全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-external-proxy-evidence/",
+        "description": "新增 story-evidence change 全套文件：.openspec.yaml（schema=spec-driven，created=2026-12-29）、acceptance.yaml（4 条 command-succeeds 声明，us-rbac-external-proxy.A1/A2/A3/A4，target 为 node --test test/rbac-external-proxy-story.test.mjs && node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario <场景>，expect=pass）、proposal.md（Why / Stories / What Changes / 判据口径 / Non-goals / Impact）、specs/agent-rbac-external-proxy/spec.md（5 条 ADDED Requirement + 5 个 Scenario：先裁决后转发且不泄露入口凭证、enforce 写动作 403 且 body 进 args 条件求值、shadow 转发/Facet 故障 503/清单外写 403//health 直通、authorize 按签名凭证主体裁决忽略 body.principal、两条判据可复跑）、tasks.yaml（review_verify=combined + implement/verify 任务）与 tasks.md。"
+      },
+      {
+        "area": "scripts/test-rbac-external-proxy.mjs",
+        "description": "新增真子进程验收探针：真起子进程 node scripts/rbac-proxy.mjs（CLI 参数解析 + RBAC_IDENTITY_SECRET 环境 + 端口监听 + SIGTERM 退出，读磁盘 rbac/services/erp.json），配合真 Express loopback registerRbacRoutes（POST /api/rbac/authorize）、桩上游 HTTP 服务与真签名 service 凭证逐场景复跑 A1–A4，支持 --story us-rbac-external-proxy --scenario A1|A2|A3|A4 与 --all，输出 PASS us-rbac-external-proxy <场景> 与末行 RBAC_EXTERNAL_PROXY pass；未知场景退出 2、断言失败具名非零退出。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-external-proxy/spec.md",
+        "description": "同步落地主规格（Purpose + Requirements 结构，5 条 Requirement 与 delta 一致），锁定接入代理清单匹配、先点裁决后转发、入口身份头剥离、shadow/enforce/fail-closed/未映射写/health 直通、authorize 凭证主体优先与可复跑判据口径。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为 us-rbac-external-proxy 增加 links.changes: [agent-rbac-external-proxy-evidence]（含实现指针注释）；蓝图 version 64→65 并追加 history v65 记录证据载体与 ready 状态不变；故事正文、验收条文与 status: ready 均未改动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-032-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs（12 条真实相对路径），version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-external-proxy-story.test.mjs",
+        "result": "exit 0：tests 4 / pass 4 / fail 0 / cancelled 0 / skipped 0（A1–A4 四条 Given/When/Then 端到端验收全部通过，duration_ms 1904）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-external-proxy.mjs --all",
+        "result": "exit 0：PASS us-rbac-external-proxy A1（真 CLI 代理先裁决后转发，上游带 x-rbac-verdict=allow / x-rbac-principal 且无入口凭证头）、A2（enforce 写 orders-create 403 RBAC_DENIED 且上游 0 次，body 进 args 条件求值 5000 拒 / 500 放行）、A3（shadow 转发 mode=shadow/verdict=deny，Facet 故障 503 不转发，清单外写 403，/health 直通 200）、A4（authorize 忽略 body.principal 按凭证主体裁决落日志，无/坏凭证 401 3s 内返回）；末行 RBAC_EXTERNAL_PROXY pass",
+        "status": "passed"
+      },
+      {
+        "command": "for s in A1 A2 A3 A4; do node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario $s; done",
+        "result": "exit 0：四个场景分别单独运行均输出对应 PASS us-rbac-external-proxy A1/A2/A3/A4 与末行 RBAC_EXTERNAL_PROXY pass",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs test/rbac-business-api.test.mjs",
+        "result": "exit 0：tests 13 / pass 13 / fail 0 / skipped 0（代理单测、authorize 身份测试与业务 API 测试回归通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-external-proxy-evidence",
+        "result": "exit 0：agent-rbac-external-proxy-evidence: 4 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 65 + ✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-external-proxy-evidence --strict",
+        "result": "exit 0：Change 'agent-rbac-external-proxy-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-rbac-external-proxy.mjs && git diff --check",
+        "result": "exit 0：Checked 1 file in 365ms. No fixes applied.（0 错误 0 警告）；git diff --check 无输出 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario BOGUS",
+        "result": "exit 2：输出 usage: node scripts/test-rbac-external-proxy.mjs --story us-rbac-external-proxy --scenario A1|A2|A3|A4 | --all（非法场景具名退出 2）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "当前基线的接入代理与统一裁决运行时实现（lib/rbac-business-proxy.js / scripts/rbac-proxy.mjs / facet/rbac-routes.js / rbac/services/erp.json）已满足 A1–A4 且既有测试全绿；本包只补 story-evidence 载体（change + acceptance.yaml + 真子进程探针 + 蓝图 links.changes）不修改运行时行为，运行时行为相关风险不因本包增减。",
+      "验收判据使用真 loopback HTTP + 内存策略/决策桩（registerRbacRoutes 注入 store），未连接真实 PostgreSQL 落库；真实库落库口径由既有 us-rbac-erp-enforce-pilot / rbac-erp-enforce 证据覆盖。",
+      "依赖 node_modules（工作树内为指向共享依赖的软链，.gitignore 已忽略不入库）中的 express 启动真 Facet 路由；缺依赖时测试/探针会具名报红，不会静默放绿。",
+      "真实 ERP 上游验收脚本 scripts/rbac-erp-acceptance.mjs 依赖本机 fd-erp-vertical-api 与共享 PG 逻辑库 erp_rbac_pilot，本包未重跑该外部依赖验收，仅重跑自包含端到端测试与真 CLI 子进程探针。"
+    ],
+    "followUps": [
+      "归档时同步合并 openspec/changes/agent-rbac-external-proxy-evidence/specs/agent-rbac-external-proxy/spec.md 到 openspec/specs/agent-rbac-external-proxy/spec.md（已同步落盘），由 Tide gate/verdict 按场景证据判定故事状态（蓝图 status 保持 ready，不手改 verified）。",
+      "后续清单或代理转发语义变更时复跑 node --test test/rbac-external-proxy-story.test.mjs 与 node scripts/test-rbac-external-proxy.mjs --all。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-external-proxy-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-external-proxy-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/agent-rbac-external-proxy-evidence/specs/agent-rbac-external-proxy/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-external-proxy-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-external-proxy/spec.md"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-rbac-external-proxy.mjs"
+    },
+    {
+      "id": "story-test",
+      "path": "../../../../../test/rbac-external-proxy-story.test.mjs"
+    },
+    {
+      "id": "proxy-impl",
+      "path": "../../../../../lib/rbac-business-proxy.js"
+    },
+    {
+      "id": "proxy-script",
+      "path": "../../../../../scripts/rbac-proxy.mjs"
+    },
+    {
+      "id": "authorize-routes",
+      "path": "../../../../../facet/rbac-routes.js"
+    },
+    {
+      "id": "erp-manifest",
+      "path": "../../../../../rbac/services/erp.json"
+    },
+    {
+      "id": "blueprint-agent-rbac",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-032 收口 us-rbac-external-proxy：核验基线接入代理与 /api/rbac/authorize 实现及 A1–A4 端到端测试，新增真子进程 CLI 探针 scripts/test-rbac-external-proxy.mjs 与 change agent-rbac-external-proxy-evidence（acceptance.yaml + delta/main spec），在蓝图登记 links.changes（v65，status 保持 ready），补全对象实例摘要与真实验证记录"
+    }
+  ]
+}

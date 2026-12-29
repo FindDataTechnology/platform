@@ -1,0 +1,160 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "tide-spec-runtime-ledger",
+  "title": "Tide 运行态文档台账与对象库读模型规格",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "spec-driven-spec",
+  "template": {
+    "id": "doc-spec-driven-spec",
+    "version": "1.0.0",
+    "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+  },
+  "blocks": {
+    "summary": "定义 Tide 运行态文档台账与对象库读模型的契约：从 Sprint/Workstream 运行记录聚合实际文档产出与处置建议，支持过滤与字段级诊断，并在 #/objects 与 /sprint 提供一致的只读视图和可分享下钻。",
+    "goals": [
+      "让运行后实际产出的模式文档在对象库和 Sprint 看板可见、可过滤、可诊断",
+      "用统一台账投影避免前端重复计算或各自维护一套过滤语义",
+      "保证模板升级、迁移、弃用与字段校验问题都有确定的处置建议"
+    ],
+    "nonGoals": [
+      "不修改历史 Sprint 记录的包状态或伪造文档完成状态",
+      "不在本规格内实现新的对象模板发布机制",
+      "不承担 ACP 会话执行与 git 落地流程"
+    ],
+    "requirements": [
+      {
+        "id": "REQ-001",
+        "statement": "buildDocumentLedger 按 mode、Workstream、Run、Packet、template 聚合文档结果并输出 tide-mode-document-ledger/1。",
+        "acceptance": [
+          "输出 count、summary、byMode、byWorkstream、byTemplate、runs",
+          "summary 包含 present/missing/invalid/pending/requiredMissing/actionable 与 remediationCounts",
+          "每条文档包含 status/scope/required/template/remediation 等字段"
+        ]
+      },
+      {
+        "id": "REQ-002",
+        "statement": "无效文档必须暴露字段级诊断与确定处置动作。",
+        "acceptance": [
+          "object.issues 最多保留 12 条 {code,path,message}",
+          "remediation.fields 保留关键校验路径与消息",
+          "remediation.action 根据规则输出 fix_document、migrate_instance、upgrade_template、produce_document 等"
+        ]
+      },
+      {
+        "id": "REQ-003",
+        "statement": "台账过滤必须在服务端收窄文档并重算汇总计数。",
+        "acceptance": [
+          "支持 workstream、mode、template、status、action、sprintId、packetId 过滤",
+          "空 Run 在过滤后不保留",
+          "filters 回显全部过滤条件",
+          "HTTP 与 CLI 使用同义参数"
+        ]
+      },
+      {
+        "id": "REQ-004",
+        "statement": "对象库 API 合并紧凑运行态台账且不影响静态对象库读取。",
+        "acceptance": [
+          "GET /api/object-documents 返回 runtimeDocuments 与 counts.runtimeDocument*",
+          "runtimeDocuments 包含 summary/byMode/byWorkstream/byTemplate/actionables/actionableTotal",
+          "actionables 最多 60 条并保持固定优先级排序",
+          "台账读取异常时返回降级结构而不是让对象库失败"
+        ]
+      },
+      {
+        "id": "REQ-005",
+        "statement": "对象库页面展示运行态产出、模板/Workstream 汇总与待处理文档筛选。",
+        "acceptance": [
+          "#/objects 展示运行态汇总 Pill、模式卡片运行态行、模板汇总与 Workstream 汇总",
+          "待处理文档支持按处置动作和模式筛选",
+          "待处理文档展示字段路径与 /sprint 定位链接"
+        ]
+      },
+      {
+        "id": "REQ-006",
+        "statement": "Sprint 详情面板台账支持可分享过滤并与对象库下钻参数一致。",
+        "acceptance": [
+          "/sprint 过滤栏包含模式/状态/处置/模板/Workstream/sprintId/Packet",
+          "过滤条件与 URL 的 docMode/docStatus/docAction/docTemplate/docWorkstream/docSprint/docPacket 同步",
+          "GET /api/tide/workstreams 接受同参并只过滤 documentLedger"
+        ]
+      },
+      {
+        "id": "REQ-007",
+        "statement": "模板升级、弃用与实例迁移形成可审计闭环。",
+        "acceptance": [
+          "模板 pins 固定 id@version+digest 并与 registry 一致",
+          "mode upgrade-documents 与 sprint document-migrate 默认 dry-run 并记录变更",
+          "台账对 deprecated/replacedBy 输出 templateDeprecation 与 remediation"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "GET /api/tide/document-ledger",
+        "contract": "查询参数 workstream/mode/template/status/action/sprintId/packetId；返回 tide-mode-document-ledger/1。"
+      },
+      {
+        "name": "GET /api/object-documents",
+        "contract": "保留既有静态对象库字段，新增 runtimeDocuments、counts.runtimeDocument* 与 modes[].runtime。"
+      },
+      {
+        "name": "GET /api/tide/workstreams",
+        "contract": "workstreams 列表保持完整，documentLedger 按同参过滤。"
+      },
+      {
+        "name": "facet workstream documents",
+        "contract": "支持 --id/--mode/--template/--status/--action/--sprint/--packet/--sprint-dir 并输出同 schema JSON。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/development-document-ledger.test.mjs",
+        "expected": "3 项测试通过，覆盖聚合、弃用/升级处置、字段诊断、过滤、紧凑视图与 CLI/HTTP 过滤"
+      },
+      {
+        "command": "node --test facet/object-routes.test.mjs",
+        "expected": "对象库读模型测试通过，runtimeDocuments 合并、byWorkstream、actionables 与降级行为符合契约"
+      },
+      {
+        "command": "node --test test/development-document-ledger.test.mjs facet/object-routes.test.mjs facet/sprint-routes.test.mjs test/tide-workstreams.test.mjs",
+        "expected": "台账、对象库、Sprint 与 Workstream 回归全部通过"
+      },
+      {
+        "command": "npm --prefix facet/web run build",
+        "expected": "前端构建成功且 locale 检查通过，产出对象库与 Sprint 页面资源"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "ledger",
+      "path": "../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../facet/object-routes.js"
+    },
+    {
+      "id": "sprint-routes",
+      "path": "../../../facet/sprint-routes.js"
+    },
+    {
+      "id": "spec-mode",
+      "path": "../../../modes/spec-driven/mode.json"
+    },
+    {
+      "id": "docs",
+      "path": "../../../docs/tide/fast-sprint.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "按 doc-spec-driven-spec@1.0.0 编写首份规格实例，固化运行态文档台账、对象库读模型与 Sprint 过滤下钻契约"
+    }
+  ]
+}

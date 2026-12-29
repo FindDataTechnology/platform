@@ -219,12 +219,22 @@ test("facet sprint plan -> run (2 parallel mock sessions) -> integrate end-to-en
         assert.match(prompt, /SPRINT_RESULT/);
         if (resume) sessionsSeen.add(resume);
         fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `work for ${packet.id}\n`);
-        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id, sessionId: "sid-" + packet.id } };
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nimplemented " + packet.id, sessionId: "sid-" + packet.id, usage: { inputTokens: 120, outputTokens: 30, totalTokens: 150, costUsd: 0.002 } } };
       },
       sleep: async () => {},
     });
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(r.out.ran, 2, JSON.stringify(r));
+    r = await runCli(["show", "--id", "cli-sprint", "--dir", store]);
+    for (const p of r.out.packets) {
+      assert.equal(p.usage.totalTokens, 150);
+      assert.equal(p.usage.inputTokens, 120);
+      assert.equal(p.usage.outputTokens, 30);
+      assert.equal(p.usage.costUsd, 0.002);
+      assert.equal(p.usage.turns, 1);
+      assert.equal(p.usage.usageReported, true);
+      assert.ok(p.usage.durationMs >= 0);
+    }
     assert.equal(r.out.stats.byStatus.awaiting_integration, 2, JSON.stringify(r.out));
 
     r = await runCli(["status", "--id", "cli-sprint", "--dir", store]);

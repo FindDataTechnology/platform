@@ -37,6 +37,9 @@ const LOG_DIR = path.join(STACK, "logs");
 const DS = "postgresql://fd@127.0.0.1:5432/erp_rbac_pilot";
 // 宿主内建强制的内部服务（不走 rbac-proxy，但同样需要落角色策略并做隔离实证）。
 const HOST_INTERNAL_SERVICES = ["acp-chat"];
+// 岗位策略保存面（us-rbac-role-inheritance A2）要求 role 声明带团队归属且 ⊆ 团队授权；
+// 本地栈补齐缺失策略时统一挂到这个验收团队，并先落一条覆盖全动作的团队授权。
+const STACK_TEAM = "rbac-local-stack";
 
 const p = (...xs) => path.join(...xs);
 
@@ -415,30 +418,51 @@ function planFor(service) {
   return JSON.parse(out);
 }
 
+function policyPostBody(tpl) {
+  return {
+    id: tpl.id,
+    principal: tpl.principal,
+    ...(tpl.principal?.kind === "role" ? { teamId: STACK_TEAM } : {}),
+    resource: tpl.resource,
+    actions: tpl.actions,
+    effect: tpl.effect || "allow",
+    mode: "enforce",
+    note: tpl.title || tpl.id,
+  };
+}
+
+async function postPolicy(body) {
+  const r = await fetch(`${FACET_URL}/api/rbac/policies`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`策略补齐失败 ${body.id}: ${r.status} ${await r.text()}`);
+}
+
 async function ensurePolicies() {
   const res = await fetch(`${FACET_URL}/api/rbac/policies`);
   const data = await res.json();
   const active = new Set((data.policies || []).filter((x) => !x.revokedAt).map((x) => x.id));
   let added = 0, present = 0;
+  const teamGrantId = `${STACK_TEAM}-team-grant`;
+  if (!active.has(teamGrantId)) {
+    await postPolicy({
+      id: teamGrantId,
+      principal: { kind: "team", id: STACK_TEAM },
+      resource: "*",
+      actions: ["read", "create", "update", "delete", "call"],
+      effect: "allow",
+      mode: "enforce",
+      note: "rbac local stack team grant",
+    });
+    added++;
+  }
   for (const svc of [...activeServices().map((s) => s.service), ...HOST_INTERNAL_SERVICES]) {
     const plan = planFor(svc);
     for (const tpl of plan.policyTemplates || []) {
       if (active.has(tpl.id)) { present++; continue; }
-      const body = {
-        id: tpl.id,
-        principal: tpl.principal,
-        resource: tpl.resource,
-        actions: tpl.actions,
-        effect: tpl.effect || "allow",
-        mode: "enforce",
-        note: tpl.title || tpl.id,
-      };
-      const r = await fetch(`${FACET_URL}/api/rbac/policies`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!r.ok) throw new Error(`策略补齐失败 ${tpl.id}: ${r.status} ${await r.text()}`);
+      await postPolicy(policyPostBody(tpl));
       added++;
     }
   }
@@ -446,7 +470,7 @@ async function ensurePolicies() {
 }
 
 function sign(service, role) {
-  const out = execFileSync("node", ["scripts/rbac-identity.mjs", "sign", "--kind", "agent", "--id", `local-${role}`, "--role", role, "--audience", service, "--ttl", "3600"], {
+  const out = execFileSync("node", ["scripts/rbac-identity.mjs", "sign", "--kind", "agent", "--id", `local-${role}`, "--team", STACK_TEAM, "--role", role, "--audience", service, "--ttl", "3600"], {
     cwd: ROOT,
     encoding: "utf8",
     env: childEnv({ RBAC_IDENTITY_SECRET: SECRET }),
@@ -837,7 +861,7 @@ function cmdDown() {
   saveState({ pids: [], startedAt: null });
 }
 
-export { SERVICES, upstreamDefs, activeServices };
+export { SERVICES, upstreamDefs, activeServices, STACK_TEAM, policyPostBody };
 
 async function main() {
   const cmd = process.argv[2] || "up";

@@ -1,0 +1,184 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change marketing-name-to-entity 收尾归档：tasks.md 7/7 已勾且主规格 openspec/specs/marketing-name-to-entity/spec.md 与 delta 逐字同步，执行 openspec archive marketing-name-to-entity --yes 将 change 目录 7 个文件原样移入 openspec/changes/archive/2026-12-29-marketing-name-to-entity/（Specs already in sync; no files changed，逐文件与 HEAD 同哈希）；归档前后复跑 node --test test/market-entity-resolve.test.mjs 17/17 pass、acc-mkt-resolve-1 与 acc-mkt-resolve-2 两条故事场景 pass、蓝图 marketing strict 通过（12 story(ies), version 11）；补全 pkt-010 变更摘要对象实例（doc-change-summary@1.0.0，status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/marketing-name-to-entity/ → openspec/changes/archive/2026-12-29-marketing-name-to-entity/",
+        "description": "执行 openspec archive marketing-name-to-entity --yes：Task status ✓ Complete（tasks.md 7 项已勾、0 项未勾）；Specs to update: marketing-name-to-entity: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'marketing-name-to-entity' archived as '2026-12-29-marketing-name-to-entity'。change 目录 7 个文件（.openspec.yaml、acceptance.yaml、proposal.md、receipts/2026-12-29-market-entity-resolve.json、specs/marketing-name-to-entity/spec.md、tasks.md、tasks.yaml）原样移入归档目录，逐文件 git hash-object 与 HEAD 全部 IDENTICAL；活跃区 openspec/changes/ 不再残留该 change。CLI 仅对 proposal.md 给出非阻断 warning（缺少 ## What Changes 段），未改写原文件。"
+      },
+      {
+        "area": "openspec/specs/marketing-name-to-entity/spec.md（未改动）",
+        "description": "归档时主规格已在创建包（sprint-20261229-092128 pkt-025）落盘并与 delta 逐字一致（diff 仅首行标题「# Delta for …」对「# … Specification」与「## ADDED Requirements」对「## Requirements」），archive 判定 Specs already in sync 零改动；归档后 openspec validate marketing-name-to-entity --type spec --strict 输出 Specification 'marketing-name-to-entity' is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-010-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary / changes / verification / risks / followUps 与全部真实存在的 refs，version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录，保留 id（pkt-010-change-summary）/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/market-entity-resolve.test.mjs（归档前）",
+        "result": "exit 0：tests 17 / suites 4 / pass 17 / fail 0 / cancelled 0 / skipped 0（含真实 loopback HTTP 的 MCP 客户端与匿名公共路由；工作树未预装 node_modules，临时软链 /Users/chengsishi/finddata/paas/node_modules 以解析 express 等依赖，验证后移除）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-name-to-entity --scenario acc-mkt-resolve-1（归档前 / 归档后各一次）",
+        "result": "exit 0，两次均输出 pass us-mkt-name-to-entity.acc-mkt-resolve-1: 带日期回执 2026-12-29T01:53:25.988Z · 2 工具在册（resolve_entity 实测无 name 参数，漂移已记）· 「茅台」→ stock 600519 贵州茅台/Kweichow Moutai（依据 name_zh_contains）· 「深圳」歧义 → 2 候选请选 · 实时名录 50 实体中「比特币」→ BTC，缺的「茅台」「深圳」如实没有匹配实体",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-name-to-entity --scenario acc-mkt-resolve-2（归档前 / 归档后各一次）",
+        "result": "exit 0，两次均输出 pass us-mkt-name-to-entity.acc-mkt-resolve-2: 带日期回执 2026-12-29T01:53:25.988Z · semantic_search_entities 实测 4 查询全 count=0（已记 gap）· 候选路径 2 候选逐个带命中理由（score=0.92/0.88）· 零命中路径明确「没有匹配实体」且无编造实体行/相近顶替",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-name-to-entity（归档前 / 归档后）",
+        "result": "归档前 exit 0：marketing-name-to-entity: 2 scenario declaration(s) valid；归档后 exit 0：marketing-name-to-entity: no acceptance.yaml scenarios (ok)（脚本只扫活跃区，归档 acceptance.yaml 随目录原样保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml（归档前 / 归档后）",
+        "result": "exit 0：product-blueprints/marketing.yaml: OK — 12 story(ies), version 11；✔ strict 通过（本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec change validate marketing-name-to-entity --strict（归档前）",
+        "result": "exit 0：Change \"marketing-name-to-entity\" is valid（裸 openspec validate marketing-name-to-entity --strict 因 change 与 spec 同名报 Ambiguous item，改用 --type change 显式区分）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive marketing-name-to-entity --yes",
+        "result": "exit 0：非阻断 warning「Change must have a What Changes section. Missing required sections.」（未改写 proposal）；Task status: ✓ Complete；Specs to update: marketing-name-to-entity: update；Totals: + 0, ~ 0, - 0, → 0；Specs already in sync; no files changed.；Change 'marketing-name-to-entity' archived as '2026-12-29-marketing-name-to-entity'.",
+        "status": "passed"
+      },
+      {
+        "command": "逐文件核对归档目录与 HEAD 内容（git rev-parse HEAD:<path> 对 git hash-object <archive path>）",
+        "result": "7/7 IDENTICAL（.openspec.yaml、acceptance.yaml、proposal.md、receipts/2026-12-29-market-entity-resolve.json、specs/marketing-name-to-entity/spec.md、tasks.md、tasks.yaml）；活跃路径 openspec/changes/marketing-name-to-entity 已不存在",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/market-entity-resolve.test.mjs（归档后，测试脚本自带归档目录回执回落）",
+        "result": "exit 0：tests 17 / suites 4 / pass 17 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-name-to-entity --type spec --strict（归档后主规格）",
+        "result": "exit 0：Specification 'marketing-name-to-entity' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-marketing-name-to-entity）",
+        "result": "条目 {\"id\":\"2026-12-29-marketing-name-to-entity\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":34}；全量 1772 条中 invalid=505（历史归档既有欠账）致整体 exit 1，与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：offender 为 18 个其他并行活跃 change（bench-batch-compare-evidence 14/14、bench-batch-list-evidence 16/16、bench-observation-fact-snapshot-evidence 17/17、career-verdict-evaluate-evidence 19/19、ecommerce-sku-lookup-by-id 5/5、erp-industry-templates-evidence 3/3、facet-capset-declare-evidence 12/12、law-workbench-matter-workspace-evidence 5/5、marketing-campaign-review-evidence 7/7、mobile-cloud-dev-agent-device-evidence 8/8、ops-incident-20261228-0052-node-cheap-6-6443 1/1、securities-reset-idempotent-evidence 14/14、serious-social-message-dedup-evidence 16/16、serious-text-citation-validity-evidence 10/10、team-builder-rbac-by-preference-evidence 12/12、team-member-knowledge-role-evidence 11/11、wanxing-listing-review-evidence 14/14、yizuo-fleet-from-template-evidence 10/10）；marketing-name-to-entity 已不在 offender 列表，其余超出本包 scope 未改动",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-010-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }), null, 2))'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]；refs 全部解析存在",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包只做收尾归档与摘要对象补全，未改任何运行时实现、测试或蓝图：lib/market-entity-resolve.js、server/routes/market-entity-resolve.js、test/market-entity-resolve.test.mjs、scripts/test-marketing-stories.mjs、product-blueprints/marketing.yaml 零改动；主规格 openspec/specs/marketing-name-to-entity/spec.md 未改动（archive 判定 Specs already in sync）。",
+      "归档 CLI 对 proposal.md 给出非阻断 warning「Missing required sections: ## What Changes」（change 的 proposal 采用 frontmatter stories + ## Stories + ## Why 结构），未回改历史 proposal 文本；当前状态以主规格、归档目录与本摘要为准。",
+      "故事 us-mkt-name-to-entity 的蓝图 status 仍为 draft（未手改 verified）；是否晋级由 Tide gate/verdict 按 acceptance.yaml 与实测证据判定。归档后 check-story-acceptance-decl 只扫活跃区故输出 no acceptance.yaml scenarios (ok)，归档 acceptance.yaml 原样保留在归档目录供统计。",
+      "既有语义 gap 未变（来自创建包）：resolve_entity 实测 inputSchema 无 name 参数（注解漂移已记）、semantic_search_entities 线上 4 查询 count=0/results=[]、公开名录 50 实体中无「茅台」「深圳」故实时解析如实返回 not_found。",
+      "工作树未预装 node_modules，验证时临时软链 /Users/chengsishi/finddata/paas/node_modules（.gitignore 已忽略，验证后已移除，未入库）；开包即存在的 .facet-acp-sessions.json 运行时改动未触碰、未纳入本包交付。",
+      "前一批 sprint-20261229-092128 pkt-025-change-summary/instance.json 的 refs 指向归档前的活跃路径 openspec/changes/marketing-name-to-entity/...，本次归档后这些历史 ref 不再解析；按「不改历史台账」约束未回改，仅在此记录。",
+      "仓库级检查仍有与本 change 无关的既有欠账：scripts/test-openspec-archive-hygiene.mjs 失败于 18 个并行活跃 change 全勾未归档；openspec validate --archived 全量 1772 条中 invalid=505（历史归档欠账）；均超出本包 scope 未改动。"
+    ],
+    "followUps": [
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 列表清零。",
+      "Tide gate/verdict 对已归档的 marketing-name-to-entity 证据结算通过后，us-mkt-name-to-entity 可按证据晋级（不要手改蓝图 status）。",
+      "若后续补齐公开名录中文名称 / 城市实体或 semantic_search_entities 恢复命中，在归档目录重跑 node scripts/probe-market-entity-resolve.mjs 更新带日期回执，并复跑 node --test test/market-entity-resolve.test.mjs 与 acc-mkt-resolve-1 / acc-mkt-resolve-2 两条场景。",
+      "如需历史 pkt-025 摘要的 refs 全部可解析，可在允许修订历史记录时统一改指 openspec/changes/archive/2026-12-29-marketing-name-to-entity/（本轮按约束未动）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-name-to-entity/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-name-to-entity/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-name-to-entity/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-name-to-entity/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-name-to-entity/specs/marketing-name-to-entity/spec.md"
+    },
+    {
+      "id": "archived-receipt",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-marketing-name-to-entity/receipts/2026-12-29-market-entity-resolve.json"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/marketing-name-to-entity/spec.md"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    },
+    {
+      "id": "entity-resolve-lib",
+      "path": "../../../../../lib/market-entity-resolve.js"
+    },
+    {
+      "id": "entity-resolve-route",
+      "path": "../../../../../server/routes/market-entity-resolve.js"
+    },
+    {
+      "id": "entity-resolve-tests",
+      "path": "../../../../../test/market-entity-resolve.test.mjs"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/probe-market-entity-resolve.mjs"
+    },
+    {
+      "id": "marketing-stories-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-010 完成 change marketing-name-to-entity 收尾归档：执行 openspec archive marketing-name-to-entity --yes，将 7/7 任务已勾的 change 目录 7 个文件原样移入 openspec/changes/archive/2026-12-29-marketing-name-to-entity/（逐文件与 HEAD 同哈希，Specs already in sync; no files changed）；归档前后复跑 17 条单测/loopback 集成测试、acc-mkt-resolve-1 / acc-mkt-resolve-2 两条故事场景均 pass，主规格与蓝图 marketing strict 校验通过，归档条目 valid=true；补全本变更摘要对象实例（status=review, version=1.0.0）并记录真实命令输出与既有欠账"
+    }
+  ]
+}

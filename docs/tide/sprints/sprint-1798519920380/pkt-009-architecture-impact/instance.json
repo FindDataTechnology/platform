@@ -1,0 +1,294 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-009-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本包只做 change tide-operator-patrol 的收尾归档复核与契约锁定，不改运行时实现；本规格锁定运维岗常设巡检机制（operator-patrol）的有限边界：五段判据清单（P1 节点 / P2 公网残留 5xx / P3 主检出同步 / P4 提案池未点火 / P5 外部探针心跳）带可复制命令、数值阈值与权限/升级分界，launcher 的 operatorpatrol maint_run 3600s 节流唤醒形状，以及归档后的验收路径（主 spec operator-patrol + 归档副本 checklist + checker 的活跃优先/归档回退解析）与故事证据边界。",
+    "invariants": [
+      {
+        "id": "INV-PATROL-CHECKLIST",
+        "statement": "巡检清单 MUST 含 P1 节点 / P2 公网残留 5xx / P3 主检出同步 / P4 提案池未点火 / P5 外部探针心跳 五段，每段有可复制 bash 判据命令与数值阈值（P2 >15 分钟、P3 behind >0、P4 task_ledger 0 行且 mtime >30 分钟、P5 >10 分钟），含「全绿轮只写一行」规则与 2026-12-20 回放基线（auth/auth-admin/im/paas-admin 502、demo/desk/lawbench 503、behind 37、ff-only 失败 21 次、4 个 change 零台账、探针心跳过期），不得含「视情况而定」；权限内/权限外分界与 report_status 四槽位（incidents_seen、actions_taken、evidence_paths、escalated）齐。",
+        "source": "openspec/specs/operator-patrol/spec.md；openspec/changes/archive/2026-12-26-tide-operator-patrol/notes/patrol-checklist.md",
+        "verification": "node scripts/check-operator-patrol.mjs --checklist-only → exit 0：check-operator-patrol: OK (checklist-only)；缺清单负例由 node scripts/test-check-operator-patrol.mjs 的 missing checklist is still red 用例钉红"
+      },
+      {
+        "id": "INV-PATROL-LAUNCHER",
+        "statement": "scripts/tide-launch.sh 在 tide 模式下 MUST 以 maint_run operatorpatrol 的 3600s 节流唤醒 tide-run-backlog.mjs，参数含 --changes tide-operator-patrol、--role operator、--harness claude、--fleet patrol-$(date +%m%d%H)、--allow-in-flight 与 --force-redo bl-tide-operator-patrol--1.1；全量 checker MUST 在该 maint_run 行本身校验 3600s 节流与 --force-redo bl-tide-operator-patrol--1.1，并校验 --role operator 与 bash -n。",
+        "source": "scripts/tide-launch.sh:401-402；openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.yaml 任务 1.2",
+        "verification": "node scripts/check-operator-patrol.mjs → exit 0：OK (checklist+launcher)；bash -c 'bash -n scripts/tide-launch.sh && grep -q \"operatorpatrol\" scripts/tide-launch.sh && grep -q \"tide-operator-patrol\" scripts/tide-launch.sh && node scripts/check-operator-patrol.mjs' → exit 0；缺节流或缺 force-redo 的负例由 node scripts/test-check-operator-patrol.mjs 第 5 条用例钉红"
+      },
+      {
+        "id": "INV-PATROL-ARCHIVE-RESOLUTION",
+        "statement": "change 归档后 scripts/check-operator-patrol.mjs MUST 先读活跃路径 openspec/changes/tide-operator-patrol/notes/patrol-checklist.md，缺失时回退读取最新的 openspec/changes/archive/*-tide-operator-patrol/notes/patrol-checklist.md；两处都缺 MUST 保持红（exit 1）。归档后主规格 MUST 以 openspec validate operator-patrol --type spec --strict 校验通过，归档条目 MUST 在 openspec validate --archived --strict 中 valid=true 且 issues=[]。",
+        "source": "scripts/check-operator-patrol.mjs resolveChecklist()；openspec/specs/operator-patrol/spec.md；openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.md 收尾记录",
+        "verification": "node scripts/test-check-operator-patrol.mjs → tests 5 / pass 5 / fail 0（覆盖活跃路径、归档路径、缺清单红、未接 launcher 红、缺节流或 force-redo 红）；openspec validate operator-patrol --type spec --strict → Specification 'operator-patrol' is valid；openspec validate --archived --strict --json → 2026-12-26-tide-operator-patrol valid=true issues=[]"
+      },
+      {
+        "id": "INV-PATROL-STORY-BOUNDARY",
+        "statement": "故事 us-operator-proactive-patrol 的载体 change tide-operator-patrol 归档后 MUST 保持蓝图 status=ready 与 links.changes 登记，不得手改 verified；归档 change 没有 acceptance.yaml 场景声明时，check-story-acceptance-decl 返回 no acceptance.yaml scenarios (ok)，story 场景 A1/A2/A3 的 covered/evidence MUST 如实保持未覆盖，由 Tide gate/verdict 按证据结算。",
+        "source": "product-blueprints/ops.yaml us-operator-proactive-patrol；openspec/changes/archive/2026-12-26-tide-operator-patrol/proposal.md",
+        "verification": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ops.yaml → OK — 14 story(ies), version 19；node scripts/tide-blueprint.mjs show us-operator-proactive-patrol --json → verdict=ready、declaredStatus=ready、tampered=false、gateVerdict=pass、reviewVerdict=pass、scenarios A1/A2/A3 covered=false；node scripts/check-story-acceptance-decl.mjs tide-operator-patrol → no acceptance.yaml scenarios (ok)"
+      }
+    ],
+    "components": [
+      {
+        "id": "patrol-checklist",
+        "name": "运维岗五段巡检清单",
+        "responsibility": "定义 P1–P5 五段判据命令、数值阈值与异常动作，记录 2026-12-20 回放基线，规定全绿轮只写一行规则、权限内/权限外处置分界与 report_status 四槽位；是 check-operator-patrol.mjs 的形状校验输入。",
+        "interfaces": [
+          "openspec/changes/archive/2026-12-26-tide-operator-patrol/notes/patrol-checklist.md"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "patrol-checker",
+        "name": "巡检清单与 launcher 接线判据脚本",
+        "responsibility": "校验清单五段、阈值、回放基线、权限分界与四槽位，支持 --checklist-only；全量模式校验 scripts/tide-launch.sh 的 maint_run operatorpatrol 行（3600s、--force-redo bl-tide-operator-patrol--1.1、--role operator）与 bash -n；解析 checklist 时活跃路径优先、缺失回退最新归档目录、两处都缺 exit 1。",
+        "interfaces": [
+          "node scripts/check-operator-patrol.mjs --checklist-only",
+          "node scripts/check-operator-patrol.mjs"
+        ],
+        "dependsOn": [
+          "patrol-checklist"
+        ]
+      },
+      {
+        "id": "patrol-checker-test",
+        "name": "判据脚本契约测试",
+        "responsibility": "用临时沙箱钉住五种形态：活跃路径通过、归档路径通过、缺清单红、未接 launcher 红、launcher 行缺 3600s 节流或 --force-redo 红。",
+        "interfaces": [
+          "node scripts/test-check-operator-patrol.mjs"
+        ],
+        "dependsOn": [
+          "patrol-checker"
+        ]
+      },
+      {
+        "id": "launcher-maint-slot",
+        "name": "launcher operatorpatrol maint_run 槽位",
+        "responsibility": "在 scripts/tide-launch.sh 的 tide 模式下按 3600s 节流唤醒一轮 operator 角色巡检回合（--changes tide-operator-patrol --role operator --harness claude --fleet patrol-$(date +%m%d%H) --allow-in-flight --force-redo bl-tide-operator-patrol--1.1）；不新增守护进程。",
+        "interfaces": [
+          "scripts/tide-launch.sh:401-402"
+        ],
+        "dependsOn": [
+          "patrol-checklist",
+          "patrol-checker"
+        ]
+      },
+      {
+        "id": "operator-patrol-spec-carrier",
+        "name": "归档 change 与主规格载体",
+        "responsibility": "以主规格 openspec/specs/operator-patrol/spec.md 承接 3 条 Requirement 与全部 Scenario，以归档副本保留 proposal/design/tasks/notes/spec delta；归档条目通过 strict 与 archived 校验。",
+        "interfaces": [
+          "openspec/specs/operator-patrol/spec.md",
+          "openspec/changes/archive/2026-12-26-tide-operator-patrol/",
+          "openspec validate operator-patrol --type spec --strict",
+          "openspec validate --archived --strict"
+        ],
+        "dependsOn": [
+          "patrol-checklist"
+        ]
+      },
+      {
+        "id": "story-evidence-carrier",
+        "name": "us-operator-proactive-patrol 故事证据登记",
+        "responsibility": "在 product-blueprints/ops.yaml 的 us-operator-proactive-patrol 以 links.changes 登记 tide-operator-patrol；场景 A1/A2/A3 的覆盖与证据由 Tide gate/verdict 按归档 change 与复跑证据结算，不改写故事 status。",
+        "interfaces": [
+          "product-blueprints/ops.yaml#us-operator-proactive-patrol"
+        ],
+        "dependsOn": [
+          "operator-patrol-spec-carrier"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "运维岗常设巡检的五段判据清单、数值阈值、回放基线与权限分界口径（主规格 operator-patrol）",
+        "巡检判据脚本 scripts/check-operator-patrol.mjs 与其 5 条契约测试（含归档路径回退与 launcher 行内断言）",
+        "launcher 的 operatorpatrol maint_run 唤醒形状（3600s 节流 + --role operator + --force-redo 1.1 卡）",
+        "归档 change 2026-12-26-tide-operator-patrol 与故事 us-operator-proactive-patrol 的 links.changes 证据链登记（只读核对）"
+      ],
+      "doesNotOwn": [
+        "巡检回合的实际运行时执行（role operator 的 tide-run-backlog 派发与 notes/patrol-<YYYYMMDD-HH>.md 落盘）",
+        "归档后 operatorpatrol 巡检在 tide-run-backlog.mjs 的归档计划寻址（resolvePlanPathFor 仅对 steward 开放归档回退，属后续 change）",
+        "蓝图故事 status=verified 的最终裁决（由 Tide gate/verdict 按场景证据结算，本包未手改）",
+        "其他并行 change 的归档与仓库级 archive-hygiene 清零",
+        "集群节点、公网域名、探针与外部服务的运行时实现（本包零改动）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-PATROL-01",
+        "decision": "本包只做收尾归档复核与契约/文档锁定：不重复执行 openspec archive，不改 scripts/check-operator-patrol.mjs、scripts/test-check-operator-patrol.mjs、scripts/tide-launch.sh、归档文件、主规格、product-blueprints/ 或台账。",
+        "consequence": "变更面限于 sprint 文档对象实例，行为回归风险低；若要改变巡检行为（如 operator 角色归档寻址或唤醒参数）必须另立 change 并同步契约测试。"
+      },
+      {
+        "id": "ADR-PATROL-02",
+        "decision": "checker 解析巡检清单采用「活跃路径优先、缺失回退最新 openspec/changes/archive/*-tide-operator-patrol」策略，并在全量模式把 3600s 节流与 --force-redo bl-tide-operator-patrol--1.1 断言钉在 launcher 的 operatorpatrol 行本身，同时保留缺清单红与未接 launcher 红两个负例。",
+        "consequence": "归档不破坏既有验收命令，也不会因 launcher 其它位置出现同名 token 而误绿；路径或接线漂移会先由 5 条契约测试暴露。"
+      },
+      {
+        "id": "ADR-PATROL-03",
+        "decision": "归档后验收以主规格 openspec validate operator-patrol --type spec --strict 与归档条目 openspec validate --archived --strict 承担；归档副本 tasks.yaml 2.1 中的 openspec validate tide-operator-patrol --strict 按不改历史归档原则保留原样。",
+        "consequence": "归档文件保持不可变；再跑原 2.1 命令会因 tide-operator-patrol 名字只在归档前有效而 exit 1（Unknown item），验收以主 spec 与 archived 校验为准。"
+      },
+      {
+        "id": "ADR-PATROL-04",
+        "decision": "故事 us-operator-proactive-patrol 保持 status=ready 与 links.changes 登记，场景 A1/A2/A3 的 covered/evidence 如实留待 Tide gate/verdict 结算，不手改蓝图 status，也不修改历史归档来补造 acceptance.yaml。",
+        "consequence": "故事晋级不在本包完成；归档后 check-story-acceptance-decl 对已归档 change 返回 no acceptance.yaml scenarios (ok)，证据链由归档 change、主 spec 与复跑校验共同承载。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node scripts/check-operator-patrol.mjs --checklist-only",
+        "result": "exit 0：check-operator-patrol: OK (checklist-only)",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-operator-patrol.mjs 与 tasks.yaml 1.2 验收命令",
+        "result": "exit 0：check-operator-patrol: OK (checklist+launcher)；bash -n scripts/tide-launch.sh 通过",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-check-operator-patrol.mjs",
+        "result": "exit 0：tests 5 / pass 5 / fail 0 / cancelled 0 / skipped 0（活跃路径、归档路径、缺清单红、未接 launcher 红、缺节流或 force-redo 红）",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate operator-patrol --type spec --strict 与 openspec validate --archived --strict --json",
+        "result": "exit 0：Specification 'operator-patrol' is valid；归档条目 2026-12-26-tide-operator-patrol valid=true、issues=[]；openspec list 无 tide-operator-patrol 活跃条目",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ops.yaml",
+        "result": "exit 0：product-blueprints/ops.yaml: OK — 14 story(ies), version 19；strict 通过（临时软链共享 node_modules 提供 yaml 依赖）",
+        "status": "passed"
+      },
+      {
+        "check": "goal-loop 缺口扫描（ops 蓝图）与 check-story-acceptance-decl",
+        "result": "ops 蓝图候选 6 条、operator-patrol / us-operator-proactive-patrol 命中 0 条；check-story-acceptance-decl tide-operator-patrol → no acceptance.yaml scenarios (ok)",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/tide-blueprint.mjs show us-operator-proactive-patrol --json",
+        "result": "verdict=ready、declaredStatus=ready、tampered=false；gateVerdict=pass、reviewVerdict=pass；scenarios A1/A2/A3 covered=false、evidence=[]；scenarioCoverage declared=0、missing A1,A2,A3",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate tide-operator-patrol --strict 与 node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "前者 exit 1（Unknown item，归档后名字失效属预期）；后者 exit 1 且 offender 为 bench-observation-ontology-metric-defs-evidence、sentiment-analysis-quickstart-guide-evidence、wanxing-listing-review-evidence 三个并行在途 change，清单不含 tide-operator-patrol",
+        "status": "failed"
+      },
+      {
+        "check": "validateObjectDocument 校验 pkt-009-change-summary 与 pkt-009-architecture-impact，以及 git diff --check",
+        "result": "两份对象实例 status=present（errors=[]、warnings=[]，checks=no-placeholder-markers/refs-resolve）；git diff --check exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-PATROL-OPERATOR-RESOLVE",
+        "risk": "归档后 scripts/tide-launch.sh 第 402 行仍以 --changes tide-operator-patrol --role operator 调用 tide-run-backlog.mjs，而 resolvePlanPathFor 的归档回退只开放给 steward；若 PG changes 行没有计划，每小时巡检回合可能退化为 legacy 卡。",
+        "mitigation": "上一轮 pkt-022/pkt-008 已记录该遗留；本包按最小改动原则未改核心派发逻辑。另立 change 为 operator 角色增加归档计划寻址（或改指常驻载体）并同步测试。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-PATROL-ARCHIVE-HYGIENE",
+        "risk": "仓库级 scripts/test-openspec-archive-hygiene.mjs 因 3 个并行在途 change 全部勾选未归档而红，可能掩盖单个包归档是否生效。",
+        "mitigation": "核对 offender 清单确认不含 tide-operator-patrol，并以 openspec list 无活跃条目、openspec validate --archived 条目 valid=true 与 goal-loop 扫描 0 命中共同证明归档生效；并行包完成后复跑。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-PATROL-STORY-EVIDENCE",
+        "risk": "故事 us-operator-proactive-patrol 仍 verdict=ready、scenarios A1/A2/A3 covered=false/evidence=[]（归档 change 无 acceptance.yaml 场景声明，scenarioCoverage declared=0）。",
+        "mitigation": "不手改蓝图 status、不修改历史归档；由 Tide gate/verdict 按归档 change 与复跑校验证据结算，必要时另立 change 补场景证据声明。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-PATROL-DEPS",
+        "risk": "蓝图 strict 校验依赖 yaml 包；本工作树原本没有 node_modules，验证期间临时软链同机共享 /Users/chengsishi/finddata/paas/node_modules（.gitignore 第 6 行已忽略，不入库），换机缺该共享依赖时蓝图 strict 无法直接复跑。",
+        "mitigation": "checker、其测试与 openspec 校验不依赖共享 node_modules；需在无共享依赖环境复跑蓝图 strict 时先 npm ci 安装依赖。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/proposal.md"
+    },
+    {
+      "id": "archived-design",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/design.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.yaml"
+    },
+    {
+      "id": "archived-tasks-md",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/tasks.md"
+    },
+    {
+      "id": "archived-patrol-checklist",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/notes/patrol-checklist.md"
+    },
+    {
+      "id": "archived-red-green-evidence",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/notes/red-green-evidence.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-26-tide-operator-patrol/specs/operator-patrol/spec.md"
+    },
+    {
+      "id": "operator-patrol-spec",
+      "path": "../../../../../openspec/specs/operator-patrol/spec.md"
+    },
+    {
+      "id": "patrol-checker",
+      "path": "../../../../../scripts/check-operator-patrol.mjs"
+    },
+    {
+      "id": "patrol-checker-test",
+      "path": "../../../../../scripts/test-check-operator-patrol.mjs"
+    },
+    {
+      "id": "tide-launcher",
+      "path": "../../../../../scripts/tide-launch.sh"
+    },
+    {
+      "id": "backlog-runner",
+      "path": "../../../../../scripts/tide-run-backlog.mjs"
+    },
+    {
+      "id": "blueprint-ops",
+      "path": "../../../../../product-blueprints/ops.yaml"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-009-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-009 收尾归档复核 change tide-operator-patrol：锁定 operator-patrol 机制四条不变量（五段清单与权限/四槽位、launcher 3600s + force-redo 唤醒形状、活跃优先/归档回退与主 spec 校验、故事证据边界）、六个组件与归属边界、四条关键决策、复跑验证与四条风险；补全本架构规格对象实例并置 status=review。"
+    }
+  ]
+}

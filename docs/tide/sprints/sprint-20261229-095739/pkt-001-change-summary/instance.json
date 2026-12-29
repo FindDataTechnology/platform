@@ -1,0 +1,188 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change bench-batch-compare-evidence 收尾归档：用 openspec archive 把活跃区 14/14 任务已勾选的 change 整体移入 openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/（5 个文件与归档前逐一 sha256 一致），并把规格增量（Purpose 与 3 条 Requirement，含 acc-bench-cmp-1/2 两条场景）合并进主规格 openspec/specs/bench-batch-compare-evidence/spec.md；归档前后复跑 acc-bench-cmp-1/2 场景探针、16+43 条相关单测与声明/蓝图/主规格 strict 校验全绿，故事 us-bench-batch-compare 保持 draft 且仍经 links.changes 关联该 change（由 Tide gate/verdict 结算，未手改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/bench-batch-compare-evidence/ → openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/",
+        "description": "收尾归档：执行 openspec archive bench-batch-compare-evidence --yes --json；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/bench-batch-compare-evidence/spec.md 共 5 个文件原样移入归档目录（逐一 sha256 与归档前一致），活跃区不再残留该 complete-but-open change（openspec list 不再列出，archive-hygiene offender 列表命中 0）。"
+      },
+      {
+        "area": "openspec/specs/bench-batch-compare-evidence/spec.md",
+        "description": "openspec archive 将规格增量的 Purpose 与 3 条 Requirement（compareBatches 返回两批 rubric 版本与 6 桶得分分布对照且跨版本标注「跨版本，分数不可直接比」、unit_changes=null；同版本逐单元列出分数差与变化方向且总分相同仍可见结构差异；场景声明与蓝图双侧登记）合并入主规格（totals: added 3, modified 0, removed 0, renamed 0，## ADDED Requirements → ## Requirements）；归档后 openspec validate bench-batch-compare-evidence --strict 输出 Specification 'bench-batch-compare-evidence' is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后的主规格、bench 蓝图、场景探针、相关实现与单测、声明/蓝图/归档卫生校验脚本），status 置为 review、version 置为 1.0.0，changelog 追加本次记录，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario acc-bench-cmp-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-batch-compare.acc-bench-cmp-1: 同域跨版本两批返回 rubric 版本与 6 桶得分分布对照，并标注「跨版本，分数不可直接比」且不给逐单元涨跌",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario acc-bench-cmp-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-bench-batch-compare.acc-bench-cmp-2: 同版本两批总分与分布相同（mean 0.625、pass 5/8）仍逐单元列出 unit-a 跌 -0.5 / unit-b 涨 +0.5 / 2 单元持平",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs",
+        "result": "归档前 exit 0：tests 16 / pass 16 / fail 0（worktree 无 node_modules，按仓库既有做法临时建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 后运行，验证后已移除软链）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-bench-ops-client.mjs",
+        "result": "归档前 exit 0：tests 43 / pass 43 / fail 0（含 compareVerdictBatches 与 bench_batch_compare MCP 工具路径）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-compare-evidence",
+        "result": "归档前 exit 0：bench-batch-compare-evidence: 2 scenario declaration(s) valid；归档后该脚本只扫活跃区 change 目录，输出 bench-batch-compare-evidence: no acceptance.yaml scenarios (ok)（exit 0），归档 acceptance.yaml 与归档前 sha256 一致",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-compare-evidence --strict；openspec validate --archived",
+        "result": "归档前：Change 'bench-batch-compare-evidence' is valid（exit 0）；归档后主规格：Specification 'bench-batch-compare-evidence' is valid（exit 0）；openspec validate --archived 中该条为 ✓ change/2026-12-29-bench-batch-compare-evidence（全仓输出 exit 1 系历史归档 change 未勾选任务所致：Totals 1267 passed / 505 failed）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive bench-batch-compare-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-bench-batch-compare-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "归档前后各跑一次均 exit 0：product-blueprints/bench.yaml: OK — 10 story(ies), version 11；✔ strict 通过（蓝图 version 已由同 sprint 并行包 bench-batch-list-evidence 推到 11，本包未改蓝图；us-bench-batch-compare 仍 links.changes: [bench-batch-compare-evidence]、status: draft）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list（过滤 us-bench-batch-compare）",
+        "result": "归档后：us-bench-batch-compare draft changes(1): bench-batch-compare-evidence:未判（故事仍识别该载体 change，status 保持 draft 未手改）",
+        "status": "passed"
+      },
+      {
+        "command": "归档前后 5 个文件逐一 shasum -a 256 比对；git diff --check；nodes 校验 instance.json",
+        "result": "5 个迁移文件（.openspec.yaml ce1bf33b、acceptance.yaml 5d29e9ec、proposal.md 357a6fb4、delta spec 63437a57、tasks.md 1ec8c031）sha256 与归档前逐一一致；git diff --check exit 0；instance.json 经 validateObjectDocument 校验为 present（doc-change-summary@1.0.0 · review）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-batch-compare-evidence",
+        "result": "归档前 exit 0：ensure-purpose: bench-batch-compare-evidence 已在 delta spec 带 Purpose（或无需补齐）；归档后该脚本只认活跃区 change 目录，输出 ensure-purpose: change directory missing: openspec/changes/bench-batch-compare-evidence（exit 1），属归档后预期（delta spec 已合并进主规格）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "本 change 已从 complete-but-open offender 列表移除（输出 offender 列表中 bench-batch-compare-evidence 命中 0）；该仓库级测试仍因并行工作包负责的 18 个活跃 change 未归档而失败（tests 4 / pass 3 / fail 1），超出本包 scope，未改动它们",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 18 个 offender（bench-batch-list-evidence、bench-observation-fact-snapshot-evidence、career-verdict-evaluate-evidence、ecommerce-sku-lookup-by-id、erp-industry-templates-evidence、facet-capset-declare-evidence、law-workbench-matter-workspace-evidence、marketing-campaign-review-evidence、marketing-name-to-entity、mobile-cloud-dev-agent-device-evidence、ops-incident-20261228-0052-node-cheap-6-6443、securities-reset-idempotent-evidence、serious-social-message-dedup-evidence、serious-text-citation-validity-evidence、team-builder-rbac-by-preference-evidence、team-member-knowledge-role-evidence、wanxing-listing-review-evidence、yizuo-fleet-from-template-evidence）均属并行工作包的活跃 change，需各自收尾包归档后整体才转绿。",
+      "openspec validate --archived 全仓 exit 1（Totals 1267 passed / 505 failed）来自历史归档 change 的未勾选任务，与本包归档条目无关（该条为 ✓）。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档的 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档文件 sha256 一致性佐证。",
+      "归档后 scripts/openspec-ensure-purpose.mjs 只认活跃区 change 目录，报 change directory missing（exit 1），属归档后预期；归档前该检查 exit 0（已在 delta spec 带 Purpose）。",
+      "主规格中「场景声明与蓝图双侧登记」Requirement 的 Scenario 文案写的是归档前蓝图 version 10 的输出样例；归档时蓝图已由并行包推进到 version 11（story 数与 links.changes 未变），delta spec 已原样归档合并，未回头改写历史规格文本。",
+      "本 worktree 初始无 node_modules；跑单测与 YAML 校验脚本时按仓库既有做法临时建 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules，验证后已移除软链，未提交任何依赖变更。",
+      "故事 us-bench-batch-compare 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算（tide-blueprint list 显示「未判」）；本包保持 status=draft，未手改 verified。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 bench-batch-compare-evidence 证据结算通过后，us-bench-batch-compare 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行收尾包归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 complete-but-open offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/specs/bench-batch-compare-evidence/spec.md"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/.openspec.yaml"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/bench-batch-compare-evidence/spec.md"
+    },
+    {
+      "id": "bench-blueprint",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "bench-stories-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "bench-batch-compare-impl",
+      "path": "../../../../../lib/bench-batch-compare.js"
+    },
+    {
+      "id": "bench-ops-client-impl",
+      "path": "../../../../../lib/bench-ops-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "bench-batch-compare-test",
+      "path": "../../../../../test/bench-batch-compare.test.mjs"
+    },
+    {
+      "id": "bench-batch-provenance-test",
+      "path": "../../../../../test/bench-batch-provenance.test.mjs"
+    },
+    {
+      "id": "bench-ops-client-test",
+      "path": "../../../../../scripts/test-bench-ops-client.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 完成 bench-batch-compare-evidence 收尾归档：openspec archive 将 change 移入 openspec/changes/archive/2026-12-29-bench-batch-compare-evidence/，主规格 openspec/specs/bench-batch-compare-evidence/spec.md 合并 3 条 Requirement；归档前后复跑 acc-bench-cmp-1/2 场景探针、16+43 条相关单测、声明/蓝图/主规格 strict 校验并记录真实输出与遗留风险"
+    }
+  ]
+}

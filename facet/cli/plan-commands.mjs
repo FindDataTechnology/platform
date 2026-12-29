@@ -22,6 +22,7 @@ import {
   updateExecutionPlanApplied,
   executionPlanStorePath,
 } from "../../lib/execution-plan-store.js";
+import { resolveSprintCapacityLimit } from "../../lib/tide-concurrency.js";
 
 const BOOLEAN_FLAGS = new Set(["json", "help", "dry-run", "no-save", "force"]);
 
@@ -30,7 +31,7 @@ const USAGE = [
   "facet plan list",
   "facet plan show --id planId",
   "facet plan validate --file plan.json",
-  "facet plan apply --id planId --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..18",
+  "facet plan apply --id planId --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..TIDE_SLOT_TARGET",
   "facet plan status --id planId --db sqlite",
   "facet plan run --file goal.json --repo . --harness doubao --out plan.json",
 ];
@@ -288,7 +289,8 @@ async function runApply({ flags, deps }) {
   if (!baseSha) throw Object.assign(new Error("cannot resolve base commit in " + repo + "; pass --base"), { code: "PLAN_APPLY_ARGS_INVALID" });
   const waveId = flags.wave ?? null;
   const fleetId = flags.fleet ?? ("plan-" + plan.planId);
-  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: plan.budget?.maxConcurrent ?? 1 });
+  const capacityLimit = resolveSprintCapacityLimit(deps.env ?? process.env);
+  const capacity = intFlag(flags.capacity, "capacity", { min: 1, max: capacityLimit, fallback: Math.min(capacityLimit, Number(plan.budget?.maxConcurrent) || 1) });
   const ledger = await configureLedger(flags);
   const { materializeExecutionPlan, buildPlanChangeRowInput } = await import("../../server/execution-plan-tide.js");
   const pgBackend = ledger.ledgerUsesPg?.() === true;
@@ -344,7 +346,7 @@ async function runRun({ flags, deps }) {
   }
   // apply 侧的 --capacity 先校验：用法错误不该先花一次 AI 规划并把计划落库。
   if (flags.capacity !== undefined) {
-    intFlag(flags.capacity, "capacity", { min: 1, max: 18, fallback: 1 });
+    intFlag(flags.capacity, "capacity", { min: 1, max: resolveSprintCapacityLimit(deps.env ?? process.env), fallback: 1 });
   }
   const proposed = await runPropose({ flags, deps });
   if (proposed.ok === false) return proposed;

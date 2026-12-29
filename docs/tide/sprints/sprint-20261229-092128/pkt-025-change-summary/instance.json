@@ -1,0 +1,145 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-025-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 marketing 故事 us-mkt-name-to-entity：基于当前集成分支（7a7c3ebaf4，含最新 main 合并）重新落地访客名字→实体解析模块与匿名只读路由（/api/marketing/public/entities/resolve|search，复用既有 registerMarketingDataCoverageRoutes 挂载入口、不改 server.js/RBAC 宿主文件），名录精确优先匹配并标明解析依据、歧义返回候选请用户选、自然语言模糊查找逐候选给命中理由、零命中明确回「没有匹配实体」；在 2026-12-29 重跑只读探针落盘带日期回执（resolve_entity schema 无 name 参数漂移与 semantic_search_entities 4 查询零命中如实记录），两条验收场景、17 条单测/loopback 集成测试与 20 条 marketing 场景判据全绿。",
+    "changes": [
+      {
+        "area": "lib/market-entity-resolve.js（新增）",
+        "description": "实现 resolveEntityName（按 code/name_zh/name_en/anchor 精确优先、子串次之匹配 list_entities 名录；唯一命中返回实体 code/中英文名/类型 + basis 解析依据；多命中返回 ambiguous + candidates + needs_user_choice，不猜一个；无命中返回 not_found +「没有匹配实体」）、semanticSearchEntities（调 semantic_search_entities 逐候选生成 match_reason；零命中明确回「没有匹配实体」，不编造不顶替）、resolveMarketEntity（先查名录再语义兜底）与 analyzeEntityResolveReceipt（如实记录 resolve_entity 注解漂移与语义零命中）。"
+      },
+      {
+        "area": "server/routes/market-entity-resolve.js（新增）+ server/routes/marketing-data-coverage.js（接入挂载）",
+        "description": "提供匿名只读 GET /api/marketing/public/entities/resolve?name=... 与 /search?q=...（支持 format=text、目录 5 分钟缓存、上游未授权/不可达诚实 503 带错误码）。通过 registerMarketingDataCoverageRoutes 既有 server.js 挂载入口注册，复用 /api/marketing/public/* 匿名豁免前缀；不改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 这些上次 land 冲突的共享文件。"
+      },
+      {
+        "area": "scripts/probe-market-entity-resolve.mjs（新增）+ openspec/changes/marketing-name-to-entity/receipts/2026-12-29-market-entity-resolve.json（新增）",
+        "description": "只读探针实测 market-public 并于 2026-12-29T01:53:25.988Z 重新落盘带日期回执：14 工具在册，resolve_entity inputSchema 仅 entity_type/entity_id/source/identifier（只给 name 被 pydantic 拒绝、实为 anchors 映射，漂移已记），semantic_search_entities 4 查询均 count=0/results=[]（gap 已记），list_entities 50 实体（crypto 2/fund 3/index 4/province 31/stock 10），真实存在的「比特币」解析到 BTC。"
+      },
+      {
+        "area": "test/market-entity-resolve.test.mjs（新增）",
+        "description": "17 条测试覆盖纯函数解析/歧义/零命中/排除 code 占位名、2026-12-29 回执分析与真实名录解析、真实 loopback HTTP 的 market-public MCP 客户端与匿名路由（含 400/401→503/缓存、匿名前缀与 registerMarketingDataCoverageRoutes 既有入口挂载验证）；回执路径支持归档目录回落。"
+      },
+      {
+        "area": "scripts/test-marketing-stories.mjs + openspec/changes/marketing-name-to-entity/（新增）+ openspec/specs/marketing-name-to-entity/spec.md（新增）+ product-blueprints/marketing.yaml",
+        "description": "新增 us-mkt-name-to-entity.acc-mkt-resolve-1/2 两条真跑场景判据（锚定 2026-12-29 带日期回执与解析行为）；补齐 change 的 .openspec.yaml/proposal.md/acceptance.yaml/tasks.yaml/tasks.md/specs/marketing-name-to-entity/spec.md（带 Purpose）并同步主规格 openspec/specs/marketing-name-to-entity/spec.md；蓝图仅登记 links.changes 与版本 10→11 历史（故事 status 保持 draft，不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-025-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps 与 refs 真实相对路径），version 由 0.1.0 置 1.0.0、status 由 draft 置 review，changelog 追加本次记录；id/template/objectType/kind 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/probe-market-entity-resolve.mjs --snapshot openspec/changes/marketing-name-to-entity/receipts/2026-12-29-market-entity-resolve.json",
+        "result": "exit 0；captured_at=2026-12-29T01:53:25.988Z；工具 14 个；resolve_entity name-only 探针被拒（Unexpected keyword argument），semantic_search_entities 4 查询 count=0/results=[]，list_entities 50 实体；discrepancies=[resolve_entity_annotation_name_drift, semantic_search_live_zero_hits, sample_name_absent_moutai, sample_name_absent_shenzhen]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/market-entity-resolve.test.mjs",
+        "result": "tests 17 / pass 17 / fail 0（suites 4；含 loopback fake MCP 客户端、匿名路由与既有 server.js 挂载入口验证）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-name-to-entity --scenario acc-mkt-resolve-1",
+        "result": "pass us-mkt-name-to-entity.acc-mkt-resolve-1: 带日期回执 2026-12-29T01:53:25.988Z · 2 工具在册（resolve_entity 实测无 name 参数，漂移已记）· 「茅台」→ stock 600519 贵州茅台/Kweichow Moutai（依据 name_zh_contains）· 「深圳」歧义 → 2 候选请选 · 实时名录 50 实体中「比特币」→ BTC，缺的「茅台」「深圳」如实没有匹配实体",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-name-to-entity --scenario acc-mkt-resolve-2",
+        "result": "pass us-mkt-name-to-entity.acc-mkt-resolve-2: 带日期回执 2026-12-29T01:53:25.988Z · semantic_search_entities 实测 4 查询全 count=0（已记 gap）· 候选路径 2 候选逐个带命中理由（score=0.92/0.88）· 零命中路径明确「没有匹配实体」且无编造实体行/相近顶替",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/market-entity-resolve.test.mjs test/marketing-data-coverage.test.mjs",
+        "result": "tests 30 / pass 30 / fail 0（改动挂载点后既有 data-coverage 路由测试不受影响）",
+        "status": "passed"
+      },
+      {
+        "command": "逐条运行 scripts/test-marketing-stories.mjs 的全部 18 条既有 marketing 场景判据",
+        "result": "18/18 PASS（us-mkt-landing-page / entity-directory / quickstart-signal-search / campaign-review / inquiry-handoff / verified-value-read / overseas-signals / data-coverage-browse / vertical-directories 无回归），加上新 2 条共 20 条全绿",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-name-to-entity && node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "marketing-name-to-entity: 2 scenario declaration(s) valid；product-blueprints/marketing.yaml: OK — 12 story(ies), version 11（✔ strict 通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-name-to-entity --type change --strict && openspec validate marketing-name-to-entity --type spec --strict && node scripts/openspec-ensure-purpose.mjs --root . --change marketing-name-to-entity",
+        "result": "Change 'marketing-name-to-entity' is valid；Specification 'marketing-name-to-entity' is valid；ensure-purpose: 已在 delta spec 带 Purpose",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check lib/market-entity-resolve.js server/routes/market-entity-resolve.js server/routes/marketing-data-coverage.js scripts/probe-market-entity-resolve.mjs scripts/test-marketing-stories.mjs test/market-entity-resolve.test.mjs && git diff --check",
+        "result": "Checked 6 files. No fixes applied（biome rc=0）；git diff --check 无输出 rc=0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-025-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "semantic_search_entities 线上当前 4 个查询均 count=0/results=[]：候选 match_reason 的呈现路径仅由回执结构 + loopback 合成候选回执单测覆盖，尚无线上真实候选回执。",
+      "resolve_entity 线上 schema 不含 name/query（实为 anchors 映射），与注解「把名字解析成实体」存在漂移；本实现以 list_entities 名录匹配 + semantic_search_entities 兜底提供名字解析，漂移已写入回执 discrepancies。",
+      "线上公开名录 50 实体中不含「茅台」「深圳」（stock name_zh 为代码、city 为空），因此实时解析如实返回 not_found「没有匹配实体」；名录补齐中文名称/城市实体后同一解析器可直接命中。",
+      "新路由位于 /api/marketing/public/entities/*（cell 侧匿名可达并已 loopback 验证），未改 gateway/index.js；与既有 data-coverage 公开路由一样，若经公网网关匿名访问还需补 gateway 转发规则。",
+      "上次 land 失败源于 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 的集成冲突；本轮设计不改这三个共享文件，挂载经既有 registerMarketingDataCoverageRoutes 入口，但最终仍需 Tide 串行集成验证确认与最新 main 无冲突。"
+    ],
+    "followUps": [
+      "按需在 gateway/index.js 为 /api/marketing/public/entities/resolve|search（及 data-coverage）补匿名转发规则，让公网落地页直接访问。",
+      "公开实体名录补齐 A 股中文名称与城市实体后重跑 probe-market-entity-resolve.mjs，复核「茅台」「深圳」可解析到 code。",
+      "Tide 集成验证后归档 openspec/changes/marketing-name-to-entity（归档时主规格 openspec/specs/marketing-name-to-entity/spec.md 已同步落盘）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "entity-resolve-lib",
+      "path": "../../../../../lib/market-entity-resolve.js"
+    },
+    {
+      "id": "entity-resolve-route",
+      "path": "../../../../../server/routes/market-entity-resolve.js"
+    },
+    {
+      "id": "entity-resolve-receipt",
+      "path": "../../../../../openspec/changes/marketing-name-to-entity/receipts/2026-12-29-market-entity-resolve.json"
+    },
+    {
+      "id": "entity-resolve-spec",
+      "path": "../../../../../openspec/changes/marketing-name-to-entity/specs/marketing-name-to-entity/spec.md"
+    },
+    {
+      "id": "entity-resolve-main-spec",
+      "path": "../../../../../openspec/specs/marketing-name-to-entity/spec.md"
+    },
+    {
+      "id": "entity-resolve-tests",
+      "path": "../../../../../test/market-entity-resolve.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-025 补全 marketing us-mkt-name-to-entity：基于当前集成分支重新实现名字→实体解析（lib/route/匿名公开挂载/探针/2026-12-29 带日期回执/场景判据与测试），补齐 change 文档、主规格与蓝图 links.changes（version 10→11），并记录全部验证结果。"
+    }
+  ]
+}

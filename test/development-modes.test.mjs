@@ -14,7 +14,8 @@ import {
 } from "../lib/development-modes.js";
 import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
-import { readSprintSnapshot } from "../facet/sprint-routes.js";
+import { buildModesPayload, readSprintSnapshot } from "../facet/sprint-routes.js";
+import { compareDevModeExplanations, explainDevMode } from "../lib/development-mode-explain.js";
 import { methodPromptLines } from "../lib/development-methods.js";
 import { buildPacketPrompt } from "../lib/facet-sprint.js";
 
@@ -146,7 +147,9 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.documents[0].template.id, "doc-change-summary");
   assert.equal(entry.documents[0].template.version, "1.0.0");
   assert.match(entry.documents[0].template.digest, /^sha256:[0-9a-f]{64}$/);
-  assert.equal(entry.documents[1].required, false);
+  assert.equal(entry.documents[0].scope, "packet");
+  assert.equal(entry.documents[1].required, true, "条件命中即必选");
+  assert.equal(entry.documents[1].scope, "packet");
   assert.equal(entry.documents[1].when, "architecture_changed");
   assert.equal(entry.documents[1].template.id, "doc-architecture-spec");
   assert.equal(entry.documents[1].template.version, "1.1.0");
@@ -154,9 +157,10 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.method.name, "Scrum（敏捷交付）");
   assert.deepEqual(entry.method.stages.map((s) => s.id), ["plan", "implement", "verify", "land"]);
   assert.deepEqual(entry.method.stages.map((s) => s.role), ["worker", "worker", "worker", "integrator"]);
-  assert.equal(entry.method.gates.length, 3);
+  assert.deepEqual(entry.method.gates.map((g) => g.id), ["acceptance", "verify-command", "delivery-docs", "integration"]);
   assert.equal(entry.method.gates[0].stage, "verify");
-  assert.equal(entry.method.gates[1].stage, "land");
+  assert.equal(entry.method.gates[1].stage, "verify");
+  assert.equal(entry.method.gates[2].stage, "land");
   assert.equal(entry.method.roles.length, 2);
   assert.equal(entry.method.roles[0].id, "worker");
 
@@ -175,7 +179,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(summary.documents[0].title, "变更摘要");
   assert.equal(summary.documents[0].template.id, "doc-change-summary");
   assert.equal(summary.method.id, "scrum");
-  assert.equal(summary.method.gates.length, 3);
+  assert.equal(summary.method.gates.length, 4);
   assert.equal(summary.method.gates.some((g) => g.id === "delivery-docs" && g.check === "documents-required"), true);
   assert.equal(summary.method.bindings.memory.keyBy, "change");
 
@@ -197,7 +201,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(fastValidated.ok, true);
   assert.equal(fastValidated.documents.length, 2);
   assert.equal(fastValidated.method.id, "scrum");
-  assert.equal(fastValidated.method.gates.length, 3);
+  assert.equal(fastValidated.method.gates.length, 4);
   assert.equal(fastValidated.documents[0].path, "docs/tide/sprints/{sprintId}/{packetId}-change-summary");
   assert.equal(fastValidated.documents[0].format, "object");
 });
@@ -499,7 +503,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.modePlugin.documents[1].when, "architecture_changed");
     assert.equal(r.out.modePlugin.method.id, "scrum");
     assert.equal(r.out.modePlugin.method.stages.length, 4);
-    assert.equal(r.out.modePlugin.method.gates.length, 3);
+    assert.equal(r.out.modePlugin.method.gates.length, 4);
     assert.equal(r.out.stats.total, 4);
     assert.equal(r.out.scan.changeGaps, 1, "fast-sprint sources include active changes without --include-changes");
     assert.equal(r.out.scan.storyGaps, 3);
@@ -543,7 +547,7 @@ test("fast-sprint mode organizes stories into a sprint, injects materials, and k
     assert.equal(r.out.stats.byStatus.awaiting_integration, 4, JSON.stringify(r.out));
     assert.equal(prompts.length, 4);
     for (const { prompt } of prompts) {
-      assert.match(prompt, /开发模式：快捷开发模式（fast-sprint v1\.0\.0）/);
+      assert.match(prompt, /开发模式：快捷开发模式（fast-sprint v1\.\d+\.\d+）/);
       assert.match(prompt, /开发方法：Scrum（敏捷交付）（scrum）/);
       assert.match(prompt, /方法阶段：/);
       assert.match(prompt, /1\. plan · Sprint 规划/);
@@ -676,6 +680,126 @@ test("facet mode recommend exposes ranked choices for AI/customer selection", as
   assert.match(r.out.recommended.reason, /领域/);
 });
 
+test("facet mode explain/compare and catalog expose stage contracts and readiness", async () => {
+  const ids = ["fast-sprint", "tdd", "bdd", "ddd", "discovery", "spec-driven", "hybrid", "solution-design"];
+  const listed = listDevModes({ repoRoot: REPO_ROOT });
+  for (const id of ids) assert.ok(listed.modes.some((mode) => mode.id === id), `missing builtin ${id}`);
+  for (const id of ids) {
+    const r = await runModeCli(["explain", id, "--strict", "--repo", REPO_ROOT]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.ok, true);
+    assert.equal(r.out.schema, "tide-development-mode-explain/1");
+    assert.equal(r.out.readiness.ok, true, `${id}: ${JSON.stringify(r.out.readiness)}`);
+    assert.ok(r.out.stages.length >= 1);
+    for (const stage of r.out.stages) {
+      assert.ok(stage.materials.length >= 1, `${id}/${stage.id} has no playbook material`);
+      assert.ok(Array.isArray(stage.documents));
+      assert.ok(Array.isArray(stage.gates));
+    }
+    assert.ok(r.out.readiness.checks.some((check) => check.id === "document-gates" && check.ok));
+    assert.ok(r.out.readiness.checks.some((check) => check.id === "verify-command" && check.ok));
+  }
+  const cmp = await runModeCli(["compare", "--strict", "--repo", REPO_ROOT]);
+  assert.equal(cmp.code, 0, JSON.stringify(cmp));
+  assert.ok(cmp.out.count >= 8);
+  assert.equal(cmp.out.allReady, true);
+  const tdd = cmp.out.modes.find((mode) => mode.id === "tdd");
+  assert.deepEqual(tdd.stageFlow, ["red", "green", "refactor", "verify", "land"]);
+  assert.equal(tdd.stageCount, 5);
+  const fast = cmp.out.modes.find((mode) => mode.id === "fast-sprint");
+  assert.equal(fast.sprintBatch, true);
+  const bdd = cmp.out.modes.find((mode) => mode.id === "bdd");
+  assert.equal(bdd.judgeGateCount, 1);
+  assert.equal(bdd.autoJudgeGateCount, 1);
+  assert.equal(bdd.judgeGates[0].id, "scenario-review");
+  assert.equal(cmp.out.schema, "tide-development-mode-compare/1");
+  const specifyStage = bdd.stageDocuments.find((stage) => stage.stage === "specify");
+  assert.ok(specifyStage && specifyStage.documents.some((doc) => doc.id === "feature-spec" && doc.scope === "packet" && doc.required && doc.template?.id));
+  const hybrid = cmp.out.modes.find((mode) => mode.id === "hybrid");
+  assert.ok(hybrid.stageDocuments.some((stage) => stage.stage === "discover" && stage.documents.some((doc) => doc.id === "discovery-brief")));
+  const solution = cmp.out.modes.find((mode) => mode.id === "solution-design");
+  const reviewStage = solution.stageDocuments.find((stage) => stage.stage === "review");
+  assert.ok(reviewStage && reviewStage.documents.some((doc) => doc.id === "capability-solution" && doc.scope === "domain"));
+  assert.equal(fast.stageDocuments.every((stage) => Array.isArray(stage.documents)), true);
+  assert.ok(fast.stageDocuments.some((stage) => stage.stage === "land" && stage.documents.some((doc) => doc.id === "change-summary")));
+
+  const bddSummary = summarizeDevMode(loadDevModeSnapshot("bdd", { repoRoot: REPO_ROOT }));
+  const brokenMaterials = explainDevMode({ ...bddSummary, materials: [] });
+  assert.equal(brokenMaterials.readiness.ok, false);
+  assert.ok(brokenMaterials.readiness.failedChecks.includes("stage-materials"));
+  const brokenJudge = explainDevMode({
+    ...bddSummary,
+    method: {
+      ...bddSummary.method,
+      gates: bddSummary.method.gates.map((gate) => gate.type === "judge" ? { ...gate, judge: { harness: "doubao" } } : gate),
+    },
+  });
+  assert.equal(brokenJudge.readiness.ok, false);
+  assert.ok(brokenJudge.readiness.failedChecks.includes("judge-config"));
+  assert.equal(compareDevModeExplanations([brokenJudge]).allReady, false);
+
+  const payload = buildModesPayload({ repoRoot: REPO_ROOT });
+  assert.equal(payload.readiness.ok, true);
+  assert.ok(payload.readiness.total >= 8);
+  assert.equal(payload.modes.filter((mode) => ids.includes(mode.id)).every((mode) => mode.readiness?.ok && Array.isArray(mode.explain?.stages)), true);
+});
+
+test("mode stats aggregates gate judge outcomes and recommend surfaces them", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-cli-judge-"));
+  try {
+    fs.writeFileSync(
+      path.join(dir, "sprint-bdd.json"),
+      JSON.stringify({
+        sprintId: "sprint-bdd",
+        mode: "bdd",
+        packets: [
+          {
+            status: "integrated",
+            attempts: 1,
+            gateJudgeRuns: [
+              { gateId: "scenario-review", ok: true, approved: true },
+              { gateId: "scenario-review", ok: true, approved: false },
+              { gateId: "scenario-review", ok: false },
+            ],
+          },
+          {
+            status: "integrated",
+            attempts: 1,
+            gateJudgeRuns: [{ gateId: "scenario-review", ok: true, approved: true }],
+          },
+        ],
+      }),
+    );
+    const stats = await runModeCli(["stats", "--sprint-dir", dir]);
+    assert.equal(stats.code, 0, JSON.stringify(stats));
+    const bdd = stats.out.modes.bdd;
+    assert.equal(bdd.judge.runs, 4);
+    assert.equal(bdd.judge.approved, 2);
+    assert.equal(bdd.judge.rejected, 1);
+    assert.equal(bdd.judge.errors, 1);
+    assert.equal(bdd.judge.approvalRate, 0.6667);
+    assert.equal(bdd.judge.errorRate, 0.25);
+    assert.equal(bdd.judge.byGate["scenario-review"].runs, 4);
+    const rec = await runModeCli([
+      "recommend",
+      "--goal",
+      "行为场景验收",
+      "--repo",
+      REPO_ROOT,
+      "--sprint-dir",
+      dir,
+    ]);
+    assert.equal(rec.code, 0, JSON.stringify(rec));
+    const candidate = rec.out.candidates.find((item) => item.id === "bdd");
+    assert.equal(candidate.history.judge.runs, 4);
+    assert.match(candidate.reason, /自动评审通过 2\/3（67%）/);
+    assert.match(candidate.reason, /驳回 1/);
+    assert.match(candidate.reason, /异常 1/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("sprint run blocks a DONE packet with missing required document and passes integration gate after landing", async () => {
   const repo = makeRepoWithMode();
   const missingStore = fs.mkdtempSync(path.join(os.tmpdir(), "facet-dev-mode-gate-missing-"));
@@ -687,7 +811,7 @@ test("sprint run blocks a DONE packet with missing required document and passes 
     assert.equal(planned.code, 0, JSON.stringify(planned));
     assert.equal(planned.out.packets[0].documents[0].path, "docs/tide/sprints/gate-missing/pkt-001-change-summary");
     assert.equal(planned.out.packets[0].documents[0].format, "object");
-    assert.equal(planned.out.packets[0].gateResults.length, 3);
+    assert.equal(planned.out.packets[0].gateResults.length, 4);
     assert.equal(planned.out.packets[0].memoryBinding.keyBy, "change");
     r = await runSprintCli([
       "run", "--id", "gate-missing", "--dir", missingStore, "--capacity", "1", "--timeout-ms", "5000",
@@ -1832,5 +1956,62 @@ test("sprint lifecycle emits packet_ready and packet_integrated A2A events route
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("builtin mode stage playbooks are injected only for matching serial stages", () => {
+  const cases = [
+    ["tdd", "red", "TDD 红-绿-重构手册", "TDD 验证与交付手册"],
+    ["bdd", "implement", "BDD 实现与验证手册", "BDD 场景编写手册"],
+    ["ddd", "model", "DDD 领域建模手册", "DDD 实现与交付手册"],
+    ["discovery", "decide", "Discovery 决策手册", "Discovery 证据与方案手册"],
+    ["spec-driven", "specify", "Spec-Driven 规格与设计手册", "Spec-Driven 实现与交付手册"],
+    ["hybrid", "implement", "Hybrid TDD 实现与交付手册", "Hybrid 探索-建模-行为规格手册"],
+    ["solution-design", "review", "领域能力解决方案设计手册", null],
+  ];
+  for (const [modeId, stageId, expectedTitle, excludedTitle] of cases) {
+    const modeSnapshot = loadDevModeSnapshot(modeId, { repoRoot: REPO_ROOT });
+    const prompt = buildPacketPrompt({ id: "pkt-001", title: "演示工作包" }, { modeSnapshot, stage: { id: stageId } });
+    assert.match(prompt, new RegExp(`当前阶段 ${stageId}`), modeId);
+    assert.ok(prompt.includes(expectedTitle), `${modeId}@${stageId} includes ${expectedTitle}`);
+    if (excludedTitle) assert.ok(!prompt.includes(excludedTitle), `${modeId}@${stageId} excludes ${excludedTitle}`);
+  }
+  const fast = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+  const fastPrompt = buildPacketPrompt({ id: "pkt-001", title: "演示工作包" }, { modeSnapshot: fast });
+  for (const material of fast.materials) assert.ok(fastPrompt.includes(material.title), material.id);
+});
+
+test("development mode document scope defaults to packet and rejects invalid scope", () => {
+  const base = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+  assert.equal(base.documents.every((d) => d.scope === "packet"), true);
+  const solution = loadDevModeSnapshot("solution-design", { repoRoot: REPO_ROOT });
+  assert.deepEqual(solution.documents.map((d) => [d.id, d.scope]), [["capability-solution", "domain"]]);
+  const summary = summarizeDevMode(base);
+  assert.equal(summary.documents.every((d) => d.scope === "packet"), true);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-scope-"));
+  try {
+    const badDir = path.join(tmp, "bad-scope");
+    fs.mkdirSync(badDir, { recursive: true });
+    fs.writeFileSync(path.join(badDir, "mode.json"), JSON.stringify({
+      schema: DEV_MODE_SCHEMA,
+      id: "bad-scope",
+      name: "Bad Scope",
+      documents: [{
+        id: "doc-a",
+        title: "A",
+        stage: "specify",
+        required: true,
+        scope: "sprint",
+        template: {
+          id: "doc-change-summary",
+          version: "1.0.0",
+          digest: base.documents[0].template.digest,
+        },
+      }],
+    }));
+    assert.throws(() => loadDevModeSnapshot("bad-scope", { repoRoot: REPO_ROOT, dir: tmp }), /scope must be one of domain\|packet\|run/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
