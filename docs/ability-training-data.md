@@ -84,3 +84,19 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 ```
 
 覆盖：契约字段/未知字段渲染与 renderer 版本；谱系 append-only/幂等/非法关系/缺版本；多 ability spawn 执行快照；route 鉴权与查询；work-session 生成快照并写入 `executionId`、`abilityPromptRenderer` 与契约 prompt 文本；宿主 RBAC 路由清单覆盖 `POST /api/abilities/relations`。
+
+## 6. work 卡 abilityRefs 与真实 work outcome（2026-12-29）
+
+### 6.1 修复：run-card/1 normalizer 丢弃 abilityRefs
+
+- 现象（真实 `facet work declare` dogfood 发现）：卡片在 declare 输出与落库 `task.card` 中丢失 `abilityRefs`，导致 `work-session` 看不到卡级能力绑定，只覆盖到 pack 声明路径。
+- 修复：`packages/facet-kernel/src/work.js` 把 `abilityRefs` 加入 `CARD_FIELDS`（carried verbatim，不在 kernel 归一化），`validateRunCard` 用 `normalizeAbilityRefs` fail-closed 校验（非法数组/id/range/channel 抛 `INVALID_CARD`，最多 32 个）；`packages/facet-kernel/src/index.d.ts` 的 `RunCard` 补类型。
+- 回归：`test/facet-work-ability-refs.test.mjs` 覆盖 declare 保留 refs、非法 refs 拒绝、无 refs 时卡片形状不变。测试 `node --test test/facet-work-ability-refs.test.mjs lib/ability-context.test.mjs facet/cli/work-session.test.mjs` → **19 passed**。
+
+### 6.2 本机真实 `facet work` 生命周期 dogfood（space `ability-dogfood`）
+
+- 在共享工作账本 `facet_work?schema=fleet` 的独立 space `ability-dogfood` 上通过真实 `facet work declare` + `run-now` 执行 `commercial-analysis-research@1.0.0`（离线 fake ACP，零模型/零额度消耗，不影响现场 `tide` space）：
+  - `ability-dogfood-work-v2-20261229`：fake ACP 路径用相对路径导致 initialize 失败，work 生命周期真实 settle 为 `predicate_failed/fail`（`reason=one_shot`）；`spawn_execution_id=e8093827-d635-449e-b8ca-a0f7994a5fb9`，`runtime.abilityPromptRenderer=ability-context/2`，`promptChars=3682`；
+  - `ability-dogfood-work-v3-20261229`：绝对路径 fake ACP 返回 `fake acp ok`，acceptance 通过，settle 为 `committed/pass`；`spawn_execution_id=673cbe06-96d9-4bec-bb87-04a8b70b720c`，`runtime.abilityPromptRenderer=ability-context/2`，`promptChars=3682`。
+- 两次执行快照的 `task_id` 与 `fleet.work_records` 的 `run` / `settlement` 记录 task_id 完全一致；`fleet.work_records` 是 work-session spawn 的真实 outcome 来源（`run.verdict` + `settlement.state`），不依赖 Tide `task_events`。
+- 本机 `facet` DB：`ability_versions=4`、`ability_relations=4`、`ability_spawn_executions=5`；对应 bench_obs `collect-work` + 导出见 bench_obs 文档第 27 节。
