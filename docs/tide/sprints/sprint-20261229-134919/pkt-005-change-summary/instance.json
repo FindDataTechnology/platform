@@ -1,0 +1,158 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change ability-lifecycle-gates 的 6 项任务：版本化 ability 增加 append-only 生命周期（deprecated/archived/retired，优先级 retired > archived > deprecated > active），新解析只选 active 版本并在无活跃匹配时返回含 lifecycle.status 与 replacedBy 的结构化错误；refreshMount 仅在全部因 deprecated 失败时保留旧快照并记 retained 事件，archived/retired 硬失败；setChannel 拒绝非 active 版本（409 ability_version_unavailable）；补齐 lifecycle HTTP API、Web 客户端与 #/abilities 可见面、5 语言文案及文档，相关单测与检查全部通过。",
+    "changes": [
+      {
+        "area": "packages/facet-kernel/src/ability.js, packages/facet-kernel/src/ability.test.js",
+        "description": "resolveAbilityBindings 新增可选 lifecycleById（键 \"<id>@<version>\"，值 { status, replacedBy }）：候选版本先按 active 过滤再按 semver range 选最高版本；若满足 range 的版本均为非 active（含通道钉住的非 active 版本），返回结构化错误（含 abilityId、version、lifecycle.status、replacedBy 与可读 error），不再只报 no version satisfies；新增 active/deprecated/archived/retired 与 replacement 升级场景测试。"
+      },
+      {
+        "area": "lib/ability-store.js, lib/ability-store.test.js",
+        "description": "关系类型新增 archive/retire，deprecate（及 archive/retire）允许可选 to 作为替代版本并校验目标版本存在；新增 lifecycleForRow/getVersionLifecycle/setVersionLifecycle（状态优先级 retired > archived > deprecated > active，同优先级取最新事件，无关系且 manifest.deprecated === true 回退 deprecated；只追加关系事件不改 manifest/digest）；getVersion 与 getAbility 的版本信息返回 lifecycle 与 replacedBy；versionsCatalogFor 生成 lifecycleById 并传入 resolve/refreshMount；refreshMount 在失败全部因 deprecated 且旧快照未命中 archived/retired 时保留旧快照并记 retained mount event，返回 { retained: true, changed: false, warning }，archived/retired 仍抛 ABILITY_RESOLVE_FAILED；setChannel 拒绝非 active 目标（409 ABILITY_VERSION_UNAVAILABLE）；补全优先级、保留旧快照、硬失败与通道拒绝测试，并调整既有 getStats 夹具以适配 manifest.deprecated 立即阻断新解析的语义和跨 major 兼容门禁。"
+      },
+      {
+        "area": "facet/ability-routes.js, facet/ability-routes.test.mjs",
+        "description": "新增 GET /api/abilities/:id/versions/:version/lifecycle（公开读，404 版本不存在）与 POST 同路径（canPublish 鉴权，未登录 401、无权限 403；body 校验 status/replacedBy/reason，非法返回 400，版本/替代目标不存在 404；首次追加 201、重复 200 unchanged，返回 lifecycle 与 ability）；relations 路由自动接受 archive/retire；refresh 路由响应透传 retained 与 warning；原 lineage 测试把 deprecate 改记在未被解析引用的 legacy-ability 上以符合新语义；新增鉴权、非法状态、合法写入/查询、409 通道拒绝与 retained 刷新测试。"
+      },
+      {
+        "area": "lib/rbac-host-routes.js, rbac/services/facet-host.json",
+        "description": "运行 node scripts/rbac-host-wire-gen.mjs 同步宿主写路由与读路由：新增 GET/POST /api/abilities/{id}/versions/{version}/lifecycle，使 --check 退出 0（HOST_WIRE actions=1001 writes=484 reads=517；基线已含 POST /api/tide/sprint/document-migrate）。"
+      },
+      {
+        "area": "web/src/lib/abilities-client.ts, web/src/lib/abilities-client.test.mjs, web/src/components/domain/AbilityCatalogView.tsx, web/src/locales/*/common.json",
+        "description": "客户端新增 VersionedAbilityLifecycleStatus/VersionedAbilityReplacedBy/VersionedAbilityLifecycle/SetVersionLifecycleInput/SetVersionLifecycleResult 类型与 setVersionLifecycle POST 函数并补单测；AbilityCatalogView 显示版本生命周期徽标、当前版本生命周期与替代版本，对 canManage 用户提供 deprecated/archived/retired 与 replacedBy/原因控件并刷新详情/谱系/注册表，谱系标签补 archive/retire；5 个 locale 同步新增 11 个 key 并通过 check:locales。"
+      },
+      {
+        "area": "docs/ability-layer.md",
+        "description": "补充版本生命周期语义（append-only 关系、优先级、manifest.deprecated 回退、新解析/刷新/通道路由规则）、GET/POST lifecycle API 与错误码、#/abilities 可见面生命周期控件，以及测试命令清单。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-134919/pkt-005-change-summary/instance.json, docs/tide/sprints/sprint-20261229-134919/pkt-005-architecture-impact/instance.json",
+        "description": "补全本包必选文档交付物：change-summary 与 architecture-impact 两个 object-template 对象实例，写入 summary/变更清单/真实验证记录/风险/后续事项/不变量/组件/ADR/refs，并将 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test packages/facet-kernel/src/ability.test.js lib/ability-store.test.js facet/ability-routes.test.mjs（临时软链 sibling pkt-003 node_modules 提供 express/better-sqlite3，运行后已移除）",
+        "result": "exit 0；tests 33 / suites 0 / pass 33 / fail 0 / skipped 0（kernel 10、store 16、routes 7），含新增 lifecycle 解析、优先级、保留旧快照与路由鉴权用例",
+        "status": "passed"
+      },
+      {
+        "command": "node --test web/src/lib/abilities-client.test.mjs",
+        "result": "exit 0；tests 6 / pass 6 / fail 0（含新增 setVersionLifecycle 请求体与返回值用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "exit 0；HOST_WIRE_CHECK OK HOST_WIRE actions=1001 writes=484 reads=517",
+        "status": "passed"
+      },
+      {
+        "command": "npm run check:locales",
+        "result": "exit 0；web/es、web/fr、web/ja、web/zh-CN（各 6793 keys）与 app 两个 bundle 全部 OK；all 7 locale bundles OK",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-lifecycle-gates --strict",
+        "result": "exit 0；Change 'ability-lifecycle-gates' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "deprecated 版本现在会阻断新解析：历史上仅作为谱系记录写入 deprecate 关系的能力版本会立即按 deprecated 处理，既有调用方若仍绑定这些版本将收到 ABILITY_RESOLVE_FAILED（含 lifecycle.deprecated 与 replacedBy 提示）；这是本 change 的预期语义，未做数据迁移。",
+      "常驻挂载仅在解析失败全部因 deprecated 且旧快照未命中 archived/retired 时保留；archived/retired 会直接失败，需要运维先发布活跃替代版本再归档/退役。",
+      "本机 worktree 无 node_modules，kernel/store/routes 测试通过临时软链 sibling pkt-003 的依赖执行并在运行后移除；web 类型检查与真实浏览器交互未在本包执行。",
+      "UI 的 replacedBy 下拉目前只列出同一 ability 的其他版本；API 与 store 支持跨 ability 的 { abilityId, version } 或 \"id@version\" 字符串，跨能力替代尚未在界面提供入口。",
+      "未修改 openspec/changes/ability-lifecycle-gates/tasks.md 的复选框（遵循不手改 openspec 状态约束），完成状态由 Tide gate 结算；open change 仍保持活跃。"
+    ],
+    "followUps": [
+      "Tide 集成门禁通过后按流程结算 ability-lifecycle-gates 的 tasks 与 change 状态。",
+      "如需在界面支持跨 ability 的替代版本选择，可扩展 #/abilities 生命周期管理器的 replacedBy 候选源并补 UI 测试。",
+      "在具备完整 web 依赖的 CI/构建环境运行 npm run typecheck 与真实浏览器回归，确认 #/abilities 生命周期徽标与管理控件交互。",
+      "评估既有 deprecate 关系数据是否需要发布版本说明或提供 replacedBy 回填脚本，帮助仍绑定旧版本的消费者升级。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "kernel-ability",
+      "path": "../../../../../packages/facet-kernel/src/ability.js"
+    },
+    {
+      "id": "kernel-ability-test",
+      "path": "../../../../../packages/facet-kernel/src/ability.test.js"
+    },
+    {
+      "id": "ability-store",
+      "path": "../../../../../lib/ability-store.js"
+    },
+    {
+      "id": "ability-store-test",
+      "path": "../../../../../lib/ability-store.test.js"
+    },
+    {
+      "id": "ability-routes",
+      "path": "../../../../../facet/ability-routes.js"
+    },
+    {
+      "id": "ability-routes-test",
+      "path": "../../../../../facet/ability-routes.test.mjs"
+    },
+    {
+      "id": "abilities-client",
+      "path": "../../../../../web/src/lib/abilities-client.ts"
+    },
+    {
+      "id": "abilities-client-test",
+      "path": "../../../../../web/src/lib/abilities-client.test.mjs"
+    },
+    {
+      "id": "ability-catalog-view",
+      "path": "../../../../../web/src/components/domain/AbilityCatalogView.tsx"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../../docs/ability-layer.md"
+    },
+    {
+      "id": "rbac-host-routes",
+      "path": "../../../../../lib/rbac-host-routes.js"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ability-lifecycle-gates/proposal.md"
+    },
+    {
+      "id": "architecture-impact",
+      "path": "../pkt-005-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-005 在集成基线 c445b2e82c 上完成 change ability-lifecycle-gates：kernel 解析 lifecycleById 过滤与结构化错误、store 生命周期关系/优先级/保留旧快照/通道拒绝、routes lifecycle API 与鉴权校验、rbac host wire 同步、web 客户端与目录可见面、locales 与 docs 更新；相关单测与检查全部通过；补全本变更摘要对象实例并置 status=review。"
+    }
+  ]
+}

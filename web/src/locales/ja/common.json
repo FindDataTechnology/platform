@@ -7981,7 +7981,18 @@
         "relationMerge": "統合",
         "relationRename": "改名",
         "relationReplace": "置換",
-        "relationDeprecate": "廃止"
+        "relationDeprecate": "廃止",
+        "relationArchive": "アーカイブ",
+        "relationRetire": "退役",
+        "lifecycleActive": "有効",
+        "lifecycleDeprecated": "非推奨",
+        "lifecycleArchived": "アーカイブ済み",
+        "lifecycleRetired": "退役",
+        "lifecycleManage": "バージョンのライフサイクル",
+        "lifecycleAction": "ライフサイクルを適用",
+        "lifecycleReplacedBy": "代替バージョン",
+        "lifecycleReplacedByNone": "代替なし",
+        "lifecycleReasonPlaceholder": "ライフサイクル変更の理由（任意）"
       }
     },
     "detail": {

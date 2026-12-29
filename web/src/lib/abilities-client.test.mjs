@@ -6,6 +6,7 @@ import {
   getVersionedAbilityStats,
   listVersionedAbilities,
   listVersionedAbilityRelations,
+  setVersionLifecycle,
   shortAbilityDigest,
 } from "./abilities-client.ts";
 
@@ -59,6 +60,49 @@ test("registry client reads list, version detail and lineage endpoints", async (
       "/api/abilities/legal-research?version=1.0.0",
       "/api/abilities/relations?abilityId=legal-research",
     ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("setVersionLifecycle posts lifecycle status, replacement and reason", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : null });
+    return new Response(JSON.stringify({
+      ok: true,
+      lifecycle: {
+        status: "deprecated",
+        replacedBy: { abilityId: "legal-research", version: "1.1.0" },
+        reason: "1.1.0 替代",
+        at: "2026-12-29T00:00:01.000Z",
+        relationId: "rel-1",
+      },
+      ability: { id: "legal-research", version: "1.0.0", lifecycle: "deprecated" },
+    }), { status: 201, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await setVersionLifecycle("legal-research", "1.0.0", {
+      status: "deprecated",
+      replacedBy: { abilityId: "legal-research", version: "1.1.0" },
+      reason: " 1.1.0 替代 ",
+    });
+    assert.equal(result.lifecycle.status, "deprecated");
+    assert.deepEqual(result.lifecycle.replacedBy, { abilityId: "legal-research", version: "1.1.0" });
+    assert.equal(result.ability.version, "1.0.0");
+    assert.deepEqual(calls, [{
+      url: "/api/abilities/legal-research/versions/1.0.0/lifecycle",
+      method: "POST",
+      body: {
+        status: "deprecated",
+        replacedBy: { abilityId: "legal-research", version: "1.1.0" },
+        reason: "1.1.0 替代",
+      },
+    }]);
+
+    await setVersionLifecycle("legal-research", "1.0.0", { status: "archived" });
+    assert.deepEqual(calls[1].body, { status: "archived" });
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -16,11 +16,14 @@ import {
   listVersionedAbilityMounts,
   listVersionedAbilityRelations,
   setVersionedAbilityChannel,
+  setVersionLifecycle,
   shortAbilityDigest,
   type VersionedAbilityChannelEvent,
   type VersionedAbilityDetail,
+  type VersionedAbilityLifecycleStatus,
   type VersionedAbilityMount,
   type VersionedAbilityRelation,
+  type VersionedAbilityReplacedBy,
   type VersionedAbilitySummary,
 } from "@/lib/abilities-client";
 
@@ -57,6 +60,11 @@ export function AbilityCatalogView({
   const [channelReason, setChannelReason] = useState("");
   const [channelBusy, setChannelBusy] = useState(false);
   const [channelActionError, setChannelActionError] = useState<string | null>(null);
+  const [lifecycleStatusDraft, setLifecycleStatusDraft] = useState<"deprecated" | "archived" | "retired">("deprecated");
+  const [lifecycleReplacedByDraft, setLifecycleReplacedByDraft] = useState("");
+  const [lifecycleReason, setLifecycleReason] = useState("");
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const detailSeqRef = useRef(0);
   const auth = useAuthStore();
   const canManage = Boolean(
@@ -92,6 +100,9 @@ export function AbilityCatalogView({
       if (seq === detailSeqRef.current) {
         setDetail(next);
         setStableDraft(next.stableVersion ?? next.version ?? "");
+        setLifecycleReplacedByDraft("");
+        setLifecycleReason("");
+        setLifecycleError(null);
       }
     } catch {
       if (seq === detailSeqRef.current) { setDetail(null); setDetailError(true); }
@@ -126,6 +137,10 @@ export function AbilityCatalogView({
       setChannelActionError(null);
       setStableDraft("");
       setChannelReason("");
+      setLifecycleReplacedByDraft("");
+      setLifecycleReason("");
+      setLifecycleStatusDraft("deprecated");
+      setLifecycleError(null);
       return;
     }
     setExpandedId(id);
@@ -140,6 +155,10 @@ export function AbilityCatalogView({
     setChannelActionError(null);
     setChannelReason("");
     setStableDraft("");
+    setLifecycleReplacedByDraft("");
+    setLifecycleReason("");
+    setLifecycleStatusDraft("deprecated");
+    setLifecycleError(null);
     void loadAbilityDetail(id);
     listVersionedAbilityRelations(id)
       .then((rows) => setRelations(rows))
@@ -166,6 +185,33 @@ export function AbilityCatalogView({
       setChannelActionError(err instanceof Error ? err.message : String(err));
     } finally {
       setChannelBusy(false);
+    }
+  };
+
+  const applyVersionLifecycle = async (abilityId: string, version: string) => {
+    if (!version || lifecycleBusy) return;
+    setLifecycleBusy(true);
+    setLifecycleError(null);
+    try {
+      const result = await setVersionLifecycle(abilityId, version, {
+        status: lifecycleStatusDraft,
+        replacedBy: lifecycleReplacedByDraft ? { abilityId, version: lifecycleReplacedByDraft } : null,
+        reason: lifecycleReason,
+      });
+      if (result.ability) {
+        setDetail(result.ability);
+        setStableDraft(result.ability.stableVersion ?? result.ability.version ?? "");
+      }
+      setLifecycleReplacedByDraft("");
+      setLifecycleReason("");
+      reloadRegistry();
+      listVersionedAbilityRelations(abilityId)
+        .then((rows) => setRelations(rows))
+        .catch(() => setRelationsError(true));
+    } catch (err) {
+      setLifecycleError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLifecycleBusy(false);
     }
   };
 
@@ -208,8 +254,26 @@ export function AbilityCatalogView({
       case "rename": return t("domainsPage.abilityCatalog.versioned.relationRename");
       case "replace": return t("domainsPage.abilityCatalog.versioned.relationReplace");
       case "deprecate": return t("domainsPage.abilityCatalog.versioned.relationDeprecate");
+      case "archive": return t("domainsPage.abilityCatalog.versioned.relationArchive");
+      case "retire": return t("domainsPage.abilityCatalog.versioned.relationRetire");
       default: return relation;
     }
+  };
+
+  const lifecycleLabel = (status?: VersionedAbilityLifecycleStatus | string | null) => {
+    switch (status) {
+      case "deprecated": return t("domainsPage.abilityCatalog.versioned.lifecycleDeprecated");
+      case "archived": return t("domainsPage.abilityCatalog.versioned.lifecycleArchived");
+      case "retired": return t("domainsPage.abilityCatalog.versioned.lifecycleRetired");
+      case "active": return t("domainsPage.abilityCatalog.versioned.lifecycleActive");
+      default: return status ?? "";
+    }
+  };
+
+  const replacedByLabel = (replacedBy?: VersionedAbilityReplacedBy | string | null) => {
+    if (!replacedBy) return "";
+    if (typeof replacedBy === "string") return replacedBy;
+    return `${replacedBy.abilityId}@${replacedBy.version}`;
   };
 
   if (err) {
@@ -357,21 +421,30 @@ export function AbilityCatalogView({
                           <div className="flex flex-wrap items-center gap-2 text-xs">
                             <span className="font-medium text-foreground">{t("domainsPage.abilityCatalog.versioned.versions")}</span>
                             {detail.versions.map((entry) => (
-                              <button
-                                key={entry.version}
-                                type="button"
-                                onClick={() => void loadAbilityDetail(ability.id, entry.version)}
-                                aria-pressed={detail.version === entry.version}
-                                className={`rounded border px-1.5 py-0.5 font-mono text-[0.68rem] transition-colors ${
-                                  detail.version === entry.version
-                                    ? "border-primary/50 bg-primary/10 text-foreground"
-                                    : "border-border text-muted-foreground hover:text-foreground"
-                                }`}
-                                title={entry.digest}
-                                data-testid={`versioned-ability-version-${ability.id}-${entry.version}`}
-                              >
-                                v{entry.version}
-                              </button>
+                              <span key={entry.version} className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void loadAbilityDetail(ability.id, entry.version)}
+                                  aria-pressed={detail.version === entry.version}
+                                  className={`rounded border px-1.5 py-0.5 font-mono text-[0.68rem] transition-colors ${
+                                    detail.version === entry.version
+                                      ? "border-primary/50 bg-primary/10 text-foreground"
+                                      : "border-border text-muted-foreground hover:text-foreground"
+                                  }`}
+                                  title={entry.digest}
+                                  data-testid={`versioned-ability-version-${ability.id}-${entry.version}`}
+                                >
+                                  v{entry.version}
+                                </button>
+                                {entry.lifecycle && entry.lifecycle !== "active" ? (
+                                  <span
+                                    className="rounded border border-destructive/40 px-1 py-0.5 text-[0.62rem] text-destructive"
+                                    data-testid={`versioned-ability-lifecycle-badge-${ability.id}-${entry.version}`}
+                                  >
+                                    {lifecycleLabel(entry.lifecycle)}
+                                  </span>
+                                ) : null}
+                              </span>
                             ))}
                             {detailLoading ? <span className="text-muted-foreground">…</span> : null}
                             <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground" title={detail.digest}>
@@ -385,6 +458,19 @@ export function AbilityCatalogView({
                             {detail.publishedBy ? (
                               <span>
                                 {t("domainsPage.abilityCatalog.versioned.publishedBy")} {detail.publishedBy}
+                              </span>
+                            ) : null}
+                            {detail.lifecycle ? (
+                              <span
+                                className={detail.lifecycle === "active" ? "rounded bg-background px-1.5 py-0.5" : "rounded border border-destructive/40 px-1.5 py-0.5 text-destructive"}
+                                data-testid={`versioned-ability-current-lifecycle-${ability.id}`}
+                              >
+                                {lifecycleLabel(detail.lifecycle)}
+                              </span>
+                            ) : null}
+                            {detail.replacedBy ? (
+                              <span className="font-mono" data-testid={`versioned-ability-replaced-by-${ability.id}`}>
+                                {t("domainsPage.abilityCatalog.versioned.lifecycleReplacedBy")} {replacedByLabel(detail.replacedBy)}
                               </span>
                             ) : null}
                             {Object.entries(detail.channels ?? {}).map(([channel, version]) => (
@@ -430,6 +516,58 @@ export function AbilityCatalogView({
                               </button>
                               {channelActionError ? (
                                 <span className="w-full text-destructive" data-testid="versioned-ability-channel-error">{channelActionError}</span>
+                              ) : null}
+                            </div>
+                          ) : null}
+
+                          {canManage ? (
+                            <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-2.5 text-xs" data-testid={`versioned-ability-lifecycle-manager-${ability.id}`}>
+                              <span className="font-medium text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.lifecycleManage")}
+                              </span>
+                              <select
+                                value={lifecycleStatusDraft}
+                                onChange={(e) => setLifecycleStatusDraft(e.target.value as "deprecated" | "archived" | "retired")}
+                                className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                                aria-label={t("domainsPage.abilityCatalog.versioned.lifecycleManage")}
+                                data-testid={`versioned-ability-lifecycle-status-${ability.id}`}
+                              >
+                                <option value="deprecated">{lifecycleLabel("deprecated")}</option>
+                                <option value="archived">{lifecycleLabel("archived")}</option>
+                                <option value="retired">{lifecycleLabel("retired")}</option>
+                              </select>
+                              <select
+                                value={lifecycleReplacedByDraft}
+                                onChange={(e) => setLifecycleReplacedByDraft(e.target.value)}
+                                className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                aria-label={t("domainsPage.abilityCatalog.versioned.lifecycleReplacedBy")}
+                                data-testid={`versioned-ability-lifecycle-replaced-by-${ability.id}`}
+                              >
+                                <option value="">{t("domainsPage.abilityCatalog.versioned.lifecycleReplacedByNone")}</option>
+                                {detail.versions
+                                  .filter((entry) => entry.version !== detail.version)
+                                  .map((entry) => (
+                                    <option key={entry.version} value={entry.version}>{`${ability.id}@${entry.version}`}</option>
+                                  ))}
+                              </select>
+                              <input
+                                value={lifecycleReason}
+                                onChange={(e) => setLifecycleReason(e.target.value)}
+                                placeholder={t("domainsPage.abilityCatalog.versioned.lifecycleReasonPlaceholder")}
+                                className="h-7 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground"
+                                data-testid={`versioned-ability-lifecycle-reason-${ability.id}`}
+                              />
+                              <button
+                                type="button"
+                                disabled={lifecycleBusy}
+                                onClick={() => void applyVersionLifecycle(ability.id, detail.version)}
+                                className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                data-testid={`versioned-ability-lifecycle-apply-${ability.id}`}
+                              >
+                                {t("domainsPage.abilityCatalog.versioned.lifecycleAction")}
+                              </button>
+                              {lifecycleError ? (
+                                <span className="w-full text-destructive" data-testid="versioned-ability-lifecycle-error">{lifecycleError}</span>
                               ) : null}
                             </div>
                           ) : null}

@@ -7981,7 +7981,18 @@
         "relationMerge": "merge",
         "relationRename": "rename",
         "relationReplace": "replace",
-        "relationDeprecate": "deprecate"
+        "relationDeprecate": "deprecate",
+        "relationArchive": "archive",
+        "relationRetire": "retire",
+        "lifecycleActive": "active",
+        "lifecycleDeprecated": "deprecated",
+        "lifecycleArchived": "archived",
+        "lifecycleRetired": "retired",
+        "lifecycleManage": "Version lifecycle",
+        "lifecycleAction": "Apply lifecycle",
+        "lifecycleReplacedBy": "Replaced by",
+        "lifecycleReplacedByNone": "No replacement",
+        "lifecycleReasonPlaceholder": "Lifecycle change reason (optional)"
       }
     },
     "detail": {

@@ -80,6 +80,67 @@ test("resolveAbilityBindings reports missing ability", () => {
   assert.match(r.errors[0].error, /not published/);
 });
 
+test("resolveAbilityBindings only selects active versions via lifecycleById", () => {
+  const v100 = base({ version: "1.0.0" });
+  const v110 = base({ version: "1.1.0", skills: [{ name: "research", content: "v1.1.0 检索指引" }] });
+  const lifecycleById = {
+    "legal-research@1.0.0": { status: "deprecated", replacedBy: { abilityId: "legal-research", version: "1.1.0" } },
+  };
+  const upgraded = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "^1.0.0" }],
+    versionsById: { "legal-research": [v100, v110] },
+    lifecycleById,
+  });
+  assert.equal(upgraded.ok, true);
+  assert.equal(upgraded.snapshot.abilities[0].version, "1.1.0");
+  assert.equal(upgraded.snapshot.abilities[0].digest, abilityDigest(v110));
+
+  // No active version satisfies the range: structured lifecycle error, not "no version satisfies".
+  const blocked = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "^1.0.0" }],
+    versionsById: { "legal-research": [v100] },
+    lifecycleById,
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.errors.length, 1);
+  assert.equal(blocked.errors[0].abilityId, "legal-research");
+  assert.equal(blocked.errors[0].version, "1.0.0");
+  assert.equal(blocked.errors[0].lifecycle.status, "deprecated");
+  assert.deepEqual(blocked.errors[0].replacedBy, { abilityId: "legal-research", version: "1.1.0" });
+  assert.deepEqual(blocked.errors[0].lifecycle.replacedBy, { abilityId: "legal-research", version: "1.1.0" });
+  assert.match(blocked.errors[0].error, /deprecated.*legal-research@1\.1\.0/);
+
+  for (const status of ["archived", "retired"]) {
+    const r = resolveAbilityBindings({
+      bindings: [{ id: "legal-research", range: "1.0.0" }],
+      versionsById: { "legal-research": [v100] },
+      lifecycleById: { "legal-research@1.0.0": { status, replacedBy: "legal-research@1.1.0" } },
+    });
+    assert.equal(r.ok, false);
+    assert.equal(r.errors[0].lifecycle.status, status);
+    assert.equal(r.errors[0].replacedBy, "legal-research@1.1.0");
+  }
+
+  // Channel-pinned non-active version is refused instead of silently resolved.
+  const pinned = resolveAbilityBindings({
+    bindings: ["legal-research"],
+    versionsById: { "legal-research": [v100, v110] },
+    channelsById: { "legal-research": { stable: "1.0.0" } },
+    lifecycleById,
+  });
+  assert.equal(pinned.ok, false);
+  assert.equal(pinned.errors[0].lifecycle.status, "deprecated");
+
+  // Active versions (explicit lifecycle entry or none) still resolve.
+  const active = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "1.0.0" }],
+    versionsById: { "legal-research": [v100] },
+    lifecycleById: { "legal-research@1.0.0": { status: "active", replacedBy: null } },
+  });
+  assert.equal(active.ok, true);
+  assert.equal(active.snapshot.abilities[0].version, "1.0.0");
+});
+
 test("canonicalJson is key-order independent", () => {
   assert.equal(canonicalJson({ b: 1, a: { y: 2, x: 1 } }), canonicalJson({ a: { x: 1, y: 2 }, b: 1 }));
 });
