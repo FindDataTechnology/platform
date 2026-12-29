@@ -150,3 +150,10 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 - `manifest.ability_training_quality` 增加 `training_samples.by_ability_domain`、`training_signals.by_ability_domain`（以及 transcript coverage `by_ability_domain`），与 per-harness 矩阵同构；`ability_summary.ability_domain_counts` 给出成员计数。
 - `training_sample` 新增 `has_acceptance`、`transcript_truncated`、`evidence_truncated` 及 `with_acceptance`、`with_truncated_transcript`、`with_truncated_evidence` flags；截断显式保留、不重建缺失轮次、不降低 tier，但完整轨迹训练下游应显式过滤。
 - 本机 live 实测 v11：19 spawns 全部为 `commercial-analysis` 能力域；`with_acceptance=16`、截断计数 0；`dataset_id=obs-train-f350e7263e353769`。bench 提交 `6f9125b` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §35。
+
+
+### 6.9 按不可变 ability 版本聚合的训练矩阵（2026-12-29，v12；bench 侧）
+
+- 新增 `training_samples.by_ability_version`、`training_signals.by_ability_version`、transcript coverage `by_ability_version` 与 `ability_summary.ability_version_counts`，键为 `<ability_id>@<version>`；多能力 spawn 在每个引用版本各计一次，digest 仍在 spawn abilities / ability_snapshots 中。
+- 所有已发布 ability 快照版本（含无 spawn 样本的版本）预置零计数桶，显式暴露版本级零样本；live 19 spawns 实测：`research@1.0.0` 成员 18（complete 5 / partial 11 / unusable 2）、`company@1.0.0` 成员 1（unusable）、`store@1.0.0` 成员 1（unusable）、已 deprecated 的 `pilot@0.1.0` 成员 0。
+- bench 提交 `1cfed46` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §36。
