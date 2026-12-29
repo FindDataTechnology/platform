@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：482 条写 + 515 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：485 条写 + 517 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -59,6 +59,20 @@
       "path": "/api/abilities/{id}/versions/{version}"
     },
     {
+      "name": "abilities-id-versions-version-li-65c828",
+      "title": "GET /api/abilities/{id}/versions/{version}/lifecycle",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}/versions/{version}/lifecycle"
+    },
+    {
+      "name": "abilities-id-versions-version-li-668a82",
+      "title": "POST /api/abilities/{id}/versions/{version}/lifecycle",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/{id}/versions/{version}/lifecycle"
+    },
+    {
       "name": "abilities-channels-events",
       "title": "GET /api/abilities/channels/events",
       "kind": "read",
@@ -101,6 +115,13 @@
       "path": "/api/abilities/mounts/{id}/refresh"
     },
     {
+      "name": "abilities-mounts-refresh",
+      "title": "POST /api/abilities/mounts/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/mounts/refresh"
+    },
+    {
       "name": "abilities-relations-get",
       "title": "GET /api/abilities/relations",
       "kind": "read",
@@ -120,6 +141,13 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/abilities/resolve"
+    },
+    {
+      "name": "abilities-stats",
+      "title": "GET /api/abilities/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/stats"
     },
     {
       "name": "abilities-validate",
@@ -6338,6 +6366,13 @@
       "path": "/api/tide/sprint/approve"
     },
     {
+      "name": "tide-sprint-document-migrate",
+      "title": "POST /api/tide/sprint/document-migrate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/sprint/document-migrate"
+    },
+    {
       "name": "tide-sprint-notify",
       "title": "POST /api/tide/sprint/notify",
       "kind": "create",
@@ -7011,12 +7046,14 @@
         "abilities-get",
         "abilities-id",
         "abilities-id-versions-version",
+        "abilities-id-versions-version-li-65c828",
         "abilities-channels-events",
         "abilities-executions",
         "abilities-executions-id",
         "abilities-mounts",
         "abilities-mounts-id",
         "abilities-relations-get",
+        "abilities-stats",
         "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",
@@ -7534,15 +7571,19 @@
         "abilities-id",
         "abilities-id-channels-channel",
         "abilities-id-versions-version",
+        "abilities-id-versions-version-li-65c828",
+        "abilities-id-versions-version-li-668a82",
         "abilities-channels-events",
         "abilities-executions",
         "abilities-executions-id",
         "abilities-mounts",
         "abilities-mounts-id",
         "abilities-mounts-id-refresh",
+        "abilities-mounts-refresh",
         "abilities-relations-get",
         "abilities-relations-post",
         "abilities-resolve",
+        "abilities-stats",
         "abilities-validate",
         "ability-catalog",
         "acp-chat-files",
@@ -8431,6 +8472,7 @@
         "tide-slots",
         "tide-sprint",
         "tide-sprint-approve",
+        "tide-sprint-document-migrate",
         "tide-sprint-notify",
         "tide-sprint-ownership",
         "tide-sprint-stage-override",

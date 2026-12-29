@@ -1,0 +1,6 @@
+# Tasks: ability-observability-and-compat
+
+- [x] 5.1 在 `packages/facet-kernel/src/ability.js` 校验可选 `compatibility`（`{ breaking: boolean, notes?: string }`）；在 `lib/ability-store.js` 的 `publish` 中对跨 major 发布要求 `manifest.compatibility.breaking === true`，否则抛 `ABILITY_BREAKING_CHANGE_UNDECLARED`（400，details 含 prevMajors/nextVersion）；首次发布/同 major 不受影响；补 kernel 与 store 测试。
+- [x] 5.2 在 `lib/ability-store.js` 新增只读 `getStats({ now })` 聚合（字段见 proposal：abilities/versions/channels/mounts byAbility/executions last30d/byHarness/channelEvents/relations）；在 `facet/ability-routes.js` 增加 `GET /api/abilities/stats` 返回 `{ ok:true, stats }`；补 store/routes 测试并确认错误码透传。
+- [x] 5.3 在 `web/src/lib/abilities-client.ts` 增加 stats 类型与 `getVersionedAbilityStats`；新增 `web/src/components/domain/AbilityOpsSummary.tsx` 展示精简指标，并在 `AbilityCatalogView.tsx` 顶部接入；保证 TypeScript 本地类型检查无新增错误（若全量 tsc 有既有错误，至少本组件/客户端无报错）。
+- [x] 5.4 更新 `docs/ability-layer.md`（兼容门禁、stats API）；运行相关 `node --test`、`node scripts/rbac-host-wire-gen.mjs --check`（如新增 host route 需同步）、`openspec validate ability-observability-and-compat --strict` 全绿，结束时 `SPRINT_RESULT: DONE` 与验证摘要。

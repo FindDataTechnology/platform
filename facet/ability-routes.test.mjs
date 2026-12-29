@@ -172,6 +172,7 @@ test("lineage and spawn-execution routes expose append-only relations and execut
     assert.equal(r.body.unchanged, true);
     r = await s.request("POST", "/api/abilities/relations", { from: "legal-research@1.0.0", relation: "deprecate" });
     assert.equal(r.status, 201);
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
     r = await s.request("GET", "/api/abilities/relations?abilityId=legal-research&direction=from");
     assert.equal(r.status, 200);
     assert.equal(r.body.schema, "ability-lineage/1");
@@ -215,7 +216,7 @@ test("channel pointer moves are authenticated, audited, and mounts list by abili
     s.setUser({ email: "owner@example.com", groups: ["platform"] });
     await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
     await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
-    await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0-beta.1"), channel: "canary" });
+    await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0-beta.1", { compatibility: { breaking: true } }), channel: "canary" });
 
     let r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research" }], agentId: "chat-1", mode: "resident" });
     const mountId = r.body.mountId;
@@ -261,6 +262,131 @@ test("channel pointer moves are authenticated, audited, and mounts list by abili
     r = await s.request("POST", `/api/abilities/mounts/${mountId}/refresh`);
     assert.equal(r.status, 200);
     assert.equal(r.body.snapshot.abilities[0].version, "1.0.0");
+  } finally {
+    await s.teardown();
+  }
+});
+
+test("lifecycle route gates resolution, mount refresh, and exposes lifecycle on ability detail", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
+    let r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research", range: "1.0.0" }], agentId: "old-agent", mode: "spawn" });
+    const mountId = r.body.mountId;
+
+    s.setUser(null);
+    r = await s.request("POST", "/api/abilities/legal-research/versions/1.0.0/lifecycle", { status: "deprecated" });
+    assert.equal(r.status, 401);
+    s.setUser({ email: "reader@example.com", groups: ["reader"] });
+    r = await s.request("POST", "/api/abilities/legal-research/versions/1.0.0/lifecycle", { status: "deprecated" });
+    assert.equal(r.status, 403);
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    r = await s.request("POST", "/api/abilities/legal-research/versions/1.0.0/lifecycle", { status: "deprecated", replacedBy: "1.1.0", reason: "升级" });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.lifecycle.status, "deprecated");
+    assert.deepEqual(r.body.lifecycle.replacedBy, { abilityId: "legal-research", version: "1.1.0" });
+    assert.equal(r.body.ability.version, "1.0.0");
+    assert.equal(r.body.ability.lifecycle.status, "deprecated");
+
+    r = await s.request("GET", "/api/abilities/legal-research/versions/1.0.0/lifecycle");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.lifecycle.status, "deprecated");
+
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research", range: "1.0.0" }] });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, "ability_version_unavailable");
+
+    r = await s.request("POST", `/api/abilities/mounts/${mountId}/refresh`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.retained, true);
+    assert.equal(r.body.snapshot.abilities[0].version, "1.0.0");
+
+    r = await s.request("POST", "/api/abilities/legal-research/versions/1.0.0/lifecycle", { status: "deprecated", replacedBy: "9.9.9" });
+    assert.equal(r.status, 404);
+  } finally {
+    await s.teardown();
+  }
+});
+
+test("mount governance routes paginate, mark stale, and batch refresh with permission checks", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
+    let r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research", range: "1.0.0" }], agentId: "agent-a", mode: "resident" });
+    const pinnedId = r.body.mountId;
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research" }], agentId: "agent-b", mode: "spawn" });
+    const floatingId = r.body.mountId;
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.2.0") });
+
+    r = await s.request("GET", "/api/abilities/mounts?abilityId=legal-research&limit=1&offset=1");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.count, 1);
+    assert.equal(r.body.total, 2);
+    assert.equal(r.body.limit, 1);
+    assert.equal(r.body.offset, 1);
+    assert.equal(r.body.hasMore, false);
+    assert.equal(r.body.mounts[0].stale, true);
+    assert.equal(r.body.mounts[0].staleAbilities[0].currentStableVersion, "1.2.0");
+
+    r = await s.request("GET", "/api/abilities/mounts?agentId=agent-b&mode=spawn&version=1.1.0");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.count, 1);
+    assert.equal(r.body.mounts[0].mountId, floatingId);
+
+    s.setUser({ email: "reader@example.com", groups: ["reader"] });
+    r = await s.request("POST", "/api/abilities/mounts/refresh", { dryRun: true });
+    assert.equal(r.status, 403);
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    const before = s.store.getMount(floatingId).digest;
+    r = await s.request("POST", "/api/abilities/mounts/refresh", { abilityId: "legal-research", dryRun: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.total, 2);
+    assert.equal(r.body.changed, 1);
+    assert.equal(s.store.getMount(floatingId).digest, before);
+
+    r = await s.request("POST", "/api/abilities/mounts/refresh", { abilityId: "legal-research" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.changed, 1);
+    assert.equal(s.store.getMount(pinnedId).snapshot.abilities[0].version, "1.0.0");
+    assert.equal(s.store.getMount(floatingId).snapshot.abilities[0].version, "1.2.0");
+  } finally {
+    await s.teardown();
+  }
+});
+
+test("stats route aggregates registry state and cross-major publish returns 400", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research" }], agentId: "chat-1", mode: "resident" });
+    assert.equal(r.status, 200);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0") });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_breaking_change_undeclared");
+    assert.deepEqual(r.body.details.previousMajors, [1]);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0", { compatibility: { breaking: true, notes: "major" } }) });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.compatibility.breaking, true);
+
+    r = await s.request("GET", "/api/abilities/stats");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-stats/1");
+    assert.equal(r.body.stats.abilities.total, 1);
+    assert.equal(r.body.stats.versions.total, 3);
+    assert.equal(r.body.stats.channels.total, 1);
+    assert.equal(r.body.stats.channels.byChannel.stable, 1);
+    assert.equal(r.body.stats.mounts.total, 1);
+    assert.equal(r.body.stats.mounts.resident, 1);
+    assert.deepEqual(r.body.stats.mounts.byAbility, [{ id: "legal-research", mounts: 1 }]);
+    assert.equal(r.body.stats.executions.total, 0);
   } finally {
     await s.teardown();
   }

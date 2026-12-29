@@ -32,7 +32,7 @@ function handleStoreError(res, err) {
   res.status(status).json({
     error: String(err?.code || "ability_error").toLowerCase(),
     message: err?.message || String(err),
-    ...(Array.isArray(err?.details) && err.details.length ? { details: err.details } : {}),
+    ...(err?.details ? { details: err.details } : {}),
   });
 }
 
@@ -76,12 +76,55 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
 
   app.get("/api/abilities/mounts", (req, res) => {
     try {
-      const mounts = store.listMounts({
+      const filters = {
         abilityId: req.query.abilityId ?? req.query.ability_id ?? null,
-        limit: req.query.limit,
-      });
+        agentId: req.query.agentId ?? req.query.agent_id ?? null,
+        mode: req.query.mode ?? null,
+        version: req.query.version ?? null,
+      };
+      const limit = Math.max(1, Math.min(500, Math.floor(Number(req.query.limit) || 100)));
+      const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+      const mounts = store.listMounts({ ...filters, limit, offset });
+      const total = typeof store.countMounts === "function" ? store.countMounts(filters) : mounts.length;
       res.setHeader("cache-control", "no-store");
-      res.json({ ok: true, schema: "ability-mounts/1", count: mounts.length, mounts });
+      res.json({
+        ok: true,
+        schema: "ability-mounts/1",
+        count: mounts.length,
+        total,
+        limit,
+        offset,
+        hasMore: offset + mounts.length < total,
+        mounts,
+      });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.post("/api/abilities/mounts/refresh", (req, res) => {
+    const user = auth(req);
+    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to refresh ability mounts");
+    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Refreshing ability mounts requires one of groups: ${[...allowed].join(", ")}`);
+    try {
+      const body = req.body || {};
+      const result = store.refreshMounts({
+        abilityId: body.abilityId ?? body.ability_id ?? null,
+        agentId: body.agentId ?? body.agent_id ?? null,
+        dryRun: body.dryRun === true || body.dry_run === true,
+        limit: body.limit,
+      });
+      res.json({ ok: true, schema: "ability-mount-refresh/1", ...result });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/stats", (_req, res) => {
+    try {
+      const stats = store.getStats();
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-stats/1", stats });
     } catch (err) {
       handleStoreError(res, err);
     }
@@ -110,7 +153,17 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
   app.post("/api/abilities/mounts/:id/refresh", (req, res) => {
     try {
       const result = store.refreshMount(req.params.id);
-      res.json({ ok: true, mountId: result.mountId, changed: result.changed, previousDigest: result.previousDigest, digest: result.digest, snapshot: result.snapshot, mount: result.mount });
+      res.json({
+        ok: true,
+        mountId: result.mountId,
+        changed: result.changed,
+        retained: Boolean(result.retained),
+        previousDigest: result.previousDigest,
+        digest: result.digest,
+        snapshot: result.snapshot,
+        mount: result.mount,
+        ...(result.warning ? { warning: result.warning } : {}),
+      });
     } catch (err) {
       handleStoreError(res, err);
     }
@@ -184,6 +237,7 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         digest: result.digest,
         channel: result.channel || body.channel || "stable",
         publishedAt: result.publishedAt,
+        ...(result.compatibility ? { compatibility: result.compatibility } : {}),
       });
     } catch (err) {
       handleStoreError(res, err);
@@ -212,6 +266,45 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         version: result.version,
         event: result.event ?? null,
         ability: result.ability,
+      });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/:id/versions/:version/lifecycle", (req, res) => {
+    try {
+      const lifecycle = store.getVersionLifecycle(req.params.id, req.params.version);
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, abilityId: req.params.id, version: req.params.version, lifecycle });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.post("/api/abilities/:id/versions/:version/lifecycle", (req, res) => {
+    const user = auth(req);
+    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to change an ability lifecycle");
+    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Changing an ability lifecycle requires one of groups: ${[...allowed].join(", ")}`);
+    try {
+      const body = req.body || {};
+      const result = store.setVersionLifecycle({
+        abilityId: req.params.id,
+        version: req.params.version,
+        status: body.status,
+        replacedBy: body.replacedBy ?? null,
+        reason: body.reason ?? null,
+        actor: user.email || null,
+      });
+      const ability = store.getAbility(req.params.id, { version: req.params.version });
+      res.status(result.unchanged ? 200 : 201).json({
+        ok: true,
+        unchanged: Boolean(result.unchanged),
+        abilityId: req.params.id,
+        version: req.params.version,
+        lifecycle: result.lifecycle,
+        relation: result.relation,
+        ability,
       });
     } catch (err) {
       handleStoreError(res, err);

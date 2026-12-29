@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 
 export const ABILITY_SCHEMA = "ability/1";
 export const ABILITY_MOUNT_SCHEMA = "ability-mount/1";
+export const ABILITY_VERSION_LIFECYCLES = ["active", "deprecated", "archived", "retired"];
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -188,6 +189,18 @@ export function validateAbilityManifest(manifest) {
       fail("permissions must be an array of non-empty strings", "permissions");
     }
   }
+  if (manifest.compatibility !== undefined) {
+    if (!isObj(manifest.compatibility)) {
+      fail("compatibility must be an object", "compatibility");
+    } else {
+      if (typeof manifest.compatibility.breaking !== "boolean") {
+        fail("compatibility.breaking must be a boolean", "compatibility.breaking");
+      }
+      if (manifest.compatibility.notes !== undefined && typeof manifest.compatibility.notes !== "string") {
+        fail("compatibility.notes must be a string", "compatibility.notes");
+      }
+    }
+  }
   if (manifest.skills !== undefined) {
     if (!Array.isArray(manifest.skills)) fail("skills must be an array", "skills");
     else {
@@ -250,29 +263,90 @@ export function normalizePackAbilityRefs(manifest) {
  * Resolve bindings against a version catalog into an immutable mount snapshot.
  * `versionsById` maps ability id → array of full manifests (with version).
  */
-export function resolveAbilityBindings({ bindings, versionsById, channelsById = {}, agentId = null, mode = "spawn", now = null } = {}) {
+export function normalizeLifecycleEntry(raw) {
+  if (typeof raw === "string") {
+    const status = ABILITY_VERSION_LIFECYCLES.includes(raw) ? raw : "active";
+    return { status, replacedBy: null };
+  }
+  if (raw && typeof raw === "object") {
+    const status = ABILITY_VERSION_LIFECYCLES.includes(raw.status) ? raw.status : "active";
+    return { status, replacedBy: raw.replacedBy ?? null };
+  }
+  return { status: "active", replacedBy: null };
+}
+
+export function resolveAbilityBindings({
+  bindings,
+  versionsById,
+  channelsById = {},
+  lifecycleById = {},
+  agentId = null,
+  mode = "spawn",
+  now = null,
+} = {}) {
   const normalized = normalizeAbilityRefs(bindings);
   if (!normalized.ok) return { ok: false, errors: normalized.errors };
   const errors = [];
   const abilities = [];
+  const lifecycleOf = (abilityId, version) => normalizeLifecycleEntry(lifecycleById?.[`${abilityId}@${version}`]);
   for (const binding of normalized.refs) {
     const all = Array.isArray(versionsById?.[binding.id]) ? versionsById[binding.id] : [];
     if (all.length === 0) {
       errors.push({ abilityId: binding.id, error: `ability '${binding.id}' is not published` });
       continue;
     }
-    let candidates = all.map((m) => m.version);
+    const allVersions = all.map((m) => m.version);
+    let candidates = allVersions;
     // Channel narrowing: an explicit channel picks its recorded version if any;
     // otherwise '*' / range is applied across all published versions.
     const channel = binding.channel || "stable";
     const channelMap = channelsById?.[binding.id] || {};
     const pinnedChannel = channelMap[channel] ?? (channel !== "stable" ? channelMap.stable : undefined);
-    if (!binding.range || binding.range === "*" || binding.range === "latest") {
-      if (pinnedChannel) candidates = [pinnedChannel];
+    const pinnedOnly = Boolean((!binding.range || binding.range === "*" || binding.range === "latest") && pinnedChannel);
+    if (pinnedOnly) {
+      candidates = [pinnedChannel];
+    } else {
+      // Normal semver ranges only consider active versions. Channel-pinned
+      // pointers are checked explicitly below so a stale pointer reports the
+      // real lifecycle instead of silently falling through to another version.
+      candidates = candidates.filter((v) => lifecycleOf(binding.id, v).status === "active");
     }
     const match = selectVersion(candidates, binding.range || "*");
+    if (match && lifecycleOf(binding.id, match).status !== "active") {
+      const lc = lifecycleOf(binding.id, match);
+      errors.push({
+        abilityId: binding.id,
+        range: binding.range || "*",
+        channel,
+        version: match,
+        lifecycle: lc.status,
+        replacedBy: lc.replacedBy,
+        error: `ability '${binding.id}@${match}' is ${lc.status} and cannot be selected for a new binding`,
+      });
+      continue;
+    }
     const manifest = match ? all.find((m) => m.version === match) : null;
     if (!manifest) {
+      const matching = allVersions.filter((v) => satisfiesRange(v, binding.range || "*"));
+      const unavailable = matching
+        .map((v) => ({ version: v, ...lifecycleOf(binding.id, v) }))
+        .filter((entry) => entry.status !== "active");
+      if (unavailable.length > 0) {
+        const chosen = unavailable
+          .slice()
+          .sort((a, b) => compareSemver(b.version, a.version))[0];
+        errors.push({
+          abilityId: binding.id,
+          range: binding.range || "*",
+          channel,
+          version: chosen.version,
+          lifecycle: chosen.status,
+          replacedBy: chosen.replacedBy,
+          unavailable,
+          error: `no active version of '${binding.id}' satisfies ${binding.range || "*"} (${chosen.version} is ${chosen.status})`,
+        });
+        continue;
+      }
       errors.push({ abilityId: binding.id, range: binding.range || "*", channel, error: `no version of '${binding.id}' satisfies ${binding.range || "*"}` });
       continue;
     }

@@ -1,0 +1,6 @@
+# Tasks: ability-domain-import
+
+- [x] 4.1 新增 `scripts/ability-domain-import.mjs`：解析 `--domains`/`--skills-dir`（多个或 `FACET_ABILITY_SKILLS_DIRS`）/`--base-url`/`--token`/`--version`/`--report`/`--out`/`--apply`；按 proposal 规则生成确定性 `ability/1` manifest、迁移报告（含 missingSkills/status/digest）与 `packBindings`（按 domains.json packId 聚合）；默认 dry-run，`--apply` 用 HTTP API 发布 ready 项并幂等跳过已存在版本，blocked 项绝不发布。
+- [x] 4.2 新增测试 `scripts/test-ability-domain-import.mjs`（或 node:test 文件）：覆盖 ready/blocked、manifest 通过 `validateAbilityManifest`、MCP 去重/allowTools 合并、packBindings、本地 stub HTTP apply 幂等与 blocked 不发布；不触网。
+- [x] 4.3 用 `--skills-dir "$HOME/finddata/fd-vertical-packs/skills"` 对 `web/public/domains.json` 跑一次 dry-run 到 `/tmp/ability-domain-import-report.json`，核对 totals 并记录（缺技能的项必须如实 blocked）；若本地/测试 stub 满足，验证 `--apply` 对 ready 项的幂等行为（不要写生产）。
+- [x] 4.4 更新 `docs/ability-layer.md` 增加领域导入章节（命令、报告字段、packBindings 说明、诚实边界）；运行 `node scripts/test-ability-domain-import.mjs`（或对应 `node --test`）与 `openspec validate ability-domain-import --strict` 全绿，结束时 `SPRINT_RESULT: DONE` 并附 totals。

@@ -584,3 +584,139 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   assert.doesNotMatch(params2._meta?.systemPrompt?.append ?? "", /SPAWN-ABILITY-V1/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("work-session (spawn) enforces ability contract: required MCP blocked, wired passes, optional marked, permissions checked", async () => {
+  const dir = tmpDir();
+  const dataRoot = path.join(dir, "data");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  const { db } = openFacetDatabase({ file: path.join(dataRoot, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  const workStore = createWorkStore({ backend: "memory" });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "legal-research",
+      name: "法律检索",
+      description: "检索法律法规并核验效力",
+      version: "1.0.0",
+      skills: [{ name: "research", content: "SPAWN-CONTRACT-REQUIRED 先核验效力" }],
+      mcpServers: [{ registryName: "legal-search", required: true, allowTools: ["search"] }],
+      permissions: ["legal:read"],
+    },
+  });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "optional-legal",
+      name: "可选检索",
+      description: "带可选工具依赖的能力",
+      version: "1.0.0",
+      skills: [{ name: "research", content: "SPAWN-CONTRACT-OPTIONAL" }],
+      mcpServers: [{ registryName: "optional-tool" }],
+    },
+  });
+  const packDir = path.join(dir, "pack");
+  fs.mkdirSync(packDir, { recursive: true });
+  fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({
+    id: "duty-pack",
+    name: "值守包",
+    version: "1.0.0",
+    abilityRefs: [{ id: "legal-research", range: "^1.0.0" }],
+    agents: [{ id: "planner", name: "值守规划", persona: "你是值守规划岗：只读巡检。" }],
+    skills: [],
+    mcpServers: [],
+  }, null, 2));
+  const optionalPackDir = path.join(dir, "pack-optional");
+  fs.mkdirSync(optionalPackDir, { recursive: true });
+  fs.writeFileSync(path.join(optionalPackDir, "manifest.json"), JSON.stringify({
+    id: "duty-pack-optional",
+    name: "值守包可选",
+    version: "1.0.0",
+    abilityRefs: [{ id: "optional-legal", range: "^1.0.0" }],
+    agents: [{ id: "planner", name: "值守规划", persona: "你是值守规划岗。" }],
+    skills: [],
+    mcpServers: [],
+  }, null, 2));
+  const missingConfig = path.join(dir, "missing-mcp.json");
+  const missingCatalog = path.join(dir, "missing-catalog.json");
+  const wiredConfig = path.join(dir, "wired-mcp.json");
+  fs.writeFileSync(wiredConfig, JSON.stringify({ mcpServers: { "legal-search": { url: "http://127.0.0.1:9999/mcp" } } }));
+  const fakeWiredDir = path.join(dir, "fake-wired");
+  const fakeOptionalDir = path.join(dir, "fake-optional");
+  const fakeBlockedDir = path.join(dir, "fake-blocked");
+  for (const d of [fakeWiredDir, fakeOptionalDir, fakeBlockedDir]) fs.mkdirSync(d, { recursive: true });
+  const captureBlocked = path.join(dir, "session-new-blocked.json");
+  const fakeBlocked = writeFakeAgent(fakeBlockedDir, captureBlocked);
+  const captureWired = path.join(dir, "session-new-wired.json");
+  const fakeWired = writeFakeAgent(fakeWiredDir, captureWired);
+  const captureOptional = path.join(dir, "session-new-optional.json");
+  const fakeOptional = writeFakeAgent(fakeOptionalDir, captureOptional);
+  const baseEnv = { FACET_DATA_ROOT: dataRoot, FACET_BUILD_SHA: "testsha1234", FACET_BUILD_AT: "2026-12-29T00:00:00Z" };
+  let wiredOpened;
+  let optionalOpened;
+  try {
+    const blockedEnv = cleanEnv({
+      ...baseEnv,
+      FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fakeBlocked], harness: "acp" }),
+      MCP_CONFIG_PATH: missingConfig,
+      FACET_MCP_CATALOG_FILE: missingCatalog,
+      FACET_ABILITY_GRANTED_PERMISSIONS: "legal:read",
+    });
+    const blockedTask = { id: "duty-contract-blocked", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+    await assert.rejects(
+      () => openWorkHarnessSession(blockedTask, { env: blockedEnv, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore }),
+      (e) => e.code === "ABILITY_CONTRACT_VIOLATION" && /legal-search/.test(e.message) && /legal-research/.test(e.message),
+    );
+    assert.equal(fs.existsSync(captureBlocked), false, "no ACP session/new when required MCP is missing");
+
+    const wiredEnv = cleanEnv({
+      ...baseEnv,
+      FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fakeWired], harness: "acp" }),
+      MCP_CONFIG_PATH: wiredConfig,
+      FACET_MCP_CATALOG_FILE: missingCatalog,
+      FACET_ABILITY_GRANTED_PERMISSIONS: "legal:read",
+    });
+    const wiredTask = { id: "duty-contract-wired", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+    wiredOpened = await openWorkHarnessSession(wiredTask, { env: wiredEnv, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore });
+    assert.equal(wiredOpened.abilityContext.contract.ok, true);
+    assert.deepEqual(wiredOpened.abilityContext.contract.resolvedMcp, ["legal-search"]);
+    assert.equal(wiredOpened.abilityContext.contract.permissionsEvaluated, true);
+    assert.deepEqual(wiredOpened.abilityContext.contract.missingPermissions, []);
+    await wiredOpened.session.turn("值守回合 wired", { taskId: "duty-contract-wired" });
+    const sessionParams = JSON.parse(fs.readFileSync(captureWired, "utf8"));
+    assert.ok(sessionParams.mcpServers.some((row) => row.name === "legal-search"), "ability MCP row reached session/new");
+    assert.match(sessionParams._meta?.systemPrompt?.append ?? "", /能力契约状态/);
+    assert.match(sessionParams._meta?.systemPrompt?.append ?? "", /必需 MCP：已接线 legal-search/);
+
+    const deniedPermEnv = cleanEnv({
+      ...baseEnv,
+      FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fakeWired], harness: "acp" }),
+      MCP_CONFIG_PATH: wiredConfig,
+      FACET_MCP_CATALOG_FILE: missingCatalog,
+      FACET_ABILITY_GRANTED_PERMISSIONS: "other:perm",
+    });
+    const deniedTask = { id: "duty-contract-denied-perm", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [], grantedPermissions: ["other:perm"] } };
+    await assert.rejects(
+      () => openWorkHarnessSession(deniedTask, { env: deniedPermEnv, cwd: dir, pack: packDir, agent: "planner", role: "planner", mcpKey: null, workStore }),
+      (e) => e.code === "ABILITY_CONTRACT_VIOLATION" && /legal:read/.test(e.message),
+    );
+
+    const optionalEnv = cleanEnv({
+      ...baseEnv,
+      FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fakeOptional], harness: "acp" }),
+      MCP_CONFIG_PATH: missingConfig,
+      FACET_MCP_CATALOG_FILE: missingCatalog,
+    });
+    const optionalTask = { id: "duty-contract-optional", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+    optionalOpened = await openWorkHarnessSession(optionalTask, { env: optionalEnv, cwd: dir, pack: optionalPackDir, agent: "planner", role: "planner", mcpKey: null, workStore });
+    assert.equal(optionalOpened.abilityContext.contract.ok, true);
+    assert.deepEqual(optionalOpened.abilityContext.contract.unresolvedMcp, ["optional-tool"]);
+    await optionalOpened.session.turn("值守回合 optional", { taskId: "duty-contract-optional" });
+    const optionalParams = JSON.parse(fs.readFileSync(captureOptional, "utf8"));
+    assert.match(optionalParams._meta?.systemPrompt?.append ?? "", /可选 MCP：未接线 optional-tool/);
+  } finally {
+    await wiredOpened?.session.stop();
+    await optionalOpened?.session.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

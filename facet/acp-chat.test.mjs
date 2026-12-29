@@ -2689,3 +2689,122 @@ test("route session creation records owner email for later credential resolution
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("AcpChatSession ability contract blocks required MCP missing before session/new; wired server passes", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const { db } = openFacetDatabase({ file: path.join(root, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "legal-research",
+      name: "法律检索",
+      description: "检索法律法规并核验效力",
+      version: "1.0.0",
+      skills: [{ name: "research", content: "先核验效力再引用" }],
+      mcpServers: [{ registryName: "legal-search", required: true, allowTools: ["search"] }],
+    },
+  });
+  const abilityRuntime = {
+    resolve: ({ refs, agentId }) => {
+      const r = store.resolve({ bindings: refs, agentId, mode: "resident" });
+      return { ok: true, snapshot: r.snapshot, mountId: r.mountId };
+    },
+    refresh: ({ mountId }) => {
+      const r = store.refreshMount(mountId);
+      return { ok: true, changed: r.changed, snapshot: r.snapshot, mountId };
+    },
+  };
+  const makeSession = () => {
+    const record = recordFor({ workspace });
+    record.abilityRefs = [{ id: "legal-research", range: "^1.0.0" }];
+    return new AcpChatSession({ record, storeDir, log: SILENT, spawnSpecFor: spawnSpecFor(agent), abilityRuntime });
+  };
+  const missingConfig = path.join(root, "missing-mcp.json");
+  const wiredConfig = path.join(root, "wired-mcp.json");
+  fs.writeFileSync(wiredConfig, JSON.stringify({ mcpServers: { "legal-search": { url: "http://127.0.0.1:9999/mcp" } } }));
+  let blocked;
+  let wired;
+  try {
+    blocked = makeSession();
+    blocked.env = { MCP_CONFIG_PATH: missingConfig, PATH: process.env.PATH || "" };
+    const errors = [];
+    const denied = await blocked.runTurn("检索法条", (event, payload) => { if (event === "error") errors.push(payload); });
+    assert.equal(denied.status, "error");
+    assert.match(denied.error, /ABILITY_CONTRACT_VIOLATION/);
+    assert.match(denied.error, /legal-research/);
+    assert.match(denied.error, /legal-search/);
+    assert.equal(blocked.acpSessionId, null, "session/new must not be opened when the ability contract is unsatisfied");
+    assert.equal(errors[0]?.code, "ABILITY_CONTRACT_VIOLATION");
+    assert.equal(denied.contextMeta.abilityError.includes("legal-search"), true);
+
+    wired = makeSession();
+    wired.env = { MCP_CONFIG_PATH: wiredConfig, PATH: process.env.PATH || "" };
+    const ok = await wired.runTurn("检索法条", () => {});
+    assert.equal(ok.status, "done");
+    const text = ok.blocks.find((b) => b.kind === "text").text;
+    assert.match(text, /能力契约状态/);
+    assert.match(text, /必需 MCP：已接线 legal-search/);
+    const turnAbility = wired.record.turns.at(-1).ability;
+    assert.equal(turnAbility.contract.ok, true);
+    assert.deepEqual(turnAbility.contract.resolvedMcp, ["legal-search"]);
+  } finally {
+    await blocked?.stop();
+    await wired?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("AcpChatSession ability contract marks optional MCP unresolved transparently and enforces env permissions", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const { db } = openFacetDatabase({ file: path.join(root, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  store.publish({
+    manifest: {
+      schema: "ability/1",
+      id: "legal-research",
+      name: "法律检索",
+      description: "检索法律法规并核验效力",
+      version: "1.0.0",
+      skills: [{ name: "research", content: "先核验效力再引用" }],
+      mcpServers: [{ registryName: "optional-tool" }],
+      permissions: ["legal:read"],
+    },
+  });
+  const abilityRuntime = {
+    resolve: ({ refs, agentId }) => {
+      const r = store.resolve({ bindings: refs, agentId, mode: "resident" });
+      return { ok: true, snapshot: r.snapshot, mountId: r.mountId };
+    },
+    refresh: ({ mountId }) => {
+      const r = store.refreshMount(mountId);
+      return { ok: true, changed: r.changed, snapshot: r.snapshot, mountId };
+    },
+  };
+  const record = recordFor({ workspace });
+  record.abilityRefs = [{ id: "legal-research", range: "^1.0.0" }];
+  const session = new AcpChatSession({ record, storeDir, log: SILENT, spawnSpecFor: spawnSpecFor(agent), abilityRuntime });
+  const missingConfig = path.join(root, "missing-mcp.json");
+  try {
+    session.env = { MCP_CONFIG_PATH: missingConfig, PATH: process.env.PATH || "" };
+    const ok = await session.runTurn("可选工具未接线时仍应工作", () => {});
+    assert.equal(ok.status, "done");
+    const text = ok.blocks.find((b) => b.kind === "text").text;
+    assert.match(text, /可选 MCP：未接线 optional-tool/);
+    const turnAbility = session.record.turns.at(-1).ability;
+    assert.equal(turnAbility.contract.ok, true);
+    assert.deepEqual(turnAbility.contract.unresolvedMcp, ["optional-tool"]);
+    assert.equal(turnAbility.contract.permissionsEvaluated, false);
+
+    session.record.grantedPermissions = ["other:perm"];
+    const denied = await session.runTurn("权限不足", () => {});
+    assert.equal(denied.status, "error");
+    assert.match(denied.error, /ABILITY_CONTRACT_VIOLATION/);
+    assert.match(denied.error, /legal:read/);
+  } finally {
+    await session.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

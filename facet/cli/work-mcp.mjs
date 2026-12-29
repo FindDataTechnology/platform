@@ -400,6 +400,52 @@ export function buildWorkMcpPlan({
   };
 }
 
+/** Merge multiple MCP plans (pack/capability + ability) with row/name dedupe. */
+export function mergeWorkMcpPlans(...plans) {
+  const valid = plans.filter((plan) => plan && typeof plan === "object" && plan.schema === CAPABILITY_MCP_PLAN_SCHEMA);
+  if (valid.length === 0) return null;
+  const rows = [];
+  const resolved = [];
+  const skipped = [];
+  const seenRows = new Set();
+  const seenResolved = new Set();
+  const seenSkipped = new Set();
+  for (const plan of valid) {
+    for (const row of Array.isArray(plan.rows) ? plan.rows : []) {
+      const key = row && typeof row.name === "string" && row.name ? `name:${row.name}` : `json:${JSON.stringify(row)}`;
+      if (seenRows.has(key)) continue;
+      seenRows.add(key);
+      rows.push(row);
+    }
+    for (const item of Array.isArray(plan.resolved) ? plan.resolved : []) {
+      const key = `${item?.name ?? item?.ref ?? ""}`;
+      if (!key || seenResolved.has(key)) continue;
+      seenResolved.add(key);
+      resolved.push(item);
+    }
+    for (const item of Array.isArray(plan.skipped) ? plan.skipped : []) {
+      const key = `${item?.capabilityId ?? ""}|${item?.name ?? ""}|${item?.reason ?? ""}`;
+      if (seenSkipped.has(key)) continue;
+      seenSkipped.add(key);
+      skipped.push(item);
+    }
+  }
+  const active = valid.find((plan) => plan.mode && plan.mode !== "none") ?? valid[0];
+  return {
+    schema: CAPABILITY_MCP_PLAN_SCHEMA,
+    harness: valid.map((plan) => plan.harness).find(Boolean) ?? null,
+    mode: active.mode ?? "none",
+    reason: active.reason ?? null,
+    declared: valid.reduce((sum, plan) => sum + (Number(plan.declared) || 0), 0),
+    resolved,
+    skipped,
+    rows,
+    unresolved: skipped.length,
+    keyUsed: valid.some((plan) => plan.keyUsed === true),
+    sources: valid[0].sources ?? null,
+  };
+}
+
 /** Compact, secret-free plan summary for prompt/evidence. */
 export function summarizeWorkMcpPlan(plan) {
   if (!plan || plan.schema !== CAPABILITY_MCP_PLAN_SCHEMA) return null;

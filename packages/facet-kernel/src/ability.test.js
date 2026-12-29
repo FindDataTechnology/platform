@@ -83,3 +83,50 @@ test("resolveAbilityBindings reports missing ability", () => {
 test("canonicalJson is key-order independent", () => {
   assert.equal(canonicalJson({ b: 1, a: { y: 2, x: 1 } }), canonicalJson({ a: { x: 1, y: 2 }, b: 1 }));
 });
+
+test("validateAbilityManifest validates compatibility declaration", () => {
+  assert.equal(validateAbilityManifest(base({ compatibility: { breaking: true, notes: "v2 contract" } })).ok, true);
+  assert.equal(validateAbilityManifest(base({ compatibility: { breaking: false } })).ok, true);
+  for (const bad of ["yes", { breaking: "true" }, { notes: "no flag" }, { breaking: true, notes: 7 }]) {
+    const r = validateAbilityManifest(base({ compatibility: bad }));
+    assert.equal(r.ok, false, JSON.stringify(bad));
+    assert.ok(r.errors.some((e) => e.entry === "compatibility" || String(e.entry || "").startsWith("compatibility.") || String(e.error).includes("compatibility")));
+  }
+});
+
+test("resolveAbilityBindings skips deprecated versions for ranges and reports lifecycle on pins", () => {
+  const v100 = base({ version: "1.0.0" });
+  const v110 = base({ version: "1.1.0" });
+  const versionsById = { "legal-research": [v100, v110] };
+  const replacedBy = { abilityId: "legal-research", version: "1.1.0" };
+  const lifecycleById = { "legal-research@1.0.0": { status: "deprecated", replacedBy } };
+
+  const range = resolveAbilityBindings({ bindings: [{ id: "legal-research", range: "^1.0.0" }], versionsById, lifecycleById });
+  assert.equal(range.ok, true);
+  assert.equal(range.snapshot.abilities[0].version, "1.1.0");
+
+  const pinned = resolveAbilityBindings({ bindings: [{ id: "legal-research", range: "1.0.0" }], versionsById, lifecycleById });
+  assert.equal(pinned.ok, false);
+  assert.equal(pinned.errors[0].lifecycle, "deprecated");
+  assert.equal(pinned.errors[0].version, "1.0.0");
+  assert.deepEqual(pinned.errors[0].replacedBy, replacedBy);
+
+  const channel = resolveAbilityBindings({
+    bindings: [{ id: "legal-research" }],
+    versionsById,
+    channelsById: { "legal-research": { stable: "1.0.0" } },
+    lifecycleById,
+  });
+  assert.equal(channel.ok, false);
+  assert.equal(channel.errors[0].lifecycle, "deprecated");
+
+  const allDeprecated = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "^1.0.0" }],
+    versionsById,
+    lifecycleById: { "legal-research@1.0.0": { status: "deprecated", replacedBy }, "legal-research@1.1.0": { status: "archived" } },
+  });
+  assert.equal(allDeprecated.ok, false);
+  assert.equal(allDeprecated.errors[0].version, "1.1.0");
+  assert.equal(allDeprecated.errors[0].lifecycle, "archived");
+  assert.equal(allDeprecated.errors[0].unavailable.length, 2);
+});

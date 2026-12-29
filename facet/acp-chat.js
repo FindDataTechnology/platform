@@ -78,6 +78,7 @@ import {
   summarizePublication,
 } from "../lib/rule-publications.js";
 import { abilityPromptContext } from "../lib/ability-context.js";
+import { evaluateAbilityContract, summarizeAbilityContract } from "../lib/ability-contract.js";
 import { refreshAbilityRuntime, resolveAbilityRuntime } from "../lib/ability-runtime.js";
 import { normalizeAbilityRefs } from "../packages/facet-kernel/src/ability.js";
 import { createAcpCredentialProvider } from "./acp-credential-provider.js";
@@ -3441,10 +3442,40 @@ export class AcpChatSession {
       }
     }
     if (!snapshot) return { prompt: "", meta: { error }, error };
-    const ctx = abilityPromptContext(snapshot, { budgetChars: 16000 });
+    const env = this.env || process.env;
+    const operatorServers = readOperatorAcpMcpServers({
+      env,
+      warn: (msg) => this.log?.warn?.(`[facet-acp-chat] ${msg}`),
+    });
+    const mcpPlan = {
+      resolved: operatorServers.map((row) => ({ name: row.name, ref: row.name })),
+      rows: operatorServers,
+    };
+    const recordPermissions = Array.isArray(record.grantedPermissions) ? record.grantedPermissions : null;
+    const envPermissions = typeof env?.FACET_ABILITY_GRANTED_PERMISSIONS === "string" && env.FACET_ABILITY_GRANTED_PERMISSIONS.trim()
+      ? env.FACET_ABILITY_GRANTED_PERMISSIONS.split(",").map((item) => item.trim()).filter(Boolean)
+      : null;
+    const contract = evaluateAbilityContract(snapshot, {
+      mcpPlan,
+      grantedPermissions: recordPermissions ?? envPermissions,
+    });
+    const contractSummary = summarizeAbilityContract(contract);
+    if (!contract.ok) {
+      const detail = contract.violations
+        .map((violation) => `${violation.abilityId ? `${violation.abilityId}@${violation.abilityVersion ?? "?"}: ` : ""}${violation.message || violation.code}`)
+        .join("; ");
+      const message = `ABILITY_CONTRACT_VIOLATION: ${detail}`;
+      return {
+        prompt: "",
+        meta: { mountId, digest: snapshot.digest, abilities: mountedAbilitySummaries(snapshot), contract: contractSummary, error: message, code: "ABILITY_CONTRACT_VIOLATION" },
+        error: message,
+        code: "ABILITY_CONTRACT_VIOLATION",
+      };
+    }
+    const ctx = abilityPromptContext(snapshot, { budgetChars: 16000, contract });
     return {
       prompt: ctx.prompt,
-      meta: { mountId, digest: snapshot.digest, abilities: ctx.mounted },
+      meta: { mountId, digest: snapshot.digest, abilities: ctx.mounted, contract: contractSummary },
       error: null,
     };
   }
@@ -3511,6 +3542,18 @@ export class AcpChatSession {
     this.persist();
 
     try {
+      // Ability contract is checked before the ACP session is opened/advanced:
+      // a required MCP declaration that cannot be wired blocks the turn.
+      const abilityTurn = this.#prepareAbilityTurn();
+      if (abilityTurn.code === "ABILITY_CONTRACT_VIOLATION") {
+        if (abilityTurn.meta) turn.ability = abilityTurn.meta;
+        turn.contextMeta = {
+          ...turn.contextMeta,
+          abilityError: abilityTurn.error,
+          ...(abilityTurn.meta?.contract ? { abilityContract: abilityTurn.meta.contract } : {}),
+        };
+        throw Object.assign(new Error(abilityTurn.error), { code: "ABILITY_CONTRACT_VIOLATION" });
+      }
       const acpSessionId = await this.ensureStarted();
       if (this.cancelRequested) throw Object.assign(new Error("cancelled"), { code: "CANCELLED" });
       // Handshake may have adopted the agent's real default model/configOptions;
@@ -3532,7 +3575,6 @@ export class AcpChatSession {
           contentHash: rule.contentHash,
         }));
       }
-      const abilityTurn = this.#prepareAbilityTurn();
       const abilityText = abilityTurn.prompt || "";
       if (abilityTurn.meta) turn.ability = abilityTurn.meta;
       turn.contextMeta = {

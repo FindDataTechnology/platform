@@ -28,9 +28,11 @@ import { workError, parseTurnDeclaration, detectQuotaNotice } from "../../packag
 import { writeCoreEnvFile } from "./core-install.mjs";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
 import { abilityPromptContext } from "../../lib/ability-context.js";
+import { abilityContractDeclarations, evaluateAbilityContract, summarizeAbilityContract } from "../../lib/ability-contract.js";
 import { resolveAbilityRuntime, recordAbilitySpawnExecution } from "../../lib/ability-runtime.js";
 import {
   buildWorkMcpPlan,
+  mergeWorkMcpPlans,
   mcpWiringPromptSection,
   summarizeWorkMcpPlan,
 } from "./work-mcp.mjs";
@@ -1414,8 +1416,54 @@ export async function openWorkHarnessSession(task, opts = {}) {
         env,
       });
       if (resolved.ok && resolved.snapshot) {
-        const ctx = abilityPromptContext(resolved.snapshot, { budgetChars: 16000 });
-        abilityContext = { mountId: resolved.mountId, digest: resolved.snapshot.digest, abilities: ctx.mounted, promptRenderer: ctx.rendererVersion };
+        const declarations = abilityContractDeclarations(resolved.snapshot);
+        let abilityMcpPlan = null;
+        if (declarations.mcpServers.length > 0) {
+          abilityMcpPlan = buildWorkMcpPlan({
+            capabilitySet: {
+              selected: declarations.mcpServers.map((server) => ({
+                kind: "mcp",
+                pack: "ability",
+                ref: server.registryName,
+                id: `ability:mcp.${server.registryName}`,
+              })),
+            },
+            packsDir: null,
+            harness: agent.harness,
+            env,
+            cwd,
+            ...(Object.hasOwn(opts, "mcpKey") ? { key: opts.mcpKey } : {}),
+            ...(opts.mcpBridge !== undefined ? { bridge: opts.mcpBridge } : {}),
+            ...(opts.mcpOperatorConfig ? { operatorConfig: opts.mcpOperatorConfig } : {}),
+            ...(opts.mcpCatalogFile ? { catalogFile: opts.mcpCatalogFile } : {}),
+          });
+          mcpPlan = mergeWorkMcpPlans(mcpPlan, abilityMcpPlan);
+          if (capabilityContext) capabilityContext.mcpWiring = summarizeWorkMcpPlan(mcpPlan) ?? capabilityContext.mcpWiring;
+        }
+        const cardPermissions = Array.isArray(task?.card?.grantedPermissions) ? task.card.grantedPermissions : null;
+        const envPermissions = typeof env?.FACET_ABILITY_GRANTED_PERMISSIONS === "string" && env.FACET_ABILITY_GRANTED_PERMISSIONS.trim()
+          ? env.FACET_ABILITY_GRANTED_PERMISSIONS.split(",").map((item) => item.trim()).filter(Boolean)
+          : null;
+        const contract = evaluateAbilityContract(resolved.snapshot, {
+          mcpPlan,
+          grantedPermissions: cardPermissions ?? envPermissions,
+        });
+        if (!contract.ok) {
+          const detail = contract.violations.map((violation) => violation.message || violation.code).join("; ");
+          throw workError(
+            "ABILITY_CONTRACT_VIOLATION",
+            `ABILITY_CONTRACT_VIOLATION: ${detail} — session not opened`,
+            { violations: contract.violations },
+          );
+        }
+        const ctx = abilityPromptContext(resolved.snapshot, { budgetChars: 16000, contract });
+        abilityContext = {
+          mountId: resolved.mountId,
+          digest: resolved.snapshot.digest,
+          abilities: ctx.mounted,
+          promptRenderer: ctx.rendererVersion,
+          contract: summarizeAbilityContract(contract),
+        };
         if (ctx.prompt) {
           systemPrompt = systemPrompt ? `${systemPrompt}\n\n${ctx.prompt}` : ctx.prompt;
           if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
