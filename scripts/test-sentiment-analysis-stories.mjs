@@ -336,6 +336,31 @@ function retentionProbe(scenario) {
   return parsed.detail;
 }
 
+// 首跑者三步 quickstart 的真跑探针：实现本体在兄弟仓 fd-sentiment（不触网、临时 SQLite），
+// 指引源是本仓两份 domains.json 的 serious-social.quickstart_guide；真跑 run_quickstart
+// （装 pack + 凭据/通道预检 → score_batch quickstart 语料 → 按 doc_id 回查并渲染 /review 页面）。
+function quickstartProbe(scenario) {
+  const repo = sentimentRepo();
+  const python = sentimentPython(repo);
+  const probeScript = path.join(ROOT, "scripts", "sentiment-quickstart-probe.py");
+  const res = spawnSync(python, ["-B", probeScript, repo, scenario], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", FD_SENTIMENT_PG_URI: "" },
+  });
+  if (res.error) fail(`无法运行首跑者 quickstart 探针：${res.error.message}`);
+  const raw = `${res.stderr ?? ""}\n${res.stdout ?? ""}`.trim();
+  const lines = String(res.stdout ?? "").trim().split("\n").filter(Boolean);
+  let parsed = null;
+  try { parsed = JSON.parse(lines[lines.length - 1]); } catch { /* 由下方报错 */ }
+  if (!parsed) fail(`首跑者 quickstart 探针无 JSON 输出（exit ${res.status}）：${raw.slice(-600)}`);
+  if (res.status !== 0 || parsed.ok !== true) fail(`首跑者 quickstart 探针失败（${scenario}）：${parsed.error || raw.slice(-600)}`);
+  if (parsed.scenario !== scenario) fail(`探针 scenario 不符：${parsed.scenario}`);
+  return parsed.detail;
+}
+
 const CHECKS = {
   "us-ss-batch-score.acc-ss-batch-1": () => {
     const d = sentDesc();
@@ -503,6 +528,46 @@ const CHECKS = {
     if (!briefHas(/text_retention_days/)) fail("market-annotations 未声明 text_retention_days 记录标记");
     if (!briefHas(/never return unstored text|no lookup surface returns it/)) fail("market-annotations 未声明不落库原文不出现在后续回查面");
     return retentionProbe("acc-ss-ret-2");
+  },
+  "us-ss-quickstart-guide.acc-ss-quick-1": () => {
+    const teamPath = "docs/fleet-templates/staging/teams/intel-sentiment.json";
+    if (!existsSync(path.join(ROOT, teamPath))) fail(`「情报舆情团队」团队模板不在：${teamPath}`);
+    let team;
+    try { team = JSON.parse(read(teamPath)); } catch { fail(`${teamPath} 不是合法 JSON`); }
+    if (team.name !== "情报舆情团队") fail(`团队模板名称应为「情报舆情团队」：${team.name}`);
+    const guides = ["web/public/domains.json", "facet/web/public/domains.json"].map((rel) => {
+      const dj = (() => { try { return load(rel); } catch { fail(`${rel} 读不出`); } })();
+      const d = (dj.domains ?? []).find((x) => x?.id === "serious-social");
+      if (!d) fail(`${rel} 缺 serious-social 领域条目`);
+      const g = d.quickstart_guide;
+      if (!g) fail(`${rel} serious-social 缺 quickstart_guide 三步指引`);
+      const steps = Array.isArray(g.steps) ? g.steps : [];
+      if (steps.length !== 3) fail(`${rel} quickstart_guide 应有 3 步：${steps.length}`);
+      if (g.pack !== "情报舆情团队") fail(`${rel} quickstart_guide.pack 应为「情报舆情团队」：${g.pack}`);
+      if (!Array.isArray(g.corpus) || g.corpus.length < 1) fail(`${rel} quickstart_guide 缺 quickstart 语料`);
+      const s1 = JSON.stringify(steps[0] ?? {});
+      if (!/凭据/.test(s1) || !/通道/.test(s1)) fail(`${rel} quickstart 第一步未声明凭据/通道预检`);
+      const s2 = JSON.stringify(steps[1] ?? {});
+      if (!/score_batch/.test(s2) || !/evidence_spans/.test(s2)) fail(`${rel} quickstart 第二步未声明 score_batch 与 evidence_spans`);
+      const s3 = JSON.stringify(steps[2] ?? {});
+      if (!/evidence_spans/.test(s3) || !/doc_id/.test(s3) || !/\/review/.test(s3)) fail(`${rel} quickstart 第三步未声明按 doc_id 回查 /review 页面`);
+      if (g.review_url_template !== "/review?doc_id={doc_id}") fail(`${rel} quickstart_guide.review_url_template 应为 /review?doc_id={doc_id}`);
+      return g;
+    });
+    if (JSON.stringify(guides[0]) !== JSON.stringify(guides[1])) fail("两份 domains.json 的 serious-social.quickstart_guide 不一致");
+    return quickstartProbe("acc-ss-quick-1");
+  },
+  "us-ss-quickstart-guide.acc-ss-quick-2": () => {
+    for (const rel of ["web/public/domains.json", "facet/web/public/domains.json"]) {
+      const dj = (() => { try { return load(rel); } catch { fail(`${rel} 读不出`); } })();
+      const d = (dj.domains ?? []).find((x) => x?.id === "serious-social");
+      const pf = d?.quickstart_guide?.preflight ?? {};
+      if (!Array.isArray(pf.credentials) || !pf.credentials.includes("FD_SENTIMENT_LLM_API_KEY")) fail(`${rel} quickstart_guide 未声明凭据预检项 FD_SENTIMENT_LLM_API_KEY`);
+      for (const env of ["FD_SENTIMENT_LLM_BASE_URL", "FD_SENTIMENT_MODEL", "FD_SENTIMENT_CHANNEL_ENABLED"]) {
+        if (!Array.isArray(pf.channel) || !pf.channel.includes(env)) fail(`${rel} quickstart_guide 未声明通道预检项 ${env}`);
+      }
+    }
+    return quickstartProbe("acc-ss-quick-2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

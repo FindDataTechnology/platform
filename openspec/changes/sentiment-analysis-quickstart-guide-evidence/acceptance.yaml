@@ -1,0 +1,16 @@
+# sentiment-analysis us-ss-quickstart-guide 场景证据声明（story-evidence-binding 格式）。
+# 两条场景均由 Python 探针驱动兄弟仓 fd-sentiment 的首跑三步 quickstart
+# （run_quickstart：装「情报舆情团队」pack + 凭据/通道预检 → score_batch quickstart 语料
+# → 按 doc_id 回查并渲染 /review?doc_id= 页面；临时 SQLite、不触网、FakeLLM 仅替换模型客户端），
+# 指引源为本仓两份 domains.json 的 serious-social.quickstart_guide。
+scenarios:
+  - story: us-ss-quickstart-guide
+    scenario: acc-ss-quick-1
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-quickstart-guide --scenario acc-ss-quick-1
+    expect: "pass"
+  - story: us-ss-quickstart-guide
+    scenario: acc-ss-quick-2
+    kind: command-succeeds
+    target: node scripts/test-sentiment-analysis-stories.mjs --story us-ss-quickstart-guide --scenario acc-ss-quick-2
+    expect: "pass"
