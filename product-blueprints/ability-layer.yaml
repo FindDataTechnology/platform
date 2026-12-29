@@ -3,7 +3,8 @@
 # 定位：把「能力」从散落在领域目录 / pack / 智能体提示词里的隐式约定，做成独立于智能体运行时的
 # 版本化对象 ability/1：发布即不可变、绑定与解析解耦、按通道/门禁/灰度安全升级、按版本观测健康与
 # 结果、按领域批量导入上线。本蓝图 v1 登记长期契约与 8 条故事；其中 7 条为已实现并已在线上验证的
-# 能力（links.changes 指向 ability-layer-evidence 场景证据），第 8 条 us-ability-multi-domain-rollout
+# 能力（links.changes 指向 ability-layer-evidence 场景证据；2026-12-29 用户批准后 7 条由 draft 置 ready，
+# 尚待 Tide 台账 gate 判词把看板结论推到 verified，不手改 verified），第 8 条 us-ability-multi-domain-rollout
 # 为规划中的多领域推广故事，保持 draft、不补证据、不手改 verified。
 #
 # 与相邻蓝图的边界：
@@ -15,7 +16,7 @@
 #   健康与 outcome 观测、领域批量导入。不是第二套模型训练体系，也不是智能体运行时本身。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-29
 
 vision: >-
@@ -80,7 +81,7 @@ user_stories:
     as_a: r-ability-author
     i_want: 把能力定义为独立 ability/1 对象（id/version/digest/contract/skills/mcpServers/permissions）并保证发布版本不可变，由纯解析内核按绑定/通道把引用解析为不可变挂载快照
     so_that: 会话与 spawn 运行时只消费 ability 引用，能力升级、拆分、合并不需要改智能体，历史快照始终可追溯到明确版本与 digest
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-ability-author, r-agent-runtime]
@@ -100,7 +101,7 @@ user_stories:
     as_a: r-platform-operator
     i_want: 用同一套注册表 API（publish、/api/abilities 列表与详情、resolve、mounts、relations、executions、diff、health）、`facet ability` CLI 与 `#/abilities` 页面查看与管理版本化 ability
     so_that: 人、运维和智能体读同一份可审计事实，能在可见面上展开查看版本、契约、skills、MCP、权限与谱系
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-platform-operator, r-agent-runtime]
@@ -120,7 +121,7 @@ user_stories:
     as_a: r-platform-operator
     i_want: ability 写操作统一走 RBAC 裁决（无身份 401、deny 优先、未知 action fail-closed、策略不缓存以支持撤销即时生效），契约事件持久化并可被健康报告归因，挂载落后于 stable 的消费方可以确定性巡检
     so_that: 写路径不会被未授权方改动，运营者能审计谁改了什么、哪些挂载已经落后需要刷新，且撤销授权立即生效
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-platform-operator]
@@ -140,7 +141,7 @@ user_stories:
     as_a: r-ability-author
     i_want: 对比任意两个不可变版本得到确定性差异（bump 类型、破坏性声明、contract/skills/mcpServers/permissions/metadata 变化与 warnings），并在移动通道路前预览对现有挂载的影响
     so_that: 升级前就能判断是否破坏性、哪些挂载会受影响或需要灰度，而不是上线后才发现
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-ability-author, r-platform-operator]
@@ -160,7 +161,7 @@ user_stories:
     as_a: r-platform-operator
     i_want: 按版本聚合挂载、spawn 执行、契约通过与阻断的只读健康报告，并把契约事件按 abilityEntries（id/version/digest）归因，旧表可平滑升级且历史行仍可读
     so_that: 能回答「哪个版本在用、成功率如何、阻断原因是什么」，并能识别没有版本归因的历史事件
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-platform-operator]
@@ -180,7 +181,7 @@ user_stories:
     as_a: r-platform-operator
     i_want: 通道路移动前按窗口契约样本/阻断率与 spawn outcome 样本/失败率做 fail-closed 晋级评估（allow / confirmation_required / blocked），高风险差异必须显式确认，支持回滚与防振荡，可按确定性 cohort 灰度分流，并按版本观测 outcome 与成本
     so_that: 能力升级可控、可回滚、可量化，异常能被门禁自动挡住而不是靠人盯
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-platform-operator, r-ability-author]
@@ -204,7 +205,7 @@ user_stories:
     as_a: r-domain-owner
     i_want: 从 domains.json 与 skills 目录生成确定性 ability/1 manifest（技能齐全为 ready、缺技能为 blocked 并列出缺失项），默认 dry-run 输出报告，apply 只发布 ready 版本且重复执行幂等，并可回写 pack manifest 的 abilityRefs
     so_that: 领域方案的能力清单可以直接变成线上注册表真实版本，而不是口头描述或零散手写；缺技能不会被静默占位
-    status: draft
+    status: ready
     links:
       changes: [ability-layer-evidence]
     roles: [r-domain-owner, r-platform-operator]
@@ -238,6 +239,9 @@ user_stories:
         then: 各领域 ability 在线上 `/api/abilities` 可查、`/api/abilities/resolve` 按 stable 通道解析到预期版本，且一个领域的阻塞不影响其他领域的推进
 
 history:
+  - version: 2
+    date: 2026-12-29
+    note: "7 条已实现故事经用户 2026-12-29 批准由 draft 置 ready，并附 15 条验收场景复跑快照 ability-layer-gates-snapshot.json（--gates 判定 verified 7 / draft 1；Tide 台账尚无 gate 判词，不手改 verified）；规划故事 us-ability-multi-domain-rollout 保持 draft"
   - version: 1
     date: 2026-12-29
     note: 初始基线：登记 ability-layer 长期契约与 8 条故事（7 条已实现由 ability-layer-evidence 场景证据承接，us-ability-multi-domain-rollout 为规划中），边界与 ability-training/ability-decision-model/law-workbench 显式区分

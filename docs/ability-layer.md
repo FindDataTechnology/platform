@@ -219,6 +219,15 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 
 线上实证：`/api/abilities` 为 8 个法律 ability（`legal-research@1.2.0`，其余 `1.0.0`）；`POST /api/abilities/resolve` 返回 8 个解析结果（各带 skills 与 `fd-find-data-business-mcp` / `fd-legal-search-mcp` 等 mcpServers）；`#/abilities` 匿名可见面显示 8 个卡片（含 `legal-selfhelp`、`policy-interpretation`、`legal-research` v1.2.0）；`promotion` / `rollouts` / `health` 读面 200；`PUT .../rollout` 设置 20%（baseline 1.1.0）→ 列表 1 条 → `{clear:true}` 清除为 0；未带身份调用写接口均 `401 RBAC_IDENTITY_REQUIRED`；对不存在的 execution 上报 outcome 返回 `404 ability_execution_not_found`。线上 `#/abilities` 的通道管理/灰度/回滚控件只在登录创作者/平台身份且 `canManage` 时渲染（与 RBAC 一致），匿名访问仅展示只读目录。
 
+### ERP 领域试点（2026-12-29 晚，多领域推广首站）
+
+切片 `domains.json` 的 `erp` 领域（1 个 ability `erp-ledger-core`，需 `erp-ledger-discipline`），技能目录用 `$HOME/finddata/fleet-packs/erp/erp-ledger-kernel-pack/skills`：
+
+- dry-run：`declared 1 / ready 1 / blocked 0 / missingSkills 0`（packId `0tTprnlfj0d13u9QNgnKOA`）。
+- 线上 `--apply`（`https://facet.finddatatech.cloud`）：`erp-ledger-core@1.0.0` 新建 `201`，digest `48f45277c785842db07f24aae89a0a30be88968904e3f6465dc9ae4a856b0750`；线上 `GET /api/abilities` 变为 9 个（8 个法律 ability + `erp-ledger-core`，`latestVersion`/`stableVersion` 均为 `1.0.0`）。
+- 线上 `/api/abilities/resolve` 验收被 RBAC 默认拒绝挡住：不带凭证 `401 RBAC_IDENTITY_REQUIRED`；经 `POST /api/rbac/identity/sign` 用人类 owner 签发 `agent:verify-erp-1` 凭证后返回 `403 RBAC_DENIED`（`verdict: default-deny`，`resource: api:ability/resolve`）。线上 2502 条策略里没有 `api:ability/*` 的允许策略。根因之一是 `rbac/services/ability.json` 的 `guard.unmatched` 写成非法值 `fallback`，`rbac-onboarding plan --service ability` 直接报错、无法 seed；已改为 `deny` 并通过 `rbac-onboarding check --service ability`（`plan` 产出 14 条 viewer/maintainer 策略模板：viewer/maintainer 的 `resolve`/`validate` 与 maintainer 的 10 个写动作）。线上 seed 需要入口签发 token 或管理员执行，列为下一迭代门禁。
+- 本地 runtime（loopback 无登录，`localIdentity().groups=[]`）的 `POST /api/abilities` 返回 `403 forbidden`（要求 `creators`/`platform`/`admin` 组）；本地写路径验收需要本地身份/策略配置，本次线上完成导入，本地仅完成 dry-run 报告。
+
 ## 7. 本地离线 ACP 闭环验证
 
 `scripts/ability-acp-local-loop.mjs` 用临时数据库 + 127.0.0.1 stub 网关 + 假 ACP 子进程跑完整链路，不触外网、不读生产凭据：

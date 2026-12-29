@@ -19,7 +19,8 @@
 
 ## 基线文件
 
-- 产品蓝图：`product-blueprints/ability-layer.yaml`（v1，8 条 `status: draft` 故事）
+- 产品蓝图：`product-blueprints/ability-layer.yaml`（v2；7 条已实现故事 2026-12-29 用户批准后
+  `status: ready` 待 Tide 台账 gate 判词判绿，1 条规划故事 `status: draft`）
   - 已实现并由场景证据承接（`links.changes: [ability-layer-evidence]`）：
     `us-ability-versioned-object`、`us-ability-registry-api`、`us-ability-rbac-operator`、
     `us-ability-upgrade-safety`、`us-ability-runtime-health`、`us-ability-channel-governance`、
@@ -91,3 +92,35 @@
 - 训练/评估闭环属 `ability-training.yaml`，ADM 选项打分模型属 `ability-decision-model.yaml`，
   法律领域交付形态属 `law-workbench.yaml`；本蓝图只管 ability 对象与治理链路，不重复这些方向。
 - 自动化验收命令不依赖线上 token/集群；线上可见面证据单独在 docs 留痕。
+
+## 2026-12-29 晚进展：故事批准与 verified 判定快照
+
+- 用户批准（“好，直接做吧”）后，7 条已实现故事由 `status: draft` 置为 `status: ready`；规划故事
+  `us-ability-multi-domain-rollout` 保持 `draft`。没有手改任何故事为 `verified`。
+- 逐条复跑 `openspec/changes/ability-layer-evidence/acceptance.yaml` 的 15 条命令：15/15 pass
+  （实测记录见本目录 `ability-layer-gates-snapshot.json`，逐项带 `id=<story>.<scenario>` 与
+  `evidence.at`）。快照格式是 `tide blueprint --gates` 的输入（`{changes:[{changeId, gate}]}`）。
+- 判定结果（`node scripts/tide-blueprint.mjs list --product ability-layer --json`）：
+  - 带 `--gates docs/tide/sprints/spec-driven-ability-layer/ability-layer-gates-snapshot.json`：
+    `gateSource: fixture`，`verified: 7 / ready: 0 / draft: 1 / verifiedRatio: 0.875`，
+    7 条已实现故事全部判 `verified`，规划故事保持 `draft`（`not_approved, no_linked_change`）。
+  - 只用 Tide 台账（`~/.facet/tide.db`，`gateSource: ledger`）：`ready: 7 / draft: 1 / verified: 0`，
+    原因均为 `change_not_passed, evidence_missing`——现有台账里没有 `ability-layer-evidence` 的
+    `task.gate` 事件，新 workstream/sprint 流程还没把门禁判词回写台账。看板要自动到 `verified`
+    需要后续补「gate 判词进台账」的桥；在那之前，快照只作判定输入，不代表台账已判绿。
+
+## 2026-12-29 晚进展：多领域推广试点（ERP）
+
+- 选最小领域 `erp`（1 个 ability：`erp-ledger-core`，需 `erp-ledger-discipline`，技能在
+  `$HOME/finddata/fleet-packs/erp/erp-ledger-kernel-pack/skills`）做首个试点。dry-run：
+  `declared 1 / ready 1 / blocked 0 / missingSkills 0`；线上 `--apply`：`201` 发布
+  `erp-ledger-core@1.0.0`（digest `48f45277…`），线上 `/api/abilities` 变为 9 个（8 法律 + 1 ERP）。
+- 验收发现两个待办（见 `docs/ability-layer.md` §6「ERP 试点」）：
+  1. 线上 `POST /api/abilities/resolve` 经 RBAC 身份签发后仍 `403 RBAC_DENIED`（default-deny）：
+     线上 2502 条策略里没有 `api:ability/resolve` 的允许策略（`rbac/services/ability.json` 的
+     `guard.unmatched` 误写为 `fallback`，修成 `deny` 后 `rbac-onboarding check --service ability`
+     已通过；`plan` 给出 14 条 viewer/maintainer 模板，线上 seed 尚未执行）。
+  2. 本机 runtime（loopback 无登录）的 `localIdentity().groups=[]`，本地 POST 写 ability 返回 403；
+     本地写路径验收需要本地身份/策略配置，不能拿线上 token 冒本地身份。
+- 后续按领域拆 Workstream 并行（`ability-layer-<domain>`）；ERP 的 resolve 线上验收与 RBAC 策略
+  seed 是下一批要先收口的门禁。

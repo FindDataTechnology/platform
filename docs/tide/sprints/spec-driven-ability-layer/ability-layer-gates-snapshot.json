@@ -1,0 +1,159 @@
+{
+  "schema": "tide-gates-snapshot/1",
+  "generatedAt": "2026-12-29T15:34:27.640Z",
+  "note": "本地实测快照：逐条执行 openspec/changes/ability-layer-evidence/acceptance.yaml 的 15 条 command-succeeds 目标；仅供 tide blueprint --gates 判定演示，不写 Tide 台账（~/.facet/tide.db）。",
+  "changes": [
+    {
+      "changeId": "ability-layer-evidence",
+      "gate": {
+        "verdict": "pass",
+        "settledAt": "2026-12-29T15:34:27.640Z",
+        "checks": [
+          {
+            "id": "acceptance",
+            "status": "pass",
+            "evidence": {
+              "items": [
+                {
+                  "id": "us-ability-versioned-object.acc-ability-versioned-object-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:17.074Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"publish requires compatibility.breaking|cross-major publish gate\" lib/ability-store.test.js facet/ability-routes.test.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-versioned-object.acc-ability-versioned-object-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:17.225Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test packages/facet-kernel/src/ability.test.js"
+                  }
+                },
+                {
+                  "id": "us-ability-registry-api.acc-ability-registry-api-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:17.609Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test facet/ability-routes.test.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-registry-api.acc-ability-registry-api-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:17.844Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test facet/cli/ability-commands.test.mjs web/src/lib/abilities-client.test.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-rbac-operator.acc-ability-rbac-operator-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:18.084Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test test/ability-v2-rbac.test.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-rbac-operator.acc-ability-rbac-operator-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:18.499Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test test/ability-mount-patrol.test.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-upgrade-safety.acc-ability-upgrade-safety-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:18.703Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"v3 store: getAbilityDiff\" lib/ability-store.test.js"
+                  }
+                },
+                {
+                  "id": "us-ability-upgrade-safety.acc-ability-upgrade-safety-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:18.910Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"v3 store: previewChannelMove\" lib/ability-store.test.js"
+                  }
+                },
+                {
+                  "id": "us-ability-runtime-health.acc-ability-runtime-health-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:19.145Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"v4 store: getAbilityHealth\" lib/ability-store.test.js"
+                  }
+                },
+                {
+                  "id": "us-ability-runtime-health.acc-ability-runtime-health-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:19.367Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"v5 store\" lib/ability-store.test.js"
+                  }
+                },
+                {
+                  "id": "us-ability-channel-governance.acc-ability-channel-governance-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:19.542Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test scripts/test-ability-channel-guard.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-channel-governance.acc-ability-channel-governance-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:19.770Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"v6 store|v7 store|v8 store\" lib/ability-store.test.js"
+                  }
+                },
+                {
+                  "id": "us-ability-channel-governance.acc-ability-channel-governance-3",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:20.042Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"v6/v7/v8 routes\" facet/ability-routes.test.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-domain-import.acc-ability-domain-import-1",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:27.015Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test scripts/test-ability-domain-import.mjs"
+                  }
+                },
+                {
+                  "id": "us-ability-domain-import.acc-ability-domain-import-2",
+                  "status": "pass",
+                  "evidence": {
+                    "at": "2026-12-29T15:34:27.640Z",
+                    "kind": "command-succeeds",
+                    "command": "node --test --test-name-pattern \"mergePackAbilityRefs|write-pack-refs dry-run\" scripts/test-ability-domain-import.mjs"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

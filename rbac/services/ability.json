@@ -16,7 +16,7 @@
     "repo": "paas"
   },
   "guard": {
-    "unmatched": "fallback"
+    "unmatched": "deny"
   },
   "roles": [
     {
