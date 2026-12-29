@@ -1,0 +1,163 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-bench-batch-compare 验收收口：在 scripts/test-bench-stories.mjs 补 us-bench-batch-compare 的 2 条可复跑场景判据（真跑 lib/bench-batch-compare.js 的 compareBatches：跨版本返回 rubric 版本与得分分布对照并标注「跨版本，分数不可直接比」且 unit_changes=null；同版本总分与分布相同仍逐单元给出 -0.5 / +0.5 / 持平），新增 bench-batch-compare-evidence 故事证据 change 并在 product-blueprints/bench.yaml 登记 links.changes（version 9→10），实时缺口扫描不再把该故事列为缺口；2 条探针与既有 14 条 bench 场景判据全 pass、对照/口径单测 16 条与 MCP 客户端 43 条全绿、acceptance 声明/openspec/blueprint strict 校验通过，故事 status 保持 draft（未手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-bench-stories.mjs",
+        "description": "新增 us-bench-batch-compare.acc-bench-cmp-1 与 us-bench-batch-compare.acc-bench-cmp-2 两条可复跑判据（fixtures CMP_CROSS_LEFT/RIGHT、CMP_SAME_LEFT/RIGHT，import CROSS_VERSION_WARNING 与已有 compareBatches）：夹具沿用知验台内核真实落盘的 criteria_results 形状（criterion_id=\"<namespace>/<external_key>::<checker>\"、verdict PASS/FAIL），同域 legal 两个时间点。acc-bench-cmp-1（跨版本 ruler_digest a…/b…）：断言 rubric_versions.same=false、两批 digest 与标签、6 桶得分分布/均分率/判定计数对照（左批 mean 0.75 pass 3 fail 1，右批 mean 0.25 pass 1 fail 3，满桶 delta -1、零桶 delta +1）、comparable=false、warning=\"跨版本，分数不可直接比\"、unit_changes=null。acc-bench-cmp-2（同版本）：两批总分与分布相同（mean 0.625、pass 5/8、score_distribution.delta.mean_ratio=0）仍断言逐单元 4 行：legal/unit-a 跌（-1/-0.5/down）、legal/unit-b 涨（+1/+0.5/up）、unit-c/unit-d 持平（0/0/same）与 unit_change_summary={up:1,down:1,same:2,added:0,removed:0,total:4}。并更新文件头注释列入 bench-batch-compare-evidence 与该故事两场景；其余 14 条 bench 场景判据回归全 pass。"
+      },
+      {
+        "area": "openspec/changes/bench-batch-compare-evidence/*",
+        "description": "新增 story-evidence change：.openspec.yaml（schema: spec-driven, created 2026-12-29）、proposal.md（frontmatter lane: fix + stories: [us-bench-batch-compare]，写明既有实现位置、缺口扫描现状、2 条判据口径、非目标与影响面）、acceptance.yaml（2 条 command-succeeds 绑定 acc-bench-cmp-1/2 到 node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario <id>，expect pass）、specs/bench-batch-compare-evidence/spec.md（三条 Requirement：跨版本对照与固定提示、同版本逐单元分数差与方向、声明/蓝图双侧登记，带 Purpose）、tasks.md（证据载体与验证清单全部勾选）。"
+      },
+      {
+        "area": "product-blueprints/bench.yaml",
+        "description": "为 us-bench-batch-compare 登记 links.changes: [bench-batch-compare-evidence]，blueprint version 9→10、updated 保持 2026-12-29，并追加 history v10 记录本次收口；故事正文、验收场景文本与 status: draft 保持不变（不手改 verified，由 Tide gate/verdict 按场景证据判定）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-010-change-summary/instance.json",
+        "description": "补全 Tide 初始化的变更摘要对象实例：填入 summary/changes/verification/risks/followUps、refs 与 changelog，status 置 review（保持 id/template/objectType/kind 不变）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario acc-bench-cmp-1",
+        "result": "pass us-bench-batch-compare.acc-bench-cmp-1: 同域跨版本两批返回 rubric 版本与 6 桶得分分布对照，并标注「跨版本，分数不可直接比」且不给逐单元涨跌（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-compare --scenario acc-bench-cmp-2",
+        "result": "pass us-bench-batch-compare.acc-bench-cmp-2: 同版本两批总分与分布相同（mean 0.625、pass 5/8）仍逐单元列出 unit-a 跌 -0.5 / unit-b 涨 +0.5 / 2 单元持平（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for pair in $(grep -o '\"[a-z-]*\\.acc-[a-z0-9-]*\"' scripts/test-bench-stories.mjs | tr -d '\"' | sort -u); do node scripts/test-bench-stories.mjs --story ... --scenario ...; done",
+        "result": "全部 16 条 bench 场景判据（batch-compare 2、batch-provenance 2、batch-quarantine 2、domain-units 2、mcp-batch 2、rubric-config 2、same-address 2、verdict-export 2）均 rc=0 输出 pass",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-compare.test.mjs test/bench-batch-provenance.test.mjs",
+        "result": "tests 16 / suites 0 / pass 16 / fail 0 / skipped 0（exit 0，约 0.18s）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-bench-ops-client.mjs",
+        "result": "tests 43 / suites 0 / pass 43 / fail 0 / skipped 0（exit 0，约 0.49s；含 compareVerdictBatches 与 bench_batch_compare MCP 工具路径）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-compare-evidence",
+        "result": "bench-batch-compare-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "product-blueprints/bench.yaml: OK — 10 story(ies), version 10；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-compare-evidence --strict",
+        "result": "Change 'bench-batch-compare-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-batch-compare-evidence",
+        "result": "ensure-purpose: bench-batch-compare-evidence 已在 delta spec 带 Purpose（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ... scanRepoGaps({repoRoot: process.cwd(), blueprint: \"bench\", limit: 0})'",
+        "result": "story gap present: false（改动前为 true：linked changes (none) / 无活跃/已归档载体 change）；story candidates 仅剩 us-bench-batch-list 与 us-bench-cross-domain-view；新增 change:bench-batch-compare-evidence（完成 change：bench-batch-compare-evidence（收尾归档））",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict > after.txt; diff baseline.txt after.txt",
+        "result": "改动前后输出逐字节一致（diff rc=0，仍为基线既有 11 处 ERROR，rc=1，全部与本包无关）；本 change 未新增任何 error/warning",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-bench-stories.mjs && node --check scripts/test-bench-stories.mjs && git diff --check",
+        "result": "Checked 1 file in 146ms. No fixes applied（biome exit 0）；node --check exit 0；git diff --check exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; ...'",
+        "result": "status=present：对象实例有效（doc-change-summary@1.0.0 · review），checks=no-placeholder-markers、refs-resolve，errors=[] warnings=[]（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "scripts/test-bench-stories.mjs 的 us-bench-batch-compare 判据直接调用纯函数 compareBatches 并采用知验台内核 criteria_results 落盘形状夹具（不联网、不启动 law-bench 服务）；client 读两批 verdict 与 bench_batch_compare MCP 工具路径由 scripts/test-bench-ops-client.mjs 的 43 条测试覆盖。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1，原因是基线既有 11 处 ERROR（如 facet-bench-observation-* / mobile-cloud-dev-agent-device-evidence 跨仓声明等，与本包无关）；本包改动前后 ERROR/WARN 输出逐字节一致，bench.yaml 单文件 strict 通过。",
+      "本次探针夹具两批单元集合相同（覆盖 up/down/same），未断言 added/removed 单元方向；该分支由 test/bench-batch-compare.test.mjs 的 added/removed 用例覆盖。",
+      "本 change 为活跃态 change，需由后续收尾包归档（合并 spec 到 openspec/specs/）后才整体闭环。"
+    ],
+    "followUps": [
+      "归档 bench-batch-compare-evidence 时把 specs/bench-batch-compare-evidence/spec.md 合并进 openspec/specs/bench-batch-compare-evidence/spec.md，再由 Tide gate/verdict 按 acc-bench-cmp-1/acc-bench-cmp-2 场景证据结算 us-bench-batch-compare 故事状态。",
+      "其余 bench draft 故事（us-bench-batch-list、us-bench-cross-domain-view）仍无载体 change，待各自证据包收口。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-batch-compare-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/bench-batch-compare-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-batch-compare-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/bench-batch-compare-evidence/specs/bench-batch-compare-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "batch-compare-lib",
+      "path": "../../../../../lib/bench-batch-compare.js"
+    },
+    {
+      "id": "batch-compare-test",
+      "path": "../../../../../test/bench-batch-compare.test.mjs"
+    },
+    {
+      "id": "bench-ops-client-test",
+      "path": "../../../../../scripts/test-bench-ops-client.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-010 收口：补全 blocks 与 refs（bench 批次对照 2 条场景探针、bench-batch-compare-evidence 载体、bench.yaml links.changes 登记与实测验证结果），status 置 review"
+    }
+  ]
+}
