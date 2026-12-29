@@ -1,0 +1,16 @@
+# wanxing us-wx-catalog-browse 故事场景证据声明（story-evidence-binding 格式）。
+# 两条场景均以 scripts/wanxing-catalog-browse-probe.mjs 真跑兄弟仓实现：
+# acc-wx-1 真跑 fd-caas mcp-server 的 VAAS MCP（fastmcp 真实客户端调 models_voices）；
+# acc-wx-2 真跑 fd-wanxing wanxing-facade 公开目录（真实 Express + SQLite 账本），
+# 不做静态锚。
+scenarios:
+  - story: us-wx-catalog-browse
+    scenario: acc-wx-1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-1
+    expect: "pass"
+  - story: us-wx-catalog-browse
+    scenario: acc-wx-2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-2
+    expect: "pass"

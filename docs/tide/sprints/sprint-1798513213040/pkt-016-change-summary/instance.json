@@ -1,0 +1,157 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为蓝图 product-blueprints/wanxing.yaml 故事 us-wx-catalog-browse（「目录里查得到服务，含定价与调用方式」）补全 story-evidence 载体：新增可执行真跑探针 scripts/wanxing-catalog-browse-probe.mjs（acc-wx-1 真跑 fd-caas vaas MCP models_voices、acc-wx-2 真跑 fd-wanxing 公开目录 + 详情/调用入口），在 scripts/test-wanxing-runtime-stories.mjs 登记两条场景判据（2/2 pass），新建 change wanxing-catalog-browse-evidence（acceptance.yaml / spec / tasks / proposal）并在蓝图登记 links.changes 与 history v35（不改故事正文与 status=ready）；声明、蓝图 strict、openspec strict、单测 13/13、biome 与 git diff --check 全部通过，本摘要对象实例按 doc-change-summary@1.0.0 补全为 review。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-catalog-browse-probe.mjs",
+        "description": "新增真跑探针（用法 node scripts/wanxing-catalog-browse-probe.mjs <acc-wx-1|acc-wx-2> <root>）：acc-wx-1 用 fd-caas mcp-server/.venv 的 fastmcp 真实客户端（in-memory MCP）列工具并调 models_voices，真读 generators/voices_manifest.json 与 lane_health，断言每个模型行含模型标识 public_model、定价说明 price_note，且至少一个模型带非空音色列表、每个音色含非空 voices[].id（对应验收口径 model_id / voice_id / pricing）；acc-wx-2 加载 fd-wanxing services/wanxing-facade/a2a.js 的 createA2aFace（真实 Express 路由 + 临时 SQLite 账本，127.0.0.1 回环不触网），渲染 模型/语音/生成 三类服务：GET /api/wanxing/v1/agents?facets=1 返回 facets 三类各 1 → ?category= 逐类过滤只返回该类且 facets 保持全量 3 类、未知类别 0 条 → 每条按 ?page_size=1&slug= 展开详情行 + GET /api/wanxing/v1/a2a/<slug>/.well-known/agent-card.json 给出 A2A 调用入口 url；并核对 wanxing-web/src/views/CatalogView.jsx（facets?.categories chips→category 查询参数、category-badge-、#/agent/）与 AgentDetailView.jsx（A2A 调用 curl -X POST 样例、page_size=1&slug=、agent-card.json）。缺依赖/断言失败具名 fail 并 exit 1。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "扩展 story 场景运行器：resolveFdWanxingRoot 增加 feature==='catalog-browse' 校验（createA2aFace + facets + q.category + CatalogView.jsx + AgentDetailView.jsx 在位，不满足退回临时检出并钉住提交 d88d9f9 复用主仓 node_modules）；新增 FD_CAAS_CODE_FILES、fdCaasCandidates()、resolveFdCaasRoot()（FD_CAAS_ROOT 可覆盖并扫描 git worktree list）与 runCatalogBrowseScenario()；CHECKS 新增 us-wx-catalog-browse.acc-wx-1 / acc-wx-2 两条 story.scenario 判据（缺失或断言失败具名报红，不 skip）。"
+      },
+      {
+        "area": "openspec/changes/wanxing-catalog-browse-evidence/{.openspec.yaml,proposal.md,acceptance.yaml,tasks.yaml,tasks.md,specs/wanxing-catalog-browse-evidence/spec.md}",
+        "description": "新建 story-evidence 载体 change：acceptance.yaml 声明 2 条 command-succeeds 场景（story=us-wx-catalog-browse，scenario=acc-wx-1 / acc-wx-2，target 为 node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario <id>，expect=pass）；spec.md 含 4 条 ADDED Requirement（models_voices 三字段 / 公开目录按类别可筛并可展开调用方式 / 探针缺依赖具名报红 / 声明与蓝图双侧登记），各带 Scenario；proposal.md、tasks.yaml、tasks.md 记录实现与验证清单（14 项任务全勾，含 3.4 类别词表风险与 Workflow follow-up 归档说明）。"
+      },
+      {
+        "area": "product-blueprints/wanxing.yaml",
+        "description": "蓝图 version 34 → 35：在故事 us-wx-catalog-browse 下登记 links.changes: [wanxing-catalog-browse-evidence]（位于 domains 之后、acceptance 之前），在 history 顶部追加 version 35 条目（date 2026-12-29，记录 acc-wx-1 / acc-wx-2 真跑证据）；未改故事 title/as_a/i_want/so_that/acceptance 与 status: ready（不手改 verified）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-016-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与真实存在的 refs（openspec change 各文件、蓝图、探针脚本、场景运行器），version 0.1.0 → 1.0.0、status draft → review，changelog 追加本次记录，保留 id/title/owner/objectType/kind/template 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-catalog-browse-evidence",
+        "result": "exit 0：wanxing-catalog-browse-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-1",
+        "result": "exit 0：pass us-wx-catalog-browse.acc-wx-1: ok acc-wx-1 (/Users/chengsishi/finddata/fd-caas@e8c4c26c): models_voices 经真实 fastmcp 客户端可调（tools=30，listed=true）：2 providers / 2 models / 4 voices，逐条含 model_id(public_model)/voice_id(voices[].id)/pricing(price_note)；样例 model_id=tencent-tts voice_id=101001 pricing=腾讯云精品音色 后付费 ¥0.3/万字符（通用档）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-catalog-browse --scenario acc-wx-2",
+        "result": "exit 0：pass us-wx-catalog-browse.acc-wx-2: ok acc-wx-2 (临时检出 fd-wanxing-root-*/repo@d88d9f9): 公开目录 facets 三类（模型/语音/生成 各 1）→ ?category= 逐类过滤只返回该类服务（模型=packs-cat-model-a 语音=packs-cat-voice-a 生成=packs-cat-gen-a；未知类别 0 条）且 facets 保持全量 3 类；每条按 slug 展开详情行 + agent-card 调用入口（/api/wanxing/v1/a2a/<slug>）；CatalogView 类别 chips→category 参数、AgentDetailView 渲染 A2A 调用 curl 样例",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-listing-review --scenario acc-wx-lr-1（既有场景回归）",
+        "result": "exit 0：pass us-wx-listing-review.acc-wx-lr-1（共享运行器扩展后既有故事判据未回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "exit 0：product-blueprints/wanxing.yaml: OK — 62 story(ies), version 35；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-catalog-browse-evidence --strict",
+        "result": "exit 0：Change 'wanxing-catalog-browse-evidence' is valid（已缩短超长 Requirement 文本，无 warning）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "exit 0：tests 13 / pass 13 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/wanxing-catalog-browse-probe.mjs scripts/test-wanxing-runtime-stories.mjs",
+        "result": "exit 0：Checked 2 files, No fixes applied, 0 warning（已将含 ${slug} 的 needle 改为 /api/wanxing/v1/a2a/ + curl -X POST，消除 noTemplateCurlyInString）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无空白/冲突标记错误）",
+        "status": "passed"
+      },
+      {
+        "command": "validateInstance('objects', 'docs/tide/sprints/sprint-1798513213040/pkt-016-change-summary')（lib/object-templates/store.js）",
+        "result": "ok=true，errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]；refs 全部解析存在，blocks 含 summary/changes/verification/risks/followUps，无占位符标记",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "验收场景字面类别「模型/语音/生成」：线上 2026-12-29 实测 wanxing.finddatatech.cloud/api/wanxing/v1/agents?facets=1 的类别为 guide/company/consulting/research/legal/planning/wire（total 28），并非模型/语音/生成；探针按验收文本用策展标签在真实 facade 上注入三类服务验证筛选链路，未改生产类别。wanxing-web/src/labels.js 的 CATEGORY_LABELS 未收录「模型/语音/生成」，未知类别 chip 文案会回退「其他」（筛选参数按原值生效）。",
+      "acc-wx-2 只验证公开 agents 目录面（createA2aFace），未覆盖运行时 workload 目录 /api/wanxing/v1/catalog/workloads（线上实测 workloads 为空，且当前无 category 过滤参数）。",
+      "本机主检出 /Users/chengsishi/finddata/fd-wanxing 分支 ds/atoms-observe 缺 services/fleet-observer/workload-plane.js，测试运行器按设计退回临时检出并钉住提交 d88d9f9（含 createA2aFace 的 facets/q.category 与 workload-plane），未修改主检出。",
+      "acc-wx-1 依赖本机兄弟仓 fd-caas 的 mcp-server/.venv（fastmcp 4.2.5）与其本地检出；其他环境复跑需具备同版本 .venv 或通过 FD_CAAS_ROOT 指向可用检出，缺失时探针具名报红而非 skip。",
+      "临时验证依赖：本工作树初始无 node_modules，校验/单测期间临时软链 /Users/chengsishi/.facet/runtime/current/node_modules，验证结束即移除；后续复跑需同样准备依赖。",
+      "未改兄弟仓 fd-caas / fd-wanxing 任何文件；未做 git push/切分支/合并；开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时状态），本包未触碰。",
+      "可选的 architecture-impact 对象未产出：本次仅新增探针、扩展运行器、新增 change 载体并在蓝图登记 links/history，未触发 architecture_changed。",
+      "按提示经 tool_search 发现 fd-memory 的 memory_query / memory_write_page 为延迟工具：执行前检索 q='wanxing catalog browse story-evidence pkt-016' 与 q='wanxing story-evidence probe' 均无既有结果（total=0），收尾已用 memory_write_page 写回本包记录（path=default/notes/2a062816.md，type=note）。packs=tide-guide/skills=tide-flow、tide-evidence 未单独加载工作流文档。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对 change wanxing-catalog-browse-evidence 结算通过后，由证据链决定是否将 us-wx-catalog-browse 由 ready 晋级（不要手改蓝图 status）。",
+      "按 tasks.md Workflow follow-up：收尾归档时执行 openspec archive wanxing-catalog-browse-evidence --yes，将 change 移入 openspec/changes/archive/2026-12-29-wanxing-catalog-browse-evidence/ 并合并 specs/wanxing-catalog-browse-evidence/spec.md 至主规格。",
+      "若 wanxing-web 需要按「模型/语音/生成」等业务类别展示目录，应在 wanxing-web/src/labels.js 的 CATEGORY_LABELS 与策展数据侧统一词表（另立 change，不改验收文本）。",
+      "后续若 fd-caas 的 models_voices 返回结构（public_model / voices[].id / price_note）或 fd-wanxing a2a.js 目录路由契约变化，需同步更新 scripts/wanxing-catalog-browse-probe.mjs 并复跑两条场景。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "openspec-change-yaml",
+      "path": "../../../../../openspec/changes/wanxing-catalog-browse-evidence/.openspec.yaml"
+    },
+    {
+      "id": "openspec-proposal",
+      "path": "../../../../../openspec/changes/wanxing-catalog-browse-evidence/proposal.md"
+    },
+    {
+      "id": "openspec-acceptance",
+      "path": "../../../../../openspec/changes/wanxing-catalog-browse-evidence/acceptance.yaml"
+    },
+    {
+      "id": "openspec-tasks-yaml",
+      "path": "../../../../../openspec/changes/wanxing-catalog-browse-evidence/tasks.yaml"
+    },
+    {
+      "id": "openspec-tasks-md",
+      "path": "../../../../../openspec/changes/wanxing-catalog-browse-evidence/tasks.md"
+    },
+    {
+      "id": "openspec-delta-spec",
+      "path": "../../../../../openspec/changes/wanxing-catalog-browse-evidence/specs/wanxing-catalog-browse-evidence/spec.md"
+    },
+    {
+      "id": "wanxing-blueprint",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    },
+    {
+      "id": "catalog-browse-probe",
+      "path": "../../../../../scripts/wanxing-catalog-browse-probe.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories-runner",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 为 us-wx-catalog-browse 补全 story-evidence 载体：新增 scripts/wanxing-catalog-browse-probe.mjs 真跑 acc-wx-1（fd-caas vaas MCP models_voices）与 acc-wx-2（fd-wanxing createA2aFace 公开目录 facets/category/详情/agent-card），扩展 scripts/test-wanxing-runtime-stories.mjs 登记两条场景判据，新建 change wanxing-catalog-browse-evidence（acceptance.yaml 2 条声明、spec 4 条 ADDED Requirement、tasks/proposal），在 product-blueprints/wanxing.yaml 登记 links.changes 与 history v35（status=ready 不改）；声明/蓝图 strict/openspec strict/单测 13/13/biome/git diff --check 全通过；补全本变更摘要对象实例（status=review, version=1.0.0）并如实记录验证输出与遗留风险"
+    }
+  ]
+}
