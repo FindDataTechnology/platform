@@ -1,22 +1,29 @@
 #!/usr/bin/env node
 // lane-skip: parameterized probe — requires --story/--scenario; node --test counts a test-less file as failure, so the shard must not collect it (invoked by change acceptance.yaml)
 // bench 故事场景判据（openspec: bench-story-evidence / bench-batch-provenance-evidence /
-// bench-batch-quarantine-evidence / bench-batch-compare-evidence / bench-rubric-config-evidence）。
+// bench-batch-quarantine-evidence / bench-batch-compare-evidence / bench-batch-list-evidence /
+// bench-rubric-config-evidence）。
 // 证据源：web/public/domains.json 的 bench 条目 + market-catalog.json 的 zhiyantai
 // + lib/bench-batch-provenance.js / lib/bench-batch-list.js / lib/bench-batch-compare.js
 // + lib/bench-batch-quarantine.js / lib/bench-quarantine-store.js
 // + lib/bench-verdict-export.js / lib/bench-verdict-export-store.js
 // + lib/bench-rubric-config.js / lib/bench-rubric-config-store.js / lib/bench-pipeline-client.js 的真实执行
-// （us-bench-batch-provenance 两场景、us-bench-batch-quarantine 两场景、
-// us-bench-batch-compare 两场景、us-bench-verdict-export 两场景、
-// us-bench-rubric-config 两场景）。
+// （us-bench-batch-list 两场景、us-bench-batch-provenance 两场景、
+// us-bench-batch-quarantine 两场景、us-bench-batch-compare 两场景、
+// us-bench-verdict-export 两场景、us-bench-rubric-config 两场景）。
 // 退出码：0=pass｜1=fail（具名）｜2=用法/读不出
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CROSS_VERSION_WARNING, compareBatches } from "../lib/bench-batch-compare.js";
-import { BATCH_FIELDS, listBatchGroups, normalizeBatchRow } from "../lib/bench-batch-list.js";
+import {
+  BATCH_FIELDS,
+  BENCH_DOMAINS,
+  REQUIRED_BATCH_FIELDS,
+  listBatchGroups,
+  normalizeBatchRow,
+} from "../lib/bench-batch-list.js";
 import {
   PROVENANCE_CHANGED_WARNING,
   PROVENANCE_FIELDS,
@@ -54,6 +61,7 @@ import {
 } from "../lib/bench-rubric-config-store.js";
 import {
   createDomainPrompt,
+  listPipelineBatches,
   pipelineListForDomain,
   runDomainSelfHeal,
 } from "../lib/bench-pipeline-client.js";
@@ -346,7 +354,272 @@ const CMP_SAME_RIGHT = {
   ],
 };
 
+// ── us-bench-batch-list：三域评测批次列表 ─────────────────────────────────────
+// 实读回执：test/fixtures/bench/pipeline-list-2026-12-27.json（captured_at
+// 2026-12-27T15:36:37.053Z，6 条 sale 批次，无 domain 字段）。
+// 三域行在实读行形状上补 domain 字段（data-ontology 为 ontology 活键）。
+const BL_THREE_DOMAIN_ROWS = [
+  {
+    id: 11,
+    contract_type: "sale",
+    rubric_name: "contract_sale_v2",
+    score: 1,
+    max_score: 2,
+    n_passed: 1,
+    n_criteria: 2,
+    domain: "legal",
+    created_at: "2026-12-20T08:00:00Z",
+  },
+  {
+    id: 12,
+    contract_type: "gov-doc",
+    rubric_name: "gov_doc_v1",
+    score: 4,
+    max_score: 5,
+    n_passed: 4,
+    n_criteria: 5,
+    domain: "gov",
+    created_at: "2026-12-21T08:00:00Z",
+  },
+  {
+    id: 13,
+    contract_type: "ontology",
+    rubric_name: "ontology_v1",
+    score: 3,
+    max_score: 3,
+    n_passed: 3,
+    n_criteria: 3,
+    domain: "data-ontology",
+    created_at: "2026-12-19T08:00:00Z",
+  },
+  {
+    id: 14,
+    contract_type: "sale",
+    rubric_name: "contract_sale_v2",
+    score: 0,
+    max_score: 2,
+    n_passed: 0,
+    n_criteria: 2,
+    domain: "legal",
+    created_at: "2026-12-22T08:00:00Z",
+  },
+  {
+    id: 15,
+    contract_type: "ontology",
+    rubric_name: "ontology_v2",
+    score: 2,
+    max_score: 2,
+    n_passed: 2,
+    n_criteria: 2,
+    domain: "ontology",
+    created_at: "2026-12-18T08:00:00Z",
+  },
+];
+
 const CHECKS = {
+  "us-bench-batch-list.acc-bench-batch-1": async () => {
+    // 判词（2026-12-27 实读知验台 MCP pipeline_list 6 条 + 实读行形状派生的三域行；
+    // 经本仓真实客户端 listPipelineBatches 走完整 MCP 握手，脚本化传输，不联网）：
+    // 调 pipeline_list → 批次按时间倒序；每条含 id / contract_type / rubric_name /
+    // score / max_score / n_passed / n_criteria / domain 字段口径一致；实读回执
+    // 行无 domain 时如实为 null（不猜域、不入组），带 domain 的行归一为三域标识。
+    if (!lb) fail("market-catalog 缺 zhiyantai 条目（law-bench MCP 不在册）");
+    let live;
+    try {
+      live = load("test/fixtures/bench/pipeline-list-2026-12-27.json");
+    } catch (err) {
+      fail(`2026-12-27 实读 pipeline_list 回执夹具读不出（${err?.message ?? err}）`);
+    }
+    if (live?._meta?.tool !== "pipeline_list") fail("回执夹具 _meta.tool 应为 pipeline_list");
+    if (!live?._meta?.captured_at) fail("回执夹具缺带日期的 captured_at");
+    if (!String(live?._meta?.endpoint ?? "").includes("zhiyantai")) {
+      fail(`回执端点不指向知验台：${live?._meta?.endpoint}`);
+    }
+    expectEq(
+      [...REQUIRED_BATCH_FIELDS],
+      ["id", "contract_type", "rubric_name", "score", "max_score", "n_passed", "n_criteria", "domain"],
+      "验收场景要求的 8 个字段口径",
+    );
+    if (!Array.isArray(live.rows) || live.rows.length !== 6) {
+      fail(`实读 pipeline_list 应 6 条，实际 ${live?.rows?.length}`);
+    }
+
+    const { toolCalls, transport } = scriptedRubricMcp({
+      pipeline_list: () => live.rows,
+    });
+    const out = await listPipelineBatches({ limit: 20 }, { env: RUBRIC_PROBE_ENV, transport });
+    expectEq(toolCalls.map((c) => c.name), ["pipeline_list"], "实际调用 pipeline_list");
+    expectEq(toolCalls[0].args, { limit: 20 }, "pipeline_list 入参");
+    expectEq(out.unassigned.map((b) => b.id), [6, 5, 4, 3, 2, 1], "实读 6 条按时间倒序");
+    for (const batch of out.unassigned) {
+      expectEq(Object.keys(batch).sort(), [...BATCH_FIELDS].sort(), `批次 #${batch.id} 字段口径`);
+      for (const field of REQUIRED_BATCH_FIELDS) {
+        if (!(field in batch)) fail(`批次 #${batch.id} 缺字段 ${field}`);
+      }
+      expectEq(batch.domain, null, `批次 #${batch.id} 实读行无 domain 不猜域`);
+      expectEq(batch.contract_type, "sale", `批次 #${batch.id} contract_type`);
+      expectEq(batch.rubric_name, "contract_sale_v2", `批次 #${batch.id} rubric_name`);
+    }
+    const liveSix = out.unassigned[0];
+    expectEq(
+      {
+        score: liveSix.score,
+        max_score: liveSix.max_score,
+        n_passed: liveSix.n_passed,
+        n_criteria: liveSix.n_criteria,
+      },
+      { score: 0, max_score: 1, n_passed: 0, n_criteria: 0 },
+      "最新批次 #6 分数/判据字段原样保留",
+    );
+    const liveFive = out.unassigned[1];
+    expectEq(
+      {
+        score: liveFive.score,
+        max_score: liveFive.max_score,
+        n_passed: liveFive.n_passed,
+        n_criteria: liveFive.n_criteria,
+      },
+      { score: 1, max_score: 1, n_passed: 2, n_criteria: 2 },
+      "批次 #5 分数/判据字段原样保留",
+    );
+    expectEq(out.total, 0, "实读行无 domain 不进入任何域分组");
+    expectEq(out.groups.map((g) => g.domain), [...BENCH_DOMAINS], "三域分组始终可见");
+    expectEq(out.groups.map((g) => g.count), [0, 0, 0], "实读回执下三域计数为 0");
+    expectEq(out.unassigned.length, 6, "6 条全部显式归入 unassigned");
+
+    // 带 domain 的三域行（实读行形状派生）：每批含 canonical domain，仍按时间倒序。
+    const threeMcp = scriptedRubricMcp({ pipeline_list: () => BL_THREE_DOMAIN_ROWS });
+    const three = await listPipelineBatches(
+      { limit: 20 },
+      { env: RUBRIC_PROBE_ENV, transport: threeMcp.transport },
+    );
+    expectEq(
+      threeMcp.toolCalls.map((c) => c.name),
+      ["pipeline_list"],
+      "三域行同样经 pipeline_list 取数",
+    );
+    expectEq(three.batches.map((b) => b.id), [14, 12, 11, 13, 15], "三域行按 created_at 倒序");
+    for (const batch of three.batches) {
+      expectEq(Object.keys(batch).sort(), [...BATCH_FIELDS].sort(), `三域批次 #${batch.id} 字段口径`);
+      if (!BENCH_DOMAINS.includes(batch.domain)) {
+        fail(`三域批次 #${batch.id} domain=${batch.domain}（应归一为 legal / gov / ontology）`);
+      }
+    }
+    const newest = three.batches[0];
+    expectEq(
+      {
+        id: newest.id,
+        contract_type: newest.contract_type,
+        rubric_name: newest.rubric_name,
+        score: newest.score,
+        max_score: newest.max_score,
+        n_passed: newest.n_passed,
+        n_criteria: newest.n_criteria,
+        domain: newest.domain,
+      },
+      {
+        id: 14,
+        contract_type: "sale",
+        rubric_name: "contract_sale_v2",
+        score: 0,
+        max_score: 2,
+        n_passed: 0,
+        n_criteria: 2,
+        domain: "legal",
+      },
+      "最新三域批次字段齐全",
+    );
+    expectEq(three.batches.find((b) => b.id === 13)?.domain, "ontology", "data-ontology 归一为 ontology");
+    return `2026-12-27 实读 pipeline_list 6 条经真实客户端按 created_at 倒序返回（#6→#1），` +
+      "每条含 8 个验收字段（实读行无 domain 如实 null、6 条进 unassigned 不猜域）；" +
+      "带 domain 的三域行按时间倒序且 domain 归一 legal / gov / ontology（脚本化 MCP + 实读回执夹具）";
+  },
+  "us-bench-batch-list.acc-bench-batch-2": async () => {
+    // 判词（三域行夹具含 domain 字段，经真实客户端 listPipelineBatches 走脚本化 MCP）：
+    // 按 domain=legal / gov / ontology 筛选时三域各自分组可见、字段口径一致；
+    // data-ontology 活键归一 ontology；非法筛选在发起 MCP 调用前拒绝。
+    const { toolCalls, transport } = scriptedRubricMcp({
+      pipeline_list: () => BL_THREE_DOMAIN_ROWS,
+    });
+    const all = await listPipelineBatches({ limit: 20 }, { env: RUBRIC_PROBE_ENV, transport });
+    expectEq(all.groups.map((g) => g.domain), ["legal", "gov", "ontology"], "三域分组顺序");
+    expectEq(all.groups.map((g) => g.label), ["法律", "政务", "数据本体"], "三域分组标签");
+    expectEq(all.groups.map((g) => g.count), [2, 1, 2], "三域各自批次数");
+    expectEq(all.groups.map((g) => g.covered), [true, true, true], "三域均有批次覆盖");
+    for (const group of all.groups) {
+      expectEq(group.fields, [...BATCH_FIELDS], `${group.domain} 分组字段口径`);
+      for (const batch of group.batches) {
+        expectEq(batch.domain, group.domain, `批次 #${batch.id} 归属 ${group.domain}`);
+        expectEq(
+          Object.keys(batch).sort(),
+          [...BATCH_FIELDS].sort(),
+          `批次 #${batch.id} 字段集与三域一致`,
+        );
+      }
+    }
+    const legalGroup = all.groups[0];
+    expectEq(legalGroup.batches.map((b) => b.id), [14, 11], "legal 组内时间倒序");
+    expectEq(legalGroup.latest_id, 14, "legal 最新批次");
+    expectEq(legalGroup.latest_at, "2026-12-22T08:00:00Z", "legal 最新时间");
+    expectEq(all.groups[1].batches.map((b) => b.id), [12], "gov 分组");
+    expectEq(all.groups[2].batches.map((b) => b.id), [13, 15], "ontology 分组（含 data-ontology 别名行）");
+    expectEq(
+      all.coverage,
+      { total: 5, assigned: 5, unassigned: 0, by_domain: { legal: 2, gov: 1, ontology: 2 } },
+      "三域覆盖计数",
+    );
+    expectEq(all.unassigned.length, 0, "三域行无 unassigned");
+
+    const EXPECTED_IDS = { legal: [14, 11], gov: [12], ontology: [13, 15] };
+    for (const domain of ["legal", "gov", "ontology"]) {
+      const out = await listPipelineBatches(
+        { domain, limit: 20 },
+        { env: RUBRIC_PROBE_ENV, transport },
+      );
+      expectEq(out.domain_filter, domain, `${domain} 筛选生效`);
+      expectEq(out.batches.map((b) => b.id), EXPECTED_IDS[domain], `${domain} 只留本域批次`);
+      expectEq(
+        out.groups.map((g) => g.domain),
+        ["legal", "gov", "ontology"],
+        `${domain} 筛选后三域分组仍可见`,
+      );
+      const selected = out.groups.find((g) => g.domain === domain);
+      expectEq(selected.count, EXPECTED_IDS[domain].length, `${domain} 分组计数`);
+      for (const other of out.groups.filter((g) => g.domain !== domain)) {
+        expectEq(other.count, 0, `${domain} 筛选不混入 ${other.domain} 批次`);
+        expectEq(other.fields, [...BATCH_FIELDS], `${other.domain} 空分组字段口径仍一致`);
+      }
+      for (const batch of out.batches) {
+        expectEq(batch.domain, domain, `批次 #${batch.id} 属 ${domain}`);
+        expectEq(
+          Object.keys(batch).sort(),
+          [...BATCH_FIELDS].sort(),
+          `批次 #${batch.id} 字段集与三域一致`,
+        );
+      }
+      expectEq(out.unassigned.length, 0, `${domain} 筛选不含 unassigned`);
+    }
+
+    const alias = await listPipelineBatches(
+      { domain: "data-ontology" },
+      { env: RUBRIC_PROBE_ENV, transport },
+    );
+    expectEq(alias.domain_filter, "ontology", "活键 data-ontology 归一 ontology");
+    expectEq(alias.batches.map((b) => b.id), [13, 15], "活键筛选命中 ontology 批次");
+
+    const callsBefore = toolCalls.length;
+    let refused = false;
+    try {
+      await listPipelineBatches({ domain: "finance" }, { env: RUBRIC_PROBE_ENV, transport });
+    } catch (err) {
+      refused = err instanceof RangeError && /legal \/ gov \/ ontology/.test(String(err.message));
+    }
+    if (!refused) fail("非法 domain 筛选未拒绝（fail-closed）");
+    expectEq(toolCalls.length, callsBefore, "非法 domain 在发起 MCP 调用前拒绝");
+
+    return `三域分组各见（legal 2 / gov 1 / ontology 2，字段集一致）；按 legal / gov / ontology 筛选各只留本域且其他域为 0，` +
+      "data-ontology 归一 ontology；非法 domain 在发起 MCP 调用前拒绝（脚本化 MCP + 三域行夹具）";
+  },
   "us-bench-batch-compare.acc-bench-cmp-1": () => {
     const out = compareBatches(CMP_CROSS_LEFT, CMP_CROSS_RIGHT);
     expectEq(out.domain, { left: "legal", right: "legal", same: true }, "同域对照");

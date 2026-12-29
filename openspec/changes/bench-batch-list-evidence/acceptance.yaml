@@ -1,0 +1,15 @@
+# bench 三域评测批次 us-bench-batch-list 两场景证据声明（story-evidence-binding 格式）。
+# 判据驱动真实实现（lib/bench-pipeline-client.js listPipelineBatches →
+# lib/bench-batch-list.js listBatchGroups），夹具为 2026-12-27 实读知验台 MCP
+# pipeline_list 回执与派生三域行形状，不读静态文案、不伪造回执。
+scenarios:
+  - story: us-bench-batch-list
+    scenario: acc-bench-batch-1
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario acc-bench-batch-1
+    expect: "pass"
+  - story: us-bench-batch-list
+    scenario: acc-bench-batch-2
+    kind: command-succeeds
+    target: node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario acc-bench-batch-2
+    expect: "pass"
