@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-spec",
+  "title": "冻结 held-out 评估集规格（us-ability-training-heldout-eval）",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "spec-driven-spec",
+  "template": {
+    "id": "doc-spec-driven-spec",
+    "version": "1.0.0",
+    "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+  },
+  "blocks": {
+    "summary": "为蓝图故事 us-ability-training-heldout-eval 锁定冻结 held-out 评估集契约：export-eval-set 从通过 validate-package 且 readiness=ready 的训练包 test split 确定性导出 eval_set.jsonl 与 eval_set_manifest.json（绑定 package_id、dataset_id、package_manifest_sha256、split=test、row_count、ability_keys 与规范/文件 digest）；validate-eval-set 按包校验并具名拒绝 train/validation 泄漏（EVAL_SET_LEAKAGE）以及未知样本、digest 不一致或绑定不符（EVAL_SET_INVALID）；build-eval-report 的 --eval-set 参数新增冻结目录模式并在报告中绑定 eval_set manifest digest，同时保持旧裸 JSONL 用法、既有报告字段与 report_id 完全兼容。范围不含外部 evaluator 执行（run-eval）与 adapter provenance；影响实现口径的裁定（行序按 sample_key 升序、泄漏判定归属 validate-eval-set、validate-eval-set 只要求包 valid 不要求 ready、build-eval-report 目录模式不新增 --package）已写入接口契约，当前无阻塞性未决问题。",
+    "goals": [
+      "从已验证 ready 训练包的 test split 确定性导出仅含 sample_key/ability_id/ability_version 的 eval_set.jsonl 与绑定数据版本和逐 ability 覆盖的 eval_set_manifest.json，同一包重复导出字节与 digest 完全一致。",
+      "提供 validate-eval-set --package DIR --eval-set DIR：合法冻结目录 exit 0 且 failed_checks 为空；train/validation 泄漏样本报 EVAL_SET_LEAKAGE；未知样本、行与 test split 的 ability 不符、manifest/文件 digest 不一致或包绑定不符报 EVAL_SET_INVALID。",
+      "让 build-eval-report --eval-set DIR 只消费自身完整且与 run.package 绑定的冻结评估集目录，在报告中绑定 eval_set manifest digest 并对 invalid 目录非零退出且不产报告；旧 --eval-set FILE 裸 JSONL 用法的报告结构、指标与 report_id 保持不变。",
+      "以真实 v24 ready 包与临时反例给出可复跑探针与上游单测的证据口径，不把 fixture 或手工拼装数据冒充真实证据，不手改蓝图把故事标为 verified。"
+    ],
+    "nonGoals": [
+      "不实现外部 evaluator 执行契约（run-eval、eval_run.json、BENCH_OBS_* 环境变量）——属 us-ability-training-eval-runner。",
+      "不实现 adapter provenance、adapter_manifest 或基础模型/tokenizer/PEFT 格式绑定——属 us-ability-training-adapter-provenance。",
+      "不改训练包导出/打包/validate-package 的既有行为、package_id 算法或 splits 划分；不自动重切 split，不自动清洗、改写或删除泄漏行。",
+      "不做语义级改写或近似去重检测；泄漏判定只按 sample_key 在包内固定 train/validation/test split 的集合归属。",
+      "不在 eval_set.jsonl 复制训练行正文（messages/response/transcript 等）；评估集只含 sample_key/ability_id/ability_version 三个字段。",
+      "不新增独立数据库、服务或审批流；评估集是文件系统冻结目录，不写 obs-training-exports 根目录，只写显式 --out 目录，且 assessment/验证过程只读复用既有产物。",
+      "不运行真实 GPU 训练或推理评估，不产出可用模型权重；不修改 product-blueprints/*.yaml、历史归档或台账来把未完成工作标成完成。",
+      "未决项：无阻塞性未决；影响实现口径的裁定（行序按 sample_key 升序；泄漏与未知样本判定归 validate-eval-set --package；validate-eval-set 只要求 validate-package valid=true 不要求 readiness=ready；build-eval-report 目录模式只校验自身 manifest/文件完整性与 run.package 绑定，不新增 --package 参数）已固化在 requirements 与 interfaces，变更须先修订本规格。"
+    ],
+    "requirements": [
+      {
+        "id": "REQ-HELDOUT-01",
+        "statement": "export-eval-set --package DIR --out DIR MUST 仅对通过 validate-package（valid=true）且 package_manifest.readiness 为 ready（ready=true、status 属于 ready 或 ready_with_warnings、failed_blockers 为空）的训练包导出冻结评估集；MUST 只取 splits/test.jsonl 的行，将每行投影为恰含 sample_key、ability_id（取自 ability.ability_id）、ability_version（取自 ability.version）三个非空字符串字段的评估行，按 sample_key 升序排序并以 canonical JSON（UTF-8、sort_keys、分隔符 ','/':'、每行以换行符结尾）写出 eval_set.jsonl；同一训练包重复导出 MUST 产生字节级一致的 eval_set.jsonl 与 eval_set_manifest.json。",
+        "acceptance": [
+          "v24 ready 包（package_id=obs-pkg-2da2df50bb509089，dataset_id=obs-train-e2b7a74f7a2c24f2，package_manifest.json 原始字节 sha256=11684a1848359255b93382fdb2d43ccb065d7fbd0f22531c77be53c01cf0908a）两次 export-eval-set 到两个临时目录均 exit 0；两个目录都含 eval_set.jsonl 与 eval_set_manifest.json，同名文件逐字节相同且 sha256 相同。",
+          "导出的 eval_set.jsonl 恰 3 行，每行仅含 sample_key/ability_id/ability_version 三键，按 sample_key 升序依次为 29160de4-5b2f-426d-a1bc-148808ba284c→commercial-analysis-research@1.0.0、3392484a-4bb6-493f-b101-a78af63130a1→local-ops-smoke@1.0.1、9afedee9-b4c2-4736-bd7e-6d832abb3fdd→local-ops-smoke@1.0.0，且不含 messages/response 等训练行正文字段。",
+          "非 ready 包（如 v19 legacy 包 obs-pkg-c822820947a8b6d5 无 readiness 块）export-eval-set exit 1 并在 stderr 报 PACKAGE_NOT_READY，不写出任何文件；validate-package invalid 的包 exit 1 报 PACKAGE_INVALID 且不写产物；test split 为 0 行或行缺 ability.ability_id/version 时 exit 1 报 EVAL_SET_INVALID 且不写产物。"
+        ]
+      },
+      {
+        "id": "REQ-HELDOUT-02",
+        "statement": "eval_set_manifest.json MUST 使用 schema=bench-observation-eval-set-manifest.v1，顶层绑定 package_id、dataset_id、package_manifest_sha256（package_manifest.json 原始字节 sha256）、split=\"test\"、row_count、ability_keys（升序去重的 ability_id@ability_version 列表）、samples_by_ability（ability_key 到行数的映射）与 eval_set 块；eval_set 块 MUST 含 file=\"eval_set.jsonl\"、rows、bytes、sha256（eval_set.jsonl 原始字节 sha256）与 digest（与既有 load_eval_set 相同的规范 digest：对每行注入派生 ability_key 后按 canonical JSON 加换行拼接取 sha256）；manifest MUST 以 UTF-8、indent=2、sort_keys 且以换行符结尾序列化，不含时间戳、绝对路径或主机信息。",
+        "acceptance": [
+          "v24 包导出的 manifest 顶层字段与实测一致：package_id=obs-pkg-2da2df50bb509089、dataset_id=obs-train-e2b7a74f7a2c24f2、package_manifest_sha256=11684a1848359255b93382fdb2d43ccb065d7fbd0f22531c77be53c01cf0908a、split=test、row_count=3、ability_keys 为 commercial-analysis-research@1.0.0、local-ops-smoke@1.0.0、local-ops-smoke@1.0.1（升序）、samples_by_ability 三项计数均为 1。",
+          "manifest.eval_set.sha256 等于 eval_set.jsonl 文件 sha256、manifest.eval_set.bytes 等于文件字节数、manifest.eval_set.digest 等于用既有 load_eval_set 算法对该 eval_set.jsonl 重算的 digest（与报告 eval_set_digest 同值）。",
+          "两次导出的 eval_set_manifest.json 字节一致、manifest 文件 sha256 相同；manifest 文本不含 generated_at/created_at 等时间戳或任何绝对路径。"
+        ]
+      },
+      {
+        "id": "REQ-HELDOUT-03",
+        "statement": "validate-eval-set --package DIR --eval-set DIR MUST 输出 JSON（schema=bench-observation-eval-set-validation.v1，含 valid、checks[{name,ok,detail?}]、failed_checks、errors[{code,message,sample_keys?}]、package_id、dataset_id、package_manifest_sha256、eval_set_manifest_sha256、split、row_count、ability_keys）；合法冻结目录 MUST exit 0、valid=true 且 failed_checks 为空；任何失败 MUST exit 1、valid=false 并给具名错误码：eval sample_key 与包内 train 或 validation split 的 sample_key 相交报 EVAL_SET_LEAKAGE（即使同时存在 manifest/文件 digest 不一致也 MUST 保留该码），未知 sample_key、行与 test split 的 ability 不一致、未覆盖全部 test 行、manifest/文件 digest 或 row_count/ability_keys/samples_by_ability 不一致、manifest 与包绑定不符均报 EVAL_SET_INVALID，包自身 validate-package 失败报 PACKAGE_INVALID。校验 MUST 至少覆盖 package_valid（只要求 validate-package valid=true，不要求 readiness=ready）、manifest 存在/解析/schema、eval_set.jsonl 存在/bytes/sha256/JSONL 解析/三字段行结构/sample_key 唯一、规范 digest 与覆盖计数重算一致、包绑定一致（package_id、dataset_id、package_manifest_sha256、split=test）、no_train_validation_leakage、已知 test 样本与全覆盖。",
+        "acceptance": [
+          "对 REQ-HELDOUT-01 导出的合法目录执行 validate-eval-set --package 指向 v24 ready 包、--eval-set 指向导出目录：exit 0、valid=true、failed_checks=[]、row_count=3、ability_keys 与 manifest 一致、eval_set_manifest_sha256 等于 eval_set_manifest.json 文件 sha256。",
+          "把 eval_set.jsonl 中一行替换为包内 train 或 validation split 的 sample_key（例如 v24 train 的 180d536b-84e0-43bd-98ec-b4eb99f6ad99）：exit 1、valid=false、errors[].code 含 EVAL_SET_LEAKAGE 且 sample_keys 列出泄漏键。",
+          "把行替换为包外未知 sample_key，或篡改 eval_set.jsonl 任意字节、manifest 的 eval_set.sha256 / eval_set.digest / row_count / package_manifest_sha256 字段：exit 1、valid=false、errors[].code 含 EVAL_SET_INVALID。",
+          "对缺 package_manifest.json 或 validate-package 失败的包：exit 1、valid=false、failed_checks 含 package_valid、errors[].code 含 PACKAGE_INVALID。"
+        ]
+      },
+      {
+        "id": "REQ-HELDOUT-04",
+        "statement": "build-eval-report --run DIR --eval-set PATH --results FILE [--out FILE] MUST 按 --eval-set 路径类型分流：当 --eval-set 是目录时按冻结评估集处理，读取 eval_set_manifest.json 与 eval_set.jsonl，校验 manifest schema、eval_set 文件 bytes/sha256/rows 与 manifest 一致、行结构合法且 sample_key 唯一、重算 ability_keys/samples_by_ability/规范 digest 与 manifest 一致，并校验 manifest 的 package_id、dataset_id、package_manifest_sha256 与 training_run.json 的 package 绑定一致；任一失败 MUST 抛 EVAL_SET_INVALID、CLI 非零退出且不创建或修改 --out 报告。合法目录时 MUST 沿用既有聚合语义（overall/by_ability 的 value/n/null/absent、sample_count、result_count、missing_sample_count/missing_sample_keys 与 metrics 计算不变），并在报告中绑定 eval_set_manifest_sha256（eval_set_manifest.json 原始字节 sha256）与 eval_set_digest（等于 manifest.eval_set.digest），report_id 的确定性哈希 MUST 纳入 eval_set_manifest_sha256；当 --eval-set 是普通文件时 MUST 保持旧裸 JSONL 行为：不要求 manifest，digest、报告结构、报告字段与 report_id 与既有实现完全一致。",
+        "acceptance": [
+          "合法冻结目录加合法 results 生成报告 exit 0：报告顶层含 eval_set_manifest_sha256 等于 manifest 文件 sha256、eval_set_digest 等于 manifest.eval_set.digest，eval_set 块含 manifest_sha256、package_id、dataset_id、package_manifest_sha256、split=test；同一 run、目录与 results 重跑复现同一 report_id 与相同报告字节；目录模式与旧文件模式对同一 eval_set.jsonl 加 results 聚合出的 metrics/by_ability/sample_count 数值一致。",
+          "对无效目录（缺 eval_set_manifest.json 或 eval_set.jsonl、manifest 与文件 sha256/digest/row_count 不一致、行含额外字段或重复 sample_key、manifest 的 package_id/dataset_id/package_manifest_sha256 与 run.package 不一致）：build-eval-report exit 非零、stderr 含 EVAL_SET_INVALID、--out 目标不产生。",
+          "旧有 build-eval-report --eval-set FILE 裸 JSONL 用法保持兼容：us-ability-training-loop 的 acc-ability-training-loop-2 与 acc-ability-training-loop-3 探针仍 pass，9 行手工 eval-set.jsonl 生成的报告 report_id 仍为 obs-eval-f56343a6f9b94da0，报告字段与指标不变。"
+        ]
+      },
+      {
+        "id": "REQ-HELDOUT-05",
+        "statement": "故事两条验收场景 MUST 各由只读可复跑探针 node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-1 或 acc-ability-training-heldout-eval-2 在临时目录验证（通过 ABILITY_TRAINING_UPSTREAM_REPO / ABILITY_TRAINING_EXPORTS_DIR / ABILITY_TRAINING_PYTHON 只读复用上游 CLI、v24 ready 包与 obs-training-exports，不写库、不改上游仓或导出根目录）：场景 1 覆盖两次导出字节与 digest 一致、manifest 绑定字段与 validate-eval-set exit 0 且 failed_checks 为空；场景 2 覆盖合法目录报告绑定 eval_set manifest digest、EVAL_SET_LEAKAGE 反例、EVAL_SET_INVALID 反例、build-eval-report 对 invalid 目录非零退出且不产报告、旧裸 JSONL 用法兼容。上游 CLI 契约 MUST 有对应 pytest 用例覆盖导出/校验/报告绑定与旧用法回归，新增用例函数名 MUST 含 heldout_eval 以便 -k heldout_eval 选择。",
+        "acceptance": [
+          "scenario acc-ability-training-heldout-eval-1 exit 0 且输出以 pass us-ability-training-heldout-eval.acc-ability-training-heldout-eval-1 开头，覆盖导出确定性与校验通过。",
+          "scenario acc-ability-training-heldout-eval-2 exit 0 且输出以 pass us-ability-training-heldout-eval.acc-ability-training-heldout-eval-2 开头，覆盖泄漏/未知/篡改反例、invalid 目录不产报告与旧裸 JSONL 兼容。",
+          "上游 pytest 以 -k heldout_eval 选中的新增用例全部 passed（0 failed）；既有 us-ability-training-loop 探针（acc-ability-training-loop-2 报告 report_id=obs-eval-f56343a6f9b94da0）无回归。"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "export-eval-set --package DIR --out DIR",
+        "contract": "只读校验训练包（validate-package valid=true 且 readiness ready）后，从 splits/test.jsonl 确定性导出 <out>/eval_set.jsonl 与 <out>/eval_set_manifest.json。成功 exit 0，stdout 输出 JSON 摘要（含 schema、package_id、dataset_id、package_manifest_sha256、split、row_count、ability_keys、out_dir、eval_set_path、eval_set_sha256、eval_set_digest、manifest_path、eval_set_manifest_sha256）。失败 exit 1，stderr 输出 export-eval-set: {\"code\": ...}（PACKAGE_MISSING、PACKAGE_INVALID、PACKAGE_NOT_READY 或 EVAL_SET_INVALID），且不写出或改动任何产物；参数用法错误 exit 2。"
+      },
+      {
+        "name": "eval_set.jsonl",
+        "contract": "UTF-8 JSONL。每行恰含 sample_key、ability_id、ability_version 三个非空字符串键，分别来自包 splits/test.jsonl 行的 sample_key、ability.ability_id、ability.version；行按 sample_key 升序排列；每行序列化为 json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(',', ':')) 加换行符；不含 messages/response 等训练正文、额外字段或时间戳。"
+      },
+      {
+        "name": "eval_set_manifest.json",
+        "contract": "UTF-8 JSON，json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) 加换行符。schema=bench-observation-eval-set-manifest.v1；顶层字段 package_id、dataset_id、package_manifest_sha256、split（固定 test）、row_count、ability_keys（升序唯一）、samples_by_ability（按 ability_key 升序）、eval_set{file:'eval_set.jsonl', rows, bytes, sha256, digest}、policy（说明来源为 test split、确定性、不含训练行、无时间戳）。eval_set.sha256 为 eval_set.jsonl 原始字节 sha256；eval_set.digest 为规范 digest：sha256(concat(canonical_json({**row, 'ability_key': '<ability_id>@<ability_version>'}) + 换行符))，与既有 load_eval_set 的 meta.digest 同算法。"
+      },
+      {
+        "name": "validate-eval-set --package DIR --eval-set DIR",
+        "contract": "stdout 输出 schema=bench-observation-eval-set-validation.v1 的 JSON：valid、package_dir、eval_set_dir、package_id、dataset_id、package_manifest_sha256、eval_set_manifest_sha256、split、row_count、ability_keys、checks[{name,ok,detail?}]、failed_checks、errors[{code,message,sample_keys?}]；exit 0=valid（valid=true 且 failed_checks=[]）、exit 1=invalid（valid=false）、exit 2=用法错误。错误码：EVAL_SET_LEAKAGE（eval sample_key 属于包内 train 或 validation split）、EVAL_SET_INVALID（未知 sample_key、ability 与 test 行不符、未覆盖 test split、manifest/文件 digest/count/ability_keys 不一致、manifest 与包绑定不符、manifest/文件缺失或非法）、PACKAGE_INVALID（包 validate-package 失败）。检查项至少含 package_valid、eval_set_manifest_exists、eval_set_manifest_json_parse、eval_set_manifest_schema、eval_set_file_exists、eval_set_file_sha256、eval_set_file_bytes、eval_set_jsonl_parse、eval_rows_schema、eval_rows_unique_sample_keys、eval_set_digest_matches_manifest、manifest_row_count_matches、manifest_ability_keys_match、manifest_binds_package、manifest_split_is_test、no_train_validation_leakage、eval_rows_known_in_package_test_split、eval_rows_cover_test_split。"
+      },
+      {
+        "name": "build-eval-report --run DIR --eval-set PATH --results FILE [--out FILE]",
+        "contract": "既有命令与参数不变，按 --eval-set 路径类型分流。PATH 为目录时按冻结评估集处理：读取 eval_set_manifest.json 与 eval_set.jsonl，校验 manifest schema、eval_set 文件 bytes/sha256/rows、行结构与 sample_key 唯一性、重算 row_count/ability_keys/samples_by_ability/规范 digest 与 manifest 一致，并校验 manifest.package_id、dataset_id、package_manifest_sha256 等于 training_run.json 的 package 字段；失败抛 TrainingLoopError(EVAL_SET_INVALID)，CLI stderr 输出该 code 且 exit 非零，不创建或修改 --out 报告。合法目录的报告保持 bench-observation-eval-report.v1 既有字段与聚合语义，新增顶层 eval_set_manifest_sha256（manifest 原始字节 sha256，计入 report_id 哈希 core）并扩展 eval_set 块含 manifest_sha256、package_id、dataset_id、package_manifest_sha256、split；eval_set_digest 保持既有字段且等于 manifest.eval_set.digest。PATH 为普通文件时保持旧裸 JSONL 行为、报告结构与 report_id 公式完全不变。"
+      },
+      {
+        "name": "错误码与退出码契约面",
+        "contract": "EVAL_SET_LEAKAGE：评估行 sample_key 命中包内 train/validation split，valid=false、exit 1；EVAL_SET_INVALID：评估集结构、完整性、digest、包绑定或未知样本非法，export-eval-set、validate-eval-set 与 build-eval-report 均使用；PACKAGE_INVALID 与 PACKAGE_NOT_READY：export-eval-set 的包前置校验失败；validate-eval-set exit 0=valid、1=invalid、2=用法错误；build-eval-report 失败非零且不产报告。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } }); console.log(JSON.stringify(r));\"",
+        "expected": "输出中 status 为 present、detail 为对象实例有效（doc-spec-driven-spec@1.0.0 · review），checks 含 no-placeholder-markers 与 refs-resolve 且 object.errors 为空。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-1",
+        "expected": "exit 0，输出 pass us-ability-training-heldout-eval.acc-ability-training-heldout-eval-1：v24 包两次导出 eval_set.jsonl 与 eval_set_manifest.json 字节和 sha256 一致、3 行三键且按 sample_key 升序、manifest 绑定 package_id/dataset_id/package_manifest_sha256/split=test/row_count/ability_keys/eval_set 文件 sha256 与规范 digest，validate-eval-set exit 0 且 failed_checks 为空。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-2",
+        "expected": "exit 0，输出 pass us-ability-training-heldout-eval.acc-ability-training-heldout-eval-2：合法目录报告绑定 eval_set_manifest_sha256 与 eval_set_digest；train/validation 泄漏反例报 EVAL_SET_LEAKAGE；未知 sample_key 与篡改 manifest digest 反例报 EVAL_SET_INVALID；build-eval-report 对 invalid 目录非零退出且不产报告；旧裸 JSONL 用法仍生成 report_id=obs-eval-f56343a6f9b94da0。"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k heldout_eval",
+        "expected": "以 heldout_eval 选中的新增用例全部 passed、0 failed，覆盖导出确定性、validate-eval-set 正反例、build-eval-report 目录绑定与旧裸 JSONL 回归。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-2",
+        "expected": "exit 0，输出 pass us-ability-training-loop.acc-ability-training-loop-2 且报告 report_id 仍为 obs-eval-f56343a6f9b94da0，证明旧 build-eval-report --eval-set FILE 用法与报告字段无回归。"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "expected": "exit 0，ability-training 蓝图 strict 校验通过，us-ability-training-heldout-eval 保持 draft 且 acc-ability-training-heldout-eval-1 与 acc-ability-training-heldout-eval-2 场景存在（本规格不改蓝图；worktree 缺 node_modules 时复用仓库依赖后执行）。"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-training.yaml",
+      "note": "能力训练蓝图：us-ability-training-heldout-eval 故事与两条验收场景（status=draft）"
+    },
+    {
+      "path": "../../../../../scripts/test-ability-training-stories.mjs",
+      "note": "既有 ability-training 故事探针脚本（待新增 us-ability-training-heldout-eval 两个场景）"
+    },
+    {
+      "path": "../../../../../docs/ability-training-data.md",
+      "note": "ability 训练数据契约：不可变 ability 版本、spawn 快照与 bench_obs 导出边界"
+    },
+    {
+      "path": "../../../../../openspec/changes/ability-training-loop-evidence/specs/ability-training-loop-evidence/spec.md",
+      "note": "既有 eval report 契约与 report_id/指标语义证据口径（旧用法兼容基线）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-training/README.md",
+      "note": "ability-training spec-driven 基线说明与跨仓迭代流程"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-spec-driven-spec@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 us-ability-training-heldout-eval 规格：目标/非目标、5 条 REQ（导出确定性、manifest 绑定、validate-eval-set、build-eval-report 目录模式与兼容、可复跑证据）、接口契约与验证命令，状态置 review"
+    }
+  ]
+}
