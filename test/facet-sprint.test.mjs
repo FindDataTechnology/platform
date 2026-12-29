@@ -1331,3 +1331,78 @@ test("facet sprint plan replans integration-failed candidates a bounded number o
     fs.rmSync(store, { recursive: true, force: true });
   }
 });
+
+test("sprint close-packet and waive-document audited maintenance operations", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-closeout-"));
+  try {
+    const sprint = {
+      schema: "facet-sprint/1",
+      sprintId: "sprint-closeout",
+      mode: "fast-sprint",
+      status: "partially_integrated",
+      createdAt: 1,
+      updatedAt: 2,
+      packets: [
+        {
+          id: "pkt-failed",
+          status: "failed",
+          documentResults: [
+            { id: "change-summary", required: true, status: "pending" },
+            { id: "architecture-impact", required: false, status: "not_applicable" },
+          ],
+        },
+        {
+          id: "pkt-integrated",
+          status: "integrated",
+          documentResults: [
+            { id: "change-summary", required: true, status: "present" },
+            { id: "architecture-impact", required: false, when: "architecture_changed", status: "missing" },
+            { id: "other-required", required: true, status: "missing" },
+          ],
+        },
+        {
+          id: "pkt-running",
+          status: "running",
+          documentResults: [{ id: "change-summary", required: true, status: "pending" }],
+        },
+      ],
+    };
+    fs.writeFileSync(path.join(dir, "sprint-closeout.json"), JSON.stringify(sprint, null, 2));
+
+    const dry = await runCli(["close-packet", "--id", "sprint-closeout", "--packet", "pkt-failed", "--note", "历史停滞包关闭", "--dir", dir]);
+    assert.equal(dry.code, 0);
+    assert.equal(dry.out.dryRun, true);
+    assert.equal(dry.out.closed.length, 1);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "sprint-closeout.json"), "utf8")).packets[0].status, "failed");
+
+    const closed = await runCli(["close-packet", "--id", "sprint-closeout", "--packet", "pkt-failed,pkt-running", "--note", "历史停滞包关闭", "--by", "tester", "--write", "--dir", dir]);
+    assert.equal(closed.code, 0);
+    assert.equal(closed.out.closed.length, 1);
+    assert.deepEqual(closed.out.skipped, [{ id: "pkt-running", reason: "PACKET_NOT_CLOSEABLE", status: "running" }]);
+    let saved = JSON.parse(fs.readFileSync(path.join(dir, "sprint-closeout.json"), "utf8"));
+    assert.equal(saved.packets[0].status, "canceled");
+    assert.equal(saved.packets[0].canceledBy, "tester");
+    assert.equal(saved.packets[0].documentResults[0].status, "not_applicable");
+    assert.equal(saved.packets[0].documentResults[0].closedFromStatus, "pending");
+    assert.equal(saved.packets[0].documentResults[1].status, "not_applicable");
+    assert.equal(saved.packetCloseLog.length, 1);
+
+    const required = await runCli(["waive-document", "--id", "sprint-closeout", "--packet", "pkt-integrated", "--doc", "other-required", "--note", "不应豁免", "--write", "--dir", dir]);
+    assert.equal(required.code, 1);
+    assert.equal(required.err.error.code, "DOCUMENT_REQUIRED_NOT_WAIVABLE");
+
+    const waived = await runCli(["waive-document", "--id", "sprint-closeout", "--packet", "pkt-integrated", "--doc", "architecture-impact", "--note", "证据归档类 change 复核不触发架构影响", "--by", "tester", "--write", "--dir", dir]);
+    assert.equal(waived.code, 0);
+    assert.equal(waived.out.fromStatus, "missing");
+    assert.equal(waived.out.toStatus, "not_applicable");
+    saved = JSON.parse(fs.readFileSync(path.join(dir, "sprint-closeout.json"), "utf8"));
+    const doc = saved.packets[1].documentResults.find((d) => d.id === "architecture-impact");
+    assert.equal(doc.status, "not_applicable");
+    assert.equal(doc.waivedFromStatus, "missing");
+    assert.equal(doc.waivedBy, "tester");
+    assert.equal(saved.documentWaiverLog.length, 1);
+    assert.equal(saved.packets[1].documentWaiverLog.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
