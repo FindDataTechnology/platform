@@ -21,7 +21,7 @@
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-30
 
 vision: >-
@@ -246,9 +246,9 @@ user_stories:
     domains: [bench]
     acceptance:
       - id: acc-ability-training-eval-runner-1
-        given: 一个有效 adapter run（training_run.json）与一个冻结 held-out 评估集目录，以及外部 evaluator 命令
+        given: 一个有效 adapter run（training_run.json 记录 package_dir）与一个冻结 held-out 评估集目录，以及外部 evaluator 命令
         when: 执行 run-eval --run DIR --eval-set DIR --evaluator-command CMD --evaluator-label LABEL --out DIR
-        then: evaluator 通过环境变量 BENCH_OBS_RUN_DIR、BENCH_OBS_ADAPTER_DIR、BENCH_OBS_EVAL_SET_FILE、BENCH_OBS_RESULTS_FILE、BENCH_OBS_RUN_ID、BENCH_OBS_ADAPTER_ID 接收契约并写出 results JSONL；成功后生成 eval_run.json（绑定 schema、run_id、adapter_id、adapter_digest、package_id、dataset_id、eval_set_digest、evaluator_label、command_digest、results_digest、report_id）及 eval report；报告绑定 eval_run_id/eval_set digest 且 overall/逐 ability 指标与 null 语义不变
+        then: run-eval 在启动 evaluator 前复用 validate-eval-set --package <training_run.json 记录的 package_dir> --eval-set DIR 拒绝训练/评估泄漏，run 记录缺 package_dir 报 PACKAGE_DIR_MISSING；evaluator 通过环境变量 BENCH_OBS_RUN_DIR、BENCH_OBS_ADAPTER_DIR、BENCH_OBS_EVAL_SET_FILE、BENCH_OBS_RESULTS_FILE、BENCH_OBS_RUN_ID、BENCH_OBS_ADAPTER_ID 接收契约并写出 results JSONL；成功后生成 eval_run.json（绑定 schema、run_id、adapter_id、adapter_digest、package_id、dataset_id、eval_set_digest、evaluator_label、command_digest、results_digest、report_id）及 eval report；eval report 复用既有 build-eval-report 契约与 report_id 哈希核心（不因新增字段改变既有公式），报告文件额外绑定 eval_run_id 且 eval_set digest、overall/逐 ability 指标与 null 语义不变
       - id: acc-ability-training-eval-runner-2
         given: 同一 run 与冻结评估集，以及会失败、篡改 adapter、或在 results 中重复/未知 sample_key 的反例 evaluator
         when: 执行 run-eval 并检查输出与 adapter 状态
@@ -359,6 +359,9 @@ user_stories:
         then: 缺文件报 ACTIVE_ADAPTER_MISSING、内容或摘要漂移报 ACTIVE_ADAPTER_MUTATED、provenance 不一致报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零退出且不写出或覆盖 active_adapter.json，也不自动改动 active 指针；rollback 到有效 adapter 后解析恢复成功；失败前后 registry 的 active/audit 与 adapter 文件指纹保持不变
 
 history:
+  - version: 7
+    date: 2026-12-30
+    note: 校准 us-ability-training-eval-runner 契约：run-eval 启动 evaluator 前复用 validate-eval-set（package_dir 来自 training_run.json，缺失报 PACKAGE_DIR_MISSING）消除泄漏校验来源漂移；eval report 复用既有 build-eval-report 与 report_id 哈希核心，仅外挂 eval_run_id 字段，避免与 held-out eval 契约重复定义
   - version: 6
     date: 2026-12-30
     note: 为 us-ability-training-heldout-eval 补登活跃 evidence change（ability-training-heldout-eval-evidence）与 links.repos/links.changes，接住上游 v29 的冻结评估集导出/校验与 pkt-003 已落地的只读场景探针；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定

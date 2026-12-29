@@ -16,8 +16,9 @@ Tide `spec-driven` 开发模式基线。选它不是把方向做重，而是因�
   - 6 条已有证据覆盖的 `status: draft` 故事：`us-ability-training-lineage`、`us-ability-training-export`、
     `us-ability-training-readiness`、`us-ability-training-agentic-projection`、
     `us-ability-training-package-integrity`、`us-ability-training-loop`。
-  - v4 登记 3 条故事（无 links.changes，形成真实 story gap）：
-    `us-ability-training-heldout-eval`（冻结 held-out 评估集与防训练泄漏）、
+  - v4 登记 3 条故事；其中 `us-ability-training-heldout-eval` 已由 v6 的
+    `ability-training-heldout-eval-evidence` 接住（上游 v29 的 `export-eval-set` / `validate-eval-set`），
+    其余 2 条仍等待 Tide Sprint：
     `us-ability-training-eval-runner`（外部 evaluator 执行契约与 eval_run 证据）、
     `us-ability-training-adapter-provenance`（base model/tokenizer/PEFT 格式与 adapter_manifest 校验）。
   - v5 再纳入 5 条软件可控的后续迭代故事（同样等待 Tide Sprint）：
@@ -35,10 +36,16 @@ Tide `spec-driven` 开发模式基线。选它不是把方向做重，而是因�
 - 模式必选变更摘要对象：`docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-change-summary/instance.json`
   - 模板 pin：`doc-change-summary@1.0.0`。
 
-上游已实现的 v16–v28 证据在 `zhiyantai-internal` 的 `docs/bench-observation-dogfood.md` §25–§49；
-v26–v28 的训练/评估/adapter 注册闭环已落契约与确定性 fixture trainer 证据（真实 GPU QLoRA/SFT 未运行，
-fixture adapter 仅用于契约验证，不是可用模型权重）。本目录不复制实现细节，只固定 Tide 侧的长期规格、
-边界与迭代入口。
+上游已实现的 v16–v29 证据在 `zhiyantai-internal` 的 `docs/bench-observation-dogfood.md` §25–§49；
+v26–v28 的训练/评估/adapter 注册闭环、v29 的 provenance 与冻结 held-out 评估集导出/校验已落契约与
+确定性 fixture 证据（真实 GPU QLoRA/SFT 未运行，fixture adapter 仅用于契约验证，不是可用模型权重）。
+本目录不复制实现细节，只固定 Tide 侧的长期规格、边界与迭代入口。
+
+### 执行环境提示
+
+- 上游测试/脚本的 Python 解释器用环境变量 `ABILITY_TRAINING_PYTHON` 指定；本机可使用
+  `/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python`，不要假定上游仓库内存在 `.venv`。
+- 上游契约实现应落在 `zhiyantai-internal` 的主分支并保持工作区干净；Tide 包内的场景探针只读调用上游 CLI、输出写临时目录，不在多个并发包之间共享修改同一份上游工作区。若上游仍需改动，先提交/部署再启动下一轮，或把一个 Workstream 限制为逐包规划以串行化上游编辑。
 
 ## 持续迭代流程（Spec-Driven）
 
