@@ -1,0 +1,146 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "交付故事 us-ability-training-adapter-provenance（Adapter 基础模型/格式 provenance）：上游 bench-obs 的 provenance 契约（训练配置必填 base_model/base_model_revision/adapter_format、可选非空 tokenizer/tokenizer_revision，非法报 CONFIG_INVALID 且不建 job 目录；run-training-job 校验 <adapter_dir>/adapter_manifest.json 与 job config 一致，缺 manifest 或不匹配报 ADAPTER_MANIFEST_INVALID 且不写 training_run.json；run 记录 adapter_manifest_digest 与六键 adapter_provenance，manifest 计入 adapter 文件 digest；apply-eval-gate 前置校验 run provenance 并在 record/active/preserved_active/rollback_basis 暴露；adapter-status 与 validate-adapter-registry 以 adapter_provenance_present/adapter_manifest_digest_matches/adapter_files_digest_matches/active_provenance_matches 具名检查拒绝缺失或篡改，审计 seq 语义不变）经本仓两条只读可复跑探针与证据 change/蓝图双侧登记锁定；land 阶段已将当前 main（a38e0ff70c）合入本包分支并解决 scripts/test-ability-training-stories.mjs 的 CHECKS 合并冲突，集成合并无冲突，故事 status 保持 draft。",
+    "changes": [
+      {
+        "area": "scripts/test-ability-training-stories.mjs（相对基线 +722 行；land 合并 main 后文件 3110 行）",
+        "description": "头部故事清单补 us-ability-training-adapter-provenance，node:fs import 补 mkdirSync；新增 writeProvenanceTrainer(tmp,name,mutation)（写参数化 fixture trainer：ok/missing/invalid_json/not_object/directory 与 set/remove manifest 字段）与 expectRunRejected(tmp,label,jobDir,trainerCommand,expectedCode) 两个 helper；CHECKS 末尾追加 acc-ability-training-adapter-provenance-1（8 类非法 config → CONFIG_INVALID 且不建 out、合规 config 保留 provenance 且改 base_model_revision 改变 config_hash/job_id、合规 manifest → run 含 adapter_manifest_digest 与六键 adapter_provenance 且 manifest 计入 adapter.files/adapter_digest/adapter_id/run_id、重跑复现、仅改 peft_config 改变摘要、17 例/15 类 manifest 反例 → ADAPTER_MANIFEST_INVALID 不写 training_run.json、prebuilt 正反例与 ADAPTER_MISSING）与 acc-ability-training-adapter-provenance-2（registry 5 条审计 seq 1..5 与 A 登记/B 低分阻止/B 高分晋升/rollback 回 A、record/active/preserved_active/rollback_basis/adapter-status 暴露 provenance 四字段与 record 六字段、validate-adapter-registry 有效与 11 类篡改具名 failed_check 且 adapter-status 同失败集、4 类 run provenance 破坏被 apply-eval-gate 拒绝且 registry 不变）。只写 os.tmpdir 并清理，不改既有场景与 helper。"
+      },
+      {
+        "area": "openspec/changes/ability-training-adapter-provenance-evidence/（新增 5 文件）",
+        "description": "按既有 loop-evidence 形态新增 .openspec.yaml（schema=spec-driven, created=2026-12-30）、acceptance.yaml（story-evidence-binding：us-ability-training-adapter-provenance 的 acc-...-1/acc-...-2 两条 kind=command-succeeds、expect=pass、target 指向对应探针命令）、proposal.md（frontmatter lane: fix + stories + ## Stories，含 What Changes/判据口径/Non-goals/Impact）、specs/ability-training-adapter-provenance-evidence/spec.md 与 tasks.md。"
+      },
+      {
+        "area": "product-blueprints/ability-training.yaml（+7/-1 行）",
+        "description": "以当前 main v7 为基线最小改动：us-ability-training-adapter-provenance 的 links 登记 repos: [zhiyantai-internal] 与 changes: [ability-training-adapter-provenance-evidence]；version 7→8 并在 history 顶部补 v8 条目；故事 status 保持 draft，两条验收场景 given/when/then 文案不变。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-spec/instance.json 与 pkt-001-design.md",
+        "description": "规格 v1.0.0（review）固化 us-ability-training-adapter-provenance 的目标/非目标、REQ-PROV-01..07、9 个接口契约与 7 条验证命令；设计文档记录现状基线、规格→模块/函数映射、数据契约（config/manifest/run/record/active/status）、调用链、关键取舍 D1-D11、10 条兼容/迁移风险结论、验证策略与覆盖矩阵。"
+      },
+      {
+        "area": "land 集成合并（merge commit 633441323f，把 main a38e0ff70c 合入本包分支）",
+        "description": "当前 main 在基线 dd00bf96c5 之后新增了 run-ability-training-20261230-014123-1（adapter-consumption）等 7 个提交，与本包在 scripts/test-ability-training-stories.mjs 的 CHECKS/helper 末尾追加处冲突。land 阶段在本包分支执行 git merge --no-ff main 并手工合并两侧追加：保留 main 的 snapshotTree/snapshotDiff/fingerprintTree helper 与 us-ability-training-adapter-consumption 两条探针，同时保留本包 writeProvenanceTrainer/expectRunRejected helper 与 us-ability-training-adapter-provenance 两条探针（import 去重 mkdirSync、保留 main 的 unlinkSync）；main 分支引用未改（仍为 a38e0ff70c），git merge-tree --write-tree HEAD main 退出 0，集成合并无冲突。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 land 阶段变更摘要对象：写入 summary、changes、verification、risks、followUps 与 refs；version 0.1.0→1.0.0，status draft→review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "git merge --no-ff main（a38e0ff70c）→ 手工合并 scripts/test-ability-training-stories.mjs 冲突 → commit 633441323f → git merge-tree --write-tree HEAD main",
+        "result": "merge commit 633441323f 已落在本包分支；最终 merge-tree exit 0、输出 tree 85d97d91688c… 无冲突；main 引用保持 a38e0ff70c 未改写；node --check scripts/test-ability-training-stories.mjs 与 git diff --check 均 exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-1",
+        "result": "exit 0：pass us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-1——8 类非法 config → CONFIG_INVALID(exit 2) 且不产 job 目录；合规 config 保留 provenance 且改 base_model_revision 改变 config_hash/job_id；合规 manifest → run.adapter_manifest_digest=e001aadc4fce… 与六键 adapter_provenance，manifest 计入 adapter.files/adapter_digest/adapter_id/run_id 且复算一致、重跑复现、仅改 peft_config 改变摘要/ID；17 例（15 类）manifest 反例 → ADAPTER_MANIFEST_INVALID 且不写 training_run.json；prebuilt 带 manifest 成功、缺 manifest 拒绝、目录不存在 ADAPTER_MISSING",
+        "status": "passed"
+      },
+      {
+        "command": "同上环境变量 + node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-2",
+        "result": "exit 0：pass us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-2——registry 5 条审计（seq 1..5）与 A 登记/B 低分阻止/B 高分晋升/rollback 回 A；record/active/rollback_basis/preserved_active/adapter-status 暴露 provenance 四字段（record 含六字段）；adapter-status valid=true、validate-adapter-registry valid=true/failed_checks=[]/adapter_count=2/audit_count=5；11 类篡改分别触发 adapter_provenance_present:<id>、adapter_manifest_digest_matches:<id>、adapter_files_digest_matches:<id>、active_provenance_matches 且 validate 与 adapter-status 同失败集；4 类 run provenance 破坏 → apply-eval-gate ADAPTER_MANIFEST_INVALID 且不新增 record/不动 active/不追加审计",
+        "status": "passed"
+      },
+      {
+        "command": "同环境变量 + for pair in loop-1/2/3, heldout-eval-1/2, adapter-consumption-1/2: node scripts/test-ability-training-stories.mjs --story <story> --scenario <scenario>",
+        "result": "7 条回归探针全部 exit 0 且输出 pass 前缀：acc-ability-training-loop-1/2/3、acc-ability-training-heldout-eval-1/2，以及 main 带入的 acc-ability-training-adapter-consumption-1/2（验证合并冲突解决同时保留两侧场景且无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k \"training_rows_split_dedupe_comparability_and_validation or adapter_consumption or heldout_eval\"",
+        "result": "exit 0：6 passed, 26 deselected, 8 warnings in 24.90s",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ability-training-adapter-provenance-evidence",
+        "result": "exit 0：ability-training-adapter-provenance-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "result": "exit 0：product-blueprints/ability-training.yaml: OK — 14 story(ies), version 8；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/blueprint-rules.test.js lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 43 / pass 43 / fail 0（含 blueprint 版本递增与 story 证据声明校验相关单测）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'change-summary', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-change-summary', template: { id: 'doc-change-summary', version: '1.0.0', digest: 'sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7' } } }); console.log(JSON.stringify(r));\"",
+        "result": "exit 0：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），version=1.0.0，checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e \"import fs from 'node:fs'; import { resolveDocumentPlan, evaluatePacketGates } from './lib/development-gates.js'; const mode=JSON.parse(fs.readFileSync('modes/spec-driven/mode.json','utf8')); const r=evaluatePacketGates({ method: mode.method, documents: resolveDocumentPlan(mode.documents, { sprintId: 'run-ability-training-20261230-024458-1', packetId: 'pkt-001' }), packet: { resultMarker: 'DONE' }, worktree: process.cwd(), stage: 'land' }); console.log(JSON.stringify({ ok: r.ok, documentResults: r.documentResults.map(d => ({ id: d.id, status: d.status })), gateResults: r.gateResults.map(g => ({ id: g.id, status: g.status, blocking: g.blocking, detail: g.detail })), blocking: r.blocking.map(b => b.id) }));\"",
+        "result": "exit 0：stage=land ok=true；documentResults=[spec: present, change-summary: present]；delivery-docs=passed（阶段 land 必选文档已产出：change-summary@docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-change-summary）；integration=pending、blocking=false（等待串行集成器合并并执行集成验证）；blocking=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "上游 provenance 实现位于共享只读上游仓 /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229（provenance 93d3eb3 已在 origin/main，v30 adapter 消费解析 48e6fca 为本地领先提交），不属于本仓 worktree 提交；落地/发布时须确保这些上游提交进入上游发布基线。",
+      "探针与上游 pytest 依赖本机只读上游仓、obs-training-exports 的 v24 ready 包（obs-pkg-2da2df50bb509089）与 law-bench-internal venv（ABILITY_TRAINING_* 注入）；换机或 CI 缺这些环境时不可直接复跑（探针依赖缺失 exit 2 fail-closed）。",
+      "探针不运行真实 GPU QLoRA/SFT 训练，不验证 PEFT 权重可加载性或真实推理效果；fixture trainer/adapter 只验证契约，不是可用模型权重。",
+      "v29 之前生成的旧 training_job/training_run 无 provenance 字段、旧 adapter record 无 provenance 四字段，会按 fail-closed 报 CONFIG_INVALID / ADAPTER_MANIFEST_INVALID / adapter_provenance_present:<id>；规格 nonGoal 不迁移、不改写既有不可变 record。",
+      "adapter-status 在 registry JSON 解析损坏时走 stderr 错误而非 JSON 输出（既有实现边界）；REQ-PROV-05 的「validate 与 adapter-status 相同 failed_checks」只覆盖合法 JSON registry 的 provenance/摘要篡改（11 类）。",
+      "integration-verify 门禁由系统串行集成器在合并 main 时评估；本阶段已在工作树内把 main a38e0ff70c 合入本包分支并验证 merge-tree 无冲突，但未 git push、未改写 main 历史；如落地前 main 再前进且改动同一脚本，仍需再次合并消解。"
+    ],
+    "followUps": [
+      "串行集成器落地后在 main 复跑两条 us-ability-training-adapter-provenance 探针、main 带入的 adapter-consumption 两条探针、loop-1/2/3 与 heldout-eval-1/2 回归探针、上游 pytest 6 用例与蓝图 strict 校验。",
+      "由 Tide gate/verdict 依据两条场景证据结算 us-ability-training-adapter-provenance 故事状态；本包保持蓝图 status=draft，未手改 verified。",
+      "上游仓发布时把 provenance（93d3eb3）与 v30 消费解析（48e6fca）同步到正式远端；如需让旧 job/run/registry 兼容新 provenance 契约，另立变更提供迁移或重新登记方案。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "spec",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-spec/instance.json"
+    },
+    {
+      "id": "design",
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-design.md"
+    },
+    {
+      "id": "probe-script",
+      "path": "../../../../../scripts/test-ability-training-stories.mjs"
+    },
+    {
+      "id": "blueprint-ability-training",
+      "path": "../../../../../product-blueprints/ability-training.yaml"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/ability-training-adapter-provenance-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-summary-template-schema",
+      "path": "../../../../../objects/templates/doc-change-summary/1.0.0/blocks.schema.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "land 阶段补全变更摘要：记录 us-ability-training-adapter-provenance「Adapter 基础模型/格式 provenance」的上游 provenance 契约、两条只读探针、证据 change 与蓝图双侧登记，以及 land 阶段合入当前 main a38e0ff70c 并解决 scripts/test-ability-training-stories.mjs CHECKS 冲突（merge commit 633441323f）；写入 10 条真实验证回执、6 条残余风险与 3 条后续事项，refs 指向规格/设计/探针/蓝图/证据声明/模板 schema；status 由 draft 置为 review"
+    }
+  ]
+}

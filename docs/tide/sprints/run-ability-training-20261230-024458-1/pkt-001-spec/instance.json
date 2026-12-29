@@ -1,0 +1,199 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-spec",
+  "title": "Adapter 基础模型/格式 provenance 规格（us-ability-training-adapter-provenance）",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "spec-driven-spec",
+  "template": {
+    "id": "doc-spec-driven-spec",
+    "version": "1.0.0",
+    "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+  },
+  "blocks": {
+    "summary": "为 ability-training 蓝图故事 us-ability-training-adapter-provenance 锁定 Adapter 基础模型/格式 provenance 契约：训练配置显式声明 base_model、base_model_revision、adapter_format 与可选 tokenizer/tokenizer_revision，缺失或非法报 CONFIG_INVALID；外部 trainer 在 adapter 目录写自描述 adapter_manifest.json（schema=bench-observation-adapter-manifest.v1），run-training-job 在写 training_run.json 前校验 manifest 与 job config 一致并在 run record 记录 adapter_manifest_digest 与六键 adapter_provenance，同时把 adapter_manifest.json 计入 adapter 文件 digest；apply-eval-gate、adapter-status 与 validate-adapter-registry 在 adapter record、active 指针与状态输出中暴露 base_model/base_model_revision/adapter_format/adapter_manifest_digest 并以具名 failed_check 校验 provenance 与摘要一致，保持既有 registry 晋升/阻止/回滚/审计 seq 语义。本包基于当前 main（dd00bf96c5，蓝图 v7）补齐 scripts/test-ability-training-stories.mjs 两条只读可复跑探针与证据 change/双侧登记，不改故事 status，不运行真实 GPU 训练，不把 fixture adapter 当作可用模型权重；上次在 product-blueprints/ability-training.yaml 上的落地冲突本次按当前主线最小改动重新处理。",
+    "goals": [
+      "锁定训练配置 provenance 契约：base_model、base_model_revision、adapter_format 必填且为非空字符串，tokenizer、tokenizer_revision 可选且为非空字符串或 null；违规由 prepare-training-job 以 CONFIG_INVALID（exit 2）拒绝且不创建 job 输出目录。",
+      "锁定 adapter_manifest.json 契约：schema=bench-observation-adapter-manifest.v1，必填字段与 job config 逐项一致；缺 manifest、非法 JSON、非对象、目录或 symlink、schema 不符、字段不一致、非法 peft_config 由 run-training-job 以 ADAPTER_MANIFEST_INVALID（exit 1）拒绝且不写 training_run.json。",
+      "锁定 run record provenance 与摘要绑定：合规 run 顶层含 adapter_manifest_digest（manifest 原始字节 sha256）与六键 adapter_provenance（base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config），adapter_manifest.json 计入 adapter.files 并参与 adapter_digest、adapter_id 与 run_id 推导。",
+      "锁定 registry 链路暴露与校验：apply-eval-gate 先校验 run provenance 再写 gate/record/active/audit；adapter record、active 指针、preserved_active/rollback_basis、adapter-status 暴露 provenance；validate-adapter-registry 以 adapter_provenance_present:<id>、adapter_manifest_digest_matches:<id>、adapter_files_digest_matches:<id>、active_provenance_matches 具名检查拒绝缺失或篡改；既有晋升/阻止/回滚与审计 seq 语义保持不变。",
+      "在 scripts/test-ability-training-stories.mjs 落地 us-ability-training-adapter-provenance 两条只读可复跑探针，并登记 openspec/changes/ability-training-adapter-provenance-evidence 与蓝图 links.changes，保持故事 status=draft，以可复跑命令提供验收证据。"
+    ],
+    "nonGoals": [
+      "不运行真实 GPU QLoRA/SFT 训练或真实推理评估，不验证 adapter 权重可加载性或推理效果；fixture trainer/adapter 只验证契约，不是可用模型权重。",
+      "不引入模型仓库、下载器、审批系统或 PEFT/tokenizer 库依赖，不解析或转换真实 PEFT 权重文件；不固定 adapter_format 的封闭枚举，不强制特定基础模型厂商或 tokenizer 命名规范。",
+      "不改变 package admission（validate-package/readiness）、trainer 失败语义（TRAINER_FAILED）、eval report 指标计算、gate 阈值裁决与 build-eval-report/export-eval-set/validate-eval-set 既有契约。",
+      "不改变 adapter registry 既有 audit 事件名、事件顺序与 seq 连续递增语义；不删除或改写既有 adapter record、eval report 与 gate record；不新增独立数据库或服务。",
+      "不覆盖外部 evaluator 执行契约（run-eval）与 active adapter 消费解析（resolve-active-adapter）范围；不改变既有 CLI 参数默认值。",
+      "不把 product-blueprints/ability-training.yaml 中 us-ability-training-adapter-provenance 的 status 手改为 verified 或宣称故事完成；不修改历史归档或台账；蓝图仅允许为双侧登记补 links 与 history（以当前主线 v7 为基线的最小改动），不得改动验收场景文案与 status。",
+      "未决项：无阻塞性未决；影响实现口径的裁定（可选 tokenizer/tokenizer_revision 仅当 job config 声明非空字符串时强制 manifest 相等，manifest 中可为非空字符串或 null；peft_config 为 JSON 对象或 null；manifest 缺失、为 symlink/目录、非法 JSON 或非对象均报 ADAPTER_MANIFEST_INVALID；adapter_manifest_digest 为 manifest 原始字节 sha256；job config 缺必填字段或含非法可选字段报 CONFIG_INVALID 且不创建输出目录）已固化在 requirements 与 interfaces，变更须先修订本规格。"
+    ],
+    "requirements": [
+      {
+        "id": "REQ-PROV-01",
+        "statement": "prepare-training-job --package DIR --config FILE --out DIR MUST 校验训练配置：base_model、base_model_revision、adapter_format 必须为非空字符串；可选 tokenizer、tokenizer_revision 若出现必须为非空字符串或 null；任何缺失、空字符串/纯空白、非字符串（如数字、数组）或不合法可选字段 MUST 以 TrainingLoopError(CONFIG_INVALID) 拒绝（CLI exit 2）且不创建或写出 --out 目录/训练 job 文件。合规配置 MUST 被原样写入 training_job.json 的 config（canonical JSON），config_hash MUST 覆盖包含 provenance 字段的完整 config，从而改变 base_model_revision 或 adapter_format MUST 改变 config_hash 与 job_id。",
+        "acceptance": [
+          "对 v24 ready 包（package_id=obs-pkg-2da2df50bb509089）执行 prepare-training-job：缺 base_model_revision、缺 adapter_format、base_model_revision 为空字符串、adapter_format 为纯空白、base_model_revision 为非字符串数字、adapter_format 为数组、tokenizer 为空字符串、tokenizer_revision 为非字符串数字的反例 config 均 exit 2、stderr 含 CONFIG_INVALID，且 --out 目标目录不存在。",
+          "合规 config（含 base_model、base_model_revision、adapter_format，可选 tokenizer/tokenizer_revision）执行 prepare-training-job exit 0，training_job.json.config 保留声明字段（含显式 tokenizer/tokenizer_revision 或省略/null 均合法），config_hash 与 job_id 非空；仅把 base_model_revision 改为另一非空字符串时 config_hash 与 job_id 改变。"
+        ]
+      },
+      {
+        "id": "REQ-PROV-02",
+        "statement": "run-training-job MUST 在 trainer 命令成功结束（或 prebuilt adapter 模式）后、写任何 run record 之前校验 <adapter_dir>/adapter_manifest.json：必须是常规非 symlink 文件、合法 UTF-8 JSON 对象、schema 恰为 bench-observation-adapter-manifest.v1；base_model、base_model_revision、adapter_format 必须为非空字符串且与 training_job.json.config 对应字段严格相等；tokenizer、tokenizer_revision 若出现必须为非空字符串或 null，且当 job config 对应值为非空字符串时 manifest 必须与之相等；peft_config 必须为 JSON 对象或 null。任一不满足 MUST 报 ADAPTER_MANIFEST_INVALID（CLI exit 1）且不写 training_run.json；adapter 目录不存在 MUST 报 ADAPTER_MISSING（exit 1）且不写 training_run.json。",
+        "acceptance": [
+          "通过 trainer-command 运行 run-training-job 的反例：缺 adapter_manifest.json、manifest 为非 JSON 文本、manifest 为 JSON 数组、manifest 路径为目录、schema 不符、缺 base_model/base_model_revision/adapter_format 任一、base_model 不一致、base_model_revision 不一致、adapter_format 不一致、tokenizer 不一致、tokenizer_revision 不一致、tokenizer 为空字符串、tokenizer_revision 为非字符串、peft_config 为字符串或数组，均 exit 1、stderr 含 ADAPTER_MANIFEST_INVALID，且 --out/training_run.json 不存在。",
+          "prebuilt adapter 目录带合规 manifest 执行 run-training-job（无 --trainer-command）exit 0 并写出 training_run.json；prebuilt 目录缺 manifest exit 1 报 ADAPTER_MANIFEST_INVALID 且不写 training_run.json；--adapter-dir 不存在 exit 1 报 ADAPTER_MISSING 且不写 training_run.json。"
+        ]
+      },
+      {
+        "id": "REQ-PROV-03",
+        "statement": "合规 adapter_manifest.json 时 training_run.json（schema=bench-observation-training-run.v1）MUST 顶层包含 adapter_manifest_digest（manifest 原始字节 sha256）与六键对象 adapter_provenance（恰含 base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config；base_model/base_model_revision/adapter_format 来自 manifest 且与 job config 一致，tokenizer/tokenizer_revision/peft_config 取自 manifest 且可为 null）；evidence.adapter_manifest_digest MUST 等于同值；adapter.files MUST 包含 adapter_manifest.json 条目 {sha256, bytes}，其 sha256 等于 adapter_manifest_digest 与 manifest 文件原始字节 sha256；adapter_digest MUST 为 sha256(canonical_json({相对路径 -> 文件 sha256} 全量映射))，adapter_id MUST 为 obs-adapter-<adapter_digest[:16]>，run_id MUST 为 obs-run-<sha256(canonical_json({schema, job_id, adapter_digest}))[:16]>；同一输入重跑 MUST 复现相同 run_id、adapter_id 与 adapter_manifest_digest，仅修改 manifest 的 peft_config MUST 改变 adapter_manifest_digest、adapter_digest、adapter_id 与 run_id。",
+        "acceptance": [
+          "合规 config 与产生合规 manifest 的 fixture trainer 执行 run-training-job exit 0：run record 顶层 adapter_provenance 恰为六键且各值等于 manifest/config 对应值（peft_config 对象原样透传，缺省为 null），adapter_manifest_digest 等于 manifest 原始字节 sha256，evidence.adapter_manifest_digest 同值，adapter.files['adapter_manifest.json'].sha256 等于该值且 bytes 等于 manifest 字节数，由 adapter.files 全量 sha256 映射复算的 digest 与前 16 位分别等于 adapter.adapter_digest 与 adapter.adapter_id，再次由 {schema, job_id, adapter_digest} 复算的 run_id 与顶层 run_id 一致。",
+          "同一 job 与同一 manifest 重跑复现相同 run_id、adapter_id、adapter_digest、adapter_manifest_digest 与 adapter_provenance；仅把 manifest 的 peft_config 改为另一对象（如 {peft_type:'LORA', r:16}）重跑，adapter_manifest_digest、adapter_digest、adapter_id、run_id 均改变，且 adapter_provenance.peft_config 等于新对象。"
+        ]
+      },
+      {
+        "id": "REQ-PROV-04",
+        "statement": "apply-eval-gate MUST 在写 gate、adapter record、active 指针或 audit 事件之前校验 run provenance：run.adapter_manifest_digest 必须为 64 位小写 hex sha256；run.adapter_provenance 必须为包含全部六键的对象且 base_model、base_model_revision、adapter_format 非空；run.adapter.files['adapter_manifest.json'].sha256 必须等于 run.adapter_manifest_digest；任一不满足 MUST 报 ADAPTER_MANIFEST_INVALID（CLI exit 1），且不写 --out gate 文件、不新增 adapter record、不改变 active.json、不追加 audit 行。通过门禁登记时 adapter record MUST 暴露 base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config 与 adapter_manifest_digest；active 指针与返回 payload.active MUST 暴露 base_model、base_model_revision、adapter_format、adapter_manifest_digest；promotion_blocked 事件的 preserved_active/rollback_basis、adapter_promoted 与 adapter_rolled_back 后的 active 投影 MUST 继续携带这四字段；既有登记/晋升/阻止/回滚/审计事件名与 seq 连续递增语义保持不变。",
+        "acceptance": [
+          "通过评估门禁的 run（含合规 manifest）执行 apply-eval-gate --registry DIR --run DIR --report FILE --gate FILE --out FILE：exit 0，adapters/<adapter_id>.json 顶层含 base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest 且与 run 的 adapter_provenance/adapter_manifest_digest 一致，active.json 与返回 JSON 的 active 含 base_model、base_model_revision、adapter_format、adapter_manifest_digest，audit 追加 adapter_registered（fresh）或 adapter_promoted（已有 active）。",
+          "对 registry 副本执行的 4 类 run provenance 破坏反例（删 adapter_manifest_digest、删 adapter_provenance、删六键之一、篡改 adapter_manifest_digest 使其不等于 adapter.files['adapter_manifest.json'].sha256）后执行 apply-eval-gate：exit 1、stderr 含 ADAPTER_MANIFEST_INVALID，--out gate 文件不存在，adapters 目录文件列表不变，active.json 字节不变，audit 行数不变。",
+          "registry 审计链路：fresh gate-fail 不写 adapter record/active 并记录 promotion_blocked；A 登记后 active 为 A；B 低分被 max_drop 阻止时 active 保持 A 且 audit 的 promotion_blocked 事件 preserved_active/rollback_basis 含 A 的 base_model、base_model_revision、adapter_format、adapter_manifest_digest；B 高分晋升时 active 为 B 且 previous_adapter_id=A、audit 的 adapter_promoted rollback_basis 含 A 四字段；rollback-adapter 回 A 后 active 含 A 四字段并追加 adapter_rolled_back；全部 audit 事件 seq 从 1 连续递增。"
+        ]
+      },
+      {
+        "id": "REQ-PROV-05",
+        "statement": "adapter-status --registry DIR MUST 输出 schema=bench-observation-adapter-registry-status.v1 的 JSON，含 valid、failed_checks、active、adapters[] 与 audit，其中 active 与每条 adapters[] MUST 含 base_model、base_model_revision、adapter_format、adapter_manifest_digest；validate-adapter-registry --registry DIR MUST 输出含 valid、failed_checks、checks、active、adapter_count、audit_count、warnings 的 JSON，valid=true 时 exit 0、valid=false 时 exit 1；其 provenance/摘要校验 MUST 使用具名检查 adapter_provenance_present:<adapter_id>（record 的 base_model/base_model_revision/adapter_format 为非空字符串且 adapter_manifest_digest 为 64 位小写 hex sha256）、adapter_manifest_digest_matches:<adapter_id>（record.adapter_manifest_digest 等于 record.adapter_files['adapter_manifest.json'].sha256）、adapter_files_digest_matches:<adapter_id>（由 record.adapter_files 全量摘要映射复算的 digest 等于 record.adapter_digest）、active_provenance_matches（active 与当前 active adapter record 对 base_model、base_model_revision、adapter_format、adapter_manifest_digest 逐项一致）；缺失或篡改 MUST 使 valid=false、failed_checks 包含相应具名检查，且 validate-adapter-registry 与 adapter-status 均 exit 1 并返回相同 failed_checks；有效 registry 上 adapter-status MUST exit 0、valid=true、failed_checks=[]。",
+        "acceptance": [
+          "有效 registry（2 个 adapter、5 条 audit 事件）执行 validate-adapter-registry：exit 0、valid=true、failed_checks=[]、adapter_count=2、audit_count=5，checks 中两个 adapter 各自的 adapter_provenance_present:<id>、adapter_manifest_digest_matches:<id>、adapter_files_digest_matches:<id> 以及 active_provenance_matches 均 ok=true；执行 adapter-status：exit 0、valid=true、failed_checks=[]，active 与 2 条 adapters[] 均含 base_model、base_model_revision、adapter_format、adapter_manifest_digest，audit 事件序列为 promotion_blocked→adapter_registered→promotion_blocked→adapter_promoted→adapter_rolled_back 且 seq 为 1..5。",
+          "篡改 registry 副本的反例逐一触发具名 failed_check：删 record 的 base_model/base_model_revision/adapter_format/adapter_manifest_digest 任一 → adapter_provenance_present:<id>；改 record.adapter_manifest_digest → adapter_manifest_digest_matches:<id>；改 record.adapter_files['adapter_manifest.json'].sha256 → 同时含 adapter_manifest_digest_matches:<id> 与 adapter_files_digest_matches:<id>；改其它文件（如 weights.bin）摘要 → adapter_files_digest_matches:<id> 且不含 adapter_manifest_digest_matches:<id>；改 active 的 base_model/base_model_revision/adapter_format/adapter_manifest_digest 任一 → active_provenance_matches；每种篡改下 validate-adapter-registry 与 adapter-status 均 exit 1、valid=false 且 failed_checks 一致。"
+        ]
+      },
+      {
+        "id": "REQ-PROV-06",
+        "statement": "scripts/test-ability-training-stories.mjs MUST 在 CHECKS 表新增 us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-1 与 us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-2 两条只读可复跑探针：只写 os.tmpdir 临时目录并清理，不写库、不修改上游仓或 obs-training-exports，依赖通过 ABILITY_TRAINING_UPSTREAM_REPO、ABILITY_TRAINING_EXPORTS_DIR、ABILITY_TRAINING_PYTHON 注入并复用 v24 ready 包（obs-pkg-2da2df50bb509089）；场景 1 MUST 覆盖 REQ-PROV-01/02/03（8 类非法 config、合规 manifest run 的六键 provenance 与摘要、重跑复现、仅改 peft_config 改变摘要、15 类 manifest 反例不写 training_run.json、prebuilt 正反例）；场景 2 MUST 覆盖 REQ-PROV-04/05（registry 5 条审计与 A 登记/B 低分阻止/B 高分晋升/rollback 回 A、provenance 在 record/active/preserved_active/rollback_basis/adapter-status 的暴露、validate-adapter-registry 有效与 11 类篡改具名 failed_check 且 adapter-status 同失败集、4 类 run provenance 破坏被 apply-eval-gate 拒绝且 registry 不变）；两命令 MUST exit 0 且 stdout 以 pass us-ability-training-adapter-provenance.<scenario> 开头。",
+        "acceptance": [
+          "执行 node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-1（三个 ABILITY_TRAINING_* 环境变量指向本机只读上游、obs-training-exports 与 venv python）：exit 0 且 stdout 以 pass us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-1 开头。",
+          "执行 node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-2（同上环境变量）：exit 0 且 stdout 以 pass us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-2 开头。",
+          "既有 us-ability-training-loop 的 acc-ability-training-loop-1/2/3 与 us-ability-training-heldout-eval 的 acc-ability-training-heldout-eval-1/2 探针在改动后仍 exit 0（无回归）；上游 pytest 以 -k \"training_rows_split_dedupe_comparability_and_validation or adapter_consumption or heldout_eval\" 选中的用例全部 passed、0 failed。"
+        ]
+      },
+      {
+        "id": "REQ-PROV-07",
+        "statement": "证据载体登记 MUST 双侧一致：openspec/changes/ability-training-adapter-provenance-evidence/acceptance.yaml 以 story-evidence-binding 格式声明 us-ability-training-adapter-provenance 的 acc-ability-training-adapter-provenance-1 与 acc-ability-training-adapter-provenance-2 两条 scenario（kind=command-succeeds，target=node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario <scenario>，expect=pass），proposal.md frontmatter 含 lane: fix 与 stories: [us-ability-training-adapter-provenance] 并含 ## Stories；product-blueprints/ability-training.yaml 的 us-ability-training-adapter-provenance MUST 在 links.changes 登记 ability-training-adapter-provenance-evidence、links.repos 含 zhiyantai-internal，同时 status 保持 draft 且两条验收场景的 given/when/then 文案不变；node scripts/check-story-acceptance-decl.mjs ability-training-adapter-provenance-evidence 与 node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml MUST exit 0。",
+        "acceptance": [
+          "node scripts/check-story-acceptance-decl.mjs ability-training-adapter-provenance-evidence 输出 ability-training-adapter-provenance-evidence: 2 scenario declaration(s) valid 且 exit 0。",
+          "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml exit 0，故事 us-ability-training-adapter-provenance 的 links.changes 含 ability-training-adapter-provenance-evidence、links.repos 含 zhiyantai-internal，status 仍为 draft，acc-ability-training-adapter-provenance-1 与 acc-ability-training-adapter-provenance-2 文案与基线一致。"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "prepare-training-job --package DIR --config FILE --out DIR",
+        "contract": "读取训练配置并准入 ready 训练包，写 <out>/training_job.json（schema=bench-observation-training-job.v1）。config 必须含非空字符串 base_model、base_model_revision、adapter_format；可选 tokenizer/tokenizer_revision 为非空字符串或 null；seed 为整数（非 bool）；hyperparameters 为对象或 null。config_hash 覆盖包含 provenance 字段的完整 canonical config；job_id=obs-job-<sha256(canonical_json({schema, package_id, dataset_id, package_manifest_sha256, input_files_sha256, config_hash, seed}))[:16]>。成功 exit 0；config 违规抛 TrainingLoopError(CONFIG_INVALID)，CLI exit 2，且校验先于写盘、不创建 --out 目录。"
+      },
+      {
+        "name": "adapter_manifest.json",
+        "contract": "位于 <adapter_dir>/adapter_manifest.json 的常规文件（非 symlink），UTF-8 JSON 对象；schema 必须为 bench-observation-adapter-manifest.v1；base_model、base_model_revision、adapter_format 为非空字符串且与 training_job.json.config 对应字段严格相等；tokenizer、tokenizer_revision 可选，若出现必须为非空字符串或 null，且当 job config 对应值为非空字符串时必须相等；peft_config 必须为 JSON 对象或 null。manifest 原始字节 sha256 即 adapter_manifest_digest；adapter_manifest.json 计入 adapter 目录文件摘要映射。"
+      },
+      {
+        "name": "run-training-job --job DIR --adapter-dir DIR [--trainer-command CMD] [--trainer-label LABEL] [--timeout SEC] [--out DIR]",
+        "contract": "执行外部 trainer 命令（注入 BENCH_OBS_JOB_ID、BENCH_OBS_JOB_FILE、BENCH_OBS_PACKAGE_DIR、BENCH_OBS_ADAPTER_DIR、BENCH_OBS_CONFIG_HASH、BENCH_OBS_SEED）或使用 prebuilt adapter 目录；随后校验 adapter 目录存在（否则 ADAPTER_MISSING）、adapter_manifest.json 合规（否则 ADAPTER_MANIFEST_INVALID）；再对 adapter 目录内全部常规文件（跳过 symlink）计算 adapter.files={相对路径:{sha256,bytes}} 与 adapter_digest=sha256(canonical_json({相对路径:sha256}))，adapter_id=obs-adapter-<adapter_digest[:16]>，run_id=obs-run-<sha256(canonical_json({schema, job_id, adapter_digest}))[:16]>。成功写 <out>/training_run.json（schema=bench-observation-training-run.v1），顶层含 adapter_manifest_digest、六键 adapter_provenance 与 evidence.adapter_manifest_digest；失败 exit 1 且不写 training_run.json。"
+      },
+      {
+        "name": "apply-eval-gate --registry DIR --run DIR --report FILE --gate FILE [--baseline-report FILE] [--out FILE]",
+        "contract": "在写 gate、adapter record、active 或 audit 之前校验 run：adapter 目录文件摘要与 run.adapter.files 一致；run.adapter_manifest_digest 为 64 位小写 hex sha256；run.adapter_provenance 含六键且 base_model/base_model_revision/adapter_format 非空；run.adapter.files['adapter_manifest.json'].sha256 等于 run.adapter_manifest_digest；任一不满足报 ADAPTER_MANIFEST_INVALID（exit 1），不写 --out、不新增 adapter record、不移动 active.json、不追加 audit。通过门禁时 adapter record（schema=bench-observation-adapter.v1）含 base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest；active.json、返回 payload.active、promotion_blocked 的 preserved_active/rollback_basis、adapter_promoted 与 rollback 后的 active 均含 base_model、base_model_revision、adapter_format、adapter_manifest_digest；audit 事件名与 seq 连续递增语义保持既有规则。"
+      },
+      {
+        "name": "adapter-status --registry DIR",
+        "contract": "输出 schema=bench-observation-adapter-registry-status.v1 的 JSON：registry_dir、valid、failed_checks、active（含 base_model/base_model_revision/adapter_format/adapter_manifest_digest）、adapters[]（每项含 adapter_id、adapter_digest、run_id、package_id、dataset_id、eval_report_id、base_model、base_model_revision、adapter_format、adapter_manifest_digest）、audit；valid 由 validate_adapter_registry 计算，valid=true exit 0，valid=false exit 1。"
+      },
+      {
+        "name": "validate-adapter-registry --registry DIR",
+        "contract": "只读校验 registry 并输出 JSON：{valid, failed_checks, checks[{name, ok, detail?}], warnings, active, adapter_count, audit_count}；valid=true exit 0，valid=false exit 1。必查具名检查：每个 adapter 的 adapter_id_matches_filename:<id>、adapter_eval_report_present:<id>、adapter_eval_report_digest:<id>、adapter_gate_passed:<id>、adapter_provenance_present:<id>、adapter_manifest_digest_matches:<id>、adapter_files_digest_matches:<id>；active 存在时 active_adapter_exists、active_adapter_digest_matches、active_package_matches、active_eval_report_matches、active_provenance_matches、audit_seq_monotonic。registry 解析失败时 failed_checks 含 registry_parse。"
+      },
+      {
+        "name": "scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-1|2",
+        "contract": "CHECKS 表注册两条场景探针；通过 ABILITY_TRAINING_UPSTREAM_REPO、ABILITY_TRAINING_EXPORTS_DIR、ABILITY_TRAINING_PYTHON 注入只读上游仓、导出根与 python；只写 os.tmpdir 临时目录并清理，不写库、不改上游仓与 obs-training-exports；成功 exit 0 且 stdout 输出 pass us-ability-training-adapter-provenance.<scenario>: <detail>，失败 exit 1 且 stderr 输出 fail 具名原因，依赖缺失 exit 2。"
+      },
+      {
+        "name": "错误码与退出码契约面",
+        "contract": "CONFIG_INVALID：prepare-training-job 的 config 缺失或非法 provenance 字段，exit 2，不创建输出目录；ADAPTER_MANIFEST_INVALID：run-training-job 的 adapter_manifest.json 缺失/非法/不匹配，或 apply-eval-gate 的 run provenance 缺失/摘要不一致，exit 1，不写 training_run.json、gate、record、active、audit；ADAPTER_MISSING：adapter 目录不存在，exit 1；validate-adapter-registry 与 adapter-status：valid=true exit 0，valid=false exit 1 且 failed_checks 一致。"
+      },
+      {
+        "name": "openspec/changes/ability-training-adapter-provenance-evidence 与蓝图双侧登记",
+        "contract": "acceptance.yaml 以 story-evidence-binding 格式声明 acc-ability-training-adapter-provenance-1 与 acc-ability-training-adapter-provenance-2（kind=command-succeeds、target 指向对应探针命令、expect=pass）；proposal.md frontmatter 声明 lane: fix 与 stories: [us-ability-training-adapter-provenance] 并含 ## Stories；product-blueprints/ability-training.yaml 的 us-ability-training-adapter-provenance 在 links.changes 登记 ability-training-adapter-provenance-evidence、links.repos 含 zhiyantai-internal，status 保持 draft，验收场景文案不变；机检 check-story-acceptance-decl.mjs 与 check-product-blueprint.mjs --strict 均 exit 0。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261230-024458-1/pkt-001-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } }); console.log(JSON.stringify(r));\"",
+        "expected": "输出中 status 为 present、detail 为对象实例有效（doc-spec-driven-spec@1.0.0 · review），checks 含 no-placeholder-markers 与 refs-resolve 且 object.errors 为空。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-1",
+        "expected": "exit 0，输出以 pass us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-1 开头：8 类非法 config 均 CONFIG_INVALID 且不创建 job 目录；合规 manifest run 含六键 adapter_provenance 与 adapter_manifest_digest、manifest 计入 adapter.files/adapter_digest/adapter_id/run_id、重跑复现且仅改 peft_config 改变摘要；15 类 manifest 反例均 ADAPTER_MANIFEST_INVALID 且不写 training_run.json；prebuilt 带 manifest 成功、缺 manifest 报 ADAPTER_MANIFEST_INVALID、目录不存在报 ADAPTER_MISSING。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-2",
+        "expected": "exit 0，输出以 pass us-ability-training-adapter-provenance.acc-ability-training-adapter-provenance-2 开头：registry audit 5 条 seq 1..5（promotion_blocked→adapter_registered→promotion_blocked→adapter_promoted→adapter_rolled_back）；record/active/preserved_active/rollback_basis/adapter-status 暴露 provenance 四字段与 record 六字段；validate-adapter-registry 有效 registry valid=true、failed_checks=[]、adapter_count=2、audit_count=5；11 类篡改分别触发 adapter_provenance_present:<id>、adapter_manifest_digest_matches:<id>、adapter_files_digest_matches:<id>、active_provenance_matches 且 adapter-status 同失败集；4 类 run provenance 破坏被 apply-eval-gate 以 ADAPTER_MANIFEST_INVALID 拒绝且 registry 无变化。"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k \"training_rows_split_dedupe_comparability_and_validation or adapter_consumption or heldout_eval\"",
+        "expected": "exit 0，相关用例全部 passed、0 failed（实测 6 passed），覆盖 config/manifest/run/registry/validate-adapter-registry provenance 断言与既有 heldout/active-adapter 消费契约无回归。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-1",
+        "expected": "exit 0，输出以 pass us-ability-training-loop.acc-ability-training-loop-1 开头（acc-...-2 与 acc-...-3 同法通过），证明新增 provenance 探针与 helper 不改变既有 loop 场景行为。"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ability-training-adapter-provenance-evidence",
+        "expected": "exit 0，输出 ability-training-adapter-provenance-evidence: 2 scenario declaration(s) valid。"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "expected": "exit 0，strict 通过；us-ability-training-adapter-provenance 的 links.changes 含 ability-training-adapter-provenance-evidence、links.repos 含 zhiyantai-internal，status 保持 draft，验收场景文案与基线一致。"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-training.yaml",
+      "note": "能力训练蓝图 v7：us-ability-training-adapter-provenance 故事与两条验收场景（status=draft，双侧登记基线）"
+    },
+    {
+      "path": "../../../../../scripts/test-ability-training-stories.mjs",
+      "note": "既有 ability-training 故事探针脚本（本包新增 us-ability-training-adapter-provenance 两个场景）"
+    },
+    {
+      "path": "../../../../../docs/ability-training-data.md",
+      "note": "ability 训练数据契约：不可变 ability 版本、spawn 快照与 bench_obs 导出边界"
+    },
+    {
+      "path": "../../../../../openspec/changes/ability-training-loop-evidence/specs/ability-training-loop-evidence/spec.md",
+      "note": "既有 loop 契约与 adapter registry 审计 seq 语义证据口径（provenance 扩展的兼容基线）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-training/README.md",
+      "note": "ability-training spec-driven 基线说明与双侧登记/机检流程"
+    },
+    {
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs",
+      "note": "场景证据声明与蓝图 links.changes 双侧登记校验脚本"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-spec-driven-spec@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 us-ability-training-adapter-provenance 规格：目标/非目标、7 条 REQ（配置 provenance、manifest 契约与拒绝、run 记录 provenance 与 adapter digest、apply-eval-gate 校验与暴露、adapter-status/validate-adapter-registry 具名检查、两条只读探针、证据 change 双侧登记）、接口契约与可复跑验证命令；基于当前 main 蓝图 v7 重写以规避上次 product-blueprints 落地冲突，status 置 review"
+    }
+  ]
+}
