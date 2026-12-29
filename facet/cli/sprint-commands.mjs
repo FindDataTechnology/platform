@@ -54,7 +54,7 @@ import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
 import { recordStageOverride } from "../../lib/development-stage-overrides.js";
 import { acquireGlobalSlot, resolveDispatchDir as resolveSlotDispatchDir, withLandLock } from "../../lib/tide-slot-pool.js";
-import { readWorkstream, claimCandidates, releaseClaimsForRun } from "../../lib/tide-workstreams.js";
+import { readWorkstream, claimCandidates } from "../../lib/tide-workstreams.js";
 import {
   buildSprintPlan,
   resolveSprintName,
