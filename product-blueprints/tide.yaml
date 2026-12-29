@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 59
-updated: 2026-12-27
+version: 60
+updated: 2026-12-29
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
 outcomes:
@@ -1306,7 +1306,58 @@ user_stories:
     given: 首份样板包 docs/verify-evidence-bundles/zhiyu-mobile-recording-minutes-20261226/bundle.json
     when: 运行 node scripts/verify-evidence-bundle.mjs validate <bundle> 与 node --test lib/verify-evidence-bundle.test.mjs facet/verify-evidence-bundle-route.test.mjs
     then: integrity 校验通过且 verdict=pass，customerView 仅含 ui-flow 场景与 4 张 customer 截图；单元与路由测试全绿；独立 Facet 实例实测看板四张 390×844 截图 naturalWidth>0 且无页面异常
+- id: us-tide-dev-modes-workstreams
+  title: 多开发模式与并行工作流——模式可版本化选择，Workstream 固定 mode 快照并行执行
+  as_a: 产品拥有者 / 开发者
+  i_want: 内置 8 个可版本化开发模式（fast-sprint / bdd / tdd / ddd / discovery / spec-driven / hybrid / solution-design），用 mode.json 声明阶段、门禁、文档与能力绑定；通过 Workstream 固定 mode 快照与 blueprint/domain scope，在共享全局并发槽位下并行运行，并支持模式推荐、本地切换、跨 Sprint 对照实验与阶段覆盖
+  so_that: 不同任务按适合的开发方法执行，不被单一全局模式绑死；多个工作流互不覆盖、可暂停恢复与观测，运行态能答出谁在跑什么模式、卡在哪个阶段与门禁
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: 仓内 modes/*/mode.json 与开发模式清单
+    when: 运行 node facet/cli/facet.js mode list --json
+    then: 返回 ok=true、count=8、validCount=8；每个内置模式都能解析带 schema 的快照、阶段/门禁/文档/能力绑定声明，不存在无效模式
+  - id: A2
+    given: 一个已创建的 Workstream（绑定 mode、repo、scope 与 maxSlots）
+    when: 查询 GET /api/tide/workstreams 与其对应 Run
+    then: Workstream 带固定 modeSnapshotSummary、scope、status 与 activeRuns；Run 的包按该 mode 的阶段链推进（如 hybrid 含 discover/model/specify/implement/verify/land），phase 进度与门禁状态可读；共享槽位由 globalSlots 统一展示
+  - id: A3
+    given: 已注册的 8 个内置开发模式与历史模式运行数据
+    when: 查询 GET /api/tide/modes、GET /api/tide/modes/recommend 与 GET /api/tide/modes/stats
+    then: 返回模式目录（含阶段/门禁/文档、能力缺失项）、按目标推荐的排序结果与跨 Run 历史统计；未知模式或非法阶段的写操作 fail-closed 并返回结构化错误
+- id: us-tide-mode-document-ledger
+  title: 模式文档契约与运行态台账——模板 pin、阶段门禁、字段级诊断与取消关闭口径可追溯
+  as_a: 产品拥有者 / 主理人
+  i_want: 每个开发模式在 mode.json 声明阶段文档与模板 {id, version, digest}；Sprint/Run 运行时产出对象化文档并按阶段与交付门禁校验；文档台账汇总 present/pending/invalid/missing/notApplicable，单列因 packet canceled 关闭的必选文档 requiredClosedByCanceled，支持模板升级、包内迁移与字段级诊断，并在 API、/sprint 与 #/objects 可见
+  so_that: 文档不是口头承诺，而是可校验、可诊断、可下钻的对象；requiredMissing=0 不会被误读为全部必选文档已真实交付，文档缺口能定位到 mode/packet/字段并决定修复或关闭
+  status: ready
+  roles:
+  - r-operator
+  domains: []
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: 仓内对象模板注册表（objects/templates、objects/registry）、对象实例与 8 个模式文档声明
+    when: 运行 node facet/cli/facet.js object-template validate --all --deep --repo .
+    then: 返回 ok=true、空 errors 与空 warnings；12 个模板版本、10 类模板、30 个内置实例与 8 个模式声明全部可解析，模式文档模板 pin 均匹配 registry 的 id/version/digest，无 @latest 或断链
+  - id: A2
+    given: 一个已完成的 hybrid Workstream 真实 Run（6 阶段、5 份必选文档）与一个存在取消包的运行态台账
+    when: 查询 GET /api/tide/document-ledger?workstream=verify-hybrid 与 GET /api/tide/document-ledger
+    then: hybrid 运行态台账 present=5、invalid=0、missing=0、pending=0；全量 summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus，取消包关闭的必选文档只在 requiredClosedByCanceled/not_applicable 中体现而不冒充 present；无效文档带 object.issues 与 remediation.fields 字段级诊断
+  - id: A3
+    given: 3155 运行态已加载最新构建与内置对象库
+    when: 查询 GET /api/object-documents 并从 /sprint 与 #/objects 查看文档指标
+    then: 对象库实例数 30、invalidInstances=0、deprecated warning=0，旧 facet-capability-assembly@1.0.0 不再存在（仅保留 v11 @1.1.0）；runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus；#/objects 展示“取消包关闭必选”计数，/sprint 展示“取消包关闭”口径
 history:
+- version: 60
+  date: '2026-12-29'
+  note: "新增 us-tide-dev-modes-workstreams 与 us-tide-mode-document-ledger：补齐 8 个开发模式、Workstream 并行执行与模式文档台账/模板闭环的蓝图故事（用户 2026-12-29 确认）；判据挂 mode list、object-template validate、/api/tide/workstreams、/api/tide/document-ledger、/api/object-documents 与 /sprint/#/objects 可见面；暂无承载 change，状态保持 ready，不伪造 verified。"
 - version: 59
   date: '2026-12-27'
   note: "补齐 us-tide-verify-evidence-bundle 故事证据载体：新增 change tide-verify-evidence-bundle-evidence，blueprint 故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-tide-stories.mjs 的 A1/A2/A3 场景判据（真跑 tide-regate CLI dry-run 追加 verify-evidence-bundle + 缺包 block；真实 express 路由客户证据面只返回客户可见包且 4 张 390×844 截图经 /api/tide/evidence 200；样板包 validate verdict=pass + 单元/路由 24 测试全绿）；不改故事正文与 ready 状态。"
