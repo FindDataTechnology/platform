@@ -524,3 +524,57 @@ test("A4：acp-chat（scan.repo=self）45/45 路由全覆盖（28 写+17 读）�
   assert.equal(writeByAction.get("workspace-entry-delete").declared.rbacAction, "delete");
   assert.equal(writeByAction.get("workspace-entry-delete").wire.rbacAction, "delete");
 });
+
+// A1/A4 负向对照跑在真实内部系统源码上：存量系统改路由（追加未声明写路由）必须即红，
+// 补声明后转绿——而不是只对临时拼的玩具 Express 片段成立。
+test("A1/A4：真实 facet/acp-chat.js 追加未声明写路由 → exit 1 点名 METHOD path 与源文件，补声明后转绿", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rbac-guardrail-acp-chat-"));
+  try {
+    const reposRoot = path.join(tmp, "repos");
+    const servicesDir = path.join(tmp, "services");
+    const repoDir = path.join(reposRoot, "acp-chat-copy");
+    fs.mkdirSync(path.join(repoDir, "facet"), { recursive: true });
+    fs.mkdirSync(servicesDir, { recursive: true });
+
+    const realSource = fs.readFileSync(path.join(ROOT, "facet/acp-chat.js"), "utf8");
+    const probePath = "/api/acp-chat/__guardrail-probe";
+    fs.writeFileSync(
+      path.join(repoDir, "facet/acp-chat.js"),
+      `${realSource}\nrouter.post("${probePath}", (_req, res) => res.json({ ok: true }));\n`,
+    );
+
+    const manifest = JSON.parse(fs.readFileSync(path.join(SERVICES_DIR, "acp-chat.json"), "utf8"));
+    manifest.scan = { ...manifest.scan, repo: "acp-chat-copy" };
+    const writeManifest = () =>
+      fs.writeFileSync(path.join(servicesDir, "acp-chat.json"), JSON.stringify(manifest, null, 2));
+    writeManifest();
+
+    const red = runCli(["check", "--json", "--services-dir", servicesDir, "--repos-root", reposRoot]);
+    assert.equal(red.status, 1, red.stdout + red.stderr);
+    const redOut = JSON.parse(red.stdout);
+    assert.equal(redOut.ok, false);
+    assert.ok(
+      redOut.errors.some((e) => e.includes(`POST ${probePath}`) && e.includes("facet/acp-chat.js")),
+      `必须点名 POST ${probePath} 与源文件 facet/acp-chat.js：${redOut.errors.join("\n")}`,
+    );
+    const redRow = redOut.rows.find((r) => r.service === "acp-chat");
+    assert.equal(redRow.scan.routes, 46, "真实 45 条路由 + 1 条探针写路由");
+    assert.equal(redRow.scan.covered, 45);
+    assert.deepEqual(redRow.scan.uncoveredWrites, [`POST ${probePath}`]);
+
+    // 负向对照：补声明后转绿
+    manifest.actions.push({ name: "guardrail-probe", title: "护栏探针写路由", kind: "create", method: "POST", path: probePath });
+    writeManifest();
+    const green = runCli(["check", "--json", "--services-dir", servicesDir, "--repos-root", reposRoot]);
+    assert.equal(green.status, 0, green.stdout + green.stderr);
+    const greenOut = JSON.parse(green.stdout);
+    assert.equal(greenOut.ok, true);
+    const greenRow = greenOut.rows.find((r) => r.service === "acp-chat");
+    assert.equal(greenRow.scan.routes, 46);
+    assert.equal(greenRow.scan.covered, 46);
+    assert.deepEqual(greenRow.scan.uncoveredWrites, []);
+    assert.deepEqual(greenRow.scan.staleActions, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
