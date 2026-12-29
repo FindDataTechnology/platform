@@ -123,6 +123,37 @@
     ]
   },
   "notes": "真实 GPU QLoRA/SFT 与真实权重加载属于外部资源边界，fixture 只验证契约，不冒充真实训练结论。不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。缺失观测与缺失标签保持 null/unavailable，不估算、不补 0。晋升、回滚与训练执行只走显式 CLI 与门禁；只读闭环 API 不成为第二套控制面。",
+    "i18n": {
+      "en": {
+        "name": "Model Training",
+        "description": "A delivery pack for training dedicated decision models for enterprises and individuals: orchestrates training data lineage, readiness gates, packaging, external training jobs, frozen evaluation, promotion gates, and adapter rollback consumption through global, versioned model-training abilities; the pack carries workflow, role guidance, guardrails, and a management dashboard without duplicating the training kernel.",
+        "skills": {
+          "model-training-workflow": {
+            "description": "End-to-end model-training orchestration: data lineage and export → packaging → external trainer → frozen evaluation and gates → adapter consumption and rollback."
+          },
+          "model-training-admin": {
+            "description": "Post-install self-check, ability-mount diagnostics, and gate/runtime troubleshooting for the Model Training pack."
+          }
+        },
+        "guide": {
+          "steps": [
+            {
+              "title": "Confirm ability mounts",
+              "body": "After install, confirm that all 10 model-training-* global abilities are published and resolvable in the ability catalog; the pack carries workflow and guardrails, not the training kernel."
+            },
+            {
+              "title": "Run the training loop",
+              "body": "Use the workflow skill to export data from observed lineage, pass the readiness gate and package it, then generate deterministic training jobs; real GPU training is handed to an external trainer."
+            },
+            {
+              "title": "Evaluate, promote and consume",
+              "body": "Freeze a held-out set, aggregate evaluation reports and promote an adapter only when the gate passes; the inference runtime resolves the active adapter read-only, with explicit audited rollback."
+            }
+          ]
+        },
+        "notes": "Real GPU QLoRA/SFT and real weight loading sit behind the external-resource boundary; fixtures verify contracts only and never substitute for real training results. Leakage is not auto-fixed, splits are not re-cut automatically, and training/eval rows are not edited to pass gates. Missing observations and labels stay null/unavailable, never estimated or zero-filled. Promotion, rollback and training execution stay on explicit CLI and gates; the read-only loop API is not a second control plane."
+      }
+    },
   "dashboards": [
     {
       "id": "pack-overview",
