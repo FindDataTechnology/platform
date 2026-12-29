@@ -5542,6 +5542,12 @@ export function registerAcpChatRoutes(
         session = getLiveSession(record);
       }
       if (session.busy) return res.status(409).json({ error: "session is busy", code: "BUSY" });
+      // Older sessions predate ownerEmail; backfill from the authenticated caller
+      // so the ACP credential provider can mint a model key on their next turn.
+      if (!session.record.ownerEmail) {
+        const turnUser = resolveUser(req);
+        if (turnUser?.email) session.record.ownerEmail = turnUser.email;
+      }
 
       res.status(200);
       res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
