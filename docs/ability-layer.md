@@ -19,32 +19,45 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 - `canary` 等命名通道：可显式指定，不影响 `stable`。
 - 通道指针可显式移动，无需重新发布版本或修改任何消费方。
 
+### 版本生命周期
+
+版本生命周期是不可变 manifest 之外的 append-only 关系事件（`ability_relations` 的 `deprecate` / `archive` / `retire`），不修改已发布 manifest 与 digest：
+
+- 状态优先级 `retired > archived > deprecated > active`；同优先级取最新事件；无关系时若 `manifest.deprecated === true` 则视为 `deprecated`。
+- `deprecate` 允许可选的 `to` 作为替代版本（`replacedBy`）；`archive` / `retire` 同样可携带可选替代版本。
+- **新解析只选 active 版本**：`resolveAbilityBindings` 接受 `lifecycleById`（键 `"<id>@<version>"`，值 `{ status, replacedBy }`）；满足 range 的版本全部不可用时返回结构化错误（含 `lifecycle.status`、`replacedBy`），而不是 "no version satisfies"。
+- **只有 deprecated 可在刷新时保留旧挂载**：`refreshMount` 在无活跃匹配且失败全部因 `deprecated`、旧快照未命中 `archived`/`retired` 时保留旧快照，返回 `{ retained: true, changed: false, warning }` 并记录 `retained` mount event；`archived` / `retired` 仍抛 `404 unable to refresh`（`ABILITY_RESOLVE_FAILED`）。若存在满足 range 的活跃新版本则正常升级。
+- **通道不得指向非 active 版本**：`setChannel` 对 deprecated/archived/retired 目标返回 `409 ability_version_unavailable`。
+
 ## 2. HTTP API（`/api/abilities*`）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/abilities` | 公开读 | 列出能力摘要（latest/stable/digest/updatedAt） |
 | GET | `/api/abilities/stats` | 公开读 | 只读运营聚合（见下）；支持可选 `?now=` 固定 30 天窗口基准 |
-| GET | `/api/abilities/:id[?version=]` | 公开读 | 能力详情、版本列表与通道指针 |
-| GET | `/api/abilities/:id/versions/:version` | 公开读 | 不可变版本记录 |
+| GET | `/api/abilities/:id[?version=]` | 公开读 | 能力详情、版本列表（含 `lifecycle` / `replacedBy`）、通道指针与当前版本生命周期 |
+| GET | `/api/abilities/:id/versions/:version` | 公开读 | 不可变版本记录（含 `lifecycle` / `replacedBy`） |
+| GET | `/api/abilities/:id/versions/:version/lifecycle` | 公开读 | 当前版本生命周期 `{ status, replacedBy, reason, at, relationId }` |
+| POST | `/api/abilities/:id/versions/:version/lifecycle` | creators/platform/admin | 追加生命周期事件，body `{ status: "deprecated"\|"archived"\|"retired", replacedBy?, reason? }`；返回 `lifecycle` 与 `ability` |
 | POST | `/api/abilities/validate` | 公开 | 校验 manifest |
 | POST | `/api/abilities` | creators/platform/admin | 发布不可变版本（`channel` 默认 stable）；跨 major 需 `compatibility.breaking: true` |
 | POST | `/api/abilities/resolve` | 公开 | 把 refs 或 packId 解析为 mount 快照 |
 | GET | `/api/abilities/mounts?abilityId=&limit=` | 公开读 | 列出已记录的挂载消费方（可按 ability 过滤） |
 | GET | `/api/abilities/mounts/:id` | 公开读 | 查看挂载快照与刷新事件 |
-| POST | `/api/abilities/mounts/:id/refresh` | 公开（宿主鉴权面） | 按当前通道指针重新解析挂载 |
+| POST | `/api/abilities/mounts/:id/refresh` | 公开（宿主鉴权面） | 按当前通道指针重新解析挂载；响应含 `retained` / `warning` |
 | PUT | `/api/abilities/:id/channels/:channel` | creators/platform/admin | 显式晋级/回滚通道指针；请求体 `{ version, reason? }` |
 | GET | `/api/abilities/channels/events?abilityId=&channel=&limit=` | 公开读 | append-only 通道指针变更审计 |
-| GET/POST | `/api/abilities/relations` | 读公开 / 写 creators/platform/admin | append-only 能力谱系 |
+| GET/POST | `/api/abilities/relations` | 读公开 / 写 creators/platform/admin | append-only 能力谱系（`split/merge/rename/replace/deprecate/archive/retire`） |
 | GET | `/api/abilities/executions*` | 公开读 | 派生执行快照 |
 
 通道移动规则：
 
 - `stable` 只能指向非 prerelease 版本（否则 `400 ability_channel_prerelease`）。
 - 保留通道名 `latest` 不可显式写入（由 `latest_version` 派生）。
-- 目标是已发布版本，不存在报 `404 ability_version_not_found`。
+- 目标是已发布且 `active` 的版本，不存在报 `404 ability_version_not_found`，非 active 报 `409 ability_version_unavailable`。
 - 指针不变时返回 `unchanged: true`，不追加审计；变更则追加 `ability_channel_events` 一行（`fromVersion / toVersion / reason / actor / at`）。
 - 移动 `stable` 同时更新 `abilities.stable_version`；常驻 ACP 会话在下一回合 `refreshMount` 自动看到新版本，派生任务下次解析直接生效。
+- `POST /api/abilities/:id/versions/:version/lifecycle` 需要 creators/platform/admin 组；断言/校验失败返回 401/403/400，不存在的版本返回 404；`replacedBy` 接受 `{ abilityId, version }` 或 `"id@version"` 且目标版本必须存在；重复同一事件返回 200 `unchanged: true`，首次或新增返回 201。
 
 ### 运营统计（只读）
 
@@ -63,10 +76,12 @@ Store 抛出的错误由路由层统一透传：`error` 为小写错误码，`me
 
 - 顶部 **运营摘要**（`AbilityOpsSummary.tsx`）：调用 `getVersionedAbilityStats()` 展示 abilities / versions / mounts / executions 精简指标与按 harness 的执行分布；统计不可用时降级为提示文案，不阻塞注册表。
 - 注册表列表/展开：版本、契约、技能/MCP/权限、谱系。
+- 版本行显示 `lifecycle` 徽标（deprecated/archived/retired）与替代版本 `replacedBy`；当前查看版本在详情头部显示生命周期状态。
 - 展开后新增：
   - 通道指针与**通道变更记录**（最近 10 条，含操作者与原因）。
   - **已挂载消费方**（agentId、resident/spawn、锁定版本、digest、最近刷新时间）。
-  - 对具备 creators/platform/admin 组的已登录用户显示 **稳定版通道** 切换控件：选择非 prerelease 版本、填写可选原因并移动 `stable`，随后刷新列表与变更记录。
+  - 对具备 creators/platform/admin 组的已登录用户显示 **稳定版通道** 切换控件：仅可选择 active 的非 prerelease 版本、填写可选原因并移动 `stable`，随后刷新列表与变更记录。
+  - 对可管理用户显示 **版本生命周期** 控件：选择 `deprecated` / `archived` / `retired`、可选替代版本 `replacedBy` 与原因，调用 `POST /api/abilities/:id/versions/:version/lifecycle` 并刷新详情、谱系与注册表。
 
 ## 4. ACP chat 模型凭证链路
 
@@ -80,15 +95,14 @@ Store 抛出的错误由路由层统一透传：`error` 为小写错误码，`me
 ## 5. 测试
 
 ```bash
-node --test packages/facet-kernel/src/ability.test.js
-node --test lib/ability-store.test.js
-node --test facet/ability-routes.test.mjs
+node --test packages/facet-kernel/src/ability.test.js lib/ability-store.test.js facet/ability-routes.test.mjs
 node --test web/src/lib/abilities-client.test.mjs
 node --test facet/acp-credential-provider.test.mjs
 node --test facet/acp-chat.test.mjs
 node --test scripts/test-ability-domain-import.mjs
 node scripts/rbac-host-wire-gen.mjs --check
-openspec validate ability-observability-and-compat --strict
+npm run check:locales
+openspec validate ability-lifecycle-gates --strict
 ```
 
 ## 6. 领域 ability 导入（ability-domain-import）

@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：483 条写 + 516 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：484 条写 + 517 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -57,6 +57,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/{id}/versions/{version}"
+    },
+    {
+      "name": "abilities-id-versions-version-li-65c828",
+      "title": "GET /api/abilities/{id}/versions/{version}/lifecycle",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}/versions/{version}/lifecycle"
+    },
+    {
+      "name": "abilities-id-versions-version-li-668a82",
+      "title": "POST /api/abilities/{id}/versions/{version}/lifecycle",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/{id}/versions/{version}/lifecycle"
     },
     {
       "name": "abilities-channels-events",
@@ -7025,6 +7039,7 @@
         "abilities-get",
         "abilities-id",
         "abilities-id-versions-version",
+        "abilities-id-versions-version-li-65c828",
         "abilities-channels-events",
         "abilities-executions",
         "abilities-executions-id",
@@ -7549,6 +7564,8 @@
         "abilities-id",
         "abilities-id-channels-channel",
         "abilities-id-versions-version",
+        "abilities-id-versions-version-li-65c828",
+        "abilities-id-versions-version-li-668a82",
         "abilities-channels-events",
         "abilities-executions",
         "abilities-executions-id",
