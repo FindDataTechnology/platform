@@ -1,0 +1,116 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在当前 main（5c215bb79e）重新补齐 us-ec-sku-lookup-by-id 故事场景证据与可复跑判据：新增 change ecommerce-sku-lookup-by-id（proposal / acceptance / delta spec / tasks），在 scripts/test-ecommerce-stories.mjs 注册 acc-ec-6 / acc-ec-7 两条真跑兄弟仓 fd-erp-vertical-api 单品读面 pytest 用例的判据，并在 product-blueprints/ecommerce.yaml 完成 links.changes 双侧登记与 history v12（故事 status 保持 draft）；两条场景判据均真跑通过，openspec strict、蓝图 strict、声明校验与 git diff --check 全部通过。",
+    "changes": [
+      {
+        "area": "openspec/changes/ecommerce-sku-lookup-by-id/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.yaml、tasks.md、specs/ecommerce-sku-lookup-by-id/spec.md）",
+        "description": "新增载体 change「ecommerce-sku-lookup-by-id」：proposal 说明故事要求与实现归属（店面本体在兄弟仓 fd-erp-vertical-api 的 storefront.py，本仓只登记领域与入口，不重复实现），acceptance.yaml 将 acc-ec-6 / acc-ec-7 两条场景以 command-succeeds 绑定到 `node scripts/test-ecommerce-stories.mjs --story us-ec-sku-lookup-by-id --scenario acc-ec-6/acc-ec-7`；delta spec 写明单品读面按目录 SKU 号（productId）返回名称/价格/库存且与列表同源同值、不存在/不可售 SKU 回 HTTP 404 NOT_FOUND（非 200 空对象、无 data、不伪造商品）两条 Requirement 与场景，并含实质 Purpose 段。"
+      },
+      {
+        "area": "scripts/test-ecommerce-stories.mjs",
+        "description": "在 ERP_API_TEST_NAMES 增加 acc-ec-6 → test_sku_lookup_by_id_matches_catalog、acc-ec-7 → test_sku_lookup_missing_returns_not_found 的映射，并在 CHECKS 新增 us-ec-sku-lookup-by-id.acc-ec-6 / acc-ec-7 两条判据：复用既有 runStorefrontScenario 真跑兄弟仓 fd-erp-vertical-api 的 tests/test_storefront_public.py 对应 pytest 用例（定位兄弟仓 + 仓内 .venv Python，缺兄弟仓或依赖时具名报红，不放绿）。"
+      },
+      {
+        "area": "product-blueprints/ecommerce.yaml",
+        "description": "仅在 us-ec-sku-lookup-by-id 故事上登记 links.changes: [ecommerce-sku-lookup-by-id] 并追加 history v12（version 11→12，updated 2026-12-29），记录单品读面实现证据与两条真跑 pytest 判据；故事正文与 status=draft 未改，不改历史条目。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-011-change-summary/instance.json",
+        "description": "补全本工作包必选 change-summary 对象实例的 blocks（summary / changes / verification / risks / followUps）、refs 与 changelog，并把 status 从 draft 置为 review，供运行时文档门禁校验。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-sku-lookup-by-id --scenario acc-ec-6",
+        "result": "`pass us-ec-sku-lookup-by-id.acc-ec-6: 真跑 fd-erp-vertical-api test_sku_lookup_by_id_matches_catalog → 1 passed`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-sku-lookup-by-id --scenario acc-ec-7",
+        "result": "`pass us-ec-sku-lookup-by-id.acc-ec-7: 真跑 fd-erp-vertical-api test_sku_lookup_missing_returns_not_found → 1 passed`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-sku-lookup-by-id",
+        "result": "`ecommerce-sku-lookup-by-id: 2 scenario declaration(s) valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ecommerce-sku-lookup-by-id --strict",
+        "result": "`Change 'ecommerce-sku-lookup-by-id' is valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "`product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 12` + `✔ strict 通过`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "两条场景判据真跑本机兄弟仓 ~/finddata/fd-erp-vertical-api 的 pytest 用例（依赖其 .venv/fastapi/pytest）；兄弟仓或依赖缺失的环境（如无兄弟仓的 CI/发布快照）探针会具名报红，不代表本仓变更问题。兄弟仓中的单品读面实现与两条 pytest 用例属于共享检出（本机未提交状态），本包未修改兄弟仓文件。",
+      "当前工作树未安装 node_modules（.gitignore 忽略）；check-story-acceptance-decl / check-product-blueprint / 对象文档校验借助临时软链主仓 node_modules 运行，运行后已移除软链。",
+      "蓝图 version 已升至 12；同批并行 ecommerce 工作包若也改 product-blueprints/ecommerce.yaml，集成时可能产生文本冲突，需按当前 main 最新版本合并编号与 history。",
+      "故事 us-ec-sku-lookup-by-id 保持 status=draft；按约束不手改 verified，由 Tide gate/verdict 按证据结算。"
+    ],
+    "followUps": [
+      "后续由 Tide 集成器串行集成本包并完成 change 收尾（补 openspec/specs/ecommerce-sku-lookup-by-id/spec.md 主规格并归档到 openspec/changes/archive/）。",
+      "兄弟仓 fd-erp-vertical-api 的单品读面改动与 pytest 用例需在其仓库按既有流程提交，保证跨机/CI 可复现。",
+      "故事 us-ec-sku-lookup-by-id 待 gate/verdict 结算 verified。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ecommerce-sku-lookup-by-id/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/ecommerce-sku-lookup-by-id/acceptance.yaml"
+    },
+    {
+      "id": "change-delta-spec",
+      "path": "../../../../../openspec/changes/ecommerce-sku-lookup-by-id/specs/ecommerce-sku-lookup-by-id/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/ecommerce-sku-lookup-by-id/tasks.yaml"
+    },
+    {
+      "id": "story-probes",
+      "path": "../../../../../scripts/test-ecommerce-stories.mjs"
+    },
+    {
+      "id": "ecommerce-blueprint",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 在当前 main 重新补齐 us-ec-sku-lookup-by-id 场景证据与判据：新增 change ecommerce-sku-lookup-by-id（acceptance 2 场景 + delta spec），scripts/test-ecommerce-stories.mjs 注册 acc-ec-6 / acc-ec-7 真跑 pytest 判据，蓝图登记 links.changes 与 history v12；两条场景判据、openspec strict、蓝图 strict、声明校验与 git diff --check 均通过"
+    }
+  ]
+}
