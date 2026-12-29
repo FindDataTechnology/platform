@@ -315,7 +315,7 @@ function buildSolution(d) {
     counts: {
       abilities: abilityDetails.length,
       capabilities: capabilityDetails.length,
-      packs: new Set([...packNames, ...packs]).size,
+      packs: packNames.length,
       evidence: evidence.length,
       repos: repos.length,
     },

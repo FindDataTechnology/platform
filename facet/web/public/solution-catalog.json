@@ -551,7 +551,7 @@
       "counts": {
         "abilities": 8,
         "capabilities": 1,
-        "packs": 4,
+        "packs": 2,
         "evidence": 5,
         "repos": 4
       },
@@ -2200,7 +2200,7 @@
       "counts": {
         "abilities": 13,
         "capabilities": 1,
-        "packs": 8,
+        "packs": 4,
         "evidence": 5,
         "repos": 4
       },
@@ -2574,7 +2574,7 @@
       "counts": {
         "abilities": 3,
         "capabilities": 1,
-        "packs": 2,
+        "packs": 1,
         "evidence": 5,
         "repos": 3
       },
@@ -2913,7 +2913,7 @@
       "counts": {
         "abilities": 2,
         "capabilities": 1,
-        "packs": 4,
+        "packs": 2,
         "evidence": 5,
         "repos": 4
       },
@@ -3572,7 +3572,7 @@
       "counts": {
         "abilities": 3,
         "capabilities": 1,
-        "packs": 2,
+        "packs": 1,
         "evidence": 5,
         "repos": 2
       },
@@ -4428,7 +4428,7 @@
       "counts": {
         "abilities": 3,
         "capabilities": 2,
-        "packs": 2,
+        "packs": 1,
         "evidence": 5,
         "repos": 2
       },
@@ -5226,7 +5226,7 @@
       "counts": {
         "abilities": 1,
         "capabilities": 1,
-        "packs": 4,
+        "packs": 2,
         "evidence": 5,
         "repos": 4
       },
