@@ -1,0 +1,150 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-027-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全故事 us-bench-obs-unified-fact-snapshot 的缺口收口：故事证据载体 change bench-observation-fact-snapshot-evidence 已归档且两条验收场景在当前基线实跑通过（读面 1607/1607 可追溯、重算 revision 旧版仍可查、facts 无重复；no_denominator 全 value=null 且具名 gap code 齐全）；残余缺口来自跨仓 change add-bench-observation 在声明仓 zhiyantai-internal 只以带后缀 worktree 检出（zhiyantai-internal-obs-p0-wt / zhiyantai-internal-ability-obs-20261229）时，缺口扫描找不到稳定目录名而误报 orphan-link。本包最小修复 lib/goal-loop-scanner.js 的声明仓解析，支持在 repo 同级与 ~/finddata、~/code 下发现 <repoId>-* worktree 检出并按其 origin/main 核对，修复后 bench-observation 蓝图 storyGaps 由 4 降为 0（本故事不再列缺口），未改蓝图、归档或历史台账。",
+    "changes": [
+      {
+        "area": "lib/goal-loop-scanner.js",
+        "description": "resolveRepoDir 在显式 repoTargets 映射与稳定目录名（repo 同级 / ~/finddata / ~/code）之外，追加扫描同一批父目录中名为 `<repoId>-*` 的目录或符号链接（按名排序去重），沿用只读 git rev-parse origin/main + git ls-tree 读取其 openspec/changes；读不到时仍回落到首个稳定候选路径并如实报「读不到」。这使得 zhiyantai-internal 仅以带后缀 worktree 检出时，其 origin/main 上的活跃 change add-bench-observation 可被核对，不再把故事误判为 orphan-link。"
+      },
+      {
+        "area": "lib/goal-loop-scanner.test.mjs",
+        "description": "新增 2 条单测：分别在 repo 同级目录与 ~/finddata 下仅存在带后缀 worktree（如 partner-wt-20261229、partner-obs-p0-wt）且先遇到同前缀非 git 目录 partner-aaa-not-git 时，仍能解析声明仓并按 origin/main 正确区分已归档/活跃 change（不误报缺口、ghostrepo 仍报读不到）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-027-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps 与 refs，version 0.1.0→1.0.0、status draft→review，changelog 追加本次收口记录；保留 id、template、objectType、kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-1",
+        "result": "exit 0：pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-1: 读面 2026-11-29..2026-12-28 1607/1607 可追溯（revision>1=237）· facts=85347 重复组=0 唯一约束=在 · 重算追加 retention: 0815814f7e299b979ec3db33 tide.done_cards_aligned/2026-12-19 rev=[1..19] 57→25，旧 rev=1 仍可查",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-obs-stories.mjs --story us-bench-obs-unified-fact-snapshot --scenario acc-bench-obs-fact-2",
+        "result": "exit 0：pass us-bench-obs-unified-fact-snapshot.acc-bench-obs-fact-2: bench_obs 库 no_denominator=384 全 value=null（非 null=0）且缺码=0 · 读面 2026-11-29..2026-12-28 no_denominator=176 全 null + 具名 codes=[no_agent_token_samples,no_eligible_gate,no_handoff_samples,no_subagent_usage_events,zero_attributed_cards,zero_attributed_minutes,zero_claims,zero_done_cards,zero_gate_total,zero_harness_minutes,zero_sessions]",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/goal-loop-scanner.test.mjs",
+        "result": "exit 0：tests 6 / pass 6 / fail 0（含新增的带后缀 worktree 解析 2 条单测）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = await scanRepoGaps({ blueprint: \"bench-observation\", scanChanges: false, limit: 0 }); console.log(JSON.stringify(r.stats))'",
+        "result": "exit 0：{\"blueprintsScanned\":1,\"activeChangesScanned\":4,\"changeGaps\":0,\"storyGaps\":0,\"total\":0,\"skippedExisting\":0,\"returned\":0}（修复前 storyGaps=4，含 us-bench-obs-unified-fact-snapshot 的 orphan-link 缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "git -C /Users/chengsishi/finddata/zhiyantai-internal-obs-p0-wt ls-tree -r --name-only origin/main -- openspec/changes/add-bench-observation",
+        "result": "exit 0：origin/main（9ac6b1e3e1）含 add-bench-observation 的 .openspec.yaml / design.md / proposal.md / specs/bench-observation/spec.md / tasks.md（活跃 change），佐证缺口为扫描目录名误报",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/bench-obs-trace.test.mjs",
+        "result": "exit 0：tests 9 / pass 9 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-story-gap-scan.mjs",
+        "result": "exit 0：tests 30 / pass 30 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench-observation.yaml",
+        "result": "exit 0：OK — 5 story(ies), version 3 · ✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check lib/goal-loop-scanner.js lib/goal-loop-scanner.test.mjs",
+        "result": "exit 0：Checked 2 files, No fixes applied",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-1798513213040/pkt-027-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present（对象实例有效，doc-change-summary@1.0.0 · review），errors=[]，warnings=[]，checks=[no-placeholder-markers, refs-resolve]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "跨仓解析依赖本地存在 <repoId>-* 命名的 worktree 检出；在完全没有该检出或 origin/main ref 缺失的机器上仍会如实报「读不到」，缺口不会消失（不伪造可读）。",
+      "解析只读 origin/main 提交（git ls-tree），不受后缀 worktree 工作区脏改动影响；但本地 origin/main 引用若陈旧，跨仓 change 状态会滞后于远端真实值。",
+      "修复仅覆盖 goal-loop 缺口扫描；scripts/check-product-blueprint.mjs 的 resolveRepoPath 仍只认稳定目录名，全仓 changes --strict 中 add-bench-observation 的跨仓违反属基线既有，未在本包扩大改动面。",
+      "故事 status 保持 draft（未手改 verified），由 Tide gate/verdict 依据 bench-observation-fact-snapshot-evidence 的 acceptance 场景证据结算；验收探针读取的 bench_obs 是持续采集的活库，facts（83728→85347）与 no_denominator（377→384）为点时数字。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动，本包未触碰。"
+    ],
+    "followUps": [
+      "集成落地后在共享主树复跑 bench-observation 缺口扫描，确认不再重复生成 us-bench-obs-* 故事包。",
+      "若要让 scripts/check-product-blueprint.mjs changes --strict 的 add-bench-observation 跨仓 RELATION_CHANGE_UNKNOWN 也清零，可另立 change 将同样的后缀 worktree 发现同步到 resolveRepoPath。",
+      "故事 us-bench-obs-unified-fact-snapshot 的 verified 结算交给 Tide gate/verdict，本包不修改 product-blueprints/bench-observation.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "goal-loop-scanner",
+      "path": "../../../../../lib/goal-loop-scanner.js"
+    },
+    {
+      "id": "goal-loop-scanner-test",
+      "path": "../../../../../lib/goal-loop-scanner.test.mjs"
+    },
+    {
+      "id": "bench-observation-blueprint",
+      "path": "../../../../../product-blueprints/bench-observation.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-obs-stories.mjs"
+    },
+    {
+      "id": "snapshot-trace-lib",
+      "path": "../../../../../lib/bench-obs-snapshot-trace.js"
+    },
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-bench-observation-fact-snapshot-evidence/specs/bench-observation-fact-snapshot-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/bench-observation-fact-snapshot-evidence/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-027 收敛 us-bench-obs-unified-fact-snapshot 缺口：复核证据载体 bench-observation-fact-snapshot-evidence 已归档、两条场景探针实跑通过；修复 lib/goal-loop-scanner.js 声明仓解析以发现 <repoId>-* worktree 检出（补 2 条单测），bench-observation 蓝图 storyGaps 4→0；补全 change-summary blocks 并置 status=review"
+    }
+  ]
+}
