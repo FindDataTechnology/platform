@@ -1,5 +1,15 @@
 # ops-alert-reaches-human-evidence Specification
 
+## Purpose
+
+锁定 ops 蓝图 `us-alert-reaches-human`（任何告警最终能触达人）两条验收场景的证据口径：
+平台告警先落交流账本（`agent_messages`，form=alert，to=topic:ops.alerts）再 fanout 到
+inbox/email/webhook，交流中心 /comm 可读且不含 mattermost（A1）；内置通知通道只有
+websocket/sse/inbox/email/webhook 五个、mattermost 已退役（A2）。证据以
+`scripts/test-ops-stories.mjs` 的 A1/A2 场景探针（真跑 `lib/alert-reaches-human.test.mjs`
+与 `lib/native-delivery-retirement.test.js`）为准，并完成 `acceptance.yaml` 声明与蓝图
+`links.changes` 双侧登记。
+
 ## ADDED Requirements
 
 ### Requirement: 平台告警先落交流账本再 fanout，且 /comm 可读、通道不含 mattermost
