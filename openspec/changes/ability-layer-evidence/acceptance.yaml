@@ -1,0 +1,93 @@
+# ability-layer 已实现 7 条故事（15 条 Given/When/Then 场景）的证据声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑的 node --test 命令（临时 sqlite / 本地路由 harness），不写线上数据、不需要网络；
+# 线上可见面（facet.finddatatech.cloud 的 /api/abilities 与 #/abilities）另在 docs/ability-layer.md §6 留痕。
+# target 用单引号包裹：其中含 `: ` 与双引号（正则模式），裸标量会被 YAML 误解析。
+scenarios:
+  # us-ability-versioned-object
+  - story: us-ability-versioned-object
+    scenario: acc-ability-versioned-object-1
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "publish requires compatibility.breaking|cross-major publish gate" lib/ability-store.test.js facet/ability-routes.test.mjs'
+    expect: "pass"
+  - story: us-ability-versioned-object
+    scenario: acc-ability-versioned-object-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability.test.js'
+    expect: "pass"
+
+  # us-ability-registry-api
+  - story: us-ability-registry-api
+    scenario: acc-ability-registry-api-1
+    kind: command-succeeds
+    target: 'node --test facet/ability-routes.test.mjs'
+    expect: "pass"
+  - story: us-ability-registry-api
+    scenario: acc-ability-registry-api-2
+    kind: command-succeeds
+    target: 'node --test facet/cli/ability-commands.test.mjs web/src/lib/abilities-client.test.mjs'
+    expect: "pass"
+
+  # us-ability-rbac-operator
+  - story: us-ability-rbac-operator
+    scenario: acc-ability-rbac-operator-1
+    kind: command-succeeds
+    target: 'node --test test/ability-v2-rbac.test.mjs'
+    expect: "pass"
+  - story: us-ability-rbac-operator
+    scenario: acc-ability-rbac-operator-2
+    kind: command-succeeds
+    target: 'node --test test/ability-mount-patrol.test.mjs'
+    expect: "pass"
+
+  # us-ability-upgrade-safety
+  - story: us-ability-upgrade-safety
+    scenario: acc-ability-upgrade-safety-1
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "v3 store: getAbilityDiff" lib/ability-store.test.js'
+    expect: "pass"
+  - story: us-ability-upgrade-safety
+    scenario: acc-ability-upgrade-safety-2
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "v3 store: previewChannelMove" lib/ability-store.test.js'
+    expect: "pass"
+
+  # us-ability-runtime-health
+  - story: us-ability-runtime-health
+    scenario: acc-ability-runtime-health-1
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "v4 store: getAbilityHealth" lib/ability-store.test.js'
+    expect: "pass"
+  - story: us-ability-runtime-health
+    scenario: acc-ability-runtime-health-2
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "v5 store" lib/ability-store.test.js'
+    expect: "pass"
+
+  # us-ability-channel-governance
+  - story: us-ability-channel-governance
+    scenario: acc-ability-channel-governance-1
+    kind: command-succeeds
+    target: 'node --test scripts/test-ability-channel-guard.mjs'
+    expect: "pass"
+  - story: us-ability-channel-governance
+    scenario: acc-ability-channel-governance-2
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "v6 store|v7 store|v8 store" lib/ability-store.test.js'
+    expect: "pass"
+  - story: us-ability-channel-governance
+    scenario: acc-ability-channel-governance-3
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "v6/v7/v8 routes" facet/ability-routes.test.mjs'
+    expect: "pass"
+
+  # us-ability-domain-import
+  - story: us-ability-domain-import
+    scenario: acc-ability-domain-import-1
+    kind: command-succeeds
+    target: 'node --test scripts/test-ability-domain-import.mjs'
+    expect: "pass"
+  - story: us-ability-domain-import
+    scenario: acc-ability-domain-import-2
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "mergePackAbilityRefs|write-pack-refs dry-run" scripts/test-ability-domain-import.mjs'
+    expect: "pass"

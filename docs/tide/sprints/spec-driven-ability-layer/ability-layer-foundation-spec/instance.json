@@ -1,0 +1,197 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "ability-layer-foundation-spec",
+  "title": "ability-layer 基线规格",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "spec-driven-spec",
+  "template": {
+    "id": "doc-spec-driven-spec",
+    "version": "1.0.0",
+    "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+  },
+  "blocks": {
+    "summary": "ability-layer 基线规格：定义版本化 ability 对象（ability/1）从发布不可变、绑定解析内核、注册表与运营面、升级安全、运行健康、通道治理（晋级门禁/回滚/灰度/outcome）到领域能力确定性导入与多领域推广的长期契约、边界与验证方式。",
+    "goals": [
+      "能力是独立于智能体运行时的版本化对象：发布即不可变，同一版本相同内容幂等、不同内容被拒，跨 major 必须声明 compatibility.breaking。",
+      "绑定与解析解耦：会话/spawn 只声明 ability 引用，纯解析内核按 range/通配通道/生命周期门禁/灰度 cohort 产出不可变挂载快照，历史快照可追溯到明确版本与 digest。",
+      "单一注册表真相：store、HTTP API、CLI、#/abilities 可见面读同一份可审计事实；写路径统一 RBAC 裁决（无身份 401、deny 优先、未知 action fail-closed、策略不缓存）。",
+      "升级可控可观测：版本 diff 与通道路移动影响预览只读；按版本聚合健康报告与契约事件归因；晋级门禁三态 fail-closed、高风险需显式确认、回滚防振荡、灰度分流确定、outcome 按版本聚合。",
+      "领域能力可确定性导入上线：domains.json + skills 目录生成 ability/1 manifest（缺技能 blocked 不占位），dry-run/apply 幂等并回写 pack abilityRefs；法律 serious-text 8 个 ability 已在线上可解析。",
+      "为长期并行迭代留契约：地基完成后多领域推广按领域/故事拆分，由多个绑定本蓝图的 Workstream 并行推进、共享 18 槽与门禁。"
+    ],
+    "nonGoals": [
+      "不新建第二套注册中心或鉴权内核：复用 FACET 既有 store/HTTP/RBAC/端口；不改写 ACP/ACL 协议本身。",
+      "不把 ability 与具体 harness 或单一智能体绑定；不强制常驻会话与 spawn 一一绑定 ability。",
+      "不修改已发布版本内容（必须发新版本 + 新 digest），不删除历史版本记录与审计事件。",
+      "不自动修复缺技能的领域声明：缺技能如实 blocked 并列出 missingSkills，不生成占位 skill。",
+      "不做模型训练/评估闭环（属 ability-training.yaml）与 ADM 选项打分模型（属 ability-decision-model.yaml），也不改写法律领域交付形态（law-workbench.yaml）。",
+      "不把蓝图故事手改为 verified；自动化验收不依赖线上 token/集群（线上可见面证据在 docs/ability-layer.md §6 留痕）。"
+    ],
+    "requirements": [
+      {
+        "id": "REQ-OBJECT-01",
+        "statement": "ability 发布版本 MUST 不可变且可确定性寻址：ability/1 含 id/version/digest/contract/skills/mcpServers/permissions 等；相同内容同版本幂等、不同内容同版本被拒绝，跨 major 必须显式声明 compatibility.breaking；manifest 结构校验失败必须拒绝并给出明细。",
+        "acceptance": [
+          "相同 manifest 再次发布不产生新版本；同版本不同内容返回 ability_version_immutable（HTTP 409）。",
+          "跨 major 未声明 compatibility.breaking 时发布被拒绝并返回 breaking 声明错误；声明后成功。",
+          "validateAbilityManifest 拒绝非法 id/version、空 ability 与畸形 compatibility 声明。"
+        ]
+      },
+      {
+        "id": "REQ-RESOLVE-02",
+        "statement": "绑定解析 SHALL 由纯函数内核完成：按 semver range 与通配 channel 引用解析到不可变挂载快照（逐 ability 的 id/version/digest 与整体 digest）；生命周期门禁 MUST 阻止非 active 版本被新解析选中但保留已挂载 deprecated 版本；百分比 rollout MUST 只作用于通配绑定且结果确定（FNV-1a 取模 100）。",
+        "acceptance": [
+          "resolveAbilityBindings 对精确 range 固定版本、对通配通道跟随通道指针，并产出确定性快照。",
+          "lifecycleById 中非 active 版本不被新解析选中并被生命周期门禁拦截；已挂载 deprecated 版本仍可保留。",
+          "相同 cohortKey 的 rollout bucket 计算确定，且只影响通配绑定；缺失 ability 返回明确 missing。"
+        ]
+      },
+      {
+        "id": "REQ-REGISTRY-03",
+        "statement": "注册表 store、HTTP API（/api/abilities 及子路由）、`facet ability` CLI 与 web/src/lib/abilities-client MUST 消费同一契约：读路由公开、写路由需 creators/platform 权限，错误码与返回体一致；v3 diff/impact、v4 health、v6/v7/v8 晋级/回滚/灰度/outcome 路由行为与 store 对齐。",
+        "acceptance": [
+          "facet/ability-routes.test.mjs 全部通过：只读/写权限、detail/version/resolve/refresh/packId、谱系与 spawn 执行、通道审计、mounts 分页/过期/批量刷新、stats、生命周期校验、diff/impact、health、v6/v7/v8 路由。",
+          "facet/cli/ability-commands.test.mjs 与 web/src/lib/abilities-client.test.mjs 全部通过：CLI 子命令与客户端调用/错误映射一致。"
+        ]
+      },
+      {
+        "id": "REQ-RBAC-04",
+        "statement": "ability 写路径 SHALL 统一走 lib/rbac-decision.js 纯函数裁决点：无身份 401（RBAC_IDENTITY_REQUIRED）、deny 优先、未知 action fail-closed、策略不缓存以支持撤销即时生效；挂载漂移巡检 MUST 只读识别落后挂载，批量刷新 dry-run 不改指针、真实刷新写审计。",
+        "acceptance": [
+          "test/ability-v2-rbac.test.mjs 通过：无身份 401、越权拒绝、授权组通过、撤销后即时拒绝。",
+          "test/ability-mount-patrol.test.mjs 通过：落后挂载被只读识别，dry-run 不修改挂载，真实刷新记录审计事件。"
+        ]
+      },
+      {
+        "id": "REQ-UPGRADE-05",
+        "statement": "任意两个不可变版本之间 SHALL 有确定性 diff（ability-diff/1：bump、breaking、contract/skills/mcpServers/permissions/metadata 变化与 warnings）；移动通道路前 SHALL 有只读影响预览（ability-channel-impact/1：受影响/未变化/被阻断挂载分类）。两者 MUST NOT 修改任何数据或移动指针。",
+        "acceptance": [
+          "getAbilityDiff 返回确定性 diff，缺失版本明确报错。",
+          "previewChannelMove 只读、分类 affected/unchanged/blocked，不移动通道指针。"
+        ]
+      },
+      {
+        "id": "REQ-HEALTH-06",
+        "statement": "运行健康 SHALL 由只读 getAbilityHealth 返回 ability-health/1（按版本汇总窗口内挂载、spawn 执行、契约通过与阻断，校验 windowDays）；契约事件 MUST 按 abilityEntries（id/version/digest）归因，旧 ability_contract_events 表 MUST 自动补齐列且历史行可读。",
+        "acceptance": [
+          "v4 store 测试：health 报告按版本聚合 mounts/executions/contract outcomes 并校验窗口参数。",
+          "v5 store 测试：契约事件带版本归因、可按版本过滤；旧表 init 后补齐 ability_entries 列且历史行仍可读。"
+        ]
+      },
+      {
+        "id": "REQ-CHANNEL-07",
+        "statement": "通道晋级 SHALL 由显式门禁裁决为 allow / confirmation_required / blocked（fail-closed：样本不足、阻断率或失败率超阈值即 blocked；高风险 contract_changed/skills_removed 必须显式确认才放行）；晋级与回滚 MUST 只移动通道指针不重发版本并追加审计，防振荡拒绝过密反复移动；stable 灰度 MUST 按确定性 cohort 分流且严格校验输入；spawn outcome MUST 按版本聚合并拒绝非法观测。",
+        "acceptance": [
+          "scripts/test-ability-channel-guard.mjs 通过：正常 allow、样本不足/退化 blocked、高风险 confirmation_required 且确认后才移动。",
+          "v6/v7/v8 store 测试通过：晋级/回滚/防振荡、灰度覆盖确定性、outcome 聚合与非法观测拒绝。",
+          "v6/v7/v8 routes 测试通过：鉴权、参数校验、错误码与 store 契约一致。"
+        ]
+      },
+      {
+        "id": "REQ-IMPORT-08",
+        "statement": "领域导入 SHALL 从 domains.json 与 skills 目录生成确定性 ability/1 manifest（技能齐全 ready、缺技能 blocked 并列缺失项）；默认 dry-run 不写 HTTP，apply MUST 只发布 ready 版本且重复执行幂等，失败路径非零退出并给清晰错误；--write-pack-refs MUST 合并保留已有 abilityRefs、只追加缺失 id 且不触碰 blocked。",
+        "acceptance": [
+          "scripts/test-ability-domain-import.mjs 全部通过：ready/blocked 切分、manifest 通过 validateAbilityManifest、报告确定性、apply 幂等且 blocked 从不发布、--base-url 拉取技能内容、失败路径非零退出。",
+          "mergePackAbilityRefs 与 --write-pack-refs dry-run/apply：保留已有 refs、幂等追加 ready refs、不触碰 blocked。",
+          "线上（docs/ability-layer.md §6 留痕）：deploy/facet facet-801814c，/api/abilities count=8，/api/abilities/resolve 8 个 stable 绑定 200 返回 8 条。"
+        ]
+      },
+      {
+        "id": "REQ-ROLLOUT-09",
+        "statement": "多领域推广（规划中，尚未实现）：其余领域的 ability 导入 SHALL 按领域补齐缺失技能后逐个上线（目标 blocked=0、ready manifest 可幂等发布并线上 resolve）；每个领域 SHOULD 绑定独立 Workstream 并行推进、共享 18 槽，不因单领域阻塞影响其他领域。本规格基线阶段不把该能力标为已实现或 verified。",
+        "acceptance": [
+          "每个上线领域的导入报告 blocked=0 且线上 /api/abilities/resolve 可按 stable 解析到预期版本。",
+          "多个绑定同一蓝图的 Workstream 并行推进时，单领域失败/阻塞不阻断其他领域的 tick 与交付。"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "ability/1 对象与内核：packages/facet-kernel/src/ability.js、lib/ability-store.js",
+        "contract": "ability/1 manifest{id,version,contract,skills[],mcpServers[],permissions,...}；validateAbilityManifest、resolveAbilityBindings（range/通道/生命周期/rollout bucket/快照 digest）、diffAbilityManifests；store 负责不可变发布、通道指针、mounts、relations、spawn executions、契约事件、rollout 与 outcome。"
+      },
+      {
+        "name": "HTTP 注册表 API：/api/abilities/*（facet/ability-routes.js）",
+        "contract": "读接口公开（list/detail/version/resolve/mounts/diff/impact/health/stats），写接口需 creators/platform 身份并走 lib/rbac-decision.js；publish/resolve/mounts refresh/relations/executions/channels/rollouts/outcomes；无身份 401 RBAC_IDENTITY_REQUIRED；同版本不同内容 409 ability_version_immutable。"
+      },
+      {
+        "name": "CLI 与客户端：facet/cli/facet.js ability <cmd>、web/src/lib/abilities-client.js、#/abilities 页面",
+        "contract": "CLI 子命令与客户端覆盖 publish/list/detail/resolve/mounts/relations/executions/diff/health/channel/rollout/outcome；#/abilities 卡片展示版本/契约/skills/MCP/谱系，写操作仅 canManage（creators/platform/admin）可见。"
+      },
+      {
+        "name": "通道路晋级门禁：scripts/ability-channel-guard.mjs",
+        "contract": "读取窗口内契约样本与 spawn outcome 样本，输出 allow / confirmation_required / blocked（fail-closed）与具名理由；高风险 contract_changed/skills_removed 需显式确认；晋级/回滚只移动通道指针并追加审计，防振荡拒绝过密移动；stable 灰度按 FNV-1a cohort 分流。"
+      },
+      {
+        "name": "领域导入：scripts/ability-domain-import.mjs",
+        "contract": "输入 --domains/--catalog/--skills-dir（可重复）/--base-url；输出报告与 ready manifest；默认 dry-run 不写 HTTP，--apply 幂等发布 ready 版本；--write-pack-refs（+--apply）合并回写 pack abilityRefs；缺技能 blocked 并列出缺失项，不生成占位 skill。"
+      },
+      {
+        "name": "挂载巡检与观测：scripts/ability-mount-patrol.mjs、ability_contract_events、ability_spawn_executions outcome",
+        "contract": "挂载巡检只读识别落后 stable 的挂载，批量刷新 dry-run/apply 行为分离并写审计；契约事件按 abilityEntries 版本归因；spawn outcome 按版本聚合成功率/失败率供健康报告与晋级门禁读取。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml",
+        "expected": "退出 0，输出 ability-layer 蓝图 OK（8 条故事，version 1）。"
+      },
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/spec-driven-ability-layer/ability-layer-foundation-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } })))\"",
+        "expected": "输出 ok=true，模板 pin、blocks schema、占位符与 refs 校验全部通过。"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ability-layer-evidence",
+        "expected": "输出 ability-layer-evidence: 15 scenario declaration(s) valid，退出 0。"
+      },
+      {
+        "command": "openspec validate ability-layer-evidence --strict",
+        "expected": "输出 Change 'ability-layer-evidence' is valid，退出 0。"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ability-layer-evidence && node --test packages/facet-kernel/src/ability.test.js facet/ability-routes.test.mjs lib/ability-store.test.js",
+        "expected": "声明有效；内核 14 pass、路由 11 pass、store 全量 pass（含 v3 diff/impact、v4 health、v5 契约归因、v6 门禁/回滚、v7 rollout、v8 outcome）。"
+      },
+      {
+        "command": "node facet/cli/facet.js mode explain spec-driven --strict --repo .",
+        "expected": "输出 ok=true，readiness.ok=true，documents 包含 doc-spec-driven-spec 与 doc-change-summary。"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --json",
+        "expected": "ability-layer 报告 errors=0 warnings=0；ability-layer-evidence 无 RELATION_ONE_SIDED / STORY_DECLARATION_MISSING；全仓 exit 1 仅剩其他在途 change 既有错误。"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-layer.yaml",
+      "note": "ability-layer 产品蓝图（v1，8 条故事）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-layer/README.md",
+      "note": "spec-driven 基线使用说明与持续迭代流程"
+    },
+    {
+      "path": "../../../../../modes/spec-driven/mode.json",
+      "note": "spec-driven 模式阶段与文档契约（doc-spec-driven-spec + doc-change-summary）"
+    },
+    {
+      "path": "../../../../../openspec/changes/ability-layer-evidence/acceptance.yaml",
+      "note": "7 条已实现故事的 15 条场景证据声明"
+    },
+    {
+      "path": "../../../../../openspec/specs/ability-layer-baseline-docs/spec.md",
+      "note": "归档后合入的基线文档规格"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-spec-driven-spec@1.0.0 初始化 ability-layer 基线规格，写入目标/非目标、9 条 REQ、接口契约与验证方式"
+    }
+  ]
+}

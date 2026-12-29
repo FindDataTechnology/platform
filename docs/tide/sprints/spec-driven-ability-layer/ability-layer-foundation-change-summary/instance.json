@@ -1,0 +1,144 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "ability-layer-foundation-change-summary",
+  "title": "ability-layer 基线文档变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 ability-layer 产品蓝图 v1 与 spec-driven 基线文档落地：登记 8 条 draft 故事（7 条已实现由 ability-layer-evidence 的 15 条场景证据声明承接，1 条多领域推广为规划项）与 9 条 REQ 契约；规格与变更摘要对象通过模板机检；基线文档 change 已归档并合入 openspec/specs；不改运行时、不伪造 verified。",
+    "changes": [
+      {
+        "area": "product-blueprints/ability-layer.yaml",
+        "description": "新增版本化 ability 层产品蓝图 v1：O1–O7 结果、4 个角色（能力作者/平台运营者/智能体运行者/领域方案负责人）、out_of_scope 边界、uses.domains=[facet]，以及 8 条带 Given/When/Then 的 draft 故事（versioned-object/registry-api/rbac-operator/upgrade-safety/runtime-health/channel-governance/domain-import 已实现 + multi-domain-rollout 规划）；与 ability-training.yaml、ability-decision-model.yaml、law-workbench.yaml 的边界显式区分。"
+      },
+      {
+        "area": "docs/tide/sprints/spec-driven-ability-layer/ability-layer-foundation-spec/instance.json",
+        "description": "按 doc-spec-driven-spec@1.0.0 新增 spec-driven 规格对象：目标/非目标、REQ-OBJECT-01…REQ-ROLLOUT-09 共 9 条可验证需求、接口契约（内核与 store、HTTP API、CLI/客户端/#/abilities、晋级门禁脚本、领域导入器、挂载巡检与观测）与验证命令。"
+      },
+      {
+        "area": "docs/tide/sprints/spec-driven-ability-layer/ability-layer-foundation-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 新增本次基线文档交付的变更摘要对象，记录改动清单、真实机检回执、风险与后续迭代事项。"
+      },
+      {
+        "area": "docs/tide/sprints/spec-driven-ability-layer/README.md",
+        "description": "新增基线文档使用说明：选择 spec-driven 作为地基模式的理由、地基完成后由多 Workstream 并行的口径、基线文件位置、specify→design→implement→verify→land 持续迭代流程、Workstream 创建（create 后立即 pause / 验收后 resume / 按领域并行）命令、边界提醒。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-ability-layer-baseline-docs/ 与 openspec/specs/ability-layer-baseline-docs/spec.md",
+        "description": "新增并归档纯文档 change（story: none + 豁免理由、schema: spec-driven），含 proposal.md、4 条 ADDED requirements 的规格增量与 tasks.md；归档时合入 openspec/specs/ability-layer-baseline-docs/spec.md（+4 added）。只登记蓝图与基线文档要求，不改代码/部署/既有蓝图。"
+      },
+      {
+        "area": "openspec/changes/ability-layer-evidence/",
+        "description": "新增活跃证据 change：proposal.md（lane: fix + 7 条 stories + ## Stories）、acceptance.yaml（15 条 command-succeeds，覆盖蓝图 7 条已实现故事全部 Given/When/Then 场景）、specs/ability-layer-evidence/spec.md（8 条 ADDED requirements）与 tasks.md；蓝图对应 7 条故事 links.changes 指向本 change，status 保持 draft。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-layer.yaml",
+        "result": "product-blueprints/ability-layer.yaml: OK — 8 story(ies), version 1；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument(worktree, doc: doc-spec-driven-spec@1.0.0, path: docs/tide/sprints/spec-driven-ability-layer/ability-layer-foundation-spec)",
+        "result": "status=present，detail=对象实例有效（doc-spec-driven-spec@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-layer-baseline-docs --strict",
+        "result": "Change 'ability-layer-baseline-docs' is valid，exit 0（归档前校验）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ability-layer-baseline-docs --yes",
+        "result": "Task status: ✓ Complete；Applying changes to openspec/specs/ability-layer-baseline-docs/spec.md：+4 added；archived as 2026-12-29-ability-layer-baseline-docs，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ability-layer-evidence",
+        "result": "ability-layer-evidence: 15 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-layer-evidence --strict",
+        "result": "Change 'ability-layer-evidence' is valid，exit 0（修正 acc-ability-rbac-operator 需求缺 SHALL/MUST 的 warning 后）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --json",
+        "result": "ability-layer 报告：8 stories、errors=0、warnings=0；errors mentioning ability-layer-*：0；全仓 errors=11 均为其他在途 change 既有错误（与本基线无关）",
+        "status": "passed"
+      },
+      {
+        "command": "15 条 acceptance.yaml target 命令逐条实测（见 openspec/changes/ability-layer-evidence/proposal.md 判据口径）",
+        "result": "15/15 exit 0：内核 14 pass、路由 11 pass、CLI+客户端 19 pass、RBAC 3 pass、巡检 2 pass、diff 1 pass、impact 1 pass、health 1 pass、v5 契约归因 2 pass、门禁脚本 2 pass、v6–v8 store 3 pass、v6–v8 路由 1 pass、导入 8 pass、pack refs 2 pass、breaking 门禁 2 pass",
+        "status": "passed"
+      },
+      {
+        "command": "node facet/cli/facet.js mode explain spec-driven --strict --repo .",
+        "result": "ok=true，readiness.ok=true，11 项 checks 通过，documents=[spec(doc-spec-driven-spec@1.0.0), change-summary(doc-change-summary@1.0.0)]，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument(worktree, doc: doc-change-summary@1.0.0, path: docs/tide/sprints/spec-driven-ability-layer/ability-layer-foundation-change-summary)",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "7 条已实现故事保持 status: draft；verified 只能由 Tide gate/verdict 依据 ability-layer-evidence 的场景证据判定，本基线不手改。",
+      "自动化证据命令均为仓内 node --test（临时 sqlite / 本地路由 harness），不执行线上集群验收；线上可见面证据（deploy/facet facet-801814c、/api/abilities count=8、legal-research@1.2.0 stable 1.1.0→1.2.0、resolve 8 条 200、写接口无身份 401）记录在 docs/ability-layer.md §6。",
+      "acceptance.yaml 中多条 target 依赖 --test-name-pattern 匹配测试标题（如 \"v3 store: getAbilityDiff\"、\"v6/v7/v8 routes\"）；后续重命名/重构测试文件或标题时须同步更新 target，否则证据会假阴或空跑（已确认每条当前均 ≥1 pass）。",
+      "us-ability-multi-domain-rollout 为规划故事，当前未实现、无 links、未补证据；其他领域上线前必须先按 domains.json dry-run 补齐缺失技能。",
+      "本目录 sprint/packet 标识 spec-driven-ability-layer / ability-layer-foundation-* 是稳定基线文档路径，不是一次真实 Tide 运行产生的 packet；后续 Workstream 运行应生成自己的 packet 文档并复用本规格为基线。",
+      "全仓 changes gate 仍有其他在途 change 的 11 条既有 errors 与大量既有 warnings，与本基线无关；不得据此把全仓 exit 1 解读为本次改动失败。"
+    ],
+    "followUps": [
+      "创建绑定蓝图的 spec-driven Workstream：node facet/cli/facet.js workstream create --id ability-layer --mode spec-driven --repo . --blueprint ability-layer --name \"ability-layer 地基\"，随后立刻 pause（create 无 --paused）冻结到本基线验收，再 resume 或新建按领域的并行 Workstream（--domain <domain>，共享 18 槽）。",
+      "由 Tide gate/verdict 运行 ability-layer-evidence 的 15 条场景证据，把 7 条 draft 故事推进到 verified；之后把每次实现 change 的 spec/change-summary 对象按 packet 规范落盘并双侧登记。",
+      "启动 us-ability-multi-domain-rollout：选择一个目标领域 → dry-run 列出 missingSkills → 补齐技能（不生成占位）→ apply 幂等发布 → 线上 /api/abilities 与 /api/abilities/resolve 验收；为每个领域建独立 Workstream 并行推进。",
+      "把线上可见面验收固化为可复跑脚本（或 tide 探针），让线上实证不只在 docs 留痕；同时把 --test-name-pattern 依赖的测试标题纳入重构检查。",
+      "补齐长尾运维：文档/索引登记 ability-layer 蓝图（如 docs 蓝图目录/市场发现面），并在 release 说明里引用本蓝图 story 与能力域。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-layer.yaml",
+      "note": "产品蓝图 v1（8 条 draft 故事）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-layer/ability-layer-foundation-spec/instance.json",
+      "note": "spec-driven 规格对象（9 条 REQ）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-layer/README.md",
+      "note": "基线文档使用说明与持续迭代流程"
+    },
+    {
+      "path": "../../../../../modes/spec-driven/mode.json",
+      "note": "spec-driven 模式阶段与文档契约"
+    },
+    {
+      "path": "../../../../../openspec/specs/ability-layer-baseline-docs/spec.md",
+      "note": "归档后合入的基线文档规格"
+    },
+    {
+      "path": "../../../../../openspec/changes/ability-layer-evidence/acceptance.yaml",
+      "note": "7 条已实现故事的 15 条场景证据声明"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化 ability-layer 基线文档变更摘要，记录蓝图/规格/README/change 文档、场景证据 change 与验证回执"
+    }
+  ]
+}
