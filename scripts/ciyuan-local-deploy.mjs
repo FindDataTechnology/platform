@@ -83,7 +83,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     stateDir: env.CIYUAN_LOCAL_STATE_DIR || "",
     port: String(env.CIYUAN_LOCAL_PORT || DEFAULT_PORT),
     facetUrl: String(env.FACET_URL || (process.platform === "win32" ? "http://127.0.0.1:47600" : DEFAULT_FACET_URL)).replace(/\/+$/, ""),
-    sub2apiExe: env.CIYUAN_SUBD2API_EXE || "",
+    sub2apiExe: env["CIYUAN_SUBD2API_EXE"] || "",
     redisServer: env.CIYUAN_LOCAL_REDIS_SERVER || "",
     pgAdminUrl: env.CIYUAN_LOCAL_PG_ADMIN_URL || "",
     rootDir: "",
