@@ -1,5 +1,9 @@
 # sentiment-analysis-evidence Specification
 
+## Purpose
+
+sentiment-analysis 蓝图的 us-ss-gold-eval（金标评测与置信度校准：用金标集跑评测、按置信度分桶看命中率并跨评测运行对比模型/版本/样本量，高分桶表现变差时机器标出校准失效，当前 status: draft）在蓝图里没有 links.changes、没有承载它的 change 与 acceptance.yaml，实时缺口扫描持续把它列为 story gap（acceptance 2 条：acc-ss-eval-1、acc-ss-eval-2）。上一轮工作包（pkt-153）提交的探针与场景映射未真正落地 main，本包基于当前 main 重新完成，且不再沿用未落地旧改动。
+
 ## ADDED Requirements
 
 ### Requirement: 金标评测按置信度分桶给出命中率与准确率且校准失效显式标出
@@ -18,9 +22,9 @@ sentiment-analysis 蓝图的 `us-ss-gold-eval` SHALL 以真实 `compare_evaluati
 - **WHEN** 运行 `node scripts/test-sentiment-analysis-stories.mjs --story us-ss-gold-eval --scenario acc-ss-eval-2`
 - **THEN** 退出 0 并输出 `pass us-ss-gold-eval.acc-ss-eval-2`：直连 SQLite 核对 `eval_runs` 共 3 行且零样本行 `samples=0/hit_rate=null/calibration_ok=false`；`compare_evaluations([run1, run2, run3])` 按序返回 3 行：run1/run2 的 `prompt_version/model/set_version/samples/hit_rate/calibration_ok/concurrency/status=ok` 逐项一致；run3 零样本运行被列出而不隐藏（`prompt_version=v5`、`model=fake-model-c`、`set_version` 一致、`samples=0`、`hit_rate=null`、`calibration_ok=false`、`status=no_samples`、`note` 含「无有效样本」）；对比只读不触发模型调用
 
-### Requirement: 场景声明与蓝图双侧登记
+### Requirement: us-ss-gold-eval 场景声明与蓝图双侧登记
 `sentiment-analysis-gold-eval-evidence` SHALL 在 `acceptance.yaml` 声明 `us-ss-gold-eval` 的 2 条 dotted 场景，并在蓝图 `links.changes` 双侧登记，故事 `status` 保持 `draft`；`market-annotations.json` MUST 登记 `run_evaluation` / `compare_evaluations` 注解，`market-catalog.json` 的 `fd-sentiment` 描述 MUST 声明含置信度校准。
 
-#### Scenario: 声明与蓝图双侧登记
+#### Scenario: us-ss-gold-eval 声明与蓝图双侧登记
 - **WHEN** 运行 `node scripts/check-story-acceptance-decl.mjs sentiment-analysis-gold-eval-evidence`
 - **THEN** 退出 0，2 条 dotted 场景声明（`us-ss-gold-eval.acc-ss-eval-1`、`us-ss-gold-eval.acc-ss-eval-2`）valid；`product-blueprints/sentiment-analysis.yaml` 的 `us-ss-gold-eval` 的 `links.changes` 含 `sentiment-analysis-gold-eval-evidence`，且 `status` 仍为 draft
