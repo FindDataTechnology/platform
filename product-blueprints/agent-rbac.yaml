@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 62
+version: 63
 updated: 2026-12-29
 
 vision: >-
@@ -715,6 +715,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [yizuo-platform, facet]
+    links:
+      changes:
+        - agent-rbac-paper-trading-enforce-evidence
     acceptance:
       - id: A1
         given: 真实 fd-paper-trading（8144，SQLite alembic 迁移 + pilot JWT）与 rbac-proxy 3213
@@ -1118,3 +1121,6 @@ history:
   - version: 62
     date: 2026-12-29
     note: "补齐 us-rbac-shop-directory-enforce 故事证据载体（收口验收，sprint-1798501511565/pkt-016）：基线 0ae5acf512 已有独立仓库 fd-shop-directory enforce 实现（rbac/services/shop-directory.json mode/rollout.stage=enforce、identity.require=true、audience=shop-directory、4 动作 5 角色）与前序落地的验收脚本/契约测试（scripts/rbac-shop-directory-acceptance.mjs 14 项检查、test/rbac-shop-directory-enforce.test.mjs），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-shop-directory-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1/A2 到 node --test test/rbac-shop-directory-enforce.test.mjs、A3 到同命令 + node scripts/rbac-onboarding.mjs check --service shop-directory，spec 增量同步 openspec/specs/rbac-shop-directory/spec.md；复跑实测 scripts/rbac-shop-directory-acceptance.mjs → SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed（真起 fd-shop-directory 8103 独立 JSONL + SHOP_DIRECTORY_WRITE_TOKEN 业务写令牌 + Facet 3182 隔离 schema shop_directory_acceptance + rbac-proxy 3194，shadow viewer GET 200 allow、无凭证 401、viewer 带业务令牌 POST 转发 200 落 shadow-blocked 且 verdict=deny mode=shadow、operator POST 200 落 shadow-allowed；enforce 10/10 策略落库、viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且目录仍 2 条、operator POST 200 created 落 enforce-allowed 再读 3 条、缺业务写令牌上游仍 403 WRITE_DENIED、撤销读策略下一 GET 403 恢复同 ID 下一 GET 200 allow，结束 schema 已 drop）；契约测试 4/4 pass（A3 判据加固：只按 shop-directory.json 自身 error/warning 归属并补单服务 check 断言，默认布局与 FD_REPOS_ROOT=/Users/chengsishi/finddata 均通过）、单服务 onboarding check services=1 actions=4 errors=0 warnings=0（scan=4/4）；全量 check 当前 services=22 actions=2236 errors=1 warnings=2（22 份全部 enforce 含 erp/agriculture/restaurant/hotel/shop-directory，shop-directory 行零 error 零 warning；唯一 error 为无关的 knowledge.json 漏声明 fd-knowledge 新增删除路由，warnings 为 facet-host 内部扫描提示与 zhiyantai-internal 缺失，蓝图 A3 的 20/1016 为 2026-12-25 快照）；docs/rbac-service-onboarding.md 6.4 同步 2026-12-29 复跑与故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 63
+    date: 2026-12-29
+    note: "补齐 us-rbac-paper-trading-enforce 故事证据载体（收口验收，sprint-20261229-095739/pkt-026）：基线 a20f6dae2d 已有 paper-trading 账户接口 enforce 实现（rbac/services/paper-trading.json mode/rollout.stage=enforce、identity.require=true、audience=paper-trading、guard.unmatched=deny、43 动作 6 角色）与上一批 pkt-020 落地的验收脚本/契约测试（scripts/rbac-paper-trading-acceptance.mjs 15 项检查、test/rbac-paper-trading-enforce.test.mjs），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-paper-trading-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test test/rbac-paper-trading-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service paper-trading，spec 增量同步 openspec/specs/rbac-paper-trading/spec.md；复跑实测 scripts/rbac-paper-trading-acceptance.mjs → PAPER_TRADING_ENFORCE_ACCEPTANCE 15/15 passed（真起 fd_paper_trading.main:app 8144，alembic upgrade head 建隔离 SQLite 库 + pilot 注册登录取业务 JWT 直连 GET /api/v1/accounts 200 accounts=0 + Facet 3178 隔离 schema paper_trading_acceptance + rbac-proxy 3213；shadow viewer GET 200 allow、viewer POST 201 建 shadow-blk verdict=deny、operator POST 201 建 shadow-ok、列表 2 条；enforce 102/102 核心策略落库、viewer GET 200 allow、viewer POST 403 RBAC_DENIED 且列表无 enf-blk、operator POST 201 allow 建 enf-ok 列表 3 条、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID、仅带 RBAC 凭证缺业务 JWT 放行到上游仍 401 unauthorized（JWT 鉴权正交）、撤销 viewer 读策略即拒 403、恢复同 ID 即放行 200，结束隔离 schema 已 drop 且三端口已释放）；契约测试 3/3 pass、单服务 onboarding check services=1 actions=43 errors=0 warnings=1（paper-trading [external/enforce] roles=6 scan=off，warn 为相邻目录缺 fd-paper-trading 仓跳过扫描）；docs/rbac-service-onboarding.md 6.14 同步 2026-12-29 复跑与故事证据载体；归档后 Goal Loop 不再重复生成该故事缺口。"

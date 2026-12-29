@@ -383,6 +383,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 - shadow：viewer GET `/api/v1/accounts` 200 allow；viewer POST `/api/v1/accounts` 201 建 `shadow-blk` + verdict=deny；operator POST 201 建 `shadow-ok` allow（列表 2 条）。
 - enforce：viewer GET 200；viewer POST 403 `RBAC_DENIED` 且列表无 `enf-blk`；operator POST 201 建 `enf-ok` 且列表 3 条；无 RBAC 凭证 401；撤销 `paper-trading-viewer-get-api-v1-accounts` 后 403、恢复后 200。
 - 复跑：`node scripts/rbac-paper-trading-acceptance.mjs`（真起上游 8144 + Facet 3178 + 代理 3213，策略落 tide 库隔离 schema `paper_trading_acceptance`（团队授权 `paper-trading-acceptance` + 岗位团队前缀，结束即 drop 不污染共享策略），自动 `alembic upgrade head` 建 SQLite 库并注册/登录 pilot 取 JWT、落库 102 条核心策略并走 shadow → enforce，输出 `PAPER_TRADING_ENFORCE_ACCEPTANCE 15/15 passed`，含 shadow viewer POST 落 `shadow-blk` / operator 落 `shadow-ok` / enforce viewer POST 403 且列表无 `enf-blk` / operator POST 201 建 `enf-ok` 列表 3 条 / 仅带 RBAC 凭证缺业务 JWT 放行到上游仍 401（JWT 鉴权正交）/ 无凭证 401 / 撤销即拒恢复即放行）；契约测试 `node --test test/rbac-paper-trading-enforce.test.mjs`。
+- 故事证据载体（2026-12-29 复跑）：change `agent-rbac-paper-trading-enforce-evidence`（A1 `command-succeeds` 绑定契约测试 + `node scripts/rbac-onboarding.mjs check --service paper-trading`，spec 增量 `openspec/specs/rbac-paper-trading/spec.md`）；真跑实测 15/15 passed、契约测试 3/3 pass、onboarding check `services=1 actions=43 errors=0`（`paper-trading [external/enforce] roles=6 scan=off`，warn 为相邻目录缺 `fd-paper-trading` 仓跳过扫描）；故事 `status` 保持 `ready` 不手改。
 
 ### 6.15 lex（fd-lex）管理面套餐写接口（2026-12-25）
 
