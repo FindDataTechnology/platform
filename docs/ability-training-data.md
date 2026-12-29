@@ -105,3 +105,12 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 - `facet work` 的 spawn runtime 快照新增 `promptText`（真实传给 ACP 的 `combinedSystemPrompt`），与既有 `promptDigest`/`promptChars`/`promptDelivery`/`abilityPromptRenderer` 并存；仅新执行写入，旧执行保持原样不反推。
 - 本机真实 dogfood `ability-dogfood-work-v4-20261229`（单 ability `commercial-analysis-research@1.0.0`，prompt `请用商业分析-研究能力输出 v4 简要结论，用于验证任务卡与提示词快照采集。`）：`committed/pass`，`spawn_execution_id=a007e93a-41cd-4e20-9eab-e4958b1fe1f3`，`runtime.promptChars=3682`、`promptText` 长度 3682、`promptDigest=87e3c33488184fc388d917ea6acf8636970afc99061604ff57a54e10fa4608c8`；测试断言其与 fake ACP 收到的 `_meta.systemPrompt.append` 完全相等。
 - 对应 `fleet.work_tasks` task 卡、task_input 与导出见 bench_obs 文档第 29 节。
+
+### 6.4 逐轮 work transcript 采集（2026-12-29，commit `5020bf45a9`）
+
+- `fleet.work_records` 新增记录 kind `transcript`（`RECORD_KINDS` 白名单）；`facet work`（`work-commands`）与 `facet goal drive`（`goal-commands`）把共享 work store / space / node 传入 `openWorkHarnessSession`。
+- 每次真实 `session.turn` 结束后追加一条 `work-transcript/1` 记录（append-only），字段：`taskId/space/node/sessionId/sessionKey/executionId/mountId/abilityDigest/harness/model/attempt/turnIndex/startedAt/endedAt/durationMs/prompt/promptChars/response/responseChars/stopReason/usage/contextWindow/cost/cancelled/resumed/resumeDegraded/toolEvents/toolEventCount/error/errorCode`。`toolEvents` 来自 ACP adapter 的 `onEvent` 车道，规范化为 `{type: tool_call|tool_result, callId, toolName, args?, resultText?, isError?}`。
+- 只记录真实适配器返回值/事件：缺失的 `usage`/`cost` 保持 null，不补 0；transcript 写入失败是观测旁路，绝不影响 turn 结果；`FACET_WORK_TRANSCRIPT_RECORD=0` 可关闭本次采集。
+- spawn 的 `executionId` 直接写入 transcript，使 bench_obs 导出可按 `execution_id` 精确对齐单次能力执行（不会把同任务其他 attempt 的轮次混入）。
+- 单测：`node --test facet/cli/work-session.test.mjs` 13 passed（断言 transcript prompt/response/usage/context/cost/toolEvents 与 `executionId/mountId/abilityDigest` 对齐）；`node --test facet/cli/work-commands.test.mjs` 22 passed + 1 skipped；biome 5 files clean。
+- 本机真实 dogfood `ability-dogfood-work-v5-20261229`（单 ability `commercial-analysis-research@1.0.0`，prompt `请用商业分析-研究能力输出 v5 简要结论，用于验证逐轮 transcript 采集。`）：`committed/pass`，`spawn_execution_id=180d536b-84e0-43bd-98ec-b4eb99f6ad99`；`fleet.work_records` 新增 kind `transcript`（seq 985）字段与 executionId 一致：response `fake acp ok`、stopReason `end_turn`、`contextWindow={used:120,size:200}`、`cost=0.001`（fake ACP 模拟 `usage_update` 事件值，非真实计费）、`usage=null`、`toolEventCount=0`、`durationMs=850`。
