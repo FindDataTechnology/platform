@@ -1,0 +1,116 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-027-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 us-bench-cross-domain-view（三域评测进度一表对比）：新增纯函数 buildCrossDomainView / renderCrossDomainTable，按 legal / gov / ontology 三域各取最新一批并排展示 score、n_passed、n_criteria、pass_rate、score_rate，三域字段口径完全一致；某域暂无批次时该行固定显示「暂无批次」且不阻塞其余两域；新增跨域流水线客户端 crossDomainViewFromPipeline 与 bench-ops MCP 工具 bench_cross_domain_view，隔离批次自动跳过并注明。基于当前 main 重做，未触碰上次落地冲突的 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js。",
+    "changes": [
+      {
+        "area": "lib/bench-cross-domain-view.js",
+        "description": "新增三域评测进度一表对比纯函数模块：buildCrossDomainView 从 pipeline_list 行按 domain 分组，每域取最新一批（created_at 倒序、id 倒序），固定输出三行同构字段（PROGRESS_FIELDS：score / max_score / n_passed / n_criteria / pass_rate / score_rate / rubric_name / created_at / 来源指纹等）；无批次域 status=no_batch、status_text=「暂无批次」、指标为 null 且 latest_batch=null（不报错、不空白、不阻塞其余域）；无 domain/未知 domain 行留在 unassigned 不猜域；缺值保持 null 不补 0；活跃隔离批次从最新一批选择中跳过并在 excluded_quarantined/note 注明，撤销隔离后恢复参与；renderCrossDomainTable 输出带「暂无批次」格的 Markdown 对比表。"
+      },
+      {
+        "area": "lib/bench-pipeline-client.js",
+        "description": "新增 crossDomainViewFromPipeline({limit, defaultDomain}, opts)：只调一次 fetchPipelineList（pipeline_list MCP），读取持久化隔离账本（opts.ledgerPath / BENCH_QUARANTINE_LEDGER 或显式 quarantineLedger）后交给 buildCrossDomainView 产出三域对比视图；limit 非法、缺凭据等仍按既有 BenchProposalError/REFUSALS 在发请求前拒绝。"
+      },
+      {
+        "area": "server/bench-ops-mcp.js",
+        "description": "注册 bench_cross_domain_view 工具（入参 limit / default_domain）与 toolCrossDomainView 处理器：读取 pipeline_list 返回三域最新进度同屏对比 JSON；缺批次的域返回 status=no_batch / status_text=「暂无批次」，不阻塞其余两域；错误走既有结构化失败信封。"
+      },
+      {
+        "area": "mcp.example.json",
+        "description": "在 bench-ops 服务注释的读面工具清单补充 bench_cross_domain_view，并说明其三域最新一批对比、缺域显示「暂无批次」、隔离批次跳过等口径；不新增 envRefs。"
+      },
+      {
+        "area": "test/bench-cross-domain-view.test.mjs",
+        "description": "新增 13 条测试覆盖 acc-bench-cross-1（三域最近各一批、同屏可比、字段口径一致）与 acc-bench-cross-2（某域暂无批次显示「暂无批次」不阻塞其余两域），以及空列表/无 domain/未知域/缺字段比率、隔离与撤销隔离、MCP 握手取 pipeline_list、bench_cross_domain_view 工具信封与错误路径。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-027-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/bench-cross-domain-view.test.mjs",
+        "result": "tests 13 / pass 13 / fail 0：acc-bench-cross-1（三域最新一批 score/n_passed/n_criteria 同屏、字段集合一致）、acc-bench-cross-2（缺 gov 域显示「暂无批次」且 legal/ontology 正常渲染、全空列表同样不报错）、隔离/撤销联动、MCP 握手与工具信封均通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-cross-domain-view.test.mjs test/bench-batch-list.test.mjs test/bench-pipeline-client.test.mjs test/bench-batch-quarantine.test.mjs test/bench-rubric-config.test.mjs test/bench-batch-compare.test.mjs test/bench-domain-units.test.mjs test/bench-batch-provenance.test.mjs",
+        "result": "tests 97 / pass 97 / fail 0，exit 0（bench 相关测试无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check lib/bench-cross-domain-view.js lib/bench-pipeline-client.js server/bench-ops-mcp.js test/bench-cross-domain-view.test.mjs",
+        "result": "Checked 4 files in 129ms. No fixes applied.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node -e \"JSON.parse(require('fs').readFileSync('mcp.example.json','utf8')); console.log('JSON_OK')\" && git diff --check",
+        "result": "JSON_OK；git diff --check 无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateInstance, objectsRoot } from \"./lib/object-templates/store.js\"; const r = validateInstance(objectsRoot(\"objects\"), \"docs/tide/sprints/sprint-20261229-092128/pkt-027-change-summary\"); console.log(JSON.stringify({ok:r.ok,errors:r.errors,checks:r.checks}))'",
+        "result": "{\"ok\":true,\"errors\":[],\"checks\":[\"no-placeholder-markers\",\"refs-resolve\"]}，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本地无知验台 MCP 凭据，未对真实线上 pipeline_list 发起三域并列调用；三域行形状沿用仓内 2026-12-27 实读夹具与既有 pipeline_list 归一化逻辑，真实三域并列回执仍需在有凭据环境补验（蓝图 acc-bench-cross-1 的「无真实回执不可判过」口径不因本包自动改变）。",
+      "tide 产物文档 objects 校验脚本未在本次运行（仓内未见对应校验器）；已按 blocks.schema.json 填全必填字段并人工核对 refs 为真实相对路径。"
+    ],
+    "followUps": [
+      "有 BENCH_MCP_TOKEN 时用 bench_cross_domain_view 对知验台做一次真实三域只读调用并留存带日期回执。",
+      "若后续 bench workbench 页面需要卡片式展示，可直接消费 buildCrossDomainView 的 rows/domains 输出。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-bench",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "cross-domain-view",
+      "path": "../../../../../lib/bench-cross-domain-view.js"
+    },
+    {
+      "id": "pipeline-client",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "bench-ops-mcp",
+      "path": "../../../../../server/bench-ops-mcp.js"
+    },
+    {
+      "id": "cross-domain-test",
+      "path": "../../../../../test/bench-cross-domain-view.test.mjs"
+    },
+    {
+      "id": "mcp-example",
+      "path": "../../../../../mcp.example.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-027 补全 us-bench-cross-domain-view：新增三域最新进度一表对比纯函数、pipeline 客户端入口与 bench_cross_domain_view MCP 工具，13 条新测试与 97 条 bench 相关测试全绿；基于当前 main 重做，避开上次落地冲突文件"
+    }
+  ]
+}
