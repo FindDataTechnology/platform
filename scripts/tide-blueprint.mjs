@@ -31,6 +31,11 @@
 //       - `wave_reviews` rows = the REVIEWER's verdict (审核面), read through
 //         `listReviews`. They answer different questions and are never ranked
 //         against each other; a reviewer block stands until a re-review passes.
+//   · change-level gate receipts (`~/.facet/blueprint-gate-receipts.json`,
+//     TIDE_GATE_RECEIPTS override) — written by `scripts/tide-gate-record.mjs`
+//     from REAL runs of `openspec/changes/<id>/acceptance.yaml`. Same execution
+//     face shape as a task gate event, merged with the ledger rows; a receipt
+//     never invents evidence (commands exit 0 or the receipt says fail).
 //   · `--gates <json>` — a fixture/snapshot, used by tests and by a job whose
 //     ledger lives elsewhere;
 //   · otherwise "未判": every story stays ready and the reason is printed on
@@ -271,6 +276,28 @@ export function normalizeGateFile(doc) {
   return out;
 }
 
+/** Default change-level gate receipt store written by `scripts/tide-gate-record.mjs`. */
+export function defaultGateReceiptsPath(env = process.env) {
+  const override = typeof env?.TIDE_GATE_RECEIPTS === "string" ? env.TIDE_GATE_RECEIPTS.trim() : "";
+  return override || path.join(homedir(), ".facet", "blueprint-gate-receipts.json");
+}
+
+/**
+ * Read change-level gate receipts (`{receipts:[{changeId, repo?, settledAt,
+ * verdict, checks}]}` or a bare array). An unreadable / malformed store reads
+ * as no receipts (the board then falls back to "未判", never to "passed").
+ */
+export function readGateReceipts(file = defaultGateReceiptsPath()) {
+  if (!file || !existsSync(file)) return [];
+  try {
+    const doc = JSON.parse(readFileSync(file, "utf8"));
+    const rows = Array.isArray(doc) ? doc : Array.isArray(doc?.receipts) ? doc.receipts : [];
+    return rows.filter((r) => r && typeof r === "object" && typeof r.changeId === "string" && r.changeId.trim());
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Compose the board's headline verdict from the two faces of one change.
  *
@@ -349,7 +376,7 @@ export function latestReview(reviews) {
  * IS `tide admit`, so their gate events describe the admission process, not the
  * implementation (see `isMergeAdmissionCard` in lib/wave-ledger.js).
  */
-export async function gatesFromLedger({ dbPath = null, repos = new Map(), self = "paas-tide", root = DEFAULT_ROOT } = {}) {
+export async function gatesFromLedger({ dbPath = null, repos = new Map(), self = "paas-tide", root = DEFAULT_ROOT, receiptsPath = null } = {}) {
   let ledger;
   try {
     ledger = await import("../lib/wave-ledger.js");
@@ -550,6 +577,29 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
         });
       }
     }
+    // 变更级 gate 判词回执（tide-gate-record）：真实跑 acceptance.yaml 命令后
+    // 落盘的执行面判词。与旧 lane 的 task.gate* 同形，并入 execution（same
+    // rank discipline：pass > block > unknown，同级取最新），供 board 判 verified。
+    const receiptFile = receiptsPath ?? defaultGateReceiptsPath();
+    const receiptRows = readGateReceipts(receiptFile);
+    const receiptRank = (v) => ({ pass: 4, env_gated_pending: 3, block: 2, unknown: 1 }[String(v)] ?? 0);
+    let receiptsUsed = 0;
+    for (const receipt of receiptRows) {
+      const changeId = String(receipt.changeId ?? "").trim();
+      const raw = String(receipt.verdict ?? "").toLowerCase();
+      const verdict = raw === "pass" ? "pass" : raw === "fail" || raw === "block" ? "block" : null;
+      if (!changeId || !verdict) continue;
+      const repoId = typeof receipt.repo === "string" && receipt.repo.trim() ? receipt.repo.trim() : self;
+      const key = gateKey(repoId, changeId);
+      const parsedAt = Date.parse(String(receipt.settledAt ?? receipt.at ?? ""));
+      const at = Number.isFinite(parsedAt) ? parsedAt : 0;
+      const prev = execution.get(key);
+      if (prev && (receiptRank(prev.verdict) > receiptRank(verdict) || (receiptRank(prev.verdict) === receiptRank(verdict) && prev.at > at))) continue;
+      const checks = Array.isArray(receipt.checks) ? receipt.checks : [];
+      harvestStoryEvidence(changeId, { checks }, at);
+      execution.set(key, { at, changeId, repo: repoId, verdict, checks, via: "receipt" });
+      receiptsUsed += 1;
+    }
     // One row per (repo, change), both faces named on it.
     const composed = new Map();
     for (const key of new Set([...execution.keys(), ...reviewRows.keys()])) {
@@ -597,7 +647,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       changes.set(key, gate);
       if (idCounts.get(row.changeId) === 1) changes.set(row.changeId, gate);
     }
-    return { ok: true, changes, storyEvidence };
+    return { ok: true, changes, storyEvidence, receipts: { path: receiptFile, count: receiptsUsed, total: receiptRows.length } };
   } catch (err) {
     return { ok: false, reason: `台账读取失败：${String(err?.message ?? err)}`, changes: new Map(), storyEvidence: [] };
   }
@@ -662,16 +712,17 @@ function jsonSafe(doc) {
  * A `--repo` mapping alone never widens the scan — only a story declaration
  * does, and the scanned set is the union of all stories' declarations.
  */
-export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = null, product = null, now = null, repos = new Map(), self = "paas-tide", ref = "origin/main", federate = true } = {}) {
+export async function buildBoard({ root = DEFAULT_ROOT, gates = null, dbPath = null, product = null, now = null, repos = new Map(), self = "paas-tide", ref = "origin/main", federate = true, receiptsPath = null } = {}) {
   const repoTargets = repos instanceof Map ? repos : new Map();
   let gateMap = gates;
   let gateSource = "fixture";
   let ledgerStoryEvidence = [];
   if (!gateMap) {
-    const fromLedger = await gatesFromLedger({ dbPath, repos: repoTargets, self, root });
+    const fromLedger = await gatesFromLedger({ dbPath, repos: repoTargets, self, root, receiptsPath });
     gateMap = fromLedger.changes;
     ledgerStoryEvidence = Array.isArray(fromLedger.storyEvidence) ? fromLedger.storyEvidence : [];
-    gateSource = fromLedger.ok ? "ledger" : `unavailable: ${fromLedger.reason}`;
+    const usedReceipts = Number(fromLedger.receipts?.count ?? 0);
+    gateSource = fromLedger.ok ? (usedReceipts > 0 ? "ledger+receipts" : "ledger") : `unavailable: ${fromLedger.reason}`;
   }
 
   const docs = collectBlueprints(root, { product });

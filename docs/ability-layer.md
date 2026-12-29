@@ -225,8 +225,17 @@ ready-only 回写计划：`G9yCxgu9RYC1MeR-Ci500g` 期望 6 个 refs（`civil-li
 
 - dry-run：`declared 1 / ready 1 / blocked 0 / missingSkills 0`（packId `0tTprnlfj0d13u9QNgnKOA`）。
 - 线上 `--apply`（`https://facet.finddatatech.cloud`）：`erp-ledger-core@1.0.0` 新建 `201`，digest `48f45277c785842db07f24aae89a0a30be88968904e3f6465dc9ae4a856b0750`；线上 `GET /api/abilities` 变为 9 个（8 个法律 ability + `erp-ledger-core`，`latestVersion`/`stableVersion` 均为 `1.0.0`）。
-- 线上 `/api/abilities/resolve` 验收被 RBAC 默认拒绝挡住：不带凭证 `401 RBAC_IDENTITY_REQUIRED`；经 `POST /api/rbac/identity/sign` 用人类 owner 签发 `agent:verify-erp-1` 凭证后返回 `403 RBAC_DENIED`（`verdict: default-deny`，`resource: api:ability/resolve`）。线上 2502 条策略里没有 `api:ability/*` 的允许策略。根因之一是 `rbac/services/ability.json` 的 `guard.unmatched` 写成非法值 `fallback`，`rbac-onboarding plan --service ability` 直接报错、无法 seed；已改为 `deny` 并通过 `rbac-onboarding check --service ability`（`plan` 产出 14 条 viewer/maintainer 策略模板：viewer/maintainer 的 `resolve`/`validate` 与 maintainer 的 10 个写动作）。线上 seed 需要入口签发 token 或管理员执行，列为下一迭代门禁。
-- 本地 runtime（loopback 无登录，`localIdentity().groups=[]`）的 `POST /api/abilities` 返回 `403 forbidden`（要求 `creators`/`platform`/`admin` 组）；本地写路径验收需要本地身份/策略配置，本次线上完成导入，本地仅完成 dry-run 报告。
+- 线上 `/api/abilities/resolve` 验收：RBAC 策略已 seed —— 1 条团队策略 `team-finddata-ability`（team `finddata`，resource `api:ability/*`，actions `call/update/create`）+ 14 条 `finddata:viewer` / `finddata:maintainer` 角色策略（由 `node scripts/rbac-onboarding.mjs plan --service ability --json` 模板生成并带 teamId）；线上 `/api/rbac/policies` 2517 条。用人类 owner 经 `POST /api/rbac/identity/sign` 签发 `agent:verify-erp-1`（`roleId: viewer`, `teamId: finddata`）凭证后 `POST /api/abilities/resolve` 返回 **200**，解析出 `erp-ledger-core@1.0.0`（digest `48f45277c785842db07f24aae89a0a30be88968904e3f6465dc9ae4a856b0750`，skills 含 `erp-ledger-discipline`）；不带凭证仍 `401 RBAC_IDENTITY_REQUIRED`（fail-closed 正常）。`rbac/services/ability.json` 的 `guard.unmatched` 已由 `fallback` 修为 `deny`，`rbac-onboarding check --service ability` 通过。
+- 本地 runtime（loopback 无登录，`localIdentity().groups=[]`）的 `POST /api/abilities` 返回 `403 forbidden`（要求 `creators`/`platform`/`admin` 组）；本地写路径验收需要本地身份/策略配置，本次线上完成导入与 resolve 验收，本地仅完成 dry-run 报告。
+
+### Tide 台账 gate 判词桥（2026-12-29 晚）
+
+新 workstream/sprint 流程不写旧 `~/.facet/tide.db` 的 `task.gate*`/`wave_reviews`，导致已实现并有真实验收证据的故事在 board 上仍显示 `ready`。补了一条不伪造证据的桥：
+
+- 新脚本 `scripts/tide-gate-record.mjs`：真实执行 `openspec/changes/<id>/acceptance.yaml` 的每条 `command-succeeds`（exit 0 才 pass），把 change 级判词与逐场景证据写进 `~/.facet/blueprint-gate-receipts.json`（`TIDE_GATE_RECEIPTS` 可覆盖；按 changeId 去重保留最新；`--dry-run` / `--json` / `--timeout-ms`）。失败命令如实写 `fail` 并以退出码 1 结束。
+- `scripts/tide-blueprint.mjs`：`gatesFromLedger` 额外读取 receipt 文件，按与台账执行面相同的 rank 规则并入 `execution`（`pass > block > unknown`，同级取最新），并 `harvestStoryEvidence` 生成 `<story>.<scenario>` 证据；`buildBoard` 的 `gateSource` 在有 receipt 时为 `ledger+receipts`。
+- 实测：`node scripts/tide-gate-record.mjs --change ability-layer-evidence` 跑完 15/15 pass；随后不带 `--gates` 运行 `node scripts/tide-blueprint.mjs list --product ability-layer --json` 得到 `gateSource: ledger+receipts`、`kpis {total:8, verified:7, blocked:0, ready:0, draft:1, verifiedRatio:0.875}`，7 条已实现故事全部 `verified`，规划故事保持 `draft`。
+- 单测：新增 `scripts/tide-gate-record.test.mjs`（pass/fail 真跑、CLI 写 receipt 后被 `gatesFromLedger` 读回并产出故事证据、失败退出码 1 不伪造 pass）；与 `scripts/tide-blueprint.test.mjs` 合跑 19/19 pass。
 
 ## 7. 本地离线 ACP 闭环验证
 
