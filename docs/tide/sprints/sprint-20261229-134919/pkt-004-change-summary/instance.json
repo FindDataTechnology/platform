@@ -1,0 +1,119 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change ability-domain-import 的剩余 4 项：新增 scripts/ability-domain-import.mjs 把 web/public/domains.json 的领域声明迁成确定性 ability/1 manifest、如实报缺口的迁移报告与按 packId 聚合的 packBindings（默认 dry-run，--apply 幂等发布且绝不发布 blocked），补齐覆盖 ready/blocked、manifest 校验、MCP 聚合、stub HTTP 幂等与失败退出的 6 条测试，更新 docs/ability-layer.md，并在本机对真实 domains.json 跑出 totals 33 declared / 8 ready / 25 blocked / 105 missingSkills。",
+    "changes": [
+      {
+        "area": "scripts/ability-domain-import.mjs",
+        "description": "新增可执行 ESM 导入器：解析 --domains/--catalog/--skills-dir（可重复，追加 FACET_ABILITY_SKILLS_DIRS）/--base-url/--token/--user/--groups/--facet-user/--version/--report/--out/--apply；按 domains.json 声明与 objects/skills-catalog.json 元数据生成确定性 ability/1 manifest（label/description/owner/domain/contract/skills 原文/mcpServers 聚合/permissions 空数组）与 ability-import-report/1（totals、逐项 status/missingSkills/skills/mcpServers/digest?、packBindings）；技能正文先查本地 <dir>/<skill>/SKILL.md 再回退 GET /api/skills-catalog/:name/content，只接受非空内容；--apply 先 GET /api/abilities/:id 检查同版本是否存在再 POST /api/abilities，blocked 既不发 GET 也不 POST。"
+      },
+      {
+        "area": "scripts/test-ability-domain-import.mjs",
+        "description": "新增 node:test 测试（node 内置模块 + 内核 ability.js，无外部依赖、不触网）：覆盖 ready/blocked 分流与 validateAbilityManifest 通过、确定性报告/digest 与 --version、MCP 去重与 allowTools 合并（无 required）、packBindings 按 packId 聚合、本地 stub HTTP 的 apply 幂等（二次全跳过且 POST 次数不增）与 blocked 不发布、--base-url 远端技能正文获取/空内容拒绝、以及 apply 缺 base-url/非法版本/未知参数/发布被拒的非零退出。"
+      },
+      {
+        "area": "docs/ability-layer.md",
+        "description": "新增「6. 领域 ability 导入（ability-domain-import）」章节：命令与选项、输入与技能正文定位规则、manifest 映射、报告字段与 packBindings 含义、--apply 幂等发布摘要及诚实边界（缺技能即 blocked、不造占位、不读生产凭据、不改 domains.json/store），并在测试清单补脚本测试命令。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/test-ability-domain-import.mjs",
+        "result": "tests 6 / pass 6 / fail 0（含 ready/blocked、validateAbilityManifest、MCP 去重/allowTools 合并、packBindings、stub HTTP apply 二次跳过 POST 计数不增、blocked 仅 GET ready 项、--base-url 远端技能正文与空内容拒绝、失败非零退出），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir \"$HOME/finddata/fd-vertical-packs/skills\" --report /tmp/ability-domain-import-report.json",
+        "result": "exit 0；totals: declared=33 ready=8 blocked=25 missingSkills=105；ready 8 项为 legal-research、contract-review、civil-litigation、criminal-defense、labor-compensation、litigation-docs、store-business-checkup、macro-region-analysis；packBindings 12 个 packId；报告 schema=ability-import-report/1",
+        "status": "passed"
+      },
+      {
+        "command": "node /tmp/ability-apply-stub-check.mjs \"$PWD\" \"$HOME/finddata/fd-vertical-packs/skills\"（本地 127.0.0.1 stub server，不写生产）",
+        "result": "首次 --apply：applied=8 skipped=0 blocked=25 failed=0，POST=8 GET=8；第二次 --apply：applied=0 skipped=8 blocked=25 failed=0，POST 仍为 8、GET=16，postCountStable=true，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-domain-import --strict",
+        "result": "Change 'ability-domain-import' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（新增/修改文件无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; ...（校验本包 change-summary 与 architecture-impact 两个对象实例）'",
+        "result": "两个对象实例均为 status=present（doc-change-summary@1.0.0 · review 与 doc-architecture-spec@1.1.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实 domains.json 中 25/33 个能力在当前本机 skills 目录缺技能（105 次缺失），如实标 blocked；补齐技能后需重跑 dry-run 才能转 ready，未伪造任何占位 skill。",
+      "本机 worktree 无 node_modules，无法直接运行依赖 express/DB 的 facet/ability-routes.test.mjs；apply 幂等目前由本地 stub HTTP 与内核 validateAbilityManifest/abilityDigest 直接验证，真实线上/集群发布未执行（按任务要求不写生产）。",
+      "packBindings 按 domains.json 汇总全部声明 ability（含 blocked），只是后续写回 pack manifest 的建议清单；消费方需按 items[].status 只写回 ready 且已发布的项，文档已注明。"
+    ],
+    "followUps": [
+      "补齐 fd-vertical-packs/skills 中缺失的 105 个技能正文后重跑 dry-run，确认 blocked 项转为 ready 再走 --apply。",
+      "在具备可用 Facet 服务与发布凭据的环境，用 --base-url/--token/--user 对 ready 项执行真实发布并由现有 ability store 校验版本不可变语义。",
+      "按 packBindings 生成 pack manifest 的 abilityRefs 写回提案，仍走现有 pack 发布流程，不在本导入脚本中直改 pack。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ability-domain-import/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/ability-domain-import/specs/ability-domain-import/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/ability-domain-import/tasks.md"
+    },
+    {
+      "id": "import-script",
+      "path": "../../../../../scripts/ability-domain-import.mjs"
+    },
+    {
+      "id": "import-test",
+      "path": "../../../../../scripts/test-ability-domain-import.mjs"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../../docs/ability-layer.md"
+    },
+    {
+      "id": "domains-json",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "skills-catalog",
+      "path": "../../../../../objects/skills-catalog.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-004 完成 ability-domain-import 剩余 4 项：新增导入脚本与 6 条测试、更新 docs/ability-layer.md、实跑 dry-run（33 declared/8 ready/25 blocked/105 missingSkills）并用本地 stub 验证 apply 幂等"
+    }
+  ]
+}
