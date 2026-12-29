@@ -1306,6 +1306,43 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "fleet",
+    summary: "跨机器 Goal Loop 部署入口（facet-fleet/1）：一份配置声明 controller 与 node，内置 init/doctor/status/up/node 生命周期",
+    usage: "  facet fleet <init|doctor|status|up|node> [options]",
+    usageLines: [
+      "  facet fleet <init|doctor|status|up|node> [options]",
+      "                          # 用一份 fleet.json 启动控制面常驻循环或 worker 节点，替代 per-machine 脚本",
+    ],
+    flags: [
+      { flag: "--config <path>", desc: "facet-fleet/1 配置文件（默认 $FACET_FLEET_CONFIG 或 ~/.facet/fleet.json）" },
+      { flag: "--role controller|node|all", desc: "doctor：只校验控制面、节点或两者（默认 all）" },
+      { flag: "--space <name>", desc: "覆盖 controller/node 的 work space" },
+      { flag: "--poll-ms <N>", desc: "up：控制面轮询 active goals 的间隔" },
+      { flag: "--max-cycles <N>", desc: "up：最多跑几轮（默认 0 = 常驻）" },
+      { flag: "--max-steps <N>", desc: "up：单次 goal drive 的最大步数" },
+      { flag: "--goal <id>", desc: "up/status：只看指定 goal" },
+      { flag: "--interval-ms <N>", desc: "node：work up 的 tick 间隔" },
+    ],
+    subcommands: [
+      { name: "init", summary: "写入 facet-fleet/1 配置模板（不覆盖已有文件，除非 --force）" },
+      { name: "doctor", summary: "校验配置字段、repo/packs 路径和 PG 连通性；不健康退出 1" },
+      { name: "status", summary: "汇总 goals、work 任务状态和节点心跳" },
+      { name: "up", summary: "控制面常驻：轮询 active goals 并逐个执行 goal drive" },
+      { name: "node", summary: "worker 节点常驻：映射配置后调用 facet work up" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败或 doctor 不健康（结构化错误 JSON 落 stderr/stdout）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      "facet fleet init --file ~/.facet/fleet.json",
+      "facet fleet doctor --config ~/.facet/fleet.json --role controller",
+      "facet fleet status --config ~/.facet/fleet.json",
+      "facet fleet up --config ~/.facet/fleet.json",
+      "facet fleet node --config /etc/facet/fleet.json",
+    ],
+    details: [
+      "配置 schema 与映射在 lib/fleet-config.js，常驻控制面循环在 lib/fleet-controller.js（可被万星等云端产品面直接复用的同一内核）；fleet up 调用 goal drive，fleet node 调用 work up，不复制调度状态机。",
+    ],
+  },
+  {
     name: "plan",
     summary: "AI 执行计划（execution-plan/1）：AI 统筹给出实现方案、卡片聚类、波次、角色权限与合并收口，并可物化到 Tide",
     usage: "  facet plan <propose|list|show|validate|apply|status> [options]",
@@ -10206,6 +10243,24 @@ if (isMain) {
     if (rawArgs[0] === "adm") {
       const { admMain } = await import("./adm-commands.mjs");
       const code = await admMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet fleet <init|doctor|status|up|node>` — 跨机器 Goal Loop 部署入口。
+    // 与 goal/work 共用同一套 ACP helper 交接，fleet up/node 内部调用的正是
+    // goalMain/workMain，不复制调度状态机。
+    if (rawArgs[0] === "fleet") {
+      const { fleetMain } = await import("./fleet-commands.mjs");
+      const code = await fleetMain(rawArgs.slice(1), {
+        acp: {
+          openAcpSession,
+          claudeAcpCredential,
+          resolveProvider,
+          resolvePack,
+          preparePackTurn,
+          packMcpPlan,
+          loadCredentials,
+        },
+      });
       await exitAfterFlush(code);
     }
     // `facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume>`

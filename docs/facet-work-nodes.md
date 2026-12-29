@@ -1,6 +1,7 @@
 # facet work 多节点执行面 runbook（三台 WinServer）
 
 > 归属：`facet-work-multi-node`（facet 层，pack 无关）。共享账本、节点身份/心跳、按租约领取与回收都做在 `packages/facet-kernel/src/work*.js` 与 `facet/cli/work-commands.mjs`；Tide、值守 duty、定时任务与任何 pack 只是消费方。
+> 新部署/客户部署请优先使用 FACET 原生 `facet fleet` CLI（`facet fleet init|doctor|status|up|node`，配置 schema `facet-fleet/1`），见 `docs/facet-fleet-cli.md`；下文保留为当前三节点环境的底层细节与排障 runbook。
 > 核实时间：2026-12-25（含当日晚 CDP 通道实测，见 §8、§9.1）。
 
 ## 1. 拓扑
