@@ -1,0 +1,36 @@
+---
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: marketing-campaign-review-evidence
+    files:
+      - product-blueprints/marketing.yaml
+      - openspec/changes/marketing-campaign-review-evidence/.openspec.yaml
+      - openspec/changes/marketing-campaign-review-evidence/proposal.md
+      - openspec/changes/marketing-campaign-review-evidence/acceptance.yaml
+      - openspec/changes/marketing-campaign-review-evidence/tasks.md
+      - openspec/changes/marketing-campaign-review-evidence/tasks.yaml
+      - openspec/changes/marketing-campaign-review-evidence/specs/marketing-campaign-review-evidence/spec.md
+      - openspec/specs/marketing-campaign-review-evidence/spec.md
+      - docs/tide/sprints/sprint-20261229-092128/pkt-015-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-campaign-review-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: marketing-campaign-review-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs marketing-campaign-review-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: "node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-1 && node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-2 && node --test test/marketing-campaign-review.test.mjs"
+    cls: codeable

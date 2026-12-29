@@ -1,0 +1,14 @@
+# marketing 故事场景证据声明（story-evidence-binding 格式）：us-mkt-campaign-review 两场景。
+# 判据直接调用真实实现（lib/marketing-campaign-review.js + 内存 SQLite 真跑同一份建表语句），
+# 不读静态文案、不伪造回执；真实迁移 v161 + express loopback HTTP 路由由 test/marketing-campaign-review.test.mjs 覆盖。
+scenarios:
+  - story: us-mkt-campaign-review
+    scenario: acc-mkt-rev-1
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-1
+    expect: "pass"
+  - story: us-mkt-campaign-review
+    scenario: acc-mkt-rev-2
+    kind: command-succeeds
+    target: node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-2
+    expect: "pass"
