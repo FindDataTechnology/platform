@@ -1,0 +1,126 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-st-citation-validity（引证清单每条可单独验真到源）按实时缺口收口：核验现有引证回访实现与两条场景探针真实通过，新增 story-evidence change serious-text-citation-validity-evidence（acceptance.yaml 绑定 acc-st-cv-1/2 到可复跑探针 + 规格增量），并在 product-blueprints/serious-text.yaml 的 us-st-citation-validity 登记 links.changes 与 history v16（故事正文与 status: draft 未改）。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-citation-validity-evidence/acceptance.yaml",
+        "description": "新增故事场景证据声明：以 command-succeeds 绑定蓝图 acc-st-cv-1 / acc-st-cv-2 到可复跑探针 `node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-1|2`（expect=pass）。"
+      },
+      {
+        "area": "openspec/changes/serious-text-citation-validity-evidence/proposal.md、tasks.md、specs/serious-text-citation-validity-evidence/spec.md、.openspec.yaml",
+        "description": "新增 story-evidence 载体 change（lane: fix，stories: us-st-citation-validity）：proposal 记录实现落点（2026-12-27 pkt-065 commit 2924dc3406，2026-12-29 pkt-109 commit 06f33fed22）与非目标；spec 锁住逐条回访到原文页且正文与摘要一致、不可回访明确标注不丢条、「已撤下」标注并保留撤下前采集时点、以及探针以真实实现为证据的口径；tasks 记录核验命令与真实结果。"
+      },
+      {
+        "area": "product-blueprints/serious-text.yaml",
+        "description": "为 us-st-citation-validity 补 links.changes: [serious-text-citation-validity-evidence]（附实现指针注释），蓝图 version 15→16 并追加 history v16；故事正文、验收场景与 status: draft 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-1",
+        "result": "pass us-st-citation-validity.acc-st-cv-1: 导出 3 条引证清单逐条回访均到达原文页且正文与摘要一致（3/3）；不可回访条目 statute:civil-code:577 明示「不可回访」并保留，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-2",
+        "result": "pass us-st-citation-validity.acc-st-cv-2: 源站已撤下条文 statute:civil-code:577 在回访清单内标注「已撤下」，保留撤下前采集时点 2026-12-01，清单 3/3 条不丢，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-citation-validity.test.js lib/legal-text-citation-export.test.js server/routes/legal-text.test.js",
+        "result": "59 tests / 59 pass / 0 fail（含 POST /api/legal-text/citations/revisit 路由测试与真实实现单测）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-citation-validity-evidence",
+        "result": "serious-text-citation-validity-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "product-blueprints/serious-text.yaml: OK — 17 story(ies), version 16；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1：全仓既有 11 处违反均来自其他并行 change（facet-bench-observation-readface、gov-politics-regime-timeseries-evidence、mobile-cloud-dev-agent-device-evidence 等），输出中不含 serious-text-citation-validity-evidence（本 change 0 WARN / 0 ERROR）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-018-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } }); console.log(JSON.stringify({ status: r.status, detail: r.detail, errors: r.errors ?? [], warnings: r.warnings ?? [] }));'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "全仓 `node scripts/check-product-blueprint.mjs changes --strict` 仍因其他并行 change 的既有 11 处违反退出 1，需对应工作包/集成阶段修复；本 change 在该审计中为 0 WARN / 0 ERROR。",
+      "当前工作树 PATH 中无 openspec CLI（node_modules/.bin 无 openspec），未运行 `openspec validate --strict`，以仓库自带 check-story-acceptance-decl.mjs 与 check-product-blueprint.mjs 校验替代。",
+      "工作树原本未安装依赖，为运行蓝图/声明校验脚本临时创建了被 .gitignore 忽略的 node_modules 软链（指向本机既有依赖目录），不影响提交内容。",
+      "蓝图故事 status 保持 draft，最终 verified 由 Tide gate/verdict 按场景证据结算，本包未手改蓝图状态。"
+    ],
+    "followUps": [
+      "集成归档时把 openspec/changes/serious-text-citation-validity-evidence/specs/serious-text-citation-validity-evidence/spec.md 合并进 openspec/specs/ 并归档该 change。",
+      "Tide gate/verdict 复跑 acc-st-cv-1 / acc-st-cv-2 两条场景探针后按证据结算 us-st-citation-validity 故事状态。",
+      "其他并行 change 修复后复跑全仓 check-product-blueprint.mjs changes --strict 确认归零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/serious-text-citation-validity-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/serious-text-citation-validity-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/serious-text-citation-validity-evidence/specs/serious-text-citation-validity-evidence/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/serious-text-citation-validity-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "implementation",
+      "path": "../../../../../lib/legal-text-citation-validity.js"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-018 收口 us-st-citation-validity：核验两条场景探针与 59 条相关测试通过，新增 change serious-text-citation-validity-evidence 并在蓝图登记 links.changes 与 history v16"
+    }
+  ]
+}

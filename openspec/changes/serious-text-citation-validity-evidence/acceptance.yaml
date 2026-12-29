@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-st-citation-validity 两场景（真实调用引证回访实现）。
+# 判据直接调用真实实现（lib/legal-text-caliber.js + lib/legal-text-citation-export.js +
+# lib/legal-text-citation-validity.js），不读静态文案、不伪造回执。
+scenarios:
+  - story: us-st-citation-validity
+    scenario: acc-st-cv-1
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-1
+    expect: "pass"
+  - story: us-st-citation-validity
+    scenario: acc-st-cv-2
+    kind: command-succeeds
+    target: node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-2
+    expect: "pass"

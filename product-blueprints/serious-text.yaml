@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-29
 
 vision: >-
@@ -463,6 +463,13 @@ user_stories:
     status: draft
     roles: [r-lawyer, r-researcher]
     domains: [serious-text]
+    links:
+      # 指针：实现与测试于 2026-12-27 sprint-20261227-222603 pkt-065 落地
+      # （commit 2924dc3406：lib/legal-text-citation-validity.js /
+      # server/routes/legal-text.js / scripts/test-serious-text-stories.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑探针）。
+      changes:
+        - serious-text-citation-validity-evidence
     acceptance:
       - id: acc-st-cv-1
         given: 一份导出的引证清单（stable_id/authority/publish_date 形态，solves[0] 2026-09-09 实测）
@@ -523,6 +530,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 16
+    date: 2026-12-29
+    note: >-
+      补齐 us-st-citation-validity 故事证据载体：新增 change serious-text-citation-validity-evidence，蓝图故事登记 links.changes 并由 acceptance.yaml 用 command-succeeds 绑定 scripts/test-serious-text-stories.mjs 两条场景判据（真实调用 lib/legal-text-caliber.js + lib/legal-text-citation-export.js + lib/legal-text-citation-validity.js：导出 3 条引证清单逐条回访均到达原文页且正文与摘要一致 3/3，不可回访条目明示「不可回访」并保留出处与原文摘录不丢条；源站已撤下条文标注「已撤下」并保留撤下前采集时点 2026-12-01，清单 3/3 条不丢）；不改故事正文与 draft 状态。
   - version: 15
     date: 2026-12-29
     note: >-
