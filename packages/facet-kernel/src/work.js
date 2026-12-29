@@ -35,6 +35,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { verifyCapabilitySetSnapshot } from "./capability-assembly.js";
+import { normalizeAbilityRefs } from "./ability.js";
 
 // ── Closed vocabularies ─────────────────────────────────────────────────────
 
@@ -114,6 +115,10 @@ export const CARD_FIELDS = Object.freeze([
   // verbatim + validated minimally; settlement copies ids/guides into evidence
   // and ledger so a run can be traced to the calibration it was judged under.
   "verificationCalibrations",
+  // Ability layer bindings (ability/1): the work-session spawn runtime reads
+  // these refs to mount abilities and record the spawn execution snapshot.
+  // Carried verbatim (resolved at spawn time; absent means no ability mount).
+  "abilityRefs",
 ]);
 
 /**
@@ -1246,6 +1251,15 @@ export function validateRunCard(card) {
       if (cal.revisionId !== undefined && (typeof cal.revisionId !== "string" || !cal.revisionId.trim())) {
         fail("INVALID_CARD", `card.verificationCalibrations[${i}].revisionId must be a non-empty string when present`);
       }
+    }
+  }
+  if (card.abilityRefs !== undefined && card.abilityRefs !== null) {
+    const checked = normalizeAbilityRefs(card.abilityRefs);
+    if (!checked.ok) {
+      fail("INVALID_CARD", `card.abilityRefs is invalid: ${checked.errors.map((e) => e.error).join("; ")}`, { errors: checked.errors });
+    }
+    if (checked.refs.length > 32) {
+      fail("INVALID_CARD", "card.abilityRefs declares more than 32 abilities");
     }
   }
   if (!isObject(card.input) || typeof card.input.prompt !== "string") {
