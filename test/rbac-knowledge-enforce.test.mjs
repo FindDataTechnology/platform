@@ -119,6 +119,9 @@ test("knowledge 验收脚本锁定 A1/A2 端口、检查项与页面证据", () 
   assert.match(script, /pages/);
   assert.match(script, /RBAC_IDENTITY_\(REQUIRED\|INVALID\)/);
   assert.match(script, /KNOWLEDGE_ENFORCE_ACCEPTANCE/);
+  // 代理转发前瞬时 503 RBAC_UNAVAILABLE 必须有限重试（无 x-rbac-verdict 才重试，真实 403 不重试）。
+  assert.match(script, /503 && !res\.headers\.get\("x-rbac-verdict"\) && \/RBAC_UNAVAILABLE\/\.test\(text\) && attempt < 20/);
+  assert.match(script, /await sleep\(250\);\s*continue;/);
 });
 
 test("全量清单 onboarding check：≥20 服务、enforce 覆盖 ≥6（含 knowledge）且 knowledge 52/52 路由覆盖", () => {

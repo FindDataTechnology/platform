@@ -1,0 +1,23 @@
+# 故事场景证据声明：us-rbac-knowledge-enforce.A1/A2/A3
+# A1/A2 判据：契约测试锁定 knowledge 清单 enforce（52 动作 / 7 角色）、
+#   viewer 23 / operator 47 / admin 52 共 122 条核心策略模板与验收脚本
+#   8104·3168·3195 端口、13 项检查及页面证据串；更强的真实进程复跑见
+#   scripts/rbac-knowledge-acceptance.mjs（需本机 fd-knowledge 仓 + PostgreSQL 5432）。
+# A3 判据：契约测试（全量清单 onboarding check 与 enforce 覆盖 >= 6 含 knowledge）
+#   + 单服务 check（真实上游仓存在时 scan=52/52 errors=0 warnings=0）。
+scenarios:
+  - story: us-rbac-knowledge-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-knowledge-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-knowledge-enforce
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-knowledge-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-knowledge-enforce
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-knowledge-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service knowledge
+    expect: "pass"
