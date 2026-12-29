@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-gov-export-dataset 两场景（复用既有可复跑探针）。
+# 判据直接调用真实实现 lib/gov-research-dataset-export.js 导出研究样例，
+# 不读静态文案、不伪造回执；样例显式标注 not_a_receipt，故事保持 draft。
+scenarios:
+  - story: us-gov-export-dataset
+    scenario: acc-gov-export-1
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-1
+    expect: "pass"
+  - story: us-gov-export-dataset
+    scenario: acc-gov-export-2
+    kind: command-succeeds
+    target: node scripts/test-gov-politics-stories.mjs --story us-gov-export-dataset --scenario acc-gov-export-2
+    expect: "pass"
