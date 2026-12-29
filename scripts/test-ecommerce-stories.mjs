@@ -30,6 +30,8 @@ const expectedZh = () => { const e = EC().demo?.expected ?? {}; return String(e.
 // 目录读面新鲜度与库存忠实度的实现在兄弟仓（fd_erp_vertical_api/storefront.py）。判据不读
 // 静态文本、不猜：直接跑它自己的 pytest 场景用例（TestClient 真走 HTTP 路由）。
 const ERP_API_TEST_NAMES = {
+  "acc-ec-6": "test_sku_lookup_by_id_matches_catalog",
+  "acc-ec-7": "test_sku_lookup_missing_returns_not_found",
   "acc-ec-5": "test_catalog_price_and_stock_match_ledger_side_readings",
   "acc-ec-10": "test_order_returns_payment_guidance_channel_and_amount",
   "acc-ec-11": "test_payment_guidance_funds_destination_is_merchant_account_not_platform",
@@ -139,6 +141,9 @@ const CHECKS = {
     if (!/401/.test(ev)) fail("solves[1] 无 401 点名（一跳失败的实例锚不在）");
     return "401 一跳失败实例在 solves[1]（错误路径的可判对象）";
   },
+  // ── us-ec-sku-lookup-by-id：按 SKU 号精确取回单品，不拉全目录 ──
+  "us-ec-sku-lookup-by-id.acc-ec-6": () => runStorefrontScenario("acc-ec-6"),
+  "us-ec-sku-lookup-by-id.acc-ec-7": () => runStorefrontScenario("acc-ec-7"),
   // ── us-ec-catalog-freshness：目录读数带生成时点与数据时点，过旧显式标注 ──
   "us-ec-catalog-freshness.acc-ec-14": () => runStorefrontScenario("acc-ec-14"),
   "us-ec-catalog-freshness.acc-ec-15": () => runStorefrontScenario("acc-ec-15"),
