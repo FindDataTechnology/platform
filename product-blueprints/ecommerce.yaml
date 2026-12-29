@@ -14,7 +14,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -143,6 +143,10 @@ user_stories:
         given: 同一接口
         when: 请求一个不存在的 SKU 号
         then: 明确返回未找到（非 200 空对象），不伪造商品
+
+    links:
+      changes:
+        - ecommerce-sku-lookup-by-id
 
   - id: us-ec-quickstart-answerable
     title: quickstart 一句话能拿到 SKU 的价格与库存
@@ -276,6 +280,15 @@ user_stories:
 
 
 history:
+  - version: 12
+    date: '2026-12-29'
+    note: >-
+      补全 us-ec-sku-lookup-by-id 场景证据与实现：兄弟仓 fd-erp-vertical-api storefront
+      单品读面 GET /shop/{tenant}/products/{product_id} 以目录 SKU 号（productId）直接
+      取回名称/价格/库存（与目录列表同源同值，含售罄库存 0 / availability=out_of_stock），
+      不存在或不可售 SKU 明确回 HTTP 404 NOT_FOUND（ok:false、rows_returned:0、无 data，
+      不伪造商品）；新增 change ecommerce-sku-lookup-by-id 与两条真跑 pytest 场景判据；
+      故事 status 仍为 draft（不手改 verified）。
   - version: 11
     date: '2026-12-29'
     note: >-
