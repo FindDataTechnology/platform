@@ -21,8 +21,8 @@
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-29
+version: 6
+updated: 2026-12-30
 
 vision: >-
   让每一次 ability 执行都成为可追溯、可复现、可准入的训练资产：能力定义可以快速拆分、合并与升级，
@@ -221,6 +221,9 @@ user_stories:
     i_want: 从已验证 ready 训练包的 test split 导出冻结评估集与 manifest，绑定 package_id/dataset_id/package digest、逐 ability 覆盖与确定性 eval-set digest，并拒绝混入 train/validation 或未知样本的评估集
     so_that: 评估不再使用手工拼装且混入训练行的样本，训练集与评估集隔离可审计，同一模型评估结论可复算
     status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [ability-training-heldout-eval-evidence]
     roles: [r-training-engineer, r-model-reviewer]
     domains: [bench]
     acceptance:
@@ -356,6 +359,9 @@ user_stories:
         then: 缺文件报 ACTIVE_ADAPTER_MISSING、内容或摘要漂移报 ACTIVE_ADAPTER_MUTATED、provenance 不一致报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零退出且不写出或覆盖 active_adapter.json，也不自动改动 active 指针；rollback 到有效 adapter 后解析恢复成功；失败前后 registry 的 active/audit 与 adapter 文件指纹保持不变
 
 history:
+  - version: 6
+    date: 2026-12-30
+    note: 为 us-ability-training-heldout-eval 补登活跃 evidence change（ability-training-heldout-eval-evidence）与 links.repos/links.changes，接住上游 v29 的冻结评估集导出/校验与 pkt-003 已落地的只读场景探针；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
   - version: 5
     date: 2026-12-29
     note: 纳入 5 条后续迭代 draft 故事：us-ability-training-production-readiness（production 规模/逐 ability/outcome 标签覆盖准入）、us-ability-training-eval-robustness（多报告均值/标准差/95% 区间与稳定性门禁）、us-ability-training-loop-pipeline（端到端训练闭环流水线、失败即停与幂等重跑）、us-ability-training-loop-api（训练闭环确定性只读索引与 HTTP 只读 API）、us-ability-training-adapter-consumption（active adapter 解析校验与回滚即时生效）；新增 role r-runtime-engineer 与 O6/O7；真实 GPU 训练与真实权重加载继续作为外部资源边界不进入自动 Sprint

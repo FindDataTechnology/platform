@@ -1,0 +1,14 @@
+# us-ability-training-heldout-eval 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：基于 v24 真实 ready 包，在临时目录运行上游 CLI 的
+# export-eval-set / validate-eval-set / build-eval-report；不写库、不改上游仓、不改 obs-training-exports。
+scenarios:
+  - story: us-ability-training-heldout-eval
+    scenario: acc-ability-training-heldout-eval-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-1
+    expect: "pass"
+  - story: us-ability-training-heldout-eval
+    scenario: acc-ability-training-heldout-eval-2
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-heldout-eval --scenario acc-ability-training-heldout-eval-2
+    expect: "pass"
