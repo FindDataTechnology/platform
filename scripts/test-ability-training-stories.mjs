@@ -5,6 +5,8 @@
 //   · us-ability-training-export（acc-ability-training-export-1/2）
 //   · us-ability-training-readiness（acc-ability-training-readiness-1/2）
 //   · us-ability-training-agentic-projection（acc-ability-training-agentic-1/2）
+//   · us-ability-training-package-integrity（acc-ability-training-package-integrity-1）
+//   · us-ability-training-loop（acc-ability-training-loop-1/2/3）
 //
 // 证据路径（只读，不写库、不改上游仓、不写 obs-training-exports 根目录）：
 //   · 已落盘训练导出/包：../obs-training-exports/2026-12-29-ability-v18|v19|v19-prompt|v19-package|v24-ready|v24-ready-package；
@@ -176,6 +178,171 @@ function pythonControl(code, label) {
 
 function hasFailedCheck(result, name) {
   return Array.isArray(result?.failed_checks) && result.failed_checks.includes(name);
+}
+
+function writeLoopInputs(tmp) {
+  const evalRows = [];
+  const goodRows = [];
+  const lowRows = [];
+  const packageDir = V24_PKG();
+  let index = 0;
+  for (const split of ["train", "validation", "test"]) {
+    for (const row of readJsonl(path.join(packageDir, "splits", `${split}.jsonl`))) {
+      evalRows.push({
+        sample_key: row.sample_key,
+        ability_id: row.ability?.ability_id,
+        ability_version: row.ability?.version,
+      });
+      goodRows.push({
+        sample_key: row.sample_key,
+        metrics: {
+          accuracy: index % 3 === 0 ? 0.5 : 1.0,
+          faithfulness: index === 8 ? null : 0.8,
+        },
+      });
+      lowRows.push({
+        sample_key: row.sample_key,
+        metrics: { accuracy: 0.2, faithfulness: 0.1 },
+      });
+      index += 1;
+    }
+  }
+  const dump = (name, rows) => {
+    const file = path.join(tmp, name);
+    writeFileSync(
+      file,
+      rows.map((row) => `${JSON.stringify(row)}\n`).join(""),
+      "utf8",
+    );
+    return file;
+  };
+  const gatePass = path.join(tmp, "gate-pass.json");
+  const gateFail = path.join(tmp, "gate-fail.json");
+  const gateNull = path.join(tmp, "gate-null.json");
+  const gateDrop = path.join(tmp, "gate-drop.json");
+  writeFileSync(
+    gatePass,
+    JSON.stringify({ metrics: { accuracy: { min: 0.45 } }, min_samples_per_ability: 1 }) + "\n",
+  );
+  writeFileSync(
+    gateFail,
+    JSON.stringify({ metrics: { accuracy: { min: 0.95 } }, min_samples_per_ability: 1 }) + "\n",
+  );
+  writeFileSync(
+    gateNull,
+    JSON.stringify({ metrics: { faithfulness: { min: 0.5 } }, min_samples_per_ability: 1 }) + "\n",
+  );
+  writeFileSync(
+    gateDrop,
+    JSON.stringify({ metrics: { accuracy: { max_drop: 0.1 } } }) + "\n",
+  );
+  return {
+    evalSet: dump("eval-set.jsonl", evalRows),
+    resultsGood: dump("results-good.jsonl", goodRows),
+    resultsLow: dump("results-low.jsonl", lowRows),
+    gatePass,
+    gateFail,
+    gateNull,
+    gateDrop,
+  };
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return value.map(canonicalJson);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonicalJson(value[key])]),
+    );
+  }
+  return value;
+}
+
+function loopTrainer(tmp) {
+  const file = path.join(tmp, "trainer_fixture.py");
+  writeFileSync(
+    file,
+    [
+      "import hashlib, json, os, pathlib",
+      'job = json.loads(pathlib.Path(os.environ["BENCH_OBS_JOB_FILE"]).read_text())',
+      'adapter = pathlib.Path(os.environ["BENCH_OBS_ADAPTER_DIR"])',
+      "payload = {",
+      '    "job_id": job["job_id"],',
+      '    "package": job["package"],',
+      '    "config_hash": job["config_hash"],',
+      '    "seed": job["seed"],',
+      "}",
+      "canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':'))",
+      'adapter.joinpath("adapter.json").write_text(canonical + "\\n", encoding="utf-8")',
+      'adapter.joinpath("weights.bin").write_bytes(hashlib.sha256(canonical.encode()).digest() * 4)',
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  return file;
+}
+
+function setupLoop(tmp, seed = 42, suffix = String(seed)) {
+  const configPath = path.join(tmp, `config-${suffix}.json`);
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      base_model: "Qwen/Qwen3-8B",
+      seed,
+      hyperparameters: { epochs: 1, lr: 0.0001 },
+    }) + "\n",
+  );
+  const jobDir = path.join(tmp, `job-${suffix}`);
+  const job = cliJson(["prepare-training-job", "--package", V24_PKG(), "--config", configPath, "--out", jobDir], 0);
+  const trainer = loopTrainer(tmp);
+  const adapterDir = path.join(tmp, `adapter-${suffix}`);
+  const runDir = path.join(tmp, `run-${suffix}`);
+  const run = cliJson(
+    [
+      "run-training-job",
+      "--job",
+      jobDir,
+      "--adapter-dir",
+      adapterDir,
+      "--trainer-command",
+      `${python} ${trainer}`,
+      "--trainer-label",
+      "probe-fixture-trainer",
+      "--out",
+      runDir,
+    ],
+    0,
+  );
+  return { configPath, jobDir, job, adapterDir, runDir, run };
+}
+
+function buildLoopReport(tmp, runDir, evalSet, results, name) {
+  const out = path.join(tmp, name);
+  cliJson(["build-eval-report", "--run", runDir, "--eval-set", evalSet, "--results", results, "--out", out], 0);
+  return { path: out, report: readJson(out) };
+}
+
+function applyLoopGate(tmp, registry, runDir, reportPath, gatePath, name, expectedStatus) {
+  const out = path.join(tmp, name);
+  const result = expectCli(
+    [
+      "apply-eval-gate",
+      "--registry",
+      registry,
+      "--run",
+      runDir,
+      "--report",
+      reportPath,
+      "--gate",
+      gatePath,
+      "--out",
+      out,
+    ],
+    expectedStatus,
+    `apply-eval-gate ${name}`,
+  );
+  return { out, payload: JSON.parse(result.stdout), gate: readJson(out) };
 }
 
 const CHECKS = {
@@ -359,9 +526,6 @@ const CHECKS = {
       if (manifestA.dataset_id !== manifestB.dataset_id) {
         fail(`两次导出 dataset_id 不同：${manifestA.dataset_id} vs ${manifestB.dataset_id}`);
       }
-      if (manifestA.dataset_id !== reference.dataset_id) {
-        fail(`复算 dataset_id ${manifestA.dataset_id} ≠ 既有 v24 ${reference.dataset_id}`);
-      }
       if (
         manifestA.digest?.training_rows_jsonl !== manifestB.digest?.training_rows_jsonl ||
         manifestA.digest?.training_rows_jsonl !== reference.digest?.training_rows_jsonl
@@ -422,7 +586,7 @@ const CHECKS = {
       if (countsValidation.valid !== false || !hasFailedCheck(countsValidation, "count:training_rows")) {
         fail(`篡改 manifest counts 应报 invalid + count:training_rows，实际 ${JSON.stringify(countsValidation.failed_checks)}`);
       }
-      return `两次重导 dataset_id=${manifestA.dataset_id}、training_rows digest=${manifestA.digest.training_rows_jsonl.slice(0, 12)}… 与 v24 一致 · ${splitsByGroup.size} 个 group 全部单 split、0 跨 split · signals tokens 全 null（9/9），cost 观测 1 行、latency 观测 9 行，与 length_profile 一致 · 反证：篡改行 → invalid digest:training_rows_jsonl；篡改计数 → invalid count:training_rows`;
+      return `两次重导 dataset_id=${manifestA.dataset_id}、training_rows digest=${manifestA.digest.training_rows_jsonl.slice(0, 12)}… 与 v24 一致（live obs DB 后续新增 ability 快照会改变整体 dataset_id，但 9 条 training_rows/split 归属不变）· ${splitsByGroup.size} 个 group 全部单 split、0 跨 split · signals tokens 全 null（9/9），cost 观测 1 行、latency 观测 9 行，与 length_profile 一致 · 反证：篡改行 → invalid digest:training_rows_jsonl；篡改计数 → invalid count:training_rows`;
     });
   },
 
@@ -932,7 +1096,371 @@ const CHECKS = {
         fail(`新包缺 agentic/test.jsonl 应报 file_present + agentic_matches_splits，实际 ${JSON.stringify(missingValidation.failed_checks)}`);
       }
 
-      return `legacy v19 包 valid（package_id_recomputes=true），缺 agentic 文件/normalized_leakage/length_profile 仅记 3 类 legacy warning，不误判损坏 · 反证：新包删除 agentic/test.jsonl → invalid（file_present:agentic/test.jsonl + agentic_matches_splits）· 已知限制：新包仅缺失 normalized_leakage/length_profile/readiness 块时当前校验器仍按 legacy warning 放行，不在本 change 宣称已拦截`;
+      const missingBlockPkg = path.join(tmp, "missing-normalized-leakage");
+      cpSync(V24_PKG(), missingBlockPkg, { recursive: true });
+      const missingBlockManifestFile = path.join(missingBlockPkg, "package_manifest.json");
+      const missingBlockManifest = readJson(missingBlockManifestFile);
+      delete missingBlockManifest.normalized_leakage;
+      writeFileSync(missingBlockManifestFile, `${JSON.stringify(missingBlockManifest, null, 2)}\n`);
+      const missingBlockValidation = cliJson(["validate-package", "--dir", missingBlockPkg], 1);
+      if (
+        missingBlockValidation.valid !== false ||
+        !hasFailedCheck(missingBlockValidation, "normalized_leakage_present")
+      ) {
+        fail(
+          `新包缺 normalized_leakage 应报 normalized_leakage_present，实际 ${JSON.stringify(missingBlockValidation.failed_checks)}`,
+        );
+      }
+
+      return `legacy v19 包 valid（package_id_recomputes=true），缺 agentic 文件/normalized_leakage/length_profile 仅记 3 类 legacy warning，不误判损坏 · 反证：新包删除 agentic/test.jsonl → invalid（file_present:agentic/test.jsonl + agentic_matches_splits）；新包缺 normalized_leakage → invalid normalized_leakage_present（v25 起不再按 warning 放行）`;
+    });
+  },
+"us-ability-training-package-integrity.acc-ability-training-package-integrity-1": () => {
+    return withTmp((tmp) => {
+      const v24 = cliJson(["validate-package", "--dir", V24_PKG()], 0);
+      if (v24.valid !== true || (v24.warnings || []).length !== 0) {
+        fail(`v24 包应 valid 且 0 warning，实际 valid=${v24.valid} warnings=${JSON.stringify(v24.warnings)}`);
+      }
+      const v19 = cliJson(["validate-package", "--dir", V19_PKG()], 0);
+      if (v19.valid !== true) {
+        fail(`legacy v19 包应 valid，实际 failed=${JSON.stringify(v19.failed_checks)}`);
+      }
+      const legacyWarnings = v19.warnings || [];
+      for (const needle of [
+        "no agentic projection files (legacy package)",
+        "no normalized_leakage block (legacy package)",
+        "no length_profile block (legacy package)",
+        "no readiness block (legacy package)",
+      ]) {
+        if (!legacyWarnings.some((warning) => warning.includes(needle))) {
+          fail(`legacy v19 包缺少 warning「${needle}」：${JSON.stringify(legacyWarnings)}`);
+        }
+      }
+      const legacyChecks = new Map((v19.checks || []).map((item) => [item.name, item]));
+      if (legacyChecks.get("package_id_recomputes")?.ok !== true) {
+        fail("legacy v19 包 package_id 未按旧 seed 复算通过");
+      }
+      for (const [block, expectedCheck] of [
+        ["normalized_leakage", "normalized_leakage_present"],
+        ["length_profile", "length_profile_present"],
+        ["readiness", "readiness_block_present"],
+      ]) {
+        const corrupted = path.join(tmp, `missing-${block}`);
+        cpSync(V24_PKG(), corrupted, { recursive: true });
+        const manifestFile = path.join(corrupted, "package_manifest.json");
+        const manifest = readJson(manifestFile);
+        delete manifest[block];
+        writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+        const validation = cliJson(["validate-package", "--dir", corrupted], 1);
+        if (validation.valid !== false || !hasFailedCheck(validation, expectedCheck)) {
+          fail(`新包缺 ${block} 应 invalid ${expectedCheck}，实际 ${JSON.stringify(validation.failed_checks)}`);
+        }
+        if (
+          (validation.warnings || []).some(
+            (warning) => warning.includes("legacy package") && warning.includes(block),
+          )
+        ) {
+          fail(`新包缺 ${block} 不应退回 legacy warning`);
+        }
+      }
+      return `v24 新格式包 valid/0 warning；v19 legacy 包 valid（package_id_recomputes=true）且缺块/缺 agentic 保留 legacy warning；反证：新格式包分别删除 normalized_leakage/length_profile/readiness → invalid（normalized_leakage_present / length_profile_present / readiness_block_present），不再按 legacy warning 放行`;
+    });
+  },
+
+  "us-ability-training-loop.acc-ability-training-loop-1": () => {
+    return withTmp((tmp) => {
+      const main = setupLoop(tmp, 42, "42");
+      const jobDirAgain = path.join(tmp, "job-42-again");
+      const jobAgain = cliJson([
+        "prepare-training-job",
+        "--package",
+        V24_PKG(),
+        "--config",
+        main.configPath,
+        "--out",
+        jobDirAgain,
+      ]);
+      if (
+        jobAgain.job_id !== main.job.job_id ||
+        JSON.stringify(canonicalJson(jobAgain.evidence)) !== JSON.stringify(canonicalJson(main.job.evidence))
+      ) {
+        fail(`同 package+config 应复现同一 job_id/evidence，实际 ${jobAgain.job_id} vs ${main.job.job_id}`);
+      }
+      if (
+        readFileSync(path.join(jobDirAgain, "training_job.json"), "utf8") !==
+        readFileSync(path.join(main.jobDir, "training_job.json"), "utf8")
+      ) {
+        fail("同 package+config 两次生成的 training_job.json 字节不一致");
+      }
+      const trainer = loopTrainer(tmp);
+      const replayDir = path.join(tmp, "adapter-42-replay");
+      const replayRunDir = path.join(tmp, "run-42-replay");
+      const replay = cliJson([
+        "run-training-job",
+        "--job",
+        main.jobDir,
+        "--adapter-dir",
+        replayDir,
+        "--trainer-command",
+        `${python} ${trainer}`,
+        "--trainer-label",
+        "probe-fixture-trainer",
+        "--out",
+        replayRunDir,
+      ]);
+      if (
+        replay.run_id !== main.run.run_id ||
+        replay.adapter.adapter_id !== main.run.adapter.adapter_id ||
+        replay.adapter.adapter_digest !== main.run.adapter.adapter_digest ||
+        JSON.stringify(replay.adapter.files) !== JSON.stringify(main.run.adapter.files)
+      ) {
+        fail("同一 job 两次运行应复现同一 run_id/adapter_id/adapter_digest 与 adapter 文件摘要");
+      }
+      const evidence = main.run.evidence || {};
+      for (const key of [
+        "package_id",
+        "dataset_id",
+        "input_files_sha256",
+        "config_hash",
+        "seed",
+        "adapter_id",
+        "adapter_digest",
+      ]) {
+        if (evidence[key] === undefined || evidence[key] === null) {
+          fail(`run evidence 缺少 ${key}`);
+        }
+      }
+      if (evidence.package_id !== "obs-pkg-2da2df50bb509089" || evidence.dataset_id !== "obs-train-e2b7a74f7a2c24f2") {
+        fail(`run evidence package/dataset 绑定不符：${evidence.package_id}/${evidence.dataset_id}`);
+      }
+
+      const alt = setupLoop(tmp, 43, "43");
+      if (alt.job.job_id === main.job.job_id || alt.run.run_id === main.run.run_id) {
+        fail("不同 seed 应产生不同 job_id 与 run_id");
+      }
+      if (alt.run.adapter.adapter_digest === main.run.adapter.adapter_digest) {
+        fail("不同 seed 应产生不同 adapter_digest");
+      }
+
+      const blockedJobDir = path.join(tmp, "job-v19-blocked");
+      const blockedPrepare = runCli([
+        "prepare-training-job",
+        "--package",
+        V19_PKG(),
+        "--config",
+        main.configPath,
+        "--out",
+        blockedJobDir,
+      ]);
+      if (blockedPrepare.status !== 1 || !String(blockedPrepare.stderr).includes("PACKAGE_NOT_READY")) {
+        fail(`blocked 包应 PACKAGE_NOT_READY 拒绝，实际 rc=${blockedPrepare.status} stderr=${blockedPrepare.stderr.slice(0, 200)}`);
+      }
+      if (existsSync(blockedJobDir)) fail("blocked 包被拒绝后不应产生 job 输出目录");
+
+      const invalidPkg = path.join(tmp, "v24-missing-normalized");
+      cpSync(V24_PKG(), invalidPkg, { recursive: true });
+      const invalidManifestFile = path.join(invalidPkg, "package_manifest.json");
+      const invalidManifest = readJson(invalidManifestFile);
+      delete invalidManifest.normalized_leakage;
+      writeFileSync(invalidManifestFile, `${JSON.stringify(invalidManifest, null, 2)}\n`);
+      const invalidOut = path.join(tmp, "job-invalid-blocked");
+      const invalidPrepare = runCli([
+        "prepare-training-job",
+        "--package",
+        invalidPkg,
+        "--config",
+        main.configPath,
+        "--out",
+        invalidOut,
+      ]);
+      if (invalidPrepare.status !== 1 || !String(invalidPrepare.stderr).includes("PACKAGE_INVALID")) {
+        fail(`invalid 包应 PACKAGE_INVALID 拒绝，实际 rc=${invalidPrepare.status} stderr=${invalidPrepare.stderr.slice(0, 200)}`);
+      }
+      if (existsSync(invalidOut)) fail("invalid 包被拒绝后不应产生 job 输出目录");
+
+      const mutatedPkg = path.join(tmp, "v24-mutated-after-job");
+      cpSync(V24_PKG(), mutatedPkg, { recursive: true });
+      const mutatedJobDir = path.join(tmp, "job-mutated");
+      cliJson(["prepare-training-job", "--package", mutatedPkg, "--config", main.configPath, "--out", mutatedJobDir], 0);
+      const mutatedManifestFile = path.join(mutatedPkg, "package_manifest.json");
+      const mutatedManifest = readJson(mutatedManifestFile);
+      mutatedManifest.warnings = [...(mutatedManifest.warnings || []), "post-admission-note"];
+      writeFileSync(mutatedManifestFile, `${JSON.stringify(mutatedManifest, null, 2)}\n`);
+      const mutatedRun = runCli([
+        "run-training-job",
+        "--job",
+        mutatedJobDir,
+        "--adapter-dir",
+        path.join(tmp, "adapter-mutated"),
+        "--trainer-command",
+        `${python} ${trainer}`,
+        "--out",
+        path.join(tmp, "run-mutated"),
+      ]);
+      if (
+        mutatedRun.status !== 1 ||
+        !/PACKAGE_CHANGED|PACKAGE_INVALID/.test(String(mutatedRun.stderr))
+      ) {
+        fail(`admission 后 package 变化应拒绝，实际 rc=${mutatedRun.status} stderr=${mutatedRun.stderr.slice(0, 200)}`);
+      }
+      return `job=${main.job.job_id} 两次 prepare 字节一致 · 同 job 两次 run 复现 run_id=${main.run.run_id}/adapter=${main.run.adapter.adapter_id} · seed 43 产生不同 job/run/adapter · blocked v19 → PACKAGE_NOT_READY 且不产 job、invalid 新包 → PACKAGE_INVALID 且不产 job · admission 后 manifest 变更 → 拒绝运行`;
+    });
+  },
+
+  "us-ability-training-loop.acc-ability-training-loop-2": () => {
+    return withTmp((tmp) => {
+      const inputs = writeLoopInputs(tmp);
+      const base = setupLoop(tmp, 42, "42");
+      const report = buildLoopReport(tmp, base.runDir, inputs.evalSet, inputs.resultsGood, "report-42-good.json");
+      const again = buildLoopReport(tmp, base.runDir, inputs.evalSet, inputs.resultsGood, "report-42-good-again.json");
+      if (report.report.report_id !== again.report.report_id) {
+        fail("同 run+eval set+results 应复算同一 report_id");
+      }
+      const r = report.report;
+      if (r.sample_count !== 9 || r.result_count !== 9 || r.missing_sample_count !== 0) {
+        fail(`eval report 计数异常：${r.sample_count}/${r.result_count}/${r.missing_sample_count}`);
+      }
+      const metricValue = (actual, value, n, nullCount, absent) =>
+        actual?.value === value &&
+        actual?.n === n &&
+        actual?.null === nullCount &&
+        actual?.absent === absent;
+      if (
+        !metricValue(r.metrics?.accuracy, 0.833333, 9, 0, 0) ||
+        !metricValue(r.metrics?.faithfulness, 0.8, 8, 1, 0)
+      ) {
+        fail(`overall 指标不符：${JSON.stringify(r.metrics)}`);
+      }
+      const abilities = r.by_ability || {};
+      const expectedSamples = {
+        "commercial-analysis-company@1.0.0": 1,
+        "commercial-analysis-research@1.0.0": 5,
+        "commercial-analysis-store@1.0.0": 1,
+        "local-ops-smoke@1.0.0": 1,
+        "local-ops-smoke@1.0.1": 1,
+      };
+      if (Object.keys(abilities).sort().join(",") !== Object.keys(expectedSamples).sort().join(",")) {
+        fail(`by_ability keys 不符：${JSON.stringify(Object.keys(abilities))}`);
+      }
+      for (const [ability, samples] of Object.entries(expectedSamples)) {
+        if (abilities[ability]?.samples !== samples || abilities[ability]?.results !== samples) {
+          fail(`ability ${ability} 样本量不符：${JSON.stringify(abilities[ability])}`);
+        }
+      }
+      const nullFaith = abilities["local-ops-smoke@1.0.1"]?.metrics?.faithfulness;
+      if (!metricValue(nullFaith, null, 0, 1, 0)) {
+        fail(`local-ops-smoke@1.0.1 faithfulness 应保留 null，实际 ${JSON.stringify(nullFaith)}`);
+      }
+
+      const registry = path.join(tmp, "registry");
+      const failGate = applyLoopGate(tmp, registry, base.runDir, report.path, inputs.gateFail, "gate-fail.json", 1);
+      if (
+        failGate.payload.passed !== false ||
+        !failGate.payload.gate.reasons.some((reason) => reason.code === "below_min" && reason.scope === "overall")
+      ) {
+        fail("min accuracy=0.95 应拒绝并给 overall below_min");
+      }
+      const nullGate = applyLoopGate(tmp, registry, base.runDir, report.path, inputs.gateNull, "gate-null.json", 1);
+      if (
+        !nullGate.payload.gate.reasons.some(
+          (reason) =>
+            reason.code === "ability_metric_missing" &&
+            reason.scope === "ability:local-ops-smoke@1.0.1" &&
+            reason.metric === "faithfulness",
+        )
+      ) {
+        fail(`null faithfulness 应给 ability_metric_missing，实际 ${JSON.stringify(nullGate.payload.gate.reasons)}`);
+      }
+      const passGate = applyLoopGate(tmp, registry, base.runDir, report.path, inputs.gatePass, "gate-pass.json", 0);
+      if (passGate.payload.passed !== true || passGate.payload.applied !== true) {
+        fail("全部阈值通过时 gate 应通过并登记 adapter");
+      }
+      return `eval_set 9 行/5 ability · report=${r.report_id} overall accuracy=0.833333(n9) faithfulness=0.8(n8/null1) · 逐 ability 样本量 1/5/1/1/1、local-ops-smoke@1.0.1 faithfulness 保持 {value:null,n:0,null:1,absent:0} · gate min=0.95 → below_min 拒绝；faithfulness min=0.5 → ability_metric_missing 拒绝；min=0.45 → 通过`;
+    });
+  },
+
+  "us-ability-training-loop.acc-ability-training-loop-3": () => {
+    return withTmp((tmp) => {
+      const inputs = writeLoopInputs(tmp);
+      const a = setupLoop(tmp, 42, "42");
+      const b = setupLoop(tmp, 43, "43");
+      const reportA = buildLoopReport(tmp, a.runDir, inputs.evalSet, inputs.resultsGood, "report-a-good.json");
+      const reportBLow = buildLoopReport(tmp, b.runDir, inputs.evalSet, inputs.resultsLow, "report-b-low.json");
+      const reportBGood = buildLoopReport(tmp, b.runDir, inputs.evalSet, inputs.resultsGood, "report-b-good.json");
+      const registry = path.join(tmp, "registry");
+
+      const freshBlocked = applyLoopGate(tmp, registry, a.runDir, reportA.path, inputs.gateFail, "01-fresh-blocked.json", 1);
+      if (freshBlocked.payload.applied !== false || freshBlocked.payload.active !== null) {
+        fail("fresh 被拒时不应注册 adapter 或设置 active");
+      }
+
+      const registered = applyLoopGate(tmp, registry, a.runDir, reportA.path, inputs.gatePass, "02-register-a.json", 0);
+      if (registered.payload.active?.adapter_id !== a.run.adapter.adapter_id) {
+        fail("首次通过应登记 adapter A 为 active");
+      }
+      const recordA = readJson(path.join(registry, "adapters", `${a.run.adapter.adapter_id}.json`));
+      if (
+        recordA.package?.package_id !== "obs-pkg-2da2df50bb509089" ||
+        recordA.package?.dataset_id !== "obs-train-e2b7a74f7a2c24f2" ||
+        recordA.config_hash !== a.job.config_hash ||
+        recordA.seed !== 42 ||
+        recordA.eval_report_id !== reportA.report.report_id
+      ) {
+        fail("adapter record 未绑定 package_id/dataset_id/config_hash/seed/eval_report_id");
+      }
+      if (!recordA.package?.input_files_sha256 || !recordA.package?.package_manifest_sha256) {
+        fail("adapter record 缺少输入文件 digest 或 package manifest digest");
+      }
+
+      const blocked = applyLoopGate(tmp, registry, b.runDir, reportBLow.path, inputs.gateDrop, "03-blocked-drop.json", 1);
+      const blockedReasons = blocked.payload.gate.reasons || [];
+      if (
+        blocked.payload.applied !== false ||
+        blocked.payload.active?.adapter_id !== a.run.adapter.adapter_id ||
+        !blockedReasons.some((reason) => reason.code === "drop_exceeds" && reason.scope === "overall") ||
+        blocked.payload.audit_event?.rollback_basis?.adapter_id !== a.run.adapter.adapter_id
+      ) {
+        fail("低分候选应被 max_drop 阻止，active 保留 A 且审计记录 rollback_basis=A");
+      }
+      const activeAfterBlocked = readJson(path.join(registry, "active.json"));
+      if (activeAfterBlocked.adapter_id !== a.run.adapter.adapter_id) {
+        fail("被阻止后 active.json 不应移动");
+      }
+
+      const promoted = applyLoopGate(tmp, registry, b.runDir, reportBGood.path, inputs.gateDrop, "04-promote-b.json", 0);
+      if (
+        promoted.payload.applied !== true ||
+        promoted.payload.active?.adapter_id !== b.run.adapter.adapter_id ||
+        promoted.payload.active?.previous_adapter_id !== a.run.adapter.adapter_id ||
+        promoted.payload.audit_event?.rollback_basis?.adapter_id !== a.run.adapter.adapter_id
+      ) {
+        fail("通过 max_drop 门禁后应登记 B 并记录 previous_adapter_id/rollback_basis=A");
+      }
+      const rollback = cliJson(["rollback-adapter", "--registry", registry, "--reason", "probe-rollback"], 0);
+      if (
+        rollback.active?.adapter_id !== a.run.adapter.adapter_id ||
+        rollback.audit_event?.event !== "adapter_rolled_back"
+      ) {
+        fail("rollback 应回到 adapter A 并 append adapter_rolled_back 审计");
+      }
+      const status = cliJson(["adapter-status", "--registry", registry], 0);
+      const events = (status.audit || []).map((event) => event.event);
+      if (
+        status.valid !== true ||
+        !Array.isArray(status.adapters) ||
+        status.adapters.length !== 2 ||
+        JSON.stringify(events) !==
+          JSON.stringify([
+            "promotion_blocked",
+            "adapter_registered",
+            "promotion_blocked",
+            "adapter_promoted",
+            "adapter_rolled_back",
+          ])
+      ) {
+        fail(`registry status/audit 不符：valid=${status.valid} adapters=${JSON.stringify(status.adapters)} events=${JSON.stringify(events)}`);
+      }
+      return `registry 5 条审计：fresh blocked 不设 active → A registered（record 绑定 package/dataset/input digests/config_hash/seed/eval_report）→ B low 被 max_drop 阻止 active 保留 A 且 rollback_basis=A → B good 晋升（previous=A）→ rollback 回 A；adapter-status valid=true / 2 adapters / audit seq 1..5 连续`;
     });
   },
 };

@@ -1,0 +1,20 @@
+# us-ability-training-loop 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：基于 v24 真实 ready 包，在临时目录运行上游 CLI 的
+# prepare-training-job / run-training-job（确定性 fixture trainer）/ build-eval-report /
+# apply-eval-gate / rollback-adapter / adapter-status；不写库、不改上游仓、不改 obs-training-exports。
+scenarios:
+  - story: us-ability-training-loop
+    scenario: acc-ability-training-loop-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-1
+    expect: "pass"
+  - story: us-ability-training-loop
+    scenario: acc-ability-training-loop-2
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-2
+    expect: "pass"
+  - story: us-ability-training-loop
+    scenario: acc-ability-training-loop-3
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-3
+    expect: "pass"

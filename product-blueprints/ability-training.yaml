@@ -2,9 +2,10 @@
 
 # 定位：把「ability 层执行观测 → 训练数据导出 → 就绪门禁 → 可消费训练包 → 训练/评估闭环」
 # 作为一条可持续迭代的产品线登记在 Tide。上游实现与 live 证据位于 `zhiyantai-internal`
-# （`docs/bench-observation-dogfood.md` §25–§48，v16–v24 训练数据基础设施）；本蓝图 v1 只做
-# 长期契约与故事基线，不把故事手改为 verified；v2 回填 4 个聚合证据 change（lineage/export/readiness/agentic-projection），
-# 每条 story 通过独立 change + 场景证据晋级，us-ability-training-loop 保持规划项不补证据。
+# （`docs/bench-observation-dogfood.md` §25–§49，v16–v28 训练数据基础设施与训练/评估/注册闭环契约）；
+# v2 回填 4 个聚合证据 change（lineage/export/readiness/agentic-projection）；
+# v3 补登 v25–v28 大版本：新格式包完整性收紧（package-integrity）与训练/评估/adapter 注册闭环（loop），
+# 每条 story 通过独立 change + 场景证据晋级，verified 由 Tide gate/verdict 按场景证据判定。
 #
 # 与相邻蓝图的边界：
 # - `bench-observation.yaml`：统一观测内核（事实信封、指标定义、快照与采集健康），是本蓝图的数据上游；
@@ -12,7 +13,7 @@
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-29
 
 vision: >-
@@ -38,7 +39,7 @@ outcomes:
   - id: O4
     text: 训练包可直接消费且自描述：包内有 splits、sft、agentic、dataset_card 与 package_manifest，覆盖长度画像、exact/normalized 泄漏诊断、agentic 工具调用配对、readiness 与 package_id 复算；index-exports 汇总历史导出/包与 lineage
   - id: O5
-    text: 训练/评估闭环（规划中）：训练与评估作业只消费已验证 package 并记录 package_id/dataset_id/digest、配置与随机种子，产出可比较评估报告和绑定数据版本的 adapter；过不了门禁不替换当前版本并保留回滚依据
+    text: 训练/评估闭环：训练与评估作业只消费已验证且 ready 的 package，记录 package_id/dataset_id/文件 digest、配置 hash 与随机种子；确定性 job/run/adapter 生成可复现证据链，评估报告给出总体与逐 ability 的 value/n/null/absent 指标，门禁不通过不替换当前 adapter 并保留回滚依据，通过才登记绑定数据版本的新 adapter 并支持回滚
 
 roles:
   - id: r-ability-author
@@ -150,27 +151,54 @@ user_stories:
       - id: acc-ability-training-agentic-2
         given: 旧版本（无 agentic 文件、无 normalized_leakage/length_profile 块）的训练包
         when: 用当前 validate-package 校验
-        then: 旧包仍按旧 seed 复算 package_id 并保持 valid，缺块/缺文件只记 legacy warning 而不被误判损坏；新包缺任一 agentic split 文件则明确报错（file_present:agentic/<split>.jsonl + agentic_matches_splits），不以 legacy 兼容掩盖新产出缺陷；新包仅缺 normalized_leakage/length_profile/readiness 块时当前校验器仍按 legacy warning 放行（2026-12-29 实测已知缺口，待上游收紧）
+        then: 旧包仍按旧 seed 复算 package_id 并保持 valid，缺块/缺文件只记 legacy warning 而不被误判损坏；新包缺任一 agentic split 文件则明确报错（file_present:agentic/<split>.jsonl + agentic_matches_splits），不以 legacy 兼容掩盖新产出缺陷；v25 起新格式包缺 normalized_leakage/length_profile/readiness 块不再按 warning 放行，分别报 invalid normalized_leakage_present / length_profile_present / readiness_block_present（见 us-ability-training-package-integrity）
+
+  - id: us-ability-training-package-integrity
+    title: 新格式训练包完整性收紧：缺失 normalized_leakage/length_profile/readiness 块明确 invalid，legacy 包保持兼容
+    as_a: r-platform-architect
+    i_want: 新格式训练包缺任一自描述校验块时 validate-package 明确判 invalid 并给出具名检查失败，同时旧版 legacy 包仍按旧 seed 复算 package_id 并保持 valid + warning
+    so_that: 新产出缺陷不会被 legacy 兼容逻辑掩盖，历史包也不会因收紧校验而被误判损坏
+    status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [ability-training-v25-package-integrity-evidence]
+    roles: [r-platform-architect, r-training-engineer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-package-integrity-1
+        given: 一个 v24 新格式训练包、一个旧版本 legacy 训练包，以及分别删除 normalized_leakage / length_profile / readiness 块的三个新格式反例包
+        when: 用当前 validate-package 逐个校验
+        then: v24 新格式包 valid=true 且 0 warning；legacy 包 valid=true（package_id 按旧 seed 复算通过）且缺块/缺 agentic 文件保留具名 legacy warning；三个新格式反例包分别 invalid 且 failed_checks 含 normalized_leakage_present / length_profile_present / readiness_block_present，不再退回 legacy warning
 
   - id: us-ability-training-loop
-    title: 训练/评估/适配器注册闭环绑定数据版本（规划中，待实现）
+    title: 训练/评估/适配器注册闭环绑定数据版本，确定性证据链与门禁回滚
     as_a: r-model-reviewer
-    i_want: 训练作业只消费已验证 package，记录 package_id/dataset_id/文件 digest、配置与随机种子，产出绑定数据版本的 adapter 与可在固定评估集比较的报告，门禁失败时保留旧版本
-    so_that: 从训练数据到模型产物的每一步可追溯，数据升级与能力定义迭代不会破坏历史评测结论
+    i_want: 训练作业只消费已验证且 ready 的 package，记录 package_id/dataset_id/文件 digest、配置 hash 与随机种子，产出确定性 job/run/adapter 证据链、可比评估报告与具名门禁裁决，门禁失败时保留旧 adapter 并记录回滚依据
+    so_that: 从训练数据到模型产物的每一步可追溯，数据升级与能力定义迭代不会破坏历史评测结论，失败切换不会污染当前版本
     status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [ability-training-loop-evidence]
     roles: [r-model-reviewer, r-training-engineer]
     domains: [bench]
     acceptance:
       - id: acc-ability-training-loop-1
         given: 一个通过 assess-export 与 validate-package 的 ready 训练包，以及显式训练配置（base model、超参、随机种子）
-        when: 启动训练与评估作业
-        then: 产物记录 package_id、dataset_id、输入文件 digest、配置 hash、随机种子、adapter digest 与 eval report 引用；同一输入与配置可复现同一数据证据链；blocked/invalid 训练包在启动前被拒绝，不进入训练
+        when: 执行 prepare-training-job 与 run-training-job
+        then: 同 package+config 两次 prepare 产出字节一致的 job_id/evidence（绑定 package_id、dataset_id、package_manifest_sha256、input_files_sha256、config_hash、seed）；同 job 两次运行复现同 run_id/adapter_id/adapter_digest/文件摘要，不同 seed 得到不同 job/run/adapter；blocked 包以 PACKAGE_NOT_READY、invalid 包以 PACKAGE_INVALID 在启动前拒绝且不产 job；admission 后 package 变化在运行前被拒绝（PACKAGE_CHANGED/PACKAGE_INVALID）
       - id: acc-ability-training-loop-2
-        given: 两个基于不同 package 版本训练出的 adapter，以及同一份固定评估集与预先声明的门禁阈值
-        when: 执行对比评估并申请切换当前 adapter
-        then: 报告同时给出总体与逐 ability 指标、样本量及 null 缺失指标；任一门禁阈值不满足时保留旧 adapter 并记录具名失败原因与回滚依据，只有全部通过才登记新 adapter 与数据版本绑定
+        given: 一个基于 ready package 训练出的 adapter run，以及同一份固定评估集、带 null 缺失指标的结果与预先声明的多组门禁阈值
+        when: 执行 build-eval-report 与 apply-eval-gate
+        then: 报告绑定 run_id/adapter_id/adapter_digest/package_id/dataset_id 与 eval_set digest，给出 overall 与逐 ability 的 value/n/null/absent、样本量与缺失样本计数，缺指标保持 null 不估算；阈值未达报 below_min、ability 指标缺失/null 报 ability_metric_missing、全部满足才通过并登记 adapter
+      - id: acc-ability-training-loop-3
+        given: 两个不同随机种子训练出的 adapter（A、B）及其评估报告，以及会触发 max_drop 的低分候选报告和 fresh adapter registry
+        when: 依次执行 fresh 拒绝、A 登记、低分 B 阻止、高分 B 晋升与 rollback-adapter，并用 adapter-status 校验
+        then: fresh 拒绝不设 active；通过首次登记写不可变 adapter record（绑定 package_id/dataset_id/package_manifest_sha256/input_files_sha256/config_hash/seed/eval_report_id）；relative 基线 max_drop 拒绝低分候选时 active 保持 A、审计记录 promotion_blocked 与 rollback_basis=A；高分 B 晋升记录 previous_adapter_id=A 与 rollback_basis=A；rollback 回到 A 并追加审计；adapter-status valid=true 且 audit seq 连续
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: 大版本回填 v25–v28 训练/评估/注册闭环：新增 us-ability-training-package-integrity（新格式包缺失三块明确 invalid，legacy 包保持 valid+warning）与 ability-training-loop-evidence（3 条场景覆盖 job/run 确定性、eval report value/n/null/absent 与具名门禁、adapter registry 阻止/晋升/回滚/状态审计）；O5 去规划中并校准为已实现契约；agentic-2 移除“缺块按 legacy warning 放行”的已知缺口；us-ability-training-loop 去规划中并补 links.changes；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
   - version: 2
     date: 2026-12-29
     note: 回填 4 个聚合证据 change（ability-training-lineage-evidence、ability-training-export-evidence、ability-training-readiness-evidence、ability-training-agentic-projection-evidence）并登记 links.changes；校准 lineage/agentic 验收文案到 v24 实测口径（pilot 无历史样本不伪造；is_error 不补默认值；新包缺元数据块按 legacy warning 属已知缺口）；us-ability-training-loop 保持规划项不补证据；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定

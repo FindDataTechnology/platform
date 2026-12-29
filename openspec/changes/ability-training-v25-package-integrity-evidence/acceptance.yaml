@@ -1,0 +1,9 @@
+# us-ability-training-package-integrity 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：校验 v24/v19 真实落盘包，并在临时目录构造缺失三个自描述块的 v24 反例包；
+# 不写库、不改上游仓、不改 obs-training-exports。
+scenarios:
+  - story: us-ability-training-package-integrity
+    scenario: acc-ability-training-package-integrity-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-package-integrity --scenario acc-ability-training-package-integrity-1
+    expect: "pass"

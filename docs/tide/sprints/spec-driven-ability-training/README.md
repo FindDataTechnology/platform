@@ -13,16 +13,22 @@ Tide `spec-driven` 开发模式基线。选它不是把方向做重，而是因�
 ## 基线文件
 
 - 产品蓝图：`product-blueprints/ability-training.yaml`
-  - 5 条 `status: draft` 故事：`us-ability-training-lineage`、`us-ability-training-export`、
+  - 6 条 `status: draft` 故事：`us-ability-training-lineage`、`us-ability-training-export`、
     `us-ability-training-readiness`、`us-ability-training-agentic-projection`、
-    `us-ability-training-loop`（最后一条为规划中的训练/评估闭环）。
+    `us-ability-training-package-integrity`、`us-ability-training-loop`。
+  - v3 登记了两个新证据 change：`ability-training-v25-package-integrity-evidence`
+    （新格式包缺 normalized_leakage/length_profile/readiness 判 invalid，legacy 包保持兼容）
+    与 `ability-training-loop-evidence`（训练 job/run 确定性、评估报告 value/n/null/absent、
+    adapter registry 阻止/晋升/回滚/状态审计）。
 - 模式必选规格对象：`docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-spec/instance.json`
   - 模板 pin：`doc-spec-driven-spec@1.0.0`。
 - 模式必选变更摘要对象：`docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-change-summary/instance.json`
   - 模板 pin：`doc-change-summary@1.0.0`。
 
-上游已实现的 v16–v24 证据在 `zhiyantai-internal` 的 `docs/bench-observation-dogfood.md` §25–§48；
-本目录不复制实现细节，只固定 Tide 侧的长期规格、边界与迭代入口。
+上游已实现的 v16–v28 证据在 `zhiyantai-internal` 的 `docs/bench-observation-dogfood.md` §25–§49；
+v26–v28 的训练/评估/adapter 注册闭环已落契约与确定性 fixture trainer 证据（真实 GPU QLoRA/SFT 未运行，
+fixture adapter 仅用于契约验证，不是可用模型权重）。本目录不复制实现细节，只固定 Tide 侧的长期规格、
+边界与迭代入口。
 
 ## 持续迭代流程（Spec-Driven）
 
@@ -45,6 +51,10 @@ Tide `spec-driven` 开发模式基线。选它不是把方向做重，而是因�
 
 ## 边界提醒
 
-- 训练/评估闭环（`us-ability-training-loop`）目前是规划故事，不宣称已实现。
+- 训练/评估闭环（`us-ability-training-loop`）的契约、测试与 fixture-trainer live 证据已实现并登记
+  `ability-training-loop-evidence`；真实 GPU QLoRA/SFT 训练未运行，实际模型权重产出属于后续迭代，
+  不能把 fixture adapter 当作可用模型权重。
+- 新格式训练包自 v25 起缺 normalized_leakage/length_profile/readiness 任一块判 invalid；legacy 包
+  仍按旧 seed 复算 package_id 并保留 legacy warning（见 `us-ability-training-package-integrity`）。
 - 不强制 ability 与 spawn 一一绑定；不可变版本 + append-only 谱系 + spawn 挂载快照保证可追溯。
 - 缺失的 token/cost/latency 保持 `null`，不估算、不把积分换算成 token；门禁只按显式策略裁决。
