@@ -1,0 +1,184 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成团队建造蓝图故事 us-tb-member-knowledge-role（建队时为岗位选择知库权限）的验收收口：运行时实现已在基线落地（上一批 pkt-072 的 lib/team-knowledge.js、server/fleet-template.js、server/fleet-provisioner.js、server/blueprint-validate.js、server/routes/fleets.js、server/routes/fleets-db.js、dsh-profile.js、server/library-mcp.js），本次不重复大规模实现，而是补齐独立可复跑的场景探针 scripts/test-team-member-knowledge-stories.mjs（A1 甲岗只读 audience=A / 乙岗读写 audience=B 经真实模板实化 + 真实 SQLite 落库 + 真实 applyMemberOverrides 下发 library MCP env + 真实 library-mcp 子进程裁决：甲读 B 被拒、甲写 A 被拒、乙写 B 成功并含负例对照；A2 越权知库声明在模板解析 / 蓝图校验 / 建队校验 / 真实 HTTP from-template 与岗位 PATCH·POST 写面均被拒并逐条点名超出条目），建立 story-evidence change openspec/changes/team-member-knowledge-role-evidence（proposal / acceptance.yaml / tasks.md / spec），并在 product-blueprints/team-builder.yaml 为故事登记 links.changes: [team-member-knowledge-role-evidence]（version 8→9 + history v9，status 保持 ready 不手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-team-member-knowledge-stories.mjs（新增）",
+        "description": "独立场景探针（带 lane-skip 标记：无参数退出 0，支持 --story us-tb-member-knowledge-role --scenario A1|A2 与 --all）。A1：以模板 fleet.knowledge.grants 授权 A 只读 / B 读写、甲岗 {audience:A,permissions:[read]}、乙岗 {audience:B,permissions:[read,write]}，经真实 parseFleetTemplate + provisionFleetFromTemplate + 真实 SQLite fleets-db 实化并断言团队授权与逐岗声明原样落库；经真实 applyMemberOverrides 把落库岗位声明下发为 library MCP env（LIBRARY_AUDIENCE / LIBRARY_KNOWLEDGE_PERMISSIONS / LIBRARY_PROJECT_ID），分别起真实 server/library-mcp.js 子进程对真实知识库种子页（audience A / B）调用工具：甲读 A 成功（负例对照）、甲读 B 被拒（does not exist）、甲写 A 与新建页被拒且 A 页内容未变；乙写 B 成功并可读回、新建页自动落 audience=B，乙读 A / 写 A 均被拒。A2：模板解析对动作越权（甲声明 read/write/review）返回 code=team_knowledge_exceeds_team_grant、exceeding=[permission:A:write,permission:A:review] 并点名两项；对 audience 越权（乙声明 C）返回 exceeding=[audience:C]；团队未授权时 fail-closed 点名 [audience:A,permission:A:read]；蓝图校验（保存团队模板）给出同 code 的 fleet 段错误并点名超出条目；建队校验被拒且不建队；真实 HTTP POST /api/fleets/from-template 400 带 code+exceeding；合法模板 HTTP 建队后真实 HTTP PATCH /api/fleets/:id/members/:mid 与 POST /api/fleets/:id/members 对越权声明同样 400、既有 knowledge 声明不被改写、不建新岗位行。"
+      },
+      {
+        "area": "openspec/changes/team-member-knowledge-role-evidence/（新增）",
+        "description": "story-evidence 载体 change：.openspec.yaml（spec-driven，created 2026-12-29）、proposal.md（frontmatter lane: fix + stories: [us-tb-member-knowledge-role]，正文记录基线实现现状、收口目标、判据口径、Non-goals 与 Impact）、acceptance.yaml（两条 command-succeeds 声明覆盖 us-tb-member-knowledge-role.A1 / .A2）、tasks.md（证据载体与验证项全部勾选）、specs/team-member-knowledge-role-evidence/spec.md（3 条 ADDED Requirement + 场景，含双侧登记要求）。"
+      },
+      {
+        "area": "product-blueprints/team-builder.yaml",
+        "description": "仅为收口登记做最小修改：us-tb-member-knowledge-role 增加 links.changes: [team-member-knowledge-role-evidence]；蓝图 version 8→9、updated 2026-12-29，history 顶部追加 version 9 记录（说明逐岗知库声明/运行期裁决/越权逐条点名与 A1/A2 证据）；故事正文、acceptance 文本与 status: ready 保持原样，未改为 verified，未改其他故事与历史条目。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-004-change-summary/instance.json",
+        "description": "在 Tide 初始化的 doc-change-summary@1.0.0 骨架上补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向探针、evidence change 各文件、蓝图与既有实现/测试），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-member-knowledge-stories.mjs --story us-tb-member-knowledge-role --scenario A1",
+        "result": "exit 0：pass us-tb-member-knowledge-role.A1: 甲岗只读 audience=A、乙岗读写 audience=B 经真实模板实化 + 真实 SQLite 落库 + 真实 applyMemberOverrides 下发 library MCP env：甲读 A 成功（负例对照）、甲读 B 被拒（不存在）、甲写 A 与新建页被拒且 A 页未变；乙写 B 成功并可读回、新建页自动落 audience=B，乙读/写 A 均被拒",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-knowledge-stories.mjs --story us-tb-member-knowledge-role --scenario A2",
+        "result": "exit 0：pass us-tb-member-knowledge-role.A2: 越权知库声明在模板解析 / 蓝图校验 / 建队校验均返回 team_knowledge_exceeds_team_grant 并逐条点名超出的 audience/permission（超出的条目：permission:A:write, permission:A:review / audience:C；含「不静默截断」），被拒模板不建队；真实 HTTP from-template 400 带 code+exceeding；岗位 PATCH/POST 同样 400 且不改写既有声明、不建新岗位行",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-member-knowledge-stories.mjs --all",
+        "result": "exit 0：pass us-tb-member-knowledge-role.A1 与 pass us-tb-member-knowledge-role.A2 两条均通过；无参数运行按 lane-skip 约定输出 usage 并退出 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-team-knowledge-role.mjs",
+        "result": "exit 0：tests 7 / pass 7 / fail 0 / skipped 0（覆盖 A1 pure、A2 shape gates、A2 parse、A2 parse/export、A2 provision、member patch、A1 real-run library MCP 子进程）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-member-knowledge-role-evidence",
+        "result": "exit 0：team-member-knowledge-role-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "exit 0：product-blueprints/team-builder.yaml: OK — 9 story(ies), version 9；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict",
+        "result": "exit 0：全部产品蓝图 OK（含 team-builder.yaml OK — 9 story(ies), version 9），✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-member-knowledge-role-evidence --strict && node scripts/openspec-ensure-purpose.mjs --root . --change team-member-knowledge-role-evidence",
+        "result": "exit 0：Change 'team-member-knowledge-role-evidence' is valid；ensure-purpose 确认已在 delta spec 带 Purpose",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js && node --test scripts/test-member-mcp-patch.mjs",
+        "result": "exit 0：8/8 通过（story-evidence-decl）与 10/10 通过（member-mcp-patch）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-team-member-knowledge-stories.mjs && node --check scripts/test-team-member-knowledge-stories.mjs && git diff --check",
+        "result": "exit 0：Checked 1 file in 104ms. No fixes applied.；node --check 通过；git diff --check 无输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-004-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次未改运行时代码；A1/A2 所依赖的实现来自当前基线已落地的 pkt-072（lib/team-knowledge.js、server/fleet-template.js、server/fleet-provisioner.js、server/blueprint-validate.js、server/routes/fleets.js、server/routes/fleets-db.js、dsh-profile.js、server/library-mcp.js 等），探针与既有 7 条测试共同佐证行为未变。",
+      "探针使用真实本地知识库目录（KNOWLEDGE_DIR）、真实 SQLite 团队库、真实 library-mcp 子进程与真实回环 HTTP 路由验证，不覆盖线上真实知库集群或生产 PG 数据。",
+      "蓝图 version 8→9、links.changes 与 story-evidence change 目前只在当前工作包 worktree；需经串行集成落 main 后，Tide 实时缺口扫描才能看到双侧登记并闭合该故事证据链；未手改故事 status（保持 ready）。",
+      "node scripts/check-product-blueprint.mjs changes --strict 全仓仍有与本次无关的既有违反（其他在途/归档 change，如 facet-bench-observation-readface、mobile-cloud-dev-agent-device-evidence 及跨仓 zhiyantai-internal 引用等，共 11 处），输出中不涉及 team-member-knowledge-role-evidence / us-tb-member-knowledge-role（零提及）；针对 team-builder 的 --strict 与全部蓝图 --strict 均通过。",
+      "工作树基线缺少 node_modules，已按同 sprint 兄弟工作树约定建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 执行测试（不入库、不进入 diff）。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "fd-memory 按 change=sprint-20261229-092128 与故事关键词检索均无既有结论（results=[]），已写入本次收口记忆页，未写凭据或机密。"
+    ],
+    "followUps": [
+      "串行集成落 main 后由 Tide gate/证据链对 team-member-knowledge-role-evidence 结算 verdict，us-tb-member-knowledge-role 按证据晋级（不要手改蓝图 status）。",
+      "后续归档该 change 时把 specs/team-member-knowledge-role-evidence/spec.md 合并进 openspec/specs/team-member-knowledge-role-evidence/spec.md。",
+      "如需覆盖线上真实知库集群 / 生产 PG，可在现有探针基础上追加受控环境注入的真实存储验收。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "knowledge-story-probe",
+      "path": "../../../../../scripts/test-team-member-knowledge-stories.mjs"
+    },
+    {
+      "id": "knowledge-role-test",
+      "path": "../../../../../scripts/test-team-knowledge-role.mjs"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/team-member-knowledge-role-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/team-member-knowledge-role-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/team-member-knowledge-role-evidence/tasks.md"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/team-member-knowledge-role-evidence/specs/team-member-knowledge-role-evidence/spec.md"
+    },
+    {
+      "id": "evidence-openspec-yaml",
+      "path": "../../../../../openspec/changes/team-member-knowledge-role-evidence/.openspec.yaml"
+    },
+    {
+      "id": "team-builder-blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "team-knowledge-lib",
+      "path": "../../../../../lib/team-knowledge.js"
+    },
+    {
+      "id": "fleet-template",
+      "path": "../../../../../server/fleet-template.js"
+    },
+    {
+      "id": "fleet-provisioner",
+      "path": "../../../../../server/fleet-provisioner.js"
+    },
+    {
+      "id": "blueprint-validate",
+      "path": "../../../../../server/blueprint-validate.js"
+    },
+    {
+      "id": "fleets-routes",
+      "path": "../../../../../server/routes/fleets.js"
+    },
+    {
+      "id": "fleets-db",
+      "path": "../../../../../server/routes/fleets-db.js"
+    },
+    {
+      "id": "dsh-profile",
+      "path": "../../../../../dsh-profile.js"
+    },
+    {
+      "id": "library-mcp",
+      "path": "../../../../../server/library-mcp.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 完成 us-tb-member-knowledge-role 验收收口：新增独立场景探针（A1/A2 真实路径）+ story-evidence change team-member-knowledge-role-evidence + 蓝图 links.changes 登记（version 9），复跑探针 A1/A2/--all、既有 7 条单测、acceptance 声明、蓝图 strict、openspec validate、biome 与对象文档校验全通过"
+    }
+  ]
+}
