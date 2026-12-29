@@ -195,11 +195,18 @@ async function callProxy(method, pathname, { role = null, body = null } = {}) {
     headers["content-type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  const res = await fetch(`${PROXY}${pathname}`, { method, headers, body: payload, redirect: "manual" });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch {}
-  return { status: res.status, text, json, verdict: res.headers.get("x-rbac-verdict"), mode: res.headers.get("x-rbac-mode") };
+  // 代理转发前瞬时 503（RBAC_UNAVAILABLE，无 x-rbac-verdict）做有限重试；真实 403 RBAC_DENIED 不重试。
+  for (let attempt = 1; ; attempt += 1) {
+    const res = await fetch(`${PROXY}${pathname}`, { method, headers, body: payload, redirect: "manual" });
+    const text = await res.text();
+    if (res.status === 503 && !res.headers.get("x-rbac-verdict") && /RBAC_UNAVAILABLE/.test(text) && attempt < 20) {
+      await sleep(250);
+      continue;
+    }
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    return { status: res.status, text, json, verdict: res.headers.get("x-rbac-verdict"), mode: res.headers.get("x-rbac-mode") };
+  }
 }
 
 const pageIds = (r) => (r.json?.pages || []).map((p) => p.id);
