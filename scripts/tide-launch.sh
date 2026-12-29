@@ -384,13 +384,11 @@ while true; do
   #      「重启后还是不动」就是它）；② 无 timeout ⇒ 回合跑完前不可能让出。
   # 现在改成与 maint_run 同形的纪律：**时间戳节流 + 重入锁 + 后台 + timeout**，
   # 与主泵完全解耦——提案岗再慢也不影响 drive 节拍。
+  # 2026-12-26（tide-proposer-sweep）：隔拍判决搬进 scripts/tide-proposer-round.sh
+  # （闸 → 回合 → 点火）。launcher 只保留 maint_run 的节流/后台/重入锁/timeout；
+  # 空 gaps 拍不再无条件起一个没有 change 目录的提案回合。
   if [ "$MODE" = "tide" ] && [ "${TIDE_PROPOSER_ENABLED:-0}" = "1" ]; then
-    maint_run proposer "PROP_WT=\"\$HOME/finddata/paas-tide-drive-tide-proposer-sweep-wt\"; \
-      if [ ! -d \"\$PROP_WT\" ]; then git -C \"$REPO\" worktree add \"\$PROP_WT\" --detach refs/remotes/gitee/main -q 2>/dev/null || true; fi; \
-      if [ -d \"\$PROP_WT\" ]; then \
-        timeout 60 git -C \"\$PROP_WT\" fetch gitee "+refs/heads/main:refs/remotes/gitee/main" -q 2>/dev/null && timeout 60 git -C \"\$PROP_WT\" reset --hard refs/remotes/gitee/main -q 2>/dev/null; \
-        TIDE_PROPOSER_BATCH=3 timeout \"\${TIDE_PROPOSER_CAP:-3600}\" node \"$CODE_ROOT/scripts/tide-run-backlog.mjs\" --changes tide-proposer-sweep --role proposer --harness claude --fleet blueprint-sweep-\$(date +%m%d%H) --repo \"\$PROP_WT\" --cwd \"\$PROP_WT\" --allow-in-flight --force-redo bl-tide-proposer-sweep; \
-      else echo 'tide launcher: ⚠ proposer worktree add failed — proposer round skipped (不跑主树)'; fi" 7200
+    maint_run proposer "bash \"$CODE_ROOT/scripts/tide-proposer-round.sh\" \"$REPO\"" 7200
   fi
   # 调度岗巡检（~1h 一拍）：判断层巡检是岗位的活，脚本只按点唤醒
   # 同上（2026-12-19 第三层根因）：也曾是同步 + TICK%240==0（TICK=0 必真）⇒
