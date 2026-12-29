@@ -110,6 +110,14 @@ test("identity 头路径与 list 投影：list 不因条件参数未知而隐藏
   });
   assert.equal(listNoIdentity.allowed, true);
   assert.equal(listNoIdentity.projectionOnly, true);
+
+  const listOtherTool = authorizeRunnerToolCall({
+    body: { server: "fleet", tool: "dispatch_post", phase: "list", identity: { fleetId: "fleet_1", memberId: "m_1" } },
+    turnByToken,
+    getMember,
+    getFleet,
+  });
+  assert.equal(listOtherTool.allowed, false, "未获授权的工具不得出现在有身份的 list 投影里");
 });
 
 test("Runner adapter：无身份 call 直接 fail-closed；远端裁决带 bearer 与 turn_token；异常 fail-closed", async () => {
