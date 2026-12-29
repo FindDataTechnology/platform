@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-29
 
 vision: >-
@@ -116,6 +116,8 @@ user_stories:
     status: draft
     roles: [r-operator]
     domains: [erp]
+    links:
+      changes: [erp-industry-templates-evidence]
     acceptance:
       - id: acc-erp-5
         given: 三套行业模板（dossier.outcomes 第二条与 boundaries 第三条）
@@ -287,6 +289,22 @@ user_stories:
 
 
 history:
+  - version: 14
+    date: 2026-12-29
+    note: >-
+      us-erp-industry-templates 挂 erp-industry-templates-evidence：1 条场景判据（acc-erp-5
+      三套行业模板跨境 crossborder@1.1.2 / 餐饮 restaurant@1.0.0 / 仓配 warehousing@1.0.0
+      各自初始化一个新租户 newco_crossborder/newco_restaurant/newco_warehousing（2026-12-29，
+      回执带日期与摘要）：科目表 8 科目、映射 maps_to 内核通用科目最小集 v1、过账规则 4 动作
+      逐项等于模板；首笔 order.placed 88.88 CNY 于 2026-12-29 按模板规则落科目（X-0005/X-0001、
+      R-0006/R-0001、SC-0004/SC-0001），借贷平衡、按分录重算余额与 fixture 预期一致；未知模板/
+      已存在租户/缺日期/非法日期/重复分录 fail-closed 且账本不变）；新增判据口径器
+      lib/erp-industry-templates.js（复用 initializeTenantFromTemplate + postFirstEntry）；
+      并冻结 2026-12-29 本地真跑带日期回执 receipts/new-tenant-template-init-2026-12-29.json
+      （真实 fd-erp-vertical-templates@20edf96 模板 pack + 真实 fd-erp-ledger-mcp@34e8e40
+      内核 seed_universal_accounts → submit_proposal → confirm_proposal → query_balance/query_entries
+      + 真实 PostgreSQL 临时库，三套新租户 schema 首笔两行平衡、模板 apply_mapping 呈现一致；
+      provenance=local-real-run 非生产线上调用回执）；status 保持 draft（不手改 verified）。
   - version: 13
     date: 2026-12-29
     note: >-

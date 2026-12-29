@@ -1,0 +1,824 @@
+{
+  "schema": "erp-industry-template-init-local-run-receipt/v1",
+  "story": "us-erp-industry-templates",
+  "scenarios": [
+    "acc-erp-5"
+  ],
+  "receipt_id": "industry-template-init:local-real-run:2026-12-29:34e8e40:20edf96",
+  "receipt_date": "2026-12-29",
+  "captured_at": "2026-12-29T09:40:45+08:00",
+  "dated": true,
+  "initialized_at": "2026-12-29",
+  "provenance": {
+    "kind": "local-real-run",
+    "note": "本地真跑回执：真实 fd-erp-vertical-templates@20edf96 三套 account-mapping pack（load_mapping_pack / apply_mapping）+ 真实 fd-erp-ledger-mcp@34e8e40 内核（create_schema/migrate → seed_universal_accounts → submit_proposal → confirm_proposal → query_balance/query_entries）连接真实 PostgreSQL 临时库（采集后 DROP）；不是生产线上调用回执，不伪造线上证据。",
+    "templates_repo": "fd-erp-vertical-templates",
+    "templates_commit": "20edf96d1e044ff1197ccb6c458cc2a415b4ead8",
+    "ledger_repo": "fd-erp-ledger-mcp",
+    "ledger_commit": "34e8e40a82b5544a33cd0ad86e677995a94c6766",
+    "database": "真实 PostgreSQL 临时库（每套模板独立租户 schema，采集后整库 DROP）",
+    "capture_script": "scripts/capture-erp-industry-template-receipt.mjs"
+  },
+  "universal_preset_version": "v1",
+  "universal_accounts_minimal_v1": [
+    {
+      "code": "1000",
+      "name": "库存现金及银行存款",
+      "account_type": "asset",
+      "preset_version": "v1"
+    },
+    {
+      "code": "1100",
+      "name": "应收账款",
+      "account_type": "asset",
+      "preset_version": "v1"
+    },
+    {
+      "code": "1200",
+      "name": "存货",
+      "account_type": "asset",
+      "preset_version": "v1"
+    },
+    {
+      "code": "1300",
+      "name": "在途结算款",
+      "account_type": "asset",
+      "preset_version": "v1"
+    },
+    {
+      "code": "2000",
+      "name": "应付账款",
+      "account_type": "liability",
+      "preset_version": "v1"
+    },
+    {
+      "code": "2100",
+      "name": "预收及暂收款",
+      "account_type": "liability",
+      "preset_version": "v1"
+    },
+    {
+      "code": "3000",
+      "name": "业主投入资本",
+      "account_type": "equity",
+      "preset_version": "v1"
+    },
+    {
+      "code": "3100",
+      "name": "留存收益",
+      "account_type": "equity",
+      "preset_version": "v1"
+    },
+    {
+      "code": "4000",
+      "name": "营业收入",
+      "account_type": "revenue",
+      "preset_version": "v1"
+    },
+    {
+      "code": "5000",
+      "name": "营业成本",
+      "account_type": "expense",
+      "preset_version": "v1"
+    },
+    {
+      "code": "5100",
+      "name": "平台及支付费用",
+      "account_type": "expense",
+      "preset_version": "v1"
+    },
+    {
+      "code": "5200",
+      "name": "其他经营费用",
+      "account_type": "expense",
+      "preset_version": "v1"
+    }
+  ],
+  "kernel_accounts_total": 33,
+  "templates": {
+    "crossborder": {
+      "tenant": "newco_crossborder",
+      "vertical": "crossborder",
+      "template_label": "跨境",
+      "template_version": "1.1.2",
+      "manifest_version": "1.4.5",
+      "mapping_pack_version": "1.1.2",
+      "industry_accounts": [
+        {
+          "code": "X-0001",
+          "name_zh": "平台销售收入",
+          "name_en": "Platform sales revenue",
+          "maps_to": "4000",
+          "kind": "revenue"
+        },
+        {
+          "code": "X-0002",
+          "name_zh": "销货成本",
+          "name_en": "Cost of goods sold",
+          "maps_to": "5000",
+          "kind": "expense"
+        },
+        {
+          "code": "X-0003",
+          "name_zh": "平台佣金与收款手续费",
+          "name_en": "Platform commission and payment fees",
+          "maps_to": "5100",
+          "kind": "expense"
+        },
+        {
+          "code": "X-0004",
+          "name_zh": "跨境物流费用",
+          "name_en": "Cross-border logistics costs",
+          "maps_to": "5200",
+          "kind": "expense"
+        },
+        {
+          "code": "X-0005",
+          "name_zh": "应收平台款",
+          "name_en": "Platform receivables",
+          "maps_to": "1100",
+          "kind": "asset"
+        },
+        {
+          "code": "X-0006",
+          "name_zh": "平台在途回款",
+          "name_en": "Platform settlements in transit",
+          "maps_to": "1300",
+          "kind": "asset"
+        },
+        {
+          "code": "X-0007",
+          "name_zh": "商品库存",
+          "name_en": "Merchandise inventory",
+          "maps_to": "1200",
+          "kind": "asset"
+        },
+        {
+          "code": "X-0008",
+          "name_zh": "供应商应付",
+          "name_en": "Supplier payables",
+          "maps_to": "2000",
+          "kind": "liability"
+        }
+      ],
+      "kernel_layer": {
+        "schema": "tenant_newco_crossborder",
+        "migrations_required": "0024_hotel_booking_event",
+        "seeded": 33,
+        "universal_present": 33,
+        "preset_version": "v1",
+        "accounts_count": 33,
+        "accounts_codes": [
+          "1000",
+          "1100",
+          "1200",
+          "1231",
+          "1300",
+          "1401",
+          "1601",
+          "1602",
+          "2000",
+          "2100",
+          "2221",
+          "2221.01",
+          "2221.01.01",
+          "2221.01.02",
+          "2221.01.04",
+          "2221.01.07",
+          "2221.02",
+          "2221.11",
+          "2221.12",
+          "2221.13",
+          "2221.14",
+          "3000",
+          "3100",
+          "4000",
+          "5000",
+          "5100",
+          "5200",
+          "5301",
+          "5403",
+          "5711",
+          "5801",
+          "6602",
+          "6603"
+        ],
+        "universal_table_rows": 33,
+        "mapping_targets_present": true
+      },
+      "posting_rules": {
+        "order.placed": {
+          "debit": "X-0005",
+          "credit": "X-0001",
+          "debit_maps_to": "1100",
+          "credit_maps_to": "4000",
+          "memo": "下单：应收平台款 / 平台销售收入"
+        },
+        "payment.received": {
+          "debit": "X-0006",
+          "credit": "X-0005",
+          "debit_maps_to": "1300",
+          "credit_maps_to": "1100",
+          "memo": "收款：平台在途回款 / 应收平台款"
+        },
+        "inventory.inbound": {
+          "debit": "X-0007",
+          "credit": "X-0008",
+          "debit_maps_to": "1200",
+          "credit_maps_to": "2000",
+          "memo": "入库：商品库存 / 供应商应付"
+        },
+        "inventory.outbound": {
+          "debit": "X-0002",
+          "credit": "X-0007",
+          "debit_maps_to": "5000",
+          "credit_maps_to": "1200",
+          "memo": "出库：销货成本 / 商品库存"
+        }
+      },
+      "first_posting": {
+        "action": "order.placed",
+        "amount": "88.88",
+        "currency": "CNY",
+        "booked_on": "2026-12-29",
+        "ref": "FIRST-CB-0001",
+        "stable_id": "NEWCO-CB-FIRST-0001",
+        "template_debit": "X-0005",
+        "template_credit": "X-0001",
+        "kernel_debit_account": "1100",
+        "kernel_credit_account": "4000",
+        "submit": {
+          "ok": true,
+          "status": "pending",
+          "proposal_id": 1
+        },
+        "confirm": {
+          "ok": true,
+          "status": "confirmed",
+          "lines": 2,
+          "txn_recorded": true
+        },
+        "balanced": true,
+        "journal_lines": [
+          {
+            "line_no": 1,
+            "account_code": "1100",
+            "direction": "debit",
+            "amount": "88.88",
+            "currency": "CNY"
+          },
+          {
+            "line_no": 2,
+            "account_code": "4000",
+            "direction": "credit",
+            "amount": "88.88",
+            "currency": "CNY"
+          }
+        ],
+        "query_balance": [
+          {
+            "account_code": "1100",
+            "debit": "88.88",
+            "credit": "0.00",
+            "balance": "88.88",
+            "entries": 1
+          },
+          {
+            "account_code": "4000",
+            "debit": "0.00",
+            "credit": "88.88",
+            "balance": "-88.88",
+            "entries": 1
+          }
+        ],
+        "template_presentation": {
+          "mapping_version": "1.1.2",
+          "vertical": "crossborder",
+          "rows": [
+            {
+              "row_key": "revenue",
+              "label_zh": "营业收入",
+              "label_en": "Revenue",
+              "debit_total": 0,
+              "credit_total": 88.88,
+              "balance": -88.88,
+              "industry_accounts": {
+                "X-0001": {
+                  "code": "X-0001",
+                  "name_zh": "平台销售收入",
+                  "name_en": "Platform sales revenue",
+                  "maps_to": "4000",
+                  "name_kernel": "营业收入"
+                }
+              }
+            },
+            {
+              "row_key": "working-capital",
+              "label_zh": "营运资本",
+              "label_en": "Working capital",
+              "debit_total": 88.88,
+              "credit_total": 0,
+              "balance": 88.88,
+              "industry_accounts": {
+                "X-0005": {
+                  "code": "X-0005",
+                  "name_zh": "应收平台款",
+                  "name_en": "Platform receivables",
+                  "maps_to": "1100",
+                  "name_kernel": "应收账款"
+                }
+              }
+            }
+          ],
+          "unmapped_balances": [],
+          "caliber_note": "呈现层口径：科目映射只重排报表与查询呈现，已落账分录零改动（kernel-of-truth 不变）"
+        }
+      }
+    },
+    "restaurant": {
+      "tenant": "newco_restaurant",
+      "vertical": "restaurant-chain",
+      "template_label": "餐饮",
+      "template_version": "1.0.0",
+      "manifest_version": "1.0.0",
+      "mapping_pack_version": "1.0.0",
+      "industry_accounts": [
+        {
+          "code": "R-0001",
+          "name_zh": "门店营业收入",
+          "name_en": "Store dining revenue",
+          "maps_to": "4000",
+          "kind": "revenue"
+        },
+        {
+          "code": "R-0002",
+          "name_zh": "门店营业成本",
+          "name_en": "Store cost of sales",
+          "maps_to": "5000",
+          "kind": "expense"
+        },
+        {
+          "code": "R-0003",
+          "name_zh": "平台佣金",
+          "name_en": "Platform commissions",
+          "maps_to": "5100",
+          "kind": "expense"
+        },
+        {
+          "code": "R-0004",
+          "name_zh": "其他经营费用",
+          "name_en": "Other operating expenses",
+          "maps_to": "5200",
+          "kind": "expense"
+        },
+        {
+          "code": "R-0005",
+          "name_zh": "渠道在途结算款",
+          "name_en": "Channel settlements in transit",
+          "maps_to": "1300",
+          "kind": "asset"
+        },
+        {
+          "code": "R-0006",
+          "name_zh": "应收账款",
+          "name_en": "Accounts receivable",
+          "maps_to": "1100",
+          "kind": "asset"
+        },
+        {
+          "code": "R-0007",
+          "name_zh": "应付账款",
+          "name_en": "Accounts payable",
+          "maps_to": "2000",
+          "kind": "liability"
+        },
+        {
+          "code": "K-1401",
+          "name_zh": "生产成本（在制品）",
+          "name_en": "Work in progress",
+          "maps_to": "1200",
+          "kind": "asset"
+        }
+      ],
+      "kernel_layer": {
+        "schema": "tenant_newco_restaurant",
+        "migrations_required": "0024_hotel_booking_event",
+        "seeded": 33,
+        "universal_present": 33,
+        "preset_version": "v1",
+        "accounts_count": 33,
+        "accounts_codes": [
+          "1000",
+          "1100",
+          "1200",
+          "1231",
+          "1300",
+          "1401",
+          "1601",
+          "1602",
+          "2000",
+          "2100",
+          "2221",
+          "2221.01",
+          "2221.01.01",
+          "2221.01.02",
+          "2221.01.04",
+          "2221.01.07",
+          "2221.02",
+          "2221.11",
+          "2221.12",
+          "2221.13",
+          "2221.14",
+          "3000",
+          "3100",
+          "4000",
+          "5000",
+          "5100",
+          "5200",
+          "5301",
+          "5403",
+          "5711",
+          "5801",
+          "6602",
+          "6603"
+        ],
+        "universal_table_rows": 33,
+        "mapping_targets_present": true
+      },
+      "posting_rules": {
+        "order.placed": {
+          "debit": "R-0006",
+          "credit": "R-0001",
+          "debit_maps_to": "1100",
+          "credit_maps_to": "4000",
+          "memo": "下单：应收账款 / 门店营业收入"
+        },
+        "payment.received": {
+          "debit": "R-0005",
+          "credit": "R-0006",
+          "debit_maps_to": "1300",
+          "credit_maps_to": "1100",
+          "memo": "收款：渠道在途结算款 / 应收账款"
+        },
+        "inventory.inbound": {
+          "debit": "K-1401",
+          "credit": "R-0007",
+          "debit_maps_to": "1200",
+          "credit_maps_to": "2000",
+          "memo": "入库：存货（在制品）/ 应付账款"
+        },
+        "inventory.outbound": {
+          "debit": "R-0002",
+          "credit": "K-1401",
+          "debit_maps_to": "5000",
+          "credit_maps_to": "1200",
+          "memo": "出库：门店营业成本 / 存货（在制品）"
+        }
+      },
+      "first_posting": {
+        "action": "order.placed",
+        "amount": "88.88",
+        "currency": "CNY",
+        "booked_on": "2026-12-29",
+        "ref": "FIRST-RS-0001",
+        "stable_id": "NEWCO-RS-FIRST-0001",
+        "template_debit": "R-0006",
+        "template_credit": "R-0001",
+        "kernel_debit_account": "1100",
+        "kernel_credit_account": "4000",
+        "submit": {
+          "ok": true,
+          "status": "pending",
+          "proposal_id": 1
+        },
+        "confirm": {
+          "ok": true,
+          "status": "confirmed",
+          "lines": 2,
+          "txn_recorded": true
+        },
+        "balanced": true,
+        "journal_lines": [
+          {
+            "line_no": 1,
+            "account_code": "1100",
+            "direction": "debit",
+            "amount": "88.88",
+            "currency": "CNY"
+          },
+          {
+            "line_no": 2,
+            "account_code": "4000",
+            "direction": "credit",
+            "amount": "88.88",
+            "currency": "CNY"
+          }
+        ],
+        "query_balance": [
+          {
+            "account_code": "1100",
+            "debit": "88.88",
+            "credit": "0.00",
+            "balance": "88.88",
+            "entries": 1
+          },
+          {
+            "account_code": "4000",
+            "debit": "0.00",
+            "credit": "88.88",
+            "balance": "-88.88",
+            "entries": 1
+          }
+        ],
+        "template_presentation": {
+          "mapping_version": "1.0.0",
+          "vertical": "restaurant-chain",
+          "rows": [
+            {
+              "row_key": "revenue",
+              "label_zh": "营业收入",
+              "label_en": "Revenue",
+              "debit_total": 0,
+              "credit_total": 88.88,
+              "balance": -88.88,
+              "industry_accounts": {
+                "R-0001": {
+                  "code": "R-0001",
+                  "name_zh": "门店营业收入",
+                  "name_en": "Store dining revenue",
+                  "maps_to": "4000",
+                  "name_kernel": "营业收入"
+                }
+              }
+            },
+            {
+              "row_key": "working-capital",
+              "label_zh": "往来与在途",
+              "label_en": "Working capital",
+              "debit_total": 88.88,
+              "credit_total": 0,
+              "balance": 88.88,
+              "industry_accounts": {
+                "R-0006": {
+                  "code": "R-0006",
+                  "name_zh": "应收账款",
+                  "name_en": "Accounts receivable",
+                  "maps_to": "1100",
+                  "name_kernel": "应收账款"
+                }
+              }
+            }
+          ],
+          "unmapped_balances": [],
+          "caliber_note": "呈现层口径：科目映射只重排报表与查询呈现，已落账分录零改动（kernel-of-truth 不变）"
+        }
+      }
+    },
+    "warehousing": {
+      "tenant": "newco_warehousing",
+      "vertical": "supply-chain",
+      "template_label": "仓配",
+      "template_version": "1.0.0",
+      "manifest_version": "1.0.0",
+      "mapping_pack_version": "1.0.0",
+      "industry_accounts": [
+        {
+          "code": "SC-0001",
+          "name_zh": "商品销售收入",
+          "name_en": "Merchandise sales revenue",
+          "maps_to": "4000",
+          "kind": "revenue"
+        },
+        {
+          "code": "SC-0002",
+          "name_zh": "商品销售成本",
+          "name_en": "Cost of merchandise sold",
+          "maps_to": "5000",
+          "kind": "expense"
+        },
+        {
+          "code": "SC-0003",
+          "name_zh": "仓储与配送费用",
+          "name_en": "Warehousing and distribution costs",
+          "maps_to": "5200",
+          "kind": "expense"
+        },
+        {
+          "code": "SC-0004",
+          "name_zh": "应收客户款",
+          "name_en": "Customer receivables",
+          "maps_to": "1100",
+          "kind": "asset"
+        },
+        {
+          "code": "SC-0005",
+          "name_zh": "库存商品",
+          "name_en": "Merchandise inventory",
+          "maps_to": "1200",
+          "kind": "asset"
+        },
+        {
+          "code": "SC-0006",
+          "name_zh": "在途结算款",
+          "name_en": "Settlements in transit",
+          "maps_to": "1300",
+          "kind": "asset"
+        },
+        {
+          "code": "SC-0007",
+          "name_zh": "应付供应商款",
+          "name_en": "Supplier payables",
+          "maps_to": "2000",
+          "kind": "liability"
+        },
+        {
+          "code": "SC-0008",
+          "name_zh": "预收客户款",
+          "name_en": "Customer advances",
+          "maps_to": "2100",
+          "kind": "liability"
+        }
+      ],
+      "kernel_layer": {
+        "schema": "tenant_newco_warehousing",
+        "migrations_required": "0024_hotel_booking_event",
+        "seeded": 33,
+        "universal_present": 33,
+        "preset_version": "v1",
+        "accounts_count": 33,
+        "accounts_codes": [
+          "1000",
+          "1100",
+          "1200",
+          "1231",
+          "1300",
+          "1401",
+          "1601",
+          "1602",
+          "2000",
+          "2100",
+          "2221",
+          "2221.01",
+          "2221.01.01",
+          "2221.01.02",
+          "2221.01.04",
+          "2221.01.07",
+          "2221.02",
+          "2221.11",
+          "2221.12",
+          "2221.13",
+          "2221.14",
+          "3000",
+          "3100",
+          "4000",
+          "5000",
+          "5100",
+          "5200",
+          "5301",
+          "5403",
+          "5711",
+          "5801",
+          "6602",
+          "6603"
+        ],
+        "universal_table_rows": 33,
+        "mapping_targets_present": true
+      },
+      "posting_rules": {
+        "order.placed": {
+          "debit": "SC-0004",
+          "credit": "SC-0001",
+          "debit_maps_to": "1100",
+          "credit_maps_to": "4000",
+          "memo": "下单：应收客户款 / 商品销售收入"
+        },
+        "payment.received": {
+          "debit": "SC-0006",
+          "credit": "SC-0004",
+          "debit_maps_to": "1300",
+          "credit_maps_to": "1100",
+          "memo": "收款：在途结算款 / 应收客户款"
+        },
+        "inventory.inbound": {
+          "debit": "SC-0005",
+          "credit": "SC-0007",
+          "debit_maps_to": "1200",
+          "credit_maps_to": "2000",
+          "memo": "入库：库存商品 / 应付供应商款"
+        },
+        "inventory.outbound": {
+          "debit": "SC-0002",
+          "credit": "SC-0005",
+          "debit_maps_to": "5000",
+          "credit_maps_to": "1200",
+          "memo": "出库：商品销售成本 / 库存商品"
+        }
+      },
+      "first_posting": {
+        "action": "order.placed",
+        "amount": "88.88",
+        "currency": "CNY",
+        "booked_on": "2026-12-29",
+        "ref": "FIRST-WH-0001",
+        "stable_id": "NEWCO-WH-FIRST-0001",
+        "template_debit": "SC-0004",
+        "template_credit": "SC-0001",
+        "kernel_debit_account": "1100",
+        "kernel_credit_account": "4000",
+        "submit": {
+          "ok": true,
+          "status": "pending",
+          "proposal_id": 1
+        },
+        "confirm": {
+          "ok": true,
+          "status": "confirmed",
+          "lines": 2,
+          "txn_recorded": true
+        },
+        "balanced": true,
+        "journal_lines": [
+          {
+            "line_no": 1,
+            "account_code": "1100",
+            "direction": "debit",
+            "amount": "88.88",
+            "currency": "CNY"
+          },
+          {
+            "line_no": 2,
+            "account_code": "4000",
+            "direction": "credit",
+            "amount": "88.88",
+            "currency": "CNY"
+          }
+        ],
+        "query_balance": [
+          {
+            "account_code": "1100",
+            "debit": "88.88",
+            "credit": "0.00",
+            "balance": "88.88",
+            "entries": 1
+          },
+          {
+            "account_code": "4000",
+            "debit": "0.00",
+            "credit": "88.88",
+            "balance": "-88.88",
+            "entries": 1
+          }
+        ],
+        "template_presentation": {
+          "mapping_version": "1.0.0",
+          "vertical": "supply-chain",
+          "rows": [
+            {
+              "row_key": "revenue",
+              "label_zh": "营业收入",
+              "label_en": "Revenue",
+              "debit_total": 0,
+              "credit_total": 88.88,
+              "balance": -88.88,
+              "industry_accounts": {
+                "SC-0001": {
+                  "code": "SC-0001",
+                  "name_zh": "商品销售收入",
+                  "name_en": "Merchandise sales revenue",
+                  "maps_to": "4000",
+                  "name_kernel": "营业收入"
+                }
+              }
+            },
+            {
+              "row_key": "working-capital",
+              "label_zh": "营运资本",
+              "label_en": "Working capital",
+              "debit_total": 88.88,
+              "credit_total": 0,
+              "balance": 88.88,
+              "industry_accounts": {
+                "SC-0004": {
+                  "code": "SC-0004",
+                  "name_zh": "应收客户款",
+                  "name_en": "Customer receivables",
+                  "maps_to": "1100",
+                  "name_kernel": "应收账款"
+                }
+              }
+            }
+          ],
+          "unmapped_balances": [],
+          "caliber_note": "呈现层口径：科目映射只重排报表与查询呈现，已落账分录零改动（kernel-of-truth 不变）"
+        }
+      }
+    }
+  },
+  "checks": {
+    "three_templates_initialized": true,
+    "all_mapping_targets_present_in_kernel_accounts": true,
+    "all_first_postings_balanced": true,
+    "all_template_presentations_include_rule_accounts": true,
+    "all_tenants_new_schema": true
+  }
+}
