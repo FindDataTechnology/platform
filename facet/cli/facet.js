@@ -1206,6 +1206,40 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "ability",
+    summary: "本地 Ability registry 运维 CLI：校验、发布不可变版本、查看能力（HTTP 发布仍受 RBAC 约束）",
+    usage: "  facet ability <validate|publish|list|show> [options]",
+    usageLines: [
+      "  facet ability validate --file <manifest.json|->",
+      "  facet ability publish --file <manifest.json|-> [--channel stable] [--published-by <actor>] [--url <postgres-url>]",
+      "  facet ability list",
+      "  facet ability show <abilityId> [--version <version>]",
+    ],
+    flags: [
+      { flag: "--file <path>", desc: "validate/publish：ability manifest JSON 文件路径，或 - 读取 stdin" },
+      { flag: "--channel <name>", desc: "publish：频道名（缺省 stable）" },
+      { flag: "--published-by <actor>", desc: "publish：写入审计的发布者（缺省 facet-cli）" },
+      { flag: "--url <postgres-url>", desc: "覆盖本地 PG 目标（缺省 FACET_PG_URI / FACET_PG_*）" },
+      { flag: "--version <version>", desc: "show：查看指定版本" },
+      { flag: "--json", desc: "结构化输出（默认也是单行 JSON）" },
+    ],
+    subcommands: [
+      { name: "validate", summary: "校验 ability/1 manifest（不读写能力库）" },
+      { name: "publish", summary: "通过本地 store 发布不可变版本（同内容幂等，同版本不同内容拒绝）" },
+      { name: "list", summary: "列出本地能力库的 ability" },
+      { name: "show", summary: "查看单个 ability 及全部已发布版本" },
+    ],
+    exitCodes: {"0":"成功","1":"执行失败或校验不通过（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
+    examples: [
+      'facet ability validate --file ability.json',
+      'facet ability publish --file ability.json --published-by local-operator',
+      'facet ability show local-ops-smoke',
+    ],
+    details: [
+      "HTTP `POST /api/abilities` 仍要求 creators/platform/admin 组身份；本命令仅面向持有本地 PG 凭据的单机运维者，复用同一 ability-store 校验与不可变版本约束，不改变 HTTP RBAC，也不提供匿名 HTTP 写入。",
+    ],
+  },
+  {
     name: "goal",
     summary: "FACET 目标驱动自迭代控制面（goal-loop/1）：目标契约、证据候选排序、双层收敛轮次与停机决策（PG 持久化）",
     usage: "  facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
@@ -10130,6 +10164,14 @@ if (isMain) {
     if (rawArgs[0] === "capability") {
       const { capabilityMain } = await import("./capability-commands.mjs");
       const code = await capabilityMain(rawArgs.slice(1));
+      await exitAfterFlush(code);
+    }
+    // `facet ability <validate|publish|list|show>` — 本地 ability registry 运维面：
+    // HTTP `/api/abilities` 仍受 creators/platform/admin RBAC 约束；本命令持有本地 PG
+    // 凭据时走同一不可变 store 发布/查询，不开匿名 HTTP 写路径。
+    if (rawArgs[0] === "ability") {
+      const { abilityMain } = await import("./ability-commands.mjs");
+      const code = await abilityMain(rawArgs.slice(1));
       await exitAfterFlush(code);
     }
     // `facet adm <dataset build|mode>` — ADM (Ability Decision Model) 命令面：
