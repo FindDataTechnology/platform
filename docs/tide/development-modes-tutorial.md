@@ -73,14 +73,18 @@ node facet/cli/facet.js workstream show --id tdd-alpha
 node facet/cli/facet.js workstream tick --id tdd-alpha   # 手动推进一次；supervisor 会自动 tick
 node facet/cli/facet.js workstream pause --id tdd-alpha
 node facet/cli/facet.js workstream resume --id tdd-alpha
+node facet/cli/facet.js workstream recover --id tdd-alpha --dry-run       # 查看最近可恢复 Run 会重排哪些包
+node facet/cli/facet.js workstream retry --id tdd-alpha --note "修复环境后重试"  # 把 failed/blocked/needs_attention 等包重新排队
 node facet/cli/facet.js workstream remove --id tdd-alpha
 ```
+
+> Run 恢复：`workstream recover|retry`（HTTP `POST /api/tide/workstreams/action {"id","action":"recover","run?","packets?","note?"}`）只重新排队 `failed`/`verify_failed`/`merge_conflict`/`blocked`/`needs_attention`/`interrupted` 包，保留阶段进度、文档对象与门禁证据；存在 `running` 包时 fail-closed（`WORKSTREAM_RUN_ACTIVE`）。每次恢复写入 `packet.recoveryLog` 与 `record.recoveryLog`（操作者/说明/原状态/原错误），并把 Run 置回 `planned`，活跃 Workstream 的 supervisor 下一拍会按 `queued` 自动重新拉起该 Run；看板最近 Run 行显示可恢复包数并提供「重试 N 项」按钮。
 
 > 阶段素材：8 个内置模式都带有执行手册素材；除 `fast-sprint` 的两份通用材料外，其余 7 个模式的手册按 `stages` 精确绑定阶段，阶段提示词只注入匹配的素材（如 TDD `red/green/refactor` 注入红绿重构手册、`verify/land` 注入验证交付手册；BDD `specify` 注入场景手册、其余阶段注入实现验证手册）。素材内容与 `sha256` 随模式快照冻结，可在看板模式卡片与 `/api/tide/modes` 查看。
 >
 > 阶段执行：内置 `tdd`/`bdd`/`ddd`/`discovery`/`spec-driven` 均使用 `method.stageExecution: "serial"`。TDD Workstream 的单项 Run 会按 `red→green→refactor→verify→land` 逐阶段发提示词、逐阶段提交并检查阶段文档门禁（red 必选测试计划 `red-docs`、land 必选变更摘要）；BDD 按 `specify→implement→verify→land`（`specify-docs` + `scenario-review` 自动 judge），DDD 领域流按 `discover→model→implement→verify→land`（`model-docs` + `domain-review` 自动 judge、land 必选变更摘要），Discovery 探索轮按 `frame→research→synthesize→decide`（`evidence-review` 自动 judge + 两份必选文档），Spec-Driven 按 `specify→design→implement→verify→land`（`spec-docs` + `spec-review` 自动 judge）。会改代码的模式均声明 `verify-command`，未配置验证命令时明确 skipped；自动 judge 可用 `facet sprint judge` 重评或用看板/`facet sprint approve` 人工覆盖。Workstream 卡片会显示活跃 Run 内每个包的当前阶段 `当前/总阶段` 与阻塞门禁，并列出最近结束 Run 的阶段完成进度与状态（`recentRuns`，最多 5 条）以及活跃/已结束 Run 计数；点「查看」可直接切到该 Run 的详情抽屉。也可用 `facet workstream show|status`、`facet sprint status --id <runId>` 或 `/sprint` 看板查看完整阶段结果与文档门禁。
 
-看板 `/sprint` 顶部「并行工作流（Workstreams）」面板可查看全局槽位 `active/18`、各工作流活跃 Run 与最近结束 Run 的阶段进度/状态统计，并在本地同源模式创建/暂停/恢复/删除工作流。HTTP 面：
+看板 `/sprint` 顶部「并行工作流（Workstreams）」面板可查看全局槽位 `active/18`、各工作流活跃 Run 与最近结束 Run 的阶段进度/状态统计，并在本地同源模式创建/暂停/恢复/删除工作流，以及对最近结束 Run 的失败/受阻/待关注包一键「重试」。HTTP 面：
 
 ```bash
 curl -s http://127.0.0.1:3155/api/tide/workstreams
@@ -89,6 +93,8 @@ curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/create \
   -d '{"id":"tdd-alpha","mode":"tdd","blueprint":"alpha","maxSlots":2}'
 curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/action \
   -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","action":"pause"}'
+curl -s -X POST http://127.0.0.1:3155/api/tide/workstreams/action \
+  -H 'Content-Type: application/json' -d '{"id":"tdd-alpha","action":"recover","run":"<runId>","note":"修复后重试"}'
 ```
 
 编排策略由 mode manifest 的 `orchestration` 声明，创建 Workstream 时固定进快照：
@@ -278,6 +284,7 @@ node facet/cli/facet.js mode use acme-ability --repo .
 | 想同时用 TDD 和 fast-sprint 迭代 | 不要切 active；分别创建 Workstream（如 `tdd-alpha` + `sprint-beta`），共享 18 槽并行 |
 | `WORKSTREAM_EXISTS` | 更换 `--id`，或确认后加 `--force` 覆盖；用 `facet workstream list` 查看现有工作流 |
 | 工作流没有自动启动 | 确认 supervisor 在 sprint 泵模式且存在 `<dispatch>/workstreams/*.json`；也可手动 `facet workstream tick --id <id>` |
+| Run 失败/受阻/待关注 | 看板最近 Run 点「重试 N 项」，或 `facet workstream recover --id <id> --dry-run` 后 `facet workstream retry --id <id> --note "<原因>"`；存在运行中包返回 `WORKSTREAM_RUN_ACTIVE`，另请检查 supervisor 是否在跑、工作流是否 paused |
 
 ## 9. 相关文档
 

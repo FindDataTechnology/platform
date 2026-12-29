@@ -47,7 +47,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
    - 文档：`documents[]`（`format: object|file`、模板 pin `{id,version,digest}`、输出路径、`stage`、`when` 条件）；
    - 绑定：`bindings.memory`（fd-memory 域/键）、`bindings.a2a`（生命周期通知与角色/负责人路由）、`bindings.abilities`（Facet pack/skill 能力装配）；
    - 继承：`extends` + `facet mode init <id> --from <base>`，材料/文档/阶段/门禁/角色按 id 合并，绑定递归合并，快照记录 `lineage` 与 `digest`。
-2. **工作流（Workstream，`tide-workstream/1`，`<dispatch>/workstreams/<id>.json`）** ——某个 Mode 的运行实例，固定 `modeSnapshot`（含 orchestration）、仓库与作用域（`scope: {blueprint, domain, includeChanges}`）、并发上限 `maxSlots`；`per-item` 最多并行 `maxSlots` 个单项 Run，其余策略同时一个 Run。多个 Workstream 可并行运行、互不覆盖 mode，同仓库不同蓝图/领域可分别用不同 mode。摘要、CLI、API 与 `/sprint` 卡片同时暴露 `activeRuns` 和 `recentRuns` 的每包阶段进度/阻塞门禁、`activeRunCount/finishedRunCount/runStatusCounts`，既可看当前在做哪一阶段，也可回看最近结束 Run 的结果与阶段进度。
+2. **工作流（Workstream，`tide-workstream/1`，`<dispatch>/workstreams/<id>.json`）** ——某个 Mode 的运行实例，固定 `modeSnapshot`（含 orchestration）、仓库与作用域（`scope: {blueprint, domain, includeChanges}`）、并发上限 `maxSlots`；`per-item` 最多并行 `maxSlots` 个单项 Run，其余策略同时一个 Run。多个 Workstream 可并行运行、互不覆盖 mode，同仓库不同蓝图/领域可分别用不同 mode。摘要、CLI、API 与 `/sprint` 卡片同时暴露 `activeRuns` 和 `recentRuns` 的每包阶段进度/阻塞门禁、`activeRunCount/finishedRunCount/runStatusCounts`，既可看当前在做哪一阶段，也可回看最近结束 Run 的结果与阶段进度；失败/受阻/待关注包可在看板或 `facet workstream recover|retry` 重新排队（保留阶段/文档/门禁证据、写恢复审计、运行中 fail-closed），由 supervisor 自动续跑。
 3. **运行体（Run）与执行单元（Packet/Job）** ——Workstream 领取工作项后生成 Run（沿用 `facet-sprint/1` 存储，附 `workstreamId/runKind/modeLabel/orchestration/globalSlotPool`）；`runKind` 由策略映射：`batch→sprint`、`per-item→item`、`scope-stream→stream`、`exploration-round→round`。Run 内含 Packet（独立 worktree + ACP 会话 + 阶段/门禁/文档/证据），并行执行但共享全局 18 槽与仓库级 main 落地锁；工作项用 `<dispatch>/claims/<sha1(repo+candidateId)>.json` 原子领取，避免多个 Workstream 规划同一 story/change。
 4. **阶段方法（Stage Method）**：阶段可声明 `method`、`practices`、`role`、`exitCriteria`；同一模式可以在发现阶段用 Discovery、建模阶段用 DDD、规格阶段用 BDD、实现阶段用 TDD、交付阶段用 DevOps。`serial` 模式按阶段断点执行，每阶段独立提示词/提交/门禁并维护 `stageIndex` 与 `stageResults`；内置 `tdd`、`bdd`、`ddd`、`discovery`、`spec-driven`、`hybrid` 已启用 `stageExecution: "serial"`，TDD 的 `red→green→refactor→verify→land` 是真正串行循环而不是一次纵切。
 5. **门禁与审批（Gate）**：`auto`（`result-done`/`documents-required`/`documents-stage`/`verify-command`/`integration-verify`/shell `command`）、`manual`、`judge`（外部命令或本地 ACP harness，严格 JSON 裁决，fail-closed）；所有审批写入 `gateApprovals/gateApprovalLog/gateJudgeRuns`，已集成包冻结。
@@ -92,7 +92,7 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - `facet mode use <id|auto>`：`auto` 让泵在实验或推荐结果中选择；
 - `facet sprint plan --mode auto|recommend --goal "..."`；
 - `facet mode validate [--strict-abilities]` 检查 manifest、模板 pin、能力缺失；
-- `facet workstream create --id <id> --mode <mode> --repo <dir> [--blueprint <id>|--domain <name>] [--max-items N] [--max-slots N]`：创建并行工作流；`facet workstream list|show|tick|pause|resume|remove` 管理运行；`/sprint` 看板提供 Workstream 面板与全局槽位状态。
+- `facet workstream create --id <id> --mode <mode> --repo <dir> [--blueprint <id>|--domain <name>] [--max-items N] [--max-slots N]`：创建并行工作流；`facet workstream list|show|tick|pause|resume|remove|recover|retry` 管理运行（`recover|retry` 支持 `--run`/`--packets`/`--note`/`--dry-run`）；`/sprint` 看板提供 Workstream 面板与全局槽位状态。
 
 ## 六、模式实验、覆盖与治理闭环
 
@@ -117,5 +117,5 @@ Tide 的设计哲学因此是：**共享一个执行内核（Run/Packet + 全局
 - 三车道与流程模板：`docs/development-lanes.md` §十一、`docs/development-flows.md`
 - 对象模板作者面：`facet object-template --help`、`docs/domain-solution-iteration.md`
 - 看板与只读 API：`/sprint`、`GET /api/tide/sprint`（含 `modeExperiments`、`modeStats`、`stageOverrides`、`abilityBinding`、`workstreams`、`globalSlots`）
-- 并行工作流 API：`GET /api/tide/workstreams`（本地同源可写），`POST /api/tide/workstreams/create`、`POST /api/tide/workstreams/action`（`pause|resume|remove`）；存储 `<dispatch>/workstreams/*.json`、claims `<dispatch>/claims/*.json`、槽位 `<dispatch>/slots/*.lease`、落地锁 `<dispatch>/locks/*.lock`
+- 并行工作流 API：`GET /api/tide/workstreams`（本地同源可写），`POST /api/tide/workstreams/create`、`POST /api/tide/workstreams/action`（`pause|resume|remove|recover`）；存储 `<dispatch>/workstreams/*.json`、claims `<dispatch>/claims/*.json`、槽位 `<dispatch>/slots/*.lease`、落地锁 `<dispatch>/locks/*.lock`
 - Mode 编排策略：`orchestration.strategy=batch|per-item|scope-stream|exploration-round`，`timebox=sprint|none`；`fast-sprint` 的 batch Run 才叫 Sprint；TDD/BDD/DDD/Discovery 不要求 Sprint。

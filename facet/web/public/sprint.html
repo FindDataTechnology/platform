@@ -819,7 +819,10 @@
             + recentRuns.map((r) => {
                 const progress = Array.isArray(r.stageProgress) ? r.stageProgress : [];
                 const stages = progress.length ? ' · ' + esc(progress.map((p) => p.id + ':' + (p.totalStages ? (p.currentStage === "done" ? "完成" : (p.currentStage || "—") + " " + Math.min(p.stageIndex + 1, p.totalStages) + "/" + p.totalStages) : (p.currentStage || "—"))).join(" / ")) : '';
-                return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(statusLabel(r.status)) + '</span><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 项' + stages + '</span><button type="button" data-ws-run="' + esc(r.runId) + '">查看</button></div>';
+                const recoverable = Number(r.recoverableCount) || 0;
+                const recoverBtn = recoverable > 0 ? '<button type="button" data-ws-recover="' + esc(r.runId) + '" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + ' title="把失败/受阻/待关注包重新排队，supervisor 会再次拉起该 Run">重试 ' + recoverable + ' 项</button>' : '';
+                const recoveryNote = Number(r.recoveryCount) > 0 ? ' · 已恢复 ' + esc(r.recoveryCount) + ' 次' : '';
+                return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(statusLabel(r.status)) + '</span><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 项' + stages + recoveryNote + '</span><button type="button" data-ws-run="' + esc(r.runId) + '">查看</button>' + recoverBtn + '</div>';
               }).join('') + '</div>'
           : '';
         return '<article style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff">'
@@ -2318,6 +2321,26 @@
             await load();
             const sprintSel = $("sprintSelect");
             if (sprintSel && typeof sprintSel.scrollIntoView === "function") sprintSel.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+          return;
+        }
+        const recoverBtn = e.target.closest("[data-ws-recover]");
+        if (recoverBtn) {
+          const runId = recoverBtn.dataset.wsRecover;
+          const wsId = recoverBtn.dataset.wsId;
+          if (!runId || !wsId) return;
+          recoverBtn.disabled = true;
+          state.workstreamNotice = "正在重新排队 " + runId + " 的失败/受阻包…";
+          renderWorkstreams();
+          try {
+            const out = await submitWorkstreamAction({ id: wsId, action: "recover", run: runId });
+            const n = Array.isArray(out.recovered) ? out.recovered.length : 0;
+            state.workstreamNotice = "已重新排队 " + n + " 个包（" + runId + "）" + (out.willRun ? "，supervisor 将自动拉起该 Run" : "；工作流当前已暂停，恢复工作流后才会运行");
+            await loadWorkstreams();
+            await load();
+          } catch (err) {
+            state.workstreamNotice = "重试失败：" + (err instanceof Error ? err.message : String(err));
+            renderWorkstreams();
           }
           return;
         }

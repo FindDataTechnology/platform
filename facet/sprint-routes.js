@@ -35,6 +35,8 @@ import {
   pauseWorkstream,
   resumeWorkstream,
   removeWorkstream,
+  findRecoverableWorkstreamRun,
+  recoverWorkstreamRun,
 } from "../lib/tide-workstreams.js";
 import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDispatchDir } from "../lib/tide-slot-pool.js";
 
@@ -772,15 +774,16 @@ export function buildWorkstreamsPayload({ env = process.env, repo = null, writeE
     schema: "tide-workstreams-view/1",
     generatedAt: Date.now(),
     readOnly: true,
-    capabilities: { write: Boolean(writeEnabled), create: Boolean(writeEnabled), lifecycle: Boolean(writeEnabled) },
+    capabilities: { write: Boolean(writeEnabled), create: Boolean(writeEnabled), lifecycle: Boolean(writeEnabled), recover: Boolean(writeEnabled) },
     count: workstreams.length,
     workstreams,
     globalSlots: globalSlotStatus({ dispatchDir }),
     landLocks: landLockStatus({ dispatchDir }),
     guide: {
-      cli: "facet workstream create|list|show|tick|pause|resume|remove",
+      cli: "facet workstream create|list|show|tick|pause|resume|remove|recover|retry",
       create: writeEnabled ? "POST /api/tide/workstreams/create" : null,
       action: writeEnabled ? "POST /api/tide/workstreams/action" : null,
+      recover: writeEnabled ? "POST /api/tide/workstreams/action {action:\"recover\", id, run?, packets?, by?, note?}" : null,
       note: "一个 Workstream 固定一个 mode 快照与仓库范围；多个 Workstream 并行，共享全局 18 槽与串行落地锁。Sprint 仅是 batch 策略下 fast-sprint 的批次名称。",
     },
   };
@@ -1063,12 +1066,39 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
       const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       const id = String(body.id ?? "").trim();
       const action = String(body.action ?? "").trim();
-      if (!id || !["pause", "resume", "remove"].includes(action)) {
-        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|remove) are required" });
+      if (!id || !["pause", "resume", "remove", "recover"].includes(action)) {
+        res.status(400).json({ ok: false, error: "invalid_request", code: "USAGE", detail: "id and action(pause|resume|remove|recover) are required" });
         return;
       }
       try {
         const dispatchDir = resolveSlotDispatchDir(process.env);
+        if (action === "recover") {
+          const existing = readWorkstream(id, { dispatchDir });
+          if (!existing) {
+            res.status(404).json({ ok: false, error: "workstream_not_found", code: "WORKSTREAM_NOT_FOUND", detail: `workstream not found: ${id}` });
+            return;
+          }
+          let runId = String(body.run ?? "").trim();
+          if (!runId) {
+            const latest = findRecoverableWorkstreamRun(id, { env: process.env });
+            if (!latest) {
+              res.status(404).json({ ok: false, error: "workstream_run_no_recoverable", code: "WORKSTREAM_RUN_NO_RECOVERABLE", detail: `no run with recoverable failed/blocked packets for workstream: ${id}` });
+              return;
+            }
+            runId = latest.runId;
+          }
+          const result = recoverWorkstreamRun(runId, {
+            workstreamId: id,
+            packetIds: body.packets ?? null,
+            by: typeof body.by === "string" && body.by.trim() ? body.by.trim() : (user?.email ? String(user.email) : "dashboard"),
+            note: typeof body.note === "string" ? body.note : "",
+            dryRun: body.dryRun === true,
+            env: process.env,
+            dispatchDir,
+          });
+          res.status(200).json({ ...result, workstream: summarizeWorkstream(existing, { env: process.env }) });
+          return;
+        }
         if (action === "remove") {
           const removed = removeWorkstream(id, { dispatchDir });
           if (!removed) {
@@ -1086,7 +1116,17 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
         const ws = action === "pause" ? pauseWorkstream(id, { dispatchDir }) : resumeWorkstream(id, { dispatchDir });
         res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
       } catch (err) {
-        res.status(500).json({ ok: false, error: "workstream_action_failed", code: err?.code ?? "WORKSTREAM_ERROR", detail: String(err?.message ?? err).slice(0, 300) });
+        const code = err?.code ?? "WORKSTREAM_ERROR";
+        const status = ["WORKSTREAM_NOT_FOUND", "WORKSTREAM_RUN_NOT_FOUND", "WORKSTREAM_RUN_NO_RECOVERABLE", "WORKSTREAM_RUN_UNBOUND"].includes(code)
+          ? 404
+          : (["WORKSTREAM_RUN_ACTIVE", "WORKSTREAM_RUN_MISMATCH", "WORKSTREAM_PACKET_NOT_RECOVERABLE"].includes(code) ? 409 : 500);
+        res.status(status).json({
+          ok: false,
+          error: String(code).toLowerCase(),
+          code,
+          detail: String(err?.message ?? err).slice(0, 300),
+          ...(err?.details ? { details: err.details } : {}),
+        });
       }
     });
   }

@@ -19,7 +19,10 @@ import {
   reconcileClaims,
   summarizeWorkstream,
   activeRunsForWorkstream,
+  findRecoverableWorkstreamRun,
+  recoverWorkstreamRun,
 } from "../lib/tide-workstreams.js";
+import { readSprintRecord, saveSprintRecord } from "../lib/facet-sprint.js";
 import {
   acquireGlobalSlot,
   globalSlotStatus,
@@ -436,6 +439,97 @@ test("TDD workstream tick creates single-item runs scoped to blueprint and claim
   assert.ok(snapshot.globalSlots);
 });
 
+test("workstream run recovery requeues failed/blocked packets, is dry-run safe, fail-closed while running and audit logged", async () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-recover", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }, { env, dispatchDir });
+  const ticked = tickWorkstreamById("tdd-recover", { env });
+  assert.equal(ticked.created.length, 2);
+  const runId = ticked.created[0].runId ?? ticked.created[0].sprintId ?? ticked.created[0].id;
+  const record = readSprintRecord(runId, { dir: sprintDir });
+  assert.ok(record, "ticked run should be readable");
+  assert.equal(record.packets.length, 1);
+  record.packets[0].status = "failed";
+  record.packets[0].lastError = "harness exited 1";
+  record.packets[0].failureKind = "harness_error";
+  record.packets[0].failureRetryable = true;
+  record.status = "failed";
+  saveSprintRecord(record, { dir: sprintDir });
+
+  const latest = findRecoverableWorkstreamRun("tdd-recover", { env });
+  assert.equal(latest.runId, runId);
+  assert.equal(latest.recoverableCount, 1);
+  const summary = summarizeWorkstream(readWorkstream("tdd-recover", { dispatchDir }), { env });
+  assert.equal(summary.recentRuns[0].recoverableCount, 1);
+  assert.equal(summary.recentRuns[0].recoverablePackets[0].status, "failed");
+
+  // A running packet blocks recovery (fail-closed).
+  const activeRecord = readSprintRecord(runId, { dir: sprintDir });
+  activeRecord.packets[0].status = "running";
+  saveSprintRecord(activeRecord, { dir: sprintDir });
+  assert.throws(() => recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir }), (err) => err.code === "WORKSTREAM_RUN_ACTIVE");
+  const restored = readSprintRecord(runId, { dir: sprintDir });
+  restored.packets[0].status = "failed";
+  saveSprintRecord(restored, { dir: sprintDir });
+
+  // Dry run reports what would change without mutating the record.
+  const dry = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir, dryRun: true });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.recovered.length, 1);
+  assert.equal(dry.recovered[0].fromStatus, "failed");
+  assert.equal(readSprintRecord(runId, { dir: sprintDir }).packets[0].status, "failed");
+
+  // Selecting a non-recoverable packet is rejected with details.
+  assert.throws(
+    () => recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir, packetIds: ["pkt-does-not-exist"] }),
+    (err) => err.code === "WORKSTREAM_PACKET_NOT_RECOVERABLE" && err.details.packets[0].reason === "not_found",
+  );
+
+  const result = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir, by: "tester", note: "retry after fix" });
+  assert.equal(result.ok, true);
+  assert.equal(result.willRun, true);
+  assert.equal(result.recovered.length, 1);
+  assert.equal(result.recovered[0].fromStatus, "failed");
+  assert.equal(result.recovered[0].toStatus, "queued");
+  const after = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(after.packets[0].status, "queued");
+  assert.equal(after.packets[0].lastError, null);
+  assert.equal(after.packets[0].failureKind, null);
+  assert.equal(after.packets[0].failureRetryable, null);
+  assert.equal(after.packets[0].recoveryCount, 1);
+  assert.equal(after.packets[0].recoveryLog.length, 1);
+  assert.equal(after.packets[0].recoveryLog[0].by, "tester");
+  assert.equal(after.packets[0].recoveryLog[0].note, "retry after fix");
+  assert.equal(after.packets[0].recoveryLog[0].previousError, "harness exited 1");
+  assert.equal(after.status, "planned");
+  assert.equal(after.recoveryLog.length, 1);
+  assert.equal(after.recoveryLog[0].action, "workstream_recover");
+  assert.equal(after.stats.byStatus.queued, 1);
+  assert.equal(activeRunsForWorkstream("tdd-recover", { env }).some((r) => r.sprintId === runId), true, "requeued run becomes active again");
+
+  // CLI `retry` picks the latest recoverable run automatically and appends audit history.
+  const blocked = readSprintRecord(runId, { dir: sprintDir });
+  blocked.packets[0].status = "blocked";
+  blocked.packets[0].lastError = "missing env";
+  blocked.status = "needs_attention";
+  saveSprintRecord(blocked, { dir: sprintDir });
+  const lines = [];
+  const code = await workstreamMain(["retry", "--id", "tdd-recover", "--sprint-dir", sprintDir, "--by", "cli", "--note", "second pass"], { env, log: (line) => lines.push(line) });
+  assert.equal(code, 0);
+  const out = JSON.parse(lines[lines.length - 1]);
+  assert.equal(out.runId, runId);
+  assert.equal(out.recovered[0].fromStatus, "blocked");
+  const finalRecord = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(finalRecord.packets[0].recoveryCount, 2);
+  assert.equal(finalRecord.packets[0].recoveryLog[1].fromStatus, "blocked");
+
+  // No recoverable packets left: explicit run returns a no-op reason; auto lookup throws.
+  const noop = recoverWorkstreamRun(runId, { env, sprintDir, dispatchDir });
+  assert.equal(noop.recovered.length, 0);
+  assert.equal(noop.reason, "no_recoverable_packets");
+  assert.equal(findRecoverableWorkstreamRun("tdd-recover", { env }), null);
+});
+
 test("workstream HTTP API lists, creates, pauses, resumes and removes only same-origin", async () => {
   const repo = makeRepo();
   const { dispatchDir, sprintDir } = workspaceEnv();
@@ -487,6 +581,34 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
       assert.equal(activeRun.stageProgress[0].currentStage, "red");
       assert.equal(activeRun.stageProgress[0].stageIndex, 0);
     }
+    const failedRunId = withRuns.workstreams[0].activeRuns[0].runId;
+    const failedRecord = readSprintRecord(failedRunId, { dir: sprintDir });
+    failedRecord.packets[0].status = "verify_failed";
+    failedRecord.packets[0].lastError = "acceptance gate failed";
+    failedRecord.status = "verify_failed";
+    saveSprintRecord(failedRecord, { dir: sprintDir });
+    const recoveredRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "recover", note: "retry from board" }),
+    });
+    const recovered = await recoveredRes.json();
+    assert.equal(recoveredRes.status, 200, JSON.stringify(recovered));
+    assert.equal(recovered.runId, failedRunId);
+    assert.equal(recovered.recovered.length, 1);
+    assert.equal(recovered.recovered[0].fromStatus, "verify_failed");
+    assert.equal(recovered.willRun, true);
+    const recoveredRecord = readSprintRecord(failedRunId, { dir: sprintDir });
+    assert.equal(recoveredRecord.packets[0].status, "queued");
+    assert.equal(recoveredRecord.packets[0].recoveryLog[0].by, "tester@example.com");
+    assert.equal(recoveredRecord.packets[0].recoveryLog[0].note, "retry from board");
+    const noRecoverableRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "recover" }),
+    });
+    assert.equal(noRecoverableRes.status, 404);
+    assert.equal((await noRecoverableRes.json()).code, "WORKSTREAM_RUN_NO_RECOVERABLE");
 
     const pausedRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",

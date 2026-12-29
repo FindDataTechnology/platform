@@ -24,6 +24,8 @@ import {
   releaseClaimsForRun,
   summarizeWorkstream,
   summarizeWorkstreamRun,
+  findRecoverableWorkstreamRun,
+  recoverWorkstreamRun,
 } from "../../lib/tide-workstreams.js";
 import { resolveDispatchDir, globalSlotStatus } from "../../lib/tide-slot-pool.js";
 import { runPlan } from "./sprint-commands.mjs";
@@ -36,6 +38,7 @@ const USAGE = [
   "facet workstream show --id <id>",
   "facet workstream pause|resume|remove --id <id>",
   "facet workstream tick --id <id> [--dry-run]",
+  "facet workstream recover|retry --id <id> [--run <runId>] [--packets pkt-001,pkt-002] [--by <who>] [--note <text>] [--sprint-dir <dir>] [--dry-run]",
   "facet workstream status [--repo <dir>]",
 ];
 
@@ -251,6 +254,31 @@ export async function workstreamMain(argv = [], deps = {}) {
       const id = String(flags.id ?? positional[1] ?? "").trim();
       const out = tickWorkstreamById(id, { env, deps, dryRun: Boolean(flags["dry-run"]) });
       outputJson(out, log);
+      return 0;
+    }
+    if (cmd === "recover" || cmd === "retry") {
+      const id = String(flags.id ?? positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("recover requires --id <workstream-id>"), { code: "USAGE" });
+      const ws = readWorkstream(id, { dispatchDir });
+      if (!ws) throw Object.assign(new Error(`workstream not found: ${id}`), { code: "WORKSTREAM_NOT_FOUND" });
+      const sprintDir = flags["sprint-dir"] ? path.resolve(String(flags["sprint-dir"])) : null;
+      let runId = String(flags.run ?? "").trim();
+      if (!runId) {
+        const latest = findRecoverableWorkstreamRun(id, { env, sprintDir });
+        if (!latest) throw Object.assign(new Error(`no run with recoverable failed/blocked packets for workstream: ${id}`), { code: "WORKSTREAM_RUN_NO_RECOVERABLE" });
+        runId = latest.runId;
+      }
+      const out = recoverWorkstreamRun(runId, {
+        workstreamId: id,
+        packetIds: flags.packets ? String(flags.packets) : null,
+        by: flags.by ?? "cli",
+        note: flags.note ?? "",
+        dryRun: Boolean(flags["dry-run"]),
+        env,
+        sprintDir,
+        dispatchDir,
+      });
+      outputJson({ ...out, workstream: summarizeWorkstream(ws, { env }) }, log);
       return 0;
     }
     throw Object.assign(new Error("unknown workstream subcommand: " + cmd), { code: "USAGE" });
