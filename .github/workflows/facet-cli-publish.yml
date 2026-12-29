@@ -43,6 +43,18 @@ jobs:
       # image ships npm 11 by default.
       - name: Ensure npm supports trusted publishing
         run: npm install -g npm@^11
+      # `prepack` builds the self-contained dist/facet.js bundle and smoke-runs
+      # it (`tide status`, `core status`). That needs the CLI's declared runtime
+      # deps (externals + js-yaml + run-card schemas) next to the package, and
+      # an esbuild binary. Before 2026-12-29 this workflow installed neither,
+      # so the first publish from main died in prepack with `esbuild not found`
+      # (run 52553700455). Install the CLI lockfile and a throwaway esbuild.
+      - name: Install facet CLI dependencies
+        run: npm --prefix facet/cli ci --no-audit --no-fund
+      - name: Install esbuild for CLI bundle build
+        run: |
+          mkdir -p "$RUNNER_TEMP/facet-esbuild"
+          npm install --prefix "$RUNNER_TEMP/facet-esbuild" --no-save --no-audit --no-fund esbuild@0.25.12
       # Provenance is signed only when the source repository is public — the
       # registry rejects bundles from private repos (E422, observed 2026-10-06)
       # while the public open-source snapshot (`FindDataTechnology/platform`)
@@ -50,5 +62,6 @@ jobs:
       - name: Publish @finddatatechnology/facet
         working-directory: facet/cli
         env:
+          FACET_ESBUILD: ${{ runner.temp }}/facet-esbuild/node_modules/esbuild/bin/esbuild
           PUBLISH_FLAGS: ${{ github.event.repository.visibility == 'public' && '--provenance' || '' }}
         run: npm publish --access public ${{ env.PUBLISH_FLAGS }}
