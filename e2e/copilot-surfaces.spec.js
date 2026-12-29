@@ -9,7 +9,7 @@ import { gotoChat } from "./helpers.js";
 // (scripts/test-fleet-copilot-tools.mjs); this guards the entry the user sees.
 
 test("an empty fleet hub offers the AI draft action, and it opens the fleets copilot", async ({ page }) => {
-  await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [] } }));
   await page.route("**/api/fleets/copilot", (route) => route.fulfill({ json: { line: "fleets", copilot: null } }));
   await page.route("**/api/fleets/**", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/fleets/batch", (route) => route.fulfill({ json: { ok: true } }));

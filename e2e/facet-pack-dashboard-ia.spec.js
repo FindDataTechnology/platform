@@ -114,7 +114,16 @@ test("the read face and 我的功能集 agree row for row", async ({ page }) => 
   ).toBe(true);
   expect(Math.abs(Date.now() - sampledMs)).toBeLessThan(10 * 60_000);
   const byId = Object.fromEntries(payload.packs.map((p) => [p.packId, p]));
-  expect(Object.keys(byId).sort()).toEqual([DASHBOARD_PACK, PLAIN_PACK].sort());
+  const seededPackIds = [DASHBOARD_PACK, PLAIN_PACK].sort();
+  expect(Object.keys(byId)).toEqual(expect.arrayContaining(seededPackIds));
+  // Boot-time builtin packs share this ledger with the two fixtures. They are
+  // legitimate product state (source=builtin), while any other row would be a
+  // leaked catalog/test install and must fail here.
+  for (const pack of payload.packs) {
+    if (!seededPackIds.includes(pack.packId)) {
+      expect(pack.source, `unexpected non-builtin ledger row ${pack.packId}`).toBe("builtin");
+    }
+  }
   expect(byId[DASHBOARD_PACK].manifest.dashboard).toBeTruthy();
   expect(byId[PLAIN_PACK].manifest.dashboard).toBeUndefined();
   // The write face stays closed: install is a 壹座 surface, not this one.
@@ -131,7 +140,7 @@ test("the read face and 我的功能集 agree row for row", async ({ page }) => 
   const reread = await page.request.get(`${base}/api/mypacks`);
   expect(reread.status()).toBe(200);
   expect((await reread.json()).packs.map((p) => p.packId).sort()).toEqual(
-    [DASHBOARD_PACK, PLAIN_PACK].sort(),
+    Object.keys(byId).sort(),
   );
 
   // ── The sub-view derived from it ───────────────────────────────────────────
@@ -152,11 +161,12 @@ test("the read face and 我的功能集 agree row for row", async ({ page }) => 
   // Deep link means the market list is not what the first screen shows.
   await expect(page.locator('[data-testid^="pack-card-"]')).toHaveCount(0);
 
-  // The list container exists and holds exactly the two seeded rows — not
-  // zero (a broken render would leave the panel with no list element) and
-  // not three (a leaked catalog pack would show up here).
+  // The list container exists and renders the ledger row for row — the two
+  // seeded fixtures plus the bootstrapped builtin packs, never zero (a broken
+  // render would leave the panel with no list element) and never a catalog pack
+  // that was not installed.
   await expect(page.getByTestId("facet-mypacks-list")).toHaveCount(1);
-  await expect(page.getByTestId("facet-mypacks-list").locator("li")).toHaveCount(2);
+  await expect(page.getByTestId("facet-mypacks-list").locator("li")).toHaveCount(payload.packs.length);
 
   // Rows: name / version / source, rendered from the ledger — not from copy.
   const dashRow = page.getByTestId(`facet-mypacks-row-${DASHBOARD_PACK}`);

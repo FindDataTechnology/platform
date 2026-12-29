@@ -88,7 +88,7 @@ async function mockApp(page, { directory, calls, approval = "none", initialAppro
     usage: { calls: 3, tokens: 1200, usd: 0.25 },
     resetsAt: Date.parse("2026-11-13T00:00:00Z"),
   };
-  await page.route("**/api/fleets", (route) =>
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify({ fleets: [fleetRow] }) }),
   );
   await page.route("**/api/fleets/overview", (route) =>

@@ -24,7 +24,7 @@ async function boot(page) {
   await page.route("**/api/documents", (route) => route.fulfill({ json: { documents: [DOC] } }));
   await page.route("**/api/collections", (route) => route.fulfill({ json: { collections: [] } }));
   await page.route("**/api/documents/d1", (route) => route.fulfill({ json: { content: "Budget body text" } }));
-  await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [FLEET] } }));
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [FLEET] } }));
   await page.goto("/chat");
   await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
 }
@@ -115,7 +115,7 @@ test.describe("command palette object items", () => {
     });
     await page.route("**/api/documents", (route) => route.fulfill({ json: { documents: [] } }));
     await page.route("**/api/collections", (route) => route.fulfill({ json: { collections: [] } }));
-    await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [] } }));
     await page.goto("/chat");
     await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
 
@@ -136,7 +136,7 @@ test.describe("command palette object items", () => {
     await page.route("**/api/zhiyu/rooms", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
     await page.route("**/api/documents", (route) => route.fulfill({ json: { documents: [] } }));
     await page.route("**/api/collections", (route) => route.fulfill({ json: { collections: [] } }));
-    await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [] } }));
     await page.goto("/chat");
     await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
 

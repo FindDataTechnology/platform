@@ -19,7 +19,7 @@ const CONFIG = { documentsEnabled: true, resolvedLayout: null };
 async function stubEmptyObjects(page) {
   await page.route("**/api/zhiyu/rooms", (route) => route.fulfill({ json: { rooms: [] } }));
   await page.route("**/api/documents", (route) => route.fulfill({ json: { documents: [] } }));
-  await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [] } }));
 }
 
 async function gotoApp(page) {

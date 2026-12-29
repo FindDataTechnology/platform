@@ -61,7 +61,7 @@ const DETAIL = {
 
 async function openDrawer(page) {
   await pinLocaleEn(page);
-  await page.route("**/api/fleets", (route) =>
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Memory Fleet", state: "active", memberCount: 1, statusCounts: {} }] }),

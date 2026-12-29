@@ -53,7 +53,7 @@ function view(blocks, over = {}) {
 
 async function stub(page, body) {
   await pinLocaleEn(page);
-  await page.route("**/api/fleets", (route) =>
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
     route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Console Fleet", state: "active", memberCount: 1 }] }),

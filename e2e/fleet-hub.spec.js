@@ -63,7 +63,7 @@ const cockpit = (id, name) => ({
 test.describe("fleet hub", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) => {
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) => {
       if (route.request().method() === "GET") {
         return route.fulfill({ contentType: "application/json", body: JSON.stringify({ fleets: roster }) });
       }

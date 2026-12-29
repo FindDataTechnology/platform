@@ -1090,7 +1090,7 @@ test("the document title names the current view in the current locale", async ({
         await page.goto(url);
         await expect(page.getByTestId("facet-tabs")).toBeVisible();
         await expect(page, `${url} in ${locale} should title itself ${label}`).toHaveTitle(
-          new RegExp(`^${label} · 谦面 Facet$`),
+          new RegExp(`^${label} · 千面 FACET$`),
         );
       }
     } finally {

@@ -69,7 +69,7 @@ const CAPPED = {
 test.describe("run concurrency controls", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Conc Fleet", state: "active", memberCount: 1, openDecisions: 0 }] }) }),
     );
     await page.route(`**/api/fleets/${FLEET_ID}/cockpit`, (route) =>

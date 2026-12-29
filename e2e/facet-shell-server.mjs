@@ -663,15 +663,29 @@ if (installedSeeded) {
     nowIso,
     "market",
   );
-  // The spec asserts this ledger row for row; a seed that landed nothing (or
-  // twice) would fail every row assertion below and read as a product fault.
-  const seededRows = platformDb.prepare("SELECT COUNT(*) AS n FROM installed_packs").get().n;
-  if (seededRows !== 2) {
+  // The spec asserts the seeded rows are present, while boot-time builtin
+  // bootstrap (knowledge/memory/zhiyu/ciyuan + domain packs) owns its own rows
+  // in the same ledger. A seed that landed neither fixture row is still fatal;
+  // extra builtin rows are legitimate product boot state, not a leaked seed.
+  const landedIds = platformDb
+    .prepare("SELECT pack_id FROM installed_packs")
+    .all()
+    .map((r) => r.pack_id);
+  const missingFixtures = [DASHBOARD_PACK_ID, PLAIN_PACK_ID].filter((id) => !landedIds.includes(id));
+  if (missingFixtures.length > 0) {
     console.error(
-      `[facet-shell] installed_packs seed landed ${seededRows} row(s), expected 2 ` +
-        `(${DASHBOARD_PACK_ID}, ${PLAIN_PACK_ID}) in ${platformDbPath}.`,
+      `[facet-shell] installed_packs seed missing fixture row(s): ${missingFixtures.join(", ")} ` +
+        `(landed ${landedIds.length} row(s) in ${platformDbPath}).`,
     );
     process.exit(1);
+  }
+  const builtinRows = landedIds.filter(
+    (id) => id !== DASHBOARD_PACK_ID && id !== PLAIN_PACK_ID,
+  );
+  if (builtinRows.length > 0) {
+    console.log(
+      `[facet-shell] installed_packs also carries ${builtinRows.length} bootstrapped builtin row(s): ${builtinRows.join(", ")}`,
+    );
   }
 }
 platformDb.close();

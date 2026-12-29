@@ -36,7 +36,7 @@ async function boot(page, layout) {
     route.fulfill({ json: { documents: [], collections: [] } }),
   );
   await page.route("**/api/zhiyu/**", (route) => route.fulfill({ json: {} }));
-  await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [] } }));
 }
 
 test.beforeEach(async ({ page }) => {

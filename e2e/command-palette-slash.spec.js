@@ -25,7 +25,7 @@ async function boot(page) {
   // blanking the page before `zhiyu-page` can mount.
   await page.route("**/api/zhiyu/team-accounts", (route) => route.fulfill({ json: { accounts: [] } }));
   await page.route("**/api/documents", (route) => route.fulfill({ json: { documents: [] } }));
-  await page.route("**/api/fleets", (route) => route.fulfill({ json: { fleets: [] } }));
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) => route.fulfill({ json: { fleets: [] } }));
   await page.goto("/chat");
   await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 15000 });
 }

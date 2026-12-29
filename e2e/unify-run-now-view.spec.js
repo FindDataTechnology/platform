@@ -23,7 +23,7 @@ async function boot(page, { inboxBody, fleetsBody, fleetsStatus = 200 }) {
   // string or the mock never intercepts and the envelope falls back to 0/0.
   await page.route("**/api/inbox*", (route) => route.fulfill({ json: inboxBody }));
   await page.route("**/api/fleets/**", (route) => route.fulfill({ json: {} }));
-  await page.route("**/api/fleets", (route) =>
+  await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
     route.fulfill({ status: fleetsStatus, json: fleetsBody }),
   );
   await page.goto("/inbox");

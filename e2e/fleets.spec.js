@@ -12,6 +12,7 @@ import { pinLocaleEn, spawnTestServer } from "./helpers.js";
 //     including the dense-cadence confirm gate
 //   - the real auth-off server answers /api/fleets read+write
 //   - a spawned forward-auth server enforces ownership (403 cross-owner, 401
+//     anonymous; cell admins keep write authority)
 //     anonymous)
 
 // ── shared fixtures ──────────────────────────────────────────────────────────
@@ -100,7 +101,7 @@ const DEMO_DETAIL = {
 test.describe("fleets board", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Demo Fleet", state: "active", memberCount: 4, statusCounts: DEMO_DETAIL.statusCounts }] }),
@@ -125,7 +126,7 @@ test.describe("fleets board", () => {
     // Same stub as the shared beforeEach, but DELAYED so the loading frame is
     // observable. (continue() would bypass the stub and hit the real server,
     // which has no demo fleet.)
-    await page.route("**/api/fleets", async (route) => {
+    await page.route(/\/api\/fleets(\?.*)?$/, async (route) => {
       await new Promise((r) => setTimeout(r, 1200));
       await route.fulfill({
         contentType: "application/json",
@@ -146,7 +147,7 @@ test.describe("fleets board", () => {
 
   test("list 500 shows error + retry, never the create-first empty state", async ({ page }) => {
     let fail = true;
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       fail
         ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "fleets down" }) })
         : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ fleets: [] }) }),
@@ -227,7 +228,7 @@ test.describe("fleet composer", () => {
   test("creates a fleet and three posts with dense-cadence confirm", async ({ page }) => {
     const created = { fleet: null, members: [] };
     let memberCount = 0;
-    await page.route("**/api/fleets", async (route) => {
+    await page.route(/\/api\/fleets(\?.*)?$/, async (route) => {
       if (route.request().method() === "GET") {
         return route.fulfill({
           contentType: "application/json",
@@ -341,7 +342,7 @@ test.describe("fleet composer", () => {
 test.describe("fleet cockpit", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Demo Fleet", state: "paused", memberCount: 1, openDecisions: 1 }] }),
@@ -428,7 +429,7 @@ test.describe("fleet decision queue", () => {
       },
     ];
     let current = open;
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Demo Fleet", state: "active", memberCount: 1, openDecisions: current.filter((d) => d.state === "open").length }] }),
@@ -516,7 +517,7 @@ test.describe("fleet decision queue", () => {
 
 test.describe("fleets REST on the auth-off server", () => {
   test("read+write round-trip", async ({ request }) => {
-    const list = await request.get("/api/fleets");
+    const list = await request.get("/api/fleets?includeArchived=1");
     expect(list.ok()).toBeTruthy();
     const before = (await list.json()).fleets ?? [];
 
@@ -533,7 +534,13 @@ test.describe("fleets REST on the auth-off server", () => {
     const gone = await request.delete(`/api/fleets/${fleet.id}`);
     expect(gone.ok()).toBeTruthy();
     expect((await gone.json()).fleet.state).toBe("archived");
-    expect(((await (await request.get("/api/fleets")).json()).fleets ?? []).length).toBe(before.length + 1);
+    // Archived workspaces leave the default list (workspace-lifecycle A1) and
+    // opt back in via includeArchived=1; dissolve keeps the row.
+    const defaultAfter = (await (await request.get("/api/fleets")).json()).fleets ?? [];
+    expect(defaultAfter.some((f) => f.id === fleet.id)).toBe(false);
+    const archivedAfter = (await (await request.get("/api/fleets?includeArchived=1")).json()).fleets ?? [];
+    expect(archivedAfter.length).toBe(before.length + 1);
+    expect(archivedAfter.find((f) => f.id === fleet.id)?.state).toBe("archived");
   });
 });
 
@@ -589,8 +596,9 @@ test.describe("fleets ownership under forward auth", () => {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 
-  test("anonymous is 401; bob owns his fleet; the admin cannot write it", async () => {
+  test("anonymous is 401; bob owns his fleet; a stranger gets 403 and the admin can manage it", async () => {
     const BOB = { "x-forwarded-email": "bob@corp.com", "x-forwarded-groups": "users" };
+    const CHARLIE = { "x-forwarded-email": "charlie@corp.com", "x-forwarded-groups": "users" };
     const ADMIN = { "x-forwarded-email": "admin@corp.com", "x-forwarded-groups": "admin" };
 
     const anon = await fetch(`${BASE}/api/fleets`);
@@ -608,16 +616,26 @@ test.describe("fleets ownership under forward auth", () => {
     expect(mine.ok).toBeTruthy();
     expect((await mine.json()).fleets.some((f) => f.id === fleet.id)).toBe(true);
 
+    // A non-owner stranger is refused 403 and the fleet state is untouched.
     const cross = await fetch(`${BASE}/api/fleets/${fleet.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...CHARLIE },
+      body: JSON.stringify({ state: "paused" }),
+    });
+    expect(cross.status).toBe(403);
+    const detail = await fetch(`${BASE}/api/fleets/${fleet.id}`, { headers: BOB });
+    expect(detail.ok).toBeTruthy();
+    expect((await detail.json()).fleet.state).toBe("active");
+
+    // Cell admins keep write authority on a fleet (assertFleetWrite's
+    // `role === "owner" || isAdmin` branch).
+    const adminWrite = await fetch(`${BASE}/api/fleets/${fleet.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", ...ADMIN },
       body: JSON.stringify({ state: "paused" }),
     });
-    expect(cross.status).toBe(403);
-
-    const detail = await fetch(`${BASE}/api/fleets/${fleet.id}`, { headers: BOB });
-    expect(detail.ok).toBeTruthy();
-    expect((await detail.json()).fleet.state).toBe("active");
+    expect(adminWrite.status).toBe(200);
+    expect((await adminWrite.json()).fleet.state).toBe("paused");
   });
 });
 
@@ -660,7 +678,7 @@ const CANVAS_FLEET = {
 test.describe("fleet canvas", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 3, statusCounts: { on_duty: 3 } }] }),
@@ -869,7 +887,7 @@ test.describe("fleet run stop", () => {
   test.beforeEach(async ({ page }) => {
     cancelCalls = 0;
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 3, statusCounts: { on_duty: 3 } }] }),
@@ -964,7 +982,7 @@ test.describe("fleet budget pressure banner", () => {
 
   const boot = async (page, cockpit) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 1, statusCounts: { on_duty: 1 } }] }),
@@ -999,7 +1017,7 @@ test.describe("fleet budget pressure banner", () => {
 test.describe("fleet runs timeline", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 3, statusCounts: { on_duty: 3 } }] }),
@@ -1156,7 +1174,7 @@ test.describe("fleet runs timeline", () => {
 test.describe("fleet inspector & design mode", () => {
   test.beforeEach(async ({ page }) => {
     await pinLocaleEn(page);
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Canvas Fleet", state: "active", memberCount: 3, statusCounts: { on_duty: 3 } }] }),
@@ -1392,7 +1410,7 @@ test.describe("post card skipped round", () => {
       statusCounts: { on_duty: 1, failing: 1 },
       openDecisions: 0,
     };
-    await page.route("**/api/fleets", (route) =>
+    await page.route(/\/api\/fleets(\?.*)?$/, (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({ fleets: [{ id: FLEET_ID, name: "Demo Fleet", state: "active", memberCount: 2, statusCounts: DETAIL.statusCounts }] }),
