@@ -1,0 +1,166 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-008-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change law-workbench-matter-workspace-evidence：用 scripts/openspec-ensure-purpose.mjs 为 delta spec 补齐 Purpose 后执行 openspec archive --yes，把活跃 change 目录（5/5 任务已勾）移入 openspec/changes/archive/2026-12-29-law-workbench-matter-workspace-evidence/，并合并主规格 openspec/specs/law-workbench-matter-workspace/spec.md（+4 条 Requirement / 4 个 Scenario）；归档后两条场景判据 acc-lw-matter-1 / acc-lw-matter-2 复跑均 pass，主规格与蓝图 strict 校验通过，载体缺口归零，Goal Loop 对本故事/本 change 0 命中。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-matter-workspace-evidence/ → openspec/changes/archive/2026-12-29-law-workbench-matter-workspace-evidence/",
+        "description": "归档收尾：先运行 node scripts/openspec-ensure-purpose.mjs --root . --change law-workbench-matter-workspace-evidence 给 delta spec 补 `## Purpose`（原状态 missing，由 proposal.md 的 Why 首段自动截取 320 字），再执行 openspec archive law-workbench-matter-workspace-evidence --yes 将活跃 change 目录整体移入归档目录；.openspec.yaml、proposal.md、acceptance.yaml、tasks.md（5/5 已勾）、specs/law-workbench-matter-workspace/spec.md 均原样保留，不改代码、测试或蓝图正文。"
+      },
+      {
+        "area": "openspec/specs/law-workbench-matter-workspace/spec.md",
+        "description": "openspec archive 合并生成主规格（+4 added，0 modified/removed）：锁定 /workspace 新建事项与多选 files 一次上传多份材料、选技能发起 review_table 运行并在详情页回看审查表与摘要、抽取文本为空的材料如实说明且不编造审查条目、故事场景判据以兄弟仓 law-bench-internal 真实实现执行为证据四条 Requirement 与对应 4 个 Scenario；Purpose 由 ensure-purpose 写入，openspec validate law-workbench-matter-workspace --strict 通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-008-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例：写入 summary/changes/verification/risks/followUps 与指向归档 change、主规格、蓝图和场景探针的 refs 相对路径；version 由 0.1.0 置 1.0.0、status 由 draft 置 review，并在 changelog 追加本次收尾记录；id/template/objectType/kind 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-law-workbench-matter-workspace.mjs --story us-lw-matter-workspace --scenario acc-lw-matter-1",
+        "result": "exit 0；pass us-lw-matter-workspace.acc-lw-matter-1: 进入 /workspace 200 并新建事项（303 → /workspace/mt_…）；files 多选一次上传 2 份材料落库（extracted/sha256/size 一致）；选技能跑 review_table 落库 1 条（2 材料×3 问题=6 格，技能 prompt 注入 6 次，引证 ok）；详情页 200 展示 6 条问题/结论审查表与摘要（读取材料 2 份/问题 3 个/单元格 6；引证核验共 1 条 ok 1）（归档前与归档后各复跑一次均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-matter-workspace.mjs --story us-lw-matter-workspace --scenario acc-lw-matter-2",
+        "result": "exit 0；pass us-lw-matter-workspace.acc-lw-matter-2: 空白文本材料标 text_status=empty（text=null，sha256/size 一致）；对其发起 review_table 零次模型调用，2 个问题单元格均 unavailable、answer=null 且 error 明示「材料文本未抽取（unavailable），不能审查该材料」；运行与详情页 200 如实展示说明、不编造审查条目/引证（归档前与归档后各复跑一次均 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-matter-workspace-evidence",
+        "result": "exit 0；law-workbench-matter-workspace-evidence: 2 scenario declaration(s) valid（归档前执行；归档后该脚本只扫描 openspec/changes/<id> 活跃目录，不再响应已归档 change，由归档内 acceptance.yaml 与 check-product-blueprint.mjs 保留核对）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change law-workbench-matter-workspace-evidence",
+        "result": "exit 0；ensure-purpose: + openspec/changes/law-workbench-matter-workspace-evidence/specs/law-workbench-matter-workspace/spec.md（原状态 missing）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-matter-workspace-evidence --strict",
+        "result": "exit 0；Change 'law-workbench-matter-workspace-evidence' is valid（归档前执行）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive law-workbench-matter-workspace-evidence --yes",
+        "result": "exit 0；Specs updated successfully.（Applying changes to openspec/specs/law-workbench-matter-workspace/spec.md: + 4 added；Totals: + 4, ~ 0, - 0, → 0）；Change 'law-workbench-matter-workspace-evidence' archived as '2026-12-29-law-workbench-matter-workspace-evidence'",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-matter-workspace --strict",
+        "result": "exit 0；Specification 'law-workbench-matter-workspace' is valid（主规格 4 Requirement / 4 Scenario）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list | grep -i matter-workspace",
+        "result": "grep exit 1 无输出：law-workbench-matter-workspace-evidence 已不在活跃 change 清单",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "exit 0；product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 12；✔ strict 通过（归档后复跑）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs law-workbench 9",
+        "result": "exit 0；probe: law-workbench unlinked stories now=0 (total=9); required < 9；probe: carrier gap shrank — pass",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-lw-matter-workspace --json",
+        "result": "exit 0；归档后仍识别 change law-workbench-matter-workspace-evidence（changes 数组含该 changeId）；declaredStatus/verdict=ready；scenarioCoverage {total:2, declared:2, missing:[]}；reasons 仅剩 evidence_missing（acc-lw-matter-1 / acc-lw-matter-2，gateVerdict=null 待 Tide 结算）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import {scanRepoGaps} from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"law-workbench\", limit: 0})'",
+        "result": "exit 0；goal-loop-gaps/1 候选清单中 law-workbench-matter-workspace 出现次数 hits_matter=0（本 change 与 us-lw-matter-workspace 的缺口已闭合）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：仓库级仍因其他并行未归档 complete-but-open change（18 项 offender：bench-batch-compare-evidence 等）报红；输出中 law-workbench-matter-workspace 出现 0 次，本 change 已在归档目录且不在 offender 列表",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-008-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-lw-matter-workspace 的 status 保持 ready，本包未修改 product-blueprints/law-workbench.yaml；gateVerdict 仍为 null（Tide gate/verdict 未结算），tide-blueprint show 仍列 evidence_missing acc-lw-matter-1/acc-lw-matter-2，是否晋级 verified 由 Tide 按 acceptance.yaml 场景证据结算，不手改蓝图。",
+      "两条场景探针依赖兄弟仓 law-bench-internal 检出与本机 Python 环境（本机 /Users/chengsishi/finddata/law-bench-internal 复跑通过）；缺失时探针按设计报红而非放绿。",
+      "归档后 check-story-acceptance-decl.mjs 只读 openspec/changes/<changeId> 活跃目录，对已归档 change 不再响应；change↔故事关系改由 check-product-blueprint.mjs（扫描含 archive 目录）与归档内 acceptance.yaml 保留核对。",
+      "仓库级 test-openspec-archive-hygiene.mjs 仍红，为其他并行未归档 complete-but-open change 的既有问题（18 项 offender 不含本 change），与本收尾包无关。",
+      "主规格 Purpose 由 openspec-ensure-purpose 从 proposal Why 首段截断至 320 字符（与原 delta spec 和同批归档 law-workbench change 一致），如需完整表述可后续人工润色，不影响 strict 校验。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档 law-workbench-matter-workspace-evidence 的场景证据结算通过后，us-lw-matter-workspace 可按 acc-lw-matter-1/acc-lw-matter-2 晋级（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "保持兄弟仓 law-bench-internal 检出可用（或设 LAW_BENCH_INTERNAL_ROOT / LAW_BENCH_PYTHON），作为两条场景判据的复跑前提。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-matter-workspace-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-matter-workspace-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-matter-workspace-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-law-workbench-matter-workspace-evidence/specs/law-workbench-matter-workspace/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/law-workbench-matter-workspace/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-law-workbench-matter-workspace.mjs"
+    },
+    {
+      "id": "story-probe-python",
+      "path": "../../../../../scripts/law-workbench-matter-workspace-probe.py"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-008 收尾归档 change law-workbench-matter-workspace-evidence：ensure-purpose 补齐 delta spec 的 Purpose 后 openspec archive --yes 归档为 2026-12-29-law-workbench-matter-workspace-evidence，并合并主规格 openspec/specs/law-workbench-matter-workspace/spec.md（+4 Requirement）；复跑 acc-lw-matter-1/acc-lw-matter-2 均 pass、主规格与蓝图 strict 通过、载体缺口归零、Goal Loop 对本 change 0 命中；补全本变更摘要对象实例并置 status=review。"
+    }
+  ]
+}

@@ -1,6 +1,9 @@
-# Delta for law-workbench-matter-workspace
+# law-workbench-matter-workspace Specification
 
-## ADDED Requirements
+## Purpose
+us-lw-matter-workspace 的实现已经落地在兄弟仓 law-bench-internal（src/workspace/store.py 的事项/材料/运行/技能数据层、extract.py 的材料文本抽取、run.py 的 execute_run（review_table），以及 packs/legal/web/workspace.py（src/web/routes/workspace.
+
+## Requirements
 
 ### Requirement: 在 /workspace 新建事项并一次上传多份材料
 `law-bench-internal` 的 `/workspace` 页面 SHALL 返回 200 并展示「新建事项」表单（`POST /workspace/matters`，字段 `title` / `cause`）；提交合法标题后 MUST 以 303 跳转到 `/workspace/{matter_id}` 并落库事项。`POST /workspace/{matter_id}/materials` SHALL 支持多选 `files` 字段一次上传多份材料，文件文本经 `src/workspace/extract.py` 真实抽取后落库（文本可抽取时为 `text_status=extracted`，保存抽取文本、`size_bytes` 与 `sha256`），上传完成后 MUST 以 303 跳转 `/workspace/{matter_id}#materials`；事项详情页上传表单 MUST 提供 `name="files"` 且带 `multiple` 的文件输入框。
