@@ -30,7 +30,7 @@
 # 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-29
 
 vision: >-
@@ -199,6 +199,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-agent]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - team-member-knowledge-role-evidence
     acceptance:
       - id: A1
         given: 甲岗只读 audience=A，乙岗读写 audience=B
@@ -299,6 +302,9 @@ user_stories:
         then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
 
 history:
+  - version: 9
+    date: '2026-12-29'
+    note: us-tb-member-knowledge-role 挂 story-evidence change team-member-knowledge-role-evidence：逐岗声明知库可见 audience 与 read / write / review 权限（团队 fleet.knowledge.grants 授权、岗位 member.knowledge 只能收窄），模板解析/建队实化落 fleets.knowledge_grants 与 fleet_members.knowledge 并经成员私有 library MCP env 下发；运行期按岗位声明裁决（甲只读 audience=A 读 A 成功、读 B 被拒、写 A/新建被拒；乙读写 audience=B 写 B 成功、读/写 A 被拒）；越权声明在模板解析/蓝图校验/建队校验/HTTP 写面返回 team_knowledge_exceeds_team_grant 并逐条点名超出条目（不静默截断）。证据：node scripts/test-team-member-knowledge-stories.mjs A1/A2 均 pass，node --test scripts/test-team-knowledge-role.mjs 7/7 通过。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 8
     date: '2026-12-29'
     note: us-tb-member-notify-choice 挂 story-evidence change team-member-notify-choice-evidence：逐岗通知声明（channel=websocket/sse/inbox/email/webhook、tier=all/outputs/exceptions/silent、routes 逐事件 {kind:user|agent,id}）经模板解析/建队实化落 fleet_members.notification，运行期按声明单渠投递（甲=inbox 只落 inbox、乙=webhook 只走 webhook，通知统一形状 recipient_kind=user|agent）；声明部署未启用渠道时模板保存/蓝图校验/建队校验/岗位写面/运行期触发如实报告 fleet_member_notification_channel_unavailable（不静默丢通知也不改走默认渠道）。证据：node scripts/test-team-member-notify-stories.mjs A1/A2 均 pass，node --test test/team-member-notify-choice.test.mjs test/team-member-notify-routes.test.mjs 6/6 通过。status 保持 ready，verified 由 Tide 证据链判定。
