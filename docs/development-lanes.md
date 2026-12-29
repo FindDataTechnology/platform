@@ -279,4 +279,4 @@ CI 与 verify 解耦，任何岗位不得把「CI 跑绿」直接当成 Tide 的
 
 - **`recover_packet` 处置**：`lib/development-document-ledger.js` 为停滞包（failed/verify_failed/interrupted/blocked/no_changes 等）中 pending 文档生成 `remediation.action = "recover_packet"`，提示先恢复/重跑或关闭该包，不再伪造文档回执；queued/running 包的 pending 仍为 `complete_document`。
 - **不再淹没文档待处理**：`summarizeDocuments` 的 `actionable` 与对象库 `summarizeDocumentLedgerForObjects` 的 `actionables/actionableTotal` 排除 `recover_packet`；`pendingStalled`、`pendingByPacketStatus`、`remediationCounts.recover_packet` 保留历史可见性，可按 `action=recover_packet` 过滤下钻。真实 invalid/missing 文档（`fix_document`/`produce_document`）与 active pending 仍保留在待处理列表。
-- **验证**：台账 4 项测试通过（新增 recover_packet 分类、计数、过滤与对象库排除断言），40 项相关测试通过；3155 运行态摘要从 223 个文档待处理降为 27 个（20 invalid + 5 missing + 2 active pending），216 项待人工恢复/关闭的停滞包遗留文档可在 `action=recover_packet` 下查看。
+- **验证**：台账 4 项测试通过（新增 recover_packet 分类、计数、过滤与对象库排除断言），40 项相关测试通过；3155 运行态验收时 1528 份文档中 197 份停滞 pending 标记为 `recover_packet` 并从文档待处理排除，`actionable` / `actionableTotal` 从 223 降为 25（20 invalid `fix_document` + 5 missing `produce_document`），历史遗留仍可在 `action=recover_packet` 下查看；实际数值随泵运行变化。
