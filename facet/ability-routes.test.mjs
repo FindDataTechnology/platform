@@ -137,3 +137,74 @@ test("GET detail/version, resolve, refresh, and packId routes work end-to-end", 
     await s.teardown();
   }
 });
+
+test("lineage and spawn-execution routes expose append-only relations and execution snapshots", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0", { id: "legal-search", name: "法规检索" }) });
+    assert.equal(r.status, 201);
+
+    // Lineage write requires authentication/publish permission.
+    s.setUser(null);
+    r = await s.request("POST", "/api/abilities/relations", { from: "legal-research@1.0.0", to: "legal-search@1.0.0", relation: "split" });
+    assert.equal(r.status, 401);
+    s.setUser({ email: "reader@example.com", groups: ["reader"] });
+    r = await s.request("POST", "/api/abilities/relations", { from: "legal-research@1.0.0", to: "legal-search@1.0.0", relation: "split" });
+    assert.equal(r.status, 403);
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    r = await s.request("POST", "/api/abilities/relations", {
+      from: "legal-research@1.0.0",
+      to: "legal-search@1.0.0",
+      relation: "split",
+      reason: "拆分检索能力",
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.relation.relation, "split");
+    r = await s.request("POST", "/api/abilities/relations", {
+      from: "legal-research@1.0.0",
+      to: "legal-search@1.0.0",
+      relation: "split",
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.unchanged, true);
+    r = await s.request("POST", "/api/abilities/relations", { from: "legal-research@1.0.0", relation: "deprecate" });
+    assert.equal(r.status, 201);
+    r = await s.request("GET", "/api/abilities/relations?abilityId=legal-research&direction=from");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-lineage/1");
+    assert.equal(r.body.count, 2);
+    assert.equal(r.body.relations[0].reason, "拆分检索能力");
+
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research", range: "^1.0.0" }, { id: "legal-search", range: "^1.0.0" }], agentId: "task-1", mode: "spawn" });
+    assert.equal(r.status, 200);
+    const mountId = r.body.mountId;
+    const mountDigest = r.body.snapshot.digest;
+    const execution = s.store.recordSpawnExecution({
+      mountId,
+      agentId: "task-1",
+      taskId: "task-1",
+      sessionId: "session-1",
+      harness: "acp",
+      model: "test-model",
+      runtime: { schema: "spawn-runtime/1", mcpServers: ["tool-a"] },
+      task: { id: "task-1", title: "双能力任务" },
+    });
+
+    r = await s.request("GET", `/api/abilities/executions/${execution.executionId}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.execution.abilityCount, 2);
+    assert.equal(r.body.execution.abilitySetDigest, mountDigest);
+    assert.equal(r.body.execution.sessionId, "session-1");
+    r = await s.request("GET", "/api/abilities/executions?taskId=task-1");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.count, 1);
+    assert.equal(r.body.executions[0].executionId, execution.executionId);
+    r = await s.request("GET", "/api/abilities/executions/missing");
+    assert.equal(r.status, 404);
+  } finally {
+    await s.teardown();
+  }
+});

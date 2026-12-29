@@ -28,7 +28,7 @@ import { workError, parseTurnDeclaration, detectQuotaNotice } from "../../packag
 import { writeCoreEnvFile } from "./core-install.mjs";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
 import { abilityPromptContext } from "../../lib/ability-context.js";
-import { resolveAbilityRuntime } from "../../lib/ability-runtime.js";
+import { resolveAbilityRuntime, recordAbilitySpawnExecution } from "../../lib/ability-runtime.js";
 import {
   buildWorkMcpPlan,
   mcpWiringPromptSection,
@@ -1501,6 +1501,66 @@ export async function openWorkHarnessSession(task, opts = {}) {
         : {}),
     }
     : null;
+  // Ability training snapshot: record the immutable execution-level evidence
+  // (mount digests + effective runtime assembly + task/session ids) at spawn.
+  // Ability ids stay a multi-valued feature; never assume a 1:1 binding.
+  if (abilityContext?.mountId && env?.FACET_WORK_ABILITY_EXECUTION_SNAPSHOT !== "0") {
+    const promptDigest = combinedSystemPrompt
+      ? createHash("sha256").update(combinedSystemPrompt).digest("hex")
+      : null;
+    const mcpNames = mcpRows
+      .map((row) => (typeof row?.name === "string" && row.name ? row.name : null))
+      .filter(Boolean);
+    const abilityExecution = recordAbilitySpawnExecution({
+      mountId: abilityContext.mountId,
+      agentId: taskId,
+      taskId,
+      sessionId: opened.sessionId,
+      harness: agent.harness,
+      model: model || null,
+      mode: "spawn",
+      runtime: {
+        schema: "spawn-runtime/1",
+        harness: agent.harness,
+        model: model || null,
+        promptDigest,
+        promptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
+        promptDelivery: combinedSystemPrompt
+          ? (ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? "meta_system_prompt" : "prompt_prefix")
+          : "none",
+        mcpServers: mcpNames,
+        mcpCount: mcpRows.length,
+        pack: packContext?.pack
+          ? {
+            id: packContext.pack.id ?? null,
+            name: packContext.pack.name ?? null,
+            version: packContext.pack.version ?? null,
+            role: roleId ?? null,
+          }
+          : null,
+        capabilitySetDigest: capForAssembly?.digest ?? null,
+        runtimeAssemblyDigest: runtimeAssemblyForAudit?.digest ?? null,
+        sandboxEnforcement: runtimeAssemblyForAudit?.sandboxEnforcement ?? null,
+        tenantId,
+        projectId,
+        lease: leaseMeta ? { lane: leaseMeta.lane, acquired: leaseMeta.acquired === true } : null,
+        attempt,
+      },
+      task: {
+        id: taskId,
+        title: task?.card?.title ?? task?.title ?? null,
+        changeId,
+        packRef: packRef ?? null,
+        roleId: roleId ?? null,
+      },
+      env,
+    });
+    if (abilityExecution?.ok && abilityExecution.execution?.executionId) {
+      abilityContext = { ...abilityContext, executionId: abilityExecution.execution.executionId };
+    } else if (!abilityExecution?.ok) {
+      abilityContext = { ...abilityContext, executionError: abilityExecution?.error || "execution snapshot failed" };
+    }
+  }
   const runtimeUnboundProposals = runtimeAssembly
     ? extractUnboundCapabilityProposals(runtimeAssembly, { changeId, taskId, sessionId: opened.sessionId })
     : [];

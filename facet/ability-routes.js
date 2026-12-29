@@ -8,6 +8,10 @@
 // POST /api/abilities/resolve                       resolve refs/packId → mount snapshot
 // GET  /api/abilities/mounts/:id                    inspect a recorded mount
 // POST /api/abilities/mounts/:id/refresh            re-resolve at current catalog
+// GET  /api/abilities/relations?abilityId=&version= list append-only ability lineage
+// POST /api/abilities/relations                     append lineage edge (creator/platform)
+// GET  /api/abilities/executions/:id                inspect a spawn execution snapshot
+// GET  /api/abilities/executions?taskId=&mountId=   list spawn execution snapshots
 //
 // This is a new namespace (`/api/abilities`, schema ability-catalog/2) and does
 // not overwrite the existing display-only `/api/ability-catalog` v1 projection.
@@ -36,7 +40,7 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
   const auth = (req) => (typeof resolveUser === "function" ? resolveUser(req) : null);
   const canPublish = (user) => Boolean(user) && (user.groups || []).some((g) => allowed.has(String(g).toLowerCase()));
 
-  app.get("/api/abilities", (req, res) => {
+  app.get("/api/abilities", (_req, res) => {
     res.setHeader("cache-control", "no-store");
     const abilities = store.listAbilities();
     res.json({ schema: "ability-catalog/2", count: abilities.length, abilities });
@@ -80,6 +84,58 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     } catch (err) {
       handleStoreError(res, err);
     }
+  });
+
+  app.get("/api/abilities/relations", (req, res) => {
+    try {
+      const relation = typeof req.query.relation === "string" && req.query.relation.trim() ? req.query.relation.trim() : null;
+      const relations = store.listRelations({
+        abilityId: req.query.abilityId ?? req.query.ability_id ?? null,
+        version: req.query.version ?? null,
+        direction: req.query.direction ?? "both",
+        relation,
+        limit: req.query.limit,
+      });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-lineage/1", count: relations.length, relations });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.post("/api/abilities/relations", (req, res) => {
+    const user = auth(req);
+    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to record an ability relation");
+    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Recording an ability relation requires one of groups: ${[...allowed].join(", ")}`);
+    try {
+      const body = req.body || {};
+      const result = store.recordRelation({
+        from: body.from,
+        to: body.to ?? null,
+        relation: body.relation,
+        reason: body.reason ?? null,
+        createdBy: user.email || null,
+      });
+      res.status(result.unchanged ? 200 : 201).json({ ok: true, unchanged: result.unchanged, relation: result.relation });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/executions", (req, res) => {
+    const executions = store.listSpawnExecutions({
+      taskId: req.query.taskId ?? req.query.task_id ?? null,
+      mountId: req.query.mountId ?? req.query.mount_id ?? null,
+      limit: req.query.limit,
+    });
+    res.setHeader("cache-control", "no-store");
+    res.json({ ok: true, schema: "ability-spawn-executions/1", count: executions.length, executions });
+  });
+
+  app.get("/api/abilities/executions/:id", (req, res) => {
+    const execution = store.getSpawnExecution(req.params.id);
+    if (!execution) return sendError(res, 404, "ability_execution_not_found", `ability spawn execution '${req.params.id}' not found`);
+    res.json({ ok: true, execution });
   });
 
   app.post("/api/abilities", (req, res) => {

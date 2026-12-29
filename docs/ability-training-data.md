@@ -1,0 +1,79 @@
+# Ability 层训练数据契约（2026-12-29）
+
+目标：在不强制 `spawn agent ↔ ability` 一一绑定、允许能力目录持续拆分/合并/重命名的前提下，保留可训练、可审计、可回溯的历史执行证据。
+
+## 1. 分层原则
+
+- **历史定义不可变**：`abilities` / `ability_versions` 发布后 manifest 与 digest 不可修改（`ABILITY_VERSION_IMMUTABLE`）。
+- **单次执行挂载固定**：每次 spawn 记录当时的完整挂载快照（`mount_id`、全部 ability 的 `id/version/digest`、`ability_count`、`ability_set_digest`）和实际生效运行时装配。
+- **能力目录不冻结**：能力拆分、合并、重命名、替换通过 append-only 谱系表表达，旧执行仍然指向旧版本/digest。
+- **训练样本主键是执行**：`spawn_execution_id` 是执行样本主键；ability 是多值、版本化特征/标签。单能力训练样本由下游按 `ability_count == 1` 过滤；多能力样本保留给路由/编排训练。
+
+## 2. 表结构（FACET `packs` schema）
+
+`lib/ability-store.js` 幂等创建：
+
+### `packs.ability_relations`（append-only 谱系）
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | relation id |
+| `from_ability_id` / `from_version` / `from_digest` | 前驱能力的精确不可变版本 |
+| `to_ability_id` / `to_version` / `to_digest` | 后继能力；`deprecate` 时为空 |
+| `relation` | `split` / `merge` / `rename` / `replace` / `deprecate` |
+| `reason` / `created_by` / `created_at` | 变更原因、操作者、时间 |
+
+方向约定：`split` 一条前驱到每个子能力各一条边；`merge` 每个前驱到合并后能力各一条边；`rename`/`replace` 前驱到后继一条边；`deprecate` 仅记录前驱版本。重复提交相同边幂等返回 `unchanged=true`，不覆盖旧行。
+
+### `packs.ability_spawn_executions`（spawn 执行快照）
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | `spawn_execution_id`（执行主键） |
+| `mount_id` | 对应 `packs.ability_mounts.id` |
+| `agent_id` / `task_id` / `session_id` | 执行与任务/会话关联 |
+| `harness` / `model` / `mode` | 实际运行时 |
+| `ability_count` / `ability_set_digest` | 挂载能力数量与挂载集合 digest |
+| `abilities` | JSON 数组 `[{id, version, digest}]`（0..N） |
+| `runtime` | JSON 实际生效装配：`schema=spawn-runtime/1`、harness/model、promptDigest/promptChars/promptDelivery、实际 mcpServers/mcpCount、pack/role、capabilitySetDigest、runtimeAssemblyDigest、sandboxEnforcement、tenant/project、lease、attempt |
+| `task` | JSON 任务快照（id/title/changeId/packRef/roleId） |
+| `created_at` | 创建时间 |
+
+记录由 `facet/cli/work-session.mjs` 在 spawn 打开会话后调用 `recordAbilitySpawnExecution()` 写入；失败不阻塞会话，但会在 `abilityContext.executionError` 显式标记。`FACET_WORK_ABILITY_EXECUTION_SNAPSHOT=0` 可关闭采集（仅用于排障）。
+
+## 3. API
+
+- `POST /api/abilities/relations`：需要 publish/admin 组。请求体：
+  ```json
+  {
+    "from": {"abilityId": "legal-research", "version": "1.0.0"},
+    "to": {"abilityId": "legal-search", "version": "1.0.0"},
+    "relation": "split",
+    "reason": "拆分法规检索"
+  }
+  ```
+  `deprecate` 省略 `to`。相同边重复提交返回 200 `unchanged: true`；新边返回 201。
+- `GET /api/abilities/relations?abilityId=&version=&direction=from|to|both&relation=&limit=`：读取谱系。
+- `GET /api/abilities/executions/:id`：读取单次 spawn 执行快照。
+- `GET /api/abilities/executions?taskId=&mountId=&limit=`：按任务/挂载列出执行快照。
+- `/api/abilities*` 其余现有接口（publish/resolve/mounts）保持不变。
+
+## 4. bench_obs 与训练导出
+
+zhiyantai-internal/bench_obs 侧提供 `collect-ability` 采集器与 `/api/v1/obs/export/training` 扩展：
+
+- 事实 schema：`ability.snapshot`、`ability.relation`、`ability.spawn_execution`。
+- 导出文件：
+  - `ability_snapshots.jsonl`：全部已采集版本的内容摘要（contract、skill/mcp/permission 计数与 digest，不含 skill 正文）。
+  - `ability_lineage.jsonl`：append-only 谱系边。
+  - `spawn_executions.jsonl`：执行主键、挂载集合、运行时装配、任务、从 `tide.task_event` facts 关联的 outcome（缺少观测时为 `unavailable`）、匹配的 `related_decision_ids`。
+- `manifest.ability_join` 显式声明：`primary_key=spawn_execution_id`、快照 key `[ability_id, version, digest]`、`task_join_key=task_id`、`session_join_key=session_id`、`single_ability_filter=ability_count == 1`、`multi_ability_supported=true`、`enforced_binding=none`。
+- 能力层导出为跨领域上下文，不受 `domains` 过滤影响。
+
+## 5. 测试
+
+```bash
+node --test lib/ability-store.test.js facet/ability-routes.test.mjs facet/cli/work-session.test.mjs
+```
+
+覆盖：谱系 append-only/幂等/非法关系/缺版本；多 ability spawn 执行快照；route 鉴权与查询；work-session 生成快照并写入 `executionId`。

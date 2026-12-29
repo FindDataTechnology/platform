@@ -477,6 +477,17 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
     assert.equal(opened1.abilityContext.abilities[0].id, "legal-research");
     assert.equal(opened1.abilityContext.abilities[0].version, "1.0.0");
     assert.ok(opened1.abilityContext.mountId);
+    assert.ok(opened1.abilityContext.executionId);
+    const execution1 = store.getSpawnExecution(opened1.abilityContext.executionId);
+    assert.equal(execution1.taskId, "duty-ability-1");
+    assert.equal(execution1.sessionId, opened1.sessionId);
+    assert.equal(execution1.abilityCount, 1);
+    assert.equal(execution1.abilitySetDigest, opened1.abilityContext.digest);
+    assert.equal(execution1.harness, "acp");
+    assert.equal(execution1.mode, "spawn");
+    assert.equal(execution1.runtime.schema, "spawn-runtime/1");
+    assert.equal(execution1.runtime.promptDelivery, "meta_system_prompt");
+    assert.match(execution1.runtime.promptDigest, /^[0-9a-f]{64}$/);
     await opened1.session.turn("值守回合 1", { taskId: "duty-ability-1" });
   } finally {
     await opened1?.session?.stop();
@@ -500,6 +511,11 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
     opened2 = await openWorkHarnessSession(task, { env: env2, cwd: dir, pack: packDir, agent: "planner", mcpKey: null });
     assert.equal(opened2.abilityContext.abilities[0].version, "1.1.0");
     assert.notEqual(opened2.abilityContext.digest, opened1.abilityContext.digest);
+    assert.ok(opened2.abilityContext.executionId);
+    assert.notEqual(opened2.abilityContext.executionId, opened1.abilityContext.executionId);
+    const execution2 = store.getSpawnExecution(opened2.abilityContext.executionId);
+    assert.equal(execution2.abilities[0].version, "1.1.0");
+    assert.equal(execution2.abilitySetDigest, opened2.abilityContext.digest);
     await opened2.session.turn("值守回合 2", { taskId: "duty-ability-1" });
   } finally {
     await opened2?.session?.stop();
