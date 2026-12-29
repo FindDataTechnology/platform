@@ -150,6 +150,8 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 
 `packs/tide-guide/skills/rbac-onboarding/SKILL.md` 是给智能体团队的执行口径：识别场景（新服务接入 / 维护存量 / 外部接入 / 切档）→ 读清单与文档 → 跑 `check` → 补清单/挂闸/挂代理 → 跑单测与实证 → 交证据。
 
+故事场景证据载体：`openspec/changes/agent-rbac-onboarding-mode-evidence`（`us-rbac-onboarding-mode` 的 A1 技能声明一致 / A2 接入链·七岗·DoD·CLI 只读边界 / A3 首批清单与全领域体检），可复跑回归 `packs/tide-guide/test-skills.test.mjs` + `test/rbac-onboarding-workflow.test.mjs` + `test/rbac-onboarding.test.mjs`。
+
 ### 5.2 复用 Tide 七岗（不新增岗位）
 
 | 岗位 | 在这套机制里的职责 | 产出 / 判据 |
@@ -170,9 +172,9 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 - 实证留档：授权读 200、未授权写 403（业务数据/上游未被触碰）、非法凭证 401、裁决点故障 503；
 - 蓝图 story 状态与 fix-log / 台账记录同步；生产切 enforce 另行按发布流程走。
 
-## 6. 全领域清单现状（2026-12-28 快照）
+## 6. 全领域清单现状（2026-12-29 快照）
 
-`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2177 个动作**；每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
+`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2266 个动作（全部 enforce）**；本机 `finddata` 布局实测 `RBAC_ONBOARDING_CHECK OK services=22 actions=2266 errors=0 warnings=2`（2 条为环境性告警：`facet-host` 内部系统未配 scan、本机未检出 `zhiyantai-internal` 扫描仓；19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions）。每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
 
 | 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -181,7 +183,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `restaurant` | erp | external | **enforce**（2026-12-25） | 24（餐饮垂直） | `restaurant_face.py` 24/24；入口 `rbac-proxy`；`identity.require=true` |
 | `hotel` | erp | external | **enforce**（2026-12-25） | 5（酒店垂直） | `hotel_face.py` 5/5；入口 `rbac-proxy`；`identity.require=true` |
 | `ecommerce` | ecommerce | external | **enforce**（2026-12-25） | 74（storefront + trade） | `fd-erp-vertical-api` 74/74（FastAPI）；`identity.require=true` |
-| `facet-host` | facet | internal | **enforce**（2026-12-26） | 904（436 写 + 468 读，宿主 `/api/*` 路由自动收编） | 宿主内建 `rbacMiddleware` + `lib/rbac-host-routes.js` 生成表；`scripts/rbac-host-wire-gen.mjs` 守护生成物；`identity.require=true` |
+| `facet-host` | facet | internal | **enforce**（2026-12-26） | 992（481 写 + 511 读，宿主 `/api/*` 路由自动收编） | 宿主内建 `rbacMiddleware` + `lib/rbac-host-routes.js` 生成表；`scripts/rbac-host-wire-gen.mjs` 守护生成物（`--check` 输出 `HOST_WIRE_CHECK OK HOST_WIRE actions=992 writes=481 reads=511`）；`identity.require=true` |
 | `shop-directory` | ecommerce | external | **enforce**（2026-12-25） | 4（商城目录） | `fd_shop_directory/app.py` 4/4；入口 `rbac-proxy`；`identity.require=true` |
 | `research` | investment-research | external | **enforce**（2026-12-25，REST façade 试点） | 9（系列/取数/告警/看板） | 窄 REST façade `scripts/rbac-research-upstream.mjs` 读写 DAAS SQLite 副本（隔离、不写原库）；`identity.require=true`；角色 viewer/alert_operator/dashboard_editor/analyst/admin；本地栈 9/9 角色隔离实证通过 |
 | `paper-trading` | securities-trading | external | **enforce**（2026-12-25） | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（真实 SQLite 迁移 + JWT）；`identity.require=true` |
@@ -415,7 +417,8 @@ node scripts/rbac-onboarding.mjs plan --service erp --json
 RBAC_IDENTITY_SECRET=… node scripts/rbac-proxy.mjs --manifest rbac/services --fleet --base-port 3190 --facet http://127.0.0.1:3155
 node --test test/rbac-service-manifest.test.mjs test/rbac-manifest-gate.test.mjs \
   test/rbac-business-proxy.test.mjs test/rbac-authorize-identity.test.mjs \
-  test/rbac-onboarding.test.mjs
+  test/rbac-onboarding.test.mjs test/rbac-onboarding-workflow.test.mjs \
+  packs/tide-guide/test-skills.test.mjs
 ```
 
 ### 6.17 本地整套运行栈：一条命令跑通全部 enforce 服务（2026-12-25）
