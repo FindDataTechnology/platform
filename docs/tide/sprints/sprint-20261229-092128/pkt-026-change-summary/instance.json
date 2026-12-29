@@ -1,0 +1,180 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-026-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 securities-trading 故事 us-sec-reset-idempotent（重置幂等——连点两次复位结果一致）：基于当前 main 重新实现演示账户幂等复位能力——lib/securities-fill-receipt.js 的 PaperFillLedger 新增 demo 标记（默认 false，非布尔抛 INVALID_DEMO）、#restoreInitialState 与 reset(options)（仅 demo=true 可调用，非演示账户抛 RESET_NOT_ALLOWED 且账本不变；复原期初现金与单份期初持仓、清空成交/订单/序号并返回 securities-account-reset/1 复位回执与 reconcileAccountReset 对账），server/routes/securities-fill-receipts.js 新增 POST /api/securities-trading/paper/accounts/:accountId/reset（未知账户 404 ACCOUNT_NOT_FOUND、非演示 403 RESET_NOT_ALLOWED、坏时间戳 400 INVALID_TIME），默认账本以 demo:true 构造；补 lib 单测/路由测试（33/33 pass）与两条场景探针（acc-sec-ri-1 / acc-sec-ri-2，--all 21/21 pass），新增故事证据载体 change securities-reset-idempotent-evidence 并在 product-blueprints/securities-trading.yaml 登记 links.changes（version 12→13，故事 status 保持 draft）。路由挂在既有 registerSecuritiesFillReceiptRoutes 内，不改上次落地冲突的 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js。",
+    "changes": [
+      {
+        "area": "lib/securities-fill-receipt.js",
+        "description": "新增导出 ACCOUNT_RESET_SCHEMA=\"securities-account-reset/1\" 与纯函数 reconcileAccountReset({summary,startingCash,openingPositions})（复位后现金=期初、持仓=期初单份、fills_count=0、last_fill=null，任一漂移具名 RESET_CASH_MISMATCH / RESET_POSITIONS_COUNT_MISMATCH / RESET_POSITIONS_MISMATCH / RESET_FILLS_NOT_EMPTY / RESET_LAST_FILL_NOT_NULL）；PaperFillLedger 构造新增 demo=false（非布尔抛 INVALID_DEMO），把初始态重建抽为 #restoreInitialState()（现金回 startingCash、openingPositions 重建单份、清空 receipts/orders 并 seq=0）；新增 reset(options)（非 demo 抛 RESET_NOT_ALLOWED field=accountId 且账本不变；ts 缺省取当前时间、非法抛 INVALID_TIME；返回 schema/account_id/reset_at/cleared{positions,fills,orders}/before/after/reconciliation 机读回执，幂等可重复执行）；defaultPaperFillLedger 以 demo:true 构造，其它构造默认非演示。"
+      },
+      {
+        "area": "server/routes/securities-fill-receipts.js",
+        "description": "新增 POST /api/securities-trading/paper/accounts/:accountId/reset：未知账户 404 ACCOUNT_NOT_FOUND，成功 200 {ok:true, ...复位回执}；sendError 增加 FORBIDDEN_REJECTIONS 映射（RESET_NOT_ALLOWED→403），坏时间戳走 400 INVALID_TIME。路由仍挂在已注册的 registerSecuritiesFillReceiptRoutes 内，不改 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json。"
+      },
+      {
+        "area": "lib/securities-fill-receipt.test.mjs / server/routes/securities-fill-receipts.test.js",
+        "description": "补充 4 条用例：演示账户连点两次复位幂等（初始摘要逐字段一致、期初持仓不叠加、序号回 000001、对账通过、INVALID_DEMO/INVALID_TIME）、非演示账户 RESET_NOT_ALLOWED 且摘要/成交/回执不变、reconcileAccountReset 漂移具名报错、REST 路由 200/403/404/400 映射；既有两处真实 loopback HTTP 用例的 routes.post.length 断言因新增 POST 路由由 1 更新为 2。合计 node --test 33/33 pass。"
+      },
+      {
+        "area": "scripts/test-securities-trading-stories.mjs",
+        "description": "新增并注册 resetIdempotentAcc1（us-sec-reset-idempotent.acc-sec-ri-1：演示账户 2 笔成交流水现金 99391.88 → 连续两次 POST reset 均 200，最终摘要等于初始值、无重复初始化痕迹、旧回执 404、复用订单号 ord-paper-demo-000001）与 resetNonDemoAcc2（acc-sec-ri-2：非演示账户重置 403 RESET_NOT_ALLOWED field=accountId、账户/成交/回执逐字段不变、未知账户 404 ACCOUNT_NOT_FOUND），并更新脚本头部场景说明与用法。"
+      },
+      {
+        "area": "openspec/changes/securities-reset-idempotent-evidence/ 与 openspec/specs/securities-reset-idempotent-evidence/spec.md",
+        "description": "新增故事证据载体 change：.openspec.yaml、proposal.md（stories: [us-sec-reset-idempotent]）、acceptance.yaml（acc-sec-ri-1 / acc-sec-ri-2 两条 command-succeeds 绑定到场景探针，expect pass）、tasks.md、tasks.yaml（review_verify: combined，implement + verify 卡验收命令）、specs/securities-reset-idempotent-evidence/spec.md（3 条 Requirement 与 3 条 Scenario，锁住幂等复位、非演示拒绝与证据边界），并同步主规格 openspec/specs/securities-reset-idempotent-evidence/spec.md。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml",
+        "description": "为 us-sec-reset-idempotent 登记 links.changes: [securities-reset-idempotent-evidence]，version 12→13、updated 置 2026-12-29 并追加 history v13 说明；不改故事正文、acceptance 文本与 status: draft（不手改 verified）。check-product-blueprint --strict 通过（11 story(ies), version 13）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-026-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps 与 refs 真实相对路径），version 由 0.1.0 置 1.0.0、status 由 draft 置 review，changelog 追加本次记录；id/template/objectType/kind 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-1",
+        "result": "exit 0：pass us-sec-reset-idempotent.acc-sec-ri-1 —— 演示账户 2 笔成交流水（BUY 100@10.5 fee5 → SELL 40@11.2 fee1.12，现金 99391.88）→ 连续两次 POST reset 均 200；最终摘要与初始值逐字段一致（现金 100000、期初持仓 007355×10 单份、fills_count=0、last_fill=null）、成交清空且无重复初始化痕迹；复位后下一笔订单序号回到 ord-paper-demo-000001，对账通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-2",
+        "result": "exit 0：pass us-sec-reset-idempotent.acc-sec-ri-2 —— 非演示账户 pt-live 已有 1 笔成交后请求重置 → HTTP 403 RESET_NOT_ALLOWED（field=accountId）；摘要/成交/回执与请求前逐字段一致，对账仍通过；未知账户重置 404 ACCOUNT_NOT_FOUND",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js",
+        "result": "exit 0：tests 33 / pass 33 / fail 0 / cancelled 0 / skipped 0（新增 4 条重置幂等/拒绝/对账漂移/REST 映射用例 + 既有成交回执/拆解/真实 loopback HTTP 用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "exit 0：21 条 securities-trading 场景判据全部 pass（新增 us-sec-reset-idempotent 的 acc-sec-ri-1 / acc-sec-ri-2，既有 19 条无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-reset-idempotent-evidence",
+        "result": "exit 0：securities-reset-idempotent-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "exit 0：product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 13；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-reset-idempotent-evidence --type change --strict && openspec validate securities-reset-idempotent-evidence --type spec --strict",
+        "result": "exit 0：Change 'securities-reset-idempotent-evidence' is valid；Specification 'securities-reset-idempotent-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change securities-reset-idempotent-evidence",
+        "result": "exit 0：ensure-purpose: securities-reset-idempotent-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-026-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"securities-trading\", limit: 200, ref: \"HEAD\"})'",
+        "result": "候选缺口不再含 story:securities-trading:us-sec-reset-idempotent（no-carrier 故事缺口消失），改由 change:securities-reset-idempotent-evidence（收尾归档候选）承接；仍余 story:securities-trading:us-sec-reset-demo 与其它既有 change 候选，属并行/别包范围未动",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-sec-reset-idempotent 的 status 保持 draft，未手改 verified；acc-sec-ri-1 / acc-sec-ri-2 场景证据需等 Tide 门禁落地本 change 时按 acceptance.yaml 声明执行探针后生成，本包不伪造证据。",
+      "复位作用域诚实边界：reset()/REST 路由复位的是 PaperFillLedger（市价单成交账本：现金/持仓/成交回执/订单/自动序号/策略持仓）；限价单账本 PaperLimitOrderLedger 是独立实例（冻结资金/持仓与 journal 不在本次复位路由内），us-sec-reset-demo 若要求一并清空限价挂单需在该故事包另行接线。",
+      "证据口径边界：本包以仓内模拟盘账本 + REST 路由 harness 的确定性读数验证，不接 paper.finddatatech.cloud，不构成线上带日期的真实复位回执。",
+      "为避开上次自动落地 main 的冲突（lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js），本次把复位路由挂进已注册的 registerSecuritiesFillReceiptRoutes，未改这三个文件；若后续需要在 facet-host 服务清单登记该 POST 路由，应单独处理并注意与并行包冲突。",
+      "本 worktree 原本没有 node_modules，为运行探针与测试建立 node_modules → /Users/chengsishi/finddata/paas/node_modules 符号链接（.gitignore 忽略 node_modules，不入库）。",
+      ".facet-acp-sessions.json 是本工作包开始前就存在的 harness 运行时状态改动，非本包改动，未处理也未纳入交付。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，由门禁按 acceptance.yaml 声明执行 acc-sec-ri-1 / acc-sec-ri-2 探针并结算 us-sec-reset-idempotent 状态；故事是否从 draft 转 ready 由主理人拍板，不手改蓝图状态。",
+      "收尾归档 securities-reset-idempotent-evidence 时确认 specs/securities-reset-idempotent-evidence/spec.md 已合并到 openspec/specs/securities-reset-idempotent-evidence/spec.md（已同步落盘）。",
+      "后续若改动 lib/securities-fill-receipt.js 的 reset/#restoreInitialState 路径或 server/routes/securities-fill-receipts.js 的 reset 路由，需重跑两条场景探针与 node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js 确认口径未漂移。",
+      "如需在 facet-host RBAC 服务清单中把 POST /api/securities-trading/paper/accounts/:accountId/reset 登记为可授权动作，应另开变更并在合并前核对最新 main 以避免再次冲突。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/securities-reset-idempotent-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/securities-reset-idempotent-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/securities-reset-idempotent-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/securities-reset-idempotent-evidence/tasks.yaml"
+    },
+    {
+      "id": "delta-spec",
+      "path": "../../../../../openspec/changes/securities-reset-idempotent-evidence/specs/securities-reset-idempotent-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/securities-reset-idempotent-evidence/spec.md"
+    },
+    {
+      "id": "fill-receipt-lib",
+      "path": "../../../../../lib/securities-fill-receipt.js"
+    },
+    {
+      "id": "fill-receipt-routes",
+      "path": "../../../../../server/routes/securities-fill-receipts.js"
+    },
+    {
+      "id": "fill-receipt-lib-test",
+      "path": "../../../../../lib/securities-fill-receipt.test.mjs"
+    },
+    {
+      "id": "fill-receipt-routes-test",
+      "path": "../../../../../server/routes/securities-fill-receipts.test.js"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    },
+    {
+      "id": "securities-blueprint",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-026 补全 securities-trading 故事 us-sec-reset-idempotent：在 PaperFillLedger 新增 demo 标记与幂等 reset()/reconcileAccountReset、REST 新增 POST /api/securities-trading/paper/accounts/:accountId/reset（非演示 403 RESET_NOT_ALLOWED、未知账户 404、坏时间戳 400），补 4 条单测/路由用例与 acc-sec-ri-1/acc-sec-ri-2 两条场景探针（33/33 单测与 21/21 探针通过），新增故事证据载体 change securities-reset-idempotent-evidence（acceptance.yaml + spec delta 与主 spec 同步），在 product-blueprints/securities-trading.yaml 登记 links.changes（version 12→13，故事保持 draft），并补全本变更摘要对象实例（status=review）。"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: securities-reset-idempotent-evidence
+    files:
+      - lib/securities-fill-receipt.js
+      - lib/securities-fill-receipt.test.mjs
+      - server/routes/securities-fill-receipts.js
+      - server/routes/securities-fill-receipts.test.js
+      - scripts/test-securities-trading-stories.mjs
+      - openspec/changes/securities-reset-idempotent-evidence/.openspec.yaml
+      - openspec/changes/securities-reset-idempotent-evidence/acceptance.yaml
+      - openspec/changes/securities-reset-idempotent-evidence/proposal.md
+      - openspec/changes/securities-reset-idempotent-evidence/tasks.md
+      - openspec/changes/securities-reset-idempotent-evidence/tasks.yaml
+      - openspec/changes/securities-reset-idempotent-evidence/specs/securities-reset-idempotent-evidence/spec.md
+      - openspec/specs/securities-reset-idempotent-evidence/spec.md
+      - product-blueprints/securities-trading.yaml
+      - docs/tide/sprints/sprint-20261229-092128/pkt-026-change-summary/instance.json
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs securities-reset-idempotent-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: securities-reset-idempotent-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-1 && node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-2 && node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js
+    cls: codeable
+  - id: "2.2"
+    kind: verify
+    role: tide-verifier
+    change: securities-reset-idempotent-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
+    cls: codeable

@@ -1,0 +1,17 @@
+# securities-trading us-sec-reset-idempotent 场景证据声明（story-evidence-binding 格式）。
+# 判据走仓内模拟盘账本（lib/securities-fill-receipt.js 的 PaperFillLedger demo 标记 /
+# reset() / reconcileAccountReset）与 REST 面（server/routes/securities-fill-receipts.js 的
+# POST /api/securities-trading/paper/accounts/:accountId/reset），两条蓝图验收场景均由可复跑探针
+# 脚本产出真实读数；仓内确定性账本口径不表述为 paper.finddatatech.cloud 线上带日期真实回执；
+# 故事 status 保持 draft，不据此标 verified。
+scenarios:
+  - story: us-sec-reset-idempotent
+    scenario: acc-sec-ri-1
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-1
+    expect: "pass"
+  - story: us-sec-reset-idempotent
+    scenario: acc-sec-ri-2
+    kind: command-succeeds
+    target: node scripts/test-securities-trading-stories.mjs --story us-sec-reset-idempotent --scenario acc-sec-ri-2
+    expect: "pass"
