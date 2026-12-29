@@ -20,4 +20,4 @@
 
 ## Workflow follow-up
 
-- [ ] 4.1 归档时合并 `specs/ops-alert-reaches-human-evidence/spec.md` 到 `openspec/specs/ops-alert-reaches-human-evidence/spec.md`；是否把 `us-alert-reaches-human` 升为 verified 由 Tide 集成门禁按本 change 的场景探针结果结算。
+- [x] 4.1 归档时合并 `specs/ops-alert-reaches-human-evidence/spec.md` 到 `openspec/specs/ops-alert-reaches-human-evidence/spec.md`；是否把 `us-alert-reaches-human` 升为 verified 由 Tide 集成门禁按本 change 的场景探针结果结算。
