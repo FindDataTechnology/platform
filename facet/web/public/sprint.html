@@ -440,6 +440,7 @@
         <label style="font-size:11px;color:#64748b">领域（可选）<br><input id="wsDomainInput" type="text" placeholder="all" style="width:110px" /></label>
         <label style="font-size:11px;color:#64748b">最大并发/项数<br><input id="wsMaxSlotsInput" type="number" min="1" max="18" value="4" style="width:80px" /></label>
         <label style="font-size:11px;color:#64748b">优先级<br><input id="wsPriorityInput" type="number" min="-100" max="100" value="0" style="width:70px" /></label>
+        <label style="font-size:11px;color:#64748b">验证命令（可选）<br><input id="wsVerifyCommandInput" type="text" placeholder="npm test" style="width:160px" /></label>
         <label style="font-size:11px;color:#64748b">标签（逗号分隔）<br><input id="wsTagsInput" type="text" placeholder="team-a,urgent" style="width:130px" /></label>
         <button id="wsCreateBtn" type="submit">创建工作流</button>
       </form>
@@ -1027,6 +1028,7 @@
           + '<label style="font-size:11px;color:#64748b">并发上限<br><input name="maxSlots" type="number" min="1" value="' + esc(String(ws.maxSlots ?? 1)) + '" style="width:70px" /></label>'
           + '<label style="font-size:11px;color:#64748b">每 Run 项数<br><input name="maxItems" type="number" min="1" max="200" value="' + esc(String(ws.maxItems ?? 1)) + '" style="width:70px" /></label>'
           + '<label style="font-size:11px;color:#64748b">标签<br><input name="tags" type="text" value="' + esc((ws.tags || []).join(",")) + '" style="width:120px" /></label>'
+          + '<label style="font-size:11px;color:#64748b">验证命令<br><input name="verifyCommand" type="text" placeholder="npm test" value="' + esc(ws.verifyCommand || "") + '" style="width:170px" /></label>'
           + '<label style="font-size:11px;color:#64748b">自动恢复<br><select name="autoEnabled"><option value="true"' + (policy.enabled !== false ? ' selected' : '') + '>开</option><option value="false"' + (policy.enabled === false ? ' selected' : '') + '>关</option></select></label>'
           + '<label style="font-size:11px;color:#64748b">最多尝试<br><input name="maxAttempts" type="number" min="0" max="10" value="' + esc(String(policy.maxAttempts ?? 2)) + '" style="width:60px" /></label>'
           + '<label style="font-size:11px;color:#64748b">退避(秒)<br><input name="backoffSec" type="number" min="0" value="' + esc(String(Math.round((policy.backoffMs ?? 30000) / 1000))) + '" style="width:70px" /></label>'
@@ -1043,7 +1045,7 @@
           + (Number(ws.priority ?? 0) !== 0 ? '<span class="tag" style="background:#fae8ff;color:#86198f">P' + esc(String(ws.priority)) + '</span> ' : '')
           + tagsHtml
           + '</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + detailBtn + '</div></div>'
-          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 历史 Run ' + esc(ws.runCount ?? 0) + ' · 活跃 ' + esc(ws.activeRunCount ?? runs.length) + ' · 已结束 ' + esc(ws.finishedRunCount ?? 0) + (ws.pausedReason && ws.status === "paused" ? ' · 暂停原因：' + esc(ws.pausedReason) : '') + '</div>'
+          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 验证命令 ' + (ws.verifyCommand ? '<code>' + esc(ws.verifyCommand) + '</code>' : '未配置') + ' · 历史 Run ' + esc(ws.runCount ?? 0) + ' · 活跃 ' + esc(ws.activeRunCount ?? runs.length) + ' · 已结束 ' + esc(ws.finishedRunCount ?? 0) + (ws.pausedReason && ws.status === "paused" ? ' · 暂停原因：' + esc(ws.pausedReason) : '') + '</div>'
           + '<div class="muted" style="font-size:11px;margin-top:3px">恢复策略：' + (policy.enabled === false ? '关闭' : '开启') + ' · 最多 ' + esc(String(policy.maxAttempts ?? 2)) + ' 次 · 退避 ' + esc(String(Math.round((policy.backoffMs ?? 30000) / 1000))) + 's · 熔断 ' + esc(String(policy.maxConsecutiveFailures ?? 5)) + ' 次连续失败 · 自动恢复 ' + esc(String(metrics.autoRecoveryCount ?? 0)) + ' 次 · 恢复动作 ' + esc(String(metrics.recoveredActions ?? 0)) + ' · 成功率 ' + (metrics.successRate === null || metrics.successRate === undefined ? '—' : esc(String(Math.round(Number(metrics.successRate) * 100)) + '%')) + ' · 连续失败 ' + esc(String(health.consecutiveFailedRuns ?? 0)) + ' · tokens ' + esc(String(metrics.usage?.totalTokens ?? 0)) + (metrics.usage?.costUsd !== null && metrics.usage?.costUsd !== undefined ? ' · $' + esc(String(metrics.usage.costUsd)) : '') + (metrics.blockedGates && Object.keys(metrics.blockedGates).length ? ' · 阻塞门禁 ' + esc(Object.entries(metrics.blockedGates).map(([k, v]) => k + '×' + v).join(", ")) : '') + '</div>'
           + runsHtml + recentHtml + editForm + '</article>';
       }).join("");
@@ -2564,8 +2566,9 @@
         try {
           const priorityEl = $("wsPriorityInput");
           const tagsEl = $("wsTagsInput");
+          const verifyCommandEl = $("wsVerifyCommandInput");
           const tags = tagsEl && tagsEl.value.trim() ? tagsEl.value.split(",").map((t) => t.trim()).filter(Boolean) : undefined;
-          await submitWorkstreamAction({ id, mode, maxSlots, ...(blueprint ? { blueprint } : {}), ...(domain ? { domain } : {}), ...(priorityEl && priorityEl.value !== "" ? { priority: Number(priorityEl.value) } : {}), ...(tags && tags.length ? { tags } : {}) });
+          await submitWorkstreamAction({ id, mode, maxSlots, ...(blueprint ? { blueprint } : {}), ...(domain ? { domain } : {}), ...(priorityEl && priorityEl.value !== "" ? { priority: Number(priorityEl.value) } : {}), ...(verifyCommandEl && verifyCommandEl.value.trim() ? { verifyCommand: verifyCommandEl.value.trim() } : {}), ...(tags && tags.length ? { tags } : {}) });
           state.workstreamNotice = "已创建 " + id + "（mode=" + mode + "），等待 supervisor tick 拉起 Run";
           await loadWorkstreams();
         } catch (err) {
@@ -2594,6 +2597,7 @@
             maxSlots: Number(fd.get("maxSlots") || 1),
             maxItems: Number(fd.get("maxItems") || 1),
             tags: String(fd.get("tags") || "").split(",").map((t) => t.trim()).filter(Boolean),
+            verifyCommand: String(fd.get("verifyCommand") || "").trim(),
             recoveryPolicy: {
               enabled: String(fd.get("autoEnabled")) === "true",
               maxAttempts: Number(fd.get("maxAttempts") || 0),

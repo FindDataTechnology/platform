@@ -1504,6 +1504,8 @@ export const COMMANDS = [
       { flag: "--strategy <name>", desc: "覆盖 mode 默认编排策略：batch|per-item|scope-stream|exploration-round" },
       { flag: "--max-items <n>", desc: "非 per-item 策略每个 Run 最多领取的工作项数（默认取 mode.orchestration.maxItems）" },
       { flag: "--max-slots <n>", desc: "本工作流并发上限（per-item 同时活跃的单项 Run 数；其他策略为单 Run 本地 worker 上限）" },
+      { flag: "--verify-command <cmd>", desc: "绑定到本工作流的仓库验证命令（supervisor 拉起 Run 时传给 sprint loop；edit 用 --clear-verify-command 清空）" },
+      { flag: "--clear-verify-command", desc: "edit 时清空工作流验证命令" },
       { flag: "--force", desc: "create 覆盖已存在同 id 工作流" },
       { flag: "--dry-run", desc: "tick 只说明将创建多少个 Run，不写记录/claim" },
     ],
@@ -1520,7 +1522,8 @@ export const COMMANDS = [
     exitCodes: {"0":"成功","1":"执行失败（结构化错误 JSON 落 stderr）","2":"未知子命令 / 参数缺失"},
     examples: [
       "facet workstream create --id sprint-main --mode fast-sprint --repo . --blueprint my-blueprint --max-slots 10",
-      "facet workstream create --id tdd-loop --mode tdd --repo . --blueprint my-blueprint --max-slots 4",
+      "facet workstream create --id tdd-loop --mode tdd --repo . --blueprint my-blueprint --max-slots 4 --verify-command 'npm test'",
+      "facet workstream edit --id tdd-loop --verify-command 'npm test'",
       "facet workstream list --repo .",
       "facet workstream tick --id tdd-loop",
     ],

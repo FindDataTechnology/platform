@@ -280,6 +280,7 @@ test("tide-sprint-supervisor schedules multiple pinned-mode workstreams in paral
       label: strategy === "per-item" ? "TDD 循环" : "Sprint",
       maxSlots: strategy === "per-item" ? 1 : 18,
       maxItems: strategy === "per-item" ? 1 : 18,
+      ...(id === "tdd-a" ? { verifyCommand: "npm test" } : {}),
       scope: { blueprint: "alpha", domain: null, includeChanges: false },
       status: "active",
       createdAt: Date.now(),
@@ -319,6 +320,7 @@ if (args[0] === "sprint" && args[1] === "loop") {
         TIDE_SPRINT_SUPERVISOR_INTERVAL: "1",
         FACET_SPRINT_MIN_FREE_MB: "0",
         TIDE_SPRINT_SYNC_BEFORE_PLAN: "0",
+        TIDE_SPRINT_VERIFY_COMMAND: "echo global",
         FAKE_ARGS_LOG: argsLog,
       },
       stdio: ["ignore", "ignore", "ignore"],
@@ -347,9 +349,13 @@ if (args[0] === "sprint" && args[1] === "loop") {
     assert.equal(tddLoop[tddLoop.indexOf("--mode") + 1], "tdd");
     assert.equal(tddLoop[tddLoop.indexOf("--capacity") + 1], "1");
     assert.equal(tddLoop[tddLoop.indexOf("--limit") + 1], "1");
+    assert.equal(tddLoop[tddLoop.indexOf("--verify-command") + 1], "npm test");
     assert.ok(!tddLoop.includes("--include-changes"), "scoped workstreams do not scan repo-wide changes by default");
     const fastLoop = loops.find((a) => a.includes("fast-b"));
     assert.equal(fastLoop[fastLoop.indexOf("--capacity") + 1], "18");
+    assert.equal(fastLoop[fastLoop.indexOf("--verify-command") + 1], "echo global");
+    assert.equal(hb.workstreams.find((w) => w.id === "tdd-a").verifyCommand, "npm test");
+    assert.equal(hb.workstreams.find((w) => w.id === "fast-b").verifyCommand, null);
     const runnersRaw = JSON.parse(fs.readFileSync(path.join(dispatch, "workstream-runners.json"), "utf8"));
     assert.equal(runnersRaw.runners.length, 2);
   } finally {

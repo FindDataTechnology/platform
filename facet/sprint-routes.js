@@ -1144,6 +1144,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
           priority: body.priority !== undefined ? Number(body.priority) : undefined,
           tags: body.tags,
+          verifyCommand: body.verifyCommand,
           recoveryPolicy: body.recoveryPolicy,
           owner: typeof body.owner === "string" && body.owner.trim() ? body.owner.trim() : (user?.email ? String(user.email) : undefined),
           team: typeof body.team === "string" && body.team.trim() ? body.team.trim() : (Array.isArray(user?.groups) && user.groups.length ? String(user.groups[0]) : undefined),
@@ -1154,7 +1155,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
         res.status(200).json({ ok: true, workstream: summarizeWorkstream(ws, { env: process.env }) });
       } catch (err) {
         const code = err?.code ?? "WORKSTREAM_ERROR";
-        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_QUOTA_EXCEEDED" || code === "WORKSTREAM_USER_QUOTA_EXCEEDED" ? 429 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (code === "WORKSTREAM_ID_INVALID" || code === "WORKSTREAM_STRATEGY_INVALID" || code === "USAGE" || code === "DEV_MODE_INVALID" || code === "DEV_MODE_NOT_FOUND" ? 400 : 500)));
+        const status = code === "WORKSTREAM_EXISTS" ? 409 : (code === "WORKSTREAM_QUOTA_EXCEEDED" || code === "WORKSTREAM_USER_QUOTA_EXCEEDED" ? 429 : (code === "WORKSTREAM_REPO_NOT_FOUND" ? 404 : (["WORKSTREAM_ID_INVALID", "WORKSTREAM_STRATEGY_INVALID", "WORKSTREAM_VERIFY_COMMAND_INVALID", "USAGE", "DEV_MODE_INVALID", "DEV_MODE_NOT_FOUND"].includes(code) ? 400 : 500)));
         res.status(status).json({
           ok: false,
           error: String(code).toLowerCase(),
@@ -1244,6 +1245,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
             maxSlots: body.maxSlots !== undefined ? Number(body.maxSlots) : undefined,
             priority: body.priority !== undefined ? Number(body.priority) : undefined,
             tags: body.tags,
+            verifyCommand: body.verifyCommand,
             recoveryPolicy: body.recoveryPolicy,
             blueprint: body.blueprint,
             domain: body.domain,
@@ -1263,7 +1265,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
         }
         if (action === "edit" || action === "update") {
           const patch = {};
-          for (const key of ["name", "mode", "repo", "strategy", "maxItems", "maxSlots", "priority", "tags", "recoveryPolicy", "scope", "blueprint", "domain", "includeChanges"]) {
+          for (const key of ["name", "mode", "repo", "strategy", "maxItems", "maxSlots", "priority", "tags", "verifyCommand", "recoveryPolicy", "scope", "blueprint", "domain", "includeChanges"]) {
             if (body[key] !== undefined) patch[key] = key === "maxItems" || key === "maxSlots" || key === "priority" ? Number(body[key]) : body[key];
           }
           const ws = editWorkstream(id, patch, { dispatchDir, env: process.env, by, note: typeof body.note === "string" ? body.note : "" });
@@ -1314,7 +1316,7 @@ export function registerSprintRoutes(app, { resolveUser, writeEnabled = false } 
           ? 404
           : (["WORKSTREAM_RUN_ACTIVE", "WORKSTREAM_RUN_MISMATCH", "WORKSTREAM_PACKET_NOT_RECOVERABLE", "WORKSTREAM_ACTIVE_RUNS", "WORKSTREAM_ARCHIVED", "WORKSTREAM_EXISTS", "WORKSTREAM_RUN_ACTIVE_CANCEL"].includes(code)
             ? 409
-            : (["WORKSTREAM_ID_INVALID", "WORKSTREAM_FIELD_IMMUTABLE", "WORKSTREAM_NAME_INVALID", "WORKSTREAM_SLOTS_INVALID", "WORKSTREAM_ITEMS_INVALID", "WORKSTREAM_PRIORITY_INVALID", "WORKSTREAM_STRATEGY_INVALID", "USAGE"].includes(code) ? 400 : 500));
+            : (["WORKSTREAM_ID_INVALID", "WORKSTREAM_FIELD_IMMUTABLE", "WORKSTREAM_NAME_INVALID", "WORKSTREAM_SLOTS_INVALID", "WORKSTREAM_ITEMS_INVALID", "WORKSTREAM_PRIORITY_INVALID", "WORKSTREAM_STRATEGY_INVALID", "WORKSTREAM_VERIFY_COMMAND_INVALID", "USAGE"].includes(code) ? 400 : 500));
         res.status(status).json({
           ok: false,
           error: String(code).toLowerCase(),

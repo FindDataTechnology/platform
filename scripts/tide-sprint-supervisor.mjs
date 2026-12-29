@@ -313,7 +313,8 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
     ...(workstream?.scope?.includeChanges ? ["--include-changes"] : []),
     "--dir", storeDir,
   ];
-  if (verifyCommand) args.push("--verify-command", verifyCommand);
+  const runVerifyCommand = String(workstream?.verifyCommand ?? verifyCommand ?? "").trim();
+  if (runVerifyCommand) args.push("--verify-command", runVerifyCommand);
   const logStream = fs.createWriteStream(wsLogFile, { flags: "a" });
   const child = spawn(process.execPath, args, {
     cwd: repoDir || repo,
@@ -322,7 +323,7 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
   });
   const startedAt = Date.now();
   const runners = readWorkstreamRunners();
-  const entry = { runId, workstreamId, pid: child.pid, mode: mode || null, startedAt, logFile: wsLogFile, supervisorPid: process.pid };
+  const entry = { runId, workstreamId, pid: child.pid, mode: mode || null, startedAt, logFile: wsLogFile, supervisorPid: process.pid, verifyCommand: runVerifyCommand || null };
   runners.set(runId, entry);
   writeWorkstreamRunners(runners);
   const onData = (chunk) => {
@@ -440,6 +441,7 @@ function tickWorkstreams(workstreams) {
       status: ws.status,
       activeRuns: active.length + createdNow.length,
       running: [...liveNow.values()].filter((r) => r.workstreamId === ws.id).length,
+      verifyCommand: ws.verifyCommand ?? null,
       createdNow,
     });
   }

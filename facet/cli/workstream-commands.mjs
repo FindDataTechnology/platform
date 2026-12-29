@@ -39,11 +39,11 @@ import { listSprintRecords } from "../../lib/facet-sprint.js";
 import { clampConcurrency, resolveSlotTarget } from "../../lib/tide-concurrency.js";
 import { buildDocumentLedger } from "../../lib/development-document-ledger.js";
 
-const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json", "no-auto-recover"]);
+const BOOLEAN_FLAGS = new Set(["help", "force", "paused", "dry-run", "include-changes", "json", "no-auto-recover", "clear-verify-command"]);
 const USAGE = [
-  "facet workstream create --id <id> --mode <modeId> --repo <dir> [--blueprint <id>] [--domain <name>] [--strategy <strategy>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--owner <id>] [--team <team>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--name <label>] [--force]",
-  "facet workstream edit --id <id> [--name <label>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--blueprint <id>] [--domain <name>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--note <text>]",
-  "facet workstream clone --id <sourceId> --new-id <newId> [--name <label>] [--max-slots <n>] [--priority <n>] [--paused]",
+  "facet workstream create --id <id> --mode <modeId> --repo <dir> [--blueprint <id>] [--domain <name>] [--strategy <strategy>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--verify-command <cmd>] [--owner <id>] [--team <team>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--name <label>] [--force]",
+  "facet workstream edit --id <id> [--name <label>] [--max-items <n>] [--max-slots <n>] [--priority <n>] [--tags a,b] [--verify-command <cmd>|--clear-verify-command] [--blueprint <id>] [--domain <name>] [--auto-recover true|false] [--recover-attempts <n>] [--recover-backoff-ms <n>] [--breaker-failures <n>] [--note <text>]",
+  "facet workstream clone --id <sourceId> --new-id <newId> [--name <label>] [--max-slots <n>] [--priority <n>] [--verify-command <cmd>] [--paused]",
   "facet workstream list [--repo <dir>] [--status <status>] [--tag <tag>]",
   "facet workstream show --id <id>",
   "facet workstream pause|resume|archive|remove --id <id> [--reason <text>] [--force]",
@@ -256,6 +256,7 @@ export async function workstreamMain(argv = [], deps = {}) {
         maxSlots: flags["max-slots"] !== undefined ? Number(flags["max-slots"]) : undefined,
         priority: flags.priority !== undefined ? Number(flags.priority) : undefined,
         tags: parseTags(flags.tags),
+        verifyCommand: flags["verify-command"],
         owner: flags.owner,
         team: flags.team,
         recoveryPolicy: recoveryPolicyFromFlags(flags),
@@ -317,6 +318,7 @@ export async function workstreamMain(argv = [], deps = {}) {
         ...(flags["max-slots"] !== undefined ? { maxSlots: Number(flags["max-slots"]) } : {}),
         ...(flags.priority !== undefined ? { priority: Number(flags.priority) } : {}),
         ...(flags.tags !== undefined ? { tags: parseTags(flags.tags) } : {}),
+        ...(flags["clear-verify-command"] ? { verifyCommand: "" } : (flags["verify-command"] !== undefined ? { verifyCommand: flags["verify-command"] } : {})),
         ...(flags.blueprint !== undefined ? { blueprint: flags.blueprint } : {}),
         ...(flags.domain !== undefined ? { domain: flags.domain } : {}),
         ...(flags["include-changes"] !== undefined || flags["no-include-changes"] !== undefined ? { includeChanges: Boolean(flags["include-changes"]) } : {}),
@@ -335,6 +337,7 @@ export async function workstreamMain(argv = [], deps = {}) {
         ...(flags["max-slots"] !== undefined ? { maxSlots: Number(flags["max-slots"]) } : {}),
         ...(flags.priority !== undefined ? { priority: Number(flags.priority) } : {}),
         ...(flags.tags !== undefined ? { tags: parseTags(flags.tags) } : {}),
+        ...(flags["verify-command"] !== undefined ? { verifyCommand: flags["verify-command"] } : {}),
         ...(flags.blueprint !== undefined ? { blueprint: flags.blueprint } : {}),
         ...(flags.domain !== undefined ? { domain: flags.domain } : {}),
         ...(recoveryPolicyFromFlags(flags) !== undefined ? { recoveryPolicy: recoveryPolicyFromFlags(flags) } : {}),

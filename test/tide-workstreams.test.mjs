@@ -929,7 +929,7 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     const createdRes = await fetch(`${base}/api/tide/workstreams/create`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
-      body: JSON.stringify({ id: "tdd-api", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2, priority: 3, tags: ["api"], recoveryPolicy: { enabled: true, maxAttempts: 2, backoffMs: 0 } }),
+      body: JSON.stringify({ id: "tdd-api", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2, priority: 3, tags: ["api"], verifyCommand: "npm test", recoveryPolicy: { enabled: true, maxAttempts: 2, backoffMs: 0 } }),
     });
     const created = await createdRes.json();
     assert.equal(createdRes.status, 200, JSON.stringify(created));
@@ -938,6 +938,7 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(created.workstream.label, "TDD 循环");
     assert.equal(created.workstream.priority, 3);
     assert.deepEqual(created.workstream.tags, ["api"]);
+    assert.equal(created.workstream.verifyCommand, "npm test");
     assert.equal(created.workstream.recoveryPolicy.backoffMs, 0);
     assert.equal(created.workstream.owner, "tester@example.com");
     assert.equal(created.workstream.team, "team-alpha");
@@ -999,12 +1000,13 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     const editRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
-      body: JSON.stringify({ id: "tdd-api", action: "edit", priority: 9, tags: ["api", "board"], recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 0, maxConsecutiveFailures: 7 }, note: "from board" }),
+      body: JSON.stringify({ id: "tdd-api", action: "edit", priority: 9, tags: ["api", "board"], verifyCommand: "npm run test:ci", recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 0, maxConsecutiveFailures: 7 }, note: "from board" }),
     });
     const edited = await editRes.json();
     assert.equal(editRes.status, 200, JSON.stringify(edited));
     assert.equal(edited.workstream.priority, 9);
     assert.deepEqual(edited.workstream.tags, ["api", "board"]);
+    assert.equal(edited.workstream.verifyCommand, "npm run test:ci");
     assert.equal(edited.workstream.recoveryPolicy.maxAttempts, 3);
     assert.equal(edited.workstream.recoveryPolicy.maxConsecutiveFailures, 7);
     assert.equal(edited.workstream.editLog.at(-1).by, "tester@example.com");
@@ -1017,6 +1019,14 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(immutableRes.status, 400);
     assert.equal((await immutableRes.json()).code, "WORKSTREAM_FIELD_IMMUTABLE");
 
+    const badVerifyRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "edit", verifyCommand: "npm test\nrm -rf /" }),
+    });
+    assert.equal(badVerifyRes.status, 400);
+    assert.equal((await badVerifyRes.json()).code, "WORKSTREAM_VERIFY_COMMAND_INVALID");
+
     const cloneRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
@@ -1026,6 +1036,7 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(cloneRes.status, 200, JSON.stringify(cloned));
     assert.equal(cloned.workstream.id, "tdd-api-copy");
     assert.equal(cloned.workstream.clonedFrom, "tdd-api");
+    assert.equal(cloned.workstream.verifyCommand, "npm run test:ci");
     assert.equal(cloned.workstream.status, "paused");
     const cloneRemove = await (await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
@@ -1327,4 +1338,41 @@ test("builtin modes declare executable judge gates, verification commands and re
   }
   const tdd = loadDevModeSnapshot("tdd", { repoRoot: REPO_ROOT, env: process.env });
   assert.ok(tdd.method.gates.some((g) => g.id === "red-docs" && g.stage === "red" && g.check === "documents-stage"));
+});
+
+test("workstream verifyCommand is normalized, editable, clonable and rejects multiline commands", () => {
+  const repo = makeRepo();
+  const { dispatchDir, env } = workspaceEnv();
+  const ws = createWorkstream({
+    id: "verify-cmd",
+    mode: "tdd",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 1,
+    verifyCommand: "  npm test  ",
+  }, { env, dispatchDir });
+  assert.equal(ws.verifyCommand, "npm test");
+  assert.equal(summarizeWorkstream(ws, { env }).verifyCommand, "npm test");
+
+  const updated = editWorkstream("verify-cmd", { verifyCommand: "npm run test:ci", note: "switch verify command" }, { env, dispatchDir });
+  assert.equal(updated.verifyCommand, "npm run test:ci");
+  assert.ok(updated.editLog.at(-1).changes.includes("verifyCommand"));
+  assert.equal(readWorkstream("verify-cmd", { dispatchDir }).verifyCommand, "npm run test:ci");
+
+  const cleared = editWorkstream("verify-cmd", { verifyCommand: "" }, { env, dispatchDir });
+  assert.equal(cleared.verifyCommand, null);
+
+  assert.throws(
+    () => editWorkstream("verify-cmd", { verifyCommand: "npm test\nrm -rf /" }, { env, dispatchDir }),
+    (err) => err?.code === "WORKSTREAM_VERIFY_COMMAND_INVALID",
+  );
+  assert.throws(
+    () => createWorkstream({ id: "verify-cmd-bad", mode: "tdd", repo, verifyCommand: "x".repeat(501) }, { env, dispatchDir }),
+    (err) => err?.code === "WORKSTREAM_VERIFY_COMMAND_INVALID",
+  );
+
+  editWorkstream("verify-cmd", { verifyCommand: "npm test" }, { env, dispatchDir });
+  const cloned = cloneWorkstream("verify-cmd", "verify-cmd-copy", { paused: true }, { env, dispatchDir });
+  assert.equal(cloned.verifyCommand, "npm test");
+  assert.equal(summarizeWorkstream(cloned, { env }).verifyCommand, "npm test");
 });
