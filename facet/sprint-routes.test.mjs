@@ -867,3 +867,111 @@ test("POST /api/tide/sprint/notify is local-only and writes A2A audit + outbox v
     fs.rmSync(fx.root, { recursive: true, force: true });
   }
 });
+
+test("GET /api/tide/modes, recommend and local POST /api/tide/modes/use", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-modes-api-"));
+  const dispatchDir = path.join(root, "dispatch");
+  fs.mkdirSync(dispatchDir, { recursive: true });
+  const saved = { TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR };
+  process.env.TIDE_DISPATCH_DIR = dispatchDir;
+  const repo = process.cwd();
+  const app = express();
+  app.use(express.json());
+  const resolveUser = (req) => (req?.headers?.authorization === "Bearer test" ? { email: "admin@example.com" } : null);
+  registerSprintRoutes(app, { resolveUser, writeEnabled: true });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { authorization: "Bearer test", "content-type": "application/json" };
+  const q = `?repo=${encodeURIComponent(repo)}`;
+  try {
+    const unauth = await fetch(`${base}/api/tide/modes${q}`);
+    assert.equal(unauth.status, 401);
+
+    const catalogRes = await fetch(`${base}/api/tide/modes${q}`, { headers: { authorization: "Bearer test" } });
+    assert.equal(catalogRes.status, 200);
+    const catalog = await catalogRes.json();
+    assert.equal(catalog.ok, true);
+    assert.equal(catalog.schema, "tide-development-modes/1");
+    assert.equal(catalog.active, null);
+    assert.equal(catalog.capabilities.use, true);
+    assert.ok(catalog.count >= 8, `expected >=8 modes, got ${catalog.count}`);
+    const ids = catalog.modes.map((m) => m.id);
+    for (const id of ["fast-sprint", "bdd", "tdd", "ddd", "discovery", "spec-driven", "hybrid", "solution-design"]) {
+      assert.ok(ids.includes(id), `mode ${id} missing`);
+    }
+    const ddd = catalog.modes.find((m) => m.id === "ddd");
+    assert.ok(ddd && ddd.abilityBinding && Array.isArray(ddd.abilityBinding.missingPacks));
+
+    const recRes = await fetch(`${base}/api/tide/modes/recommend?goal=${encodeURIComponent("先做领域建模和限界上下文，再补行为验收")}&strategy=balanced&noHistory=1${q}`, { headers: { authorization: "Bearer test" } });
+    assert.equal(recRes.status, 200);
+    const rec = await recRes.json();
+    assert.equal(rec.ok, true);
+    assert.equal(rec.schema, "tide-mode-recommendation/1");
+    assert.ok(Array.isArray(rec.candidates) && rec.candidates.length > 0);
+    assert.ok(rec.recommended && rec.recommended.id);
+
+    const cross = await fetch(`${base}/api/tide/modes/use`, {
+      method: "POST",
+      headers: { ...headers, origin: "http://evil.example" },
+      body: JSON.stringify({ id: "ddd", repo }),
+    });
+    assert.equal(cross.status, 403);
+
+    const bad = await fetch(`${base}/api/tide/modes/use`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "not-a-mode", repo }),
+    });
+    assert.equal(bad.status, 404);
+
+    const use = await fetch(`${base}/api/tide/modes/use`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "ddd", repo }),
+    });
+    assert.equal(use.status, 200, JSON.stringify(await use.clone().json()));
+    const useBody = await use.json();
+    assert.equal(useBody.active, "ddd");
+    assert.equal(fs.readFileSync(path.join(dispatchDir, "dev-mode"), "utf8").trim(), "ddd");
+
+    const auto = await fetch(`${base}/api/tide/modes/use`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ id: "recommend", repo }),
+    });
+    assert.equal(auto.status, 200);
+    const autoBody = await auto.json();
+    assert.equal(autoBody.active, "auto");
+    assert.equal(fs.readFileSync(path.join(dispatchDir, "dev-mode"), "utf8").trim(), "auto");
+
+    const after = await (await fetch(`${base}/api/tide/modes${q}`, { headers: { authorization: "Bearer test" } })).json();
+    assert.equal(after.active, "auto");
+
+    const hosted = express();
+    hosted.use(express.json());
+    registerSprintRoutes(hosted, { resolveUser: (req) => (req?.headers?.authorization === "Bearer test" ? { email: "viewer@example.com" } : null) });
+    const hostedServer = await new Promise((resolve) => {
+      const s = hosted.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const hostedBase = `http://127.0.0.1:${hostedServer.address().port}`;
+    try {
+      const hostedCatalog = await (await fetch(`${hostedBase}/api/tide/modes${q}`, { headers: { authorization: "Bearer test" } })).json();
+      assert.equal(hostedCatalog.capabilities.use, false);
+      const hostedPost = await fetch(`${hostedBase}/api/tide/modes/use`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ id: "ddd", repo }),
+      });
+      assert.equal(hostedPost.status, 404);
+    } finally {
+      await new Promise((resolve) => hostedServer.close(resolve));
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (saved.TIDE_DISPATCH_DIR === undefined) delete process.env.TIDE_DISPATCH_DIR;
+    else process.env.TIDE_DISPATCH_DIR = saved.TIDE_DISPATCH_DIR;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

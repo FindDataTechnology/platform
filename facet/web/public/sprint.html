@@ -310,6 +310,26 @@
   .exp-verdict { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
   .exp-verdict.bad { border-color: #fde68a; background: #fffbeb; }
   #experimentPanel[hidden] { display: none; }
+  .mode-rec-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .mode-rec-bar input { flex: 1 1 320px; min-width: 220px; border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 10px; font-size: 12.5px; }
+  .mode-rec-bar select { border: 1px solid var(--border-strong); border-radius: 9px; background: #fff; padding: 8px 10px; font-size: 12.5px; }
+  .mode-rec-bar button, .mode-card button { border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+  .mode-rec-bar button:disabled, .mode-card button:disabled { opacity: .55; cursor: default; }
+  .mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 10px; }
+  .mode-card { border: 1px solid var(--border); border-radius: 11px; padding: 11px 12px; background: #fbfcfe; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .mode-card.active { border-color: #818cf8; background: #eef2ff; box-shadow: 0 0 0 2px rgba(129,140,248,.12); }
+  .mode-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .mode-card-name { font-weight: 700; font-size: 13.5px; }
+  .mode-card-id { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+  .mode-chain { display: flex; flex-wrap: wrap; gap: 4px; }
+  .mode-chain span { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: #f1f5f9; color: #475569; }
+  .mode-meta { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+  .mode-rec-result { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .mode-rec-result[hidden] { display: none; }
+  .mode-rec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px dashed #bfdbfe; font-size: 12px; }
+  .mode-rec-row:first-child { border-top: 0; }
+  .mode-rec-row strong { font-size: 12.5px; }
+  .mode-rec-row button { border: 1px solid #93c5fd; background: #dbeafe; color: #1d4ed8; border-radius: 8px; padding: 4px 8px; font-size: 11.5px; white-space: nowrap; }
   .empty-state strong { display: block; color: #334155; font-size: 15px; margin-bottom: 5px; }
   @media (max-width: 1180px) {
     .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -371,6 +391,30 @@
       <div class="progress-legend" id="progressLegend"></div>
     </div>
     <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section class="panel" id="modePanel">
+    <div class="panel-head">
+      <div>
+        <h2>开发模式选择</h2>
+        <p>8 个内置模式共享同一套 Sprint 内核；把选择权交给 AI/客户——按目标推荐或直接切换 active 模式（仅本地，下一次规划生效，当前批次模式快照不变）</p>
+      </div>
+      <div id="modeActiveBadge"></div>
+    </div>
+    <div class="panel-pad">
+      <div class="mode-rec-bar">
+        <input id="modeGoalInput" type="search" placeholder="描述目标/场景，例如：先做领域建模和限界上下文，再补行为验收" autocomplete="off" />
+        <select id="modeStrategySelect" title="推荐策略">
+          <option value="balanced">balanced 综合</option>
+          <option value="reliability">reliability 可靠</option>
+          <option value="speed">speed 速度</option>
+        </select>
+        <button id="modeRecommendBtn" type="button">推荐模式</button>
+      </div>
+      <div id="modeRecResult" class="mode-rec-result" hidden></div>
+      <div id="modeCatalog" class="mode-grid"><div class="muted" style="font-size:12px">正在加载开发模式目录…</div></div>
+      <div id="modeNotice" class="muted" style="font-size:11.5px;margin-top:8px"></div>
+    </div>
   </section>
 
   <section class="panel" id="experimentPanel" hidden>
@@ -510,6 +554,10 @@
     fetchSeq: 0,
     timer: null,
     refreshing: false,
+    modeCatalog: null,
+    modeRec: null,
+    modeLoading: false,
+    modeError: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -639,9 +687,108 @@
     text.textContent = "泵在线 · " + phase + " · 心跳 " + fmtAge(rt.heartbeatAgeMs) + "前";
   }
 
+  async function loadModes() {
+    state.modeLoading = true;
+    try {
+      const res = await fetch("/api/tide/modes", { credentials: "same-origin", cache: "no-store" });
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error || body.error?.message)) || ("HTTP " + res.status));
+      state.modeCatalog = body;
+      state.modeError = null;
+    } catch (err) {
+      state.modeError = err instanceof Error ? err.message : String(err);
+    } finally {
+      state.modeLoading = false;
+      renderModes();
+    }
+  }
+
+  function renderModes() {
+    const activeEl = $("modeActiveBadge");
+    const catalogEl = $("modeCatalog");
+    const recEl = $("modeRecResult");
+    const noticeEl = $("modeNotice");
+    const cat = state.modeCatalog;
+    if (activeEl) {
+      if (!cat) activeEl.innerHTML = state.modeError ? '<span class="tag" style="background:#fee2e2;color:#b91c1c">目录读取失败</span>' : '<span class="muted" style="font-size:12px">加载中…</span>';
+      else {
+        const active = cat.active || "fast-sprint";
+        const activeMode = (cat.modes || []).find((m) => m.id === active);
+        activeEl.innerHTML = '<span class="scan-pill">当前 active <code>' + esc(cat.active || "fast-sprint（默认）") + '</code>' + (activeMode && activeMode.name ? ' · ' + esc(activeMode.name) : '') + '</span>' + (cat.capabilities && cat.capabilities.use === false ? ' <span class="muted" style="font-size:11px">只读</span>' : '');
+      }
+    }
+    if (catalogEl) {
+      if (state.modeError) catalogEl.innerHTML = '<div class="banner error" style="margin:0">模式目录读取失败：' + esc(state.modeError) + '</div>';
+      else if (!cat) catalogEl.innerHTML = '<div class="muted" style="font-size:12px">正在加载开发模式目录…</div>';
+      else {
+        const active = cat.active || "fast-sprint";
+        const usable = cat.capabilities && cat.capabilities.use !== false;
+        catalogEl.innerHTML = (cat.modes || []).map((m) => {
+          if (!m || m.ok === false) return '<div class="mode-card"><div class="mode-card-name">' + esc(m?.id || "未知模式") + '</div><div class="mode-meta" style="color:#b91c1c">' + esc(m?.error?.message || "模式无效") + '</div></div>';
+          const stages = (m.method && Array.isArray(m.method.stages)) ? m.method.stages : [];
+          const chain = stages.map((st) => '<span>' + esc(st.title || st.id || "") + '</span>').join("");
+          const gates = (m.method && Array.isArray(m.method.gates)) ? m.method.gates : [];
+          const docs = Array.isArray(m.documents) ? m.documents : [];
+          const reqDocs = docs.filter((d) => d && d.required !== false).length;
+          const roles = (m.method && Array.isArray(m.method.roles)) ? m.method.roles.length : 0;
+          const ab = m.abilityBinding || {};
+          const miss = (ab.missingPacks || []).length + (ab.missingSkills || []).length;
+          const isActive = active === m.id;
+          return '<div class="mode-card' + (isActive ? " active" : "") + '">'
+            + '<div class="mode-card-head"><div><div class="mode-card-name">' + esc(m.name || m.id) + (isActive ? ' <span class="tag" style="background:#d1fae5;color:#047857">当前</span>' : '') + '</div><div class="mode-card-id">' + esc(m.id) + ' · v' + esc(m.version || "?") + '</div></div><button type="button" data-mode-use="' + esc(m.id) + '"' + (!usable || isActive ? ' disabled' : '') + '>' + (isActive ? '已激活' : '切换') + '</button></div>'
+            + '<div class="mode-chain">' + chain + '</div>'
+            + '<div class="mode-meta">' + esc(m.description || "") + '</div>'
+            + '<div class="mode-meta">阶段 ' + stages.length + ' · 门禁 ' + gates.length + ' · 文档 ' + docs.length + '（必选 ' + reqDocs + '）· 角色 ' + roles + (miss ? ' · <span style="color:#b91c1c">能力缺失 ' + miss + '</span>' : '') + '</div>'
+            + '</div>';
+        }).join("");
+      }
+    }
+    if (recEl) {
+      if (!state.modeRec) recEl.hidden = true;
+      else {
+        recEl.hidden = false;
+        const rec = state.modeRec;
+        const rows = (rec.candidates || []).slice(0, 5).map((c, i) => '<div class="mode-rec-row"><div><strong>' + (i + 1) + '. ' + esc(c.name || c.id) + '</strong> <span class="mono muted">' + esc(c.id) + '</span> · 分数 ' + esc(c.score) + '<div class="muted">' + esc(c.reason || "") + '</div></div>'
+          + '<button type="button" data-mode-use="' + esc(c.id) + '"' + (cat && cat.capabilities && cat.capabilities.use === false ? ' disabled' : '') + '>采用</button></div>').join("");
+        recEl.innerHTML = '<div style="font-size:12px;font-weight:700;color:#1d4ed8;margin-bottom:4px">推荐结果' + (rec.recommended ? '：' + esc(rec.recommended.name || rec.recommended.id) + ' <span class="mono">' + esc(rec.recommended.id) + '</span>' : '') + ' <span class="muted" style="font-weight:400">· 策略 ' + esc(rec.strategy || "balanced") + ' · 目标「' + esc(rec.goal || "") + '」</span></div>' + (rows || '<div class="muted" style="font-size:12px">暂无候选</div>');
+      }
+    }
+    if (noticeEl) {
+      if (state.modeNotice) noticeEl.textContent = state.modeNotice;
+      else if (cat) noticeEl.textContent = "仓库：" + (cat.repoRoot || "—") + " · 模式目录 " + (cat.count || 0) + " 个 · 切换只影响下一次规划；已开始 sprint 的 modeSnapshot 固定。";
+      else noticeEl.textContent = "";
+    }
+  }
+
+  async function useMode(id) {
+    const cat = state.modeCatalog;
+    if (cat && cat.capabilities && cat.capabilities.use === false) { window.alert("当前为只读模式，不能切换开发模式"); return; }
+    state.modeNotice = "正在切换为 " + id + " …";
+    renderModes();
+    try {
+      const res = await fetch("/api/tide/modes/use", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+      state.modeNotice = "已切换 active 模式为 " + (body.active || id) + "（下一次规划生效；当前批次模式快照不变）";
+      await Promise.all([loadModes(), load()]);
+    } catch (err) {
+      state.modeNotice = "";
+      window.alert("切换开发模式失败：" + (err instanceof Error ? err.message : String(err)));
+      renderModes();
+    }
+  }
+
   function renderAll() {
     renderError();
     renderOverview();
+    renderModes();
     renderExperiments();
     renderPipeline();
     renderBoard();
@@ -1502,7 +1649,32 @@
   }
 
   function bindEvents() {
-    $("refreshBtn").addEventListener("click", () => load());
+    $("refreshBtn").addEventListener("click", () => { load(); loadModes(); });
+    $("modeRecommendBtn").addEventListener("click", async () => {
+      const goal = ($("modeGoalInput") && $("modeGoalInput").value) ? $("modeGoalInput").value.trim() : "";
+      const strategy = ($("modeStrategySelect") && $("modeStrategySelect").value) ? $("modeStrategySelect").value : "balanced";
+      const btn = $("modeRecommendBtn");
+      const original = btn ? btn.textContent : "";
+      if (btn) { btn.disabled = true; btn.textContent = "推荐中…"; }
+      try {
+        const qs = new URLSearchParams({ goal, strategy });
+        const res = await fetch("/api/tide/modes/recommend?" + qs.toString(), { credentials: "same-origin", cache: "no-store" });
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!res.ok || !body || !body.ok) throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+        state.modeRec = body;
+        renderModes();
+      } catch (err) {
+        window.alert("模式推荐失败：" + (err instanceof Error ? err.message : String(err)));
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = original; }
+      }
+    });
+    $("modePanel").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-mode-use]");
+      if (!btn || btn.disabled) return;
+      useMode(btn.dataset.modeUse);
+    });
     $("autoRefresh").addEventListener("change", (e) => {
       state.autoRefresh = !!e.target.checked;
       scheduleTimer();
@@ -1733,6 +1905,7 @@
 
   bindEvents();
   load();
+  loadModes();
   scheduleTimer();
 })();
 </script>

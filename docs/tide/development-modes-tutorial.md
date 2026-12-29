@@ -68,6 +68,7 @@ http://127.0.0.1:3155/sprint
 看板上可查看：
 
 - 当前批次、开发模式、方法阶段/门禁；
+- **开发模式选择面板**：当前 active 模式、8 个模式卡片（阶段链、门禁/文档/角色数、能力缺失提示）、按目标/策略推荐（`balanced|reliability|speed`）与一键切换；
 - 每包阶段进度、门禁结果、文档对象校验状态；
 - 能力装配（packs/skills）与缺失提示；
 - 记忆绑定、A2A 投递与手工补发；
@@ -79,7 +80,17 @@ http://127.0.0.1:3155/sprint
 ```bash
 curl -s http://127.0.0.1:3155/api/tide/sprint
 curl -s http://127.0.0.1:3155/api/tide/sprint?view=summary\&column=attention
+
+# 模式目录（列表/阶段/门禁/文档/能力装配/当前 active）
+curl -s 'http://127.0.0.1:3155/api/tide/modes?repo=.'
+# 按目标推荐（默认带历史效果；noHistory=1 关闭）
+curl -s 'http://127.0.0.1:3155/api/tide/modes/recommend?goal=先做领域建模和限界上下文&strategy=balanced&repo=.'
+# 本地同源切换 active 模式（仅本地 loopback 写面；托管只读）
+curl -s -X POST http://127.0.0.1:3155/api/tide/modes/use \
+  -H 'Content-Type: application/json' -d '{"id":"ddd","repo":"."}'
 ```
+
+`/api/tide/modes` 返回 `schema=tide-development-modes/1`、`active`、`count`、`modes[]`（每项含 `method.stages/gates/roles`、`documents`、`abilityBinding` 与缺失 packs/skills）与 `capabilities.use`；`/api/tide/modes/recommend` 返回 `tide-mode-recommendation/1` 与 `recommended/candidates`；`/api/tide/modes/use` 校验后原子写 `~/.facet/dispatch/dev-mode`，支持 `id=<modeId>|auto|none`，只影响下一次规划（当前 sprint 的 `modeSnapshot` 不变），托管部署不注册写路由（404）。
 
 ## 4. 做一次“每包阶段覆盖”
 
