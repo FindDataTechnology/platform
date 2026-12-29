@@ -143,3 +143,16 @@
     ready（缺 `fd-vaas-*` / `content-studio`，未 apply）。线上 `/api/abilities` 共 25 条，
     `resolve` 抽验 `lesson-preparation`、`policy-transmission-analysis`、`macro-region-analysis` 均 200。
   - 被技能目录缺失阻塞的能力如实保持 blocked，不生成占位 skill；补齐技能目录后可重跑同一导入。
+
+## 2026-12-30 进展：RBAC seed 入仓与剩余领域补齐
+
+- `scripts/rbac-policy-seed.mjs` 内置 `--team <teamId>`（先确保团队策略 `team-<team>-<service>`，再按模板落
+  `<teamId>:<roleId>` 岗位策略）与 `--reconcile`（定义漂移时就地 upsert）；线上 `ability` 策略已按此
+  脚本 reconcile 2 条（`ability-maintainer-publish`、`ability-maintainer-relation-record`）。
+- `rbac/services/ability.json` 的 `publish` / `relation-record` 动作 kind 由 `write` 修正为 `create`，
+  与 `lib/ability-auth.js` / `lib/rbac-wire.js` 对齐；`rbac-onboarding check --service ability` 通过，
+  `/api/rbac/authorize` 验证 `create api:ability/publish` / `relation-record` 为 allow、`update` 被岗位收窄拒绝。
+- 技能目录扩展后补齐：`store-business-checkup`（micro-presets）与 `video-creation` 全部 3 条（vaas-presets /
+  content-studio）上线；线上 `/api/abilities` 共 **29** 条，`resolve` 抽验新增 `video-production`、
+  `store-business-checkup` 均 200。仅剩 5 个技能名在本机未找到（education 1、gov-politics 1、investment-research 2 条 blocked）。
+- 下一步：补齐缺失技能后重跑对应领域导入；`ability-layer` workstream 可在地基 7/7 verified 之上恢复并行。
