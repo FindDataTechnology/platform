@@ -1,0 +1,105 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "mode": {
+    "id": "fast-sprint",
+    "stage": "land"
+  },
+  "blocks": {
+    "summary": "zhesi（哲思立场与综合 API）在当前基线 e3d649d983 已处于 enforce（mode/rollout.stage=enforce、identity.require=true，20 动作 / 6 角色，scripts/rbac-local-stack.mjs 已含 verifyZhesiRoles() 6 项）；本包复核确认实现完整并用真实依赖复跑通过：契约测试 12/12、ZHESI_ENFORCE_ACCEPTANCE 11/11、LOCAL_STACK_VERIFY 20/20（zhesi 3259 在列）、ZHESI_ROLE_SEPARATION 6/6（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403），全部 20 个外部服务清单均为 enforce，无 shadow 缺口；本次仅更新复跑文档记录并补齐本变更摘要对象。",
+    "changes": [
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.17 本地整套运行栈 / §6.22 zhesi 切 enforce）",
+        "description": "更新 §6.17 的过时计数与端口说明：up 从「19 个 enforce 服务」改为「当前全部外部 enforce 服务（20 个）」，端口改为上游 8202–8248 / 代理 3250–3269，并补 2026-12-29 复跑实测 LOCAL_STACK_VERIFY 20/20（当前 main 补入 research/zhiyantai 后的计数口径）；新增「高负载瞬时 503」环境注意（Facet 策略读面 800ms 熔断 / rbac-proxy 1500ms 裁决超时属环境抖动，重跑 verify 可复验）。§6.22 追加「复跑（2026-12-29，sprint-1798513213040 pkt-010 收口）」记录本次真实命令与输出。"
+      },
+      {
+        "area": "rbac/services/zhesi.json；scripts/rbac-local-stack.mjs（verifyZhesiRoles）（基线已含，本次未改）",
+        "description": "复核确认基线即满足故事实现要求：zhesi.json 为 schema=rbac-service/v1、kind=external、mode=enforce、rollout.stage=enforce、identity.require=true、identity.audience=zhesi、guard.unmatched=deny、20 动作、6 角色（viewer 7 / operator 20 / admin * / debater 14 / synthesis_editor 13 / grant_operator 8）；本地栈含 zhesi 上游 fd_zhesi_api.main:app:8208（隔离 SQLite /tmp/rbac-local-stack/zhesi/zhesi.db + 业务 Bearer token1）、代理 3259、读路径 /api/v1/cards/annals，verifyZhesiRoles() 6 项同名检查接入 up 与 verify。"
+      },
+      {
+        "area": "scripts/rbac-zhesi-acceptance.mjs；test/rbac-zhesi-enforce.test.mjs（基线已含，本次未改）",
+        "description": "基线已含前序 sprint pkt-007 补入的独立验收脚本（真实 fd-zhesi 上游 8148 + Facet 3182 + rbac-proxy 3217，82 条角色策略在位校验、6 项业务角色隔离、无凭证 401、撤销即拒 403、恢复即放行 200）与契约测试（清单 enforce/20 动作/6 角色 82 模板/越面不生成策略/本地栈 6 项检查/验收脚本端口与 11 项检查锁定）；本包复跑两者确认无回归。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798513213040/pkt-010-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 summary / changes / verification / risks / followUps 与 refs，状态置为 review 并追加 changelog 记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-zhesi-enforce.test.mjs test/rbac-local-stack.test.mjs test/rbac-business-roles.test.mjs",
+        "result": "tests 12 / pass 12 / fail 0（含 zhesi 清单 enforce 与 debater/synthesis_editor/grant_operator 三角色隔离、6 角色 82 条策略模板可落库且越面不生成、本地栈 zhesi 入口 8208/3259 与 verifyZhesiRoles 6 项、独立验收脚本端口常量与 11 项检查锁定）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-zhesi-acceptance.mjs",
+        "result": "退出码 0：ZHESI_ROLE_SEPARATION 6/6 passed；ZHESI_ENFORCE_ACCEPTANCE 11/11 passed（清单 enforce + 上游 /api/v1/cards/annals 可读 200；82 条角色策略在位 present=82 added=0，byRole={viewer:7,operator:20,admin:20,debater:14,synthesis_editor:13,grant_operator:8}；debater 读 200 allow / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 allow / 授 grants 403；无 RBAC 凭证 401；撤销探测策略即拒 403；恢复即放行 200）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up（拉起后 node scripts/rbac-local-stack.mjs verify）",
+        "result": "up：17 个真实上游全部就绪（含 zhesi 8208）、rbac-proxy fleet 就绪 20/20（enforce）、策略已存在 5070 条补齐 0 条；verify 退出码 0：LOCAL_STACK_VERIFY 20/20 passed（zhesi 3259 viewer 读 200 verdict=allow mode=enforce、viewer 写 403、无凭证 401，在列且全过）、ERP_ROLE_SEPARATION 6/6 passed、RESEARCH_ROLE_SEPARATION 9/9 passed、ZHESI_ROLE_SEPARATION 6/6 passed（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）、ACP_CHAT_ROLE_SEPARATION 6/6 passed",
+        "status": "passed"
+      },
+      {
+        "command": "RBAC_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-onboarding.mjs check --service zhesi",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=20 errors=0 warnings=0；zhesi [external/enforce] actions=20 roles=6 scan=20/20 routes",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图验收场景 A1 写的是 LOCAL_STACK_VERIFY 19/19 passed；当前 main 的外部 enforce 清单已是 20 份（zhesi 之后又纳入 research 与 zhiyantai），实测 20/20 passed，zhesi（3259）在列且读 200 / 写 403 / 无凭证 401 全通过；计数差异来自蓝图成文后新增服务，不是覆盖缺口。",
+      "本机并行会话多、负载 30–48 时复跑曾出现瞬时 503：Facet 策略读面 800ms 超时熔断（30s 内默认档）或 rbac-proxy 1500ms 裁决超时（RBAC_UNAVAILABLE: This operation was aborted），个别服务行或角色用例随机失败；负载回落后 verify 复跑全绿（20/20 + 全部角色隔离 + ZHESI 6/6）。属环境抖动，不是 zhesi 清单/策略缺陷，但高负载下该验收命令存在波动。",
+      "zhesi 业务鉴权仍由上游 Authorization: Bearer token1 承担，与 RBAC 身份凭证两层正交；本次为本地真实依赖栈实证，未改生产部署与生产策略库。",
+      "本次实现（zhesi.json、verifyZhesiRoles()、rbac-zhesi-acceptance.mjs、rbac-zhesi-enforce.test.mjs）已在基线 e3d649d983 之前由前序 sprint（pkt-007）合入；本包未改实现代码，实际改动为文档复跑记录与摘要对象。"
+    ],
+    "followUps": [
+      "下一次生产发布快照后，在生产 Pod 内复跑 node scripts/rbac-onboarding.mjs check --service zhesi 确认 enforce 清单随镜像生效。",
+      "后续再新增外部服务清单时，同步在 scripts/rbac-local-stack.mjs 的 SERVICES 与本文 §6.17/§6.22 的计数口径中补齐入口和角色隔离实证。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "zhesi-manifest",
+      "path": "../../../../../rbac/services/zhesi.json"
+    },
+    {
+      "id": "local-stack",
+      "path": "../../../../../scripts/rbac-local-stack.mjs"
+    },
+    {
+      "id": "zhesi-acceptance",
+      "path": "../../../../../scripts/rbac-zhesi-acceptance.mjs"
+    },
+    {
+      "id": "zhesi-contract-test",
+      "path": "../../../../../test/rbac-zhesi-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 blocks（摘要/改动/验证记录/风险/后续）并置为 review：zhesi enforce 复核与真实依赖复跑（契约 12/12、独立验收 11/11、本地栈 20/20、ZHESI 角色隔离 6/6）+ 文档复跑记录"
+    }
+  ]
+}
