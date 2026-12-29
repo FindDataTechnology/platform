@@ -1,0 +1,161 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-019-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-mcd-agent-device-layer（agent 交互式设备层，开源 agent-device）的收口证据链：为 change mobile-cloud-dev-agent-device-evidence 补 proposal.md/tasks 使蓝图 links.changes 关系可解析；在云端设备主机 cheap4（KVM Android 11 模拟器）上经 ssh -L + agent-device proxy 真跑并落盘 A3 回执与 PNG（doctor 全绿、open/snapshot/press/screenshot/close 全部退出 0、close 后无残留 session、disconnect 后 connection_connected_after=false）；新增 validateCloudProxyHost 纯函数与单测并把 A3 判据改为复用它（不再硬编码 cheap9）；三条场景判据 A1/A2/A3 全部 pass，Goal Loop 扫描不再把 us-mcd-agent-device-layer 报成缺口，蓝图 version 3→4 仅追加 history v4 更正 A3 实测主机，故事 status 保持 draft 不手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/mobile-cloud-dev-agent-device-evidence/proposal.md、tasks.md、tasks.yaml",
+        "description": "补故事证据载体：frontmatter 声明 lane=fix、stories=[us-mcd-agent-device-layer] 并在正文 ## Stories 登记（与 frontmatter 同集）；说明 Why/What Changes/A3 复现步骤/宣称面边界（未实测 Windows 原生 host 前不得写进宣称面）/Non-goals/Impact；tasks 记录证据载体与验证任务并声明 review_verify: combined；使 check-product-blueprint.mjs changes 能枚举该 change，闭合蓝图 links.changes。"
+      },
+      {
+        "area": "openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.json、agent-device-proxy-ssh-l-android-cloud-2026-12-29.png",
+        "description": "新增 A3 真跑回执与 PNG：客户端 macOS agent-device 0.22.17 经 ssh -N -L 14310:127.0.0.1:4310 root@100.64.0.8 隧道连云端设备主机 cheap4 上的 agent-device proxy --port 4310，对 Android 11 模拟器 adtest 跑 com.android.settings 一轮五步（open/snapshot/press/screenshot/close 全部退出 0，captured_at=2026-12-29T01:43:49.353Z）；doctor 在 cheap4 上真跑全绿（agent-device/device pass，session/toolchain info）；PNG 1080×1920 且 sha256 与回执一致；close 后 sessions_after=[]、residual_lease=false，disconnect 后 connection_connected_after=false。连续两次真跑均 ok=true，入库第二次。"
+      },
+      {
+        "area": "lib/agent-device-device-layer.js、lib/agent-device-device-layer.test.mjs",
+        "description": "新增纯函数 validateCloudProxyHost(receipt)：校验 A3 主机侧口径 host.transport=proxy+ssh-L、host.tunnel 记有 ssh -L 命令、host.daemon_host 点名云端 fleet 设备主机（cheapN）、host.proxy_base_url 为经隧道的 127.0.0.1 回环地址、request.platform=android；单测补 1 条（正向 + local/无隧道/无云端主机/非回环/web 五个负向分支），单测 8/8 pass。"
+      },
+      {
+        "area": "scripts/test-mobile-cloud-dev-stories.mjs、openspec/changes/mobile-cloud-dev-agent-device-evidence/specs/mobile-cloud-dev-evidence/spec.md",
+        "description": "us-mcd-agent-device-layer.A3 判据改读 2026-12-29 回执并复用 validateCloudProxyHost（不再硬编码 cheap9），继续逐项校验 doctor、五步退出码、PNG 字节绑定、session/connection 清理、workflow 无 Windows 宣称与 proposal 边界声明；spec delta 的 A3 描述同步为 fleet cheapN（本次实测 cheap4）。"
+      },
+      {
+        "area": "product-blueprints/mobile-cloud-dev.yaml",
+        "description": "version 3→4、updated 2026-12-29，追加 history v4 记录本次复核：change 补齐证据载体、A3 回执改由 cheap4 真跑落盘（v3 所记 cheap9 复核时已离线且无回执）、三条判据 pass；故事正文、acceptance 文本、links.changes 与 status: draft 均不改，不手改 verified。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-019-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/agent-device-device-layer.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0（含新增 validateCloudProxyHost 正向与 5 个负向分支断言，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A1",
+        "result": "pass us-mcd-agent-device-layer.A1: doctor 全绿 + open/snapshot/press/screenshot/close + PNG + close 后无残留 + iOS/Android 设备主机接线在（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A2",
+        "result": "pass us-mcd-agent-device-layer.A2: 不存在的设备名：DEVICE_NOT_FOUND + 点名设备 + dispatched=no + 无残留 session（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A3",
+        "result": "pass us-mcd-agent-device-layer.A3: 云端设备主机（cheap4 + Android 11 模拟器）经 ssh -L + proxy 的真调用回执 + Windows 宣称边界在（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/agent-device-device-layer.mjs roundtrip --platform android --target com.android.settings --session ad-mcd-a3-android-cheap4 --scenario A3 --transport proxy+ssh-L --daemon-host \"cheap4-cloud-linux-kvm (100.64.0.8) Android 11 emulator adtest\" --tunnel \"ssh -N -L 14310:127.0.0.1:4310 root@100.64.0.8\" --proxy-base-url http://127.0.0.1:14310/agent-device --disconnect ...",
+        "result": "两次真跑均 {\"ok\":true,\"scenario\":\"A3\",\"session\":\"ad-mcd-a3-android-cheap4\"}；第二份回执 captured_at=2026-12-29T01:43:49.353Z，doctor status=pass（agent-device/device pass，session/toolchain info），steps open/snapshot/press/screenshot/close 均 exit 0，PNG 1080×1920 sha256=fa001e7f65ff6a3209d47f863ed11c8336a25337605d775d72cec96bfb67af63，cleanup.sessions_after=[]、residual_lease=false、disconnect.ok=true、connection_connected_after=false",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs mobile-cloud-dev-agent-device-evidence",
+        "result": "mobile-cloud-dev-agent-device-evidence: 3 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate mobile-cloud-dev-agent-device-evidence --strict",
+        "result": "Change 'mobile-cloud-dev-agent-device-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/mobile-cloud-dev.yaml",
+        "result": "product-blueprints/mobile-cloud-dev.yaml: OK — 4 story(ies), version 4；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "openspec/changes/mobile-cloud-dev-agent-device-evidence 无 ERROR/WARN（修复前为 STORIES_SECTION_MISMATCH，现已消失）；全仓退出码 1 仅因 10 条与本包无关的跨仓 RELATION_CHANGE_UNKNOWN 基线错误（zhiyantai-internal 声明仓），非本包引入",
+        "status": "failed"
+      },
+      {
+        "command": "node -e 'import(\"./lib/goal-loop-scanner.js\").then(({scanRepoGaps})=>scanRepoGaps({repoRoot:process.cwd(),blueprint:\"mobile-cloud-dev\",scanChanges:false,limit:50,relations:false}))'",
+        "result": "候选缺口 storyIds=['us-mcd-miniapp-remote-devtools']；us-mcd-agent-device-layer 已不再被实时扫描判为缺口，也无「links.changes 指向不存在的 change」证据",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0，无空白/冲突标记问题",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "A3 回执采集时 v3 history 声称的 cheap9 已离线（tailscale idle/offline，公网 49565 拒绝连接），本次实测改用同 fleet 云端设备主机 cheap4（KVM Android 11 模拟器）；已在 blueprint history v4 与 proposal 中如实更正。",
+      ".github/workflows/agent-device.yml 的 macOS runner（iOS Simulator）与 ubuntu KVM（Android 模拟器）两条设备主机接线仍未在 GitHub Actions 实跑，未作为已实测宣称面，故事 status 保持 draft。",
+      "cheap4 上的 Android 模拟器 adtest 与 agent-device proxy（端口 4310）由前序会话启动并仍在运行；其进程生命周期不在本仓库管理范围内，后续复现需确认该主机模拟器与 proxy 可用。",
+      "全仓 check-product-blueprint.mjs changes --strict 仍有 10 条与本包无关的跨仓 RELATION_CHANGE_UNKNOWN 基线错误（zhiyantai-internal 声明仓），不影响本 change 的校验结果。"
+    ],
+    "followUps": [
+      "归档 change mobile-cloud-dev-agent-device-evidence 时合并 specs/mobile-cloud-dev-evidence/spec.md 到 openspec/specs/ 对应位置，并确认 Goal Loop 扫描持续不报 us-mcd-agent-device-layer 缺口。",
+      "首次通过 .github/workflows/agent-device.yml 手工 dispatch 在 CI 模拟器 runner 实跑后，把 run 链接补进 change，再评估是否把故事 status 从 draft 升为 verified。",
+      "若后续要求 Windows 原生 host 宣称，先在真实 Windows host 上跑出同等回执，再改宣称面。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "agent-device-evidence-proposal",
+      "path": "../../../../../openspec/changes/mobile-cloud-dev-agent-device-evidence/proposal.md"
+    },
+    {
+      "id": "agent-device-evidence-spec",
+      "path": "../../../../../openspec/changes/mobile-cloud-dev-agent-device-evidence/specs/mobile-cloud-dev-evidence/spec.md"
+    },
+    {
+      "id": "agent-device-a3-receipt",
+      "path": "../../../../../openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.json"
+    },
+    {
+      "id": "agent-device-a3-screenshot",
+      "path": "../../../../../openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.png"
+    },
+    {
+      "id": "agent-device-device-layer",
+      "path": "../../../../../lib/agent-device-device-layer.js"
+    },
+    {
+      "id": "agent-device-device-layer-test",
+      "path": "../../../../../lib/agent-device-device-layer.test.mjs"
+    },
+    {
+      "id": "mobile-cloud-dev-stories-probe",
+      "path": "../../../../../scripts/test-mobile-cloud-dev-stories.mjs"
+    },
+    {
+      "id": "agent-device-workflow",
+      "path": "../../../../../.github/workflows/agent-device.yml"
+    },
+    {
+      "id": "mobile-cloud-dev-blueprint",
+      "path": "../../../../../product-blueprints/mobile-cloud-dev.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-019 收口：补 change mobile-cloud-dev-agent-device-evidence 的 proposal.md/tasks 并落盘 A3 云端设备主机 cheap4 经 ssh -L + proxy 的真跑回执与 PNG；新增 validateCloudProxyHost 纯函数与单测并让 A3 判据复用它；三条场景判据 A1/A2/A3 全部 pass，Goal Loop 扫描不再报 us-mcd-agent-device-layer 缺口，蓝图 history v4 如实更正 A3 实测主机、status 保持 draft；填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}

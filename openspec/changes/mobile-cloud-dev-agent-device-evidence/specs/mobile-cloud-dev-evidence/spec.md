@@ -19,4 +19,4 @@ connection 状态）MUST 逐项校验，不能只做文件存在性检查。
 
 #### Scenario: A3 云端设备主机 proxy/ssh -L 真调用记录 + 不宣称未实测 host
 - **WHEN** 运行 `node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A3`
-- **THEN** 回执 `host.transport=proxy+ssh-L`、记录 `ssh -L` 隧道命令与云端主机（cheap9）+ `--platform android` 模拟器、`disconnect` 后 `connection_connected_after=false`；宣称面（workflow）不出现未实测的 Windows host 字样
+- **THEN** 回执 `host.transport=proxy+ssh-L`、记录 `ssh -L` 隧道命令与云端设备主机（fleet cheapN，本次实测 cheap4）+ `--platform android` 模拟器、doctor 全绿、五步退出 0、PNG 真实、`disconnect` 后 `connection_connected_after=false`；宣称面（workflow）不出现未实测的 Windows host 字样，proposal 写明「未实测 Windows 原生 host 前不得写进宣称面」
