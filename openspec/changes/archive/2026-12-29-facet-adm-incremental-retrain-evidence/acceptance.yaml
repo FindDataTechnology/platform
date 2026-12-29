@@ -1,0 +1,10 @@
+# ability-decision-model us-adm-incremental-retrain 场景证据声明（story-evidence-binding 格式）。
+# 场景由真实 CLI 子进程（node facet/cli/facet.js adm registry diff / adm adapter register）、
+# 真实 sqlite work book、真实仓库固定 probe 集（lib/adm-smoke-probes.json，64 条，50–100 内）
+# 与真实巡检入口 runAdmRegistryPatrol 驱动；隔离临时根，不触网、不依赖外部 PG。
+scenarios:
+  - story: us-adm-incremental-retrain
+    scenario: ac-adm-registry-smoke
+    kind: command-succeeds
+    target: node scripts/test-adm-registry-smoke.mjs --story us-adm-incremental-retrain --scenario ac-adm-registry-smoke
+    expect: "pass"
