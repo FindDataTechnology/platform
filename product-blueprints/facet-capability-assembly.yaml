@@ -19,7 +19,7 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -119,6 +119,8 @@ user_stories:
       - r-operator
     domains:
       - facet
+    links:
+      changes: [facet-capset-resolve-evidence]
     acceptance:
       - id: ac-capset-resolve-mixed
         given: 仓库 packs 目录，目标「来了一个新需求，想对齐目标判断该走 deep 还是 demo，然后走全流程」，岗位 proposer，预算缺省 8000
@@ -347,3 +349,6 @@ history:
   - version: 11
     date: 2026-12-29
     note: us-capset-declare 挂 story-evidence change facet-capset-declare-evidence——3 条验收场景各绑一条可复跑探针（真实 validatePackManifest / lib/capability-catalog / `facet capability catalog --json`）：合法声明产出 declared 原子、未知键/缺 requires/未声明 skill/mcp ref 被点名拒绝；无 capabilities[] 的存量 pack 全部派生 derived 原子且 SKILL.md 字节/3 成本夹在 120..20000；v0 基线快照（4b0da68060，tide-guide v1.14.0 12 条声明）锁定 packs=16/atoms=35/declared=12/derived=23/skipped=0，当前仓库 packs/ 与 manifest 独立对账（23/60/17/43/0）且 declared ref 可解析。status 保持 ready，verified 由 Tide 证据链判定。
+  - version: 12
+    date: 2026-12-29
+    note: us-capset-resolve 挂 story-evidence change facet-capset-resolve-evidence——4 条验收场景各绑一条可复跑探针（真实 `facet capability resolve --json` CLI 子进程）：仓库 packs + proposer 混合目标得 tide-explore(role)/tide-goal(role)/tide-flow(match,3)，usedTokens=selected 之和 ≤ 8000、deferred 全 no_match、excluded 含 rbac-onboarding(permission)、目录原子全量账平，并在 v0 基线快照（4b0da68060，tide-guide v1.14.0）锁定故事原文数字 1926/1588/3611、usedTokens=7125、deferred=31；同输入重复 resolve digest 逐字节一致，改任一 selected 条目 verifyCapabilitySetSnapshot 报 digest mismatch；--allow-permission rbac.onboarding 未授权 excluded→授权后 selected(match)；--require 合计超 --max-tokens 退出非零返回 CAPABILITY_BUDGET_EXCEEDED 且 stdout 无截断快照。status 保持 ready，verified 由 Tide 证据链判定。
