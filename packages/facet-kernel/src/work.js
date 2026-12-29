@@ -848,6 +848,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
         let promptPrefix = "";
         let capabilityContext = null;
         let narrativeContext = null;
+        let abilityContext = null;
         let runtimeAssembly = null;
         let runtimeAudit = null;
         try {
@@ -858,6 +859,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
             if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
             if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
+            if (isObject(opened.abilityContext)) abilityContext = opened.abilityContext;
             if (isObject(opened.runtimeAssembly)) runtimeAssembly = opened.runtimeAssembly;
             if (isObject(opened.runtimeAudit)) runtimeAudit = opened.runtimeAudit;
           } else {
@@ -903,6 +905,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
               ...(runtimeAudit ? { runtimeAudit } : {}),
               ...(capabilityContext ? { capabilityContext } : {}),
               ...(narrativeContext ? { narrativeContext } : {}),
+              ...(abilityContext ? { abilityContext } : {}),
               ...(runtimeAssembly ? { runtimeAssembly } : {}),
             },
             evidence: {
@@ -913,6 +916,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
               ...(runtimeAudit ? { runtimeAudit } : {}),
               ...(capabilityContext ? { capabilityContext } : {}),
               ...(narrativeContext ? { narrativeContext } : {}),
+              ...(abilityContext ? { abilityContext } : {}),
               ...(runtimeAssembly ? { runtimeAssembly } : {}),
             },
           };
@@ -1591,6 +1595,18 @@ export function createWorkEngine({
         }))
       : null;
     const calibrationRef = verificationCalibrations && verificationCalibrations.length ? { calibrations: verificationCalibrations } : null;
+    // Ability training attribution: when the harness session recorded an
+    // ability spawn execution, carry its executionId onto the evidence, ledger
+    // and run rows so bench_obs can attribute outcome/cost to that exact
+    // attempt instead of the task's latest verdict. Absent stays absent.
+    const abilityContext = isObject(evidence?.facts?.abilityContext)
+      ? evidence.facts.abilityContext
+      : isObject(evidence?.evidence?.abilityContext)
+        ? evidence.evidence.abilityContext
+        : null;
+    const abilityExecutionId = typeof abilityContext?.executionId === "string" && abilityContext.executionId
+      ? abilityContext.executionId
+      : null;
     store.append("evidence", {
       taskId: task.id,
       at: nowMs,
@@ -1600,6 +1616,7 @@ export function createWorkEngine({
       verdict,
       catchUp,
       missed,
+      ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
       ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
       ...(calibrationRef ? { verificationCalibrations: calibrationRef } : {}),
     });
@@ -1631,6 +1648,7 @@ export function createWorkEngine({
       // work-route attribution: which task window this row belongs to
       task: task.id,
       windowStart,
+      ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
       executor: executor.name,
       // output text for the read face (the full evidence bundle stays in `evidence` records)
       output: typeof evidence.output === "string" ? evidence.output : null,
@@ -1661,6 +1679,7 @@ export function createWorkEngine({
       missed,
       manual,
       windowStart,
+      ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
     });
     delete task.deferred;
     delete task.pendingWindow;

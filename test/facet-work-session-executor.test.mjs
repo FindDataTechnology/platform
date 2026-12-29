@@ -97,6 +97,7 @@ test("session harness executor: end_turn commits the task, ledger/evidence carry
   assert.equal(ev.evidence.output, "ok");
   assert.equal(ev.evidence.evidence.stopReason, "end_turn");
   assert.equal(ev.evidence.facts.harness, "harness");
+  assert.equal("executionId" in ev, false, "no ability context means no executionId attribution");
   assert.equal(ev.verdict.outcome, "pass");
   assert.deepEqual(ev.evidence.usage, { provider: "fake", model: "fake-1", tokensIn: 2, tokensOut: 3, costUsd: 0.01 });
 
@@ -108,6 +109,35 @@ test("session harness executor: end_turn commits the task, ledger/evidence carry
   assert.equal(ledgerRow.output, "ok");
   assert.deepEqual(ledgerRow.tokens, { in: 2, out: 3 });
   assert.equal(ledgerRow.costUsd, 0.01);
+});
+
+test("session harness executor: abilityContext executionId is attributed to evidence/ledger/run", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const executor = createSessionHarnessExecutor({
+    openSession: async () => ({
+      harness: "fake-acp",
+      abilityContext: {
+        mountId: "mount-1",
+        executionId: "exec-abc",
+        digest: "d".repeat(64),
+        promptRenderer: "ability-context/2",
+      },
+      session: makeSession({ text: "ok", stopReason: "end_turn" }),
+    }),
+  });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("ability-attribution"), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "committed");
+  const [ev] = store.listRecords("evidence", { taskId: "ability-attribution" });
+  assert.equal(ev.executionId, "exec-abc");
+  assert.equal(ev.evidence.facts.abilityContext.executionId, "exec-abc");
+  assert.equal(ev.evidence.evidence.abilityContext.executionId, "exec-abc");
+  const [ledgerRow] = store.listRecords("ledger", { taskId: "ability-attribution" });
+  assert.equal(ledgerRow.executionId, "exec-abc");
+  const [runRow] = store.listRecords("run", { taskId: "ability-attribution" });
+  assert.equal(runRow.executionId, "exec-abc");
 });
 
 test("session harness executor: openSession may return { session, harness } and stop failures never rewrite the verdict", async () => {
