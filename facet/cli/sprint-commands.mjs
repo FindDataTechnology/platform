@@ -74,12 +74,14 @@ import {
 import {
   runLocalCi,
   runGithubActionsCi,
+  appendCiRun,
   recordReleaseApproval,
   evaluateReleaseGate,
   summarizeReleaseState,
   integrationHeadSha,
   integrationWorktreeDir,
 } from "../../lib/tide-ci-release.js";
+import { resolveCentralVerify, runCentralVerify } from "../../lib/sprint-central-verify.js";
 import {
   buildSprintPlan,
   resolveSprintName,
@@ -3495,8 +3497,51 @@ async function runCi({ flags, deps = {} }) {
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 7200000, fallback: 3600000 });
   const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? sprint.verifyCommand ?? null;
   if (verifyCommand) sprint.integration = { ...(sprint.integration ?? {}), verifyCommand };
+  const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
+  const centralVerify = resolveCentralVerify({ modeExecution: modeExec, flags, sprintIntegration: sprint.integration });
   let outcome;
-  if (provider === "github-actions") {
+  if (provider === "github-actions" && centralVerify && !flags.workflow) {
+    // Fast-sprint and other centralVerify modes run one GitHub Actions preview
+    // gate for the whole batch (public snapshot -> preview branch -> workflow).
+    // Evidence is recorded as a tide-ci-run/1 receipt bound to the exact
+    // integration SHA, so the explicit release gate can verify it.
+    const sha = integrationHeadSha(sprint);
+    const batchId = `${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}-${String(sha || "head").slice(0, 7)}`;
+    const packetIds = (sprint.packets ?? []).filter((p) => p.status === "integrated" && !p.landedAt && !p.landedSha).map((p) => p.id);
+    const verifyRunner = deps.runCentralVerify ?? runCentralVerify;
+    const verification = await verifyRunner({
+      sprintId: sprint.sprintId,
+      batchId,
+      packetIds,
+      worktree: integrationInfo.worktree,
+      verifiedCommit: sha,
+      command: centralVerify.command,
+      timeoutMs: centralVerify.timeoutMs ?? timeoutMs,
+      env,
+    });
+    const verifier = verification?.verifier ?? null;
+    const ok = Boolean(verification?.ok);
+    const outputText = [verification?.outputTail, verification?.error, verifier ? JSON.stringify(verifier) : ""].filter(Boolean).join("\n");
+    const entry = appendCiRun(sprint, {
+      provider: "github-actions",
+      sha,
+      integrationSha: sha,
+      workflow: flags.workflow ?? "tide-sprint-verify.yml",
+      command: centralVerify.command,
+      runId: verifier?.runId ?? null,
+      runUrl: verifier?.runUrl ?? null,
+      status: ok ? "passed" : "failed",
+      conclusion: verifier?.conclusion ?? verification?.status ?? null,
+      exitCode: verification?.exitCode ?? null,
+      startedAt: verification?.startedAt ?? null,
+      finishedAt: verification?.finishedAt ?? null,
+      logTail: outputText.slice(-4000),
+      error: ok ? null : { code: verification?.timedOut ? "CI_TIMEOUT" : "CI_FAILED", message: String(verifier?.error?.message ?? verification?.error ?? `central verification ${verification?.status ?? "failed"}`).slice(-500) },
+    });
+    const existingVerifications = Array.isArray(sprint.integration?.verifications) ? sprint.integration.verifications : [];
+    sprint.integration = { ...(sprint.integration ?? {}), verifications: [...existingVerifications, { ...verification, batchId: verification?.batchId ?? batchId, verifiedCommit: verification?.verifiedCommit ?? sha }].slice(-50) };
+    outcome = { ok, run: entry, error: entry.error, verification };
+  } else if (provider === "github-actions") {
     const runner = deps.runGithubActionsCi ?? runGithubActionsCi;
     const pollMs = Math.max(100, Number(env.TIDE_CI_POLL_MS ?? 5000) || 5000);
     outcome = await runner(sprint, {

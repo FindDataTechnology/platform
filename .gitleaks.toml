@@ -78,6 +78,10 @@ useDefault = true
     # node:test fixtures against a fake endpoint — not real credentials.
     '''scripts/test-facet-conversation-client\.mjs''',
     '''facet/session-routes\.test\.mjs''',
+    # Ability-training story fixtures (2026-12-30 public-snapshot gate hit):
+    # deterministic sample_key/leak-key UUIDs in node:test fixtures are test data,
+    # not credentials; generic-api-key's entropy heuristic trips on their shape.
+    '''scripts/test-ability-training-stories\.mjs''',
     # 2026-12-10 public-snapshot gate hit: the facet CLI's EN locale file carries
     # the help text for the key commands ("FACET_CALLER_KEY", "Token gateway
     # URL", …). The JSON key/value shape around those strings trips

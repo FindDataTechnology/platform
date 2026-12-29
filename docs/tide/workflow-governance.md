@@ -63,7 +63,7 @@
 | [`bdd`](./modes/bdd.md) | 否 | item-ci-release@1 | 先把用户故事写成可执行的 Given/When/Then 行为场景，再实现、验证并交付；适合需求澄清与验收标准并重的业务增量。 |
 | [`ddd`](./modes/ddd.md) | 否 | item-ci-release@1 | 围绕领域语言、限界上下文与聚合边界建模，再实现和验证；适合能力建设、业务域重构和复杂规则建模。 |
 | [`discovery`](./modes/discovery.md) | 否 | exploration@1 | 先发散调研、收集证据、形成选项与决策建议；适合蓝图探索、机会评估和方案取舍，不急于进入实现。 |
-| [`fast-sprint`](./modes/fast-sprint.md) | 是 | batch-ci-release@1 | 从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，并发实现与局部验证、自动集成，批次 CI 留证后经显式 release 审批落地 main；给人看板和智能体只读接口共用同一份数据。 |
+| [`fast-sprint`](./modes/fast-sprint.md) | 是 | batch-ci-release@1 | 从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，18 槽并发实现与局部验证、前一批次统一集成，由 facet sprint ci 运行集中验证/GitHub CI 留证，经显式 release 审批后落地 main；给人看板和智能体只读接口共用同一份数据。 |
 | [`hybrid`](./modes/hybrid.md) | 否 | batch-ci-release@1 | 按阶段组合多种开发方法：Discovery 探索问题、DDD 建模领域、BDD 写行为规格、TDD 实现、持续验证与 DevOps 集成交付；适合跨阶段且需要方法协同的复杂工作包。 |
 | [`solution-design`](./modes/solution-design.md) | 否 | batch-ci-release@1 | 面向领域能力解决方案文档的评审与迭代：逐域核对能力、岗位、技能与证据，更新 canonical capability-solution 对象实例，并通过对象模板门禁。 |
 | [`spec-driven`](./modes/spec-driven.md) | 否 | batch-ci-release@1 | 先形成可审查的规格/契约再实现；适合接口、协议、跨团队契约和需求边界需要稳定记录的变更。 |

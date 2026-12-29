@@ -2,8 +2,8 @@
   "schema": "tide-development-mode/1",
   "id": "fast-sprint",
   "name": "快捷开发模式",
-  "version": "1.1.0",
-  "description": "从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，并发实现与局部验证、自动集成，批次 CI 留证后经显式 release 审批落地 main；给人看板和智能体只读接口共用同一份数据。",
+  "version": "1.2.0",
+  "description": "从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，18 槽并发实现与局部验证、前一批次统一集成，由 facet sprint ci 运行集中验证/GitHub CI 留证，经显式 release 审批后落地 main；给人看板和智能体只读接口共用同一份数据。",
   "orchestration": {
     "strategy": "batch",
     "label": "Sprint",
@@ -66,16 +66,19 @@
       {
         "id": "land",
         "title": "集成交付",
-        "intent": "按批串行集成、冲突重试并记录集成 headSha；完整验证交给批次 CI，经显式发布审批后落地 main；保留变更摘要与必要的架构规格更新，保证历史可追溯。",
+        "intent": "按批串行集成、冲突重试并记录集成 headSha；完整验证交给批次 CI（fast-sprint 由 facet sprint ci 运行 execution.centralVerify 的 GitHub CI 集中验证并留证），经显式发布审批后落地 main；保留变更摘要与必要的架构规格更新，保证历史可追溯。",
         "exitCriteria": [
           "集成分支通过 git diff --check，并产出可追溯的集成 headSha",
+          "批次 CI 在精确集成 headSha 上通过并留下可追溯证据（fast-sprint 的集中验证经 GitHub Actions workflow 输出 runId/runUrl/conclusion/jobs）",
+          "显式 release 审批记录绑定当前集成 headSha 后才允许落地 main",
           "变更摘要与固定模板文档声明一致",
           "变更摘要与必选文档完整，后续批次 CI 留证与显式发布记录可追溯"
         ],
         "method": "DevOps 集成交付",
         "practices": [
-          "串行集成到批次分支，等待批次 CI 与显式发布",
-          "保留可追溯交付摘要"
+          "串行集成到批次分支，批次 CI/集中验证通过后等待显式发布审批",
+          "集中合并、集中 CI、集中验证后由独立 release 审批落地 main",
+          "保留可追溯交付摘要与验证证据"
         ],
         "role": "integrator"
       }
@@ -115,7 +118,7 @@
         "type": "auto",
         "required": true,
         "check": "integration-verify",
-        "description": "包合并进 sprint 集成分支后通过 git diff --check；完整验证留给批次 CI，之后经显式 release 审批才能落地 main。"
+        "description": "包合并进 sprint 集成分支后通过 git diff --check；完整验证留给批次 CI（fast-sprint 由 `facet sprint ci` 运行 execution.centralVerify 的 GitHub CI 集中验证并写回 tide-ci-run 回执），之后经显式 release 审批才能落地 main。"
       }
     ],
     "roles": [
@@ -172,14 +175,20 @@
     "autoIntegrate": true,
     "autoLand": false,
     "landRemote": "gitee",
-    "timeoutMs": 1800000
+    "timeoutMs": 1800000,
+    "centralVerify": {
+      "command": "node scripts/tide-sprint-central-verify.mjs",
+      "timeoutMs": 4200000,
+      "batchSize": 6,
+      "required": true
+    }
   },
   "prompt": {
     "role": "你是 Tide 快捷开发模式（Fast Sprint）的工作包执行会话，负责工作包 {packetId}。",
     "constraints": [
       "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
       "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
-      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令；不要在工作包里自行跑全量 GitHub CI 或重复整套发布门禁，集中合并后由批次 centralVerify 统一验证并落证。",
       "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。"
     ],
     "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要与执行过的验证命令。注意：DONE 只是参考信号，工作包是否完成由运行时提交/文档/门禁证据裁决；BLOCKED 仍会硬阻断。"

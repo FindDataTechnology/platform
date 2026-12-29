@@ -71,6 +71,14 @@ user_stories:
   fs.mkdirSync(path.join(dir, "openspec", "changes", "change-x"), { recursive: true });
   fs.writeFileSync(path.join(dir, "openspec", "changes", "change-x", "tasks.md"), "- [ ] finish change x\n");
   fs.cpSync(path.join(REPO_ROOT, "modes", "fast-sprint"), path.join(dir, "modes", "fast-sprint"), { recursive: true });
+  // These tests exercise the legacy packet-level mode contract (per-packet
+  // verify command + integration gate passed at merge). Central batch
+  // verification is opt-in via execution.centralVerify and has its own tests
+  // in test/facet-sprint.test.mjs; strip it here so both contracts are covered.
+  const copiedModePath = path.join(dir, "modes", "fast-sprint", "mode.json");
+  const copiedMode = JSON.parse(fs.readFileSync(copiedModePath, "utf8"));
+  if (copiedMode.execution) delete copiedMode.execution.centralVerify;
+  fs.writeFileSync(copiedModePath, JSON.stringify(copiedMode, null, 2) + "\n");
   fs.cpSync(path.join(REPO_ROOT, "objects", "registry"), path.join(dir, "objects", "registry"), { recursive: true });
   fs.cpSync(path.join(REPO_ROOT, "objects", "templates"), path.join(dir, "objects", "templates"), { recursive: true });
   git(dir, ["add", "."]);
@@ -171,6 +179,12 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.method.gates[2].stage, "land");
   assert.equal(entry.method.roles.length, 2);
   assert.equal(entry.method.roles[0].id, "worker");
+  assert.deepEqual(entry.execution.centralVerify, {
+    command: "node scripts/tide-sprint-central-verify.mjs",
+    timeoutMs: 4200000,
+    batchSize: 6,
+    required: true,
+  });
 
   const snapshot = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
   assert.equal(snapshot.schema, "tide-development-mode-snapshot/1");
@@ -179,7 +193,7 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(snapshot.documents.length, 2);
   assert.equal(snapshot.documents[0].template.digest, entry.documents[0].template.digest);
   assert.equal(snapshot.method.id, "scrum");
-  assert.deepEqual(snapshot.method.stages.map((s) => s.exitCriteria.length), [2, 2, 3, 3]);
+  assert.deepEqual(snapshot.method.stages.map((s) => s.exitCriteria.length), [2, 2, 3, 5]);
   assert.match(snapshot.prompt.resultMarker, /SPRINT_RESULT/);
   const summary = summarizeDevMode(snapshot);
   assert.equal("content" in summary.materials[0], false, "public summary must not duplicate material bodies");

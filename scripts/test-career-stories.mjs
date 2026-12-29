@@ -535,12 +535,14 @@ const EXECUTOR_FROZEN_ACCEPTANCE = Object.freeze([
     id: "acc-a-apply-1",
     given: "一条已确认的投递意图",
     when: "执行器领取并执行",
+    // biome-ignore lint/suspicious/noThenProperty: Given/When/Then scenario schema uses key "then"
     then: "校验 device_id 与一次性令牌；不开入站端口；不上传 Cookie/密码/简历；结果七键信封",
   },
   {
     id: "acc-a-apply-2",
     given: "意图未经人确认或令牌过期",
     when: "尝试执行",
+    // biome-ignore lint/suspicious/noThenProperty: Given/When/Then scenario schema uses key "then"
     then: "拒绝并回报缺失项；unknown 要求人工核对，不自动重试",
   },
 ]);
@@ -685,6 +687,7 @@ function checkExecutorHonestBoundaries(receipt, live) {
   });
   bad("3.5 蓝图验收正文被改", (_r, _l, b) => {
     const s = b.user_stories.find((x) => x.id === EXECUTOR_STORY_ID);
+    // biome-ignore lint/suspicious/noThenProperty: Given/When/Then scenario schema uses key "then"
     s.acceptance[0].then = "改了验收正文";
   });
   return `${receipt?.honest_boundaries?.length ?? 0} 条 honest_boundaries + 回执/源码/蓝图三源锁定 + 8 条负例自证`;

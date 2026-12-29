@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { publishTemplate, replaceTemplate, resolveTemplate } from "../lib/object-templates/store.js";
 import { scaffoldObjectDocuments } from "../lib/development-doc-objects.js";
-import { migratePacketDocuments, upgradeModeDocuments } from "../lib/development-document-upgrade.js";
+import { migratePacketDocuments } from "../lib/development-document-upgrade.js";
 import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
 import { registerSprintRoutes } from "../facet/sprint-routes.js";

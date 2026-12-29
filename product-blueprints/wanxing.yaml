@@ -13,8 +13,8 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 35
-updated: 2026-12-29
+version: 36
+updated: 2026-12-30
 
 vision: >-
   AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行
@@ -1383,7 +1383,43 @@ user_stories:
       changes:
         - wanxing-ai-native-cloud-infra
 
+  - id: us-wx-fleet-scheduler-overview
+    title: 调度账本总览——在万星控制台查看跨机 Fleet 调度器的目标/工作/节点摘要
+    as_a: 平台运营 / 值班主理人
+    i_want: 在万星控制台调度器页看到 fleet-runner controller 周期性只读投影的 wanxing-fleet-status-summary/1 摘要（目标、工作、节点在线情况）
+    so_that: 不用逐台登录机器翻 CLI，就能一眼判断跨机调度泵是否健康、哪些节点离线、work 是否积压在 pending
+    status: ready
+    roles: [r-operator, r-infra-owner]
+    domains: [wanxing]
+    acceptance:
+      - id: acc-wx-fso-1
+        given: fleet-runner controller 正在运行且 FACET fleet status 可读，或采集失败
+        when: 读取 controller /status.fleetStatus 与控制台调度器页
+        then: 摘要为 wanxing-fleet-status-summary/1，含 schema、ok、generatedAt、goals（含 paused/completed）、work（按 pending/committed/predicate_failed/not_executed/abandoned 计数）与 nodes（含 online 节点名列表）；不暴露任务明细样本；采集失败时 ok=false 且带 {error:{code,message}}，不伪造空成功
+      - id: acc-wx-fso-2
+        given: controller 默认每 30000ms 定时轮询（WANXING_FLEET_RUNNER_FLEET_STATUS_MS 可调、0 关闭）或 node-only runner
+        when: controller 执行 FACET fleet status --config <file> --json，node-only runner 启动
+        then: 只有 controller 投影摘要写入 /status.fleetStatus 并随 /console/fleet-runners 暴露；node-only runner 不启动 fleet status 轮询；2026-12-30 生产验证四台 runner 均 reachable=true/state=running/restarts=0，摘要 ok=true、goals 9（paused 6/completed 3）、work 458（pending 393/committed 38/predicate_failed 23/not_executed 2/abandoned 2）、nodes 6（online 4：mac-steward-duty、win-xinru2、win-xinru3、win-chengsi；stale 2）；证据 fd-wanxing@4202451（fleet-runner 10/10、wanxing-web 191/191+build、images run 52579633596）、docs/wanxing-fleet-runner.md
+      - id: acc-wx-fso-3
+        given: 万星控制台已部署包含调度账本总览的镜像
+        when: 访问 https://wanxing.finddatatech.cloud 的调度器页与公开前端资产，或请求 GET /api/wanxing/v1/console/fleet-runners
+        then: 未鉴权请求 401；生产镜像为 ccr.ccs.tencentyun.com/yizuo/wanxing-web:sha-4202451（部署仓@daffe24d，Pod 2/2 Ready，ArgoCD Health Healthy）；Pod 内带 FLEET_OBSERVER_TOKEN 请求 /api/wanxing/v1/console/fleet-runners 返回 4 个 runner 且含 fleetStatus 摘要；公开资产 ConsoleView-CVqaOWa1.js 200 且含「调度账本总览」/fleet-overview 标记
+    links:
+      changes: []
+
 history:
+  - version: 36
+    date: 2026-12-30
+    note: >-
+      补录 us-wx-fleet-scheduler-overview（调度账本总览）：fleet-runner controller 定时只读执行
+      FACET fleet status --config <file> --json，把目标/工作/节点状态投影为 wanxing-fleet-status-summary/1
+      写入 /status.fleetStatus，控制台调度器页展示同一份摘要；node-only runner 不轮询，采集失败
+      返回 {error:{code,message}} 不伪造成功。证据：fd-wanxing@4202451 + f01712a（fleet-runner 10/10、
+      wanxing-web 191/191+build、images run 52579633596 绿、docs/wanxing-fleet-runner.md）、
+      部署仓@daffe24d（prod wanxing-web 镜像 sha-4202451，2/2 Ready），2026-12-30 生产实测
+      4 runner reachable=true/state=running/restarts=0，摘要 ok=true、goals 9、work 458、nodes 6（online 4），
+      公开资产 ConsoleView-CVqaOWa1.js 200 且含「调度账本总览」。本轮补录尚无新 change 载体，
+      status 保持 ready，不手改 verified（由 Tide 证据链判定）。
   - version: 35
     date: 2026-12-29
     note: >-

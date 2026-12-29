@@ -5,8 +5,8 @@
 
 ## 1. 定位与适用场景
 
-- **名称**：快捷开发模式（版本 1.1.0）
-- **一句话定位**：从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，并发实现与局部验证、自动集成，批次 CI 留证后经显式 release 审批落地 main；给人看板和智能体只读接口共用同一份数据。
+- **名称**：快捷开发模式（版本 1.2.0）
+- **一句话定位**：从实时蓝图故事与活跃 change 缺口组织 sprint：前置核对蓝图/验收文档，18 槽并发实现与局部验证、前一批次统一集成，由 facet sprint ci 运行集中验证/GitHub CI 留证，经显式 release 审批后落地 main；给人看板和智能体只读接口共用同一份数据。
 - **工作单元**：Sprint/工作包（单会话）
 - **编排策略**：`batch`（workUnit=`story`）
 - **阶段执行方式**：`single`（单会话完成全部阶段）
@@ -18,7 +18,7 @@
 - **默认模式**：是（`default: true`）
 - **继承链**：无（独立 manifest）
 - **清单路径**：`modes/fast-sprint/mode.json`
-- **快照摘要**：`92d7b87e48cb74c4e1b620518501a107e0acfa2965ad4a2180e655eced2abb80`
+- **快照摘要**：`9b55fbaa6be1421344228b7454a33d97aa96e81067553fac07f1e2e2d9f70f74`
 
 无对比基线
 
@@ -43,7 +43,7 @@
 | `plan` | Sprint 规划 | 从实时蓝图故事与活跃 change 缺口选取本批工作包，按蓝图分组控制并行冲突，并写清目标、证据、范围与验收场景。 | 工作包执行会话（`worker`） | 本批工作包有明确 objective、evidence、scope、acceptance；每个包有独立分支与 worktree 隔离 | — | — |
 | `implement` | 实现 | 在独立 worktree 中完成单个工作包的最小必要实现与测试，不修改蓝图归档或历史台账来伪造完成。 | 工作包执行会话（`worker`） | 改动限于当前工作树与必要测试；产出可复现的验证命令与真实输出 | — | — |
 | `verify` | 验证 | 运行与改动直接相关的测试/验证命令，对照蓝图 Given/When/Then 验收场景确认行为，而不是只检查代码存在。 | 工作包执行会话（`worker`） | 相关测试或验证命令真实执行并通过；验收场景有逐条对应证据；缺少环境/凭据/依赖时明确阻塞，不伪造通过 | `acceptance`(auto,必选)、`verify-command`(auto,必选) | — |
-| `land` | 集成交付 | 按批串行集成、冲突重试并记录集成 headSha；完整验证交给批次 CI，经显式发布审批后落地 main；保留变更摘要与必要的架构规格更新，保证历史可追溯。 | 串行集成器（`integrator`） | 集成分支通过 git diff --check，并产出可追溯的集成 headSha；变更摘要与固定模板文档声明一致；变更摘要与必选文档完整，后续批次 CI 留证与显式发布记录可追溯 | `delivery-docs`(auto,必选)、`integration`(auto,必选) | `change-summary`、`architecture-impact` |
+| `land` | 集成交付 | 按批串行集成、冲突重试并记录集成 headSha；完整验证交给批次 CI（fast-sprint 由 facet sprint ci 运行 execution.centralVerify 的 GitHub CI 集中验证并留证），经显式发布审批后落地 main；保留变更摘要与必要的架构规格更新，保证历史可追溯。 | 串行集成器（`integrator`） | 集成分支通过 git diff --check，并产出可追溯的集成 headSha；批次 CI 在精确集成 headSha 上通过并留下可追溯证据（fast-sprint 的集中验证经 GitHub Actions workflow 输出 runId/runUrl/conclusion/jobs）；显式 release 审批记录绑定当前集成 headSha 后才允许落地 main；变更摘要与固定模板文档声明一致；变更摘要与必选文档完整，后续批次 CI 留证与显式发布记录可追溯 | `delivery-docs`(auto,必选)、`integration`(auto,必选) | `change-summary`、`architecture-impact` |
 
 ## 4. 文档与门禁（前期核对）
 

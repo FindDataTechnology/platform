@@ -1433,3 +1433,166 @@ test("sprint close-packet and waive-document audited maintenance operations", as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function centralVerifyModeAndCommand(recordPath, { command, batchSize = 6, timeoutMs = 60000 }) {
+  const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  rec.modeSnapshot = {
+    ...(rec.modeSnapshot ?? {}),
+    execution: {
+      ...(rec.modeSnapshot?.execution ?? {}),
+      autoIntegrate: true,
+      autoLand: false,
+      landRemote: "gitee",
+      centralVerify: { command, timeoutMs, batchSize, required: true },
+    },
+    method: {
+      ...(rec.modeSnapshot?.method ?? {}),
+      gates: [{ id: "integration", stage: "land", title: "串行集成与验证通过", type: "auto", required: true, check: "integration-verify" }],
+    },
+  };
+  fs.writeFileSync(recordPath, JSON.stringify(rec, null, 2) + "\n");
+}
+
+function centralVerifyTestCommand({ counterFile, ok = true, runId = 4242 } = {}) {
+  const script = `const fs=require("fs");if(process.env.COUNT_FILE)fs.appendFileSync(process.env.COUNT_FILE,process.env.TIDE_SPRINT_ID+"|"+process.env.TIDE_SPRINT_BATCH_ID+"|"+process.env.TIDE_SPRINT_PACKET_IDS+"\\n");console.log(JSON.stringify({schema:"tide-sprint-central-verify/1",ok:${ok ? "true" : "false"},conclusion:"${ok ? "success" : "failure"}",runId:${runId},runUrl:"https://github.com/FindDataTechnology/platform/actions/runs/${runId}",jobs:[{name:"unit",status:"completed",conclusion:"${ok ? "success" : "failure"}"}]}));`;
+  return `COUNT_FILE=${JSON.stringify(counterFile)} node -e '${script}'${ok ? "" : "; exit 1"}`;
+}
+
+test("facet sprint central verify runs as the batch CI receipt and releases explicitly to main", async () => {
+  const repo = makeRepo();
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-central-pass-"));
+  const counterFile = path.join(store, "counter.log");
+  try {
+    git(remote, ["init", "--bare", "-q"]);
+    git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(repo, ["remote", "add", "gitee", remote]);
+    git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
+    const beforeMain = git(remote, ["rev-parse", "refs/heads/main"]);
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "central-pass", "--dir", store]);
+    const recordPath = path.join(store, "central-pass.json");
+    centralVerifyModeAndCommand(recordPath, { command: centralVerifyTestCommand({ counterFile, ok: true, runId: 4242 }), batchSize: 2 });
+    const r = await runCli(["run", "--id", "central-pass", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--auto-integrate", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\ncentral batch", sessionId: `sid-${packet.id}` } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.out.integration?.landedSha ?? null, null, "run must never auto-land");
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]), beforeMain, "batch CI must run before main moves");
+    let rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(rec.packets.length, 2);
+    assert.equal(fs.existsSync(counterFile), false, "no central CI before explicit facet sprint ci");
+
+    const ci = await runCli(["ci", "--id", "central-pass", "--dir", store]);
+    assert.equal(ci.code, 0, JSON.stringify(ci));
+    assert.equal(ci.out.provider, "github-actions");
+    assert.equal(ci.out.ciRun.provider, "github-actions");
+    assert.equal(ci.out.ciRun.status, "passed");
+    assert.equal(ci.out.ciRun.runId, 4242);
+    assert.equal(ci.out.ciRun.sha, integrationHeadSha(rec));
+    assert.match(ci.out.ciRun.runUrl, /actions\/runs\/4242/);
+    assert.match(ci.out.ciRun.logTail, /tide-sprint-central-verify/);
+    const counterLines = fs.readFileSync(counterFile, "utf8").trim().split(/\r?\n/).filter(Boolean);
+    assert.equal(counterLines.length, 1, "central verifier ran exactly once for both packets");
+    assert.match(counterLines[0], /^central-pass\|[^|]+\|pkt-001,pkt-002$/);
+    rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(rec.integration.verifications.length, 1);
+    const v = rec.integration.verifications[0];
+    assert.equal(v.status, "passed");
+    assert.equal(v.verifier.runId, 4242);
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]), beforeMain, "ci alone does not land");
+
+    const rel = await runCli(["release", "--id", "central-pass", "--dir", store, "--approve", "--by", "tester", "--land", "--land-remote", "gitee"]);
+    assert.equal(rel.code, 0, JSON.stringify(rel));
+    assert.equal(rel.out.released, true);
+    rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(rec.releases[0]?.approvedBy, "tester");
+    for (const packet of rec.packets) {
+      assert.equal(packet.status, "integrated");
+      assert.ok(packet.landedAt && packet.landedSha, "packet marked landed after explicit release");
+    }
+    const remoteFiles = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.ok(remoteFiles.includes("pkt-001.txt"), remoteFiles.join(","));
+    assert.ok(remoteFiles.includes("pkt-002.txt"), remoteFiles.join(","));
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(remote, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint central verify failure leaves main untouched, blocks release, and explicit retry can pass", async () => {
+  const repo = makeRepo();
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-remote-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-central-red-"));
+  const counterFile = path.join(store, "counter.log");
+  try {
+    git(remote, ["init", "--bare", "-q"]);
+    git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+    git(repo, ["remote", "add", "gitee", remote]);
+    git(repo, ["push", "-q", "gitee", "HEAD:refs/heads/main"]);
+    const beforeMain = git(remote, ["rev-parse", "refs/heads/main"]);
+    await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "central-red", "--dir", store]);
+    const recordPath = path.join(store, "central-red.json");
+    centralVerifyModeAndCommand(recordPath, { command: centralVerifyTestCommand({ counterFile, ok: false, runId: 5001 }), batchSize: 2 });
+    const r = await runCli(["run", "--id", "central-red", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--auto-integrate", "--timeout-ms", "5000"], {
+      sleep: async () => {},
+      runChatTurn: async ({ packet }) => {
+        fs.writeFileSync(path.join(packet.worktree, `${packet.id}.txt`), `${packet.id}\n`);
+        return { ok: true, result: { ok: true, text: "SPRINT_RESULT: DONE\nred batch", sessionId: `sid-${packet.id}` } };
+      },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const ci = await runCli(["ci", "--id", "central-red", "--dir", store]);
+    assert.equal(ci.code, 1, JSON.stringify(ci));
+    assert.equal(ci.out.ok, false);
+    assert.equal(ci.out.ciRun.status, "failed");
+    assert.equal(ci.out.error?.code, "CI_FAILED");
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]), beforeMain, "red central verification must not move main");
+    let rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(rec.integration.verifications.length, 1);
+    assert.equal(rec.integration.verifications[0].status, "failed");
+    assert.equal(rec.integration.verifications[0].verifier.runId, 5001);
+    for (const packet of rec.packets) {
+      assert.equal(packet.status, "integrated");
+      assert.equal(packet.landedAt ?? null, null, "not landed on red batch");
+    }
+    const counterLines = fs.readFileSync(counterFile, "utf8").trim().split(/\r?\n/).filter(Boolean);
+    assert.equal(counterLines.length, 1, "red batch verifier ran once, not per packet");
+    const files = git(remote, ["ls-tree", "-r", "--name-only", "main"]).split(/\r?\n/);
+    assert.equal(files.some((f) => f.endsWith(".txt") && f.startsWith("pkt-")), false, "packet files not pushed on red batch");
+
+    const blocked = await runCli(["release", "--id", "central-red", "--dir", store, "--approve", "--by", "tester", "--land", "--land-remote", "gitee"]);
+    assert.equal(blocked.code, 1, JSON.stringify(blocked));
+    assert.equal(blocked.err?.error?.code, "RELEASE_GATE_REQUIRED");
+    assert.equal(git(remote, ["rev-parse", "refs/heads/main"]), beforeMain, "failed CI cannot be released");
+
+    // A second `run` with no new integrated work must not hammer CI again.
+    const again = await runCli(["run", "--id", "central-red", "--dir", store, "--capacity", "2", "--harness", "doubao-acp", "--auto-integrate", "--timeout-ms", "5000"], { sleep: async () => {}, runChatTurn: async () => { throw new Error("no work expected"); } });
+    assert.equal(again.code, 0, JSON.stringify(again));
+    assert.equal(fs.readFileSync(counterFile, "utf8").trim().split(/\r?\n/).filter(Boolean).length, 1, "no automatic retry without explicit facet sprint ci");
+
+    // Explicit re-run of batch CI with a fixed verifier command on the same integration head.
+    const fixedCounter = path.join(store, "fixed-counter.log");
+    const fixedCi = await runCli(["ci", "--id", "central-red", "--dir", store, "--verify-command", centralVerifyTestCommand({ counterFile: fixedCounter, ok: true, runId: 5002 })]);
+    assert.equal(fixedCi.code, 0, JSON.stringify(fixedCi));
+    assert.equal(fixedCi.out.ciRun.status, "passed");
+    rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(rec.integration.verifications.length, 2);
+    assert.equal(rec.integration.verifications[1].status, "passed");
+    assert.equal(rec.integration.verifications[1].verifier.runId, 5002);
+
+    const release = await runCli(["release", "--id", "central-red", "--dir", store, "--approve", "--by", "tester", "--land", "--land-remote", "gitee"]);
+    assert.equal(release.code, 0, JSON.stringify(release));
+    assert.ok(git(remote, ["ls-tree", "-r", "--name-only", "main"]).includes("pkt-001.txt"));
+    const after = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+    assert.equal(after.packets.every((p) => p.landedAt && p.landedSha), true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(remote, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
