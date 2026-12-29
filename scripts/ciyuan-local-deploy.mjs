@@ -1,20 +1,24 @@
 #!/usr/bin/env node
-// ── 萬星词元 · FACET 本地直装（v0.11）──────────────────────────────────────
+// ── 萬星词元 · FACET 本地直装（v0.12）──────────────────────────────────────
 //
 // 面向 FACET 用户的本地直接部署入口：一条命令完成
 //   preflight（依赖检查/可选的 macOS Homebrew 补装）
 //   → 取得公开的 sub2api 仓库（已有本地仓直接用，否则克隆/下载到 ~/.facet/ciyuan-local/src）
-//   → 调 sub2api/deploy/facet-local.sh install-service（macOS launchd）或 up（Linux）
-//   → 自动接入 FACET：写 ~/.facet/mcp.json 的 ciyuan-admin 条目、更新 macOS FACET broker
-//     launchd plist 的 FACET_CIYUAN_* / SUB2API_* 环境并重启 broker
+//   → macOS 调 sub2api/deploy/facet-local.sh install-service（launchd）；Linux 调 up；
+//     Windows 走原生直装（复用本机 PostgreSQL 5432 + 随包/指定 sub2api.exe 与 Redis，
+//     不用 Docker；当前用户 schtasks 登录自启；写 FACET settings.json）
+//   → 自动接入 FACET：写 ~/.facet/mcp.json 的 ciyuan-admin 条目、更新 macOS broker plist /
+//     Windows settings.json
 //   → 验证本地 /health 与 FACET doctor
 //
 // 不读取/不输出任何密钥明文（只有写 broker plist 时从本机状态目录 .env 读取只读 key；
 // 输出中的 SUB2API_ADMIN_KEY=... 会被打码）。不修改词元业务数据。
 //
 // 用法：
-//   node scripts/ciyuan-local-deploy.mjs              # 直接部署（macOS 用 launchd；Linux 用 nohup）
+//   node scripts/ciyuan-local-deploy.mjs              # 直接部署（macOS launchd；Linux nohup；Windows 原生 + schtasks）
 //   node scripts/ciyuan-local-deploy.mjs --check      # 只做依赖/仓库预检，不安装不部署
+//   node scripts/ciyuan-local-deploy.mjs --sub2api-exe <path> --redis-server <path>  # Windows 指定二进制
+//   node scripts/ciyuan-local-deploy.mjs --pg-admin-url <url>  # Windows 复用 5432 PG 的管理连接串
 //   node scripts/ciyuan-local-deploy.mjs --build      # 重建后端二进制并重启
 //   node scripts/ciyuan-local-deploy.mjs --no-wire    # 只部署词元，不自动接入 FACET
 //   node scripts/ciyuan-local-deploy.mjs --no-install-deps  # 缺依赖时只报错，不用 Homebrew 补装
@@ -27,6 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { runWindowsDeploy, runWindowsServe } from "./ciyuan-local-win32.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(HERE, "..");
@@ -73,10 +78,15 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     noInstallDeps: false,
     build: false,
     help: false,
+    serve: false,
     repo: null,
     stateDir: env.CIYUAN_LOCAL_STATE_DIR || "",
     port: String(env.CIYUAN_LOCAL_PORT || DEFAULT_PORT),
-    facetUrl: String(env.FACET_URL || DEFAULT_FACET_URL).replace(/\/+$/, ""),
+    facetUrl: String(env.FACET_URL || (process.platform === "win32" ? "http://127.0.0.1:47600" : DEFAULT_FACET_URL)).replace(/\/+$/, ""),
+    sub2apiExe: env.CIYUAN_SUBD2API_EXE || "",
+    redisServer: env.CIYUAN_LOCAL_REDIS_SERVER || "",
+    pgAdminUrl: env.CIYUAN_LOCAL_PG_ADMIN_URL || "",
+    rootDir: "",
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -85,7 +95,12 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     else if (arg === "--no-wire") out.noWire = true;
     else if (arg === "--no-install-deps") out.noInstallDeps = true;
     else if (arg === "--build") out.build = true;
+    else if (arg === "--serve") out.serve = true;
     else if (arg === "--help" || arg === "-h") out.help = true;
+    else if (arg === "--sub2api-exe") out.sub2apiExe = String(argv[++i] || "").trim();
+    else if (arg === "--redis-server") out.redisServer = String(argv[++i] || "").trim();
+    else if (arg === "--pg-admin-url") out.pgAdminUrl = String(argv[++i] || "").trim();
+    else if (arg === "--root-dir") out.rootDir = String(argv[++i] || "").trim();
     else if (arg === "--repo") out.repo = String(argv[++i] || "").trim() || null;
     else if (arg === "--state-dir") out.stateDir = String(argv[++i] || "").trim();
     else if (arg === "--port") out.port = String(argv[++i] || "").trim();
@@ -467,6 +482,7 @@ export async function verifyLocalDeploy({
 }
 
 export function deploySteps({ platform = process.platform, build = false } = {}) {
+  if (platform === "win32") return [["windows-native"]];
   if (platform === "darwin") {
     if (build) {
       return [
@@ -489,8 +505,21 @@ export async function runLocalDeploy({
   fetchImpl = fetch,
   log = () => {},
   restartBroker = true,
+  deps = {},
 } = {}) {
   const opts = args || parseArgs([]);
+  if (platform === "win32") {
+    return runWindowsDeploy({
+      opts,
+      env,
+      rootDir,
+      homeDir,
+      runFn,
+      fetchImpl,
+      log,
+      deps: { mergeMcpConfig, verifyLocalDeploy, ...deps },
+    });
+  }
   const stateDir = path.resolve(opts.stateDir || path.join(homeDir, DEFAULT_STATE_SUBDIR));
   const port = String(opts.port || DEFAULT_PORT);
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -599,6 +628,16 @@ export function formatHuman(result) {
     return lines.join("\n");
   }
   if (result.phase === "check") {
+    if (result.platform === "win32") {
+      return [
+        "✓ 词元本地直装预检通过（未执行部署）",
+        "  平台：Windows 原生直装（复用本机 PostgreSQL 5432，不使用 Docker）",
+        `  sub2api.exe：${result.binaries?.sub2apiExe || "—"}`,
+        `  redis-server.exe：${result.binaries?.redisExe || "—"}`,
+        `  PostgreSQL：${result.pg?.adminUrl || "—"}（role=${result.pg?.role || "ciyuan"}，db=${result.pg?.database || "ciyuan_local"}）`,
+        `  状态目录：${result.stateDir}`,
+      ].join("\n");
+    }
     return [
       "✓ 词元本地直装预检通过（未执行部署）",
       `  仓库：${result.repo.localRepo || `${result.repo.targetDir}（将自动下载公开仓库）`}`,
@@ -615,7 +654,16 @@ export function formatHuman(result) {
     `  仓库来源：${result.sourceAction}${result.repoDir ? `（${result.repoDir}）` : ""}`,
     `  状态目录：${result.stateDir}`,
   ];
-  if (result.wire) {
+  if (result.platform === "win32") {
+    lines.push("  平台：Windows 原生直装（复用本机 PostgreSQL 5432，不使用 Docker）");
+    if (result.service) {
+      lines.push(`  登录自启：${result.service.installed ? `已注册计划任务 ${result.service.taskName}` : `未注册（${result.service.error || "schtasks 失败"}）`}`);
+    }
+    if (result.wire) {
+      lines.push(`  FACET 接入：MCP=${result.wire.mcpUpdated ? "已写入" : "未写入"}；settings.json=${result.wire.settingsUpdated ? `已写入（重启 FACET 后生效）` : `未写入（${result.wire.settingsReason || "未找到"}）`}`);
+      lines.push(`  FACET 接入环境：. ${result.wire.facetEnvFile}（PowerShell）`);
+    }
+  } else if (result.wire) {
     lines.push(`  FACET 接入：MCP=${result.wire.mcpUpdated ? "已写入" : "未写入"}；broker plist=${result.wire.broker?.plistUpdated ? "已更新" : "未发现/未更新"}${result.wire.broker?.restarted ? "，已重启" : ""}`);
     lines.push(`  FACET 接入环境：source ${result.wire.facetEnvFile}`);
   }
@@ -639,9 +687,16 @@ async function main() {
   }
   if (args.help) {
     console.log("用法：node scripts/ciyuan-local-deploy.mjs [--check] [--build] [--no-wire] [--no-install-deps] [--repo <sub2api目录>] [--state-dir <目录>] [--port 32080] [--json]");
+    console.log("Windows：--sub2api-exe <sub2api.exe> --redis-server <redis-server.exe> --pg-admin-url <postgresql://...@127.0.0.1:5432/postgres>");
     process.exit(0);
   }
   const log = args.json ? () => {} : (line) => console.log(line);
+  if (args.serve) {
+    const rootDir = args.rootDir ? path.resolve(args.rootDir) : ROOT_DIR;
+    const stateDir = path.resolve(args.stateDir || path.join(os.homedir(), DEFAULT_STATE_SUBDIR));
+    await runWindowsServe({ stateDir, rootDir, port: args.port, env: process.env, log });
+    return;
+  }
   const result = await runLocalDeploy({ args, log });
   if (args.json) console.log(JSON.stringify(result, null, 2));
   else console.log(formatHuman(result));

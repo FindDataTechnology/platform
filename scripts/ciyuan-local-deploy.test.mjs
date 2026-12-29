@@ -87,10 +87,15 @@ test("parseArgs reads env defaults and CLI flags", () => {
     noInstallDeps: true,
     build: true,
     help: false,
+    serve: false,
     repo: "/tmp/sub2api",
     stateDir: "/tmp/s",
     port: "32090",
     facetUrl: "http://127.0.0.1:3155",
+    sub2apiExe: "",
+    redisServer: "",
+    pgAdminUrl: "",
+    rootDir: "",
   });
   assert.throws(() => parseArgs(["--port", "abc"], {}), /--port/);
   assert.throws(() => parseArgs(["--bogus"], {}), /unknown argument/);
@@ -270,6 +275,7 @@ test("deploySteps uses launchd on macOS and up on Linux", () => {
   assert.deepEqual(deploySteps({ platform: "darwin", build: true }), [["up", "--build"], ["install-service"]]);
   assert.deepEqual(deploySteps({ platform: "linux", build: false }), [["up"]]);
   assert.deepEqual(deploySteps({ platform: "linux", build: true }), [["up", "--build"]]);
+  assert.deepEqual(deploySteps({ platform: "win32", build: false }), [["windows-native"]]);
 });
 
 test("runLocalDeploy check phase does not run deploy script", async () => {

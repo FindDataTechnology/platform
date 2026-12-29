@@ -47,6 +47,7 @@ dist/
 build/*
 !build/icon.png
 resources/node/
+resources/ciyuan/
 resources/openconnector/
 # Keep original tarballs out of the repo
 resources/node/*.tar.gz
