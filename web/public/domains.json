@@ -1145,6 +1145,65 @@
         "packs": [],
         "recipe": null
       },
+      "quickstart_guide": {
+        "title_zh": "首跑者 3 步拿到第一条可引用评分",
+        "title_en": "First-run: 3 steps to your first citable score",
+        "pack": "情报舆情团队",
+        "summary_zh": "照这三步走：装上「情报舆情团队」pack 并预检凭据与通道、用 quickstart 语料提交一次 score_batch、拿回带 evidence_spans 的评分并在智语页面按 doc_id 回查该条。",
+        "summary_en": "Three steps: install the 「情报舆情团队」 pack with a credential/channel preflight, submit the quickstart corpus once with score_batch, then look up the scored record with evidence_spans by doc_id on the Zhiyu review page.",
+        "steps": [
+          {
+            "step": 1,
+            "id": "install-pack-preflight",
+            "zh": "装上「情报舆情团队」pack，并预检凭据与打分通道：缺凭据（FD_SENTIMENT_LLM_API_KEY）或通道未开（FD_SENTIMENT_LLM_BASE_URL、FD_SENTIMENT_MODEL、FD_SENTIMENT_CHANNEL_ENABLED=false）就在第一步明确报缺什么，不进入下一步。",
+            "en": "Install the 「情报舆情团队」 pack and preflight credentials and the scoring channel: if a credential (FD_SENTIMENT_LLM_API_KEY) is missing or the channel is closed (FD_SENTIMENT_LLM_BASE_URL, FD_SENTIMENT_MODEL, FD_SENTIMENT_CHANNEL_ENABLED=false), report exactly what is missing at step 1 and stop."
+          },
+          {
+            "step": 2,
+            "id": "score-batch-corpus",
+            "zh": "用 quickstart 语料（三条评论）提交一次 score_batch，拿回带 evidence_spans 的评分。",
+            "en": "Submit the quickstart corpus (three comments) once with score_batch and get scores carrying evidence_spans."
+          },
+          {
+            "step": 3,
+            "id": "lookup-by-doc-id",
+            "zh": "按 doc_id 回查第一条带 evidence_spans 的评分，并在智语页面 /review?doc_id=<doc_id> 上看到该条与逐字证据。",
+            "en": "Look up the first score with evidence_spans by doc_id and see it with verbatim evidence on the Zhiyu review page /review?doc_id=<doc_id>."
+          }
+        ],
+        "corpus": [
+          {
+            "doc_id": "qs-comment-1",
+            "text": "评价：体验非常好，物流很快，客服也耐心，下次还会回购。",
+            "as_of": "2026-12-28",
+            "source": "quickstart"
+          },
+          {
+            "doc_id": "qs-comment-2",
+            "text": "评价：包装破损，发货慢了两天，客服一直不回复，非常失望。",
+            "as_of": "2026-12-28",
+            "source": "quickstart"
+          },
+          {
+            "doc_id": "qs-comment-3",
+            "text": "评价：整体中规中矩，商品和描述一致，价格适中，没有特别惊喜。",
+            "as_of": "2026-12-28",
+            "source": "quickstart"
+          }
+        ],
+        "preflight": {
+          "credentials": [
+            "FD_SENTIMENT_LLM_API_KEY"
+          ],
+          "channel": [
+            "FD_SENTIMENT_LLM_BASE_URL",
+            "FD_SENTIMENT_MODEL",
+            "FD_SENTIMENT_CHANNEL_ENABLED"
+          ]
+        },
+        "review_url_template": "/review?doc_id={doc_id}",
+        "command": "python -m fd_sentiment.quickstart"
+      },
       "faces": [
         {
           "kind": "web",
