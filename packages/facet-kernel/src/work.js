@@ -893,10 +893,13 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           const declaredNotDone = normalEnd && !hasError && declaration && declaration.status !== "done";
           const quotaNotice = normalEnd && !hasError && !declaredNotDone ? detectQuotaNotice(text) : null;
           const success = normalEnd && !hasError && !declaredNotDone && !quotaNotice;
+          const extraFacts = isObject(result.facts) ? result.facts : {};
+          const extraEvidence = isObject(result.evidence) ? result.evidence : {};
           const draft = {
             success,
             output: text,
             facts: {
+              ...extraFacts,
               harness: harnessName,
               ...(stopReason === null ? {} : { stopReason }),
               ...(declaration ? { turnDeclaration: declaration } : {}),
@@ -909,6 +912,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
               ...(runtimeAssembly ? { runtimeAssembly } : {}),
             },
             evidence: {
+              ...extraEvidence,
               stopReason,
               ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),

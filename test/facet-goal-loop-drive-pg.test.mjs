@@ -188,7 +188,9 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.equal(card.id, "goal-g-card-r2-a2-c1");
   assert.equal(card.schema, "run-card/1");
   assert.equal(card.space, "goal-drive-test");
-  assert.equal(card.input.cwd, repo);
+  // Project-routed cards must NOT embed the central repo path: the owning
+  // node resolves FACET_WORK_PROJECTS[project] to its local workspace.
+  assert.equal(Object.hasOwn(card.input, "cwd"), false);
   assert.equal(card.input.goalLoop.schema, GOAL_WORK_ADAPTER_SCHEMA);
   assert.equal(card.input.goalLoop.executionKey, "r2-a2-c1");
   assert.equal(card.input.goalLoop.goalId, "g-card");
@@ -203,6 +205,16 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.match(card.input.prompt, /runtime 500 at \/api\/goal\/loops/);
   assert.match(card.input.prompt, /CI 已红/);
   assert.match(card.input.prompt, /禁止通过删除\/跳过\/放宽测试/);
+  // Non-project (local single-machine) goals keep the explicit repo cwd.
+  const localContract = goalContract("g-local-card", {
+    execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+  });
+  const localGoal = createGoalRecord(localContract, { now: T0 });
+  const localConfig = resolveGoalWorkConfig({ goal: localGoal, repoRoot: repo, flags: { packsDir: PACKS_DIR }, env: {} });
+  const localRound = createRound({ goal: localGoal, candidate: localGoal.contract.candidates[0], roundNumber: 1, now: T0 });
+  const localCard = buildGoalRoundWorkCard({ goal: localGoal, round: localRound, config: localConfig, now: T0 });
+  assert.equal(localCard.input.cwd, repo);
+  assert.equal(localCard.requires.project, undefined);
   assert.ok(card.capabilitySet, "packs catalog should produce a capability-set/1 snapshot");
   assert.equal(card.capabilitySet.schema, "capability-set/1");
   assert.equal(typeof card.capabilitySet.digest, "string");

@@ -31,6 +31,11 @@ import {
 } from "../../lib/capability-assembly-service.js";
 import { createWorkEngine, createSessionHarnessExecutor, createToolExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
+import {
+  gitDeliveryConfig,
+  prepareGitDeliveryWorkspace,
+  wrapSessionForGitDelivery,
+} from "../../lib/facet-work-git-delivery.js";
 import { createStewardDutyExecutor, STEWARD_DUTY_CAPABILITY } from "./work-duty-executor.mjs";
 import {
   defaultPacksDir,
@@ -263,13 +268,29 @@ async function buildContext({ flags, deps = {} } = {}) {
       });
     }
     if (availability?.available) {
-const openSession = deps.openSession ?? ((task, meta = {}) => {
+const openSession = deps.openSession ?? (async (task, meta = {}) => {
         // A task that requires a project runs in THAT project's workspace on
         // this node; card input.cwd (explicit, absolute) still wins inside
         // openWorkHarnessSession, and a card with no project keeps --cwd.
         const project = typeof task?.card?.requires?.project === "string" ? task.card.requires.project : null;
         const projectCwd = project && Object.hasOwn(projects, project) ? projects[project] : null;
-        return openWorkHarnessSession(task, {
+        const gitDelivery = gitDeliveryConfig(env);
+        const deliveryCwd = projectCwd ?? (project ? null : (cliCwd ?? cwd));
+        const deliveryEnabled = gitDelivery.enabled
+          && task?.card?.input?.gitDelivery !== false
+          && Boolean(deliveryCwd);
+        let preparedBaseSha = null;
+        if (deliveryEnabled) {
+          const prepared = prepareGitDeliveryWorkspace({ cwd: deliveryCwd, env, config: gitDelivery });
+          if (!prepared.ok) {
+            throw workError(
+              "WORK_GIT_DELIVERY_FAILED",
+              `project '${project ?? "(local)"}' git delivery preparation failed: ${prepared.code ?? "GIT_DELIVERY_FAILED"}${prepared.error ? `: ${prepared.error}` : ""}`,
+            );
+          }
+          preparedBaseSha = prepared.baseSha ?? null;
+        }
+        const opened = await openWorkHarnessSession(task, {
           env,
           cliHarness: strFlag(flags, "harness"),
           cliCwd: projectCwd ?? cliCwd,
@@ -282,6 +303,16 @@ const openSession = deps.openSession ?? ((task, meta = {}) => {
           workNode: node ?? null,
           workSurface: "facet.work",
           ...(deps.harnessLayerStore ? { harnessLayerStore: deps.harnessLayerStore } : {}),
+        });
+        if (!deliveryEnabled) return opened;
+        return wrapSessionForGitDelivery({
+          opened,
+          cwd: deliveryCwd,
+          taskId: task?.id ?? task?.card?.id ?? "task",
+          nodeId: node ?? holder,
+          env,
+          config: gitDelivery,
+          baseSha: preparedBaseSha,
         });
       });
       // The duty executor owns the steward-duty capability; a generic harness
