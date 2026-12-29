@@ -1,5 +1,5 @@
 schema: tide-iteration-execution-plan/1
-status: pending_user_review
+status: approved_pending_run_confirmation
 iteration:
   id: tide-self-delivery-v1
   title: Tide 自举交付 v1

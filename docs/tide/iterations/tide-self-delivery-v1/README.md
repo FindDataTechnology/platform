@@ -1,6 +1,8 @@
 # Tide 自举交付 v1 — 大版本审核包
 
-> 状态：**待用户审核**。本包是开发前的蓝图、模式、材料提案；尚未修改正式 `product-blueprints/tide.yaml`，未创建 Workstream，未启动真实 Run。
+> 状态更新（2026-12-29）：用户已批准本审核包；正式 `product-blueprints/tide.yaml` 已按提案更新为 `version 61 / 56 条故事` 并 strict 校验通过；Workstream `tide-self-delivery-v1` 已创建并暂停，只读 dry-run 已确认 5 个候选包；**尚未启动真实 Run**。
+>
+> 以下为开发前审核稿原文，保留作审核记录。
 
 ## 1. 版本主题
 

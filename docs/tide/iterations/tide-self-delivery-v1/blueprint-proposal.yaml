@@ -1,5 +1,5 @@
 schema: tide-iteration-blueprint-proposal/1
-status: pending_user_review
+status: approved
 target: product-blueprints/tide.yaml
 base_version: 60
 proposed_version: 61
