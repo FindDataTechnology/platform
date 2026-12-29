@@ -1,0 +1,191 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-discovery-brief",
+  "title": "探索简报：模式文档契约与运行态台账证据收口",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "discovery-brief",
+  "template": {
+    "id": "doc-discovery-brief",
+    "version": "1.0.0",
+    "digest": "sha256:b5696d502a20dbb2ce046490de7206ffe8a7807a13a0ecb37bab1b8db2fc85e2"
+  },
+  "blocks": {
+    "summary": "pkt-004 对应蓝图故事 us-tide-mode-document-ledger（Tide 自举交付 v1 的「已有基线补证据」包）。基线 b814c9e64e 与 3155 运行态实测表明三条验收判据当前均已成立：A1 运行 node facet/cli/facet.js object-template validate --all --deep --repo . 返回 ok=true、12 个模板版本 / 10 类模板 / 30 个内置实例 / 8 个模式声明、errors 与 warnings 为空；A2 查询 /api/tide/document-ledger?workstream=verify-hybrid 得 present=5、invalid=0、missing=0、pending=0，全量 summary 含 requiredClosedByCanceled=260 与 notApplicableByPacketStatus，3 条无效文档带 object.issues 与 remediation.fields；A3 查询 /api/object-documents 得 instances=30、invalidInstances=0、30 个实例 templateState 全为 active（deprecated 告警 0）、facet-capability-assembly 仅保留 pin doc-architecture-spec@1.1.0 的 v11 实例，/sprint 与 #/objects 均展示取消包关闭口径。代码、测试与实时运行态均无功能缺口；真正缺口是故事仍 status=ready、links.changes 为空且无承载 change 与 acceptance 证据。本包应定位为「回归 + 文档 + 证据收口」，不重写已上线机制。",
+    "problem": "作为产品拥有者 / 主理人，需要可校验、可诊断、可下钻的对象化文档契约与运行态台账：每个开发模式在 mode.json 为阶段文档声明 {id, version, digest} 模板 pin，Sprint/Run 按阶段与交付门禁校验，文档台账汇总 present/pending/invalid/missing/notApplicable 并单列因 packet canceled 关闭的必选文档 requiredClosedByCanceled，支持模板升级、包内迁移与字段级诊断。当前实现已在基线落地，但 us-tide-mode-document-ledger 没有承载 change 与可复跑验收证据（status=ready、links.changes=[]），无法独立复核「requiredMissing=0 不等于全部必选文档已真实交付」这一口径，也无法把故事推进到 verified。本包要澄清：哪些判据已经真实成立、哪些口径与环境前提仍需固化，以及如何以最小改动补齐证据而不重复实现。",
+    "findings": [
+      {
+        "claim": "A1 对象模板深度校验在基线通过：12 个模板版本、10 类模板、30 个内置实例与 8 个模式文档声明全部可解析，模式文档模板 pin 均匹配 registry 的 id/version/digest，无 @latest 或断链。",
+        "evidence": "实跑 node facet/cli/facet.js object-template validate --all --deep --repo .（worktree 软链 node_modules 后）输出 {\"ok\":true,\"templates\":{\"count\":12},\"instances\":{\"count\":30},\"modes\":{\"count\":8},\"errors\":[],\"warnings\":[],\"deep\":true}。objects/templates 共 10 个模板目录 12 个版本：doc-architecture-spec 与 doc-capability-solution 各有 1.0.0+1.1.0，其余 8 类各 1.0.0；objects/modes 8 份声明合计 18 条文档引用（hybrid 6 阶段 5 份必选：doc-discovery-brief@1.0.0、doc-ddd-domain-model@1.0.0、doc-bdd-scenarios@1.0.0、doc-tdd-test-plan@1.0.0、doc-change-summary@1.0.0），grep 无 @latest；lib/object-templates/store.js 的 checkAll 校验模板包摘要、实例校验（含 TEMPLATE_DEPRECATED 警告）与 planMode（template.version 必须为精确版本号且 digest 与 registry 一致）。",
+        "confidence": "high"
+      },
+      {
+        "claim": "本 worktree 初始没有 node_modules，CLI 与测试命令不能直接运行；软链主仓共享依赖后全部可跑。这是环境前置而非产品缺陷。",
+        "evidence": "首次执行 node facet/cli/facet.js object-template validate --all --deep --repo . 报 ERR_MODULE_NOT_FOUND: Cannot find package 'cron-parser' imported from server/fleet-template.js；主仓 /Users/chengsishi/finddata/paas/node_modules 有 505 个包，在 worktree 创建 node_modules 软链后 validate 通过、相关测试全部通过（node_modules 已在 .gitignore 忽略，git status 不显示）。",
+        "confidence": "high"
+      },
+      {
+        "claim": "A2 运行态文档台账在 3155 实时复核满足：verify-hybrid 汇总 present=5、invalid=0、missing=0、pending=0，并显式把 canceled 包关闭的 5 份必选文档计入 requiredClosedByCanceled 与 notApplicableByPacketStatus 而不冒充 present。",
+        "evidence": "GET http://127.0.0.1:3155/api/tide/document-ledger?workstream=verify-hybrid 返回 2 个 Run：run-verify-hybrid-20261229-220805-1 的 5 份必选文档（discover/model/specify/implement/land × doc-*@1.0.0）全部 present；run-verify-hybrid-20261229-222551-1 的 packetStatus=canceled，5 份文档 status=not_applicable 且带 closedFromStatus；汇总 summary={total:10,present:5,invalid:0,missing:0,pending:0,notApplicable:5,required:5,requiredPresent:5,requiredMissing:0,requiredClosedByCanceled:5,notApplicableByPacketStatus:{canceled:5}}。实现见 lib/development-document-ledger.js summarizeDocuments（doc.required 且 packetStatus=canceled 时累加 requiredClosedByCanceled）与 effectiveStatus 的 canceled→not_applicable 归类。",
+        "confidence": "high"
+      },
+      {
+        "claim": "全量台账 summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus；无效文档带 object.issues 与 remediation.fields 字段级诊断。",
+        "evidence": "GET http://127.0.0.1:3155/api/tide/document-ledger 全量返回 count={workstreams:9,runs:61,packets:1143,documents:1640}，summary={present:589,missing:0,invalid:3,pending:29,notApplicable:1019,required:620,requiredPresent:588,requiredMissing:3,requiredClosedByCanceled:260,notApplicableByPacketStatus:{canceled:466,integrated:443,merge_conflict:43,verify_failed:21,no_changes:21,blocked:3,failed:22},remediationCounts:{complete_document:29,fix_document:3}}；3 条 invalid 文档位于 run-ability-training-20261229-233640-1（mode=spec-driven），每条同时带 object.issues（如 BLOCK_SCHEMA $.blocks.summary「字符串长度小于 20」、$.blocks.goals「数组元素少于 1」、DOCUMENT_STATUS_NOT_REVIEWED）与 remediation={action:fix_document,codes:[...],fields:[{code,path,message}...]}。",
+        "confidence": "high"
+      },
+      {
+        "claim": "A3 对象库实时复核满足：30 个内置实例、invalidInstances=0、deprecated 告警 0、旧 facet-capability-assembly@1.0.0 已不存在且仅保留 v11 的 @1.1.0 pin，runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus。",
+        "evidence": "GET http://127.0.0.1:3155/api/object-documents 返回 store.source=builtin、counts.templates=12、activeTemplates=10、instances=30、invalidInstances=0；30 个实例 integrity.ok 全真且 templateState.status 全为 active（latest=true，deprecated 告警 0，与 validate warnings=[] 一致）；实例模板引用集合仅含 doc-capability-solution@1.1.0、doc-architecture-spec@1.1.0 与 8 个 1.0.0 类型模板，无任何 @1.0.0 的 architecture-spec/capability-solution 实例；facet-capability-assembly 实例标题为「FACET 能力集装配机制（模板 v1.1 升级实例）」、template=doc-architecture-spec@1.1.0，旧实例 objects/instances/facet-capability-assembly/instance.json 已在提交 ab096d8777 删除；runtimeDocuments.summary 含 requiredClosedByCanceled=260 与 notApplicableByPacketStatus。",
+        "confidence": "high"
+      },
+      {
+        "claim": "页面可见面实时复核满足：/sprint 展示「取消包关闭」口径，#/objects 展示「取消包关闭必选」计数；3155 运行的是较新构建。",
+        "evidence": "3155 提供的 GET /sprint HTML 含「取消包关闭」2 处（facet/web/public/sprint.html:910 的 byMode 行展示 ms.requiredClosedByCanceled）；GET / 返回的 SPA bundle /assets/index-CkuNXsZp.js 含「取消包关闭必选」与 requiredClosedByCanceled（源码 facet/web/src/ObjectDocsView.tsx:1035）；~/.facet/runtime/state.json 的 activeSha=02fff548c784aad697c13d209aa96cbcaed6019d 经 git merge-base --is-ancestor 验证是 HEAD b814c9e64e 的后代。",
+        "confidence": "high"
+      },
+      {
+        "claim": "模板升级、包内迁移与字段级诊断机制已实现：mode upgrade-documents、sprint document-migrate 与台账 remediation 动作齐备。",
+        "evidence": "facet/cli/mode-commands.mjs:511 注册 mode upgrade-documents；facet/cli/sprint-commands.mjs:2855 与 facet/sprint-routes.js:1882 提供 sprint document-migrate 与本地同源 POST /api/tide/sprint/document-migrate；lib/development-document-ledger.js remediationOf 输出 fix_document / migrate_instance / upgrade_template / inspect_registry_integrity / produce_document / complete_document / recover_packet；docs/development-lanes.md「模式文档治理与模板升级闭环（第三轮）」记录命令语义；test/object-template-cli.test.mjs 覆盖 upgrade/migrate 填新必填字段并原位升级。",
+        "confidence": "high"
+      },
+      {
+        "claim": "相关自动化测试在基线全部通过，覆盖 A1/A2/A3 的核心语义。",
+        "evidence": "实测：test/development-document-ledger.test.mjs 5/5（含 treats unresolved documents of canceled packets as not applicable 及 requiredClosedByCanceled/notApplicableByPacketStatus 断言 L507-513、字段级诊断 L351-354）；test/development-mode-object-templates.test.mjs 与 test/object-template-cli.test.mjs 10/10；facet/object-routes.test.mjs 9/9（runtimeDocuments/actionables/remediation.fields L511-526）；facet/sprint-routes.test.mjs 12/12；Workstream verifyCommand 实跑 53/53 通过（test/development-modes.test.mjs + test/tide-workstreams.test.mjs + test/development-document-ledger.test.mjs + facet/object-routes.test.mjs），node scripts/check-product-blueprint.mjs --strict product-blueprints/tide.yaml 通过（56 story, version 61）。",
+        "confidence": "high"
+      },
+      {
+        "claim": "唯一实质缺口是证据闭环：故事仍 ready、links.changes 为空、无承载 change 与 acceptance 声明；执行计划明确本包为「已有基线补证据」，不重写机制。",
+        "evidence": "product-blueprints/tide.yaml:1333-1356 的 us-tide-mode-document-ledger status=ready、links.changes: []；openspec/changes 与 archive 中检索无该故事或 mode-document-ledger 的 acceptance.yaml 绑定；docs/tide/iterations/tide-self-delivery-v1/execution-plan.yaml 标注 roleInIteration=「已有基线补证据（回归模板 pin、台账口径、对象库同步）」；README.md 非目标「不把取消包关闭的文档计为 present，不把缺证据的故事手改为 verified」。",
+        "confidence": "high"
+      }
+    ],
+    "options": [
+      {
+        "name": "方案 A（推荐）：只补文档与回归证据，不重写机制",
+        "pros": [
+          "与 execution-plan「已有基线补证据」定位一致：用真实命令和 3155 实时 API 复核 A1/A2/A3，产出 Hybrid 五份对象文档并沉淀可复跑测试证据",
+          "零产品代码改动或仅做最小补测，避免重复实现已上线的台账/校验/页面逻辑，回归风险最低",
+          "可通过现有单测、object-template validate、verifyCommand 与 blueprint strict 直接复核，不伪造通过"
+        ],
+        "cons": [
+          "A2 的 live 证据依赖 ~/.facet 运行态里 verify-hybrid 等历史 Run 记录与 3155 实例，换机或清理运行态后需靠现有单测夹具或重新复核命令重放",
+          "故事从 ready 走到 verified 仍需按平台机制登记承载 change 与 acceptance 场景，可能与本轮 us-tide-approved-run-evidence-loop 证据回挂包协作"
+        ]
+      },
+      {
+        "name": "方案 B：重写或替换文档台账与模板 pin 校验实现",
+        "pros": [
+          "可逐字按验收措辞重排字段与命名"
+        ],
+        "cons": [
+          "基线已上线并有多轮测试与 live 数据，重写是重复造轮子且引入回归风险",
+          "违反 execution-plan 的「不重写机制」定位与最小改动约束，收益接近零"
+        ]
+      },
+      {
+        "name": "方案 C：只写阶段文档，不做回归验证与证据绑定",
+        "pros": [
+          "最快完成 discover/model/specify 的文档产出"
+        ],
+        "cons": [
+          "没有真实命令输出与可复跑断言，验收判定不可复核",
+          "故事仍缺 change/acceptance 证据，无法证明「requiredMissing=0 不等于全部必选文档已交付」的口径持续成立"
+        ]
+      }
+    ],
+    "recommendation": "推荐方案 A：本包定位为「证据收口 + 回归」，不重写任何已上线机制。以 HEAD b814c9e64e 为基线、3155 实时 API/页面为运行态证据，在 Hybrid 六阶段依次产出 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 五份对象文档；verify 阶段重跑 node facet/cli/facet.js object-template validate --all --deep --repo .、/api/tide/document-ledger?workstream=verify-hybrid、/api/tide/document-ledger、/api/object-documents、/sprint 与 SPA bundle 文案检查，以及 Workstream verifyCommand 的 53 个测试与蓝图 strict 检查并留存输出。实现阶段默认零产品改动；仅当发现验收措辞与自动化断言之间的覆盖真空（例如页面「取消包关闭必选」/「取消包关闭」文案或 object-documents runtimeDocuments 字段尚无自动化断言）时，按 TDD 补最小可复跑测试，不改变既有行为。故事从 ready 到 verified 不手改蓝图，交由本轮证据回挂机制与整合器按 links.changes 与 acceptance 场景登记。",
+    "openQuestions": [
+      "承载 change 的登记主体：本包 land 阶段是否创建 openspec/changes/<id>/acceptance.yaml 绑定 A1/A2/A3 三条命令，还是交给本轮 us-tide-approved-run-evidence-loop 包与整合器统一登记 links.changes（工作约束禁止修改 product-blueprints/*.yaml）？",
+      "A2 的 live 数据（verify-hybrid 两个 Run、全量 summary）存在 ~/.facet 运行态而非仓库夹具；是否需要在 implement 阶段把三条验收的关键断言固化为可复跑测试（临时 sprint 记录 + express 路由 harness），避免依赖本机历史数据？",
+      "「deprecated warning=0」的口径：object-template validate 的 warnings=[]（TEMPLATE_DEPRECATED 计数）与 /api/object-documents 的 30/30 实例 templateState=active 当前都为 0，实现阶段需明确以哪一读数为准并写入断言。",
+      "fresh worktree 无 node_modules 时 CLI 不可直接运行：verify 阶段复现是否约定 npm ci 或共享 node_modules 软链？"
+    ],
+    "nextSteps": [
+      "model 阶段：界定 ModeDocumentContract（阶段文档声明与模板 pin）、TemplateRegistry/Instance 校验、RuntimeDocumentLedger（present/pending/invalid/missing/notApplicable）、CanceledClosure（requiredClosedByCanceled/notApplicableByPacketStatus）与 Remediation 的限界上下文和不变量。",
+      "specify 阶段：把 A1/A2/A3 扩为 Given/When/Then，并覆盖边界与失败路径：@latest 或 digest 不匹配、断链 refs、取消包未决文档不得计 present、无效文档缺字段级诊断、过滤状态下计数一致性。",
+      "implement 阶段：默认不重写机制；按 TDD 只补必要的最小可复跑断言（如与 3155 等价的 ledger/object-documents 路由断言或页面文案断言），先红后绿并记录证据。",
+      "verify 阶段：逐条运行 A1 命令、A2 两个 API 查询、A3 API 与 /sprint、#/objects bundle 检查、verifyCommand 53 测试与 blueprint strict，保存真实输出。",
+      "land 阶段：产出 change-summary，如实记录验证命令与结果，不手改 product-blueprints/*.yaml 或历史台账。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "tide-blueprint",
+      "path": "../../../../../product-blueprints/tide.yaml"
+    },
+    {
+      "id": "object-registry",
+      "path": "../../../../../objects/registry/index.json"
+    },
+    {
+      "id": "hybrid-mode",
+      "path": "../../../../../modes/hybrid/mode.json"
+    },
+    {
+      "id": "hybrid-mode-declaration",
+      "path": "../../../../../objects/modes/hybrid.json"
+    },
+    {
+      "id": "document-ledger-lib",
+      "path": "../../../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-template-store",
+      "path": "../../../../../lib/object-templates/store.js"
+    },
+    {
+      "id": "sprint-routes",
+      "path": "../../../../../facet/sprint-routes.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../../../facet/object-routes.js"
+    },
+    {
+      "id": "object-docs-view",
+      "path": "../../../../../facet/web/src/ObjectDocsView.tsx"
+    },
+    {
+      "id": "sprint-page",
+      "path": "../../../../../facet/web/public/sprint.html"
+    },
+    {
+      "id": "document-ledger-test",
+      "path": "../../../../../test/development-document-ledger.test.mjs"
+    },
+    {
+      "id": "mode-object-templates-test",
+      "path": "../../../../../test/development-mode-object-templates.test.mjs"
+    },
+    {
+      "id": "object-template-cli-test",
+      "path": "../../../../../test/object-template-cli.test.mjs"
+    },
+    {
+      "id": "object-routes-test",
+      "path": "../../../../../facet/object-routes.test.mjs"
+    },
+    {
+      "id": "development-lanes",
+      "path": "../../../../../docs/development-lanes.md"
+    },
+    {
+      "id": "iteration-execution-plan",
+      "path": "../../../../../docs/tide/iterations/tide-self-delivery-v1/execution-plan.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-discovery-brief@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补齐 discover 探索简报：记录 A1/A2/A3 在基线 b814c9e64e 与 3155 运行态的实测结果、worktree 依赖前置、证据闭环缺口、方案对比与「只补证据不重写机制」推荐，状态置 review"
+    }
+  ]
+}

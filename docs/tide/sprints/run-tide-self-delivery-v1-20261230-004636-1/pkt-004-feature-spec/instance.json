@@ -1,0 +1,365 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-behavior-spec",
+  "title": "行为规格：模式文档契约、运行态台账与对象库读模型",
+  "version": "0.3.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "bdd-scenarios",
+  "template": {
+    "id": "doc-bdd-scenarios",
+    "version": "1.0.0",
+    "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+  },
+  "blocks": {
+    "summary": "作为产品拥有者 / 主理人，我希望模式文档声明、对象化文档阶段门禁、运行态文档台账（含取消包关闭口径与字段级诊断）、模板升级/包内迁移与对象库及页面读模型的行为都用 Given/When/Then 固定下来，以便文档交付缺口可校验、可定位到 mode/packet/字段，并据此决定修复或关闭而不把取消关闭或缺失误读为 present。",
+    "scenarios": [
+      {
+        "id": "SCN-A1-DEEP-VALIDATE",
+        "title": "对象模板深度校验全量通过（A1 主场景）",
+        "given": [
+          "仓内存在 objects/templates（10 类模板、12 个模板版本）、objects/registry/index.json、objects/instances（30 个内置对象实例）与 objects/modes（8 个模式文档声明）",
+          "模式文档声明均固定精确模板 pin {id, version, digest}，对象实例 blocks 通过模板 schema、refs 均为可解析的相对路径，无 @latest 引用"
+        ],
+        "when": [
+          "在仓库根目录运行 node facet/cli/facet.js object-template validate --all --deep --repo ."
+        ],
+        "then": [
+          "返回 ok=true、errors=[]、warnings=[] 且 deep=true",
+          "templates.count=12、instances.count=30、modes.count=8",
+          "12 个模板版本覆盖 10 类模板：doc-architecture-spec 与 doc-capability-solution 各含 1.0.0 与 1.1.0，其余 8 类各 1.0.0",
+          "8 个模式共 18 条文档声明（hybrid 为 discover/model/specify/implement/verify/land 6 阶段与 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 5 份必选）全部可解析，模板 pin 的 id/version/digest 与 registry 完全匹配，无 @latest 或断链"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A1-PIN-FAIL-CLOSED",
+        "title": "模式文档声明拒绝非精确版本、摘要不符与已废弃模板（A1 失败路径）",
+        "given": [
+          "一份候选 mode 文档声明把 template.version 写为非精确版本（latest），或 template.digest 与 objects/registry/index.json 不一致，或引用 registry 中 status=deprecated 的模板版本"
+        ],
+        "when": [
+          "加载该模式快照并运行模式清单校验"
+        ],
+        "then": [
+          "template.version 为非精确版本号时校验失败，错误指明 template.version 必须是精确版本号（不能是 latest）",
+          "template.digest 与 registry 不一致时校验失败，错误指明 pin 摘要与对象库 registry 不一致",
+          "引用 deprecated 模板时校验失败，错误指明已废弃模板并给出 replacedBy 替代版本，fail-closed 拒绝加载",
+          "同一模式内 documents[].id 重复、scope 非 domain|packet|run、format 非 file|object 或 path 非安全相对路径时同样校验失败"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A1-REGISTRY-INTEGRITY",
+        "title": "模板注册表与模板包完整性失败路径（A1 边界）",
+        "given": [
+          "objects/templates 下某个已发布模板包被原地改写而与 registry.digest 不一致，或 templates/ 下存在未发布到 registry 的模板版本，或某个对象实例仍固定在 deprecated 模板上"
+        ],
+        "when": [
+          "运行 node facet/cli/facet.js object-template validate --all --deep --repo ."
+        ],
+        "then": [
+          "模板包重算摘要与 registry 不一致时报 TEMPLATE_PACKAGE_TAMPERED 错误",
+          "模板包存在但未发布到 registry 时报 TEMPLATE_NOT_PUBLISHED 错误",
+          "实例固定在 deprecated 模板上时给出 TEMPLATE_DEPRECATED 警告，实例 templateState 标记 deprecated",
+          "已发布版本被原地修改时被拒绝并返回 TEMPLATE_VERSION_IMMUTABLE"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A1-OBJECT-GATE",
+        "title": "对象化文档实例的阶段文档门禁与字段级诊断（A1 门禁）",
+        "given": [
+          "一个 packet worktree 中存在按模式文档声明 scaffold 的对象化文档实例 <doc.path>/instance.json"
+        ],
+        "when": [
+          "阶段文档门禁 documents-stage 校验该对象实例的模板 pin、blocks schema、refs 与 status"
+        ],
+        "then": [
+          "实例为 draft 或 blocks 未补齐时判为 invalid，object.errors 含 DOCUMENT_STATUS_NOT_REVIEWED 或具体 BLOCK_SCHEMA 字段级问题",
+          "补齐 blocks、status 为 review 或 approved 且模板 pin 与模式声明一致时判为 present",
+          "实例 template.digest 被篡改时判为 invalid，object.errors 含 DOCUMENT_TEMPLATE_PIN_MISMATCH",
+          "instance.json 缺失或实例目录越出工作树时判为 missing，不以占位文件冒充 present"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A2-HYBRID-LEDGER",
+        "title": "hybrid 运行态台账汇总：完成 Run 与取消包并存（A2 主场景）",
+        "given": [
+          "3155 运行态存在 verify-hybrid Workstream：一个已完成的 hybrid Run（6 阶段、5 份必选文档全部 present）与一个含 packetStatus=canceled 包的 Run（5 份必选文档为未决状态）"
+        ],
+        "when": [
+          "查询 GET /api/tide/document-ledger?workstream=verify-hybrid"
+        ],
+        "then": [
+          "summary.present=5、invalid=0、missing=0、pending=0，required=5、requiredPresent=5、requiredMissing=0",
+          "完成 Run 的 5 份必选文档逐条为 present，pin 分别为 doc-discovery-brief@1.0.0、doc-ddd-domain-model@1.0.0、doc-bdd-scenarios@1.0.0、doc-tdd-test-plan@1.0.0、doc-change-summary@1.0.0",
+          "取消 Run 的 5 份必选文档投影为 not_applicable 且 closedFromStatus 保留原状态，不计入 present 或 requiredPresent",
+          "汇总 requiredClosedByCanceled=5、notApplicableByPacketStatus={canceled:5}"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A2-FULL-SUMMARY",
+        "title": "全量运行态台账 summary 字段与计数守恒（A2 主场景）",
+        "given": [
+          "3155 运行态全量台账包含多模式、多 Workstream 的历史 Run 与文档结果"
+        ],
+        "when": [
+          "查询 GET /api/tide/document-ledger"
+        ],
+        "then": [
+          "summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus（按 packetStatus 分桶）两个字段",
+          "summary.total 等于各状态计数（present、missing、invalid、pending、unverified、notApplicable、unknown）之和，也与 runs、byMode、byWorkstream、byTemplate 各桶汇总相加一致",
+          "summary 同时给出 required、requiredPresent、requiredMissing 与 remediationCounts；requiredClosedByCanceled 不计入 requiredPresent，requiredMissing 只统计 missing、invalid、unverified",
+          "全量实测 notApplicableByPacketStatus 含 canceled、integrated、merge_conflict、verify_failed、no_changes、blocked、failed 7 个状态桶，存在 3 条 invalid 文档可被 status=invalid 过滤定位"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A2-CANCEL-CLOSURE",
+        "title": "取消包未决文档的关闭口径：只记 not_applicable 与 requiredClosedByCanceled（A2 边界）",
+        "given": [
+          "一个 packet 的 packetStatus 为 canceled，且其 documentResults 中存在 pending、invalid、missing、unverified 或 unknown 等未决状态文档",
+          "同一 Run 或同一 packet 中存在已经 present 的文档"
+        ],
+        "when": [
+          "运行态文档台账聚合该 Run 并生成 summary 与 compactSummary"
+        ],
+        "then": [
+          "canceled 包的未决文档 status 一律投影为 not_applicable，并记录 closedFromStatus 为原状态",
+          "required=true 且因 canceled 关闭的文档计入 summary.requiredClosedByCanceled，并按 packetStatus 分桶计入 notApplicableByPacketStatus.canceled",
+          "这些文档不计入 present、requiredPresent 或 requiredMissing，requiredMissing=0 不会被误读为全部必选文档已真实交付",
+          "已经 present 的文档保持 present，不因包取消而改写",
+          "对象库 compactSummary 与 /api/object-documents runtimeDocuments.summary 同样保留 requiredClosedByCanceled 与 notApplicableByPacketStatus 字段"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A2-INVALID-DIAGNOSTICS",
+        "title": "无效文档的字段级诊断与过滤下钻（A2 失败路径）",
+        "given": [
+          "台账中存在对象化文档校验失败的 invalid 文档（blocks 字段不满足模板 schema，或实例 status 未达到 review/approved）"
+        ],
+        "when": [
+          "查询 GET /api/tide/document-ledger 并按 status=invalid 或 action=fix_document 过滤"
+        ],
+        "then": [
+          "该文档 object.issues 含结构化 {code, path, message}，例如 BLOCK_SCHEMA 指向 $.blocks.summary、DOCUMENT_STATUS_NOT_REVIEWED",
+          "该文档 remediation.action=fix_document，remediation.codes 汇总问题码，remediation.fields（最多 8 条）保留字段级 path 与 message",
+          "按 status、action、sprintId、packetId、workstream、mode、template 过滤后文档与 Run/Packet 计数同步收窄，filters 回显全部条件，可定位到具体 mode/packet/字段"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A2-REMEDIATION-PRIORITY",
+        "title": "处置建议优先级与模板升级、包内迁移闭环（A2 边界）",
+        "given": [
+          "台账中的文档分别处于缺失、模板弃用、实例 pin 漂移、停滞包未决等状态",
+          "存在可用的新模板版本 doc-tdd-test-plan@1.1.0 与一份固定在旧模板 pin 的对象实例"
+        ],
+        "when": [
+          "生成运行态文档台账并查看 actionables，或运行 mode upgrade-documents 与 sprint document-migrate（CLI 与同源 POST /api/tide/sprint/document-migrate）"
+        ],
+        "then": [
+          "无效文档给出 fix_document，缺失文档给出 produce_document，instance_pin_mismatch 给出 migrate_instance，模板弃用给出 upgrade_template 与 replacedBy 目标，停滞包 pending 文档给出 recover_packet",
+          "actionables 按处置优先级排序：fix_document 先于 produce_document 与 complete_document，complete_document 先于 recover_packet，且每项都带 remediation.action",
+          "mode upgrade-documents 默认 dry-run 不写盘；--write 后把 deprecated pin 改写为 replacedBy 的 {id, version, digest} 且其余文档 pin 保持不变；显式升级到 deprecated 目标被拒绝并报 TARGET_TEMPLATE_DEPRECATED",
+          "sprint document-migrate 把 packet 对象实例的 template pin 升级到新版本并更新 documentResults 与 documentMigrations 审计；dry-run 不写盘；冻结包被拒绝（PACKET_FROZEN）"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A3-OBJECT-LIBRARY",
+        "title": "对象库读模型：30 实例、无无效实例、无 deprecated 告警（A3 主场景）",
+        "given": [
+          "3155 运行态已加载最新构建与内置对象库（store.source=builtin）"
+        ],
+        "when": [
+          "查询 GET /api/object-documents"
+        ],
+        "then": [
+          "counts.templates=12、activeTemplates=10、instances=30、invalidInstances=0",
+          "30 个实例 integrity.ok 全为真，templateState.status 全为 active 且 latest=true，无 deprecated 告警（与 object-template validate 的 warnings=[] 一致）",
+          "runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A3-CAPABILITY-V11",
+        "title": "facet-capability-assembly 仅保留 v11 的 @1.1.0 模板 pin（A3 边界）",
+        "given": [
+          "内置对象库包含 facet-capability-assembly 的模板 v1.1 升级实例"
+        ],
+        "when": [
+          "检查对象库实例及其 template 引用集合"
+        ],
+        "then": [
+          "旧 facet-capability-assembly@1.0.0 不再存在，仅保留 v11 实例，template pin 为 doc-architecture-spec@1.1.0",
+          "实例模板引用集合只含 doc-capability-solution@1.1.0、doc-architecture-spec@1.1.0 与 8 个 1.0.0 类型模板，不含任何 pin 到 1.0.0 的 architecture-spec 或 capability-solution 实例"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A3-RUNTIME-COMPACT",
+        "title": "对象库 runtimeDocuments 紧凑视图与待处理列表（A3 边界）",
+        "given": [
+          "/api/object-documents 合并了运行态文档台账投影"
+        ],
+        "when": [
+          "查看 runtimeDocuments 的 summary、byMode、byWorkstream、byTemplate 与 actionables"
+        ],
+        "then": [
+          "runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus；byWorkstream 保留 (standalone) 汇总结点且不含逐文档 documents 明细",
+          "actionables 按处置优先级排序、最多加载 60 条并保留 actionableTotal 总数，active 项排除 recover_packet",
+          "运行态台账读取异常时降级，不影响静态模板、实例与模式计划的读取"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-A3-UI-WORDING",
+        "title": "/sprint 与 #/objects 展示取消包关闭口径（A3 页面可见面）",
+        "given": [
+          "3155 运行态已加载最新构建（activeSha 02fff548 是基线 HEAD b814c9e64e 的后代）与内置对象库"
+        ],
+        "when": [
+          "访问 /sprint 与 #/objects 查看模式文档产出台账与对象库运行态区块"
+        ],
+        "then": [
+          "/sprint 的 byMode 行展示「取消包关闭」= ms.requiredClosedByCanceled，服务端 HTML 含该口径文案",
+          "#/objects 展示「取消包关闭必选」计数 = runtime.summary.requiredClosedByCanceled，SPA bundle 含该口径文案"
+        ],
+        "status": "passing"
+      },
+      {
+        "id": "SCN-GATE-STAGE-DOC",
+        "title": "hybrid 六阶段五份必选对象文档的阶段门禁评估（故事主流程）",
+        "given": [
+          "hybrid 模式声明 discover/model/specify/implement/verify/land 六阶段与 5 份必选对象文档，packet 启动时在 worktree 中 scaffold 出 draft 对象实例"
+        ],
+        "when": [
+          "阶段门禁 documents-stage 在各阶段评估对应必选对象文档"
+        ],
+        "then": [
+          "draft 实例或未补齐 blocks 的实例使门禁失败并报 invalid，附 DOCUMENT_STATUS_NOT_REVIEWED 等字段级诊断",
+          "补齐 blocks 且 status=review 或 approved、模板 pin 与声明一致时判定 present，对应阶段门禁通过",
+          "必选对象文档缺失时判定 missing，requiredMissing 同步增加，不以口头承诺或占位文件视为 present"
+        ],
+        "status": "passing"
+      }
+    ],
+    "edgeCases": [
+      "运行态没有任何文档记录时台账返回空 summary（total=0、requiredClosedByCanceled=0、notApplicableByPacketStatus 为空对象），不报错",
+      "Workstream 为空时按 (standalone) 汇总；actionableTotal 大于对象库加载上限 60 条时保留总数并提示到 /sprint 查看完整结果",
+      "过滤值包含模板 ref 的 @ 与版本号时按原样匹配并在 URL 中安全编码；过滤无匹配时保留过滤入口与清空按钮",
+      "packetStatus=canceled 且 required=false 的未决文档计入 notApplicableByPacketStatus.canceled 但不计入 requiredClosedByCanceled",
+      "同一 Run 多个 Packet 命中过滤时按命中文档重算 packetCount；按 status/action 过滤时不保留零命中 Run",
+      "模板 pin 漂移区分两种：实例 pin 与声明不一致（instance_pin_mismatch → migrate_instance）与 registry 同版本摘要变化（registry_pin_changed → inspect_registry_integrity）",
+      "模板弃用但 registry 未声明 replacedBy 时保持 upgrade_template 处置并提示先发布替代版本，不自动改写 pin",
+      "对象实例 refs 指向不存在路径或内容含未完成占位标记时校验失败并返回字段级错误",
+      "fresh worktree 没有 node_modules 时 object-template CLI 无法启动（ERR_MODULE_NOT_FOUND），复现验收前需安装依赖或使用共享 node_modules 软链",
+      "verify-hybrid 等 live 运行态数据位于 ~/.facet 运行态而非仓库夹具，仓库内以同语义单测夹具覆盖取消关闭与台账汇总口径"
+    ],
+    "openQuestions": [
+      "「deprecated warning=0」口径以 object-template validate 的 warnings=[]（TEMPLATE_DEPRECATED 计数）为准，还是以 /api/object-documents 的 30/30 实例 templateState=active 为准？两者当前都为 0，实现阶段需择一写入可复跑断言。",
+      "承载 change 与 acceptance 场景的登记主体：本包 land 阶段是否创建 openspec/changes/<id>/acceptance.yaml 绑定 A1/A2/A3，还是交给本轮 us-tide-approved-run-evidence-loop 与整合器统一登记 links.changes？",
+      "A2 的 live 证据依赖 ~/.facet 运行态历史数据；是否把 verify-hybrid 与全量台账的关键断言固化为可复跑路由或聚合测试（临时 sprint 目录夹具）以脱离本机历史数据？",
+      "页面文案（/sprint 的「取消包关闭」与 #/objects 的「取消包关闭必选」）是否纳入自动化断言（读取 ObjectDocsView.tsx 与 sprint.html 的文本检查），还是保留为实时人工复核证据？"
+    ]
+  },
+  "refs": [
+    {
+      "id": "discovery-brief",
+      "path": "../pkt-004-discovery-brief/instance.json"
+    },
+    {
+      "id": "domain-model",
+      "path": "../pkt-004-domain-model/instance.json"
+    },
+    {
+      "id": "document-ledger-lib",
+      "path": "../../../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "development-doc-objects",
+      "path": "../../../../../lib/development-doc-objects.js"
+    },
+    {
+      "id": "development-document-upgrade",
+      "path": "../../../../../lib/development-document-upgrade.js"
+    },
+    {
+      "id": "object-template-store",
+      "path": "../../../../../lib/object-templates/store.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../../../facet/object-routes.js"
+    },
+    {
+      "id": "sprint-routes",
+      "path": "../../../../../facet/sprint-routes.js"
+    },
+    {
+      "id": "object-docs-view",
+      "path": "../../../../../facet/web/src/ObjectDocsView.tsx"
+    },
+    {
+      "id": "sprint-page",
+      "path": "../../../../../facet/web/public/sprint.html"
+    },
+    {
+      "id": "document-ledger-test",
+      "path": "../../../../../test/development-document-ledger.test.mjs"
+    },
+    {
+      "id": "mode-object-templates-test",
+      "path": "../../../../../test/development-mode-object-templates.test.mjs"
+    },
+    {
+      "id": "development-gates-test",
+      "path": "../../../../../test/development-gates.test.mjs"
+    },
+    {
+      "id": "document-upgrade-test",
+      "path": "../../../../../test/development-document-upgrade.test.mjs"
+    },
+    {
+      "id": "development-modes-test",
+      "path": "../../../../../test/development-modes.test.mjs"
+    },
+    {
+      "id": "object-template-cli-test",
+      "path": "../../../../../test/object-template-cli.test.mjs"
+    },
+    {
+      "id": "object-routes-test",
+      "path": "../../../../../facet/object-routes.test.mjs"
+    },
+    {
+      "id": "hybrid-mode",
+      "path": "../../../../../modes/hybrid/mode.json"
+    },
+    {
+      "id": "object-registry",
+      "path": "../../../../../objects/registry/index.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-bdd-scenarios@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "基于领域模型与探索简报补全行为规格：14 个 Given/When/Then 场景（覆盖 A1 深度校验/失败路径/对象门禁，A2 hybrid 与全量台账/取消关闭/字段级诊断/处置优先级，A3 对象库/v11/紧凑视图/页面口径，hybrid 六阶段五份必选门禁），10 条边界与反例、4 个待澄清问题；术语沿用领域模型通用语言，状态置 review"
+    },
+    {
+      "version": "0.3.0",
+      "change": "verify 阶段逐条复核：SCN-A1-REGISTRY-INTEGRITY 由 test/tide-mode-document-ledger-acceptance.test.mjs（SCN-A1-REGISTRY-INTEGRITY）与 test/object-template-cli.test.mjs 实测通过，状态由 planned 置为 passing；14/14 场景均具备真实可复跑证据"
+    }
+  ]
+}
