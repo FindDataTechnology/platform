@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-adapter-registry",
+  "name": "Adapter 溯源与注册表",
+  "description": "校验 adapter 的基础模型、格式 provenance、文件 digest、active 指针与审计序列，支持显式回滚到已登记版本。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "adapter 目录、基础模型/格式 provenance、文件 digest 与注册表审计记录。",
+    "output": "可校验的 adapter registry、active 指针与显式回滚审计。",
+    "boundary": "不伪造 provenance 或权重；缺少必要字段时 fail-closed。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-adapter-registry",
+      "content": "# Adapter 溯源与注册表\n\n## 何时使用\n当任务涉及「Adapter 溯源与注册表」时加载本能力。校验 adapter 的基础模型、格式 provenance、文件 digest、active 指针与审计序列，支持显式回滚到已登记版本。\n\n## 输入与输出\n- 输入：adapter 目录、基础模型/格式 provenance、文件 digest 与注册表审计记录。\n- 输出：可校验的 adapter registry、active 指针与显式回滚审计。\n\n## 执行步骤\n1. 用 `validate-adapter-registry` 与 `adapter-status` 校验记录、文件摘要、active 指针与审计序列。\n2. 需要回退时使用 `rollback-adapter` 显式回滚并保留审计。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 不伪造 provenance 或权重；缺少必要字段时 fail-closed。\n- provenance、文件 digest 或审计序列不一致即拒绝。\n- 回滚只走显式命令，不做隐式指针变更。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

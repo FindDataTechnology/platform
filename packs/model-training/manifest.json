@@ -1,0 +1,138 @@
+{
+  "id": "model-training",
+  "name": "模型训练",
+  "version": "1.0.0",
+  "description": "面向企业与个人训练专属决策模型的交付 Pack：通过全局、可版本化的模型训练 Ability 编排训练数据谱系、就绪门禁、打包、外部训练作业、冻结评估、晋升门禁与 adapter 回滚消费；Pack 只带流程、角色指引、护栏与管理看板，不复制训练内核。",
+  "tags": [
+    "model-training",
+    "decision-model",
+    "sft",
+    "qlora",
+    "eval-gate",
+    "adapter-registry",
+    "ability"
+  ],
+  "visibility": "public",
+  "category": "tool",
+  "skills": [
+    {
+      "name": "model-training-workflow",
+      "description": "模型训练端到端编排：数据谱系与导出 → 打包 → 外部 trainer → 冻结评估与门禁 → adapter 消费与回滚。",
+      "content": "# 模型训练工作流\n\n## 定位\n\n本 Pack 是「模型训练」的交付壳：负责把一组全局、可版本化的训练 Ability 编排成可复现的闭环，不复制训练内核，也不绑定单一模型、厂商 chat template 或 harness。它服务企业与个人训练专属决策模型（分类、排序、打分、路由、抽取等），不把 fixture 结果冒充真实训练结论。\n\n## 能力编排\n\n按任务阶段选择并加载对应的全局 Ability（`abilityRefs` 中的 `model-training-*`）：\n\n1. `model-training-lineage`：采集 ability 版本、谱系与 spawn 挂载快照。\n2. `model-training-data-export`：导出、校验、合并、对比训练数据，并用显式 preset 判定就绪。\n3. `model-training-package`：把 ready 导出打成自描述训练包并校验完整性。\n4. `model-training-job`：准备训练作业并调用外部 trainer 执行（或记录预构建 adapter）。\n5. `model-training-eval-set`：冻结 held-out 评估集并做防泄漏校验。\n6. `model-training-eval-report`：聚合逐 ability 评估报告与多报告稳健性区间。\n7. `model-training-eval-gate`：执行评估阈值门禁，只通过时晋升 adapter。\n8. `model-training-adapter-registry`：校验 provenance/文件摘要/active 指针并显式回滚。\n9. `model-training-adapter-consumption`：推理运行时只读解析 active adapter 加载计划。\n10. `model-training-loop-api`：生成确定性闭环索引并以同源只读 API 暴露状态。\n\n## 标准闭环\n\n1. 明确决策任务、标签与验收指标，确认数据来源、目标 ability 与外部 GPU/trainer 资源边界。\n2. 用 `model-training-lineage` 与 `model-training-data-export` 从观测事实导出训练数据，运行 `validate-export` 与 `assess-export`；blocked 时停下来列出具名 blocker，不绕过门禁。\n3. 用 `model-training-package` 生成训练包并跑 `validate-package`，确认 package manifest、数据卡与泄漏诊断。\n4. 用 `model-training-job` 生成确定性作业清单，再把真实训练交给外部 trainer 与 GPU；记录预构建 adapter 时如实标注来源，fixture 只验证契约。\n5. 用 `model-training-eval-set` 冻结 held-out 集，收集外部 evaluator 结果后用 `model-training-eval-report` 生成报告与稳健性汇总。\n6. 用 `model-training-eval-gate` 做晋升裁决；失败则保持当前 adapter 并给出原因。\n7. 推理运行时通过 `model-training-adapter-consumption` 只读解析 active adapter；需要回退时由有权限的操作者显式调用 `rollback-adapter`。\n\n## 护栏\n\n- 真实 GPU QLoRA/SFT、权重加载与推理评估属于外部资源边界；没有真实运行证据时必须直说，不得编造指标或权重。\n- 不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。\n- 缺失观测与缺失标签保持 null/unavailable，不估算、不补 0。\n- 训练、评估、晋升与回滚仍是显式 CLI 控制面；只读 API 不承担写操作。\n- 命令参数以 `python scripts/bench_obs.py <command> --help` 的真实输出为准，结论必须带命令、输出与退出码依据。"
+    },
+    {
+      "name": "model-training-admin",
+      "description": "模型训练 Pack 安装后自检、Ability 挂载排查与门禁/运行时故障定位。",
+      "content": "# 模型训练 Pack 管理\n\n## 安装后自检\n\n1. 校验 Pack manifest：确认 `packs/model-training/manifest.json` 通过 `validatePackManifest`，且 `dashboards[]` 已嵌入与磁盘一致的管理看板。\n2. 检查全局 Ability：确认 `abilityRefs` 里的 10 个 `model-training-*` 版本已发布到 Ability 注册表，并在 `#/abilities` 可见；Pack 只引用它们，不在 Pack 内部复制定义。\n3. 打开 Pack Workbench 的「模型训练」看板，确认能力、技能与实时运行桥均可见；刷新按钮能请求运行时状态。\n4. 核对本机能力面：需要真实训练时确认外部 trainer 与 GPU 资源就绪；未就绪时把状态标为未验证，而不是用 fixture 证明训练成功。\n\n## 故障定位\n\n- **Pack 安装后不显示**：先检查 `dashboards[]` 是否非空、`pack-overview` 文件是否存在且嵌入 HTML 与磁盘一致。\n- **Ability 挂载失败**：检查 `abilityRefs` 的 id/range 是否能在注册表解析到 active 版本，以及 `#/abilities` 的挂载与契约事件。\n- **门禁反复失败**：读取 `assess-export` / `apply-eval-gate` 的真实输出，按具名 blocker 回到数据或评估步骤，不自动放宽阈值。\n- **推理端加载失败**：按 `resolve-active-adapter` 的 fail-closed 原因检查 active 指针、provenance 与文件摘要，不绕过校验加载权重。\n\n## 管理边界\n\n- 不把 Pack 当成模型仓库或训练调度器；训练执行、GPU 资源与推理服务由外部运行时提供。\n- 不通过修改训练数据或评估集来让门禁变绿；确需重做时走新的导出/版本并保留审计。\n- 不提供控制面写 HTTP API；晋升、回滚、训练执行只走显式 CLI 与门禁。\n\n## 护栏\n\n- 安装后未实证的能力必须标为未验证，不把 fixture 或单测当作用户可见面可跑的证据。\n- 发现 Ability 或文件摘要不一致时 fail-closed，不跳过校验继续训练或加载权重。"
+    }
+  ],
+  "abilityRefs": [
+    {
+      "id": "model-training-adapter-consumption",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-adapter-registry",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-data-export",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-eval-gate",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-eval-report",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-eval-set",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-job",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-lineage",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-loop-api",
+      "range": "^1.0.0"
+    },
+    {
+      "id": "model-training-package",
+      "range": "^1.0.0"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "model-training-workflow",
+      "kind": "skill",
+      "ref": "model-training-workflow",
+      "summary": "模型训练端到端闭环编排与护栏",
+      "provides": [
+        "训练数据就绪与打包",
+        "外部训练作业",
+        "冻结评估与门禁",
+        "adapter 注册与消费"
+      ],
+      "triggers": [
+        "训练专属模型",
+        "决策模型训练",
+        "SFT",
+        "QLoRA",
+        "模型评估门禁",
+        "adapter 回滚"
+      ]
+    },
+    {
+      "id": "model-training-admin",
+      "kind": "skill",
+      "ref": "model-training-admin",
+      "summary": "模型训练 Pack 自检与故障定位",
+      "provides": [
+        "安装自检",
+        "Ability 挂载排查",
+        "门禁故障定位"
+      ],
+      "triggers": [
+        "模型训练 Pack 不可见",
+        "Ability 挂载失败",
+        "训练门禁失败"
+      ]
+    }
+  ],
+  "guide": {
+    "steps": [
+      {
+        "title": "确认 Ability 挂载",
+        "body": "安装后先在能力目录确认 10 个 model-training-* 全局 Ability 已发布且可解析；Pack 只携带流程与护栏，不复制训练内核。"
+      },
+      {
+        "title": "走完训练闭环",
+        "body": "用工作流技能从观测谱系导出数据、通过就绪门禁并打包，再生成确定性训练作业；真实 GPU 训练交给外部 trainer。"
+      },
+      {
+        "title": "评估、晋升与消费",
+        "body": "冻结 held-out 集、聚合评估报告并通过门禁才晋升 adapter；推理运行时只读解析 active adapter，回滚显式审计。"
+      }
+    ]
+  },
+  "notes": "真实 GPU QLoRA/SFT 与真实权重加载属于外部资源边界，fixture 只验证契约，不冒充真实训练结论。不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。缺失观测与缺失标签保持 null/unavailable，不估算、不补 0。晋升、回滚与训练执行只走显式 CLI 与门禁；只读闭环 API 不成为第二套控制面。",
+  "dashboards": [
+    {
+      "id": "pack-overview",
+      "entry": "web/index.html",
+      "assetsDir": "web/",
+      "title": "模型训练 · 管理看板",
+      "height": 948,
+      "files": {
+        "web/index.html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>模型训练</title>\n<style>\n  :root {\n    --bg: #0e1117;\n    --panel: #161b24;\n    --panel-2: #1c2330;\n    --line: #2a3342;\n    --text: #eef2f7;\n    --dim: #9aa8ba;\n    --accent: #6db8ff;\n    --accent-soft: #182b40;\n  }\n  * { box-sizing: border-box; }\n  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }\n  body {\n    padding: 22px 24px 18px;\n    font: 14px/1.6 -apple-system, \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif;\n  }\n  .wrap { max-width: 1080px; margin: 0 auto; }\n  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 18px; }\n  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }\n  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.5px; font-weight: 800; }\n  .sub { color: var(--dim); margin: 0 0 12px; font-size: 13.5px; line-height: 1.65; max-width: 980px; }\n  .badges { display: flex; flex-wrap: wrap; gap: 7px; }\n  .badge {\n    background: var(--accent-soft); color: var(--accent);\n    border: 1px solid var(--line); border-radius: 999px;\n    padding: 1px 10px; font-size: 12px; white-space: nowrap;\n  }\n  .badge.soft { background: var(--panel); color: var(--dim); }\n  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; margin: 0 0 14px; }\n  .kpi {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;\n    padding: 10px 12px; min-width: 0;\n  }\n  .kpi .k-label { color: var(--dim); font-size: 11.5px; line-height: 1.4; }\n  .kpi .k-value { color: var(--text); font-size: 22px; font-weight: 800; line-height: 1.25; margin-top: 2px; font-variant-numeric: tabular-nums; }\n  .kpi .k-hint { color: var(--dim); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }\n  .toc a {\n    color: var(--dim); text-decoration: none; font-size: 12px; line-height: 1.6;\n    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;\n  }\n  .toc a:hover, .toc a:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }\n  html { scroll-behavior: smooth; }\n  h2 { scroll-margin-top: 12px; }\n  h2 {\n    display: flex; align-items: center; gap: 10px;\n    font-size: 14px; margin: 0 0 11px; color: var(--dim); font-weight: 700; letter-spacing: 1px;\n  }\n  h2::after { content: \"\"; flex: 1; height: 1px; background: var(--line); }\n  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 18px; }\n  .grid.wide { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }\n  .card {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;\n    padding: 14px 15px 13px; position: relative; min-width: 0;\n  }\n  .card::before {\n    content: \"\"; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px;\n    border-radius: 0 3px 3px 0; background: var(--accent);\n  }\n  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }\n  .role { font-size: 15px; font-weight: 800; word-break: break-word; }\n  .type { font-size: 11px; color: var(--accent); white-space: nowrap; }\n  .ref { color: var(--dim); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; margin-bottom: 8px; word-break: break-all; }\n  .card p { margin: 0 0 8px; color: var(--dim); font-size: 12.5px; line-height: 1.55; white-space: pre-line; }\n  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }\n  .chip {\n    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; color: var(--accent);\n    background: var(--accent-soft); border-radius: 4px; padding: 0 6px;\n  }\n  .chip.plain { color: var(--dim); background: var(--panel-2); font-family: inherit; font-size: 11.5px; }\n  .meta-list { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 6px; }\n  .meta-list li {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;\n    padding: 8px 12px; color: var(--dim); font-size: 12.5px; line-height: 1.55;\n  }\n  .meta-list strong { color: var(--text); font-weight: 700; }\n  .notes {\n    background: color-mix(in srgb, var(--accent) 5%, var(--panel));\n    border: 1px solid var(--line); border-radius: 9px; padding: 12px 15px; margin-bottom: 16px;\n  }\n  .notes ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }\n  .notes li { margin: 2px 0; }\n  .notes strong { color: var(--text); }\n  .live-panel {\n    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;\n    padding: 12px 14px; margin: 0 0 14px;\n  }\n  .live-panel[hidden] { display: none; }\n  .live-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }\n  .live-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--dim); }\n  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }\n  .live-panel[data-live=\"live\"] .live-dot { background: #4ade80; animation: live-pulse 1.8s ease-in-out infinite; }\n  .live-panel[data-live=\"offline\"] .live-dot { background: #f87171; }\n  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }\n  .live-actions { display: flex; gap: 6px; }\n  .live-btn {\n    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);\n    border-radius: 6px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit;\n  }\n  .live-btn:hover { border-color: var(--accent); color: var(--accent); }\n  .live-btn.primary { background: var(--accent-soft); color: var(--accent); }\n  .live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }\n  .live-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; min-width: 0; }\n  .live-label { color: var(--dim); font-size: 10.5px; letter-spacing: .4px; }\n  .live-value { font-size: 14px; font-weight: 700; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .live-hint { color: var(--dim); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  footer {\n    border-top: 1px solid var(--line); padding-top: 11px; color: var(--dim); font-size: 11.5px;\n    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;\n  }\n  footer .live { color: var(--accent); }\n  @media (max-width: 720px) {\n    body { padding: 16px 14px; }\n    h1 { font-size: 22px; }\n    .grid, .grid.wide { grid-template-columns: 1fr; }\n    .live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  }\n</style>\n</head>\n<body>\n<div class=\"wrap\">\n  <header>\n    <div class=\"eyebrow\">FACET BUILT-IN PACK · 管理看板</div>\n    <h1>模型训练</h1>\n    <p class=\"sub\">面向企业与个人训练专属决策模型的交付 Pack：通过全局、可版本化的模型训练 Ability 编排训练数据谱系、就绪门禁、打包、外部训练作业、冻结评估、晋升门禁与 adapter 回滚消费；Pack 只带流程、角色指引、护栏与管理看板，不复制训练内核。</p>\n    <div class=\"badges\"><span class=\"badge\">model-training</span><span class=\"badge\">内置 Pack</span><span class=\"badge soft\">version 1.0.0</span><span class=\"badge soft\">category tool</span><span class=\"badge soft\">visibility public</span><span class=\"badge soft\">model-training</span><span class=\"badge soft\">decision-model</span><span class=\"badge soft\">sft</span><span class=\"badge soft\">qlora</span><span class=\"badge soft\">eval-gate</span><span class=\"badge soft\">adapter-registry</span><span class=\"badge soft\">ability</span></div>\n  </header>\n  <section class=\"live-panel\" id=\"facet-live-panel\" hidden data-live=\"idle\" aria-label=\"实时运行态\">\n    <div class=\"live-head\">\n      <div class=\"live-title\"><span class=\"live-dot\"></span><span id=\"live-state\">运行态连接中…</span></div>\n      <div class=\"live-actions\">\n        <button type=\"button\" class=\"live-btn\" data-live-action=\"refresh-runtime\">刷新运行态</button>\n        <button type=\"button\" class=\"live-btn primary\" data-live-action=\"open-runtime\">打开运行时页</button>\n      </div>\n    </div>\n    <div class=\"live-grid\">\n      <div class=\"live-cell\"><div class=\"live-label\">FACET 构建</div><div class=\"live-value\" id=\"live-build\">—</div><div class=\"live-hint\" id=\"live-built-at\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">发布版本</div><div class=\"live-value\" id=\"live-release\">—</div><div class=\"live-hint\" id=\"live-update\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">本地运行时</div><div class=\"live-value\" id=\"live-runtime\">—</div><div class=\"live-hint\" id=\"live-disk\">—</div></div>\n      <div class=\"live-cell\"><div class=\"live-label\">本 Pack</div><div class=\"live-value\" id=\"live-pack\">—</div><div class=\"live-hint\" id=\"live-pack-hint\">—</div></div>\n    </div>\n  </section>\n  <div class=\"kpis\"><div class=\"kpi\"><div class=\"k-label\">技能</div><div class=\"k-value\">2</div><div class=\"k-hint\">skills</div></div><div class=\"kpi\"><div class=\"k-label\">岗位</div><div class=\"k-value\">0</div><div class=\"k-hint\">agents</div></div><div class=\"kpi\"><div class=\"k-label\">MCP 服务</div><div class=\"k-value\">0</div><div class=\"k-hint\">mcpServers</div></div><div class=\"kpi\"><div class=\"k-label\">声明工具</div><div class=\"k-value\">0</div><div class=\"k-hint\">allowTools</div></div><div class=\"kpi\"><div class=\"k-label\">能力项</div><div class=\"k-value\">2</div><div class=\"k-hint\">capabilities</div></div><div class=\"kpi\"><div class=\"k-label\">全局 Ability</div><div class=\"k-value\">10</div><div class=\"k-hint\">abilityRefs</div></div></div>\n  <nav class=\"toc\"><a href=\"#abilities\">全局 Ability</a><a href=\"#skills\">技能</a><a href=\"#entries\">能力与入口</a><a href=\"#guide\">使用指引</a><a href=\"#notes\">说明</a></nav>\n  <section id=\"abilities\"><h2>全局 Ability</h2><div class=\"grid\"><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-adapter-consumption</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-adapter-registry</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-data-export</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-eval-gate</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-eval-report</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-eval-set</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-job</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-lineage</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-loop-api</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-package</span><span class=\"type\">ability/1</span></div><div class=\"ref\">range ^1.0.0</div></div></div></section>\n  <section id=\"skills\"><h2>技能</h2><div class=\"grid\"><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-workflow</span><span class=\"type\">技能</span></div><p>模型训练端到端编排：数据谱系与导出 → 打包 → 外部 trainer → 冻结评估与门禁 → adapter 消费与回滚。</p></div><div class=\"card\"><div class=\"card-head\"><span class=\"role\">model-training-admin</span><span class=\"type\">技能</span></div><p>模型训练 Pack 安装后自检、Ability 挂载排查与门禁/运行时故障定位。</p></div></div></section>\n  <section id=\"entries\"><h2>能力与入口</h2><ul class=\"meta-list\"><li><strong>model-training-workflow</strong> · skill · 模型训练端到端闭环编排与护栏 · provides 训练数据就绪与打包、外部训练作业、冻结评估与门禁、adapter 注册与消费</li><li><strong>model-training-admin</strong> · skill · 模型训练 Pack 自检与故障定位 · provides 安装自检、Ability 挂载排查、门禁故障定位</li></ul></section>\n  <section id=\"guide\"><h2>使用指引</h2><ul class=\"notes\"><li><li><strong>1. 确认 Ability 挂载</strong> — 安装后先在能力目录确认 10 个 model-training-* 全局 Ability 已发布且可解析；Pack 只携带流程与护栏，不复制训练内核。</li></li><li><li><strong>2. 走完训练闭环</strong> — 用工作流技能从观测谱系导出数据、通过就绪门禁并打包，再生成确定性训练作业；真实 GPU 训练交给外部 trainer。</li></li><li><li><strong>3. 评估、晋升与消费</strong> — 冻结 held-out 集、聚合评估报告并通过门禁才晋升 adapter；推理运行时只读解析 active adapter，回滚显式审计。</li></li></ul></section>\n  <section id=\"notes\"><h2>说明</h2><div class=\"notes\"><ul><li>真实 GPU QLoRA/SFT 与真实权重加载属于外部资源边界，fixture 只验证契约，不冒充真实训练结论。不自动修复泄漏、不自动重切 split、不改训练行或评估样本来通过门禁。缺失观测与缺失标签保持 null/unavailable，不估算、不补 0。晋升、回滚与训练执行只走显式 CLI 与门禁；只读闭环 API 不成为第二套控制面。</li></ul></div></section>\n  <footer>\n    <span>模型训练 · packs/model-training</span>\n    <span class=\"live\" id=\"facet-live-status\">本页为静态管理看板：展示 Pack 声明内容与能力总览。</span>\n  </footer>\n</div>\n<script>\n(function () {\n  var panel = document.getElementById(\"facet-live-panel\");\n  var el = document.getElementById(\"facet-live-status\");\n  if (!el) return;\n  var last = null;\n  function pad(n) { return n < 10 ? \"0\" + n : \"\" + n; }\n  function fmtTime(iso) {\n    var d = iso ? new Date(iso) : new Date();\n    if (isNaN(d.getTime())) d = new Date();\n    return pad(d.getHours()) + \":\" + pad(d.getMinutes()) + \":\" + pad(d.getSeconds());\n  }\n  function fmtDateTime(iso) {\n    var d = iso ? new Date(iso) : null;\n    if (!d || isNaN(d.getTime())) return \"—\";\n    return pad(d.getMonth() + 1) + \"-\" + pad(d.getDate()) + \" \" + pad(d.getHours()) + \":\" + pad(d.getMinutes());\n  }\n  function shortSha(v) { return v ? String(v).slice(0, 12) : \"—\"; }\n  function setText(id, v) { var n = document.getElementById(id); if (n) n.textContent = v; }\n  function render(m) {\n    var facet = m.facet || {};\n    var rt = m.runtime || null;\n    var stats = m.stats || {};\n    var parts = [];\n    if (facet.ok === false) parts.push(\"FACET 离线\");\n    else if (facet.buildSha) parts.push(\"FACET 在线 · 构建 \" + shortSha(facet.buildSha));\n    else parts.push(\"FACET 在线\");\n    if (m.installed) parts.push(\"本 Pack 已安装\" + (m.packVersion != null ? \" · v\" + m.packVersion : \"\"));\n    else parts.push(\"本 Pack 未安装\");\n    if (rt && rt.pendingShort) parts.push(\"待更新 \" + rt.pendingShort);\n    parts.push(\"运行态快照 \" + fmtTime(m.sampledAt));\n    el.textContent = parts.join(\" · \");\n    el.setAttribute(\"data-live\", \"live\");\n    if (!panel) return;\n    panel.hidden = false;\n    panel.setAttribute(\"data-live\", facet.ok === false ? \"offline\" : \"live\");\n    setText(\"live-state\", (facet.ok === false ? \"FACET 离线\" : \"运行态已连接\") + \" · 快照 \" + fmtTime(m.sampledAt));\n    setText(\"live-build\", facet.buildSha ? shortSha(facet.buildSha) : \"—\");\n    setText(\"live-built-at\", facet.builtAt ? \"构建于 \" + fmtDateTime(facet.builtAt) : \"构建时间不可用\");\n    if (rt) {\n      setText(\"live-release\", rt.activeShort || shortSha(facet.buildSha));\n      if (rt.pendingShort) {\n        setText(\"live-update\", \"待更新 \" + rt.pendingShort + (rt.behind != null ? \" · origin 落后 \" + rt.behind : \"\"));\n      } else if (rt.upToDate) {\n        setText(\"live-update\", \"已是最新\");\n      } else if (rt.behind != null) {\n        setText(\"live-update\", \"origin 落后 \" + rt.behind + \" 个提交\");\n      } else {\n        setText(\"live-update\", \"本地发布版运行中\");\n      }\n      setText(\"live-runtime\", rt.diskOk === false ? \"磁盘余量预警\" : \"本地运行时正常\");\n      var hints = [];\n      if (rt.freeGb != null) hints.push(\"磁盘余量 \" + rt.freeGb + \" GB\");\n      if (rt.leaseCount != null) hints.push(\"租约 \" + rt.leaseCount);\n      if (rt.staleLeases) hints.push(\"stale \" + rt.staleLeases);\n      setText(\"live-disk\", hints.join(\" · \") || \"本地运行时已连接\");\n    } else {\n      setText(\"live-release\", facet.buildSha ? shortSha(facet.buildSha) : \"—\");\n      setText(\"live-update\", \"本地运行时读面不可用\");\n      setText(\"live-runtime\", facet.ok === false ? \"离线\" : \"在线\");\n      setText(\"live-disk\", \"仅健康检查可用\");\n    }\n    setText(\"live-pack\", m.installed ? \"已安装\" + (m.packVersion != null ? \" v\" + m.packVersion : \"\") : \"未安装\");\n    var statBits = [];\n    if (stats.skills != null) statBits.push(\"技能 \" + stats.skills);\n    if (stats.agents != null) statBits.push(\"岗位 \" + stats.agents);\n    if (stats.toolkits != null) statBits.push(\"工具包 \" + stats.toolkits);\n    if (stats.views != null) statBits.push(\"看板 \" + stats.views);\n    setText(\"live-pack-hint\", statBits.join(\" · \") || \"Pack 已安装\");\n  }\n  window.addEventListener(\"message\", function (ev) {\n    if (ev.source !== window.parent) return;\n    var m = ev.data;\n    if (!m || m.type !== \"facet:pack-runtime-v1\") return;\n    last = m;\n    render(m);\n  });\n  if (panel) {\n    var btns = panel.querySelectorAll(\"[data-live-action]\");\n    for (var i = 0; i < btns.length; i++) {\n      (function (btn) {\n        btn.addEventListener(\"click\", function () {\n          if (!last) return;\n          var action = btn.getAttribute(\"data-live-action\");\n          if (action === \"refresh-runtime\") setText(\"live-state\", \"正在刷新运行态…\");\n          window.parent.postMessage({ type: \"facet:workbench-action\", action: action, packId: last.packId || null }, \"*\");\n        });\n      })(btns[i]);\n    }\n  }\n})();\n</script>\n</body>\n</html>\n"
+      }
+    }
+  ]
+}

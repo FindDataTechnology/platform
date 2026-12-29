@@ -383,6 +383,7 @@ def build_page(manifest: dict, folder: str) -> tuple[str, int]:
     servers = manifest.get("mcpServers") if isinstance(manifest.get("mcpServers"), list) else []
     surfaces = manifest.get("surfaces") if isinstance(manifest.get("surfaces"), list) else []
     capabilities = manifest.get("capabilities") if isinstance(manifest.get("capabilities"), list) else []
+    ability_refs = manifest.get("abilityRefs") if isinstance(manifest.get("abilityRefs"), list) else []
     plugin = manifest.get("facetPlugin") if isinstance(manifest.get("facetPlugin"), dict) else None
     guide = manifest.get("guide") if isinstance(manifest.get("guide"), dict) else None
     guide_steps = guide.get("steps") if guide and isinstance(guide.get("steps"), list) else []
@@ -403,6 +404,8 @@ def build_page(manifest: dict, folder: str) -> tuple[str, int]:
     ]
     if capabilities:
         kpis.append(("能力项", len(capabilities), "capabilities"))
+    if ability_refs:
+        kpis.append(("全局 Ability", len(ability_refs), "abilityRefs"))
     if surfaces:
         kpis.append(("入口", len(surfaces), "surfaces"))
     if plugin:
@@ -416,6 +419,9 @@ def build_page(manifest: dict, folder: str) -> tuple[str, int]:
     toc = []
     sections = []
     anchors: dict[str, str] = {}
+    if ability_refs:
+        anchors["abilities"] = "全局 Ability"
+        toc.append(("abilities", "全局 Ability"))
     if skills:
         anchors["skills"] = "技能"
         toc.append(("skills", "技能"))
@@ -442,6 +448,23 @@ def build_page(manifest: dict, folder: str) -> tuple[str, int]:
     def section(key: str, title: str, inner: str) -> str:
         return f'<section id="{key}"><h2>{esc(title)}</h2>{inner}</section>'
 
+    if ability_refs:
+        cards = []
+        for ref in ability_refs:
+            if isinstance(ref, str):
+                rid, rng, channel = ref, "*", ""
+            elif isinstance(ref, dict):
+                rid = ref.get("id") or ""
+                rng = ref.get("range") or "*"
+                channel = ref.get("channel") or ""
+            else:
+                continue
+            meta = f"range {esc(rng)}" + (f" · channel {esc(channel)}" if channel else "")
+            cards.append(
+                f'<div class="card"><div class="card-head"><span class="role">{esc(rid)}</span>'
+                f'<span class="type">ability/1</span></div><div class="ref">{meta}</div></div>'
+            )
+        sections.append(section("abilities", "全局 Ability", f'<div class="grid">{"".join(cards)}</div>'))
     if skills:
         cards = "".join(render_skill(s) for s in skills if isinstance(s, dict))
         sections.append(section("skills", "技能", f'<div class="grid">{"".join([cards])}</div>'))

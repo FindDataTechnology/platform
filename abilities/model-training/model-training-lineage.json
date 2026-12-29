@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-lineage",
+  "name": "训练数据谱系与挂载快照",
+  "description": "记录 ability 版本、谱系边与每次 spawn 的挂载快照，让训练样本按不可变版本与谱系家族归因，不因后续拆分、合并或更名被悄悄改写。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "FACET ability 发布/谱系事件与 spawn 挂载快照；bench_obs collect-ability 观测入口。",
+    "output": "不可变 ability 版本/挂载快照，以及按版本与谱系家族归因的训练行。",
+    "boundary": "只追加谱系与归因记录，不重写历史样本；不强制 spawn 绑定单一 ability；缺失观测保持 null。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-lineage",
+      "content": "# 训练数据谱系与挂载快照\n\n## 何时使用\n当任务涉及「训练数据谱系与挂载快照」时加载本能力。记录 ability 版本、谱系边与每次 spawn 的挂载快照，让训练样本按不可变版本与谱系家族归因，不因后续拆分、合并或更名被悄悄改写。\n\n## 输入与输出\n- 输入：FACET ability 发布/谱系事件与 spawn 挂载快照；bench_obs collect-ability 观测入口。\n- 输出：不可变 ability 版本/挂载快照，以及按版本与谱系家族归因的训练行。\n\n## 执行步骤\n1. 用 `collect-ability` 采集 ability 版本、谱系与 spawn 执行快照。\n2. 在导出训练数据时保留 ability 版本、digest 与谱系家族，使每条训练行可回溯到当时挂载。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- 只追加谱系与归因记录，不重写历史样本；不强制 spawn 绑定单一 ability；缺失观测保持 null。\n- 不重写历史样本，不在导出时用新版本覆盖旧版本归因。\n- 不把缺失的观测猜成 0；缺失 token/cost/latency 保持 null。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

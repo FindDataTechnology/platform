@@ -1,0 +1,23 @@
+{
+  "schema": "ability/1",
+  "id": "model-training-package",
+  "name": "训练包打包与完整性校验",
+  "description": "把通过就绪门禁的训练导出打成可直接消费的训练包，包含 splits、SFT、agentic 投影、数据卡与可复算 package_manifest。",
+  "owner": "finddata/model-training",
+  "domain": "model-training",
+  "version": "1.0.0",
+  "contract": {
+    "input": "已验证且 ready 的训练导出目录与配置。",
+    "output": "带 splits、sft、agentic、dataset_card、package_manifest 的自描述训练包与可复算 package_id。",
+    "boundary": "package-export --require-ready 才允许打包；fixture 只能验证契约，不得冒充真实 GPU 训练产物。",
+    "verifiers": []
+  },
+  "skills": [
+    {
+      "name": "model-training-package",
+      "content": "# 训练包打包与完整性校验\n\n## 何时使用\n当任务涉及「训练包打包与完整性校验」时加载本能力。把通过就绪门禁的训练导出打成可直接消费的训练包，包含 splits、SFT、agentic 投影、数据卡与可复算 package_manifest。\n\n## 输入与输出\n- 输入：已验证且 ready 的训练导出目录与配置。\n- 输出：带 splits、sft、agentic、dataset_card、package_manifest 的自描述训练包与可复算 package_id。\n\n## 执行步骤\n1. 用 `package-export --require-ready` 生成 splits、SFT、agentic 与数据卡。\n2. 用 `validate-package` 复算 package_manifest 与 package_id，检查泄漏诊断。\n\n## 护栏\n- 执行前在 zhiyantai-internal 仓库运行 `python scripts/bench_obs.py <command> --help` 确认真实参数；以命令输出与退出码为准，不编造结果。\n- package-export --require-ready 才允许打包；fixture 只能验证契约，不得冒充真实 GPU 训练产物。\n- 未通过就绪门禁不打包。\n- 泄漏诊断只报告 exact 与确定性归一化结果，不声称语义等价检测。\n"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}
