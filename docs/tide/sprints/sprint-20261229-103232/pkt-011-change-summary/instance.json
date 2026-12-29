@@ -1,0 +1,205 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-social-message-dedup-evidence（us-zhiyu-message-dedup 多渠道消息去重的故事证据载体）收尾归档：归档前复核 tasks.md 16/16 已勾、openspec validate --strict 通过、ensure-purpose 确认 delta 已带 Purpose，复跑场景探针与 loopback HTTP 去重测试（4/4 pass）均绿；随后执行 openspec archive serious-social-message-dedup-evidence --yes --json，把 .openspec.yaml、acceptance.yaml、proposal.md、tasks.md 与 specs/serious-social-message-dedup-evidence/spec.md 共 5 个文件原样迁入 openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/（归档前后 sha256 5/5 一致），delta 的 3 条 Requirement（含 3 条 Scenario）合并为新建主规格 openspec/specs/serious-social-message-dedup-evidence/spec.md（totals added=3 / modified=0 / removed=0 / renamed=0）；归档后主规格 --type spec --strict valid、探针与 4 条去重测试仍全部通过、archive-hygiene offender 列表已移除本 change、goal-loop 扫描不再报 us-zhiyu-message-dedup 缺口；未改任何运行时实现与蓝图，补全本包 doc-change-summary@1.0.0 对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-social-message-dedup-evidence/ → openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/",
+        "description": "执行 openspec archive serious-social-message-dedup-evidence --yes --json 完成收尾归档：archivedAs=2026-12-29-serious-social-message-dedup-evidence、specsUpdated=true、totals added=3 / modified=0 / removed=0 / renamed=0；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md 与 specs/serious-social-message-dedup-evidence/spec.md 共 5 个文件整体移入归档目录，归档前后 sha256 逐文件比对 5/5 IDENTICAL，归档目录内容未被改动；活跃区不再有该 change，openspec list 不再列出，openspec list --archived 显示 2026-12-29-serious-social-message-dedup-evidence ✓ Complete。"
+      },
+      {
+        "area": "openspec/specs/serious-social-message-dedup-evidence/spec.md",
+        "description": "openspec archive 把 delta 的 3 条 Requirement（①同一条源消息经 IM 桥与嵌入窗两路到达时会话流只保留一行并标注真实来源渠道 meta.source.channel=im:<platform>|embed|link；②不同源消息不按内容误合并、同源消息重发仍折叠为一行；③IM 桥透传真实 platform 与平台消息 id、故事场景以可复跑探针为证据且 acceptance.yaml 与蓝图 links.changes 双侧登记）连同 Purpose 合并为新建主规格；openspec validate serious-social-message-dedup-evidence --type spec --strict 输出 Specification 'serious-social-message-dedup-evidence' is valid（exit 0）。"
+      },
+      {
+        "area": "scripts/test-serious-social-stories.mjs、scripts/test-zhiyu-message-dedup.mjs、gateway/zhiyu/store.js、gateway/zhiyu/im-bridge.js、gateway/zhiyu/message-source.js、gateway/zhiyu/index.js、server/zhiyu-im-bridge.js",
+        "description": "核对后无需改代码：探针脚本 us-zhiyu-message-dedup.acc-zhiyu-dedup-1 锚定 gateway/zhiyu 的真实 source_message_id 去重键与 messageBySourceMessageId、IM 桥 sourceMessageIdFromBody/imSourceChannel/sourceMeta、嵌入窗 sourceMessageIdFromBody/sourceMeta(...) 并真跑 scripts/test-zhiyu-message-dedup.mjs（registerZhiyuRoutes + createZhiyuImBridge 的真实 loopback HTTP 路径）；测试与探针均不读活跃 change 目录，归档前后复跑结果一致（4/4 pass，探针 pass exit 0）。"
+      },
+      {
+        "area": "product-blueprints/serious-social.yaml",
+        "description": "核对后未改动（version 11，story us-zhiyu-message-dedup 的 links.changes 已含 serious-social-message-dedup-evidence，status 保持 draft 不手改 verified）；归档后 node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml 仍输出 OK — 7 story(ies), version 11；changes --strict 输出中 0 处提及本 change 或本故事。"
+      },
+      {
+        "area": "openspec/archive-pending.json",
+        "description": "核对后未改动：该 change 并非以 deferral 形式挂在待归档名单里（deferred 为空数组），而是完成归档后自然从活跃区与 archive-hygiene offender 列表中消失。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-011-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全 Tide 初始化的对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档后的 proposal/spec delta/acceptance/tasks、新建主规格、去重探针与测试、gateway/zhiyu 实现、server/zhiyu-im-bridge.js、product-blueprints/serious-social.yaml；status 由 draft 置为 review 并在 changelog 追加本次记录；保留 id、title、version、owner、objectType、kind、template 字段不变。可选 architecture-impact 未产出（本次仅为归档与规格合并，无架构规格变更）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate serious-social-message-dedup-evidence --strict（归档前）",
+        "result": "Change 'serious-social-message-dedup-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change serious-social-message-dedup-evidence",
+        "result": "ensure-purpose: serious-social-message-dedup-evidence 已在 delta spec 带 Purpose（或无需补齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-social-message-dedup-evidence（归档前）",
+        "result": "serious-social-message-dedup-evidence: 1 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-social-message-dedup-evidence --yes --json",
+        "result": "exit 0；archive.archivedAs=2026-12-29-serious-social-message-dedup-evidence，specsUpdated=true，totals added=3 / modified=0 / removed=0 / renamed=0，path=openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "shasum -a 256 逐文件比对 openspec/changes/serious-social-message-dedup-evidence 与 openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence",
+        "result": "diff 无输出，ALL IDENTICAL (5 files)：.openspec.yaml、acceptance.yaml、proposal.md、specs/serious-social-message-dedup-evidence/spec.md、tasks.md；exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-social-message-dedup-evidence --type spec --strict（归档后）",
+        "result": "Specification 'serious-social-message-dedup-evidence' is valid（exit 0）；主规格含 3 条 ### Requirement",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list && openspec list --archived",
+        "result": "活跃 Changes 列表不再含 serious-social-message-dedup-evidence；--archived 列出 2026-12-29-serious-social-message-dedup-evidence ✓ Complete",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-social-stories.mjs --story us-zhiyu-message-dedup --scenario acc-zhiyu-dedup-1（归档前与归档后各跑一次）",
+        "result": "pass us-zhiyu-message-dedup.acc-zhiyu-dedup-1: 真跑：IM 桥 + 嵌入窗同源消息 → 会话流一行 + meta.source.channel 真实渠道（两次均 exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-message-dedup.mjs（归档前与归档后各跑一次）",
+        "result": "tests 4 / suites 0 / pass 4 / fail 0 / cancelled 0 / skipped 0（两次均 exit 0；4 条用例：IM 桥先到、嵌入窗先到反向折叠、不同源文本不误合并、cell 桥透传 platform/sourceMessageId）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-social-message-dedup-evidence（归档后）",
+        "result": "serious-social-message-dedup-evidence: no acceptance.yaml scenarios (ok)（exit 0；脚本只读活跃 change 目录属仓库既有行为，acceptance.yaml 原文完整保存在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-social.yaml",
+        "result": "归档前与归档后均输出 product-blueprints/serious-social.yaml: OK — 7 story(ies), version 11；✔ strict 通过；exit 0（本包未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "exit 1（基线既有 13 处违反，均属其它 change/跨仓条目）；输出 1297 行中 grep serious-social-message-dedup 与 us-zhiyu-message-dedup 命中 0 处，本包未新增违反",
+        "status": "failed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1（仓库级既有失败：另有 12 个并行/基线 complete-but-open change 未归档）；归档前 offender 列表含 serious-social-message-dedup-evidence (16/16)，归档后输出中本 change 命中 0 处，已从 offender 列表移除",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: process.cwd(), blueprint: \"serious-social\", limit: 0 })'",
+        "result": "归档后 stats blueprintsScanned 1 / activeChangesScanned 15 / changeGaps 15 / storyGaps 1 / total 16；返回 JSON 中 us-zhiyu-message-dedup 命中 0、serious-social-message-dedup-evidence 命中 0（不再列为 story/change 缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-103232/pkt-011-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0（已跟踪改动为 .facet-acp-sessions.json 会话文件既有改动与活跃 change 目录 5 个文件删除，另有未跟踪的归档目录、新建主规格与本包 docs/tide 对象实例）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "归档后 node scripts/check-story-acceptance-decl.mjs serious-social-message-dedup-evidence 输出 no acceptance.yaml scenarios (ok)：该脚本只读 openspec/changes/<id>/ 活跃目录，属仓库既有行为；acceptance.yaml 原文随 change 完整保存在归档目录，Tide 结算按归档 change 读取。",
+      "故事 us-zhiyu-message-dedup 的 status 仍为 draft：verified 由 Tide gate/verdict 按场景证据判定，按 change 边界本包不手改蓝图 status 或故事正文。",
+      "仓库级 node --test scripts/test-openspec-archive-hygiene.mjs 仍为 tests 4 / pass 3 / fail 1：本 change 已从 offender 列表移除，剩余 12 个 complete-but-open change 属并行包/基线，需各自收口后整仓才转绿。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1（13 处违反均为其它 change/跨仓基线条目，输出中 0 处提及本 change）。",
+      "工作树未自带 node_modules，验证时按同 sprint 惯例临时软链共享 /Users/chengsishi/finddata/paas/node_modules（.gitignore 内路径，不入库）；未改 package 依赖。",
+      "本工作树基线 a9903ead12 上该 change 仍位于活跃区（此前 sprint 的同名收尾未落在当前基线）；本次归档以本工作树真实 git 状态为准。",
+      ".facet-acp-sessions.json 在会话开始前已有无关运行态修改，未触碰。"
+    ],
+    "followUps": [
+      "由 Tide 串行集成后确认归档目录 openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/ 与新建主规格 openspec/specs/serious-social-message-dedup-evidence/spec.md 落地 main，并按归档 change 的 acceptance.yaml 结算 us-zhiyu-message-dedup.acc-zhiyu-dedup-1 场景证据（不手改蓝图 status）。",
+      "并行包各自收口归档其 complete-but-open change 后，复跑 node --test scripts/test-openspec-archive-hygiene.mjs 确认整仓转绿。",
+      "若后续需要把故事 us-zhiyu-message-dedup 的蓝图 status 从 draft 升为 verified，走 Tide gate/verdict 或蓝图评审流程按场景证据结算，不在 story-evidence 包里手改。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/proposal.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/specs/serious-social-message-dedup-evidence/spec.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/tasks.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/serious-social-message-dedup-evidence/spec.md"
+    },
+    {
+      "id": "stories-probe",
+      "path": "../../../../../scripts/test-serious-social-stories.mjs"
+    },
+    {
+      "id": "message-dedup-test",
+      "path": "../../../../../scripts/test-zhiyu-message-dedup.mjs"
+    },
+    {
+      "id": "zhiyu-store",
+      "path": "../../../../../gateway/zhiyu/store.js"
+    },
+    {
+      "id": "zhiyu-im-bridge",
+      "path": "../../../../../gateway/zhiyu/im-bridge.js"
+    },
+    {
+      "id": "zhiyu-message-source",
+      "path": "../../../../../gateway/zhiyu/message-source.js"
+    },
+    {
+      "id": "zhiyu-gateway-index",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    },
+    {
+      "id": "server-zhiyu-im-bridge",
+      "path": "../../../../../server/zhiyu-im-bridge.js"
+    },
+    {
+      "id": "serious-social-blueprint",
+      "path": "../../../../../product-blueprints/serious-social.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 收尾归档：复核 change serious-social-message-dedup-evidence 的 tasks 16/16、openspec validate --strict 与验收探针均通过后，执行 openspec archive --yes --json 将 5 个文件整体移入 openspec/changes/archive/2026-12-29-serious-social-message-dedup-evidence/（归档前后 sha256 5/5 一致），delta 的 3 条 Requirement 合并为新建主规格 openspec/specs/serious-social-message-dedup-evidence/spec.md；归档后探针与 4 条去重测试、主规格/蓝图 strict、goal-loop 扫描均通过，archive-hygiene offender 列表已移除本 change；填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
