@@ -19,4 +19,4 @@
 - [x] 2.5 `node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-capability-assembly.yaml` → `OK — 8 story(ies), version 11` / `strict 通过`，exit 0。
 - [x] 2.6 `node scripts/check-product-blueprint.mjs changes --strict --self paas-tide`：全仓输出中本 change / `us-capset-declare` 零报错零告警（`own_matches=0`）；全仓仍 exit 1 是其他无关 change/story 的既有违反（11 处，`us-bench-obs-*`、`us-mcd-agent-device-layer` 等），不属本包改动。
 - [x] 2.7 缺口扫描（`lib/goal-loop-scanner.js`，`blueprint=facet-capability-assembly`）改前 `storyGaps=2`（`us-capset-declare`、`us-capset-resolve`），改后 `storyGaps=1`，仅余 `us-capset-resolve`（另一并行工作包范围）。
-- [x] 2.8 验证环境说明：工作树初始无 `node_modules`，运行 CLI / CLI 单测 / `check-product-blueprint` 时临时符号链接到本机同基线运行时依赖 `/Users/chengsishi/.facet/runtime/releases/5c215bb79e676ae5a1330b573419894b5713ce76/node_modules`，验证结束即移除，工作树不残留该链接。
+- [x] 2.8 验证环境说明：工作树初始无 `node_modules`，运行 CLI / CLI 单测 / `check-product-blueprint` 时临时符号链接到本机同基线运行时依赖 `/Users/chengsishi/.facet/runtime/releases/5c215bb79e676ae5a1330b573419894b5713ce76/node_modules`，验证结束即移除，工作树不残留该链接。 // absolute-ok: records the local runtime version used for the 2.8 verification, not a shipped path
