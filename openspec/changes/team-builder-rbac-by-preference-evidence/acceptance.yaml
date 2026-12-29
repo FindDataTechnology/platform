@@ -1,0 +1,22 @@
+# team-builder us-tb-rbac-by-preference 场景证据声明（story-evidence-binding 格式）。
+# A1/A2 由 scripts/test-team-builder-stories.mjs 真跑建队实化（parseFleetTemplate →
+# provisionFleetFromTemplate → 真实 SQLite 舰队库 → 真实 express fleet 路由 → 统一裁决点
+# evaluate / decisionRecord 决策落库）；A3 真跑建队校验 parseFleetTemplate / compileTeamRbac
+# / validateBlueprint / provisionFleetFromTemplate / HTTP from-template 的未知权限项
+# fail-closed 路径。
+scenarios:
+  - story: us-tb-rbac-by-preference
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A1
+    expect: "pass"
+  - story: us-tb-rbac-by-preference
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A2
+    expect: "pass"
+  - story: us-tb-rbac-by-preference
+    scenario: A3
+    kind: command-succeeds
+    target: node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A3
+    expect: "pass"
