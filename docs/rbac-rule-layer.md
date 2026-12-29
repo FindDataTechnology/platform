@@ -169,7 +169,7 @@ FACET_BASE=http://127.0.0.1:3166 node scripts/browser-check-rbac-conditions.mjs
   node scripts/rbac-replay.mjs run     # 重放并写 replay-latest.json / replay-history.jsonl
   node scripts/rbac-replay.mjs status  # 查看最近一次结果
   ```
-- 当前基线：`RBAC_REPLAY_OK 31/31 passed (100%)`；单测 `test/rbac-replay.test.mjs` 把重放接进 CI 测试集。
+- 当前基线：`RBAC_REPLAY_OK 31/31 passed (100%)`；单测 `test/rbac-replay.test.mjs` 把重放接进 CI 测试集，CI gates 另直接跑 `node scripts/rbac-replay.mjs run`（任何一条期望被打破即 `RBAC_REPLAY_FAIL` 并 exit 1）。
 
 ## 7. 服务接入与合规机制（内部建设 / 外部接入）
 

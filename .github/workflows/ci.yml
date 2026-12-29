@@ -581,6 +581,12 @@ jobs:
       - name: RBAC service manifest coverage
         run: node scripts/rbac-onboarding.mjs check
 
+      # 规则层离线重放（us-rbac-trusted-identity-replay A3）：冻结 31 条代表语料
+      # （裁决/条件/四层交集/投影/MCP/身份凭证）每次构建重放并留档 ~/.facet/rbac/；
+      # 规则语义任何退化都会让本步骤输出 RBAC_REPLAY_FAIL 并以 exit 1 变红。
+      - name: RBAC rule-layer offline replay
+        run: node scripts/rbac-replay.mjs run
+
       # 启动自愈断言（rewire-fleet-boot-reconcile 2.3）：server.js 必须 import
       # runBootSelfHeals 并调用它，runBootSelfHeals 必须 import 并调用
       # bootReconcileFleets / sweepInterruptedTurnEvents。阻断下一次大清理顺手
