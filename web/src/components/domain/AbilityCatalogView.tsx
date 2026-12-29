@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
 import { useAuthStore } from "@/hooks/useAuth";
+import { AbilityOpsSummary } from "@/components/domain/AbilityOpsSummary";
 import {
   abilityManifestList,
   getVersionedAbility,
@@ -262,6 +263,8 @@ export function AbilityCatalogView({
         <h1 className="text-2xl font-semibold tracking-tight">{t("domainsPage.abilityCatalog.title")}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("domainsPage.abilityCatalog.subtitle")}</p>
       </header>
+
+      <AbilityOpsSummary zh={zh} />
 
       <section className="space-y-3" data-testid="versioned-ability-registry">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

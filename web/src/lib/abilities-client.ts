@@ -89,6 +89,34 @@ export interface VersionedAbilityMount {
   abilities: VersionedAbilityMountAbility[];
 }
 
+export interface VersionedAbilityStats {
+  abilities: {
+    total: number;
+    deprecated: number;
+    byDomain: Record<string, number>;
+  };
+  versions: {
+    total: number;
+  };
+  channels: {
+    total: number;
+    byChannel: Record<string, number>;
+  };
+  mounts: {
+    total: number;
+    resident: number;
+    spawn: number;
+    byAbility: Array<{ id: string; mounts: number }>;
+  };
+  executions: {
+    total: number;
+    last30d: number;
+    byHarness: Record<string, number>;
+  };
+  channelEvents: number;
+  relations: number;
+}
+
 export interface VersionedAbilityCatalogResponse {
   schema?: string;
   count?: number;
@@ -113,6 +141,11 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 export async function listVersionedAbilities(): Promise<VersionedAbilitySummary[]> {
   const data = await getJson<VersionedAbilityCatalogResponse>("/api/abilities");
   return Array.isArray(data.abilities) ? data.abilities : [];
+}
+
+export async function getVersionedAbilityStats(): Promise<VersionedAbilityStats> {
+  const data = await getJson<{ ok?: boolean; stats: VersionedAbilityStats }>("/api/abilities/stats");
+  return data.stats;
 }
 
 export async function getVersionedAbility(id: string, version?: string): Promise<VersionedAbilityDetail> {

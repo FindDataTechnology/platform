@@ -83,3 +83,20 @@ test("resolveAbilityBindings reports missing ability", () => {
 test("canonicalJson is key-order independent", () => {
   assert.equal(canonicalJson({ b: 1, a: { y: 2, x: 1 } }), canonicalJson({ a: { x: 1, y: 2 }, b: 1 }));
 });
+
+test("validateAbilityManifest accepts optional compatibility declaration", () => {
+  assert.deepEqual(
+    validateAbilityManifest(base({ compatibility: { breaking: true, notes: "契约升级：skills 结构变化" } })),
+    { ok: true, errors: [] },
+  );
+  assert.deepEqual(validateAbilityManifest(base({ compatibility: { breaking: false } })), { ok: true, errors: [] });
+});
+
+test("validateAbilityManifest rejects malformed compatibility declarations", () => {
+  for (const compatibility of ["breaking", { breaking: "yes" }, { notes: "missing breaking" }, { breaking: true, notes: 42 }]) {
+    const r = validateAbilityManifest(base({ compatibility }));
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.some((e) => e.code === "ABILITY_COMPATIBILITY_INVALID"), JSON.stringify(compatibility));
+    assert.ok(r.errors.some((e) => e.entry?.startsWith("compatibility")));
+  }
+});
