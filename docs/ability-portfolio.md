@@ -165,3 +165,12 @@
 - **边界**：本次完成的是「蓝图 capability → 版本化 ability → 可解析」的发布闭环；12 条 skill 中个别领域（万星 control plane、壹座 workspace/story、智语房间/访客、知验台 pipeline）缺已注册 MCP 工具或实跑回执，skill 已明确返回 `blocked`/`unverified` 语义，端到端调用证据列为后续 test-evidence，不把 resolve 200 当作业务实跑验收。
 - **生产部署实证**：`gitee/main 7430569a98` → 公开快照 `6daf338` → `facet-image` run `52615253534` success → relay `OK` → CCR digest `sha256:3848bf24…` → 部署仓 `921be706` 滚 `facet-6daf338` 并同步 `domains-catalog` ConfigMap → ArgoCD sync，`deploy/facet` 1/1 Ready；线上 `/api/ability-catalog` `domains=17 / packs=23 / abilities=49 / issues=0`，`#/abilities/board` 实测 `17 / 17`、`49 / 49`、`0 domains pending`。唯一遗留为原有 `video-creation` backing 展示名简繁不一致（不影响 ability）。
 - **证据文档**：`docs/ability-portfolio/evidence-batch2-20261230.md`。
+
+## 8. Batch 3：未分配 skills 清零与 Ability 细粒度化（2026-12-30）
+
+- **结果**：新增 **8 条** versioned ability（`@1.0.0`，复用既有公开 pack 的 skills，无占位技能），线上 abilities **49 → 57**；`/api/ability-catalog` 的 `unassigned_skills` 从 **22 → 0**。
+- **law-workbench**：`1 → 5` 条 Ability ——新增 `review-table-provenance`、`deliverable-export`、`batch-review`、`vertical-packs`；5 条 declared capability 各有独立 Ability，18 个 skills 全部覆盖（含此前 14 个未归属 skills）。
+- **facet**：`1 → 5` 条 Ability ——新增 `facet-pack-recommend`、`facet-pack-forge`、`facet-pack-acceptance`、`facet-gateway-operations`；谦面工作台 11 个 skills 全部覆盖（含此前 8 个未归属 skills）。
+- **发布实证**：importer dry-run 8 ready / 0 blocked / 0 missing；线上 apply 8 × 201；RBAC viewer resolve 8 × 200 `ok:true`。
+- **边界**：这是把既有 pack skills 编排成更细颗粒度 Ability（非新增工具实现）；planning 的 12 条 solution capability 仍未冒充已交付；更进一步的领域能力拆分（如 facet 平台 6 项 declared capability、其他聚合能力）留待后续批次。
+- **证据文档**：`docs/ability-portfolio/evidence-batch3-20261230.md`。

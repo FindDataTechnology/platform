@@ -760,6 +760,72 @@
           "toolkits": [
             "legal-research"
           ]
+        },
+        {
+          "id": "review-table-provenance",
+          "label": "审查表与引证核验",
+          "label_en": "Review table & citation provenance",
+          "description": "输出逐条审查结论的审查表，逐项标注引证核验状态（ok/warn/fail/unverified）与风险提示，法条依据经效力与生命周期核查。",
+          "description_en": "Produce a clause-by-clause review table with citation verification status (ok/warn/fail/unverified) and risk notes, backed by statute validity and lifecycle checks.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "contract-review-cn",
+            "statute-validity-check",
+            "case-retrieval-report",
+            "legal-concept-map",
+            "legal-corpus-explorer",
+            "statute-lifecycle-tracker"
+          ]
+        },
+        {
+          "id": "deliverable-export",
+          "label": "审查交付物导出",
+          "label_en": "Deliverable export",
+          "description": "把审查结果导出为 Markdown/Word 审查报告、引证清单 CSV、带 w:ins 修订与批注的 Word 修订稿，以及含 size/sha256 manifest 的交付包 zip。",
+          "description_en": "Export review results as Markdown/Word review reports, citation CSV, Word redlines with w:ins revisions and comments, and a delivery zip with a size/sha256 manifest.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "litigation-drafting",
+            "format-conversion-elementized"
+          ]
+        },
+        {
+          "id": "batch-review",
+          "label": "多文件批量审查",
+          "label_en": "Batch document review",
+          "description": "对多份文件批量执行中国法合同审查（单次上限 120 格），汇总逐份风险与引证核验结果，并支持批量导出 CSV。",
+          "description_en": "Run PRC-law contract review across multiple documents in one batch (up to 120 cells), aggregate per-file risks and citation verification, and export CSV in bulk.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "contract-review-cn",
+            "statute-validity-check"
+          ]
+        },
+        {
+          "id": "vertical-packs",
+          "label": "垂直行业包与合规模块",
+          "label_en": "Vertical packs & compliance modules",
+          "description": "按劳动争议、刑事辩护、政策解读等垂直场景加载对应行业审查卡、合规模块与技能模板，逐项给出法条依据与适用边界。",
+          "description_en": "Load vertical review cards, compliance modules and skill templates for labor, criminal defense and policy scenarios, with statutory bases and applicability boundaries.",
+          "packId": "G9yCxgu9RYC1MeR-Ci500g",
+          "pack": "识律 · 法律工作台",
+          "audience": "professional",
+          "skills": [
+            "criminal-defense-workflow",
+            "criminal-plea-and-nonprosecution",
+            "criminal-trial-examination-outline",
+            "labor-arbitration-workflow",
+            "labor-compensation-calculator",
+            "personal-injury-calculator",
+            "policy-impact-read",
+            "political-entity-trail"
+          ]
         }
       ]
     },
@@ -3862,6 +3928,62 @@
           ],
           "toolkits": [
             "market-ops"
+          ]
+        },
+        {
+          "id": "facet-pack-recommend",
+          "label": "功能集推荐与概念解释",
+          "label_en": "Pack recommendation & concepts",
+          "description": "按用户需求先问诊再推荐功能集（pack），解释 pack、订阅与安装的区别、版本快照语义及 MCP 工具权限披露口径。",
+          "description_en": "Recommend packs after clarifying the user need, and explain pack concepts, subscription vs installation, version snapshot semantics and MCP tool-permission disclosure.",
+          "packId": "0RdQE184anPUaMhIvFwndA",
+          "pack": "谦面工作台",
+          "audience": "business",
+          "skills": [
+            "facet-recommend",
+            "facet-concepts",
+            "facet-permissions"
+          ]
+        },
+        {
+          "id": "facet-pack-forge",
+          "label": "功能集铸造与合规改编",
+          "label_en": "Pack forging & adaptation",
+          "description": "发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验；改编外部技能前先判定许可证与署名并换成平台工具。",
+          "description_en": "Discover available MCP tools and skills, assemble a pack manifest and run pre-publish validation; check licenses and attribution before adapting external skills.",
+          "packId": "0RdQE184anPUaMhIvFwndA",
+          "pack": "谦面工作台",
+          "audience": "professional",
+          "skills": [
+            "facet-validate-guidance",
+            "facet-forge-assembly",
+            "facet-forge-adaptation"
+          ]
+        },
+        {
+          "id": "facet-pack-acceptance",
+          "label": "功能集发布后验收",
+          "label_en": "Pack post-publish acceptance",
+          "description": "按发布后自查清单确认用户装得上、装上了能用、工具真被调用过，并在工具不支持时检查是否诚实降级。",
+          "description_en": "Use the post-publish checklist to verify installability, real usability, actual tool calls, and honest degradation when tools are unavailable.",
+          "packId": "0RdQE184anPUaMhIvFwndA",
+          "pack": "谦面工作台",
+          "audience": "business",
+          "skills": [
+            "facet-forge-acceptance"
+          ]
+        },
+        {
+          "id": "facet-gateway-operations",
+          "label": "谦面网关目录运维",
+          "label_en": "Facet gateway operations",
+          "description": "以安全方式浏览、登记、更新、启停与查重 AgentCard 网关目录，解释网关错误语义并保留变更依据。",
+          "description_en": "Safely browse, register, update, enable/disable and deduplicate AgentCard gateway entries, explaining gateway errors and preserving change evidence.",
+          "packId": "0RdQE184anPUaMhIvFwndA",
+          "pack": "谦面工作台",
+          "audience": "professional",
+          "skills": [
+            "facet-gateway-ops"
           ]
         }
       ]
