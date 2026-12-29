@@ -12,7 +12,7 @@ import {
 } from "../lib/mobile-evidence-import.js";
 import { resolveRawEvidence } from "../lib/verify-evidence-map.js";
 import { validateCatalog } from "../e2e/mobile-checkpoints.mjs";
-import { verifyEvidenceProvenance } from "../lib/verify-evidence-bundle.js";
+import { evaluateVerifyEvidenceGate, verifyEvidenceProvenance } from "../lib/verify-evidence-bundle.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMMIT = "a".repeat(40);
@@ -90,6 +90,7 @@ test("local directory import maps single-platform screenshots + recordings via m
     assert.equal(mapping.scenarios.length, 8);
     assert.equal(mapping.scenarios.find((s) => s.id === "android-pairing").artifacts.length, 4);
     assert.ok(mapping.scenarios.every((s) => s.evidenceMode === "mixed" && s.note.length > 0));
+    assert.ok(mapping.scenarios.every((s) => Array.isArray(s.acceptance) && s.acceptance.length === 1 && s.acceptance[0] === "us-mcd-android-cloud.A1"));
 
     const gateDir = path.join(workspace, "openspec/changes/mobile-evidence-fixture/notes/verify-evidence");
     const bundle = JSON.parse(fs.readFileSync(path.join(gateDir, "bundle.json"), "utf8"));
@@ -103,6 +104,19 @@ test("local directory import maps single-platform screenshots + recordings via m
     assert.equal(bundle.scenarios.reduce((n, s) => n + s.artifacts.length, 0), 37);
     assert.ok(bundle.scenarios.every((s) => s.result === "pass"));
     assert.ok(bundle.scenarios.every((s) => s.artifacts.every((a) => a.kind === "screenshot" || a.kind === "video")));
+    assert.ok(bundle.scenarios.every((s) => s.acceptance?.[0] === "us-mcd-android-cloud.A1"));
+
+    // The imported CI bundle must now turn CI screenshots/recordings into story
+    // acceptance evidence through the explicit catalog mapping.
+    const gate = evaluateVerifyEvidenceGate({
+      workspace,
+      changeId: "mobile-evidence-fixture",
+      headSha: COMMIT,
+      changedFiles: [],
+    });
+    assert.equal(gate.ok, true, gate.detail);
+    assert.deepEqual(gate.storyEvidence.map((e) => `${e.storyId}.${e.scenarioId}`), ["us-mcd-android-cloud.A1"]);
+    assert.ok(gate.storyEvidence.every((e) => e.path === "openspec/changes/mobile-evidence-fixture/notes/verify-evidence/bundle.json"));
 
     const receipt = JSON.parse(fs.readFileSync(path.join(gateDir, "import-receipt.json"), "utf8"));
     assert.equal(receipt.schema, "tide-evidence-map-receipt/1");
@@ -159,6 +173,16 @@ test("combined Android + iOS import produces one bundle with platform-prefixed s
     assert.ok(bundle.scenarios.some((s) => s.id === "android-charts"));
     assert.ok(bundle.scenarios.some((s) => s.id === "ios-charts"));
     assert.equal(verifyEvidenceProvenance({ bundle, bundleDir: gateDir }).ok, true);
+    assert.deepEqual(
+      [...new Set(bundle.scenarios.map((s) => s.acceptance?.[0]).filter(Boolean))].sort(),
+      ["us-mcd-android-cloud.A1", "us-mcd-ios-sim-evidence.A1"],
+    );
+    const gate = evaluateVerifyEvidenceGate({ workspace, changeId: "mobile-both-fixture", headSha: COMMIT, changedFiles: [] });
+    assert.equal(gate.ok, true, gate.detail);
+    assert.deepEqual(gate.storyEvidence.map((e) => `${e.storyId}.${e.scenarioId}`).sort(), [
+      "us-mcd-android-cloud.A1",
+      "us-mcd-ios-sim-evidence.A1",
+    ]);
   } finally {
     fs.rmSync(android.root, { recursive: true, force: true });
     fs.rmSync(ios.root, { recursive: true, force: true });

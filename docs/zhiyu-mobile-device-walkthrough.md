@@ -232,7 +232,10 @@ node scripts/tide-import-mobile-evidence.mjs \
    walkthrough 录屏（`kind: video`），共 74 个 artifact；全量
    `evidenceMode: mixed` 并逐 flow 写 `note`；`visibility: internal`、
    `customerView.visible: false`；单平台写顶层 `storyId`，双平台写 `storyMapping`
-   并在 bundle 省略顶层 storyId。
+   并在 bundle 省略顶层 storyId。catalog 顶层 `acceptanceByStory` 声明的验收场景
+   （当前 Android/iOS 均为 `A1`）会自动写成每个场景的 `acceptance`
+   （`["us-mcd-android-cloud.A1"]` / `["us-mcd-ios-sim-evidence.A1"]`），
+   因此导入的 CI 截图/录屏在 gate 通过后会直接进入对应故事的 verify 证据。
 5. **mapped bundle**：调用既有 `mapRawEvidenceToBundle`，生成
    `openspec/changes/<change>/notes/verify-evidence/{bundle.json, summary.md,
    import-receipt.json, raw-import-receipt.json, mapping-spec.json,

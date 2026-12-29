@@ -105,6 +105,28 @@ export function expectedRecordingPath(flow) {
   return `${flow}-walkthrough`;
 }
 
+/**
+ * Resolve story acceptance refs declared in `catalog.acceptanceByStory` into
+ * full `<storyId>.<scenarioId>` refs. Empty array when the story declares none.
+ */
+export function resolveAcceptanceForStory(acceptanceByStory, storyId) {
+  if (!acceptanceByStory || typeof acceptanceByStory !== "object" || Array.isArray(acceptanceByStory)) return [];
+  if (typeof storyId !== "string" || !storyId.trim()) return [];
+  const scenarios = acceptanceByStory[storyId];
+  if (!Array.isArray(scenarios)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of scenarios) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const scenario = raw.trim();
+    const ref = scenario.startsWith(`${storyId}.`) ? scenario : `${storyId}.${scenario}`;
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    out.push(ref);
+  }
+  return out;
+}
+
 /** Resolve `story` (string, null, or {platform: storyId}) for a platform. */
 export function resolveStoryForPlatform(story, platform) {
   if (story === undefined || story === null) return null;
@@ -203,6 +225,42 @@ export function validateCatalog({
   if (!catalog.flows || typeof catalog.flows !== "object" || Array.isArray(catalog.flows)) {
     errors.push("catalog.flows must be an object");
     return { ok: false, errors, catalog, coverage: catalogCoverage(catalog) };
+  }
+
+  if (catalog.acceptanceByStory !== undefined) {
+    const abs = catalog.acceptanceByStory;
+    if (!abs || typeof abs !== "object" || Array.isArray(abs)) {
+      errors.push("catalog.acceptanceByStory must be an object mapping storyId to scenario ids");
+    } else {
+      const referencedStories = new Set();
+      for (const flow of Object.keys(catalog.flows || {})) {
+        const entry = catalog.flows[flow];
+        for (const cp of Array.isArray(entry?.checkpoints) ? entry.checkpoints : []) {
+          if (typeof cp?.story === "string" && cp.story.trim()) referencedStories.add(cp.story.trim());
+          else if (cp?.story && typeof cp.story === "object") {
+            for (const v of Object.values(cp.story)) if (typeof v === "string" && v.trim()) referencedStories.add(v.trim());
+          }
+        }
+      }
+      for (const [storyId, scenarios] of Object.entries(abs)) {
+        if (!storyId.trim()) {
+          errors.push("acceptanceByStory has an empty story id");
+          continue;
+        }
+        if (!Array.isArray(scenarios) || scenarios.length === 0) {
+          errors.push(`acceptanceByStory.${storyId} must be a non-empty array of scenario ids`);
+          continue;
+        }
+        if (!referencedStories.has(storyId)) {
+          errors.push(`acceptanceByStory.${storyId} is not referenced by any checkpoint story mapping`);
+        }
+        for (const scenario of scenarios) {
+          if (typeof scenario !== "string" || !/^[A-Za-z0-9_-]+$/.test(scenario.trim())) {
+            errors.push(`acceptanceByStory.${storyId} scenario ${JSON.stringify(scenario)} must be a non-empty scenario id (letters/digits/_/-)`);
+          }
+        }
+      }
+    }
   }
 
   const catalogFlows = Object.keys(catalog.flows).sort();

@@ -13,6 +13,7 @@ import {
   parseTakeScreenshotCommands,
   reconcileEvidence,
   reconcileRecordings,
+  resolveAcceptanceForStory,
   resolveStoryForPlatform,
   validateCatalog,
 } from "../e2e/mobile-checkpoints.mjs";
@@ -92,6 +93,10 @@ test("capture flow keeps its seven stable legacy checkpoint ids", () => {
 
 test("every flow screenshot has a label and no screenshot is undeclared", () => {
   const catalog = validateCatalog({ root: REPO }).catalog;
+  assert.deepEqual(catalog.acceptanceByStory, {
+    "us-mcd-android-cloud": ["A1"],
+    "us-mcd-ios-sim-evidence": ["A1"],
+  });
   for (const [flow, entry] of Object.entries(catalog.flows)) {
     const yaml = fs.readFileSync(path.join(REPO, "app/.maestro", `${flow}.yaml`), "utf8");
     const commands = parseTakeScreenshotCommands(yaml);
@@ -323,4 +328,32 @@ test("reconcileRecordings requires the expected walkthrough per flow", () => {
   const missing = reconcileRecordings(catalog, recordings.filter((r) => r.flow !== "pairing"));
   assert.equal(missing.ok, false);
   assert.deepEqual(missing.missing, [{ flow: "pairing", path: "pairing-walkthrough" }]);
+});
+
+test("acceptanceByStory maps flow evidence to story acceptance refs and rejects malformed declarations", () => {
+  const catalog = validateCatalog({ root: REPO }).catalog;
+  assert.deepEqual(resolveAcceptanceForStory(catalog.acceptanceByStory, "us-mcd-android-cloud"), ["us-mcd-android-cloud.A1"]);
+  assert.deepEqual(resolveAcceptanceForStory(catalog.acceptanceByStory, "us-mcd-ios-sim-evidence"), ["us-mcd-ios-sim-evidence.A1"]);
+  assert.deepEqual(resolveAcceptanceForStory(catalog.acceptanceByStory, "unknown-story"), []);
+  assert.deepEqual(resolveAcceptanceForStory({ s: ["A1"] }, "s"), ["s.A1"]);
+  assert.deepEqual(resolveAcceptanceForStory({ s: ["s.A1", "A1"] }, "s"), ["s.A1"]);
+
+  const root = makeFixture();
+  try {
+    const p = path.join(root, "e2e/mobile-checkpoints.json");
+    const doc = JSON.parse(fs.readFileSync(p, "utf8"));
+    doc.acceptanceByStory = { "ghost-story": ["A1"] };
+    fs.writeFileSync(p, JSON.stringify(doc, null, 2));
+    const bad = validateCatalog({ root });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.errors.some((e) => e.includes("not referenced by any checkpoint story mapping")), bad.errors.join("\n"));
+
+    doc.acceptanceByStory = { "us-mcd-android-cloud": [] };
+    fs.writeFileSync(p, JSON.stringify(doc, null, 2));
+    const empty = validateCatalog({ root });
+    assert.equal(empty.ok, false);
+    assert.ok(empty.errors.some((e) => e.includes("non-empty array")), empty.errors.join("\n"));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

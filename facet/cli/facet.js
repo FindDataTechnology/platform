@@ -793,6 +793,38 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "verify",
+    summary: "验证能力层：列出 verify abilities 并按 ability 调用同一套确定性求值（CI 证据 / UI 证据 / 指标断言）",
+    usage: "  facet verify <abilities|ability> [options]",
+    usageLines: [
+      "  facet verify abilities [--json]",
+      "  facet verify ability ci-evidence --workspace <dir> --change <changeId> [--head <sha>] [--changed-file <path> ...] [--bundle <bundle.json>] [--json]",
+      "  facet verify ability ui-evidence --bundle <bundle.json> [--changed-file <path> ...] [--json]",
+      "  facet verify ability metric-assertion --workspace <dir> --metric <id> --op <op> --threshold <n> [--evidence <rel>] [--change <changeId>] [--max-age-sec N] [--id <id>] [--now <ts>] [--json]",
+    ],
+    flags: [
+      { flag: "--workspace <dir>", desc: "工作区目录（ci-evidence / metric-assertion）" },
+      { flag: "--change <changeId>", desc: "change id（ci-evidence 必填；metric-assertion 可选，用于默认证据路径）" },
+      { flag: "--bundle <bundle.json>", desc: "verify-evidence-bundle/1 清单路径（ui-evidence 必填；ci-evidence 可覆盖默认 bundle 路径）" },
+      { flag: "--changed-file <path>", desc: "可重复：改动文件，用于 UI 证据判定" },
+      { flag: "--metric <id> --op <op> --threshold <n>", desc: "metric-assertion 声明（op 支持 gt/gte/lt/lte/eq/neq 及符号别名）" },
+      { flag: "--json", desc: "结构化输出" },
+    ],
+    subcommands: [
+      { name: "abilities", summary: "列出 verify ability 注册表（id/schema/gateCheck/acceptanceKind）" },
+      { name: "ability", summary: "按 ability id 求值：ci-evidence | ui-evidence | metric-assertion" },
+    ],
+    exitCodes: {"0":"pass 或 not_applicable","1":"fail / unknown（证据缺失、过期、校验失败等）","2":"用法或参数错误"},
+    examples: [
+      "facet verify abilities --json",
+      "facet verify ability ci-evidence --workspace . --change my-change --json",
+      "facet verify ability metric-assertion --workspace . --change my-change --metric tide.done_cards --op gte --threshold 1 --json",
+    ],
+    details: [
+      "verify abilities 是验证证据源的统一注册表（schema verify-ability/1）：ci-evidence 包装 verify-evidence-bundle/1 与来源校验，ui-evidence 要求 UI 改动具备客户可见截图/录屏，metric-assertion 复用 facet-metrics 快照的确定性阈值校验（不调 LLM）。CLI 与 gate / acceptance probe 调同一个 evaluateVerifyAbility()，不在命令面重复实现规则。",
+    ],
+  },
+  {
     name: "packs",
     summary: "列已装 pack（岗位 / 命令 / MCP）与单包详情——读安装台账，离线可用；可查可更新 / 按 harness 反查",
     usage: "  facet packs [--json] [--target <t>] [--outdated]\n  facet packs <packId> [--json]",
@@ -10212,6 +10244,10 @@ if (isMain) {
     if (rawArgs[0] === "metrics") {
       const { metricsMain } = await import("./metrics-commands.mjs");
       process.exit(await metricsMain(rawArgs.slice(1)));
+    }
+    if (rawArgs[0] === "verify") {
+      const { verifyMain } = await import("./verify-commands.mjs");
+      process.exit(await verifyMain(rawArgs.slice(1)));
     }
     // `facet msg <send|inbox|list|ack|reply|resolve|scan>` — Facet agent
     // communication surface（openspec: facet-agent-comm 1.3）。早期拦截，

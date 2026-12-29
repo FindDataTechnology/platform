@@ -7,6 +7,14 @@
     "android",
     "ios"
   ],
+  "acceptanceByStory": {
+    "us-mcd-android-cloud": [
+      "A1"
+    ],
+    "us-mcd-ios-sim-evidence": [
+      "A1"
+    ]
+  },
   "flows": {
     "pairing": {
       "capability": "pairing",

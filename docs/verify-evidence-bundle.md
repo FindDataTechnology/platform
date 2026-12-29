@@ -272,7 +272,7 @@ node scripts/tide-import-raw-evidence.mjs \
 
 映射关系是 Tide 侧受管的声明式配置，规范位置固定为 `openspec/changes/<change>/notes/verify-evidence-map.json`（随 change 进入仓库、可评审/可追溯），不再依赖临时手写文件：
 
-- **移动端 `app-e2e` 专用导入器**：`node scripts/tide-import-mobile-evidence.mjs --repo <owner/repo> --run-id <id> --change <change-id> --workspace <worktree>` 会校验 run 成功状态与 `headSha`、下载 `android-e2e-evidence` / `ios-e2e-evidence`、校验 `mobile-e2e-evidence-index/1` 和全部截图/录屏 sha256，自动写入 canonical `verify-evidence-map.json`（每平台每 flow 一个场景，29 张截图 + 8 段录屏）并调用 `mapRawEvidenceToBundle` 产出 mapped bundle；单平台导入保留顶层 `storyId`（`us-mcd-android-cloud` / `us-mcd-ios-sim-evidence`），双平台在映射里保留 `storyMapping`。缺录屏、run 失败、commit 不符、字节篡改都 fail-closed（缺录屏为 `blocked`）；离线可用 `--dir <evidence-dir> --platform <android|ios>`。详见 `docs/zhiyu-mobile-device-walkthrough.md` §4.4。
+- **移动端 `app-e2e` 专用导入器**：`node scripts/tide-import-mobile-evidence.mjs --repo <owner/repo> --run-id <id> --change <change-id> --workspace <worktree>` 会校验 run 成功状态与 `headSha`、下载 `android-e2e-evidence` / `ios-e2e-evidence`、校验 `mobile-e2e-evidence-index/1` 和全部截图/录屏 sha256，自动写入 canonical `verify-evidence-map.json`（每平台每 flow 一个场景，29 张截图 + 8 段录屏）并调用 `mapRawEvidenceToBundle` 产出 mapped bundle；单平台导入保留顶层 `storyId`（`us-mcd-android-cloud` / `us-mcd-ios-sim-evidence`），双平台在映射里保留 `storyMapping`。`e2e/mobile-checkpoints.json` 顶层的 `acceptanceByStory` 把故事映射到验收场景（当前两端均为 `A1`），导入器会自动给每个 flow 场景写入完整 `acceptance`（如 `["us-mcd-android-cloud.A1"]`），所以 CI 截图/录屏在 gate 通过后会直接产生对应 story evidence。缺录屏、run 失败、commit 不符、字节篡改都 fail-closed（缺录屏为 `blocked`）；离线可用 `--dir <evidence-dir> --platform <android|ios>`。详见 `docs/zhiyu-mobile-device-walkthrough.md` §4.4。
 
 - schema `verify-evidence-map/1`：声明 `mappingId`、`changeId`、`title`、`verifier`、`verdict`、`summary`、`scenarios`、`customerView`、`repro`，以及 raw root 下的**映射规则**；
 - 每条规则把 raw 文件匹配（`match`，支持 `*` / `**` / `?`）到场景 artifact：`id`、`kind`、`caption`、`visibility`、可选 `required:false`、可选 `file` 落点模板（`{name}/{base}/{ext}/{index}`，多文件匹配时必须含 `{name}/{base}/{index}`）；
@@ -381,6 +381,18 @@ node scripts/tide-verify-metric.mjs --change <change-id> --workspace <worktree> 
 | `metric-assertion` | `verify-metric-evidence/1` | check `acceptance` 的 item | 通过注册表执行；不把逻辑写死在 gate 里 |
 
 调用面：`listVerifyAbilities()`、`verifyAbilityById(id)`、`evaluateVerifyAbility(id, input)`；`server/tide-acceptance-probe.js` 的 `metric-assertion` 分支直接经 `evaluateVerifyAbility("metric-assertion", ...)` 执行。新增证据源时登记一个 ability（证据 schema + 求值函数 + 可选 acceptance kind），而不是继续往 gate 加特判。
+
+用户/脚本入口（与 gate 共用同一个 `evaluateVerifyAbility()`，不重复实现规则）：
+
+```sh
+facet verify abilities --json
+facet verify ability ci-evidence --workspace <worktree> --change <change-id> --head <sha> [--changed-file web/src/App.tsx ...] --json
+facet verify ability ui-evidence --bundle <bundle.json> [--changed-file web/src/App.tsx ...] --json
+facet verify ability metric-assertion --workspace <worktree> --change <change-id> \
+  --metric tide.done_cards --op gte --threshold 1 --json
+```
+
+退出码：`0` 为 `pass` 或 `not_applicable`；`1` 为 `fail`/`unknown`（证据缺失、过期、篡改或不匹配）；`2` 为用法错误（未知 ability、缺少参数、bundle 不可读）。
 
 ## 边界（当前仍没做的）
 
