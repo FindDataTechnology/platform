@@ -9,7 +9,7 @@
 # 范围（如实声明，勿夸大）：两个 job 都是模拟器——公开仓 macOS runner 的
 # iOS Simulator（免费）与 ubuntu runner 的 KVM Android 模拟器。这不是真机
 # 验收。本 workflow 为手工 dispatch；落盘回执目前来自本机 macOS 实测
-# （openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/），
+# （openspec/changes/archive/2026-12-29-mobile-cloud-dev-agent-device-evidence/receipts/），
 # 本文件尚未在 CI 实跑，首次实跑后把 run 链接补进该 change 的 proposal。
 name: Agent Device Layer (simulators)
 
