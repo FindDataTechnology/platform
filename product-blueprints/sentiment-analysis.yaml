@@ -6,7 +6,7 @@
 # serious-social 重写为智语真实定位。归属线待裁决（原登记在 lex/萬星 之间）。
 
 schema: product-blueprint/v1
-version: 18
+version: 19
 updated: '2026-12-29'
 vision: 舆情与评论分析团队把一批文本交给本服务，按条拿到情感评分：每条带逐字证据跨度（evidence_spans）与 打分时间（as_of），打分口径（prompt_version + model）随记录冻结可版本化回查；分数永远标注为模型分，
   不冒充公众情绪或事实判断。
@@ -235,6 +235,9 @@ user_stories:
     given: 缺凭据或通道未开
     when: 执行 quickstart
     then: 在第一步就明确报缺什么，而不是在三步走完才失败
+  links:
+    changes:
+    - sentiment-analysis-quickstart-guide-evidence
 - id: us-ss-batch-failure-isolation
   title: 批量评分里单条失败不拖垮整批
   as_a: 舆情分析团队
@@ -410,6 +413,9 @@ roles:
   name: 评测与口径维护者
   wants: 用金标集评测打分质量并跨版本对比，校准失效时能被机器标出
 history:
+- version: 19
+  date: '2026-12-29'
+  note: us-ss-quickstart-guide 挂 sentiment-analysis-quickstart-guide-evidence（story-evidence 收口）：2 条场景判据（照 domains.json serious-social.quickstart_guide 三步走——装「情报舆情团队」pack 并预检凭据/通道 → 用 quickstart 语料提交一次 score_batch → 拿回带逐字 evidence_spans 的评分并在 /review?doc_id= 页面按 doc_id 回查该条，未知 doc_id 404 明示缺失；缺凭据/通道未开/未装 pack 都在第一步 stopped_at_step=1 点名缺什么、零模型调用、零落库）；两份 domains.json 同步新增 serious-social.quickstart_guide（不改已与在架 pack 同步的 backing），pack 身份以 docs/fleet-templates/staging/teams/intel-sentiment.json 团队模板核对，新增 scripts/sentiment-quickstart-probe.py 真跑探针与场景映射；status 保持 draft。
 - version: 18
   date: '2026-12-29'
   note: us-ss-export 挂 sentiment-analysis-export-evidence（story-evidence 收口）：2 条场景判据（批次已完成时 export_score_batch 产出 CSV/JSONL/JSON 结构化文件，条数与批次完成计数一致且每条带 text/score/source/batch_id 与逐条非空 source；批次不存在返回 found=false/error=not_found 且不产出空文件冒充成功）；status 保持 draft。
