@@ -61,14 +61,42 @@ export interface VersionedAbilityRelation {
   createdAt: string;
 }
 
+export interface VersionedAbilityChannelEvent {
+  id: string;
+  abilityId: string;
+  channel: string;
+  fromVersion: string | null;
+  toVersion: string;
+  reason: string | null;
+  actor: string | null;
+  at: string;
+}
+
+export interface VersionedAbilityMountAbility {
+  id: string;
+  version: string;
+  digest: string;
+}
+
+export interface VersionedAbilityMount {
+  mountId: string;
+  agentId: string | null;
+  mode: string;
+  digest: string;
+  mountedAt: string;
+  lastRefreshedAt: string | null;
+  updatedAt: string;
+  abilities: VersionedAbilityMountAbility[];
+}
+
 export interface VersionedAbilityCatalogResponse {
   schema?: string;
   count?: number;
   abilities: VersionedAbilitySummary[];
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { accept: "application/json" } });
+async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { credentials: "same-origin", ...init, headers: { accept: "application/json", ...(init?.headers ?? {}) } });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`.trim();
     try {
@@ -100,6 +128,37 @@ export async function listVersionedAbilityRelations(abilityId: string): Promise<
     `/api/abilities/relations?abilityId=${encodeURIComponent(abilityId)}`,
   );
   return Array.isArray(data.relations) ? data.relations : [];
+}
+
+export async function listVersionedAbilityChannelEvents(abilityId: string): Promise<VersionedAbilityChannelEvent[]> {
+  const data = await getJson<{ ok?: boolean; events?: VersionedAbilityChannelEvent[] }>(
+    `/api/abilities/channels/events?abilityId=${encodeURIComponent(abilityId)}`,
+  );
+  return Array.isArray(data.events) ? data.events : [];
+}
+
+export async function listVersionedAbilityMounts(abilityId: string): Promise<VersionedAbilityMount[]> {
+  const data = await getJson<{ ok?: boolean; mounts?: VersionedAbilityMount[] }>(
+    `/api/abilities/mounts?abilityId=${encodeURIComponent(abilityId)}&limit=50`,
+  );
+  return Array.isArray(data.mounts) ? data.mounts : [];
+}
+
+export async function setVersionedAbilityChannel(
+  abilityId: string,
+  channel: string,
+  version: string,
+  reason?: string,
+): Promise<VersionedAbilityDetail> {
+  const data = await getJson<{ ok?: boolean; ability: VersionedAbilityDetail }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/channels/${encodeURIComponent(channel)}`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ version, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
+    },
+  );
+  return data.ability;
 }
 
 /** Stable short digest label for compact badges/rows. */

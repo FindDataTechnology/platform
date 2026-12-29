@@ -6,8 +6,11 @@
 // POST /api/abilities/validate                      validate an ability manifest
 // POST /api/abilities                               publish immutable version (creator/platform)
 // POST /api/abilities/resolve                       resolve refs/packId → mount snapshot
+// GET  /api/abilities/mounts?abilityId=&limit=      list recorded mounts / consumers
 // GET  /api/abilities/mounts/:id                    inspect a recorded mount
 // POST /api/abilities/mounts/:id/refresh            re-resolve at current catalog
+// PUT  /api/abilities/:id/channels/:channel         move channel pointer (promote/rollback, creator/platform)
+// GET  /api/abilities/channels/events?abilityId=    append-only channel pointer audit trail
 // GET  /api/abilities/relations?abilityId=&version= list append-only ability lineage
 // POST /api/abilities/relations                     append lineage edge (creator/platform)
 // GET  /api/abilities/executions/:id                inspect a spawn execution snapshot
@@ -66,6 +69,33 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         record,
       });
       res.json({ ok: true, mountId: result.mountId, snapshot: result.snapshot });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/mounts", (req, res) => {
+    try {
+      const mounts = store.listMounts({
+        abilityId: req.query.abilityId ?? req.query.ability_id ?? null,
+        limit: req.query.limit,
+      });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-mounts/1", count: mounts.length, mounts });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/channels/events", (req, res) => {
+    try {
+      const events = store.listChannelEvents({
+        abilityId: req.query.abilityId ?? req.query.ability_id ?? null,
+        channel: req.query.channel ?? null,
+        limit: req.query.limit,
+      });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-channel-events/1", count: events.length, events });
     } catch (err) {
       handleStoreError(res, err);
     }
@@ -154,6 +184,34 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         digest: result.digest,
         channel: result.channel || body.channel || "stable",
         publishedAt: result.publishedAt,
+      });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.put("/api/abilities/:id/channels/:channel", (req, res) => {
+    const user = auth(req);
+    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to move an ability channel pointer");
+    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Moving an ability channel requires one of groups: ${[...allowed].join(", ")}`);
+    try {
+      const body = req.body || {};
+      const result = store.setChannel({
+        abilityId: req.params.id,
+        channel: req.params.channel,
+        version: body.version,
+        reason: body.reason ?? null,
+        actor: user.email || null,
+      });
+      res.json({
+        ok: true,
+        unchanged: result.unchanged,
+        abilityId: result.abilityId,
+        channel: result.channel,
+        fromVersion: result.fromVersion,
+        version: result.version,
+        event: result.event ?? null,
+        ability: result.ability,
       });
     } catch (err) {
       handleStoreError(res, err);

@@ -6,13 +6,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
+import { useAuthStore } from "@/hooks/useAuth";
 import {
   abilityManifestList,
   getVersionedAbility,
   listVersionedAbilities,
+  listVersionedAbilityChannelEvents,
+  listVersionedAbilityMounts,
   listVersionedAbilityRelations,
+  setVersionedAbilityChannel,
   shortAbilityDigest,
+  type VersionedAbilityChannelEvent,
   type VersionedAbilityDetail,
+  type VersionedAbilityMount,
   type VersionedAbilityRelation,
   type VersionedAbilitySummary,
 } from "@/lib/abilities-client";
@@ -41,7 +47,20 @@ export function AbilityCatalogView({
   const [relations, setRelations] = useState<VersionedAbilityRelation[]>([]);
   const [relationsLoading, setRelationsLoading] = useState(false);
   const [relationsError, setRelationsError] = useState(false);
+  const [channelEvents, setChannelEvents] = useState<VersionedAbilityChannelEvent[]>([]);
+  const [channelEventsError, setChannelEventsError] = useState(false);
+  const [mounts, setMounts] = useState<VersionedAbilityMount[]>([]);
+  const [mountsError, setMountsError] = useState(false);
+  const [stableDraft, setStableDraft] = useState("");
+  const [channelReason, setChannelReason] = useState("");
+  const [channelBusy, setChannelBusy] = useState(false);
+  const [channelActionError, setChannelActionError] = useState<string | null>(null);
   const detailSeqRef = useRef(0);
+  const auth = useAuthStore();
+  const canManage = Boolean(
+    auth.authenticated
+      && (auth.isAdmin || (auth.groups ?? []).some((g) => ["creators", "platform", "admin"].includes(String(g).toLowerCase()))),
+  );
 
   useEffect(() => {
     let alive = true;
@@ -68,12 +87,28 @@ export function AbilityCatalogView({
     setDetailError(false);
     try {
       const next = await getVersionedAbility(id, version);
-      if (seq === detailSeqRef.current) setDetail(next);
+      if (seq === detailSeqRef.current) {
+        setDetail(next);
+        setStableDraft(next.stableVersion ?? next.version ?? "");
+      }
     } catch {
       if (seq === detailSeqRef.current) { setDetail(null); setDetailError(true); }
     } finally {
       if (seq === detailSeqRef.current) setDetailLoading(false);
     }
+  };
+
+  const reloadRegistry = () => {
+    listVersionedAbilities()
+      .then((abilities) => { setRegistry(abilities); setRegistryError(false); })
+      .catch(() => setRegistryError(true));
+  };
+
+  const reloadChannelEvents = (id: string) => {
+    setChannelEventsError(false);
+    listVersionedAbilityChannelEvents(id)
+      .then((rows) => setChannelEvents(rows))
+      .catch(() => setChannelEventsError(true));
   };
 
   const toggleAbility = (id: string) => {
@@ -84,6 +119,11 @@ export function AbilityCatalogView({
       setDetailError(false);
       setDetailLoading(false);
       setRelations([]);
+      setChannelEvents([]);
+      setMounts([]);
+      setChannelActionError(null);
+      setStableDraft("");
+      setChannelReason("");
       return;
     }
     setExpandedId(id);
@@ -91,11 +131,40 @@ export function AbilityCatalogView({
     setRelations([]);
     setRelationsError(false);
     setRelationsLoading(true);
+    setChannelEvents([]);
+    setChannelEventsError(false);
+    setMounts([]);
+    setMountsError(false);
+    setChannelActionError(null);
+    setChannelReason("");
+    setStableDraft("");
     void loadAbilityDetail(id);
     listVersionedAbilityRelations(id)
       .then((rows) => setRelations(rows))
       .catch(() => setRelationsError(true))
       .finally(() => setRelationsLoading(false));
+    reloadChannelEvents(id);
+    listVersionedAbilityMounts(id)
+      .then((rows) => setMounts(rows))
+      .catch(() => setMountsError(true));
+  };
+
+  const moveStableChannel = async (abilityId: string, version: string) => {
+    if (!version || channelBusy) return;
+    setChannelBusy(true);
+    setChannelActionError(null);
+    try {
+      const updated = await setVersionedAbilityChannel(abilityId, "stable", version, channelReason);
+      setDetail(updated);
+      setStableDraft(updated.stableVersion ?? updated.version);
+      setChannelReason("");
+      reloadRegistry();
+      reloadChannelEvents(abilityId);
+    } catch (err) {
+      setChannelActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setChannelBusy(false);
+    }
   };
 
   const formatDate = (value?: string | null) => {
@@ -311,6 +380,46 @@ export function AbilityCatalogView({
                             ))}
                           </div>
 
+                          {canManage ? (
+                            <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-2.5 text-xs" data-testid={`versioned-ability-channel-manager-${ability.id}`}>
+                              <span className="font-medium text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.channelManage")}
+                              </span>
+                              <select
+                                value={stableDraft}
+                                onChange={(e) => setStableDraft(e.target.value)}
+                                className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                aria-label={t("domainsPage.abilityCatalog.versioned.channelManage")}
+                                data-testid={`versioned-ability-stable-select-${ability.id}`}
+                              >
+                                {detail.versions
+                                  .filter((entry) => !entry.version.includes("-"))
+                                  .map((entry) => (
+                                    <option key={entry.version} value={entry.version}>v{entry.version}</option>
+                                  ))}
+                              </select>
+                              <input
+                                value={channelReason}
+                                onChange={(e) => setChannelReason(e.target.value)}
+                                placeholder={t("domainsPage.abilityCatalog.versioned.channelReasonPlaceholder")}
+                                className="h-7 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground placeholder:text-muted-foreground"
+                                data-testid={`versioned-ability-channel-reason-${ability.id}`}
+                              />
+                              <button
+                                type="button"
+                                disabled={channelBusy || !stableDraft || stableDraft === detail.stableVersion}
+                                onClick={() => void moveStableChannel(ability.id, stableDraft)}
+                                className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                data-testid={`versioned-ability-move-stable-${ability.id}`}
+                              >
+                                {t("domainsPage.abilityCatalog.versioned.channelManageAction")}
+                              </button>
+                              {channelActionError ? (
+                                <span className="w-full text-destructive" data-testid="versioned-ability-channel-error">{channelActionError}</span>
+                              ) : null}
+                            </div>
+                          ) : null}
+
                           {contractEntries.length > 0 ? (
                             <div className="space-y-1.5" data-testid="versioned-ability-contract">
                               <div className="text-xs font-medium text-foreground">
@@ -352,6 +461,87 @@ export function AbilityCatalogView({
                                 {manifestPermissions.length > 0 ? manifestPermissions.join(" · ") : "—"}
                               </div>
                             </div>
+                          </div>
+
+                          <div className="space-y-1.5" data-testid={`versioned-ability-channel-history-${ability.id}`}>
+                            <div className="text-xs font-medium text-foreground">
+                              {t("domainsPage.abilityCatalog.versioned.channelHistory")}
+                            </div>
+                            {channelEventsError ? (
+                              <p className="text-xs text-destructive">{t("domainsPage.abilityCatalog.versioned.channelHistoryError")}</p>
+                            ) : channelEvents.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.channelHistoryEmpty")}</p>
+                            ) : (
+                              <ul className="space-y-1">
+                                {channelEvents.slice(0, 10).map((event) => (
+                                  <li
+                                    key={event.id}
+                                    className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[0.72rem]"
+                                    data-testid="versioned-ability-channel-event"
+                                  >
+                                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground">{event.channel}</span>
+                                    <code className="font-mono text-foreground">
+                                      {event.fromVersion ? `v${event.fromVersion} → ` : ""}v{event.toVersion}
+                                    </code>
+                                    {event.actor ? <span className="text-muted-foreground">{event.actor}</span> : null}
+                                    {event.reason ? <span className="text-muted-foreground">— {event.reason}</span> : null}
+                                    <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">{formatDate(event.at)}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+
+                          <div className="space-y-1.5" data-testid={`versioned-ability-mounts-${ability.id}`}>
+                            <div className="flex flex-wrap items-baseline gap-2">
+                              <span className="text-xs font-medium text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.mounts")}
+                              </span>
+                              <span className="text-[0.68rem] text-muted-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.mountsHint")}
+                              </span>
+                            </div>
+                            {mountsError ? (
+                              <p className="text-xs text-destructive">{t("domainsPage.abilityCatalog.versioned.mountsError")}</p>
+                            ) : mounts.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.mountsEmpty")}</p>
+                            ) : (
+                              <ul className="space-y-1">
+                                {mounts.slice(0, 8).map((mount) => {
+                                  const pinned = mount.abilities.find((a) => a.id === ability.id);
+                                  return (
+                                    <li
+                                      key={mount.mountId}
+                                      className="flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-[0.72rem]"
+                                      data-testid="versioned-ability-mount"
+                                    >
+                                      <code className="font-mono text-foreground">
+                                        {mount.agentId || t("domainsPage.abilityCatalog.versioned.mountAnonymous")}
+                                      </code>
+                                      <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
+                                        {mount.mode === "resident"
+                                          ? t("domainsPage.abilityCatalog.versioned.mountResident")
+                                          : t("domainsPage.abilityCatalog.versioned.mountSpawn")}
+                                      </span>
+                                      {pinned ? (
+                                        <span className="font-mono text-foreground">v{pinned.version}</span>
+                                      ) : null}
+                                      <span className="text-muted-foreground" title={mount.digest}>
+                                        {shortAbilityDigest(mount.digest)}
+                                      </span>
+                                      <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">
+                                        {formatDate(mount.lastRefreshedAt || mount.updatedAt)}
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                                {mounts.length > 8 ? (
+                                  <li className="text-[0.68rem] text-muted-foreground">
+                                    +{mounts.length - 8}
+                                  </li>
+                                ) : null}
+                              </ul>
+                            )}
                           </div>
                         </>
                       ) : null}

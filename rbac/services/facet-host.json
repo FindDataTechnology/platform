@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：481 条写 + 511 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：482 条写 + 515 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -45,11 +45,25 @@
       "path": "/api/abilities/{id}"
     },
     {
+      "name": "abilities-id-channels-channel",
+      "title": "PUT /api/abilities/{id}/channels/{channel}",
+      "kind": "update",
+      "method": "PUT",
+      "path": "/api/abilities/{id}/channels/{channel}"
+    },
+    {
       "name": "abilities-id-versions-version",
       "title": "GET /api/abilities/{id}/versions/{version}",
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/{id}/versions/{version}"
+    },
+    {
+      "name": "abilities-channels-events",
+      "title": "GET /api/abilities/channels/events",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/channels/events"
     },
     {
       "name": "abilities-executions",
@@ -64,6 +78,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/executions/{id}"
+    },
+    {
+      "name": "abilities-mounts",
+      "title": "GET /api/abilities/mounts",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/mounts"
     },
     {
       "name": "abilities-mounts-id",
@@ -6135,6 +6156,13 @@
       "path": "/api/tide/attention"
     },
     {
+      "name": "tide-document-ledger",
+      "title": "GET /api/tide/document-ledger",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/document-ledger"
+    },
+    {
       "name": "tide-eval",
       "title": "GET /api/tide/eval",
       "kind": "read",
@@ -6364,6 +6392,13 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/tide/workstreams/create"
+    },
+    {
+      "name": "tide-workstreams-run",
+      "title": "GET /api/tide/workstreams/run",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/workstreams/run"
     },
     {
       "name": "toolkits",
@@ -6976,8 +7011,10 @@
         "abilities-get",
         "abilities-id",
         "abilities-id-versions-version",
+        "abilities-channels-events",
         "abilities-executions",
         "abilities-executions-id",
+        "abilities-mounts",
         "abilities-mounts-id",
         "abilities-relations-get",
         "ability-catalog",
@@ -7424,6 +7461,7 @@
         "teams-cards-for-fleet-fleet-id",
         "tide-activity",
         "tide-attention",
+        "tide-document-ledger",
         "tide-eval",
         "tide-evidence",
         "tide-evidence-bundle",
@@ -7445,6 +7483,7 @@
         "tide-stories",
         "tide-tasks",
         "tide-workstreams",
+        "tide-workstreams-run",
         "toolkits",
         "trace-turns",
         "trace-turns-id",
@@ -7493,9 +7532,12 @@
         "abilities-get",
         "abilities-post",
         "abilities-id",
+        "abilities-id-channels-channel",
         "abilities-id-versions-version",
+        "abilities-channels-events",
         "abilities-executions",
         "abilities-executions-id",
+        "abilities-mounts",
         "abilities-mounts-id",
         "abilities-mounts-id-refresh",
         "abilities-relations-get",
@@ -8363,6 +8405,7 @@
         "teams-cards-preview",
         "tide-activity",
         "tide-attention",
+        "tide-document-ledger",
         "tide-eval",
         "tide-evidence",
         "tide-evidence-bundle",
@@ -8396,6 +8439,7 @@
         "tide-workstreams",
         "tide-workstreams-action",
         "tide-workstreams-create",
+        "tide-workstreams-run",
         "toolkits",
         "trace-turns",
         "trace-turns-id",

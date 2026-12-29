@@ -208,3 +208,60 @@ test("lineage and spawn-execution routes expose append-only relations and execut
     await s.teardown();
   }
 });
+
+test("channel pointer moves are authenticated, audited, and mounts list by ability", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0") });
+    await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0-beta.1"), channel: "canary" });
+
+    let r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research" }], agentId: "chat-1", mode: "resident" });
+    const mountId = r.body.mountId;
+    assert.equal(r.body.snapshot.abilities[0].version, "1.1.0");
+
+    s.setUser(null);
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "1.0.0" });
+    assert.equal(r.status, 401);
+    s.setUser({ email: "reader@example.com", groups: ["reader"] });
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "1.0.0" });
+    assert.equal(r.status, 403);
+
+    s.setUser({ email: "owner@example.com", groups: ["creators"] });
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/canary", { version: "1.1.0", reason: "canary 收口" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.channel, "canary");
+
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "2.0.0-beta.1" });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_channel_prerelease");
+
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "1.0.0", reason: "回滚" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.fromVersion, "1.1.0");
+    assert.equal(r.body.version, "1.0.0");
+    assert.equal(r.body.ability.stableVersion, "1.0.0");
+    assert.equal(r.body.event.actor, "owner@example.com");
+
+    r = await s.request("GET", "/api/abilities/channels/events?abilityId=legal-research&channel=stable");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-channel-events/1");
+    assert.equal(r.body.count, 1);
+    assert.equal(r.body.events[0].toVersion, "1.0.0");
+    assert.equal(r.body.events[0].reason, "回滚");
+
+    r = await s.request("GET", "/api/abilities/mounts?abilityId=legal-research");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-mounts/1");
+    assert.equal(r.body.count, 1);
+    assert.equal(r.body.mounts[0].mountId, mountId);
+    assert.equal(r.body.mounts[0].agentId, "chat-1");
+
+    r = await s.request("POST", `/api/abilities/mounts/${mountId}/refresh`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.snapshot.abilities[0].version, "1.0.0");
+  } finally {
+    await s.teardown();
+  }
+});

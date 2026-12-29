@@ -31,6 +31,13 @@ const SILENT = { info() {}, warn() {}, error() {} };
 const FAKE_AGENT_SOURCE = String.raw`
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
+if (process.env.FAKE_ACP_ENV_FILE) {
+  appendFileSync(process.env.FAKE_ACP_ENV_FILE, JSON.stringify({
+    ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL ?? null,
+    ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN ?? null,
+    ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL ?? null,
+  }) + "\n");
+}
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 let mcpServersSeen = [];
 let pending = null;
@@ -2603,6 +2610,80 @@ test("routes: reloaded session summary/detail keeps abilityRefs, packId and abil
     assert.deepEqual(detail.abilityRefs, record.abilityRefs);
     assert.equal(detail.packId, "legal-solution");
     assert.deepEqual(detail.abilityMount, record.abilityMount);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("ACP chat session receives minted Anthropic credential env for claude-code", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const envFile = path.join(root, "agent-env.jsonl");
+  const calls = [];
+  let session;
+  try {
+    const record = recordFor({ workspace });
+    record.ownerEmail = "owner@example.com";
+    session = new AcpChatSession({
+      record,
+      storeDir,
+      log: SILENT,
+      spawnSpecFor: spawnSpecFor(agent, { FAKE_ACP_ENV_FILE: envFile }),
+      acpCredentialFor: async (args) => {
+        calls.push(args);
+        return {
+          ANTHROPIC_BASE_URL: "http://127.0.0.1:32080",
+          ANTHROPIC_AUTH_TOKEN: "sk-minted",
+          ANTHROPIC_API_KEY: "sk-minted",
+          ANTHROPIC_MODEL: "deepseek-flash",
+        };
+      },
+    });
+    const result = await session.runTurn("hello", () => {});
+    assert.equal(result.status, "done");
+    assert.deepEqual(calls[0], { email: "owner@example.com", harness: "claude-code", model: null });
+    const seen = JSON.parse(fs.readFileSync(envFile, "utf8").trim().split("\n")[0]);
+    assert.deepEqual(seen, {
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:32080",
+      ANTHROPIC_AUTH_TOKEN: "sk-minted",
+      ANTHROPIC_MODEL: "deepseek-flash",
+    });
+  } finally {
+    await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("route session creation records owner email for later credential resolution", async () => {
+  const { root, workspace } = makeTempRoot();
+  const dataRoot = path.join(root, "data");
+  const app = express();
+  app.use(express.json());
+  registerAcpChatRoutes(app, {
+    resolveUser: (req) => ({ email: String(req.headers["x-test-user"] || "") }),
+    dataRoot,
+    defaultCwd: workspace,
+    availableHarnesses: () => ["claude-code"],
+    spawnSpecFor: spawnSpecFor(path.join(root, "unused-agent.mjs")),
+    acpCredentialFor: async () => null,
+    log: SILENT,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const res = await fetch(`${base}/api/acp-chat/sessions`, {
+      method: "POST",
+      headers: { "x-test-user": "owner@example.com", "content-type": "application/json" },
+      body: JSON.stringify({ harness: "claude-code", cwd: workspace }),
+    });
+    assert.equal(res.status, 201);
+    const created = await res.json();
+    const saved = JSON.parse(fs.readFileSync(path.join(dataRoot, "acp-chat", `${created.id}.json`), "utf8"));
+    assert.equal(saved.ownerEmail, "owner@example.com");
+    assert.equal(created.ownerEmail, undefined, "owner email is not exposed in session summaries");
   } finally {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });
