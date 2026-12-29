@@ -1,0 +1,142 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补 us-wx-listing-review 的 story-evidence 载体 wanxing-listing-review-evidence：以真跑探针验证 fd-wanxing Runtime Plane 与 wanxing-facade 公开目录面的上架审核闸——未过审（pending/rejected）不进公共目录且提供者侧可见驳回原因，审核通过后目录可见且字段与提交一致；登记 acceptance.yaml 与蓝图 links.changes（v34），不触碰 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 等并发冲突文件。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-listing-review-probe.mjs",
+        "description": "新增真跑探针：加载兄弟仓 fd-wanxing 的真实 observer 应用 + SQLite 账本 + 回环 HTTP 上游 + wanxing-facade 公开目录路由（registerConsoleRoutes），不触网、不读本机凭据。acc-wx-lr-1：声明带 unit_price_usd=0.015 定价与 calling_method 调用方式的服务 wx-listing-review → 提交上架 pending（observer 与匿名公开目录 /api/wanxing/v1/catalog/workloads 均不可见）→ 审核驳回 rejected + rejection_reason → 公开目录列表无该服务、目录详情 404 CATALOG_WORKLOAD_NOT_FOUND（observer 与匿名公开面同判），提供者侧 workload 视图与 listings?status=rejected 可见未过审原因且 listed=false。acc-wx-lr-2：同一服务驳回后重新提交并审核通过 approved → observer 与匿名公开目录列表/详情均出现 wx-listing-review，pricing(0.015 USD/call)/calling_method/description/category/display_name/kind/owner 与提交一致，entry.stable_path=/api/fleet/v1/workloads/wx-listing-review/entry。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增 us-wx-listing-review.acc-wx-lr-1 / acc-wx-lr-2 场景判据：复用 resolveFdWanxingRoot 定位含 Runtime Plane 实现的 fd-wanxing 检出（支持 FD_WANXING_ROOT 覆盖、扫描 git worktree list，无可运行检出时临时检出钉住提交 d88d9f9 复用 node_modules，跑完清理），并校验检出确含上架审核闸实现（function submitListing(/function rejectListing(/CATALOG_WORKLOAD_NOT_FOUND 与 listing/submit、/catalog/workloads、/api/wanxing/v1/catalog/workloads 路由）；缺实现/依赖或断言失败具名报红，不 skip。"
+      },
+      {
+        "area": "openspec/changes/wanxing-listing-review-evidence/{.openspec.yaml,acceptance.yaml,proposal.md,tasks.yaml,tasks.md,specs/wanxing-listing-review-evidence/spec.md}",
+        "description": "新增故事证据载体 change：声明 2 条 dotted 场景 us-wx-listing-review.acc-wx-lr-1 / acc-wx-lr-2（command-succeeds 指向测试脚本，expect=pass），登记 Why/What/判据口径/Non-goals 与规格增量（4 条 Requirement / 4 个 Scenario）。"
+      },
+      {
+        "area": "product-blueprints/wanxing.yaml",
+        "description": "version 33→34、updated 2026-12-29：为 us-wx-listing-review 登记 links.changes: [wanxing-listing-review-evidence]，追加 history v34；故事正文、status=ready 与 acceptance 文本不变（不手改 verified）。本轮基于当前 main 重新落地，不触碰 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js 等并发冲突文件。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-005-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-listing-review --scenario acc-wx-lr-1",
+        "result": "pass us-wx-listing-review.acc-wx-lr-1：真跑 fd-wanxing 检出（含上架审核闸实现）通过 —— 声明带定价(0.015 USD/call)与调用方式的服务 → 提交上架 pending（observer 与匿名公开目录均不可见）→ 审核驳回 rejected（reason=定价与调用方式声明不一致：请补齐计费单位并重新提交上架，目录列表无该服务、详情 404 CATALOG_WORKLOAD_NOT_FOUND）→ 提供者视图 rejection_reason 可见且 listed=false，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wx-listing-review --scenario acc-wx-lr-2",
+        "result": "pass us-wx-listing-review.acc-wx-lr-2：同一服务驳回后重新提交 pending（目录仍不可见）→ 审核通过 approved → observer 与匿名公开目录列表/详情均出现 wx-listing-review，pricing(0.015 USD/call)、calling_method(POST /api/fleet/v1/workloads/wx-listing-review/entry/synthesize)、description/category/display_name/kind/owner 与提交一致，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs wanxing-listing-review-evidence",
+        "result": "wanxing-listing-review-evidence: 2 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing.yaml",
+        "result": "product-blueprints/wanxing.yaml: OK — 62 story(ies), version 34；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate wanxing-listing-review-evidence --strict",
+        "result": "Change 'wanxing-listing-review-evidence' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "tests 13 / pass 13 / fail 0，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check scripts/wanxing-listing-review-probe.mjs scripts/test-wanxing-runtime-stories.mjs",
+        "result": "Checked 2 files in 110ms. No fixes applied.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "探针依赖本机存在含 fd-wanxing Runtime Plane 上架审核闸实现（services/fleet-observer/workload-plane.js、observer.js、services/wanxing-facade/console.js）与已安装 node_modules（express/better-sqlite3）的 git 仓/检出；环境缺失时场景具名报红（不 skip、不静态放绿）。",
+      "真实上架审核与目录过滤行为由兄弟仓 fd-wanxing 实现（本仓不重复实现）；探针在 127.0.0.1 起真实 observer/facade/回环上游与临时 SQLite 数据根验证，不执行生产写入、不读取本机生产凭据；生产在架服务的线上实测需另行采集。",
+      "本包只补齐故事证据载体与判据，不改产品行为；蓝图 story-status 仍为 ready，由 Tide 证据链结算 verified（不手改）。",
+      "change 仍在活跃区待收尾归档；归档时需把规格增量合并进 openspec/specs/wanxing-listing-review-evidence/spec.md。"
+    ],
+    "followUps": [
+      "由 Tide 证据链按 acceptance.yaml 与真跑判据结算 us-wx-listing-review 的 verified（不手改蓝图 status）。",
+      "fd-wanxing 的上架审核/公开目录实现变更后，复跑两条场景命令确认探针仍绿。",
+      "收尾归档 wanxing-listing-review-evidence 并同步主规格 openspec/specs/wanxing-listing-review-evidence/spec.md。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-wanxing",
+      "path": "../../../../../product-blueprints/wanxing.yaml"
+    },
+    {
+      "id": "listing-review-probe",
+      "path": "../../../../../scripts/wanxing-listing-review-probe.mjs"
+    },
+    {
+      "id": "runtime-stories-test",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/wanxing-listing-review-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/wanxing-listing-review-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/wanxing-listing-review-evidence/tasks.yaml"
+    },
+    {
+      "id": "change-tasks-md",
+      "path": "../../../../../openspec/changes/wanxing-listing-review-evidence/tasks.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/wanxing-listing-review-evidence/specs/wanxing-listing-review-evidence/spec.md"
+    },
+    {
+      "id": "change-openspec",
+      "path": "../../../../../openspec/changes/wanxing-listing-review-evidence/.openspec.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-005 补全 us-wx-listing-review 故事证据：基于当前 main 新建 wanxing-listing-review-evidence（真跑探针 + 测试场景 + acceptance 声明 + 蓝图 links/history v34），两条验收场景真跑与校验通过"
+    }
+  ]
+}

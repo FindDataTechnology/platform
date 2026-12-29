@@ -253,6 +253,41 @@ function runSlaReadoutScenario(scenario) {
   }
 }
 
+// ── us-wx-listing-review：服务上架有审核闸，未过审不进目录（acc-wx-lr-1/2）──
+// 真跑 fd-wanxing Runtime Plane + wanxing-facade 公开目录面：带定价与调用方式
+// 的待上架服务提交上架后经审核驳回 → observer 与匿名公开目录均不可见、提供者
+// 侧可见未过审原因；同一服务重新提交并审核通过后目录可见且字段与提交一致。
+function runListingReviewScenario(scenario) {
+  const root = resolveFdWanxingRoot();
+  // 选到的检出必须确含上架审核闸实现（Runtime Plane v6+），避免命中旧分支检出后
+  // 把「缺上架审核能力」误报成行为失败。
+  const planeFile = path.join(root, "services/fleet-observer/workload-plane.js");
+  const observerFile = path.join(root, "services/fleet-observer/observer.js");
+  const consoleFile = path.join(root, "services/wanxing-facade/console.js");
+  let planeSrc = "";
+  let observerSrc = "";
+  let consoleSrc = "";
+  try { planeSrc = readFileSync(planeFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { observerSrc = readFileSync(observerFile, "utf8"); } catch { /* 下面具名报红 */ }
+  try { consoleSrc = readFileSync(consoleFile, "utf8"); } catch { /* 下面具名报红 */ }
+  if (!/function submitListing\s*\(/.test(planeSrc) || !/function rejectListing\s*\(/.test(planeSrc)
+    || !/CATALOG_WORKLOAD_NOT_FOUND/.test(planeSrc)
+    || !/\/workloads\/:id\/listing\/submit/.test(observerSrc) || !/\/catalog\/workloads/.test(observerSrc)
+    || !/\/api\/wanxing\/v1\/catalog\/workloads/.test(consoleSrc)) {
+    fail(`fd-wanxing 检出不含上架审核闸实现（需 Runtime Plane v6+）：${root}`);
+  }
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-listing-review-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`listing-review ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
 // ── us-wx-deploy-serve：部署一次即驻留，凭据即门面（acc-wx-5）──────────────
 // 先真跑 fd-wanxing Runtime Plane（声明 → 等待探针 healthy → 上架审核 → 目录
 // 可见 → 统一门面鉴权调用 → 同数据根重启仍驻留），再核对本 change 带日期的
@@ -479,6 +514,19 @@ const CHECKS = {
     // 真跑 fd-wanxing Runtime Plane + 公开目录面：刚上架无调用服务读数为
     // calls=0、availability=null、latency 全 null，不编造 100%/0ms。
     return runSlaReadoutScenario("acc-wx-sla-2");
+  },
+  "us-wx-listing-review.acc-wx-lr-1": () => {
+    // 真跑 fd-wanxing Runtime Plane + 公开目录面：带定价（unit_price_usd）与
+    // 调用方式（calling_method）的待上架服务提交上架 pending → 审核驳回 rejected →
+    // 公开目录列表无该服务、详情 404 CATALOG_WORKLOAD_NOT_FOUND；提供者侧
+    // workload 视图与 listings?status=rejected 可见未过审原因。
+    return runListingReviewScenario("acc-wx-lr-1");
+  },
+  "us-wx-listing-review.acc-wx-lr-2": () => {
+    // 真跑同一服务驳回后重新提交上架并审核通过 approved → 再查公开目录
+    // （observer 与匿名公开面），服务出现在列表与详情且 pricing/calling_method/
+    // description/category 等字段与提交一致。
+    return runListingReviewScenario("acc-wx-lr-2");
   },
   "us-wx-deploy-serve.acc-wx-5": () => {
     // 真跑 fd-wanxing Runtime Plane：声明即 online → 等待探针 healthy →
