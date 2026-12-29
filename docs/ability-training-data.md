@@ -164,3 +164,10 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
 - `spawn_executions[].training_group` 给出确定性 split 分组键：观测到 `task_id`（execution 或 `tide.session_opened` 推断）时为 `task:<task_id>`，缺失时为每个执行唯一的 `execution:<spawn_execution_id>` 回退组（不折叠为共享 unknown）；manifest `ability_training_quality.training_groups` 汇总 16 个任务组（14 个单样本、1 个 2 次、1 个 3 次，5 条执行处于多次尝试任务组），下游应按 `group_key` 整组划分。
 - 所有 per-harness / per-domain / per-version 矩阵桶新增 `single_ability_*` 细分；live 中 `commercial-analysis-company@1.0.0` total 1 但单能力 total 0（仅多能力 spawn），`research@1.0.0` total 18 / 单能力 17（complete 5 / partial 11 / unusable 1）。
 - bench 提交 `53e61af` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §37。
+
+
+### 6.11 失败归因与质量问题诊断矩阵（2026-12-29，v14；bench 侧）
+
+- `training_sample` 新增 `failure_class`（仅结构化 work evidence 的 `failure_class`/`facts.failureClass`，缺失 null，不从错误文本推断）与 `quality_issue_codes`（缺失/错误/截断的确定性问题码，截断不降 tier）；manifest 全局及 per-harness/domain/version 桶新增 `failure_class_counts`（含显式 `unobserved`）和 `quality_issue_combination_counts`。
+- live 19 spawns：`none=5`、`missing_transcript=3`、`missing_task_input_prompt+missing_outcome+missing_transcript=3`、`missing_outcome+missing_transcript=1`、`missing_transcript_response=2`、`missing_transcript_response+transcript_error=5`；`failure_class={"agent_failed":1,"infra_failed":4,"unobserved":14}`。
+- bench 提交 `4157f35` 已推 github main 并部署，详见 bench `docs/bench-observation-dogfood.md` §38。
