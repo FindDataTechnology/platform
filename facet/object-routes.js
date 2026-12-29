@@ -715,6 +715,7 @@ export function buildObjectLibrary({
       runtimeDocuments: runtimeDocuments?.summary?.total ?? 0,
       runtimeDocumentPresent: runtimeDocuments?.summary?.present ?? 0,
       runtimeDocumentRequiredMissing: runtimeDocuments?.summary?.requiredMissing ?? 0,
+      runtimeDocumentRequiredClosedByCanceled: runtimeDocuments?.summary?.requiredClosedByCanceled ?? 0,
       runtimeDocumentInvalid: runtimeDocuments?.summary?.invalid ?? 0,
       runtimeDocumentDrift: runtimeDocuments?.summary?.templateDrift ?? 0,
       runtimeDocumentDeprecated: runtimeDocuments?.summary?.templateDeprecated ?? 0,

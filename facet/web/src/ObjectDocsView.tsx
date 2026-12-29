@@ -74,6 +74,7 @@ type RuntimeSummary = {
   required: number;
   requiredPresent: number;
   requiredMissing: number;
+  requiredClosedByCanceled?: number;
   autoDrafted: number;
   autoDraftVerifyPassed: number;
   autoDraftVerifyFailed: number;
@@ -84,6 +85,7 @@ type RuntimeSummary = {
   pendingActive?: number;
   pendingStalled?: number;
   pendingByPacketStatus?: Record<string, number>;
+  notApplicableByPacketStatus?: Record<string, number>;
   remediationCounts: Record<string, number>;
 };
 type RuntimeModeSummary = RuntimeSummary & { mode: string; runs: number; packets: number };
@@ -1029,6 +1031,9 @@ export function ObjectDocsView() {
             <Pill tone={(runtime.summary?.requiredMissing || 0) > 0 ? "border-destructive/50 text-destructive" : undefined}>
               {lt("必选缺失")} {runtime.summary?.requiredMissing ?? 0}
             </Pill>
+            <Pill tone={(runtime.summary?.requiredClosedByCanceled || 0) > 0 ? "border-warning/55 text-warning" : undefined}>
+              {lt("取消包关闭必选")} {runtime.summary?.requiredClosedByCanceled ?? 0}
+            </Pill>
             <Pill>{lt("自动起草")} {runtime.summary?.autoDrafted ?? 0}</Pill>
             <Pill tone={(runtime.summary?.pendingStalled || 0) > 0 ? "border-warning/55 text-warning" : undefined}>
               {lt("pending 进行中/停滞")} {runtime.summary?.pendingActive ?? 0}/{runtime.summary?.pendingStalled ?? 0}
@@ -1166,8 +1171,8 @@ export function ObjectDocsView() {
               <p className="text-xs text-muted-foreground">{lt("当前筛选下没有待处理的文档")}</p>
             ) : (
               <ul className="grid gap-2 md:grid-cols-2">
-                {filteredActionables.slice(0, 12).map((a, idx) => (
-                  <li key={`${a.sprintId}-${a.packetId}-${a.documentId}-${idx}`} className="rounded-lg border border-border p-2.5 text-[0.72rem]">
+                {filteredActionables.slice(0, 12).map((a) => (
+                  <li key={`${a.sprintId}-${a.packetId}-${a.documentId}-${a.status}-${a.path || ""}`} className="rounded-lg border border-border p-2.5 text-[0.72rem]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Pill tone={a.status === "invalid" ? "border-destructive/50 text-destructive" : undefined}>{a.status}</Pill>
                       <span className="font-medium">{a.title || a.documentId}</span>
@@ -1183,8 +1188,8 @@ export function ObjectDocsView() {
                     </div>
                     {(a.remediation?.fields || []).length > 0 ? (
                       <ul className="mt-1 space-y-0.5 text-destructive">
-                        {(a.remediation?.fields || []).slice(0, 3).map((f, i) => (
-                          <li key={i} className="break-words font-mono">{f.path || f.code}{f.message ? ` · ${f.message}` : ""}</li>
+                        {(a.remediation?.fields || []).slice(0, 3).map((f) => (
+                          <li key={`${f.code}-${f.path || ""}-${f.message || ""}`} className="break-words font-mono">{f.path || f.code}{f.message ? ` · ${f.message}` : ""}</li>
                         ))}
                       </ul>
                     ) : null}

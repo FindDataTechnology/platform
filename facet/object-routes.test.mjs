@@ -69,7 +69,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.ok, true);
   assert.equal(lib.schema, "facet-object-documents/1");
   assert.equal(lib.counts.templates, 12);
-  assert.equal(lib.counts.instances, 31);
+  assert.equal(lib.counts.instances, 30);
   assert.equal(lib.counts.invalidInstances, 0);
   assert.equal(lib.counts.domainCapabilityDocuments, 20);
   assert.equal(lib.counts.pilotCapabilityDocuments, 1);
@@ -274,6 +274,7 @@ test("buildObjectDocument returns blocks, template detail and history for a know
   const v11 = buildObjectDocument("facet-capability-assembly@1.0.1", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" });
   assert.ok(v11, "version-qualified ref resolves the upgraded instance");
   assert.equal(v11.document.slug, "facet-capability-assembly-v11");
+  assert.equal(buildObjectDocument("facet-capability-assembly@1.0.0", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" }), null, "deprecated architecture instance is removed from the builtin library");
   const refs = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin" }).instances.map((i) => i.ref);
   assert.equal(new Set(refs).size, refs.length, "instance refs are unique even when ids repeat across versions");
   assert.equal(buildObjectDocument("does-not-exist", { dir: DEFAULT_OBJECTS_DIR, source: "builtin" }), null);
@@ -369,7 +370,7 @@ test("routes are anonymous GET, no-store, and read the store live on every reque
   assert.equal(list.headers["cache-control"], "no-store");
   assert.equal(list.body.ok, true);
   assert.equal(list.body.store.source, "configured");
-  assert.equal(list.body.counts.instances, 31);
+  assert.equal(list.body.counts.instances, 30);
 
   const detail = await call("GET", "/api/object-documents/:id", { params: { id: "investment-research-solution" } });
   assert.equal(detail.statusCode, 200);

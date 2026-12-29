@@ -504,8 +504,13 @@ test("document ledger treats unresolved documents of canceled packets as not app
     assert.equal(ledger.summary.present, 1);
     assert.equal(ledger.summary.invalid, 0);
     assert.equal(ledger.summary.notApplicable, 1);
+    assert.equal(ledger.summary.requiredClosedByCanceled, 1);
+    assert.deepEqual(ledger.summary.notApplicableByPacketStatus, { canceled: 1 });
     assert.equal(ledger.summary.actionable, 0);
     assert.equal(ledger.summary.requiredMissing, 0);
+    const compact = summarizeDocumentLedgerForObjects(ledger);
+    assert.equal(compact.summary.requiredClosedByCanceled, 1);
+    assert.deepEqual(compact.summary.notApplicableByPacketStatus, { canceled: 1 });
     const closed = ledger.runs[0].documents.find((doc) => doc.documentId === "change-summary");
     assert.equal(closed.status, "not_applicable");
     assert.equal(closed.closedFromStatus, "invalid");
