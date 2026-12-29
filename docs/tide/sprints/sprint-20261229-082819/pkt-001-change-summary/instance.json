@@ -1,0 +1,187 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change agent-rbac-local-directory-evidence（故事 us-rbac-local-directory 的验收证据载体）收尾归档：该 change 的 10/10 任务已勾选完成且主 spec openspec/specs/agent-rbac-local-directory/spec.md 已与 delta 同步，本包经 openspec archive agent-rbac-local-directory-evidence --yes --json 将其归档至 openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence（archivedAs=2026-12-29-agent-rbac-local-directory-evidence，specsUpdated=false：主 spec 已同步、归档前后逐字节一致），活跃区不再保留该 change；归档后复跑自包含判据 11/11、相关回归 49/49、真 PostgreSQL 临时 schema + 真 Express loopback + 真 ACP 子进程探针 A1/A2/A3 PASS、主 spec strict 校验通过、Goal Loop 缺口扫描对本 change/故事 0 命中，并按 doc-change-summary@1.0.0 补全本包变更摘要对象实例（status=review）。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-local-directory-evidence/ → openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence/（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/agent-rbac-local-directory/spec.md）",
+        "description": "执行 `openspec archive agent-rbac-local-directory-evidence --yes --json` 将已完成（tasks.md 10/10 已勾选）的活跃区 change 整体移入归档区，归档名为 2026-12-29-agent-rbac-local-directory-evidence；输出 archivedAs=2026-12-29-agent-rbac-local-directory-evidence、specsUpdated=false（totals added/modified/removed/renamed 均为 0），归档目录保留全部 5 个文件，活跃区 openspec/changes/ 不再包含该 change。未修改 product-blueprints/agent-rbac.yaml、历史归档或台账。"
+      },
+      {
+        "area": "openspec/specs/agent-rbac-local-directory/spec.md（未改动）",
+        "description": "主 spec 在来源包 sprint-1798501511565/pkt-013 已按 delta 同步落盘（Purpose 与 5 条 Requirement / 5 条 Scenario 正文一致）；归档前备份 sha256=a54ca200d8adf47b649da065cd7dead387f5dc6f3bdde03f20fd074f23ff90c0，归档后 diff 无差异，`openspec validate agent-rbac-local-directory --type spec --strict` 输出 Specification 'agent-rbac-local-directory' is valid，未借归档改动任何规格正文。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-082819/pkt-001-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板骨架补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps，refs 以相对路径指向归档后的 change 各文件、主 spec、agent-rbac 蓝图、目录裁决/ACP 目录闸/权限面报警实现（lib/rbac-directory.js、lib/rbac-acp-gate.js、facet/acp-chat.js、lib/rbac-surface-alarm.js）、判据测试与真 PG 探针，以及来源包变更摘要；status 由 draft 置为 review、version 置 1.0.0，并在 changelog 追加本次记录；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate agent-rbac-local-directory-evidence --strict（归档前）",
+        "result": "exit 0：Change 'agent-rbac-local-directory-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-local-directory-evidence（归档前 / 归档后）",
+        "result": "归档前 exit 0：agent-rbac-local-directory-evidence: 3 scenario declaration(s) valid；归档后 exit 0：agent-rbac-local-directory-evidence: no acceptance.yaml scenarios (ok)（脚本只扫活跃区；acceptance.yaml 随归档目录保留）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-local-directory-evidence（归档前）",
+        "result": "exit 0：ensure-purpose: agent-rbac-local-directory-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "exit 0：product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 62；✔ strict 通过（未改动蓝图，仅核对既有登记仍合法，us-rbac-local-directory.status 保持 ready）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive agent-rbac-local-directory-evidence --yes --json",
+        "result": "exit 0：archive.change=agent-rbac-local-directory-evidence，archivedAs=2026-12-29-agent-rbac-local-directory-evidence，path=openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence，specsUpdated=false，totals{added:0,modified:0,removed:0,renamed:0}；归档后活跃区不再包含该 change，归档目录含 .openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/agent-rbac-local-directory/spec.md；主 spec 归档前后 diff 为空（逐字节一致）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-local-directory --type spec --strict（归档后）",
+        "result": "exit 0：Specification 'agent-rbac-local-directory' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict --json（筛选 2026-12-29-agent-rbac-local-directory-evidence）",
+        "result": "条目 {\"id\":\"2026-12-29-agent-rbac-local-directory-evidence\",\"type\":\"change\",\"valid\":true,\"issues\":[],\"durationMs\":0}；全量 --archived 校验的既有历史欠账与本包无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs（归档后，临时软链 node_modules）",
+        "result": "exit 0：tests 11 / pass 11 / fail 0 / skipped 0（7 条真子进程 ACP + 真临时目录文件 IO 用例含 A1/A2/A3、符号链接逃逸拒写、慢审计等待落库、显式 deny/context、宿主接线契约 + 4 条目录裁决纯函数用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-single-decision-point.test.mjs test/rbac-decision.test.mjs test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs test/rbac-business-api.test.mjs test/rbac-authorize-identity.test.mjs facet/acp-chat.test.mjs（归档后）",
+        "result": "exit 0：tests 49 / pass 49 / fail 0 / skipped 0，既有统一裁决/目录/业务动作/授权身份/ACP 会话相关回归全部通过（tasks 2.2 提到的 test/rbac-acp-gate.test.mjs 与 test/rbac-surface-alarm.test.mjs 在仓库中不存在）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-rbac-local-directory.mjs --all（归档后，真 PostgreSQL 127.0.0.1:5432/tide 独立临时 schema 跑完 DROP + 真 Express loopback + 真 ACP 子进程）",
+        "result": "exit 0：us-rbac-local-directory A1 PASS readA=allow writeB=allow writeA=deny (目录声明 role-a-ro 仅允许 read，不含 update（声明已收窄）) file=unchanged rows=5；us-rbac-local-directory A2 PASS first=write:ok downgraded=deny (目录声明 role-b 仅允许 read，不含 update（声明已收窄）) restored=allow file=two；us-rbac-local-directory A3 PASS sawPermissionRequest=false enforced=false dirEnforced=false reason=工具/目录限制未生效（无权限请求面） alarm=RBAC_SURFACE_UNENFORCED；末行 RBAC_LOCAL_DIRECTORY_ACCEPTANCE 3/3 passed",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs（归档后）",
+        "result": "tests 4 / pass 3 / fail 1：整仓检查仍红，但 complete-but-open offender 列表已不含本 change（剩余 4 条为 agent-rbac-shop-directory-enforce-evidence、ops-incident-20261228-0052-node-cheap-6-6443、securities-portfolio-breakdown-evidence、sentiment-analysis-export-evidence，均为并行工作包 scope 之外）",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; const r = scanRepoGaps({repoRoot: process.cwd(), blueprint: \"agent-rbac\", limit: 200, ref: \"HEAD\"}); ...'（归档后）",
+        "result": "agent-rbac 候选缺口 total=19；对 agent-rbac-local-directory-evidence 与 us-rbac-local-directory 的命中 0 条（归档后既无该 change 的收尾归档候选，也无 us-rbac-local-directory 的 no-carrier 故事缺口）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-082819/pkt-001-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包仅做收尾归档与文档对象补全，未改任何运行时实现或主 spec 正文；归档后的 change 目录保持与归档前逐字节一致。",
+      "openspec CLI 2.1.0 对已归档 change 不再识别 `openspec validate <id> --strict`，归档条目的校验口径为 `openspec validate --archived --strict --json`（本 change valid=true、issues=[]）。",
+      "本工作树初始无 node_modules，单测与真 PG 探针经临时软链 /Users/chengsishi/finddata/paas/node_modules 运行；验证完成后已删除该软链（.gitignore 忽略 node_modules，未进入变更）；集成工作树复跑探针时需保证依赖可解析。",
+      "仓库级 archive hygiene 整仓检查仍红：剩余 4 条并行活跃 change 全任务勾选但未归档，超出本包 scope 未处理；本 change 已移出 offender 列表。",
+      "工作树初始即存在 .facet-acp-sessions.json 的既有修改（会话运行时文件），非本包改动，未做处理。",
+      "故事 us-rbac-local-directory 的 status 仍为 ready，未手改蓝图；是否升为 verified 由 Tide 门禁/裁决按归档后的 acceptance.yaml 与实测证据判定。"
+    ],
+    "followUps": [
+      "Tide 串行集成本包后，在集成分支复核 openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence 与 openspec/specs/agent-rbac-local-directory/spec.md 留存一致，并复跑 node --test test/rbac-local-directory.test.mjs test/rbac-directory.test.mjs 与真 PostgreSQL 探针。",
+      "并行工作包继续收口其余 4 条 fully-ticked-but-open 的活跃 change（归档或在 openspec/archive-pending.json 登记理由与到期日）。",
+      "由 Tide gate/verdict 依据归档后的 acceptance.yaml 与判据输出，结算 us-rbac-local-directory 是否晋级 verified；不要手改蓝图 status。",
+      "后续若改动 lib/rbac-directory.js、lib/rbac-acp-gate.js、facet/acp-chat.js、lib/rbac-surface-alarm.js 或判据脚本，需重跑 11 条自包含判据、49 条相关回归与真 PG A1/A2/A3 探针确认口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence/tasks.md"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence/specs/agent-rbac-local-directory/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/agent-rbac-local-directory/spec.md"
+    },
+    {
+      "id": "directory-lib",
+      "path": "../../../../../lib/rbac-directory.js"
+    },
+    {
+      "id": "acp-gate-lib",
+      "path": "../../../../../lib/rbac-acp-gate.js"
+    },
+    {
+      "id": "acp-chat",
+      "path": "../../../../../facet/acp-chat.js"
+    },
+    {
+      "id": "surface-alarm-lib",
+      "path": "../../../../../lib/rbac-surface-alarm.js"
+    },
+    {
+      "id": "self-contained-test",
+      "path": "../../../../../test/rbac-local-directory.test.mjs"
+    },
+    {
+      "id": "directory-test",
+      "path": "../../../../../test/rbac-directory.test.mjs"
+    },
+    {
+      "id": "pg-probe-script",
+      "path": "../../../../../scripts/test-rbac-local-directory.mjs"
+    },
+    {
+      "id": "agent-rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "origin-change-summary",
+      "path": "../../sprint-1798501511565/pkt-013-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 完成 change agent-rbac-local-directory-evidence 收尾归档：openspec archive 将已完成（10/10 任务勾选、主 spec 已同步）的 change 移入 openspec/changes/archive/2026-12-29-agent-rbac-local-directory-evidence（specsUpdated=false，主 spec 逐字节未变，活跃区不再保留）；归档后复跑自包含判据 11/11、相关回归 49/49、真 PostgreSQL A1/A2/A3 探针 PASS、spec strict 校验、Goal Loop 缺口扫描 0 命中与对象实例校验；补全本变更摘要对象实例并记录真实命令输出"
+    }
+  ]
+}
