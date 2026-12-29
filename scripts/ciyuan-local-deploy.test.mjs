@@ -95,6 +95,7 @@ test("parseArgs reads env defaults and CLI flags", () => {
     sub2apiExe: "",
     redisServer: "",
     pgAdminUrl: "",
+    pricingFile: "",
     rootDir: "",
   });
   assert.throws(() => parseArgs(["--port", "abc"], {}), /--port/);

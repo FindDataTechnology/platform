@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ── 萬星词元 · Windows 原生直装（v0.12，无 Docker）─────────────────────────
+// ── 萬星词元 · Windows 原生直装（v0.13.1，无 Docker）────────────────────────
 //
 // 设计约束：
 //   · 复用本机唯一 PostgreSQL（127.0.0.1:5432），只建逻辑 role=ciyuan + database=ciyuan_local；
@@ -155,6 +155,25 @@ function candidateFiles({ rootDir, stateDir, env, opts, kind }) {
   return [...explicit, ...bundled, state].filter(Boolean).map((p) => path.resolve(p));
 }
 
+function candidatePricingFiles({ rootDir, stateDir, env, opts }) {
+  const explicit = [opts.pricingFile, env.CIYUAN_PRICING_FILE];
+  const resourceRoots = [
+    env.FACET_RESOURCES_DIR ? path.join(env.FACET_RESOURCES_DIR, "ciyuan") : null,
+    path.join(rootDir, "resources", "ciyuan"),
+    path.resolve(rootDir, "..", "ciyuan"),
+  ].filter(Boolean);
+  const bundled = [];
+  for (const root of resourceRoots) {
+    bundled.push(path.join(root, "win32-x64", "model_pricing.json"));
+    bundled.push(path.join(root, "model_pricing.json"));
+  }
+  // 开发机/仓库内直接跑（rootDir 指向 platform 或 sub2api 仓库）时也能取到内置回退定价。
+  bundled.push(path.join(rootDir, "backend", "resources", "model-pricing", "model_prices_and_context_window.json"));
+  bundled.push(path.resolve(rootDir, "..", "sub2api", "backend", "resources", "model-pricing", "model_prices_and_context_window.json"));
+  const state = path.join(stateDir, "data", "model_pricing.json");
+  return [...explicit, ...bundled, state].filter(Boolean).map((p) => path.resolve(p));
+}
+
 export function resolveWindowsBinaries({
   rootDir,
   stateDir,
@@ -179,7 +198,14 @@ export function resolveWindowsBinaries({
       .find(Boolean);
     if (where.status === 0 && found && existsSync(found)) redisExe = found;
   }
-  return { sub2apiExe, redisExe };
+  let pricingFile = null;
+  for (const file of candidatePricingFiles({ rootDir, stateDir, env, opts })) {
+    if (existsSync(file)) {
+      pricingFile = file;
+      break;
+    }
+  }
+  return { sub2apiExe, redisExe, pricingFile };
 }
 
 export function resolvePgAdminUrl({ opts = {}, env = {} } = {}) {
@@ -331,8 +357,9 @@ export async function ensureWindowsRedis({
   spawnFn = spawnDetached,
   pingFn = redisPing,
   waitMs = 15000,
+  pingTimeoutMs = 5000,
 } = {}) {
-  if (await pingFn({ port, password })) return { started: false, port: String(port) };
+  if (await pingFn({ port, password, timeoutMs: pingTimeoutMs })) return { started: false, port: String(port) };
   const args = [
     "--bind",
     "127.0.0.1",
@@ -352,7 +379,7 @@ export async function ensureWindowsRedis({
   const pid = spawnFn(redisExe, args, { logFile: paths.redisLog, env });
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
-    if (await pingFn({ port, password })) {
+    if (await pingFn({ port, password, timeoutMs: pingTimeoutMs })) {
       fs.mkdirSync(path.dirname(paths.redisPid), { recursive: true });
       fs.writeFileSync(paths.redisPid, String(pid));
       return { started: true, pid, port: String(port) };
@@ -380,6 +407,12 @@ function sub2apiEnv({ env = {}, stateEnv, port, dataDir, paths }) {
     ...env,
     DATA_DIR: dataDir,
     AUTO_SETUP: "true",
+    // 首次建库要跑 180+ 个顺序迁移；Windows（尤其磁盘慢/共享 PG 远程盘）上默认 60s 会中途超时，
+    // 表现为 record migration ...: driver: bad connection。给足 10 分钟预算。
+    SETUP_MIGRATION_TIMEOUT_SECONDS: "600",
+    // 固定定价缓存目录：部署前把随包 model_pricing.json 复制到这里，启动时直接命中本地文件，
+    // 不因 raw.githubusercontent.com 在受限网络超时而卡住首次启动（远端哈希校验转为后台）。
+    PRICING_DATA_DIR: dataDir,
     DATABASE_HOST: PG_HOST,
     DATABASE_PORT: PG_PORT,
     DATABASE_USER: PG_USER,
@@ -409,7 +442,13 @@ export async function waitForHttp(url, { fetchImpl = fetch, timeoutMs = 20000, o
   while (Date.now() < deadline) {
     try {
       const res = await fetchImpl(url, { signal: AbortSignal.timeout(4000), cache: "no-store" });
-      if (okFn(res)) return { ok: true, status: res.status };
+      const ok = okFn(res);
+      try {
+        await res.body?.cancel?.();
+      } catch {
+        /* ignore body cancel errors */
+      }
+      if (ok) return { ok: true, status: res.status };
       lastError = `HTTP ${res.status}`;
     } catch (err) {
       lastError = String(err?.message || err);
@@ -508,6 +547,15 @@ export async function startWindowsSub2api({
     throw new Error(`sub2api 未在 ${waitMs / 1000}s 内就绪（${health.error || "timeout"}）${tail ? `：${redactSecrets(tail).slice(-500)}` : ""}`);
   }
   return { started: true, pid, baseUrl };
+}
+
+export function startWindowsLogonTask({ runFn = defaultRun, taskName = WINDOWS_TASK_NAME } = {}) {
+  const res = runFn("schtasks", ["/Run", "/TN", taskName]);
+  return {
+    started: res.status === 0,
+    taskName,
+    error: res.status === 0 ? "" : redactSecrets(res.stderr || res.stdout || res.error).trim().slice(0, 300),
+  };
 }
 
 export function installWindowsLogonTask({
@@ -717,6 +765,23 @@ export async function runWindowsDeploy({
     };
   }
 
+  const pricingDest = path.join(paths.dataDir, "model_pricing.json");
+  let pricing = { copied: false, path: pricingDest, source: null };
+  if (preflight.binaries.pricingFile) {
+    try {
+      fs.mkdirSync(paths.dataDir, { recursive: true });
+      if (path.resolve(preflight.binaries.pricingFile) !== path.resolve(pricingDest)) {
+        fs.copyFileSync(preflight.binaries.pricingFile, pricingDest);
+        pricing = { copied: true, path: pricingDest, source: preflight.binaries.pricingFile };
+        log(`[ciyuan-deploy] 已写入本地模型定价缓存 ${pricingDest}（离线启动不依赖远端下载）`);
+      } else {
+        pricing = { copied: false, path: pricingDest, source: preflight.binaries.pricingFile };
+      }
+    } catch (err) {
+      pricing = { copied: false, path: pricingDest, source: preflight.binaries.pricingFile, error: redactSecrets(err?.message || err) };
+    }
+  }
+
   const redisPort = String(stateEnv.CIYUAN_LOCAL_REDIS_PORT || WINDOWS_REDIS_PORT);
   let redis;
   try {
@@ -753,7 +818,7 @@ export async function runWindowsDeploy({
       env: effectiveEnv,
       spawnFn: deps.spawnFn || spawnDetached,
       fetchImpl,
-      waitMs: deps.healthWaitMs || 90000,
+      waitMs: deps.healthWaitMs || 240000,
     });
   } catch (err) {
     return {
@@ -835,7 +900,7 @@ export async function runWindowsDeploy({
     log(settings.updated ? "[ciyuan-deploy] 已写入 FACET Windows settings.json（重启 FACET 后生效）" : `[ciyuan-deploy] 未写入 FACET settings.json：${settings.reason}`);
   }
 
-  const service = installWindowsLogonTask({
+  const installedService = installWindowsLogonTask({
     stateDir,
     rootDir,
     scriptPath: opts.entryScript || path.join(rootDir, "scripts", "ciyuan-local-deploy.mjs"),
@@ -843,6 +908,43 @@ export async function runWindowsDeploy({
     runFn,
     port,
   });
+
+  // 部署验证通过后把进程交给计划任务托管：停掉本次直接拉起的 redis/sub2api，
+  // 再运行登录任务（--serve 守护循环），等 /health 由任务进程恢复。
+  // 这样部署终端/SSH 退出后服务仍存活，登录后也能自启。
+  const service = { ...installedService, started: false, handoff: false };
+  if (installedService.installed) {
+    stopWindowsPid(paths.serverPid, { runFn });
+    stopWindowsPid(paths.redisPid, { runFn });
+    await sleep(500);
+    const started = startWindowsLogonTask({ runFn });
+    service.started = started.started;
+    service.error = started.error || service.error;
+    const serviceWaitMs = deps.serviceWaitMs || 240000;
+    const health = await waitForHttp(`${baseUrl}/health`, {
+      fetchImpl,
+      timeoutMs: serviceWaitMs,
+    });
+    service.handoff = health.ok;
+    if (!health.ok) {
+      return {
+        ok: false,
+        phase: "service",
+        exitCode: 1,
+        platform: "win32",
+        stateDir,
+        baseUrl,
+        error: `计划任务已注册但服务未在 ${serviceWaitMs / 1000}s 内由任务接管${started.error ? `：${started.error}` : ""}`,
+        repo: preflight.repo,
+        postgres,
+        redis,
+        sub2api,
+        pricing,
+        service,
+        wire,
+      };
+    }
+  }
 
   // 只读观测元信息（无密钥）：供 FACET localRecipe 在 Windows 上定位随包二进制、
   // 登录任务脚本与 pid，避免把未复制到 state/bin 的随包 exe 误报为缺失。
@@ -860,6 +962,7 @@ export async function runWindowsDeploy({
     database: { host: PG_HOST, port: Number(PG_PORT), user: PG_USER, database: PG_DB },
     redis: { host: "127.0.0.1", port: Number(redisPort) },
     service: { kind: "schtasks", label: WINDOWS_TASK_NAME, taskFile: paths.runCmd, installed: service.installed === true },
+    pricingFile: pricing.path,
     updatedAt: new Date().toISOString(),
   };
   fs.mkdirSync(path.dirname(paths.deployMetaFile), { recursive: true });
@@ -895,6 +998,7 @@ export async function runWindowsDeploy({
     postgres,
     redis,
     sub2api,
+    pricing,
     service,
     wire,
     verify,
@@ -911,9 +1015,11 @@ export async function runWindowsServe({
   log = () => {},
 } = {}) {
   const paths = windowsPaths({ stateDir });
+  log(`[ciyuan-serve] starting port=${port} stateDir=${stateDir}`);
   const { env: stateEnv } = ensureWindowsEnvFile({ stateDir, env });
   const currentEnv = { ...stateEnv, ...readEnvFile(paths.envFile) };
   const binaries = resolveWindowsBinaries({ rootDir, stateDir, env, opts: {} });
+  log(`[ciyuan-serve] binaries sub2api=${binaries.sub2apiExe ? "yes" : "no"} redis=${binaries.redisExe ? "yes" : "no"}`);
   if (!binaries.sub2apiExe || !binaries.redisExe) {
     const missing = [];
     if (!binaries.sub2apiExe) missing.push("sub2api.exe");
@@ -927,10 +1033,22 @@ export async function runWindowsServe({
     port: redisPort,
     password: currentEnv.CIYUAN_LOCAL_REDIS_PASSWORD,
     env,
+    waitMs: 60000,
+    pingTimeoutMs: 6000,
   });
+  log(`[ciyuan-serve] redis ready port=${redisPort}`);
   const baseUrl = `http://127.0.0.1:${port}`;
   while (true) {
     if (!(await waitForHttp(`${baseUrl}/health`, { timeoutMs: 1500 })).ok) {
+      await ensureWindowsRedis({
+        redisExe: binaries.redisExe,
+        paths,
+        port: redisPort,
+        password: currentEnv.CIYUAN_LOCAL_REDIS_PASSWORD,
+        env,
+        waitMs: 60000,
+        pingTimeoutMs: 6000,
+      });
       const childEnv = sub2apiEnv({ env, stateEnv: currentEnv, port, dataDir: paths.dataDir, paths });
       const fd = fs.openSync(paths.serverLog, "a");
       let child;

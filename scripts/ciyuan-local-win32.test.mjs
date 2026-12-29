@@ -33,7 +33,8 @@ function touch(file) {
 function makeResources(root) {
   const sub2apiExe = touch(path.join(root, "resources", "ciyuan", "win32-x64", "sub2api.exe"));
   const redisExe = touch(path.join(root, "resources", "ciyuan", "win32-x64", "redis", "redis-server.exe"));
-  return { sub2apiExe, redisExe };
+  const pricingFile = touch(path.join(root, "resources", "ciyuan", "win32-x64", "model_pricing.json"));
+  return { sub2apiExe, redisExe, pricingFile };
 }
 
 function fakePgModule() {
@@ -83,11 +84,25 @@ function fakeMintFetch() {
 test("resolveWindowsBinaries prefers explicit, then bundled resources, then PATH", () => {
   const tmp = tmpDir();
   try {
-    const { sub2apiExe, redisExe } = makeResources(tmp);
+    const { sub2apiExe, redisExe, pricingFile } = makeResources(tmp);
     const stateDir = path.join(tmp, "state");
     const found = resolveWindowsBinaries({ rootDir: tmp, stateDir, env: {}, opts: {}, runFn: () => ({ status: 1, stdout: "" }) });
     assert.equal(found.sub2apiExe, sub2apiExe);
     assert.equal(found.redisExe, redisExe);
+    assert.equal(found.pricingFile, pricingFile);
+
+    const repoPricing = touch(path.join(tmp, "sub2api", "backend", "resources", "model-pricing", "model_prices_and_context_window.json"));
+    const viaRepoPricing = resolveWindowsBinaries({
+      rootDir: path.join(tmp, "sub2api"),
+      stateDir: path.join(tmp, "state-repo"),
+      env: {},
+      opts: { sub2apiExe, redisServer: redisExe },
+      runFn: () => ({ status: 1, stdout: "" }),
+    });
+    assert.equal(viaRepoPricing.pricingFile, repoPricing);
+    const explicitPricing = touch(path.join(tmp, "custom", "model_pricing.json"));
+    const viaPricingOpt = resolveWindowsBinaries({ rootDir: tmp, stateDir, env: {}, opts: { pricingFile: explicitPricing }, runFn: () => ({ status: 1, stdout: "" }) });
+    assert.equal(viaPricingOpt.pricingFile, explicitPricing);
 
     const explicitExe = touch(path.join(tmp, "custom", "sub2api.exe"));
     const explicitRedis = touch(path.join(tmp, "custom", "redis-server.exe"));
@@ -344,6 +359,7 @@ test("runWindowsDeploy runs native flow: PG reuse, Redis, key mint, settings wir
     };
     const spawns = [];
     const taskCalls = [];
+    const killCalls = [];
     const args = parseArgs([
       "--state-dir", stateDir,
       "--port", "32080",
@@ -356,6 +372,7 @@ test("runWindowsDeploy runs native flow: PG reuse, Redis, key mint, settings wir
       homeDir,
       runFn: (cmd, argv) => {
         if (cmd === "schtasks") taskCalls.push(argv);
+        if (cmd === "taskkill") killCalls.push(argv);
         return { status: 0, stdout: "", stderr: "" };
       },
       fetchImpl,
@@ -400,7 +417,12 @@ test("runWindowsDeploy runs native flow: PG reuse, Redis, key mint, settings wir
     assert.equal(spawns[1].opts.env.DATABASE_USER, "ciyuan");
     assert.equal(spawns[1].opts.env.DATABASE_DBNAME, "ciyuan_local");
     assert.equal(spawns[1].opts.env.REDIS_PORT, "6390");
-    assert.equal(taskCalls.length, 1);
+    assert.equal(taskCalls.length, 2);
+    assert.ok(taskCalls[0].includes("/Create"));
+    assert.deepEqual(taskCalls[1], ["/Run", "/TN", "cloud.finddata.ciyuan-local"]);
+    assert.equal(result.service.started, true);
+    assert.equal(result.service.handoff, true);
+    assert.ok(killCalls.length >= 2, "direct spawns should be stopped before task handoff");
     const doc = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
     assert.equal(doc.LLM_API_KEY, "keep-me");
     assert.equal(doc.FACET_CIYUAN_URL, "http://127.0.0.1:32080");
@@ -423,6 +445,12 @@ test("runWindowsDeploy runs native flow: PG reuse, Redis, key mint, settings wir
     assert.equal(meta.baseUrl, "http://127.0.0.1:32080");
     assert.equal(JSON.stringify(meta).includes("sk-ro-secret"), false);
     assert.equal(JSON.stringify(meta).includes("CIYUAN_LOCAL_DB_PASSWORD"), false);
+    assert.equal(spawns[1].opts.env.SETUP_MIGRATION_TIMEOUT_SECONDS, "600");
+    assert.equal(spawns[1].opts.env.AUTO_SETUP, "true");
+    assert.equal(spawns[1].opts.env.PRICING_DATA_DIR, path.join(stateDir, "data"));
+    assert.equal(fs.existsSync(path.join(stateDir, "data", "model_pricing.json")), true);
+    assert.equal(result.pricing.copied, true);
+    assert.equal(meta.pricingFile, path.join(stateDir, "data", "model_pricing.json"));
     assert.equal(JSON.stringify(result).includes("sk-ro-secret"), false);
     const mcp = JSON.parse(fs.readFileSync(path.join(homeDir, ".facet", "mcp.json"), "utf8"));
     assert.equal(mcp.mcpServers["ciyuan-admin"].command, "node");

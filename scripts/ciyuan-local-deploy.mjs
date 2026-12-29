@@ -19,6 +19,7 @@
 //   node scripts/ciyuan-local-deploy.mjs --check      # 只做依赖/仓库预检，不安装不部署
 //   node scripts/ciyuan-local-deploy.mjs --sub2api-exe <path> --redis-server <path>  # Windows 指定二进制
 //   node scripts/ciyuan-local-deploy.mjs --pg-admin-url <url>  # Windows 复用 5432 PG 的管理连接串
+//   node scripts/ciyuan-local-deploy.mjs --pricing-file <model_pricing.json>  # Windows 指定随包本地定价缓存
 //   node scripts/ciyuan-local-deploy.mjs --build      # 重建后端二进制并重启
 //   node scripts/ciyuan-local-deploy.mjs --no-wire    # 只部署词元，不自动接入 FACET
 //   node scripts/ciyuan-local-deploy.mjs --no-install-deps  # 缺依赖时只报错，不用 Homebrew 补装
@@ -86,6 +87,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     sub2apiExe: env["CIYUAN_SUBD2API_EXE"] || "",
     redisServer: env.CIYUAN_LOCAL_REDIS_SERVER || "",
     pgAdminUrl: env.CIYUAN_LOCAL_PG_ADMIN_URL || "",
+    pricingFile: env.CIYUAN_PRICING_FILE || "",
     rootDir: "",
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -100,6 +102,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     else if (arg === "--sub2api-exe") out.sub2apiExe = String(argv[++i] || "").trim();
     else if (arg === "--redis-server") out.redisServer = String(argv[++i] || "").trim();
     else if (arg === "--pg-admin-url") out.pgAdminUrl = String(argv[++i] || "").trim();
+    else if (arg === "--pricing-file") out.pricingFile = String(argv[++i] || "").trim();
     else if (arg === "--root-dir") out.rootDir = String(argv[++i] || "").trim();
     else if (arg === "--repo") out.repo = String(argv[++i] || "").trim() || null;
     else if (arg === "--state-dir") out.stateDir = String(argv[++i] || "").trim();
@@ -687,7 +690,7 @@ async function main() {
   }
   if (args.help) {
     console.log("用法：node scripts/ciyuan-local-deploy.mjs [--check] [--build] [--no-wire] [--no-install-deps] [--repo <sub2api目录>] [--state-dir <目录>] [--port 32080] [--json]");
-    console.log("Windows：--sub2api-exe <sub2api.exe> --redis-server <redis-server.exe> --pg-admin-url <postgresql://...@127.0.0.1:5432/postgres>");
+    console.log("Windows：--sub2api-exe <sub2api.exe> --redis-server <redis-server.exe> --pg-admin-url <postgresql://...@127.0.0.1:5432/postgres> [--pricing-file <model_pricing.json>]");
     process.exit(0);
   }
   const log = args.json ? () => {} : (line) => console.log(line);
@@ -700,7 +703,7 @@ async function main() {
   const result = await runLocalDeploy({ args, log });
   if (args.json) console.log(JSON.stringify(result, null, 2));
   else console.log(formatHuman(result));
-  process.exit(result.ok ? 0 : result.exitCode || 1);
+  process.exitCode = result.ok ? 0 : result.exitCode || 1;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

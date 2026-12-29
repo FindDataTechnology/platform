@@ -785,7 +785,15 @@ test("Windows local recipe: bundled exe via deploy.json, schtasks state, Windows
     fs.writeFileSync(bundledExe, "MZ-test");
     fs.writeFileSync(
       path.join(stateDir, "deploy.json"),
-      JSON.stringify({ version: 1, platform: "win32", mode: "native", noDocker: true, sub2apiExe: bundledExe }),
+      JSON.stringify({
+        version: 1,
+        platform: "win32",
+        mode: "native",
+        noDocker: true,
+        port: 32081,
+        redis: { port: 6391 },
+        sub2apiExe: bundledExe,
+      }),
     );
     const calls = [];
     const recipe = await inspectLocalRecipe({
@@ -814,15 +822,18 @@ test("Windows local recipe: bundled exe via deploy.json, schtasks state, Windows
     assert.equal(recipe.service.runtimeState, "running");
     assert.equal(recipe.service.pid, 9876);
     assert.equal(recipe.service.plistExists, false);
+    assert.equal(recipe.baseUrl, "http://127.0.0.1:32081");
+    assert.equal(recipe.listeners.http.port, 32081);
+    assert.equal(recipe.listeners.redis.port, 6391);
     assert.equal(recipe.secretsRead, false);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].taskName, "cloud.finddata.ciyuan-local");
     assert.ok(!JSON.stringify(recipe).includes("win-secret-value"));
 
     const layer = await buildCiyuanLayer({
-      baseUrl: "http://127.0.0.1:32080",
+      baseUrl: "http://127.0.0.1:32081",
       snapshotFn: async () => snapshot(),
-      env: { SUB2API_BASE_URL: "http://127.0.0.1:32080" },
+      env: { SUB2API_BASE_URL: "http://127.0.0.1:32081" },
       packs: [{ packId: "ciyuan", mcpBindings: [{ server: "ciyuan-admin", allowTools: ["ciyuan_get_dashboard"] }] }],
       mcpChannelsFn: async () => ({
         checkedAt: "2026-12-29T06:00:00.000Z",

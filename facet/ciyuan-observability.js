@@ -503,9 +503,13 @@ export async function inspectLocalRecipe({
     else if (!binary.exists) recipeState = "partial";
     else recipeState = "present";
   }
-  const port = Number(env?.CIYUAN_LOCAL_PORT) > 0 ? Number(env.CIYUAN_LOCAL_PORT) : 32080;
-  const redisPort = Number(env?.CIYUAN_LOCAL_REDIS_PORT) > 0 ? Number(env.CIYUAN_LOCAL_REDIS_PORT) : 6390;
-  const dbPort = Number(env?.CIYUAN_LOCAL_DB_PORT) > 0 ? Number(env.CIYUAN_LOCAL_DB_PORT) : 5432;
+  const metaPort = Number(deployMeta?.port);
+  const metaRedisPort = Number(deployMeta?.redis?.port);
+  const metaDbPort = Number(deployMeta?.database?.port);
+  const port = Number(env?.CIYUAN_LOCAL_PORT) > 0 ? Number(env.CIYUAN_LOCAL_PORT) : metaPort > 0 ? metaPort : 32080;
+  const redisPort =
+    Number(env?.CIYUAN_LOCAL_REDIS_PORT) > 0 ? Number(env.CIYUAN_LOCAL_REDIS_PORT) : metaRedisPort > 0 ? metaRedisPort : 6390;
+  const dbPort = Number(env?.CIYUAN_LOCAL_DB_PORT) > 0 ? Number(env.CIYUAN_LOCAL_DB_PORT) : metaDbPort > 0 ? metaDbPort : 5432;
   const listeners = {
     http: { host: "127.0.0.1", port, listening: null },
     redis: { host: "127.0.0.1", port: redisPort, listening: null },

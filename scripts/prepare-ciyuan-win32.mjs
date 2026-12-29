@@ -66,6 +66,15 @@ export function buildWindowsSub2api({ repoDir, outDir, runFn = run, env = proces
   return { exe, bytes: fs.statSync(exe).size };
 }
 
+export function copyWindowsPricingFallback({ repoDir, outDir } = {}) {
+  const src = path.join(repoDir, "backend", "resources", "model-pricing", "model_prices_and_context_window.json");
+  if (!fs.existsSync(src)) throw new Error(`缺少 sub2api 内置回退定价文件 ${src}`);
+  fs.mkdirSync(outDir, { recursive: true });
+  const dest = path.join(outDir, "model_pricing.json");
+  fs.copyFileSync(src, dest);
+  return { file: dest, bytes: fs.statSync(dest).size };
+}
+
 export function prepareRedisWindows({ outDir, runFn = run, env = process.env } = {}) {
   const redisDir = path.join(outDir, "redis");
   const exe = path.join(redisDir, "redis-server.exe");
@@ -123,8 +132,11 @@ export function prepareRedisWindows({ outDir, runFn = run, env = process.env } =
 
 export function prepareCiyuanWin32Deps(opts) {
   fs.mkdirSync(opts.outDir, { recursive: true });
-  const result = { outDir: opts.outDir, sub2api: null, redis: null };
-  if (!opts.skipSub2api) result.sub2api = buildWindowsSub2api({ repoDir: opts.repo, outDir: opts.outDir });
+  const result = { outDir: opts.outDir, sub2api: null, pricing: null, redis: null };
+  if (!opts.skipSub2api) {
+    result.sub2api = buildWindowsSub2api({ repoDir: opts.repo, outDir: opts.outDir });
+    result.pricing = copyWindowsPricingFallback({ repoDir: opts.repo, outDir: opts.outDir });
+  }
   if (!opts.skipRedis) result.redis = prepareRedisWindows({ outDir: opts.outDir });
   return result;
 }
