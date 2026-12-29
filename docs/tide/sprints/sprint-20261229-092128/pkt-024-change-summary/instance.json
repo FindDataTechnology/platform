@@ -1,0 +1,173 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-024-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "us-bench-batch-list 验收收口：在 scripts/test-bench-stories.mjs 补 us-bench-batch-list 的 2 条可复跑场景判据（经真实客户端 listPipelineBatches 走完整 MCP 握手调 pipeline_list，以 2026-12-27 实读回执 6 条断言按时间倒序与 8 个验收字段口径、实读行无 domain 如实 null 不猜域；再以实读行形状派生三域行断言三域分组可见、按 legal / gov / ontology 筛选字段口径一致、data-ontology 归一 ontology、非法筛选在发起 MCP 调用前拒绝），新增 bench-batch-list-evidence 故事证据 change 并在 product-blueprints/bench.yaml 登记 links.changes（version 10→11），实时缺口扫描不再把该故事列为 no-carrier 缺口；18 条 bench 场景判据全 pass、batch-list/pipeline-client 单测 19 条与 bench-ops-client 43 条全绿、acceptance 声明/openspec/blueprint strict 校验通过，故事 status 保持 draft（未手改 verified）。",
+    "changes": [
+      {
+        "area": "scripts/test-bench-stories.mjs",
+        "description": "新增 us-bench-batch-list.acc-bench-batch-1 与 us-bench-batch-list.acc-bench-batch-2 两条可复跑判据（import listPipelineBatches、BENCH_DOMAINS、REQUIRED_BATCH_FIELDS 与 BL_THREE_DOMAIN_ROWS 三域行夹具）：acc-bench-batch-1 经真实客户端 listPipelineBatches（脚本化 MCP 握手：initialize → notifications/initialized → tools/call pipeline_list，不联网）驱动 2026-12-27 实读回执 6 条 sale 批次，断言实际调用 pipeline_list(limit=20)、按 created_at 倒序 [6,5,4,3,2,1]、每条含 8 个验收字段与一致字段集 BATCH_FIELDS（#6 分数/判据 0/1/0/0，#5 为 1/1/2/2 原样保留）、实读行无 domain 如实 null 且 6 条全部进 unassigned、三域分组仍可见计数为 0；再以实读行形状派生带 domain 三域行断言时间倒序 [14,12,11,13,15] 且 domain 归一 legal / gov / ontology（data-ontology→ontology）。acc-bench-batch-2 断言三域分组顺序 legal/gov/ontology、标签 法律/政务/数据本体、批次数 [2,1,2]、每批字段集与分组 fields 一致、组内倒序与 latest_id/latest_at、coverage={total:5, assigned:5, unassigned:0, by_domain:{legal:2,gov:1,ontology:2}}；按 domain=legal/gov/ontology 逐一筛选只留本域 [14,11]/[12]/[13,15] 且其他域计数 0、字段集一致；data-ontology 筛选归一 ontology 命中 [13,15]；非法 domain=finance 抛 RangeError 且未新增 MCP 调用。文件头注释登记 bench-batch-list-evidence 与该故事两场景；其余 16 条 bench 场景判据回归全 pass。"
+      },
+      {
+        "area": "openspec/changes/bench-batch-list-evidence/*",
+        "description": "新增 story-evidence change：.openspec.yaml（schema: spec-driven, created 2026-12-29）、proposal.md（frontmatter lane: fix + stories: [us-bench-batch-list]，写明既有实现位置、缺口扫描现状、2 条判据口径、诚实边界、非目标与影响面）、acceptance.yaml（2 条 command-succeeds 绑定 acc-bench-batch-1/2 到 node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario <id>，expect pass）、specs/bench-batch-list-evidence/spec.md（三条 Requirement：批次按时间倒序返回且每条含固定字段集含 domain 不猜域、三域批次分组可见与按 domain 筛选字段口径一致（含非法筛选 fail-closed）、声明与蓝图双侧登记，带 Purpose）、tasks.md（证据载体与验证清单 16 项全部勾选）。"
+      },
+      {
+        "area": "product-blueprints/bench.yaml",
+        "description": "为 us-bench-batch-list 登记 links.changes: [bench-batch-list-evidence]，blueprint version 10→11、updated 保持 2026-12-29，并追加 history v11 记录本次收口；故事正文、验收场景文本与 status: draft 保持不变（不手改 verified，由 Tide gate/verdict 按场景证据判定）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-024-change-summary/instance.json",
+        "description": "补全 Tide 初始化的变更摘要对象实例：填入 summary/changes/verification/risks/followUps、refs 与 changelog，status 置 review（保持 id/template/objectType/kind 不变）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario acc-bench-batch-1",
+        "result": "pass us-bench-batch-list.acc-bench-batch-1: 2026-12-27 实读 pipeline_list 6 条经真实客户端按 created_at 倒序返回（#6→#1），每条含 8 个验收字段（实读行无 domain 如实 null、6 条进 unassigned 不猜域）；带 domain 的三域行按时间倒序且 domain 归一 legal / gov / ontology（脚本化 MCP + 实读回执夹具）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-bench-stories.mjs --story us-bench-batch-list --scenario acc-bench-batch-2",
+        "result": "pass us-bench-batch-list.acc-bench-batch-2: 三域分组各见（legal 2 / gov 1 / ontology 2，字段集一致）；按 legal / gov / ontology 筛选各只留本域且其他域为 0，data-ontology 归一 ontology；非法 domain 在发起 MCP 调用前拒绝（脚本化 MCP + 三域行夹具）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "for pair in $(grep -o '\"[a-z-]*\\.acc-[a-z0-9-]*\"' scripts/test-bench-stories.mjs | tr -d '\"' | sort -u); do node scripts/test-bench-stories.mjs --story ... --scenario ...; done",
+        "result": "TOTAL=18 FAIL=0：全部 18 条 bench 场景判据均 rc=0 输出 pass（batch-list 2、batch-compare 2、batch-provenance 2、batch-quarantine 2、domain-units 2、mcp-batch 2、rubric-config 2、same-address 2、verdict-export 2）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/bench-batch-list.test.mjs test/bench-pipeline-client.test.mjs",
+        "result": "tests 19 / suites 0 / pass 19 / fail 0 / skipped 0（exit 0，约 0.43s）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-bench-ops-client.mjs",
+        "result": "tests 43 / suites 0 / pass 43 / fail 0 / skipped 0（exit 0，约 0.45s）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs bench-batch-list-evidence",
+        "result": "bench-batch-list-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/bench.yaml",
+        "result": "product-blueprints/bench.yaml: OK — 10 story(ies), version 11；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate bench-batch-list-evidence --strict",
+        "result": "Change 'bench-batch-list-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change bench-batch-list-evidence",
+        "result": "ensure-purpose: bench-batch-list-evidence 已在 delta spec 带 Purpose（或无需补齐）（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict > after.txt; diff baseline before/after",
+        "result": "改动前后 1295 行输出逐字节一致（baseline-identical=yes，rc=1 仍为基线既有 ERROR，与本包无关）；本 change 未新增任何 error/warning",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ... scanRepoGaps({repoRoot: process.cwd(), blueprint: \"bench\", limit: 0})'",
+        "result": "batch-list story gap present: false（改动前 true：linked changes (none) / 无活跃/已归档载体 change）；story candidates 仅剩 story:bench:us-bench-cross-domain-view；新增 change:bench-batch-list-evidence（完成 change：bench-batch-list-evidence（收尾归档），0 个未勾选任务 / 16 项已勾）",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-bench-stories.mjs && node --check scripts/test-bench-stories.mjs && git diff --check",
+        "result": "Checked 1 file in 92ms. No fixes applied.（biome exit 0）；node --check exit 0；git diff --check exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; ...'",
+        "result": "status=present：对象实例有效（doc-change-summary@1.0.0 · review），checks=no-placeholder-markers、refs-resolve，errors=[] warnings=[]（exit 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，本包未手改 verified；是否升 verified 由 Tide gate/verdict 按 acceptance.yaml 两条场景证据与归档结果结算。",
+      "2026-12-27 实读 pipeline_list 6 条回执均无 domain 字段（2026-12-28 只读回执复核同行形状）；三域带 domain 的行是实读行形状派生夹具，不是新的真实回执。上游哪天在 pipeline_list 行落 domain 后，需以新的带日期真实回执复核本判据。",
+      "两条场景判据经脚本化 MCP 传输驱动本仓真实客户端 listPipelineBatches 与纯函数 listBatchGroups（不联网、不连真实网关）；真实网络握手/鉴权/SSE 路径由 test/bench-pipeline-client.test.mjs 的脚本化传输用例覆盖。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict 仍 exit 1，原因是基线既有 ERROR（与本包无关）；本包改动前后输出逐字节一致，bench.yaml 单文件 strict 通过。",
+      "本次未改 lib/bench-batch-list.js、lib/bench-pipeline-client.js、server/bench-ops-mcp.js 的实现与判定口径，也未改 blueprint 既有验收文本。",
+      "本 change 为活跃态 change，需由后续收尾包归档（合并 spec 到 openspec/specs/）后才整体闭环。"
+    ],
+    "followUps": [
+      "归档 bench-batch-list-evidence 时把 specs/bench-batch-list-evidence/spec.md 合并进 openspec/specs/bench-batch-list-evidence/spec.md，再由 Tide gate/verdict 按 acc-bench-batch-1/acc-bench-batch-2 场景证据结算 us-bench-batch-list 故事状态。",
+      "上游 pipeline_list 行补 domain 字段后，抓一份新的带日期只读回执更新 test/fixtures/bench/ 并复核两条场景判据。",
+      "其余 bench draft 故事 us-bench-cross-domain-view 仍无载体 change，待其证据包收口。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/bench-batch-list-evidence/proposal.md"
+    },
+    {
+      "id": "acceptance-decl",
+      "path": "../../../../../openspec/changes/bench-batch-list-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/bench-batch-list-evidence/tasks.md"
+    },
+    {
+      "id": "spec-delta",
+      "path": "../../../../../openspec/changes/bench-batch-list-evidence/specs/bench-batch-list-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/bench.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-bench-stories.mjs"
+    },
+    {
+      "id": "batch-list-lib",
+      "path": "../../../../../lib/bench-batch-list.js"
+    },
+    {
+      "id": "pipeline-client-lib",
+      "path": "../../../../../lib/bench-pipeline-client.js"
+    },
+    {
+      "id": "batch-list-test",
+      "path": "../../../../../test/bench-batch-list.test.mjs"
+    },
+    {
+      "id": "pipeline-client-test",
+      "path": "../../../../../test/bench-pipeline-client.test.mjs"
+    },
+    {
+      "id": "pipeline-list-receipt",
+      "path": "../../../../../test/fixtures/bench/pipeline-list-2026-12-27.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-024 收口：补全 blocks 与 refs（bench 三域批次列表 2 条场景探针、bench-batch-list-evidence 载体、bench.yaml links.changes 登记与实测验证结果），status 置 review"
+    }
+  ]
+}
