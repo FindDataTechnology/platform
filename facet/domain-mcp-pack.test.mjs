@@ -54,11 +54,12 @@ test("bundled declarations cover every skills-catalog MCP dependency", () => {
   const catalog = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "objects", "skills-catalog.json"), "utf8"));
   const res = buildSkillReadiness(catalog.skills, installedPacks());
   assert.equal(res.summary.skills, catalog.skills.length);
-  assert.equal(res.summary.skills, 88);
+  // batch 2 (2026-12-30) added 7 versioned-ability skills with no MCP dependency: 88→95, none 29→36; ready stays 59.
+  assert.equal(res.summary.skills, 95);
   assert.equal(res.summary.ready, 59);
   assert.equal(res.summary.partial, 0);
   assert.equal(res.summary.missing, 0);
-  assert.equal(res.summary.none, 29);
+  assert.equal(res.summary.none, 36);
   assert.equal(res.summary.requiredServers, 14);
   assert.equal(res.summary.installedServers, 14);
   assert.deepEqual(res.summary.missingServerList, []);

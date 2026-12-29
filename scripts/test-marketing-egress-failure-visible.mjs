@@ -266,7 +266,9 @@ async function runOne(story, scenario) {
   }
 }
 
-const all = process.argv.includes("--all");
+// No args is the unit-CI shape (`node --test scripts/test-*.mjs`): run every
+// scenario instead of printing usage and exiting 2.
+const all = process.argv.includes("--all") || (!argOf("story") && !argOf("scenario"));
 if (all) {
   let ok = true;
   for (const key of Object.keys(CHECKS)) {
