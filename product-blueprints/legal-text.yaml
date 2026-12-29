@@ -9,7 +9,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-29
 
 vision: >-
@@ -58,6 +58,12 @@ user_stories:
     status: ready
     roles: [r-legal-pro]
     domains: []
+    links:
+      # 指针：实现与测试于 2026-12-27 pkt-010 落地（lib/legal-text-caliber.js /
+      # server/routes/legal-text.js / scripts/test-legal-text-stories.mjs）；
+      # 本 change 只做场景证据载体（acceptance.yaml + 可复跑探针）。
+      changes:
+        - legal-text-caliber-retrieval-evidence
     acceptance:
       - id: A1
         given: 语料含多种文书类型
@@ -102,3 +108,9 @@ history:
       补齐 us-lt-cited-conclusion 故事证据载体：新增 change legal-text-cited-conclusion-evidence，
       登记 links.changes 并由 acceptance.yaml 绑定可复跑探针（A1 展开引用回链真实文档段落 / A2 出处不可达标注）；
       故事正文与 ready 状态保持不变，verified 由 Tide gate/verdict 按场景证据判定。
+  - version: 3
+    date: 2026-12-29
+    note: >-
+      补齐 us-lt-caliber-retrieval 故事证据载体：新增 change legal-text-caliber-retrieval-evidence，
+      登记 links.changes 并由 acceptance.yaml 绑定可复跑探针（A1 跨类型查询按「仅现行有效」过滤后逐条带口径维度 /
+      A2 口径零命中返回空态且不混入放宽口径结果）；故事正文与 ready 状态保持不变，verified 由 Tide gate/verdict 按场景证据判定。

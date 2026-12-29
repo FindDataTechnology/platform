@@ -77,7 +77,26 @@ const CHECKS = {
       if (!hit.provenance?.source || !hit.provenance?.stable_id || !hit.provenance?.as_of) fail(`${hit.stable_id} 缺 provenance 三件套`);
     }
     const okTypes = [...new Set(r.body.hits.map((h) => h.caliber.doc_type))].sort().join(",");
-    return `跨类型查询（${[...types].join("/")}）按「仅现行有效」过滤后 ${r.body.hits.length} 条全为现行有效，逐条带口径维度（${okTypes}）`;
+    if (okTypes !== "case,govdoc,statute") fail(`跨类型过滤结果未覆盖法条/判例/政务文本：${okTypes}`);
+    if (r.body.caliber?.validity !== "effective" || r.body.caliber?.preset !== "effective-only") {
+      fail(`响应未回显生效口径：${JSON.stringify(r.body.caliber)}`);
+    }
+    if (r.body.excluded_by_caliber !== cross.total - r.body.total || r.body.excluded_by_caliber < 1) {
+      fail(`被口径挡掉的计数不符：${r.body.excluded_by_caliber} != ${cross.total - r.body.total}`);
+    }
+
+    const byType = call("get", "/api/legal-text/search", { query: { q: "罚款", doc_type: "case" } });
+    if (byType.statusCode !== 200 || !byType.body?.hits?.length) fail("按文书类型收窄后无命中");
+    if (!byType.body.hits.every((h) => h.caliber?.doc_type === "case" && h.caliber?.doc_type_label === "判例")) {
+      fail("按文书类型收窄后混入其他类型");
+    }
+    const byLevel = call("get", "/api/legal-text/search", { query: { q: "罚款", doc_type: "govdoc", level: "provincial" } });
+    if (byLevel.statusCode !== 200 || byLevel.body.hits?.length !== 1) fail(`按文书类型+层级收窄后应命中 1 条，实得 ${byLevel.body.hits?.length}`);
+    const levelHit = byLevel.body.hits[0];
+    if (levelHit.caliber?.doc_type !== "govdoc" || levelHit.caliber?.level !== "provincial" || levelHit.caliber?.level_label !== "省级") {
+      fail("按层级收窄结果的口径维度不符");
+    }
+    return `跨类型查询（${[...types].join("/")}）按「仅现行有效」过滤后 ${r.body.hits.length} 条全为现行有效（挡掉 ${r.body.excluded_by_caliber} 条），逐条带口径维度（${okTypes}）；按文书类型/层级收窄分别命中的 case 与 govdoc/provincial 亦口径一致`;
   },
   "us-lt-caliber-retrieval.A2": () => {
     const corpus = loadDefaultCorpus();
