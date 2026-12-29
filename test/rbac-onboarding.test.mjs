@@ -197,6 +197,20 @@ test("ERP 与三个垂直领域清单已处于 enforce 且强制可信身份", (
   }
 });
 
+test("zhengxin 清单已纳入 solution-ops 运维只读面（sweep 源清单与动作同步，不漏路由）", () => {
+  const sources = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/onboarding-sources.json"), "utf8"));
+  const spec = sources.services.find((s) => s.service === "zhengxin");
+  assert.ok(spec.files.includes("server/fd_zhengxin_api/solution_ops.py"), "onboarding-sources 应扫描 solution_ops.py");
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "rbac/services/zhengxin.json"), "utf8"));
+  assert.deepEqual(manifest.scan.files, spec.files);
+  const action = manifest.actions.find((a) => a.name === "get-api-solution-gov-politics-ops");
+  assert.deepEqual({ method: action.method, path: action.path, kind: action.kind }, { method: "GET", path: "/api/solution/gov-politics/ops", kind: "read" });
+  for (const roleId of ["viewer", "operator", "researcher", "card_editor", "card_reviewer"]) {
+    const role = manifest.roles.find((r) => r.id === roleId);
+    assert.ok(role.actions.includes("get-api-solution-gov-politics-ops"), `${roleId} 应含 solution-ops 只读动作`);
+  }
+});
+
 test("check：合法清单的校验告警也计入汇总 warnings（内部系统 enforce 未配 scan 不静默丢失）", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rbac-onboarding-warn-"));
   try {

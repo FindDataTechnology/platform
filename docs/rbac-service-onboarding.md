@@ -174,7 +174,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 
 ## 6. 全领域清单现状（2026-12-29 快照）
 
-`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2266 个动作（全部 enforce）**；本机 `finddata` 布局实测 `RBAC_ONBOARDING_CHECK OK services=22 actions=2266 errors=0 warnings=2`（2 条为环境性告警：`facet-host` 内部系统未配 scan、本机未检出 `zhiyantai-internal` 扫描仓；19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions）。每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
+`rbac/domains.json` 覆盖 17 个产品域 + 13 个能力域共 30 个领域：**18 个 http-api、4 个 mcp-surface、6 个 platform-host、2 个 no-api**，`node scripts/rbac-onboarding.mjs domains` 校验 30/30 登记齐备。当前 **22 份服务清单、2272 个动作（全部 enforce）**；本机 `finddata` 布局实测 `RBAC_ONBOARDING_CHECK OK services=22 actions=2272 errors=0 warnings=2`（2 条为环境性告警：`facet-host` 内部系统未配 scan、本机未检出 `zhiyantai-internal` 扫描仓；19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions）。每份清单均由 `scaffold` 以 `mode: "shadow"` 起步，再按各领域 enforce 试点 story 切到下表所示档位（新增领域/脚手架仍默认 `shadow` 起步）：
 
 | 服务 | 领域 | 类型 | 档位 | 动作 | 扫描/入口 |
 | --- | --- | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ RBAC_IDENTITY_SECRET=… ERP_VERTICAL_API_URL=http://127.0.0.1:8090 \
 | `paper-trading` | securities-trading | external | **enforce**（2026-12-25） | 43（账户/订单/策略/分组/行情） | `fd-paper-trading` 43/43（真实 SQLite 迁移 + JWT）；`identity.require=true` |
 | `lex` | serious-text / legal-text | external | **enforce**（2026-12-25） | 68（控制台/后台/计量/分发/案件/电子签） | `fd-lex` 68/68（FastAPI + SQLite + X-Admin-Token）；`identity.require=true` |
 | `shilun` | serious-text / legal-text | external | **enforce**（2026-12-25） | 16（公文/核验/校对/检索） | `fd-shilun` 16/16（FastAPI）；`identity.require=true` |
-| `zhengxin` | gov-politics | external | **enforce**（2026-12-25） | 20（理解卡/闭环/态势/判断） | `fd-zhengxin` 20/20（FastAPI）；`identity.require=true` |
+| `zhengxin` | gov-politics | external | **enforce**（2026-12-25） | 21（理解卡/闭环/态势/判断 + solution-ops 运维只读面） | `fd-zhengxin` 21/21（FastAPI）；`identity.require=true` |
 | `zhesi` | gov-politics | external | **enforce**（2026-12-25，含业务角色隔离实证） | 20（立场卡/综合/循环/契约） | `fd-zhesi` 20/20（FastAPI + 业务 Bearer token1）；`identity.require=true`；角色 debater/synthesis_editor/grant_operator；本地栈 6/6 角色隔离实证通过 |
 | `juchuang` | video-creation / video-generation | external | **enforce**（2026-12-25） | 77（剧本/流水线/账本/质量/内核） | `fd-juchuang` 77/77（FastAPI）；`identity.require=true` |
 | `wanxing` | wanxing / wanxing-runtime | external | **enforce**（2026-12-25） | 86（对话/控制台/部署/任务/A2A/设备/邮箱） | `fd-wanxing` 86/86（Node/Express facade）；`identity.require=true`；控制台写接口另需 Logto 部署者身份 |
@@ -294,7 +294,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
 `fd-zhengxin` 是带业务 Bearer 鉴权与个人层 SQLite 的 FastAPI 服务，验证「读 + 写状态变更」的 enforce 闭环：
 
 - 真实上游：`uvicorn fd_zhengxin_api.main:app --host 127.0.0.1 --port 8106`，`FDZX__DB=/tmp/zhengxin-rbac-pilot/personal.db`，`FDZX__AUTH_DEV_TOKENS=token1=user_a`；`rbac-proxy` 3197。
-- 策略落库：`plan --service zhengxin` 写入 48 条角色策略（viewer 9 / operator 19 / admin 20）。
+- 策略落库：`plan --service zhengxin` 写入 51 条角色策略（viewer 10 / operator 20 / admin 21；2026-12-29 sweep 合入 `GET /api/solution/gov-politics/ops` 只读动作后各角色 +1）。
 - shadow 观察：viewer `GET /api/v1/me` 200 allow；viewer `PUT /api/v1/judgment/prefs {"statistical":false}` 转发且 200 + `x-rbac-verdict=deny, x-rbac-mode=shadow`（偏好真实变 false）；operator PUT `{"personal":false}` 200 allow 且偏好变 false。
 - 切 enforce 后：
   - viewer GET me 200 allow（`{"user_id":"user_a"}`）；
@@ -303,7 +303,7 @@ ERP 是本机制第一个走完 `shadow → enforce` 的真实领域，不再用
   - 无 RBAC 凭证 GET → 401 `RBAC_IDENTITY_REQUIRED`；
   - 撤销 `zhengxin-viewer-get-api-v1-me` → 下一 GET 403；重新 POST 同 ID → 下一 GET 200 allow。
 - 当前 enforce 覆盖：`erp`、`agriculture`、`restaurant`、`hotel`、`shop-directory`、`knowledge`、`juchuang`、`zhengxin` 共 8/20。
-- 复跑（独立最小环境，2026-12-28）：`node scripts/rbac-zhengxin-acceptance.mjs`（真起 fd-zhengxin 8106（临时个人层 SQLite `personal.db` + `FDZX__AUTH_DEV_TOKENS=token1=user_a`）+ Facet 3182 + 代理 3197，在 tide 库隔离 schema `zhengxin_acceptance` 落团队授权 `zhengxin-acceptance` + viewer 9 / operator 19 / admin 20 共 48 条核心策略并走 shadow → enforce，输出 `ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer/operator PUT 落 `statistical=false`/`personal=false`、enforce viewer PUT prefs 403 且 `means=true` 不变、operator PUT prefs 200 且 `personal=true`、无 RBAC 凭证 401 `RBAC_IDENTITY_REQUIRED`、撤销即拒恢复即放行、RBAC 放行但缺业务 Bearer 上游仍 401（两层鉴权正交））；契约测试 `node --test test/rbac-zhengxin-enforce.test.mjs`。故事证据载体 `openspec/changes/archive/2026-12-28-agent-rbac-zhengxin-enforce-evidence`（2026-12-28 收尾归档；`links.changes` + acceptance A1/A2/A3）。
+- 复跑（独立最小环境，2026-12-28 首次复跑为 48 条：viewer 9 / operator 19 / admin 20；2026-12-29 sweep 补入 solution-ops 只读动作后脚本口径为 viewer 10 / operator 20 / admin 21 共 51 条）：`node scripts/rbac-zhengxin-acceptance.mjs`（真起 fd-zhengxin 8106（临时个人层 SQLite `personal.db` + `FDZX__AUTH_DEV_TOKENS=token1=user_a`）+ Facet 3182 + 代理 3197，在 tide 库隔离 schema `zhengxin_acceptance` 落团队授权 `zhengxin-acceptance` + viewer 10 / operator 20 / admin 21 共 51 条核心策略并走 shadow → enforce，输出 `ZHENGXIN_ENFORCE_ACCEPTANCE 13/13 passed`，含 shadow viewer/operator PUT 落 `statistical=false`/`personal=false`、enforce viewer PUT prefs 403 且 `means=true` 不变、operator PUT prefs 200 且 `personal=true`、无 RBAC 凭证 401 `RBAC_IDENTITY_REQUIRED`、撤销即拒恢复即放行、RBAC 放行但缺业务 Bearer 上游仍 401（两层鉴权正交））；契约测试 `node --test test/rbac-zhengxin-enforce.test.mjs`。故事证据载体 `openspec/changes/archive/2026-12-28-agent-rbac-zhengxin-enforce-evidence`（2026-12-28 收尾归档；`links.changes` + acceptance A1/A2/A3）。
 
 ### 6.8 独立仓 enforce 试点：实论 fd-shilun（2026-12-25）
 
@@ -510,7 +510,7 @@ node --test test/rbac-host-wire.test.mjs test/rbac-host-inventory.test.mjs test/
 | `open-data-control` | scope_manager 4 / indicator_publisher 3 / edge_operator 4 |
 | `file-service` | uploader 8 / file_manager 9 / maintenance_operator 6 |
 | `shilun` | writer 10 / document_officer 10 / proofreader 8 |
-| `zhengxin` | researcher 17 / card_editor 10 / card_reviewer 11 |
+| `zhengxin` | researcher 18 / card_editor 11 / card_reviewer 12 |
 | `zhesi` | debater 14 / synthesis_editor 13 / grant_operator 8 |
 | `edu-lti` | instructor 3 / learner 2 / content_author 2 |
 | `shop-directory` | merchant 3 / directory_moderator 4 |

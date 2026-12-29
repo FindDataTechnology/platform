@@ -1,0 +1,288 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "智语 agent comm adapter 机制负责把平台交流内核账本 agent_messages 中带 zhiyu_room:<id> ref 的消息，单向、幂等、受租户边界保护地投影到智语房间时间线（网关内部路由 + 平台 adapter + CLI）；不拥有第二套 agent 消息账本或义务状态机，不触发 room-router/agent 回合，不做房间人类回复到账本的 inbound 映射，也不做常驻 outbox 投递。",
+    "invariants": [
+      {
+        "id": "INV-ZHIYU-COMM-TENANT-BOUNDARY",
+        "statement": "gateway/zhiyu/comm-adapter.js 的 registerZhiyuCommAdapter MUST 注册 POST /api/zhiyu/comm/rooms/:id/messages，使用 x-cloud-gateway-secret 的 per-cell credential 校验身份并在提供 cellOwnerOf 时按房间 ownerEmail 做租户边界：无凭证/未知 cell 401、跨租户 403、房间不存在 404、房间非 active 409、缺 messageId 或空 content 400，且被拒请求不写入房间消息。",
+        "source": "gateway/zhiyu/comm-adapter.js；openspec/specs/zhiyu-agent-comm-adapter/spec.md Requirement「智语内部 comm 投影路由受租户边界保护」",
+        "verification": "node --test scripts/test-zhiyu-comm-adapter.mjs（A1、A4 pass，5/5）"
+      },
+      {
+        "id": "INV-ZHIYU-COMM-IDEMPOTENT-NO-TURN",
+        "statement": "投影路由 MUST 以 kind:\"agent\" 成员写入房间消息，clientMsgId 为 comm:<messageId>，meta.comm 含 messageId/threadId/from/form/refs；同一 messageId 重投 MUST 返回相同 seq 且 duplicate:true 且不新增行；该路由 MUST NOT 调用 humanMessageHook、callAgent 或 room-router 回合，且在 gateway/zhiyu/index.js 中注册于 registerZhiyuImBridge 之后、registerNotFound 之前。",
+        "source": "gateway/zhiyu/comm-adapter.js；gateway/zhiyu/index.js（registerZhiyuCommAdapter 调用点）；openspec/specs/zhiyu-agent-comm-adapter/spec.md Requirement「投影消息幂等且不触发 agent 回合」",
+        "verification": "node --test scripts/test-zhiyu-comm-adapter.mjs（A2、A3、A5 pass，5/5）；node --test scripts/test-zhiyu-im-bridge-ownership.mjs scripts/test-zhiyu-im-bridge.mjs（27/27 pass）"
+      },
+      {
+        "id": "INV-ZHIYU-COMM-ADAPTER-STRUCTURED",
+        "statement": "lib/zhiyu-comm-adapter.js MUST 提供 roomIdFromRefs(refs)、buildZhiyuCommRequest(message, env)、deliverMessageToZhiyu(message, deps)：roomIdFromRefs 只接受首个合法 zhiyu_room:<id>（id 非空且不含空白），其余 ref 忽略；无 ref 返回 skipped:\"no_zhiyu_room_ref\"，缺 CELL_GATEWAY_SECRET 或 CELL_USER_EMAIL 返回 skipped:\"no_zhiyu_identity\" 且不发 fetch；合法请求 URL 以 /api/zhiyu/comm/rooms/<roomId>/messages 结尾，headers 含 x-cloud-gateway-secret、x-actor-email、content-type，body 含 messageId/threadId/from/content/form/refs；非 2xx 或网络异常 MUST 返回 {ok:false, error} 且永不 throw，成功返回 {ok:true, roomId, messageId, seq, duplicate}。",
+        "source": "lib/zhiyu-comm-adapter.js；openspec/specs/zhiyu-agent-comm-adapter/spec.md Requirement「平台 adapter 从 refs 解析房间并结构化返回」",
+        "verification": "node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs（8/8 pass）"
+      },
+      {
+        "id": "INV-ZHIYU-COMM-CLI-TRUTHFUL",
+        "statement": "scripts/zhiyu-comm-deliver.mjs <message-id> [--store <sqlite path>] MUST 从 agent_messages 读取单条消息并调用 deliverMessageToZhiyu；成功或 duplicate MUST 输出单行 JSON {ok:true, id, delivery} 并 exit 0；未找到、skipped、网关失败或存储失败 MUST 输出结构化失败 JSON 并 exit 1；缺 message-id 或用法错误 MUST exit 2，不得伪造成功。",
+        "source": "scripts/zhiyu-comm-deliver.mjs；openspec/specs/zhiyu-agent-comm-adapter/spec.md Requirement「CLI 投递入口可读账本并调用 adapter」",
+        "verification": "node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs（A4/A5 子进程与本地 HTTP stub 用例 pass，8/8）"
+      },
+      {
+        "id": "INV-ZHIYU-COMM-ARCHIVED-EVIDENCE",
+        "statement": "change add-zhiyu-agent-comm-adapter MUST 以归档形态存在（openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/），其中 tasks.md 与 tasks.yaml/acceptance.yaml/spec delta 齐全且 4/4 任务已勾；主规格 openspec/specs/zhiyu-agent-comm-adapter/spec.md MUST 存在且 strict valid；活跃 openspec/changes/ 不得再留下同名目录。",
+        "source": "openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.md、tasks.yaml、acceptance.yaml；openspec/specs/zhiyu-agent-comm-adapter/spec.md",
+        "verification": "openspec validate zhiyu-agent-comm-adapter --type spec --strict（valid）；openspec validate --archived --strict（✓ change/2026-12-25-add-zhiyu-agent-comm-adapter）；scanRepoGaps 只扫 changes 时 zhiyuHit=[]"
+      }
+    ],
+    "components": [
+      {
+        "id": "gateway-zhiyu-comm-adapter",
+        "name": "智语网关 comm 投影路由",
+        "responsibility": "提供内部机器路由 POST /api/zhiyu/comm/rooms/:id/messages：per-cell credential 鉴权与 cellOwnerOf 租户归属校验、房间状态与消息入参校验，写 kind=agent 房间消息并用 clientMsgId=comm:<messageId> 保证幂等，写 meta.comm 锚，且不触发 humanMessageHook/callAgent。",
+        "interfaces": [
+          "registerZhiyuCommAdapter(app, { store, secret, cellOwnerOf, maxChars })",
+          "POST /api/zhiyu/comm/rooms/:id/messages"
+        ],
+        "dependsOn": [
+          "gateway/zhiyu/index.js",
+          "gateway/cell-credential.js"
+        ]
+      },
+      {
+        "id": "platform-zhiyu-comm-adapter",
+        "name": "平台侧投递 adapter",
+        "responsibility": "从 agent_messages 消息的 refs 解析 zhiyu_room:<id>，按 CELL_GATEWAY_SECRET/CELL_USER_EMAIL 构造内部投影请求并调用网关，所有失败结构化返回且永不 throw。",
+        "interfaces": [
+          "roomIdFromRefs(refs)",
+          "buildZhiyuCommRequest(message, env)",
+          "deliverMessageToZhiyu(message, { env, fetchImpl })"
+        ],
+        "dependsOn": [
+          "lib/agent-message.js"
+        ]
+      },
+      {
+        "id": "zhiyu-comm-deliver-cli",
+        "name": "zhiyu-comm-deliver CLI",
+        "responsibility": "读取 agent_messages 单条消息并调用平台 adapter 投影到智语房间，按 0/1/2 退出码输出单行结构化 JSON。",
+        "interfaces": [
+          "node scripts/zhiyu-comm-deliver.mjs <message-id> [--store <sqlite path>] [--json]"
+        ],
+        "dependsOn": [
+          "platform-zhiyu-comm-adapter",
+          "lib/agent-message-store.js"
+        ]
+      },
+      {
+        "id": "zhiyu-comm-adapter-tests",
+        "name": "comm adapter 验收与回归测试",
+        "responsibility": "用 express + 临时 zhiyu store 夹具、fetch 注入与临时 sqlite + 本地 HTTP stub 验证租户边界、幂等、无回合触发、结构化失败、CLI 退出码与既有 IM bridge 回归。",
+        "interfaces": [
+          "node --test scripts/test-zhiyu-comm-adapter.mjs",
+          "node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs"
+        ],
+        "dependsOn": [
+          "gateway-zhiyu-comm-adapter",
+          "platform-zhiyu-comm-adapter",
+          "zhiyu-comm-deliver-cli"
+        ]
+      },
+      {
+        "id": "archived-change-evidence",
+        "name": "归档 change 与主规格证据载体",
+        "responsibility": "以 openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/ 的 tasks.md（4/4 已勾）、tasks.yaml、acceptance.yaml、delta spec 与同步后的主规格 openspec/specs/zhiyu-agent-comm-adapter/spec.md 固定机制契约与验收场景。",
+        "interfaces": [
+          "openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.md",
+          "openspec/specs/zhiyu-agent-comm-adapter/spec.md"
+        ],
+        "dependsOn": [
+          "zhiyu-comm-adapter-tests"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "智语网关内部 comm 投影路由（POST /api/zhiyu/comm/rooms/:id/messages）的鉴权、租户边界、幂等与 meta.comm 锚契约",
+        "平台侧 zhiyu_room ref 解析、请求构造、永不 throw 的投递 adapter 与 zhiyu-comm-deliver CLI 入口",
+        "openspec 主规格 zhiyu-agent-comm-adapter 与归档 change 2026-12-25-add-zhiyu-agent-comm-adapter 的场景证据口径"
+      ],
+      "doesNotOwn": [
+        "agent_messages 账本及其消息信封/义务/线程语义（平台交流内核，本机制不新建第二份账本）",
+        "智语房间普通 human 消息路由、room-router 回合语义、房间 UI/语音/会议实现",
+        "房间人类回复反向写入 agent_messages 的 inbound 映射与常驻 outbox 自动投递（不在本 change 范围）",
+        "zhiyu-manager MCP 契约与 Mattermost 替换等其他 change"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-ZHIYU-COMM-01",
+        "decision": "投影以智语房间消息 clientMsgId=comm:<messageId> 做原生幂等，房间行只携带 meta.comm 锚，不复制义务状态机、不新建智语侧 agent 消息表。",
+        "consequence": "同一 messageId 重投返回同 seq 且不新增行；责任/义务语义仍只存在于 agent_messages，智语侧查询须回到账本，避免双账本漂移。"
+      },
+      {
+        "id": "ADR-ZHIYU-COMM-02",
+        "decision": "内部投影路由复用 im-bridge 同款 per-cell credential + cellOwnerOf 租户边界，不信任客户端 x-actor-email 做归属；且绝不调用 humanMessageHook/callAgent/room-router。",
+        "consequence": "跨租户和非法凭证被 401/403 拒绝，投影消息不会触发 agent 自动应答回环；代价是仅机器凭证可投影，人类或未配置 cell credential 的路径不能直接写入。"
+      },
+      {
+        "id": "ADR-ZHIYU-COMM-03",
+        "decision": "投递由显式 CLI（scripts/zhiyu-comm-deliver.mjs）按需触发，平台 adapter 对缺 ref、缺身份、非 2xx 与网络异常全部结构化返回且永不 throw；本 change 不做常驻 outbox worker 与 inbound 映射。",
+        "consequence": "失败不会回滚账本、不会伪造成功，CLI 可按 0/1/2 退出码被脚本编排；自动/批量投递与人类回复回写留待后续独立 change。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test scripts/test-zhiyu-comm-adapter.mjs",
+        "result": "exit 0；tests 5 / pass 5 / fail 0（A1 租户边界与入参校验、A2 幂等+meta.comm、A3 humanMessageHook/callAgent 0 次、A4 结构化错误、A5 human 路由回归）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs",
+        "result": "exit 0；tests 8 / pass 8 / fail 0（ref 解析、skipped 两因、请求构造、错误不抛、CLI 真子进程 exit 0/1/2 + 本地 HTTP stub）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test scripts/test-zhiyu-im-bridge-ownership.mjs scripts/test-zhiyu-im-bridge.mjs",
+        "result": "exit 0；tests 27 / pass 27 / fail 0（既有机器通道与注册顺序回归）",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate zhiyu-agent-comm-adapter --type spec --strict",
+        "result": "exit 0；Specification 'zhiyu-agent-comm-adapter' is valid",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate --archived --strict（grep zhiyu-agent-comm-adapter）",
+        "result": "✓ change/2026-12-25-add-zhiyu-agent-comm-adapter",
+        "status": "passed"
+      },
+      {
+        "check": "scanRepoGaps({ scanBlueprints: false, scanChanges: true })（lib/goal-loop-scanner.js）",
+        "result": "exit 0；活跃 change 列表不含 add-zhiyu-agent-comm-adapter，zhiyuHit=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-ZHIYU-COMM-STALE-CANDIDATE",
+        "risk": "工作包来源证据（活跃 change 缺 tasks.md）相对基线 72ae7b53c0 已过期：该 change 早在 2026-12-25 已归档，若按原证据去创建活跃目录会与归档重复并污染 openspec 状态。",
+        "mitigation": "以基线事实为准：只核验归档 tasks.md 4/4 已勾、主规格 valid 与测试通过，并向工作包文档如实记录；未新增或修改 openspec/changes 活跃目录、归档或蓝图。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-ZHIYU-COMM-NODE-MODULES",
+        "risk": "新 worktree 默认没有 node_modules，直接跑测试会因 ERR_MODULE_NOT_FOUND 失败，无法验证行为。",
+        "mitigation": "按同批 worktree 约定将 gitignore 的 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules 后重跑全部相关测试；换机需保持同等依赖布局。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-ZHIYU-COMM-HYGIENE-NOISE",
+        "risk": "仓库级 archive-hygiene 测试因 3 个其他活跃 change 全勾未归档而失败，可能掩盖本 change 的归档状态。",
+        "mitigation": "核对失败 offender 列表确认不含 add-zhiyu-agent-comm-adapter，并用 openspec validate --archived --strict 与 scanRepoGaps zhiyuHit=[] 双重证明本 change 已归档且不再产生活跃缺口。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-ZHIYU-COMM-MANUAL-DELIVERY",
+        "risk": "投递只在显式调用 CLI 时发生，没有常驻 outbox；账本消息若无人手动触发不会自动出现在房间，人类回复也不会回写账本。",
+        "mitigation": "这是 design.md 明确的非目标与取舍；需要自动/批量投递或 inbound 映射时另立 change 在交流内核补 outbox，不在智语侧加第二投递表。",
+        "severity": "medium"
+      }
+    ],
+    "open_questions": [
+      "人类房间回复反向映射为 agent_messages reply（inbound）与常驻 outbox 自动投递均不在本 change 范围，后续按需另立 change。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/proposal.md"
+    },
+    {
+      "id": "archived-change-design",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/design.md"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.md"
+    },
+    {
+      "id": "archived-change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.yaml"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/specs/zhiyu-agent-comm-adapter/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/zhiyu-agent-comm-adapter/spec.md"
+    },
+    {
+      "id": "gateway-comm-adapter",
+      "path": "../../../../../gateway/zhiyu/comm-adapter.js"
+    },
+    {
+      "id": "gateway-index",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    },
+    {
+      "id": "platform-comm-adapter",
+      "path": "../../../../../lib/zhiyu-comm-adapter.js"
+    },
+    {
+      "id": "deliver-cli",
+      "path": "../../../../../scripts/zhiyu-comm-deliver.mjs"
+    },
+    {
+      "id": "gateway-test",
+      "path": "../../../../../scripts/test-zhiyu-comm-adapter.mjs"
+    },
+    {
+      "id": "platform-test",
+      "path": "../../../../../lib/zhiyu-comm-adapter.test.mjs"
+    },
+    {
+      "id": "deliver-test",
+      "path": "../../../../../scripts/test-zhiyu-comm-deliver.mjs"
+    },
+    {
+      "id": "zhiyu-blueprint",
+      "path": "../../../../../product-blueprints/zhiyu-communication.yaml"
+    },
+    {
+      "id": "agent-communication-blueprint",
+      "path": "../../../../../product-blueprints/agent-communication.yaml"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-006-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 收尾归档核对 change add-zhiyu-agent-comm-adapter：按 doc-architecture-spec@1.1.0 补全智语 agent comm adapter 机制的不变量（租户边界、幂等无回合、结构化 adapter、CLI 真实退出码、归档证据）、组件、归属边界、三条 ADR、本次复跑验证与风险，置 status=review。"
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "核对 change add-zhiyu-agent-comm-adapter 收尾状态：该 change 在基线 72ae7b53c0 已归档为 2026-12-25-add-zhiyu-agent-comm-adapter（tasks.md 4/4 已勾，主规格 zhiyu-agent-comm-adapter 同步且 valid），本包未改运行时实现与历史归档，只复跑验收/回归测试并补齐工作包所需的变更摘要与架构规格对象文档。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/ 与 openspec/specs/zhiyu-agent-comm-adapter/spec.md",
+        "description": "收尾核对：工作包来源证据所述“openspec/changes/add-zhiyu-agent-comm-adapter/tasks.yaml 存在但 tasks.md 缺失”已相对基线 72ae7b53c0 过期——该 change 已在 2026-12-25 随提交 098e61f0ab 归档，归档目录内 tasks.yaml、tasks.md（1.1/1.2/3.1/3.2 共 4/4 已勾）、proposal.md、design.md、acceptance.yaml 与 specs/zhiyu-agent-comm-adapter/spec.md 齐全，主规格 openspec/specs/zhiyu-agent-comm-adapter/spec.md 已并入并通过 strict 校验。遵循工作约束未改动历史归档、蓝图或台账，只做核验与记录。"
+      },
+      {
+        "area": "gateway/zhiyu/comm-adapter.js、gateway/zhiyu/index.js、lib/zhiyu-comm-adapter.js、scripts/zhiyu-comm-deliver.mjs 及测试",
+        "description": "复核已落地实现与测试：网关注册 POST /api/zhiyu/comm/rooms/:id/messages（per-cell credential + cellOwnerOf 租户边界、401/403/404/409/400 结构化错误、kind=agent 成员与 meta.comm 锚、clientMsgId=comm:<messageId> 幂等、不调用 humanMessageHook/callAgent）；平台 adapter 提供 roomIdFromRefs / buildZhiyuCommRequest / deliverMessageToZhiyu（永不 throw，skipped/error 结构化）；CLI 读取 agent_messages 并按 0/1/2 退出码输出单行 JSON；本包对上述文件零改动，复跑测试全部通过。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798519920380/pkt-006-change-summary/instance.json 与 docs/tide/sprints/sprint-1798519920380/pkt-006-architecture-impact/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps 与 refs，version 0.1.0→1.0.0、status draft→review），并按 doc-architecture-spec@1.1.0 模板创建本包架构规格对象实例，锁定智语 comm 投影机制的不变量、组件、边界、决策、验证与风险；id/template/objectType/kind 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test scripts/test-zhiyu-comm-adapter.mjs",
+        "result": "exit 0；tests 5 / pass 5 / fail 0（A1 租户边界与入参校验、A2 幂等+meta.comm+agent 成员、A3 humanMessageHook/callAgent 0 次、A4 结构化错误、A5 普通 human 路由回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/zhiyu-comm-adapter.test.mjs scripts/test-zhiyu-comm-deliver.mjs",
+        "result": "exit 0；tests 8 / pass 8 / fail 0（roomIdFromRefs、skipped 两因、URL/headers/body、500/网络异常不抛、CLI 真子进程 exit 0/1/2 与本地 HTTP stub 收到正确 POST）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-zhiyu-im-bridge-ownership.mjs scripts/test-zhiyu-im-bridge.mjs",
+        "result": "exit 0；tests 27 / pass 27 / fail 0（注册点位于 im-bridge 之后、404 catch-all 之前，既有机器通道回归通过）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate zhiyu-agent-comm-adapter --type spec --strict",
+        "result": "exit 0；Specification 'zhiyu-agent-comm-adapter' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict | grep zhiyu-agent-comm-adapter",
+        "result": "✓ change/2026-12-25-add-zhiyu-agent-comm-adapter",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; ...'（只扫 changes）",
+        "result": "exit 0；goal-loop-gaps/1 活跃 change 列表不含 add-zhiyu-agent-comm-adapter，zhiyuHit=[]（其余 6 个活跃 change 与本包无关）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; ...'（校验 pkt-006 两个对象实例）",
+        "result": "change-summary => present（doc-change-summary@1.0.0 · review，errors=[]）；architecture-impact => present（doc-architecture-spec@1.1.0 · review，errors=[]）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1；仓库级 3 个其他活跃 change 为 complete-but-open（bench-observation-ontology-metric-defs-evidence 19/19、sentiment-analysis-quickstart-guide-evidence 12/12、wanxing-listing-review-evidence 14/14），本 change 不在 offender 列表",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "工作包来源证据相对基线 72ae7b53c0 已过期：add-zhiyu-agent-comm-adapter 早已归档且 tasks.md 完整，本包没有可安全新增的运行时改动，仅验证并补齐对象文档。",
+      "仓库级 archive-hygiene 测试因 3 个其他活跃 change 全勾未归档而红，与本 change 无关；若需全仓绿灯应先由各自 change 收口。",
+      "工作树测试依赖 gitignore 的 node_modules 软链到 /Users/chengsishi/finddata/paas/node_modules，换环境需保持同等依赖布局后重跑同一命令。"
+    ],
+    "followUps": [
+      "由 Tide 门禁对 pkt-006 的 change-summary 与 architecture-impact 对象实例做最终校验并结算工作包状态。",
+      "人类房间回复反向写入 agent_messages（inbound 映射）与自动 outbox 投递不在 add-zhiyu-agent-comm-adapter 范围，如需要另立 change。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/proposal.md"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.md"
+    },
+    {
+      "id": "archived-change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/tasks.yaml"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-25-add-zhiyu-agent-comm-adapter/specs/zhiyu-agent-comm-adapter/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/zhiyu-agent-comm-adapter/spec.md"
+    },
+    {
+      "id": "gateway-comm-adapter",
+      "path": "../../../../../gateway/zhiyu/comm-adapter.js"
+    },
+    {
+      "id": "gateway-index",
+      "path": "../../../../../gateway/zhiyu/index.js"
+    },
+    {
+      "id": "platform-comm-adapter",
+      "path": "../../../../../lib/zhiyu-comm-adapter.js"
+    },
+    {
+      "id": "deliver-cli",
+      "path": "../../../../../scripts/zhiyu-comm-deliver.mjs"
+    },
+    {
+      "id": "gateway-test",
+      "path": "../../../../../scripts/test-zhiyu-comm-adapter.mjs"
+    },
+    {
+      "id": "platform-test",
+      "path": "../../../../../lib/zhiyu-comm-adapter.test.mjs"
+    },
+    {
+      "id": "deliver-test",
+      "path": "../../../../../scripts/test-zhiyu-comm-deliver.mjs"
+    },
+    {
+      "id": "fix-log",
+      "path": "../../../../../docs/fix-log.md"
+    },
+    {
+      "id": "zhiyu-blueprint",
+      "path": "../../../../../product-blueprints/zhiyu-communication.yaml"
+    },
+    {
+      "id": "architecture-impact",
+      "path": "../pkt-006-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-006 收尾归档核对 change add-zhiyu-agent-comm-adapter：确认基线已归档、tasks.md 4/4 已勾、主规格 valid，复跑 5/5 + 8/8 + 27/27 测试，补齐变更摘要对象实例并置 status=review。"
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 //   · 独立 Facet 裁决点（默认 3182，策略读写面落 tide 库内隔离 schema zhengxin_acceptance）
 //   · rbac-proxy（默认 3197，rbac/services/zhengxin.json 清单 enforce）
 // 验证链路：
-//   1) 落库团队授权 + viewer(9)/operator(19)/admin(20) 共 48 条核心角色策略（岗位声明带团队前缀，
+//   1) 落库团队授权 + viewer(10)/operator(20)/admin(21) 共 51 条核心角色策略（岗位声明带团队前缀，
 //      满足「岗位 ⊆ 团队」保存期校验；隔离 schema 不污染共享策略），先 shadow 再 enforce
 //   2) shadow：viewer GET /api/v1/me 200 allow；viewer PUT /api/v1/judgment/prefs 转发上游
 //      200 + x-rbac-verdict=deny、x-rbac-mode=shadow 且偏好真实变更（statistical=false）；
@@ -47,15 +47,15 @@ export const ZHENGXIN_PORTS = Object.freeze({
   proxy: Number(process.env.ZHENGXIN_PROXY_PORT || ZHENGXIN_DEFAULT_PORTS.proxy),
 });
 export const ZHENGXIN_CORE_ROLES = Object.freeze(["viewer", "operator", "admin"]);
-export const ZHENGXIN_CORE_POLICY_COUNT = 48;
-export const ZHENGXIN_CORE_POLICY_BY_ROLE = Object.freeze({ viewer: 9, operator: 19, admin: 20 });
+export const ZHENGXIN_CORE_POLICY_COUNT = 51;
+export const ZHENGXIN_CORE_POLICY_BY_ROLE = Object.freeze({ viewer: 10, operator: 20, admin: 21 });
 export const ZHENGXIN_VIEWER_READ_POLICY_ID = "zhengxin-viewer-get-api-v1-me";
 export const ZHENGXIN_OPERATOR_WRITE_POLICY_ID = "zhengxin-operator-put-api-v1-judgment-prefs";
 export const ZHENGXIN_ACCEPTANCE_CHECKS = Object.freeze([
   "shadow viewer GET /api/v1/me 200 allow",
   "shadow viewer PUT /api/v1/judgment/prefs 200 转发 statistical=false verdict=deny mode=shadow",
   "shadow operator PUT /api/v1/judgment/prefs 200 allow personal=false",
-  "enforce 48 条核心角色策略落库",
+  "enforce 51 条核心角色策略落库",
   "enforce viewer GET /api/v1/me 200 allow",
   "enforce viewer PUT /api/v1/judgment/prefs 403 RBAC_DENIED",
   "enforce viewer PUT 被拒后偏好不变（means=true）",
@@ -245,10 +245,10 @@ export async function runZhengxinAcceptance() {
   await rbacSchemaQuery(`CREATE SCHEMA ${RBAC_SCHEMA}`);
 
   const templates = corePolicyTemplates();
-  if (templates.length !== ZHENGXIN_CORE_POLICY_COUNT) throw new Error(`zhengxin 核心角色策略模板应为 ${ZHENGXIN_CORE_POLICY_COUNT} 条（viewer 9 / operator 19 / admin 20），实际 ${templates.length}`);
+  if (templates.length !== ZHENGXIN_CORE_POLICY_COUNT) throw new Error(`zhengxin 核心角色策略模板应为 ${ZHENGXIN_CORE_POLICY_COUNT} 条（viewer 10 / operator 20 / admin 21），实际 ${templates.length}`);
   const byRole = {};
   for (const t of templates) byRole[t.role] = (byRole[t.role] || 0) + 1;
-  if (byRole.viewer !== 9 || byRole.operator !== 19 || byRole.admin !== 20) throw new Error(`zhengxin 核心角色策略分布不符：${JSON.stringify(byRole)}`);
+  if (byRole.viewer !== 10 || byRole.operator !== 20 || byRole.admin !== 21) throw new Error(`zhengxin 核心角色策略分布不符：${JSON.stringify(byRole)}`);
   if (!templates.some((t) => t.id === ZHENGXIN_VIEWER_READ_POLICY_ID)) throw new Error(`缺少 viewer 读策略模板 ${ZHENGXIN_VIEWER_READ_POLICY_ID}`);
   if (!templates.some((t) => t.id === ZHENGXIN_OPERATOR_WRITE_POLICY_ID)) throw new Error(`缺少 operator 写策略模板 ${ZHENGXIN_OPERATOR_WRITE_POLICY_ID}`);
   if (templates.some((t) => t.id === "zhengxin-viewer-put-api-v1-judgment-prefs")) throw new Error("viewer 不应生成 preference 写策略模板");
@@ -280,7 +280,7 @@ export async function runZhengxinAcceptance() {
     await waitUp(`${FACET}/api/rbac/policies`, 60000, "Facet 裁决点");
     console.log(`READY facet ${FACET}`);
 
-    // 3) 落库团队授权 + 48 条核心策略（先 shadow 档）并起 shadow 代理
+    // 3) 落库团队授权 + 51 条核心策略（先 shadow 档）并起 shadow 代理
     await upsertTeamGrant();
     for (const tpl of templates) await upsertPolicy(tpl, "shadow");
     proxy = spawnService("rbac-proxy", [process.execPath, "scripts/rbac-proxy.mjs", "--manifest", "rbac/services/zhengxin.json", "--port", String(ZHENGXIN_PORTS.proxy), "--facet", FACET, "--upstream", `zhengxin=${UPSTREAM}`, "--mode", "shadow"], ROOT, { RBAC_IDENTITY_SECRET: SECRET });
