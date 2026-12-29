@@ -80,6 +80,15 @@
     ],
     "gates": [
       {
+        "id": "specify-docs",
+        "stage": "specify",
+        "title": "行为规格文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "行为规格对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+      },
+      {
         "id": "acceptance",
         "stage": "verify",
         "title": "行为场景通过",
@@ -144,7 +153,8 @@
         ],
         "note": "优先行为场景与验收证据，遵循 Tide 流程与证据要求。"
       }
-    }
+    },
+    "stageExecution": "serial"
   },
   "planning": {
     "sources": [

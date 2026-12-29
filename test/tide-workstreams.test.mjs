@@ -27,6 +27,7 @@ import {
   landLockStatus,
 } from "../lib/tide-slot-pool.js";
 import { tickWorkstreamById } from "../facet/cli/workstream-commands.mjs";
+import { sprintMain } from "../facet/cli/sprint-commands.mjs";
 import express from "express";
 import { registerSprintRoutes, readSprintSnapshot, buildWorkstreamsPayload } from "../facet/sprint-routes.js";
 
@@ -93,6 +94,87 @@ function workspaceEnv() {
     sprintDir,
     env: { ...process.env, TIDE_DISPATCH_DIR: dispatchDir, FACET_SPRINT_DIR: sprintDir, TIDE_SPRINT_SYNC_BEFORE_PLAN: "0" },
   };
+}
+
+function objectBlocksForTemplate(templateId, packetId) {
+  if (templateId === "doc-bdd-scenarios") {
+    return {
+      summary: `行为规格覆盖 ${packetId} 的核心用户行为与验收边界。`,
+      scenarios: JSON.parse('[{"id":"SCN-1","title":"核心路径可完成","given":["系统处于可用初始状态"],"when":["执行故事描述的关键动作"],"then":["得到可观察且可验证的结果"],"status":"planned"}]'),
+    };
+  }
+  if (templateId === "doc-ddd-domain-model") {
+    return {
+      summary: `为 ${packetId} 明确限界上下文、通用语言与核心聚合不变量。`,
+      boundedContext: {
+        name: "Tide 开发工作流",
+        responsibility: "承载开发模式、阶段门禁与工作流执行",
+        inScope: ["模式阶段编排", "门禁校验"],
+        outOfScope: ["外部部署环境编排"],
+      },
+      ubiquitousLanguage: [
+        { term: "工作流", definition: "绑定固定模式快照的并行执行实例" },
+      ],
+      aggregates: [
+        { name: "工作流运行", root: "Workstream", invariants: ["同一候选故事只被一个工作流持有"] },
+      ],
+    };
+  }
+  if (templateId === "doc-discovery-brief") {
+    return {
+      summary: `围绕 ${packetId} 汇总探索证据、候选方案并形成可执行推荐。`,
+      problem: "需要验证当前方向在真实工作流中的可行性与推进路径。",
+      findings: [{ claim: "现有机制可复用", evidence: "仓库已有相关实现与测试", confidence: "medium" }],
+      options: [{ name: "渐进接入", pros: ["风险可控"], cons: ["需要持续验证"] }],
+      recommendation: "先以最小纵切验证，再按证据决定扩展范围。",
+    };
+  }
+  return {
+    summary: `完成 ${packetId} 的实现并通过对象文档门禁校验。`,
+    changes: [{ area: "docs/tide", description: "补齐对象实例文档并验证门禁" }],
+    verification: [{ command: "node --test", result: "targeted tests passed", status: "passed" }],
+  };
+}
+
+function completeObjectDocument(worktree, doc, packetId) {
+  const instanceFile = path.join(worktree, doc.path, "instance.json");
+  const data = JSON.parse(fs.readFileSync(instanceFile, "utf8"));
+  data.status = "review";
+  data.blocks = objectBlocksForTemplate(doc.template?.id, packetId);
+  data.changelog = [
+    ...(Array.isArray(data.changelog) ? data.changelog : []),
+    { version: data.version, change: "补全 blocks 并提交评审" },
+  ];
+  fs.writeFileSync(instanceFile, JSON.stringify(data, null, 2) + "\n");
+}
+
+function fillPacketDocuments(packet, stageId = null) {
+  for (const doc of packet.documents ?? []) {
+    if (!doc.path) continue;
+    if (stageId && doc.stage !== stageId) continue;
+    if (doc.format === "object") {
+      const instanceFile = path.join(packet.worktree, doc.path, "instance.json");
+      if (fs.existsSync(instanceFile)) completeObjectDocument(packet.worktree, doc, packet.id);
+      continue;
+    }
+    const target = path.join(packet.worktree, doc.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, `# ${doc.title ?? doc.id}\n\n证据：${packet.id}\n`);
+  }
+}
+
+function runSprintCli(argv, deps = {}) {
+  const out = [];
+  const errs = [];
+  return sprintMain(argv, {
+    ...deps,
+    log: (line) => out.push(line),
+    logError: (line) => errs.push(line),
+  }).then((code) => ({
+    code,
+    out: out.length ? JSON.parse(out[out.length - 1]) : null,
+    err: errs.length ? JSON.parse(errs[errs.length - 1]) : null,
+  }));
 }
 
 test("builtin modes declare orchestration; batch labels Sprint while other strategies have no Sprint timebox", () => {
@@ -394,5 +476,121 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     await new Promise((resolve) => server.close(resolve));
     if (prevDispatch === undefined) delete process.env.TIDE_DISPATCH_DIR; else process.env.TIDE_DISPATCH_DIR = prevDispatch;
     if (prevSprint === undefined) delete process.env.FACET_SPRINT_DIR; else process.env.FACET_SPRINT_DIR = prevSprint;
+  }
+});
+
+test("TDD workstream run executes red-green-refactor-verify-land as a serial stage loop without Sprint", async () => {
+  const repo = makeRepo();
+  const { dispatchDir, env } = workspaceEnv();
+  for (const mode of ["tdd", "bdd", "ddd", "discovery"]) {
+    const snap = loadDevModeSnapshot(mode, { repoRoot: repo, env });
+    assert.equal(snap.method.stageExecution, "serial", `${mode} should execute stage loop serially`);
+  }
+  const dddSnap = loadDevModeSnapshot("ddd", { repoRoot: repo, env });
+  assert.equal(dddSnap.method.gates.find((g) => g.id === "model-docs").check, "documents-stage");
+  const discoverySnap = loadDevModeSnapshot("discovery", { repoRoot: repo, env });
+  assert.equal(discoverySnap.method.gates.find((g) => g.id === "discovery-docs").check, "documents-stage");
+  assert.ok(discoverySnap.method.gates.find((g) => g.id === "decision-docs" && g.stage === "decide"));
+
+  createWorkstream({ id: "tdd-loop", mode: "tdd", repo, blueprint: "alpha", maxSlots: 1 }, { env, dispatchDir });
+  const first = tickWorkstreamById("tdd-loop", { env });
+  assert.equal(first.created.length, 1);
+  const runId = first.created[0].runId;
+
+  const stagesSeen = [];
+  const r = await runSprintCli([
+    "run", "--id", runId, "--workstream-id", "tdd-loop", "--dir", env.FACET_SPRINT_DIR,
+    "--capacity", "1", "--timeout-ms", "5000", "--no-auto-integrate", "--no-auto-land",
+  ], {
+    env,
+    sleep: async () => {},
+    runChatTurn: async ({ sprint, packet, prompt }) => {
+      const stages = sprint.modeSnapshot?.method?.stages ?? [];
+      const stage = stages[packet.stageIndex];
+      assert.ok(stage, `stage at index ${packet.stageIndex} exists`);
+      stagesSeen.push(stage.id);
+      assert.match(prompt, new RegExp(`只执行阶段 ${stage.id}`));
+      if (stage.id !== "red") {
+        assert.match(prompt, /已完成阶段交接/);
+      }
+      if (stage.id === "land") {
+        fillPacketDocuments(packet, "land");
+      }
+      fs.writeFileSync(path.join(packet.worktree, `stage-${stage.id}.md`), `stage ${stage.id}\n`);
+      return { ok: true, result: { ok: true, text: `SPRINT_RESULT: DONE\n${stage.id} done`, sessionId: "sid-tdd-loop" } };
+    },
+  });
+  assert.equal(r.code, 0, JSON.stringify(r));
+  assert.equal(r.out.ran, 1, JSON.stringify(r.out));
+  assert.equal(r.out.stats.byStatus.awaiting_integration, 1, JSON.stringify(r.out));
+  assert.deepEqual(stagesSeen, ["red", "green", "refactor", "verify", "land"]);
+
+  const record = JSON.parse(fs.readFileSync(path.join(env.FACET_SPRINT_DIR, `${runId}.json`), "utf8"));
+  assert.equal(record.workstreamId, "tdd-loop");
+  assert.equal(record.runKind, "item");
+  assert.equal(record.modeLabel, "TDD 循环");
+  const packet = record.packets[0];
+  assert.equal(packet.status, "awaiting_integration");
+  assert.equal(packet.stageIndex, 5);
+  assert.equal(packet.stageResults.length, 5);
+  assert.deepEqual(packet.stageResults.map((s) => s.stage), ["red", "green", "refactor", "verify", "land"]);
+  assert.ok(packet.stageResults.every((s) => s.status === "passed" && s.marker === "DONE" && s.commitSha));
+  assert.equal(new Set(packet.stageResults.map((s) => s.commitSha)).size, 5, "each TDD stage has its own commit");
+  assert.equal(packet.gateResults.find((g) => g.id === "acceptance").status, "passed");
+  assert.equal(packet.gateResults.find((g) => g.id === "delivery-docs").status, "passed");
+  for (const stage of ["red", "green", "refactor", "verify", "land"]) {
+    assert.equal(fs.existsSync(path.join(packet.worktree, `stage-${stage}.md`)), true);
+  }
+  assert.equal(record.globalSlotPool, true);
+  assert.equal(globalSlotStatus({ dispatchDir }).active, 0, "global slot lease released after run");
+});
+
+test("BDD, DDD and Discovery workstream runs advance their own serial stage loops and stage-scoped docs gates", async () => {
+  for (const mode of ["bdd", "ddd", "discovery"]) {
+    const repo = makeRepo();
+    const { dispatchDir, env } = workspaceEnv();
+    const wsId = `${mode}-loop`;
+    createWorkstream({ id: wsId, mode, repo, blueprint: "alpha", maxSlots: 1 }, { env, dispatchDir });
+    const snap = loadDevModeSnapshot(mode, { repoRoot: repo, env });
+    const expectedStages = snap.method.stages.map((s) => s.id);
+    const first = tickWorkstreamById(wsId, { env });
+    assert.equal(first.created.length, 1, mode);
+    const runId = first.created[0].runId;
+    assert.equal(first.created[0].runKind, mode === "bdd" ? "item" : mode === "ddd" ? "stream" : "round", mode);
+    const seen = [];
+    const r = await runSprintCli([
+      "run", "--id", runId, "--workstream-id", wsId, "--dir", env.FACET_SPRINT_DIR,
+      "--capacity", "1", "--timeout-ms", "5000", "--no-auto-integrate", "--no-auto-land",
+    ], {
+      env,
+      sleep: async () => {},
+      runChatTurn: async ({ sprint, packet, prompt }) => {
+        const stage = sprint.modeSnapshot.method.stages[packet.stageIndex];
+        seen.push(stage.id);
+        assert.match(prompt, new RegExp(`只执行阶段 ${stage.id}`));
+        fillPacketDocuments(packet, stage.id);
+        fs.writeFileSync(path.join(packet.worktree, `stage-${stage.id}.md`), `stage ${stage.id}\n`);
+        return { ok: true, result: { ok: true, text: `SPRINT_RESULT: DONE\n${stage.id} done`, sessionId: `sid-${mode}` } };
+      },
+    });
+    assert.equal(r.code, 0, `${mode}: ${JSON.stringify(r)}`);
+    const record = JSON.parse(fs.readFileSync(path.join(env.FACET_SPRINT_DIR, `${runId}.json`), "utf8"));
+    const packets = record.packets ?? [];
+    assert.ok(packets.length >= 1, mode);
+    assert.equal(r.out.stats.byStatus.awaiting_integration, packets.length, `${mode}: ${JSON.stringify(r.out)}`);
+    assert.deepEqual(seen, packets.flatMap(() => expectedStages), mode);
+    for (const packet of packets) {
+      assert.equal(packet.stageIndex, expectedStages.length, mode);
+      assert.equal(packet.stageResults.length, expectedStages.length, mode);
+      assert.ok(packet.stageResults.every((s) => s.status === "passed" && s.commitSha), mode);
+      assert.equal(packet.documentResults.filter((d) => d.required).every((d) => d.status === "present"), true, mode);
+      if (mode === "bdd") assert.equal(packet.gateResults.find((g) => g.id === "specify-docs").status, "passed");
+      if (mode === "ddd") assert.equal(packet.gateResults.find((g) => g.id === "model-docs").status, "passed");
+      if (mode === "discovery") {
+        assert.equal(packet.gateResults.find((g) => g.id === "discovery-docs").status, "passed");
+        assert.equal(packet.gateResults.find((g) => g.id === "decision-docs").status, "passed");
+      }
+    }
+    assert.equal(globalSlotStatus({ dispatchDir }).active, 0, mode);
   }
 });

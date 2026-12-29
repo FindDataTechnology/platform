@@ -173,7 +173,8 @@
         ],
         "note": "以红绿重构循环和可复跑验证证据驱动实现。"
       }
-    }
+    },
+    "stageExecution": "serial"
   },
   "planning": {
     "sources": [

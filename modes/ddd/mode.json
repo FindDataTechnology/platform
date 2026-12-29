@@ -100,8 +100,8 @@
         "title": "领域模型文档完成",
         "type": "auto",
         "required": true,
-        "check": "documents-required",
-        "description": "领域模型文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+        "check": "documents-stage",
+        "description": "领域模型文档对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 model 阶段必选文档）。"
       },
       {
         "id": "domain-review",
@@ -173,7 +173,8 @@
         ],
         "note": "领域建模、边界上下文与架构决策并重。"
       }
-    }
+    },
+    "stageExecution": "serial"
   },
   "planning": {
     "sources": [

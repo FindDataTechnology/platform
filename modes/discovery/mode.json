@@ -93,8 +93,17 @@
         "title": "探索简报完成",
         "type": "auto",
         "required": true,
-        "check": "documents-required",
-        "description": "探索简报与决策摘要对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
+        "check": "documents-stage",
+        "description": "探索简报对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved（仅检查 synthesize 阶段必选文档）。"
+      },
+      {
+        "id": "decision-docs",
+        "stage": "decide",
+        "title": "决策摘要文档完成",
+        "type": "auto",
+        "required": true,
+        "check": "documents-stage",
+        "description": "决策摘要对象实例补全、模板 pin/schema/占位符/refs 校验通过并达到 review/approved。"
       },
       {
         "id": "integration",
@@ -151,7 +160,8 @@
         ],
         "note": "先收集内外部事实与知识证据，再形成可决策结论。"
       }
-    }
+    },
+    "stageExecution": "serial"
   },
   "planning": {
     "sources": [
