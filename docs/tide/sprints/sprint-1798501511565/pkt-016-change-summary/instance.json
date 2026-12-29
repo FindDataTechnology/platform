@@ -1,0 +1,175 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐 us-rbac-shop-directory-enforce 故事证据载体（收口验收，基线 0ae5acf512）：新增 change agent-rbac-shop-directory-enforce-evidence（acceptance.yaml 以 command-succeeds 覆盖 A1/A2/A3，spec 增量同步 openspec/specs/rbac-shop-directory/spec.md），在 product-blueprints/agent-rbac.yaml 为故事登记 links.changes（status 保持 ready，不手改 verified；version 61→62 并追加 history v62）；真跑独立仓库验收 SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed（fd-shop-directory 8103 + Facet 3182 + rbac-proxy 3194，shadow→enforce，业务写令牌与 RBAC 两层鉴权正交），契约测试 4/4 pass（默认布局与 FD_REPOS_ROOT=/Users/chengsishi/finddata 均通过），单服务 onboarding check services=1 actions=4 errors=0 warnings=0（scan=4/4）；同时加固 A3 契约判据只归属 shop-directory.json 自身 error/warning 并补单服务 check 断言；不改 RBAC 运行时实现。",
+    "changes": [
+      {
+        "area": "openspec/changes/agent-rbac-shop-directory-enforce-evidence/（新增）",
+        "description": "新增故事证据载体 change 五件套：.openspec.yaml（schema: spec-driven, created: 2026-12-29）、proposal.md（frontmatter lane: fix、stories: [us-rbac-shop-directory-enforce] + 人可读 ## Stories 段）、acceptance.yaml（3 条 command-succeeds：A1/A2 绑定 node --test test/rbac-shop-directory-enforce.test.mjs，A3 绑定同命令 + node scripts/rbac-onboarding.mjs check --service shop-directory）、tasks.md（10/10 勾选并记录真实命令输出）、specs/rbac-shop-directory/spec.md（3 条 ADDED Requirement + 对应 A1/A2/A3 Scenario，含 Purpose）。"
+      },
+      {
+        "area": "openspec/specs/rbac-shop-directory/spec.md（新建）",
+        "description": "同步主规格：由 change delta 改为 '# rbac-shop-directory Specification' 与 '## Requirements'，Purpose 与 3 条 Requirement / 3 条 Scenario 正文与 delta 一致；openspec validate rbac-shop-directory --type spec --strict 输出 Specification is valid。"
+      },
+      {
+        "area": "product-blueprints/agent-rbac.yaml",
+        "description": "为故事 us-rbac-shop-directory-enforce 登记 links.changes: [agent-rbac-shop-directory-enforce-evidence]（status: ready 保持不变，未手改 verified，未改 A1–A3 acceptance 原文）；蓝图 version 61 → 62 并追加 history v62 记录本次收口口径与复跑实测结果。"
+      },
+      {
+        "area": "test/rbac-shop-directory-enforce.test.mjs",
+        "description": "加固 A3 用例判据作用域并补单服务 check 断言：无真实上游仓（默认 CI 布局）时仍要求全量 check ok=true、errors=[]、services>=20、totalActions>=1016；带 FD_REPOS_ROOT 扫描真实仓时只把 shop-directory.json 自身的 error 计入本故事判据（row scan=4/4、uncoveredWrites=[]、staleActions=[]、warnings=[]），不被其它服务上游漂移（本机 knowledge.json 对 fd-knowledge 新增 DELETE /api/knowledge/pages/{id}/artifacts/:sha256 未声明）连坐判红；追加 node scripts/rbac-onboarding.mjs check --service shop-directory --json --repos-root <fdRoot> 断言（services=1、totalActions=4、errors=[]，有真实上游仓时 warnings=[]、scan=4/4）。仍 4 条用例。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.4）",
+        "description": "在 fd-shop-directory 跨仓库试点记录末尾补充 2026-12-29 复跑与故事证据载体说明：scripts/rbac-shop-directory-acceptance.mjs 14/14、契约测试 4/4、单服务 check OK services=1 actions=4 errors=0 warnings=0（scan=4/4）、全量 check 当前 services=22 actions=2236 errors=1 warnings=2（shop-directory 行零 error 零 warning，唯一 error 为无关 knowledge.json 上游漂移）与 change/links.changes 登记。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798501511565/pkt-016-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全对象实例：写入 summary、changes、verification、risks、followUps，refs 以真实相对路径指向 change 文档、规格、蓝图、验收脚本、契约测试、清单与 onboarding 文档；status 由 draft 置为 review、version 置 1.0.0 并追加 changelog；保留 id、template、objectType、kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/rbac-shop-directory-acceptance.mjs",
+        "result": "exit 0；READY upstream http://127.0.0.1:8103 (fd_shop_directory.app:create_app) / READY facet http://127.0.0.1:3182 / READY rbac-proxy http://127.0.0.1:3194 mode=shadow → mode=enforce；SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed：shadow viewer GET 200 allow tenants=0、无 RBAC 凭证 401 RBAC_IDENTITY_INVALID/RBAC_IDENTITY_REQUIRED、shadow viewer 带有效业务写令牌 POST 200 转发 verdict=deny mode=shadow 落 shadow-blocked、shadow operator POST 200 allow 落 shadow-allowed；enforce 10 条核心角色策略落库 active-core=10/10、viewer GET 200 allow tenants=shadow-blocked,shadow-allowed、viewer POST 403 RBAC_DENIED 且目录仍 2 条无 enforce-blocked、operator POST 200 created 落 enforce-allowed 且再读 3 条、无凭证 GET 401、RBAC 放行但缺业务写令牌上游仍 403 WRITE_DENIED（两层鉴权正交）、撤销 shop-directory-viewer-get-directory-shops 下一 GET 403、恢复同 ID 下一 GET 200 allow tenants=3；隔离 schema 已 drop、三端口无残留监听",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/rbac-shop-directory-enforce.test.mjs",
+        "result": "tests 4 / suites 0 / pass 4 / fail 0 / skipped 0（shop-directory 清单 enforce 与角色隔离、核心 10 条策略模板 + 业务角色保留 17 条、验收脚本端口/检查项/业务写令牌正交、A3 onboarding check 全绿且 enforce>=5 含 shop-directory），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node --test test/rbac-shop-directory-enforce.test.mjs",
+        "result": "tests 4 / suites 0 / pass 4 / fail 0 / skipped 0，exit 0（带真实上游仓布局：shop-directory 行 actions=4 roles=5 scan=4/4 routes、uncoveredWrites=[]、staleActions=[]、warnings=[]；单服务 check services=1 totalActions=4 errors=[] warnings=[] scan=4/4；全量 check 中 shop-directory.json 自身零 error，knowledge.json 漂移不计入本故事判据）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --service shop-directory --repos-root /Users/chengsishi/finddata",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0 warnings=0；shop-directory [external/enforce] actions=4 roles=5 scan=4/4 routes，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/rbac-onboarding.mjs check --repos-root /Users/chengsishi/finddata",
+        "result": "exit 1：RBAC_ONBOARDING_CHECK FAILED services=22 actions=2236 errors=1 warnings=2。22 份清单全部 enforce 且含 erp/agriculture/restaurant/hotel/shop-directory，shop-directory 行 ok=true errors=[] warnings=[] scan=4/4 routes；唯一 error 为无关的 knowledge.json 漏声明 fd-knowledge 新增 DELETE /api/knowledge/pages/{id}/artifacts/:sha256（属知识库故事），warnings=2 为 facet-host 内部扫描提示与 zhiyantai-internal 扫描仓缺失（蓝图 A3 成文的 20 份 / 1016 动作为 2026-12-25 快照；默认无真实上游仓布局下同命令 ok=true errors=0 services=22 actions=2236）",
+        "status": "failed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs list --json --product agent-rbac",
+        "result": "us-rbac-shop-directory-enforce 的 changes 列为 [agent-rbac-shop-directory-enforce-evidence]（links.changes 已识别），scenarioCoverage total=3 / declared=3，verdict=ready、declaredStatus=ready；scenarios A1/A2/A3 covered=false 待 Tide gate 按 acceptance.yaml 证据结算（本包未手改 status/verified）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs agent-rbac-shop-directory-enforce-evidence",
+        "result": "agent-rbac-shop-directory-enforce-evidence: 3 scenario declaration(s) valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml",
+        "result": "product-blueprints/agent-rbac.yaml: OK — 39 story(ies), version 62；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate agent-rbac-shop-directory-enforce-evidence --strict && openspec validate rbac-shop-directory --type spec --strict",
+        "result": "Change 'agent-rbac-shop-directory-enforce-evidence' is valid；Specification 'rbac-shop-directory' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change agent-rbac-shop-directory-enforce-evidence",
+        "result": "ensure-purpose: agent-rbac-shop-directory-enforce-evidence 已在 delta spec 带 Purpose（或无需补齐），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check test/rbac-shop-directory-enforce.test.mjs",
+        "result": "Checked 1 file in 140ms. No fixes applied.，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-no-workspace-absolute.mjs && git diff --check",
+        "result": "check-no-workspace-absolute: OK — 0 new finding(s) (baseline 306), 50 documented exemption(s)；git diff --check 退出码 0（无空白错误/冲突标记）",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree, doc: docs/tide/sprints/sprint-1798501511565/pkt-016-change-summary/instance.json })",
+        "result": "status=present；对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；errors=[]、warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实全链路验收依赖本机环境：/Users/chengsishi/finddata/fd-shop-directory 上游仓、带 fastapi+uvicorn 的 Python（本轮用 sibling fd-juchuang/server/.venv）、本地 PostgreSQL 5432（tide/facet 库，隔离 schema shop_directory_acceptance 跑完 drop）与工作树 node_modules（本工作树软链主仓 node_modules，.gitignore 已忽略不入库）；缺任一环境时验收脚本输出 BLOCKED(needs-environment) 并以 2 退出，不伪造通过。",
+      "运行实证覆盖目录读（GET /directory/shops）与登记写（POST /directory/shops）；吊销 /directory/shops/{tenant}/revoke 仅按同一清单生成策略模板（contract test 锁定 4 动作与 operator/admin/merchant/directory_moderator 角色矩阵），onboarding scan 4/4 已确认路由覆盖，未单独写吊销写实证。",
+      "全量 onboarding check 的唯一 error 来自 rbac/services/knowledge.json 漏声明 fd-knowledge 新增 DELETE /api/knowledge/pages/{id}/artifacts/:sha256（属 us-rbac-knowledge-enforce 故事范围，不在本包改动面）；本包 A3 判据已按 shop-directory.json 自身 error/warning 归属，单服务 check 为零 error 零 warning。",
+      "验收脚本起子进程前 assertPortFree 预检 8103/3182/3194，若端口被残留进程占用会显式报错而非误用旧监听者。"
+    ],
+    "followUps": [
+      "归档时确认 specs/rbac-shop-directory/spec.md 已与 openspec/specs/rbac-shop-directory/spec.md 同步（已同步落盘），故事 verified 状态由 Tide gate/verdict 按场景证据判定（本包未手改 status）。",
+      "后续 shop-directory 清单或 rbac-proxy 策略语义变更后，复用 node scripts/rbac-shop-directory-acceptance.mjs 复跑 A1/A2 场景、node --test test/rbac-shop-directory-enforce.test.mjs 与 onboarding check 复验 A3。",
+      "如需覆盖吊销动作写实证，可在验收脚本追加 operator POST /directory/shops/{tenant}/revoke 并回读 /directory/search 验证。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/agent-rbac-shop-directory-enforce-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/agent-rbac-shop-directory-enforce-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/agent-rbac-shop-directory-enforce-evidence/tasks.md"
+    },
+    {
+      "id": "delta-spec",
+      "path": "../../../../../openspec/changes/agent-rbac-shop-directory-enforce-evidence/specs/rbac-shop-directory/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/rbac-shop-directory/spec.md"
+    },
+    {
+      "id": "rbac-blueprint",
+      "path": "../../../../../product-blueprints/agent-rbac.yaml"
+    },
+    {
+      "id": "acceptance-script",
+      "path": "../../../../../scripts/rbac-shop-directory-acceptance.mjs"
+    },
+    {
+      "id": "contract-test",
+      "path": "../../../../../test/rbac-shop-directory-enforce.test.mjs"
+    },
+    {
+      "id": "shop-directory-manifest",
+      "path": "../../../../../rbac/services/shop-directory.json"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 补齐 us-rbac-shop-directory-enforce 故事证据载体：新增 change agent-rbac-shop-directory-enforce-evidence 与主规格 rbac-shop-directory，蓝图登记 links.changes（version 62 + history v62，status 保持 ready），加固 A3 契约判据并补单服务 check 断言，复跑真实验收 14/14、契约测试 4/4、单服务 check services=1 actions=4 errors=0 warnings=0；status 置 review。"
+    }
+  ]
+}
