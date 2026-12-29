@@ -1,0 +1,170 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change securities-portfolio-breakdown-evidence：归档前复跑 us-sec-portfolio-breakdown 两条验收场景探针（acc-sec-bd-1 / acc-sec-bd-2）、securities-trading 全部 19 条场景判据与 29 条单测/路由测试均通过；openspec archive --yes 已将 change 归档为 openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence，delta 规格合并进主规格 openspec/specs/securities-portfolio-breakdown-evidence/spec.md（3 条 Requirement / 3 条 Scenario，+3 added），活跃区不再残留该 change，Goal Loop 扫描 securities-trading 不再出现 us-sec-portfolio-breakdown 缺口；故事 status 保持 draft，未手改 verified。",
+    "changes": [
+      {
+        "area": "openspec/changes/securities-portfolio-breakdown-evidence → openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence",
+        "description": "执行 openspec archive securities-portfolio-breakdown-evidence --yes 完成收尾归档；.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、tasks.yaml 与 specs/securities-portfolio-breakdown-evidence/spec.md 共 6 个文件随目录完整迁入 2026-12-29 日期前缀的归档目录，活跃区（openspec/changes/）不再残留本 change。"
+      },
+      {
+        "area": "openspec/specs/securities-portfolio-breakdown-evidence/spec.md",
+        "description": "openspec archive 自动把 delta 规格合并为主规格（Specs updated successfully，+3 added / ~0 / -0）：保留 ## Purpose 并生成 3 条 Requirement（持仓按标的与策略双轴拆解且两轴之和等于账户总额并拒绝篡改；拆解格计算证据含成交明细、取价口径与五步算式；场景判据以可复跑探针与单测为证据、故事 status 保持 draft）及对应 3 条 Scenario；openspec validate --type spec --strict 通过。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence/（只读核对，未改内容）",
+        "description": "归档前核对 tasks.md 13/13 项已勾选、tasks.yaml 的 implement/verify 验收命令与 acceptance.yaml 的 2 条 command-succeeds 场景声明；归档后 6 个文件齐全、内容与归档前一致（仅目录移动），openspec validate --archived 对 2026-12-29-securities-portfolio-breakdown-evidence 判 ✓。"
+      },
+      {
+        "area": "product-blueprints/securities-trading.yaml（只读核对，未改）",
+        "description": "确认 us-sec-portfolio-breakdown 已在基线登记 links.changes: [securities-portfolio-breakdown-evidence]，故事 status 保持 draft；check-product-blueprint --strict 通过（11 story(ies), version 12）。未改故事正文、acceptance 文本、status 或历史条目。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-082819/pkt-003-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板骨架补全本包变更摘要对象实例：写入 summary、changes、verification、risks、followUps 与 refs（均指向归档后 change、主规格、蓝图与探针的真实相对路径），version 由 0.1.0 置为 1.0.0、status 由 draft 置为 review，changelog 追加本次记录；id、template、objectType、kind 保持不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-1",
+        "result": "exit 0：pass us-sec-portfolio-breakdown.acc-sec-bd-1 —— 跨 2 标的 × 3 策略共 5 笔成交 → 4 个 (symbol×strategy) 格；按标的 007355/600519 与按策略 mean-revert/trend/value 两轴分组市值合计 2250+1650=2400+750+750=3900=account.market_value，盈亏合计 646.5+559.92=910.92+147+148.5=1206.42=account.total_pnl；现金 97306.42 + 市值 3900 = 权益 101206.42，权益−期初 100000=1206.42，reconciliation.ok=true；篡改策略组市值被 reconcilePortfolioBreakdown 具名拒绝（STRATEGY_GROUP_MISMATCH）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --story us-sec-portfolio-breakdown --scenario acc-sec-bd-2",
+        "result": "exit 0：pass us-sec-portfolio-breakdown.acc-sec-bd-2 —— 格 600519::trend 证据：2 笔成交（bd-1 BUY 100@10 fee5；bd-4 SELL 40@13 fee2.08 → 成本扣除 400、已实现 120），取价口径 researcher_mark 15 @ 2026-12-28T08:00:00Z；五步算式给出市值 900、未实现 300、pnl 412.92；无 provider 账户回退 last_fill_price 13 @ 2026-12-23T01:00:00Z（order:bd-4）；未知格/未知账户 404 具名",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/securities-fill-receipt.test.mjs server/routes/securities-fill-receipts.test.js",
+        "result": "exit 0：tests 29 / pass 29 / fail 0 / cancelled 0 / skipped 0（lib 22 条 + routes 7 条，含真实 loopback HTTP 的拆解 REST 与格证据、404/409/400 具名映射）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-securities-trading-stories.mjs --all",
+        "result": "exit 0：19 条场景判据全部 pass（含 us-sec-portfolio-breakdown 的 acc-sec-bd-1 / acc-sec-bd-2，其余 17 条既有场景无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-portfolio-breakdown-evidence --strict（归档前）",
+        "result": "exit 0：Change 'securities-portfolio-breakdown-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs securities-portfolio-breakdown-evidence（归档前）",
+        "result": "exit 0：securities-portfolio-breakdown-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml",
+        "result": "exit 0：product-blueprints/securities-trading.yaml: OK — 11 story(ies), version 12；strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive securities-portfolio-breakdown-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: securities-portfolio-breakdown-evidence: create；+ 3 added / ~ 0 / - 0 / → 0；Specs updated successfully；Change 'securities-portfolio-breakdown-evidence' archived as '2026-12-29-securities-portfolio-breakdown-evidence'（仅有非阻塞的 proposal Why 长度提示）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate securities-portfolio-breakdown-evidence --type spec --strict",
+        "result": "exit 0：Specification 'securities-portfolio-breakdown-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived（仅核对本条）",
+        "result": "整仓输出中含 ✓ change/2026-12-29-securities-portfolio-breakdown-evidence（13/13 任务完成）；整仓命令因大量历史归档 change 的既有未完成任务返回 exit 1，与本次归档无关",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({ repoRoot: \".\", blueprint: \"securities-trading\", limit: 50, scanChanges: false })'",
+        "result": "exit 0：securities-trading 故事缺口候选仅剩 story:securities-trading:us-sec-reset-demo 与 story:securities-trading:us-sec-reset-idempotent，us-sec-portfolio-breakdown 不在候选中（archived 链接已落地）；活跃 change 扫描 hasOurChange=false",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "4 tests / 3 pass / 1 fail：offender 列表已不含 securities-portfolio-breakdown-evidence；剩余 4 个 offender（agent-rbac-local-directory-evidence 10/10、agent-rbac-shop-directory-enforce-evidence 11/11、ops-incident-20261228-0052-node-cheap-6-6443 1/1、sentiment-analysis-export-evidence 10/10）属于本包 scope 之外的并行工作包",
+        "status": "failed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-082819/pkt-003-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无输出（无行尾空白/冲突标记）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本包改动（change 目录迁入 archive + 新增 openspec/specs/securities-portfolio-breakdown-evidence/spec.md + 本摘要）尚留在当前工作树未提交，由 Tide 集成器串行集成落地。",
+      "同批并行 change（agent-rbac-local-directory-evidence、agent-rbac-shop-directory-enforce-evidence、ops-incident-20261228-0052-node-cheap-6-6443、sentiment-analysis-export-evidence）仍在活跃区，整仓 scripts/test-openspec-archive-hygiene.mjs 仍红，但 offender 不含本 change，属于其它工作包 scope。",
+      "us-sec-portfolio-breakdown 的证据基于仓内 PaperFillLedger 账本、注入 markPriceProvider 与真实路由 harness，未接入 paper.finddatatech.cloud 线上带日期回执；故事 status 保持 draft，未手改 verified。",
+      "上一 sprint 摘要 docs/tide/sprints/sprint-1798501511565/pkt-004-change-summary/instance.json 的 refs 仍指向归档前路径 openspec/changes/securities-portfolio-breakdown-evidence/...（归档后已迁移到 archive/2026-12-29-securities-portfolio-breakdown-evidence），属历史 sprint 交付物，本包未改；不影响本包文档校验。",
+      "运行 node 测试时在工作树根临时创建 gitignored 的 node_modules 软链指向 /Users/chengsishi/finddata/paas/node_modules，验证完成后移除，未入库。"
+    ],
+    "followUps": [
+      "Tide 集成器串行集成并落 main；落地后复核活跃区无 securities-portfolio-breakdown-evidence 残留、归档目录与主规格 openspec/specs/securities-portfolio-breakdown-evidence/spec.md 同时在册。",
+      "接入真实模拟盘服务 paper.finddatatech.cloud 并取得带日期的真实账户/拆解/格证据回执后，再由 Tide 评估是否把 us-sec-portfolio-breakdown 升为 verified（当前不手改）。",
+      "并行工作包完成其余 4 个活跃 change 的收尾归档后，整仓 scripts/test-openspec-archive-hygiene.mjs 才会转绿。",
+      "如需保持历史 sprint 摘要 refs 可解析，可另行把 sprint-1798501511565/pkt-004-change-summary 的 change 路径 refs 更新为归档路径（本包未改历史交付物）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence/tasks.md"
+    },
+    {
+      "id": "archived-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-delta-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-securities-portfolio-breakdown-evidence/specs/securities-portfolio-breakdown-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/securities-portfolio-breakdown-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/securities-trading.yaml"
+    },
+    {
+      "id": "securities-stories-probe",
+      "path": "../../../../../scripts/test-securities-trading-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-003 收尾归档 securities-portfolio-breakdown-evidence：复跑两条验收探针、19 条场景与 29 条测试通过后执行 openspec archive --yes 归档为 2026-12-29-securities-portfolio-breakdown-evidence 并把 delta 合并进主规格（+3 added）；Goal Loop 扫描无 us-sec-portfolio-breakdown 缺口；补全 blocks/refs，status 改为 review"
+    }
+  ]
+}
