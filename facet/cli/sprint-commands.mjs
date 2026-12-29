@@ -53,6 +53,7 @@ import { buildJudgeContext, judgeConfigOf, runJudgeGate, runJudgeGateAsync } fro
 import { pruneDoubaoAcpLocalStorage } from "./doubao-storage.mjs";
 import { quotaContinueConfig } from "../../scripts/lib/quota-continue.mjs";
 import { resolvePacketConditions } from "../../lib/development-conditions.js";
+import { resolveCentralVerify, runCentralVerify } from "../../lib/sprint-central-verify.js";
 import { recordStageOverride } from "../../lib/development-stage-overrides.js";
 import { migratePacketDocuments } from "../../lib/development-document-upgrade.js";
 import { acquireGlobalSlot, resolveDispatchDir as resolveSlotDispatchDir, withLandLock } from "../../lib/tide-slot-pool.js";
@@ -248,6 +249,35 @@ function storeOpts(flags) { return { dir: flags.dir ? path.resolve(flags.dir) : 
 
 function hasUnlandedIntegratedPackets(sprint) {
   return (sprint?.packets ?? []).some((p) => p?.status === "integrated" && !p.landedAt && !p.landedSha);
+}
+
+function countUnlandedIntegratedPackets(sprint) {
+  return (sprint?.packets ?? []).filter((p) => p?.status === "integrated" && !p.landedAt && !p.landedSha).length;
+}
+
+// After a failed landing/verification, only retry automatically when a packet
+// integrated AFTER that failure arrived (new work to verify). Without this a
+// red central CI would be re-run on every supervisor poll. Manual `sprint land`
+// (or dispatching new packets) is the explicit retry path.
+function hasNewUnlandedSinceLandFailure(sprint) {
+  const lastFailAt = Number(sprint?.integration?.lastLandAttemptAt) || 0;
+  if (!sprint?.integration?.lastLandError) return true;
+  return (sprint?.packets ?? []).some((p) => p?.status === "integrated" && !p.landedAt && !p.landedSha && (Number(p.integratedAt) || 0) > lastFailAt);
+}
+
+function recordCentralVerification(sprint, record) {
+  const existing = Array.isArray(sprint?.integration?.verifications) ? sprint.integration.verifications : [];
+  sprint.integration = {
+    ...(sprint.integration ?? {}),
+    verifications: [...existing, record].slice(-50),
+    updatedAt: Date.now(),
+  };
+  return sprint.integration;
+}
+
+function safeSprintPathSegment(value, fallback = "sprint") {
+  const cleaned = String(value ?? "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return cleaned || fallback;
 }
 
 function packetRows(packets = []) {
@@ -1522,7 +1552,8 @@ async function runRun({ flags, deps = {} }) {
       }
     };
     const facetScript = deps.facetScript || null;
-    const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
+    const centralVerify = resolveCentralVerify({ modeExecution: modeExec, flags, sprintIntegration: sprint.integration });
+    const verifyCommand = centralVerify ? null : (flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null);
     const integrationTimeoutMs = intFlag(flags["integration-timeout-ms"], "integration-timeout-ms", { min: 1000, max: 3600000, fallback: 900000 });
     let integrationWt = null;
     let integrationChain = Promise.resolve();
@@ -1833,6 +1864,8 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     // starves dispatch and freezes session event handling. Requests coalesce
     // while one landing is in flight; a newer integration sets landPending so
     // one more landing follows.
+    let centralLandFailed = false;
+    let centralLandInFlight = false;
     const requestAutoLand = () => {
       if (!autoLand) return Promise.resolve();
       landPending = true;
@@ -1840,12 +1873,27 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
         if (!landPending) return;
         landPending = false;
         if (lowDisk || systemicPause) return;
+        if (centralVerify) {
+          // A failed batch blocks further auto-landing in this run (new work
+          // or manual `sprint land` retries); never run two central CIs at once.
+          if (centralLandFailed || centralLandInFlight) return;
+          if (!hasUnlandedIntegratedPackets(sprint)) return;
+          centralLandInFlight = true;
+        }
         try {
-          await landIntegrationImpl({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
+          await landIntegrationImpl({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, centralVerify, timeoutMs: integrationTimeoutMs, env });
+          if (centralVerify) centralLandFailed = false;
         } catch (err) {
+          if (centralVerify) centralLandFailed = true;
           recordLandError(err);
+        } finally {
+          if (centralVerify) centralLandInFlight = false;
         }
       }).catch((err) => {
+        if (centralVerify) {
+          centralLandFailed = true;
+          centralLandInFlight = false;
+        }
         recordLandError(err);
       });
       return landChain;
@@ -1866,6 +1914,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
             integrationBranch,
             verifyCommand,
             timeoutMs: integrationTimeoutMs,
+            centralVerify,
           });
           if (autoIntegrate && packet.status === "merge_conflict") {
             if (requeueMergeConflictPacket({ sprint, packet, env, persist, scheduleCleanup: scheduleWorktreeCleanup })) {
@@ -1886,7 +1935,16 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
               persist,
             });
           }
-          if (autoLand && packet.status === "integrated") void requestAutoLand();
+          if (autoLand && packet.status === "integrated") {
+            if (centralVerify) {
+              // After a red central batch, do not hammer CI again inside this
+              // run; new integrations in a later run (or manual `sprint land`)
+              // retry with the updated batch.
+              if (!centralLandFailed && countUnlandedIntegratedPackets(sprint) >= centralVerify.batchSize) void requestAutoLand();
+            } else {
+              void requestAutoLand();
+            }
+          }
         } catch (err) {
           packet.status = "verify_failed";
           packet.lastError = "auto-integrate failed: " + String(err?.message ?? err).slice(-800);
@@ -1992,12 +2050,17 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
     if (autoIntegrate && integrationChain) await integrationChain;
     if (autoIntegrate) await waitCleanupIdle();
     if (autoLand && autoIntegrate) {
-      await flushAutoLand();
-      if (!lowDisk && !systemicPause && hasUnlandedIntegratedPackets(sprint)) {
-        try {
-          await landIntegrationImpl({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
-        } catch (err) {
-          recordLandError(err);
+      if (centralVerify) {
+        if (!centralLandFailed && !lowDisk && !systemicPause && hasUnlandedIntegratedPackets(sprint)) await requestAutoLand();
+        await flushAutoLand();
+      } else {
+        await flushAutoLand();
+        if (!lowDisk && !systemicPause && hasUnlandedIntegratedPackets(sprint)) {
+          try {
+            await landIntegrationImpl({ sprint, persist, remote: landRemote, push: true, verifyCommand: null, timeoutMs: integrationTimeoutMs });
+          } catch (err) {
+            recordLandError(err);
+          }
         }
       }
     }
@@ -2030,6 +2093,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
       freeDiskMb: diskFreeMb(sprint.repoRoot),
       stats: sprint.stats,
       integration: sprint.integration ?? null,
+      ...(centralVerify ? { centralVerify: { command: centralVerify.command, timeoutMs: centralVerify.timeoutMs, batchSize: centralVerify.batchSize }, landFailedThisRun: centralLandFailed } : {}),
       results,
     };
   } finally {
@@ -2218,9 +2282,10 @@ function requeueStagedIncompletePacket({ sprint, packet, method }) {
   return true;
 }
 
-function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs }) {
+function integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs, centralVerify = null }) {
   const results = [];
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  const centralPending = Boolean(centralVerify);
   for (const packet of targets) {
     const preMerge = tryGit(integrationWt, ["rev-parse", "HEAD"]);
     const already = gitIsAncestor(integrationWt, packet.branch, "HEAD");
@@ -2229,7 +2294,11 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
       packet.lastError = null;
       packet.integratedAt = packet.integratedAt || Date.now();
       packet.worktreeCleanupPending = true;
-      applyIntegrationGateResults({ method, packet, passed: true, detail: "already merged" });
+      if (centralPending) {
+        applyIntegrationGateResults({ method, packet, status: "pending", detail: "already merged into integration branch; awaiting central batch verification" });
+      } else {
+        applyIntegrationGateResults({ method, packet, passed: true, detail: "already merged" });
+      }
       results.push({ id: packet.id, status: packet.status, note: "already merged" });
       persist();
       continue;
@@ -2247,7 +2316,9 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     let failure = null;
     const whitespace = tryGitWithError(integrationWt, ["diff", "--check", `${preMerge}..HEAD`]);
     if (!whitespace.ok) failure = "git diff --check failed: " + String(whitespace.stderr || whitespace.stdout).slice(-500);
-    if (!failure && verifyCommand) {
+    // In central-verify mode the configured verifier runs ONCE on the landing
+    // tree after the whole batch is merged; never run per-packet verification.
+    if (!failure && !centralPending && verifyCommand) {
       const v = spawnSync("/bin/sh", ["-c", verifyCommand], { cwd: integrationWt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
       if (v.status !== 0) {
         failure = `verify command failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-800);
@@ -2266,7 +2337,11 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     packet.lastError = null;
     packet.integratedAt = Date.now();
     packet.worktreeCleanupPending = true;
-    applyIntegrationGateResults({ method, packet, passed: true, detail: verifyCommand ? `git diff --check + verify command passed: ${verifyCommand}` : "git diff --check passed" });
+    if (centralPending) {
+      applyIntegrationGateResults({ method, packet, status: "pending", detail: "merged into integration branch; awaiting central batch verification" });
+    } else {
+      applyIntegrationGateResults({ method, packet, passed: true, detail: verifyCommand ? `git diff --check + verify command passed: ${verifyCommand}` : "git diff --check passed" });
+    }
     results.push({ id: packet.id, status: packet.status, head: tryGit(integrationWt, ["rev-parse", "HEAD"]) });
     persist();
   }
@@ -2276,6 +2351,7 @@ function integrateTargetPackets({ sprint, targets, persist, integrationWt, integ
     branch: integrationBranch,
     worktree: integrationWt,
     verifyCommand,
+    ...(centralPending ? { centralVerify } : {}),
     head,
     updatedAt: Date.now(),
     results: [...(sprint.integration?.results ?? []), ...results],
@@ -2294,13 +2370,82 @@ async function fetchRemoteMain({ sprint, remote }) {
   return sha;
 }
 
-async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000 }) {
+async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push = true, verifyCommand = null, timeoutMs = 600000, centralVerify = null, env = process.env }) {
   if (!sprint.worktreeRoot) throw Object.assign(new Error("sprint has no worktreeRoot"), { code: "SPRINT_LAND_FAILED" });
   const integrationBranch = sprint.integration?.branch || sprintIntegrationBranch(sprint.sprintId);
   const integrationWt = path.join(sprint.worktreeRoot, "workbenches", "integration");
+  const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
+  const batchPackets = (sprint.packets ?? []).filter((p) => p.status === "integrated" && !p.landedAt && !p.landedSha);
+  const batchPacketIds = batchPackets.map((p) => p.id);
+  const batchPacketSummaries = batchPackets.map((p) => ({
+    id: p.id,
+    title: p.title ?? null,
+    blueprint: p.blueprint ?? null,
+    group: p.group ?? null,
+    branch: p.branch ?? null,
+    commitSha: p.commitSha ?? null,
+  }));
+  const packetById = (id) => (sprint.packets ?? []).find((p) => p.id === id) ?? null;
+  const applyBatchGates = (passed, status, detail) => {
+    for (const id of batchPacketIds) {
+      const packet = packetById(id);
+      if (packet) applyIntegrationGateResults({ method, packet, passed, status, detail });
+    }
+  };
+  const recordVerificationFailure = (record) => {
+    recordCentralVerification(sprint, record);
+    applyBatchGates(false, "failed", `central verification ${record.status}: ${String(record.outputTail || record.error || "").slice(-300)}`);
+    persist?.();
+  };
+  const runBatchVerify = async (wt, verifiedCommit) => {
+    const batchId = `${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}-${String(verifiedCommit || "head").slice(0, 7)}`;
+    return runCentralVerify({
+      sprintId: sprint.sprintId,
+      batchId,
+      packetIds: batchPacketIds,
+      worktree: wt,
+      verifiedCommit,
+      command: centralVerify.command,
+      timeoutMs: centralVerify.timeoutMs ?? timeoutMs,
+      env: { ...(env ?? process.env), ...(centralVerify.env ?? {}) },
+    });
+  };
+  const writeVerificationEvidence = async (landingWt, verification) => {
+    const evidencePath = `docs/tide/sprints/${safeSprintPathSegment(sprint.sprintId)}/central-verification-${safeSprintPathSegment(verification.batchId)}.json`;
+    const evidenceDoc = {
+      schema: "tide-sprint-central-verification-record/1",
+      sprintId: sprint.sprintId,
+      batchId: verification.batchId,
+      verifiedCommit: verification.verifiedCommit ?? null,
+      createdAt: new Date().toISOString(),
+      packets: batchPacketSummaries,
+      verification,
+    };
+    const abs = path.join(landingWt, evidencePath);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, JSON.stringify(evidenceDoc, null, 2) + "\n", "utf8");
+    const added = await gitAsync(landingWt, ["add", "--", evidencePath], { timeout: 30000 });
+    if (!added.ok) {
+      throw Object.assign(new Error("central verification evidence git add failed: " + String(added.stderr || added.stdout || added.error || "").slice(-300)), { code: "SPRINT_LAND_EVIDENCE_FAILED" });
+    }
+    const committed = await gitAsync(landingWt, ["-c", "user.name=Tide", "-c", "user.email=tide@localhost", "commit", "-q", "-m", `sprint(${sprint.sprintId}): record central verification ${verification.batchId}`, "--", evidencePath], { timeout: 60000 });
+    if (!committed.ok) {
+      throw Object.assign(new Error("central verification evidence commit failed: " + String(committed.stderr || committed.stdout || committed.error || "").slice(-300)), { code: "SPRINT_LAND_EVIDENCE_FAILED" });
+    }
+    return evidencePath;
+  };
   if (!push) {
     const wt = await prepareIntegrationWorktreeAsync({ sprint, integrationBranch });
-    if (verifyCommand) {
+    let verification = null;
+    if (centralVerify) {
+      const verifiedCommit = await tryGitAsync(wt, ["rev-parse", "HEAD"]);
+      verification = await runBatchVerify(wt, verifiedCommit);
+      if (!verification.ok) {
+        recordVerificationFailure(verification);
+        throw Object.assign(new Error(`central verify failed (${verification.status}): ` + String(verification.outputTail || verification.error || "").slice(-600)), { code: "SPRINT_LAND_VERIFY_FAILED", details: { verification } });
+      }
+      recordCentralVerification(sprint, { ...verification, evidencePath: null, persistedToRepo: false, landedSha: null });
+    } else if (verifyCommand) {
       const v = await runProcessAsync("/bin/sh", ["-c", verifyCommand], { cwd: wt, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
       if (!v.ok) {
         throw Object.assign(new Error(`land verify failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-600)), { code: "SPRINT_LAND_VERIFY_FAILED" });
@@ -2308,8 +2453,9 @@ async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push
     }
     const head = await tryGitAsync(wt, ["rev-parse", "HEAD"]);
     sprint.integration = { ...(sprint.integration ?? {}), branch: integrationBranch, worktree: integrationWt, head, updatedAt: Date.now() };
+    if (centralVerify) sprint.integration.centralVerify = centralVerify;
     persist();
-    return { ok: true, pushed: false, head };
+    return { ok: true, pushed: false, head, ...(verification ? { verification } : {}) };
   }
 
   // Land on a dedicated worktree rooted at the LATEST remote main. The live
@@ -2317,6 +2463,8 @@ async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push
   // other agents also push main while a sprint runs. So:
   //  - fetch with an explicit refspec (never rely on ambiguous `gitee/main`);
   //  - merge the integration branch into a fresh remote-main checkout;
+  //  - in central-verify mode run the batch verifier ONCE here, persist its
+  //    evidence in the repo, then push;
   //  - retry merge+push when main advanced underneath us (non-fast-forward).
   // Every git step here is async: landing must never freeze the sprint event
   // loop or block workers from dispatching the next queued packet.
@@ -2343,7 +2491,29 @@ async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push
           throw Object.assign(new Error(`land merge ${remote}/main conflict: ` + String(merge.stderr || merge.stdout || merge.error || "timeout").trim().slice(-500)), { code: "SPRINT_LAND_CONFLICT" });
         }
       }
-      if (verifyCommand) {
+      let verificationRecord = null;
+      if (centralVerify) {
+        const verifiedCommit = await tryGitAsync(landingWt, ["rev-parse", "HEAD"]);
+        const verification = await runBatchVerify(landingWt, verifiedCommit);
+        if (!verification.ok) {
+          const detail = `central verification ${verification.status}` + (verification.exitCode !== null ? ` (exit ${verification.exitCode})` : "") + (verification.error ? `: ${verification.error}` : "");
+          const record = { ...verification, verifiedCommit, landedSha: null, evidencePath: null, persistedToRepo: false };
+          recordVerificationFailure(record);
+          sprint.integration = { ...(sprint.integration ?? {}), lastLandError: detail.slice(-700), lastLandAttemptAt: Date.now() };
+          persist?.();
+          throw Object.assign(new Error(`${detail}: ${String(verification.outputTail || "").slice(-500)}`), { code: "SPRINT_LAND_VERIFY_FAILED", details: { verification: record } });
+        }
+        let evidencePath = null;
+        try {
+          evidencePath = await writeVerificationEvidence(landingWt, verification);
+        } catch (err) {
+          recordCentralVerification(sprint, { ...verification, verifiedCommit, evidencePath: null, persistedToRepo: false, landedSha: null, evidenceError: String(err?.message ?? err).slice(-300) });
+          persist?.();
+          throw err;
+        }
+        const evidenceCommit = await tryGitAsync(landingWt, ["rev-parse", "HEAD"]);
+        verificationRecord = { ...verification, verifiedCommit, evidencePath, evidenceCommit, persistedToRepo: true, landedSha: null };
+      } else if (verifyCommand) {
         const v = await runProcessAsync("/bin/sh", ["-c", verifyCommand], { cwd: landingWt, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
         if (!v.ok) {
           throw Object.assign(new Error(`land verify failed (exit ${v.status}): ` + String((v.stderr || "") + "\n" + (v.stdout || "")).trim().slice(-600)), { code: "SPRINT_LAND_VERIFY_FAILED" });
@@ -2362,10 +2532,36 @@ async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push
       }
       const head = await tryGitAsync(landingWt, ["rev-parse", "HEAD"]);
       const landedAt = Date.now();
+      if (centralVerify) {
+        if (verificationRecord) {
+          verificationRecord.landedSha = head;
+          verificationRecord.landedAt = landedAt;
+          recordCentralVerification(sprint, verificationRecord);
+        }
+        const verifier = verificationRecord?.verifier ?? null;
+        const runUrl = verifier?.runUrl ?? verifier?.run_url ?? null;
+        const conclusion = verifier?.conclusion ?? null;
+        applyBatchGates(true, "passed", `central verification passed${runUrl ? `: ${runUrl}` : ""}${conclusion ? ` (${conclusion})` : ""}`);
+        for (const id of batchPacketIds) {
+          const p = packetById(id);
+          if (p && p.status === "integrated") {
+            p.landedAt = p.landedAt ?? landedAt;
+            p.landedSha = p.landedSha ?? head;
+          }
+        }
+      } else {
+        for (const p of sprint.packets) {
+          if (p.status === "integrated") {
+            p.landedAt = p.landedAt ?? landedAt;
+            p.landedSha = p.landedSha ?? head;
+          }
+        }
+      }
       sprint.integration = {
         ...(sprint.integration ?? {}),
         branch: integrationBranch,
         worktree: integrationWt,
+        ...(centralVerify ? { centralVerify } : {}),
         head: (await tryGitAsync(sprint.repoRoot, ["rev-parse", "--verify", `refs/heads/${integrationBranch}`])) || sprint.integration?.head || null,
         landedSha: head,
         landedAt,
@@ -2373,15 +2569,9 @@ async function landIntegrationUnlocked({ sprint, persist, remote = "gitee", push
         updatedAt: landedAt,
         lastLandError: null,
       };
-      for (const p of sprint.packets) {
-        if (p.status === "integrated") {
-          p.landedAt = p.landedAt ?? landedAt;
-          p.landedSha = p.landedSha ?? head;
-        }
-      }
       await dropLanding();
       persist();
-      return { ok: true, pushed: true, remote, head };
+      return { ok: true, pushed: true, remote, head, ...(verificationRecord ? { verification: verificationRecord } : {}) };
     } catch (err) {
       await dropLanding();
       throw err;
@@ -3004,7 +3194,9 @@ async function runIntegrate({ flags, deps = {} }) {
   const integrationBranch = flags.branch ? String(flags.branch) : sprintIntegrationBranch(sprint.sprintId);
   const integrationWt = prepareIntegrationWorktree({ sprint, integrationBranch });
   const only = flags.only ? new Set(String(flags.only).split(",").map((s) => s.trim()).filter(Boolean)) : null;
-  const verifyCommand = flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null;
+  const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
+  const centralVerify = resolveCentralVerify({ modeExecution: modeExec, flags, sprintIntegration: sprint.integration });
+  const verifyCommand = centralVerify ? null : (flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null);
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
   const method = sprint.modeSnapshot?.method ?? sprint.modePlugin?.method ?? null;
   const targets = sprint.packets.filter((p) => {
@@ -3015,7 +3207,7 @@ async function runIntegrate({ flags, deps = {} }) {
       || (p.status === "verify_failed" && !hasBlockingGateFailures(p));
     return eligible && p.branch && p.commitSha;
   });
-  const results = integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs });
+  const results = integrateTargetPackets({ sprint, targets, persist, integrationWt, integrationBranch, verifyCommand, timeoutMs, centralVerify });
   for (const packet of targets) {
     if (packet.worktreeCleanupPending) {
       packet.worktreeCleanupPending = false;
@@ -3047,6 +3239,7 @@ async function runIntegrate({ flags, deps = {} }) {
     worktree: integrationWt,
     head,
     integrated: results.filter((r) => r.status === "integrated").length,
+    ...(centralVerify ? { centralVerifyPending: true, centralVerify: { command: centralVerify.command, timeoutMs: centralVerify.timeoutMs, batchSize: centralVerify.batchSize } } : {}),
     results,
     stats: summarizeSprintPackets(sprint.packets),
   };
@@ -3124,7 +3317,7 @@ function runCleanup({ flags }) {
   return { ok: true, sprintId: sprint.sprintId, removed: res.removed, freeDiskMb: diskFreeMb(sprint.repoRoot) };
 }
 
-async function runLand({ flags }) {
+async function runLand({ flags, deps = {} }) {
   const sprint = loadRecordOrThrow(flags);
   const dir = flags.dir ? path.resolve(flags.dir) : null;
   const persist = () => saveSprintRecord(sprint, { dir: dir ?? (sprint._recordDir ?? null) });
@@ -3132,8 +3325,19 @@ async function runLand({ flags }) {
   const remote = String(flags.remote ?? flags["land-remote"] ?? "gitee");
   const push = !flags["no-push"];
   const timeoutMs = intFlag(flags["timeout-ms"], "timeout-ms", { min: 1000, max: 3600000, fallback: 600000 });
+  const modeExec = sprint.modeSnapshot?.execution ?? sprint.modePlugin?.execution ?? {};
+  const centralVerify = resolveCentralVerify({ modeExecution: modeExec, flags, sprintIntegration: sprint.integration });
   try {
-    const res = await landIntegration({ sprint, persist, remote, push, verifyCommand: flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null, timeoutMs });
+    const res = await landIntegration({
+      sprint,
+      persist,
+      remote,
+      push,
+      verifyCommand: centralVerify ? null : (flags["verify-command"] ?? sprint.integration?.verifyCommand ?? null),
+      timeoutMs,
+      centralVerify,
+      env: deps.env ?? process.env,
+    });
     return { ...res, sprintId: sprint.sprintId };
   } catch (err) {
     sprint.integration = { ...(sprint.integration ?? {}), lastLandError: String(err?.message ?? err).slice(-700), lastLandAttemptAt: Date.now() };
@@ -3192,23 +3396,23 @@ async function runLoop({ flags, deps = {} }) {
   if (autoIntegrate && awaiting.length) {
     const integrateOut = await runIntegrate({ flags: { ...flags, id, "auto-integrate": autoIntegrate }, deps });
     postIntegrate = { integrated: integrateOut.integrated, results: integrateOut.results };
-    if (autoLand) {
+    if (autoLand && !result?.landFailedThisRun) {
       const afterIntegrate = readSprintRecord(id, { dir, env });
       const anyIntegrated = (afterIntegrate?.packets ?? []).some((p) => p.status === "integrated" && !p.landedAt);
-      if (anyIntegrated) {
+      if (anyIntegrated && hasNewUnlandedSinceLandFailure(afterIntegrate)) {
         try {
-          const landOut = await runLand({ flags: { ...flags, id, remote: landRemote } });
+          const landOut = await runLand({ flags: { ...flags, id, remote: landRemote }, deps });
           postLand = { head: landOut.head, remote: landOut.remote, pushed: landOut.pushed };
         } catch (err) {
           postLand = { error: String(err?.message ?? err) };
         }
       }
     }
-  } else if (autoLand && result && !result.skipped && !result.systemicPause && !result.lowDisk) {
+  } else if (autoLand && result && !result.systemicPause && !result.lowDisk && !result.landFailedThisRun) {
     const afterRun = readSprintRecord(id, { dir, env });
-    if (afterRun?.packets?.some((p) => p.status === "integrated" && !p.landedAt)) {
+    if (afterRun?.packets?.some((p) => p.status === "integrated" && !p.landedAt) && hasNewUnlandedSinceLandFailure(afterRun)) {
       try {
-        const landOut = await runLand({ flags: { ...flags, id, remote: landRemote } });
+        const landOut = await runLand({ flags: { ...flags, id, remote: landRemote }, deps });
         postLand = { head: landOut.head, remote: landOut.remote, pushed: landOut.pushed };
       } catch (err) {
         postLand = { error: String(err?.message ?? err) };
@@ -3262,7 +3466,7 @@ export async function sprintMain(argv = [], deps = {}) {
     else if (cmd === "waive-document") result = runWaiveDocument({ flags });
     else if (cmd === "judge") result = await runJudge({ flags, deps });
     else if (cmd === "integrate") result = await runIntegrate({ flags, deps });
-    else if (cmd === "land") result = await runLand({ flags });
+    else if (cmd === "land") result = await runLand({ flags, deps });
     else throw Object.assign(new Error("unknown sprint subcommand: " + cmd), { code: "USAGE" });
     outputJson(result, log);
     return result.ok === false ? 1 : 0;

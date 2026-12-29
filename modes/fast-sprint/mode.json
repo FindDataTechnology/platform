@@ -2,8 +2,8 @@
   "schema": "tide-development-mode/1",
   "id": "fast-sprint",
   "name": "快捷开发模式",
-  "version": "1.1.0",
-  "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、自动集成并落地 main；给人看板和智能体只读接口共用同一份数据。",
+  "version": "1.2.0",
+  "description": "从实时蓝图故事与活跃 change 缺口组织 sprint，18 槽并发执行、集中批次集成与集中验证（GitHub CI 证据）后落地 main；给人看板和智能体只读接口共用同一份数据。",
   "orchestration": {
     "strategy": "batch",
     "label": "Sprint",
@@ -66,16 +66,19 @@
       {
         "id": "land",
         "title": "集成交付",
-        "intent": "按批串行集成、冲突重试、验证后自动落 main；保留变更摘要与必要的架构规格更新，保证历史可追溯。",
+        "intent": "按批串行集成、冲突重试；整批合并进最新 main 后集中运行一次验证（默认 GitHub CI 预览）并留下证据，确认通过才自动落 main，失败则 main 不动并记录原因；保留变更摘要与必要的架构规格更新，保证历史可追溯。",
         "exitCriteria": [
-          "集成分支通过 git diff --check 与可选 verify 命令",
+          "集成分支通过 git diff --check，且集成的包不再各自标记验证通过",
+          "整批落 main 前 centralVerify 在最新 main + 集成分支上只运行一次并通过",
+          "验证证据写入 docs/tide/sprints/<sprintId>/central-verification-*.json",
           "变更摘要与固定模板文档声明一致",
           "自动落 main 成功或明确记录失败原因"
         ],
         "method": "DevOps 集成交付",
         "practices": [
-          "串行集成后落地 main",
-          "保留可追溯交付摘要"
+          "集中合并、集中 CI、集中验证后再落地 main",
+          "验证失败只阻断本批，不伪造通过、不把本地自测当集中证据",
+          "保留可追溯交付摘要与验证证据"
         ],
         "role": "integrator"
       }
@@ -115,7 +118,7 @@
         "type": "auto",
         "required": true,
         "check": "integration-verify",
-        "description": "包合并进 sprint 集成分支后通过 git diff --check 与可选 verify 命令，才能进入自动落 main。"
+        "description": "包合并进 sprint 集成分支后先记 pending；整批集中验证（execution.centralVerify）通过才置 passed 并落 main，失败置 failed 且 main 不动。未配置 centralVerify 的模式沿用包级 git diff --check 与可选 verify 命令。"
       }
     ],
     "roles": [
@@ -172,14 +175,20 @@
     "autoIntegrate": true,
     "autoLand": true,
     "landRemote": "gitee",
-    "timeoutMs": 1800000
+    "timeoutMs": 1800000,
+    "centralVerify": {
+      "command": "node scripts/tide-sprint-central-verify.mjs",
+      "timeoutMs": 4200000,
+      "batchSize": 6,
+      "required": true
+    }
   },
   "prompt": {
     "role": "你是 Tide 快捷开发模式（Fast Sprint）的工作包执行会话，负责工作包 {packetId}。",
     "constraints": [
       "只在当前工作树内工作；不要 git push，不要切分支，不要合并或改写主分支历史。",
       "不要通过修改 product-blueprints/*.yaml、历史归档或台账来把未完成的工作标成完成。",
-      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令。",
+      "优先做最小必要修改，并在结束前运行与改动直接相关的测试或验证命令；不要在工作包里自行跑全量 GitHub CI 或重复整套发布门禁，集中合并后由批次 centralVerify 统一验证并落证。",
       "如果缺少外部环境、凭据或真实依赖而无法完成，明确说明阻塞，不要伪造通过结果。"
     ],
     "resultMarker": "结束时在文本末尾单独写一行 `SPRINT_RESULT: DONE` 或 `SPRINT_RESULT: BLOCKED`，并附上改动摘要与执行过的验证命令。"

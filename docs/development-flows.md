@@ -77,7 +77,7 @@ tide direction residue history [--change <id>] --json
 | 输入 | 已立 change 的事实 + tasks | 实时蓝图故事 + 活跃 change 缺口（不读历史 changes 台账） |
 | 选择 | `flowSelectionFromChangeRow()` 确定性选择 | 仓库默认 fast-sprint / `--mode <id|none>` / `facet mode use <id>` 写 `~/.facet/dispatch/dev-mode` |
 | 产出 | 节点卡（implement/review/verify/merge/closeout） | `facet-sprint/1` 工作包（独立 worktree + 持久 ACP 会话）、`storyGroups`、`modeSnapshot` |
-| 落地 | `tide admit` + steward 合并/归档 | 串行集成 `sprint/<id>/integration` + `--auto-land` / `sprint land` 推远端 main |
+| 落地 | `tide admit` + steward 合并/归档 | 串行集成 `sprint/<id>/integration` + 集中批次验证（fast-sprint `execution.centralVerify`：整批基于最新远端 main 只跑一次 GitHub CI 并落证据 JSON）后才 `--auto-land` / `sprint land` 推远端 main |
 | 可见面 | `tide flow list/show/resolve/summary`、`/api/tide/runtime` | `facet mode list/show/validate/use`、`facet sprint status`、`/sprint` 看板、`GET /api/tide/sprint` |
 | 技能 | `tide-flow` + `tide-dispatch` / `tide-merge` | `tide-sprint`（`references/sprint-internals.md`） |
 
@@ -90,6 +90,8 @@ tide direction residue history [--change <id>] --json
 - **扩展能力（2026-12-29）**：`bindings.abilities` 把 Facet pack/skill 能力装配绑定到计划包（skills-only 会在全部仓库 pack manifest 中解析；计划期检查可用/缺失并注入提示词和环境变量）；`facet mode experiment` 支持跨 Sprint 模式对照实验与护栏自动回退，`start --activate` 或 `facet mode use auto` 让 active 选择器为 `auto`，supervisor 向 `sprint loop --mode auto` 原样传递，按运行中实验或推荐器自动选模式；`facet sprint stage-override`/`POST /api/tide/sprint/stage-override` 支持单包阶段级 method/role/practices/exitCriteria 覆盖并审计（不改模式快照、不绕过门禁，CLI 返回派生后的 `stageProgress`/`responsibility`）；`facet mode market publish/list/install/check/update` 支持带 sha256 与 Ed25519 签名校验、semver、模式和对象模板依赖解析的模式仓库分发与升级。
 - **开发哲学与模式选择**：`docs/tide/development-philosophy.md` 给出经典方法到 Tide 原语（模式/阶段方法/门禁/角色/对象文档/记忆/A2A/能力装配）的映射、内置八模式选择矩阵与决策树、实验 verdict/report/apply、看板阶段覆盖和 `facet mode validate --strict-abilities` 能力检查；8 个内置模式已声明默认 `bindings.abilities`。
 - **边界**：开发模式插件共用 Sprint 内核，不按模式分叉内核；已开始 sprint 的 `modeSnapshot` 固定不手改；method 的阶段/门禁/角色/绑定是共享内核上的可执行策略，不引入第二套调度器；judge 门禁已支持 `judge.command` 外部评审器与 `judge.harness` 本地 ACP 模型评审（`facet sprint judge`，裁决审计写入 `gateJudgeRuns`/`gateApprovals`，无效输出 fail-closed），人工仍可通过 `sprint approve` 或看板覆盖裁决，但 Sprint 内核不内置模型供应商 SDK；documents 在 FACET 内做声明、模板 pin 校验、对象实例调度与校验，不内置模板渲染；fast-sprint 不走 `tide admit`/steward 合并，也不替代 deep 的目标契约/战役。详见 `docs/tide/fast-sprint.md` 与 `docs/development-lanes.md` §十一。
+
+- **快捷开发批次集中验证（2026-12-30）**：`modes/fast-sprint/mode.json` 默认配置 `execution.centralVerify`；包合并进集成分支只做冲突检查并置 integration 门禁 `pending`，累计整批（默认每 6 个未落地包或 run 收尾）在最新远端 main 的 landing 树只跑一次集中验证（默认 `scripts/tide-sprint-central-verify.mjs` 经 GitHub Actions `ci.yml` 预览分支取证），成功先把 `tide-sprint-central-verification-record/1` 证据 JSON 提交到 `docs/tide/sprints/<sprintId>/central-verification-<batchId>.json` 再推 main；失败/超时 main 不动、记录 `integration.verifications` 与 `lastLandError` 并阻断本批，无本地绿色回退。未配置 `centralVerify` 的旧模式保持包级 `--verify-command`；细节见 `docs/tide/fast-sprint.md`「批次集中验证」。
 
 ## 示例：proposal.md frontmatter 显式选简易流程
 
