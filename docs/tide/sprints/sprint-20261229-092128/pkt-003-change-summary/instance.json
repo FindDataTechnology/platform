@@ -1,0 +1,131 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前基线 5c215bb79e 重新落地 law-workbench 故事 us-lw-matter-workspace 的场景证据载体：新增 change law-workbench-matter-workspace-evidence、蓝图登记 links.changes 并升到 version 12，新增可复跑事项工作台探针；真实加载兄弟仓 law-bench-internal 的 store/extract/run 与工作台路由，acc-lw-matter-1 / acc-lw-matter-2 两条验收场景均 pass（/workspace 新建事项 + 多选 files 一次上传 2 份材料 + 选技能 review_table 运行落库 + 详情页 200 展示逐条审查表与摘要；空文本材料零次模型调用、unavailable + answer=null 不编造审查条目）。",
+    "changes": [
+      {
+        "area": "openspec/changes/law-workbench-matter-workspace-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、specs/law-workbench-matter-workspace/spec.md）",
+        "description": "新增故事证据载体 change：frontmatter 声明 lane=fix、stories=[us-lw-matter-workspace]；acceptance.yaml 以 command-succeeds 将 acc-lw-matter-1 / acc-lw-matter-2 绑定到可复跑探针命令；spec delta 锁住 /workspace 新建事项与多选 files 上传、选技能 review_table 运行落库与详情页审查表/摘要、空文本材料如实说明不编造，以及探针必须走兄弟仓真实实现的口径。"
+      },
+      {
+        "area": "scripts/test-law-workbench-matter-workspace.mjs；scripts/law-workbench-matter-workspace-probe.py",
+        "description": "新增事项工作台场景探针（带 lane-skip 标记，无参被单元分片收集时不算失败）：真实加载兄弟仓 law-bench-internal 的 src/workspace/store.py / extract.py / run.py、packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）与 workspace_list.html / workspace_detail.html 模板，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走真实 HTTP 路由（GET /workspace、POST /workspace/matters、POST /workspace/{id}/materials 多选 files 一次传 2 份、POST /workspace/{id}/runs（kind=review_table + skill_id）、GET /workspace/{id}、GET /api/workspace/matters/{id}），断言事项/材料/运行落库（sha256/size/抽取文本）、2 行 × 3 格审查表与技能 prompt 注入、引证核验、详情页 200 展示逐条问题/结论与摘要，以及空文本材料零次模型调用、unavailable + answer=null + 如实说明不编造审查条目；兄弟仓或运行依赖缺失时带具名 fail 非零退出。"
+      },
+      {
+        "area": "product-blueprints/law-workbench.yaml",
+        "description": "在 us-lw-matter-workspace 故事上登记 links.changes: [law-workbench-matter-workspace-evidence]（附兄弟仓实现指针注释），蓝图 version 11→12、updated 置 2026-12-29 并在 history 列表末尾追加 v12 条目；不改故事正文、acceptance 文本与 ready 状态。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-003-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-law-workbench-matter-workspace.mjs --story us-lw-matter-workspace --scenario acc-lw-matter-1",
+        "result": "pass us-lw-matter-workspace.acc-lw-matter-1: 进入 /workspace 200 并新建事项（303 → /workspace/mt_…）；files 多选一次上传 2 份材料落库（extracted/sha256/size 一致）；选技能跑 review_table 落库 1 条（2 材料×3 问题=6 格，技能 prompt 注入 6 次，引证 ok）；详情页 200 展示 6 条问题/结论审查表与摘要（读取材料 2 份/问题 3 个/单元格 6；引证核验共 1 条 ok 1）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-law-workbench-matter-workspace.mjs --story us-lw-matter-workspace --scenario acc-lw-matter-2",
+        "result": "pass us-lw-matter-workspace.acc-lw-matter-2: 空白文本材料标 text_status=empty（text=null，sha256/size 一致）；对其发起 review_table 零次模型调用，2 个问题单元格均 unavailable、answer=null 且 error 明示「材料文本未抽取（unavailable），不能审查该材料」；运行与详情页 200 如实展示说明、不编造审查条目/引证（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs law-workbench-matter-workspace-evidence",
+        "result": "law-workbench-matter-workspace-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/law-workbench.yaml",
+        "result": "product-blueprints/law-workbench.yaml: OK — 9 story(ies), version 12；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate law-workbench-matter-workspace-evidence --strict",
+        "result": "Change 'law-workbench-matter-workspace-evidence' is valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "python3 -m py_compile scripts/law-workbench-matter-workspace-probe.py",
+        "result": "PY_OK（退出码 0，探针语法可编译）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'validateObjectDocument({ worktree, doc: pkt-003 change-summary object doc })'（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；errors=[]，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "退出码 0 输出 11 处违反，均为当前基线既有的其它 change/联邦仓问题（facet-bench-observation-readface、add-bench-observation、mobile-cloud-dev-agent-device-evidence、zhiyantai-internal 等），law-workbench-matter-workspace-evidence 与 us-lw-matter-workspace 无任何告警或错误",
+        "status": "failed"
+      }
+    ],
+    "risks": [
+      "两条场景判据依赖兄弟仓 law-bench-internal 检出（或 LAW_BENCH_INTERNAL_ROOT）；缺少兄弟仓或 Python/FastAPI 运行依赖时探针按约定 fail-closed 非零退出，不会放绿。",
+      "故事状态保持 ready，本次只补证据载体与可复跑探针，不改 law-bench-internal 的事项工作台实现，也未把故事标成 verified。",
+      "上次 land 失败的冲突文件（lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js）本包均未触碰；本次改动仅限蓝图、openspec change、scripts 探针与 sprint 文档，与该批文件无交集。",
+      "node scripts/check-product-blueprint.mjs changes --strict 的 11 处报错为当前基线既有的其它并行 change/联邦仓问题，本包未修以免扩大范围。",
+      "校验脚本依赖 node_modules（yaml 等）；本工作树未自带 node_modules，校验时临时链接主仓 node_modules，验证后已移除，不进入改动集。"
+    ],
+    "followUps": [
+      "归档 change 时将 specs/law-workbench-matter-workspace/spec.md 合并到 openspec/specs/law-workbench-matter-workspace/spec.md，并确认 Goal Loop 扫描不再出现 us-lw-matter-workspace 缺口。",
+      "后续若 law-bench-internal 调整事项工作台（路由、模板摘要文案、技能注入口径），同步更新探针期望，保持判据与真实实现一致。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "matter-workspace-proposal",
+      "path": "../../../../../openspec/changes/law-workbench-matter-workspace-evidence/proposal.md"
+    },
+    {
+      "id": "matter-workspace-acceptance",
+      "path": "../../../../../openspec/changes/law-workbench-matter-workspace-evidence/acceptance.yaml"
+    },
+    {
+      "id": "matter-workspace-spec",
+      "path": "../../../../../openspec/changes/law-workbench-matter-workspace-evidence/specs/law-workbench-matter-workspace/spec.md"
+    },
+    {
+      "id": "matter-workspace-test",
+      "path": "../../../../../scripts/test-law-workbench-matter-workspace.mjs"
+    },
+    {
+      "id": "matter-workspace-probe",
+      "path": "../../../../../scripts/law-workbench-matter-workspace-probe.py"
+    },
+    {
+      "id": "law-workbench-blueprint",
+      "path": "../../../../../product-blueprints/law-workbench.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-003 收口：基于当前基线 5c215bb79e 重新落地 us-lw-matter-workspace 故事证据载体（change law-workbench-matter-workspace-evidence、蓝图 v12、两条场景探针），填入真实验证输出与 refs，status 置 review"
+    }
+  ]
+}
