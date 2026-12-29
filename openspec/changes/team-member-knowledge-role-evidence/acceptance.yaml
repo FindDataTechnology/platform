@@ -1,0 +1,14 @@
+# 故事场景证据声明：us-tb-member-knowledge-role 两场景（真实模板解析/建队实化 +
+# 真实 SQLite 岗位行 + 真实 applyMemberOverrides 下发 library MCP env + 真实 MCP 子进程
+# 裁决 read/write；越权声明在模板解析/蓝图校验/建队校验/HTTP 写面 fail-closed 逐条点名）。
+scenarios:
+  - story: us-tb-member-knowledge-role
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-team-member-knowledge-stories.mjs --story us-tb-member-knowledge-role --scenario A1
+    expect: "pass"
+  - story: us-tb-member-knowledge-role
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-team-member-knowledge-stories.mjs --story us-tb-member-knowledge-role --scenario A2
+    expect: "pass"
