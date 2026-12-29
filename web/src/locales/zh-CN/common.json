@@ -7981,7 +7981,18 @@
         "relationMerge": "合并",
         "relationRename": "改名",
         "relationReplace": "替换",
-        "relationDeprecate": "废弃"
+        "relationDeprecate": "废弃",
+        "relationArchive": "归档",
+        "relationRetire": "退役",
+        "lifecycleActive": "活跃",
+        "lifecycleDeprecated": "已弃用",
+        "lifecycleArchived": "已归档",
+        "lifecycleRetired": "已退役",
+        "lifecycleManage": "版本生命周期",
+        "lifecycleAction": "应用生命周期",
+        "lifecycleReplacedBy": "替代版本",
+        "lifecycleReplacedByNone": "无替代版本",
+        "lifecycleReasonPlaceholder": "生命周期变更原因（可选）"
       }
     },
     "detail": {

@@ -21,6 +21,34 @@ export interface VersionedAbilityVersionRef {
   version: string;
   digest: string;
   publishedAt: string;
+  lifecycle?: VersionedAbilityLifecycleStatus;
+  replacedBy?: VersionedAbilityReplacedBy | string | null;
+}
+
+export type VersionedAbilityLifecycleStatus = "active" | "deprecated" | "archived" | "retired";
+
+export interface VersionedAbilityReplacedBy {
+  abilityId: string;
+  version: string;
+}
+
+export interface VersionedAbilityLifecycle {
+  status: VersionedAbilityLifecycleStatus;
+  replacedBy: VersionedAbilityReplacedBy | string | null;
+  reason: string | null;
+  at: string | null;
+  relationId: string | null;
+}
+
+export interface SetVersionLifecycleInput {
+  status: Exclude<VersionedAbilityLifecycleStatus, "active">;
+  replacedBy?: VersionedAbilityReplacedBy | string | null;
+  reason?: string;
+}
+
+export interface SetVersionLifecycleResult {
+  lifecycle: VersionedAbilityLifecycle;
+  ability: VersionedAbilityDetail | null;
 }
 
 export interface VersionedAbilityManifest {
@@ -41,6 +69,8 @@ export interface VersionedAbilityDetail extends VersionedAbilitySummary {
   version: string;
   publishedAt: string;
   publishedBy: string | null;
+  lifecycle?: VersionedAbilityLifecycleStatus;
+  replacedBy?: VersionedAbilityReplacedBy | string | null;
   manifest: VersionedAbilityManifest | null;
   versions: VersionedAbilityVersionRef[];
 }
@@ -192,6 +222,25 @@ export async function setVersionedAbilityChannel(
     },
   );
   return data.ability;
+}
+
+export async function setVersionLifecycle(
+  abilityId: string,
+  version: string,
+  input: SetVersionLifecycleInput,
+): Promise<SetVersionLifecycleResult> {
+  const payload: Record<string, unknown> = { status: input.status };
+  if (input.replacedBy) payload.replacedBy = input.replacedBy;
+  if (input.reason?.trim()) payload.reason = input.reason.trim();
+  const data = await getJson<{ ok?: boolean; lifecycle: VersionedAbilityLifecycle; ability?: VersionedAbilityDetail | null }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/versions/${encodeURIComponent(version)}/lifecycle`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  return { lifecycle: data.lifecycle, ability: data.ability ?? null };
 }
 
 /** Stable short digest label for compact badges/rows. */

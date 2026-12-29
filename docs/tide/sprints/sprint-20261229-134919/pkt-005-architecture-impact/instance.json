@@ -1,0 +1,263 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "版本化 ability 生命周期门禁：以 append-only 的 ability_relations（deprecate/archive/retire）记录版本生命周期，不修改已发布 manifest 与 digest；解析器只从 active 版本中选版本，refreshMount 仅对 deprecated-only 的解析失败保留旧挂载快照并记 retained 事件，archived/retired 与通道指向非 active 版本均被阻断；管理面通过 canPublish 鉴权的 lifecycle API 追加事件，Web 目录展示生命周期徽标并提供管理控件，不负责自动迁移旧挂载或自动改写 stable 指针。",
+    "invariants": [
+      {
+        "id": "INV-LIFECYCLE-RESOLVE",
+        "statement": "resolveAbilityBindings MUST 仅从 lifecycleById 标记为 active（无条目视为 active）的候选版本中解析；当满足 range 的版本全部非 active 时 MUST 返回含 abilityId、version、lifecycle.status 与 replacedBy 的结构化错误，MUST NOT 退化为 no version satisfies。",
+        "source": "packages/facet-kernel/src/ability.js#resolveAbilityBindings；packages/facet-kernel/src/ability.test.js",
+        "verification": "node --test packages/facet-kernel/src/ability.test.js → 用例「resolveAbilityBindings only selects active versions via lifecycleById」pass（10/10）"
+      },
+      {
+        "id": "INV-LIFECYCLE-PRIORITY",
+        "statement": "版本生命周期状态优先级 MUST 为 retired > archived > deprecated > active，同优先级取最新关系事件；无生命周期关系时若 manifest.deprecated === true MUST 视为 deprecated；getVersionLifecycle 返回 { status, replacedBy, reason, at, relationId }，getVersion/getAbility 版本信息 MUST 带 lifecycle 与 replacedBy；setVersionLifecycle 只追加关系事件且 replacedBy 目标版本必须存在。",
+        "source": "lib/ability-store.js#lifecycleForRow/getVersionLifecycle/setVersionLifecycle；lib/ability-store.test.js",
+        "verification": "node --test lib/ability-store.test.js → 用例「version lifecycle derives from append-only relations with retired > archived > deprecated > active priority」「lifecycle relations accept archive/retire and deprecate with optional replacement target」pass（16/16）"
+      },
+      {
+        "id": "INV-LIFECYCLE-REFRESH-RETAIN",
+        "statement": "refreshMount MUST 在新解析失败全部因 deprecated 且旧快照版本均未 archived/retired 时保留旧快照，返回 { retained: true, changed: false, warning } 并追加 kind=retained 的 ability_mount_events；任一失败为 archived/retired 或旧快照命中 archived/retired 时 MUST 抛 ABILITY_RESOLVE_FAILED；存在满足 range 的活跃新版本时 MUST 正常升级。",
+        "source": "lib/ability-store.js#refreshMount；lib/ability-store.test.js；facet/ability-routes.test.mjs",
+        "verification": "node --test lib/ability-store.test.js facet/ability-routes.test.mjs → 用例「lifecycle gates block non-active resolution, retain deprecated mounts and reject non-active channels」「version lifecycle routes enforce auth, validate status/replacedBy, and accept archive/retire relations」pass"
+      },
+      {
+        "id": "INV-LIFECYCLE-CHANNEL-ACTIVE",
+        "statement": "setChannel MUST 拒绝把任何通道指向非 active 版本，抛出 status=409、code=ABILITY_VERSION_UNAVAILABLE；HTTP 层返回 error=ability_version_unavailable。",
+        "source": "lib/ability-store.js#setChannel；facet/ability-routes.test.mjs",
+        "verification": "node --test lib/ability-store.test.js facet/ability-routes.test.mjs → deprecated/archived/retired 目标均抛 409 ability_version_unavailable，路由返回 409"
+      },
+      {
+        "id": "INV-LIFECYCLE-API-AUTH",
+        "statement": "GET /api/abilities/:id/versions/:version/lifecycle MUST 公开可读并在版本不存在时返回 404；POST MUST 要求登录（401）与 creators/platform/admin 组（403），body status 仅允许 deprecated/archived/retired（否则 400），非法 replacedBy/reason 返回 400，重复同一事件返回 200 unchanged，新事件返回 201 并返回 lifecycle 与 ability。",
+        "source": "facet/ability-routes.js；facet/ability-routes.test.mjs；lib/rbac-host-routes.js",
+        "verification": "node --test facet/ability-routes.test.mjs → 用例「version lifecycle routes enforce auth, validate status/replacedBy, and accept archive/retire relations」pass（7/7）；node scripts/rbac-host-wire-gen.mjs --check → HOST_WIRE_CHECK OK"
+      }
+    ],
+    "components": [
+      {
+        "id": "kernel-resolver",
+        "name": "纯解析内核 packages/facet-kernel/src/ability.js",
+        "responsibility": "按 semver range 与通道指针解析能力绑定；lifecycleById 过滤非 active 版本并在无活跃匹配时产出结构化生命周期错误（含 replacedBy）；不访问存储。",
+        "interfaces": [
+          "resolveAbilityBindings({ bindings, versionsById, channelsById, lifecycleById, agentId, mode, now })",
+          "selectVersion / satisfiesRange / validateAbilityManifest"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "ability-store",
+        "name": "能力注册表持久化 lib/ability-store.js",
+        "responsibility": "校验并发布不可变版本、维护通道指针与兼容门禁；以 append-only 关系记录 deprecate/archive/retire 并派生生命周期优先级；getVersionLifecycle/setVersionLifecycle、getVersion/getAbility 暴露 lifecycle 与 replacedBy；versionsCatalogFor 向解析器传递 lifecycleById；refreshMount 实现 deprecated-only 保留旧快照并记 retained 事件；setChannel 拒绝非 active 目标。",
+        "interfaces": [
+          "getVersionLifecycle(abilityId, version)",
+          "setVersionLifecycle({ abilityId, version, status, replacedBy, reason, actor })",
+          "resolve({ bindings, packId, agentId, mode, record })",
+          "refreshMount(mountId)",
+          "setChannel({ abilityId, channel, version, reason, actor })",
+          "recordRelation({ from, to, relation, reason, createdBy })"
+        ],
+        "dependsOn": ["kernel-resolver"]
+      },
+      {
+        "id": "ability-routes",
+        "name": "HTTP 路由 facet/ability-routes.js",
+        "responsibility": "暴露 /api/abilities 读写路由：新增 GET/POST version lifecycle（POST 走 canPublish 与 body 校验），relations 接受 archive/retire，refresh 响应透传 retained/warning；保持读取公开、写入鉴权。",
+        "interfaces": [
+          "GET /api/abilities/:id/versions/:version/lifecycle",
+          "POST /api/abilities/:id/versions/:version/lifecycle",
+          "POST /api/abilities/mounts/:id/refresh",
+          "POST /api/abilities/relations"
+        ],
+        "dependsOn": ["ability-store"]
+      },
+      {
+        "id": "rbac-host-wire",
+        "name": "宿主路由收编生成物 lib/rbac-host-routes.js + rbac/services/facet-host.json",
+        "responsibility": "由 scripts/rbac-host-wire-gen.mjs 从真实路由确定生成：收录 lifecycle 读/写动作，供 rbacMiddleware 记稳定 api:facet-host/<action>。",
+        "interfaces": [
+          "node scripts/rbac-host-wire-gen.mjs [--check]"
+        ],
+        "dependsOn": ["ability-routes"]
+      },
+      {
+        "id": "web-ability-catalog",
+        "name": "Web 客户端与 #/abilities 可见面",
+        "responsibility": "abilities-client.ts 提供 lifecycle 类型与 setVersionLifecycle；AbilityCatalogView.tsx 展示版本生命周期徽标、当前版本 lifecycle/replacedBy，并向 canManage 用户提供 deprecated/archived/retired + replacedBy/原因控件；5 个 locale 文案保持键集一致。",
+        "interfaces": [
+          "setVersionLifecycle(abilityId, version, { status, replacedBy, reason })",
+          "npm run check:locales"
+        ],
+        "dependsOn": ["ability-routes"]
+      },
+      {
+        "id": "ability-docs",
+        "name": "能力层文档 docs/ability-layer.md",
+        "responsibility": "记录生命周期语义、优先级、解析/刷新/通道规则、lifecycle API 契约与 #/abilities 可见面说明及测试命令。",
+        "interfaces": ["docs/ability-layer.md"],
+        "dependsOn": ["kernel-resolver", "ability-store", "ability-routes"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "版本级生命周期状态派生（deprecate/archive/retire 关系与 manifest.deprecated 回退）与优先级",
+        "kernel 解析过滤只选 active 版本及结构化生命周期错误",
+        "refreshMount 的 deprecated-only 旧快照保留与 retained mount event，以及 archived/retired 硬失败",
+        "setChannel 对非 active 版本的 409 拒绝",
+        "lifecycle HTTP API 的鉴权/校验与 Web #/abilities 展示及管理控件"
+      ],
+      "doesNotOwn": [
+        "自动迁移候选会话里的旧版本挂载或自动改写 stable 指针",
+        "ability/1 manifest 的不可变语义与已发布 digest",
+        "product-blueprints/*.yaml、openspec 历史状态与 gate 结算（由 Tide 负责）",
+        "rbac 运行时裁决内核（仅同步宿主路由生成物）",
+        "跨 ability 替代版本在 UI 下拉中的选择（API 支持但界面只列同一 ability 版本）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-LIFECYCLE-01",
+        "decision": "生命周期状态用 append-only 的 ability_relations 事件（deprecate/archive/retire）表达而非改写 manifest 字段或新增冗余表；getVersionLifecycle 每次从关系表按优先级与时间派生。",
+        "consequence": "已发布版本与 digest 保持不可变、审计可追溯且天然幂等（重复同事件 200 unchanged）；代价是每次读取版本生命周期需查询关系表，且历史 deprecate 关系会立即按 deprecated 生效。"
+      },
+      {
+        "id": "ADR-LIFECYCLE-02",
+        "decision": "refreshMount 只在新解析失败全部因 deprecated 且旧快照未命中 archived/retired 时保留旧快照并返回 retained=true/changed=false/warning，同时写 kind=retained 的 mount event；archived/retired 或活跃替代版本存在时分别硬失败或正常升级。",
+        "consequence": "已废弃版本下的常驻会话不被立刻打断，给运维升级窗口；代价是保留期间旧挂载继续运行 deprecated 快照，需要 warning 与审计事件被消费方关注。"
+      },
+      {
+        "id": "ADR-LIFECYCLE-03",
+        "decision": "replacedBy 复用关系表的 to_ability_id/to_version 目标列，输入支持 { abilityId, version } 对象或 \"id@version\" 字符串；deprecate/archive/retire 均允许可选目标且目标版本必须存在。",
+        "consequence": "替代版本与谱系统一存储、校验一致；代价是 deprecate 不再禁止目标，旧调用方需按新语义处理 to 字段。"
+      },
+      {
+        "id": "ADR-LIFECYCLE-04",
+        "decision": "setChannel 在指针不变短路前先检查目标生命周期，非 active 一律 409 ABILITY_VERSION_UNAVAILABLE；kernel 对通道钉住的非 active 版本同样返回结构化生命周期错误。",
+        "consequence": "避免任何新通道或新解析静默落入不可用版本；代价是即使当前通道已指向该版本，再次 setChannel 也会报错，需要先发布/切换到活跃版本。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "kernel + store + routes 单测：node --test packages/facet-kernel/src/ability.test.js lib/ability-store.test.js facet/ability-routes.test.mjs",
+        "result": "exit 0；tests 33 / pass 33 / fail 0（kernel 10、store 16、routes 7；在 worktree 临时软链 sibling pkt-003 node_modules 后执行并移除软链）",
+        "status": "passed"
+      },
+      {
+        "check": "web client 单测：node --test web/src/lib/abilities-client.test.mjs",
+        "result": "exit 0；tests 6 / pass 6（含 setVersionLifecycle 请求体与返回值断言）",
+        "status": "passed"
+      },
+      {
+        "check": "RBAC 宿主路由生成物一致：node scripts/rbac-host-wire-gen.mjs --check",
+        "result": "exit 0；HOST_WIRE_CHECK OK HOST_WIRE actions=1001 writes=484 reads=517",
+        "status": "passed"
+      },
+      {
+        "check": "5 语言文案键集一致：npm run check:locales",
+        "result": "exit 0；web locale 各 6793 keys，all 7 locale bundles OK",
+        "status": "passed"
+      },
+      {
+        "check": "change 规格校验：openspec validate ability-lifecycle-gates --strict",
+        "result": "exit 0；Change 'ability-lifecycle-gates' is valid",
+        "status": "passed"
+      },
+      {
+        "check": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-LIFECYCLE-COMPAT",
+        "risk": "历史 deprecate 关系现在会阻断新解析，仍绑定旧版本的消费方会收到 ABILITY_RESOLVE_FAILED。",
+        "mitigation": "错误详情包含 lifecycle.status 与 replacedBy 提示替代版本；运维通过 setChannel/发布活跃版本引导升级，后续可评估关系回填与版本说明。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-LIFECYCLE-RETAIN-STALE",
+        "risk": "deprecated-only 保留旧快照可能让常驻会话长期停留在废弃版本。",
+        "mitigation": "refreshMount 返回 warning 并写 retained mount event，通道与解析拒绝非 active 版本形成升级压力。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-LIFECYCLE-UI-GAP",
+        "risk": "本机无 web node_modules，未执行 web typecheck 与浏览器交互回归；且 replacedBy 下拉仅支持同一 ability 的版本，跨能力替代未在 UI 暴露。",
+        "mitigation": "API/store 已支持跨 ability replacedBy；在具备完整 web 依赖的 CI 运行 typecheck 与浏览器回归，必要时扩展候选源。",
+        "severity": "low"
+      }
+    ],
+    "views": [
+      {
+        "id": "lifecycle-flow",
+        "purpose": "回答版本从 active 到 deprecated/archived/retired 时新解析、refreshMount 与 setChannel 分别如何裁决"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "kernel-ability",
+      "path": "../../../../../packages/facet-kernel/src/ability.js"
+    },
+    {
+      "id": "kernel-ability-test",
+      "path": "../../../../../packages/facet-kernel/src/ability.test.js"
+    },
+    {
+      "id": "ability-store",
+      "path": "../../../../../lib/ability-store.js"
+    },
+    {
+      "id": "ability-store-test",
+      "path": "../../../../../lib/ability-store.test.js"
+    },
+    {
+      "id": "ability-routes",
+      "path": "../../../../../facet/ability-routes.js"
+    },
+    {
+      "id": "ability-routes-test",
+      "path": "../../../../../facet/ability-routes.test.mjs"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../../docs/ability-layer.md"
+    },
+    {
+      "id": "ability-catalog-view",
+      "path": "../../../../../web/src/components/domain/AbilityCatalogView.tsx"
+    },
+    {
+      "id": "abilities-client",
+      "path": "../../../../../web/src/lib/abilities-client.ts"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/ability-lifecycle-gates/specs/ability-lifecycle-gates/spec.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化 pkt-005 架构规格更新"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补齐 ability-lifecycle-gates 的架构规格：5 条不变量（解析只选 active、生命周期派生优先级、refreshMount deprecated-only 保留、通道拒绝非 active、lifecycle API 鉴权校验）、6 个组件、归属边界、4 条 ADR、真实验证记录与 3 条风险缓解；置 status=review。"
+    }
+  ]
+}

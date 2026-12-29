@@ -258,11 +258,30 @@ export function normalizePackAbilityRefs(manifest) {
   return normalizeAbilityRefs(manifest?.abilityRefs);
 }
 
+function normalizeLifecycleEntry(raw) {
+  if (!isObj(raw)) return { status: "active", replacedBy: null };
+  return {
+    status: str(raw.status).toLowerCase() || "active",
+    replacedBy: raw.replacedBy ?? null,
+  };
+}
+
+function formatReplacedBy(replacedBy) {
+  if (!replacedBy) return "";
+  if (typeof replacedBy === "string") return replacedBy.trim();
+  if (isObj(replacedBy) && replacedBy.abilityId && replacedBy.version) {
+    return `${replacedBy.abilityId}@${replacedBy.version}`;
+  }
+  return String(replacedBy);
+}
+
 /**
  * Resolve bindings against a version catalog into an immutable mount snapshot.
  * `versionsById` maps ability id → array of full manifests (with version).
+ * `lifecycleById` maps `"<id>@<version>"` → `{ status, replacedBy }`; versions
+ * without an entry (or with status "active") are eligible for new resolution.
  */
-export function resolveAbilityBindings({ bindings, versionsById, channelsById = {}, agentId = null, mode = "spawn", now = null } = {}) {
+export function resolveAbilityBindings({ bindings, versionsById, channelsById = {}, lifecycleById = {}, agentId = null, mode = "spawn", now = null } = {}) {
   const normalized = normalizeAbilityRefs(bindings);
   if (!normalized.ok) return { ok: false, errors: normalized.errors };
   const errors = [];
@@ -273,6 +292,9 @@ export function resolveAbilityBindings({ bindings, versionsById, channelsById = 
       errors.push({ abilityId: binding.id, error: `ability '${binding.id}' is not published` });
       continue;
     }
+    const lifecycleOf = (version) => normalizeLifecycleEntry(
+      isObj(lifecycleById) ? lifecycleById[`${binding.id}@${version}`] : null,
+    );
     let candidates = all.map((m) => m.version);
     // Channel narrowing: an explicit channel picks its recorded version if any;
     // otherwise '*' / range is applied across all published versions.
@@ -282,9 +304,28 @@ export function resolveAbilityBindings({ bindings, versionsById, channelsById = 
     if (!binding.range || binding.range === "*" || binding.range === "latest") {
       if (pinnedChannel) candidates = [pinnedChannel];
     }
-    const match = selectVersion(candidates, binding.range || "*");
+    const activeCandidates = candidates.filter((version) => lifecycleOf(version).status === "active");
+    const match = selectVersion(activeCandidates, binding.range || "*");
     const manifest = match ? all.find((m) => m.version === match) : null;
     if (!manifest) {
+      const blockable = candidates
+        .filter((version) => isValidSemver(version) && satisfiesRange(version, binding.range || "*"))
+        .sort((a, b) => compareSemver(b, a))
+        .find((version) => lifecycleOf(version).status !== "active");
+      if (blockable) {
+        const lifecycle = lifecycleOf(blockable);
+        const target = formatReplacedBy(lifecycle.replacedBy);
+        errors.push({
+          abilityId: binding.id,
+          version: blockable,
+          range: binding.range || "*",
+          channel,
+          lifecycle: { status: lifecycle.status, replacedBy: lifecycle.replacedBy ?? null },
+          replacedBy: lifecycle.replacedBy ?? null,
+          error: `ability '${binding.id}@${blockable}' is ${lifecycle.status}${target ? `; replaced by ${target}` : ""}`,
+        });
+        continue;
+      }
       errors.push({ abilityId: binding.id, range: binding.range || "*", channel, error: `no version of '${binding.id}' satisfies ${binding.range || "*"}` });
       continue;
     }

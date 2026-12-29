@@ -7981,7 +7981,18 @@
         "relationMerge": "fusión",
         "relationRename": "renombrado",
         "relationReplace": "reemplazo",
-        "relationDeprecate": "deprecación"
+        "relationDeprecate": "deprecación",
+        "relationArchive": "archivado",
+        "relationRetire": "retirada",
+        "lifecycleActive": "activa",
+        "lifecycleDeprecated": "obsoleta",
+        "lifecycleArchived": "archivada",
+        "lifecycleRetired": "retirada",
+        "lifecycleManage": "Ciclo de vida de la versión",
+        "lifecycleAction": "Aplicar ciclo de vida",
+        "lifecycleReplacedBy": "Reemplazada por",
+        "lifecycleReplacedByNone": "Sin reemplazo",
+        "lifecycleReasonPlaceholder": "Motivo del cambio de ciclo de vida (opcional)"
       }
     },
     "detail": {
