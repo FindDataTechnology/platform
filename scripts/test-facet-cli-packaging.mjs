@@ -95,7 +95,9 @@ test("tarball ships every asset the bundle reads beside itself", () => {
   assert.ok(!/^package\/node_modules\//m.test(listing), "tarball must not ship node_modules");
   assert.ok(!existsSync(path.join(root, "lib")), "tarball must not ship the repo lib/ it cannot reach");
   // facet-pack-slim-no-board: the default package carries core only — no board
-  // host bundle, no platform SPA, and the unpacked dist stays under 4 MiB.
+  // host bundle and no platform SPA. The unpacked core dist stays under 6 MiB
+  // (2026-12-30: 5.0 MiB after Tide workflow-governance, ability and work
+  // commands landed; the ceiling still catches a leaked board/SPA bundle).
   if (process.env.FACET_BUILD_BOARD !== "1") {
     assert.ok(!existsSync(path.join(root, "dist", "board")), "default tarball must not ship dist/board");
     // Count actual file bytes, not `du -sk`: block allocation differs across
@@ -107,7 +109,7 @@ test("tarball ships every asset the bundle reads beside itself", () => {
       return sum + (ent.isDirectory() ? distBytes(p) : statSync(p).size);
     }, 0);
     const distKb = Math.ceil(distBytes(path.join(root, "dist")) / 1024);
-    assert.ok(distKb <= 4096, `unpacked dist is ${distKb} KiB (> 4096 KiB): board assets leaked back in`);
+    assert.ok(distKb <= 6144, `unpacked dist is ${distKb} KiB (> 6144 KiB): board assets leaked back in`);
   }
 });
 

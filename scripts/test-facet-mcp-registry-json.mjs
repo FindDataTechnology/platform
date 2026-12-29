@@ -82,7 +82,7 @@ test("公开 server 产出合法 server.json（且过形状校验）", async () 
     assert.equal(doc.name, `${NAMESPACE}/law-bench`);
     // 漏斗钩子（design D6）只加在 description 尾部，不改结构字段。
     assert.equal(doc.description, `law-bench 描述 — ${FUNNEL_COPY}`);
-    assert.ok(!JSON.stringify(doc).includes("萬星") === false, "尾部引导文案在册");
+    assert.ok(JSON.stringify(doc).includes("万星"), "尾部引导文案在册");
     assert.equal(doc.version, PLACEHOLDER_VERSION, "server 无版本语义 → 固定占位");
     assert.equal(doc.title, "law-bench 显示名", "displayName 与 name 不同时带 title");
     assert.deepEqual(doc.remotes, [

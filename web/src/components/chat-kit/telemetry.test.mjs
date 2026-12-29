@@ -140,8 +140,8 @@ describe("createTimedRecorder (async)", () => {
     const timed = createTimedRecorder(telemetry, "Button", "click");
 
     const result = await timed(async () => {
-      // Simulate async work
-      await new Promise((r) => setTimeout(r, 10));
+      // Simulate async work; keep a margin so timer rounding on CI cannot dip under 10ms.
+      await new Promise((r) => setTimeout(r, 25));
       return "done";
     });
 

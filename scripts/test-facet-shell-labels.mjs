@@ -68,6 +68,8 @@ const ZH_ENTRIES = {
   comm: "交流中心",
   // 2026-12-27: 能力目录（#/abilities，领域能力目录可见面；五语已就位，这里补断言）。
   abilities: "能力目录",
+  // 2026-12-29: 方案对象入口（#/objects，对象模板与方案对象可见面；五语已就位，这里补断言）。
+  objects: "方案对象",
 };
 const ZH_ACCOUNT = {
   menuLabel: "账号",

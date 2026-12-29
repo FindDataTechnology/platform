@@ -46,7 +46,9 @@ function sandbox(hits = []) {
   // CI (or the reverse), for a reason that has nothing to do with the code.
   // The sandbox keeps only the dirs a turn itself needs (node/python/system).
   const minimalPath = ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
-  const env = { ...process.env, PATH: minimalPath, FACET_LANG: "zh-CN", HOME: home, FACET_HOME: home, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+  const dataDir = path.join(home, "platform-data");
+  fs.mkdirSync(dataDir, { recursive: true });
+  const env = { ...process.env, PATH: minimalPath, FACET_LANG: "zh-CN", HOME: home, FACET_HOME: home, PLATFORM_DATA_DIR: dataDir, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   for (const key of PROVIDER_ENV_KEYS) delete env[key];
   return { home, env };
 }

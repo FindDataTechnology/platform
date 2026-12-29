@@ -207,9 +207,9 @@ export function AbilityPortfolioBoard({
     return labels[mode]?.[zh ? "zh" : "en"] ?? mode;
   };
   const stateTone = (state: string) => {
-    if (state === "live") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-    if (state === "capability-only") return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-    if (state === "partial" || state === "unpublished") return "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300";
+    if (state === "live") return "border-success/40 bg-success/10 text-success";
+    if (state === "capability-only") return "border-warning/40 bg-warning/10 text-warning";
+    if (state === "partial" || state === "unpublished") return "border-border bg-muted text-muted-foreground";
     return "border-border bg-muted text-muted-foreground";
   };
   const chipCls = (on: boolean) =>
@@ -249,7 +249,7 @@ export function AbilityPortfolioBoard({
       {zeroAbilityDomains.length > 0 ? (
         <section
           data-testid="portfolio-zero-explainer"
-          className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200"
+          className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-warning"
         >
           <strong>
             {zh
@@ -259,7 +259,7 @@ export function AbilityPortfolioBoard({
           {zh
             ? `蓝图里已登记 ${zeroAbilityDomains.reduce((n, r) => n + r.capabilities, 0)} 项方案能力，但还没有构造并发布任何版本化 Ability，所以状态是「有方案·待构造」。`
             : `the blueprint declares ${zeroAbilityDomains.reduce((n, r) => n + r.capabilities, 0)} solution capabilities, but no versioned ability has been constructed and published yet, so they stay “capability only”.`}
-          <span className="mt-1 block text-amber-800/80 dark:text-amber-200/80">
+          <span className="mt-1 block text-warning/80">
             {zeroAbilityDomains.map((r) => `${r.label.split("（")[0]} ${r.capabilities}`).join(zh ? "、" : ", ")}
           </span>
         </section>
@@ -387,7 +387,7 @@ export function AbilityPortfolioBoard({
                     </span>
                   </dd>
                 ) : row.capabilities > 0 ? (
-                  <dd className="mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <dd className="mt-0.5 text-xs font-semibold text-warning">
                     {zh ? "未构造" : "Not built yet"}
                     <span className="ml-1 text-[0.68rem] font-normal text-muted-foreground">
                       {zh ? `蓝图 ${row.capabilities} 项待落地` : `${row.capabilities} blueprint items pending`}

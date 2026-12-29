@@ -8578,7 +8578,7 @@ async function chatRun(opts) {
     : null;
   // Execution mode (ability mount policy): auto = pack session → solo, bare chat
   // → coordinator. It selects WHICH MCP tools/skills this window receives.
-  const modeChoice = resolveChatMode({ mode: opts.mode ?? "auto", hasPack: Boolean(packForTurn) });
+  const modeChoice = resolveChatMode({ mode: opts.mode ?? (acp ? "auto" : "solo"), hasPack: Boolean(packForTurn) });
   const effectiveMode = modeChoice.effective;
   if (effectiveMode === "coordinator" && !acp) {
     throw new Error(tmsg("--mode coordinator 需要 ACP harness（例如 --harness doubao）；内建 dsh 会话不承载 MCP rows"));

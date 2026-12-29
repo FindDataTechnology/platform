@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 39
-updated: 2026-12-25
+version: 40
+updated: 2026-12-30
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
   九件套（mongodb / openbao / keycloak / postgres / otel-collector / prometheus / grafana / registry / auth-server）—— 这恰好就是用户明确要求拆掉的中心化。
@@ -779,6 +779,12 @@ allowlist:
 - file: facet/cli/work-commands.mjs
   text: "\"                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)\","
   class: cli-help
+- file: facet/runtime-status.js
+  text: "// FACET_RUNTIME_DIR. A hosted/plain source deployment has no runtime dir and"
+  class: doc-comment
+- file: facet/sprint-routes.js
+  text: "// ONLY when the process is in local loopback-no-login posture; hosted"
+  class: doc-comment
 history:
 - version: 39
   date: 2026-12-25

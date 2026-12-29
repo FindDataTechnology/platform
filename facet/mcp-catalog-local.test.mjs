@@ -225,6 +225,14 @@ test("1.2 snapshotConfigTemplate：stdio 形态保留 command/args/env 且不伪
 // 负例：从真实快照克隆删任一条，投影断言必红并点名缺的那条。
 
 const REQUIRED_LOCAL_SNAPSHOT_NAMES = ["fd-memory", "fd-knowledge", "fd-open-data-mcp"];
+// Bundled packs (domain-mcp-* etc.) declare these servers too; same-id
+// local-installed entries win and the snapshot copies are shadowed.
+const BUNDLED_PACK_MCP_NAMES = [
+  "edu-catalog", "edu-classroom", "edu-learning",
+  "fd-cn-report", "fd-daas-mcp", "fd-erp-ledger-mcp", "fd-find-data-business-mcp",
+  "fd-knowledge", "fd-legal-search-mcp", "fd-memory", "fd-open-data-mcp", "fd-text-core",
+  "fd-zhengxin", "zhiyantai",
+];
 const readRealMarketCatalog = () =>
   JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "market-catalog.json"), "utf8"));
 
@@ -300,7 +308,7 @@ test("1.2 createLocalMcpCatalogSource 读真实快照：无已装 pack 也含两
   assert.equal(remoteCalls, 0);
 });
 
-test("1.2 随包 pack 声明三条（local-installed 赢），快照计数仍为 37 且 shadowedByInstalled 点名", () => {
+test("1.2 随包 pack 声明的服务器（local-installed 赢），快照计数仍为 37 且 shadowedByInstalled 点名", () => {
   const source = createLocalMcpCatalogSource({
     installedPacksFn: () => [],
     bundledPacksDir: path.resolve(import.meta.dirname, "..", "packs"),
@@ -308,13 +316,13 @@ test("1.2 随包 pack 声明三条（local-installed 赢），快照计数仍为
   });
   const got = source.snapshot();
   const byName = new Map(got.entries.map((e) => [e.name, e]));
-  for (const name of REQUIRED_LOCAL_SNAPSHOT_NAMES) {
+  for (const name of BUNDLED_PACK_MCP_NAMES) {
     assert.equal(byName.get(name)?.origin, LOCAL_ORIGIN_INSTALLED, `${name} 由随包 pack 声明（同 id 时 installed 赢）`);
   }
   assert.equal(got.sources.snapshot.count, 37, "SOURCE_SNAPSHOT 计数是完整快照数，不因 shadowed 缩水");
   assert.deepEqual(
     [...got.sources.snapshot.shadowedByInstalled].sort(),
-    [...REQUIRED_LOCAL_SNAPSHOT_NAMES].sort(),
+    [...BUNDLED_PACK_MCP_NAMES].sort(),
   );
 });
 

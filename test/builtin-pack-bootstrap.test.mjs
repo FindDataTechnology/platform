@@ -140,7 +140,7 @@ test("坏 manifest 不炸整轮：只跳过自己，后面的包照常装（容�
   const db = fakeDb({});
   const res = refreshBuiltinPacks({ db, appDir: dir, log: () => {} });
   assert.deepEqual(res.installed, ["memory"]);
-  assert.deepEqual(res.skipped, [["knowledge", "error"], ["zhiyu", "error"]]);
+  assert.deepEqual(res.skipped, [["knowledge", "error"], ["zhiyu", "error"], ["ciyuan", "error"]]);
 });
 
 test("混合跳过不得压制聚合告警：合法 skip + error 仍要 warn", () => {

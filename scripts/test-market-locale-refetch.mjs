@@ -44,8 +44,8 @@ test("lineLabelOf: 五种界面语言各得本语标签，品牌标记沿用 Lin
   assert.equal(lineLabelOf(zhWord, "ja"), "Wire · データとインテリジェンス");
   assert.equal(lineLabelOf("壹座 · 智能体团队", "en"), "Base · Agent Teams");
   assert.equal(lineLabelOf("识律 · 法律智能", "en"), "Lex · Legal Intelligence");
-  assert.equal(lineLabelOf("谦面 · 业务流", "en"), "Facet · Business Flows");
-  assert.equal(lineLabelOf("萬星 · 智能体连接", "en"), "Constellation · Agent Connectivity");
+  assert.equal(lineLabelOf("千面 · 业务流", "en"), "Facet · Business Flows");
+  assert.equal(lineLabelOf("万星 · 智能体连接", "en"), "Constellation · Agent Connectivity");
 });
 
 test("lineLabelOf: 未映射线词原样透传，未覆盖 locale 回落 zh", () => {

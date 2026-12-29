@@ -72,7 +72,7 @@ test("A1：tide-guide manifest 声明 rbac-onboarding 技能，SKILL.md 与 mani
   assert.ok(readme.includes("rbac-onboarding"), "tide-guide README 未列出 rbac-onboarding");
 });
 
-test("A2：文档与 rbac-onboarding 技能写清接入链、七岗职责、领域 DoD 与 CLI 边界", () => {
+test("A2：文档与 rbac-onboarding 技能写清接入链、七岗职责、领域 DoD 与 CLI 边界", { skip: !fs.existsSync(DOC) && "docs/rbac-service-onboarding.md excluded from public snapshot" }, () => {
   const doc = fs.readFileSync(DOC, "utf8");
   const skill = fs.readFileSync(SKILL, "utf8");
 

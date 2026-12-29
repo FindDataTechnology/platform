@@ -744,7 +744,7 @@ export function AbilityCatalogView({
                                   type="button"
                                   onClick={() => void loadAbilityDetail(ability.id, entry.version)}
                                   aria-pressed={detail.version === entry.version}
-                                  className={`rounded border px-1.5 py-0.5 font-mono text-[0.68rem] transition-colors ${
+                                  className={`inline-flex min-h-7 items-center rounded border px-1.5 py-1 font-mono text-[0.68rem] transition-colors ${
                                     detail.version === entry.version
                                       ? "border-primary/50 bg-primary/10 text-foreground"
                                       : "border-border text-muted-foreground hover:text-foreground"
@@ -948,7 +948,7 @@ export function AbilityCatalogView({
                                 </div>
                                 {healthData.mounts.stale > 0 || healthData.contract.blocked > 0 ? (
                                   <p
-                                    className="text-[0.72rem] text-amber-700 dark:text-amber-400"
+                                    className="text-[0.72rem] text-warning"
                                     data-testid={`versioned-ability-health-warnings-${ability.id}`}
                                   >
                                     {[
@@ -1089,13 +1089,13 @@ export function AbilityCatalogView({
                                 <span className="w-full text-destructive" data-testid="versioned-ability-channel-error">{channelActionError}</span>
                               ) : null}
                               {channelConfirmNeeded && channelConfirmNeeded.abilityId === ability.id ? (
-                                <div className="flex w-full flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2" data-testid={`versioned-ability-confirm-promotion-${ability.id}`}>
-                                  <span className="text-amber-700 dark:text-amber-400">{t("domainsPage.abilityCatalog.versioned.confirmPromotionHint")}</span>
+                                <div className="flex w-full flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/5 p-2" data-testid={`versioned-ability-confirm-promotion-${ability.id}`}>
+                                  <span className="text-warning">{t("domainsPage.abilityCatalog.versioned.confirmPromotionHint")}</span>
                                   <button
                                     type="button"
                                     disabled={channelBusy}
                                     onClick={() => void confirmChannelMove()}
-                                    className="h-7 rounded-md border border-amber-600/50 px-2.5 text-xs text-foreground transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="h-7 rounded-md border border-warning/50 px-2.5 text-xs text-foreground transition-colors hover:bg-warning/10 disabled:cursor-not-allowed disabled:opacity-50"
                                     data-testid={`versioned-ability-confirm-promotion-action-${ability.id}`}
                                   >
                                     {t("domainsPage.abilityCatalog.versioned.confirmPromotion")}
@@ -1407,7 +1407,7 @@ export function AbilityCatalogView({
                                     type="button"
                                     disabled={mountRefreshBusy}
                                     onClick={() => void refreshMounts(ability.id, true)}
-                                    className="rounded border border-border px-2 py-0.5 text-[0.68rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                    className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[0.68rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                                     data-testid={`versioned-ability-refresh-mounts-dry-run-${ability.id}`}
                                   >
                                     {t("domainsPage.abilityCatalog.versioned.mountsRefreshDryRun")}
@@ -1416,7 +1416,7 @@ export function AbilityCatalogView({
                                     type="button"
                                     disabled={mountRefreshBusy}
                                     onClick={() => void refreshMounts(ability.id, false)}
-                                    className="rounded border border-border px-2 py-0.5 text-[0.68rem] text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                                    className="inline-flex min-h-7 items-center rounded border border-border px-2 py-1 text-[0.68rem] text-foreground transition-colors hover:bg-muted disabled:opacity-50"
                                     data-testid={`versioned-ability-refresh-mounts-${ability.id}`}
                                   >
                                     {t("domainsPage.abilityCatalog.versioned.mountsRefresh")}
@@ -1465,7 +1465,7 @@ export function AbilityCatalogView({
                                       ) : null}
                                       {mount.stale ? (
                                         <span
-                                          className="rounded bg-amber-100 px-1.5 py-0.5 text-[0.65rem] text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                                          className="rounded bg-warning/15 px-1.5 py-0.5 text-[0.65rem] text-warning"
                                           title={(mount.staleAbilities ?? []).map((item) => t("domainsPage.abilityCatalog.versioned.mountStaleDetail", { mounted: item.mountedVersion, stable: item.currentStableVersion })).join("; ")}
                                           data-testid="versioned-ability-mount-stale"
                                         >

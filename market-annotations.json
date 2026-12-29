@@ -31577,5 +31577,823 @@
    "origin": "registry"
   }
  },
- "version": 1
+ "version": 1,
+ "facades": {
+  "packs-_fn7pti9th5jmg3ynqut0w-pack-wire-strategy-lab": {
+   "annotation": {
+    "canonical": {
+     "brief": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
+    },
+    "human": {
+     "en": {
+      "name": "Strategy Lab Assistant",
+      "summary": "Turns a one-line strategy idea into something executable: confirms data coverage, weighting and backtest conventions, then produces the strategy definition, backtest reading and risk parameters."
+     },
+     "es": {
+      "name": "Asistente del taller de estrategias",
+      "summary": "Convierte una idea de estrategia de una línea en algo ejecutable: confirma cobertura de datos, semántica de pesos y convenciones de backtest; produce definición, lectura y parámetros de riesgo."
+     },
+     "fr": {
+      "name": "Assistant de l'atelier de stratégies",
+      "summary": "Transforme une idée de stratégie d'une ligne en quelque chose d'exécutable : vérifie données, sémantique des poids et conventions de backtest, puis produit définition, lecture et risque."
+     },
+     "ja": {
+      "name": "戦略工房アシスタント",
+      "summary": "一行の戦略アイデアを実行可能な形にします。データ範囲・ウェイトの意味・バックテスト規約を確認し、戦略定義・バックテストの読み方・リスク参数を出します。"
+     },
+     "zh": {
+      "name": "策略工坊助手",
+      "summary": "把一句话策略想法收敛成可执行方案：确认数据覆盖、权重语义与回测口径，产出策略定义/回测解读/风控参数；数字标注来源与期数，回测不预示未来。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-_vcfzzuxpgkirsj5pozigg-builder": {
+   "annotation": {
+    "canonical": {
+     "brief": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
+    },
+    "human": {
+     "en": {
+      "name": "Twin Workshop",
+      "summary": "Want your own AI twin? Talk to the workshop for a few minutes: it interviews you, organises the corpus, and generates a manifest plus publish guide you can ship as-is."
+     },
+     "es": {
+      "name": "Taller de gemelos",
+      "summary": "¿Quieres tu propio gemelo de IA? Chatea unos minutos con el taller: te entrevista, organiza el corpus y genera un manifiesto y una guía de publicación listos para enviar."
+     },
+     "fr": {
+      "name": "Atelier de jumeaux",
+      "summary": "Vous voulez votre propre jumeau IA ? Discutez quelques minutes avec l'atelier : il vous interroge, organise le corpus et génère un manifeste et un guide de publication prêts à envoyer."
+     },
+     "ja": {
+      "name": "分身工房",
+      "summary": "自分の AI 分身が欲しい？工房と数分話すだけ。あなたに取材し、コーパスを整え、そのまま公開できるマニフェストと公開手順を生成します。"
+     },
+     "zh": {
+      "name": "分身工坊",
+      "summary": "想拥有自己的 AI 分身？和工坊聊几句：它采访你、整理语料、生成可直接发布的 manifest 和发布指引。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-constellation": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
+    },
+    "human": {
+     "en": {
+      "name": "Wanxing Specialist",
+      "summary": "The Wanxing line: people connected through their own agents, gathering and collaborating autonomously. FindDataRouter is the first star."
+     },
+     "es": {
+      "name": "Especialista de Wanxing",
+      "summary": "La línea Wanxing: personas conectadas mediante sus propios agentes, que recopilan y colaboran de forma autónoma. FindDataRouter es la primera estrella."
+     },
+     "fr": {
+      "name": "Spécialiste Wanxing",
+      "summary": "La ligne Wanxing : des personnes reliées par leurs propres agents, qui collectent et collaborent de façon autonome. FindDataRouter est la première étoile."
+     },
+     "ja": {
+      "name": "萬星スペシャリスト",
+      "summary": "萬星ライン。人と人が各自のエージェントを介してつながり、自律的に情報を集め協働します。FindDataRouter が最初の星です。"
+     },
+     "zh": {
+      "name": "萬星专家",
+      "summary": "萬星产品线：人与人经由各自的智能体相连，自主采集信息、深度协作；FindDataRouter 是第一颗星。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-facet": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
+    },
+    "human": {
+     "en": {
+      "name": "Facet Specialist",
+      "summary": "The Facet line: a thousand faces, everyone building their own text-and-data AI workflows, starting from the DAAS platform."
+     },
+     "es": {
+      "name": "Especialista de Facet",
+      "summary": "La línea Facet: mil rostros, cada cual construye sus flujos de IA de texto y datos, empezando por la plataforma DAAS."
+     },
+     "fr": {
+      "name": "Spécialiste Facet",
+      "summary": "La ligne Facet : mille visages, chacun construit ses propres flux IA de texte et de données, en partant de la plateforme DAAS."
+     },
+     "ja": {
+      "name": "謙面スペシャリスト",
+      "summary": "謙面ライン。千人が千通りに、自分のテキストとデータの AI ワークフローを組みます。DAAS プラットフォームから始まります。"
+     },
+     "zh": {
+      "name": "谦面专家",
+      "summary": "谦面产品线：千人千面，人人搭建自己的文本与数据 AI 工作流，从 DAAS 平台起步。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-guide": {
+   "annotation": {
+    "canonical": {
+     "brief": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
+    },
+    "human": {
+     "en": {
+      "name": "Product Guide",
+      "summary": "The front desk. Explains what FindData is and how the lines relate; routes legal, data, workflow, agent-connectivity and deployment questions to the right specialist."
+     },
+     "es": {
+      "name": "Guía de producto",
+      "summary": "La recepción. Explica qué es FindData y cómo se relacionan las líneas; deriva las preguntas de derecho, datos, flujos, conectividad de agentes y despliegue al especialista adecuado."
+     },
+     "fr": {
+      "name": "Guide produit",
+      "summary": "L'accueil. Explique ce qu'est FindData et comment les lignes s'articulent ; oriente les questions de droit, de données, de flux, de connexion d'agents et de déploiement vers le bon spécialiste."
+     },
+     "ja": {
+      "name": "製品ガイド",
+      "summary": "受付。FindData の全体像と各ラインの関係を説明し、法務・データ・ワークフロー・エージェント連携・配備の質問を適切な専門役へ振り分けます。"
+     },
+     "zh": {
+      "name": "产品向导",
+      "summary": "公司前台。介绍 FindData 全貌、跨产品线关系与使命；法律、数据、工作流、智能体互联、平台部署等话题负责分诊到对应产品线专家。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-juchuang": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, screenwriting line: structured scripts and shot breakdowns."
+    },
+    "human": {
+     "en": {
+      "name": "Screenwriting Specialist",
+      "summary": "Lex family, screenwriting line: structured scripts and shot breakdowns."
+     },
+     "es": {
+      "name": "Especialista en guion",
+      "summary": "Familia Lex, línea de guion: guiones estructurados y desglose de planos."
+     },
+     "fr": {
+      "name": "Spécialiste scénario",
+      "summary": "Famille Lex, ligne scénario : scénarios structurés et découpage en plans."
+     },
+     "ja": {
+      "name": "脚本スペシャリスト",
+      "summary": "Lex ファミリー・脚本ライン。構造化された脚本と絵コンテ。"
+     },
+     "zh": {
+      "name": "剧创专家",
+      "summary": "识律家族·剧创：结构化剧本与分镜"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-lex": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Lex line: making law readable. Zhiyantai contract intelligence, fine-tuned legal models, and the legal corpus."
+    },
+    "human": {
+     "en": {
+      "name": "Lex Specialist",
+      "summary": "The Lex line: making law readable. Zhiyantai contract intelligence, fine-tuned legal models, and the legal corpus."
+     },
+     "es": {
+      "name": "Especialista de Lex",
+      "summary": "La línea Lex: hacer legible el derecho. Inteligencia contractual de Zhiyantai, modelos jurídicos ajustados y el corpus legal."
+     },
+     "fr": {
+      "name": "Spécialiste Lex",
+      "summary": "La ligne Lex : rendre le droit lisible. Intelligence contractuelle Zhiyantai, modèles juridiques affinés et corpus juridique."
+     },
+     "ja": {
+      "name": "Lex スペシャリスト",
+      "summary": "Lex ライン。法を読めるものにする。Zhiyantai の契約インテリジェンス、調整済み法律モデル、法律コーパス。"
+     },
+     "zh": {
+      "name": "识律专家",
+      "summary": "识律产品线：让法律被读懂。知验台合同智能、微调法律模型、法律语料库。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-shilun": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, Shilun line: literature retrieval and serious writing."
+    },
+    "human": {
+     "en": {
+      "name": "Shilun Specialist",
+      "summary": "Lex family, Shilun line: literature retrieval and serious writing."
+     },
+     "es": {
+      "name": "Especialista de Shilun",
+      "summary": "Familia Lex, línea Shilun: recuperación de literatura y escritura seria."
+     },
+     "fr": {
+      "name": "Spécialiste Shilun",
+      "summary": "Famille Lex, ligne Shilun : recherche de littérature et écriture sérieuse."
+     },
+     "ja": {
+      "name": "実論スペシャリスト",
+      "summary": "Lex ファミリー・実論ライン。論文検索と本格的な文章作成。"
+     },
+     "zh": {
+      "name": "实论专家",
+      "summary": "识律家族·实论：论文检索与严肃写作"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-wire": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
+    },
+    "human": {
+     "en": {
+      "name": "Wire Specialist",
+      "summary": "The Wire line: letting AI read the world for you. The open-data ontology, MCP data services and the crawler platform underneath."
+     },
+     "es": {
+      "name": "Especialista de Wire",
+      "summary": "La línea Wire: que la IA lea el mundo por ti. La ontología de datos abiertos, los servicios MCP y la plataforma de rastreo que hay debajo."
+     },
+     "fr": {
+      "name": "Spécialiste Wire",
+      "summary": "La ligne Wire : laisser l'IA lire le monde pour vous. L'ontologie des données ouvertes, les services MCP et la plateforme de collecte en dessous."
+     },
+     "ja": {
+      "name": "柏訊スペシャリスト",
+      "summary": "柏訊ライン。AI に世界を読ませる。オープンデータのオントロジー、MCP データサービス、その下のクローラ基盤。"
+     },
+     "zh": {
+      "name": "柏讯专家",
+      "summary": "柏讯产品线：让 AI 替你读世界。开放数据本体、MCP 数据服务与背后的爬虫平台。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-yizuo": {
+   "annotation": {
+    "canonical": {
+     "brief": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
+    },
+    "human": {
+     "en": {
+      "name": "Yizuo Specialist",
+      "summary": "The Yizuo line: a platform for executing agent teams. Compose, manage and share your own teams; open source (MIT), on web, mini-program and desktop, with private deployment."
+     },
+     "es": {
+      "name": "Especialista de Yizuo",
+      "summary": "La línea Yizuo: plataforma para ejecutar equipos de agentes. Compón, gestiona y comparte tus propios equipos; código abierto (MIT), en web, miniaplicación y escritorio, con despliegue privado."
+     },
+     "fr": {
+      "name": "Spécialiste Yizuo",
+      "summary": "La ligne Yizuo : une plateforme pour exécuter des équipes d'agents. Composez, gérez et partagez vos équipes ; open source (MIT), web, mini-programme et bureau, déploiement privé."
+     },
+     "ja": {
+      "name": "壹座スペシャリスト",
+      "summary": "壹座ライン。エージェントチームを実行する基盤。自分のチームを組み、管理し、共有できます。オープンソース（MIT）、Web・ミニプログラム・デスクトップ対応、私有配備も可。"
+     },
+     "zh": {
+      "name": "壹座专家",
+      "summary": "壹座产品线：智能体团队执行平台。组合、管理、迭代并分享你自己的智能体团队；开源（MIT），覆盖网页、小程序与桌面端，支持私有化部署。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhengxin": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, Zhengxin line: a tool for understanding political thought."
+    },
+    "human": {
+     "en": {
+      "name": "Zhengxin Specialist",
+      "summary": "Lex family, Zhengxin line: a tool for understanding political thought."
+     },
+     "es": {
+      "name": "Especialista de Zhengxin",
+      "summary": "Familia Lex, línea Zhengxin: una herramienta para entender el pensamiento político."
+     },
+     "fr": {
+      "name": "Spécialiste Zhengxin",
+      "summary": "Famille Lex, ligne Zhengxin : un outil pour comprendre la pensée politique."
+     },
+     "ja": {
+      "name": "政心スペシャリスト",
+      "summary": "Lex ファミリー・政心ライン。政治思想を理解するための道具。"
+     },
+     "zh": {
+      "name": "政心专家",
+      "summary": "识律家族·政心：政治思想理解工具"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-btnrv2p_jhmczqqxcf0gia-intro-zhesi": {
+   "annotation": {
+    "canonical": {
+     "brief": "Lex family, Zhesi line: a worldview workshop."
+    },
+    "human": {
+     "en": {
+      "name": "Zhesi Specialist",
+      "summary": "Lex family, Zhesi line: a worldview workshop."
+     },
+     "es": {
+      "name": "Especialista de Zhesi",
+      "summary": "Familia Lex, línea Zhesi: un taller de cosmovisiones."
+     },
+     "fr": {
+      "name": "Spécialiste Zhesi",
+      "summary": "Famille Lex, ligne Zhesi : un atelier de visions du monde."
+     },
+     "ja": {
+      "name": "哲思スペシャリスト",
+      "summary": "Lex ファミリー・哲思ライン。世界観の工房。"
+     },
+     "zh": {
+      "name": "哲思专家",
+      "summary": "识律家族·哲思：世界观工坊"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ddleuicn2qz4hh5x1x0gsg-product-advisor": {
+   "annotation": {
+    "canonical": {
+     "brief": "Works out which FindData product line can solve your problem, and how you would hook into it."
+    },
+    "human": {
+     "en": {
+      "name": "Product Advisor",
+      "summary": "Works out which FindData product line can solve your problem, and how you would hook into it."
+     },
+     "es": {
+      "name": "Asesor de producto",
+      "summary": "Determina qué línea de FindData puede resolver tu problema y cómo te conectarías a ella."
+     },
+     "fr": {
+      "name": "Conseiller produit",
+      "summary": "Détermine quelle ligne FindData peut résoudre votre problème, et comment vous y brancher."
+     },
+     "ja": {
+      "name": "製品アドバイザー",
+      "summary": "あなたの問題をどの FindData ラインが解けるか、どう接続するかを判断します。"
+     },
+     "zh": {
+      "name": "产品顾问",
+      "summary": "判断寻数的哪条产品线能解决你的问题，以及怎么接入。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ddleuicn2qz4hh5x1x0gsg-project-assessor": {
+   "annotation": {
+    "canonical": {
+     "brief": "Judges whether a data or AI project is worth doing, and how to do it."
+    },
+    "human": {
+     "en": {
+      "name": "Project Assessor",
+      "summary": "Judges whether a data or AI project is worth doing, and how to do it."
+     },
+     "es": {
+      "name": "Evaluador de proyectos",
+      "summary": "Juzga si un proyecto de datos o de IA merece la pena y cómo hacerlo."
+     },
+     "fr": {
+      "name": "Évaluateur de projets",
+      "summary": "Juge si un projet de données ou d'IA vaut la peine, et comment le mener."
+     },
+     "ja": {
+      "name": "プロジェクト評価者",
+      "summary": "データや AI のプロジェクトがやる価値があるか、どう進めるかを判断します。"
+     },
+     "zh": {
+      "name": "项目评估师",
+      "summary": "判断一个数据或 AI 项目值不值得做、该怎么做。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-egayyoazvtf0fwllvagaqa-pack-wire-macro-analyst": {
+   "annotation": {
+    "canonical": {
+     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+    },
+    "human": {
+     "en": {
+      "name": "Macro Economist",
+      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+     },
+     "es": {
+      "name": "Economista macro",
+      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
+     },
+     "fr": {
+      "name": "Économiste macro",
+      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
+     },
+     "ja": {
+      "name": "マクロエコノミスト",
+      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
+     },
+     "zh": {
+      "name": "宏观经济研究员",
+      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-egayyoazvtf0fwllvagaqa-pack-wire-valuation-analyst": {
+   "annotation": {
+    "canonical": {
+     "brief": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+    },
+    "human": {
+     "en": {
+      "name": "Equity Valuation Analyst",
+      "summary": "Wire's three-lens team: macro, valuation and investment-committee cross-examination read one question through three independent lenses. Cluster tasks fan out; a single chat can switch roles."
+     },
+     "es": {
+      "name": "Analista de valoración de acciones",
+      "summary": "El equipo de tres lentes de Wire: macro, valoración e interrogatorio del comité de inversión leen una pregunta desde tres lentes independientes. Las tareas de clúster se abren en abanico."
+     },
+     "fr": {
+      "name": "Analyste en valorisation",
+      "summary": "L'équipe à trois regards de Wire : macro, valorisation et contre-interrogatoire du comité d'investissement lisent une même question sous trois angles indépendants. Les tâches de cluster se déploient."
+     },
+     "ja": {
+      "name": "株式バリュエーション分析者",
+      "summary": "柏訊の三レンズ・チーム。マクロ・バリュエーション・投資委員会の相互尋問が同じ問いを三つの独立したレンズで読みます。クラスタ任務は扇状に展開します。"
+     },
+     "zh": {
+      "name": "股票估值分析师",
+      "summary": "柏讯 · 投研三镜头 · 三员投研团队：宏观分析（环境）、估值分析（价值）、投委会多空质询（博弈）三个独立镜头审读同一问题。集群任务下扇出聚合；单聊可切换任一角色。舆情/风控等更多角色可入动态集群叠加。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ev5e51eth7e5mcvydrl9rg-market-flash-briefer": {
+   "annotation": {
+    "canonical": {
+     "brief": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
+    },
+    "human": {
+     "en": {
+      "name": "Market Flash Briefer",
+      "summary": "Send a piece of financial news, a filing or a commentary, and get back one fixed-format page: three conclusions, five key points, one open doubt."
+     },
+     "es": {
+      "name": "Resumidor de noticias de mercado",
+      "summary": "Envía una noticia financiera, un comunicado o un comentario y recupera una página de formato fijo: tres conclusiones, cinco puntos clave, una duda abierta."
+     },
+     "fr": {
+      "name": "Bref de marché",
+      "summary": "Envoyez une nouvelle financière, un communiqué ou un commentaire, et recevez une page au format fixe : trois conclusions, cinq points clés, un doute ouvert."
+     },
+     "ja": {
+      "name": "市場速報ブリーファー",
+      "summary": "金融ニュースや公告、コメントを渡すと、定型の一ページが返ります。三つの結論、五つの要点、一つの留保。"
+     },
+     "zh": {
+      "name": "市场快讯速览员",
+      "summary": "发来一段财经新闻/公告/评论，收回一页固定版式速览：三行结论、五个要点、一处存疑。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-i262i0tuwtf9wslex12cow-mission-planner": {
+   "annotation": {
+    "canonical": {
+     "brief": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
+    },
+    "human": {
+     "en": {
+      "name": "Wanxing Planner",
+      "summary": "Wanxing's mission planner: consumes the dispatch contract from the task-definition face — a one-line goal becomes a decomposition plan (resolving step agents) carried by a state machine."
+     },
+     "es": {
+      "name": "Planificador de Wanxing",
+      "summary": "Planificador de misiones de Wanxing: consume el contrato de despacho de la cara de definición de tareas. Un objetivo de una línea se convierte en un plan que lleva una máquina de estados."
+     },
+     "fr": {
+      "name": "Planificateur Wanxing",
+      "summary": "Planificateur de missions Wanxing : consomme le contrat de dispatch de la face de définition des tâches. Un objectif d'une ligne devient un plan porté par une machine à états."
+     },
+     "ja": {
+      "name": "萬星プランナー",
+      "summary": "萬星のミッションプランナー。タスク定義面のディスパッチ契約を消費し、一行の目標を状態機械が運ぶ分解計画に変えます。"
+     },
+     "zh": {
+      "name": "萬星 Planner",
+      "summary": "萬星 Planner · Mission Planner · M2 任务拆解执行体：消费任务定义面的派发契约——一句话目标 → 拆解计划（search_agents 实查步骤 agent）→ 按状态机串行驱动步骤 → 终态报告与通知。节奏自巡检驱动多回合推进。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-nol2xkatzp2kierrc_gtka-pack-wire-adaptive-rotation-analyst": {
+   "annotation": {
+    "canonical": {
+     "brief": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
+    },
+    "human": {
+     "en": {
+      "name": "Wire Adaptive Rotation",
+      "summary": "Converges market regime, sector strength and within-group residuals into an executable weight vector, then TargetWeights. States honestly when a signal is unavailable."
+     },
+     "es": {
+      "name": "Rotación adaptativa de Wire",
+      "summary": "Converge el régimen de mercado, la fuerza sectorial y los residuos intragrupo en un vector de pesos ejecutable, luego en TargetWeights. Declara con honestidad cuándo una señal no está disponible."
+     },
+     "fr": {
+      "name": "Rotation adaptative Wire",
+      "summary": "Fait converger régime de marché, force sectorielle et résidus intragroupe en un vecteur de poids exécutable, puis TargetWeights. Déclare honnêtement quand un signal manque."
+     },
+     "ja": {
+      "name": "柏訊アダプティブ・ローテーション",
+      "summary": "市場レジーム、セクター強度、グループ内残差を実行可能なウェイトベクトルに収束させ、TargetWeights まで運びます。信号が得られない時は正直に述べます。"
+     },
+     "zh": {
+      "name": "柏讯 · 自适应轮动助手",
+      "summary": "把市场状态、行业强弱与组内个股收敛成可执行权重向量：regime 判定 → 组 IR 排序 → 组内残差动量 → 风险预算 → TargetWeights 实例；信号不可得如实声明、参数重标留痕。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-qnhd7b3j1-hkddkzzq_fuq-doc-report-writer": {
+   "annotation": {
+    "canonical": {
+     "brief": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
+    },
+    "human": {
+     "en": {
+      "name": "Doc Workshop Report Writer",
+      "summary": "Office document generation and editing: business reports (docx), data workbooks (xlsx) and decks (pptx), with verified cover recipes, a typographic design system and a post-generation quality check."
+     },
+     "es": {
+      "name": "Redacción de informes del taller de documentos",
+      "summary": "Generación y edición de documentos Office: informes (docx), libros de datos (xlsx) y presentaciones (pptx), con recetas de portada verificadas y control de calidad posterior."
+     },
+     "fr": {
+      "name": "Rédaction de rapports",
+      "summary": "Génération et édition de documents Office : rapports (docx), classeurs (xlsx) et présentations (pptx), avec recettes de couverture vérifiées et contrôle qualité après génération."
+     },
+     "ja": {
+      "name": "文書工房・報告書作成",
+      "summary": "Office 文書の生成と編集。業務報告（docx）、データ帳票（xlsx）、プレゼン（pptx）を一か所で。検証済みの表紙レシピと生成後の品質検査付き。"
+     },
+     "zh": {
+      "name": "文档工坊 · 报告撰写",
+      "summary": "文档工坊 · Office 文档生成与编辑：商务报告（docx）、数据工作簿（xlsx）、汇报演示（pptx）三场景成稿，配验证过的封面配方、中式设计系统与生成后质检 postcheck；支持编辑用户上传的原件（fetch_document_file 取原件）。回合内免费。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-thd65-7sfbt_z0kftvhgiw-brief-writer": {
+   "annotation": {
+    "canonical": {
+     "brief": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
+    },
+    "human": {
+     "en": {
+      "name": "Brief Writer",
+      "summary": "External finds, quick briefs: a deployable pack contributed by an outside author — a few lines of input become a structured brief."
+     },
+     "es": {
+      "name": "Redactor de resúmenes",
+      "summary": "Hallazgos externos, resúmenes rápidos: un pack desplegable aportado por un autor externo. Unas líneas de entrada se convierten en un resumen estructurado."
+     },
+     "fr": {
+      "name": "Rédacteur de notes",
+      "summary": "Trouvailles externes, notes rapides : un pack déployable fourni par un auteur externe. Quelques lignes d'entrée deviennent une note structurée."
+     },
+     "ja": {
+      "name": "ブリーフ執筆者",
+      "summary": "外部の逸品・簡報速写。外部作者が提供する配備可能なパック。数行の入力から構造化されたブリーフを作ります。"
+     },
+     "zh": {
+      "name": "简报写手",
+      "summary": "外部好货 · 简报快写：外作者贡献的可部署 pack，几句话输入快速成稿一份结构化简报。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-ut_bjmuw5kxad83kimpmlg-reception": {
+   "annotation": {
+    "canonical": {
+     "brief": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
+    },
+    "human": {
+     "en": {
+      "name": "FindData Twin",
+      "summary": "Want to know FindData? Talk to this reception persona: who the company is, what it builds, what its products do. Answers come from a corpus frozen per version; what it cannot answer, it declines."
+     },
+     "es": {
+      "name": "Gemelo de FindData",
+      "summary": "¿Quieres conocer FindData? Habla con este rol de recepción: quién es la empresa, qué construye, qué hacen sus productos. Las respuestas salen de un corpus congelado por versión."
+     },
+     "fr": {
+      "name": "Jumeau FindData",
+      "summary": "Vous voulez connaître FindData ? Parlez à ce rôle d'accueil : qui est l'entreprise, ce qu'elle construit, ce que font ses produits. Les réponses viennent d'un corpus figé par version."
+     },
+     "ja": {
+      "name": "尋数の分身",
+      "summary": "寻数（FindData）を知りたい方へ。この受付役と話してください。会社は何者か、何を作っているか、製品に何ができるか。回答は版ごとに凍結されたキュレーション済みコーパスから出ます。"
+     },
+     "zh": {
+      "name": "寻数分身",
+      "summary": "想了解寻数（FindData）？和这个接待角色聊：企业是谁、项目在做什么、产品有什么能力。回答出自随版本冻结的策展语料，答不了的如实说。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-wqpd5rpcfl3qihg6oldamg-pack-wire-decision-review-analyst-d1da519d4": {
+   "annotation": {
+    "canonical": {
+     "brief": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
+    },
+    "human": {
+     "en": {
+      "name": "Wire Decision Review",
+      "summary": "Reviews against the decision ledger: settle alpha on maturity, search the decision, health-check the position, distill a reflection. Never rewrites history; states when the sample is too small."
+     },
+     "es": {
+      "name": "Revisión de decisiones de Wire",
+      "summary": "Revisa contra el libro de decisiones: liquida el alfa al vencer, busca dentro de la decisión, revisa la posición y destila una reflexión. Nunca reescribe la historia."
+     },
+     "fr": {
+      "name": "Revue de décisions Wire",
+      "summary": "Revient sur le registre des décisions : solde l'alpha à échéance, cherche dans la décision, ausculte la position et distille une réflexion. Ne réécrit jamais l'histoire."
+     },
+     "ja": {
+      "name": "柏訊・意思決定レビュー",
+      "summary": "意思決定台帳に照らして振り返ります。満期でアルファを決済し、決定内を検索し、保有を健診し、省察を蒸留します。歴史は書き換えません。"
+     },
+     "zh": {
+      "name": "柏讯 · 决策复盘助手",
+      "summary": "以决策账本为准复盘：到期结算 alpha、点内检索、持仓体检与反思提炼；不改写历史、样本不足明说不足、不下无据结论。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  },
+  "packs-xfyxvzonqfelnfigm0djvw-lex-console-copilot": {
+   "annotation": {
+    "canonical": {
+     "brief": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
+    },
+    "human": {
+     "en": {
+      "name": "Lex Console Companion",
+      "summary": "Co-pilot for the Lex console: guided tours, quota and billing explainers, credential guidance, and confirmed on-page navigation."
+     },
+     "es": {
+      "name": "Copiloto de la consola Lex",
+      "summary": "Copiloto de la consola Lex: recorridos guiados, lectura de cuotas y facturación, orientación sobre credenciales y navegación confirmada por la página."
+     },
+     "fr": {
+      "name": "Copilote de la console Lex",
+      "summary": "Copilote de la console Lex : visites guidées, lecture des quotas et de la facturation, conseils sur les identifiants et navigation confirmée dans la page."
+     },
+     "ja": {
+      "name": "Lex コンソールの副操縦士",
+      "summary": "Lex コンソールの副操縦士。案内ツアー、割当と請求の読み解き、資格情報の案内、確認済みのページ内ナビゲーションを担います。"
+     },
+     "zh": {
+      "name": "识律控制台伴随助手",
+      "summary": "识律控制台副驾：导览、配额账单解读、凭据指引、经确认的页面导航。"
+     }
+    },
+    "provenance": {
+     "source": "finddata-facet-annotations",
+     "updatedAt": "2026-11-24"
+    }
+   },
+   "origin": "facade"
+  }
+ }
 }

@@ -131,25 +131,82 @@
     ],
     "orchestration": {
       "edges": [
-        { "kind": "dispatch", "from": "guide", "to": "facet" },
-        { "kind": "dispatch", "from": "guide", "to": "tide" },
-        { "kind": "dispatch", "from": "guide", "to": "yizuo" },
-        { "kind": "dispatch", "from": "guide", "to": "constellation" },
-        { "kind": "dispatch", "from": "guide", "to": "solutions" }
+        {
+          "kind": "dispatch",
+          "from": "guide",
+          "to": "facet"
+        },
+        {
+          "kind": "dispatch",
+          "from": "guide",
+          "to": "tide"
+        },
+        {
+          "kind": "dispatch",
+          "from": "guide",
+          "to": "yizuo"
+        },
+        {
+          "kind": "dispatch",
+          "from": "guide",
+          "to": "constellation"
+        },
+        {
+          "kind": "dispatch",
+          "from": "guide",
+          "to": "solutions"
+        }
       ]
+    },
+    "i18n": {
+      "en": {
+        "name": "FindData Product Introduction",
+        "members": {
+          "guide": {
+            "title": "Product Guide"
+          },
+          "facet": {
+            "title": "FACET Specialist"
+          },
+          "tide": {
+            "title": "Tide Specialist"
+          },
+          "yizuo": {
+            "title": "Base Specialist"
+          },
+          "constellation": {
+            "title": "Constellation Specialist"
+          },
+          "solutions": {
+            "title": "Domain Solutions Specialist"
+          }
+        }
+      }
     }
   },
   "i18n": {
     "en": {
       "name": "FindData Product Introduction",
       "description": "External-facing product introduction team: a Product Guide plus five specialists for FACET, Tide, Base, Constellation and domain solutions. Public information only; simplified Chinese naming.",
-      "members": {
-        "guide": { "title": "Product Guide" },
-        "facet": { "title": "FACET Specialist" },
-        "tide": { "title": "Tide Specialist" },
-        "yizuo": { "title": "Base Specialist" },
-        "constellation": { "title": "Constellation Specialist" },
-        "solutions": { "title": "Domain Solutions Specialist" }
+      "agents": {
+        "intro-guide": {
+          "name": "Product Guide"
+        },
+        "intro-facet": {
+          "name": "FACET Specialist"
+        },
+        "intro-tide": {
+          "name": "Tide Specialist"
+        },
+        "intro-yizuo": {
+          "name": "Base Specialist"
+        },
+        "intro-constellation": {
+          "name": "Constellation Specialist"
+        },
+        "intro-solutions": {
+          "name": "Domain Solutions Specialist"
+        }
       }
     }
   }

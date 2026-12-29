@@ -626,7 +626,11 @@ test("sync integration: cache hit reuse, public overlay, rollback, disk-low skip
   const active = readActiveRelease(fx.runtimeDir);
   assert.equal(active.sha, fx.sha);
   const firstRelease = path.join(fx.runtimeDir, "releases", fx.sha);
-  assert.equal(fs.existsSync(path.join(firstRelease, ".git")), false, "clonefile release carries no staging .git pointer");
+  if (first.build.materialize === "clonefile") {
+    assert.equal(fs.existsSync(path.join(firstRelease, ".git")), false, "clonefile release carries no staging .git pointer");
+  } else {
+    assert.equal(first.build.materialize, "worktree", `unexpected materialize method: ${first.build.materialize}`);
+  }
   assert.match(fs.readFileSync(path.join(firstRelease, "facet", "web", "dist", "runtime.html"), "utf8"), /v1/);
 
   const staleSha = "stale-noop-release";

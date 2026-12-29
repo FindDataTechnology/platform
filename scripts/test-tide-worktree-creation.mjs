@@ -25,9 +25,9 @@ test("创建入口统一登记：drive 与 slot-worker 都经 tide-worktree-regi
 
 test("launcher 清理入口：drive 树走 maintenance --apply，坏树 zombie-only 保留，旧 GC --apply 退役", () => {
   const launch = read("tide-launch.sh");
-  assert.ok(launch.includes("tide-worktree-maintenance.mjs --apply"), "launcher 必须调用维护脚本");
-  assert.ok(!launch.includes("tide-worktree-gc.mjs --apply"), "launcher 不得再调用旧 GC 普通 --apply");
-  assert.ok(launch.includes("tide-worktree-gc.mjs --zombie-only --apply"), "quarantine 坏树回收保留");
+  assert.match(launch, /tide-worktree-maintenance\.mjs\\?["']?\s+--apply/, "launcher 必须调用维护脚本");
+  assert.doesNotMatch(launch, /tide-worktree-gc\.mjs\\?["']?\s+--apply/, "launcher 不得再调用旧 GC 普通 --apply");
+  assert.match(launch, /tide-worktree-gc\.mjs\\?["']?\s+--zombie-only\s+--apply/, "quarantine 坏树回收保留");
   const gc = read("tide-worktree-gc.mjs");
   assert.match(gc, /retired/i);
   assert.match(gc, /refused:\s*true/);

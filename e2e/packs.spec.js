@@ -56,8 +56,8 @@ function makeGatewayState() {
 // lined pack unlined, so the chip promised 2 and the list showed 1).
 const LINE_OF = { base: "壹座 · 智能体团队", fleet: "壹座 · 智能体团队", agent: "壹座 · 智能体团队",
   blueprint: "壹座 · 智能体团队", lex: "识律 · 法律智能", legal: "识律 · 法律智能",
-  wire: "柏讯 · 数据与情报", daas: "柏讯 · 数据与情报", facet: "谦面 · 业务流",
-  constellation: "萬星 · 智能体连接" };
+  wire: "柏讯 · 数据与情报", daas: "柏讯 · 数据与情报", facet: "千面 · 业务流",
+  constellation: "万星 · 智能体连接" };
 const isUnlinedPack = (p) => !LINE_OF[p.manifest.category ?? ""];
 
 function installGatewayMock(page, state) {
@@ -153,8 +153,8 @@ function installGatewayMock(page, state) {
             { slug: "base", word: "壹座 · 智能体团队", label: "壹座 · 智能体团队", count: byLine["壹座 · 智能体团队"] ?? 0 },
             { slug: "lex", word: "识律 · 法律智能", label: "识律 · 法律智能", count: byLine["识律 · 法律智能"] ?? 0 },
             { slug: "wire", word: "柏讯 · 数据与情报", label: "柏讯 · 数据与情报", count: byLine["柏讯 · 数据与情报"] ?? 0 },
-            { slug: "facet", word: "谦面 · 业务流", label: "谦面 · 业务流", count: byLine["谦面 · 业务流"] ?? 0 },
-            { slug: "constellation", word: "萬星 · 智能体连接", label: "萬星 · 智能体连接", count: byLine["萬星 · 智能体连接"] ?? 0 },
+            { slug: "facet", word: "千面 · 业务流", label: "千面 · 业务流", count: byLine["千面 · 业务流"] ?? 0 },
+            { slug: "constellation", word: "万星 · 智能体连接", label: "万星 · 智能体连接", count: byLine["万星 · 智能体连接"] ?? 0 },
           ],
           domains: vocabulary.map((v) => ({ ...v, count: 0 })),
           vocabulary,

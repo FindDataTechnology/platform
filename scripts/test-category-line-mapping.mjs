@@ -48,8 +48,8 @@ process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 const TEAM = "壹座 · 智能体团队";
 const DATA = "柏讯 · 数据与情报";
 const LEGAL = "识律 · 法律智能";
-const FLOW = "谦面 · 业务流";
-const CONNECT = "萬星 · 智能体连接";
+const FLOW = "千面 · 业务流";
+const CONNECT = "万星 · 智能体连接";
 
 test("lineOf: 现网 14 类目按五线归位，facade/company 剔除，未映射透传", () => {
   assert.equal(lineOf("cluster"), TEAM);

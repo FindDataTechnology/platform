@@ -11,6 +11,7 @@
     "REVOKE_WINDOW_MAX",
     "REVOKE_WINDOW_MIN",
     "SEVERITY_RANK",
+    "WORKSPACE_MEMBER_ROLES",
     "createFleetDatabase",
     "delegationToMandate",
     "enabledForOpsMode",

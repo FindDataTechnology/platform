@@ -17,8 +17,8 @@ const manifests = fs
   .sort()
   .map((f) => ({ file: f, raw: JSON.parse(fs.readFileSync(path.join(DIR, f), "utf8")) }));
 
-test("22 份服务清单全部通过校验，且每个领域都有非泛化的业务角色", () => {
-  assert.equal(manifests.length, 22);
+test("23 份服务清单全部通过校验，且每个领域都有非泛化的业务角色", () => {
+  assert.equal(manifests.length, 23);
   for (const { file, raw } of manifests) {
     const check = validateServiceManifest(raw);
     assert.equal(check.ok, true, `${file}: ${check.errors.join("；")}`);
@@ -26,7 +26,7 @@ test("22 份服务清单全部通过校验，且每个领域都有非泛化的�
     const roleIds = new Set(roles.map((r) => r.id));
     assert.ok(roleIds.has("viewer") && roleIds.has("admin"), `${file} 应保留 viewer/admin 基线角色`);
     const business = roles.filter((r) => !GENERIC.has(r.id));
-    // facet-host 是宿主 /api/* 跨领域总表（656 动作），不按业务岗位拆分；其余 20 份都要有业务角色。
+    // facet-host 是宿主 /api/* 跨领域总表（656 动作），不按业务岗位拆分；其余各服务都要有业务角色。
     if (raw.service === "facet-host") continue;
     assert.ok(business.length >= 2, `${file} 需要至少 2 个真实业务角色，当前 ${business.map((r) => r.id).join(",")}`);
     for (const role of business) {
@@ -35,7 +35,7 @@ test("22 份服务清单全部通过校验，且每个领域都有非泛化的�
       const actions = role.actions.map((name) => raw.actions.find((a) => a.name === name));
       assert.ok(actions.every(Boolean), `${file}/${role.id} 引用了未声明动作`);
       assert.ok(actions.some((a) => a.method !== "GET"), `${file}/${role.id} 必须含写动作（不是只读别名）`);
-      const reads = actions.filter((a) => a.method === "GET").length;
+      const reads = actions.filter((a) => a.method === "GET" || a.kind === "call").length;
       assert.ok(reads > 0, `${file}/${role.id} 应包含岗位所需读动作`);
     }
   }

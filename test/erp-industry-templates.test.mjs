@@ -215,7 +215,7 @@ test("acc-erp-5 首笔过账按模板规则落科目并 append-only 追加，余
   }
 });
 
-test("2026-12-29 本地真跑回执（local-real-run）与模板/fixture 同源对账：真实 pack + 真实内核 + 真实 PostgreSQL 临时库", () => {
+test("2026-12-29 本地真跑回执（local-real-run）与模板/fixture 同源对账：真实 pack + 真实内核 + 真实 PostgreSQL 临时库", { skip: !existsSync(receiptFile()) && "openspec/changes receipts excluded from public snapshot" }, () => {
   const f = fixture();
   const rec = receipt();
   assert.equal(rec.schema, "erp-industry-template-init-local-run-receipt/v1");

@@ -1,6 +1,6 @@
 ---
 name: tide-sprint
-description: 开发模式插件（fast-sprint/bdd/spec-driven/ddd/discovery/tdd/hybrid/solution-design）：每个模式是完整流程契约（编排策略 orchestration + 治理模板/可调 params + 阶段/门禁/角色 + 文档对象 + 记忆/能力/A2A 绑定 + 可读 playbook）；Workstream 固定 mode 快照并按仓库/领域范围生成 Run（仅 batch 的 Run 叫 Sprint），多流并行共享全局 18 槽与串行落地锁；治理硬约束状态/证据/worktree 租约/批次 CI/显式发布；支持模式实验、阶段覆盖、文档台账与 /sprint 看板/API。当用户说快速迭代、快捷开发模式、选/跑/看 sprint、并行多模式、workstream、看泵在跑什么、切换开发模式时使用。
+description: 开发模式插件（fast-sprint/bdd/spec-driven/ddd/discovery/tdd/hybrid/solution-design）：每个模式是流程契约（编排、治理、阶段/门禁/角色、文档、记忆/能力/A2A）；Workstream 固定 mode 快照生成 Run（batch 才叫 Sprint），共享 18 槽与串行落地锁；治理硬约束状态/证据/worktree 租约/批次 CI/显式发布。当用户说快速迭代、快捷开发模式、选/跑/看 sprint、并行多模式、看泵在跑什么时使用。
 allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:

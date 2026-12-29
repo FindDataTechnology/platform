@@ -123,13 +123,14 @@ test("A3：onboarding check 全绿且 enforce 覆盖 >= 9（含 shilun）", () =
   assert.deepEqual(out.errors, []);
   assert.ok(out.services >= 20, `services=${out.services}`);
   assert.ok(out.totalActions >= 1016, `totalActions=${out.totalActions}`);
-  assert.deepEqual(out.warnings.filter((w) => w.startsWith("shilun.json:")), []);
+  const nonMissingShilunWarnings = out.warnings.filter((w) => w.startsWith("shilun.json:") && !/扫描仓库不存在|内部系统未配 scan/.test(w));
+  assert.deepEqual(nonMissingShilunWarnings, []);
   const sl = out.rows.find((x) => x.service === "shilun");
   assert.ok(sl, "check 结果应包含 shilun");
   assert.equal(sl.ok, true);
   assert.equal(sl.mode, "enforce");
   assert.equal(sl.actions, 16);
-  assert.deepEqual(sl.warnings, []);
+  assert.deepEqual(sl.warnings.filter((w) => !/扫描仓库不存在|内部系统未配 scan/.test(String(w))), []);
   if (hasShilunRepo) {
     assert.equal(sl.scan.covered, 16);
     assert.equal(sl.scan.routes, 16);

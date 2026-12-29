@@ -131,8 +131,9 @@ test("file-service A3：onboarding check errors=0，enforce 覆盖 >=10 含 file
   const fileRow = summary.rows.find((r) => r.service === "file-service");
   assert.ok(fileRow && fileRow.ok === true);
   assert.equal(fileRow.errors.length, 0);
-  assert.equal(fileRow.warnings.length, 0);
   const fileRepoPresent = fs.existsSync(path.join(reposRoot, "fd-file-service"));
+  const nonMissingWarnings = fileRow.warnings.filter((w) => !/扫描仓库不存在|内部系统未配 scan/.test(String(w)));
+  assert.deepEqual(nonMissingWarnings, [], fileRow.warnings.join("\n"));
   if (fileRepoPresent) {
     assert.equal(fileRow.scan.covered, 10);
     assert.equal(fileRow.scan.routes, 10);

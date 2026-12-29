@@ -85,9 +85,9 @@ test("PACK_DOMAIN_TAXONOMY 合法覆盖生效，非法覆盖回落内置", () =>
 
 test("PACK_CATEGORY_LINES 仍可覆盖归位表（shim 与真源同表）", () => {
   tax._resetTaxonomyCache();
-  const env = { PACK_CATEGORY_LINES: JSON.stringify({ "my-vertical": "谦面 · 业务流" }) };
-  assert.equal(tax.lineOf("my-vertical", env), "谦面 · 业务流");
-  assert.deepEqual(tax.slugsForLine("谦面 · 业务流", env), ["my-vertical"]);
+  const env = { PACK_CATEGORY_LINES: JSON.stringify({ "my-vertical": "千面 · 业务流" }) };
+  assert.equal(tax.lineOf("my-vertical", env), "千面 · 业务流");
+  assert.deepEqual(tax.slugsForLine("千面 · 业务流", env), ["my-vertical"]);
   // 未映射透传不变
   assert.equal(tax.lineOf("unknown-slug", env), "unknown-slug");
   tax._resetTaxonomyCache();

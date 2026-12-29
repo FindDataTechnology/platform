@@ -42,7 +42,7 @@ const RECEIPT_PATH = (() => {
     : null;
   return dir ? path.join(archiveDir, dir, RECEIPT_REL) : active;
 })();
-const RECEIPT = JSON.parse(fs.readFileSync(RECEIPT_PATH, "utf8"));
+const RECEIPT = fs.existsSync(RECEIPT_PATH) ? JSON.parse(fs.readFileSync(RECEIPT_PATH, "utf8")) : null;
 
 const DIRECTORY = [
   { id: 1, entity_type: "stock", code: "600519", name_en: "Kweichow Moutai", name_zh: "贵州茅台", anchors: [] },
@@ -125,7 +125,7 @@ describe("resolveEntityName: directory name → entity (pure)", () => {
   });
 });
 
-describe("dated receipt (2026-12-29 live market-public probe)", () => {
+describe("dated receipt (2026-12-29 live market-public probe)", { skip: !RECEIPT && "openspec/changes receipts excluded from public snapshot" }, () => {
   test("records both tools, their live schemas, probes and the entity directory", () => {
     assert.equal(RECEIPT.schema, RECEIPT_SCHEMA);
     assert.match(String(RECEIPT.captured_at), /^2026-12-29T\d{2}:\d{2}:\d{2}/);

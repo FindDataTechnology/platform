@@ -10,7 +10,7 @@
 // reconcileFleet pass (not a hand-written task row), and "running" is produced
 // by the kernel task actually entering working (cell.begin), not a fake field.
 
-import { test } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,10 +18,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { createFleetDatabase, setFleetDatabase } from "../server/routes/fleets-db.js";
-import { createFleetRoutes } from "../server/routes/fleets.js";
-import { reconcileFleet } from "../server/fleet-reconcile.js";
-import * as cron from "../cron.js";
-import { getFacetWorkCell, resetFacetWorkCellForTests } from "../server/facet-work-cell.js";
 import { buildFleetCadenceView, fleetFailingThreshold, roundOutcomeOf } from "../lib/fleet-cadence-view.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,6 +31,30 @@ const ENV_KEYS = [
   "FACET_WORK_TICK_MS",
   "PLATFORM_FLEET_FAILING_STREAK",
 ];
+
+// task-engine/cron bind their storage dir at module load, so the override must
+// be in place before the dynamic import below (the existing static import chain
+// was evaluated before withFleetHarness could set CRON_STORAGE_PATH).
+const BOOT_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-cadence-boot-"));
+const BOOT_SAVED = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+delete process.env.FACET_WORK_STORE_URL;
+delete process.env.PLATFORM_FLEET_FAILING_STREAK;
+process.env.FACET_ROOT = path.join(BOOT_ROOT, "facet");
+process.env.CRON_STORAGE_PATH = path.join(BOOT_ROOT, "cron-store");
+process.env.FACET_WORK_STORE_BACKEND = "sqlite";
+process.env.FACET_WORK_LOG = "0";
+process.env.FACET_WORK_TICK_MS = "60000";
+const { createFleetRoutes } = await import("../server/routes/fleets.js");
+const { reconcileFleet } = await import("../server/fleet-reconcile.js");
+const cron = await import("../cron.js");
+const { getFacetWorkCell, resetFacetWorkCellForTests } = await import("../server/facet-work-cell.js");
+after(() => {
+  for (const k of ENV_KEYS) {
+    if (BOOT_SAVED[k] === undefined) delete process.env[k];
+    else process.env[k] = BOOT_SAVED[k];
+  }
+  fs.rmSync(BOOT_ROOT, { recursive: true, force: true });
+});
 
 async function withFleetHarness(fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-cadence-"));
