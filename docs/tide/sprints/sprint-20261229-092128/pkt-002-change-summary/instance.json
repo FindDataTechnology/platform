@@ -1,0 +1,143 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "career us-a-verdict-evaluate 补齐按冻结判据逐条求值裁决（非执行者视角）：新增 verdict-evaluate 内核/CLI（pass/fail/undecidable 三态 + 证据引用；执行者自评剔除不计入；数据读不到→undecidable 且 missing 点名缺什么；--register 入账 v-* 幂等）与 2 条真跑场景证据（acc-a-verdict-1/2），并完成 openspec change 与 career.yaml links.changes 双登记；故事 status 保持 ready。",
+    "changes": [
+      {
+        "area": "lib/verdict-evaluate.js",
+        "description": "新增纯函数求值内核：evaluateCommitment 按承诺冻结判据（commitment.criteria / criteriaVersion，不用账本后来升版的 v2）逐条求值，产出每条判据的 pass/fail/undecidable 与证据引用；剔除执行者自评证据（excludedEvidence）后无独立可复跑证据 → undecidable + criterion:<名>:independent-evidence；dataUnreadable/observation missing → undecidable 且缺失清单点名；触发器校验（deadline 需 now>=deadline，declared-done 需 declaredBy）；非执行者视角（verdictBy !== executor，否则 EVALUATOR_IS_EXECUTOR）；evaluateAndRegister 复用 commitment-ledger registerVerdict 登记内容寻址 v-* 裁决。"
+      },
+      {
+        "area": "scripts/verdict-evaluate.mjs",
+        "description": "新增 CLI：node scripts/verdict-evaluate.mjs evaluate --ledger <file> --commitment <id> --input <file|-> [--now|--trigger|--verdict-by|--executor|--declared-by|--expires-at|--register|--out|--json]；读取 observations[].dataFile 失败/非合法 JSON 标 dataUnreadable 交内核判 undecidable；--register 写账本（同内容幂等）；退出码 0 求值完成 / 1 拒绝求值 / 2 用法或 IO 错误。"
+      },
+      {
+        "area": "lib/verdict-evaluate.test.mjs",
+        "description": "新增 9 条单测 + CLI 端到端：三态与证据引用、执行者自评剔除、候选方声明完成触发、未到期拒绝、裁决者即执行者拒绝、数据读不到 undecidable、冻结判据 vs v2、--register 幂等。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 us-a-verdict-evaluate.acc-a-verdict-1 / acc-a-verdict-2 两条真跑 CLI 场景判据（临时目录、不联网、不写用户账本）：acc-1 覆盖到期/声明完成触发、逐条三态+证据引用、自评剔除与 missing 点名、未到期与裁决者=执行者拒绝、--register 入账与读面核验；acc-2 覆盖 dataFile 读不到 → 该项 undecidable（非 fail 非 pass）且 missing 点名缺文件+ENOENT、整体 undecidable 入账 v-*。"
+      },
+      {
+        "area": "openspec/changes/career-verdict-evaluate-evidence/",
+        "description": "新增载体 change（.openspec.yaml、acceptance.yaml 两条 dotted command-succeeds 场景声明、proposal.md 含判据口径与诚实边界、tasks.md、specs/career-verdict-evaluate-evidence/spec.md Δ 规格）；openspec validate --strict 通过。"
+      },
+      {
+        "area": "product-blueprints/career.yaml",
+        "description": "us-a-verdict-evaluate 增加 links.changes: [career-verdict-evaluate-evidence] 双登记；蓝图 version 20→21、updated 2026-12-29、history 追加 v21；故事正文、两条验收场景与 status: ready 均未改动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全对象实例（summary/changes/verification/risks/followUps/refs/changelog），status=draft→review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-verdict-evaluate --scenario acc-a-verdict-1",
+        "result": "pass us-a-verdict-evaluate.acc-a-verdict-1: 到期/声明完成触发求值逐条三态+证据引用；执行者自评被剔除且 missing 点名；未到期拒绝、裁决者≠执行者、--register 入账 v-*（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-a-verdict-evaluate --scenario acc-a-verdict-2",
+        "result": "pass us-a-verdict-evaluate.acc-a-verdict-2: dataFile 读不到 → 该项 undecidable（非 fail 非 pass）且缺失清单点名缺文件+错误；整体 undecidable 入账 v-*（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/verdict-evaluate.test.mjs",
+        "result": "tests 9 / pass 9 / fail 0（含 CLI 端到端：dataFile 读不到、--register 幂等、未到期与裁决者=执行者 exit 1）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/commitment-ledger.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0（既有承诺登记账内核无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs career-verdict-evaluate-evidence",
+        "result": "career-verdict-evaluate-evidence: 2 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/career.yaml",
+        "result": "product-blueprints/career.yaml: OK — 23 story(ies), version 21；✔ strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate career-verdict-evaluate-evidence --strict",
+        "result": "Change 'career-verdict-evaluate-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/verdict-evaluate.js && node --check scripts/verdict-evaluate.mjs && node --check scripts/test-career-stories.mjs && node --check lib/verdict-evaluate.test.mjs && git diff --check",
+        "result": "syntax ok；diff --check ok（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-002-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "未接远端承诺登记服务与判据数据自动抓取：observations[].outcome 与 dataFile 由调用方提供，内核不判断证据内容语义真伪（只校验可复跑引用非空并剔除执行者自评）。",
+      "判据 kind 不做自动语义判定；判据升版后的求值冻结依赖 commitment.criteria / criteriaVersion（已由单测覆盖 v2 不改写老承诺 v1 求值）。",
+      "上次 land 失败涉及的宿主路由文件 server.js / lib/rbac-host-routes.js / rbac/services/facet-host.json 本包未触碰，避免同类合并冲突。",
+      "本工作树原本缺少 node_modules（yaml 包），校验 check-story-acceptance-decl 与 check-product-blueprint 时临时以 gitignored 的 node_modules/yaml 软链指向本机已有 yaml 包完成真实运行，随后已清理，不影响提交内容。"
+    ],
+    "followUps": [
+      "Tide 集成/归档 career-verdict-evaluate-evidence 时把 specs/career-verdict-evaluate-evidence/spec.md 合并进 openspec/specs/。",
+      "由 Tide gate/verdict 按两条场景证据结算 us-a-verdict-evaluate（本包不改蓝图 status）。",
+      "后续承诺市场故事可复用 verdict-evaluate 产出对接异议/复核与陈旧扫描。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/career-verdict-evaluate-evidence/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/career-verdict-evaluate-evidence/specs/career-verdict-evaluate-evidence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/career-verdict-evaluate-evidence/acceptance.yaml"
+    },
+    {
+      "id": "verdict-evaluate-kernel",
+      "path": "../../../../../lib/verdict-evaluate.js"
+    },
+    {
+      "id": "verdict-evaluate-cli",
+      "path": "../../../../../scripts/verdict-evaluate.mjs"
+    },
+    {
+      "id": "verdict-evaluate-test",
+      "path": "../../../../../lib/verdict-evaluate.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-002 补齐 career us-a-verdict-evaluate 场景证据：新增 verdict-evaluate 内核/CLI/单测与两条真跑场景（acc-a-verdict-1/2）、openspec change career-verdict-evaluate-evidence 与 career.yaml links.changes 双登记，补全 change-summary 对象实例"
+    }
+  ]
+}
