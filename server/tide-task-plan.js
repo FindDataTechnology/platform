@@ -53,6 +53,7 @@ import { KNOWN_HARNESSES, KNOWN_HARNESS_MODELS, harnessKnowsModel, canonicalHarn
 // gate and the ledger use, so `tide admit` cannot disagree with them.
 import { gateCheckSatisfied, ENV_GATED_PENDING } from "./tide-gate.js";
 import { verifyEvidenceBundleInstructions } from "../lib/verify-evidence-bundle.js";
+import { normalizeMetricOp } from "../lib/verify-metric-evidence.js";
 // 判词页元信息（change 键 + ledger_ref）唯一来源：add-tide-memory-domains 1.3。
 import { verdictPageMetaLine } from "../lib/tide-memory-domain.js";
 
@@ -565,6 +566,26 @@ function validateAcceptance(task) {
     }
     if (kind === "browser-steps" && (!Array.isArray(item.steps) || item.steps.length === 0)) {
       errors.push(error("acceptance_steps_required", task.id, `acceptance[${i}].steps`, "browser-steps needs a non-empty steps array"));
+    }
+    if (kind === "metric-assertion") {
+      if (!item.id || typeof item.id !== "string" || !item.id.trim()) {
+        errors.push(error("acceptance_id_required", task.id, `acceptance[${i}].id`, "metric-assertion needs an id (the gate keys metric evidence by assertion id)"));
+      }
+      if (typeof item.metric !== "string" || !item.metric.trim()) {
+        errors.push(error("acceptance_metric_required", task.id, `acceptance[${i}].metric`, "metric-assertion needs a metric id"));
+      }
+      if (!normalizeMetricOp(item.op)) {
+        errors.push(error("acceptance_op_invalid", task.id, `acceptance[${i}].op`, "metric-assertion op must be one of gt|gte|lt|lte|eq|neq (or > >= < <= = !=)"));
+      }
+      if (item.threshold === undefined || item.threshold === null || !Number.isFinite(Number(item.threshold))) {
+        errors.push(error("acceptance_threshold_required", task.id, `acceptance[${i}].threshold`, "metric-assertion needs a numeric threshold"));
+      }
+      if (item.evidence !== undefined && (typeof item.evidence !== "string" || !item.evidence.trim() || path.isAbsolute(item.evidence))) {
+        errors.push(error("acceptance_evidence_invalid", task.id, `acceptance[${i}].evidence`, "metric-assertion evidence must be a workspace-relative path"));
+      }
+      if (item.maxAgeSec !== undefined && item.maxAgeSec !== null && (!Number.isFinite(Number(item.maxAgeSec)) || Number(item.maxAgeSec) <= 0)) {
+        errors.push(error("acceptance_max_age_invalid", task.id, `acceptance[${i}].maxAgeSec`, "metric-assertion maxAgeSec must be a positive number of seconds"));
+      }
     }
   });
   return errors;

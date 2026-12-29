@@ -68,7 +68,21 @@ export const CARD_ASSERTION_KINDS = Object.freeze([
   "file-contains",
   "exit-code",
   "browser-steps",
+  "metric-assertion",
 ]);
+
+// Card-tier metric assertion ops (mirrors lib/verify-metric-evidence.js; kept
+// inline so the facet-acceptance package remains dependency-free).
+const METRIC_ASSERTION_OPS = Object.freeze(["gt", "gte", "lt", "lte", "eq", "neq"]);
+const METRIC_OP_ALIASES = Object.freeze({
+  ">": "gt", ">=": "gte", "≥": "gte", "<": "lt", "<=": "lte", "≤": "lte", "≠": "neq",
+  "=": "eq", "==": "eq", "===": "eq", "!=": "neq", "!==": "neq",
+  ge: "gte", le: "lte", ne: "neq",
+});
+function canonicalMetricOp(op) {
+  const raw = String(op ?? "").trim().toLowerCase();
+  return METRIC_OP_ALIASES[raw] ?? (METRIC_ASSERTION_OPS.includes(raw) ? raw : null);
+}
 
 /** Normalize the card/run-card tier, merging the shared tier's validation. */
 export function normalizeCardAcceptance(acceptance) {
@@ -111,7 +125,34 @@ export function normalizeCardAcceptance(acceptance) {
     if (item.kind === "browser-steps" && (!Array.isArray(item.steps) || item.steps.length === 0)) {
       errors.push({ error: `acceptance '${id}' (browser-steps) needs a non-empty steps array` });
     }
-    const extra = item.kind === "browser-steps" ? { steps: item.steps ?? null, provider: item.provider ?? null } : {};
+    if (item.kind === "metric-assertion") {
+      if (typeof item.metric !== "string" || !item.metric.trim()) {
+        errors.push({ error: `acceptance '${id}' (metric-assertion) needs a metric id` });
+      }
+      if (!canonicalMetricOp(item.op)) {
+        errors.push({ error: `acceptance '${id}' (metric-assertion) op must be one of ${METRIC_ASSERTION_OPS.join("|")}` });
+      }
+      if (item.threshold === undefined || item.threshold === null || !Number.isFinite(Number(item.threshold))) {
+        errors.push({ error: `acceptance '${id}' (metric-assertion) needs a numeric threshold` });
+      }
+      if (item.evidence !== undefined && (typeof item.evidence !== "string" || !item.evidence.trim() || path.isAbsolute(item.evidence))) {
+        errors.push({ error: `acceptance '${id}' (metric-assertion) evidence must be a workspace-relative path` });
+      }
+      if (item.maxAgeSec !== undefined && item.maxAgeSec !== null && (!Number.isFinite(Number(item.maxAgeSec)) || Number(item.maxAgeSec) <= 0)) {
+        errors.push({ error: `acceptance '${id}' (metric-assertion) maxAgeSec must be positive` });
+      }
+    }
+    let extra = item.kind === "browser-steps" ? { steps: item.steps ?? null, provider: item.provider ?? null } : {};
+    if (item.kind === "metric-assertion") {
+      const op = canonicalMetricOp(item.op);
+      extra = {
+        metric: typeof item.metric === "string" ? item.metric.trim() : null,
+        op: op ?? null,
+        threshold: item.threshold === undefined || item.threshold === null ? null : Number(item.threshold),
+        ...(typeof item.evidence === "string" && item.evidence.trim() ? { evidence: item.evidence.trim() } : {}),
+        ...(item.maxAgeSec !== undefined && item.maxAgeSec !== null && Number(item.maxAgeSec) > 0 ? { maxAgeSec: Number(item.maxAgeSec) } : {}),
+      };
+    }
     // timeoutMs: the evaluator's command-succeeds branch already reads
     // `assertion.timeoutMs` (default 120_000), but this normalizer rebuilt
     // every extension assertion from {id, kind, target, expect} and silently
@@ -257,6 +298,17 @@ function machineAssertionPasses(assertion, evidence) {
       const v = map[assertion.id];
       if (v === "pass") return true;
       if (v === "fail") return false;
+      return null;
+    }
+    case "metric-assertion": {
+      // Resolved by server/tide-acceptance-probe.js from recorded metric
+      // evidence (verify-metric-evidence/1) — never from worker assertions.
+      // Accept {status, detail, proof} or a bare status string.
+      const map = facts.metricAssertions && typeof facts.metricAssertions === "object" ? facts.metricAssertions : {};
+      const v = map[assertion.id];
+      const status = typeof v === "string" ? v : v?.status;
+      if (status === "pass") return true;
+      if (status === "fail") return false;
       return null;
     }
     case "post-materialized":

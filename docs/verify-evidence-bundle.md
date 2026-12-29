@@ -57,6 +57,7 @@
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `id` / `title` | 是 | 场景标识与标题；`customerTitle` 可选，为客户视图展示名 |
+| `acceptance` | 否 | 对应蓝图验收场景，`["<storyId>.<scenarioId>"]`（单个字符串也可）；当 bundle/映射有 `storyId` 时可简写为 `["<scenarioId>"]`。仅 `result=pass` 的场景会转成 story evidence |
 | `result` | 是 | `pass \| fail \| blocked \| skipped` |
 | `evidenceMode` | 是 | `real \| mock \| mixed`；`mock`/`mixed` 必须有 `note` |
 | `note` | 视情况 | 说明真实/模拟分层（mock/mixed 必填） |
@@ -77,6 +78,20 @@
 | `redacted` | 否 | 是否已脱敏 |
 
 `customerView` 额外约束：`scenarioIds` 引用的场景必须存在且 `result=pass`；至少有一个 `visibility="customer"` 的 artifact；`buildCustomerView` 会丢掉 `steps`、`commit` 等内部字段。
+
+**CI 场景 → 蓝图故事验收的对应关系（`scenario.acceptance`）**：CI 的截图/录屏只证明它自己的场景，不会自动算作某个 user story 的证据。在受管映射 `verify-evidence-map.json` 或 spec 的场景里显式写 `acceptance`，把该 CI 场景挂到蓝图验收场景上：
+
+```json
+{
+  "id": "mobile-long-recording",
+  "acceptance": ["us-mobile-voice-recording.A1", "us-mobile-voice-recording.A2"],
+  "result": "pass"
+}
+```
+
+- 来源可以是一个 bundle 对应多个故事/场景（逐条写完整 `<storyId>.<scenarioId>`），也可以只在顶层写 `storyId` 后简写场景 id；格式非法（如既无 `storyId` 又写成不带点的 `["A1"]`）在 bundle 编译/校验时直接拒绝，不会静默忽略。
+- gate 的 `verify-evidence-bundle` check 通过后，`check.evidence.storyEvidence` 会列出所有 `result=pass` 且带 `acceptance` 的场景；`evidenceFromGate()` 把它们投影成 `kind: "verify-evidence-bundle"` 的证据条目，进入 `storyVerdict` 的证据覆盖计算。**未写 `acceptance` 的绿色 bundle 不会产生 story evidence**；`result != pass` 的场景或未通过 gate 的 bundle 也不会。
+- 映射里的 `acceptance` 会随 `mapping-spec.json` 快照一起进入 provenance 校验；写错语义、改映射后忘记重新映射会表现为证据缺失或 `stale`，按原有映射生命周期处理。
 
 ## 客户投影（`verify-evidence-customer/1`）
 
@@ -298,6 +313,74 @@ node scripts/tide-map-evidence.mjs --list-mappings --workspace <tide-worktree>
 ### 4. 兼容：CI 预构建 bundle（legacy）
 
 旧的耦合流程仍可用：`.github/workflows/e2e-evidence.yml` + `scripts/tide-build-ci-evidence.mjs` 在 CI 里直接构建 `verify-evidence-bundle/1`，再由 `scripts/tide-import-evidence.mjs` 校验 GitHub 来源后导入（检查 `ciRunId`、`environment.kind="ci"`、测试 commit、sha256、客户视图安全；receipt `tide-evidence-import-receipt/1` 同样钉 `bundle.sha256`，落盘到同样的 gate 路径与 evidence root，冲突默认拒绝、幂等复用）。legacy 导入的 bundle 映射后一样受 gate/看板来源校验保护。新接入建议优先使用上面的 raw → map 解耦流程。
+
+## 指标断言证据（`metric-assertion`）
+
+除了 CI 截图/录屏，验收场景也可以直接绑定 FACET 已有指标层（`facet metrics snapshot` / `lib/facet-metrics.js` 的 collectors + `lib/facet-metric-ontology.js`）的数值指标。**不新起巡检会话、不调用 LLM**：周期采集复用已有指标快照，verify 只用确定性规则检查快照、阈值和新鲜度。
+
+### 1) 声明验收场景
+
+在 `openspec/changes/<change>/acceptance.yaml` 里写 `kind: metric-assertion`：
+
+```yaml
+scenarios:
+  - story: us-tide-verify-evidence-bundle
+    scenario: A1
+    kind: metric-assertion
+    metric: tide.done_cards
+    op: gte            # gt | gte | lt | lte | eq | neq；也接受 >= <= = != 等写法
+    threshold: 1
+    maxAgeSec: 604800  # 可选，默认 7 天；超龄证据按 stale 拒收
+    # evidence: openspec/changes/<change>/notes/verify-evidence/metrics/tide.done_cards.json  # 可选，默认路径
+```
+
+也可以直接写进 `tasks.yaml` 的 `acceptance[]`（必须带 `id`，用 `<storyId>.<scenarioId>` 可进入故事证据；字段会被 `normalizeCardAcceptance`、run-card 往返与 task-plan 校验保留）。
+
+### 2) 采集并记录证据
+
+```sh
+# 默认：现场跑一次确定性 collectors，评估阈值并写证据
+node scripts/tide-verify-metric.mjs \
+  --change <change-id> --workspace <worktree> \
+  --metric tide.done_cards --op gte --threshold 1
+
+# 复用已有 facet-metrics 快照/存储（推荐由周期采集统一产出，巡检不额外起 LLM）
+node scripts/tide-verify-metric.mjs --change <change-id> --workspace <worktree> \
+  --metric tide.done_cards --op gte --threshold 1 \
+  --store ~/.facet/metrics/snapshots.json --json
+```
+
+命令退出码：`0` 断言成立且证据有效；`1` 断言不成立（证据仍会写入并标记 `passed:false`，供 gate 解释）；`2` 参数/IO/指标缺失错误。落盘位置：
+
+- `openspec/changes/<change>/notes/verify-evidence/metrics/<metric>.json`：`verify-metric-evidence/1`，含 `metric/value/op/threshold/passed/capturedAt/source/definition/snapshot{file,sha256}`；
+- `openspec/changes/<change>/notes/verify-evidence/metrics/<metric>.snapshot.json`：原始 collector 快照字节（被 evidence 的 sha256 钉住）。
+
+### 3) gate 行为（fail-closed）
+
+`metric-assertion` 由 acceptance probe 走 verify ability `metric-assertion` 求值；gate 不重新跑 collector，只校验证据文件：
+
+| 情况 | 结果 |
+| --- | --- |
+| 证据文件不存在 | `unknown`（`METRIC_EVIDENCE_MISSING`，gate 阻塞） |
+| 证据 JSON/schema 非法、`passed` 与数值矛盾、原始快照缺失/sha256 不符、value 与原始快照不一致、`capturedAt` 与快照 `takenAt` 不一致 | `fail`（fail-closed） |
+| 证据里的 metric/op/threshold 与验收声明不一致 | `fail`（`METRIC_EVIDENCE_MISMATCH`） |
+| 超过 `maxAgeSec` 或时间来自未来 | `fail`（`METRIC_EVIDENCE_STALE` / `METRIC_EVIDENCE_FROM_FUTURE`） |
+| 值不满足断言或 `passed:false` | `fail`（`METRIC_ASSERTION_FAILED`） |
+| 全部通过 | `pass`，`proof {at, path, metric, value, op, threshold, snapshot}` 进入 acceptance item，并被 `evidenceFromGate()` 绑定为 `<storyId>.<scenarioId>` 证据 |
+
+手工把 `value` 改成阈值以上、或改 `passed:true` 都会被原始快照重算/sha256 校验拒绝；证据过期同样不通过，需要重新采集。
+
+## 验证能力层（verify abilities）
+
+验证证据源统一收口到 `lib/verify-abilities.js` 的 ability 注册表（schema `verify-ability/1`），每个 ability 声明证据契约与确定性求值入口：
+
+| ability | 证据契约 | gate 位置 | 说明 |
+| --- | --- | --- | --- |
+| `ci-evidence` | `verify-evidence-bundle/1` | 附加 check `verify-evidence-bundle` | commit/provenance/完整性/客户视图规则；输出 `storyEvidence` |
+| `ui-evidence` | `verify-evidence-bundle/1` 的客户投影 | 同上（UI 改动规则） | 非 UI 改动返回 `not_applicable`；UI 改动必须有 `customerView.visible=true` 且含客户可见截图/视频 |
+| `metric-assertion` | `verify-metric-evidence/1` | check `acceptance` 的 item | 通过注册表执行；不把逻辑写死在 gate 里 |
+
+调用面：`listVerifyAbilities()`、`verifyAbilityById(id)`、`evaluateVerifyAbility(id, input)`；`server/tide-acceptance-probe.js` 的 `metric-assertion` 分支直接经 `evaluateVerifyAbility("metric-assertion", ...)` 执行。新增证据源时登记一个 ability（证据 schema + 求值函数 + 可选 acceptance kind），而不是继续往 gate 加特判。
 
 ## 边界（当前仍没做的）
 

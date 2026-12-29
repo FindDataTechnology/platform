@@ -19,7 +19,7 @@ function criterionOf(item) {
   // registration and the bridge threw "needs a non-empty steps array" — the
   // same whitelist-drops-the-only-carrier shape as F28. The whitelist is the
   // card vocabulary: anything the evaluator reads must survive it.
-  for (const key of ["target", "expect", "rubric", "steps", "provider", "timeoutMs"]) {
+  for (const key of ["target", "expect", "rubric", "steps", "provider", "timeoutMs", "metric", "op", "threshold", "evidence", "maxAgeSec"]) {
     if (item[key] !== undefined && item[key] !== null) out[key] = item[key];
   }
   return out;

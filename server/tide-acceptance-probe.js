@@ -17,6 +17,8 @@ import { evaluateAcceptance } from "../packages/facet-acceptance/src/acceptance.
 // collector that fills evidence.exitCode and the reader below must agree on
 // what "not captured" means, so there is exactly one definition.
 import { exitCodeOf } from "./tide-gate.js";
+import { METRIC_ASSERTION_KIND } from "../lib/verify-metric-evidence.js";
+import { evaluateVerifyAbility } from "../lib/verify-abilities.js";
 
 /**
  * Build the `probes.acceptance` hook for one task run.
@@ -70,11 +72,30 @@ export function buildAcceptanceProbe(task, evidence = {}, { browserRunner = null
       // status map so the evaluator contract is untouched but proof is carried.
       facts.facts.browserEvidence = browserEvidence;
     }
+    // metric-assertion reads recorded metric evidence (verify-metric-evidence/1)
+    // from the workspace: deterministic file/hash re-verification + freshness,
+    // no live collector call and no LLM at gate time.
+    const metricAssertions = {};
+    for (const assertion of declared) {
+      if (assertion?.kind !== METRIC_ASSERTION_KIND) continue;
+      const key = assertion?.id ?? "(unnamed)";
+      // Route through the verify ability registry so acceptance items execute
+      // the same ability descriptor as CLI/board callers (no per-kind special
+      // case baked into the evaluator).
+      const check = evaluateVerifyAbility(METRIC_ASSERTION_KIND, {
+        workspace: facts.facts.workspace,
+        changeId: t.changeId ?? task.changeId ?? null,
+        assertion,
+        now: Date.now(),
+      });
+      metricAssertions[key] = { status: check.status, detail: check.detail, proof: check.proof ?? null, evidenceRel: check.evidenceRel ?? null, code: check.code ?? null };
+    }
+    if (Object.keys(metricAssertions).length > 0) facts.facts.metricAssertions = metricAssertions;
     // No judge, on purpose. `evaluateAcceptance` defaults `judge` to null, which
     // makes every llm-judged criterion `unknown` — the gate then refuses to
     // merge, which is the fail-closed answer for "nobody read the rubric".
     const result = evaluateAcceptance(declared, facts);
-    return orderedVerdicts(declared, result, facts.facts.browserEvidence);
+    return orderedVerdicts(declared, result, facts.facts.browserEvidence, facts.facts.metricAssertions);
   };
 }
 
@@ -121,7 +142,7 @@ function evaluatorEvidence(evidence) {
 // `evaluateAcceptance` splits verdicts into machine[] and judged[]; this
 // replays the same branch per declared criterion to put the verdicts back in
 // declaration order, which is the order the task author reads them in.
-function orderedVerdicts(declared, result, browserEvidence = null) {
+function orderedVerdicts(declared, result, browserEvidence = null, metricAssertions = null) {
   const machine = Array.isArray(result?.machine) ? result.machine : [];
   const judged = Array.isArray(result?.judged) ? result.judged : [];
   let m = 0;
@@ -132,6 +153,19 @@ function orderedVerdicts(declared, result, browserEvidence = null) {
     // Attach the browser proof (page + screenshot paths) to its item.
     const proof = browserEvidence?.[item.id];
     if (proof?.evidence) item.evidence = { ...(item.evidence && typeof item.evidence === "object" ? item.evidence : {}), browser: proof.evidence };
+    // Attach metric evidence proof (at/path/value/snapshot hash) so story-verdict
+    // and the verify board can bind the scenario to a real, dated record.
+    const metric = metricAssertions?.[item.id];
+    if (metric) {
+      const base = item.evidence && typeof item.evidence === "object" ? item.evidence : {};
+      item.evidence = {
+        ...base,
+        ...(metric.proof ?? {}),
+        ...(metric.proof?.path ? {} : metric.evidenceRel ? { path: metric.evidenceRel } : {}),
+        detail: metric.detail ?? null,
+        ...(typeof item.evidence === "string" ? { summary: item.evidence } : {}),
+      };
+    }
     return item;
   });
 }
@@ -172,6 +206,8 @@ function assertionText(kind, assertion) {
       const n = Array.isArray(assertion?.steps) ? assertion.steps.length : 0;
       return `${kind} (${n} step${n === 1 ? "" : "s"}${assertion?.provider ? `, ${assertion.provider}` : ""})`;
     }
+    case "metric-assertion":
+      return `${kind} ${assertion?.metric} ${assertion?.op} ${assertion?.threshold}`;
     default:
       return kind;
   }
@@ -190,6 +226,8 @@ function failReason(kind) {
       return "judge said no";
     case "browser-steps":
       return "a step failed or the page did not meet the assertion";
+    case "metric-assertion":
+      return "metric assertion failed or metric evidence is invalid/stale";
     default:
       return "";
   }
@@ -207,6 +245,8 @@ function unknownReason(kind, verdict) {
       return verdict?.reason ?? "not evaluated";
     case "browser-steps":
       return "not evaluated: no browser runner wired (broker unreachable or unconfigured)";
+    case "metric-assertion":
+      return "not evaluated: metric evidence missing or metric assertion invalid";
     default:
       return "not evaluated: unsupported assertion kind";
   }
