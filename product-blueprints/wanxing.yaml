@@ -13,7 +13,7 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 33
+version: 34
 updated: 2026-12-29
 
 vision: >-
@@ -317,6 +317,9 @@ user_stories:
     status: ready
     roles: [r-provider, r-operator]
     domains: [wanxing]
+    links:
+      changes:
+        - wanxing-listing-review-evidence
     acceptance:
       - id: acc-wx-lr-1
         given: 一份待上架的服务声明（含定价与调用方式字段，us-wx-catalog-browse 的形态）
@@ -1378,6 +1381,20 @@ user_stories:
         - wanxing-ai-native-cloud-infra
 
 history:
+  - version: 34
+    date: 2026-12-29
+    note: >-
+      补 us-wx-listing-review 的 story-evidence 载体 wanxing-listing-review-evidence 并登记 links.changes：
+      两条验收场景由 scripts/wanxing-listing-review-probe.mjs 真跑兄弟仓 fd-wanxing Runtime Plane
+      与 wanxing-facade 公开目录面（真实 observer 应用 + SQLite 账本 + 回环 HTTP 上游）。
+      acc-wx-lr-1：声明带 unit_price_usd=0.015 定价与 calling_method 调用方式的服务 wx-listing-review
+      → 提交上架 pending（observer 与匿名公开目录均不可见）→ 审核驳回 rejected + rejection_reason →
+      公开目录列表无该服务、目录详情 404 CATALOG_WORKLOAD_NOT_FOUND，提供者侧 workload 视图与
+      listings?status=rejected 可见未过审原因且 listed=false；
+      acc-wx-lr-2：同一服务驳回后重新提交并审核通过 approved → observer 与匿名公开目录列表/详情均出现
+      wx-listing-review，pricing/calling_method/description/category/display_name/kind/owner 与提交一致，
+      entry.stable_path=/api/fleet/v1/workloads/wx-listing-review/entry。
+      纯证据载体补登，故事正文、status=ready 与验收场景不变（verified 由 Tide 证据链判定，不手改）。
   - version: 33
     date: 2026-12-29
     note: >-
