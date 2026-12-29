@@ -3,7 +3,7 @@
 > 2026-12-30 审计快照。数据源：`web/public/domains.json`、`objects/instances/<domain>-solution/instance.json`、线上 `GET /api/abilities`（`https://facet.finddatatech.cloud`）。
 > 复跑：`node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud`
 
-> Batch 1 落地后最新数字：10 live / 7 capability-only，abilities 37/37，剩余待构造 capabilities 30（25 declared / 5 planned）；下文 §1 保留为 Batch 1 前的审计基线，最新结果见 §5。
+> Batch 2 落地后最新数字（2026-12-30）：**17 live / 0 capability-only**，abilities **49/49**，solution capabilities 71（59 declared / 12 planned）；下文 §1 保留为 Batch 1 前的审计基线，Batch 1 结果见 §5，Batch 2 结果见 §7。
 
 ## 1. 初始审计（Batch 1 前）：不是「没有能力」，是「方案能力没有转成 Ability」
 
@@ -147,3 +147,20 @@
 - **不是数据丢失**：`data-ontology`、`serious-social`、`bench`、`marketing`、`wanxing`、`yizuo-platform`、`ecommerce` 在蓝图中分别登记了 5 / 4 / 3 / 5 / 4 / 6 / 3 项方案能力（合计 30 项，25 declared / 5 planned），但尚未构造并发布任何版本化 Ability；线上 `/api/abilities` 37 条与 `/domains.json` 的 37 条声明一一对应，没有缺失。
 - **看板修正**：卡片把两列明确为「方案能力（蓝图）」与「已构造 Ability（线上 / 声明）」；0 Ability 的领域不再显示容易误解的 `0 / 0 声明`，改为「未构造 · 蓝图 N 项待落地」；`serious-text` 这类直接以 Ability 提供、未登记蓝图方案的领域显示「未登记（直接以 Ability 提供）」而不是 `0 已声明 0 / 规划 0`；页面顶部新增 7 个 0-Ability 领域的解释条并列出领域名。
 - **backing 计数修正**：`wanxing`、`yizuo-platform` 的 `backing.packs` 有真实 pack（「万星运行台」「学习与技能工作台」）但无结构化 `packBindings`，旧审计与看板显示成 `pack/0`；审计脚本与看板改为两者取其一存在计数，现为 `pack/1`。
+
+## 7. Batch 2 落地结果：7 个 capability-only 领域全部完成转换（2026-12-30）
+
+- **结果**：7 个领域各发布 1 个公开工作台 pack（共 7 个 pack），构造并发布 **12 条** versioned ability（均 `@1.0.0`）。线上 `/api/abilities` 从 37 → **49**，覆盖领域从 10/17 → **17/17**。
+- **领域 / pack / ability**：
+  - `data-ontology` → 数据本体工作台（`8b7pwPfqEjyXk4VkzZAvfQ`）→ `ontology-entity-query@1.0.0`、`legal-kg-citation-trace@1.0.0`
+  - `serious-social` → 智语 · 同场分身工作台（`UMS1dhAD6eeFe4HEkZf9kQ`）→ `zhiyu-coattend-room@1.0.0`、`zhiyu-bridge-guest@1.0.0`
+  - `bench` → 知验台评测工作台（`ffhc7HMhtG7sDBXJvg5elQ`）→ `bench-eval-query@1.0.0`
+  - `marketing` → 营销信号与落地页工作台（`eAsx-RYwIdUGWG2Pufz0dA`）→ `marketing-landing-catalog@1.0.0`、`marketing-signal-watch@1.0.0`
+  - `wanxing` → 万星 · 云端运行工作台（`z63scmeO7gW0JqkCDaxh8A`）→ `wanxing-declare-run@1.0.0`、`wanxing-control-plane@1.0.0`
+  - `yizuo-platform` → 壹座 · 建队与验收工作台（`L7xkQ1zHY5XnMHdtw9Dcgg`）→ `base-workspace-assembly@1.0.0`、`base-story-acceptance@1.0.0`
+  - `ecommerce` → 电商店面工作台（`hvOuQgfSFZzJWYeUHkOxPQ`）→ `ecommerce-storefront-catalog@1.0.0`
+- **映射原则**：7 个领域原有的 25 条 declared solution capabilities 全部映射到上述 12 条 ability（1 条 ability 可覆盖多条 closely coupled capability）；5 条 planned capabilities（data-ontology 2、bench 1、marketing 2）仍保留为规划，不冒充已交付。
+- **发布实证**：7 个 pack `validate valid` → `POST /api/packs` 创建 v1；12 条 ability 导入器 dry-run `ready 12 / blocked 0 / missingSkills 0` → 线上 apply **12 × 201** → RBAC viewer resolve **12 × 200 ok:true**；`node scripts/ability-portfolio-audit.mjs --online https://facet.finddatatech.cloud` 输出 **17 domains · 17 live · 0 capability-only · 0 blank**，abilities declared=49 / online=49。
+- **看板**：卡片的「方案能力（蓝图）」与「已构造 Ability」现所有领域均有实际数值；原 7 个 0-Ability 领域从「未构造」变为 live；原 `wanxing`/`yizuo-platform` 的 `pack/0` 修正为 `pack/1`（新工作台 pack）。
+- **边界**：本次完成的是「蓝图 capability → 版本化 ability → 可解析」的发布闭环；12 条 skill 中个别领域（万星 control plane、壹座 workspace/story、智语房间/访客、知验台 pipeline）缺已注册 MCP 工具或实跑回执，skill 已明确返回 `blocked`/`unverified` 语义，端到端调用证据列为后续 test-evidence，不把 resolve 200 当作业务实跑验收。
+- **证据文档**：`docs/ability-portfolio/evidence-batch2-20261230.md`。
