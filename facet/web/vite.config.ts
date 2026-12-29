@@ -53,6 +53,11 @@ export default defineConfig({
       // source resolution as web/vite.config.ts — without it the facet-shell
       // e2e build dies with "Rollup failed to resolve".
       "@finddatatechnology/facet-components/styles.css": path.resolve(import.meta.dirname, "../../packages/facet-components/src/styles.css"),
+      // The shared token sheet is imported by web/src/styles/globals.css. The
+      // facet shell's shared dependency directory predates the token split and
+      // may not contain the workspace package; resolve the source sheet so the
+      // runtime build is deterministic and matches chat-kit/facet-components.
+      "@finddatatechnology/facet-tokens/tokens.css": path.resolve(import.meta.dirname, "../../packages/facet-tokens/tokens.css"),
       "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../../packages/facet-components/src/index.ts"),
       // facet-components' source imports @base-ui/react; resolution from that
       // file's tree never reaches this package's node_modules — point the
