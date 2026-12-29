@@ -17,7 +17,7 @@
 #   健康与 outcome 观测、领域批量导入。不是第二套模型训练体系，也不是智能体运行时本身。
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-30
 
 vision: >-
@@ -226,7 +226,9 @@ user_stories:
     as_a: r-domain-owner
     i_want: 在 docs/vertical-packs/skills/edu-watch-sentinel/SKILL.md 编写许可目录盯梢技能，并让 domains.json 的 edu-catalog-watch 在导入器 dry-run 中达到 ready（missingSkills 为空）
     so_that: 教育领域不再因缺 edu-watch-sentinel 保持 blocked，能力清单可继续按确定性导入流程上线
-    status: draft
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
     roles: [r-domain-owner, r-platform-operator]
     domains: [facet]
     acceptance:
@@ -248,7 +250,9 @@ user_stories:
     as_a: r-domain-owner
     i_want: 在 docs/vertical-packs/skills 下编写 zx-source-readiness-gate 与 zx-timeseries-anomaly-card 两个技能，并让 domains.json 的 source-readiness-monitoring 在导入器 dry-run 中达到 ready（missingSkills 为空）
     so_that: 政务领域不再因缺来源就绪与异常监测技能保持 blocked，能按同一确定性流程上线并复核来源证据
-    status: draft
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
     roles: [r-domain-owner, r-platform-operator]
     domains: [facet]
     acceptance:
@@ -292,7 +296,9 @@ user_stories:
     as_a: r-domain-owner
     i_want: 在 docs/vertical-packs/skills 下编写 securities-quote-whitelist-read、corporate-business-composition-read、corporate-financial-indicators-read、corporate-financial-statements-read 四个技能，并让 domains.json 的 industry-chain-analysis 在导入器 dry-run 中达到 ready（missingSkills 为空）
     so_that: 行业与产业链分析能力补齐全部缺失技能后可进入确定性导入上线，公司业务构成、指标与财报阅读有明确可复核边界
-    status: draft
+    status: ready
+    links:
+      changes: [ability-layer-rollout-evidence]
     roles: [r-domain-owner, r-platform-operator]
     domains: [facet]
     acceptance:
@@ -310,6 +316,9 @@ user_stories:
         then: 新增证据文档 docs/tide/sprints/fast-sprint-ability-layer/evidence/industry-chain-analysis.md 记录四个技能路径、dry-run 命令与实际 ready/blocked 结果、线上 apply 留待集成后执行；除这四个技能目录、该证据文档与 Tide 必选 change-summary 对象外不改其他文件，导入器单测通过
 
 history:
+  - version: 4
+    date: 2026-12-30
+    note: "Tide Fast Sprint 首轮 run-ability-layer-rollout-20261230-015425-1 集成落地 3/4 条故事（education.edu-catalog-watch、gov-politics.source-readiness-monitoring、investment-research.industry-chain-analysis），这 3 条置 ready 并挂 links.changes=[ability-layer-rollout-evidence]；investment-research.info-source-dashboard 因该包会话结束时工作树无改动标记 no_changes，保留 draft 单独重跑收口，不手改 verified"
   - version: 3
     date: 2026-12-30
     note: "把规划故事 us-ability-multi-domain-rollout 拆成 4 条可按 ability 并行执行的具体故事（education.edu-catalog-watch、gov-politics.source-readiness-monitoring、investment-research.info-source-dashboard、investment-research.industry-chain-analysis），每条只新增独立技能目录与独立证据文档、由导入器 dry-run 验收到 ready；配套 Tide Fast Sprint workstream 与 docs/tide/sprints/fast-sprint-ability-layer/README.md；不手改 verified"
