@@ -12,6 +12,14 @@ schema: product-blueprint/v1
 version: 2
 updated: 2026-12-30
 
+history:
+  - version: 1
+    date: 2026-12-29
+    note: 首版：把 fd-pages v0.1–v0.16 已有能力按四条基线故事登记到归档载体 fd-pages-v01-v16-baseline，并登记两条下一轮 BDD 候选故事（域名边缘激活自检、站点全量备份恢复）。
+  - version: 2
+    date: 2026-12-30
+    note: v0.17.0 发布验收后，将 us-fp-domain-edge-activation-check 与 us-fp-site-backup-restore 双侧登记到归档 change fd-pages-v017-domain-activation-backup（Tide BDD sprint sprint-1798558281512 完成实现与集成，发布代码 68ed361、生产镜像 sha-68ed361、部署提交 357d43df），保持 status ready 由 Tide 按证据结算。
+
 vision: >-
   把任意静态站点（ZIP 或多文件 HTML/前端构建产物）变成受控、可追溯、可迁移的分享链接或自定义域名：
   平台 `/p/` 分享可设访问口令、次数、过期、下载控制与内容安全；自定义域名可验证归属、如实报告边缘激活状态；
