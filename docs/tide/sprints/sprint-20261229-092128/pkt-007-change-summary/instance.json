@@ -1,0 +1,97 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-007-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为蓝图故事 us-capset-declare 补齐 3 条可复跑验收场景探针与 story-evidence change，并登记到故事 links.changes；不重复改实现、不手改故事 ready 状态，同时如实对账仓库演进后的 catalog 计数（v0 基线 16/35/12/23/0，当前检出 23/60/17/43/0）。",
+    "changes": [
+      {
+        "area": "scripts/test-facet-capset-declare.mjs",
+        "description": "新增参数化场景探针（--story us-capset-declare --scenario <id> / --all）：走真实 validatePackManifest、lib/capability-catalog 与 facet capability catalog --json；覆盖合法声明产出 declared 原子与未知键/缺 requires/未声明 skill 或 mcp ref 点名拒绝、无 capabilities[] 存量 pack 全量派生 derived 与 120..20000 成本夹取、当前仓库 catalog 对账及 v0 快照（4b0da68060，tide-guide v1.14.0 12 条声明）锁定 16/35/12/23/0。"
+      },
+      {
+        "area": "openspec/changes/facet-capset-declare-evidence/",
+        "description": "新增 story-evidence change：proposal.md、tasks.md、acceptance.yaml（3 条 command-succeeds 场景命令）、specs/capability-assembly/spec.md（3 条 ADDED Requirements）与 .openspec.yaml。"
+      },
+      {
+        "area": "product-blueprints/facet-capability-assembly.yaml",
+        "description": "为 us-capset-declare 增加 links.changes: [facet-capset-declare-evidence]；version 10→11、updated 2026-12-29，并追加 history v11；不改故事正文与 status=ready。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-007-change-summary/instance.json",
+        "description": "补全必选对象文档 change-summary（status=review）并写入真实验证记录与遗留风险。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-facet-capset-declare.mjs --all",
+        "result": "pass us-capset-declare.ac-capset-declare-valid；pass us-capset-declare.ac-capset-declare-derived；pass us-capset-declare.ac-capset-declare-tide-guide（3/3，exit 0；逐场景 --story us-capset-declare --scenario <id> 也分别 pass）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/pack-manifest-capabilities.test.js packages/facet-kernel/src/capability-assembly.test.js facet/cli/capability-commands.test.mjs",
+        "result": "tests 40 / pass 40 / fail 0 / cancelled 0 / skipped 0（duration_ms 1480.147459）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs facet-capset-declare-evidence",
+        "result": "facet-capset-declare-evidence: 3 scenario declaration(s) valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate facet-capset-declare-evidence --strict",
+        "result": "Change 'facet-capset-declare-evidence' is valid（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/facet-capability-assembly.yaml",
+        "result": "product-blueprints/facet-capability-assembly.yaml: OK — 8 story(ies), version 11；strict 通过（exit 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node -e 'import(\"./lib/goal-loop-scanner.js\").then(m=>{const s=m.scanRepoGaps({repoRoot:process.cwd(), blueprint:\"facet-capability-assembly\", scanChanges:false, limit:0}); console.log(JSON.stringify({storyGaps:s.stats.storyGaps,candidates:s.candidates.map(c=>c.id)}))})'",
+        "result": "改前 storyGaps=2（us-capset-declare、us-capset-resolve）；改后 storyGaps=1，candidates=[\"story:facet-capability-assembly:us-capset-resolve\"]，us-capset-declare 缺口已由 carrier change 覆盖",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事原文 ac-capset-declare-tide-guide 的计数 16/35/12/23 写于 2026-12-25 v0 基线（4b0da68060，tide-guide v1.14.0 12 条声明）；当前仓库 packs 已增长为 23 个 pack（tide-guide v1.46.0 14 条声明 + architecture-artifacts 3 条声明），实际为 23/60/17/43/0。探针分别验证历史快照原文数字与当前仓库等价对账不变量，未伪造旧数字为当前状态。",
+      "探针场景 ac-capset-declare-tide-guide 使用 git archive 4b0da68060 提取历史 packs 快照，要求当前检出包含该提交（浅克隆会显式失败而非假通过）；执行 facet capability catalog CLI 要求已安装项目 node_modules。",
+      "本工作树初始无 node_modules；验证 CLI / CLI 单测 / 蓝图校验时临时符号链接到同基线运行时依赖 /Users/chengsishi/.facet/runtime/releases/5c215bb79e676ae5a1330b573419894b5713ce76/node_modules，验证后已移除，未提交该链接。",
+      "全仓 node scripts/check-product-blueprint.mjs changes --strict --self paas-tide 仍因 11 处与本包无关的既有违反 exit 1（us-bench-obs-*、us-mcd-agent-device-layer 等跨仓/缺失登记）；按 facet-capset-declare-evidence / us-capset-declare 过滤后零报错零告警。"
+    ],
+    "followUps": [
+      "由 Tide 集成/验证链合入后按 acceptance.yaml 复跑 3 条场景并结算 verified；本包未修改故事 status。",
+      "全仓 changes 严格校验的 11 处无关既有违反留待对应工作包处理。"
+    ]
+  },
+  "refs": [
+    { "path": "../../../../../scripts/test-facet-capset-declare.mjs" },
+    { "path": "../../../../../openspec/changes/facet-capset-declare-evidence/proposal.md" },
+    { "path": "../../../../../openspec/changes/facet-capset-declare-evidence/acceptance.yaml" },
+    { "path": "../../../../../openspec/changes/facet-capset-declare-evidence/tasks.md" },
+    { "path": "../../../../../openspec/changes/facet-capset-declare-evidence/specs/capability-assembly/spec.md" },
+    { "path": "../../../../../product-blueprints/facet-capability-assembly.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 us-capset-declare 故事证据：新增探针与 story-evidence change、登记蓝图 links.changes/history v11，并记录 3 条场景与既有回归的真实运行结果、计数漂移对账和遗留风险"
+    }
+  ]
+}

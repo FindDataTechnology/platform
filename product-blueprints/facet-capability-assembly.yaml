@@ -19,8 +19,8 @@
 # 注册状态：domain 名 facet-capability-assembly 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 与 stories.domains 只引用既有 id）。
 schema: product-blueprint/v1
-version: 10
-updated: 2026-12-28
+version: 11
+updated: 2026-12-29
 
 vision: >-
   智能体团队不再靠「按团队静态隔离 skills + MCP」构造：Facet 从统一资源库把每个 pack 的
@@ -92,6 +92,8 @@ user_stories:
       - r-operator
     domains:
       - facet
+    links:
+      changes: [facet-capset-declare-evidence]
     acceptance:
       - id: ac-capset-declare-valid
         given: 一个 pack manifest 的 capabilities[] 声明合法能力（id/kind/ref/summary 齐全，requires 指向本包内能力，skill/mcp ref 在 manifest 声明中存在）
@@ -342,3 +344,6 @@ history:
   - version: 10
     date: 2026-12-28
     note: 把「学习型选项打分」从 v0 的 out_of_scope 里单列出去：新增 ability-decision-model 蓝图（ADM，默认关闭、改规则不改快照），本蓝图只保留 v0 确定性装配内核；out_of_scope 措辞改为指向该蓝图，行为与故事判据不变。
+  - version: 11
+    date: 2026-12-29
+    note: us-capset-declare 挂 story-evidence change facet-capset-declare-evidence——3 条验收场景各绑一条可复跑探针（真实 validatePackManifest / lib/capability-catalog / `facet capability catalog --json`）：合法声明产出 declared 原子、未知键/缺 requires/未声明 skill/mcp ref 被点名拒绝；无 capabilities[] 的存量 pack 全部派生 derived 原子且 SKILL.md 字节/3 成本夹在 120..20000；v0 基线快照（4b0da68060，tide-guide v1.14.0 12 条声明）锁定 packs=16/atoms=35/declared=12/derived=23/skipped=0，当前仓库 packs/ 与 manifest 独立对账（23/60/17/43/0）且 declared ref 可解析。status 保持 ready，verified 由 Tide 证据链判定。

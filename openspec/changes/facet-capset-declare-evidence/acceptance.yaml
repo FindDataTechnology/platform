@@ -1,0 +1,17 @@
+# facet-capability-assembly us-capset-declare 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-capset-declare
+    scenario: ac-capset-declare-valid
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-declare.mjs --story us-capset-declare --scenario ac-capset-declare-valid
+    expect: "pass"
+  - story: us-capset-declare
+    scenario: ac-capset-declare-derived
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-declare.mjs --story us-capset-declare --scenario ac-capset-declare-derived
+    expect: "pass"
+  - story: us-capset-declare
+    scenario: ac-capset-declare-tide-guide
+    kind: command-succeeds
+    target: node scripts/test-facet-capset-declare.mjs --story us-capset-declare --scenario ac-capset-declare-tide-guide
+    expect: "pass"
