@@ -795,6 +795,38 @@
           return '<div style="font-size:11px"><span class="muted">' + esc(fmtAt(ev.at)) + '</span> <span class="tag">' + esc(label) + '</span> ' + esc(extra) + '</div>';
         }).join("") + '</div>'
       : '<div class="muted" style="font-size:11.5px;margin-top:4px">暂无时间线事件</div>';
+    const docsHtml = packets.length
+      ? packets.map((pkt) => {
+          const docs = Array.isArray(pkt.documents) ? pkt.documents : (Array.isArray(pkt.documentResults) ? pkt.documentResults : []);
+          if (!docs.length) return '';
+          const docRows = docs.map((doc) => {
+            const inst = doc.instance || null;
+            const diff = doc.diff || null;
+            const obj = doc.object || null;
+            const status = doc.status || "unknown";
+            const statusColor = status === "present" ? "#047857" : (status === "invalid" ? "#b91c1c" : (status === "missing" ? "#92400e" : "#475569"));
+            const templateRef = doc.template && doc.template.id ? (doc.template.id + "@" + doc.template.version) : "";
+            const detailsParts = [];
+            if (doc.detail) detailsParts.push('<div class="muted" style="font-size:11px;margin-top:3px">' + esc(String(doc.detail)) + '</div>');
+            if (doc.path) detailsParts.push('<div class="muted" style="font-size:10.5px;margin-top:2px">路径：' + esc(String(doc.path)) + '</div>');
+            if (inst) {
+              detailsParts.push('<div style="font-size:11px;margin-top:4px"><span class="tag">对象 ' + esc(String(inst.status || "—")) + '</span> <span class="tag">' + esc(String(inst.title || obj?.title || "")) + '</span> ' + (inst.version ? '<span class="tag">v' + esc(String(inst.version)) + '</span>' : '') + '</div>');
+              detailsParts.push('<pre style="white-space:pre-wrap;font-size:10.5px;background:#0f172a;color:#e2e8f0;padding:6px 8px;border-radius:6px;max-height:220px;overflow:auto;margin-top:4px">' + esc(JSON.stringify(inst.blocks || {}, null, 2)) + '</pre>');
+              if (inst.markdown) detailsParts.push('<details style="margin-top:3px"><summary style="font-size:11px;cursor:pointer">Markdown 预览（' + esc(String(inst.markdownFile || "README.md")) + '）</summary><pre style="white-space:pre-wrap;font-size:10.5px;background:#f8fafc;border:1px solid #e2e8f0;padding:6px 8px;border-radius:6px;max-height:200px;overflow:auto;margin-top:4px">' + esc(String(inst.markdown)) + '</pre></details>');
+            }
+            if (diff) {
+              const lines = [];
+              if (Array.isArray(diff.added) && diff.added.length) lines.push('新增字段：' + diff.added.join(", "));
+              if (Array.isArray(diff.removed) && diff.removed.length) lines.push('删除字段：' + diff.removed.join(", "));
+              for (const ch of Array.isArray(diff.changed) ? diff.changed : []) lines.push(ch.field + '：' + JSON.stringify(ch.before) + ' → ' + JSON.stringify(ch.after));
+              detailsParts.push('<div style="font-size:10.5px;margin-top:4px;padding:5px 7px;border:1px solid #fde68a;background:#fffbeb;border-radius:6px"><strong>与上次 Run ' + esc(String(diff.againstRunId || "")) + ' 的文档 diff</strong><pre style="white-space:pre-wrap;margin:3px 0 0">' + esc(lines.join("\n")) + '</pre></div>');
+            }
+            if (Array.isArray(obj?.errors) && obj.errors.length) detailsParts.push('<div style="font-size:11px;color:#b91c1c;margin-top:3px">' + esc(obj.errors.map((e) => (e.code || "ERROR") + ": " + (e.message || e)).join("; ")) + '</div>');
+            return '<details style="margin-top:4px"><summary style="font-size:11px;cursor:pointer"><span class="tag" style="color:' + statusColor + '">' + esc(status) + '</span> ' + esc(doc.title || doc.id || "文档") + (doc.required ? ' <span class="tag">必选</span>' : '') + (templateRef ? ' <span class="muted">' + esc(templateRef) + '</span>' : '') + (diff ? ' <span class="tag" style="background:#fef3c7;color:#92400e">diff</span>' : '') + '</summary>' + detailsParts.join("") + '</details>';
+          }).join("");
+          return '<div style="margin-top:6px;padding:6px 8px;border:1px dashed #cbd5e1;border-radius:8px;background:#fff"><div style="font-size:11px"><code>' + esc(pkt.id) + '</code> 文档（' + esc(String(pkt.documentSummary?.total ?? docs.length)) + '）</div>' + docRows + '</div>';
+        }).join("")
+      : '';
     const packetsHtml = packets.length
       ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + packets.map((pkt) => {
           const gates = Array.isArray(pkt.gateResults) ? pkt.gateResults.filter((g) => g && g.status && g.status !== "passed").length : 0;
@@ -806,7 +838,7 @@
     el.innerHTML = '<div style="border:1px solid #c7d2fe;border-radius:10px;padding:10px 12px;background:#f8fafc">'
       + '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><strong>运行详情</strong> <code>' + esc(d.runId) + '</code> <span class="tag">' + esc(d.workstreamName || d.workstreamId) + '</span> <span class="tag">' + esc(d.mode || "") + '</span> <span class="tag">' + esc(d.summary?.status || "") + '</span></div><div><button type="button" data-ws-detail-close>关闭</button></div></div>'
       + '<div class="muted" style="font-size:11px;margin-top:4px">tokens ' + esc(String(d.summary?.usage?.totalTokens ?? 0)) + ' · 回合 ' + esc(String(d.summary?.usage?.turns ?? 0)) + ' · 用时 ' + esc(String(Math.round((Number(d.summary?.usage?.durationMs) || 0) / 1000))) + 's' + (d.summary?.usage?.costUsd !== null && d.summary?.usage?.costUsd !== undefined ? ' · $' + esc(String(d.summary.usage.costUsd)) : '') + (Array.isArray(d.summary?.blockedGates) && d.summary.blockedGates.length ? ' · 阻塞门禁 ' + esc(d.summary.blockedGates.join(",")) : '') + '</div>'
-      + packetsHtml + timelineHtml
+      + packetsHtml + docsHtml + timelineHtml
       + '<div class="muted" style="font-size:11px;margin-top:6px">日志：' + esc(d.logPath || "—") + (d.logExists ? '（存在）' : '（尚未生成）') + '</div>'
       + '</div>';
   }

@@ -468,10 +468,32 @@ test("workstream run cancel and detail timeline record cancel/recovery/error eve
 
   // Failed/blocked packets become terminal canceled with audit log.
   const failed = readSprintRecord(secondId, { dir: sprintDir });
+  const prevWt = fs.mkdtempSync(path.join(os.tmpdir(), "ws-doc-prev-"));
+  const curWt = fs.mkdtempSync(path.join(os.tmpdir(), "ws-doc-cur-"));
+  for (const [wt, blocks, title] of [[prevWt, { summary: "旧摘要" }, "旧标题"], [curWt, { summary: "新摘要" }, "新标题"]]) {
+    const dir = path.join(wt, "objects", "doc-a");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "instance.json"), JSON.stringify({ status: "review", title, version: 1, blocks, template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:x" } }));
+    fs.writeFileSync(path.join(dir, "README.md"), "# " + title);
+  }
+  const docResult = { id: "summary", title: "变更摘要", format: "object", required: true, status: "present", path: "objects/doc-a", detail: "对象实例有效", template: { id: "doc-change-summary", version: "1.0.0", digest: "sha256:x" } };
+  saveSprintRecord({
+    schema: "facet-sprint/1",
+    sprintId: "prev-doc-run",
+    workstreamId: "tdd-cancel",
+    status: "done",
+    createdAt: (failed.createdAt || Date.now()) - 10000,
+    updatedAt: (failed.createdAt || Date.now()) - 9000,
+    packets: [{ id: "pkt-001", itemId: "story-1", title: "same item", status: "done", worktree: prevWt, documentResults: [docResult] }],
+  }, { dir: sprintDir });
   Object.assign(failed.packets[0], {
+    itemId: "story-1",
+    title: "same item",
     status: "failed",
     lastError: "boom",
     finishedAt: Date.now() - 500,
+    worktree: curWt,
+    documentResults: [docResult],
     usage: { turns: 2, durationMs: 1500, inputTokens: 100, outputTokens: 40, totalTokens: 140, costUsd: 0.003, usageReported: true },
     gateResults: [{ id: "verify-command", type: "auto", status: "failed", blocking: true, detail: "exit 1" }],
   });
@@ -503,6 +525,12 @@ test("workstream run cancel and detail timeline record cancel/recovery/error eve
   assert.equal(detail.summary.usage.totalTokens, 140);
   assert.equal(detail.summary.usage.costUsd, 0.003);
   assert.deepEqual(detail.summary.blockedGates, ["verify-command"]);
+  assert.equal(detail.packets[0].documentSummary.total, 1);
+  assert.equal(detail.packets[0].documentSummary.present, 1);
+  assert.equal(detail.packets[0].documents[0].instance.blocks.summary, "新摘要");
+  assert.match(detail.packets[0].documents[0].instance.markdown, /# 新标题/);
+  assert.equal(detail.packets[0].documents[0].diff.againstRunId, "prev-doc-run");
+  assert.deepEqual(detail.packets[0].documents[0].diff.changed.map((c) => c.field), ["summary"]);
   assert.equal(typeof detail.logPath, "string");
   const wsSummary = summarizeWorkstream(readWorkstream("tdd-cancel", { dispatchDir }), { env });
   assert.equal(wsSummary.metrics.usage.totalTokens, 140);
