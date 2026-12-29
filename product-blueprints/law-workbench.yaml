@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-29
 
 vision: >-
@@ -79,6 +79,12 @@ user_stories:
     so_that: 一个案子的材料与审查结论集中归集，不散落在聊天与本地文件
     status: ready
     roles: [r-lawyer]
+    links:
+      # 指针：实现落在兄弟仓 law-bench-internal（src/workspace/store.py / extract.py / run.py 的
+      # 事项-材料-运行读写与 review_table、packs/legal/web/workspace.py（src/web/routes/workspace.py
+      # 兼容别名）的 /workspace 页面与材料/运行路由）；本 change 只做场景证据载体。
+      changes:
+        - law-workbench-matter-workspace-evidence
     acceptance:
       - id: acc-lw-matter-1
         given: 已登录并进入 /workspace
@@ -378,3 +384,16 @@ history:
       与「引证核验」表（引证/判定/状态/说明 + ok/warn 行），默认选材跳过 unavailable 且
       material_id 可指定材料，以及无审查运行 / 无材料 404 说明原因且不输出伪造修订稿）；
       不改故事正文与 ready 状态。
+  - version: 12
+    date: 2026-12-29
+    note: >-
+      补齐 us-lw-matter-workspace 故事证据载体：新增 change
+      law-workbench-matter-workspace-evidence，蓝图故事登记 links.changes 并由
+      acceptance.yaml 用 command-succeeds 绑定 scripts/test-law-workbench-matter-workspace.mjs
+      两条场景判据（真实加载兄弟仓 law-bench-internal 的 store.py/extract.py/run.py、
+      packs/legal/web/workspace.py（src/web/routes/workspace.py 兼容别名）与
+      workspace_list/detail 模板，以最小 FastAPI 应用 + 内存假 DB 经 TestClient 走 /workspace、
+      POST /workspace/matters、POST /workspace/{id}/materials 多选 files 一次传 2 份材料、
+      POST /workspace/{id}/runs（review_table + 选技能）与 GET /workspace/{id}，断言事项/材料/
+      运行落库、详情页 200 展示逐条问题/结论审查表与摘要，以及空文本材料零次模型调用、
+      unavailable + answer=null + 如实说明不编造审查条目）；不改故事正文与 ready 状态。

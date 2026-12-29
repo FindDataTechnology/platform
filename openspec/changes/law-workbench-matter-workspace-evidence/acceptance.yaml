@@ -1,0 +1,12 @@
+# 故事场景证据声明：us-lw-matter-workspace 两场景（真实运行兄弟仓 law-bench-internal 工作台实现）。
+scenarios:
+  - story: us-lw-matter-workspace
+    scenario: acc-lw-matter-1
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-matter-workspace.mjs --story us-lw-matter-workspace --scenario acc-lw-matter-1
+    expect: "pass"
+  - story: us-lw-matter-workspace
+    scenario: acc-lw-matter-2
+    kind: command-succeeds
+    target: node scripts/test-law-workbench-matter-workspace.mjs --story us-lw-matter-workspace --scenario acc-lw-matter-2
+    expect: "pass"
