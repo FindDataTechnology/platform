@@ -5,10 +5,12 @@
 # - 平台 Tide 看板的镜像副本：paas-tide `product-blueprints/fd-pages.yaml`（内容保持一致，供蓝图看板可见）。
 # - 基线故事（us-fp-site-publishing / us-fp-operations-governance / us-fp-custom-domain-seo /
 #   us-fp-content-safety-integrations）登记到已归档载体 `fd-pages-v01-v16-baseline`，避免 Tide 把已上线能力当缺口重做。
-# - 新故事（us-fp-domain-edge-activation-check / us-fp-site-backup-restore）不挂 change，作为下一轮 Tide BDD 迭代候选。
+# - v0.17 故事（us-fp-domain-edge-activation-check / us-fp-site-backup-restore）由 Tide BDD sprint
+#   sprint-1798558281512 实现并发布 v0.17.0，登记到已归档载体 `fd-pages-v017-domain-activation-backup`；
+#   不手改 status: verified，由 Tide 看板按已归档证据结算。
 schema: product-blueprint/v1
-version: 1
-updated: 2026-12-29
+version: 2
+updated: 2026-12-30
 
 vision: >-
   把任意静态站点（ZIP 或多文件 HTML/前端构建产物）变成受控、可追溯、可迁移的分享链接或自定义域名：
@@ -148,6 +150,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-operator]
     domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v017-domain-activation-backup]
     acceptance:
       - id: A1
         given: 一个已通过 TXT 验证但 DNS 尚未指向平台入口或边缘证书尚未配置的自定义域名
@@ -166,6 +171,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-operator]
     domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v017-domain-activation-backup]
     acceptance:
       - id: A1
         given: 一个含多个版本、SPA 与备注配置的站点，以及 owner 令牌和另一 owner 的令牌
