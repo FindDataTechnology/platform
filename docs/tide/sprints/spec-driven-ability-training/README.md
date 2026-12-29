@@ -13,10 +13,14 @@ Tide `spec-driven` 开发模式基线。选它不是把方向做重，而是因�
 ## 基线文件
 
 - 产品蓝图：`product-blueprints/ability-training.yaml`
-  - 6 条 `status: draft` 故事：`us-ability-training-lineage`、`us-ability-training-export`、
+  - 6 条已有证据覆盖的 `status: draft` 故事：`us-ability-training-lineage`、`us-ability-training-export`、
     `us-ability-training-readiness`、`us-ability-training-agentic-projection`、
     `us-ability-training-package-integrity`、`us-ability-training-loop`。
-  - v3 登记了两个新证据 change：`ability-training-v25-package-integrity-evidence`
+  - v4 新登记 3 条等待 Tide Sprint 的下一阶段故事（无 links.changes，形成真实 story gap）：
+    `us-ability-training-heldout-eval`（冻结 held-out 评估集与防训练泄漏）、
+    `us-ability-training-eval-runner`（外部 evaluator 执行契约与 eval_run 证据）、
+    `us-ability-training-adapter-provenance`（base model/tokenizer/PEFT 格式与 adapter_manifest 校验）。
+  - v3 登记了两个证据 change：`ability-training-v25-package-integrity-evidence`
     （新格式包缺 normalized_leakage/length_profile/readiness 判 invalid，legacy 包保持兼容）
     与 `ability-training-loop-evidence`（训练 job/run 确定性、评估报告 value/n/null/absent、
     adapter registry 阻止/晋升/回滚/状态审计）。
@@ -54,6 +58,9 @@ fixture adapter 仅用于契约验证，不是可用模型权重）。本目录�
 - 训练/评估闭环（`us-ability-training-loop`）的契约、测试与 fixture-trainer live 证据已实现并登记
   `ability-training-loop-evidence`；真实 GPU QLoRA/SFT 训练未运行，实际模型权重产出属于后续迭代，
   不能把 fixture adapter 当作可用模型权重。
+- 真实 GPU QLoRA/SFT 实跑与真实推理评估依赖外部 GPU/远程训练资源，不进入自动 Sprint 队列；资源具备后
+  按 `us-ability-training-adapter-provenance` / `us-ability-training-eval-runner` 的契约补真实 live 证据，
+  不能把 fixture 结果升级为真实模型结论。
 - 新格式训练包自 v25 起缺 normalized_leakage/length_profile/readiness 任一块判 invalid；legacy 包
   仍按旧 seed 复算 package_id 并保留 legacy warning（见 `us-ability-training-package-integrity`）。
 - 不强制 ability 与 spawn 一一绑定；不可变版本 + append-only 谱系 + spawn 挂载快照保证可追溯。

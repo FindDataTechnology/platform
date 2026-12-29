@@ -7,13 +7,17 @@
 # v3 补登 v25–v28 大版本：新格式包完整性收紧（package-integrity）与训练/评估/adapter 注册闭环（loop），
 # 每条 story 通过独立 change + 场景证据晋级，verified 由 Tide gate/verdict 按场景证据判定。
 #
+# 下一阶段（v4）登记 3 条软件可控的迭代故事：冻结 held-out 评估集、外部评估器执行契约、
+# adapter 基础模型/格式 provenance；真实 GPU QLoRA/SFT 实跑与真实推理评估依赖外部 GPU 资源，
+# 不放进自动 Sprint 队列，待 GPU/远程训练资源接入后按同一契约补 live 证据。
+#
 # 与相邻蓝图的边界：
 # - `bench-observation.yaml`：统一观测内核（事实信封、指标定义、快照与采集健康），是本蓝图的数据上游；
 # - `ability-decision-model.yaml`：ADM 选项打分模型专属方案（Qwen3.5-0.8B LoRA、shadow/canary、资源审批）；
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-29
 
 vision: >-
@@ -195,7 +199,64 @@ user_stories:
         when: 依次执行 fresh 拒绝、A 登记、低分 B 阻止、高分 B 晋升与 rollback-adapter，并用 adapter-status 校验
         then: fresh 拒绝不设 active；通过首次登记写不可变 adapter record（绑定 package_id/dataset_id/package_manifest_sha256/input_files_sha256/config_hash/seed/eval_report_id）；relative 基线 max_drop 拒绝低分候选时 active 保持 A、审计记录 promotion_blocked 与 rollback_basis=A；高分 B 晋升记录 previous_adapter_id=A 与 rollback_basis=A；rollback 回到 A 并追加审计；adapter-status valid=true 且 audit seq 连续
 
+  - id: us-ability-training-heldout-eval
+    title: 冻结 held-out 评估集：从训练包 test split 确定性导出，绑定数据版本并拒绝训练/评估泄漏
+    as_a: r-training-engineer
+    i_want: 从已验证 ready 训练包的 test split 导出冻结评估集与 manifest，绑定 package_id/dataset_id/package digest、逐 ability 覆盖与确定性 eval-set digest，并拒绝混入 train/validation 或未知样本的评估集
+    so_that: 评估不再使用手工拼装且混入训练行的样本，训练集与评估集隔离可审计，同一模型评估结论可复算
+    status: draft
+    roles: [r-training-engineer, r-model-reviewer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-heldout-eval-1
+        given: 一个通过 validate-package 的 ready 训练包（含 train/validation/test 固定 splits，test 至少 1 行）
+        when: 执行 export-eval-set --package DIR --out DIR 两次
+        then: 导出目录含 eval_set.jsonl 与 eval_set_manifest.json；eval_set.jsonl 仅含 test split 行的 sample_key/ability_id/ability_version，行序与内容确定；manifest 绑定 package_id、dataset_id、package_manifest_sha256、split=test、row_count、ability_keys 与 eval_set 文件 digest；两次导出字节与 digest 完全一致；validate-eval-set --package DIR --eval-set DIR exit 0 且无 failed_checks
+      - id: acc-ability-training-heldout-eval-2
+        given: 冻结 held-out 评估集目录，以及混入 train/validation sample_key、未知 sample_key 或被篡改 manifest digest 的反例评估集
+        when: 执行 validate-eval-set 并用 build-eval-report --eval-set DIR 生成报告
+        then: 合法目录可生成报告且报告绑定 eval_set manifest digest；含 train/validation 泄漏 sample_key 判 invalid 并报 EVAL_SET_LEAKAGE，未知 sample_key 或 manifest/文件 digest 不一致判 invalid 并报 EVAL_SET_INVALID；build-eval-report 对 invalid 目录非零退出且不产报告；旧有 build-eval-report --eval-set FILE 裸 JSONL 用法保持兼容
+
+  - id: us-ability-training-eval-runner
+    title: 外部评估器执行契约：按 run/adapter + 冻结评估集运行 evaluator，记录 eval_run 与报告并防止 adapter 被篡改
+    as_a: r-model-reviewer
+    i_want: 通过显式命令把 run、adapter、冻结评估集和外部 evaluator 接起来，evaluator 用约定环境变量产出逐样本结果，系统校验 adapter/结果完整性并生成绑定 eval_run 的报告，失败时不伪造成报告
+    so_that: 评估指标来自可复跑的评估执行而不是手工拼的 results 文件，评估失败、缺失样本与 adapter 变化都能具名追溯
+    status: draft
+    roles: [r-model-reviewer, r-training-engineer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-eval-runner-1
+        given: 一个有效 adapter run（training_run.json）与一个冻结 held-out 评估集目录，以及外部 evaluator 命令
+        when: 执行 run-eval --run DIR --eval-set DIR --evaluator-command CMD --evaluator-label LABEL --out DIR
+        then: evaluator 通过环境变量 BENCH_OBS_RUN_DIR、BENCH_OBS_ADAPTER_DIR、BENCH_OBS_EVAL_SET_FILE、BENCH_OBS_RESULTS_FILE、BENCH_OBS_RUN_ID、BENCH_OBS_ADAPTER_ID 接收契约并写出 results JSONL；成功后生成 eval_run.json（绑定 schema、run_id、adapter_id、adapter_digest、package_id、dataset_id、eval_set_digest、evaluator_label、command_digest、results_digest、report_id）及 eval report；报告绑定 eval_run_id/eval_set digest 且 overall/逐 ability 指标与 null 语义不变
+      - id: acc-ability-training-eval-runner-2
+        given: 同一 run 与冻结评估集，以及会失败、篡改 adapter、或在 results 中重复/未知 sample_key 的反例 evaluator
+        when: 执行 run-eval 并检查输出与 adapter 状态
+        then: evaluator 非零退出报 EVALUATOR_FAILED 且不产 eval_run.json/report；评估前后 adapter 目录 digest 不一致报 ADAPTER_MUTATED 且不产报告；results 重复或未知 sample_key/非法 metrics 报 EVAL_RESULTS_INVALID；合规结果缺评估样本时报告显式给 missing_sample_count/missing_sample_keys，缺失指标保持 null 且 apply-eval-gate 仍按 ability_metric_missing/metric_missing 拒绝；同一 run+eval_set+确定性 fixture evaluator 重跑复现同一 report_id 与 eval_run 关键绑定
+
+  - id: us-ability-training-adapter-provenance
+    title: Adapter 基础模型/格式 provenance：训练配置与 adapter_manifest/注册记录绑定基础模型版本、tokenizer 与 PEFT 格式
+    as_a: r-platform-architect
+    i_want: 训练配置显式声明 base_model 版本、tokenizer 与 adapter_format，外部 trainer 在 adapter 目录写自描述 adapter_manifest.json，run 与 registry 记录并暴露这些 provenance，缺 manifest 或不匹配时在准入/运行阶段拒绝
+    so_that: 注册通过的 adapter 可以回答它基于哪个基础模型版本、什么 tokenizer 和什么 PEFT 格式，不把任意文件目录误当成可加载模型权重
+    status: draft
+    roles: [r-platform-architect, r-model-reviewer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-adapter-provenance-1
+        given: 训练配置声明 base_model、base_model_revision、adapter_format（及可选 tokenizer/tokenizer_revision），以及外部 trainer 写出的 adapter_manifest.json（schema=bench-observation-adapter-manifest.v1）
+        when: 执行 prepare-training-job 与 run-training-job，并对缺 manifest、基础模型版本不匹配或 adapter_format 不匹配的反例运行
+        then: 缺 base_model_revision/adapter_format 的 config 报 CONFIG_INVALID；trainer 成功产出合规 manifest 时 run record 包含 adapter_manifest_digest 与 adapter_provenance（base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config）；缺 manifest 或 manifest 的 base_model/base_model_revision/adapter_format 与 job config 不一致报 ADAPTER_MANIFEST_INVALID 且不写 training_run.json；adapter_manifest.json 计入 adapter 文件 digest
+      - id: acc-ability-training-adapter-provenance-2
+        given: 通过评估门禁的 run（含合规 adapter_manifest）及已登记 registry
+        when: 执行 apply-eval-gate、adapter-status 与 validate-adapter-registry
+        then: adapter record 与 active/status 输出暴露 base_model、base_model_revision、adapter_format、adapter_manifest_digest；validate-adapter-registry 校验 provenance 字段存在且与记录/文件摘要一致，缺失或篡改报具名 failed_check；原有 registry 晋升/阻止/回滚/审计 seq 语义保持
+
 history:
+  - version: 4
+    date: 2026-12-29
+    note: 组织下一阶段 3 条 draft 故事并保持无载体状态等待 Tide Sprint：us-ability-training-heldout-eval（冻结 held-out 评估集与防训练泄漏）、us-ability-training-eval-runner（外部 evaluator 执行契约与 eval_run 证据）、us-ability-training-adapter-provenance（基础模型/tokenizer/PEFT 格式 provenance 与 adapter_manifest 校验）；真实 GPU QLoRA/SFT 实跑与真实推理评估依赖外部 GPU 资源，暂不放入自动 Sprint，待资源具备后用同一契约补 live 证据
   - version: 3
     date: 2026-12-29
     note: 大版本回填 v25–v28 训练/评估/注册闭环：新增 us-ability-training-package-integrity（新格式包缺失三块明确 invalid，legacy 包保持 valid+warning）与 ability-training-loop-evidence（3 条场景覆盖 job/run 确定性、eval report value/n/null/absent 与具名门禁、adapter registry 阻止/晋升/回滚/状态审计）；O5 去规划中并校准为已实现契约；agentic-2 移除“缺块按 legacy warning 放行”的已知缺口；us-ability-training-loop 去规划中并补 links.changes；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
