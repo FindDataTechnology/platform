@@ -8,11 +8,18 @@ import { fileURLToPath } from "node:url";
 import { loadDevModeSnapshot, validateDevModeManifest } from "../lib/development-modes.js";
 import {
   createWorkstream,
+  editWorkstream,
+  cloneWorkstream,
+  archiveWorkstream,
   readWorkstream,
   listWorkstreams,
   pauseWorkstream,
   resumeWorkstream,
   removeWorkstream,
+  cancelWorkstreamRun,
+  autoRecoverWorkstreamRuns,
+  workstreamRunDetail,
+  consecutiveFailedRuns,
   claimCandidates,
   listClaims,
   releaseClaimsForRun,
@@ -266,6 +273,8 @@ test("workstream CRUD pins mode snapshot, scope and strategy, and pause/resume/r
     repo,
     blueprint: "alpha",
     maxSlots: 2,
+    owner: "a@example.com",
+    team: "team-alpha",
   }, { env, dispatchDir });
   assert.equal(ws.schema, "tide-workstream/1");
   assert.equal(ws.mode, "tdd");
@@ -279,15 +288,254 @@ test("workstream CRUD pins mode snapshot, scope and strategy, and pause/resume/r
   assert.equal(ws.modeSnapshot.schema, "tide-development-mode-snapshot/1");
 
   assert.throws(() => createWorkstream({ id: "tdd-alpha", mode: "tdd", repo }, { env, dispatchDir }), (e) => e.code === "WORKSTREAM_EXISTS");
+  assert.throws(() => createWorkstream({ id: "tdd-quota", mode: "tdd", repo, owner: "a@example.com" }, { env: { ...env, FACET_WORKSTREAM_QUOTA: "1" }, dispatchDir }), (e) => e.code === "WORKSTREAM_QUOTA_EXCEEDED");
+  assert.throws(() => createWorkstream({ id: "tdd-quota2", mode: "tdd", repo, owner: "a@example.com" }, { env: { ...env, FACET_WORKSTREAM_USER_QUOTA: "1" }, dispatchDir }), (e) => e.code === "WORKSTREAM_USER_QUOTA_EXCEEDED");
   assert.equal(listWorkstreams({ dispatchDir }).length, 1);
 
-  assert.equal(pauseWorkstream("tdd-alpha", { dispatchDir }).status, "paused");
-  assert.equal(readWorkstream("tdd-alpha", { dispatchDir }).status, "paused");
+  // Mutable settings are edited with audit; pinned mode/repo/strategy cannot change in place.
+  const edited = editWorkstream("tdd-alpha", {
+    name: "Alpha TDD (edited)",
+    priority: 25,
+    tags: ["Team-A", "urgent", "team-a"],
+    maxSlots: 3,
+    scope: { blueprint: "beta" },
+    recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 0, statuses: ["failed", "verify_failed"], maxConsecutiveFailures: 4 },
+  }, { dispatchDir, by: "tester", note: "tune policy" });
+  assert.equal(edited.name, "Alpha TDD (edited)");
+  assert.equal(edited.priority, 25);
+  assert.deepEqual(edited.tags, ["team-a", "urgent"]);
+  assert.equal(edited.maxSlots, 3);
+  assert.equal(edited.scope.blueprint, "beta");
+  assert.equal(edited.recoveryPolicy.maxAttempts, 3);
+  assert.equal(edited.recoveryPolicy.maxConsecutiveFailures, 4);
+  assert.equal(edited.editLog.length, 1);
+  assert.equal(edited.editLog[0].by, "tester");
+  assert.ok(edited.editLog[0].changes.includes("priority"));
+  assert.throws(() => editWorkstream("tdd-alpha", { mode: "bdd" }, { dispatchDir }), (e) => e.code === "WORKSTREAM_FIELD_IMMUTABLE");
+  assert.throws(() => editWorkstream("tdd-alpha", { maxSlots: 99 }, { dispatchDir }), (e) => e.code === "WORKSTREAM_SLOTS_INVALID");
+
+  const cloned = cloneWorkstream("tdd-alpha", "tdd-beta", { name: "Beta clone", priority: 5, paused: true }, { dispatchDir });
+  assert.equal(cloned.id, "tdd-beta");
+  assert.equal(cloned.clonedFrom, "tdd-alpha");
+  assert.deepEqual(cloned.modeSnapshot, edited.modeSnapshot);
+  assert.equal(cloned.strategy, "per-item");
+  assert.equal(cloned.status, "paused");
+  assert.equal(cloned.priority, 5);
+  assert.equal(cloned.scope.blueprint, "beta");
+  assert.equal(listWorkstreams({ dispatchDir }).length, 2);
+
+  assert.equal(pauseWorkstream("tdd-alpha", { dispatchDir, reason: "maintenance", by: "tester" }).status, "paused");
+  assert.equal(readWorkstream("tdd-alpha", { dispatchDir }).pausedReason, "maintenance");
   assert.equal(resumeWorkstream("tdd-alpha", { dispatchDir }).status, "active");
+  assert.equal(readWorkstream("tdd-alpha", { dispatchDir }).pausedReason, null);
+  assert.equal(archiveWorkstream("tdd-alpha", { dispatchDir }).status, "archived");
+  assert.throws(() => resumeWorkstream("tdd-alpha", { dispatchDir }), (e) => e.code === "WORKSTREAM_ARCHIVED");
   assert.equal(removeWorkstream("tdd-alpha", { dispatchDir }), true);
   assert.equal(readWorkstream("tdd-alpha", { dispatchDir }), null);
   assert.equal(removeWorkstream("tdd-alpha", { dispatchDir }), false);
+  assert.equal(removeWorkstream("tdd-beta", { dispatchDir }), true);
 });
+
+test("workstream remove protects active runs unless forced and clears its claims", () => {
+  const repo = makeRepo();
+  const { dispatchDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-guard", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }, { env, dispatchDir });
+  const ticked = tickWorkstreamById("tdd-guard", { env });
+  assert.equal(ticked.created.length, 2);
+  assert.equal(listClaims({ dispatchDir }).length, 2);
+  assert.throws(() => removeWorkstream("tdd-guard", { dispatchDir, env }), (e) => e.code === "WORKSTREAM_ACTIVE_RUNS" && e.details.runIds.length === 2);
+  assert.ok(readWorkstream("tdd-guard", { dispatchDir }), "guarded remove keeps the workstream");
+  assert.equal(listClaims({ dispatchDir }).length, 2, "guarded remove keeps claims");
+  assert.equal(removeWorkstream("tdd-guard", { dispatchDir, env, force: true }), true);
+  assert.equal(readWorkstream("tdd-guard", { dispatchDir }), null);
+  assert.equal(listClaims({ dispatchDir }).length, 0, "forced remove clears claims owned by the workstream");
+});
+
+test("workstream auto recovery honors policy attempts/backoff/statuses and trips the circuit breaker", () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({
+    id: "tdd-auto",
+    mode: "tdd",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 1,
+    recoveryPolicy: { enabled: true, maxAttempts: 1, backoffMs: 0, statuses: ["failed", "verify_failed"], maxConsecutiveFailures: 0 },
+  }, { env, dispatchDir });
+  const created = tickWorkstreamById("tdd-auto", { env }).created[0];
+  const runId = created.runId ?? created.sprintId ?? created.id;
+  const record = readSprintRecord(runId, { dir: sprintDir });
+  Object.assign(record.packets[0], { status: "failed", failureRetryable: true, lastError: "boom", finishedAt: Date.now() - 10 });
+  record.status = "failed";
+  saveSprintRecord(record, { dir: sprintDir });
+
+  // Dry run reports without mutating.
+  const dry = autoRecoverWorkstreamRuns("tdd-auto", { env, dispatchDir, dryRun: true });
+  assert.equal(dry.attempts, 1);
+  assert.equal(readSprintRecord(runId, { dir: sprintDir }).packets[0].status, "failed");
+
+  const auto = autoRecoverWorkstreamRuns("tdd-auto", { env, dispatchDir });
+  assert.equal(auto.attempts, 1);
+  assert.equal(auto.recovered[0].recovered[0].fromStatus, "failed");
+  let after = readSprintRecord(runId, { dir: sprintDir });
+  assert.equal(after.packets[0].status, "queued");
+  assert.equal(after.packets[0].recoveryLog.at(-1).by, "workstream-auto");
+  assert.equal(readWorkstream("tdd-auto", { dispatchDir }).autoRecoveryCount, 1);
+  const summary = summarizeWorkstream(readWorkstream("tdd-auto", { dispatchDir }), { env });
+  assert.equal(summary.metrics.autoRecoveredPackets, 1);
+  assert.equal(summary.health.state, "running");
+
+  // Simulate another failure: maxAttempts=1 has been exhausted.
+  Object.assign(after.packets[0], { status: "failed", failureRetryable: true, finishedAt: Date.now() });
+  after.status = "failed";
+  saveSprintRecord(after, { dir: sprintDir });
+  const exhausted = autoRecoverWorkstreamRuns("tdd-auto", { env, dispatchDir });
+  assert.equal(exhausted.attempts, 0);
+  assert.ok(exhausted.skipped.some((item) => item.reason === "max_attempts"));
+
+  // Backoff gate and non-retryable failures are skipped on a second workstream.
+  createWorkstream({
+    id: "tdd-backoff",
+    mode: "tdd",
+    repo,
+    blueprint: "beta",
+    maxSlots: 1,
+    recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 60000, statuses: ["failed"], maxConsecutiveFailures: 0 },
+  }, { env, dispatchDir });
+  const backoffRun = tickWorkstreamById("tdd-backoff", { env }).created[0];
+  const backoffId = backoffRun.runId ?? backoffRun.sprintId ?? backoffRun.id;
+  const br = readSprintRecord(backoffId, { dir: sprintDir });
+  Object.assign(br.packets[0], { status: "failed", failureRetryable: true, finishedAt: Date.now() });
+  br.status = "failed";
+  saveSprintRecord(br, { dir: sprintDir });
+  const backoff = autoRecoverWorkstreamRuns("tdd-backoff", { env, dispatchDir });
+  assert.equal(backoff.attempts, 0);
+  assert.ok(backoff.skipped.some((item) => item.reason === "backoff"));
+
+  // Non-retryable failure skips even when statuses include it.
+  const nr = readSprintRecord(backoffId, { dir: sprintDir });
+  Object.assign(nr.packets[0], { status: "failed", failureRetryable: false, finishedAt: Date.now() - 120000 });
+  saveSprintRecord(nr, { dir: sprintDir });
+  const nonRetryable = autoRecoverWorkstreamRuns("tdd-backoff", { env, dispatchDir });
+  assert.equal(nonRetryable.attempts, 0);
+  assert.ok(nonRetryable.skipped.some((item) => item.reason === "not_retryable"));
+
+  // Circuit breaker: two consecutive failed runs pause the workstream automatically.
+  createWorkstream({
+    id: "tdd-breaker",
+    mode: "tdd",
+    repo,
+    blueprint: "alpha",
+    maxSlots: 1,
+    recoveryPolicy: { enabled: true, maxAttempts: 5, backoffMs: 0, statuses: ["failed"], maxConsecutiveFailures: 2 },
+  }, { env, dispatchDir });
+  for (const [idx, ts] of [[1, 1000], [2, 2000]]) {
+    saveSprintRecord({
+      schema: "facet-sprint/1",
+      sprintId: `sprint-breaker-${idx}`,
+      workstreamId: "tdd-breaker",
+      status: "failed",
+      createdAt: ts,
+      updatedAt: ts,
+      packets: [{ id: "pkt-001", title: "x", status: "failed", failureRetryable: true, finishedAt: ts, retryHistory: [], recoveryLog: [] }],
+    }, { dir: sprintDir });
+  }
+  assert.equal(consecutiveFailedRuns("tdd-breaker", { env }), 2);
+  const tripped = autoRecoverWorkstreamRuns("tdd-breaker", { env, dispatchDir });
+  assert.equal(tripped.paused, true);
+  assert.match(tripped.pausedReason, /circuit_breaker/);
+  const pausedWs = readWorkstream("tdd-breaker", { dispatchDir });
+  assert.equal(pausedWs.status, "paused");
+  assert.match(pausedWs.pausedReason, /circuit_breaker/);
+  assert.equal(pausedWs.pauseLog.at(-1).action, "circuit_breaker");
+  assert.equal(tickWorkstreamById("tdd-breaker", { env }).reason, "paused");
+});
+
+test("workstream run cancel and detail timeline record cancel/recovery/error events", async () => {
+  const repo = makeRepo();
+  const { dispatchDir, sprintDir, env } = workspaceEnv();
+  createWorkstream({ id: "tdd-cancel", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }, { env, dispatchDir });
+  const ticked = tickWorkstreamById("tdd-cancel", { env });
+  const firstId = ticked.created[0].runId ?? ticked.created[0].sprintId ?? ticked.created[0].id;
+  const secondId = ticked.created[1].runId ?? ticked.created[1].sprintId ?? ticked.created[1].id;
+
+  // Running packets cannot be canceled.
+  const running = readSprintRecord(firstId, { dir: sprintDir });
+  running.packets[0].status = "running";
+  running.status = "running";
+  saveSprintRecord(running, { dir: sprintDir });
+  assert.throws(() => cancelWorkstreamRun(firstId, { workstreamId: "tdd-cancel", env, sprintDir, dispatchDir }), (e) => e.code === "WORKSTREAM_RUN_ACTIVE");
+
+  // Failed/blocked packets become terminal canceled with audit log.
+  const failed = readSprintRecord(secondId, { dir: sprintDir });
+  Object.assign(failed.packets[0], {
+    status: "failed",
+    lastError: "boom",
+    finishedAt: Date.now() - 500,
+    usage: { turns: 2, durationMs: 1500, inputTokens: 100, outputTokens: 40, totalTokens: 140, costUsd: 0.003, usageReported: true },
+    gateResults: [{ id: "verify-command", type: "auto", status: "failed", blocking: true, detail: "exit 1" }],
+  });
+  failed.status = "failed";
+  saveSprintRecord(failed, { dir: sprintDir });
+  const canceled = cancelWorkstreamRun(secondId, { workstreamId: "tdd-cancel", by: "tester", note: "stop this", env, sprintDir, dispatchDir });
+  assert.equal(canceled.reason, "canceled");
+  assert.equal(canceled.canceled.length, 1);
+  assert.equal(canceled.canceled[0].fromStatus, "failed");
+  const afterCancel = readSprintRecord(secondId, { dir: sprintDir });
+  assert.equal(afterCancel.status, "canceled");
+  assert.equal(afterCancel.packets[0].status, "canceled");
+  assert.equal(afterCancel.packets[0].canceledBy, "tester");
+  assert.equal(afterCancel.cancelLog.at(-1).by, "tester");
+  assert.equal(cancelWorkstreamRun(secondId, { workstreamId: "tdd-cancel", env, sprintDir, dispatchDir }).reason, "already_canceled");
+
+  // Detail endpoint-shaped timeline contains creation, error, cancel and packet progress metadata.
+  const detail = workstreamRunDetail(secondId, { env, sprintDir, dispatchDir });
+  assert.equal(detail.ok, true);
+  assert.equal(detail.workstreamId, "tdd-cancel");
+  assert.ok(detail.timeline.some((ev) => ev.type === "run_created"));
+  assert.ok(detail.timeline.some((ev) => ev.type === "packet_error" && /boom/.test(ev.error)));
+  assert.ok(detail.timeline.some((ev) => ev.type === "packet_canceled"));
+  assert.ok(detail.timeline.some((ev) => ev.type === "run_canceled"));
+  assert.equal(detail.packets.length, 1);
+  assert.equal(detail.packets[0].status, "canceled");
+  assert.equal(detail.packets[0].usage.totalTokens, 140);
+  assert.deepEqual(detail.packets[0].blockedGates, ["verify-command"]);
+  assert.equal(detail.summary.usage.totalTokens, 140);
+  assert.equal(detail.summary.usage.costUsd, 0.003);
+  assert.deepEqual(detail.summary.blockedGates, ["verify-command"]);
+  assert.equal(typeof detail.logPath, "string");
+  const wsSummary = summarizeWorkstream(readWorkstream("tdd-cancel", { dispatchDir }), { env });
+  assert.equal(wsSummary.metrics.usage.totalTokens, 140);
+  assert.equal(wsSummary.metrics.usage.costUsd, 0.003);
+  assert.equal(wsSummary.metrics.blockedGates["verify-command"], 1);
+
+  // CLI create/edit/clone/archive/list flags work end to end.
+  const lines = [];
+  const log = (line) => lines.push(line);
+  const parseLast = () => JSON.parse(lines.filter((l) => l.trim().startsWith("{")).at(-1));
+  assert.equal(await workstreamMain(["create", "--id", "cli-tdd", "--mode", "tdd", "--repo", repo, "--blueprint", "alpha", "--priority", "7", "--tags", "alpha,urgent", "--recover-attempts", "3", "--recover-backoff-ms", "0", "--breaker-failures", "4"], { env, log }), 0);
+  let out = parseLast();
+  assert.equal(out.workstream.priority, 7);
+  assert.deepEqual(out.workstream.tags, ["alpha", "urgent"]);
+  assert.equal(out.workstream.recoveryPolicy.maxAttempts, 3);
+  assert.equal(await workstreamMain(["edit", "--id", "cli-tdd", "--priority", "9", "--no-auto-recover", "--note", "pause auto"], { env, log }), 0);
+  out = parseLast();
+  assert.equal(out.workstream.priority, 9);
+  assert.equal(out.workstream.recoveryPolicy.enabled, false);
+  assert.equal(await workstreamMain(["clone", "--id", "cli-tdd", "--new-id", "cli-tdd-2", "--paused"], { env, log }), 0);
+  out = parseLast();
+  assert.equal(out.workstream.id, "cli-tdd-2");
+  assert.equal(out.workstream.status, "paused");
+  assert.equal(await workstreamMain(["archive", "--id", "cli-tdd"], { env, log }), 0);
+  assert.equal(parseLast().workstream.status, "archived");
+  assert.equal(await workstreamMain(["list", "--repo", repo, "--status", "paused"], { env, log }), 0);
+  out = parseLast();
+  assert.ok(out.workstreams.some((ws) => ws.id === "cli-tdd-2"));
+  assert.ok(!out.workstreams.some((ws) => ws.id === "cli-tdd"));
+  assert.equal(await workstreamMain(["detail", "--id", "tdd-cancel", "--run", secondId, "--sprint-dir", sprintDir], { env, log }), 0);
+  assert.equal(parseLast().runId, secondId);
+});
+
 
 test("claimCandidates is atomic across workstreams and release/reconcile unblock work items", () => {
   const repo = makeRepo();
@@ -629,7 +877,8 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
   process.env.FACET_SPRINT_DIR = sprintDir;
   const app = express();
   app.use(express.json());
-  registerSprintRoutes(app, { resolveUser: () => ({ email: "tester@example.com" }), writeEnabled: true });
+  let currentUser = { email: "tester@example.com", groups: ["team-alpha"] };
+  registerSprintRoutes(app, { resolveUser: () => currentUser, writeEnabled: true });
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
@@ -638,6 +887,9 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(empty.count, 0);
     assert.equal(empty.globalSlots.limit, 18);
     assert.equal(empty.capabilities.write, true);
+    assert.equal(empty.capabilities.edit, true);
+    assert.equal(empty.capabilities.cancel, true);
+    assert.equal(empty.capabilities.detail, true);
 
     const cross = await fetch(`${base}/api/tide/workstreams/create`, {
       method: "POST",
@@ -649,13 +901,29 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     const createdRes = await fetch(`${base}/api/tide/workstreams/create`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
-      body: JSON.stringify({ id: "tdd-api", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2 }),
+      body: JSON.stringify({ id: "tdd-api", mode: "tdd", repo, blueprint: "alpha", maxSlots: 2, priority: 3, tags: ["api"], recoveryPolicy: { enabled: true, maxAttempts: 2, backoffMs: 0 } }),
     });
     const created = await createdRes.json();
     assert.equal(createdRes.status, 200, JSON.stringify(created));
     assert.equal(created.workstream.id, "tdd-api");
     assert.equal(created.workstream.strategy, "per-item");
     assert.equal(created.workstream.label, "TDD 循环");
+    assert.equal(created.workstream.priority, 3);
+    assert.deepEqual(created.workstream.tags, ["api"]);
+    assert.equal(created.workstream.recoveryPolicy.backoffMs, 0);
+    assert.equal(created.workstream.owner, "tester@example.com");
+    assert.equal(created.workstream.team, "team-alpha");
+    assert.ok(created.workstream.health && created.workstream.metrics);
+
+    currentUser = { email: "other@example.com", groups: ["team-beta"] };
+    const forbiddenRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "pause" }),
+    });
+    assert.equal(forbiddenRes.status, 403);
+    assert.equal((await forbiddenRes.json()).code, "WORKSTREAM_FORBIDDEN");
+    currentUser = { email: "tester@example.com", groups: ["team-alpha"] };
 
     const list = await (await fetch(`${base}/api/tide/workstreams`)).json();
     assert.equal(list.count, 1);
@@ -692,6 +960,52 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     assert.equal(recoveredRecord.packets[0].status, "queued");
     assert.equal(recoveredRecord.packets[0].recoveryLog[0].by, "tester@example.com");
     assert.equal(recoveredRecord.packets[0].recoveryLog[0].note, "retry from board");
+
+    const detailRes = await fetch(`${base}/api/tide/workstreams/run?id=${encodeURIComponent(failedRunId)}`);
+    const detail = await detailRes.json();
+    assert.equal(detailRes.status, 200, JSON.stringify(detail));
+    assert.equal(detail.workstreamId, "tdd-api");
+    assert.ok(detail.timeline.some((ev) => ev.type === "packet_recovered" && ev.by === "tester@example.com"));
+    assert.equal(detail.packets.length, 1);
+
+    const editRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "edit", priority: 9, tags: ["api", "board"], recoveryPolicy: { enabled: true, maxAttempts: 3, backoffMs: 0, maxConsecutiveFailures: 7 }, note: "from board" }),
+    });
+    const edited = await editRes.json();
+    assert.equal(editRes.status, 200, JSON.stringify(edited));
+    assert.equal(edited.workstream.priority, 9);
+    assert.deepEqual(edited.workstream.tags, ["api", "board"]);
+    assert.equal(edited.workstream.recoveryPolicy.maxAttempts, 3);
+    assert.equal(edited.workstream.recoveryPolicy.maxConsecutiveFailures, 7);
+    assert.equal(edited.workstream.editLog.at(-1).by, "tester@example.com");
+
+    const immutableRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "edit", mode: "bdd" }),
+    });
+    assert.equal(immutableRes.status, 400);
+    assert.equal((await immutableRes.json()).code, "WORKSTREAM_FIELD_IMMUTABLE");
+
+    const cloneRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "clone", newId: "tdd-api-copy", name: "API copy", paused: true }),
+    });
+    const cloned = await cloneRes.json();
+    assert.equal(cloneRes.status, 200, JSON.stringify(cloned));
+    assert.equal(cloned.workstream.id, "tdd-api-copy");
+    assert.equal(cloned.workstream.clonedFrom, "tdd-api");
+    assert.equal(cloned.workstream.status, "paused");
+    const cloneRemove = await (await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api-copy", action: "remove" }),
+    })).json();
+    assert.equal(cloneRemove.removed, true);
+
     const noRecoverableRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
@@ -716,10 +1030,30 @@ test("workstream HTTP API lists, creates, pauses, resumes and removes only same-
     })).json();
     assert.equal(resumed.workstream.status, "active");
 
-    const removed = await (await fetch(`${base}/api/tide/workstreams/action`, {
+    const cancelRes = await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "cancel", run: failedRunId, note: "stop from board" }),
+    });
+    const canceled = await cancelRes.json();
+    assert.equal(cancelRes.status, 200, JSON.stringify(canceled));
+    assert.equal(canceled.reason, "canceled");
+    assert.equal(canceled.canceled[0].fromStatus, "queued");
+    assert.equal(readSprintRecord(failedRunId, { dir: sprintDir }).status, "canceled");
+
+    const guardedRes = await fetch(`${base}/api/tide/workstreams/action`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: base },
       body: JSON.stringify({ id: "tdd-api", action: "remove" }),
+    });
+    const guarded = await guardedRes.json();
+    assert.equal(guardedRes.status, 409, JSON.stringify(guarded));
+    assert.equal(guarded.code, "WORKSTREAM_ACTIVE_RUNS");
+
+    const removed = await (await fetch(`${base}/api/tide/workstreams/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ id: "tdd-api", action: "remove", force: true }),
     })).json();
     assert.equal(removed.removed, true);
     assert.equal((await (await fetch(`${base}/api/tide/workstreams`)).json()).count, 0);
