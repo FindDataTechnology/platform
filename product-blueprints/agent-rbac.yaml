@@ -41,7 +41,7 @@
 # 注册状态：domain 名 agent-rbac 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 66
+version: 67
 updated: 2026-12-29
 
 vision: >-
@@ -488,6 +488,12 @@ user_stories:
     status: ready
     roles: [r-owner, r-builder, r-agent]
     domains: [erp, facet]
+    links:
+      # 指针：三垂直面清单/验收脚本与契约测试已在基线（rbac/services/agriculture|restaurant|hotel.json、
+      # scripts/rbac-erp-verticals-acceptance.mjs、test/rbac-erp-verticals-enforce.test.mjs）；
+      # 本 change 只做故事场景证据载体（acceptance.yaml + spec 增量）。
+      changes:
+        - agent-rbac-erp-verticals-enforce-evidence
     acceptance:
       - id: A1
         given: 三份独立清单 agriculture / restaurant / hotel 与同一真实上游 fd-erp-vertical-api
@@ -1154,3 +1160,6 @@ history:
   - version: 66
     date: 2026-12-29
     note: "补齐 us-rbac-onboarding-mode 故事证据载体（收口验收，sprint-1798513213040/pkt-035）：基线 8c22401a56 已含 rbac-onboarding 模式实现（packs/tide-guide 的 rbac-onboarding 技能与 manifest 声明一致、packs/tide-guide/README.md 列出该技能、docs/rbac-service-onboarding.md 的 scaffold→check→plan→入口（createManifestBusinessGate/rbac-proxy）→shadow→enforce 链路 / Tide 七岗职责 / 领域 DoD / CLI 只读边界、scripts/rbac-onboarding.mjs 只读 CLI 与 test/rbac-onboarding.test.mjs 10 条、test/rbac-onboarding-workflow.test.mjs 4 条、packs/tide-guide/test-skills.test.mjs 72 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-onboarding-mode-evidence（acceptance.yaml 用 command-succeeds 绑定 A1 到 node --test packs/tide-guide/test-skills.test.mjs、A2 到 node --test test/rbac-onboarding-workflow.test.mjs && node --test test/rbac-onboarding.test.mjs、A3 到 workflow 测试 + rbac-onboarding list + erp/research/acp-chat 单服务 check），spec 增量同步 openspec/specs/agent-rbac-onboarding-mode/spec.md，并修正 docs/rbac-service-onboarding.md §6 快照漂移（22 份清单 2177→2266 动作，facet-host 904→992 动作=481 写+511 读，domains 30/30 errors=0，本机 finddata 布局 check services=22 actions=2266 errors=0 warnings=2 均为环境性）；复跑实测 test-skills 72/72、rbac-onboarding-workflow 4/4、rbac-onboarding 10/10，单服务 check erp actions=154/roles=7 scan=154/154、research actions=9/roles=5 scan=off、acp-chat actions=45/roles=4 scan=45/45，全量 check --repos-root /Users/chengsishi/finddata services=22 actions=2266 errors=0 warnings=2（19 个可扫描服务全部 covered=routes，无 uncoveredWrites/staleActions）；蓝图故事登记 links.changes（status 保持 ready，不手改 verified）；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
+  - version: 67
+    date: 2026-12-29
+    note: "补齐 us-rbac-erp-verticals-enforce 故事证据载体（收口验收，sprint-1798513213040/pkt-031）：基线 7344570372 已含农业/餐饮/酒店三垂直面 enforce 实现（rbac/services/agriculture.json 18 动作 / restaurant.json 24 动作 / hotel.json 5 动作，均 mode/rollout.stage=enforce、identity.require=true、guard.unmatched=deny，shared upstream fd-erp-vertical-api）与前序 pkt-013（sprint-20261228-122956）落地的验收脚本/契约测试（scripts/rbac-erp-verticals-acceptance.mjs 22 项检查、test/rbac-erp-verticals-enforce.test.mjs 4 条），但故事无 links.changes 与承载 change，实时缺口扫描仍判缺口；本包新增 change agent-rbac-erp-verticals-enforce-evidence，蓝图故事登记 links.changes（status 保持 ready，不手改 verified），acceptance.yaml 用 command-succeeds 绑定 A1/A2 到 node --test test/rbac-erp-verticals-enforce.test.mjs、A3 到同命令 + rbac-onboarding check --service agriculture/restaurant/hotel，spec 增量同步 openspec/specs/rbac-erp-verticals/spec.md；复跑实测 node scripts/rbac-erp-verticals-acceptance.mjs → ERP_VERTICALS_ACCEPTANCE 22/22 passed（真起 fd-erp-vertical-api 8150 + Facet 3184 + rbac-proxy fleet 3219/3220/3221，shadow 117 条核心策略落库 agriculture 46/restaurant 59/hotel 12、viewer 读 200 allow、viewer 未授权写转发上游 verdict=deny mode=shadow 且落库、operator 写 200 allow 落库、三服务各自 business-api:<service> 审计通道；enforce 授权读 200 allow、viewer 未授权写 403 RBAC_DENIED 且业务数据不变、operator 写 200 落库、逐服务撤销 403/恢复 200 allow、无凭证 401；onboarding 三服务 check actions=18/24/5 errors=0 warnings=0 scan 全满，全量 check services=22 actions=2266 errors=0 warnings=2 且 enforce 含 erp/agriculture/restaurant/hotel），契约测试 4/4，docs/rbac-service-onboarding.md 6.3 同步 2026-12-29 复跑与故事证据载体；本包不改运行时实现；归档后 Goal Loop 不再重复生成该故事缺口。"
