@@ -1,0 +1,213 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本包只做 change legal-text-caliber-retrieval-evidence 的收尾归档，不新增或改动运行时代码；本规格锁定的是法律文本检索「按口径收窄并回显口径维度」这一有限边界机制：检索按 doc_type/level/validity（含 effective-only 预设）严格过滤，命中逐条携带 caliber 三维度与 provenance，口径过滤后零命中返回 NO_RESULTS_UNDER_CALIBER 空态且不混入放宽结果，场景判据由直接调用真实实现的可复跑探针与 change acceptance.yaml / 蓝图 links.changes 双侧登记承担。",
+    "invariants": [
+      {
+        "id": "INV-CALIBER-STRICT",
+        "statement": "法律文本检索在生效口径（doc_type / level / validity，含「仅现行有效」预设 effective-only 与中文别名）下 MUST 严格过滤，过滤后的每条命中不得违背生效口径（按「仅现行有效」过滤时只含现行有效文书）。",
+        "source": "openspec/specs/legal-text-caliber-retrieval-evidence/spec.md；lib/legal-text-caliber.js",
+        "verification": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1（归档后 exit 0：3 条命中全为现行有效、挡掉 3 条）与 node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js（59/59 通过）"
+      },
+      {
+        "id": "INV-CALIBER-DIMENSIONS",
+        "statement": "每条命中 MUST 显式携带 caliber.doc_type / caliber.doc_type_label / caliber.level / caliber.level_label / caliber.validity / caliber.validity_label 与 provenance（source / stable_id / as_of）；响应 MUST 回显生效口径（含 preset）与被口径挡掉的命中计数 excluded_by_caliber，且 excluded_by_caliber 等于放宽口径全量命中数减过滤后命中数。",
+        "source": "openspec/specs/legal-text-caliber-retrieval-evidence/spec.md；server/routes/legal-text.js",
+        "verification": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1（归档后 exit 0：逐条口径维度覆盖 case,govdoc,statute 且 excluded_by_caliber=3 与放宽差值一致）"
+      },
+      {
+        "id": "INV-CALIBER-EMPTY-STATE",
+        "statement": "检索在生效口径下零命中时 MUST 返回 total=0、hits=[] 与 empty_state.code=NO_RESULTS_UNDER_CALIBER，empty_state.message 必须说明「当前口径下无结果」与生效口径，excluded_by_caliber MUST 记录被挡掉的计数，响应全文 MUST NOT 混入被挡掉的放宽口径命中内容。",
+        "source": "openspec/specs/legal-text-caliber-retrieval-evidence/spec.md；lib/legal-text-caliber.js",
+        "verification": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A2（归档后 exit 0：total=0、hits=[]、NO_RESULTS_UNDER_CALIBER、excluded_by_caliber=1，全文不含 statute:contract-law:107 与「中华人民共和国合同法」）"
+      },
+      {
+        "id": "INV-CALIBER-EVIDENCE",
+        "statement": "故事场景判据 MUST 由直接加载并调用真实实现（lib/legal-text-caliber.js 与 server/routes/legal-text.js）的可复跑探针 scripts/test-legal-text-stories.mjs 执行，任一断言不成立具名 fail 非零退出；change acceptance.yaml 以 command-succeeds 绑定 A1/A2 并与蓝图 links.changes 双侧登记。",
+        "source": "openspec/specs/legal-text-caliber-retrieval-evidence/spec.md；openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/acceptance.yaml；product-blueprints/legal-text.yaml",
+        "verification": "node scripts/check-story-acceptance-decl.mjs legal-text-caliber-retrieval-evidence（归档前输出 2 scenario declaration(s) valid）与 node scripts/check-product-blueprint.mjs --strict product-blueprints/legal-text.yaml（OK — 2 story(ies), version 3）"
+      }
+    ],
+    "components": [
+      {
+        "id": "legal-text-caliber",
+        "name": "法律文本口径归一与过滤",
+        "responsibility": "normalizeCaliber 归一化并校验 doc_type / level / validity 与「仅现行有效」预设；searchLegalText 按口径严格过滤、为命中逐条附加 caliber 三维度与 provenance、统计 excluded_by_caliber 并在零命中时产出 NO_RESULTS_UNDER_CALIBER 空态。",
+        "interfaces": [
+          "normalizeCaliber",
+          "searchLegalText"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "legal-text-routes",
+        "name": "法律文本检索 REST 路由",
+        "responsibility": "GET/POST /api/legal-text/search 透传口径入参（含中文别名与 preset），回显生效口径与 excluded_by_caliber，零命中时返回空态响应。",
+        "interfaces": [
+          "GET /api/legal-text/search",
+          "POST /api/legal-text/search"
+        ],
+        "dependsOn": [
+          "legal-text-caliber"
+        ]
+      },
+      {
+        "id": "legal-text-story-probe",
+        "name": "法律文本故事场景探针",
+        "responsibility": "直接加载 lib/legal-text-caliber.js 与 server/routes/legal-text.js，按蓝图场景 A1/A2 断言口径过滤、口径维度回显、零命中空态与排除计数，输出 pass/fail 并以退出码表达结果。",
+        "interfaces": [
+          "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1",
+          "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A2"
+        ],
+        "dependsOn": [
+          "legal-text-caliber",
+          "legal-text-routes"
+        ]
+      },
+      {
+        "id": "story-evidence-carrier",
+        "name": "story-evidence 载体",
+        "responsibility": "change acceptance.yaml 以 command-succeeds 绑定 A1/A2，蓝图 legal-text.yaml 为 us-lt-caliber-retrieval 登记 links.changes，openspec 规格增量锁住契约，形成双侧登记的验收证据链。",
+        "interfaces": [
+          "openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/acceptance.yaml",
+          "product-blueprints/legal-text.yaml#us-lt-caliber-retrieval.links.changes"
+        ],
+        "dependsOn": [
+          "legal-text-story-probe"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "法律文本检索按文书类型/层级/时效口径收窄与口径维度回显的契约锁定（openspec 主规格）",
+        "口径过滤后零命中空态与 excluded_by_caliber 的契约约束",
+        "us-lt-caliber-retrieval 的 story-evidence 载体与可复跑场景探针证据口径"
+      ],
+      "doesNotOwn": [
+        "法律文本语料抓取、入库与检索排序等运行时实现（既有实现由早先 change 落地，本包零改动）",
+        "结论引用回链与「出处不可达」标注（属 us-lt-cited-conclusion / legal-text-cited-conclusion-evidence）",
+        "蓝图故事 status=verified 的最终裁决（由 Tide gate/verdict 按场景证据结算，本包未手改）",
+        "产品蓝图其他故事与其他既有 change 的归档"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-CALIBER-01",
+        "decision": "本包收尾只执行归档与契约锁定，不改 lib/legal-text-caliber.js、server/routes/legal-text.js 或探针脚本的运行时行为。",
+        "consequence": "变更面限制在 openspec 归档/主规格与 sprint 文档对象，行为回归风险低；但若后续发现口径行为缺陷，需另立 change 修复并重跑 A1/A2 与 59 条单测。"
+      },
+      {
+        "id": "ADR-CALIBER-02",
+        "decision": "场景证据用 command-succeeds 绑定直接调用真实实现的可复跑探针（scripts/test-legal-text-stories.mjs A1/A2），不读静态文案、不伪造回执。",
+        "consequence": "证据可复核、可重复执行，但探针与单测依赖本机 node_modules（express）可加载，换机复跑需按仓库常规安装依赖。"
+      },
+      {
+        "id": "ADR-CALIBER-03",
+        "decision": "归档后保持 us-lt-caliber-retrieval 的 status=ready 与 links.changes 登记不变，不手改 verified。",
+        "consequence": "归档只关闭 change 的活跃缺口并让规格生效，故事最终晋级仍由 Tide gate/verdict 按场景证据结算。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1（归档后）",
+        "result": "exit 0：pass us-lt-caliber-retrieval.A1（跨类型「合同」按仅现行有效过滤后 3 条全为现行有效、挡掉 3 条，逐条带口径维度 case,govdoc,statute；按 doc_type 与 doc_type+level 收窄结果口径一致）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A2（归档后）",
+        "result": "exit 0：pass us-lt-caliber-retrieval.A2（口径过滤后零命中返回 NO_RESULTS_UNDER_CALIBER 空态，放宽口径本会命中的 1 条未混入）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js（归档后）",
+        "result": "exit 0：tests 59 / pass 59 / fail 0",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate legal-text-caliber-retrieval-evidence --type spec --strict 与 openspec validate --archived --strict --json（归档后）",
+        "result": "主规格 Specification 'legal-text-caliber-retrieval-evidence' is valid；归档条目 2026-12-29-legal-text-caliber-retrieval-evidence valid=true、issues=[]",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-product-blueprint.mjs --strict product-blueprints/legal-text.yaml（归档后）",
+        "result": "exit 0：OK — 2 story(ies), version 3；✔ strict 通过",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-CALIBER-DEPS",
+        "risk": "探针与 59 条单测依赖本机 node_modules（express），worktree 自身未带依赖时无法直接复跑。",
+        "mitigation": "本包验证期间使用被 .gitignore 忽略的 node_modules 软链指向共享依赖目录，验证后移除；换机/CI 按仓库常规安装依赖后重跑同一命令。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-CALIBER-ARCHIVE-HYGIENE",
+        "risk": "仓库级 archive-hygiene 测试因其余 9 个并行/既有活跃 change 仍全勾未归档而失败，会掩盖单个包归档是否生效。",
+        "mitigation": "核对失败清单确认 legal-text-caliber-retrieval-evidence 已不在 offender 中，并用 openspec list 与 scanRepoGaps 证明该 change 已从活跃区消失。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/legal-text-caliber-retrieval-evidence/spec.md"
+    },
+    {
+      "id": "archived-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/specs/legal-text-caliber-retrieval-evidence/spec.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/acceptance.yaml"
+    },
+    {
+      "id": "legal-text-blueprint",
+      "path": "../../../../../product-blueprints/legal-text.yaml"
+    },
+    {
+      "id": "caliber-probe",
+      "path": "../../../../../scripts/test-legal-text-stories.mjs"
+    },
+    {
+      "id": "legal-text-caliber",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "legal-text-caliber-test",
+      "path": "../../../../../lib/legal-text-caliber.test.js"
+    },
+    {
+      "id": "legal-text-routes",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-routes-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 收尾归档 change legal-text-caliber-retrieval-evidence：按条件 architecture_changed 补全架构规格，锁定法律文本口径检索契约与不变量，记录本包无运行时架构改动及真实复跑验证结果"
+    }
+  ]
+}
