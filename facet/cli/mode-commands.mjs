@@ -5,10 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { DEV_MODE_SCHEMA, listDevModes, loadDevModeSnapshot, resolveDevModesDir, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
+import { buildPackInventory, resolveAbilityBinding } from "../../lib/development-bindings.js";
 import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
 import {
   defaultExperimentsFile,
   experimentStatus,
+  experimentReport,
   loadExperiments,
   saveExperiments,
   startExperiment,
@@ -24,12 +26,12 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities"]);
 const USAGE = [
   "facet mode list [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
   "facet mode show [--id fast-sprint] [--repo .] [--dir modes dir]",
-  "facet mode validate [--id fast-sprint] [--repo .] [--dir modes dir]",
+  "facet mode validate [--id fast-sprint] [--strict-abilities] [--repo .] [--dir modes dir]",
   "facet mode recommend [--goal \"...\"] [--strategy balanced|reliability|speed] [--repo .] [--dir modes dir] [--sprint-dir dir] [--no-history]",
   "facet mode export <id> [--out file] [--repo .] [--dir modes dir]",
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
@@ -37,7 +39,9 @@ const USAGE = [
   "facet mode use <id|none|auto> [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--activate] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
-  "facet mode experiment stop [<id>] [--experiments-file file]",
+  "facet mode experiment stop [<id>] [--auto-apply] [--sprint-dir dir] [--experiments-file file] [--repo .] [--dir modes dir] [--file active-mode-file]",
+  "facet mode experiment apply [<id>] [--sprint-dir dir] [--experiments-file file] [--repo .] [--dir modes dir] [--file active-mode-file]",
+  "facet mode experiment report [<id>] [--out file] [--sprint-dir dir] [--experiments-file file]",
   "facet mode market publish <id> --out-dir dir [--base-url url] [--key private.pem] [--key-id id] [--repo .] [--dir modes dir]",
   "facet mode market list --registry <url|file>",
   "facet mode market install <id> --registry <url|file> [--version range] [--force] [--repo .] [--dir modes dir] [--public-key pem] [--key-id id] [--require-signature]",
@@ -339,6 +343,7 @@ export async function modeMain(argv = [], deps = {}) {
 
     if (cmd === "validate") {
       const onlyId = flags.id !== undefined ? String(flags.id).trim() : "";
+      const inventory = buildPackInventory(repoRoot);
       const results = [];
       if (onlyId) {
         try {
@@ -351,8 +356,27 @@ export async function modeMain(argv = [], deps = {}) {
         const listed = listDevModes({ repoRoot, dir });
         for (const mode of listed.modes) results.push(mode);
       }
-      const ok = results.length > 0 && results.every((r) => r.ok);
-      log(JSON.stringify({ ok, checked: results.length, active: readActiveMode(activeFile), activeFile, results }));
+      let abilityWarnings = 0;
+      for (const item of results) {
+        if (!item.ok) continue;
+        const summary = item.summary || item;
+        const bindings = summary?.method?.bindings ?? null;
+        const abilities = bindings?.abilities ? resolveAbilityBinding(bindings, { inventory }) : null;
+        if (!abilities) continue;
+        const missingPacks = Array.isArray(abilities.missingPacks) ? abilities.missingPacks : [];
+        const missingSkills = Array.isArray(abilities.missingSkills) ? abilities.missingSkills : [];
+        const warnings = [];
+        if (missingPacks.length) warnings.push("missing ability packs: " + missingPacks.join(", "));
+        if (missingSkills.length) warnings.push("missing ability skills: " + missingSkills.join(", "));
+        item.abilities = abilities;
+        if (warnings.length) {
+          item.warnings = warnings;
+          abilityWarnings += warnings.length;
+        }
+      }
+      const strictAbilities = Boolean(flags["strict-abilities"]);
+      const ok = results.length > 0 && results.every((r) => r.ok) && (!strictAbilities || abilityWarnings === 0);
+      log(JSON.stringify({ ok, checked: results.length, active: readActiveMode(activeFile), activeFile, ...(strictAbilities ? { strictAbilities: true } : {}), abilityWarnings, results }));
       return ok ? 0 : 1;
     }
 
@@ -424,9 +448,53 @@ export async function modeMain(argv = [], deps = {}) {
       }
       if (sub === "stop") {
         const id = String(positional[2] ?? flags.id ?? "").trim();
-        const stopped = stopExperiment(state, id, { reason: flags.note ? String(flags.note) : "manual" });
+        const stopped = stopExperiment(state, id, { reason: flags.note ? String(flags.note) : "manual", records: history.records });
         saveExperiments(state, file);
-        log(JSON.stringify({ ok: true, file, experimentId: stopped.id, status: stopped.status, stoppedAt: stopped.stoppedAt, stoppedReason: stopped.stoppedReason, activeExperimentId: state.activeExperimentId }));
+        let applied = null;
+        if (flags["auto-apply"]) {
+          const decision = stopped.result?.decision ?? null;
+          if (decision) {
+            loadDevModeSnapshot(decision, { repoRoot, dir });
+            writeActiveMode(activeFile, decision);
+            applied = { mode: decision, active: decision, activeFile };
+          }
+        }
+        log(JSON.stringify({ ok: true, file, experimentId: stopped.id, status: stopped.status, stoppedAt: stopped.stoppedAt, stoppedReason: stopped.stoppedReason, activeExperimentId: state.activeExperimentId, verdict: stopped.result ?? null, result: stopped.result ?? null, ...(flags["auto-apply"] ? { autoApply: true, applied } : {}) }));
+        return 0;
+      }
+      if (sub === "apply") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        const targetId = id || state.activeExperimentId || "";
+        const exp = targetId ? state.experiments?.[targetId] : null;
+        if (!exp) throw Object.assign(new Error("mode experiment not found: " + (targetId || "(none)")), { code: "MODE_EXPERIMENT_NOT_FOUND" });
+        const status = experimentStatus(state, { records: history.records });
+        const summary = status.experiments.find((e) => e.experimentId === exp.id);
+        const decision = exp.status === "running" ? summary?.verdict?.decision ?? null : (exp.result?.decision ?? summary?.verdict?.decision ?? null);
+        if (!decision) {
+          throw Object.assign(new Error("experiment verdict has no decision yet: " + (summary?.verdict?.kind ?? "unknown")), { code: "MODE_EXPERIMENT_NO_DECISION", details: { verdict: summary?.verdict ?? null } });
+        }
+        loadDevModeSnapshot(decision, { repoRoot, dir });
+        const wasRunning = exp.status === "running";
+        let source = wasRunning ? "verdict" : "result";
+        if (wasRunning) {
+          stopExperiment(state, exp.id, { reason: `applied verdict: ${decision}`, records: history.records });
+          saveExperiments(state, file);
+        }
+        writeActiveMode(activeFile, decision);
+        log(JSON.stringify({ ok: true, file, experimentId: exp.id, decision, applied: true, active: decision, activeFile, stopped: wasRunning, source, verdict: summary?.verdict ?? null }));
+        return 0;
+      }
+      if (sub === "report") {
+        const id = String(positional[2] ?? flags.id ?? "").trim();
+        const report = experimentReport(state, { experimentId: id || null, records: history.records });
+        if (flags.out) {
+          const outFile = path.resolve(String(flags.out));
+          fs.mkdirSync(path.dirname(outFile), { recursive: true });
+          fs.writeFileSync(outFile, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+          log(JSON.stringify({ ok: true, out: outFile, report }));
+        } else {
+          log(JSON.stringify({ ok: true, ...report }));
+        }
         return 0;
       }
       throw Object.assign(new Error("unknown mode experiment subcommand: " + sub), { code: "USAGE" });

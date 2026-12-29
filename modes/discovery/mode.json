@@ -129,6 +129,19 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "source-discovery",
+          "knowledge",
+          "tide-guide"
+        ],
+        "skills": [
+          "fd-source-discovery",
+          "knowledge-admin",
+          "tide-explore"
+        ],
+        "note": "先收集内外部事实与知识证据，再形成可决策结论。"
       }
     }
   },

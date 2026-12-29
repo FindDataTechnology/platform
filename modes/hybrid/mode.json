@@ -212,6 +212,22 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "source-discovery",
+          "knowledge",
+          "architecture-artifacts",
+          "tide-guide"
+        ],
+        "skills": [
+          "fd-source-discovery",
+          "knowledge-admin",
+          "architecture-artifact",
+          "tide-flow",
+          "tide-evidence"
+        ],
+        "note": "按阶段组合探索、领域建模、规格、实现、验证与交付能力。"
       }
     }
   },

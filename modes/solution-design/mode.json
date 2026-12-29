@@ -72,6 +72,20 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "architecture-artifacts",
+          "knowledge",
+          "tide-guide"
+        ],
+        "skills": [
+          "architecture-artifact",
+          "artifact-review",
+          "knowledge-admin",
+          "tide-flow"
+        ],
+        "note": "产出可评审的领域方案、架构工件与决策依据。"
       }
     }
   },

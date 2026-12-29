@@ -127,6 +127,16 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide"
+        ],
+        "skills": [
+          "tide-flow",
+          "tide-evidence"
+        ],
+        "note": "按 Tide 流程与证据规范实施、验证与收口。"
       }
     }
   },

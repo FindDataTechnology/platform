@@ -153,6 +153,17 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide",
+          "architecture-artifacts"
+        ],
+        "skills": [
+          "tide-flow",
+          "architecture-artifact"
+        ],
+        "note": "领域建模、边界上下文与架构决策并重。"
       }
     }
   },

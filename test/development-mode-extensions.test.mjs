@@ -15,6 +15,7 @@ import {
   evaluateExperiment,
   assignExperimentVariant,
   emptyExperimentsState,
+  saveExperiments,
 } from "../lib/development-mode-experiments.js";
 import {
   recordStageOverride,
@@ -30,7 +31,7 @@ import {
 } from "../lib/development-mode-market.js";
 import { modeMain } from "../facet/cli/mode-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
-import { registerSprintRoutes } from "../facet/sprint-routes.js";
+import { registerSprintRoutes, readSprintSnapshot } from "../facet/sprint-routes.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -190,6 +191,50 @@ test("cross-sprint mode experiments assign deterministically, isolate stats, enf
   const tddEval = evaluation.variants.find((v) => v.mode === "tdd");
   assert.equal(tddEval.guardrail.breached, false);
   assert.equal(tddEval.metrics.completionRate, 1);
+  assert.equal(evaluation.verdict.kind, "guardrail_breached");
+  assert.equal(evaluation.verdict.decision, null);
+
+  // Verdict: sample gap -> collecting; better metrics -> prefer; tie -> inconclusive.
+  const expCollect = startExperiment({
+    id: "exp-verdict",
+    modes: [{ mode: "bdd", weight: 1 }, { mode: "tdd", weight: 1 }],
+    minSamples: 2,
+    guardrail: { minCompletionRate: 0, maxAttentionRate: 1, maxRetryRate: 1 },
+  }, emptyExperimentsState()).experiment;
+  const collectEval = evaluateExperiment(expCollect, [{
+    sprintId: "v-1",
+    mode: "bdd",
+    modeExperiment: { experimentId: "exp-verdict", variant: "bdd", assignedVariant: "bdd" },
+    packets: [{ status: "integrated", attempts: 1 }],
+  }]);
+  assert.equal(collectEval.verdict.kind, "collecting");
+  assert.equal(collectEval.verdict.samples.find((x) => x.mode === "bdd").remaining, 1);
+  assert.equal(collectEval.verdict.samples.find((x) => x.mode === "tdd").remaining, 2);
+
+  const expPrefer = startExperiment({
+    id: "exp-prefer",
+    modes: [{ mode: "bdd", weight: 1 }, { mode: "tdd", weight: 1 }],
+    minSamples: 1,
+    fallbackMode: "fast-sprint",
+    guardrail: { minCompletionRate: 0, maxAttentionRate: 1, maxRetryRate: 1 },
+  }, emptyExperimentsState()).experiment;
+  expPrefer.assignments["p-1"] = { mode: "bdd", assignedVariant: "bdd", at: "2026-12-29T00:00:00.000Z" };
+  expPrefer.assignments["p-2"] = { mode: "tdd", assignedVariant: "tdd", at: "2026-12-29T00:00:01.000Z" };
+  const preferEval = evaluateExperiment(expPrefer, [{
+    sprintId: "p-1",
+    mode: "bdd",
+    modeExperiment: { experimentId: "exp-prefer", variant: "bdd", assignedVariant: "bdd" },
+    packets: [{ status: "integrated", attempts: 1 }],
+  }, {
+    sprintId: "p-2",
+    mode: "tdd",
+    modeExperiment: { experimentId: "exp-prefer", variant: "tdd", assignedVariant: "tdd" },
+    packets: [{ status: "integrated", attempts: 2 }],
+  }]);
+  assert.equal(preferEval.verdict.kind, "prefer");
+  assert.equal(preferEval.verdict.decision, "bdd");
+  assert.equal(preferEval.verdict.winner, "bdd");
+  assert.equal(preferEval.verdict.nextAction, "apply");
 
   // A fresh experiment state with one observed bdd failure.
   const state2 = emptyExperimentsState();
@@ -228,8 +273,15 @@ test("cross-sprint mode experiments assign deterministically, isolate stats, enf
       modeExperiment: { experimentId: "exp-cli", variant: "bdd", assignedVariant: "bdd" },
       packets: [{ status: "integrated", attempts: 1 }],
     }));
+    fs.writeFileSync(path.join(sprintDir, "sprint-cli-2.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "sprint-cli-2",
+      mode: "tdd",
+      modeExperiment: { experimentId: "exp-cli", variant: "tdd", assignedVariant: "tdd" },
+      packets: [{ status: "integrated", attempts: 2 }],
+    }));
     const activeFile = path.join(tmp, "dev-mode");
-    const started = await callMode(["experiment", "start", "exp-cli", "--modes", "bdd,tdd", "--min-samples", "1", "--experiments-file", expFile, "--activate", "--file", activeFile, "--repo", REPO_ROOT]);
+    const started = await callMode(["experiment", "start", "exp-cli", "--modes", "bdd,tdd", "--min-samples", "1", "--guardrail-max-retry-rate", "1", "--experiments-file", expFile, "--activate", "--file", activeFile, "--repo", REPO_ROOT]);
     assert.equal(started.code, 0, JSON.stringify(started));
     assert.equal(started.out[0].experiment.experimentId, "exp-cli");
     assert.equal(started.out[0].activated, true);
@@ -239,7 +291,10 @@ test("cross-sprint mode experiments assign deterministically, isolate stats, enf
     assert.equal(status.code, 0, JSON.stringify(status));
     const exp = status.out[0].experiments.find((e) => e.experimentId === "exp-cli");
     assert.equal(exp.variants.find((v) => v.mode === "bdd").metrics.completed, 1);
-    assert.equal(exp.variants.find((v) => v.mode === "tdd").metrics.completed, 0);
+    assert.equal(exp.variants.find((v) => v.mode === "tdd").metrics.completed, 1);
+    assert.equal(exp.verdict.kind, "prefer");
+    assert.equal(exp.verdict.decision, "bdd");
+    assert.equal(exp.recentAssignments.length, 0);
     const planned = await callSprint([
       "plan", "--repo", REPO_ROOT, "--mode", "auto", "--id", "sprint-exp-plan-1",
       "--no-blueprints", "--no-changes", "--dir", path.join(tmp, "sprints-plan"),
@@ -251,10 +306,33 @@ test("cross-sprint mode experiments assign deterministically, isolate stats, enf
     assert.ok(["bdd", "tdd"].includes(planned.out[0].modeExperiment.variant));
     assert.equal(planned.out[0].mode, planned.out[0].modeExperiment.variant);
     assert.ok(loadExperiments(expFile).experiments["exp-cli"].assignments["sprint-exp-plan-1"]);
-    const stopped = await callMode(["experiment", "stop", "exp-cli", "--experiments-file", expFile]);
+    const reportFile = path.join(tmp, "experiment-report.json");
+    const reported = await callMode(["experiment", "report", "exp-cli", "--out", reportFile, "--sprint-dir", sprintDir, "--experiments-file", expFile]);
+    assert.equal(reported.code, 0, JSON.stringify(reported));
+    const report = JSON.parse(fs.readFileSync(reportFile, "utf8"));
+    assert.equal(report.schema, "tide-mode-experiment-report/1");
+    assert.equal(report.verdict.kind, "prefer");
+    assert.equal(report.verdict.decision, "bdd");
+    assert.equal(report.scopedSprints.length, 2);
+    assert.equal(report.recentAssignments.length, 1);
+
+    const stopped = await callMode(["experiment", "stop", "exp-cli", "--auto-apply", "--sprint-dir", sprintDir, "--experiments-file", expFile, "--file", activeFile, "--repo", REPO_ROOT]);
     assert.equal(stopped.code, 0, JSON.stringify(stopped));
     assert.equal(stopped.out[0].status, "stopped");
+    assert.equal(stopped.out[0].result.kind, "prefer");
+    assert.equal(stopped.out[0].result.decision, "bdd");
+    assert.equal(stopped.out[0].applied.mode, "bdd");
+    assert.equal(fs.readFileSync(activeFile, "utf8").trim(), "bdd");
     assert.equal(loadExperiments(expFile).activeExperimentId, null);
+
+    // Explicit apply on a stopped experiment re-applies its saved result.
+    const activeFile2 = path.join(tmp, "dev-mode-apply");
+    const applied = await callMode(["experiment", "apply", "exp-cli", "--sprint-dir", sprintDir, "--experiments-file", expFile, "--file", activeFile2, "--repo", REPO_ROOT]);
+    assert.equal(applied.code, 0, JSON.stringify(applied));
+    assert.equal(applied.out[0].applied, true);
+    assert.equal(applied.out[0].decision, "bdd");
+    assert.equal(applied.out[0].source, "result");
+    assert.equal(fs.readFileSync(activeFile2, "utf8").trim(), "bdd");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -389,6 +467,59 @@ test("stage-override local API writes audit and is unavailable in hosted mode", 
   } finally {
     if (prevDir === undefined) delete process.env.FACET_SPRINT_DIR;
     else process.env.FACET_SPRINT_DIR = prevDir;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("sprint snapshot exposes modeExperiments verdict and recent assignments for the board", () => {
+  const tmp = tmpDir("facet-exp-api-");
+  try {
+    const sprintDir = path.join(tmp, "sprints");
+    const expFile = path.join(tmp, "mode-experiments.json");
+    fs.mkdirSync(sprintDir, { recursive: true });
+    const state = emptyExperimentsState();
+    const { experiment } = startExperiment({
+      id: "exp-api",
+      modes: "bdd:1,tdd:1",
+      goal: "board experiment",
+      minSamples: 1,
+      guardrail: { minCompletionRate: 0.5, maxAttentionRate: 0.9, maxRetryRate: 0.9 },
+    }, state);
+    experiment.assignments["sprint-api-exp-1"] = { mode: "bdd", assignedVariant: "bdd", at: "2026-12-29T00:00:00.000Z" };
+    experiment.assignments["sprint-api-exp-2"] = { mode: "fast-sprint", assignedVariant: "tdd", fallbackFrom: "tdd", guardrailReasons: ["completionRate 0 < 0.5"], at: "2026-12-29T01:00:00.000Z" };
+    saveExperiments(state, expFile);
+    for (const rec of [{
+      schema: "facet-sprint/1",
+      sprintId: "sprint-api-exp-1",
+      status: "completed",
+      mode: "bdd",
+      modeExperiment: { experimentId: "exp-api", variant: "bdd", assignedVariant: "bdd" },
+      packets: [{ id: "pkt-1", status: "integrated", attempts: 1 }],
+    }, {
+      schema: "facet-sprint/1",
+      sprintId: "sprint-api-exp-2",
+      status: "completed",
+      mode: "fast-sprint",
+      modeExperiment: { experimentId: "exp-api", variant: "tdd", assignedVariant: "tdd" },
+      packets: [{ id: "pkt-2", status: "integrated", attempts: 2 }],
+    }]) {
+      fs.writeFileSync(path.join(sprintDir, `${rec.sprintId}.json`), JSON.stringify(rec, null, 2));
+    }
+    const snapshot = readSprintSnapshot({
+      env: { ...process.env, FACET_MODE_EXPERIMENT_FILE: expFile, FACET_SPRINT_DIR: sprintDir, TIDE_DISPATCH_DIR: path.join(tmp, "dispatch") },
+      dir: sprintDir,
+      writeEnabled: true,
+    });
+    assert.equal(snapshot.ok, true);
+    assert.equal(snapshot.modeExperiments.activeExperimentId, "exp-api");
+    const exp = snapshot.modeExperiments.experiments.find((e) => e.experimentId === "exp-api");
+    assert.equal(exp.verdict.kind, "prefer");
+    assert.equal(exp.verdict.decision, "bdd");
+    assert.equal(exp.recentAssignments.length, 2);
+    assert.equal(exp.recentAssignments[0].sprintId, "sprint-api-exp-2");
+    assert.equal(exp.recentAssignments[0].fallbackFrom, "tdd");
+    assert.equal(snapshot.selected.modeExperiment.experimentId, "exp-api");
+  } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

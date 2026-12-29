@@ -18,6 +18,7 @@ import { sprintStoreDir, resolveSprintName, readSprintRecord, saveSprintRecord, 
 import { summarizeMethod } from "../lib/development-methods.js";
 import { initialGateResults, deriveStageProgress, deriveStageResponsibility, summarizeGateResults, summarizeDocumentResults } from "../lib/development-gates.js";
 import { aggregateModeStats } from "../lib/development-mode-stats.js";
+import { defaultExperimentsFile, experimentStatus, loadExperiments } from "../lib/development-mode-experiments.js";
 import { decideSprintOwnership } from "../lib/sprint-ownership.js";
 import { A2A_EVENTS } from "../lib/development-bindings.js";
 import { notifyPacketA2A } from "../lib/development-a2a.js";
@@ -482,11 +483,11 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       "每个 packet 带 stageProgress（阶段完成/当前/阻塞）、gateResults + gateProgress（门禁通过/失败/待定）、documentResults + documentProgress（文档已产出/缺失/无效/待校验；format=object 的文档校验 object-template 实例结构与模板摘要）、gateApprovals/gateApprovalLog（人工/judge 裁决记录）、gateJudgeRuns（judge 评审记录）以及 memoryBinding（解析后的记忆 scope/key）。method.stageExecution=serial 时 packet 逐阶段执行：stageIndex 指向当前阶段、stageResults 记录每阶段提交与门禁结果；中间门禁通过后继续下一阶段，末阶段通过才进入 awaiting_integration。manual/judge 门禁用 `facet sprint approve --id <sprintId> --packet <pktId> --gate <gateId> [--by who] [--note text] [--revoke]` 批准/撤销，中间阶段批准后回到 queued 继续下一阶段，末阶段批准后回到 awaiting_integration；未集成串行包可用 `facet sprint reopen --id <sprintId> --packet <pktId> --stage <stageId> [--by who] [--note text] [--force]` 显式回退到指定阶段，旧结果进 packet.stageHistory（接口返回并投影），worktree 重置到该阶段前提交，默认要求干净，integrated/landed 冻结。",
       "本地模式（capabilities.approve=true）可在 /sprint 看板详情直接批准/撤销 manual/judge 门禁，或 POST /api/tide/sprint/approve（body: {sprintId, packetId, gateId, approved, by?, note?}）；托管/登录模式不注册该写路由，仅提供只读投影。",
       "A2A 生命周期事件（packet_blocked/packet_failed/verify_failed/packet_ready/packet_integrated）每次投递（含 skipped）都追加到 packet.a2aLog（最近 20 条经 API 返回：at/attempt/event/ok/skipped/source/outboxId/reason/status/routedBy/owner/roleId/endpoint/transportAttempts/error/reply/receipt；网络错误与 408/429/5xx 默认重试 2 次，4xx 不重试；成功响应可带 tide-a2a-receipt/1 结构化回执 ackId/status/assignee/note/at），packet.a2aNotification 保留最近一次非 skipped 投递结果；最终失败进入 packet.a2aOutbox 待补偿队列（pending/dead，最多 20 条；FACET_A2A_OUTBOX_MAX_ATTEMPTS 默认 3、FACET_A2A_OUTBOX_MAX_PER_CYCLE 默认 5，由 sprint run/loop 自动补偿并在超限标记 dead，手工成功消解条目）；投递失败或漏发可用 `facet sprint notify --id <sprintId> --packet <pktId> --event <event>` 或本地 POST /api/tide/sprint/notify（capabilities.notify，同源）手工补发并写入审计。",
-      "阶段级动态覆盖：`facet sprint stage-override --id <sprintId> --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear]` 或本地 POST /api/tide/sprint/stage-override（capabilities.stageOverride，同源）；覆盖写入 packet.stageOverrides/stageOverrideLog，影响下一次阶段提示词、阶段责任与进度投影，但不删除/绕过门禁；integrated/landed 冻结。",
+      "阶段级动态覆盖：`facet sprint stage-override --id <sprintId> --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--exit-criteria 'a;b'] [--note text] [--by who] [--clear]`、本地 /sprint 看板包详情表单，或本地 POST /api/tide/sprint/stage-override（capabilities.stageOverride，同源）；覆盖写入 packet.stageOverrides/stageOverrideLog，影响下一次阶段提示词、阶段责任与进度投影，但不删除/绕过门禁；integrated/landed 冻结。",
       "每个 packet 可带 abilityBinding（bindings.abilities 解析出的 packs/skills 及计划期 available/missing 检查）和 memoryBinding；能力快照另注入执行环境 FACET_SPRINT_ABILITY_PACKS/FACET_SPRINT_ABILITY_SKILLS/FACET_SPRINT_ABILITY_NOTE。",
       "每个 packet 可带 ownership（assignee/assignedBy/assignedAt/action/note）与 ownershipLog（append-only 审计：at/action/from/to/by/note）；人工责任用 `facet sprint owner --id <sprintId> --packet <pktId> --action <claim|assign|takeover|release> [--to who] [--by who] [--note text]` 操作，本地看板详情直接认领/转交/接管/释放，或 POST /api/tide/sprint/ownership（body: {sprintId, packetId, action, to?, by?, note?}）；integrated/landed/no_changes 冻结，托管/登录模式不注册该写路由。",
       "选择开发模式：facet mode recommend --goal \"...\" --repo . 给出排序建议（默认附带历史完成率/重试率/耗时/门禁失败与 A2A 投递健康证据，--no-history 关闭）；facet mode stats 查看按模式汇总的历史效果；facet mode validate --repo . 校验；facet mode use <id|none|auto> --repo . 写入 ~/.facet/dispatch/dev-mode（auto 表示每批按运行中实验或推荐器选模式），supervisor 下一拍用新模式规划；tide-guide 的 tide-sprint 技能是同一套流程的人/智能体说明。",
-      "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint [--activate] --repo .`、`status --sprint-dir <dir>`、`stop [<id>]`；`--activate` 或 `facet mode use auto` 让 supervisor 传 `--mode auto`，运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。",
+      "跨 Sprint 模式对照实验：`facet mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint [--activate] --repo .`、`status --sprint-dir <dir>`、`stop [<id>] [--auto-apply]`、`apply [<id>]`、`report [<id>] [--out file]`；`--activate` 或 `facet mode use auto` 让 supervisor 传 `--mode auto`，运行中 `sprint plan --mode auto|recommend` 按 sprintId 确定性分流并写 sprint.modeExperiment，统计按实验隔离，护栏突破自动回退。verdict 在样本达标后给出 prefer/fallback/inconclusive 与 decision（默认只建议，apply 或 stop --auto-apply 才切 active 模式）；/sprint 看板与 GET /api/tide/sprint 顶层 modeExperiments 展示实验、样本、护栏、verdict 与最近分配记录。",
       "模式市场分发：`facet mode market publish <id> --out-dir <dir> [--key private.pem --key-id id]`、`list --registry <url|file>`、`install <id> --registry ... [--public-key pem --key-id id --require-signature]`、`check/update`；安装校验 sha256、Ed25519 签名、semver、模式继承与对象模板依赖，更新保留备份回滚。",
       "用 selected.packets[].status / statusColumn 判断哪些任务在跑、排队、完成或需要关注；lastError/summary/commitSha 给出结果。",
       "用 ?view=summary 拉轻量清单，用 ?id=<sprintId> 切换历史 sprint，用 ?status=... 或 ?column=... 过滤。",
@@ -501,7 +502,9 @@ function publicGuide({ selectedId, repoRoot, env, writeEnabled = false }) {
       modes: "node facet/cli/facet.js mode list --repo .",
       modeRecommend: "node facet/cli/facet.js mode recommend --goal \"...\" --repo .",
       modeStats: "node facet/cli/facet.js mode stats",
-      modeExperiment: "node facet/cli/facet.js mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --repo .",
+      modeExperiment: "node facet/cli/facet.js mode experiment start <id> --modes bdd,tdd --min-samples 3 --fallback-mode fast-sprint --activate --repo .",
+      modeExperimentApply: "node facet/cli/facet.js mode experiment apply <id> --repo .",
+      modeExperimentReport: "node facet/cli/facet.js mode experiment report <id> --out experiment-report.json --sprint-dir <dir>",
       modeMarket: "node facet/cli/facet.js mode market publish|list|install|check|update ...",
       sprintStageOverride: "node facet/cli/facet.js sprint stage-override --id " + (selectedId || "<sprintId>") + " --packet <pktId> --stage <stageId> [--method text] [--role roleId] [--practices 'a;b'] [--note text] [--clear]",
       modeUse: "node facet/cli/facet.js mode use <id|none> --repo .",
@@ -575,6 +578,7 @@ export function readSprintSnapshot({
 } = {}) {
   const { root, records, messages } = loadStore(dir, env);
   const modeStats = aggregateModeStats(records.map((entry) => entry.record));
+  const modeExperiments = experimentStatus(loadExperiments(defaultExperimentsFile(env)), { records: records.map((entry) => entry.record) });
   const dispatchDir = resolveDispatchDir(env);
   const heartbeat = readJsonSafe(path.join(dispatchDir, "sprint.heartbeat"));
   const requestedId = typeof id === "string" && id.trim() ? id.trim() : null;
@@ -606,6 +610,7 @@ export function readSprintSnapshot({
       sprints: [],
       messages: [...messages, "no sprint records in store"],
       modeStats,
+      modeExperiments,
       pipeline: SPRINT_PIPELINE,
       runtime: publicRuntime(env, now, null),
       guide: publicGuide({ selectedId: null, repoRoot: null, env, writeEnabled }),
@@ -651,6 +656,7 @@ export function readSprintSnapshot({
     sprints,
     messages,
     modeStats,
+    modeExperiments,
     pipeline: SPRINT_PIPELINE,
     runtime: publicRuntime(env, now, record),
     guide: publicGuide({ selectedId, repoRoot: record.repoRoot || null, env, writeEnabled }),

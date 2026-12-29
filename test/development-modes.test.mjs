@@ -642,6 +642,31 @@ test("facet mode use validates and writes the active dev mode; list/show expose 
     fs.rmSync(activeDir, { recursive: true, force: true });
   }
 });
+test("builtin modes declare abilities and validate reports missing abilities as warnings unless strict", async () => {
+  const builtin = await runModeCli(["validate", "--repo", REPO_ROOT, "--strict-abilities"]);
+  assert.equal(builtin.code, 0, JSON.stringify(builtin));
+  assert.equal(builtin.out.ok, true);
+  assert.equal(builtin.out.abilityWarnings, 0);
+  assert.ok(builtin.out.results.every((r) => r.abilities && r.abilities.packs.length > 0), "every builtin mode must declare ability packs");
+  const discovery = builtin.out.results.find((r) => r.id === "discovery");
+  assert.ok(discovery.abilities.skills.includes("fd-source-discovery"));
+  assert.equal(discovery.warnings, undefined);
+
+  const repo = makeRepoWithMode();
+  try {
+    const loose = await runModeCli(["validate", "--repo", repo]);
+    assert.equal(loose.code, 0, JSON.stringify(loose));
+    assert.ok(loose.out.abilityWarnings >= 1);
+    assert.ok(loose.out.results[0].warnings.some((w) => w.includes("missing ability packs")));
+    const strict = await runModeCli(["validate", "--repo", repo, "--strict-abilities"]);
+    assert.equal(strict.code, 1, JSON.stringify(strict));
+    assert.equal(strict.out.ok, false);
+    assert.equal(strict.out.strictAbilities, true);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("facet mode recommend exposes ranked choices for AI/customer selection", async () => {
   const r = await runModeCli(["recommend", "--goal", "做领域建模、限界上下文和聚合设计", "--repo", REPO_ROOT]);
   assert.equal(r.code, 0, JSON.stringify(r));

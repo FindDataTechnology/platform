@@ -304,6 +304,12 @@
   .d-raw summary { cursor: pointer; font-size: 12px; font-weight: 650; color: #475569; }
   .d-raw pre { margin: 7px 0 0; background: #0f172a; color: #cbd5e1; padding: 10px; border-radius: 9px; font-family: var(--mono); font-size: 10.5px; line-height: 1.55; overflow: auto; max-height: 340px; white-space: pre-wrap; word-break: break-all; }
   .empty-state { padding: 46px 20px; text-align: center; color: var(--muted); }
+  .exp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .exp-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fbfcfe; min-width: 0; }
+  .exp-card.breach { border-color: #fca5a5; background: #fef2f2; }
+  .exp-verdict { border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+  .exp-verdict.bad { border-color: #fde68a; background: #fffbeb; }
+  #experimentPanel[hidden] { display: none; }
   .empty-state strong { display: block; color: #334155; font-size: 15px; margin-bottom: 5px; }
   @media (max-width: 1180px) {
     .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -365,6 +371,17 @@
       <div class="progress-legend" id="progressLegend"></div>
     </div>
     <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section class="panel" id="experimentPanel" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>模式对照实验</h2>
+        <p>当前/最近一次跨 Sprint 模式实验：分配记录、样本进度、护栏与 verdict；由 /api/tide/sprint 的 modeExperiments 同源提供</p>
+      </div>
+      <div id="experimentBadge"></div>
+    </div>
+    <div class="panel-pad" id="experimentBody"></div>
   </section>
 
   <section class="panel">
@@ -625,6 +642,7 @@
   function renderAll() {
     renderError();
     renderOverview();
+    renderExperiments();
     renderPipeline();
     renderBoard();
     renderRuntime();
@@ -714,6 +732,13 @@
       materials.length ? '<span title="' + esc(materials.map((m) => m.title || m.id).join("、")) + '">辅助材料 <code>' + materials.length + ' 份</code></span>' : "",
       documents.length ? '<span title="' + esc(documents.map((d) => (d.title || d.id) + (d.template ? ' · ' + d.template.id + '@' + d.template.version : '')).join("、")) + '">文档计划 <code>' + documents.length + ' 项</code></span>' : "",
       storyGroups.length ? '<span title="' + esc(storyGroups.map((g) => (g.key || "?") + " × " + (g.count || 0)).join("、")) + '">Story 分组 <code>' + storyGroups.length + ' 组</code></span>' : "",
+      (() => {
+        const missing = (Array.isArray(sel.packets) ? sel.packets : []).filter((pk) => {
+          const ab = pk.abilityBinding;
+          return ab && ((Array.isArray(ab.missingPacks) && ab.missingPacks.length) || (Array.isArray(ab.missingSkills) && ab.missingSkills.length));
+        }).length;
+        return missing ? '<span style="color:#b91c1c" title="存在能力装配缺失的包">能力缺失 <code>' + missing + ' 包</code></span>' : "";
+      })(),
       '<span>' + esc(health) + '</span>'
     ].join("");
 
@@ -753,6 +778,68 @@
       '<div class="kpi ' + (progress.attention > 0 ? "red" : "green") + '"><div class="kpi-label">需关注</div><div class="kpi-value">' + progress.attention + '</div><div class="kpi-sub">' + esc(attentionSub) + '</div></div>',
       '<div class="kpi"><div class="kpi-label">平均完成耗时</div><div class="kpi-value" style="font-size:21px">' + esc(avg) + '</div><div class="kpi-sub">已完成包从启动到结束</div></div>'
     ].join("");
+  }
+
+  function renderExperiments() {
+    const panel = $("experimentPanel");
+    const body = $("experimentBody");
+    const badge = $("experimentBadge");
+    const m = state.payload?.modeExperiments;
+    const list = Array.isArray(m?.experiments) ? m.experiments : [];
+    if (!list.length) {
+      panel.hidden = true;
+      body.innerHTML = "";
+      return;
+    }
+    const active = list.find((e) => e.experimentId === m.activeExperimentId)
+      || list.find((e) => e.status === "running")
+      || list.slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0];
+    panel.hidden = false;
+    badge.innerHTML = '<span class="status-badge ' + (active.status === "running" ? "st-running" : "st-unknown") + '">' + (active.status === "running" ? "运行中" : "已停止") + '</span>';
+    const sel = state.payload?.selected;
+    const selExp = sel && sel.modeExperiment;
+    const v = active.verdict || {};
+    const variants = Array.isArray(active.variants) ? active.variants : [];
+    const pct = (n) => (n == null ? "—" : Math.round(n * 100) + "%");
+    const variantHtml = variants.map((x) => {
+      const met = x.metrics || {};
+      const guard = x.guardrail || {};
+      const bits = [
+        "完成率 " + pct(met.completionRate) + " (" + (met.completed ?? 0) + "/" + (met.finished ?? 0) + ")",
+        "关注率 " + pct(met.attentionRate),
+        "重试率 " + pct(met.retryRate),
+        "均耗 " + (met.avgDurationSec != null ? Math.round(met.avgDurationSec) + "s" : "—"),
+      ];
+      const sample = "样本 " + (x.observedSprints ?? 0) + "/" + (x.minSamples ?? active.minSamples ?? "—") + (x.samplesRemaining ? " · 还差 " + x.samplesRemaining : "");
+      return '<div class="exp-card ' + (guard.breached ? "breach" : "") + '"><div><strong>' + esc(x.mode) + '</strong> <span class="muted">权重 ' + esc(x.weight ?? 1) + '</span>'
+        + (v.winner === x.mode ? ' <span class="tag" style="background:#d1fae5;color:#047857;border-color:#a7f3d0">建议</span>' : "")
+        + '</div><div class="muted mono" style="font-size:11px;margin:3px 0">' + esc(sample + " · 已分配 " + (x.assigned ?? 0)) + '</div>'
+        + '<div style="font-size:12px">' + esc(bits.join(" · ")) + '</div>'
+        + (guard.breached ? '<div style="font-size:11.5px;color:#b91c1c;margin-top:4px">护栏: ' + esc((guard.reasons || []).join("; ")) + '</div>' : "")
+        + '</div>';
+    }).join("");
+    const currentAssign = selExp && selExp.experimentId === active.experimentId
+      ? '<div class="muted" style="font-size:12px;margin-bottom:6px">当前批次分配：assigned=<code>' + esc(selExp.assignedVariant || selExp.variant) + '</code> · 实际=<code>' + esc(selExp.variant) + '</code>'
+        + (selExp.fallbackFrom ? ' · 回退自 <code>' + esc(selExp.fallbackFrom) + '</code>' : "")
+        + (Array.isArray(selExp.guardrailReasons) && selExp.guardrailReasons.length ? ' · 护栏: ' + esc(selExp.guardrailReasons.join("; ")) : "")
+        + '</div>'
+      : "";
+    const good = v.kind === "prefer" || v.kind === "fallback";
+    const verdictHtml = '<div class="exp-verdict ' + (good ? "" : "bad") + '"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>结论：' + esc(v.kind || "—") + '</strong>'
+      + (v.decision ? '<code>' + esc(v.decision) + '</code>' : "")
+      + '<span>' + esc(v.message || "") + '</span></div>'
+      + (Array.isArray(v.rationale) && v.rationale.length ? '<ul class="d-list" style="margin-top:4px">' + v.rationale.map((r) => '<li>' + esc(r) + '</li>').join("") + '</ul>' : "")
+      + '</div>';
+    const assigns = Array.isArray(active.recentAssignments) ? active.recentAssignments : [];
+    const assignHtml = assigns.length
+      ? '<details open class="guide-box"><summary>最近分配记录（' + assigns.length + '）</summary><ul class="d-list">' + assigns.map((a) => '<li>' + esc((a.sprintId || "—") + " → " + (a.mode || "—") + (a.assignedVariant && a.assignedVariant !== a.mode ? " (assigned " + a.assignedVariant + ")" : "") + (a.fallbackFrom ? " · 回退自 " + a.fallbackFrom : "") + (a.at ? " · " + a.at : "")) + '</li>').join("") + '</ul></details>'
+      : "";
+    body.innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:8px">实验 <code>' + esc(active.experimentId) + '</code>'
+      + (active.goal ? ' · 目标：' + esc(active.goal) : "")
+      + ' · 最小样本 ' + esc(active.minSamples ?? "—")
+      + (active.guardrail?.fallbackMode ? ' · 回退模式 <code>' + esc(active.guardrail.fallbackMode) + '</code>' : "")
+      + '</div>' + currentAssign + verdictHtml + '<div class="exp-grid">' + variantHtml + '</div>' + assignHtml
+      + '<div class="mono" style="font-size:11px;margin-top:8px">CLI: node facet/cli/facet.js mode experiment apply ' + esc(active.experimentId) + ' --repo . · mode experiment report ' + esc(active.experimentId) + ' --out experiment-report.json</div>';
   }
 
   function renderPipeline() {
@@ -859,6 +946,9 @@
     const tags = ['<span class="tag k-' + kind + '">' + esc(kindLabel(kind)) + '</span>'];
     if (p.blueprint) tags.push('<span class="tag bp" title="' + esc(p.blueprint) + '">' + esc(p.blueprint) + '</span>');
     if (p.ownership && p.ownership.assignee) tags.push('<span class="tag owner" title="人工负责人">'+ "👤 " + esc(p.ownership.assignee) + "</span>");
+    if (p.abilityBinding && ((Array.isArray(p.abilityBinding.missingPacks) && p.abilityBinding.missingPacks.length) || (Array.isArray(p.abilityBinding.missingSkills) && p.abilityBinding.missingSkills.length))) {
+      tags.push('<span class="tag" style="background:#fee2e2;color:#b91c1c;border-color:#fecaca" title="能力装配缺失">能力缺失</span>');
+    }
     const stageProg = Array.isArray(p.stageProgress) ? p.stageProgress : [];
     const gateProg = p.gateProgress || null;
     const docProg = p.documentProgress || null;
@@ -1189,6 +1279,18 @@
 
     const sections = [];
     sections.push('<div class="d-section"><h3>基础信息</h3><div class="d-kv">' + extraRows.join("") + '</div></div>');
+    if (p.abilityBinding) {
+      const missPacks = Array.isArray(p.abilityBinding.missingPacks) ? p.abilityBinding.missingPacks : [];
+      const missSkills = Array.isArray(p.abilityBinding.missingSkills) ? p.abilityBinding.missingSkills : [];
+      if (missPacks.length || missSkills.length) {
+        const missBits = [
+          missPacks.length ? "缺失 packs：" + missPacks.join("、") : "",
+          missSkills.length ? "缺失 skills：" + missSkills.join("、") : "",
+          "执行会话不得伪造缺失能力；请先安装对应 Facet pack/skill 或调整模式声明。",
+        ].filter(Boolean);
+        sections.push('<div class="d-section"><h3>能力装配缺失</h3><div class="d-box err">' + esc(missBits.join(" · ")) + '</div></div>');
+      }
+    }
     const stageStatsForMode = selectedMode && state.payload?.modeStats?.modes?.[selectedMode]?.stages ? state.payload.modeStats.modes[selectedMode].stages : null;
     const stageStatsEntries = stageStatsForMode ? Object.values(stageStatsForMode) : [];
     if (stageStatsEntries.length) {
@@ -1264,6 +1366,47 @@
       }).join("");
       sections.push('<div class="d-section"><h3>阶段进度（' + stageProg.filter((s) => s.status === "done").length + '/' + stageProg.length + '）</h3><ul class="d-list">' + stageRows + '</ul></div>');
     }
+    const overrideStages = Array.isArray(method.stages) ? method.stages : [];
+    if (overrideStages.length) {
+      const canStageOverride = Boolean(state.payload?.capabilities?.stageOverride);
+      const stageFrozen = p.status === "integrated" || p.status === "landed";
+      const overrides = p.stageOverrides && typeof p.stageOverrides === "object" ? p.stageOverrides : {};
+      const defaultStageId = Object.keys(overrides).find((sid) => overrideStages.some((st) => st.id === sid)) || overrideStages[0].id;
+      const defaultOv = overrides[defaultStageId] || {};
+      const stageOpts = overrideStages.map((st) => '<option value="' + esc(st.id) + '"' + (st.id === defaultStageId ? " selected" : "") + '>' + esc((st.title || st.id) + " (" + st.id + ")") + '</option>').join("");
+      const roleOpts = '<option value="">保持原角色</option>' + (Array.isArray(method.roles) ? method.roles : []).map((r) => '<option value="' + esc(r.id) + '"' + (defaultOv.role === r.id ? " selected" : "") + '>' + esc((r.title || r.id) + " (" + r.id + ")") + '</option>').join("");
+      let overrideControls = "";
+      if (canStageOverride && !stageFrozen) {
+        overrideControls = '<div data-stage-override data-packet="' + esc(p.id) + '" style="margin-top:6px;display:flex;flex-direction:column;gap:5px">'
+          + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><select data-ov-stage style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px">' + stageOpts + '</select>'
+          + '<input type="text" data-ov-method value="' + esc(defaultOv.method || "") + '" maxlength="64" placeholder="阶段方法（如 TDD 验证驱动）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:170px;flex:1" /></div>'
+          + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><select data-ov-role style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px">' + roleOpts + '</select>'
+          + '<input type="text" data-ov-practices value="' + esc(Array.isArray(defaultOv.practices) ? defaultOv.practices.join(";") : "") + '" placeholder="实践要点（分号分隔）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:170px;flex:1" /></div>'
+          + '<input type="text" data-ov-exit value="' + esc(Array.isArray(defaultOv.exitCriteria) ? defaultOv.exitCriteria.join(";") : "") + '" placeholder="退出标准（分号分隔）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px" />'
+          + '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><input type="text" data-ov-note value="' + esc(defaultOv.note || "") + '" maxlength="500" placeholder="备注 / 切换理由" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;min-width:170px;flex:1" />'
+          + '<input type="text" data-ov-by value="' + esc(defaultOv.by || "") + '" maxlength="80" placeholder="操作者（可选）" style="font-size:11.5px;padding:3px 6px;border:1px solid #d0d7de;border-radius:4px;width:120px" /></div>'
+          + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-ov-save style="font-size:11.5px;padding:3px 9px;border:1px solid #2563eb;border-radius:4px;background:#fff;color:#1d4ed8">保存覆盖</button>'
+          + '<button type="button" data-ov-clear style="font-size:11.5px;padding:3px 9px;border:1px solid #d0a24a;border-radius:4px;background:#fff;color:#8a5a00">清除该阶段覆盖</button></div>'
+          + '</div>';
+      } else if (stageFrozen) {
+        overrideControls = '<div class="muted" style="font-size:11px;margin-top:4px">包已结束（' + esc(p.status) + '），阶段覆盖已冻结</div>';
+      } else {
+        const sidForOverride = state.payload?.selected?.sprintId || "<sprintId>";
+        overrideControls = '<div class="mono" style="font-size:11px;margin-top:4px">阶段覆盖 CLI：node facet/cli/facet.js sprint stage-override --id ' + esc(sidForOverride) + ' --packet ' + esc(p.id) + ' --stage &lt;stageId&gt; [--method "..."] [--role roleId] [--practices &quot;a;b&quot;] [--note &quot;...&quot;] [--clear]</div>';
+      }
+      const ovLog = Array.isArray(p.stageOverrideLog) ? p.stageOverrideLog : [];
+      const ovLogHtml = ovLog.length
+        ? '<ul class="d-list" style="margin-top:6px">' + ovLog.slice().reverse().map((entry) => {
+          const at = entry?.at ? fmtFullTime(Date.parse(entry.at)) : "—";
+          const detail = entry?.action === "clear"
+            ? (entry.previous ? "previous=" + JSON.stringify(entry.previous) : "清除")
+            : [entry.method ? "method=" + entry.method : "", entry.role ? "role=" + entry.role : "", Array.isArray(entry.practices) && entry.practices.length ? "practices=" + entry.practices.join(";") : "", entry.note ? "note=" + entry.note : ""].filter(Boolean).join(" · ");
+          return '<li>' + esc((entry?.action || "override") + " · " + (entry?.stageId || "—") + " · by " + (entry?.by || "—") + " · " + at + (detail ? " — " + detail : "")) + '</li>';
+        }).join("") + '</ul>'
+        : "";
+      sections.push('<div class="d-section"><h3>阶段覆盖（Stage override）</h3>' + overrideControls + ovLogHtml + '</div>');
+    }
+
     const reopenHistory = (Array.isArray(p.stageHistory) ? p.stageHistory : []).filter((h) => h && h.stageId);
     if (reopenHistory.length) {
       const historyRows = reopenHistory.slice().reverse().map((h) => {
@@ -1396,7 +1539,77 @@
       const card = e.target.closest("[data-packet-id]");
       if (card) { e.preventDefault(); openDrawer(card.dataset.packetId); }
     });
+    $("drawerBody").addEventListener("change", (e) => {
+      const stageSel = e.target.closest("[data-ov-stage]");
+      if (!stageSel) return;
+      const wrap = stageSel.closest("[data-stage-override]");
+      if (!wrap) return;
+      const pkt = findPacket(wrap.dataset.packet);
+      const ov = (pkt && pkt.stageOverrides && pkt.stageOverrides[stageSel.value]) || {};
+      const setVal = (sel, val) => { const el = wrap.querySelector(sel); if (el) el.value = val || ""; };
+      setVal("[data-ov-method]", ov.method);
+      setVal("[data-ov-role]", ov.role);
+      setVal("[data-ov-practices]", Array.isArray(ov.practices) ? ov.practices.join(";") : "");
+      setVal("[data-ov-exit]", Array.isArray(ov.exitCriteria) ? ov.exitCriteria.join(";") : "");
+      setVal("[data-ov-note]", ov.note);
+      setVal("[data-ov-by]", ov.by);
+    });
     $("drawerBody").addEventListener("click", async (e) => {
+      const ovSave = e.target.closest("[data-ov-save], [data-ov-clear]");
+      if (ovSave) {
+        const wrap = ovSave.closest("[data-stage-override]");
+        const packetId = wrap && wrap.dataset.packet;
+        const sprintId = state.payload?.selected?.sprintId;
+        if (!packetId || !sprintId) return;
+        const stageEl = wrap.querySelector("[data-ov-stage]");
+        const stage = stageEl ? stageEl.value : "";
+        if (!stage) { window.alert("请选择阶段"); return; }
+        const isClear = ovSave.hasAttribute("data-ov-clear");
+        if (isClear && !window.confirm("确认清除该阶段的覆盖？")) return;
+        const val = (sel) => { const el = wrap.querySelector(sel); return el ? el.value.trim() : ""; };
+        const splitList = (raw) => raw.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean);
+        const payload = { sprintId, packetId, stage, clear: isClear };
+        if (!isClear) {
+          const methodVal = val("[data-ov-method]");
+          const roleVal = val("[data-ov-role]");
+          const practices = splitList(val("[data-ov-practices]"));
+          const exitCriteria = splitList(val("[data-ov-exit]"));
+          const note = val("[data-ov-note]");
+          const by = val("[data-ov-by]");
+          if (methodVal) payload.method = methodVal;
+          if (roleVal) payload.role = roleVal;
+          if (practices.length) payload.practices = practices;
+          if (exitCriteria.length) payload.exitCriteria = exitCriteria;
+          if (note) payload.note = note;
+          if (by) payload.by = by;
+          if (!payload.method && !payload.role && !payload.practices && !payload.exitCriteria && !payload.note) {
+            window.alert("至少填写一项覆盖内容（method/role/practices/exitCriteria/note）");
+            return;
+          }
+        }
+        const originalText = ovSave.textContent;
+        ovSave.disabled = true;
+        ovSave.textContent = "提交中…";
+        try {
+          const res = await fetch("/api/tide/sprint/stage-override", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          let body = null;
+          try { body = await res.json(); } catch { body = null; }
+          if (!res.ok || !body || !body.ok) {
+            throw new Error((body && (body.detail || body.error)) || ("HTTP " + res.status));
+          }
+          await load();
+        } catch (err) {
+          window.alert("阶段覆盖失败：" + (err instanceof Error ? err.message : String(err)));
+          ovSave.disabled = false;
+          ovSave.textContent = originalText;
+        }
+        return;
+      }
       const notifyBtn = e.target.closest("[data-notify-btn]");
       if (notifyBtn) {
         const wrap = notifyBtn.closest("[data-a2a-notify]");

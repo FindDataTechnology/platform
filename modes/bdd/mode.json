@@ -125,6 +125,16 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide"
+        ],
+        "skills": [
+          "tide-flow",
+          "tide-evidence"
+        ],
+        "note": "优先行为场景与验收证据，遵循 Tide 流程与证据要求。"
       }
     }
   },

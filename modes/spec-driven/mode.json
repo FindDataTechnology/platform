@@ -145,6 +145,17 @@
           "packet_failed",
           "verify_failed"
         ]
+      },
+      "abilities": {
+        "packs": [
+          "tide-guide",
+          "architecture-artifacts"
+        ],
+        "skills": [
+          "tide-flow",
+          "architecture-artifact"
+        ],
+        "note": "维护规范文档与可评审架构工件。"
       }
     }
   },
