@@ -58,7 +58,7 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -330,6 +330,9 @@ user_stories:
     status: draft
     roles: [r-marketing-ops]
     domains: [marketing]
+    links:
+      changes:
+        - marketing-campaign-review-evidence
     acceptance:
       - id: acc-mkt-rev-1
         given: 信号已转成线索并关联战役（us-mkt-signal-to-lead-campaign 的上游）
@@ -363,6 +366,12 @@ user_stories:
 
 
 history:
+  - version: 10
+    date: '2026-12-29'
+    note: >-
+      为 us-mkt-campaign-review 登记 links.changes [marketing-campaign-review-evidence]（战役可回查：打开某战役列线索数
+      与新/跟进中/关闭状态 + 线索改归后两战役归组更新、历史归属可查且原始关联记录不丢失；两条场景探针
+      真跑通过，acceptance.yaml 声明 2 条 command-succeeds；故事保持 draft，verified 由 Tide gate/verdict 判定）。
   - version: 9
     date: '2026-12-29'
     note: >-

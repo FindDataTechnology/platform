@@ -1,0 +1,167 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收口 marketing 故事 us-mkt-campaign-review（战役可回查——线索按战役归组，复盘有读数）：核验上一批 pkt-020 已落地的 lib/marketing-campaign-review.js、server/routes/marketing-campaign-review.js、db.js v161 迁移与既有场景探针（acc-mkt-rev-1 / acc-mkt-rev-2 两条真跑 pass，test/marketing-campaign-review.test.mjs 5/5 pass），新增故事证据载体 change marketing-campaign-review-evidence（acceptance.yaml 声明两条场景 + spec 增量与主 spec 同步），并在 product-blueprints/marketing.yaml 为故事登记 links.changes（接续 version 9 升到 10，故事 status 保持 draft，不手改 verified）；重新扫描后 story:marketing:us-mkt-campaign-review 的 no-carrier 缺口消失（改由 change:marketing-campaign-review-evidence 收尾归档候选承接），board 上 scenarioCoverage declared=2/missing=[]。",
+    "changes": [
+      {
+        "area": "openspec/changes/marketing-campaign-review-evidence/（.openspec.yaml、proposal.md、acceptance.yaml、tasks.md、tasks.yaml、specs/marketing-campaign-review-evidence/spec.md）与 openspec/specs/marketing-campaign-review-evidence/spec.md",
+        "description": "新增故事证据载体 change：frontmatter 声明 stories=[us-mkt-campaign-review] 并带 ## Stories 段；acceptance.yaml 以 command-succeeds 把 acc-mkt-rev-1 / acc-mkt-rev-2 绑定到既有场景探针 node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-1|2（expect pass）；spec delta 锁住两条场景判据（打开某战役读出 lead_count 与 新/跟进中/关闭 状态；线索改归后两战役归组更新、归属历史可查、原始关联记录只封口不删除）及声明/蓝图双侧登记口径，并同步落盘 openspec/specs/marketing-campaign-review-evidence/spec.md（主 spec 用 ## Requirements 段）；tasks.yaml 带 review_verify: combined 与 implement/verify 两卡验收命令。"
+      },
+      {
+        "area": "product-blueprints/marketing.yaml",
+        "description": "为 us-mkt-campaign-review 登记 links.changes: [marketing-campaign-review-evidence]，接续当前蓝图 version 9 升到 10、updated 置 2026-12-29 并追加 history v10 说明；故事正文、acceptance 与 status: draft 保持不变（不手改 verified）。"
+      },
+      {
+        "area": "lib/marketing-campaign-review.js / server/routes/marketing-campaign-review.js / server.js / db.js / lib/platform-store.js / scripts/platform-pg-migrate.sql / test/marketing-campaign-review.test.mjs / scripts/test-marketing-stories.mjs（核验，未改动）",
+        "description": "上一批 pkt-020 已落地的实现与探针：MarketingCampaignStore 提供 createCampaign / createLead（campaign_id 必填、signal_ref 回指上游信号、状态闭集 new/following_up/closed 即 新/跟进中/关闭）/ setLeadStatus / reassignLead（旧归属记录只封口 unassigned_at + moved_to_campaign_id，新记录带 moved_from_campaign_id/reason/seq，不删旧记录）/ leadHistory（按 seq 返回完整归属历史）/ campaignReview（lead_count、by_status、leads、attribution_history、ever_lead_count、moved_out_count）；路由走全局会话门，db.js v161 迁移建 marketing_campaigns / marketing_leads / marketing_lead_campaign_links 三张表，PG 基线同形。本包复跑确认行为成立，未重复实现、未改探针。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-015-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review，保留原 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-1",
+        "result": "pass us-mkt-campaign-review.acc-mkt-rev-1: 打开战役：lead_count=3，新/跟进中/关闭各 1（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-marketing-stories.mjs --story us-mkt-campaign-review --scenario acc-mkt-rev-2",
+        "result": "pass us-mkt-campaign-review.acc-mkt-rev-2: 改归 A→B：A lead_count 1→0、B 0→1；原始 link_id/assigned_at 保留，历史 2 条可查（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/marketing-campaign-review.test.mjs",
+        "result": "tests 5 / pass 5 / fail 0 / skipped 0（真实 app.db 迁移链含 v161 + express loopback HTTP：三表建表、acc-mkt-rev-1 线索数与新/跟进中/关闭状态、acc-mkt-rev-2 改归/原始记录封口/线索历史/再改归累计、默认 getDb 装配、错单 400/404/409 拒绝；退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs marketing-campaign-review-evidence",
+        "result": "marketing-campaign-review-evidence: 2 scenario declaration(s) valid（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/marketing.yaml",
+        "result": "product-blueprints/marketing.yaml: OK — 12 story(ies), version 10；✔ strict 通过（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate marketing-campaign-review-evidence --type change --strict && openspec validate marketing-campaign-review-evidence --type spec --strict",
+        "result": "Change 'marketing-campaign-review-evidence' is valid；Specification 'marketing-campaign-review-evidence' is valid（均退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change marketing-campaign-review-evidence",
+        "result": "ensure-purpose: marketing-campaign-review-evidence 已在 delta spec 带 Purpose（或无需补齐）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs board --product=marketing --json（解析 us-mkt-campaign-review 行）",
+        "result": "changes=[marketing-campaign-review-evidence]（gateVerdict=null）；scenarioCoverage total=2 / declared=2 / missing=[]；reasons=[not_approved, change_not_passed, evidence_missing]（no_linked_change 已消失；剩余项因故事仍为 draft 且 change 尚未过 Tide gate 判定、场景证据待门禁执行 acceptance.yaml 探针生成）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { scanRepoGaps } from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"marketing\", limit: 200, ref: \"HEAD\"})'",
+        "result": "marketing 候选缺口 total=5：不再含 story:marketing:us-mkt-campaign-review（no-carrier 故事缺口消失），改由 change:marketing-campaign-review-evidence（收尾归档候选）承接；其余 3 条 change 候选与 1 条 us-mkt-name-to-entity 故事候选均为既有并行/别包范围",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-015-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })（lib/development-doc-objects.js）",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；errors=[]；warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出（退出码 0）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 status 保持 draft，未手改 verified；acc-mkt-rev-1 / acc-mkt-rev-2 场景证据需等 Tide 门禁落地本 change 时按 acceptance.yaml 声明执行探针后生成，当前 board 上该 change gateVerdict 仍为 null（change_not_passed / evidence_missing），本包不伪造证据。",
+      "既有场景探针用内存 SQLite 真跑同一份建表语句 + 存储逻辑；路由/迁移真路径（v161 迁移、真实 loopback HTTP、默认 getDb 装配、错单拒绝）由 test/marketing-campaign-review.test.mjs 5 条测试覆盖，两者合起来对应两条验收场景。",
+      "实现口径诚实边界：本模块只读写本库里的战役/线索归组，不替代 CRM 流水线；「信号→线索」那一段由调用方用 createLead 的 signal_ref 留痕（不假装已接 CRM）。",
+      "本 worktree 原本没有 node_modules，为运行探针与测试建立 node_modules → /Users/chengsishi/finddata/paas/node_modules 符号链接（.gitignore 忽略 node_modules，不入库）。",
+      ".facet-acp-sessions.json 是本工作包开始前就存在的 harness 运行时状态改动，非本包改动，未处理也未纳入交付。",
+      "活跃区仍有 3 条既有 change（facet-bench-observation-consumer、facet-bench-observation-readface、ops-incident-20261228-0052-node-cheap-6-6443）在缺口扫描中，属于并行工作包范围未动；本包新增的 marketing-campaign-review-evidence 任务全部勾选，按流程由后续收尾归档包执行 openspec archive。"
+    ],
+    "followUps": [
+      "Tide 集成落地后运行 story-evidence 聚合，由门禁按 acceptance.yaml 声明执行 acc-mkt-rev-1 / acc-mkt-rev-2 探针并结算 us-mkt-campaign-review 状态；故事是否从 draft 转 ready 由主理人拍板，不手改蓝图状态。",
+      "收尾归档 marketing-campaign-review-evidence 时确认 specs/marketing-campaign-review-evidence/spec.md 已合并到 openspec/specs/marketing-campaign-review-evidence/spec.md（已同步落盘）。",
+      "后续若改动 lib/marketing-campaign-review.js、server/routes/marketing-campaign-review.js 或 db.js v161 迁移，需重跑两条场景探针与 node --test test/marketing-campaign-review.test.mjs 确认口径未漂移。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/marketing-campaign-review-evidence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/marketing-campaign-review-evidence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/marketing-campaign-review-evidence/tasks.md"
+    },
+    {
+      "id": "change-tasks-yaml",
+      "path": "../../../../../openspec/changes/marketing-campaign-review-evidence/tasks.yaml"
+    },
+    {
+      "id": "delta-spec",
+      "path": "../../../../../openspec/changes/marketing-campaign-review-evidence/specs/marketing-campaign-review-evidence/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/marketing-campaign-review-evidence/spec.md"
+    },
+    {
+      "id": "campaign-review-lib",
+      "path": "../../../../../lib/marketing-campaign-review.js"
+    },
+    {
+      "id": "campaign-review-routes",
+      "path": "../../../../../server/routes/marketing-campaign-review.js"
+    },
+    {
+      "id": "db-migrations",
+      "path": "../../../../../db.js"
+    },
+    {
+      "id": "campaign-review-test",
+      "path": "../../../../../test/marketing-campaign-review.test.mjs"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-marketing-stories.mjs"
+    },
+    {
+      "id": "marketing-blueprint",
+      "path": "../../../../../product-blueprints/marketing.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-015 收口 marketing 故事 us-mkt-campaign-review：核验既有实现与两条场景探针真跑通过（acc-mkt-rev-1 / acc-mkt-rev-2，test/marketing-campaign-review.test.mjs 5/5），新增故事证据载体 change marketing-campaign-review-evidence（acceptance.yaml + spec delta 与主 spec 同步），在 product-blueprints/marketing.yaml 登记 links.changes（version 9→10，故事保持 draft），并补全本变更摘要对象实例（status=review）、记录真实命令输出与验证边界。"
+    }
+  ]
+}
