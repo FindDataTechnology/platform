@@ -1,0 +1,179 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-spec",
+  "title": "Active adapter 消费解析规格（us-ability-training-adapter-consumption）",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "spec-driven-spec",
+  "template": {
+    "id": "doc-spec-driven-spec",
+    "version": "1.0.0",
+    "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+  },
+  "blocks": {
+    "summary": "为蓝图故事 us-ability-training-adapter-consumption 锁定 active adapter 只读消费解析契约：新增 resolve-active-adapter --registry REG --out ACTIVE_JSON，从 registry active 指针出发重新核对 active.json、adapter record（含 adapter_dir、run_dir、adapter_manifest_digest 与六项 provenance）、training_run.json、adapter_manifest.json 及 adapter_dir 内所有文件摘要，成功时确定性写出 schema=bench-observation-active-adapter.v1 的 active_adapter.json（含 adapter_id、adapter_digest、run_id、adapter_dir、base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest 与 verified_files_digest）；解析随 active 指针即时变化（A→B→A，同一 active 重复输出字节一致）；缺文件报 ACTIVE_ADAPTER_MISSING、内容或摘要漂移报 ACTIVE_ADAPTER_MUTATED、provenance 不一致报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零退出、不写/不覆盖 --out、不改 active 指针、registry/audit/adapter 目录只读且不复制权重。范围不含真实推理加载与旧 registry 记录迁移；影响实现口径的裁定（adapter record 增量 adapter_dir 与 run_dir、verified_files_digest 复用 adapter_digest 算法、输出顶层恰 13 键、错误码归类与检查优先级）已固化在 requirements 与 interfaces，无阻塞性未决问题。",
+    "goals": [
+      "提供只读解析命令 resolve-active-adapter --registry REG --out ACTIVE_JSON：按 active 指针解析当前 active adapter，成功时确定性写出 schema=bench-observation-active-adapter.v1 的 active_adapter.json（13 个顶层键，含目录、加载参数 provenance、manifest digest 与重算的 verified_files_digest），同一 active 下重复输出字节一致。",
+      "补齐登记链路：apply-eval-gate 登记的 adapter record 包含 adapter_dir 与定位 run 所需的 run_dir（并保留既有 adapter_manifest_digest 与 provenance），rollback-adapter 语义不变，回滚与晋升后下一次解析自动跟随 active 指针（A→B→A），无需改配置或清缓存。",
+      "解析时全量重校验 active 指针、adapter record、training_run.json、adapter_manifest.json 与 adapter_dir 内文件摘要一致；缺失、漂移、provenance 不一致分别具名报 ACTIVE_ADAPTER_MISSING / ACTIVE_ADAPTER_MUTATED / ACTIVE_ADAPTER_PROVENANCE_MISMATCH，fail-closed 非零退出且不写出或覆盖 --out、不自动改动 active 指针。",
+      "保证解析命令全程只读：不修改 registry（active.json、audit.jsonl、adapters/、eval-reports/、gates/）与 adapter_dir 任何文件，不追加审计，不复制 adapter 权重；失败前后 registry 与 adapter 文件指纹保持不变。",
+      "以可复跑的只读探针场景（scripts/test-ability-training-stories.mjs 两条场景）与上游 pytest（-k adapter_consumption）给出证据口径，不把 fixture 或手工拼装数据冒充真实证据，不手改蓝图把故事标成 verified。"
+    ],
+    "nonGoals": [
+      "不实现推理运行时的模型/adapter 权重加载、tokenizer 加载、GPU 推理或模型下载；本故事只产出指向已校验 adapter 目录的加载描述文件 active_adapter.json。",
+      "不新增 HTTP API、写接口、独立服务、数据库或缓存层；不实现或改动 training-loop pipeline/index 与 HTTP API、eval runner、production readiness、eval robustness 等其他故事。",
+      "不改变 apply-eval-gate 的门禁阈值/评分/阻止/晋升/审计 seq 语义与 rollback-adapter 的目标选择/审计事件语义；不改 adapter_digest 哈希算法、adapter_manifest schema/校验规则与 adapter record 既有字段语义（仅增量写 adapter_dir 与 run_dir）。",
+      "不要求也不扩展 validate-adapter-registry 与 adapter-status 的既有检查项/输出字段（保持既有语义与既有探针兼容）；不提供旧 registry adapter record 的自动迁移或补写——缺 adapter_dir/run_dir 的旧记录由解析命令 fail-closed 拒绝（ACTIVE_ADAPTER_MISSING）。",
+      "不防御同时改写 active/record/run/manifest 与文件且使全部摘要和记录自洽的拥有者级篡改（无外部签名/远程 attestation）；不自动修复、不自动回滚，失败后只由显式 rollback-adapter 切回有效 adapter。",
+      "不在 active_adapter.json 中复制训练/评估指标、文件级清单、权重内容或时间戳/主机信息；解析命令不复制、移动或硬链接 adapter 目录内任何文件。",
+      "不修改 product-blueprints/*.yaml、历史归档或台账来把未完成工作标成完成；不把 fixture adapter 或契约验证升级为真实模型权重结论。",
+      "未决项：无阻塞性未决；影响实现口径的裁定（① adapter record 增量 adapter_dir 与 run_dir，均由 apply-eval-gate 写入规范化绝对路径；② verified_files_digest 复用既有 adapter_digest 算法并在成功时等于 adapter_digest；③ active_adapter.json 顶层键恰为 schema+12 字段、UTF-8 indent=2 sort_keys 尾换行；④ 缺 active 指针报既有 NO_ACTIVE_ADAPTER、JSON/schema 损坏报 REGISTRY_INVALID、缺失类报 ACTIVE_ADAPTER_MISSING、漂移类报 ACTIVE_ADAPTER_MUTATED、不一致类报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，且缺文件优先于摘要漂移；⑤ 缺 adapter_dir/run_dir 的旧记录不迁移、直接 fail-closed）已固化在 requirements 与 interfaces，变更须先修订本规格。"
+    ],
+    "requirements": [
+      {
+        "id": "REQ-CONSUME-01",
+        "statement": "resolve-active-adapter --registry REG --out ACTIVE_JSON MUST 从 <REG>/active.json 的 adapter_id 定位 <REG>/adapters/<adapter_id>.json，在通过全部一致性校验后成功写出 --out 文件：UTF-8 JSON（ensure_ascii=False、indent=2、sort_keys=True、末尾换行，与既有 _write_json 一致），顶层键恰为 schema 与 adapter_id、adapter_digest、run_id、adapter_dir、base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest、verified_files_digest 共 13 键，schema 固定为 bench-observation-active-adapter.v1；字段值取经重校验一致的 active 指针/record/run/manifest 值（adapter_dir 为登记时的规范化绝对路径，provenance 六字段含可空的 tokenizer、tokenizer_revision、peft_config 原样输出，adapter_manifest_digest 为 adapter_manifest.json 原始字节 sha256）；verified_files_digest MUST 用与既有 adapter_digest 相同算法对 adapter_dir 下全部普通文件（递归、跳过符号链接）重算（相对 POSIX 路径→文件原始字节 sha256 的映射做 canonical JSON 后取 sha256），成功时 MUST 等于 adapter_digest；成功时 exit 0 且 stdout 输出同一 JSON 文档；同一 active 且磁盘状态不变时重复执行 --out 字节一致；解析结果随 active 指针即时变化（A→B→A 后 A 的输出与初次 A 字节一致），不依赖配置改动或缓存。",
+        "acceptance": [
+          "在 active=A、晋升 B 后、rollback-adapter 回到 A 后依次执行 resolve-active-adapter --registry REG --out ACTIVE_JSON：三次均 exit 0，输出文件为 active_adapter.json，schema=bench-observation-active-adapter.v1 且顶层恰含 13 键；adapter_id/adapter_digest/run_id/adapter_dir/base_model/base_model_revision/tokenizer/tokenizer_revision/adapter_format/peft_config/adapter_manifest_digest 与当前 active 对应的 record/run/manifest 一致，任意两次 A 状态输出逐字节相同、B 状态输出与 A 状态不同。",
+          "同一 active 下连续两次执行 resolve-active-adapter 输出同一 --out 文件字节一致（sha256 相同）；输出中 verified_files_digest 等于 adapter_digest 且等于对实际 adapter_dir 文件重算的 files digest。",
+          "输出文件为 UTF-8、两空格缩进、键按字典序排序且以换行结尾，不含时间戳或随机字段；tokenizer/tokenizer_revision/peft_config 为 null 时原样输出 null，非 null 时与 record/run/adapter_manifest 一致。"
+        ]
+      },
+      {
+        "id": "REQ-CONSUME-02",
+        "statement": "apply-eval-gate 在门禁通过并登记 adapter record 时 MUST 在 <REG>/adapters/<adapter_id>.json 增量写入 adapter_dir（复制 training_run.json 的 adapter_dir，规范化绝对路径字符串）与 run_dir（--run 指向的 run 目录规范化绝对路径，供解析定位 training_run.json），同时保留既有字段（adapter_id、adapter_digest、run_id、job_id、package、config_hash、seed、base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest、eval_report_id、eval_report_digest、gate_id、gate_passed、adapter_files、policy）；run 记录缺非空 adapter_dir 时 apply-eval-gate MUST 在写入 registry 前以 RUN_INVALID 拒绝且不改动 active/audit；rollback-adapter 的参数面与既有语义保持不变，回滚后 active.adapter_id 指向目标已登记 adapter 且追加 adapter_rolled_back 审计，下一次 resolve MUST 解析目标 adapter。",
+        "acceptance": [
+          "通过门禁登记的 adapter A/B record 均包含 adapter_dir == run.adapter_dir、run_dir == 传入 --run 的规范化绝对目录，且 adapter_manifest_digest、provenance 六字段与既有字段保持原值；apply-eval-gate 之后 validate-adapter-registry 与 adapter-status 仍 valid=true 且既有字段/审计事件语义不变。",
+          "active=A 时解析得 A；晋升 B 后 active.adapter_id=B 且解析得 B；rollback-adapter（默认 previous 或 --to A）后 active.adapter_id=A 并追加 adapter_rolled_back 审计，下一次解析得 A 且输出与初次 A 字节一致。",
+          "对缺非空 adapter_dir 的 run 执行 apply-eval-gate：exit 1 且 stderr 报 RUN_INVALID，registry 的 active/audit 不变。"
+        ]
+      },
+      {
+        "id": "REQ-CONSUME-03",
+        "statement": "resolve-active-adapter MUST 在写 --out 前从磁盘重新读取并核对（不缓存）：(a) active.json 存在（缺→NO_ACTIVE_ADAPTER）、为合法 JSON 对象且 schema=bench-observation-adapter-registry.v1、adapter_id 非空（否则 REGISTRY_INVALID）；(b) adapters/<adapter_id>.json 存在（缺→ACTIVE_ADAPTER_MISSING）且为合法 JSON 对象、schema=bench-observation-adapter.v1（否则 REGISTRY_INVALID）；(c) record 的 adapter_dir、run_dir 为非空字符串，adapter_dir 目录存在、run_dir 下 training_run.json 存在、record.adapter_files 含 adapter_manifest.json 且其文件存在，任一缺失→ACTIVE_ADAPTER_MISSING；(d) 重新枚举 adapter_dir 下全部普通文件并逐文件核对 record.adapter_files：任一被记录文件缺失→ACTIVE_ADAPTER_MISSING；出现未记录文件、任一文件 sha256 或 bytes 不符、重算 files digest≠record.adapter_digest、adapter_manifest.json 原始字节 sha256≠record.adapter_manifest_digest→ACTIVE_ADAPTER_MUTATED；(e) adapter_manifest.json 须为合法 JSON 且 schema=bench-observation-adapter-manifest.v1，base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config 与 record 一致；(f) training_run.json 须为合法 JSON 且 schema=bench-observation-training-run.v1，run_id、adapter.adapter_id、adapter.adapter_digest、adapter.files、adapter_dir、adapter_manifest_digest、adapter_provenance 六字段与 record 一致；(g) active 与 record 的 adapter_id、adapter_digest、run_id、adapter_manifest_digest、base_model、base_model_revision、adapter_format、gate_id、eval_report_id、package_id、dataset_id、job_id 一致；(e)(f)(g) 任一不满足→ACTIVE_ADAPTER_PROVENANCE_MISMATCH；缺文件归类 MUST 先于摘要漂移（删除文件报 ACTIVE_ADAPTER_MISSING 而非 ACTIVE_ADAPTER_MUTATED）。",
+        "acceptance": [
+          "合法状态解析成功：重算 files digest == record.adapter_digest == run.adapter.adapter_digest == active.adapter_digest == 输出 adapter_digest == 输出 verified_files_digest；sha256(adapter_manifest.json 原始字节) == record/run/active.adapter_manifest_digest == 输出 adapter_manifest_digest。",
+          "在 active adapter 目录删除任一被记录文件（如 weights.bin 或 adapter_manifest.json）：resolve-active-adapter 非零退出（1），stderr 含 ACTIVE_ADAPTER_MISSING；修改权重文件内容或新增未记录文件：非零退出且 stderr 含 ACTIVE_ADAPTER_MUTATED；修改 adapter_manifest.json 字节但不改 record：非零退出且 stderr 含 ACTIVE_ADAPTER_MUTATED。",
+          "篡改 adapter record 的 provenance 字段（如 base_model）或 training_run.json 的 adapter_provenance 字段使其与 record/manifest 不一致：非零退出（1）且 stderr 含 ACTIVE_ADAPTER_PROVENANCE_MISMATCH；篡改 record 的 adapter_dir 使其与 run.adapter_dir 不一致同样报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH。"
+        ]
+      },
+      {
+        "id": "REQ-CONSUME-04",
+        "statement": "任何校验失败 MUST fail-closed：exit 1（CLI 用法错误 exit 2），stderr 输出 resolve-active-adapter: {code, message, details} JSON（details 可选），stdout 不输出解析文档；MUST NOT 写出或覆盖 --out（原不存在保持不存在且不创建父目录，原存在保持逐字节不变）；MUST NOT 修改 registry 下任何文件（active.json、audit.jsonl、adapters/、eval-reports/、gates/）或 adapter_dir 内任何文件，不追加审计、不自动改动 active 指针、不自动回滚、不复制 adapter 权重；失败后用显式 rollback-adapter 切换到另一有效已登记 adapter 再执行 resolve MUST 恢复成功。错误码归类：无 active 指针→NO_ACTIVE_ADAPTER；active/record 非法 JSON 或 schema 不符→REGISTRY_INVALID；记录/目录/文件/run 缺失→ACTIVE_ADAPTER_MISSING；内容或摘要漂移→ACTIVE_ADAPTER_MUTATED；provenance/绑定/schema 不一致→ACTIVE_ADAPTER_PROVENANCE_MISMATCH。",
+        "acceptance": [
+          "对缺文件、改权重内容、篡改 adapter_manifest、provenance 不一致四类反例执行 resolve-active-adapter：退出码 1，stderr 含对应错误码（ACTIVE_ADAPTER_MISSING / ACTIVE_ADAPTER_MUTATED / ACTIVE_ADAPTER_PROVENANCE_MISMATCH），预先存在的 --out 守卫文件逐字节未变（不存在时保持不存在），stdout 不含 active_adapter 文档。",
+          "每次失败前后 registry 的 active.json/audit.jsonl 与全部 adapter 文件的指纹（路径集合+各文件 sha256）完全一致，active.json 的 adapter_id 不变（不自动改动 active 指针）；成功执行也只写 --out 单个文件、不复制 adapter 目录任何文件。",
+          "失败后对另一有效已登记 adapter 执行 rollback-adapter exit 0，随后 resolve-active-adapter exit 0 并写出该有效 adapter 的 active_adapter.json；对无 active 指针的 registry 执行 resolve 非零退出不写 --out（NO_ACTIVE_ADAPTER）。"
+        ]
+      },
+      {
+        "id": "REQ-CONSUME-05",
+        "statement": "故事两条验收场景 MUST 各由只读可复跑探针 node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-1 或 acc-ability-training-adapter-consumption-2 在临时目录验证（通过 ABILITY_TRAINING_UPSTREAM_REPO / ABILITY_TRAINING_EXPORTS_DIR / ABILITY_TRAINING_PYTHON 只读复用上游 CLI 与 v24 ready 包，不写库、不改上游仓或导出根目录）；上游契约 MUST 有函数名含 adapter_consumption 的 pytest 用例覆盖解析成功/晋升回滚确定性/只读与全部反例并可用 -k adapter_consumption 选中；既有 us-ability-training-loop（acc-ability-training-loop-3）与 us-ability-training-heldout-eval 探针不回归。",
+        "acceptance": [
+          "scenario acc-ability-training-adapter-consumption-1 exit 0 且输出以 pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-1 开头：record 含 adapter_dir/run_dir，A→解析→晋升 B→解析→rollback A→解析，输出 13 键字段、A→B→A 即时切换、同 active 重复字节一致、verified_files_digest==adapter_digest、registry/active/audit 与 adapter 文件指纹不变且无权重复制。",
+          "scenario acc-ability-training-adapter-consumption-2 exit 0 且输出以 pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-2 开头：缺文件→ACTIVE_ADAPTER_MISSING、改权重→ACTIVE_ADAPTER_MUTATED、篡改 manifest→ACTIVE_ADAPTER_MUTATED、record 与 run/manifest provenance 不一致→ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零且不写出/不覆盖 --out、active 指针不变、registry active/audit 与 adapter 文件指纹不变；随后 rollback 到有效 adapter 再解析恢复成功。",
+          "上游 pytest -k adapter_consumption 选中用例全部 passed（0 failed）；既有 acc-ability-training-loop-3 探针与 heldout-eval 探针仍 pass。"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "resolve-active-adapter --registry REG --out ACTIVE_JSON",
+        "contract": "只读解析当前 active adapter。参数：--registry REG（adapter registry 目录，必填）、--out ACTIVE_JSON（输出 active_adapter.json 路径，必填）。成功：先在内存完成全部校验与序列化，最后仅写出 --out 一个文件（父目录不存在时创建），exit 0，stdout 输出同一 JSON 文档。失败：exit 1（argparse 用法错误 exit 2），stderr 输出 resolve-active-adapter: {\"code\": ..., \"message\": ..., \"details\"?: ...} JSON，stdout 不输出解析文档，不写出/不覆盖 --out（原存在保持逐字节不变、原不存在保持不存在、不创建其父目录），不修改 registry（active.json/audit.jsonl/adapters/eval-reports/gates）与 adapter_dir 内任何文件，不自动改动 active 指针，不复制 adapter 权重。每次调用重新从磁盘读取，无持久缓存：晋升或 rollback-adapter 后下一次调用即输出新 active。"
+      },
+      {
+        "name": "active_adapter.json（schema=bench-observation-active-adapter.v1）",
+        "contract": "顶层键恰为 13 个：schema（固定 bench-observation-active-adapter.v1）、adapter_id、adapter_digest、run_id、adapter_dir、base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest、verified_files_digest。字段来源（全部经重校验一致）：adapter_id/adapter_digest/run_id 取 active 指针与 adapter record 一致值；adapter_dir 为 record 中登记的规范化绝对路径且与 run.adapter_dir 一致；base_model/base_model_revision/tokenizer/tokenizer_revision/adapter_format/peft_config 为 provenance 六字段，取 record、run.adapter_provenance、adapter_manifest.json 三方一致值（tokenizer、tokenizer_revision、peft_config 允许 null 并原样保留）；adapter_manifest_digest 为 adapter_manifest.json 原始字节 sha256 且与 record/run/active 一致；verified_files_digest 为解析时对 adapter_dir 下全部普通文件（递归、跳过符号链接，与既有 _adapter_files 同语义）按相对 POSIX 路径→文件原始字节 sha256 映射做 canonical JSON（sort_keys、分隔符 ','/':'）后取 sha256，与既有 adapter_digest 同算法，成功时必等于 adapter_digest。序列化：UTF-8、json.dumps(ensure_ascii=False, indent=2, sort_keys=True) 加换行；不含时间戳、主机信息、文件级明细或权重内容。同一 active 且磁盘状态不变时重复调用字节一致；A→B→A 后 A 的输出与初次 A 字节一致。"
+      },
+      {
+        "name": "adapter record 增量字段与登记/回滚联动（apply-eval-gate / rollback-adapter）",
+        "contract": "apply-eval-gate 在门禁通过并写 adapters/<adapter_id>.json 时 MUST 增量写入 adapter_dir（复制 training_run.json 的 adapter_dir，规范化绝对路径字符串）与 run_dir（--run 规范化绝对路径目录，供解析定位 training_run.json），既有字段（adapter_id、adapter_digest、run_id、job_id、package、config_hash、seed、base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest、eval_report_id、eval_report_digest、gate_id、gate_passed、adapter_files、policy）保持不变；run 记录缺非空 adapter_dir 时在写入 registry 前以 RUN_INVALID 拒绝且不改 active/audit；门禁被阻止时不写 record。rollback-adapter 参数与语义不变（默认切回 previous_adapter_id 或 --to 指定已登记 adapter，写 active.json 并追加 adapter_rolled_back 审计），目标 record 必须已含 adapter_dir/run_dir 才能被解析。旧 registry 记录缺 adapter_dir/run_dir 时不自动迁移，解析报 ACTIVE_ADAPTER_MISSING。"
+      },
+      {
+        "name": "解析重校验清单与错误码优先级",
+        "contract": "写 --out 前按序校验：(1) active.json 存在（否则 NO_ACTIVE_ADAPTER）、合法 JSON 对象且 schema=bench-observation-adapter-registry.v1 且 adapter_id 非空（否则 REGISTRY_INVALID）；(2) adapters/<adapter_id>.json 存在（否则 ACTIVE_ADAPTER_MISSING）、合法且 schema=bench-observation-adapter.v1（否则 REGISTRY_INVALID）；(3) record 的 adapter_dir/run_dir 为非空字符串（否则 ACTIVE_ADAPTER_MISSING）；adapter_dir 目录存在、run_dir 下 training_run.json 存在、record.adapter_files 含 adapter_manifest.json 且其文件存在，任一缺失→ACTIVE_ADAPTER_MISSING；record.adapter_files 任一被记录文件在 adapter_dir 缺失→ACTIVE_ADAPTER_MISSING；(4) 重新枚举 adapter_dir 全部普通文件计算 {sha256, bytes} 与 files digest：出现未记录文件、任一文件 sha256 或 bytes 不一致、重算 files digest != record.adapter_digest、adapter_manifest.json 原始字节 sha256 != record.adapter_manifest_digest → ACTIVE_ADAPTER_MUTATED；(5) adapter_manifest.json 可解析为 JSON 且 schema=bench-observation-adapter-manifest.v1，其 base_model/base_model_revision/tokenizer/tokenizer_revision/adapter_format/peft_config 与 record 一致；training_run.json 可解析且 schema=bench-observation-training-run.v1；run 的 run_id、adapter.adapter_id、adapter.adapter_digest、adapter.files、adapter_dir、adapter_manifest_digest、adapter_provenance 六字段与 record 一致；active 与 record 的 adapter_id、adapter_digest、run_id、adapter_manifest_digest、base_model、base_model_revision、adapter_format、gate_id、eval_report_id、package_id、dataset_id、job_id 一致；任一不满足→ACTIVE_ADAPTER_PROVENANCE_MISMATCH。缺文件归类优先于摘要漂移（删除文件报 ACTIVE_ADAPTER_MISSING 而非 ACTIVE_ADAPTER_MUTATED）。"
+      },
+      {
+        "name": "错误码与退出码契约",
+        "contract": "resolve-active-adapter：exit 0=校验全部通过并写出 --out；exit 1=任一 fail-closed 失败（NO_ACTIVE_ADAPTER、REGISTRY_INVALID、ACTIVE_ADAPTER_MISSING、ACTIVE_ADAPTER_MUTATED、ACTIVE_ADAPTER_PROVENANCE_MISMATCH）；exit 2=CLI 用法错误（缺 --registry/--out 或未知参数）；stderr 为 resolve-active-adapter: {\"code\": \"...\", \"message\": \"...\", \"details\"?: ...}。ACTIVE_ADAPTER_MISSING=artifact/记录字段/文件缺失；ACTIVE_ADAPTER_MUTATED=文件内容或摘要漂移（含未记录文件、manifest 字节与摘要不符）；ACTIVE_ADAPTER_PROVENANCE_MISMATCH=record/run/manifest/active 之间 provenance、绑定或 schema 不一致。任何失败均不改 registry/active/audit/adapter 文件，不写/不覆盖 --out；失败后 rollback-adapter 到有效已登记 adapter exit 0，下一次 resolve 恢复成功。"
+      },
+      {
+        "name": "只读与不复制契约",
+        "contract": "resolve-active-adapter 对 registry 目录与 adapter_dir 全程只读：不写/不删/不改 active.json、audit.jsonl、adapters/、eval-reports/、gates/ 与 adapter_dir 内任何文件，不追加审计、不创建锁或临时文件；不复制、移动或硬链接 adapter 权重到任何位置；成功路径只写 --out 一个 JSON 文件（内容仅为解析元数据）。失败前后（除显式 rollback-adapter 外）registry 与 adapter 文件的路径集合及各文件 sha256 指纹必须完全一致。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; const r = validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/run-ability-training-20261230-014123-1/pkt-001-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } }); console.log(JSON.stringify(r));\"",
+        "expected": "输出中 status 为 present、detail 为对象实例有效（doc-spec-driven-spec@1.0.0 · review），checks 含 no-placeholder-markers 与 refs-resolve 且 object.errors 为空。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-1",
+        "expected": "exit 0，输出以 pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-1 开头：A 登记 record 含 adapter_dir/run_dir 与 provenance；active=A、晋升 B、rollback 回 A 三次解析均输出 schema=bench-observation-active-adapter.v1 的 13 键 active_adapter.json 且 A→B→A 即时切换、两次 A 逐字节一致、verified_files_digest==adapter_digest；解析只读、不改 registry/active/audit、不复制权重。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-consumption --scenario acc-ability-training-adapter-consumption-2",
+        "expected": "exit 0，输出以 pass us-ability-training-adapter-consumption.acc-ability-training-adapter-consumption-2 开头：删文件→ACTIVE_ADAPTER_MISSING；改权重→ACTIVE_ADAPTER_MUTATED；篡改 adapter_manifest→ACTIVE_ADAPTER_MUTATED；record 与 run/manifest provenance 不一致→ACTIVE_ADAPTER_PROVENANCE_MISMATCH；均非零退出、--out 不写出/不覆盖、active 指针不变、registry active/audit 与 adapter 文件指纹不变；rollback 到有效 adapter 后解析恢复成功。"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py -k \"adapter_consumption or heldout_eval\"",
+        "expected": "以 adapter_consumption 选中的新增用例与 3 个既有 heldout_eval 用例全部 passed、0 failed，覆盖解析成功/A→B→A 切换与确定性、record 增量 adapter_dir/run_dir、只读约束与缺文件/漂移/provenance 不一致反例。"
+      },
+      {
+        "command": "cd /Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 && /Users/chengsishi/finddata/law-bench-internal/.venv/bin/python scripts/bench_obs.py resolve-active-adapter --help",
+        "expected": "exit 0，usage 含 resolve-active-adapter 与 --registry、--out 参数说明。"
+      },
+      {
+        "command": "ABILITY_TRAINING_UPSTREAM_REPO=/Users/chengsishi/finddata/zhiyantai-internal-ability-obs-20261229 ABILITY_TRAINING_EXPORTS_DIR=/Users/chengsishi/finddata/obs-training-exports ABILITY_TRAINING_PYTHON=/Users/chengsishi/finddata/law-bench-internal/.venv/bin/python node scripts/test-ability-training-stories.mjs --story us-ability-training-loop --scenario acc-ability-training-loop-3",
+        "expected": "exit 0，输出 pass us-ability-training-loop.acc-ability-training-loop-3 且 adapter-status valid=true、2 adapters、5 条审计事件序列不变，证明 apply-eval-gate/rollback-adapter 既有语义与 adapter record 增量字段兼容无回归。"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "expected": "exit 0，ability-training 蓝图 strict 校验通过，us-ability-training-adapter-consumption 保持 draft 且 acc-ability-training-adapter-consumption-1/2 场景存在（本规格不改蓝图；worktree 缺 node_modules 时复用仓库依赖后执行）。"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-training.yaml",
+      "note": "能力训练蓝图：us-ability-training-adapter-consumption 故事与两条验收场景（status=draft）"
+    },
+    {
+      "path": "../../../../../scripts/test-ability-training-stories.mjs",
+      "note": "既有 ability-training 故事探针脚本（待新增 us-ability-training-adapter-consumption 两个场景；复用现有 setupLoop/writeLoopInputs/applyLoopGate 助手）"
+    },
+    {
+      "path": "../../../../../docs/ability-training-data.md",
+      "note": "ability 训练数据契约：训练闭环与 adapter registry 边界"
+    },
+    {
+      "path": "../../../../../openspec/changes/ability-training-loop-evidence/specs/ability-training-loop-evidence/spec.md",
+      "note": "既有 adapter registry 晋升/阻止/回滚/审计事件与 record 绑定证据口径（回归基线）"
+    },
+    {
+      "path": "../../../../../openspec/changes/ability-training-heldout-eval-evidence/specs/ability-training-heldout-eval-evidence/spec.md",
+      "note": "相邻已实现 story 的规格/证据范式参考（冻结评估集）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-training/README.md",
+      "note": "ability-training spec-driven 基线说明与跨仓迭代流程"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/run-ability-training-20261229-233640-1/pkt-003-spec/instance.json",
+      "note": "上一轮同蓝图规格对象示例（模板 pin 与 verification 命令格式基线）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-spec-driven-spec@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全 us-ability-training-adapter-consumption 规格：目标/非目标、5 条 REQ（resolve-active-adapter 输出契约、adapter record 增量 adapter_dir/run_dir 与回滚链路、解析时重校验一致性、fail-closed 只读语义、可复跑证据）、6 条接口契约与验证命令，状态置 review"
+    }
+  ]
+}
