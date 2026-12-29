@@ -16,10 +16,16 @@ Tide `spec-driven` 开发模式基线。选它不是把方向做重，而是因�
   - 6 条已有证据覆盖的 `status: draft` 故事：`us-ability-training-lineage`、`us-ability-training-export`、
     `us-ability-training-readiness`、`us-ability-training-agentic-projection`、
     `us-ability-training-package-integrity`、`us-ability-training-loop`。
-  - v4 新登记 3 条等待 Tide Sprint 的下一阶段故事（无 links.changes，形成真实 story gap）：
+  - v4 登记 3 条故事（无 links.changes，形成真实 story gap）：
     `us-ability-training-heldout-eval`（冻结 held-out 评估集与防训练泄漏）、
     `us-ability-training-eval-runner`（外部 evaluator 执行契约与 eval_run 证据）、
     `us-ability-training-adapter-provenance`（base model/tokenizer/PEFT 格式与 adapter_manifest 校验）。
+  - v5 再纳入 5 条软件可控的后续迭代故事（同样等待 Tide Sprint）：
+    `us-ability-training-production-readiness`（production 规模/逐 ability/outcome 标签覆盖准入）、
+    `us-ability-training-eval-robustness`（多报告均值/样本标准差/95% 区间与稳定性门禁）、
+    `us-ability-training-loop-pipeline`（端到端训练闭环流水线、失败即停与幂等重跑）、
+    `us-ability-training-loop-api`（训练闭环确定性只读索引与 HTTP 只读 API）、
+    `us-ability-training-adapter-consumption`（active adapter 解析校验与回滚即时生效）。
   - v3 登记了两个证据 change：`ability-training-v25-package-integrity-evidence`
     （新格式包缺 normalized_leakage/length_profile/readiness 判 invalid，legacy 包保持兼容）
     与 `ability-training-loop-evidence`（训练 job/run 确定性、评估报告 value/n/null/absent、
@@ -59,8 +65,10 @@ fixture adapter 仅用于契约验证，不是可用模型权重）。本目录�
   `ability-training-loop-evidence`；真实 GPU QLoRA/SFT 训练未运行，实际模型权重产出属于后续迭代，
   不能把 fixture adapter 当作可用模型权重。
 - 真实 GPU QLoRA/SFT 实跑与真实推理评估依赖外部 GPU/远程训练资源，不进入自动 Sprint 队列；资源具备后
-  按 `us-ability-training-adapter-provenance` / `us-ability-training-eval-runner` 的契约补真实 live 证据，
-  不能把 fixture 结果升级为真实模型结论。
+  按 `us-ability-training-adapter-provenance` / `us-ability-training-eval-runner` /
+  `us-ability-training-adapter-consumption` 的契约补真实 live 证据，不能把 fixture 结果升级为真实模型结论。
+- v5 的只读索引/API 故事（`us-ability-training-loop-api`）不新增训练闭环写接口；训练、评估、晋升与回滚
+  仍只通过显式 CLI 与门禁命令执行。
 - 新格式训练包自 v25 起缺 normalized_leakage/length_profile/readiness 任一块判 invalid；legacy 包
   仍按旧 seed 复算 package_id 并保留 legacy warning（见 `us-ability-training-package-integrity`）。
 - 不强制 ability 与 spawn 一一绑定；不可变版本 + append-only 谱系 + spawn 挂载快照保证可追溯。

@@ -11,19 +11,24 @@
 # adapter 基础模型/格式 provenance；真实 GPU QLoRA/SFT 实跑与真实推理评估依赖外部 GPU 资源，
 # 不放进自动 Sprint 队列，待 GPU/远程训练资源接入后按同一契约补 live 证据。
 #
+# v5 继续纳入 5 条软件可控的后续迭代故事：production 数据与标签覆盖准入、多报告评估稳健性、
+# 端到端训练闭环流水线、训练闭环只读索引/API、active adapter 消费解析与回滚传播；真实 GPU
+# 训练/推理权重加载仍作为外部资源边界，不以 fixture 结果冒充真实模型结论。
+#
 # 与相邻蓝图的边界：
 # - `bench-observation.yaml`：统一观测内核（事实信封、指标定义、快照与采集健康），是本蓝图的数据上游；
 # - `ability-decision-model.yaml`：ADM 选项打分模型专属方案（Qwen3.5-0.8B LoRA、shadow/canary、资源审批）；
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-29
 
 vision: >-
   让每一次 ability 执行都成为可追溯、可复现、可准入的训练资产：能力定义可以快速拆分、合并与升级，
   spawn 不再被强制绑定到冻结的 ability，但训练数据始终能还原当时的不可变版本、挂载上下文与质量边界；
-  下游只消费通过了显式门禁、带数据卡与校验回执的训练包，并最终把训练与评估产物反向绑定到同一份数据版本。
+  下游只消费通过了显式门禁、带数据卡与校验回执的训练包，并最终把训练与评估产物反向绑定到同一份数据版本，
+  同时让闭环在生产数据门槛、统计稳健性、自动化编排与运行时消费上可复算、可拒绝、可回滚。
 
 problem: >-
   能力定义仍在快速迭代：同一 ability 会从一种做法拆成多个版本、被合并或更名，spawn 实际挂载的是一组
@@ -31,7 +36,9 @@ problem: >-
   会被新定义悄悄重写，无法回答「这条训练数据来自哪一版能力、哪套运行上下文、哪个任务组」。
   同时，观测事实与训练消费之间缺少确定性契约：手工拼训练行会导致 split 泄漏、截断失真、重复计费、
   缺失观测被猜成 0，以及「能不能进训练」只能靠消费方各自解释 warnings。训练数据升级后也没有统一、
-  可复算的校验、对比与打包产物，模型训练与评估更无法逐版本对账。
+  可复算的校验、对比与打包产物，模型训练与评估更无法逐版本对账。当前闭环还需手工拼接多步命令，
+  评估只有单次点估计，production 数据准入与 outcome 标签覆盖未具名，消费侧也缺少从 registry
+  解析并校验 active adapter 的统一契约。
 
 outcomes:
   - id: O1
@@ -44,6 +51,10 @@ outcomes:
     text: 训练包可直接消费且自描述：包内有 splits、sft、agentic、dataset_card 与 package_manifest，覆盖长度画像、exact/normalized 泄漏诊断、agentic 工具调用配对、readiness 与 package_id 复算；index-exports 汇总历史导出/包与 lineage
   - id: O5
     text: 训练/评估闭环：训练与评估作业只消费已验证且 ready 的 package，记录 package_id/dataset_id/文件 digest、配置 hash 与随机种子；确定性 job/run/adapter 生成可复现证据链，评估报告给出总体与逐 ability 的 value/n/null/absent 指标，门禁不通过不替换当前 adapter 并保留回滚依据，通过才登记绑定数据版本的新 adapter 并支持回滚
+  - id: O6
+    text: 自动化与稳健性：一轮训练可由显式 pipeline 串起准备/训练/冻结评估/门禁/注册，阶段失败即停且重跑幂等可审计；多份评估报告汇总均值、样本标准差与 95% 区间，门禁可要求最小重复次数、逐 ability 最小样本与区间下界；闭环状态通过确定性只读索引与 HTTP API 同源暴露，晋升/回滚仍只走显式 CLI
+  - id: O7
+    text: 生产门槛与消费闭环：production preset 显式约束数据规模、逐 ability 样本与 outcome 标签覆盖，缺失标签保持 unavailable 不被估算或补 0；推理运行时可通过只读解析契约获得与 registry active、provenance 和文件摘要一致的 adapter 加载计划，回滚即时生效，缺失或篡改 fail-closed
 
 roles:
   - id: r-ability-author
@@ -58,6 +69,9 @@ roles:
   - id: r-model-reviewer
     name: 模型评测与审核者
     wants: 每轮训练的数据版本、配置与评估结果可逐项对账，门禁失败时能解释原因并回滚
+  - id: r-runtime-engineer
+    name: 推理运行时工程师
+    wants: 通过只读解析契约拿到经过校验的 active adapter 目录、基础模型与格式 provenance，直接接入现有推理运行时，回滚无需改配置
 
 out_of_scope:
   - 不自建训练平台、调度器、消息队列、特征库、向量数据库、审批系统或模型注册中心；复用既有基础设施与 bench_obs
@@ -67,6 +81,8 @@ out_of_scope:
   - 不自动修复泄漏、不自动重切 split、不自动删改训练行来绕过门禁；只做确定性诊断与显式裁决
   - 不声称语义等价或语义改写检测；只支持 exact 内容指纹与确定性的 Unicode/大小写/空白归一化诊断
   - 不替代 ability-decision-model.yaml 的 ADM 选项打分模型专属方案，也不重复 bench-observation.yaml 的观测内核契约
+  - 不提供训练闭环写操作 HTTP API（训练、评估、晋升与回滚仍通过显式 CLI 命令与门禁执行）；只读索引/状态 API 不成为第二套控制面
+  - 不把真实 GPU 训练或真实模型权重加载纳入自动 Sprint 的验收前提；真实 GPU QLoRA/SFT 与真实推理评估依赖外部资源，待资源具备后按既有契约补 live 证据，fixture adapter 只用于契约验证
 
 uses:
   domains:
@@ -253,7 +269,96 @@ user_stories:
         when: 执行 apply-eval-gate、adapter-status 与 validate-adapter-registry
         then: adapter record 与 active/status 输出暴露 base_model、base_model_revision、adapter_format、adapter_manifest_digest；validate-adapter-registry 校验 provenance 字段存在且与记录/文件摘要一致，缺失或篡改报具名 failed_check；原有 registry 晋升/阻止/回滚/审计 seq 语义保持
 
+  - id: us-ability-training-production-readiness
+    title: 生产级数据准入：显式 production preset、逐 ability 样本与 outcome 标签覆盖诊断，缺标签不被估算或放行
+    as_a: r-training-engineer
+    i_want: 在 readiness 中增加 production preset，显式约束 eligible 行数、split 最小行数、逐 ability 样本数、逐 ability 带标签 outcome 数与 outcome 覆盖率，并精确给出未观测标签计数与具名 blocker
+    so_that: 训练数据规模与标签质量有统一、可审计的准入门槛，不会拿 smoke 数据或大量缺失 outcome 的数据直接进入生产训练
+    status: draft
+    roles: [r-training-engineer, r-model-reviewer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-production-readiness-1
+        given: 一份 9 行、sft-ready=ready 的 smoke 导出，以及一份 120 行、三 split 均不少于 10 行、每个 ability 不少于 20 行且其中 101 行带 passed/failed outcome 标签的导出
+        when: 分别执行 assess-export --preset production，并对 9 行 smoke 导出执行 package-export --require-ready --readiness-preset production
+        then: production 默认阈值在 readiness 报告显式记录（eligible_rows_minimum=100、split_minimum_rows=10、samples_per_ability_minimum=20、labeled_outcomes_per_ability_minimum=10、outcome_coverage_ratio_minimum=0.8），并回显 manifest.split_seed/split_basis 且复算 split 归属与跨 split 泄漏；9 行 smoke 判 blocked 且 failed_blockers 具名列出 eligible_rows_minimum、split_minimum_rows、samples_per_ability_minimum、labeled_outcomes_per_ability_minimum、outcome_coverage_below_min，package-export 非零退出且不产出包；120 行导出判 ready；sft-ready 旧默认行为保持兼容
+      - id: acc-ability-training-production-readiness-2
+        given: 同一 120 行导出中把 30 行 outcome.status 改为 unavailable，以及一份 outcome 为 unavailable 或缺失的样本集合
+        when: 执行 assess-export --preset production，并检查 readiness 的 label_coverage 与 training_rows 中的原始 outcome
+        then: 报告 label_coverage 精确给出 rows_total、rows_with_labeled_outcome、rows_unavailable_outcome 及逐 ability 的 labeled_outcomes 与 sample_count；unavailable 不计入 observed/labeled、不补 0、不判成 failed；触发 outcome_coverage_below_min 与逐 ability 标签不足时列出具体 ability 键和计数；允许用 --min-outcome-coverage-ratio、--min-labeled-outcomes-per-ability 等显式覆盖改变裁决，但报告记录实际生效 thresholds，且任何覆盖不伪造标签或把 unavailable 转成标签
+  - id: us-ability-training-eval-robustness
+    title: 多报告评估稳健性与区间门禁：汇总均值/样本标准差/95% 区间，未达重复次数或逐 ability 最小样本不晋级
+    as_a: r-model-reviewer
+    i_want: 把同一 run/adapter/冻结评估集的多份 eval_report 汇总成可复算的 eval suite，给出总体与逐 ability 的均值、样本标准差、95% 区间和缺失覆盖，并让门禁显式要求最小重复次数、逐 ability 最小样本与指标区间下界
+    so_that: 单次评估噪声、小样本或结果不一致不会误晋级 adapter，稳定性结论有统一可审计证据
+    status: draft
+    roles: [r-model-reviewer, r-training-engineer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-eval-robustness-1
+        given: 同一 run/adapter/冻结评估集下 3 份合法 eval_report，同一指标值分别为 0.70/0.80/0.90，并包含一个 ability 缺失样本
+        when: 执行 aggregate-eval-reports --run DIR --eval-set DIR --reports R1.json R2.json R3.json --out DIR
+        then: 产出 eval_suite.json（schema=bench-observation-eval-suite.v1），绑定 run_id、adapter_id、adapter_digest、package_id、dataset_id、eval_set_digest 与各 report_id/digest；overall 与逐 ability 每个指标给出 n_reports、mean、sample_stddev（n-1）、ci_low/ci_high（固定 95% 正态近似 mean ± 1.96*sd/sqrt(n)，n<2 时 sample_stddev 与区间为 null）、missing/null/absent 计数保持不变；同输入两次输出字节一致并带 suite_digest；任一 report 的 run/adapter/eval_set 绑定不一致报 EVAL_SUITE_MISMATCH 且不产出 suite
+      - id: acc-ability-training-eval-robustness-2
+        given: 上述 eval_suite.json 与 3 份 report，以及只给 1 份 report、某 ability 评估样本不足、指标区间下界低于阈值、报告缺失指标的反例
+        when: 执行 apply-eval-gate --registry DIR --run DIR --report eval_suite.json --gate GATE --out GATE_OUT
+        then: gate config 的 stability.min_repeats 与 stability.min_ci_low 生效并保留既有 min_samples_per_ability；全部满足才按既有规则晋升并记录 suite_digest；重复次数不足报 insufficient_repeats、某 ability 样本不足报 ability_min_samples、指标缺失仍报 metric_missing/ability_metric_missing、区间下界不足报 ci_low_below_min；被拒时 active 不变并写 promotion_blocked 与 rollback_basis；无 stability 配置时单份 eval_report 的旧用法保持兼容且结果一致
+  - id: us-ability-training-loop-pipeline
+    title: 端到端训练闭环流水线：一条命令串起准备/训练/冻结评估/门禁/注册，阶段失败即停且可安全重跑
+    as_a: r-training-engineer
+    i_want: 用显式 pipeline 输入串起 prepare-training-job、run-training-job、export-eval-set/validate-eval-set、run-eval 与 apply-eval-gate，把各阶段 id 与 digest 绑定进 pipeline_manifest，失败即停且重跑幂等不重复登记或审计
+    so_that: 一轮训练从数据包到 active adapter 是一条可复算、可恢复的审计链，不再靠人工拼命令和搬运中间产物
+    status: draft
+    roles: [r-training-engineer, r-model-reviewer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-loop-pipeline-1
+        given: 一个 ready package、训练配置、确定性 fixture trainer/evaluator 命令、显式 gate 配置，以及已有 active adapter A 的 adapter registry
+        when: 执行 run-training-pipeline --package PKG --config CFG --eval-set DIR --trainer-command T --evaluator-command E --gate GATE --registry REG --out OUT
+        then: 按序执行 prepare-training-job、run-training-job、导出或校验复用冻结评估集、run-eval、apply-eval-gate（DIR 不存在时由 export-eval-set 生成并绑定当前 package，已存在时校验其归属且不匹配报 EVAL_SET_PACKAGE_MISMATCH）；OUT 产出 pipeline_manifest.json（schema=bench-observation-training-pipeline.v1）绑定 pipeline_id、package_id/dataset_id/package_manifest_sha256、job_id/config_hash、run_id/adapter_id/adapter_digest、eval_set_digest、eval_run_id/report_id、gate_id、active_before/active_after 及各阶段目录与 digest；门禁通过后晋升新 adapter；确定 fixture 重跑同一 OUT 得到相同 pipeline_id 与阶段绑定且 registry 不追加重复 audit
+      - id: acc-ability-training-loop-pipeline-2
+        given: 同一 pipeline 分别构造 trainer 非零退出、evaluator 非零退出、门禁 blocked、输入包/报告被篡改，以及成功后的重复执行
+        when: 逐次执行 run-training-pipeline 并在同一 OUT 重跑
+        then: trainer/evaluator 失败分别标 stage=train/eval 失败且不写后续阶段产物、不写 registry；门禁不通过时 active 保持 A、只记录一次 promotion_blocked 且 OUT 标 status=gate_blocked；输入 digest 未变时重跑复用已完成阶段，不重复产生 job/run/adapter record/audit；输入 digest 变化报 PIPELINE_INPUT_CHANGED 且不覆盖既有产物；成功重跑返回 unchanged/幂等且 active 与 audit seq 不变
+  - id: us-ability-training-loop-api
+    title: 训练闭环只读状态面：确定性索引与 HTTP 只读查询同源，不新增写接口或模型注册中心
+    as_a: r-platform-architect
+    i_want: 从闭环根目录构建确定性只读索引，覆盖 job/run/eval set/eval run/report/gate/registry 及校验状态，并通过 bench_obs 既有只读 API 暴露同一份索引
+    so_that: 审阅、运维与消费方无需翻文件或另建控制面即可核对训练闭环状态与 provenance，所有晋升与回滚仍只走显式 CLI
+    status: draft
+    roles: [r-platform-architect, r-model-reviewer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-loop-api-1
+        given: 一个包含 job、run、冻结 eval set、eval run、eval report、gate 与 adapter registry 的闭环根目录，以及被篡改的 report 或 run 文件副本
+        when: 两次执行 index-training-loop --root DIR --out INDEX，再对篡改副本执行同一命令
+        then: 输出 training_loop_index.json（schema=bench-observation-training-loop-index.v1），按稳定顺序列出各制品 schema、id、digest、父子绑定与 validation{valid,errors}；两次合法索引字节一致并带 index_digest；篡改副本被标 invalid 并给出具名错误码，不冒充 valid；缺文件或非法 JSON 被记录为 invalid 条目且不中断其他条目索引；命令只读，不修改根目录任何文件
+      - id: acc-ability-training-loop-api-2
+        given: bench_obs 本地 API 通过 BENCH_OBS_TRAINING_LOOP_ROOT 指向该闭环根目录，以及一个未配置该变量或指向不存在目录的 API 实例
+        when: 分别 GET /api/v1/obs/training-loop、/api/v1/obs/training-loop/runs/RUN_ID、/api/v1/obs/training-loop/adapters/active、/api/v1/obs/training-loop/adapters，并对同一路径发送 POST
+        then: 已配置实例返回与 CLI 索引同源的 JSON（summary 的 id/digest/validation 与索引一致；run 详情含 package/run/adapter/eval report/gate 绑定；active 含 adapter_id、adapter_digest 与 provenance）；未知 run 返回 404；未配置或根目录不存在返回 503 且错误码具名；POST/PUT/PATCH/DELETE 不被注册并返回 405；API 全程不写 registry/active/audit
+  - id: us-ability-training-adapter-consumption
+    title: Active adapter 消费解析：按 registry active 与 provenance 解析校验 adapter 目录，回滚即时生效、篡改即拒绝
+    as_a: r-runtime-engineer
+    i_want: 通过只读解析命令拿到当前 active adapter 的已校验目录与加载参数（基础模型版本、tokenizer、adapter_format、peft_config、文件与 manifest digest），回滚后下一次解析自动切回旧 adapter，文件缺失或篡改时 fail-closed
+    so_that: 注册通过的 adapter 能按统一契约被消费侧加载，切换与回滚不靠改配置，也不会把损坏或来历不明的目录交给推理运行时
+    status: draft
+    roles: [r-runtime-engineer, r-model-reviewer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-adapter-consumption-1
+        given: 通过门禁登记且记录包含 adapter_dir、adapter_manifest_digest 与 provenance 的 adapter A，先晋升 B 再 rollback-adapter 回到 A
+        when: 依次在 active=A、晋升 B 后、回滚 A 后执行 resolve-active-adapter --registry REG --out ACTIVE_JSON
+        then: 输出 active_adapter.json（schema=bench-observation-active-adapter.v1）包含 adapter_id、adapter_digest、run_id、adapter_dir、base_model、base_model_revision、tokenizer、tokenizer_revision、adapter_format、peft_config、adapter_manifest_digest 与 verified_files_digest；解析时重新核对 active record、run、adapter_manifest 与 adapter_dir 内文件摘要一致；解析结果随 active 指针即时变化（A→B→A）且同一 active 下重复输出字节一致；解析命令只读，不修改 registry/active/audit 且不复制 adapter 权重
+      - id: acc-ability-training-adapter-consumption-2
+        given: active adapter 目录中删除文件、修改权重内容、篡改 adapter_manifest，或 adapter record 与 run/manifest provenance 不一致的反例
+        when: 执行 resolve-active-adapter，并在失败后对另一有效已登记 adapter 执行 rollback-adapter 再解析
+        then: 缺文件报 ACTIVE_ADAPTER_MISSING、内容或摘要漂移报 ACTIVE_ADAPTER_MUTATED、provenance 不一致报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零退出且不写出或覆盖 active_adapter.json，也不自动改动 active 指针；rollback 到有效 adapter 后解析恢复成功；失败前后 registry 的 active/audit 与 adapter 文件指纹保持不变
+
 history:
+  - version: 5
+    date: 2026-12-29
+    note: 纳入 5 条后续迭代 draft 故事：us-ability-training-production-readiness（production 规模/逐 ability/outcome 标签覆盖准入）、us-ability-training-eval-robustness（多报告均值/标准差/95% 区间与稳定性门禁）、us-ability-training-loop-pipeline（端到端训练闭环流水线、失败即停与幂等重跑）、us-ability-training-loop-api（训练闭环确定性只读索引与 HTTP 只读 API）、us-ability-training-adapter-consumption（active adapter 解析校验与回滚即时生效）；新增 role r-runtime-engineer 与 O6/O7；真实 GPU 训练与真实权重加载继续作为外部资源边界不进入自动 Sprint
   - version: 4
     date: 2026-12-29
     note: 组织下一阶段 3 条 draft 故事并保持无载体状态等待 Tide Sprint：us-ability-training-heldout-eval（冻结 held-out 评估集与防训练泄漏）、us-ability-training-eval-runner（外部 evaluator 执行契约与 eval_run 证据）、us-ability-training-adapter-provenance（基础模型/tokenizer/PEFT 格式 provenance 与 adapter_manifest 校验）；真实 GPU QLoRA/SFT 实跑与真实推理评估依赖外部 GPU 资源，暂不放入自动 Sprint，待资源具备后用同一契约补 live 证据
