@@ -15,7 +15,15 @@ if (!specPath) {
   process.exit(2);
 }
 
-const spec = JSON.parse(fs.readFileSync(specPath, "utf8"));
+// 用户通常手写 YAML；先按 JSON 解析，失败再按 YAML 解析，避免“能写出来却跑不起来”。
+const raw = fs.readFileSync(specPath, "utf8");
+let spec;
+try {
+  spec = JSON.parse(raw);
+} catch {
+  const { parse } = await import("yaml");
+  spec = parse(raw);
+}
 const result = scan(spec);
 
 if (args.includes("--json")) {
