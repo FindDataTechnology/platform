@@ -63,5 +63,56 @@ node --test lib/ability-store.test.js
 node --test facet/ability-routes.test.mjs
 node --test facet/acp-credential-provider.test.mjs
 node --test facet/acp-chat.test.mjs
+node --test scripts/test-ability-domain-import.mjs
 node scripts/rbac-host-wire-gen.mjs --check
 ```
+
+## 6. 领域 ability 导入（ability-domain-import）
+
+`scripts/ability-domain-import.mjs` 把 `web/public/domains.json` 的领域 ability 声明迁成确定性的 `ability/1` manifest 与一份如实报缺口的迁移报告；默认 dry-run，不修改 `domains.json`、pack manifest 或 ability store。
+
+### 命令
+
+```bash
+# dry-run：本地技能目录定位 <skill>/SKILL.md，报告写文件（stdout 为 totals 摘要）
+node scripts/ability-domain-import.mjs \
+  --skills-dir "$HOME/finddata/fd-vertical-packs/skills" \
+  --report /tmp/ability-domain-import-report.json
+
+# 导出 ready manifests 数组（不写 store）
+node scripts/ability-domain-import.mjs --skills-dir ... --out /tmp/ability-domain-manifests.json
+
+# 通过现有 HTTP API 发布 ready 项（同版本已存在则跳过；blocked 绝不发布）
+node scripts/ability-domain-import.mjs --skills-dir ... \
+  --base-url https://facet.example --token "$TOKEN" \
+  --user you@example.com --groups creators --apply
+```
+
+选项：`--domains`（默认 `web/public/domains.json`）、`--catalog`（默认 `objects/skills-catalog.json`）、`--skills-dir`（可重复；`FACET_ABILITY_SKILLS_DIRS` 冒号分隔追加）、`--base-url`、`--token`（`x-facet-token`）、`--user`/`--groups`（组装 base64url `{email, groups}` 的 `x-facet-user`；`--facet-user` 可原样透传）、`--version`（默认 `1.0.0`）、`--report`、`--out`、`--apply`。脚本不读取任何本机生产凭据，鉴权头只来自显式参数。
+
+### 输入与技能正文定位
+
+- 读取 `domains.json` 的 `domains[].abilities[]`（`id/label/description/packId/pack/skills`）与 `objects/skills-catalog.json` 的 `skills[]`（`name`/`id`、`mcpServers`、`mcpToolsByServer`）。
+- 技能正文先按 `--skills-dir` 顺序查找 `<dir>/<skill>/SKILL.md`；给了 `--base-url` 时再回退 `GET <base-url>/api/skills-catalog/<name>/content`。只接受非空内容，空文件 / 404 / 空白字符串一律记为缺失。
+
+### Manifest 映射（确定性）
+
+- `schema: "ability/1"`、`id` = ability.id、`name` = `label`、`description` = `description`、`owner` = `finddata/<domainId>`、`domain` = `<domainId>`、`version` = `--version`（默认 `1.0.0`）。
+- `contract`: `output` = description；`input` 如实说明 domains.json 未声明更细的输入结构；`boundary` 注明迁移自 domains.json；`verifiers: []`。
+- `skills`: 实际解析到的 `{ name, content }`（SKILL.md 原文）；`permissions: []`。
+- `mcpServers`: 由所用 skill 的 catalog `mcpServers` + `mcpToolsByServer` 聚合去重为 `{ registryName, allowTools }`（allowTools 按首次出现顺序合并去重；catalog 未声明工具时为空数组；不加 `required`）。
+- `digest` 等于 `abilityDigest(manifest)`（canonical JSON 的 sha256），同输入重复运行结果一致。
+
+### 报告字段（`ability-import-report/1`）
+
+- `totals`: `{ declared, ready, blocked, missingSkills }`（`missingSkills` 为所有 blocked 项缺失技能次数之和）。
+- `items[]`: `{ id, domain, version, status: "ready"|"blocked", missingSkills, skills, mcpServers, digest? }`；`skills` 是已找到正文的技能名，`missingSkills` 是缺失项（两者并集 = domains.json 声明技能）；`digest` 仅 ready 项有。
+- `packBindings`: `{ [packId]: { pack, abilityRefs: [{ id, range: "*" }] } }`，按 domains.json 的 packId 汇总对应 ability id（去重、保持声明顺序）。它只是建议清单：写回 pack 仍走现有 pack 发布流程，且 blocked 项在补齐技能转 ready 并发布前不应写回。注意 `packBindings` 汇总声明中的全部 ability（含 blocked），消费方需结合 `items[].status` 只写回已发布项。
+- `--apply` 的 stdout 摘要（`ability-import-apply/1`）：`applied[] / skipped[] / blocked[] / failed[]`。发布前先 `GET /api/abilities/:id` 检查同版本是否已存在，存在则跳过（`reason: "exists"`），否则 `POST /api/abilities`；任一检查/发布失败以非零退出并输出失败明细。
+
+### 诚实边界
+
+- 缺任一技能的 ability 标 `blocked` 并列出 `missingSkills`，不生成占位 skill、不从其他来源拼内容；`--apply` 只发布 ready 项，blocked 项既不发 GET 检查也不 POST。
+- 默认 dry-run 无写副作用；`--out` 只导出 ready manifests，不改 store；脚本不修改 `domains.json` 或 pack 数据库。
+- 不改 kernel/store 模型，发布复用现有 `POST /api/abilities` 的不可变版本与 `409 ability_version_immutable` 语义。
+- 真实导入依赖本地 `--skills-dir` 或可达的 `--base-url`；两者都没给时所有技能记为缺失（全部 blocked，stderr 告警），这是如实结果。

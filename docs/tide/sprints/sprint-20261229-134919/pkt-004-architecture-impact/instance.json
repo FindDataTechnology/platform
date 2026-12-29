@@ -1,0 +1,232 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "能力域导入管线（scripts/ability-domain-import.mjs）是 domains.json 声明到 ability/1 不可变 versions 的离线迁移机制：读取 domains.json 的 abilities 与 objects/skills-catalog.json，定位真实 SKILL.md 正文并生成确定性 manifest、如实报缺口的迁移报告与按 packId 聚合的 packBindings；默认 dry-run，--apply 仅通过既有 GET/POST /api/abilities 幂等发布 ready 项。它不拥有 ability 存储/校验/运行时解析，不修改 domains.json 或 pack manifest，也不是新的发布通道。",
+    "invariants": [
+      {
+        "id": "INV-DOMAIN-IMPORT-DETERMINISTIC",
+        "statement": "同一组 domains.json、skills-catalog.json、技能正文与 version 必须产出逐字节一致的 ability/1 manifest 与迁移报告；manifest.digest 必须等于 abilityDigest(manifest)（canonical JSON 的 sha256）。",
+        "source": "scripts/ability-domain-import.mjs；packages/facet-kernel/src/ability.js",
+        "verification": "node --test scripts/test-ability-domain-import.mjs（dry-run 测试断言 stdout 报告与 --report 文件 deepEqual、item.digest 等于 abilityDigest(manifest)、--version 改变 digest）"
+      },
+      {
+        "id": "INV-DOMAIN-IMPORT-NO-PLACEHOLDER",
+        "statement": "任一声明技能在 --skills-dir 与可选 --base-url 的 skills-catalog content 接口都没有非空正文时，该 ability 必须为 status=blocked 并在 missingSkills 列出缺失技能名；不得生成占位 skill 内容，也不得为 blocked 项输出 manifest 或 digest。",
+        "source": "scripts/ability-domain-import.mjs；openspec/changes/ability-domain-import/spec.md",
+        "verification": "node --test scripts/test-ability-domain-import.mjs（缺技能 blocked 断言 + --base-url 空内容/404 blocked 断言）；真实 dry-run totals blocked=25 missingSkills=105"
+      },
+      {
+        "id": "INV-DOMAIN-IMPORT-VALIDATED",
+        "statement": "每个 ready manifest 在进入 --out 或 --apply 之前必须通过 validateAbilityManifest；校验失败必须以明确错误非零退出，而不是降级为 blocked 或写入输出。",
+        "source": "scripts/ability-domain-import.mjs；packages/facet-kernel/src/ability.js",
+        "verification": "node --test scripts/test-ability-domain-import.mjs（所有 ready manifest 经 validateAbilityManifest 断言 ok=true；非法版本/参数以 exit 1 退出）"
+      },
+      {
+        "id": "INV-DOMAIN-IMPORT-IDEMPOTENT-APPLY",
+        "statement": "--apply 对每个 ready 项先 GET /api/abilities/:id 检查同 id 同 version 是否已存在，存在则跳过且不 POST；同版本不同 digest 的不可变性由现有 POST /api/abilities 的 409 ability_version_immutable 保证；blocked 项不得发出任何 GET 检查或 POST 发布请求。",
+        "source": "scripts/ability-domain-import.mjs；facet/ability-routes.js；lib/ability-store.js",
+        "verification": "node --test scripts/test-ability-domain-import.mjs（本地 stub 首次 POST=1、二次 skipped=1 且 POST 数不变、get 仅 ready-one）；本地 stub 对真实 8 个 ready 项连续 apply 两次 POST 计数 8→8、skipped 0→8"
+      }
+    ],
+    "components": [
+      {
+        "id": "ability-domain-import-cli",
+        "name": "领域 ability 导入 CLI",
+        "responsibility": "解析参数与环境变量，读取 domains.json / skills-catalog.json，按技能目录顺序或远端 content API 解析非空 SKILL.md 正文，聚合 mcpServers（去重且合并 allowTools），生成确定性 manifest、迁移报告与 packBindings，支持 --report/--out 与 --apply。",
+        "interfaces": [
+          "node scripts/ability-domain-import.mjs [--domains] [--catalog] [--skills-dir]... [--base-url] [--token] [--user] [--groups] [--version] [--report] [--out] [--apply]",
+          "FACET_ABILITY_SKILLS_DIRS（冒号分隔的额外技能目录）"
+        ],
+        "dependsOn": [
+          "facet-kernel-ability",
+          "skills-catalog-json",
+          "facet-abilities-http"
+        ]
+      },
+      {
+        "id": "facet-kernel-ability",
+        "name": "ability/1 纯校验与摘要",
+        "responsibility": "提供 validateAbilityManifest、abilityDigest、isValidSemver：导入器不重复实现校验或摘要规则，ready manifest 与 digest 以此为准。",
+        "interfaces": [
+          "validateAbilityManifest(manifest)",
+          "abilityDigest(manifest)",
+          "isValidSemver(version)"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "facet-abilities-http",
+        "name": "既有 /api/abilities HTTP 面",
+        "responsibility": "承接 --apply 的 GET /api/abilities/:id 存在性检查与 POST /api/abilities 不可变版本发布（同版本同 digest 幂等 unchanged，不同 digest 409）。导入器不绕过该面直接写 store。",
+        "interfaces": [
+          "GET /api/abilities/:id",
+          "POST /api/abilities",
+          "GET /api/skills-catalog/:name/content"
+        ],
+        "dependsOn": [
+          "facet-kernel-ability"
+        ]
+      },
+      {
+        "id": "ability-domain-import-test",
+        "name": "导入器测试",
+        "responsibility": "用 node:test 与 127.0.0.1 stub HTTP 验证 ready/blocked、manifest 校验、MCP 聚合、packBindings、apply 幂等与 blocked 不发布、远端正文获取及失败退出；不触外网。",
+        "interfaces": [
+          "node --test scripts/test-ability-domain-import.mjs"
+        ],
+        "dependsOn": [
+          "ability-domain-import-cli",
+          "facet-kernel-ability"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "domains.json 领域 ability 声明到确定性 ability/1 manifest 的映射与报告生成",
+        "按来源 packId 聚合 packBindings 建议清单（abilityRefs range=*)",
+        "技能缺失的诚实 blocked 分类与 --apply 幂等/不发布 blocked 的客户端侧编排",
+        "导入命令与诚实边界的文档（docs/ability-layer.md §6）"
+      ],
+      "doesNotOwn": [
+        "ability/1 校验、digest、semver 与挂载解析（由 packages/facet-kernel/src/ability.js 拥有）",
+        "ability 持久化、不可变版本与通道指针（由 lib/ability-store.js 与 facet/ability-routes.js 拥有）",
+        "pack manifest 写回与 pack 发布流程（packBindings 仅为建议清单）",
+        "web/public/domains.json 声明本身、skills-catalog.json 元数据生成与技能源仓库内容"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-DOMAIN-IMPORT-01",
+        "decision": "导入器实现为仅依赖 Node 内置模块与 facet-kernel 纯函数的独立 CLI 脚本，不引入 express/DB 依赖，也不直接写 ability store。",
+        "consequence": "可在无 node_modules 的环境运行 dry-run 与测试，发布动作必须经受 --apply 的既有 HTTP API 与鉴权；但真实发布需可达的 base-url 与显式 token/user，且 HTTP 契约变化需靠路由测试兜底。"
+      },
+      {
+        "id": "ADR-DOMAIN-IMPORT-02",
+        "decision": "缺任一技能正文的 ability 一律 status=blocked 列出 missingSkills，不产出 manifest/digest 且 --apply 不发任何请求；不生成占位 skill。",
+        "consequence": "迁移结果诚实可审计，但真实 domains.json 在当前技能源下会有较多 blocked（本次 25/33），需补齐技能后重跑才能推进发布。"
+      },
+      {
+        "id": "ADR-DOMAIN-IMPORT-03",
+        "decision": "packBindings 按 domains.json 的 packId 聚合全部声明 ability id（含 blocked）并固定 range=*，只作为后续写回 pack manifest 的建议清单；消费方结合 items[].status 只写回已发布项。",
+        "consequence": "报告完整反映声明到 pack 的映射关系，但若被机械写回会把 blocked 引用带入 pack，文档与交付摘要明确要求按 status 过滤。"
+      },
+      {
+        "id": "ADR-DOMAIN-IMPORT-04",
+        "decision": "鉴权头只来自显式 CLI 参数（--token/--user/--groups/--facet-user），脚本不读取本机生产凭据与环境凭证文件；默认 dry-run 无写副作用。",
+        "consequence": "避免误用本机生产凭据或误发布；代价是自动化调用必须显式传入 token/user 或外部代理已注入的身份头。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test scripts/test-ability-domain-import.mjs",
+        "result": "exit 0；tests 6 / pass 6 / fail 0（含 stub HTTP apply 二次运行 POST 不增、blocked 未发 GET/POST、远端空内容 blocked）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/ability-domain-import.mjs --skills-dir \"$HOME/finddata/fd-vertical-packs/skills\" --report /tmp/ability-domain-import-report.json",
+        "result": "exit 0；totals declared=33 ready=8 blocked=25 missingSkills=105；8 个 ready 均带 digest，packBindings 12 个 packId",
+        "status": "passed"
+      },
+      {
+        "check": "本地 127.0.0.1 stub 对真实 8 个 ready 项连续执行两次 --apply（不写生产）",
+        "result": "首次 applied=8 skipped=0 blocked=25 failed=0 POST=8；第二次 applied=0 skipped=8 blocked=25 failed=0 POST 仍为 8",
+        "status": "passed"
+      },
+      {
+        "check": "openspec validate ability-domain-import --strict",
+        "result": "Change 'ability-domain-import' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "check": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-DOMAIN-IMPORT-MISSING-SKILLS",
+        "risk": "当前技能源只有 42 个目录，真实 domains.json 有 25 个能力缺技能正文（105 次缺失），这些能力只能 blocked 无法发布。",
+        "mitigation": "报告逐项列出 missingSkills，保持 blocked 诚实性；补齐技能后重跑同一命令即可转 ready，再走 --apply。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-DOMAIN-IMPORT-HTTP-CONTRACT",
+        "risk": "本机 worktree 无 node_modules，未能运行依赖 express/DB 的 facet/ability-routes.test.mjs，apply 对真实路由的出参形状只在 stub 与源码审阅层面对齐。",
+        "mitigation": "stub 按 facet/ability-routes.js 的 GET /api/abilities/:id（ability.versions[].version）与 POST 200/201/409 契约实现；在有依赖与可达服务环境复跑真实路由测试后用 --apply 验证。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-DOMAIN-IMPORT-PACKBINDINGS-ALL",
+        "risk": "packBindings 汇总全部声明 ability（含 blocked），机械写回 pack manifest 可能引入尚未发布的 ability 引用。",
+        "mitigation": "报告 items[].status 提供权威状态，docs/ability-layer.md §6 明确消费方只写回 ready 且已发布的项。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/ability-domain-import/proposal.md"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/ability-domain-import/specs/ability-domain-import/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/ability-domain-import/tasks.md"
+    },
+    {
+      "id": "import-script",
+      "path": "../../../../../scripts/ability-domain-import.mjs"
+    },
+    {
+      "id": "import-test",
+      "path": "../../../../../scripts/test-ability-domain-import.mjs"
+    },
+    {
+      "id": "ability-layer-doc",
+      "path": "../../../../../docs/ability-layer.md"
+    },
+    {
+      "id": "domains-json",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "skills-catalog",
+      "path": "../../../../../objects/skills-catalog.json"
+    },
+    {
+      "id": "facet-kernel-ability",
+      "path": "../../../../../packages/facet-kernel/src/ability.js"
+    },
+    {
+      "id": "facet-ability-routes",
+      "path": "../../../../../facet/ability-routes.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-004 记录 ability-domain-import 机制边界：确定性 manifest/报告、缺技能 blocked 不造占位、validateAbilityManifest 前置校验与 --apply 幂等不发布 blocked 的不变量、组件与决策"
+    }
+  ]
+}
