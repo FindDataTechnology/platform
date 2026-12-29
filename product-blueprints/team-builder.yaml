@@ -30,7 +30,7 @@
 # 注册状态：domain 名 team-builder 为本蓝图私有 key；不在 web/public/domains.json
 # 与 capability-domains.json（uses 只引用既有 id）。
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-29
 
 vision: >-
@@ -220,6 +220,9 @@ user_stories:
     status: ready
     roles: [r-owner, r-agent, r-operator]
     domains: [yizuo-platform]
+    links:
+      changes:
+        - team-builder-rbac-by-preference-evidence
     acceptance:
       - id: A1
         given: 用户偏好声明 + 团队授权 + 岗位声明 + pack allowTools
@@ -302,6 +305,9 @@ user_stories:
         then: 产出约定的 JSONL（每行一条、带记录 id 可回溯到原会话）；无权限者导出被拒并记审计；保留期外与应脱敏字段按规则处理
 
 history:
+  - version: 10
+    date: '2026-12-29'
+    note: us-tb-rbac-by-preference 挂 story-evidence change team-builder-rbac-by-preference-evidence：建队实化按 用户偏好声明 ∩ 团队授权 ∩ 岗位声明 ∩ pack.allowTools 四层交集编译每岗生效权限（只收窄不放宽），越界调用由统一裁决点拒绝并落含 principal/action/resource/verdict/reason 的决策记录（A1）；撤销某岗一份权限后（会话与令牌不变、不重新登录）下一次调用即时 default-deny、未撤销权限仍 allow，决策记录可查到 revoke 前后 allow→default-deny 两条独立相反判定（A2）；建队校验（parseFleetTemplate / compileTeamRbac / validateBlueprint / provision / HTTP from-template）遇未知权限项 fail-closed 并指明「待 agent-rbac 裁决」，不默认放行且零建队残留（A3）。证据：node scripts/test-team-builder-stories.mjs A1/A2/A3 均 pass，node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs 4/4 通过。status 保持 ready，verified 由 Tide 证据链判定。
   - version: 9
     date: '2026-12-29'
     note: us-tb-member-knowledge-role 挂 story-evidence change team-member-knowledge-role-evidence：逐岗声明知库可见 audience 与 read / write / review 权限（团队 fleet.knowledge.grants 授权、岗位 member.knowledge 只能收窄），模板解析/建队实化落 fleets.knowledge_grants 与 fleet_members.knowledge 并经成员私有 library MCP env 下发；运行期按岗位声明裁决（甲只读 audience=A 读 A 成功、读 B 被拒、写 A/新建被拒；乙读写 audience=B 写 B 成功、读/写 A 被拒）；越权声明在模板解析/蓝图校验/建队校验/HTTP 写面返回 team_knowledge_exceeds_team_grant 并逐条点名超出条目（不静默截断）。证据：node scripts/test-team-member-knowledge-stories.mjs A1/A2 均 pass，node --test scripts/test-team-knowledge-role.mjs 7/7 通过。status 保持 ready，verified 由 Tide 证据链判定。

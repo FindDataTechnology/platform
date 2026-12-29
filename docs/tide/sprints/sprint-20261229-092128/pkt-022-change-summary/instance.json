@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-022-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "基于当前 main/集成分支完成 team-builder 故事 us-tb-rbac-by-preference（建队时按用户偏好授予 agent RBAC）的证据收口：运行时代码已由 main 的 bcdb7d5342（四层交集 / 未知权限项 fail-closed / 撤销即时生效）与 af42100ba6 落地，本次补齐可独立复跑的三场景探针 scripts/test-team-builder-stories.mjs、story-evidence change team-builder-rbac-by-preference-evidence（acceptance.yaml / spec / tasks / proposal），并在 product-blueprints/team-builder.yaml 登记 links.changes 与 history v10（version 9→10）；未改运行时代码，未改故事正文与 status: ready，不触碰上次落地冲突的 lib/rbac-host-routes.js / rbac/services/facet-host.json / server.js。",
+    "changes": [
+      {
+        "area": "scripts/test-team-builder-stories.mjs（新增）",
+        "description": "独立可复跑的 story 场景探针（带 lane-skip 标记：无参退出 0，支持 --story us-tb-rbac-by-preference --scenario A1|A2|A3 与 --all）。全部走真实链路：真实 parseFleetTemplate → provisionFleetFromTemplate → 真实 SQLite fleets-db → 真实 express fleet 路由 → 统一裁决点 evaluate/decisionRecord。A1：真实 POST /api/fleets/from-template 建队实化，断言 fleet_members.rbac 生效权限恰为四层（用户偏好声明 ∩ 团队授权 ∩ 岗位声明 ∩ pack.allowTools）交集 update api:packs/publish + call tool:memory_query，且 create api:packs/publish（只被团队授权收窄）、delete api:packs/publish（只被岗位声明收窄）、read api:packs/status（只被用户偏好收窄）、call tool:secret_tool（只被 pack allowTools 收窄）均不泄漏；在范围 update authorize 200 allow、越界 delete authorize 403 RBAC_DENIED，决策记录含 principalKind=agent/principalId/action/resource/verdict/reason/decision，且与直接调用 evaluateTeamMemberCall 的判定/policyId 一致（同一裁决点），GET decisions 读回两条落库记录。A2：先 authorize update api:packs/publish 得 allow 记录；DELETE .../rbac 仅撤销该份权限（member id 不变、同一会话不重新登录/不换令牌）后下一次调用即时 403 default-deny，未撤销的 call tool:memory_query 仍 allow；GET decisions 查到 revoke 前后 allow 与 default-deny 两条独立相反判定且归属同一岗位、同调用通道。A3：七类未知权限项（未知 action / 未知权限字段 / 未知声明段 / 非法资源模式 / 非数组声明 / 非 allow effect / 非法 conditions）经 parseFleetTemplate 均 fail-closed（code=team_rbac_unknown_permission，错误含「待 agent-rbac 裁决」）；合法声明正例通过并保留 RBAC；compileTeamRbac 直传未知项同样 fail-closed；validateBlueprint 返回 fleet 段同 code 错误并含口径；provisionFleetFromTemplate 与真实 HTTP POST /api/fleets/from-template 均被拒且舰队库零残留。"
+      },
+      {
+        "area": "openspec/changes/team-builder-rbac-by-preference-evidence/（新增）",
+        "description": "story-evidence 载体 change：.openspec.yaml（spec-driven，created 2026-12-29）、proposal.md（frontmatter lane: fix + stories: [us-tb-rbac-by-preference]；记录 main 既有实现 bcdb7d5342/af42100ba6、本次基于当前 main 收口且不碰冲突文件的边界、判据口径、Non-goals 与 Impact）、acceptance.yaml（三条 command-succeeds 声明覆盖 us-tb-rbac-by-preference.A1 / .A2 / .A3）、tasks.md（证据载体与验证项全部勾选）、specs/team-builder-rbac-by-preference-evidence/spec.md（Purpose + 4 条 ADDED Requirement + Scenario，锁住四层交集、撤销即时生效、未知权限项 fail-closed 与双侧登记要求）。"
+      },
+      {
+        "area": "product-blueprints/team-builder.yaml",
+        "description": "仅为收口登记做最小修改：us-tb-rbac-by-preference 增加 links.changes: [team-builder-rbac-by-preference-evidence]；蓝图 version 9→10、updated 2026-12-29，history 顶部追加 version 10 记录（说明 A1/A2/A3 证据与 4/4 既有测试）；保留 v9 及更早历史；故事正文、acceptance 文本与 status: ready 保持原样，未改为 verified，未改其他故事。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-022-change-summary/instance.json",
+        "description": "在 Tide 初始化的 doc-change-summary@1.0.0 骨架上补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向探针、story-evidence change 各文件、蓝图与既有实现/测试），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留 id/template/objectType/kind 不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A1",
+        "result": "exit 0：pass us-tb-rbac-by-preference.A1: 四层交集=call tool:memory_query / update api:packs/publish；越界 delete 被 403 拒并落 default-deny 决策记录（principal/action/resource/verdict/reason 齐全；与 evaluateTeamMemberCall 同判定）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A2",
+        "result": "exit 0：pass us-tb-rbac-by-preference.A2: 撤销 update api:packs/publish（member 不变、不重新登录）→ 下一调用 403 default-deny，未撤销权限仍 allow；决策记录含 allow→default-deny 两条相反判定",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --story us-tb-rbac-by-preference --scenario A3",
+        "result": "exit 0：pass us-tb-rbac-by-preference.A3: 7 类未知权限项经 parseFleetTemplate / compileTeamRbac / validateBlueprint / provision / HTTP from-template 均 fail-closed（code=team_rbac_unknown_permission，含「待 agent-rbac 裁决」），零建队残留；合法声明正例通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-team-builder-stories.mjs --all",
+        "result": "exit 0：A1 / A2 / A3 三条均 pass；无参数运行按 lane-skip 约定打印 usage 并退出 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/team-rbac-build.test.mjs test/team-rbac-routes.test.mjs",
+        "result": "exit 0：tests 4 / pass 4 / fail 0 / skipped 0（既有构建/路由测试全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs team-builder-rbac-by-preference-evidence",
+        "result": "exit 0：team-builder-rbac-by-preference-evidence: 3 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/team-builder.yaml",
+        "result": "exit 0：product-blueprints/team-builder.yaml: OK — 9 story(ies), version 10；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict",
+        "result": "exit 0：全部产品蓝图 OK（含 team-builder.yaml OK — 9 story(ies), version 10），✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate team-builder-rbac-by-preference-evidence --strict && node scripts/openspec-ensure-purpose.mjs --root . --change team-builder-rbac-by-preference-evidence",
+        "result": "exit 0：Change 'team-builder-rbac-by-preference-evidence' is valid；ensure-purpose 确认已在 delta spec 带 Purpose",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/test-team-builder-stories.mjs && node --check scripts/test-team-builder-stories.mjs && git diff --check",
+        "result": "exit 0：Checked 1 file in 96ms. No fixes applied.；node --check 通过；git diff --check 无输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-022-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本次未改运行时代码；A1/A2/A3 所依赖的实现来自当前 main 已落地的 bcdb7d5342（lib/team-rbac.js、server/fleet-template.js、server/fleet-provisioner.js、server/routes/fleets.js、server/routes/fleets-db.js 等）与 af42100ba6（统一权限内核 conditions / 岗位继承收窄），探针与既有 4 条测试共同佐证行为未变。",
+      "上次自动落地 main 失败摘要显示冲突在 lib/rbac-host-routes.js、rbac/services/facet-host.json、server.js；本次刻意未触碰这三处生成物/路由文件，仅新增探针/证据 change、更新蓝图登记与 change-summary；合并回最新 main 时仍需串行集成复核，若其它在途包也改 product-blueprints/team-builder.yaml 可能需要在集成侧合并 history/version。",
+      "探针以真实本地 SQLite 团队库、真实 express 回环路由与真实裁决/决策落库验证，不覆盖生产 PG 或线上集群数据。",
+      "工作树基线缺少 node_modules，已按同 sprint 兄弟工作树约定建立 gitignored 软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules 执行测试（不入库、不进入 diff）。",
+      "node scripts/check-product-blueprint.mjs changes --strict 全仓仍有 11 处与本次无关的既有违反（facet-bench-observation-readface、gov-politics regime timeseries、跨仓 zhiyantai-internal、mobile-cloud-dev-agent-device-evidence 等）；输出中不涉及 team-builder-rbac-by-preference-evidence / us-tb-rbac-by-preference。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "fd-memory 按 change=sprint-20261229-092128 与故事关键词检索均无既有结论（results=[]），已写入本次收口记忆页，未写凭据或机密。"
+    ],
+    "followUps": [
+      "串行集成落 main 后由 Tide gate/证据链对 team-builder-rbac-by-preference-evidence 结算 verdict，us-tb-rbac-by-preference 按证据晋级（不要手改蓝图 status）。",
+      "归档该 change 时把 specs/team-builder-rbac-by-preference-evidence/spec.md 合并进 openspec/specs/team-builder-rbac-by-preference-evidence/spec.md。",
+      "如需覆盖生产 PG / 线上集群，可在现有探针基础上追加受控环境注入的真实存储验收。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-team-builder-stories.mjs"
+    },
+    {
+      "id": "evidence-proposal",
+      "path": "../../../../../openspec/changes/team-builder-rbac-by-preference-evidence/proposal.md"
+    },
+    {
+      "id": "evidence-acceptance",
+      "path": "../../../../../openspec/changes/team-builder-rbac-by-preference-evidence/acceptance.yaml"
+    },
+    {
+      "id": "evidence-spec",
+      "path": "../../../../../openspec/changes/team-builder-rbac-by-preference-evidence/specs/team-builder-rbac-by-preference-evidence/spec.md"
+    },
+    {
+      "id": "evidence-tasks",
+      "path": "../../../../../openspec/changes/team-builder-rbac-by-preference-evidence/tasks.md"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/team-builder.yaml"
+    },
+    {
+      "id": "team-rbac",
+      "path": "../../../../../lib/team-rbac.js"
+    },
+    {
+      "id": "team-rbac-build-test",
+      "path": "../../../../../test/team-rbac-build.test.mjs"
+    },
+    {
+      "id": "team-rbac-routes-test",
+      "path": "../../../../../test/team-rbac-routes.test.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-022 基于当前 main 收口 us-tb-rbac-by-preference：新增三场景探针与 story-evidence change、登记蓝图 links.changes 与 history v10，探针 A1/A2/A3 与既有测试 4/4 全通过"
+    }
+  ]
+}
