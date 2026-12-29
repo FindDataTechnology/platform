@@ -2,9 +2,9 @@
   "schema": "object-instance/1",
   "envelope": "spec-envelope/1",
   "id": "pkt-004-change-summary",
-  "title": "变更摘要",
-  "version": "0.1.0",
-  "status": "draft",
+  "title": "变更摘要：模式文档契约与运行态台账证据收口",
+  "version": "0.2.0",
+  "status": "review",
   "owner": "tide",
   "objectType": "document",
   "kind": "change-summary",
@@ -14,15 +14,162 @@
     "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
   },
   "blocks": {
-    "summary": "",
-    "changes": [],
-    "verification": []
+    "summary": "pkt-004 完成蓝图故事 us-tide-mode-document-ledger 的证据收口：本包定位为「已有基线补证据」，产品代码（lib/、facet/、objects/）与蓝图零改动；新增 test/tide-mode-document-ledger-acceptance.test.mjs 6 条以 SCN 编号命名的行为锁定测试，补齐 discovery-brief、domain-model、behavior-spec、test-plan、change-summary 五份 hybrid 必选对象文档；A1 对象模板深度校验、A2 运行态文档台账（含取消包关闭口径与字段级诊断）、A3 对象库读模型与 /sprint、#/objects 页面口径在基线 b814c9e64e 单测与 3155 运行态全部复核通过。",
+    "changes": [
+      {
+        "area": "test/tide-mode-document-ledger-acceptance.test.mjs",
+        "description": "新增 6 条以 SCN 编号命名的行为锁定测试（SCN-A1-DEEP-VALIDATE 12 模板版本/10 类模板/30 实例/8 模式 18 条声明与 hybrid 5 份必选 pin；SCN-A1-REGISTRY-INTEGRITY 篡改 TEMPLATE_PACKAGE_TAMPERED、未发布 TEMPLATE_NOT_PUBLISHED、弃用 TEMPLATE_DEPRECATED 警告、版本不可变 TEMPLATE_VERSION_IMMUTABLE；SCN-A2-HYBRID-LEDGER & SCN-A2-CANCEL-CLOSURE 合成 verify-hybrid 完成 Run 5 份 present + 取消 Run 5 份只记 not_applicable 与 requiredClosedByCanceled=5、notApplicableByPacketStatus={canceled:5}；SCN-A2-FULL-SUMMARY 多包状态分桶与计数守恒；SCN-A3-OBJECT-LIBRARY & SCN-A3-CAPABILITY-V11 30 实例、invalidInstances=0、无 deprecated、facet-capability-assembly 仅 doc-architecture-spec@1.1.0；SCN-A3-UI-WORDING sprint.html「取消包关闭」与 ObjectDocsView.tsx「取消包关闭必选」），把 A1/A2/A3 验收固化为脱离本机历史运行态的可复跑断言；失败路径夹具在 os.tmpdir() 创建并在 finally 清理，不触碰仓内 objects/ 与运行态。"
+      },
+      {
+        "area": "docs/tide/sprints/run-tide-self-delivery-v1-20261230-004636-1/pkt-004-discovery-brief/instance.json",
+        "description": "discover 阶段对象文档（v0.2.0，status=review）：记录 A1/A2/A3 在基线 b814c9e64e 与 3155 运行态的实测结果、worktree 缺 node_modules 的环境前置、唯一实质缺口是证据闭环，并对比三方案后确定「只补证据不重写机制」，为后续建模、规格与验证提供可追溯的范围边界。"
+      },
+      {
+        "area": "docs/tide/sprints/run-tide-self-delivery-v1-20261230-004636-1/pkt-004-domain-model/instance.json",
+        "description": "model 阶段对象文档（v0.2.0，status=review）：界定模式文档声明、模板 pin、模板注册表与模板包、对象化文档实例与阶段文档门禁、运行态文档台账、取消关闭口径、字段级诊断、处置建议与对象库读模型六个聚合及其不变量，14 个 refs 回溯到探索简报与真源实现，固定通用语言与不变量作为行为规格与测试的共同参照。"
+      },
+      {
+        "area": "docs/tide/sprints/run-tide-self-delivery-v1-20261230-004636-1/pkt-004-feature-spec/instance.json",
+        "description": "specify 阶段对象文档（v0.3.0，status=review）：14 条 Given/When/Then 场景覆盖 A1 深度校验、pin fail-closed、registry 完整性、对象门禁，A2 hybrid 台账、全量分桶守恒、取消关闭、字段级诊断、处置优先级，A3 对象库、v11 pin、运行时紧凑视图、页面口径与 hybrid 六阶段门禁；verify 阶段将 SCN-A1-REGISTRY-INTEGRITY 置为 passing，14/14 场景均具真实可复跑证据。"
+      },
+      {
+        "area": "docs/tide/sprints/run-tide-self-delivery-v1-20261230-004636-1/pkt-004-test-plan/instance.json",
+        "description": "implement 阶段对象文档（v0.2.0，status=review）：14 条 TEST-* 用例逐条映射 SCN 场景与执行命令，redGreenLog 记录 4 条真实执行过的 green 命令与输出（新增测试首跑即绿，未伪造红灯），refactorNotes 声明零产品改动、重构不变量与 os.tmpdir() 测试隔离，建立行为规格到测试计划与命令证据的可追溯关系。"
+      },
+      {
+        "area": "docs/tide/sprints/run-tide-self-delivery-v1-20261230-004636-1/pkt-004-change-summary/instance.json",
+        "description": "land 阶段对象文档（本文件，v0.2.0，status=review）：汇总改动清单、land 阶段重跑的 8 条真实验证命令与结果摘要、残余风险与后续事项，按 doc-change-summary@1.0.0 模板交付供评审与整合器复核。"
+      },
+      {
+        "area": "产品代码 lib/、facet/、objects/ 与蓝图 product-blueprints/tide.yaml",
+        "description": "未改动：基线 b814c9e64e 已实现模式文档契约、对象模板 pin 校验、阶段文档门禁、运行态台账（含 requiredClosedByCanceled / notApplicableByPacketStatus / 字段级诊断）、模板升级与包内迁移、对象库读模型与页面文案；故事状态与 links.changes 不手改，留待整合器与平台证据回挂机制按 acceptance 登记，遵循 execution-plan「已有基线补证据」定位、最小改动与不修改蓝图台账的约束。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node facet/cli/facet.js object-template validate --all --deep --repo .",
+        "result": "{\"ok\":true,\"templates\":{\"count\":12},\"instances\":{\"count\":30},\"modes\":{\"count\":8},\"errors\":[],\"warnings\":[],\"deep\":true}；退出码 0（worktree 临时软链主仓 node_modules 后执行）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0；6 条 SCN 锁定测试全部通过（约 0.6s，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/tide-mode-document-ledger-acceptance.test.mjs test/development-document-ledger.test.mjs test/development-mode-object-templates.test.mjs test/object-template-cli.test.mjs test/development-gates.test.mjs test/development-document-upgrade.test.mjs facet/object-routes.test.mjs facet/sprint-routes.test.mjs test/development-modes.test.mjs test/tide-workstreams.test.mjs",
+        "result": "tests 101 / pass 101 / fail 0（约 47.6s，退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/tide.yaml",
+        "result": "product-blueprints/tide.yaml: OK — 56 story(ies), version 61；strict 通过（退出码 0，未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "GET http://127.0.0.1:3155/api/tide/document-ledger?workstream=verify-hybrid",
+        "result": "summary={total:10, present:5, invalid:0, missing:0, pending:0, notApplicable:5, required:5, requiredPresent:5, requiredMissing:0, requiredClosedByCanceled:5, notApplicableByPacketStatus:{canceled:5}}；取消包关闭的 5 份必选文档只计入 requiredClosedByCanceled 与 not_applicable，不冒充 present",
+        "status": "passed"
+      },
+      {
+        "command": "GET http://127.0.0.1:3155/api/tide/document-ledger（全量及 status=invalid 过滤）",
+        "result": "summary 含 requiredClosedByCanceled=260 与 notApplicableByPacketStatus 按 packetStatus 分桶（canceled 466、integrated 445、running 2、merge_conflict 43、verify_failed 21、no_changes 21、blocked 3、failed 22）；本次 land 复核时点 present=608、invalid=13、pending=4、requiredMissing=13（共享运行态并发推进所致，非本包改动）；按 status=invalid 可下钻到 fast-sprint 文档，object.issues 含 {code:BLOCK_SCHEMA, path:$.blocks.summary, message:字符串长度小于 16} 与 $.blocks.changes 等字段级诊断，remediation.action=fix_document 且 remediation.fields 带 path/message",
+        "status": "passed"
+      },
+      {
+        "command": "GET http://127.0.0.1:3155/api/object-documents",
+        "result": "counts={templates:12, activeTemplates:10, instances:30, invalidInstances:0}；runtimeDocuments.summary 含 requiredClosedByCanceled 与 notApplicableByPacketStatus；facet-capability-assembly 唯一实例 pin=doc-architecture-spec@1.1.0，doc-architecture-spec/doc-capability-solution@1.0.0 实例数=0（旧 @1.0.0 不存在）",
+        "status": "passed"
+      },
+      {
+        "command": "GET http://127.0.0.1:3155/sprint 与 SPA bundle /assets/index-CkuNXsZp.js",
+        "result": "/sprint HTML 含「取消包关闭」2 处；SPA bundle 含「取消包关闭必选」与 requiredClosedByCanceled",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "A2 的 live 数值来自本机 3155 共享运行态（~/.facet），随其他包运行持续变化（探索阶段 present=589/invalid=3/pending=29，land 复核时为 present=608/invalid=13/pending=4），不属于本包可控夹具；可复跑口径以 test/tide-mode-document-ledger-acceptance.test.mjs 的 os.tmpdir() 合成夹具断言为准。",
+      "worktree 未安装 node_modules：复跑 CLI 与测试需临时软链主仓 node_modules（本阶段验证后已移除），fresh clone 需先 npm ci。",
+      "product-blueprints/tide.yaml 中 us-tide-mode-document-ledger 仍为 status=ready、links.changes=[]：本包按约束未修改蓝图，故事状态推进与 change/acceptance 绑定需由整合器与平台证据回挂机制完成。",
+      "A3 的页面口径锁定为源码文本级断言（sprint.html「取消包关闭」与 ObjectDocsView.tsx「取消包关闭必选」+ requiredClosedByCanceled），不等价于浏览器端渲染或点击级端到端验证。",
+      "3155 运行态若被清理或重启，本摘要中的 live 复核数值需重新采集。"
+    ],
+    "followUps": [
+      "整合器按本包五份对象文档与 test/tide-mode-document-ledger-acceptance.test.mjs 登记 links.changes 与 3 条 acceptance 场景，将 us-tide-mode-document-ledger 由 ready 推进到 verified（不在本包范围内手改蓝图）。",
+      "如需在 CI 长期守护，可把 test/tide-mode-document-ledger-acceptance.test.mjs 纳入 unit 分片或 Web 端 verifyCommand。",
+      "可选：为 /sprint 与 #/objects 的「取消包关闭 / 取消包关闭必选」口径补充浏览器端可见面测试，替代源码文本断言。"
+    ]
   },
-  "refs": [],
+  "refs": [
+    {
+      "id": "discovery-brief",
+      "path": "../pkt-004-discovery-brief/instance.json"
+    },
+    {
+      "id": "domain-model",
+      "path": "../pkt-004-domain-model/instance.json"
+    },
+    {
+      "id": "feature-spec",
+      "path": "../pkt-004-feature-spec/instance.json"
+    },
+    {
+      "id": "test-plan",
+      "path": "../pkt-004-test-plan/instance.json"
+    },
+    {
+      "id": "acceptance-test",
+      "path": "../../../../../test/tide-mode-document-ledger-acceptance.test.mjs"
+    },
+    {
+      "id": "document-ledger-lib",
+      "path": "../../../../../lib/development-document-ledger.js"
+    },
+    {
+      "id": "object-template-store",
+      "path": "../../../../../lib/object-templates/store.js"
+    },
+    {
+      "id": "object-routes",
+      "path": "../../../../../facet/object-routes.js"
+    },
+    {
+      "id": "sprint-routes",
+      "path": "../../../../../facet/sprint-routes.js"
+    },
+    {
+      "id": "hybrid-mode",
+      "path": "../../../../../modes/hybrid/mode.json"
+    },
+    {
+      "id": "hybrid-mode-declaration",
+      "path": "../../../../../objects/modes/hybrid.json"
+    },
+    {
+      "id": "object-registry",
+      "path": "../../../../../objects/registry/index.json"
+    },
+    {
+      "id": "sprint-page",
+      "path": "../../../../../facet/web/public/sprint.html"
+    },
+    {
+      "id": "object-docs-view",
+      "path": "../../../../../facet/web/src/ObjectDocsView.tsx"
+    },
+    {
+      "id": "tide-blueprint",
+      "path": "../../../../../product-blueprints/tide.yaml"
+    }
+  ],
   "changelog": [
     {
       "version": "0.1.0",
       "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "land 阶段补全变更摘要：记录 5 份对象文档与新增验收测试的改动清单及不改产品代码的边界，land 阶段重跑并留痕 8 条真实验证命令（object-template 深度校验 ok=true、acceptance 6/6、10 文件 101/101、blueprint strict、3155 台账 hybrid 与全量/字段级诊断、对象库、/sprint 与 SPA bundle 文案），写明残余风险与后续事项；状态置 review"
     }
   ]
 }
