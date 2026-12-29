@@ -108,9 +108,14 @@ test("classifySprintFailure categorizes retryable and terminal failures", () => 
   assert.deepEqual(classifySprintFailure("fatal: worktree is a missing but locked worktree"), { kind: "infra", retryable: true });
   assert.deepEqual(classifySprintFailure("facet: ACP session/new 所选权限模式不可用。"), { kind: "systemic", retryable: true });
   assert.deepEqual(classifySprintFailure("ACP Internal error: MCP servers did not become ready in time"), { kind: "systemic", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet: ACP initialize failed: ACP initialize timed out after 30000ms"), { kind: "systemic", retryable: true });
+  assert.deepEqual(classifySprintFailure("facet: ACP session/prompt Internal error: Execution could not be confirmed stopped. This session is history-only."), { kind: "systemic", retryable: true });
   assert.deepEqual(classifySprintFailure("socket hang up ECONNRESET"), { kind: "transient", retryable: true });
   assert.deepEqual(classifySprintFailure("agent gave up without a recognizable runtime problem"), { kind: "candidate", retryable: false });
-  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "candidate", retryable: false }, "stored classification wins over text");
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "ERR_MODULE_NOT_FOUND" }), { kind: "infra", retryable: true }, "stale candidate classification is upgraded when the error text is retryable");
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "facet: ACP initialize failed: ACP initialize timed out after 30000ms" }), { kind: "systemic", retryable: true }, "historical ACP initialize timeout miscandidate is retried");
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "candidate", lastError: "agent gave up without a recognizable runtime problem" }), { kind: "candidate", retryable: false }, "genuine candidate failure stays terminal");
+  assert.deepEqual(failureInfoOfPacket({ failureKind: "infra", lastError: "agent gave up" }), { kind: "infra", retryable: true }, "stored retryable classification is not downgraded");
   assert.deepEqual(failureInfoOfPacket({ lastError: "spawn failed ENOENT" }), { kind: "infra", retryable: true }, "legacy records are classified from lastError");
 });
 
@@ -996,6 +1001,34 @@ test("facet sprint auto-retries classified retryable failures with a bound", asy
     r = await runCli(["plan", "--repo", repo, "--limit", "3", "--capacity", "2", "--id", "forced", "--dir", store, "--retry-failed"], { env });
     assert.equal(r.code, 0, JSON.stringify(r));
     assert.equal(r.out.stats.total, 2, "--retry-failed still explicitly releases failed candidates past the automatic bound");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test("facet sprint auto-retries historical candidate records whose lastError is now recognized as systemic", async () => {
+  const repo = makeRepo();
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-miscandidate-retry-"));
+  try {
+    let r = await runCli(["plan", "--repo", repo, "--limit", "1", "--capacity", "1", "--id", "first", "--dir", store]);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const firstId = r.out.packets[0].candidateId;
+    const firstRecordPath = path.join(store, "first.json");
+    const firstRecord = JSON.parse(fs.readFileSync(firstRecordPath, "utf8"));
+    firstRecord.packets[0].status = "failed";
+    firstRecord.packets[0].failureKind = "candidate";
+    firstRecord.packets[0].lastError = "facet: ACP initialize failed: ACP initialize timed out after 30000ms";
+    fs.writeFileSync(firstRecordPath, JSON.stringify(firstRecord, null, 2) + "\n");
+
+    r = await runCli(["plan", "--repo", repo, "--limit", "2", "--capacity", "2", "--id", "second", "--dir", store], {
+      env: { ...process.env, FACET_SPRINT_MIN_FREE_MB: "0", FACET_SPRINT_FAILED_REPLAN_RETRIES: "2" },
+    });
+    assert.equal(r.code, 0, JSON.stringify(r));
+    const retried = r.out.packets.find((p) => p.candidateId === firstId);
+    assert.ok(retried, "stale candidate ACP initialize timeout is auto-replanned instead of permanently skipped");
+    assert.equal(retried.prior?.failedRetry, true);
+    assert.equal(retried.prior?.failureKind, "systemic");
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });

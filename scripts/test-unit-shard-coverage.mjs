@@ -91,8 +91,10 @@ test("a *.test.* file outside the lane and outside another lane's directory is a
     ["app/test/", "app-build.yml + app-e2e.yml (working-directory: app)"],
     ["miniapp/", "miniapp-ci.yml (npm --prefix miniapp run test:unit)"],
     ["e2e/", "Playwright fast lane (ci.yml gates job)"],
-    ["web/", "no unit lane yet; web has typecheck only"],
-    ["packages/", "shared package, exercised through app/ and miniapp/ lanes"],
+    // 2026-12-29: web's 14 node:test files (web/src/lib, components/*) are now
+    // in UNIT_DIRS. No blanket web/ exemption: a new web test outside those
+    // dirs is an orphan and must be wired in (or moved beside its siblings).
+    ["packages/", "shared package, exercised through app/ and miniapp/ lanes (package-local facet-components vitest/tsx suites stay package-CI)"],
     // Archived change dirs carry their own test fixtures; they are history, not
     // live units — running them per-commit would gate on archived intent.
     ["openspec/", "openspec (change docs + archived fixtures, never unit-run)"],
@@ -111,7 +113,7 @@ test("a *.test.* file outside the lane and outside another lane's directory is a
       const next = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         walk(next);
-      } else if (/\.test\.(mjs|cjs|js)$/.test(entry.name) && !inSuite.has(next)) {
+      } else if (/\.test\.(mjs|cjs|js|ts|tsx)$/.test(entry.name) && !inSuite.has(next)) {
         if (!OTHER_LANES.some(([prefix]) => next.startsWith(prefix))) strays.push(next);
       }
     }

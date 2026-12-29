@@ -164,6 +164,21 @@ export const UNIT_DIRS = [
   // offsite contract (hot-DB exclusion, listing-is-verification, prune gate)
   // is gated per commit.
   { dir: "opt/platform", test: (f) => f.endsWith(".test.mjs") },
+  // 2026-12-29 test-debt audit: 14 web test files (186 tests) existed beside
+  // their modules and were excluded by the coverage gate as "web has no unit
+  // lane yet" — authored, committed, never run. Node 26 runs the .ts files
+  // directly (TS type stripping, no Vite build needed); all 14 pass.
+  { dir: "web/src/lib", test: (f) => f.endsWith(".test.ts") || f.endsWith(".test.mjs") },
+  { dir: "web/src/components/chat-kit", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "web/src/components/recruitment", test: (f) => f.endsWith(".test.ts") },
+  { dir: "web/src/components/console", test: (f) => f.endsWith(".test.ts") },
+  // 2026-12-29 test-debt audit: package-local suites that no lane ran even
+  // though the same directories' siblings were already wired (chat-kit/test,
+  // facet-kernel/src). All 4 suites (117 tests) pass under node --test.
+  { dir: "packages/chat-kit/src/composer", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "packages/facet-acceptance/src", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "packages/facet-market/src", test: (f) => f.endsWith(".test.mjs") },
+  { dir: "packages/facet-runtime/src", test: (f) => f.endsWith(".test.mjs") },
 ];
 
 /**

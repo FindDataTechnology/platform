@@ -409,13 +409,16 @@ test("us-capset-resolve ac-capset-resolve-mixed: repo packs + proposer yields th
   assert.equal(doc.skipped.length, 0, "all repo packs parse");
   const set = doc.capabilitySet;
   assert.equal(set.schema, "capability-set/1");
-  const flowCost = estimateSkillCostTokens(path.join(REPO_PACKS, "tide-guide"), "tide-flow");
-  assert.ok(Number.isInteger(flowCost) && flowCost > 0, "tide-flow cost estimate is derived from SKILL.md");
+  const skillCost = (name) => estimateSkillCostTokens(path.join(REPO_PACKS, "tide-guide"), name);
+  const exploreCost = skillCost("tide-explore");
+  const goalCost = skillCost("tide-goal");
+  const flowCost = skillCost("tide-flow");
+  assert.ok([exploreCost, goalCost, flowCost].every((c) => Number.isInteger(c) && c > 0), "cost estimates derive from SKILL.md");
   assert.deepEqual(
     set.selected.map((s) => ({ id: s.id, why: s.why, cost: s.cost, score: s.score })),
     [
-      { id: "tide-guide:tide-explore", why: "role", cost: 1926, score: 0 },
-      { id: "tide-guide:tide-goal", why: "role", cost: 1588, score: 0 },
+      { id: "tide-guide:tide-explore", why: "role", cost: exploreCost, score: 0 },
+      { id: "tide-guide:tide-goal", why: "role", cost: goalCost, score: 0 },
       { id: "tide-guide:tide-flow", why: "match", cost: flowCost, score: 3 },
     ],
   );
@@ -516,8 +519,8 @@ test("us-capset-resolve ac-capset-resolve-budget: required cost over --max-token
     "--max-tokens", "1000",
     "--json",
   ];
-  const expectedUsed =
-    1926 + 1588 + estimateSkillCostTokens(path.join(REPO_PACKS, "tide-guide"), "tide-flow");
+  const skillCost = (name) => estimateSkillCostTokens(path.join(REPO_PACKS, "tide-guide"), name);
+  const expectedUsed = skillCost("tide-explore") + skillCost("tide-goal") + skillCost("tide-flow");
 
   const { deps, out } = capture();
   const code = await capabilityMain(["resolve", ...requireArgs], deps);
