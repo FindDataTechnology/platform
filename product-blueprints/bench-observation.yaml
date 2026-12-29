@@ -5,8 +5,8 @@
 # 现状依据（2026-12-28 只读审计）：现有四套指标目录（`facet-metric-ontology/v1` 62 条、`tide-eval/v2` 日/批字段、`collab-metric-catalog/v1` 35 条、`solution-ops/v1` 5 域）与多个快照落点（`tide_eval_v2_snapshots` 按 bucket 覆盖、`collab_metric_snapshots` 无定时采集且混存 v4–v7、`solution-ops` 请求现算）；知验台已有模板分层、域资产创作/评审/发布、`eval-verdict-ledger` 与 kernel FastAPI，可作为统一观测基础设施。
 
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-28
+version: 3
+updated: 2026-12-29
 
 vision: >-
   知验台成为全平台唯一的观测内核：所有领域的事实信封、指标/检查定义、append-only 快照、判定结论与采集健康都按同一份契约进入独立 `bench_obs` 库；
@@ -69,7 +69,7 @@ user_stories:
     status: draft
     links:
       repos: [zhiyantai-internal]
-      changes: [add-bench-observation, facet-bench-observation-trace]
+      changes: [add-bench-observation, facet-bench-observation-trace, bench-observation-fact-snapshot-evidence]
     roles: [r-platform-architect, r-ops]
     domains: [bench]
     acceptance:
@@ -166,6 +166,9 @@ user_stories:
         then: 返回与知验台 /api/v1/obs/* 及 MCP 同源的 definition_version、catalog_digest、window、sample_count、quality；FACET 侧无本地公式二次计算
 
 history:
+  - version: 3
+    date: 2026-12-29
+    note: us-bench-obs-unified-fact-snapshot.links.changes 追加 bench-observation-fact-snapshot-evidence（story-evidence 载体：2 条场景 acceptance.yaml + 只读探针设置 bench_obs.tenant_id RLS 上下文修复）；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
   - version: 2
     date: 2026-12-28
     note: us-bench-obs-unified-fact-snapshot.links.changes 追加 facet-bench-observation-trace 做双侧登记（故事 status 保持 draft）
