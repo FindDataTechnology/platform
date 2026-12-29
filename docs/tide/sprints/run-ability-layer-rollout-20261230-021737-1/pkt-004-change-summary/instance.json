@@ -1,0 +1,106 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-change-summary",
+  "title": "变更摘要：投资研究补全 info-source-dashboard 的 securities-market-structure-read 技能",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全蓝图故事 us-ability-investment-info-source：在 docs/vertical-packs/skills 下新增 securities-market-structure-read 技能，使 web/public/domains.json 的 investment-research.info-source-dashboard 在导入器 dry-run 中由 blocked 转为 status=ready、missingSkills=[]、skills 含全部 15 项且 manifest 通过 validateAbilityManifest；补齐证据文档与变更摘要对象，线上 apply 留待集成后按统一流程执行。",
+    "changes": [
+      {
+        "area": "docs/vertical-packs/skills/securities-market-structure-read/SKILL.md",
+        "description": "新增证券市场结构观察读取技能：明确适用问题与中英触发词（市场结构、市场宽度、涨跌家数、成交额/换手、涨停跌停与连板、板块轮动、指数估值分位等）；规定数据来源与只读工具面（wire-ops-mcp 只读数据面 wire_datasets_list/wire_market_browse/wire_dataset_query/wire_dataset_aggregate/wire_dataset_rows 与 fd-daas-mcp 只读查询）；要求每条读数标注口径定义（指标/字段、样本范围、单位）、时间窗（交易日或起止+对比基期）与来源（数据集 id+工具名+as_of）；声明只读边界（不改写源数据、不建改数据集与看板、不调用写工具、不预测不荐股）；缺数据或接口不可用时统一写「未取得」并给复核路径、禁止编造数值；单列与 fd-daas-* 数据技能的分工衔接表。"
+      },
+      {
+        "area": "docs/tide/sprints/fast-sprint-ability-layer/evidence/info-source-dashboard.md",
+        "description": "新增证据文档：记录技能路径与正文要点、新增前基线（info-source-dashboard blocked，missingSkills=[securities-market-structure-read]）与新增后 dry-run 实际命令及结果（totals declared=33/ready=2/blocked=31/missingSkills=120；info-source-dashboard 为 ready，missingSkills=[]，skills 15 项，digest=8baf5b203516a4ad9696372c1e9d7947fdc6a766381af39849f57363ed4762b5）、validateAbilityManifest 校验通过、front matter 与占位符检查、导入器单测 8/8，并声明线上 apply 留待集成后按 docs/ability-layer.md §6 执行。"
+      },
+      {
+        "area": "docs/tide/sprints/run-ability-layer-rollout-20261230-021737-1/pkt-004-change-summary/instance.json",
+        "description": "补全 Tide 必选 change-summary 对象实例（doc-change-summary@1.0.0）：写入改动清单、真实验证记录、残余风险与后续事项，状态置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir \"$HOME/finddata/DAAS/.claude/skills\" --report /tmp/ability-investment-info-source-import-report.json",
+        "result": "退出码 0；stdout summary totals={declared:33,ready:2,blocked:31,missingSkills:120}；报告 items 中 info-source-dashboard: domain=investment-research, packId=50Tp176hW0HYTTWXZbarKA, status=ready, missingSkills=[], skills 含全部 15 项（14 项 DAAS 既有 + securities-market-structure-read）, mcpServers=[], version=1.0.0, digest=8baf5b203516a4ad9696372c1e9d7947fdc6a766381af39849f57363ed4762b5；新增前基线同命令为 blocked 且 missingSkills=[securities-market-structure-read]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/ability-domain-import.mjs --skills-dir docs/vertical-packs/skills --skills-dir \"$HOME/finddata/DAAS/.claude/skills\" --out /tmp/ability-investment-info-source-manifests.json && node --input-type=module -e '... validateAbilityManifest(info-source-dashboard manifest) ...'",
+        "result": "导出 ready manifest 2 条；info-source-dashboard@1.0.0 validateAbilityManifest => {ok:true, errors:[]}；manifest skills 15 项；digest 重算与报告一致（8baf5b20…）；securities-market-structure-read 内嵌内容与 SKILL.md 文件逐字节一致（content matches file: true）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e '... 解析 securities-market-structure-read/SKILL.md front matter 与占位符标记检查 ...'",
+        "result": "front matter name=\"securities-market-structure-read\" 与目录名一致；description 非空（156 字符）；占位符标记扫描（同 no-placeholder-markers 口径）无命中（placeholder=false）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-ability-domain-import.mjs",
+        "result": "tests 8 / pass 8 / fail 0（退出码 0，约 2.1s）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "该技能是面向 Agent 的方法与证据规范文档，本次仅通过导入器 dry-run、manifest 校验与 front matter/占位符检查验证可导入性与内容要点；真实 wire-ops-mcp 数据集与 fd-daas-mcp 指标面的调用回执不在本包环境中，未做线上实测。",
+      "本次未执行 --apply：info-source-dashboard@1.0.0 尚未发布到任何 facet 实例，线上 ability 列表与 resolve 仍看不到本能力，需集成后按 docs/ability-layer.md §6 统一发布并抽验。",
+      "objects/skills-catalog.json 未收录 securities-market-structure-read 条目，因此该 ability manifest 的 mcpServers 聚合为空数组；不影响 ready 判定，但如需在运行时声明 wire-ops-mcp / fd-daas-mcp 的只读工具白名单需另行登记 catalog 后重算 digest。",
+      "本次改动未命中 architecture_changed 条件（不涉及 docs/adr、docs/architecture、modes、objects/templates、schemas 等路径），architecture-impact 对象不适用；同批其它工作包改动不在本工作树内，报告其余 blocked 项保持原样。"
+    ],
+    "followUps": [
+      "集成落地后对照 repo 的 docs/vertical-packs/skills 重跑 dry-run，确认 investment-research/info-source-dashboard 仍为 ready，再按 docs/ability-layer.md §6 执行 ability-domain-import.mjs --apply 并抽验 POST /api/abilities/resolve。",
+      "如需运行时只读工具白名单，可在 objects/skills-catalog.json 登记 securities-market-structure-read 的 wire-ops-mcp / fd-daas-mcp mcpServers 与 allowTools 后重跑导入器生成新 digest。",
+      "故事状态推进与 links.changes 登记由整合器/Tide 台账门禁按证据结算，本包不手改 product-blueprints/ability-layer.yaml。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "skill-securities-market-structure-read",
+      "path": "../../../../../docs/vertical-packs/skills/securities-market-structure-read/SKILL.md"
+    },
+    {
+      "id": "evidence",
+      "path": "../../../../../docs/tide/sprints/fast-sprint-ability-layer/evidence/info-source-dashboard.md"
+    },
+    {
+      "id": "sprint-readme",
+      "path": "../../../../../docs/tide/sprints/fast-sprint-ability-layer/README.md"
+    },
+    {
+      "id": "importer",
+      "path": "../../../../../scripts/ability-domain-import.mjs"
+    },
+    {
+      "id": "importer-test",
+      "path": "../../../../../scripts/test-ability-domain-import.mjs"
+    },
+    {
+      "id": "domains",
+      "path": "../../../../../web/public/domains.json"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/ability-layer.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全变更摘要：记录新增 securities-market-structure-read 技能与 info-source-dashboard 证据文档、导入器 dry-run 由 blocked 转 ready 的实际结果（missingSkills=[]、15 项 skills、digest 8baf5b20…）、validateAbilityManifest 与单测 8/8 真实验证输出、线上 apply 留待集成后的残余风险与后续事项；状态置 review"
+    }
+  ]
+}
