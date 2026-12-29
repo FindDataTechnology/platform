@@ -299,7 +299,26 @@ function formatReplacedBy(replacedBy) {
  * `lifecycleById` maps `"<id>@<version>"` → `{ status, replacedBy }`; versions
  * without an entry (or with status "active") are eligible for new resolution.
  */
-export function resolveAbilityBindings({ bindings, versionsById, channelsById = {}, lifecycleById = {}, agentId = null, mode = "spawn", now = null } = {}) {
+function isinstanceRolloutVersion(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/**
+ * Deterministic 0..99 rollout bucket for an ability channel + cohort key.
+ * FNV-1a over `${abilityId}:${channel}:${cohortKey}` so the same cohort key
+ * always lands in the same bucket across processes and machines.
+ */
+export function abilityRolloutBucket({ abilityId, channel = "stable", cohortKey }) {
+  const text = `${abilityId ?? ""}:${channel}:${cohortKey ?? ""}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % 100;
+}
+
+export function resolveAbilityBindings({ bindings, versionsById, channelsById = {}, lifecycleById = {}, rolloutsById = {}, cohortKey = null, agentId = null, mode = "spawn", now = null } = {}) {
   const normalized = normalizeAbilityRefs(bindings);
   if (!normalized.ok) return { ok: false, errors: normalized.errors };
   const errors = [];
@@ -321,6 +340,27 @@ export function resolveAbilityBindings({ bindings, versionsById, channelsById = 
     const pinnedChannel = channelMap[channel] ?? (channel !== "stable" ? channelMap.stable : undefined);
     if (!binding.range || binding.range === "*" || binding.range === "latest") {
       if (pinnedChannel) candidates = [pinnedChannel];
+      const rollout = rolloutsById?.[binding.id]?.[channel];
+      const effectiveCohort = cohortKey ?? agentId ?? null;
+      const rolloutTarget = isinstanceRolloutVersion(rollout?.version) ? rollout.version : null;
+      const rolloutBaseline = isinstanceRolloutVersion(rollout?.baselineVersion) ? rollout.baselineVersion : null;
+      const rolloutPercent = Number(rollout?.percentage);
+      if (
+        rollout
+        && rolloutTarget && rolloutBaseline
+        && Number.isFinite(rolloutPercent) && rolloutPercent > 0 && rolloutPercent <= 100
+        && lifecycleOf(rolloutTarget).status === "active"
+        && lifecycleOf(rolloutBaseline).status === "active"
+      ) {
+        if (rolloutPercent >= 100) {
+          candidates = [rolloutTarget];
+        } else if (effectiveCohort) {
+          const bucket = abilityRolloutBucket({ abilityId: binding.id, channel, cohortKey: effectiveCohort });
+          candidates = [bucket < rolloutPercent ? rolloutTarget : rolloutBaseline];
+        } else {
+          candidates = [rolloutBaseline];
+        }
+      }
     }
     const activeCandidates = candidates.filter((version) => lifecycleOf(version).status === "active");
     const match = selectVersion(activeCandidates, binding.range || "*");

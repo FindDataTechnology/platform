@@ -21,6 +21,7 @@
 // POST /api/abilities/relations                     append lineage edge (creator/platform)
 // GET  /api/abilities/executions/:id                inspect a spawn execution snapshot
 // GET  /api/abilities/executions?taskId=&mountId=   list spawn execution snapshots
+// POST /api/abilities/executions/:id/outcome        record observed outcome/cost of a spawn execution
 //
 // This is a new namespace (`/api/abilities`, schema ability-catalog/2) and does
 // not overwrite the existing display-only `/api/ability-catalog` v1 projection.
@@ -30,6 +31,14 @@ import { decideAbilityWrite } from "../lib/ability-auth.js";
 
 const DEFAULT_PUBLISH_GROUPS = ["creators", "platform", "admin"];
 const LIFECYCLE_STATUSES = new Set(["deprecated", "archived", "retired"]);
+
+class AbilityPromotionInputError extends Error {
+  constructor(message) {
+    super(message);
+    this.code = "ABILITY_PROMOTION_POLICY_INVALID";
+    this.status = 400;
+  }
+}
 
 function isValidReplacedBy(value) {
   if (typeof value === "string") return value.trim().length > 0;
@@ -250,6 +259,26 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     res.json({ ok: true, execution });
   });
 
+  app.post("/api/abilities/executions/:id/outcome", async (req, res) => {
+    const user = await authorize(req, res, "executionOutcome");
+    if (!user) return;
+    try {
+      const body = req.body || {};
+      const execution = store.recordSpawnOutcome(req.params.id, {
+        outcome: body.outcome ?? "unknown",
+        durationMs: body.durationMs ?? body.duration_ms ?? null,
+        tokens: body.tokens ?? null,
+        costUsd: body.costUsd ?? body.cost_usd ?? null,
+        turnCount: body.turnCount ?? body.turn_count ?? null,
+        finishedAt: body.finishedAt ?? body.finished_at ?? null,
+        error: body.error ?? null,
+      });
+      res.json({ ok: true, execution });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
   app.post("/api/abilities", async (req, res) => {
     const user = await authorize(req, res, "publish");
     if (!user) return;
@@ -315,15 +344,118 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
+  app.get("/api/abilities/:id/rollouts", (req, res) => {
+    try {
+      const rollouts = store.listRollouts({ abilityId: req.params.id });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-rollouts/1", count: rollouts.length, rollouts });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.put("/api/abilities/:id/channels/:channel/rollout", async (req, res) => {
+    const user = await authorize(req, res, "rolloutSet");
+    if (!user) return;
+    try {
+      const body = req.body || {};
+      if (body.clear === true) {
+        const cleared = store.clearRollout({ abilityId: req.params.id, channel: req.params.channel });
+        return res.json({ ok: true, cleared: cleared.cleared, abilityId: cleared.abilityId, channel: cleared.channel });
+      }
+      const result = store.setRollout({
+        abilityId: req.params.id,
+        channel: req.params.channel,
+        version: body.version,
+        percentage: body.percentage,
+        baselineVersion: body.baselineVersion ?? body.baseline_version ?? null,
+        updatedBy: user.email || null,
+      });
+      res.json({ ok: true, rollout: result.rollout });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/:id/channels/:channel/promotion", (req, res) => {
+    try {
+      const version = typeof req.query.version === "string" ? req.query.version.trim() : "";
+      if (!version) return sendError(res, 400, "ability_promotion_version_required", "query parameter 'version' is required");
+      const numeric = (key) => {
+        const raw = req.query[key];
+        if (raw == null || raw === "") return null;
+        const n = Number(raw);
+        if (!Number.isFinite(n)) throw new AbilityPromotionInputError(`query parameter '${key}' must be a number`);
+        return n;
+      };
+      const policy = {};
+      const windowDays = numeric("windowDays");
+      const minContractSamples = numeric("minContractSamples");
+      const maxBlockedRate = numeric("maxBlockedRate");
+      const minOutcomeSamples = numeric("minOutcomeSamples");
+      const maxFailureRate = numeric("maxFailureRate");
+      if (windowDays != null) policy.windowDays = windowDays;
+      if (minContractSamples != null) policy.minContractSamples = minContractSamples;
+      if (maxBlockedRate != null) policy.maxBlockedRate = maxBlockedRate;
+      if (minOutcomeSamples != null) policy.minOutcomeSamples = minOutcomeSamples;
+      if (maxFailureRate != null) policy.maxFailureRate = maxFailureRate;
+      if (req.query.requireHighRiskConfirmation === "false") policy.requireHighRiskConfirmation = false;
+      const now = typeof req.query.now === "string" && req.query.now.trim() ? req.query.now.trim() : null;
+      const evaluation = store.evaluateChannelPromotion({
+        abilityId: req.params.id,
+        channel: req.params.channel,
+        version,
+        policy: Object.keys(policy).length ? policy : null,
+        now,
+      });
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-promotion-eval/1", evaluation });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
   app.put("/api/abilities/:id/channels/:channel", async (req, res) => {
     const user = await authorize(req, res, "channelMove");
     if (!user) return;
     try {
       const body = req.body || {};
-      const result = store.setChannel({
+      const gate = body.gate === true || (body.policy != null && typeof body.policy === "object");
+      const params = {
         abilityId: req.params.id,
         channel: req.params.channel,
         version: body.version,
+        reason: body.reason ?? null,
+        actor: user.email || null,
+      };
+      const result = gate
+        ? store.promoteChannel({ ...params, policy: body.policy ?? null, confirm: body.confirm === true, windowDays: body.windowDays ?? null, now: body.now ?? null })
+        : store.setChannel(params);
+      res.json({
+        ok: true,
+        unchanged: result.unchanged,
+        abilityId: result.abilityId,
+        channel: result.channel,
+        fromVersion: result.fromVersion,
+        version: result.version,
+        event: result.event ?? null,
+        promotion: result.promotion ?? null,
+        ability: result.ability,
+      });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.post("/api/abilities/:id/channels/:channel/rollback", async (req, res) => {
+    const user = await authorize(req, res, "channelRollback");
+    if (!user) return;
+    try {
+      const body = req.body || {};
+      const result = store.rollbackChannel({
+        abilityId: req.params.id,
+        channel: req.params.channel,
+        toVersion: body.toVersion ?? body.to_version ?? null,
         reason: body.reason ?? null,
         actor: user.email || null,
       });
@@ -334,6 +466,7 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         channel: result.channel,
         fromVersion: result.fromVersion,
         version: result.version,
+        rolledBackFrom: result.rolledBackFrom ?? null,
         event: result.event ?? null,
         ability: result.ability,
       });

@@ -308,3 +308,30 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 - **CLI / 客户端**：`facet ability events <abilityId> [--version <v>] [--ok true|false] [--code <code>] [--limit <n>]` 输出 `{ ok: true, schema: "ability-contract-events/1", count, events }`；`abilities-client.ts` 的 `VersionedAbilityContractEvent` 增加可选 `abilityEntries`，`listVersionedAbilityContractEvents` 支持 `version` 查询。
 - **可见面**：`#/abilities` 展开详情的「版本运行健康」逐版本行展示契约通过数 `ok/events`（无事件显示 `—`）；顶层存在无版本归因事件时展示提示；五语言 locale 同步。
 - **测试命令**：`node --test lib/ability-store.test.js test/ability-v2-rbac.test.mjs facet/cli/ability-commands.test.mjs web/src/lib/abilities-client.test.mjs`（另覆盖旧表迁移与旧事件读取）。
+
+
+## 12. Ability v6–v8：晋级门禁、灰度分流与 outcome/成本观测
+
+### v6 晋级门禁、高风险确认与自动回滚
+
+- **纯评估**：`lib/ability-promotion.js` 输出 `ability-promotion-eval/1`，`decision` 为 `allow | confirmation_required | blocked`；policy 字段 `windowDays`（1..365，缺省 30）、`minContractSamples`、`maxBlockedRate`（0..1）、`minOutcomeSamples`、`maxFailureRate`（0..1）、`requireHighRiskConfirmation`（缺省 true）。blocker codes：`insufficient_contract_samples`、`no_contract_data`、`blocked_rate_exceeded`、`insufficient_outcome_samples`、`no_outcome_data`、`failure_rate_exceeded`；高风险 codes：`major_version_bump`、`contract_changed`、`skills_removed`、`mcp_required_added`、`permissions_added`。`confirm: true` 仅将 confirmation 降为 allow，不消除 blocker。
+- **Store**：`evaluateChannelPromotion` 只读；`promoteChannel` blocked 抛 409 `ABILITY_PROMOTION_BLOCKED`，需确认抛 409 `ABILITY_PROMOTION_CONFIRM_REQUIRED`（details 含 evaluation），确认后复用 `setChannel`；`rollbackChannel` 回滚到最近可用前驱并跳过历史 rollback 来源版本，避免在已否定版本间振荡；`evaluateChannelGuard` 输出 `ability-channel-guard/1`，`autoRollbackChannel` 输出 `ability-rollback/1`。
+- **HTTP / RBAC**：`GET /api/abilities/:id/channels/:channel/promotion?version=` 公开只读；`PUT /api/abilities/:id/channels/:channel` 在 `gate: true` 或带 `policy` 时走 `promoteChannel`（支持 `confirm`/`windowDays`/`now`）；`POST .../rollback` 走 `rollbackChannel`；新增 `executionOutcome`、`channelRollback`、`rolloutSet` 写权限并同步 host wire。
+- **CLI / 脚本 / 可见面**：`facet ability promote <id> --version <v> [--confirm] [policy flags]`、`rollback <id> [--to <v>]`、`guard <id> [policy flags] [--apply] [--now]`；确定性守卫脚本 `node scripts/ability-channel-guard.mjs [--apply] [--fail-on-degraded]`（默认 dry-run，degraded 且未解决时 `--fail-on-degraded` 退出 2）。`#/abilities` 通道管理走 gate，遇 409 confirmation 展示确认提示与「确认高风险晋级」按钮，并提供「回滚上一版」；五语言 locale 同步。
+
+### v7 灰度百分比 / cohort 分流
+
+- **内核**：`abilityRolloutBucket({ abilityId, channel, cohortKey })` 使用 FNV-1a 对 `${abilityId}:${channel}:${cohortKey}` 取模 100。`resolveAbilityBindings({ rolloutsById, cohortKey, agentId })` 仅在通配 range（`*`/latest）绑定上应用 rollout；目标与基线均须 active；`percentage >= 100` 全部走目标；`0 < percentage < 100` 且有 cohortKey 时 bucket < percentage 走目标否则基线；无 cohortKey 走基线；显式 range 忽略 rollout。`previewChannelMove` 会剥离候选通道的 rollout（未来 split 不计入影响预览）。
+- **Store**：`ability_rollouts(ability_id, channel, version, baseline_version, percentage, updated_at, updated_by)`，`listRollouts/getRollout/setRollout/clearRollout`；`setRollout` 校验 percentage 0..100 整数、baseline ≠ target 且 active，非法 400 `ABILITY_ROLLOUT_INVALID`；`setChannel` 移动通道时删除该通道 rollout overlay；`versionsCatalogFor` 将 rollouts 传入解析。
+- **HTTP / CLI / 可见面**：`GET /api/abilities/:id/rollouts` 公开只读 `ability-rollouts/1`；`PUT /api/abilities/:id/channels/:channel/rollout` 支持 `{ clear: true }` 或 `{ version, percentage, baselineVersion? }`（RBAC `rolloutSet`）；`facet ability rollout <id>` 设置/清除/列出；`abilities-client.ts` 新增类型与 `listVersionedAbilityRollouts/setVersionedAbilityRollout/clearVersionedAbilityRollout`；`#/abilities` 通道管理内提供 rollout 设置/清除与当前列表，五语言 locale 同步。
+
+### v8 按版本 outcome / 成本观测
+
+- **存储与迁移**：`ability_spawn_executions` 通过 `initSchema` 的 `PRAGMA table_info` 自动 `ALTER TABLE` 增加 `outcome/duration_ms/tokens/cost_usd/turn_count/finished_at/error`；`recordSpawnOutcome(executionId, fields)` 仅接受 `success|failed|cancelled|unknown`，拒绝负数/非整数（400 `ABILITY_OUTCOME_INVALID`），未知执行 404 `ABILITY_EXECUTION_NOT_FOUND`。
+- **健康报告**：`getAbilityHealth` 顶层与逐版本新增 `outcomes` 桶（`total/withOutcome/success/failed/cancelled/unknown/successRate/failureRate/lastAt` 与 `durationMs/tokens/costUsd/turns` 的 `{ observed, total, avg }`，缺失指标 avg 为 null）；逐版本 `contract` 增加 `windowOk/windowBlocked/windowViolations/windowOkRate/windowBlockedRate/windowViolationRate`，无窗口事件时比率为 null。
+- **运行时上报**：spawn 会话 `facet/cli/work-session.mjs` 每轮 transcript 结束时通过 `createAbilityOutcomeTracker` 累计 `turnCount/durationMs/tokens/costUsd/outcome/error/finishedAt`，仅上报存在的 executionId；tokens 支持 `totalTokens/total_tokens/tokens` 或 input+output 求和，成本仅接受 USD 口径，缺失保持 null；上报失败不影响会话。
+- **HTTP / CLI / 可见面**：`POST /api/abilities/executions/:id/outcome`（RBAC `executionOutcome`）；`facet ability outcome <executionId> --outcome ... [--duration-ms] [--tokens] [--cost-usd] [--turns] [--error]`；`abilities-client.ts` 类型与健康字段扩展；`#/abilities` 版本健康行展示 outcome 成功率、样本与均值（有观测时），五语言 locale 同步。
+
+### 验证范围
+
+- `node --test` 覆盖 store/kernel/route/CLI/client/guard/work-session：晋级三态与确认、blocked 阈值、守卫回滚与防振荡、rollout 分桶与校验、outcome 校验/聚合/自动上报；`openspec validate ability-promotion-gates ability-rollouts ability-outcome-observability --strict`；`npm run check:locales`；Biome；`node scripts/rbac-host-wire-gen.mjs --check`；`tsc --noEmit -p web/tsconfig.json`（仅既有无关错误）。

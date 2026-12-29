@@ -581,3 +581,94 @@ test("v4 read route: ability health is public, validates windowDays, and reports
     await s.teardown();
   }
 });
+
+test("v6/v7/v8 routes: promotion gate, rollback, rollout and execution outcome", async () => {
+  const s = await setup();
+  try {
+    const creator = { email: "owner@example.com", groups: ["creators"] };
+    s.setUser(creator);
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0", { skills: [{ name: "research", content: "v1.1" }] }), channel: "canary" });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("2.0.0", { compatibility: { breaking: true, notes: "major" } }), channel: "canary" });
+    assert.equal(r.status, 201);
+
+    // Read-only promotion probe is public and reports the high-risk requirement.
+    s.setUser(null);
+    r = await s.request("GET", "/api/abilities/legal-research/channels/stable/promotion?version=2.0.0");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-promotion-eval/1");
+    assert.equal(r.body.evaluation.decision, "confirmation_required");
+    assert.equal(r.body.evaluation.highRisk.some((item) => item.code === "major_version_bump"), true);
+    r = await s.request("GET", "/api/abilities/legal-research/channels/stable/promotion");
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_promotion_version_required");
+
+    // Writes require auth; gate surfaces 409 confirmation and succeeds with confirm:true.
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "2.0.0", gate: true });
+    assert.equal(r.status, 401);
+    s.setUser({ email: "reader@example.com", groups: ["reader"] });
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "2.0.0", gate: true });
+    assert.equal(r.status, 403);
+    s.setUser(creator);
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "2.0.0", gate: true });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, "ability_promotion_confirm_required");
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable", { version: "2.0.0", gate: true, confirm: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ability.stableVersion, "2.0.0");
+    assert.equal(r.body.promotion.decision, "allow");
+
+    // Rollback returns to the most recent predecessor.
+    r = await s.request("POST", "/api/abilities/legal-research/channels/stable/rollback", { reason: "post-verify rollback" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ability.stableVersion, "1.0.0");
+    assert.equal(r.body.rolledBackFrom, "2.0.0");
+
+    // Rollout CRUD.
+    r = await s.request("GET", "/api/abilities/legal-research/rollouts");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-rollouts/1");
+    assert.equal(r.body.count, 0);
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable/rollout", { version: "2.0.0", percentage: 25, baselineVersion: "1.0.0" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.rollout.schema, "ability-rollout/1");
+    assert.equal(r.body.rollout.percentage, 25);
+    assert.equal(r.body.rollout.updatedBy, "owner@example.com");
+    r = await s.request("GET", "/api/abilities/legal-research/rollouts");
+    assert.equal(r.body.count, 1);
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable/rollout", { version: "2.0.0", percentage: 150, baselineVersion: "1.0.0" });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_rollout_invalid");
+    r = await s.request("PUT", "/api/abilities/legal-research/channels/stable/rollout", { clear: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.cleared, true);
+
+    // Spawn execution outcome ingestion drives per-version health outcomes.
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research", range: "*", channel: "stable" }], agentId: "agent-outcome", mode: "spawn" });
+    assert.equal(r.status, 200);
+    const execution = s.store.recordSpawnExecution({ mountId: r.body.mountId, agentId: "agent-outcome", harness: "acp" });
+    const executionId = execution.executionId;
+    assert.ok(executionId);
+    r = await s.request("POST", `/api/abilities/executions/${executionId}/outcome`, { outcome: "success", durationMs: 800, tokens: 120, costUsd: 0.05, turnCount: 2 });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.execution.outcome, "success");
+    assert.equal(r.body.execution.tokens, 120);
+    r = await s.request("POST", `/api/abilities/executions/${executionId}/outcome`, { outcome: "bogus" });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_outcome_invalid");
+    r = await s.request("POST", "/api/abilities/executions/missing/outcome", { outcome: "success" });
+    assert.equal(r.status, 404);
+    assert.equal(r.body.error, "ability_execution_not_found");
+    r = await s.request("GET", "/api/abilities/legal-research/health?now=2026-12-29T00:00:00.000Z");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.health.outcomes.withOutcome, 1);
+    assert.equal(r.body.health.outcomes.success, 1);
+    assert.equal(r.body.health.outcomes.tokens.avg, 120);
+    const v = r.body.health.versions.find((entry) => entry.version === "1.0.0");
+    assert.equal(v.outcomes.success, 1);
+  } finally {
+    await s.teardown();
+  }
+});

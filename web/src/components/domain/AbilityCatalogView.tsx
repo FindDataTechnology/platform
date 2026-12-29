@@ -13,15 +13,19 @@ import {
   getVersionedAbility,
   getVersionedAbilityChannelImpact,
   getVersionedAbilityDiff,
+  clearVersionedAbilityRollout,
   getVersionedAbilityHealth,
   listVersionedAbilities,
   listVersionedAbilityChannelEvents,
   listVersionedAbilityGrants,
   listVersionedAbilityMounts,
   listVersionedAbilityRelations,
+  listVersionedAbilityRollouts,
   refreshVersionedAbilityMounts,
+  rollbackVersionedAbilityChannel,
   setVersionedAbilityChannel,
   setVersionedAbilityGrant,
+  setVersionedAbilityRollout,
   setVersionLifecycle,
   shortAbilityDigest,
   type VersionedAbilityChannelEvent,
@@ -35,6 +39,7 @@ import {
   type VersionedAbilityMountRefreshResult,
   type VersionedAbilityRelation,
   type VersionedAbilityReplacedBy,
+  type VersionedAbilityRollout,
   type VersionedAbilitySummary,
 } from "@/lib/abilities-client";
 
@@ -71,8 +76,16 @@ export function AbilityCatalogView({
   const [channelReason, setChannelReason] = useState("");
   const [channelBusy, setChannelBusy] = useState(false);
   const [channelActionError, setChannelActionError] = useState<string | null>(null);
+  const [channelConfirmNeeded, setChannelConfirmNeeded] = useState<{ abilityId: string; channel: string; version: string } | null>(null);
   const [channelName, setChannelName] = useState("");
   const [channelVersion, setChannelVersion] = useState("");
+  const [rollouts, setRollouts] = useState<VersionedAbilityRollout[]>([]);
+  const [rolloutChannel, setRolloutChannel] = useState("stable");
+  const [rolloutVersion, setRolloutVersion] = useState("");
+  const [rolloutBaseline, setRolloutBaseline] = useState("");
+  const [rolloutPercentage, setRolloutPercentage] = useState("10");
+  const [rolloutBusy, setRolloutBusy] = useState(false);
+  const [rolloutError, setRolloutError] = useState<string | null>(null);
   const [mountRefreshBusy, setMountRefreshBusy] = useState(false);
   const [mountRefreshSummary, setMountRefreshSummary] = useState<VersionedAbilityMountRefreshResult | null>(null);
   const [mountRefreshError, setMountRefreshError] = useState<string | null>(null);
@@ -185,6 +198,13 @@ export function AbilityCatalogView({
       .finally(() => { if (seq === healthSeqRef.current) setHealthLoading(false); });
   };
 
+  const loadAbilityRollouts = (id: string) => {
+    setRolloutError(null);
+    listVersionedAbilityRollouts(id)
+      .then((rows) => setRollouts(rows))
+      .catch((err) => setRolloutError(err instanceof Error ? err.message : String(err)));
+  };
+
   const reloadRegistry = () => {
     listVersionedAbilities()
       .then((abilities) => { setRegistry(abilities); setRegistryError(false); })
@@ -217,6 +237,13 @@ export function AbilityCatalogView({
       setGrantPermissions("");
       setGrantError(null);
       setChannelActionError(null);
+      setChannelConfirmNeeded(null);
+      setRollouts([]);
+      setRolloutChannel("stable");
+      setRolloutVersion("");
+      setRolloutBaseline("");
+      setRolloutPercentage("10");
+      setRolloutError(null);
       setStableDraft("");
       setChannelReason("");
       setChannelName("");
@@ -255,6 +282,13 @@ export function AbilityCatalogView({
     setGrantPermissions("");
     setGrantError(null);
     setChannelActionError(null);
+    setChannelConfirmNeeded(null);
+    setRollouts([]);
+    setRolloutChannel("stable");
+    setRolloutVersion("");
+    setRolloutBaseline("");
+    setRolloutPercentage("10");
+    setRolloutError(null);
     setChannelReason("");
     setChannelName("");
     setChannelVersion("");
@@ -276,6 +310,7 @@ export function AbilityCatalogView({
     setHealthError(null);
     void loadAbilityDetail(id);
     loadAbilityHealth(id);
+    loadAbilityRollouts(id);
     listVersionedAbilityGrants()
       .then((rows) => { setGrants(rows); setGrantsError(false); })
       .catch(() => setGrantsError(true));
@@ -289,20 +324,67 @@ export function AbilityCatalogView({
       .catch(() => setMountsError(true));
   };
 
-  const moveStableChannel = async (abilityId: string, version: string) => {
-    if (!version || channelBusy) return;
+  const applyChannelMove = async (abilityId: string, channel: string, version: string, confirm: boolean) => {
+    const targetChannel = channel.trim().toLowerCase();
+    if (!targetChannel || !version || channelBusy) return;
     setChannelBusy(true);
     setChannelActionError(null);
+    setChannelConfirmNeeded(null);
     try {
-      const updated = await setVersionedAbilityChannel(abilityId, "stable", version, channelReason);
+      const updated = await setVersionedAbilityChannel(abilityId, targetChannel, version, channelReason, { gate: true, confirm });
       setDetail(updated);
-      setStableDraft(updated.stableVersion ?? updated.version);
-      setChannelReason("");
+      setStableDraft(updated.stableVersion ?? updated.version ?? "");
+      if (targetChannel === "stable") setChannelReason("");
+      else {
+        setChannelName("");
+        setChannelVersion("");
+      }
       setImpactData(null);
       setImpactError(null);
       reloadRegistry();
       reloadChannelEvents(abilityId);
       loadAbilityHealth(abilityId);
+      loadAbilityRollouts(abilityId);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setChannelActionError(message);
+      if (!confirm && (message.toLowerCase().includes("confirm") || message.toLowerCase().includes("confirmation"))) {
+        setChannelConfirmNeeded({ abilityId, channel: targetChannel, version });
+      }
+    } finally {
+      setChannelBusy(false);
+    }
+  };
+
+  const moveStableChannel = async (abilityId: string, version: string) => {
+    if (!version || channelBusy) return;
+    await applyChannelMove(abilityId, "stable", version, false);
+  };
+
+  const moveChannel = async (abilityId: string, channel: string, version: string) => {
+    if (!version || channelBusy) return;
+    await applyChannelMove(abilityId, channel, version, false);
+  };
+
+  const confirmChannelMove = async () => {
+    if (!channelConfirmNeeded || channelBusy) return;
+    await applyChannelMove(channelConfirmNeeded.abilityId, channelConfirmNeeded.channel, channelConfirmNeeded.version, true);
+  };
+
+  const rollbackStableChannel = async (abilityId: string) => {
+    if (channelBusy) return;
+    setChannelBusy(true);
+    setChannelActionError(null);
+    try {
+      const updated = await rollbackVersionedAbilityChannel(abilityId, "stable", { reason: "ui rollback" });
+      setDetail(updated);
+      setStableDraft(updated.stableVersion ?? updated.version ?? "");
+      setImpactData(null);
+      setImpactError(null);
+      reloadRegistry();
+      reloadChannelEvents(abilityId);
+      loadAbilityHealth(abilityId);
+      loadAbilityRollouts(abilityId);
     } catch (err) {
       setChannelActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -310,27 +392,42 @@ export function AbilityCatalogView({
     }
   };
 
-  const moveChannel = async (abilityId: string, channel: string, version: string) => {
-    const targetChannel = channel.trim().toLowerCase();
-    if (!targetChannel || !version || channelBusy) return;
-    setChannelBusy(true);
-    setChannelActionError(null);
+  const applyRollout = async (abilityId: string) => {
+    if (rolloutBusy) return;
+    const percentage = Number(rolloutPercentage);
+    if (!rolloutVersion || !Number.isInteger(percentage) || percentage < 0 || percentage > 100) {
+      setRolloutError(t("domainsPage.abilityCatalog.versioned.rolloutInvalid"));
+      return;
+    }
+    setRolloutBusy(true);
+    setRolloutError(null);
     try {
-      const updated = await setVersionedAbilityChannel(abilityId, targetChannel, version, channelReason);
-      setDetail(updated);
-      setStableDraft(updated.stableVersion ?? updated.version ?? "");
-      setChannelReason("");
-      setChannelName("");
-      setChannelVersion("");
-      setImpactData(null);
-      setImpactError(null);
-      reloadRegistry();
-      reloadChannelEvents(abilityId);
-      loadAbilityHealth(abilityId);
+      await setVersionedAbilityRollout(
+        abilityId,
+        rolloutChannel.trim() || "stable",
+        rolloutVersion,
+        percentage,
+        rolloutBaseline.trim() || undefined,
+      );
+      loadAbilityRollouts(abilityId);
     } catch (err) {
-      setChannelActionError(err instanceof Error ? err.message : String(err));
+      setRolloutError(err instanceof Error ? err.message : String(err));
     } finally {
-      setChannelBusy(false);
+      setRolloutBusy(false);
+    }
+  };
+
+  const clearRollout = async (abilityId: string) => {
+    if (rolloutBusy) return;
+    setRolloutBusy(true);
+    setRolloutError(null);
+    try {
+      await clearVersionedAbilityRollout(abilityId, rolloutChannel.trim() || "stable");
+      loadAbilityRollouts(abilityId);
+    } catch (err) {
+      setRolloutError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRolloutBusy(false);
     }
   };
 
@@ -891,6 +988,15 @@ export function AbilityCatalogView({
                                         {t("domainsPage.abilityCatalog.versioned.healthContract")}{" "}
                                         {entry.contract && entry.contract.events > 0 ? `${entry.contract.ok}/${entry.contract.events}` : "—"}
                                       </span>
+                                      {entry.outcomes && entry.outcomes.withOutcome > 0 ? (
+                                        <span className="text-muted-foreground" data-testid={`versioned-ability-outcomes-${ability.id}-${entry.version}`}>
+                                          {t("domainsPage.abilityCatalog.versioned.healthOutcomes")}{" "}
+                                          {entry.outcomes.successRate != null ? `${Math.round(entry.outcomes.successRate * 1000) / 10}%` : "—"}
+                                          {" · "}{entry.outcomes.withOutcome}/{entry.outcomes.total}
+                                          {entry.outcomes.tokens.avg != null ? ` · ${t("domainsPage.abilityCatalog.versioned.outcomeTokens")} ${entry.outcomes.tokens.avg}` : ""}
+                                          {entry.outcomes.costUsd.avg != null ? ` · ${t("domainsPage.abilityCatalog.versioned.outcomeCost")} ${entry.outcomes.costUsd.avg}` : ""}
+                                        </span>
+                                      ) : null}
                                       <span className="ml-auto font-mono text-[0.68rem] text-muted-foreground">
                                         {t("domainsPage.abilityCatalog.versioned.healthLastActive")} {formatDate(entry.executions.lastAt)}
                                       </span>
@@ -965,8 +1071,31 @@ export function AbilityCatalogView({
                               >
                                 {t("domainsPage.abilityCatalog.versioned.channelManageAction")}
                               </button>
+                              <button
+                                type="button"
+                                disabled={channelBusy || !detail.stableVersion}
+                                onClick={() => void rollbackStableChannel(ability.id)}
+                                className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                data-testid={`versioned-ability-rollback-stable-${ability.id}`}
+                              >
+                                {t("domainsPage.abilityCatalog.versioned.rollbackAction")}
+                              </button>
                               {channelActionError ? (
                                 <span className="w-full text-destructive" data-testid="versioned-ability-channel-error">{channelActionError}</span>
+                              ) : null}
+                              {channelConfirmNeeded && channelConfirmNeeded.abilityId === ability.id ? (
+                                <div className="flex w-full flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2" data-testid={`versioned-ability-confirm-promotion-${ability.id}`}>
+                                  <span className="text-amber-700 dark:text-amber-400">{t("domainsPage.abilityCatalog.versioned.confirmPromotionHint")}</span>
+                                  <button
+                                    type="button"
+                                    disabled={channelBusy}
+                                    onClick={() => void confirmChannelMove()}
+                                    className="h-7 rounded-md border border-amber-600/50 px-2.5 text-xs text-foreground transition-colors hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                    data-testid={`versioned-ability-confirm-promotion-action-${ability.id}`}
+                                  >
+                                    {t("domainsPage.abilityCatalog.versioned.confirmPromotion")}
+                                  </button>
+                                </div>
                               ) : null}
                               <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2" data-testid={`versioned-ability-custom-channel-${ability.id}`}>
                                 <input
@@ -1008,6 +1137,75 @@ export function AbilityCatalogView({
                                 >
                                   {t("domainsPage.abilityCatalog.versioned.channelMoveAction")}
                                 </button>
+                              </div>
+                              <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2" data-testid={`versioned-ability-rollout-manager-${ability.id}`}>
+                                <span className="font-medium text-foreground">{t("domainsPage.abilityCatalog.versioned.rolloutTitle")}</span>
+                                <input
+                                  value={rolloutChannel}
+                                  onChange={(e) => setRolloutChannel(e.target.value)}
+                                  placeholder="stable"
+                                  aria-label={t("domainsPage.abilityCatalog.versioned.rolloutChannel")}
+                                  className="h-7 w-24 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                />
+                                <select
+                                  value={rolloutVersion}
+                                  onChange={(e) => setRolloutVersion(e.target.value)}
+                                  aria-label={t("domainsPage.abilityCatalog.versioned.rolloutVersion")}
+                                  className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                >
+                                  <option value="">v…</option>
+                                  {detail.versions
+                                    .filter((entry) => !entry.version.includes("-"))
+                                    .map((entry) => (
+                                      <option key={entry.version} value={entry.version}>v{entry.version}</option>
+                                    ))}
+                                </select>
+                                <select
+                                  value={rolloutBaseline}
+                                  onChange={(e) => setRolloutBaseline(e.target.value)}
+                                  aria-label={t("domainsPage.abilityCatalog.versioned.rolloutBaseline")}
+                                  className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                >
+                                  <option value="">{t("domainsPage.abilityCatalog.versioned.rolloutBaseline")}…</option>
+                                  {detail.versions
+                                    .filter((entry) => !entry.version.includes("-"))
+                                    .map((entry) => (
+                                      <option key={entry.version} value={entry.version}>v{entry.version}</option>
+                                    ))}
+                                </select>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  value={rolloutPercentage}
+                                  onChange={(e) => setRolloutPercentage(e.target.value)}
+                                  aria-label={t("domainsPage.abilityCatalog.versioned.rolloutPercentage")}
+                                  className="h-7 w-16 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={rolloutBusy || !rolloutVersion}
+                                  onClick={() => void applyRollout(ability.id)}
+                                  className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {t("domainsPage.abilityCatalog.versioned.rolloutSet")}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={rolloutBusy}
+                                  onClick={() => void clearRollout(ability.id)}
+                                  className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {t("domainsPage.abilityCatalog.versioned.rolloutClear")}
+                                </button>
+                                {rolloutError ? <span className="w-full text-destructive">{rolloutError}</span> : null}
+                                <div className="w-full space-y-0.5 text-[0.7rem] text-muted-foreground">
+                                  {rollouts.length > 0 ? rollouts.map((rollout) => (
+                                    <div key={`${rollout.channel}-${rollout.version}`} className="font-mono">
+                                      {rollout.channel}: {rollout.percentage}% → v{rollout.version}（{rollout.baselineVersion}）
+                                    </div>
+                                  )) : <span>{t("domainsPage.abilityCatalog.versioned.rolloutEmpty")}</span>}
+                                </div>
                               </div>
                             </div>
                           ) : null}

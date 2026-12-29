@@ -8051,7 +8051,22 @@
         "healthBlockedWarn": "{{count}} contract event(s) blocked",
         "healthContractSummary": "{{window}} contract check(s) in the last {{days}} days: {{ok}}/{{events}} passed",
         "healthViolations": "Blocking causes",
-        "healthUnattributed": "{{count}} legacy contract event(s) without version attribution"
+        "healthUnattributed": "{{count}} legacy contract event(s) without version attribution",
+        "healthOutcomes": "Outcome success",
+        "outcomeTokens": "avg tokens",
+        "outcomeCost": "avg cost",
+        "rolloutTitle": "Canary rollout",
+        "rolloutChannel": "Channel",
+        "rolloutVersion": "Target version",
+        "rolloutBaseline": "Baseline version",
+        "rolloutPercentage": "Rollout %",
+        "rolloutSet": "Set rollout",
+        "rolloutClear": "Clear rollout",
+        "rolloutEmpty": "No canary rollout",
+        "rolloutInvalid": "Rollout percentage must be an integer from 0 to 100",
+        "rollbackAction": "Rollback previous",
+        "confirmPromotion": "Confirm high-risk promotion",
+        "confirmPromotionHint": "High-risk changes detected. Confirm explicitly before moving the channel."
       }
     },
     "detail": {

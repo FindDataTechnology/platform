@@ -353,12 +353,40 @@ export async function getVersionedAbilityChannelImpact(
 export interface VersionedAbilityHealthContract {
   events: number;
   window: number;
+  windowOk?: number;
+  windowBlocked?: number;
+  windowViolations?: number;
   ok: number;
   blocked: number;
   violations: number;
   byCode: Record<string, number>;
   okRate: number | null;
   blockedRate: number | null;
+  windowOkRate?: number | null;
+  windowBlockedRate?: number | null;
+  windowViolationRate?: number | null;
+  lastAt: string | null;
+}
+
+export interface VersionedAbilityHealthOutcomeMetric {
+  observed: number;
+  total: number;
+  avg: number | null;
+}
+
+export interface VersionedAbilityHealthOutcomes {
+  total: number;
+  withOutcome: number;
+  success: number;
+  failed: number;
+  cancelled: number;
+  unknown: number;
+  durationMs: VersionedAbilityHealthOutcomeMetric;
+  tokens: VersionedAbilityHealthOutcomeMetric;
+  costUsd: VersionedAbilityHealthOutcomeMetric;
+  turns: VersionedAbilityHealthOutcomeMetric;
+  successRate: number | null;
+  failureRate: number | null;
   lastAt: string | null;
 }
 
@@ -371,7 +399,41 @@ export interface VersionedAbilityHealthVersion {
   channels: string[];
   mounts: { total: number; resident: number; spawn: number };
   executions: { total: number; window: number; lastAt: string | null };
+  outcomes: VersionedAbilityHealthOutcomes;
   contract: VersionedAbilityHealthContract;
+}
+
+export interface VersionedAbilityRollout {
+  schema: string;
+  abilityId: string;
+  channel: string;
+  version: string;
+  baselineVersion: string;
+  percentage: number;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface VersionedAbilityPromotionBlocker {
+  code: string;
+  message: string;
+  have?: number;
+  require?: number;
+  value?: number;
+  threshold?: number;
+}
+
+export interface VersionedAbilityPromotionEvaluation {
+  schema: string;
+  abilityId: string;
+  channel: string;
+  fromVersion: string | null;
+  toVersion: string | null;
+  decision: "allow" | "confirmation_required" | "blocked";
+  blockers: VersionedAbilityPromotionBlocker[];
+  highRisk: Array<{ code: string; message: string }>;
+  requiresConfirmation: boolean;
+  signals: Record<string, number | null>;
 }
 
 export interface VersionedAbilityHealth {
@@ -397,6 +459,7 @@ export interface VersionedAbilityHealth {
     byHarness: Record<string, number>;
     byVersion: Record<string, number>;
   };
+  outcomes: VersionedAbilityHealthOutcomes;
   contract: VersionedAbilityHealthContract & { unattributed: number };
   lastActivityAt: string | null;
 }
@@ -522,16 +585,79 @@ export async function setVersionedAbilityChannel(
   channel: string,
   version: string,
   reason?: string,
+  options: { gate?: boolean; confirm?: boolean; policy?: Record<string, number | null | boolean> } = {},
 ): Promise<VersionedAbilityDetail> {
+  const payload: Record<string, unknown> = { version };
+  if (reason?.trim()) payload.reason = reason.trim();
+  if (options.gate) payload.gate = true;
+  if (options.confirm) payload.confirm = true;
+  if (options.policy) payload.policy = options.policy;
   const data = await getJson<{ ok?: boolean; ability: VersionedAbilityDetail }>(
     `/api/abilities/${encodeURIComponent(abilityId)}/channels/${encodeURIComponent(channel)}`,
     {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
+      body: JSON.stringify(payload),
     },
   );
   return data.ability;
+}
+
+export async function rollbackVersionedAbilityChannel(
+  abilityId: string,
+  channel: string,
+  options: { toVersion?: string; reason?: string } = {},
+): Promise<VersionedAbilityDetail> {
+  const payload: Record<string, unknown> = {};
+  if (options.toVersion) payload.toVersion = options.toVersion;
+  if (options.reason?.trim()) payload.reason = options.reason.trim();
+  const data = await getJson<{ ok?: boolean; ability: VersionedAbilityDetail }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/channels/${encodeURIComponent(channel)}/rollback`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  return data.ability;
+}
+
+export async function listVersionedAbilityRollouts(abilityId: string): Promise<VersionedAbilityRollout[]> {
+  const data = await getJson<{ ok?: boolean; rollouts?: VersionedAbilityRollout[] }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/rollouts`,
+  );
+  return Array.isArray(data.rollouts) ? data.rollouts : [];
+}
+
+export async function setVersionedAbilityRollout(
+  abilityId: string,
+  channel: string,
+  version: string,
+  percentage: number,
+  baselineVersion?: string,
+): Promise<VersionedAbilityRollout> {
+  const payload: Record<string, unknown> = { version, percentage };
+  if (baselineVersion?.trim()) payload.baselineVersion = baselineVersion.trim();
+  const data = await getJson<{ ok?: boolean; rollout: VersionedAbilityRollout }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/channels/${encodeURIComponent(channel)}/rollout`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  return data.rollout;
+}
+
+export async function clearVersionedAbilityRollout(abilityId: string, channel: string): Promise<void> {
+  await getJson<{ ok?: boolean }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/channels/${encodeURIComponent(channel)}/rollout`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clear: true }),
+    },
+  );
 }
 
 export async function setVersionLifecycle(

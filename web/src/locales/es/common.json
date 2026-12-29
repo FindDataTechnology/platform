@@ -8051,7 +8051,22 @@
         "healthBlockedWarn": "{{count}} evento(s) de contrato bloqueado(s)",
         "healthContractSummary": "{{window}} evaluaciones de contrato en los últimos {{days}} días: {{ok}}/{{events}} aprobadas",
         "healthViolations": "Causas de bloqueo",
-        "healthUnattributed": "{{count}} evento(s) de contrato heredado(s) sin atribución de versión"
+        "healthUnattributed": "{{count}} evento(s) de contrato heredado(s) sin atribución de versión",
+        "healthOutcomes": "Tasa de éxito",
+        "outcomeTokens": "tokens prom.",
+        "outcomeCost": "coste prom.",
+        "rolloutTitle": "Despliegue canario",
+        "rolloutChannel": "Canal",
+        "rolloutVersion": "Versión objetivo",
+        "rolloutBaseline": "Versión base",
+        "rolloutPercentage": "% desplegado",
+        "rolloutSet": "Configurar canario",
+        "rolloutClear": "Limpiar canario",
+        "rolloutEmpty": "Sin despliegue canario",
+        "rolloutInvalid": "El porcentaje debe ser un entero de 0 a 100",
+        "rollbackAction": "Revertir a la anterior",
+        "confirmPromotion": "Confirmar promoción de alto riesgo",
+        "confirmPromotionHint": "Se detectaron cambios de alto riesgo. Confirma explícitamente antes de mover el canal."
       }
     },
     "detail": {

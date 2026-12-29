@@ -34,11 +34,36 @@
 //                         [--code <code>] [--limit <n>]
 //       Read-only contract events with per-ability version attribution.
 //
+//   facet ability outcome <executionId> --outcome <success|failed|cancelled|unknown>
+//                         [--duration-ms <n>] [--tokens <n>] [--cost-usd <n>]
+//                         [--turns <n>] [--finished-at <iso>] [--error <text>]
+//       Record observed outcome/cost metrics on a spawn execution snapshot.
+//
 //   facet ability diff <abilityId> --from <v> --to <v>
 //       Compare two immutable manifests (contract/skills/mcp/permissions).
 //
 //   facet ability impact <abilityId> --version <v> [--channel stable]
 //       Read-only mount impact preview for a channel pointer move.
+//
+//   facet ability promote <abilityId> --version <v> [--channel stable]
+//                         [--min-contract-samples n] [--max-blocked-rate r]
+//                         [--min-outcome-samples n] [--max-failure-rate r]
+//                         [--confirm] [--reason <text>] [--actor <actor>]
+//       Move a channel pointer through the promotion gate (blockers fail closed;
+//       high-risk diffs require --confirm).
+//
+//   facet ability rollback <abilityId> [--channel stable] [--to <v>]
+//                         [--reason <text>] [--actor <actor>]
+//       Roll a channel back to its last known-good predecessor.
+//
+//   facet ability rollout <abilityId> [--channel stable] --version <v>
+//                         --percentage <0..100> [--baseline <v>]
+//   facet ability rollout <abilityId> [--channel stable] --clear
+//   facet ability rollout <abilityId> [--channel stable]
+//       Set/clear/read a deterministic percentage rollout overlay on a channel.
+//
+//   facet ability guard <abilityId> [--channel stable] [policy flags] [--apply]
+//       Evaluate channel health thresholds; --apply auto-rolls back when degraded.
 //
 //   facet ability lifecycle <abilityId> --version <v>
 //                         --status <deprecated|archived|retired>
@@ -64,7 +89,7 @@ import { createAbilityStore } from "../../lib/ability-store.js";
 import { validateAbilityManifest, ABILITY_SCHEMA } from "../../packages/facet-kernel/src/ability.js";
 
 export const ABILITY_USAGE = [
-  "usage: facet ability <validate|publish|list|show|health|events|diff|impact|channel|lifecycle|mount> [options]",
+  "usage: facet ability <validate|publish|list|show|health|events|outcome|diff|impact|promote|rollback|guard|rollout|channel|lifecycle|mount> [options]",
   "",
   "  validate --file <manifest.json|->",
   "      校验 ability/1 manifest（不读写能力库）；valid 退出 0，invalid 退出 1。",
@@ -78,10 +103,23 @@ export const ABILITY_USAGE = [
   "      只读报告各版本挂载/执行/契约健康度与当前通道指针（默认 30 天窗口）。",
   "  events <abilityId> [--version <v>] [--ok true|false] [--code <code>] [--limit <n>]",
   "      只读列出契约事件（含 abilityEntries 版本归因），可按版本/结果/违规码过滤。",
+  "  outcome <executionId> --outcome <success|failed|cancelled|unknown> [--duration-ms <n>] [--tokens <n>]",
+  "            [--cost-usd <n>] [--turns <n>] [--finished-at <iso>] [--error <text>]",
+  "      记录 spawn 执行观测结果与成本（缺失指标保持 null，不伪造）。",
   "  diff <abilityId> --from <v> --to <v>",
   "      对比两个不可变版本的 manifest（契约/技能/MCP/权限/元数据）并输出升级提示。",
   "  impact <abilityId> --version <v> [--channel <name>]",
   "      只读预览通道指针切换对现有挂载的影响（将刷新/无变化/会解析失败），不写库。",
+  "  promote <abilityId> --version <v> [--channel stable] [--min-contract-samples n] [--max-blocked-rate r]",
+  "            [--min-outcome-samples n] [--max-failure-rate r] [--confirm] [--reason <text>] [--actor <actor>]",
+  "      经晋级门禁移动通道指针（阈值不达标阻断；高风险差异需 --confirm 显式确认）。",
+  "  rollback <abilityId> [--channel stable] [--to <v>] [--reason <text>] [--actor <actor>]",
+  "      回滚通道到上一已知良好版本（或显式 --to 目标）。",
+  "  guard <abilityId> [--channel stable] [policy flags] [--apply] [--now <iso>]",
+  "      评估通道当前版本健康度；--apply 时在不健康时自动回滚上一已知良好版本。",
+  "  rollout <abilityId> [--channel stable] --version <v> --percentage <0..100> [--baseline <v>]",
+  "  rollout <abilityId> [--channel stable] --clear | (无参数列出该 ability 的灰度配置)",
+  "      设置/清除/查看通道的确定性百分比灰度分流（同一 cohortKey 稳定落桶）。",
   "  channel <abilityId> --version <v> [--channel <name>] [--reason <text>] [--actor <actor>]",
   "      移动通道指针（如 canary 晋级 stable 或 stable 回滚），不重发版本，追加审计事件。",
   "  lifecycle <abilityId> --version <v> --status <deprecated|archived|retired>",
@@ -96,7 +134,7 @@ export const ABILITY_USAGE = [
   "运维/单机操作面，不改变 HTTP RBAC，也不提供任何匿名 HTTP 写入能力。",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["help", "json", "dry-run"]);
+const BOOLEAN_FLAGS = new Set(["help", "json", "dry-run", "confirm", "apply", "no-high-risk-confirm", "clear", "list"]);
 
 function parseAbilityArgs(argv) {
   const flags = {};
@@ -138,7 +176,9 @@ function errorPayload(err) {
       error: { code: String(err.code).toLowerCase(), message: err.message || String(err) },
     };
   }
-  const details = Array.isArray(err?.details) && err.details.length ? { details: err.details } : {};
+  const details = err?.details != null && !(Array.isArray(err.details) && err.details.length === 0) && !(typeof err.details === "object" && !Array.isArray(err.details) && Object.keys(err.details).length === 0)
+    ? { details: err.details }
+    : {};
   return {
     ok: false,
     error: {
@@ -193,7 +233,7 @@ export async function abilityMain(argv = [], deps = {}) {
     log(ABILITY_USAGE);
     return flags.help ? 0 : 2;
   }
-  const allowed = new Set(["validate", "publish", "list", "show", "health", "events", "diff", "impact", "channel", "lifecycle", "mount"]);
+  const allowed = new Set(["validate", "publish", "list", "show", "health", "events", "outcome", "diff", "impact", "promote", "rollback", "guard", "rollout", "channel", "lifecycle", "mount"]);
   if (!allowed.has(sub)) {
     logError(JSON.stringify(errorPayload(Object.assign(new Error(`unknown ability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND" }))));
     return 2;
@@ -295,6 +335,29 @@ export async function abilityMain(argv = [], deps = {}) {
       log(JSON.stringify({ ok: true, schema: "ability-contract-events/1", count: events.length, events }));
       return 0;
     }
+    if (sub === "outcome") {
+      const executionId = String(positional[1] ?? "").trim();
+      if (!executionId) throw Object.assign(new Error("缺少 executionId"), { code: "USAGE" });
+      const outcome = flags.outcome ? String(flags.outcome) : "";
+      if (!outcome) throw Object.assign(new Error("缺少 --outcome <success|failed|cancelled|unknown>"), { code: "USAGE" });
+      const numericFlag = (name) => {
+        if (flags[name] == null) return null;
+        const n = Number(flags[name]);
+        if (!Number.isFinite(n)) throw Object.assign(new Error(`--${name} 需要数字`), { code: "USAGE" });
+        return n;
+      };
+      const execution = store.recordSpawnOutcome(executionId, {
+        outcome,
+        durationMs: numericFlag("duration-ms"),
+        tokens: numericFlag("tokens"),
+        costUsd: numericFlag("cost-usd"),
+        turnCount: numericFlag("turns"),
+        finishedAt: flags["finished-at"] != null ? String(flags["finished-at"]) : null,
+        error: flags.error != null ? String(flags.error) : null,
+      });
+      log(JSON.stringify({ ok: true, execution }));
+      return 0;
+    }
     if (sub === "health") {
       const id = String(positional[1] ?? "").trim();
       if (!id) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
@@ -323,6 +386,91 @@ export async function abilityMain(argv = [], deps = {}) {
       const impact = store.previewChannelMove({ abilityId: id, channel, version });
       const diff = impact.fromVersion ? store.getAbilityDiff(id, impact.fromVersion, impact.toVersion) : null;
       log(JSON.stringify({ ok: true, impact, diff }));
+      return 0;
+    }
+    if (sub === "promote" || sub === "rollback" || sub === "guard") {
+      abilityId = String(positional[1] ?? "").trim();
+      if (!abilityId) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const channel = flags.channel ? String(flags.channel) : "stable";
+      const policyFromFlags = () => {
+        const policy = {};
+        const num = (name, target) => {
+          if (flags[name] == null) return;
+          const n = Number(flags[name]);
+          if (!Number.isFinite(n)) throw Object.assign(new Error(`--${name} 需要数字`), { code: "USAGE" });
+          policy[target] = n;
+        };
+        num("window-days", "windowDays");
+        num("min-contract-samples", "minContractSamples");
+        num("max-blocked-rate", "maxBlockedRate");
+        num("min-outcome-samples", "minOutcomeSamples");
+        num("max-failure-rate", "maxFailureRate");
+        if (flags["no-high-risk-confirm"] === true) policy.requireHighRiskConfirmation = false;
+        return Object.keys(policy).length ? policy : null;
+      };
+      const now = flags.now ? String(flags.now) : null;
+      if (sub === "rollback") {
+        const result = store.rollbackChannel({
+          abilityId,
+          channel,
+          toVersion: flags.to ? String(flags.to) : null,
+          reason: flags.reason != null ? String(flags.reason) : null,
+          actor: flags.actor != null ? String(flags.actor) : "facet-cli",
+        });
+        log(JSON.stringify({ ok: true, rollback: result }));
+        return 0;
+      }
+      if (sub === "guard") {
+        if (flags.apply) {
+          const result = store.autoRollbackChannel({ abilityId, channel, policy: policyFromFlags(), now });
+          log(JSON.stringify({ ok: true, ...result }));
+          return result.rolledBack ? 0 : 0;
+        }
+        const guard = store.evaluateChannelGuard({ abilityId, channel, policy: policyFromFlags(), now });
+        log(JSON.stringify({ ok: true, guard }));
+        return guard.healthy ? 0 : 1;
+      }
+      const version = flags.version ? String(flags.version) : "";
+      if (!version) throw Object.assign(new Error("缺少 --version <v>"), { code: "USAGE" });
+      const result = store.promoteChannel({
+        abilityId,
+        channel,
+        version,
+        policy: policyFromFlags(),
+        confirm: Boolean(flags.confirm),
+        reason: flags.reason != null ? String(flags.reason) : null,
+        actor: flags.actor != null ? String(flags.actor) : "facet-cli",
+        now,
+      });
+      log(JSON.stringify({ ok: true, promotion: result.promotion, channel: result.channel, fromVersion: result.fromVersion, version: result.version, unchanged: Boolean(result.unchanged), event: result.event ?? null }));
+      return 0;
+    }
+    if (sub === "rollout") {
+      abilityId = String(positional[1] ?? "").trim();
+      if (!abilityId) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const channel = flags.channel ? String(flags.channel) : "stable";
+      if (flags.clear) {
+        const cleared = store.clearRollout({ abilityId, channel });
+        log(JSON.stringify({ ok: true, ...cleared }));
+        return 0;
+      }
+      if (flags.list || !flags.version) {
+        const rollouts = store.listRollouts({ abilityId });
+        log(JSON.stringify({ ok: true, schema: "ability-rollouts/1", count: rollouts.length, rollouts }));
+        return 0;
+      }
+      if (flags.percentage == null) throw Object.assign(new Error("缺少 --percentage <0..100>"), { code: "USAGE" });
+      const percentage = Number(flags.percentage);
+      if (!Number.isInteger(percentage)) throw Object.assign(new Error("--percentage 需要 0..100 的整数"), { code: "USAGE" });
+      const result = store.setRollout({
+        abilityId,
+        channel,
+        version: String(flags.version),
+        percentage,
+        baselineVersion: flags.baseline != null ? String(flags.baseline) : null,
+        updatedBy: flags.actor != null ? String(flags.actor) : "facet-cli",
+      });
+      log(JSON.stringify({ ok: true, rollout: result.rollout }));
       return 0;
     }
     if (sub === "channel") {

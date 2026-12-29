@@ -8051,7 +8051,22 @@
         "healthBlockedWarn": "{{count}} 次契约事件被阻断",
         "healthContractSummary": "近 {{days}} 天内 {{window}} 次契约评估：{{ok}}/{{events}} 通过",
         "healthViolations": "阻断原因",
-        "healthUnattributed": "{{count}} 条历史契约事件无版本归因"
+        "healthUnattributed": "{{count}} 条历史契约事件无版本归因",
+        "healthOutcomes": "结果成功率",
+        "outcomeTokens": "均耗 token",
+        "outcomeCost": "均成本",
+        "rolloutTitle": "灰度分流",
+        "rolloutChannel": "通道",
+        "rolloutVersion": "目标版本",
+        "rolloutBaseline": "基线版本",
+        "rolloutPercentage": "灰度比例 %",
+        "rolloutSet": "设置灰度",
+        "rolloutClear": "清除灰度",
+        "rolloutEmpty": "暂无灰度分流",
+        "rolloutInvalid": "灰度比例需为 0–100 的整数",
+        "rollbackAction": "回滚上一版",
+        "confirmPromotion": "确认高风险晋级",
+        "confirmPromotionHint": "检测到高风险变更，请显式确认后再移动通道。"
       }
     },
     "detail": {

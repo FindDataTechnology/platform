@@ -19,6 +19,7 @@ import path from "node:path";
 import { openWorkHarnessSession, normalizeAllowedHarnesses } from "./work-session.mjs";
 import { openFacetDatabase } from "../../lib/facet-pg-store.js";
 import { createAbilityStore } from "../../lib/ability-store.js";
+import { createAbilityOutcomeTracker, extractObservedCostUsd, extractObservedTokens } from "./work-session.mjs";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 
 function tmpDir(prefix = "facet-work-session-") {
@@ -504,6 +505,13 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
     assert.match(execution1.runtime.promptDigest, /^[0-9a-f]{64}$/);
     assert.equal(execution1.runtime.promptChars, execution1.runtime.promptText.length);
     await opened1.session.turn("值守回合 1", { taskId: "duty-ability-1" });
+    const outcome1 = store.getSpawnExecution(opened1.abilityContext.executionId);
+    assert.equal(outcome1.outcome, "success");
+    assert.equal(outcome1.turnCount, 1);
+    assert.equal(outcome1.tokens, 15);
+    assert.equal(outcome1.costUsd, null);
+    assert.ok(Number.isFinite(outcome1.durationMs) && outcome1.durationMs >= 0);
+    assert.equal(typeof outcome1.finishedAt, "string");
   } finally {
     await opened1?.session?.stop();
   }
@@ -820,4 +828,38 @@ test("work-session (spawn) ability grants precedence and contract events persist
     await opened?.session.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("ability outcome tracker accumulates observed per-turn metrics and never invents missing ones", () => {
+  const calls = [];
+  const record = (payload) => calls.push(payload);
+  assert.equal(createAbilityOutcomeTracker({ executionId: null, record }), null);
+  const track = createAbilityOutcomeTracker({ executionId: "exec-track-1", env: {}, record });
+  track({ durationMs: 100, usage: { inputTokens: 10, outputTokens: 5 }, cost: { currency: "USD", amount: 0.01 } });
+  assert.deepEqual(
+    { turnCount: calls[0].turnCount, durationMs: calls[0].durationMs, tokens: calls[0].tokens, costUsd: calls[0].costUsd, outcome: calls[0].outcome, executionId: calls[0].executionId },
+    { turnCount: 1, durationMs: 100, tokens: 15, costUsd: 0.01, outcome: "success", executionId: "exec-track-1" },
+  );
+  track({ durationMs: 50, usage: { totalTokens: 20 }, cost: { currency: "CNY", amount: 1 }, error: "model timeout", endedAt: 1767000000000 });
+  assert.equal(calls[1].turnCount, 2);
+  assert.equal(calls[1].tokens, 35);
+  assert.equal(calls[1].costUsd, 0.01);
+  assert.equal(calls[1].outcome, "failed");
+  assert.equal(calls[1].error, "model timeout");
+  assert.equal(calls[1].finishedAt, "2025-12-29T09:20:00.000Z");
+  track({});
+  assert.equal(calls[2].outcome, "success");
+  assert.equal(calls[2].tokens, 35);
+  assert.equal(calls[2].costUsd, 0.01);
+
+  const bare = [];
+  const bareTrack = createAbilityOutcomeTracker({ executionId: "exec-track-2", env: {}, record: (payload) => bare.push(payload) });
+  bareTrack({ durationMs: 5 });
+  assert.equal(bare[0].tokens, null);
+  assert.equal(bare[0].costUsd, null);
+  assert.equal(extractObservedTokens({ inputTokens: "4", outputTokens: 6 }), 10);
+  assert.equal(extractObservedTokens({ foo: 1 }), null);
+  assert.equal(extractObservedCostUsd({ currency: "usd", amount: "0.25" }), 0.25);
+  assert.equal(extractObservedCostUsd({ currency: "EUR", amount: 1 }), null);
+  assert.equal(extractObservedCostUsd(0.5), 0.5);
 });

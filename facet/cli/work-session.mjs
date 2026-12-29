@@ -32,6 +32,7 @@ import { abilityContractDeclarations, evaluateAbilityContract, summarizeAbilityC
 import {
   resolveAbilityRuntime,
   recordAbilitySpawnExecution,
+  recordAbilityExecutionOutcome,
   resolveAbilityGrantedPermissions,
   recordAbilityContractEvent,
 } from "../../lib/ability-runtime.js";
@@ -1154,6 +1155,69 @@ function normalizeTranscriptToolEvent(ev) {
   return out;
 }
 
+export function extractObservedTokens(usage) {
+  if (!usage || typeof usage !== "object") return null;
+  for (const key of ["totalTokens", "total_tokens", "tokens"]) {
+    const raw = usage[key];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return Math.round(n);
+  }
+  let sum = 0;
+  let any = false;
+  for (const key of ["inputTokens", "outputTokens", "input_tokens", "output_tokens"]) {
+    const raw = usage[key];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) {
+      sum += n;
+      any = true;
+    }
+  }
+  return any ? Math.round(sum) : null;
+}
+
+export function extractObservedCostUsd(cost) {
+  if (typeof cost === "number") return Number.isFinite(cost) && cost >= 0 ? cost : null;
+  if (typeof cost === "string" && cost.trim() && Number.isFinite(Number(cost)) && Number(cost) >= 0) return Number(cost);
+  if (!cost || typeof cost !== "object") return null;
+  const currency = typeof cost.currency === "string" ? cost.currency.trim().toUpperCase() : "";
+  for (const key of ["usd", "usdAmount", "usd_amount", "costUsd", "cost_usd"]) {
+    const raw = cost[key];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  if (currency && currency !== "USD") return null;
+  for (const key of ["amount", "total"]) {
+    const raw = cost[key];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return null;
+}
+
+/** Accumulate observed per-turn outcome/cost metrics onto one ability spawn
+ *  execution. Metrics missing from a turn stay null rather than being invented. */
+export function createAbilityOutcomeTracker({ executionId, env = process.env, record = recordAbilityExecutionOutcome } = {}) {
+  if (!executionId) return null;
+  const state = { turnCount: 0, durationMs: 0, tokens: null, costUsd: null, outcome: "success", error: null, finishedAt: null };
+  return (entry) => {
+    state.turnCount += 1;
+    const duration = Number(entry?.durationMs);
+    if (Number.isFinite(duration) && duration >= 0) state.durationMs += duration;
+    const turnTokens = extractObservedTokens(entry?.usage);
+    if (turnTokens !== null) state.tokens = (state.tokens ?? 0) + turnTokens;
+    const turnCost = extractObservedCostUsd(entry?.cost ?? entry?.usage?.cost);
+    if (turnCost !== null) state.costUsd = Number(((state.costUsd ?? 0) + turnCost).toFixed(6));
+    state.outcome = entry?.error ? "failed" : entry?.cancelled ? "cancelled" : "success";
+    state.error = entry?.error ?? null;
+    state.finishedAt = entry?.endedAt != null && Number.isFinite(entry.endedAt) ? new Date(entry.endedAt).toISOString() : null;
+    record({ executionId, env, ...state });
+  };
+}
+
 /**
  * Persist one `transcript` work record per real session turn (append-only in
  * the shared work store): actual prompt sent to the harness, final response,
@@ -1185,6 +1249,7 @@ function attachWorkTranscript(session, {
   systemPromptDigest = null,
   systemPromptChars = null,
   onError = null,
+  onTurnComplete = null,
 } = {}) {
   if (!store || typeof store.append !== "function" || !session || typeof session.turn !== "function") return session;
   let turnIndex = 0;
@@ -1275,6 +1340,9 @@ function attachWorkTranscript(session, {
           );
         } catch { /* best-effort */ }
       }
+      try {
+        if (typeof onTurnComplete === "function") onTurnComplete(entry);
+      } catch { /* outcome observation never load-bearing */ }
       if (thrown) throw thrown;
       return raw;
     },
@@ -1818,6 +1886,9 @@ export async function openWorkHarnessSession(task, opts = {}) {
     }
     : null;
   const promptPrefix = systemPrompt && !ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? systemPrompt : null;
+  const abilityOutcomeTracker = abilityContext?.executionId
+    ? createAbilityOutcomeTracker({ executionId: abilityContext.executionId, env })
+    : null;
   const transcriptSession = env?.FACET_WORK_TRANSCRIPT_RECORD === "0"
     ? opened.session
     : attachWorkTranscript(opened.session, {
@@ -1843,6 +1914,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
       systemPromptDigest: promptDigest,
       systemPromptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
       onError: typeof opts.onTranscriptError === "function" ? opts.onTranscriptError : null,
+      onTurnComplete: abilityOutcomeTracker,
     });
   const baseSession = deliverPackPersona(transcriptSession, {
     systemPrompt: packPersonaPrompt,

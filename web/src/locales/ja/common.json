@@ -8051,7 +8051,22 @@
         "healthBlockedWarn": "{{count}} 件の契約イベントがブロックされました",
         "healthContractSummary": "直近 {{days}} 日間の契約評価 {{window}} 件：{{ok}}/{{events}} 合格",
         "healthViolations": "ブロック原因",
-        "healthUnattributed": "{{count}} 件の過去契約イベントにバージョン帰属がありません"
+        "healthUnattributed": "{{count}} 件の過去契約イベントにバージョン帰属がありません",
+        "healthOutcomes": "結果成功率",
+        "outcomeTokens": "平均 token",
+        "outcomeCost": "平均コスト",
+        "rolloutTitle": "カナリア配信",
+        "rolloutChannel": "チャネル",
+        "rolloutVersion": "対象バージョン",
+        "rolloutBaseline": "ベースバージョン",
+        "rolloutPercentage": "配信率 %",
+        "rolloutSet": "配信を設定",
+        "rolloutClear": "配信を解除",
+        "rolloutEmpty": "カナリア配信なし",
+        "rolloutInvalid": "配信率は 0〜100 の整数で指定してください",
+        "rollbackAction": "前版へロールバック",
+        "confirmPromotion": "高リスク昇格を確認",
+        "confirmPromotionHint": "高リスクな変更を検出しました。チャネルを移動する前に明示的に確認してください。"
       }
     },
     "detail": {

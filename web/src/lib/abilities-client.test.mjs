@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   abilityManifestList,
+  clearVersionedAbilityRollout,
   getVersionedAbility,
   getVersionedAbilityChannelImpact,
   getVersionedAbilityDiff,
@@ -11,7 +12,11 @@ import {
   listVersionedAbilityContractEvents,
   listVersionedAbilityGrants,
   listVersionedAbilityRelations,
+  listVersionedAbilityRollouts,
+  rollbackVersionedAbilityChannel,
+  setVersionedAbilityChannel,
   setVersionedAbilityGrant,
+  setVersionedAbilityRollout,
   setVersionLifecycle,
   shortAbilityDigest,
 } from "./abilities-client.ts";
@@ -328,6 +333,53 @@ test("registry client filters contract events by version and keeps abilityEntrie
     assert.equal(events.length, 1);
     assert.deepEqual(events[0].abilityEntries, [{ id: "legal-research", version: "1.1.0", digest: "d2" }]);
     assert.deepEqual(calls, ["/api/abilities/contract-events?abilityId=legal-research&version=1.1.0&ok=false&limit=10"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("registry client sends promotion, rollback and rollout requests", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const key = `${init.method || "GET"} ${String(url)}`;
+    calls.push({ key, body: init.body ? JSON.parse(String(init.body)) : null });
+    if (key === "PUT /api/abilities/legal-research/channels/stable") {
+      return new Response(JSON.stringify({ ok: true, ability: { id: "legal-research", stableVersion: "2.0.0" } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (key === "POST /api/abilities/legal-research/channels/stable/rollback") {
+      return new Response(JSON.stringify({ ok: true, ability: { id: "legal-research", stableVersion: "1.0.0" } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (key === "GET /api/abilities/legal-research/rollouts") {
+      return new Response(JSON.stringify({ ok: true, rollouts: [{ schema: "ability-rollout/1", abilityId: "legal-research", channel: "stable", version: "2.0.0", baselineVersion: "1.0.0", percentage: 25 }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (key === "PUT /api/abilities/legal-research/channels/stable/rollout") {
+      return new Response(JSON.stringify({ ok: true, rollout: { schema: "ability-rollout/1", abilityId: "legal-research", channel: "stable", version: "2.0.0", baselineVersion: "1.0.0", percentage: 25 } }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "unexpected", message: key }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const ability = await setVersionedAbilityChannel("legal-research", "stable", "2.0.0", "r", { gate: true, confirm: true });
+    assert.equal(ability.stableVersion, "2.0.0");
+    const rolled = await rollbackVersionedAbilityChannel("legal-research", "stable", { toVersion: "1.0.0", reason: "bad" });
+    assert.equal(rolled.stableVersion, "1.0.0");
+    const rollouts = await listVersionedAbilityRollouts("legal-research");
+    assert.equal(rollouts.length, 1);
+    assert.equal(rollouts[0].percentage, 25);
+    const saved = await setVersionedAbilityRollout("legal-research", "stable", "2.0.0", 25, "1.0.0");
+    assert.equal(saved.version, "2.0.0");
+    await clearVersionedAbilityRollout("legal-research", "stable");
+    assert.deepEqual(calls.map((entry) => entry.key), [
+      "PUT /api/abilities/legal-research/channels/stable",
+      "POST /api/abilities/legal-research/channels/stable/rollback",
+      "GET /api/abilities/legal-research/rollouts",
+      "PUT /api/abilities/legal-research/channels/stable/rollout",
+      "PUT /api/abilities/legal-research/channels/stable/rollout",
+    ]);
+    assert.deepEqual(calls[0].body, { version: "2.0.0", reason: "r", gate: true, confirm: true });
+    assert.deepEqual(calls[1].body, { toVersion: "1.0.0", reason: "bad" });
+    assert.deepEqual(calls[3].body, { version: "2.0.0", percentage: 25, baselineVersion: "1.0.0" });
+    assert.deepEqual(calls[4].body, { clear: true });
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   abilityDigest,
+  abilityRolloutBucket,
   canonicalJson,
   compareSemver,
   diffAbilityManifests,
@@ -240,4 +241,62 @@ test("diffAbilityManifests treats version-only bumps as no capability diff and d
   assert.deepEqual(minor.skills.added, ["extra"]);
   assert.deepEqual(minor.skills.changed, ["research"]);
   assert.ok(minor.warnings.some((w) => w.code === "skills_content_changed"));
+});
+
+test("resolveAbilityBindings applies deterministic percentage rollouts only to wildcard bindings", () => {
+  const v1 = base({ version: "1.0.0" });
+  const v2 = base({ version: "1.1.0", description: "v2" });
+  const versionsById = { "legal-research": [v1, v2] };
+  const channelsById = { "legal-research": { stable: "1.0.0", canary: "1.1.0" } };
+  const rolloutsById = {
+    "legal-research": {
+      stable: { version: "1.1.0", baselineVersion: "1.0.0", percentage: 50 },
+    },
+  };
+  let low = null;
+  let high = null;
+  for (let i = 0; i < 500 && (low == null || high == null); i += 1) {
+    const key = `cohort-${i}`;
+    const bucket = abilityRolloutBucket({ abilityId: "legal-research", channel: "stable", cohortKey: key });
+    assert.equal(bucket, abilityRolloutBucket({ abilityId: "legal-research", channel: "stable", cohortKey: key }));
+    if (bucket < 50 && low == null) low = key;
+    if (bucket >= 50 && high == null) high = key;
+  }
+  assert.ok(low && high);
+  const resolve = (cohortKey, range = "*") => resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range, channel: "stable" }],
+    versionsById,
+    channelsById,
+    rolloutsById,
+    cohortKey,
+    mode: "spawn",
+  });
+  const lowRes = resolve(low);
+  assert.equal(lowRes.ok, true);
+  assert.equal(lowRes.snapshot.abilities[0].version, "1.1.0");
+  assert.equal(resolve(high).snapshot.abilities[0].version, "1.0.0");
+  assert.equal(resolve(null).snapshot.abilities[0].version, "1.0.0");
+  assert.equal(resolve(low, "1.0.0").snapshot.abilities[0].version, "1.0.0");
+
+  const full = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "*", channel: "stable" }],
+    versionsById,
+    channelsById,
+    rolloutsById: { "legal-research": { stable: { version: "1.1.0", baselineVersion: "1.0.0", percentage: 100 } } },
+    cohortKey: high,
+    mode: "spawn",
+  });
+  assert.equal(full.snapshot.abilities[0].version, "1.1.0");
+
+  // Deprecated rollout target is ignored and baseline remains in use.
+  const retired = resolveAbilityBindings({
+    bindings: [{ id: "legal-research", range: "*", channel: "stable" }],
+    versionsById,
+    channelsById,
+    lifecycleById: { "legal-research@1.1.0": { status: "deprecated", replacedBy: { id: "legal-research", version: "2.0.0" } } },
+    rolloutsById,
+    cohortKey: low,
+    mode: "spawn",
+  });
+  assert.equal(retired.snapshot.abilities[0].version, "1.0.0");
 });

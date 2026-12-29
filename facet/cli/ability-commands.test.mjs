@@ -295,3 +295,78 @@ test("ability events subcommand lists version-attributed contract events with fi
   assert.equal(r.code, 2);
   assert.equal(r.err[0].error.code, "usage");
 });
+
+test("v6/v7/v8 CLI: promote gate, rollback, rollout, guard and execution outcome", async () => {
+  const { store } = setupStore();
+  store.publish({ manifest: manifest({ version: "1.0.0" }) });
+  store.publish({ manifest: manifest({ version: "1.1.0", skills: [{ name: "research", content: "v1.1" }] }), channel: "canary" });
+
+  let r = await invoke(["promote", "legal-research", "--version", "1.1.0"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].promotion.decision, "allow");
+  assert.equal(r.out[0].version, "1.1.0");
+  assert.equal(r.out[0].changed, undefined);
+
+  store.publish({ manifest: manifest({ version: "2.0.0", compatibility: { breaking: true, notes: "major" } }), channel: "canary" });
+  r = await invoke(["promote", "legal-research", "--version", "2.0.0"], { store });
+  assert.equal(r.code, 1);
+  assert.equal(r.err[0].error.code, "ability_promotion_confirm_required");
+  assert.equal(r.err[0].error.details.evaluation.decision, "confirmation_required");
+  r = await invoke(["promote", "legal-research", "--version", "2.0.0", "--confirm"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].promotion.decision, "allow");
+
+  r = await invoke(["rollback", "legal-research", "--reason", "cli rollback"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].rollback.ability.stableVersion, "1.1.0");
+  assert.equal(r.out[0].rollback.rolledBackFrom, "2.0.0");
+
+  r = await invoke(["rollout", "legal-research", "--version", "2.0.0", "--percentage", "30", "--baseline", "1.1.0"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].rollout.percentage, 30);
+  assert.equal(r.out[0].rollout.version, "2.0.0");
+  r = await invoke(["rollout", "legal-research"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].count, 1);
+  r = await invoke(["rollout", "legal-research", "--clear"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].cleared, true);
+
+  const mount = store.resolve({ bindings: [{ id: "legal-research", range: "*", channel: "stable" }], agentId: "agent-cli", mode: "spawn" });
+  const execution = store.recordSpawnExecution({ mountId: mount.mountId, agentId: "agent-cli", harness: "acp" });
+  r = await invoke(["outcome", execution.executionId, "--outcome", "success", "--duration-ms", "600", "--tokens", "90", "--cost-usd", "0.02", "--turns", "2"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].execution.outcome, "success");
+  assert.equal(r.out[0].execution.tokens, 90);
+  r = await invoke(["outcome", execution.executionId, "--outcome", "bogus"], { store });
+  assert.equal(r.code, 1);
+  assert.equal(r.err[0].error.code, "ability_outcome_invalid");
+
+  r = await invoke(["health", "legal-research", "--now", "2026-12-29T00:00:00.000Z"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].health.outcomes.withOutcome, 1);
+  assert.equal(r.out[0].health.outcomes.success, 1);
+  assert.equal(r.out[0].health.outcomes.tokens.avg, 90);
+
+  store.recordContractEvent({
+    agentId: "agent-cli",
+    abilities: [{ id: "legal-research", version: "1.1.0" }],
+    ok: false,
+    violations: [{ code: "mcp_unresolved", message: "missing" }],
+    createdAt: "2026-12-28T00:00:00.000Z",
+  });
+  r = await invoke(["guard", "legal-research", "--min-contract-samples", "1", "--max-blocked-rate", "0.1", "--now", "2026-12-29T00:00:00.000Z"], { store });
+  assert.equal(r.code, 1);
+  assert.equal(r.out[0].guard.degraded, true);
+  assert.equal(r.out[0].guard.blockers.some((item) => item.code === "blocked_rate_exceeded"), true);
+  r = await invoke(["guard", "legal-research", "--apply", "--min-contract-samples", "1", "--max-blocked-rate", "0.1", "--now", "2026-12-29T00:00:00.000Z"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].schema, "ability-rollback/1");
+  assert.equal(r.out[0].rolledBack, true);
+  assert.equal(r.out[0].rollback.ability.stableVersion, "1.0.0");
+
+  r = await invoke(["--help"], { store });
+  assert.equal(r.code, 0);
+  const help = r.out.join("\n");
+  for (const command of ["outcome", "promote", "rollback", "guard", "rollout"]) assert.match(help, new RegExp(command));
+});

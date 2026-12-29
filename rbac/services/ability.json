@@ -35,22 +35,28 @@
         "resolve",
         "publish",
         "channel-move",
+        "channel-rollback",
+        "rollout-set",
         "lifecycle-set",
         "relation-record",
         "mount-refresh",
         "mounts-refresh",
-        "grants-set"
+        "grants-set",
+        "execution-outcome"
       ]
     }
   ],
   "actions": [
     { "name": "publish", "title": "发布 ability 版本", "kind": "write", "method": "POST", "path": "/api/abilities" },
     { "name": "channel-move", "title": "移动通道指针", "kind": "update", "method": "PUT", "path": "/api/abilities/{id}/channels/{channel}" },
+    { "name": "channel-rollback", "title": "回滚通道到上一已知良好版本", "kind": "update", "method": "POST", "path": "/api/abilities/{id}/channels/{channel}/rollback" },
+    { "name": "rollout-set", "title": "配置灰度百分比分流", "kind": "update", "method": "PUT", "path": "/api/abilities/{id}/channels/{channel}/rollout" },
     { "name": "lifecycle-set", "title": "设置版本生命周期", "kind": "update", "method": "POST", "path": "/api/abilities/{id}/versions/{version}/lifecycle" },
     { "name": "relation-record", "title": "记录能力谱系关系", "kind": "write", "method": "POST", "path": "/api/abilities/relations" },
     { "name": "mount-refresh", "title": "刷新单个挂载", "kind": "update", "method": "POST", "path": "/api/abilities/mounts/{id}/refresh" },
     { "name": "mounts-refresh", "title": "批量刷新挂载", "kind": "update", "method": "POST", "path": "/api/abilities/mounts/refresh" },
     { "name": "grants-set", "title": "配置能力权限授予", "kind": "update", "method": "PUT", "path": "/api/abilities/grants" },
+    { "name": "execution-outcome", "title": "记录执行结果与成本", "kind": "update", "method": "POST", "path": "/api/abilities/executions/{id}/outcome" },
     { "name": "validate", "title": "校验 ability manifest", "kind": "call", "method": "POST", "path": "/api/abilities/validate" },
     { "name": "resolve", "title": "解析 ability 挂载快照", "kind": "call", "method": "POST", "path": "/api/abilities/resolve" }
   ]
