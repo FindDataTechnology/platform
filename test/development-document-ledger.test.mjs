@@ -475,3 +475,45 @@ test("document ledger classifies pending documents by packet progress state", ()
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("document ledger treats unresolved documents of canceled packets as not applicable", () => {
+  const tmp = tmpDir(TMP_PREFIX);
+  try {
+    const sprintDir = path.join(tmp, "sprint");
+    const dispatchDir = path.join(tmp, "dispatch");
+    fs.mkdirSync(sprintDir, { recursive: true });
+    fs.mkdirSync(dispatchDir, { recursive: true });
+    fs.writeFileSync(path.join(sprintDir, "sprint-canceled.json"), JSON.stringify({
+      schema: "facet-sprint/1",
+      sprintId: "sprint-canceled",
+      mode: "bdd",
+      status: "canceled",
+      createdAt: 1,
+      updatedAt: 2,
+      packets: [{
+        id: "pkt-canceled",
+        status: "canceled",
+        documentResults: [
+          { id: "feature-spec", title: "行为规格", scope: "packet", required: true, format: "object", status: "present" },
+          { id: "change-summary", title: "变更摘要", scope: "packet", required: true, format: "object", status: "invalid", detail: "schema failed" },
+        ],
+      }],
+    }, null, 2));
+
+    const ledger = buildDocumentLedger({ sprintDir, dispatchDir });
+    assert.equal(ledger.summary.present, 1);
+    assert.equal(ledger.summary.invalid, 0);
+    assert.equal(ledger.summary.notApplicable, 1);
+    assert.equal(ledger.summary.actionable, 0);
+    assert.equal(ledger.summary.requiredMissing, 0);
+    const closed = ledger.runs[0].documents.find((doc) => doc.documentId === "change-summary");
+    assert.equal(closed.status, "not_applicable");
+    assert.equal(closed.closedFromStatus, "invalid");
+    assert.equal(closed.remediation, null);
+
+    const invalidOnly = buildDocumentLedger({ sprintDir, dispatchDir, status: "invalid" });
+    assert.equal(invalidOnly.count.documents, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
