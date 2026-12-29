@@ -1,0 +1,188 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change serious-text-citation-validity-evidence 收尾归档：活跃区 change（10/10 任务已勾、acceptance.yaml 两条场景声明有效、delta spec 已带 ## Purpose）经 openspec archive 整体移入 openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/，3 条 Requirement 合并进主规格 openspec/specs/serious-text-citation-validity-evidence/spec.md（added 3 / modified 0 / removed 0 / renamed 0）；归档前后复跑 acc-st-cv-1 / acc-st-cv-2 两条场景探针、59 条引证回访/导出/路由单测、acceptance 声明校验与蓝图 strict 校验均通过，活跃区不再残留该 change，故事 us-st-citation-validity 保持 status: draft 且 links.changes 指向本 change。",
+    "changes": [
+      {
+        "area": "openspec/changes/serious-text-citation-validity-evidence/ → openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/",
+        "description": "执行 openspec archive serious-text-citation-validity-evidence --yes --json：活跃区目录整体移入归档（.openspec.yaml、acceptance.yaml、proposal.md、tasks.md、specs/serious-text-citation-validity-evidence/spec.md 原样保留，未改一字），活跃区 openspec/changes/ 下不再残留该 change；归档卫生门禁的 complete-but-open offender 列表不再包含本 change。"
+      },
+      {
+        "area": "openspec/specs/serious-text-citation-validity-evidence/spec.md",
+        "description": "openspec archive 将 delta spec 的 3 条 Requirement（逐条回访到原文页并核对摘要且不可回访明示不丢条；源站已撤下条文标注「已撤下」并保留撤下前采集时点；场景判据以真实实现的可复跑探针为证据）合并进主规格（totals: added 3 / modified 0 / removed 0 / renamed 0），## Purpose 段同步保留。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-103232/pkt-012-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 blocks（summary/changes/verification/risks/followUps）与 refs（指向归档 change 各文件、合并后主规格、serious-text 蓝图、引证回访/导出/检索实现与测试、探针与校验脚本），version 置为 1.0.0、status 置为 review，changelog 追加本次记录，保留原 id/template/objectType/kind 字段不变。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-1",
+        "result": "归档前后各跑一次均 exit 0：pass us-st-citation-validity.acc-st-cv-1: 导出 3 条引证清单逐条回访均到达原文页且正文与摘要一致（3/3）；不可回访条目 statute:civil-code:577 明示「不可回访」并保留",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-serious-text-stories.mjs --story us-st-citation-validity --scenario acc-st-cv-2",
+        "result": "归档前后各跑一次均 exit 0：pass us-st-citation-validity.acc-st-cv-2: 源站已撤下条文 statute:civil-code:577 在回访清单内标注「已撤下」，保留撤下前采集时点 2026-12-01，清单 3/3 条不丢",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-citation-validity.test.js lib/legal-text-citation-export.test.js server/routes/legal-text.test.js",
+        "result": "归档前后各跑一次均 exit 0：tests 59 / pass 59 / fail 0（含 server/routes/legal-text.test.js 的 POST /api/legal-text/citations/revisit 路由测试）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs serious-text-citation-validity-evidence",
+        "result": "归档前 exit 0：serious-text-citation-validity-evidence: 2 scenario declaration(s) valid；归档后 exit 0：serious-text-citation-validity-evidence: no acceptance.yaml scenarios (ok)（该脚本只扫活跃区 change 目录，acceptance.yaml 原样保留在归档目录）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/serious-text.yaml",
+        "result": "归档前后均 exit 0：product-blueprints/serious-text.yaml: OK — 17 story(ies), version 16；✔ strict 通过；us-st-citation-validity 保持 status: draft 且 links.changes 含 serious-text-citation-validity-evidence",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate serious-text-citation-validity-evidence --strict",
+        "result": "归档前 exit 0：Change 'serious-text-citation-validity-evidence' is valid；归档后 exit 0：Specification 'serious-text-citation-validity-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate --archived --strict（筛本 change 行）",
+        "result": "exit 0（grep 命中本 change 行 ✓ change/2026-12-29-serious-text-citation-validity-evidence）；全量 archived 扫描返回 1280 passed / 505 failed，失败项均为其他历史归档 change 的既有问题，与本 change 无关",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive serious-text-citation-validity-evidence --yes --json",
+        "result": "exit 0：archivedAs=2026-12-29-serious-text-citation-validity-evidence，specsUpdated=true，totals added 3 / modified 0 / removed 0 / renamed 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "仓库级测试仍 fail（actual 为 12 个其他并行工作包的 complete-but-open change，如 agent-rbac-lex-enforce-evidence (10/10)、bench-cross-domain-view-evidence (15/15) 等）；本 change serious-text-citation-validity-evidence 已不在 offender 列表中，剩余失败超出本包 scope，未改动其他 change",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-103232/pkt-012-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "补全后校验：status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "仓库级 archive-hygiene 测试在当前 worktree 仍非全绿：本 change 已归档移除，剩余 12 个 complete-but-open offender 均属并行工作包的活跃 change，需各自收尾包归档后整体才转绿。",
+      "归档后 scripts/check-story-acceptance-decl.mjs 只扫活跃区 change 目录，输出 no acceptance.yaml scenarios (ok)；归档 acceptance.yaml 声明有效性由归档前 2 条 valid 输出与归档目录内原样保留的 acceptance.yaml 佐证。",
+      "归档 proposal.md 与 tasks.md 正文仍按归档前视角引用 openspec/changes/serious-text-citation-validity-evidence/... 路径（历史文本，本轮未改写）。",
+      "故事 us-st-citation-validity 的最终 verdict 仍需 Tide gate/verdict 按场景证据结算；本包保持 status=draft，未手改 verified。",
+      "本包未改运行时实现（lib/legal-text-citation-validity.js、server/routes/legal-text.js 为 2026-12-27 已落地行为，2026-12-29 pkt-109 补边界声明）；归档后复跑两条场景探针与 59 条单测佐证行为未变。",
+      "工作树缺少 node_modules，校验类脚本（check-story-acceptance-decl / check-product-blueprint）依赖 yaml 包；本轮在 worktree 根临时创建了被 .gitignore 忽略的 node_modules 软链指向本机既有依赖以完成验证，未提交、不影响 tracked 变更。",
+      "工作树中 .facet-acp-sessions.json 为会话启动时环境自带的既有修改，不属于本工作包改动。",
+      "fd-memory 侧按 change=serious-text-citation-validity-evidence 检索到既有历史笔记（sprint-20261229-095739 pkt-014 记录曾归档，但该归档不在当前基线 a9903ead12 中），本轮按当前基线重新完成收尾归档并写回新记录。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档的 serious-text-citation-validity-evidence 证据结算通过后，us-st-citation-validity 可按证据晋级（不要手改蓝图 status）。",
+      "其余并行工作包的 complete-but-open change 归档后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认 offender 清零。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/proposal.md"
+    },
+    {
+      "id": "archived-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/tasks.md"
+    },
+    {
+      "id": "archived-openspec-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/.openspec.yaml"
+    },
+    {
+      "id": "archived-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/specs/serious-text-citation-validity-evidence/spec.md"
+    },
+    {
+      "id": "merged-spec",
+      "path": "../../../../../openspec/specs/serious-text-citation-validity-evidence/spec.md"
+    },
+    {
+      "id": "serious-text-blueprint",
+      "path": "../../../../../product-blueprints/serious-text.yaml"
+    },
+    {
+      "id": "citation-validity-lib",
+      "path": "../../../../../lib/legal-text-citation-validity.js"
+    },
+    {
+      "id": "citation-export-lib",
+      "path": "../../../../../lib/legal-text-citation-export.js"
+    },
+    {
+      "id": "legal-text-caliber-lib",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "citation-validity-test",
+      "path": "../../../../../lib/legal-text-citation-validity.test.js"
+    },
+    {
+      "id": "citation-export-test",
+      "path": "../../../../../lib/legal-text-citation-export.test.js"
+    },
+    {
+      "id": "legal-text-route",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "legal-text-route-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    },
+    {
+      "id": "serious-text-stories-probe",
+      "path": "../../../../../scripts/test-serious-text-stories.mjs"
+    },
+    {
+      "id": "acceptance-decl-check",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "blueprint-check",
+      "path": "../../../../../scripts/check-product-blueprint.mjs"
+    },
+    {
+      "id": "archive-hygiene-test",
+      "path": "../../../../../scripts/test-openspec-archive-hygiene.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-012 完成 serious-text-citation-validity-evidence 收尾归档：openspec archive 移入 openspec/changes/archive/2026-12-29-serious-text-citation-validity-evidence/ 并合并主规格（added 3），归档前后复跑两条场景探针、59 条单测、声明/蓝图/openspec 校验并记录真实输出与遗留风险"
+    }
+  ]
+}
