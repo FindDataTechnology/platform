@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：480 条写 + 511 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：481 条写 + 511 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -5568,6 +5568,13 @@
       "path": "/api/securities-trading/paper/accounts/{accountId}/reconciliation"
     },
     {
+      "name": "securities-trading-paper-account-5efca0",
+      "title": "POST /api/securities-trading/paper/accounts/{accountId}/reset",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/securities-trading/paper/accounts/{accountId}/reset"
+    },
+    {
       "name": "securities-trading-paper-limit-o-6cfc3d",
       "title": "GET /api/securities-trading/paper/limit-orders",
       "kind": "read",
@@ -8275,6 +8282,7 @@
         "securities-trading-paper-account-af6184",
         "securities-trading-paper-account-e89140",
         "securities-trading-paper-account-9dc58e",
+        "securities-trading-paper-account-5efca0",
         "securities-trading-paper-limit-o-6cfc3d",
         "securities-trading-paper-limit-o-ec1036",
         "securities-trading-paper-limit-o-5d7d5a",
