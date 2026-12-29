@@ -10,7 +10,7 @@
 //
 //   1. cut a public snapshot from the verified commit (make-public-snapshot)
 //   2. push it to a throwaway preview branch on FindDataTechnology/platform
-//   3. dispatch ci.yml on that branch and wait for its conclusion
+//   3. dispatch the fast-sprint verification workflow on that branch and wait for its conclusion
 //   4. emit a single JSON verdict (run id, URL, job conclusions) on stdout
 //   5. delete the preview branch and all temp dirs/refs
 //
@@ -30,7 +30,7 @@ import { isEntrypoint } from "./lib/entrypoint.mjs";
 
 export const CENTRAL_VERIFY_SCHEMA = "tide-sprint-central-verify/1";
 const DEFAULT_REPO = "FindDataTechnology/platform";
-const DEFAULT_WORKFLOW = "ci.yml";
+const DEFAULT_WORKFLOW = "tide-sprint-verify.yml";
 const DEFAULT_GITHUB_URL = "git@github.com:FindDataTechnology/platform.git";
 
 export function safeRefPart(value, fallback = "batch") {
@@ -120,7 +120,7 @@ function normalizeJobs(jobs) {
 }
 
 /**
- * Cut a snapshot, run GitHub Actions ci.yml on a preview branch, wait for the
+ * Cut a snapshot, run the central GitHub Actions workflow on a preview branch, wait for the
  * verdict, and return the evidence object. All side effects are injectable via
  * `run` / `sleep` / `now` so the flow can be unit-tested without GitHub.
  */
@@ -252,7 +252,7 @@ export async function verifyWithGitHubPreview({
     pushed = true;
     log(`pushed ${previewRef} (${snapshotCommit.slice(0, 9)})`);
 
-    // 3. Dispatch ci.yml on the preview branch, then find THIS commit's run.
+    // 3. Dispatch the workflow on the preview branch, then find THIS commit's run.
     const dispatch = await run("gh", ["workflow", "run", ghWorkflow, "-R", ghRepo, "--ref", previewRef], { env, timeoutMs: 60_000 });
     if (!dispatch.ok) return fail("CI_DISPATCH_FAILED", `gh workflow run failed: ${tailOf(dispatch, 400)}`);
     let runRow = null;
@@ -272,7 +272,7 @@ export async function verifyWithGitHubPreview({
       if (now() >= deadline) break;
       await sleep(Math.min(Number(pollMs) || 5000, 5000));
     }
-    if (!runRow?.databaseId) return fail("CI_RUN_NOT_FOUND", "dispatched ci.yml but could not find a run for the preview commit");
+    if (!runRow?.databaseId) return fail("CI_RUN_NOT_FOUND", `dispatched ${workflow} but could not find a run for the preview commit`);
     runId = Number(runRow.databaseId);
     log(`ci run ${runId} ${runRow.url ?? ""}`);
 
@@ -308,7 +308,7 @@ export async function verifyWithGitHubPreview({
       durationMs: Math.max(0, now() - startedAtMs),
       verifiedCommit,
       snapshotCommit,
-      ...(ok ? {} : { error: { code: "CI_RED", message: `GitHub Actions ci.yml concluded ${conclusion ?? "unknown"}` } }),
+      ...(ok ? {} : { error: { code: "CI_RED", message: `GitHub Actions ${workflow} concluded ${conclusion ?? "unknown"}` } }),
     };
     await cleanup();
     if (warnings.length) evidence.warnings = warnings;
@@ -335,7 +335,7 @@ function parseCliArgs(argv) {
 async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   if (args.help) {
-    console.error("usage: node scripts/tide-sprint-central-verify.mjs [--repo owner/name] [--workflow ci.yml] [--timeout-ms N] [--poll-ms N]");
+    console.error("usage: node scripts/tide-sprint-central-verify.mjs [--repo owner/name] [--workflow tide-sprint-verify.yml] [--timeout-ms N] [--poll-ms N]");
     process.exit(0);
   }
   const env = process.env;

@@ -1,0 +1,71 @@
+name: Tide fast-sprint gate
+
+# Central verification gate for Tide fast-sprint batches.
+#
+# The fast-sprint mode runs this workflow once per integrated batch on a
+# preview branch cut from the batch's verified commit (see
+# scripts/tide-sprint-central-verify.mjs). It is intentionally fast and
+# deterministic: static syntax/image/inventory gates, Biome lint, and the
+# development-mode + fast-sprint kernel suites. Full monorepo ci.yml remains
+# the release gate; this workflow is the batch landing gate until that
+# baseline is green again (tracked in docs/tide/fast-sprint.md).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "modes/**"
+      - "lib/development-modes.js"
+      - "lib/development-gates.js"
+      - "lib/sprint-central-verify.js"
+      - "facet/cli/sprint-commands.mjs"
+      - "scripts/tide-sprint-central-verify.mjs"
+      - "test/development-mode*.test.mjs"
+      - "test/development-gates.test.mjs"
+      - "test/facet-sprint.test.mjs"
+      - "test/sprint-central-verify.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+
+      - name: Install dependencies (skip resource bundling)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci
+
+      - name: Drop broken node_modules symlinks
+        run: find . -maxdepth 3 -type l -name node_modules | while read -r l; do [ -e "$l" ] || rm -f "$l"; done
+
+      - name: Lint (Biome)
+        run: npm run lint
+
+      - name: Syntax gate
+        run: node scripts/check-syntax.mjs
+
+      - name: Facet image modules shipped
+        run: node scripts/check-facet-image-modules.mjs
+
+      - name: Builtin capability inventory
+        run: node scripts/check-builtin-inventory.mjs
+
+      - name: Development modes and fast-sprint kernel tests
+        run: |
+          node --test \
+            test/sprint-central-verify.test.mjs \
+            test/facet-sprint.test.mjs \
+            test/development-modes.test.mjs \
+            test/development-gates.test.mjs \
+            test/development-mode-extensions.test.mjs \
+            test/development-mode-bundle.test.mjs

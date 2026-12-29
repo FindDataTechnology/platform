@@ -147,7 +147,7 @@ function fakePreviewRun({ repoRoot, sprintId, batchId, failAt = null, red = fals
   };
 }
 
-test("verifyWithGitHubPreview passes with a real ci.yml conclusion and cleans up preview refs", async () => {
+test("verifyWithGitHubPreview passes with a real workflow conclusion and cleans up preview refs", async () => {
   const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "central-verify-repo-"));
   try {
     fs.mkdirSync(path.join(repoRoot, "scripts"), { recursive: true });

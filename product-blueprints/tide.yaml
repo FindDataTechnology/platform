@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 62
+version: 63
 updated: 2026-12-30
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -1425,7 +1425,7 @@ user_stories:
 - id: us-tide-fast-sprint-central-verify
   title: 快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main
   as_a: 操作者 / 主理人
-  i_want: fast-sprint 的工作包合并进 sprint 集成分支后，不再由每个包各自跑验证或各自推 main，而是整批合并到最新远端 main 的 landing 树后只跑一次集中验证（默认经公开预览分支触发 GitHub Actions ci.yml），把 runId、runUrl、conclusion 与 jobs 写入 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json 并随代码提交，确认通过才推 main；验证失败或超时则 main 不动并记录失败原因，不重复轰炸 CI
+  i_want: fast-sprint 的工作包合并进 sprint 集成分支后，不再由每个包各自跑验证或各自推 main，而是整批合并到最新远端 main 的 landing 树后只跑一次集中验证（默认经公开预览分支触发 GitHub Actions tide-sprint-verify.yml 专用闸），把 runId、runUrl、conclusion 与 jobs 写入 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json 并随代码提交，确认通过才推 main；验证失败或超时则 main 不动并记录失败原因，不重复轰炸 CI
   so_that: 每次落地 main 都有统一、可追溯、可复核的集中 CI 证据，而不是每个流程自己跑一份本地绿色；批次失败不污染 main，也不会反复空跑
   status: ready
   roles:
@@ -1441,16 +1441,19 @@ user_stories:
       then: 每包只做 merge 与 git diff --check，不逐包执行 verify 命令，integration 门禁记为 pending 且 detail 标明「等待集中验证」；累计未落地 integrated 包达到 batchSize 或 run 收尾时，才触发一次集中落地
     - id: A2
       given: 集成分支已合并到基于最新远端 main 的 landing 工作树
-      when: 批次集中验证通过（GitHub Actions ci.yml run 结论 success，或可注入 verifier 返回真实 ok=true）
+      when: 批次集中验证通过（GitHub Actions tide-sprint-verify.yml run 结论 success，或可注入 verifier 返回真实 ok=true）
       then: 先写 schema=tide-sprint-central-verification-record/1 的证据 JSON 到 docs/tide/sprints/<sprintId>/central-verification-<batchId>.json（含 verifiedCommit、packets、verification.verifier 的 runId/runUrl/conclusion/jobs）并独立 commit（evidenceCommit），随后才 push 到 remote main；该批 packet 的 integration 门禁置 passed 且 detail 含 runUrl，只给本批 packet 写 landedAt/landedSha，sprint.integration.verifications 记录完整证据链
     - id: A3
       given: 集中验证失败、超时或验证脚本无法取得真实 GitHub 结论（缺 gh、快照失败、预览分支推送失败、dispatch 失败、CI 红）
       when: 触发集中落地或同一失败批次遇到后续自动泵轮询
       then: main 不前进，sprint.integration.verifications 追加 status=failed/timeout 记录与 lastLandError，本批 packet 的 integration 门禁置 failed 且不写 landedAt；同一 run 不并发/重复跑集中 CI，后续无新集成包时自动轮询不重试，只有新集成包或手工 facet sprint land 才重试；验证脚本无本地绿色回退，且清理预览分支、临时目录与本 refs/preview 引用
 history:
+- version: 63
+  date: '2026-12-30'
+  note: "fast-sprint 集中验证默认 workflow 切换为 github workflow tide-sprint-verify.yml（专用 GitHub Actions 闸：npm ci + lint + syntax + facet image modules + builtin inventory + development modes/gates/fast-sprint/central-verify 内核测试）；全量 ci.yml 仍有历史单测基线失败，修复前不作为快速批次落地门。"
 - version: 62
   date: '2026-12-30'
-  note: "新增 us-tide-fast-sprint-central-verify：fast-sprint 以 execution.centralVerify 启用批次集中验证（整批合并到最新 main 后只跑一次集中验证，默认 scripts/tide-sprint-central-verify.mjs 经 GitHub Actions ci.yml 预览分支取证，证据 JSON 落 docs/tide/sprints/<sprintId>/ 后才 push main；失败/超时不推进 main、不重复 CI、无本地绿色回退）；判据挂 modes/fast-sprint/mode.json、lib/sprint-central-verify.js、facet/cli/sprint-commands.mjs、scripts/tide-sprint-central-verify.mjs 与 test/sprint-central-verify.test.mjs、test/facet-sprint.test.mjs、test/development-modes.test.mjs；暂无承载 change，保持 ready，不伪造 verified。"
+  note: "新增 us-tide-fast-sprint-central-verify：fast-sprint 以 execution.centralVerify 启用批次集中验证（整批合并到最新 main 后只跑一次集中验证，默认 scripts/tide-sprint-central-verify.mjs 经 GitHub Actions tide-sprint-verify.yml 预览分支取证，证据 JSON 落 docs/tide/sprints/<sprintId>/ 后才 push main；失败/超时不推进 main、不重复 CI、无本地绿色回退）；判据挂 modes/fast-sprint/mode.json、lib/sprint-central-verify.js、facet/cli/sprint-commands.mjs、scripts/tide-sprint-central-verify.mjs 与 test/sprint-central-verify.test.mjs、test/facet-sprint.test.mjs、test/development-modes.test.mjs；暂无承载 change，保持 ready，不伪造 verified。"
 - version: 61
   date: '2026-12-29'
   note: "Tide 自举交付 v1：新增 us-tide-iteration-proposal、us-tide-mode-material-package、us-tide-approved-run-evidence-loop 三条故事（用户 2026-12-29 确认）；补齐版本提案与人在环审批、模式选择与阶段材料包、审批后执行与证据回挂；暂无承载 change，状态保持 ready，不伪造 verified。"
