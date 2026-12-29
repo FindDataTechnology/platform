@@ -1,0 +1,328 @@
+{
+  "schema": "education-public-catalog-receipt/v1",
+  "story": "us-edu-public-catalog-live",
+  "date": "2026-12-29",
+  "recorded_at": "2026-12-29T10:22:14.299+08:00",
+  "scenarios": [
+    "acc-edu-pub-1",
+    "acc-edu-pub-2"
+  ],
+  "subject": {
+    "repo": "fd-industry-data",
+    "ref": "origin/main",
+    "commit": "d067ac4cbeb04bd342bc8cc268fe91e1c1a40681",
+    "commit_date": "2026-12-26 03:32:54 +0800",
+    "deployed_catalog_commit": "b26aec073f6d9b52101a168003ac3b5dcb9c41b5",
+    "rebuild_loader_commit": "e7cbe587857a0eddfe29006e9581490783d313ee",
+    "db_name_commit": "2513eb6c0e7cb7af07facf3ca4ea18408c9de3df",
+    "file_hashes": {
+      "edu_catalog/server.py": "3693df68bdd79b1cee674575c631c8336e3a3def55620261a5a691fa32e039e6",
+      "edu_catalog/tools.py": "ab1b3d8f6696795b6d51ade8e94b38b74ef2ee8db76732881569141f5a7497b1",
+      "edu_catalog/pg_store.py": "d01db4ab8e0bcf97fcb74c0a891a4cc930eab6c486e4fe251b580cbb6dd1727c",
+      "edu_catalog/schema.sql": "177032d10b9db036ebda1c8c250a07b4af68997b475c6ae2018486bb81803c59",
+      "edu_catalog/tool-surface.json": "9ce96c08ab5512799952061abe2f8073af9f390b71496caf97ff537bfe95346d",
+      "scripts/education_rebuild_load.py": "8d88e0849214f3c455ae9ffdd32e6052cfc39a26cda6c645bd1639ed11dfcaa6",
+      "tests/test_edu_public_read_tier.py": "6aee68e3d07a88e63d0586091861dcb882042c284b5d8405f5199ab398b2a54c",
+      "tests/test_edu_catalog_surface.py": "0618f0873edde983439939626daac58c8f13c12f6e6435dcfef161702b5849d0"
+    }
+  },
+  "probe": {
+    "script": "scripts/probe-education-public-catalog.mjs",
+    "sha256": "530b08bf7b877fb6b1533993ef1dcdf3d0d0169b9e6d88ea3730050f3c6c569d"
+  },
+  "artifacts": {
+    "raw": {
+      "path": "receipts/artifacts/public-catalog-raw.json",
+      "sha256": "301ff3b2aa15a1dd5974e13925943511696a10608597e93a72ddbf1a0eef644d"
+    },
+    "pytest": {
+      "path": "receipts/artifacts/pytest.txt",
+      "sha256": "2113de82b49c193e20e4f8cc400393fb8063fd8d31be81be80c0061b95332042",
+      "summary": "34 passed in 28.20s"
+    }
+  },
+  "acc_edu_pub_1": {
+    "endpoint": "https://qicai.finddatatech.cloud/api/mcp",
+    "accept_header": "application/json, text/event-stream",
+    "http_status": 200,
+    "elapsed_ms": 331,
+    "content_type": "text/event-stream",
+    "via": "1.1 Caddy",
+    "mcp_session_id": {
+      "present": true,
+      "length": 32,
+      "hex": true,
+      "sha256": "55afb3376c271f5f0c4398c70b6ddee4487d8ca758edc639e1f8d1ac4e7f9997"
+    },
+    "server_info": {
+      "name": "edu-catalog",
+      "version": "4.2.11"
+    },
+    "protocol_version": "2025-03-26",
+    "caddy": {
+      "host": "cheap1",
+      "config_path": "/etc/caddy/Caddyfile",
+      "rewrite": {
+        "from": "/api/mcp",
+        "to": "/public/mcp",
+        "lb_policy": "round_robin",
+        "fail_duration": "15s",
+        "max_fails": 1,
+        "dial_timeout": "1s"
+      },
+      "upstreams": [
+        "100.64.0.9:31909",
+        "100.64.0.11:31909",
+        "100.64.0.13:31909",
+        "100.64.0.15:31909",
+        "100.64.0.16:31909"
+      ],
+      "all_upstreams_ready_nodes": true,
+      "upstream_probe_note": "GET /public/mcp without session returns 400 on a healthy streamable-http endpoint (same probe used 2026-12-25)",
+      "upstream_probes": [
+        {
+          "upstream": "100.64.0.9:31909",
+          "http_status": 400,
+          "elapsed_s": 0.014505
+        },
+        {
+          "upstream": "100.64.0.11:31909",
+          "http_status": 400,
+          "elapsed_s": 0.003239
+        },
+        {
+          "upstream": "100.64.0.13:31909",
+          "http_status": 400,
+          "elapsed_s": 0.007745
+        },
+        {
+          "upstream": "100.64.0.15:31909",
+          "http_status": 400,
+          "elapsed_s": 0.009498
+        },
+        {
+          "upstream": "100.64.0.16:31909",
+          "http_status": 400,
+          "elapsed_s": 0.005517
+        }
+      ]
+    },
+    "cluster": {
+      "deployment": {
+        "namespace": "fd-prod",
+        "name": "edu-catalog",
+        "image": "ccr.ccs.tencentyun.com/finddata/edu-catalog:sha-b26aec0",
+        "replicas": 1,
+        "ready_replicas": 1,
+        "service_node_port": 31909,
+        "container_port": 8411,
+        "env_flag_transport": "http",
+        "pod": {
+          "name": "edu-catalog-5f875fcc8c-6xntf",
+          "node": "liuliangth1zdmvyyvr0",
+          "ip": "10.42.0.252",
+          "phase": "Running"
+        }
+      },
+      "nodes_ready": 8,
+      "nodes_total": 8
+    },
+    "initialize_stability": {
+      "runs": 4,
+      "http_statuses": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "all_session_id_present": true,
+      "elapsed_ms": [
+        55,
+        54,
+        50,
+        46
+      ]
+    }
+  },
+  "acc_edu_pub_2": {
+    "same_session": true,
+    "tools_listed": [
+      "edu_item_detail",
+      "edu_overview",
+      "edu_search"
+    ],
+    "public_read_only_tools_only": true,
+    "edu_overview": {
+      "http_status": 200,
+      "elapsed_ms": 3658,
+      "is_error": false,
+      "status": "ok",
+      "published_by_license_layer": {
+        "oa_cc_by": 122,
+        "cc0_pd": 230,
+        "metadata_only": 134,
+        "cc-by-nc": 2182
+      },
+      "license_layer_total": 2668,
+      "by_channel": {
+        "wikibooks_search": {
+          "count": 50,
+          "latest_as_of": "2026-12-25T13:30:02.872063+00:00"
+        },
+        "subfield_3304": {
+          "count": 200,
+          "latest_as_of": "2026-12-25T13:48:34.313812+00:00"
+        },
+        "doab_oai": {
+          "count": 50,
+          "latest_as_of": "2026-12-25T13:30:07.803848+00:00"
+        },
+        "epmc_oa": {
+          "count": 100,
+          "latest_as_of": "2026-12-25T13:48:48.824545+00:00"
+        },
+        "ocw_sitemap": {
+          "count": 2154,
+          "latest_as_of": "2026-12-25T13:48:42.220092+00:00"
+        },
+        "arxiv_new": {
+          "count": 30,
+          "latest_as_of": "2026-12-25T13:48:53.377189+00:00"
+        },
+        "openedx_catalog": {
+          "count": 84,
+          "latest_as_of": "2026-12-25T13:48:42.228001+00:00"
+        }
+      },
+      "by_channel_total": 2668,
+      "catalog": {
+        "total_ingested": 2668,
+        "unpublished_excluded": 0,
+        "withdrawn_or_merged_excluded": 0
+      },
+      "as_of": "2026-12-29T02:22:18+00:00",
+      "db_total_catalog_items": 2668,
+      "db_by_source": {
+        "arxiv_new": 30,
+        "doab_oai": 50,
+        "epmc_oa": 100,
+        "ocw_sitemap": 2154,
+        "openedx_catalog": 84,
+        "subfield_3304": 200,
+        "wikibooks_search": 50
+      },
+      "db_by_source_matches_by_channel": true,
+      "db_license_layer_matches": true,
+      "channel_failure": false
+    },
+    "edu_search": {
+      "query": "calculus",
+      "limit": 2,
+      "http_status": 200,
+      "elapsed_ms": 3596,
+      "is_error": false,
+      "status": "ok",
+      "item_count": 2,
+      "all_items_have_license_layer": true,
+      "all_items_have_as_of_source_url": true,
+      "first_item": {
+        "resource_id": "edu.book.wikibooks.en.5899",
+        "title": "Physics with Calculus/Introduction/Textbook",
+        "resource_type": "book",
+        "license": "CC BY-SA",
+        "license_layer": "oa_cc_by",
+        "commercial_ok": true,
+        "body_state": "link_only",
+        "as_of": "2026-12-25T13:30:02.871743+00:00",
+        "source_url": "https://en.wikibooks.org/wiki/Physics_with_Calculus/Introduction/Textbook"
+      },
+      "second_item": {
+        "resource_id": "edu.course.ocw.18-014-calculus-with-theory-fall-2010",
+        "title": "18-014-calculus-with-theory",
+        "resource_type": "course",
+        "license": "CC BY-NC-SA",
+        "license_layer": "cc-by-nc",
+        "commercial_ok": false,
+        "body_state": "link_only",
+        "as_of": "2026-12-25T13:48:42.220092+00:00",
+        "source_url": "https://ocw.mit.edu/courses/18-014-calculus-with-theory-fall-2010/"
+      }
+    },
+    "edu_item_detail": {
+      "resource_id": "edu.book.wikibooks.en.5899",
+      "http_status": 200,
+      "elapsed_ms": 3513,
+      "is_error": false,
+      "status": "ok",
+      "license_layer": "oa_cc_by",
+      "license": "CC BY-SA",
+      "commercial_ok": true,
+      "body_state": "link_only",
+      "card_boundary": {
+        "note": "正文在原站，本目录未取正文",
+        "external_link": "https://en.wikibooks.org/wiki/Physics_with_Calculus/Introduction/Textbook"
+      },
+      "source_url": "https://en.wikibooks.org/wiki/Physics_with_Calculus/Introduction/Textbook",
+      "as_of": "2026-12-25T13:30:02.871743+00:00"
+    },
+    "homepage": {
+      "http_status": 200,
+      "elapsed_ms": 104,
+      "bytes": 7662,
+      "script_src": "/_astro/hoisted.D-4vb5zB.js",
+      "script_http_status": 200,
+      "script_bytes": 8506,
+      "has_mcp_endpoint": true,
+      "has_edu_search_call": true,
+      "has_edu_overview_call": true,
+      "mentions_edu_item_detail": true,
+      "mentions_license_layer": true,
+      "endpoint": "https://qicai.finddatatech.cloud/api/mcp",
+      "source_repo": "fd-qicai-web",
+      "source_commit": "9d53eb385006f5d87e292fdf4a667e1e468341b8",
+      "source_file": "src/pages/index.astro",
+      "source_sha256": "a27f73a80641dbb923c8380cac1639f0a9b275071b9d3557dfb25a6ded0a30df",
+      "source_anchors": {
+        "endpoint": "src/pages/index.astro:21",
+        "record_panel": "src/pages/index.astro:60",
+        "edu_search_call": "src/pages/index.astro:341",
+        "edu_overview_call": "src/pages/index.astro:356"
+      },
+      "given_anchor_drift": ":21、:59、:316（fd-qicai-web 后续提交新增学习页/门 C 入口导致行号漂移）"
+    },
+    "homepage_sample_query": {
+      "query": "Democracy and Education",
+      "http_status": 200,
+      "elapsed_ms": 3578,
+      "status": "no_match",
+      "item_count": 0,
+      "honest_note": "重建目录当前 7 通道（2668 条），缺 gutendex_catalog / podcast_rss；首页写死的示例查询 Democracy and Education 暂无命中（返回真 no_match 信封）。3 只读工具在同一公开端点上对已收录条目均正常返回带许可层的真实数据。"
+    },
+    "prior_failure": {
+      "measured_at": "2026-12-25T20:48:00+08:00",
+      "elapsed_s": 3.23,
+      "status": "channel_failure",
+      "reason": "timeout",
+      "channel": "catalog-store",
+      "source": "product-blueprints/education.yaml acc-edu-pub-2 Given/Then 记录"
+    },
+    "failure_envelope_evidence": {
+      "deployed_catalog_commit": "b26aec073f6d9b52101a168003ac3b5dcb9c41b5",
+      "connect_timeout_s": 3,
+      "channel": "catalog-store",
+      "reasons": [
+        "timeout",
+        "upstream_unreachable"
+      ],
+      "catalog_tests": "34 passed in 28.20s (tests/test_edu_public_read_tier.py + tests/test_edu_catalog_surface.py + tests/test_edu_catalog_schema_sql.py on origin/main archive)",
+      "now_recovered": true
+    }
+  },
+  "limitations": [
+    "重建后的 fd_edu 目录共 2668 条 / 7 个来源通道，缺 gutenberg_catalog 与 podcast_rss（2026-12-25 --light 重建时上游超时未入库）；因此首页写死的 Democracy and Education 示例查询当前返回 no_match，页面右栏显示真 MCP 的 no_match 信封与「未实时确认」文案。本故事 2 条验收判据要求的是匿名 initialize 与 edu_overview 按许可层分组的真实概况，均已满足；未在生产库补灌缺失通道。",
+    "edu-catalog 为单副本单 Pod（fd-prod/edu-catalog 1/1）；会话存于进程内，不支持跨 Pod 会话共享。",
+    "蓝图 acc-edu-pub-2 Given 引用的 fd-qicai-web src/pages/index.astro:21/:59/:316 为旧快照；当前 fd-qicai-web@9d53eb3 对应 :21/:60/:341/:356（后续提交新增学习页/门 C 入口导致行号漂移），本包不改蓝图验收正文。",
+    "2026-12-28 02:12 CST 左右单次公网 initialize 曾出现一次 502，随后未复现（2026-12-28 连续 10 次 + 本次 5 次稳定复测均 200）；未定位到具体上游，记录为残留风险。",
+    "本包不改 fd-industry-data / fd-qicai-web 实现，也不改生产目录数据；只在平台仓登记证据载体与判据，故事 status 保持 draft，不标 verified。"
+  ]
+}

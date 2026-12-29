@@ -1,0 +1,12 @@
+# education 公开目录故事场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-edu-public-catalog-live
+    scenario: acc-edu-pub-1
+    kind: command-succeeds
+    target: node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-1
+    expect: "pass"
+  - story: us-edu-public-catalog-live
+    scenario: acc-edu-pub-2
+    kind: command-succeeds
+    target: node scripts/test-education-public-catalog-stories.mjs --story us-edu-public-catalog-live --scenario acc-edu-pub-2
+    expect: "pass"
