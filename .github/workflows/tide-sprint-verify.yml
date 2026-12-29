@@ -45,6 +45,9 @@ jobs:
           PLATFORM_SKIP_BUNDLE: "1"
         run: npm ci
 
+      - name: Install facet CLI dependencies
+        run: npm --prefix facet/cli ci
+
       - name: Drop broken node_modules symlinks
         run: find . -maxdepth 3 -type l -name node_modules | while read -r l; do [ -e "$l" ] || rm -f "$l"; done
 
