@@ -4,6 +4,8 @@
 // GET  /api/abilities/stats                         read-only operations stats
 // GET  /api/abilities/:id[?version=]                latest/stable/selected version
 // GET  /api/abilities/:id/versions/:version          immutable version record
+// GET  /api/abilities/:id/versions/:version/lifecycle current version lifecycle
+// POST /api/abilities/:id/versions/:version/lifecycle append lifecycle event (creator/platform)
 // POST /api/abilities/validate                      validate an ability manifest
 // POST /api/abilities                               publish immutable version (creator/platform)
 // POST /api/abilities/resolve                       resolve refs/packId → mount snapshot
@@ -23,6 +25,15 @@
 import { validateAbilityManifest, normalizeAbilityRefs, ABILITY_SCHEMA } from "../packages/facet-kernel/src/ability.js";
 
 const DEFAULT_PUBLISH_GROUPS = ["creators", "platform", "admin"];
+const LIFECYCLE_STATUSES = new Set(["deprecated", "archived", "retired"]);
+
+function isValidReplacedBy(value) {
+  if (typeof value === "string") return value.trim().length > 0;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const abilityId = String(value.abilityId ?? value.id ?? value.ability_id ?? "").trim();
+  const version = String(value.version ?? "").trim();
+  return Boolean(abilityId && version);
+}
 
 function sendError(res, status, error, message, extra = {}) {
   res.status(status).json({ error, message, ...extra });
@@ -52,6 +63,17 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     res.setHeader("cache-control", "no-store");
     const abilities = store.listAbilities();
     res.json({ schema: "ability-catalog/2", count: abilities.length, abilities });
+  });
+
+  app.get("/api/abilities/stats", (req, res) => {
+    try {
+      const now = typeof req.query.now === "string" && req.query.now.trim() ? req.query.now.trim() : undefined;
+      const stats = store.getStats(now ? { now } : {});
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, stats });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
   });
 
   app.post("/api/abilities/validate", (req, res) => {
@@ -125,17 +147,6 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     }
   });
 
-  app.get("/api/abilities/stats", (req, res) => {
-    try {
-      const now = typeof req.query.now === "string" && req.query.now.trim() ? req.query.now.trim() : undefined;
-      const stats = store.getStats(now ? { now } : {});
-      res.setHeader("cache-control", "no-store");
-      res.json({ ok: true, schema: "ability-stats/1", stats });
-    } catch (err) {
-      handleStoreError(res, err);
-    }
-  });
-
   app.get("/api/abilities/channels/events", (req, res) => {
     try {
       const events = store.listChannelEvents({
@@ -164,11 +175,11 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         mountId: result.mountId,
         changed: result.changed,
         retained: Boolean(result.retained),
+        ...(result.warning ? { warning: result.warning } : {}),
         previousDigest: result.previousDigest,
         digest: result.digest,
         snapshot: result.snapshot,
         mount: result.mount,
-        ...(result.warning ? { warning: result.warning } : {}),
       });
     } catch (err) {
       handleStoreError(res, err);
@@ -281,6 +292,7 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
   app.get("/api/abilities/:id/versions/:version/lifecycle", (req, res) => {
     try {
       const lifecycle = store.getVersionLifecycle(req.params.id, req.params.version);
+      if (!lifecycle) return sendError(res, 404, "ability_version_not_found", `ability '${req.params.id}@${req.params.version}' not found`);
       res.setHeader("cache-control", "no-store");
       res.json({ ok: true, abilityId: req.params.id, version: req.params.version, lifecycle });
     } catch (err) {
@@ -290,27 +302,37 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
 
   app.post("/api/abilities/:id/versions/:version/lifecycle", (req, res) => {
     const user = auth(req);
-    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to change an ability lifecycle");
-    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Changing an ability lifecycle requires one of groups: ${[...allowed].join(", ")}`);
+    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to change an ability version lifecycle");
+    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Changing an ability version lifecycle requires one of groups: ${[...allowed].join(", ")}`);
     try {
       const body = req.body || {};
+      const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
+      if (!LIFECYCLE_STATUSES.has(status)) {
+        return sendError(res, 400, "ability_lifecycle_invalid", "status must be one of: deprecated, archived, retired");
+      }
+      const replacedBy = body.replacedBy ?? null;
+      if (replacedBy !== null && !isValidReplacedBy(replacedBy)) {
+        return sendError(res, 400, "ability_lifecycle_invalid", "replacedBy must identify an ability version (abilityId + version or 'id@version')");
+      }
+      if (body.reason !== undefined && body.reason !== null && typeof body.reason !== "string") {
+        return sendError(res, 400, "ability_lifecycle_invalid", "reason must be a string");
+      }
       const result = store.setVersionLifecycle({
         abilityId: req.params.id,
         version: req.params.version,
-        status: body.status,
-        replacedBy: body.replacedBy ?? null,
+        status,
+        replacedBy,
         reason: body.reason ?? null,
         actor: user.email || null,
       });
-      const ability = store.getAbility(req.params.id, { version: req.params.version });
       res.status(result.unchanged ? 200 : 201).json({
         ok: true,
-        unchanged: Boolean(result.unchanged),
-        abilityId: req.params.id,
-        version: req.params.version,
+        unchanged: result.unchanged,
+        abilityId: result.abilityId,
+        version: result.version,
         lifecycle: result.lifecycle,
         relation: result.relation,
-        ability,
+        ability: result.ability,
       });
     } catch (err) {
       handleStoreError(res, err);

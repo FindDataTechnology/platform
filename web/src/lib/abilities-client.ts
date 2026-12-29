@@ -17,23 +17,38 @@ export interface VersionedAbilitySummary {
   updatedAt: string;
 }
 
-export type VersionedAbilityLifecycleStatus = "active" | "deprecated" | "archived" | "retired";
-
-export interface VersionedAbilityLifecycle {
-  abilityId: string;
-  version: string;
-  status: VersionedAbilityLifecycleStatus;
-  replacedBy: { abilityId: string; version: string } | null;
-  reason?: string | null;
-  at?: string | null;
-  relationId?: string | null;
-}
-
 export interface VersionedAbilityVersionRef {
   version: string;
   digest: string;
   publishedAt: string;
-  lifecycle?: VersionedAbilityLifecycle;
+  lifecycle?: VersionedAbilityLifecycleStatus;
+  replacedBy?: VersionedAbilityReplacedBy | string | null;
+}
+
+export type VersionedAbilityLifecycleStatus = "active" | "deprecated" | "archived" | "retired";
+
+export interface VersionedAbilityReplacedBy {
+  abilityId: string;
+  version: string;
+}
+
+export interface VersionedAbilityLifecycle {
+  status: VersionedAbilityLifecycleStatus;
+  replacedBy: VersionedAbilityReplacedBy | string | null;
+  reason: string | null;
+  at: string | null;
+  relationId: string | null;
+}
+
+export interface SetVersionLifecycleInput {
+  status: Exclude<VersionedAbilityLifecycleStatus, "active">;
+  replacedBy?: VersionedAbilityReplacedBy | string | null;
+  reason?: string;
+}
+
+export interface SetVersionLifecycleResult {
+  lifecycle: VersionedAbilityLifecycle;
+  ability: VersionedAbilityDetail | null;
 }
 
 export interface VersionedAbilityManifest {
@@ -54,7 +69,8 @@ export interface VersionedAbilityDetail extends VersionedAbilitySummary {
   version: string;
   publishedAt: string;
   publishedBy: string | null;
-  lifecycle?: VersionedAbilityLifecycle;
+  lifecycle?: VersionedAbilityLifecycleStatus;
+  replacedBy?: VersionedAbilityReplacedBy | string | null;
   manifest: VersionedAbilityManifest | null;
   versions: VersionedAbilityVersionRef[];
 }
@@ -137,11 +153,29 @@ export interface VersionedAbilityMountRefreshResult {
 }
 
 export interface VersionedAbilityStats {
-  abilities: { total: number; deprecated: number; byDomain: Record<string, number> };
-  versions: { total: number };
-  channels: { total: number; byChannel: Record<string, number> };
-  mounts: { total: number; resident: number; spawn: number; byAbility: Array<{ id: string; mounts: number }> };
-  executions: { total: number; last30d: number; byHarness: Record<string, number> };
+  abilities: {
+    total: number;
+    deprecated: number;
+    byDomain: Record<string, number>;
+  };
+  versions: {
+    total: number;
+  };
+  channels: {
+    total: number;
+    byChannel: Record<string, number>;
+  };
+  mounts: {
+    total: number;
+    resident: number;
+    spawn: number;
+    byAbility: Array<{ id: string; mounts: number }>;
+  };
+  executions: {
+    total: number;
+    last30d: number;
+    byHarness: Record<string, number>;
+  };
   channelEvents: number;
   relations: number;
 }
@@ -238,27 +272,6 @@ export async function refreshVersionedAbilityMounts(input: {
   };
 }
 
-export async function setVersionedAbilityLifecycle(
-  abilityId: string,
-  version: string,
-  status: Exclude<VersionedAbilityLifecycleStatus, "active">,
-  options: { replacedBy?: string; reason?: string } = {},
-): Promise<{ lifecycle: VersionedAbilityLifecycle; ability: VersionedAbilityDetail }> {
-  const data = await getJson<{ ok?: boolean; lifecycle: VersionedAbilityLifecycle; ability: VersionedAbilityDetail }>(
-    `/api/abilities/${encodeURIComponent(abilityId)}/versions/${encodeURIComponent(version)}/lifecycle`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        status,
-        ...(options.replacedBy?.trim() ? { replacedBy: options.replacedBy.trim() } : {}),
-        ...(options.reason?.trim() ? { reason: options.reason.trim() } : {}),
-      }),
-    },
-  );
-  return { lifecycle: data.lifecycle, ability: data.ability };
-}
-
 export async function setVersionedAbilityChannel(
   abilityId: string,
   channel: string,
@@ -274,6 +287,25 @@ export async function setVersionedAbilityChannel(
     },
   );
   return data.ability;
+}
+
+export async function setVersionLifecycle(
+  abilityId: string,
+  version: string,
+  input: SetVersionLifecycleInput,
+): Promise<SetVersionLifecycleResult> {
+  const payload: Record<string, unknown> = { status: input.status };
+  if (input.replacedBy) payload.replacedBy = input.replacedBy;
+  if (input.reason?.trim()) payload.reason = input.reason.trim();
+  const data = await getJson<{ ok?: boolean; lifecycle: VersionedAbilityLifecycle; ability?: VersionedAbilityDetail | null }>(
+    `/api/abilities/${encodeURIComponent(abilityId)}/versions/${encodeURIComponent(version)}/lifecycle`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  return { lifecycle: data.lifecycle, ability: data.ability ?? null };
 }
 
 /** Stable short digest label for compact badges/rows. */
