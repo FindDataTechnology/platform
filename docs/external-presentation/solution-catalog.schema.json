@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://finddatatech.cloud/schemas/solution-catalog-v1.json",
   "title": "FindData Solution Catalog v1",
-  "description": "Single source of truth for domain solutions shown on the official website, FACET, Base/Platform, Constellation, marketing pages and GitHub.",
+  "description": "Single source of truth for domain solutions shown on the official website, FACET, Base, Constellation, marketing pages and GitHub.",
   "type": "object",
   "additionalProperties": true,
   "required": ["schema", "generatedAt", "solutions"],

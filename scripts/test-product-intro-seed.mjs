@@ -1,6 +1,6 @@
 // Content red lines + routing discipline for the product-intro official seed
 // (v2, 2026-12-29): external-facing team using the new FindData presentation
-// architecture — FACET / Tide / Base·Platform / Constellation / domain solutions.
+// architecture — FACET / Tide / Base (DSH) / Constellation / domain solutions.
 //
 // Run: node --test scripts/test-product-intro-seed.mjs
 
@@ -47,7 +47,7 @@ test("every persona text is free of internal-ops information, old names and v3 l
 
 test("all new product pillars, Tide and domain solutions are covered by name", () => {
   const all = texts.map((t) => t.text).join("\n");
-  for (const term of ["千面", "FACET", "Tide", "壹座", "Base", "Platform", "万星", "Constellation", "领域解决方案"]) {
+  for (const term of ["千面", "FACET", "Tide", "壹座", "Base", "DSH", "万星", "Constellation", "领域解决方案"]) {
     assert.ok(all.includes(term), `必须覆盖「${term}」`);
   }
   assert.ok(seed.agents.some((a) => a.id === "intro-tide"), "Tide 必须有独立专家");

@@ -32,8 +32,8 @@
     },
     {
       "id": "base",
-      "label": "壹座 Base / Platform",
-      "label_en": "Base / Platform",
+      "label": "壹座 Base",
+      "label_en": "Base",
       "note": "集群平台",
       "note_en": "Cluster platform"
     },
@@ -4517,13 +4517,13 @@
     {
       "id": "yizuo-platform",
       "visibility": "internal",
-      "label": "壹座（Base / Platform · 开源执行底座）",
-      "label_en": "Base / Platform (open-source execution substrate)",
+      "label": "壹座（Base · 开源执行底座）",
+      "label_en": "Base (open-source execution substrate)",
       "tagline": "开源的执行底座：构建自己的 Harness（内部试用）",
       "tagline_en": "Open-source execution substrate to build your own Harness (internal preview)",
       "line": "base",
-      "lineLabel": "壹座 Base / Platform",
-      "lineLabel_en": "Base / Platform",
+      "lineLabel": "壹座 Base",
+      "lineLabel_en": "Base",
       "entry": {
         "kind": "web",
         "name": "壹座",
