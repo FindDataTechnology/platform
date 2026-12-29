@@ -1,0 +1,16 @@
+# us-bench-obs-ontology-metric-defs 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：真实 kernel 读面 /api/v1/obs/catalog-release、/definitions、/snapshots
+# （薄客户端 + lib/bench-obs-definition-trace.js / lib/bench-obs-snapshot-trace.js）
+# + 真实 bench_obs PostgreSQL 只读事务（带 bench_obs.tenant_id RLS 上下文）+ FACET summarizeObservation 真实投影；
+# 不写库、不改上游仓。
+scenarios:
+  - story: us-bench-obs-ontology-metric-defs
+    scenario: acc-bench-obs-defs-1
+    kind: command-succeeds
+    target: node scripts/test-bench-obs-stories.mjs --story us-bench-obs-ontology-metric-defs --scenario acc-bench-obs-defs-1
+    expect: "pass"
+  - story: us-bench-obs-ontology-metric-defs
+    scenario: acc-bench-obs-defs-2
+    kind: command-succeeds
+    target: node scripts/test-bench-obs-stories.mjs --story us-bench-obs-ontology-metric-defs --scenario acc-bench-obs-defs-2
+    expect: "pass"
