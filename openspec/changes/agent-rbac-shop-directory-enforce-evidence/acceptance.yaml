@@ -1,0 +1,22 @@
+# 故事场景证据声明：us-rbac-shop-directory-enforce.A1/A2/A3
+# A1/A2 判据：契约测试锁定 shop-directory 清单 enforce / 10 条核心策略模板 / 验收脚本
+#   8103·3182·3194 端口、14 项检查与业务写令牌正交；更强的真实进程复跑见
+#   scripts/rbac-shop-directory-acceptance.mjs（需本机 fd-shop-directory 仓 + PostgreSQL 5432）。
+# A3 判据：契约测试（全量清单 onboarding check 与 enforce 覆盖 >= 5 含 shop-directory）
+#   + 单服务 check（真实上游仓存在时 scan=4/4 errors=0 warnings=0）。
+scenarios:
+  - story: us-rbac-shop-directory-enforce
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/rbac-shop-directory-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-shop-directory-enforce
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/rbac-shop-directory-enforce.test.mjs
+    expect: "pass"
+  - story: us-rbac-shop-directory-enforce
+    scenario: A3
+    kind: command-succeeds
+    target: node --test test/rbac-shop-directory-enforce.test.mjs && node scripts/rbac-onboarding.mjs check --service shop-directory
+    expect: "pass"
