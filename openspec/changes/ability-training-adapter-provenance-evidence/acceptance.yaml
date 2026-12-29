@@ -1,0 +1,16 @@
+# us-ability-training-adapter-provenance 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：基于 v24 真实 ready 包，在临时目录运行上游 CLI 的
+# prepare-training-job / run-training-job（确定性 fixture trainer 写 adapter_manifest.json）/
+# build-eval-report / apply-eval-gate / rollback-adapter / adapter-status / validate-adapter-registry；
+# 不写库、不改上游仓、不改 obs-training-exports。
+scenarios:
+  - story: us-ability-training-adapter-provenance
+    scenario: acc-ability-training-adapter-provenance-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-1
+    expect: "pass"
+  - story: us-ability-training-adapter-provenance
+    scenario: acc-ability-training-adapter-provenance-2
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-adapter-provenance --scenario acc-ability-training-adapter-provenance-2
+    expect: "pass"
