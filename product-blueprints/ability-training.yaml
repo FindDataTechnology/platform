@@ -21,7 +21,7 @@
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-30
 
 vision: >-
@@ -349,6 +349,9 @@ user_stories:
     i_want: 通过只读解析命令拿到当前 active adapter 的已校验目录与加载参数（基础模型版本、tokenizer、adapter_format、peft_config、文件与 manifest digest），回滚后下一次解析自动切回旧 adapter，文件缺失或篡改时 fail-closed
     so_that: 注册通过的 adapter 能按统一契约被消费侧加载，切换与回滚不靠改配置，也不会把损坏或来历不明的目录交给推理运行时
     status: draft
+    links:
+      repos: [zhiyantai-internal]
+      changes: [ability-training-adapter-consumption-evidence]
     roles: [r-runtime-engineer, r-model-reviewer]
     domains: [bench]
     acceptance:
@@ -362,6 +365,9 @@ user_stories:
         then: 缺文件报 ACTIVE_ADAPTER_MISSING、内容或摘要漂移报 ACTIVE_ADAPTER_MUTATED、provenance 不一致报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零退出且不写出或覆盖 active_adapter.json，也不自动改动 active 指针；rollback 到有效 adapter 后解析恢复成功；失败前后 registry 的 active/audit 与 adapter 文件指纹保持不变
 
 history:
+  - version: 9
+    date: 2026-12-30
+    note: 为 us-ability-training-adapter-consumption 补登活跃 evidence change（ability-training-adapter-consumption-evidence）与 links.repos/links.changes，接住上游 v30 的 resolve-active-adapter 只读消费解析与既有只读场景探针；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
   - version: 8
     date: 2026-12-30
     note: 登记 adapter provenance 证据 change ability-training-adapter-provenance-evidence：us-ability-training-adapter-provenance 补 links.repos（zhiyantai-internal）/links.changes；上游 training config/adapter_manifest/run/registry 已含 base_model_revision、tokenizer、adapter_format 等 provenance 字段与 validate-adapter-registry 具名检查；故事 status 保持 draft，验证口径不变，verified 由 Tide gate/verdict 按场景证据判定
