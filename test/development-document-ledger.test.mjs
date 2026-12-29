@@ -123,6 +123,13 @@ test("document ledger aggregates runtime results by mode, workstream, run and te
     assert.equal(drafted.verification.status, "failed");
     assert.equal(drafted.verification.command, "node --test");
 
+    const compactWs = summarizeDocumentLedgerForObjects(ledger);
+    assert.equal(compactWs.byWorkstream["ws-ledger"].workstreamId, "ws-ledger");
+    assert.equal(compactWs.byWorkstream["ws-ledger"].workstreamName, "台账工作流");
+    assert.equal(compactWs.byWorkstream["ws-ledger"].mode, "hybrid");
+    assert.equal(compactWs.byWorkstream["ws-ledger"].total, 3);
+    assert.equal(compactWs.byWorkstream["ws-ledger"].documents, undefined);
+
     const filtered = buildDocumentLedger({ sprintDir, dispatchDir, workstreamId: "ws-ledger", mode: "hybrid", template: "doc-change-summary" });
     assert.equal(filtered.count.documents, 1);
     assert.equal(filtered.runs[0].documents[0].documentId, "change-summary");

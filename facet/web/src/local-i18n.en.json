@@ -1374,5 +1374,16 @@
   "Run {{0}} · Packet {{1}} · 文档 {{2}}": "Run {{0}} · Packet {{1}} · documents {{2}}",
   "在台账筛选": "Filter in ledger",
   "下钻模板台账": "Drill into template ledger",
-  "在 /sprint 定位": "Locate in /sprint"
+  "在 /sprint 定位": "Locate in /sprint",
+  "按 Workstream 汇总": "By Workstream",
+  "暂无按 Workstream 汇总的运行态文档": "No runtime documents grouped by Workstream yet",
+  "独立运行": "Standalone run",
+  "Run {{0}} · Packet {{1}} · 已产出 {{2}} · 自动起草 {{3}} · verify 通过/失败/待定 {{4}}/{{5}}/{{6}}": "Run {{0}} · Packet {{1}} · Produced {{2}} · Auto-drafted {{3}} · verify pass/fail/pending {{4}}/{{5}}/{{6}}",
+  "处置": "Remediation",
+  "全部处置": "All remediations",
+  "全部模式": "All modes",
+  "模式": "Mode",
+  "共 {{0}} 条，已加载 {{1}} 条，当前筛选 {{2}} 条，显示前 {{3}} 条": "{{0}} total, {{1}} loaded, {{2}} match current filters, showing first {{3}}",
+  "当前筛选下没有待处理的文档": "No actionable documents match the current filters",
+  "对象库仅加载前 {{0}} 条待处理文档，完整台账请到 /sprint 过滤查看。": "Object library loads only the first {{0}} actionable documents; use /sprint filters for the full ledger."
 }

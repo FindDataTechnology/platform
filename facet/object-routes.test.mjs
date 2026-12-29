@@ -515,6 +515,9 @@ test("object library read model merges runtime document ledger and actionables",
     assert.equal(list.body.runtimeDocuments.byMode["fast-sprint"].invalid, 1);
     assert.equal(list.body.runtimeDocuments.byMode["fast-sprint"].actionable, 1);
     assert.equal(list.body.runtimeDocuments.byTemplate["doc-change-summary@1.0.0"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.byWorkstream["(standalone)"].mode, "fast-sprint");
+    assert.equal(list.body.runtimeDocuments.byWorkstream["(standalone)"].invalid, 1);
+    assert.equal(list.body.runtimeDocuments.byWorkstream["(standalone)"].documents, undefined);
     assert.equal(list.body.runtimeDocuments.actionables.length, 1);
     assert.equal(list.body.runtimeDocuments.actionables[0].documentId, "change-summary");
     assert.equal(list.body.runtimeDocuments.actionables[0].remediation.action, "fix_document");

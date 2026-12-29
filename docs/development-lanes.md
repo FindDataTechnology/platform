@@ -261,3 +261,9 @@ CI 与 verify 解耦，任何岗位不得把「CI 跑绿」直接当成 Tide 的
 - **Sprint 台账过滤栏**：`/sprint`「模式文档产出台账」新增模式/状态/处置/模板/Workstream/sprintId/Packet 过滤表单，过滤条件与页面 URL 同步（`docMode/docStatus/docAction/docTemplate/docWorkstream/docSprint/docPacket`），刷新或分享链接后保持同一视图；无匹配时仍保留过滤栏与清空入口。
 - **Workstreams API 同参过滤**：`GET /api/tide/workstreams` 接受 `mode/status/action/template/workstream/sprintId/packetId`，只作用于返回的 `documentLedger`（Workstream 列表本身不变），与 `GET /api/tide/document-ledger` 同参同语义，避免页面另起一套过滤。
 - **对象库直接下钻**：`#/objects` 的运行态区块为每个 Mode 卡片增加「在台账筛选」、每个模板汇总增加「下钻模板台账」、每条待处理文档增加「在 /sprint 定位」链接（携带 mode/status/action/sprintId/packetId），点击后落到 `/sprint` 已过滤的台账并保留 URL 可分享。
+
+## 对象库 Workstream 汇总与待处理筛选（第六轮，2026-12-29）
+
+- **紧凑台账补齐 `byWorkstream`**：`summarizeDocumentLedgerForObjects` 与 `GET /api/object-documents` 的 `runtimeDocuments` 新增 `byWorkstream`（workstreamId/workstreamName/mode/runs/packets + 全量 summary，不含 documents），对象库可直接按 Workstream 查看运行态文档产出。
+- **`#/objects` 新增「按 Workstream 汇总」**：展示每个 Workstream 的已产出/必选缺失/校验异常/漂移/弃用/待处理统计，并可一键跳到 `/sprint` 已过滤台账（携带 `docWorkstream` 与 `docMode`）。
+- **待处理文档本地筛选**：对象库「待处理文档」按处置动作（`fix_document`/`migrate_instance`/`produce_document` 等）与模式下拉筛选，显示总条数/已加载条数/当前筛选命中/前 12 条；当 `actionableTotal` 超过对象库加载上限（60 条）时提示到 `/sprint` 查看完整过滤结果。

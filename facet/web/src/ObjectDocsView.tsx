@@ -84,6 +84,13 @@ type RuntimeSummary = {
   remediationCounts: Record<string, number>;
 };
 type RuntimeModeSummary = RuntimeSummary & { mode: string; runs: number; packets: number };
+type RuntimeWorkstreamSummary = RuntimeSummary & {
+  workstreamId: string | null;
+  workstreamName: string | null;
+  mode: string | null;
+  runs: number;
+  packets: number;
+};
 type RuntimeTemplateSummary = RuntimeSummary & {
   ref: string;
   templateId: string | null;
@@ -120,6 +127,7 @@ type RuntimeDocuments = {
   count?: { workstreams?: number; runs?: number; packets?: number; documents?: number } | null;
   summary: RuntimeSummary | null;
   byMode: Record<string, RuntimeModeSummary>;
+  byWorkstream?: Record<string, RuntimeWorkstreamSummary>;
   byTemplate: Record<string, RuntimeTemplateSummary>;
   actionables: RuntimeActionable[];
   actionableTotal: number;
@@ -129,6 +137,7 @@ function sprintLedgerUrl(filters: {
   status?: string | null;
   action?: string | null;
   template?: string | null;
+  workstream?: string | null;
   sprintId?: string | null;
   packetId?: string | null;
 }) {
@@ -138,6 +147,7 @@ function sprintLedgerUrl(filters: {
     ["status", "docStatus"],
     ["action", "docAction"],
     ["template", "docTemplate"],
+    ["workstream", "docWorkstream"],
     ["sprintId", "docSprint"],
     ["packetId", "docPacket"],
   ];
@@ -576,6 +586,8 @@ export function ObjectDocsView() {
   const initialQuery = useMemo(() => new URLSearchParams(initialParams), [initialParams]);
   const [domainFilter, setDomainFilter] = useState(initialQuery.get("domain") || "");
   const [kindFilter, setKindFilter] = useState(initialQuery.get("kind") || "all");
+  const [runtimeActionFilter, setRuntimeActionFilter] = useState("all");
+  const [runtimeModeFilter, setRuntimeModeFilter] = useState("all");
 
   useEffect(() => {
     const onHash = () => setHashQuery(window.location.hash.split("?")[1] || "");
@@ -640,6 +652,30 @@ export function ObjectDocsView() {
         ))
       : []
   ), [runtime]);
+  const runtimeWorkstreams = useMemo(() => (
+    runtime
+      ? Object.values(runtime.byWorkstream || {}).sort((a, b) => (
+          (Number(b.actionable) || 0) - (Number(a.actionable) || 0)
+          || (Number(b.invalid) || 0) - (Number(a.invalid) || 0)
+          || String(a.workstreamName || a.workstreamId || "").localeCompare(String(b.workstreamName || b.workstreamId || ""))
+        ))
+      : []
+  ), [runtime]);
+  const runtimeActions = useMemo(() => (
+    Object.keys(runtime?.summary?.remediationCounts || {}).sort((a, b) => (
+      (Number(runtime?.summary?.remediationCounts?.[b]) || 0) - (Number(runtime?.summary?.remediationCounts?.[a]) || 0)
+      || a.localeCompare(b)
+    ))
+  ), [runtime]);
+  const runtimeModes = useMemo(() => (
+    Array.from(new Set((runtime?.actionables || []).map((a) => a.mode).filter((m): m is string => Boolean(m)))).sort()
+  ), [runtime]);
+  const filteredActionables = useMemo(() => (
+    (runtime?.actionables || []).filter((a) => (
+      (runtimeActionFilter === "all" || a.remediation?.action === runtimeActionFilter)
+      && (runtimeModeFilter === "all" || a.mode === runtimeModeFilter)
+    ))
+  ), [runtime, runtimeActionFilter, runtimeModeFilter]);
 
   if (error && !data) {
     return (
@@ -1040,53 +1076,134 @@ export function ObjectDocsView() {
               )}
             </div>
             <div className="min-w-0 space-y-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold">{lt("待处理文档")}</h3>
-                <span className="text-[0.72rem] text-muted-foreground">{ltFmt("共 {{0}} 条，显示前 {{1}} 条", [runtime.actionableTotal ?? 0, Math.min(runtime.actionables?.length ?? 0, 12)])}</span>
-              </div>
-              {(runtime.actionables || []).length === 0 ? (
-                <p className="text-xs text-muted-foreground">{lt("当前没有待处理的文档")}</p>
+              <h3 className="text-sm font-semibold">{lt("按 Workstream 汇总")}</h3>
+              {runtimeWorkstreams.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{lt("暂无按 Workstream 汇总的运行态文档")}</p>
               ) : (
                 <ul className="space-y-2">
-                  {(runtime.actionables || []).slice(0, 12).map((a, idx) => (
-                    <li key={`${a.sprintId}-${a.packetId}-${a.documentId}-${idx}`} className="rounded-lg border border-border p-2.5 text-[0.72rem]">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Pill tone={a.status === "invalid" ? "border-destructive/50 text-destructive" : undefined}>{a.status}</Pill>
-                        <span className="font-medium">{a.title || a.documentId}</span>
-                        {a.template ? <span className="min-w-0 truncate font-mono text-muted-foreground" title={a.template}>{a.template}</span> : null}
-                        <Pill tone="border-primary/35 text-primary"><span className="font-mono">{a.remediation?.action}</span></Pill>
-                      </div>
-                      <div className="mt-1 break-words text-muted-foreground">
-                        <span className="font-mono">{a.sprintId}</span> / <span className="font-mono">{a.packetId}</span>
-                        {a.mode ? ` · ${a.mode}` : ""} · {a.remediation?.reason}
-                      </div>
-                      {(a.remediation?.fields || []).length > 0 ? (
-                        <ul className="mt-1 space-y-0.5 text-destructive">
-                          {(a.remediation?.fields || []).slice(0, 3).map((f, i) => (
-                            <li key={i} className="break-words font-mono">{f.path || f.code}{f.message ? ` · ${f.message}` : ""}</li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      {a.path ? <div className="mt-1 break-all font-mono text-[0.68rem] text-muted-foreground">{a.path}</div> : null}
-                      <div className="mt-1">
-                        <a
-                          href={sprintLedgerUrl({
-                            mode: a.mode,
-                            status: a.status,
-                            action: a.remediation?.action,
-                            sprintId: a.sprintId,
-                            packetId: a.packetId,
-                          })}
-                          className="text-primary no-underline hover:underline"
-                        >
-                          {lt("在 /sprint 定位")} →
-                        </a>
-                      </div>
-                    </li>
-                  ))}
+                  {runtimeWorkstreams.map((w) => {
+                    const key = w.workstreamId || "(standalone)";
+                    return (
+                      <li key={key} className="rounded-lg border border-border p-2.5 text-[0.72rem]" data-testid={`runtime-workstream-${key}`}>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium">{w.workstreamName || w.workstreamId || lt("独立运行")}</span>
+                          {w.workstreamId && w.workstreamName ? <span className="font-mono text-muted-foreground">{w.workstreamId}</span> : null}
+                          {w.mode ? <span className="font-mono text-muted-foreground">{w.mode}</span> : null}
+                          <Pill>{w.present}/{w.total}</Pill>
+                          {(w.requiredMissing || 0) > 0 ? <Pill tone="border-destructive/50 text-destructive">{lt("必选缺失")} {w.requiredMissing}</Pill> : null}
+                          {(w.invalid || 0) > 0 ? <Pill tone="border-destructive/50 text-destructive">{lt("校验异常")} {w.invalid}</Pill> : null}
+                          {(w.templateDrift || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("漂移")} {w.templateDrift}</Pill> : null}
+                          {(w.templateDeprecated || 0) > 0 ? <Pill tone="border-warning/55 text-warning">{lt("弃用")} {w.templateDeprecated}</Pill> : null}
+                          {(w.actionable || 0) > 0 ? <Pill>{lt("待处理")} {w.actionable}</Pill> : null}
+                        </div>
+                        <div className="mt-1 text-muted-foreground">
+                          {ltFmt("Run {{0}} · Packet {{1}} · 已产出 {{2}} · 自动起草 {{3}} · verify 通过/失败/待定 {{4}}/{{5}}/{{6}}", [
+                            w.runs,
+                            w.packets,
+                            w.present,
+                            w.autoDrafted,
+                            w.autoDraftVerifyPassed,
+                            w.autoDraftVerifyFailed,
+                            w.autoDraftVerifyPending,
+                          ])}
+                          {" · "}
+                          <a href={sprintLedgerUrl({ workstream: w.workstreamId, mode: w.mode })} className="text-primary no-underline hover:underline">{lt("在台账筛选")} →</a>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <h3 className="text-sm font-semibold">{lt("待处理文档")}</h3>
+                <label className="text-[0.7rem] text-muted-foreground">
+                  {lt("处置")}
+                  <select
+                    value={runtimeActionFilter}
+                    onChange={(e) => setRuntimeActionFilter(e.target.value)}
+                    className="ml-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[0.72rem] text-foreground"
+                    data-testid="runtime-action-filter"
+                  >
+                    <option value="all">{lt("全部处置")}</option>
+                    {runtimeActions.map((action) => (
+                      <option key={action} value={action}>{action} ({runtime.summary?.remediationCounts?.[action] ?? 0})</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-[0.7rem] text-muted-foreground">
+                  {lt("模式")}
+                  <select
+                    value={runtimeModeFilter}
+                    onChange={(e) => setRuntimeModeFilter(e.target.value)}
+                    className="ml-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[0.72rem] text-foreground"
+                    data-testid="runtime-mode-filter"
+                  >
+                    <option value="all">{lt("全部模式")}</option>
+                    {runtimeModes.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
+                  </select>
+                </label>
+              </div>
+              <span className="text-[0.72rem] text-muted-foreground">
+                {ltFmt("共 {{0}} 条，已加载 {{1}} 条，当前筛选 {{2}} 条，显示前 {{3}} 条", [
+                  runtime.actionableTotal ?? 0,
+                  runtime.actionables?.length ?? 0,
+                  filteredActionables.length,
+                  Math.min(filteredActionables.length, 12),
+                ])}
+              </span>
+            </div>
+            {filteredActionables.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{lt("当前筛选下没有待处理的文档")}</p>
+            ) : (
+              <ul className="grid gap-2 md:grid-cols-2">
+                {filteredActionables.slice(0, 12).map((a, idx) => (
+                  <li key={`${a.sprintId}-${a.packetId}-${a.documentId}-${idx}`} className="rounded-lg border border-border p-2.5 text-[0.72rem]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Pill tone={a.status === "invalid" ? "border-destructive/50 text-destructive" : undefined}>{a.status}</Pill>
+                      <span className="font-medium">{a.title || a.documentId}</span>
+                      {a.template ? <span className="min-w-0 truncate font-mono text-muted-foreground" title={a.template}>{a.template}</span> : null}
+                      <Pill tone="border-primary/35 text-primary"><span className="font-mono">{a.remediation?.action}</span></Pill>
+                    </div>
+                    <div className="mt-1 break-words text-muted-foreground">
+                      {a.workstreamName || a.workstreamId ? <span>{a.workstreamName || a.workstreamId} · </span> : null}
+                      <span className="font-mono">{a.sprintId}</span> / <span className="font-mono">{a.packetId}</span>
+                      {a.mode ? ` · ${a.mode}` : ""} · {a.remediation?.reason}
+                    </div>
+                    {(a.remediation?.fields || []).length > 0 ? (
+                      <ul className="mt-1 space-y-0.5 text-destructive">
+                        {(a.remediation?.fields || []).slice(0, 3).map((f, i) => (
+                          <li key={i} className="break-words font-mono">{f.path || f.code}{f.message ? ` · ${f.message}` : ""}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {a.path ? <div className="mt-1 break-all font-mono text-[0.68rem] text-muted-foreground">{a.path}</div> : null}
+                    <div className="mt-1">
+                      <a
+                        href={sprintLedgerUrl({
+                          mode: a.mode,
+                          status: a.status,
+                          action: a.remediation?.action,
+                          sprintId: a.sprintId,
+                          packetId: a.packetId,
+                        })}
+                        className="text-primary no-underline hover:underline"
+                      >
+                        {lt("在 /sprint 定位")} →
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(runtime.actionableTotal ?? 0) > (runtime.actionables?.length ?? 0) ? (
+              <p className="text-[0.72rem] text-muted-foreground">
+                {ltFmt("对象库仅加载前 {{0}} 条待处理文档，完整台账请到 /sprint 过滤查看。", [runtime.actionables?.length ?? 0])}
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}
