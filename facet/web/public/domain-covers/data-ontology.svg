@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="数据本体（ontology / legal KG） 封面">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080e1e"/><stop offset="0.55" stop-color="#0b1630"/><stop offset="1" stop-color="#0a1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.18" r="0.62">
+      <stop offset="0" stop-color="#5de4d2" stop-opacity="0.32"/><stop offset="0.45" stop-color="#2d9dff" stop-opacity="0.11"/><stop offset="1" stop-color="#2d9dff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.08" cy="0.96" r="0.46">
+      <stop offset="0" stop-color="#2d9dff" stop-opacity="0.18"/><stop offset="1" stop-color="#2d9dff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0 H0 V48" fill="none" stroke="rgba(255,255,255,0.055)" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#grid)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <rect width="1200" height="675" fill="url(#glow2)"/>
+  <circle cx="960" cy="310" r="240" fill="#5de4d2" opacity="0.07" filter="url(#soft)"/>
+  <g font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',-apple-system,sans-serif">
+    <rect x="72" y="92" width="167.5" height="36" rx="18" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.14)"/>
+    <text x="92" y="116" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15.5" letter-spacing="1.6" fill="#5de4d2">DATA &amp; ASSETS</text>
+    <text x="72" y="252" font-size="82" font-weight="750" letter-spacing="-1.5" fill="#f2f5ff">数据本体</text>
+    <text x="74" y="296" font-size="23" fill="#5de4d2" opacity="0.92">ontology / legal KG</text>
+    <rect x="74" y="328" width="56" height="4" rx="2" fill="#5de4d2"/>
+    <text x="74" y="380" font-size="23" fill="#b8c5e8">实体、关系与引证可机读</text>
+    <text x="74" y="596" font-family="ui-monospace,'SF Mono',Menlo,monospace" font-size="15" letter-spacing="1" fill="rgba(184,197,232,0.62)">5 EVIDENCE · 3 OPEN-SOURCE REPO</text>
+    <text x="74" y="630" font-size="14" letter-spacing="2.5" fill="rgba(184,197,232,0.42)">FINDATA · 千面 FACET</text>
+  </g>
+  <g>
+        <ellipse cx="946" cy="342" rx="160" ry="92" fill="#5de4d2" opacity="0.12"/>
+        <circle cx="786" cy="214" r="26" fill="rgba(14,24,52,0.95)" stroke="#5de4d2" stroke-width="5"/><circle cx="906" cy="168" r="20" fill="rgba(14,24,52,0.95)" stroke="#2d9dff" stroke-width="5"/><circle cx="1068" cy="206" r="26" fill="rgba(14,24,52,0.95)" stroke="#5de4d2" stroke-width="5"/><circle cx="1114" cy="346" r="20" fill="rgba(14,24,52,0.95)" stroke="#2d9dff" stroke-width="5"/><circle cx="972" cy="438" r="26" fill="rgba(14,24,52,0.95)" stroke="#5de4d2" stroke-width="5"/><circle cx="836" cy="374" r="20" fill="rgba(14,24,52,0.95)" stroke="#2d9dff" stroke-width="5"/>
+        <line x1="786" y1="214" x2="906" y2="168" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="906" y1="168" x2="1068" y2="206" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="1068" y1="206" x2="1114" y2="346" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="1114" y1="346" x2="972" y2="438" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="972" y1="438" x2="836" y2="374" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="836" y1="374" x2="786" y2="214" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="906" y1="168" x2="972" y2="438" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/><line x1="786" y1="214" x2="1114" y2="346" stroke="rgba(255,255,255,0.3)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 9"/>
+        <circle cx="906" cy="168" r="9" fill="#5de4d2"/>
+        <circle cx="1114" cy="346" r="9" fill="#2d9dff"/>
+        <circle cx="836" cy="374" r="9" fill="#5de4d2"/></g>
+  <rect x="0.75" y="0.75" width="1198.5" height="673.5" rx="0" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5"/>
+</svg>

@@ -137,6 +137,14 @@ export function DomainsView() {
               const isGreen = cls === "available";
               const body = (
                 <>
+                  <img
+                    src={`/domain-covers/${d.id}.svg`}
+                    alt={`${pick(d.label, d.label_en)} 解决方案封面`}
+                    loading="lazy"
+                    decoding="async"
+                    data-testid="domain-card-cover"
+                    className="mb-2 aspect-video w-full rounded-lg border border-border object-cover"
+                  />
                   <span className="text-base font-semibold">{pick(d.label, d.label_en)}</span>
                   {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
                   {/* Same two additions as the 壹座 card, in the same order: tagline line
@@ -144,20 +152,6 @@ export function DomainsView() {
                       equal-height dashed box when the domain declares no screens. */}
                   {CARD_FIELDS.tagline && d.tagline ? (
                     <span className="text-sm text-muted-foreground" data-testid="domain-card-tagline">{pick(d.tagline, d.tagline_en)}</span>
-                  ) : null}
-                  {CARD_FIELDS.screenshot ? (
-                    d.demo?.screens?.[0]?.src ? (
-                      <img
-                        src={d.demo.screens[0].src}
-                        alt={pick(d.demo.screens[0].alt, d.demo.screens[0].alt_en)}
-                        loading="lazy"
-                        decoding="async"
-                        data-testid="domain-card-shot"
-                        className="mt-1 h-28 w-full rounded border border-border object-cover"
-                      />
-                    ) : (
-                      <div aria-hidden data-testid="domain-card-shot-placeholder" className="mt-1 h-28 w-full rounded border border-dashed border-border bg-muted/30" />
-                    )
                   ) : null}
                   <span className="text-sm text-muted-foreground">{pick(d.dossier?.outcomes?.[0]?.zh ?? d.intro ?? d.tagline, d.dossier?.outcomes?.[0]?.en ?? d.intro_en ?? d.tagline_en)}</span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.72rem]" data-testid="domain-card-counts">
@@ -175,8 +169,20 @@ export function DomainsView() {
                 </>
               );
               return (
-                <li key={d.id} className={`rounded-lg border p-4 ${clickable ? "border-border hover:border-primary/50" : "border-border bg-muted/30"}`}>
-                  <a href={`#/domains/${d.id}`} className="flex flex-col gap-1 text-inherit no-underline">{body}</a>
+                <li key={d.id} className={`flex flex-col overflow-hidden rounded-xl border transition-colors ${clickable ? "border-border bg-muted/10 hover:border-primary/50" : "border-border bg-muted/30"}`}>
+                  <a href={`#/domains/${d.id}`} className="flex flex-col gap-1 p-4 pb-3 text-inherit no-underline">{body}</a>
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-border px-4 py-2.5">
+                    <a
+                      href={`https://www.finddatatech.cloud/zh/lp/${encodeURIComponent(d.id)}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="domain-card-lp"
+                      className="font-mono text-[0.72rem] text-primary no-underline hover:underline"
+                    >
+                      {zh ? "方案介绍 Landing Page ↗" : "Landing page ↗"}
+                    </a>
+                    <span className="font-mono text-[0.68rem] text-muted-foreground">{zh ? "官网 · 中文" : "official · 中文"}</span>
+                  </div>
                 </li>
               );
             })}
