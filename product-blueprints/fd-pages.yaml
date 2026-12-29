@@ -8,8 +8,10 @@
 # - v0.17 故事（us-fp-domain-edge-activation-check / us-fp-site-backup-restore）由 Tide BDD sprint
 #   sprint-1798558281512 实现并发布 v0.17.0，登记到已归档载体 `fd-pages-v017-domain-activation-backup`；
 #   不手改 status: verified，由 Tide 看板按已归档证据结算。
+# - v0.18 候选故事（us-fp-domain-self-service-activation / us-fp-custom-domain-edge-tls）双侧登记到
+#   活跃 change `fd-pages-v018-domain-self-service-tls`，等待 Tide BDD 实现与生产验收。
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-30
 
 history:
@@ -19,10 +21,13 @@ history:
   - version: 2
     date: 2026-12-30
     note: v0.17.0 发布验收后，将 us-fp-domain-edge-activation-check 与 us-fp-site-backup-restore 双侧登记到归档 change fd-pages-v017-domain-activation-backup（Tide BDD sprint sprint-1798558281512 完成实现与集成，发布代码 68ed361、生产镜像 sha-68ed361、部署提交 357d43df），保持 status ready 由 Tide 按证据结算。
+  - version: 3
+    date: 2026-12-30
+    note: 规划 v0.18 下一轮：新增 us-fp-domain-self-service-activation 与 us-fp-custom-domain-edge-tls 两条故事并双侧登记到活跃 change fd-pages-v018-domain-self-service-tls；目标是把自定义域名从“人工边缘配置 + 激活自检”推进到“独立自定义域名边缘按域授权自动签发/续期 HTTPS + 用户一键自助激活 active”，不再受 SafeLine 社区版站点数与静态多 SAN 证书清单限制。
 
 vision: >-
   把任意静态站点（ZIP 或多文件 HTML/前端构建产物）变成受控、可追溯、可迁移的分享链接或自定义域名：
-  平台 `/p/` 分享可设访问口令、次数、过期、下载控制与内容安全；自定义域名可验证归属、如实报告边缘激活状态；
+  平台 `/p/` 分享可设访问口令、次数、过期、下载控制与内容安全；自定义域名可验证归属、自助激活并自动获得可信 HTTPS；
   站点与元数据可完整备份恢复，为多副本和对象存储演进留出清晰边界。
 
 problem: >-
@@ -40,6 +45,8 @@ outcomes:
     text: 自定义域名可验证归属、按 Host 提供正确内容并如实报告边缘 HTTPS 状态
   - id: O4
     text: 站点与元数据可移植备份并校验恢复，为对象存储/多副本的后继演进铺路
+  - id: O5
+    text: 自定义域名完成归属验证与 DNS 指向后可自助触发、自动完成边缘 HTTPS 签发与 active 激活，无需人工改边缘配置
 
 roles:
   - id: r-publisher
@@ -58,8 +65,8 @@ roles:
 out_of_scope:
   - 动态 ERP/店铺后端运行时不在 fd-pages 范围，边界与架构建议见 docs/RUNTIME_BOUNDARY.md
   - 不在 cheap 集群内保存备份（遵守既有备份裁决），备份副本应放外部主机或 RustFS
-  - 不自研 WAF/CDN；公网边缘仍由 SafeLine/Caddy 承担，本轮不承诺任意客户域名自动签发证书
-  - 不在本轮直接改造生产基础设施（CDN/对象存储/多副本/备份定时任务），代码层先补齐可验证的域名激活自检与站点备份恢复能力
+  - 不自研 WAF/CDN；自定义域名自动 HTTPS 由独立自定义域名边缘入口（按域授权 + on-demand TLS/ACME）承担，不改造既有 SafeLine 主站与平台证书链路，也不承诺全球 CDN/多活
+  - 不在本轮改造 CDN、对象存储、多副本或备份定时任务；自定义域名边缘是独立新增入口，不影响既有主站拓扑
 
 uses:
   domains: []
@@ -191,3 +198,52 @@ user_stories:
         given: 一个合法的站点备份包和一个已存在的 slug/名称
         when: 将备份恢复到当前实例（或另一 fd-pages 实例），并分别尝试恶意备份与重复 slug
         then: 恢复创建新的站点 id（不改写原站点），保留全部版本内容、当前版本、SPA、备注与 owner 归属，恢复后的站点公网页面与文件 sha256 和备份包一致，且执行内容安全扫描（恶意内容返回 422 content_blocked）；重复 slug 返回明确冲突或按显式参数改名，不静默覆盖既有站点
+
+  - id: us-fp-domain-self-service-activation
+    title: 自定义域名自助激活与自动 HTTPS 闭环
+    as_a: r-owner
+    i_want: 在完成 TXT 归属验证和 DNS 指向后，通过 API/CLI/管理台一键触发自定义域名激活，让平台自动协调边缘证书授权与 Host 路由，并明确展示激活进度与阻塞项
+    so_that: 我不需要等运维人工改边缘配置就能让自有域名通过可信 HTTPS 上线，也不会把待激活误认为已激活
+    status: ready
+    roles: [r-owner, r-operator]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v018-domain-self-service-tls]
+    acceptance:
+      - id: A1
+        given: 一个已发布站点和一个未验证或未完成 DNS 指向的自定义域名
+        when: 通过 API/CLI/管理台创建域名或触发激活
+        then: 返回 TXT 验证与 CNAME/A 指向自定义域名边缘入口的明确指引；未通过 TXT 归属验证时激活返回 409 domain_not_verified 且不向边缘发起证书授权；保留后缀、重复主机、配额与 owner 隔离约束保持生效
+      - id: A2
+        given: 一个已通过 TXT 验证且 DNS 已指向平台自定义域名边缘入口的域名
+        when: 调用激活接口/CLI domain activate/管理台「一键激活」，并等待平台完成边缘授权与证书签发
+        then: 返回可查询的激活状态（pending/provisioning/active/blocked 与 blockers，不把未完成状态误报为 active）；成功后持久化 tlsStatus=active、checkedAt 与探测摘要，activated=true 时写审计 site.domain.activate 并只发一次 Webhook site.domain.activated；重复激活/自检幂等不重复发事件，CLI/SDK/管理台同步展示状态与阻塞项
+      - id: A3
+        given: 域名激活过程中 DNS 未生效、边缘证书失败，或域名/站点随后被暂停、过期、删除
+        when: 查看激活状态、修复后重试激活，或继续以该 Host 访问
+        then: 失败时给出具体 blockers 并支持原地重试、不要求重建域名；站点暂停时访问返回 410，域名或站点删除/过期后边缘按域授权立即拒绝，Host 不再签发新证书或不泄露站点内容，相关失败与撤销写入审计
+  - id: us-fp-custom-domain-edge-tls
+    title: 自定义域名边缘按域签发与自动 HTTPS 路由
+    as_a: r-operator
+    i_want: 为自定义域名提供一个独立边缘 HTTPS 入口，按 fd-pages 的按域授权自动签发/续期证书并把 Host 请求转发到 fd-pages
+    so_that: 任意客户域名不必受 SafeLine 社区版站点上限或静态多 SAN 证书清单限制，合法域名能自动获得可信 HTTPS 并正确回源
+    status: ready
+    roles: [r-operator, r-owner]
+    domains: []
+    links:
+      repos: [fd-pages]
+      changes: [fd-pages-v018-domain-self-service-tls]
+    acceptance:
+      - id: A1
+        given: 配置了共享服务令牌的 fd-pages 按域授权端点与自定义域名边缘
+        when: 边缘收到 TLS 握手请求并执行 on-demand TLS ask 授权
+        then: 仅当 hostname 属于 TXT 已验证、站点未暂停/未过期且未被删除的自定义域名时才允许签发；未验证、保留后缀、已暂停/过期/删除或不存在的域名一律拒绝；授权端点使用服务令牌鉴权且 fd-pages 不可用时 fail-closed，不绕过既有域名归属与 owner 隔离
+      - id: A2
+        given: 一个已授权域名，其 DNS CNAME/A 已指向平台自定义域名边缘入口
+        when: 通过 HTTPS 访问该域名并触发证书签发，随后重复访问和续期
+        then: 边缘通过 ACME 自动获得覆盖该 hostname 的有效证书且不要求逐域重启；请求经 Host 路由转发到 fd-pages 并返回正确站点内容及值为 custom-domain 的 X-FD-Pages-Edge 响应头；证书复用、自动续期、证书存储持久化；域名/站点删除或暂停后授权失效且访问返回明确 404/410
+      - id: A3
+        given: 自定义域名边缘配置需要部署或变更
+        when: 通过部署仓应用配置并执行健康检查与回滚演练
+        then: 既有 pages.finddatatech.cloud/SafeLine 主站链路不受影响；边缘配置可重复部署/校验、失败可回滚，并有健康与证书到期可观测检查及操作文档；生产使用真实可控测试域名完成 TXT→DNS→自动签发→active→删除/暂停撤销的全链路验收
