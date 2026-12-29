@@ -232,7 +232,8 @@
         "version": "1.0.0",
         "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "change-summary",
@@ -245,7 +246,8 @@
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     }
   ],
   "materials": [

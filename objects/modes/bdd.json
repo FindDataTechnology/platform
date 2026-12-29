@@ -5,15 +5,31 @@
   "documents": [
     {
       "id": "feature-spec",
-      "template": "doc-bdd-scenarios@1.0.0",
+      "title": "行为规格文档",
       "stage": "specify",
-      "required": true
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-feature-spec",
+      "format": "object",
+      "template": {
+        "id": "doc-bdd-scenarios",
+        "version": "1.0.0",
+        "digest": "sha256:fe11e1a37db1738946655e4bb529c62d55440ccee1bee48cfab2758c95a1bec6"
+      }
     },
     {
       "id": "change-summary",
-      "template": "doc-change-summary@1.0.0",
+      "title": "变更摘要",
       "stage": "land",
-      "required": true
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "format": "object",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
     }
   ]
 }

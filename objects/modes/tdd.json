@@ -5,15 +5,31 @@
   "documents": [
     {
       "id": "change-summary",
-      "template": "doc-change-summary@1.0.0",
+      "title": "变更摘要",
       "stage": "land",
-      "required": true
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "format": "object",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
     },
     {
       "id": "test-plan",
-      "template": "doc-tdd-test-plan@1.0.0",
+      "title": "测试计划",
       "stage": "red",
-      "required": false
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-test-plan",
+      "format": "object",
+      "template": {
+        "id": "doc-tdd-test-plan",
+        "version": "1.0.0",
+        "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
+      }
     }
   ]
 }

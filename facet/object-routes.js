@@ -414,8 +414,8 @@ function listModePlans(root) {
 function modeDocumentCoverage(mode, instances, domainList) {
   const documents = Array.isArray(mode.documents) ? mode.documents : [];
   const coverageDocs = documents.map((doc) => {
-    const scoped = doc.kind === "capability-solution" || doc.kind === "solution" || mode.id === "solution-design";
-    if (!scoped) return { id: doc.id, title: doc.title, kind: doc.kind, required: doc.required !== false, status: "not_domain_scoped", items: [] };
+    const scoped = (doc.scope || "packet") === "domain";
+    if (!scoped) return { id: doc.id, title: doc.title, kind: doc.kind, scope: doc.scope || "packet", required: doc.required !== false, status: "not_domain_scoped", items: [] };
     const items = [];
     for (const domain of domainList) {
       const candidates = instances.filter((inst) => inst.kind === doc.kind && inst.domain === domain.id);
@@ -447,6 +447,7 @@ function modeDocumentCoverage(mode, instances, domainList) {
       id: doc.id,
       title: doc.title,
       kind: doc.kind,
+      scope: doc.scope || "packet",
       required: doc.required !== false,
       template: doc.template || null,
       summary: {
@@ -488,7 +489,7 @@ function readinessSummary(boundSkills, readinessResult) {
 }
 
 function attachModeCoverage(mode, instances, domainList) {
-  const hasScopedDocument = (mode.documents || []).some((d) => d.kind === "capability-solution" || d.kind === "solution" || mode.id === "solution-design");
+  const hasScopedDocument = (mode.documents || []).some((d) => (d.scope || "packet") === "domain");
   if (!hasScopedDocument) return mode;
   return { ...mode, coverage: modeDocumentCoverage(mode, instances, domainList) };
 }

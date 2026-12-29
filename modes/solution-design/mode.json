@@ -151,7 +151,8 @@
         "version": "1.1.0",
         "digest": "sha256:78f045ddb6d32660a2e81c14b29f27f12aca29061c4aa63634758613314b0e76"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "domain"
     }
   ],
   "materials": [

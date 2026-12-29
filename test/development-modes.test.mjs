@@ -147,7 +147,9 @@ test("fast-sprint development mode validates, snapshots materials, and is listed
   assert.equal(entry.documents[0].template.id, "doc-change-summary");
   assert.equal(entry.documents[0].template.version, "1.0.0");
   assert.match(entry.documents[0].template.digest, /^sha256:[0-9a-f]{64}$/);
-  assert.equal(entry.documents[1].required, false);
+  assert.equal(entry.documents[0].scope, "packet");
+  assert.equal(entry.documents[1].required, true, "条件命中即必选");
+  assert.equal(entry.documents[1].scope, "packet");
   assert.equal(entry.documents[1].when, "architecture_changed");
   assert.equal(entry.documents[1].template.id, "doc-architecture-spec");
   assert.equal(entry.documents[1].template.version, "1.1.0");
@@ -1968,4 +1970,39 @@ test("builtin mode stage playbooks are injected only for matching serial stages"
   const fast = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
   const fastPrompt = buildPacketPrompt({ id: "pkt-001", title: "演示工作包" }, { modeSnapshot: fast });
   for (const material of fast.materials) assert.ok(fastPrompt.includes(material.title), material.id);
+});
+
+test("development mode document scope defaults to packet and rejects invalid scope", () => {
+  const base = loadDevModeSnapshot("fast-sprint", { repoRoot: REPO_ROOT });
+  assert.equal(base.documents.every((d) => d.scope === "packet"), true);
+  const solution = loadDevModeSnapshot("solution-design", { repoRoot: REPO_ROOT });
+  assert.deepEqual(solution.documents.map((d) => [d.id, d.scope]), [["capability-solution", "domain"]]);
+  const summary = summarizeDevMode(base);
+  assert.equal(summary.documents.every((d) => d.scope === "packet"), true);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "facet-mode-scope-"));
+  try {
+    const badDir = path.join(tmp, "bad-scope");
+    fs.mkdirSync(badDir, { recursive: true });
+    fs.writeFileSync(path.join(badDir, "mode.json"), JSON.stringify({
+      schema: DEV_MODE_SCHEMA,
+      id: "bad-scope",
+      name: "Bad Scope",
+      documents: [{
+        id: "doc-a",
+        title: "A",
+        stage: "specify",
+        required: true,
+        scope: "sprint",
+        template: {
+          id: "doc-change-summary",
+          version: "1.0.0",
+          digest: base.documents[0].template.digest,
+        },
+      }],
+    }));
+    assert.throws(() => loadDevModeSnapshot("bad-scope", { repoRoot: REPO_ROOT, dir: tmp }), /scope must be one of domain\|packet\|run/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

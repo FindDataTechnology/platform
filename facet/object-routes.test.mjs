@@ -75,7 +75,7 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   assert.equal(lib.counts.pilotCapabilityDocuments, 1);
   assert.equal(lib.counts.domainCapabilityAtoms, 96);
   assert.equal(lib.counts.capabilityAtoms, 103);
-  assert.equal(lib.modes.length, 9);
+  assert.equal(lib.modes.length, 8, "仅 Tide 有效 mode 的 8 个计划（architecture-review 已移除）");
   assert.equal(lib.templates.filter((t) => t.latest).length, 10);
   assert.equal(lib.counts.capabilitySkillBindings, 97);
   assert.equal(lib.counts.capabilitiesWithSkills, 46);
@@ -168,6 +168,8 @@ test("buildObjectLibrary summarises pinned templates, mode plans and linked doma
   // 带领域目录时暴露 mode 文档计划覆盖：当前 17 个领域全部有合规方案对象。
   const withDomains = buildObjectLibrary({ dir: DEFAULT_OBJECTS_DIR, source: "builtin", env: {}, webDist: WEB_PUBLIC });
   const solutionMode = withDomains.modes.find((m) => m.id === "solution-design");
+  assert.equal(lib.modes.find((m) => m.id === "bdd")?.coverage, undefined, "packet-scoped mode 不附带领域覆盖");
+  assert.equal(solutionMode.coverage.documents[0].scope, "domain", "领域覆盖由显式 scope=domain 决定");
   assert.ok(solutionMode?.coverage, "solution-design mode exposes domain coverage");
   assert.equal(solutionMode.coverage.summary.domains, 17);
   assert.equal(solutionMode.coverage.summary.ok, 17);

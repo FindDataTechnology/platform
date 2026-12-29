@@ -67,8 +67,9 @@ test("development mode extends inherits materials, method, documents and merges 
     assert.equal(snap.planning.groupBy, base.planning.groupBy);
     assert.equal(snap.execution.timeoutMs, base.execution.timeoutMs);
     assert.deepEqual(snap.prompt.constraints, ["只改能力层，不碰路由层"]);
-    assert.equal(snap.materials.length, 1);
-    assert.equal(snap.materials[0].id, "acme-practices");
+    assert.equal(snap.materials.length, base.materials.length + 1, "child materials append after inherited materials");
+    assert.equal(snap.materials[snap.materials.length - 1].id, "acme-practices");
+    assert.deepEqual(snap.materials.slice(0, base.materials.length).map((m) => m.id), base.materials.map((m) => m.id));
     assert.equal(snap.documents.length, base.documents.length);
     const model = snap.documents.find((d) => d.id === "domain-model");
     const baseModel = base.documents.find((d) => d.id === "domain-model");
@@ -101,7 +102,8 @@ test("development mode extends inherits materials, method, documents and merges 
     assert.equal(team.method.id, "acme-team");
     assert.equal(team.method.gates.find((g) => g.id === "method-review").required, false, "intermediate gate override is preserved");
     assert.deepEqual(team.prompt.constraints, ["只改能力层，不碰路由层"]);
-    assert.equal(team.materials[0].id, "acme-practices");
+    assert.equal(team.materials[team.materials.length - 1].id, "acme-practices");
+    assert.deepEqual(team.materials.slice(0, -1).map((m) => m.id), base.materials.map((m) => m.id));
 
     const summary = summarizeDevMode(snap);
     assert.equal(summary.extends, "hybrid");

@@ -225,7 +225,8 @@
         "version": "1.0.0",
         "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     },
     {
       "id": "test-plan",
@@ -238,7 +239,8 @@
         "version": "1.0.0",
         "digest": "sha256:2e991db5465d887a3575f55b7436588862cbe6dec8b140f93c2333da5b0b0bb4"
       },
-      "format": "object"
+      "format": "object",
+      "scope": "packet"
     }
   ],
   "materials": [

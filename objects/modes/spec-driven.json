@@ -5,15 +5,31 @@
   "documents": [
     {
       "id": "spec",
-      "template": "doc-spec-driven-spec@1.0.0",
+      "title": "规格说明",
       "stage": "specify",
-      "required": true
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-spec",
+      "format": "object",
+      "template": {
+        "id": "doc-spec-driven-spec",
+        "version": "1.0.0",
+        "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+      }
     },
     {
       "id": "change-summary",
-      "template": "doc-change-summary@1.0.0",
+      "title": "变更摘要",
       "stage": "land",
-      "required": true
+      "scope": "packet",
+      "required": true,
+      "path": "docs/tide/sprints/{sprintId}/{packetId}-change-summary",
+      "format": "object",
+      "template": {
+        "id": "doc-change-summary",
+        "version": "1.0.0",
+        "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+      }
     }
   ]
 }
