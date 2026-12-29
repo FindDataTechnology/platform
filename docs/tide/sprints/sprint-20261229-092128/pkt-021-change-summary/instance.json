@@ -1,0 +1,133 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-021-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "在当前 main（已含 lib/verdict-evaluate.js）上重新完成 career 故事 us-h-arbiter-rerun-verdict（仲裁者按判据复跑裁决）：新增 lib/verdict-rerun.js 与 scripts/verdict-rerun.mjs，按历史裁决钉住的判据版本复跑并复用 verdict-evaluate.evaluateCriterion 求值，新裁决入账并以 rerunOf/reruns 双向关联旧裁决、自包含证据包支持第三方独立执行；判据在派发后被改动时由 check 指出 CRITERIA_VERSION_MISMATCH 并拒绝以新判据裁决老承诺；11 条单测与 2 条 career 场景探针、47 条相邻模块回归全部通过。",
+    "changes": [
+      {
+        "area": "lib/commitment-ledger.js",
+        "description": "裁决登记支持可选 rerunOf（必须指向同承诺已存在裁决，拒绝跨承诺、复跑自身与成环，并纳入内容寻址）；读面 projectVerdict 投影 rerunOf 并派生 reruns 列表，readView 汇总每条旧裁决被哪些新裁决复跑，旧账本保持可读。"
+      },
+      {
+        "area": "lib/verdict-rerun.js",
+        "description": "新增复跑裁决纯函数内核（零 IO）：checkCriteriaIntegrity 比对裁决快照 criterionVersions 与承诺当前判据版本（升版/新增/移除/定义缺失逐条列 mismatches，不一致即 CRITERIA_VERSION_MISMATCH 并声明拒绝以新判据裁决老承诺）；resolveFrozenCriteria 从只追加账本取当时版本的判据定义；rerunVerdict 默认按冻结版本求值并产出 verdictPayload（含 rerunOf）与自包含 rerunEvidence（冻结判据全文+观测），criteriaSource=current 或显式版本与快照不符即拒绝；rerunAndRegister 交 registerVerdict 入账且同内容幂等。当前 main 已有 lib/verdict-evaluate.js，求值直接复用其 evaluateCriterion（三态、证据引用、执行者自评剔除、不可读/缺观测→undecidable 与缺失清单），本模块只做复跑视角的观测 map/声明人身份适配，不重复实现求值口径。"
+      },
+      {
+        "area": "scripts/verdict-rerun.mjs",
+        "description": "新增仲裁者复跑 CLI：rerun 按历史判据版本复跑并默认入账（--observations/--probes/--receipt/--from-receipt/--criteria frozen|current/--no-register），写出 verdict-rerun-evidence/v1 证据包与可执行 reproduce.args/command 供第三方仅凭账本+证据包独立执行；check 核对版本一致，不一致退出码 1（CRITERIA_VERSION_MISMATCH）；拒绝以新判据裁决老承诺时账本零改动；用法/IO 错误退出码 2。"
+      },
+      {
+        "area": "lib/verdict-rerun.test.mjs",
+        "description": "新增 11 条单测/CLI 端到端测试：覆盖 acc-h-arbiter-1（按旧判据版本复跑入账、rerunOf/reruns 关联、证据包自包含、删观测后第三方 --from-receipt 独立复跑同态并换身份入账）、acc-h-arbiter-2（判据升版后 check 退 1 指出不一致、--criteria current 拒绝且账本不变、冻结版本复跑仍钉 v1）、观测缺失/仅自评/数据不可读落 undecidable 与缺失清单、ledger 关联校验、--probes 与退出码。"
+      },
+      {
+        "area": "scripts/test-career-stories.mjs",
+        "description": "新增 RERUN_CLI/runRerun 辅助与 us-h-arbiter-rerun-verdict.acc-h-arbiter-1（真跑 verdict-rerun CLI：复跑入账关联旧裁决、证据包自包含、第三方删观测后独立执行并换身份入账）与 acc-h-arbiter-2（真跑：判据 v1→v2 后 check 退 1 指出版本不一致并拒绝新判据、--criteria current 退 1 账本不变、冻结 v1 复跑仍成立）两条场景判据；既有场景探针未改动。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-092128/pkt-021-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（blocks、refs、changelog）并把 status 置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test lib/verdict-rerun.test.mjs",
+        "result": "tests 11 / pass 11 / fail 0 / skipped 0（覆盖 acc-h-arbiter-1/2、证据包独立复跑、判据升版拒绝、undecidable/自评排除/数据不可读、--probes 与退出码）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/commitment-ledger.test.mjs lib/verdict-evaluate.test.mjs lib/bid-review.test.mjs lib/recruiter-commitment.test.mjs lib/org-channels.test.mjs",
+        "result": "tests 47 / pass 47 / fail 0 / skipped 0（既有登记账幂等/陈旧扫描、verdict-evaluate 求值、bid-review、recruiter-commitment、org-channels 均无回归）（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-arbiter-rerun-verdict --scenario acc-h-arbiter-1",
+        "result": "pass us-h-arbiter-rerun-verdict.acc-h-arbiter-1: 按旧裁决钉住判据版本复跑→新裁决入账（rerunOf→旧、旧.reruns→新）；证据包自包含（冻结判据全文+观测），删原观测后第三方按 reproduce 独立执行同态并换身份入账（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-career-stories.mjs --story us-h-arbiter-rerun-verdict --scenario acc-h-arbiter-2",
+        "result": "pass us-h-arbiter-rerun-verdict.acc-h-arbiter-2: 判据派发后改动（v1→v2）：check 退 1 指出判据版本不一致（weekly-report 1→2）并拒绝以新判据裁决老承诺；--criteria current 退 1 CRITERIA_VERSION_MISMATCH 且账本不变；按冻结 v1 复跑仍成立并把 v1 钉进新裁决（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check lib/commitment-ledger.js && node --check lib/verdict-rerun.js && node --check scripts/verdict-rerun.mjs && node --check lib/verdict-rerun.test.mjs && node --check scripts/test-career-stories.mjs",
+        "result": "ALL_SYNTAX_OK（退出码 0）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "退出码 0（无空白错误）",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-092128/pkt-021-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "本会话未挂载 fd-memory 的 memory_query / memory_write_page 工具，未执行同 change 的检索与写回；未伪造写入，结论与证据全部落在仓库文件、探针输出与本对象实例中。",
+      "复跑内核不判断观测证据内容的语义真伪（只校验可复跑引用并剔除执行者/声明人自评），也不替代外部探针执行；第三方独立复跑依赖共享承诺登记账（含旧裁决与历史判据定义）加证据包。",
+      "readView 投影新增 reruns（无复跑时为 []），rerunOf 仅存在于复跑裁决；已回归 commitment-ledger、verdict-evaluate、bid-review、recruiter-commitment、org-channels 确认无破坏。",
+      "本次未改 product-blueprints/career.yaml 与 openspec 历史状态（遵守工作包约束）；无独立人侧 UI，交付面为 CLI 与纯函数入口；未触碰上次 land 冲突涉及的 server.js、lib/rbac-host-routes.js、rbac/services/facet-host.json。"
+    ],
+    "followUps": [
+      "由 Tide gate/verdict 按两条场景证据结算 us-h-arbiter-rerun-verdict（本包不改蓝图 status）。",
+      "如后续需要在复跑观测中支持 observations[].dataFile 外部文件读取，可在 scripts/verdict-rerun.mjs 对齐 scripts/verdict-evaluate.mjs 的 resolveObservations。",
+      "如需在架构规格中记录 commitment-ledger 的可选 rerunOf 字段与读面 reruns 派生关系，可在后续 architecture-impact 文档补充。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "verdict-rerun",
+      "path": "../../../../../lib/verdict-rerun.js"
+    },
+    {
+      "id": "verdict-rerun-test",
+      "path": "../../../../../lib/verdict-rerun.test.mjs"
+    },
+    {
+      "id": "commitment-ledger",
+      "path": "../../../../../lib/commitment-ledger.js"
+    },
+    {
+      "id": "verdict-evaluate",
+      "path": "../../../../../lib/verdict-evaluate.js"
+    },
+    {
+      "id": "verdict-rerun-cli",
+      "path": "../../../../../scripts/verdict-rerun.mjs"
+    },
+    {
+      "id": "career-story-probes",
+      "path": "../../../../../scripts/test-career-stories.mjs"
+    },
+    {
+      "id": "career-blueprint",
+      "path": "../../../../../product-blueprints/career.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-021 基于当前 main 重新落地：新增 lib/verdict-rerun.js、scripts/verdict-rerun.mjs、lib/verdict-rerun.test.mjs 与两条 career 场景探针，复用 lib/verdict-evaluate.js 求值口径，commitment-ledger 支持 rerunOf/reruns；填入真实测试与场景判据输出、refs、风险与后续事项，status 置 review"
+    }
+  ]
+}
