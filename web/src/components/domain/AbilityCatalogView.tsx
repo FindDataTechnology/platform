@@ -11,6 +11,8 @@ import { AbilityOpsSummary } from "@/components/domain/AbilityOpsSummary";
 import {
   abilityManifestList,
   getVersionedAbility,
+  getVersionedAbilityChannelImpact,
+  getVersionedAbilityDiff,
   listVersionedAbilities,
   listVersionedAbilityChannelEvents,
   listVersionedAbilityGrants,
@@ -22,7 +24,9 @@ import {
   setVersionLifecycle,
   shortAbilityDigest,
   type VersionedAbilityChannelEvent,
+  type VersionedAbilityChannelImpact,
   type VersionedAbilityDetail,
+  type VersionedAbilityDiff,
   type VersionedAbilityGrant,
   type VersionedAbilityLifecycleStatus,
   type VersionedAbilityMount,
@@ -82,6 +86,14 @@ export function AbilityCatalogView({
   const [lifecycleReason, setLifecycleReason] = useState("");
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [diffFrom, setDiffFrom] = useState("");
+  const [diffTo, setDiffTo] = useState("");
+  const [diffData, setDiffData] = useState<VersionedAbilityDiff | null>(null);
+  const [diffBusy, setDiffBusy] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [impactData, setImpactData] = useState<{ impact: VersionedAbilityChannelImpact; diff: VersionedAbilityDiff | null } | null>(null);
+  const [impactBusy, setImpactBusy] = useState(false);
+  const [impactError, setImpactError] = useState<string | null>(null);
   const detailSeqRef = useRef(0);
   const auth = useAuthStore();
   const canManage = Boolean(
@@ -108,6 +120,25 @@ export function AbilityCatalogView({
     return () => { alive = false; };
   }, []);
 
+  useEffect(() => {
+    const id = expandedId;
+    if (!id || !diffFrom || !diffTo || diffFrom === diffTo) {
+      setDiffData(null);
+      setDiffError(null);
+      setDiffBusy(false);
+      return;
+    }
+    let alive = true;
+    setDiffBusy(true);
+    setDiffError(null);
+    setDiffData(null);
+    getVersionedAbilityDiff(id, diffFrom, diffTo)
+      .then((diff) => { if (alive) setDiffData(diff); })
+      .catch((err) => { if (alive) setDiffError(err instanceof Error ? err.message : String(err)); })
+      .finally(() => { if (alive) setDiffBusy(false); });
+    return () => { alive = false; };
+  }, [expandedId, diffFrom, diffTo]);
+
   const loadAbilityDetail = async (id: string, version?: string) => {
     const seq = ++detailSeqRef.current;
     setDetailLoading(true);
@@ -120,6 +151,11 @@ export function AbilityCatalogView({
         setLifecycleReplacedByDraft("");
         setLifecycleReason("");
         setLifecycleError(null);
+        const previousVersion = next.versions.find((entry) => entry.version !== next.version)?.version ?? "";
+        setDiffTo(next.version ?? "");
+        setDiffFrom(previousVersion);
+        setImpactData(null);
+        setImpactError(null);
       }
     } catch {
       if (seq === detailSeqRef.current) { setDetail(null); setDetailError(true); }
@@ -167,6 +203,14 @@ export function AbilityCatalogView({
       setLifecycleReason("");
       setLifecycleStatusDraft("deprecated");
       setLifecycleError(null);
+      setDiffFrom("");
+      setDiffTo("");
+      setDiffData(null);
+      setDiffError(null);
+      setDiffBusy(false);
+      setImpactData(null);
+      setImpactError(null);
+      setImpactBusy(false);
       return;
     }
     setExpandedId(id);
@@ -194,6 +238,14 @@ export function AbilityCatalogView({
     setLifecycleReason("");
     setLifecycleStatusDraft("deprecated");
     setLifecycleError(null);
+    setDiffFrom("");
+    setDiffTo("");
+    setDiffData(null);
+    setDiffError(null);
+    setDiffBusy(false);
+    setImpactData(null);
+    setImpactError(null);
+    setImpactBusy(false);
     void loadAbilityDetail(id);
     listVersionedAbilityGrants()
       .then((rows) => { setGrants(rows); setGrantsError(false); })
@@ -217,6 +269,8 @@ export function AbilityCatalogView({
       setDetail(updated);
       setStableDraft(updated.stableVersion ?? updated.version);
       setChannelReason("");
+      setImpactData(null);
+      setImpactError(null);
       reloadRegistry();
       reloadChannelEvents(abilityId);
     } catch (err) {
@@ -238,12 +292,30 @@ export function AbilityCatalogView({
       setChannelReason("");
       setChannelName("");
       setChannelVersion("");
+      setImpactData(null);
+      setImpactError(null);
       reloadRegistry();
       reloadChannelEvents(abilityId);
     } catch (err) {
       setChannelActionError(err instanceof Error ? err.message : String(err));
     } finally {
       setChannelBusy(false);
+    }
+  };
+
+  const previewImpact = async (abilityId: string, channel: string, version: string) => {
+    const targetChannel = channel.trim().toLowerCase();
+    if (!targetChannel || !version || impactBusy) return;
+    setImpactBusy(true);
+    setImpactError(null);
+    try {
+      const result = await getVersionedAbilityChannelImpact(abilityId, targetChannel, version);
+      setImpactData(result);
+    } catch (err) {
+      setImpactData(null);
+      setImpactError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setImpactBusy(false);
     }
   };
 
@@ -416,6 +488,16 @@ export function AbilityCatalogView({
     detail?.manifest?.mcpServers ?? (detail?.manifest as { mcp_servers?: unknown } | null)?.mcp_servers,
   );
   const manifestPermissions = abilityManifestList(detail?.manifest?.permissions);
+  const formatDiffValue = (value: unknown) => {
+    if (value === null || value === undefined) return "—";
+    if (typeof value === "string") return value.length > 90 ? `${value.slice(0, 90)}…` : value;
+    try {
+      const text = JSON.stringify(value);
+      return text.length > 110 ? `${text.slice(0, 110)}…` : text;
+    } catch {
+      return String(value);
+    }
+  };
 
   return (
     <div className="space-y-8" data-testid="ability-catalog">
@@ -581,6 +663,118 @@ export function AbilityCatalogView({
                             ))}
                           </div>
 
+                          <div className="space-y-2 rounded-md border border-border bg-background p-2.5 text-xs" data-testid={`versioned-ability-diff-${ability.id}`}>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.diffTitle")}
+                              </span>
+                              <select
+                                value={diffFrom}
+                                onChange={(e) => { setDiffFrom(e.target.value); setDiffData(null); }}
+                                className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                aria-label={t("domainsPage.abilityCatalog.versioned.diffFrom")}
+                                data-testid={`versioned-ability-diff-from-${ability.id}`}
+                              >
+                                <option value="">{t("domainsPage.abilityCatalog.versioned.diffFrom")}</option>
+                                {detail.versions.map((entry) => (
+                                  <option key={entry.version} value={entry.version}>v{entry.version}</option>
+                                ))}
+                              </select>
+                              <span className="text-muted-foreground">→</span>
+                              <select
+                                value={diffTo}
+                                onChange={(e) => { setDiffTo(e.target.value); setDiffData(null); }}
+                                className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
+                                aria-label={t("domainsPage.abilityCatalog.versioned.diffTo")}
+                                data-testid={`versioned-ability-diff-to-${ability.id}`}
+                              >
+                                <option value="">{t("domainsPage.abilityCatalog.versioned.diffTo")}</option>
+                                {detail.versions.map((entry) => (
+                                  <option key={entry.version} value={entry.version}>v{entry.version}</option>
+                                ))}
+                              </select>
+                              {diffBusy ? <span className="text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffLoading")}</span> : null}
+                              {diffError ? <span className="text-destructive" data-testid="versioned-ability-diff-error">{diffError}</span> : null}
+                            </div>
+                            {!diffBusy && !diffError && diffData && diffData.fromVersion === diffFrom && diffData.toVersion === diffTo ? (
+                              <div className="space-y-1.5 text-[0.74rem]" data-testid={`versioned-ability-diff-body-${ability.id}`}>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="rounded bg-muted px-1.5 py-0.5 font-mono">
+                                    {t("domainsPage.abilityCatalog.versioned.diffBump")}: {diffData.bump}
+                                  </span>
+                                  {diffData.breaking.declared ? (
+                                    <span className="rounded border border-destructive/40 px-1.5 py-0.5 text-destructive">
+                                      {t("domainsPage.abilityCatalog.versioned.diffBreakingDeclared")}
+                                    </span>
+                                  ) : null}
+                                  {diffData.breaking.notes ? (
+                                    <span className="text-muted-foreground">{diffData.breaking.notes}</span>
+                                  ) : null}
+                                  {!diffData.changed && diffData.metadata.changedFields.length === 0 ? (
+                                    <span className="text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffEmpty")}</span>
+                                  ) : null}
+                                </div>
+                                {diffData.contract.fields.length > 0 ? (
+                                  <div>
+                                    <span className="font-medium text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffContract")}: </span>
+                                    <span className="text-foreground">
+                                      {diffData.contract.fields
+                                        .map((field) => `${contractFieldLabels[field.field] ?? field.field}: ${formatDiffValue(field.from)} → ${formatDiffValue(field.to)}`)
+                                        .join(" · ")}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                {diffData.skills.added.length + diffData.skills.removed.length + diffData.skills.changed.length > 0 ? (
+                                  <div>
+                                    <span className="font-medium text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffSkills")}: </span>
+                                    <span className="text-foreground">
+                                      {[
+                                        diffData.skills.added.length ? `${t("domainsPage.abilityCatalog.versioned.diffAdded")} ${diffData.skills.added.join(", ")}` : "",
+                                        diffData.skills.removed.length ? `${t("domainsPage.abilityCatalog.versioned.diffRemoved")} ${diffData.skills.removed.join(", ")}` : "",
+                                        diffData.skills.changed.length ? `${t("domainsPage.abilityCatalog.versioned.diffChanged")} ${diffData.skills.changed.join(", ")}` : "",
+                                      ].filter(Boolean).join(" · ")}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                {diffData.mcpServers.added.length + diffData.mcpServers.removed.length + diffData.mcpServers.changed.length > 0 ? (
+                                  <div>
+                                    <span className="font-medium text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffMcp")}: </span>
+                                    <span className="text-foreground">
+                                      {[
+                                        diffData.mcpServers.added.length ? `${t("domainsPage.abilityCatalog.versioned.diffAdded")} ${diffData.mcpServers.added.map((item) => item.registryName).join(", ")}` : "",
+                                        diffData.mcpServers.removed.length ? `${t("domainsPage.abilityCatalog.versioned.diffRemoved")} ${diffData.mcpServers.removed.map((item) => item.registryName).join(", ")}` : "",
+                                        diffData.mcpServers.changed.length ? `${t("domainsPage.abilityCatalog.versioned.diffChanged")} ${diffData.mcpServers.changed.map((item) => item.registryName).join(", ")}` : "",
+                                      ].filter(Boolean).join(" · ")}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                {diffData.permissions.added.length + diffData.permissions.removed.length > 0 ? (
+                                  <div>
+                                    <span className="font-medium text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffPermissions")}: </span>
+                                    <span className="text-foreground">
+                                      {[
+                                        diffData.permissions.added.length ? `${t("domainsPage.abilityCatalog.versioned.diffAdded")} ${diffData.permissions.added.join(", ")}` : "",
+                                        diffData.permissions.removed.length ? `${t("domainsPage.abilityCatalog.versioned.diffRemoved")} ${diffData.permissions.removed.join(", ")}` : "",
+                                      ].filter(Boolean).join(" · ")}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                {diffData.metadata.changedFields.length > 0 ? (
+                                  <div>
+                                    <span className="font-medium text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.diffMetadata")}: </span>
+                                    <span className="text-foreground">{diffData.metadata.changedFields.join(", ")}</span>
+                                  </div>
+                                ) : null}
+                                {diffData.warnings.length > 0 ? (
+                                  <div className="text-muted-foreground" data-testid={`versioned-ability-diff-warnings-${ability.id}`}>
+                                    <span className="font-medium">{t("domainsPage.abilityCatalog.versioned.diffWarnings")}: </span>
+                                    {diffData.warnings.map((warning) => warning.message).join(" · ")}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+
                           {canManage ? (
                             <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-2.5 text-xs" data-testid={`versioned-ability-channel-manager-${ability.id}`}>
                               <span className="font-medium text-foreground">
@@ -588,7 +782,7 @@ export function AbilityCatalogView({
                               </span>
                               <select
                                 value={stableDraft}
-                                onChange={(e) => setStableDraft(e.target.value)}
+                                onChange={(e) => { setStableDraft(e.target.value); setImpactData(null); setImpactError(null); }}
                                 className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
                                 aria-label={t("domainsPage.abilityCatalog.versioned.channelManage")}
                                 data-testid={`versioned-ability-stable-select-${ability.id}`}
@@ -608,6 +802,15 @@ export function AbilityCatalogView({
                               />
                               <button
                                 type="button"
+                                disabled={channelBusy || impactBusy || !stableDraft || stableDraft === detail.stableVersion}
+                                onClick={() => void previewImpact(ability.id, "stable", stableDraft)}
+                                className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                data-testid={`versioned-ability-preview-stable-${ability.id}`}
+                              >
+                                {t("domainsPage.abilityCatalog.versioned.impactPreviewAction")}
+                              </button>
+                              <button
+                                type="button"
                                 disabled={channelBusy || !stableDraft || stableDraft === detail.stableVersion}
                                 onClick={() => void moveStableChannel(ability.id, stableDraft)}
                                 className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
@@ -621,14 +824,14 @@ export function AbilityCatalogView({
                               <div className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-2" data-testid={`versioned-ability-custom-channel-${ability.id}`}>
                                 <input
                                   value={channelName}
-                                  onChange={(e) => setChannelName(e.target.value)}
+                                  onChange={(e) => { setChannelName(e.target.value); setImpactData(null); setImpactError(null); }}
                                   placeholder={t("domainsPage.abilityCatalog.versioned.channelNamePlaceholder")}
                                   className="h-7 w-32 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground"
                                   data-testid={`versioned-ability-channel-name-${ability.id}`}
                                 />
                                 <select
                                   value={channelVersion}
-                                  onChange={(e) => setChannelVersion(e.target.value)}
+                                  onChange={(e) => { setChannelVersion(e.target.value); setImpactData(null); setImpactError(null); }}
                                   className="h-7 rounded-md border border-border bg-background px-2 font-mono text-xs text-foreground"
                                   aria-label={t("domainsPage.abilityCatalog.versioned.channelVersion")}
                                   data-testid={`versioned-ability-channel-version-${ability.id}`}
@@ -642,6 +845,15 @@ export function AbilityCatalogView({
                                 </select>
                                 <button
                                   type="button"
+                                  disabled={channelBusy || impactBusy || !channelName.trim() || !channelVersion}
+                                  onClick={() => void previewImpact(ability.id, channelName, channelVersion)}
+                                  className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                                  data-testid={`versioned-ability-preview-channel-${ability.id}`}
+                                >
+                                  {t("domainsPage.abilityCatalog.versioned.impactPreviewAction")}
+                                </button>
+                                <button
+                                  type="button"
                                   disabled={channelBusy || !channelName.trim() || !channelVersion}
                                   onClick={() => void moveChannel(ability.id, channelName, channelVersion)}
                                   className="h-7 rounded-md border border-border px-2.5 text-xs text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
@@ -650,6 +862,60 @@ export function AbilityCatalogView({
                                   {t("domainsPage.abilityCatalog.versioned.channelMoveAction")}
                                 </button>
                               </div>
+                            </div>
+                          ) : null}
+
+                          {impactError ? (
+                            <p className="text-xs text-destructive" data-testid="versioned-ability-impact-error">{impactError}</p>
+                          ) : null}
+                          {impactData && impactData.impact.abilityId === ability.id ? (
+                            <div className="space-y-1.5 rounded-md border border-border bg-background p-2.5 text-xs" data-testid={`versioned-ability-impact-${ability.id}`}>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-foreground">{t("domainsPage.abilityCatalog.versioned.impactTitle")}</span>
+                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono">
+                                  {impactData.impact.channel} → v{impactData.impact.toVersion}
+                                </span>
+                                <span className="font-mono text-muted-foreground">
+                                  {impactData.impact.fromVersion ? `v${impactData.impact.fromVersion}` : "—"} → v{impactData.impact.toVersion}
+                                </span>
+                              </div>
+                              <div className="text-[0.74rem] text-foreground">
+                                {t("domainsPage.abilityCatalog.versioned.impactSummary")}: {impactData.impact.mounts.totalConsumers}
+                                {" · "}{t("domainsPage.abilityCatalog.versioned.impactAffected")} {impactData.impact.mounts.affectedCount}
+                                {" · "}{t("domainsPage.abilityCatalog.versioned.impactUnchanged")} {impactData.impact.mounts.unchangedCount}
+                                {" · "}{t("domainsPage.abilityCatalog.versioned.impactBlocked")} {impactData.impact.mounts.blockedCount}
+                              </div>
+                              {impactData.impact.mounts.totalConsumers === 0 ? (
+                                <p className="text-[0.74rem] text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.impactNoConsumers")}</p>
+                              ) : null}
+                              {impactData.impact.mounts.blockedCount > 0 ? (
+                                <p className="text-[0.74rem] text-destructive">{t("domainsPage.abilityCatalog.versioned.impactBlockedWarn")}</p>
+                              ) : null}
+                              {impactData.impact.mounts.affected.length > 0 ? (
+                                <div className="space-y-0.5 text-[0.72rem]">
+                                  <div className="font-medium text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.impactAffectedMounts")}</div>
+                                  {impactData.impact.mounts.affected.map((entry) => (
+                                    <div key={entry.mountId} className="font-mono text-foreground">
+                                      {entry.mountId}{entry.agentId ? ` · ${entry.agentId}` : ""} · {entry.mode} · v{entry.before.version ?? "—"} → v{entry.after?.version ?? "—"}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {impactData.impact.mounts.blocked.length > 0 ? (
+                                <div className="space-y-0.5 text-[0.72rem]">
+                                  <div className="font-medium text-destructive">{t("domainsPage.abilityCatalog.versioned.impactBlockedMounts")}</div>
+                                  {impactData.impact.mounts.blocked.map((entry) => (
+                                    <div key={entry.mountId} className="font-mono text-destructive">
+                                      {entry.mountId}{entry.agentId ? ` · ${entry.agentId}` : ""} · {entry.mode} · {(entry.errors ?? []).map((error) => error.error ?? error.abilityId ?? "error").join("; ")}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {impactData.diff && impactData.diff.warnings.length > 0 ? (
+                                <div className="text-[0.72rem] text-muted-foreground">
+                                  {t("domainsPage.abilityCatalog.versioned.diffWarnings")}: {impactData.diff.warnings.map((warning) => warning.message).join(" · ")}
+                                </div>
+                              ) : null}
                             </div>
                           ) : null}
 

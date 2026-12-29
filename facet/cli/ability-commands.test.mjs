@@ -189,3 +189,43 @@ test("ability channel moves pointers, lifecycle append relations, mount refresh 
     db.close?.();
   }
 });
+
+test("ability diff and impact subcommands emit structured JSON without mutating channels", async () => {
+  const { store } = setupStore();
+  store.publish({ manifest: manifest({ version: "1.0.0", permissions: ["network:read"] }) });
+  store.publish({ manifest: manifest({ version: "1.1.0", permissions: ["network:read", "file:write"] }) });
+  store.publish({
+    manifest: manifest({
+      version: "2.0.0",
+      compatibility: { breaking: true, notes: "major preview" },
+      skills: [{ name: "research", content: "v2 检索指引" }],
+      permissions: ["network:read", "file:write"],
+    }),
+    channel: "canary",
+  });
+  const mount = store.resolve({ bindings: [{ id: "legal-research", range: "*", channel: "stable" }], agentId: "agent-cli", mode: "resident" });
+  assert.equal(mount.snapshot.abilities[0].version, "1.1.0");
+
+  let r = await invoke(["diff", "legal-research", "--from", "1.0.0", "--to", "2.0.0"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].ok, true);
+  assert.equal(r.out[0].diff.bump, "major");
+  assert.equal(r.out[0].diff.breaking.declared, true);
+  assert.deepEqual(r.out[0].diff.permissions.added, ["file:write"]);
+
+  r = await invoke(["impact", "legal-research", "--version", "2.0.0"], { store });
+  assert.equal(r.code, 0);
+  assert.equal(r.out[0].ok, true);
+  assert.equal(r.out[0].impact.schema, "ability-channel-impact/1");
+  assert.equal(r.out[0].impact.channel, "stable");
+  assert.equal(r.out[0].impact.mounts.affectedCount, 1);
+  assert.equal(r.out[0].diff.bump, "major");
+  assert.equal(store.getAbility("legal-research").stableVersion, "1.1.0");
+
+  r = await invoke(["diff", "legal-research", "--from", "1.0.0"], { store });
+  assert.equal(r.code, 2);
+  assert.equal(r.out.length, 0);
+  r = await invoke(["impact", "legal-research"], { store });
+  assert.equal(r.code, 2);
+  assert.equal(r.out.length, 0);
+});

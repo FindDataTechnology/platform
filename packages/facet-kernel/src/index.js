@@ -37,6 +37,7 @@ export {
   normalizeAbilityRefs,
   normalizePackAbilityRefs,
   resolveAbilityBindings,
+  diffAbilityManifests,
 } from "./ability.js";
 export {
   CAPABILITY_SET_SCHEMA,

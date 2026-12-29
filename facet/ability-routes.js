@@ -12,6 +12,8 @@
 // GET  /api/abilities/mounts?abilityId=&limit=      list recorded mounts / consumers
 // GET  /api/abilities/mounts/:id                    inspect a recorded mount
 // POST /api/abilities/mounts/:id/refresh            re-resolve at current catalog
+// GET  /api/abilities/:id/diff?from=&to=            manifest diff between two versions
+// GET  /api/abilities/:id/channels/:channel/impact?version=  read-only mount impact preview for a channel move
 // PUT  /api/abilities/:id/channels/:channel         move channel pointer (promote/rollback, creator/platform)
 // GET  /api/abilities/channels/events?abilityId=    append-only channel pointer audit trail
 // GET  /api/abilities/relations?abilityId=&version= list append-only ability lineage
@@ -264,6 +266,36 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
         publishedAt: result.publishedAt,
         compatibility: result.compatibility ?? null,
       });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/:id/diff", (req, res) => {
+    try {
+      const from = typeof req.query.from === "string" ? req.query.from.trim() : "";
+      const to = typeof req.query.to === "string" ? req.query.to.trim() : "";
+      if (!from || !to) {
+        return sendError(res, 400, "ability_diff_params_required", "query parameters 'from' and 'to' are required");
+      }
+      const diff = store.getAbilityDiff(req.params.id, from, to);
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, diff });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/:id/channels/:channel/impact", (req, res) => {
+    try {
+      const version = typeof req.query.version === "string" ? req.query.version.trim() : "";
+      if (!version) {
+        return sendError(res, 400, "ability_impact_version_required", "query parameter 'version' is required");
+      }
+      const impact = store.previewChannelMove({ abilityId: req.params.id, channel: req.params.channel, version });
+      const diff = impact.fromVersion ? store.getAbilityDiff(req.params.id, impact.fromVersion, impact.toVersion) : null;
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, schema: "ability-channel-impact/1", impact, diff });
     } catch (err) {
       handleStoreError(res, err);
     }

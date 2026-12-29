@@ -49,6 +49,8 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 | GET | `/api/abilities/mounts/:id` | 公开读 | 查看挂载快照与刷新事件 |
 | POST | `/api/abilities/mounts/:id/refresh` | 公开（宿主鉴权面） | 按当前通道指针重新解析挂载；响应含 `retained` / `warning` |
 | POST | `/api/abilities/mounts/refresh` | 统一 RBAC 写鉴权（默认 creators/platform/admin） | 批量按 `{abilityId?, agentId?, dryRun?, limit?}` 刷新；dryRun 只报告不写库 |
+| GET | `/api/abilities/:id/diff?from=&to=` | 公开读 | 对比两个不可变版本的 manifest（schema `ability-diff/1`）：semver bump、breaking 声明、契约/技能/MCP/权限/元数据差异与 advisory `warnings` |
+| GET | `/api/abilities/:id/channels/:channel/impact?version=` | 公开读 | 只读预览把通道指针切到目标版本对现有挂载的影响（schema `ability-channel-impact/1`）；返回 `impact`（affected/unchanged/blocked）与 `diff`，不写通道、挂载或事件 |
 | PUT | `/api/abilities/:id/channels/:channel` | 统一 RBAC 写鉴权（默认 creators/platform/admin） | 显式晋级/回滚通道指针；请求体 `{ version, reason? }` |
 | GET | `/api/abilities/channels/events?abilityId=&channel=&limit=` | 公开读 | append-only 通道指针变更审计 |
 | GET/POST | `/api/abilities/relations` | 读公开 / 写统一 RBAC（默认 creators/platform/admin） | append-only 能力谱系（`split/merge/rename/replace/deprecate/archive/retire`） |
@@ -61,6 +63,7 @@ Ability 是独立、不可变、可版本化的交付对象（`schema: ability/1
 - 目标是已发布且 `active` 的版本，不存在报 `404 ability_version_not_found`，非 active 报 `409 ability_version_unavailable`。
 - 指针不变时返回 `unchanged: true`，不追加审计；变更则追加 `ability_channel_events` 一行（`fromVersion / toVersion / reason / actor / at`）。
 - 移动 `stable` 同时更新 `abilities.stable_version`；常驻 ACP 会话在下一回合 `refreshMount` 自动看到新版本，派生任务下次解析直接生效。
+- `GET /api/abilities/:id/channels/:channel/impact?version=` 复用通道移动的同一套目标校验（不存在 404、非 active 409、stable 不可指 prerelease 400），但只读：按候选通道指针重新解析 `ability_mounts` 中所有引用该 ability 的挂载，分类为 `affected`（版本/digest 将变化）、`unchanged` 与 `blocked`（解析失败），不修改通道、挂载或 `ability_channel_events`。`range` 固定为 `^1.0.0` 等范围的挂载按范围独立选版本，不受 `stable` 指针前移影响，因此计入 unchanged。
 - `POST /api/abilities/:id/versions/:version/lifecycle` 需要 creators/platform/admin 组；断言/校验失败返回 401/403/400，不存在的版本返回 404；`replacedBy` 接受 `{ abilityId, version }` 或 `"id@version"` 且目标版本必须存在；重复同一事件返回 200 `unchanged: true`，首次或新增返回 201。
 
 ### 通道治理与挂载观察
@@ -104,6 +107,8 @@ Store 抛出的错误由路由层统一透传：`error` 为小写错误码，`me
   - **已挂载消费方**（agentId、resident/spawn、锁定版本、digest、最近刷新时间、stale 徽标）；可管理用户可对当前 ability 批量刷新挂载（dry-run 预览 / 执行）并查看摘要。
   - 对具备 creators/platform/admin 组的已登录用户显示 **稳定版通道** 切换控件：仅可选择 active 的非 prerelease 版本、填写可选原因并移动 `stable`，以及 `canary`/自定义通道名与版本的切换控件，随后刷新列表与变更记录。
   - 对可管理用户显示 **版本生命周期** 控件：选择 `deprecated` / `archived` / `retired`、可选替代版本 `replacedBy` 与原因，调用 `POST /api/abilities/:id/versions/:version/lifecycle` 并刷新详情、谱系与注册表。
+  - 展开后显示 **版本差异** 面板：选择基准版本与目标版本后调用 `GET /api/abilities/:id/diff`，展示版本变化类型、是否声明破坏性变更、契约字段/技能/MCP/权限/元数据差异与升级提示（`GET` 只读，不写库）。
+  - 通道控件旁提供 **预览影响** 按钮（stable 与自定义通道各有入口），调用 `GET /api/abilities/:id/channels/:channel/impact?version=` 展示消费挂载总数、将刷新/无变化/会解析失败数量、受影响的挂载清单与目标版本差异提示；预览只读，切换通道仍需点击移动并受统一 RBAC 写鉴权约束。
   - 展开后提供 **权限授予配置（grants）** 面板：读取 `GET /api/abilities/grants` 并以 agentId 或 packId 作用域保存权限列表到 `PUT /api/abilities/grants`（可管理用户可见）；`#/abilities` 同时消费 `getVersionedAbilityContractEvents()` 支撑契约事件读面。
 
 ## 4. ACP chat 模型凭证链路
@@ -125,6 +130,7 @@ node --test facet/cli/work-session.test.mjs
 node --test web/src/lib/abilities-client.test.mjs
 node --test scripts/test-ability-domain-import.mjs test/ability-acp-local-loop.test.mjs
 node --test test/ability-mount-patrol.test.mjs test/ability-v2-rbac.test.mjs facet/cli/ability-commands.test.mjs
+node --test packages/facet-kernel/src/ability.test.js facet/ability-routes.test.mjs lib/ability-store.test.js web/src/lib/abilities-client.test.mjs
 node scripts/rbac-host-wire-gen.mjs --check
 npm run check:locales
 openspec validate ability-lifecycle-gates --strict
@@ -253,6 +259,8 @@ node facet/cli/facet.js ability validate --file ability.json
 node facet/cli/facet.js ability publish --file ability.json [--channel stable] [--published-by ops]
 node facet/cli/facet.js ability list
 node facet/cli/facet.js ability show legal-research [--version 1.0.0]
+node facet/cli/facet.js ability diff legal-research --from 1.0.0 --to 1.1.0
+node facet/cli/facet.js ability impact legal-research --version 1.1.0 --channel stable
 node facet/cli/facet.js ability channel legal-research --version 1.1.0 --channel stable --reason promote --actor ops
 node facet/cli/facet.js ability lifecycle legal-research --version 1.0.0 --status deprecated --replaced-by legal-research@1.1.0
 node facet/cli/facet.js ability mount list --agent-id agent-1
@@ -260,3 +268,14 @@ node facet/cli/facet.js ability mount refresh --agent-id agent-1 [--dry-run]
 ```
 
 - 单行 JSON 输出（`{ok:true,...}`）与结构化 stderr 错误；`channel`/`lifecycle` 直接复用 `setChannel` / `setVersionLifecycle`（不重发版本、不改 manifest/digest），`mount refresh` 复用 `refreshMounts`，失败明细非零退出。
+
+
+## 9. Ability v3：版本差异与通道切换影响预览（升级安全）
+
+- **版本差异**：`packages/facet-kernel/src/ability.js` 的 `diffAbilityManifests(fromManifest, toManifest)` 输出 `ability-diff/1`（纯函数、确定性）；`store.getAbilityDiff(abilityId, from, to)` 读取两个不可变版本并计算差异；`GET /api/abilities/:id/diff?from=&to=` 暴露只读接口。差异覆盖：
+  - `bump`（major/minor/patch/prerelease/none/unknown）与 `breaking.{declared, previouslyDeclared, semverMajor, notes}`；
+  - `contract.changed/fields`、`skills.{added,removed,changed}`（技能正文变化也计入 changed）、`mcpServers.{added,removed,changed}`（含 allowTools 增删与 required 变化）、`permissions.{added,removed}`、`metadata.changedFields`；
+  - `warnings` 仅作 advisory（不阻断通道移动，发布/生命周期门禁仍是权威）：`major_version_bump`、`breaking_change_declared`、`major_without_breaking_declaration`、`contract_changed`、`skills_removed`、`skills_content_changed`、`mcp_required_added`、`mcp_removed`、`permissions_added`。
+- **通道切换影响预览**：`store.previewChannelMove({abilityId, channel, version})` 与 `GET /api/abilities/:id/channels/:channel/impact?version=` 输出 `ability-channel-impact/1`；与 `setChannel` 共用目标校验（`validateChannelTarget`），只读评估每个引用该 ability 的挂载在候选通道指针下的结果：`mounts.totalConsumers / affectedCount / unchangedCount / blockedCount / affected[] / blocked[]`，并附带 from→to 的 `diff`。不写通道、不写挂载、不写审计事件。注意 `range` 非 `*`/`latest` 的挂载按范围独立选版本，不受通道指针前移影响；只有显式跟随该通道（无 range 或 `*`/`latest`）的挂载会进入 affected。
+- **可见面与 CLI**：`#/abilities` 展开详情增加版本差异面板与两个「预览影响」按钮（stable 与自定义通道），分别调用 diff / impact 读接口；`abilities-client.ts` 新增 `getVersionedAbilityDiff` / `getVersionedAbilityChannelImpact`；`facet ability diff` 与 `facet ability impact` 输出单行 JSON。
+- **开放边界**：该能力只做只读预览与 advisory 提示，不自动回滚、不阻止带 blocked 挂载的 channel move（由操作者决定）；发布/生命周期门禁继续由既有 store 校验负责。

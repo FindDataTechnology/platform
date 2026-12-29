@@ -152,6 +152,87 @@ export interface VersionedAbilityMountRefreshResult {
   }>;
 }
 
+export interface VersionedAbilityDiffWarning {
+  code: string;
+  message: string;
+}
+
+export interface VersionedAbilityMcpServerSummary {
+  registryName: string;
+  allowTools: string[];
+  required: boolean;
+}
+
+export interface VersionedAbilityMcpChange {
+  registryName: string;
+  allowToolsAdded: string[];
+  allowToolsRemoved: string[];
+  requiredFrom: boolean;
+  requiredTo: boolean;
+}
+
+export interface VersionedAbilityDiff {
+  schema: string;
+  abilityId: string | null;
+  fromVersion: string | null;
+  toVersion: string | null;
+  bump: string;
+  changed: boolean;
+  breaking: {
+    declared: boolean;
+    previouslyDeclared: boolean;
+    semverMajor: boolean;
+    notes: string | null;
+  };
+  contract: {
+    changed: boolean;
+    fields: Array<{ field: string; from: unknown; to: unknown }>;
+  };
+  skills: {
+    added: string[];
+    removed: string[];
+    changed: string[];
+    unchangedCount: number;
+  };
+  mcpServers: {
+    added: VersionedAbilityMcpServerSummary[];
+    removed: VersionedAbilityMcpServerSummary[];
+    changed: VersionedAbilityMcpChange[];
+    unchangedCount: number;
+  };
+  permissions: { added: string[]; removed: string[] };
+  metadata: { changedFields: string[] };
+  changedSections?: Record<string, boolean>;
+  warnings: VersionedAbilityDiffWarning[];
+}
+
+export interface VersionedAbilityMountImpactEntry {
+  mountId: string;
+  agentId: string | null;
+  mode: string;
+  before: { version: string | null; digest: string | null };
+  after?: { version: string | null; digest: string | null };
+  digestChanged?: boolean;
+  errors?: Array<{ abilityId?: string; error?: string; range?: string; lifecycle?: { status?: string; replacedBy?: unknown } }>;
+}
+
+export interface VersionedAbilityChannelImpact {
+  schema: string;
+  abilityId: string;
+  channel: string;
+  fromVersion: string | null;
+  toVersion: string;
+  unchanged: boolean;
+  mounts: {
+    totalConsumers: number;
+    affectedCount: number;
+    unchangedCount: number;
+    blockedCount: number;
+    affected: VersionedAbilityMountImpactEntry[];
+    blocked: VersionedAbilityMountImpactEntry[];
+  };
+}
+
 export interface VersionedAbilityStats {
   abilities: {
     total: number;
@@ -240,6 +321,32 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(message);
   }
   return (await res.json()) as T;
+}
+
+export async function getVersionedAbilityDiff(
+  id: string,
+  from: string,
+  to: string,
+): Promise<VersionedAbilityDiff> {
+  const params = new URLSearchParams({ from, to });
+  const data = await getJson<{ ok?: boolean; diff: VersionedAbilityDiff }>(
+    `/api/abilities/${encodeURIComponent(id)}/diff?${params.toString()}`,
+  );
+  return data.diff;
+}
+
+export async function getVersionedAbilityChannelImpact(
+  id: string,
+  channel: string,
+  version: string,
+): Promise<{ impact: VersionedAbilityChannelImpact; diff: VersionedAbilityDiff | null }> {
+  const params = new URLSearchParams({ version });
+  const data = await getJson<{
+    ok?: boolean;
+    impact: VersionedAbilityChannelImpact;
+    diff?: VersionedAbilityDiff | null;
+  }>(`/api/abilities/${encodeURIComponent(id)}/channels/${encodeURIComponent(channel)}/impact?${params.toString()}`);
+  return { impact: data.impact, diff: data.diff ?? null };
 }
 
 export async function listVersionedAbilities(): Promise<VersionedAbilitySummary[]> {

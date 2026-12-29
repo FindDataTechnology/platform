@@ -482,3 +482,64 @@ test("version lifecycle routes enforce auth, validate status/replacedBy, and acc
     await s.teardown();
   }
 });
+
+test("v3 read routes: version diff and channel move impact preview are public and read-only", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0", { permissions: ["network:read"] }) });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.1.0", { permissions: ["network:read", "file:write"] }) });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities", {
+      manifest: manifest("2.0.0", { compatibility: { breaking: true, notes: "major" }, skills: [{ name: "research", content: "v2 指引" }], permissions: ["network:read", "file:write"] }),
+      channel: "canary",
+    });
+    assert.equal(r.status, 201);
+    r = await s.request("POST", "/api/abilities/resolve", {
+      bindings: [{ id: "legal-research", range: "*", channel: "stable" }],
+      agentId: "agent-stable",
+      mode: "resident",
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.snapshot.abilities[0].version, "1.1.0");
+
+    s.setUser(null);
+    r = await s.request("GET", "/api/abilities/legal-research/diff?from=1.0.0&to=2.0.0");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.diff.schema, "ability-diff/1");
+    assert.equal(r.body.diff.bump, "major");
+    assert.equal(r.body.diff.breaking.declared, true);
+    assert.deepEqual(r.body.diff.permissions.added, ["file:write"]);
+    assert.ok(r.body.diff.warnings.some((w) => w.code === "breaking_change_declared"));
+
+    r = await s.request("GET", "/api/abilities/legal-research/diff?from=1.0.0");
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_diff_params_required");
+    r = await s.request("GET", "/api/abilities/legal-research/diff?from=1.0.0&to=9.9.9");
+    assert.equal(r.status, 404);
+    assert.equal(r.body.error, "ability_version_not_found");
+
+    r = await s.request("GET", "/api/abilities/legal-research/channels/stable/impact?version=2.0.0");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-channel-impact/1");
+    assert.equal(r.body.impact.fromVersion, "1.1.0");
+    assert.equal(r.body.impact.toVersion, "2.0.0");
+    assert.equal(r.body.impact.mounts.totalConsumers, 1);
+    assert.equal(r.body.impact.mounts.affectedCount, 1);
+    assert.equal(r.body.impact.mounts.affected[0].agentId, "agent-stable");
+    assert.equal(r.body.diff.bump, "major");
+
+    r = await s.request("GET", "/api/abilities/legal-research/channels/stable/impact");
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_impact_version_required");
+    r = await s.request("GET", "/api/abilities/legal-research/channels/stable/impact?version=9.9.9");
+    assert.equal(r.status, 404);
+    r = await s.request("GET", "/api/abilities/legal-research");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ability.stableVersion, "1.1.0");
+  } finally {
+    await s.teardown();
+  }
+});

@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：477 条写 + 519 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：477 条写 + 521 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -36,6 +36,20 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/abilities/{id}"
+    },
+    {
+      "name": "abilities-id-channels-channel-impact",
+      "title": "GET /api/abilities/{id}/channels/{channel}/impact",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}/channels/{channel}/impact"
+    },
+    {
+      "name": "abilities-id-diff",
+      "title": "GET /api/abilities/{id}/diff",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}/diff"
     },
     {
       "name": "abilities-id-versions-version",
@@ -7003,6 +7017,8 @@
       "actions": [
         "abilities",
         "abilities-id",
+        "abilities-id-channels-channel-impact",
+        "abilities-id-diff",
         "abilities-id-versions-version",
         "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",
@@ -7528,6 +7544,8 @@
       "actions": [
         "abilities",
         "abilities-id",
+        "abilities-id-channels-channel-impact",
+        "abilities-id-diff",
         "abilities-id-versions-version",
         "abilities-id-versions-version-lifecycle",
         "abilities-channels-events",

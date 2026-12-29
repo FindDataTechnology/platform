@@ -376,3 +376,180 @@ export function resolveAbilityBindings({ bindings, versionsById, channelsById = 
     },
   };
 }
+
+// ── Ability version diff (ability-diff/1) ───────────────────────────────────
+// Pure, deterministic comparison of two immutable manifests. It never mutates
+// either input and is safe to compute on reads. Used by the registry diff / 版本升级
+// impact preview surfaces; `warnings` are advisory and never gate channel moves
+// (publish/lifecycle gates remain the authoritative gates).
+
+function sortedUniqueStrings(values) {
+  return [...new Set((Array.isArray(values) ? values : []).filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim()))].sort();
+}
+
+function diffStringSets(fromValues, toValues) {
+  const from = new Set(fromValues);
+  const to = new Set(toValues);
+  return {
+    added: [...to].filter((v) => !from.has(v)).sort(),
+    removed: [...from].filter((v) => !to.has(v)).sort(),
+  };
+}
+
+function manifestSkillMap(manifest) {
+  const map = new Map();
+  for (const skill of Array.isArray(manifest?.skills) ? manifest.skills : []) {
+    if (!isObj(skill)) continue;
+    const name = str(skill.name);
+    if (name) map.set(name, typeof skill.content === "string" ? skill.content : "");
+  }
+  return map;
+}
+
+function manifestMcpMap(manifest) {
+  const map = new Map();
+  for (const server of Array.isArray(manifest?.mcpServers) ? manifest.mcpServers : []) {
+    if (!isObj(server)) continue;
+    const name = str(server.registryName);
+    if (!name) continue;
+    map.set(name, {
+      allowTools: sortedUniqueStrings(server.allowTools),
+      required: server.required === true,
+    });
+  }
+  return map;
+}
+
+function bumpKind(fromVersion, toVersion) {
+  const a = parseSemver(fromVersion);
+  const b = parseSemver(toVersion);
+  if (!a || !b) return "unknown";
+  if (b.major !== a.major) return "major";
+  if (b.minor !== a.minor) return "minor";
+  if (b.patch !== a.patch) return "patch";
+  if (compareSemver(toVersion, fromVersion) !== 0) return "prerelease";
+  return "none";
+}
+
+export function diffAbilityManifests(fromManifest, toManifest) {
+  const from = isObj(fromManifest) ? fromManifest : {};
+  const to = isObj(toManifest) ? toManifest : {};
+  const fromVersion = str(from.version);
+  const toVersion = str(to.version);
+  const bump = bumpKind(fromVersion, toVersion);
+  const warnings = [];
+
+  const fromContract = isObj(from.contract) ? from.contract : {};
+  const toContract = isObj(to.contract) ? to.contract : {};
+  const contractFieldKeys = [...new Set([...Object.keys(fromContract), ...Object.keys(toContract)])].sort();
+  const contractFields = [];
+  for (const field of contractFieldKeys) {
+    const before = Object.hasOwn(fromContract, field) ? fromContract[field] : null;
+    const after = Object.hasOwn(toContract, field) ? toContract[field] : null;
+    if (canonicalJson(before) !== canonicalJson(after)) contractFields.push({ field, from: before, to: after });
+  }
+
+  const fromSkills = manifestSkillMap(from);
+  const toSkills = manifestSkillMap(to);
+  const skillsAdded = [...toSkills.keys()].filter((name) => !fromSkills.has(name)).sort();
+  const skillsRemoved = [...fromSkills.keys()].filter((name) => !toSkills.has(name)).sort();
+  const skillsChanged = [...toSkills.keys()].filter((name) => fromSkills.has(name) && fromSkills.get(name) !== toSkills.get(name)).sort();
+  const skillsUnchangedCount = [...toSkills.keys()].filter((name) => fromSkills.has(name) && fromSkills.get(name) === toSkills.get(name)).length;
+
+  const fromMcp = manifestMcpMap(from);
+  const toMcp = manifestMcpMap(to);
+  const mcpAdded = [...toMcp.entries()].filter(([name]) => !fromMcp.has(name)).map(([registryName, value]) => ({ registryName, ...value })).sort((a, b) => a.registryName.localeCompare(b.registryName));
+  const mcpRemoved = [...fromMcp.entries()].filter(([name]) => !toMcp.has(name)).map(([registryName, value]) => ({ registryName, ...value })).sort((a, b) => a.registryName.localeCompare(b.registryName));
+  const mcpChanged = [];
+  let mcpUnchangedCount = 0;
+  for (const [registryName, next] of toMcp.entries()) {
+    const prev = fromMcp.get(registryName);
+    if (!prev) continue;
+    const toolsDiff = diffStringSets(prev.allowTools, next.allowTools);
+    const requiredChanged = prev.required !== next.required;
+    if (toolsDiff.added.length || toolsDiff.removed.length || requiredChanged) {
+      mcpChanged.push({
+        registryName,
+        allowToolsAdded: toolsDiff.added,
+        allowToolsRemoved: toolsDiff.removed,
+        requiredFrom: prev.required,
+        requiredTo: next.required,
+      });
+    } else {
+      mcpUnchangedCount += 1;
+    }
+  }
+  mcpChanged.sort((a, b) => a.registryName.localeCompare(b.registryName));
+
+  const permissionsDiff = diffStringSets(
+    sortedUniqueStrings(from.permissions),
+    sortedUniqueStrings(to.permissions),
+  );
+
+  const metadataFields = [];
+  for (const key of ["name", "description", "owner", "domain"]) {
+    const before = from[key] ?? null;
+    const after = to[key] ?? null;
+    if (before !== after) metadataFields.push(key);
+  }
+
+  const compatibilityDeclared = to.compatibility?.breaking === true;
+  const compatibilityPreviouslyDeclared = from.compatibility?.breaking === true;
+  const semverMajor = bump === "major";
+  if (semverMajor) warnings.push({ code: "major_version_bump", message: `major version ${fromVersion || "?"} → ${toVersion || "?"}` });
+  if (compatibilityDeclared) {
+    const notes = str(to.compatibility?.notes);
+    warnings.push({ code: "breaking_change_declared", message: notes || "target declares compatibility.breaking=true" });
+  }
+  if (semverMajor && !compatibilityDeclared) {
+    warnings.push({ code: "major_without_breaking_declaration", message: "major bump without compatibility.breaking=true would be rejected by publish" });
+  }
+  if (contractFields.length > 0) warnings.push({ code: "contract_changed", message: `contract changed: ${contractFields.map((f) => f.field).join(", ")}` });
+  if (skillsRemoved.length > 0) warnings.push({ code: "skills_removed", message: `skills removed: ${skillsRemoved.join(", ")}` });
+  if (skillsChanged.length > 0) warnings.push({ code: "skills_content_changed", message: `skill content changed: ${skillsChanged.join(", ")}` });
+  if (mcpAdded.some((s) => s.required)) warnings.push({ code: "mcp_required_added", message: `required MCP added: ${mcpAdded.filter((s) => s.required).map((s) => s.registryName).join(", ")}` });
+  if (mcpRemoved.length > 0) warnings.push({ code: "mcp_removed", message: `MCP removed: ${mcpRemoved.map((s) => s.registryName).join(", ")}` });
+  if (permissionsDiff.added.length > 0) warnings.push({ code: "permissions_added", message: `permissions added: ${permissionsDiff.added.join(", ")}` });
+
+  return {
+    schema: "ability-diff/1",
+    abilityId: str(to.id) || str(from.id) || null,
+    fromVersion: fromVersion || null,
+    toVersion: toVersion || null,
+    bump,
+    changed: contractFields.length > 0
+      || skillsAdded.length > 0 || skillsRemoved.length > 0 || skillsChanged.length > 0
+      || mcpAdded.length > 0 || mcpRemoved.length > 0 || mcpChanged.length > 0
+      || permissionsDiff.added.length > 0 || permissionsDiff.removed.length > 0
+      || metadataFields.length > 0,
+    breaking: {
+      declared: compatibilityDeclared,
+      previouslyDeclared: compatibilityPreviouslyDeclared,
+      semverMajor,
+      notes: typeof to.compatibility?.notes === "string" ? to.compatibility.notes : null,
+    },
+    contract: { changed: contractFields.length > 0, fields: contractFields },
+    skills: {
+      added: skillsAdded,
+      removed: skillsRemoved,
+      changed: skillsChanged,
+      unchangedCount: skillsUnchangedCount,
+    },
+    mcpServers: {
+      added: mcpAdded,
+      removed: mcpRemoved,
+      changed: mcpChanged,
+      unchangedCount: mcpUnchangedCount,
+    },
+    permissions: permissionsDiff,
+    metadata: { changedFields: metadataFields },
+    changedSections: {
+      contract: contractFields.length > 0,
+      skills: skillsAdded.length > 0 || skillsRemoved.length > 0 || skillsChanged.length > 0,
+      mcpServers: mcpAdded.length > 0 || mcpRemoved.length > 0 || mcpChanged.length > 0,
+      permissions: permissionsDiff.added.length > 0 || permissionsDiff.removed.length > 0,
+      metadata: metadataFields.length > 0,
+    },
+    warnings,
+  };
+}

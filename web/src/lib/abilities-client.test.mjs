@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   abilityManifestList,
   getVersionedAbility,
+  getVersionedAbilityChannelImpact,
+  getVersionedAbilityDiff,
   getVersionedAbilityStats,
   listVersionedAbilities,
   listVersionedAbilityContractEvents,
@@ -197,6 +199,67 @@ test("registry client reads/writes ability grants and reads contract events", as
     assert.equal(events.length, 1);
     assert.equal(events[0].contract.grantedPermissionsSource, "none");
     assert.equal(calls[2].url, "/api/abilities/contract-events?abilityId=legal-research&ok=false&limit=5");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("registry client reads ability version diff and channel move impact preview", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url) === "/api/abilities/legal-research/diff?from=1.0.0&to=2.0.0") {
+      return new Response(JSON.stringify({
+        ok: true,
+        diff: {
+          schema: "ability-diff/1", abilityId: "legal-research", fromVersion: "1.0.0", toVersion: "2.0.0",
+          bump: "major", changed: true,
+          breaking: { declared: true, previouslyDeclared: false, semverMajor: true, notes: "major" },
+          contract: { changed: false, fields: [] },
+          skills: { added: [], removed: [], changed: ["research"], unchangedCount: 0 },
+          mcpServers: { added: [], removed: [], changed: [], unchangedCount: 0 },
+          permissions: { added: ["file:write"], removed: [] },
+          metadata: { changedFields: [] },
+          warnings: [{ code: "breaking_change_declared", message: "major" }],
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (String(url) === "/api/abilities/legal-research/channels/stable/impact?version=2.0.0") {
+      return new Response(JSON.stringify({
+        ok: true,
+        schema: "ability-channel-impact/1",
+        impact: {
+          schema: "ability-channel-impact/1", abilityId: "legal-research", channel: "stable",
+          fromVersion: "1.1.0", toVersion: "2.0.0", unchanged: false,
+          mounts: {
+            totalConsumers: 1, affectedCount: 1, unchangedCount: 0, blockedCount: 0,
+            affected: [{ mountId: "m1", agentId: "agent-1", mode: "resident", before: { version: "1.1.0", digest: "a" }, after: { version: "2.0.0", digest: "b" }, digestChanged: true }],
+            blocked: [],
+          },
+        },
+        diff: { schema: "ability-diff/1", warnings: [{ code: "major_version_bump", message: "major" }] },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ error: "not_found", message: "unexpected" }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const diff = await getVersionedAbilityDiff("legal-research", "1.0.0", "2.0.0");
+    assert.equal(diff.bump, "major");
+    assert.deepEqual(diff.permissions.added, ["file:write"]);
+    assert.equal(diff.warnings[0].code, "breaking_change_declared");
+
+    const { impact, diff: impactDiff } = await getVersionedAbilityChannelImpact("legal-research", "stable", "2.0.0");
+    assert.equal(impact.channel, "stable");
+    assert.equal(impact.fromVersion, "1.1.0");
+    assert.equal(impact.mounts.affectedCount, 1);
+    assert.equal(impact.mounts.affected[0].after?.version, "2.0.0");
+    assert.equal(impactDiff?.warnings[0]?.code, "major_version_bump");
+    assert.deepEqual(calls, [
+      "/api/abilities/legal-research/diff?from=1.0.0&to=2.0.0",
+      "/api/abilities/legal-research/channels/stable/impact?version=2.0.0",
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }

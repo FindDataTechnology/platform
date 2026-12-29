@@ -27,6 +27,12 @@
 //       Move a named channel pointer (e.g. promote canary to stable, or roll
 //       back stable) without republishing.
 //
+//   facet ability diff <abilityId> --from <v> --to <v>
+//       Compare two immutable manifests (contract/skills/mcp/permissions).
+//
+//   facet ability impact <abilityId> --version <v> [--channel stable]
+//       Read-only mount impact preview for a channel pointer move.
+//
 //   facet ability lifecycle <abilityId> --version <v>
 //                         --status <deprecated|archived|retired>
 //                         [--replaced-by <abilityId@version>] [--reason <text>]
@@ -51,7 +57,7 @@ import { createAbilityStore } from "../../lib/ability-store.js";
 import { validateAbilityManifest, ABILITY_SCHEMA } from "../../packages/facet-kernel/src/ability.js";
 
 export const ABILITY_USAGE = [
-  "usage: facet ability <validate|publish|list|show|channel|lifecycle|mount> [options]",
+  "usage: facet ability <validate|publish|list|show|diff|impact|channel|lifecycle|mount> [options]",
   "",
   "  validate --file <manifest.json|->",
   "      校验 ability/1 manifest（不读写能力库）；valid 退出 0，invalid 退出 1。",
@@ -61,6 +67,10 @@ export const ABILITY_USAGE = [
   "      列出本地能力库中的 ability（id / latest / stable / channels）。",
   "  show <abilityId> [--version <version>]",
   "      查看单个 ability（默认 stable/latest），含 manifest 与全部已发布版本。",
+  "  diff <abilityId> --from <v> --to <v>",
+  "      对比两个不可变版本的 manifest（契约/技能/MCP/权限/元数据）并输出升级提示。",
+  "  impact <abilityId> --version <v> [--channel <name>]",
+  "      只读预览通道指针切换对现有挂载的影响（将刷新/无变化/会解析失败），不写库。",
   "  channel <abilityId> --version <v> [--channel <name>] [--reason <text>] [--actor <actor>]",
   "      移动通道指针（如 canary 晋级 stable 或 stable 回滚），不重发版本，追加审计事件。",
   "  lifecycle <abilityId> --version <v> --status <deprecated|archived|retired>",
@@ -172,7 +182,7 @@ export async function abilityMain(argv = [], deps = {}) {
     log(ABILITY_USAGE);
     return flags.help ? 0 : 2;
   }
-  const allowed = new Set(["validate", "publish", "list", "show", "channel", "lifecycle", "mount"]);
+  const allowed = new Set(["validate", "publish", "list", "show", "diff", "impact", "channel", "lifecycle", "mount"]);
   if (!allowed.has(sub)) {
     logError(JSON.stringify(errorPayload(Object.assign(new Error(`unknown ability subcommand '${sub}'`), { code: "UNKNOWN_COMMAND" }))));
     return 2;
@@ -250,6 +260,27 @@ export async function abilityMain(argv = [], deps = {}) {
         return 1;
       }
       log(JSON.stringify({ ok: true, ability }));
+      return 0;
+    }
+    if (sub === "diff") {
+      const id = String(positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const from = flags.from ? String(flags.from) : "";
+      const to = flags.to ? String(flags.to) : "";
+      if (!from || !to) throw Object.assign(new Error("缺少 --from <v> / --to <v>"), { code: "USAGE" });
+      const diff = store.getAbilityDiff(id, from, to);
+      log(JSON.stringify({ ok: true, diff }));
+      return 0;
+    }
+    if (sub === "impact") {
+      const id = String(positional[1] ?? "").trim();
+      if (!id) throw Object.assign(new Error("缺少 abilityId"), { code: "USAGE" });
+      const version = flags.version ? String(flags.version) : "";
+      if (!version) throw Object.assign(new Error("缺少 --version <v>"), { code: "USAGE" });
+      const channel = flags.channel ? String(flags.channel) : "stable";
+      const impact = store.previewChannelMove({ abilityId: id, channel, version });
+      const diff = impact.fromVersion ? store.getAbilityDiff(id, impact.fromVersion, impact.toVersion) : null;
+      log(JSON.stringify({ ok: true, impact, diff }));
       return 0;
     }
     if (sub === "channel") {

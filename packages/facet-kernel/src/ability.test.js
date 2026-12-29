@@ -4,6 +4,7 @@ import {
   abilityDigest,
   canonicalJson,
   compareSemver,
+  diffAbilityManifests,
   normalizeAbilityRefs,
   resolveAbilityBindings,
   satisfiesRange,
@@ -170,4 +171,73 @@ test("validateAbilityManifest rejects malformed compatibility declarations", () 
     assert.ok(r.errors.some((e) => e.code === "ABILITY_COMPATIBILITY_INVALID"), JSON.stringify(compatibility));
     assert.ok(r.errors.some((e) => e.entry?.startsWith("compatibility")));
   }
+});
+
+
+test("diffAbilityManifests reports bump, breaking declaration, sections and warnings", () => {
+  const from = base({
+    version: "1.0.0",
+    owner: "team-a",
+    contract: { inputs: ["query"], outputs: "brief" },
+    skills: [{ name: "research", content: "先核验效力，再给结论。" }],
+    mcpServers: [{ registryName: "legal", allowTools: ["search", "verify"], required: false }],
+    permissions: ["network:read"],
+  });
+  const to = base({
+    version: "2.0.0",
+    owner: "team-b",
+    compatibility: { breaking: true, notes: "移除旧检索技能" },
+    contract: { inputs: ["query", "jurisdiction"], outputs: "brief" },
+    skills: [
+      { name: "research", content: "先核验效力，再给结论。v2" },
+      { name: "cite-check", content: "检查引证。" },
+    ],
+    mcpServers: [
+      { registryName: "legal", allowTools: ["verify", "trace"], required: true },
+      { registryName: "statute", allowTools: ["lookup"], required: true },
+    ],
+    permissions: ["network:read", "file:write"],
+  });
+  const diff = diffAbilityManifests(from, to);
+  assert.equal(diff.schema, "ability-diff/1");
+  assert.equal(diff.abilityId, "legal-research");
+  assert.equal(diff.fromVersion, "1.0.0");
+  assert.equal(diff.toVersion, "2.0.0");
+  assert.equal(diff.bump, "major");
+  assert.equal(diff.changed, true);
+  assert.equal(diff.breaking.declared, true);
+  assert.equal(diff.breaking.semverMajor, true);
+  assert.equal(diff.breaking.notes, "移除旧检索技能");
+  assert.deepEqual(diff.contract.fields.map((f) => f.field), ["inputs"]);
+  assert.deepEqual(diff.skills.added, ["cite-check"]);
+  assert.deepEqual(diff.skills.removed, []);
+  assert.deepEqual(diff.skills.changed, ["research"]);
+  assert.deepEqual(diff.mcpServers.added.map((s) => s.registryName), ["statute"]);
+  assert.deepEqual(diff.mcpServers.changed.map((s) => ({
+    name: s.registryName, added: s.allowToolsAdded, removed: s.allowToolsRemoved, requiredFrom: s.requiredFrom, requiredTo: s.requiredTo,
+  })), [{ name: "legal", added: ["trace"], removed: ["search"], requiredFrom: false, requiredTo: true }]);
+  assert.deepEqual(diff.permissions, { added: ["file:write"], removed: [] });
+  assert.deepEqual(diff.metadata.changedFields, ["owner"]);
+  const codes = diff.warnings.map((w) => w.code);
+  for (const code of ["major_version_bump", "breaking_change_declared", "contract_changed", "skills_content_changed", "mcp_required_added", "permissions_added"]) {
+    assert.ok(codes.includes(code), code);
+  }
+});
+
+test("diffAbilityManifests treats version-only bumps as no capability diff and detects patch/minor", () => {
+  const from = base({ version: "1.0.0" });
+  const same = diffAbilityManifests(from, base({ version: "1.0.0" }));
+  assert.equal(same.bump, "none");
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.warnings, []);
+  const patch = diffAbilityManifests(from, base({ version: "1.0.1" }));
+  assert.equal(patch.bump, "patch");
+  assert.equal(patch.changed, false);
+  assert.deepEqual(patch.warnings, []);
+  const minor = diffAbilityManifests(from, base({ version: "1.1.0", skills: [{ name: "research", content: "旧" }, { name: "extra", content: "新" }] }));
+  assert.equal(minor.bump, "minor");
+  assert.equal(minor.changed, true);
+  assert.deepEqual(minor.skills.added, ["extra"]);
+  assert.deepEqual(minor.skills.changed, ["research"]);
+  assert.ok(minor.warnings.some((w) => w.code === "skills_content_changed"));
 });
