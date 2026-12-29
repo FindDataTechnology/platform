@@ -86,8 +86,8 @@ test("rbac-policy-seed: --team 先落团队策略再落团队前缀岗位策略�
   const stub = await startStub();
   try {
     const out = await runSeed(stub.base, ["--team", "finddata"]);
-    assert.match(out, /added=15 present=0 updated=0 failed=0/);
-    assert.equal(stub.policies.size, 15);
+    assert.match(out, /added=34 present=0 updated=0 failed=0/);
+    assert.equal(stub.policies.size, 34);
     const team = stub.policies.get("team-finddata-ability");
     assert.equal(team.principal.kind, "team");
     assert.equal(team.principal.id, "finddata");
@@ -104,7 +104,7 @@ test("rbac-policy-seed: --team 先落团队策略再落团队前缀岗位策略�
     assert.equal(stub.calls[0].id, "team-finddata-ability");
     // idempotent second run: nothing added or updated
     const again = await runSeed(stub.base, ["--team", "finddata", "--reconcile"]);
-    assert.match(again, /added=0 present=15 updated=0 failed=0/);
+    assert.match(again, /added=0 present=34 updated=0 failed=0/);
   } finally {
     stub.server.close();
   }
@@ -118,10 +118,10 @@ test("rbac-policy-seed: --reconcile 修复漂移动作（update → create），
     const drifted = { ...stub.policies.get("ability-maintainer-publish"), actions: ["update"] };
     stub.policies.set("ability-maintainer-publish", drifted);
     const noReconcile = await runSeed(stub.base, ["--team", "finddata"]);
-    assert.match(noReconcile, /added=0 present=15 updated=0 failed=0/);
+    assert.match(noReconcile, /added=0 present=34 updated=0 failed=0/);
     assert.deepEqual(stub.policies.get("ability-maintainer-publish").actions, ["update"]);
     const reconciled = await runSeed(stub.base, ["--team", "finddata", "--reconcile"]);
-    assert.match(reconciled, /added=0 present=14 updated=1 failed=0/);
+    assert.match(reconciled, /added=0 present=33 updated=1 failed=0/);
     assert.deepEqual(stub.policies.get("ability-maintainer-publish").actions, ["create"]);
   } finally {
     stub.server.close();

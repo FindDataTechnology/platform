@@ -1152,6 +1152,17 @@ jobs:
           merge-multiple: true
           path: shards
 
+      # v4 download-artifact has been observed extracting a single-file
+      # artifact under its own directory even with merge-multiple=true; the
+      # gate reads flat files, so normalise the layout before judging it.
+      - name: Flatten downloaded shard reports
+        run: |
+          mkdir -p shards
+          find shards -type f -name 'e2e-shard-*.json' -print0 | while IFS= read -r -d '' f; do
+            target="shards/$(basename "$f")"
+            if [ "$f" != "$target" ]; then cp "$f" "$target"; fi
+          done
+
       # Re-materialise any shard report that never made it into the artifact
       # store (storage-full window, run 43681090511): each shard mirrors its
       # JSON into its own job log between sentinels; the log of job
@@ -1183,10 +1194,19 @@ jobs:
             # (run 43688118485: all four fetches empty, the flag in `gh api
             # --help` on the runner being the only clue). curl has no such
             # filter; `gh api` stays as a fallback for hosts without curl.
-            if ! curl -sSfL -o "summary-$i.txt" \
+            # The logs endpoint may return a zip archive rather than text;
+            # detect the PK magic and unpack it before looking for sentinels.
+            if curl -sSfL -o "summary-$i.raw" \
                   -H "Authorization: Bearer $GH_TOKEN" \
                   -H "Accept: application/vnd.github+json" \
                   "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" 2>/dev/null; then
+              if [ "$(head -c 2 "summary-$i.raw")" = "PK" ]; then
+                unzip -p "summary-$i.raw" > "summary-$i.txt" 2>/dev/null || : > "summary-$i.txt"
+              else
+                mv "summary-$i.raw" "summary-$i.txt"
+              fi
+            fi
+            if [ ! -s "summary-$i.txt" ]; then
               gh api --allow-escape-sequences \
                 "repos/$GITHUB_REPOSITORY/actions/jobs/$eid/logs" > "summary-$i.txt" 2>/dev/null || true
             fi
