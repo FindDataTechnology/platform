@@ -1,0 +1,12 @@
+# 本 change 故事验收声明：两条场景均由仓内可复跑探针判定，含反例（D8）。
+scenarios:
+  - story: us-vs-provider-contract
+    scenario: acc-us-vs-provider-contract-1
+    kind: command-succeeds
+    target: 'node scripts/probe-providers.mjs --story us-vs-provider-contract --scenario acc-us-vs-provider-contract-1'
+    expect: "pass"
+  - story: us-vs-provider-contract
+    scenario: acc-us-vs-provider-contract-2
+    kind: command-succeeds
+    target: 'node scripts/probe-providers.mjs --story us-vs-provider-contract --scenario acc-us-vs-provider-contract-2'
+    expect: "pass"

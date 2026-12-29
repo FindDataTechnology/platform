@@ -1,6 +1,6 @@
-# Design：verification-scaffold-core
+# 契约：验证脚手架跨包契约（D1–D8）
 
-六个包并行落地，彼此不 import 对方未落地的符号。为让并行包互不阻塞，本文把**跨包契约**先固定下来：字段名、枚举值、错误码、目录归属。包内实现细节自由，但对外结构不得偏离本文件；偏离处必须在 spec delta 里显式改契约并抬版本。
+六个 change 并行落地（verification-scaffold-kernel / -manifest / -providers / -label / -scan / -sample），彼此不 import 对方未落地的符号。为让并行包互不阻塞，本文把**跨包契约**先固定下来：字段名、枚举值、错误码、目录归属。包内实现细节自由，但对外结构不得偏离本文件；偏离处必须在 spec delta 里显式改契约并抬版本。
 
 ## D1 判定核（claim / verdict）· 归属 `lib/verification-kernel.js`
 
@@ -147,14 +147,14 @@
 
 ## D7 文件归属（并行包互不重叠）
 
-| 包 | story | 文件 |
+| change | story | 文件 |
 |---|---|---|
-| pkt-001 | `us-vs-kernel-tri-state` | `lib/verification-kernel.js`、`scripts/probe-verification-kernel.mjs`、`docs/verification/kernel.md` |
-| pkt-002 | `us-vs-ability-manifest` | `lib/ability-manifest.js`、`schemas/ability-manifest.schema.json`、`scripts/probe-ability-manifest.mjs`、`docs/verification/ability-manifest.md` |
-| pkt-003 | `us-vs-provider-contract` | `lib/verification-providers/**`、`scripts/probe-verification-providers.mjs` |
-| pkt-004 | `us-vs-label-signature` | `lib/ability-label.js`、`scripts/ability-label-sign.mjs`、`scripts/probe-ability-label.mjs`、`samples/verification/keys/**` |
-| pkt-005 | `us-vs-domain-scan` | `lib/verification-scan.js`、`scripts/verification-scan.mjs`、`scripts/probe-verification-scan.mjs` |
-| pkt-006 | `us-vs-sample-fan` | `samples/verification/fan-axial/**`、`scripts/ability-init.mjs`、`scripts/probe-verification-sample.mjs` |
+| verification-scaffold-kernel | `us-vs-kernel-tri-state` | `lib/verification-kernel.js`、`scripts/probe-verification-kernel.mjs`、`docs/verification/kernel.md` |
+| verification-scaffold-manifest | `us-vs-ability-manifest` | `lib/ability-manifest.js`、`schemas/ability-manifest.schema.json`、`scripts/probe-ability-manifest.mjs`、`docs/verification/ability-manifest.md` |
+| verification-scaffold-providers | `us-vs-provider-contract` | `lib/verification-providers/**`、`scripts/probe-verification-providers.mjs` |
+| verification-scaffold-label | `us-vs-label-signature` | `lib/ability-label.js`、`scripts/ability-label-sign.mjs`、`scripts/probe-ability-label.mjs`、`samples/verification/keys/**` |
+| verification-scaffold-scan | `us-vs-domain-scan` | `lib/verification-scan.js`、`scripts/verification-scan.mjs`、`scripts/probe-verification-scan.mjs` |
+| verification-scaffold-sample | `us-vs-sample-fan` | `samples/verification/fan-axial/**`、`scripts/ability-init.mjs`、`scripts/probe-verification-sample.mjs` |
 
 包之间禁止改对方的文件；需要跨包结构时以上面 D1–D6 的 schema 为准，不 import 对方模块（样板例外见 D6）。
 

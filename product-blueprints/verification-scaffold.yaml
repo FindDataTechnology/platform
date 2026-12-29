@@ -25,7 +25,7 @@
 # INV-8 我们不做覆盖：只提供脚手架与方法论，领域覆盖由用户用自然语言构建。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-30
 
 vision: >-
@@ -91,7 +91,7 @@ user_stories:
     status: draft
     roles: [R-owner, R-signer]
     links:
-      changes: [verification-scaffold-core]
+      changes: [verification-scaffold-kernel]
     acceptance:
       - id: acc-us-vs-kernel-tri-state-1
         given: 一个 claim 声明了数值目标与允许误差界，但证据文件缺失或没有校验器可跑
@@ -109,7 +109,7 @@ user_stories:
     status: draft
     roles: [R-builder, R-plat]
     links:
-      changes: [verification-scaffold-core]
+      changes: [verification-scaffold-manifest]
     acceptance:
       - id: acc-us-vs-ability-manifest-1
         given: 一份包含六个必填槽（requires / grades / contract / ontology_ext / paradigm / provider_prefs）的 manifest
@@ -127,7 +127,7 @@ user_stories:
     status: draft
     roles: [R-plat, R-builder]
     links:
-      changes: [verification-scaffold-core]
+      changes: [verification-scaffold-providers]
     acceptance:
       - id: acc-us-vs-provider-contract-1
         given: 同一类 provider 接口的两份不同实现（例如两份 memory）
@@ -145,7 +145,7 @@ user_stories:
     status: draft
     roles: [R-signer, R-plat, R-builder]
     links:
-      changes: [verification-scaffold-core]
+      changes: [verification-scaffold-label]
     acceptance:
       - id: acc-us-vs-label-signature-1
         given: 一个件带已签名的标签（含等级与误差界）与四件套（标签 / 误差界 / 依赖清单 / 契约原文）
@@ -163,7 +163,7 @@ user_stories:
     status: draft
     roles: [R-owner, R-signer]
     links:
-      changes: [verification-scaffold-core]
+      changes: [verification-scaffold-scan]
     acceptance:
       - id: acc-us-vs-domain-scan-1
         given: 一份领域描述（含校验来源等级：本地可跑 / 需委托 / 只有文献）
@@ -181,7 +181,7 @@ user_stories:
     status: draft
     roles: [R-builder, R-enduser]
     links:
-      changes: [verification-scaffold-core]
+      changes: [verification-scaffold-sample]
     acceptance:
       - id: acc-us-vs-sample-fan-1
         given: 一个空目录与默认模板名
@@ -193,6 +193,9 @@ user_stories:
         then: 越界得到 fail，缺证据得到 undetermined，两次都不是 pass，退出码与输出可判
 
 history:
+  - version: 2
+    date: 2026-12-30
+    note: 六条故事各挂一个独立 change（kernel / manifest / providers / label / scan / sample），使六条故事在 Tide 里可并行派卡；跨 change 契约抽到 docs/verification/contracts.md 固定
   - version: 1
     date: 2026-12-30
     note: 首版：把「AI-native 验证脚手架」收敛为判定核 / manifest / provider / 标签签名 / 领域扫描 / 零配置样板六条故事，四条样本方向（游戏/硬件/健康/科研）只作为同一模式的样本，不拆产品线
