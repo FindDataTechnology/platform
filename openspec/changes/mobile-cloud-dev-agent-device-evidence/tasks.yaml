@@ -1,0 +1,34 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: mobile-cloud-dev-agent-device-evidence
+    files:
+      - openspec/changes/mobile-cloud-dev-agent-device-evidence/proposal.md
+      - openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.json
+      - openspec/changes/mobile-cloud-dev-agent-device-evidence/receipts/agent-device-proxy-ssh-l-android-cloud-2026-12-29.png
+      - openspec/changes/mobile-cloud-dev-agent-device-evidence/specs/mobile-cloud-dev-evidence/spec.md
+      - lib/agent-device-device-layer.js
+      - lib/agent-device-device-layer.test.mjs
+      - scripts/test-mobile-cloud-dev-stories.mjs
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs mobile-cloud-dev-agent-device-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: mobile-cloud-dev-agent-device-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: unit-tests
+        kind: command-succeeds
+        command: node --test lib/agent-device-device-layer.test.mjs
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A1 && node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A2 && node scripts/test-mobile-cloud-dev-stories.mjs --story us-mcd-agent-device-layer --scenario A3
+    cls: codeable
