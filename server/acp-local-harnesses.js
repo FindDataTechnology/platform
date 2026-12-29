@@ -101,6 +101,24 @@ export function availableLocalHarnesses() {
 }
 
 /**
+ * Compose the child env for a catalog harness. Catalog `acpEnv` may point at a
+ * host-specific absolute binary (e.g. claude-code's `/opt/homebrew/bin/claude`,
+ * needed by the macOS dev host). On another host that path does not exist —
+ * dropping it lets the adapter fall back to its bundled binary instead of
+ * spawning a missing path (seen on the Linux prod image: auth status failed:
+ * spawn /opt/homebrew/bin/claude ENOENT). Explicit process env always wins.
+ */
+export function mergeHarnessEnv(row, baseEnv = process.env) {
+  const env = { ...baseEnv, NO_COLOR: "1" };
+  for (const [key, value] of Object.entries(row?.execute?.acpEnv ?? {})) {
+    if (Object.prototype.hasOwnProperty.call(baseEnv, key)) continue;
+    if (typeof value === "string" && value.startsWith("/") && !existsSync(value)) continue;
+    env[key] = value;
+  }
+  return env;
+}
+
+/**
  * Resolve a spawn spec for one local harness into a workdir. Returns null when
  * the harness is unknown, is not an ACP harness, or its entrypoint is not
  * installed (the caller decides whether that is fatal) — never a half spec that
@@ -137,7 +155,7 @@ export function localAcpSpawnSpec(
         command,
         args,
         cwd,
-        env: { ...process.env, NO_COLOR: "1", ...(row.execute?.acpEnv ?? {}) },
+        env: mergeHarnessEnv(row),
       };
     }
   }
@@ -161,9 +179,7 @@ export function localAcpSpawnSpec(
     args,
     cwd,
     env: {
-      ...process.env,
-      NO_COLOR: "1",
-      ...(row?.execute?.acpEnv ?? {}),
+      ...mergeHarnessEnv(row),
       ...(launch.env ?? {}),
     },
   };
