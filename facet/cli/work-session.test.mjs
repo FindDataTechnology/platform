@@ -19,6 +19,7 @@ import path from "node:path";
 import { openWorkHarnessSession, normalizeAllowedHarnesses } from "./work-session.mjs";
 import { openFacetDatabase } from "../../lib/facet-pg-store.js";
 import { createAbilityStore } from "../../lib/ability-store.js";
+import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 
 function tmpDir(prefix = "facet-work-session-") {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -47,8 +48,10 @@ rl.on("line", (line) => {
   }
   if (msg.method === "session/prompt") {
     writeFileSync(PROMPT_CAP, JSON.stringify(msg.params || {}));
+    out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-duty-session", update: { sessionUpdate: "tool_call", toolCallId: "call-1", title: "Read file", kind: "read", rawInput: { path: "README.md" }, status: "in_progress" } } });
+    out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-duty-session", update: { sessionUpdate: "tool_call_update", toolCallId: "call-1", status: "completed", content: [{ type: "content", content: { type: "text", text: "hello" } }] } } });
     out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-duty-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "OK" } } } });
-    return out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+    return out({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn", usage: { inputTokens: 12, outputTokens: 3, totalTokens: 15 } } });
   }
   out({ jsonrpc: "2.0", id: msg.id, result: {} });
 });
@@ -444,6 +447,7 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   fs.mkdirSync(dataRoot, { recursive: true });
   const { db } = openFacetDatabase({ file: path.join(dataRoot, "packs.db"), label: "packs" });
   const store = createAbilityStore({ db });
+  const workStore = createWorkStore({ backend: "memory" });
   const manifest = (version, content) => ({
     schema: "ability/1",
     id: "legal-research",
@@ -480,7 +484,7 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   const task = { id: "duty-ability-1", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
   let opened1;
   try {
-    opened1 = await openWorkHarnessSession(task, { env: env1, cwd: dir, pack: packDir, agent: "planner", mcpKey: null });
+    opened1 = await openWorkHarnessSession(task, { env: env1, cwd: dir, pack: packDir, agent: "planner", mcpKey: null, workStore, workSpace: "ability-dogfood", workNode: "test-node" });
     assert.equal(opened1.abilityContext.abilities[0].id, "legal-research");
     assert.equal(opened1.abilityContext.abilities[0].version, "1.0.0");
     assert.ok(opened1.abilityContext.mountId);
@@ -502,6 +506,38 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
     await opened1?.session?.stop();
   }
   const params1 = JSON.parse(fs.readFileSync(capture1, "utf8"));
+  const transcripts1 = workStore.listRecords("transcript", { taskId: "duty-ability-1" });
+  assert.equal(transcripts1.length, 1);
+  const transcript1 = transcripts1[0];
+  assert.equal(transcript1.schema, "work-transcript/1");
+  assert.equal(transcript1.executionId, opened1.abilityContext.executionId);
+  assert.equal(transcript1.mountId, opened1.abilityContext.mountId);
+  assert.equal(transcript1.abilityDigest, opened1.abilityContext.digest);
+  assert.equal(transcript1.space, "ability-dogfood");
+  assert.equal(transcript1.node, "test-node");
+  assert.equal(transcript1.sessionId, opened1.sessionId);
+  assert.equal(transcript1.harness, "acp");
+  assert.equal(transcript1.turnIndex, 1);
+  assert.equal(transcript1.prompt, "值守回合 1");
+  assert.equal(transcript1.promptChars, "值守回合 1".length);
+  assert.equal(transcript1.response, "OK");
+  assert.equal(transcript1.responseChars, 2);
+  assert.equal(transcript1.stopReason, "end_turn");
+  assert.equal(transcript1.usage.inputTokens, 12);
+  assert.equal(transcript1.usage.outputTokens, 3);
+  assert.equal(transcript1.usage.totalTokens, 15);
+  assert.equal(transcript1.toolEventCount, 2);
+  assert.equal(transcript1.toolEvents[0].type, "tool_call");
+  assert.equal(transcript1.toolEvents[0].callId, "call-1");
+  assert.equal(transcript1.toolEvents[0].toolName, "Read file");
+  assert.deepEqual(transcript1.toolEvents[0].args, { path: "README.md" });
+  assert.equal(transcript1.toolEvents[1].type, "tool_result");
+  assert.equal(transcript1.toolEvents[1].resultText, "hello");
+  assert.equal(transcript1.toolEvents[1].isError, false);
+  assert.equal(transcript1.error, null);
+  assert.equal(typeof transcript1.startedAt, "number");
+  assert.ok(transcript1.endedAt >= transcript1.startedAt);
+  assert.ok(transcript1.durationMs >= 0);
   const system1 = params1._meta?.systemPrompt?.append ?? "";
   const execution1Again = store.getSpawnExecution(opened1.abilityContext.executionId);
   assert.equal(execution1Again.runtime.promptText, system1);

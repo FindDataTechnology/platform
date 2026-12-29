@@ -49,7 +49,7 @@ export function workStoreError(code, message, details = {}) {
 }
 
 const LEASE_KINDS = new Set(["task", "tick"]);
-const RECORD_KINDS = new Set(["run", "evidence", "settlement", "ledger", "missed", "decision", "catalog"]);
+const RECORD_KINDS = new Set(["run", "evidence", "settlement", "ledger", "missed", "decision", "catalog", "transcript"]);
 
 function assertLeaseKind(kind) {
   if (!LEASE_KINDS.has(kind)) throw workStoreError("INVALID_LEASE_KIND", `unknown lease kind '${kind}' (known: ${[...LEASE_KINDS].join(", ")})`);

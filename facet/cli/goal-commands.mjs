@@ -325,6 +325,9 @@ async function createGoalDriveRuntime({ flags, deps = {}, goal, repoRoot }) {
         cliHarness: harness,
         cwd: repoRoot,
         attempt: meta?.attempt ?? 1,
+        workStore,
+        workSpace: config.space,
+        workNode: "facet-goal-drive",
         acp: deps.acp ?? null,
       }),
     }));
