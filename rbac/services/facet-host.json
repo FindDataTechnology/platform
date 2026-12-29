@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：469 条写 + 498 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：479 条写 + 508 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -23,6 +23,62 @@
     "unmatched": "deny"
   },
   "actions": [
+    {
+      "name": "abilities-get",
+      "title": "GET /api/abilities",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities"
+    },
+    {
+      "name": "abilities-post",
+      "title": "POST /api/abilities",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities"
+    },
+    {
+      "name": "abilities-id",
+      "title": "GET /api/abilities/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}"
+    },
+    {
+      "name": "abilities-id-versions-version",
+      "title": "GET /api/abilities/{id}/versions/{version}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/{id}/versions/{version}"
+    },
+    {
+      "name": "abilities-mounts-id",
+      "title": "GET /api/abilities/mounts/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/mounts/{id}"
+    },
+    {
+      "name": "abilities-mounts-id-refresh",
+      "title": "POST /api/abilities/mounts/{id}/refresh",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/mounts/{id}/refresh"
+    },
+    {
+      "name": "abilities-resolve",
+      "title": "POST /api/abilities/resolve",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/resolve"
+    },
+    {
+      "name": "abilities-validate",
+      "title": "POST /api/abilities/validate",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/validate"
+    },
     {
       "name": "ability-catalog",
       "title": "GET /api/ability-catalog",
@@ -6079,6 +6135,69 @@
       "path": "/api/tide/evidence-mappings"
     },
     {
+      "name": "tide-modes",
+      "title": "GET /api/tide/modes",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes"
+    },
+    {
+      "name": "tide-modes-experiments",
+      "title": "GET /api/tide/modes/experiments",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/experiments"
+    },
+    {
+      "name": "tide-modes-experiments-apply",
+      "title": "POST /api/tide/modes/experiments/apply",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/modes/experiments/apply"
+    },
+    {
+      "name": "tide-modes-experiments-report",
+      "title": "GET /api/tide/modes/experiments/report",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/experiments/report"
+    },
+    {
+      "name": "tide-modes-experiments-start",
+      "title": "POST /api/tide/modes/experiments/start",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/modes/experiments/start"
+    },
+    {
+      "name": "tide-modes-experiments-stop",
+      "title": "POST /api/tide/modes/experiments/stop",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/modes/experiments/stop"
+    },
+    {
+      "name": "tide-modes-recommend",
+      "title": "GET /api/tide/modes/recommend",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/recommend"
+    },
+    {
+      "name": "tide-modes-stats",
+      "title": "GET /api/tide/modes/stats",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/stats"
+    },
+    {
+      "name": "tide-modes-use",
+      "title": "POST /api/tide/modes/use",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/modes/use"
+    },
+    {
       "name": "tide-observation",
       "title": "GET /api/tide/observation",
       "kind": "read",
@@ -6189,6 +6308,27 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/tide/tasks"
+    },
+    {
+      "name": "tide-workstreams",
+      "title": "GET /api/tide/workstreams",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/workstreams"
+    },
+    {
+      "name": "tide-workstreams-action",
+      "title": "POST /api/tide/workstreams/action",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/workstreams/action"
+    },
+    {
+      "name": "tide-workstreams-create",
+      "title": "POST /api/tide/workstreams/create",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/workstreams/create"
     },
     {
       "name": "toolkits",
@@ -6798,6 +6938,10 @@
       "id": "viewer",
       "title": "只读",
       "actions": [
+        "abilities-get",
+        "abilities-id",
+        "abilities-id-versions-version",
+        "abilities-mounts-id",
         "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",
@@ -7247,6 +7391,11 @@
         "tide-evidence-bundle",
         "tide-evidence-bundles",
         "tide-evidence-mappings",
+        "tide-modes",
+        "tide-modes-experiments",
+        "tide-modes-experiments-report",
+        "tide-modes-recommend",
+        "tide-modes-stats",
         "tide-observation",
         "tide-overview",
         "tide-pool-policy-get",
@@ -7257,6 +7406,7 @@
         "tide-sprint",
         "tide-stories",
         "tide-tasks",
+        "tide-workstreams",
         "toolkits",
         "trace-turns",
         "trace-turns-id",
@@ -7302,6 +7452,14 @@
       "id": "operator",
       "title": "操作员",
       "actions": [
+        "abilities-get",
+        "abilities-post",
+        "abilities-id",
+        "abilities-id-versions-version",
+        "abilities-mounts-id",
+        "abilities-mounts-id-refresh",
+        "abilities-resolve",
+        "abilities-validate",
         "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",
@@ -8167,6 +8325,15 @@
         "tide-evidence-bundle",
         "tide-evidence-bundles",
         "tide-evidence-mappings",
+        "tide-modes",
+        "tide-modes-experiments",
+        "tide-modes-experiments-apply",
+        "tide-modes-experiments-report",
+        "tide-modes-experiments-start",
+        "tide-modes-experiments-stop",
+        "tide-modes-recommend",
+        "tide-modes-stats",
+        "tide-modes-use",
         "tide-observation",
         "tide-overview",
         "tide-pool-policy-get",
@@ -8183,6 +8350,9 @@
         "tide-sprint-stage-override",
         "tide-stories",
         "tide-tasks",
+        "tide-workstreams",
+        "tide-workstreams-action",
+        "tide-workstreams-create",
         "toolkits",
         "trace-turns",
         "trace-turns-id",
