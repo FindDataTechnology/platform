@@ -1,0 +1,43 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: erp-industry-templates-evidence
+    files:
+      - lib/erp-industry-templates.js
+      - test/erp-industry-templates.test.mjs
+      - test/fixtures/erp/industry-template-init.json
+      - scripts/test-erp-stories.mjs
+      - scripts/capture-erp-industry-template-receipt.mjs
+      - openspec/changes/erp-industry-templates-evidence/.openspec.yaml
+      - openspec/changes/erp-industry-templates-evidence/acceptance.yaml
+      - openspec/changes/erp-industry-templates-evidence/proposal.md
+      - openspec/changes/erp-industry-templates-evidence/specs/erp-industry-templates-evidence/spec.md
+      - openspec/changes/erp-industry-templates-evidence/tasks.yaml
+      - openspec/changes/erp-industry-templates-evidence/tasks.md
+      - openspec/changes/erp-industry-templates-evidence/receipts/new-tenant-template-init-2026-12-29.json
+      - product-blueprints/erp.yaml
+    acceptance:
+      - id: links-and-decl
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs erp-industry-templates-evidence
+    cls: codeable
+  - id: "2.1"
+    kind: verify
+    role: tide-verifier
+    change: erp-industry-templates-evidence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs erp-industry-templates-evidence
+      - id: probes-green
+        kind: command-succeeds
+        command: node scripts/test-erp-stories.mjs --story us-erp-industry-templates --scenario acc-erp-5 && node --test test/erp-industry-templates.test.mjs
+      - id: blueprint-strict
+        kind: command-succeeds
+        command: node scripts/check-product-blueprint.mjs --strict product-blueprints/erp.yaml
+    cls: codeable

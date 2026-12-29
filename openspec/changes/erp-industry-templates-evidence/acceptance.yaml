@@ -1,0 +1,7 @@
+# erp us-erp-industry-templates 场景证据声明（story-evidence-binding 格式）。
+scenarios:
+  - story: us-erp-industry-templates
+    scenario: acc-erp-5
+    kind: command-succeeds
+    target: node scripts/test-erp-stories.mjs --story us-erp-industry-templates --scenario acc-erp-5
+    expect: "pass"
