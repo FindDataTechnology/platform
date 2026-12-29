@@ -3,7 +3,7 @@
   "envelope": "spec-envelope/1",
   "id": "pkt-004-behavior-spec",
   "title": "行为规格：模式文档契约、运行态台账与对象库读模型",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "review",
   "owner": "tide",
   "objectType": "document",
@@ -66,7 +66,7 @@
           "实例固定在 deprecated 模板上时给出 TEMPLATE_DEPRECATED 警告，实例 templateState 标记 deprecated",
           "已发布版本被原地修改时被拒绝并返回 TEMPLATE_VERSION_IMMUTABLE"
         ],
-        "status": "planned"
+        "status": "passing"
       },
       {
         "id": "SCN-A1-OBJECT-GATE",
@@ -356,6 +356,10 @@
     {
       "version": "0.2.0",
       "change": "基于领域模型与探索简报补全行为规格：14 个 Given/When/Then 场景（覆盖 A1 深度校验/失败路径/对象门禁，A2 hybrid 与全量台账/取消关闭/字段级诊断/处置优先级，A3 对象库/v11/紧凑视图/页面口径，hybrid 六阶段五份必选门禁），10 条边界与反例、4 个待澄清问题；术语沿用领域模型通用语言，状态置 review"
+    },
+    {
+      "version": "0.3.0",
+      "change": "verify 阶段逐条复核：SCN-A1-REGISTRY-INTEGRITY 由 test/tide-mode-document-ledger-acceptance.test.mjs（SCN-A1-REGISTRY-INTEGRITY）与 test/object-template-cli.test.mjs 实测通过，状态由 planned 置为 passing；14/14 场景均具备真实可复跑证据"
     }
   ]
 }
