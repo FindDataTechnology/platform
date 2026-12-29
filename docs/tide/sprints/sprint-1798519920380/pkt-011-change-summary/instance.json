@@ -1,0 +1,119 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "zhesi（哲思立场与综合 API）清单在基线 72ae7b53c0 已处于 enforce（20 动作 / 6 角色，含 debater / synthesis_editor / grant_operator），scripts/rbac-local-stack.mjs 已含 verifyZhesiRoles() 6 项；本包用真实依赖复跑 A1 时修复两处阻塞：本地栈补齐缺失岗位策略未带团队归属被 Facet 400 ROLE_TEAM_REQUIRED 拒收、research 上游在 9.1 万行 DAAS 副本上系列聚合 5s+ 拖垮探针（改为隔离副本覆盖索引）。复跑通过：契约测试 17/17、ZHESI_ENFORCE_ACCEPTANCE 11/11、ZHESI_ROLE_SEPARATION 6/6、LOCAL_STACK_VERIFY 20/20（zhesi 3259 在列），全部外部服务清单均为 enforce，外部 RBAC 覆盖无 shadow 缺口。",
+    "changes": [
+      {
+        "area": "scripts/rbac-local-stack.mjs（ensurePolicies / sign / 导出）",
+        "description": "修复 A1 验收命令在当前基线的真实阻塞：Facet 保存面（us-rbac-role-inheritance A2）要求 role 策略声明必须带团队归属，而 ensurePolicies() 补齐缺失策略（knowledge-admin-delete-api-knowledge-pages-id-267e72）时未传 teamId，被 400 ROLE_TEAM_REQUIRED 拒收导致 up 中断。新增 STACK_TEAM=rbac-local-stack，补齐前先确保团队授权 rbac-local-stack-team-grant（principal=team:rbac-local-stack, resource=*, 全动作），新增 policyPostBody() 为 role 模板注入 teamId=rbac-local-stack（非 role 不注入），sign() 签发本地栈身份加 --team rbac-local-stack 以命中按团队落库的岗位策略（对既有 bare role 策略保持兼容）；导出 STACK_TEAM 与 policyPostBody 供契约测试。"
+      },
+      {
+        "area": "scripts/rbac-research-upstream.mjs（ensureSchema）",
+        "description": "修复本地栈启动/校验超时：当前 DAAS 副本 observations 约 91,871 行，/api/research/series 的 GROUP BY + MIN/MAX(date) 无覆盖索引时单次约 4.9s，本地栈 1.5s 探针中止后请求堆积阻塞事件循环，导致上游 research 60s 未就绪。在隔离副本的 ensureSchema() 增加覆盖索引 ix_observations_series (source, function_name, indicator, date)（不写 DAAS 原库），同查询实测 0.021s。"
+      },
+      {
+        "area": "test/rbac-local-stack.test.mjs",
+        "description": "新增两条契约测试：①「全部外部服务清单均已 enforce 且强制可信身份（无 shadow 缺口）」锁定 19+ 外部清单 mode/rollout.stage=enforce 且 identity.require=true，对应故事 so_that；②「本地栈补齐缺失岗位策略时注入团队归属并同步签发团队身份」直接验证 policyPostBody() 仅对 role 注入 teamId=rbac-local-stack，并锁定 sign 命令带 --team STACK_TEAM 与补齐前先落团队授权。"
+      },
+      {
+        "area": "rbac/services/zhesi.json；scripts/rbac-local-stack.mjs 的 verifyZhesiRoles()（基线已含，本次未改）",
+        "description": "复核确认基线即满足故事实现要求：zhesi.json schema=rbac-service/v1、kind=external、mode=enforce、rollout.stage=enforce、identity.require=true、identity.audience=zhesi、guard.unmatched=deny、20 动作、6 角色（viewer 7 / operator 20 / admin * / debater 14 / synthesis_editor 13 / grant_operator 8）；本地栈含 zhesi 上游 fd_zhesi_api.main:app:8208（隔离 SQLite /tmp/rbac-local-stack/zhesi/zhesi.db + 业务 Bearer token1）、代理 3259、读路径 /api/v1/cards/annals，verifyZhesiRoles() 6 项同名检查接入 up/verify。"
+      },
+      {
+        "area": "docs/rbac-service-onboarding.md（§6.17 / §6.22）",
+        "description": "§6.22 追加「复跑（2026-12-29，sprint-1798519920380 pkt-011 收口）」记录本次两处修复、复跑命令与真实输出；§6.17 环境注意补充本地栈岗位策略团队归属（rbac-local-stack 团队授权 + teamId + 身份 --team）与 research 隔离副本覆盖索引说明。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798519920380/pkt-011-change-summary/instance.json；docs/tide/sprints/sprint-1798519920380/pkt-011-architecture-impact/instance.json",
+        "description": "按 doc-change-summary@1.0.0 与 doc-architecture-spec@1.1.0 补全对象实例 blocks/refs/changelog，状态置为 review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/rbac-zhesi-enforce.test.mjs test/rbac-local-stack.test.mjs test/rbac-business-roles.test.mjs test/rbac-research-upstream.test.mjs",
+        "result": "tests 17 / pass 17 / fail 0（新增 2 条本地栈契约测试通过：全部外部清单 enforce 无 shadow 缺口、role 策略注入 teamId=rbac-local-stack 且签发身份带 --team；zhesi 清单 enforce/20 动作/6 角色/82 模板/越面不生成策略/本地栈 6 项检查、research façade 9 端点均通过）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-zhesi-acceptance.mjs",
+        "result": "退出码 0：ZHESI_ROLE_SEPARATION 6/6 passed；ZHESI_ENFORCE_ACCEPTANCE 11/11 passed（真实 fd-zhesi 上游 8148 可读 200；82 条角色策略 active-core=82/82 present=82 added=0；debater 读 200 allow / 授 grants 403；grant_operator 授 grants 201 allow / 综合检测 403；synthesis_editor 综合检测 200 allow / 授 grants 403；无 RBAC 凭证 401；撤销探测策略即拒 403；恢复即放行 200）",
+        "status": "passed"
+      },
+      {
+        "command": "FD_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-local-stack.mjs up",
+        "result": "退出码 0：17 个真实上游全部就绪（含 zhesi 8208）；策略就绪：已存在 5070 条，补齐 2 条（团队授权 rbac-local-stack-team-grant + 缺失的 knowledge admin 岗位策略带 teamId）；rbac-proxy fleet 就绪 20/20（enforce）；LOCAL_STACK_VERIFY 20/20 passed（zhesi 3259 viewer 读 200 verdict=allow mode=enforce、POST /api/v1/cards/argdown 403、无凭证 401，在列且全过）；ERP_ROLE_SEPARATION 6/6 passed；RESEARCH_ROLE_SEPARATION 9/9 passed；ZHESI_ROLE_SEPARATION 6/6 passed（debater 读 200 / 授 grants 403；grant_operator 授 grants 201 / 综合 403；synthesis_editor 综合 200 / 授 grants 403）；ACP_CHAT_ROLE_SEPARATION 6/6 passed；复跑后已执行 node scripts/rbac-local-stack.mjs down 停栈",
+        "status": "passed"
+      },
+      {
+        "command": "RBAC_REPOS_ROOT=/Users/chengsishi/finddata node scripts/rbac-onboarding.mjs check --service zhesi",
+        "result": "RBAC_ONBOARDING_CHECK OK services=1 actions=20 errors=0 warnings=0；zhesi [external/enforce] actions=20 roles=6 scan=20/20 routes",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "蓝图验收场景 A1 写的是 LOCAL_STACK_VERIFY 19/19 passed；当前 main 的外部 enforce 清单已是 20 份（zhesi 之后补入 research 与 zhiyantai），实测 20/20 passed 且 zhesi（3259）在列，计数差异来自蓝图成文后新增服务，不是覆盖缺口。",
+      "本地栈使用共享 tide 库策略面，本次 up 在库中新增了 rbac-local-stack-team-grant（team 通配授权）与 1 条带团队前缀的 knowledge admin 岗位策略；岗位声明收窄语义保证该团队授权不会放大已有岗位越面放行，且操作幂等（已存在不再补），但会改变共享库策略集合。",
+      "zhesi 业务鉴权仍由上游 Authorization: Bearer token1 承担，与 RBAC 身份凭证两层正交；本次为本地真实依赖栈实证，未改生产部署与生产策略库。",
+      "高负载环境下本地栈上游启动/探针仍可能受 Facet 800ms 熔断或 rbac-proxy 1500ms 裁决超时影响出现瞬时 503；本次已消除 research 聚合查询这一确定性慢点，其余属环境抖动，可通过重跑 verify 复验。",
+      "工作树内为运行真实依赖脚本创建了指向主仓 node_modules 的软链（.gitignore 已忽略，不入库）；.facet-acp-sessions.json 的改动由会话运行时写入，不属于本包变更。"
+    ],
+    "followUps": [
+      "下一次生产发布快照后，在生产 Pod 内复跑 node scripts/rbac-onboarding.mjs check --service zhesi 确认 enforce 清单随镜像生效。",
+      "后续若再有外部服务清单新增动作导致本地栈需要补齐岗位策略，保持通过 policyPostBody() 注入 teamId 并确保团队授权在位的约定。",
+      "蓝图故事 us-rbac-zhesi-enforce 的 status 仍为 ready，由 Tide gate/verdict 按本次验收证据结算，本包未手改蓝图。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "zhesi-manifest",
+      "path": "../../../../../rbac/services/zhesi.json"
+    },
+    {
+      "id": "local-stack",
+      "path": "../../../../../scripts/rbac-local-stack.mjs"
+    },
+    {
+      "id": "research-upstream",
+      "path": "../../../../../scripts/rbac-research-upstream.mjs"
+    },
+    {
+      "id": "local-stack-test",
+      "path": "../../../../../test/rbac-local-stack.test.mjs"
+    },
+    {
+      "id": "zhesi-acceptance",
+      "path": "../../../../../scripts/rbac-zhesi-acceptance.mjs"
+    },
+    {
+      "id": "zhesi-contract-test",
+      "path": "../../../../../test/rbac-zhesi-enforce.test.mjs"
+    },
+    {
+      "id": "onboarding-doc",
+      "path": "../../../../../docs/rbac-service-onboarding.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "补全 blocks（摘要/改动/验证/风险/后续）并置为 review：zhesi enforce 与三角色隔离复跑通过（契约 17/17、独立验收 11/11、本地栈 20/20、ZHESI 6/6），并修复 A1 命令暴露的岗位策略 teamId 补齐与 research 聚合索引两处阻塞"
+    }
+  ]
+}
