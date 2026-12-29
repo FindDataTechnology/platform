@@ -180,7 +180,7 @@
 2. [x] 千面 FACET 产品内文案、标题、页脚与三支柱口径对齐（三支柱平台阶梯、Tide 与领域解决方案入口、五语 locale）
 3. [x] 万星 Constellation 公开页面 / 文档命名与三支柱口径对齐（标题、首页、页脚、README、PRODUCT.md）
 4. [x] 壹座 Base 共享 locale 与 App Center 品牌口径对齐（assistant.brand、botsPage.type、共享导航文案）
-5. [x] 官网旧 `/solution/` 页面架构篇同步为三支柱口径，并通过 content check / astro build / discoverable check
+5. [x] 官网旧 `/solution/` 页面架构篇同步为三支柱口径，新增公开目录端点 `/solution-catalog.json`，并通过 content check / astro build / discoverable check
 
 ### Sprint 3（下一阶段）
 
