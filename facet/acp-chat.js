@@ -77,6 +77,9 @@ import {
   rulePublicationKey,
   summarizePublication,
 } from "../lib/rule-publications.js";
+import { abilityPromptContext } from "../lib/ability-context.js";
+import { refreshAbilityRuntime, resolveAbilityRuntime } from "../lib/ability-runtime.js";
+import { normalizeAbilityRefs } from "../packages/facet-kernel/src/ability.js";
 
 const HARNESS_LABELS = Object.freeze({
   doubao: "豆包 ACP",
@@ -793,6 +796,7 @@ export function summarizeContextBlock(block) {
 export function buildTurnContextManifest({
   prompt = [],
   publishedRulesText = "",
+  abilityText = "",
   userText = "",
   activeRules = [],
   attachments = [],
@@ -803,15 +807,19 @@ export function buildTurnContextManifest({
   effort = null,
 } = {}) {
   const rulesPrompt = String(publishedRulesText ?? "");
+  const abilityPrompt = String(abilityText ?? "");
   const user = String(userText ?? "");
+  const injectedPrefix = [rulesPrompt, abilityPrompt].filter((part) => part.trim()).join("\n\n");
   const blocks = prompt.map(summarizeContextBlock);
-  const combinedText = prompt[0]?.type === "text" && prompt[0].text === (rulesPrompt ? `${rulesPrompt}\n\n${user}` : user);
+  const combinedText = prompt[0]?.type === "text" && prompt[0].text === (injectedPrefix ? `${injectedPrefix}\n\n${user}` : user);
   const extraBlocks = combinedText ? blocks.slice(1) : blocks;
   const extraBytes = extraBlocks.reduce((sum, block) => sum + (block.bytes ?? 0), 0);
   const extraChars = extraBlocks.reduce((sum, block) => sum + (block.chars ?? 0), 0);
   const rulesSummary = contextTextSummary(rulesPrompt);
+  const abilitySummary = contextTextSummary(abilityPrompt);
   const userSummary = contextTextSummary(user);
   const rulesEstimated = estimateContextTokens(rulesPrompt);
+  const abilityEstimated = estimateContextTokens(abilityPrompt);
   const userEstimated = estimateContextTokens(user);
   const extraEstimated = extraBlocks.reduce((sum, block) => sum + (block.estimatedTokens ?? 0), 0);
   const mediaBlocks = blocks.filter((block) => block.media === true).length;
@@ -843,6 +851,16 @@ export function buildTurnContextManifest({
         text: rulesSummary.text,
         estimatedTokens: rulesEstimated,
         empty: rulesSummary.bytes === 0,
+      },
+      {
+        id: "abilities",
+        label: "Ability 层已挂载能力",
+        bytes: abilitySummary.bytes,
+        chars: abilitySummary.chars,
+        truncated: abilitySummary.truncated,
+        text: abilitySummary.text,
+        estimatedTokens: abilityEstimated,
+        empty: abilitySummary.bytes === 0,
       },
       {
         id: "user",
@@ -925,6 +943,16 @@ function legacyTurnContextManifest(turn) {
         captured: false,
         empty: ruleCount === 0,
         note: ruleCount === null ? "旧回合未记录规则注入信息" : `旧回合仅记录规则数 ${ruleCount}`,
+      },
+      {
+        id: "abilities",
+        label: "Ability 层已挂载能力",
+        bytes: null,
+        chars: null,
+        estimatedTokens: null,
+        captured: false,
+        empty: !(Number(turn?.contextMeta?.abilities) > 0),
+        note: Number.isFinite(turn?.contextMeta?.abilities) ? `旧回合仅记录挂载能力数 ${turn.contextMeta.abilities}` : "旧回合未记录 Ability 挂载信息",
       },
       {
         id: "user",
@@ -2375,7 +2403,7 @@ export function normalizeModes(modes) {
 }
 
 /** A session record is the persisted transcript; live state lives in AcpChatSession. */
-export function emptySessionRecord({ id, harness, cwd, model = null, effort = null }) {
+export function emptySessionRecord({ id, harness, cwd, model = null, effort = null, abilityRefs = null, packId = null }) {
   const at = nowIso();
   return {
     id,
@@ -2383,6 +2411,9 @@ export function emptySessionRecord({ id, harness, cwd, model = null, effort = nu
     cwd,
     model: model || null,
     effort: effort || null,
+    ...(Array.isArray(abilityRefs) && abilityRefs.length ? { abilityRefs } : {}),
+    ...(packId ? { packId } : {}),
+    abilityMount: null,
     title: "新对话",
     createdAt: at,
     updatedAt: at,
@@ -2442,8 +2473,9 @@ function writeRecord(dir, record) {
 
 /** Streamable session record + ACP child process. One session = one agent child. */
 export class AcpChatSession {
-  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null }) {
+  constructor({ record, storeDir, log = console, spawnSpecFor = localAcpSpawnSpec, rbac = null, rulePublications = null, onHandshakeMeta = null, abilityRuntime = null }) {
     this.storeDir = storeDir;
+    this.abilityRuntime = abilityRuntime || { resolve: resolveAbilityRuntime, refresh: refreshAbilityRuntime };
     this.rbac = rbac;
     this.rulePublications = rulePublications;
     this.onHandshakeMeta = onHandshakeMeta;
@@ -3341,6 +3373,52 @@ export class AcpChatSession {
     }
   }
 
+  #prepareAbilityTurn() {
+    const record = this.record;
+    const hasRefs = Array.isArray(record.abilityRefs) && record.abilityRefs.length > 0;
+    if (!hasRefs && !record.packId) return { prompt: "", meta: null, error: null };
+    const runtime = this.abilityRuntime || {};
+    let snapshot = null;
+    let mountId = record.abilityMount?.mountId ?? null;
+    let error = null;
+    if (mountId && typeof runtime.refresh === "function") {
+      const refreshed = runtime.refresh({ mountId, env: this.env || process.env });
+      if (refreshed?.ok && refreshed.snapshot) {
+        snapshot = refreshed.snapshot;
+        mountId = refreshed.mountId || mountId;
+        if (refreshed.changed) {
+          record.abilityMount = { mountId, digest: snapshot.digest, refreshedAt: nowIso() };
+        }
+      } else {
+        mountId = null;
+      }
+    }
+    if (!snapshot && typeof runtime.resolve === "function") {
+      const resolved = runtime.resolve({
+        refs: hasRefs ? record.abilityRefs : null,
+        packId: hasRefs && !record.packId ? null : record.packId ?? null,
+        agentId: record.id,
+        mode: "resident",
+        record: true,
+        env: this.env || process.env,
+      });
+      if (resolved?.ok && resolved.snapshot) {
+        snapshot = resolved.snapshot;
+        mountId = resolved.mountId ?? null;
+        record.abilityMount = { mountId, digest: snapshot.digest, resolvedAt: nowIso() };
+      } else {
+        error = resolved?.error || "ability resolve failed";
+      }
+    }
+    if (!snapshot) return { prompt: "", meta: { error }, error };
+    const ctx = abilityPromptContext(snapshot, { budgetChars: 16000 });
+    return {
+      prompt: ctx.prompt,
+      meta: { mountId, digest: snapshot.digest, abilities: ctx.mounted },
+      error: null,
+    };
+  }
+
   async runTurn(input, emit) {
     if (this.busy) {
       throw Object.assign(new Error("this session is already running a turn"), { code: "BUSY", status: 409 });
@@ -3424,13 +3502,19 @@ export class AcpChatSession {
           contentHash: rule.contentHash,
         }));
       }
+      const abilityTurn = this.#prepareAbilityTurn();
+      const abilityText = abilityTurn.prompt || "";
+      if (abilityTurn.meta) turn.ability = abilityTurn.meta;
       turn.contextMeta = {
         publishedRules: activeRules.length,
         mentions: mentions.map((mention) => mention.path).filter(Boolean),
         attachments: attachments.length,
+        ...(abilityTurn.meta ? { abilityMountId: abilityTurn.meta.mountId ?? null, abilityDigest: abilityTurn.meta.digest ?? null, abilities: Array.isArray(abilityTurn.meta.abilities) ? abilityTurn.meta.abilities.length : 0 } : {}),
+        ...(abilityTurn.error ? { abilityError: abilityTurn.error } : {}),
       };
+      const injectedPrefix = [publishedRulesText, abilityText].filter((part) => part.trim()).join("\n\n");
       const prompt = buildPromptBlocks({
-        text: publishedRulesText ? `${publishedRulesText}\n\n${userText}` : userText,
+        text: injectedPrefix ? `${injectedPrefix}\n\n${userText}` : userText,
         attachments,
         mentions,
         capabilities: this.record.capabilities,
@@ -3439,6 +3523,7 @@ export class AcpChatSession {
       turn.contextManifest = buildTurnContextManifest({
         prompt,
         publishedRulesText,
+        abilityText,
         userText,
         activeRules,
         attachments,
@@ -4516,7 +4601,16 @@ export function registerAcpChatRoutes(
       }
       const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : null;
       const effort = typeof body.effort === "string" && body.effort.trim() ? body.effort.trim() : null;
-      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model, effort });
+      let abilityRefs = null;
+      if (body.abilityRefs !== undefined && body.abilityRefs !== null) {
+        const normalized = normalizeAbilityRefs(body.abilityRefs);
+        if (!normalized.ok) {
+          return res.status(400).json({ error: "abilityRefs 不合法", code: "ABILITY_REFS_INVALID", details: normalized.errors });
+        }
+        abilityRefs = normalized.refs.length ? normalized.refs : null;
+      }
+      const packId = typeof body.packId === "string" && body.packId.trim() ? body.packId.trim() : null;
+      const record = emptySessionRecord({ id: newId("acp"), harness, cwd, model, effort, abilityRefs, packId });
       writeRecord(storeDir, record);
       const session = getLiveSession(record);
       res.status(201).json(session.summary());

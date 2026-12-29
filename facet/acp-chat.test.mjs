@@ -13,6 +13,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
+import { createAbilityStore } from "../lib/ability-store.js";
 import {
   AcpChatSession,
   buildPromptBlocks,
@@ -2483,4 +2485,64 @@ test("context snapshot: manifest sections, legacy turns, opaque note, markdown",
   assert.match(md, /captured=no/);
   assert.match(md, /Not visible to ACP/);
   assert.match(md, /Harness 内置 system prompt/);
+});
+
+
+test("AcpChatSession (resident) mounts bound ability and refreshes at turn boundary without republishing pack", async () => {
+  const { root, workspace, agent } = makeTempRoot();
+  const storeDir = path.join(root, "acp-chat");
+  const { db } = openFacetDatabase({ file: path.join(root, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  const manifest = (version, content) => ({
+    schema: "ability/1",
+    id: "legal-research",
+    name: "法律检索",
+    description: "检索法律法规并核验效力",
+    version,
+    skills: [{ name: "research", content }],
+  });
+  store.publish({ manifest: manifest("1.0.0", "v1.0.0 先核验效力再引用") });
+  const abilityRuntime = {
+    resolve: ({ refs, agentId }) => {
+      const r = store.resolve({ bindings: refs, agentId, mode: "resident" });
+      return { ok: true, snapshot: r.snapshot, mountId: r.mountId };
+    },
+    refresh: ({ mountId }) => {
+      const r = store.refreshMount(mountId);
+      return { ok: true, changed: r.changed, snapshot: r.snapshot, mountId };
+    },
+  };
+  let session;
+  try {
+    const record = recordFor({ workspace });
+    record.abilityRefs = [{ id: "legal-research", range: "^1.0.0" }];
+    session = new AcpChatSession({
+      record,
+      storeDir,
+      log: SILENT,
+      spawnSpecFor: spawnSpecFor(agent),
+      abilityRuntime,
+    });
+    const first = await session.runTurn("第一轮", () => {});
+    assert.equal(first.status, "done");
+    assert.match(first.blocks.find((b) => b.kind === "text").text, /v1\.0\.0 先核验效力再引用/);
+    assert.equal(first.contextMeta.abilities, 1);
+    assert.ok(first.contextMeta.abilityMountId);
+    const firstMountId = first.contextMeta.abilityMountId;
+    const firstDigest = first.contextMeta.abilityDigest;
+
+    store.publish({ manifest: manifest("1.1.0", "v1.1.0 新增类案检索指引") });
+    const second = await session.runTurn("第二轮", () => {});
+    assert.equal(second.status, "done");
+    const secondText = second.blocks.find((b) => b.kind === "text").text;
+    assert.match(secondText, /v1\.1\.0 新增类案检索指引/);
+    assert.doesNotMatch(secondText, /v1\.0\.0 先核验效力再引用/);
+    assert.equal(second.contextMeta.abilityMountId, firstMountId, "resident session reuses its mount record across turns");
+    assert.notEqual(second.contextMeta.abilityDigest, firstDigest, "turn boundary picks up the new ability version");
+    assert.equal(second.contextMeta.abilities, 1);
+    assert.equal(session.record.turns.at(-1).contextManifest.sections.find((sec) => sec.id === "abilities").empty, false);
+  } finally {
+    await session?.stop();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

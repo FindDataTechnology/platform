@@ -17,6 +17,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openWorkHarnessSession, normalizeAllowedHarnesses } from "./work-session.mjs";
+import { openFacetDatabase } from "../../lib/facet-pg-store.js";
+import { createAbilityStore } from "../../lib/ability-store.js";
 
 function tmpDir(prefix = "facet-work-session-") {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -433,4 +435,77 @@ test("normalizeAllowedHarnesses maps ACP lane aliases to local catalog names wit
   assert.deepEqual(normalizeAllowedHarnesses(["doubao-acp", "claude-acp", "codex-acp", "doubao-cdp"]), [
     "doubao-acp", "doubao", "claude-acp", "claude", "codex-acp", "codex", "doubao-cdp",
   ]);
+});
+
+
+test("work-session (spawn) resolves pack abilityRefs and picks up a new ability version with no pack republish", async () => {
+  const dir = tmpDir();
+  const dataRoot = path.join(dir, "data");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  const { db } = openFacetDatabase({ file: path.join(dataRoot, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  const manifest = (version, content) => ({
+    schema: "ability/1",
+    id: "legal-research",
+    name: "法律检索",
+    description: "检索法律法规并核验效力",
+    version,
+    skills: [{ name: "research", content }],
+  });
+  store.publish({ manifest: manifest("1.0.0", "SPAWN-ABILITY-V1 先核验效力") });
+  const packDir = path.join(dir, "pack");
+  fs.mkdirSync(packDir, { recursive: true });
+  fs.writeFileSync(path.join(packDir, "manifest.json"), JSON.stringify({
+    id: "duty-pack",
+    name: "值守包",
+    version: "1.0.0",
+    abilityRefs: [{ id: "legal-research", range: "^1.0.0" }],
+    agents: [{ id: "planner", name: "值守规划", persona: "你是值守规划岗：只读巡检。" }],
+    skills: [],
+    mcpServers: [],
+  }, null, 2));
+  const capture1 = path.join(dir, "session-new-1.json");
+  const fake1 = writeFakeAgent(dir, capture1);
+  const env1 = cleanEnv({
+    FACET_DATA_ROOT: dataRoot,
+    FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake1], harness: "acp" }),
+  });
+  const task = { id: "duty-ability-1", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+  let opened1;
+  try {
+    opened1 = await openWorkHarnessSession(task, { env: env1, cwd: dir, pack: packDir, agent: "planner", mcpKey: null });
+    assert.equal(opened1.abilityContext.abilities[0].id, "legal-research");
+    assert.equal(opened1.abilityContext.abilities[0].version, "1.0.0");
+    assert.ok(opened1.abilityContext.mountId);
+    await opened1.session.turn("值守回合 1", { taskId: "duty-ability-1" });
+  } finally {
+    await opened1?.session?.stop();
+  }
+  const params1 = JSON.parse(fs.readFileSync(capture1, "utf8"));
+  const system1 = params1._meta?.systemPrompt?.append ?? "";
+  assert.match(system1, /SPAWN-ABILITY-V1 先核验效力/);
+  assert.match(system1, /legal-research@1\.0\.0/);
+
+  // Publish 1.1.0 AFTER the pack was already resolved; a fresh spawn picks it up
+  // without any pack manifest/version change.
+  store.publish({ manifest: manifest("1.1.0", "SPAWN-ABILITY-V2 新增类案检索") });
+  const capture2 = path.join(dir, "session-new-2.json");
+  const fake2 = writeFakeAgent(dir, capture2);
+  const env2 = cleanEnv({
+    FACET_DATA_ROOT: dataRoot,
+    FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake2], harness: "acp" }),
+  });
+  let opened2;
+  try {
+    opened2 = await openWorkHarnessSession(task, { env: env2, cwd: dir, pack: packDir, agent: "planner", mcpKey: null });
+    assert.equal(opened2.abilityContext.abilities[0].version, "1.1.0");
+    assert.notEqual(opened2.abilityContext.digest, opened1.abilityContext.digest);
+    await opened2.session.turn("值守回合 2", { taskId: "duty-ability-1" });
+  } finally {
+    await opened2?.session?.stop();
+  }
+  const params2 = JSON.parse(fs.readFileSync(capture2, "utf8"));
+  assert.match(params2._meta?.systemPrompt?.append ?? "", /SPAWN-ABILITY-V2 新增类案检索/);
+  assert.doesNotMatch(params2._meta?.systemPrompt?.append ?? "", /SPAWN-ABILITY-V1/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

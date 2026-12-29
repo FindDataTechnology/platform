@@ -16,6 +16,7 @@
     "./harness": "./src/harness.js",
     "./capability": "./src/capability.js",
     "./capability-assembly": "./src/capability-assembly.js",
+    "./ability": "./src/ability.js",
     "./capability-profile": "./src/capability-profile.js",
     "./capability-attribution": "./src/capability-attribution.js",
     "./memory": "./src/memory.js",

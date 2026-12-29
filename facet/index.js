@@ -52,6 +52,9 @@ import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerTideNodeDispatchRoutes } from "./tide-node-dispatch.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
+import { registerAbilityRoutes } from "./ability-routes.js";
+import { createAbilityStore } from "../lib/ability-store.js";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
 import { registerObjectRoutes } from "./object-routes.js";
 import { refreshDomainSolutionMcpPacks } from "./domain-mcp-pack.js";
 import { refreshBuiltinPacks, BUILTIN_PACK_IDS } from "../server/builtin-pack-bootstrap.js";
@@ -740,6 +743,20 @@ registerSolutionRoutes(app, {
   dataRoot: DATA_ROOT,
   webDist: WEB_DIST,
 });
+
+// Versioned Ability registry (ability layer): packs/agents bind abilityRefs;
+// the runtime resolves them into immutable mount snapshots, so abilities can
+// be updated independently of pack releases.
+let abilityStore = null;
+try {
+  const abilityDb = openFacetDatabase({ file: path.join(DATA_ROOT, "packs.db"), label: "packs" }).db;
+  abilityStore = createAbilityStore({ db: abilityDb });
+} catch (err) {
+  console.warn(`[facet] ability registry unavailable: ${err?.message || err}`);
+}
+if (abilityStore) {
+  registerAbilityRoutes(app, { store: abilityStore, resolveUser });
+}
 
 // Versioned object documents live read face (`/api/object-documents`):
 // templates + instances + mode document plans are read per request so a new

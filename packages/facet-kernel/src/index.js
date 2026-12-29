@@ -19,9 +19,25 @@ import { createDshAdapterFactory, materializeDshProfile } from "./dsh.js";
 export * as harness from "./harness.js";
 export * as capability from "./capability.js";
 export * as capabilityAssembly from "./capability-assembly.js";
+export * as ability from "./ability.js";
 export * as capabilityProfile from "./capability-profile.js";
 export * as work from "./work.js";
 export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, createSessionHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES } from "./work.js";
+export {
+  ABILITY_SCHEMA,
+  ABILITY_MOUNT_SCHEMA,
+  canonicalJson,
+  abilityDigest,
+  parseSemver,
+  isValidSemver,
+  compareSemver,
+  satisfiesRange,
+  selectVersion,
+  validateAbilityManifest,
+  normalizeAbilityRefs,
+  normalizePackAbilityRefs,
+  resolveAbilityBindings,
+} from "./ability.js";
 export {
   CAPABILITY_SET_SCHEMA,
   CAPABILITY_KINDS,

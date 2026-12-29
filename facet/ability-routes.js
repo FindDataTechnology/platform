@@ -1,0 +1,123 @@
+// ── Ability registry routes ──────────────────────────────────────────────────
+//
+// GET  /api/abilities                               list abilities (public read)
+// GET  /api/abilities/:id[?version=]                latest/stable/selected version
+// GET  /api/abilities/:id/versions/:version          immutable version record
+// POST /api/abilities/validate                      validate an ability manifest
+// POST /api/abilities                               publish immutable version (creator/platform)
+// POST /api/abilities/resolve                       resolve refs/packId → mount snapshot
+// GET  /api/abilities/mounts/:id                    inspect a recorded mount
+// POST /api/abilities/mounts/:id/refresh            re-resolve at current catalog
+//
+// This is a new namespace (`/api/abilities`, schema ability-catalog/2) and does
+// not overwrite the existing display-only `/api/ability-catalog` v1 projection.
+
+import { validateAbilityManifest, normalizeAbilityRefs, ABILITY_SCHEMA } from "../packages/facet-kernel/src/ability.js";
+
+const DEFAULT_PUBLISH_GROUPS = ["creators", "platform", "admin"];
+
+function sendError(res, status, error, message, extra = {}) {
+  res.status(status).json({ error, message, ...extra });
+}
+
+function handleStoreError(res, err) {
+  const status = Number(err?.status) || 400;
+  res.status(status).json({
+    error: String(err?.code || "ability_error").toLowerCase(),
+    message: err?.message || String(err),
+    ...(Array.isArray(err?.details) && err.details.length ? { details: err.details } : {}),
+  });
+}
+
+export function registerAbilityRoutes(app, { store, resolveUser = null, publishGroups = DEFAULT_PUBLISH_GROUPS } = {}) {
+  if (!store) throw new TypeError("registerAbilityRoutes requires an ability store");
+  const allowed = new Set((publishGroups || DEFAULT_PUBLISH_GROUPS).map((g) => String(g).toLowerCase()));
+
+  const auth = (req) => (typeof resolveUser === "function" ? resolveUser(req) : null);
+  const canPublish = (user) => Boolean(user) && (user.groups || []).some((g) => allowed.has(String(g).toLowerCase()));
+
+  app.get("/api/abilities", (req, res) => {
+    res.setHeader("cache-control", "no-store");
+    const abilities = store.listAbilities();
+    res.json({ schema: "ability-catalog/2", count: abilities.length, abilities });
+  });
+
+  app.post("/api/abilities/validate", (req, res) => {
+    const manifest = req.body?.manifest ?? req.body;
+    const verdict = validateAbilityManifest(manifest);
+    res.status(verdict.ok ? 200 : 400).json({ ok: verdict.ok, schema: ABILITY_SCHEMA, errors: verdict.errors });
+  });
+
+  app.post("/api/abilities/resolve", (req, res) => {
+    try {
+      const body = req.body || {};
+      const mode = body.mode === "resident" ? "resident" : "spawn";
+      const record = body.record !== false;
+      const hasRefs = Array.isArray(body.bindings) || Array.isArray(body.refs);
+      const result = store.resolve({
+        bindings: hasRefs ? (body.bindings ?? body.refs) : null,
+        packId: body.packId ?? null,
+        agentId: body.agentId ?? null,
+        mode,
+        record,
+      });
+      res.json({ ok: true, mountId: result.mountId, snapshot: result.snapshot });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/mounts/:id", (req, res) => {
+    const mount = store.getMount(req.params.id);
+    if (!mount) return sendError(res, 404, "ability_mount_not_found", `ability mount '${req.params.id}' not found`);
+    res.json({ ok: true, mount });
+  });
+
+  app.post("/api/abilities/mounts/:id/refresh", (req, res) => {
+    try {
+      const result = store.refreshMount(req.params.id);
+      res.json({ ok: true, mountId: result.mountId, changed: result.changed, previousDigest: result.previousDigest, digest: result.digest, snapshot: result.snapshot, mount: result.mount });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.post("/api/abilities", (req, res) => {
+    const user = auth(req);
+    if (!user) return sendError(res, 401, "authentication_required", "Authentication is required to publish an ability");
+    if (!canPublish(user)) return sendError(res, 403, "forbidden", `Publishing an ability requires one of groups: ${[...allowed].join(", ")}`);
+    try {
+      const body = req.body || {};
+      const manifest = body.manifest ?? body;
+      const result = store.publish({ manifest, channel: body.channel || "stable", publishedBy: user.email || null });
+      res.status(result.unchanged ? 200 : 201).json({
+        ok: true,
+        unchanged: result.unchanged,
+        abilityId: result.abilityId,
+        version: result.version,
+        digest: result.digest,
+        channel: result.channel || body.channel || "stable",
+        publishedAt: result.publishedAt,
+      });
+    } catch (err) {
+      handleStoreError(res, err);
+    }
+  });
+
+  app.get("/api/abilities/:id/versions/:version", (req, res) => {
+    const version = store.getVersion(req.params.id, req.params.version);
+    if (!version) return sendError(res, 404, "ability_version_not_found", `ability '${req.params.id}@${req.params.version}' not found`);
+    res.json({ ok: true, abilityId: req.params.id, ...version });
+  });
+
+  app.get("/api/abilities/:id", (req, res) => {
+    const version = typeof req.query.version === "string" && req.query.version.trim() ? req.query.version.trim() : null;
+    const ability = store.getAbility(req.params.id, { version });
+    if (!ability) return sendError(res, 404, "ability_not_found", `ability '${req.params.id}' not found`);
+    res.json({ ok: true, ability });
+  });
+
+  return app;
+}
+
+export { normalizeAbilityRefs, validateAbilityManifest };

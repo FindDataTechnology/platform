@@ -1,0 +1,139 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { openFacetDatabase } from "../lib/facet-pg-store.js";
+import { createAbilityStore } from "../lib/ability-store.js";
+import { registerAbilityRoutes } from "./ability-routes.js";
+
+let seq = 0;
+async function listen(app) {
+  return new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+}
+
+function manifest(version, over = {}) {
+  return {
+    schema: "ability/1",
+    id: "legal-research",
+    name: "法律检索",
+    description: "检索法律法规与案例并核验效力",
+    version,
+    skills: [{ name: "research", content: `v${version} 检索指引` }],
+    ...over,
+  };
+}
+
+async function setup() {
+  seq += 1;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ability-routes-${process.pid}-${seq}-`));
+  const { db } = openFacetDatabase({ file: path.join(dir, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  const app = express();
+  app.use(express.json());
+  let currentUser = null;
+  registerAbilityRoutes(app, { store, resolveUser: () => currentUser });
+  const server = await listen(app);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const request = async (method, route, body) => {
+    const r = await fetch(`${base}${route}`, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  return {
+    store,
+    request,
+    setUser: (u) => { currentUser = u; },
+    teardown: () => new Promise((r) => server.close(r)),
+  };
+}
+
+test("read routes are public; publish requires creators/platform group", async () => {
+  const s = await setup();
+  try {
+    let r = await s.request("GET", "/api/abilities");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.schema, "ability-catalog/2");
+    assert.equal(r.body.count, 0);
+
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 401);
+
+    s.setUser({ email: "reader@example.com", groups: ["reader"] });
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 403);
+
+    s.setUser({ email: "owner@example.com", groups: ["creators"] });
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.abilityId, "legal-research");
+    assert.equal(r.body.version, "1.0.0");
+    assert.ok(r.body.digest);
+
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.unchanged, true);
+    r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0", { description: "改一下" }) });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, "ability_version_immutable");
+
+    r = await s.request("POST", "/api/abilities/validate", { manifest: manifest("2.0.0") });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    r = await s.request("POST", "/api/abilities/validate", { manifest: manifest("bad") });
+    assert.equal(r.status, 400);
+    assert.equal(r.body.ok, false);
+  } finally {
+    await s.teardown();
+  }
+});
+
+test("GET detail/version, resolve, refresh, and packId routes work end-to-end", async () => {
+  const s = await setup();
+  try {
+    s.setUser({ email: "owner@example.com", groups: ["platform"] });
+    let r = await s.request("POST", "/api/abilities", { manifest: manifest("1.0.0") });
+    assert.equal(r.status, 201);
+    r = await s.request("GET", "/api/abilities/legal-research");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ability.version, "1.0.0");
+    r = await s.request("GET", "/api/abilities/legal-research/versions/1.0.0");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.version, "1.0.0");
+    r = await s.request("GET", "/api/abilities/legal-research/versions/9.9.9");
+    assert.equal(r.status, 404);
+    r = await s.request("GET", "/api/abilities/nope");
+    assert.equal(r.status, 404);
+
+    r = await s.request("POST", "/api/abilities/resolve", { bindings: [{ id: "legal-research", range: "^1.0.0" }], agentId: "agent-1", mode: "resident" });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.snapshot.schema, "ability-mount/1");
+    assert.equal(r.body.snapshot.abilities[0].version, "1.0.0");
+    const mountId = r.body.mountId;
+    assert.ok(mountId);
+
+    await s.request("POST", "/api/abilities", { manifest: manifest("1.2.0") });
+    r = await s.request("POST", `/api/abilities/mounts/${mountId}/refresh`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.changed, true);
+    assert.equal(r.body.snapshot.abilities[0].version, "1.2.0");
+
+    r = await s.request("GET", `/api/abilities/mounts/${mountId}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.mount.snapshot.abilities[0].version, "1.2.0");
+    assert.equal(r.body.mount.mode, "resident");
+
+    s.store.db; // db lives in store closure; pack resolution tested in store test
+    r = await s.request("POST", "/api/abilities/resolve", {});
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, "ability_refs_required");
+  } finally {
+    await s.teardown();
+  }
+});

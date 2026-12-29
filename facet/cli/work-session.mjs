@@ -27,6 +27,8 @@ import { createHash } from "node:crypto";
 import { workError, parseTurnDeclaration, detectQuotaNotice } from "../../packages/facet-kernel/src/work.js";
 import { writeCoreEnvFile } from "./core-install.mjs";
 import { buildCapabilityContext } from "../../lib/capability-context.js";
+import { abilityPromptContext } from "../../lib/ability-context.js";
+import { resolveAbilityRuntime } from "../../lib/ability-runtime.js";
 import {
   buildWorkMcpPlan,
   mcpWiringPromptSection,
@@ -224,6 +226,9 @@ export async function buildPackSessionContext({
       agent: { id: capability.agent.id, name: capability.agent.name ?? capability.agent.id },
       persona: capability.persona,
       source: pack.source?.kind ?? null,
+      ...(Array.isArray(pack?.manifest?.abilityRefs) && pack.manifest.abilityRefs.length
+        ? { abilityRefs: pack.manifest.abilityRefs }
+        : {}),
     },
     systemPrompt: capability.systemPrompt,
     capability,
@@ -1239,6 +1244,42 @@ export async function openWorkHarnessSession(task, opts = {}) {
       }
     }
   }
+  // Ability layer (spawn runtime): a card may bind abilityRefs directly, or a
+  // pack may declare abilityRefs on its latest manifest — the runtime resolves
+  // them at spawn time so ability updates land without a pack version bump.
+  let abilityContext = null;
+  if (env?.FACET_WORK_ABILITY_CONTEXT !== "0") {
+    const cardAbilityRefs = Array.isArray(task?.card?.abilityRefs)
+      ? task.card.abilityRefs
+      : Array.isArray(cardInput.abilityRefs) ? cardInput.abilityRefs : null;
+    const packAbilityRefs = Array.isArray(packContext?.pack?.abilityRefs) && packContext.pack.abilityRefs.length
+      ? packContext.pack.abilityRefs
+      : null;
+    const explicitPackId = nonEmptyString(cardInput.packId) ?? nonEmptyString(task?.card?.packId) ?? null;
+    const effectiveRefs = cardAbilityRefs?.length ? cardAbilityRefs : packAbilityRefs;
+    if (effectiveRefs?.length || explicitPackId) {
+      const resolved = resolveAbilityRuntime({
+        refs: effectiveRefs?.length ? effectiveRefs : null,
+        packId: effectiveRefs?.length ? null : explicitPackId,
+        agentId: task?.id ?? task?.taskId ?? null,
+        mode: "spawn",
+        record: true,
+        env,
+      });
+      if (resolved.ok && resolved.snapshot) {
+        const ctx = abilityPromptContext(resolved.snapshot, { budgetChars: 16000 });
+        abilityContext = { mountId: resolved.mountId, digest: resolved.snapshot.digest, abilities: ctx.mounted };
+        if (ctx.prompt) {
+          systemPrompt = systemPrompt ? `${systemPrompt}\n\n${ctx.prompt}` : ctx.prompt;
+          if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
+        }
+      } else if (effectiveRefs?.length) {
+        abilityContext = { error: resolved.error || "ability resolve failed", code: resolved.code || null };
+      } else {
+        abilityContext = { skipped: true, reason: resolved.error || resolved.code || "pack has no abilityRefs" };
+      }
+    }
+  }
   const narrativePack = await resolveNarrativeContextForTask(task, { env, opts, harness: agent.harness });
   const narrativePromptSection = narrativePack ? buildNarrativeHarnessPromptSection(narrativePack) : "";
   if (narrativePromptSection) {
@@ -1522,6 +1563,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
     ...(attempt > 1 ? { attempt } : {}),
     ...(leaseMeta ? { sessionLane: leaseMeta.lane, lease: leaseMeta } : {}),
     ...(capabilityContext ? { capabilityContext } : {}),
+    ...(abilityContext ? { abilityContext } : {}),
     ...(narrativeContextRef ? { narrativeContext: narrativeContextRef } : {}),
     ...(runtimeAssemblyForAudit ? { runtimeAssembly: runtimeAssemblyForAudit } : {}),
     ...(runtimeAudit ? { runtimeAudit } : {}),
