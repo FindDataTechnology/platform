@@ -1,0 +1,208 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "收尾归档 change legal-text-caliber-retrieval-evidence（legal-text 蓝图 us-lt-caliber-retrieval 的场景证据载体）：16/16 任务已勾且 delta spec 已带 Purpose，执行 openspec archive legal-text-caliber-retrieval-evidence --yes 将活跃 change 目录移入 openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/ 并把 delta spec 合并为主规格 openspec/specs/legal-text-caliber-retrieval-evidence/spec.md（+3 added / ~0 / -0）；归档前后场景判据 A1/A2 探针均 pass、legal-text 单测 59/59、声明校验与蓝图 strict、主规格 strict 通过，活跃 change 清单与 Goal Loop 候选均不再含本 change，本摘要对象实例按 doc-change-summary@1.0.0 补全为 review。",
+    "changes": [
+      {
+        "area": "openspec/changes/legal-text-caliber-retrieval-evidence/ → openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/",
+        "description": "归档收尾：先确认 delta spec 的 `## Purpose` 已存在（node scripts/openspec-ensure-purpose.mjs 报「ensure-purpose: legal-text-caliber-retrieval-evidence 已在 delta spec 带 Purpose（或无需补齐）」，未改 spec 内容），备份 openspec/specs 后执行 `openspec archive legal-text-caliber-retrieval-evidence --yes`：Task status ✓ Complete；Specs to update: legal-text-caliber-retrieval-evidence: create；6 个文件（.openspec.yaml / acceptance.yaml / proposal.md / tasks.md / tasks.yaml / specs/legal-text-caliber-retrieval-evidence/spec.md）原样迁入归档目录；归档后 openspec list 不再列出本 change。不改代码、测试或蓝图正文。"
+      },
+      {
+        "area": "openspec/specs/legal-text-caliber-retrieval-evidence/spec.md",
+        "description": "openspec archive 合并生成主规格（+3 added / ~0 / -0）：把 delta spec 转为 `## Purpose` + `## Requirements`（3 条 Requirement / 3 个 Scenario），锁定按文书类型/层级/时效口径收窄且命中逐条显式携带口径维度与 provenance、口径过滤后零命中返回 NO_RESULTS_UNDER_CALIBER 空态不混入放宽口径结果、场景判据以真实实现的可复跑探针（A1/A2）与 acceptance.yaml / 蓝图 links.changes 双侧登记为证据；Purpose 沿用 delta 原文无占位句，`openspec validate legal-text-caliber-retrieval-evidence --strict` 报 Specification is valid。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-121946/pkt-002-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 模板补全 Tide 初始化的对象实例：写入 summary / changes / verification / risks / followUps，refs 以相对路径指向归档 change 的 proposal / acceptance / tasks.md / tasks.yaml / delta spec、合并后的主规格、product-blueprints/legal-text.yaml、探针脚本 scripts/test-legal-text-stories.mjs 与实现/单测文件；version 由 0.1.0 置 1.0.0、status 由 draft 置 review，changelog 追加本次记录；保留 id/title/owner/objectType/kind/template 字段不变。可选交付物 architecture-impact 未产出：本次仅归档 change 并合并主规格，changed files 不含 docs/adr、docs/architecture、docs/tide/architecture、modes/、objects/modes/、objects/templates/、packs/architecture-artifacts/、schemas/ 或架构模块清单，未触发 when=architecture_changed。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate legal-text-caliber-retrieval-evidence --strict（归档前）",
+        "result": "exit 0：Change 'legal-text-caliber-retrieval-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/openspec-ensure-purpose.mjs --root . --change legal-text-caliber-retrieval-evidence",
+        "result": "exit 0：ensure-purpose: legal-text-caliber-retrieval-evidence 已在 delta spec 带 Purpose（或无需补齐）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs legal-text-caliber-retrieval-evidence（归档前）",
+        "result": "exit 0：legal-text-caliber-retrieval-evidence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A1（归档前、归档后各复跑一次）",
+        "result": "exit 0：pass us-lt-caliber-retrieval.A1: 跨类型查询（statute/case/govdoc）按「仅现行有效」过滤后 3 条全为现行有效（挡掉 3 条），逐条带口径维度（case,govdoc,statute）；按文书类型/层级收窄分别命中的 case 与 govdoc/provincial 亦口径一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-caliber-retrieval --scenario A2（归档前、归档后各复跑一次）",
+        "result": "exit 0：pass us-lt-caliber-retrieval.A2: 口径过滤后零命中返回空态「当前口径下无结果：文书类型：全部；层级：全部；时效：现行有效。（放宽口径本会命中 1 条，已按口径严格过滤，未混入）」，放宽口径的 1 条未混入",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/legal-text-caliber.test.js server/routes/legal-text.test.js（归档前、归档后各执行一次）",
+        "result": "exit 0：tests 59 / pass 59 / fail 0 / cancelled 0 / skipped 0（归档前 duration_ms 336.975，归档后 duration_ms 270.538）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-legal-text-stories.mjs --story us-lt-cited-conclusion --scenario A1 && ... --scenario A2",
+        "result": "exit 0：两条既有故事探针回归均 pass（A1 检索 3 条结论展开 3 条引用均回链真实段落且可达；A2 来源缺失/不可读的 2 条结论均保留引用并标注「出处不可达」）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js",
+        "result": "exit 0：tests 8 / pass 8 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/legal-text.yaml（归档前、归档后各执行一次）",
+        "result": "exit 0：product-blueprints/legal-text.yaml: OK — 2 story(ies), version 3；✔ strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive legal-text-caliber-retrieval-evidence --yes",
+        "result": "exit 0：Task status: ✓ Complete；Specs to update: legal-text-caliber-retrieval-evidence: create；Applying changes to openspec/specs/legal-text-caliber-retrieval-evidence/spec.md: + 3 added；Totals: + 3, ~ 0, - 0, → 0；Change 'legal-text-caliber-retrieval-evidence' archived as '2026-12-29-legal-text-caliber-retrieval-evidence'",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate legal-text-caliber-retrieval-evidence --strict（归档后主规格）",
+        "result": "exit 0：Specification 'legal-text-caliber-retrieval-evidence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec list --json（归档后）",
+        "result": "active changes: 11，has legal-text-caliber-retrieval-evidence: false（活跃清单仍含其他并行 change，不含本 change）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs legal-text-caliber-retrieval-evidence（归档后）",
+        "result": "exit 0：legal-text-caliber-retrieval-evidence: no acceptance.yaml scenarios (ok)（脚本只扫描 openspec/changes/<id> 活跃目录，归档后由归档内 acceptance.yaml 与 check-product-blueprint.mjs 保留核对）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/probe-blueprint-carrier-gap.mjs legal-text 2（归档后）",
+        "result": "exit 0：probe: legal-text unlinked stories now=0 (total=2); required < 2；probe: carrier gap shrank — pass",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import {scanRepoGaps} from \"./lib/goal-loop-scanner.js\"; scanRepoGaps({repoRoot: process.cwd(), blueprint: \"legal-text\", limit: 0})'（归档前后对比）",
+        "result": "exit 0：归档前 12 个候选中 legal-text 命中 1 条（change:legal-text-caliber-retrieval-evidence）；归档后 11 个候选中 legal-text 命中 0 条（本 change 与故事缺口已闭合）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/tide-blueprint.mjs show us-lt-caliber-retrieval --json（归档后）",
+        "result": "exit 0：verdict=ready、declaredStatus=ready；changes 含 legal-text-caliber-retrieval-evidence（gateVerdict=null）；scenarioCoverage {total:2, declared:2, missing:[]}；missingEvidence [A1, A2]；reasons 仅 evidence_missing（归档前另有 change_not_passed）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "exit 1：仓库级仍因 8 个其他并行 complete-but-open change 报红（agent-rbac-erp-verticals-enforce-evidence 13/13、agent-rbac-knowledge-enforce-evidence 11/11、agent-rbac-onboarding-mode-evidence 16/16、bench-observation-ontology-metric-defs-evidence 19/19、sentiment-analysis-quickstart-guide-evidence 12/12、serious-social-voice-meeting-evidence 19/19、serious-text-time-validity-evidence 10/10、wanxing-listing-review-evidence 14/14）；offender 清单不含 legal-text-caliber-retrieval-evidence",
+        "status": "failed"
+      },
+      {
+        "command": "git show main:<path> | diff -q - <path>（归档目录 6 文件 + 主规格，共 7 个路径逐一比对）",
+        "result": "exit 0：7 条全部 SAME（并行 sprint-20261229-114008 pkt-004 已在 main 归档同一 change，commit 1bb8099c03；本基线 91eb60fe27 早于该提交，本包归档产物与 main 现有文件逐字节一致）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-121946/pkt-002-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })'",
+        "result": "status=present；detail=对象实例有效（doc-change-summary@1.0.0 · review）；checks=[no-placeholder-markers, refs-resolve]；warnings=[]；errors=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "故事 us-lt-caliber-retrieval 的 status 保持 ready、本包未改动 product-blueprints/legal-text.yaml；tide-blueprint show 仍列 missingEvidence [A1, A2] 与 gateVerdict=null，是否晋级 verified 由 Tide gate/verdict 按 acceptance.yaml 场景证据结算，不手改蓝图。",
+      "并行 sprint sprint-20261229-114008 的 pkt-004 已在 main 归档同一 change（commit 1bb8099c03，main 现含归档目录与主规格）；本工作包基线 91eb60fe27（12:18:36）早于该提交，归档产物与 main 现有 7 个文件逐字节一致，集成合并按相同内容应无冲突，但集成器需知晓该重复来源。",
+      "仓库级 scripts/test-openspec-archive-hygiene.mjs 仍红，为其他 8 个并行未归档 complete-but-open change 的既有问题（本次 offender 清单不含本 change），与本收尾包无关。",
+      "工作树无 node_modules；验证期间按同批 worktree 惯例临时软链 node_modules -> /Users/chengsishi/finddata/paas/node_modules（已被 .gitignore 忽略，未入库）以运行 blueprint / 声明校验脚本，收尾已移除软链。",
+      "可选交付物 architecture-impact 未产出：changed files 仅涉及 openspec/ 与 docs/tide/sprints/，未触及架构路径，architecture_changed 条件未触发。",
+      ".facet-acp-sessions.json 为会话运行态既有修改，未纳入本包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 对已归档 legal-text-caliber-retrieval-evidence 的 A1/A2 场景证据结算通过后，us-lt-caliber-retrieval 可晋级 verified（不要手改蓝图 status）。",
+      "并行收尾包完成后复跑 node --test scripts/test-openspec-archive-hygiene.mjs，确认仓库级 complete-but-open offender 清零。",
+      "集成器合并本包到 sprint 集成分支时，若 main 已含 sprint-20261229-114008 的同名归档产物（内容字节一致），可按相同内容直接落 main 无需重复冲突处理。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "archived-change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/proposal.md"
+    },
+    {
+      "id": "archived-change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/acceptance.yaml"
+    },
+    {
+      "id": "archived-change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/tasks.md"
+    },
+    {
+      "id": "archived-change-tasks-yaml",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/tasks.yaml"
+    },
+    {
+      "id": "archived-change-spec-delta",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-legal-text-caliber-retrieval-evidence/specs/legal-text-caliber-retrieval-evidence/spec.md"
+    },
+    {
+      "id": "merged-main-spec",
+      "path": "../../../../../openspec/specs/legal-text-caliber-retrieval-evidence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/legal-text.yaml"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-legal-text-stories.mjs"
+    },
+    {
+      "id": "caliber-implementation",
+      "path": "../../../../../lib/legal-text-caliber.js"
+    },
+    {
+      "id": "caliber-route",
+      "path": "../../../../../server/routes/legal-text.js"
+    },
+    {
+      "id": "caliber-unit-test",
+      "path": "../../../../../lib/legal-text-caliber.test.js"
+    },
+    {
+      "id": "caliber-route-test",
+      "path": "../../../../../server/routes/legal-text.test.js"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 收尾归档 change legal-text-caliber-retrieval-evidence：确认 delta spec 有 Purpose 后执行 openspec archive --yes 归档为 2026-12-29-legal-text-caliber-retrieval-evidence，并合并主规格 openspec/specs/legal-text-caliber-retrieval-evidence/spec.md（+3 Requirement / 3 Scenario）；归档前后复跑 A1/A2 探针 pass、legal-text 单测 59/59、蓝图与主规格 strict 通过、Goal Loop 候选对本 change 0 命中；补全本变更摘要对象实例并置 status=review。"
+    }
+  ]
+}
