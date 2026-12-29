@@ -1,0 +1,179 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "ability-training-foundation-spec",
+  "title": "ability-training 基线规格",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "spec-driven-spec",
+  "template": {
+    "id": "doc-spec-driven-spec",
+    "version": "1.0.0",
+    "digest": "sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe"
+  },
+  "blocks": {
+    "summary": "ability-training 基线规格：定义能力训练数据从不可变 ability 版本与 spawn 挂载快照，到确定性导出、训练就绪门禁、可消费数据包与后续训练/评估闭环的长期契约、边界与验证方式。",
+    "goals": [
+      "能力定义可以快速拆分、合并、更名和升级，历史训练样本仍按不可变 ability@version 与 append-only 谱系可追溯。",
+      "从 bench_obs 观测事实生成确定性训练导出（稳定 dataset_id、split-safe 分组、截断保全），并提供可复算的校验、增量合并与内容级 diff。",
+      "训练准入由显式 preset（sft-ready / strict）和具名 blocker 裁决，默认档不会掩盖严格档的阻断项，门禁不自动修复数据。",
+      "训练包可直接消费且自描述：splits、sft、agentic、dataset_card、package_manifest 与产物索引齐全，缺失观测保持 null。",
+      "为后续训练/评估/适配器闭环预留可追溯契约：训练只消费已验证 package，评估与回滚绑定 package_id/dataset_id。"
+    ],
+    "nonGoals": [
+      "不自建训练平台、调度器、消息队列、特征库、向量库、审批系统或模型注册中心。",
+      "不从零预训练、不做全参数微调、不绑定特定厂商 chat template 或单一 harness。",
+      "不强制 ability 与 spawn 一一绑定或冻结定义；只通过版本不可变与 append-only 谱系保证历史可追溯。",
+      "不估算 token、不把积分或配额换算成 token/成本；缺失的 token/cost/latency 保持 null。",
+      "不自动重切 split、不自动清洗泄漏、不自动删改训练行来绕过门禁；只做确定性诊断与显式裁决。",
+      "不声称语义等价或语义改写检测；仅支持 exact 指纹与确定性的 Unicode/大小写/空白归一化诊断。",
+      "不重复实现观测内核（bench-observation.yaml）或 ADM 选项打分模型专属方案（ability-decision-model.yaml）。"
+    ],
+    "requirements": [
+      {
+        "id": "REQ-LINEAGE-01",
+        "statement": "ability 发布版本 MUST 不可变；split/merge/rename/replace/deprecate 关系 SHALL 以 append-only 谱系边记录；每次 spawn MUST 记录实际挂载的 ability 版本列表与 ability_set_digest，训练导出按不可变版本与谱系家族归因。",
+        "acceptance": [
+          "重复登记同一条谱系边幂等返回 unchanged，不覆盖或删除旧边。",
+          "spawn 执行快照包含 abilities[{id,version,digest}] 与 ability_set_digest；旧历史样本仍指向原发布版本。",
+          "挂载多个 ability 的 spawn 显式标为 multi_ability_unattributed，不进入单能力 training_rows 的 single_ability 细分。",
+          "谱系家族按弱连通分量计算，同一 spawn 在一个家族只计一次；家族不表示各版本定义等价。"
+        ]
+      },
+      {
+        "id": "REQ-EXPORT-02",
+        "statement": "训练导出 SHALL 从 bench_obs 观测事实生成 training_rows.jsonl 与 manifest，包含稳定 dataset_id、split-safe 任务分组、截断保全与增量 lineage；validate-export MUST 可重算校验导出完整性。",
+        "acceptance": [
+          "同一源数据与相同 split_seed/split_basis/ratio 配置重复导出，得到相同 dataset_id、training_rows digest 与逐组 split 归属。",
+          "同一 task group 的 eligible 样本必须落在同一 split；有 exact 指纹合并规则时按 split_basis 将共享指纹的组并到同一 split。",
+          "篡改 training_rows、manifest 计数或 digest 后，validate-export 返回 invalid 并给出具名 failed_check。",
+          "transcript/evidence 截断只影响导出视图，保留 preservation 元数据与完整事实 digest/source_fact_id，不伪造完整内容。"
+        ]
+      },
+      {
+        "id": "REQ-READY-03",
+        "statement": "训练准入 SHALL 由只读 assess-export 按显式 preset 与策略裁决，输出 ready、ready_with_warnings 或 blocked，并列出具名 blocker 与 informational 信号；门禁 MUST NOT 修改导出行、split 或泄漏。",
+        "acceptance": [
+          "sft-ready 默认可在 9 行三 split smoke 导出上返回 ready；strict 要求 eligible_rows>=10 且每 split>=2，未达标返回 blocked 并列 eligible_rows_minimum 与 split_minimum_rows。",
+          "显式参数可覆盖 preset，policy 记录生效 preset、preset_defaults 与覆盖来源；负参数报参数错误。",
+          "optional_signals_observation 仅作 informational：tokens/cost/latency 缺失不阻塞 ready，也不估算或换算积分。",
+          "blocked 导出在 package-export --require-ready 下被拒绝并非零退出；门禁不自动重 split、清洗泄漏或增补样本。"
+        ]
+      },
+      {
+        "id": "REQ-PACKAGE-04",
+        "statement": "通过校验的导出 SHALL 可打包为自描述训练包，固定包含 splits/{train,validation,test}.jsonl、sft/{train,validation,test}.jsonl、agentic/{train,validation,test}.jsonl、dataset_card.md 与 package_manifest.json；package_id 与文件校验 MUST 可复算。",
+        "acceptance": [
+          "空 split 生成显式 0 字节文件，不删除、不重新平衡；sft 与 splits 逐 split 行数一一对应。",
+          "package_id 由 package schema、源 dataset_id、manifest digest 与文件 digest 确定计算，同一源重复打包得到相同 package_id 与字节级一致的 manifest/数据卡。",
+          "validate-package 可检出 package_id 篡改、splits/sft/agentic 行数不一致、agentic 投影不对账、length_profile/normalized_leakage/readiness 块不一致。",
+          "旧版本包缺 agentic 文件或新诊断块时按旧 seed 保持 valid 并只记 legacy warning；新包缺必填文件或块则明确报错。"
+        ]
+      },
+      {
+        "id": "REQ-AGENTIC-05",
+        "statement": "训练包 SHALL 提供 provider-agnostic 的 agentic SFT 投影：显式分离的 tool_call/tool_result 事件按 call_id 配对为一次调用与一条结果消息，旧式 flat 工具事件保持兼容；未观测字段 MUST 保持 null。",
+        "acceptance": [
+          "共享 call_id 的 tool_call 与 tool_result 只计 1 次调用，不把 result 事件重复计为调用；缺失 args/result_text/is_error/name 显式为 null。",
+          "无工具事件的样本投影不伪造 tool_calls 或 role=tool 消息；system prompt 仅取自观测到的 promptText，缺失保持 null。",
+          "manifest 的 agentic_projection 汇总 rows_total、rows_with_tool_events、tool_call_count、distinct_tool_names 与 by_split，并与包内 agentic 文件对账。"
+        ]
+      },
+      {
+        "id": "REQ-DIAG-06",
+        "statement": "导出与训练包 SHALL 提供确定性的长度画像、exact 与 normalized 泄漏诊断、内容级 diff 与产物索引；这些诊断 MUST 只报告真实观测与确定性计算，不自动修复数据。",
+        "acceptance": [
+          "length_profile 按 messages/turns 的 Unicode 字符数与预算分桶统计，给出 min/max/mean/p50/p90/p95、by_split/by_ability_version/by_harness，以及真实非 null 的 tokens/cost/latency/tool_events 行数。",
+          "normalized_leakage 使用 Unicode NFKC、casefold、空白折叠后的确定性指纹诊断跨 split 簇，与 exact training_leakage 分开报告，不声称语义检测。",
+          "diff-export 比较两个导出目录的逐文件 added/removed/changed、split 漂移、泄漏与覆盖变化，并把 eligible 行减少、泄漏增加、新增空/低样本 split 记为 regression。",
+          "index-exports 只读扫描导出/包目录，输出 latest_export、latest_ready_export、latest_ready_package 与 orphan_packages，不重写历史 manifest。"
+        ]
+      },
+      {
+        "id": "REQ-SIGNALS-07",
+        "statement": "tokens、cost、latency 等 harness 可选观测信号 MUST 按可选字段处理：缺失时为 null，统计只计真实非 null 行；不得估算 token、不得把积分/配额换算成 token 或成本，也不得因缺失而伪造训练数据完整性。",
+        "acceptance": [
+          "未开放 token usage 的 harness 导出中 rows_with_observed_tokens=0，对应行 token 字段为 null，且不阻塞 readiness 的 optional_signals_observation。",
+          "若 cost/latency 有真实观测则按其真实数值统计并计入 rows_with_observed_cost/rows_with_observed_latency_ms，缺失项不补 0。",
+          "文档与数据卡显式标注信号缺失是可选观测不可用，不是数据损坏，也不是估算依据。"
+        ]
+      },
+      {
+        "id": "REQ-LOOP-08",
+        "statement": "训练/评估闭环为规划中能力（当前尚未实现）：后续实现 SHALL 只消费通过 assess-export 与 validate-package 的 package，记录 package_id/dataset_id/文件 digest/配置 hash/随机种子，并让 adapter 与固定评估集的评估报告可比较、可回滚。",
+        "acceptance": [
+          "blocked 或 invalid 的训练包在训练作业启动前被拒绝，不进入训练。",
+          "训练产物记录 package_id、dataset_id、输入文件 digest、配置 hash、随机种子、adapter digest 与 eval report 引用；相同输入与配置可复现同一数据证据链。",
+          "评估报告同时给出总体与逐 ability 指标、样本量及缺失指标的 null；未满足预先声明阈值时保留旧 adapter 并记录具名失败原因与回滚依据。",
+          "本规格基线阶段不把该能力标为已实现或 verified，等待独立 change 与真实证据。"
+        ]
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "packs.ability_relations / packs.ability_spawn_executions 与 /api/abilities/{relations,executions}",
+        "contract": "ability 谱系边 append-only（split/merge/rename/replace/deprecate，from/to 精确到 ability@version + digest，重复边幂等）；spawn 执行记录 abilities[{id,version,digest}]、ability_set_digest、runtime、task 与 execution id，供训练导出按不可变版本与家族归因。"
+      },
+      {
+        "name": "export-training / GET /api/v1/obs/export/training",
+        "contract": "输入增量边界 incremental_since、parent_dataset_id、split_seed、train/validation/test_ratio、transcript_limit、evidence_limit；输出 manifest.json、records/decisions/decision_summaries/ability_snapshots/ability_lineage/spawn_executions/training_rows 等文件及稳定 dataset_id、digests、split_manifest、content_dedupe、training_leakage、split_coverage、length_profile 与 contract_version。"
+      },
+      {
+        "name": "validate-export / merge-export / diff-export",
+        "contract": "validate-export 只读重算文件 digest、counts、eligible join、split 一致性、泄漏/长度/兼容块，exit 0=valid、1=invalid；merge-export 合并 base+delta 并重算完整 manifest 聚合块；diff-export 输出 bench-observation-training-diff.v1（逐文件变化、split 漂移、泄漏/覆盖变化与 regressions）。"
+      },
+      {
+        "name": "assess-export / package-export / validate-package / index-exports",
+        "contract": "assess-export 支持 --preset {sft-ready,strict} 与显式覆盖，输出 ready|ready_with_warnings|blocked、checks[]、failed_blockers 与 policy，exit 0=ready/ready_with_warnings、1=blocked、2=参数错误；package-export --require-ready 仅对 ready 导出打包为 splits/sft/agentic/dataset_card/package_manifest；validate-package 复算 package_id 并对账全部文件；index-exports 只读输出导出/包摘要、readiness、lineage 与 latest/orphan 索引。"
+      },
+      {
+        "name": "training-loop（规划中，尚未实现）",
+        "contract": "训练作业输入为已校验 package_id + 训练配置（base model、超参、seed）；输出记录 package_id/dataset_id/文件 digest/配置 hash/adapter digest 与 eval report 引用；门禁未通过不切换当前 adapter 且保留回滚记录。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "expected": "退出 0，输出 ability-training 蓝图 OK（5 条故事，version 1）。"
+      },
+      {
+        "command": "node --input-type=module -e \"import { validateObjectDocument } from './lib/development-doc-objects.js'; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: 'spec', format: 'object', path: 'docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-spec', template: { id: 'doc-spec-driven-spec', version: '1.0.0', digest: 'sha256:753edb47fae25d3b2f055b2ecd56ceb361feaa2c79d9334fee09ca56e8fe3cbe' } } })))\"",
+        "expected": "输出 ok=true，模板 pin、blocks schema、占位符与 refs 校验全部通过。"
+      },
+      {
+        "command": "openspec validate ability-training-baseline-docs --strict",
+        "expected": "输出 Change 'ability-training-baseline-docs' is valid，退出 0。"
+      },
+      {
+        "command": "node facet/cli/facet.js mode explain spec-driven --strict --repo .",
+        "expected": "输出 spec-driven 阶段契约与 readiness，ok=true，documents 包含 doc-spec-driven-spec 与 doc-change-summary。"
+      },
+      {
+        "command": "zhiyantai-internal: .venv/bin/python -m pytest -q tests/test_bench_obs_runtime.py tests/test_bench_obs_contracts.py",
+        "expected": "34 passed（v24 基线；在知验台仓执行，覆盖 export/readiness/package/agentic 投影与旧包兼容）。"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-training.yaml",
+      "note": "能力训练数据与训练闭环产品蓝图（5 条 draft 故事）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-training/README.md",
+      "note": "spec-driven 基线使用说明与持续迭代流程"
+    },
+    {
+      "path": "../../../../../modes/spec-driven/mode.json",
+      "note": "spec-driven 模式阶段与文档契约（doc-spec-driven-spec + doc-change-summary）"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-spec-driven-spec@1.0.0 初始化 ability-training 基线规格，写入目标/非目标、8 条 REQ、接口契约与验证方式"
+    }
+  ]
+}

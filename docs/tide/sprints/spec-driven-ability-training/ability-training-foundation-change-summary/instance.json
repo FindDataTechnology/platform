@@ -1,0 +1,118 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "ability-training-foundation-change-summary",
+  "title": "ability-training 基线文档变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 ability-training 产品蓝图 v1 与 spec-driven 基线文档落地：登记 5 条 draft 故事与 8 条 REQ 契约，规格与变更摘要对象均通过模板机检；不改运行时、不伪造 verified。",
+    "changes": [
+      {
+        "area": "product-blueprints/ability-training.yaml",
+        "description": "新增能力训练数据与模型训练闭环产品蓝图 v1：O1–O5 结果、4 个角色、out_of_scope 边界、uses.domains=[bench]，以及 line/export/readiness/agentic-projection/training-loop 5 条带 Given/When/Then 验收的 draft 故事；显式区分与 bench-observation.yaml、ability-decision-model.yaml 的边界。"
+      },
+      {
+        "area": "docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-spec/instance.json",
+        "description": "按 doc-spec-driven-spec@1.0.0 新增 spec-driven 规格对象：目标/非目标、REQ-LINEAGE-01 至 REQ-LOOP-08 共 8 条可验证需求、接口契约（谱系/spawn 快照、export/validate/merge/diff、assess/package/validate-package/index、规划中的 training-loop）与验证命令。"
+      },
+      {
+        "area": "docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 新增本次基线文档交付的变更摘要对象，记录改动清单、真实机检回执、风险与后续迭代事项。"
+      },
+      {
+        "area": "docs/tide/sprints/spec-driven-ability-training/README.md",
+        "description": "新增基线文档使用说明：选择 spec-driven 的理由、基线文件位置、specify→design→implement→verify→land 持续迭代流程、双侧登记与 Workstream 创建命令。"
+      },
+      {
+        "area": "openspec/changes/archive/2026-12-29-ability-training-baseline-docs/ 与 openspec/specs/ability-training-baseline-docs/spec.md",
+        "description": "新增并归档纯文档 change（story: none + 豁免理由、schema: spec-driven），含 proposal.md、规格增量与 tasks.md；归档时合入 openspec/specs/ability-training-baseline-docs/spec.md（+3 added requirements）。只登记蓝图与基线文档要求，不改代码/部署/既有蓝图。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ability-training.yaml",
+        "result": "product-blueprints/ability-training.yaml: OK — 5 story(ies), version 1；✔ strict 通过，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument(worktree, doc: doc-spec-driven-spec@1.0.0, path: docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-spec)",
+        "result": "status=present，detail=对象实例有效（doc-spec-driven-spec@1.0.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ability-training-baseline-docs --strict",
+        "result": "Change 'ability-training-baseline-docs' is valid，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node facet/cli/facet.js mode explain spec-driven --strict --repo .",
+        "result": "ok=true，readiness.ok=true，11 项 checks，documents 包含 spec 与 change-summary 两个必选文档契约，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument(worktree, doc: doc-change-summary@1.0.0, path: docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-change-summary)",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict --json",
+        "result": "本 change 0 条 errors/warnings（story: none 豁免有效）；全仓 exit 1 仅剩其他在途 change 的 11 条既有 errors，与本 change 无关",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "v16–v24 的上游实现证据记录在 zhiyantai-internal 的 docs/bench-observation-dogfood.md §25–§48 与提交历史中，尚未登记为 Tide change/场景证据；5 条故事保持 draft，需后续通过独立 change + acceptance 声明晋级。",
+      "本目录的 sprint/packet 标识 spec-driven-ability-training / ability-training-foundation-* 是稳定基线文档路径，不是一次真实 Tide 运行产生的 packet；后续 Workstream 运行应生成自己的 packet 文档并复用本规格为基线。",
+      "us-ability-training-loop（训练/评估/适配器闭环）为规划故事，当前未实现；不得据本基线文档宣称训练闭环已落地。",
+      "ability-training 蓝图目前没有 linked changes，后续实现/证据 change 必须做蓝图 links.changes 与 proposal stories 双侧登记；仓库整体 changes --strict 仍有其他在途 change 的既有报错，与本基线无关。"
+    ],
+    "followUps": [
+      "创建绑定蓝图的 spec-driven Workstream：facet workstream create --id ability-training --mode spec-driven --repo . --blueprint ability-training；按 story 逐个推进并生成 packet 级 spec/change-summary。",
+      "为已实现的 lineage/export/readiness/agentic-projection 能力补 Tide 侧 change 与 acceptance 证据（或登记跨仓证据），再更新蓝图 story 的 links.changes；不要手改 verified。",
+      "以本规格为起点，先更新 REQ-LOOP-08 的具体接口/资源约束，再启动 training-loop 实现 change。",
+      "评估归档 ability-training-baseline-docs（纯文档基线）并把 spec 合入 openspec/specs，保持 active changes 清洁。"
+    ]
+  },
+  "refs": [
+    {
+      "path": "../../../../../product-blueprints/ability-training.yaml",
+      "note": "产品蓝图 v1（5 条 draft 故事）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-training/ability-training-foundation-spec/instance.json",
+      "note": "spec-driven 规格对象（8 条 REQ）"
+    },
+    {
+      "path": "../../../../../docs/tide/sprints/spec-driven-ability-training/README.md",
+      "note": "基线文档使用说明与持续迭代流程"
+    },
+    {
+      "path": "../../../../../modes/spec-driven/mode.json",
+      "note": "spec-driven 模式阶段与文档契约"
+    },
+    {
+      "path": "../../../../../openspec/specs/ability-training-baseline-docs/spec.md",
+      "note": "归档后合入的基线文档规格"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化 ability-training 基线文档变更摘要，记录蓝图/规格/README/change 文档与验证回执"
+    }
+  ]
+}

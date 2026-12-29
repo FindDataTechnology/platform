@@ -1,0 +1,163 @@
+# 产品蓝图：ability-training（能力训练数据与模型训练闭环 · 基线）
+
+# 定位：把「ability 层执行观测 → 训练数据导出 → 就绪门禁 → 可消费训练包 → 训练/评估闭环」
+# 作为一条可持续迭代的产品线登记在 Tide。上游实现与 live 证据位于 `zhiyantai-internal`
+# （`docs/bench-observation-dogfood.md` §25–§48，v16–v24 训练数据基础设施）；本蓝图 v1 只做
+# 长期契约与故事基线，不把故事手改为 verified，后续每条 story 通过独立 change + 场景证据晋级。
+#
+# 与相邻蓝图的边界：
+# - `bench-observation.yaml`：统一观测内核（事实信封、指标定义、快照与采集健康），是本蓝图的数据上游；
+# - `ability-decision-model.yaml`：ADM 选项打分模型专属方案（Qwen3.5-0.8B LoRA、shadow/canary、资源审批）；
+# - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
+
+schema: product-blueprint/v1
+version: 1
+updated: 2026-12-29
+
+vision: >-
+  让每一次 ability 执行都成为可追溯、可复现、可准入的训练资产：能力定义可以快速拆分、合并与升级，
+  spawn 不再被强制绑定到冻结的 ability，但训练数据始终能还原当时的不可变版本、挂载上下文与质量边界；
+  下游只消费通过了显式门禁、带数据卡与校验回执的训练包，并最终把训练与评估产物反向绑定到同一份数据版本。
+
+problem: >-
+  能力定义仍在快速迭代：同一 ability 会从一种做法拆成多个版本、被合并或更名，spawn 实际挂载的是一组
+  ability 版本而不是单一固定 ability。若没有不可变的版本、append-only 谱系与 spawn 挂载快照，历史样本
+  会被新定义悄悄重写，无法回答「这条训练数据来自哪一版能力、哪套运行上下文、哪个任务组」。
+  同时，观测事实与训练消费之间缺少确定性契约：手工拼训练行会导致 split 泄漏、截断失真、重复计费、
+  缺失观测被猜成 0，以及「能不能进训练」只能靠消费方各自解释 warnings。训练数据升级后也没有统一、
+  可复算的校验、对比与打包产物，模型训练与评估更无法逐版本对账。
+
+outcomes:
+  - id: O1
+    text: 能力定义可迭代而样本可追溯：ability 版本发布后不可变，split/merge/rename/replace/deprecate 只追加谱系边；每次 spawn 记录实际挂载的 ability 版本/digest 与运行快照，训练行按不可变版本与谱系家族归因，旧样本不被重写
+  - id: O2
+    text: 从观测事实确定性导出训练数据：同一源数据与配置生成稳定 dataset_id、training_rows 与 manifest；validate-export 可复算校验，merge-export 重算完整聚合块，diff-export 给出内容级差异与回归判断
+  - id: O3
+    text: 训练就绪有显式门禁：assess-export 以可复用 preset（sft-ready / strict）给出 ready / ready_with_warnings / blocked，blocker 具名；package-export --require-ready 才允许打包，门禁不自动重切 split、清洗泄漏或增补样本
+  - id: O4
+    text: 训练包可直接消费且自描述：包内有 splits、sft、agentic、dataset_card 与 package_manifest，覆盖长度画像、exact/normalized 泄漏诊断、agentic 工具调用配对、readiness 与 package_id 复算；index-exports 汇总历史导出/包与 lineage
+  - id: O5
+    text: 训练/评估闭环（规划中）：训练与评估作业只消费已验证 package 并记录 package_id/dataset_id/digest、配置与随机种子，产出可比较评估报告和绑定数据版本的 adapter；过不了门禁不替换当前版本并保留回滚依据
+
+roles:
+  - id: r-ability-author
+    name: 能力作者
+    wants: 可以快速拆分、合并、更名和升级 ability 版本，同时历史训练样本仍能追溯到发布当时的具体版本与谱系家族
+  - id: r-training-engineer
+    name: 训练工程师
+    wants: 拿到通过显式门禁、split 安全、自带数据卡和校验回执的 SFT / agentic 训练包，并在数据升级时一眼看出回归
+  - id: r-platform-architect
+    name: 平台架构师
+    wants: 观测事实到训练数据的契约稳定、可审计、不膨胀成第二套训练平台，且每个数字和字段都有来源
+  - id: r-model-reviewer
+    name: 模型评测与审核者
+    wants: 每轮训练的数据版本、配置与评估结果可逐项对账，门禁失败时能解释原因并回滚
+
+out_of_scope:
+  - 不自建训练平台、调度器、消息队列、特征库、向量数据库、审批系统或模型注册中心；复用既有基础设施与 bench_obs
+  - 不从零预训练、不做全参数微调、不绑定任何特定厂商 chat template 或单一 harness
+  - 不强制 ability 定义进入「冻结并一一绑定 spawn」的最终态；允许版本拆分、合并与更名，只通过不可变版本与 append-only 谱系保证历史可追溯
+  - 不估算 token、不把积分或配额换算成 token/成本；缺失的 token/cost/latency 保持 null 并作为可选观测信号
+  - 不自动修复泄漏、不自动重切 split、不自动删改训练行来绕过门禁；只做确定性诊断与显式裁决
+  - 不声称语义等价或语义改写检测；只支持 exact 内容指纹与确定性的 Unicode/大小写/空白归一化诊断
+  - 不替代 ability-decision-model.yaml 的 ADM 选项打分模型专属方案，也不重复 bench-observation.yaml 的观测内核契约
+
+uses:
+  domains:
+    - bench
+
+user_stories:
+  - id: us-ability-training-lineage
+    title: 不可变 ability 版本、append-only 谱系与 spawn 挂载快照解耦，训练样本按版本/家族可追溯
+    as_a: r-ability-author
+    i_want: 每次能力发布保留不可变版本与 append-only 谱系（split/merge/rename/replace/deprecate），每次 spawn 记录实际挂载的 ability 版本/digest 与运行快照，训练导出按不可变版本与谱系家族归因且多能力 spawn 不冒充单能力
+    so_that: 能力定义快速迭代、拆分或更名时不篡改历史样本，训练数据始终能追溯到当时的真实定义与执行上下文
+    status: draft
+    roles: [r-ability-author, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-lineage-1
+        given: 已发布 ability 版本 pilot@0.1.0 并通过 append-only 谱系 split 为 research/company/store@1.0.0，且真实 spawn 以其中一个版本执行
+        when: 采集 spawn 执行并构建训练导出
+        then: spawn 执行带 abilities[{id,version,digest}] 与 ability_set_digest；训练行带不可变的 ability@version 与谱系家族键；历史 pilot@0.1.0 样本仍指向 pilot@0.1.0 而不被改写成新版本；重复登记相同谱系边幂等返回 unchanged 且不覆盖旧边
+      - id: acc-ability-training-lineage-2
+        given: 一次 spawn 实际挂载了 2 个 ability 版本（可属于同一谱系家族）
+        when: 构建训练导出与质量矩阵
+        then: 该 spawn 的 ability_attribution 显式标为 multi_ability_unattributed，不进入单能力 training_rows，也不计入 single_ability 细分；同一 spawn 在 by_ability_lineage_family 中只计一次，且谱系家族只表示历史关联、不被解释为各版本定义等价
+
+  - id: us-ability-training-export
+    title: 从观测事实确定性导出训练视图，支持增量合并、复算校验与内容级回归 diff
+    as_a: r-training-engineer
+    i_want: 从 bench_obs 导出 training_rows.jsonl 与 manifest，带稳定 dataset_id、split-safe 任务分组、截断保全、增量合并、validate-export 与 diff-export
+    so_that: 训练数据集版本可复现、可审计、可比较回归，不靠手抄或二次解释观测数据
+    status: draft
+    roles: [r-training-engineer, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-export-1
+        given: 固定的 bench_obs 源数据与 split_seed/split_basis/ratio 配置
+        when: 连续两次构建训练导出，并篡改其中一份 training_rows 或 manifest 计数
+        then: 两次导出得到相同的 dataset_id、training_rows digest 与逐组 split 归属；同一 task group 的同组样本必然落在同一 split；被篡改的导出经 validate-export 判 invalid 并给出具名 failed_check；缺失的 token/cost/latency 保持 null，不估算、不把积分换算为 token
+      - id: acc-ability-training-export-2
+        given: 同一 split 配置下的 base 导出与增量 delta（新增样本或重算观测）
+        when: 执行 merge-export 合并后再执行 diff-export 对比左右导出
+        then: merged manifest 重算 counts、ability 矩阵、去重、泄漏、split 覆盖与 lineage 并可通过 validate-export；diff-export 给出逐文件 added/removed/changed 与 training row split 变化；eligible 行减少、跨 split 泄漏增加或新增空/低样本 split 被标为 regression，而不是被静默吞掉
+
+  - id: us-ability-training-readiness
+    title: 训练就绪门禁与可消费数据包（splits/SFT/数据卡/产物索引）
+    as_a: r-training-engineer
+    i_want: 用显式 preset 判断导出是否 ready，并可要求 ready 才打包；包内包含 splits、sft、dataset_card 与 package_manifest，支持长度画像、归一化泄漏诊断、包校验与产物索引
+    so_that: 下游训练只消费通过门禁且自描述的数据包，严格档不会被默认档掩盖，历史导出/包可以统一索引
+    status: draft
+    roles: [r-training-engineer, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-readiness-1
+        given: 一份 9 行、三 split 各 1+ 的 smoke 导出，显式配置 sft-ready 与 strict 两个 preset
+        when: 分别执行 assess-export --preset sft-ready 与 --preset strict，并对 blocked/ready 导出尝试 package-export --require-ready
+        then: sft-ready 返回 ready/ready=true；strict 因 eligible_rows_minimum 与 split_minimum_rows 返回 blocked/ready=false；--require-ready 拒绝 blocked 导出并以非零退出，接受 ready 导出；包校验可复算 package_id 并核对 splits/sft/agentic 行数、length_profile、exact/normalized 泄漏与 readiness 块
+      - id: acc-ability-training-readiness-2
+        given: 某 harness 未开放 token usage，但 cost 与 latency 有真实观测值
+        when: 执行 assess-export 并执行 index-exports 汇总导出根目录
+        then: optional_signals_observation 仅作 informational，rows_with_observed_tokens=0 不阻塞 ready，也不反推 token 或换算积分；index-exports 只读扫描导出与包并输出 latest_export、latest_ready_export、latest_ready_package、orphan_packages，不重写任何历史 manifest
+
+  - id: us-ability-training-agentic-projection
+    title: Agentic/tool SFT 投影按观测事件成对还原工具调用
+    as_a: r-training-engineer
+    i_want: 训练包同时提供 provider-agnostic 的 agentic SFT 投影，按 call_id 配对 tool_call 与 tool_result，缺失字段保持 null
+    so_that: agentic 训练可直接消费工具调用轨迹，调用次数不被高估，也不伪造 assistant 回复或工具结果
+    status: draft
+    roles: [r-training-engineer, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-agentic-1
+        given: 一条 transcript 同时包含共享同一 call_id 的分离 tool_call/tool_result 事件，以及一条旧式 flat（单事件带 result_text）工具事件
+        when: 构建训练包并运行 validate-package
+        then: 每个 call_id 投影为一条 assistant tool_call 与一条 role=tool 结果消息，call 次数按调用计 1 次而不是把结果事件重复计为第 2 次；旧式 flat 事件保持兼容映射；缺失的 args/result_text/is_error/name 显式为 null；agentic 行数与 splits 逐 split 对齐，篡改 agentic 文件会被包校验检出
+      - id: acc-ability-training-agentic-2
+        given: 旧版本（无 agentic 文件、无 normalized_leakage/length_profile 块）的训练包
+        when: 用当前 validate-package 校验
+        then: 旧包仍按旧 seed 复算 package_id 并保持 valid，缺块/缺文件只记 legacy warning 而不被误判损坏；新包缺任一 agentic split 文件或缺必填块则明确报错，不以 legacy 兼容掩盖新产出缺陷
+
+  - id: us-ability-training-loop
+    title: 训练/评估/适配器注册闭环绑定数据版本（规划中，待实现）
+    as_a: r-model-reviewer
+    i_want: 训练作业只消费已验证 package，记录 package_id/dataset_id/文件 digest、配置与随机种子，产出绑定数据版本的 adapter 与可在固定评估集比较的报告，门禁失败时保留旧版本
+    so_that: 从训练数据到模型产物的每一步可追溯，数据升级与能力定义迭代不会破坏历史评测结论
+    status: draft
+    roles: [r-model-reviewer, r-training-engineer]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-loop-1
+        given: 一个通过 assess-export 与 validate-package 的 ready 训练包，以及显式训练配置（base model、超参、随机种子）
+        when: 启动训练与评估作业
+        then: 产物记录 package_id、dataset_id、输入文件 digest、配置 hash、随机种子、adapter digest 与 eval report 引用；同一输入与配置可复现同一数据证据链；blocked/invalid 训练包在启动前被拒绝，不进入训练
+      - id: acc-ability-training-loop-2
+        given: 两个基于不同 package 版本训练出的 adapter，以及同一份固定评估集与预先声明的门禁阈值
+        when: 执行对比评估并申请切换当前 adapter
+        then: 报告同时给出总体与逐 ability 指标、样本量及 null 缺失指标；任一门禁阈值不满足时保留旧 adapter 并记录具名失败原因与回滚依据，只有全部通过才登记新 adapter 与数据版本绑定
+
+history:
+  - version: 1
+    date: 2026-12-29
+    note: 首版；按用户确认登记 ability 训练数据与模型训练闭环基线蓝图（5 条 draft story），上游 v16–v24 训练数据基础设施证据保留在 zhiyantai-internal，故事处于 draft 等待后续 change 与 Tide 证据晋级
