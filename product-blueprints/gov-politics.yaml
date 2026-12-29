@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-29
 
 vision: >-
@@ -310,6 +310,16 @@ user_stories:
     status: draft
     roles: [r-gov-analyst]
     domains: [gov-politics]
+    links:
+      # 指针：研究数据包导出实现落在本仓 lib/gov-research-dataset-export.js（exportResearchDataset
+      # 整批导出信息流条目与政体指标，逐条出处三件套 source/item_id/fetched_at，条目数与被引用数
+      # 一致；不可达引用标注「取数时有效，现不可达」并原样保留快照不静默剔除；renderResearchDataset
+      # 支持 json/markdown）与 lib/gov-research-dataset-export.test.mjs；场景判据在
+      # scripts/test-gov-politics-stories.mjs 的 us-gov-export-dataset.acc-gov-export-1/2，
+      # 使用合成样例 test/fixtures/gov/research-dataset.json（显式标注非真实回执）；
+      # status 保持 draft，不手改 verified。
+      changes:
+        - gov-politics-export-dataset-evidence
     acceptance:
       - id: acc-gov-export-1
         given: 一次研究涉及多条条目与若干政体指标（outcomes[2] 同一工具面取用）
@@ -449,6 +459,17 @@ uses:
     - KPIRow
 
 history:
+  - version: 13
+    date: '2026-12-29'
+    note: >-
+      补齐 us-gov-export-dataset 故事证据载体：新增 change gov-politics-export-dataset-evidence，
+      蓝图故事登记 links.changes 并由 acceptance.yaml 以 command-succeeds 绑定
+      scripts/test-gov-politics-stories.mjs 两条场景判据（acc-gov-export-1 多条信息流条目+若干
+      政体指标整批导出，逐条出处三件套（来源+条目 id+取数时间），条目数与被引用数一致 5/5；
+      acc-gov-export-2 某条引用此刻不可取时标注「取数时有效，现不可达」并原样保留快照，不静默
+      剔除）；导出实现 lib/gov-research-dataset-export.js 与单测 13/13 复跑通过（样例显式标注
+      not_a_receipt，非 fd-info/fd-zhengxin-reference 实时回执）；不改故事正文与 draft 状态
+      （不手改 verified）。
   - version: 12
     date: '2026-12-29'
     note: >-
