@@ -35,8 +35,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # Match ci.yml: the root dev tree (lib/*) pulls deps whose engines
+          # require Node >=24.9, and the CLI prepack smoke resolves through it.
+          node-version: 25
           registry-url: "https://registry.npmjs.org"
+          cache: npm
       # Trusted publishing needs npm >= 11.5.1; the runner's bundled npm 10
       # signs provenance but cannot do the OIDC exchange (observed 2026-10-06:
       # PUT 404 with a signed statement). Keep this step until the runner
@@ -44,11 +47,17 @@ jobs:
       - name: Ensure npm supports trusted publishing
         run: npm install -g npm@^11
       # `prepack` builds the self-contained dist/facet.js bundle and smoke-runs
-      # it (`tide status`, `core status`). That needs the CLI's declared runtime
-      # deps (externals + js-yaml + run-card schemas) next to the package, and
-      # an esbuild binary. Before 2026-12-29 this workflow installed neither,
-      # so the first publish from main died in prepack with `esbuild not found`
-      # (run 52553700455). Install the CLI lockfile and a throwaway esbuild.
+      # it (`tide status`, `core status`). The bundle resolves imports from BOTH
+      # facet/cli (its own deps) and lib/ (repo-root imports like cron-parser /
+      # yongyi-client), so install the root tree too; then a throwaway esbuild.
+      # Before 2026-12-29 this workflow installed nothing and died in prepack
+      # (`esbuild not found`, run 52553700455; then `Could not resolve
+      # "cron-parser"`, run 52555345369).
+      - name: Install root dependencies (bundle inputs)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci --no-audit --no-fund
       - name: Install facet CLI dependencies
         run: npm --prefix facet/cli ci --no-audit --no-fund
       - name: Install esbuild for CLI bundle build
