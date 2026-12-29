@@ -26,7 +26,7 @@ import {
   withLandLock,
   landLockStatus,
 } from "../lib/tide-slot-pool.js";
-import { tickWorkstreamById } from "../facet/cli/workstream-commands.mjs";
+import { tickWorkstreamById, workstreamMain } from "../facet/cli/workstream-commands.mjs";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
 import express from "express";
 import { registerSprintRoutes, readSprintSnapshot, buildWorkstreamsPayload } from "../facet/sprint-routes.js";
@@ -573,6 +573,39 @@ test("TDD workstream run executes red-green-refactor-verify-land as a serial sta
   }
   assert.equal(record.globalSlotPool, true);
   assert.equal(globalSlotStatus({ dispatchDir }).active, 0, "global slot lease released after run");
+
+  const activeView = summarizeWorkstream(readWorkstream("tdd-loop", { dispatchDir }), { env });
+  assert.equal(activeView.activeRuns.length, 1);
+  assert.equal(activeView.activeRuns[0].stageProgress[0].currentStage, "done");
+  assert.equal(activeView.recentRuns.length, 0);
+  assert.equal(activeView.finishedRunCount, 0);
+
+  record.status = "integrated";
+  record.packets[0].status = "integrated";
+  fs.writeFileSync(path.join(env.FACET_SPRINT_DIR, `${runId}.json`), JSON.stringify(record, null, 2));
+  const finishedView = summarizeWorkstream(readWorkstream("tdd-loop", { dispatchDir }), { env });
+  assert.equal(finishedView.activeRunCount, 0);
+  assert.equal(finishedView.finishedRunCount, 1);
+  assert.equal(finishedView.recentRuns.length, 1);
+  assert.equal(finishedView.recentRuns[0].runId, runId);
+  assert.equal(finishedView.recentRuns[0].status, "integrated");
+  assert.equal(finishedView.recentRuns[0].stageProgress[0].currentStage, "done");
+  assert.equal(finishedView.runStatusCounts.integrated, 1);
+
+  const showLines = [];
+  const showCode = await workstreamMain(["show", "--id", "tdd-loop"], { env, log: (line) => showLines.push(line) });
+  assert.equal(showCode, 0);
+  const shown = JSON.parse(showLines[0]);
+  assert.equal(shown.workstream.recentRuns.length, 1);
+  assert.equal(shown.runs[0].totalStages, 5);
+  assert.equal(shown.runs[0].stageProgress[0].currentStage, "done");
+  const statusLines = [];
+  const statusCode = await workstreamMain(["status"], { env, log: (line) => statusLines.push(line) });
+  assert.equal(statusCode, 0);
+  const statusOut = JSON.parse(statusLines[0]);
+  assert.equal(statusOut.runs[0].workstreamId, "tdd-loop");
+  assert.equal(statusOut.runs[0].stageProgress[0].currentStage, "done");
+  assert.equal(statusOut.workstreams[0].recentRuns.length, 1);
 });
 
 test("BDD, DDD, Discovery and Spec-Driven workstream runs advance their own serial stage loops and stage-scoped docs gates", async () => {

@@ -23,6 +23,7 @@ import {
   reconcileClaims,
   releaseClaimsForRun,
   summarizeWorkstream,
+  summarizeWorkstreamRun,
 } from "../../lib/tide-workstreams.js";
 import { resolveDispatchDir, globalSlotStatus } from "../../lib/tide-slot-pool.js";
 import { runPlan } from "./sprint-commands.mjs";
@@ -171,17 +172,11 @@ function runStatus({ flags, env }) {
     ok: true,
     count: workstreams.length,
     workstreams,
-    runs: workstreamRuns.map((r) => ({
-      runId: r.sprintId,
-      workstreamId: r.workstreamId,
-      runKind: r.runKind ?? null,
-      label: r.modeLabel ?? null,
-      mode: r.mode ?? null,
-      status: r.status,
-      total: (r.packets ?? []).length,
-      byStatus: (r.packets ?? []).reduce((acc, p) => { acc[p.status] = (acc[p.status] || 0) + 1; return acc; }, {}),
-      createdAt: r.createdAt ?? null,
-    })),
+    runs: workstreamRuns.map((r) => {
+      const ws = all.find((item) => item.id === r.workstreamId);
+      const summary = summarizeWorkstreamRun(r, ws ?? {});
+      return { ...summary, workstreamId: r.workstreamId, mode: r.mode ?? null };
+    }),
     globalSlots: globalSlotStatus({ dispatchDir }),
   };
 }
@@ -235,14 +230,8 @@ export async function workstreamMain(argv = [], deps = {}) {
       const ws = readWorkstream(id, { dispatchDir });
       if (!ws) throw Object.assign(new Error(`workstream not found: ${id}`), { code: "WORKSTREAM_NOT_FOUND" });
       const runs = listSprintRecords({ env }).filter((r) => r.workstreamId === id).map((r) => ({
-        runId: r.sprintId,
-        runKind: r.runKind ?? null,
-        label: r.modeLabel ?? null,
+        ...summarizeWorkstreamRun(r, ws),
         mode: r.mode ?? null,
-        status: r.status,
-        total: (r.packets ?? []).length,
-        byStatus: (r.packets ?? []).reduce((acc, p) => { acc[p.status] = (acc[p.status] || 0) + 1; return acc; }, {}),
-        createdAt: r.createdAt ?? null,
       }));
       outputJson({ ok: true, workstream: summarizeWorkstream(ws, { env }), record: ws, runs }, log);
       return 0;

@@ -5,7 +5,7 @@ allowed-tools: Bash(facet:*), Bash(tide:*), Bash(node:*), Bash(git:*)
 license: MIT
 metadata:
   author: finddata
-  version: "1.49.0"
+  version: "1.50.0"
 ---
 # 快捷开发模式（tide-sprint）
 > **第 0 步：入口自检**：`tide` → `facet tide` → `npx --yes @finddatatechnology/facet tide` 逐级试；档位与降级见 `tide-onboard`。
@@ -43,7 +43,7 @@ facet mode stats --sprint-dir <dir> && facet sprint status --id <sprintId>   # �
 ```
 仓库有 `modes/fast-sprint/mode.json` 时 `facet sprint plan/loop` 默认加载 fast-sprint；`--mode <id>` 指定其他模式，`--mode none` 回退旧行为，`--mode auto`（= `recommend`）优先实验分流再推荐；`--experiments-file` 可指定实验状态文件。常驻泵由 `scripts/tide-sprint-supervisor.mjs` 拉起 `loop`；源码树内可用 `node facet/cli/facet.js ...` 等价调用。
 ## 看进度与运行态
-- 看板 `http://127.0.0.1:3155/sprint`：顶部「并行工作流（Workstreams）」面板（槽位 `active/18`、工作流卡片、活跃 Run 的每包阶段 `当前/总阶段` 与阻塞门禁、点「查看」跳转 Run 详情、本地创建/暂停/恢复/删除）；「开发模式选择」面板（active、8 模式卡片、阶段链/门禁/文档/角色/能力缺失、按目标推荐与本地切换）；「模式对照实验」面板（实验目标/样本/分配/verdict/变体指标/最近分配、停止并保存/按裁决应用/应用/导出报告 JSON/新建表单，托管只读禁用写按钮）；「模式效果对比」面板（历史完成率/关注率/重试率/均耗/文档问题/高频失败门禁/A2A/阶段明细）；详情抽屉含每包阶段与门禁进度、文档产出（file/object 实例校验）、能力装配、记忆绑定、阶段覆盖表单与审计、A2A 路由结果。
+- 看板 `http://127.0.0.1:3155/sprint`：顶部「并行工作流（Workstreams）」面板（槽位 `active/18`、工作流卡片、活跃 Run 的每包阶段 `当前/总阶段` 与阻塞门禁、最近结束 Run 的阶段完成进度与状态、点「查看」跳转 Run 详情、本地创建/暂停/恢复/删除）；「开发模式选择」面板（active、8 模式卡片、阶段链/门禁/文档/角色/能力缺失、按目标推荐与本地切换）；「模式对照实验」面板（实验目标/样本/分配/verdict/变体指标/最近分配、停止并保存/按裁决应用/应用/导出报告 JSON/新建表单，托管只读禁用写按钮）；「模式效果对比」面板（历史完成率/关注率/重试率/均耗/文档问题/高频失败门禁/A2A/阶段明细）；详情抽屉含每包阶段与门禁进度、文档产出（file/object 实例校验）、能力装配、记忆绑定、阶段覆盖表单与审计、A2A 路由结果。
 - 只读 API：`GET /api/tide/sprint`（`?id`/`?status`/`?view=summary`；顶层含 `workstreams`、`globalSlots`、`modeExperiments`、`modeStats`、`selected.modePlugin`、`capabilities.approve|ownership|stageOverride|modeUse|modeExperiment`、`abilityBinding`、`stageOverrides`、`ownership`/`ownershipLog`、`gateResults`/`documentResults`、`memoryBinding`、`a2aNotification`）；`GET /api/tide/workstreams`（`tide-workstreams-view/1`，含 `workstreams[]`、`globalSlots`、`landLocks`、`capabilities.write`）；`GET /api/tide/modes`、`GET /api/tide/modes/recommend`、`GET /api/tide/modes/stats`（`tide-mode-stats/1`）、`GET /api/tide/modes/experiments`、`GET /api/tide/modes/experiments/report?id=&download=1`；本地同源写面 `POST /api/tide/workstreams/create|action`、`POST /api/tide/modes/use`、`POST /api/tide/modes/experiments/start|stop|apply`、`POST /api/tide/sprint/approve|ownership|stage-override|notify`（托管模式只读且 `capabilities=false`）；无 decision 应用实验返回 409 `MODE_EXPERIMENT_NO_DECISION`。
 - 运行脉搏：`~/.facet/dispatch/sprint.heartbeat`（含 `devMode`/`capacity`/`freeMb`/`phase`/`record.cleanup`/`cleanup`，有 Workstream 时含 `workstreamMode`/`workstreams`/`runners`）与 `sprint-runner.json`（另有 `workstream-runners.json`、`<dispatch>/logs/<runId>.log`）；模式优先级 `TIDE_DEV_MODE` / `TIDE_SPRINT_DEV_MODE` > `<dispatch>/dev-mode` > `fast-sprint`。
 ## Handle states

@@ -807,6 +807,15 @@
               return '<div style="font-size:11.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 个工作项 · ' + esc(JSON.stringify(r.byStatus || {})) + '</span><button type="button" data-ws-run="' + esc(r.runId) + '" title="在下方查看该 Run 的包、阶段进度与门禁">查看</button></div>' + progressHtml;
             }).join('')
           : '<div class="muted" style="font-size:11.5px;margin-top:4px">暂无活跃 Run</div>';
+        const recentRuns = Array.isArray(ws.recentRuns) ? ws.recentRuns : [];
+        const recentHtml = recentRuns.length
+          ? '<div style="font-size:11px;margin-top:6px;padding-top:6px;border-top:1px dashed #e2e8f0"><span class="muted">最近结束 Run（' + esc(recentRuns.length) + '）</span>'
+            + recentRuns.map((r) => {
+                const progress = Array.isArray(r.stageProgress) ? r.stageProgress : [];
+                const stages = progress.length ? ' · ' + esc(progress.map((p) => p.id + ':' + (p.totalStages ? (p.currentStage === "done" ? "完成" : (p.currentStage || "—") + " " + Math.min(p.stageIndex + 1, p.totalStages) + "/" + p.totalStages) : (p.currentStage || "—"))).join(" / ")) : '';
+                return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px"><code>' + esc(r.runId) + '</code><span class="tag">' + esc(statusLabel(r.status)) + '</span><span class="tag">' + esc(r.label || r.runKind || '') + '</span><span class="muted">' + esc(r.total ?? 0) + ' 项' + stages + '</span><button type="button" data-ws-run="' + esc(r.runId) + '">查看</button></div>';
+              }).join('') + '</div>'
+          : '';
         return '<article style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff">'
           + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">'
           + '<div><strong>' + esc(ws.name || ws.id) + '</strong> <code style="font-size:11px">' + esc(ws.id) + '</code> '
@@ -818,8 +827,8 @@
           + '<button type="button" data-ws-action="' + (ws.status === "paused" ? "resume" : "pause") + '" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>' + (ws.status === "paused" ? "恢复" : "暂停") + '</button>'
           + '<button type="button" data-ws-action="remove" data-ws-id="' + esc(ws.id) + '"' + (writable ? "" : " disabled") + '>删除</button>'
           + '</div></div>'
-          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 历史 Run ' + esc(ws.runCount ?? 0) + '</div>'
-          + runsHtml + '</article>';
+          + '<div class="muted" style="font-size:11.5px;margin-top:4px">范围：' + esc(ws.scope?.blueprint || ws.scope?.domain || "全仓") + ' · 每 Run 最多 ' + esc(ws.maxItems) + ' 项 · 本工作流并发上限 ' + esc(ws.maxSlots) + ' · 历史 Run ' + esc(ws.runCount ?? 0) + ' · 活跃 ' + esc(ws.activeRunCount ?? runs.length) + ' · 已结束 ' + esc(ws.finishedRunCount ?? 0) + '</div>'
+          + runsHtml + recentHtml + '</article>';
       }).join("");
     }
     if (notice) notice.textContent = state.workstreamNotice || (writable ? "本地可写：创建后会由 supervisor 自动 tick 并拉起 Run；未启动 supervisor 时可手动 `facet workstream tick --id <id>`。" : "只读视图：仅本地同源模式可创建/暂停/删除工作流。");
