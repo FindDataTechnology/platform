@@ -13,8 +13,8 @@
 ## 2. 验证
 
 - [x] 2.1 真跑 `node scripts/rbac-shop-directory-acceptance.mjs` → `SHOP_DIRECTORY_ENFORCE_ACCEPTANCE 14/14 passed`（真实 fd-shop-directory 8103 + Facet 3182 + rbac-proxy 3194，shadow → enforce，10 条核心策略落库、viewer POST 403 且目录不变、operator POST 200 且真实新增、无凭证 401、RBAC 放行但缺业务写令牌上游仍 403 WRITE_DENIED、撤销即拒/恢复即放行；结束 schema 已 drop、三端口无残留监听）
-- [x] 2.2 复跑 `node --test test/rbac-shop-directory-enforce.test.mjs` → `tests 4 / pass 4 / fail 0`（默认布局与 `FD_REPOS_ROOT=/Users/chengsishi/finddata` 均通过）
-- [x] 2.3 复跑 `node scripts/rbac-onboarding.mjs check --service shop-directory --repos-root /Users/chengsishi/finddata` → `RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0 warnings=0`（`scan=4/4 routes`）；全量 check（`--repos-root /Users/chengsishi/finddata`）exit 1 → `services=22 actions=2236 errors=1 warnings=2`（22 份清单全部 enforce 含 shop-directory，shop-directory 行零 error 零 warning，唯一 error 为无关的 knowledge.json 上游新增路由漂移，warnings 为 facet-host 内部扫描提示与 zhiyantai-internal 扫描仓缺失；默认无真实上游仓布局下 ok=true errors=0）
+- [x] 2.2 复跑 `node --test test/rbac-shop-directory-enforce.test.mjs` → `tests 4 / pass 4 / fail 0`（默认布局与 `FD_REPOS_ROOT=$HOME/finddata` 均通过）
+- [x] 2.3 复跑 `node scripts/rbac-onboarding.mjs check --service shop-directory --repos-root $HOME/finddata` → `RBAC_ONBOARDING_CHECK OK services=1 actions=4 errors=0 warnings=0`（`scan=4/4 routes`）；全量 check（`--repos-root $HOME/finddata`）exit 1 → `services=22 actions=2236 errors=1 warnings=2`（22 份清单全部 enforce 含 shop-directory，shop-directory 行零 error 零 warning，唯一 error 为无关的 knowledge.json 上游新增路由漂移，warnings 为 facet-host 内部扫描提示与 zhiyantai-internal 扫描仓缺失；默认无真实上游仓布局下 ok=true errors=0）
 - [x] 2.4 通过 `node scripts/check-story-acceptance-decl.mjs agent-rbac-shop-directory-enforce-evidence`、`node scripts/check-product-blueprint.mjs --strict product-blueprints/agent-rbac.yaml`、`openspec validate agent-rbac-shop-directory-enforce-evidence --strict`、`openspec validate rbac-shop-directory --type spec --strict` 与 `node scripts/tide-blueprint.mjs list --json --product agent-rbac`（changes 已识别该 change，scenarioCoverage total=3/declared=3，verdict=ready 未手改）
 
 ## Workflow follow-up
