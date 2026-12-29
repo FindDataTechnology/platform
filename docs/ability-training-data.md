@@ -100,3 +100,8 @@ node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability
   - `ability-dogfood-work-v3-20261229`：绝对路径 fake ACP 返回 `fake acp ok`，acceptance 通过，settle 为 `committed/pass`；`spawn_execution_id=673cbe06-96d9-4bec-bb87-04a8b70b720c`，`runtime.abilityPromptRenderer=ability-context/2`，`promptChars=3682`。
 - 两次执行快照的 `task_id` 与 `fleet.work_records` 的 `run` / `settlement` 记录 task_id 完全一致；`fleet.work_records` 是 work-session spawn 的真实 outcome 来源（`run.verdict` + `settlement.state`），不依赖 Tide `task_events`。
 - 本机 `facet` DB：`ability_versions=4`、`ability_relations=4`、`ability_spawn_executions=5`；对应 bench_obs `collect-work` + 导出见 bench_obs 文档第 27 节。
+### 6.3 spawn runtime 记录实际 prompt 文本（2026-12-29，commit `bccced487c`）
+
+- `facet work` 的 spawn runtime 快照新增 `promptText`（真实传给 ACP 的 `combinedSystemPrompt`），与既有 `promptDigest`/`promptChars`/`promptDelivery`/`abilityPromptRenderer` 并存；仅新执行写入，旧执行保持原样不反推。
+- 本机真实 dogfood `ability-dogfood-work-v4-20261229`（单 ability `commercial-analysis-research@1.0.0`，prompt `请用商业分析-研究能力输出 v4 简要结论，用于验证任务卡与提示词快照采集。`）：`committed/pass`，`spawn_execution_id=a007e93a-41cd-4e20-9eab-e4958b1fe1f3`，`runtime.promptChars=3682`、`promptText` 长度 3682、`promptDigest=87e3c33488184fc388d917ea6acf8636970afc99061604ff57a54e10fa4608c8`；测试断言其与 fake ACP 收到的 `_meta.systemPrompt.append` 完全相等。
+- 对应 `fleet.work_tasks` task 卡、task_input 与导出见 bench_obs 文档第 29 节。
