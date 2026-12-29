@@ -182,7 +182,9 @@
 4. [x] 壹座 Base 共享 locale 与 App Center 品牌口径对齐（assistant.brand、botsPage.type、共享导航文案）
 5. [x] 官网旧 `/solution/` 页面架构篇同步为三支柱口径，新增公开目录端点 `/solution-catalog.json`，并通过 content check / astro build / discoverable check
 
-### Sprint 3（下一阶段）
+### Sprint 3（已完成，2026-12-29）：八段详情页 + 真实证据 + 投放归因
 
-- 每个领域解决方案补齐八段页与更细的真实运行证据
-- 对外宣传页 / 视频物料接入统一方案目录与投放归因
+1. [x] 新增公开入口实测脚本 `scripts/probe-solution-endpoints.mjs`，对 15 个 public 方案生成 `solution-probes.json`（13 个返回 200，2 个鉴权门 401 如实记录），并由 `build-solution-catalog.js` 写入每个方案的首条 `probe` 证据与 `related.repos` 开源仓库映射
+2. [x] 官网 17 个领域详情页按统一目录渲染八段（价值、痛点、做法、入口、证据、开源、边界、相关），新增 `check-solution-sections.mjs` 纳入 `content:check`；`/solution/` 宣传页接入 17 个方案 / 8 大业务族卡片并透传 `utm_*` 到详情页与入口链接
+3. [x] `fleet-packs` 新增 `marketing/solution-campaigns/` 投放登记表、归因校验器与 3 个 brief 样例；内容制作 / 视频工作室 / 官网内容 4 个舰队与岗位包接入统一方案目录与归因契约，指标快照校验扩展至 30 臂
+4. [x] 官网提交 `119b4b2` 推 GitHub main 并部署到 cheap1（八段详情页、`/solution/` 目录与 UTM 透传已在公网 query-bust 实测）；EdgeOne 旧缓存仍待后续按需 purge（用户明确不着急）

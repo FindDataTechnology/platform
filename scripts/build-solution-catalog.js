@@ -15,9 +15,35 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOMAINS_PATH = resolve(ROOT, 'facet/web/public/domains.json');
 const FAMILIES_PATH = resolve(ROOT, 'facet/web/public/solution-families.json');
 const OUT_PATH = resolve(ROOT, 'facet/web/public/solution-catalog.json');
+const PROBES_PATH = resolve(ROOT, 'facet/web/public/solution-probes.json');
+
+// Curated public code repositories tied to each solution. Names are verified
+// against the public FindDataTechnology GitHub repository list; omitted repos
+// are deliberately not claimed as deliverable code for that solution.
+const SOLUTION_REPOS = {
+  'serious-text': ['fd-lex', 'fd-shilun', 'fd-legal-search-mcp', 'fd-law-data'],
+  'law-workbench': ['zhiyantai-internal', 'fd-legal-search-mcp', 'fd-text-core'],
+  'data-ontology': ['fd-ontology-kernel', 'fd-text-core', 'fd-legal-kg'],
+  'serious-social': ['fd-bot', 'fd-conversation-kit', 'fd-bot-web'],
+  'bench': ['zhiyantai-internal', 'fd-bench-web', 'fd-zhengxin-reference'],
+  'investment-research': ['fd-daas-mcp', 'fd-cn-report', 'fd-open-data-mcp', 'fd-open-data-protocol'],
+  'securities-trading': ['fd-paper-trading', 'fd-quant', 'fd-cn-report'],
+  'gov-politics': ['fd-zhengxin', 'fd-zhengxin-reference', 'fd-info', 'fd-cn-gov'],
+  'marketing': ['fd-caas', 'fd-proxy-service', 'fd-source-probe', 'fd-industry-data'],
+  'education': ['fd-qicai-web', 'fd-knowledge'],
+  'facet': ['facet', 'facet-tide', 'facet-ops-mcp', 'facet-marketplace'],
+  'commitment-market': ['fd-commitment-registry', 'fd-recruitment-bridge', 'fd-recruitment-mcp'],
+  'video-creation': ['fd-juchuang', 'fd-caas'],
+  'wanxing': ['fd-wanxing', 'sub2api', 'wanxing-ops-mcp', 'fd-vertical-packs'],
+  'yizuo-platform': ['platform', 'fd-bot', 'fd-agent-run', 'fd-file-service', 'fd-knowledge', 'fd-workspace-mcp'],
+  'erp': ['fd-erp', 'fd-erp-ledger-mcp', 'fd-erp-vertical-templates', 'fd-erp-vertical-api'],
+  'ecommerce': ['fd-erp', 'fd-erp-ledger-mcp', 'fd-erp-vertical-api', 'fd-shop-directory'],
+};
 
 const domainsPayload = JSON.parse(readFileSync(DOMAINS_PATH, 'utf8'));
 const familiesPayload = JSON.parse(readFileSync(FAMILIES_PATH, 'utf8'));
+let probesPayload = null;
+try { probesPayload = JSON.parse(readFileSync(PROBES_PATH, 'utf8')); } catch { probesPayload = null; }
 const generatedAt = domainsPayload.generatedAt ?? new Date().toISOString();
 
 const familyByDomain = new Map();
@@ -138,6 +164,25 @@ function collectEvidence(d) {
       });
     }
   }
+  const probe = probesPayload?.results?.find((r) => r.id === d.id);
+  if (probe) {
+    const note = probe.status >= 200 && probe.status < 400
+      ? `HTTP ${probe.status}`
+      : probe.status === 401 || probe.status === 403
+        ? `HTTP ${probe.status}（鉴权门正常，需登录或鉴权）`
+        : `HTTP ${probe.status}${probe.error ? `（${probe.error}）` : ''}`;
+    evidence.unshift({
+      kind: 'probe',
+      summary: loc(
+        `公网入口实测：${probe.url} → ${note}，耗时 ${probe.elapsedMs}ms（${String(probesPayload.checkedAt).slice(0, 10)}）`,
+        `Public endpoint probe: ${probe.url} → ${note}, ${probe.elapsedMs}ms (${String(probesPayload.checkedAt).slice(0, 10)})`,
+      ),
+      asOf: probesPayload.checkedAt,
+      source: 'scripts/probe-solution-endpoints.mjs',
+      url: probe.url,
+      scope: 'live public endpoint reachability',
+    });
+  }
   for (const solve of (d.solves ?? []).slice(0, 3)) {
     if (!solve?.evidence_zh && !solve?.evidence_en) continue;
     const problemZh = solve.problem_zh ?? '';
@@ -178,6 +223,8 @@ function buildSolution(d) {
   const related = {};
   if (packs.length) related.packs = packs;
   if (abilities.length) related.abilities = abilities;
+  const repos = SOLUTION_REPOS[d.id] ?? [];
+  if (repos.length) related.repos = repos;
   const siblings = (domainsPayload.domains ?? [])
     .filter((x) => x.id !== d.id && familyByDomain.get(x.id) === family)
     .map((x) => x.id);

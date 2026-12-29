@@ -163,6 +163,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://lex.finddatatech.cloud/ → HTTP 200，耗时 179ms（2026-12-29）",
+            "en": "Public endpoint probe: https://lex.finddatatech.cloud/ → HTTP 200, 179ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://lex.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-26）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-26)"
           },
@@ -215,6 +226,12 @@
           "litigation-docs",
           "policy-interpretation",
           "legal-selfhelp"
+        ],
+        "repos": [
+          "fd-lex",
+          "fd-shilun",
+          "fd-legal-search-mcp",
+          "fd-law-data"
         ],
         "solutions": [
           "law-workbench",
@@ -324,6 +341,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://zhiyantai.finddatatech.cloud/workspace → HTTP 401（鉴权门正常，需登录或鉴权），耗时 396ms（2026-12-29）",
+            "en": "Public endpoint probe: https://zhiyantai.finddatatech.cloud/workspace → HTTP 401（鉴权门正常，需登录或鉴权）, 396ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://zhiyantai.finddatatech.cloud/workspace",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=false，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=false, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -363,6 +391,11 @@
         }
       ],
       "related": {
+        "repos": [
+          "zhiyantai-internal",
+          "fd-legal-search-mcp",
+          "fd-text-core"
+        ],
         "solutions": [
           "serious-text",
           "bench",
@@ -471,6 +504,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://zhiyantai.finddatatech.cloud/ → HTTP 200，耗时 606ms（2026-12-29）",
+            "en": "Public endpoint probe: https://zhiyantai.finddatatech.cloud/ → HTTP 200, 606ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://zhiyantai.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=false，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=false, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -509,6 +553,13 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "related": {
+        "repos": [
+          "fd-ontology-kernel",
+          "fd-text-core",
+          "fd-legal-kg"
+        ]
+      },
       "updatedAt": "2026-12-29T00:43:16+00:00",
       "owner": "finddata"
     },
@@ -607,6 +658,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://zhiyu.finddatatech.cloud/ → HTTP 200，耗时 344ms（2026-12-29）",
+            "en": "Public endpoint probe: https://zhiyu.finddatatech.cloud/ → HTTP 200, 344ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://zhiyu.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -626,6 +688,11 @@
         }
       ],
       "related": {
+        "repos": [
+          "fd-bot",
+          "fd-conversation-kit",
+          "fd-bot-web"
+        ],
         "solutions": [
           "commitment-market"
         ]
@@ -724,6 +791,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://zhiyantai.finddatatech.cloud/ → HTTP 200，耗时 591ms（2026-12-29）",
+            "en": "Public endpoint probe: https://zhiyantai.finddatatech.cloud/ → HTTP 200, 591ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://zhiyantai.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=false，click_ok=true，fresh=true（2026-12-06）",
             "en": "Official readiness probe: public_ok=false, click_ok=true, fresh=true (2026-12-06)"
           },
@@ -763,6 +841,11 @@
         }
       ],
       "related": {
+        "repos": [
+          "zhiyantai-internal",
+          "fd-bench-web",
+          "fd-zhengxin-reference"
+        ],
         "solutions": [
           "serious-text",
           "law-workbench",
@@ -867,6 +950,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://mcp.finddatatech.cloud/fd-daas-mcp/mcp → HTTP 401（鉴权门正常，需登录或鉴权），耗时 402ms（2026-12-29）",
+            "en": "Public endpoint probe: https://mcp.finddatatech.cloud/fd-daas-mcp/mcp → HTTP 401（鉴权门正常，需登录或鉴权）, 402ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://mcp.finddatatech.cloud/fd-daas-mcp/mcp",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=false，click_ok=false，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=false, click_ok=false, fresh=true (2026-12-25)"
           },
@@ -926,6 +1020,12 @@
           "artifact-building",
           "sentiment-analysis",
           "portfolio-risk-management"
+        ],
+        "repos": [
+          "fd-daas-mcp",
+          "fd-cn-report",
+          "fd-open-data-mcp",
+          "fd-open-data-protocol"
         ],
         "solutions": [
           "securities-trading"
@@ -1045,6 +1145,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://paper.finddatatech.cloud/ → HTTP 200，耗时 459ms（2026-12-29）",
+            "en": "Public endpoint probe: https://paper.finddatatech.cloud/ → HTTP 200, 459ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://paper.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=false，fresh=true（2026-12-06）",
             "en": "Official readiness probe: public_ok=true, click_ok=false, fresh=true (2026-12-06)"
           },
@@ -1091,6 +1202,11 @@
           "paper-trading-conversation",
           "paper-trading-strategy",
           "paper-trading-market-inspection"
+        ],
+        "repos": [
+          "fd-paper-trading",
+          "fd-quant",
+          "fd-cn-report"
         ],
         "solutions": [
           "investment-research"
@@ -1206,6 +1322,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://zhengxin.finddatatech.cloud/ → HTTP 200，耗时 478ms（2026-12-29）",
+            "en": "Public endpoint probe: https://zhengxin.finddatatech.cloud/ → HTTP 200, 478ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://zhengxin.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -1252,6 +1379,12 @@
         "abilities": [
           "source-readiness-monitoring",
           "policy-transmission-analysis"
+        ],
+        "repos": [
+          "fd-zhengxin",
+          "fd-zhengxin-reference",
+          "fd-info",
+          "fd-cn-gov"
         ],
         "solutions": [
           "serious-text",
@@ -1353,6 +1486,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://marketing.finddatatech.cloud/ → HTTP 200，耗时 499ms（2026-12-29）",
+            "en": "Public endpoint probe: https://marketing.finddatatech.cloud/ → HTTP 200, 499ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://marketing.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-06）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-06)"
           },
@@ -1391,6 +1535,14 @@
           "scope": "domain dossier evidence entry"
         }
       ],
+      "related": {
+        "repos": [
+          "fd-caas",
+          "fd-proxy-service",
+          "fd-source-probe",
+          "fd-industry-data"
+        ]
+      },
       "updatedAt": "2026-12-29T00:43:16+00:00",
       "owner": "finddata"
     },
@@ -1529,6 +1681,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://qicai.finddatatech.cloud/ → HTTP 200，耗时 513ms（2026-12-29）",
+            "en": "Public endpoint probe: https://qicai.finddatatech.cloud/ → HTTP 200, 513ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://qicai.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, fresh=true (2026-12-25)"
           },
@@ -1575,6 +1738,10 @@
           "lesson-preparation",
           "learning-coach",
           "edu-catalog-watch"
+        ],
+        "repos": [
+          "fd-qicai-web",
+          "fd-knowledge"
         ],
         "solutions": [
           "video-creation"
@@ -1682,6 +1849,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://facet.finddatatech.cloud/ → HTTP 200，耗时 558ms（2026-12-29）",
+            "en": "Public endpoint probe: https://facet.finddatatech.cloud/ → HTTP 200, 558ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://facet.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -1721,6 +1899,12 @@
         }
       ],
       "related": {
+        "repos": [
+          "facet",
+          "facet-tide",
+          "facet-ops-mcp",
+          "facet-marketplace"
+        ],
         "solutions": [
           "wanxing",
           "yizuo-platform"
@@ -1847,6 +2031,11 @@
         }
       ],
       "related": {
+        "repos": [
+          "fd-commitment-registry",
+          "fd-recruitment-bridge",
+          "fd-recruitment-mcp"
+        ],
         "solutions": [
           "serious-social"
         ]
@@ -1961,6 +2150,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://juchuang.finddatatech.cloud/ → HTTP 200，耗时 604ms（2026-12-29）",
+            "en": "Public endpoint probe: https://juchuang.finddatatech.cloud/ → HTTP 200, 604ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://juchuang.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -2007,6 +2207,10 @@
           "video-production",
           "local-content-publishing",
           "marketing-collateral"
+        ],
+        "repos": [
+          "fd-juchuang",
+          "fd-caas"
         ],
         "solutions": [
           "education"
@@ -2114,6 +2318,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://wanxing.finddatatech.cloud/ → HTTP 200，耗时 604ms（2026-12-29）",
+            "en": "Public endpoint probe: https://wanxing.finddatatech.cloud/ → HTTP 200, 604ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://wanxing.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -2153,6 +2368,12 @@
         }
       ],
       "related": {
+        "repos": [
+          "fd-wanxing",
+          "sub2api",
+          "wanxing-ops-mcp",
+          "fd-vertical-packs"
+        ],
         "solutions": [
           "facet",
           "yizuo-platform"
@@ -2275,6 +2496,14 @@
         }
       ],
       "related": {
+        "repos": [
+          "platform",
+          "fd-bot",
+          "fd-agent-run",
+          "fd-file-service",
+          "fd-knowledge",
+          "fd-workspace-mcp"
+        ],
         "solutions": [
           "facet",
           "wanxing"
@@ -2390,6 +2619,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://erp.finddatatech.cloud/ → HTTP 200，耗时 694ms（2026-12-29）",
+            "en": "Public endpoint probe: https://erp.finddatatech.cloud/ → HTTP 200, 694ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://erp.finddatatech.cloud/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -2435,6 +2675,12 @@
         ],
         "abilities": [
           "erp-ledger-core"
+        ],
+        "repos": [
+          "fd-erp",
+          "fd-erp-ledger-mcp",
+          "fd-erp-vertical-templates",
+          "fd-erp-vertical-api"
         ],
         "solutions": [
           "ecommerce"
@@ -2550,6 +2796,17 @@
         {
           "kind": "probe",
           "summary": {
+            "zh": "公网入口实测：https://erp.finddatatech.cloud/shop/ → HTTP 200，耗时 730ms（2026-12-29）",
+            "en": "Public endpoint probe: https://erp.finddatatech.cloud/shop/ → HTTP 200, 730ms (2026-12-29)"
+          },
+          "asOf": "2026-12-29T04:39:12.639Z",
+          "source": "scripts/probe-solution-endpoints.mjs",
+          "url": "https://erp.finddatatech.cloud/shop/",
+          "scope": "live public endpoint reachability"
+        },
+        {
+          "kind": "probe",
+          "summary": {
             "zh": "官网就绪探针：public_ok=true，click_ok=true，fresh=true（2026-12-25）",
             "en": "Official readiness probe: public_ok=true, click_ok=true, fresh=true (2026-12-25)"
           },
@@ -2589,6 +2846,12 @@
         }
       ],
       "related": {
+        "repos": [
+          "fd-erp",
+          "fd-erp-ledger-mcp",
+          "fd-erp-vertical-api",
+          "fd-shop-directory"
+        ],
         "solutions": [
           "erp"
         ]

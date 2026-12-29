@@ -54,6 +54,8 @@ test('every solution carries the required contract fields and localized text', (
       assert.ok(e.summary?.zh?.length > 0, `${s.id}: evidence summary.zh required`);
       assert.ok(typeof e.asOf === 'string' && e.asOf.length > 0, `${s.id}: evidence asOf required`);
     }
+    assert.ok(s.evidence.some((e) => e.kind === 'probe' && e.asOf), `${s.id}: fresh probe evidence required`);
+    assert.ok(Array.isArray(s.related?.repos) && s.related.repos.length > 0, `${s.id}: related.repos must be non-empty`);
     if (s.ourApproach && typeof s.ourApproach === 'object') {
       assert.ok(s.ourApproach.summary?.zh?.length > 0, `${s.id}: ourApproach.summary.zh required`);
       assert.ok(Array.isArray(s.ourApproach.keyMechanisms), `${s.id}: keyMechanisms must be an array`);
