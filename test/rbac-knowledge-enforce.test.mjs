@@ -1,6 +1,6 @@
 // knowledge 知识库 fd-knowledge enforce 契约（us-rbac-knowledge-enforce A1/A2/A3）：
-// 清单必须保持 enforce + 可信身份 + 51 动作（Express 正则参数规范化），
-// viewer/operator/admin 核心 121 条策略模板可直接落库，
+// 清单必须保持 enforce + 可信身份 + 52 动作（Express 正则参数规范化），
+// viewer/operator/admin 核心 122 条策略模板可直接落库，
 // 验收脚本锁定 8104/3168/3195 端口、shadow→enforce、conceptCount/pages 证据、无凭证 401 与撤销恢复；
 // 全量清单 onboarding check ≥20 服务且 enforce 覆盖 ≥6（含 knowledge）。
 import assert from "node:assert/strict";
@@ -39,7 +39,7 @@ test("knowledge 清单处于 enforce 且 health 读 / pages 写动作按角色�
   assert.equal(manifest.upstream.baseUrlEnv, "KNOWLEDGE_API_URL");
   assert.equal(manifest.scan.framework, "express");
   assert.equal(manifest.scan.repo, "fd-knowledge");
-  assert.equal(manifest.actions.length, 51);
+  assert.equal(manifest.actions.length, 52);
   assert.deepEqual(
     manifest.roles.map((r) => r.id),
     ["viewer", "operator", "admin", "knowledge_editor", "reviewer", "feed_operator", "publisher"],
@@ -66,7 +66,7 @@ test("knowledge 清单处于 enforce 且 health 读 / pages 写动作按角色�
   assert.deepEqual({ method: pageGet.method, path: pageGet.path, kind: pageGet.kind }, { method: "GET", path: "/api/knowledge/pages/{id}", kind: "read" });
 });
 
-test("knowledge 策略模板：viewer/operator/admin 核心 121 条可直接落库，真实业务角色模板保留", () => {
+test("knowledge 策略模板：viewer/operator/admin 核心 122 条可直接落库，真实业务角色模板保留", () => {
   const out = spawnSync(process.execPath, ["scripts/rbac-onboarding.mjs", "plan", "--service", "knowledge", "--json"], {
     cwd: ROOT,
     encoding: "utf8",
@@ -74,7 +74,7 @@ test("knowledge 策略模板：viewer/operator/admin 核心 121 条可直接落�
   assert.equal(out.status, 0, out.stderr || out.stdout);
   const plan = JSON.parse(out.stdout);
   assert.equal(plan.currentMode, "enforce");
-  assert.equal(plan.actions.length, 51);
+  assert.equal(plan.actions.length, 52);
   const core = plan.policyTemplates.filter((t) => KNOWLEDGE_CORE_ROLES.includes(t.role));
   assert.equal(core.length, KNOWLEDGE_CORE_POLICY_COUNT);
   const byRole = {};
@@ -98,8 +98,8 @@ test("knowledge 策略模板：viewer/operator/admin 核心 121 条可直接落�
 
 test("knowledge 验收脚本锁定 A1/A2 端口、检查项与页面证据", () => {
   assert.deepEqual(KNOWLEDGE_DEFAULT_PORTS, { upstream: 8104, facet: 3168, proxy: 3195 });
-  assert.equal(KNOWLEDGE_CORE_POLICY_COUNT, 121);
-  assert.deepEqual(KNOWLEDGE_CORE_POLICY_BY_ROLE, { viewer: 23, operator: 47, admin: 51 });
+  assert.equal(KNOWLEDGE_CORE_POLICY_COUNT, 122);
+  assert.deepEqual(KNOWLEDGE_CORE_POLICY_BY_ROLE, { viewer: 23, operator: 47, admin: 52 });
   assert.equal(KNOWLEDGE_ACCEPTANCE_CHECKS.length, 13);
   assert.equal(KNOWLEDGE_VIEWER_READ_POLICY_ID, "knowledge-viewer-get-api-knowledge-health");
   assert.equal(KNOWLEDGE_OPERATOR_WRITE_POLICY_ID, "knowledge-operator-post-api-knowledge-pages");
@@ -121,7 +121,7 @@ test("knowledge 验收脚本锁定 A1/A2 端口、检查项与页面证据", () 
   assert.match(script, /KNOWLEDGE_ENFORCE_ACCEPTANCE/);
 });
 
-test("全量清单 onboarding check：≥20 服务、enforce 覆盖 ≥6（含 knowledge）且 knowledge 51/51 路由覆盖", () => {
+test("全量清单 onboarding check：≥20 服务、enforce 覆盖 ≥6（含 knowledge）且 knowledge 52/52 路由覆盖", () => {
   const servicesDir = path.join(ROOT, "rbac/services");
   const manifests = fs
     .readdirSync(servicesDir)
@@ -134,7 +134,7 @@ test("全量清单 onboarding check：≥20 服务、enforce 覆盖 ≥6（含 k
   assert.ok(enforced.length >= 6, `enforce=${enforced.length}: ${enforced.join(",")}`);
   assert.ok(enforced.includes("knowledge"), "enforce 覆盖必须包含 knowledge");
 
-  // 有真实 fd-knowledge 源码仓时（本地/全工作树）要求 51/51 扫描 0 warning；公开快照无源码仓时仍要求清单 0 error。
+  // 有真实 fd-knowledge 源码仓时（本地/全工作树）要求 52/52 扫描 0 warning；公开快照无源码仓时仍要求清单 0 error。
   const reposRoot = [process.env.RBAC_REPOS_ROOT, process.env.FD_REPOS_ROOT, path.resolve(ROOT, "..")]
     .filter(Boolean)
     .find((d) => fs.existsSync(path.join(d, "fd-knowledge/src/cli.js")));
@@ -145,13 +145,13 @@ test("全量清单 onboarding check：≥20 服务、enforce 覆盖 ≥6（含 k
   const check = JSON.parse(out.stdout);
   assert.equal(check.ok, true);
   assert.equal(check.services, 1);
-  assert.equal(check.totalActions, 51);
+  assert.equal(check.totalActions, 52);
   assert.deepEqual(check.errors, []);
   assert.equal(check.rows[0].mode, "enforce");
   assert.equal(check.rows[0].roles, 7);
   if (reposRoot) {
-    assert.equal(check.rows[0].scan.covered, 51);
-    assert.equal(check.rows[0].scan.routes, 51);
+    assert.equal(check.rows[0].scan.covered, 52);
+    assert.equal(check.rows[0].scan.routes, 52);
     assert.deepEqual(check.rows[0].scan.uncoveredWrites, []);
     assert.deepEqual(check.warnings, []);
   }
