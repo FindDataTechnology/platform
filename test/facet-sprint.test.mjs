@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sprintMain } from "../facet/cli/sprint-commands.mjs";
 import { appendCiRun, integrationHeadSha } from "../lib/tide-ci-release.js";
+import { TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT, withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult, resolveSprintName, buildPacketPrompt, classifySprintFailure, failureInfoOfPacket } from "../lib/facet-sprint.js";
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
@@ -1595,4 +1596,16 @@ test("facet sprint central verify failure leaves main untouched, blocks release,
     fs.rmSync(remote, { recursive: true, force: true });
     fs.rmSync(store, { recursive: true, force: true });
   }
+});
+
+test("Tide ACP child env gets a startup timeout floor even without launcher", () => {
+  const inherited = withTideAcpStartupTimeout({ PATH: "/bin" });
+  assert.equal(inherited.PATH, "/bin");
+  assert.equal(inherited.ACP_STARTUP_TIMEOUT_MS, String(TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT));
+
+  const invalid = withTideAcpStartupTimeout({ ACP_STARTUP_TIMEOUT_MS: "not-a-number" });
+  assert.equal(invalid.ACP_STARTUP_TIMEOUT_MS, String(TIDE_ACP_STARTUP_TIMEOUT_MS_DEFAULT));
+
+  const explicit = withTideAcpStartupTimeout({ ACP_STARTUP_TIMEOUT_MS: "45000" });
+  assert.equal(explicit.ACP_STARTUP_TIMEOUT_MS, "45000", "explicit user tuning must be preserved");
 });

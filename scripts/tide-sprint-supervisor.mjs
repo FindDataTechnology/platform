@@ -30,6 +30,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { pruneDoubaoAcpLocalStorage } from "../facet/cli/doubao-storage.mjs";
 import { clampConcurrency, resolveSlotTarget, resolveSprintCapacityLimit } from "../lib/tide-concurrency.js";
+import { withTideAcpStartupTimeout } from "../lib/tide-acp-env.js";
 import { sweepOrphanLeases } from "../lib/tide-worktree-lease.js";
 
 const env = process.env;
@@ -318,7 +319,7 @@ function spawnWorkstreamRunner({ runId, workstreamId, repoDir, mode, capacity: r
   const logStream = fs.createWriteStream(wsLogFile, { flags: "a" });
   const child = spawn(process.execPath, args, {
     cwd: repoDir || repo,
-    env: { ...process.env, TIDE_DRIVE_REPO: repoDir || repo },
+    env: { ...withTideAcpStartupTimeout(process.env), TIDE_DRIVE_REPO: repoDir || repo },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const startedAt = Date.now();
@@ -398,7 +399,7 @@ function tickWorkstreams(workstreams) {
       }
       const res = spawnSync(process.execPath, [facetCli, "workstream", "tick", "--id", ws.id], {
         cwd: ws.repo,
-        env: { ...process.env, TIDE_DISPATCH_DIR: dispatchDir, FACET_SPRINT_DIR: storeDir },
+        env: { ...withTideAcpStartupTimeout(process.env), TIDE_DISPATCH_DIR: dispatchDir, FACET_SPRINT_DIR: storeDir },
         encoding: "utf8",
         timeout: 180000,
         maxBuffer: 16 * 1024 * 1024,
@@ -503,7 +504,7 @@ function spawnRunner({ sprintId, reuse, runCapacity = capacity }) {
   logStream.write(`\n=== ${new Date().toISOString()} start sprint loop id=${sprintId} mode=${devMode} reuse=${reuse} capacity=${slotCapacity} limit=${limit} repo=${repo} ===\n`);
   const child = spawn(process.execPath, args, {
     cwd: repo,
-    env: { ...process.env, TIDE_DRIVE_REPO: repo },
+    env: { ...withTideAcpStartupTimeout(process.env), TIDE_DRIVE_REPO: repo },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const startedAt = Date.now();

@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { facetHarnessName } from "../../lib/harness-alias.js";
 import { resolveSlotTarget, resolveSprintCapacityLimit } from "../../lib/tide-concurrency.js";
+import { withTideAcpStartupTimeout } from "../../lib/tide-acp-env.js";
 import { listDevModes, loadDevModeSnapshot, resolveDevModeSelection, summarizeDevMode } from "../../lib/development-modes.js";
 import { recommendDevModes } from "../../lib/development-mode-recommend.js";
 import { loadModeHistory, loadModeHistoryRecords } from "../../lib/development-mode-stats.js";
@@ -936,7 +937,7 @@ export function buildSprintChatArgs({ harness, worktree, prompt, resume = null }
 async function defaultTurn({ sprint, packet, harness, timeoutMs, prompt, resume, facetScript = null, env = process.env }) {
   const script = facetScript || path.join(path.dirname(fileURLToPath(import.meta.url)), "facet.js");
   const args = buildSprintChatArgs({ harness, worktree: packet.worktree, prompt, resume });
-  const childEnv = { ...env };
+  const childEnv = withTideAcpStartupTimeout(env);
   if (packet.memoryBinding) {
     childEnv.FACET_SPRINT_MEMORY_SCOPE = packet.memoryBinding.scope;
     childEnv.FACET_SPRINT_MEMORY_KEY_BY = packet.memoryBinding.keyBy;
