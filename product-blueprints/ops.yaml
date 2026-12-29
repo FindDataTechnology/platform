@@ -1,6 +1,6 @@
 schema: product-blueprint/v1
-version: 18
-updated: 2026-12-27
+version: 19
+updated: 2026-12-29
 vision: 平台的关键服务不因单点、盘满或通道故障静默消失：任何告警最终触达人，任何关键服务 能调度到第二个节点，入口有多个活跃上游，备份恢复被真演练过而不是只写在 runbook 里。
 problem: 2026-12-12 的事故链——节点 DiskPressure（30G 盘 84%）→ platform 因 nodeSelector 单节点钉死被 taint 驱逐、永久 Pending → edge Caddy 上游仍指向旧 IP → 公网 502 → 通知通道 502 落 dead_letter，告警与故障同命运——暴露出运维承诺没有任何 承载处：`product-blueprints/`
   下六份蓝图都写「产品做成什么样」，没有一份写 「平台故障时向谁承诺什么、什么算恢复」。运维知识散落在 `docs/runbooks/`、 `openspec/changes/platform-single-node-unpin/` 与事故记忆里，没有故事级判据能红。
@@ -50,6 +50,9 @@ user_stories:
     given: '现行通知通道装配（lib/notification-channels/index.js）与通知/告警路由（lib/notification-router.js、lib/monitoring-adapter.js）'
     when: '运行 `node --test lib/native-delivery-retirement.test.js`'
     then: 5/5 通过：builtinChannels 只有 websocket/sse/inbox/email/webhook 五个、getChannel("mattermost") 为空、各 profile/preset 与监控告警通道不含 mattermost；active 代码无 mattermost 通知模块/导入
+  links:
+    changes:
+    - ops-alert-reaches-human-evidence
 - id: us-single-point-freedom
   title: 关键服务无单点
   as_a: 平台拥有者
@@ -420,3 +423,6 @@ history:
 - version: 18
   date: '2026-12-27'
   note: us-single-point-freedom 挂 platform-single-node-unpin（2026-12-26 已改 platform nodeSelector=fd-role:platform-host、两节点可调度、公网 200）与 ops-single-point-freedom-evidence（补齐 A1/A2 可执行判据：platform 清单无 hostname 钉死 + 活体可调度节点 ≥2/pod Running/公网 200；不改故事正文与 ready 状态）。
+- version: 19
+  date: '2026-12-29'
+  note: us-alert-reaches-human 挂 ops-alert-reaches-human-evidence（补故事证据载体与双侧登记：acceptance.yaml 把 A1/A2 绑定到 scripts/test-ops-stories.mjs 的两条既有可跑探针；不改故事正文与 ready 状态）。
