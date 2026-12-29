@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：479 条写 + 508 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：480 条写 + 511 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -52,6 +52,20 @@
       "path": "/api/abilities/{id}/versions/{version}"
     },
     {
+      "name": "abilities-executions",
+      "title": "GET /api/abilities/executions",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/executions"
+    },
+    {
+      "name": "abilities-executions-id",
+      "title": "GET /api/abilities/executions/{id}",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/executions/{id}"
+    },
+    {
       "name": "abilities-mounts-id",
       "title": "GET /api/abilities/mounts/{id}",
       "kind": "read",
@@ -64,6 +78,20 @@
       "kind": "create",
       "method": "POST",
       "path": "/api/abilities/mounts/{id}/refresh"
+    },
+    {
+      "name": "abilities-relations-get",
+      "title": "GET /api/abilities/relations",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/abilities/relations"
+    },
+    {
+      "name": "abilities-relations-post",
+      "title": "POST /api/abilities/relations",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/abilities/relations"
     },
     {
       "name": "abilities-resolve",
@@ -6941,7 +6969,10 @@
         "abilities-get",
         "abilities-id",
         "abilities-id-versions-version",
+        "abilities-executions",
+        "abilities-executions-id",
         "abilities-mounts-id",
+        "abilities-relations-get",
         "ability-catalog",
         "acp-chat-files",
         "acp-chat-harnesses",
@@ -7456,8 +7487,12 @@
         "abilities-post",
         "abilities-id",
         "abilities-id-versions-version",
+        "abilities-executions",
+        "abilities-executions-id",
         "abilities-mounts-id",
         "abilities-mounts-id-refresh",
+        "abilities-relations-get",
+        "abilities-relations-post",
         "abilities-resolve",
         "abilities-validate",
         "ability-catalog",

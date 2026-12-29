@@ -9,6 +9,12 @@
 - **能力目录不冻结**：能力拆分、合并、重命名、替换通过 append-only 谱系表表达，旧执行仍然指向旧版本/digest。
 - **训练样本主键是执行**：`spawn_execution_id` 是执行样本主键；ability 是多值、版本化特征/标签。单能力训练样本由下游按 `ability_count == 1` 过滤；多能力样本保留给路由/编排训练。
 
+## 1.1 能力契约与 prompt 渲染版本
+
+- `contract` 是自由对象，推荐字段：`usage`（何时使用）、`inputs`/`input`（输入，字符串或 `{name, description}` 数组）、`outputs`/`output`（输出）、`verifiers`（验收条件）、`boundary`（边界/禁止事项）；其余字段按 key 排序一并渲染，不丢弃。
+- `lib/ability-context.js` 的 `ABILITY_PROMPT_RENDERER = "ability-context/2"` 负责把契约与技能渲染给 agent；`abilityPromptContext()` 返回 `rendererVersion`，`facet/cli/work-session.mjs` 把它写入执行快照 `runtime.abilityPromptRenderer`，与 `promptDigest` 一起固定本次 prompt 的可复现来源（同一 ability 版本在不同 renderer 下的 prompt 可直接区分）。
+- 契约文本会进入 spawn 会话的 system prompt：`使用契约`、`输入`、`输出`、`验收`、`边界` 与未知扩展字段都会展示给 agent。
+
 ## 2. 表结构（FACET `packs` schema）
 
 `lib/ability-store.js` 幂等创建：
@@ -57,6 +63,7 @@
 - `GET /api/abilities/executions/:id`：读取单次 spawn 执行快照。
 - `GET /api/abilities/executions?taskId=&mountId=&limit=`：按任务/挂载列出执行快照。
 - `/api/abilities*` 其余现有接口（publish/resolve/mounts）保持不变。
+- 新增的 `POST /api/abilities/relations` 已同步进宿主 RBAC 路由清单（`lib/rbac-host-routes.js` / `rbac/services/facet-host.json`，由 `scripts/rbac-host-wire-gen.mjs` 生成），enforce 模式下由 `abilities-relations-post` 动作统一裁决；其余新增读路由为公开读面。
 
 ## 4. bench_obs 与训练导出
 
@@ -73,7 +80,7 @@ zhiyantai-internal/bench_obs 侧提供 `collect-ability` 采集器与 `/api/v1/o
 ## 5. 测试
 
 ```bash
-node --test lib/ability-store.test.js facet/ability-routes.test.mjs facet/cli/work-session.test.mjs
+node --test lib/ability-store.test.js lib/ability-context.test.mjs facet/ability-routes.test.mjs facet/cli/work-session.test.mjs test/rbac-host-inventory.test.mjs
 ```
 
-覆盖：谱系 append-only/幂等/非法关系/缺版本；多 ability spawn 执行快照；route 鉴权与查询；work-session 生成快照并写入 `executionId`。
+覆盖：契约字段/未知字段渲染与 renderer 版本；谱系 append-only/幂等/非法关系/缺版本；多 ability spawn 执行快照；route 鉴权与查询；work-session 生成快照并写入 `executionId`、`abilityPromptRenderer` 与契约 prompt 文本；宿主 RBAC 路由清单覆盖 `POST /api/abilities/relations`。

@@ -1268,7 +1268,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
       });
       if (resolved.ok && resolved.snapshot) {
         const ctx = abilityPromptContext(resolved.snapshot, { budgetChars: 16000 });
-        abilityContext = { mountId: resolved.mountId, digest: resolved.snapshot.digest, abilities: ctx.mounted };
+        abilityContext = { mountId: resolved.mountId, digest: resolved.snapshot.digest, abilities: ctx.mounted, promptRenderer: ctx.rendererVersion };
         if (ctx.prompt) {
           systemPrompt = systemPrompt ? `${systemPrompt}\n\n${ctx.prompt}` : ctx.prompt;
           if (capabilityContext) capabilityContext.promptChars = systemPrompt.length;
@@ -1528,6 +1528,7 @@ export async function openWorkHarnessSession(task, opts = {}) {
         promptDelivery: combinedSystemPrompt
           ? (ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? "meta_system_prompt" : "prompt_prefix")
           : "none",
+        abilityPromptRenderer: abilityContext.promptRenderer ?? null,
         mcpServers: mcpNames,
         mcpCount: mcpRows.length,
         pack: packContext?.pack
