@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   abilityManifestList,
   getVersionedAbility,
+  getVersionedAbilityStats,
   listVersionedAbilities,
   listVersionedAbilityRelations,
   shortAbilityDigest,
@@ -72,6 +73,34 @@ test("registry client surfaces server error messages", async () => {
     });
   try {
     await assert.rejects(() => getVersionedAbility("x"), /ability 'x' not found/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("registry client reads the operations stats endpoint", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const stats = {
+    abilities: { total: 2, deprecated: 1, byDomain: { legal: 2 } },
+    versions: { total: 3 },
+    channels: { total: 2, byChannel: { stable: 2 } },
+    mounts: { total: 4, resident: 1, spawn: 3, byAbility: [{ id: "legal-research", mounts: 4 }] },
+    executions: { total: 5, last30d: 2, byHarness: { acp: 3, cli: 2 } },
+    channelEvents: 1,
+    relations: 0,
+  };
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ ok: true, stats }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const got = await getVersionedAbilityStats();
+    assert.deepEqual(got, stats);
+    assert.deepEqual(calls, ["/api/abilities/stats"]);
   } finally {
     globalThis.fetch = originalFetch;
   }
