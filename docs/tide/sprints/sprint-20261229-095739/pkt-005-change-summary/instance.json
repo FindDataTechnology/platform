@@ -1,0 +1,138 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 change ecommerce-sku-lookup-by-id 收尾归档：5/5 任务已勾选且 acc-ec-6 / acc-ec-7 两条真跑兄弟仓 fd-erp-vertical-api 店面 pytest 的判据归档前后均通过；openspec archive 把 change 从活跃区移入 openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id，并把 2 条 Requirement 合入主 spec openspec/specs/ecommerce-sku-lookup-by-id/spec.md。",
+    "changes": [
+      {
+        "area": "openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id/（.openspec.yaml、proposal.md、tasks.md、tasks.yaml、acceptance.yaml、specs/ecommerce-sku-lookup-by-id/spec.md）",
+        "description": "执行 openspec archive ecommerce-sku-lookup-by-id --yes 完成收尾归档：活跃区 openspec/changes/ecommerce-sku-lookup-by-id/ 下的 6 个文件整体移入带日期的归档目录（内容保持原样），活跃区不再残留该 change。"
+      },
+      {
+        "area": "openspec/specs/ecommerce-sku-lookup-by-id/spec.md",
+        "description": "由 openspec archive 新建主 spec：合并 delta 的 2 条 Requirement（以目录中的 SKU 号精确取回单品且名称/价格/库存与目录列表一致；不存在的 SKU 号明确返回 HTTP 404 NOT_FOUND 不伪造商品），含 Purpose 段与对应 acc-ec-6 / acc-ec-7 / 双侧登记场景，使契约从 change delta 正式生效到 openspec/specs/。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-20261229-095739/pkt-005-change-summary/instance.json",
+        "description": "按 doc-change-summary@1.0.0 补全本包必选变更摘要对象实例的 blocks（summary / changes / verification / risks / followUps）、refs 与 changelog，并把 status 从 draft 置为 review，供运行时文档门禁校验。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "openspec validate ecommerce-sku-lookup-by-id --strict（归档前）",
+        "result": "`Change 'ecommerce-sku-lookup-by-id' is valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-sku-lookup-by-id --scenario acc-ec-6（归档前与归档后各跑一次）",
+        "result": "`pass us-ec-sku-lookup-by-id.acc-ec-6: 真跑 fd-erp-vertical-api test_sku_lookup_by_id_matches_catalog → 1 passed`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-ecommerce-stories.mjs --story us-ec-sku-lookup-by-id --scenario acc-ec-7（归档前与归档后各跑一次）",
+        "result": "`pass us-ec-sku-lookup-by-id.acc-ec-7: 真跑 fd-erp-vertical-api test_sku_lookup_missing_returns_not_found → 1 passed`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs ecommerce-sku-lookup-by-id",
+        "result": "归档前：`ecommerce-sku-lookup-by-id: 2 scenario declaration(s) valid`；归档后：`ecommerce-sku-lookup-by-id: no acceptance.yaml scenarios (ok)`（脚本只读活跃 change 目录，属仓库既有行为），exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec archive ecommerce-sku-lookup-by-id --yes",
+        "result": "`Task status: ✓ Complete`；`Specs to update: ecommerce-sku-lookup-by-id: create`；`+ 2 added`；`Specs updated successfully.`；`Change 'ecommerce-sku-lookup-by-id' archived as '2026-12-29-ecommerce-sku-lookup-by-id'.`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate ecommerce-sku-lookup-by-id --strict（归档后）",
+        "result": "`Specification 'ecommerce-sku-lookup-by-id' is valid`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/ecommerce.yaml",
+        "result": "`product-blueprints/ecommerce.yaml: OK — 10 story(ies), version 12` + `✔ strict 通过`，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-openspec-archive-hygiene.mjs",
+        "result": "tests 4 / pass 3 / fail 1（exit 1）：offender 列表已不含 ecommerce-sku-lookup-by-id（输出中 0 次出现）；剩余 18 个 offender（bench-batch-compare-evidence、erp-industry-templates-evidence 等）均属其他并行工作包，本包未处理",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "无输出，exit 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; console.log(JSON.stringify(validateObjectDocument({ worktree: process.cwd(), doc: { id: \"change-summary\", format: \"object\", path: \"docs/tide/sprints/sprint-20261229-095739/pkt-005-change-summary\", template: { id: \"doc-change-summary\", version: \"1.0.0\", digest: \"sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7\" } } })))'",
+        "result": "status=present，detail=对象实例有效（doc-change-summary@1.0.0 · review），checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "整仓 openspec archive-hygiene 门禁仍因 18 个其他并行包未归档的 complete-but-open change 报红（本 change 已从 offender 列表移除），需并行包收口后整仓才转绿。",
+      "check-story-acceptance-decl.mjs 只检查活跃 change 目录，归档后对本 change 返回 no acceptance.yaml scenarios (ok)，不再复验归档内的 acceptance.yaml 声明；归档前已确认为 2 scenario declaration(s) valid，蓝图 links.changes 由 check-product-blueprint --strict 校验通过。",
+      "acc-ec-6 / acc-ec-7 判据依赖兄弟仓 fd-erp-vertical-api 检出（本机 ~/finddata/fd-erp-vertical-api）与仓内 .venv Python 可导入 fastapi/pytest；缺少兄弟仓或依赖时脚本具名报红、不放绿。",
+      "当前工作树未自带 node_modules；为运行 check-story-acceptance-decl / check-product-blueprint / 对象文档校验，临时软链到 /Users/chengsishi/finddata/paas/node_modules（与同批其他工作树做法一致），验证后已移除。",
+      "故事 us-ec-sku-lookup-by-id 的 status 仍为 draft，由 Tide gate/verdict 按 acc-ec-6 / acc-ec-7 场景证据结算；本次归档未改动蓝图正文、历史归档或台账。"
+    ],
+    "followUps": [
+      "其他 18 个并行 complete-but-open change 由各自工作包收口归档后，整仓 openspec archive-hygiene 门禁转绿。",
+      "Tide 集成落地后复核 openspec/specs/ecommerce-sku-lookup-by-id/spec.md 与归档目录 openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id 留存一致。",
+      "故事 us-ec-sku-lookup-by-id 待 gate/verdict 按 acc-ec-6 / acc-ec-7 证据结算 verified。",
+      "兄弟仓 fd-erp-vertical-api 的单品读面实现与 pytest 用例在其仓库按既有流程提交，保证跨机/CI 可复现。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id/proposal.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id/tasks.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id/acceptance.yaml"
+    },
+    {
+      "id": "change-spec",
+      "path": "../../../../../openspec/changes/archive/2026-12-29-ecommerce-sku-lookup-by-id/specs/ecommerce-sku-lookup-by-id/spec.md"
+    },
+    {
+      "id": "main-spec",
+      "path": "../../../../../openspec/specs/ecommerce-sku-lookup-by-id/spec.md"
+    },
+    {
+      "id": "story-probe-script",
+      "path": "../../../../../scripts/test-ecommerce-stories.mjs"
+    },
+    {
+      "id": "ecommerce-blueprint",
+      "path": "../../../../../product-blueprints/ecommerce.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-005 收尾归档 change ecommerce-sku-lookup-by-id：openspec archive 归档为 2026-12-29-ecommerce-sku-lookup-by-id 且主 spec 合入 openspec/specs/ecommerce-sku-lookup-by-id/spec.md；记录归档前后复跑验证结果、遗留风险与后续事项"
+    }
+  ]
+}
