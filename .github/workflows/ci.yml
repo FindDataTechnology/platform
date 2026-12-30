@@ -18,6 +18,12 @@ on:
   # was verified on a runner: run 43634171771). Default false: push/PR unchanged.
   workflow_dispatch:
     inputs:
+      # Tide batch CI passes the integration head sha it is verifying; the run
+      # itself checks out the dispatch ref, so this input is informative only.
+      sha:
+        description: "integration head sha under verification"
+        type: string
+        required: false
       contracts_fresh:
         description: "Run dsh contracts with a FRESH scratch tree (cold-cache leg)"
         type: boolean
