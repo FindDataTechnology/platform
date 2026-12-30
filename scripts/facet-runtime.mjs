@@ -379,23 +379,6 @@ export function liveLeases(runtimeDir, { now = Date.now(), pidAlive = isPidAlive
   });
 }
 
-/** Is a pid recorded in the lock still a live process? EPERM means alive-but-other-user. */
-function lockHolderAlive(lockDir) {
-  let pid;
-  try {
-    pid = Number.parseInt(fs.readFileSync(path.join(lockDir, "pid"), "utf8").trim(), 10);
-  } catch {
-    return null; // no pid file: fall back to the mtime rule
-  }
-  if (!Number.isInteger(pid) || pid <= 0) return null;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err?.code === "EPERM";
-  }
-}
-
 export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
   const lockDir = path.join(runtimeDir, "sync.lock");
   fs.mkdirSync(runtimeDir, { recursive: true });
@@ -412,12 +395,7 @@ export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
     if (err.code !== "EEXIST") throw err;
     try {
       const stat = fs.statSync(lockDir);
-      // A lock whose holder pid is GONE is stale immediately, not in 30 minutes:
-      // a sync killed mid-run (SIGKILL, terminal closed) otherwise blocks every
-      // later sync with "another sync holds the lock" for half an hour while
-      // nothing holds it at all (2026-12-30, lock left by a dead pid).
-      const alive = lockHolderAlive(lockDir);
-      if (alive === false || Date.now() - stat.mtimeMs > staleMs) {
+      if (Date.now() - stat.mtimeMs > staleMs) {
         fs.rmSync(lockDir, { recursive: true, force: true });
         return acquireLock(runtimeDir, { staleMs });
       }

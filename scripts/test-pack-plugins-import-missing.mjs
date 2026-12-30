@@ -38,9 +38,7 @@ const MEMBERS = [
 function manifestWith(plugins) {
   return {
     name: "Plugin Team",
-    // manifest.version is the semver LABEL (lib/pack-manifest.js); the integer
-    // revision travels separately as installPack's `version`.
-    version: "1.0.0",
+    version: 1,
     description: "a team that needs plugins",
     skills: [{ name: "s-one", description: "x", content: "hi" }],
     plugins,

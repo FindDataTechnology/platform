@@ -72,8 +72,8 @@ export const WORK_USAGE = [
   "  resume <id> [--now <iso|ms>]",
   "  cancel <id> [--now <iso|ms>]",
   "  run-now <id> [--now <iso|ms>]",
-  "  tick --once [--now <iso|ms>] [--slots N]",
-  "  up [--interval-ms N] [--slots N]",
+  "  tick --once [--now <iso|ms>]",
+  "  up [--interval-ms N]",
   "",
   "common options: --root <dir> --space <name> --holder <id> --harness <name>",
   "                --cwd <abs dir> --json",
@@ -81,8 +81,6 @@ export const WORK_USAGE = [
   "                --node <node-id>                         run as this fleet node",
   "                --capabilities <a,b>                     what this node offers",
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
-  "node width:     --slots <n>                             due cards one tick runs at once on this node",
-  "                                                        (env FACET_WORK_SLOTS; default 1 = strictly serial)",
   "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
   "                --tool-name <tool>                       MCP tool called for tool cards (env FACET_WORK_TOOL_NAME; default crawl_run_task)",
   "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
@@ -390,22 +388,6 @@ function resolveTickNow(flags, deps, ctx) {
   if (flags.now !== undefined) return parseNowFlag(flags.now);
   if (typeof ctx.store?.ledgerNow === "function") return ctx.store.ledgerNow();
   return resolveNow(flags, deps);
-}
-
-/**
- * This node's in-tick concurrency (`--slots`, `FACET_WORK_SLOTS`). Absent means
- * 1 — one card at a time, the historical behaviour. A tick still holds the
- * node's single tick lease; slots only widen how many due cards that one tick
- * runs at once, and cards sharing a `workbench` still serialize on the task
- * lease.
- */
-function resolveSlots(flags, deps) {
-  const env = deps.env ?? process.env;
-  const raw = flags.slots ?? env.FACET_WORK_SLOTS;
-  if (raw === undefined || raw === null || raw === "") return 1;
-  const slots = Number(raw);
-  if (!Number.isFinite(slots) || slots <= 0) throw usageError("--slots must be a positive integer");
-  return Math.floor(slots);
 }
 
 async function cmdDeclare({ flags, deps = {} }) {
@@ -740,7 +722,7 @@ async function cmdTick({ flags, deps = {} }) {
   const ctx = await buildContext({ flags, deps });
   try {
     const now = resolveTickNow(flags, deps, ctx);
-    const result = await ctx.engine.tick(now, { slots: resolveSlots(flags, deps) });
+    const result = await ctx.engine.tick(now);
     // BUSY is a normal structured outcome of the tick CAS lease (another driver
     // holds it), not an exception: `ok:false, code:"BUSY"` in the payload, exit 0.
     emit(deps, { ...result, ok: result.ok === true, root: ctx.root, space: ctx.space, backend: ctx.backend });
@@ -773,7 +755,7 @@ async function cmdUp({ flags, deps = {} }) {
     const run = (async () => {
       try {
         const now = resolveTickNow(flags, deps, ctx);
-        const result = await ctx.engine.tick(now, { slots: resolveSlots(flags, deps) });
+        const result = await ctx.engine.tick(now);
         log(JSON.stringify({
           event: "tick",
           trigger,

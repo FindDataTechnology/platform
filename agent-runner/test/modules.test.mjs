@@ -61,10 +61,18 @@ test("a module with no declared location on the harness degrades with a warning"
       commands: [{ name: "go", description: "执行", prompt: "Do it." }],
     });
     const warnings = [];
-    const spec = materializeAcpWorkspace({
-      homeRoot: dir, agentKey: "k2", entry, skillContents: {}, harnessName: "cursor-agent",
-      log: { warn: (m) => warnings.push(m), log() {} },
-    });
+    const savedLanding = process.env.FACET_CONTEXT_LANDING;
+    process.env.FACET_CONTEXT_LANDING = "degrade";
+    let spec;
+    try {
+      spec = materializeAcpWorkspace({
+        homeRoot: dir, agentKey: "k2", entry, skillContents: {}, harnessName: "cursor-agent",
+        log: { warn: (m) => warnings.push(m), log() {} },
+      });
+    } finally {
+      if (savedLanding === undefined) delete process.env.FACET_CONTEXT_LANDING;
+      else process.env.FACET_CONTEXT_LANDING = savedLanding;
+    }
     assert.deepEqual(spec.unmappedModules.sort(), ["commands", "subagents"], "both named as unmapped");
     assert.equal(existsSync(path.join(spec.workspace, ".cursor", "agents")), false, "no guessed subagents dir");
     assert.equal(existsSync(path.join(spec.workspace, ".cursor", "commands")), false, "no guessed commands dir");

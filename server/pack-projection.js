@@ -249,12 +249,6 @@ export function projectManifestToIR(manifest, { dshCompat = DEFAULT_DSH_COMPAT }
   const displayMeta = {
     name: norm(manifest?.name),
     description: norm(manifest?.description),
-    // A projection-local integer revision (readers derive `0.<n>.0` / a string
-    // version from it) — NOT the manifest's `version`, which is a semver label
-    // (lib/pack-manifest.js PACK_VERSION_LABEL_RE) and NOT the installed
-    // revision either. A semver label therefore folds to the default 1 here on
-    // purpose: the IR is hashed and gated against committed bundles, so this
-    // value must not start echoing a field it was never derived from.
     version: Number.isInteger(manifest?.version) ? manifest.version : Number(manifest?.version) || 1,
     ...(Array.isArray(manifest?.tags) && manifest.tags.length > 0 ? { tags: [...manifest.tags].sort() } : {}),
     ...(manifest?.licence ? { licence: norm(manifest.licence) } : {}),

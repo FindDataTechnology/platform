@@ -53,10 +53,10 @@ test("有来源包 ⇒ 返回 team scope 的能力表", async () => {
     fleet: { members: [{ ref: "m1", target: { kind: "existing-persona", id: "a1" } }] },
   };
   // 真装一个包（ESM 的模块导出不可赋值，所以走真实写入路径而不是打桩）。
-  // Go through the store's own writer: it stamps the timestamps itself, so the
-  // fixture stays dialect-neutral (a raw INSERT with SQLite's datetime('now')
-  // dies on PG, and installed_at differs in type between the two engines).
-  dbModule.upsertInstalledPack({ packId: "test-pack-1", name: "测试包", version: 1, manifest, report: [] });
+  dbModule.getDb()
+    .prepare(`INSERT INTO installed_packs (pack_id, name, version, manifest, report, source, installed_at, updated_at)
+              VALUES (?, ?, ?, ?, '[]', 'market', datetime('now'), datetime('now'))`)
+    .run("test-pack-1", "测试包", 1, JSON.stringify(manifest));
   db.updateFleet("f_cap", { sourceTemplate: { packId: "test-pack-1", version: 1 } });
 
   const r = await get("/f_cap/capabilities");

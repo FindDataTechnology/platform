@@ -224,13 +224,6 @@ test("A2：现存判官派生 change 的 proposal 豁免理由都过派发闸（
     .map((d) => d.name)
     .filter((id) => /^fix-(?:ci|judge)/.test(id))
     .filter((id) => fs.existsSync(path.join(changesDir, id, "proposal.md")));
-  // 没有在途件 = 没有候选，跳过而不是判红：`>=3` 这个下限和上面那份冻结 id 表
-  // 是同一个病——它量的是「此刻仓库里恰好有几份活着的 fix 卡」，2026-12-30 全归档后
-  // 归零，而产品没有坏。扫描是穷尽的：有在途件就逐份过闸，一份都没有就没有对象。
-  if (inFlight.length === 0) {
-    t.skip("no in-flight fix-ci/fix-judge change (all archived) — nothing to judge");
-    return;
-  }
   const checked = [];
   for (const id of inFlight) {
     const text = fs.readFileSync(path.join(changesDir, id, "proposal.md"), "utf8");
@@ -240,7 +233,7 @@ test("A2：现存判官派生 change 的 proposal 豁免理由都过派发闸（
     assert.equal(gate.ok, true, `${id} 被派发闸拒绝：${JSON.stringify(gate)}`);
     checked.push(id);
   }
-  assert.ok(checked.length === inFlight.length, `在途件全部实查：${checked.join(", ")}`);
+  assert.ok(checked.length >= 3, `在途件至少三份要实查，实际只查了 ${checked.join(", ")}`);
 });
 // ── 包内测试目录的面派生（12-15 run 49508400227）────────────────────────────
 // 病历：fix-ci 卡的 files 白名单只有四个顶层目录面（`.github/workflows/` `e2e/`

@@ -287,16 +287,12 @@ export function registerPackRoutes(ctx) {
       // Version semantics (precedence): an explicit request wins; then — for
       // a draft that has already been published — the version this machine has
       // INSTALLED for that pack (the durable snapshot), so the bundle installs
-      // as an upgrade elsewhere rather than a silent downgrade to 1; then 1
-      // for a never-published draft.
-      //
-      // `manifest.version` is deliberately NOT in this chain. It is the
-      // author's semver LABEL (lib/pack-manifest.js), not the revision — it
-      // used to sit here as a fallback and `Number("1.0.0")` is NaN, so a
-      // labelled manifest turned into a 400 "version must be a positive
-      // integer". The revision is the integer snapshot, never the label.
+      // as an upgrade elsewhere rather than a silent downgrade to 1; then the
+      // manifest's own version; then 1 for a never-published draft.
       const installedRow = draft.publishedPackId ? db.getInstalledPack(packId) : null;
-      const version = Number(req.body?.version ?? installedRow?.version ?? 1);
+      const version = Number(
+        req.body?.version ?? installedRow?.version ?? manifest.version ?? 1,
+      );
       if (!Number.isInteger(version) || version < 1) {
         return res.status(400).json({ error: "version must be a positive integer" });
       }

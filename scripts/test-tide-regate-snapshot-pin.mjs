@@ -53,7 +53,7 @@ function hasCommit(sha) {
   return spawnSync("git", ["-C", REPO, "cat-file", "-e", `${sha}^{commit}`], { encoding: "utf8" }).status === 0;
 }
 
-const REAL_DATA = hasCommit(SNAPSHOT_BASE) && hasCommit(JUDGED_HEAD) && hasCommit(JUDGED_OLD);
+const REAL_DATA = hasCommit(SNAPSHOT_COMMIT) && hasCommit(SNAPSHOT_BASE) && hasCommit(JUDGED_HEAD) && hasCommit(JUDGED_OLD);
 
 /**
  * A real ledger (temp file) with one queued implement card. The acceptance

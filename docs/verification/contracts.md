@@ -161,33 +161,3 @@
 ## D8 探针约定（验收探针不是自证）
 
 每个 `scripts/probe-*.mjs`：无参数跑全部场景，`--story/--scenario` 过滤单条；每条输出 `pass <story>.<scenario>` 或 `fail <story>.<scenario>: <原因>`，全部通过 exit 0，任一失败 exit 1。**每条场景至少包含一个反例**：缺证据、越界、篡改、未实现等级或不可测目标——只有 happy path 的场景不予验收。
-
-第二条标记：机器**没有**必要时（没有引擎、没有数据库、没有浏览器），探针必须打印 `env_gated <说明>`，不得打印 `pass`。`--allow-env-gated` 只允许它在这种情况下以 0 退出（否则 CI 永远红），不改变「它没有验过任何东西」这一事实。
-
-## D9 回执（gate receipt）· 归属 `scripts/tide-gate-record.mjs`
-
-change 级判词的唯一写入口。回执库结构：
-
-```jsonc
-// tide-change-gates/2
-{
-  "schema": "tide-change-gates/2",
-  "receipts": [{
-    "changeId": "verification-scaffold-sample-real-engine",
-    "repo": null,                       // 仓身份（台账侧），不是机器身份
-    "machine": { "id": "<host>/<platform>/<arch>", "host": "…", "platform": "darwin", "arch": "arm64", "node": "v24…" },
-    "settledAt": "2026-12-30T…Z",
-    "verdict": "env_gated",             // pass | env_gated | fail
-    "checks": [{ "id": "acceptance", "status": "env_gated", "evidence": { "items": [
-      { "id": "acc-…-1", "status": "env_gated", "evidence": { "kind": "command-succeeds", "exitCode": 0, "command": "…", "gate": "env_gated", "stdoutTail": "env_gated …" } }
-    ] } }],
-    "source": { "runner": "tide-gate-record", "passCount": 0, "gatedCount": 2, "failCount": 0, "markedCount": 0 }
-  }]
-}
-```
-
-不可偏离的三条：
-
-1. **三态**：场景态由 stdout 标记定（`env_gated` 优先，其次 `pass <story>.<scenario>`，最后退出码兜底）；回执判词 `fail` 优先于 `env_gated`，`env_gated` 优先于 `pass`。
-2. **机器身份必填**：`machine.id` 缺失的回执不得写入，也不得通过 `--import` 并入（无法归属的判词等于手写证据）。
-3. **键是 `(changeId, machine)`**：同机重跑覆盖自己那条；不同机器的判词并存，台账按 `pass > env_gated_pending > block` 取——只有真跑过的 `pass` 能把故事升到 verified。

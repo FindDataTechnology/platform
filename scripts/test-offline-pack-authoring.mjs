@@ -65,10 +65,7 @@ async function post(app, path_, body, headers = {}) {
 
 // The editor's own manifest compile (PackDraftsView.tsx) — mirrored here so
 // the tests exercise exactly what the client sends.
-// `version` here is the manifest's semver LABEL (lib/pack-manifest.js), not the
-// revision — the revision is the integer the export passes explicitly or the
-// installed snapshot's. Mirrors the editor: its compile carries no revision.
-function compileManifest(entries, { visibility = "private", version = "1.0.0" } = {}) {
+function compileManifest(entries, { visibility = "private", version = 1 } = {}) {
   return {
     name: entries.name,
     description: entries.description,

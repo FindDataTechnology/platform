@@ -49,9 +49,7 @@ function withoutNetwork(fn) {
 function manifestWith(plugins) {
   return {
     name: "Acme Desk",
-    // manifest.version is the author's semver LABEL (lib/pack-manifest.js);
-    // the install revision is the integer passed separately to installPack.
-    version: "1.0.0",
+    version: 1,
     description: "a team that needs two baked plugins",
     skills: [],
     agents: [],
@@ -212,7 +210,7 @@ test("the publish face checks the shape only — an id nobody bakes still publis
 function installableManifest(plugins) {
   return {
     name: "Plugin Pack",
-    version: "1.0.0",
+    version: 1,
     description: "a pack that needs one plugin",
     skills: [{ name: "s-one", description: "x", content: "hi" }],
     plugins,
