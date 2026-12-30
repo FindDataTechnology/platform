@@ -1,8 +1,9 @@
 // 控制面（mobile-clients / S-mobile-control-plane）：小程序侧，只读。
 //
-// 手机上看两件事：Tide 目标跑到哪了（第几轮、还剩几轮、卡在哪个状态），以及
-// 这个实例手上到底有哪些能力。两者都是「手机不该写」的面——派活、改目标、
-// 发布能力仍在桌面端——所以这一页只有一个交互：点一行复制标识，拿到对话里用。
+// 手机上看四件事：Tide 目标跑到哪了（第几轮、还剩几轮、卡在哪个状态）、这个实例
+// 手上到底有哪些能力、机群节点是否在线，以及产品蓝图的故事跑到哪一步（S-mobile-
+// control-plane-read A1）。四者都是「手机不该写」的面——派活、改目标、发布能力、
+// 改故事状态仍在桌面端——所以这一页只有一个交互：点一行复制标识，拿到对话里用。
 //
 // 三条不糊弄的显示规则（都在 @platform/core 的 mobile-control-plane 里判）：
 //   • 实例没接台账库（503）⇒「读不到」，绝不当成「没有目标」；
@@ -16,6 +17,7 @@ import PageHeader from "@/components/PageHeader";
 import {
   abilityVersionLabel,
   fetchAbilities,
+  fetchBlueprintReport,
   fetchFleetNodes,
   fetchGoalSummaries,
   fleetMinutesSinceHeartbeat,
@@ -23,13 +25,17 @@ import {
   fleetNodeStatus,
   goalRoundsLabel,
   groupAbilitiesByDomain,
+  groupStoriesByBlueprint,
   isControlPlaneAbsent,
   isControlPlaneUnavailable,
   shortProjectTime,
   sortFleetNodes,
   type AbilitySummary,
+  type BlueprintDoc,
+  type BlueprintReport,
   type FleetNode,
   type GoalSummary,
+  type StoryDigest,
 } from "@platform/core";
 
 const GOAL_STATUS: Record<string, string> = {
@@ -47,7 +53,18 @@ const ROUND_STATUS: Record<string, string> = {
   cancelled: "已取消",
 };
 
-type Tab = "goals" | "abilities" | "fleet";
+type Tab = "goals" | "abilities" | "fleet" | "blueprints";
+
+// 故事状态的手机说法。unknown 是「蓝图没写 status」，不是 ready —— 两个词必须不同。
+const STORY_STATUS: Record<string, string> = {
+  verified: "已验收",
+  ready: "待实现",
+  partial: "部分达成",
+  planned: "计划中",
+  blocked: "受阻",
+  deprecated: "已废弃",
+  unknown: "未声明",
+};
 
 const FLEET_STATUS: Record<string, string> = {
   online: "在线",
@@ -76,11 +93,21 @@ const EMPTY_GOALS: SectionState<GoalSummary> = { rows: null, notice: null, error
 const EMPTY_ABILITIES: SectionState<AbilitySummary> = { rows: null, notice: null, error: null };
 const EMPTY_FLEET: SectionState<FleetNode> = { rows: null, notice: null, error: null };
 
+/** 蓝图故事这一格要同时保留报告本体（摘要 + 分组），所以单独一份状态。 */
+interface BlueprintState {
+  report: BlueprintReport | null;
+  notice: string | null;
+  error: string | null;
+}
+
+const EMPTY_BLUEPRINTS: BlueprintState = { report: null, notice: null, error: null };
+
 export default function ControlPage() {
   const [tab, setTab] = useState<Tab>("goals");
   const [goals, setGoals] = useState<SectionState<GoalSummary>>(EMPTY_GOALS);
   const [abilities, setAbilities] = useState<SectionState<AbilitySummary>>(EMPTY_ABILITIES);
   const [fleet, setFleet] = useState<SectionState<FleetNode>>(EMPTY_FLEET);
+  const [blueprints, setBlueprints] = useState<BlueprintState>(EMPTY_BLUEPRINTS);
   const [loading, setLoading] = useState(false);
 
   const loadGoals = useCallback(async () => {
@@ -131,11 +158,34 @@ export default function ControlPage() {
     setLoading(false);
   }, []);
 
+  const loadBlueprints = useCallback(async () => {
+    setLoading(true);
+    try {
+      const report = await fetchBlueprintReport();
+      // absent 是「这个部署没有 product-blueprints 目录」，不是「0 条故事」。
+      setBlueprints({
+        report,
+        notice: report.absent ? "这个实例没有产品蓝图（product-blueprints 目录不存在）。" : null,
+        error: null,
+      });
+    } catch (e) {
+      if (isControlPlaneUnavailable(e)) {
+        setBlueprints({ report: null, notice: "这个实例的产品蓝图暂时读不到。", error: null });
+      } else if (isControlPlaneAbsent(e)) {
+        setBlueprints({ report: null, notice: "这个实例没有产品蓝图面。", error: null });
+      } else {
+        setBlueprints({ report: null, notice: null, error: `产品蓝图读取失败（${String((e as Error)?.message ?? e)}）。` });
+      }
+    }
+    setLoading(false);
+  }, []);
+
   const load = useCallback(() => {
     if (tab === "goals") void loadGoals();
     else if (tab === "abilities") void loadAbilities();
-    else void loadFleet();
-  }, [tab, loadGoals, loadAbilities, loadFleet]);
+    else if (tab === "fleet") void loadFleet();
+    else void loadBlueprints();
+  }, [tab, loadGoals, loadAbilities, loadFleet, loadBlueprints]);
 
   useDidShow(() => {
     load();
@@ -147,13 +197,36 @@ export default function ControlPage() {
     });
   };
 
-  const section = tab === "goals" ? goals : tab === "abilities" ? abilities : fleet;
+  // 四格共用的「提示 / 报错 / 骨架」状态；蓝图那一格没有 row 列表，rows 恒为 null。
+  const section: SectionState<unknown> =
+    tab === "goals"
+      ? goals
+      : tab === "abilities"
+        ? abilities
+        : tab === "fleet"
+          ? fleet
+          : { rows: null, notice: blueprints.notice, error: blueprints.error };
   const groups = tab === "abilities" && abilities.rows ? groupAbilitiesByDomain(abilities.rows) : [];
   // Recomputed on every render with the phone's own clock: pulling to refresh
   // after the 30-minute threshold flips a silent node even if the server
   // payload still says online.
   const now = Date.now();
   const fleetRows = fleet.rows ? sortFleetNodes(fleet.rows, { now }) : [];
+  const blueprintReport = blueprints.report;
+  const blueprintGroups = blueprintReport ? groupStoriesByBlueprint(blueprintReport) : [];
+  const digest: StoryDigest | null = blueprintReport?.digest ?? null;
+  const digestText =
+    digest && digest.total !== null
+      ? [`${digest.total} 条故事`, `已验收 ${digest.verified ?? 0}`, `待实现 ${digest.ready ?? 0}`]
+          .concat(digest.unknown ? [`未声明 ${digest.unknown}`] : [])
+          .join(" · ")
+      : null;
+  const docLine = (doc: BlueprintDoc | null): string => {
+    if (!doc) return "未登记在蓝图索引里";
+    const version = doc.version === null ? "版本未知" : `v${doc.version}`;
+    const done = doc.storyCount === null || doc.verified === null ? "已验收数未知" : `已验收 ${doc.verified}/${doc.storyCount}`;
+    return [doc.id, version, done, shortProjectTime(doc.updated)].filter(Boolean).join(" · ");
+  };
 
   return (
     <View className="cp-page" data-testid="mp-control-page">
@@ -162,9 +235,10 @@ export default function ControlPage() {
       <View className="cp-tabs">
         {(
           [
-            ["goals", "Tide 轮次"],
-            ["abilities", "能力目录"],
+            ["goals", "轮次"],
+            ["abilities", "能力"],
             ["fleet", "机群"],
+            ["blueprints", "蓝图"],
           ] as Array<[Tab, string]>
         ).map(([key, label]) => (
           <Text
@@ -176,7 +250,8 @@ export default function ControlPage() {
               setTab(key);
               if (key === "goals") void loadGoals();
               else if (key === "abilities") void loadAbilities();
-              else void loadFleet();
+              else if (key === "fleet") void loadFleet();
+              else void loadBlueprints();
             }}
           >
             {label}
@@ -263,7 +338,7 @@ export default function ControlPage() {
               </View>
             ))}
           </>
-        ) : (
+        ) : tab === "fleet" ? (
           <>
             {fleet.rows && fleet.rows.length === 0 && !fleet.notice && !fleet.error ? (
               <View className="cp-empty">
@@ -292,9 +367,61 @@ export default function ControlPage() {
               );
             })}
           </>
+        ) : (
+          <>
+            {blueprintReport ? (
+              <View className="cp-empty" data-testid="mp-control-blueprint-digest">
+                <Text>{digestText ?? "故事条数未知（服务端没给统计）。"}</Text>
+                {blueprintReport.problems ? (
+                  <Text className="cp-empty-hint">{blueprintReport.problems} 行读不出来（YAML 读不懂或故事缺 id），服务端已记下。</Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            {blueprintReport && !blueprintReport.absent && blueprintReport.stories.length === 0 ? (
+              <View className="cp-empty">
+                <Text>这份蓝图还没有登记故事。</Text>
+                <Text className="cp-empty-hint">故事写在 product-blueprints 目录的 yaml 里，手机端只读。</Text>
+              </View>
+            ) : null}
+
+            {blueprintGroups.map((group) => (
+              <View key={group.doc?.id ?? group.stories[0]?.blueprint ?? "orphan"}>
+                <View className="cp-section">
+                  <Text>{docLine(group.doc)}</Text>
+                </View>
+                {group.stories.map((story) => (
+                  <View
+                    key={story.id}
+                    className="cp-row"
+                    data-testid={`mp-control-story-${story.id}`}
+                    onClick={() => copy(story.id, story.title)}
+                  >
+                    <View className="cp-row-main">
+                      <Text className="cp-row-title">
+                        {story.title}
+                        {story.statusKnown ? null : <Text className="cp-row-tag">未声明</Text>}
+                      </Text>
+                      <Text className="cp-row-meta">
+                        {[
+                          STORY_STATUS[story.status] ?? story.status,
+                          story.acceptanceCount === null ? "验收条数未知" : `验收 ${story.acceptanceCount} 条`,
+                          story.verdict ? `裁决 ${story.verdict}` : null,
+                          story.id,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    </View>
+                    <Text className="cp-row-copy">复制</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </>
         )}
 
-        <Text className="cp-foot">手机端控制面只读：派活、改目标、发布能力在桌面端操作。</Text>
+        <Text className="cp-foot">手机端控制面只读：派活、改目标、发布能力、改故事状态都在桌面端。</Text>
       </ScrollView>
     </View>
   );

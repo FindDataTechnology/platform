@@ -787,6 +787,137 @@ export function renderMobileFleetMarkdown(section) {
   return lines;
 }
 
+// ── phone blueprint stories (S-mobile-control-plane-read A1) ───────────────
+//
+// The control plane's fourth tab reads product-blueprint stories. Three phone-
+// only failure modes this section exists to catch:
+//   1. each client parses `/api/product-blueprints` itself (or bakes the
+//      literal), so one end prints a story as done while the other prints it as
+//      pending;
+//   2. the route is declared read-only but a write verb appears, or the story
+//      status gets defaulted (`status ?? "ready"`) — a blueprint that never
+//      claimed "ready" would read as deliverable on the phone;
+//   3. the server route is written but never mounted, so both phones show
+//      "这个实例没有产品蓝图面" forever.
+// The kernel's own absence rules are pinned in test/mobile-blueprints.test.mjs.
+
+export const MOBILE_BLUEPRINTS_SCHEMA = "mobile-blueprints-parity/1";
+export const MOBILE_BLUEPRINTS_CORE_REL = "packages/core/src/mobile-blueprints.ts";
+export const MOBILE_BLUEPRINTS_ROUTE_REL = "server/routes/product-blueprints.js";
+export const MOBILE_BLUEPRINTS_SERVER_REL = "server.js";
+export const MOBILE_BLUEPRINTS_ENDPOINT = "/api/product-blueprints";
+export const MOBILE_BLUEPRINTS_EXPORTS = Object.freeze(["normalizeBlueprintReport", "groupStoriesByBlueprint", "fetchBlueprintReport"]);
+export const MOBILE_BLUEPRINTS_CLIENTS = Object.freeze({
+  miniapp: { file: "miniapp/src/pages/control/index.tsx", rowPrefix: "mp-control-story-", digestPrefix: "mp-control-blueprint-digest" },
+  app: { file: "app/src/app/control.tsx", rowPrefix: "app-control-story-", digestPrefix: "app-control-blueprint-digest" },
+});
+
+/** Pull `const NAME = "literal";` out of a source file. */
+export function parseStringConstExpr(source, name) {
+  const src = stripComments(source ?? "");
+  const m = new RegExp(`(?:const|let|var)\\s+${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(src);
+  return m ? (m[1] ?? m[2]) : null;
+}
+
+/** Evaluate the blueprint-story contract across kernel + server route + both clients. Pure. */
+export function evaluateMobileBlueprints({ coreSource, routeSource, serverSource, clients = {} } = {}) {
+  const problems = [];
+  const states = {};
+
+  if (!coreSource) {
+    problems.push(`蓝图故事内核缺失（${MOBILE_BLUEPRINTS_CORE_REL}）——两端会各写一套故事状态判定`);
+  } else {
+    const exported = parseCoreExports(coreSource);
+    for (const name of MOBILE_BLUEPRINTS_EXPORTS) {
+      if (!exported.has(name)) problems.push(`内核不再导出 ${name}`);
+    }
+    const endpoint = parseStringConstExpr(coreSource, "PRODUCT_BLUEPRINTS_ROUTE");
+    if (endpoint !== MOBILE_BLUEPRINTS_ENDPOINT) {
+      problems.push(`内核的 PRODUCT_BLUEPRINTS_ROUTE 不是 ${MOBILE_BLUEPRINTS_ENDPOINT}（读到「${endpoint ?? "—"}」）`);
+    }
+    const src = stripComments(coreSource);
+    if (!/"unknown"/.test(src)) problems.push("内核没有 unknown 这个状态词——没写 status 的故事会被说成别的");
+    if (/\?\?\s*["']ready["']/.test(src) || /status\s*:\s*["']ready["']/.test(src)) {
+      problems.push("内核把缺失 status 默认成了 ready——蓝图没承诺的事会被手机读成可交付");
+    }
+  }
+
+  if (!routeSource) {
+    problems.push(`产品蓝图只读面缺失（${MOBILE_BLUEPRINTS_ROUTE_REL}）——手机控制面读不到故事`);
+  } else {
+    const src = stripComments(routeSource);
+    if (!new RegExp(`app\\.get\\(\\s*["']${MOBILE_BLUEPRINTS_ENDPOINT}["']`).test(src)) {
+      problems.push(`只读面没有注册 GET ${MOBILE_BLUEPRINTS_ENDPOINT}`);
+    }
+    const writeVerb = /\bapp\.(post|put|patch|delete)\s*\(/.exec(src);
+    if (writeVerb) problems.push(`只读面出现写方法 app.${writeVerb[1]}（手机端蓝图故事只读）`);
+    if (/status\s*:\s*["']ready["']/.test(src)) problems.push("只读面自己造了 ready 状态");
+  }
+
+  if (!/registerProductBlueprintRoutes\s*\(\s*ctx\s*\)/.test(stripComments(serverSource ?? ""))) {
+    problems.push(`${MOBILE_BLUEPRINTS_SERVER_REL} 没有调用 registerProductBlueprintRoutes(ctx)——面写了但没挂上`);
+  }
+
+  for (const [client, decl] of Object.entries(MOBILE_BLUEPRINTS_CLIENTS)) {
+    const source = clients[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 控制面页缺失（${decl.file}）`);
+      states[client] = { wired: false, missing: ["页面缺失"] };
+      continue;
+    }
+    const src = stripComments(source);
+    // A JSX text that contains `/*` opens a phantom block comment: stripComments
+    // then swallows everything up to the next `*/`, and every check below goes
+    // green on a file that no longer contains the markers at all. Report it as
+    // its own cause instead of "marker missing".
+    const phantom = (needle, message) => (src.includes(needle) ? null : source.includes(needle) ? `${message}（对账门剥离注释后这段不见了：源码里出现 /* 序列会开启幽灵块注释）` : message);
+    const missing = [];
+    if (!/from\s+"@platform\/core"/.test(src)) missing.push("没有从 @platform/core 引入");
+    for (const fn of ["fetchBlueprintReport", "groupStoriesByBlueprint"]) {
+      if (!new RegExp(`\\b${fn}\\s*\\(`).test(src)) missing.push(`没有调用 ${fn}`);
+    }
+    if (src.includes(`"${MOBILE_BLUEPRINTS_ENDPOINT}`) || src.includes(`'${MOBILE_BLUEPRINTS_ENDPOINT}`)) {
+      missing.push(`页面里自己写了端点字面量 ${MOBILE_BLUEPRINTS_ENDPOINT}（应走内核 fetchBlueprintReport）`);
+    }
+    if (!/["']blueprints["']/.test(src)) missing.push("没有蓝图那一格（blueprints tab）");
+    const rowGap = phantom(decl.rowPrefix, `没有渲染故事行（缺 ${decl.rowPrefix}<storyId>）`);
+    if (rowGap) missing.push(rowGap);
+    const digestGap = phantom(decl.digestPrefix, `没有渲染故事摘要（缺 ${decl.digestPrefix}）`);
+    if (digestGap) missing.push(digestGap);
+    const statusGap = /statusKnown/.test(src) ? null : phantom("statusKnown", "没有区分「未声明状态」的故事（statusKnown 未使用）");
+    if (statusGap) missing.push(statusGap);
+    states[client] = { wired: missing.length === 0, missing };
+    for (const m of missing) problems.push(`${client}: ${m}`);
+  }
+
+  return {
+    schema: MOBILE_BLUEPRINTS_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_BLUEPRINTS_CORE_REL,
+    route: MOBILE_BLUEPRINTS_ROUTE_REL,
+    endpoint: MOBILE_BLUEPRINTS_ENDPOINT,
+    clients: states,
+    problems,
+  };
+}
+
+/** Render the blueprint-story section of the parity report. */
+export function renderMobileBlueprintsMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机蓝图故事（产品蓝图故事 status/verdict，只读）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`）+ 只读面 \`${section.route}\``);
+  lines.push(`- 端点：\`GET ${section.endpoint}\`（一轮内核 fetch，两端不自持字面量）`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  for (const [client, st] of Object.entries(section.clients ?? {})) {
+    lines.push(`- ${client}：${st.wired ? "已接内核（蓝图格 + 故事状态/验收条数/未声明标注）" : `缺 ${st.missing.length} 项`}`);
+  }
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
 //
 // Two phone-only failure modes this section exists to catch:
@@ -1291,13 +1422,14 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
   lines.push(...renderMobileBackMarkdown(report.mobileBack));
   lines.push(...renderMobileInboxMarkdown(report.mobileInbox));
   lines.push(...renderMobileFleetMarkdown(report.mobileFleet));
+  lines.push(...renderMobileBlueprintsMarkdown(report.mobileBlueprints));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1523,6 +1655,24 @@ export function runParityGate({
     fleetClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
   }
   const mobileFleet = evaluateMobileFleet({ coreSource: fleetCoreSource, gatewaySource, clients: fleetClients });
+  // Blueprint stories: kernel + the read-only server face (mounted?) + both phone control pages.
+  const bpCoreFile = path.join(ws, MOBILE_BLUEPRINTS_CORE_REL);
+  const bpCoreSource = existsSync(bpCoreFile) ? readFileSync(bpCoreFile, "utf8") : "";
+  const bpRouteFile = path.join(ws, MOBILE_BLUEPRINTS_ROUTE_REL);
+  const bpRouteSource = existsSync(bpRouteFile) ? readFileSync(bpRouteFile, "utf8") : "";
+  const bpServerFile = path.join(ws, MOBILE_BLUEPRINTS_SERVER_REL);
+  const bpServerSource = existsSync(bpServerFile) ? readFileSync(bpServerFile, "utf8") : "";
+  const bpClients = {};
+  for (const [client, decl] of Object.entries(MOBILE_BLUEPRINTS_CLIENTS)) {
+    const abs = path.join(ws, decl.file);
+    bpClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const mobileBlueprints = evaluateMobileBlueprints({
+    coreSource: bpCoreSource,
+    routeSource: bpRouteSource,
+    serverSource: bpServerSource,
+    clients: bpClients,
+  });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1559,6 +1709,11 @@ export function runParityGate({
   if (!mobileFleet.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileFleet.problems];
+  }
+  report.mobileBlueprints = mobileBlueprints;
+  if (!mobileBlueprints.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileBlueprints.problems];
   }
 
   let written = null;

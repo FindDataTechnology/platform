@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-30
 
 vision: >-
@@ -171,7 +171,7 @@ user_stories:
       - id: A1
         given: 平台上存在能力、蓝图故事与活跃 Tide 轮次
         when: 我在手机上打开控制面
-        then: 能看到能力清单、故事 status/verdict、轮次状态与最后更新时间，且数字与桌面同一端点一致
+        then: 能看到能力清单、故事 status/verdict、轮次状态与最后更新时间，且数字与桌面同一端点一致 —— 故事经只读面 `GET /api/product-blueprints`（内核 fetchBlueprintReport）取，没写 status 的故事显示「未声明」而不是 ready，没有该目录时显示「这个实例没有产品蓝图」而不是 0 条故事
       - id: A2
         given: 某端点不可用
         when: 我打开该页
@@ -318,6 +318,9 @@ user_stories:
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 6
+    date: 2026-12-30
+    note: S-mobile-inbox-decide（待办拍板内核 resolveInboxChoice/inboxActionBody/classifyInboxFailure，三端共用）、S-mobile-fleet-status（机群格：在线/离线/从未上报 + 心跳与告警，阈值与 gateway DEFAULT_SILENCE_MS 同值 30 分钟）、S-mobile-control-plane-read（第四格蓝图故事：新增只读面 GET /api/product-blueprints，故事 status/verdict/验收条数；没写 status 显示「未声明」而不是 ready，没有该目录显示「这个实例没有产品蓝图」而不是 0 条）三个故事在 r9–r11 实质兑现；对账门新增「手机待办拍板」「手机机群状态」「手机蓝图故事」三章节，并修掉一类让门失明的写法：JSX 文本里出现 `/*` 会开启幽灵块注释、把其后所有标记吃掉，现在报「幽灵块注释」而不是「页面没写」
   - version: 5
     date: 2026-12-30
     note: S-mobile-tide-debt A3 兑现（/tide 拆包归位）：TideBoardPage 改用壳内已有的 @ds 原语重写表格/筛选/状态，不再依赖 facet-components 的 DataTable/FilterBar/states（连带两片 @base-ui/react 共享 chunk，原先 /tide 额外 273KB）；实测 /tide 首屏 JS 1898.3KB→1595.9KB，回落 control-plane 上限（1664KB=1703936B）内且留约 68KB 余量；tide-board 债务类与路由特例已从 scripts/mobile-budget-policy.json 删除，基线锁低到 1634209B；对账门补「债务类不得回潮」的检查口径不变，新债务类仍需先有蓝图故事

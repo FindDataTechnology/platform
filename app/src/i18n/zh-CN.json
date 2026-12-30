@@ -515,7 +515,7 @@
     "abilitiesAbsent": "这个实例没有能力目录面。",
     "goalsEmpty": "还没有 Tide 目标。目标在桌面端开。",
     "abilitiesEmpty": "这个实例还没有发布能力。",
-    "readOnlyNote": "手机端控制面只读：派活、改目标、发布能力在桌面端",
+    "readOnlyNote": "手机端控制面只读：派活、改目标、发布能力、改故事状态都在桌面端",
     "loadFailed": "读取失败（{{message}}）。点这里重试",
     "retry": "重试",
     "goalStatus": {
@@ -538,6 +538,33 @@
     "fleetHeartbeatNow": "刚刚",
     "fleetHeartbeatMinutes": "{{mins}} 分钟前",
     "fleetHeartbeatHours": "{{h}} 小时 {{m}} 分前",
-    "fleetHeartbeatHoursOnly": "{{h}} 小时前"
+    "fleetHeartbeatHoursOnly": "{{h}} 小时前",
+    "tabBlueprints": "蓝图故事",
+    "blueprintUnavailable": "这个实例的产品蓝图暂时读不到。",
+    "blueprintAbsent": "这个实例没有产品蓝图（product-blueprints 目录不存在）。",
+    "blueprintNoFace": "这个实例没有产品蓝图面。",
+    "blueprintEmpty": "这份蓝图还没有登记故事。故事写在 product-blueprints/*.yaml 里，手机端只读。",
+    "blueprintDigest": "{{total}} 条故事 · 已验收 {{verified}} · 待实现 {{ready}}",
+    "blueprintDigestUnknownRows": "{{count}} 条未声明状态",
+    "blueprintDigestUnknown": "故事条数未知（服务端没给统计）。",
+    "blueprintProblems": "{{count}} 行读不出来（YAML 读不懂或故事缺 id），服务端已记下。",
+    "blueprintDocMissing": "未登记在蓝图索引里",
+    "blueprintVersion": "v{{version}}",
+    "blueprintVersionUnknown": "版本未知",
+    "blueprintDone": "已验收 {{done}}/{{total}}",
+    "blueprintDoneUnknown": "已验收数未知",
+    "storyUndeclared": "未声明",
+    "storyAcceptance": "验收 {{count}} 条",
+    "storyAcceptanceUnknown": "验收条数未知",
+    "storyVerdict": "裁决 {{verdict}}",
+    "storyStatus": {
+      "verified": "已验收",
+      "ready": "待实现",
+      "partial": "部分达成",
+      "planned": "计划中",
+      "blocked": "受阻",
+      "deprecated": "已废弃",
+      "unknown": "未声明"
+    }
   }
 }

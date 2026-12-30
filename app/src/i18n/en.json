@@ -515,7 +515,7 @@
     "abilitiesAbsent": "This instance has no ability catalog surface.",
     "goalsEmpty": "No Tide goals yet. Goals are opened on desktop.",
     "abilitiesEmpty": "No abilities published on this instance yet.",
-    "readOnlyNote": "Read-only on phone: dispatch, retarget and publish on desktop",
+    "readOnlyNote": "Read-only on phone: dispatch, retarget, publish and story status stay on desktop",
     "loadFailed": "Could not load ({{message}}). Tap to retry",
     "retry": "Retry",
     "goalStatus": {
@@ -538,6 +538,33 @@
     "fleetHeartbeatNow": "just now",
     "fleetHeartbeatMinutes": "{{mins}} min ago",
     "fleetHeartbeatHours": "{{h}} h {{m}} min ago",
-    "fleetHeartbeatHoursOnly": "{{h}} h ago"
+    "fleetHeartbeatHoursOnly": "{{h}} h ago",
+    "tabBlueprints": "Blueprints",
+    "blueprintUnavailable": "This instance's product blueprints cannot be read right now.",
+    "blueprintAbsent": "This instance has no product blueprints (no product-blueprints directory).",
+    "blueprintNoFace": "This instance does not mount the product blueprint face.",
+    "blueprintEmpty": "This blueprint has no stories yet. Stories live in product-blueprints/*.yaml; the phone is read-only.",
+    "blueprintDigest": "{{total}} stories · {{verified}} verified · {{ready}} ready",
+    "blueprintDigestUnknownRows": "{{count}} with no declared status",
+    "blueprintDigestUnknown": "Story count unknown (the server sent no summary).",
+    "blueprintProblems": "{{count}} rows unreadable (bad YAML or a story without an id); the server recorded them.",
+    "blueprintDocMissing": "not in the blueprint index",
+    "blueprintVersion": "v{{version}}",
+    "blueprintVersionUnknown": "version unknown",
+    "blueprintDone": "{{done}}/{{total}} verified",
+    "blueprintDoneUnknown": "verified count unknown",
+    "storyUndeclared": "no status",
+    "storyAcceptance": "{{count}} acceptance items",
+    "storyAcceptanceUnknown": "acceptance count unknown",
+    "storyVerdict": "verdict {{verdict}}",
+    "storyStatus": {
+      "verified": "verified",
+      "ready": "ready",
+      "partial": "partially met",
+      "planned": "planned",
+      "blocked": "blocked",
+      "deprecated": "deprecated",
+      "unknown": "not declared"
+    }
   }
 }

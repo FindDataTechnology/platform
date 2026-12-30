@@ -210,6 +210,17 @@ export {
   type FleetNode,
   type FleetSilence,
 } from "./mobile-fleet";
+export {
+  PRODUCT_BLUEPRINTS_ROUTE,
+  fetchBlueprintReport,
+  groupStoriesByBlueprint,
+  normalizeBlueprintReport,
+  normalizeBlueprintStory,
+  type BlueprintDoc,
+  type BlueprintReport,
+  type BlueprintStory,
+  type StoryDigest,
+} from "./mobile-blueprints";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

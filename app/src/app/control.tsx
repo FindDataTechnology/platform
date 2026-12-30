@@ -1,6 +1,7 @@
 // 控制面（mobile-clients / S-mobile-control-plane）：原生客户端侧，只读。
 //
-// 与小程序同一页、同一份语义：Tide 目标跑到第几轮、还剩几轮、能力目录里有什么。
+// 与小程序同一页、同一份语义：Tide 目标跑到第几轮、还剩几轮、能力目录里有什么、
+// 机群节点在不在线、产品蓝图的故事跑到哪一步（S-mobile-control-plane-read A1）。
 // 归一化在 @platform/core 的 mobile-control-plane 里（「缺 stats ⇒ 轮次未知，
 // 不写 0/12」「503 ⇒ 读不到，不是空列表」两条规则只写一次）。
 //
@@ -17,6 +18,7 @@ import * as Clipboard from "expo-clipboard";
 import {
   abilityVersionLabel,
   fetchAbilities,
+  fetchBlueprintReport,
   fetchFleetNodes,
   fetchGoalSummaries,
   fleetMinutesSinceHeartbeat,
@@ -24,18 +26,22 @@ import {
   fleetNodeStatus,
   goalRoundsLabel,
   groupAbilitiesByDomain,
+  groupStoriesByBlueprint,
   isControlPlaneAbsent,
   isControlPlaneUnavailable,
   shortProjectTime,
   sortFleetNodes,
   type AbilitySummary,
+  type BlueprintDoc,
+  type BlueprintReport,
+  type BlueprintStory,
   type FleetNode,
   type GoalSummary,
 } from "@platform/core";
 import { palette } from "@/components/palette";
 import { appSafeBack } from "@/lib/back";
 
-type Tab = "goals" | "abilities" | "fleet";
+type Tab = "goals" | "abilities" | "fleet" | "blueprints";
 const ROW_MIN = 56;
 
 interface SectionState<T> {
@@ -52,6 +58,12 @@ export default function ControlScreen() {
   const [goals, setGoals] = useState<SectionState<GoalSummary>>({ rows: null, notice: null, error: null });
   const [abilities, setAbilities] = useState<SectionState<AbilitySummary>>({ rows: null, notice: null, error: null });
   const [fleet, setFleet] = useState<SectionState<FleetNode>>({ rows: null, notice: null, error: null });
+  // 蓝图故事要同时保留报告本体（摘要 + 分组），所以单独一份状态。
+  const [blueprints, setBlueprints] = useState<{ report: BlueprintReport | null; notice: string | null; error: string | null }>({
+    report: null,
+    notice: null,
+    error: null,
+  });
   const [refreshing, setRefreshing] = useState(false);
 
   const loadGoals = useCallback(async () => {
@@ -85,9 +97,22 @@ export default function ControlScreen() {
     }
   }, [t]);
 
+  const loadBlueprints = useCallback(async () => {
+    try {
+      const report = await fetchBlueprintReport();
+      // absent 是「这个部署没有 product-blueprints 目录」，不是「0 条故事」。
+      setBlueprints({ report, notice: report.absent ? t("control.blueprintAbsent") : null, error: null });
+    } catch (e) {
+      if (isControlPlaneUnavailable(e)) setBlueprints({ report: null, notice: t("control.blueprintUnavailable"), error: null });
+      else if (isControlPlaneAbsent(e)) setBlueprints({ report: null, notice: t("control.blueprintNoFace"), error: null });
+      else setBlueprints({ report: null, notice: null, error: String((e as Error)?.message ?? e) });
+    }
+  }, [t]);
+
   const loadTab = useCallback(
-    (which: Tab) => (which === "goals" ? loadGoals() : which === "abilities" ? loadAbilities() : loadFleet()),
-    [loadGoals, loadAbilities, loadFleet],
+    (which: Tab) =>
+      which === "goals" ? loadGoals() : which === "abilities" ? loadAbilities() : which === "fleet" ? loadFleet() : loadBlueprints(),
+    [loadGoals, loadAbilities, loadFleet, loadBlueprints],
   );
 
   const load = useCallback(async () => {
@@ -108,7 +133,8 @@ export default function ControlScreen() {
     await Clipboard.setStringAsync(value);
   }, []);
 
-  const section = tab === "goals" ? goals : tab === "abilities" ? abilities : fleet;
+  const section: SectionState<unknown> =
+    tab === "goals" ? goals : tab === "abilities" ? abilities : tab === "fleet" ? fleet : { rows: null, notice: blueprints.notice, error: blueprints.error };
   const groups = tab === "abilities" && abilities.rows ? groupAbilitiesByDomain(abilities.rows) : [];
   const statusText = (status: string) => t(`control.goalStatus.${status || "unknown"}`, { defaultValue: status });
   // Recomputed with the phone clock each render: refreshing past the 30-min
@@ -123,6 +149,28 @@ export default function ControlScreen() {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return m ? t("control.fleetHeartbeatHours", { h, m }) : t("control.fleetHeartbeatHoursOnly", { h });
+  };
+  const blueprintReport = blueprints.report;
+  const blueprintGroups = blueprintReport ? groupStoriesByBlueprint(blueprintReport) : [];
+  const digest = blueprintReport?.digest ?? null;
+  const digestText = digest && digest.total !== null
+    ? [
+        t("control.blueprintDigest", { total: digest.total, verified: digest.verified ?? 0, ready: digest.ready ?? 0 }),
+        digest.unknown ? t("control.blueprintDigestUnknownRows", { count: digest.unknown }) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : t("control.blueprintDigestUnknown");
+  const storyStatusText = (story: BlueprintStory) =>
+    story.statusKnown ? t(`control.storyStatus.${story.status}`) : t("control.storyStatus.unknown");
+  const docLine = (doc: BlueprintDoc | null): string => {
+    if (!doc) return t("control.blueprintDocMissing");
+    const version = doc.version === null ? t("control.blueprintVersionUnknown") : t("control.blueprintVersion", { version: doc.version });
+    const done =
+      doc.storyCount === null || doc.verified === null
+        ? t("control.blueprintDoneUnknown")
+        : t("control.blueprintDone", { done: doc.verified, total: doc.storyCount });
+    return [doc.id, version, done, shortProjectTime(doc.updated)].filter(Boolean).join(" · ");
   };
   const fleetStatusText = (status: string) =>
     status === "online"
@@ -142,7 +190,7 @@ export default function ControlScreen() {
       </View>
 
       <View style={styles.tabs}>
-        {(["goals", "abilities", "fleet"] as Tab[]).map((key) => (
+        {(["goals", "abilities", "fleet", "blueprints"] as Tab[]).map((key) => (
           <Pressable
             key={key}
             onPress={() => {
@@ -154,8 +202,14 @@ export default function ControlScreen() {
             accessibilityRole="button"
             testID={`app-control-tab-${key}`}
           >
-            <Text style={[styles.tabText, tab === key && styles.tabTextOn]}>
-              {key === "goals" ? t("control.tabGoals") : key === "abilities" ? t("control.tabAbilities") : t("control.tabFleet")}
+            <Text numberOfLines={1} style={[styles.tabText, tab === key && styles.tabTextOn]}>
+              {key === "goals"
+                ? t("control.tabGoals")
+                : key === "abilities"
+                  ? t("control.tabAbilities")
+                  : key === "fleet"
+                    ? t("control.tabFleet")
+                    : t("control.tabBlueprints")}
             </Text>
           </Pressable>
         ))}
@@ -217,6 +271,54 @@ export default function ControlScreen() {
                 </Pressable>
               );
             })}
+          </>
+        ) : tab === "blueprints" ? (
+          <>
+            {blueprintReport ? (
+              <View style={styles.notice} testID="app-control-blueprint-digest">
+                <Text style={styles.noticeText}>{digestText}</Text>
+                {blueprintReport.problems ? (
+                  <Text style={styles.noticeText}>{t("control.blueprintProblems", { count: blueprintReport.problems })}</Text>
+                ) : null}
+              </View>
+            ) : null}
+            {blueprintReport && !blueprintReport.absent && blueprintReport.stories.length === 0 ? (
+              <Text style={styles.empty}>{t("control.blueprintEmpty")}</Text>
+            ) : null}
+            {blueprintGroups.map((group) => (
+              <View key={group.doc?.id ?? group.stories[0]?.blueprint ?? "orphan"}>
+                <Text style={styles.sectionTitle}>{docLine(group.doc)}</Text>
+                {group.stories.map((story) => (
+                  <Pressable
+                    key={story.id}
+                    onPress={() => void copy(story.id)}
+                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                    accessibilityRole="button"
+                    testID={`app-control-story-${story.id}`}
+                  >
+                    <View style={styles.rowMain}>
+                      <Text style={styles.rowTitle} numberOfLines={1}>
+                        {story.title}
+                        {story.statusKnown ? null : <Text style={styles.rowTag}> · {t("control.storyUndeclared")}</Text>}
+                      </Text>
+                      <Text style={styles.rowMeta} numberOfLines={1}>
+                        {[
+                          storyStatusText(story),
+                          story.acceptanceCount === null
+                            ? t("control.storyAcceptanceUnknown")
+                            : t("control.storyAcceptance", { count: story.acceptanceCount }),
+                          story.verdict ? t("control.storyVerdict", { verdict: story.verdict }) : null,
+                          story.id,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    </View>
+                    <Text style={styles.rowAction}>{t("control.copy")}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ))}
           </>
         ) : tab === "goals"
           ? goals.rows?.map((g) => {
@@ -309,7 +411,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.paper,
   },
   tabOn: { backgroundColor: palette.card, borderColor: palette.muted },
-  tabText: { fontSize: 15, color: palette.muted },
+  tabText: { fontSize: 13, color: palette.muted },
   tabTextOn: { color: palette.ink, fontWeight: "600" },
   sectionTitle: { marginTop: 8, marginBottom: 6, fontSize: 12, color: palette.muted },
   row: {
