@@ -97,6 +97,21 @@ PG `fleet.work_records` 里 settle 条目（seq 2030）原文：
 对照同一批的 `quota_rearm`（seq 2015，`win-admin-quota-rearm-1`，一次性卡）与
 `win-admin-quota-rearm-1` 的 `quotaRearms=1`：两条结算原因都已在真账本上出现。
 
+## 第二轮铺包（2026-12-31 02:12–02:15）：补上 `fdd67786b0` 环境失败单独记账
+
+第一轮铺的 `173A3D5D46AE` 建在 `1715ca054f` 上，不包含随后合入的 `fdd67786b0`（harness 没起来
+不冒充验收不通过）。重新构建（`facet.js` sha256 前 12 位 `A3F21C0127AD`，tgz sha256 前 16 位
+`1d5f066fc359ff4c`）后同样按各机原装法换包、重启：
+
+- `win-xinru3` / `win-xinru2-acp`：旧 tgz 备份为 `C:/facet/cache/facet-0.5.6.prev-20261231b.tgz` → scp 覆盖
+  `facet-0.5.6.tgz` → `pnpm install --dir C:/facet/facet-app`（better-sqlite3 gyp 失败 exit 1 仍属预期）→
+  杀 `facet.js … work up` 旧进程 → `Start-ScheduledTask`。
+- `win-admin`：旧 dist 备份 `C:\temp\facet-prev-173a3d5d46ae.js` → 系统 `tar.exe -xf` 解包 →
+  覆盖 `node_modules\@finddatatechnology\facet\dist\*` 与 `package.json` → 停 `facetwork`、
+  杀旧 node（23656）→ 启动（22936）。
+- 校验：三台 `Get-FileHash dist/facet.js` 均 `a3f21c0127ad`，重启后心跳 10s/8s/15s，均 online。
+- 真卡：`win-xinru3-dist-a3f21c-smoke-1`（钉 `win-xinru3`，不带 `gitDelivery:false`）→ `committed`、verdict pass。
+
 ## 还没做 / 边界
 
 - `win-xinru3` / `win-xinru2-acp` 上没有"额度耗尽"的真实场景可复现（这两台账号有额度），
