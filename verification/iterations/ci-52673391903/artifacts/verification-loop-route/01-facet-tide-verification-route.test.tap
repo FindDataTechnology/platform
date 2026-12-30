@@ -1,0 +1,17 @@
+TAP version 13
+# [paths] PLATFORM_DATA_DIR and the store override are both unset; 'data' pins to /home/runner/work/platform/platform/data (repo root, not cwd). Set PLATFORM_DATA_DIR to place writable state deliberately.
+# Subtest: sync iteration bundle is listed and served by customer evidence APIs with real screenshot/video bytes
+ok 1 - sync iteration bundle is listed and served by customer evidence APIs with real screenshot/video bytes
+  ---
+  duration_ms: 78.512889
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 345.713975

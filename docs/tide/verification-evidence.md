@@ -172,3 +172,4 @@ node scripts/tide-verification.mjs verify --iteration-dir verification/iteration
 3. **蓝图或场景文本变更**：`criteriaHash` 自动使旧 sidecar 证据失效；修改蓝图时必须同时补充/更新 `verification/verification.yaml` 绑定与对应测试，再跑 CI 生成新证据。
 4. **历史测试补挂**：按文件级 selector 先把既有测试加入清单（`kind: node, file` 或 `kind: playwright, file`），需要精确到用例时加 `titleIncludes`；视觉相关场景补 playwright 用例并标 `visual:true`，逐步消除“有测试但无验证记录”的空白。
 5. **看板巡检**：`verification/iterations/index.json` 显示最近迭代的 verdict、commit、runId/runUrl 与通过场景数；`verify` 失败或 sidecar 空白的场景就是下一轮补齐清单。
+6. **真实 CI 样例与迭代记录**：见 `docs/tide/iterations/tide-verification-evidence-20261230/README.md` 与已落仓的 `verification/iterations/ci-52673391903/`（真实 GitHub Actions run，6/6 场景通过，含客户可见截图与录屏）。

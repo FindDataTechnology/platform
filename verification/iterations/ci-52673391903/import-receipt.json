@@ -1,0 +1,25 @@
+{
+  "schema": "tide-evidence-import-receipt/1",
+  "kind": "tide-verification-ci-iteration",
+  "importedAt": "2026-12-30T04:23:07.821Z",
+  "bundle": {
+    "bundleId": "tide-iteration-ci-52673391903",
+    "changeId": "tide-iteration-ci-52673391903",
+    "title": "迭代验证证据 ci-52673391903",
+    "commit": "9ea3b04e8b06ff5a84baa2f334271e3a7f3c1b39",
+    "ciRunId": "52673391903",
+    "verdict": "pass",
+    "sha256": "058ee448bc4956ab25dd2ae76948ead87d810673d8453f09d65d7c701b3e1383"
+  },
+  "source": {
+    "provider": "github",
+    "repository": "FindDataTechnology/platform",
+    "runId": "52673391903",
+    "runUrl": "https://github.com/FindDataTechnology/platform/actions/runs/52673391903",
+    "workflowName": "ci.yml",
+    "artifactName": "tide-verification-evidence",
+    "testedCommits": [
+      "9ea3b04e8b06ff5a84baa2f334271e3a7f3c1b39"
+    ]
+  }
+}
