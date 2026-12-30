@@ -97,6 +97,10 @@ const EXCLUDE_PATHS = new Set([
   // 它是**私有仓内部的运维闸**，公开快照里既没有 fd-infra-deploy 也没有那份清单，
   // 带过去只会是一段跑不起来的死代码——同 docs/registry-maintenance.md 一类。
   "docs/runbooks/shard-cutover.md", // internal shard ops runbook: cluster node names, tailnet IPs
+  // 跨机交付实证明细：2026-12-31 起新增的章节里写有 tailnet IP（100.64.0.5 / 100.64.0.2:19418）、
+  // 本机账号路径与内部工作账本细节；同 docs/facet-work-nodes.md 一类。旧公开基座里那份（无 IP）由
+  // additive restore 原样保留，不随私有主干的新章节更新。
+  "docs/verification/cross-machine-git-delivery.md",
   "scripts/check_registry_image_lineage.py",
   "docs/registry-lineage.json", // 同一台账：tag↔commit↔出片仓，本仓路径与集群事实
   "test/error-redaction.test.mjs", // tailnet IP in test fixture (ECONNREFUSED 100.64.0.3:30432)
