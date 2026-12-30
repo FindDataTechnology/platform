@@ -103,7 +103,9 @@
     "hide": "Hide navigation",
     "recall": "Show navigation",
     "projects": "Projects",
-    "comm": "Communication Center"
+    "comm": "Communication Center",
+    "primaryMobile": "Primary navigation",
+    "more": "More"
   },
   "trace": {
     "title": "Trace",

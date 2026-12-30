@@ -6,11 +6,19 @@
 // deep link. Ten lines of node:http instead of a dev server dependency keeps CI
 // install steps small and the measured bytes honest (no dev transforms).
 //
-// usage: node scripts/serve-spa-static.mjs --root web/dist --port 4173
+// The window gate must judge a page the USER would see, not an error card: a
+// static-only origin turns every /api/* call into an index.html 200, so the SPA
+// renders "无法加载认证状态" on every route and a green gate means nothing.
+// `--api` proxies /api/* (and socket.io) to a live backend while this process
+// still serves the freshly built assets — that is how the audit gets real data
+// from the previous build's server without rebuilding a release.
+//
+// usage: node scripts/serve-spa-static.mjs --root web/dist --port 4180 \
+//          --api http://127.0.0.1:3155
 import http from "node:http";
+import net from "node:net";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import path from "node:path";
-
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -31,24 +39,54 @@ const MIME = {
 };
 
 function parseArgs(argv) {
-  const out = { root: "web/dist", port: 4173 };
+  const out = { root: "web/dist", port: 4173, api: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--root") out.root = argv[++i];
     else if (a === "--port") out.port = Number(argv[++i]);
+    else if (a === "--api") out.api = argv[++i];
   }
   return out;
 }
 
-const { root, port } = parseArgs(process.argv.slice(2));
+const { root, port, api } = parseArgs(process.argv.slice(2));
 const rootAbs = path.resolve(root);
 if (!existsSync(path.join(rootAbs, "index.html"))) {
   console.error(`[serve-spa-static] ${rootAbs}/index.html 不存在：先构建 web`);
   process.exit(2);
 }
 
+function proxyToApi(req, res) {
+  const target = new URL(req.url ?? "/", api);
+  const upstream = http.request(
+    {
+      hostname: target.hostname,
+      port: target.port || 80,
+      path: `${target.pathname}${target.search}`,
+      method: req.method,
+      headers: { ...req.headers, host: target.host },
+    },
+    (up) => {
+      res.writeHead(up.statusCode ?? 502, up.headers);
+      up.pipe(res);
+    },
+  );
+  upstream.on("error", (err) => {
+    res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "api-proxy-failed", detail: String(err?.message ?? err) }));
+  });
+  req.pipe(upstream);
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  // /api/* never falls back to index.html: a 200 HTML body for a JSON call is
+  // what produced the "Unexpected token '<'" wall on every mobile route.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io")) {
+    if (api) return proxyToApi(req, res);
+    res.writeHead(503, { "content-type": "application/json; charset=utf-8" });
+    return res.end(JSON.stringify({ error: "api-not-served-by-static-gate" }));
+  }
   let file = path.join(rootAbs, decodeURIComponent(url.pathname));
   if (!file.startsWith(rootAbs)) {
     res.writeHead(403).end("forbidden");
@@ -62,6 +100,25 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
   createReadStream(file).pipe(res);
 });
+
+// WebSocket upgrades (socket.io) must reach the API too, or the chat shell
+// reports a dead socket and every page logs a failed upgrade.
+if (api) {
+  const target = new URL(api);
+  server.on("upgrade", (req, socket, head) => {
+    const upstream = net.connect(Number(target.port || 80), target.hostname, () => {
+      const lines = [`${req.method} ${req.url} HTTP/1.1`];
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (k.toLowerCase() === "host") lines.push(`host: ${target.host}`);
+        else lines.push(`${k}: ${Array.isArray(v) ? v.join(", ") : v}`);
+      }
+      upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
+      if (head?.length) upstream.write(head);
+      socket.pipe(upstream).pipe(socket);
+    });
+    upstream.on("error", () => socket.destroy());
+  });
+}
 
 server.listen(port, "127.0.0.1", () => {
   console.log(`[serve-spa-static] ${rootAbs} → http://127.0.0.1:${port}`);

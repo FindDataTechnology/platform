@@ -2127,7 +2127,7 @@ export function AbilityCatalogView({
                   </span>
                   <a
                     href={domainHref(a.domainId)}
-                    className="ml-auto text-xs text-muted-foreground no-underline hover:text-primary hover:underline"
+                    className="ml-auto inline-flex min-h-11 items-center text-[0.8rem] text-muted-foreground no-underline hover:text-primary hover:underline md:min-h-0 md:text-xs"
                   >
                     {localizeDomainLabel({ label: a.domainLabel, label_en: a.domainLabel_en, label_i18n: a.domainLabel_i18n }, locale)} →
                   </a>
@@ -2140,7 +2140,7 @@ export function AbilityCatalogView({
                     <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.providedBy")}</span>
                     <a
                       href={packLink(a.packId)}
-                      className="font-mono text-[0.7rem] text-primary no-underline hover:underline"
+                      className="inline-flex min-h-11 items-center font-mono text-[0.78rem] text-primary no-underline hover:underline md:min-h-0 md:text-[0.7rem]"
                     >
                       {localizePackLabel(a, locale) || t("domainsPage.detail.abilities.pack")} ↗
                     </a>

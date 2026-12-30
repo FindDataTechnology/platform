@@ -511,7 +511,16 @@ export async function runViewportGate({
     } catch (err) {
       navError = String(err?.message ?? err).split("\n")[0].slice(0, 200);
     }
-    if (!navError) await page.waitForTimeout(settleMs);
+    if (!navError) {
+      // A fixed settle is not a measurement: pages that fetch real data paint
+      // their first heading well after `load` (measured 688–1768ms on a local
+      // API), and judging before that reported "0/0 独立控件" — a blank page
+      // verdict for a page that renders fine. Wait for actual content, bounded.
+      await page
+        .waitForSelector("h1, main, [data-testid=mobile-tabbar]", { state: "visible", timeout: 5000 })
+        .catch(() => {});
+      await page.waitForTimeout(settleMs);
+    }
 
     let dom = null;
     try {

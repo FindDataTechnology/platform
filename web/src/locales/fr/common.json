@@ -103,7 +103,9 @@
     "hide": "Masquer la navigation",
     "recall": "Afficher la navigation",
     "projects": "Projets",
-    "comm": "Centre d'échanges"
+    "comm": "Centre d'échanges",
+    "primaryMobile": "Navigation principale",
+    "more": "Plus"
   },
   "trace": {
     "title": "Traçage",

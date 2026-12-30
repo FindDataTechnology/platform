@@ -65,11 +65,16 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           variant === "secondary" && "bg-secondary text-secondary-foreground hover:bg-secondary/80",
           variant === "ghost" && "hover:bg-accent hover:text-accent-foreground",
           variant === "link" && "text-primary underline-offset-4 hover:underline",
-          size === "xs" && "h-7 rounded-md px-2 text-xs",
+          // Phones get the 44pt floor from the atom, once: every `size="sm"` /
+          // `size="xs"` / icon button anywhere in the tree is a real fingertip
+          // target below md, while desktop keeps its denser 28–40px metrics.
+          // (mobile-clients#S-mobile-touch-and-perf-gate; min-height wins over
+          // h-7/h-9, so no call site has to repeat the rule.)
+          size === "xs" && "h-7 rounded-md px-2 text-xs max-md:min-h-11 max-md:min-w-11 max-md:px-3",
           size === "default" && "h-10 px-4 py-2",
-          size === "sm" && "h-9 rounded-md px-3",
+          size === "sm" && "h-9 rounded-md px-3 max-md:min-h-11",
           size === "lg" && "h-11 rounded-md px-8",
-          size === "icon" && "h-10 w-10",
+          size === "icon" && "h-10 w-10 max-md:min-h-11 max-md:min-w-11",
           className
         )}
         ref={ref}

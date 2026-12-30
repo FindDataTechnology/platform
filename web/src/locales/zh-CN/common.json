@@ -103,7 +103,9 @@
     "hide": "隐藏导航栏",
     "recall": "唤出导航",
     "projects": "项目",
-    "comm": "交流中心"
+    "comm": "交流中心",
+    "primaryMobile": "主导航",
+    "more": "更多"
   },
   "trace": {
     "title": "调用追踪",

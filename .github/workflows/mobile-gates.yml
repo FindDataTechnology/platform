@@ -59,7 +59,7 @@ jobs:
       - name: Install web dependencies
         run: npm --prefix web ci
 
-      - name: Gate unit tests (pure rules: budgets + ratchet)
+      - name: "Gate unit tests (pure rules: budgets + ratchet)"
         run: node --test test/mobile-viewport-budget-policy.test.mjs
 
       # 三端路由对照：只解析源码路由表，不需要构建
@@ -85,13 +85,22 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.65.1
           npx playwright install --with-deps chromium
 
-      - name: Viewport gate (390×844, per-route budgets + ratchet)
+      # 只跑路由分类的预算（policy 上限），不跑基线棘轮：棘轮记录的是
+      # api-backed 实测值（scripts/mobile-budget-baseline.json 由本地
+      # `--base http://127.0.0.1:4180 --api … --update-baseline` 登记），
+      # CI 这里没有后端，拿静态入口的值去比会把它当“回归”误报。
+      # 真机页面级验收在 api-backed lane 跑：
+      #   node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155
+      #   node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
+      #     --paths <…> --baseline scripts/mobile-budget-baseline.json
+      - name: Viewport gate (390×844, per-route budgets)
         env:
           MOBILE_GATE_BASE: http://127.0.0.1:4173
         run: |
           node scripts/mobile-viewport-gate.mjs \
             --base "$MOBILE_GATE_BASE" \
             --paths /,/login,/chat,/inbox,/settings,/fleet \
+            --policy scripts/mobile-budget-policy.json \
             --out evidence/mobile-audit/out \
             --name viewport-audit
 

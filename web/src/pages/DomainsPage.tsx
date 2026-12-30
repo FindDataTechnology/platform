@@ -172,7 +172,7 @@ export function DomainsPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid="domain-card-lp"
-                          className="font-mono text-[0.72rem] text-primary no-underline hover:underline"
+                          className="inline-flex min-h-11 items-center font-mono text-[0.78rem] text-primary no-underline hover:underline md:min-h-0 md:text-[0.72rem]"
                         >
                           {zh ? "方案介绍 Landing Page ↗" : "Landing page ↗"}
                         </a>
