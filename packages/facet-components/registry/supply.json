@@ -238,7 +238,7 @@
       "owner": "platform-ui",
       "gzipKB": 1609.4,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，react 外置）：shiki 整入口（全语言 + 全主题）= 1609.4KB，是当前最大的可选依赖。替代 prismjs 时必须走 fine-grained bundle（shiki/core + 单语言 + 单主题），否则一个代码块就把整个 surface 预算打穿。"
+      "note": "唯一高亮运行时（2026-12-30 落地）：适配器内部走 shiki/core + oniguruma wasm + 显式 19 语言 + github-light/github-dark-dimmed 双主题，首次高亮时才加载。整入口 1609.4KB gzip 是**禁用**路径。"
     },
     {
       "id": "highlight-prismjs",
@@ -246,14 +246,14 @@
       "package": "prismjs",
       "version": "^1.30.0",
       "license": "MIT",
-      "status": "deprecated",
+      "status": "banned",
       "replacesGroup": "syntax-highlight",
       "wrapper": null,
       "owner": "platform-ui",
       "gzipKB": null,
       "measuredAt": null,
       "replacedBy": "highlight-shiki",
-      "note": "FACET 现用；与 shiki 同职责，退役倒计时：迁移完成后删除依赖并改走 highlight 适配器"
+      "note": "已退役并禁止（2026-12-30）：聊天代码块与 workspace 编辑器统一走 packages/facet-components/src/adapters/highlight（shiki/core fine-grained + oniguruma wasm + 显式 19 语言 + 双主题）。facet 与 壹座都不再 import prismjs，任何新引用按 violation 处理。"
     },
     {
       "id": "markdown-react-markdown",

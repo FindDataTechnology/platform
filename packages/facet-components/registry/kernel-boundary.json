@@ -3,15 +3,35 @@
   "version": 1,
   "updated": "2026-12-30",
   "note": "内核保持零依赖：只有 @base-ui/react 一个运行时依赖、React 两个 peer。领域适配器可以指定可选 peer（optional peer），但只能在自己的目录里引用；scripts/verify-zero-deps.mjs 按此文件裁决。新增适配器必须先在此登记，否则零依赖校验失败。",
-  "kernelRuntimeDeps": ["@base-ui/react"],
-  "kernelPeers": ["react", "react-dom"],
-  "kernelSources": ["src", "scripts"],
+  "kernelRuntimeDeps": [
+    "@base-ui/react"
+  ],
+  "kernelPeers": [
+    "react",
+    "react-dom"
+  ],
+  "kernelSources": [
+    "src",
+    "scripts"
+  ],
   "adapters": [
     {
       "id": "echarts",
       "dir": "src/adapters/echarts",
-      "optionalPeers": ["echarts"],
+      "optionalPeers": [
+        "echarts"
+      ],
       "reason": "图表能力必须由宿主提供 echarts 实例，包本身不携带引擎"
+    },
+    {
+      "id": "highlight",
+      "dir": "src/adapters/highlight",
+      "optionalPeers": [
+        "shiki",
+        "@shikijs/langs",
+        "@shikijs/themes"
+      ],
+      "reason": "语法高亮必须由宿主提供 shiki（fine-grained：shiki/core + 显式语言 + oniguruma wasm），包本身不携带全部语言包；整入口 1.6MB gzip 会打穿 surface 预算"
     }
   ]
 }

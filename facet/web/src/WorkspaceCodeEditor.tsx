@@ -1,31 +1,17 @@
-// ── Facet workspace code editor — plain textarea with a Prism highlight layer ─
+// ── Facet workspace code editor — plain textarea with a shiki highlight layer ─
 //
 // Keeps the native textarea (so IME, selection, undo and existing test hooks
 // keep working) and paints a read-only Prism token layer plus line numbers
 // underneath it. Scroll positions are mirrored on every scroll event.
 
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useMemo, useRef } from "react";
-import Prism from "prismjs";
-import "prismjs/components/prism-typescript";
-import "prismjs/components/prism-jsx";
-import "prismjs/components/prism-tsx";
-import "prismjs/components/prism-json";
-import "prismjs/components/prism-bash";
-import "prismjs/components/prism-python";
-import "prismjs/components/prism-yaml";
-import "prismjs/components/prism-markdown";
-import "prismjs/components/prism-sql";
-import "prismjs/components/prism-go";
-import "prismjs/components/prism-rust";
-import "prismjs/components/prism-java";
-import "prismjs/components/prism-c";
-import "prismjs/components/prism-cpp";
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const LINE_HEIGHT = 20;
 const FONT_SIZE = 12;
 const FONT_FAMILY =
   'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
 
+import { highlightToHtml, shikiInnerHtml } from "@finddatatechnology/facet-components/adapters/highlight";
 import { editorLanguageForPath } from "./workspace-editor-language";
 export { editorLanguageForPath };
 
@@ -33,14 +19,13 @@ function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export function highlightCode(value: string, language: string): string {
-  const grammar = Prism.languages[language];
-  if (!grammar) return escapeHtml(value);
-  try {
-    return Prism.highlight(value, grammar, language);
-  } catch {
-    return escapeHtml(value);
-  }
+/**
+ * 高亮走组件包唯一的 shiki 适配器（`adapters/highlight`）：与聊天代码块共用
+ * 同一个 highlighter 实例，未知语言返回 null（调用方退化为转义后的纯文本）。
+ */
+async function highlightForEditor(value: string, language: string): Promise<string | null> {
+  const html = await highlightToHtml(value, language);
+  return html ? shikiInnerHtml(html) : null;
 }
 
 export interface WorkspaceCodeEditorProps {
@@ -75,7 +60,18 @@ export function WorkspaceCodeEditor({
     return count;
   }, [value]);
   const lines = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount]);
-  const highlighted = useMemo(() => highlightCode(value, language), [value, language]);
+  // 异步高亮：首帧先给转义文本，highlighter 就绪后替换（不清屏、不闪白）。
+  const [highlighted, setHighlighted] = useState<string>(() => escapeHtml(value));
+  useEffect(() => {
+    let live = true;
+    setHighlighted(escapeHtml(value));
+    void highlightForEditor(value, language).then((html) => {
+      if (live && html !== null) setHighlighted(html);
+    });
+    return () => {
+      live = false;
+    };
+  }, [value, language]);
   const gutterWidth = lineCount >= 10000 ? 66 : lineCount >= 1000 ? 56 : 44;
   const paddingLeft = gutterWidth + 10;
   const sharedTextStyle = useMemo(
@@ -185,7 +181,7 @@ export function WorkspaceCodeEditor({
       >
         <code
           className={`language-${language}`}
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: Prism escapes the source before tokenizing
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: shiki escapes the source before tokenizing; the fallback is escapeHtml(value)
           dangerouslySetInnerHTML={{ __html: `${highlighted}\n` }}
         />
       </pre>

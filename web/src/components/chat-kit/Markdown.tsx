@@ -19,75 +19,10 @@ import { usePreviewStore } from "@/hooks/usePreviewStore";
 import { baseName, fileLinkRef, fileUrl } from "@/lib/file-preview";
 import { Button } from "@/components/ui/button";
 import { Table } from "@/components/ui/table";
+import { highlightToHtml, resolveLang } from "@finddatatechnology/facet-components/adapters/highlight";
 
-const LANGS = [
-  "typescript",
-  "tsx",
-  "javascript",
-  "jsx",
-  "python",
-  "bash",
-  "shellscript",
-  "json",
-  "markdown",
-  "sql",
-  "html",
-  "css",
-  "diff",
-  "yaml",
-] as const;
-
-// Alias map for common shorthands users write in code fences.
-const LANG_ALIAS: Record<string, (typeof LANGS)[number]> = {
-  ts: "typescript",
-  js: "javascript",
-  py: "python",
-  sh: "bash",
-  shell: "bash",
-  md: "markdown",
-  yml: "yaml",
-};
-
-// Lazy shiki singleton. Loaded on first code block render.
-// Uses the fine-grained /core + engine-oniguruma-wasm + explicit lang imports
-// so the bundle contains ONLY the langs we register — not every one shiki
-// ships. Without this, Vite pulls in ~15 MB of language grammars.
-let highlighterPromise: Promise<import("shiki/core").HighlighterCore> | null = null;
-async function getHighlighter() {
-  if (!highlighterPromise) {
-    highlighterPromise = (async () => {
-      const [{ createHighlighterCore }, { createOnigurumaEngine }] = await Promise.all([
-        import("shiki/core"),
-        import("shiki/engine/oniguruma"),
-      ]);
-      return createHighlighterCore({
-        themes: [
-          import("@shikijs/themes/github-dark-dimmed"),
-          import("@shikijs/themes/github-light"),
-        ],
-        langs: [
-          import("@shikijs/langs/typescript"),
-          import("@shikijs/langs/tsx"),
-          import("@shikijs/langs/javascript"),
-          import("@shikijs/langs/jsx"),
-          import("@shikijs/langs/python"),
-          import("@shikijs/langs/bash"),
-          import("@shikijs/langs/shellscript"),
-          import("@shikijs/langs/json"),
-          import("@shikijs/langs/markdown"),
-          import("@shikijs/langs/sql"),
-          import("@shikijs/langs/html"),
-          import("@shikijs/langs/css"),
-          import("@shikijs/langs/diff"),
-          import("@shikijs/langs/yaml"),
-        ],
-        engine: createOnigurumaEngine(import("shiki/wasm")),
-      });
-    })();
-  }
-  return highlighterPromise;
-}
-
+// 高亮走组件包唯一的 shiki 适配器（fine-grained：shiki/core + 显式语言），
+// 不再是本文件私有的一份 highlighter —— 编辑器与文档面共用同一个实例。
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="text-[15px] leading-7 text-foreground">
@@ -231,8 +166,7 @@ function HighlightedCode({ code, lang }: { code: string; lang: string }) {
   const { t } = useTranslation();
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const canonical = (LANG_ALIAS[lang] ?? lang) as (typeof LANGS)[number];
-  const effectiveLang = (LANGS as readonly string[]).includes(canonical) ? canonical : null;
+  const effectiveLang = resolveLang(lang);
 
   useEffect(() => {
     if (!effectiveLang) {
@@ -241,21 +175,10 @@ function HighlightedCode({ code, lang }: { code: string; lang: string }) {
     }
     let live = true;
     (async () => {
-      try {
-        const h = await getHighlighter();
-        // Dual-theme output: shiki emits both palettes as --shiki-light /
-        // --shiki-dark custom properties per token, and CSS picks (see
-        // globals.css). Switching themes is then a repaint, not a re-highlight
-        // — no async work, no re-render, nothing to thread the theme through.
-        const out = h.codeToHtml(code, {
-          lang: effectiveLang,
-          themes: { light: "github-light", dark: "github-dark-dimmed" },
-          defaultColor: false,
-        });
-        if (live) setHtml(out);
-      } catch {
-        if (live) setHtml(null);
-      }
+      // 双主题输出（--shiki-light/--shiki-dark）由适配器统一给出，CSS 用
+      // light-dark() 选一套；换主题只是重绘，不重新高亮。
+      const out = await highlightToHtml(code, effectiveLang);
+      if (live) setHtml(out);
     })();
     return () => {
       live = false;
