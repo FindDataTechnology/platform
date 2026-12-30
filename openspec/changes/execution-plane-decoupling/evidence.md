@@ -188,6 +188,23 @@ scripts/run.sh ino a 865047065  ino b 865047065
 `nlink 3` = 缓存条目 1 + 两个会话各 1；内容变化时换 key、换 inode（旧条目保留），
 dispose 会话树后缓存条目仍在，重开同会话命中缓存不再构建（`builds=0 hits=1`）。
 
+### 2b) 同一份回归与 inode 判据在生产 pod 内（Linux / node v25.9.0 / overlayfs）
+
+把本轮改动的 6 个文件 `kubectl cp` 进 `agent-runner-c-5fb8b659bd-shk7m:/tmp/sessprobe/app`
+（上一轮就建好的 `/app` 副本，**不动在服务的 /app**），在 pod 内跑同一份脚本：
+
+```
+$ kubectl --context cheap -n fd-prod exec agent-runner-c-5fb8b659bd-shk7m -c runner -- \
+    sh -c 'cd /tmp/sessprobe/app && node scripts/test-skill-cache.mjs'
+6/6 checks passed   （六条与 §1 同名）
+
+builds/hits a 1 0  b 0 1
+ino 21699682 21699682 same true nlink 3 mode 444
+node v25.9.0
+```
+
+即：硬链 + 0444 只读在生产的容器文件系统上成立（不是只有 macOS APFS 上成立）。
+
 ### 3) 顺带修掉的 P1 缺陷：孤儿 home 回收会误删 `sessions/` 与 `exports/`
 
 `orphanHomes()` 把 `homeRoot` 下每个目录都当候选「孤儿 agent home」（只跳过 `ws`）。

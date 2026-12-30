@@ -26,6 +26,6 @@
 
 ## 收口
 
-- [ ] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass
-- [ ] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过
-- [ ] `openspec validate execution-plane-decoupling --strict` 通过
+- [x] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass（2026-12-31 复跑：A1 pass（含 2.5 的 6/6 技能缓存回归）、A2 pass）
+- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（2 scenario valid）
+- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v9 strict OK）
