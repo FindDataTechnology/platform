@@ -13,6 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { validateAbilityI18n, ABILITY_OVERLAY_LOCALES } from "../lib/ability-i18n.js";
 
 const args = process.argv.slice(2);
 const liveIdx = args.indexOf("--live");
@@ -41,6 +42,46 @@ for (const rel of files) {
     if (!Array.isArray(payload.domainBindings)) failures.push(`${rel}: domainBindings must be an array`);
     const catalog = Array.isArray(payload.abilityCatalog) ? payload.abilityCatalog : [];
     const bindings = Array.isArray(payload.domainBindings) ? payload.domainBindings : [];
+    const checkLocaleCoverage = (rel, entryName, i18n, fields) => {
+      for (const locale of ABILITY_OVERLAY_LOCALES) {
+        const block = i18n?.[locale];
+        for (const field of fields) {
+          if (typeof block?.[field] !== "string" || !block[field].trim()) {
+            failures.push(`${rel} ${entryName}: i18n.${locale}.${field} is required`);
+          }
+        }
+      }
+    };
+    for (const [i, line] of (Array.isArray(payload?.lines) ? payload.lines : []).entries()) {
+      const name = `lines[${i}] ${line?.id ?? "(none)"}`;
+      for (const err of validateAbilityI18n(line?.label_i18n, { fields: ["label"], label: "label_i18n" })) failures.push(`${rel} ${name}: ${err}`);
+      if (line?.note_i18n !== undefined) {
+        for (const err of validateAbilityI18n(line?.note_i18n, { fields: ["note"], label: "note_i18n" })) failures.push(`${rel} ${name}: ${err}`);
+      }
+      checkLocaleCoverage(rel, name, line?.label_i18n, ["label"]);
+    }
+    for (const [i, domain] of (Array.isArray(payload?.domains) ? payload.domains : []).entries()) {
+      const name = `domains[${i}] ${domain?.id ?? "(none)"}`;
+      for (const err of validateAbilityI18n(domain?.label_i18n, { fields: ["label"], label: "label_i18n" })) failures.push(`${rel} ${name}: ${err}`);
+      checkLocaleCoverage(rel, name, domain?.label_i18n, ["label"]);
+      if (domain?.lineLabel !== undefined) {
+        for (const err of validateAbilityI18n(domain?.lineLabel_i18n, { fields: ["label"], label: "lineLabel_i18n" })) failures.push(`${rel} ${name}: ${err}`);
+        checkLocaleCoverage(rel, name, domain?.lineLabel_i18n, ["label"]);
+      }
+    }
+    for (const a of catalog) {
+      const id = String(a?.id ?? "").trim();
+      for (const err of validateAbilityI18n(a?.i18n, { fields: ["label", "description"], label: "i18n" })) {
+        failures.push(`${rel} abilityCatalog ${id || "(none)"}: ${err}`);
+      }
+      checkLocaleCoverage(rel, `abilityCatalog ${id || "(none)"}`, a?.i18n, ["label", "description"]);
+      if (a?.pack_i18n !== undefined) {
+        for (const err of validateAbilityI18n(a?.pack_i18n, { fields: ["label"], label: "pack_i18n" })) {
+          failures.push(`${rel} abilityCatalog ${id || "(none)"}: ${err}`);
+        }
+        checkLocaleCoverage(rel, `abilityCatalog ${id || "(none)"} pack_i18n`, a?.pack_i18n, ["label"]);
+      }
+    }
     const domainIds = new Set((payload.domains ?? []).map((d) => d?.id).filter(Boolean));
     const byId = new Map();
     for (const a of catalog) {

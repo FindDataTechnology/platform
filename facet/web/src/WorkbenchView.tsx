@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { localizeAbilityDescription, localizeAbilityLabel } from "@/lib/localizedContent";
 
-type Ability = { id: string; label: string; domainIds?: string[] };
+type Ability = {
+  id: string;
+  label: string;
+  label_en?: string;
+  description?: string;
+  description_en?: string;
+  i18n?: Record<string, Record<string, string>> | null;
+  domainIds?: string[];
+};
 type Dashboard = { key: string; title?: string; description?: string; kind?: string; href?: string };
 type Workbench = {
   id: string; deskId: string; dashboardId: string; title: string;
@@ -19,6 +29,8 @@ type Payload = {
 const DEFAULT_ID = "personal";
 
 export function WorkbenchView() {
+  const { i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,7 +156,9 @@ export function WorkbenchView() {
   const abilities = data.catalog?.abilities ?? [];
   const dashboards = data.catalog?.dashboards ?? [];
   const q = query.trim().toLowerCase();
-  const shownAbilities = q ? abilities.filter((a) => `${a.label} ${a.id}`.toLowerCase().includes(q)) : abilities;
+  const shownAbilities = q
+    ? abilities.filter((a) => `${localizeAbilityLabel(a, locale)} ${localizeAbilityDescription(a, locale)} ${a.label} ${a.id}`.toLowerCase().includes(q))
+    : abilities;
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8" data-testid="workbench-view">
@@ -223,7 +237,7 @@ export function WorkbenchView() {
             {shownAbilities.map((a) => (
               <label key={a.id} className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
                 <input type="checkbox" checked={selected.includes(a.id)} onChange={() => toggle(selected, setSelected, a.id)} />
-                <span><span className="font-medium">{a.label}</span> <span className="text-xs text-muted-foreground">{a.id}</span></span>
+                <span><span className="font-medium">{localizeAbilityLabel(a, locale)}</span> <span className="text-xs text-muted-foreground">{a.id}</span></span>
               </label>
             ))}
           </div>

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
 import { groupDomains, cardEvidenceState, filterDomains, coverageStats, abilityRows, packLabels, type DomainPayload } from "@/lib/domainsRender";
+import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@/lib/localizedContent";
 import { CARD_FIELDS } from "./lib/cardFields";
 
 // domain-card-field-parity: 字段面声明在纯常量 `./lib/cardFields`（与本面
@@ -15,7 +16,8 @@ export { CARD_FIELDS };
 
 export function DomainsView() {
   const { t, i18n } = useTranslation();
-  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
+  const zh = locale.toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -127,8 +129,8 @@ export function DomainsView() {
       {groups.map((g) => (
         <section key={g.line.id} className="space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">{pick(g.line.label, g.line.label_en)}</h2>
-            {g.line.note ? <p className="text-xs text-muted-foreground">{pick(g.line.note, g.line.note_en)}</p> : null}
+            <h2 className="text-lg font-semibold">{localizeLineLabel({ lineLabel: g.line.label, lineLabel_en: g.line.label_en, lineLabel_i18n: g.line.label_i18n }, locale)}</h2>
+            {g.line.note ? <p className="text-xs text-muted-foreground">{localizeLineNote({ note: g.line.note, note_en: g.line.note_en, note_i18n: g.line.note_i18n }, locale)}</p> : null}
           </div>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {g.items.map((d) => {
@@ -139,13 +141,13 @@ export function DomainsView() {
                 <>
                   <img
                     src={`/domain-covers/${d.id}.svg`}
-                    alt={`${pick(d.label, d.label_en)} 解决方案封面`}
+                    alt={`${localizeDomainLabel(d, locale)} 解决方案封面`}
                     loading="lazy"
                     decoding="async"
                     data-testid="domain-card-cover"
                     className="mb-2 aspect-video w-full rounded-lg border border-border object-cover"
                   />
-                  <span className="text-base font-semibold">{pick(d.label, d.label_en)}</span>
+                  <span className="text-base font-semibold">{localizeDomainLabel(d, locale)}</span>
                   {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
                   {/* Same two additions as the 壹座 card, in the same order: tagline line
                       above the outcome line, then the first screen (lazy) or an

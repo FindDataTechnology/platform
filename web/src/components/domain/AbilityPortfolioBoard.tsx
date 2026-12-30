@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { AbilityOpsSummary } from "@/components/domain/AbilityOpsSummary";
 import { listVersionedAbilities, type VersionedAbilitySummary } from "@/lib/abilities-client";
 import { hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
+import { localizeDomainLabel } from "@/lib/localizedContent";
 
 type PortfolioRow = {
   domain: string;
@@ -76,7 +77,8 @@ export function AbilityPortfolioBoard({
   backHref: string;
 }) {
   const { i18n } = useTranslation();
-  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
+  const zh = locale.toLowerCase().startsWith("zh");
   const [snapshot, setSnapshot] = useState<PortfolioSnapshot | null>(null);
   const [domainsPayload, setDomainsPayload] = useState<DomainPayload | null>(null);
   const [registry, setRegistry] = useState<VersionedAbilitySummary[]>([]);
@@ -161,9 +163,15 @@ export function AbilityPortfolioBoard({
         domainEntry?.backing?.packBindings?.length ?? 0,
         domainEntry?.backing?.packs?.length ?? 0,
       );
-      return { ...row, state, abilitiesOnline: online, packBindings };
+      const label = localizeDomainLabel(
+        domainEntry
+          ? { label: row.label || domainEntry.label, label_en: domainEntry.label_en, label_i18n: domainEntry.label_i18n }
+          : { label: row.label },
+        locale,
+      ) || row.label;
+      return { ...row, label, state, abilitiesOnline: online, packBindings };
     });
-  }, [snapshot, domainsPayload, registry]);
+  }, [snapshot, domainsPayload, registry, locale]);
 
   const zeroAbilityDomains = useMemo(
     () => rows.filter((r) => r.abilitiesDeclared === 0 && r.capabilities > 0),
@@ -200,7 +208,6 @@ export function AbilityPortfolioBoard({
     });
   }, [rows, stateFilter, modeFilter, query]);
 
-  const pick = (z?: string, e?: string) => (zh ? z || e || "" : e || z || "");
   const catalogHref = surface === "facet" ? "#/abilities" : "/abilities";
   const domainHref = (id: string) =>
     surface === "facet" ? `#/domains/${encodeURIComponent(id)}` : `/domains/${encodeURIComponent(id)}`;
@@ -437,7 +444,7 @@ export function AbilityPortfolioBoard({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold text-foreground">{pick(row.label, row.label)}</h2>
+                <h2 className="truncate text-sm font-semibold text-foreground">{row.label}</h2>
                 <div className="mt-0.5 truncate font-mono text-[0.68rem] text-muted-foreground">{row.domain}</div>
               </div>
               <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.68rem] ${stateTone(row.state)}`} data-testid={`portfolio-state-${row.domain}`}>

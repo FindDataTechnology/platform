@@ -7,6 +7,7 @@ export interface VersionedAbilitySummary {
   id: string;
   name: string;
   description: string;
+  i18n?: Record<string, Record<string, string>> | null;
   owner: string | null;
   domain: string | null;
   latestVersion: string;
@@ -57,6 +58,7 @@ export interface VersionedAbilityManifest {
   version?: string;
   name?: string;
   description?: string;
+  i18n?: Record<string, Record<string, string>> | null;
   contract?: Record<string, unknown> | null;
   skills?: unknown[];
   mcpServers?: unknown[];

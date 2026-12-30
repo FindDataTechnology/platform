@@ -2,8 +2,9 @@
 // aliases @ -> ../../web/src). No React here: node --test runs this file
 // directly, and the workspace parity gate imports it to prove the rendered id
 // set equals the payload's visible set.
+import type { LocalizedFieldMap } from "./localizedContent.ts";
 export type DomainEntry = { kind: string; name: string; name_en?: string; url: string };
-export type DomainLine = { id: string; label: string; label_en?: string; note?: string; note_en?: string };
+export type DomainLine = { id: string; label: string; label_en?: string; label_i18n?: LocalizedFieldMap; note?: string; note_en?: string; note_i18n?: LocalizedFieldMap };
 export type DomainOutcome = { zh: string; en: string };
 export type DomainDossier = {
   problem: string; problem_en?: string;
@@ -61,8 +62,10 @@ export type DomainAbility = {
   label_en?: string;
   description?: string;
   description_en?: string;
+  i18n?: LocalizedFieldMap | null;
   packId?: string;
   pack?: string;
+  pack_i18n?: LocalizedFieldMap | null;
   audience?: "professional" | "self-service" | string;
   skills?: string[];
   toolkits?: string[];
@@ -109,10 +112,10 @@ export function abilityRows(abilities: DomainAbility[] | null | undefined): Doma
 }
 
 export type Domain = {
-  id: string; label: string; label_en?: string;
+  id: string; label: string; label_en?: string; label_i18n?: LocalizedFieldMap;
   tagline: string; tagline_en?: string;
   intro?: string; intro_en?: string;
-  line: string; lineLabel?: string; lineLabel_en?: string; entry: DomainEntry;
+  line: string; lineLabel?: string; lineLabel_en?: string; lineLabel_i18n?: LocalizedFieldMap; entry: DomainEntry;
   faces?: { kind: string; url?: string; verified_at?: string }[];
   state: string; visibility?: string; access?: string; externalLinkAllowed: boolean;
   dossier?: DomainDossier | null;
@@ -198,9 +201,11 @@ export type DomainAbilityEntry = DomainAbility & {
   domainId: string;
   domainLabel: string;
   domainLabel_en?: string;
+  domainLabel_i18n?: LocalizedFieldMap;
   line?: string;
   lineLabel?: string;
   lineLabel_en?: string;
+  lineLabel_i18n?: LocalizedFieldMap;
 };
 
 /** Flatten the ability layers of every domain into one catalog, preserving
@@ -214,9 +219,11 @@ export function catalogAbilities(domains: Domain[] | null | undefined): DomainAb
         domainId: d.id,
         domainLabel: d.label,
         domainLabel_en: d.label_en,
+        domainLabel_i18n: d.label_i18n,
         line: d.line,
         lineLabel: d.lineLabel,
         lineLabel_en: d.lineLabel_en,
+        lineLabel_i18n: d.lineLabel_i18n,
       });
     }
   }
@@ -237,9 +244,14 @@ export function filterCatalogAbilities(
     if (aud && aud !== "all" && e.audience !== aud) return false;
     if (dom && dom !== "all" && e.domainId !== dom) return false;
     if (!needle) return true;
+    const localized = [
+      ...Object.values(e.i18n ?? {}),
+      ...Object.values(e.pack_i18n ?? {}),
+      ...Object.values(e.domainLabel_i18n ?? {}),
+    ].flatMap((block) => (block ? [block.label, block.name, block.description] : []));
     const haystack = [
       e.label, e.label_en, e.description, e.description_en,
-      e.domainId, e.domainLabel, e.domainLabel_en, e.pack,
+      e.domainId, e.domainLabel, e.domainLabel_en, e.pack, ...localized,
       ...(e.skills ?? []), ...(e.toolkits ?? []),
     ].filter(Boolean).join(" ").toLowerCase();
     return haystack.includes(needle);

@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, abilityRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "@/lib/domainsRender";
+import { localizeAbilityDescription, localizeAbilityLabel, localizeDomainLabel, localizeLineLabel, localizePackLabel } from "@/lib/localizedContent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SolutionOpsSection, type SolutionOpsPayload } from "./SolutionOpsSection";
@@ -402,7 +403,8 @@ export function DomainSolutionView({
   alertDeliveryLog?: AlertDeliveryLogPayload | null;
 }) {
   const { t, i18n } = useTranslation();
-  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
+  const zh = locale.toLowerCase().startsWith("zh");
   const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const faceLabel = (kind: string) => (FACE_KINDS.has(kind) ? t(`domainsPage.face.${kind}`) : kind);
   const dossier = d.dossier ?? null;
@@ -431,7 +433,7 @@ export function DomainSolutionView({
       : `${sample.source} · ${sample.as_of}`
     : declaredSource
       ? `${declaredSource} · ${t("domainsPage.detail.demo.nonMeasured")}` // 无 sample 的文案声明不得看起来像实测返回
-      : pick(d.lineLabel, d.lineLabel_en);
+      : localizeLineLabel(d, locale);
   const scrollDemo = () => document.getElementById("domain-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const included = dossier?.included;
   const faq = dossier?.faq ?? [];
@@ -451,12 +453,12 @@ export function DomainSolutionView({
         {onBack ? (
           <Button variant="bare" type="button" onClick={onBack} className="text-primary no-underline">{t("facetDomains.backAll")}</Button>
         ) : null}
-        {" · "}{pick(d.lineLabel, d.lineLabel_en)}
+        {" · "}{localizeLineLabel(d, locale)}
       </p>
 
       <section className="grid items-center gap-8 border-b border-border pb-10 lg:grid-cols-[1.16fr_0.84fr] lg:gap-12">
         <div>
-          <h1 className="text-[2.2rem] font-semibold leading-[1.12] tracking-[-0.03em] lg:text-[2.6rem]">{pick(d.label, d.label_en)}</h1>
+          <h1 className="text-[2.2rem] font-semibold leading-[1.12] tracking-[-0.03em] lg:text-[2.6rem]">{localizeDomainLabel(d, locale)}</h1>
           <p className="mt-3 max-w-[46ch] text-[1.06rem] leading-7 text-muted-foreground">{pick(d.tagline, d.tagline_en)}</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[0.74rem] text-muted-foreground">
             <span className={`rounded-full border px-2.5 py-1 ${isAvailable ? "border-primary text-primary" : "border-border"}`}>{statusLabel}</span>
@@ -493,7 +495,7 @@ export function DomainSolutionView({
         <aside className={`overflow-hidden rounded-xl border bg-background ${isAvailable ? "border-primary/40" : "border-border"}`} data-kind={status.kind}>
           <div className="flex items-center gap-2.5 border-b border-border bg-muted/30 px-4 py-2.5 font-mono text-[0.74rem] text-muted-foreground">
             <span className={`h-1.5 w-1.5 rounded-full ${isAvailable ? "bg-primary" : "bg-border"}`} aria-hidden />
-            <span className="font-semibold text-foreground">{agent ? pick(agent.name, agent.name_en) : pick(d.label, d.label_en)}</span>
+            <span className="font-semibold text-foreground">{agent ? pick(agent.name, agent.name_en) : localizeDomainLabel(d, locale)}</span>
             <span className={`ml-auto text-[0.68rem] tracking-[0.08em] ${isAvailable ? "text-primary" : "text-muted-foreground"}`}>{statusLabel}</span>
           </div>
           {d.demo?.prompt ? (
@@ -541,7 +543,7 @@ export function DomainSolutionView({
         </section>
       ) : null}
 
-      <SolutionLayers d={d} capabilities={capabilities} zh={zh} />
+      <SolutionLayers d={d} capabilities={capabilities} zh={zh} locale={locale} />
 
       <div className="mt-8 grid gap-x-12 gap-y-9 lg:grid-cols-12">
         {dossier?.audience ? (
@@ -623,7 +625,7 @@ export function DomainSolutionView({
               {abilities.map((a) => (
                 <li key={a.id} className="border-t border-border pt-4 first:border-t-0 first:pt-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-foreground">{pick(a.label, a.label_en)}</span>
+                    <span className="font-semibold text-foreground">{localizeAbilityLabel(a, locale)}</span>
                     {a.audience ? (
                       <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
                         {a.audience === "self-service" ? t("domainsPage.detail.abilities.selfService") : t("domainsPage.detail.abilities.professional")}
@@ -636,12 +638,12 @@ export function DomainSolutionView({
                         rel="noopener noreferrer"
                         className="ml-auto font-mono text-[0.68rem] text-primary no-underline hover:underline"
                       >
-                        {a.pack ?? t("domainsPage.detail.abilities.pack")} ↗
+                        {localizePackLabel(a, locale) || t("domainsPage.detail.abilities.pack")} ↗
                       </a>
                     ) : null}
                   </div>
-                  {a.description || a.description_en ? (
-                    <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{pick(a.description, a.description_en)}</p>
+                  {localizeAbilityDescription(a, locale) ? (
+                    <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(a, locale)}</p>
                   ) : null}
                   {a.skills?.length ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -723,7 +725,7 @@ export function DomainSolutionView({
           </Block>
         ) : (
           <Block title={t("domainsPage.detail.faces.title")} className="lg:col-span-7">
-            <p data-testid="domain-empty-faces" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.faces", { surface: pick(d.lineLabel, d.lineLabel_en) || d.entry.name })}</p>
+            <p data-testid="domain-empty-faces" className="text-[0.9rem] leading-7 text-muted-foreground">{t("domainsPage.detail.emptyState.faces", { surface: localizeLineLabel(d, locale) || d.entry.name })}</p>
           </Block>
         )}
       </div>
