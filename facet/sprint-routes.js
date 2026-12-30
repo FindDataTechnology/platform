@@ -393,10 +393,10 @@ export function buildBenchmarkPayload({ planFile = null, env = process.env, now 
 
 export function buildBenchmarkCatalogPayload({ env = process.env, now = Date.now() } = {}) {
   const entries = [];
+  const history = loadModeHistoryRecords({ env });
   for (const { file, plan: rawPlan, updatedAt } of listBenchmarkPlans({ env })) {
     try {
       const plan = validateBenchmarkPlan(rawPlan);
-      const history = loadModeHistoryRecords({ env });
       const benchRecords = loadBenchmarkRecords(plan.id, { env });
       const report = evaluateBenchmarkReport({ plan, records: [...history.records, ...benchRecords], now });
       const savedReport = loadBenchmarkReport(plan.id, { env });

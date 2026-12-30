@@ -3023,6 +3023,7 @@
       load();
       state.monitorTick = (state.monitorTick || 0) + 1;
       if (state.monitorTick % 3 === 0) void loadMonitor();
+      if (state.monitorTick % 6 === 0) void loadBenchmarks();
     }, 5000);
   }
 
