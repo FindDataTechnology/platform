@@ -192,3 +192,7 @@ scripts/facet-import-report.json
 # Tide sprint run artifacts (runtime, never committed)
 .facet-sprint-wave*.json
 .facet-sprint-wave*.log
+
+# Pack dashboard materialization (facet/pack-dashboard-routes.js writes these on
+# first request; derived from manifests, never source)
+/pack-dashboards/

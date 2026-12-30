@@ -9414,6 +9414,327 @@
           "label": "Webサイトコンテンツチーム"
         }
       }
+    },
+    {
+      "id": "facet-runtime-observability",
+      "label": "运行时观测",
+      "label_en": "Runtime observability",
+      "description": "读取 FACET 运行时真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录。失败如实报错，不把缺数据画成 0。",
+      "description_en": "Read the FACET runtime as it really is: local ports and processes, Tide gate receipts, and the harness catalog. Failures are reported, never drawn as zero.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Runtime observability",
+          "description": "Read the FACET runtime as it really is: local ports and processes, Tide gate receipts, and the harness catalog. Failures are reported, never drawn as zero."
+        },
+        "es": {
+          "label": "Runtime observability",
+          "description": "Read the FACET runtime as it really is: local ports and processes, Tide gate receipts, and the harness catalog. Failures are reported, never drawn as zero."
+        },
+        "fr": {
+          "label": "Runtime observability",
+          "description": "Read the FACET runtime as it really is: local ports and processes, Tide gate receipts, and the harness catalog. Failures are reported, never drawn as zero."
+        },
+        "ja": {
+          "label": "Runtime observability",
+          "description": "Read the FACET runtime as it really is: local ports and processes, Tide gate receipts, and the harness catalog. Failures are reported, never drawn as zero."
+        }
+      },
+      "ops": [
+        "runtime.ports",
+        "runtime.gate-receipts",
+        "runtime.harness"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "runtime.ports",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "本地端口"
+        },
+        {
+          "op": "runtime.gate-receipts",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "闸门回执"
+        },
+        {
+          "op": "runtime.harness",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "Harness 目录"
+        }
+      ],
+      "actions": []
+    },
+    {
+      "id": "facet-tide-sprint",
+      "label": "潮汐冲刺",
+      "label_en": "Tide sprint",
+      "description": "读取本机 Tide 波次真实账本：波次清单、任务分组状态、并发容量。没有波次时返回空态并说明原因。",
+      "description_en": "Read the local Tide wave ledger: wave list, packet states by group, and concurrency capacity. No waves means an honest empty state.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Tide sprint",
+          "description": "Read the local Tide wave ledger: wave list, packet states by group, and concurrency capacity. No waves means an honest empty state."
+        },
+        "es": {
+          "label": "Tide sprint",
+          "description": "Read the local Tide wave ledger: wave list, packet states by group, and concurrency capacity. No waves means an honest empty state."
+        },
+        "fr": {
+          "label": "Tide sprint",
+          "description": "Read the local Tide wave ledger: wave list, packet states by group, and concurrency capacity. No waves means an honest empty state."
+        },
+        "ja": {
+          "label": "Tide sprint",
+          "description": "Read the local Tide wave ledger: wave list, packet states by group, and concurrency capacity. No waves means an honest empty state."
+        }
+      },
+      "ops": [
+        "tide.waves",
+        "tide.packets",
+        "tide.capacity"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "tide.capacity",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "并发容量"
+        },
+        {
+          "op": "tide.packets",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "任务分组"
+        },
+        {
+          "op": "tide.waves",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "波次"
+        }
+      ],
+      "actions": []
+    },
+    {
+      "id": "facet-connector-hub",
+      "label": "连接器中枢",
+      "label_en": "Connector hub",
+      "description": "读取本机连接器台账：已登记 MCP 服务、凭证与注册表状态。凭证缺失如实标注未知。",
+      "description_en": "Read the local connector ledger: registered MCP servers, credential and registry state. Missing credentials are reported as unknown.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Connector hub",
+          "description": "Read the local connector ledger: registered MCP servers, credential and registry state. Missing credentials are reported as unknown."
+        },
+        "es": {
+          "label": "Connector hub",
+          "description": "Read the local connector ledger: registered MCP servers, credential and registry state. Missing credentials are reported as unknown."
+        },
+        "fr": {
+          "label": "Connector hub",
+          "description": "Read the local connector ledger: registered MCP servers, credential and registry state. Missing credentials are reported as unknown."
+        },
+        "ja": {
+          "label": "Connector hub",
+          "description": "Read the local connector ledger: registered MCP servers, credential and registry state. Missing credentials are reported as unknown."
+        }
+      },
+      "ops": [
+        "connector.servers",
+        "connector.credential"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "connector.credential",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "凭证状态"
+        },
+        {
+          "op": "connector.servers",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "连接器服务"
+        }
+      ],
+      "actions": []
+    },
+    {
+      "id": "facet-artifact-ledger",
+      "label": "产出物台账",
+      "label_en": "Artifact ledger",
+      "description": "读取 Tide 收紧后的交付证据台账：按结论统计的闸门回执与最近通过的产出物。",
+      "description_en": "Read the delivery evidence ledger settled by Tide gates: receipts by verdict and the most recent passing artifacts.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Artifact ledger",
+          "description": "Read the delivery evidence ledger settled by Tide gates: receipts by verdict and the most recent passing artifacts."
+        },
+        "es": {
+          "label": "Artifact ledger",
+          "description": "Read the delivery evidence ledger settled by Tide gates: receipts by verdict and the most recent passing artifacts."
+        },
+        "fr": {
+          "label": "Artifact ledger",
+          "description": "Read the delivery evidence ledger settled by Tide gates: receipts by verdict and the most recent passing artifacts."
+        },
+        "ja": {
+          "label": "Artifact ledger",
+          "description": "Read the delivery evidence ledger settled by Tide gates: receipts by verdict and the most recent passing artifacts."
+        }
+      },
+      "ops": [
+        "artifacts.receipts",
+        "artifacts.recent"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "artifacts.receipts",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "回执结论"
+        },
+        {
+          "op": "artifacts.recent",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "最近交付"
+        }
+      ],
+      "actions": []
+    },
+    {
+      "id": "facet-rbac-console",
+      "label": "权限与决策",
+      "label_en": "Access control",
+      "description": "读取 agent RBAC 的真实档位、策略与裁决计数。数据库不可用时返回错误态，不伪造策略数。",
+      "description_en": "Read the real agent RBAC mode, policies and decision counts. When the store is unavailable the answer is an error, never a fabricated count.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Access control",
+          "description": "Read the real agent RBAC mode, policies and decision counts. When the store is unavailable the answer is an error, never a fabricated count."
+        },
+        "es": {
+          "label": "Access control",
+          "description": "Read the real agent RBAC mode, policies and decision counts. When the store is unavailable the answer is an error, never a fabricated count."
+        },
+        "fr": {
+          "label": "Access control",
+          "description": "Read the real agent RBAC mode, policies and decision counts. When the store is unavailable the answer is an error, never a fabricated count."
+        },
+        "ja": {
+          "label": "Access control",
+          "description": "Read the real agent RBAC mode, policies and decision counts. When the store is unavailable the answer is an error, never a fabricated count."
+        }
+      },
+      "ops": [
+        "rbac.mode",
+        "rbac.policies"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "rbac.mode",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "当前档位"
+        },
+        {
+          "op": "rbac.policies",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "策略"
+        }
+      ],
+      "actions": []
+    },
+    {
+      "id": "facet-registry-catalog",
+      "label": "注册目录",
+      "label_en": "Registry catalog",
+      "description": "读取已安装功能集、技能与 MCP 工具的注册名册，口径与能力注册表一致。",
+      "description_en": "Read the installed packs, skills and MCP tool registry using the same caliber as the capability registry.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Registry catalog",
+          "description": "Read the installed packs, skills and MCP tool registry using the same caliber as the capability registry."
+        },
+        "es": {
+          "label": "Registry catalog",
+          "description": "Read the installed packs, skills and MCP tool registry using the same caliber as the capability registry."
+        },
+        "fr": {
+          "label": "Registry catalog",
+          "description": "Read the installed packs, skills and MCP tool registry using the same caliber as the capability registry."
+        },
+        "ja": {
+          "label": "Registry catalog",
+          "description": "Read the installed packs, skills and MCP tool registry using the same caliber as the capability registry."
+        }
+      },
+      "ops": [
+        "registry.packs",
+        "registry.skills",
+        "registry.mcp"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "registry.packs",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "已装功能集"
+        },
+        {
+          "op": "registry.skills",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "技能"
+        },
+        {
+          "op": "registry.mcp",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "MCP 服务"
+        }
+      ],
+      "actions": []
     }
   ],
   "domainBindings": [
@@ -9735,6 +10056,36 @@
     {
       "domainId": "marketing",
       "abilityId": "website-content-team",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-runtime-observability",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-tide-sprint",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-connector-hub",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-artifact-ledger",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-rbac-console",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-registry-catalog",
       "relation": "owns"
     }
   ]

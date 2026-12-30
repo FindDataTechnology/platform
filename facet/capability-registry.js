@@ -19,7 +19,7 @@
 
 import { effectiveMcpTools } from "../lib/pack-manifest.js";
 import { specFields } from "../lib/dashboard-spec.js";
-import { legacyWorkbenchSpec } from "../lib/legacy-dashboard-spec.js";
+import { platformBoardSpec } from "../lib/platform-board-spec.js";
 import { normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
 
@@ -511,7 +511,7 @@ export function buildCapabilityRegistry({
     const id = String(board?.id ?? "");
     if (!id) continue;
     dashboards.push({
-      ...specFields({ ...board, spec: board.spec ?? legacyWorkbenchSpec({ ...board, id }) }),
+      ...specFields({ ...board, spec: board.spec ?? platformBoardSpec({ ...board, id, key: `builtin:${id}` }) }),
       key: `builtin:${id}`,
       id,
       dashboardId: id,
@@ -559,7 +559,7 @@ export function buildCapabilityRegistry({
       dashboards.push({
         ...specFields({
           ...d,
-          spec: d.spec ?? legacyWorkbenchSpec({ ...d, id: `layer-${decl.layerId}-${d.id}` }),
+          spec: d.spec ?? platformBoardSpec({ ...d, id: `layer-${decl.layerId}-${d.id}`, key: `layer:${decl.layerId}:${d.id}` }),
         }),
         key: `layer:${decl.layerId}:${d.id}`,
         id: `layer:${decl.layerId}:${d.id}`,

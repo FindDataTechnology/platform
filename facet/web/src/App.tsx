@@ -26,6 +26,7 @@ import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
 import { WorkbenchView } from "./WorkbenchView";
 import { WorkbenchSpecView } from "./WorkbenchSpecView";
+import { BoardWorkbenchView } from "./BoardWorkbenchView";
 import { InfraView } from "./InfraView";
 // 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
 // facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
@@ -68,7 +69,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -106,7 +107,11 @@ const VIEW_HASH: Record<View, string> = {
   fleets: "#/fleets",
   tide: "#/tide",
   dashboards: "#/dashboards",
+  // 单块看板的现场渲染是 `<key>` 地址，同 packDetail：go("dashboardBoard") 不该被调用。
+  dashboardBoard: "#/dashboards",
   workbench: "#/workbench",
+  // workbench spec 视图是 `<specId>` 地址，同上。
+  workbenchSpec: "#/workbench",
   settings: "#/settings",
   // 权限与决策（agent-rbac 可见面）：只读策略与裁决记录的中枢一页。
   rbac: "#/rbac",
@@ -218,6 +223,8 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/fleets") return user ? "fleets" : "intro";
   if (path === "#/tide") return user ? "tide" : "intro";
   if (path === "#/dashboards") return user ? "dashboards" : "intro";
+  // 单块看板的现场渲染（workbench-spec/1）：卡片不再只能跳出到原页面。
+  if (path.startsWith("#/dashboards/") && path.length > "#/dashboards/".length) return user ? "dashboardBoard" : "intro";
   if (path.startsWith("#/workbench/") && path.length > "#/workbench/".length) return "workbenchSpec";
   if (path === "#/workbench") return user ? "workbench" : "intro";
   // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
@@ -1357,6 +1364,7 @@ export function App() {
             />
           )}
           {view === "workbench" && <WorkbenchView />}
+          {view === "dashboardBoard" && <BoardWorkbenchView />}
           {view === "workbenchSpec" && <WorkbenchSpecView />}
           {view === "rbac" && <RbacView />}
           {view === "infra" && <InfraView />}

@@ -33,8 +33,10 @@ import {
   DASHBOARD_STORE_SUBDIR,
   dashboardRelPath,
   dashboardRootFor,
+  materializePackDashboards,
   normalizeAssetsDir,
   normalizeDashboardDeclarations,
+  planPackDashboards,
 } from "../lib/pack-dashboard-spec.js";
 import { safePackagePath } from "../lib/skill-files.js";
 import { storeDir } from "../paths.js";
@@ -290,7 +292,21 @@ export function registerPackDashboardRoutes(app, { getInstalledPack, rootDir = s
         return res.status(403).json({ ok: false, error: "dashboard_forbidden", reason: gate.reason });
       }
     }
-    const onDisk = await resolveDashboardFile({ root, relPath: resolved.path });
+    let onDisk = await resolveDashboardFile({ root, relPath: resolved.path });
+    if (!onDisk.ok && onDisk.status === 404) {
+      // 装完还没来得及物化（进程启动时才物化的那些 pack 之外）：按 manifest 的
+      // `dashboards[].files` 当场落盘一次再重试，安装即生效、不必重启服务。
+      // 落盘只写 PLATFORM_DATA_DIR/pack-dashboards/<packId>/，重试仍 404 就照实 404。
+      try {
+        const plan = planPackDashboards(installed?.manifest);
+        if (plan.ok && plan.dashboards.length > 0) {
+          materializePackDashboards({ baseDir: rootDir, packId, plans: plan.dashboards });
+          onDisk = await resolveDashboardFile({ root, relPath: resolved.path });
+        }
+      } catch {
+        /* 物化失败不改变结论：下面照实 404 */
+      }
+    }
     if (!onDisk.ok) return res.status(onDisk.status).end();
 
     for (const [name, value] of Object.entries(dashboardAssetHeaders(resolved.path))) {

@@ -100,6 +100,8 @@ import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerAbilityCallRoutes } from "./ability-call-routes.js";
 import { registerAbilityOpsRoutes } from "./ability-ops-routes.js";
+import { defaultAbilityOpsProviders } from "../lib/ability-ops.js";
+import { boardSkillOps } from "../lib/board-ops.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
@@ -251,16 +253,29 @@ try {
   // 内置 pack 的静态看板也物化到 PLATFORM_DATA_DIR/pack-dashboards，否则
   // /api/dashboards 已经列出 pack:<id>:<dashboard> 但 /api/pack-dashboard/... 会 404。
   // 只处理内置包（固定四个），避免触碰市场/用户自装的看板资产。
-  for (const packId of BUILTIN_PACK_IDS) {
+  // 物化范围 = 所有「已装且声明了看板」的 pack，不只是固定内置包：市场/自装 pack
+  // 装进 installed_packs 后 /api/dashboards 已经列出它的 board，若不物化，
+  // /api/pack-dashboard/... 会 404（模型训练看板就踩过这个）。写入全程只落在
+  // PLATFORM_DATA_DIR/pack-dashboards/<packId>/，不碰 pack 源码。
+  let installedForBoards = [];
+  try {
+    installedForBoards = db.listInstalledPacks() ?? [];
+  } catch (err) {
+    console.warn(`[packs] installed list unreadable; dashboard materialize limited to builtins: ${err?.message || err}`);
+    installedForBoards = BUILTIN_PACK_IDS.map((packId) => ({ packId, manifest: db.getInstalledPack(packId)?.manifest }));
+  }
+  for (const row of installedForBoards) {
+    const packId = row?.packId ?? row?.pack_id ?? row?.id;
+    if (!packId) continue;
     try {
-      const row = db.getInstalledPack(packId);
-      if (!row?.manifest) continue;
-      const plan = planPackDashboards(row.manifest);
+      const manifest = row?.manifest ?? db.getInstalledPack(packId)?.manifest;
+      if (!manifest) continue;
+      const plan = planPackDashboards(manifest);
       if (plan.ok && plan.dashboards.length > 0) {
         materializePackDashboards({ baseDir: storeDir(DASHBOARD_STORE_SUBDIR), packId, plans: plan.dashboards });
       }
     } catch (err) {
-      console.warn(`[packs] builtin dashboard materialize '${packId}' skipped: ${err?.message || err}`);
+      console.warn(`[packs] dashboard materialize '${packId}' skipped: ${err?.message || err}`);
     }
   }
   // 领域能力方案技能依赖的 MCP 声明（packs/domain-mcp-*）跟着镜像启动刷新；
@@ -455,7 +470,13 @@ registerDashboardRoutes(app, { resolveUser, rbacStore });
 // Workbench spec 读面（add-workbench-runtime）：FACET 与壹座的 /workbench/:specId 读同一目录。
 registerWorkbenchSpecRoutes(app);
 // Ability op 读面（add-dashboard-spec-migration / us-dashboard-read-honest）：统一 read envelope。
-registerAbilityOpsRoutes(app);
+registerAbilityOpsRoutes(app, {
+  // 12 条 builtin/layer 平台看板的数据 op（真实本地台账）+ 通用读面 op。
+  providers: {
+    ...defaultAbilityOpsProviders,
+    ...boardSkillOps({ query: rbacPool ? (sql, params) => rbacPool.query(sql, params) : null }),
+  },
+});
 // Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +
 // 统计读面。写入口按事件种类过 dashboard.read / dashboard.run gate（rbacStore 可用时）。
 if (rbacPool) {

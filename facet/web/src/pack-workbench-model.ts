@@ -32,6 +32,8 @@ export interface WorkbenchBoard {
   owner: string | null;
   version: number | null;
   height: number | null;
+  /** "workbench" 的 board 有 workbench-spec/1，可以现场渲染；其余只能开原页面。 */
+  renderMode: "spec" | "workbench" | "href" | null;
 }
 
 export interface WorkbenchPackProfile {
@@ -137,6 +139,10 @@ export function boardsOf(payload: DashboardPayloadLike | null | undefined): Work
       owner: nullableStr(item.owner),
       version,
       height,
+      renderMode:
+        item.renderMode === "workbench" || item.renderMode === "spec" || item.renderMode === "href"
+          ? item.renderMode
+          : null,
     });
   }
   return out;
@@ -309,13 +315,8 @@ export function resolveSelection(
     const hit = model.platform.find((b) => b.key === selection.key);
     if (hit) return { kind: "platform", key: hit.key };
   }
-  const firstPack = model.packs[0];
-  if (firstPack) {
-    const firstBoard = firstPack.boards[0];
-    return { kind: "pack", packId: firstPack.packId, view: firstBoard ? { boardId: boardViewId(firstBoard) } : "overview" };
-  }
-  const firstPlatform = model.platform[0];
-  if (firstPlatform) return { kind: "platform", key: firstPlatform.key };
+  // 没有显式选择时落在「看板总览」而不是替用户挑某个 pack 的第一个看板：
+  // 后者会直接打开一块（可能未安装/加载失败的）pack 看板，总览才是入口。
   return { kind: "home" };
 }
 

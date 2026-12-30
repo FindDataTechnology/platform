@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN_DASHBOARDS } from "../facet/dashboard-catalog.js";
 import { buildCapabilityRegistry } from "../facet/capability-registry.js";
-import { legacyWorkbenchSpec } from "../lib/legacy-dashboard-spec.js";
+import { platformBoardSpec } from "../lib/platform-board-spec.js";
 import { validateWorkbenchSpec, declaredSourceUrls } from "../packages/facet-components/src/workbench/spec.mjs";
 
 const registry = buildCapabilityRegistry({ builtins: BUILTIN_DASHBOARDS });
@@ -33,9 +33,8 @@ test("every migrated board embeds its original route via iframe declared in sour
   }
 });
 
-test("legacyWorkbenchSpec returns undefined when no href and rejects undeclared iframe url", () => {
-  assert.equal(legacyWorkbenchSpec({ id: "x", title: "X", href: "" }), undefined);
-  const spec = legacyWorkbenchSpec({ id: "layer-rbac-x", title: "权限", description: "d", href: "#/rbac", kind: "native" });
+test("platformBoardSpec keeps the original route and rejects an undeclared iframe url", () => {
+  const spec = platformBoardSpec({ key: "layer:rbac:rbac-console", id: "layer-rbac-x", title: "权限", description: "d", href: "#/rbac", kind: "native" });
   assert.equal(validateWorkbenchSpec(spec).ok, true);
   const tampered = { ...spec, sources: { page: "/other" } };
   const result = validateWorkbenchSpec(tampered);

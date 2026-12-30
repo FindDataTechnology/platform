@@ -379,6 +379,20 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
     }
   }, []);
 
+  // 平台看板：声明了 workbench-spec/1 的由 #/dashboards/<key> 现场渲染
+  // （真实 ability op 取数 + 原页面 iframe）；没有 spec 的仍走站内 iframe 视图。
+  const openPlatform = useCallback(
+    (board: WorkbenchBoard) => {
+      if (board.renderMode === "workbench" || board.renderMode === "spec") {
+        const target = `#/dashboards/${encodeURIComponent(board.key)}`;
+        if (window.location.hash !== target) window.location.hash = target;
+        return;
+      }
+      select({ kind: "platform", key: board.key });
+    },
+    [select],
+  );
+
   const toggleSidebar = useCallback(() => {
     if (narrow) return;
     setSidebarCollapsed((prev) => {
@@ -624,7 +638,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
                     data-testid={`facet-workbench-platform-${board.key}`}
                     aria-current={active ? "page" : undefined}
                     title={collapsed ? title : boardDesc(board) || title}
-                    onClick={() => select({ kind: "platform", key: board.key })}
+                    onClick={() => openPlatform(board)}
                     className={cx(
                       "relative flex items-center rounded-md text-xs transition-colors",
                       collapsed ? "mx-auto h-9 w-9 justify-center" : "h-8 w-full gap-2 px-2 text-left",
@@ -823,7 +837,7 @@ export function PackWorkbenchView({ onImmersiveChange, onAskFacet }: PackWorkben
                   <button
                     key={board.key}
                     type="button"
-                    onClick={() => select({ kind: "platform", key: board.key })}
+                    onClick={() => openPlatform(board)}
                     data-testid={`facet-workbench-home-platform-${board.key}`}
                     className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
