@@ -27,6 +27,7 @@ import { usePromptDialog } from "@/components/ui/prompt-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { ObjectFocusBanner, ObjectFocusInspector, useObjectFocus } from "@/components/ObjectFocus";
 import { Textarea } from "@/components/ui/textarea";
 import { applyFilters, buildBoard, buildFlowDeclaration, buildLanes, columnOf, completionReadout, dropVerb, flowSlugFromName, refreshDelay, sortCards, unscopedNotice, type BoardCard, type BoardColumn, type BypassGroup } from "@/lib/flow-board";
 import type { FlowAcceptance, FlowCard, FlowDeclaration } from "@/lib/types";
@@ -161,6 +162,8 @@ export function FlowBoardPage() {
   const { t } = useTranslation();
   const { prompt: promptDialog, dialog: promptDialogEl } = usePromptDialog();
   const [payload, setPayload] = useState<BoardPayload | null>(null);
+  const flowFocus = useObjectFocus("flow-card");
+  const focusedCardId = flowFocus.id;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -507,9 +510,12 @@ export function FlowBoardPage() {
     return (
     <div
       key={c.id}
-      className="cursor-grab rounded-md border border-border bg-card p-3"
+      className={`cursor-grab rounded-md border bg-card p-3 ${
+        c.id === focusedCardId ? "border-primary ring-2 ring-primary/30" : "border-border"
+      }`}
       data-testid="flow-card"
       data-card-id={c.id}
+      data-focused={c.id === focusedCardId ? "true" : undefined}
       draggable
       onDragStart={(e) => {
         setDragged(c);
@@ -628,6 +634,25 @@ export function FlowBoardPage() {
         <Button size="sm" onClick={openCompose} data-testid="flow-compose-open">{t("flows.compose.title")}</Button>
       </div>
       {loading ? <SkeletonList rows={6} /> : null}
+      <ObjectFocusBanner
+        show={
+          Boolean(focusedCardId) &&
+          !loading &&
+          !error &&
+          payload !== null &&
+          !(payload.cards ?? []).some((c) => c.id === focusedCardId)
+        }
+      />
+      <ObjectFocusInspector
+        kind="flow-card"
+        id={focusedCardId}
+        skip={
+          !loading &&
+          !error &&
+          payload !== null &&
+          !(payload.cards ?? []).some((c) => c.id === focusedCardId)
+        }
+      />
       {!loading && error ? (
         <ErrorState message={t("flows.error.readWithDetail", { detail: error })} onRetry={() => void load()} />
       ) : null}

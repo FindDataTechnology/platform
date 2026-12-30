@@ -60,7 +60,8 @@
     "labelValue": "{{label}}: {{value}}",
     "withCount": "{{label}} ({{count}})",
     "withDetail": "{{label}} ({{detail}})",
-    "parens": "({{text}})"
+    "parens": "({{text}})",
+    "objectFocusMissing": "This object no longer exists"
   },
   "nav": {
     "inbox": "Inbox",
@@ -105,7 +106,19 @@
     "projects": "Projects",
     "comm": "Communication Center",
     "primaryMobile": "Primary navigation",
-    "more": "More"
+    "more": "More",
+    "workbench": "Workbench",
+    "office": "Office Docs",
+    "abilities": "Abilities",
+    "domains": "Domains",
+    "product-blueprints": "Product Blueprints",
+    "zone": {
+      "workbench": "Workbench",
+      "chat": "Chat",
+      "assets": "Assets",
+      "capabilities": "Capabilities",
+      "run": "Run & Collaborate"
+    }
   },
   "trace": {
     "title": "Trace",
@@ -8275,6 +8288,9 @@
       "facesLabel": "Entry points",
       "uses": "Capabilities used ({{count}})",
       "readSolution": "View solution"
+    },
+    "recruitment": {
+      "browse": "Recruitment applications"
     }
   },
   "recruitmentProvenance": {
@@ -8781,5 +8797,56 @@
       "load": "The workspace home could not read any data face ({{reason}})"
     },
     "sourcePack": "PACK"
+  },
+  "workbench": {
+    "title": "Workbench",
+    "subtitle": "What needs you, what is running, and what is stuck — on one page.",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "loading": "Loading…",
+    "notLoaded": "Not loaded",
+    "asOf": "As of {{time}} · each source refreshes independently",
+    "viewAll": "View all",
+    "waiting": {
+      "title": "Waiting for you",
+      "high": "High",
+      "empty": "Nothing is waiting for you",
+      "emptyHint": "New inbox items, approvals and sign-offs will appear here.",
+      "open": "Open inbox",
+      "actionFailed": "Action failed, please try again",
+      "laneErrors": "{{n}} inbox source(s) failed to load; results may be incomplete"
+    },
+    "active": {
+      "title": "In progress",
+      "flows": "Flow cards",
+      "fleets": "Agent teams",
+      "inbox": "In-flight inbox",
+      "cron": "Automations",
+      "count": "{{n}}"
+    },
+    "blocked": {
+      "title": "Stuck or failing",
+      "inboxLanes": "Failed inbox sources",
+      "machines": "Offline or silent machines",
+      "flows": "Blocked / failed flow cards",
+      "cron": "Failed automations",
+      "none": "None",
+      "sourceError": "Read failed"
+    },
+    "workspace": {
+      "title": "My workspace",
+      "projects": "Projects",
+      "machines": "Machines",
+      "resources": "Recent outputs",
+      "sessions": "Recent chats",
+      "noProjects": "No projects yet",
+      "noResources": "No outputs yet",
+      "noSessions": "No chats yet",
+      "untitledSession": "Untitled chat",
+      "projectSessions": "{{n}} chats",
+      "projectPending": "{{n}} pending",
+      "machinesSummary": "{{online}} / {{total}} online",
+      "moreResources": "{{n}} outputs total"
+    }
   }
 }

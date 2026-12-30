@@ -40,6 +40,7 @@ import { ChartBindingBar, ChartBindPicker, ChartTimeline } from "@/components/re
 import JSZip from "jszip";
 import { useResourcesStore, type ResourceTimePreset, type ResourceTypeFilter } from "@/hooks/useResourcesStore";
 import { usePreviewStore } from "@/hooks/usePreviewStore";
+import { ObjectFocusBanner, ObjectFocusInspector, useObjectFocus } from "@/components/ObjectFocus";
 
 export interface ResourcesPageProps {
   send: (msg: ClientMessage) => void;
@@ -86,12 +87,14 @@ function ResourceCard({
   send,
   selected,
   onToggleSelect,
+  focused = false,
 }: {
   resource: Resource;
   sessionExists: boolean;
   send: ResourcesPageProps["send"];
   selected?: boolean;
   onToggleSelect?: () => void;
+  focused?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -228,10 +231,13 @@ function ResourceCard({
 
   return (
     <div
-      className="flex flex-col rounded-md border border-border bg-card p-3"
+      className={`flex flex-col rounded-md border bg-card p-3 ${
+        focused ? "border-primary ring-2 ring-primary/30" : "border-border"
+      }`}
       data-testid="resource-card"
       data-resource-id={resource.id}
       data-resource-type={resource.type}
+      data-focused={focused ? "true" : undefined}
     >
       {/* Batch-export selection: file entries only (charts don't participate —
           spec: resource-library-ui). */}
@@ -552,7 +558,12 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
   const facets = useResourcesStore((s) => s.facets);
   const load = useResourcesStore((s) => s.load);
   const loadMore = useResourcesStore((s) => s.loadMore);
+  const resetFilters = useResourcesStore((s) => s.resetFilters);
   const sessions = useChatStore((s) => s.sessions);
+  const resourceFocus = useObjectFocus("resource");
+  const focusedResourceId = resourceFocus.id;
+  const [resourcesReady, setResourcesReady] = useState(false);
+  const [focusSearched, setFocusSearched] = useState<string | null>(null);
 
   const [searchInput, setSearchInput] = useState("");
   // Batch export (add-projects-automation-flow): file ids selected for the
@@ -610,8 +621,31 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
   };
 
   useEffect(() => {
-    void load();
+    let alive = true;
+    void load().finally(() => {
+      if (alive) setResourcesReady(true);
+    });
+    return () => {
+      alive = false;
+    };
   }, [load]);
+
+  // ?focus=resource:<id> — if the landing filters hide the target, clear them
+  // once so the card can be shown; only then report it as missing.
+  useEffect(() => {
+    if (!focusedResourceId || !resourcesReady || loading) return;
+    if (items.some((r) => r.id === focusedResourceId)) return;
+    if (focusSearched === focusedResourceId) return;
+    setFocusSearched(focusedResourceId);
+    resetFilters();
+  }, [focusedResourceId, resourcesReady, loading, items, focusSearched, resetFilters]);
+  const resourceFocusMissing =
+    Boolean(focusedResourceId) &&
+    resourcesReady &&
+    !loading &&
+    !error &&
+    !items.some((r) => r.id === focusedResourceId) &&
+    focusSearched === focusedResourceId;
 
   const tierFilterState = useResourcesStore((s) => s.tierFilter);
   const setTierFilter = useResourcesStore((s) => s.setTierFilter);
@@ -766,6 +800,8 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
       }
     >
       <div className="flex-1 overflow-auto p-6">
+        <ObjectFocusBanner show={resourceFocusMissing} />
+        <ObjectFocusInspector kind="resource" id={resourceFocus.id} skip={resourceFocusMissing} />
         {error ? (
           <div className="mb-4"><ErrorState compact message={t("resources.error", { message: error })} testId="resources-error" /></div>
         ) : null}
@@ -811,6 +847,7 @@ export function ResourcesPage({ send }: ResourcesPageProps) {
                   send={send}
                   selected={selectedIds.has(resource.id)}
                   onToggleSelect={resource.type === "file" ? () => toggleSelect(resource.id) : undefined}
+                  focused={resource.id === focusedResourceId}
                 />
               ))}
             </div>

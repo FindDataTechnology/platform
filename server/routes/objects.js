@@ -10,7 +10,9 @@ import { Router } from "express";
 import { OBJECT_KIND_IDS, projectSummary, assertRegistry } from "../../lib/object-kinds.js";
 import { getFleetDatabase } from "./fleets-db.js";
 import { getAgentEntry } from "../../catalog.js";
-import { getDb } from "../../db.js";
+import { getDb, getProjectById, getSessionMeta, getResource } from "../../db.js";
+import * as cron from "../../cron.js";
+import * as taskEngine from "../../task-engine.js";
 
 assertRegistry();
 
@@ -217,6 +219,112 @@ function readArtifact(db, ctx, id) {
   };
 }
 
+function readProject(_db, _ctx, id) {
+  const row = getProjectById(id);
+  if (!row) return null;
+  return {
+    fleetId: null,
+    ownerEmail: row.owner ?? null,
+    raw: {
+      id: row.id,
+      name: row.name ?? null,
+      backingPath: row.backingPath ?? null,
+      owner: row.owner ?? null,
+      createdAt: row.createdAt ?? null,
+    },
+    edges: [],
+  };
+}
+
+function readSession(_db, _ctx, id) {
+  const row = getSessionMeta(id);
+  if (!row) return null;
+  return {
+    fleetId: null,
+    ownerEmail: row.owner ?? null,
+    raw: {
+      id: row.id,
+      title: row.title ?? null,
+      createdAt: row.createdAt ?? null,
+      updatedAt: row.updatedAt ?? null,
+    },
+    edges: [],
+  };
+}
+
+function readTask(_db, _ctx, id) {
+  const jobs = guard("cron jobs", () => cron.listJobs()) || [];
+  if (!Array.isArray(jobs)) return null;
+  const job = jobs.find((j) => j && j.id === id);
+  if (!job) return null;
+  return {
+    fleetId: null,
+    ownerEmail: null,
+    raw: {
+      id: job.id,
+      title: job.sessionTitle ?? job.name ?? null,
+      status: job.status ?? null,
+      state: job.state ?? null,
+      prompt: job.prompt ?? null,
+    },
+    edges: [],
+  };
+}
+
+function readFlowCard(_db, _ctx, id) {
+  const t = guard("flow card", () => taskEngine.getTask(id));
+  if (!t || !t.flow) return null;
+  return {
+    fleetId: null,
+    ownerEmail: t.flow.owner ?? null,
+    raw: {
+      id: t.id,
+      title: t.sessionTitle ?? t.card?.title ?? t.prompt ?? null,
+      state: t.flow.state ?? t.state ?? t.status ?? null,
+      stationId: t.flow.stationId ?? null,
+      flowId: t.flow.flowId ?? null,
+    },
+    edges: [],
+  };
+}
+
+function readMachine(_db, ctx, id) {
+  const store = ctx?.fleetMachinesStore;
+  if (!store || typeof store.get !== "function") return null;
+  const row = guard("machine row", () => store.get(id));
+  if (!row || row.kind === "unavailable") return null;
+  const presence = row.presence && typeof row.presence === "object"
+    ? (row.presence.os ?? row.presence.appVersion ?? "present")
+    : (row.presence ?? null);
+  return {
+    fleetId: null,
+    ownerEmail: row.ownerEmail ?? null,
+    raw: {
+      deviceId: row.deviceId ?? id,
+      label: row.label ?? row.detail?.hostname ?? null,
+      presence: typeof presence === "string" ? presence : null,
+      lastSeenAt: row.lastSeenAt ?? null,
+    },
+    edges: [],
+  };
+}
+
+function readResource(_db, _ctx, id) {
+  const row = getResource(id);
+  if (!row) return null;
+  return {
+    fleetId: null,
+    ownerEmail: null,
+    raw: {
+      id: row.id,
+      title: row.title ?? null,
+      type: row.type ?? null,
+      createdAt: row.createdAt ?? null,
+    },
+    edges: [],
+  };
+}
+
 function readDeployment(_db, _ctx, id) {
   const entry = getAgentEntry(id);
   if (!entry) return null;
@@ -242,6 +350,12 @@ const READERS = Object.freeze({
   artifact: readArtifact,
   agent: readAgent,
   deployment: readDeployment,
+  project: readProject,
+  session: readSession,
+  task: readTask,
+  "flow-card": readFlowCard,
+  machine: readMachine,
+  resource: readResource,
 });
 
 /** The single read endpoint. Exported so tests can also mount it directly. */
@@ -266,6 +380,12 @@ export function createObjectRoutes(app, ctx = null) {
       const fleet = db.getFleet(found.fleetId);
       if (!fleet) return res.status(404).json({ error: "object not found", kind, id });
       if (fleet.ownerEmail !== user.email) return res.status(403).json({ error: "Not your fleet" });
+    }
+    // New workbench kinds (project/session/flow-card/machine) carry their own
+    // owner instead of a fleet. Unknown/null owners keep the lane's existing
+    // shared-visibility contract; a declared different owner is refused.
+    if (found.ownerEmail && found.ownerEmail !== user.email) {
+      return res.status(403).json({ error: "Not your object" });
     }
 
     const payload = {

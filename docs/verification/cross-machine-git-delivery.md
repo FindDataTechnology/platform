@@ -310,11 +310,44 @@ round 卡原来写成一次性 `cadence: {kind:"at", at: iso(ms+1000)}`，`ms` �
   依次交付 `63d8687 → ae1df96`、`7043e3c → 05f3dee`、`ce5849e → 4e9ff2d`，`origin/main=05f3dee`，中央 `node --test` **44/44** pass。
 - 铺 `57f617ce` 后冒烟 `fleet-xinru3-v10`（`src/halve.mjs` + 测试）：一枪过，交付 `763551d` → 合并 `702d68a`，中央 `node --test` **46/46**；`work nodes` 三台 online。
 
+## 第十轮：修「resume 之后立刻 budget_exhausted」与「内核额度重排 vs goal-loop 重试」两处真缺陷（2026-12-31）
+
+### 缺陷六：`goal resume` 作废的 cancelled 轮仍占 `maxRounds` 预算，paused goal 永远救不回来
+
+live 复现：对已被缺陷四误杀的 `fleet-xinru3-v8`（paused / `local_attempts_exhausted`）执行 `facet goal resume`，
+round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后控制器下一拍自动 drive，goal 立刻变成 `paused / budget_exhausted`（rounds 1 / verified 0）——轮次预算 `maxRounds:1`，而 `computeGoalStats.totalRounds` 把 cancelled 轮也算进去，`decideNextAction` 用 `totalRounds >= maxRounds` 判定预算耗尽，于是 resume 等于空转，被缺陷误伤的 goal 永远回不来。
+
+修复（`lib/goal-loop.js`）：
+- `computeGoalStats` 新增 `budgetedRounds`（非 `cancelled` 的轮次数），`roundsRemaining = maxRounds - budgetedRounds`；
+- `decideNextAction` 改用 `stats.budgetedRounds >= maxRounds` 判 `budget_exhausted`（真正有 verified/abandoned 轮时才耗尽）；
+- 新开轮的 `roundNumber` 取 `max(roundNumber)+1`，不在 cancelled 轮上撞号。
+- 单测（`lib/goal-loop.test.mjs`）：`maxRounds:1` + 一个 cancelled 轮 → `budgetedRounds=0 / roundsRemaining=1 / start_round / roundNumber=2`；一个 verified 轮 → 仍 `pause / budget_exhausted`。
+
+### 缺陷七：work 内核「额度无恢复时刻 → 短冷却重排同一张卡」与 goal-loop 的 harness_blocked 重试打架
+
+另一车道在 `79592f5f00` 让 work 内核把「一次性卡撞 `quota_exhausted`」从直接落 `predicate_failed` 改成 `pending + nextAt=now+30s` 重排（最多 2 次）。
+对 goal-loop 轮次卡来说，这造成了双重状态机：内核把卡重排回 `pending`，adapter 只看见 `waiting_work` 就 break——round 没记 `harness_blocked`、`harnessRetries` 不涨、`goal continue` 认为「没在等」；真到点后内核还会把这张卡再跑一遍（同一个 goal 会话又跑一次，和 goal-loop 自己的 `-hN` 重试重复）。
+实测后果：`test/facet-goal-loop-drive-pg.test.mjs` 8 个配额/续跑用例全红（`execute_work` 后动作停在 `waiting_work`，不再有 `round_event`+`waiting_harness`）。
+
+修复（`lib/goal-loop-work-adapter.js`）：`runNow` 之后若 `task.state==="pending" && lastRunState==="predicate_failed" && failureClass==="quota_exhausted"`（即内核刚把它额度重排），视为「轮次级配额中断」——先 `workEngine.cancel(taskId)`（置 `abandoned`，防节点 work tick 把重排卡再跑一遍），再走既有 `harness_blocked` 分支（同 session、不吃 `localAttempts`、`harnessRetries+1`、按 `harnessCooldownMs` 等、下一张卡 `-hN`）。
+配额用例断言随之更新：`firstTask.quotaRearms===1`（内核确实先重排过）且最终 `state==="abandoned"`，round 仍记 `harness_blocked`。
+
+### 测试与上线
+
+- `test/facet-goal-loop-drive-pg.test.mjs` + `test/facet-work-git-delivery.test.mjs` + `test/goal-loop-round-task-id.test.mjs` + `test/facet-goal-loop-pg.test.mjs` + `lib/goal-loop.test.mjs` + `test/facet-work-quota-rearm-no-eta.test.mjs` → **54/54** pass。
+- 重建 `facet/cli/dist/facet.js` → `007c7cf2b373ac71`（4588.8 KiB），`launchctl kickstart -k` 重启控制器（leader `Bruces-Mac-75.local-31329`，cycle 1 @22:01:49Z）。节点侧无需铺新包（本轮改动只在控制器/适配器与 goal-loop 纯逻辑）。
+- live 取证（控制器自动驱动，win-xinru3）：
+  - `fleet-xinru3-v8`：resume → round 1 记 `cancelled (resumed)`，预算 `budgetedRounds=0` → 控制器开 round 2（`goal-fleet-xinru3-v8-r2-a1-c0`）→ 事件只有 `local_green,ci_green` → 交付 `ba5a693` → 合并 `31cb1c8`（`files:["src/subone.mjs","test/subone.test.mjs"]`），goal `completed`（rounds 2 / verified 1）；
+  - `fleet-xinru3-v7`：同型 → round 2（`goal-fleet-xinru3-v7-r2-a1-c0`）→ 交付 `830e18e` → 合并 `db1a6a2`（`files:["src/addone.mjs","test/addone.test.mjs"]`），goal `completed`；
+  - 中央克隆 `fleet-git/central` HEAD `db1a6a2`，`node --test` **50/50** pass（46 + subone/addone 各 2 例）。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点现跑 bundle `57f617ce932e1d26`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-5dfe7634f68b1d08.js`；
-  但要注意：轮次卡的形状（缺陷四、五）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这两处只需重建控制器 bundle。
+  三台 Windows 节点现跑 bundle `57f617ce932e1d26`；**控制器**已升到 `007c7cf2b373ac71`（含缺陷六、七），旧件备份 `C:/facet/cache/facet-prev-5dfe7634f68b1d08.js`；
+  但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
+- 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
+  所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
   `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
   换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。

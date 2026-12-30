@@ -37,6 +37,7 @@ export function DomainsPage() {
   // 壹座用 query 直写（与 PackMarketView 同模式），非法值由 filterDomains 回落。
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "");
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey is the explicit retry trigger; the effect reads nothing else.
   useEffect(() => {
     setErr(false);
     const url = reloadKey ? `/domains.json?retry=${reloadKey}` : "/domains.json";
@@ -78,9 +79,14 @@ export function DomainsPage() {
         <SkeletonList rows={3} />
       ) : (
         <div className="space-y-10">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-4">
             <Link to="/abilities" data-testid="domain-abilities-link" className="inline-flex min-h-11 items-center text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs">
               {t("domainsPage.abilityCatalog.browse")} →
+            </Link>
+            {/* redesign-tide-workbench D6: /recruitment was URL-only; a domain
+                is where hiring applications are reviewed, so the entry lives here. */}
+            <Link to="/recruitment" data-testid="domain-recruitment-link" className="inline-flex min-h-11 items-center text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs">
+              {t("domainsPage.recruitment.browse")} →
             </Link>
           </div>
           {cov ? (

@@ -86,22 +86,24 @@ test("quota notice under end_turn is not a normal end; structured RESULT/REASON 
   assert.equal(parseTurnDeclaration("RESULT: incomplete\n...\nRESULT: done").status, "done");
 });
 
-test("executor: quota-wrapped end_turn fails closed as quota_exhausted without burning a retry", async () => {
+test("executor: quota-wrapped end_turn continues in-session instead of failing the card", async () => {
   const turns = [
     { text: "今日额度已用完，请稍后重试", stopReason: "end_turn" },
     { text: "ok\nRESULT: done\nREASON: finished", stopReason: "end_turn" },
   ];
   const { store, engine } = runWith(turns, { input: { prompt: "p", harnessRetry: { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 5 } } });
   const res = await engine.tick(T0 + MIN);
-  // 即便卡上写了 3 次重试，额度墙也不吃第二次：一次就如实收尾，并留下
-  // 可被监控认出的 quota_exhausted 类，而不是把它混进 infra 抖动里。
-  assert.equal(res.settled[0].state, "predicate_failed");
+  // 额度提示在 ACP 上通常是软限流：再发一句「继续」就接着干。所以第一次撞额度
+  // 时先在同一个会话里续跑，续跑给出正常收尾就照常提交——而不是把整张卡判死。
+  assert.equal(res.settled[0].state, "committed");
   const task = engine.get("t1");
-  assert.equal(task.failureClass, "quota_exhausted");
+  assert.equal(task.failureClass ?? null, null, "续跑成功后不留额度失败标记");
   const [ev] = store.listRecords("evidence", { taskId: "t1" });
-  // 没有 attemptHistory 恰恰说明没有发生第二次尝试：额度墙一次就收。
+  assert.equal(ev.evidence.facts.turns, 2, "一回合撞额度 + 一回合续跑");
+  assert.equal(ev.evidence.facts.quotaNudges, 1);
+  // 续跑不是 harnessRetry：卡上写的重试次数一次都没被吃掉。
   const history = ev.evidence.facts?.attemptHistory ?? ev.evidence.attemptHistory ?? [];
-  assert.equal(history.length, 0, "额度失败不重试：不留重试历史");
+  assert.equal(history.length, 0, "续跑不算重试：不留重试历史");
   assert.equal(task.runs, 1, "这张卡只被执行了一次");
 });
 

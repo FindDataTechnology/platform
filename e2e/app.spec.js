@@ -2,15 +2,16 @@ import { test, expect } from "@playwright/test";
 import { gotoChat } from "./helpers.js";
 
 // App shell: the React SPA is the sole frontend. `/` is served by the SPA
-// which routes to /chat; Documents/Dashboard are React routes.
+// which routes to /workbench (redesign-tide-workbench); Documents/Dashboard are React routes.
 // No legacy vanilla page exists anymore.
 
 test.describe("app shell", () => {
-  test("root serves the SPA and routes to /chat", async ({ page }) => {
+  test("root serves the SPA and routes to /workbench", async ({ page }) => {
     const response = await page.goto("/", { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBeLessThan(400);
-    // The SPA's client router redirects `/` -> `/chat`; wait for it to settle.
-    await expect(page).toHaveURL(/\/chat\/?$/, { timeout: 10000 });
+    // The SPA's client router redirects `/` -> `/workbench`; wait for it to settle.
+    await expect(page).toHaveURL(/\/workbench\/?$/, { timeout: 10000 });
+    await expect(page.getByTestId("workbench-page")).toBeVisible({ timeout: 15000 });
   });
 
   test("/chat loads and shows sidebar + composer + status", async ({ page }) => {
@@ -23,8 +24,12 @@ test.describe("app shell", () => {
 
   test("sidebar shows the React nav entries", async ({ page }) => {
     await gotoChat(page);
-    for (const id of ["nav-chat", "nav-knowledge", "nav-resources", "nav-agents", "nav-tasks"]) {
+    for (const id of ["nav-workbench", "nav-chat", "nav-knowledge", "nav-resources", "nav-agents", "nav-tasks"]) {
       await expect(page.getByTestId(id)).toBeVisible();
+    }
+    // Four multi-member zones render a group; single-member chat is a direct door.
+    for (const zone of ["workbench", "assets", "capabilities", "run"]) {
+      await expect(page.getByTestId(`nav-zone-group-${zone}`)).toBeVisible();
     }
     // Configuration is not nav any more — it lives behind the gear; bots and
     // trace were demoted to Settings sections (simplify-ia-non-technical).

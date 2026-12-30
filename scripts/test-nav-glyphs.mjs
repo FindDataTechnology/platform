@@ -26,7 +26,7 @@ registerHooks({
 });
 
 const { NAV_GLYPH_IDS, SHELL_GLYPH_IDS, collapsedRailSeparators } = await import("../packages/core/src/lib/nav-glyphs.ts");
-const { FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_FAMILIES, resolveLayout } = await import("../packages/core/src/lib/surfaces.ts");
+const { FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_ZONES, resolveLayout } = await import("../packages/core/src/lib/surfaces.ts");
 
 /**
  * Return the offending pairs rather than throwing, so the same function can be
@@ -80,24 +80,19 @@ test("hidden entries do not consume a glyph", () => {
   assert.ok(NAV_GLYPH_IDS.blueprints, "its glyph is still declared for when it returns");
 });
 
-test("collapsed rail keeps the four families separated", () => {
-  const web = resolveLayout({ deployment: { preset: FACTORY_PRESETS[FACTORY_PRESET_SLUG] } }, { isDesktop: false });
-  const seps = collapsedRailSeparators(web.nav, NAV_FAMILIES);
-  // Pack-less resolution (no bootstrap declaration in this fixture): the
-  // knowledge family keeps only `resources`, so it no longer reaches two
-  // members and opens no separator. Separators begin at the first surviving
-  // member of each multi-member family.
-  assert.deepEqual(
-    [...seps.entries()],
-    [
-      ["agents", "build"],
-      ["fleets", "run"],
-      ["apps", "access"],
-    ],
-    "one separator opens each multi-member family, labelled with its id",
-  );
+test("the five zones partition every visible nav slug without duplicates", () => {
+  for (const facts of [{ isDesktop: false }, { isDesktop: true }]) {
+    const layout = resolveLayout({ deployment: { preset: FACTORY_PRESETS[FACTORY_PRESET_SLUG] } }, facts);
+    const zoned = NAV_ZONES.flatMap((z) => z.slugs);
+    assert.equal(new Set(zoned).size, zoned.length, "no slug belongs to two zones");
+    for (const slug of layout.nav) {
+      assert.ok(zoned.includes(slug), `${slug} belongs to one of the five zones`);
+    }
+  }
+  assert.deepEqual(NAV_ZONES.map((z) => z.id), ["workbench", "chat", "assets", "capabilities", "run"]);
 
-  // A single-member family flattens: only `knowledge` survives, no separator.
-  const narrow = collapsedRailSeparators(["chat", "knowledge", "apps"], NAV_FAMILIES);
-  assert.deepEqual([...narrow.entries()], [], "no family reaches two members → no separators");
+  // The legacy collapsed-rail separator helper stays exported for older
+  // consumers (the rail now draws one icon per zone instead of family rules).
+  const web = resolveLayout({ deployment: { preset: FACTORY_PRESETS[FACTORY_PRESET_SLUG] } }, { isDesktop: false });
+  assert.equal(typeof collapsedRailSeparators(web.nav, NAV_ZONES), "object");
 });

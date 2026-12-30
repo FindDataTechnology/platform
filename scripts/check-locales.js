@@ -317,6 +317,8 @@ const DYNAMIC_KEY_PREFIXES = [
   // 工作台首页（IA 收紧）两张固定枚举表：四份读面的名字与四个规模格子。
   "facetHome.faces.",
   "facetHome.stats.",
+  // 五区呈现层（redesign-tide-workbench）：NAV_ZONES 的 id 固定五值。
+  "nav.zone.",
   "zhiyu.kind.",
   "console.wave.status.",
   "console.wave.escalationMode.",
@@ -333,6 +335,8 @@ const DYNAMIC_KEY_VALUES = {
   "facetHome.faces.": ["dashboards", "mypacks", "specs", "catalog"],
   // HomeView 的规模格子（顺序即页面顺序）。
   "facetHome.stats.": ["boards", "specs", "abilities", "domains"],
+  // 五区呈现层（redesign-tide-workbench）：NAV_ZONES 的 id 固定五值。
+  "nav.zone.": ["workbench", "chat", "assets", "capabilities", "run"],
   // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
   "zhiyu.kind.": ["user", "facade", "agent", "guest"],
   // tide 波次泳道（add-tide-coding-domain 4.5）：簇状态三态 + 升级处置三档

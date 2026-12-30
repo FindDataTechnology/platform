@@ -659,7 +659,12 @@ test("real PG + memory work: quota/infra failure enters harness_blocked without 
     assert.equal(d1.openRound.localAttempts, 1);
     assert.equal(d1.openRound.harnessRetries, 1);
     const firstTask = engine.get("goal-g-quota-r1-a1-c0");
-    assert.equal(firstTask.state, "predicate_failed");
+    // The work kernel re-arms a one-shot quota failure onto `pending` (short
+    // cooldown, up to two times). The goal loop owns round retries, so the
+    // adapter cancels the re-armed card (abandoned → no node tick runs it a
+    // second time) and records the harness_blocked wait instead.
+    assert.equal(firstTask.quotaRearms, 1, "kernel had re-armed the one-shot quota card before the adapter took over");
+    assert.equal(firstTask.state, "abandoned");
     assert.equal(firstTask.failureClass, "quota_exhausted");
     // A quota stop ends the in-turn loop on the first attempt: the account
     // cannot work until it reopens, so in-turn retries only burn attempts. The

@@ -4,7 +4,7 @@
 // requiring the user to remember which nav family holds a surface.
 //
 // The list is DERIVED from the same registries the sidebar reads
-// (NAV_SURFACES / NAV_FAMILIES / SETTINGS_SURFACES) and filtered by the
+// (NAV_SURFACES / NAV_ZONES / SETTINGS_SURFACES) and filtered by the
 // server-resolved layout — no second hand-written list, and nothing the user
 // cannot already see in the rail. Actions reuse existing routes / global
 // events; recent sessions come from the chat store. No backend surface added.
@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
-import { NAV_SURFACES, NAV_FAMILIES, SETTINGS_SURFACES, registryFor, useChatStore } from "@platform/core";
+import { NAV_SURFACES, NAV_ZONES, SETTINGS_SURFACES, registryFor, useChatStore } from "@platform/core";
 import { settingsPath } from "@/components/settings/sections";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import { cn } from "@/lib/utils";
@@ -243,7 +243,7 @@ export function CommandPalette() {
       },
     );
 
-    // Navigate — nav surfaces, grouped by their family (same order the rail uses).
+    // Navigate — nav surfaces, grouped by their five-zone order (same order the rail uses).
     const navTo = (slug: string) => () => {
       navigate(`/${slug}`);
       close();
@@ -257,16 +257,16 @@ export function CommandPalette() {
     const bySlug = new Map(navEntries.map((s) => [s.slug, s]));
     const visible = (slug: string) => !navVisible || navVisible.includes(slug);
     const seen = new Set<string>();
-    for (const fam of NAV_FAMILIES) {
-      const famLabel = t(`nav.family.${fam.id}`);
-      for (const slug of fam.slugs) {
+    for (const zone of NAV_ZONES) {
+      const zoneLabel = t(`nav.zone.${zone.id}`);
+      for (const slug of zone.slugs) {
         const s = bySlug.get(slug);
         if (!s || !visible(slug)) continue;
         seen.add(slug);
-        out.push({ id: `nav-${slug}`, group: famLabel, label: t(s.i18nKey), hint: famLabel, keywords: slug, href: `/${slug}`, run: navTo(slug) });
+        out.push({ id: `nav-${slug}`, group: zoneLabel, label: t(s.i18nKey), hint: zoneLabel, keywords: slug, href: `/${slug}`, run: navTo(slug) });
       }
     }
-    // Surfaces outside any family (inbox, chat).
+    // Surfaces outside any zone (legacy slugs not yet zoned).
     for (const s of navEntries) {
       if (seen.has(s.slug) || !visible(s.slug)) continue;
       out.push({ id: `nav-${s.slug}`, group: t("commandPalette.groupNav"), label: t(s.i18nKey), keywords: s.slug, href: `/${s.slug}`, run: navTo(s.slug) });

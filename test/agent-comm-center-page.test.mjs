@@ -21,6 +21,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE_PATH = join(ROOT, "web/src/pages/CommCenterPage.tsx");
 const APP_PATH = join(ROOT, "web/src/App.tsx");
 const SIDEBAR_PATH = join(ROOT, "web/src/components/Sidebar.tsx");
+const SURFACES_PATH = join(ROOT, "packages/core/src/lib/surfaces.ts");
+const ZH_LOCALE_PATH = join(ROOT, "web/src/locales/zh-CN/common.json");
 
 let mod;
 
@@ -280,12 +282,17 @@ function auditRoute(src) {
   return violations;
 }
 
-/** A1: Sidebar 有「交流中心」入口指向 /comm。 */
-function auditSidebarEntry(src) {
+/** A1: 导航注册表有「交流中心」入口指向 /comm，Sidebar 从注册表渲染该成员。 */
+function auditSidebarEntry(sidebarSrc, surfacesSrc, localeSrc) {
   const violations = [];
-  if (!src.includes('navRoute("comm")') && !src.includes('to: "/comm"')) violations.push("no-comm-target");
-  if (!src.includes("交流中心")) violations.push("no-label");
-  if (!src.includes('testId: "nav-comm"')) violations.push("no-testid");
+  // The registry entry is the single source of the /comm surface + testId.
+  if (!surfacesSrc.includes('slug: "comm"')) violations.push("no-comm-target");
+  if (!surfacesSrc.includes('testId: "nav-comm"')) violations.push("no-testid");
+  if (!/"comm":\s*"交流中心"/.test(localeSrc)) violations.push("no-label");
+  // Sidebar derives its route from the registry slug and renders registry entries.
+  if (!sidebarSrc.includes("navRoute(e.slug)") || !sidebarSrc.includes("data-testid={n.testId}")) {
+    violations.push("sidebar-not-registry-driven");
+  }
   return violations;
 }
 
@@ -318,20 +325,25 @@ test("A1 路由：真 App.tsx 通过；没有 /comm 注册的样本必须红", (
   assert.deepEqual(auditRoute(withoutComm), ["no-lazy-import", "no-route"]);
 });
 
-test("A1 导航：真 Sidebar 通过；缺入口的样本必须红", () => {
-  const real = readFileSync(SIDEBAR_PATH, "utf8");
-  assert.deepEqual(auditSidebarEntry(real), []);
-  // Mutate the real file: drop the label only — the entry now has no Chinese
-  // name, which is exactly "有一个入口但看不出它是什么"。
-  const renamed = real.replace(/交流中心/g, "通讯录");
-  assert.ok(auditSidebarEntry(renamed).includes("no-label"));
-  // Mutate the target: no /comm route at all.
-  const mistargeted = real.replace(/navRoute\("comm"\)/, 'navRoute("inbox")');
-  assert.ok(auditSidebarEntry(mistargeted).includes("no-comm-target"));
-  assert.deepEqual(auditSidebarEntry('const COMM_NAV_ENTRY = { to: navRoute("comm"), key: "x", testId: "nav-x" };'), [
-    "no-label",
-    "no-testid",
-  ]);
+test("A1 导航：真注册表 + Sidebar 通过；缺入口的样本必须红", () => {
+  const sidebar = readFileSync(SIDEBAR_PATH, "utf8");
+  const surfaces = readFileSync(SURFACES_PATH, "utf8");
+  const locale = readFileSync(ZH_LOCALE_PATH, "utf8");
+  assert.deepEqual(auditSidebarEntry(sidebar, surfaces, locale), []);
+  // Mutate the registry: drop the comm entry.
+  const missing = surfaces.replace(/\{\s*container:\s*"nav",\s*slug:\s*"comm"[^\n]*\n/, "");
+  const missingViolations = auditSidebarEntry(sidebar, missing, locale);
+  assert.ok(missingViolations.includes("no-comm-target"));
+  assert.ok(missingViolations.includes("no-testid"));
+  // Mutate the label: "有一个入口但看不出它是什么".
+  const renamed = locale.replaceAll(/"comm":\s*"交流中心"/g, '"comm": "通讯录"');
+  assert.ok(auditSidebarEntry(sidebar, surfaces, renamed).includes("no-label"));
+  // Mutate the target: testid kept but the registry testId changes.
+  const mistargeted = surfaces.replace('testId: "nav-comm"', 'testId: "nav-community"');
+  assert.ok(auditSidebarEntry(sidebar, mistargeted, locale).includes("no-testid"));
+  // A sidebar that hardcodes its entry list instead of deriving routes from the registry is red.
+  const hardcoded = sidebar.replace(/navRoute\(e\.slug\)/g, '"/comm"');
+  assert.ok(auditSidebarEntry(hardcoded, surfaces, locale).includes("sidebar-not-registry-driven"));
 });
 
 test("A2/A3/A4 页面：真文件通过；假数据页面/缺端点页面必须红", () => {

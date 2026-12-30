@@ -18,7 +18,7 @@ import { pinLocaleEn } from "./helpers.js";
 //      one — and the global control's own state agrees with the render.
 //   4. Entering a collapsed family (deep link / navigation) reveals it once.
 
-const family = (page, id) => page.getByTestId(`nav-family-${id}`);
+const zone = (page, id) => page.getByTestId(`nav-zone-group-${id}`);
 
 async function gotoAgents(page) {
   await pinLocaleEn(page);
@@ -26,39 +26,37 @@ async function gotoAgents(page) {
   await expect(page.getByTestId("agent-market-page")).toBeVisible({ timeout: 15000 });
 }
 
-test.describe("nav family collapse", () => {
-  test("the active family collapses on click, and keeps an active marker", async ({ page }) => {
+test.describe("nav zone collapse", () => {
+  test("the active zone collapses on click, and keeps an active marker", async ({ page }) => {
     await gotoAgents(page);
-    const build = family(page, "build");
-    await expect(build.getByTestId("nav-agents")).toBeVisible();
+    const capabilities = zone(page, "capabilities");
+    await expect(capabilities.getByTestId("nav-agents")).toBeVisible();
 
-    // Click the header of the family we are INSIDE. Before the fix this did
-    // nothing visible.
-    await build.getByTestId("nav-family-toggle-build").click();
-    await expect(build.getByTestId("nav-agents")).toHaveCount(0, { timeout: 5000 });
-    await expect(build.getByTestId("nav-family-active-dot-build")).toBeVisible();
+    // Click the header of the zone we are INSIDE. Every zone collapses,
+    // including the active one.
+    await capabilities.getByTestId("nav-zone-toggle-capabilities").click();
+    await expect(capabilities.getByTestId("nav-agents")).toHaveCount(0, { timeout: 5000 });
+    await expect(capabilities.getByTestId("nav-zone-active-dot-capabilities")).toBeVisible();
 
     // Clicking again restores it (the control is not a one-way trap).
-    await build.getByTestId("nav-family-toggle-build").click();
-    await expect(build.getByTestId("nav-agents")).toBeVisible();
-    await expect(build.getByTestId("nav-family-active-dot-build")).toHaveCount(0);
+    await capabilities.getByTestId("nav-zone-toggle-capabilities").click();
+    await expect(capabilities.getByTestId("nav-agents")).toBeVisible();
+    await expect(capabilities.getByTestId("nav-zone-active-dot-capabilities")).toHaveCount(0);
   });
 
-  test("collapse-all folds every family and the control agrees with the render", async ({ page }) => {
+  test("collapse-all folds every zone and the control agrees with the render", async ({ page }) => {
     await gotoAgents(page);
     const toggleAll = page.getByTestId("nav-families-toggle-all");
     await expect(toggleAll).toBeVisible({ timeout: 15000 });
 
     await toggleAll.click();
-    // No exception for the active family.
-    for (const id of ["knowledge", "build", "run", "access"]) {
-      const fam = family(page, id);
-      if ((await fam.count()) === 0) continue; // flattened single-member family
-      await expect(fam.getByTestId(`nav-family-toggle-${id}`)).toHaveAttribute("aria-expanded", "false");
+    // No exception for the active zone. The single-member chat zone renders
+    // as a direct door (no toggle to fold), so it is not part of the fold set.
+    for (const id of ["workbench", "assets", "capabilities", "run"]) {
+      const z = zone(page, id);
+      await expect(z.getByTestId(`nav-zone-toggle-${id}`)).toHaveAttribute("aria-expanded", "false");
     }
     await expect(page.getByTestId("nav-agents")).toHaveCount(0);
-    // The control now reads "expand all" — it used to stay on "collapse all"
-    // whenever the active family was force-expanded.
     await expect(toggleAll).toHaveAttribute("data-collapsed", "true");
 
     await toggleAll.click();
@@ -66,21 +64,21 @@ test.describe("nav family collapse", () => {
     await expect(toggleAll).toHaveAttribute("data-collapsed", "false");
   });
 
-  test("a deep link into a collapsed family reveals it once", async ({ page }) => {
+  test("a deep link into a collapsed zone reveals it once", async ({ page }) => {
     await pinLocaleEn(page);
     await page.goto("/chat");
     const toggleAll = page.getByTestId("nav-families-toggle-all");
     await expect(toggleAll).toBeVisible({ timeout: 15000 });
     await toggleAll.click();
 
-    // Navigate INTO a collapsed family: it must open so the surface is visible.
+    // Navigate INTO a collapsed zone: it must open so the surface is visible.
     await page.goto("/tuning");
     await expect(page.getByTestId("tuning-page")).toBeVisible({ timeout: 15000 });
-    await expect(family(page, "build").getByTestId("nav-tuning")).toBeVisible();
+    await expect(zone(page, "capabilities").getByTestId("nav-tuning")).toBeVisible();
 
     // …and the user can still fold it afterwards (entry reveal is one-shot).
-    await family(page, "build").getByTestId("nav-family-toggle-build").click();
-    await expect(family(page, "build").getByTestId("nav-tuning")).toHaveCount(0);
+    await zone(page, "capabilities").getByTestId("nav-zone-toggle-capabilities").click();
+    await expect(zone(page, "capabilities").getByTestId("nav-tuning")).toHaveCount(0);
   });
 });
 
