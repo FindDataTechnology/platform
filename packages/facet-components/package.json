@@ -55,6 +55,14 @@
       "types": "./dist/adapters/echarts/index.d.ts",
       "import": "./dist/adapters/echarts/index.js"
     },
+    "./adapters/graph": {
+      "types": "./dist/adapters/graph/index.d.ts",
+      "import": "./dist/adapters/graph/index.js"
+    },
+    "./adapters/terminal": {
+      "types": "./dist/adapters/terminal/index.d.ts",
+      "import": "./dist/adapters/terminal/index.js"
+    },
     "./theme-bridge": {
       "types": "./dist/theme-bridge/index.d.mts",
       "import": "./dist/theme-bridge/index.mjs"
@@ -87,7 +95,10 @@
     "echarts": ">=6",
     "shiki": ">=1",
     "@shikijs/langs": ">=1",
-    "@shikijs/themes": ">=1"
+    "@shikijs/themes": ">=1",
+    "@xyflow/react": ">=12",
+    "@xterm/xterm": ">=6",
+    "@xterm/addon-fit": ">=0.10"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0"
@@ -131,12 +142,13 @@
     "dev:visual": "vite --config test/visual/vite.config.ts",
     "test:visual": "playwright test -c playwright.config.ts",
     "check-publish-manifest": "node scripts/check-publish-manifest.mjs",
-    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs test/surface-spec.test.mjs test/workbench-spec.test.mjs test/workbench-providers.test.mjs test/iframe-source.test.mjs test/action-form.test.mjs test/workbench-unwired.test.mjs",
+    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs test/surface-spec.test.mjs test/workbench-spec.test.mjs test/workbench-providers.test.mjs test/iframe-source.test.mjs test/action-form.test.mjs test/workbench-unwired.test.mjs test/domain-adapters.test.mjs",
     "check-component-registry": "node ../../scripts/check-component-registry.mjs",
     "check-surface-budget": "node ../../scripts/check-surface-budget.mjs",
     "check-chart-bundle": "node ../../scripts/check-chart-bundle.mjs",
     "check-ai-surface-decision": "node ../../scripts/check-ai-surface-decision.mjs",
-    "check-token-usage": "node ../../scripts/check-token-usage.mjs"
+    "check-token-usage": "node ../../scripts/check-token-usage.mjs",
+    "check-theme-hardcoding": "node ../../scripts/check-theme-hardcoding.mjs"
   },
   "keywords": [
     "react",
@@ -163,6 +175,15 @@
       "optional": true
     },
     "@shikijs/themes": {
+      "optional": true
+    },
+    "@xyflow/react": {
+      "optional": true
+    },
+    "@xterm/xterm": {
+      "optional": true
+    },
+    "@xterm/addon-fit": {
       "optional": true
     }
   }

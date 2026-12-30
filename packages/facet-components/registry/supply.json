@@ -224,7 +224,7 @@
       "owner": "platform-ui",
       "gzipKB": 62.8,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，react 外置）：@xyflow/react 整入口 = 62.8KB。当前壹座两处静态引入（FleetCanvas / KnowledgeGraphView）因此是 HEAVY_DEP_SYNC_IMPORT，必须改 import() 或走 adapters/graph。"
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：@xyflow/react 整入口 = 62.8KB。wrapper src/adapters/graph 已落地（懒加载 + xyflowTheme）；壹座 KnowledgeGraphView 已迁入。FleetCanvas 因自定义节点/边仍需直接取得 Handle/BaseEdge/applyNodeChanges，暂留在自身懒加载块内直接引入。"
     },
     {
       "id": "highlight-shiki",
@@ -263,11 +263,11 @@
       "license": "MIT",
       "status": "active",
       "replacesGroup": "markdown",
-      "wrapper": "src/adapters/markdown",
+      "wrapper": null,
       "owner": "platform-ui",
       "gzipKB": 36.2,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，react 外置）：react-markdown 整入口 = 36.2KB（不含 remark/rehype 插件）。对话面正文必须按需加插件，不预装 gfm+math。"
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：react-markdown 整入口 = 36.2KB（不含 remark/rehype 插件）。对话面正文必须按需加插件，不预装 gfm+math。适配器层 src/adapters/markdown 尚未建立（原登记写了不存在的 wrapper，2026-12-31 诚实化）；当前 web/src/components/chat-kit/Markdown.tsx 与 knowledge/KnowledgeWorkspace.tsx 仍直接 import，下一迭代迁入。"
     },
     {
       "id": "editor-xterm",
@@ -281,7 +281,7 @@
       "owner": "platform-ui",
       "gzipKB": 69.25,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，css 置空）：Terminal 本体 = 69.25KB。它在 69KB 这个量级，所以终端 surface 必须懒加载（check-surface-budget 的大件名单里）；不要出现在任何默认路由的同步依赖图里。"
+      "note": "实测（2026-12-30，minify+gzip，css 置空）：Terminal 本体 = 69.25KB。wrapper src/adapters/terminal 已落地（懒加载 + xtermTheme + addon-fit），facet/web WorkspaceTerminal 已迁入。"
     },
     {
       "id": "editor-xterm-addon-fit",
@@ -295,7 +295,7 @@
       "owner": "platform-ui",
       "gzipKB": 0.85,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，@xterm/xterm 外置）：FitAddon 本体 = 0.85KB。只在终端 surface 需要时懒加载，跟 xterm 一起到达。"
+      "note": "实测（2026-12-30，minify+gzip，@xterm/xterm 外置）：FitAddon 本体 = 0.85KB。与 xterm 一起经 src/adapters/terminal 懒加载。"
     },
     {
       "id": "editor-codemirror",

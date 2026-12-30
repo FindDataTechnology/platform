@@ -822,6 +822,7 @@ jobs:
       - name: Component supply + surface budgets
         run: |
           node scripts/check-component-registry.mjs
+          node scripts/check-theme-hardcoding.mjs
           npm --prefix facet/web run build:budget
 
       # Tide verification loop fixed step (us-tide-verification-evidence-loop A2):
