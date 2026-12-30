@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noExplicitAny: 测试夹具：探针把适配器导出的组件按模块对象取用，模块形状由运行时的适配器决定，这里刻意留 any。
 import { createRoot } from "react-dom/client";
 import { Chart, Sparkline } from "../../src/adapters/echarts/index.ts";
 

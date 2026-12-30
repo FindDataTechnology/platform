@@ -161,7 +161,10 @@ export function runImportLint(argv = [], { cwd = REPO_ROOT } = {}) {
   const out = errors
     .map((error) => `${error.file}:${error.line} ${error.code} ${error.message}\n    fix: ${error.fix}`)
     .join("\n");
-  const byCode = errors.reduce((acc, error) => ({ ...acc, [error.code]: (acc[error.code] ?? 0) + 1 }), {});
+  // 分组计数用原地累加：`reduce` 里展开上一轮对象是 noAccumulatingSpread（每个
+  // 错误码都复制一遍前一轮结果，O(n²) 且在大清单上真的慢）。
+  const byCode = {};
+  for (const error of errors) byCode[error.code] = (byCode[error.code] ?? 0) + 1;
   return {
     exitCode: 1,
     output: `✗ ds lint:imports: ${errors.length} violation(s) across ${targets.length} files (${Object.entries(byCode).map(([code, n]) => `${code}=${n}`).join(", ")})\n${out}`,

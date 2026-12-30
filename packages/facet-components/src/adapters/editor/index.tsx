@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noExplicitAny: CM6 的类型只能从懒加载的包静态 import（会把 ~200KB 编辑器拖进 eager 图），view/compartment 的 ref 与 updateListener 形状刻意留 any。
 /**
  * FACET code editor adapter — the only approved path to an editable code surface.
  *
@@ -76,6 +77,7 @@ export function CodeEditor({
 
   // Mount CodeMirror once; keep the live callbacks behind refs so typing never
   // tears down and rebuilds the view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 建视图只做一次（重建会丢光标与撤销栈）；readOnly 的后续变化由下面 [normalizedLanguage, readOnly] 的 compartment 重配承接，ariaLabel 一并在这里落定。
   useEffect(() => {
     let cancelled = false;
     let view: any = null;
