@@ -15,6 +15,8 @@
 - 交付第二轮验证「推回 main 后下一轮从合并结果起步」：`xinru3-delivery-round2-20261231` → 交付 `df40dae`（父 = `2c87579`，`src/math.mjs` 同时有 multiply/add/subtract），修复后的 `integrateGitDelivery` 合并出 `4e52760`、`files:["src/math.mjs","test/math.test.mjs"]`，`origin/main` 推到 `4e52760`，`node --test` 6/6。
 - 修 `lib/facet-work-git-delivery.js`：`integrateGitDelivery` 的 `files` 恒为 `[]`（`diff-tree` 对合并提交默认无输出）→ 改按第一父求差 `git diff --name-only <mergeSha>^1 <mergeSha>`，单测补 `assert.deepEqual(integrated.files, ["impl.txt"])`（6/6 pass）。
 - 修 `scripts/bootstrap-facet-node.ps1`：`-GitDelivery 1` 时对没有 remote 的目录（如 xinru3 的 `-Root`）做 `git remote get-url` 探测，stderr 在 `ErrorActionPreference=Stop` 下把脚本打死（BOOTSTRAP_EXIT=1、停在 1/5、启动器没重写而任务照起 = 假绿）→ 探测段包进 `try/finally` 临时降级为 `Continue`。`onboard` 的断言文件改 `LC_ALL=C tr -d '\r'`（输出里混 GBK 字节，UTF-8 下 `tr` 会 Illegal byte sequence 误报）。
+- 第二台交付节点 `win-xinru2-acp` 打开交付（onboard `--git-delivery 1 --git-remote origin --git-base-ref main --project-root C:/facet/ws/facet`，`NODE_PROC=15268`，`KEEP_TASK FacetWorkNode`）：真卡 `xinru2-delivery-20261231` → 交付 `28b7328`（父 `4e52760`，新增 `divide`）→ 中央合并 `c015472`、`files:["src/math.mjs","test/math.test.mjs"]`、`node --test` 8/8。
+- 两机并行同仓验证：`xinru3-parallel-20261231`（`cfe8c4a`，新增 `src/format.mjs`+测试）与 `xinru2-parallel-20261231`（`6207850`，`src/string.mjs` 加 `repeat`+新测试）同时 `working`、同以 `c015472` 为基线，依次合并出 `b953729`、`e39c0c0`，最终 `origin/main=e39c0c0`，`node --test` 10/10。记录见 `docs/verification/cross-machine-git-delivery.md` 第三、四轮。
 
 #### Added
 

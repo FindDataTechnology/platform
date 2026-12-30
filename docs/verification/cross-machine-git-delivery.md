@@ -62,6 +62,36 @@ git ls-remote http://<tailnet-mac>:19418/fleet-sandbox.git refs/heads/main   # 2
 - 中央用**修复后**的 `integrateGitDelivery` 合并 → `mergeSha:4e52760…`、`files:["src/math.mjs","test/math.test.mjs"]`
   （修复前这里是 `[]`）；`origin/main` 推到 `4e52760`，`node --test` 6 passed / 0 failed。
 
+## 第三、四轮：第二台机器加入交付 + 两机并行改同一个项目
+
+`win-xinru2-acp` 的项目目录 `C:/facet/ws/facet` 本来就是同一个共享 origin 的克隆（`git remote -v` 有 origin，
+HEAD 停在旧的 `ac9869b`，prepare 时会 reset 到 `origin/main`）。用它重接并打开交付：
+
+```bash
+scripts/onboard-acp-node.sh onboard xinru2-win --node-id win-xinru2-acp \
+  --root C:/facet/root-acp --project-root C:/facet/ws/facet \
+  --capabilities windows,doubao-acp,xinru2 --task-name facetwork-xinru2 \
+  --git-delivery 1 --git-remote origin --git-base-ref main
+# 全绿：KEEP_TASK FacetWorkNode (fleet)、STOP_NODE 6500、BOOTSTRAP_EXIT=0、LAUNCHER=start-node.cmd GITDELIVERY=True GITDELIVERY_VAL=1、NODE_PROC=15268
+# 复查：facetwork-xinru2 Running、FacetWorkNode Running（旧 cdp 节点未受影响）
+```
+
+> 第一次跑时 ssh 在读 stop_legacy 输出时被对端 reset（`Connection reset by 134.175.147.84 port 22`），
+> register 段的输出缺了 `BOOTSTRAP_EXIT=`/`GITDELIVERY_VAL=` → onboard 直接判红（没有把「半途断线」当成功）；
+> 重跑一次即全绿。断线重试是对网络抖动的正常处理，断言把伪成功拦住了。
+
+**第四轮：同一时刻、两台机器、同一个仓库各干一块**（两个分支都基于 `c015472`，文件互不相交）
+
+| 卡 | 节点 | 交付提交 | 改动 | 中央合并 | files |
+| --- | --- | --- | --- | --- | --- |
+| `xinru3-parallel-20261231` | win-xinru3 | `cfe8c4a` | `src/format.mjs` + `test/format.test.mjs`（新增 `formatList`） | `b953729` | `["src/format.mjs","test/format.test.mjs"]` |
+| `xinru2-parallel-20261231` | win-xinru2-acp | `6207850` | `src/string.mjs` + `test/string.test.mjs`（保留 `shout`，新增 `repeat`） | `e39c0c0` | `["src/string.mjs","test/string.test.mjs"]` |
+
+- 两张卡同时在跑：02:52:51–02:53:28 双方都处于 `working`，02:53:28 xinru2 先 `committed`、02:53:40 xinru3 也 `committed`，verdict 都 pass。
+- 中央依次调用 `integrateGitDelivery`：第一张合并出 `b953729` 并推回 main；第二张的基线还是旧的 `c015472`，
+  合到已前进的 main 上无冲突，出 `e39c0c0` 再推回。`git log --graph` 能看到两条从 `c015472` 分出去的交付线分别被 merge。
+- 最终 `origin/main = e39c0c0`，`node --test` **10 passed / 0 failed**（把两台的改动都合进来了）。
+
 ## 这一轮修掉的两个真缺陷
 
 ### 1. `integrateGitDelivery` 回的 `files` 恒为 `[]`
@@ -98,8 +128,8 @@ git 初始化的那段本来就这么做，只是告警段漏了）。
 
 ## 边界
 
-- 这次只把 `win-xinru3` 打开成交付节点；`win-admin` 账号额度冷却到 2027-01-04，`win-xinru2-acp`
-  的项目目录仍是本地仓（没有 origin），两者启动器仍是 `FACET_WORK_GIT_DELIVERY=0`。
+- 已开交付的节点是 `win-xinru3` 与 `win-xinru2-acp`（各 2 张 + 1 张卡实测）；`win-admin` 账号额度冷却到
+  2027-01-04，且其项目目录 `C:/facet/root` 是本地仓没有 origin，启动器仍是 `FACET_WORK_GIT_DELIVERY=0`。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
 - 合并是在 Mac 的临时克隆 `/tmp/fleet-sandbox-central` 里做的，验证的是 `integrateGitDelivery`
   这件能力本身；Goal Loop 驱动里的合并入口走的是同一个函数。
