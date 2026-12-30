@@ -9,6 +9,8 @@
 //   node scripts/domain-pattern.mjs verify --all [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--upgrade] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs apply  --all [--write] [--upgrade] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs diff   --domain <id> [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs diff   <id>@<from> <id>@<to> [--json] [--repo <dir>]
 //
 // Exit codes: 0 clean, 1 gaps / validation errors / --strict unmet, 2 usage error.
 
@@ -16,8 +18,11 @@ import path from "node:path";
 import {
   applyAllDomainPatterns,
   applyDomainPattern,
+  diffDomainPatternPin,
+  diffPatternVersions,
   loadPatternDocs,
   loadPatternMap,
+  parsePatternPin,
   planDomainPattern,
   validateDomainPatterns,
   verifyAllDomainPatterns,
@@ -60,8 +65,8 @@ function main() {
     console.error(`未知参数：${args.unknown}`);
     process.exit(2);
   }
-  if (!cmd || !["list", "validate", "plan", "verify", "apply"].includes(cmd)) {
-    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--repo <dir>]");
+  if (!cmd || !["list", "validate", "plan", "verify", "apply", "diff"].includes(cmd)) {
+    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--repo <dir>]");
     process.exit(2);
   }
 
@@ -87,6 +92,34 @@ function main() {
     }
     const strictFail = args.strict && res.unpinned.length > 0;
     process.exit(!res.ok || strictFail ? 1 : 0);
+  }
+
+  if (cmd === "diff") {
+    let res;
+    if (args.domain) {
+      res = diffDomainPatternPin({ root, domain: args.domain });
+    } else {
+      const [a, b] = args._.slice(1);
+      const pa = parsePatternPin(a);
+      const pb = parsePatternPin(b);
+      if (!pa || !pb || pa.id !== pb.id) {
+        console.error("diff 需要 --domain <id> 或同一范式的两个 pin：<id>@<from> <id>@<to>");
+        process.exit(2);
+      }
+      res = diffPatternVersions({ root, patternId: pa.id, from: pa.version, to: pb.version });
+    }
+    if (args.json) console.log(JSON.stringify(res, null, 2));
+    else if (!res.ok) console.error(`diff 失败：${res.error}`);
+    else {
+      const label = res.domain ? `${res.domain}（pin ${res.pinnedPin} → 最新 ${res.latestPin}）` : `${res.patternId}@${res.from} → ${res.patternId}@${res.to}`;
+      const changed = res.sections.filter((s) => s.status !== "unchanged");
+      console.log(`${label}  behind=${res.behind === true}  变更字段=${res.changedFields.length}`);
+      for (const s of changed) {
+        const preview = s.status === "changed" ? `: ${JSON.stringify(s.before)} → ${JSON.stringify(s.after)}` : `: ${JSON.stringify(s.after ?? s.before)}`;
+        console.log(`  [${s.status}] ${s.field}${preview}`);
+      }
+    }
+    process.exit(res.ok ? 0 : 1);
   }
 
   if (cmd === "plan" || cmd === "verify" || cmd === "apply") {

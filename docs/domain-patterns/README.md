@@ -128,10 +128,10 @@
 ## 10. 试点与铺开状态（2026-12-31）
 
 **代码与门禁**
-- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern` / `applyAllDomainPatterns`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `updateMapPatternPinText`；
-- `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级），豁免领域跳过；
+- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern` / `applyAllDomainPatterns`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；
+- `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] / diff (--domain <id> | <id>@<from> <id>@<to>) [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级），豁免领域跳过；`diff` 输出两个范式版本之间各节 added/removed/changed/unchanged 明细，`diff --domain <id>` 直接对比领域当前 pin 与最新版本；
 - `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`）：校验 5 套范式、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` warning，`behind` 计数；`--strict` 下未 pin 失败）；
-- `lib/domain-pattern.test.mjs`（16 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 22 条）。
+- `lib/domain-pattern.test.mjs`（17 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 23 条）。
 
 **领域 pin（15/17）**
 - `retrieval-catalog@0.1.0`：`serious-text`、`gov-politics`、`education`
