@@ -15,8 +15,8 @@
 //       - resolveSqlite3：PATH 缺 /usr/bin 时仍能定位 sqlite3（实测沙箱 PATH 无 /usr/bin）。
 //   · 活臂（本机有 postgres 二进制的 initdb/pg_ctl/psql 时跑，否则显式 skip）：
 //       - 在临时目录 initdb 一座一次性 PG 集群（随机端口 127.0.0.1），不连任何生产库；
-//       - 跑 scripts/tide-pg-migrate.sql 建 23 张 public 表；
-//       - 造一个临时 SQLite 源库：覆盖全部 23 张表、120 行 task_events（含 JSONB
+//       - 跑 scripts/tide-pg-migrate.sql 建 26 张 public 表；
+//       - 造一个临时 SQLite 源库：覆盖全部 26 张表、120 行 task_events（含 JSONB
 //         对象/数组/空串/坏 JSON、REAL 时间戳、130 字符 session_id、空串 TEXT）；
 //       - 走真实 CLI 先 --dry-run 再 --truncate 导入；
 //       - 对拍：每表行数一致 + 每表抽 ≤100 行逐字段一致（JSONB 按结构比对、
@@ -154,6 +154,8 @@ const PK_COLS = {
   wave_ledger: ["wave_id"],
   wave_reviews: ["id"],
   direction_residue_events: ["id"],
+  tide_alert_acks: ["alert_id"],
+  tide_alert_notifications: ["alert_id"],
 };
 
 // ── 静态臂 ──────────────────────────────────────────────────────────────────
@@ -172,7 +174,7 @@ test("静态：JSON_COLUMNS 与 tide-pg-migrate.sql 的全部 JSONB 列逐一对
 
   // 对拍的夹具主键表集 == 迁移 SQL 表集（一张不漏）。
   assert.deepEqual(Object.keys(PK_COLS).sort(), [...TABLES.keys()].sort());
-  assert.equal(TABLES.size, 24, `迁移 SQL public 表数应为 24，实际 ${TABLES.size}`);
+  assert.equal(TABLES.size, 26, `迁移 SQL public 表数应为 26，实际 ${TABLES.size}`);
 });
 
 test("静态：toJsonbValue — 合法 JSON 解析 / 空串返回 null / 坏 JSON 原样保留", () => {
@@ -559,7 +561,7 @@ test("静态：preflightSchema — 缺表/SQLite 多列/PG NOT NULL 无默认缺
   const ghostMissingKey = preflightSchema(["ghost_table"], new Map(), pg);
   assert.deepEqual(ghostMissingKey.problems.map((p) => p.kind), ["missing_source_table"]);
 
-  // 正例：全量 23 表夹具与迁移 SQL 的列集一致时零阻断、零告警（--tables 过滤出的空清单也 ok）
+  // 正例：全量 26 表夹具与迁移 SQL 的列集一致时零阻断、零告警（--tables 过滤出的空清单也 ok）
   assert.deepEqual(preflightSchema([], sqlite, pg), { ok: true, problems: [], warnings: [] });
 });
 
@@ -684,7 +686,7 @@ function insertAll(db, sql, rows) {
   for (const row of rows) stmt.run(...row);
 }
 
-/** 造临时 SQLite 源库：覆盖 tide-pg-migrate.sql 的全部 23 张表与关键边界值。 */
+/** 造临时 SQLite 源库：覆盖 tide-pg-migrate.sql 的全部 26 张表与关键边界值。 */
 function seedFixture(db) {
   db.exec(`
     CREATE TABLE wave_ledger (
@@ -795,6 +797,15 @@ function seedFixture(db) {
       dirty_files INTEGER NOT NULL DEFAULT 0, archive_ref TEXT, snapshot_path TEXT,
       snapshot_sha256 TEXT, plan_file TEXT, reason TEXT, detail TEXT NOT NULL DEFAULT '{}',
       created_at INTEGER NOT NULL
+    );
+    CREATE TABLE tide_alert_acks (
+      alert_id TEXT PRIMARY KEY, acknowledged_at INTEGER NOT NULL, expires_at INTEGER,
+      note TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT 'operator', updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE tide_alert_notifications (
+      alert_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, notified_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL, channel TEXT NOT NULL DEFAULT 'webhook',
+      success INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL
     );
   `);
 
@@ -912,6 +923,14 @@ function seedFixture(db) {
     insertAll(db, "INSERT INTO changes VALUES (?,?,?,?,?,?,?,?,?)", [
       ["chg-a", "landed", "bp-1", "ship it", '[{"id":"a1","kind":"command-succeeds","command":"node --test x"}]', '["scripts/a.mjs","scripts/b.mjs"]', 1797455235000, 1797455236000, "abc123"],
       ["chg-b", "draft", null, "", "", "", 1797455237000.4, 1797455237000.6, null],
+    ]);
+    insertAll(db, "INSERT INTO tide_alert_acks VALUES (?,?,?,?,?,?)", [
+      ["alert-1", 1797455235000, 1797455295000, "ack", "operator", 1797455235100],
+      ["alert-2", 1797455236000, null, "", "ops", 1797455236100],
+    ]);
+    insertAll(db, "INSERT INTO tide_alert_notifications VALUES (?,?,?,?,?,?,?,?)", [
+      ["alert-1", "fp-1", 1797455235000, 1797455295000, "webhook", 1, "", 1797455235200],
+      ["alert-2", "fp-2", 1797455236000, 1797455296000, "webhook", 0, "timeout", 1797455236200],
     ]);
   })();
 
@@ -1129,7 +1148,7 @@ test("活臂：临时 SQLite → PG 导入后行数与抽样字段一致", async
     assert.equal(verifyOk.status, 0, `--verify 应通过: ${verifyOk.stderr || verifyOk.stdout}`);
     assert.match(
       verifyOk.stdout,
-      /^\[verify\] OK: 24 table\(s\), \d+ row\(s\) compared, 0 mismatch\(es\)$/m,
+      /^\[verify\] OK: 26 table\(s\), \d+ row\(s\) compared, 0 mismatch\(es\)$/m,
       `--verify 汇总行不符:\n${verifyOk.stdout}`,
     );
 
@@ -1139,7 +1158,7 @@ test("活臂：临时 SQLite → PG 导入后行数与抽样字段一致", async
     assert.equal(verifyBad.status, 1, `PG 字段被改过时 --verify 必须失败: ${verifyBad.stderr || verifyBad.stdout}`);
     assert.match(
       verifyBad.stdout,
-      /^\[verify\] FAILED: 24 table\(s\), \d+ row\(s\) compared, 1 mismatch\(es\)$/m,
+      /^\[verify\] FAILED: 26 table\(s\), \d+ row\(s\) compared, 1 mismatch\(es\)$/m,
       `--verify 失败汇总行不符:\n${verifyBad.stdout}`,
     );
     assert.match(verifyBad.stdout, /task_ledger\.status @ \["t1"\]/, `应点名被改的列与主键:\n${verifyBad.stdout}`);
