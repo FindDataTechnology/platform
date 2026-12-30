@@ -20,7 +20,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { EmptyState, ErrorState, LoadingState } from "../../ui-states/index";
 import { applySeriesText, buildChartOption, ChartRegistrationError, type ChartInput } from "./options.mjs";
-import { resolveTokens } from "../../theme-bridge/index.mjs";
+import { useFacetTokens } from "./tokens";
 
 type EChartsInstance = {
   setOption: (option: unknown, notMerge?: boolean) => void;
@@ -37,39 +37,6 @@ export interface ChartProps extends ChartInput {
   onPointClick?: (point: { name?: string; value?: unknown; seriesName?: string }) => void;
   testId?: string;
   ariaLabel?: string;
-}
-
-function readTokens(): Record<string, string> {
-  if (typeof window === "undefined") return {};
-  const declared: string[] = [];
-  const style = getComputedStyle(document.documentElement);
-  for (let index = 0; index < style.length; index += 1) {
-    const name = style.item(index);
-    if (name.startsWith("--fc-")) declared.push(`${name}: ${style.getPropertyValue(name)};`);
-  }
-  return resolveTokens(parseDeclarations(declared.join("\n")));
-}
-
-/** Minimal `--fc-*` reader; `parseTokens` shape without importing the parser twice. */
-function parseDeclarations(cssText: string): Record<string, string> {
-  const tokens: Record<string, string> = {};
-  for (const match of cssText.matchAll(/--fc-([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    tokens[match[1]] = match[2].trim();
-  }
-  return tokens;
-}
-
-/** Tokens currently in effect, re-read whenever the page's colour scheme flips. */
-function useFacetTokens(): Record<string, string> {
-  const [tokens, setTokens] = useState<Record<string, string>>({});
-  useEffect(() => {
-    const read = () => setTokens(readTokens());
-    read();
-    const query = window.matchMedia?.("(prefers-color-scheme: dark)");
-    query?.addEventListener?.("change", read);
-    return () => query?.removeEventListener?.("change", read);
-  }, []);
-  return tokens;
 }
 
 export function Chart({

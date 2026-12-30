@@ -8,6 +8,8 @@
  */
 
 export { Chart } from "./chart";
+export { ChartOption } from "./option";
+export type { ChartOptionProps } from "./option";
 export type { ChartProps } from "./chart";
 export { Sparkline } from "./sparkline";
 export type { SparklineProps } from "./sparkline";

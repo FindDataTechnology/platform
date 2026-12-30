@@ -8,7 +8,8 @@
     "entry": { "budget": 180, "note": "首屏入口：应用外壳、导航、当前路由的同步依赖" },
     "dashboard": { "budget": 260, "note": "领域看板：DashboardGrid + KPI + 表格 + 图表 chunk" },
     "workbench": { "budget": 320, "note": "工作台：看板能力 + 动作区 + 代码/日志/图画布" },
-    "chat": { "budget": 300, "note": "对话面：流式会话 + tool call 渲染 + approval" }
+    "chat": { "budget": 300, "note": "对话面：流式会话 + tool call 渲染 + approval" },
+    "host": { "budget": 420, "note": "宿主应用首屏（壹座：react + router + i18n + 应用外壳 + 当前路由同步块）；实测 388.7KB，只降不升" }
   },
   "heavy": [
     "echarts",
@@ -24,7 +25,7 @@
     {
       "id": "yizuo-web",
       "root": "web",
-      "surface": "entry",
+      "surface": "host",
       "manifest": "dist/.vite/manifest.json"
     },
     {

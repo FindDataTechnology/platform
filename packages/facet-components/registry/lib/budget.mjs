@@ -11,7 +11,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 export const CODES = {
@@ -67,13 +67,16 @@ export function measureApp({ root, manifest }) {
   const manifestPath = manifest ? join(root, manifest) : null;
   if (manifestPath && existsSync(manifestPath)) {
     const doc = JSON.parse(readFileSync(manifestPath, "utf8"));
+    // Manifest paths are relative to the build output dir (`dist/`), not the app
+    // root: joining them onto `root` silently measured 0KB for every app.
+    const outDir = dirname(dirname(manifestPath));
     const seen = new Set();
     let total = 0;
     const visit = (key) => {
       const item = doc[key];
       if (!item || seen.has(key)) return;
       seen.add(key);
-      const file = join(root, item.file);
+      const file = join(outDir, item.file);
       if (existsSync(file)) total += gzip(file);
       for (const imported of item.imports ?? []) visit(imported);
     };
