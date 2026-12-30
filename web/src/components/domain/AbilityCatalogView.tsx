@@ -527,6 +527,16 @@ export function AbilityCatalogView({
   };
 
   const all = useMemo(() => catalogAbilities(data?.domains), [data]);
+  const staticI18nById = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof all[number]["i18n"]>>();
+    for (const a of all) if (a.i18n) map.set(a.id, a.i18n);
+    return map;
+  }, [all]);
+  const withStaticI18n = (ability: VersionedAbilitySummary): VersionedAbilitySummary => {
+    if (ability.i18n && Object.keys(ability.i18n).length > 0) return ability;
+    const fallback = staticI18nById.get(ability.id);
+    return fallback ? { ...ability, i18n: fallback } : ability;
+  };
   const filtered = useMemo(() => filterCatalogAbilities(all, { q: query, audience, domainId: domainFilter }), [all, query, audience, domainFilter]);
   const domainOptions = useMemo(() => {
     const seen = new Map<string, { id: string; label: string; count: number }>();
@@ -676,6 +686,7 @@ export function AbilityCatalogView({
           <ul className="space-y-3" data-testid="versioned-ability-list">
             {registry.map((ability) => {
               const expanded = expandedId === ability.id;
+              const displayAbility = withStaticI18n(ability);
               return (
                 <li
                   key={ability.id}
@@ -686,7 +697,7 @@ export function AbilityCatalogView({
                   <div className="flex flex-wrap items-start gap-3 p-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(ability, locale)}</span>
+                        <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(displayAbility, locale)}</span>
                         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{ability.id}</code>
                         {ability.domain ? (
                           <span className="rounded border border-border px-1.5 py-0.5 text-[0.68rem] text-muted-foreground">{ability.domain}</span>
@@ -697,8 +708,8 @@ export function AbilityCatalogView({
                           </span>
                         ) : null}
                       </div>
-                      {localizeAbilityDescription(ability, locale) ? (
-                        <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(ability, locale)}</p>
+                      {localizeAbilityDescription(displayAbility, locale) ? (
+                        <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(displayAbility, locale)}</p>
                       ) : null}
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.68rem] text-muted-foreground">
                         <span>

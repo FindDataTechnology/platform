@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { lt, ltFmt } from "./local-i18n";
-import { localizeAbilityDescription, localizeAbilityLabel } from "@/lib/localizedContent";
+import { localizeAbilityDescription, localizeAbilityLabel, type LocalizedFieldMap } from "@/lib/localizedContent";
 import {
   listVersionedAbilities,
   shortAbilityDigest,
@@ -624,6 +624,27 @@ const EMPTY_COMMANDS: AcpAvailableCommand[] = [];
 export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
+  const [staticAbilityI18n, setStaticAbilityI18n] = useState<Record<string, LocalizedFieldMap | null>>({});
+  const withStaticI18n = <T extends { id: string; i18n?: LocalizedFieldMap | null }>(ability: T): T => {
+    if (ability.i18n && Object.keys(ability.i18n).length > 0) return ability;
+    const fallback = staticAbilityI18n[ability.id];
+    return fallback ? { ...ability, i18n: fallback } : ability;
+  };
+  useEffect(() => {
+    let alive = true;
+    fetch("/domains.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((payload) => {
+        if (!alive || !payload) return;
+        const map: Record<string, LocalizedFieldMap | null> = {};
+        for (const entry of payload.abilityCatalog ?? []) {
+          if (entry?.id && entry.i18n) map[entry.id] = entry.i18n;
+        }
+        setStaticAbilityI18n(map);
+      })
+      .catch(() => { /* legacy registry still renders base fields */ });
+    return () => { alive = false; };
+  }, []);
   const [harnesses, setHarnesses] = useState<AcpHarnessInfo[]>([]);
   const [registryInfo, setRegistryInfo] = useState<AcpRegistryInfo | null>(null);
   const [home, setHome] = useState("");
@@ -2773,7 +2794,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                               className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-foreground"
                               data-testid={`acp-welcome-ability-${id}`}
                             >
-                              {meta ? localizeAbilityLabel(meta, locale) : id}
+                              {meta ? localizeAbilityLabel(withStaticI18n(meta), locale) : id}
                               {version ? <span className="font-mono text-[10px] text-muted-foreground">v{version}</span> : null}
                             </span>
                           );
@@ -3333,10 +3354,10 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                           return (
                             <div key={id} className="rounded-lg border border-border p-3 text-xs">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-foreground">{meta ? localizeAbilityLabel(meta, locale) : id}</span>
+                                <span className="font-semibold text-foreground">{meta ? localizeAbilityLabel(withStaticI18n(meta), locale) : id}</span>
                                 <span className="font-mono text-[10px] text-muted-foreground">{id}</span>
                               </div>
-                              {meta && localizeAbilityDescription(meta, locale) ? <p className="mt-1 text-[11px] text-muted-foreground">{localizeAbilityDescription(meta, locale)}</p> : null}
+                              {meta && localizeAbilityDescription(withStaticI18n(meta), locale) ? <p className="mt-1 text-[11px] text-muted-foreground">{localizeAbilityDescription(withStaticI18n(meta), locale)}</p> : null}
                             </div>
                           );
                         })}
@@ -3384,14 +3405,14 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                           >
                             {checked ? <Check className="h-3 w-3" aria-hidden /> : null}
                           </span>
-                          <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(ability, locale)}</span>
+                          <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(withStaticI18n(ability), locale)}</span>
                           <span className="font-mono text-[10px] text-muted-foreground">{ability.id}</span>
                           <span className="ml-auto rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                             {ability.stableVersion ? `stable v${ability.stableVersion}` : `latest v${ability.latestVersion}`}
                           </span>
                         </div>
-                        {localizeAbilityDescription(ability, locale) ? (
-                          <p className="mt-1 pl-6 text-[11px] leading-5 text-muted-foreground">{localizeAbilityDescription(ability, locale)}</p>
+                        {localizeAbilityDescription(withStaticI18n(ability), locale) ? (
+                          <p className="mt-1 pl-6 text-[11px] leading-5 text-muted-foreground">{localizeAbilityDescription(withStaticI18n(ability), locale)}</p>
                         ) : null}
                         <div className="mt-1 flex flex-wrap items-center gap-2 pl-6 font-mono text-[10px] text-muted-foreground">
                           {ability.domain ? <span>{ability.domain}</span> : null}

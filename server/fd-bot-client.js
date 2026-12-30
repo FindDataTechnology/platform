@@ -13,20 +13,20 @@
 // takes back a delivery verdict; the turn still runs here.
 import { fetchWithTimeout } from "../lib/fetch-with-timeout.js";
 
-const FD_BOT_URL = () => (process.env.FD_BOT_URL || "").replace(/\/+$/, "");
+const FD_BOT_URL = (env = process.env) => (env.FD_BOT_URL || "").replace(/\/+$/, "");
 // fd-bot ≥2.2 refuses the deployment key on tenant-facing routes; it is accepted
 // only via `x-fd-bot-internal-token` (Bearer is reserved for per-tenant tokens).
 // pre-2.2 fd-bot reads ONLY `Authorization: Bearer`, so during the transition we
 // send both headers on every internal call: either fd-bot version authenticates.
 // TODO(follow-up): drop `Authorization: Bearer` once fd-bot 2.2 is fully rolled out.
-const FD_BOT_SECRET = () => process.env.FD_BOT_SECRET || "";
-const internalAuthHeaders = () => ({
-  "x-fd-bot-internal-token": FD_BOT_SECRET(),
-  authorization: `Bearer ${FD_BOT_SECRET()}`,
+const FD_BOT_SECRET = (env = process.env) => env.FD_BOT_SECRET || "";
+const internalAuthHeaders = (env = process.env) => ({
+  "x-fd-bot-internal-token": FD_BOT_SECRET(env),
+  authorization: `Bearer ${FD_BOT_SECRET(env)}`,
 });
 
-export function fdBotConfigured() {
-  return Boolean(FD_BOT_URL() && FD_BOT_SECRET());
+export function fdBotConfigured(env = process.env) {
+  return Boolean(FD_BOT_URL(env) && FD_BOT_SECRET(env));
 }
 
 /**
@@ -152,11 +152,11 @@ export async function usageForTenant(tenantId, { fetchImpl = null } = {}) {
   }
 }
 
-export async function sendThrough({ bindingId, chatKey, text, fetchImpl = null }) {
+export async function sendThrough({ bindingId, chatKey, text, fetchImpl = null, env = process.env }) {
   const doFetch = (url, init) => fetchWithTimeout(url, init, { fetchImpl, timeoutMs: 15_000 });
-  const r = await doFetch(`${FD_BOT_URL()}/v1/send`, {
+  const r = await doFetch(`${FD_BOT_URL(env)}/v1/send`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...internalAuthHeaders() },
+    headers: { "content-type": "application/json", ...internalAuthHeaders(env) },
     body: JSON.stringify({ bindingId, chatKey, text }),
   });
   const bodyText = await r.text();
