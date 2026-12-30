@@ -393,7 +393,7 @@ test("alert notifications reuse the notification ability (handleNotify), share d
   assert.equal(sent[0].body.event, "custom");
   assert.equal(sent[0].body.payload.customType, "tide.monitor.alert");
   assert.equal(sent[1].body.priority, "critical");
-  assert.deepEqual(first.results[0].routed.channels, ["inbox", "email", "webhook"]);
+  assert.deepEqual(first.results[0].routed.channels, ["inbox", "email", "webhook", "im", "zhiyu"]);
   assert.equal(first.results[0].ledger.ok, true);
   assert.equal(rows.size, 2);
   const second = await notifyTideAlerts({ health, env: process.env, db: fakeDb, notifyDeps, now: 20_000, dedupeHours: 6 });

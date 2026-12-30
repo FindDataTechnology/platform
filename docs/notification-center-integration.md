@@ -57,11 +57,14 @@ await handleNotify({
 
 路由结果原样回传在 `routed` 字段里 — 收不到通知时先看它。
 
-## 4. 五个内置通道
+## 4. 七个内置通道（原生/通用 + IM + 智语）
 
-`websocket` · `sse` · `inbox` · `email` · `webhook`
+`websocket` · `sse` · `inbox` · `email` · `webhook` · `im` · `zhiyu`
 
-通知在 fanout 之前先写交流账本（`agent_messages`，`form=alert`，默认 `topic:ops.alerts`，见 `lib/notify-ledger-bridge.js`），因此可在交流中心 `/comm` 读到；Mattermost 内置通道已于 2026-12-25 退役（`retire-mattermost-native-delivery`），外部出口只剩通用 email / webhook。
+- `im`：复用平台既有 IM 机器人通道（`server/bots/*` 的平台适配器统一经 `fd-bot` 出站）。需要 `FD_BOT_URL`、`FD_BOT_SECRET`，目标从消息 `payload.botBindingId/chatKey` 或部署默认 `NOTIFY_IM_BINDING_ID/NOTIFY_IM_CHAT_KEY` 解析；一条 binding 对应一个 IM 平台/机器人，通知 Ability 不直接硬编码平台渠道。
+- `zhiyu`：复用 `lib/zhiyu-comm-adapter.js` 把通知投影到智语房间。需要 `CELL_GATEWAY_SECRET`、`CELL_USER_EMAIL`，房间从 `payload.zhiyuRoomId` / `payload.refs`（`zhiyu_room:<id>`）或部署默认 `NOTIFY_ZHIYU_ROOM_ID` 解析。
+- 通知在 fanout 之前先写交流账本（`agent_messages`，`form=alert`，默认 `topic:ops.alerts`，见 `lib/notify-ledger-bridge.js`），因此可在交流中心 `/comm` 读到；这条内部通讯机制是每条通知的必经记录，不依赖外部出口是否配置。
+- Mattermost 专用通知通道已于 2026-12-25 退役（`retire-mattermost-native-delivery`）；外部 IM 出口通过通用 `im`（fd-bot binding）和 `zhiyu` 接入，另有通用 email / webhook。
 
 逐通道独立投递，任一失败不阻塞其余；聚合结果在 `delivery` 数组，`success:false` 的条目带 `error.retryable`。
 

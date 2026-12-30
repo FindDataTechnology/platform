@@ -47,8 +47,8 @@ const CHECKS = {
     if (r.status !== 0) fail(`native-delivery-retirement exit=${r.status}: ${String(r.stderr || r.stdout).slice(-200)}`);
     const idx = read("lib/notification-channels/index.js");
     const ids = [...idx.matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
-    if (JSON.stringify(ids) !== JSON.stringify(["websocket", "sse", "inbox", "email", "webhook"])) fail(`builtinChannels 非预期：${ids.join(",")}`);
-    return "5 个内置通道（websocket/sse/inbox/email/webhook），无 mattermost 专用路径";
+    if (JSON.stringify(ids) !== JSON.stringify(["websocket", "sse", "inbox", "email", "webhook", "im", "zhiyu"])) fail(`builtinChannels 非预期：${ids.join(",")}`);
+    return "7 个内置通道（websocket/sse/inbox/email/webhook/im/zhiyu），无 mattermost 专用路径";
   },
   "us-single-point-freedom.A1": () => {
     // 判词：platform 部署清单标签选择器 + ≥2 个打标签节点；活体探针验证
