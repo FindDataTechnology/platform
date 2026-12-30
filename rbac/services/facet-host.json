@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：483 条写 + 535 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：483 条写 + 537 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -1662,6 +1662,13 @@
       "path": "/api/connections"
     },
     {
+      "name": "connector-ability",
+      "title": "GET /api/connector/ability",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/ability"
+    },
+    {
       "name": "connector-bindings",
       "title": "GET /api/connector/bindings",
       "kind": "read",
@@ -1737,6 +1744,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/connector/inventory"
+    },
+    {
+      "name": "connector-providers",
+      "title": "GET /api/connector/providers",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/connector/providers"
     },
     {
       "name": "connector-role-mappings",
@@ -7282,10 +7296,12 @@
         "config-websearch-pool",
         "config-websearch-userkey-get",
         "connections",
+        "connector-ability",
         "connector-bindings",
         "connector-connection-get",
         "connector-connections",
         "connector-inventory",
+        "connector-providers",
         "connector-role-mappings",
         "credentials-degraded",
         "cron-get",
@@ -7930,6 +7946,7 @@
         "config-websearch-userkey-get",
         "config-websearch-userkey-put",
         "connections",
+        "connector-ability",
         "connector-bindings",
         "connector-bindings-grant",
         "connector-bindings-grant-for-action",
@@ -7941,6 +7958,7 @@
         "connector-connections",
         "connector-credential",
         "connector-inventory",
+        "connector-providers",
         "connector-role-mappings",
         "connector-role-mappings-role-delete",
         "connector-role-mappings-role-put",
