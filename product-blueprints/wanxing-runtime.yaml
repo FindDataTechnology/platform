@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-31
 
 vision: >-
@@ -720,8 +720,35 @@ user_stories:
         then: 契约用例 pass 1、fail 0 且无 SKIP（真扫了 runner 的事件类型）
     links:
       changes: [ci-verify]
+  - id: us-wxr-exec-plane-decouple
+    title: 能力挂到常驻 harness 槽位、会话按租约调度、运行时镜像按 harness 拆薄
+    as_a: 服务提供方 / 运维
+    i_want: 把能力（skills/上下文/工具声明）做成带 digest 的声明式制品，在会话边界挂到已在运转的 ACP 进程上；会话按租约调度到按 harness 分类的常驻槽位；每个 harness 只发自己那份薄运行时镜像
+    so_that: 十个用户用不同 ACP 时容量与用户数脱钩、换能力不重启进程、运行时镜像不再把全部依赖烘成一个 5GB 包
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/compose-acp.js, agent-runner/compose.js, agent-runner/harness/, Dockerfile]
+      notes: 分两期落：先镜像按 harness 拆薄并设体积闸门，再会话级能力挂载与进程复用；调度层与 OS 级沙箱另立 change
+    acceptance:
+      - id: A1
+        given: 一个常驻的 ACP harness 进程（同一 pid）
+        when: 在同一进程内依次开两个会话，分别挂 ability digest A 与 B
+        then: 两个会话各自看到对应的 skills（digest 一致），进程 pid 不变
+      - id: A2
+        given: 拆薄后的 harness 运行时镜像与体积预算表
+        when: 构建镜像并核对层内容与压缩体积
+        then: 压缩体积不超过预算阈值；镜像内只含本 harness 的依赖，不含其它 harness、浏览器或 OCR/ASR 依赖
+    links:
+      changes: [execution-plane-decoupling]
 
 history:
+  - version: 9
+    date: 2026-12-31
+    note: >-
+      按用户裁定重构执行面：新增 us-wxr-exec-plane-decouple（能力挂到常驻 ACP 槽位、会话租约调度、
+      镜像按 harness 拆薄），对应 change execution-plane-decoupling；调度层与沙箱边界另立 change。
   - version: 8
     date: 2026-12-31
     note: >-
