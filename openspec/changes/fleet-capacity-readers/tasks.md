@@ -10,7 +10,7 @@
 
 - [x] 2.1 `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-capacity-truth --scenario A1` → `pass us-wxr-capacity-truth.A1`（exit 0；临时检出钉住提交 fd-wanxing d88d9f9 真跑）
 - [x] 2.2 `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-capacity-truth --scenario A2` → `pass us-wxr-capacity-truth.A2`（exit 0）
-- [x] 2.3 `node scripts/wanxing-capacity-truth-probe.mjs /Users/chengsishi/finddata/fd-wanxing A1` 与 `A2` → 均 `ok A1` / `ok A2`（exit 0；对本地 fd-wanxing 检出直接真跑）
+- [x] 2.3 `node scripts/wanxing-capacity-truth-probe.mjs <fd-wanxing repo> A1` 与 `A2` → 均 `ok A1` / `ok A2`（exit 0；对本地 fd-wanxing 检出直接真跑）
 - [x] 2.4 `node scripts/check-story-acceptance-decl.mjs fleet-capacity-readers` → `fleet-capacity-readers: 2 scenario declaration(s) valid`（exit 0）
 - [x] 2.5 `node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing-runtime.yaml` → `OK — 11 story(ies), version 5` / `strict 通过`（exit 0）
 - [x] 2.6 `openspec validate fleet-capacity-readers --strict` → `Change 'fleet-capacity-readers' is valid`（exit 0）
