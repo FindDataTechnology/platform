@@ -1,0 +1,187 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-architecture-impact",
+  "title": "架构规格更新",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "执行租约机制（agent-runner/execution-lease.mjs + ChildManager 接线）为每次执行提供显式 lease_id+attempt 租约：心跳超时可由 runner 范围回收为 expired 并 attempt+1、同一 lease_id+attempt 重复投递幂等并返回既有终态、rerun 与 resume（带 checkpoint）可区分、整张租约表可由追加事件流幂等重建；它不拥有 facet 内核账本、flotilla 会话级 lease 绑定与子进程生命周期。",
+    "invariants": [
+      {
+        "id": "INV-LEASE-1",
+        "statement": "租约以 leaseId 为唯一键；每次状态变更先写入带单调 seq 的追加事件，再由同一纯 reducer applyLeaseEvent 应用到在线表，在线表与 rebuildLeaseTable 共用该 reducer。",
+        "source": "agent-runner/execution-lease.mjs（emit / applyLeaseEvent / rebuildLeaseTable）",
+        "verification": "node --test agent-runner/test/execution-lease.test.mjs 的 A3 场景（重建结果与在线表深度相等）"
+      },
+      {
+        "id": "INV-LEASE-2",
+        "statement": "reclaim 只回收 status=serving 且 heartbeat 严格超过 timeoutMs（age > timeoutMs）的租约：置 status=expired、attempt=旧值+1；指定 runnerId 时不触碰同 runner 的其他租约或其他 runner 的租约；重复回收不重复递增。",
+        "source": "agent-runner/execution-lease.mjs（reclaim / lease.expired reducer）",
+        "verification": "node --test agent-runner/test/execution-lease.test.mjs 的 A1 两条测试（含超时边界、同 runner 不受影响、幂等回收与迟到心跳拒绝）"
+      },
+      {
+        "id": "INV-LEASE-3",
+        "statement": "deliver 以 lease_id#attempt 为交付幂等键：同一键的第二次交付（顺序或并发）不会再次调用 run，而是返回既有终态；已过期的旧 attempt 立即返回 lease_expired，不执行且不等待僵尸 promise。",
+        "source": "agent-runner/execution-lease.mjs（deliver / deliveries 表 / 过期围栏）",
+        "verification": "node --test agent-runner/test/execution-lease.test.mjs 的 A2 四条测试（顺序重复、并发重复、失败终态重复、过期 attempt 重复与僵尸迟到结果围栏）"
+      },
+      {
+        "id": "INV-LEASE-4",
+        "statement": "rebuildLeaseTable(events) 对同一事件流是确定且幂等的（同 seq 事件去重、按 seq 排序重放），重建结果与在线 export() 深度相等，租约与 attempt 列表无重复、无缺失。",
+        "source": "agent-runner/execution-lease.mjs（normalizeLeaseEvents / rebuildLeaseTable / replay）",
+        "verification": "node --test agent-runner/test/execution-lease.test.mjs 的 A3 测试（完整流、重复事件流、逆序流、table.replay 两次）"
+      },
+      {
+        "id": "INV-LEASE-5",
+        "statement": "回收后 attempt+1 的首次交付按上一 attempt 是否记录 checkpoint 判定模式：有 checkpoint 为 resume 且 run 收到 resumeFrom，无 checkpoint 为 rerun；模式记录在 lease.attempt_started 事件中可重建。",
+        "source": "agent-runner/execution-lease.mjs（deliver 的 expired 分支 / lease.attempt_started reducer）",
+        "verification": "node --test agent-runner/test/execution-lease.test.mjs 的 rerun vs resume 测试"
+      }
+    ],
+    "components": [
+      {
+        "id": "execution-lease-table",
+        "name": "执行租约表",
+        "responsibility": "维护以 leaseId 为键的租约行、追加事件日志、心跳刷新、checkpoint、结算、runner 范围回收（reclaim）与按 lease_id#attempt 幂等的交付协调（deliver）。",
+        "interfaces": [
+          "acquire({leaseId, runnerId, attempt, at, heartbeatTimeoutMs})",
+          "heartbeat({leaseId, attempt, at})",
+          "checkpoint({leaseId, attempt, checkpoint, at})",
+          "settle({leaseId, attempt, state, result, error, at})",
+          "reclaim({runnerId, heartbeatTimeoutMs, at})",
+          "deliver({leaseId, attempt, runnerId, run, at})",
+          "export() / events() / replay(events)"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "lease-reducer",
+        "name": "事件 reducer 与重建",
+        "responsibility": "applyLeaseEvent 作为唯一纯状态归约器，被在线表与 rebuildLeaseTable 共用，保证事件流可从头幂等重放出与在线表一致的租约表。",
+        "interfaces": [
+          "applyLeaseEvent(state, event)",
+          "rebuildLeaseTable(events)"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "manager-lease-wiring",
+        "name": "ChildManager 租约接线",
+        "responsibility": "每个 runner 实例持有 executionLeases 表；turn({leaseId, attempt}) 走租约交付路径（运行期心跳、结束结算、重复交付返回既有终态结果）；reclaimExecutionLeases() 按当前 runner 范围回收僵死租约。",
+        "interfaces": [
+          "ChildManager.turn(entry, sessionId, text, {leaseId, attempt})",
+          "ChildManager.reclaimExecutionLeases(opts)",
+          "ChildManager.executionLeases"
+        ],
+        "dependsOn": [
+          "execution-lease-table"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "agent-runner 执行租约表与追加事件日志",
+        "心跳超时判定、expired + attempt+1 回收与 runner 范围隔离",
+        "交付幂等键 lease_id#attempt 与既有终态返回",
+        "rerun / resume 模式区分与 checkpoint 传递",
+        "ChildManager 的租约交付接线与回收入口"
+      ],
+      "doesNotOwn": [
+        "facet 内核账本 / task_claims 任务认领及其状态机",
+        "flotilla 会话级 lease 绑定（flotilla/lease-binding.mjs 的 session active/interrupted/resumed/closed）",
+        "子进程/ACP 运行时生命周期与跨进程持久化存储",
+        "a2a 投递层的重试策略与 attempt 分配"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-EXEC-LEASE-1",
+        "decision": "在线租约表与重建共用同一个 reducer：所有变更先 emit 事件再 applyLeaseEvent，rebuildLeaseTable 从事件流去重排序后重放。",
+        "consequence": "重建结果与在线表一致性由构造保证，但每个状态变更都必须表达为事件；新增字段需同步事件载荷与 reducer。"
+      },
+      {
+        "id": "ADR-EXEC-LEASE-2",
+        "decision": "reclaim 把 attempt 递增为下一次尝试编号并置 status=expired；旧 attempt 的迟到心跳/结算被围栏拒绝，旧 attempt 的重复交付立即返回 expired 而不再等待僵尸执行的 promise。",
+        "consequence": "attempt 表示当前/下一次尝试号；过期执行无法覆盖新状态；调用方重投必须使用递增后的 attempt 才会被视为 rerun/resume。"
+      },
+      {
+        "id": "ADR-EXEC-LEASE-3",
+        "decision": "续跑与重跑由上一 attempt 是否记录 checkpoint 自动判定，而不是由调用方额外声明：resume 时 run 收到 resumeFrom，rerun 时 resumeFrom 为 null。",
+        "consequence": "调用方无需额外字段即可区分两种语义；checkpoint 需保持可克隆的 JSON 形状，否则会退化为 null 从而判为 rerun。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test --test-reporter=spec agent-runner/test/execution-lease.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（A1/A2/A3、rerun vs resume、manager 接线）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test --test-reporter=spec agent-runner/test/flotilla-lease.test.mjs agent-runner/test/flotilla-lease-events.test.mjs agent-runner/test/flotilla-manager-route.test.mjs",
+        "result": "tests 29 / pass 29 / fail 0（相关会话租约与 manager 路由回归）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test --test-reporter=spec agent-runner/test/listener.test.mjs agent-runner/test/mandate-verdict.test.mjs agent-runner/test/storage-pass-ops.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（导入 manager.js 的既有单测回归）",
+        "status": "passed"
+      },
+      {
+        "check": "node --check agent-runner/manager.js && node --check agent-runner/execution-lease.mjs",
+        "result": "syntax ok",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-LEASE-1",
+        "risk": "租约表与事件日志仅驻留进程内存，进程崩溃后未落盘的事件无法重建现场。",
+        "mitigation": "调用方可周期性持久化 events() 并在启动时 rebuildLeaseTable 恢复；按工作包 scope 本机制不接入 facet 内核账本。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-LEASE-2",
+        "risk": "ChildManager 仅在显式传入 leaseId/attempt 时启用租约交付路径，a2a 投递面尚未自动携带该字段。",
+        "mitigation": "后续在 a2a 投递层按 taskId+attempt 传入 leaseId/attempt，并定时调用 reclaimExecutionLeases() 启用多机自动恢复。",
+        "severity": "medium"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "execution-lease-module",
+      "path": "../../../../../agent-runner/execution-lease.mjs"
+    },
+    {
+      "id": "manager-wiring",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "execution-lease-tests",
+      "path": "../../../../../agent-runner/test/execution-lease.test.mjs"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-017-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化并补全执行租约机制架构规格（不变量、组件、边界、决策、验证与风险），状态更新为 review"
+    }
+  ]
+}
