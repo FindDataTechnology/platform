@@ -12,6 +12,7 @@ import { saveSprintRecord, readSprintRecord } from "../lib/facet-sprint.js";
 import { evaluateRun, buildModeScorecards, wilsonInterval } from "../lib/tide-evaluation.js";
 import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
 import { buildDispatchHealth, readDispatchLedgerSnapshot } from "../lib/tide-dispatch-health.js";
+import { ackAlert, clearAlertAck, loadAlertState } from "../lib/tide-alert-store.js";
 import { runBaselineRow, loadBenchmarkRecords, selectBenchmarkRows, saveBenchmarkPlan, listBenchmarkPlans, saveBenchmarkReport, loadBenchmarkReport } from "../lib/tide-benchmark-runner.js";
 import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
@@ -306,6 +307,47 @@ test("monitoring uses heartbeatAt and honors active alert acknowledgements", () 
   assert.equal(acked.alerts.find((a) => a.code === "RUN_STALLED").acknowledged, true);
   const expired = { acks: { "RUN_STALLED:run-stale-ack": { alertId: "RUN_STALLED:run-stale-ack", acknowledgedAt: now - 1000, expiresAt: now - 1 } } };
   assert.equal(buildTideHealth({ records: [old], now, staleRunMs: 900_000, alertState: expired }).status, "degraded");
+});
+
+test("alert acknowledgements migrate from legacy JSON to shared PG and fall back to JSON without PG", () => {
+  const root = tmpDir("tide-alert-store-");
+  const stateFile = path.join(root, "alert-acks.json");
+  fs.writeFileSync(stateFile, JSON.stringify({
+    schema: "tide-alert-acks/1",
+    acks: { "LOW_VERIFIED_COMPLETION:fast-sprint": { alertId: "LOW_VERIFIED_COMPLETION:fast-sprint", acknowledgedAt: 1000, expiresAt: 9999999999999, note: "legacy", by: "agent" } },
+    updatedAt: 1000,
+  }), "utf8");
+  const rows = new Map();
+  const fakeDb = {
+    prepare(sql) {
+      const q = String(sql).replace(/\s+/g, " ").trim();
+      if (q.startsWith("CREATE TABLE")) return { run() { return { changes: 0 }; } };
+      if (q.startsWith("SELECT alert_id")) return { all() { return [...rows.values()]; } };
+      if (q.startsWith("DELETE FROM")) return { run() { rows.clear(); return { changes: 1 }; } };
+      if (q.startsWith("INSERT INTO")) return { run(p) { rows.set(p.alert_id, { ...p }); return { changes: 1 }; } };
+      throw new Error(`unexpected sql: ${q}`);
+    },
+    transaction(fn) { return (...args) => fn(...args); },
+  };
+  const env = { ...process.env, TIDE_ALERT_STATE_FILE: stateFile };
+  const migrated = loadAlertState(null, { env, db: fakeDb });
+  assert.equal(migrated.backend, "postgres");
+  assert.equal(migrated.migratedFromFile, true);
+  assert.equal(migrated.acks["LOW_VERIFIED_COMPLETION:fast-sprint"].note, "legacy");
+  assert.equal(rows.size, 1);
+  const ack = ackAlert("RUN_STALLED:run-x", { hours: 24, note: "pg ack", by: "tester", now: 5000, env, db: fakeDb });
+  assert.equal(ack.backend, "postgres");
+  assert.equal(rows.size, 2);
+  const loaded = loadAlertState(null, { env, db: fakeDb });
+  assert.equal(loaded.acks["RUN_STALLED:run-x"].note, "pg ack");
+  const cleared = clearAlertAck("RUN_STALLED:run-x", { env, db: fakeDb });
+  assert.equal(cleared.removed, true);
+  assert.equal(rows.size, 1);
+  const fallbackEnv = { ...process.env, TIDE_ALERT_STATE_FILE: stateFile };
+  const fileOnly = loadAlertState(null, { env: fallbackEnv });
+  assert.equal(fileOnly.backend, "file");
+  ackAlert("RUN_STALLED:file-x", { hours: 24, note: "file ack", env: fallbackEnv });
+  assert.equal(loadAlertState(null, { env: fallbackEnv }).acks["RUN_STALLED:file-x"].note, "file ack");
 });
 
 test("benchmark baseline runner executes an isolated worktree and feeds strict report", async () => {

@@ -907,16 +907,17 @@ export async function modeMain(argv = [], deps = {}) {
 
     if (cmd === "monitor") {
       if (flags["list-acks"]) {
-        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), state: loadAlertState() }));
+        const state = loadAlertState(null, { env: process.env });
+        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), backend: state.backend ?? "file", state }));
         return 0;
       }
       if (flags["ack-alert"]) {
-        const ack = ackAlert(String(flags["ack-alert"]), { hours: flags.hours ?? 24, note: String(flags.note ?? ""), by: String(flags.by ?? "operator") });
-        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), ack }));
+        const ack = ackAlert(String(flags["ack-alert"]), { hours: flags.hours ?? 24, note: String(flags.note ?? ""), by: String(flags.by ?? "operator"), env: process.env });
+        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), backend: ack.backend ?? "file", ack }));
         return 0;
       }
       if (flags["unack-alert"]) {
-        const out = clearAlertAck(String(flags["unack-alert"]));
+        const out = clearAlertAck(String(flags["unack-alert"]), { env: process.env });
         log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), ...out }));
         return 0;
       }
@@ -925,8 +926,8 @@ export async function modeMain(argv = [], deps = {}) {
       const workstreams = listWorkstreams();
       const modeDrifts = listWorkstreamModeDrifts({ env: process.env });
       const generatedAt = Date.now();
-      const dispatch = loadDispatchHealth({ now: generatedAt });
-      const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now: generatedAt, dispatch });
+      const dispatch = loadDispatchHealth({ now: generatedAt, env: process.env });
+      const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now: generatedAt, dispatch, env: process.env });
       const payload = {
         ok: true,
         schema: "tide-monitor/1",

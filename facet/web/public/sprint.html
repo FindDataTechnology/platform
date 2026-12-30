@@ -2881,7 +2881,7 @@
     const dispatchStatus = Object.entries(dispatch.statusCounts || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ":" + v).join(" · ") || "—";
     const dispatchHtml = dispatch.available
       ? '<div class="muted" style="font-size:12px;margin-bottom:6px">任务 ' + (dispatch.tasks ?? 0) + ' · 活跃 ' + (dispatch.activeTasks ?? 0) + ' / 滞留 ' + (dispatch.stalledTasks ?? 0) + ' · 24h 完成 ' + (dispatch.tasksCompleted24h ?? 0) + ' · 24h 事件 ' + (dispatch.taskEvents24h ?? 0) + ' · 状态分布：' + esc(dispatchStatus) + '</div>'
-        + '<div class="muted" style="font-size:12px;margin-bottom:6px">节点注册表：' + (dispatch.nodesAvailable ? (dispatch.nodesOnline ?? 0) + ' 在线 / ' + (dispatch.nodesOffline ?? 0) + ' 离线 / ' + (dispatch.nodesTotal ?? 0) + ' 总计' + (dispatch.nodesError ? '（' + esc(dispatch.nodesError) + '）' : '') : '不可用' + (dispatch.nodesError ? '：' + esc(dispatch.nodesError) : '')) + '</div>'
+        + '<div class="muted" style="font-size:12px;margin-bottom:6px">节点注册表：' + (dispatch.nodesAvailable ? (dispatch.nodesOnline ?? 0) + ' 在线 / ' + (dispatch.nodesOffline ?? 0) + ' 离线 / ' + (dispatch.nodesTotal ?? 0) + ' 总计' + (dispatch.nodesError ? '（' + esc(dispatch.nodesError) + '）' : '') : '不可用' + (dispatch.nodesError ? '：' + esc(dispatch.nodesError) : '')) + ' <button type="button" data-dispatch-reclaim="1" title="扫描共享台账，把离线节点超过租约的活跃任务退回 offered">回收过期节点租约</button></div>'
         + '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th align="left">节点</th><th>状态</th><th align="left">主机</th><th align="left">harness</th><th align="left">能力</th><th align="left">项目</th><th>活跃 / 已分配 / 滞留</th><th align="left">任务状态分布</th><th>最近心跳</th></tr></thead><tbody>' + (nodeRows || '<tr><td colspan="9" class="muted">暂无节点数据</td></tr>') + '</tbody></table></div>'
       : '<div class="muted" style="font-size:12px">派发台账不可用：' + esc(dispatch.error?.message || "未知原因") + '</div>';
     const activeDispatch = Array.isArray(dispatch.active) && dispatch.active.length
@@ -2980,6 +2980,25 @@
     }
   }
 
+  async function reclaimDispatchLeases() {
+    if (!window.confirm("回收过期节点租约？将扫描共享台账并把离线节点超时的活跃任务退回 offered。")) return;
+    try {
+      const res = await fetch("/api/facet/tide-dispatch/reclaim", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      let out = null;
+      try { out = await res.json(); } catch { out = null; }
+      if (!res.ok || !out || !out.ok) throw new Error((out && (out.detail || out.error)) || ("HTTP " + res.status));
+      window.alert("租约回收完成：扫描 " + (out.scanned ?? 0) + " 个活跃任务，回收 " + (out.count ?? 0) + " 个（租约 " + Math.round((out.leaseMs ?? 0) / 1000) + "s）");
+      await loadMonitor();
+    } catch (err) {
+      window.alert("回收过期节点租约失败：" + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
   async function migrateMonitorWorkstream(id) {
     try {
       const res = await fetch("/api/tide/workstreams/action", {
@@ -3005,6 +3024,11 @@
   document.addEventListener("click", (e) => {
     const btn = e.target && e.target.closest ? e.target.closest("[data-benchmark-export]") : null;
     if (btn) void exportBenchmarkReport(btn.getAttribute("data-benchmark-export"));
+  });
+
+  document.addEventListener("click", (e) => {
+    const reclaimBtn = e.target && e.target.closest ? e.target.closest("[data-dispatch-reclaim]") : null;
+    if (reclaimBtn) void reclaimDispatchLeases();
   });
 
   document.addEventListener("click", (e) => {

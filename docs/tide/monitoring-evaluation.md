@@ -63,7 +63,7 @@
 
 FACET 派发健康投影：监控直接读取 FACET 派发内核使用的 `task_ledger`/`task_events`（`lib/tide-dispatch-health.js`），不另建第二套派发状态；数据库不可用时返回 `dispatch.available=false`，不阻塞其他监控项。多节点维度复用共享 `work_nodes` 注册表（`lib/facet-work-nodes.js`，与节点派发路由同一读取实现），按 `lease_owner`/`assign_to` 把台账任务归到节点，输出 `nodes`（状态/harness/能力/项目/心跳/任务状态分布/active/assigned/stalled）与 `nodesOnline`/`nodesOffline`，`/api/tide/monitor`、`facet mode monitor` 与 `/sprint` 面板同源。
 
-告警生命周期：`facet mode monitor --ack-alert <id> [--hours 24] [--note ...]` 把某条告警标记为已确认（写入 `~/.facet/dispatch/telemetry/alert-acks.json`，到期自动失效），已确认告警仍在列表中并带 `acknowledged:true`，但不计入健康状态和未确认数；`--unack-alert <id>` 取消，`--list-acks` 查看。
+告警生命周期：`facet mode monitor --ack-alert <id> [--hours 24] [--note ...]` 把某条告警标记为已确认（优先写入共享 PostgreSQL 表 `tide_alert_acks`，多机共享；共享库不可用时回退本机 `~/.facet/dispatch/telemetry/alert-acks.json`，首次为空表时自动导入旧 JSON 一次；到期自动失效），已确认告警仍在列表中并带 `acknowledged:true`，但不计入健康状态和未确认数；`--unack-alert <id>` 取消，`--list-acks` 查看。
 
 ## 可视化与 CLI
 
@@ -75,7 +75,7 @@ HTTP（同源读）：
 - `GET /api/tide/modes/route?goal=...&strategy=balanced`：任务画像路由推荐；可传 `profile=<json>`。
 - `GET /api/tide/modes/benchmark?plan=plan.json`：按计划评估已打标 run（计划已落盘时可省略 `plan` 取最新）；合并 mode 历史记录与 baseline 臂记录（`~/.facet/benchmarks/<id>/records`）统一评测。
 - `GET /api/tide/modes/benchmarks`：已落盘基准计划目录（`~/.facet/benchmarks/plans/*.json`），每条包含实时样本进度、对照结论、失败案例数与报告导出地址。
-- `POST /api/tide/monitor/ack`：`{action:"ack"|"unack", id, hours?, note?}` 在本机可写面确认/取消确认告警（同源 + 登录校验），写入 `alert-acks.json`，与 CLI `--ack-alert/--unack-alert` 同一存储。
+- `POST /api/tide/monitor/ack`：`{action:"ack"|"unack", id, hours?, note?}` 确认/取消确认告警（同源 + 登录校验），写入共享 `tide_alert_acks`（不可用时回退 `alert-acks.json`），与 CLI `--ack-alert/--unack-alert` 同一存储；响应与 CLI 均带 `backend`（`postgres`/`file`）。
 - `POST /api/tide/workstreams/action`：`{id, action:"mode-migrate", apply:true}` 显式迁移快照。
 
 `/sprint` 看板的「监控与评测」面板展示健康/告警（未确认告警可一键确认 24h，已确认可取消确认）、派发台账与多节点表（节点状态/harness/能力/项目/活跃与已分配任务/最近心跳/活跃派发任务）、严格记分卡、快照漂移，并可直接点击迁移；紧邻新增「跨模式基准评测」面板，列出已落盘计划的样本进度与对照结论，可一键导出完整报告 JSON。
@@ -111,3 +111,7 @@ facet mode benchmark report --plan plan.json [--bench-dir dir] [--out report.jso
 - 8 个内置 mode 的 `governance.params.preflight` 已统一为 `requireBlueprintStory: true` / `requireAcceptance: true`（版本 `1.2.0`，`fast-sprint` 原本已满足）。
 - 当前 `spec-driven` 对 `spec-contract` 任务适配度最高（0.95），适合 `ability-training` 这类规格/证据链任务；但历史严格 CI 样本仍少，不凭主观提升为全局默认。默认切换需通过基准达标与显式配置变更。
 - 自动批次验证：`facet sprint loop` 在集成本地有新增 integrated 包且当前集成 SHA 没有 CI 回执时，会自动运行 `provider=local` 的批次验证并写 `tide-ci-run/1`（可用 `--no-auto-verify` 关闭；`release.mode=none` 的探索类 mode 跳过）。本地回执用于统一验与评测证据；**落地 main 仍必须显式 release 且使用 governance 允许的 CI provider（如 `github-actions`）**。
+
+## 多节点租约回收
+
+`/sprint` 监控面板的多节点表提供“回收过期节点租约”按钮，调用 `POST /api/facet/tide-dispatch/reclaim`（同源+登录校验）；按共享台账扫描离线节点超过租约的活跃任务并退回 `offered`，返回 `scanned`/`count`/`reclaimed`/`leaseMs`，完成后自动刷新监控。
