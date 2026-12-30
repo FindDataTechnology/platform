@@ -1,0 +1,43 @@
+# add-domain-adapters 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令；实现落地后由 sprint 的证据阶段执行。
+scenarios:
+  # us-chart-adapter
+  - story: us-chart-adapter
+    scenario: ac-ca-1
+    kind: command-succeeds
+    target: 'node scripts/check-chart-bundle.mjs'
+    expect: "pass"
+  - story: us-chart-adapter
+    scenario: ac-ca-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/chart-adapter.test.mjs --test-name-pattern "MISSING_CHART_REGISTRATION"'
+    expect: "pass"
+  - story: us-chart-adapter
+    scenario: ac-ca-3
+    kind: command-succeeds
+    target: 'node scripts/visual-diff-sparkline.mjs'
+    expect: "pass"
+
+  # us-theme-bridge
+  - story: us-theme-bridge
+    scenario: ac-tb-1
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/theme-bridge.test.mjs --test-name-pattern "light|dark"'
+    expect: "pass"
+  - story: us-theme-bridge
+    scenario: ac-tb-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/theme-bridge.test.mjs --test-name-pattern "THEME_HARDCODED"'
+    expect: "pass"
+
+  # us-ai-surface-kit
+  - story: us-ai-surface-kit
+    scenario: ac-ai-1
+    kind: command-succeeds
+    target: 'node scripts/check-ai-surface-decision.mjs'
+    expect: "pass"
+  - story: us-ai-surface-kit
+    scenario: ac-ai-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/chat-surface.test.mjs --test-name-pattern "tool call|approval"'
+    expect: "pass"
