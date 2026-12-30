@@ -90,6 +90,7 @@ import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { DEFAULT_HEARTBEAT_TIMEOUT_MS, createExecutionLeaseTable } from "./execution-lease.mjs";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
+import { openSessionAbility } from "./session-workspace.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
 import { ACP_MEMORY_OVERLAY } from "./memory-discipline-acp.js";
@@ -191,6 +192,7 @@ function externalContextTail(name) {
 export class ChildManager {
   #slotWaiters = new Set(); // capacity-queue interval timers, cleared on shutdown
   #slotLeases = new Map(); // childKey → tenant-fair slot lease (released via #dropChild)
+  #sessionAbilities = new Map(); // `${childKey}\0${sessionId}` → 会话能力树（execution-plane-decoupling P1）
   #podLaneWaiters = new Set(); // pod in-flight-lane interval timers, cleared on shutdown
   #listeners = new Map(); // agentKey → http server (per-agent port, upstream #1734)
   #listenerWarnAt = new Map(); // agentKey → last bind-failure warn ts (log throttle, retries unthrottled)
@@ -946,6 +948,14 @@ export class ChildManager {
     if (current === undefined) return null;
     if (expected !== null && current !== expected) return null;
     this.children.delete(childKey);
+    // 会话能力树归 child 所有：child 退场时把它名下所有会话目录一起回收。会话目录
+    // 是平台产物，随槽位销毁不丢任何用户数据（用户数据在 dataDir 卷上）。
+    const prefix = `${childKey}\u0000`;
+    for (const [sidKey, opened] of this.#sessionAbilities) {
+      if (!sidKey.startsWith(prefix)) continue;
+      this.#sessionAbilities.delete(sidKey);
+      try { opened?.dispose?.(); } catch { /* 回收失败不许打断退场 */ }
+    }
     const lease = this.#slotLeases.get(childKey);
     if (lease) {
       this.#slotLeases.delete(childKey);
@@ -2772,7 +2782,29 @@ export class ChildManager {
       `[agent-runner] ${key}: memory preface ${memoryPreface.source} entries=${memoryPreface.entries} chars=${memoryPreface.chars}`
       + ` (mount=${mountedMemoryToken ? "on" : "off"}, preface=${this.config.memoryPrefaceEnabled !== false ? "on" : "off"})`,
     );
+    // 会话级能力挂载（execution-plane-decoupling P1 / C1）。开关默认关：关时下面
+    // provider 不注入，turn 走 spawn cwd，与老路径逐字节一致。开时同一个常驻 ACP
+    // 进程里的每个 session 各自物化到 `<homeRoot>/sessions/<sid>`，能力 digest 写在
+    // 该树里可核对——这就是「把 ability 挂到正在运转的 ACP 进程上」的落点。
+    const sessionAbilityEnabled = process.env.AGENT_RUNNER_SESSION_ABILITY === "1";
+    const sessionCwdProvider = sessionAbilityEnabled
+      ? async (sessionId) => {
+        const opened = openSessionAbility({
+          homeRoot: config.homeRoot,
+          sessionId,
+          entry,
+          skillContents,
+          harnessName,
+          memoryDiscipline,
+          log: this.log,
+        });
+        this.#sessionAbilities.set(`${key}\u0000${sessionId}`, opened);
+        this.log.log(`[agent-runner] ${key}: session ${sessionId} ability ${opened.reused ? "reused" : "materialized"} digest=${opened.digest.slice(0, 12)} cwd=${opened.workspace}`);
+        return opened.workspace;
+      }
+      : null;
     const spawnSpec = {
+      ...(sessionCwdProvider ? { sessionCwdProvider } : {}),
       // cwd = the materialized workspace: the harness's project root — the
       // persona file and native skills live there and the SDK's project
       // settings load from it. A declared data workspace no longer MOVES the

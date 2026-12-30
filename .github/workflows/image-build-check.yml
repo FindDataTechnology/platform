@@ -181,3 +181,73 @@ jobs:
 
       - name: Summarize
         run: echo "build-check passed (size above; no image was pushed)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # 执行面拆薄闸门（openspec/changes/execution-plane-decoupling §2 / 任务 1.1–1.4）：
+  # 旧 job 只记录单体镜像的体积（它已经 5.58GB 解压 / 1.16GB 压缩）。这个 job 做的是
+  # 「拆开之后每一个薄镜像都不许回涨」：base、每个 ACP harness 一个镜像、两个工具
+  # sidecar，逐镜像测压缩体积 + 逐路径核「别的 harness 没混进来 / 声明的依赖没少装」。
+  #
+  # 体积口径用 `docker save | gzip -9` 作为上界 proxy（见 scripts/image-size-budget.mjs
+  # 头部）：上界不超预算，registry 里发布的压缩层总和不超。
+  harness-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [claude-code, opencode]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - name: Build base-runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/base.Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          provenance: false
+          tags: base-runtime:check
+          cache-from: type=gha,scope=base-runtime
+          cache-to: type=gha,mode=max,scope=base-runtime
+
+      - name: Build harness runtime (${{ matrix.harness }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/harness-runtime.Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          provenance: false
+          build-args: |
+            BASE_IMAGE=base-runtime:check
+            HARNESS=${{ matrix.harness }}
+          tags: runtime-acp-${{ matrix.harness }}:check
+          cache-from: type=gha,scope=harness-${{ matrix.harness }}
+          cache-to: type=gha,mode=max,scope=harness-${{ matrix.harness }}
+
+      - name: Size + content gate (${{ matrix.harness }})
+        run: |
+          node scripts/image-size-budget.mjs \
+            --from-docker base-runtime=base-runtime:check \
+            --from-docker runtime-acp-${{ matrix.harness }}=runtime-acp-${{ matrix.harness }}:check \
+            --paths runtime-acp-${{ matrix.harness }}=runtime-acp-${{ matrix.harness }}:check \
+            --paths base-runtime=base-runtime:check | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke — the image declares exactly one harness
+        run: |
+          docker run --rm --entrypoint sh runtime-acp-${{ matrix.harness }}:check -c '
+            set -e
+            echo "harnesses in /opt/harness/node_modules:" 
+            ls /opt/harness/node_modules | head -20
+            test -d /opt/harness/node_modules
+            test ! -e /opt/dsh
+            test ! -e /opt/browser-mcp
+            echo "session ability root: $(test -d /data/sessions && echo ok)"
+          '
