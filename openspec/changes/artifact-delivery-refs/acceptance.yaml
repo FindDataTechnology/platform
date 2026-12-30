@@ -1,0 +1,16 @@
+# 故事场景证据声明：us-wxr-artifact-delivery.A1/A2
+# 判据自包含（不依赖外部对象存储/凭据）：两个场景均绑定
+# `node --test test/artifact-delivery-refs.test.mjs` 的命名用例：
+# - A1：同产物交付两次 → 同一内容哈希引用 + 对象存储只有一份（真盘对象存储适配器 + 真 git 侧引用映射文件）
+# - A2：对象存储不可达（抛错 + 真 S3 适配器连回环关闭端口）→ 显式失败 + 待重试记录 + 不写半截引用
+scenarios:
+  - story: us-wxr-artifact-delivery
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/artifact-delivery-refs.test.mjs
+    expect: "pass"
+  - story: us-wxr-artifact-delivery
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/artifact-delivery-refs.test.mjs
+    expect: "pass"
