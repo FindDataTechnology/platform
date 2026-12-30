@@ -3420,3 +3420,118 @@ page {
 .facet-bottom {
   height: 40px;
 }
+
+/* ── 项目页（S-mobile-shell-one-nav）：只读列表 ────────────────────────────
+   行高 88rpx = 44pt 触控地板（与消费版设计系统同一口径：手机上不存在比手指
+   更小的目标）。列是 ScrollView，靠 flex:1 吃掉剩余高度，不写死 vh——原生
+   tabBar 自己会占底部，页面区域已经是让出来的那块。 */
+.proj-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #fffdf8;
+}
+
+.proj-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 12px calc(env(safe-area-inset-bottom) + 16px);
+}
+
+.proj-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 88rpx;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #f0ece2;
+}
+
+.proj-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.proj-row-name {
+  font-size: 16px;
+  color: #1a1a17;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proj-row-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #8a8578;
+}
+
+.proj-row-copy {
+  flex: none;
+  min-width: 88rpx;
+  text-align: right;
+  font-size: 13px;
+  color: #6b6b66;
+  padding: 8px 0;
+}
+
+.proj-skel {
+  height: 88rpx;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: #f4f1ea;
+}
+
+.proj-err,
+.proj-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: #fff6f5;
+  border: 1px solid #f3d9d5;
+}
+
+.proj-err-text {
+  font-size: 14px;
+  color: #9a3412;
+  line-height: 1.5;
+}
+
+.proj-err-retry {
+  min-height: 88rpx;
+  line-height: 88rpx;
+  padding: 0 20px;
+  font-size: 15px;
+  color: #1a1a17;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.proj-empty {
+  background: #f7f5ef;
+  border-color: #ece7db;
+}
+
+.proj-empty-hint {
+  font-size: 12px;
+  color: #8a8578;
+}
+
+.proj-foot {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #8a8578;
+  line-height: 1.6;
+  text-align: center;
+}

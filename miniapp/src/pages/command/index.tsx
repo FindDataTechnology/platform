@@ -10,6 +10,7 @@ import { ScrollView, Text, View } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import PageHeader from "@/components/PageHeader";
 import { useVisiblePagesets } from "@/pagesets";
+import { openChatSession } from "@/lib/pending-chat";
 import {
   COMMAND_SUMMARY_ABSENT,
   fetchCommandSummary,
@@ -133,7 +134,7 @@ export default function CommandPage() {
                   key={p.askId}
                   className="command-card"
                   data-testid="mp-command-pending-item"
-                  onClick={() => Taro.navigateTo({ url: `/pages/chat/index?id=${p.sessionId}` })}
+                  onClick={() => openChatSession(p.sessionId, (opts) => void Taro.switchTab(opts))}
                 >
                   <View className="command-card-head">
                     <Text className="cron-chip cron-chip-running">等待答复</Text>

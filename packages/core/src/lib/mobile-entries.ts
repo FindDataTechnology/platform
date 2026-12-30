@@ -65,11 +65,8 @@ export const MOBILE_ENTRIES: MobileEntryDeclaration[] = [
   {
     slug: "projects",
     webPath: "/projects",
-    miniapp: {
-      target: "pages/projects/index",
-      ready: false,
-      pendingReason: "小程序还没有项目页（主包 11 页里没有 projects）；本轮只声明落点，页面与 tab 注册在 S-mobile-shell-one-nav 的 UI 半步里补",
-    },
+    // 只读项目列表（GET /api/projects）。手机不做重编辑，所以这一页没有写路径。
+    miniapp: { target: "pages/projects/index", ready: true },
     app: {
       target: "projects",
       ready: false,
@@ -79,16 +76,11 @@ export const MOBILE_ENTRIES: MobileEntryDeclaration[] = [
   {
     slug: "machines",
     webPath: "/machines",
-    miniapp: {
-      target: "pages/machines/index",
-      ready: false,
-      pendingReason: "小程序没有机器页；机器花名册是多机器主概念，落点先声明，页面在 UI 半步补",
-    },
-    app: {
-      target: "machines",
-      ready: false,
-      pendingReason: "原生没有 machines 屏（机器状态今天藏在 resources/cron 路径下）；需要新增 tabs/machines",
-    },
+    // 机器不是单独一页：小程序的多机开发页（看节点、看项目、派活）就是机器
+    // 花名册本身，底栏「机器」直接落在这里，不再另开一页重复同一份列表。
+    miniapp: { target: "pages/facet-work/index", ready: true },
+    // 原生同样落在既有的多机开发屏（app/src/app/facet-work.tsx）。
+    app: { target: "facet-work", ready: true },
   },
   {
     slug: "inbox",

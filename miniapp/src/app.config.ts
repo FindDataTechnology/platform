@@ -41,7 +41,33 @@ export default defineAppConfig({
     "pages/zhiyu/room/index",
     // 多机开发（mobile-clients）：手机端控制面，走网关代理到 FACET。
     "pages/facet-work/index",
+    // 项目（S-mobile-shell-one-nav）：手机端「项目」主入口，只读。
+    "pages/projects/index",
   ],
+  // 手机主入口固定四格（chat / projects / machines / inbox），顺序与
+  // @platform/core 的 MOBILE_PRIMARY_SLUGS 一致，三端同一套（对账门
+  // scripts/mobile-parity-gate.mjs 会核对落点确实注册在 pages 里）。
+  //
+  // 为什么在这里开原生 tabBar 而不是自绘：原生 tabBar 由微信自己占位，页面
+  // 区域自动让出安全区与底栏高度——十二个主包页面不必各自补一段底部留白，
+  // 也就没有「某一页忘了补、内容被底栏压住」这类只在真机上才看得见的问题。
+  // 自绘的 custom tabBar 换不到这个保证，还要自己同步选中态。
+  //
+  // iconPath 刻意不填：这四格只用文字。微信的 iconPath 是可选项，缺省即纯文字
+  // 按钮；填了就要维护 8 张 81px 位图，而它们和设计语言里的字形（对话/项目/
+  // 机器/待办）并不一一对应，反而更容易画错。
+  tabBar: {
+    color: "#6b6b66",
+    selectedColor: "#1a1a17",
+    backgroundColor: "#fffdf8",
+    borderStyle: "white",
+    list: [
+      { pagePath: "pages/chat/index", text: "对话" },
+      { pagePath: "pages/projects/index", text: "项目" },
+      { pagePath: "pages/facet-work/index", text: "机器" },
+      { pagePath: "pages/inbox/index", text: "待办" },
+    ],
+  },
   // 业务页集的独立分包（add-erp-miniapp-pagesets 的六套页集；P1 UE、P2 SE+SP、
   // P3 CP，以及 restaurant.ops / agriculture.entry）。每套一个 root，pages 是
   // root 下的相对页名；跟 registry.ts 的 pages[] 一一对应（路径 = root + "/" +

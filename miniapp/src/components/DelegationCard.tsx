@@ -5,6 +5,7 @@
 
 import { Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
+import { openChatSession } from "@/lib/pending-chat";
 import { useCronStore, type Block, type CronJob } from "@platform/core";
 import { wsSend } from "@/lib/runtime";
 
@@ -32,7 +33,9 @@ export function DelegationCard({ block }: { block: Extract<Block, { kind: "tool"
   const open = () => {
     if (!task?.sessionId) return;
     wsSend({ type: "switch_session", id: task.sessionId });
-    Taro.navigateTo({ url: `/pages/chat/index?id=${task.sessionId}` });
+    // 对话是底栏 tab：navigateTo 打不开 tab 页，switchTab 又不吃 query，
+    // 所以 intent 先放内存（lib/pending-chat），chat 页 onShow 时取走。
+    openChatSession(task.sessionId, (opts) => void Taro.switchTab(opts));
   };
 
   return (

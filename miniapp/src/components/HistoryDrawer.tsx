@@ -323,7 +323,7 @@ export default function HistoryDrawer({
                 <View
                   className="grp-sec-link"
                   data-testid="mp-inbox-entry"
-                  onClick={() => Taro.navigateTo({ url: "/pages/inbox/index" })}
+                  onClick={() => void Taro.switchTab({ url: "/pages/inbox/index" })}
                 >
                   <Text>等你处置 · 在途 ›</Text>
                 </View>
@@ -343,7 +343,7 @@ export default function HistoryDrawer({
                 <View
                   className="grp-sec-link"
                   data-testid="mp-facet-entry"
-                  onClick={() => Taro.navigateTo({ url: "/pages/facet-work/index" })}
+                  onClick={() => void Taro.switchTab({ url: "/pages/facet-work/index" })}
                 >
                   <Text>机器 · 项目 · 派活 ›</Text>
                 </View>

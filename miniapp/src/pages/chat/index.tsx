@@ -13,6 +13,7 @@ import HistoryDrawer from "@/components/HistoryDrawer";
 import DemoQuotaCard from "@/components/DemoQuotaCard";
 import { CaptureEntry } from "@/components/CaptureEntry";
 import { topInsets } from "@/lib/top-insets";
+import { takePendingChatSession } from "@/lib/pending-chat";
 import { SelectionPanel, type PanelPickKind, type PanelRow } from "@/components/SelectionPanel";
 import { recentStrip, relativeTime, showcaseCards } from "@/lib/showcase";
 import { TurnView } from "@/components/TurnView";
@@ -220,15 +221,22 @@ export default function ChatPage() {
   const router = useRouter();
   const deepLinkId = router.params?.id;
   const deepLinkHandled = useRef<string | null>(null);
+  // 对话成了底栏 tab 之后，switchTab 带不了 query，所以「点一条待办/委派卡片
+  // 进到某个会话」改走 lib/pending-chat：意图先放内存，本页 onShow 取一次。
+  // 带上自增序号，同一个会话被点第二次也照样重新切。
+  const [pendingSwitch, setPendingSwitch] = useState<{ id: string; seq: number } | null>(null);
   useEffect(() => {
-    if (!deepLinkId || deepLinkHandled.current === deepLinkId || status !== "connected") return;
-    deepLinkHandled.current = deepLinkId;
-    if (useChatStore.getState().currentSessionId === deepLinkId) {
-      markSessionSeen(deepLinkId);
+    const target = pendingSwitch?.id ?? deepLinkId;
+    if (!target || status !== "connected") return;
+    // 带参数的深链只处理一次；跨页意图按 seq 每次都算新的一次。
+    if (!pendingSwitch && deepLinkHandled.current === target) return;
+    if (!pendingSwitch) deepLinkHandled.current = target;
+    if (useChatStore.getState().currentSessionId === target) {
+      markSessionSeen(target);
       return;
     }
-    if (runtime.send({ type: "switch_session", id: deepLinkId })) markSessionSeen(deepLinkId);
-  }, [deepLinkId, status]);
+    if (runtime.send({ type: "switch_session", id: target })) markSessionSeen(target);
+  }, [deepLinkId, pendingSwitch, status]);
 
   // Outline jumps need the ScrollView's viewport height to detect "back at
   // the bottom" (onScroll gives scrollHeight/scrollTop, not the view size).
@@ -410,6 +418,8 @@ export default function ChatPage() {
   useDidShow(() => {
     setDemo(isDemoAccount() || isDemoBase());
     runtime.onForeground();
+    const pending = takePendingChatSession();
+    if (pending) setPendingSwitch((prev) => ({ id: pending, seq: (prev?.seq ?? 0) + 1 }));
   });
 
   // Quota-end draft restoration (add-mp-demo-quota-end): the rejected prompt
