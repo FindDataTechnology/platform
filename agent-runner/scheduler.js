@@ -276,8 +276,18 @@ export class TenantFairQueue {
       // failed sync is logged; the ledger's per-acquire policy fallback still
       // enforces this caller's quota.
       this.#policyChain = this.#policyChain
-        .then(() => this.#ledger.declarePolicy(tenant, { maxConcurrent, weight }))
-        .catch((e) => this.#log?.warn?.(`[agent-runner] tenant ${tenant} shared quota policy sync failed: ${e?.message || e}`));
+        .then(() => this.#ledger.declarePolicy(tenant, { maxConcurrent, weight, runnerId: this.#runnerId }))
+        .catch((e) => {
+          this.#log?.warn?.(`[agent-runner] tenant ${tenant} shared quota policy sync failed: ${e?.message || e}`);
+          if (e?.code === "POLICY_CONFLICT") {
+            this.#emit("tenant_policy_conflict", null, {
+              tenant,
+              code: e.code,
+              existing: e.existing ?? null,
+              requested: e.requested ?? { maxConcurrent, weight },
+            });
+          }
+        });
     }
     this.#drain();
   }

@@ -1096,6 +1096,63 @@ const CHECKS = {
     }
     return "真跑 PG：无释放事件时轮询指数退避（查询次数显著低于固定 25ms），超时准时 TENANT_QUEUE_TIMEOUT 且无残留 waiter（A2）";
   },
+  "us-wxr-tenant-policy-conflict.A1": () => {
+    // 真跑 PG 共享账本：账本已有租户策略时另一副本声明不同 max_concurrent/weight →
+    // 结构化 POLICY_CONFLICT 拒绝且账本原策略不被覆盖；仅显式 force 覆盖才更新。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-policy-conflict.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-policy-conflict A1 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-policy-conflict A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：冲突声明以 POLICY_CONFLICT 拒绝且不覆盖账本原策略，冲突被记录；显式 force 才更新（A1）";
+  },
+  "us-wxr-tenant-policy-conflict.A2": () => {
+    // 真跑 PG 共享账本：相同声明幂等成功不记冲突；冲突在 snapshot 与调度器 tenant_policy_conflict 事件中可见。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-policy-conflict.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-policy-conflict A2 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-policy-conflict A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：相同声明幂等成功，冲突在账本 snapshot 与 tenant_policy_conflict 事件中可见（A2）";
+  },
+  "us-wxr-tenant-weighted-shared.A1": () => {
+    // 真跑 PG 共享账本：两租户 weight 3:1 竞争准入 12 轮，SWRR 胜出序列计数恰为 3:1（非 FIFO 1:1）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-weighted-shared.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-weighted-shared A1 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-weighted-shared A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：共享账本 weight 3:1 两租户 12 轮竞争，SWRR 派发计数 9:3 符合权重（A1）";
+  },
+  "us-wxr-tenant-weighted-shared.A2": () => {
+    // 真跑 PG 共享账本：缺省 weight=1 退化为公平轮转（8 轮 4:4）；权重更新后下一轮起按新权重派发。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-weighted-shared.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-weighted-shared A2 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-weighted-shared A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：缺省权重 1 公平轮转（8 轮 4:4），权重更新后下一轮起按新权重 1:3 派发（8 轮 2:6）（A2）";
+  },
   "us-wxr-lease-semantics.A1": () => {
     // 真跑 execution-lease：serving 租约心跳停超时 → 回收为 expired 且 attempt+1，
     // 同 runner 其他租约不受影响（2 条 A1 用例）。

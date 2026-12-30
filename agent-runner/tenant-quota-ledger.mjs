@@ -68,6 +68,8 @@ import { createHash, randomUUID } from "node:crypto";
 
 export const TENANT_QUEUE_TIMEOUT = "TENANT_QUEUE_TIMEOUT";
 export const SLOT_RECLAIMED_EVENT = "tenant_slot_reclaimed";
+export const TENANT_POLICY_CONFLICT = "POLICY_CONFLICT";
+const POLICY_CONFLICT_HISTORY_MAX = 200;
 export const DEFAULT_SLOT_TTL_MS = 60_000;
 export const DEFAULT_POLL_INTERVAL_MS = 25;
 export const DEFAULT_MAX_POLL_INTERVAL_MS = 1_000;
@@ -79,6 +81,8 @@ export const TENANT_QUOTA_LEDGER_TABLES = Object.freeze({
   policies: "agent_runner_tenant_quota_policies",
   slots: "agent_runner_tenant_quota_slots",
   waiters: "agent_runner_tenant_quota_waiters",
+  policyConflicts: "agent_runner_tenant_policy_conflicts",
+  scheduler: "agent_runner_tenant_scheduler_weights",
 });
 
 const SCHEMA_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -123,7 +127,7 @@ function resolveHeartbeatInterval(ttlMs, requested) {
 }
 
 function ledgerDdl(schema) {
-  const { policies, slots, waiters } = TENANT_QUOTA_LEDGER_TABLES;
+  const { policies, slots, waiters, policyConflicts, scheduler } = TENANT_QUOTA_LEDGER_TABLES;
   return [
     `CREATE TABLE IF NOT EXISTS ${schema}.${policies} (
       tenant TEXT PRIMARY KEY,
@@ -156,6 +160,25 @@ function ledgerDdl(schema) {
       updated_at BIGINT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_${waiters}_tenant_state ON ${schema}.${waiters}(tenant, state)`,
+    // us-wxr-tenant-policy-conflict: conflicting declarations are recorded
+    // (never silently overwriting the ledger's policy).
+    `CREATE TABLE IF NOT EXISTS ${schema}.${policyConflicts} (
+      conflict_id BIGSERIAL PRIMARY KEY,
+      tenant TEXT NOT NULL,
+      existing_max_concurrent INTEGER NOT NULL,
+      existing_weight INTEGER NOT NULL,
+      requested_max_concurrent INTEGER NOT NULL,
+      requested_weight INTEGER NOT NULL,
+      runner_id TEXT,
+      at BIGINT NOT NULL
+    )`,
+    // us-wxr-tenant-weighted-shared: smooth weighted round-robin state shared
+    // by all replicas so the winning tenant sequence is identical everywhere.
+    `CREATE TABLE IF NOT EXISTS ${schema}.${scheduler} (
+      tenant TEXT PRIMARY KEY,
+      current_weight BIGINT NOT NULL DEFAULT 0,
+      updated_at BIGINT NOT NULL
+    )`,
   ];
 }
 
@@ -189,6 +212,8 @@ export function createPostgresTenantQuotaLedger({
   const policies = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.policies}`;
   const slots = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.slots}`;
   const waiters = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.waiters}`;
+  const policyConflicts = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.policyConflicts}`;
+  const scheduler = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.scheduler}`;
   const pollMs = Number.isFinite(Number(pollIntervalMs)) && Number(pollIntervalMs) > 0 ? Number(pollIntervalMs) : DEFAULT_POLL_INTERVAL_MS;
   const maxPollCandidate = Number(maxPollIntervalMs);
   const maxPollMs =
@@ -201,6 +226,7 @@ export function createPostgresTenantQuotaLedger({
 
   const listeners = new Set();
   const reclaims = [];
+  const conflicts = [];
   const heldLeases = new Map(); // slotId → lease auto-renewed by this ledger
   let heartbeatTimer = null;
 
@@ -540,7 +566,7 @@ export function createPostgresTenantQuotaLedger({
     return Number.isFinite(maxConcurrent) ? maxConcurrent : null;
   }
 
-  async function declarePolicy(tenant, { maxConcurrent, weight = 1 } = {}) {
+  async function declarePolicy(tenant, { maxConcurrent, weight = 1, force = false, runnerId = null } = {}) {
     const id = String(tenant ?? "").trim();
     if (!id) throw new Error("declarePolicy requires a tenant");
     const max = Number(maxConcurrent);
@@ -548,12 +574,55 @@ export function createPostgresTenantQuotaLedger({
     if (!Number.isInteger(max) || max <= 0) throw new Error(`declarePolicy: maxConcurrent must be a positive integer (got ${JSON.stringify(maxConcurrent)})`);
     if (!Number.isInteger(w) || w <= 0) throw new Error(`declarePolicy: weight must be a positive integer (got ${JSON.stringify(weight)})`);
     const at = now();
-    await pool.query(
-      `INSERT INTO ${policies} (tenant, max_concurrent, weight, updated_at) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (tenant) DO UPDATE SET max_concurrent = EXCLUDED.max_concurrent, weight = EXCLUDED.weight, updated_at = EXCLUDED.updated_at`,
-      [id, max, w, at],
+    const out = await withTenantLock(id, async (client) => {
+      const cur = (await client.query(`SELECT max_concurrent, weight FROM ${policies} WHERE tenant = $1 FOR UPDATE`, [id]))?.rows?.[0];
+      if (!cur) {
+        await client.query(`INSERT INTO ${policies} (tenant, max_concurrent, weight, updated_at) VALUES ($1, $2, $3, $4)`, [id, max, w, at]);
+        return { ok: true, unchanged: false, overridden: false };
+      }
+      const existing = { maxConcurrent: Number(cur.max_concurrent), weight: Number(cur.weight) };
+      if (existing.maxConcurrent === max && existing.weight === w) {
+        await client.query(`UPDATE ${policies} SET updated_at = $2 WHERE tenant = $1`, [id, at]);
+        return { ok: true, unchanged: true, overridden: false, existing };
+      }
+      if (!force) return { ok: false, conflict: { tenant: id, existing, requested: { maxConcurrent: max, weight: w } } };
+      await client.query(`UPDATE ${policies} SET max_concurrent = $2, weight = $3, updated_at = $4 WHERE tenant = $1`, [id, max, w, at]);
+      return { ok: true, unchanged: false, overridden: true, existing };
+    });
+    if (out.ok) {
+      return {
+        tenant: id,
+        maxConcurrent: max,
+        weight: w,
+        ...(out.unchanged ? { unchanged: true } : {}),
+        ...(out.overridden ? { overridden: true, previous: out.existing } : {}),
+      };
+    }
+    // Record the conflict outside the decision transaction (which committed no
+    // change) so it stays visible in snapshot/listPolicyConflicts and never
+    // silently overwrites the existing policy.
+    let record = { conflictId: null, ...out.conflict, runnerId: runnerId == null ? null : String(runnerId), at };
+    try {
+      const res = await pool.query(
+        `INSERT INTO ${policyConflicts} (tenant, existing_max_concurrent, existing_weight, requested_max_concurrent, requested_weight, runner_id, at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING conflict_id`,
+        [id, out.conflict.existing.maxConcurrent, out.conflict.existing.weight, max, w, record.runnerId, at],
+      );
+      record = { ...record, conflictId: Number(res?.rows?.[0]?.conflict_id ?? 0) };
+    } catch {
+      /* recording must never hide the conflict */
+    }
+    conflicts.push(record);
+    if (conflicts.length > POLICY_CONFLICT_HISTORY_MAX) conflicts.shift();
+    const err = new Error(
+      `tenant ${id} quota policy conflict: ledger has max_concurrent=${out.conflict.existing.maxConcurrent}, weight=${out.conflict.existing.weight}; requested max_concurrent=${max}, weight=${w} (pass force:true to override)`,
     );
-    return { tenant: id, maxConcurrent: max, weight: w };
+    err.code = TENANT_POLICY_CONFLICT;
+    err.tenant = id;
+    err.existing = out.conflict.existing;
+    err.requested = out.conflict.requested;
+    err.conflict = record;
+    throw err;
   }
 
   async function readPolicyRow(tenant) {
@@ -605,9 +674,15 @@ export function createPostgresTenantQuotaLedger({
     return { waiterId: Number(row.waiter_id), tenant: id, enqueuedAt: at };
   }
 
-  // Admit ONLY the head of the tenant's waiting line when a slot is free.
-  // Expired slots of this tenant are reclaimed before the quota count, and
-  // other tenants' expired slots do not count as occupying their quota.
+  // Weighted admission across tenants. Only the head of a tenant's waiting
+  // line can be admitted. Among tenants that have a waiting head AND free
+  // quota (expired slots do not count), the winner is chosen by smooth weighted
+  // round-robin (SWRR) using the tenant weight from the policy table, persisted
+  // in the shared scheduler table so every replica computes the same sequence.
+  // The round only advances when the winner actually takes a slot: a non-winner
+  // polling returns 'queued' (scope=weighted) without mutating the schedule,
+  // and the winner's own waiter admits on its next poll/wakeup. Tenants parked
+  // at their own quota are not eligible and never block others.
   async function tryAdmitWaiter({ waiterId, policy = null } = {}) {
     const wid = Number(waiterId);
     if (!Number.isInteger(wid) || wid <= 0) throw new Error(`tryAdmitWaiter: invalid waiterId ${JSON.stringify(waiterId)}`);
@@ -623,29 +698,58 @@ export function createPostgresTenantQuotaLedger({
       const head = headRes?.rows?.[0];
       if (!head || Number(head.waiter_id) !== wid) return { result: { admitted: false, reason: "queued" }, reclaimed: [] };
       const reclaimed = await reclaimExpiredRowsLocked(client, tenant);
-      // Cross-tenant fairness without head-of-line blocking: defer to an older
-      // waiter that could be admitted right now (its tenant is under quota);
-      // an older waiter parked behind its own tenant's quota does not block us.
-      // Expired slots do not occupy their tenant's quota.
-      const cutoff = ttlActive ? now() - ttlMs : null;
-      const olderReady = await client.query(
-        `SELECT 1 FROM ${waiters} w
-         WHERE w.state = 'waiting' AND w.waiter_id < $1
-           AND EXISTS (
-             SELECT 1 FROM ${policies} p
-             WHERE p.tenant = w.tenant
-               AND (SELECT count(*) FROM ${slots} s
-                    WHERE s.tenant = w.tenant
-                      AND ($2::bigint IS NULL OR COALESCE(s.heartbeat_at, s.acquired_at) >= $2)) < p.max_concurrent
-           )
-         LIMIT 1`,
-        [wid, cutoff],
-      );
-      if (olderReady?.rows?.length) return { result: { admitted: false, reason: "queued", scope: "older_waiter" }, reclaimed };
       const pol = await readPolicy(client, tenant, policy);
       const active = await activeCount(client, tenant);
       if (active >= pol.maxConcurrent) {
         return { result: { admitted: false, reason: "tenant_quota", active, quota: quotaOf(pol.maxConcurrent), weight: pol.weight }, reclaimed };
+      }
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`agent_runner_tenant_sched:${ns}`]);
+      const cutoff = ttlActive ? now() - ttlMs : null;
+      const eligibleRes = await client.query(
+        `SELECT e.tenant, e.waiter_id, e.weight
+           FROM (
+             SELECT h.tenant, h.waiter_id, COALESCE(p.weight, 1)::int AS weight,
+                    COALESCE(p.max_concurrent, 2147483647)::int AS max_concurrent,
+                    (SELECT count(*) FROM ${slots} s
+                      WHERE s.tenant = h.tenant
+                        AND ($1::bigint IS NULL OR COALESCE(s.heartbeat_at, s.acquired_at) >= $1))::int AS active
+               FROM (SELECT DISTINCT ON (tenant) tenant, waiter_id
+                       FROM ${waiters} WHERE state = 'waiting'
+                      ORDER BY tenant, waiter_id) h
+               LEFT JOIN ${policies} p ON p.tenant = h.tenant
+           ) e
+          WHERE e.active < e.max_concurrent
+          ORDER BY e.waiter_id`,
+        [cutoff],
+      );
+      const eligible = (eligibleRes?.rows ?? []).map((r) => ({ tenant: r.tenant, waiterId: Number(r.waiter_id), weight: Number(r.weight) }));
+      if (eligible.length > 1) {
+        const names = eligible.map((e) => e.tenant);
+        const curRows = (await client.query(`SELECT tenant, current_weight FROM ${scheduler} WHERE tenant = ANY($1::text[])`, [names]))?.rows ?? [];
+        const curMap = new Map(curRows.map((r) => [r.tenant, Number(r.current_weight)]));
+        let best = null;
+        let total = 0;
+        const nexts = [];
+        for (const e of eligible) {
+          const next = (curMap.get(e.tenant) ?? 0) + e.weight;
+          total += e.weight;
+          nexts.push({ tenant: e.tenant, next });
+          if (!best || next > best.next) best = { tenant: e.tenant, next };
+        }
+        if (best && best.tenant !== tenant) {
+          return {
+            result: { admitted: false, reason: "queued", scope: "weighted", winnerTenant: best.tenant, weight: pol.weight },
+            reclaimed,
+          };
+        }
+        for (const n of nexts) {
+          const value = n.tenant === best.tenant ? n.next - total : n.next;
+          await client.query(
+            `INSERT INTO ${scheduler} (tenant, current_weight, updated_at) VALUES ($1, $2, $3)
+             ON CONFLICT (tenant) DO UPDATE SET current_weight = EXCLUDED.current_weight, updated_at = EXCLUDED.updated_at`,
+            [n.tenant, value, now()],
+          );
+        }
       }
       const at = now();
       const slot = { slotId: `waiter-${wid}-${randomUUID()}`, tenant, runnerId: row.runner_id, holder: row.holder, acquiredAt: at, heartbeatAt: at };
@@ -1002,11 +1106,24 @@ export function createPostgresTenantQuotaLedger({
       e.waiters.push({ waiterId: Number(w.waiter_id), runnerId: w.runner_id, holder: w.holder, enqueuedAt: Number(w.enqueued_at) });
     }
     const tenants = [...byTenant.values()].map((e) => ({ ...e, active: e.slots.length, waiting: e.waiters.length }));
+    const conflictRows =
+      (tenantFilter == null
+        ? await pool.query(`SELECT conflict_id, tenant, existing_max_concurrent, existing_weight, requested_max_concurrent, requested_weight, runner_id, at FROM ${policyConflicts} ORDER BY conflict_id DESC LIMIT 50`)
+        : await pool.query(`SELECT conflict_id, tenant, existing_max_concurrent, existing_weight, requested_max_concurrent, requested_weight, runner_id, at FROM ${policyConflicts} WHERE tenant = $1 ORDER BY conflict_id DESC LIMIT 50`, [tenantFilter]))?.rows ?? [];
+    const policyConflictsView = conflictRows.map((r) => ({
+      conflictId: Number(r.conflict_id),
+      tenant: r.tenant,
+      existing: { maxConcurrent: Number(r.existing_max_concurrent), weight: Number(r.existing_weight) },
+      requested: { maxConcurrent: Number(r.requested_max_concurrent), weight: Number(r.requested_weight) },
+      runnerId: r.runner_id ?? null,
+      at: Number(r.at),
+    }));
     return {
       kind: "postgres",
       schema: ns,
       slotTtlMs: ttlMs,
       tenants,
+      policyConflicts: policyConflictsView,
       active: tenants.reduce((n, t) => n + t.active, 0),
       waiting: tenants.reduce((n, t) => n + t.waiting, 0),
     };
@@ -1015,7 +1132,7 @@ export function createPostgresTenantQuotaLedger({
   return {
     kind: "postgres",
     schema: ns,
-    tables: { policies, slots, waiters },
+    tables: { policies, slots, waiters, policyConflicts, scheduler },
     pollIntervalMs: pollMs,
     maxPollIntervalMs: maxPollMs,
     channel,
@@ -1033,6 +1150,8 @@ export function createPostgresTenantQuotaLedger({
     reclaimExpired,
     subscribe,
     listReclaims: () => reclaims.map((r) => ({ ...r })),
+    listPolicyConflicts: (tenant = null) =>
+      conflicts.filter((c) => tenant == null || c.tenant === String(tenant)).map((c) => ({ ...c })),
     acquire,
     listWaiters,
     snapshot,
