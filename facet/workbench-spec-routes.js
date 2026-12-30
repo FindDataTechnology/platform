@@ -39,7 +39,8 @@ export function loadWorkbenchSpecs(dir) {
 
 // 鉴权由宿主的前置中间件统一把关；这条路由只读本地 spec 目录，不需要身份参数。
 export function registerWorkbenchSpecRoutes(app, { dir } = {}) {
-  app.get("/api/workbench-specs", (req, res) => {
+  // req 是路由契约的一部分（Express 只给位置），这条只读接口不需要它。
+  app.get("/api/workbench-specs", (_req, res) => {
     const specs = loadWorkbenchSpecs(dir).map((spec) => ({
       id: spec.id,
       title: spec.title ?? spec.id,
