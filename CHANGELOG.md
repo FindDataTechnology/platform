@@ -1,5 +1,13 @@
 # Changelog
 
+### Unreleased
+
+#### Added
+
+- bootstrap：补齐节点真正能跑卡的前置条件——自动探测 PortableGit 并把 `git` 预置进启动器 PATH；`-Root` 与各 project 目录缺失时自动创建；目录不是 git 工作树时就地 `init`+初始提交（`-NoGitInit` 可关）；git 探测段的原生命令 stderr 不再触发 NativeCommandError 中断脚本。此前这些缺失会让卡以 `NOT_GIT_REPOSITORY` 直接判失败。
+
+# Changelog
+
 All notable changes to the Agent Cluster Platform will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

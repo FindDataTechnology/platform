@@ -59,6 +59,7 @@ param(
     [string]$TaskName = 'facetwork',
     [int]$VerifyWaitSec = 25,
     [switch]$SkipStart,
+    [switch]$NoGitInit,
     [switch]$Uninstall
 )
 
@@ -137,6 +138,73 @@ if (-not $bashPath) {
 $useBash = [bool]($bashPath -and (Test-Path $bashPath))
 if ($useBash) { Write-Host "  bash $bashPath" } else { Write-Host "  未找到 Git Bash，改用纯 cmd 启动器（不需要 bash）" }
 
+# git 可用性：work up 在领取卡片前会做交付准备（分支/提交），cwd 与项目目录必须是 git 工作树，
+# 否则卡片会以 NOT_GIT_REPOSITORY 直接 predicate_failed。PortableGit 只有 cmd 部分时也不在 PATH 里，
+# 这里把它补到 PATH 并记下来，稍后写进启动器。
+$gitCmdDir = ''
+$gitOnPath = Get-Command git -ErrorAction SilentlyContinue
+if ($gitOnPath) {
+    $gitCmdDir = Split-Path ($gitOnPath.Source) -Parent
+} else {
+    foreach ($cand in @('C:\facet\git\cmd', 'C:\Program Files\Git\cmd', 'C:\Program Files (x86)\Git\cmd')) {
+        if (Test-Path (Join-Path $cand 'git.exe')) { $gitCmdDir = $cand; break }
+    }
+}
+if ($gitCmdDir) {
+    $env:PATH = $gitCmdDir + ';' + $env:PATH
+    Write-Host ("  git " + $gitCmdDir)
+} else {
+    Warn "找不到 git.exe：节点无法做交付准备，所有 harness 卡都会 NOT_GIT_REPOSITORY 失败。先装 Git 或指定 PortableGit。"
+}
+
+# 目录不存在时脚本自己建（早期版本要手工 mkdir，否则第 2 步写 acp-spec.json 直接抛异常）
+if (-not (Test-Path $Root)) {
+    New-Item -ItemType Directory -Path $Root -Force | Out-Null
+    Write-Host ("  mkdir " + $Root)
+}
+
+# 记录每个项目目录的 git 状态，非仓库时按 -NoGitInit 决定是否就地初始化
+$projectPaths = @()
+if ($Projects) {
+    try {
+        $obj = $Projects | ConvertFrom-Json
+        foreach ($prop in $obj.PSObject.Properties) { $projectPaths += [string]$prop.Value }
+    } catch {
+        Warn "-Projects 不是合法 JSON：$Projects"
+    }
+}
+$gitTargets = @($Root) + $projectPaths
+# git 在“不是仓库”时会往 stderr 写 fatal；$ErrorActionPreference='Stop' 会把 NativeCommandError
+# 当成终止错误直接杀掉脚本（和 schtasks 那处同一个坑），所以这一段临时降级。
+$savedEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+foreach ($tp in ($gitTargets | Select-Object -Unique)) {
+    $win = $tp -replace '/', '\'
+    if (-not (Test-Path $win)) {
+        New-Item -ItemType Directory -Path $win -Force | Out-Null
+        Write-Host ("  mkdir " + $tp)
+    }
+    $inside = $false
+    if ($gitCmdDir) {
+        $out = (& (Join-Path $gitCmdDir 'git.exe') -C $win rev-parse --is-inside-work-tree 2>&1) | Out-String
+        $inside = ($out -match 'true')
+    }
+    if (-not $inside) {
+        if ($NoGitInit) {
+            Warn ("不是 git 工作树（且指定了 -NoGitInit）：" + $tp + " → 该目录上的卡片会 NOT_GIT_REPOSITORY 失败")
+        } else {
+            Warn ("不是 git 工作树，就地初始化：" + $tp)
+            & (Join-Path $gitCmdDir 'git.exe') -C $win init -q 2>&1 | Out-Null
+            & (Join-Path $gitCmdDir 'git.exe') -C $win add -A 2>&1 | Out-Null
+            & (Join-Path $gitCmdDir 'git.exe') -C $win -c user.name='facet-bootstrap' -c user.email='facet@local' commit -q -m 'bootstrap: node work tree' 2>&1 | Out-Null
+            $inside2 = ((& (Join-Path $gitCmdDir 'git.exe') -C $win rev-parse --is-inside-work-tree 2>&1) | Out-String)
+            if ($inside2 -notmatch 'true') { Warn ("初始化后仍不是 git 工作树：" + $tp) }
+        }
+    }
+}
+$ErrorActionPreference = $savedEap
+
+
 if (-not (Test-Path $FacetDist)) { Die "找不到 facet dist：$FacetDist（先备好完整 node_modules）" }
 Write-Host "  facet $FacetDist"
 
@@ -171,10 +239,13 @@ Write-Host ("  " + $specJson)
 # ---------------------------------------------------------------- 3. 启动脚本
 if ($useBash) {
     Step "3/5 生成 start-node.sh 与 node-run.cmd"
-    $sh = @(
+    $shLines = @(
         '#!/bin/bash'
         '# 由 scripts/bootstrap-facet-node.ps1 生成，勿手改；改参数请重跑脚本'
         'set -eu'
+    )
+    if ($gitCmdDir) { $shLines += ('export PATH="' + (ToMsys ($gitCmdDir -replace '\\', '/')) + ':$PATH"') }
+    $shLines += @(
         ('export FACET_WORK_STORE_URL="' + $Store + '"')
         ('export FACET_WORK_NODE="' + $NodeId + '"')
         ('export FACET_WORK_CAPABILITIES="' + ($Capabilities -join ',') + '"')
@@ -182,14 +253,14 @@ if ($useBash) {
         ('export FACET_WORK_ACP_SPEC="$(cat ' + (ToMsys $SpecPath) + ')"')
         ('cd "' + (ToMsys $Root) + '"')
         ('exec "' + (ToMsys $nodeBinary) + '" "' + (ToMsys $FacetDist) + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
-    ) -join "`n"
-    WriteFileNoBom $ShPath ($sh + "`n")
+    )
+    WriteFileNoBom $ShPath (($shLines -join "`n") + "`n")
 
-    $cmd = @(
+    $cmdLines = @(
         '@echo off'
         ('"' + $bashPath + '" -lc "' + (ToMsys $ShPath) + '" >> "' + $LogPath + '" 2>&1')
-    ) -join "`r`n"
-    WriteFileNoBom $CmdPath ($cmd + "`r`n")
+    )
+    WriteFileNoBom $CmdPath (($cmdLines -join "`r`n") + "`r`n")
     Write-Host "  $ShPath"
     Write-Host "  $CmdPath"
 } else {
@@ -197,10 +268,13 @@ if ($useBash) {
     # 环境变量直接用 set 注入。ACP 规格里不会有 & | < > % 之类的 cmd 元字符，
     # set "K=V" 的引号只包壳、不进值，所以 JSON 原样就能传进去。
     Step "3/5 生成 start-node.cmd（无 bash 变体）与 node-run.cmd"
-    $cmdLauncher = @(
+    $cmdLines = @(
         '@echo off'
         'rem 由 scripts/bootstrap-facet-node.ps1 生成（无 bash 变体），勿手改；改参数请重跑脚本'
         'setlocal'
+    )
+    if ($gitCmdDir) { $cmdLines += ('set "PATH=' + ($gitCmdDir -replace '/', '\') + ';%PATH%"') }
+    $cmdLines += @(
         ('set "FACET_WORK_STORE_URL=' + $Store + '"')
         ('set "FACET_WORK_NODE=' + $NodeId + '"')
         ('set "FACET_WORK_CAPABILITIES=' + ($Capabilities -join ',') + '"')
@@ -208,14 +282,14 @@ if ($useBash) {
         ('set "FACET_WORK_ACP_SPEC=' + $specJson + '"')
         ('cd /d "' + ($Root -replace '/', '\') + '"')
         ('"' + $nodeBinary + '" "' + ($FacetDist -replace '/', '\') + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
-    ) -join "`r`n"
-    WriteFileNoBom $CmdLauncherPath ($cmdLauncher + "`r`n")
+    )
+    WriteFileNoBom $CmdLauncherPath (($cmdLines -join "`r`n") + "`r`n")
 
-    $cmd = @(
+    $runLines = @(
         '@echo off'
         ('call "' + ($CmdLauncherPath -replace '/', '\') + '" >> "' + $LogPath + '" 2>&1')
-    ) -join "`r`n"
-    WriteFileNoBom $CmdPath ($cmd + "`r`n")
+    )
+    WriteFileNoBom $CmdPath (($runLines -join "`r`n") + "`r`n")
     Write-Host "  $CmdLauncherPath"
     Write-Host "  $CmdPath"
 }
