@@ -314,6 +314,7 @@ export function ChatSurface({
       {grouped.map((entry, index) => {
         if (entry.kind === "tool-group") {
           const group = entry as ToolGroup;
+          // biome-ignore lint/suspicious/noArrayIndexKey: 工具组是流式追加的，位置即出现顺序；契约里 ToolGroup 只有 calls/summary 没有稳定 id，用索引做 key 不会让状态错位。
           return <ToolGroupBlock key={`group:${index}`} group={group} labels={labels} />;
         }
         const item = entry as ChatSurfaceItem;

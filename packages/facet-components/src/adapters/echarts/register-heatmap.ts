@@ -21,6 +21,7 @@ let registered = false;
 /** Register heatmap support on top of the core set. Safe to call repeatedly. */
 export function useFacetHeatmap(): void {
   if (registered) return;
+  // biome-ignore lint/correctness/useHookAtTopLevel: 这个函数名叫 useFacetHeatmap，其实是幂等注册函数（不是 React hook），不遵守 hook 调用序。
   useFacetCharts();
   echarts.use([HeatmapChart, VisualMapComponent]);
   registered = true;

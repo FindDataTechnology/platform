@@ -74,6 +74,7 @@ export function ChartOption({
   const painted = applySeriesText(safeOption(option), tokens);
   const optionKey = JSON.stringify(painted);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 重建实例只认序列化触发键（optionKey/tokens/themeKey…）；painted 与 tokens 是对象，直接进依赖会让每次父渲染都重 init，setOption 读的是当次快照。
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return undefined;
@@ -83,6 +84,7 @@ export function ChartOption({
 
     void (async () => {
       const { echarts, ensureFacetTheme, useFacetCharts } = await import("./register");
+      // biome-ignore lint/correctness/useHookAtTopLevel: useFacetCharts 是 register 里的按需注册函数（名字带 use 不是 hook），必须在动态 import 之后调用。
       useFacetCharts();
       if (disposed || !hostRef.current) return;
       // Empty token set (host did not import tokens.css) keeps the stock palette
