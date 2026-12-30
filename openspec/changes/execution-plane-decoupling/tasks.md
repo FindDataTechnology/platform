@@ -15,7 +15,7 @@
 - [x] 2.2 `agent-runner/harness/acp.js`：`turn()` 在调用方没给 cwd 时按 `spawnSpec.sessionCwdProvider(sessionId)` 解析会话 cwd 再走 `#ensureSession(sessionId, cwdOverride)`，同进程多会话各挂各的 ability；provider 缺省时逐字节走旧路径；`SESSION_CWD_MISMATCH` 仍然拦住「同一会话被塞另一个 cwd」。
 - [x] 2.3 `agent-runner/manager.js`：`AGENT_RUNNER_SESSION_ABILITY=1` 时注入 provider（能力树按会话物化，记 `#sessionAbilities`），child 退场时把名下会话目录一起回收；开关关闭时不注入，spawn 期物化 `/data/ws/<key>` 的老路径不变。
 - [x] 2.4 `scripts/test-acp-session-ability.mjs`（新）：真 spawn 一个 stdio ACP agent，同 pid 两个会话挂 A/B 两份能力，断言会话目录互不串、各自 SKILL.md 只在自家、两份 digest 不同且与 `abilityDigest` 一致、harness 收到的 cwd 正好是两个会话目录、换能力后旧技能不残留、同 digest 复用、dispose 只删自己那棵、会话 id 不安全即拒。4/4 绿（连跑两次稳定，hermetic：会话 id 带随机后缀，不吃全局 transcript 索引的残留）。
-- [ ] 2.5 `skills/` 内容寻址缓存（`exports/<name>@<digest>/`）+ 只读硬链进会话树：当前是逐会话写文件（正确但省不了 disk 与 inode，10 个用户同 ability 就有 10 份）。等 2.1 的 digest 成为制品坐标后做。
+- [x] 2.5 `skills/` 内容寻址缓存 + 只读硬链进会话树：`agent-runner/skill-cache.js`（`skillCacheKey` / `skillCacheEntryDir` / `landSkillFromCache`）；条目落 `<homeRoot>/exports/<name>@<digest>/`（先 `.tmp` 再原子 `rename`，构建走同一个 `writeSkillTree`），会话树里是硬链且置 0444；`compose-acp.js` 加 `skillCacheRoot`（缺省 null = 老路径字节不变），`session-workspace.js` 默认启用并把 `skillCache:{builds,hits,linked,copied,entries}` 记进 `.facet-ability.json`；`scripts/test-skill-cache.mjs` 6/6（同 inode、只读拒写、换内容换 key、dispose 后命中缓存、orphanHomes 不误删平台命名空间）。顺带修 `orphanHomes`/idle-TTL 扫描会误把 `sessions/`、`exports/` 当孤儿 home 回收的缺陷（`agent-runner/home-namespaces.js`）。
 
 ## 3. 证据与验收
 

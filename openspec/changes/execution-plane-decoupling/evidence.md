@@ -148,3 +148,52 @@ CI：`.github/workflows/image-build-check.yml` 新增 `harness-images` job（mat
 2. spec 要求 `.facet-skills.json` 写 `{name,digest}`，初版只写了名字数组。
    修法：materializer 的读取面对两种形状都兼容（清理只认名字），session-workspace 在
    物化后升级为带 digest 的记录；回归里加了对应断言。
+
+---
+
+## P1 附 — 2.5 技能树内容寻址缓存（只读硬链）
+
+问题：会话级能力挂载把「同一份 ability」在 N 个会话里写了 N 份字节（10 个用户同 ability
+= 10 份 SKILL.md 与辅助文件）。2.5 把技能树改成按内容寻址：`<homeRoot>/exports/<name>@<digest>/`
+只落一份，其余会话是**只读硬链**（链接后置 0444）。
+
+代码：`agent-runner/skill-cache.js`（新：`skillCacheKey` / `skillCacheEntryDir` /
+`landSkillFromCache`，构建走同一个 `writeSkillTree`，先写 `.tmp` 再原子 `rename`）；
+`agent-runner/compose-acp.js` 加 `skillCacheRoot` 可选参数（缺省 null = 逐会话直接写，老路径字节不变），
+返回 `skillCache` 统计；`agent-runner/session-workspace.js` 默认把缓存根设为
+`<homeRoot>/exports`，`.facet-ability.json` 记下 `skillCache:{builds,hits,linked,copied,entries}`。
+
+### 1) 回归（6/6）
+
+```
+$ node scripts/test-skill-cache.mjs
+ok - 缓存坐标是内容的函数：正文/frontmatter/辅助文件/名字任一变化都换 key
+ok - 同 ability 两个会话：SKILL.md 与辅助文件是同一 inode，缓存只建一次
+ok - 链接后的技能只读：就地改写必须失败
+ok - 换内容 = 换条目：旧条目留在缓存里，新会话挂到新 inode；dispose 后重新命中缓存
+ok - landSkillFromCache 直接调用：build → hit，返回结构自证
+ok - orphanHomes 不把平台命名空间（sessions/、exports/）当成孤儿 agent home
+
+6/6 checks passed
+```
+
+### 2) 两会话同 ability 的实测 inode（本机 macOS，2026-12-31）
+
+```
+a.cache builds=1 hits=0   b.cache builds=0 hits=1   entry key 前缀 ec100f8eee901813（两边相同）
+SKILL.md ino a 865047063  ino b 865047063  nlink 3  mode 444
+scripts/run.sh ino a 865047065  ino b 865047065
+```
+
+`nlink 3` = 缓存条目 1 + 两个会话各 1；内容变化时换 key、换 inode（旧条目保留），
+dispose 会话树后缓存条目仍在，重开同会话命中缓存不再构建（`builds=0 hits=1`）。
+
+### 3) 顺带修掉的 P1 缺陷：孤儿 home 回收会误删 `sessions/` 与 `exports/`
+
+`orphanHomes()` 把 `homeRoot` 下每个目录都当候选「孤儿 agent home」（只跳过 `ws`）。
+P1 新增的 `sessions/<sid>` 与 2.5 的 `exports/` 因此会被统计成孤儿，且
+`#reclaimOrphanHomes()` 在 `orphanHomeRetainDays > 0` 时会 `rmSync(<homeRoot>/sessions)`
+—— 把**在服务会话**的能力树一起删掉。修法：新增 `agent-runner/home-namespaces.js`
+（`PLATFORM_HOME_NAMESPACES = ["sessions","exports"]`）作为生产/消费两侧共用的清单，
+`orphan-homes.js` 与 manager 的 idle-TTL 扫描（`reapExternalContexts`）跳过这些命名空间；
+回归 `orphanHomes` 那一条即该修正的判据（真孤儿 `stale-agent` 仍被报出）。

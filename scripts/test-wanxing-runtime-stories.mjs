@@ -1425,6 +1425,17 @@ const CHECKS = {
     } catch (e) {
       fail(`会话级能力挂载回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
     }
+    // 2.5 内容寻址缓存：同一份技能进两个会话必须只落一份字节（同 inode）、只读、且
+    // 平台命名空间不被孤儿 home 回收误伤。它属于同一份 P1 契约（会话级能力挂载），
+    // 所以挂在 A1 判据里一起跑。
+    try {
+      const out = execFileSync(process.execPath, ["scripts/test-skill-cache.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+      if (!/6\/6 checks passed/.test(out.replace(/\n/g, " "))) {
+        fail(`技能缓存回归未全绿：${out.slice(-600)}`);
+      }
+    } catch (e) {
+      fail(`技能缓存回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
     const evPath = "openspec/changes/execution-plane-decoupling/evidence.md";
     if (!existsSync(path.join(ROOT, evPath))) fail(`缺 ${evPath}（同 pid 两会话的实测证据必须落盘）`);
     const ev = read(evPath);
