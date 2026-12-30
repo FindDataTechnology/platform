@@ -983,6 +983,27 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       const buildLog = path.join(runtimeDir, "logs", `build-${shortSha(sha)}.log`);
       fs.mkdirSync(path.dirname(buildLog), { recursive: true });
       log(`building web dist for ${shortSha(sha)} (cache miss ${cacheKey.slice(0, 12)})`);
+      // surface migration 之后 facet/web 的 vite 直接编译 packages/core 与
+      // packages/facet-components 的源码：core 要 packages/core/node_modules→web/node_modules
+      // （postinstall 做的，但共享依赖是快照、没跑过 postinstall），facet-components 的
+      // peer（react-markdown / remark-gfm / echarts / @xyflow/react / shiki）只在 web 与
+      // facet/web 的 node_modules 里。不补这两步，rollup 会在解析阶段炸
+      // （实测：Rollup failed to resolve import "remark-gfm" from packages/core/.../markdown-engine.tsx）。
+      // 与 Dockerfile.facet 同口径；link-adapter-peers 对未装的可选 peer（codemirror）以 1 退出但链接已完成。
+      const repairLog = [];
+      for (const script of ["scripts/postinstall-web.js", "scripts/link-adapter-peers.mjs"]) {
+        const repair = spawnSync(process.execPath, [path.join(releaseDir, script)], {
+          cwd: releaseDir,
+          env: {
+            ...process.env,
+            PLATFORM_SKIP_WEB_BUILD: "1",
+            PATH: `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ""}`,
+          },
+          encoding: "utf8",
+          maxBuffer: 32 * 1024 * 1024,
+        });
+        repairLog.push(`$ node ${script} -> exit ${repair.status ?? "?"}\n${(repair.stdout || "").trim()}\n${(repair.stderr || "").trim()}`);
+      }
       const build = spawnSync("npm", ["run", "build"], {
         cwd: path.join(releaseDir, "facet", "web"),
         env: {
@@ -994,7 +1015,7 @@ export function buildRelease({ runtimeDir, repo, sha, config, log }) {
       });
       fs.writeFileSync(
         buildLog,
-        `$ npm run build\n\n--- stdout ---\n${build.stdout || ""}\n--- stderr ---\n${build.stderr || ""}\n`,
+        `${repairLog.join("\n")}\n\n$ npm run build\n\n--- stdout ---\n${build.stdout || ""}\n--- stderr ---\n${build.stderr || ""}\n`,
       );
       if (build.error) throw build.error;
       if (build.status !== 0) {
