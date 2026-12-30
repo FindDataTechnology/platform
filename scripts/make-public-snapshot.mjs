@@ -78,6 +78,7 @@ const EXCLUDE_PATHS = new Set([
   "openspec/specs/facet-image/spec.md", // 同上：出片链规则本身就是内部 registry 名（hkccr/tcr-relay/ccr）
   "scripts/probe-harness-adapter-live.mjs", // 内部运维探针：default tailnet IP (100.64.0.8)；同 handoff 文件一类
   "scripts/bootstrap-facet-node.ps1", // 内部 Windows 节点接入脚本：tailnet IP（100.64.0.5/100.64.0.2）与内部 PG work 账本 URL；不随公开快照出货
+  "scripts/verify-on-windows.sh", // 内部 Windows 验收脚本：默认 ssh 目标 Admin@100.64.0.5（tailnet IP）；不随公开快照出货
   "docs/registry-retirement-evidence-2026-12-24.md", // registry-retirement-closeout 证据档案：节点名/tailnet IP/私有仓名，与 registry-retirement-ledger.md 同类
   "docs/supply-store-cutover-runbook.md", // spine cutover ops runbook: fd-infra-deploy paths, cluster node names, gitee remotes (add-supply-store-unification)
   "docs/explore-wanxing-cockpit-projection.md", // internal explore report: cites fd-infra-deploy manifests and internal registry wiring
