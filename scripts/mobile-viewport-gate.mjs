@@ -146,6 +146,37 @@ export function chunkName(url) {
   }
 }
 
+/**
+ * 一屏的实际底色亮度。深色跑的意义就在这条：截图/测量都通过、页面却还是白底，
+ * 是「手机上系统深色、客户端白得刺眼」逃过所有审计的典型姿势。所以深色必须
+ * 真的暗（luma ≤ 0.3），浅色必须真的亮（luma ≥ 0.55）——两者都是算术，不是观感。
+ *
+ * 只认三种实际会出现在 computed style 里的写法：rgb()/rgba()、oklch()、
+ * 以及 #rrggbb。oklch 的 L 本身就是感知亮度（0..1），直接当 luma 用。
+ */
+export function parseColorLuma(color) {
+  const src = String(color || "").trim().toLowerCase();
+  const rgb = src.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+  if (rgb) {
+    const [r, g, b] = [rgb[1], rgb[2], rgb[3]].map((v) => Number(v) / 255);
+    const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    return Number((0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)).toFixed(3));
+  }
+  const oklch = src.match(/^oklch\(\s*([\d.]+%)?\s*([\d.]+)%?/);
+  if (oklch) {
+    const first = oklch[1] ? Number(oklch[1].replace("%", "")) / 100 : Number(oklch[2]);
+    return Number(first.toFixed(3));
+  }
+  const hex = src.match(/^#([0-9a-f]{6})$/);
+  if (hex) {
+    const h = hex[1];
+    return parseColorLuma(`rgb(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)})`);
+  }
+  return null;
+}
+
+export const BACKDROP_FLOOR = { dark: 0.3, light: 0.55 };
+
 function describeOffender(o) {
   const bits = [o.selector || o.tag || "element"];
   if (o.text) bits.push(`"${o.text}"`);
@@ -162,7 +193,7 @@ function describeTarget(t) {
  * Pure per-page rule evaluation. `measurement` is what measureInPage() + the
  * network collector produce; returns { ok, violations[], metrics, scripts }.
  */
-export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUDGETS } = {}) {
+export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUDGETS, scheme = "light" } = {}) {
   const b = { ...DEFAULT_BUDGETS, ...budgets };
   const violations = [];
   const viewportWidth = measurement.viewportWidth ?? VIEWPORT.width;
@@ -197,6 +228,31 @@ export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUD
       message: `触控目标过小：${describeTarget(t)}（要求 ≥${b.minHitPx}×${b.minHitPx}pt）`,
       details: t,
     });
+  }
+
+  // 底色：深色跑里必须是暗的，浅色跑里必须是亮的。测量拿不到就如实报缺失，
+  // 不默认通过（"没测到"和"测了没问题"不是一回事）。
+  const backdropColor = measurement.backdrop?.color ?? null;
+  const backdropLuma = backdropColor ? parseColorLuma(backdropColor) : null;
+  if (measurement.backdrop && backdropLuma === null) {
+    violations.push({
+      kind: "backdrop-unparsed",
+      message: `读到的底色 ${backdropColor} 不是能算亮度的写法，深色是否真的生效无法判断`,
+      details: { color: backdropColor },
+    });
+  } else if (backdropLuma !== null) {
+    const floor = BACKDROP_FLOOR[scheme] ?? BACKDROP_FLOOR.light;
+    const failed = scheme === "dark" ? backdropLuma > floor : backdropLuma < floor;
+    if (failed) {
+      violations.push({
+        kind: "backdrop-mismatch",
+        message:
+          scheme === "dark"
+            ? `号称深色跑，底色却是 ${backdropColor}（亮度 ${backdropLuma}，要求 ≤ ${floor}）——这一屏在夜里是白的`
+            : `浅色跑底色偏暗：${backdropColor}（亮度 ${backdropLuma}，要求 ≥ ${floor}）`,
+        details: { color: backdropColor, luma: backdropLuma, floor, scheme },
+      });
+    }
   }
 
   const lcp = measurement.lcp && typeof measurement.lcp === "object" ? measurement.lcp : null;
@@ -242,6 +298,8 @@ export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUD
       initialJsBytes,
       scriptCount: scripts.length,
       consoleErrors: measurement.consoleErrors ?? 0,
+      backdrop: backdropColor ? { color: backdropColor, luma: backdropLuma } : null,
+      scheme,
     },
     scripts: scripts.slice(0, 20),
     offenders: offenders.slice(0, 20),
@@ -357,9 +415,33 @@ function measureInPage() {
   }
   smallTargets.sort((a, b) => a.width * a.height - b.width * b.height);
 
+  // 这一屏实际是什么底色：从左上角那个元素往上找第一个不透明的背景。
+  // 深色跑如果拿到暖白，说明整套深色在这条路径上没生效——比任何截图都硬。
+  const backdropOf = () => {
+    // 半透明的颜色（抽屉遮罩、弹层蒙版）不是「这屏的底色」，它们只是压在上面
+    // 的一层膜：只取不透明的那一层，否则会拿遮罩的 alpha 当成页面亮度。
+    const alphaOf = (bg) => {
+      const slash = bg.match(/\/\s*([\d.]+)\s*\)/);
+      if (slash) return Number(slash[1]);
+      const rgba = bg.match(/^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)/);
+      if (rgba) return Number(rgba[1]);
+      return 1;
+    };
+    let el = document.elementFromPoint(4, 4) || document.body;
+    for (let depth = 0; el && depth < 24; depth += 1, el = el.parentElement) {
+      const bg = getComputedStyle(el).backgroundColor;
+      if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") continue;
+      if (alphaOf(bg) < 0.95) continue;
+      return { color: bg, from: selectorOf(el) };
+    }
+    return { color: getComputedStyle(document.documentElement).backgroundColor || null, from: "html" };
+  };
+  const backdrop = backdropOf();
+
   const lcp = window.__lcp && typeof window.__lcp === "object" ? window.__lcp : null;
   return {
     viewportWidth: vw,
+    backdrop,
     scrollWidth,
     offenders: dedupOffenders,
     interactiveCount,
@@ -414,6 +496,10 @@ export async function runViewportGate({
   settleMs = 600,
   screenshots = true,
   blockExternal = true,
+  // OS colour scheme the pages are measured in. Dark is a first-class case: a
+  // client that only looks right in the light scheme is exactly what this flag
+  // exists to expose (S-mobile-locale-and-type A2).
+  scheme = "light",
   locale = "zh-CN",
   workspace = ROOT,
   commit = null,
@@ -440,6 +526,7 @@ export async function runViewportGate({
     viewport: { width: VIEWPORT.width, height: VIEWPORT.height },
     deviceScaleFactor: VIEWPORT.dpr,
     locale,
+    colorScheme: scheme,
   });
   await context.addInitScript(() => {
     window.__lcp = null;
@@ -556,7 +643,7 @@ export async function runViewportGate({
 
     let screenshotRel = null;
     if (outAbs && screenshots) {
-      const file = `${name}-${String(i + 1).padStart(2, "0")}-${slugPath(rawPath)}.png`;
+      const file = `${name}-${scheme === "light" ? "" : `${scheme}-`}${String(i + 1).padStart(2, "0")}-${slugPath(rawPath)}.png`;
       try {
         await page.screenshot({ path: path.join(outAbs, file), fullPage: false });
         screenshotRel = file;
@@ -575,7 +662,7 @@ export async function runViewportGate({
     // still win, so a one-off run can tighten a single audit.
     const routeBudget = resolvePathBudgets(rawPath, policy);
     const pageBudgets = { ...routeBudget.budgets, ...budgets };
-    let evaluated = evaluatePage({ url, measurement, budgets: pageBudgets });
+    let evaluated = evaluatePage({ url, measurement, budgets: pageBudgets, scheme });
     // LCP is a single-sample field measurement and it is the flakiest number in
     // this gate: back-to-back runs on a busy laptop produced 92ms then 9532ms
     // for the same unchanged page. A page that fails *only* on LCP therefore
@@ -602,7 +689,7 @@ export async function runViewportGate({
         const second = await page.evaluate(() => window.__lcp ?? null);
         if (second && typeof second.ms === "number" && (firstLcpMs === null || second.ms < firstLcpMs)) {
           measurement.lcp = second;
-          evaluated = evaluatePage({ url, measurement, budgets: pageBudgets });
+          evaluated = evaluatePage({ url, measurement, budgets: pageBudgets, scheme });
           evaluated.lcpRetry = { firstMs: firstLcpMs, secondMs: second.ms };
         }
       } catch {
@@ -663,6 +750,7 @@ export async function runViewportGate({
     generatedAt,
     sourceCommit: commit || gitHead(workspace),
     base,
+    scheme,
     device: { ...VIEWPORT },
     budgets: {
       maxOverflowPx: b.maxOverflowPx,
@@ -715,6 +803,7 @@ export function renderViewportMarkdown(report) {
   lines.push(`- 生成时间：${report.generatedAt}`);
   lines.push(`- 来源 commit：\`${report.sourceCommit}\``);
   lines.push(`- 被测入口：\`${report.base}\``);
+  lines.push(`- 系统配色：**${report.scheme === "dark" ? "深色" : "浅色"}**（深色是独立一跑：只把浅色跑绿，等于没测过夜间）`);
   const cls = report.budgetPolicy?.classes ?? {};
   const classList = Object.entries(cls)
     .map(([name, c]) => `${name} ${Math.round(c.initialJsBytes / 1024)}KB`)
@@ -741,12 +830,12 @@ export function renderViewportMarkdown(report) {
   lines.push("");
   lines.push("## 逐页结果");
   lines.push("");
-  lines.push("| # | 路径 | 状态 | 溢出 px | 过小控件/控件数 | LCP ms | 初始 JS KB | 结论 | 截图 |");
-  lines.push("|---|---|---|---|---|---|---|---|---|");
+  lines.push("| # | 路径 | 状态 | 溢出 px | 过小控件/控件数 | LCP ms | 初始 JS KB | 底色（亮度） | 结论 | 截图 |");
+  lines.push("|---|---|---|---|---|---|---|---|---|---|");
   report.pages.forEach((p, i) => {
     const jsKb = (p.metrics.initialJsBytes / 1024).toFixed(1);
     lines.push(
-      `| ${i + 1} | \`${p.path}\` | ${p.ok ? "PASS" : "**FAIL**"} | ${p.metrics.overflowPx} | ${p.metrics.smallTargetCount}/${p.metrics.interactiveCount} | ${p.metrics.lcpMs ?? "—"} | ${jsKb} | ${p.ok ? "通过" : `${p.violations.length} 条违规`} | ${p.screenshot ? `\`${p.screenshot}\`` : "—"} |`,
+      `| ${i + 1} | \`${p.path}\` | ${p.ok ? "PASS" : "**FAIL**"} | ${p.metrics.overflowPx} | ${p.metrics.smallTargetCount}/${p.metrics.interactiveCount} | ${p.metrics.lcpMs ?? "—"} | ${jsKb} | ${p.metrics.backdrop ? `${p.metrics.backdrop.color}（${p.metrics.backdrop.luma}）` : "—"} | ${p.ok ? "通过" : `${p.violations.length} 条违规`} | ${p.screenshot ? `\`${p.screenshot}\`` : "—"} |`,
     );
   });
   lines.push("");
@@ -802,7 +891,7 @@ function usage() {
     "       [--out <dir>] [--name <prefix>] [--lcp-budget-ms 2500] [--js-budget-kb 350]",
     "       [--policy scripts/mobile-budget-policy.json] [--baseline scripts/mobile-budget-baseline.json]",
     "       [--max-growth-kb 0] [--update-baseline]",
-    "       [--timeout-ms 30000] [--settle-ms 600] [--no-screenshots] [--allow-external] [--json]",
+    "       [--timeout-ms 30000] [--settle-ms 600] [--no-screenshots] [--allow-external] [--json] [--scheme light|dark]",
   ].join("\n");
 }
 
@@ -880,6 +969,7 @@ async function main() {
       settleMs: args["settle-ms"] ? Number(args["settle-ms"]) : 600,
       screenshots: !args["no-screenshots"],
       blockExternal: !args["allow-external"],
+      scheme: args.scheme === "dark" ? "dark" : "light",
       log: args.quiet ? () => {} : (m) => console.log(m),
     });
   } catch (err) {
@@ -914,7 +1004,7 @@ async function main() {
   );
   for (const p of report.pages) {
     console.log(
-      `${p.ok ? "✔" : "✖"} ${p.path}  overflow=${p.metrics.overflowPx}px  small=${p.metrics.smallTargetCount}/${p.metrics.interactiveCount}  lcp=${p.metrics.lcpMs ?? "—"}ms  js=${(p.metrics.initialJsBytes / 1024).toFixed(1)}KB`,
+      `${p.ok ? "✔" : "✖"} ${p.path}  overflow=${p.metrics.overflowPx}px  small=${p.metrics.smallTargetCount}/${p.metrics.interactiveCount}  lcp=${p.metrics.lcpMs ?? "—"}ms  js=${(p.metrics.initialJsBytes / 1024).toFixed(1)}KB  bg=${p.metrics.backdrop?.color ?? "—"}${p.metrics.backdrop ? ` (luma ${p.metrics.backdrop.luma})` : ""}`,
     );
     if (p.ok) continue;
     for (const v of p.violations.slice(0, 15)) console.log(`    - ${v.kind}: ${v.message}`);

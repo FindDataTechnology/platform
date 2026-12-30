@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Input, ScrollView, Text, View } from "@tarojs/components";
 import Taro, { useDidHide, useDidShow, useRouter } from "@tarojs/taro";
+import { usePalette } from "@/lib/theme";
 import {
   applyIncoming,
   applyOlder,
@@ -74,6 +75,9 @@ const HANDOFFS: { purpose: string; label: string }[] = [
 ];
 
 export default function ZhiyuRoomPage() {
+  // 房间是内联 style 最多的一页：气泡、状态行、输入条全在这里画，深色下
+  // 每一处写死的浅色都是一块亮斑（A2）。
+  const { c } = usePalette();
   const router = useRouter();
   const roomId = router.params.roomId ?? "";
   const [screen, setScreen] = useState<RoomScreenState>(() => initialScreen(roomId));
@@ -323,17 +327,17 @@ export default function ZhiyuRoomPage() {
       <PageHeader title={room?.title || "空间"} />
 
       {note ? (
-        <Text data-testid="mp-zy-connection-note" style={{ padding: "6px 16px", fontSize: "12px", color: "#8a6d3b" }}>
+        <Text data-testid="mp-zy-connection-note" style={{ padding: "6px 16px", fontSize: "12px", color: c("--mp-note-warn") }}>
           {note}
         </Text>
       ) : null}
       {handoffNote ? (
-        <Text data-testid="mp-zy-handoff-note" style={{ padding: "6px 16px", fontSize: "12px", color: "#31708e" }}>
+        <Text data-testid="mp-zy-handoff-note" style={{ padding: "6px 16px", fontSize: "12px", color: c("--mp-note-info") }}>
           {handoffNote}
         </Text>
       ) : null}
       {loadError ? (
-        <Text data-testid="mp-zy-load-error" style={{ padding: "6px 16px", fontSize: "12px", color: "#c0392b" }}>
+        <Text data-testid="mp-zy-load-error" style={{ padding: "6px 16px", fontSize: "12px", color: c("--mp-alert-ink") }}>
           {loadError}
         </Text>
       ) : null}
@@ -343,7 +347,7 @@ export default function ZhiyuRoomPage() {
           <Text
             data-testid="mp-zy-load-earlier"
             onClick={() => void loadEarlier()}
-            style={{ display: "block", textAlign: "center", color: "var(--muted-foreground, #888)", fontSize: "13px", padding: "8px 0" }}
+            style={{ display: "block", textAlign: "center", color: c("--mp-muted"), fontSize: "13px", padding: "8px 0" }}
           >
             {screen.loadingOlder ? "正在读取…" : "加载更早"}
           </Text>
@@ -363,7 +367,7 @@ export default function ZhiyuRoomPage() {
                 maxWidth: "80%",
                 padding: "8px 10px",
                 borderRadius: "8px",
-                background: row.kind === "agent" ? "var(--muted, #f3f3f3)" : "#dbeafe",
+                background: row.kind === "agent" ? c("--mp-paper-4") : c("--mp-tint-blue"),
                 fontSize: "15px",
                 whiteSpace: "pre-wrap",
                 wordBreak: "break-word",
@@ -376,7 +380,7 @@ export default function ZhiyuRoomPage() {
       </ScrollView>
 
       {/* Read-only presence strip: mobile shows who is here, it does not manage seats. */}
-      <Text data-testid="mp-zy-presence" style={{ padding: "4px 16px", fontSize: "12px", color: "var(--muted-foreground, #888)" }}>
+      <Text data-testid="mp-zy-presence" style={{ padding: "4px 16px", fontSize: "12px", color: c("--mp-muted") }}>
         {presence}
       </Text>
 
@@ -400,8 +404,8 @@ export default function ZhiyuRoomPage() {
                   fontSize: "12px",
                   padding: "4px 8px",
                   borderRadius: "6px",
-                  border: "1px solid var(--border, #ddd)",
-                  color: card.tone === "error" ? "#c0392b" : card.tone === "warn" ? "#a15c00" : "inherit",
+                  border: `1px solid ${c("--mp-line-2")}`,
+                  color: card.tone === "error" ? c("--mp-alert-ink") : card.tone === "warn" ? c("--mp-warn-ink-2") : "inherit",
                 }}
               >
                 {d.name} · {formatBytes(d.bytes)} · {label} ×
@@ -415,7 +419,7 @@ export default function ZhiyuRoomPage() {
         <Text
           data-testid="mp-zy-attach"
           onClick={() => void pickFile()}
-          style={{ padding: "8px 10px", borderRadius: "8px", background: "var(--muted, #f3f3f3)" }}
+          style={{ padding: "8px 10px", borderRadius: "8px", background: c("--mp-paper-4") }}
         >
           ＋
         </Text>
@@ -424,14 +428,14 @@ export default function ZhiyuRoomPage() {
           value={screen.draft}
           onInput={(e) => patch((s) => setDraft(s, e.detail.value))}
           placeholder="说点什么…"
-          style={{ flex: 1, minWidth: 0, border: "1px solid var(--border, #ddd)", borderRadius: "8px", padding: "8px 10px" }}
+          style={{ flex: 1, minWidth: 0, border: `1px solid ${c("--mp-line-2")}`, borderRadius: "8px", padding: "8px 10px" }}
         />
         <Text
           data-testid="mp-zy-talk"
           onTouchStart={() => void voice.start()}
           onTouchEnd={() => void voice.stop()}
           onTouchCancel={() => void voice.cancel()}
-          style={{ padding: "8px 10px", borderRadius: "8px", background: screen.recording ? "#c0392b" : "var(--muted, #f3f3f3)" }}
+          style={{ padding: "8px 10px", borderRadius: "8px", background: screen.recording ? c("--mp-alert-ink") : c("--mp-paper-4") }}
         >
           {screen.recording ? "松开发送" : "按住说话"}
         </Text>
@@ -441,8 +445,8 @@ export default function ZhiyuRoomPage() {
           style={{
             padding: "8px 12px",
             borderRadius: "8px",
-            background: canSend(screen) ? "#2563eb" : "var(--muted, #eee)",
-            color: canSend(screen) ? "#fff" : "var(--muted-foreground, #999)",
+            background: canSend(screen) ? c("--mp-primary-fill") : c("--mp-paper-4"),
+            color: canSend(screen) ? c("--mp-primary-foreground") : c("--mp-placeholder-ink"),
           }}
         >
           {screen.sending ? "发送中" : "发送"}
@@ -463,7 +467,7 @@ export default function ZhiyuRoomPage() {
               }
             })();
           }}
-          style={{ fontSize: "12px", color: "#2563eb" }}
+          style={{ fontSize: "12px", color: c("--mp-primary") }}
         >
           发起会议
         </Text>
@@ -486,7 +490,7 @@ export default function ZhiyuRoomPage() {
                 }
               })();
             }}
-            style={{ fontSize: "12px", color: "#2563eb" }}
+            style={{ fontSize: "12px", color: c("--mp-primary") }}
           >
             加入（认领我这一路）
           </Text>
@@ -497,7 +501,7 @@ export default function ZhiyuRoomPage() {
           <Text
             data-testid="mp-zy-meeting-record-mine"
             onClick={() => setShowMineRecorder(true)}
-            style={{ fontSize: "12px", color: "#4f46e5" }}
+            style={{ fontSize: "12px", color: c("--mp-accent-indigo") }}
           >
             {mineBound ? "本路已绑定 · 继续记录这一路" : "记录我这一路"}
           </Text>
@@ -550,7 +554,7 @@ export default function ZhiyuRoomPage() {
             key={h.purpose}
             data-testid={`mp-zy-handoff-${h.purpose}`}
             onClick={() => void handoff(h.purpose, h.label)}
-            style={{ fontSize: "12px", color: "#31708e" }}
+            style={{ fontSize: "12px", color: c("--mp-note-info") }}
           >
             {h.label}（电脑上完成）
           </Text>

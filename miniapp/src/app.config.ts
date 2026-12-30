@@ -60,11 +60,14 @@ export default defineAppConfig({
   // iconPath 刻意不填：这四格只用文字。微信的 iconPath 是可选项，缺省即纯文字
   // 按钮；填了就要维护 8 张 81px 位图，而它们和设计语言里的字形（对话/项目/
   // 机器/待办）并不一一对应，反而更容易画错。
+  // 原生 tabBar 的颜色不能写死：写死的话系统深色模式下三格文字压在一整条暖白
+  // 底栏上，是手机深色适配里最刺眼的一处。改成 `@…` 引用，由 theme.json 两半
+  // 各给一套（浅色值逐字等于原来的写死值，观感不变）。
   tabBar: {
-    color: "#6b6b66",
-    selectedColor: "#1a1a17",
-    backgroundColor: "#fffdf8",
-    borderStyle: "white",
+    color: "@tabBarColor",
+    selectedColor: "@tabBarSelectedColor",
+    backgroundColor: "@tabBarBackgroundColor",
+    borderStyle: "@tabBarBorderStyle",
     list: [
       { pagePath: "pages/chat/index", text: "对话" },
       { pagePath: "pages/projects/index", text: "项目" },
@@ -158,4 +161,10 @@ export default defineAppConfig({
     navigationBarTextStyle: "black",
     navigationBarTitleText: "Platform",
   },
+  // 深色适配（S-mobile-locale-and-type A2）：`darkmode: true` 是微信的开关，
+  // 打开后 WXSS 里的 @media (prefers-color-scheme: dark) 才会生效——本仓
+  // app.css 顶部的 --mp-* 变量块就靠它换成深色半套。theme.json 再补上运行时
+  // 由微信自己绘制、CSS 管不到的那几处（原生 tabBar 底色/文字色、下拉刷新文字）。
+  darkmode: true,
+  themeLocation: "theme.json",
 });

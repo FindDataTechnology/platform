@@ -36,6 +36,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import * as miniappTheme from "./miniapp-theme-tokens.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -1345,6 +1346,316 @@ export function renderMobileTermsMarkdown(section) {
   return lines;
 }
 
+// ── dark mode, three clients (S-mobile-locale-and-type A2) ───────────────────
+//
+// The failure this section exists to catch: 「手机上系统是深色，客户端还是白底」.
+// It hides extremely well — every screenshot in evidence was taken in the OS
+// light scheme, so a permanently-white client looks perfect in the audit and
+// blinding at 23:00. On 2026-12-31 the web SPA already resolved the OS
+// preference (`light-dark()` + `color-scheme`), while the mini program was
+// 458 hard-coded hexes with no `darkmode` flag and the native palette was
+// documented as "v1 light-only". Nothing compared them, so nothing saw it.
+//
+// Judgement, per client:
+//   web      — must keep the OS-following mechanism (`color-scheme: light dark`
+//              + a `light-dark()` pair per token) and the contrast test script.
+//   miniapp  — must declare `darkmode: true`, ship a theme.json with the SAME
+//              key set in both halves (tabBar is drawn by WeChat, not by CSS),
+//              and its app.css variable block must equal the token table
+//              byte-for-byte. Body hexes are forbidden: one hand-written
+//              `#fff` is a white rectangle in dark mode.
+//   native   — not themed yet; reported as a gap, never as a pass.
+//
+// Contrast is arithmetic, not taste: dark must clear 4.5:1 body / 3:1 secondary,
+// light must not drop below the frozen baseline (changing light changes the
+// shipping look, so it is a separate decision).
+
+export const MOBILE_DARK_SCHEMA = "mobile-dark-parity/1";
+export const MOBILE_DARK_WEB_CSS_REL = "web/src/styles/globals.css";
+export const MOBILE_DARK_WEB_HTML_REL = "web/index.html";
+export const MOBILE_DARK_WEB_CONTRAST_REL = "scripts/test-palette-contrast.mjs";
+export const MOBILE_DARK_MINIAPP_CSS_REL = "miniapp/src/app.css";
+export const MOBILE_DARK_MINIAPP_THEME_REL = "miniapp/src/theme.json";
+export const MOBILE_DARK_MINIAPP_CONFIG_REL = "miniapp/src/app.config.ts";
+export const MOBILE_DARK_NATIVE_PALETTE_REL = "app/src/components/palette.ts";
+const PALETTE_MIRROR_REL = "miniapp/src/lib/theme.ts";
+const DARK_THEME_BEGIN = "@mp-theme-begin";
+const DARK_THEME_END = "@mp-theme-end";
+
+/** `--token: value;` pairs inside a CSS media block → map. */
+export function parseCssVarBlock(css = "") {
+  const out = {};
+  for (const m of css.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;{}]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
+/** Everything outside the generated theme block that still hard-codes a color. */
+export function findHardcodedColors(css = "") {
+  const begin = css.indexOf(DARK_THEME_BEGIN);
+  const end = css.indexOf(DARK_THEME_END);
+  const body = begin >= 0 && end > begin ? css.slice(css.indexOf("*/", end) + 2) : css;
+  const hits = [];
+  // Block comments span lines (`/* … */` over a palette description lives right
+  // at the top of this file and quotes every hex). Strip with state, not per line.
+  let inBlock = false;
+  for (const raw of body.split("\n")) {
+    let line = raw;
+    let out = "";
+    while (line.length) {
+      if (inBlock) {
+        const close = line.indexOf("*/");
+        if (close < 0) {
+          line = "";
+          break;
+        }
+        inBlock = false;
+        line = line.slice(close + 2);
+      } else {
+        const open = line.indexOf("/*");
+        if (open < 0) {
+          out += line;
+          line = "";
+        } else {
+          out += line.slice(0, open);
+          inBlock = true;
+          line = line.slice(open + 2);
+        }
+      }
+    }
+    const cleaned = out.replace(/\/\/.*$/, "");
+    if (!cleaned.trim()) continue;
+    if (/#[0-9a-fA-F]{3,8}\b/.test(cleaned)) hits.push(cleaned.trim());
+  }
+  return hits;
+}
+
+/** `miniapp/src/lib/theme.ts` 的 MP_RUNTIME_PALETTE → { token: {light,dark} }。 */
+export function parsePaletteMirror(src = "") {
+  const out = {};
+  for (const m of src.matchAll(/"(--mp-[a-z0-9-]+)"\s*:\s*\{\s*light:\s*"([^"]+)"\s*,\s*dark:\s*"([^"]+)"\s*\}/g)) {
+    out[m[1]] = { light: m[2], dark: m[3] };
+  }
+  return out;
+}
+
+/** TS/TSX 里写死的颜色（注释不算）。内联 style 与 canvas 都到不了 WXSS 变量。 */
+export function findHardcodedHexInTs(src = "") {
+  const hits = [];
+  for (const [i, raw] of stripComments(src).split("\n").entries()) {
+    for (const m of raw.matchAll(/#[0-9a-fA-F]{6}\b/g)) hits.push({ line: i + 1, hex: m[0], text: raw.trim().slice(0, 100) });
+  }
+  return hits;
+}
+
+export function evaluateMobileDark({
+  webCss = "",
+  webHtml = "",
+  webContrastScript = "",
+  miniappCss = "",
+  miniappThemeRaw = "",
+  miniappConfig = "",
+  miniappPalette = "",
+  miniappInlineSources = [],
+  nativePalette = "",
+  theme = miniappTheme,
+} = {}) {
+  const problems = [];
+  const notes = [];
+  const gaps = [];
+  const themeTokens = theme.MINIAPP_TOKENS ?? [];
+
+  // ── web ────────────────────────────────────────────────────────────────
+  const web = { client: "web", state: "absent" };
+  if (!webCss) {
+    problems.push(`桌面壳层样式读不到（${MOBILE_DARK_WEB_CSS_REL}）——无法判断深色是否跟着系统走`);
+  } else {
+    const pairs = (webCss.match(/light-dark\(/g) || []).length;
+    const followsOs = /color-scheme\s*:\s*light\s+dark/.test(webCss);
+    web.state = followsOs && pairs >= 10 ? "done" : "partial";
+    web.lightDarkPairs = pairs;
+    web.followsOs = followsOs;
+    if (!followsOs) problems.push("web 的 :root 不再声明 `color-scheme: light dark`——系统深色不会被跟随");
+    if (pairs < 10) problems.push(`web 的 light-dark() 配对只剩 ${pairs} 处（应 ≥10）——有一批 token 变成了单一颜色`);
+    if (!/platform-theme/.test(webHtml)) problems.push("index.html 不再在首屏前应用显式主题——选择会闪一下");
+    if (!webContrastScript) problems.push(`对比度测试脚本不见了（${MOBILE_DARK_WEB_CONTRAST_REL}）——深浅两套颜色没人算过比值`);
+  }
+
+  // ── miniapp ────────────────────────────────────────────────────────────
+  const mini = { client: "miniapp", state: "absent" };
+  if (!miniappConfig) {
+    problems.push(`小程序配置读不到（${MOBILE_DARK_MINIAPP_CONFIG_REL}）`);
+  } else {
+    // Comments must go first: this very file documents `darkmode: true` in prose,
+    // so a comment-aware check would pass even after the real flag was deleted.
+    const cfg = stripComments(miniappConfig);
+    const darkmode = /darkmode\s*:\s*true/.test(cfg);
+    const themeLocation = (cfg.match(/themeLocation\s*:\s*"([^"]+)"/) || [])[1] ?? null;
+    mini.darkmode = darkmode;
+    mini.themeLocation = themeLocation;
+    if (!darkmode) problems.push("小程序没开 `darkmode: true`——WXSS 里的深色媒体查询在真机上完全不生效");
+    if (!themeLocation) problems.push("小程序没有 themeLocation——原生 tabBar 的颜色只能写死，深色下是一条白底栏");
+    const tabBarBlock = cfg.slice(cfg.indexOf("tabBar"), cfg.indexOf("list:"));
+    if (/#[0-9a-fA-F]{3,8}\b/.test(tabBarBlock)) {
+      problems.push("小程序 tabBar 颜色又写成了 hex——深色模式下微信自己绘制的底栏不会跟着变，改回 @… 引用");
+    }
+  }
+
+  let themeJson = null;
+  try {
+    themeJson = miniappThemeRaw ? JSON.parse(miniappThemeRaw) : null;
+  } catch {
+    themeJson = null;
+  }
+  if (!themeJson) {
+    problems.push(`小程序 theme.json 缺失或不是合法 JSON（${MOBILE_DARK_MINIAPP_THEME_REL}）`);
+  } else {
+    const lightKeys = Object.keys(themeJson.light ?? {}).sort();
+    const darkKeys = Object.keys(themeJson.dark ?? {}).sort();
+    mini.themeKeys = lightKeys.length;
+    const onlyLight = lightKeys.filter((k) => !darkKeys.includes(k));
+    const onlyDark = darkKeys.filter((k) => !lightKeys.includes(k));
+    if (!lightKeys.length) problems.push("theme.json 的 light 半套是空的");
+    if (onlyLight.length || onlyDark.length) {
+      problems.push(`theme.json 两半的键不一致（只有浅色：${onlyLight.join(",") || "无"}；只有深色：${onlyDark.join(",") || "无"}）——缺键的那半会退回微信默认色`);
+    }
+    for (const key of ["tabBarColor", "tabBarSelectedColor", "tabBarBackgroundColor"]) {
+      if (!lightKeys.includes(key)) problems.push(`theme.json 缺 ${key}`);
+    }
+    for (const half of ["light", "dark"]) {
+      for (const [k, v] of Object.entries(themeJson[half] ?? {})) {
+        if (typeof v !== "string" || !v.trim()) problems.push(`theme.json.${half}.${k} 是空的`);
+      }
+    }
+  }
+
+  if (!miniappCss) {
+    problems.push(`小程序全局样式读不到（${MOBILE_DARK_MINIAPP_CSS_REL}）`);
+  } else {
+    const block = theme.parseThemeBlock(miniappCss);
+    mini.vars = Object.keys(block.light ?? {}).length;
+    if (block.error) {
+      problems.push(`小程序 app.css 的主题变量块有问题：${block.error}`);
+    } else {
+      const want = theme.renderThemeCss ? theme.renderThemeCss() : "";
+      const wantBlock = want ? parseCssVarBlock(want.slice(0, want.indexOf("@media (prefers-color-scheme: dark)"))) : {};
+      const wantDark = want ? parseCssVarBlock(want.slice(want.indexOf("@media (prefers-color-scheme: dark)"))) : {};
+      for (const [k, v] of Object.entries(wantBlock)) {
+        if (block.light[k] !== v) problems.push(`app.css 浅色 ${k} = ${block.light[k] ?? "缺失"}，表里是 ${v}——浅色观感被悄悄改了`);
+      }
+      for (const [k, v] of Object.entries(wantDark)) {
+        if (block.dark[k] !== v) problems.push(`app.css 深色 ${k} = ${block.dark[k] ?? "缺失"}，表里是 ${v}`);
+      }
+      mini.darkVars = Object.keys(block.dark ?? {}).length;
+      if (!mini.darkVars) problems.push("app.css 没有深色变量块——深色下所有颜色都会停在浅色值");
+    }
+    const stray = findHardcodedColors(miniappCss);
+    mini.hardcoded = stray.length;
+    if (stray.length) {
+      problems.push(`小程序样式里还有 ${stray.length} 处写死颜色（深色下会留白/留黑）：${stray.slice(0, 3).join(" | ")}`);
+    }
+  }
+
+  // ── 内联 style 与 canvas：WXSS 变量到不了的两处 ─────────────────────────
+  // 这一轮把 458 个 WXSS 颜色搬进变量块之后，页面里还留着 33 个写死的 hex：
+  // Taro 的 style={{…}} 与 canvas 的 setFillStyle()。它们比 CSS 更坏——CSS 里
+  // 漏一个是一条边，内联里漏一个是一整块背景/一整行字。
+  if (!miniappPalette) {
+    problems.push(`小程序运行期配色读不到（${PALETTE_MIRROR_REL}）——内联 style 与 canvas 没有取色来源`);
+  } else {
+    const mirror = parsePaletteMirror(miniappPalette);
+    const table = new Map(themeTokens.map((t) => [t.token, t]));
+    mini.paletteTokens = Object.keys(mirror).length;
+    if (!mini.paletteTokens) problems.push("运行期配色表是空的——取色函数无从谈起");
+    for (const [token, pair] of Object.entries(mirror)) {
+      const row = table.get(token);
+      if (!row) {
+        problems.push(`运行期配色用了表里没有的 token ${token}（颜色只允许一个来源）`);
+        continue;
+      }
+      if (row.light !== pair.light) problems.push(`运行期配色 ${token} 浅色 ${pair.light} ≠ 表里 ${row.light}——浅色观感被悄悄改了`);
+      if (row.dark !== pair.dark) problems.push(`运行期配色 ${token} 深色 ${pair.dark} ≠ 表里 ${row.dark}——深色只改了 JS 没改 CSS（或反过来）`);
+    }
+    if (!/export function watchScheme\s*\(/.test(miniappPalette)) {
+      problems.push("运行期配色没有 watchScheme——系统切换深色时已画好的 canvas 不会重画");
+    }
+  }
+  {
+    const hits = [];
+    for (const src of miniappInlineSources) {
+      for (const h of findHardcodedHexInTs(src.text)) hits.push(`${src.file}:${h.line} ${h.hex}`);
+    }
+    mini.inlineHexes = hits.length;
+    if (hits.length) {
+      problems.push(`小程序页面/组件里还有 ${hits.length} 处写死颜色（深色下是一块亮斑或一行看不见的字）：${hits.slice(0, 4).join(" | ")}`);
+    }
+  }
+
+  // ── contrast (both halves) ─────────────────────────────────────────────
+  const contrast = { light: { failures: [] }, dark: { failures: [] } };
+  if (typeof theme.auditContrast === "function" && themeTokens.length) {
+    for (const themeName of ["light", "dark"]) {
+      const r = theme.auditContrast(themeName);
+      contrast[themeName] = { failures: r.failures, checked: r.rows.length };
+      for (const f of r.failures) {
+        problems.push(`${themeName === "dark" ? "深色" : "浅色"}对比度不足：${f.token} 在 ${f.on} 上 ${f.ratio}:1（需 ${f.need}:1）`);
+      }
+    }
+  }
+  mini.contrastChecked = contrast.dark.checked ?? 0;
+
+  // ── native ─────────────────────────────────────────────────────────────
+  const native = { client: "app", state: "absent" };
+  if (!nativePalette) {
+    gaps.push("原生客户端调色板读不到，未判断");
+  } else if (/useColorScheme|dark:\s*\{|darkPalette/.test(nativePalette)) {
+    native.state = "done";
+  } else {
+    native.state = "missing";
+    gaps.push("原生客户端（iOS/Android）仍是浅色单套调色板（app/src/components/palette.ts v1 light-only）——系统深色下会整屏白");
+  }
+
+  if (mini.state !== "missing" && mini.darkmode && mini.darkVars) mini.state = "done";
+  else if (mini.state !== "missing") mini.state = mini.darkmode || mini.darkVars ? "partial" : "missing";
+
+  return {
+    schema: MOBILE_DARK_SCHEMA,
+    ok: problems.length === 0,
+    web,
+    miniapp: mini,
+    native,
+    tokens: themeTokens.length,
+    contrast,
+    problems,
+    notes,
+    openGaps: gaps,
+  };
+}
+
+/** Render the dark-mode section of the parity report. */
+export function renderMobileDarkMarkdown(section) {
+  if (!section) return [];
+  const label = { done: "已做", partial: "部分", missing: "未做", absent: "读不到" };
+  const lines = ["", "## 手机深色模式（跟着系统走，不是另做一个开关）", ""];
+  lines.push(
+    `- 三端状态：web ${label[section.web?.state] ?? "?"}（${section.web?.lightDarkPairs ?? 0} 对 light-dark，跟系统 ` +
+      `${section.web?.followsOs ? "是" : "否"}）· 小程序 ${label[section.miniapp?.state] ?? "?"}（darkmode ` +
+      `${section.miniapp?.darkmode ? "开" : "关"}，${section.miniapp?.vars ?? 0} 个变量 / 深色 ${section.miniapp?.darkVars ?? 0} 个）· 原生 ${label[section.native?.state] ?? "?"}`,
+  );
+  lines.push(
+    `- 颜色表：${section.tokens} 个 token；对比度实算 ${section.contrast?.dark?.checked ?? 0} 对（深色失败 ${section.contrast?.dark?.failures?.length ?? 0}，浅色失败 ${section.contrast?.light?.failures?.length ?? 0}）`,
+  );
+  lines.push(
+    `- 内联 style 与 canvas：页面/组件里写死颜色 ${section.miniapp?.inlineHexes ?? "?"} 处（应为 0），运行期配色 ${section.miniapp?.paletteTokens ?? 0} 个 token（与表逐项相同）`,
+  );
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  for (const gap of section.openGaps ?? []) lines.push(`- 仍未做：${mdCell(gap)}`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
 //
 // Two phone-only failure modes this section exists to catch:
@@ -1849,7 +2160,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -1860,6 +2171,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileOfflineMarkdown(report.mobileOffline));
   lines.push(...renderMobileChatMarkdown(report.mobileChat));
   lines.push(...renderMobileTermsMarkdown(report.mobileTerms));
+  lines.push(...renderMobileDarkMarkdown(report.mobileDark));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -2172,6 +2484,38 @@ export function runParityGate({
     appI18nSource: existsSync(termsAppI18nFile) ? readFileSync(termsAppI18nFile, "utf8") : "",
   });
   const sourceCommit = commit || gitHead(ws);
+  // Dark mode: three clients, one question — 系统是深色时这块屏还是白的吗。
+  const darkRead = (rel) => {
+    const abs = path.join(ws, rel);
+    return existsSync(abs) ? readFileSync(abs, "utf8") : "";
+  };
+  // 内联 style 与 canvas 的颜色散在页面里，逐文件读源码：门只能看见文本，
+  // 而「有人又写了一行 color:"#fff"」正是这套检查要拦的那种改动。
+  const inlineSources = [];
+  const walk = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(abs);
+      else if (/\.(tsx?|jsx?)$/.test(ent.name) && !/\.d\.ts$/.test(ent.name)) {
+        const rel = path.relative(ws, abs);
+        if (rel === PALETTE_MIRROR_REL) continue; // 取色来源本身当然有 hex
+        inlineSources.push({ file: rel, text: readFileSync(abs, "utf8") });
+      }
+    }
+  };
+  walk(path.join(ws, "miniapp/src"));
+  const mobileDark = evaluateMobileDark({
+    webCss: darkRead(MOBILE_DARK_WEB_CSS_REL),
+    webHtml: darkRead(MOBILE_DARK_WEB_HTML_REL),
+    webContrastScript: darkRead(MOBILE_DARK_WEB_CONTRAST_REL),
+    miniappCss: darkRead(MOBILE_DARK_MINIAPP_CSS_REL),
+    miniappThemeRaw: darkRead(MOBILE_DARK_MINIAPP_THEME_REL),
+    miniappConfig: darkRead(MOBILE_DARK_MINIAPP_CONFIG_REL),
+    miniappPalette: darkRead(PALETTE_MIRROR_REL),
+    miniappInlineSources: inlineSources,
+    nativePalette: darkRead(MOBILE_DARK_NATIVE_PALETTE_REL),
+  });
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
     miniapp: { file: "miniapp/src/app.config.ts", mainPages: miniapp.mainPages.length, subPackages: miniapp.subPackages.length },
@@ -2227,6 +2571,11 @@ export function runParityGate({
   if (!mobileChat.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileChat.problems];
+  }
+  report.mobileDark = mobileDark;
+  if (!mobileDark.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileDark.problems];
   }
 
   let written = null;

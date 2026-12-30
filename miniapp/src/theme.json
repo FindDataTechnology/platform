@@ -1,0 +1,14 @@
+{
+  "light": {
+    "tabBarColor": "#6b6b66",
+    "tabBarSelectedColor": "#1a1a17",
+    "tabBarBackgroundColor": "#fffdf8",
+    "tabBarBorderStyle": "white"
+  },
+  "dark": {
+    "tabBarColor": "#a09a8c",
+    "tabBarSelectedColor": "#e8e4da",
+    "tabBarBackgroundColor": "#1a1917",
+    "tabBarBorderStyle": "black"
+  }
+}

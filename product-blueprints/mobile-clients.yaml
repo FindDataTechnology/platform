@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 11
+version: 12
 updated: 2026-12-31
 
 vision: >-
@@ -337,11 +337,18 @@ user_stories:
         when: 我在该语言下打开移动端
         then: 这一处显示「待补 · <key>」（英文环境显示「TODO · <key>」），不显示裸 key、不显示空白、也不被英文悄悄顶替
       - id: A2
-        given: 系统深色模式
-        when: 我打开移动端
-        then: 前景/背景对比度满足可读性下限，无白底刺眼区块
+        given: 我手机的系统配色是深色
+        when: 我打开手机浏览器或小程序上的任一页面
+        then: 页面跟着系统变深，前景/背景对比度按算术算过（正文 ≥4.5:1、次要文字 ≥3:1），且深色跑实测到的页面底色亮度 ≤0.30——不是"拍一张看起来是深色的截图"
+      - id: A5
+        given: 我用的是一座原生 App（iOS / Android）
+        when: 系统切到深色
+        then: 整屏跟着变深，不留浅色单套的白色页面（未兑现前这条故事不得算完成，只许记为缺口）
 
 history:
+  - version: 12
+    date: 2026-12-31
+    note: S-mobile-locale-and-type 的 A2（深色模式）在 web 与小程序两端兑现，原生 App 如实记为缺口（新增 A5 钉住它）。问题本身很好藏：全部证据截图都是在系统浅色下拍的，「永远白」的客户端在审计里看着完美、在夜里刺眼。做法分三层——①小程序：458 个写死 hex 收进一张表（scripts/miniapp-theme-tokens.mjs，62 个 token，每个声明 light/dark/档位/压在谁身上），app.css 由 scripts/gen-miniapp-theme.mjs 生成变量块（幂等，正文剩余写死 hex 0、var() 引用 445 处），app.config.ts 开 darkmode + themeLocation，tabBar 四色改 @… 引用由 theme.json 两半各给一套（浅色值逐字等于原写死值，观感不变），theme.json 必须 copy 到产物根否则 dist 的 app.json 指向不存在的文件；②内联 style 与 canvas 这两处 WXSS 变量到不了——Taro style 里的 var() 真机不可靠、canvas 的 setFillStyle() 只吃字面 hex——所以补 miniapp/src/lib/theme.ts 的 MP_RUNTIME_PALETTE（25 个 token 两半值，逐字来自同一张表）+ color()/usePalette()/watchScheme()，把 CaptureEntry 13 处、智语房间 12 处、图表 7 处、房间列表 1 处全部改成取色；canvas 是位图不会自己变色，系统配色一变由 watchScheme 把图表标回 pending 重画；③web 本来就跟系统（color-scheme：light dark + 43 对 light-dark()），这一轮补的是"能证明它真的暗"：视口门加 --scheme 与底色断言（从左上角往上找第一个不透明背景，算 rgb/oklch/#hex 三种写法的亮度，深色要求 ≤0.30、浅色要求 ≥0.55，认不出的写法判 backdrop-unparsed 而不是通过）。实测 390×844：深色 11 条路径 11/11 通过，底色 oklch(0.16–0.19) luma 0.16–0.19；浅色 11/11，luma 0.98–1.00；两跑均 0 横向溢出、0 过小控件，首屏 JS 与 r15 一致。期间真抓到测量缺陷：/settings 左上角是抽屉遮罩，半透明黑被当成页面底色导致浅色跑误判 0.44，修法是只取 alpha ≥0.95 的不透明层。对比度不是靠眼睛：按档位算 WCAG，深色 60 对 0 失败、浅色 60 对 0 失败（浅色 5 对属本轮之前就存在的欠账，冻结在基线里，改主题不顺手改观感）。对账门新增第十节 mobile-dark-parity/1，判红 10 类（darkmode 关掉 / tabBar 写回 hex / theme.json 只有一半 / 深色值只在 CSS 改 / 样式里又写 #fff / 深色变量块被删 / web 不再声明 color-scheme / light-dark() 掉到 10 处以下 / 运行期配色与表不一致或缺 watchScheme / 页面里又写一行内联颜色）。验证：test/mobile-dark.test.mjs 25/25、test/mobile-*.test.mjs 139/139、小程序 unit 128/128、小程序主包 0.57MB/2MB、dist/theme.json 与 darkmode 均在产物里、三端 tsc 全过、design-lint 无新增、biome 0 错、对账门 verdict=pass 十节全 PASS 未分类 0。**仍欠（如实）**：原生 App 仍是 app/src/components/palette.ts 的 v1 浅色单套（17 个页面引用它），留作下一轮；小程序深色无真机截图（本机无微信开发者工具），判据是配置 + 产物 + 静态核对；系统切换瞬间的过渡未测
   - version: 11
     date: 2026-12-31
     note: S-mobile-locale-and-type 补 A3/A4 并部分兑现：查三端词表时抓到一处真实漂移——原生 zh 包第一个 tab 写「聊天」，桌面五个语言包与小程序 tabBar 都写「对话」，各自单独看都正常，合起来像两个产品。做法：内核新增 mobile-terms/1（MOBILE_CHROME_KEYS 限定手机壳层用哪几个 key、MOBILE_SHIPPED_LOCALES 说明手机真正上了几种语言、MOBILE_MISSING_TERM_MARK=「待补」、missingTermLabel/termFallbackLng/unshippedLocaleNote），词本身仍留在各语言包（桌面 5 语是词源，不在内核复制一份）。原生 i18n 接上 parseMissingKeyHandler：已上线语言（zh-CN/en）不再跨语回退——回退正是「中文页里缺的键被英文悄悄顶替」的来源——缺键显示「待补 · key」/「TODO · key」；未上线的语言（es/fr/ja）仍回退英文，并由 unshippedLocaleNote 明写「该语言尚未上线」。修掉漂移：app/src/i18n/zh-CN.json tabs.chat 聊天→对话。对账门新增第九节「手机术语与缺键诚实」（mobile-terms-parity/1）：校验 ①桌面每个注册语言都有五个 nav 键且非空 ②原生每个已上线语言的 tabs.* 与桌面同 key 同词 ③小程序 tabBar 四格文字与桌面中文逐字一致 ④原生必须走 missingTermLabel + termFallbackLng，写死 fallbackLng:"en" 判红 ⑤内核缺「待补」标记或混进 i18next/@tarojs 判红；判红用例 6 条（改原生词/改小程序词/删某个语言的 nav.more/写死 fallbackLng/去掉待补标记/内核缺失）。i18next 实测（同一库同一配置）：zh 缺键→「待补 · tabs.notWrittenYet」、en→「TODO · …」、ja→英文回退且 note 明说不算翻译；期间发现 i18next 传给缺键处理器的第三个参数并不总是语言字符串，内核函数改为不信任该参数（这是接真库才暴露的集成缺陷）。验证：test/mobile-terms.test.mjs 10/10、test/mobile-*.test.mjs 114/114、app unit 171/171、app/miniapp/web tsc 全过、design-lint 无新增、biome 0 错、对账门 verdict=pass 未分类 0。**仍欠（如实）**：原生只上 zh-CN/en，es/fr/ja 在手机上仍是英文（笔记里写的是「未上线」不是「已翻译」）；A2 深色模式未做，web 侧尚无深色主题
