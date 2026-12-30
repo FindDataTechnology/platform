@@ -7388,6 +7388,12 @@
     "sort": {
       "task": "Par tâche",
       "updated": "Par mise à jour"
+    },
+    "paging": {
+      "loaded": "{{loaded}} sur {{total}} affichés",
+      "more": "Charger plus",
+      "loadingMore": "Chargement…",
+      "failed": "Échec du chargement de la page suivante — réessayez"
     }
   },
   "entryPlaza": {

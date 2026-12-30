@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: 2026-12-31
 
 vision: >-
@@ -251,6 +251,10 @@ user_stories:
         given: 拆包方案落地（Tide 看板 165KB 页面 chunk / 图表实时依赖按需加载）
         when: 首屏 JS 降到 control-plane 上限内
         then: 删除 tide-board 类并把 /tide 归回 control-plane，不许两边都留着
+      - id: A4
+        given: 手机打开 /tide 看板（真实台账有 2330 条任务，一页页面只显示 20 条）
+        when: 页面读取 /api/tide/tasks
+        then: 首屏只请求一页（limit/offset，每页 TIDE_BOARD_PAGE_SIZE=20），响应 ≤ 几 KB 且不随时间抖动；服务端按 limit/offset/sort/dir 分页并显式 400 拒绝坏参数（不静默退回全量），每个任务的闸门证据一次分块批量取（禁止在任务循环里逐个 prepare 的 N+1）；页面显示「已显示 x / 共 y 条」与「加载更多」（44pt），追加去重，不在客户端排序（排序交给服务端 sort/dir）；对账门「看板分页」章节判红且能翻 verdict
 
   - id: S-mobile-offline-honest
     as_a: 手机重度使用者
@@ -358,6 +362,9 @@ user_stories:
         then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 17
+    date: 2026-12-31
+    note: 兑现（r22，手机 /tide 看板按页取数，服务端不再为 2330 条任务逐个查证据）：实测真实台账（2330 条）上 /api/tide/tasks 的响应是 516KB、服务端 buildTideTasks 要 12–44 秒，因为它对每条任务单独查一次 task_events（N+1，走同步 PG 桥）；而手机一屏只显示 20 条，其余全白背。做法：服务端 buildTideTasks 把证据查询改成按 400 个 task_id 分块的一条 IN 查询（ORDER BY id DESC 取每个任务首行=最新一次闸门，语义与逐条 LIMIT 1 相同），实测全量 build 从 12–44s 降到 3.8–14.3s（机器 load 约 20，波动大）；路由新增 parseTideTasksQuery / tideTasksOrderBy，支持 limit（1..200）、offset（须与 limit 同用）、sort=updatedAt|taskId、dir=asc|desc，坏参数显式 400（invalid_limit / invalid_offset / invalid_sort / invalid_dir），ORDER BY 用 NULLS LAST 保证无时间戳的行永远垫底；响应加 total / limit / offset / hasMore。页面改用内核 normalizeTideBoardPage + appendTideBoardRows（按 taskId 去重），每页 20 条，首次请求 limit=20&offset=0（实测 4.7KB、25–405ms），底部给「已显示 x / 共 y 条」与 44pt「加载更多」按钮（第二页 5.2KB），去掉客户端排序与 ← → 翻页，排序交给服务端 sort/dir；五个语言包补 tideBoard.paging.{loaded,more,loadingMore,failed}。对账门新增第十二节「看板分页」（mobile-tide-board-paging/1，判红：缺内核导出 / 每页条数不在 10..200 / 未用 parseTideTasksQuery / 无显式 400 / 无 LIMIT OFFSET / 无 NULLS LAST / 任务循环里 prepare 的 N+1 / 缺 hasMore 或 total / 页面未走分页内核或又回客户端排序 / 无加载更多或分页状态 / 5 语缺词条），并顺手补上一个真漏洞：上一轮的「看板可读」章节只打印 PASS/FAIL，从不翻 verdict、问题也不进 report.problems——本轮起两节都判红并计入 verdict。验证：新探针 scripts/mobile-tide-board-paging-probe.mjs 用本仓路由挂 in-process express（真实 PG 台账）经静态代理在 iPhone 13 视口实测——首屏 20 张卡（唯一 20）、状态「已显示 20 / 共 2330 条」、「加载更多」44px 高，点一次变 40 张（唯一 40，状态「已显示 40 / 共 2330 条」），发出的请求是 limit=20&offset=20（200 / 5188B）；接口层 limit=20&offset=0 为 4702B / 58–405ms、两页 taskId 无重叠、sort=taskId&dir=asc 首行 acp-0 且字典序正确、limit=500 / limit=0 / offset 无 limit / sort=nope / offset=abc 全部 400。test/mobile-tide-board-paging.test.mjs 13/13（含「25 个任务只 prepare ≤2 条 SQL」「零行页不可能 hasMore」「旧服务端无 total 当一整页」「七类回归各判红一次」）；test/mobile-*.test.mjs 196/196；三端对账门 verdict=pass、看板分页 PASS；视口门 /tide pass（overflow 0、small 0/6、JS 1438.5KB，较基线 +1.4KB 在棘轮容差内，未改基线）；web tsc 0 错；蓝图 strict 通过。**仍欠**：旧 3155 实例是上一版 release，不认 limit/offset（返回全量 2330 条，页面如实显示「已显示 2330 / 共 2330 条」且无加载更多），要等统一上线新 release 后才是真实的分页体验；全量请求本身仍要 3.8–14.3s（只是手机不再发它）——真正消除要看台账侧能否给 task_events 加 (task_id, kind, id) 索引或改成预聚合。
   - version: 16
     date: 2026-12-31
     note: 兑现（r21，视口门不再把控制台报错当空气）：旧门跑 11 条路径时 11/11 页控制台有报错（每页 6–14 条），门仍判 10 页 pass（唯一违规是 LCP 抖动）；「consoleErrorPages 11」只是个数字，不进判定。更糟的是空清单那次异常跑：/inbox 整页没渲染（interactiveCount=0、h1 空），门照样 pass——「没东西可测」被当成了「测了没问题」。做法：evaluatePage 接入 classifyConsole，把未捕获异常（page-error）、5xx（http-5xx）、未登记 4xx（http-4xx）、文字控制台报错（console-error）与「零可交互控件」（no-interactive）都变成违规；环境性报错只能逐条登记在 scripts/mobile-console-allowlist.json（每条要 id / kind / 精确 pattern / 原因 ≥8 字 / 条件 loopback 或 blockExternal / 复查条件，validateConsoleAllowlist 拒通配正则、拒无范围地豁免 Failed to load resource 整类、拒重复 id 与非法条件）；门自己拦外链和已豁免 4xx 造成的浏览器回声单独计成 echo-of-exempt-http 与 echo-of-blocked-external，不混进「豁免命中」。本仓清单只有 3 条、全部限定 loopback（本地 3155 旧 release 缺 7 条路由的 4xx、POST /api/warm 的 4xx、ws 根路径握手回 200），换新实例后应删。验证：新门单测 test/mobile-console-verdict.test.mjs 10/10（含「同一页去掉清单就判红」「非回环跑法豁免不生效」「空白页判红」「笼统豁免被拒」）；test/mobile-*.test.mjs 183/183；11 路径浅色复跑 11/11 pass、控制台原始报错页 11 / 违规 0 / 豁免命中 3 条无未命中、回声（被拦外链 11 / 已豁免 4xx 9）；旧门对照 r21-before-oldgate（11 页全有控制台报错仍 10 pass）。**仍欠**：清单里三条 404 豁免是本地 3155 旧 release 导致，换新实例后必须删掉重跑；万星跨线副驾 loader（web/index.html 第 43 行）在 --allow-external 跑法下会被万星 CORS 拦，故意未豁免，待在生产域名上验证是否真缺陷。

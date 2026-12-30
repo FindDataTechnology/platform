@@ -7388,6 +7388,12 @@
     "sort": {
       "task": "By task",
       "updated": "By updated"
+    },
+    "paging": {
+      "loaded": "Showing {{loaded}} of {{total}}",
+      "more": "Load more",
+      "loadingMore": "Loading…",
+      "failed": "Could not load the next page — tap to try again"
     }
   },
   "entryPlaza": {

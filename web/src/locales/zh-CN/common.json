@@ -7388,6 +7388,12 @@
     "sort": {
       "task": "按任务",
       "updated": "按更新时间"
+    },
+    "paging": {
+      "loaded": "已显示 {{loaded}} / 共 {{total}} 条",
+      "more": "加载更多",
+      "loadingMore": "正在加载…",
+      "failed": "加载下一页失败，请再点一次"
     }
   },
   "entryPlaza": {

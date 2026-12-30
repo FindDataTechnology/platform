@@ -20,7 +20,7 @@
 // route now costs only its own ~10KB page chunk. Same testids, same URL-synced
 // filters, same "not connected = zero requests" contract.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { Input } from "@ds/atoms/input";
@@ -29,16 +29,22 @@ import { EmptyState, ErrorState, SkeletonList } from "@ds/blocks/states-kit";
 import { PageShell } from "@ds/blocks/page-shell";
 import { useAppConfig } from "@/hooks/useAppConfig";
 import {
+  TIDE_BOARD_PAGE_SIZE,
   TIDE_BOARD_STATUSES,
+  appendTideBoardRows,
+  normalizeTideBoardPage,
   type TideBoardRow,
   type TideBoardShot,
-  normalizeTideBoard,
-  sortTideBoardRows,
 } from "@platform/core";
 
 type SortKey = "taskId" | "updatedAt";
 
-const PAGE_SIZE = 20;
+/** One phone screenful. The board asks the server for a page at a time
+ *  (limit/offset, round 22): the live ledger has 2330 rows / 516KB, and the
+ *  whole-ledger request took 12–44s server-side before the evidence query was
+ *  batched. Sorting is the server's too — a page cut and a client-side sort
+ *  over one page would disagree about what "first" means. */
+const PAGE_SIZE = TIDE_BOARD_PAGE_SIZE;
 
 /** Tide board broker URL from RUNTIME config (/api/config.tideBoardUrl), not a
  *  build-time VITE env — the old VITE_TIDE_BOARD_URL was never injected in
@@ -53,12 +59,24 @@ function renderValue(value: unknown): string {
   return String(value);
 }
 
-function tasksUrl(base: string, change: string, status: string) {
+function tasksUrl(
+  base: string,
+  change: string,
+  status: string,
+  sortKey: SortKey | null,
+  sortDir: "asc" | "desc",
+  offset: number,
+) {
   const qs = new URLSearchParams();
   if (change.trim()) qs.set("change", change.trim());
   if (status && status !== "all") qs.set("status", status);
-  const q = qs.toString();
-  return `${base}/api/tide/tasks${q ? `?${q}` : ""}`;
+  if (sortKey) {
+    qs.set("sort", sortKey);
+    qs.set("dir", sortDir);
+  }
+  qs.set("limit", String(PAGE_SIZE));
+  qs.set("offset", String(offset));
+  return `${base}/api/tide/tasks?${qs.toString()}`;
 }
 
 function EvidenceCell({ shots, base }: { shots: TideBoardShot[]; base: string }) {
@@ -98,11 +116,14 @@ export function TideBoardPage() {
   // normalizeTideBoard turns each into what a phone can read — and is the only
   // place that decides how a status, a verdict and a time are spelled.
   const [rows, setRows] = useState<TideBoardRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [page, setPage] = useState(1);
 
   // Filter edits write straight to the URL (deep link keeps them); the effect
   // below refetches on change/status.
@@ -116,24 +137,29 @@ export function TideBoardPage() {
       }
       if (patch.status !== undefined) params.set("status", patch.status || "all");
       setSearchParams(params, { replace: true });
-      setPage(1);
     },
     [searchParams, setSearchParams],
   );
 
+  // First page (or a fresh first page after a filter / sort change / retry).
   // biome-ignore lint/correctness/useExhaustiveDependencies: boardBase is derived from config; reloadKey is the retry lever
   useEffect(() => {
     if (!boardBase) return; // not connected: zero requests, honest state below
     let cancelled = false;
     setRows(null);
     setError(null);
-    fetch(tasksUrl(boardBase, change, status))
+    setMoreError(null);
+    fetch(tasksUrl(boardBase, change, status, sortKey, sortDir, 0))
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
       .then((body: unknown) => {
-        if (!cancelled) setRows(normalizeTideBoard(body));
+        if (cancelled) return;
+        const page = normalizeTideBoardPage(body);
+        setRows(page.rows);
+        setTotal(page.total);
+        setHasMore(page.hasMore);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(String((err as Error)?.message ?? err));
@@ -141,13 +167,32 @@ export function TideBoardPage() {
     return () => {
       cancelled = true;
     };
-  }, [boardBase, change, status, reloadKey]);
+  }, [boardBase, change, status, sortKey, sortDir, reloadKey]);
 
-  const sorted = useMemo(() => (rows ? sortTideBoardRows(rows, sortKey, sortDir) : []), [rows, sortKey, sortDir]);
+  // Next page: appends (never replaces) so the rows already on screen stay put.
+  const loadMore = useCallback(() => {
+    if (!boardBase || rows === null || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    fetch(tasksUrl(boardBase, change, status, sortKey, sortDir, rows.length))
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((body: unknown) => {
+        const page = normalizeTideBoardPage(body);
+        setRows((prev) => appendTideBoardRows(prev ?? [], page.rows));
+        setTotal(page.total);
+        setHasMore(page.hasMore);
+        setLoadingMore(false);
+      })
+      .catch((err: unknown) => {
+        setMoreError(String((err as Error)?.message ?? err));
+        setLoadingMore(false);
+      });
+  }, [boardBase, rows, loadingMore, hasMore, change, status, sortKey, sortDir]);
 
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const pageRows = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageRows = rows ?? [];
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -326,33 +371,34 @@ export function TideBoardPage() {
                     </li>
                   ))}
                 </ul>
-                {pageCount > 1 && (
-                  <div className="mt-3 flex items-center justify-end gap-2 text-xs text-muted-foreground">
+                <div className="mt-3 flex flex-col items-start gap-2" data-testid="tide-paging">
+                  <p
+                    className="text-xs tabular-nums text-muted-foreground"
+                    role="status"
+                    aria-live="polite"
+                    data-testid="tide-paging-status"
+                  >
+                    {t("tideBoard.paging.loaded", { loaded: rows.length, total })}
+                  </p>
+                  {hasMore && (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       className="min-h-11 min-w-11"
-                      disabled={currentPage <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      data-testid="tide-load-more"
+                      disabled={loadingMore}
+                      onClick={loadMore}
                     >
-                      ←
+                      {loadingMore ? t("tideBoard.paging.loadingMore") : t("tideBoard.paging.more")}
                     </Button>
-                    <span aria-live="polite">
-                      {currentPage} / {pageCount}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="min-h-11 min-w-11"
-                      disabled={currentPage >= pageCount}
-                      onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-                    >
-                      →
-                    </Button>
-                  </div>
-                )}
+                  )}
+                  {moreError && (
+                    <p className="text-xs text-destructive" role="alert" data-testid="tide-paging-error">
+                      {t("tideBoard.paging.failed")}
+                    </p>
+                  )}
+                </div>
               </>
             )}
           </>

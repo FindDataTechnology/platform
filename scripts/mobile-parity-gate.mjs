@@ -878,6 +878,124 @@ export function renderMobileTideBoardMarkdown(section) {
   return lines;
 }
 
+// ── tide board paging on a phone (round 22) ─────────────────────────────────
+//
+// The board page read the WHOLE ledger in one request: 2330 rows / 516KB on
+// the live instance, and the server spent 12–44s building it because
+// buildTideTasks asked `task_events` once PER TASK (an N+1 over the
+// synchronous PG bridge). The phone only ever shows 20 rows a page.
+//
+// This section pins the three sides of the fix:
+//   · server: limit/offset/sort/dir are parsed with explicit 400s (never a
+//     silent fallback to "all rows"), the route uses that parser and a SQL
+//     LIMIT/OFFSET, and the per-task evidence query is gone (batched, chunked);
+//   · kernel: a page view (`normalizeTideBoardPage`) + dedupe append;
+//   · page: asks for limit/offset, offers 「加载更多」 with a 「已显示 x / 共 y 条」
+//     status, and does NOT sort client-side (a sort over one page would claim
+//     an order it cannot know); five locales ship the words.
+
+export const MOBILE_TIDE_BOARD_PAGING_SCHEMA = "mobile-tide-board-paging/1";
+export const MOBILE_TIDE_BOARD_PAGING_SERVER_REL = "facet/tide-overview-routes.js";
+export const MOBILE_TIDE_BOARD_PAGING_CORE_EXPORTS = Object.freeze([
+  "TIDE_BOARD_PAGE_SIZE",
+  "normalizeTideBoardPage",
+  "appendTideBoardRows",
+]);
+export const MOBILE_TIDE_BOARD_PAGING_LOCALE_KEYS = Object.freeze(["loaded", "more", "loadingMore", "failed"]);
+
+export function evaluateMobileTideBoardPaging({ coreSource = "", pageSource = "", serverSource = "", locales = {} } = {}) {
+  const problems = [];
+  const coreSrc = stripComments(coreSource);
+  const pageSrc = stripComments(pageSource);
+  const srvSrc = stripComments(serverSource);
+
+  // 1. kernel
+  if (!coreSource) {
+    problems.push(`看板内核缺失（${MOBILE_TIDE_BOARD_CORE_REL}）`);
+  } else {
+    const exported = parseCoreExports(coreSource);
+    for (const m of coreSrc.matchAll(/export\s+const\s+([A-Z][A-Z0-9_]*)\b/g)) exported.add(m[1]);
+    for (const name of MOBILE_TIDE_BOARD_PAGING_CORE_EXPORTS) {
+      if (!exported.has(name)) problems.push(`看板内核不再导出 ${name}`);
+    }
+    const sizeBlock = /TIDE_BOARD_PAGE_SIZE\s*=\s*(\d+)/.exec(coreSrc);
+    if (!sizeBlock) problems.push("TIDE_BOARD_PAGE_SIZE 不是字面量数字");
+    else {
+      const n = Number(sizeBlock[1]);
+      if (n < 10 || n > 200) problems.push(`TIDE_BOARD_PAGE_SIZE=${n} 不在 10..200（一页要装得下一屏，也不能一次把全量拉回来）`);
+    }
+  }
+
+  // 2. server: parser + SQL paging + no per-task evidence query
+  if (!serverSource) {
+    problems.push(`潮汐看板服务端路由缺失（${MOBILE_TIDE_BOARD_PAGING_SERVER_REL}）`);
+  } else {
+    for (const fn of ["parseTideTasksQuery", "tideTasksOrderBy", "buildTideTasks"]) {
+      if (!new RegExp(`export\\s+function\\s+${fn}\\b`).test(srvSrc)) problems.push(`服务端不再导出 ${fn}`);
+    }
+    if (!/parseTideTasksQuery\s*\(/.test(srvSrc)) problems.push("服务端路由没有用 parseTideTasksQuery——分页参数又回到手写");
+    if (!/status\(400\)[\s\S]{0,120}invalid_|q\.error/.test(srvSrc)) problems.push("服务端对坏分页参数没有显式 400（静默退回全量 = 手机又背 2330 条）");
+    if (!/LIMIT \? OFFSET \?/.test(srvSrc)) problems.push("服务端 SQL 没有 LIMIT ? OFFSET ?——limit/offset 只是摆设");
+    if (!/"updated_at\s.*NULLS LAST|NULLS LAST/.test(srvSrc)) problems.push("服务端 ORDER BY 没有 NULLS LAST——无时间戳的行会排到「最新」那一头");
+    // N+1 regression: a prepare() inside a per-task loop over tasks.
+    if (/for\s*\(\s*const\s+t\s+of\s+tasks\s*\)[\s\S]{0,400}?\.prepare\s*\(/.test(srvSrc)) {
+      problems.push("buildTideTasks 又按任务逐个 prepare（N+1：2330 个任务 = 2330 次往返，实测 12–44 秒）");
+    }
+    if (!/hasMore\s*:/.test(srvSrc)) problems.push("响应缺 hasMore——页面不知道还有没有下一页");
+    if (!/total\s*:/.test(srvSrc)) problems.push("响应缺 total——页面无法显示「已显示 x / 共 y 条」");
+  }
+
+  // 3. page
+  if (!pageSource) {
+    problems.push(`潮汐看板页缺失（${MOBILE_TIDE_BOARD_PAGE_REL}）`);
+  } else {
+    if (!/normalizeTideBoardPage\s*\(/.test(pageSrc)) problems.push("看板页没有用内核 normalizeTideBoardPage 读分页载荷");
+    if (!/appendTideBoardRows\s*\(/.test(pageSrc)) problems.push("看板页加载下一页没有走内核 appendTideBoardRows（重复 taskId 会上屏两次）");
+    if (!/TIDE_BOARD_PAGE_SIZE/.test(pageSrc)) problems.push("看板页没有用内核 TIDE_BOARD_PAGE_SIZE——每页条数又写死在页面里");
+    if (!/qs\.set\("limit"/.test(pageSrc) || !/qs\.set\("offset"/.test(pageSrc)) problems.push("看板页请求没带 limit / offset——又变回一次拉全量");
+    if (/sortTideBoardRows/.test(pageSrc)) problems.push("看板页还在客户端排序（sortTideBoardRows）：一页内的排序会声称一个它不知道的全量顺序，排序必须交给服务端 sort/dir");
+    if (!pageSrc.includes('data-testid="tide-load-more"')) problems.push("看板页没有「加载更多」入口（tide-load-more）");
+    if (!pageSrc.includes('data-testid="tide-paging-status"')) problems.push("看板页没有分页状态（tide-paging-status：已显示 x / 共 y 条）");
+    for (const k of MOBILE_TIDE_BOARD_PAGING_LOCALE_KEYS) {
+      if (!pageSrc.includes(`tideBoard.paging.${k}`)) problems.push(`看板页分页没有走词条 tideBoard.paging.${k}`);
+    }
+  }
+
+  // 4. locales
+  for (const loc of MOBILE_TIDE_BOARD_LOCALES) {
+    const doc = locales[loc];
+    if (!doc || typeof doc !== "object") {
+      problems.push(`词条：${loc}: 缺 common.json`);
+      continue;
+    }
+    for (const k of MOBILE_TIDE_BOARD_PAGING_LOCALE_KEYS) {
+      if (!doc.tideBoard?.paging?.[k]) problems.push(`词条：${loc}: 缺 tideBoard.paging.${k}`);
+    }
+  }
+
+  return {
+    schema: MOBILE_TIDE_BOARD_PAGING_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_TIDE_BOARD_CORE_REL,
+    page: MOBILE_TIDE_BOARD_PAGE_REL,
+    server: MOBILE_TIDE_BOARD_PAGING_SERVER_REL,
+    locales: MOBILE_TIDE_BOARD_LOCALES,
+    problems,
+  };
+}
+
+export function renderMobileTideBoardPagingMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机潮汐看板按页取数（不再一次拉 2330 条）", ""];
+  lines.push(`- 服务端：\`${section.server}\`（schema \`${section.schema}\`），内核 \`${section.core}\`，页面 \`${section.page}\``);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone fleet status (S-mobile-fleet-status A1/A2) ─────────────────────────
 //
 // The phone control plane shows machines too: online / silent / never
@@ -2512,7 +2630,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，看板可读 ${report.mobileTideBoard ? (report.mobileTideBoard.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，看板可读 ${report.mobileTideBoard ? (report.mobileTideBoard.ok ? "PASS" : "FAIL") : "未检查"}，看板分页 ${report.mobileTideBoardPaging ? (report.mobileTideBoardPaging.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -2525,6 +2643,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileTermsMarkdown(report.mobileTerms));
   lines.push(...renderMobileDarkMarkdown(report.mobileDark));
   lines.push(...renderMobileTideBoardMarkdown(report.mobileTideBoard));
+  lines.push(...renderMobileTideBoardPagingMarkdown(report.mobileTideBoardPaging));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -2965,6 +3084,24 @@ export function runParityGate({
       pageSource: existsSync(tbPageFile) ? readFileSync(tbPageFile, "utf8") : "",
       locales: tbLocales,
     });
+    // Round 22: this section printed PASS/FAIL but never flipped the verdict
+    // (and its problems never reached report.problems) — a section that cannot
+    // fail the gate is a section nobody is protected by. Same for paging below.
+    if (!report.mobileTideBoard.ok) {
+      report.verdict = "fail";
+      report.problems = [...(report.problems ?? []), ...report.mobileTideBoard.problems];
+    }
+    const tbServerFile = path.join(ws, MOBILE_TIDE_BOARD_PAGING_SERVER_REL);
+    report.mobileTideBoardPaging = evaluateMobileTideBoardPaging({
+      coreSource: existsSync(tbCoreFile) ? readFileSync(tbCoreFile, "utf8") : "",
+      pageSource: existsSync(tbPageFile) ? readFileSync(tbPageFile, "utf8") : "",
+      serverSource: existsSync(tbServerFile) ? readFileSync(tbServerFile, "utf8") : "",
+      locales: tbLocales,
+    });
+    if (!report.mobileTideBoardPaging.ok) {
+      report.verdict = "fail";
+      report.problems = [...(report.problems ?? []), ...report.mobileTideBoardPaging.problems];
+    }
   }
   report.mobileTerms = mobileTerms;
   if (!mobileTerms.ok) {

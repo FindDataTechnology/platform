@@ -7388,6 +7388,12 @@
     "sort": {
       "task": "タスク順",
       "updated": "更新日時順"
+    },
+    "paging": {
+      "loaded": "{{loaded}} / {{total}} 件を表示",
+      "more": "さらに読み込む",
+      "loadingMore": "読み込み中…",
+      "failed": "次のページを読み込めませんでした。もう一度お試しください"
     }
   },
   "entryPlaza": {

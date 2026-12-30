@@ -180,3 +180,48 @@ export function sortTideBoardRows(
     return a.taskId.localeCompare(b.taskId) * sign;
   });
 }
+
+/** How many rows the phone board asks for per request (round 22). The server
+ *  accepts up to 200 per page; 20 is roughly one phone screenful and keeps the
+ *  first paint from waiting for the whole ledger (2330 rows / 516KB and
+ *  12–44s on the live instance before the server batched its evidence query). */
+export const TIDE_BOARD_PAGE_SIZE = 20;
+
+export interface TideBoardPage {
+  rows: TideBoardRow[];
+  /** Rows matching the filter on the server (`total` in the payload); falls
+   *  back to the rows we got when an older server sends no total. */
+  total: number;
+  /** Rows in this response. */
+  loaded: number;
+  /** True when the server says there are more rows after these. A page with
+   *  zero rows can never have more (that would be a "load more" that loads
+   *  nothing, forever). */
+  hasMore: boolean;
+}
+
+/** Read a `/api/tide/tasks` response as a page: the rows, plus how much of the
+ *  ledger this is. An older server that ignores limit/offset answers with
+ *  every row and no total — read as one complete page (hasMore=false), never
+ *  as a fake "0 more". */
+export function normalizeTideBoardPage(raw: unknown, now: Date = new Date()): TideBoardPage {
+  const rows = normalizeTideBoard(raw, now);
+  const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const rawTotal =
+    typeof r.total === "number" && Number.isFinite(r.total)
+      ? r.total
+      : typeof r.count === "number" && Number.isFinite(r.count)
+        ? r.count
+        : null;
+  const total = rawTotal === null ? rows.length : Math.max(rawTotal, rows.length);
+  const hasMore = typeof r.hasMore === "boolean" ? r.hasMore && rows.length > 0 : total > rows.length;
+  return { rows, total, loaded: rows.length, hasMore };
+}
+
+/** Append a freshly loaded page to what the board already shows. Keyed by
+ *  taskId: a row that shifted between two page reads must not show twice
+ *  (new rows landing at the top of "latest updated" is normal). */
+export function appendTideBoardRows(existing: TideBoardRow[], incoming: TideBoardRow[]): TideBoardRow[] {
+  const seen = new Set(existing.map((row) => row.taskId));
+  return [...existing, ...incoming.filter((row) => !seen.has(row.taskId))];
+}

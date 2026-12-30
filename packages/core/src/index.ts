@@ -201,14 +201,18 @@ export {
 export { readTimestamp, timestampMs } from "./mobile-time";
 // 潮汐看板行视图（第 20 轮）：状态/判定词条 key、时间标签、证据截图，均由内核给。
 export {
+  TIDE_BOARD_PAGE_SIZE,
   TIDE_BOARD_SCHEMA,
   TIDE_BOARD_STATUSES,
   TIDE_BOARD_VERDICTS,
+  appendTideBoardRows,
   normalizeTideBoard,
+  normalizeTideBoardPage,
   sortTideBoardRows,
   tideBoardStatusKey,
   tideBoardTimeLabel,
   tideBoardVerdictKey,
+  type TideBoardPage,
   type TideBoardRow,
   type TideBoardShot,
   type TideBoardSortKey,
