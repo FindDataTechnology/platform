@@ -37,3 +37,19 @@ broker 的 launchd plist 只带 `FACET_MEMORY_WORKBENCH_URL`（门户链接）�
 
 即：平台车道的构造成本行代码在生产释放物里已经能把 fd-memory 挂上（mount/preface 为真，capture 仍按开关默认关闭）；剩下唯一没证的是「真任务首轮 prompt 里出现那段 bullet」，它需要一次不受并发挤压的会话。
 
+
+## 端到端：manager 车道的记忆链路真跑通（2026-12-30 14:20）
+
+在部署产物（`f74d84855a`）上复刻 `#memoryMountToken` 的真实调用序列：
+
+1. `POST {url}/admin/mint` 用 `YONGYI_TOKEN_CLAUDE_CODE`（identity 级）→ **403**。原实现到这里就 `return null`，于是 mount 与 preface 双双消失，日志只有一行 warn。
+2. 改为两级降级：mint 失败 → 回落 runner 自己的 token（该 token 本来就能经 `/mcp` 读写自己的 namespace），并 warn「per-pod namespace isolation is degraded, recall is not」。有 admin 凭据的部署仍走隔离路径。
+3. `buildMemoryPreface({url, token, budget:1200})` → `source=mcp-recent, entries=8, chars=962`，第一条：
+
+```
+- [note] pkt-002 完成：运行统计 PostgreSQL 降级队列与旧库迁移验收（sprint-1798607877488）（2026-12-30） · draft · default/notes/97cc…
+```
+
+这是生产记忆里真实存在的 sprint 记录，不是构造的样本。
+
+4. 同时发现 1200ms 预算在并发下偶发 abort（同样调用 idle 时 70ms 返回，泵忙时超时），`DEFAULT_TIMEOUT_MS` 提到 2500ms，避免"每一轮都空召回"。
