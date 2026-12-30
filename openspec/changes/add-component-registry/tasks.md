@@ -48,5 +48,5 @@
 ## 6. 适配器 peer 供给（2026-12-31 补）
 
 - [x] 6.1 `scripts/link-adapter-peers.mjs`：以 `registry/kernel-boundary.json` 的 `optionalPeers` 为准，把宿主的 echarts / shiki / @shikijs/* 链到 `packages/facet-components/node_modules`；相对链接、可重复跑、越界的绝对旧链接自动重指；`--check` 缺一个就 exit 1，`--unlink` 可整体撤
-- [x] 6.2 根 `npm run setup:peers` / `check:peers`；`packages/facet-components/package.json` 把 shiki / @shikijs/langs / @shikijs/themes 声明为 optional peer，echarts 同样标 optional（与 kernel-boundary 口径一致）。此前这三条靠手搓符号链接，换机必断
-- [x] 6.3 实测（2026-12-31）：6 条 peer 全部就地解析，echarts 原先指向另一份克隆（`finddata/paas` 的绝对路径）已重指本仓；`check:peers` exit 0
+- [x] 6.2 根 `npm run setup:peers` / `check:peers` / `--prune`；`packages/facet-components/package.json` 把 shiki / @shikijs/langs / @shikijs/themes 声明为 optional peer，echarts 同样标 optional（与 kernel-boundary 口径一致）。**根 devDependencies 直接带上 shiki 家族**，于是根 `npm ci` 就能让 `packages/facet-components` 的 import 解析成功，链接只在"只装了前端、没装根"的本机兜底；脚本同时覆盖 `kernelRuntimeDeps`（@base-ui/react）——它消失时 web 构建会直接报 `@base-ui/react/combobox` 解析失败（本轮真实踩到并已修）
+- [x] 6.3 实测（2026-12-31）：7 条（含 @base-ui/react）全部就地解析；echarts 原先指向另一份克隆（`finddata/paas` 的绝对路径）已重指本仓；剪掉 3 条被根安装取代的 shiki 链接后，web（28.0s）与 facet/web（20.5s）都重建通过；`check:peers` exit 0

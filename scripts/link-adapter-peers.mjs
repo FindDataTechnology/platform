@@ -1,57 +1,63 @@
 #!/usr/bin/env node
 /**
- * Link the adapters' optional peers into facet-components.
+ * Prove the adapters' optional peers resolve — and repair a checkout that cannot.
  *
- * The component package deliberately does not carry heavy engines: echarts and
- * shiki are optional peers the host must provide (registry/kernel-boundary.json
- * is the source of truth for which ones). The front ends install them, but Node
- * resolves from `packages/facet-components/`, so a fresh clone had to be fixed by
- * hand-made symlinks — which nobody would remember on a new machine, and which
- * `node_modules` never carries across a checkout.
+ * The component package deliberately carries no heavy engines: echarts and shiki are
+ * optional peers the host provides (registry/kernel-boundary.json is the source of
+ * truth for which ones). Node resolves imports inside packages/facet-components by
+ * walking up, so a peer installed at the repo root is enough; a peer installed only
+ * inside web/ is not, and that is when a build fails with "cannot resolve shiki".
  *
- * This makes that step explicit and repeatable:
+ * Order of business, per peer:
+ *   1. already resolvable from the package or the repo root  → "resolved", done
+ *   2. resolvable only from a host (web / facet/web)         → link it relatively
+ *   3. nowhere                                               → MISSING, exit 1
  *
- *   node scripts/link-adapter-peers.mjs           # link what is missing
- *   node scripts/link-adapter-peers.mjs --check   # exit 1 if anything is missing
- *   node scripts/link-adapter-peers.mjs --unlink  # remove the links it made
+ * The root devDependencies carry shiki / @shikijs/* so a plain `npm ci` at the repo
+ * root is sufficient in CI; this script exists for the local case where front-end
+ * installs happened per-app and the root has not been installed yet.
  *
- * Links are relative, so moving the checkout keeps them valid. A peer that exists
- * in no host is reported as MISSING and fails: a silent skip only moves the error
- * into a build hours later.
+ *   node scripts/link-adapter-peers.mjs           # verify, link what is missing
+ *   node scripts/link-adapter-peers.mjs --check   # exit 1 if a peer cannot resolve
+ *   node scripts/link-adapter-peers.mjs --prune   # drop links a root install made redundant
  */
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PKG = path.join(ROOT, "packages/facet-components");
 const TARGET = path.join(PKG, "node_modules");
+const RESOLVE_FROM = [TARGET, path.join(ROOT, "node_modules")];
 const HOSTS = ["web/node_modules", "facet/web/node_modules"].map((dir) => path.join(ROOT, dir));
 const args = process.argv.slice(2);
 const checkOnly = args.includes("--check");
-const unlink = args.includes("--unlink");
+const prune = args.includes("--prune");
 
 function peers() {
   const boundary = JSON.parse(readFileSync(path.join(PKG, "registry/kernel-boundary.json"), "utf8"));
   const fromAdapters = (boundary.adapters ?? []).flatMap((adapter) => adapter.optionalPeers ?? []);
+  // kernelRuntimeDeps are peers too: the host owns the instance (@base-ui/react is the
+  // one the kernel may use), and a missing one breaks the build exactly like shiki did.
+  const fromKernel = boundary.kernelRuntimeDeps ?? [];
   const pkgJson = JSON.parse(readFileSync(path.join(PKG, "package.json"), "utf8"));
-  const fromPackage = Object.keys(pkgJson.peerDependencies ?? {});
-  return [...new Set([...fromAdapters, ...fromPackage])].sort();
+  return [...new Set([...fromAdapters, ...fromKernel, ...Object.keys(pkgJson.peerDependencies ?? {})])].sort();
 }
 
-function hostFor(name) {
-  for (const host of HOSTS) {
-    const candidate = path.join(host, name);
-    if (existsSync(path.join(candidate, "package.json")) || existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-function existingAtTarget(name) {
-  const link = path.join(TARGET, name);
+function installedAt(dir, name) {
+  const candidate = path.join(dir, name);
   try {
-    const stat = lstatSync(link);
-    return stat.isSymbolicLink() ? { kind: "link", link: readlinkSync(link) } : { kind: "dir", link };
+    if (!statSync(candidate).isDirectory()) return null; // follows links on purpose
+    if (!existsSync(path.join(candidate, "package.json"))) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+function existingLink(name) {
+  try {
+    return lstatSync(path.join(TARGET, name)).isSymbolicLink() ? readlinkSync(path.join(TARGET, name)) : null;
   } catch {
     return null;
   }
@@ -59,70 +65,63 @@ function existingAtTarget(name) {
 
 let missing = 0;
 let linked = 0;
+let pruned = 0;
 const rows = [];
 
 for (const name of peers()) {
-  const target = path.join(TARGET, name);
-  if (unlink) {
-    const existing = existingAtTarget(name);
-    if (existing?.kind === "link") {
-      rmSync(target);
-      rows.push([name, "unlinked", ""]);
-    }
-    continue;
-  }
-  const existing = existingAtTarget(name);
-  if (existing?.kind === "dir") {
-    rows.push([name, "local dir", ""]);
-    continue;
-  }
-  if (existing?.kind === "link") {
-    // A link that escapes the checkout (an absolute path into another clone) breaks
-    // the moment that clone moves or is deleted, and it silently pins the wrong
-    // version. Re-point it at this repo's host instead of reporting it as fine.
-    const resolved = path.resolve(path.dirname(target), existing.link);
-    if (!resolved.startsWith(ROOT)) {
-      const host = hostFor(name);
-      if (host && !checkOnly) {
-        rmSync(target);
-        mkdirSync(path.dirname(target), { recursive: true });
-        const relative = path.relative(path.dirname(target), host);
-        symlinkSync(relative, target, "dir");
-        linked += 1;
-        rows.push([name, "re-linked", `was ${existing.link}`]);
-        continue;
-      }
-      missing += 1;
-      rows.push([name, "STALE LINK", existing.link]);
+  const rootResolved = installedAt(path.join(ROOT, "node_modules"), name);
+  const resolved = rootResolved ?? installedAt(TARGET, name);
+  const link = existingLink(name);
+
+  if (prune) {
+    if (link && rootResolved) {
+      rmSync(path.join(TARGET, name));
+      pruned += 1;
+      rows.push([name, "pruned", "the repo root already provides it"]);
       continue;
     }
-    rows.push([name, "linked", existing.link]);
+    if (resolved) rows.push([name, link ? "linked" : "resolved", link ?? path.relative(ROOT, resolved)]);
     continue;
   }
-  const host = hostFor(name);
+
+  if (resolved) {
+    // A link that escapes the checkout (an absolute path into another clone) breaks
+    // the moment that clone moves, and it silently pins the wrong version.
+    if (link && !path.resolve(path.dirname(path.join(TARGET, name)), link).startsWith(ROOT)) {
+      missing += 1;
+      rows.push([name, "STALE LINK", link]);
+      continue;
+    }
+    rows.push([name, link ? "linked" : "resolved", link ?? (path.relative(ROOT, resolved) || ".")]);
+    continue;
+  }
+
+  const host = HOSTS.map((dir) => installedAt(dir, name)).find(Boolean);
   if (!host) {
     missing += 1;
-    rows.push([name, "MISSING", "not installed in any host (web / facet/web)"]);
+    rows.push([name, "MISSING", "not installed at the repo root or either front end"]);
     continue;
   }
   if (checkOnly) {
     missing += 1;
-    rows.push([name, "NOT LINKED", `would link ${path.relative(ROOT, host)}`]);
+    rows.push([name, "NOT LINKED", `only in ${path.relative(ROOT, host)} — run without --check`]);
     continue;
   }
+  const target = path.join(TARGET, name);
+  rmSync(target, { force: true });
   mkdirSync(path.dirname(target), { recursive: true });
-  const relative = path.relative(path.dirname(target), host);
-  symlinkSync(relative, target, "dir");
+  symlinkSync(path.relative(path.dirname(target), host), target, "dir");
   linked += 1;
-  rows.push([name, "linked", relative]);
+  rows.push([name, "linked", `from ${path.relative(ROOT, host)}`]);
 }
 
 const width = Math.max(...rows.map((row) => row[0].length), 4);
 for (const [name, status, extra] of rows) {
   console.log(`  ${name.padEnd(width)}  ${status.padEnd(11)} ${extra}`);
 }
-const summary = unlink
-  ? `· unlinked ${rows.filter((row) => row[1] === "unlinked").length} adapter peer(s)`
-  : `${missing === 0 ? "✓" : "✗"} adapter peers: ${rows.length} checked, ${linked} linked, ${missing} missing`;
-console.log(summary);
+if (prune) {
+  console.log(`· pruned ${pruned} redundant link(s)`);
+} else {
+  console.log(`${missing === 0 ? "✓" : "✗"} adapter peers: ${rows.length} checked, ${linked} linked, ${missing} missing`);
+}
 process.exit(missing > 0 ? 1 : 0);
