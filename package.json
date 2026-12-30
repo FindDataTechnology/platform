@@ -57,7 +57,8 @@
     "knowledge:eval": "node scripts/knowledge-eval.mjs",
     "check:knowledge-pkg": "node scripts/check-knowledge-pkg.mjs",
     "check:syntax": "node scripts/check-syntax.mjs",
-    "ciyuan:win32:deps": "node scripts/prepare-ciyuan-win32.mjs"
+    "ciyuan:win32:deps": "node scripts/prepare-ciyuan-win32.mjs",
+    "ds": "node packages/ds/scripts/cli.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

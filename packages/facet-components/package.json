@@ -128,7 +128,7 @@
     "dev:visual": "vite --config test/visual/vite.config.ts",
     "test:visual": "playwright test -c playwright.config.ts",
     "check-publish-manifest": "node scripts/check-publish-manifest.mjs",
-    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs test/surface-spec.test.mjs",
+    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs test/surface-spec.test.mjs test/workbench-spec.test.mjs test/workbench-providers.test.mjs test/iframe-source.test.mjs test/action-form.test.mjs test/workbench-unwired.test.mjs",
     "check-component-registry": "node ../../scripts/check-component-registry.mjs",
     "check-surface-budget": "node ../../scripts/check-surface-budget.mjs",
     "check-chart-bundle": "node ../../scripts/check-chart-bundle.mjs",

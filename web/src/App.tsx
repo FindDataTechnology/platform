@@ -76,6 +76,9 @@ const DocumentsPage = lazy(() =>
 // lazy import goes with it (the page module stays single-sourced for the facet
 // host, web/ tree alias `@`).
 const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) => ({ default: m.AgentMarketPage })));
+const WorkbenchRoute = lazy(() =>
+  import("@/pages/WorkbenchRoute").then((m) => ({ default: m.WorkbenchRoute })),
+);
 const DomainsPage = lazy(() => import("@/pages/DomainsPage").then((m) => ({ default: m.DomainsPage })));
 const DomainDetailPage = lazy(() => import("@/pages/DomainDetailPage").then((m) => ({ default: m.DomainDetailPage })));
 const AbilityCatalogPage = lazy(() => import("@/pages/AbilityCatalogPage").then((m) => ({ default: m.AbilityCatalogPage })));
@@ -653,6 +656,8 @@ export default function App() {
 
             <Route path="/office" element={<OfficeDocsPage />} />
             <Route path="/sentinel/facet-components" element={<FacetComponentsSentinel />} />
+            {/* Workbench runtime (add-workbench-runtime): spec-driven board, same spec dir as FACET. */}
+            <Route path="/workbench/:specId" element={<WorkbenchRoute />} />
             <Route path="/documents" element={<Navigate to={knowledgeAccess.route ? "/knowledge" : "/chat"} replace />} />
             <Route path="/external/:appId" element={<ExternalServicePage />} />
 

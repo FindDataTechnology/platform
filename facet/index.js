@@ -101,6 +101,7 @@ import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerAbilityCallRoutes } from "./ability-call-routes.js";
 import { createAbilityCallStore } from "../lib/ability-call-store.js";
 import { createDashboardAuthorizer } from "./dashboard-rbac.js";
+import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
 import { registerConnectorRoutes } from "../server/routes/connector.js";
 import { registerWorkbenchRoutes } from "./workbench-routes.js";
@@ -450,6 +451,8 @@ registerMypacksRoutes(app, { resolveUser });
 // + dashboards declared by installed packs. Read-only, same auth posture as
 // /api/mypacks; no board link needs hard-coding in product views.
 registerDashboardRoutes(app, { resolveUser, rbacStore });
+// Workbench spec 读面（add-workbench-runtime）：FACET 与壹座的 /workbench/:specId 读同一目录。
+registerWorkbenchSpecRoutes(app);
 // Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +
 // 统计读面。写入口按事件种类过 dashboard.read / dashboard.run gate（rbacStore 可用时）。
 if (rbacPool) {

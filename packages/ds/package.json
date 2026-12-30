@@ -1,0 +1,11 @@
+{
+  "name": "ds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Design-system CLI: validate workbench specs (workbench-spec/1) and verify the component supply.",
+  "type": "module",
+  "bin": { "ds": "./scripts/cli.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

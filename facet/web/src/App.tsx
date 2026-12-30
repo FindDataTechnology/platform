@@ -25,6 +25,7 @@ import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
 import { WorkbenchView } from "./WorkbenchView";
+import { WorkbenchSpecView } from "./WorkbenchSpecView";
 import { InfraView } from "./InfraView";
 // 交流中心（add-facet-comm-center 1.2）：账本人面复用 platform 同一页（@ 指进 web/src），
 // facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
@@ -67,7 +68,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "workbench" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -217,6 +218,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/fleets") return user ? "fleets" : "intro";
   if (path === "#/tide") return user ? "tide" : "intro";
   if (path === "#/dashboards") return user ? "dashboards" : "intro";
+  if (path.startsWith("#/workbench/") && path.length > "#/workbench/".length) return "workbenchSpec";
   if (path === "#/workbench") return user ? "workbench" : "intro";
   // 权限与决策（agent-rbac）：签入即可读自己的裁决面；匿名深链退回 intro。
   if (path === "#/rbac") return user ? "rbac" : "intro";
@@ -1355,6 +1357,7 @@ export function App() {
             />
           )}
           {view === "workbench" && <WorkbenchView />}
+          {view === "workbenchSpec" && <WorkbenchSpecView />}
           {view === "rbac" && <RbacView />}
           {view === "infra" && <InfraView />}
           {view === "comm" && (

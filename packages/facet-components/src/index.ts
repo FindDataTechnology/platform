@@ -118,3 +118,33 @@ export {
 /* Adapters (opt-in). */
 export { createTanStackAdapter, resourceQueryOptions, tableQueryKey, tableQueryOptions } from "./adapters/tanstack-query";
 export type { QueryLike, QueryOptionsLike, TanStackAdapter, TanStackBindings } from "./adapters/tanstack-query";
+
+/* Workbench runtime: workbench-spec/1 + provider registry (timeline / status-grid / log-viewer / graph / action-form / iframe). */
+export { Workbench } from "./workbench/index";
+export type {
+  WorkbenchAction,
+  WorkbenchProps,
+  WorkbenchSpec,
+  WorkbenchUnsupportedInfo,
+  WorkbenchWidgetSpec,
+  WorkbenchWidgetState,
+} from "./workbench/index";
+export {
+  WORKBENCH_GATES,
+  WORKBENCH_PROVIDER_WIDGET_TYPES,
+  WORKBENCH_SPEC_SCHEMA,
+  WORKBENCH_SURFACES,
+  WORKBENCH_WIDGET_TYPES,
+  WorkbenchSpecError,
+  declaredSourceUrls,
+  normalizeWorkbenchSpec,
+  validateWorkbenchSpec,
+  widgetBindingState,
+  workbenchAbilities,
+  workbenchGroups,
+  workbenchSpecDigest,
+  workbenchWidgets,
+} from "./workbench/spec.mjs";
+export { PROVIDER_TYPES as WORKBENCH_PROVIDER_TYPES, hasProvider, providerTypes, providerView, stateGate } from "./workbench/providers.mjs";
+export { createProviderRegistry, getProvider, hasProvider as hasRegisteredProvider, listProviders, registerProvider, unregisterProvider } from "./spec/registry";
+export type { ProviderContext, ProviderFn, ProviderView } from "./spec/registry";
