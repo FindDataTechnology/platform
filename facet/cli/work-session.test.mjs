@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { openWorkHarnessSession, normalizeAllowedHarnesses } from "./work-session.mjs";
 import { openFacetDatabase } from "../../lib/facet-pg-store.js";
-import { createAbilityStore } from "../../lib/ability-store.js";
+import { createAbilityStore, EMPTY_ABILITY_SET_DIGEST, NO_ABILITY_MOUNT_ID } from "../../lib/ability-store.js";
 import { createAbilityOutcomeTracker, extractObservedCostUsd, extractObservedTokens } from "./work-session.mjs";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 
@@ -95,7 +95,11 @@ function cleanEnv(extra = {}) {
   for (const key of Object.keys(env)) if (key.startsWith("YONGYI_TOKEN_")) delete env[key];
   env.FACET_PLATFORM_CONNECTIONS_PATH = path.join(os.tmpdir(), `facet-work-session-no-state-${process.pid}.json`);
   env.FACET_YONGYI_CREDENTIALS_PATH = path.join(os.tmpdir(), `facet-work-session-no-creds-${process.pid}.json`);
-  return { ...env, ...extra };
+  // Ordinary sessions now record spawn executions; keep test writes in an
+  // isolated temp data root instead of the developer checkout's ./data.
+  const testDataRoot = path.join(os.tmpdir(), `facet-work-session-data-${process.pid}`);
+  fs.mkdirSync(testDataRoot, { recursive: true });
+  return { FACET_DATA_ROOT: testDataRoot, ...env, ...extra };
 }
 
 async function openWithPack({ dir, capture, packRef, agentId, mcpKey = null, extraEnv = {}, harness = "acp" }) {
@@ -590,6 +594,51 @@ test("work-session (spawn) resolves pack abilityRefs and picks up a new ability 
   const params2 = JSON.parse(fs.readFileSync(capture2, "utf8"));
   assert.match(params2._meta?.systemPrompt?.append ?? "", /SPAWN-ABILITY-V2 新增类案检索/);
   assert.doesNotMatch(params2._meta?.systemPrompt?.append ?? "", /SPAWN-ABILITY-V1/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("ordinary work session without an ability mount records a zero-ability spawn execution and its outcome", async () => {
+  const dir = tmpDir();
+  const dataRoot = path.join(dir, "data");
+  fs.mkdirSync(dataRoot, { recursive: true });
+  const { db } = openFacetDatabase({ file: path.join(dataRoot, "packs.db"), label: "packs" });
+  const store = createAbilityStore({ db });
+  const workStore = createWorkStore({ backend: "memory" });
+  const packDir = writePack(dir, { agents: [{ id: "planner", name: "值守规划", persona: "你是值守规划岗。" }] });
+  const capture = path.join(dir, "session-new-ordinary.json");
+  const fake = writeFakeAgent(dir, capture);
+  const env = cleanEnv({
+    FACET_DATA_ROOT: dataRoot,
+    FACET_WORK_ACP_SPEC: JSON.stringify({ command: process.execPath, args: [fake], harness: "acp" }),
+  });
+  const task = { id: "ordinary-work-1", card: { input: { cwd: dir, harness: "acp" }, allowed_harnesses: [] } };
+  let opened;
+  try {
+    opened = await openWorkHarnessSession(task, {
+      env, cwd: dir, pack: packDir, agent: "planner", mcpKey: null,
+      workStore, workSpace: "facet-work", workNode: "test-node", workSurface: "facet.work",
+    });
+    assert.ok(opened.abilityContext?.executionId, "ordinary session gets an execution id");
+    assert.equal(opened.abilityContext.mountId, undefined);
+    const execution = store.getSpawnExecution(opened.abilityContext.executionId);
+    assert.equal(execution.mountId, NO_ABILITY_MOUNT_ID);
+    assert.equal(execution.abilityCount, 0);
+    assert.deepEqual(execution.abilities, []);
+    assert.equal(execution.abilitySetDigest, EMPTY_ABILITY_SET_DIGEST);
+    assert.equal(execution.runtime.abilityMount, "none");
+    assert.equal(execution.outcome, null);
+    await opened.session.turn("普通工作任务一回合", { taskId: "ordinary-work-1" });
+    const finished = store.getSpawnExecution(opened.abilityContext.executionId);
+    assert.equal(finished.outcome, "success");
+    assert.equal(finished.turnCount, 1);
+    assert.equal(finished.tokens, 15);
+    const transcripts = workStore.listRecords("transcript", { taskId: "ordinary-work-1" });
+    assert.equal(transcripts.length, 1);
+    assert.equal(transcripts[0].executionId, opened.abilityContext.executionId);
+    assert.equal(transcripts[0].mountId, null);
+  } finally {
+    await opened?.session?.stop();
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
