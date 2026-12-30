@@ -1,0 +1,241 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本次在既有「交付物引用映射（artifact-delivery-refs）」模块上补齐跨进程一致性与真实对象存储验证机制：同一引用映射文件与待重试日志的所有读-改-写都经同级 `<file>.lock` 文件锁串行化（wx 原子创建、token 属主释放、活锁超时不抢占、死 pid/超龄/损坏锁经 `<file>.lock.reclaim` 守卫回收），对象存储写入后的映射更新在锁内完成；失败交付显式返回并落盘待重试记录，恢复后 retry 幂等写入真实 S3/RustFS 兼容 bucket。",
+    "invariants": [
+      {
+        "id": "INV-LOCK-EXCL",
+        "statement": "同一 JSON 文件同一时刻至多一个进程持有其同级 `<file>.lock`；锁文件由 fs.openSync(path, \"wx\") 原子创建，失败方不得覆盖或删除持有者的锁；持有者未释放且未超龄时，另一方最多等待 lockTimeoutMs，超时抛 ARTIFACT_LOCK_TIMEOUT。",
+        "source": "lib/artifact-delivery-refs.js: acquireArtifactLock / tryCreateExclusiveFile",
+        "verification": "test/artifact-delivery-refs.test.mjs「A1: two processes lock mutually exclusive (barrier, held lock blocks second)」与「held/live lock is not stolen; timeout surfaces ARTIFACT_LOCK_TIMEOUT」"
+      },
+      {
+        "id": "INV-LOCK-STALE",
+        "statement": "陈旧锁仅在满足「同主机 pid 已退出」「createdAt 超过 staleMs」「锁内容损坏且 mtime 超过 staleMs」之一时可回收；回收者必须先以 `wx` 创建 `<file>.lock.reclaim` 守卫，复核锁文本仍等于观测快照且仍判定陈旧后才删除原锁，避免并发回收互踩或误删新持有者。",
+        "source": "lib/artifact-delivery-refs.js: lockIsStale / reclaimStaleLock",
+        "verification": "test/artifact-delivery-refs.test.mjs「stale locks (dead pid, old createdAt, corrupt old lock) are reclaimed」"
+      },
+      {
+        "id": "INV-LOCK-RELEASE",
+        "statement": "锁持有者 release() 仅在锁文件内 token 与自身 token 一致时删除锁文件，且释放后不得残留 `<file>.lock`、`<file>.lock.reclaim` 或临时文件（正常路径）。",
+        "source": "lib/artifact-delivery-refs.js: acquireArtifactLock().release / reclaimStaleLock finally",
+        "verification": "test/artifact-delivery-refs.test.mjs 并发 A1、stale 回收、失败交付各用例末尾断言 readdir 中无 .lock/.lock.reclaim/.tmp-* 残留"
+      },
+      {
+        "id": "INV-CONCURRENT-MAP",
+        "statement": "引用映射与待重试日志的每次读-改-写都在对应文件锁内完成，并沿用 temp+rename 原子替换；并发交付不同 ref 的进程不得丢失更新，最终 JSON 完整可解析且包含全部成功引用。",
+        "source": "lib/artifact-delivery-refs.js: deliverArtifact / recordFailure / removePendingByName / retryPendingArtifacts",
+        "verification": "test/artifact-delivery-refs.test.mjs「A1: concurrent CLI deliveries to same refs map keep all refs and leave no lock residue」与「concurrent failed deliveries keep both pending records」"
+      },
+      {
+        "id": "INV-REAL-S3-SMOKE",
+        "statement": "同一内容重复交付必须返回同一 sha256 引用且在对象存储只对应一个对象键；不可达 endpoint 必须显式失败（ok:false、ref:null、pendingSaved:true、映射不含该 ref）并在 pending 中保留可重试记录；恢复正确 endpoint 后 retry 成功、pending 清零、映射与存储各有且仅有一份重试产物。",
+        "source": "scripts/artifact-delivery-s3-smoke.mjs + lib/artifact-delivery-refs.js deliverArtifact/retryPendingArtifacts",
+        "verification": "真实 RustFS（bucket platform-sessions，prefix artifacts-smoke/pkt-014）运行 scripts/artifact-delivery-s3-smoke.mjs exit 0 且 s3ListObjects 复核 count=2；带凭据时 test/artifact-delivery-refs.test.mjs 13/13"
+      },
+      {
+        "id": "INV-CLI-EXIT",
+        "statement": "交付 CLI 的退出码语义保持不变：0 成功（含 dedupe 与已清 pending），1 显式失败（含锁超时/映射写失败并落 pending），2 参数/配置错误；冒烟脚本缺配置退出 2、断言失败退出 1、成功退出 0，且输出摘要不含凭据。",
+        "source": "scripts/artifact-delivery.mjs + scripts/artifact-delivery-s3-smoke.mjs",
+        "verification": "test/artifact-delivery-refs.test.mjs CLI 子进程断言（exit 0/1）与 smoke 脚本真实运行 exit 0 输出 ok:true"
+      }
+    ],
+    "components": [
+      {
+        "id": "artifact-delivery-core",
+        "name": "交付引用映射核心",
+        "responsibility": "校验 refs/pending 状态文件，计算内容 sha256 与内容寻址对象键，决定去重写入或复用对象，成功后在 refsFile 锁内合并引用映射并清理 pending，失败时显式返回失败对象并在 pendingFile 锁内记录/递增待重试条目；提供 retryPendingArtifacts 扫描 pending 并重试恢复。",
+        "interfaces": [
+          "deliverArtifact({ name, bytes, sourcePath, store, refsFile, pendingFile, lockTimeoutMs, lockStaleMs }) => Promise<DeliveryResult>",
+          "retryPendingArtifacts({ store, refsFile, pendingFile, now, lockTimeoutMs, lockStaleMs }) => Promise<RetryResult>",
+          "readArtifactRefMap / readPendingArtifacts"
+        ],
+        "dependsOn": ["lock-primitive", "storage-adapter"]
+      },
+      {
+        "id": "lock-primitive",
+        "name": "跨进程文件锁原语",
+        "responsibility": "为单个 JSON 文件提供同级 `.lock` 互斥：wx 原子创建与 token 标识、超时轮询（Atomics.wait 同步睡眠）、陈旧锁判定与 reclaim 守卫回收、token 校验释放；导出 artifactLockPath / acquireArtifactLock / withArtifactLock。",
+        "interfaces": [
+          "artifactLockPath(file) => string",
+          "acquireArtifactLock(targetFile, { timeoutMs, staleMs, pollMs, now }) => { lockPath, token, release() }",
+          "withArtifactLock(targetFile, fn, options) => fn(lock)"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "storage-adapter",
+        "name": "对象存储适配层",
+        "responsibility": "通过既有 lib/s3.js 最小 SigV4 客户端访问 S3/RustFS 兼容存储：按前缀列对象判断是否已存在、PUT 写入字节并返回状态；不做删除操作。",
+        "interfaces": [
+          "s3ListObjects({ endpoint, bucket, accessKey, secretKey, region, prefix })",
+          "s3PutObject({ ...store, key, body, contentType })",
+          "s3GetObject({ ...store, key })"
+        ],
+        "dependsOn": ["lib/s3.js"]
+      },
+      {
+        "id": "delivery-cli",
+        "name": "交付 CLI",
+        "responsibility": "解析 --refs/--pending/--store 等参数及新增 --lock-timeout-ms/--lock-stale-ms，调用核心 deliver/retry/show 并以 stdout JSON 与 0/1/2 退出码报告结果。",
+        "interfaces": [
+          "node scripts/artifact-delivery.mjs deliver|retry|show ..."
+        ],
+        "dependsOn": ["artifact-delivery-core", "lock-primitive"]
+      },
+      {
+        "id": "s3-smoke",
+        "name": "真实对象存储冒烟脚本",
+        "responsibility": "读取 ARTIFACT_S3_* 环境变量，在真实 bucket 的专用前缀下执行同内容两次交付→错误 endpoint 失败留 pending→恢复 retry 全序列，逐项断言并输出无凭据 JSON 摘要。",
+        "interfaces": [
+          "node scripts/artifact-delivery-s3-smoke.mjs [--prefix <p>] [--help]"
+        ],
+        "dependsOn": ["artifact-delivery-core", "storage-adapter"]
+      },
+      {
+        "id": "openspec-change",
+        "name": "openspec 变更规格",
+        "responsibility": "承载故事 us-wxr-artifact-delivery-locked 的变更提案、验收场景声明、任务清单与 delta 规格（3 条 ADDED Requirement 对应 A1/A2 判据），供 acceptance 声明校验与归档流程消费。",
+        "interfaces": [
+          "openspec validate artifact-delivery-lock --strict",
+          "node scripts/check-story-acceptance-decl.mjs artifact-delivery-lock"
+        ],
+        "dependsOn": ["artifact-delivery-core", "lock-primitive"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "引用映射文件与待重试日志文件的跨进程互斥与读改写一致性",
+        "陈旧锁判定与回收守卫，以及锁释放的属主校验",
+        "交付失败时的显式返回结构与 pending 记录生命周期（写入/递增/清理）",
+        "真实 S3/RustFS 兼容 bucket 冒烟脚本与回环 S3 兼容测试桩"
+      ],
+      "doesNotOwn": [
+        "对象存储服务端（RustFS/S3）的可用性、bucket 生命周期与对象删除（lib/s3.js 不提供删除接口）",
+        "平台集群配置与凭据管理（冒烟凭据仅经环境变量注入，不落库）",
+        "product-blueprints 与需求蓝图中故事文本的定义（仅回链已有 story）",
+        "其他调用方自行维护的非 refs/pending 文件并发控制"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-LOCK-FILE",
+        "decision": "采用与目标 JSON 同级的 `<file>.lock` 文件 + `fs.openSync(..., \"wx\")` 原子创建 + 锁内 JSON token/pid/hostname/createdAt，争用时用 Atomics.wait 同步轮询；陈旧锁通过 `<file>.lock.reclaim` 守卫二次校验后删除；释放时按 token 校验。",
+        "consequence": "不引入第三方依赖、跨进程与跨平台可用、锁文件位置直观；代价是同步阻塞等待（默认上限 10s）、临界区必须保持同步且短小，极端情况下进程被整机挂起超过 staleMs(30s) 仍存活时可能被其他进程按超龄回收锁。"
+      },
+      {
+        "id": "ADR-SMOKE-PREFIX",
+        "decision": "真实对象存储冒烟在指定 bucket 的专用前缀 artifacts-smoke/pkt-014（可用 ARTIFACT_S3_SMOKE_PREFIX/--prefix 覆盖）下使用固定 payload 内容寻址写入，不新增删除能力，允许对象保留。",
+        "consequence": "冒烟可重复运行且用内容寻址键稳定幂等；代价是真实 bucket 会保留 2 个 50B 的冒烟对象，需要平台侧后续清理。"
+      },
+      {
+        "id": "ADR-SMOKE-CRED-ENV",
+        "decision": "真实冒烟凭据仅通过 ARTIFACT_S3_ENDPOINT/BUCKET/ACCESS_KEY/SECRET_KEY 等环境变量传入，脚本与测试不落盘、不回显凭据；实时测试在缺少环境变量时显式 skip，由回环 S3 兼容桩常驻覆盖完整序列。",
+        "consequence": "仓库与 CI 无凭据泄露风险，无凭据环境仍能回归 A1/A2 逻辑；代价是无凭据时无法自动证明真实 RustFS 链路，需要按需从集群运行时配置注入后再跑一次。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "A1 跨进程并发交付（5 个 CLI 子进程并发写同一 refs/pending）",
+        "result": "无凭据 node --test test/artifact-delivery-refs.test.mjs：tests 13 / pass 12 / fail 0 / skipped 1；A1 用例断言 5 个 ref 全在、JSON 完整、对象 5 个、无锁文件残留",
+        "status": "passed"
+      },
+      {
+        "check": "A1 跨进程锁互斥屏障与 stale 回收/活锁超时",
+        "result": "屏障用例日志严格按 enter:X,exit:X,enter:Y,exit:Y 成对出现；dead pid/超龄/损坏锁三种 stale 均回收且无残留；活锁不被抢占，120ms 超时返回 ARTIFACT_LOCK_TIMEOUT 且 pendingSaved=true，释放后 retry 成功",
+        "status": "passed"
+      },
+      {
+        "check": "A2 真实 S3/RustFS 兼容 bucket 冒烟（幂等交付、错误 endpoint 留 pending、恢复 retry）",
+        "result": "node scripts/artifact-delivery-s3-smoke.mjs exit 0 ok:true：first.ref=sha256:7c055f955cdf16993f1337eff70b89cd82a99121b2713df517d6eccf536205f0，secondDeduplicated=true，objectCountForRef=1；wrongEndpoint.code=ARTIFACT_STORE_UNREACHABLE、pendingSaved=true、pendingAttempts=1、mapHasRetryRefAfterFailure=false；retry.attempted=1、delivered=1、remaining=0、ref=sha256:ca74955bfa1562902554475cd0053c5154e92757fe3b214d681ce7547eb03bca、objectCountForRef=1",
+        "status": "passed"
+      },
+      {
+        "check": "A2 带真实凭据跑完整测试文件并复核 bucket 对象列表",
+        "result": "带 ARTIFACT_S3_* 运行 node --test test/artifact-delivery-refs.test.mjs：tests 13 / pass 13 / fail 0 / skipped 0；s3ListObjects(prefix=artifacts-smoke/pkt-014) count=2（两对象各 50B）",
+        "status": "passed"
+      },
+      {
+        "check": "openspec 变更与验收声明/蓝图一致性",
+        "result": "openspec validate artifact-delivery-lock --strict：Change 'artifact-delivery-lock' is valid；check-story-acceptance-decl.mjs artifact-delivery-lock：2 scenario declaration(s) valid；check-product-blueprint.mjs product-blueprints/wanxing-runtime.yaml --strict：OK 17 stories version 6",
+        "status": "passed"
+      },
+      {
+        "check": "文档对象实例结构与引用完整性",
+        "result": "validateObjectDocument 对 pkt-014-change-summary 与 pkt-014-architecture-impact 均返回 status=present、errors=[]（doc-change-summary@1.0.0 · review / doc-architecture-spec@1.1.0 · review）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-LOCK-STALL",
+        "risk": "持有锁的进程长时间不释放（挂起、调试中断）时同文件其他交付会等到 lockTimeoutMs 超时失败；极端情况下挂起超过 staleMs 且 pid 仍存活会被其他进程按超龄回收锁。",
+        "mitigation": "临界区仅包含同步 JSON 读改写与临时验证，单次持锁毫秒级；默认超时 10s、陈旧 30s，可通过 --lock-timeout-ms/--lock-stale-ms 调整；超时失败显式报错并落 pending，不破坏引用映射。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-SMOKE-RESIDUE",
+        "risk": "真实 bucket 冒烟会在 platform-sessions 的 artifacts-smoke/pkt-014 前缀下保留 2 个 50B 对象；若沿用默认前缀可能与其他冒烟运行共享键（内容相同则幂等，内容变化会累积）。",
+        "mitigation": "使用固定内容与专用前缀；如需隔离可传 ARTIFACT_S3_SMOKE_PREFIX/--prefix；在 followUps 记录后续具备删除能力后清理。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "artifact-delivery-refs",
+      "path": "../../../../../lib/artifact-delivery-refs.js"
+    },
+    {
+      "id": "s3-client",
+      "path": "../../../../../lib/s3.js"
+    },
+    {
+      "id": "artifact-delivery-cli",
+      "path": "../../../../../scripts/artifact-delivery.mjs"
+    },
+    {
+      "id": "artifact-delivery-s3-smoke",
+      "path": "../../../../../scripts/artifact-delivery-s3-smoke.mjs"
+    },
+    {
+      "id": "artifact-delivery-tests",
+      "path": "../../../../../test/artifact-delivery-refs.test.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/artifact-delivery-lock/proposal.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/artifact-delivery-lock/specs/artifact-delivery-refs/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/artifact-delivery-lock/acceptance.yaml"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-014-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "change": "pkt-014 新增架构规格对象：记录交付引用映射跨进程文件锁与真实 S3/RustFS 冒烟机制的不变量、组件边界、关键决策与真实验证证据，status review"
+    }
+  ]
+}

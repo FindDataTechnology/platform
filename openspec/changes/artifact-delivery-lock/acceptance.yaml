@@ -1,0 +1,16 @@
+# 故事场景证据声明：us-wxr-artifact-delivery-locked.A1/A2
+# 判据在 test/artifact-delivery-refs.test.mjs：
+# - A1：跨进程并发交付同一引用映射不丢更新、JSON 完整、无锁/临时文件残留
+# - A2：回环 S3 兼容桩覆盖同序列；提供 ARTIFACT_S3_* 凭据时额外真跑
+#       scripts/artifact-delivery-s3-smoke.mjs（真实 S3/RustFS 兼容 bucket）
+scenarios:
+  - story: us-wxr-artifact-delivery-locked
+    scenario: A1
+    kind: command-succeeds
+    target: node --test test/artifact-delivery-refs.test.mjs
+    expect: "pass"
+  - story: us-wxr-artifact-delivery-locked
+    scenario: A2
+    kind: command-succeeds
+    target: node --test test/artifact-delivery-refs.test.mjs
+    expect: "pass"

@@ -8,6 +8,9 @@
 //   node scripts/artifact-delivery.mjs retry --refs <refs.json> --pending <pending.json> [store flags]
 //   node scripts/artifact-delivery.mjs show --refs <refs.json> --pending <pending.json>
 //
+// Cross-process lock flags: --lock-timeout-ms <ms> (default 10000),
+// --lock-stale-ms <ms> (default 30000).
+//
 // Prints the delivery result as JSON; exit 0 on ok:true, 1 on explicit
 // delivery failure (pending record kept), 2 on usage/config error.
 
@@ -74,6 +77,22 @@ function pathsOf(flags) {
   };
 }
 
+function numericFlag(flags, key) {
+  if (flags[key] === undefined) return undefined;
+  const value = Number(flags[key]);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new ArtifactDeliveryError("CLI_ARG_INVALID", `--${key} 必须是非负数字`);
+  }
+  return value;
+}
+
+function lockOptionsOf(flags) {
+  return {
+    ...(flags["lock-timeout-ms"] !== undefined ? { lockTimeoutMs: numericFlag(flags, "lock-timeout-ms") } : {}),
+    ...(flags["lock-stale-ms"] !== undefined ? { lockStaleMs: numericFlag(flags, "lock-stale-ms") } : {}),
+  };
+}
+
 async function main() {
   const { command, flags } = parseArgs(process.argv.slice(2));
   if (command === "deliver") {
@@ -87,6 +106,7 @@ async function main() {
       sourcePath,
       store: buildStore(flags),
       ...pathsOf(flags),
+      ...lockOptionsOf(flags),
       ...(typeof flags["content-type"] === "string" ? { contentType: flags["content-type"] } : {}),
       ...(typeof flags.prefix === "string" ? { prefix: flags.prefix } : {}),
     });
@@ -94,7 +114,11 @@ async function main() {
     return result.ok === true ? 0 : 1;
   }
   if (command === "retry") {
-    const result = await retryPendingArtifacts({ store: buildStore(flags), ...pathsOf(flags) });
+    const result = await retryPendingArtifacts({
+      store: buildStore(flags),
+      ...pathsOf(flags),
+      ...lockOptionsOf(flags),
+    });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     return result.ok === true ? 0 : 1;
   }
