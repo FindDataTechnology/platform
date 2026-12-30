@@ -52,12 +52,14 @@
 
 `buildTideHealth` 输出 `tide-health/1`，当前规则：
 
-- `RUN_STALLED`：运行中 run 超过 15 分钟未更新。
+- `RUN_STALLED`：运行中 run 超过 15 分钟没有更新或心跳（看 `heartbeatAt`/`updatedAt`/`createdAt` 最大值；长回合与额度续跑期间 CLI 每 15 秒刷一次心跳）。
 - `ACP_INIT_TIMEOUT`：最近 24h 事件中出现 ACP 初始化失败/超时。
 - `INTEGRATED_WITHOUT_CI`：存在已集成包但没有绑定当前集成 SHA 的通过 CI（聚合告警）。
 - `INTEGRATION_CONFLICT`：落地 main 冲突（聚合告警）。
 - `MODE_SNAPSHOT_DRIFT`：workstream 冻结快照与当前 manifest 不一致（聚合告警）。
 - `LOW_VERIFIED_COMPLETION` / `HIGH_CONFLICT_RATE`：mode 样本足够且严格完成率 < 50% 或冲突率 ≥ 50%。
+
+告警生命周期：`facet mode monitor --ack-alert <id> [--hours 24] [--note ...]` 把某条告警标记为已确认（写入 `~/.facet/dispatch/telemetry/alert-acks.json`，到期自动失效），已确认告警仍在列表中并带 `acknowledged:true`，但不计入健康状态和未确认数；`--unack-alert <id>` 取消，`--list-acks` 查看。
 
 ## 可视化与 CLI
 
@@ -80,7 +82,9 @@ facet mode monitor [--out file]
 facet mode doctor [--id ws] [--apply --all]
 facet mode route --goal "..." [--profile profile.json] [--strategy balanced]
 facet mode benchmark plan --id <id> --tasks tasks.json [--arms single-agent-direct,fast-sprint] [--samples 3] --out plan.json
-facet mode benchmark report --plan plan.json --out report.json
+facet mode benchmark run --plan plan.json [--task id] [--arm single-agent-direct] [--sample 1] [--dry-run]
+facet mode benchmark tag --plan plan.json --sprint <sprintId> --task <taskId> --arm <arm> [--sample 1]
+facet mode benchmark report --plan plan.json [--bench-dir dir] --out report.json
 ```
 
 ## 跨 mode 基准协议
@@ -90,7 +94,8 @@ facet mode benchmark report --plan plan.json --out report.json
 3. `arms` 至少包含一个单智能体基线（`single-agent-direct` 或 `single-agent-plan-first`）以及候选 Tide mode。
 4. 每个 `{task, arm}` 预注册 `requiredSamples`（默认 3）。
 5. 执行时把 run 记录打标：`benchmark: {benchmarkId, taskId, arm, sample}`。
-6. `mode benchmark report` 只在所有 cell 达标时允许下结论；输出按任务配对的 wins/ties/losses、失败案例和置信区间，禁止只看均分。
+6. 执行：单智能体 baseline 用 `mode benchmark run`——在任务仓库的独立 detached worktree 里起真实 `facet chat --mode solo` 会话，改动提交后运行任务 `verifyCommand`，结果存入 `~/.facet/benchmarks/<planId>/`（或 `--bench-dir` / `TIDE_BENCHMARK_DIR`）；Tide 臂用真实 `facet sprint run` 产出记录后 `mode benchmark tag` 打标。基线和 Tide 记录都必须有绑定集成 SHA 的通过验证与可用验收命令。
+7. `mode benchmark report` 只在所有 cell 达标时允许下结论；输出按任务配对的 wins/ties/losses、失败案例和置信区间，禁止只看均分。缺 baseline 时状态为 `missing_baseline`、`conclusionAllowed=false`。
 
 ## Mode 合同与调整
 

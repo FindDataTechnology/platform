@@ -298,7 +298,7 @@ export function buildTideMonitorPayload({ env = process.env, now = Date.now(), r
   const events = readTideEvents({ env, limit: 10_000 });
   const workstreams = listWorkstreams({ dispatchDir });
   const modeDrifts = listWorkstreamModeDrifts({ env, dispatchDir, repoRoot });
-  const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now });
+  const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now, alertState: undefined });
   const scorecards = buildModeScorecards(history.records, { events, generatedAt: now });
   return {
     ok: true,

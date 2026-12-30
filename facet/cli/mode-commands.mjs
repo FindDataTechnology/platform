@@ -29,16 +29,17 @@ import {
   verifyAndParseBundle,
 } from "../../lib/development-mode-market.js";
 import { buildModeScorecards } from "../../lib/tide-evaluation.js";
-import { buildTideHealth } from "../../lib/tide-monitoring.js";
+import { buildTideHealth, ackAlert, clearAlertAck, loadAlertState, resolveAlertStateFile } from "../../lib/tide-monitoring.js";
 import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../../lib/tide-mode-router.js";
 import { createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark } from "../../lib/tide-mode-benchmark.js";
+import { loadBenchmarkRecords, runBaselineRow, selectBenchmarkRows, benchmarkStoreDir } from "../../lib/tide-benchmark-runner.js";
 import { readSprintRecord, saveSprintRecord } from "../../lib/facet-sprint.js";
 import { inferTaskProfile, normalizeTaskProfile } from "../../lib/tide-task-profile.js";
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../../lib/tide-telemetry.js";
 import { listWorkstreams } from "../../lib/tide-workstreams.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all", "unack-alert", "list-acks", "dry-run", "force"]);
 const USAGE = [
   "facet mode list [--verbose] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
@@ -52,12 +53,13 @@ const USAGE = [
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
   "facet mode stats [--sprint-dir dir]",
   "facet mode scorecards [--no-history] [--out file]",
-  "facet mode monitor [--out file]",
+  "facet mode monitor [--out file] [--ack-alert <id>] [--unack-alert <id>] [--hours 24] [--note text] [--list-acks]",
   "facet mode doctor [--id workstream-id] [--apply] [--all]",
   "facet mode route [--goal \"...\"] [--profile json] [--strategy balanced|reliability|speed] [--repo .] [--no-history]",
   "facet mode benchmark plan --id <id> --tasks tasks.json [--arms fast-sprint,spec-driven] [--samples 3] [--out plan.json] [--repo .]",
   "facet mode benchmark report --plan plan.json [--out report.json] [--sprint-dir dir]",
   "facet mode benchmark tag --plan plan.json --run <runId> --task <taskId> --arm <armId> [--sample 1] [--sprint-dir dir]",
+  "facet mode benchmark run --plan plan.json [--task id] [--arm id] [--sample n] [--limit n] [--harness doubao] [--timeout-ms ms] [--verify-command cmd] [--bench-dir dir] [--dry-run] [--force]",
   "facet mode use <id|none|auto> [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--activate] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
@@ -903,6 +905,20 @@ export async function modeMain(argv = [], deps = {}) {
     }
 
     if (cmd === "monitor") {
+      if (flags["list-acks"]) {
+        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), state: loadAlertState() }));
+        return 0;
+      }
+      if (flags["ack-alert"]) {
+        const ack = ackAlert(String(flags["ack-alert"]), { hours: flags.hours ?? 24, note: String(flags.note ?? ""), by: String(flags.by ?? "operator") });
+        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), ack }));
+        return 0;
+      }
+      if (flags["unack-alert"]) {
+        const out = clearAlertAck(String(flags["unack-alert"]));
+        log(JSON.stringify({ ok: true, stateFile: resolveAlertStateFile(process.env), ...out }));
+        return 0;
+      }
       const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
       const events = readTideEvents({ env: process.env, limit: 10_000 });
       const workstreams = listWorkstreams();
@@ -1019,10 +1035,43 @@ export async function modeMain(argv = [], deps = {}) {
         if (!flags.plan) throw Object.assign(new Error("benchmark report requires --plan <plan.json>"), { code: "USAGE" });
         const plan = JSON.parse(fs.readFileSync(path.resolve(String(flags.plan)), "utf8"));
         const history = loadModeHistoryRecords({ dir: flags["sprint-dir"] ?? null });
-        const report = evaluateBenchmarkReport({ plan, records: history.records });
+        const benchRecords = loadBenchmarkRecords(plan.id, { dir: flags["bench-dir"] ?? null });
+        const report = evaluateBenchmarkReport({ plan, records: [...history.records, ...benchRecords] });
         if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(report, null, 2) + "\n", "utf8");
         log(JSON.stringify({ ok: true, ...(flags.out ? { out: path.resolve(String(flags.out)) } : {}), report }));
         return report.conclusionAllowed ? 0 : 1;
+      }
+      if (sub === "run") {
+        if (!flags.plan) throw Object.assign(new Error("usage: facet mode benchmark run --plan plan.json [--task id] [--arm id] [--sample n] [--limit n] [--dry-run]"), { code: "USAGE" });
+        const plan = JSON.parse(fs.readFileSync(path.resolve(String(flags.plan)), "utf8"));
+        const selected = selectBenchmarkRows(plan, { task: flags.task ?? null, arm: flags.arm ?? null, sample: flags.sample ?? null, limit: flags.limit ?? null });
+        const armById = new Map((plan.arms ?? []).map((a) => [a.id, a]));
+        const existing = new Set(loadBenchmarkRecords(plan.id, { dir: flags["bench-dir"] ?? null }).map((r) => `${r.benchmark?.taskId}/${r.benchmark?.arm}/s${r.benchmark?.sample}`));
+        const rows = selected.filter((row) => flags.force || !existing.has(`${row.taskId}/${row.armId}/s${row.sample}`));
+        if (flags["dry-run"]) {
+          log(JSON.stringify({ ok: true, dryRun: true, storeDir: benchmarkStoreDir(plan.id, { dir: flags["bench-dir"] ?? null }), rows: rows.map((r) => ({ rowId: r.rowId, taskId: r.taskId, armId: r.armId, sample: r.sample, kind: armById.get(r.armId)?.kind ?? "tide" })) }));
+          return 0;
+        }
+        if (!rows.length) {
+          log(JSON.stringify({ ok: true, ran: 0, reason: "no pending selected rows" }));
+          return 0;
+        }
+        const results = [];
+        for (const row of rows) {
+          const arm = armById.get(row.armId);
+          if (!arm || arm.kind !== "baseline") throw Object.assign(new Error(`benchmark run only executes baseline arms; tide arm ${row.armId} must run as a real sprint and be tagged with mode benchmark tag`), { code: "BENCHMARK_TIDE_ARM_MANUAL" });
+          const record = await runBaselineRow({
+            plan,
+            row,
+            harness: flags.harness ?? undefined,
+            timeoutMs: flags["timeout-ms"] ? Number(flags["timeout-ms"]) : undefined,
+            verifyCommand: flags["verify-command"] ?? null,
+            benchDir: flags["bench-dir"] ?? null,
+          });
+          results.push({ rowId: row.rowId, runId: record.sprintId, status: record.status, verifyPassed: record.baseline?.verifyPassed ?? null, error: record.baseline?.error ?? null });
+        }
+        log(JSON.stringify({ ok: true, ran: results.length, results }));
+        return 0;
       }
       if (sub === "tag") {
         if (!flags.plan || !flags.run || !flags.task || !flags.arm) throw Object.assign(new Error("usage: facet mode benchmark tag --plan plan.json --run <runId> --task <taskId> --arm <armId> [--sample 1]"), { code: "USAGE" });

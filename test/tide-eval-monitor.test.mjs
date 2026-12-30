@@ -4,12 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents, writeTideEvent, emitTideEvent } from "../lib/tide-telemetry.js";
 import { deriveSprintEvents } from "../lib/tide-run-events.js";
 import { saveSprintRecord, readSprintRecord } from "../lib/facet-sprint.js";
 import { evaluateRun, buildModeScorecards, wilsonInterval } from "../lib/tide-evaluation.js";
 import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
+import { runBaselineRow, loadBenchmarkRecords, selectBenchmarkRows } from "../lib/tide-benchmark-runner.js";
 import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
 import { createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark } from "../lib/tide-mode-benchmark.js";
@@ -285,6 +287,70 @@ test("monitoring produces active-run stalls, aggregate missing-CI/conflict/drift
   assert.ok(timeline.some((p) => p.type === "tide.packet.status"));
   assert.ok(timeline.some((p) => p.type === "run_created"));
   assert.ok(summarizeRun(stale).includes("尚无绑定集成 SHA 的通过 CI"));
+});
+
+test("monitoring uses heartbeatAt and honors active alert acknowledgements", () => {
+  const now = Date.now();
+  const stale = makeRecord("run-stale-hb", { createdAt: now - 3_600_000, updatedAt: now - 2_000_000, heartbeatAt: now - 10_000 });
+  const health = buildTideHealth({ records: [stale], now, staleRunMs: 900_000 });
+  assert.equal(health.counts.stalledRuns, 0);
+  assert.ok(!health.alerts.some((a) => a.code === "RUN_STALLED"));
+
+  const old = makeRecord("run-stale-ack", { createdAt: now - 3_600_000, updatedAt: now - 2_000_000 });
+  const ackState = { acks: { "RUN_STALLED:run-stale-ack": { alertId: "RUN_STALLED:run-stale-ack", acknowledgedAt: now - 1000, expiresAt: now + 60_000 } } };
+  const acked = buildTideHealth({ records: [old], now, staleRunMs: 900_000, alertState: ackState });
+  assert.equal(acked.status, "healthy");
+  assert.equal(acked.counts.alerts, 0);
+  assert.equal(acked.counts.acknowledgedAlerts, 1);
+  assert.equal(acked.alerts.find((a) => a.code === "RUN_STALLED").acknowledged, true);
+  const expired = { acks: { "RUN_STALLED:run-stale-ack": { alertId: "RUN_STALLED:run-stale-ack", acknowledgedAt: now - 1000, expiresAt: now - 1 } } };
+  assert.equal(buildTideHealth({ records: [old], now, staleRunMs: 900_000, alertState: expired }).status, "degraded");
+});
+
+test("benchmark baseline runner executes an isolated worktree and feeds strict report", async () => {
+  const repo = tmpDir("tide-bench-repo-");
+  execFileSync("git", ["-C", repo, "init", "-q"]);
+  fs.writeFileSync(path.join(repo, "package.json"), JSON.stringify({ name: "demo", type: "module", scripts: { test: "node -e \"\"" } }) + "\n");
+  fs.writeFileSync(path.join(repo, "base.txt"), "base\n");
+  execFileSync("git", ["-C", repo, "add", "-A"]);
+  execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@local", "commit", "-q", "-m", "init"]);
+  const plan = createBenchmarkPlan({
+    id: "baseline-demo",
+    tasks: [{ id: "task-1", goal: "增加 out.txt", title: "增加输出文件", repo, verifyCommand: "npm test" }],
+    arms: ["single-agent-direct", "fast-sprint"],
+    requiredSamples: 1,
+  });
+  const row = selectBenchmarkRows(plan, { task: "task-1", arm: "single-agent-direct", sample: 1 })[0];
+  const benchDir = tmpDir("tide-bench-store-");
+  fs.writeFileSync(path.join(repo, "base.txt"), "dirty\n", { flag: "a" }); // must not leak into worktree
+  const rec = await runBaselineRow({
+    plan, row, benchDir,
+    env: { ...process.env, TIDE_BENCHMARK_DIR: benchDir },
+    deps: {
+      runChat: async ({ worktree }) => {
+        fs.writeFileSync(path.join(worktree, "out.txt"), "ok\n");
+        return { ok: true, exitCode: 0, result: { ok: true, text: "done", sessionId: "sess-1", usage: { totalTokens: 42 } } };
+      },
+      runCommand: async () => ({ ok: true, exitCode: 0, output: "tests ok" }),
+    },
+  });
+  assert.equal(rec.status, "integrated");
+  assert.equal(rec.packets[0].status, "landed");
+  assert.equal(rec.baseline.verifyPassed, true);
+  assert.equal(rec.ciRuns[0].status, "passed");
+  assert.equal(rec.ciRuns[0].sha, rec.integration.head);
+  assert.equal(loadBenchmarkRecords(plan.id, { dir: benchDir }).length, 1);
+  const tideRec = JSON.parse(JSON.stringify(rec));
+  tideRec.sprintId = "tide-real-1";
+  tideRec.benchmark.arm = "fast-sprint";
+  tideRec.mode = "fast-sprint";
+  tideRec.modeSnapshot = { id: "fast-sprint", version: "1.2.0" };
+  const report = evaluateBenchmarkReport({ plan, records: [...loadBenchmarkRecords(plan.id, { dir: benchDir }), tideRec] });
+  assert.equal(report.status, "complete");
+  assert.equal(report.cells.length, 2);
+  assert.equal(report.cells[0].finalizedSamples, 1);
+  assert.equal(report.cells[0].verifiedSuccess, 1);
+  assert.equal(report.comparisons[0].matchedTasks, 1);
 });
 
 test("mode lifecycle detects legacy drift, validates corrected contracts, and migrates explicitly", () => {

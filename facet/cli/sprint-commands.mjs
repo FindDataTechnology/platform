@@ -1135,6 +1135,16 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
     const maxTransient = Math.max(0, Number(env.FACET_SPRINT_TRANSIENT_RETRIES ?? 3) || 0);
     const retryBaseMs = Math.max(0, Number(env.FACET_SPRINT_RETRY_DELAY_MS ?? 15000) || 0);
     const executeTurnFlow = async ({ firstPrompt, fullPrompt }) => {
+      const heartbeatMs = Math.max(500, Number(env.FACET_SPRINT_HEARTBEAT_MS ?? 15000) || 15000);
+      const heartbeat = () => {
+        packet.heartbeatAt = Date.now();
+        sprint.heartbeatAt = packet.heartbeatAt;
+        sprint.updatedAt = packet.heartbeatAt;
+        try { persist(); } catch { /* heartbeat must never break execution */ }
+      };
+      const heartbeatTimer = setInterval(heartbeat, heartbeatMs);
+      heartbeatTimer.unref?.();
+      try {
       let session = null;
       for (let attempt = 0; ; attempt += 1) {
         const sidForTurn = packet.sessionId || readSessionFile(packet.worktree);
@@ -1181,6 +1191,9 @@ async function runOnePacket({ sprint, packet, harness, timeoutMs, config, deps, 
         session,
         parsed: parseSprintResult(session.result.text ?? session.result.output ?? ""),
       };
+      } finally {
+        clearInterval(heartbeatTimer);
+      }
     };
     const gateCtx = () => ({
       method: modeMethod,
