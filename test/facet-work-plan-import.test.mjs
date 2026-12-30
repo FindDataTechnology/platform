@@ -141,6 +141,18 @@ test("plan→work: 物化进工作台账后，第二波要等第一波 committed
   assert.equal(engine.get("promo-v1--merge").state, "committed", "merge 在最后一波之后才跑");
 });
 
+test("plan→work: 同一计划落到另一个 space 时报冲突，不装作已就位", () => {
+  const store = createWorkStore({ backend: "memory" });
+  const a = createWorkEngine({ store, space: "content:a", holder: "A" });
+  const b = createWorkEngine({ store, space: "content:b", holder: "B" });
+  materializePlanToWork(samplePlan(), { engine: a, space: "content:a", now: T0 });
+  assert.throws(
+    () => materializePlanToWork(samplePlan(), { engine: b, space: "content:b", now: T0 }),
+    (err) => err.code === "PLAN_WORK_SPACE_CONFLICT",
+    "卡 id 全局唯一，跨 space 重复物化必须报出来",
+  );
+});
+
 test("结算地板：执行器自报失败，验收碰巧通过也判 fail", async () => {
   // 裸验收判定会放行（输出里确实有 done），结算判定必须拦住。
   const acceptance = [{ id: "said-done", kind: "output-contains", expect: "done" }];

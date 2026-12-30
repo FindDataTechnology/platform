@@ -18,6 +18,8 @@
   依赖闸门只在同一 space 内生效。
 - 提示词：带计划目标、波次位置、岗位、上下游、可改文件范围与验收断言，末尾要求
   `RESULT: done|blocked|failed` 自报。
+- 冲突：卡 id 全局唯一，同一计划已在 space A 落地后再往 space B 导入会报
+  `PLAN_WORK_SPACE_CONFLICT`（不静默跳过、不谎称 B 已就位）。
 
 实测（`facet_work.fleet`，space `kernel-plan-verify`，三卡计划 a → b → merge，桩 harness）：
 

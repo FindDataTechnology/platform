@@ -175,6 +175,15 @@ export function materializePlanToWork(rawPlan, { engine, space, now = Date.now()
   for (const card of compiled.cards) {
     const existing = typeof engine.get === "function" ? engine.get(card.id) : null;
     if (existing) {
+      // Task ids are global, so a plan imported into another space keeps those
+      // rows. Silently skipping would report "space B is fine" while A owns the
+      // cards — surface the split instead of hiding it.
+      if (existing.space && existing.space !== compiled.cards[0].space) {
+        throw Object.assign(new Error(`计划 ${card.plan?.planId ?? ""} 已物化到 space '${existing.space}'（卡 ${card.id}），不能重复落到 '${compiled.cards[0].space}'`), {
+          code: "PLAN_WORK_SPACE_CONFLICT",
+          details: { cardId: card.id, existingSpace: existing.space, requestedSpace: compiled.cards[0].space },
+        });
+      }
       skipped.push({ cardId: card.id, state: existing.state });
       continue;
     }
