@@ -1,0 +1,131 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-change-summary",
+  "title": "变更摘要",
+  "version": "1.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为故事 us-wxr-deploy-convergence（部署面收敛到单一数据面与标准探针）补齐本仓可落地的验收载体：真跑探针 scripts/wanxing-deploy-convergence-probe.mjs（A1/A2）+ scripts/test-wanxing-runtime-stories.mjs 判据注册 + change deploy-plane-convergence（补齐蓝图 links.changes 指向却不存在的 change）。fd-wanxing 的 sprint-1798607877488「万星部署面收敛（三切片）」pkt-001 eac0e3f（/readyz + /metrics + liveness 与依赖解耦）与 pkt-002 70c48ba（统计落 PG、PG 不可用降级不崩、SQLite→PG 迁移）已集成并落 origin/main e0f7e2c（2026-12-30 15:21）；本轮对 e0f7e2c 真跑复验：A1（旧 SQLite → 临时 PG 逻辑隔离迁移 → 新版本读回 → 重启不回退 → 旧库仍可读）PASS，A2（降级段 /healthz=200、/readyz=503 具名、/metrics=200 up=1 ready=0 不伪造 lease/queue；正常依赖段 /readyz=200、/metrics 暴露 wanxing_active_leases 1 与 wanxing_queue_depth 5）PASS，两条判据均 exit 0。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-deploy-convergence-probe.mjs",
+        "description": "新增真跑探针（A1/A2 两个场景）：真实临时 PostgreSQL 集群（initdb/pg_ctl，role=wanxing、db=wanxing_probe、schema facade/observer/stats 逻辑隔离，public 零表）、真实 fd-wanxing 模块写旧 SQLite 账本、真实执行 scripts/import-wanxing-pg.mjs、真实子进程以 WANXING_PG_URI 启动 fleet-observer 读回数据；A1 校验迁移结果落点/旧库兼容/重启不回退；A2 两段式——降级段（PG 端口不可达 + 上游 registry 不可达）断言 /healthz=200、/readyz=503 且 reasons 点名 store/stats_store/registry、/metrics=200（text/plain，wanxing_observer_up 1 / wanxing_observer_ready 0，存储降级时不得把 lease/queue 写死成 0）；正常依赖段（临时 PG + 经 HTTP 造 1 条活跃租约 + 两 cell 排队快照，最新快照口径 a→4 + b→1 = 5）断言 /readyz=200、/metrics 含 wanxing_active_leases 1 与 wanxing_queue_depth 5。缺实现、缺依赖或断言失败均具名抛错并非零退出，不 skip。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "注册 us-wxr-deploy-convergence.A1 / .A2 两条可执行判据（runDeployConvergenceScenario 调用探针），并在 resolveFdWanxingRoot 强化 feature=deploy-convergence 的检出能力校验：必须含 PG 数据面文件（lib/pg-env.js、lib/pg-sync.js、scripts/sql/{wanxing-facade,fleet-observer,fleet-stats}.sql、scripts/import-wanxing-pg.mjs）、node_modules/pg，且 observer 带 /readyz 与 /metrics（wanxing_active_leases/wanxing_queue_depth）、stats-store 带 degraded/pending 降级实现；都不可用时临时克隆主仓并检出部署面收敛落地提交 e0f7e2c（新增 FD_WANXING_DEPLOY_CONVERGENCE_COMMIT，provisionTemporaryFdWanxing 改为可按提交参数检出；原 d88d9f9 钉住提交早于 fd-wanxing 落地，缺这些实现）。"
+      },
+      {
+        "area": "openspec/changes/deploy-plane-convergence/",
+        "description": "补齐缺失的 change：acceptance.yaml（2 条 command-succeeds 场景声明）、specs/deploy-plane-convergence/spec.md（4 条 ADDED Requirements 带 Scenario；A2 判据写成两段式：依赖不可用时探针语义 + 依赖可用时 lease/queue 计数）、proposal.md（更新为 fd-wanxing 已落地 e0f7e2c 后 A1/A2 双 PASS 的真跑结论、判据口径与剩余外部 follow-up）、tasks.yaml / tasks.md（2.1–2.7 全勾并写明证据；fd-infra-deploy readinessProbe 切换仍为未勾选外部前置）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1",
+        "result": "exit 0；pass us-wxr-deploy-convergence.A1：旧 SQLite 3 事件 + 1 设备 + kv_meta → import-wanxing-pg.mjs 迁入临时 PG（role=wanxing/db=wanxing_probe/schema facade+observer+stats，public 零表）→ 新版本经 WANXING_PG_URI 读回 3 事件与 1 设备 → 第二个全新进程重启读回不回退 → 旧 SQLite 目录仍可读（fd-wanxing=/private/tmp/fd-cols，其 HEAD 为 e0f7e2c 的子提交）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A2",
+        "result": "exit 0；pass us-wxr-deploy-convergence.A2：降级段依赖不可用时新版本仍可启动，/healthz=200、/readyz=503（reasons 点名 store/stats_store/registry）、/metrics=200（up=1 ready=0，不伪造 lease/queue 数值）；正常依赖段（临时 PG + 1 活跃租约 + 排队 5）/readyz=200、/metrics 暴露 wanxing_active_leases 1 与 wanxing_queue_depth 5。",
+        "status": "passed"
+      },
+      {
+        "command": "git clone --no-checkout fd-wanxing && git checkout --detach e0f7e2cb37c876dee0ba0c7263eb6eaba00e004d && node scripts/wanxing-deploy-convergence-probe.mjs <tmp> A1 && ... A2",
+        "result": "exit 0；钉住落地提交 e0f7e2c 的干净临时检出上 A1/A2 均 ok（证实判据钉的提交确实含通过实现；临时检出复用主检出 node_modules）。",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs deploy-plane-convergence",
+        "result": "exit 0；deploy-plane-convergence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate deploy-plane-convergence --strict",
+        "result": "exit 0；Change 'deploy-plane-convergence' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs product-blueprints/wanxing-runtime.yaml",
+        "result": "exit 0；product-blueprints/wanxing-runtime.yaml: OK — 11 story(ies), version 5（未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "exit 0；tests 13 / pass 13 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --check scripts/wanxing-deploy-convergence-probe.mjs && node --check scripts/test-wanxing-runtime-stories.mjs && git diff --check",
+        "result": "exit 0；两个脚本语法检查通过，git diff --check 无空白错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "fd-wanxing 的部署面收敛实现来自 fd-wanxing sprint-1798607877488（pkt-001 eac0e3f / pkt-002 70c48ba，集成落 origin/main e0f7e2c），不在本工作树改动；本仓只补判据与 change。",
+      "部署清单 fd-infra-deploy（all-services/prod/wanxing-observer.yaml / wanxing-facade.yaml）的 readinessProbe 仍指向 /healthz，需切到 /readyz 并与 livenessProbe(/healthz) 分离；不阻断本 change 的 A1/A2 判据。",
+      "迁移是显式离线脚本（fd-wanxing scripts/import-wanxing-pg.mjs），不是新版本启动自动触发；A1 按部署序列「先运行 import 脚本，再以 WANXING_PG_URI 启动新版本」建模，并已在 proposal.md 写明该口径。若产品要求首启自动迁移，A1 需另加判据。",
+      "探针依赖本机 PostgreSQL 服务端二进制（initdb/pg_ctl，可用 PG_BIN 覆盖）、临时端口与含部署面收敛实现的 fd-wanxing 检出（e0f7e2c 或之后，可 FD_WANXING_ROOT 指定；无现成检出时临时克隆检出 e0f7e2c）；缺任一条件时具名报红，不静默通过。",
+      "本仓（paas）无 services/fleet-observer、services/wanxing-facade、Dockerfile，未重复实现；未改兄弟仓 fd-wanxing / fd-infra-deploy，未改 product-blueprints/wanxing-runtime.yaml。"
+    ],
+    "followUps": [
+      "fd-infra-deploy 同步：all-services/prod/wanxing-observer.yaml 与 wanxing-facade.yaml 的 readinessProbe 从 /healthz 切到 /readyz，livenessProbe 指向 /healthz。",
+      "确认产品口径是否需要首启自动迁移；若需要，在 fd-wanxing 启动路径接入 SQLite→PG 引导或显式引导步骤并补判据。",
+      "A1/A2 已全绿：执行 openspec archive deploy-plane-convergence --yes 并入主规格，再由 Tide gate/证据链结算故事状态（story 仍保持 ready，不手改 verified）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/specs/deploy-plane-convergence/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "acceptance-probe",
+      "path": "../../../../../scripts/wanxing-deploy-convergence-probe.mjs"
+    },
+    {
+      "id": "scenario-runner",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 blocks（summary / changes / verification / risks / followUps）与 refs，status 置 review；A1 真跑通过、A2 具名失败、缺口在 fd-wanxing，结论 BLOCKED"
+    },
+    {
+      "version": "1.1.0",
+      "change": "fd-wanxing sprint-1798607877488 落地 e0f7e2c（/readyz、/metrics、统计迁 PG、PG 降级不崩）后复跑：A2 两段式探针改写（降级段 + 正常依赖段造 1 租约/排队 5）；resolveFdWanxingRoot 强化 feature 检测并钉 e0f7e2c；A1/A2 双 PASS，结论由 BLOCKED 转为完成"
+    }
+  ]
+}

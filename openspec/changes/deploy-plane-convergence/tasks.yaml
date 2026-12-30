@@ -1,0 +1,43 @@
+# 判审段必须存在：docs+scripts 混合计划不会自动折叠，缺这一行 admit 永缺 review 段
+review_verify: combined
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: deploy-plane-convergence
+    files:
+      - scripts/wanxing-deploy-convergence-probe.mjs
+      - scripts/test-wanxing-runtime-stories.mjs
+      - openspec/changes/deploy-plane-convergence/.openspec.yaml
+      - openspec/changes/deploy-plane-convergence/acceptance.yaml
+      - openspec/changes/deploy-plane-convergence/proposal.md
+      - openspec/changes/deploy-plane-convergence/tasks.yaml
+      - openspec/changes/deploy-plane-convergence/tasks.md
+      - openspec/changes/deploy-plane-convergence/specs/deploy-plane-convergence/spec.md
+    acceptance:
+      - id: decl-valid
+        kind: command-succeeds
+        command: node scripts/check-story-acceptance-decl.mjs deploy-plane-convergence
+    cls: codeable
+  - id: "1.2"
+    kind: verify
+    role: tide-verifier
+    change: deploy-plane-convergence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: probe-a1-green
+        kind: command-succeeds
+        command: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1
+    cls: codeable
+  - id: "1.3"
+    kind: verify
+    role: tide-verifier
+    change: deploy-plane-convergence
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: probe-a2-green
+        kind: command-succeeds
+        command: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A2
+    cls: codeable
