@@ -726,6 +726,48 @@ export function evaluateEvidence(acceptance, evidence, { judge = null } = {}) {
   return { outcome, items, failed, unknown };
 }
 
+/**
+ * Settlement verdict = acceptance evaluation + the executor's own report.
+ *
+ * `evaluateEvidence` only knows the card's assertions; it never looks at what the
+ * executor said about itself. That let a real failure settle green: a session
+ * that hit "额度已用完" returned `success:false / failureClass:quota_exhausted`,
+ * yet an assertion that happened to match its output (or one judged leniently)
+ * produced `outcome:"pass"` → `committed`. A lie must never be cheaper than an
+ * honest failure, so the executor's report is a one-way floor: reported failure
+ * forces `fail`, and can never lift an acceptance failure back to pass.
+ *
+ * `outcome:"unknown"` stays `unknown` — a failed executor is a definite failure,
+ * not missing evidence, and downstream `needs` gating distinguishes the two.
+ */
+export function settleVerdict(acceptance, evidence, { judge = null } = {}) {
+  const verdict = evaluateEvidence(acceptance, evidence, { judge });
+  const reported = evidence?.success === false;
+  const reportedClass = typeof evidence?.failureClass === "string" && evidence.failureClass
+    ? evidence.failureClass
+    : typeof evidence?.facts?.failureClass === "string" && evidence.facts.failureClass
+      ? evidence.facts.failureClass
+      : typeof evidence?.evidence?.failureClass === "string" && evidence.evidence.failureClass
+        ? evidence.evidence.failureClass
+        : null;
+  if (!reported || verdict.outcome === "fail") return verdict;
+  const item = {
+    id: "executor-report",
+    kind: "executor-self-report",
+    outcome: "fail",
+    reason: typeof evidence?.error === "string" && evidence.error
+      ? evidence.error.slice(0, 300)
+      : `executor reported failure${reportedClass ? ` (${reportedClass})` : ""}`,
+    ...(reportedClass ? { failureClass: reportedClass } : {}),
+  };
+  return {
+    ...verdict,
+    outcome: "fail",
+    failed: [...(verdict.failed ?? []), item],
+    floor: { reason: item.reason, ...(reportedClass ? { failureClass: reportedClass } : {}) },
+  };
+}
+
 // ── Executors (D8) ─────────────────────────────────────────────────────────
 
 export function assertExecutor(executor, { name = executor?.name ?? "unknown" } = {}) {
@@ -993,7 +1035,10 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
                 : `agent declared ${declaration.status}`;
             } else if (quotaNotice) {
               failureClass = "quota_exhausted";
-              retryable = true;
+              // Quota exhaustion is not jitter: retrying inside the same tick
+              // only burns more of an already-empty account and delays the
+              // operator signal. It settles as its own class, not retryable.
+              retryable = false;
               errorText = quotaNotice;
             } else {
               errorText = errorTextOnNormalEnd ?? (hasError
@@ -1229,12 +1274,12 @@ export function classifyHarnessFailure({ message = "", code = null, stopReason =
   const reason = stopReason == null ? null : String(stopReason);
   const text = String(message ?? "");
   if (cancelled || reason === "cancelled") return { failureClass: "cancelled", retryable: false };
-  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: true };
+  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: false };
   if (/^agent declared blocked\b/i.test(text)) return { failureClass: "agent_blocked", retryable: false };
   if (/^agent declared (?:incomplete|failed)\b/i.test(text)) return { failureClass: "agent_incomplete", retryable: false };
   if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return { failureClass: "infra_failed", retryable: false };
   if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: false };
-  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: true };
+  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: false };
   if (reason && INFRA_RETRYABLE_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "infra_failed", retryable: true };
   if (reason && AGENT_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "agent_failed", retryable: false };
   if (reason && reason !== "end_turn") return { failureClass: "agent_failed", retryable: false };
@@ -1332,7 +1377,33 @@ function normalizeAcceptance(acceptance) {
   });
 }
 
-export function validateRunCard(card) {
+/**
+ * Objective (machine-checkable, artifact-shaped) acceptance kinds. `llm-judged`
+ * is deliberately NOT here: a judge is the one gate a session can talk its way
+ * through. Content/video cards have real deliverables (a file, a frame set, a
+ * manifest, a command exit) and must assert on them.
+ */
+export const OBJECTIVE_ACCEPTANCE_KINDS = Object.freeze(["artifact-exists", "output-contains", "file-contains", "exit-code", "command-succeeds"]);
+
+/**
+ * Strict acceptance gate: a card that runs on a harness (an LLM session) must
+ * carry at least one objective assertion. Off by default and turnable on per
+ * space, so the 500-odd historical fleet cards keep validating while content
+ * spaces opt in.
+ */
+export function assertObjectiveAcceptance(card) {
+  const kinds = Array.isArray(card?.requires?.kinds) ? card.requires.kinds : [];
+  if (!kinds.includes("harness")) return;
+  const acceptance = Array.isArray(card?.acceptance) ? card.acceptance : [];
+  const objective = acceptance.filter((a) => OBJECTIVE_ACCEPTANCE_KINDS.includes(a?.kind));
+  if (objective.length === 0) {
+    fail("CARD_WEAK_ACCEPTANCE", `card '${card?.id ?? "(unknown)"}' runs on a harness but accepts only on non-artifact assertions; add at least one of ${OBJECTIVE_ACCEPTANCE_KINDS.join(", ")}`, {
+      acceptance: acceptance.map((a) => a?.kind ?? null),
+    });
+  }
+}
+
+export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceSpaces = [] } = {}) {
   if (!isObject(card)) fail("INVALID_CARD", "card must be an object");
   if (card.schema !== undefined && card.schema !== "run-card/1") fail("INVALID_CARD", `unsupported card schema '${card.schema}' (expected run-card/1)`);
   for (const key of FORBIDDEN_CARD_KEYS) {
@@ -1370,6 +1441,11 @@ export function validateRunCard(card) {
     fail("INVALID_CARD", "card.input.prompt is required", { legal: "input: { prompt: string }" });
   }
   const acceptance = normalizeAcceptance(card.acceptance);
+  // Opt-in strictness: global switch, or a space whitelist (content spaces).
+  const spaceOfCard = typeof card.space === "string" ? card.space : null;
+  if (strictAcceptance === true || (spaceOfCard && Array.isArray(strictAcceptanceSpaces) && strictAcceptanceSpaces.includes(spaceOfCard))) {
+    assertObjectiveAcceptance({ ...card, acceptance });
+  }
   const deadlineSeconds = Number(card.deadline?.seconds_max);
   if (card.deadline === undefined) fail("INVALID_CARD", "card.deadline is required (no default is fabricated)", { legal: "deadline: { seconds_max: number }" });
   if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) fail("INVALID_CARD", "card.deadline.seconds_max must be a positive number");
@@ -1454,6 +1530,11 @@ export function createWorkEngine({
   taskTtlMs = 300_000,
   nodeStaleMs = null,
   slots = 1,
+  // Opt-in acceptance strictness (see assertObjectiveAcceptance): global
+  // switch, or per-space opt-in so content spaces can demand real artifacts
+  // without re-gating every historical code card.
+  strictAcceptance = false,
+  strictAcceptanceSpaces = [],
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
   // This node's steady-state concurrency: how many due cards one tick runs at
@@ -1748,7 +1829,7 @@ export function createWorkEngine({
     // released in `finally`), so `complete()` has nothing stale to inherit.
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
-    const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
+    const verdict = settleVerdict(task.acceptance, evidence, { judge });
     // Capability assembly (capability-set/1): when the card carries an assembly
     // snapshot, copy its digest + selected ids into the evidence and ledger rows
     // so "which set ran → what came out" is joinable. Cards without one keep
@@ -2147,7 +2228,7 @@ export function createWorkEngine({
     /** Declare a task envelope. Idempotent by card id. */
     declare(card, { now = Date.now(), id = null } = {}) {
       const nowMs = toMs(now);
-      const normalized = validateRunCard(card);
+      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceSpaces });
       const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
       const existing = store.getTask(taskId);
       if (existing) return engine.get(taskId, { now: nowMs });
@@ -2195,7 +2276,7 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
-      const normalized = validateRunCard({ ...card, id });
+      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceSpaces });
       assertNeedsResolvable(normalized, id, task.space ?? space);
       // A terminal row is not revived by an edit: a cancelled `abandoned` row
       // (nextAt already null — an interrupted one keeps its future window and

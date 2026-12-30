@@ -1,0 +1,246 @@
+// 二〇二六年十二月三十日那次“内核收口”：三件容易被说成“已经支持”的事情，
+// 用引擎的公开面（declare / tick / settle）逐条钉住。
+//
+//   1. 计划 → 工作卡：execution-plan/1 的 needs 边原样落进内核依赖闸门，
+//      第一波立刻到期、后续波次靠上游 committed 放行（内容/视频计划不必挤进
+//      代码台账才有顺序）。
+//   2. 执行器自报失败 → 判定绝不为绿：验收断言碰巧通过也不能把一次
+//      “额度已用完”结算成 committed。
+//   3. 严格验收（可选）：跑 harness 的卡必须带至少一条产物型断言。
+//
+//   额度耗尽独立成类且不重试，也在第 2 条里一并钉住（failureClass 透传）。
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
+import { createWorkEngine, settleVerdict, validateRunCard } from "../packages/facet-kernel/src/work.js";
+import { planToRunCards, materializePlanToWork } from "../server/execution-plan-work.js";
+
+const T0 = Date.parse("2026-12-30T00:00:00.000Z");
+const MIN = 60_000;
+
+/** 一张最小可用计划：两卡一串 + 一张自动 merge。 */
+function samplePlan(overrides = {}) {
+  return {
+    schema: "execution-plan/1",
+    planId: "promo-v1",
+    goalId: "goal-promo",
+    title: "宣传片 v1",
+    objective: "做一支 45 秒竖屏宣传片",
+    acceptance: ["成片 out/promo-v1.mp4 存在，45 秒竖版"],
+    executionMode: "multi_session",
+    roles: [
+      { id: "writer", kind: "implementer", pack: "promo", permissions: [{ resource: "out/script.md", actions: ["read", "create", "update"] }] },
+      { id: "editor", kind: "implementer", pack: "promo", permissions: [{ resource: "out/promo-v1.mp4", actions: ["read", "create", "update"] }] },
+      { id: "boss", kind: "steward", pack: "promo", permissions: [{ resource: "out/*", actions: ["read", "create", "update", "delete"] }] },
+    ],
+    clusters: [{ id: "script", title: "脚本" }, { id: "edit", title: "剪辑" }],
+    cards: [
+      {
+        id: "script",
+        title: "写脚本与分镜",
+        kind: "implement",
+        role: "writer",
+        cluster: "script",
+        approach: "按三个去品牌名钩子各写一版 3 秒开场",
+        files: ["out/script.md"],
+        acceptance: [{ id: "script-file", kind: "artifact-exists", target: "out/script.md" }],
+        needs: [],
+      },
+      {
+        id: "edit",
+        title: "按脚本剪第一版",
+        kind: "implement",
+        role: "editor",
+        cluster: "edit",
+        approach: "照脚本剪 45 秒竖版，字幕压边",
+        files: ["out/promo-v1.mp4"],
+        acceptance: [{ id: "mp4", kind: "artifact-exists", target: "out/promo-v1.mp4" }],
+        needs: ["script"],
+      },
+    ],
+    merge: {
+      mode: "auto",
+      title: "合并交付",
+      role: "boss",
+      after: ["script", "edit"],
+      acceptance: [{ id: "final", kind: "artifact-exists", target: "out/promo-v1.mp4" }],
+    },
+    budget: { maxConcurrent: 2 },
+    ...overrides,
+  };
+}
+
+/** 记录执行顺序的桩执行器；`fail` 里的卡自报失败。 */
+function stubExecutor({ fail = new Set(), delayMs = 1 } = {}) {
+  const started = [];
+  return {
+    started,
+    executor: {
+      name: "stub",
+      kind: "harness",
+      capabilities: [],
+      async execute(task) {
+        started.push(task.id);
+        await new Promise((r) => setTimeout(r, delayMs));
+        if (fail.has(task.id)) return { success: false, output: "", facts: {}, error: "boom" };
+        // 一张真的交了产物的卡：artifact-exists 只看 evidence.artifacts
+        const artifacts = (task.card?.acceptance ?? [])
+          .filter((a) => a.kind === "artifact-exists" && a.target)
+          .map((a) => ({ path: a.target, bytes: 1024 }));
+        return { success: true, output: `${task.id} done`, facts: {}, artifacts };
+      },
+    },
+  };
+}
+
+test("plan→work: 卡片携带 needs 边、第一波立刻到期、merge 挂在最后一波", () => {
+  const { cards, idByPlanCard, mergeId } = planToRunCards(samplePlan(), { space: "content:promo", now: T0 });
+  assert.equal(cards.length, 3, "两卡 + merge");
+  assert.equal(idByPlanCard.script, "promo-v1--script");
+  assert.equal(mergeId, "promo-v1--merge");
+  assert.deepEqual(cards[0].needs, []);
+  assert.deepEqual(cards[1].needs, ["promo-v1--script"], "计划里的顺序落成内核依赖边");
+  assert.equal(cards[1].cadence.at, new Date(T0 + 2000).toISOString(), "计划内所有卡共用同一个到期点");
+  assert.ok(cards.every((c) => c.space === "content:promo"), "卡按 space 隔离，不落 default");
+  assert.ok(cards.every((c) => c.input.prompt.includes("宣传片")), "提示词带计划级上下文");
+  assert.deepEqual(cards[2].needs, ["promo-v1--script", "promo-v1--edit"], "merge 等全部实现卡");
+});
+
+test("plan→work: 缺 space / 无引擎都直接报错，不静默落进 default", () => {
+  assert.throws(() => planToRunCards(samplePlan(), { now: T0 }), /space/);
+  assert.throws(() => materializePlanToWork(samplePlan(), { space: "content:promo", now: T0 }), /work engine/);
+});
+
+test("plan→work: 物化进工作台账后，第二波要等第一波 committed；重复物化幂等", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const { executor, started } = stubExecutor();
+  const engine = createWorkEngine({ store, space: "content:promo", holder: "A", executors: [executor], slots: 3 });
+
+  const first = materializePlanToWork(samplePlan(), { engine, space: "content:promo", now: T0, atDelayMs: 2_000 });
+  assert.equal(first.created.length, 3);
+  assert.equal(first.skipped.length, 0);
+
+  const again = materializePlanToWork(samplePlan(), { engine, space: "content:promo", now: T0, atDelayMs: 2_000 });
+  assert.equal(again.created.length, 0, "重复 import 不重复建卡");
+  assert.equal(again.skipped.length, 3);
+
+  const tick1 = await engine.tick(T0 + 2_000);
+  assert.deepEqual(started, ["promo-v1--script"], "只有第一波跑了");
+  assert.ok(
+    tick1.skipped.some((s) => s.taskId === "promo-v1--edit" && s.reason === "upstream_pending"),
+    "被依赖闸门挡住的原因要报出来",
+  );
+  assert.equal(engine.get("promo-v1--script").state, "committed");
+
+  await engine.tick(T0 + 3_000);
+  assert.deepEqual(started, ["promo-v1--script", "promo-v1--edit"], "上游提交后下一 tick 自动放行");
+  assert.equal(engine.get("promo-v1--edit").state, "committed");
+
+  await engine.tick(T0 + 4_000);
+  assert.equal(engine.get("promo-v1--merge").state, "committed", "merge 在最后一波之后才跑");
+});
+
+test("结算地板：执行器自报失败，验收碰巧通过也判 fail", async () => {
+  // 裸验收判定会放行（输出里确实有 done），结算判定必须拦住。
+  const acceptance = [{ id: "said-done", kind: "output-contains", expect: "done" }];
+  const evidence = {
+    success: false,
+    output: "script done",
+    error: "额度已用完，请充值后再试",
+    failureClass: "quota_exhausted",
+    retryable: false,
+    facts: { failureClass: "quota_exhausted" },
+  };
+  const raw = settleVerdict(acceptance, { ...evidence, success: true });
+  assert.equal(raw.outcome, "pass", "前提：断言本身是通过的");
+
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({
+    store,
+    holder: "A",
+    space: "content:promo",
+    executors: [{
+      name: "quota",
+      kind: "tool",
+      capabilities: [],
+      async execute() { return evidence; },
+    }],
+  });
+  engine.declare({
+    schema: "run-card/1",
+    id: "quota-card",
+    input: { prompt: "写脚本" },
+    requires: { kinds: ["tool"], capabilities: [] },
+    acceptance,
+    budget: {},
+    deadline: { seconds_max: 60 },
+    allowed_harnesses: [],
+    cadence: { at: new Date(T0 + MIN).toISOString() },
+    space: "content:promo",
+  }, { now: T0 });
+
+  await engine.tick(T0 + MIN);
+  const task = engine.get("quota-card");
+  assert.equal(task.state, "predicate_failed", "自报失败绝不结算成 committed");
+  assert.equal(task.failureClass, "quota_exhausted", "额度耗尽保留独立失败类");
+  assert.equal(task.failureRetryable, false, "额度耗尽不当作可重试抖动");
+  const verdict = task.evidence.verdict;
+  assert.equal(verdict.outcome, "fail");
+  assert.ok(verdict.failed.some((f) => f.kind === "executor-self-report"), "失败来源写在失败项里");
+  assert.equal(verdict.floor.failureClass, "quota_exhausted");
+});
+
+test("严格验收：默认关，开启后跑 harness 的卡必须带产物型断言", () => {
+  const weak = {
+    schema: "run-card/1",
+    id: "weak",
+    input: { prompt: "写脚本" },
+    requires: { kinds: ["harness"], capabilities: [] },
+    acceptance: [{ id: "judged", kind: "llm-judged", rubric: "看起来不错" }],
+    budget: {},
+    deadline: { seconds_max: 60 },
+    allowed_harnesses: [],
+    cadence: { every: { number: 1, unit: "minute" }, anchor: new Date(T0).toISOString(), maxRuns: 1 },
+    space: "content:promo",
+  };
+  assert.doesNotThrow(() => validateRunCard(weak), "默认不收紧");
+
+  assert.throws(
+    () => validateRunCard(weak, { strictAcceptance: true }),
+    (err) => err.code === "CARD_WEAK_ACCEPTANCE",
+  );
+  assert.throws(
+    () => validateRunCard(weak, { strictAcceptanceSpaces: ["content:promo"] }),
+    (err) => err.code === "CARD_WEAK_ACCEPTANCE",
+    "按 space 白名单收紧",
+  );
+  // 别的 space 不受影响
+  assert.doesNotThrow(() => validateRunCard(weak, { strictAcceptanceSpaces: ["content:other"] }));
+  // 带产物断言就放行
+  assert.doesNotThrow(() => validateRunCard({
+    ...weak,
+    acceptance: [...weak.acceptance, { id: "file", kind: "artifact-exists", target: "out/script.md" }],
+  }, { strictAcceptance: true }));
+  // 工具卡（非 harness）不在此闸门范围内
+  assert.doesNotThrow(() => validateRunCard({ ...weak, requires: { kinds: ["tool"], capabilities: [] } }, { strictAcceptance: true }));
+});
+
+test("严格验收：引擎级开关和 space 白名单都真的生效", () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, space: "content:promo", holder: "A", strictAcceptanceSpaces: ["content:promo"] });
+  const weakCard = (space) => ({
+    schema: "run-card/1",
+    id: `weak-${space}`,
+    input: { prompt: "x" },
+    requires: { kinds: ["harness"], capabilities: [] },
+    acceptance: [{ id: "judged", kind: "llm-judged", rubric: "ok" }],
+    budget: {},
+    deadline: { seconds_max: 60 },
+    allowed_harnesses: [],
+    cadence: { every: { number: 1, unit: "minute" }, anchor: new Date(T0).toISOString(), maxRuns: 1 },
+    space,
+  });
+  assert.throws(() => engine.declare(weakCard("content:promo"), { now: T0 }), /CARD_WEAK_ACCEPTANCE|产物型|artifact/);
+  assert.ok(engine.declare(weakCard("code:paas"), { now: T0 }), "白名单外照旧可声明");
+});
