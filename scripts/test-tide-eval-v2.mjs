@@ -24,6 +24,12 @@ import {
 
 const MIN = 60_000;
 
+// Anchor fixtures at 12:00 Asia/Shanghai so relative offsets (up to 50 min)
+// never straddle a Shanghai day boundary when CI runs near midnight.
+function middayShanghaiNow() {
+  return Date.parse(`${new Date().toISOString().slice(0, 10)}T04:00:00Z`);
+}
+
 function makeFixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "tide-eval-v2-"));
   const file = path.join(dir, "tide.db");
@@ -43,7 +49,7 @@ function insert(dbFile, sql) {
 }
 
 test("tide-eval/v2：同刻对齐 / gate 拆 CI / 节拍 / 成本口径", () => {
-  const now = Date.now();
+  const now = middayShanghaiNow();
   const { dir, file } = makeFixture();
   try {
     const env = cleanLedgerEnv({});
@@ -162,7 +168,7 @@ test("tide-eval/v2：无快照时 readEvalV2Report 明确报 empty 而不是全 
   }
 });
 test("tide-eval/v2 cohort：按 sysSha 归因（eval_ctx / gate / 会话 / token）", () => {
-  const now = Date.now();
+  const now = middayShanghaiNow();
   const dir = mkdtempSync(path.join(os.tmpdir(), "tide-eval-cohort-"));
   const file = path.join(dir, "tide.db");
   try {

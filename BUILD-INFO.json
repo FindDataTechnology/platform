@@ -1,6 +1,6 @@
 {
-  "baseRef": "gitee/main",
-  "baseCommit": "bd17d9a2e49ffda9c3d2d83fe9d0414a398133ab",
+  "baseRef": "refs/preview/tide-sprint-sprint-1798608600259-20261230162628-dd6b02e",
+  "baseCommit": "dd6b02ec7ba7876a2b3e25db750a054a7f5714b4",
   "snapshotCommit": "filled in by the publish repo's own commit",
-  "builtAt": "2026-12-30T16:15:56.306Z"
+  "builtAt": "2026-12-30T16:26:47.081Z"
 }
