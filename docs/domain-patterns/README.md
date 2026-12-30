@@ -34,7 +34,7 @@
    - `generated`：受管文件，规则变化时由构造器整份重写（文件头带生成标记）；
    - `editable`：留给人或智能体填的业务内容，构造器只建占位与校验；
 5. **怎么实现**：`frontend`（页面类型、组件原则、路由、多语言）、`abilities`（Ability 域划分、契约字段、生命周期门、权限与配额）、`data_integration`（数据源/MCP/连接器接入方式、schema、环境变量）；
-6. **怎么验收和巡检**：`verification`（验收门与样例证据）、`patrol`（巡检项与缺口上报方式）；
+6. **怎么验收和巡检**：`verification`（验收门与样例证据；可选 `check` 声明式规则，支持 `keyword-ready`（含 keywords/match/title/passLabel/gapLabel）、`freshness`、`ready-acceptance-min`、`ready-acceptance-complete`、`domain-entry-reachable`、`surface-copy-fact`；声明了 `check` 就按规则通用评估，不再需要为新范式写代码；现有 5 套 0.1.0 范式未声明 `check`，继续走内置评估器）、`patrol`（巡检项与缺口上报方式）；
 7. **版本迁移**：`migrations`——旧版本到新版本的自动改法、需人工决策项。
 
 ### 版本与 pin 规则
@@ -93,7 +93,7 @@
    - 换范式（`--migrate`）：对照表已切到新范式 id 时，按对照表迁移蓝图 pin（允许跨 id，不改对照表）；
    - 不带对应开关时只出计划，不覆盖已有 pin；跨范式升级、未知版本或找不到目标 pattern 行时明确拒绝/报错；
    - `apply --all` 对全部非豁免领域批量执行（豁免领域跳过）。
-3. **`verify`**：按范式 `verification` 门逐项评估，输出每门 pass/gap/pending/exempt + 证据说明、故事状态汇总、openGaps；`verify --all` 输出 17 领域组合视图与门禁计数（含 `gateExempt`）；未知门返回 pending，缺 ready 证据的如实报 gap，不伪造 pass。
+3. **`verify`**：按范式 `verification` 门逐项评估（门上有声明式 `check` 时优先按通用规则评估，否则走该范式内置评估器），输出每门 pass/gap/pending/exempt + 证据说明、故事状态汇总、openGaps；`verify --all` 输出 17 领域组合视图与门禁计数（含 `gateExempt`）；未知门返回 pending，缺 ready 证据的如实报 gap，不伪造 pass。
 4. **`diff`**：对比同范式两个版本的各节 added/removed/changed/unchanged；`diff --domain <id>` 直接对比领域 pin 与最新版本。
 5. **受管生成文件契约**：`buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile` 定义 `generated` 文件首行标记 `// @generated-by: domain-pattern/<patternId>@<version> module=<moduleId>`；写保护规则是只允许创建新文件或重写同 pattern/module 的受管文件，手写文件与归属其他模块的文件一律拒绝覆盖；`scaffold/editable` 已存在时不覆盖。
 6. **`scaffold`（模块级补缺）**：吃蓝图 pin + 范式 `modules[]`，为每个模块规划/落盘 `domains/<domain>/pattern-modules/<patternId>/<moduleId>/` 下的受管文件：`scaffold` / `editable` 模块创建 `README.md` 占位（含责任与产出物 checklist，已存在不覆盖），`generated` 模块创建/重写带标记的 `manifest.mjs`（`status: "pending"`，按 `checkManagedWrite` 校验归属后整份重写）；支持 `--domain <id>` 与 `--all`（豁免领域跳过），默认 dry-run、`--write` 才落盘。
@@ -125,7 +125,8 @@
 5. ✅ 构造器补齐 `verify --all`、`apply --all`、`--upgrade`、`--migrate`、`diff`、item 级豁免与受管生成文件写保护契约；§9 原四项未决问题全部形成 v1 决策；
 6. ✅ 新增 `scaffold` 模块补缺：按 `modules[].kind` 生成/重写 `domains/<domain>/pattern-modules/...` 占位与受管 `manifest.mjs`，支持 dry-run、`--write`、`--domain`、`--all`；全量 dry-run 当前规划 67 个模块文件、0 blocked；
 7. ✅ 新增 `gaps` 缺口待办：`gaps --enqueue` 为 12 个缺口领域生成 12 个幂等 Tide change（覆盖 23 个未过门），列出每门证据缺口与补证/豁免/复验任务；
-8. 下一步（业务侧）：逐域处理 `openspec/changes/domain-pattern-gates-<domain>/`，按 `verify --all` gap 清单补 ready 故事与带日期证据（当前 32/55 门通过，23 门为真实 gap，0 门豁免）。
+8. ✅ 新增声明式验收门 `verification[].check`（6 种 kind）及校验/通用评估器：自定义范式无需改代码即可定义验门；现有 5 套 0.1.0 保持内置评估器不变；
+9. 下一步（业务侧）：逐域处理 `openspec/changes/domain-pattern-gates-<domain>/`，按 `verify --all` gap 清单补 ready 故事与带日期证据（当前 32/55 门通过，23 门为真实 gap，0 门豁免）。
 
 ## 9. 已定决策（v1，原未决问题全部关闭）
 
@@ -137,11 +138,11 @@
 ## 10. 试点与铺开状态（2026-12-31）
 
 **代码与门禁**
-- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern` / `applyAllDomainPatterns`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `migrateBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；验门缺口 `collectDomainPatternGateGaps` / `enqueueDomainPatternGateChanges`；模块骨架 `planModuleScaffold` / `applyModuleScaffold` / `applyAllModuleScaffolds`；受管生成文件 `buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile`；
+- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern` / `applyAllDomainPatterns`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `migrateBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；声明式验收门 `PATTERN_CHECK_KINDS` 与通用 `evaluateDeclarativeCheck`；验门缺口 `collectDomainPatternGateGaps` / `enqueueDomainPatternGateChanges`；模块骨架 `planModuleScaffold` / `applyModuleScaffold` / `applyAllModuleScaffolds`；受管生成文件 `buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile`；
 - `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] [--migrate] / diff (--domain <id> | <id>@<from> <id>@<to>) [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表，含 item 豁免计数 `gatesExempt`），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级、按对照表迁移），豁免领域跳过；`apply --migrate` 在对照表已换范式但蓝图仍为旧 pin 时按对照表迁移蓝图 pin（可跨范式 id，version+1/updated/history，不改对照表）；`diff` 输出两个范式版本之间各节 added/removed/changed/unchanged 明细，`diff --domain <id>` 直接对比领域当前 pin 与最新版本；
 - `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`，支持 `--repo <dir>` 与 `--json`）：校验 5 套范式（含 changelog/唯一 module 与 gate id/各节非空）、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` 与 `BLUEPRINT_PATTERN_DEPRECATED` warning，`behind` 计数；`--strict` 下未 pin 或落后均失败）；
-- item 级豁免、受管生成文件写保护、`scaffold` 与 `gaps --enqueue` 已由测试覆盖（过期/重复/未知 item 校验、`exempt` 计入 `ok`、标记解析与覆盖边界、dry-run/写入/幂等/重写/拒绝覆盖、全量跳过豁免领域、缺口收集与幂等入队）；
-- `lib/domain-pattern.test.mjs`（28 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 34 条）。
+- item 级豁免、受管生成文件写保护、`scaffold` 与 `gaps --enqueue` 已由测试覆盖（过期/重复/未知 item 校验、`exempt` 计入 `ok`、标记解析与覆盖边界、dry-run/写入/幂等/重写/拒绝覆盖、全量跳过豁免领域、缺口收集与幂等入队、声明式验门规则评估与非法声明校验）；
+- `lib/domain-pattern.test.mjs`（30 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 36 条）。
 
 **领域 pin（15/17）**
 - `retrieval-catalog@0.1.0`：`serious-text`、`gov-politics`、`education`
