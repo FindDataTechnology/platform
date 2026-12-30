@@ -173,10 +173,13 @@ export function WorkspaceCodeEditor({
           ))}
         </div>
       </div>
+      {/* `shiki` carries the dual-theme token rules (globals.css). The adapter
+          returns the inner <code> without its <pre> shell, so the class has to be
+          supplied here — otherwise every token keeps the inherited colour. */}
       <pre
         ref={preRef}
         aria-hidden="true"
-        className="ws-code-highlight pointer-events-none absolute inset-0 m-0 overflow-auto bg-transparent [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="shiki ws-code-highlight pointer-events-none absolute inset-0 m-0 overflow-auto bg-transparent [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ ...sharedTextStyle, ...sharedBoxStyle }}
       >
         <code
