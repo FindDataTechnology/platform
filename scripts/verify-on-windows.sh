@@ -12,7 +12,7 @@
 #   scripts/verify-on-windows.sh verification-scaffold-sample-real-engine
 #
 # Env:
-#   TIDE_WIN_HOST   ssh target of the capable machine        (default Admin@100.64.0.5)
+#   TIDE_WIN_HOST   ssh target of the capable machine        (required, e.g. Admin@<win-box>)
 #   TIDE_WIN_KEY    ssh private key                          (default ~/.ssh/windows-admin-control)
 #   TIDE_WIN_DIR    remote dir that holds node_modules       (default C:/vs/vsrepo2)
 #   TIDE_ENGINES    engine env for the remote run            (see below)
@@ -22,7 +22,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HOST="${TIDE_WIN_HOST:-Admin@100.64.0.5}"
+HOST="${TIDE_WIN_HOST:-}"
+if [ -z "$HOST" ]; then
+  echo "TIDE_WIN_HOST is required: ssh target of the capable Windows machine (e.g. Admin@<win-box>)" >&2
+  exit 2
+fi
 KEY="${TIDE_WIN_KEY:-$HOME/.ssh/windows-admin-control}"
 RDIR="${TIDE_WIN_DIR:-C:/vs/vsrepo2}"
 ENGINES="${TIDE_ENGINES:-NGSPICE_BIN=C:/vs/Spice64/bin/ngspice.exe LEAN_BIN=C:/vs/lean/lean-4.37.1-windows/bin/lean.exe}"
