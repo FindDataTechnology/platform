@@ -36,16 +36,7 @@ function cleanEnv() {
   ]) {
     delete env[key];
   }
-  // The real CLI loads ~/.facet/core-env.json as defaults for any FACET_* var
-  // not already set — a developer machine's snapshot pins FACET_PACKS_DIR to
-  // whatever runtime release was active when `facet core install` last ran, and
-  // the runtime keeps only the last two releases. Point the loader at a file
-  // that does not exist so this suite measures the repo tree, not ~/.facet.
-  return {
-    ...env,
-    FACET_WORK_STORE_BACKEND: "sqlite",
-    FACET_CORE_ENV_FILE: path.join(os.tmpdir(), `facet-core-env-absent-${process.pid}.json`),
-  };
+  return { ...env, FACET_WORK_STORE_BACKEND: "sqlite" };
 }
 
 function lastJson(text) {

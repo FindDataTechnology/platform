@@ -27,6 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
+import { ingestVerificationRun, TIDE_VERIFICATION_DEFAULT_MANIFEST } from "../lib/tide-verification.js";
 
 export const CENTRAL_VERIFY_SCHEMA = "tide-sprint-central-verify/1";
 const DEFAULT_REPO = "FindDataTechnology/platform";
@@ -141,6 +142,9 @@ export async function verifyWithGitHubPreview({
   now = Date.now,
   log = () => {},
   keepPreviewBranch = false,
+  evidenceRoot = null,
+  ingestVerification = null,
+  manifestPath = TIDE_VERIFICATION_DEFAULT_MANIFEST,
 } = {}) {
   const startedAtMs = now();
   const startedAt = new Date(startedAtMs).toISOString();
@@ -312,8 +316,71 @@ export async function verifyWithGitHubPreview({
       snapshotCommit,
       ...(ok ? {} : { error: { code: "CI_RED", message: `GitHub Actions ${workflow} concluded ${conclusion ?? "unknown"}` } }),
     };
+
+    // 5. CI is green: when the repo carries the verification manifest, ingest
+    // the tide-verification-evidence artifact BEFORE the preview branch is
+    // cleaned up. Failure to ingest is fail-closed: an un-evidenced batch must
+    // not pass central verification.
+    let verificationIngest = null;
+    let ingestFailure = null;
+    const manifestAbs = path.join(repoRoot, manifestPath);
+    if (ok && fs.existsSync(manifestAbs)) {
+      const targetEvidenceRoot = evidenceRoot || env?.FACET_EVIDENCE_DIR || null;
+      const ingestFn = typeof ingestVerification === "function"
+        ? ingestVerification
+        : (opts) => ingestVerificationRun({ ...opts, updateWorkspace: false, log });
+      const ingestInput = {
+        repo: ghRepo,
+        runId,
+        commit: snapshotCommit,
+        workspace: repoRoot,
+        manifestPath,
+        iterationId: `ci-${runId}`,
+        evidenceRoot: targetEvidenceRoot,
+        updateWorkspace: false,
+        runUrl: evidence.runUrl,
+        log,
+      };
+      try {
+        const res = await ingestFn(ingestInput);
+        const verdict = res?.verdict ?? res?.iteration?.verdict ?? null;
+        const customerVisible = Boolean(res?.iteration?.bundle?.customerVisible ?? res?.bundle?.customerView?.visible ?? false);
+        verificationIngest = {
+          ok: res?.ok === true && verdict === "pass",
+          iterationId: res?.iteration?.iterationId ?? res?.iterationId ?? `ci-${runId}`,
+          evidenceCopyDir: res?.evidenceCopyDir ?? null,
+          verdict,
+          customerVisible,
+        };
+        if (!verificationIngest.ok) {
+          ingestFailure = {
+            code: "VERIFICATION_INGEST_FAILED",
+            message: `verification ingest did not produce a passing iteration (verdict=${verdict ?? "unknown"})`,
+          };
+        }
+      } catch (err) {
+        verificationIngest = {
+          ok: false,
+          iterationId: `ci-${runId}`,
+          evidenceCopyDir: null,
+          verdict: null,
+          customerVisible: false,
+        };
+        ingestFailure = {
+          code: "VERIFICATION_INGEST_FAILED",
+          message: String(err?.message ?? err).slice(0, 1200),
+        };
+      }
+    }
+
     await cleanup();
     if (warnings.length) evidence.warnings = warnings;
+    if (verificationIngest) evidence.verificationIngest = verificationIngest;
+    if (ingestFailure) {
+      evidence.ok = false;
+      evidence.status = "failed";
+      evidence.error = ingestFailure;
+    }
     return evidence;
   } catch (err) {
     return await fail("VERIFIER_CRASHED", String(err?.message ?? err));
@@ -329,6 +396,7 @@ function parseCliArgs(argv) {
     else if (arg === "--timeout-ms") out.timeoutMs = Number(argv[++i]);
     else if (arg === "--poll-ms") out.pollMs = Number(argv[++i]);
     else if (arg === "--keep-preview-branch") out.keepPreviewBranch = true;
+    else if (arg === "--evidence-root") out.evidenceRoot = argv[++i];
     else if (arg === "--help") out.help = true;
   }
   return out;
@@ -337,7 +405,7 @@ function parseCliArgs(argv) {
 async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   if (args.help) {
-    console.error("usage: node scripts/tide-sprint-central-verify.mjs [--repo owner/name] [--workflow ci.yml] [--timeout-ms N] [--poll-ms N]");
+    console.error("usage: node scripts/tide-sprint-central-verify.mjs [--repo owner/name] [--workflow ci.yml] [--timeout-ms N] [--poll-ms N] [--evidence-root <dir>]");
     process.exit(0);
   }
   const env = process.env;
@@ -351,6 +419,7 @@ async function main() {
     timeoutMs: args.timeoutMs || Number(env.TIDE_SPRINT_VERIFY_TIMEOUT_MS) || 3_600_000,
     pollMs: args.pollMs || Number(env.TIDE_CENTRAL_VERIFY_POLL_MS) || 15_000,
     keepPreviewBranch: Boolean(args.keepPreviewBranch),
+    evidenceRoot: args.evidenceRoot || env.FACET_EVIDENCE_DIR || null,
     log: (line) => console.error(`[central-verify] ${line}`),
   });
   console.log(JSON.stringify(evidence));
