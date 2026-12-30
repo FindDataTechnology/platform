@@ -39,7 +39,7 @@ import { inferTaskProfile, normalizeTaskProfile } from "../../lib/tide-task-prof
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../../lib/tide-telemetry.js";
 import { listWorkstreams } from "../../lib/tide-workstreams.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all", "unack-alert", "list-acks", "dry-run", "force"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all", "list-acks", "dry-run", "force"]);
 const USAGE = [
   "facet mode list [--verbose] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
