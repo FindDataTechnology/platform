@@ -1,0 +1,16 @@
+{
+  "title": "智语 · 管理看板",
+  "entry": "web/index.html",
+  "assetsDir": "web",
+  "height": 900,
+  "fileCount": 1,
+  "totalBytes": 14676,
+  "hash": "c7a669e07910db82a8daf2184958290477ebeee18375d247c685427e0df7f2f9",
+  "files": [
+    {
+      "path": "web/index.html",
+      "bytes": 14676,
+      "sha256": "358cae9eccf0760c148701d386d997ea4710ce54200f7263ffe0325ad74d7cab"
+    }
+  ]
+}

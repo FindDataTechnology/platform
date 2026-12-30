@@ -1,0 +1,16 @@
+{
+  "title": "主理人值守台",
+  "entry": "web/index.html",
+  "assetsDir": "web",
+  "height": 760,
+  "fileCount": 1,
+  "totalBytes": 16678,
+  "hash": "5690406ad3a944ec55525d73ca618f4c9328ec9029292808d312442cf54413b6",
+  "files": [
+    {
+      "path": "web/index.html",
+      "bytes": 16678,
+      "sha256": "5ed2c079fedf1019dd5804aba5223442163bc01f6de394acd2fb9494ccbe8eef"
+    }
+  ]
+}
