@@ -206,14 +206,15 @@ change-id: ${changeId}
 - 当前：\`${lag.blueprint}\` 的 \`pattern: ${lag.pin}\`
 - 最新：\`${lag.latestPin}\`
 
-按 \`docs/domain-patterns/README.md\` §7 升级流程：先把蓝图 pin 升到 ${lag.latestPin}
-（抬 version、补 history 说明），再跑构造器 verify，未过门项按 Tide 待办闭环处理。
+按 \`docs/domain-patterns/README.md\` §7 升级流程：用构造器一次性升级蓝图 pin 与对照表
+（自动抬 version、补 updated/history），再跑构造器 verify，未过门项按 Tide 待办闭环处理。
 `;
   const tasks = `# 领域范式版本升级：${lag.domain}
 
-- [ ] 将 \`${lag.blueprint}\` 的 \`pattern: ${lag.pin}\` 升级为 \`pattern: ${lag.latestPin}\`（version +1 并在 history 记一条）
+- [ ] 运行 \`node scripts/domain-pattern.mjs diff --domain ${lag.domain}\`，确认 ${lag.pin} → ${lag.latestPin} 的字段变更
+- [ ] 运行 \`node scripts/domain-pattern.mjs apply --domain ${lag.domain} --write --upgrade\`，同步升级 \`${lag.blueprint}\` 与 \`docs/domain-patterns/domain-pattern-map.yaml\`（version +1、updated、history 自动补）
 - [ ] 运行 \`node scripts/domain-pattern.mjs verify --domain ${lag.domain}\`，记录 gap 并按需立 Tide 待办
-- [ ] 运行 \`node scripts/check-domain-patterns.mjs\`，确认 ${lag.domain} 不再落后
+- [ ] 运行 \`node scripts/check-domain-patterns.mjs --strict\`，确认 ${lag.domain} 不再落后
 `;
   return { changeId, proposal, tasks };
 }

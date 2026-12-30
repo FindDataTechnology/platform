@@ -2,28 +2,49 @@
 // Gate for the domain-pattern layer: patterns + map + blueprint pattern pins.
 //
 // Usage:
-//   node scripts/check-domain-patterns.mjs [--json]
-//   node scripts/check-domain-patterns.mjs --strict [--json]
+//   node scripts/check-domain-patterns.mjs [--json] [--repo <dir>]
+//   node scripts/check-domain-patterns.mjs --strict [--json] [--repo <dir>]
 //
 // Exit codes: 0 clean (warnings allowed unless --strict), 1 violations or
-// --strict with unpinned domains.
+// --strict with unpinned / outdated (behind) domains.
 
+import path from "node:path";
 import { validateDomainPatterns } from "../lib/domain-pattern.js";
 
-const args = process.argv.slice(2);
-const asJson = args.includes("--json");
-const strict = args.includes("--strict");
-
-const res = validateDomainPatterns({ root: process.cwd() });
-const strictFail = strict && res.unpinned.length > 0;
+const argv = process.argv.slice(2);
+let repo = process.cwd();
+let asJson = false;
+let strict = false;
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === "--json") asJson = true;
+  else if (a === "--strict") strict = true;
+  else if (a === "--repo") repo = argv[++i];
+  else {
+    console.error(`未知参数：${a}`);
+    process.exit(2);
+  }
+}
+if (!repo) {
+  console.error("--repo 需要一个目录");
+  process.exit(2);
+}
+const root = path.resolve(repo);
+const res = validateDomainPatterns({ root });
+const strictFail = strict && (res.unpinned.length > 0 || res.behind.length > 0);
 
 if (asJson) {
-  console.log(JSON.stringify({ ...res, patterns: undefined, strict, strictFail }, null, 2));
+  console.log(JSON.stringify({ ...res, patterns: undefined, root, strict, strictFail }, null, 2));
 } else {
   for (const e of res.errors) console.log(`ERROR ${e.code}${e.file ? ` (${e.file})` : ""}: ${e.message}`);
   for (const w of res.warnings) console.log(`WARN  ${w.code}${w.file ? ` (${w.file})` : ""}: ${w.message}`);
   console.log(`patterns=${res.counts.patterns} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned} behind=${res.counts.behind} exempt=${res.counts.exempt}`);
-  if (strictFail) console.log(`STRICT: ${res.unpinned.length} 个领域尚未在蓝图声明 pattern`);
+  if (strictFail) {
+    const parts = [];
+    if (res.unpinned.length > 0) parts.push(`${res.unpinned.length} 个领域尚未在蓝图声明 pattern`);
+    if (res.behind.length > 0) parts.push(`${res.behind.length} 个领域 pin 落后最新范式版本（${res.behind.join(", ")}）`);
+    console.log(`STRICT: ${parts.join("；")}`);
+  }
 }
 
 process.exit(!res.ok || strictFail ? 1 : 0);

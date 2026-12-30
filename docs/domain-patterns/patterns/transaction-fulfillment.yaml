@@ -1,7 +1,11 @@
 schema: domain-pattern/v1
 id: transaction-fulfillment
 version: 0.1.0
-status: draft
+status: active
+changelog:
+  - version: 0.1.0
+    date: 2026-12-31
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
 updated: 2026-12-31
 name: 交易履约型
 summary: 有实体、有状态机、有对账。以实体与订单状态机、外部渠道适配、幂等与账本、售后与风控为核心。

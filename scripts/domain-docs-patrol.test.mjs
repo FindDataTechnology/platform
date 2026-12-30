@@ -159,7 +159,9 @@ test("pattern lag enqueue creates one idempotent upgrade change per lagging doma
     assert.match(proposal, /^---\ndomain: education\n/);
     assert.match(proposal, /retrieval-catalog@0\.1\.0/);
     assert.match(proposal, /retrieval-catalog@0\.2\.0/);
+    assert.match(tasks, /apply --domain education --write --upgrade/);
     assert.match(tasks, /node scripts\/domain-pattern\.mjs verify --domain education/);
+    assert.match(tasks, /check-domain-patterns\.mjs --strict/);
 
     const again = enqueuePatternLagChanges({ repoRoot: root, lag });
     assert.equal(again.enqueued.length, 0);

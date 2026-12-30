@@ -1,6 +1,6 @@
 schema: domain-pattern-map/v1
 version: 0.1.0
-status: draft
+status: active
 updated: 2026-12-31
 source: web/public/domains.json
 note: "首版建议对照；领域落地时在各自蓝图声明 pattern: <id>@<version>，换范式走迁移。"

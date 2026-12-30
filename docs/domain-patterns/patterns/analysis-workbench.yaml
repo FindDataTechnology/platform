@@ -1,7 +1,11 @@
 schema: domain-pattern/v1
 id: analysis-workbench
 version: 0.1.0
-status: draft
+status: active
+changelog:
+  - version: 0.1.0
+    date: 2026-12-31
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
 updated: 2026-12-31
 name: 分析决策型
 summary: 数据进、可复核的结论出。以数据源与可复核的分析 Ability 为核心，前端是工作台（图表、报告、结论与依据）。

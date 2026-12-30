@@ -1,7 +1,11 @@
 schema: domain-pattern/v1
 id: retrieval-catalog
 version: 0.1.0
-status: draft
+status: active
+changelog:
+  - version: 0.1.0
+    date: 2026-12-31
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
 updated: 2026-12-31
 name: 检索目录型
 summary: 把一类数据查得到、看得清、知道来源。以一个或多个可搜索的数据面为核心，前端以检索、结果、详情为主线。

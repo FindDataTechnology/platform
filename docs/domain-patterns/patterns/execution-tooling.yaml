@@ -1,7 +1,11 @@
 schema: domain-pattern/v1
 id: execution-tooling
 version: 0.1.0
-status: draft
+status: active
+changelog:
+  - version: 0.1.0
+    date: 2026-12-31
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
 updated: 2026-12-31
 name: 执行工具型
 summary: 输入 → 动作 → 产物。以动作契约、执行器、权限与配额、产物存储和执行回执为核心。
