@@ -5,7 +5,7 @@
     "domainsLive": 0,
     "domainsCapabilityOnly": 0,
     "domainsBlank": 0,
-    "abilitiesDeclared": 57,
+    "abilitiesDeclared": 64,
     "abilitiesOnline": 0,
     "solutionCapabilities": 71,
     "solutionCapabilitiesDeclared": 59,
@@ -21,10 +21,10 @@
       "line": "lex",
       "state": "declared",
       "mode": "skill-first",
-      "abilitiesDeclared": 8,
+      "abilitiesDeclared": 9,
       "abilitiesOnline": null,
       "missingOnline": [],
-      "skillsDeclared": 25,
+      "skillsDeclared": 32,
       "toolkitsDeclared": 1,
       "solutionStatus": null,
       "solutionPack": null,
@@ -34,7 +34,7 @@
       "capabilitiesWithSkills": 0,
       "capabilityIds": [],
       "backingKind": "pack",
-      "packBindings": 2
+      "packBindings": 3
     },
     {
       "domain": "law-workbench",
@@ -147,10 +147,10 @@
       "line": "wire",
       "state": "declared",
       "mode": "skill-first",
-      "abilitiesDeclared": 13,
+      "abilitiesDeclared": 15,
       "abilitiesOnline": null,
       "missingOnline": [],
-      "skillsDeclared": 89,
+      "skillsDeclared": 95,
       "toolkitsDeclared": 2,
       "solutionStatus": "review",
       "solutionPack": "wire-investment-research",
@@ -167,7 +167,7 @@
         "business-plan-deliverable:declared"
       ],
       "backingKind": "pack",
-      "packBindings": 4
+      "packBindings": 6
     },
     {
       "domain": "securities-trading",
@@ -226,11 +226,11 @@
       "line": "wire",
       "state": "declared",
       "mode": "skill-first",
-      "abilitiesDeclared": 2,
+      "abilitiesDeclared": 5,
       "abilitiesOnline": null,
       "missingOnline": [],
-      "skillsDeclared": 2,
-      "toolkitsDeclared": 0,
+      "skillsDeclared": 31,
+      "toolkitsDeclared": 4,
       "solutionStatus": "review",
       "solutionPack": "wire-marketing-campaigns",
       "capabilities": 5,
@@ -245,7 +245,7 @@
         "signal-lead-campaign-loop:planned"
       ],
       "backingKind": "pack",
-      "packBindings": 1
+      "packBindings": 4
     },
     {
       "domain": "education",
@@ -284,7 +284,7 @@
       "abilitiesOnline": null,
       "missingOnline": [],
       "skillsDeclared": 11,
-      "toolkitsDeclared": 1,
+      "toolkitsDeclared": 2,
       "solutionStatus": "review",
       "solutionPack": "facet-market",
       "capabilities": 7,
@@ -336,10 +336,10 @@
       "line": "constellation",
       "state": "declared",
       "mode": "skill-first",
-      "abilitiesDeclared": 3,
+      "abilitiesDeclared": 4,
       "abilitiesOnline": null,
       "missingOnline": [],
-      "skillsDeclared": 6,
+      "skillsDeclared": 12,
       "toolkitsDeclared": 1,
       "solutionStatus": "review",
       "solutionPack": "constellation-video-creation",
@@ -353,7 +353,7 @@
         "readonly-capability-probe:declared"
       ],
       "backingKind": "pack",
-      "packBindings": 1
+      "packBindings": 2
     },
     {
       "domain": "wanxing",

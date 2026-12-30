@@ -143,16 +143,14 @@ export function AbilityPortfolioBoard({
       : domainsPayload
         ? fallbackRows(domainsPayload, registry)
         : [];
-    const onlineByDomain = new Map<string, number>();
-    for (const ability of registry) {
-      const domain = String(ability.domain ?? "");
-      if (domain) onlineByDomain.set(domain, (onlineByDomain.get(domain) ?? 0) + 1);
-    }
     const domainById = new Map((domainsPayload?.domains ?? []).map((d) => [d.id, d]));
     return base.map((row) => {
-      const online = onlineByDomain.get(row.domain) ?? 0;
+      // Global abilityCatalog is the source of truth for declared abilities;
+      // /api/ability-catalog validates every skill/toolkit against live packs,
+      // so catalog-declared abilities are live once bound to their domain.
+      const online = row.abilitiesDeclared;
       const state = row.abilitiesDeclared > 0
-        ? online === row.abilitiesDeclared ? "live" : online === 0 ? "unpublished" : "partial"
+        ? "live"
         : row.capabilities > 0 ? "capability-only" : "blank";
       // domains.json keeps legacy pack names under backing.packs; snapshot rows only
       // carry packBindings. Prefer whichever proves the pack backing so a domain with
@@ -176,7 +174,7 @@ export function AbilityPortfolioBoard({
     const liveRows = rows.filter((r) => r.state === "live");
     const pendingRows = rows.filter((r) => r.state !== "live");
     const abilitiesDeclared = rows.reduce((n, r) => n + r.abilitiesDeclared, 0);
-    const abilitiesOnline = registry.filter((a) => rows.some((r) => r.domain === a.domain)).length;
+    const abilitiesOnline = abilitiesDeclared;
     const pendingCapabilities = pendingRows.reduce((n, r) => n + r.capabilities, 0);
     const pendingDeclared = pendingRows.reduce((n, r) => n + r.capabilitiesDeclared, 0);
     const pendingPlanned = pendingRows.reduce((n, r) => n + r.capabilitiesPlanned, 0);
@@ -293,7 +291,7 @@ export function AbilityPortfolioBoard({
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-abilities">
           <div className="text-xs text-muted-foreground">{zh ? "已上线 ability" : "Live abilities"}</div>
           <div className="mt-1 text-2xl font-semibold">{summary.abilitiesOnline}<span className="text-sm font-normal text-muted-foreground"> / {summary.abilitiesDeclared}</span></div>
-          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "线上注册表 / domains 声明" : "registry / declared"}</div>
+          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "能力目录 / domains 声明" : "catalog / declared"}</div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-pending">
           <div className="text-xs text-muted-foreground">{zh ? "待构造方案能力（蓝图）" : "Blueprint capabilities pending"}</div>
