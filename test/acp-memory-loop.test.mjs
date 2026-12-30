@@ -1,0 +1,145 @@
+// close-acp-memory-loop: the loop is real only if (a) the tools are mounted
+// independently of capture, (b) the recall digest reaches the FIRST turn, and
+// (c) a failed delivery survives the process. Network is faked here; the live
+// path is proven by scripts/probe-acp-memory-loop.mjs against 127.0.0.1:49375.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { buildMemoryPreface, renderPrefaceMarkdown } from "../agent-runner/memory-preface.js";
+import { ACP_MEMORY_OVERLAY } from "../agent-runner/memory-discipline-acp.js";
+import { MemoryCapture } from "../agent-runner/memory-capture.js";
+import { loadConfig } from "../agent-runner/config.js";
+
+const quiet = { warn() {}, log() {}, error() {} };
+
+const mcpOk = (text) => async () => ({
+  ok: true,
+  headers: { get: () => "application/json" },
+  json: async () => ({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } }),
+});
+
+test("preface renders the recall block from memory_recent", async () => {
+  const out = await buildMemoryPreface({
+    url: "http://memory.local",
+    token: "tok",
+    fetchImpl: mcpOk("- note: 部署证据 2026-12-29\n- note: Q3 结论\n- handoff: 交给 A"),
+    log: quiet,
+  });
+  assert.equal(out.source, "mcp-recent");
+  assert.match(out.text, /## 岗位记忆/);
+  assert.match(out.text, /部署证据/);
+  assert.ok(out.chars > 0 && out.chars <= 1400, `chars=${out.chars} must stay within budget`);
+});
+
+test("preface honors the character budget", async () => {
+  const long = Array.from({ length: 200 }, (_, i) => `- note: 很长的记忆条目 ${i} ${"x".repeat(40)}`).join("\n");
+  const out = await buildMemoryPreface({ url: "http://m", token: "t", budget: 400, fetchImpl: mcpOk(long), log: quiet });
+  assert.equal(out.source, "mcp-recent");
+  assert.ok(out.chars <= 700, `chars=${out.chars} should be trimmed near the 400 budget`);
+});
+
+test("preface degrades to absent and never throws", async () => {
+  const out = await buildMemoryPreface({
+    url: "http://m",
+    token: "t",
+    fetchImpl: async () => { throw new Error("ECONNREFUSED"); },
+    log: quiet,
+  });
+  assert.equal(out.source, "absent");
+  assert.equal(out.text, "");
+  // No url/token is a configuration state, not an error.
+  const off = await buildMemoryPreface({ url: "", token: "", log: quiet });
+  assert.equal(off.source, "absent");
+});
+
+test("recall JSON is rendered as bullets, not raw braces", async () => {
+  const payload = JSON.stringify({
+    pages: [{ path: "default/notes/a.md", title: "pkt-1 完成", updated_at: "2026-12-30T05:05:26Z", type: "note", tier: "draft" }],
+  });
+  const out = await buildMemoryPreface({ url: "http://m", token: "t", fetchImpl: mcpOk(payload), log: quiet });
+  assert.match(out.text, /- \[note\] pkt-1 完成（2026-12-30） · draft · default\/notes\/a\.md/);
+  assert.ok(!out.text.includes('"pages"'), "the raw JSON envelope must not reach the prompt");
+});
+
+test("renderPrefaceMarkdown returns empty for empty body", () => {
+  assert.equal(renderPrefaceMarkdown("   ", { source: "mcp-recent", entries: 0 }), "");
+  assert.match(renderPrefaceMarkdown("- a", { source: "http-digest", entries: 1 }), /^## 岗位记忆/);
+});
+
+test("capture spools failures and replays them before new events", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mem-spool-"));
+  const spool = path.join(dir, "spool.jsonl");
+  let down = true;
+  const delivered = [];
+  const fetchImpl = async (_url, opts) => {
+    if (down) throw new Error("memory down");
+    delivered.push(JSON.parse(opts.body));
+    return { ok: true };
+  };
+  const cap = new MemoryCapture({ url: "http://memory.local", token: "t", fetchImpl, spoolPath: spool, log: quiet });
+
+  cap.observe({ namespace: "ns-a", sessionId: "s1", event: "stop", summary: "first" });
+  await cap.drain();
+  assert.ok(fs.existsSync(spool), "a failed delivery must land on disk, not only in memory");
+  const spooled = fs.readFileSync(spool, "utf8").trim().split("\n").filter(Boolean);
+  assert.equal(spooled.length, 1);
+  assert.equal(JSON.parse(spooled[0]).event.session_id, "s1");
+
+  down = false;
+  await cap.drain();
+  assert.equal(delivered.length, 1, "the spooled batch must be replayed");
+  assert.equal(delivered[0].namespace, "ns-a");
+  assert.equal(delivered[0].events[0].summary, "first");
+  assert.ok(!fs.existsSync(spool), "a clean drain must empty the spool");
+  assert.equal(cap.droppedBatches, 1);
+});
+
+test("spool is bounded and reports what it dropped", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mem-spool-"));
+  const spool = path.join(dir, "spool.jsonl");
+  const cap = new MemoryCapture({
+    url: "http://memory.local",
+    token: "t",
+    spoolPath: spool,
+    spoolMaxLines: 3,
+    fetchImpl: async () => { throw new Error("down"); },
+    log: quiet,
+  });
+  for (let i = 0; i < 5; i += 1) {
+    cap.observe({ namespace: "ns-a", sessionId: `s${i}`, event: "stop", summary: `t${i}` });
+    await cap.drain();
+  }
+  const lines = fs.readFileSync(spool, "utf8").trim().split("\n").filter(Boolean);
+  assert.equal(lines.length, 3, "spool must stay bounded");
+  assert.ok(cap.spoolDropped > 0, "dropped events must be counted, not silent");
+});
+
+test("mount does not require capture and capture does not require a spool", () => {
+  const mountedOnly = loadConfig({
+    AGENT_RUNNER_MEMORY_URL: "http://memory.local/",
+    AGENT_RUNNER_MEMORY_TOKEN: "tok",
+  });
+  assert.equal(mountedOnly.memoryUrl, "http://memory.local");
+  assert.equal(mountedOnly.memoryEnabled, false, "capture stays off unless ENABLED=1");
+  assert.equal(Boolean(mountedOnly.memoryUrl && mountedOnly.memoryToken), true, "mount is on with url+token alone");
+
+  const captured = loadConfig({
+    AGENT_RUNNER_MEMORY_URL: "http://memory.local",
+    AGENT_RUNNER_MEMORY_TOKEN: "tok",
+    AGENT_RUNNER_MEMORY_ENABLED: "1",
+    AGENT_RUNNER_MEMORY_SPOOL: "/tmp/spool.jsonl",
+    AGENT_RUNNER_MEMORY_PREFACE: "0",
+  });
+  assert.equal(captured.memoryEnabled, true);
+  assert.equal(captured.memorySpoolPath, "/tmp/spool.jsonl");
+  assert.equal(captured.memoryPrefaceEnabled, false);
+});
+
+test("discipline overlay instructs recall instead of promising it", () => {
+  assert.match(ACP_MEMORY_OVERLAY, /memory_recent/);
+  assert.match(ACP_MEMORY_OVERLAY, /不要假设/);
+  assert.match(ACP_MEMORY_OVERLAY, /memory_write_page/);
+  assert.ok(ACP_MEMORY_OVERLAY.length < 1600, "overlay must stay small enough to ride in a persona file");
+});

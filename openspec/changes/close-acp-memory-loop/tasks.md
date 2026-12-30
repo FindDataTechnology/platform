@@ -1,0 +1,30 @@
+# Tasks：ACP 记忆闭环
+
+## 1. 解耦
+
+- [ ] 1.1 `agent-runner/config.js`：导出 `memoryMount`（url+token 即可）与 `memoryCaptureEnabled`。
+- [ ] 1.2 `agent-runner/manager.js`：拆 `this.memoryMount` / `this.memoryCapture`，ACP 与 dsh 两处挂载判断改用 mount，采集调用改用 capture。
+
+## 2. 开场召回
+
+- [ ] 2.1 `agent-runner/memory-preface.js`：三级降级 + 预算裁剪 + 逐级 warn，导出 `buildMemoryPreface` 与 `renderPrefaceMarkdown`。
+- [ ] 2.2 `agent-runner/manager.js#spawnAcpChild`：preface 注入 `acpSystemPrompt`（尊重 `_meta` 的 harness）或首轮 prompt 前缀（doubao/kimi）。
+- [ ] 2.3 `agent-runner/harness/acp.js`：`spawnSpec.memoryPrefacePrefix` 在首轮 `session/prompt` 前置，且只前置一次。
+- [ ] 2.4 `agent-runner/memory-discipline-acp.js`：`ACP_MEMORY_OVERLAY` 追加，纠正"自动带上"表述。
+
+## 3. 定投队列
+
+- [ ] 3.1 `agent-runner/memory-capture.js`：失败落 spool（有界 2000 行），`drain` 先重投 spool。
+- [ ] 3.2 `agent-runner/config.js`：`AGENT_RUNNER_MEMORY_SPOOL` 覆盖路径。
+
+## 4. 测试与探针
+
+- [ ] 4.1 `test/acp-memory-loop.test.mjs`：解耦开关矩阵、preface 三级降级（fake fetch）、spool 重投幂等、overlay 文案断言。
+- [ ] 4.2 `scripts/probe-acp-memory-loop.mjs`：真实 HTTP 打 49375，断言 preface 非空且含条目标题；失败时输出 `absent`。
+- [ ] 4.3 既有 `agent-runner/test/memory.test.mjs` 回归通过。
+
+## 5. 上线与可见面
+
+- [ ] 5.1 runtime 更新到本分支，`/api/health` 200。
+- [ ] 5.2 真实 ACP 会话首轮日志含 `memoryPreface`（source/entries/chars）。
+- [ ] 5.3 本机 spool 积压按设计回收，`memory.observations` 计数增长可查。

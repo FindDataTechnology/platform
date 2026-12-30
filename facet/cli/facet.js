@@ -8456,18 +8456,35 @@ export async function openAcpSession({ work, credential, model: requestedModel =
   let spawnArgs = agent.args;
   let spawnEnv = { ...process.env, ...explicitEnv };
   let sandboxEnforcement = null;
-  if (sandbox && typeof sandbox === "object") {
-    const rawBoundary = sandbox.boundary && typeof sandbox.boundary === "object" ? sandbox.boundary : sandbox;
+  // harden-acp-runtime-boundary D2: the interactive lane must not be the one
+  // hole left in the boundary. When a caller passes no sandbox at all (facet
+  // chat, and work cards without a capabilitySet), apply the same default
+  // task-cwd-only boundary as `facet work` instead of running bare. Explicit
+  // `sandbox: false` and FACET_SANDBOX_DEFAULT=off keep the old behaviour, and
+  // FACET_SANDBOX_REQUIRE=1 turns an unenforceable host into SANDBOX_UNAVAILABLE.
+  const defaultSandboxOn = process.env.FACET_SANDBOX_DEFAULT !== "off";
+  const effectiveSandbox = (sandbox && typeof sandbox === "object")
+    ? sandbox
+    : (sandbox === false || !defaultSandboxOn
+      ? null
+      : {
+        boundary: { workspaceWrites: "task-cwd-only", hostWrites: "forbidden", secrets: "by-reference", network: "declared-allowlist" },
+        defaulted: true,
+      });
+  if (effectiveSandbox) {
+    const rawBoundary = effectiveSandbox.boundary && typeof effectiveSandbox.boundary === "object" ? effectiveSandbox.boundary : effectiveSandbox;
     const boundary = {
       ...rawBoundary,
-      ...(sandbox.workspaceRoot ? { workspaceRoot: sandbox.workspaceRoot } : {}),
+      ...(effectiveSandbox.workspaceRoot ? { workspaceRoot: effectiveSandbox.workspaceRoot } : {}),
     };
+    const requireOsSandbox = effectiveSandbox.requireOsSandbox === true || process.env.FACET_SANDBOX_REQUIRE === "1";
     const policy = compileSandboxPolicy(boundary, {
       cwd: work,
-      home: sandbox.home ?? homedir(),
-      platform: sandbox.platform ?? process.platform,
-      sandboxExecPath: sandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
-      allowOsSandbox: sandbox.allowOsSandbox !== false,
+      home: effectiveSandbox.home ?? homedir(),
+      platform: effectiveSandbox.platform ?? process.platform,
+      sandboxExecPath: effectiveSandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      allowOsSandbox: effectiveSandbox.allowOsSandbox !== false,
+      requireOsSandbox,
     });
     const filtered = filterSandboxEnv(process.env, { explicitEnv, policy });
     const wrapped = buildSandboxSpawnSpec({
@@ -8476,10 +8493,11 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       env: filtered,
       cwd: work,
       boundary,
-      home: sandbox.home ?? homedir(),
-      platform: sandbox.platform ?? process.platform,
-      sandboxExecPath: sandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
-      allowOsSandbox: sandbox.allowOsSandbox !== false,
+      home: effectiveSandbox.home ?? homedir(),
+      platform: effectiveSandbox.platform ?? process.platform,
+      sandboxExecPath: effectiveSandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      allowOsSandbox: effectiveSandbox.allowOsSandbox !== false,
+      requireOsSandbox,
     });
     spawnCommand = wrapped.command;
     spawnArgs = wrapped.args;

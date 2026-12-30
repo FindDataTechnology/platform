@@ -1,0 +1,66 @@
+schema: harness-contract/1
+stories:
+  - us-collab-context-pack
+  - us-collab-memory-precipitation
+capabilities:
+  - id: cap.memory-precipitation-core
+    mode: reuse
+    ref: lib/harness-memory-contract.js（既有沉淀/候选/晋升核心）
+    tests:
+      - test/memory-precipitation.test.mjs
+  - id: cap.memory-precipitation-store
+    mode: reuse
+    ref: lib/harness-layer-store.js（既有 harness_memory_* 表）
+    tests:
+      - test/memory-precipitation-pg.test.mjs
+  - id: cap.memory-precipitation-runtime-hook
+    mode: new
+    ref: agent-runner/memory-preface.js + agent-runner/memory-discipline-acp.js（ACP 车道运行时召回与纪律）
+    tests:
+      - test/acp-memory-loop.test.mjs
+      - scripts/probe-acp-memory-loop.mjs
+  - id: cap.memory-precipitation-surface
+    mode: reuse
+    ref: facet/harness-routes.js + facet/cli/spec-commands.mjs（既有 memory 读面）
+    tests:
+      - test/harness-memory-contract.test.mjs
+legacy:
+  - id: legacy-harness-memory-contract
+    path: lib/harness-memory-contract.js
+    adapter: 沉淀只产生 pending 候选的既有规则不变；本 change 不写 active、不自动 accept
+    characterization: test/memory-precipitation.test.mjs
+  - id: legacy-harness-layer-store
+    path: lib/harness-layer-store.js
+    adapter: 既有表与查询行为不变；本 change 只新增 agent-runner 侧 spool 文件（本地，不入库）
+    characterization: test/memory-precipitation-pg.test.mjs
+  - id: legacy-work-session-memory-injection
+    path: facet/cli/work-session.mjs
+    adapter: work 车道 smear 注入顺序与 FACET_WORK_MEMORY_* 开关不变；ACP preface 独立于该路径
+    characterization: test/harness-work-session-memory.test.mjs
+  - id: legacy-harness-routes
+    path: facet/harness-routes.js
+    adapter: /api/harness/* 路由与错误语义不变；本 change 不加路由
+    characterization: test/harness-routes.test.mjs
+  - id: legacy-spec-cli
+    path: facet/cli/spec-commands.mjs
+    adapter: spec capability 子命令输出不变；本 change 不改 CLI
+    characterization: test/acceptance-command-spelling.test.mjs
+  - id: legacy-observability-harness
+    path: facet/web/public/observability.html
+    adapter: 看板渲染不变；recall 事实写在 execution metadata，不改面板结构
+    characterization: facet/observability-html.test.mjs
+boundaries_acknowledged: true
+invariants:
+  - id: inv-memory-never-auto-accept
+    text: 运行时自动沉淀与候选提议只能产生/更新 pending 候选，禁止自动 accept 或直接写 active；只有显式 accept 才创建 active 条目与写回回执，被拒候选重复观测保持 rejected 不复活
+    verified_by: test/acp-memory-loop.test.mjs + test/runtime-closure-pg.test.mjs
+  - id: inv-memory-reuse-first-evidence-merge
+    text: 同一 tenant/address 的 active 记忆按 contentHash reuse-first：相同内容复用现有条目并合并证据不新建行，pending 重复候选合并证据，同 subject 不同内容只给 supersede 建议且 accept 时才 supersede；所有候选/条目证据去重并保留 runtime-turn/runtime-assembly
+    verified_by: test/acp-memory-loop.test.mjs + test/runtime-closure-pg.test.mjs
+  - id: inv-memory-reuse-receipt-idempotent
+    text: 注入记忆的复用回执按 entryId+turnKey 确定性幂等，同回合/幂等重放不重复递增 used_count；只记录成功完成回合且仅限同租户 active 条目，跨租户/不存在/非 active 跳过；失败回合不产生回执
+    verified_by: test/acp-memory-loop.test.mjs + test/runtime-closure-pg.test.mjs
+  - id: inv-memory-tenant-project-isolation
+    text: 候选、条目、复用事件与审计按 tenant/project/scope/address 隔离；候选列表过滤、overview 与 CLI 只返回当前 tenant/project 数据，读不到时显式报错而非伪造空 0
+    verified_by: test/acp-memory-loop.test.mjs + test/runtime-closure-pg.test.mjs
+non_goals_acknowledged: true
