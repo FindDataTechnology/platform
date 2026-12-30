@@ -45,6 +45,9 @@
           "caption": "验证证据包结构与 gate 校验 — lib-verify-evidence-bundle.test.tap",
           "visibility": "internal"
         }
+      ],
+      "testSelectors": [
+        "node:lib/verify-evidence-bundle.test.mjs"
       ]
     },
     {
@@ -73,6 +76,9 @@
           "caption": "看板客户证据 API 与脱敏投影 — facet-verify-evidence-bundle-route.test.tap",
           "visibility": "internal"
         }
+      ],
+      "testSelectors": [
+        "node:facet/verify-evidence-bundle-route.test.mjs"
       ]
     },
     {
@@ -101,6 +107,9 @@
           "caption": "fast-sprint 批次集中 CI 验证与失败不前进 main — test-sprint-central-verify.test.tap",
           "visibility": "internal"
         }
+      ],
+      "testSelectors": [
+        "node:test/sprint-central-verify.test.mjs"
       ]
     },
     {
@@ -129,6 +138,9 @@
           "caption": "验证绑定与迭代记录 fail-closed 核心 — lib-tide-verification.test.tap",
           "visibility": "internal"
         }
+      ],
+      "testSelectors": [
+        "node:lib/tide-verification.test.mjs"
       ]
     },
     {
@@ -157,6 +169,9 @@
           "caption": "迭代同步与看板客户证据路由 — facet-tide-verification-route.test.tap",
           "visibility": "internal"
         }
+      ],
+      "testSelectors": [
+        "node:facet/tide-verification-route.test.mjs"
       ]
     },
     {
@@ -195,6 +210,9 @@
           "visibility": "customer",
           "redacted": true
         }
+      ],
+      "testSelectors": [
+        "playwright:e2e/tide-verification-evidence.spec.js#~Tide 看板客户证据页展示迭代验证证据"
       ]
     }
   ],
@@ -229,9 +247,19 @@
     "title": "迭代验证证据 ci-52673391903",
     "summary": "6/6 个蓝图场景绑定通过；commit 9ea3b04e8b06；CI run 52673391903",
     "highlights": [
+      "验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A1）",
+      "验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A2）",
+      "快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main（A2）",
+      "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A1）",
+      "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A2）",
       "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）"
     ],
     "scenarioIds": [
+      "evidence-bundle-validation",
+      "evidence-bundle-customer-board-api",
+      "sprint-central-verify-ci-lease",
+      "verification-loop-core",
+      "verification-loop-route",
       "verification-loop-browser"
     ]
   },

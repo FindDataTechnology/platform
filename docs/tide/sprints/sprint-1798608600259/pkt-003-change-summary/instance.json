@@ -1,0 +1,92 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成「运行中的 Tide 看板真实挂载证据根并展示本次迭代全部场景与可读附件」：客户投影改为覆盖全部通过绑定场景（无视觉场景保留通过状态/evidenceMode/note/expected/actual/testSelectors 且零客户附件，客户附件仍只允许 screenshot/video），看板列表与详情场景/附件计数对齐并新增 customerVisible 标识；新增 lib/tide-verification-live-board.js 与 scripts/tide-verification-live-board.mjs 提供 publish/verify 原子发布与运行态 HTTP 校验；在本机 Mac 真实 3155 服务与 FACET_EVIDENCE_DIR 上完成 ci-52673391903 的发布校验并写入实测 README；补齐 client 视图与 live board 测试，验证清单新增 4 条 us-tide-verification-live-board 绑定（共 38 条）与文档 docs/tide/verification-live-board.md。",
+    "changes": [
+      {
+        "area": "lib",
+        "description": "lib/tide-verification.js 新增 formatTestSelector 并为 bundle scenario 生成 testSelectors；customerView 覆盖全部 status=pass 且 customerVisible!==false 的绑定场景，highlights 展示全部可见故事场景"
+      },
+      {
+        "area": "lib",
+        "description": "lib/verify-evidence-bundle.js 与两个 schema 增加可选 testSelectors，校验/构建/HTML 渲染透传；允许无视觉场景零附件客户视图，同时保持 customer 投影安全过滤"
+      },
+      {
+        "area": "facet",
+        "description": "facet/tide-overview-routes.js 列表返回客户视图场景/附件计数并新增 customerVisible=true 字段"
+      },
+      {
+        "area": "live-board",
+        "description": "新增 lib/tide-verification-live-board.js 与 scripts/tide-verification-live-board.mjs：publish 校验迭代后幂等/原子复制到证据根并校验源哈希不变；verify 通过真实 HTTP 校验列表/详情/customerView 全场景/首个客户可见媒体字节与 content-type，失败非零退出并输出具体错误码"
+      },
+      {
+        "area": "verification",
+        "description": "verification/verification.yaml 新增 live-board-all-scenarios、live-board-publish-verify、live-board-real-service-evidence、live-board-security-and-docs 四条绑定；按新投影规则重建 ci-52673391903 的派生客户视图文件（附件与哈希不变，bundle.sha256 更新为 d361432ab21239d634483833874d9d22b13a4ae2bf7945c449f44057e85dc661）"
+      },
+      {
+        "area": "tests",
+        "description": "新增 facet/tide-live-board.test.mjs 4 项测试；更新 lib/tide-verification.test.mjs 与 facet/tide-verification-route.test.mjs 覆盖全场景客户视图、零附件非视觉场景、testSelectors 脱敏与计数一致"
+      },
+      {
+        "area": "docs",
+        "description": "新增 docs/tide/verification-live-board.md（运行态挂载、publish/verify 用法、失败码与 3155 服务说明）与 docs/tide/iterations/tide-verification-live-board-20261230/README.md（真实 3155 HTTP 实测记录）"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/tide-verification.mjs validate --manifest verification/verification.yaml",
+        "result": "ok=true，38 条绑定（新增 live-board 4 条），2 个 browser specs，0 errors",
+        "status": "pass"
+      },
+      {
+        "command": "node --test lib/tide-verification.test.mjs lib/verify-evidence-bundle.test.mjs facet/tide-verification-route.test.mjs facet/verify-evidence-bundle-route.test.mjs",
+        "result": "38 pass / 0 fail",
+        "status": "pass"
+      },
+      {
+        "command": "node --test facet/tide-live-board.test.mjs",
+        "result": "4 pass / 0 fail（零视觉场景客户视图、publish 幂等/原子替换、进程内服务 CLI publish/verify 成功与失败路径、媒体 content-type 校验）",
+        "status": "pass"
+      },
+      {
+        "command": "node scripts/tide-verification.mjs verify --iteration-dir verification/iterations/ci-52673391903 --require-pass",
+        "result": "ok=true，requirePass=true，strictGateFailed=false，6/6 场景通过，verdict=pass",
+        "status": "pass"
+      },
+      {
+        "command": "node scripts/tide-verification-live-board.mjs publish --iteration ci-52673391903 --workspace <pkt-003 worktree> --evidence-root /Users/chengsishi/.facet/evidence --base-url http://127.0.0.1:3155 --json",
+        "result": "exit 0；bundleId=tide-iteration-ci-52673391903，digest=b4dc305d39e16519f3c177d9ebbc893a9601c2b4b46e803c2b24f24564de8e2a，files=15/bytes=354928，sourceUnchanged=true；真实 3155 列表 200 count=1 skipped=0 customerVisible=true scenarioCount=6 artifactCount=2；详情 customerView 6 场景全部 pass；截图 200 image/png 121441 字节、录屏 200 video/webm 141585 字节",
+        "status": "pass"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误",
+        "status": "pass"
+      }
+    ]
+  },
+  "refs": [],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "主代理直接实现 pkt-003：全场景客户视图、运行态看板发布校验脚本、真实 3155 采样与文档"
+    }
+  ]
+}

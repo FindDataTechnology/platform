@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PACKS_DIR = path.resolve(here, "..", "docs", "official-packs");
 
-const { WIRE_WRITE_TOOLS, isWireWriteTool } = await import("../lib/wire-tool-risk.js");
+const { WIRE_WRITE_TOOLS, WIRE_TOOL_RISK, isWireWriteTool } = await import("../lib/wire-tool-risk.js");
 const registry = await import("../lib/action-registry.js");
 const { validatePackManifest } = await import("../lib/pack-manifest.js");
 
@@ -45,10 +45,17 @@ test("official packs exist and include the wire assistant", () => {
   assert.ok(manifests.some((m) => m.file === "wire-assistant-manifest.json"));
 });
 
-test("no official pack whitelists any wire write tool (tool_risk universe, 18 gated names)", () => {
-  // 18 = the sources' declared tools minus `read`. Read names are mirrored in
-  // WIRE_TOOL_RISK but stay ungated, so a pack may declare them.
-  assert.equal(WIRE_WRITE_TOOLS.length, 18);
+test("no official pack whitelists any wire write tool (tool_risk universe: every non-read name gated)", () => {
+  // The gated universe is derived from the tool-risk mirror: every declared
+  // non-read name is a write, and read names stay outside the gate. Pinning a
+  // brittle literal count broke whenever the generated wire surface gained a
+  // tool; assert the derivation instead, plus the original floor.
+  const declaredWrites = Object.entries(WIRE_TOOL_RISK)
+    .filter(([, meta]) => meta.risk !== "read")
+    .map(([name]) => name)
+    .sort();
+  assert.deepEqual([...WIRE_WRITE_TOOLS].sort(), declaredWrites, "WIRE_WRITE_TOOLS equals the declared non-read set");
+  assert.ok(WIRE_WRITE_TOOLS.length >= 18, "the original 18 gated names remain covered");
   assert.equal(isWireWriteTool("wire_self_action_list"), false, "read stays outside the gate");
   const offenders = [];
   for (const { file, manifest } of manifests) {

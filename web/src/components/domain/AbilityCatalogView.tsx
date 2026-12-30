@@ -1025,7 +1025,7 @@ export function AbilityCatalogView({
               ) : (
                 <div className="space-y-2" data-testid="ability-publish-i18n-rows">
                   {publishI18nRows.map((row, index) => (
-                    <div key={`i18n-row-${index}`} className="grid gap-2 md:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                    <div key={`i18n-row-${row.locale}-${row.name}-${row.description}`} className="grid gap-2 md:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
                       <input
                         data-testid={`ability-publish-i18n-locale-${index}`}
                         aria-label="locale"
@@ -1070,8 +1070,8 @@ export function AbilityCatalogView({
 
             {publishValidationErrors.length > 0 ? (
               <ul className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive" data-testid="ability-publish-validation-errors">
-                {publishValidationErrors.map((msg, index) => (
-                  <li key={`${msg}-${index}`}>{msg}</li>
+                {publishValidationErrors.map((msg) => (
+                  <li key={msg}>{msg}</li>
                 ))}
               </ul>
             ) : null}

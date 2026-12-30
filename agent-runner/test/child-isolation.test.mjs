@@ -125,7 +125,10 @@ test("A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 ch
   const healthy = makeEntry("healthy");
   const runawayKey = agentKeyFor(runaway);
   const healthyKey = agentKeyFor(healthy);
-  scripts.set(runawayKey, "const chunks=[];setInterval(()=>{chunks.push(Buffer.alloc(32*1024*1024,1));},20);setInterval(()=>{},1000);");
+  // Allocate at a measured pace (32MB / 100ms): fast enough to breach 128MB in
+  // under half a second, slow enough that both children are acquired and their
+  // guards are asserted before the runaway can be terminated on a busy CI host.
+  scripts.set(runawayKey, "const chunks=[];setInterval(()=>{chunks.push(Buffer.alloc(32*1024*1024,1));},100);setInterval(()=>{},1000);");
   scripts.set(healthyKey, "setInterval(()=>{},1000);");
   const manager = new ChildManager({
     config: {
@@ -177,7 +180,10 @@ test("A1: 同 runner 两个 child，一个持续超内存 → 只终止超限 ch
     assert.equal(breaches[0].payload.action, "terminated");
     assert.ok(breaches[0].payload.rss_mb >= 129, "event carries the sampled RSS above the ceiling");
 
-    // Only the over-limit child died and left the resident set.
+    // Only the over-limit child died and left the resident set. SIGKILL is
+    // asynchronous: the breach event records the decision before the kernel
+    // has necessarily reaped the child, so wait for the process to disappear.
+    await waitFor(() => !pidAlive(pidA), 3000, "over-limit child exits after SIGKILL");
     assert.equal(pidAlive(pidA), false, "over-limit process is dead");
     assert.equal(manager.children.has(runawayKey), false, "over-limit child evicted from the runner's map");
     // The sibling is untouched: same child instance, same live pid, still serves.
