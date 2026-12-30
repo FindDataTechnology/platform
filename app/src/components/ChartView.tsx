@@ -39,6 +39,9 @@ export function ChartView({ option, height = 220 }: { option: unknown; height?: 
   );
   // A new shell is a new document: forget the previous handshake and outcome.
   useEffect(() => {
+    // Read `shell` inside the effect so the dependency is real to the lint rule:
+    // an empty shell can never handshake, and a changed shell must reset state.
+    if (!shell) return;
     setReady(false);
     setOk(false);
     setFailed(false);

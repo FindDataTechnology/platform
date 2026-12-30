@@ -24,3 +24,6 @@ p.text      # pack-related: text key from pack property · 2026-12-05
 p.title     # pack-related: title key from pack property · 2026-12-05
 e.x         # ChatWelcome: error key from error object · 2026-12-05
 notice.key  # app (tabs) chat mode: notice banner key from chatFailMessageKey() (chatmode.*) · 2026-12-09
+entry.i18nKey  # MobileTabBar: 四格 tab 的文案键来自内核保留面（nav.* 由 surfaces 声明） · 2026-12-31
+row.statusKey  # TideBoardPage: 行状态键由 /api/tide/board 载荷给出（tideBoard.statuses.*） · 2026-12-31
+row.gateKey    # TideBoardPage: 闸门结论键由 /api/tide/board 载荷给出（tideBoard.gates.*） · 2026-12-31

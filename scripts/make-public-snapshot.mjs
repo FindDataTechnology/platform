@@ -1274,6 +1274,12 @@ function main() {
           "server/routes/visitor-identity.js",
           "test/bot-events-handoff.test.mjs",
           "scripts/test-legacy-table-migration.mjs",
+          // r9（手机待办裁决语义入内核）：私有主干已删掉小程序侧的第二份选项规则副本
+          // （miniapp/src/lib/inbox-choice*，统一走内核 resolveInboxChoice），旧公开基座
+          // 仍有这两份，additive restore 带回后 mobile-gates 对账门「仍有第二份选项
+          // 规则副本」立刻红，故明确丢弃。
+          "miniapp/src/lib/inbox-choice.ts",
+          "miniapp/src/lib/inbox-choice.test.mjs",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));
