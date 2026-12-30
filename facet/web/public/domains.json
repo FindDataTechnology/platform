@@ -1663,6 +1663,12 @@
             "displayName": "数据自助工作台",
             "role": "数据源发现与自助采集",
             "requirement": "optional"
+          },
+          {
+            "displayName": "投研晨会",
+            "role": "商业分析工作台",
+            "packId": "YMSt-hRNiNWXrlLYC8PSiA",
+            "access": "read"
           }
         ]
       },
@@ -2556,6 +2562,24 @@
             "displayName": "营销信号与落地页工作台",
             "role": "领域能力工作台",
             "requirement": "required"
+          },
+          {
+            "displayName": "内容创作工作台",
+            "role": "领域能力工作台",
+            "packId": "vG9ZfKRpcpm7cPAg9wxZhw",
+            "access": "read"
+          },
+          {
+            "displayName": "内容制作团队岗位包",
+            "role": "领域能力工作台",
+            "packId": "cgLRGMCCVtxhUh0Xyp1hMg",
+            "access": "read"
+          },
+          {
+            "displayName": "官网内容团队",
+            "role": "领域能力工作台",
+            "packId": "LjTJZWqSr2AOX7WEFTVlpg",
+            "access": "read"
           }
         ]
       },
@@ -3745,6 +3769,12 @@
             "displayName": "万星 · 视频创作与发布工作台",
             "role": "视频创作与发布工作台",
             "requirement": "required"
+          },
+          {
+            "displayName": "视频内容团队",
+            "role": "视频创作与发布工作台",
+            "packId": "C6OQ8iJdICGH9dC9uBv0EQ",
+            "access": "read"
           }
         ],
         "recipe": null
@@ -5679,10 +5709,7 @@
         "decision-review-log",
         "decision-review-settlement",
         "decision-review-reflection",
-        "decision-review-portfolio",
-        "invest-view-card",
-        "morning-note-template",
-        "invest-decision-log"
+        "decision-review-portfolio"
       ],
       "toolkits": [
         "research-data",
@@ -5789,14 +5816,7 @@
       "skills": [
         "wire-artifact-build",
         "fleet-signal-triage",
-        "fleet-artifact-draft-discipline",
-        "doc-studio",
-        "canvas-design",
-        "frontend-design",
-        "theme-factory",
-        "web-artifacts-builder",
-        "nano-pdf",
-        "brand-guidelines"
+        "fleet-artifact-draft-discipline"
       ]
     },
     {
@@ -6105,16 +6125,7 @@
       "pack": "万星 · 视频创作与发布工作台",
       "audience": "professional",
       "skills": [
-        "fd-vaas-video-studio",
-        "video-evidence-ledger",
-        "video-preproduction-sample",
-        "video-voiceover-direction",
-        "video-review-checklist",
-        "video-reply-policy",
-        "video-promo-playbook"
-      ],
-      "toolkits": [
-        "vaas-produce"
+        "fd-vaas-video-studio"
       ]
     },
     {
@@ -6143,23 +6154,7 @@
       "pack": "万星 · 视频创作与发布工作台",
       "audience": "professional",
       "skills": [
-        "content-studio",
-        "content-evidence-ledger",
-        "marketing-material-gate",
-        "deck-playbook",
-        "landing-page-playbook",
-        "doc-playbook",
-        "visual-design-playbook",
-        "article-playbook",
-        "content-review-checklist",
-        "content-voiceover-direction",
-        "web-copywriting-discipline",
-        "web-offer-clarity",
-        "web-cadence-brief-contract",
-        "web-assertion-source-ledger",
-        "web-machine-readable-sections",
-        "slack-gif-creator",
-        "algorithmic-art"
+        "content-studio"
       ],
       "toolkits": [
         "content-studio"
@@ -6281,6 +6276,110 @@
         "screenplay-character-search",
         "screenplay-scene-search",
         "screenplay-similar-passages"
+      ]
+    },
+    {
+      "id": "investment-committee-workflow",
+      "label": "投研晨会与决策记录",
+      "label_en": "Investment committee & decision journal",
+      "description": "把投研结论组织为投委视角卡、晨会纪要与可追溯的投资决策记录，沉淀团队复盘依据。",
+      "description_en": "Turn research conclusions into investment committee view cards, morning-meeting notes and traceable decision journals for team review.",
+      "packId": "YMSt-hRNiNWXrlLYC8PSiA",
+      "pack": "投研晨会",
+      "audience": "professional",
+      "skills": [
+        "invest-view-card",
+        "morning-note-template",
+        "invest-decision-log"
+      ]
+    },
+    {
+      "id": "content-studio-artifacts",
+      "label": "内容创作与视觉产物",
+      "label_en": "Content studio & visual artifacts",
+      "description": "面向内部沟通、市场速览与视觉产物，产出文档、PDF、页面、品牌视觉与可分享物料。",
+      "description_en": "Produce documents, PDFs, pages, brand visuals and shareable collateral for internal comms, market briefings and visual artifacts.",
+      "packId": "vG9ZfKRpcpm7cPAg9wxZhw",
+      "pack": "内容创作工作台",
+      "audience": "business",
+      "skills": [
+        "internal-comms",
+        "brief-draft",
+        "quick-look",
+        "market-flash-briefing",
+        "doc-studio",
+        "nano-pdf",
+        "canvas-design",
+        "brand-guidelines",
+        "frontend-design",
+        "theme-factory",
+        "slack-gif-creator",
+        "algorithmic-art",
+        "web-artifacts-builder"
+      ]
+    },
+    {
+      "id": "video-content-team",
+      "label": "视频内容团队制作与审核",
+      "label_en": "Video content team production & review",
+      "description": "按视频内容团队岗位流程完成前期样例、旁白方向、审片清单与回复口径，保留可核证据账本。",
+      "description_en": "Run video content team workflows for preproduction samples, voiceover direction, review checklists and reply policies with an evidence ledger.",
+      "packId": "C6OQ8iJdICGH9dC9uBv0EQ",
+      "pack": "视频内容团队",
+      "audience": "professional",
+      "skills": [
+        "video-evidence-ledger",
+        "video-preproduction-sample",
+        "video-voiceover-direction",
+        "video-review-checklist",
+        "video-reply-policy",
+        "solution-catalog-attribution"
+      ]
+    },
+    {
+      "id": "content-production-team",
+      "label": "内容制作与出片",
+      "label_en": "Content production & publishing",
+      "description": "把选题与营销素材按岗位流程做成成片、长文、演示文稿与落地页，带证据账本、审校清单与出片工具包。",
+      "description_en": "Turn topics and marketing inputs into videos, articles, decks and landing pages through content-team workflows with evidence ledgers, review checklists and production toolkits.",
+      "packId": "cgLRGMCCVtxhUh0Xyp1hMg",
+      "pack": "内容制作团队岗位包",
+      "audience": "professional",
+      "skills": [
+        "content-evidence-ledger",
+        "marketing-material-gate",
+        "video-promo-playbook",
+        "deck-playbook",
+        "landing-page-playbook",
+        "doc-playbook",
+        "visual-design-playbook",
+        "article-playbook",
+        "content-review-checklist",
+        "content-voiceover-direction"
+      ],
+      "toolkits": [
+        "vaas-produce",
+        "ledger-read",
+        "ledger-write",
+        "ledger-decide"
+      ]
+    },
+    {
+      "id": "website-content-team",
+      "label": "官网内容生产与口径",
+      "label_en": "Website content production",
+      "description": "按官网内容团队规范完成文案纪律、报价清晰度、节奏简报契约、断言来源账本与机器可读章节。",
+      "description_en": "Produce website content with copywriting discipline, offer clarity, cadence brief contracts, assertion source ledgers and machine-readable sections.",
+      "packId": "LjTJZWqSr2AOX7WEFTVlpg",
+      "pack": "官网内容团队",
+      "audience": "business",
+      "skills": [
+        "web-copywriting-discipline",
+        "web-offer-clarity",
+        "web-cadence-brief-contract",
+        "web-assertion-source-ledger",
+        "web-machine-readable-sections",
+        "solution-catalog-attribution"
       ]
     }
   ],
@@ -6578,6 +6677,31 @@
     {
       "domainId": "serious-text",
       "abilityId": "literature-evidence-search",
+      "relation": "owns"
+    },
+    {
+      "domainId": "investment-research",
+      "abilityId": "investment-committee-workflow",
+      "relation": "owns"
+    },
+    {
+      "domainId": "marketing",
+      "abilityId": "content-studio-artifacts",
+      "relation": "owns"
+    },
+    {
+      "domainId": "video-creation",
+      "abilityId": "video-content-team",
+      "relation": "owns"
+    },
+    {
+      "domainId": "marketing",
+      "abilityId": "content-production-team",
+      "relation": "owns"
+    },
+    {
+      "domainId": "marketing",
+      "abilityId": "website-content-team",
       "relation": "owns"
     }
   ]

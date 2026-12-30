@@ -4,11 +4,6 @@
   "scope": "public_published_packs",
   "note": "Covered assets count from abilityCatalog[].skills; remaining public-pack skills classify as non_ability (reusable sub-steps/templates owned by a broader ability) or excluded (onboarding/developer docs outside ability scope).",
   "skills": {
-    "solution-catalog-attribution": {
-      "status": "non_ability",
-      "category": "sub_ability_asset",
-      "reason": "目录归属说明，属于市场供给能力的附属数据，不是独立能力"
-    },
     "steward-evolution-loop": {
       "status": "non_ability",
       "category": "sub_ability_asset",
@@ -28,26 +23,6 @@
       "status": "non_ability",
       "category": "sub_ability_asset",
       "reason": "寻数分身语料方法说明，归属知识上下文说明"
-    },
-    "internal-comms": {
-      "status": "non_ability",
-      "category": "sub_ability_asset",
-      "reason": "内部沟通文稿流程，归属内容创作工作流"
-    },
-    "brief-draft": {
-      "status": "non_ability",
-      "category": "sub_ability_asset",
-      "reason": "简报草稿流程，归属内容创作工作流"
-    },
-    "quick-look": {
-      "status": "non_ability",
-      "category": "sub_ability_asset",
-      "reason": "快看版式/流程，归属内容创作工作流"
-    },
-    "market-flash-briefing": {
-      "status": "non_ability",
-      "category": "sub_ability_asset",
-      "reason": "市场快报流程，归属投研简报组合"
     },
     "discernment-nudge": {
       "status": "non_ability",

@@ -186,7 +186,7 @@
 
 ## 9. Batch 5–7：看板 RBAC、个人工作台与资产覆盖收口（2026-12-30）
 
-- **总账**：Ability **59** / binding **59**（新增 `data-source-discovery` 绑定 investment-research、`literature-evidence-search` 绑定 serious-text）；公开 packs 48 个，唯一 skills 249（覆盖 206 / 非 Ability 资产 29 / 排除 14 / 缺口 0），唯一 toolkits 18（覆盖 18 / 缺口 0）。`ability-coverage.json` 与 `#/abilities/board` 看板共同展示分类和缺口；RBAC 仍不计入 Ability 数量。
+- **总账**：Ability **64** / binding **64**（新增 7 条 Ability：`data-source-discovery`、`literature-evidence-search`、`investment-committee-workflow`、`content-studio-artifacts`、`video-content-team`、`content-production-team`、`website-content-team`；覆盖 skill 必须归属于该 Ability 声明的 pack，跨 pack 的 skill 不再挂在原 Ability 上）；公开 packs 48 个，唯一 skills 249（覆盖 211 / 非 Ability 资产 24 / 排除 14 / 缺口 0），唯一 toolkits 18（覆盖 18 / 缺口 0）。`ability-coverage.json` 与 `#/abilities/board` 看板共同展示分类和缺口；RBAC 仍不计入 Ability 数量。
 - **看板权限**：看板是 RBAC 复合资源。挂载门过滤 `/api/dashboards` 与静态看板路由；`POST /api/dashboards/authorize` 对看板入口与每个 widget 的 `ability:<id> call` 分别裁决，入口权限不传递给组件。
 - **角色模板**：viewer / reviewer / approver / admin 四档模板 + 显式角色绑定，落 PG `rbac_role_templates` / `rbac_role_assignments` 并提供 API 与 `#/rbac` 可见面展示；管理写接口仅平台管理员可调。
 - **个人工作台**：`#/workbench`（API `/api/workbench*`）按用户隔离保存可引用 Ability、看板引用、布局与选中项，带不可变版本历史、恢复、事件记录与发布团队模板；个人编辑与团队发布拆权，发布默认拒绝并仅管理员/approver 放行。

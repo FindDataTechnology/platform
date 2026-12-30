@@ -4,7 +4,7 @@
 
 - Batch 5: dashboard RBAC resource gate, mount filter, per-widget execution gate.
 - Batch 6: role template persistence + personal workbench (API/UI) + `#/rbac` role template display.
-- Batch 7: ability catalog coverage (59 abilities / 59 bindings) + skill dispositions + inventory gap accounting.
+- Batch 7: ability catalog coverage (64 abilities / 64 bindings) + skill dispositions + inventory gap accounting.
 
 ## Local verification
 
@@ -16,9 +16,9 @@
 
 ## Inventory (local build from public pack rows)
 
-- abilities: 59 total / 59 bound / 59 bindings
+- abilities: 64 total / 64 bound / 64 bindings
 - packs: 48 total (43 with skills, 9 with toolkits, 9 with MCP, 38 with dashboards)
-- skills: 249 unique / 262 refs / 206 covered by abilities / 43 uncovered → 29 non_ability + 14 excluded / 0 unresolved gaps
+- skills: 249 unique / 262 refs / 211 covered by abilities / 38 uncovered → 24 non_ability + 14 excluded / 0 unresolved gaps
 - toolkits: 18 unique / 21 refs / 18 covered / 0 uncovered
 - mcp: 16 servers / 166 tools
 - dashboards: 40 declarations / 15 unique / 38 packs
