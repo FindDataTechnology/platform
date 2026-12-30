@@ -338,6 +338,66 @@ export function parseColorLuma(color) {
 
 export const BACKDROP_FLOOR = { dark: 0.3, light: 0.55 };
 
+// ── page state: a skeleton or an error box is not a measured page ─────────────
+//
+// Contract `mobile-page-state/1`: a page that fetches data marks what it is
+// showing right now with `data-page-state` (loading / ready / error). The two
+// library states carry it already — Suspense's RouteSkeleton (plus
+// aria-busy="true") and ErrorState / UnavailableState — so a page gets the
+// error case for free by using the standard states, and only pages with their
+// own data-loading shell (like /tide) need to declare `loading`.
+//
+// Why this exists: the gate used to wait on `main, h1` + "≥5 controls" and then
+// measure. On /tide the shell (tab bar = 5 links + h1) satisfies both at
+// ~200ms while the board itself still says 「正在读取潮汐台账…」 with a skeleton
+// — so for several rounds the gate called a skeleton screen green (r22's own
+// evidence: /tide interactiveCount=6, i.e. only the tab bar, 949ms).
+export const PAGE_STATE_SCHEMA = "mobile-page-state/1";
+export const PAGE_STATE_MARKERS = Object.freeze({
+  loading: '[data-page-state="loading"], [data-testid="route-skeleton"], [aria-busy="true"]',
+  error: '[data-page-state="error"]',
+  ready: '[data-page-state="ready"]',
+});
+
+/** 一页被测时是什么状态：错误态 > 加载态（骨架屏/aria-busy）> 就绪 > 没声明。 */
+export function resolvePageState({ error = 0, loading = 0, ready = 0 } = {}) {
+  if (error > 0) return "error";
+  if (loading > 0) return "loading";
+  if (ready > 0) return "ready";
+  return "unmarked";
+}
+
+/** 豁免明细里「真豁免了一条 HTTP 错」的条数（http 行长得像 `404 GET /api/x`）。 */
+export function countExemptedHttpErrors(exempted = []) {
+  return (exempted ?? []).filter((x) => /^\d{3}\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s/.test(String(x?.text ?? ""))).length;
+}
+
+/**
+ * 页面自报状态是否判红：
+ * - loading：等到超时还在加载态 → 永远判红（骨架屏不是可验收的页面）；
+ * - error：页面停在报错框。若导致它的那条 HTTP 错已在豁免清单里登记（例如
+ *   回环地址上旧 release 的 404），它是可解释的环境问题，只记录不判红；
+ *   没有任何已豁免的 HTTP 错兜底时，判红。
+ * - ready / unmarked：不判（unmarked = 这页还没接契约，如实记在 metrics 里）。
+ */
+export function evaluatePageState({ pageState = "unmarked", detail = null, waitMs = null, exemptedHttpErrors = 0 } = {}) {
+  if (pageState === "loading") {
+    return {
+      kind: "still-loading",
+      message: `等到 ${waitMs ?? "?"}ms 页面仍是加载态/骨架屏（${detail || "有 loading 标记"}）——骨架屏不是可验收的页面`,
+      details: { pageState, detail, waitMs },
+    };
+  }
+  if (pageState === "error" && exemptedHttpErrors === 0) {
+    return {
+      kind: "page-error-state",
+      message: `页面停在错误态（${detail || "ErrorState / UnavailableState 可见"}），且没有已登记的豁免解释它`,
+      details: { pageState, detail, exemptedHttpErrors },
+    };
+  }
+  return null;
+}
+
 function describeOffender(o) {
   const bits = [o.selector || o.tag || "element"];
   if (o.text) bits.push(`"${o.text}"`);
@@ -475,6 +535,15 @@ export function evaluatePage({
   });
   violations.push(...consoleVerdict.violations);
 
+  // 页面自报状态（mobile-page-state/1）：加载态 / 错误态都不算「量到了真实页面」。
+  const pageState = typeof measurement.pageState === "string" ? measurement.pageState : "unmarked";
+  const pageStateDetail = measurement.pageStateDetail ?? null;
+  const readyWaitMs = typeof measurement.readyWaitMs === "number" ? measurement.readyWaitMs : null;
+  const exemptedHttpErrors = countExemptedHttpErrors(consoleVerdict.exempted);
+  const pageStateViolation = evaluatePageState({ pageState, detail: pageStateDetail, waitMs: readyWaitMs, exemptedHttpErrors });
+  if (pageStateViolation) violations.push(pageStateViolation);
+  const pageStateExempted = pageState === "error" && exemptedHttpErrors > 0;
+
   return {
     url,
     ok: violations.length === 0,
@@ -497,6 +566,9 @@ export function evaluatePage({
       pageErrors: (measurement.pageErrors ?? []).length,
       backdrop: backdropColor ? { color: backdropColor, luma: backdropLuma } : null,
       scheme,
+      pageState,
+      pageStateExempted,
+      readyWaitMs,
     },
     scripts: scripts.slice(0, 20),
     offenders: offenders.slice(0, 20),
@@ -636,6 +708,27 @@ function measureInPage() {
   const backdrop = backdropOf();
 
   const lcp = window.__lcp && typeof window.__lcp === "object" ? window.__lcp : null;
+
+  // 这一屏是什么状态（契约 mobile-page-state/1）：报错框 > 加载中（骨架屏 /
+  // aria-busy）> 自报就绪 > 没声明。用「在不在」计数，不猜文案。
+  const stateMarkers = (sel) => document.querySelectorAll(sel).length;
+  const firstMarker = (sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const tid = el.getAttribute("data-testid");
+    const st = el.getAttribute("data-page-state");
+    return [st ? `state=${st}` : null, tid ? `[data-testid="${tid}"]` : selectorOf(el), textOf(el)].filter(Boolean).join(" ").slice(0, 120);
+  };
+  const stateCounts = {
+    error: stateMarkers('[data-page-state="error"]'),
+    loading: stateMarkers('[data-page-state="loading"], [data-testid="route-skeleton"], [aria-busy="true"]'),
+    ready: stateMarkers('[data-page-state="ready"]'),
+  };
+  const stateDetails = {
+    error: firstMarker('[data-page-state="error"]'),
+    loading: firstMarker('[data-page-state="loading"], [data-testid="route-skeleton"], [aria-busy="true"]'),
+  };
+
   return {
     viewportWidth: vw,
     backdrop,
@@ -644,6 +737,8 @@ function measureInPage() {
     interactiveCount,
     smallTargets,
     lcp,
+    stateCounts,
+    stateDetails,
     title: document.title || "",
     h1: (document.querySelector("h1")?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
     nodes: document.querySelectorAll("*").length,
@@ -691,6 +786,9 @@ export async function runViewportGate({
   maxGrowthBytes = 0,
   timeoutMs = 30000,
   settleMs = 600,
+  // How long a route may stay in a declared loading state before the gate
+  // stops waiting and measures anyway (which then judges `still-loading` red).
+  readyTimeoutMs = 10000,
   screenshots = true,
   blockExternal = true,
   // OS colour scheme the pages are measured in. Dark is a first-class case: a
@@ -807,6 +905,39 @@ export async function runViewportGate({
   const outAbs = outDir ? path.resolve(workspace, outDir) : null;
   if (outAbs && screenshots) mkdirSync(outAbs, { recursive: true });
 
+  // A fixed settle is not a measurement: pages that fetch real data paint
+  // their first heading well after `load` (measured 688–1768ms on a local
+  // API), and judging before that reported "0/0 独立控件" — a blank page
+  // verdict for a page that renders fine. Waiting on the tab bar is just as
+  // wrong: it is shell, present on every route, so the gate instantly
+  // measured a bare shell (1 interactive control) and called it green.
+  // Wait for content, then for the surface to actually carry targets, then
+  // for the page to stop declaring itself loading (mobile-page-state/1) —
+  // bounded: on timeout we measure anyway and evaluatePage judges it red.
+  const settlePage = async () => {
+    await page.waitForSelector("main, h1", { state: "visible", timeout: 5000 }).catch(() => {});
+    await page
+      .waitForFunction(
+        () => document.querySelectorAll("button, a, input, select, [role=button]").length >= 5,
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    const tReady = Date.now();
+    let settled = false;
+    try {
+      await page.waitForFunction((sel) => document.querySelector(sel) === null, PAGE_STATE_MARKERS.loading, {
+        timeout: readyTimeoutMs,
+      });
+      settled = true;
+    } catch {
+      settled = false;
+    }
+    const readyWaitMs = Date.now() - tReady;
+    await page.waitForTimeout(settleMs);
+    return { settled, readyWaitMs };
+  };
+
   const pages = [];
   for (let i = 0; i < paths.length; i += 1) {
     const rawPath = String(paths[i]).trim();
@@ -822,30 +953,14 @@ export async function runViewportGate({
     const t0 = Date.now();
     let status = null;
     let navError = null;
+    let settledInfo = { settled: false, readyWaitMs: 0 };
     try {
       const resp = await page.goto(url, { waitUntil: "load", timeout: timeoutMs });
       status = resp ? resp.status() : null;
     } catch (err) {
       navError = String(err?.message ?? err).split("\n")[0].slice(0, 200);
     }
-    if (!navError) {
-      // A fixed settle is not a measurement: pages that fetch real data paint
-      // their first heading well after `load` (measured 688–1768ms on a local
-      // API), and judging before that reported "0/0 独立控件" — a blank page
-      // verdict for a page that renders fine. Waiting on the tab bar is just as
-      // wrong: it is shell, present on every route, so the gate instantly
-      // measured a bare shell (1 interactive control) and called it green.
-      // Wait for content, then for the surface to actually carry targets.
-      await page.waitForSelector("main, h1", { state: "visible", timeout: 5000 }).catch(() => {});
-      await page
-        .waitForFunction(
-          () => document.querySelectorAll("button, a, input, select, [role=button]").length >= 5,
-          null,
-          { timeout: 5000 },
-        )
-        .catch(() => {});
-      await page.waitForTimeout(settleMs);
-    }
+    if (!navError) settledInfo = await settlePage();
 
     let dom = null;
     try {
@@ -853,6 +968,8 @@ export async function runViewportGate({
     } catch (err) {
       navError = navError || `evaluate failed: ${String(err?.message ?? err).split("\n")[0].slice(0, 200)}`;
     }
+    const pageState = dom ? resolvePageState(dom.stateCounts ?? {}) : "unmarked";
+    const pageStateDetail = pageState === "error" || pageState === "loading" ? (dom?.stateDetails?.[pageState] ?? null) : null;
 
     const scripts = net.finished
       .filter((r) => r.type === "Script" || /javascript|ecmascript/i.test(r.mimeType) || /\.m?js(\?|#|$)/i.test(r.url))
@@ -873,6 +990,9 @@ export async function runViewportGate({
 
     const measurement = {
       ...(dom ?? {}),
+      pageState,
+      pageStateDetail,
+      readyWaitMs: settledInfo.readyWaitMs,
       scripts,
       initialJsBytes,
       consoleErrors: consoleErrors.length,
@@ -901,15 +1021,7 @@ export async function runViewportGate({
       const firstLcpMs = evaluated.metrics.lcpMs ?? null;
       try {
         await page.goto(url, { waitUntil: "load", timeout: timeoutMs });
-        await page.waitForSelector("main, h1", { state: "visible", timeout: 5000 }).catch(() => {});
-        await page
-          .waitForFunction(
-            () => document.querySelectorAll("button, a, input, select, [role=button]").length >= 5,
-            null,
-            { timeout: 5000 },
-          )
-          .catch(() => {});
-        await page.waitForTimeout(settleMs);
+        await settlePage();
         const second = await page.evaluate(() => window.__lcp ?? null);
         if (second && typeof second.ms === "number" && (firstLcpMs === null || second.ms < firstLcpMs)) {
           measurement.lcp = second;
@@ -972,6 +1084,10 @@ export async function runViewportGate({
       p.violations.some((v) => ["console-error", "http-4xx", "http-5xx", "page-error"].includes(v.kind)),
     ).length,
     consoleExemptedPages: pages.filter((p) => p.metrics.consoleExempted > 0).length,
+    stillLoadingPages: pages.filter((p) => p.violations.some((v) => v.kind === "still-loading")).length,
+    pageErrorStatePages: pages.filter((p) => p.violations.some((v) => v.kind === "page-error-state")).length,
+    errorStateExemptedPages: pages.filter((p) => p.metrics.pageStateExempted).length,
+    unmarkedPageStatePages: pages.filter((p) => p.metrics.pageState === "unmarked").length,
   };
   const report = {
     schema: VIEWPORT_REPORT_SCHEMA,
@@ -1066,6 +1182,9 @@ export function renderViewportMarkdown(report) {
   lines.push(`| LCP 超预算页 | ${report.summary.lcpBudgetExceededPages} |`);
   lines.push(`| 初始 JS 超预算页 | ${report.summary.jsBudgetExceededPages} |`);
   lines.push(`| 控制台报错页（原始 / 豁免后违规） | ${report.summary.consoleErrorPages} / ${report.summary.consoleViolationPages ?? 0} |`);
+  lines.push(
+    `| 页面状态（mobile-page-state/1） | 等到超时仍加载 ${report.summary.stillLoadingPages ?? 0} 页 · 停在错误态判红 ${report.summary.pageErrorStatePages ?? 0} 页 · 错误态但有豁免兜底 ${report.summary.errorStateExemptedPages ?? 0} 页 · 未接契约 ${report.summary.unmarkedPageStatePages ?? 0} 页 |`,
+  );
   if (report.consoleAllowlist) {
     const a = report.consoleAllowlist;
     const e = a.echoExempted ?? {};
@@ -1076,12 +1195,14 @@ export function renderViewportMarkdown(report) {
   lines.push("");
   lines.push("## 逐页结果");
   lines.push("");
-  lines.push("| # | 路径 | 状态 | 溢出 px | 过小控件/控件数 | LCP ms | 初始 JS KB | 底色（亮度） | 结论 | 截图 |");
-  lines.push("|---|---|---|---|---|---|---|---|---|---|");
+  lines.push("| # | 路径 | 状态 | 页面态（等就绪 ms） | 溢出 px | 过小控件/控件数 | LCP ms | 初始 JS KB | 底色（亮度） | 结论 | 截图 |");
+  lines.push("|---|---|---|---|---|---|---|---|---|---|---|");
   report.pages.forEach((p, i) => {
     const jsKb = (p.metrics.initialJsBytes / 1024).toFixed(1);
+    const ps = p.metrics.pageState ?? "unmarked";
+    const psLabel = `${ps}${p.metrics.pageStateExempted ? "（豁免）" : ""}${p.metrics.readyWaitMs !== null && p.metrics.readyWaitMs !== undefined ? ` · ${p.metrics.readyWaitMs}ms` : ""}`;
     lines.push(
-      `| ${i + 1} | \`${p.path}\` | ${p.ok ? "PASS" : "**FAIL**"} | ${p.metrics.overflowPx} | ${p.metrics.smallTargetCount}/${p.metrics.interactiveCount} | ${p.metrics.lcpMs ?? "—"} | ${jsKb} | ${p.metrics.backdrop ? `${p.metrics.backdrop.color}（${p.metrics.backdrop.luma}）` : "—"} | ${p.ok ? "通过" : `${p.violations.length} 条违规`} | ${p.screenshot ? `\`${p.screenshot}\`` : "—"} |`,
+      `| ${i + 1} | \`${p.path}\` | ${p.ok ? "PASS" : "**FAIL**"} | ${psLabel} | ${p.metrics.overflowPx} | ${p.metrics.smallTargetCount}/${p.metrics.interactiveCount} | ${p.metrics.lcpMs ?? "—"} | ${jsKb} | ${p.metrics.backdrop ? `${p.metrics.backdrop.color}（${p.metrics.backdrop.luma}）` : "—"} | ${p.ok ? "通过" : `${p.violations.length} 条违规`} | ${p.screenshot ? `\`${p.screenshot}\`` : "—"} |`,
     );
   });
   lines.push("");
@@ -1137,7 +1258,7 @@ function usage() {
     "       [--out <dir>] [--name <prefix>] [--lcp-budget-ms 2500] [--js-budget-kb 350]",
     "       [--policy scripts/mobile-budget-policy.json] [--baseline scripts/mobile-budget-baseline.json]",
     "       [--max-growth-kb 0] [--update-baseline]",
-    "       [--timeout-ms 30000] [--settle-ms 600] [--no-screenshots] [--allow-external] [--json] [--scheme light|dark]",
+    "       [--timeout-ms 30000] [--settle-ms 600] [--ready-timeout-ms 10000] [--no-screenshots] [--allow-external] [--json] [--scheme light|dark]",
     "       [--console-allowlist scripts/mobile-console-allowlist.json]",
   ].join("\n");
 }
@@ -1238,6 +1359,10 @@ async function main() {
             : 4096,
       timeoutMs: args["timeout-ms"] ? Number(args["timeout-ms"]) : 30000,
       settleMs: args["settle-ms"] ? Number(args["settle-ms"]) : 600,
+      readyTimeoutMs:
+        args["ready-timeout-ms"] !== undefined && Number.isFinite(Number(args["ready-timeout-ms"]))
+          ? Number(args["ready-timeout-ms"])
+          : 10000,
       screenshots: !args["no-screenshots"],
       blockExternal: !args["allow-external"],
       scheme: args.scheme === "dark" ? "dark" : "light",
@@ -1275,7 +1400,7 @@ async function main() {
   );
   for (const p of report.pages) {
     console.log(
-      `${p.ok ? "✔" : "✖"} ${p.path}  overflow=${p.metrics.overflowPx}px  small=${p.metrics.smallTargetCount}/${p.metrics.interactiveCount}  lcp=${p.metrics.lcpMs ?? "—"}ms  js=${(p.metrics.initialJsBytes / 1024).toFixed(1)}KB  bg=${p.metrics.backdrop?.color ?? "—"}${p.metrics.backdrop ? ` (luma ${p.metrics.backdrop.luma})` : ""}`,
+      `${p.ok ? "✔" : "✖"} ${p.path}  state=${p.metrics.pageState ?? "unmarked"}${p.metrics.pageStateExempted ? "(exempt)" : ""}${p.metrics.readyWaitMs !== null && p.metrics.readyWaitMs !== undefined ? `(${p.metrics.readyWaitMs}ms)` : ""}  overflow=${p.metrics.overflowPx}px  small=${p.metrics.smallTargetCount}/${p.metrics.interactiveCount}  lcp=${p.metrics.lcpMs ?? "—"}ms  js=${(p.metrics.initialJsBytes / 1024).toFixed(1)}KB  bg=${p.metrics.backdrop?.color ?? "—"}${p.metrics.backdrop ? ` (luma ${p.metrics.backdrop.luma})` : ""}`,
     );
     if (p.ok) continue;
     for (const v of p.violations.slice(0, 15)) console.log(`    - ${v.kind}: ${v.message}`);

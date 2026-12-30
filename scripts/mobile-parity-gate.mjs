@@ -996,6 +996,104 @@ export function renderMobileTideBoardPagingMarkdown(section) {
   return lines;
 }
 
+// ── page state on the viewport gate (round 23) ──────────────────────────────
+//
+// The viewport gate waited on `main, h1` + "≥5 controls" and measured. On /tide
+// the shell (tab bar + h1) satisfies both at ~200ms while the board still says
+// 「正在读取潮汐台账…」 with a skeleton — so the gate called a skeleton green
+// (r22 /tide: interactiveCount=6, i.e. the tab bar only, 949ms).
+//
+// This section pins the contract mobile-page-state/1 on three sides:
+//   · the library states declare it (RouteSkeleton → loading, ErrorState and
+//     UnavailableState → error), and /tide declares loading / error / ready;
+//   · the gate waits on the loading markers before measuring, with a bounded
+//     wait, and judges still-loading / page-error-state;
+//   · an error state is only excused when an allowlisted HTTP error explains
+//     it (an error box is not a pass by default).
+
+export const MOBILE_PAGE_STATE_SCHEMA = "mobile-page-state/1";
+export const MOBILE_PAGE_STATE_FILES = Object.freeze({
+  gate: "scripts/mobile-viewport-gate.mjs",
+  skeleton: "web/src/ds/blocks/route-skeleton.tsx",
+  statesKit: "web/src/ds/blocks/states-kit.tsx",
+  tidePage: "web/src/pages/TideBoardPage.tsx",
+});
+
+export function evaluateMobilePageState({
+  gateSource = "",
+  skeletonSource = "",
+  statesKitSource = "",
+  tidePageSource = "",
+} = {}) {
+  const problems = [];
+  const gate = stripComments(gateSource);
+  const skeleton = stripComments(skeletonSource);
+  const kit = stripComments(statesKitSource);
+  const tide = stripComments(tidePageSource);
+
+  // 1. gate
+  if (!gateSource) {
+    problems.push(`视口门缺失（${MOBILE_PAGE_STATE_FILES.gate}）`);
+  } else {
+    if (!gate.includes(`"${MOBILE_PAGE_STATE_SCHEMA}"`)) problems.push(`视口门没声明契约 ${MOBILE_PAGE_STATE_SCHEMA}`);
+    if (!/waitForFunction\(\(sel\) => document\.querySelector\(sel\) === null, PAGE_STATE_MARKERS\.loading/.test(gate)) {
+      problems.push("视口门没有在测量前等 loading 标记消失——骨架屏又会被当成页面量");
+    }
+    if (!/export function evaluatePageState\b/.test(gate)) problems.push("视口门缺 evaluatePageState（加载态/错误态的判定规则）");
+    if (!/kind: "still-loading"/.test(gate)) problems.push("视口门没有 still-loading 判红——等到超时也算过");
+    if (!/kind: "page-error-state"/.test(gate)) problems.push("视口门没有 page-error-state 判红——停在报错框也算过");
+    if (!/readyTimeoutMs = \d+/.test(gate)) problems.push("等就绪没有有限上限（readyTimeoutMs 默认值）——慢页面会把门挂死");
+    if (!/ready-timeout-ms/.test(gate)) problems.push("等就绪上限不能从 CLI 覆盖（缺 --ready-timeout-ms）");
+    if (!/evaluatePageState\(\{ pageState, detail: pageStateDetail, waitMs: readyWaitMs, exemptedHttpErrors \}\)/.test(gate)) {
+      problems.push("evaluatePage 没有把页面态并进 violations");
+    }
+  }
+
+  // 2. library states
+  if (!skeletonSource) problems.push(`路由骨架缺失（${MOBILE_PAGE_STATE_FILES.skeleton}）`);
+  else {
+    if (!skeleton.includes('data-page-state="loading"')) problems.push("RouteSkeleton 没有 data-page-state=\"loading\"");
+    if (!skeleton.includes('aria-busy="true"')) problems.push("RouteSkeleton 丢了 aria-busy=\"true\"");
+  }
+  if (!statesKitSource) problems.push(`状态组件缺失（${MOBILE_PAGE_STATE_FILES.statesKit}）`);
+  else {
+    const n = (kit.match(/data-page-state="error"/g) ?? []).length;
+    if (n < 2) problems.push(`ErrorState 与 UnavailableState 都要带 data-page-state="error"（现在 ${n} 处）`);
+  }
+
+  // 3. /tide declares all three states on its board container
+  if (!tidePageSource) problems.push(`潮汐看板页缺失（${MOBILE_PAGE_STATE_FILES.tidePage}）`);
+  else {
+    const m = tide.match(/data-page-state=\{([^}]*)\}/);
+    if (!m) problems.push("/tide 看板容器没有自报 data-page-state");
+    else {
+      for (const st of ["loading", "ready", "error"]) {
+        if (!m[1].includes(`"${st}"`)) problems.push(`/tide 的 data-page-state 缺 ${st} 分支`);
+      }
+      if (!/rows === null \? "loading"/.test(m[1])) problems.push("/tide 的 loading 不在 rows === null 上——数据没到时可能先自报 ready");
+    }
+  }
+
+  return {
+    schema: MOBILE_PAGE_STATE_SCHEMA,
+    ok: problems.length === 0,
+    files: { ...MOBILE_PAGE_STATE_FILES },
+    problems,
+  };
+}
+
+export function renderMobilePageStateMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 视口门等到真数据再量（骨架屏 / 报错框不算通过）", ""];
+  lines.push(`- 契约 \`${section.schema}\`；门 \`${section.files.gate}\`；状态组件 \`${section.files.skeleton}\`、\`${section.files.statesKit}\`；页面 \`${section.files.tidePage}\``);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone fleet status (S-mobile-fleet-status A1/A2) ─────────────────────────
 //
 // The phone control plane shows machines too: online / silent / never
@@ -2630,7 +2728,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，看板可读 ${report.mobileTideBoard ? (report.mobileTideBoard.ok ? "PASS" : "FAIL") : "未检查"}，看板分页 ${report.mobileTideBoardPaging ? (report.mobileTideBoardPaging.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，看板可读 ${report.mobileTideBoard ? (report.mobileTideBoard.ok ? "PASS" : "FAIL") : "未检查"}，看板分页 ${report.mobileTideBoardPaging ? (report.mobileTideBoardPaging.ok ? "PASS" : "FAIL") : "未检查"}，页面态 ${report.mobilePageState ? (report.mobilePageState.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -2644,6 +2742,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileDarkMarkdown(report.mobileDark));
   lines.push(...renderMobileTideBoardMarkdown(report.mobileTideBoard));
   lines.push(...renderMobileTideBoardPagingMarkdown(report.mobileTideBoardPaging));
+  lines.push(...renderMobilePageStateMarkdown(report.mobilePageState));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -3101,6 +3200,22 @@ export function runParityGate({
     if (!report.mobileTideBoardPaging.ok) {
       report.verdict = "fail";
       report.problems = [...(report.problems ?? []), ...report.mobileTideBoardPaging.problems];
+    }
+    // Round 23: the viewport gate must wait for real data and the states must
+    // declare themselves. Reads the gate + the two state sources + /tide.
+    const psFile = (rel) => {
+      const f = path.join(ws, rel);
+      return existsSync(f) ? readFileSync(f, "utf8") : "";
+    };
+    report.mobilePageState = evaluateMobilePageState({
+      gateSource: psFile(MOBILE_PAGE_STATE_FILES.gate),
+      skeletonSource: psFile(MOBILE_PAGE_STATE_FILES.skeleton),
+      statesKitSource: psFile(MOBILE_PAGE_STATE_FILES.statesKit),
+      tidePageSource: psFile(MOBILE_PAGE_STATE_FILES.tidePage),
+    });
+    if (!report.mobilePageState.ok) {
+      report.verdict = "fail";
+      report.problems = [...(report.problems ?? []), ...report.mobilePageState.problems];
     }
   }
   report.mobileTerms = mobileTerms;

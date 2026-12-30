@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: 2026-12-31
 
 vision: >-
@@ -231,6 +231,11 @@ user_stories:
         when: 页面打开期间打印控制台报错、抛未捕获异常、接口返回 4xx/5xx，或根本没有渲染出可交互控件（白屏 / 没加载完 / SPA 没启动）
         then: 视口门判红并点名到条（page-error / http-5xx / http-4xx / console-error / no-interactive），空白页不算通过；环境性报错只能逐条写进 scripts/mobile-console-allowlist.json 豁免，每条必须有 id、kind、精确 pattern（正则按条文匹配）、原因、生效条件（loopback / blockExternal）与复查条件，通配正则或无范围豁免「Failed to load resource」整类一律被校验拒绝（退出码 2）；门自身拦截造成的浏览器回声（已豁免 4xx 的回声、被拦外链的 ERR_FAILED/CORS 文案）单独计成回声免除，不混进「豁免命中」
 
+      - id: A5
+        given: 任一取数页面（手机视口；/tide 看板在接口回数据前先显示「正在读取潮汐台账…」+ 4 张骨架卡，真实台账上要等 2–6 秒）
+        when: 跑视口门（scripts/mobile-viewport-gate.mjs）
+        then: 门先等内容可见与控件足够，再等页面自报的加载标记消失（data-page-state="loading" / route-skeleton / aria-busy="true"，上限 readyTimeoutMs 默认 10s、可用 --ready-timeout-ms 覆盖）才测量与截图；等到上限仍是加载态判 still-loading 并点名标记与已等毫秒数（骨架屏不是可验收的页面）；停在错误态（data-page-state="error"，ErrorState 与 UnavailableState 自带）判 page-error-state，只有导致它的 HTTP 错已在 console 豁免清单登记时才记成豁免不判红；RouteSkeleton 与 /tide 看板容器必须自报状态（loading / error / ready，数据没到时不能先报 ready），对账门第十三节 mobile-page-state/1 判红且能翻 verdict
+
   - id: S-mobile-tide-debt
     as_a: 移动端构建负责人
     i_want: 唯一一处超预算的路由被登记成带余量的债务，而不是放宽所有人
@@ -362,6 +367,9 @@ user_stories:
         then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 18
+    date: 2026-12-31
+    note: 兑现（r23，视口门等到真数据再量，骨架屏与报错框不算通过）：修的是前几轮一直存在的假绿——视口门只等「main 或 h1 可见 + 控件 ≥5」就测，而 /tide 的壳（五格底栏 + h1）约 200ms 就齐了，看板本身还写着「正在读取潮汐台账…」+ 骨架卡；于是 r21 的 /tide 在 949ms 被判 pass（interactiveCount=6，正好只有底栏），r22 的 /tide 在 1819ms 被判 pass（interactiveCount=6），门连着两轮量的是骨架屏。做法：定义契约 mobile-page-state/1，页面用 data-page-state 自报 loading / ready / error；库层状态自带——RouteSkeleton 补 data-page-state="loading"（原有 aria-busy="true"），ErrorState 与 UnavailableState 根元素补 data-page-state="error"，/tide 看板容器按 boardBase / error / rows 三态自报。视口门在内容等待之后新增一段有上限的等就绪（waitForFunction 等 loading 标记消失，readyTimeoutMs 默认 10000，CLI --ready-timeout-ms 可覆盖，LCP 重试走同一段 settlePage），measureInPage 收集标记计数与点名串，Node 侧用纯函数 resolvePageState 定态（error 优先于 loading 优先于 ready，没声明记 unmarked）；evaluatePage 新增 evaluatePageState——加载态等到上限仍成立判 still-loading（点名标记与已等毫秒），错误态判 page-error-state，但若导致它的 HTTP 错已由豁免清单登记（countExemptedHttpErrors 只数形如 404 GET /api/x 的真 http 行，不数回声与控制台行）则记为 pageStateExempted 不判红，ready 与 unmarked 不判；汇总与报告表加「页面态（等就绪 ms）」，CLI 逐页行也打 state。对账门新增第十三节 mobile-page-state/1（判红——门没声明契约 / 没在测量前等 loading 消失 / 缺 evaluatePageState / 缺 kind 为 still-loading 或 page-error-state 的判红 / 没设 readyTimeoutMs 有限上限 / 缺 --ready-timeout-ms / evaluatePage 没把页面态并进 violations；RouteSkeleton 丢 loading 或 aria-busy；错误态组件不足 2 处 error 标记；/tide 缺三态之一或 loading 不在 rows === null 上），并计入 verdict。实测（4180 静态代理 → 3155 旧 release，iPhone 13 视口）：旧门同屏（r22 证据 interactiveCount=6、949–1819ms pass）对比如今——--ready-timeout-ms 300 跑 /tide 判红 still-loading「等到 311ms 页面仍是加载态/骨架屏（state=loading [data-testid="tide-board-page"] 正在读取潮汐台账…）」，截图正是那屏 4 张骨架卡；默认 10s 跑 /tide 等到 5880ms 数据到达后 state=ready、18 个控件、pass（截图是真卡片：阻塞 / 排队 / 就绪 / 待领）；全量 11 路径 pass（/tide 等 5518ms 到 ready，/inbox 是 error(exempt)——旧 release 404 被清单解释，其余 9 页 unmarked）；空豁免清单跑 /inbox 同时给出 page-error-state 与 http-4xx；另一次全量首跑 10/11，唯一红是 /tide 期间并发请求 /api/preferences 拿到 502（旧 release 为 2330 条做全量 build 时堵住事件循环的旁证，与页面态无关，重跑 11/11）。test/mobile-page-state.test.mjs 11/11（含六类回归各判红、错误态豁免只在回环且命中生效、unmarked 只记录不判）；test/mobile-*.test.mjs 207/207；三端对账门 verdict=pass、页面态 PASS；web tsc 0 错；蓝图 strict 通过。**仍欠**：/index /login /chat /settings /fleet /projects /machines /abilities /domains 这 9 页还没接 data-page-state（记为 unmarked，门对它们仍只靠内容等待+控件数）；projects 与 machines 的报错框是页面自绘不是标准 ErrorState，接契约时要一并改；旧 3155 实例上 /tide 仍要等 5.5–7.4 秒才就绪（新 release 一页 4.7KB 只要百毫秒级），统一上线后这段等待应降到 1 秒内；真机证据仍无。
   - version: 17
     date: 2026-12-31
     note: 兑现（r22，手机 /tide 看板按页取数，服务端不再为 2330 条任务逐个查证据）：实测真实台账（2330 条）上 /api/tide/tasks 的响应是 516KB、服务端 buildTideTasks 要 12–44 秒，因为它对每条任务单独查一次 task_events（N+1，走同步 PG 桥）；而手机一屏只显示 20 条，其余全白背。做法：服务端 buildTideTasks 把证据查询改成按 400 个 task_id 分块的一条 IN 查询（ORDER BY id DESC 取每个任务首行=最新一次闸门，语义与逐条 LIMIT 1 相同），实测全量 build 从 12–44s 降到 3.8–14.3s（机器 load 约 20，波动大）；路由新增 parseTideTasksQuery / tideTasksOrderBy，支持 limit（1..200）、offset（须与 limit 同用）、sort=updatedAt|taskId、dir=asc|desc，坏参数显式 400（invalid_limit / invalid_offset / invalid_sort / invalid_dir），ORDER BY 用 NULLS LAST 保证无时间戳的行永远垫底；响应加 total / limit / offset / hasMore。页面改用内核 normalizeTideBoardPage + appendTideBoardRows（按 taskId 去重），每页 20 条，首次请求 limit=20&offset=0（实测 4.7KB、25–405ms），底部给「已显示 x / 共 y 条」与 44pt「加载更多」按钮（第二页 5.2KB），去掉客户端排序与 ← → 翻页，排序交给服务端 sort/dir；五个语言包补 tideBoard.paging.{loaded,more,loadingMore,failed}。对账门新增第十二节「看板分页」（mobile-tide-board-paging/1，判红：缺内核导出 / 每页条数不在 10..200 / 未用 parseTideTasksQuery / 无显式 400 / 无 LIMIT OFFSET / 无 NULLS LAST / 任务循环里 prepare 的 N+1 / 缺 hasMore 或 total / 页面未走分页内核或又回客户端排序 / 无加载更多或分页状态 / 5 语缺词条），并顺手补上一个真漏洞：上一轮的「看板可读」章节只打印 PASS/FAIL，从不翻 verdict、问题也不进 report.problems——本轮起两节都判红并计入 verdict。验证：新探针 scripts/mobile-tide-board-paging-probe.mjs 用本仓路由挂 in-process express（真实 PG 台账）经静态代理在 iPhone 13 视口实测——首屏 20 张卡（唯一 20）、状态「已显示 20 / 共 2330 条」、「加载更多」44px 高，点一次变 40 张（唯一 40，状态「已显示 40 / 共 2330 条」），发出的请求是 limit=20&offset=20（200 / 5188B）；接口层 limit=20&offset=0 为 4702B / 58–405ms、两页 taskId 无重叠、sort=taskId&dir=asc 首行 acp-0 且字典序正确、limit=500 / limit=0 / offset 无 limit / sort=nope / offset=abc 全部 400。test/mobile-tide-board-paging.test.mjs 13/13（含「25 个任务只 prepare ≤2 条 SQL」「零行页不可能 hasMore」「旧服务端无 total 当一整页」「七类回归各判红一次」）；test/mobile-*.test.mjs 196/196；三端对账门 verdict=pass、看板分页 PASS；视口门 /tide pass（overflow 0、small 0/6、JS 1438.5KB，较基线 +1.4KB 在棘轮容差内，未改基线）；web tsc 0 错；蓝图 strict 通过。**仍欠**：旧 3155 实例是上一版 release，不认 limit/offset（返回全量 2330 条，页面如实显示「已显示 2330 / 共 2330 条」且无加载更多），要等统一上线新 release 后才是真实的分页体验；全量请求本身仍要 3.8–14.3s（只是手机不再发它）——真正消除要看台账侧能否给 task_events 加 (task_id, kind, id) 索引或改成预聚合。

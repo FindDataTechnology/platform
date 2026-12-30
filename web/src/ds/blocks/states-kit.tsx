@@ -81,6 +81,9 @@ export function ErrorState({ message, onRetry, retryLabel, className, "data-test
   return (
     <div
       role="alert"
+      // 让验收门（scripts/mobile-viewport-gate.mjs）看得见「这一屏停在错误态」：
+      // 带重试按钮的报错框不是可验收的页面。
+      data-page-state="error"
       data-testid={testId}
       className={cn(
         "flex flex-col items-center justify-center gap-2 rounded-md border border-border bg-muted/40 px-6 py-8 text-center",
@@ -135,6 +138,7 @@ export function UnavailableState({
         "flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border bg-muted/30 px-6 py-8 text-center",
         className
       )}
+      data-page-state="error"
       {...props}
     >
       {icon !== undefined ? (

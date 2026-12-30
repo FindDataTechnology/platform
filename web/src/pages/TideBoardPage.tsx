@@ -245,7 +245,13 @@ export function TideBoardPage() {
 
   return (
     <PageShell title={t("tideBoard.title")} titleTestId="tide-board-title" subtitle={t("tideBoard.subtitle")}>
-      <div className="w-full px-4 pb-8 md:px-6" data-testid="tide-board-page">
+      {/* 页面自报状态（契约 mobile-page-state/1）：验收门据此「等到真数据再量」，
+          骨架屏（loading）与报错态（error）不再被当成通过的页面。 */}
+      <div
+        className="w-full px-4 pb-8 md:px-6"
+        data-testid="tide-board-page"
+        data-page-state={!boardBase ? "ready" : error ? "error" : rows === null ? "loading" : "ready"}
+      >
         {!boardBase ? (
           <EmptyState title={t("tideBoard.notConfigured.title")} hint={t("tideBoard.notConfigured.hint")} />
         ) : error ? (

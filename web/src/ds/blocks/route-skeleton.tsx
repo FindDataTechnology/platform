@@ -10,6 +10,7 @@ export function RouteSkeleton({ className }: { className?: string }) {
     <div
       className={cn("flex h-full flex-col overflow-hidden", className)}
       aria-busy="true"
+      data-page-state="loading"
       data-testid="route-skeleton"
     >
       <header className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pl-12 pt-4 md:px-6 md:pl-6">
