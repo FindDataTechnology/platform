@@ -16,7 +16,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -24,7 +24,6 @@ import { ChildManager } from "../manager.js";
 import {
   AgentChild,
   normalizeChildIsolation,
-  armCgroupV2,
   parsePsCpuTime,
   sampleChildRssBytes,
   sampleChildCpuMs,

@@ -31,7 +31,8 @@ function makeFakePg() {
       state.clients.push(this);
     }
     on(event, cb) {
-      (this.handlers[event] ??= []).push(cb);
+      this.handlers[event] ??= [];
+      this.handlers[event].push(cb);
       return this;
     }
     async connect() {

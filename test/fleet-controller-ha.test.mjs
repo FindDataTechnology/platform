@@ -199,10 +199,11 @@ test(
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk) => {
         buf += chunk;
-        let idx;
-        while ((idx = buf.indexOf("\n")) >= 0) {
+        let idx = buf.indexOf("\n");
+        while (idx >= 0) {
           const line = buf.slice(0, idx).trim();
           buf = buf.slice(idx + 1);
+          idx = buf.indexOf("\n");
           if (!line) continue;
           try {
             replica.lines.push(JSON.parse(line));
@@ -250,8 +251,8 @@ test(
       workStore = createWorkStore({ url: workUrl, backend: "postgres" });
 
       // ── A1: two replicas start together → exactly one leader, other standby ──
-      const replicaA = spawnReplica("replica-a");
-      const replicaB = spawnReplica("replica-b");
+      const _replicaA = spawnReplica("replica-a");
+      const _replicaB = spawnReplica("replica-b");
 
       const firstStatus = await waitFor(
         () => {
