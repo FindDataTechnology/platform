@@ -7,7 +7,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { eventCenter, useDidShow, useRouter, useShareAppMessage } from "@tarojs/taro";
-import { composeTranscript, createShare, useChatStore, VoiceRecorder, voiceFitsUpload } from "@platform/core";
+import {
+  cacheAgeLabel,
+  composeTranscript,
+  createShare,
+  linesFromTurns,
+  offlineBannerText,
+  useChatStore,
+  VoiceRecorder,
+  voiceFitsUpload,
+  type ChatLine,
+  type ConnectivityState,
+} from "@platform/core";
 import { OutlineRail, type OutlineEntry } from "@/components/OutlineRail";
 import HistoryDrawer from "@/components/HistoryDrawer";
 import DemoQuotaCard from "@/components/DemoQuotaCard";
@@ -26,6 +37,7 @@ import {
   recordEmail,
 } from "@/lib/auth";
 import { baseUrl, clearToken, enterDemoBase, exitDemoBase, isDemoBase } from "@/lib/config";
+import { probe, readChatCache, writeChatCache } from "@/lib/offline";
 import { drawAllCharts } from "@/lib/charts";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, isSessionUnseen, markSessionSeen } from "@/lib/unread";
@@ -61,6 +73,45 @@ function touchY(e: unknown): number {
 export default function ChatPage() {
   const status = useChatStore((s) => s.status);
   const turns = useChatStore((s) => s.turns);
+
+  // Offline honesty on the chat screen: the runtime store owns the live turns,
+  // so the cache is derived from what the server already confirmed — never
+  // authored here. With the socket down and an empty store we show the cached
+  // transcript with its age instead of a blank screen.
+  const [cachedLines, setCachedLines] = useState<ChatLine[] | null>(null);
+  const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(null);
+  const [link, setLink] = useState<ConnectivityState | null>(null);
+
+  useEffect(() => {
+    const cached = readChatCache();
+    if (cached && cached.lines.length > 0) {
+      setCachedLines(cached.lines);
+      setCachedSavedAt(cached.savedAt);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (turns.length === 0) return;
+    const lines = linesFromTurns(turns, Date.now());
+    if (lines.length === 0) return;
+    writeChatCache(lines, Date.now());
+    setCachedLines(lines);
+    setCachedSavedAt(Date.now());
+  }, [turns]);
+
+  useEffect(() => {
+    if (status === "connected") {
+      setLink("online");
+      return;
+    }
+    let alive = true;
+    void probe().then((state) => {
+      if (alive) setLink(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [status]);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const pendingConfig = useChatStore((s) => s.pendingConfig);
   const models = useChatStore((s) => s.models);
@@ -699,6 +750,31 @@ export default function ChatPage() {
             <Text className="conn-server-edit">修改</Text>
           </View>
           {connNote ? <Text className="conn-note">{connNote}</Text> : null}
+        </View>
+      ) : null}
+
+      {link === "offline" ? (
+        <View className="mp-chat-offline" data-testid="mp-chat-offline">
+          <Text className="mp-chat-offline-text">
+            {offlineBannerText(
+              "offline",
+              cachedLines && cachedLines.length > 0 ? cachedSavedAt : null,
+              Date.now(),
+            )}
+          </Text>
+          {turns.length === 0 && cachedLines && cachedLines.length > 0 ? (
+            <View className="mp-chat-offline-list">
+              {cachedLines.slice(-6).map((line) => (
+                <Text key={line.id} className="mp-chat-offline-line">
+                  {line.role === "user" ? "我：" : "回复："}
+                  {line.text}
+                </Text>
+              ))}
+              <Text className="mp-chat-offline-age">
+                缓存 · {cachedSavedAt !== null ? cacheAgeLabel(cachedSavedAt, Date.now()) : "时间未知"}
+              </Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
 

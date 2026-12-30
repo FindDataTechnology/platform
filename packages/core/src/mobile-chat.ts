@@ -159,6 +159,48 @@ export function mergeTranscript(live: ChatLine[], cached: ChatLine[], cap = MOBI
   return trimTranscript([...restored, ...live], cap);
 }
 
+/**
+ * Store turns → cacheable lines. The mini-program's transcript is owned by the
+ * runtime chat store (a union of user/assistant turns with block streams), so
+ * the cache is derived, never authored: only what the server already confirmed
+ * becomes a line. Loose shape on purpose — the kit's Turn type is not a stable
+ * input contract for a cache.
+ */
+export function linesFromTurns(
+  turns: readonly unknown[],
+  now: number,
+  cap = MOBILE_CHAT_CAP,
+): ChatLine[] {
+  const lines: ChatLine[] = [];
+  for (let i = 0; i < turns.length; i += 1) {
+    const line = lineFromTurn(turns[i], i, now);
+    if (line) lines.push(line);
+  }
+  return trimTranscript(lines, cap);
+}
+
+function lineFromTurn(turn: unknown, index: number, now: number): ChatLine | null {
+  if (!turn || typeof turn !== "object") return null;
+  const t = turn as Record<string, unknown>;
+  if (t.role !== "user" && t.role !== "assistant") return null;
+  let text = "";
+  if (typeof t.text === "string") text = t.text;
+  else if (Array.isArray(t.blocks)) {
+    const parts: string[] = [];
+    for (const block of t.blocks) {
+      if (!block || typeof block !== "object") continue;
+      const b = block as Record<string, unknown>;
+      if (typeof b.text === "string" && b.text) parts.push(b.text);
+    }
+    text = parts.join("\n");
+  }
+  text = text.trim();
+  if (!text) return null;
+  const id = typeof t.id === "string" && t.id ? t.id : `t-${index}`;
+  const at = typeof t.at === "number" && Number.isFinite(t.at) ? t.at : now;
+  return { id, role: t.role, text, at, state: "sent" };
+}
+
 /** Banner text when a transcript came back from storage. Empty when nothing to say. */
 export function restoreNote(savedAt: number | null, now: number, ageLabel: (then: number, now: number) => string): string {
   if (savedAt === null) return "";

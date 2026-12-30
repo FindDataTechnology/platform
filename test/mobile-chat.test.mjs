@@ -17,9 +17,16 @@ import {
   resolveSend,
   restoreNote,
   retryTarget,
+  linesFromTurns,
   serializeTranscript,
   trimTranscript,
 } from "../packages/core/src/mobile-chat.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const coreSource = () => fs.readFileSync(path.join(ROOT, "packages/core/src/mobile-chat.ts"), "utf8");
+const appPage = () => fs.readFileSync(path.join(ROOT, "app/src/app/(tabs)/index.tsx"), "utf8");
+const mpPage = () => fs.readFileSync(path.join(ROOT, "miniapp/src/pages/chat/index.tsx"), "utf8");
+const bothClients = () => ({ miniapp: mpPage(), app: appPage() });
 
 const line = (id, extra = {}) => ({ id, role: "user", text: `t-${id}`, at: 1, state: "sent", ...extra });
 
@@ -151,37 +158,70 @@ test("the app chat screen persists, restores, and offers a retry", () => {
 });
 
 test("the gate turns red when a prompt can look sent after a failed send", () => {
-  const core = fs.readFileSync(path.resolve(import.meta.dirname, "../packages/core/src/mobile-chat.ts"), "utf8");
-  const page = fs.readFileSync(path.resolve(import.meta.dirname, "../app/src/app/(tabs)/index.tsx"), "utf8");
-  const ok = evaluateMobileChat({ coreSource: core, clients: { app: page } });
+  const ok = evaluateMobileChat({ coreSource: coreSource(), clients: bothClients() });
   assert.equal(ok.ok, true);
-  const noFailed = evaluateMobileChat({ coreSource: core.replace(/"failed"/g, '"sent"'), clients: { app: page } });
+  const noFailed = evaluateMobileChat({
+    coreSource: coreSource().replace(/"failed"/g, '"sent"'),
+    clients: bothClients(),
+  });
   assert.equal(noFailed.ok, false);
   assert.ok(noFailed.problems.some((p) => p.includes("failed")));
 });
 
 test("the gate turns red when the retry entry disappears", () => {
-  const core = fs.readFileSync(path.resolve(import.meta.dirname, "../packages/core/src/mobile-chat.ts"), "utf8");
-  const page = fs.readFileSync(path.resolve(import.meta.dirname, "../app/src/app/(tabs)/index.tsx"), "utf8");
-  const red = evaluateMobileChat({ coreSource: core, clients: { app: page.replace('testID="chat-retry"', 'testID="x"') } });
+  const red = evaluateMobileChat({
+    coreSource: coreSource(),
+    clients: { ...bothClients(), app: appPage().replace('testID="chat-retry"', 'testID="x"') },
+  });
   assert.equal(red.ok, false);
-  const noRestore = evaluateMobileChat({ coreSource: core, clients: { app: page.replace('testID="chat-restored"', 'testID="y"') } });
+  const noRestore = evaluateMobileChat({
+    coreSource: coreSource(),
+    clients: { ...bothClients(), app: appPage().replace('testID="chat-restored"', 'testID="y"') },
+  });
   assert.equal(noRestore.ok, false);
 });
 
+test("the gate turns red when either client loses its offline banner", () => {
+  const noAppBanner = evaluateMobileChat({
+    coreSource: coreSource(),
+    clients: { ...bothClients(), app: appPage().replace('testID="chat-offline"', 'testID="z"') },
+  });
+  assert.equal(noAppBanner.ok, false);
+  const noMpBanner = evaluateMobileChat({
+    coreSource: coreSource(),
+    clients: { ...bothClients(), miniapp: mpPage().replace(/mp-chat-offline/g, "gone") },
+  });
+  assert.equal(noMpBanner.ok, false);
+  assert.ok(noMpBanner.problems.some((p) => p.includes("mp-chat-offline")));
+});
+
 test("the gate turns red when the kernel reaches for a client storage", () => {
-  const core = fs.readFileSync(path.resolve(import.meta.dirname, "../packages/core/src/mobile-chat.ts"), "utf8");
   const red = evaluateMobileChat({
-    coreSource: `${core}\nexport const online = navigator.onLine;`,
-    clients: { app: "import x from '@platform/core';" },
+    coreSource: `${coreSource()}\nexport const online = navigator.onLine;`,
+    clients: bothClients(),
   });
   assert.equal(red.ok, false);
   assert.ok(red.problems.some((p) => p.includes("耦合")));
 });
 
-test("the gate turns red when the chat screen is gone", () => {
-  const core = fs.readFileSync(path.resolve(import.meta.dirname, "../packages/core/src/mobile-chat.ts"), "utf8");
-  const red = evaluateMobileChat({ coreSource: core, clients: {} });
+test("the gate turns red when a chat screen is gone", () => {
+  const red = evaluateMobileChat({ coreSource: coreSource(), clients: { app: appPage() } });
   assert.equal(red.ok, false);
   assert.ok(red.problems.some((p) => p.includes("对话页缺失")));
+});
+
+test("lines derived from store turns keep only confirmed text", () => {
+  const now = 1_000;
+  const lines = linesFromTurns(
+    [
+      { role: "user", text: "你好", at: 10 },
+      { role: "assistant", blocks: [{ type: "text", text: "在" }, { type: "text", text: "的" }] },
+      { role: "system" },
+      { role: "user", text: "   " },
+    ],
+    now,
+  );
+  assert.deepEqual(lines.map((l) => l.text), ["你好", "在\n的"]);
+  assert.ok(lines.every((l) => l.state === "sent"), "缓存只记服务端已确认的行");
+  assert.equal(linesFromTurns([], now).length, 0);
 });

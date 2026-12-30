@@ -15,8 +15,8 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 8
-updated: 2026-12-30
+version: 9
+updated: 2026-12-31
 
 vision: >-
   手机上打开壹座与千面，看到的就是当前版本：同一套能力、同一份数据、同一种权限，
@@ -256,6 +256,10 @@ user_stories:
         given: 断网且没有缓存
         when: 我打开待办
         then: 显示「离线 · 这里还没有缓存」而不是「没有待办」或红字「读取失败」；只有传输层真抛错才说离线（超时算未知、服务端 5xx 仍算在线），重放中的 409/412 记「已被先裁定」而不是失败
+      - id: A4
+        given: 断网后我打开手机对话（小程序或原生）
+        when: 我点开对话页
+        then: 顶部出现「离线 · N 分钟前的对话」横幅并只读展示缓存里的最后几条已确认消息（小程序为 runtime turns 派生、只存服务端已确认的行、不冒充在线会话），而不是白屏或一行不存在的「已发送」
 
   - id: S-miniapp-ship-ready
     as_a: 移动端构建负责人
@@ -326,6 +330,9 @@ user_stories:
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 9
+    date: 2026-12-31
+    note: 补上 r12/r13 挂账的对话半边：内核 mobile-chat/1 新增 linesFromTurns（把 runtime 流式 turn 松形状转成 ChatLine，只留有文本的行、state 恒 sent，缓存不冒充未发出的 prompt）；小程序对话页接上同步 storage 的读写缓存，断网显示「离线 · N 分钟前的对话」+ 最后 6 行「我：/回复：」+「缓存 · N 分钟前」，runtime turns 变更即落盘（A4 在小程序侧兑现）；原生对话页加同款离线横幅（chat-offline），与已有「对话已恢复 / 未发出 · 点这里重试」并置。对账门第八节由「只有原生」扩成两端对账（每端各自钉住曲线：retry/restored 仅原生、banner 两端各一），判红用例扩到 6 类（丢 failed / 丢重试 / 任一端丢横幅 / 内核混进 navigator.onLine / 对话页缺失 / linesFromTurns 把空白 turn 或非文本块算成消息），并在报告里按端写明覆盖差异，不再用一句话概括两端。验证：test/mobile-chat.test.mjs 19/19、test/mobile-*.test.mjs 104/104、小程序 unit 128 + pagesets 10、原生 unit 171、web tsc 0 错、design-lint 无新增、小程序主包 0.56MB/2MB、视口门 11/11（web 零改动）。**仍欠**：小程序 A1 的跨进程续跑（流式会话在进程内，本轮只做只读派生缓存），以及真机/商店证据（本机无微信开发者工具与模拟器）
   - version: 8
     date: 2026-12-31
     note: S-mobile-chat-parity 在 r13 兑现了「不丢话」这半边：内核 mobile-chat/1（beginSend 先置 pending、resolveSend 成功才追加回复、失败把气泡留成 failed 可重试且重试复用同一行 id 不重复、parseTranscript 坏缓存一律 null 不渲染成空对话、mergeTranscript 现场状态优先且不翻倍、转写带上限 40 行），原生对话页接上转写缓存（AsyncStorage、scope=chat）与「对话已恢复 · N 分钟前」提示、失败气泡就地给出「未发出 · 点这里重试」，并对账门新增第八节「手机对话不丢话」（mobile-chat-parity/1，含 4 种判红：丢 failed 态 / 丢重试入口 / 内核混进 navigator.onLine / 对话页缺失）。**如实记缺口**：小程序对话是 runtime 流式会话，turn 由 chat store 持有，跨进程恢复本轮未做（A1 在小程序侧仍欠）；对话页的离线横幅也未加，S-mobile-offline-honest 的对话半边继续挂账

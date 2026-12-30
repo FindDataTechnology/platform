@@ -1074,10 +1074,27 @@ export const MOBILE_CHAT_EXPORTS = Object.freeze([
   "trimTranscript",
 ]);
 export const MOBILE_CHAT_CLIENTS = Object.freeze({
+  miniapp: {
+    file: "miniapp/src/pages/chat/index.tsx",
+    fns: ["linesFromTurns", "readChatCache", "writeChatCache", "cacheAgeLabel", "offlineBannerText"],
+    banner: "mp-chat-offline",
+    summary: "派生缓存 + 断网只读展示 + 重连提示",
+  },
   app: {
     file: "app/src/app/(tabs)/index.tsx",
+    fns: [
+      "beginSend",
+      "resolveSend",
+      "mergeTranscript",
+      "readChatCache",
+      "writeChatCache",
+      "cacheAgeLabel",
+      "offlineBannerText",
+    ],
     retry: 'testID="chat-retry"',
     restored: 'testID="chat-restored"',
+    banner: 'testID="chat-offline"',
+    summary: "发送中/未发出三态 + 转写缓存 + 失败重试",
   },
 });
 
@@ -1112,15 +1129,16 @@ export function evaluateMobileChat({ coreSource, clients = {} } = {}) {
     const src = stripComments(source);
     const missing = [];
     if (!/from\s+"@platform\/core"/.test(src)) missing.push("没有从 @platform/core 引入");
-    for (const fn of ["beginSend", "resolveSend", "mergeTranscript", "readChatCache", "writeChatCache", "cacheAgeLabel"]) {
+    for (const fn of decl.fns ?? []) {
       if (!new RegExp(`\\b${fn}\\b`).test(src)) missing.push(`没有调用 ${fn}`);
     }
-    if (!src.includes(decl.retry)) missing.push(`没有「未发出 · 重试」入口（缺 ${decl.retry}）`);
-    if (!src.includes(decl.restored)) missing.push(`没有恢复提示（缺 ${decl.restored}）`);
-    if (/role: "assistant"/.test(src) && !/resolveSend/.test(src)) {
-      missing.push("对话行直接拼进列表而不经过 resolveSend——失败时会伪造回复");
+    if (decl.retry && !src.includes(decl.retry)) missing.push(`没有「未发出 · 重试」入口（缺 ${decl.retry}）`);
+    if (decl.restored && !src.includes(decl.restored)) missing.push(`没有恢复提示（缺 ${decl.restored}）`);
+    if (decl.banner && !src.includes(decl.banner)) missing.push(`没有离线横幅（缺 ${decl.banner}）`);
+    if (/role: "assistant"/.test(src) && !/resolveSend|linesFromTurns/.test(src)) {
+      missing.push("对话行直接拼进列表而不经过 resolveSend/linesFromTurns——失败时会伪造回复");
     }
-    states[client] = { wired: missing.length === 0, missing };
+    states[client] = { wired: missing.length === 0, missing, summary: decl.summary ?? "" };
     for (const m of missing) problems.push(`${client}: ${m}`);
   }
 
@@ -1129,7 +1147,9 @@ export function evaluateMobileChat({ coreSource, clients = {} } = {}) {
     ok: problems.length === 0,
     core: MOBILE_CHAT_CORE_REL,
     clients: states,
-    openGaps: ["miniapp: 对话转写跨进程恢复未做（turn 由 runtime chat store 持有）"],
+    openGaps: [
+      "miniapp: 缓存是 runtime turns 的派生（只存服务端已确认的行），断网时只读展示，不冒充在线会话；本地未发出的 prompt 仍只有草稿保留 + 重连提示",
+    ],
     problems,
   };
 }
@@ -1139,9 +1159,10 @@ export function renderMobileChatMarkdown(section) {
   if (!section) return [];
   const lines = ["", "## 手机对话不丢话（发失败留在气泡里可重试 + 转写带时间戳恢复）", ""];
   lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`），存储由适配层注入`);
+  lines.push(`- 覆盖：小程序（派生缓存 + 断网只读展示）与原生（本地转写 + 失败重试）`);
   lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
   for (const [client, st] of Object.entries(section.clients ?? {})) {
-    lines.push(`- ${client}：${st.wired ? "已接内核（发送状态 + 转写缓存 + 重试）" : `缺 ${st.missing.length} 项`}`);
+    lines.push(`- ${client}：${st.wired ? `已接内核（${st.summary || "发送状态 + 转写缓存"}）` : `缺 ${st.missing.length} 项`}`);
   }
   for (const gap of section.openGaps ?? []) lines.push(`- 仍未做：${mdCell(gap)}`);
   if (section.problems.length) {

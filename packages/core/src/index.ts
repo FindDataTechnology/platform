@@ -258,6 +258,7 @@ export {
   MOBILE_CHAT_SCOPE,
   appendLine,
   beginSend,
+  linesFromTurns,
   mergeTranscript,
   parseTranscript,
   pendingLines,

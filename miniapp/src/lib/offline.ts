@@ -7,14 +7,18 @@
 
 import Taro from "@tarojs/taro";
 import {
+  MOBILE_CHAT_SCOPE,
   OUTBOX_STORAGE_KEY,
   cacheStorageKey,
+  parseTranscript,
+  serializeTranscript,
   parseOutbox,
   probeConnectivity,
   readCache,
   serializeOutbox,
   writeCache,
   type CachedRead,
+  type ChatLine,
   type ConnectivityState,
   type MobileStore,
   type OutboxAction,
@@ -63,4 +67,14 @@ export function readOutbox(): OutboxAction[] {
 
 export function writeOutbox(queue: OutboxAction[]): void {
   mobileStore.set(OUTBOX_STORAGE_KEY, serializeOutbox(queue));
+}
+
+/** 对话页的缓存作用域（与待办分开，scope 名唯一）。 */
+export function readChatCache(): { lines: ChatLine[]; savedAt: number } | null {
+  const raw = mobileStore.get(cacheStorageKey(MOBILE_CHAT_SCOPE));
+  return parseTranscript(typeof raw === "string" ? raw : null);
+}
+
+export function writeChatCache(lines: ChatLine[], savedAt: number): void {
+  mobileStore.set(cacheStorageKey(MOBILE_CHAT_SCOPE), serializeTranscript(lines, savedAt));
 }

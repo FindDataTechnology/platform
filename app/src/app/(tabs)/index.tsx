@@ -24,13 +24,16 @@ import {
   type ChatKeyStatus,
 } from "@/lib/chat-mode";
 import { chatClient } from "@/lib/direct-llm";
-import { readChatCache, writeChatCache } from "@/lib/offline";
+import { probe, readChatCache, writeChatCache } from "@/lib/offline";
+import { useAppStore } from "@/store/app-store";
 import {
   beginSend,
   cacheAgeLabel,
   mergeTranscript,
+  offlineBannerText,
   resolveSend,
   type ChatLine,
+  type ConnectivityState,
 } from "@platform/core";
 
 type Message = ChatLine;
@@ -55,6 +58,8 @@ export default function ChatModeScreen() {
   const seq = useRef(0);
   const listRef = useRef<FlatList<Message>>(null);
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [link, setLink] = useState<ConnectivityState | null>(null);
+  const baseUrl = useAppStore((s) => s.baseUrl);
 
   useEffect(() => {
     let alive = true;
@@ -90,6 +95,18 @@ export default function ChatModeScreen() {
       alive = false;
     };
   }, []);
+
+  // A dead link must be named: with the transport down we say "offline" and
+  // how old the cached lines are, instead of letting the screen look normal.
+  useEffect(() => {
+    let alive = true;
+    void probe(baseUrl).then((state) => {
+      if (alive) setLink(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [baseUrl]);
 
   // Persist on every change; the timestamp is what the restore hint shows.
   useEffect(() => {
@@ -288,6 +305,14 @@ export default function ChatModeScreen() {
         </View>
       )}
 
+      {link === "offline" && (
+        <View testID="chat-offline" style={styles.offline}>
+          <Text style={styles.offlineText}>
+            {offlineBannerText("offline", restoredAt, Date.now())}
+          </Text>
+        </View>
+      )}
+
       {restoredAt !== null && (
         <Text testID="chat-restored" style={styles.restored}>
           {t("chatmode.restored", { age: cacheAgeLabel(restoredAt, Date.now()) })}
@@ -448,6 +473,8 @@ const styles = StyleSheet.create({
   },
   sendGlyph: { color: "#fff", fontSize: 18, fontWeight: "700" },
   restored: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.muted },
+  offline: { marginHorizontal: 14, marginBottom: 6, padding: 10, borderRadius: 10, backgroundColor: palette.card },
+  offlineText: { fontSize: 12, lineHeight: 18, color: palette.muted },
   bubbleState: { marginTop: 4, fontSize: 11, color: palette.muted },
   retry: {
     marginTop: 6,
