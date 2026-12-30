@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迭代验证证据 local-20261230-evidence-loop · 验收证据</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#64748b; --line:#e2e8f0; --bg:#f6f8fb; --card:#fff; --brand:#2563eb; --ok:#0f766e; --okbg:#e7f6f3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 18px 56px; }
+  header { background: linear-gradient(135deg,#0f172a,#1d4ed8); color:#fff; border-radius: 18px; padding: 26px 24px; }
+  header .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .78; }
+  header h1 { margin: 8px 0 10px; font-size: 24px; line-height: 1.3; }
+  header p { margin: 0; opacity: .92; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12px; background:rgba(255,255,255,.16); }
+  .summary { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .summary h2 { margin:0 0 8px; font-size:16px; }
+  .summary ul { margin:8px 0 0; padding-left:20px; }
+  .scenario { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin-top:16px; }
+  .scenario-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .scenario-head h3 { margin:0; font-size:17px; }
+  .pill { flex:0 0 auto; font-size:12px; padding:3px 10px; border-radius:999px; background:var(--okbg); color:var(--ok); font-weight:600; }
+  .pill.fail { background:#fee2e2; color:#b91c1c; } .pill.blocked { background:#fef3c7; color:#92400e; }
+  .lead { margin:10px 0 4px; }
+  .meta { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  .shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  figure.shot { margin:0; background:#f8fafc; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  figure.shot img, figure.shot video { display:block; width:100%; height:auto; background:#eef2f7; }
+  figcaption { padding:8px 10px; font-size:12.5px; color:var(--muted); }
+  .file a { color:var(--brand); }
+  footer { margin-top:22px; color:var(--muted); font-size:12px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Verify Evidence Bundle</div>
+    <h1>迭代验证证据 local-20261230-evidence-loop</h1>
+    <p>6/6 个蓝图场景绑定通过；commit c2934f13aa</p>
+    <div class="badges">
+      <span class="badge">已通过验收</span>
+      <span class="badge">2026-12-30T03:28:02.634Z</span>
+      <span class="badge">local verification</span>
+    </div>
+  </header>
+  <section class="summary">
+    <h2>验收要点</h2>
+    <ul><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）</li></ul>
+  </section>
+  
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，2 个证据附件</p>
+        <p class="meta">验证方式：mock · Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。</p>
+        <div class="shots"><figure class="shot"><img src="artifacts/verification-loop-browser/01-screenshot.png" alt="看板客户证据页展示迭代截图与录屏入口 — screenshot" loading="lazy"><figcaption>看板客户证据页展示迭代截图与录屏入口 — screenshot</figcaption></figure>
+<figure class="shot"><video src="artifacts/verification-loop-browser/02-video.webm" controls playsinline></video><figcaption>看板客户证据页展示迭代截图与录屏入口 — video</figcaption></figure></div>
+      </section>
+  <footer>bundle tide-iteration-local-20261230-evidence-loop · 客户展示视图（仅含显式标记为 customer 的证据）</footer>
+</main>
+</body>
+</html>
