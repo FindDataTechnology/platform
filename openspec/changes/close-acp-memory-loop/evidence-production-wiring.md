@@ -73,3 +73,18 @@ FIRST "- [note] run-ability-training-20261230-141943-1 pkt-001 specify 完成：
 `restartServices` 每个 label 只试一次 `launchctl kickstart -k gui/<uid>/<label>`。broker 刚被 kick 过时会瞬时从域里消失，返回 `Could not find service … in domain for user gui: 501`，于是整个 release 被回滚，而其余四个 label 都重启成功、手动 kickstart 同一 label 立即返回 0。改为最多三次、间隔一秒重试，并回落裸 label 以适配非 GUI audit session。修复后 06:42 那轮五个 label 全部 `restarted`，无回滚。
 
 另清了两处磁盘占用（`~/.facet/sprint/verification-scaffold-batch-3`、`sprint-20261228-044701`）把余量从 3.8 GiB 拉回 6.1 GiB；`~/.facet/sprint` 中 `sprint-1798513213040`、`sprint-1798519920380` 为 partially_integrated，未动。
+
+## 线级取证（首轮 prompt 真的带召回）
+
+`scripts/probe-acp-memory-first-turn.mjs` 用真实 `AcpHarnessAdapter` + 一个记录 `session/prompt` 的桩 agent，preface 来自真实 fd-memory：
+
+```
+turn 1: 1079 chars, 含 "## 岗位记忆" + 8 条 bullet + 用户原文
+turn 2: 6 chars, 只有用户原文（前缀按 session 只投一次）
+```
+
+在部署产物 `5e9201c314fd` 上复跑同样 1/1 通过，说明线上代码与证据同源。
+
+## 仍未闭环的一环（事实，非代码）
+
+本机没有常驻的 agent-runner（8790 无监听），manager 车道只在测试与探针里被驱动，没有真实任务从 registry 经它下发。要把这一环补上，需要起一个驻留 runner 并把 registry 指到本地 feed，属部署动作，未在本轮执行。
