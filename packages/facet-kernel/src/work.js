@@ -1092,10 +1092,12 @@ export function createHarnessExecutor({ name = "harness", capabilities = [], har
  * `unknown` never becomes a pass. A session whose `stop()` throws never
  * rewrites the verdict.
  */
-export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [], retry = null, sleep = null } = {}) {
+export function createSessionHarnessExecutor({ openSession, name = "harness", capabilities = [], retry = null, sleep = null, quotaNudgeMax = QUOTA_CONTINUE_NUDGE_MAX, quotaNudgePrompt = QUOTA_CONTINUE_PROMPT } = {}) {
   if (typeof openSession !== "function") {
     fail("INVALID_EXECUTOR", `session harness executor '${name}' needs an openSession(task) function`);
   }
+  const nudgeMax = Number.isFinite(quotaNudgeMax) && quotaNudgeMax > 0 ? Math.floor(quotaNudgeMax) : 0;
+  const nudgePrompt = typeof quotaNudgePrompt === "string" && quotaNudgePrompt.trim() ? quotaNudgePrompt.trim() : QUOTA_CONTINUE_PROMPT;
   const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const doSleep = typeof sleep === "function" ? sleep : defaultSleep;
   return assertExecutor({
@@ -1147,37 +1149,80 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
           // two stamps every settled card would report the tick instant as both
           // start and end. Measured here, carried on the draft, and copied into
           // the evidence + ledger rows by settlement.
-          const turnStartedMs = Date.now();
+          let turnStartedMs = Date.now();
           let turnEndedMs = turnStartedMs;
-          let raw;
-          try {
-            raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
-          } finally {
-            turnEndedMs = Date.now();
+          let raw = null;
+          let quotaNudges = 0;
+          let turns = 0;
+          let nudgeError = null;
+          let quotaNotice = null;
+          let declaration = null;
+          let stopReason = null;
+          let text = "";
+          let hasError = false;
+          let normalEnd = true;
+          let cancelled = false;
+          let errorTextOnNormalEnd = null;
+          let declaredNotDone = false;
+          for (;;) {
+            const promptForTurn = turns === 0 ? effectivePrompt : nudgePrompt;
+            turns += 1;
+            const thisTurnStarted = Date.now();
+            if (turns === 1) turnStartedMs = thisTurnStarted;
+            try {
+              // 首回合沿用旧形状 {taskId}（下游适配器与既有测试都按它约定）；
+              // 续跑回合多带 continuation，让适配器知道这是在同一个会话里接着干。
+              raw = await session.turn(promptForTurn, turns > 1 ? { taskId: task?.id ?? null, continuation: true } : { taskId: task?.id ?? null });
+            } catch (err) {
+              // 续跑回合自己挂掉，不该把上一回合的额度结论升级成基础设施失败：
+              // 保留上一回合的结果（raw 未被覆盖），照额度路径去冷却重排。
+              if (turns === 1) throw err;
+              nudgeError = err instanceof Error ? err.message : String(err);
+              break;
+            } finally {
+              turnEndedMs = Date.now();
+            }
+            const result = isObject(raw) ? raw : { text: raw };
+            stopReason = result.stopReason ?? null;
+            text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
+            hasError = result.error !== undefined && result.error !== null && result.error !== false;
+            normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
+            declaration = parseTurnDeclaration(text);
+            cancelled = result.cancelled === true || stopReason === "cancelled";
+            errorTextOnNormalEnd = hasError
+              ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
+              : null;
+            declaredNotDone = Boolean(normalEnd && !hasError && declaration && declaration.status !== "done");
+            quotaNotice = normalEnd && !hasError && !declaredNotDone ? detectQuotaNotice(text) : null;
+            // The provider's quota notice on an `end_turn` is often a soft,
+            // transient throttle rather than a dead account: the session still
+            // answers if you simply continue (observed live with doubao ACP —
+            // "本月额度已用完" after a few dozen turns, then a plain "继续" and it
+            // keeps working). So continue inside the same run before paying for
+            // a whole new run + re-arm: the session already holds the context,
+            // and a re-open would restart the work from scratch.
+            if (quotaNotice && quotaNudges < nudgeMax) {
+              quotaNudges += 1;
+              continue;
+            }
+            break;
           }
-          const turnTiming = { turnStartedAt: new Date(turnStartedMs).toISOString(), turnEndedAt: new Date(turnEndedMs).toISOString(), turnMs: turnEndedMs - turnStartedMs };
+          const resumeFields = isObject(raw) ? raw : {};
+          const resumed = typeof resumeFields.resumed === "string" && resumeFields.resumed ? resumeFields.resumed : null;
+          const resumeDegraded = resumeFields.resumeDegraded === true;
+          const resumeError = resumeDegraded ? (typeof resumeFields.resumeError === "string" && resumeFields.resumeError ? resumeFields.resumeError : "resume_failed") : null;
+          const turnTiming = {
+            turnStartedAt: new Date(turnStartedMs).toISOString(),
+            turnEndedAt: new Date(turnEndedMs).toISOString(),
+            turnMs: turnEndedMs - turnStartedMs,
+            ...(turns > 1 ? { turns, quotaNudges } : {}),
+            ...(nudgeError ? { quotaNudgeError: nudgeError.slice(0, 300) } : {}),
+          };
           const result = isObject(raw) ? raw : { text: raw };
-          const stopReason = result.stopReason ?? null;
-          const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
-          const hasError = result.error !== undefined && result.error !== null && result.error !== false;
-          const resumed = typeof result.resumed === "string" && result.resumed ? result.resumed : null;
-          const resumeDegraded = result.resumeDegraded === true;
-          const resumeError = resumeDegraded ? (typeof result.resumeError === "string" && result.resumeError ? result.resumeError : "resume_failed") : null;
-          // Success only on an explicit normal end (or a legacy handle that
-          // reports no stopReason at all) with no error. `cancelled`, `error` and
-          // any unknown terminal state fail closed.
-          const normalEnd = stopReason === null || stopReason === undefined || stopReason === "end_turn";
-          const declaration = parseTurnDeclaration(text);
-          const cancelled = result.cancelled === true || stopReason === "cancelled";
-          const errorTextOnNormalEnd = hasError
-            ? (typeof result.error === "string" ? result.error : result.error?.message || String(result.error))
-            : null;
           // Protocol normal end is necessary but not sufficient:
           //  · an explicit `RESULT: incomplete|failed|blocked` self-report fails closed;
           //  · quota/usage-limit notices that the provider wraps in `end_turn` text
           //    are classified as quota_exhausted instead of a green turn.
-          const declaredNotDone = normalEnd && !hasError && declaration && declaration.status !== "done";
-          const quotaNotice = normalEnd && !hasError && !declaredNotDone ? detectQuotaNotice(text) : null;
           const success = normalEnd && !hasError && !declaredNotDone && !quotaNotice;
           const extraFacts = isObject(result.facts) ? result.facts : {};
           const extraEvidence = isObject(result.evidence) ? result.evidence : {};
@@ -1460,10 +1505,30 @@ export function detectQuotaNotice(text) {
 
 /**
  * 额度提示没有明确恢复时刻时（例如豆包 ACP 的“本月额度已用完”），
- * 不把它当长期冷却直接判死：等一个短冷却后自动重发同一张卡（最多两次）。
+ * 不把它当长期冷却直接判死：等一个短冷却后自动重发同一张卡。
  * 这是「再发一条消息就会继续」的 ACP 行为在 work 台账里的落点。
  */
 export const QUOTA_REARM_NO_ETA_MS = 30_000;
+
+/**
+ * 同一轮内的「继续」次数。
+ *
+ * 为什么先续跑再重排：豆包 ACP 的额度提示在实践中是软信号——报一次
+ * “本月额度已用完”，但会话还活着，再发一句「继续」它就接着干（现场观察到
+ * 跑几十轮之后才出现，且手动继续即可恢复）。此时最省的做法是在同一个会话里
+ * 续跑：上下文还在，产出接着往下写；重排整轮要重新开会话、重读一遍提示词，
+ * 前面几十轮的上下文全丢，等于把工作从头再做一遍。
+ *
+ * 只有续跑也拿不到有效回合时，才交给内核按冷却重排同一张卡。
+ */
+export const QUOTA_CONTINUE_NUDGE_MAX = 2;
+
+export const QUOTA_CONTINUE_PROMPT = [
+  "继续。",
+  "上一回合被提供方的额度提示打断，但这只是临时限流，会话仍然可用。",
+  "不要重做已完成的部分：接着这张卡原来的目标往下做，把还没落盘的产物补齐，",
+  "做完再按约定汇报结果。",
+].join("\n");
 
 /**
  * 从额度提示里读出"什么时候恢复"。
