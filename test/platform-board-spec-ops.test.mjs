@@ -26,11 +26,11 @@ test("every platform board spec validates and declares its abilities", () => {
   }
 });
 
-test("9 data boards bind real ops; 3 platform pages declare an honest external source", () => {
+test("11 data boards bind real ops; 1 platform page declares an honest external source", () => {
   const dataBoards = boards.filter((b) => BOARD_WIDGETS[b.key]);
   const pageBoards = boards.filter((b) => PLATFORM_PAGE_BOARDS.includes(b.key));
-  assert.equal(dataBoards.length, 9);
-  assert.equal(pageBoards.length, 3);
+  assert.equal(dataBoards.length, 11);
+  assert.equal(pageBoards.length, 1);
   assert.equal(dataBoards.length + pageBoards.length, boards.length);
 
   for (const board of dataBoards) {

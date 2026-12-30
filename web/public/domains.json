@@ -9735,6 +9735,106 @@
         }
       ],
       "actions": []
+    },
+    {
+      "id": "facet-memory-store",
+      "label": "永忆记忆",
+      "label_en": "Memory store",
+      "description": "读取永忆条目的真实计数与最近条目（共享 PG 的 public.collab_memory_entries）。库不可用返回错误态，不补 0。",
+      "description_en": "Read the real count and latest entries of the memory store (public.collab_memory_entries in the shared PG). When the store is unavailable the answer is an error, never a fabricated zero.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Memory store",
+          "description": "Read the real count and latest entries of the memory store (public.collab_memory_entries in the shared PG). When the store is unavailable the answer is an error, never a fabricated zero."
+        },
+        "es": {
+          "label": "Memory store",
+          "description": "Read the real count and latest entries of the memory store (public.collab_memory_entries in the shared PG). When the store is unavailable the answer is an error, never a fabricated zero."
+        },
+        "fr": {
+          "label": "Memory store",
+          "description": "Read the real count and latest entries of the memory store (public.collab_memory_entries in the shared PG). When the store is unavailable the answer is an error, never a fabricated zero."
+        },
+        "ja": {
+          "label": "Memory store",
+          "description": "Read the real count and latest entries of the memory store (public.collab_memory_entries in the shared PG). When the store is unavailable the answer is an error, never a fabricated zero."
+        }
+      },
+      "ops": [
+        "rbac.mode",
+        "rbac.policies"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "rbac.mode",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "当前档位"
+        },
+        {
+          "op": "rbac.policies",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "策略"
+        }
+      ],
+      "actions": []
+    },
+    {
+      "id": "facet-ciyuan-hub",
+      "label": "词元通道",
+      "label_en": "Ciyuan channels",
+      "description": "本机自检词元 MCP 通道（operator mcp.json + fd-mcp-gateway）：已挂载/已注册/未配置逐项如实。",
+      "description_en": "Self-check the ciyuan MCP channels on this host (operator mcp.json + fd-mcp-gateway): mounted / registered / unconfigured, each reported truthfully.",
+      "audience": "professional",
+      "skills": [],
+      "i18n": {
+        "en": {
+          "label": "Ciyuan channels",
+          "description": "Self-check the ciyuan MCP channels on this host (operator mcp.json + fd-mcp-gateway): mounted / registered / unconfigured, each reported truthfully."
+        },
+        "es": {
+          "label": "Ciyuan channels",
+          "description": "Self-check the ciyuan MCP channels on this host (operator mcp.json + fd-mcp-gateway): mounted / registered / unconfigured, each reported truthfully."
+        },
+        "fr": {
+          "label": "Ciyuan channels",
+          "description": "Self-check the ciyuan MCP channels on this host (operator mcp.json + fd-mcp-gateway): mounted / registered / unconfigured, each reported truthfully."
+        },
+        "ja": {
+          "label": "Ciyuan channels",
+          "description": "Self-check the ciyuan MCP channels on this host (operator mcp.json + fd-mcp-gateway): mounted / registered / unconfigured, each reported truthfully."
+        }
+      },
+      "ops": [
+        "rbac.mode",
+        "rbac.policies"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "rbac.mode",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "当前档位"
+        },
+        {
+          "op": "rbac.policies",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "策略"
+        }
+      ],
+      "actions": []
     }
   ],
   "domainBindings": [
@@ -10086,6 +10186,16 @@
     {
       "domainId": "facet",
       "abilityId": "facet-registry-catalog",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-memory-store",
+      "relation": "owns"
+    },
+    {
+      "domainId": "facet",
+      "abilityId": "facet-ciyuan-hub",
       "relation": "owns"
     }
   ]
