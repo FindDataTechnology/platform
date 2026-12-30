@@ -1,0 +1,118 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "agent-runner 租户配额升级为跨 runner 副本共享的 PostgreSQL 账本（us-wxr-tenant-quota-shared）：新增 tenant-quota-ledger.mjs（policies/slots/waiters 三表，按租户事务级 advisory lock 原子准入、等待队列全局 FIFO 且不被配额已满租户队头阻塞），TenantFairQueue/ChildManager 在配置 AGENT_RUNNER_TENANT_QUOTA_PG_URL 时走共享账本、未配置时保持进程内默认行为；排队请求新增 tenant_queue_timeout_ms 独立超时，超时以结构化原因 TENANT_QUEUE_TIMEOUT 拒绝、发出 tenant_queue_timeout 事件且不残留等待者。",
+    "changes": [
+      {
+        "area": "agent-runner/tenant-quota-ledger.mjs（新增）",
+        "description": "PostgreSQL 共享租户配额账本：ensureSchema 建 policies/slots/waiters 三表；declarePolicy 幂等 upsert 租户 max_concurrent/weight；tryAcquireDirect 在 pg_advisory_xact_lock(hashtext('agent_runner_tenant_quota:'||tenant)) 事务内统计并按配额原子插入 slot 行（跨副本竞态不会超发）；acquire 在配额满时写入 waiter 行并轮询 tryAdmitWaiter，仅放行租户等待队首且避让“更早且当前可准入”的等待者（全局 FIFO、配额已满租户不阻塞其他租户）；到达 timeoutMs 时把 waiter 原子标记为 timed_out 并以 code=TENANT_QUEUE_TIMEOUT 拒绝；release 删除 slot 行实现幂等归还；snapshot/listWaiters 输出账本只读视图。"
+      },
+      {
+        "area": "agent-runner/scheduler.js",
+        "description": "新增 TENANT_QUEUE_TIMEOUT 常量与 tenantQueueTimeoutOf（entry metadata tenant_queue_timeout_ms / tenant_quota.queue_timeout_ms 优先、config 兜底、0 表示关闭，非法值忽略）；TenantFairQueue 构造参数增加可选 ledger/queueTimeoutMs/runnerId/now：注入 ledger 时 declare 把租户策略同步到共享账本，submit 走共享账本准入（#attempts 预留本地容量、租约释放归还 PG slot 并继续 drain 本地等待者、超时发 tenant_queue_timeout 事件且移出队列、close 取消账本 waiter）；未注入 ledger 时保留原 SWRR 同步逻辑，并同样支持 waiter 定时器超时拒绝。"
+      },
+      {
+        "area": "agent-runner/manager.js",
+        "description": "ChildManager 构造新增 tenantQuotaLedger 参数（或 config.tenantQuotaLedger），并给 TenantFairQueue 传入 ledger、config.tenantQueueTimeoutMs、fleetRunnerId 与 now；acquire 提交租户队列时按 tenantQueueTimeoutOf(entry, config.tenantQueueTimeoutMs) 传 timeoutMs；槽位租约仍统一由 #dropChild 归还，acquire 的 TENANT_QUEUE_TIMEOUT 结构化错误原样透传给调用方。"
+      },
+      {
+        "area": "agent-runner/config.js",
+        "description": "新增配置：AGENT_RUNNER_TENANT_QUOTA_PG_URL（未设置为空则保持进程内默认行为）、AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA（默认 public）、AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS（未设置/0 为不超时）。"
+      },
+      {
+        "area": "agent-runner/index.js",
+        "description": "配置了 tenantQuotaPgUrl 时懒加载 pg Pool 与共享账本，启动期 ensureSchema（失败则启动失败，不静默退回按副本配额），注入 ChildManager；SIGTERM/SIGINT 收尾时 end Pool。"
+      },
+      {
+        "area": "agent-runner/test/tenant-quota-shared.test.mjs（新增）",
+        "description": "新增 6 条测试：A1 两个 ChildManager 副本接入同一 PG schema（租户 max_concurrent=2，各占 1 槽后第三/第四请求排队不超发，释放后按 FIFO 公平获槽，停止后归还租约）；A2 tenant_queue_timeout_ms=160 超时以 TENANT_QUEUE_TIMEOUT 拒绝并记录 tenant_queue_timeout 事件、PG waiter 终态 timed_out、本地 waiting=0、后续释放不放行；跨租户不被配额满租户队头阻塞；跨副本并发 acquire 原子性（6 并发恰 2 准入/4 排队）与 FIFO；无 PG 时进程内默认超时；tenant_queue_timeout_ms 解析。PG 用例在探测不到 PG 时显式 skip 并给出原因。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记 us-wxr-tenant-quota-shared.A1/A2 两条 story-evidence 判据，分别真跑 node --test --test-name-pattern ^A1/^A2 agent-runner/test/tenant-quota-shared.test.mjs 并要求 # pass 1 / # fail 0。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test agent-runner/test/tenant-quota-shared.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0 / duration_ms 1935.9，退出码 0（A1、A2、跨租户不阻塞、并发原子性 FIFO、in-process 超时、timeout 解析全通过；PG 用例真跑本机 127.0.0.1:5432 agent_runner_test 库的隔离 schema 并清理）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-quota-shared --scenario A1",
+        "result": "pass us-wxr-tenant-quota-shared.A1：真跑 PG：两副本共享租户配额账本、第三个请求排队不超发、释放后公平获槽并归还（A1）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-quota-shared --scenario A2",
+        "result": "pass us-wxr-tenant-quota-shared.A2：真跑 PG：排队超时以 TENANT_QUEUE_TIMEOUT 结构化拒绝并记事件、无残留等待者（A2）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test agent-runner/test/tenant-fairness.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / skipped 0，退出码 0（既有进程内 SWRR 公平队列与声明校验回归通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-concurrency=1 agent-runner/test/*.test.mjs",
+        "result": "tests 245 / pass 243 / fail 0 / skipped 2，退出码 0（串行全量 agent-runner 回归；并行跑时 child-isolation.test.mjs 的「同 runner 两个 child…持续超内存」用例出现既有计时敏感 flaky：单跑该文件 7/7 pass，排除本包新增测试文件后并行复跑同样失败，与本改动无关）",
+        "status": "passed"
+      },
+      {
+        "command": "env -u AGENT_RUNNER_TENANT_QUOTA_PG_URL -u FLOTILLA_PG_URL PGPORT=1 node --test agent-runner/test/tenant-quota-shared.test.mjs",
+        "result": "tests 6 / pass 2 / fail 0 / skipped 4，退出码 0（无 PostgreSQL 时 PG 用例显式 skip 并给出原因，不伪造通过）",
+        "status": "passed"
+      },
+      {
+        "command": "npx biome check agent-runner/tenant-quota-ledger.mjs agent-runner/scheduler.js agent-runner/manager.js agent-runner/config.js agent-runner/index.js agent-runner/test/tenant-quota-shared.test.mjs scripts/test-wanxing-runtime-stories.mjs && git diff --check",
+        "result": "Checked 7 files in 77ms. No fixes applied. 退出码 0；git diff --check 无输出（DIFF_CHECK_OK）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "runner 被 kill/崩溃时其持有的 PG slot 行不会随进程消失，可能长期占用租户配额，当前需人工按 acquired_at/runner_id 清理（未实现心跳/TTL 回收）。",
+      "共享账本等待者默认 25ms 轮询 PG（tryAdmitWaiter 含多次查询 + advisory lock），高并发排队时放大数据库往返；pollIntervalMs 可配置但尚无 LISTEN/NOTIFY 唤醒或退避。",
+      "跨租户共享账本派发为 FIFO + 避让可准入的更早等待者，未实现进程内模式的 SWRR 权重轮转；weight 仅存入账本策略与事件透传。",
+      "不同副本对同一租户声明不同 tenant_quota 时，账本 policies 表后写覆盖先写，副本本地 policy 与账本可能短暂不一致。",
+      "PG 用例依赖本机 PostgreSQL（agent_runner_test 库或 AGENT_RUNNER_TENANT_QUOTA_PG_URL）；无 PG 环境会 skip 4 条，story 判据需在具备 PG 的验收环境运行。"
+    ],
+    "followUps": [
+      "为共享账本 slot 增加心跳/过期回收（或复用 execution-lease 模式），处理 runner 崩溃遗留槽位。",
+      "将共享账本的跨租户派发扩展为权重感知（在 waiter 排序上引入 weighted fairness），补齐与进程内 SWRR 的行为差异说明。",
+      "在部署 manifest/compose 期校验 tenant_quota 与 tenant_queue_timeout_ms 声明形状，并在多副本部署 runbook 中补充 AGENT_RUNNER_TENANT_QUOTA_PG_URL/SCHEMA 配置。",
+      "按需用 LISTEN/NOTIFY 或自适应退避替代固定 25ms 轮询以降低等待队列数据库负载。"
+    ]
+  },
+  "refs": [
+    { "id": "ledger", "path": "../../../../../agent-runner/tenant-quota-ledger.mjs" },
+    { "id": "scheduler", "path": "../../../../../agent-runner/scheduler.js" },
+    { "id": "manager", "path": "../../../../../agent-runner/manager.js" },
+    { "id": "config", "path": "../../../../../agent-runner/config.js" },
+    { "id": "index", "path": "../../../../../agent-runner/index.js" },
+    { "id": "tests", "path": "../../../../../agent-runner/test/tenant-quota-shared.test.mjs" },
+    { "id": "story-evidence", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全变更摘要：记录跨 runner 副本 PostgreSQL 共享租户配额账本与 tenant_queue_timeout_ms 超时在 tenant-quota-ledger.mjs/scheduler.js/manager.js/config.js/index.js 的实现、6 条新测试与 A1/A2 story 判据真跑结果（6/6、故事 A1/A2 pass、tenant-fairness 8/8、agent-runner 串行 243/243、无 PG skip 4、biome 与 git diff --check 通过）、残余风险与后续事项；状态置 review。"
+    }
+  ]
+}

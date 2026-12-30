@@ -176,6 +176,17 @@ export function loadConfig(env = process.env) {
     // (process stopped, home/state on disk, next touch re-warms in seconds).
     // Concurrency stays bounded with queueing; upgrade/undeploy drain as before.
     maxChildren: num(env.AGENT_RUNNER_MAX_CHILDREN, 4),
+    // Shared tenant quota ledger (us-wxr-tenant-quota-shared): when the
+    // PostgreSQL URL is set, every runner replica pointing at the same
+    // database/schema arbitrates per-tenant slots against one shared ledger
+    // instead of each replica counting its own quota. Unset = in-process
+    // default (us-wxr-tenant-fairness), unchanged.
+    tenantQuotaPgUrl: String(env.AGENT_RUNNER_TENANT_QUOTA_PG_URL || "").trim(),
+    tenantQuotaPgSchema: String(env.AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA || "public").trim() || "public",
+    // Queue wait timeout (us-wxr-tenant-quota-shared A2): a queued request
+    // older than this many milliseconds is rejected with code
+    // TENANT_QUEUE_TIMEOUT. Unset/0 = wait without a deadline (legacy).
+    tenantQueueTimeoutMs: num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) : null,
     drainMs: num(env.AGENT_RUNNER_DRAIN_SECS, 300) * 1000,
     // 结构化输入面（add-input-request-cards D2）：ACP 子进程的 MCP 只认 http
     // 行，所以这里给出平台侧端点与共享令牌。两者缺一就不挂该工具（degrade

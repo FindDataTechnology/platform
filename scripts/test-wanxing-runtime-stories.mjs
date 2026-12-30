@@ -939,6 +939,35 @@ const CHECKS = {
     }
     return "真跑：tenant_quota 声明生效且非法声明被结构化拒绝（A2）";
   },
+  "us-wxr-tenant-quota-shared.A1": () => {
+    // 真跑 PG 共享账本：两个 ChildManager 副本接入同一 PostgreSQL schema，
+    // 租户 max_concurrent=2 各占 1 槽后第三个请求排队不超发，释放后按先来先得获槽并归还。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-quota-shared.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-quota-shared A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-quota-shared A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：两副本共享租户配额账本、第三个请求排队不超发、释放后公平获槽并归还（A1）";
+  },
+  "us-wxr-tenant-quota-shared.A2": () => {
+    // 真跑 PG 共享账本：排队请求超过 tenant_queue_timeout_ms 以 TENANT_QUEUE_TIMEOUT 拒绝并记事件，队列无残留等待者。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-quota-shared.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-quota-shared A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-quota-shared A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：排队超时以 TENANT_QUEUE_TIMEOUT 结构化拒绝并记事件、无残留等待者（A2）";
+  },
   "us-wxr-lease-semantics.A1": () => {
     // 真跑 execution-lease：serving 租约心跳停超时 → 回收为 expired 且 attempt+1，
     // 同 runner 其他租约不受影响（2 条 A1 用例）。

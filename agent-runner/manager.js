@@ -14,7 +14,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync,
 import { execFileSync, execSync } from "node:child_process";
 import path from "node:path";
 import { AgentChild } from "./child.js";
-import { TenantFairQueue, tenantPolicyOf } from "./scheduler.js";
+import { TenantFairQueue, tenantPolicyOf, tenantQueueTimeoutOf } from "./scheduler.js";
 
 // Best-effort RSS of a pid in bytes (Linux /proc first — the runner's
 // container home; macOS ps for local runs). null when unknown: the caller
@@ -213,7 +213,7 @@ export class ChildManager {
   #probeLastAt = new Map(); // `${baseUrl}|${keyValue}` → ts of the last probe (60 s floor)
   #keyMismatchWarned = new Set(); // key → the home/record divergence was already said once
 
-  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null, executionLeaseTable = null }) {
+  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null, executionLeaseTable = null, tenantQuotaLedger = null }) {
     // Fleet memory (add-fleet-memory-v1 D6): null unless enabled+configured —
     // every memory touch below is inert by construction when this is null.
     // close-acp-memory-loop D1: capture and mount are TWO capabilities. Before
@@ -298,9 +298,17 @@ export class ChildManager {
     this.waiting = 0; // legacy counter (capacity queue waiters live in tenantQueue)
     // Tenant-fair admission (us-wxr-tenant-fairness): capacity slots + per-
     // tenant quotas and weighted queueing over the deployment declarations.
+    // With a shared PostgreSQL ledger (us-wxr-tenant-quota-shared) the tenant
+    // quota and waiting line are arbitrated across runner replicas instead of
+    // per process; `tenantQueueTimeoutMs` (or a per-entry
+    // `tenant_queue_timeout_ms`) bounds how long a queued request may wait.
     this.tenantQueue = new TenantFairQueue({
       capacity: config.maxChildren ?? Infinity,
       log,
+      ledger: tenantQuotaLedger ?? config.tenantQuotaLedger ?? null,
+      queueTimeoutMs: config.tenantQueueTimeoutMs ?? null,
+      runnerId: config.fleetRunnerId ?? "runner-1",
+      now: () => this.now(),
       onEvent: (ev) => this.#fleetEmit(ev.kind, ev.entry ?? "tenant", ev.payload),
     });
     this.pausedKeys = new Set(); // registry-marked paused (agent-residency D5)
@@ -842,6 +850,7 @@ export class ChildManager {
           quota: policy.declared ? policy.maxConcurrent : null,
           weight: policy.weight,
         },
+        timeoutMs: tenantQueueTimeoutOf(entry, this.config.tenantQueueTimeoutMs ?? null),
       });
       // Never leave an unhandled rejection behind (shutdown closes waiters).
       pendingLease.catch(() => {});
