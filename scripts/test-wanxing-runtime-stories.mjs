@@ -1032,6 +1032,37 @@ const CHECKS = {
     }
     return "真跑 PG：存活副本心跳续约 >1 TTL 不被误回收，正常 release 幂等、已释放/已回收槽位不二次放行（A2）";
   },
+  "us-wxr-tenant-queue-wakeup.A1": () => {
+    // 真跑 PG 共享账本：两个账本实例共享真实 PostgreSQL schema，请求 A 排队并退避后
+    // 另一副本释放槽位 → A 经 NOTIFY 事件唤醒并较快获槽（量化延迟与 wakeup/notification 计数）；
+    // 无 NOTIFY 事件（带外删除槽位行）时轮询仍推进并获槽，不永久卡住。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-queue-wakeup.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-queue-wakeup A1 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-queue-wakeup A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：副本释放槽位后等待者经 NOTIFY 事件唤醒并较快获槽（量化延迟），无事件时轮询仍推进不永久卡住（A1）";
+  },
+  "us-wxr-tenant-queue-wakeup.A2": () => {
+    // 真跑 PG 共享账本：排队等待者在无释放事件期间轮询按指数退避，
+    // SQL 层轮询查询次数显著低于固定 25ms 轮询；超时仍准时以 TENANT_QUEUE_TIMEOUT 拒绝且无残留 waiter。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-queue-wakeup.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-queue-wakeup A2 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-queue-wakeup A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：无释放事件时轮询指数退避（查询次数显著低于固定 25ms），超时准时 TENANT_QUEUE_TIMEOUT 且无残留 waiter（A2）";
+  },
   "us-wxr-lease-semantics.A1": () => {
     // 真跑 execution-lease：serving 租约心跳停超时 → 回收为 expired 且 attempt+1，
     // 同 runner 其他租约不受影响（2 条 A1 用例）。

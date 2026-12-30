@@ -45,14 +45,34 @@
 // `listReclaims()` history; `snapshot()` flags expired slots. With `slotTtlMs`
 // unset/null the ledger keeps the pre-TTL behaviour: slots live until released.
 //
+// Event wakeup + polling backoff (us-wxr-tenant-queue-wakeup): a release (and a
+// cancelled waiter, or a reclaimed expired slot) publishes a PostgreSQL NOTIFY
+// on a per-schema channel. Every replica that has waiters queued holds one
+// dedicated LISTEN connection on that channel (started lazily before the waiter
+// row is inserted and closed again once the replica has no waiters) and wakes
+// its local waiting loops the moment the notice arrives, so a freed slot is
+// picked up immediately instead of at the next poll tick. While a waiter is
+// waiting without any event, its poll cadence backs off exponentially
+// (pollIntervalMs × 2 up to maxPollIntervalMs, default 25 ms → 1 s) instead of
+// hammering the ledger at a fixed 25 ms; a wakeup notice resets the backoff
+// and re-checks at once. The wait is always capped by the waiter's deadline
+// (and the LISTEN connection is only an accelerator: if it cannot be
+// established the adaptive poll timer alone still admits the waiter, never
+// hanging), so timeout semantics stay exact: TENANT_QUEUE_TIMEOUT is raised at
+// the deadline with the waiter marked 'timed_out'.
+//
 // Without a PostgreSQL URL the runner constructs no ledger and TenantFairQueue
 // keeps its in-process default behaviour — this module is inert unless wired.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 export const TENANT_QUEUE_TIMEOUT = "TENANT_QUEUE_TIMEOUT";
 export const SLOT_RECLAIMED_EVENT = "tenant_slot_reclaimed";
 export const DEFAULT_SLOT_TTL_MS = 60_000;
+export const DEFAULT_POLL_INTERVAL_MS = 25;
+export const DEFAULT_MAX_POLL_INTERVAL_MS = 1_000;
+const LISTEN_RECONNECT_MIN_MS = 250;
+const LISTEN_RECONNECT_MAX_MS = 5_000;
 const RECLAIM_HISTORY_MAX = 200;
 
 export const TENANT_QUOTA_LEDGER_TABLES = Object.freeze({
@@ -69,19 +89,29 @@ function schemaName(schema) {
   return value;
 }
 
-function delay(ms, signal) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      signal?.removeEventListener?.("abort", finish);
-      resolve();
-    };
-    const timer = setTimeout(finish, ms);
-    signal?.addEventListener?.("abort", finish, { once: true });
-  });
+// One NOTIFY channel per ledger schema. PostgreSQL truncates identifiers
+// (LISTEN) at 63 bytes but pg_notify() takes an exact text channel, so the
+// schema is hashed into a short deterministic name shared by every replica.
+function queueChannelFor(ns) {
+  const digest = createHash("sha1").update(`agent_runner_tenant_queue:${ns}`).digest("hex").slice(0, 16);
+  return `agent_runner_tq_${digest}`;
+}
+
+// Best-effort standalone client config derived from the pg Pool options, so a
+// LISTEN connection never consumes a slot of the caller's pool budget.
+function listenerClientConfig(pool) {
+  const opts = pool?.options;
+  if (!opts || typeof opts !== "object") return null;
+  const cfg = { application_name: "agent-runner-tenant-queue-listener", connectionTimeoutMillis: 5_000 };
+  let any = false;
+  for (const key of ["connectionString", "host", "port", "user", "password", "database", "ssl"]) {
+    if (opts[key] !== undefined) {
+      cfg[key] = opts[key];
+      any = true;
+    }
+  }
+  if (!any || (!cfg.connectionString && !cfg.host && !cfg.database)) return null;
+  return cfg;
 }
 
 function resolveHeartbeatInterval(ttlMs, requested) {
@@ -136,7 +166,8 @@ function ledgerDdl(schema) {
  * @param {{query: Function, connect: Function}} opts.pool pg Pool (or equivalent with query + connect)
  * @param {string} [opts.schema] schema holding the three ledger tables (default public)
  * @param {() => number} [opts.now] injectable clock
- * @param {number} [opts.pollIntervalMs] waiter poll cadence (default 25 ms)
+ * @param {number} [opts.pollIntervalMs] waiter poll cadence before backoff (default 25 ms)
+ * @param {number} [opts.maxPollIntervalMs] exponential backoff cap for waiter polling (default 1000 ms)
  * @param {{warn?: Function}} [opts.log]
  * @param {number|null} [opts.slotTtlMs] slot heartbeat TTL; a slot whose heartbeat is older than this is expired and reclaimed. null/0 = slots never expire (legacy).
  * @param {number|null} [opts.heartbeatIntervalMs] auto-renew cadence for held slots (default slotTtlMs/3); 0 = manual renew only via lease.renew()
@@ -145,7 +176,8 @@ export function createPostgresTenantQuotaLedger({
   pool,
   schema = "public",
   now = () => Date.now(),
-  pollIntervalMs = 25,
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  maxPollIntervalMs = DEFAULT_MAX_POLL_INTERVAL_MS,
   log = null,
   slotTtlMs = null,
   heartbeatIntervalMs = null,
@@ -157,7 +189,11 @@ export function createPostgresTenantQuotaLedger({
   const policies = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.policies}`;
   const slots = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.slots}`;
   const waiters = `${ns}.${TENANT_QUOTA_LEDGER_TABLES.waiters}`;
-  const pollMs = Number.isFinite(Number(pollIntervalMs)) && Number(pollIntervalMs) > 0 ? Number(pollIntervalMs) : 25;
+  const pollMs = Number.isFinite(Number(pollIntervalMs)) && Number(pollIntervalMs) > 0 ? Number(pollIntervalMs) : DEFAULT_POLL_INTERVAL_MS;
+  const maxPollCandidate = Number(maxPollIntervalMs);
+  const maxPollMs =
+    Number.isFinite(maxPollCandidate) && maxPollCandidate >= pollMs ? Math.floor(maxPollCandidate) : Math.max(pollMs, DEFAULT_MAX_POLL_INTERVAL_MS);
+  const channel = queueChannelFor(ns);
   const ttlCandidate = Number(slotTtlMs);
   const ttlActive = Number.isFinite(ttlCandidate) && ttlCandidate > 0;
   const ttlMs = ttlActive ? Math.floor(ttlCandidate) : null;
@@ -167,6 +203,214 @@ export function createPostgresTenantQuotaLedger({
   const reclaims = [];
   const heldLeases = new Map(); // slotId → lease auto-renewed by this ledger
   let heartbeatTimer = null;
+
+  // Wakeup state (us-wxr-tenant-queue-wakeup).
+  const wakeResolvers = new Set(); // Set<() => void>: local waiters asleep on a timer
+  let waitersActive = 0; // acquire() calls currently waiting in this process
+  let listenClient = null;
+  let listenClose = null;
+  let listenStarting = null;
+  let listenClosed = false;
+  let reconnectTimer = null;
+  let reconnectDelayMs = LISTEN_RECONNECT_MIN_MS;
+  const stats = {
+    polls: 0,
+    wakeups: 0,
+    notificationsSent: 0,
+    notificationsReceived: 0,
+    notifyErrors: 0,
+    listenerErrors: 0,
+    listenerConnected: false,
+  };
+
+  function signalWaiters() {
+    const pending = [...wakeResolvers];
+    wakeResolvers.clear();
+    for (const wake of pending) {
+      try {
+        wake();
+      } catch {
+        /* wakers must never break notification dispatch */
+      }
+    }
+  }
+
+  // Sleep up to `ms`, but resolve early with "wake" on a NOTIFY notice or
+  // "abort" when the caller's signal fires. Registered synchronously so a
+  // notice delivered while the waiter is asleep can never be missed.
+  function waitForTimerOrWake(ms, signal) {
+    return new Promise((resolve) => {
+      if (signal?.aborted) {
+        resolve("abort");
+        return;
+      }
+      let done = false;
+      let timer = null;
+      const finish = (reason) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        wakeResolvers.delete(wake);
+        signal?.removeEventListener?.("abort", onAbort);
+        resolve(reason);
+      };
+      const wake = () => finish("wake");
+      const onAbort = () => finish("abort");
+      wakeResolvers.add(wake);
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+      timer = setTimeout(() => finish("timer"), Math.max(0, ms));
+    });
+  }
+
+  async function publishWake(kind, tenant, extra = {}) {
+    const payload = JSON.stringify({ kind, tenant, ...extra, at: now() });
+    stats.notificationsSent += 1;
+    try {
+      await pool.query("SELECT pg_notify($1, $2)", [channel, payload]);
+      return true;
+    } catch (e) {
+      stats.notifyErrors += 1;
+      try {
+        log?.warn?.(`[agent-runner] tenant queue NOTIFY failed (${kind}): ${e?.message || e}`);
+      } catch {
+        /* logging must never break admission or release */
+      }
+      return false;
+    }
+  }
+
+  function handleNotification(msg) {
+    if (!msg || msg.channel !== channel) return;
+    stats.notificationsReceived += 1;
+    signalWaiters();
+  }
+
+  function scheduleListenerReconnect() {
+    if (listenClosed || reconnectTimer) return;
+    const delayMs = reconnectDelayMs;
+    reconnectDelayMs = Math.min(LISTEN_RECONNECT_MAX_MS, reconnectDelayMs * 2);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (listenClosed || listenClient || waitersActive <= 0) return;
+      void startListener();
+    }, delayMs);
+    reconnectTimer.unref?.();
+  }
+
+  function dropListener(client, closeFn) {
+    if (listenClient !== client) return;
+    listenClient = null;
+    listenClose = null;
+    stats.listenerConnected = false;
+    try {
+      closeFn?.();
+    } catch {
+      /* connection already gone */
+    }
+    if (!listenClosed && waitersActive > 0) scheduleListenerReconnect();
+  }
+
+  // Lazily LISTEN on the schema channel while this process has waiters. Never
+  // throws: any failure is logged and the waiter keeps its polling fallback.
+  function startListener() {
+    if (listenClosed || listenClient) return Promise.resolve();
+    if (listenStarting) return listenStarting;
+    listenStarting = (async () => {
+      let client = null;
+      let closeFn = null;
+      try {
+        const cfg = listenerClientConfig(pool);
+        if (cfg) {
+          const { Client } = await import("pg");
+          client = new Client(cfg);
+          await client.connect();
+          closeFn = async () => {
+            await client.end();
+          };
+          try {
+            client.connection?.stream?.unref?.();
+          } catch {
+            /* unref is best effort: the listener must never pin the event loop */
+          }
+        } else {
+          client = await pool.connect();
+          let released = false;
+          closeFn = async () => {
+            if (released) return;
+            released = true;
+            client.release();
+          };
+        }
+        if (listenClosed || waitersActive <= 0) {
+          await closeFn();
+          return;
+        }
+        client.on("notification", handleNotification);
+        client.on("error", (e) => {
+          stats.listenerErrors += 1;
+          try {
+            log?.warn?.(`[agent-runner] tenant queue LISTEN connection error, falling back to polling: ${e?.message || e}`);
+          } catch {
+            /* ignore */
+          }
+          dropListener(client, closeFn);
+        });
+        client.on("end", () => dropListener(client, closeFn));
+        await client.query(`LISTEN "${channel}"`);
+        if (listenClosed || waitersActive <= 0) {
+          await closeFn();
+          return;
+        }
+        listenClient = client;
+        listenClose = closeFn;
+        stats.listenerConnected = true;
+        reconnectDelayMs = LISTEN_RECONNECT_MIN_MS;
+      } catch (e) {
+        stats.listenerErrors += 1;
+        try {
+          log?.warn?.(`[agent-runner] tenant queue LISTEN failed, falling back to adaptive polling: ${e?.message || e}`);
+        } catch {
+          /* ignore */
+        }
+        if (client && closeFn) {
+          try {
+            await closeFn();
+          } catch {
+            /* ignore */
+          }
+        }
+        if (!listenClosed && waitersActive > 0) scheduleListenerReconnect();
+      } finally {
+        listenStarting = null;
+      }
+    })();
+    return listenStarting;
+  }
+
+  function stopListenerWhenIdle() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    const client = listenClient;
+    const closeFn = listenClose;
+    listenClient = null;
+    listenClose = null;
+    stats.listenerConnected = false;
+    if (!client || !closeFn) return;
+    void (async () => {
+      try {
+        await client.query(`UNLISTEN "${channel}"`);
+      } catch {
+        /* connection may already be gone */
+      }
+      try {
+        await closeFn();
+      } catch {
+        /* best effort */
+      }
+    })();
+  }
 
   function slotFromRow(r) {
     const acquiredAt = Number(r.acquired_at);
@@ -218,6 +462,14 @@ export function createPostgresTenantQuotaLedger({
           /* observers must never break reclaim */
         }
       }
+    }
+    if (records.length > 0) {
+      // Reclaimed slots free quota just like a release: wake any waiting
+      // replicas (best effort, fire-and-forget after the transaction committed).
+      void publishWake(SLOT_RECLAIMED_EVENT, records[0].tenant, {
+        slotIds: records.map((r) => r.slotId),
+        trigger,
+      });
     }
     return records;
   }
@@ -422,13 +674,19 @@ export function createPostgresTenantQuotaLedger({
       now(),
     ]);
     const row = res?.rows?.[0];
+    if (row) {
+      // A waiter leaving the line can unblock a later waiter that deferred to
+      // it; wake them (fire-and-forget so timeout/cancel latency stays exact).
+      void publishWake("tenant_waiter_cancelled", row.tenant, { waiterId: wid, state: String(state) });
+    }
     return { cancelled: Boolean(row), tenant: row?.tenant ?? null, state: row ? String(state) : null };
   }
 
   // Idempotent slot release: the row's absence means the slot is free (a
   // second release, or a release of an already reclaimed slot, deletes
   // nothing and can never touch another holder's slot — slot ids are unique
-  // and never reused).
+  // and never reused). A release that actually freed a slot publishes a
+  // NOTIFY wakeup so waiting replicas re-check at once instead of on a timer.
   async function release(slotId) {
     const id = String(slotId ?? "").trim();
     if (!id) return null;
@@ -437,7 +695,10 @@ export function createPostgresTenantQuotaLedger({
       [id],
     );
     const row = res?.rows?.[0];
-    return row ? slotFromRow(row) : null;
+    if (!row) return null;
+    const slot = slotFromRow(row);
+    await publishWake("tenant_slot_released", slot.tenant, { slotId: slot.slotId, runnerId: slot.runnerId });
+    return slot;
   }
 
   // Heartbeat renewal (us-wxr-tenant-slot-reclaim): refresh heartbeat_at for
@@ -596,18 +857,26 @@ export function createPostgresTenantQuotaLedger({
     if (signal?.aborted) {
       throw Object.assign(new Error("runner stopped while waiting for a slot"), { code: "TENANT_QUEUE_CLOSED", tenant: id });
     }
-    const { waiterId } = await enqueue({ tenant: id, runnerId, holder });
-    if (typeof onQueued === "function") {
-      try {
-        onQueued({ waiterId, active: direct.active, quota: direct.quota, weight: direct.weight, reason: direct.reason ?? "tenant_quota" });
-      } catch {
-        /* observability must never break admission */
-      }
-    }
-    const timeout = Number(timeoutMs);
-    const hasTimeout = Number.isFinite(timeout) && timeout > 0;
-    const deadline = hasTimeout ? startedAt + timeout : Infinity;
+    waitersActive += 1;
+    let waiterId = null;
     try {
+      // LISTEN must be active before the waiter row exists, otherwise a release
+      // that happens right after queueing could slip past un-noticed. A failure
+      // to listen is swallowed inside startListener: the adaptive poll timer
+      // alone still admits the waiter, so it never hangs.
+      await startListener();
+      ({ waiterId } = await enqueue({ tenant: id, runnerId, holder }));
+      if (typeof onQueued === "function") {
+        try {
+          onQueued({ waiterId, active: direct.active, quota: direct.quota, weight: direct.weight, reason: direct.reason ?? "tenant_quota" });
+        } catch {
+          /* observability must never break admission */
+        }
+      }
+      const timeout = Number(timeoutMs);
+      const hasTimeout = Number.isFinite(timeout) && timeout > 0;
+      const deadline = hasTimeout ? startedAt + timeout : Infinity;
+      let pollDelay = pollMs;
       for (;;) {
         if (signal?.aborted) {
           await cancelWaiter(waiterId, "cancelled");
@@ -623,6 +892,8 @@ export function createPostgresTenantQuotaLedger({
             waiterId,
           });
         }
+        const notificationEpoch = stats.notificationsReceived;
+        stats.polls += 1;
         const attempt = await tryAdmitWaiter({ waiterId, policy });
         if (attempt.admitted) return leaseFor(attempt.slot);
         if (attempt.reason === "gone") {
@@ -633,11 +904,26 @@ export function createPostgresTenantQuotaLedger({
             waiterState: attempt.state ?? null,
           });
         }
-        const remaining = deadline === Infinity ? pollMs : Math.min(pollMs, Math.max(1, deadline - now()));
-        await delay(remaining, signal);
+        if (stats.notificationsReceived > notificationEpoch) {
+          // A release/cancel notice landed while this poll was in flight:
+          // re-check immediately instead of sleeping on a stale backoff.
+          pollDelay = pollMs;
+          continue;
+        }
+        // Wait for a wakeup event or the adaptive backoff timer, whichever
+        // comes first, always capped by the waiter's own deadline so the
+        // TENANT_QUEUE_TIMEOUT rejection stays punctual.
+        const waitMs = deadline === Infinity ? pollDelay : Math.min(pollDelay, Math.max(1, deadline - now()));
+        const outcome = await waitForTimerOrWake(waitMs, signal);
+        if (outcome === "wake") {
+          stats.wakeups += 1;
+          pollDelay = pollMs;
+        } else if (outcome === "timer") {
+          pollDelay = Math.min(maxPollMs, Math.max(1, pollDelay * 2));
+        }
       }
     } catch (e) {
-      if (e?.code !== TENANT_QUEUE_TIMEOUT && e?.code !== "TENANT_QUEUE_CLOSED") {
+      if (waiterId != null && e?.code !== TENANT_QUEUE_TIMEOUT && e?.code !== "TENANT_QUEUE_CLOSED") {
         try {
           await cancelWaiter(waiterId, "cancelled");
         } catch {
@@ -645,6 +931,9 @@ export function createPostgresTenantQuotaLedger({
         }
       }
       throw e;
+    } finally {
+      waitersActive -= 1;
+      if (waitersActive <= 0) stopListenerWhenIdle();
     }
   }
 
@@ -728,6 +1017,8 @@ export function createPostgresTenantQuotaLedger({
     schema: ns,
     tables: { policies, slots, waiters },
     pollIntervalMs: pollMs,
+    maxPollIntervalMs: maxPollMs,
+    channel,
     slotTtlMs: ttlMs,
     heartbeatIntervalMs: heartbeatMs,
     ensureSchema,
@@ -745,15 +1036,39 @@ export function createPostgresTenantQuotaLedger({
     acquire,
     listWaiters,
     snapshot,
+    stats: () => ({ ...stats, pollIntervalMs: pollMs, maxPollIntervalMs: maxPollMs, channel }),
     // The pool belongs to the caller (index.js owns it for the process
-    // lifetime); close() only stops this ledger's heartbeat timer so callers
-    // can mirror stores.
+    // lifetime); close() stops this ledger's heartbeat timer and closes its
+    // dedicated LISTEN connection so callers can mirror stores.
     async close() {
+      listenClosed = true;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (heartbeatTimer) {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;
       }
       heldLeases.clear();
+      if (listenStarting) await listenStarting.catch(() => {});
+      const client = listenClient;
+      const closeFn = listenClose;
+      listenClient = null;
+      listenClose = null;
+      stats.listenerConnected = false;
+      if (client && closeFn) {
+        try {
+          await client.query(`UNLISTEN "${channel}"`);
+        } catch {
+          /* connection may already be gone */
+        }
+        try {
+          await closeFn();
+        } catch {
+          /* best effort */
+        }
+      }
     },
     log,
   };
