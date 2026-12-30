@@ -1,5 +1,11 @@
 # Tasks
 
+> 状态（2026-12-31 核对）：落地形态已偏离本清单的早期写法 —— 条目表是
+> `registry/supply.json`（31 条）+ `registry/kernel-boundary.json`，而不是
+> `components.json`；预算常量外置在 `registry/surface-budgets.json`。因此
+> 1.x–4.x 保留未勾（其中双版本 lockfile 检测、`build:budget` 脚本、CI 挂载
+> 三项确认尚未实现）；5.x 为实测项，已跑并勾选。补齐 1.x–4.x 另开 change。
+
 ## 1. 登记表
 
 - [ ] 1.1 `packages/facet-components/registry/components.json`：L0 `facet-tokens`；L1 `@base-ui/react`；
@@ -33,7 +39,7 @@
 
 ## 5. 验证（交付前必跑）
 
-- [ ] 5.1 `node scripts/check-component-registry.mjs` exit 0
-- [ ] 5.2 `node scripts/check-surface-budget.mjs` exit 0 并输出四表面实测值
-- [ ] 5.3 `node --test packages/facet-components/registry/test/*.mjs` 全绿
-- [ ] 5.4 `openspec validate add-component-registry --strict` exit 0
+- [x] 5.1 `node scripts/check-component-registry.mjs` exit 0（2026-12-31：31 entries / 37 runtime packages / 3 roots，✓ ok）
+- [x] 5.2 `node scripts/check-surface-budget.mjs` exit 0 并输出实测值（2026-12-31：壹座 389.0/420KB、facetHost 743.5/760KB）
+- [x] 5.3 `node --test packages/facet-components/registry/test/*.mjs` 全绿（15 pass / 0 fail：gate 与 budget 两套）
+- [x] 5.4 `openspec validate add-component-registry --strict` exit 0

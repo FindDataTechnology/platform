@@ -11,7 +11,8 @@
 - [x] 2.1 pack-overview / fleet-overview 的生成模板改为 spec（字段：在册岗位、技能、MCP 工具面、工具包、定位/来源/边界）
 - [x] 2.2 knowledge / memory / rbac 三块 native 看板改为 spec + `<Workbench>`（经 `lib/legacy-dashboard-spec.js` 生成 workbench-spec/1 外壳，iframe 嵌入原路由并在 `spec.sources` 显式声明；原页面保留为内容源）
 - [x] 2.3 4 个 static 看板按同一形态迁移（同上 iframe 外壳；原页面暂留为内容源）
-- [ ] 2.4 后续迭代：为 12 条外壳看板逐一接 ability op 数据 widget，替换 iframe 后删除原手写页
+- [x] 2.4 12 条外壳看板接 ability op 数据 widget：`lib/board-ops.js` 提供 16 个 provider（端口探活/闸门回执/harness 目录/tide 波次与包与容量/connector server 与凭证/artifact 回执/rbac 策略/注册目录），全部读本机真实源；失败 `ok:false`+code、零行 `empty:true`、绝不补 0；平台页承载的 knowledge/memory/ciyuan 显式 `SOURCE_UNAVAILABLE` 并点名页面（`test/platform-board-spec-ops.test.mjs` 6 条）
+- [ ] 2.5 删除 12 条原手写页：目前每条 spec 仍把原页作为 `spec.sources` 的 iframe 内容源（数据 widget 已在上层，原页提供页面级交互），等各页交互被 widget/actions 覆盖后逐条下线
 
 ## 3. 读面诚实
 
@@ -28,6 +29,6 @@
 ## 5. 验证（交付前必跑）
 
 - [x] 5.1 `ds workbench check` 对全部生成的 spec exit 0
-- [ ] 5.2 装卸 pack 后看板出现/404 实测（`test/pack-dashboard-uninstall.test.mjs` 已覆盖；真机截图为未完成项）
+- [x] 5.2 装卸 pack 后看板出现/404 实测：`scripts/pack-dashboard-install-proof.mjs` 用真实 HTTP 走装/卸 6/6（baseline 0 → 装后出现 `pack:bench:workbench` → 抹掉磁盘产物仍 200（即时物化）→ 卸后消失 → 404），证据 `packages/facet-components/docs/evidence/pack-dashboard-install-proof.json`，另有人眼截图 `pack-installed-hub.png` / `pack-uninstalled-hub.png`（My packs 13→14→13）
 - [x] 5.3 错误态与空态各一张截图（`packages/facet-components/docs/evidence/workbench-{facet,yizuo}-{error,empty}.png`，同一看板两种 reason，双宿主结构一致）
 - [x] 5.4 `openspec validate add-dashboard-spec-migration --strict` exit 0
