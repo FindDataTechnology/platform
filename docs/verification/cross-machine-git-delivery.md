@@ -234,10 +234,58 @@ CLI 换账号后要重启 ACP 连接，所以原参数重跑一遍 onboard（`ST
   终态 `origin/main=19362f0`，中央 `node --test` **22/22** pass。
   → 声明 goal 时 `goalId` 不要与历史 round 任务 id 冲突（`goal-fleet-<goalId>-r<round>-a<attempt>-c<idx>` 已存在就不会被覆盖，首拍会先撞旧卡）。
 
+## 第九轮：修「轮次任务 id 被历史卡占用 / 时间戳单位 / 额度停摆」三个真缺陷，并用精确占位复现（2026-12-31）
+
+第八轮铺包后冒烟撞出的 `predicate_failed / worker_lost` 不是偶发：round 的任务 id 是确定性的，只要同名历史卡存在，round 就会把它当成自己的卡。顺着这条线查出三个叠在一起的缺陷。
+
+### 缺陷一：round 任务 id 被占时「继承旧卡终态」
+
+round 的任务 id 形如 `goal-<goalId>-r<round>-a<localAttempts>-c<ciRetries>[-h<N>]`，而 work store **不覆盖已存在 id**。
+历史卡（旧 goal 残留、或别处声明的卡）占住该 id 时，round 直接 `get(taskId)` 拿到它并继承其终态：12-29 的旧卡被记成 infra 失败、白吃一次 `harnessRetry`；
+`v3` 实验里一张 `abandoned` 旧卡被记成 `local_attempt_failed`、白吃一个 logical attempt（a1→a2）。
+
+修复（`lib/goal-loop-work-adapter.js`）：
+
+- 新增 `roundTaskAdoption(task,{goalId,round,toleranceMs=1e3})`：任务没有 `input.goalLoop` 或 goal/round 对不上 → `foreign`；`createdAt` 早于 round `createdAt` 超过容差 → `stale_before_round`；都通过才算 own。
+- 新增 `resolveGoalRoundWorkTaskId(workEngine,goalId,round)`：被占则依次试 `-x1…-x5`（`ROUND_TASK_ID_MAX_SHIFTS=5`），全被占返回 `shift_exhausted`——显式报错而不是静默复用。
+- `driveGoal` 每拍先解析一次（`execution.workTaskId` 已绑定就钉住），移位时记 `round_task_id_resolved` 事件。
+
+### 缺陷二：goal store 的时间是 bigint 毫秒，陈旧判定静默失效
+
+`goal_rounds.created_at` 在 PG 里是 **bigint 毫秒**（实测 `'1798664367944'`，`pg_typeof=bigint`），`Date.parse("1798664367944")` 得 `NaN`，
+比较 `NaN < x` 恒 false → 陈旧判定被整段跳过，旧卡照样被采纳。`v3` 实验失败的正是这个原因。
+
+修复：新增 `toEpochMs()` 统一吃 ISO 串 / `Date` / number / 纯数字毫秒串，`roundTaskAdoption` 两侧都用它。
+
+### 缺陷三：`quota_exhausted` 在 round 层被判不可重试，goal 永久挂着
+
+内核 `classifyHarnessFailure` 对额度停止返回 `quota_exhausted, retryable:false`——这是**turn 内**不重试的正确语义，
+adapter 却按 `task.failureRetryable === true` 直接搬进 round 层，于是 `harness_blocked` 永不到期，只能人手动 `goal continue`。
+
+修复：round 层 `retryable = failureRetryable === true || failureClass === "quota_exhausted"`；`retryAfterMs` 优先取 `task.failureRetryAt`（内核若从提示里解析出恢复时间就按它等），否则回落 `config.harnessCooldownMs`。
+
+### 测试
+
+- 新增 `test/goal-loop-round-task-id.test.mjs`（10 例）：missing/base 采纳、own 采纳、ISO 陈旧移位、**bigint-ms 陈旧移位**（缺陷二的回归例）、`foreign_goal`、双占位移到 `-x2`、已绑定钉住、已绑定的终态卡、6 个 id 全占则 `shift_exhausted`、1s 时钟容差。
+- `test/facet-goal-loop-drive-pg.test.mjs` 的 quota 用例原断言「executor 在 turn 内重试 7 次后落账」，与内核现行语义矛盾 → 改为 1 并注明「round 层等待才是恢复手段」。
+- 真跑：`FACET_GOAL_TEST_PG_URL=postgres://chengsishi@127.0.0.1:5432/facet_fleet_test TIDE_ALLOW_PG_IN_TESTS=1 node --test test/facet-goal-loop-drive-pg.test.mjs test/facet-work-git-delivery.test.mjs test/goal-loop-round-task-id.test.mjs` → **34/34** pass（drive PG 16 + git-delivery 8 + round-id 10）。
+
+### 上线与 live 取证
+
+- 重建 `facet/cli/dist/facet.js` → `5dfe7634f68b1d08`（4551.5 KiB），`launchctl kickstart -k` 重启控制器（新 leader）；三台 Windows 节点铺同版：
+  `win-admin NODE_PROC=24288`、`win-xinru2-acp NODE_PROC=9768`、`win-xinru3 NODE_PROC=10752`，`NEW_SHA=5dfe7634f68b1d08`，旧件备份 `C:/facet/cache/facet-prev-504bbd1a8fe94f88.js`。
+- 正向复现 `fleet-xinru2acp-v4`（win-xinru2-acp，候选 c-chunk-arr：`src/chunk.mjs` + `test/chunk.test.mjs`）：
+  先造一张占住**精确 id** 的废弃卡 `goal-fleet-xinru2acp-v4-r1-a1-c0`（`abandoned`，`createdAt=2026-12-30T21:03:22.206Z`），再声明 goal。
+  round 没有采纳它，落到 `goal-fleet-xinru2acp-v4-r1-a1-c0-x1`；该卡在 harness 层结算 `abandoned`（`failureClass=agent_failed`，同一提示在 a2 一次过，按 harness 侧偶发记，不归因驱动器），
+  消耗一个 logical attempt 后 a2 交付 `59a0f20` → 合并 `e634e50`（`files:["src/chunk.mjs","test/chunk.test.mjs"]`），local_green + ci_green，goal `completed`（rounds 1 / verified 1），中央 `node --test` **27/27**。
+- 反证（修前行为）：`fleet-xinru2acp-v3` 用同一招占位，旧卡被采纳并记 `local_attempt_failed: settled abandoned`，a1→a2；`fleet-xinru2acp-v2` 占位卡造在 a0（round 从 a1 起）故未触发移位，正常交付 `efaaa15` → 合并 `2b4e736`，26/26。
+- 铺包后冒烟 `fleet-xinru3-smoke-20261231`（win-xinru3，候选 c-triple-fn：`src/triple.mjs` + `test/triple.test.mjs`）：一枪过，交付 `d1e236d` → 合并 `a371fa6`，local_green + ci_green，中央 `node --test` **30/30**，`origin/main=a371fa6`。
+- 操作坑：`goalId` 也不能复用——`fleet-xinru3-v3` 被 12-29 留下的 paused goal 占着，`goal declare` 直接 `GOAL_ALREADY_EXISTS`，得换新 goalId。
+
 ## 边界
 
-- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22）。
-  三台 Windows 节点现跑 bundle `504bbd1a8fe94f88`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-58ccb4b10da46927.js`。
+- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30）。
+  三台 Windows 节点现跑 bundle `5dfe7634f68b1d08`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-504bbd1a8fe94f88.js`。
   `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
   换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
