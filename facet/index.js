@@ -99,6 +99,7 @@ import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
+import { registerConnectorRoutes } from "../server/routes/connector.js";
 import { registerWorkbenchRoutes } from "./workbench-routes.js";
 import { registerCapabilityRoutes } from "./capability-routes.js";
 import { registerGoalRoutes } from "./goal-routes.js";
@@ -803,6 +804,11 @@ app.get("/api/connector/ability", (_req, res) => {
 // Connector Ability board (FACET-native view): local ability/account/ledger
 // snapshot + tenant-scoped runtime overview (connections, runs, catalog).
 registerConnectorDashboardRoutes(app, { resolveUser });
+// Credential lifecycle for the FACET-native connector panel (local-first vault
+// or explicit cloud custody). Uses the same resolveUser identity as the board
+// so a loopback local owner defaults to local custody. Note: these are shared
+// with the platform server; authEnabled makes unresolved requests 401.
+registerConnectorRoutes({ app, db, resolveUser, authEnabled: true });
 
 // Versioned object documents live read face (`/api/object-documents`):
 // templates + instances + mode document plans are read per request so a new

@@ -1,6 +1,6 @@
 {
-  "baseRef": "gitee/main",
-  "baseCommit": "e08c788390dd1bf1c6da85bf56010e3433e40a82",
+  "baseRef": "refs/preview/tide-sprint-sprint-batch-my9pbpwm",
+  "baseCommit": "571917bbd84fbe788a67c74c70113051e8f710d2",
   "snapshotCommit": "filled in by the publish repo's own commit",
-  "builtAt": "2026-12-30T04:36:47.185Z"
+  "builtAt": "2026-12-30T05:36:07.551Z"
 }

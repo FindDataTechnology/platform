@@ -56,7 +56,8 @@ export function normalizeCustody(value) {
 export function defaultCustody(email) {
   const forced = normalizeCustody(process.env.FACET_CONNECTOR_CUSTODY_DEFAULT);
   if (forced) return forced;
-  return ownerKey(email) === MACHINE_OWNER_KEY ? "local" : "cloud";
+  const key = ownerKey(email);
+  return key === MACHINE_OWNER_KEY || key === "owner@local" ? "local" : "cloud";
 }
 
 // Token-free projection of one account. No expiresAt by design: the PAT is
