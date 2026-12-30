@@ -187,6 +187,13 @@ export function loadConfig(env = process.env) {
     // older than this many milliseconds is rejected with code
     // TENANT_QUEUE_TIMEOUT. Unset/0 = wait without a deadline (legacy).
     tenantQueueTimeoutMs: num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) : null,
+    // Slot heartbeat TTL reclaim (us-wxr-tenant-slot-reclaim): a shared-ledger
+    // slot whose heartbeat is not renewed within this window is reclaimed on
+    // the next admission / waiter poll, so a killed runner cannot hold a tenant
+    // slot forever. Default 60s; 0 disables expiry (legacy: slots live until
+    // released). The heartbeat renews the held slots at TTL/3 by default.
+    tenantSlotTtlMs: env.AGENT_RUNNER_TENANT_SLOT_TTL_MS === undefined || String(env.AGENT_RUNNER_TENANT_SLOT_TTL_MS).trim() === "" ? 60_000 : num(env.AGENT_RUNNER_TENANT_SLOT_TTL_MS, 0) || null,
+    tenantSlotHeartbeatMs: num(env.AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS, 0) : null,
     drainMs: num(env.AGENT_RUNNER_DRAIN_SECS, 300) * 1000,
     // 结构化输入面（add-input-request-cards D2）：ACP 子进程的 MCP 只认 http
     // 行，所以这里给出平台侧端点与共享令牌。两者缺一就不挂该工具（degrade

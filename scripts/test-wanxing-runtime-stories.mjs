@@ -968,6 +968,36 @@ const CHECKS = {
     }
     return "真跑 PG：排队超时以 TENANT_QUEUE_TIMEOUT 结构化拒绝并记事件、无残留等待者（A2）";
   },
+  "us-wxr-tenant-slot-reclaim.A1": () => {
+    // 真跑 PG 共享账本：真实子进程（replica）拿到租户槽位后不 release 直接退出（模拟崩溃），
+    // 注入短 TTL 过期后另一副本的新请求回收过期槽位并获槽，回收有事件/JSON 日志/账本历史/manager 事件结构化记录。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-slot-reclaim.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-slot-reclaim A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-slot-reclaim A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：崩溃副本未 release 的槽位超过 TTL 后被另一副本新请求回收并获槽，回收有结构化事件/日志记录（A1）";
+  },
+  "us-wxr-tenant-slot-reclaim.A2": () => {
+    // 真跑 PG 共享账本：存活副本周期心跳续约，超过 2 个 TTL 后槽位仍不被误回收且仍占配额；
+    // 正常 release 幂等，已释放/已回收槽位不会被二次放行（不会误删新持有者槽位）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-slot-reclaim.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-slot-reclaim A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-slot-reclaim A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：存活副本心跳续约 >1 TTL 不被误回收，正常 release 幂等、已释放/已回收槽位不二次放行（A2）";
+  },
   "us-wxr-lease-semantics.A1": () => {
     // 真跑 execution-lease：serving 租约心跳停超时 → 回收为 expired 且 attempt+1，
     // 同 runner 其他租约不受影响（2 条 A1 用例）。
