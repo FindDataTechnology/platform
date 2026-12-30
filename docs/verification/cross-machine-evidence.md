@@ -7,7 +7,7 @@
 | 机器 | 系统 | Node | 结果 |
 |---|---|---|---|
 | Bruce's Mac | darwin（macOS） | v26.13.0 | acceptance passed **14 / failed 0** |
-| Windows admin（100.64.0.10） | win32（Windows 11，OpenSSH_for_Windows_10.4） | v24.15.0 | acceptance passed **14 / failed 0** |
+| Windows admin（私有主机，地址已脱敏） | win32（Windows 11，OpenSSH_for_Windows_10.4） | v24.15.0 | acceptance passed **14 / failed 0** |
 
 Windows 侧 C: 余量 7.7 GiB；Mac 侧根盘余量 6.6 GiB，所以没有在 Windows 上克隆全仓（148 个 worktree 会很重），改用 60 KB 的件包外送。
 
