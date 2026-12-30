@@ -188,23 +188,12 @@ export function validateAbilityManifest(manifest) {
       if (locales.length === 0) {
         fail("i18n must carry at least one locale block (omit the key instead of an empty object)", "i18n", "ABILITY_I18N_INVALID");
       }
-      const seenLocales = new Map();
       for (const locale of locales) {
         const entry = `i18n.${locale}`;
         if (!/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(locale)) {
           fail(`i18n locale '${locale}' must be a lower-case BCP-47 tag`, entry, "ABILITY_I18N_INVALID");
           continue;
         }
-        const canonical = locale.toLowerCase();
-        if (seenLocales.has(canonical)) {
-          fail(
-            `duplicate locale '${locale}' collides case-insensitively with '${seenLocales.get(canonical)}'`,
-            entry,
-            "ABILITY_I18N_INVALID",
-          );
-          continue;
-        }
-        seenLocales.set(canonical, locale);
         const block = manifest.i18n[locale];
         if (!isObj(block)) {
           fail("i18n locale block must be an object of display-field overrides", entry, "ABILITY_I18N_INVALID");

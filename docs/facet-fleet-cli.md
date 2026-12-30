@@ -85,8 +85,23 @@ facet fleet node up --config ./fleet.json
 
 - `fleet init`：原子写入模板；文件已存在时拒绝覆盖，需 `--force`。
 - `fleet doctor`：输出 `fleet-doctor/1` 结构化 `checks`，连接串中的密码脱敏为 `***`；任一 error 级检查失败退出码 1，warn 不阻塞。
-- `fleet status`：输出 `fleet-status/1`：按 `--space`（或配置）列 goals（含统计和 open round）、work 任务计数与最近 50 条（按更新时间倒序）、节点上下线（按 `heartbeatAt + staleAfterMs`）。
+- `fleet status`：输出 `fleet-status/1`：按 `--space`（或配置）列 goals（含统计和 open round）、work 任务计数与最近 50 条（按更新时间倒序）、节点上下线（按 `heartbeatAt + staleAfterMs`），以及 `controllers`（当前 leader / standby，来自 `pg_stat_activity` 的 `application_name` 观测，不落额外的会过期状态表）。
 - `fleet up`：常驻轮询 active goals；逐个调用 `goal drive`；单 goal 异常只记入 `totals.errors` 不拖垮循环；每拍输出一行 `fleet_controller_tick` JSON；支持 `--poll-ms` / `--max-cycles` / `--max-duration-ms` / `--max-steps` / `--space` / `--goal`（只驱动指定目标）以及 SIGINT/SIGTERM 优雅停止。核心循环在 `lib/fleet-controller.js`，可被万星直接调用。
+
+### 控制面多副本选主（HA，us-wxr-controller-ha）
+
+同一个 `space` 的多个 `fleet up` 副本是主备关系，**任意时刻只有一个 leader 驱动 goal**，其余副本处于 standby 待命：
+
+- 选主原语是 PostgreSQL **会话级** advisory lock（`pg_try_advisory_lock(7102, hashtext('fleet-controller:<space>'))`），由一条专用连接持有；不引入 Raft/etcd。锁按 `space` 隔离，不同 space 互不阻塞。
+- 启动时两个副本同时抢锁，PG 保证只有一个会话成功；其余副本保持连接并按 `--leader-retry-ms`（默认 `2000`，最小 `100`）轮询抢锁，期间只输出 `fleet_controller_standby` JSON 行，不 list / 不 drive 任何 goal。
+- leader `kill -9` 时 TCP 连接关闭 → PG 释放会话锁 → 下一个 standby 轮询即抢到锁成为新 leader（默认重试下远小于 30s 接管预算），输出 `fleet_controller_leader` 行后继续驱动同一批 active goals。
+- leader 活着但连接断开（error/end）时立即降级为 standby 并在下一拍重连抢锁；控制器在驱动每个 goal 之前都检查 `isLeader()`，被剥夺的副本不会开始新轮次。已经在途的 round work 由 work 账本租约（`acquireLease` / generation）围栏，不会被执行两次：新 leader 看到同一 round 的 work task 处于 `working`/`leased` 时只记 `waiting_work`，不会重置 task 或另开 round。
+- 优雅退出（SIGINT/SIGTERM）时释放 advisory lock 并关闭选举连接；`--instance-id`（或 `FACET_FLEET_INSTANCE_ID`）标识副本，默认 `<hostname>-<pid>`；连接上的 `application_name` 为 `facet-fleet-leader:<space>:<instanceId>` / `facet-fleet-standby:<space>:<instanceId>`（截断到 63 字节）。
+- `fleet status` 的 `controllers` 块直接回答“现在谁是 leader”：`{ available, source: "pg_advisory_lock", lockKey, space, leaderCount, leader, leaders, standbys }`，PG 不可达时 `available: false` 并带 `error`，不编造 leader。
+- `fleet up` 的 `--max-cycles` 只计 leader 驱动轮次；standby 轮询次数单列在摘要的 `standbyPolls`（以及 `leaderTransitions` / `leadershipLosses` / `leadership` 快照）。
+
+### 其余行为
+
 - `fleet node up`：把 `node` 段映射为 `FACET_WORK_*` 与 `--store/--node/--space/--capabilities/--projects/--harness/...` 参数后委托现有 `workMain`（`facet work up`）；额外支持透传 `--root/--space/--harness/--interval-ms/--tool-*` 等参数。
 
 通用选项：`--config <path>`（优先级：`--config` > `FACET_FLEET_CONFIG` > `$FACET_ROOT/fleet.json` > `~/.facet/fleet.json`）、`--json`、`--help`。参数用法错误退出码 2，错误信息为 stderr 上一行 JSON。
@@ -110,11 +125,13 @@ facet fleet node up --config ./fleet.json
 ## 7. 代码与测试位置
 
 - `lib/fleet-config.js`：配置校验、模板、路径/env 映射、URL 脱敏
-- `lib/fleet-controller.js`：可复用控制面轮询循环
+- `lib/fleet-controller.js`：可复用控制面轮询循环（含 leadership 门控：standby 不驱动、逐 goal 检查 `isLeader()`）
+- `lib/fleet-leader-election.js`：PG advisory lock 选主（`createFleetLeaderElector` / `readFleetControllers`）
 - `facet/cli/fleet-commands.mjs`：`facet fleet init|doctor|status|up|node`
 - `facet/cli/facet.js`：CLI 路由与帮助
-- 测试：`test/fleet-config.test.mjs`、`test/fleet-controller.test.mjs`、`facet/cli/fleet-commands.test.mjs`
+- 测试：`test/fleet-config.test.mjs`、`test/fleet-controller.test.mjs`、`test/fleet-leader-election.test.mjs`、`facet/cli/fleet-commands.test.mjs`、`test/fleet-controller-ha.test.mjs`（真实 PG + 两个真实 `fleet up` 进程：A1 单 leader/standby，A2 kill -9 后 30s 内接管且 round work 不重复执行）
 
 ```bash
-node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs facet/cli/fleet-commands.test.mjs
+node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs test/fleet-leader-election.test.mjs facet/cli/fleet-commands.test.mjs
+node --test test/fleet-controller-ha.test.mjs   # 需要本机 PostgreSQL（同既有 PG 测试的跳过条件）
 ```

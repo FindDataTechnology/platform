@@ -194,7 +194,7 @@ test("routes: 逐岗通知声明的写面闸（可用渠道落库 / 未启用渠
     dbModule.upsertInstalledPack({
       packId: "pack_notify_routes",
       name: manifest.fleet.name,
-      version: 1,
+      version: "1.0.0",
       manifest,
       report: {
         agents: [

@@ -82,7 +82,7 @@ async function makeFleet(ownerEmail = "owner@test") {
   dbModule.upsertInstalledPack({
     packId: "pack_i",
     name: "晨报模板",
-    version: 1,
+    version: "1.0.0",
     manifest: { ...manifestOf(), agents: [{ id: "tpl-ceo", name: "CEO" }] },
     report: { agents: [{ id: "tpl-ceo", status: "installed" }], skills: [] },
   });

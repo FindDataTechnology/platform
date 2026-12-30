@@ -1,0 +1,148 @@
+# 跨机器验收证据：macOS 与 Windows 双机一致
+
+目的：证明这套校验件不依赖某一台机器或某个 POSIX 环境，换机器结果不变。
+
+## 机器与版本（实测）
+
+| 机器 | 系统 | Node | 结果 |
+|---|---|---|---|
+| Bruce's Mac | darwin（macOS） | v26.13.0 | acceptance passed **14 / failed 0** |
+| Windows admin（私有主机，地址已脱敏） | win32（Windows 11，OpenSSH_for_Windows_10.4） | v24.15.0 | acceptance passed **14 / failed 0** |
+
+Windows 侧 C: 余量 7.7 GiB；Mac 侧根盘余量 6.6 GiB，所以没有在 Windows 上克隆全仓（148 个 worktree 会很重），改用 60 KB 的件包外送。
+
+## 做法：件包外送，不 clone 全仓
+
+```bash
+# 1. 只打包判定所需子集（lib / scripts / samples / openspec change / 蓝图 / 文档）
+tar -czf /tmp/vs-bundle.tar.gz -C /tmp vs-bundle        # 60 KB，70 个文件
+scp /tmp/vs-bundle.tar.gz win:C:/Users/chengsi/vs-bundle.tar.gz
+
+# 2. 在 Windows 解包并复跑 14 条验收命令
+ssh win 'Set-Location C:\Users\chengsi; tar -xzf vs-bundle.tar.gz; node vs-bundle\run-acceptance.mjs'
+# → acceptance passed 14 failed 0 (platform win32, node v24.15.0)
+```
+
+`run-acceptance.mjs` 把 7 个 change × 2 场景的命令写死，逐条 `spawnSync` 并校验输出以 `pass ` 开头；不读 YAML，避免在目标机上引入解析依赖。
+
+## 两个真实的坑
+
+1. **工作目录**：`node vs-bundle\run-acceptance.mjs` 在 `C:\Users\chengsi` 下执行时，子进程仍以该目录为 cwd，探针里的 `scripts/...` 全部 MODULE_NOT_FOUND，第一次跑出 0/14。修法：runner 启动即 `process.chdir(包根)`，与调用者所处目录解耦。
+2. **远程 shell 不是 cmd**：Windows OpenSSH 默认落到 PowerShell，`&&` 不是合法分隔符。远程命令要写成 `Set-Location ...; ...; ...`。
+
+## 领域扫描 CLI 也在 Windows 跑通
+
+```
+node scripts\verification-scan.mjs --spec game-spec.json
+领域：game-rule-and-replay  等级：L1  结论：ready
+Q1 可执行校验器：local（executable=true） Q3 单次成本：3 min  Q4 目标可测：true
+```
+
+YAML 输入依赖 `yaml` 包；目标机没有该依赖时用 JSON 输入，走同一条判定路径。
+
+## 真引擎档：Windows 上接真实 SPICE 求解器（2026-12-30 补）
+
+前面两节验的是「纯 Node 判定件」。这一节验的是「判定件能不能驱动行业已有引擎」——这是 L1 与 L0 的分界。
+
+| 事项 | 实测 |
+|---|---|
+| 引擎 | ngspice 47（官方 `ngspice-47_64.7z`，sha256 `59225971…8f5a`，BSD-3-Clause），装在 `C:\Users\chengsi\vs-bundle\Spice64\bin` |
+| 获取方式 | 首轮在 Mac 下载后 scp；后修正为**Windows 机直连下载**（见下节「外网其实通」），压缩包校验和与 SourceForge 发布信息一致 |
+| 算例 | `samples/verification/hardware-rc-filter/deck.cir`：一阶 RC（R=1k, C=100n），`.ac dec 10 10 100k` + `wrdata gain.txt v(out)` |
+| 结果 1（原算例） | `pass gain_db (within_tolerance: measured -1.4451 dB ±0.02, target -1.44 ±0.029)` exit 0 |
+| 结果 2（R=2k） | `fail gain_db (out_of_tolerance: measured -4.1147 dB …)` exit 1 |
+| 结果 3（无引擎） | `undetermined gain_db (no_verifier: 找不到 ngspice.exe …)` exit 1 |
+
+解析对照：1 kHz 理论 −1.4443 dB，实测 −1.4451 dB；R=2k 理论 −4.112 dB，实测 −4.1147 dB。
+
+探针 `scripts/probe-verification-sample-spice.mjs` 做成环境感知：**没有引擎的机器返回 `env_gated`（退出 3）而不是 pass**，有引擎的机器跑两条断言。同一份代码在 Mac 上 `env_gated`、在 Windows 上 `ok`，这正是要证明的：环境受限显式暴露，不靠猜。
+
+## 外网其实通：先前的「无外网」是误判（2026-12-30 修正）
+
+早前三次 HTTPS 探测（sourceforge / registry.npmjs.org / github）全部 `The underlying connection was closed`，据此判断「Windows 机无外网」并改成 Mac 下载 + scp。这个判断是错的，成因是两个：
+
+1. **机器上有代理**：Clash Party（`mihomo`）监听 `127.0.0.1:7890/7891`，登录 shell 里已经带了 `HTTP_PROXY/HTTPS_PROXY=http://127.0.0.1:7890`。
+2. **PowerShell 不吃环境变量代理**：`Invoke-WebRequest` 默认走系统 WinINET 设置，必须显式 `-Proxy`；`curl.exe` 还要加 `--ssl-no-revoke`，否则 schannel 会因 `CRYPT_E_REVOCATION_OFFLINE` 直接失败（看起来像网络断，其实是吊销列表查不到）。
+
+实测矩阵（同一台机）：
+
+| 目标 | 直连 | 经 `-x 127.0.0.1:7890` |
+|---|---|---|
+| `registry.npmmirror.com`（国内镜像） | 200 | 200 |
+| `api.github.com` | TLS 握手失败 | TLS 握手失败（该规则走直连） |
+| `gh-proxy.com/https://api.github.com/` | 200 | — |
+
+结论：**国内源直连可用，GitHub 类资源走 gh-proxy 镜像可用**，不需要再从 Mac 搬运。后续下载统一在目标机就地完成。
+
+## 科研方向：Windows 上接真实 Lean 4 内核（2026-12-30 补）
+
+| 事项 | 实测 |
+|---|---|
+| 引擎 | Lean 4.37.1（官方 release `lean-4.37.1-windows.tar.zst`，688,151,277 B），经 gh-proxy 下载，`tar.exe`（bsdtar 3.8.9 + libzstd）就地解包 |
+| 位置 | `C:\Users\chengsi\vs-bundle\lean\lean-4.37.1-windows\bin\lean.exe`；解包后 C: 余量 3.45 GiB |
+| 判据 | 两道门：内核接受（退出码）+ 逐条 `#print axioms` 公理闭包 ⊆ `{propext, Classical.choice, Quot.sound}` |
+| 结果 1（干净证明） | `pass axiom_free_theorems (axiom_closure_clean: 3/3 条命题闭包 ⊆ …)` exit 0 |
+| 结果 2（假命题 + sorry） | `fail axiom_free_theorems (sorry_used: bad_two_plus_two -> [sorryAx])` exit 1 —— **该文件 Lean 退出码是 0**，只看退出码会误判成 pass |
+| 结果 3（假命题老实证） | `fail axiom_free_theorems (kernel_rejected: …)` exit 1 |
+| 结果 4（无引擎） | `undetermined axiom_free_theorems (no_verifier: 找不到 lean …)` exit 1 |
+
+这就是科研方向样板的存在理由：**「编过」和「证完」是两件事**，后者只有内核的公理闭包能回答。
+
+## 健康方向：CQL 官方参考实现（2026-12-30 补）
+
+| 事项 | 实测 |
+|---|---|
+| 引擎 | `cql-execution@3.3.3`（CQFramework 官方 JS 参考实现，HL7 CQL），`npm install` 即得，不需要 JDK |
+| 规则 | `measure.elm.json`：40–75 岁筛查区间（`AgeInYearsAt(start of MeasurementPeriod) >= 40 and < 75`，asOf 2023-01-01） |
+| 基准 | `expected.json` 按周岁手算写死，不回填引擎输出（否则只是复述引擎） |
+| 结果 1（干净队列） | `pass cohort_match (cohort_match: 3/3 与手算基准一致)` exit 0 |
+| 结果 2（错队列，p2 生日改到区间内） | `fail cohort_match (cohort_mismatch: p2 expect=false got=true)` exit 1 |
+| 结果 3（p4 缺出生日期） | `undetermined cohort_match (evidence_incomplete: p4 ...)` exit 1 —— **「不知道」不折成「不符合」** |
+| 结果 4（引擎指到空目录） | `undetermined ... (no_verifier ...)`，不静默回退到别的引擎 |
+
+三个方向的三态语义至此一致：引擎不在 → 显式 `undetermined`/`env_gated`；引擎在但不给出判词 → 一样不 pass。
+
+## 全量复跑（9 个 change × 2 场景 = 18 条）
+
+```
+# macOS 本机（Lean / SPICE 无引擎，CQL 有引擎）
+engines lean- ngspice-
+acceptance passed 16 env_gated 2 failed 0 (platform darwin, node v26.13.0)
+
+# Windows admin（Lean 4.37.1 + ngspice 47 + cql-execution 三引擎就位）
+engines lean+ ngspice+
+acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
+```
+
+`env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。
+
+## 多机执行面：Windows admin 已进同一 work 账本（2026-12-30 补）
+
+目的：验收不只「在另一台机器上手动跑一遍」，而是让那台机器成为 Tide/Facet 执行面里的真实节点，账本只有一份。
+
+| 事项 | 实测 |
+|---|---|
+| 账本 | Mac 本机 PG17 `<mac-tailnet-ip>:5432`，库 `facet_work`、schema `fleet`（role `fleetwork`，hba 只放行 tailnet 私有网段） |
+| Windows 侧连通 | `Test-NetConnection <mac-tailnet-ip>:5432` → True；`facet work list --space tide` 读出 458 张卡（与 Mac 同一份） |
+| Windows 侧 CLI | `facet/cli` 在 Mac 构建（esbuild，4.3 MB bundle）→ `npm pack` 1.5 MB tgz → `npm install`（npmmirror）→ `facet --version` = 0.5.6 |
+| 节点登记 | `facet work up --node win-admin --space tide --capabilities windows,lean,ngspice,cql`，20s 内 3 次 tick `ok:true backend=postgres` |
+| 节点可见面 | Mac `facet work nodes --space tide`：`win-admin win32 online cql,lean,ngspice,windows`，与 `win-xinru2/3`、`win-chengsi` 并列 |
+
+于是「让那台机器跑、再合并回来」在账本层面是通的：同一 PG、同一租约、同一证据表。
+
+### 还差的一步：ACP harness（不是网络问题）
+
+`C:\Users\chengsi\AppData\Local\doubao_cli\app\current\doubao.exe` 存在，但从 SSH 会话直接执行返回 `Access is denied`（GUI 会话外不可启动），
+且 9222/9223/9225 没有任何 CDP 监听。也就是说这台机目前只能作为「命令/能力节点」（capabilities 已登记三个引擎），
+还不能承接需要 ACP 会话的 prompt 卡。要补的两条路：
+
+1. 在**交互桌面会话**里带 `--remote-debugging-port=9225` 启动 Doubao，再把 `FACET_WORK_ACP_SPEC` 指到 `scripts/acp-cdp-bridge.mjs`（与 win-xinru2/3 同法）；
+2. 或者把需要跑对话的卡派给已在线的 `win-xinru2` / `win-xinru3`（capabilities 含 `doubao-cdp`）。
+
+纯命令型验收（本仓 18 条）不需要 ACP，已经在 `win-admin` 上跑通。
+
+## 复跑前提
+
+- 目标机需要 Node ≥ 20（用到的都是标准库 + ESM）；
+- 件包自带 `package.json`（`"type": "module"`），没有它 `.js` 会被当 CJS 解析而报错；
+- 断言只看「是否以 `pass ` 开头且退出 0」，不看文字顺序，双语输出不影响判定。

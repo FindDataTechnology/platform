@@ -84,7 +84,7 @@ test("routes: from-template compiles RBAC; authorize allow -> revoke -> deny wit
   dbModule.upsertInstalledPack({
     packId: "pack_rbac_route",
     name: manifest.fleet.name,
-    version: 1,
+    version: "1.0.0",
     manifest,
     report: { agents: [{ id: "tpl-pub", status: "installed" }], skills: [] },
   });
@@ -193,7 +193,7 @@ test("routes: template conditions compile into member rbac; authorize uses args/
   dbModule.upsertInstalledPack({
     packId: "pack_rbac_cond_route",
     name: manifest.fleet.name,
-    version: 1,
+    version: "1.0.0",
     manifest,
     report: { agents: [{ id: "tpl-cond", status: "installed" }], skills: [] },
   });

@@ -81,6 +81,8 @@ export const WORK_USAGE = [
   "                --node <node-id>                         run as this fleet node",
   "                --capabilities <a,b>                     what this node offers",
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
+  "                --node-profile '<json>'                  node hardware/os profile (env FACET_WORK_NODE_PROFILE)",
+  "                                                         e.g. '{\"cpu\":8,\"mem\":16,\"disk\":200,\"gpu\":1,\"os\":\"linux\"}'",
   "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
   "                --tool-name <tool>                       MCP tool called for tool cards (env FACET_WORK_TOOL_NAME; default crawl_run_task)",
   "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
@@ -214,6 +216,27 @@ function parseProjectMap(raw) {
   return out;
 }
 
+// Node hardware/os profile reported on this node's heartbeat: a JSON object
+// `{"cpu":8,"mem":16,"disk":200,"gpu":1,"os":"linux"}` (flag --node-profile or
+// env FACET_WORK_NODE_PROFILE). Absent → the engine detects cpu/mem/disk/os of
+// this host and defaults gpu to 0. Malformed JSON / non-object fails closed.
+function parseNodeProfileJson(raw) {
+  if (raw === undefined || raw === null || raw === true || raw === "") return null;
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+  const text = String(raw).trim();
+  if (!text) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw usageError(`--node-profile / FACET_WORK_NODE_PROFILE must be a JSON object of node profile fields: ${err?.message || err}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw usageError("--node-profile / FACET_WORK_NODE_PROFILE must be a JSON object of node profile fields");
+  }
+  return parsed;
+}
+
 async function buildContext({ flags, deps = {} } = {}) {
   const env = deps.env ?? process.env;
   const explicitRoot = Boolean(strFlag(flags, "root") || (typeof env.FACET_ROOT === "string" && env.FACET_ROOT.trim()));
@@ -225,6 +248,7 @@ async function buildContext({ flags, deps = {} } = {}) {
   const node = strFlag(flags, "node") ?? (typeof env.FACET_WORK_NODE === "string" && env.FACET_WORK_NODE ? env.FACET_WORK_NODE : null);
   const capabilities = parseCapabilityList(flags.capabilities ?? env.FACET_WORK_CAPABILITIES);
   const projects = parseProjectMap(flags.projects ?? env.FACET_WORK_PROJECTS);
+  const profile = parseNodeProfileJson(flags["node-profile"] ?? env.FACET_WORK_NODE_PROFILE);
   // Harness name advertised on this node's heartbeat: FACET_WORK_ACP_SPEC's
   // `harness` is the concrete runner name (`doubao-cdp`, `marvis-cdp` …); the
   // --harness flag is the fallback when no ACP spec is set. A malformed spec
@@ -375,8 +399,14 @@ const openSession = deps.openSession ?? (async (task, meta = {}) => {
     throw usageError("--node-stale-ms must be a positive number");
   }
 
-  const engine = createWorkEngine({ store, space, holder, node, capabilities, projects, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
-  return { engine, store, root, space, holder, node, capabilities, projects, cwd, env, backend: store.backend ?? null, storeUrl, availability };
+  let engine;
+  try {
+    engine = createWorkEngine({ store, space, holder, node, capabilities, projects, profile, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs });
+  } catch (err) {
+    try { store.close(); } catch { /* keep the original error */ }
+    throw err;
+  }
+  return { engine, store, root, space, holder, node, capabilities, projects, profile: engine.profile, cwd, env, backend: store.backend ?? null, storeUrl, availability };
 }
 
 /**
@@ -780,7 +810,7 @@ async function cmdUp({ flags, deps = {} }) {
     });
   };
 
-  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, intervalMs, pid: process.pid }));
+  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, profile: ctx.profile, intervalMs, pid: process.pid }));
   timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
   void tickOnce("boot");
 

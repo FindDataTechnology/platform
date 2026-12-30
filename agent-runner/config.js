@@ -98,6 +98,18 @@ export function loadConfig(env = process.env) {
       const raw = env.AGENT_RUNNER_CHILD_MEM_LIMIT_MB;
       return raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : 1024;
     })(),
+    // Per-child resource boundary (story us-wxr-child-isolation): opt-in only.
+    // Default OFF keeps spawn spec/env/args byte-identical to the legacy path
+    // (telemetry then records isolation=off). When ON every child is armed
+    // with its own memory + CPU ceiling: Linux cgroup v2 when the mount is
+    // usable, otherwise the per-child portable RSS/CPU watchdog (same
+    // side-effect scope: exceeding the ceiling terminates only that child).
+    childIsolation: ["1", "true", "yes", "on", "enabled"].includes(String(env.AGENT_RUNNER_CHILD_ISOLATION ?? "").trim().toLowerCase()),
+    childIsolationMemoryMb: num(env.AGENT_RUNNER_CHILD_ISOLATION_MEMORY_MB, 1024),
+    childIsolationCpuPercent: num(env.AGENT_RUNNER_CHILD_ISOLATION_CPU_PERCENT, 100),
+    childIsolationPollMs: num(env.AGENT_RUNNER_CHILD_ISOLATION_POLL_MS, 500),
+    childIsolationBackend: String(env.AGENT_RUNNER_CHILD_ISOLATION_BACKEND || "auto").trim().toLowerCase() || "auto",
+    childIsolationCgroupRoot: String(env.AGENT_RUNNER_CHILD_ISOLATION_CGROUP_ROOT || "/sys/fs/cgroup").trim() || "/sys/fs/cgroup",
     port: num(env.AGENT_RUNNER_PORT, 8790),
     // Bind host for the ops listener and every agent A2A listener. Cloud
     // deployments leave it unset (0.0.0.0, the historical behavior, byte for
@@ -185,12 +197,6 @@ export function loadConfig(env = process.env) {
   memoryEnabled: env.AGENT_RUNNER_MEMORY_ENABLED === "1",
   memoryUrl: String(env.AGENT_RUNNER_MEMORY_URL || "").replace(/\/+$/, ""),
   memoryToken: env.AGENT_RUNNER_MEMORY_TOKEN || "",
-  // close-acp-memory-loop: mount needs only url+token (memoryMount in
-  // manager.js); capture needs ENABLED on top. Recall preface and the durable
-  // spool are separate switches so each can be turned off alone.
-  memoryPrefaceEnabled: env.AGENT_RUNNER_MEMORY_PREFACE !== "0",
-  memoryPrefaceChars: num(env.AGENT_RUNNER_MEMORY_PREFACE_CHARS, 1200),
-  memorySpoolPath: env.AGENT_RUNNER_MEMORY_SPOOL || "",
   // Observation summary caps (fix-memory-capture-p0 D3): truncation happens at
   // this seam; fd-memory re-sanitizes and re-caps at 2000 on its side.
   memoryIntentMax: num(env.AGENT_RUNNER_MEMORY_INTENT_MAX, 500),

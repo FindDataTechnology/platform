@@ -683,17 +683,13 @@ export function createPackRegistry({ file }) {
     } catch {
       return summary;
     }
-    const projected = projectManifestForLocale(manifest, locale);
     const out = applyLocaleToSummary(summary, manifest, locale);
     // v2 display follows the locale too: the SAME projection that localizes
     // name/description (4.3) yields the localized display block — a declared
-    // promise/outcomes/examples/identity/audience never rewrites the base
+    // promise/outcomes/examples/identity/audience never rewrites the zh base
     // fields; it is its own surface (specs/pack-display-format 透传规则).
-    // For a plain zh request without a zh overlay, keep the pre-overlay shape.
-    if (locale !== "zh" || projected !== manifest) {
-      const localizedDisplay = displayFromObject(projected);
-      if (localizedDisplay) out.display = localizedDisplay;
-    }
+    const localizedDisplay = displayFromObject(projectManifestForLocale(manifest, locale));
+    if (localizedDisplay) out.display = localizedDisplay;
     return out;
   }
 
@@ -1185,7 +1181,7 @@ export function createPackRegistry({ file }) {
         total,
         page: pageNum,
         pageSize: size,
-        packs: rows.map((r) => localizedSummary(r, r, displayLocale)),
+        packs: rows.map((r) => (wantLocale ? localizedSummary(r, r, displayLocale) : summaryOf(r, r))),
       };
     },
 
@@ -2200,7 +2196,7 @@ export function registerPackRoutes(app, {
     // display fields are overlaid together so a card and its dialog agree.
     // Stored-version reads below stay untouched: those are the install truth.
     const displayLocale = resolveLocale({ locale: req.query.locale, acceptLanguage: req.headers["accept-language"] });
-    {
+    if (displayLocale !== "zh") {
       const projected = projectManifestForLocale(pack.manifest, displayLocale);
       if (typeof projected.name === "string" && projected.name.trim()) pack.name = projected.name;
       if (typeof projected.description === "string") pack.description = projected.description;
