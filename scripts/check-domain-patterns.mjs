@@ -39,11 +39,11 @@ if (asJson) {
 } else {
   for (const e of res.errors) console.log(`ERROR ${e.code}${e.file ? ` (${e.file})` : ""}: ${e.message}`);
   for (const w of res.warnings) console.log(`WARN  ${w.code}${w.file ? ` (${w.file})` : ""}: ${w.message}`);
-  console.log(`patterns=${res.counts.patterns} versions=${res.counts.versions} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned} behind=${res.counts.behind} exempt=${res.counts.exempt} module-gap=${moduleCoverage.counts.gap ?? 0} module-missing=${moduleCoverage.counts.missing ?? 0} module-stale=${moduleCoverage.counts.stale ?? 0} module-blocked=${moduleCoverage.counts.moduleBlocked ?? 0}`);
+  console.log(`patterns=${res.counts.patterns} versions=${res.counts.versions} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned} behind=${res.counts.behind} exempt=${res.counts.exempt} module-gap=${moduleCoverage.counts.gap ?? 0} module-missing=${moduleCoverage.counts.missing ?? 0} module-stale=${moduleCoverage.counts.stale ?? 0} module-blocked=${moduleCoverage.counts.moduleBlocked ?? 0} contract-gap=${moduleCoverage.counts.contractGap ?? 0} contract-missing=${moduleCoverage.counts.contractMissing ?? 0} contract-stale=${moduleCoverage.counts.contractStale ?? 0}`);
   if (moduleCoverage.ok === false) {
     for (const r of moduleCoverage.rows) {
       if (r.status === "gap" || r.status === "blocked" || r.status === "unpinned") {
-        console.log(`MODULE ${r.status.toUpperCase()} ${r.domain}: missing=${r.missing} stale=${r.stale} blocked=${r.blocked}${r.blockedDetails?.length ? ` (${r.blockedDetails.map((b) => b.reason).join("; ")})` : ""}`);
+        console.log(`MODULE ${r.status.toUpperCase()} ${r.domain}: missing=${r.missing} stale=${r.stale} blocked=${r.blocked} contract=${r.contract?.rawStatus ?? "none"}${r.blockedDetails?.length ? ` (${r.blockedDetails.map((b) => b.reason).join("; ")})` : ""}`);
       }
     }
   }
@@ -51,7 +51,7 @@ if (asJson) {
     const parts = [];
     if (res.unpinned.length > 0) parts.push(`${res.unpinned.length} 个领域尚未在蓝图声明 pattern`);
     if (res.behind.length > 0) parts.push(`${res.behind.length} 个领域 pin 落后最新范式版本（${res.behind.join(", ")}）`);
-    if (!moduleCoverage.ok) parts.push(`模块文件未齐：gap=${moduleCoverage.counts.gap ?? 0} 领域（missing=${moduleCoverage.counts.missing ?? 0} stale=${moduleCoverage.counts.stale ?? 0} blocked=${moduleCoverage.counts.moduleBlocked ?? 0}）；先跑 node scripts/domain-pattern.mjs apply --all --write --scaffold`);
+    if (!moduleCoverage.ok) parts.push(`模块文件未齐：gap=${moduleCoverage.counts.gap ?? 0} 领域（missing=${moduleCoverage.counts.missing ?? 0} stale=${moduleCoverage.counts.stale ?? 0} blocked=${moduleCoverage.counts.moduleBlocked ?? 0} contract-gap=${moduleCoverage.counts.contractGap ?? 0}）；先跑 node scripts/domain-pattern.mjs apply --all --write --scaffold`);
     console.log(`STRICT: ${parts.join("；")}`);
   }
 }

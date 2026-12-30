@@ -187,6 +187,7 @@ function main() {
     else {
       console.log(`领域 ${args.domain} scaffold${args.write ? "（已写入）" : "（dry-run）"} ok=${res.ok} pattern=${res.pattern.id}@${res.pattern.version}`);
       for (const m of res.modules) console.log(`  [${m.status}] ${m.moduleId} (${m.kind}) ${m.file}${m.reason ? ` — ${m.reason}` : ""}`);
+      if (res.contract) console.log(`  [${res.contract.status}] _contract (contract) ${res.contract.file}${res.contract.reason ? ` — ${res.contract.reason}` : ""}`);
       for (const w of res.written || []) console.log(`  written: ${w.action} ${w.file}`);
       for (const p of res.planned || []) console.log(`  planned: ${p.action} ${p.file}`);
       for (const b of res.blocked || []) console.log(`  blocked: ${b.moduleId} ${b.file} — ${b.reason}`);
@@ -250,7 +251,8 @@ function main() {
         for (const m of report.modules || []) console.log(`  [module:${m.status}] ${m.id}: ${m.detail}`);
         if (report.moduleFiles) {
           const mf = report.moduleFiles;
-          console.log(`  [module-files:${mf.status}] total=${mf.total} missing=${mf.missing} stale=${mf.stale} blocked=${mf.blocked} exempt=${mf.exempt}`);
+          const ct = mf.contract ? ` contract=${mf.contract.status}` : "";
+          console.log(`  [module-files:${mf.status}] total=${mf.total} missing=${mf.missing} stale=${mf.stale} blocked=${mf.blocked} exempt=${mf.exempt}${ct}`);
         }
         for (const g of report.gates || []) console.log(`  [gate:${g.status}] ${g.id}: ${g.detail}`);
         if (report.stories) console.log(`  故事：total=${report.stories.total} ready=${report.stories.ready} verified=${report.stories.verified} draft=${report.stories.draft} other=${report.stories.other}`);
