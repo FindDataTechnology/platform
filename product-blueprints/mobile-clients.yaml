@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 1
+version: 2
 updated: 2026-12-30
 
 vision: >-
@@ -178,6 +178,27 @@ user_stories:
         when: 跑首屏预算检查（预算按路由分级：landing / auth / chat / control-plane，见 scripts/mobile-budget-policy.json）
         then: LCP 与初始 JS 在所属路由级别的上限内、且不超过每页登记的基线（棘轮），超限给出超标来源（哪个 chunk/哪张图）与差多少字节
 
+  - id: S-mobile-tide-debt
+    as_a: 移动端构建负责人
+    i_want: 唯一一处超预算的路由被登记成带余量的债务，而不是放宽所有人
+    so_that: 天花板继续拦阶跃回归，同时账上清楚写着谁欠、欠多少、怎么还
+    status: ready
+    roles: [R-builder]
+    domains: [wanxing, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: /tide 看板路由（实测 1853.8KB 首屏 JS，超出 control-plane 1664KB 上限约 190KB）
+        when: 跑首屏预算检查
+        then: 该路由按 tide-board 类判定，上限 1920KB（只留 66KB 余量），一旦增长仍先撞上限再撞棘轮，且报告点名超额 chunk
+      - id: A2
+        given: 债务被登记
+        when: 有人要把它当成常例给别的路由也开口子
+        then: 新路由落入 tide-board 类必须先在蓝图里加故事，否则回落到 control-plane 并判红
+      - id: A3
+        given: 拆包方案落地（Tide 看板 165KB 页面 chunk / 图表实时依赖按需加载）
+        when: 首屏 JS 降到 control-plane 上限内
+        then: 删除 tide-board 类并把 /tide 归回 control-plane，不许两边都留着
+
   - id: S-mobile-offline-honest
     as_a: 手机重度使用者
     i_want: 断网时看到的是"离线"而不是空列表或错误数据
@@ -267,3 +288,6 @@ history:
   - version: 1
     date: 2026-12-30
     note: 首版：以 parity.md 基线把「移动端整体优化」拆成 11 条可判故事，覆盖架构/闭环/控制面/触控性能/离线/小程序/原生/一致性/多语言
+  - version: 2
+    date: 2026-12-30
+    note: 新增 S-mobile-tide-debt：/tide 实测 1853.8KB 超出 control-plane 1664KB 上限，不放宽通用天花板，改为路由级债务类（上限 1920KB、余量 66KB），并把「拆包完成后删类归位」写成验收条件
