@@ -1518,3 +1518,29 @@ test("real PG: a node that failed at the harness is quarantined and later goals 
     await store.close?.();
   }
 });
+test("real PG: facet goal quarantine CLI accepts --list / --clear as boolean flags", { skip: !pgAvailable }, async () => {
+  const { goalMain } = await import("../facet/cli/goal-commands.mjs");
+  const store = createGoalLoopStore({ url: testUrl });
+  const run = async (argv) => {
+    const out = [];
+    const errs = [];
+    const code = await goalMain(argv, { store, log: (l) => out.push(l), logError: (l) => errs.push(l), syncNarrative: false });
+    return { code, json: out.length ? JSON.parse(out.join("\n")) : null, errs };
+  };
+  try {
+    const parked = await run(["quarantine", "--node", "node-cli", "--seconds", "60", "--reason", "cli-test"]);
+    assert.equal(parked.code, 0);
+    assert.equal(parked.json.node.nodeId, "node-cli");
+    const listed = await run(["quarantine", "--list"]);
+    assert.equal(listed.code, 0, JSON.stringify(listed.errs));
+    assert.equal(listed.json.nodes.some((q) => q.nodeId === "node-cli"), true);
+    const cleared = await run(["quarantine", "--node", "node-cli", "--clear"]);
+    assert.equal(cleared.code, 0, JSON.stringify(cleared.errs));
+    assert.equal(cleared.json.cleared, 1);
+    const after = await run(["quarantine", "--list"]);
+    assert.equal(after.json.nodes.some((q) => q.nodeId === "node-cli"), false);
+  } finally {
+    await store.clearNodeQuarantine("node-cli").catch(() => {});
+    await store.close?.();
+  }
+});

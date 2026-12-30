@@ -115,6 +115,7 @@ export const GOAL_USAGE = [
 const BOOLEAN_FLAGS = new Set([
   "json", "help", "scan", "dry-run", "no-dispatch", "no-ci", "no-blueprints", "no-changes", "no-artifacts",
   "auto-continue", "watch", "wait", "all", "due-only", "force", "progress",
+  "list", "clear",
 ]);
 
 function parseGoalArgs(argv) {
