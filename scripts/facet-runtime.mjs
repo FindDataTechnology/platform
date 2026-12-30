@@ -379,6 +379,23 @@ export function liveLeases(runtimeDir, { now = Date.now(), pidAlive = isPidAlive
   });
 }
 
+/** Is a pid recorded in the lock still a live process? EPERM means alive-but-other-user. */
+function lockHolderAlive(lockDir) {
+  let pid;
+  try {
+    pid = Number.parseInt(fs.readFileSync(path.join(lockDir, "pid"), "utf8").trim(), 10);
+  } catch {
+    return null; // no pid file: fall back to the mtime rule
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
 export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
   const lockDir = path.join(runtimeDir, "sync.lock");
   fs.mkdirSync(runtimeDir, { recursive: true });
@@ -395,7 +412,12 @@ export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
     if (err.code !== "EEXIST") throw err;
     try {
       const stat = fs.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs > staleMs) {
+      // A lock whose holder pid is GONE is stale immediately, not in 30 minutes:
+      // a sync killed mid-run (SIGKILL, terminal closed) otherwise blocks every
+      // later sync with "another sync holds the lock" for half an hour while
+      // nothing holds it at all (2026-12-30, lock left by a dead pid).
+      const alive = lockHolderAlive(lockDir);
+      if (alive === false || Date.now() - stat.mtimeMs > staleMs) {
         fs.rmSync(lockDir, { recursive: true, force: true });
         return acquireLock(runtimeDir, { staleMs });
       }
@@ -1068,12 +1090,31 @@ export function restartServices(config, log) {
   const failures = [];
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
   for (const label of config.restartLabels || []) {
-    const target = uid === null ? label : `gui/${uid}/${label}`;
-    const result = spawnSync("launchctl", ["kickstart", "-k", target], { encoding: "utf8" });
-    if (result.error || result.status !== 0) {
-      const detail = (result.stderr || result.stdout || result.error?.message || "").trim();
-      failures.push(`${label}: ${detail || `exit ${result.status}`}`);
-      log(`restart failed: ${label} (${detail || `exit ${result.status}`})`);
+    const attempts = uid === null ? [label] : [`gui/${uid}/${label}`, label];
+    let restarted = false;
+    let detail = "";
+    for (const target of attempts) {
+      // A service that was kicked seconds earlier can transiently drop out of
+      // the domain while launchd re-materializes it; the first attempt then
+      // answers "Could not find service … in domain for user gui: 501" and the
+      // whole release gets rolled back over a healthy service (seen
+      // 2026-12-30: broker failed, the other four labels restarted fine, a
+      // manual kickstart of the same label succeeded immediately). Retry
+      // briefly, and fall back to the bare label for non-GUI audit sessions.
+      for (let attempt = 1; attempt <= 3 && !restarted; attempt += 1) {
+        const result = spawnSync("launchctl", ["kickstart", "-k", target], { encoding: "utf8" });
+        if (!result.error && result.status === 0) {
+          restarted = true;
+          break;
+        }
+        detail = (result.stderr || result.stdout || result.error?.message || "").trim() || `exit ${result.status}`;
+        if (attempt < 3) spawnSync("/bin/sleep", ["1"]);
+      }
+      if (restarted) break;
+    }
+    if (!restarted) {
+      failures.push(`${label}: ${detail}`);
+      log(`restart failed: ${label} (${detail})`);
     } else {
       log(`restarted ${label}`);
     }

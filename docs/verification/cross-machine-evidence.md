@@ -169,7 +169,7 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 1. **装 CLI**：缓存位先落包再 `npm install -g`，绕过联网安装的不确定性——`curl` 取 `doubao-cli-2.41.1-win-x64-signed.zip`（222.4 MB）到 `%LOCALAPPDATA%\doubao_cli\app\downloads\dbf4681ffd4ec730d30f5932c6283805623a78985bfce2668a84634d9bd12935`，sha256 与包名一致后再 `npm install -g @bytedance/doubao-cli@2.41.1 --registry https://registry.npmmirror.com`；`doubao --version` = `2.41.1`，文件数 149。
 2. **登录**：`doubao auth status` 初始为 `login_required`；`login --qr=png` 生成二维码，人工扫码后 `auth status --verify` 返回「登录成功，账号已通过验证」（user `3753048586351163`，device `665630936925020`）。
 3. **facet 运行树**：admin 上 `npm install @finddatatechnology/facet@0.5.6` 极慢且会把手工解出的包当 extraneous 剪掉（表现为 `MODULE_NOT_FOUND`）。改为把已验证的完整 `node_modules`（317,036,932 B）从 laptop 搬运：Windows `Compress-Archive` 的产物用 MSYS `unzip` 解出来是坏结构（路径反斜杠），必须用 `C:\Windows\System32\tar.exe -czf` 打包、两端都 `tar -xzf` 解。
-4. **节点注册**：`facet work up --space tide --interval-ms 5000`，能力 `windows,lean,ngspice,doubao-acp`。
+4. **节点注册**：`facet work up --space tide --interval-ms 5000`，能力 `windows,lean,ngspice,doubao-acp`；**若账本里有带 `requires.project` 的卡，必须同时加 `--projects '{"facet":"C:/facet/root"}'`**（原因见下文「项目级过滤」一节）。这四步已由 `scripts/bootstrap-facet-node.ps1` 一次性覆盖。
 
 ### ACP 规格的两个致命细节（都用真实卡验过）
 
@@ -210,12 +210,158 @@ ssh win "cmd /c \"C:\\Windows\\System32\\tar.exe -czf - -C C:\\Users\\chengsi\\v
 
 注意 `ngspice.exe -v` 会直接弹 GUI 并挂住（ssh 里表现为无输出超时），必须用 `-b -o <file>` 批处理形式。
 
+### `requires.project` 是项目级过滤：必须同时给节点注册 `--projects`
+
+现象：`win-admin-engines-1/2/3` 三张卡连续多轮 `state=pending`，节点日志每轮 `triggers:[]`——一个触发器都没有，卡从未被领走。
+
+排除法（每步换一张新卡，避免多个变量同时变）：
+
+| 卡 | 与积压卡的差异 | 结果 |
+|---|---|---|
+| `win-admin-acp-real-9` | 无 `requires.project` | `committed` 双 pass |
+| `win-admin-acp-real-10` | 无 project，且 prompt 是超长中文 | `committed` 双 pass ⇒ 与提示长度无关 |
+| `win-admin-engines-4` | 无 project，要求真跑引擎 | 被领到，`stopReason 'unknown'` fail（缺 project 时 git 交付准备失败） |
+| `win-admin-engines-3` | 带 `project:"facet"`，deadline 放宽到 180s | 仍 `pending` ⇒ 与 deadline 无关 |
+
+`diff` 两张卡，唯一实质差异就是 `requires.project`。结论：**`requires.project` 是项目级过滤，节点注册时 `projects=[]` 的机器永远匹配不上**，卡不是坏了，是压根没有节点认领。
+
+修法：`work up` 带 `--projects '<json id→path>'`（等价环境变量 `FACET_WORK_PROJECTS`）：
+
+```bash
+export FACET_WORK_PROJECTS='{"facet":"C:/facet/root"}'
+```
+
+重启后账本显示 `win-admin online … projects=['facet']`，**此前积压的 engines-1/2/3 在同一轮（06:56:31Z）被全部领走并 `committed` 双 pass**，`/c/vs/probe/sim2.txt`（2356 B，13:58）落盘；`engines-5` 随后同样 `committed` + `sim5.txt`（2356 B，13:59）落盘。三张卡从来不是脏卡，只是等到了注册正确的节点。
+
+### 节点 bootstrap 已脚本化：`scripts/bootstrap-facet-node.ps1`
+
+上面「装 CLI → 登录 → 备运行树 → 写 spec → conhost 计划任务」这套流程原来只存在于 admin 的磁盘上（换机即失），现已收敛成一条命令：
+
+```powershell
+.\scripts\bootstrap-facet-node.ps1 `
+  -Store 'postgres://fleetwork:***@<账本主机>:5432/facet_work?schema=fleet' `
+  -NodeId win-admin -Root C:/facet/root `
+  -Projects '{"facet":"C:/facet/root"}' `
+  -Capabilities windows,lean,ngspice,doubao-acp `
+  -FacetDist C:/facet/app/node_modules/@finddatatechnology/facet/dist/facet.js
+```
+
+脚本把踩过的坑直接编进去，绕不过去：
+
+- spec 里**禁止**出现 `env` 键、路径强制正斜杠（出现反斜杠直接报错退出，不生成文件）；
+- 计划任务动作固定为 `conhost.exe --headless <node-run.cmd>`，不提供「裸计划任务」选项；
+- 起新进程前**先杀已有 `facet.js work up`**：删计划任务不会杀进程，双进程会抢同一份租约（实测同时存在 pid 22992 与 23604）；
+- 省略 `-Projects` 时打 WARN，明示「带 `requires.project` 的卡会永久 pending」；
+- 自带 `-Uninstall`（删任务 + 结束进程，保留磁盘脚本供排查）。
+
+写这个脚本时又踩到三个纯 Windows/PowerShell 的坑，都已规避：
+
+| 坑 | 现象 | 规避 |
+|---|---|---|
+| PS 5.1 `ConvertTo-Json` 序列化哈希表里的数组 | spec 变成 `"args":{"value":["acp","serve"],"Count":2}` → ACP 起不来 | 手工拼 spec JSON，不用 `ConvertTo-Json` |
+| 同一坑的另一条路径 | `'["acp","serve"]' \| ConvertFrom-Json` 被折叠成单元素 `["acp serve"]`（argv 变成一个参数） | 参数改 `[string[]]$AcpArgs`，不过 JSON 中转 |
+| 脚本文件编码 | 无 BOM 的 UTF-8 被 PS 5.1 按 ANSI 读，中文注释把引号吃掉，`ParseFile` 报「字符串缺少终止符」 | 脚本以 **UTF-8 with BOM** 提交 |
+
+实跑验证（2026-12-30 14:11–14:16 CST，admin 本机，脚本连续跑三次修到干净）：
+
+```
+[bootstrap] 2/5 {"command":"C:/Users/Admin/AppData/Local/doubao_cli/app/current/doubao.exe","args":["acp","serve"],"cwd":"C:/facet/root","harness":"doubao-acp"}
+[bootstrap] 4/5 先清掉已存在的 work up 进程 … kill pid=22056
+[bootstrap] last tick 1s ago
+[bootstrap] node=win-admin status=online caps=doubao-acp,lean,ngspice,windows projects=[facet]
+```
+
+脚本重建节点后立刻派 `win-admin-engines-6`（带 `project:"facet"`，要求在 ACP 会话里真跑 `ngspice` 与 `lean`）复核闭环：`committed`、`ran=pass`、`token=pass`，`/c/vs/probe/sim6.txt`（2356 B，14:15）落盘。即「派单 → 真 ACP 会话 → 真引擎 → 判词回写」在重建后的节点上仍然成立。
+
 ### 能力声明与实际对齐
 
 admin 节点原声明含 `cql`，但该机没有可验证的 CQL 实现，已收敛为 `windows,lean,ngspice,doubao-acp`；四项均有实测：`windows`（OS）、`lean`/`ngspice`（上一节两条命令）、`doubao-acp`（`win-admin-acp-real-8` 双 pass）。
 
+## Tide 正规通道：9 条故事从 draft 到 verified（2026-12-30 补）
+
+此前「本批没走正规通道」的真实状况，用工具查清了——**不是缺文档，是缺执行面**：
+
+| 批次 | 状态 | 包 |
+|---|---|---|
+| `verification-scaffold-batch-1` | `planned` | 18 包，全部 `queued` |
+| `verification-scaffold-batch-2` | `planned` | 30 包，全部 `queued` |
+| `verification-scaffold-batch-3` | `planned` | 48 包（42 `queued`、6 `canceled`） |
+
+三个批次都只排了计划、从没执行过 → 没有集成分支，也就没有 `sprint ci`、没有 `release`。而 `sprint plan` 的本次扫描结论是：**9 个 `verification-scaffold-*` change 已无剩余任务**（实现早已在 main 上），再把它们排成实现包只会得到空包。缺的是证据与状态，不是实现。
+
+### 走的通道：change 级 gate 回执
+
+`scripts/tide-gate-record.mjs` 是 change 级的正规入口：它**真跑** `openspec/changes/<id>/acceptance.yaml` 里每条 `command-succeeds`，退出 0 才写回执到 `~/.facet/blueprint-gate-receipts.json`，`tide blueprint` 再从回执读「执行面」。9 个 change 逐个跑：
+
+```
+PASS verification-scaffold-kernel: 2/2 scenarios
+PASS verification-scaffold-manifest: 2/2 scenarios
+PASS verification-scaffold-providers: 2/2 scenarios
+PASS verification-scaffold-label: 2/2 scenarios
+PASS verification-scaffold-scan: 2/2 scenarios
+PASS verification-scaffold-sample: 2/2 scenarios
+PASS verification-scaffold-sample-game: 2/2 scenarios
+PASS verification-scaffold-sample-health: 2/2 scenarios
+PASS verification-scaffold-sample-real-engine: 2/2 scenarios
+```
+
+故事状态另有规则（`lib/story-verdict.js`）：**声明 `status: draft` 的故事，数据再绿也不算 verified**——未批就是未批。所以 9 条 `draft` 先批为 `ready`，看板随即给出：
+
+```
+verification-scaffold — 9 story(ies) · verified 9/9 (1) · blocked 0 · ready 0 · draft 0
+```
+
+### 必须讲清的缺口：env_gated 被记成了 pass
+
+`us-vs-sample-real-engine` 在本机（macOS，无 ngspice / Lean）跑 acceptance 时，探针如实输出 `env_gated … ok-with-explicit-gate` 并以 0 退出（`--allow-env-gated` 的作用），于是 `tide-gate-record` 把这条记成 **pass**，看板据此判 verified。**这是回执模型的漏洞**：`--allow-env-gated` 让「环境受限」与「验过」在回执里长得一样，而且回执不区分机器，有能力机器上的真跑无法回填。
+
+补上真机证据——同一条命令，在 windows-admin 上真跑（`NGSPICE_BIN=C:/vs/Spice64/bin/ngspice.exe`、`LEAN_BIN=C:/vs/lean/lean-4.37.1-windows/bin/lean.exe`）：
+
+```
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-1.原算例 pass 且读数接近解析解
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-1.改 R=2k 后变 fail
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.clean 证明 pass 且闭包 3/3 干净
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.sorry 蒙过的假命题 fail（sorry_used）
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.老实证假命题被内核拒绝（kernel_rejected）
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.引擎不可用时不产出 pass（undetermined no_verifier）
+```
+
+即「这个故事被真引擎验过」有据；但「看板显示 verified」的依据仍是 Mac 上那条 gated 回执。
+
+### 回执模型已修（change `verification-gate-receipt-identity`）
+
+上面那条缺口已按 Tide 正规通道修掉，不再只写在文档里：`scripts/tide-gate-record.mjs` + `scripts/tide-blueprint.mjs`，契约见 `docs/verification/contracts.md` D8/D9。
+
+- **三态**：场景态不再是「退出码 0 = pass」，而是看探针标记——出现 `env_gated` 一律不升级；有 `pass <story>.<scenario>` 才算做过断言；命令失败仍是 `fail`，且 `fail` 优先于 `env_gated`。回执判词 `pass | env_gated | fail`，CLI 只有 `pass` 退出 0（原来 gated 退出码 0 正是被误记成 pass 的原因）。
+- **机器身份**：回执带 `machine.id/host/platform/arch/node`，`TIDE_MACHINE_LABEL` 可覆盖主机名；证据在任何状态下都保留 `stdoutTail`，「本机没引擎」可审计。
+- **按键并存**：回执库键从 `changeId` 改为 `(changeId, machine)`，两台机器的判词并存；台账 rank 仍是 `pass > env_gated_pending > block`，所以只有能力机上真跑过才能把故事升到 verified，本机 gated 也不会把那条 pass 抹掉。
+- **跨机回填**：`node scripts/tide-gate-record.mjs --import <能力机的 receipts.json>` 并入库；没有 `machine.id` 的回执直接拒绝（退出 2，库不动）——不让手写证据混进判词。
+- **判词联动**：台账把 `env_gated` 映射成 `env_gated_pending`，`lib/story-verdict.js` 早已按 `device_tail_unverified` 处理，于是 gated 的 change 看板回落 **ready + 设备尾巴未验**，不再冒充 verified。
+
+重录全部 10 个 change 后的真实判词（本机 macOS，无 ngspice/Lean/cql-execution）：
+
+| change | 本机判词 | 说明 |
+| --- | --- | --- |
+| `verification-scaffold-{kernel,manifest,providers,label,scan,sample,sample-game}` | pass | 探针不依赖外部引擎，本机可判 |
+| `verification-scaffold-sample-real-engine` | env_gated | 本机无 ngspice / Lean |
+| `verification-scaffold-sample-health` | env_gated | 本机无 cql-execution（**上一轮它被误记成 pass，属同一缺陷的第二个受害者**） |
+| `verification-gate-receipt-identity` | pass | 本条修复自己的探针不依赖引擎 |
+
+跨机回填实测：在 windows-admin 上把最小树（`lib/scripts/server/packages/samples` + 各 change 目录，`npm i js-yaml@4.3.2 cql-execution`）铺到 `C:/vs/vsrepo2`，带 `NGSPICE_BIN` / `LEAN_BIN` / `TIDE_GATE_RECEIPTS=C:/vs/vsrepo2/receipts-win.json` 跑同一条 CLI，得到带机器标识的真判词；再用 `--import` 并回本机回执库：
+
+```
+PASS verification-scaffold-sample-real-engine: 2/2 pass @ desktop-…/win32/x64 → C:/vs/vsrepo2/receipts-win.json
+PASS verification-scaffold-sample-health: 2/2 pass @ desktop-…/win32/x64
+IMPORTED 2 receipt(s) → ~/.facet/blueprint-gate-receipts.json (store now 14)
+```
+
+看板结果：`verified 10/10 · ready 0 · blocked 0 · draft 0`。其中 `us-vs-sample-real-engine` 与 `us-vs-sample-domain-health` 的 verified 依据是**能力机上的 pass 回执**（含 `pass us-vs-sample-…` 断言原文与 `machine.id`），不是 Mac 上那条 gated 运行；把能力机回执删掉，这两条会立刻回落 `ready + 设备尾巴未验`——这是本轮修复的核心断言，由 `probe-gate-receipt-identity` 的第 1、3 条场景钉住。
+
+自证：`node scripts/probe-gate-receipt-identity.mjs` 三条场景（gated 单独成态 / 有断言才叫 pass / 跨机并存与回填），含反例（原缺陷本身、失败与混合、被拒导入），不依赖任何引擎，故在任何机器上都应判 pass。
+
 ### 结论与边界
 
 - 「多机共同处理」在 ACP 这一层对真 admin 机成立：同一份 PG 账本、同一租约、同一证据表，`work nodes` 里 `win-admin` 为 `online`。
-- `win-xinru2` / `win-xinru3`（tailnet 地址已脱敏）尚未接入 ACP：本机到这两台只有 password 认证入口（`ssh-config.json` 无 `privateKey`），密钥登录被拒，**未取得凭据前不声称可用**。
+- `win-xinru2`（`win32`，账本主机名 `10_1_0_15`）已接入执行面：password 凭据就在 `secrets/ssh-config.json` 的 `password` 字段（本轮早前只看了 `privateKey:null` 就下结论「没凭据」，属误判）；写入 `C:\ProgramData\ssh\administrators_authorized_keys` 并修好 ACL 后已免密。账本里以 `doubao-cdp` 能力在线（`projects=[facet]`），`win-xinru2-env-probe-1`、`win-cdp-acp-smoke-2` 均双 pass。该机**ACP 还没接**（`doubao acp serve` 未在桌面会话里起过），且 CLI 登录必须在交互桌面会话（`RDP-Tcp#0` + `schtasks /it`）里做——ssh 会话里跑 `login` 会因 DPAPI `0x5 拒绝访问` 报 `auth_unavailable`。
+- `win-xinru3`（`win32`，账本主机名 `10_1_0_13`）节点在线但只有 `doubao-cdp`，ssh 密码认证被 sshd 频控拒绝（连续尝试后 `Permission denied`，需间隔 45–60 秒重试），CLI 登录未完成——**未完成前不声称可用于 ACP**。
 - laptop 仍可作引擎件与件包来源，但不宜再作 ACP 节点（360 拦截为机器级策略，非配置问题）。

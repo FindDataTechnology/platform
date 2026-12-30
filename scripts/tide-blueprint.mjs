@@ -376,6 +376,21 @@ export function latestReview(reviews) {
  * IS `tide admit`, so their gate events describe the admission process, not the
  * implementation (see `isMergeAdmissionCard` in lib/wave-ledger.js).
  */
+/**
+ * Receipt verdict → the board's execution-face vocabulary. An `env_gated`
+ * receipt means "this machine had no engine and proved nothing": it lands as
+ * `env_gated_pending` (rank 3, below pass), so the story stays ready instead of
+ * being upgraded to verified. Only a receipt whose probe actually printed
+ * `pass <story>.<scenario>` can rank as pass.
+ */
+export function gateVerdictFromReceipt(receipt) {
+  const raw = String(receipt?.verdict ?? "").toLowerCase();
+  if (raw === "pass") return "pass";
+  if (raw === "env_gated" || raw === "env_gated_pending") return "env_gated_pending";
+  if (raw === "fail" || raw === "block") return "block";
+  return null;
+}
+
 export async function gatesFromLedger({ dbPath = null, repos = new Map(), self = "paas-tide", root = DEFAULT_ROOT, receiptsPath = null } = {}) {
   let ledger;
   try {
@@ -586,8 +601,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
     let receiptsUsed = 0;
     for (const receipt of receiptRows) {
       const changeId = String(receipt.changeId ?? "").trim();
-      const raw = String(receipt.verdict ?? "").toLowerCase();
-      const verdict = raw === "pass" ? "pass" : raw === "fail" || raw === "block" ? "block" : null;
+      const verdict = gateVerdictFromReceipt(receipt);
       if (!changeId || !verdict) continue;
       const repoId = typeof receipt.repo === "string" && receipt.repo.trim() ? receipt.repo.trim() : self;
       const key = gateKey(repoId, changeId);
@@ -597,7 +611,7 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
       if (prev && (receiptRank(prev.verdict) > receiptRank(verdict) || (receiptRank(prev.verdict) === receiptRank(verdict) && prev.at > at))) continue;
       const checks = Array.isArray(receipt.checks) ? receipt.checks : [];
       harvestStoryEvidence(changeId, { checks }, at);
-      execution.set(key, { at, changeId, repo: repoId, verdict, checks, via: "receipt" });
+      execution.set(key, { at, changeId, repo: repoId, verdict, checks, machine: receipt.machine ?? null, via: "receipt" });
       receiptsUsed += 1;
     }
     // One row per (repo, change), both faces named on it.
@@ -630,6 +644,9 @@ export async function gatesFromLedger({ dbPath = null, repos = new Map(), self =
             }
             : null,
           checks: exec?.checks ?? [],
+          // Which machine ran the execution face: a gate that only ever ran on
+          // an engine-less box must be visible as such on the board.
+          machine: exec?.machine ?? null,
           // The EXECUTION face's time only: gate acceptance items are proved
           // when the gate ran, so a later review must not make old evidence
           // look fresh (evidence validity compares this with `updated`).

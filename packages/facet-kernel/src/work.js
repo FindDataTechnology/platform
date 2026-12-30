@@ -93,6 +93,11 @@ export const CARD_FIELDS = Object.freeze([
   "cadence",
   "workbench",
   "space",
+  // Dependency edges (interpreted): ids of cards in the same space that must
+  // reach `committed` before this card is allowed to run. Absent/empty means
+  // "no dependency" — a card with no `needs` keeps its previous behaviour, so
+  // existing cards are untouched.
+  "needs",
   // Carried, not interpreted: the flow/site a card belongs to, the import tag,
   // the upstream/guard wiring, and the ledger identity overrides.
   "flow",
@@ -137,7 +142,14 @@ const NORMALIZED_CARD_FIELDS = Object.freeze(new Set([
   "cadence",
   "workbench",
   "space",
+  "needs",
 ]));
+
+/** A card may depend on at most this many upstream cards. */
+export const MAX_CARD_NEEDS = 64;
+
+/** Upper bound on a node's in-tick concurrency (`tick(now,{slots})`). */
+export const MAX_TICK_SLOTS = 64;
 
 /**
  * Fields that would smuggle a host handle into the envelope (`task-contract`:
@@ -562,6 +574,26 @@ function normalizeRequires(requires) {
   return out;
 }
 
+/**
+ * `needs`: the card-level dependency edges. Normalized here (dedup, order kept)
+ * so every consumer sees the same list; existence and cycles are checked by
+ * `declare` because only the space knows its other cards.
+ */
+function normalizeNeeds(raw, { selfId = null } = {}) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) fail("INVALID_CARD", "card.needs must be an array of card ids", { legal: "needs: [cardId, ...]" });
+  const out = [];
+  for (const [i, entry] of raw.entries()) {
+    if (typeof entry !== "string" || !entry.trim()) fail("INVALID_CARD", `card.needs[${i}] must be a non-empty card id string`);
+    const id = entry.trim();
+    if (selfId && id === selfId) fail("INVALID_CARD", `card.needs[${i}] points at the card itself ('${id}')`);
+    if (out.includes(id)) continue;
+    out.push(id);
+  }
+  if (out.length > MAX_CARD_NEEDS) fail("INVALID_CARD", `card.needs declares more than ${MAX_CARD_NEEDS} upstream cards`);
+  return out;
+}
+
 function normalizeListings(listings) {
   if (listings === undefined || listings === null) return [];
   if (Array.isArray(listings)) return listings.filter(isObject);
@@ -752,6 +784,15 @@ export function createToolExecutor({ name = "tool", capabilities = [], endpoint,
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       if (timer && typeof timer.unref === "function") timer.unref();
+      const callStartedMs = Date.now();
+      const timing = () => {
+        const endedMs = Date.now();
+        return {
+          startedAt: new Date(callStartedMs).toISOString(),
+          endedAt: new Date(endedMs).toISOString(),
+          durationMs: endedMs - callStartedMs,
+        };
+      };
       try {
         const args = task.card?.input?.arguments ?? task.card?.input?.input ?? {};
         const res = await fetchImpl(endpoint, {
@@ -761,21 +802,21 @@ export function createToolExecutor({ name = "tool", capabilities = [], endpoint,
           signal: controller?.signal,
         });
         if (!res.ok) {
-          return { success: false, output: "", facts: {}, error: `http ${res.status}`, evidence: { httpStatus: res.status } };
+          return { success: false, output: "", facts: timing(), error: `http ${res.status}`, evidence: { httpStatus: res.status } };
         }
         const body = await res.json();
-        if (body?.error) return { success: false, output: "", facts: {}, error: body.error.message ?? String(body.error) };
+        if (body?.error) return { success: false, output: "", facts: timing(), error: body.error.message ?? String(body.error) };
         const content = Array.isArray(body?.result?.content) ? body.result.content : [];
         const output = content.filter((part) => part?.type === "text").map((part) => part.text).join("\n");
         return {
           success: body?.result?.isError !== true,
           output,
-          facts: {},
+          facts: timing(),
           artifacts: Array.isArray(body?.result?.artifacts) ? body.result.artifacts : [],
           evidence: { jsonrpc: body },
         };
       } catch (err) {
-        return { success: false, output: "", facts: {}, error: err?.message || String(err) };
+        return { success: false, output: "", facts: timing(), error: err?.message || String(err) };
       } finally {
         if (timer) clearTimeout(timer);
       }
@@ -869,7 +910,20 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop", retryable: false };
           }
           const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
-          const raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
+          // The harness owns the only honest wall clock for a turn: the kernel
+          // is a pure state machine driven by injected `now`, so without these
+          // two stamps every settled card would report the tick instant as both
+          // start and end. Measured here, carried on the draft, and copied into
+          // the evidence + ledger rows by settlement.
+          const turnStartedMs = Date.now();
+          let turnEndedMs = turnStartedMs;
+          let raw;
+          try {
+            raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
+          } finally {
+            turnEndedMs = Date.now();
+          }
+          const turnTiming = { turnStartedAt: new Date(turnStartedMs).toISOString(), turnEndedAt: new Date(turnEndedMs).toISOString(), turnMs: turnEndedMs - turnStartedMs };
           const result = isObject(raw) ? raw : { text: raw };
           const stopReason = result.stopReason ?? null;
           const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
@@ -901,6 +955,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             facts: {
               ...extraFacts,
               harness: harnessName,
+              ...turnTiming,
               ...(stopReason === null ? {} : { stopReason }),
               ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),
@@ -913,6 +968,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             },
             evidence: {
               ...extraEvidence,
+              ...turnTiming,
               stopReason,
               ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),
@@ -1318,6 +1374,7 @@ export function validateRunCard(card) {
   if (card.deadline === undefined) fail("INVALID_CARD", "card.deadline is required (no default is fabricated)", { legal: "deadline: { seconds_max: number }" });
   if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) fail("INVALID_CARD", "card.deadline.seconds_max must be a positive number");
   const requires = normalizeRequires(card.requires);
+  const needs = normalizeNeeds(card.needs, { selfId: typeof card.id === "string" ? card.id : null });
   const allowedHarnesses = Array.isArray(card.allowed_harnesses) ? card.allowed_harnesses.map(String) : [];
   // Carry the fields the kernel does not interpret instead of dropping them, so
   // a card survives export → import with its flow/site/identity intact.
@@ -1339,6 +1396,7 @@ export function validateRunCard(card) {
     space: typeof card.space === "string" && card.space ? card.space : null,
     workbench: typeof card.workbench === "string" && card.workbench ? card.workbench : null,
     cadence: card.cadence ? parseCadence(card.cadence) : null,
+    needs,
     ...carried,
   };
 }
@@ -1395,8 +1453,14 @@ export function createWorkEngine({
   tickTtlMs = 60_000,
   taskTtlMs = 300_000,
   nodeStaleMs = null,
+  slots = 1,
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
+  // This node's steady-state concurrency: how many due cards one tick runs at
+  // once. 1 (default) = the historical strictly-serial tick. Cards on other
+  // nodes are unaffected; `card.workbench` still serializes cards that share a
+  // workspace, because they contend for the same task lease.
+  const defaultSlots = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots) || 1)));
   const registry = executors && typeof executors.match === "function" ? executors : createExecutorRegistry({ executors });
   const localLedger = createLocalLedger(store);
   const ledgerSink = ledger && typeof ledger.append === "function" ? ledger : localLedger;
@@ -1474,6 +1538,67 @@ export function createWorkEngine({
   }
 
   /**
+   * Dependency readiness (`card.needs`). A card runs only when every upstream
+   * card has committed. Three outcomes per upstream:
+   *   · satisfied   — state `committed`, or a recurring card whose LAST run
+   *                   committed (it re-armed to `pending` afterwards, but the
+   *                   work the consumer needs is done);
+   *   · blocked     — still pending/working/leased: wait, do not settle;
+   *   · dead        — `not_executed`/`abandoned` or the row is gone: the edge
+   *                   can never satisfy, so this card settles `upstream_not_executed`
+   *                   instead of hanging forever.
+   */
+  function needsReadiness(task) {
+    const needs = Array.isArray(task?.card?.needs) ? task.card.needs : [];
+    if (needs.length === 0) return { ready: true, waitingOn: [], dead: [] };
+    const waitingOn = [];
+    const dead = [];
+    for (const id of needs) {
+      const upstream = store.getTask(id);
+      if (!upstream) { dead.push(id); continue; }
+      const committed = upstream.state === "committed" || upstream.lastRunState === "committed";
+      if (committed) continue;
+      if (upstream.state === "not_executed" || upstream.state === "abandoned") dead.push(id);
+      else waitingOn.push(id);
+    }
+    return { ready: waitingOn.length === 0 && dead.length === 0, waitingOn, dead };
+  }
+
+  /**
+   * Declare-time graph guard: every `needs` id must be a card in this space,
+   * and adding the edge must not close a cycle. Both are cheap, both prevent a
+   * permanent silent wait that no tick could ever resolve.
+   */
+  function assertNeedsResolvable(normalized, taskId, taskSpace) {
+    const needs = Array.isArray(normalized.needs) ? normalized.needs : [];
+    if (needs.length === 0) return;
+    for (const id of needs) {
+      const upstream = store.getTask(id);
+      if (!upstream) {
+        fail("NEEDS_UNKNOWN_CARD", `card.needs references '${id}' which is not declared`, { needs });
+      }
+      if ((upstream.space ?? space) !== taskSpace) {
+        fail("NEEDS_CROSS_SPACE", `card.needs references '${id}' in space '${upstream.space ?? space}', this card is in '${taskSpace}'`, { needs });
+      }
+    }
+    // Walk upstream from each direct need; reaching taskId means the new edge
+    // would close a cycle.
+    const seen = new Set();
+    const stack = [...needs];
+    while (stack.length) {
+      const id = stack.pop();
+      if (id === taskId) {
+        fail("NEEDS_CYCLE", `card.needs would close a dependency cycle through '${taskId}'`, { needs });
+      }
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const upstream = store.getTask(id);
+      const upNeeds = Array.isArray(upstream?.card?.needs) ? upstream.card.needs : [];
+      for (const next of upNeeds) stack.push(next);
+    }
+  }
+
+  /**
    * Lease fencing: is the task lease this execution holds still the live one
    * (same holder, same generation, not expired)? A resumed node whose lease
    * was recovered/stolen by another node must not settle the row.
@@ -1525,9 +1650,14 @@ export function createWorkEngine({
     task.lastRunState = "not_executed";
     task.stateReason = reason;
     task.runs = (task.runs ?? 0) + 1;
-    const terminal = !task.cadence || task.cadence.kind === "at" || (task.cadence.maxRuns != null && task.runs >= task.cadence.maxRuns);
+    // `forceTerminal`: a structural failure (a dead dependency edge) is not a
+    // missed window, so a recurring card must NOT be re-armed into the same
+    // dead edge next period — it ends here and waits for a human to fix the
+    // plan. Time-based misses keep the recurring re-arm below.
+    const terminal = extra.forceTerminal === true || !task.cadence || task.cadence.kind === "at" || (task.cadence.maxRuns != null && task.runs >= task.cadence.maxRuns);
     if (terminal) {
-      patch(task, "not_executed", { reason, lastRunState: "not_executed", nextAt: null, ...extra });
+      const { forceTerminal, ...rest } = extra;
+      patch(task, "not_executed", { reason, lastRunState: "not_executed", nextAt: null, ...rest });
     } else {
       // Recurring: the honest miss is recorded and the next future window is
       // armed — old windows are NOT replayed.
@@ -1651,9 +1781,23 @@ export function createWorkEngine({
     const abilityExecutionId = typeof abilityContext?.executionId === "string" && abilityContext.executionId
       ? abilityContext.executionId
       : null;
+    // Real execution window. A harness executor measured its own turn, so its
+    // stamps win; executors that report nothing fall back to the kernel clock
+    // (the injected tick instant), which is what every pre-existing row means.
+    const turnFacts = isObject(evidence?.facts) ? evidence.facts : {};
+    const startStamp = turnFacts.turnStartedAt ?? turnFacts.startedAt ?? null;
+    const endStamp = turnFacts.turnEndedAt ?? turnFacts.endedAt ?? null;
+    const turnStartMs = Number.isFinite(Date.parse(startStamp)) ? Date.parse(startStamp) : startedAt;
+    const turnEndMs = Number.isFinite(Date.parse(endStamp)) ? Date.parse(endStamp) : nowMs;
     store.append("evidence", {
       taskId: task.id,
       at: nowMs,
+      // Real execution window, not just the settlement instant: a reader can
+      // tell how long the turn actually ran (the ledger row carries the same
+      // pair; the evidence row used to stamp only `at`).
+      startedAt: iso(turnStartMs),
+      endedAt: iso(turnEndMs),
+      durationMs: Math.max(0, turnEndMs - turnStartMs),
       executor: executor.name,
       kind: executor.kind,
       evidence,
@@ -1686,7 +1830,7 @@ export function createWorkEngine({
       outcome: verdict.outcome,
       rows: usage.rows ?? null,
       tokens,
-      latency: nowMs - startedAt,
+      latency: turnEndMs - turnStartMs,
       ts: iso(nowMs),
       grant_jti: usage.grantJti ?? usage.grant_jti ?? null,
       // work-route attribution: which task window this row belongs to
@@ -1705,8 +1849,8 @@ export function createWorkEngine({
       tokensIn: usage.tokensIn ?? null,
       tokensOut: usage.tokensOut ?? null,
       costUsd: usage.costUsd ?? null,
-      startedAt: iso(startedAt),
-      endedAt: iso(nowMs),
+      startedAt: iso(turnStartMs),
+      endedAt: iso(turnEndMs),
       windowEnd: iso(nowMs),
       source: catchUp ? "catch-up" : manual ? "manual" : "cadence",
       ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
@@ -2008,6 +2152,10 @@ export function createWorkEngine({
       const existing = store.getTask(taskId);
       if (existing) return engine.get(taskId, { now: nowMs });
       const taskSpace = normalized.space ?? space;
+      // Dependency edges are checked against the space's own cards: an id that
+      // does not exist (or a cycle) would leave the card waiting forever with
+      // no tick able to resolve it. Fail at declare, not at 3am.
+      assertNeedsResolvable(normalized, taskId, taskSpace);
       const cadence = normalized.cadence;
       const task = {
         id: taskId,
@@ -2048,6 +2196,7 @@ export function createWorkEngine({
       const task = store.getTask(id);
       if (!task) return null;
       const normalized = validateRunCard({ ...card, id });
+      assertNeedsResolvable(normalized, id, task.space ?? space);
       // A terminal row is not revived by an edit: a cancelled `abandoned` row
       // (nextAt already null — an interrupted one keeps its future window and
       // continues), `not_executed`, or a one-shot that already settled with no
@@ -2196,7 +2345,16 @@ export function createWorkEngine({
      * Advance the state machine to `now`. Returns deterministically for the
      * same (store image, now): the second call has no due task left.
      */
-    async tick(now = Date.now()) {
+    /**
+     * Run every due card, up to `slots` at a time ON THIS NODE.
+     *
+     * Slots are the node's own concurrency budget, not a second scheduler: the
+     * ledger stays the single source of truth, each card still takes its own
+     * task lease, and `slots: 1` reproduces the old strictly-serial behaviour
+     * exactly (default). Pass `{ slots }` per call (the CLI's `--slots`) or set
+     * the engine option to raise the node's steady-state width.
+     */
+    async tick(now = Date.now(), { slots = null } = {}) {
       const nowMs = toMs(now);
       // Fleet mode: every tick refreshes this node's heartbeat so the registry
       // can tell live nodes from stale ones. Local engines have no node row.
@@ -2208,6 +2366,9 @@ export function createWorkEngine({
       const triggers = [];
       const settled = [];
       const skipped = [];
+      // A tick holds one tick lease and fans out into at most `width` worker
+      // lanes; the lease is the node's claim on the space, not a per-card lock.
+      const width = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots ?? defaultSlots) || 1)));
       try {
         const recovered = recoverStaleWorking(nowMs);
         const due = store
@@ -2215,9 +2376,9 @@ export function createWorkEngine({
           .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
             && task.state !== "working" && task.state !== "leased")
           .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
-        for (const task of due) {
-          // Earlier executors in this tick awaited; re-read before computing
-          // this task's window so a cancel/pause issued meanwhile is honoured.
+        const tickOne = async (task) => {
+          // Lanes run concurrently; re-read before computing this task's window
+          // so a cancel/pause/claim issued meanwhile is honoured.
           const current = store.getTask(task.id);
           if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
             || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
@@ -2226,22 +2387,39 @@ export function createWorkEngine({
             } else if (current) {
               skipped.push({ taskId: task.id, reason: "busy" });
             }
-            continue;
+            return;
           }
           if (!nodeCanRun(current)) {
             // Another node's task: skip it whole — no missed-window count, no
             // trigger, and above all no `no_executor` settlement on this node.
             skipped.push({ taskId: current.id, reason: "capability_mismatch" });
-            continue;
+            return;
           }
           if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
             // Another caller already advanced this row (resume, update or a
             // settlement); the stale snapshot's window is no longer due.
-            continue;
+            return;
+          }
+          // Dependency gate (`card.needs`): a card runs only when every
+          // upstream card has committed. Blocked edges keep the due window
+          // untouched — the card is re-evaluated on the next tick, and the
+          // moment the upstream commits it runs. A dead edge (upstream
+          // cancelled/missed or the row is gone) settles honestly instead of
+          // hanging: `upstream_not_executed` is the reason the closed set
+          // already reserved for exactly this.
+          const readiness = needsReadiness(current);
+          if (!readiness.ready) {
+            if (readiness.waitingOn.length === 0 && readiness.dead.length) {
+              const settlement = settleNotExecuted(current, "upstream_not_executed", nowMs, { waitingOn: readiness.dead, forceTerminal: true });
+              skipped.push({ taskId: current.id, reason: "upstream_not_executed", waitingOn: readiness.dead, state: settlement?.state ?? null });
+            } else {
+              skipped.push({ taskId: current.id, reason: "upstream_pending", waitingOn: readiness.waitingOn });
+            }
+            return;
           }
           if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
             patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
-            continue;
+            return;
           }
           const dueAt = Date.parse(current.nextAt);
           const missed = occurrencesBetween(current.cadence, dueAt, nowMs);
@@ -2252,15 +2430,28 @@ export function createWorkEngine({
             const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
             if (!fresh) {
               skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
-              continue;
+              return;
             }
           }
           triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
           const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
           if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
           else settled.push(result);
+        };
+        if (width === 1) {
+          for (const task of due) await tickOne(task);
+        } else {
+          let cursor = 0;
+          const lane = async () => {
+            while (true) {
+              const index = cursor++;
+              if (index >= due.length) return;
+              await tickOne(due[index]);
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(width, due.length) }, lane));
         }
-        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), recovered, triggers, settled, skipped };
+        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), slots: width, recovered, triggers, settled, skipped };
       } finally {
         store.releaseLease({ kind: "tick", key: tickLeaseKey, holder });
       }

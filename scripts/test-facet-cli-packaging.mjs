@@ -37,6 +37,19 @@ let entry;
 let tgzPath;
 
 before(() => {
+  // prepack runs scripts/build-facet-cli.mjs, which bundles with esbuild — a
+  // root DEV dependency. A tree installed with --omit=dev otherwise fails here
+  // under a wall of npm verbose output whose only real line is "esbuild not
+  // found"; say it up front, with the two ways to fix it.
+  const esbuildBinary = process.env.FACET_ESBUILD;
+  const esbuildPresent =
+    Boolean(esbuildBinary && existsSync(esbuildBinary)) ||
+    existsSync(path.resolve(pkgDir, "..", "..", "node_modules", "esbuild")) ||
+    existsSync(path.join(pkgDir, "node_modules", "esbuild"));
+  assert.ok(
+    esbuildPresent,
+    "esbuild missing: it is a root dev dependency that prepack (scripts/build-facet-cli.mjs) needs — run `npm ci` at the repo root (dev deps included), or set FACET_ESBUILD=<path to the esbuild binary>",
+  );
   // npm pack (not `npm pack --dry-run`) — prepack builds the bundle, exactly as
   // `npm publish` will. The tarball lands in the temp dir, never in the repo.
   const pack = spawnSync("npm", ["pack", "--pack-destination", work, "--loglevel=verbose"], { cwd: pkgDir, encoding: "utf8" });

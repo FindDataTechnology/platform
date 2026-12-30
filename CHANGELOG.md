@@ -7,9 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change 级 gate 回执判为 verified。
+
+**gate 回执模型修复**：`env_gated` 单独成态（不再被记成 pass）、回执带机器身份、按 (change, machine) 并存、
+支持 `--import` 跨机回填；真引擎故事据此回落 `ready + 设备尾巴未验`，不再冒充 verified。
+
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **gate 回执三态与机器身份**（`scripts/tide-gate-record.mjs`、`scripts/tide-blueprint.mjs`）：场景态由探针
+  标记决定（`env_gated` 优先 → 其次 `pass <story>.<scenario>` 断言 → 最后退出码），回执判词 `pass / env_gated / fail`
+  （fail 优先于 env_gated，env_gated 优先于 pass），CLI 只有 pass 退出 0；回执增 `machine{id,host,platform,arch,node}`，
+  证据在任何状态下保留 `stdoutTail`；回执库键改为 `(changeId, machine)`（同机重跑覆盖、跨机并存），新增
+  `--import <file>` 并入他机回执且拒绝无 `machine.id` 的行；台账新增 `gateVerdictFromReceipt`（`env_gated → env_gated_pending`）
+  并把 `machine` 带上看板行。契约见 `docs/verification/contracts.md` D9。
+- **`scripts/probe-gate-receipt-identity.mjs`**：三条场景（gated 单独成态 / 有断言才叫 pass / 跨机并存与回填），
+  含反例（原缺陷、失败与混合、被拒导入），不依赖引擎。
+- **蓝图 `verification-scaffold` v6**：新增故事 `us-vs-gate-receipt-identity`。
+- **`scripts/bootstrap-facet-node.ps1`**：把一台 Windows 机器接成 facet work 常驻执行节点，
+  覆盖前置校验（node / Git Bash / CLI 登录 / facet dist）→ `acp-spec.json`（强制正斜杠、禁 `env`
+  键）→ `start-node.sh` + `node-run.cmd` → `conhost.exe --headless` 计划任务 → 账本 `work nodes`
+  核对 `online`。脚本内固化三条已验证的失败边界：spec 禁 `env`、必须 conhost 保活、起进程前先杀
+  同 id `work up`（删任务不杀进程，双进程抢同一份租约）。`-Projects` 缺省时告警「带
+  `requires.project` 的卡会永久 pending」，`-Uninstall` 可停机。配套
+  `docs/verification/cross-machine-evidence.md` 新增两节：`requires.project` 项目级过滤根因
+  （engines-1/2/3 从「永久 pending」到全部 committed 的对照）、bootstrap 实跑记录
+  （`win-admin-engines-6` committed 双 pass、`sim6.txt` 落盘）。
 - **`scripts/check-tide-skill-sync.mjs`**：tide-guide pack 正本 ↔ harness 安装副本逐文件
   SHA-256 + frontmatter version 比对；漂移指名文件、给一行修复命令、exit 1。`--fix` 把整棵
   技能树（`SKILL.md` + `references/**`）物化到安装副本，是发版前可用的「重装」。
