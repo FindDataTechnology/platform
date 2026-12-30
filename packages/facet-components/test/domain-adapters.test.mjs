@@ -55,6 +55,43 @@ test("host pages go through the adapters instead of importing upstream directly"
   const knowledge = read("web/src/components/knowledge/KnowledgeWorkspace.tsx");
   assert.doesNotMatch(knowledge, STATIC_IMPORT("react-markdown"));
   assert.match(knowledge, /@finddatatechnology\/facet-components\/adapters\/markdown/);
+
+  const fleet = read("web/src/components/fleet/FleetCanvas.tsx");
+  assert.doesNotMatch(fleet, STATIC_IMPORT("@xyflow/react"));
+  assert.match(fleet, /@finddatatechnology\/facet-components\/adapters\/graph\/primitives/);
+
+  const editor = read("facet/web/src/WorkspaceCodeEditor.tsx");
+  assert.doesNotMatch(editor, STATIC_IMPORT("@codemirror/view"));
+  assert.match(editor, /@finddatatechnology\/facet-components\/adapters\/editor/);
+
+  for (const host of [
+    "web/src/components/chat-kit/AssistantTurnKit.tsx",
+    "web/src/components/chat-kit/assistant-turn-adapter.ts",
+    "web/src/components/chat-kit/MessageBubble.tsx",
+    "web/src/components/chat-kit/ChatHeaderKit.tsx",
+    "web/src/components/chat-kit/chat-header-adapter.ts",
+    "facet/web/src/main.tsx",
+    "facet/web/src/AcpChatView.tsx",
+    "facet/web/src/ConversationTranscript.tsx",
+  ]) {
+    const source = read(host);
+    assert.doesNotMatch(source, STATIC_IMPORT("@finddatatechnology/chat-kit"), `${host} still imports chat-kit directly`);
+    assert.match(source, /@finddatatechnology\/facet-components\/chat\/(primitives|styles\.css)/);
+  }
+});
+
+test("editor adapter: lazy CodeMirror, per-language grammar registry, fallback textarea", () => {
+  const source = read("packages/facet-components/src/adapters/editor/index.tsx");
+  for (const peer of ["@codemirror/state", "@codemirror/view", "@codemirror/commands"]) {
+    assert.doesNotMatch(source, STATIC_IMPORT(peer), `${peer} must load dynamically`);
+  }
+  assert.match(source, /import\(\s*["']@codemirror\/view["']\s*\)/);
+  assert.match(source, /export function CodeEditor\(/);
+  const languages = read("packages/facet-components/src/adapters/editor/languages.ts");
+  for (const lang of ["typescript", "python", "markdown", "bash", "yaml", "sql", "rust"]) {
+    assert.match(languages, new RegExp(`\\b${lang}\\b`));
+  }
+  assert.match(languages, /normalizeEditorLanguage/);
 });
 
 test("markdown adapter never enables rehype-raw and keeps plugins host-supplied", () => {
@@ -68,6 +105,7 @@ test("markdown adapter never enables rehype-raw and keeps plugins host-supplied"
 test("chat surface wraps chat-kit and applies the conversation contract", () => {
   const surface = read("packages/facet-components/src/chat/surface.tsx");
   assert.match(surface, /from "@finddatatechnology\/chat-kit"/);
+  assert.match(read("packages/facet-components/src/chat/primitives.ts"), /export \* from "@finddatatechnology\/chat-kit"/);
   assert.match(surface, /groupToolCalls/);
   assert.match(surface, /answerApproval/);
   assert.match(surface, /toolGroupStatus/);
@@ -77,8 +115,9 @@ test("chat surface wraps chat-kit and applies the conversation contract", () => 
 
 test("adapters are declared honestly: exports, boundary peers, supply wrappers exist", () => {
   const manifest = JSON.parse(read("packages/facet-components/package.json"));
-  for (const subpath of ["./adapters/graph", "./adapters/terminal", "./adapters/markdown", "./chat"]) {
-    assert.ok(manifest.exports[subpath]?.import, `${subpath} export missing`);
+  for (const subpath of ["./adapters/graph", "./adapters/graph/primitives", "./adapters/terminal", "./adapters/markdown", "./adapters/editor", "./chat", "./chat/primitives", "./chat/styles.css"]) {
+    const entry = manifest.exports[subpath];
+    assert.ok(typeof entry === "string" ? entry : entry?.import, `${subpath} export missing`);
   }
   const boundary = JSON.parse(read("packages/facet-components/registry/kernel-boundary.json"));
   const byId = new Map(boundary.adapters.map((adapter) => [adapter.id, adapter]));
@@ -86,6 +125,8 @@ test("adapters are declared honestly: exports, boundary peers, supply wrappers e
   assert.deepEqual(byId.get("terminal")?.optionalPeers, ["@xterm/xterm", "@xterm/addon-fit"]);
   assert.deepEqual(byId.get("markdown")?.optionalPeers, ["react-markdown"]);
   assert.deepEqual(byId.get("chat")?.optionalPeers, ["@finddatatechnology/chat-kit"]);
+  assert.ok(byId.get("editor")?.optionalPeers?.includes("@codemirror/view"));
+  assert.ok(byId.get("editor")?.optionalPeers?.includes("@codemirror/lang-javascript"));
   for (const adapter of boundary.adapters) {
     assert.ok(existsSync(join(pkgRoot, adapter.dir)), `adapter dir missing: ${adapter.dir}`);
   }

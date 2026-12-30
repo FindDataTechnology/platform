@@ -55,13 +55,13 @@ import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
 import { WorkspacePanel } from "./WorkspacePanel";
 import type { ToolTrailBlock } from "./conversation-model";
-import { ChatComposer, ImageLightbox, useComposerAttachments } from "@finddatatechnology/chat-kit";
+import { ChatComposer, ImageLightbox, useComposerAttachments } from "@finddatatechnology/facet-components/chat/primitives";
 import type {
   ComposerAttachmentItem,
   ComposerMenuSource,
   ComposerVoiceState,
   ImageLightboxImage,
-} from "@finddatatechnology/chat-kit";
+} from "@finddatatechnology/facet-components/chat/primitives";
 import { VoiceRecorder, composeTranscript } from "@platform/core";
 import { fetchVoiceStatus, recordingSupported, transcribeAudio } from "@/lib/voice";
 import { createBrowserRecorderAdapter, type BlobLike } from "@/lib/voice-adapter";

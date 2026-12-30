@@ -18,6 +18,9 @@ export {
   ChartRegistrationError,
   assertRegistered,
   buildChartOption,
+  sparklineAreaPath,
+  sparklineDirection,
   sparklinePath,
+  sparklinePoints,
 } from "./options.mjs";
-export type { ChartInput, ChartSeries, ChartType, HeatCell, PieDatum } from "./options.mjs";
+export type { ChartInput, ChartSeries, ChartType, HeatCell, PieDatum, SparklinePoint } from "./options.mjs";

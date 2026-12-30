@@ -13,7 +13,7 @@ import {
   AssistantTurn as KitAssistantTurn,
   type AssistantTurnLabels,
   type TurnBlockLike,
-} from "@finddatatechnology/chat-kit";
+} from "@finddatatechnology/facet-components/chat/primitives";
 import { useChatStore, type Turn } from "@platform/core";
 import { useBranding } from "@/hooks/useAppConfig";
 import { ConnectCta } from "@/components/ConnectCta";

@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -10,13 +14,39 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "paths": {
-      "@/*": ["../../web/src/*"],
-      "@ds/atoms/*": ["../../web/src/ds/atoms/*"],
-      "@ds/blocks/*": ["../../web/src/ds/blocks/*"],
-      "@ds/recipes": ["../../web/src/components/ui/recipes.ts"]
+      "@/*": [
+        "../../web/src/*"
+      ],
+      "@ds/atoms/*": [
+        "../../web/src/ds/atoms/*"
+      ],
+      "@ds/blocks/*": [
+        "../../web/src/ds/blocks/*"
+      ],
+      "@ds/recipes": [
+        "../../web/src/components/ui/recipes.ts"
+      ],
+      "@finddatatechnology/facet-components": [
+        "../../packages/facet-components/src/index.ts"
+      ],
+      "@finddatatechnology/facet-components/*": [
+        "../../packages/facet-components/src/*"
+      ],
+      "@ds/contract/*": [
+        "../../packages/ds/contract/*"
+      ]
     }
   },
-  "include": ["src", "../../web/src/types", "../../web/src/components/packs", "../../web/src/components/ui", "../../web/src/lib/packs-api.ts", "../../web/src/locales"]
+  "include": [
+    "src",
+    "../../web/src/types",
+    "../../web/src/components/packs",
+    "../../web/src/components/ui",
+    "../../web/src/lib/packs-api.ts",
+    "../../web/src/locales"
+  ]
 }

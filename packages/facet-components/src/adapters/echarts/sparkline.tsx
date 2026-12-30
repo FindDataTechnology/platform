@@ -10,7 +10,7 @@ import { useId } from "react";
 import { sparklinePath } from "./options.mjs";
 
 export interface SparklineProps {
-  values: number[];
+  values: readonly number[];
   width?: number;
   height?: number;
   /** Trend colour: defaults to the primary token, or success/destructive by trend. */

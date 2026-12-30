@@ -34,8 +34,7 @@ import {
   type Node,
   type NodeChange,
   type NodeProps,
-} from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+} from "@finddatatechnology/facet-components/adapters/graph/primitives";
 import {
   KIND_COLORS,
   NODE_COLORS,

@@ -163,14 +163,15 @@ export function applySeriesText(option, tokens) {
 }
 
 /**
- * Inline sparkline path for the KPI card: ~1KB of geometry instead of a chart engine. * Flat series sit on the middle line; a one-point series sits centred.
+ * Inline sparkline geometry for the KPI card: ~1KB of maths instead of a chart
+ * engine. One implementation serves both `<Sparkline>` and the dashboard grid.
  */
-export function sparklinePath(values, geometry = {}) {
+export function sparklinePoints(values, geometry = {}) {
   const width = geometry.width ?? 60;
   const height = geometry.height ?? 20;
   const padding = geometry.padding ?? 1;
   const clean = (values ?? []).filter(isFiniteNumber);
-  if (clean.length === 0) return "";
+  if (clean.length === 0) return [];
 
   const innerW = Math.max(0, width - padding * 2);
   const innerH = Math.max(0, height - padding * 2);
@@ -178,14 +179,46 @@ export function sparklinePath(values, geometry = {}) {
   const max = Math.max(...clean);
   const span = max - min;
 
-  return clean
-    .map((value, index) => {
-      const x = clean.length === 1 ? padding + innerW / 2 : padding + (index / (clean.length - 1)) * innerW;
-      const ratio = span === 0 ? 0.5 : (value - min) / span;
-      const y = padding + innerH - ratio * innerH;
-      return `${index === 0 ? "M" : "L"}${round(x)},${round(y)}`;
-    })
-    .join(" ");
+  return clean.map((value, index) => {
+    const x = clean.length === 1 ? padding + innerW / 2 : padding + (index / (clean.length - 1)) * innerW;
+    const ratio = span === 0 ? 0.5 : (value - min) / span;
+    const y = padding + innerH - ratio * innerH;
+    return { x: round(x), y: round(y) };
+  });
+}
+
+/** `M0,10 L...` — the line itself. */
+export function sparklinePath(values, geometry = {}) {
+  const points = sparklinePoints(values, geometry);
+  if (points.length === 0) return "";
+  if (points.length === 1) {
+    const point = points[0];
+    return `M${point.x},${point.y} L${point.x},${point.y}`;
+  }
+  return points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`).join(" ");
+}
+
+/** Closed path for a translucent area fill under the line. */
+export function sparklineAreaPath(values, geometry = {}) {
+  const line = sparklinePath(values, geometry);
+  if (!line) return "";
+  const points = sparklinePoints(values, geometry);
+  const first = points[0];
+  const last = points[points.length - 1];
+  const height = geometry.height ?? 20;
+  const padding = geometry.padding ?? 1;
+  return `${line} L${last.x},${height - padding} L${first.x},${height - padding} Z`;
+}
+
+/** Up / down / neutral, from first to last — the card's trend fallback. */
+export function sparklineDirection(values) {
+  const clean = (values ?? []).filter(isFiniteNumber);
+  if (clean.length < 2) return "neutral";
+  const first = clean[0];
+  const last = clean[clean.length - 1];
+  if (last > first) return "up";
+  if (last < first) return "down";
+  return "neutral";
 }
 
 function round(value) {

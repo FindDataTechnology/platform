@@ -82,6 +82,19 @@
     "./chat": {
       "types": "./dist/chat/index.d.ts",
       "import": "./dist/chat/index.js"
+    },
+    "./chat/primitives": {
+      "types": "./dist/chat/primitives.d.ts",
+      "import": "./dist/chat/primitives.js"
+    },
+    "./chat/styles.css": "./src/chat/styles.css",
+    "./adapters/editor": {
+      "types": "./dist/adapters/editor/index.d.ts",
+      "import": "./dist/adapters/editor/index.js"
+    },
+    "./adapters/graph/primitives": {
+      "types": "./dist/adapters/graph/primitives.d.ts",
+      "import": "./dist/adapters/graph/primitives.js"
     }
   },
   "files": [
@@ -108,7 +121,23 @@
     "@xterm/xterm": ">=6",
     "@xterm/addon-fit": ">=0.10",
     "react-markdown": ">=9",
-    "@finddatatechnology/chat-kit": ">=0.1"
+    "@finddatatechnology/chat-kit": ">=0.1",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/commands": "^6.0.0",
+    "@codemirror/lang-javascript": "^6.0.0",
+    "@codemirror/lang-python": "^6.0.0",
+    "@codemirror/lang-css": "^6.0.0",
+    "@codemirror/lang-html": "^6.0.0",
+    "@codemirror/lang-json": "^6.0.0",
+    "@codemirror/lang-markdown": "^6.0.0",
+    "@codemirror/lang-sql": "^6.0.0",
+    "@codemirror/lang-yaml": "^6.0.0",
+    "@codemirror/lang-rust": "^6.0.0",
+    "@codemirror/lang-java": "^6.0.0",
+    "@codemirror/lang-cpp": "^6.0.0",
+    "@codemirror/legacy-modes": "^6.0.0"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0"
@@ -200,6 +229,54 @@
       "optional": true
     },
     "@finddatatechnology/chat-kit": {
+      "optional": true
+    },
+    "@codemirror/state": {
+      "optional": true
+    },
+    "@codemirror/view": {
+      "optional": true
+    },
+    "@codemirror/language": {
+      "optional": true
+    },
+    "@codemirror/commands": {
+      "optional": true
+    },
+    "@codemirror/lang-javascript": {
+      "optional": true
+    },
+    "@codemirror/lang-python": {
+      "optional": true
+    },
+    "@codemirror/lang-css": {
+      "optional": true
+    },
+    "@codemirror/lang-html": {
+      "optional": true
+    },
+    "@codemirror/lang-json": {
+      "optional": true
+    },
+    "@codemirror/lang-markdown": {
+      "optional": true
+    },
+    "@codemirror/lang-sql": {
+      "optional": true
+    },
+    "@codemirror/lang-yaml": {
+      "optional": true
+    },
+    "@codemirror/lang-rust": {
+      "optional": true
+    },
+    "@codemirror/lang-java": {
+      "optional": true
+    },
+    "@codemirror/lang-cpp": {
+      "optional": true
+    },
+    "@codemirror/legacy-modes": {
       "optional": true
     }
   }

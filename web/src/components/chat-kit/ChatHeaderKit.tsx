@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ChatHeader as KitChatHeader } from "@finddatatechnology/chat-kit";
+import { ChatHeader as KitChatHeader } from "@finddatatechnology/facet-components/chat/primitives";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage } from "@platform/core";
 import { ChatSessionMenu } from "@/components/ChatSessionMenu";

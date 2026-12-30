@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { ForkableTurn, VersionToggle } from "@finddatatechnology/chat-kit";
+import { ForkableTurn, VersionToggle } from "@finddatatechnology/facet-components/chat/primitives";
 import { AssistantTurn } from "@/components/chat-kit/AssistantTurn";
 import { UserTurn } from "@/components/chat-kit/UserTurn";
 import { ComposerShell } from "@/components/chat-kit/ComposerShell";

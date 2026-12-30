@@ -823,6 +823,9 @@ jobs:
         run: |
           node scripts/check-component-registry.mjs
           node scripts/check-theme-hardcoding.mjs
+          node packages/ds/scripts/cli.mjs verify --full
+          node packages/ds/scripts/cli.mjs lint --contract
+          node scripts/check-ds-contract-drift.mjs
           npm --prefix facet/web run build:budget
 
       # Tide verification loop fixed step (us-tide-verification-evidence-loop A2):

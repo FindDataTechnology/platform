@@ -62,7 +62,11 @@
     "ds": "node packages/ds/scripts/cli.mjs",
     "setup:peers": "node scripts/link-adapter-peers.mjs",
     "check:peers": "node scripts/link-adapter-peers.mjs --check",
-    "check:theme": "node scripts/check-theme-hardcoding.mjs"
+    "check:theme": "node scripts/check-theme-hardcoding.mjs",
+    "ds:verify": "node packages/ds/scripts/cli.mjs verify --full",
+    "ds:lint": "node packages/ds/scripts/cli.mjs lint --contract",
+    "ds:lint:imports": "node packages/ds/scripts/lint-imports.mjs",
+    "check:ds-drift": "node scripts/check-ds-contract-drift.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

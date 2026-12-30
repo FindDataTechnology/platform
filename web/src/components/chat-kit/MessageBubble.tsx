@@ -10,7 +10,7 @@
 // CSS-variable theme adapter lands.
 
 import type { ReactNode } from "react";
-import { MessageBubble as KitMessageBubble } from "@finddatatechnology/chat-kit";
+import { MessageBubble as KitMessageBubble } from "@finddatatechnology/facet-components/chat/primitives";
 import { cn } from "@/lib/utils";
 
 export function MessageBubble({

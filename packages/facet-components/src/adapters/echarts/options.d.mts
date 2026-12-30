@@ -40,4 +40,11 @@ export class ChartRegistrationError extends Error {
 
 export function assertRegistered(type: string): ChartType;
 export function buildChartOption(input?: Partial<ChartInput>): Record<string, unknown>;
-export function sparklinePath(values: number[], geometry?: ChartGeometry): string;
+export function sparklinePath(values: readonly number[], geometry?: ChartGeometry): string;
+export interface SparklinePoint {
+  x: number;
+  y: number;
+}
+export function sparklinePoints(values: readonly number[], geometry?: ChartGeometry): SparklinePoint[];
+export function sparklineAreaPath(values: readonly number[], geometry?: ChartGeometry): string;
+export function sparklineDirection(values: readonly number[]): "up" | "down" | "neutral";

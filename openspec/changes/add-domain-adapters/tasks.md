@@ -18,8 +18,10 @@
 - [x] 2.2 `src/chart/index.tsx`：`<Chart>`（自有 props + 三态 + `onPointClick`）与 `<Sparkline>`
 - [x] 2.3 懒加载：`import()` 图表 chunk，占位骨架复用 `ui-states` loading
 - [x] 2.4 `MISSING_CHART_REGISTRATION` 失败态（带图型名与已注册清单）
-- [ ] 2.5 替换 `dashboard-grid/sparkline.ts` 的四处调用（几何由 `sparklinePath` 单测覆盖，视觉对比留到宿主接线后截图）
-      — 仍未换：`dashboard-grid/index.tsx` 继续用自己的内联 SVG Sparkline；下一步接入 echarts adapter 的 `<Sparkline>` 并截图比对。
+- [x] 2.5 替换 `dashboard-grid/sparkline.ts` 的四处调用（几何由 `sparklinePath` 单测覆盖）
+      — 几何唯一实现在 `src/adapters/echarts/options.mjs`（`sparklinePoints/Path/AreaPath/Direction`），
+      `dashboard-grid/sparkline.ts` 仅 re-export，`dashboard-grid/index.tsx` 改渲染 adapter `<Sparkline>`；
+      `dashboard.test.ts` 13/13、`chart-adapter.test.mjs` 7/7 通过。
 - [x] 2.6 `scripts/check-chart-bundle.mjs`：断言无整包入口、图表 chunk 独立、体积上限
 
 ## 3. 图形与编辑器
@@ -28,18 +30,23 @@
       — `src/adapters/graph/index.tsx`：动态 `import("@xyflow/react")`、三态、`GRAPH_RUNTIME_UNAVAILABLE`、
       `--fc-*`→`xyflowTheme`→`--xy-*` 变量；壹座 `KnowledgeGraphView` 已迁入。FleetCanvas 因自定义节点/边需要
       `Handle/BaseEdge/applyNodeChanges` 等原语，仍留在自身懒加载块直连（登记表已注明）。
-- [ ] 3.2 `src/editor/`：`CodeEditor`（CodeMirror 6，按语言注册，懒加载）
-      — 未做；登记表保持 `planned`。
-- [ ] 3.3 两者写入登记表（L3），许可证 MIT，实测体积
-      — graph / terminal 已登记 L3 + 实测体积 + wrapper 落地；`editor-codemirror` 仍 `planned`、无体积实测。
+- [x] 3.2 `src/editor/`：`CodeEditor`（CodeMirror 6，按语言注册，懒加载）
+      — `src/adapters/editor/{index.tsx,languages.ts}`：state/view/commands 动态 import，18 种语言各自动态 import；
+      `facet/web/src/WorkspaceCodeEditor.tsx` 已改为薄壳并保留 `acp-file-editor` 测试钩子；无 CodeMirror 时退化 textarea。
+- [x] 3.3 两者写入登记表（L3），许可证 MIT，实测体积
+      — graph / terminal / editor 均登记 L3 + MIT + 实测 gzip；`editor-codemirror` 88.57KB（state+view+commands+language 核心），
+      16 个 `@codemirror/*` 配套包逐包登记与实测；`scripts/link-adapter-peers.mjs` 已链接全部 peer；
+      `FleetCanvas` 改从 `adapters/graph/primitives` 取 React Flow 原语（懒加载块内）。
 
 ## 4. AI 面
 
 - [x] 4.1 `docs/tide/decisions/ai-surface.md`：能力矩阵（chat-kit / fd-conversation-kit / assistant-ui ×
       流式 / tool call / reasoning / approval / 附件 / 主题 / 许可证 / gzip）+ 主选 + 备选 + 退役路径
-- [ ] 4.2 `src/chat/`：`<ChatSurface>` wrapper（只包主选，页面不直接 import 上游）
-      — wrapper 已建（`src/chat/surface.tsx`，经 `@finddatatechnology/facet-components/chat` 导出，包 chat-kit MessageBubble
-      并执行 contract 的 tool 分组折叠/approval 单终态）；壹座对话页面仍走 `web/src/components/chat-kit/*` 自有封装，尚未逐页迁走。
+- [x] 4.2 `src/chat/`：`<ChatSurface>` wrapper（只包主选，页面不直接 import 上游）
+      — wrapper 已建（`src/chat/surface.tsx` 经 `@finddatatechnology/facet-components/chat` 导出）；另新增
+      `src/chat/primitives.ts` + `src/chat/styles.css`，壹座与 FACET 共 8 个宿主文件（AssistantTurnKit/assistant-turn-adapter/
+      MessageBubble/ChatHeaderKit/chat-header-adapter/main/AcpChatView/ConversationTranscript）改从
+      `@finddatatechnology/facet-components/chat/primitives` 与 `/chat/styles.css` 导入，不再直接依赖上游包。
 - [x] 4.3 tool call 成组折叠 + approval 卡（确认/拒绝回调）+ 主题随 tokens 的单测
       — `test/dom/adapters-surface.test.tsx`：分组折叠/error 优先/单调用不成组/approval 同 tick 双击只生效一次并锁卡/
       deny 回调/error alert/空态/卡片样式只含 `--fc-*` 变量不出现色值；另有 `test/chat-surface.test.mjs` 纯逻辑单测。
