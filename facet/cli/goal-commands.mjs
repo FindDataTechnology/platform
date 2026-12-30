@@ -38,7 +38,7 @@ import {
 } from "../../lib/goal-loop-controller.js";
 import os from "node:os";
 import { GoalLoopError, GOAL_ROUND_EVENT_TYPES, openRoundOf } from "../../lib/goal-loop.js";
-import { createGoalLoopStore } from "../../lib/goal-loop-store.js";
+import { createGoalLoopStore, describeGoalLedger, resolveGoalLoopPgLedger } from "../../lib/goal-loop-store.js";
 import { scanRepoGaps } from "../../lib/goal-loop-scanner.js";
 import { loadArtifactGate, summarizeArtifactGate } from "../../lib/goal-loop-artifacts.js";
 import { createArtifactLedgerStore } from "../../lib/artifact-ledger-store.js";
@@ -1127,6 +1127,55 @@ async function syncGoalNarrativeBestEffort({ goalStore, goalId, env = process.en
   }
 }
 
+async function countGoalsAt(url, { timeoutMs = 4000 } = {}) {
+  if (!url) return null;
+  let pool = null;
+  try {
+    const { default: pg } = await import("pg");
+    pool = new pg.Pool({ connectionString: url, max: 1, connectionTimeoutMillis: timeoutMs, idleTimeoutMillis: 1_000 });
+    const ready = await pool.query("select to_regclass('public.goal_loops') as rel");
+    if (!ready.rows?.[0]?.rel) return 0;
+    const res = await pool.query("select count(*)::int as n from goal_loops");
+    return Number(res.rows?.[0]?.n ?? 0);
+  } catch {
+    return null;
+  } finally {
+    await pool?.end?.().catch(() => {});
+  }
+}
+
+/**
+ * An empty `facet goal list` usually means "wrong ledger", not "no goals":
+ * a stale FACET_PG_URI (for example a retired tunnel kept in
+ * ~/.facet/core-env.json) points the CLI at a database the pump never writes.
+ * When the selected ledger is empty, probe the shared ledger and say where the
+ * goals actually are instead of reporting a silent zero.
+ */
+async function explainEmptyGoalLedger({ ledger, env = process.env } = {}) {
+  const selected = ledger ?? resolveGoalLoopPgLedger({ url: null, env });
+  if (!selected?.url) return null;
+  const sharedOnlyEnv = {
+    ...env,
+    FACET_GOAL_DATABASE_URL: "",
+    FACET_GOAL_PG_URL: "",
+    FACET_PG_URI: "",
+    FACET_PG_URL: "",
+    // ~/.facet/core-env.json injects TIDE_PG_URI/PLATFORM_PG_URI pointing at
+    // the same retired instance; clearing them lets the shared ledger file
+    // (~/.facet/tide-pg.env, 5432) be the comparison target.
+    TIDE_PG_URI: "",
+    TIDE_PG_URL: "",
+    PLATFORM_PG_URI: "",
+    PLATFORM_PG_URL: "",
+    FACET_WORK_STORE_URL: "",
+  };
+  const shared = resolveGoalLoopPgLedger({ url: null, env: sharedOnlyEnv });
+  if (!shared?.url || shared.url === selected.url) return null;
+  const goals = await countGoalsAt(shared.url);
+  if (!goals) return null;
+  return { source: shared.source, ...describeGoalLedger(shared.url), goals };
+}
+
 function formatError(err) {
   if (err instanceof GoalLoopError || err?.code) {
     return {
@@ -1177,10 +1226,16 @@ export async function goalMain(argv = [], deps = {}) {
     const goal = await store.getGoal(goalId);
     return (goal?.contract?.artifacts?.length ?? 0) > 0 ? ensureArtifactStore() : null;
   };
+  let ledger = null;
   try {
     if (!store) {
+      ledger = resolveGoalLoopPgLedger({ url: flags.url ?? null, env: process.env });
       store = createGoalLoopStore({ url: flags.url ?? null, env: process.env });
       ownsStore = true;
+      const described = describeGoalLedger(ledger.url);
+      if (described && process.env.FACET_GOAL_LEDGER_LOG !== "0") {
+        logError(`[goal] ledger ${described.host}:${described.port}/${described.database} (${ledger.source})`);
+      }
     }
     let result;
     if (cmd === "declare") {
@@ -1195,6 +1250,20 @@ export async function goalMain(argv = [], deps = {}) {
     } else if (cmd === "list") {
       const goals = await listGoalSummaries({ store, space: flags.space ?? null, status: flags.status ?? null });
       result = { goals, count: goals.length };
+      if (ledger) {
+        result.ledger = { source: ledger.source, ...describeGoalLedger(ledger.url) };
+        if (goals.length === 0) {
+          const elsewhere = await explainEmptyGoalLedger({ ledger, env: process.env });
+          if (elsewhere) {
+            result.ledger.warning = "empty_ledger_with_goals_elsewhere";
+            result.ledger.goalsElsewhere = elsewhere;
+            logError(
+              `[goal] 警告：当前台账为空，但 ${elsewhere.host}:${elsewhere.port}/${elsewhere.database}（${elsewhere.source}）有 ${elsewhere.goals} 个目标；` +
+                "请用 --url 或 FACET_GOAL_DATABASE_URL 指定正确台账（这是台账错位，不是没有目标）",
+            );
+          }
+        }
+      }
     } else if (cmd === "show") {
       const goalId = requireGoalId(flags);
       result = await getGoalView({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
@@ -1253,6 +1322,13 @@ export async function goalMain(argv = [], deps = {}) {
     outputJson({ ok: true, ...result }, log);
     return 0;
   } catch (err) {
+    if (err?.code === "GOAL_NOT_FOUND" && ledger) {
+      const elsewhere = await explainEmptyGoalLedger({ ledger, env: process.env }).catch(() => null);
+      if (elsewhere) {
+        err.details = { ...(err.details ?? {}), ledger: { source: ledger.source, ...describeGoalLedger(ledger.url) }, goalsElsewhere: elsewhere };
+        err.message = `${err.message}（当前台账 ${describeGoalLedger(ledger.url)?.host}:${describeGoalLedger(ledger.url)?.port}/${describeGoalLedger(ledger.url)?.database} 里没有；${elsewhere.host}:${elsewhere.port}/${elsewhere.database} 有 ${elsewhere.goals} 个目标，请用 --url 指向该台账）`;
+      }
+    }
     logError(JSON.stringify(formatError(err)));
     return err?.code === "USAGE" ? 2 : 1;
   } finally {

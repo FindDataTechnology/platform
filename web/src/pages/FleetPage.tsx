@@ -192,7 +192,11 @@ export function FleetPage() {
   const atCapacity = cap ? cap.used >= cap.cap : false;
 
   return (
-    <div className="flex h-full flex-col bg-background" data-testid="fleet-page">
+    <div
+      className="flex h-full flex-col bg-background"
+      data-testid="fleet-page"
+      data-page-state={!IS_DESKTOP ? "ready" : live === null && local === null && !liveCode && !localCode ? "loading" : "ready"}
+    >
       <div className="border-b border-border py-4 pl-12 pr-4 md:pl-6 md:pr-6">
         <h1 className="text-lg font-semibold">{t("fleet.title")}</h1>
       </div>

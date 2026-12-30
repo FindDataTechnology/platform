@@ -23,7 +23,10 @@ export default defineConfig({
   outputRoot: "dist",
   plugins: [],
   defineConstants: {},
-  copy: { patterns: [], options: {} },
+  // theme.json 是微信深色适配的运行时配色表（app.config.ts 里 themeLocation
+  // 指向它，tabBar 用 @… 引用）。它不是页面代码，Taro 不会自动搬运，必须显式
+  // copy 到产物根，否则 dist 里 app.json 引用了一个不存在的文件。
+  copy: { patterns: [{ from: "src/theme.json", to: "dist/theme.json" }], options: {} },
   framework: "react",
   compiler: {
     type: "webpack5",

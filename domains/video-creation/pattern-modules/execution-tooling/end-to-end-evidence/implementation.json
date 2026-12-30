@@ -14,5 +14,28 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/video-creation-asset-ledger.test.mjs lib/video-creation-job-queue.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    },
+    {
+      "capability": "goal-loop",
+      "evidence": [
+        "path:lib/goal-loop.js",
+        "path:lib/goal-loop-store.js",
+        "path:lib/goal-loop-work-adapter.js"
+      ]
+    },
+    {
+      "capability": "usage-attribution",
+      "evidence": [
+        "path:lib/usage-attribution.js"
+      ]
+    }
   ]
 }

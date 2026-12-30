@@ -103,7 +103,9 @@
     "hide": "Hide navigation",
     "recall": "Show navigation",
     "projects": "Projects",
-    "comm": "Communication Center"
+    "comm": "Communication Center",
+    "primaryMobile": "Primary navigation",
+    "more": "More"
   },
   "trace": {
     "title": "Trace",
@@ -7206,7 +7208,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ done",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "Already resolved by another ruling (first resolution wins)",
+      "forbidden": "No permission to act on this item",
+      "notFound": "Item no longer exists"
     }
   },
   "flows": {
@@ -7352,7 +7357,8 @@
       "change": "Change",
       "status": "Status",
       "verdict": "Gate verdict",
-      "updated": "Updated"
+      "updated": "Updated",
+      "evidence": "Evidence"
     },
     "filters": {
       "change": "Change",
@@ -7366,11 +7372,29 @@
       "ready": "Ready",
       "blocked": "Blocked",
       "done": "Done",
-      "failed": "Failed"
+      "failed": "Failed",
+      "cancelled": "Cancelled"
     },
     "empty": "No tasks yet. Dispatch a change and it will appear here.",
     "error": "Failed to read the tide ledger.",
-    "loading": "Reading the tide ledger…"
+    "loading": "Reading the tide ledger…",
+    "verdicts": {
+      "pass": "Pass",
+      "block": "Blocked",
+      "fail": "Failed",
+      "unknown": "Unknown",
+      "env_gated_pending": "Env-gated (pending)"
+    },
+    "sort": {
+      "task": "By task",
+      "updated": "By updated"
+    },
+    "paging": {
+      "loaded": "Showing {{loaded}} of {{total}}",
+      "more": "Load more",
+      "loadingMore": "Loading…",
+      "failed": "Could not load the next page — tap to try again"
+    }
   },
   "entryPlaza": {
     "materials": {

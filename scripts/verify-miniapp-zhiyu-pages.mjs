@@ -90,6 +90,10 @@ const CORE_ROUTES = [
   "pages/zhiyu/list/index",
   "pages/zhiyu/room/index",
   "pages/facet-work/index",
+  // mobile-clients（S-mobile-shell-one-nav / S-mobile-control-plane）：手机壳的固定
+  // 四格主入口（对话/项目/机器/待办）与机器页下的控制面二级页——首屏就要在，随主包走。
+  "pages/projects/index",
+  "pages/control/index",
 ];
 
 /** App entry (first registered page) and the share-card page (external scene). */
@@ -545,6 +549,7 @@ async function run() {
     problems.push(`pagesets/registry.ts 无法加载，分包对账与可达闸无法执行：${error.message}`);
   }
 
+  let roots = ENTRY_ROOTS;
   if (pagesets) {
     problems.push(...subpackageShapeProblems({ appJson, routes, pagesets }));
 
@@ -557,7 +562,13 @@ async function run() {
     const portalUrls = portal.exists && !portal.problem ? portal.urls : null;
 
     const graph = buildRouteGraph({ sources, pagesets, routeSet, portalUrls });
-    const unreachable = unreachableFrom({ routes, graph });
+    // 原生 tabBar 的每一格本身就是微信界面给的入站门（switchTab 由微信绘制，不经源码
+    // 里的 navigateTo），所以 tabBar 页与启动页/分享页一样是可达性遍历的根。
+    const tabRoutes = (appJson.tabBar?.list ?? [])
+      .map((item) => String(item.pagePath ?? "").replace(/^\/+/, ""))
+      .filter(Boolean);
+    roots = [...new Set([...ENTRY_ROOTS, ...tabRoutes])];
+    const unreachable = unreachableFrom({ routes, graph, roots });
     for (const route of unreachable) {
       problems.push(
         `[不可达] ${route} 注册在 app.json，但没有真实入站导航（字面量门 / 页面集网格 / drawer 门户都没有指向它；返回失败兜底不算入口）`,
@@ -576,7 +587,7 @@ async function run() {
     `✔ ${routes.length} registered pages ship (${appJson.pages.length} main / ${routes.length - appJson.pages.length} in ${subpackageCount} subpackages), ` +
       `${PAGES.length} zhiyu pages carry ${Object.values(MARKERS).flat().length} markers (reachable from ${doors
         .map((door) => path.relative(distDir, door.abs))
-        .join(", ")}), every route reachable from ${ENTRY_ROOTS.join(" / ")}`,
+        .join(", ")}), every route reachable from ${roots.join(" / ")}`,
   );
 }
 

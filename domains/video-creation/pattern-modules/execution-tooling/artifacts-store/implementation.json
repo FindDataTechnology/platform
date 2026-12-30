@@ -12,5 +12,14 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/video-creation-asset-ledger.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
   ]
 }

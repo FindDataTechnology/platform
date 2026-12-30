@@ -11,5 +11,21 @@
     "path:scripts/test-marketing-stories.mjs",
     "path:product-blueprints/marketing.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    }
+  ]
 }

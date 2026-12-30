@@ -206,34 +206,102 @@ function gateOf(evidenceRef) {
  * caller (the DB layer already narrows), and `sources` names the tables this
  * projection reads so a consumer can never mistake it for a live feed.
  */
-export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null, db = null } = {}) {
+export const TIDE_TASKS_MAX_LIMIT = 200;
+const TIDE_TASKS_EVIDENCE_CHUNK = 400;
+
+/**
+ * Parse the /api/tide/tasks query (round 22). Bad input is an explicit error,
+ * never a silent fallback to "all rows": that fallback is what let one phone
+ * request pull 2330 rows / 516KB and spend 12–44s in the evidence lookup.
+ *
+ * `offset` is only meaningful with `limit` (SQLite cannot OFFSET without
+ * LIMIT), so an offset without a limit is rejected instead of half-honoured.
+ */
+export function parseTideTasksQuery(query = {}) {
+  const str = (v) => (v === undefined || v === null ? "" : String(v).trim());
+  const out = { change: str(query.change) || null, status: str(query.status) || null, limit: null, offset: 0, sort: "updatedAt", dir: "desc", error: null };
+  const lim = str(query.limit);
+  if (lim !== "") {
+    if (!/^\d+$/.test(lim)) return { ...out, error: { reason: "invalid_limit", detail: `limit 必须是 1..${TIDE_TASKS_MAX_LIMIT} 的整数` } };
+    const n = Number.parseInt(lim, 10);
+    if (n < 1 || n > TIDE_TASKS_MAX_LIMIT) {
+      return { ...out, error: { reason: "invalid_limit", detail: `limit 必须在 1..${TIDE_TASKS_MAX_LIMIT} 之间（拿到 ${n}）` } };
+    }
+    out.limit = n;
+  }
+  const off = str(query.offset);
+  if (off !== "") {
+    if (out.limit === null) return { ...out, error: { reason: "invalid_offset", detail: "offset 需要和 limit 一起用" } };
+    if (!/^\d+$/.test(off)) return { ...out, error: { reason: "invalid_offset", detail: "offset 必须是非负整数" } };
+    out.offset = Number.parseInt(off, 10);
+  }
+  const sort = str(query.sort);
+  if (sort !== "") {
+    if (sort !== "updatedAt" && sort !== "taskId") return { ...out, error: { reason: "invalid_sort", detail: "sort 只能是 updatedAt 或 taskId" } };
+    out.sort = sort;
+  }
+  const dir = str(query.dir).toLowerCase();
+  if (dir !== "") {
+    if (dir !== "asc" && dir !== "desc") return { ...out, error: { reason: "invalid_dir", detail: "dir 只能是 asc 或 desc" } };
+    out.dir = dir;
+  }
+  return out;
+}
+
+/**
+ * ORDER BY for a parsed query. Lives next to parseTideTasksQuery so the page's
+ * sort buttons and the server's page cut cannot disagree; rows without a usable
+ * timestamp always sort last (same rule as the kernel's sortTideBoardRows).
+ */
+export function tideTasksOrderBy(sort = "updatedAt", dir = "desc") {
+  const d = dir === "asc" ? "ASC" : "DESC";
+  if (sort === "taskId") return `task_id ${d}, updated_at DESC`;
+  return `updated_at ${d} NULLS LAST, task_id ASC`;
+}
+
+export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null, db = null, total = null, limit = null, offset = 0 } = {}) {
   // Latest browser evidence per task, harvested from its most-recent task.gate
   // event's checks[].evidence.browser.artifacts. This is what lets the dashboard
   // show the 验证岗's screenshots next to the task — organised storage becomes a
   // visible read face. Absent/old gates simply carry no evidence (never a fake).
+  //
+  // Round 22: one query per CHUNK of tasks (task_id IN (…) ORDER BY id DESC,
+  // first row per task = its latest gate) instead of one query per task. The
+  // per-task loop was an N+1 over the synchronous PG bridge: 2330 tasks meant
+  // 2330 round trips, measured 12–44s on the real ledger. Same rows, same
+  // "latest gate wins" rule, same best-effort empty on an unreadable ledger.
   const evidenceByTask = (() => {
     if (!db) return {};
     const out = {};
+    const ids = [...new Set(tasks.map((t) => t?.task_id).filter((id) => typeof id === "string" && id !== ""))];
+    if (ids.length === 0) return out;
     try {
-      for (const t of tasks) {
-        const ev = db
-          .prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'task.gate' ORDER BY id DESC LIMIT 1")
-          .get(t.task_id);
-        if (!ev?.detail) continue;
-        let d;
-        try { d = JSON.parse(ev.detail); } catch { continue; }
-        const shots = [];
-        for (const c of Array.isArray(d?.checks) ? d.checks : []) {
-          // acceptance check evidence is { items: [{id, status, evidence:{browser:{artifacts}}}] };
-          // other checks may carry artifacts directly under evidence.browser.
-          const direct = c?.evidence?.browser?.artifacts;
-          if (Array.isArray(direct)) for (const a of direct) shots.push({ check: c.id, ...a });
-          for (const it of Array.isArray(c?.evidence?.items) ? c.evidence.items : []) {
-            const arts = it?.evidence?.browser?.artifacts;
-            if (Array.isArray(arts)) for (const a of arts) shots.push({ check: c.id, assertion: it.id ?? null, ...a });
+      for (let i = 0; i < ids.length; i += TIDE_TASKS_EVIDENCE_CHUNK) {
+        const slice = ids.slice(i, i + TIDE_TASKS_EVIDENCE_CHUNK);
+        const ph = slice.map(() => "?").join(", ");
+        const events = db
+          .prepare(`SELECT task_id, detail FROM task_events WHERE kind = 'task.gate' AND task_id IN (${ph}) ORDER BY id DESC`)
+          .all(...slice);
+        const seen = new Set();
+        for (const ev of events) {
+          if (seen.has(ev.task_id)) continue; // first row for a task is its latest gate
+          seen.add(ev.task_id);
+          if (!ev?.detail) continue;
+          let d;
+          try { d = JSON.parse(ev.detail); } catch { continue; }
+          const shots = [];
+          for (const c of Array.isArray(d?.checks) ? d.checks : []) {
+            // acceptance check evidence is { items: [{id, status, evidence:{browser:{artifacts}}}] };
+            // other checks may carry artifacts directly under evidence.browser.
+            const direct = c?.evidence?.browser?.artifacts;
+            if (Array.isArray(direct)) for (const a of direct) shots.push({ check: c.id, ...a });
+            for (const it of Array.isArray(c?.evidence?.items) ? c.evidence.items : []) {
+              const arts = it?.evidence?.browser?.artifacts;
+              if (Array.isArray(arts)) for (const a of arts) shots.push({ check: c.id, assertion: it.id ?? null, ...a });
+            }
           }
+          if (shots.length) out[ev.task_id] = shots;
         }
-        if (shots.length) out[t.task_id] = shots;
       }
     } catch { /* best-effort: no evidence on an unreadable ledger */ }
     return out;
@@ -251,12 +319,21 @@ export function buildTideTasks({ tasks = [], now = Date.now(), dbFile = null, db
       updatedAt: t.updated_at ?? null,
     };
   });
+  // Paging metadata: `count` stays the number of rows in THIS response (what a
+  // caller reads as a list length); `total` is how many match the filter.
+  const loaded = rows.length;
+  const totalCount = Number.isFinite(total) && total !== null ? Math.max(Number(total), loaded) : loaded;
+  const off = Number.isFinite(offset) && offset > 0 ? Number(offset) : 0;
   return {
     ok: true,
     db: dbFile,
     sampledAt: now,
     sources: ["task_ledger", "task_events"],
-    count: rows.length,
+    count: loaded,
+    total: totalCount,
+    limit: Number.isFinite(limit) && limit > 0 ? Number(limit) : null,
+    offset: off,
+    hasMore: off + loaded < totalCount,
     tasks: rows,
   };
 }
@@ -491,19 +568,30 @@ export function registerTideOverviewRoutes(app, {
       return;
     }
     try {
+      const q = parseTideTasksQuery(req.query);
+      if (q.error) {
+        res.status(400).json({ ok: false, error: q.error });
+        return;
+      }
       opened = openTideReadDb(file);
       const db = opened.db;
-      const change = typeof req.query?.change === "string" ? req.query.change.trim() : null;
-      const status = typeof req.query?.status === "string" ? req.query.status.trim() : null;
       const where = [];
       const params = [];
-      if (change) { where.push("change_id = ?"); params.push(change); }
-      if (status) { where.push("status = ?"); params.push(status); }
-      const sql = `SELECT task_id, wave_id, change_id, status, evidence_ref, updated_at
-                   FROM task_ledger ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-                   ORDER BY updated_at DESC, task_id`;
-      const tasks = db.prepare(sql).all(...params);
-      res.json(buildTideTasks({ tasks, dbFile: file, db }));
+      if (q.change) { where.push("change_id = ?"); params.push(q.change); }
+      if (q.status) { where.push("status = ?"); params.push(q.status); }
+      const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+      // total = how many match the filter, so a page knows whether there is
+      // more without fetching the rest. One COUNT() is cheap next to the
+      // evidence lookup this route used to pay per row.
+      const totalRow = db.prepare(`SELECT COUNT(*) AS n FROM task_ledger ${whereSql}`).get(...params);
+      const total = Number(totalRow?.n ?? 0);
+      let sql = `SELECT task_id, wave_id, change_id, status, evidence_ref, updated_at
+                   FROM task_ledger ${whereSql}
+                   ORDER BY ${tideTasksOrderBy(q.sort, q.dir)}`;
+      const qparams = [...params];
+      if (q.limit !== null) { sql += " LIMIT ? OFFSET ?"; qparams.push(q.limit, q.offset); }
+      const tasks = db.prepare(sql).all(...qparams);
+      res.json(buildTideTasks({ tasks, dbFile: file, db, total, limit: q.limit, offset: q.offset }));
     } catch (err) {
       console.error("[tide-tasks] read failed:", err?.message ?? err);
       res.json(buildTideTasks({ dbFile: file, tasks: [], count: 0 }));

@@ -17,9 +17,9 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 12
+version: 13
 updated: 2026-12-31
-pattern: execution-tooling@0.2.0
+pattern: execution-tooling@0.3.0
 vision: >-
   一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见，
   出片取回的是真产物而非占位符。
@@ -303,6 +303,10 @@ user_stories:
       changes: []
 
 history:
+  - version: 13
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：execution-tooling@0.2.0 → execution-tooling@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 12
     date: 2026-12-31
     note: >-

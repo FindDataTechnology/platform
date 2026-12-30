@@ -76,9 +76,9 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-31
-pattern: analysis-workbench@0.2.0
+pattern: analysis-workbench@0.3.0
 vision: >-
   知识图谱团队与数据工程用一套机读本体声明说清「有哪些域、哪些实体、每个实体的主键与显示列」，
   法律 KG 与数据本体在同一台域控制台上可查，声明可直接拿去建图，而不是在多个系统里对字段。
@@ -500,6 +500,10 @@ user_stories:
         then: 以 ONTOLOGY_DECLARATION_INVALID 具名拒绝并点名缺失字段，不产出伪 diff
 
 history:
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 15
     date: 2026-12-31
     note: >-

@@ -10,5 +10,27 @@
     "path:product-blueprints/education.yaml",
     "path:objects/instances/education-solution/instance.json"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "notification-router",
+      "evidence": [
+        "path:lib/notification-router.js",
+        "path:lib/notification-channels"
+      ]
+    },
+    {
+      "capability": "usage-attribution",
+      "evidence": [
+        "path:lib/usage-attribution.js"
+      ]
+    }
+  ]
 }

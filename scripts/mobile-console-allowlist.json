@@ -1,0 +1,30 @@
+{
+  "schema": "mobile-console-allowlist/1",
+  "note": "视口门的控制台 / HTTP 豁免清单。每条必须窄（不许通配，代码里 isCatchAllPattern 会拒）、必须写 reason（为什么不是页面缺陷）、必须写 review（什么时候该删）。condition=loopback 表示只在本地回环地址跑（http://127.0.0.1:4180 → 本地实例）时生效；对正式域名跑时这些条目全部失效，同样的报错会照常判红。 另：web/index.html 第 43 行的万星跨线副驾 loader 在 --allow-external 跑法下会因万星 CORS 白名单不含回环源而报错，故意不豁免——那是要上生产域名去查的（若生产也拦就是真缺陷，见 STATUS 第 24 节）。",
+  "entries": [
+    {
+      "id": "loopback-old-release-get-404",
+      "kind": "http",
+      "condition": "loopback",
+      "pattern": "^404 GET /api/(projects|inbox|machines|preferences|voice/status|onboarding/profile|zhiyu/notifications)(\\?|$)",
+      "reason": "本地 3155 实例是 2026-12 的旧 release（caaa77d2）；这 7 条 GET 路由在仓库当前服务端代码里都存在（server/routes/misc.js、server/routes/onboarding.js、server/routes/voice.js、server/routes/owner-inbox.js、gateway/fleet-machines-routes.js、gateway/zhiyu/index.js），只是该 release 早于它们 → 404。手机页面按设计显示错误态/空态，不是页面缺陷。",
+      "review": "本地实例换到当前 release（/api/projects 返回 200）后删除本条"
+    },
+    {
+      "id": "loopback-old-release-warm-404",
+      "kind": "http",
+      "condition": "loopback",
+      "pattern": "^404 POST /api/warm$",
+      "reason": "启动预热接口，旧 release 的 gateway 没有这条路由（gateway/index.js 现版有）；前端只是尽力预热，不依赖返回值。",
+      "review": "本地实例换到当前 release 后删除本条"
+    },
+    {
+      "id": "loopback-ws-root-200",
+      "kind": "console",
+      "condition": "loopback",
+      "pattern": "^WebSocket connection to 'ws://127\\.0\\.0\\.1:\\d+/' failed: Error during WebSocket handshake: Unexpected response code: 200$",
+      "reason": "实时通道开在根路径 /（server/ws.js 的 upgrade 处理，带 forward-auth）。本地 3155 旧 release 对根路径的 Upgrade 请求直接回 200 HTML（原始 TCP 升级探测已证实 3155 回 HTTP/1.1 200 OK），所以本地跑任何页面都会看到这条；不是手机端缺陷。",
+      "review": "本地实例换成对根路径 Upgrade 回 101（或 401）的 release 后删除本条"
+    }
+  ]
+}

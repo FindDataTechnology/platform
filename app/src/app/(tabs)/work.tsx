@@ -27,7 +27,7 @@ import { CaptureEntry } from "@/components/CaptureEntry";
 import { HistoryDrawer } from "@/components/HistoryDrawer";
 import { SelectionPanel } from "@/components/SelectionPanel";
 import { ModeSwitch } from "@/components/ModeSwitch";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { runtime, bindRouter } from "@/lib/session";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
 import { DISPATCH_READY } from "@/lib/dispatch-client";
@@ -42,6 +42,8 @@ const PROMPTS = [
 ];
 
 export default function WorkChatScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -218,12 +220,6 @@ export default function WorkChatScreen() {
         <Text style={styles.dispatchBarText}>
           {t("dispatch.entry")} · {DISPATCH_READY ? t("dispatch.readyShort") : t("dispatch.notReadyShort")}
         </Text>
-      </Pressable>
-
-      {/* FACET multi-machine plane: pair with a FACET deployment and drive
-          projects on its nodes (the work-mode surface for multi-machine). */}
-      <Pressable testID="facet-work-entry" style={styles.dispatchBar} onPress={() => router.push("/facet-work")}>
-        <Text style={styles.dispatchBarText}>{t("facetWork.entry")}</Text>
       </Pressable>
 
       {/* Connection / error banner */}
@@ -406,7 +402,8 @@ export default function WorkChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   header: {
     flexDirection: "row",
@@ -448,7 +445,7 @@ const styles = StyleSheet.create({
   chipCaret: { fontSize: 11, color: palette.muted },
   banner: { paddingVertical: 7, paddingHorizontal: 14 },
   bannerDown: { backgroundColor: palette.danger + "18" },
-  bannerWarn: { backgroundColor: "#B08800" + "18" },
+  bannerWarn: { backgroundColor: palette.warnBanner + "18" },
   bannerText: { color: palette.ink, fontSize: 12.5, textAlign: "center" },
   welcomeScroll: { flex: 1 },
   welcome: { flexGrow: 1, padding: 20, gap: 10, justifyContent: "center" },

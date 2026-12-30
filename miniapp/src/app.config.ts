@@ -41,7 +41,40 @@ export default defineAppConfig({
     "pages/zhiyu/room/index",
     // 多机开发（mobile-clients）：手机端控制面，走网关代理到 FACET。
     "pages/facet-work/index",
+    // 项目（S-mobile-shell-one-nav）：手机端「项目」主入口，只读。
+    "pages/projects/index",
+    // 控制面（S-mobile-control-plane）：Tide 轮次 + 能力目录，只读。不做成
+    // tabBar 第五格——微信原生 tabBar 只放主入口，控制面是从「机器」页进的
+    // 二级面，也不需要每次启动都拉一遍目标与能力清单。
+    "pages/control/index",
   ],
+  // 手机主入口固定四格（chat / projects / machines / inbox），顺序与
+  // @platform/core 的 MOBILE_PRIMARY_SLUGS 一致，三端同一套（对账门
+  // scripts/mobile-parity-gate.mjs 会核对落点确实注册在 pages 里）。
+  //
+  // 为什么在这里开原生 tabBar 而不是自绘：原生 tabBar 由微信自己占位，页面
+  // 区域自动让出安全区与底栏高度——十二个主包页面不必各自补一段底部留白，
+  // 也就没有「某一页忘了补、内容被底栏压住」这类只在真机上才看得见的问题。
+  // 自绘的 custom tabBar 换不到这个保证，还要自己同步选中态。
+  //
+  // iconPath 刻意不填：这四格只用文字。微信的 iconPath 是可选项，缺省即纯文字
+  // 按钮；填了就要维护 8 张 81px 位图，而它们和设计语言里的字形（对话/项目/
+  // 机器/待办）并不一一对应，反而更容易画错。
+  // 原生 tabBar 的颜色不能写死：写死的话系统深色模式下三格文字压在一整条暖白
+  // 底栏上，是手机深色适配里最刺眼的一处。改成 `@…` 引用，由 theme.json 两半
+  // 各给一套（浅色值逐字等于原来的写死值，观感不变）。
+  tabBar: {
+    color: "@tabBarColor",
+    selectedColor: "@tabBarSelectedColor",
+    backgroundColor: "@tabBarBackgroundColor",
+    borderStyle: "@tabBarBorderStyle",
+    list: [
+      { pagePath: "pages/chat/index", text: "对话" },
+      { pagePath: "pages/projects/index", text: "项目" },
+      { pagePath: "pages/facet-work/index", text: "机器" },
+      { pagePath: "pages/inbox/index", text: "待办" },
+    ],
+  },
   // 业务页集的独立分包（add-erp-miniapp-pagesets 的六套页集；P1 UE、P2 SE+SP、
   // P3 CP，以及 restaurant.ops / agriculture.entry）。每套一个 root，pages 是
   // root 下的相对页名；跟 registry.ts 的 pages[] 一一对应（路径 = root + "/" +
@@ -128,4 +161,10 @@ export default defineAppConfig({
     navigationBarTextStyle: "black",
     navigationBarTitleText: "Platform",
   },
+  // 深色适配（S-mobile-locale-and-type A2）：`darkmode: true` 是微信的开关，
+  // 打开后 WXSS 里的 @media (prefers-color-scheme: dark) 才会生效——本仓
+  // app.css 顶部的 --mp-* 变量块就靠它换成深色半套。theme.json 再补上运行时
+  // 由微信自己绘制、CSS 管不到的那几处（原生 tabBar 底色/文字色、下拉刷新文字）。
+  darkmode: true,
+  themeLocation: "theme.json",
 });

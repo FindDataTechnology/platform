@@ -93,7 +93,9 @@ interface Props {
 // invariant is testable without React; this map only turns an id into a
 // component. Typed as Record<NavGlyphId, …> so a glyph id with no component is
 // a compile error.
-const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
+// Exported so the mobile tab bar renders the SAME glyph table: two clients
+// showing different icons for 对话 is a drift bug, not a style choice.
+export const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
   "inbox": Inbox,
   "message-square": MessageSquare,
   "folder": Folder,

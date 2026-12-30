@@ -7,11 +7,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WebView } from "react-native-webview";
 import { Text, View, StyleSheet } from "react-native";
-import { palette } from "./palette";
+import { type Palette, usePalette, useThemedStyles } from "./palette";
 import { chartShellHtml } from "@/lib/chart-shell";
 import { useAppStore } from "@/store/app-store";
 
 export function ChartView({ option, height = 220 }: { option: unknown; height?: number }) {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const webRef = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -24,7 +26,27 @@ export function ChartView({ option, height = 220 }: { option: unknown; height?: 
   const settled = useRef(false);
   // echarts rides the platform we are already paired to (same origin, offline).
   const baseUrl = useAppStore((s) => s.baseUrl);
-  const shell = useMemo(() => chartShellHtml(`${String(baseUrl ?? "").replace(/\/+$/, "")}/chart-assets/echarts.min.js`), [baseUrl]);
+  // The chart theme follows the same scheme as the card behind it: a chart is
+  // a WebView, so nothing in RN re-colors it — the shell has to be rebuilt.
+  const shell = useMemo(
+    () => chartShellHtml(`${String(baseUrl ?? "").replace(/\/+$/, "")}/chart-assets/echarts.min.js`, {
+      ink: palette.ink,
+      muted: palette.muted,
+      line: palette.line,
+      card: palette.card,
+    }),
+    [baseUrl, palette],
+  );
+  // A new shell is a new document: forget the previous handshake and outcome.
+  useEffect(() => {
+    // Read `shell` inside the effect so the dependency is real to the lint rule:
+    // an empty shell can never handshake, and a changed shell must reset state.
+    if (!shell) return;
+    setReady(false);
+    setOk(false);
+    setFailed(false);
+    settled.current = false;
+  }, [shell]);
 
   useEffect(() => {
     if (!ready || failed) return;
@@ -87,7 +109,8 @@ export function ChartView({ option, height = 220 }: { option: unknown; height?: 
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   fallback: {
     backgroundColor: palette.codeBg,
     borderRadius: 12,

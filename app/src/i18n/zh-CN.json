@@ -1,11 +1,14 @@
 {
   "tabs": {
-    "chat": "聊天",
+    "chat": "对话",
     "work": "工作",
     "inbox": "待办",
     "cron": "定时任务",
     "resources": "资源库",
-    "zhiyu": "智语"
+    "zhiyu": "智语",
+    "projects": "项目",
+    "machines": "机器",
+    "more": "更多"
   },
   "mode": {
     "chat": "聊天",
@@ -39,7 +42,10 @@
     "unauthorized": "网关拒绝了这把键，请轮换后保存新键。",
     "http": "网关拒绝了请求（HTTP {{status}}）。",
     "empty": "网关返回了空回复。",
-    "emptyInput": "先输入一句话。"
+    "emptyInput": "先输入一句话。",
+    "restored": "对话已恢复 · {age}",
+    "sending": "发送中…",
+    "retry": "未发出 · 点这里重试"
   },
   "dispatch": {
     "title": "派活",
@@ -358,7 +364,18 @@
       "failed": "已评测 · 未通过",
       "unevaluated": "未评测（不视为通过）",
       "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
-    }
+    },
+    "chooseHint": "裁决选项",
+    "readonly": "只读：这一项当前没有可执行动作（不归你拍板，或被策略锁定）",
+    "conflict": "{{title}} 已被别的裁定先落定（首次裁定生效），已刷新",
+    "forbidden": "{{title}}：当前账号无权处置这一项（只读）",
+    "notFound": "{{title}} 已不存在（可能已被处理或撤回）",
+    "offlineBanner": "离线 · 下面是{{age}}读取的数据，写入会进入待发队列",
+    "offlineNoCache": "离线 · 这里还没有缓存（联网后才能读取），不会把空当成没有",
+    "pendingNote": "待发 {{count}} 条（联网后按序提交）",
+    "queued": "{{title}}：{{action}} 已加入待发队列（离线），联网后按序提交",
+    "replay": "待发重放：已生效 {{applied}} · 已被先裁定 {{duplicate}} · 失败 {{failed}} · 仍待发 {{left}}",
+    "retry": "重试"
   },
   "zhiyu": {
     "meeting": {
@@ -477,6 +494,86 @@
       "older": "这个服务还不支持设备配对，或还没配置配对密钥。",
       "unknown": "出错了，请稍后重试。",
       "http": "请求失败（HTTP {{status}}）。"
+    }
+  },
+  "projects": {
+    "copy": "复制",
+    "copied": "已复制",
+    "retry": "重试",
+    "empty": "还没有项目。新建在桌面端完成。",
+    "absent": "该实例暂时没有项目面。",
+    "readOnlyNote": "手机端只读：新建 / 改名 / 开新会话在桌面端",
+    "loadFailed": "项目列表读取失败（{{message}}）。点这里重试",
+    "machineCount": "{{count}} 台机器",
+    "runningTasks": "{{count}} 个任务在跑"
+  },
+  "control": {
+    "title": "控制面",
+    "back": "返回",
+    "tabGoals": "Tide 轮次",
+    "tabAbilities": "能力目录",
+    "roundLine": "第 {{number}} 轮 · {{status}}",
+    "roundsUnknown": "轮次未知",
+    "copy": "复制",
+    "noDomain": "未归域",
+    "deprecated": "已弃用",
+    "versionUnknown": "版本未知",
+    "goalsUnavailable": "这个实例没接台账库，Tide 轮次读不到（不是没有目标）。",
+    "goalsAbsent": "这个实例没有 Tide 台账面。",
+    "abilitiesUnavailable": "这个实例的能力库还没起来。",
+    "abilitiesAbsent": "这个实例没有能力目录面。",
+    "goalsEmpty": "还没有 Tide 目标。目标在桌面端开。",
+    "abilitiesEmpty": "这个实例还没有发布能力。",
+    "readOnlyNote": "手机端控制面只读：派活、改目标、发布能力、改故事状态都在桌面端",
+    "loadFailed": "读取失败（{{message}}）。点这里重试",
+    "retry": "重试",
+    "goalStatus": {
+      "active": "进行中",
+      "paused": "已暂停",
+      "completed": "已完成",
+      "unknown": "状态未知"
+    },
+    "tabFleet": "机群",
+    "fleetUnavailable": "这个实例的机群名录暂时读不到（机群库未就绪）。",
+    "fleetAbsent": "这个实例没有机群面。",
+    "fleetEmpty": "还没有接入的机群节点。在桌面端「机器」里配对后这里会出现。",
+    "fleetOnline": "在线",
+    "fleetSilent": "离线（心跳超 30 分钟）",
+    "fleetNever": "从未上报心跳",
+    "fleetAlertTag": "异常",
+    "fleetAlerts": "{{count}} 条告警",
+    "fleetLastSeen": "最后心跳 {{when}}",
+    "fleetHeartbeatNever": "从未上报",
+    "fleetHeartbeatNow": "刚刚",
+    "fleetHeartbeatMinutes": "{{mins}} 分钟前",
+    "fleetHeartbeatHours": "{{h}} 小时 {{m}} 分前",
+    "fleetHeartbeatHoursOnly": "{{h}} 小时前",
+    "tabBlueprints": "蓝图故事",
+    "blueprintUnavailable": "这个实例的产品蓝图暂时读不到。",
+    "blueprintAbsent": "这个实例没有产品蓝图（product-blueprints 目录不存在）。",
+    "blueprintNoFace": "这个实例没有产品蓝图面。",
+    "blueprintEmpty": "这份蓝图还没有登记故事。故事写在 product-blueprints/*.yaml 里，手机端只读。",
+    "blueprintDigest": "{{total}} 条故事 · 已验收 {{verified}} · 待实现 {{ready}}",
+    "blueprintDigestUnknownRows": "{{count}} 条未声明状态",
+    "blueprintDigestUnknown": "故事条数未知（服务端没给统计）。",
+    "blueprintProblems": "{{count}} 行读不出来（YAML 读不懂或故事缺 id），服务端已记下。",
+    "blueprintDocMissing": "未登记在蓝图索引里",
+    "blueprintVersion": "v{{version}}",
+    "blueprintVersionUnknown": "版本未知",
+    "blueprintDone": "已验收 {{done}}/{{total}}",
+    "blueprintDoneUnknown": "已验收数未知",
+    "storyUndeclared": "未声明",
+    "storyAcceptance": "验收 {{count}} 条",
+    "storyAcceptanceUnknown": "验收条数未知",
+    "storyVerdict": "裁决 {{verdict}}",
+    "storyStatus": {
+      "verified": "已验收",
+      "ready": "待实现",
+      "partial": "部分达成",
+      "planned": "计划中",
+      "blocked": "受阻",
+      "deprecated": "已废弃",
+      "unknown": "未声明"
     }
   }
 }

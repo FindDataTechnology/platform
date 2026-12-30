@@ -8,6 +8,7 @@
 // the renderer falls back to the raw code block (the spec's contract).
 
 import Taro from "@tarojs/taro";
+import { color, MP_SERIES_COLORS, MP_SERIES_FALLBACK, watchScheme } from "@/lib/theme";
 
 export type ChartStatus = "pending" | "drawn" | "failed";
 
@@ -16,7 +17,13 @@ interface ChartEntry {
   status: ChartStatus;
 }
 
-const SERIES_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
+// 系列色两半相同（见 lib/theme.ts）；坐标轴/刻度/图例文字必须跟着系统配色换，
+// 否则深色画布上是深灰线压在深灰底上——整张图「什么都没画」。
+const SERIES_COLORS = MP_SERIES_COLORS;
+const SERIES_FALLBACK = MP_SERIES_FALLBACK;
+const AXIS = "--mp-chart-axis";
+const TICK = "--mp-chart-tick";
+const LABEL = "--mp-ink-2";
 const charts = new Map<string, ChartEntry>();
 const listeners = new Set<() => void>();
 let version = 0;
@@ -62,7 +69,20 @@ function num(v: unknown, fallback = 0): number {
   return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
+// 系统配色一变，已经画好的 canvas 不会自己变色（它是一张位图）。把所有图表
+// 重新标成 pending 并通知页面，下一次 effect 会按新的配色重画。
+let watching = false;
+function ensureSchemeWatch() {
+  if (watching) return;
+  watching = true;
+  watchScheme(() => {
+    for (const entry of charts.values()) entry.status = "pending";
+    bump();
+  });
+}
+
 export function drawAllCharts() {
+  ensureSchemeWatch();
   let pending = false;
   for (const [id, entry] of charts) {
     if (entry.status !== "pending") continue;
@@ -132,7 +152,7 @@ function drawChart(canvasId: string, option: Record<string, unknown>) {
   const yOf = (v: number) => padT + plotH - ((v - minY) / span) * plotH;
 
   // axes
-  ctx.setStrokeStyle("#d1d5db");
+  ctx.setStrokeStyle(color(AXIS));
   ctx.setLineWidth(1);
   ctx.beginPath();
   ctx.moveTo(padL, padT);
@@ -141,7 +161,7 @@ function drawChart(canvasId: string, option: Record<string, unknown>) {
   ctx.stroke();
 
   // y ticks (4 steps, plain number formatting)
-  ctx.setFillStyle("#9ca3af");
+  ctx.setFillStyle(color(TICK));
   ctx.setFontSize(10);
   for (let i = 0; i <= 4; i++) {
     const v = minY + (span * i) / 4;
@@ -158,7 +178,7 @@ function drawChart(canvasId: string, option: Record<string, unknown>) {
   }
 
   series.forEach((s, si) => {
-    const color = SERIES_COLORS[si % SERIES_COLORS.length] ?? "#3b82f6";
+    const color = SERIES_COLORS[si % SERIES_COLORS.length] ?? SERIES_FALLBACK;
     const data = asArray<unknown>(s.data);
     ctx.setFillStyle(color);
     ctx.setStrokeStyle(color);
@@ -221,7 +241,7 @@ function drawPie(ctx: ReturnType<typeof Taro.createCanvasContext>, series: Recor
 
   data.forEach((d, i) => {
     const slice = (num(d.value) / total) * Math.PI * 2;
-    ctx.setFillStyle(SERIES_COLORS[i % SERIES_COLORS.length] ?? "#3b82f6");
+    ctx.setFillStyle(SERIES_COLORS[i % SERIES_COLORS.length] ?? SERIES_FALLBACK);
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, r, angle, angle + slice);
@@ -235,9 +255,9 @@ function drawPie(ctx: ReturnType<typeof Taro.createCanvasContext>, series: Recor
   data.forEach((d, i) => {
     const y = 24 + i * 18;
     if (y > height - 10) return;
-    ctx.setFillStyle(SERIES_COLORS[i % SERIES_COLORS.length] ?? "#3b82f6");
+    ctx.setFillStyle(SERIES_COLORS[i % SERIES_COLORS.length] ?? SERIES_FALLBACK);
     ctx.fillRect(cx + r + 12, y - 8, 10, 10);
-    ctx.setFillStyle("#374151");
+    ctx.setFillStyle(color(LABEL));
     const pct = Math.round((num(d.value) / total) * 100);
     ctx.fillText(`${String(d.name ?? "")} ${pct}%`, cx + r + 28, y);
   });

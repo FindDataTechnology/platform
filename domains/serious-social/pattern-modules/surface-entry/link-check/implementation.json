@@ -10,5 +10,14 @@
     "path:objects/instances/serious-social-solution/instance.json",
     "path:product-blueprints/serious-social.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
 }

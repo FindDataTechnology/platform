@@ -16,5 +16,14 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/transaction-lifecycle.test.mjs lib/securities-limit-order.test.mjs lib/securities-replay.test.mjs lib/securities-fill-receipt.test.mjs lib/securities-order-history.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
   ]
 }

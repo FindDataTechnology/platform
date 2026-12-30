@@ -83,9 +83,9 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-31
-pattern: retrieval-catalog@0.2.0
+pattern: retrieval-catalog@0.3.0
 vision: >-
   教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源，
   网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。
@@ -556,6 +556,10 @@ user_stories:
         then: 不存在的主题返回 status=no_match 并附 searched.query/catalog_size；每种通道故障都返回 status=channel_failure + 具体 reason/channel，绝不冒充 no_match
 
 history:
+  - version: 11
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：retrieval-catalog@0.2.0 → retrieval-catalog@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 10
     date: 2026-12-31
     note: >-

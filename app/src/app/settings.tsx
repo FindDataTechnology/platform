@@ -9,7 +9,7 @@ import * as Device from "expo-device";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { changeLocale } from "@/i18n";
 import { runtime } from "@/lib/session";
 import { useAppStore } from "@/store/app-store";
@@ -17,6 +17,8 @@ import { checkForUpdate, type UpdateCheck } from "@/lib/app-updates";
 import { Linking } from "react-native";
 
 export default function SettingsScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -173,7 +175,8 @@ export default function SettingsScreen() {
 // The active locale for the pill highlight (startsWith covers zh-CN*).
 
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   content: { padding: 20, gap: 12 },
   title: { fontSize: 22, fontWeight: "700", color: palette.ink, marginBottom: 4 },

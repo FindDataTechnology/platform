@@ -429,3 +429,22 @@
   width: 28px;
   height: 28px;
 }
+
+/* fc (facet-components) controls on phones: the published package's density
+   scale is desktop-first (--fc-control-height 30px, -sm 24px), which is what
+   DataTable's inline "retry", FilterBar chips and dialog actions all read.
+   Those components are not ours to edit per call site, and the package resolves
+   to a published build (node_modules symlink), so the host overrides the
+   density variables here — one knob for the whole family. Desktop keeps 30/24.
+   Follow-up: land the same block in packages/facet-components/styles.css and
+   drop this override once the package is released (mobile-clients#S-mobile-touch-and-perf-gate). */
+@media (max-width: 767px) {
+  html:root,
+  html [data-fc-theme],
+  html .fc-theme {
+    --fc-control-height: 44px;
+    --fc-control-height-sm: 44px;
+    --fc-table-row-height: 52px;
+    --fc-control-padding-x: 12px;
+  }
+}

@@ -758,7 +758,7 @@ export function AbilityCatalogView({
     packId ? packHref(packId, surface) : packHref("", surface);
   const active = (key: string) => (audience === key || (audience === "all" && key === "all") ? true : false);
   const chipCls = (on: boolean) =>
-    `inline-flex min-h-7 items-center rounded-full border bg-transparent px-3 py-1 text-xs ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
+    `inline-flex min-h-11 items-center rounded-full border bg-transparent px-3 py-1 text-xs md:min-h-7 ${on ? "border-primary/50 text-foreground" : "border-border text-muted-foreground"}`;
   const audienceLabel = (a?: string) =>
     a === "self-service"
       ? t("domainsPage.abilityCatalog.selfService")
@@ -844,14 +844,18 @@ export function AbilityCatalogView({
   };
 
   return (
-    <div className="space-y-8" data-testid="ability-catalog">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href={backHref} className="text-xs text-muted-foreground no-underline hover:text-foreground">
+    <div
+      className="space-y-8"
+      data-testid="ability-catalog"
+      data-page-state={err || registryError ? "error" : !data || (registryLoading && registry.length === 0) ? "loading" : "ready"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 max-md:pl-14">
+        <a href={backHref} className="inline-flex min-h-11 items-center text-[0.8rem] text-muted-foreground no-underline hover:text-foreground md:min-h-0 md:text-xs">
           ← {t("domainsPage.abilityCatalog.back")}
         </a>
         <a
           href={surface === "facet" ? "#/abilities/board" : "/abilities/board"}
-          className="text-xs text-primary no-underline hover:underline"
+          className="inline-flex min-h-11 items-center text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs"
           data-testid="ability-catalog-board-link"
         >
           {zh ? "能力建设看板 →" : "Ability portfolio board →"}
@@ -1158,7 +1162,7 @@ export function AbilityCatalogView({
                       type="button"
                       onClick={() => toggleAbility(ability.id)}
                       aria-expanded={expanded}
-                      className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:min-h-11"
                       data-testid={`versioned-ability-expand-${ability.id}`}
                     >
                       {expanded
@@ -2090,7 +2094,7 @@ export function AbilityCatalogView({
             onChange={(e) => setDomainFilter(e.target.value)}
             aria-label={zh ? "按方案筛选 Ability" : "Filter Abilities by solution"}
             data-testid="ability-catalog-domain-filter"
-            className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="h-8 rounded-md border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-md:min-h-11 max-md:text-base"
           >
             <option value="all">{zh ? `全部方案（${domainOptions.length}）` : `All solutions (${domainOptions.length})`}</option>
             {domainOptions.map((o) => (
@@ -2101,7 +2105,7 @@ export function AbilityCatalogView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("domainsPage.abilityCatalog.searchPlaceholder")}
-            className="h-8 w-64 rounded-md border border-border bg-background px-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            className="h-8 w-64 rounded-md border border-border bg-background px-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary max-md:min-h-11 max-md:text-base"
             aria-label={t("domainsPage.abilityCatalog.searchPlaceholder")}
           />
         </div>
@@ -2127,7 +2131,7 @@ export function AbilityCatalogView({
                   </span>
                   <a
                     href={domainHref(a.domainId)}
-                    className="ml-auto text-xs text-muted-foreground no-underline hover:text-primary hover:underline"
+                    className="ml-auto inline-flex min-h-11 items-center text-[0.8rem] text-muted-foreground no-underline hover:text-primary hover:underline md:min-h-0 md:text-xs"
                   >
                     {localizeDomainLabel({ label: a.domainLabel, label_en: a.domainLabel_en, label_i18n: a.domainLabel_i18n }, locale)} →
                   </a>
@@ -2140,7 +2144,7 @@ export function AbilityCatalogView({
                     <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.providedBy")}</span>
                     <a
                       href={packLink(a.packId)}
-                      className="font-mono text-[0.7rem] text-primary no-underline hover:underline"
+                      className="inline-flex min-h-11 items-center font-mono text-[0.78rem] text-primary no-underline hover:underline md:min-h-0 md:text-[0.7rem]"
                     >
                       {localizePackLabel(a, locale) || t("domainsPage.detail.abilities.pack")} ↗
                     </a>

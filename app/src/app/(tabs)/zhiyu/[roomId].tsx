@@ -54,7 +54,7 @@ import {
   type AttachmentDraft,
   type RoomScreenState,
 } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { useExpoVoiceRecorder } from "@/lib/recorder-expo";
 import { e2eAttachmentPath } from "@/lib/room-attachment-transport";
 import { materializeE2eAttachment } from "@/lib/e2e-attachment-fixture";
@@ -63,6 +63,8 @@ import { getRoom, mintHandoff, sendMessage, uploadRoomAttachment, type ZhiyuMemb
 const HANDOFFS = ["private_window", "invite", "subscription"] as const;
 
 export default function ZhiyuRoomScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { roomId = "" } = useLocalSearchParams<{ roomId?: string }>();
@@ -322,7 +324,7 @@ export default function ZhiyuRoomScreen() {
                 <Markdown text={item.content} />
               </View>
             ) : (
-              <Text style={[styles.bubble, { backgroundColor: "#DBEAFE" }]}>{item.content}</Text>
+              <Text style={[styles.bubble, { backgroundColor: palette.bubbleSoft }]}>{item.content}</Text>
             )}
           </View>
         )}
@@ -349,7 +351,7 @@ export default function ZhiyuRoomScreen() {
                   borderRadius: 6,
                   borderWidth: 1,
                   borderColor: palette.line,
-                  color: card.tone === "error" ? palette.danger : card.tone === "warn" ? "#a15c00" : palette.ink,
+                  color: card.tone === "error" ? palette.danger : card.tone === "warn" ? palette.warnStrong : palette.ink,
                 }}
               >
                 {d.name} · {formatBytes(d.bytes)}
@@ -410,9 +412,10 @@ export default function ZhiyuRoomScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   title: { fontSize: 18, fontWeight: "600", color: palette.ink, paddingHorizontal: 16, paddingVertical: 12 },
-  note: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: "#8A6D3B" },
+  note: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.warnInk },
   info: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.primary },
   error: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.danger },
   bubble: { maxWidth: "80%", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, fontSize: 15, color: palette.ink },

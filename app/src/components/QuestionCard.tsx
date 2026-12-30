@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { Text, View, TextInput, Pressable, StyleSheet } from "react-native";
-import { palette } from "./palette";
+import { type Palette, usePalette, useThemedStyles } from "./palette";
 import { useTranslation } from "react-i18next";
 
 interface QuestionItem {
@@ -27,6 +27,8 @@ export function QuestionCard({
   questions: QuestionItem[];
   onSubmit: (msg: { type: "answer_question"; askId: string; answers?: { id: string; selected: string[]; custom?: string }[]; cancelled?: boolean }) => void;
 }) {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const [selected, setSelected] = useState<Record<string, string[]>>({});
   const [customs, setCustoms] = useState<Record<string, string>>({});
@@ -91,7 +93,8 @@ export function QuestionCard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   card: {
     backgroundColor: palette.card,
     borderWidth: 1,

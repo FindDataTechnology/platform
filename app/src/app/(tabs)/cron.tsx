@@ -8,7 +8,7 @@ import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl } from "rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useCronStore, type CronJob } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { runtime } from "@/lib/session";
 
 const STATE_LABEL: Record<string, string> = {
@@ -28,6 +28,8 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 export default function CronScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const jobs = useCronStore((s) => s.jobs);
@@ -91,7 +93,8 @@ export default function CronScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   title: { fontSize: 22, fontWeight: "700", color: palette.ink, padding: 20, paddingBottom: 8 },
   list: { paddingHorizontal: 16, paddingBottom: 24, gap: 10 },

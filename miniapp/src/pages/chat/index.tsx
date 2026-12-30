@@ -7,12 +7,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { eventCenter, useDidShow, useRouter, useShareAppMessage } from "@tarojs/taro";
-import { composeTranscript, createShare, useChatStore, VoiceRecorder, voiceFitsUpload } from "@platform/core";
+import {
+  cacheAgeLabel,
+  composeTranscript,
+  createShare,
+  linesFromTurns,
+  offlineBannerText,
+  useChatStore,
+  VoiceRecorder,
+  voiceFitsUpload,
+  type ChatLine,
+  type ConnectivityState,
+} from "@platform/core";
 import { OutlineRail, type OutlineEntry } from "@/components/OutlineRail";
 import HistoryDrawer from "@/components/HistoryDrawer";
 import DemoQuotaCard from "@/components/DemoQuotaCard";
 import { CaptureEntry } from "@/components/CaptureEntry";
 import { topInsets } from "@/lib/top-insets";
+import { takePendingChatSession } from "@/lib/pending-chat";
 import { SelectionPanel, type PanelPickKind, type PanelRow } from "@/components/SelectionPanel";
 import { recentStrip, relativeTime, showcaseCards } from "@/lib/showcase";
 import { TurnView } from "@/components/TurnView";
@@ -25,6 +37,7 @@ import {
   recordEmail,
 } from "@/lib/auth";
 import { baseUrl, clearToken, enterDemoBase, exitDemoBase, isDemoBase } from "@/lib/config";
+import { probe, readChatCache, writeChatCache } from "@/lib/offline";
 import { drawAllCharts } from "@/lib/charts";
 import { runtime } from "@/lib/runtime";
 import { getLastSeen, isSessionUnseen, markSessionSeen } from "@/lib/unread";
@@ -60,6 +73,45 @@ function touchY(e: unknown): number {
 export default function ChatPage() {
   const status = useChatStore((s) => s.status);
   const turns = useChatStore((s) => s.turns);
+
+  // Offline honesty on the chat screen: the runtime store owns the live turns,
+  // so the cache is derived from what the server already confirmed — never
+  // authored here. With the socket down and an empty store we show the cached
+  // transcript with its age instead of a blank screen.
+  const [cachedLines, setCachedLines] = useState<ChatLine[] | null>(null);
+  const [cachedSavedAt, setCachedSavedAt] = useState<number | null>(null);
+  const [link, setLink] = useState<ConnectivityState | null>(null);
+
+  useEffect(() => {
+    const cached = readChatCache();
+    if (cached && cached.lines.length > 0) {
+      setCachedLines(cached.lines);
+      setCachedSavedAt(cached.savedAt);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (turns.length === 0) return;
+    const lines = linesFromTurns(turns, Date.now());
+    if (lines.length === 0) return;
+    writeChatCache(lines, Date.now());
+    setCachedLines(lines);
+    setCachedSavedAt(Date.now());
+  }, [turns]);
+
+  useEffect(() => {
+    if (status === "connected") {
+      setLink("online");
+      return;
+    }
+    let alive = true;
+    void probe().then((state) => {
+      if (alive) setLink(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [status]);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const pendingConfig = useChatStore((s) => s.pendingConfig);
   const models = useChatStore((s) => s.models);
@@ -220,15 +272,22 @@ export default function ChatPage() {
   const router = useRouter();
   const deepLinkId = router.params?.id;
   const deepLinkHandled = useRef<string | null>(null);
+  // 对话成了底栏 tab 之后，switchTab 带不了 query，所以「点一条待办/委派卡片
+  // 进到某个会话」改走 lib/pending-chat：意图先放内存，本页 onShow 取一次。
+  // 带上自增序号，同一个会话被点第二次也照样重新切。
+  const [pendingSwitch, setPendingSwitch] = useState<{ id: string; seq: number } | null>(null);
   useEffect(() => {
-    if (!deepLinkId || deepLinkHandled.current === deepLinkId || status !== "connected") return;
-    deepLinkHandled.current = deepLinkId;
-    if (useChatStore.getState().currentSessionId === deepLinkId) {
-      markSessionSeen(deepLinkId);
+    const target = pendingSwitch?.id ?? deepLinkId;
+    if (!target || status !== "connected") return;
+    // 带参数的深链只处理一次；跨页意图按 seq 每次都算新的一次。
+    if (!pendingSwitch && deepLinkHandled.current === target) return;
+    if (!pendingSwitch) deepLinkHandled.current = target;
+    if (useChatStore.getState().currentSessionId === target) {
+      markSessionSeen(target);
       return;
     }
-    if (runtime.send({ type: "switch_session", id: deepLinkId })) markSessionSeen(deepLinkId);
-  }, [deepLinkId, status]);
+    if (runtime.send({ type: "switch_session", id: target })) markSessionSeen(target);
+  }, [deepLinkId, pendingSwitch, status]);
 
   // Outline jumps need the ScrollView's viewport height to detect "back at
   // the bottom" (onScroll gives scrollHeight/scrollTop, not the view size).
@@ -410,6 +469,8 @@ export default function ChatPage() {
   useDidShow(() => {
     setDemo(isDemoAccount() || isDemoBase());
     runtime.onForeground();
+    const pending = takePendingChatSession();
+    if (pending) setPendingSwitch((prev) => ({ id: pending, seq: (prev?.seq ?? 0) + 1 }));
   });
 
   // Quota-end draft restoration (add-mp-demo-quota-end): the rejected prompt
@@ -689,6 +750,31 @@ export default function ChatPage() {
             <Text className="conn-server-edit">修改</Text>
           </View>
           {connNote ? <Text className="conn-note">{connNote}</Text> : null}
+        </View>
+      ) : null}
+
+      {link === "offline" ? (
+        <View className="mp-chat-offline" data-testid="mp-chat-offline">
+          <Text className="mp-chat-offline-text">
+            {offlineBannerText(
+              "offline",
+              cachedLines && cachedLines.length > 0 ? cachedSavedAt : null,
+              Date.now(),
+            )}
+          </Text>
+          {turns.length === 0 && cachedLines && cachedLines.length > 0 ? (
+            <View className="mp-chat-offline-list">
+              {cachedLines.slice(-6).map((line) => (
+                <Text key={line.id} className="mp-chat-offline-line">
+                  {line.role === "user" ? "我：" : "回复："}
+                  {line.text}
+                </Text>
+              ))}
+              <Text className="mp-chat-offline-age">
+                缓存 · {cachedSavedAt !== null ? cacheAgeLabel(cachedSavedAt, Date.now()) : "时间未知"}
+              </Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
 

@@ -103,7 +103,9 @@
     "hide": "Masquer la navigation",
     "recall": "Afficher la navigation",
     "projects": "Projets",
-    "comm": "Centre d'échanges"
+    "comm": "Centre d'échanges",
+    "primaryMobile": "Navigation principale",
+    "more": "Plus"
   },
   "trace": {
     "title": "Traçage",
@@ -7206,7 +7208,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ traité",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "Déjà tranché par une autre décision (première résolution gagne)",
+      "forbidden": "Aucune autorisation pour cet élément",
+      "notFound": "L'élément n'existe plus"
     }
   },
   "flows": {
@@ -7352,7 +7357,8 @@
       "change": "Changement",
       "status": "Statut",
       "verdict": "Verdict de porte",
-      "updated": "Mis à jour"
+      "updated": "Mis à jour",
+      "evidence": "Preuve"
     },
     "filters": {
       "change": "Changement",
@@ -7366,11 +7372,29 @@
       "ready": "Prêt",
       "blocked": "Bloqué",
       "done": "Terminé",
-      "failed": "Échoué"
+      "failed": "Échoué",
+      "cancelled": "Annulé"
     },
     "empty": "Aucune tâche pour l'instant. Dispatchz un changement et il apparaîtra ici.",
     "error": "Échec de la lecture du registre tide.",
-    "loading": "Lecture du registre tide…"
+    "loading": "Lecture du registre tide…",
+    "verdicts": {
+      "pass": "Réussi",
+      "block": "Bloqué",
+      "fail": "Échoué",
+      "unknown": "Inconnu",
+      "env_gated_pending": "En attente d'environnement"
+    },
+    "sort": {
+      "task": "Par tâche",
+      "updated": "Par mise à jour"
+    },
+    "paging": {
+      "loaded": "{{loaded}} sur {{total}} affichés",
+      "more": "Charger plus",
+      "loadingMore": "Chargement…",
+      "failed": "Échec du chargement de la page suivante — réessayez"
+    }
   },
   "entryPlaza": {
     "materials": {

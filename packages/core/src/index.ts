@@ -148,6 +148,166 @@ export {
   handoffLinkFrom,
   handoffIsExpired,
 } from "./mobile-handoff";
+
+// The phone's primary entries, declared once (openspec: mobile-clients /
+// S-mobile-shell-one-nav). Web, miniapp and the native app all render this
+// list, so "what is primary on a phone" has exactly one owner.
+export * from "./lib/mobile-entries";
+// 手机返回落点（S-mobile-shell-one-nav A2）：栈空时回父级、tab 根不画返回。
+export {
+  MOBILE_BACK_PARENTS,
+  MOBILE_BACK_SCHEMA,
+  isMobileTabRoot,
+  mobileBackHome,
+  mobileBackTarget,
+  mobileTabRoots,
+  normalizeMobileRoute,
+  resolveMobileBack,
+  type MobileBackClient,
+  type MobileBackDecision,
+} from "./lib/mobile-back";
+// 手机端只读项目列表：两个原生客户端共用同一份归一化与时间格式。
+export {
+  PROJECTS_ROUTE,
+  ProjectsAbsentError,
+  fetchProjects,
+  isProjectsAbsent,
+  normalizeProjects,
+  shortProjectTime,
+  type ProjectSummary,
+} from "./mobile-projects";
+// 手机端只读控制面：Tide 轮次与能力目录。两端共用同一份归一化——尤其
+// 「stats 缺失 ⇒ 轮次未知，绝不写成 0/12」这条，写错一次在手机上就读成
+// 「什么都没在跑」。
+export {
+  ABILITIES_ROUTE,
+  GOAL_LOOPS_ROUTE,
+  ControlPlaneAbsentError,
+  ControlPlaneUnavailableError,
+  abilityVersionLabel,
+  fetchAbilities,
+  fetchGoalSummaries,
+  goalRoundsLabel,
+  groupAbilitiesByDomain,
+  isControlPlaneAbsent,
+  isControlPlaneUnavailable,
+  normalizeAbilities,
+  normalizeGoalSummaries,
+  type AbilitySummary,
+  type GoalRounds,
+  type GoalSummary,
+} from "./mobile-control-plane";
+// 时间戳统一入口（第 19 轮）：实例的两种写法都认——ISO 字符串与 epoch 毫秒数。
+export { readTimestamp, timestampMs } from "./mobile-time";
+// 潮汐看板行视图（第 20 轮）：状态/判定词条 key、时间标签、证据截图，均由内核给。
+export {
+  TIDE_BOARD_PAGE_SIZE,
+  TIDE_BOARD_SCHEMA,
+  TIDE_BOARD_STATUSES,
+  TIDE_BOARD_VERDICTS,
+  appendTideBoardRows,
+  normalizeTideBoard,
+  normalizeTideBoardPage,
+  sortTideBoardRows,
+  tideBoardStatusKey,
+  tideBoardTimeLabel,
+  tideBoardVerdictKey,
+  type TideBoardPage,
+  type TideBoardRow,
+  type TideBoardShot,
+  type TideBoardSortKey,
+} from "./tide-board";
+export {
+  FLEET_SILENCE_MS,
+  MACHINES_ROUTE,
+  fetchFleetNodes,
+  fleetMinutesSinceHeartbeat,
+  fleetNodeHasAlert,
+  fleetNodeStatus,
+  normalizeFleetNodes,
+  sortFleetNodes,
+  type FleetAlert,
+  type FleetNode,
+  type FleetSilence,
+} from "./mobile-fleet";
+export {
+  PRODUCT_BLUEPRINTS_ROUTE,
+  fetchBlueprintReport,
+  groupStoriesByBlueprint,
+  normalizeBlueprintReport,
+  normalizeBlueprintStory,
+  type BlueprintDoc,
+  type BlueprintReport,
+  type BlueprintStory,
+  type StoryDigest,
+} from "./mobile-blueprints";
+// Offline honesty (blueprint S-mobile-offline-honest): connectivity probe,
+// timestamped read cache and the FIFO outbox whose 409 is "已被先裁定" rather
+// than a failure. Storage is injected so both app clients share one rule set.
+export {
+  CONNECTIVITY_TIMEOUT_MS,
+  MOBILE_OFFLINE_SCHEMA,
+  OUTBOX_STORAGE_KEY,
+  cacheAgeLabel,
+  cacheStorageKey,
+  classifyReplayOutcome,
+  enqueueOutbox,
+  offlineBannerText,
+  outboxPending,
+  parseOutbox,
+  probeConnectivity,
+  readCache,
+  replayOutbox,
+  serializeOutbox,
+  writeCache,
+  type CachedRead,
+  type ConnectivityState,
+  type MobileStore,
+  type OutboxAction,
+  type ProbeFetch,
+  type ReplayOutcome,
+  type ReplayResult,
+} from "./mobile-offline";
+// Chat transcript on a phone (blueprint S-mobile-chat-parity): the transcript is
+// cached with a timestamp, restored without doubling lines, and a prompt whose
+// send never landed stays visible as failed-but-retryable. Pure data; the
+// adapter owns storage and transport.
+export {
+  MOBILE_CHAT_CAP,
+  MOBILE_CHAT_SCHEMA,
+  MOBILE_CHAT_SCOPE,
+  appendLine,
+  beginSend,
+  linesFromTurns,
+  mergeTranscript,
+  parseTranscript,
+  pendingLines,
+  resolveSend,
+  restoreNote,
+  retryTarget,
+  serializeTranscript,
+  trimTranscript,
+  type ChatLine,
+  type ChatLineState,
+  type ChatRole,
+  type ChatTranscript,
+} from "./mobile-chat";
+// Shared phone vocabulary (blueprint S-mobile-locale-and-type A1): which keys
+// the chrome renders, which locales we actually ship, and — the honest half —
+// what a term with no translation must say instead of silently printing the key
+// or an English string inside a Chinese screen.
+export {
+  MOBILE_CHROME_KEYS,
+  MOBILE_MISSING_TERM_MARK,
+  MOBILE_SHIPPED_LOCALES,
+  MOBILE_TERMS_SCHEMA,
+  chromeTermKey,
+  isShippedLocale,
+  missingTermLabel,
+  termFallbackLng,
+  unshippedLocaleNote,
+  type MobileChromeKey,
+} from "./mobile-terms";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /
@@ -197,6 +357,11 @@ export * from "./lib/file-ref";
 // and a plain http() dispatcher — shared by web, the Expo app and the mini
 // program so the three clients cannot invent three inboxes.
 export * from "./inbox";
+
+// Inbox decide semantics (choice precedence, action body, 409/403/404 meaning,
+// read-only cards) — one implementation for web, mini program and native.
+export * from "./inbox-decide";
+export type { InboxChoiceSource, InboxFailure, InboxFailureKind } from "./inbox-decide";
 
 // Candidate evaluation status, one derivation shared by the inbox and the
 // tuning page (openspec: honest-skill-eval-status).

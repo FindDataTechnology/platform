@@ -5,7 +5,10 @@
     "inbox": "Inbox",
     "cron": "Scheduled",
     "resources": "Library",
-    "zhiyu": "Zhiyu"
+    "zhiyu": "Zhiyu",
+    "projects": "Projects",
+    "machines": "Machines",
+    "more": "More"
   },
   "mode": {
     "chat": "Chat",
@@ -39,7 +42,10 @@
     "unauthorized": "The gateway rejected this key — rotate it and save a fresh one.",
     "http": "The gateway refused the request (HTTP {{status}}).",
     "empty": "The gateway returned an empty reply.",
-    "emptyInput": "Type a message first."
+    "emptyInput": "Type a message first.",
+    "restored": "Conversation restored · {age}",
+    "sending": "Sending…",
+    "retry": "Not sent · tap to retry"
   },
   "dispatch": {
     "title": "Dispatch work",
@@ -358,7 +364,18 @@
       "failed": "Evaluated · not passed",
       "unevaluated": "Not evaluated (never counts as passed)",
       "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
-    }
+    },
+    "chooseHint": "Ruling option",
+    "readonly": "Read-only: no action is available to you on this item",
+    "conflict": "{{title}} was already resolved by another ruling (first resolution wins) — refreshed",
+    "forbidden": "{{title}}: your account cannot act on this item (read-only)",
+    "notFound": "{{title}} no longer exists (already handled or withdrawn)",
+    "offlineBanner": "Offline · showing data read {{age}}; writes go to the outbox",
+    "offlineNoCache": "Offline · nothing cached yet (needs network). An empty list is not \"no items\"",
+    "pendingNote": "{{count}} queued (replays in order once online)",
+    "queued": "{{title}}: {{action}} queued while offline — will submit in order once online",
+    "replay": "Outbox replay: applied {{applied}} · already ruled {{duplicate}} · failed {{failed}} · still queued {{left}}",
+    "retry": "Retry"
   },
   "zhiyu": {
     "meeting": {
@@ -477,6 +494,86 @@
       "older": "This server does not support device pairing or lacks the pairing secret.",
       "unknown": "Something went wrong — try again.",
       "http": "Request failed (HTTP {{status}})."
+    }
+  },
+  "projects": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "retry": "Retry",
+    "empty": "No projects yet. Create one on desktop.",
+    "absent": "This instance has no projects surface yet.",
+    "readOnlyNote": "Read-only on phone: create / rename / open a session on desktop",
+    "loadFailed": "Could not load projects ({{message}}). Tap to retry",
+    "machineCount": "{{count}} machines",
+    "runningTasks": "{{count}} tasks running"
+  },
+  "control": {
+    "title": "Control plane",
+    "back": "Back",
+    "tabGoals": "Tide rounds",
+    "tabAbilities": "Abilities",
+    "roundLine": "round {{number}} · {{status}}",
+    "roundsUnknown": "rounds unknown",
+    "copy": "Copy",
+    "noDomain": "No domain",
+    "deprecated": "deprecated",
+    "versionUnknown": "version unknown",
+    "goalsUnavailable": "This instance has no ledger database, so Tide rounds cannot be read (that is not 'no goals').",
+    "goalsAbsent": "This instance has no Tide ledger surface.",
+    "abilitiesUnavailable": "The ability store is not up on this instance yet.",
+    "abilitiesAbsent": "This instance has no ability catalog surface.",
+    "goalsEmpty": "No Tide goals yet. Goals are opened on desktop.",
+    "abilitiesEmpty": "No abilities published on this instance yet.",
+    "readOnlyNote": "Read-only on phone: dispatch, retarget, publish and story status stay on desktop",
+    "loadFailed": "Could not load ({{message}}). Tap to retry",
+    "retry": "Retry",
+    "goalStatus": {
+      "active": "active",
+      "paused": "paused",
+      "completed": "completed",
+      "unknown": "unknown"
+    },
+    "tabFleet": "Fleet",
+    "fleetUnavailable": "The fleet roster is unavailable on this instance (fleet store not ready).",
+    "fleetAbsent": "This instance has no fleet surface.",
+    "fleetEmpty": "No machines paired yet. Pair one on desktop under Machines.",
+    "fleetOnline": "online",
+    "fleetSilent": "offline (no heartbeat > 30 min)",
+    "fleetNever": "never reported",
+    "fleetAlertTag": "abnormal",
+    "fleetAlerts": "{{count}} alerts",
+    "fleetLastSeen": "last heartbeat {{when}}",
+    "fleetHeartbeatNever": "never",
+    "fleetHeartbeatNow": "just now",
+    "fleetHeartbeatMinutes": "{{mins}} min ago",
+    "fleetHeartbeatHours": "{{h}} h {{m}} min ago",
+    "fleetHeartbeatHoursOnly": "{{h}} h ago",
+    "tabBlueprints": "Blueprints",
+    "blueprintUnavailable": "This instance's product blueprints cannot be read right now.",
+    "blueprintAbsent": "This instance has no product blueprints (no product-blueprints directory).",
+    "blueprintNoFace": "This instance does not mount the product blueprint face.",
+    "blueprintEmpty": "This blueprint has no stories yet. Stories live in product-blueprints/*.yaml; the phone is read-only.",
+    "blueprintDigest": "{{total}} stories · {{verified}} verified · {{ready}} ready",
+    "blueprintDigestUnknownRows": "{{count}} with no declared status",
+    "blueprintDigestUnknown": "Story count unknown (the server sent no summary).",
+    "blueprintProblems": "{{count}} rows unreadable (bad YAML or a story without an id); the server recorded them.",
+    "blueprintDocMissing": "not in the blueprint index",
+    "blueprintVersion": "v{{version}}",
+    "blueprintVersionUnknown": "version unknown",
+    "blueprintDone": "{{done}}/{{total}} verified",
+    "blueprintDoneUnknown": "verified count unknown",
+    "storyUndeclared": "no status",
+    "storyAcceptance": "{{count}} acceptance items",
+    "storyAcceptanceUnknown": "acceptance count unknown",
+    "storyVerdict": "verdict {{verdict}}",
+    "storyStatus": {
+      "verified": "verified",
+      "ready": "ready",
+      "partial": "partially met",
+      "planned": "planned",
+      "blocked": "blocked",
+      "deprecated": "deprecated",
+      "unknown": "not declared"
     }
   }
 }

@@ -117,4 +117,9 @@ useDefault = true
     # this deterministic sample_key UUID in scripts/test-ability-training-stories.mjs
     # is test data, not an API key; generic-api-key's entropy heuristic trips on it.
     '''5abdc0ba-d6e2-4c08-b730-39b5985602b9''',
+    # Mobile entry declarations (2026-12-31 public-snapshot gate hit):
+    # "labelKey: surface.i18nKey" is an i18n label identifier assembled from the
+    # reserved nav surface, not an API key — generic-api-key's shape heuristic
+    # trips on the "Key: <value>" shape in packages/core/src/lib/mobile-entries.ts.
+    '''labelKey: surface\.i18nKey''',
   ]

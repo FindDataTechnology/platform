@@ -17,19 +17,26 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ModeSwitch } from "@/components/ModeSwitch";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import {
   chatFailMessageKey,
   type ChatFailureReason,
   type ChatKeyStatus,
 } from "@/lib/chat-mode";
 import { chatClient } from "@/lib/direct-llm";
+import { probe, readChatCache, writeChatCache } from "@/lib/offline";
+import { useAppStore } from "@/store/app-store";
+import {
+  beginSend,
+  cacheAgeLabel,
+  mergeTranscript,
+  offlineBannerText,
+  resolveSend,
+  type ChatLine,
+  type ConnectivityState,
+} from "@platform/core";
 
-interface Message {
-  id: number;
-  role: "user" | "assistant";
-  text: string;
-}
+type Message = ChatLine;
 
 interface Notice {
   key: string;
@@ -37,6 +44,8 @@ interface Notice {
 }
 
 export default function ChatModeScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -50,6 +59,9 @@ export default function ChatModeScreen() {
   const [keyPanelOpen, setKeyPanelOpen] = useState(false);
   const seq = useRef(0);
   const listRef = useRef<FlatList<Message>>(null);
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [link, setLink] = useState<ConnectivityState | null>(null);
+  const baseUrl = useAppStore((s) => s.baseUrl);
 
   useEffect(() => {
     let alive = true;
@@ -69,6 +81,41 @@ export default function ChatModeScreen() {
     if (messages.length) listRef.current?.scrollToEnd({ animated: true });
   }, [messages.length]);
 
+  // A backgrounded or killed app must not lose the conversation: restore what
+  // the last session cached, without doubling lines the live state already has.
+  useEffect(() => {
+    let alive = true;
+    void readChatCache().then((cached) => {
+      if (!alive || !cached || cached.lines.length === 0) return;
+      setMessages((prev) => {
+        if (prev.length > 0) return prev;
+        setRestoredAt(cached.savedAt);
+        return mergeTranscript(prev, cached.lines);
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // A dead link must be named: with the transport down we say "offline" and
+  // how old the cached lines are, instead of letting the screen look normal.
+  useEffect(() => {
+    let alive = true;
+    void probe(baseUrl).then((state) => {
+      if (alive) setLink(state);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [baseUrl]);
+
+  // Persist on every change; the timestamp is what the restore hint shows.
+  useEffect(() => {
+    if (messages.length === 0) return;
+    void writeChatCache(messages, Date.now());
+  }, [messages]);
+
   const explain = useCallback((reason: ChatFailureReason, status?: number) => {
     setNotice({ key: chatFailMessageKey(reason), status });
   }, []);
@@ -83,19 +130,51 @@ export default function ChatModeScreen() {
       setKeyPanelOpen(true);
       return;
     }
-    setMessages((prev) => [...prev, { id: ++seq.current, role: "user", text }]);
+    const lineId = `u-${++seq.current}`;
+    setRestoredAt(null);
+    setMessages((prev) => beginSend(prev, { id: lineId, text, at: Date.now() }));
     setDraft("");
     setBusy(true);
     const result = await chatClient.send(text);
     setBusy(false);
     if (result.ok) {
-      setMessages((prev) => [...prev, { id: ++seq.current, role: "assistant", text: result.text }]);
+      setMessages((prev) =>
+        resolveSend(prev, { id: lineId, ok: true, replyText: result.text, at: Date.now() }),
+      );
       setNotice(null);
       return;
     }
+    // A prompt that never landed stays visible as failed, with a retry — it
+    // must never look delivered, and no assistant bubble is invented.
+    setMessages((prev) =>
+      resolveSend(prev, { id: lineId, ok: false, at: Date.now(), failureKey: result.reason }),
+    );
     explain(result.reason, result.status);
     if (result.reason === "no-key" || result.reason === "bad-key") setKeyPanelOpen(true);
   }, [draft, busy, keyStatus, explain]);
+
+  const resend = useCallback(
+    async (line: Message) => {
+      if (busy) return;
+      setRestoredAt(null);
+      setMessages((prev) => beginSend(prev, { id: line.id, text: line.text, at: Date.now() }));
+      setBusy(true);
+      const result = await chatClient.send(line.text);
+      setBusy(false);
+      if (result.ok) {
+        setMessages((prev) =>
+          resolveSend(prev, { id: line.id, ok: true, replyText: result.text, at: Date.now() }),
+        );
+        setNotice(null);
+        return;
+      }
+      setMessages((prev) =>
+        resolveSend(prev, { id: line.id, ok: false, at: Date.now(), failureKey: result.reason }),
+      );
+      explain(result.reason, result.status);
+    },
+    [busy, explain],
+  );
 
   const saveKey = useCallback(async () => {
     try {
@@ -136,6 +215,7 @@ export default function ChatModeScreen() {
         style: "destructive",
         onPress: () => {
           setMessages([]);
+          setRestoredAt(null);
           setNotice(null);
         },
       },
@@ -227,6 +307,20 @@ export default function ChatModeScreen() {
         </View>
       )}
 
+      {link === "offline" && (
+        <View testID="chat-offline" style={styles.offline}>
+          <Text style={styles.offlineText}>
+            {offlineBannerText("offline", restoredAt, Date.now())}
+          </Text>
+        </View>
+      )}
+
+      {restoredAt !== null && (
+        <Text testID="chat-restored" style={styles.restored}>
+          {t("chatmode.restored", { age: cacheAgeLabel(restoredAt, Date.now()) })}
+        </Text>
+      )}
+
       {messages.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>{t("chatmode.title")}</Text>
@@ -245,6 +339,17 @@ export default function ChatModeScreen() {
                 {item.role === "user" ? t("mode.chat") : t("chatmode.title")}
               </Text>
               <Text style={styles.bubbleText}>{item.text}</Text>
+              {item.state === "pending" && <Text style={styles.bubbleState}>{t("chatmode.sending")}</Text>}
+              {item.state === "failed" && (
+                <Pressable
+                  testID="chat-retry"
+                  style={styles.retry}
+                  onPress={() => void resend(item)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.retryText}>{t("chatmode.retry")}</Text>
+                </Pressable>
+              )}
             </View>
           )}
         />
@@ -278,7 +383,8 @@ export default function ChatModeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   topbar: {
     flexDirection: "row",
@@ -369,4 +475,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sendGlyph: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  restored: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 12, color: palette.muted },
+  offline: { marginHorizontal: 14, marginBottom: 6, padding: 10, borderRadius: 10, backgroundColor: palette.card },
+  offlineText: { fontSize: 12, lineHeight: 18, color: palette.muted },
+  bubbleState: { marginTop: 4, fontSize: 11, color: palette.muted },
+  retry: {
+    marginTop: 6,
+    minHeight: 44,
+    minWidth: 88,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: palette.muted,
+  },
+  retryText: { fontSize: 13, fontWeight: "600", color: palette.ink },
 });

@@ -14,9 +14,9 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-31
-pattern: transaction-fulfillment@0.2.0
+pattern: transaction-fulfillment@0.3.0
 vision: >-
   匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录，
   不被某个电商平台绑死。
@@ -302,6 +302,10 @@ user_stories:
         then: 售后沿 refunding→refunded 落状态且只记一条 reversal 冲销；重复请求不重复退款；对账 ok=true（篡改/漏记/孤立分录进 differences）
 
 history:
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：transaction-fulfillment@0.2.0 → transaction-fulfillment@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 15
     date: 2026-12-31
     note: >-

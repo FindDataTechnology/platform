@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { deleteResource, listResources, renameResource, useChatStore, type Resource } from "@platform/core";
-import { palette } from "@/components/palette";
+import { type Palette, schemeConstant, usePalette, useThemedStyles } from "@/components/palette";
 import { ChartView } from "@/components/ChartView";
 import { wireCore } from "@/lib/platform";
 import {
@@ -27,6 +27,7 @@ import {
   type ResourcePage,
 } from "@/lib/resource-actions";
 import { runtime } from "@/lib/session";
+import { tabDeclared } from "@/lib/declared-surfaces";
 import { useAppStore } from "@/store/app-store";
 
 type SheetMode = "actions" | "rename";
@@ -50,11 +51,17 @@ function failureText(err: unknown, fallback: string): string {
 }
 
 export default function ResourcesScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const sessions = useChatStore((s) => s.sessions);
   const liveSessionIds = useMemo(() => sessionIdSet(sessions), [sessions]);
+  // 智语的入口（S-mobile-shell-one-nav A4）：底栏固定五格后，它不再占一格，
+  // 只在 /api/config 声明了智语包时出现在这一页。
+  const declaredNav = useAppStore((s) => s.declaredNav);
+  const showZhiyu = tabDeclared(declaredNav, "zhiyu");
   const [page, setPage] = useState<ResourcePage<Resource> | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
@@ -173,7 +180,43 @@ export default function ResourcesScreen() {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <Text style={styles.title}>{t("tabs.resources")}</Text>
+      {/* This screen doubles as work mode's "more" control (MOBILE_MORE_CONTROL):
+          the bar stays at the kernel's four entries + this one, and the secondary
+          work surfaces (cron / zhiyu / control) are pushed from this hub. */}
+      <View style={styles.headRow}>
+        <Text style={styles.title}>{t("tabs.more")}</Text>
+      </View>
+      <View style={styles.hub}>
+        <Pressable
+          onPress={() => router.push("/control")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("control.title")}
+          testID="app-resources-control-link"
+        >
+          <Text style={styles.hubLinkText}>{t("control.title")} ›</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/cron")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("tabs.cron")}
+          testID="app-more-cron"
+        >
+          <Text style={styles.hubLinkText}>{t("tabs.cron")} ›</Text>
+        </Pressable>
+        {showZhiyu ? (
+          <Pressable
+            onPress={() => router.push("/zhiyu")}
+            style={styles.hubLink}
+            accessibilityRole="button"
+            accessibilityLabel={t("tabs.zhiyu")}
+            testID="app-more-zhiyu"
+          >
+            <Text style={styles.hubLinkText}>{t("tabs.zhiyu")} ›</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <View style={styles.controls}>
         <TextInput
           style={styles.search}
@@ -388,8 +431,13 @@ function safeParse(json: string): unknown {
   }
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
+  headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  hub: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 16 },
+  hubLink: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
+  hubLinkText: { fontSize: 13, color: palette.muted },
   title: { fontSize: 22, fontWeight: "700", color: palette.ink, padding: 20, paddingBottom: 8 },
   controls: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 },
   search: {
@@ -435,7 +483,7 @@ const styles = StyleSheet.create({
   primaryButton: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9, backgroundColor: palette.primary, minWidth: 84, alignItems: "center" },
   dangerButton: { backgroundColor: palette.danger },
   buttonOff: { opacity: 0.5 },
-  primaryButtonText: { fontSize: 13.5, fontWeight: "600", color: "#FFFFFF" },
+  primaryButtonText: { fontSize: 13.5, fontWeight: "600", color: palette.onPrimary },
   confirmText: { fontSize: 14, color: palette.ink, lineHeight: 20 },
   renameInput: {
     borderWidth: 1,
@@ -447,6 +495,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: palette.ink,
   },
-  toast: { position: "absolute", left: 20, right: 20, backgroundColor: "rgba(31,35,40,0.92)", borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  toastText: { color: "#FFFFFF", fontSize: 13, textAlign: "center" },
+  toast: { position: "absolute", left: 20, right: 20, backgroundColor: schemeConstant.overlayBg, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  toastText: { color: schemeConstant.overlayInk, fontSize: 13, textAlign: "center" },
 });

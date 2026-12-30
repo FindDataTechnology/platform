@@ -14,5 +14,14 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/legal-text-citation-validity.test.js lib/legal-text-citations.test.js"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
   ]
 }

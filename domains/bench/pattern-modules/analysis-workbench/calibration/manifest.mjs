@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/analysis-workbench@0.2.0 module=calibration
+// @generated-by: domain-pattern/analysis-workbench@0.3.0 module=calibration
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "bench",
   "pattern": {
     "id": "analysis-workbench",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "module": "calibration",
   "kind": "generated",

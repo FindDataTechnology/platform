@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { getSharedSession } from "@platform/core";
 import { wireCore } from "@/lib/platform";
 import { Markdown } from "@/components/Markdown";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 import { useAppStore } from "@/store/app-store";
 
 type ViewState =
@@ -20,6 +20,8 @@ type ViewState =
   | { kind: "unavailable" };
 
 export default function ShareScreen() {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [token, setToken] = useState("");
@@ -102,7 +104,8 @@ export default function ShareScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper, padding: 20 },
   title: { fontSize: 22, fontWeight: "700", color: palette.ink, marginBottom: 12 },
   entry: { gap: 10 },

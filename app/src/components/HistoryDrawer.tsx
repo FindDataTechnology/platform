@@ -21,7 +21,7 @@ import {
 } from "@platform/core";
 import * as Clipboard from "expo-clipboard";
 import { useTranslation } from "react-i18next";
-import { palette } from "./palette";
+import { type Palette, usePalette, useThemedStyles } from "./palette";
 import { createShareFlow, reduceShares, EMPTY_SHARE_STATE, type ShareListState } from "@/lib/share-flow";
 import { useAppStore } from "@/store/app-store";
 
@@ -36,6 +36,8 @@ export function HistoryDrawer({
   onSwitch(id: string): void;
   onNewSession(): void;
 }) {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionId = useChatStore((s) => s.currentSessionId);
@@ -219,7 +221,8 @@ export function HistoryDrawer({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" },
   sheet: {
     backgroundColor: palette.paper,

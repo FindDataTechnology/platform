@@ -73,7 +73,7 @@
   "web/src/components/chat-kit/ChatHeader.tsx": {
     "tiny-control": 1
   },
-  "web/src/components/chat-kit/Markdown.tsx": {
+  "web/src/components/chat-kit/markdown-engine.tsx": {
     "tw-arbitrary-color": 1,
     "side-tab-border": 1,
     "tiny-control": 2

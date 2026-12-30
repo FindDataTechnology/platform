@@ -27,6 +27,7 @@ import {
   type CaptureUploadResponse,
 } from "@/lib/capture-upload";
 import { taroRecorder } from "@/lib/recorder-taro";
+import { usePalette } from "@/lib/theme";
 import { bindMeetingCapture, sendCaptureToVoiceRoom } from "@/lib/zhiyu-api";
 
 const SLICE_MS = 30_000;
@@ -94,15 +95,17 @@ function createTaroTransport(): CaptureUpload {
   };
 }
 
-const panelStyle = {
+/* 底色取 token 而不是写死：这块面板是页面上面积最大的浅蓝，深色下不换就是
+ * 屏幕正中一块亮斑（S-mobile-locale-and-type A2）。 */
+const panelStyle = (c: (token: string) => string) => ({
   margin: "0 0 12px",
   padding: "16px 22px",
   borderRadius: "16px",
-  background: "#eef2ff",
+  background: c("--mp-tint-indigo"),
   display: "flex",
   alignItems: "center",
   gap: "16px",
-};
+});
 
 export function CaptureEntry({
   available,
@@ -134,6 +137,9 @@ export function CaptureEntry({
   // not render as a red failure of the capture itself.
   const [notice, setNotice] = useState("");
   const [dismissed, setDismissed] = useState(false);
+
+  const { c } = usePalette();
+  const panel = panelStyle(c);
 
   useEffect(() => uploader.subscribe(setSnapshot), [uploader]);
 
@@ -299,53 +305,53 @@ export function CaptureEntry({
   return (
     <View>
       {showEntry ? (
-        <View style={panelStyle} aria-label="长录音" onClick={() => void start()}>
-          <Text style={{ fontSize: "26px", color: "#334155" }}>🎙 长录音</Text>
-          <Text style={{ fontSize: "22px", color: "#64748b" }}>会议 / 课程，边录边转写</Text>
+        <View style={panel} aria-label="长录音" onClick={() => void start()}>
+          <Text style={{ fontSize: "26px", color: c("--mp-ink-slate") }}>🎙 长录音</Text>
+          <Text style={{ fontSize: "22px", color: c("--mp-muted-slate") }}>会议 / 课程，边录边转写</Text>
         </View>
       ) : null}
 
       {active ? (
-        <View style={panelStyle}>
-          <Text style={{ flex: 1, fontSize: "24px", color: "#334155" }}>
+        <View style={panel}>
+          <Text style={{ flex: 1, fontSize: "24px", color: c("--mp-ink-slate") }}>
             已转写 {minutes} 分钟 / {state.progress.total} 片
           </Text>
           {pending > 0 ? (
             <Text
-              style={{ fontSize: "24px", color: "#4f46e5", padding: "0 12px" }}
+              style={{ fontSize: "24px", color: c("--mp-accent-indigo"), padding: "0 12px" }}
               onClick={() => void uploader.retryPending()}
             >
               重试 {pending} 片
             </Text>
           ) : null}
-          <Text style={{ fontSize: "24px", color: "#dc2626" }} onClick={stop}>
+          <Text style={{ fontSize: "24px", color: c("--mp-danger") }} onClick={stop}>
             停止并整理
           </Text>
         </View>
       ) : null}
 
       {error ? (
-        <View style={{ ...panelStyle, background: "#fef2f2" }}>
-          <Text style={{ flex: 1, fontSize: "24px", color: "#b91c1c" }}>{error}</Text>
+        <View style={{ ...panel, background: c("--mp-danger-bg") }}>
+          <Text style={{ flex: 1, fontSize: "24px", color: c("--mp-danger-press") }}>{error}</Text>
         </View>
       ) : null}
 
       {notice ? (
-        <View style={{ ...panelStyle, background: "#eef2ff" }}>
-          <Text style={{ flex: 1, fontSize: "24px", color: "#3730a3" }}>{notice}</Text>
+        <View style={{ ...panel, background: c("--mp-tint-indigo") }}>
+          <Text style={{ flex: 1, fontSize: "24px", color: c("--mp-accent-indigo-ink") }}>{notice}</Text>
         </View>
       ) : null}
 
       {state.status === "finished" && !dismissed ? (
-        <View style={{ ...panelStyle, display: "block" }}>
+        <View style={{ ...panel, display: "block" }}>
           <View style={{ display: "flex", alignItems: "center", marginBottom: "12px" }}>
-            <Text style={{ flex: 1, fontSize: "24px", color: "#334155" }}>转写结果</Text>
-            <Text style={{ fontSize: "24px", color: "#4f46e5" }} onClick={() => setDismissed(true)}>
+            <Text style={{ flex: 1, fontSize: "24px", color: c("--mp-ink-slate") }}>转写结果</Text>
+            <Text style={{ fontSize: "24px", color: c("--mp-accent-indigo") }} onClick={() => setDismissed(true)}>
               关闭
             </Text>
           </View>
           <ScrollView scrollY style={{ maxHeight: "360px" }}>
-            <Text style={{ fontSize: "24px", color: "#1f2937", whiteSpace: "pre-wrap" }}>
+            <Text style={{ fontSize: "24px", color: c("--mp-ink-0"), whiteSpace: "pre-wrap" }}>
               {state.text || "（没有识别到文字）"}
             </Text>
           </ScrollView>

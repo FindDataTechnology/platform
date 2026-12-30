@@ -203,3 +203,58 @@ test("wrap session delivers an agent-made commit and excludes harness session bo
   // Preserved workspace local file and clean state check
   assert.equal(fs.existsSync(path.join(nodeDir, ".facet-acp-sessions.json")), true);
 });
+
+test("integrateGitDelivery fast-forwards a stale central clone to origin base before merging", () => {
+  const { root, origin } = setupOrigin();
+  const nodeDir = cloneFrom(origin, path.join(root, "node-behind"));
+  const centralDir = cloneFrom(origin, path.join(root, "central-behind"));
+  const otherDir = cloneFrom(origin, path.join(root, "other-behind"));
+  const env = { FACET_WORK_GIT_DELIVERY: "1", FACET_WORK_GIT_REMOTE: "origin", FACET_WORK_GIT_BASE_REF: "main" };
+  // Someone else advances origin/main after the central clone was made.
+  fs.writeFileSync(path.join(otherDir, "other.txt"), "other\n");
+  git(otherDir, ["add", "-A"]);
+  git(otherDir, ["commit", "-m", "other work"]);
+  git(otherDir, ["push", "origin", "main"]);
+  // Node prepares from the moved origin and delivers its own branch.
+  assert.equal(prepareGitDeliveryWorkspace({ cwd: nodeDir, env }).ok, true);
+  const delivered = deliverGitWorkspaceChanges({ cwd: nodeDir, taskId: "task-behind", nodeId: "n", env: { ...env, FACET_WORK_GIT_REMOTE: "origin" }, baseSha: git(nodeDir, ["rev-parse", "HEAD"]).trim() });
+  assert.equal(delivered.ok, true);
+  fs.writeFileSync(path.join(nodeDir, "impl.txt"), "from-node\n");
+  const delivered2 = deliverGitWorkspaceChanges({ cwd: nodeDir, taskId: "task-behind", nodeId: "n", env: { ...env, FACET_WORK_GIT_REMOTE: "origin" }, baseSha: git(nodeDir, ["rev-parse", "HEAD"]).trim() });
+  assert.equal(delivered2.ok, true);
+  // Central is still at the old seed commit: it must fast-forward to origin/main first.
+  assert.notEqual(git(centralDir, ["rev-parse", "HEAD"]).trim(), git(origin, ["rev-parse", "main"]).trim());
+  const res = integrateGitDelivery({ repoRoot: centralDir, taskId: "task-behind", remoteUrl: origin, env });
+  assert.equal(res.ok, true);
+  assert.equal(res.integrated, true);
+  assert.ok(res.baseFastForwardedFrom, "expected a fast-forward of the stale central clone");
+  assert.deepEqual(res.files, ["impl.txt"]);
+  assert.equal(fs.readFileSync(path.join(centralDir, "other.txt"), "utf8"), "other\n");
+  assert.equal(git(origin, ["show", "main:impl.txt"]).trim(), "from-node");
+  assert.equal(git(origin, ["show", "main:other.txt"]).trim(), "other");
+});
+
+test("integrateGitDelivery refuses a diverged canonical repo", () => {
+  const { root, origin } = setupOrigin();
+  const nodeDir = cloneFrom(origin, path.join(root, "node-div"));
+  const centralDir = cloneFrom(origin, path.join(root, "central-div"));
+  const env = { FACET_WORK_GIT_DELIVERY: "1", FACET_WORK_GIT_REMOTE: "origin", FACET_WORK_GIT_BASE_REF: "main" };
+  assert.equal(prepareGitDeliveryWorkspace({ cwd: nodeDir, env }).ok, true);
+  fs.writeFileSync(path.join(nodeDir, "impl.txt"), "x\n");
+  git(nodeDir, ["add", "-A"]);
+  git(nodeDir, ["commit", "-m", "node change"]);
+  const delivered = deliverGitWorkspaceChanges({ cwd: nodeDir, taskId: "task-div", nodeId: "n", env: { ...env, FACET_WORK_GIT_REMOTE: "origin" }, baseSha: git(nodeDir, ["rev-parse", "HEAD~1"]).trim() });
+  assert.equal(delivered.ok, true);
+  // Central commits locally AND origin/main moves on independently:真分叉。
+  fs.writeFileSync(path.join(centralDir, "local.txt"), "local\n");
+  git(centralDir, ["add", "-A"]);
+  git(centralDir, ["commit", "-m", "local diverge"]);
+  const otherDir = cloneFrom(origin, path.join(root, "other-div"));
+  fs.writeFileSync(path.join(otherDir, "other.txt"), "other\n");
+  git(otherDir, ["add", "-A"]);
+  git(otherDir, ["commit", "-m", "origin moved"]);
+  git(otherDir, ["push", "origin", "main"]);
+  const res = integrateGitDelivery({ repoRoot: centralDir, taskId: "task-div", remoteUrl: origin, env });
+  assert.equal(res.ok, false);
+  assert.equal(res.code, "DELIVERY_BASE_DIVERGED");
+});

@@ -7,7 +7,7 @@
 import { Modal, Text, View, Pressable, SectionList, StyleSheet } from "react-native";
 import { useChatStore, type ModelInfo, type AgentInfo } from "@platform/core";
 import { useTranslation } from "react-i18next";
-import { palette } from "./palette";
+import { type Palette, usePalette, useThemedStyles } from "./palette";
 
 export function SelectionPanel({
   visible,
@@ -20,6 +20,8 @@ export function SelectionPanel({
   onSetModel(id: string): void;
   onSetAgent(id: string): void;
 }) {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const models = useChatStore((s) => s.models);
   const currentModel = useChatStore((s) => s.currentModel);
@@ -82,7 +84,8 @@ export function SelectionPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" },
   sheet: {
     backgroundColor: palette.paper,

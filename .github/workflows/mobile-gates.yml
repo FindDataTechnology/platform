@@ -1,0 +1,113 @@
+name: mobile-gates
+
+# 移动端两道硬门（story: product-blueprints/mobile-clients.yaml
+# S-mobile-touch-and-perf-gate / S-mobile-version-drift-gate）:
+#
+#   1. parity gate   —— web / miniapp / app 三端路由对照 + 决策表完整性
+#                       (scripts/mobile-parity-gate.mjs -- 未分类即红)
+#   2. viewport gate —— iPhone 13 390×844 真机视口: 横向溢出 0、独立控件
+#                       ≥44×44pt、LCP 预算、按路由分级的初始 JS 预算 + 棘轮
+#                       (scripts/mobile-viewport-gate.mjs)
+#
+# 为什么要棘轮：单条全局 ≤350KB 的首屏预算对这棵树不可达（react-dom ≈180KB，
+# 共享 @platform/core + 外壳 ≈800KB），永远红等于没有门。预算按路由分级，
+# 并用 scripts/mobile-budget-baseline.json 锁住每页的实测值 —— 回归才红。
+# 收紧预算 = 下调 scripts/mobile-budget-policy.json 里的 class 上限；
+# 功能真有增长时用 `--update-baseline` 重新登记，并在提交信息里写原因。
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "packages/core/**"
+      - "scripts/mobile-*.mjs"
+      - "scripts/mobile-*.json"
+      - "scripts/serve-spa-static.mjs"
+      - "test/mobile-*.test.mjs"
+      - "product-blueprints/mobile-clients.yaml"
+      - ".github/workflows/mobile-gates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "packages/core/**"
+      - "scripts/mobile-*.mjs"
+      - "scripts/mobile-*.json"
+      - "scripts/serve-spa-static.mjs"
+      - "test/mobile-*.test.mjs"
+      - "product-blueprints/mobile-clients.yaml"
+      - ".github/workflows/mobile-gates.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: parity → web build → viewport (iPhone 13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm --prefix web ci
+
+      - name: "Gate unit tests (pure rules: budgets + ratchet)"
+        run: node --test test/mobile-viewport-budget-policy.test.mjs
+
+      # 三端路由对照：只解析源码路由表，不需要构建
+      - name: Parity gate (web / miniapp / app)
+        run: node scripts/mobile-parity-gate.mjs
+
+      - name: Build web
+        run: npm --prefix web run build
+
+      - name: Serve web/dist (SPA fallback)
+        run: |
+          node scripts/serve-spa-static.mjs --root web/dist --port 4173 &
+          for i in $(seq 1 40); do
+            if curl -sf -o /dev/null http://127.0.0.1:4173/; then echo "ready"; exit 0; fi
+            sleep 0.5
+          done
+          echo "static server did not come up"; exit 1
+
+      # Playwright 不是本仓声明的依赖（本地由开发者环境提供）；CI 显式装，
+      # 版本与本地实测一致，避免“本地绿、CI 红”。
+      - name: Install Playwright (chromium only)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps chromium
+
+      # 只跑路由分类的预算（policy 上限），不跑基线棘轮：棘轮记录的是
+      # api-backed 实测值（scripts/mobile-budget-baseline.json 由本地
+      # `--base http://127.0.0.1:4180 --api … --update-baseline` 登记），
+      # CI 这里没有后端，拿静态入口的值去比会把它当“回归”误报。
+      # 真机页面级验收在 api-backed lane 跑：
+      #   node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155
+      #   node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
+      #     --paths <…> --baseline scripts/mobile-budget-baseline.json
+      - name: Viewport gate (390×844, per-route budgets)
+        env:
+          MOBILE_GATE_BASE: http://127.0.0.1:4173
+        run: |
+          node scripts/mobile-viewport-gate.mjs \
+            --base "$MOBILE_GATE_BASE" \
+            --paths /,/login,/chat,/inbox,/settings,/fleet \
+            --policy scripts/mobile-budget-policy.json \
+            --out evidence/mobile-audit/out \
+            --name viewport-audit
+
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-gate-evidence
+          path: evidence/mobile-audit/out
+          retention-days: 14

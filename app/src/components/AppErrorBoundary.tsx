@@ -9,6 +9,7 @@
 
 import { useEffect } from "react";
 import { ScrollView, Text, Pressable, StyleSheet } from "react-native";
+import { schemeConstant } from "./palette";
 
 interface BoundaryProps {
   error?: Error | null;
@@ -49,7 +50,9 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 24, paddingTop: 64, paddingBottom: 32 },
   title: { color: "#fff", fontSize: 26, fontWeight: "700", marginBottom: 8 },
   message: { color: "#fff", fontSize: 16, marginBottom: 12 },
-  stack: { color: "#c9c9c9", fontSize: 10, lineHeight: 14, fontFamily: "Menlo" },
+  // Crash screen is scheme-independent by design: always black, always white
+  // text, so it reads the same whether the phone is in light or dark.
+  stack: { color: schemeConstant.crashInk, fontSize: 10, lineHeight: 14, fontFamily: "Menlo" },
   retry: {
     marginTop: 24,
     borderWidth: 1,

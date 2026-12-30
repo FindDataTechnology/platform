@@ -9,13 +9,14 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { palette } from "@/components/palette";
+import { type Palette, useThemedStyles } from "@/components/palette";
 import { workEntryState } from "@/lib/chat-mode";
 import { DISPATCH_READY } from "@/lib/dispatch-client";
 import { runtime } from "@/lib/session";
 import { useAppStore } from "@/store/app-store";
 
 export function ModeSwitch() {
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const router = useRouter();
   const mode = useAppStore((s) => s.mode);
@@ -78,7 +79,8 @@ export function ModeSwitch() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   wrap: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6, gap: 5, backgroundColor: palette.card },
   segment: {
     flexDirection: "row",
