@@ -57,8 +57,9 @@
     "check:syntax": "node scripts/check-syntax.mjs",
     "ciyuan:win32:deps": "node scripts/prepare-ciyuan-win32.mjs",
     "check:domain-patterns": "node scripts/check-domain-patterns.mjs",
+    "check:platform-capabilities": "node scripts/check-platform-capabilities.mjs",
     "check:domain-patterns:modules": "node scripts/check-domain-pattern-modules.mjs",
-    "check:domain-patterns:suite": "node scripts/check-domain-patterns.mjs --strict && node scripts/check-domain-pattern-modules.mjs --run && node --test lib/domain-pattern.test.mjs scripts/domain-docs-patrol.test.mjs lib/transaction-lifecycle.test.mjs lib/ontology-declaration-diff.test.mjs lib/marketing-calibration.test.mjs"
+    "check:domain-patterns:suite": "node scripts/check-domain-patterns.mjs --strict && node scripts/check-platform-capabilities.mjs && node scripts/check-domain-pattern-modules.mjs --run && node --test lib/domain-pattern.test.mjs lib/platform-capabilities.test.mjs scripts/domain-docs-patrol.test.mjs lib/transaction-lifecycle.test.mjs lib/ontology-declaration-diff.test.mjs lib/marketing-calibration.test.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

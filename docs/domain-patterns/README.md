@@ -2,7 +2,7 @@
 
 > 状态：2026-12-31 已落地（5 套范式 `status: active`，现行为 0.3.0 平台能力绑定版本，0.2.0 声明式检查版本与 0.1.0 历史版本保留；15 个领域已 pin 0.3.0，2 个领域带期限豁免；构造器、门禁、巡检与差异/迁移工具均已进仓）
 > 定位：**领域构筑与维护方法的正式设计**。领域蓝图回答“这个领域要什么”，领域范式回答“这一类领域怎么造、怎么维护、怎么随版本升级”；二者分离，各自版本化。
-> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（5 套范式 × 0.1.0/0.2.0/0.3.0 三个版本，共 15 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）。
+> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（5 套范式 × 0.1.0/0.2.0/0.3.0 三个版本，共 15 个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）、`platform-capabilities.yaml`（平台能力注册表：13 项平台能力 / 21 个登记实现 / 52 个导出符号）。
 
 ## 1. 为什么要拆出“范式”这一层
 
@@ -36,7 +36,7 @@
 5. **怎么实现**：`frontend`（页面类型、组件原则、路由、多语言）、`abilities`（Ability 域划分、契约字段、生命周期门、权限与配额）、`data_integration`（数据源/MCP/连接器接入方式、schema、环境变量）；
 6. **怎么验收和巡检**：`verification`（验收门与样例证据；可选 `check` 声明式规则，支持 `keyword-ready`（含 keywords/match/orKeywords/requireAcceptance/title/passLabel/gapLabel）、`freshness`、`ready-acceptance-min`、`ready-acceptance-complete`、`domain-entry-reachable`、`surface-copy-fact`、`platform-bindings`（检查 `required` 能力列表均有已实现模块的绑定证据）；声明了 `check` 就按规则通用评估，不再需要为新范式写代码；现有 5 套范式 0.3.0 已全部声明 `check` 且包含 `platform-bindings` 门（0.2.0/0.1.0 保留历史版本）、`patrol`（巡检项与缺口上报方式）；
 7. **版本迁移**：`migrations`——旧版本到新版本的自动改法、需人工决策项；
-8. **平台能力绑定**：`platform_bindings`（`schema: platform-bindings/v1`）声明该范式绑定哪些平台自带能力：`required` 条目 `{capability, purpose}`、`conditional` 条目 `{capability, when, purpose}`、`forbidden_reimplementations` 列出禁止自建的通用能力（如自建凭据存储、通知通道、绕过权限裁决、通用账本等）；`modules[].uses` 必须引用已声明的能力；模块实现证据 `implementation.json` 的 `platform_bindings` 与 `platform-bindings` 验收门配合，要求 `required` 能力全部由已实现模块提供真实证据（0.3.0 起强制）。
+8. **平台能力绑定**：`platform_bindings`（`schema: platform-bindings/v1`）声明该范式绑定哪些平台自带能力：`required` 条目 `{capability, purpose}`、`conditional` 条目 `{capability, when, purpose}`、`forbidden_reimplementations` 列出禁止自建的通用能力（如自建凭据存储、通知通道、绕过权限裁决、通用账本等）；`modules[].uses` 必须引用已声明的能力；平台能力本体登记在 `platform-capabilities.yaml`（`platform-capabilities/v1`），记录每项能力的 owner、用途、权威实现文件与必须存在的导出符号；范式只能引用注册表里已登记的能力；模块实现证据 `implementation.json` 的 `platform_bindings` 与 `platform-bindings` 验收门配合，要求 `required` 能力全部由已实现模块提供真实证据，且证据路径必须指向该能力在注册表中的权威实现（0.3.0 起强制）。
 
 ### 版本与 pin 规则
 
@@ -104,9 +104,11 @@
 6. **`scaffold`（模块级补缺 + 范式契约物化）**：吃蓝图 pin + 范式 `modules[]`，为每个模块规划/落盘 `domains/<domain>/pattern-modules/<patternId>/<moduleId>/` 下的受管文件：`scaffold` / `editable` 模块创建 `README.md` 占位（含责任与产出物 checklist，已存在不覆盖），`generated` 模块创建/重写带标记的 `manifest.mjs`（`status: "pending"`，按 `checkManagedWrite` 校验归属后整份重写）；同时把范式其余“怎么造”的部分（`frontend` / `abilities` / `data_integration` / `platform_bindings` / `verification` / `patrol` / `migrations` / `blueprint_requires`）物化为同目录下的受管 `contract.mjs`（`@generated-by: domain-pattern/<id>@<version> module=_contract`，结构 `domain-pattern-contract/v1`），范式改版时由构造器整份重写，`verify` 把契约缺失/陈旧/被拒也报 gap；支持 `--domain <id>` 与 `--all`（豁免领域跳过），默认 dry-run、`--write` 才落盘；`apply --upgrade --scaffold` 的 dry-run 会按目标新版范式预览将重写的受管文件。
 7. **`gaps`（缺口待办）**：`gaps` 汇总 `verify --all` 的未过门领域/门与证据说明；`gaps --enqueue` 按领域幂等生成 `openspec/changes/domain-pattern-gates-<domain>/`（proposal + tasks，列出缺口、补 ready 故事与带日期回执、按需带期限豁免、复验与严格门禁），`--dry-run` 只预览；已有目录不覆盖，不自动改蓝图或伪造 pass。
 
+**平台能力注册表（`platform-capabilities.yaml`）**：作为平台能力单一口径来源，`validatePlatformCapabilities` 校验 schema、能力条目字段、实现路径存在（目录支持 `index.js`/`index.mjs`）与导出符号真实存在；`validateDomainPatterns` 把注册表校验纳入总门禁并拒绝范式引用未登记能力；模块 `implementation.json` 的每条 `platform_bindings` 证据必须有至少一条 `path:` 指向对应能力的权威实现路径，否则模块判 `stale`、`platform-bindings` 验收门报 gap，巡检项 `platformBindingsValid` 为 false。`npm run check:platform-capabilities` 可单独执行注册表校验。
+
 **模块实现状态**：`scaffold` 只生成模块占位与受管清单，不伪造通过证据；`verify` 以 `moduleFiles.pending/implemented` 区分“骨架已落盘”与“模块已实现”。2026-12-31 已为 15 个已 pin 领域全部 67 个模块补齐 `implementation.json` 实现证据（指向本仓真实实现/测试、兄弟产品仓入口与领域实例，或 blueprint ready 故事），并为每个模块补齐 `platform_bindings` 绑定证据（capability → 对应平台实现文件 `path:lib/...`），当前 `module-pending=0 module-implemented=67`；后续新增模块仍应按同一证据格式登记，不伪造实现。
 
-`implementation.json` 证据条目约定：`path:<repo-relative-path>`（本仓文件，必须存在，`verify`/巡检会校验）、`external:<sibling-path>`（兄弟产品仓入口或仅私有快照存在的探测脚本，CI 不要求存在）、`story:<blueprint-story-id>`（蓝图 ready 故事）。可选 `checks: [command]` 为模块可复跑的验证命令：`node scripts/check-domain-pattern-modules.mjs` 校验所有证据形状与本地路径，加 `--run` 去重复跑全部 `checks`（任一失败即判该模块不 ok 并退出非 0）；`npm run check:domain-patterns:suite` 串起严格门 + 模块证据巡检 `--run` + 领域范式 56 条测试，`.github/workflows/ci.yml` 的 gates job 已接入同一条门禁。
+`implementation.json` 证据条目约定：`path:<repo-relative-path>`（本仓文件，必须存在，`verify`/巡检会校验）、`external:<sibling-path>`（兄弟产品仓入口或仅私有快照存在的探测脚本，CI 不要求存在）、`story:<blueprint-story-id>`（蓝图 ready 故事）。可选 `checks: [command]` 为模块可复跑的验证命令：`node scripts/check-domain-pattern-modules.mjs` 校验所有证据形状与本地路径，加 `--run` 去重复跑全部 `checks`（任一失败即判该模块不 ok 并退出非 0）；`npm run check:platform-capabilities` 单独校验平台能力注册表；`npm run check:domain-patterns:suite` 串起严格门 + 平台能力注册表校验 + 模块证据巡检 `--run` + 领域范式 61 条测试，`.github/workflows/ci.yml` 的 gates job 已接入同一条门禁。
 
 ## 6. 与现有机制的衔接
 
@@ -134,9 +136,11 @@
 7. ✅ 新增 `gaps` 缺口待办：`gaps --enqueue` 为 12 个缺口领域生成 12 个幂等 Tide change（覆盖 23 个未过门），列出每门证据缺口与补证/豁免/复验任务；
 8. ✅ 新增声明式验收门 `verification[].check`（6 种 kind）及校验/通用评估器；5 套范式发布 0.2.0 并全部改用声明式 `check`，0.1.0 原样保留供 diff/迁移，15 个领域 pin 已通过 `apply --all --write --upgrade` 升到 0.2.0；
 9. ✅ 模块骨架纳入验门与构造器联动：`verify` 校验 `modules[]` 对应模块文件（缺/陈旧/被写保护拒绝均报 gap，模块可走 item 豁免），`collectDomainPatternModuleCoverage` 接入 `check-domain-patterns --strict`（module-gap 非 0 失败），`apply --scaffold` 把 pin 升级与受管模块重写合成一次命令；已用 `apply --all --write --scaffold` 为 15 个领域落盘 67 个模块文件（占位 README + 带标记 manifest），当前 module-gap=0；
-10. 业务侧证据收口（2026-12-31，owner 全量授权）：逐域补齐并转正证据后，`verify --all` 50/50 门通过，0 门 gap，0 门豁免；新增真实可跑用例覆盖回测/基准/校准、交易履约状态机+幂等+对账+售后、检索空结果与通道故障区分。67 个模块已补齐 `implementation.json` 实现证据（`module-pending=0 module-implemented=67`）；`openspec/changes/domain-pattern-gates-<domain>/` 12 个待办 change 已勾选完成并归档到 `openspec/changes/archive/2026-12-31-domain-pattern-gates-<domain>/`。
+10. 业务侧证据收口（2026-12-31，owner 全量授权）：逐域补齐并转正证据后，`verify --all` 70/70 门通过（0.3.0 发布后），0 门 gap，0 门豁免；新增真实可跑用例覆盖回测/基准/校准、交易履约状态机+幂等+对账+售后、检索空结果与通道故障区分。67 个模块已补齐 `implementation.json` 实现证据（`module-pending=0 module-implemented=67`）；`openspec/changes/domain-pattern-gates-<domain>/` 12 个待办 change 已勾选完成并归档到 `openspec/changes/archive/2026-12-31-domain-pattern-gates-<domain>/`。
 
 11. ✅ 平台能力绑定层 0.3.0（2026-12-31）：5 套范式发布 `0.3.0`（保留 0.2.0/0.1.0），新增 `platform_bindings`（required / conditional / forbidden_reimplementations）、模块 `uses` 能力引用校验与 `platform-bindings` 验收门；15 个领域 pin 与 `domain-pattern-map.yaml` 经 `apply --all --write --upgrade --scaffold` 升到 0.3.0，67 个模块 `implementation.json` 补齐 `platform_bindings` 绑定证据（指向本仓真实平台实现文件 `lib/...`）；`verify --all` 当前 70/70 门通过、0 gap，`check-domain-patterns --strict` 与模块证据巡检均通过。
+
+12. ✅ 平台能力注册中心与绑定真实性校验（2026-12-31）：新增 `docs/domain-patterns/platform-capabilities.yaml`（`platform-capabilities/v1`，13 项平台能力 / 21 个实现 / 52 个导出符号）与 `lib/platform-capabilities.js`，校验实现路径与导出符号真实存在；范式校验拒绝引用未登记能力；模块 `platform_bindings` 证据必须指向对应能力的权威实现路径，否则模块判 stale、`platform-bindings` 门报 gap；新增 `npm run check:platform-capabilities` 与 `lib/platform-capabilities.test.mjs`（3 条）及集成测试。
 
 ## 9. 已定决策（v1，原未决问题全部关闭）
 
@@ -150,11 +154,12 @@
 **代码与门禁**
 - `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern`（支持 `scaffold` 联动）/ `applyAllDomainPatterns`、`collectDomainPatternModuleCoverage`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `migrateBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；声明式验收门 `PATTERN_CHECK_KINDS` 与通用 `evaluateDeclarativeCheck`；验门缺口 `collectDomainPatternGateGaps` / `enqueueDomainPatternGateChanges`；模块骨架 `planModuleScaffold` / `applyModuleScaffold` / `applyAllModuleScaffolds`；模块证据巡检 `auditDomainPatternModuleEvidence`；受管生成文件 `buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile`；
 - `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] [--migrate] [--scaffold]（dry-run 按目标 pin 预览模块/契约改写）/ diff (--domain <id> | <id>@<from> <id>@<to>) [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表，含 item 豁免计数 `gatesExempt`），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级、按对照表迁移），豁免领域跳过；`apply --migrate` 在对照表已换范式但蓝图仍为旧 pin 时按对照表迁移蓝图 pin（可跨范式 id，version+1/updated/history，不改对照表）；`diff` 输出两个范式版本之间各节 added/removed/changed/unchanged 明细，`diff --domain <id>` 直接对比领域当前 pin 与最新版本；
-- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`，支持 `--repo <dir>` 与 `--json`）：校验 5 套范式 / 15 个版本（含 changelog/唯一 module 与 gate id/各节非空/声明式 check/platform_bindings 与 uses 能力引用）、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` 与 `BLUEPRINT_PATTERN_DEPRECATED` warning，`behind` 计数；`--strict` 下未 pin、落后或模块文件未齐（`collectDomainPatternModuleCoverage`）均失败）；
-- `scripts/check-domain-pattern-modules.mjs`（`npm run check:domain-patterns:modules`，支持 `--run` / `--repo <dir>` / `--json` / `--timeout <ms>`）：遍历所有模块 `implementation.json`，校验 `path:` 证据存在、`external:`/`story:` 形状合法；`--run` 去重复跑模块 `checks` 命令并报告回退，输出 `domain-pattern-module-evidence-audit/v1`；
+- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`，支持 `--repo <dir>` 与 `--json`）：校验 5 套范式 / 15 个版本（含 changelog/唯一 module 与 gate id/各节非空/声明式 check/platform_bindings 与 uses 能力引用）、平台能力注册表（能力是否登记、实现路径与导出符号是否存在）、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` 与 `BLUEPRINT_PATTERN_DEPRECATED` warning，`behind` 计数；`--strict` 下未 pin、落后或模块文件未齐（`collectDomainPatternModuleCoverage`）均失败）；
+- `scripts/check-domain-pattern-modules.mjs`（`npm run check:domain-patterns:modules`，支持 `--run` / `--repo <dir>` / `--json` / `--timeout <ms>`）：遍历所有模块 `implementation.json`，校验 `path:` 证据存在、`external:`/`story:` 形状合法、`platform_bindings` 证据指向能力注册表登记实现；`--run` 去重复跑模块 `checks` 命令并报告回退，输出 `domain-pattern-module-evidence-audit/v1`；
+- `scripts/check-platform-capabilities.mjs`（`npm run check:platform-capabilities`，支持 `--repo <dir>` 与 `--json`）：平台能力注册表独立校验入口；
 - `lib/domain-pattern.js` 的 `auditDomainPatternModuleEvidence` 提供同一巡检内核，测试覆盖失效路径、空证据、`story/external` 放行与 `checks` 失败判定；
 - item 级豁免、受管生成文件写保护、`scaffold` 与 `gaps --enqueue` 已由测试覆盖（过期/重复/未知 item 校验、`exempt` 计入 `ok`、标记解析与覆盖边界、dry-run/写入/幂等/重写/拒绝覆盖、全量跳过豁免领域、缺口收集与幂等入队、声明式验门规则评估与非法声明校验）；
-- `lib/domain-pattern.test.mjs`（38 条测试）+ `scripts/domain-docs-patrol.test.mjs`（6 条）+ `lib/transaction-lifecycle.test.mjs`（7 条）/ `lib/ontology-declaration-diff.test.mjs`（3 条）/ `lib/marketing-calibration.test.mjs`（2 条），合计 56 条。
+- `lib/domain-pattern.test.mjs`（40 条测试）+ `lib/platform-capabilities.test.mjs`（3 条）+ `scripts/domain-docs-patrol.test.mjs`（6 条）+ `lib/transaction-lifecycle.test.mjs`（7 条）/ `lib/ontology-declaration-diff.test.mjs`（3 条）/ `lib/marketing-calibration.test.mjs`（2 条），合计 61 条。
 
 **领域 pin（15/17）**
 - `retrieval-catalog@0.3.0`：`serious-text`、`gov-politics`、`education`
