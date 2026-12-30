@@ -32,7 +32,7 @@ function roleOf(plan, roleId) {
 export function planCardWorkPrompt(plan, card, { schedule = null, workspace = null } = {}) {
   const role = roleOf(plan, card.role);
   const wave = schedule?.waves?.find((w) => w.cards.includes(card.id)) ?? null;
-  const ws = workspace || plan.workspace || null;
+  const ws = workspace || card.workspace || plan.workspace || null;
   const lines = [
     `# 执行计划 ${plan.planId} — ${card.title}`,
     "",
@@ -89,11 +89,11 @@ export function planToRunCards(rawPlan, {
   }
   const plan = checked.plan;
   const schedule = planSchedule(plan);
-  // 工作目录：计划自己声明的 `workspace`，或调用方（`plan apply --workspace`）覆盖。
+  // 工作目录优先级：调用方（`plan apply --workspace`）> 单卡 `workspace` > 计划 `workspace`。
   // 写进每张卡的 `input.cwd` —— 没有它，相对产物断言会按执行节点的 cwd 解析（死法四）。
-  const effectiveWorkspace = (typeof workspace === "string" && workspace.trim())
-    ? workspace.trim()
-    : (typeof plan.workspace === "string" && plan.workspace ? plan.workspace : null);
+  const overrideWorkspace = (typeof workspace === "string" && workspace.trim()) ? workspace.trim() : null;
+  const planWorkspace = (typeof plan.workspace === "string" && plan.workspace) ? plan.workspace : null;
+  const effectiveWorkspace = overrideWorkspace || planWorkspace;
   const cwdField = effectiveWorkspace ? { cwd: effectiveWorkspace } : {};
   const delay = Math.max(0, Math.floor(Number(atDelayMs) || 0));
   const at = new Date(now + delay).toISOString();
@@ -118,13 +118,15 @@ export function planToRunCards(rawPlan, {
   const cards = plan.cards.map((card) => {
     const id = planCardWorkId(plan.planId, card.id);
     idByPlanCard[card.id] = id;
+    // 单卡 workspace 覆盖计划级；调用方 --workspace 覆盖全部（含单卡）。
+    const cardCwd = overrideWorkspace || (typeof card.workspace === "string" && card.workspace ? card.workspace : null) || planWorkspace;
     return {
       ...base,
       id,
       title: card.title,
       input: {
-        prompt: planCardWorkPrompt(plan, card, { schedule, workspace: effectiveWorkspace }),
-        ...cwdField,
+        prompt: planCardWorkPrompt(plan, card, { schedule, workspace: cardCwd }),
+        ...(cardCwd ? { cwd: cardCwd } : {}),
         ...(harness ? { harness: String(harness) } : {}),
         arguments: {
           planId: plan.planId,
@@ -144,7 +146,12 @@ export function planToRunCards(rawPlan, {
   if (plan.merge?.mode === "auto") {
     mergeId = planMergeWorkId(plan.planId);
     const after = plan.merge.after.map((id) => idByPlanCard[id] ?? planCardWorkId(plan.planId, id));
-    const files = [...new Set(plan.cards.filter((c) => plan.merge.after.includes(c.id)).flatMap((c) => c.files))];
+    const afterCards = plan.cards.filter((c) => plan.merge.after.includes(c.id));
+    // 上游卡落在别的目录时把目录带出来，否则同名相对路径在合并卡眼里分不清在哪。
+    const files = [...new Set(afterCards.flatMap((c) => {
+      const ws = overrideWorkspace || (typeof c.workspace === "string" && c.workspace ? c.workspace : null) || planWorkspace;
+      return (c.files ?? []).map((f) => (ws && ws !== effectiveWorkspace ? `${ws.replace(/[\\/]+$/, "")}/${f}` : f));
+    }))];
     cards.push({
       ...base,
       id: mergeId,

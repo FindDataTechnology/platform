@@ -410,3 +410,32 @@ test("plan→work: 计划的 workspace 落进每张卡的 input.cwd（含 merge�
   const overridden = planToRunCards(samplePlan({ workspace: ws }), { space: "content:promo", now: T0, workspace: "/other/dir" });
   assert.ok(overridden.cards.every((c) => c.input.cwd === "/other/dir"), "调用方 workspace 覆盖计划声明");
 });
+
+test("plan→work: 单卡 workspace 覆盖计划级，调用方 workspace 覆盖全部（含单卡）；单卡目录只声明时可独立落地", () => {
+  const plan = samplePlan({ workspace: "/srv/content/a" });
+  plan.cards[0].workspace = "/srv/other/b"; // script 卡落在另一个目录
+  const { cards } = planToRunCards(plan, { space: "content:promo", now: T0 });
+  const script = cards.find((c) => c.id === "promo-v1--script");
+  const edit = cards.find((c) => c.id === "promo-v1--edit");
+  const merge = cards.find((c) => c.id === "promo-v1--merge");
+  assert.equal(script.input.cwd, "/srv/other/b", "单卡 workspace 覆盖计划级");
+  assert.ok(script.input.prompt.includes("工作目录：/srv/other/b"));
+  assert.equal(edit.input.cwd, "/srv/content/a", "没写卡级 workspace 的卡沿用计划级");
+  assert.equal(merge.input.cwd, "/srv/content/a");
+
+  // 上游卡落在别的目录：合并卡提示词里文件带目录，避免同名相对路径分不清
+  assert.ok(merge.input.prompt.includes("/srv/other/b/out/script.md"), merge.input.prompt);
+  assert.ok(merge.input.prompt.includes("out/promo-v1.mp4"), merge.input.prompt);
+
+  // 计划没写 workspace、只有单卡写了：只有那张卡带 cwd
+  const cardOnly = samplePlan();
+  cardOnly.cards[0].workspace = "/srv/only/one";
+  const onlyCards = planToRunCards(cardOnly, { space: "content:promo", now: T0 }).cards;
+  assert.equal(onlyCards.find((c) => c.id === "promo-v1--script").input.cwd, "/srv/only/one");
+  assert.equal(onlyCards.find((c) => c.id === "promo-v1--edit").input.cwd, undefined);
+
+  // 调用方 --workspace 覆盖全部（含单卡声明的目录）
+  const overridden = planToRunCards(plan, { space: "content:promo", now: T0, workspace: "/other/dir" }).cards;
+  assert.ok(overridden.every((c) => c.input.cwd === "/other/dir"), "调用方 workspace 优先级最高");
+  assert.ok(overridden.every((c) => c.input.prompt.includes("工作目录：/other/dir")));
+});

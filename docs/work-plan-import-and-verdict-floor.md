@@ -217,6 +217,12 @@ harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stat
   `工作目录：<dir>`；物化后 `declare` 不再对这批卡报 warnings。
 - 旧计划或临时改目录：`facet plan apply --target work --workspace <abs dir>`（或
   `facet work import-plan --workspace`）覆盖计划声明。
+- **单卡覆盖**：一张计划里不同卡可以落在不同目录——`cards[].workspace`（绝对路径，非法报
+  `CARD_WORKSPACE_INVALID`）只改这一张卡的 `input.cwd` 和提示词里的 `工作目录：`。
+  优先级：调用方 `--workspace` > 单卡 `workspace` > 计划顶层 `workspace`。
+  并行冲突/自动分簇改成按「卡级目录 + 相对路径」判文件身份：不同目录下的同名相对路径是两份
+  文件，不再误报 `PARALLEL_FILE_OVERLAP` 或互锁成同簇；自动 merge 卡提示词的「涉及文件」里，
+  落在外目录的上游文件会带出所在目录。
 
 **实测（2026-12-31，content-ops lane，真实 ACP）**：计划 `plan-parallel-e2e-20261231` = 两张并行叶卡
 （`leaf-a`/`leaf-b`，无 needs）+ 一张合成卡 `join-c`（`needs:[leaf-a,leaf-b]`），顶层

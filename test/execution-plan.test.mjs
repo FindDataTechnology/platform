@@ -242,3 +242,34 @@ test("workspace: 计划可声明绝对工作目录，卡片相对路径以它为
     assert.ok(v.errors.some((e) => e.code === "PLAN_WORKSPACE_INVALID"), JSON.stringify(v.errors));
   }
 });
+
+test("workspace: 单卡可覆盖计划级；不同目录下同名相对路径不算并行冲突，同目录同名仍拒", () => {
+  const plan = basePlan({ workspace: "/srv/a" });
+  plan.cards[0].workspace = "/srv/b";
+  plan.cards[1].workspace = "/srv/b";
+  plan.cards[0].files = ["out/x.md"];
+  plan.cards[1].files = ["out/x.md"];
+  // 同一目录（/srv/b）下同名文件 → 并行冲突照旧
+  const conflict = validateExecutionPlan(plan);
+  assert.equal(conflict.ok, false);
+  assert.ok(conflict.errors.some((e) => e.code === "PARALLEL_FILE_OVERLAP"), JSON.stringify(conflict.errors));
+
+  // 不同目录下的同名相对路径是两份文件 → 放行，且单卡 workspace 规范化到卡上
+  plan.cards[1].workspace = "/srv/c";
+  const ok = validateExecutionPlan(plan);
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.equal(ok.plan.workspace, "/srv/a");
+  assert.equal(ok.plan.cards[0].workspace, "/srv/b");
+  assert.equal(ok.plan.cards[1].workspace, "/srv/c");
+  assert.deepEqual(new Set(planSchedule(ok.plan).waves[0].cards), new Set(["c1", "c2"]), "跨目录同名文件不互锁，仍可同波并行");
+  // 没声明的卡 = null（沿用计划级）
+  assert.equal(validateExecutionPlan(basePlan()).plan.cards[0].workspace, null);
+  // 相对路径 / 非字符串拒，并报在 cards[i].workspace
+  for (const bad of ["relative/dir", 123, "   "]) {
+    const p = basePlan();
+    p.cards[0].workspace = bad;
+    const v = validateExecutionPlan(p);
+    assert.equal(v.ok, false, `card.workspace=${JSON.stringify(bad)} 应被拒`);
+    assert.ok(v.errors.some((e) => e.code === "CARD_WORKSPACE_INVALID" && e.path === "cards[0].workspace"), JSON.stringify(v.errors));
+  }
+});
