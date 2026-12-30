@@ -1,0 +1,48 @@
+# bind-ability-to-dashboard 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令（本地路由 harness / 临时库），不写线上数据。
+scenarios:
+  # us-ability-interface-decl
+  - story: us-ability-interface-decl
+    scenario: ac-ai-1
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability.test.js facet/ability-routes.test.mjs --test-name-pattern "surfaces|interface"'
+    expect: "pass"
+  - story: us-ability-interface-decl
+    scenario: ac-ai-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-kernel/src/ability.test.js --test-name-pattern "ABILITY_SURFACE_UNKNOWN|ABILITY_WIDGET_TYPE_UNKNOWN|ABILITY_GATE_UNKNOWN|ABILITY_OP_UNRESOLVED"'
+    expect: "pass"
+  - story: us-ability-interface-decl
+    scenario: ac-ai-3
+    kind: command-succeeds
+    target: 'node --test test/ability-interface-catalog.test.mjs'
+    expect: "pass"
+
+  # us-dashboard-action-rbac
+  - story: us-dashboard-action-rbac
+    scenario: ac-rb-1
+    kind: command-succeeds
+    target: 'node --test test/dashboard-rbac.test.mjs --test-name-pattern "dashboard.read"'
+    expect: "pass"
+  - story: us-dashboard-action-rbac
+    scenario: ac-rb-2
+    kind: command-succeeds
+    target: 'node --test test/dashboard-rbac.test.mjs --test-name-pattern "dashboard.run"'
+    expect: "pass"
+  - story: us-dashboard-action-rbac
+    scenario: ac-rb-3
+    kind: command-succeeds
+    target: 'node --test lib/rbac-decision.test.js --test-name-pattern "unknown"'
+    expect: "pass"
+
+  # us-widget-ability-trace
+  - story: us-widget-ability-trace
+    scenario: ac-at-1
+    kind: command-succeeds
+    target: 'node --test test/ability-call-events.test.mjs --test-name-pattern "trace"'
+    expect: "pass"
+  - story: us-widget-ability-trace
+    scenario: ac-at-2
+    kind: command-succeeds
+    target: 'node --test test/ability-call-events.test.mjs --test-name-pattern "stats"'
+    expect: "pass"

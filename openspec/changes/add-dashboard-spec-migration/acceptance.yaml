@@ -1,0 +1,36 @@
+# add-dashboard-spec-migration 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令；装卸 pack 与截图留证在证据阶段补齐。
+scenarios:
+  # us-dashboard-from-spec
+  - story: us-dashboard-from-spec
+    scenario: ac-ds-1
+    kind: command-succeeds
+    target: 'node --test test/builtin-pack-dashboard-spec.test.mjs'
+    expect: "pass"
+  - story: us-dashboard-from-spec
+    scenario: ac-ds-2
+    kind: command-succeeds
+    target: 'node --test test/pack-dashboard-uninstall.test.mjs'
+    expect: "pass"
+  - story: us-dashboard-from-spec
+    scenario: ac-ds-3
+    kind: command-succeeds
+    target: 'python3 scripts/check_pack_dashboards.py --strict'
+    expect: "pass"
+
+  # us-dashboard-read-honest
+  - story: us-dashboard-read-honest
+    scenario: ac-dr-1
+    kind: command-succeeds
+    target: 'node --test test/dashboard-read-envelope.test.mjs --test-name-pattern "error"'
+    expect: "pass"
+  - story: us-dashboard-read-honest
+    scenario: ac-dr-2
+    kind: command-succeeds
+    target: 'node --test test/dashboard-read-envelope.test.mjs --test-name-pattern "empty"'
+    expect: "pass"
+  - story: us-dashboard-read-honest
+    scenario: ac-dr-3
+    kind: command-succeeds
+    target: 'node --test test/dashboard-read-envelope.test.mjs --test-name-pattern "sampledAt|sources"'
+    expect: "pass"

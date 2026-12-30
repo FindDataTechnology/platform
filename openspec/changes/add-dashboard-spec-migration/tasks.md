@@ -1,0 +1,32 @@
+# Tasks
+
+## 1. 生成器改产 spec
+
+- [ ] 1.1 `scripts/generate_builtin_pack_dashboards.py`：产出 `dashboard/spec.json`（workbench-spec/1）+ preview.html（无业务逻辑）
+- [ ] 1.2 `server/builtin-pack-bootstrap.js`：`planPackDashboards` / `materializePackDashboards` 物化 spec，不再物化实现页
+- [ ] 1.3 `/api/dashboards` 每条记录加 `specDigest` 与 `source`（pack/builtin/ops）；兼容旧记录（缺字段时如实标记 legacy）
+
+## 2. 声明/管理型看板迁移
+
+- [ ] 2.1 pack-overview / fleet-overview 的生成模板改为 spec（字段：在册岗位、技能、MCP 工具面、工具包、定位/来源/边界）
+- [ ] 2.2 knowledge / memory / rbac 三块 native 看板改为 spec + `<Workbench>`；页面只保留路由外壳
+- [ ] 2.3 4 个 static 看板按同一形态迁移，删除手写实现
+
+## 3. 读面诚实
+
+- [ ] 3.1 读面统一封套 `{data, sources[], sampledAt, reason?}`（含 ops 上游透传）
+- [ ] 3.2 前端错误态/空态接入 `ui-states`（ErrorState 带 reason；EmptyState 带 reason），KPI 失败不渲染 0
+- [ ] 3.3 数字溯源展开（sources / sampledAt）
+
+## 4. 判据与负对照
+
+- [ ] 4.1 `scripts/check_pack_dashboards.py`（E14）升级：要求 `dashboard/spec.json` 存在且过 `ds workbench check`，digest 一致；手写实现红
+- [ ] 4.2 负对照：手写 index.html 含请求、spec 缺 ability、内置副本与磁盘不一致 三条各自红
+- [ ] 4.3 统计并留证：迁移前后"手写看板实现"计数（当前基线：本机 25 条看板 / 4 静态 / 5 native / 3 external / 13 pack）
+
+## 5. 验证（交付前必跑）
+
+- [ ] 5.1 `ds workbench check` 对全部生成的 spec exit 0
+- [ ] 5.2 装卸 pack 后看板出现/404 各实测一次，附截图
+- [ ] 5.3 错误态与空态各一张截图（同一看板，两种 reason）
+- [ ] 5.4 `openspec validate add-dashboard-spec-migration --strict` exit 0

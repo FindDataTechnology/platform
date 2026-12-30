@@ -1,0 +1,60 @@
+# add-workbench-runtime 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令；实现落地后由 sprint 的证据阶段执行。
+scenarios:
+  # us-workbench-spec-schema
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-1
+    kind: command-succeeds
+    target: 'npx ds workbench check examples/workbench/serious-text-board.json'
+    expect: "pass"
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-2
+    kind: command-succeeds
+    target: 'node --test packages/ds/test/workbench-check.test.mjs --test-name-pattern "WIDGET_ABILITY_REQUIRED|SPEC_INLINE_RENDER_FORBIDDEN"'
+    expect: "pass"
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-3
+    kind: command-succeeds
+    target: 'node --test packages/ds/test/workbench-check.test.mjs --test-name-pattern "SURFACE_FIELD_NOT_ALLOWED"'
+    expect: "pass"
+
+  # us-widget-kit
+  - story: us-widget-kit
+    scenario: ac-wk-1
+    kind: command-succeeds
+    target: 'cd packages/facet-components && npm test -- --testPathPattern "provider|states"'
+    expect: "pass"
+  - story: us-widget-kit
+    scenario: ac-wk-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/iframe-source.test.mjs'
+    expect: "pass"
+  - story: us-widget-kit
+    scenario: ac-wk-3
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/action-form.test.mjs'
+    expect: "pass"
+
+  # us-surface-renderer
+  - story: us-surface-renderer
+    scenario: ac-sr-1
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec serious-text-board --structure-only'
+    expect: "pass"
+  - story: us-surface-renderer
+    scenario: ac-sr-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/workbench-unwired.test.mjs'
+    expect: "pass"
+
+  # us-dual-host-parity
+  - story: us-dual-host-parity
+    scenario: ac-dh-1
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec serious-text-board'
+    expect: "pass"
+  - story: us-dual-host-parity
+    scenario: ac-dh-2
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec serious-text-board --assert-unsupported-reported'
+    expect: "pass"

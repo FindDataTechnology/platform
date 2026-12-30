@@ -1,0 +1,49 @@
+# add-surface-contract 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令，不写线上数据、不需要网络；实现落地后由 sprint 的证据阶段执行。
+# target 用单引号包裹，避免 YAML 把 `: ` 与双引号误解析。
+scenarios:
+  # us-surface-contract
+  - story: us-surface-contract
+    scenario: ac-sc-1
+    kind: command-succeeds
+    target: 'npx ds verify --full && npx ds contract'
+    expect: "pass"
+  - story: us-surface-contract
+    scenario: ac-sc-2
+    kind: command-succeeds
+    target: 'node --test packages/ds/test/surfaces.test.mjs --test-name-pattern "SURFACE_COMPONENT_NOT_ALLOWED"'
+    expect: "pass"
+  - story: us-surface-contract
+    scenario: ac-sc-3
+    kind: command-succeeds
+    target: 'node --test packages/ds/test/surfaces.test.mjs --test-name-pattern "SURFACE_UNKNOWN"'
+    expect: "pass"
+
+  # us-fd-components-adopted
+  - story: us-fd-components-adopted
+    scenario: ac-fd-1
+    kind: command-succeeds
+    target: 'npx ds verify --full && node scripts/check-ui-reexport.mjs'
+    expect: "pass"
+  - story: us-fd-components-adopted
+    scenario: ac-fd-2
+    kind: command-succeeds
+    target: 'cd facet/web && npm run build'
+    expect: "pass"
+  - story: us-fd-components-adopted
+    scenario: ac-fd-3
+    kind: command-succeeds
+    target: 'node scripts/check-ui-reexport.mjs --reverse'
+    expect: "pass"
+
+  # us-ui-import-gate
+  - story: us-ui-import-gate
+    scenario: ac-gate-1
+    kind: command-succeeds
+    target: 'node --test packages/ds/test/lint-imports.test.mjs'
+    expect: "pass"
+  - story: us-ui-import-gate
+    scenario: ac-gate-2
+    kind: command-succeeds
+    target: 'npx ds lint:imports --quiet'
+    expect: "pass"
