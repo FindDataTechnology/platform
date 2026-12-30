@@ -312,7 +312,9 @@ test("tick recovers an expired working lease: recurring task re-arms a future wi
   assert.notEqual(recovered.state, "working", "expired working row must not stay stuck");
   assert.equal(recovered.state, "pending", "recurring task is re-armed, not committed");
   assert.equal(recovered.lastRunState, "predicate_failed");
-  assert.equal(recovered.stateReason, "predicate_failed");
+  // worker 死了不是卡片验收不通过：状态词不动，stateReason 记环境失败类。
+  assert.equal(recovered.stateReason, "infra_failed");
+  assert.equal(recovered.failureClass, "infra_failed");
   assert.ok(Date.parse(recovered.nextAt) > now, `nextAt ${recovered.nextAt} must be a future window`);
   assert.equal(Date.parse(recovered.nextAt), T0 + 3 * MIN);
   assert.equal(recovered.leaseExpiresAt, null);

@@ -105,6 +105,35 @@ test("executor: quota-wrapped end_turn fails closed as quota_exhausted without b
   assert.equal(task.runs, 1, "这张卡只被执行了一次");
 });
 
+test("executor: 环境失败（harness 起不来）在 stateReason 里单独记账，不冒充验收不通过", async () => {
+  const { store, engine } = runWith([{ throwError: new Error("ACP initialize failed: ACP agent exited (code 3, signal null)") }], {
+    input: { prompt: "p", harnessRetry: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 5 } },
+  });
+  const res = await engine.tick(T0 + MIN);
+  // 状态词不变（状态机/下游读面不用学新词），但 stateReason 记的是环境失败类。
+  assert.equal(res.settled[0].state, "predicate_failed");
+  const task = engine.get("t1");
+  assert.equal(task.state, "predicate_failed");
+  assert.equal(task.stateReason, "infra_failed");
+  assert.equal(task.failureClass, "infra_failed");
+  // run / settlement 行也带上失败类，读账本时不用去翻 evidence 才知道是环境吃的。
+  const [run] = store.listRecords("run", { taskId: "t1" });
+  assert.equal(run.failureClass, "infra_failed");
+  const [settlement] = store.listRecords("settlement", { taskId: "t1" });
+  assert.equal(settlement.failureClass, "infra_failed");
+});
+
+test("executor: 真验收不通过仍记 predicate_failed（不被环境失败吞掉）", async () => {
+  const { engine } = runWith([{ text: "做完了但没写目标词", stopReason: "end_turn" }], {
+    acceptance: [{ id: "out", kind: "output-contains", expect: "NEEDLE-OK" }],
+  });
+  const res = await engine.tick(T0 + MIN);
+  assert.equal(res.settled[0].state, "predicate_failed");
+  const task = engine.get("t1");
+  assert.equal(task.stateReason, "predicate_failed");
+  assert.notEqual(task.failureClass, "infra_failed");
+});
+
 test("executor: RESULT incomplete fails with agent_incomplete; RESULT blocked fails with agent_blocked", async () => {
   for (const [status, expected, text] of [
     ["incomplete", "agent_incomplete", "没做完\nRESULT: incomplete\nREASON: failing test"],

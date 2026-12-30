@@ -273,7 +273,7 @@ export function registerMobileWorkRoutes(app, { resolveUser, openWork = null, en
         for (const t of sorted) {
           const entry = ensure(t.card.requires.project);
           if (entry.recent.length < 5) {
-            entry.recent.push({ id: t.id, title: t.card?.title ?? t.id, state: t.state, at: t.createdAt ?? null });
+            entry.recent.push({ id: t.id, title: t.card?.title ?? t.id, state: t.state, stateReason: t.stateReason ?? null, at: t.createdAt ?? null });
           }
         }
         const projects = [...byProject.values()]

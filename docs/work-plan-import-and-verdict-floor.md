@@ -177,3 +177,28 @@ node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 
 有任何问题退出码为 1，cron / 监控可以直接盯这个命令，不必读 prose。默认扫全台账，
 `--space a,b` 只看指定的几条。
+
+## 8. 环境失败不冒充验收不通过
+
+上面四种死法修完，`content-ops` 里那批卡读起来仍像「内容做出来被打回」：
+`state: predicate_failed`，`verdict.outcome: fail`，一两条 `artifact-exists fail`。
+真实原因是 harness 根本没起来——`ACP initialize failed: ACP agent exited (code 3)`，
+重试三次都起不来，这轮压根没出过验收结论。两种失败在台账上同名，人眼和监控都分不开。
+
+**修法：状态词不动，`stateReason` 记环境失败类。** 状态机与所有下游读面继续用
+`predicate_failed`（不为每种失败加一个新状态），但在结算时把 `failureClass` 属于
+`infra_failed / quota_exhausted / cancelled`（`ENVIRONMENT_FAILURE_CLASSES`：
+harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stateReason` 直接记成该类名，
+不再写 `predicate_failed`；`run` 和 `settlement` 行同时带上 `failureClass` 字段，
+`facet work audit` 每条 lane 多一个 `infraFailed` 计数（`failed` 里有多少是环境吃的）。
+读面跟着改口径：`workNextAction` 与移动端状态标签对这类卡说「环境失败，这轮没有
+验收结论，重排/重试即可」，不再说「验收未通过」。真验收不通过（产物在、断言不过）
+仍然记 `predicate_failed`，两类分得开。
+
+**顺带：ACP code 3 的根因是默认沙箱。** `lib/runtime-sandbox.js` 的
+`workspaceWrites: "task-cwd-only"` 策略把 `~/Doubao` 整棵列进写禁列表，
+而 doubao CLI 必须创建 `~/Doubao/chats/<date>/new-chat-N` 才能起会话；被拒后它报的是
+误导性的 `auth_unavailable`，然后 exit 3。`~/Doubao/chats` 是 doubao 的会话库
+（等价于 `~/.claude/projects`），属于 agent 状态不是任务产物：按 SBPL 后者生效，
+在 deny 块之后再单独 `(allow file-write* (subpath …/Doubao/chats))` 放行这一个子目录，
+`~/Doubao` 其余部分继续禁写。实测沙箱内 ACP `start()` 从 ~52s 失败变为 ~52s 成功。

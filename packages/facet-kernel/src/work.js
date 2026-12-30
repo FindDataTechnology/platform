@@ -1308,6 +1308,20 @@ export const HARNESS_FAILURE_CLASSES = Object.freeze([
   "cancelled",
 ]);
 
+// Of those classes, these three are NOT a verdict on the card: the turn never
+// got to be judged (harness never came up, account hit a quota wall, the run
+// was cancelled, the worker died mid-flight). The state stays `predicate_failed`
+// — one state vocabulary, no new transition for every reader to learn — but
+// `stateReason` records the environment class instead of repeating
+// `predicate_failed`, so the ledger and every read face can say "环境失败，
+// 这轮没出验收结论" instead of "验收未通过" (measured 2026-12-30: content-Lane
+// cards that never started an ACP session read exactly like content that was
+// produced and rejected).
+export const ENVIRONMENT_FAILURE_CLASSES = Object.freeze(["infra_failed", "quota_exhausted", "cancelled"]);
+export function isEnvironmentFailureClass(value) {
+  return typeof value === "string" && ENVIRONMENT_FAILURE_CLASSES.includes(value);
+}
+
 const RETRYABLE_HARNESS_PATTERNS = [
   /rate[ _-]?limit/i,
   /quota/i,
@@ -2098,6 +2112,15 @@ export function createWorkEngine({
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
     const verdict = settleVerdict(task.acceptance, evidence, { judge });
+    // Failure class of THIS run, read once so the ledger rows and the task row
+    // all agree. An environment failure (harness never came up / quota / cancel)
+    // is settled as `predicate_failed` for the state machine, but is named as
+    // such in `stateReason` and carried on the run/settlement rows.
+    const runFailureClass = verdict.outcome === "pass"
+      ? null
+      : (typeof evidence.failureClass === "string" && evidence.failureClass ? evidence.failureClass : "agent_failed");
+    const environmentFailure = isEnvironmentFailureClass(runFailureClass);
+    const failureClassField = runFailureClass ? { failureClass: runFailureClass } : {};
     // Capability assembly (capability-set/1): when the card carries an assembly
     // snapshot, copy its digest + selected ids into the evidence and ledger rows
     // so "which set ran → what came out" is joinable. Cards without one keep
@@ -2212,6 +2235,7 @@ export function createWorkEngine({
       executor: executor.name,
       executorKind: executor.kind,
       verdict: verdict.outcome,
+      ...failureClassField,
       catchUp,
       missed,
       manual,
@@ -2224,8 +2248,12 @@ export function createWorkEngine({
     task.runs = (task.runs ?? 0) + 1;
     task.lastRunAt = iso(nowMs);
     task.lastRunState = finalState;
-    task.stateReason = verdict.outcome === "pass" ? null : verdict.outcome === "unknown" ? "evidence_unknown" : "predicate_failed";
-    task.failureClass = verdict.outcome === "pass" ? null : (typeof evidence.failureClass === "string" && evidence.failureClass ? evidence.failureClass : "agent_failed");
+    task.stateReason = verdict.outcome === "pass"
+      ? null
+      : environmentFailure
+        ? runFailureClass
+        : verdict.outcome === "unknown" ? "evidence_unknown" : "predicate_failed";
+    task.failureClass = runFailureClass;
     task.failureRetryable = verdict.outcome === "pass" ? false : evidence.retryable === true;
     task.failureReason = verdict.outcome === "pass"
       ? null
@@ -2248,10 +2276,10 @@ export function createWorkEngine({
       if (!capped && retryAtValid && (task.quotaRearms ?? 0) < 2) {
         task.quotaRearms = (task.quotaRearms ?? 0) + 1;
         patch(task, "pending", { nextAt: iso(retryAtMs), lastRunState: finalState });
-        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, nextAt: task.nextAt, reason: "quota_rearm" });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, nextAt: task.nextAt, reason: "quota_rearm" });
       } else {
         patch(task, finalState, { nextAt: null, lastRunState: finalState });
-        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, reason: capped ? "max_runs" : "one_shot" });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, reason: capped ? "max_runs" : "one_shot" });
       }
     } else {
       const due = nextOccurrence(task.cadence, nowMs) ?? nowMs;
@@ -2265,6 +2293,7 @@ export function createWorkEngine({
         taskId: task.id,
         at: nowMs,
         state: finalState,
+        ...failureClassField,
         nextAt: task.nextAt,
         reason: finalState === "committed" ? "recurring" : retryAtValid ? "quota_backoff" : "recurring_failed",
       });
@@ -2955,6 +2984,11 @@ export function createWorkEngine({
           dead: dead.length,
           working: tasks.filter((task) => task.state === "working" || task.state === "leased").length,
           failed: tasks.filter((task) => task.state === "failed" || task.state === "predicate_failed").length,
+          // Of the failed rows, these never produced a verdict: the harness
+          // never came up / quota wall / cancelled. Counted apart so a lane can
+          // tell "4 cards rejected by acceptance" from "4 cards the environment
+          // ate" without opening each row.
+          infraFailed: tasks.filter((task) => task.state === "predicate_failed" && isEnvironmentFailureClass(task.failureClass)).length,
           abandoned: tasks.filter((task) => task.state === "abandoned" || task.state === "not_executed").length,
           nextAt: pending.map((task) => task.nextAt).filter(Boolean).sort()[0] ?? null,
           deadIds: dead.map((task) => task.id).slice(0, 20),
