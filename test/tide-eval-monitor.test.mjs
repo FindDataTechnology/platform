@@ -329,6 +329,7 @@ test("benchmark baseline runner executes an isolated worktree and feeds strict r
     deps: {
       runChat: async ({ worktree }) => {
         fs.writeFileSync(path.join(worktree, "out.txt"), "ok\n");
+        fs.writeFileSync(path.join(worktree, ".facet-chat-session.json"), "{}\n");
         return { ok: true, exitCode: 0, result: { ok: true, text: "done", sessionId: "sess-1", usage: { totalTokens: 42 } } };
       },
       runCommand: async () => ({ ok: true, exitCode: 0, output: "tests ok" }),
@@ -337,6 +338,7 @@ test("benchmark baseline runner executes an isolated worktree and feeds strict r
   assert.equal(rec.status, "integrated");
   assert.equal(rec.packets[0].status, "landed");
   assert.equal(rec.baseline.verifyPassed, true);
+  assert.deepEqual(rec.packets[0].changedFiles, ["out.txt"]);
   assert.equal(rec.ciRuns[0].status, "passed");
   assert.equal(rec.ciRuns[0].sha, rec.integration.head);
   assert.equal(loadBenchmarkRecords(plan.id, { dir: benchDir }).length, 1);
