@@ -197,6 +197,19 @@ export {
   type GoalRounds,
   type GoalSummary,
 } from "./mobile-control-plane";
+export {
+  FLEET_SILENCE_MS,
+  MACHINES_ROUTE,
+  fetchFleetNodes,
+  fleetMinutesSinceHeartbeat,
+  fleetNodeHasAlert,
+  fleetNodeStatus,
+  normalizeFleetNodes,
+  sortFleetNodes,
+  type FleetAlert,
+  type FleetNode,
+  type FleetSilence,
+} from "./mobile-fleet";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

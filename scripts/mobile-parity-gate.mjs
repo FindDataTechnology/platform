@@ -682,6 +682,111 @@ export function renderMobileControlPlaneMarkdown(section) {
   return lines;
 }
 
+// ── phone fleet status (S-mobile-fleet-status A1/A2) ─────────────────────────
+//
+// The phone control plane shows machines too: online / silent / never
+// reported, with the last heartbeat. Two failure modes this section prevents:
+//   1. the two phone clients normalize `/api/machines` on their own (or bake
+//      the endpoint literal), so one of them shows "nothing paired" while the
+//      other shows nodes;
+//   2. the silence threshold drifts from the gateway's (30 min): desktop says
+//      silent while the phone still says online (or the reverse). The kernel's
+//      FLEET_SILENCE_MS must equal gateway DEFAULT_SILENCE_MS.
+// A2 ("refreshing past the threshold flips the node abnormal") is pinned in
+// test/mobile-fleet.test.mjs (status is recomputed from lastSeenAt + now).
+
+export const MOBILE_FLEET_SCHEMA = "mobile-fleet-parity/1";
+export const MOBILE_FLEET_CORE_REL = "packages/core/src/mobile-fleet.ts";
+export const MOBILE_FLEET_GATEWAY_REL = "gateway/fleet-machines-routes.js";
+export const MOBILE_FLEET_EXPORTS = Object.freeze([
+  "normalizeFleetNodes",
+  "fleetNodeStatus",
+  "fleetMinutesSinceHeartbeat",
+  "fleetNodeHasAlert",
+  "sortFleetNodes",
+  "fetchFleetNodes",
+]);
+export const MOBILE_FLEET_CLIENTS = Object.freeze({
+  miniapp: { file: "miniapp/src/pages/control/index.tsx", rowPrefix: "mp-control-fleet-" },
+  app: { file: "app/src/app/control.tsx", rowPrefix: "app-control-fleet-" },
+});
+
+/** Pull `const NAME = <expr>;` out of a source file, whitespace-normalized. */
+export function parseNumericConstExpr(source, name) {
+  const src = stripComments(source ?? "");
+  const m = new RegExp(`(?:const|let|var)\\s+${name}\\s*=\\s*([^;\\n]+);`).exec(src);
+  if (!m) return null;
+  return m[1].replace(/\s+/g, " ").trim();
+}
+
+/** Evaluate the fleet-status contract across kernel + gateway threshold + both clients. Pure. */
+export function evaluateMobileFleet({ coreSource, gatewaySource = "", clients = {} } = {}) {
+  const problems = [];
+  const states = {};
+  const exported = parseCoreExports(coreSource ?? "");
+  if (!coreSource) {
+    problems.push(`机群状态内核缺失（${MOBILE_FLEET_CORE_REL}）——两端会各写一套机群判定`);
+  } else {
+    for (const name of MOBILE_FLEET_EXPORTS) {
+      if (!exported.has(name)) problems.push(`内核不再导出 ${name}`);
+    }
+  }
+  const kernelExpr = parseNumericConstExpr(coreSource, "FLEET_SILENCE_MS");
+  const gatewayExpr = parseNumericConstExpr(gatewaySource, "DEFAULT_SILENCE_MS");
+  if (!kernelExpr) problems.push(`机群内核没有 FLEET_SILENCE_MS 常量（无法与网关阈值对齐）`);
+  if (!gatewayExpr) problems.push(`读不到 ${MOBILE_FLEET_GATEWAY_REL} 的 DEFAULT_SILENCE_MS（阈值一致性无从校验）`);
+  if (kernelExpr && gatewayExpr && kernelExpr !== gatewayExpr) {
+    problems.push(`静默阈值与网关不一致：内核 FLEET_SILENCE_MS=${kernelExpr}，网关 DEFAULT_SILENCE_MS=${gatewayExpr}——手机与桌面会一个说离线一个说在线`);
+  }
+  for (const [client, decl] of Object.entries(MOBILE_FLEET_CLIENTS)) {
+    const source = clients[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 控制面页缺失（${decl.file}）`);
+      states[client] = { wired: false, missing: ["页面缺失"] };
+      continue;
+    }
+    const src = stripComments(source);
+    const missing = [];
+    if (!/from\s+"@platform\/core"/.test(src)) missing.push("没有从 @platform/core 引入");
+    for (const fn of ["fetchFleetNodes", "fleetNodeStatus", "sortFleetNodes"]) {
+      if (!new RegExp(`\\b${fn}\\s*\\(`).test(src)) missing.push(`没有调用 ${fn}`);
+    }
+    if (src.includes('"/api/machines') || src.includes("'/api/machines")) {
+      missing.push("页面里自己写了端点字面量 /api/machines（应走内核 fetchFleetNodes）");
+    }
+    if (!/["']fleet["']/.test(src)) missing.push("没有机群那一格（fleet tab）");
+    if (!src.includes(decl.rowPrefix)) missing.push(`没有渲染机群节点行（缺 ${decl.rowPrefix}<deviceId>）`);
+    states[client] = { wired: missing.length === 0, missing };
+    for (const m of missing) problems.push(`${client}: ${m}`);
+  }
+  return {
+    schema: MOBILE_FLEET_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_FLEET_CORE_REL,
+    gateway: MOBILE_FLEET_GATEWAY_REL,
+    threshold: { kernel: kernelExpr, gateway: gatewayExpr },
+    clients: states,
+    problems,
+  };
+}
+
+/** Render the fleet-status section of the parity report. */
+export function renderMobileFleetMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机机群状态（节点在线/离线/从未上报 + 心跳）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`）`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  lines.push(`- 静默阈值：内核 \`${section.threshold?.kernel ?? "—"}\` vs 网关 \`${section.threshold?.gateway ?? "—"}\``);
+  for (const [client, st] of Object.entries(section.clients ?? {})) {
+    lines.push(`- ${client}：${st.wired ? "已接内核（机群格 + 心跳/超时/告警）" : `缺 ${st.missing.length} 项`}`);
+  }
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
 //
 // Two phone-only failure modes this section exists to catch:
@@ -1186,12 +1291,13 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
   lines.push(...renderMobileBackMarkdown(report.mobileBack));
   lines.push(...renderMobileInboxMarkdown(report.mobileInbox));
+  lines.push(...renderMobileFleetMarkdown(report.mobileFleet));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1406,6 +1512,17 @@ export function runParityGate({
   }
   const strayInbox = MOBILE_INBOX_STRAY_RULES.filter((rel) => existsSync(path.join(ws, rel)));
   const mobileInbox = evaluateMobileInbox({ coreSource: inboxCoreSource, clients: inboxClients, strayFiles: strayInbox });
+  // Fleet status: kernel + gateway threshold agreement + both phone control pages.
+  const fleetCoreFile = path.join(ws, MOBILE_FLEET_CORE_REL);
+  const fleetCoreSource = existsSync(fleetCoreFile) ? readFileSync(fleetCoreFile, "utf8") : "";
+  const gatewayFile = path.join(ws, MOBILE_FLEET_GATEWAY_REL);
+  const gatewaySource = existsSync(gatewayFile) ? readFileSync(gatewayFile, "utf8") : "";
+  const fleetClients = {};
+  for (const [client, decl] of Object.entries(MOBILE_FLEET_CLIENTS)) {
+    const abs = path.join(ws, decl.file);
+    fleetClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const mobileFleet = evaluateMobileFleet({ coreSource: fleetCoreSource, gatewaySource, clients: fleetClients });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1437,6 +1554,11 @@ export function runParityGate({
   if (!mobileInbox.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileInbox.problems];
+  }
+  report.mobileFleet = mobileFleet;
+  if (!mobileFleet.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileFleet.problems];
   }
 
   let written = null;

@@ -16,13 +16,19 @@ import PageHeader from "@/components/PageHeader";
 import {
   abilityVersionLabel,
   fetchAbilities,
+  fetchFleetNodes,
   fetchGoalSummaries,
+  fleetMinutesSinceHeartbeat,
+  fleetNodeHasAlert,
+  fleetNodeStatus,
   goalRoundsLabel,
   groupAbilitiesByDomain,
   isControlPlaneAbsent,
   isControlPlaneUnavailable,
   shortProjectTime,
+  sortFleetNodes,
   type AbilitySummary,
+  type FleetNode,
   type GoalSummary,
 } from "@platform/core";
 
@@ -41,7 +47,23 @@ const ROUND_STATUS: Record<string, string> = {
   cancelled: "已取消",
 };
 
-type Tab = "goals" | "abilities";
+type Tab = "goals" | "abilities" | "fleet";
+
+const FLEET_STATUS: Record<string, string> = {
+  online: "在线",
+  silent: "离线（心跳超 30 分钟）",
+  never_reported: "从未上报心跳",
+};
+
+function heartbeatText(node: FleetNode, now: number): string {
+  const mins = fleetMinutesSinceHeartbeat(node, now);
+  if (mins === null) return "从未上报";
+  if (mins < 1) return "刚刚";
+  if (mins < 60) return `${mins} 分钟前`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} 小时 ${m} 分前` : `${h} 小时前`;
+}
 
 interface SectionState<T> {
   rows: T[] | null;
@@ -52,11 +74,13 @@ interface SectionState<T> {
 
 const EMPTY_GOALS: SectionState<GoalSummary> = { rows: null, notice: null, error: null };
 const EMPTY_ABILITIES: SectionState<AbilitySummary> = { rows: null, notice: null, error: null };
+const EMPTY_FLEET: SectionState<FleetNode> = { rows: null, notice: null, error: null };
 
 export default function ControlPage() {
   const [tab, setTab] = useState<Tab>("goals");
   const [goals, setGoals] = useState<SectionState<GoalSummary>>(EMPTY_GOALS);
   const [abilities, setAbilities] = useState<SectionState<AbilitySummary>>(EMPTY_ABILITIES);
+  const [fleet, setFleet] = useState<SectionState<FleetNode>>(EMPTY_FLEET);
   const [loading, setLoading] = useState(false);
 
   const loadGoals = useCallback(async () => {
@@ -91,10 +115,27 @@ export default function ControlPage() {
     setLoading(false);
   }, []);
 
+  const loadFleet = useCallback(async () => {
+    setLoading(true);
+    try {
+      setFleet({ rows: await fetchFleetNodes(), notice: null, error: null });
+    } catch (e) {
+      if (isControlPlaneUnavailable(e)) {
+        setFleet({ rows: null, notice: "这个实例的机群名录暂时读不到（机群库未就绪）。", error: null });
+      } else if (isControlPlaneAbsent(e)) {
+        setFleet({ rows: null, notice: "这个实例没有机群面。", error: null });
+      } else {
+        setFleet({ rows: null, notice: null, error: `机群状态读取失败（${String((e as Error)?.message ?? e)}）。` });
+      }
+    }
+    setLoading(false);
+  }, []);
+
   const load = useCallback(() => {
     if (tab === "goals") void loadGoals();
-    else void loadAbilities();
-  }, [tab, loadGoals, loadAbilities]);
+    else if (tab === "abilities") void loadAbilities();
+    else void loadFleet();
+  }, [tab, loadGoals, loadAbilities, loadFleet]);
 
   useDidShow(() => {
     load();
@@ -106,8 +147,13 @@ export default function ControlPage() {
     });
   };
 
-  const section = tab === "goals" ? goals : abilities;
+  const section = tab === "goals" ? goals : tab === "abilities" ? abilities : fleet;
   const groups = tab === "abilities" && abilities.rows ? groupAbilitiesByDomain(abilities.rows) : [];
+  // Recomputed on every render with the phone's own clock: pulling to refresh
+  // after the 30-minute threshold flips a silent node even if the server
+  // payload still says online.
+  const now = Date.now();
+  const fleetRows = fleet.rows ? sortFleetNodes(fleet.rows, { now }) : [];
 
   return (
     <View className="cp-page" data-testid="mp-control-page">
@@ -118,6 +164,7 @@ export default function ControlPage() {
           [
             ["goals", "Tide 轮次"],
             ["abilities", "能力目录"],
+            ["fleet", "机群"],
           ] as Array<[Tab, string]>
         ).map(([key, label]) => (
           <Text
@@ -128,7 +175,8 @@ export default function ControlPage() {
               if (key === tab) return;
               setTab(key);
               if (key === "goals") void loadGoals();
-              else void loadAbilities();
+              else if (key === "abilities") void loadAbilities();
+              else void loadFleet();
             }}
           >
             {label}
@@ -188,7 +236,7 @@ export default function ControlPage() {
               );
             })}
           </>
-        ) : (
+        ) : tab === "abilities" ? (
           <>
             {abilities.rows && abilities.rows.length === 0 && !abilities.notice && !abilities.error ? (
               <View className="cp-empty">
@@ -214,6 +262,35 @@ export default function ControlPage() {
                 ))}
               </View>
             ))}
+          </>
+        ) : (
+          <>
+            {fleet.rows && fleet.rows.length === 0 && !fleet.notice && !fleet.error ? (
+              <View className="cp-empty">
+                <Text>还没有接入的机群节点。</Text>
+                <Text className="cp-empty-hint">在桌面端「机器」里配对后这里会出现。</Text>
+              </View>
+            ) : null}
+            {fleetRows.map((n) => {
+              const status = fleetNodeStatus(n, { now });
+              const alert = fleetNodeHasAlert(n, { now });
+              return (
+                <View key={n.deviceId} className="cp-row" data-testid={`mp-control-fleet-${n.deviceId}`} onClick={() => copy(n.deviceId, n.label)}>
+                  <View className="cp-row-main">
+                    <Text className="cp-row-title">
+                      {n.label}
+                      {alert ? <Text className="cp-row-tag">异常</Text> : null}
+                    </Text>
+                    <Text className="cp-row-meta">
+                      {[FLEET_STATUS[status] ?? status, `最后心跳 ${heartbeatText(n, now)}`, n.alerts.length ? `${n.alerts.length} 条告警` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  </View>
+                  <Text className="cp-row-copy">复制</Text>
+                </View>
+              );
+            })}
           </>
         )}
 

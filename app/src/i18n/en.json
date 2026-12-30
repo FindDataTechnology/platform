@@ -523,6 +523,21 @@
       "paused": "paused",
       "completed": "completed",
       "unknown": "unknown"
-    }
+    },
+    "tabFleet": "Fleet",
+    "fleetUnavailable": "The fleet roster is unavailable on this instance (fleet store not ready).",
+    "fleetAbsent": "This instance has no fleet surface.",
+    "fleetEmpty": "No machines paired yet. Pair one on desktop under Machines.",
+    "fleetOnline": "online",
+    "fleetSilent": "offline (no heartbeat > 30 min)",
+    "fleetNever": "never reported",
+    "fleetAlertTag": "abnormal",
+    "fleetAlerts": "{{count}} alerts",
+    "fleetLastSeen": "last heartbeat {{when}}",
+    "fleetHeartbeatNever": "never",
+    "fleetHeartbeatNow": "just now",
+    "fleetHeartbeatMinutes": "{{mins}} min ago",
+    "fleetHeartbeatHours": "{{h}} h {{m}} min ago",
+    "fleetHeartbeatHoursOnly": "{{h}} h ago"
   }
 }

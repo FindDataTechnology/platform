@@ -523,6 +523,21 @@
       "paused": "已暂停",
       "completed": "已完成",
       "unknown": "状态未知"
-    }
+    },
+    "tabFleet": "机群",
+    "fleetUnavailable": "这个实例的机群名录暂时读不到（机群库未就绪）。",
+    "fleetAbsent": "这个实例没有机群面。",
+    "fleetEmpty": "还没有接入的机群节点。在桌面端「机器」里配对后这里会出现。",
+    "fleetOnline": "在线",
+    "fleetSilent": "离线（心跳超 30 分钟）",
+    "fleetNever": "从未上报心跳",
+    "fleetAlertTag": "异常",
+    "fleetAlerts": "{{count}} 条告警",
+    "fleetLastSeen": "最后心跳 {{when}}",
+    "fleetHeartbeatNever": "从未上报",
+    "fleetHeartbeatNow": "刚刚",
+    "fleetHeartbeatMinutes": "{{mins}} 分钟前",
+    "fleetHeartbeatHours": "{{h}} 小时 {{m}} 分前",
+    "fleetHeartbeatHoursOnly": "{{h}} 小时前"
   }
 }

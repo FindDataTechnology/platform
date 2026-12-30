@@ -17,19 +17,25 @@ import * as Clipboard from "expo-clipboard";
 import {
   abilityVersionLabel,
   fetchAbilities,
+  fetchFleetNodes,
   fetchGoalSummaries,
+  fleetMinutesSinceHeartbeat,
+  fleetNodeHasAlert,
+  fleetNodeStatus,
   goalRoundsLabel,
   groupAbilitiesByDomain,
   isControlPlaneAbsent,
   isControlPlaneUnavailable,
   shortProjectTime,
+  sortFleetNodes,
   type AbilitySummary,
+  type FleetNode,
   type GoalSummary,
 } from "@platform/core";
 import { palette } from "@/components/palette";
 import { appSafeBack } from "@/lib/back";
 
-type Tab = "goals" | "abilities";
+type Tab = "goals" | "abilities" | "fleet";
 const ROW_MIN = 56;
 
 interface SectionState<T> {
@@ -45,6 +51,7 @@ export default function ControlScreen() {
   const [tab, setTab] = useState<Tab>("goals");
   const [goals, setGoals] = useState<SectionState<GoalSummary>>({ rows: null, notice: null, error: null });
   const [abilities, setAbilities] = useState<SectionState<AbilitySummary>>({ rows: null, notice: null, error: null });
+  const [fleet, setFleet] = useState<SectionState<FleetNode>>({ rows: null, notice: null, error: null });
   const [refreshing, setRefreshing] = useState(false);
 
   const loadGoals = useCallback(async () => {
@@ -68,27 +75,61 @@ export default function ControlScreen() {
     }
   }, [t]);
 
+  const loadFleet = useCallback(async () => {
+    try {
+      setFleet({ rows: await fetchFleetNodes(), notice: null, error: null });
+    } catch (e) {
+      if (isControlPlaneUnavailable(e)) setFleet({ rows: null, notice: t("control.fleetUnavailable"), error: null });
+      else if (isControlPlaneAbsent(e)) setFleet({ rows: null, notice: t("control.fleetAbsent"), error: null });
+      else setFleet({ rows: null, notice: null, error: String((e as Error)?.message ?? e) });
+    }
+  }, [t]);
+
+  const loadTab = useCallback(
+    (which: Tab) => (which === "goals" ? loadGoals() : which === "abilities" ? loadAbilities() : loadFleet()),
+    [loadGoals, loadAbilities, loadFleet],
+  );
+
   const load = useCallback(async () => {
     setRefreshing(true);
-    await (tab === "goals" ? loadGoals() : loadAbilities());
+    await loadTab(tab);
     setRefreshing(false);
-  }, [tab, loadGoals, loadAbilities]);
+  }, [tab, loadTab]);
 
   // Refresh on focus: this screen is opened to check "where is Tide now", and a
   // stale round counter is worse than a spinner.
   useFocusEffect(
     useCallback(() => {
-      void (tab === "goals" ? loadGoals() : loadAbilities());
-    }, [tab, loadGoals, loadAbilities]),
+      void loadTab(tab);
+    }, [tab, loadTab]),
   );
 
   const copy = useCallback(async (value: string) => {
     await Clipboard.setStringAsync(value);
   }, []);
 
-  const section = tab === "goals" ? goals : abilities;
+  const section = tab === "goals" ? goals : tab === "abilities" ? abilities : fleet;
   const groups = tab === "abilities" && abilities.rows ? groupAbilitiesByDomain(abilities.rows) : [];
   const statusText = (status: string) => t(`control.goalStatus.${status || "unknown"}`, { defaultValue: status });
+  // Recomputed with the phone clock each render: refreshing past the 30-min
+  // threshold flips a node to abnormal even if the payload still said online.
+  const now = Date.now();
+  const fleetRows = fleet.rows ? sortFleetNodes(fleet.rows, { now }) : [];
+  const heartbeatText = (node: FleetNode): string => {
+    const mins = fleetMinutesSinceHeartbeat(node, now);
+    if (mins === null) return t("control.fleetHeartbeatNever");
+    if (mins < 1) return t("control.fleetHeartbeatNow");
+    if (mins < 60) return t("control.fleetHeartbeatMinutes", { mins });
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? t("control.fleetHeartbeatHours", { h, m }) : t("control.fleetHeartbeatHoursOnly", { h });
+  };
+  const fleetStatusText = (status: string) =>
+    status === "online"
+      ? t("control.fleetOnline")
+      : status === "silent"
+        ? t("control.fleetSilent")
+        : t("control.fleetNever");
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]} testID="app-control-page">
@@ -101,20 +142,20 @@ export default function ControlScreen() {
       </View>
 
       <View style={styles.tabs}>
-        {(["goals", "abilities"] as Tab[]).map((key) => (
+        {(["goals", "abilities", "fleet"] as Tab[]).map((key) => (
           <Pressable
             key={key}
             onPress={() => {
               if (key === tab) return;
               setTab(key);
-              void (key === "goals" ? loadGoals() : loadAbilities());
+              void loadTab(key);
             }}
             style={[styles.tab, tab === key && styles.tabOn]}
             accessibilityRole="button"
             testID={`app-control-tab-${key}`}
           >
             <Text style={[styles.tabText, tab === key && styles.tabTextOn]}>
-              {key === "goals" ? t("control.tabGoals") : t("control.tabAbilities")}
+              {key === "goals" ? t("control.tabGoals") : key === "abilities" ? t("control.tabAbilities") : t("control.tabFleet")}
             </Text>
           </Pressable>
         ))}
@@ -143,7 +184,41 @@ export default function ControlScreen() {
           </>
         ) : null}
 
-        {tab === "goals"
+        {tab === "fleet" ? (
+          <>
+            {fleetRows.map((n) => {
+              const status = fleetNodeStatus(n, { now });
+              const alert = fleetNodeHasAlert(n, { now });
+              const meta = [
+                fleetStatusText(status),
+                t("control.fleetLastSeen", { when: heartbeatText(n) }),
+                n.alerts.length ? t("control.fleetAlerts", { count: n.alerts.length }) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <Pressable
+                  key={n.deviceId}
+                  onPress={() => void copy(n.deviceId)}
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                  accessibilityRole="button"
+                  testID={`app-control-fleet-${n.deviceId}`}
+                >
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {n.label}
+                      {alert ? <Text style={styles.rowTag}> · {t("control.fleetAlertTag")}</Text> : null}
+                    </Text>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {meta}
+                    </Text>
+                  </View>
+                  <Text style={styles.rowAction}>{t("control.copy")}</Text>
+                </Pressable>
+              );
+            })}
+          </>
+        ) : tab === "goals"
           ? goals.rows?.map((g) => {
               const rounds = goalRoundsLabel(g);
               const roundText = g.openRound
@@ -205,7 +280,9 @@ export default function ControlScreen() {
             ))}
 
         {section.rows && section.rows.length === 0 ? (
-          <Text style={styles.empty}>{tab === "goals" ? t("control.goalsEmpty") : t("control.abilitiesEmpty")}</Text>
+          <Text style={styles.empty}>
+            {tab === "goals" ? t("control.goalsEmpty") : tab === "abilities" ? t("control.abilitiesEmpty") : t("control.fleetEmpty")}
+          </Text>
         ) : null}
 
         <Text style={styles.foot}>{t("control.readOnlyNote")}</Text>
