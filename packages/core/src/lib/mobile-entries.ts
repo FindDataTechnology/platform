@@ -67,11 +67,8 @@ export const MOBILE_ENTRIES: MobileEntryDeclaration[] = [
     webPath: "/projects",
     // 只读项目列表（GET /api/projects）。手机不做重编辑，所以这一页没有写路径。
     miniapp: { target: "pages/projects/index", ready: true },
-    app: {
-      target: "projects",
-      ready: false,
-      pendingReason: "原生 tabs 目前是 index/work/inbox/cron/resources/zhiyu，没有 projects 屏；需要新增 tabs/projects 与端点接线",
-    },
+    // 原生：(tabs)/projects.tsx，只在配对后的工作模式出现（缓存模式没有实例可列）。
+    app: { target: "projects", ready: true },
   },
   {
     slug: "machines",

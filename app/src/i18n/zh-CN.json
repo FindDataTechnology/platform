@@ -5,7 +5,8 @@
     "inbox": "待办",
     "cron": "定时任务",
     "resources": "资源库",
-    "zhiyu": "智语"
+    "zhiyu": "智语",
+    "projects": "项目"
   },
   "mode": {
     "chat": "聊天",
@@ -478,5 +479,14 @@
       "unknown": "出错了，请稍后重试。",
       "http": "请求失败（HTTP {{status}}）。"
     }
+  },
+  "projects": {
+    "copy": "复制",
+    "copied": "已复制",
+    "retry": "重试",
+    "empty": "还没有项目。新建在桌面端完成。",
+    "absent": "该实例暂时没有项目面。",
+    "readOnlyNote": "手机端只读：新建 / 改名 / 开新会话在桌面端",
+    "loadFailed": "项目列表读取失败（{{message}}）。点这里重试"
   }
 }

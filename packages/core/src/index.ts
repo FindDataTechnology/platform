@@ -153,6 +153,16 @@ export {
 // S-mobile-shell-one-nav). Web, miniapp and the native app all render this
 // list, so "what is primary on a phone" has exactly one owner.
 export * from "./lib/mobile-entries";
+// 手机端只读项目列表：两个原生客户端共用同一份归一化与时间格式。
+export {
+  PROJECTS_ROUTE,
+  ProjectsAbsentError,
+  fetchProjects,
+  isProjectsAbsent,
+  normalizeProjects,
+  shortProjectTime,
+  type ProjectSummary,
+} from "./mobile-projects";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

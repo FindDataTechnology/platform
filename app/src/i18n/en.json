@@ -5,7 +5,8 @@
     "inbox": "Inbox",
     "cron": "Scheduled",
     "resources": "Library",
-    "zhiyu": "Zhiyu"
+    "zhiyu": "Zhiyu",
+    "projects": "Projects"
   },
   "mode": {
     "chat": "Chat",
@@ -478,5 +479,14 @@
       "unknown": "Something went wrong — try again.",
       "http": "Request failed (HTTP {{status}})."
     }
+  },
+  "projects": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "retry": "Retry",
+    "empty": "No projects yet. Create one on desktop.",
+    "absent": "This instance has no projects surface yet.",
+    "readOnlyNote": "Read-only on phone: create / rename / open a session on desktop",
+    "loadFailed": "Could not load projects ({{message}}). Tap to retry"
   }
 }

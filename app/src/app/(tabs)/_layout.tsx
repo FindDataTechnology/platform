@@ -80,6 +80,19 @@ export default function TabsLayout() {
             : { href: null }
         }
       />
+      {/* 项目：手机端只读列表（与小程序同一页语义）。只在配对后的工作模式出现，
+          缓存模式下没有实例可列。 */}
+      <Tabs.Screen
+        name="projects"
+        options={
+          inWork
+            ? {
+                title: t("tabs.projects"),
+                tabBarIcon: ({ focused }) => <TabIcon glyph="▤" focused={focused} />,
+              }
+            : { href: null }
+        }
+      />
       <Tabs.Screen
         name="inbox"
         options={
