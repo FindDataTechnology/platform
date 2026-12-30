@@ -15,8 +15,8 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 5
-updated: 2026-12-30
+version: 6
+updated: 2026-12-31
 
 vision: >-
   AI 原生云端基础设施的运行面：上线即驻留、门面可调、用量按次计，
@@ -310,7 +310,151 @@ user_stories:
     links:
       changes: [artifact-delivery-refs]
 
+  - id: us-wxr-lease-durability
+    title: 执行租约跨进程可恢复，a2a 自动携带、周期回收
+    as_a: 运维
+    i_want: 租约事件落盘可重建，a2a 投递自动带上 leaseId/attempt，runner 自己周期回收僵死租约
+    so_that: runner 重启或多机投递不会重复执行，僵死租约无需外部手工触发就能回收
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 只动 agent-runner 租约持久化、a2a 投递与 manager 回收循环；不改 facet 内核账本
+    acceptance:
+      - id: A1
+        given: 带持久化文件的执行租约表，产生完整事件流后 runner 重启（新表从同一文件重建）
+        when: 再次投递同一 lease_id+attempt，以及投递新 attempt
+        then: 重复投递不二次执行并返回既有终态；新 attempt 为 rerun 或 resume（上次有 checkpoint 时）
+      - id: A2
+        given: 一个启用了周期回收的 ChildManager 与一条经 a2a 元数据带 lease_id/attempt 的投递
+        when: 同一 task_id+attempt 重复投递，且一条 serving 租约心跳停止超过超时
+        then: a2a 自动把 leaseId/attempt 送进租约路径、重复不二次执行；后台回收在超时后自动把该租约置 expired 且 attempt+1，无需手工调用
+    links:
+      changes: [lease-durability]
+
+  - id: us-wxr-tenant-quota-shared
+    title: 跨 runner 副本统一租户配额，排队有超时
+    as_a: 服务提供方
+    i_want: 多个 runner 副本共享同一份租户配额账本，排队请求有独立超时
+    so_that: 多副本部署下租户配额不被叠加突破，排队请求不会无限等待
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 以 PostgreSQL 共享账本承载租户槽位（本地无 PG 时保持进程内默认行为）；不改 facet 内核
+    acceptance:
+      - id: A1
+        given: 两个 runner 实例接入同一 PostgreSQL 共享租户配额账本，租户配额 max_concurrent=2
+        when: 两个实例各占 1 个槽位后第三个请求到达，随后释放 1 个槽位
+        then: 第三个请求被队列化不超发；释放后按公平顺序获槽并在完成后归还
+      - id: A2
+        given: 排队请求超过 tenant_queue_timeout_ms
+        when: 租户配额仍未释放
+        then: 请求以结构化原因 TENANT_QUEUE_TIMEOUT 被拒绝并记录事件，队列中不残留该等待者
+    links:
+      changes: [tenant-quota-shared]
+
+  - id: us-wxr-leader-partition
+    title: 网络分区下 leader 快速失效，不双主驱动
+    as_a: 运维
+    i_want: PG 网络分区时 leader 在 30 秒内自我降级并停止驱动 goal，分区恢复后重新参选
+    so_that: 分区期间不会出现旧 leader 与新 leader 同时推进轮次
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, facet/cli/fleet-commands.mjs, test/]
+      notes: 不引入 Raft/etcd；只增强 PG 连接保活与应用层心跳自检
+    acceptance:
+      - id: A1
+        given: 一个持锁的 leader 副本，其 PG 连接被分区（语句/心跳在超时内无响应）
+        when: 超过 leader 自检超时（≤30s 预算内，可注入时钟/连接模拟）
+        then: 该 leader 自我降级为 standby 并不再驱动 goal；分区恢复后重新参选；同 time 只有一个 leader
+      - id: A2
+        given: 新建的选举连接
+        when: 检查连接配置
+        then: TCP keepalive 已开启且初始延迟 ≤10s（连接对象配置可断言）
+    links:
+      changes: [leader-partition-failover]
+
+  - id: us-wxr-child-isolation-enforced
+    title: 子进程资源边界落到内核级并端到端实测
+    as_a: 运维
+    i_want: Windows 用原生 Job Object 覆盖进程树，Linux cgroup v2 在真机端到端实测
+    so_that: 超限子进程不能被孙进程绕过，资源边界有真实证据
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 默认关闭保持兼容；Windows 通过 Job Object（KILL_ON_JOB_CLOSE + 内存/CPU 限制）；Linux 需真机 cgroup v2 端到端证据
+    acceptance:
+      - id: A1
+        given: win32 平台启用隔离策略
+        when: 创建子进程边界
+        then: 走原生 Job Object 后端（不再只用 PowerShell 采样 watchdog），进程树随 Job 关闭一并终止；配置与降级原因可断言
+      - id: A2
+        given: 一台启用 cgroup v2 并委派控制器的 Linux 主机（可用本机可见的 Linux 节点）
+        when: 超限子进程及其孙进程运行
+        then: 仅该 child 及其进程树被终止、兄弟 child 继续服务，事件带内核级标记；无委派时降级 portable 并标 degraded；实测输出留证（拿不到 Linux 主机的环境如实记阻塞）
+    links:
+      changes: [child-isolation-enforced]
+
+  - id: us-wxr-node-placement-gate
+    title: 旧节点不得越级领取资源卡，三台节点升级画像能力
+    as_a: 运维
+    i_want: 未上报节点画像的旧 bundle 节点不能领取声明了 requires.resources 的 work，并把新 bundle 铺到 fleet 三台 Windows 节点
+    so_that: GPU/资源卡不会被不识别资源诉求的旧节点抢走
+    status: ready
+    roles: [r-operator, r-provider]
+    domains: []
+    scope:
+      files: [product-blueprints/wanxing-runtime.yaml, lib/, agent-runner/, test/, docs/]
+      notes: 共享账本里没有画像的旧节点对 requires.resources 卡片 fail-closed；节点升级为独立部署步骤
+    acceptance:
+      - id: A1
+        given: 共享账本里一个旧 bundle 节点（无节点画像）与一个已上报画像的节点，卡片声明 requires.resources
+        when: 调度领取该 work
+        then: 旧节点不领取（保持 pending 并给出未匹配原因包含节点不支持/无画像）；已上报画像且满足诉求的节点领取并记录 node/labels
+      - id: A2
+        given: fleet 三台 Windows 节点（ssh 别名 win / xinru2-win / xinru3-win）
+        when: 部署含节点画像能力的新 bundle 并触发一张声明 gpu 的卡片
+        then: 三台节点心跳带画像、gpu>0 的卡只落到显式声明 gpu 的节点；拿不到可达节点或凭据时如实记阻塞，不伪造
+    links:
+      changes: [node-placement-gate]
+
+  - id: us-wxr-artifact-delivery-locked
+    title: 交付物引用映射跨进程安全，真实对象存储冒烟
+    as_a: 运维
+    i_want: 多个进程并发交付同一引用映射不丢更新，并在真实对象存储上冒烟幂等交付与重试
+    so_that: 并发交付不会写坏引用映射，真实 S3 路径有凭据环境实测证据
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/artifact-delivery-refs.js, scripts/artifact-delivery.mjs, test/]
+      notes: 以文件锁（原子创建/陈旧锁回收）保护引用映射读改写；真实 S3 优先用环境里可用的 RustFS/S3 凭据，没有凭据时如实记阻塞并保留适配器单测
+    acceptance:
+      - id: A1
+        given: 两个进程并发向同一引用映射文件交付不同 ref
+        when: 同时运行交付
+        then: 两个引用都在映射中、JSON 完整、无半截文件；锁文件在结束后不残留
+      - id: A2
+        given: 一个真实 S3/RustFS 兼容 bucket 与凭据
+        when: 交付同一内容两次，再模拟错误 endpoint，最后恢复重试
+        then: 两次交付返回同一 sha256 引用且 bucket 只有一个对象；错误 endpoint 显式失败并保留待重试记录，恢复后 retry 成功写入
+    links:
+      changes: [artifact-delivery-lock]
+
 history:
+  - version: 6
+    date: 2026-12-31
+    note: >-
+      按用户「全部处理」裁定，补齐上一批八切片的遗留风险为六条新故事：租约持久化与 a2a 自动携带、
+      跨副本租户配额与排队超时、网络分区 leader 快速失效、child 隔离内核级与端到端、旧节点不得越级领取资源卡与节点升级、
+      交付物引用映射跨进程锁与真实对象存储冒烟。
   - version: 5
     date: 2026-12-30
     note: >-
