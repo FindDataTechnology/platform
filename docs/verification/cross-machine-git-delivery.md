@@ -206,9 +206,38 @@ CLI 换账号后要重启 ACP 连接，所以原参数重跑一遍 onboard（`ST
 - 终态：`origin/main=d94fb67`，中央仓库 `node --test` **18/18** pass，工作区干净。
 
 
+## 第八轮：三 goal 同轮并发驱动三台节点 + 新 bundle 铺到三台 Windows + 铺后冒烟（2026-12-31）
+
+### 三 goal 同时驱动三台节点（控制器真并发）
+
+04:03:21 一次声明三个 goal：`fleet-xinru3-v1`（`win-xinru3`）、`fleet-xinru2acp-v1`（`win-xinru2-acp`）、`fleet-winadmin-v2`（`win-admin`），
+各 1 个候选（`src/text.mjs` / `src/range.mjs` / `src/reverse.mjs` 最新文件，改互不相交的新文件）。控制器同 cycle 内逐个 `driveGoal` 派卡，三台节点真同时干活：
+
+| goal | 节点 | 候选 | 账本 windowStart → 结算 | 结果 | 交付 → 合并 |
+|---|---|---|---|---|---|
+| fleet-winadmin-v2 | win-admin | c-reverse-str | 20:03:37.104Z → 20:03:44.476Z | pass（latency 38966） | `99a0c06` → `cb14fb6` |
+| fleet-xinru2acp-v1 | win-xinru2-acp | c-range-fn | 20:03:39.501Z → 20:03:55.833Z | pass（latency 33924） | `019dc94` → `4d443c8` |
+| fleet-xinru3-v1 | win-xinru3 | c-text-titlecase | 20:03:40.483Z → 20:03:51.446Z | pass（latency 37730） | `28a9e61` → `a32d83a` |
+
+三个 `windowStart` 相差 3.4s 内、三个 working 窗口互相重叠——同轮真并发成立。三次合并都落在不断前进的 main 上（04:04:28 → 04:04:46 → 04:04:48，靠第七轮修的「合并前先快进对齐 origin」），
+三个 goal 全部 `completed`（各 `rounds 1 / verified 1`），终态 `origin/main=a32d83a`，中央 `node --test` **21/21** pass。
+
+### 新 bundle 铺到三台 Windows 节点
+
+- 铺之前三台节点的 `dist/facet.js` 都是 `58ccb4b10da46927`（4640090 字节），新 bundle 是 `504bbd1a8fe94f88`（4637102 字节，来自第八轮前 pump-wt 重建）。
+- 路径：win-admin `C:/facet/app/node_modules/@finddatatechnology/facet/dist/facet.js`（npm 布局）；xinru2 / xinru3 `C:/facet/facet-app/node_modules/@finddatatechnology/facet/dist/facet.js`（pnpm 布局）。
+- 做法：scp 到 `C:/facet/cache/facet-504bbd1a.js` 并核对远端 sha → 备份旧件 `C:/facet/cache/facet-prev-58ccb4b10da46927.js` → `Stop-ScheduledTask` + 杀 `facet.js work up` 旧进程 → 覆盖 dist → `Start-ScheduledTask`：
+  `win-admin NODE_PROC=27584`（旧 16572）、`win-xinru2-acp NODE_PROC=10032`（旧 2008）、`win-xinru3 NODE_PROC=5752`（旧 7860）；三台 `NEW_SHA=504bbd1a8fe94f88`，`work nodes` 心跳 0–26s 均 online。
+- 铺后冒烟 goal `fleet-xinru3-v2`（候选 c-trim-all：`src/trim.mjs` + `test/trim.test.mjs`）：第一拍撞上 12-29 遗留同名失败任务
+  `goal-fleet-xinru3-v2-r1-a1-c0`（`predicate_failed / worker_lost: lease expired`，`work declare` 不覆盖旧 id）→ `harness_blocked(infra_failed)` 走 `harnessRetry` 生成 `-h1` 任务 `goal-fleet-xinru3-v2-r1-a1-c0-h1` →
+  `committed/pass`，交付 `b629a19` → 合并 `19362f0`（`files:["src/trim.mjs","test/trim.test.mjs"]`），local_green + ci_green，goal `completed`（rounds 1 / verified 1，localAttempts 1 未消耗）。
+  终态 `origin/main=19362f0`，中央 `node --test` **22/22** pass。
+  → 声明 goal 时 `goalId` 不要与历史 round 任务 id 冲突（`goal-fleet-<goalId>-r<round>-a<attempt>-c<idx>` 已存在就不会被覆盖，首拍会先撞旧卡）。
+
 ## 边界
 
-- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18）。
+- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22）。
+  三台 Windows 节点现跑 bundle `504bbd1a8fe94f88`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-58ccb4b10da46927.js`。
   `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
   换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
