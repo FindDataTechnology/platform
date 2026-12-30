@@ -10,9 +10,33 @@ import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
 import express from "express";
 import { test } from "node:test";
+import { registerHooks } from "node:module";
+import { readFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
 import { registerMiscRoutes } from "../server/routes/misc.js";
-import { SUPPORTED_LOCALES } from "../web/src/i18n/config.ts";
-import { parseLoginHero, resolveLoginHero } from "../web/src/lib/login-hero.ts";
+
+// web/src/i18n/config.ts is a Vite module: it imports the locale registry
+// through the `@/…` alias and as a bare JSON module. Node's own type-stripping
+// loader resolves neither, so the two syntaxes Vite supplies are taught here
+// (alias → web/src/*, .json → a default-export JS module) before importing the
+// page-side source under test. No behaviour is stubbed: config.ts itself runs.
+const WEB_SRC = fileURLToPath(new URL("../web/src/", import.meta.url));
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@/")) return next(pathToFileURL(path.join(WEB_SRC, specifier.slice(2))).href, context);
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    if (url.endsWith(".json")) {
+      const doc = JSON.parse(readFileSync(new URL(url), "utf8"));
+      return { format: "module", source: `export default ${JSON.stringify(doc)};`, shortCircuit: true };
+    }
+    return next(url, context);
+  },
+});
+const { SUPPORTED_LOCALES } = await import("../web/src/i18n/config.ts");
+const { parseLoginHero, resolveLoginHero } = await import("../web/src/lib/login-hero.ts");
 
 function request(app, path, { method = "GET", body } = {}) {
   const server = createServer(app);
