@@ -2637,6 +2637,15 @@ export class ChildManager {
         memoryDiscipline = `${MEMORY_DISCIPLINE}${ACP_MEMORY_OVERLAY}`; // text travels with the mount (P0 D5)
       }
     }
+    // 挂载裁决本身也要留痕（close-acp-memory-loop 5.4）：public_facing 门、配置缺失、
+    // 铸令牌为空，三者都会让 agent「没有记忆」却看不出原因。
+    if (!mountedMemoryToken) {
+      this.log.log(
+        `[agent-runner] ${key}: memory mount skipped`
+        + ` (public_facing=${descriptor.public_facing === true}, mount_configured=${this.memoryMount},`
+        + ` namespace=${memoryNamespaceFor(entry) ?? "-"})`,
+      );
+    }
     // 同舰队工具面（give-acp-members-fleet-tools 2.1）：dsh 两条路径都用
     // #withFleetBridge 把 fleet/fleet-architect 行填进 MCP 配置，ACP 此前只有
     // registry + input-request + memory，结构上拿不到 report_status。这里按 ACP
@@ -2735,6 +2744,12 @@ export class ChildManager {
         this.log.warn(`[agent-runner] ${key}: memory preface failed (${e?.message || e}) — turn proceeds without recall`);
       }
     }
+    // 生产可观测性（close-acp-memory-loop 5.4）：preface 取到什么，必须每次 spawn
+    // 都留一行——否则「声明了记忆、实际没带」只有沉默，线上无法区分空召回与没跑。
+    this.log.log(
+      `[agent-runner] ${key}: memory preface ${memoryPreface.source} entries=${memoryPreface.entries} chars=${memoryPreface.chars}`
+      + ` (mount=${mountedMemoryToken ? "on" : "off"}, preface=${this.config.memoryPrefaceEnabled !== false ? "on" : "off"})`,
+    );
     const spawnSpec = {
       // cwd = the materialized workspace: the harness's project root — the
       // persona file and native skills live there and the SDK's project

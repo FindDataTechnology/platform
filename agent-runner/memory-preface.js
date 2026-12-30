@@ -95,7 +95,12 @@ export async function buildMemoryPreface({
   const base = String(url || "").replace(/\/+$/, "");
   const auth = String(token || "");
   const budgetChars = Math.max(200, Number(budget) || DEFAULT_BUDGET_CHARS);
-  if (!base || !auth) return { text: "", source: "absent", entries: 0, chars: 0 };
+  if (!base || !auth) {
+    // 端点和令牌都缺时旧实现静默返回空 preface，线上看起来和「召回为空」一模一样
+    // （close-acp-memory-loop 5.4）。留一行，让缺席有名字。
+    log.warn?.("[agent-runner] memory preface: no memory endpoint or token — recall skipped");
+    return { text: "", source: "absent", entries: 0, chars: 0 };
+  }
 
   const withTimeout = async (fn) => {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
