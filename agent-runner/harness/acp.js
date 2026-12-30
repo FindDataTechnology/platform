@@ -86,7 +86,12 @@ function flotillaJournalFor(env, spawnSpec, log) {
 }
 
 // Configurable startup timeout/failure thresholds (tide-acp-driver-reliability)
-export const ACP_STARTUP_TIMEOUT_MS_DEFAULT = 30_000;
+// Measured 2026-12-30: a doubao ACP cold start plus first turn takes ~59s on a
+// healthy Mac, so the old 30s default failed the initialize handshake on every
+// fresh process ("ACP initialize timed out after 30000ms") while succeeding the
+// moment the variable was raised. The default must cover the real cold path;
+// the env var stays the override for slower hosts.
+export const ACP_STARTUP_TIMEOUT_MS_DEFAULT = 120_000;
 export const ACP_MAX_STARTUP_FAILURES_DEFAULT = 3;
 // Env-tunable at use time (D1: ACP_STARTUP_TIMEOUT_MS / ACP_MAX_STARTUP_FAILURES).
 const envInt = (name, fallback) => {

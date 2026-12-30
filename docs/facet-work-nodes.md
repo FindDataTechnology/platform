@@ -248,3 +248,33 @@ PORT=3399 HOST=127.0.0.1 DATA_ROOT=/tmp/facet-mobile-data FACET_WEB_DIST=<含 mo
   - `FACET_BASE=http://127.0.0.1:3399 MOBILE_WORK_PROJECT=fd-wire node scripts/browser-check-mobile-work.mjs` → `MOBILE_WORK_BROWSER_OK token=PAGE-FDWIRE-MY269UL9 task=m-my269wfr-6yvd`（fd-wire → win-chengsi / marvis-cdp）
   - 截图：`/tmp/mobile-work-browser.png`、`/tmp/mobile-work-browser-fdw.png`（总览 `*-overview.png`）
 - **Tide 登记**：`product-blueprints/multi-machine-dev-fleet.yaml` 升 v2（O6 + `us-mm-project-routing-mobile`），change `facet-work-projects-mobile`（proposal/tasks/tasks.yaml/spec delta），`node scripts/check-product-blueprint.mjs --strict …` 与 `openspec validate facet-work-projects-mobile --strict` 通过。
+
+## 12. 节点画像与按画像放置（2026-12-30，story `us-wxr-node-placement` / change `node-profile-placement`）
+
+### 12.1 节点画像（heartbeat → `work_nodes.json`）
+
+fleet 节点（`createWorkEngine({node, profile})` / `facet work --node <id> --node-profile '<json>'` / env `FACET_WORK_NODE_PROFILE`）心跳里上报 `profile`，并派生 `labels` 字符串映射一起落在节点记录里（`work_nodes.json`，无需 DDL 迁移）：
+
+```json
+{
+  "profile": { "cpu": 8, "mem": 16, "disk": 200, "gpu": 1, "os": "linux" },
+  "labels":  { "cpu": "8", "mem": "16", "disk": "200", "gpu": "1", "os": "linux" }
+}
+```
+
+- 字段：`cpu` 逻辑核数、`mem` GiB、`disk` GiB、`gpu` 数量、`os` 平台字符串（小写，`process.platform` 口径如 `linux`/`darwin`/`win32`，可显式写 `windows` 等自定义值）。显式画像必须是 JSON 对象，未知字段/负值/非数值/空 `os` → `INVALID_PROFILE` fail-closed（CLI 坏 JSON → `USAGE`）。
+- 不传 `--node-profile` 时自动探测本机 `cpu`/`mem`/`disk`（`os.cpus()` / `totalmem` / `statfsSync`，未知为 `null`）、`os=process.platform`，**`gpu` 保守默认 0**（不编造容量；有 GPU 的机器必须显式声明 `gpu` 数）。
+- `facet work nodes --now <iso>` 返回每节点 `profile` 与 `labels`（旧节点记录回落 `profile:null`、`labels:{}`）。
+
+### 12.2 卡片资源诉求（`requires.resources`）
+
+```json
+"requires": { "kinds": ["harness"], "capabilities": [], "resources": { "cpu": 4, "mem": 8, "disk": 50, "gpu": 1, "os": "linux" } }
+```
+
+- 数值字段（`cpu`/`mem`/`disk`/`gpu`）按 **节点值 ≥ 请求值** 匹配；`os` 精确匹配（大小写不敏感）。
+- 键限定为这五个；未知键、负值、非数值、空 `os`、空对象、非对象 → `INVALID_CARD` fail-closed（拼错字段不会静默放开）。
+- 节点未上报（`null`）的字段不满足任何对该字段的请求；未声明 `requires.resources` 的卡片形状与调度行为完全不变。
+- 放置判定顺序：既有 `dispatch()`（`capabilities`/`project`/`node`，不满足为 `capability_mismatch`）→ 画像匹配。画像不匹配时任务**保持 `pending`（queued）**，不执行、不落 run/ledger/settlement，tick/`run-now` 返回 `{taskId, reason:"no_matching_node", detail:{node, labels, unmatched:[{resource, required, actual}]}}`，例如 `unmatched: [{ resource: "gpu", required: 1, actual: 0 }]`。
+- 匹配节点领取并执行后，`run` 事件记录 `node`（节点 id）与 `labels`（画像派生 labels 快照）；本地引擎（无 `node`）的 run 事件不加这两个字段。
+- **升级前提**：与 `requires.project` 相同——共享账本（同一 `--space`）内所有节点都要升级到含本能力的 bundle；旧 bundle 不认识 `requires.resources`，仍会照常抢走卡片。

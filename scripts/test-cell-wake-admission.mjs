@@ -498,7 +498,18 @@ test("5.5 fail-CLOSED and gate-disabled leave no residue", async (t) => {
   t.after(cleanup(harness));
   await harness.ready;
   seedParked(harness, userA, FP_A);
+  // Admission runs AFTER the disk gate's await (gateOverCell), not synchronously
+  // with ensure(). Count the sampler calls so we break the sampler only once A
+  // has actually PASSED admission — breaking it a tick earlier makes the
+  // break land inside A's own admission and A is refused instead of held.
+  let admissionCalls = 0;
+  const realAdmission = harness.sampler.admission;
+  harness.sampler.admission = function (threshold, opts) {
+    admissionCalls++;
+    return realAdmission.call(this, threshold, opts);
+  };
   const wakeA = harness.registry.ensure(userA); // held
+  while (admissionCalls < 1) await new Promise((r) => setTimeout(r, 5));
   seedParked(harness, userB, FP_B);
   await writeFile(path.join(harness.releaseDir, "release-" + userB.email), "go");
   harness.sampler.admission = () => { throw new Error("sampler exploded"); };

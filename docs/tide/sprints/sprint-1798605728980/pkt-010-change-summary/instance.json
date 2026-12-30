@@ -1,0 +1,127 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为故事 us-wxr-artifact-delivery 补齐「交付物走对象存储引用，git 不做大对象总线」的最小可运行闭环：新增 lib/artifact-delivery-refs.js（内容哈希引用 sha256:<hex>、确定性对象键、幂等交付、引用映射与待重试日志、目录/S3 对象存储适配器）与 scripts/artifact-delivery.mjs 运维 CLI，并新增 test/artifact-delivery-refs.test.mjs 及 openspec change artifact-delivery-refs（acceptance.yaml 将 A1/A2 绑定到自包含 node --test，openspec validate --strict 与 2 条场景声明均 valid），测试 6/6 通过。",
+    "changes": [
+      {
+        "area": "lib/artifact-delivery-refs.js",
+        "description": "新增对象存储交付内核（仅依赖 node:* 与既有 lib/s3.js）：sha256Of/contentRefForHash/objectKeyForHash 按内容生成 sha256:<hex> 引用与 <prefix>/sha256/<hex> 确定性对象键；deliverArtifact 先 hasObject 判重（命中跳过 PUT），否则 putObject，只有对象写入成功后才原子更新 git 侧引用映射并清掉同产物待重试记录；对象存储抛错/网络失败/非 2xx 时返回 { ok:false, code:ARTIFACT_STORE_UNREACHABLE|ARTIFACT_STORE_ERROR, ref:null, pending } 并把待重试记录（name/ref/sha256/bytes/bucket/key/sourcePath/status=pending/attempts/lastError）原子落盘，引用映射不创建/不修改；retryPendingArtifacts 重读 sourcePath（或 resolvePayload）并校验 sha256 未变化后才重放；提供原子 JSON 读写、createDirectoryArtifactStore 与 createS3ArtifactStore。"
+      },
+      {
+        "area": "scripts/artifact-delivery.mjs",
+        "description": "新增运维可执行 CLI：deliver/retry/show 子命令，支持 --store-dir 本地目录对象存储或 ARTIFACT_S3_* 环境变量的 S3 适配器；deliver 输出 JSON 结果（成功 0 / 显式失败且保留待重试记录 1 / 用法或配置错误 2）；--refs/--pending 默认落当前目录 .artifact-refs.json 与 .artifact-pending.json。"
+      },
+      {
+        "area": "test/artifact-delivery-refs.test.mjs",
+        "description": "新增 A1/A2 命名自包含验收用例（node:test，仅用 node 内置模块）：A1 同产物交付两次（含换名同内容）→ 两次同一 ref、带计数目录对象存储 putObject 只 1 次、对象目录仅 1 个内容寻址文件、引用映射不含正文且 <1 KiB；A2 覆盖抛 ECONNREFUSED 的 store、PUT 503、真 createS3ArtifactStore 连回环关闭端口三种不可达路径 → ok:false/ref:null/无引用映射/待重试记录落盘，已有映射文件字节不变，恢复后 retry 写入映射并清空待重试，二次 retry no-op；CLI 子进程 deliver 两次同 ref、show 可读、不可达存储退出 1 并保留 pending。"
+      },
+      {
+        "area": "openspec/changes/artifact-delivery-refs/（proposal.md、acceptance.yaml、tasks.md、.openspec.yaml、specs/artifact-delivery-refs/spec.md）",
+        "description": "新建蓝图 links.changes 指向的 change 并补齐故事证据载体：proposal 记录 Why/Stories/What Changes/判据口径/Non-goals/Impact（含不改蓝图、status 保持 ready）；acceptance.yaml 以 command-succeeds 将 us-wxr-artifact-delivery 的 A1/A2 绑定到 node --test test/artifact-delivery-refs.test.mjs；spec delta 锁定幂等交付、不可达显式失败与待重试、引用映射仅元数据与 CLI 契约；不预建同名主规格，避免 openspec validate 因 change/spec 同名歧义失败（归档时合并）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798605728980/pkt-010-architecture-impact/instance.json",
+        "description": "新建并补全 doc-architecture-spec@1.1.0 对象实例：登记内容哈希引用、确定性对象键幂等、失败不写半截引用、引用映射仅元数据、待重试重放五条不变量，组件/边界/ADR/风险与本次真跑验证结果，status=review。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/artifact-delivery-refs.test.mjs",
+        "result": "exit 0；tests 6 / suites 0 / pass 6 / fail 0 / cancelled 0 / skipped 0（含 A1 两次交付同 ref 且对象只有一份、A2 三种不可达路径显式失败 + 待重试 + 不写映射、恢复重试、CLI 子进程）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs artifact-delivery-refs",
+        "result": "exit 0；artifact-delivery-refs: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate artifact-delivery-refs --strict",
+        "result": "exit 0；Change 'artifact-delivery-refs' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing-runtime.yaml",
+        "result": "exit 0；product-blueprints/wanxing-runtime.yaml: OK — 11 story(ies), version 5；strict 通过（蓝图未改）",
+        "status": "passed"
+      },
+      {
+        "command": "node node_modules/@biomejs/biome/bin/biome check lib/artifact-delivery-refs.js scripts/artifact-delivery.mjs test/artifact-delivery-refs.test.mjs",
+        "result": "exit 0；Checked 3 files，No fixes applied（0 error / 0 warning）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "真实线上 S3/RustFS 写入未用真实凭据实测（本环境无 ARTIFACT_S3_* 凭据）：A2 的真 S3 适配器只实测了回环关闭端口的不可达失败路径，成功写入路径由目录存储适配器 + 既有 lib/s3.js 的 s3PutObject/s3ListObjects 覆盖，部署前需用真实 bucket 冒烟一次。",
+      "createS3ArtifactStore.hasObject 依赖 s3ListObjects（需桶 List 权限）；若凭据只有 Put 权限会判为存储失败并保留待重试记录，需要为交付凭据补 List 权限或改用 HEAD。",
+      "待重试日志与引用映射是本地文件：跨机共享/并发交付同一引用映射文件时没有跨进程锁，依赖原子 rename 保证不出现半截 JSON；高并发场景需由调用方串行化或改集中存储。",
+      "change artifact-delivery-refs 保持活跃未归档，事件扫描仍会把它列为待收尾 change；故事 status 保持 ready，最终 verified 由 Tide gate/verdict 按场景证据结算。"
+    ],
+    "followUps": [
+      "收尾包归档 change artifact-delivery-refs（把 delta 规格合并进 openspec/specs/artifact-delivery-refs/spec.md）并重跑 openspec validate 与 check-story-acceptance-decl。",
+      "在具备对象存储凭据的环境用真实 RustFS/S3 bucket 冒烟：deliver 两次同 ref 且只 1 个对象、断网/错 endpoint 时显式失败并待重试、恢复后 retry 成功。",
+      "按需把 scripts/artifact-delivery.mjs 接入交付流水线或调度器，并在调用侧约定 --refs 指向仓库内受版本管理的引用映射路径。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/specs/artifact-delivery-refs/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "artifact-delivery-module",
+      "path": "../../../../../lib/artifact-delivery-refs.js"
+    },
+    {
+      "id": "artifact-delivery-cli",
+      "path": "../../../../../scripts/artifact-delivery.mjs"
+    },
+    {
+      "id": "artifact-delivery-test",
+      "path": "../../../../../test/artifact-delivery-refs.test.mjs"
+    },
+    {
+      "id": "architecture-impact-instance",
+      "path": "../pkt-010-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-010 补齐 us-wxr-artifact-delivery：新增 lib/artifact-delivery-refs.js、scripts/artifact-delivery.mjs、test/artifact-delivery-refs.test.mjs 与 openspec change artifact-delivery-refs（acceptance.yaml 绑定 A1/A2，spec delta + proposal + tasks），运行 node --test（6/6）、check-story-acceptance-decl（2 valid）、openspec validate --strict 与 biome check 全通过，补全本变更摘要并置 status=review。"
+    }
+  ]
+}

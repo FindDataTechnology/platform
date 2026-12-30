@@ -3,7 +3,7 @@
     把一台 Windows 机器接成 facet work 常驻执行节点（真 ACP 执行面）。
 
 .DESCRIPTION
-    复现 2026-12-30 在 windows-admin（100.64.0.5）上实测通过的注册路径，五步：
+    复现 2026-12-30 在 windows-admin（tailnet 主机，地址见内部节点表）上实测通过的注册路径，五步：
       1. 校验前置：node.exe、Git Bash、doubao CLI 版本与登录态、facet dist 存在
       2. 生成 <Root>\acp-spec.json（全部正斜杠，且不写 "env" 键）
       3. 生成 <Root>\start-node.sh 与 <Root>\node-run.cmd
@@ -16,7 +16,7 @@
       · acp-spec 路径含反斜杠 → JSON 转义被 shell 吞，解析失败
 
 .PARAMETER Store
-    PG work 账本 URL，例如 postgres://fleetwork:***@100.64.0.2:5432/facet_work?schema=fleet
+    PG work 账本 URL，例如 postgres://fleetwork:***@<pg-host>:5432/facet_work?schema=fleet
 
 .PARAMETER NodeId
     节点 id，写进账本的节点名（如 win-admin）。
@@ -31,7 +31,7 @@
 
 .EXAMPLE
     .\bootstrap-facet-node.ps1 `
-        -Store 'postgres://fleetwork:***@100.64.0.2:5432/facet_work?schema=fleet' `
+        -Store 'postgres://fleetwork:***@<pg-host>:5432/facet_work?schema=fleet' `
         -NodeId win-admin `
         -Root C:/facet/root `
         -Projects '{"facet":"C:/facet/root"}' `

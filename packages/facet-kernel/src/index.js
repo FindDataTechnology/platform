@@ -22,7 +22,7 @@ export * as capabilityAssembly from "./capability-assembly.js";
 export * as ability from "./ability.js";
 export * as capabilityProfile from "./capability-profile.js";
 export * as work from "./work.js";
-export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, createSessionHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES } from "./work.js";
+export { createWorkEngine, createWorkStore, createExecutorRegistry, createToolExecutor, createHarnessExecutor, createSessionHarnessExecutor, dispatch, evaluateEvidence, parseCadence, nextOccurrence, cadencePeriodMs, occurrencesBetween, WORK_STATES, NOT_EXECUTED_REASONS, EVIDENCE_KINDS, CARD_FIELDS, CARD_FORBIDDEN_FIELDS, WORK_LEDGER_FIELDS, attributeUsage, chooseBackend, WORK_BOOK_FILES, NODE_PROFILE_FIELDS, nodeProfileLabels, matchNodeResources } from "./work.js";
 export {
   ABILITY_SCHEMA,
   ABILITY_MOUNT_SCHEMA,

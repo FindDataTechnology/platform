@@ -93,6 +93,11 @@ export const CARD_FIELDS = Object.freeze([
   "cadence",
   "workbench",
   "space",
+  // Dependency edges (interpreted): ids of cards in the same space that must
+  // reach `committed` before this card is allowed to run. Absent/empty means
+  // "no dependency" — a card with no `needs` keeps its previous behaviour, so
+  // existing cards are untouched.
+  "needs",
   // Carried, not interpreted: the flow/site a card belongs to, the import tag,
   // the upstream/guard wiring, and the ledger identity overrides.
   "flow",
@@ -137,7 +142,14 @@ const NORMALIZED_CARD_FIELDS = Object.freeze(new Set([
   "cadence",
   "workbench",
   "space",
+  "needs",
 ]));
+
+/** A card may depend on at most this many upstream cards. */
+export const MAX_CARD_NEEDS = 64;
+
+/** Upper bound on a node's in-tick concurrency (`tick(now,{slots})`). */
+export const MAX_TICK_SLOTS = 64;
 
 /**
  * Fields that would smuggle a host handle into the envelope (`task-contract`:
@@ -534,20 +546,138 @@ export function occurrencesBetween(cadence, afterMs, untilMs, cap = 1000) {
 
 // ── Dispatch (D7) ──────────────────────────────────────────────────────────
 
+// ── Node profile & resource placement (us-wxr-node-placement) ───────────────
+//
+// A fleet node reports a hardware/os profile in its heartbeat:
+//   { cpu: <cores>, mem: <GiB>, disk: <GiB>, gpu: <count>, os: <platform> }
+// plus the derived `labels` string map ({"cpu":"8", ..., "os":"linux"}) that
+// rides the same node record (`work_nodes.json`). A card declares its resource
+// request on `requires.resources` with the same five keys: numeric fields are
+// minimums (node value >= request), `os` is an exact case-insensitive match.
+// A field the node did not report can never satisfy a request — unknown never
+// matches. Cards without `requires.resources` keep the pre-profile behaviour.
+
+export const NODE_PROFILE_FIELDS = Object.freeze(["cpu", "mem", "disk", "gpu", "os"]);
+const NODE_PROFILE_NUMERIC_FIELDS = Object.freeze(["cpu", "mem", "disk", "gpu"]);
+const GIB = 1024 ** 3;
+
+function normalizeNodeProfile(raw) {
+  if (raw === undefined || raw === null) fail("INVALID_PROFILE", "node profile must be an object with cpu/mem/disk/gpu/os fields");
+  if (!isObject(raw)) fail("INVALID_PROFILE", "node profile must be an object with cpu/mem/disk/gpu/os fields");
+  const keys = Object.keys(raw);
+  if (keys.length === 0) fail("INVALID_PROFILE", "node profile must declare at least one field (cpu, mem, disk, gpu, os)");
+  for (const key of keys) {
+    if (!NODE_PROFILE_FIELDS.includes(key)) fail("INVALID_PROFILE", `node profile has unknown field '${key}' (known: ${NODE_PROFILE_FIELDS.join(", ")})`);
+  }
+  const out = { cpu: null, mem: null, disk: null, gpu: null, os: null };
+  for (const field of NODE_PROFILE_NUMERIC_FIELDS) {
+    if (raw[field] === undefined || raw[field] === null) continue;
+    const value = raw[field];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      fail("INVALID_PROFILE", `node profile.${field} must be a non-negative number`);
+    }
+    out[field] = value;
+  }
+  if (raw.os !== undefined && raw.os !== null) {
+    if (typeof raw.os !== "string" || !raw.os.trim()) fail("INVALID_PROFILE", "node profile.os must be a non-empty string");
+    out.os = raw.os.trim().toLowerCase();
+  }
+  return out;
+}
+
+/** Derive the node's `labels` string map from a normalized profile. */
+export function nodeProfileLabels(profile) {
+  const labels = {};
+  if (!profile || typeof profile !== "object") return labels;
+  for (const field of NODE_PROFILE_FIELDS) {
+    const value = profile[field];
+    if (value === null || value === undefined) continue;
+    labels[field] = String(value);
+  }
+  return labels;
+}
+
+/** Best-effort host profile for a node that did not declare one explicitly. */
+function detectHostNodeProfile() {
+  const cpus = typeof os.cpus === "function" ? os.cpus() : [];
+  const cpu = Array.isArray(cpus) && cpus.length > 0 ? cpus.length : null;
+  const totalMem = typeof os.totalmem === "function" ? Number(os.totalmem()) : NaN;
+  const mem = Number.isFinite(totalMem) && totalMem > 0 ? Math.floor(totalMem / GIB) : null;
+  let disk = null;
+  try {
+    const stats = typeof fs.statfsSync === "function" ? fs.statfsSync(process.cwd() || os.homedir()) : null;
+    const total = stats ? Number(stats.blocks) * Number(stats.bsize) : NaN;
+    if (Number.isFinite(total) && total > 0) disk = Math.floor(total / GIB);
+  } catch {
+    // Unknown stays null — never fabricate capacity.
+  }
+  // GPU count has no portable probe: default 0 (under-reporting is safe; an
+  // operator declares the real count with --profile / FACET_WORK_PROFILE).
+  return { cpu, mem, disk, gpu: 0, os: process.platform };
+}
+
+function normalizeResourceRequest(raw) {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) fail("INVALID_CARD", "requires.resources must be an object with cpu/mem/disk/gpu/os fields");
+  const keys = Object.keys(raw);
+  if (keys.length === 0) fail("INVALID_CARD", "requires.resources must declare at least one resource (cpu, mem, disk, gpu, os)");
+  const out = {};
+  for (const key of keys) {
+    if (!NODE_PROFILE_FIELDS.includes(key)) fail("INVALID_CARD", `requires.resources has unknown field '${key}' (known: ${NODE_PROFILE_FIELDS.join(", ")})`);
+    if (key === "os") {
+      if (typeof raw.os !== "string" || !raw.os.trim()) fail("INVALID_CARD", "requires.resources.os must be a non-empty string");
+      out.os = raw.os.trim().toLowerCase();
+      continue;
+    }
+    const value = raw[key];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      fail("INVALID_CARD", `requires.resources.${key} must be a non-negative number`);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * Pure placement check: does a node profile satisfy a resource request?
+ * Returns `{ok:true, unmatched:[]}` or `{ok:false, unmatched:[{resource,required,actual}]}`.
+ * Missing profile fields are `actual: null` and never match a requirement.
+ */
+export function matchNodeResources(profile, resources) {
+  const req = isObject(resources) ? resources : {};
+  const unmatched = [];
+  for (const [key, required] of Object.entries(req)) {
+    if (key === "os") {
+      const actual = typeof profile?.os === "string" && profile.os ? profile.os : null;
+      if (!actual || actual.toLowerCase() !== String(required).toLowerCase()) {
+        unmatched.push({ resource: "os", required, actual });
+      }
+      continue;
+    }
+    const raw = profile?.[key];
+    const actual = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    if (actual === null || actual < Number(required)) {
+      unmatched.push({ resource: key, required: Number(required), actual });
+    }
+  }
+  return { ok: unmatched.length === 0, unmatched };
+}
+
 function normalizeRequires(requires) {
   if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
   if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
   if (Array.isArray(requires)) return { capabilities: requires.map(String), kinds: [] };
-  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node}");
+  if (!isObject(requires)) fail("INVALID_CARD", "requires must be an array or {capabilities,kinds,project,node,resources}");
   const capabilities = Array.isArray(requires.capabilities) ? requires.capabilities.map(String) : [];
   const kinds = Array.isArray(requires.kinds) ? requires.kinds.map(String) : [];
   for (const kind of kinds) {
     if (!EXECUTOR_KINDS.includes(kind)) fail("INVALID_CARD", `requires.kinds '${kind}' is not a known executor kind (tool|harness)`);
   }
-  // `project` / `node` are optional routing constraints: a project id the
-  // claiming node must host (its heartbeat advertises `projects`), and an
-  // explicit node pin. Absent keys stay absent so existing card shapes and
-  // deep-equal assertions are unchanged.
+  // `project` / `node` / `resources` are optional routing constraints: a
+  // project id the claiming node must host (its heartbeat advertises
+  // `projects`), an explicit node pin, and a resource request matched against
+  // the node's heartbeat profile/labels. Absent keys stay absent so existing
+  // card shapes and deep-equal assertions are unchanged.
   const out = { capabilities, kinds };
   if (requires.project !== undefined && requires.project !== null) {
     const project = typeof requires.project === "string" ? requires.project.trim() : "";
@@ -559,6 +689,28 @@ function normalizeRequires(requires) {
     if (!node) fail("INVALID_CARD", "requires.node must be a non-empty string");
     out.node = node;
   }
+  const resources = normalizeResourceRequest(requires.resources);
+  if (resources !== undefined) out.resources = resources;
+  return out;
+}
+
+/**
+ * `needs`: the card-level dependency edges. Normalized here (dedup, order kept)
+ * so every consumer sees the same list; existence and cycles are checked by
+ * `declare` because only the space knows its other cards.
+ */
+function normalizeNeeds(raw, { selfId = null } = {}) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) fail("INVALID_CARD", "card.needs must be an array of card ids", { legal: "needs: [cardId, ...]" });
+  const out = [];
+  for (const [i, entry] of raw.entries()) {
+    if (typeof entry !== "string" || !entry.trim()) fail("INVALID_CARD", `card.needs[${i}] must be a non-empty card id string`);
+    const id = entry.trim();
+    if (selfId && id === selfId) fail("INVALID_CARD", `card.needs[${i}] points at the card itself ('${id}')`);
+    if (out.includes(id)) continue;
+    out.push(id);
+  }
+  if (out.length > MAX_CARD_NEEDS) fail("INVALID_CARD", `card.needs declares more than ${MAX_CARD_NEEDS} upstream cards`);
   return out;
 }
 
@@ -694,6 +846,48 @@ export function evaluateEvidence(acceptance, evidence, { judge = null } = {}) {
   return { outcome, items, failed, unknown };
 }
 
+/**
+ * Settlement verdict = acceptance evaluation + the executor's own report.
+ *
+ * `evaluateEvidence` only knows the card's assertions; it never looks at what the
+ * executor said about itself. That let a real failure settle green: a session
+ * that hit "额度已用完" returned `success:false / failureClass:quota_exhausted`,
+ * yet an assertion that happened to match its output (or one judged leniently)
+ * produced `outcome:"pass"` → `committed`. A lie must never be cheaper than an
+ * honest failure, so the executor's report is a one-way floor: reported failure
+ * forces `fail`, and can never lift an acceptance failure back to pass.
+ *
+ * `outcome:"unknown"` stays `unknown` — a failed executor is a definite failure,
+ * not missing evidence, and downstream `needs` gating distinguishes the two.
+ */
+export function settleVerdict(acceptance, evidence, { judge = null } = {}) {
+  const verdict = evaluateEvidence(acceptance, evidence, { judge });
+  const reported = evidence?.success === false;
+  const reportedClass = typeof evidence?.failureClass === "string" && evidence.failureClass
+    ? evidence.failureClass
+    : typeof evidence?.facts?.failureClass === "string" && evidence.facts.failureClass
+      ? evidence.facts.failureClass
+      : typeof evidence?.evidence?.failureClass === "string" && evidence.evidence.failureClass
+        ? evidence.evidence.failureClass
+        : null;
+  if (!reported || verdict.outcome === "fail") return verdict;
+  const item = {
+    id: "executor-report",
+    kind: "executor-self-report",
+    outcome: "fail",
+    reason: typeof evidence?.error === "string" && evidence.error
+      ? evidence.error.slice(0, 300)
+      : `executor reported failure${reportedClass ? ` (${reportedClass})` : ""}`,
+    ...(reportedClass ? { failureClass: reportedClass } : {}),
+  };
+  return {
+    ...verdict,
+    outcome: "fail",
+    failed: [...(verdict.failed ?? []), item],
+    floor: { reason: item.reason, ...(reportedClass ? { failureClass: reportedClass } : {}) },
+  };
+}
+
 // ── Executors (D8) ─────────────────────────────────────────────────────────
 
 export function assertExecutor(executor, { name = executor?.name ?? "unknown" } = {}) {
@@ -752,6 +946,15 @@ export function createToolExecutor({ name = "tool", capabilities = [], endpoint,
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       if (timer && typeof timer.unref === "function") timer.unref();
+      const callStartedMs = Date.now();
+      const timing = () => {
+        const endedMs = Date.now();
+        return {
+          startedAt: new Date(callStartedMs).toISOString(),
+          endedAt: new Date(endedMs).toISOString(),
+          durationMs: endedMs - callStartedMs,
+        };
+      };
       try {
         const args = task.card?.input?.arguments ?? task.card?.input?.input ?? {};
         const res = await fetchImpl(endpoint, {
@@ -761,21 +964,21 @@ export function createToolExecutor({ name = "tool", capabilities = [], endpoint,
           signal: controller?.signal,
         });
         if (!res.ok) {
-          return { success: false, output: "", facts: {}, error: `http ${res.status}`, evidence: { httpStatus: res.status } };
+          return { success: false, output: "", facts: timing(), error: `http ${res.status}`, evidence: { httpStatus: res.status } };
         }
         const body = await res.json();
-        if (body?.error) return { success: false, output: "", facts: {}, error: body.error.message ?? String(body.error) };
+        if (body?.error) return { success: false, output: "", facts: timing(), error: body.error.message ?? String(body.error) };
         const content = Array.isArray(body?.result?.content) ? body.result.content : [];
         const output = content.filter((part) => part?.type === "text").map((part) => part.text).join("\n");
         return {
           success: body?.result?.isError !== true,
           output,
-          facts: {},
+          facts: timing(),
           artifacts: Array.isArray(body?.result?.artifacts) ? body.result.artifacts : [],
           evidence: { jsonrpc: body },
         };
       } catch (err) {
-        return { success: false, output: "", facts: {}, error: err?.message || String(err) };
+        return { success: false, output: "", facts: timing(), error: err?.message || String(err) };
       } finally {
         if (timer) clearTimeout(timer);
       }
@@ -869,7 +1072,20 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             return { success: false, output: "", facts: { harness: harnessName }, error: "openSession returned no session with turn/stop", retryable: false };
           }
           const effectivePrompt = promptPrefix ? `${promptPrefix}\n\n---\n\n${prompt}` : prompt;
-          const raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
+          // The harness owns the only honest wall clock for a turn: the kernel
+          // is a pure state machine driven by injected `now`, so without these
+          // two stamps every settled card would report the tick instant as both
+          // start and end. Measured here, carried on the draft, and copied into
+          // the evidence + ledger rows by settlement.
+          const turnStartedMs = Date.now();
+          let turnEndedMs = turnStartedMs;
+          let raw;
+          try {
+            raw = await session.turn(effectivePrompt, { taskId: task?.id ?? null });
+          } finally {
+            turnEndedMs = Date.now();
+          }
+          const turnTiming = { turnStartedAt: new Date(turnStartedMs).toISOString(), turnEndedAt: new Date(turnEndedMs).toISOString(), turnMs: turnEndedMs - turnStartedMs };
           const result = isObject(raw) ? raw : { text: raw };
           const stopReason = result.stopReason ?? null;
           const text = typeof result.text === "string" ? result.text : result.text == null ? "" : String(result.text);
@@ -901,6 +1117,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             facts: {
               ...extraFacts,
               harness: harnessName,
+              ...turnTiming,
               ...(stopReason === null ? {} : { stopReason }),
               ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),
@@ -913,6 +1130,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             },
             evidence: {
               ...extraEvidence,
+              ...turnTiming,
               stopReason,
               ...(declaration ? { turnDeclaration: declaration } : {}),
               ...(resumed ? { resumed } : {}),
@@ -937,7 +1155,10 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
                 : `agent declared ${declaration.status}`;
             } else if (quotaNotice) {
               failureClass = "quota_exhausted";
-              retryable = true;
+              // Quota exhaustion is not jitter: retrying inside the same tick
+              // only burns more of an already-empty account and delays the
+              // operator signal. It settles as its own class, not retryable.
+              retryable = false;
               errorText = quotaNotice;
             } else {
               errorText = errorTextOnNormalEnd ?? (hasError
@@ -1173,12 +1394,12 @@ export function classifyHarnessFailure({ message = "", code = null, stopReason =
   const reason = stopReason == null ? null : String(stopReason);
   const text = String(message ?? "");
   if (cancelled || reason === "cancelled") return { failureClass: "cancelled", retryable: false };
-  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: true };
+  if (reason && QUOTA_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "quota_exhausted", retryable: false };
   if (/^agent declared blocked\b/i.test(text)) return { failureClass: "agent_blocked", retryable: false };
   if (/^agent declared (?:incomplete|failed)\b/i.test(text)) return { failureClass: "agent_incomplete", retryable: false };
   if (code && /^(AUTH|INVALID|PERMISSION|MCP_)/i.test(String(code))) return { failureClass: "infra_failed", retryable: false };
   if (NON_RETRYABLE_HARNESS_PATTERNS.some((re) => re.test(text))) return { failureClass: "infra_failed", retryable: false };
-  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: true };
+  if (QUOTA_FAILURE_PATTERNS.some((re) => re.test(text))) return { failureClass: "quota_exhausted", retryable: false };
   if (reason && INFRA_RETRYABLE_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "infra_failed", retryable: true };
   if (reason && AGENT_STOP_REASONS.has(reason.toLowerCase())) return { failureClass: "agent_failed", retryable: false };
   if (reason && reason !== "end_turn") return { failureClass: "agent_failed", retryable: false };
@@ -1276,7 +1497,33 @@ function normalizeAcceptance(acceptance) {
   });
 }
 
-export function validateRunCard(card) {
+/**
+ * Objective (machine-checkable, artifact-shaped) acceptance kinds. `llm-judged`
+ * is deliberately NOT here: a judge is the one gate a session can talk its way
+ * through. Content/video cards have real deliverables (a file, a frame set, a
+ * manifest, a command exit) and must assert on them.
+ */
+export const OBJECTIVE_ACCEPTANCE_KINDS = Object.freeze(["artifact-exists", "output-contains", "file-contains", "exit-code", "command-succeeds"]);
+
+/**
+ * Strict acceptance gate: a card that runs on a harness (an LLM session) must
+ * carry at least one objective assertion. Off by default and turnable on per
+ * space, so the 500-odd historical fleet cards keep validating while content
+ * spaces opt in.
+ */
+export function assertObjectiveAcceptance(card) {
+  const kinds = Array.isArray(card?.requires?.kinds) ? card.requires.kinds : [];
+  if (!kinds.includes("harness")) return;
+  const acceptance = Array.isArray(card?.acceptance) ? card.acceptance : [];
+  const objective = acceptance.filter((a) => OBJECTIVE_ACCEPTANCE_KINDS.includes(a?.kind));
+  if (objective.length === 0) {
+    fail("CARD_WEAK_ACCEPTANCE", `card '${card?.id ?? "(unknown)"}' runs on a harness but accepts only on non-artifact assertions; add at least one of ${OBJECTIVE_ACCEPTANCE_KINDS.join(", ")}`, {
+      acceptance: acceptance.map((a) => a?.kind ?? null),
+    });
+  }
+}
+
+export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceExemptSpaces = [] } = {}) {
   if (!isObject(card)) fail("INVALID_CARD", "card must be an object");
   if (card.schema !== undefined && card.schema !== "run-card/1") fail("INVALID_CARD", `unsupported card schema '${card.schema}' (expected run-card/1)`);
   for (const key of FORBIDDEN_CARD_KEYS) {
@@ -1314,10 +1561,17 @@ export function validateRunCard(card) {
     fail("INVALID_CARD", "card.input.prompt is required", { legal: "input: { prompt: string }" });
   }
   const acceptance = normalizeAcceptance(card.acceptance);
+  // Opt-in strictness: global switch, or a space whitelist (content spaces).
+  const spaceOfCard = typeof card.space === "string" ? card.space : null;
+  const exempt = Array.isArray(strictAcceptanceExemptSpaces) ? strictAcceptanceExemptSpaces : [];
+  if (strictAcceptance === true && !(spaceOfCard && exempt.includes(spaceOfCard))) {
+    assertObjectiveAcceptance({ ...card, acceptance });
+  }
   const deadlineSeconds = Number(card.deadline?.seconds_max);
   if (card.deadline === undefined) fail("INVALID_CARD", "card.deadline is required (no default is fabricated)", { legal: "deadline: { seconds_max: number }" });
   if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) fail("INVALID_CARD", "card.deadline.seconds_max must be a positive number");
   const requires = normalizeRequires(card.requires);
+  const needs = normalizeNeeds(card.needs, { selfId: typeof card.id === "string" ? card.id : null });
   const allowedHarnesses = Array.isArray(card.allowed_harnesses) ? card.allowed_harnesses.map(String) : [];
   // Carry the fields the kernel does not interpret instead of dropping them, so
   // a card survives export → import with its flow/site/identity intact.
@@ -1339,6 +1593,7 @@ export function validateRunCard(card) {
     space: typeof card.space === "string" && card.space ? card.space : null,
     workbench: typeof card.workbench === "string" && card.workbench ? card.workbench : null,
     cadence: card.cadence ? parseCadence(card.cadence) : null,
+    needs,
     ...carried,
   };
 }
@@ -1380,6 +1635,14 @@ function _resetForCycle(task, nowMs) {
  * and `requires.node` pins a task to one node id. `capabilities`, `projects`
  * and `node` are all additive constraints on the same `dispatch()` filter —
  * none of them is pack-specific.
+ *
+ * Profile placement: a node reports `profile` (cpu cores, mem/disk GiB, gpu
+ * count, os) in its heartbeat, plus the derived `labels` map. When no profile
+ * is passed the host's cpu/mem/disk/os are detected best-effort (gpu defaults
+ * to 0). A card declaring `requires.resources` is only claimed by a node
+ * whose profile satisfies every requested field; unmatched tasks stay pending
+ * and the tick reports `no_matching_node` with the unmatched fields. Claimed
+ * runs record `node` and `labels` on the run event.
  */
 export function createWorkEngine({
   store,
@@ -1387,6 +1650,7 @@ export function createWorkEngine({
   node = null,
   capabilities = [],
   projects = null,
+  profile = null,
   harness = null,
   holder = node ?? `kernel-${typeof process !== "undefined" ? process.pid : "x"}`,
   executors = [],
@@ -1395,8 +1659,22 @@ export function createWorkEngine({
   tickTtlMs = 60_000,
   taskTtlMs = 300_000,
   nodeStaleMs = null,
+  slots = 1,
+  // Acceptance strictness (see assertObjectiveAcceptance): DEFAULT ON. A card
+  // that runs on a harness must carry at least one assertion a machine can
+  // check against a real artifact — this lives in the engine, not in one CLI,
+  // because cards are also declared over HTTP, by the goal-loop adapter and by
+  // work cells; a rule only the CLI enforces is a rule nobody else obeys.
+  // Opt out per space (legacy lanes) or globally with strictAcceptance: false.
+  strictAcceptance = true,
+  strictAcceptanceExemptSpaces = [],
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
+  // This node's steady-state concurrency: how many due cards one tick runs at
+  // once. 1 (default) = the historical strictly-serial tick. Cards on other
+  // nodes are unaffected; `card.workbench` still serializes cards that share a
+  // workspace, because they contend for the same task lease.
+  const defaultSlots = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots) || 1)));
   const registry = executors && typeof executors.match === "function" ? executors : createExecutorRegistry({ executors });
   const localLedger = createLocalLedger(store);
   const ledgerSink = ledger && typeof ledger.append === "function" ? ledger : localLedger;
@@ -1408,6 +1686,14 @@ export function createWorkEngine({
   // (the CLI uses them as the harness session cwd for that project).
   const nodeProjects = Object.freeze(normalizeProjects(projects));
   const nodeProjectIds = Object.freeze(Object.keys(nodeProjects).sort());
+  // Node hardware/os profile + derived labels (fleet nodes only). An explicit
+  // profile is validated fail-closed; absent one, the host is detected.
+  const nodeProfile = nodeId
+    ? Object.freeze(profile === undefined || profile === null
+      ? normalizeNodeProfile(detectHostNodeProfile())
+      : normalizeNodeProfile(profile))
+    : null;
+  const nodeLabels = nodeProfile ? Object.freeze(nodeProfileLabels(nodeProfile)) : null;
   // Harness name this node runs (e.g. "doubao-cdp"); rides the heartbeat so the
   // control plane can fill a card's input.harness without knowing node envs.
   const nodeHarness = nodeId && typeof harness === "string" && harness.trim() ? harness.trim() : null;
@@ -1433,6 +1719,7 @@ export function createWorkEngine({
       capabilities: [...nodeCaps],
       projects: [...nodeProjectIds],
       harness: nodeHarness,
+      ...(nodeProfile ? { profile: { ...nodeProfile }, labels: { ...nodeLabels } } : {}),
       heartbeatAt: nowMs,
       firstSeenAt: previous?.firstSeenAt ?? nowMs,
       staleAfterMs,
@@ -1453,6 +1740,8 @@ export function createWorkEngine({
         capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
         projects: Array.isArray(entry.projects) ? entry.projects : [],
         harness: typeof entry.harness === "string" && entry.harness ? entry.harness : null,
+        profile: entry.profile && typeof entry.profile === "object" ? entry.profile : null,
+        labels: entry.labels && typeof entry.labels === "object" ? entry.labels : {},
         status: last + ttl >= nowMs ? "online" : "stale",
       };
     });
@@ -1461,15 +1750,94 @@ export function createWorkEngine({
   /**
    * Can this node claim the task? Reuses the same pure `dispatch()` that
    * picks executors for a listing snapshot, so capability semantics are one
-   * function. Local engines (no node) have no fleet restriction.
+   * function, then checks the declared resource request against this node's
+   * profile. Local engines (no node) have no fleet restriction.
+   * Returns `{ok:true}` or `{ok:false, reason, detail?}`: capability / project /
+   * node mismatches keep `capability_mismatch`; a resource-profile mismatch is
+   * `no_matching_node` with the unmatched fields.
    */
-  function nodeCanRun(task) {
-    if (!nodeId) return true;
+  function nodePlacementVerdict(task) {
+    if (!nodeId) return { ok: true };
+    const req = task?.card?.requires ?? {};
     const snapshot = [{ id: nodeId, verified: "present", capabilities: [...nodeCaps], projects: [...nodeProjectIds], score: 1 }];
+    let capable = false;
     try {
-      return dispatch(task?.card?.requires ?? {}, snapshot).length > 0;
+      capable = dispatch(req, snapshot).length > 0;
     } catch {
-      return false; // a malformed requirement never widens eligibility
+      capable = false; // a malformed requirement never widens eligibility
+    }
+    if (!capable) return { ok: false, reason: "capability_mismatch" };
+    if (req.resources) {
+      const placed = matchNodeResources(nodeProfile, req.resources);
+      if (!placed.ok) {
+        return {
+          ok: false,
+          reason: "no_matching_node",
+          detail: { node: nodeId, labels: { ...nodeLabels }, unmatched: placed.unmatched },
+        };
+      }
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Dependency readiness (`card.needs`). A card runs only when every upstream
+   * card has committed. Three outcomes per upstream:
+   *   · satisfied   — state `committed`, or a recurring card whose LAST run
+   *                   committed (it re-armed to `pending` afterwards, but the
+   *                   work the consumer needs is done);
+   *   · blocked     — still pending/working/leased: wait, do not settle;
+   *   · dead        — `not_executed`/`abandoned` or the row is gone: the edge
+   *                   can never satisfy, so this card settles `upstream_not_executed`
+   *                   instead of hanging forever.
+   */
+  function needsReadiness(task) {
+    const needs = Array.isArray(task?.card?.needs) ? task.card.needs : [];
+    if (needs.length === 0) return { ready: true, waitingOn: [], dead: [] };
+    const waitingOn = [];
+    const dead = [];
+    for (const id of needs) {
+      const upstream = store.getTask(id);
+      if (!upstream) { dead.push(id); continue; }
+      const committed = upstream.state === "committed" || upstream.lastRunState === "committed";
+      if (committed) continue;
+      if (upstream.state === "not_executed" || upstream.state === "abandoned") dead.push(id);
+      else waitingOn.push(id);
+    }
+    return { ready: waitingOn.length === 0 && dead.length === 0, waitingOn, dead };
+  }
+
+  /**
+   * Declare-time graph guard: every `needs` id must be a card in this space,
+   * and adding the edge must not close a cycle. Both are cheap, both prevent a
+   * permanent silent wait that no tick could ever resolve.
+   */
+  function assertNeedsResolvable(normalized, taskId, taskSpace) {
+    const needs = Array.isArray(normalized.needs) ? normalized.needs : [];
+    if (needs.length === 0) return;
+    for (const id of needs) {
+      const upstream = store.getTask(id);
+      if (!upstream) {
+        fail("NEEDS_UNKNOWN_CARD", `card.needs references '${id}' which is not declared`, { needs });
+      }
+      if ((upstream.space ?? space) !== taskSpace) {
+        fail("NEEDS_CROSS_SPACE", `card.needs references '${id}' in space '${upstream.space ?? space}', this card is in '${taskSpace}'`, { needs });
+      }
+    }
+    // Walk upstream from each direct need; reaching taskId means the new edge
+    // would close a cycle.
+    const seen = new Set();
+    const stack = [...needs];
+    while (stack.length) {
+      const id = stack.pop();
+      if (id === taskId) {
+        fail("NEEDS_CYCLE", `card.needs would close a dependency cycle through '${taskId}'`, { needs });
+      }
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const upstream = store.getTask(id);
+      const upNeeds = Array.isArray(upstream?.card?.needs) ? upstream.card.needs : [];
+      for (const next of upNeeds) stack.push(next);
     }
   }
 
@@ -1525,9 +1893,14 @@ export function createWorkEngine({
     task.lastRunState = "not_executed";
     task.stateReason = reason;
     task.runs = (task.runs ?? 0) + 1;
-    const terminal = !task.cadence || task.cadence.kind === "at" || (task.cadence.maxRuns != null && task.runs >= task.cadence.maxRuns);
+    // `forceTerminal`: a structural failure (a dead dependency edge) is not a
+    // missed window, so a recurring card must NOT be re-armed into the same
+    // dead edge next period — it ends here and waits for a human to fix the
+    // plan. Time-based misses keep the recurring re-arm below.
+    const terminal = extra.forceTerminal === true || !task.cadence || task.cadence.kind === "at" || (task.cadence.maxRuns != null && task.runs >= task.cadence.maxRuns);
     if (terminal) {
-      patch(task, "not_executed", { reason, lastRunState: "not_executed", nextAt: null, ...extra });
+      const { forceTerminal, ...rest } = extra;
+      patch(task, "not_executed", { reason, lastRunState: "not_executed", nextAt: null, ...rest });
     } else {
       // Recurring: the honest miss is recorded and the next future window is
       // armed — old windows are NOT replayed.
@@ -1618,7 +1991,7 @@ export function createWorkEngine({
     // released in `finally`), so `complete()` has nothing stale to inherit.
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
-    const verdict = evaluateEvidence(task.acceptance, evidence, { judge });
+    const verdict = settleVerdict(task.acceptance, evidence, { judge });
     // Capability assembly (capability-set/1): when the card carries an assembly
     // snapshot, copy its digest + selected ids into the evidence and ledger rows
     // so "which set ran → what came out" is joinable. Cards without one keep
@@ -1651,9 +2024,23 @@ export function createWorkEngine({
     const abilityExecutionId = typeof abilityContext?.executionId === "string" && abilityContext.executionId
       ? abilityContext.executionId
       : null;
+    // Real execution window. A harness executor measured its own turn, so its
+    // stamps win; executors that report nothing fall back to the kernel clock
+    // (the injected tick instant), which is what every pre-existing row means.
+    const turnFacts = isObject(evidence?.facts) ? evidence.facts : {};
+    const startStamp = turnFacts.turnStartedAt ?? turnFacts.startedAt ?? null;
+    const endStamp = turnFacts.turnEndedAt ?? turnFacts.endedAt ?? null;
+    const turnStartMs = Number.isFinite(Date.parse(startStamp)) ? Date.parse(startStamp) : startedAt;
+    const turnEndMs = Number.isFinite(Date.parse(endStamp)) ? Date.parse(endStamp) : nowMs;
     store.append("evidence", {
       taskId: task.id,
       at: nowMs,
+      // Real execution window, not just the settlement instant: a reader can
+      // tell how long the turn actually ran (the ledger row carries the same
+      // pair; the evidence row used to stamp only `at`).
+      startedAt: iso(turnStartMs),
+      endedAt: iso(turnEndMs),
+      durationMs: Math.max(0, turnEndMs - turnStartMs),
       executor: executor.name,
       kind: executor.kind,
       evidence,
@@ -1686,7 +2073,7 @@ export function createWorkEngine({
       outcome: verdict.outcome,
       rows: usage.rows ?? null,
       tokens,
-      latency: nowMs - startedAt,
+      latency: turnEndMs - turnStartMs,
       ts: iso(nowMs),
       grant_jti: usage.grantJti ?? usage.grant_jti ?? null,
       // work-route attribution: which task window this row belongs to
@@ -1705,8 +2092,8 @@ export function createWorkEngine({
       tokensIn: usage.tokensIn ?? null,
       tokensOut: usage.tokensOut ?? null,
       costUsd: usage.costUsd ?? null,
-      startedAt: iso(startedAt),
-      endedAt: iso(nowMs),
+      startedAt: iso(turnStartMs),
+      endedAt: iso(turnEndMs),
       windowEnd: iso(nowMs),
       source: catchUp ? "catch-up" : manual ? "manual" : "cadence",
       ...(capabilityRef ? { capabilitySet: capabilityRef } : {}),
@@ -1723,6 +2110,7 @@ export function createWorkEngine({
       missed,
       manual,
       windowStart,
+      ...(nodeId ? { node: nodeId, labels: { ...nodeLabels } } : {}),
       ...(abilityExecutionId ? { executionId: abilityExecutionId } : {}),
     });
     delete task.deferred;
@@ -1793,8 +2181,15 @@ export function createWorkEngine({
     // Fleet gate: a node must not claim (nor settle `no_executor` for) a task
     // whose `requires` it cannot satisfy — that task belongs to another node.
     // Local engines (no `node`) keep the old single-host behaviour.
-    if (!nodeCanRun(task)) {
-      return { taskId: task.id, state: task.state, skipped: true, reason: "capability_mismatch" };
+    const placement = nodePlacementVerdict(task);
+    if (!placement.ok) {
+      return {
+        taskId: task.id,
+        state: task.state,
+        skipped: true,
+        reason: placement.reason,
+        ...(placement.detail ? { detail: placement.detail } : {}),
+      };
     }
     const startedAt = nowMs;
     const capabilityNeeds = task.card.requires.capabilities ?? [];
@@ -1881,6 +2276,7 @@ export function createWorkEngine({
           missed,
           manual,
           windowStart,
+          ...(nodeId ? { node: nodeId, labels: { ...nodeLabels } } : {}),
         });
         // The real worker lease is released by the `finally` below, but the
         // persisted row still needs a recovery deadline: a host that crashes,
@@ -1983,6 +2379,8 @@ export function createWorkEngine({
     node: nodeId,
     capabilities: nodeId ? [...nodeCaps] : null,
     projects: nodeId ? [...nodeProjectIds] : null,
+    profile: nodeProfile ? { ...nodeProfile } : null,
+    labels: nodeLabels ? { ...nodeLabels } : null,
     harness: nodeHarness,
     /** Absolute workspace path this node declared for `project`, or null. */
     projectPath(project) {
@@ -2003,11 +2401,15 @@ export function createWorkEngine({
     /** Declare a task envelope. Idempotent by card id. */
     declare(card, { now = Date.now(), id = null } = {}) {
       const nowMs = toMs(now);
-      const normalized = validateRunCard(card);
+      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceExemptSpaces });
       const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
       const existing = store.getTask(taskId);
       if (existing) return engine.get(taskId, { now: nowMs });
       const taskSpace = normalized.space ?? space;
+      // Dependency edges are checked against the space's own cards: an id that
+      // does not exist (or a cycle) would leave the card waiting forever with
+      // no tick able to resolve it. Fail at declare, not at 3am.
+      assertNeedsResolvable(normalized, taskId, taskSpace);
       const cadence = normalized.cadence;
       const task = {
         id: taskId,
@@ -2047,7 +2449,8 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
-      const normalized = validateRunCard({ ...card, id });
+      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceExemptSpaces });
+      assertNeedsResolvable(normalized, id, task.space ?? space);
       // A terminal row is not revived by an edit: a cancelled `abandoned` row
       // (nextAt already null — an interrupted one keeps its future window and
       // continues), `not_executed`, or a one-shot that already settled with no
@@ -2196,7 +2599,16 @@ export function createWorkEngine({
      * Advance the state machine to `now`. Returns deterministically for the
      * same (store image, now): the second call has no due task left.
      */
-    async tick(now = Date.now()) {
+    /**
+     * Run every due card, up to `slots` at a time ON THIS NODE.
+     *
+     * Slots are the node's own concurrency budget, not a second scheduler: the
+     * ledger stays the single source of truth, each card still takes its own
+     * task lease, and `slots: 1` reproduces the old strictly-serial behaviour
+     * exactly (default). Pass `{ slots }` per call (the CLI's `--slots`) or set
+     * the engine option to raise the node's steady-state width.
+     */
+    async tick(now = Date.now(), { slots = null } = {}) {
       const nowMs = toMs(now);
       // Fleet mode: every tick refreshes this node's heartbeat so the registry
       // can tell live nodes from stale ones. Local engines have no node row.
@@ -2208,6 +2620,9 @@ export function createWorkEngine({
       const triggers = [];
       const settled = [];
       const skipped = [];
+      // A tick holds one tick lease and fans out into at most `width` worker
+      // lanes; the lease is the node's claim on the space, not a per-card lock.
+      const width = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots ?? defaultSlots) || 1)));
       try {
         const recovered = recoverStaleWorking(nowMs);
         const due = store
@@ -2215,9 +2630,9 @@ export function createWorkEngine({
           .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
             && task.state !== "working" && task.state !== "leased")
           .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
-        for (const task of due) {
-          // Earlier executors in this tick awaited; re-read before computing
-          // this task's window so a cancel/pause issued meanwhile is honoured.
+        const tickOne = async (task) => {
+          // Lanes run concurrently; re-read before computing this task's window
+          // so a cancel/pause/claim issued meanwhile is honoured.
           const current = store.getTask(task.id);
           if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
             || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
@@ -2226,22 +2641,46 @@ export function createWorkEngine({
             } else if (current) {
               skipped.push({ taskId: task.id, reason: "busy" });
             }
-            continue;
+            return;
           }
-          if (!nodeCanRun(current)) {
+          const placement = nodePlacementVerdict(current);
+          if (!placement.ok) {
             // Another node's task: skip it whole — no missed-window count, no
             // trigger, and above all no `no_executor` settlement on this node.
-            skipped.push({ taskId: current.id, reason: "capability_mismatch" });
-            continue;
+            // Resource-profile mismatches carry the unmatched fields so the
+            // operator sees WHY no node took it.
+            skipped.push({
+              taskId: current.id,
+              reason: placement.reason,
+              ...(placement.detail ? { detail: placement.detail } : {}),
+            });
+            return;
           }
           if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
             // Another caller already advanced this row (resume, update or a
             // settlement); the stale snapshot's window is no longer due.
-            continue;
+            return;
+          }
+          // Dependency gate (`card.needs`): a card runs only when every
+          // upstream card has committed. Blocked edges keep the due window
+          // untouched — the card is re-evaluated on the next tick, and the
+          // moment the upstream commits it runs. A dead edge (upstream
+          // cancelled/missed or the row is gone) settles honestly instead of
+          // hanging: `upstream_not_executed` is the reason the closed set
+          // already reserved for exactly this.
+          const readiness = needsReadiness(current);
+          if (!readiness.ready) {
+            if (readiness.waitingOn.length === 0 && readiness.dead.length) {
+              const settlement = settleNotExecuted(current, "upstream_not_executed", nowMs, { waitingOn: readiness.dead, forceTerminal: true });
+              skipped.push({ taskId: current.id, reason: "upstream_not_executed", waitingOn: readiness.dead, state: settlement?.state ?? null });
+            } else {
+              skipped.push({ taskId: current.id, reason: "upstream_pending", waitingOn: readiness.waitingOn });
+            }
+            return;
           }
           if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
             patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
-            continue;
+            return;
           }
           const dueAt = Date.parse(current.nextAt);
           const missed = occurrencesBetween(current.cadence, dueAt, nowMs);
@@ -2252,15 +2691,28 @@ export function createWorkEngine({
             const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
             if (!fresh) {
               skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
-              continue;
+              return;
             }
           }
           triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
           const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
           if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
           else settled.push(result);
+        };
+        if (width === 1) {
+          for (const task of due) await tickOne(task);
+        } else {
+          let cursor = 0;
+          const lane = async () => {
+            while (true) {
+              const index = cursor++;
+              if (index >= due.length) return;
+              await tickOne(due[index]);
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(width, due.length) }, lane));
         }
-        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), recovered, triggers, settled, skipped };
+        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), slots: width, recovered, triggers, settled, skipped };
       } finally {
         store.releaseLease({ kind: "tick", key: tickLeaseKey, holder });
       }

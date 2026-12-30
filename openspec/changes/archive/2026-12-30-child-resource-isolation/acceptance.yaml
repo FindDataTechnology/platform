@@ -1,0 +1,14 @@
+# 子进程资源隔离（us-wxr-child-isolation）故事场景证据声明。
+# 两条场景真跑 ChildManager / AgentChild + 真实子进程（真实 RSS/CPU 采样、真实 SIGKILL），
+# 经 scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 探针执行，不做静态锚。
+scenarios:
+  - story: us-wxr-child-isolation
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation --scenario A1
+    expect: "pass"
+  - story: us-wxr-child-isolation
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation --scenario A2
+    expect: "pass"

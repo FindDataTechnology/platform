@@ -18,6 +18,12 @@ on:
   # was verified on a runner: run 43634171771). Default false: push/PR unchanged.
   workflow_dispatch:
     inputs:
+      # Tide batch CI passes the integration head sha it is verifying; the run
+      # itself checks out the dispatch ref, so this input is informative only.
+      sha:
+        description: "integration head sha under verification"
+        type: string
+        required: false
       contracts_fresh:
         description: "Run dsh contracts with a FRESH scratch tree (cold-cache leg)"
         type: boolean
@@ -316,6 +322,67 @@ jobs:
           path: ${{ runner.temp }}/shard-${{ matrix.shard }}.json
           if-no-files-found: error
           retention-days: 1
+
+  # ── PostgreSQL lane: a curated slice of the unit suite against REAL PG ──────
+  #
+  # Every unit suite defaults to SQLite under `node --test`
+  # (lib/platform-pg-url.js `pgDisabledForTests`), so PG-only breakage is
+  # invisible to the shards above. The 2026-12-29/30 sweep found three of them
+  # in product code — a `WHERE … IS NOT excluded.x` (SQLite-only syntax) that
+  # took connector role mapping down on PG, an `IFNULL(…)` that silently
+  # disabled persona de-duplication, and an INTEGER column that SQLite stored
+  # semver text in — and none of them failed a single CI run.
+  #
+  # scripts/unit-pg-lane.mjs runs the suites listed in scripts/unit-pg-lane.json,
+  # each against its OWN throwaway database (PG state outlives a file; sharing
+  # one DB would make results depend on order), and scripts/test-pg-lane-manifest.mjs
+  # keeps that list honest (every entry runnable, no SQLite-file fixtures).
+  unit-pg:
+    name: unit (PostgreSQL lane)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Same image as the unit job's zhiyu service; the lane creates and drops
+        # one database per suite, so it connects to the maintenance database and
+        # needs a role allowed to CREATE DATABASE (postgres here) and contrib's
+        # pg_trgm (the platform baseline DDL builds gin_trgm_ops indexes).
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PLATFORM_PG_URI: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    needs: tier-plan
+    # Code tier only, like the full unit shards: the listed suites are the base
+    # platform's pack/connector/fleet/persona surface, not the tide-facet area.
+    if: needs.tier-plan.outputs.unit_mode == 'all'
+    # Measured locally 2026-12-30: 32 suites, ~60 s of test time sequential
+    # (plus one `npm ci`). 25 minutes is headroom for a slow cold runner.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+
+      - name: Install dependencies (skip resource bundling)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci
+
+      - name: PostgreSQL lane (scripts/unit-pg-lane.mjs)
+        run: node scripts/unit-pg-lane.mjs
 
   # The completeness gate. A partition that quietly drops a file turns "the
   # suite is green" into a lie with no symptom: nothing errors, fewer tests

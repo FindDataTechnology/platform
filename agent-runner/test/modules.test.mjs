@@ -61,7 +61,12 @@ test("a module with no declared location on the harness degrades with a warning"
       commands: [{ name: "go", description: "执行", prompt: "Do it." }],
     });
     const warnings = [];
-    const savedLanding = process.env.FACET_CONTEXT_LANDING;
+    // cursor-agent also has no native spot for persona, so the context-landing
+    // gate (harden-acp-runtime-boundary D4, covered by
+    // test/runtime-boundary-closure.test.mjs) refuses this deployment unless we
+    // opt into its recorded degrade mode. Here the subject is the MODULE
+    // degradation, so the deployment-level degrade is the premise.
+    const prevLanding = process.env.FACET_CONTEXT_LANDING;
     process.env.FACET_CONTEXT_LANDING = "degrade";
     let spec;
     try {
@@ -70,8 +75,8 @@ test("a module with no declared location on the harness degrades with a warning"
         log: { warn: (m) => warnings.push(m), log() {} },
       });
     } finally {
-      if (savedLanding === undefined) delete process.env.FACET_CONTEXT_LANDING;
-      else process.env.FACET_CONTEXT_LANDING = savedLanding;
+      if (prevLanding === undefined) delete process.env.FACET_CONTEXT_LANDING;
+      else process.env.FACET_CONTEXT_LANDING = prevLanding;
     }
     assert.deepEqual(spec.unmappedModules.sort(), ["commands", "subagents"], "both named as unmapped");
     assert.equal(existsSync(path.join(spec.workspace, ".cursor", "agents")), false, "no guessed subagents dir");

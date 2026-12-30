@@ -1,0 +1,104 @@
+# 计划直接进内核：plan→work、失败地板、严格验收
+
+补上三件"看起来支持、其实没有"的能力。三件都在 `facet_work`（PostgreSQL，schema `fleet`）
+上做过真实跑量，不是只在单测里过。
+
+## 1. `facet work import-plan --id <planId>`：execution-plan/1 → run-card
+
+以前一张计划只有一个出口：物化成代码变更台账的 wave。内容、视频、运营类计划不是"一次代码
+合入 + CI"能判定成败的，却为了拿到顺序被迫挤进代码台账。
+
+现在同一张波次图可以直接编译成工作卡：
+
+- 卡 id：`<planId>--<cardId>`，自动 merge 卡为 `<planId>--merge`；**幂等**，重复导入只跳过。
+- `needs`：计划里的卡间依赖原样落成内核依赖边（上游未 committed 则 `skipped upstream_pending`）。
+- 到期：所有卡共用一个一次性到期点（`now + --at-delay-ms`，默认 2s）。**声明时**已过期的
+  一次性卡才会被判 expired，所以后几波可以一次性声明、等上游提交后自动放行。
+- space：默认 `plan:<planId>`（计划自成一条产品线），`--space` 显式指定则落到指定 space；
+  依赖闸门只在同一 space 内生效。
+- 提示词：带计划目标、波次位置、岗位、上下游、可改文件范围与验收断言，末尾要求
+  `RESULT: done|blocked|failed` 自报。
+- 冲突：卡 id 全局唯一，同一计划已在 space A 落地后再往 space B 导入会报
+  `PLAN_WORK_SPACE_CONFLICT`（不静默跳过、不谎称 B 已就位）。
+
+实测（`facet_work.fleet`，space `kernel-plan-verify`，三卡计划 a → b → merge，桩 harness）：
+
+| 轮次 | 开始执行 | 结算 | 被挡 |
+| --- | --- | --- | --- |
+| 1 | `--a` | `--a: committed` | `--b: upstream_pending`、`--merge: upstream_pending` |
+| 2 | `--b` | `--b: committed` | `--merge: upstream_pending` |
+| 3 | `--merge` | `--merge: committed` | — |
+
+## 2. 结算地板：执行器自报失败，判定绝不为绿
+
+`evaluateEvidence` 只看卡的断言，从不看执行器对自己说了什么。于是"额度已用完"
+（`success:false / quota_exhausted`）只要碰上一个宽松断言就能结算成 `committed`。
+
+现在结算走 `settleVerdict = evaluateEvidence + 执行器自报失败的单向下限`：
+
+- 执行器报 `success:false` → 强制 `fail`，并把失败来源写成 `executor-self-report` 失败项。
+- 自报失败永远不能把断言失败"抬"回通过；断言通过也不能掩盖自报失败。
+- 自报成功不会把 `unknown` 变成 `pass`（未知仍是未知）。
+
+实测（space `content:verify`，卡 `quota-verify`，断言 `output-contains "done"` 本会命中）：
+
+```
+state: predicate_failed
+failureClass: quota_exhausted
+failureRetryable: false
+verdict: fail
+failed: [{ id: executor-report, kind: executor-self-report, outcome: fail,
+           reason: 额度已用完，请充值后再试, failureClass: quota_exhausted }]
+```
+
+## 3. 额度耗尽：独立失败类，且不再当作可重试抖动
+
+`quota_exhausted` 早就有类名，但一直被标成 `retryable: true`：同一 tick 内重试只会继续烧
+一个已经空了的账号，还把运维信号拖后。
+
+现在三处分类（会话内 quota notice、stopReason 白名单、报文模式）统一 `retryable: false`：
+
+```
+facet_work.fleet.work_tasks.failureClass = 'quota_exhausted'
+facet_work.fleet.work_tasks.failureRetryable = false
+```
+
+## 4. 严格验收：默认就开，跑 harness 的卡必须有一条能机器核对的断言
+
+**口径（2026-12-30 定）**：默认**开**，没有"内容 space 才严、代码 space 不算"的分叉。
+理由是这条规则问的不是"哪个产品线"，而是"这张卡有没有可以拿事实去核对的判据"——
+宣传片的成片、脚本文件的产出、爬虫的退出码，都该由断言说话；只写 `llm-judged` 的卡
+在默认口径下声明就被拒（`CARD_WEAK_ACCEPTANCE`），逼着当场把判据说清楚。
+
+这条规则放进**内核引擎**（`createWorkEngine` 默认 `strictAcceptance: true`），不是只在
+CLI 里。卡不只从 CLI 声明：HTTP 路由、work cell、goal-loop 适配器都会 `declare`，
+只在一个 CLI 里生效的规则等于没生效。
+
+判据类型（任一即可）：`artifact-exists` / `output-contains` / `file-contains` /
+`exit-code` / `command-succeeds`。注意后两类读的是执行器自报（success/exitCode），
+只是"自报成功"的下限；成片、脚本这类内容卡应写明 `artifact-exists` 或 `file-contains`。
+
+三层逃生口，由窄到宽：
+
+| 开关 | 效果 |
+| --- | --- |
+| `--acceptance-exempt-spaces a,b` / `FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES` | 只豁免这些 space（历史货架） |
+| `--no-strict-acceptance` / `FACET_WORK_STRICT_ACCEPTANCE=0` | 本次整体关闭 |
+| `--strict-acceptance` / `FACET_WORK_STRICT_ACCEPTANCE=1` | 强制开（覆盖豁免列表） |
+
+历史存量不受影响：这条闸门只在 `declare`/`update` 时判定，已入账的卡不会回头被拒。
+现网台账（`facet_work.fleet`，11 个 space、约 550 张卡）里只有 1 张 harness 卡是纯
+`llm-judged` 验收（就是上一轮验证时故意声明的那张），所以打开默认不砸任何在跑的活。
+
+实测（`content:verify`）：
+- 默认（不带任何参数）声明纯 `llm-judged` 卡 → `ok:false, CARD_WEAK_ACCEPTANCE`；
+- `--no-strict-acceptance` → 放行；`--acceptance-exempt-spaces content:verify` → 放行；
+- 带 `artifact-exists` 的卡在默认口径下照常通过。
+
+## 测试
+
+```
+node --test test/facet-work-plan-import.test.mjs     # 7 条：plan→work、波次、地板、默认收紧口径
+node --test test/facet-work-*.test.mjs               # 151 条（148 pass / 0 fail / 3 skip：PG 用例需 FACET_WORK_STORE_TEST_URL）
+node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
+```
