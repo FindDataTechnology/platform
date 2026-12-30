@@ -79,3 +79,17 @@ test("shellHtmlForVisitor keeps the copilot only for signed-in requests", () => 
   // no options at all behaves like anonymous (the safer default)
   assert.ok(!shellHtmlForVisitor(shell).includes("copilot.js"));
 });
+
+// 接线断言：两个 SPA 入口都要「匿名裁剪 + 登录原样」，且 static 必须 index:false
+// —— 否则 express.static 会先把 dist/index.html 原样吐出去，SPA 兜底根本轮不到，
+// 匿名访客照样挂副驾、也拿不到 Vary: Cookie。纯函数对了但接线错了同样是缺陷。
+test("both SPA servers wire the anonymous-strip shell and index:false static", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["gateway/index.js", "server/routes/misc.js"]) {
+    const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.match(src, /express\.static\(WEB_DIST, \{ index: false/, `${file}: static 必须 index:false`);
+    assert.match(src, /hasBrowserSession\(req\.headers\.cookie\)/, `${file}: 按会话 cookie 分流`);
+    assert.match(src, /shellHtmlForVisitor\(/, `${file}: 匿名走裁剪壳`);
+    assert.match(src, /Vary.*Cookie|Vary: "Cookie"/, `${file}: 壳要带 Vary: Cookie`);
+  }
+});

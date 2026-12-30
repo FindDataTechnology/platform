@@ -1297,7 +1297,10 @@ export function registerStaticAndFallback(ctx) {
   // Cache posture (openspec: harden-spa-shell-resilience): shell revalidates,
   // hashed assets live forever — same leaf module the gateway uses, so the
   // two servers cannot drift.
-  app.use(express.static(WEB_DIST, { setHeaders: (res, filePath) => applySpaHeaders(res, filePath) }));
+  // index: false —— 让「/」也走下面的 SPA 兜底路由，否则 express.static 会把
+  // dist/index.html 原样吐出去，匿名访客照样挂萬星副驾、也拿不到 Vary: Cookie。
+  // 其余静态文件（含 /index.html 这个具体文件名）行为不变。
+  app.use(express.static(WEB_DIST, { index: false, setHeaders: (res, filePath) => applySpaHeaders(res, filePath) }));
   // SPA fallback: any GET that isn't an API route, proxy path, or static asset
   // serves index.html so the client router handles it. `assets/` stays excluded
   // so a missing bundle 404s instead of silently returning index.html.

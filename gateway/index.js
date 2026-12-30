@@ -478,7 +478,10 @@ app.get("/domains.json", (_req, res) => {
 // Cache posture (openspec: harden-spa-shell-resilience): the shell always
 // revalidates, content-hashed build output lives forever — one leaf module
 // owns the rule so the single-process server cannot drift from it.
-app.use(express.static(WEB_DIST, { setHeaders: (res, filePath) => applySpaHeaders(res, filePath) }));
+// index: false —— 让「/」也走下面的 SPA 兜底路由，否则 express.static 会把
+// dist/index.html 原样吐出去，匿名访客照样挂萬星副驾、也拿不到 Vary: Cookie。
+// 其余静态文件（含 /index.html 这个具体文件名）行为不变。
+app.use(express.static(WEB_DIST, { index: false, setHeaders: (res, filePath) => applySpaHeaders(res, filePath) }));
 // zhiyu/embed + zhiyu/join + zhiyu/widget are gateway-served lanes with their
 // OWN headers (dynamic CSP, loader MIME) — the SPA fallback must not swallow
 // them before the zhiyu module answers. The member-facing /zhiyu page route
