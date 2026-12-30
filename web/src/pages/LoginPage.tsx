@@ -15,7 +15,7 @@ import { Select } from "@/components/ui/select";
 function LocalePicker() {
   const { locale, locales, changeLocale } = useLanguage();
   return (
-    <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+    <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground max-md:min-h-11">
       <Globe className="h-3.5 w-3.5" aria-hidden="true" />
       <Select unstyled
         value={locale}
@@ -27,7 +27,7 @@ function LocalePicker() {
         }}
         data-testid="login-locale-select"
         aria-label={locale}
-        className="rounded-md border border-input bg-background px-1.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none"
+        className="rounded-md border border-input bg-background px-1.5 py-1 text-xs text-foreground focus:border-primary focus:outline-none max-md:min-h-11 max-md:min-w-11 max-md:px-2"
       >
         {locales.map((l) => (
           <option key={l.code} value={l.code}>
@@ -89,7 +89,7 @@ export function LoginPage() {
       <a
         href={loginUrl}
         data-testid="sso-login"
-        className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary-deep px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-deep/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary-deep px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-deep/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 max-md:min-h-11"
       >
         <LogIn className="h-4 w-4" aria-hidden="true" />
         {t("login.action")}
@@ -98,7 +98,7 @@ export function LoginPage() {
         <Link
           to="/chat"
           data-testid="login-continue-anonymous"
-          className="mt-3 block text-center text-xs text-muted-foreground hover:text-foreground"
+          className="mt-3 block text-center text-xs text-muted-foreground hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:w-full max-md:items-center max-md:justify-center"
         >
           {t("bindings.continueAnonymous")}
         </Link>
@@ -110,10 +110,10 @@ export function LoginPage() {
       )}
       {/* 法务链接 (add-legal-doc-entry-points): 用户协议 / 隐私政策 */}
       <nav className="mt-2 flex flex-wrap items-center justify-center gap-x-4 text-xs text-muted-foreground" data-testid="login-legal-links">
-        <Link to="/legal/terms" className="hover:text-foreground hover:underline">
+        <Link to="/legal/terms" className="inline-flex items-center justify-center hover:text-foreground hover:underline max-md:min-h-11 max-md:min-w-11">
           {t("legal.terms.title")}
         </Link>
-        <Link to="/legal/privacy" className="hover:text-foreground hover:underline">
+        <Link to="/legal/privacy" className="inline-flex items-center justify-center hover:text-foreground hover:underline max-md:min-h-11 max-md:min-w-11">
           {t("legal.privacy.title")}
         </Link>
       </nav>
@@ -124,7 +124,7 @@ export function LoginPage() {
           href="https://beian.miit.gov.cn/"
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-foreground"
+          className="inline-flex items-center justify-center hover:text-foreground max-md:min-h-11 max-md:min-w-11"
         >
           粤ICP备2026118740号-1
         </a>
@@ -132,7 +132,7 @@ export function LoginPage() {
           href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002016558"
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-foreground"
+          className="inline-flex items-center justify-center hover:text-foreground max-md:min-h-11 max-md:min-w-11"
         >
           粤公网安备44030002016558号
         </a>
@@ -143,7 +143,7 @@ export function LoginPage() {
             <a
               key={link.url}
               href={link.url}
-              className="text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+              className="inline-flex items-center justify-center text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline max-md:min-h-11 max-md:min-w-11 max-md:px-1"
             >
               {link.label}
             </a>
@@ -157,7 +157,7 @@ export function LoginPage() {
     // Neutral form (unconfigured, or links-only): the pre-change layout,
     // byte-for-byte — the open-source default.
     return (
-      <main className="flex h-dvh flex-col items-center justify-center gap-4 overflow-auto bg-background p-6" data-testid="login-page">
+      <main className="flex h-dvh flex-col items-center justify-center gap-4 overflow-auto bg-background p-6" data-testid="login-page" data-page-state="ready">
         {card}
         <OfficialShowcaseStrip testId="login-official-neutral" />
       </main>
@@ -165,7 +165,7 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col bg-background md:flex-row" data-testid="login-page">
+    <main className="flex min-h-dvh flex-col bg-background md:flex-row" data-testid="login-page" data-page-state="ready">
       <section
         data-testid="login-hero"
         className="flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden border-b border-border bg-gradient-to-br from-primary-deep/15 via-primary-deep/5 to-transparent p-6 text-center md:border-b-0 md:border-r md:p-12 md:text-left"

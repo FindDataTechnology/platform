@@ -80,7 +80,11 @@ export const WORK_USAGE = [
   "  cancel <id> [--now <iso|ms>]",
   "  run-now <id> [--now <iso|ms>]",
   "  tick --once [--now <iso|ms>] [--slots N] [--space <a,b>]",
-  "  up [--interval-ms N] [--slots N] [--space <a,b>]",
+  "  up [--interval-ms N] [--slots N] [--space <a,b>] [--tick-timeout-ms N]",
+  "          (a resident worker whose tick never returns would stop serving the",
+  "           lane forever: past --tick-timeout-ms it logs tick_timeout and exits",
+  "           1 so the supervisor restarts it; env FACET_WORK_TICK_TIMEOUT_MS,",
+  "           0 disables; default 45 min = above the 30-minute card deadline)",
   "          (--space accepts a lane LIST for tick/up/audit: one worker per",
   "           product line, several lanes, so no lane is left unserved)",
   "  audit [--space <a,b>] [--now <iso|ms>]",
@@ -156,6 +160,56 @@ function positiveMs(value, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return NaN;
   return Math.floor(n);
+}
+
+/**
+ * Milliseconds where 0 is meaningful ("off"), unlike positiveMs. Anything
+ * unparseable or negative returns NaN so the CLI can refuse it.
+ */
+function nonNegativeMs(value, fallback) {
+  if (value === undefined || value === null || value === true || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return NaN;
+  return Math.floor(n);
+}
+
+/**
+ * Resident worker watchdog default. Must sit ABOVE the widest legitimate tick
+ * (plan cards default to a 30-minute deadline, and one tick waits for its whole
+ * slot batch), otherwise the watchdog would kill healthy long work. */
+const DEFAULT_TICK_TIMEOUT_MS = 45 * 60 * 1000;
+
+/**
+ * Watchdog around one resident tick. A tick that never returns is the failure
+ * mode that hurts most in a fleet: the node keeps heartbeating (so the lane
+ * looks served) while no new card can ever start, because `up` only begins the
+ * next tick after the previous one settled — and SIGTERM cannot even land,
+ * since shutdown waits for that same in-flight tick. Past the timeout we log a
+ * machine-readable `tick_timeout` (sync write, so it survives the exit) and
+ * exit non-zero: the supervisor restarts the worker and the tick lease simply
+ * expires into the kernel's stale-lease recovery. `tickTimeoutMs: 0` disables
+ * the watchdog for genuinely long cards.
+ */
+export function startTickWatchdog({ tickTimeoutMs, trigger, pid, log, exit, now = () => Date.now() }) {
+  if (!(Number.isFinite(tickTimeoutMs) && tickTimeoutMs > 0)) {
+    return { cancel() {}, timeoutMs: 0 };
+  }
+  const handle = setTimeout(() => {
+    log(JSON.stringify({
+      event: "tick_timeout",
+      trigger,
+      timeoutMs: tickTimeoutMs,
+      pid,
+      at: new Date(now()).toISOString(),
+      message: `tick 超过 ${tickTimeoutMs}ms 未返回：常驻 worker 已停止服务该 lane 的后续计划`,
+    }));
+    exit(1);
+  }, tickTimeoutMs);
+  if (typeof handle.unref === "function") handle.unref();
+  return {
+    timeoutMs: tickTimeoutMs,
+    cancel() { clearTimeout(handle); },
+  };
 }
 
 function parseNowFlag(value) {
@@ -1022,6 +1076,15 @@ async function cmdUp({ flags, deps = {} }) {
       console.log(line);
     }
   });
+  // Watchdog: a resident worker only starts a new tick when the previous one
+  // returned (`inflight`). If a harness turn hangs below the deadline handling,
+  // the tick never returns and the whole node silently stops serving its lane —
+  // the lane looks served (heartbeat) while nothing runs. Past the timeout the
+  // only honest move is to log it and exit so the supervisor restarts us; the
+  // tick lease simply expires and the kernel's stale-lease recovery takes over.
+  const tickTimeoutMs = nonNegativeMs(flags["tick-timeout-ms"] ?? env.FACET_WORK_TICK_TIMEOUT_MS, DEFAULT_TICK_TIMEOUT_MS);
+  if (!Number.isFinite(tickTimeoutMs)) throw usageError("--tick-timeout-ms must be a positive number (0 disables)");
+  const exitProcess = deps.exit ?? ((code) => { process.exit(code); });
   let stopped = false;
   let timer = null;
   let inflight = null;
@@ -1029,6 +1092,7 @@ async function cmdUp({ flags, deps = {} }) {
   const tickOnce = (trigger) => {
     if (stopped || inflight) return Promise.resolve();
     const run = (async () => {
+      const watch = startTickWatchdog({ tickTimeoutMs, trigger, pid: process.pid, log, exit: exitProcess });
       try {
         const now = resolveTickNow(flags, deps, ctx);
         const result = await ctx.engine.tick(now, { slots: resolveSlots(flags, deps) });
@@ -1048,6 +1112,8 @@ async function cmdUp({ flags, deps = {} }) {
           ok: false,
           error: { code: err?.code || "TICK_ERROR", message: err?.message || String(err) },
         }));
+      } finally {
+        watch.cancel();
       }
     })();
     inflight = run;
@@ -1056,7 +1122,7 @@ async function cmdUp({ flags, deps = {} }) {
     });
   };
 
-  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, profile: ctx.profile, intervalMs, pid: process.pid }));
+  log(JSON.stringify({ event: "up", root: ctx.root, space: ctx.space, backend: ctx.backend, holder: ctx.holder, node: ctx.node, capabilities: ctx.capabilities, profile: ctx.profile, intervalMs, tickTimeoutMs, pid: process.pid }));
   timer = setInterval(() => { void tickOnce("interval"); }, intervalMs);
   void tickOnce("boot");
 

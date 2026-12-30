@@ -659,8 +659,10 @@ test("real PG + memory work: quota/infra failure enters harness_blocked without 
     const firstTask = engine.get("goal-g-quota-r1-a1-c0");
     assert.equal(firstTask.state, "predicate_failed");
     assert.equal(firstTask.failureClass, "quota_exhausted");
-    // Executor exhausted its in-turn retries (7) then settled the work task.
-    assert.equal(calls.filter((c) => c.taskId === "goal-g-quota-r1-a1-c0").length, 7);
+    // A quota stop ends the in-turn loop on the first attempt: the account
+    // cannot work until it reopens, so in-turn retries only burn attempts. The
+    // round-level wait (harness_blocked → h1 after cooldown) is what resumes it.
+    assert.equal(calls.filter((c) => c.taskId === "goal-g-quota-r1-a1-c0").length, 1);
     assert.ok(calls.every((c) => c.sessionKey === "goal:g-quota"), "every attempt stays on the same goal:<goalId> session key");
 
     // Second drive (as --auto-continue does after cooldown) declares h1 and
