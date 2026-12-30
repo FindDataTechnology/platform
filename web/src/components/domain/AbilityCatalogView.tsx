@@ -1070,7 +1070,7 @@ export function AbilityCatalogView({
 
             {publishValidationErrors.length > 0 ? (
               <ul className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive" data-testid="ability-publish-validation-errors">
-                {publishValidationErrors.map((msg, index) => (
+                {publishValidationErrors.map((msg) => (
                   <li key={msg}>{msg}</li>
                 ))}
               </ul>
