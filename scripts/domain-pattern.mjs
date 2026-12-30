@@ -77,7 +77,7 @@ function main() {
     else {
       printIssues("校验错误", res.errors);
       printIssues("校验警告", res.warnings);
-      console.log(`范式 ${res.counts.patterns} 套；领域 ${res.counts.domains} 个；已 pin ${res.counts.pinned}，未 pin ${res.counts.unpinned}`);
+      console.log(`范式 ${res.counts.patterns} 套；领域 ${res.counts.domains} 个；已 pin ${res.counts.pinned}，未 pin ${res.counts.unpinned}，版本落后 ${res.counts.behind}`);
     }
     const strictFail = args.strict && res.unpinned.length > 0;
     process.exit(!res.ok || strictFail ? 1 : 0);

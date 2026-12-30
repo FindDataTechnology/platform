@@ -51,8 +51,9 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 14
-updated: 2026-12-29
+version: 15
+updated: 2026-12-31
+pattern: transaction-fulfillment@0.1.0
 
 vision: >-
   在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户，
@@ -334,6 +335,10 @@ user_stories:
 
 
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=transaction-fulfillment@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 14
     date: 2026-12-29
     note: >-

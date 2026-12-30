@@ -125,24 +125,32 @@
 - 构造器受管文件的标记格式与写保护区边界；
 - 范式对象是否进 `objects/` 注册表做统一版本管理（首版先文件仓）。
 
-## 10. 试点实现状态（2026-12-31）
+## 10. 试点与铺开状态（2026-12-31）
 
 **代码与门禁**
 - `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `applyDomainPattern`；
 - `scripts/domain-pattern.mjs`：`list / validate / plan / verify / apply [--write] [--json] [--repo <dir>]`；
-- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`）：校验 5 套范式、17 领域对照表、蓝图 pin（缺失为 warning，`--strict` 下未 pin 失败）；
-- `lib/domain-pattern.test.mjs`（7 条测试）。
+- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`）：校验 5 套范式、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` warning，`behind` 计数；`--strict` 下未 pin 失败）；
+- `lib/domain-pattern.test.mjs`（10 条测试）。
 
-**试点领域 pin**
-- `education`：蓝图 v8 声明 `pattern: retrieval-catalog@0.1.0`；
-- `investment-research`：蓝图 v15 声明 `pattern: analysis-workbench@0.1.0`；
-- 其余 15 个领域暂未 pin（校验为 warning，不阻塞现有门禁），待构造器铺开后逐个 pin。
+**领域 pin（15/17）**
+- `retrieval-catalog@0.1.0`：`serious-text`、`gov-politics`、`education`
+- `analysis-workbench@0.1.0`：`law-workbench`、`data-ontology`、`bench`、`investment-research`、`marketing`
+- `transaction-fulfillment@0.1.0`：`securities-trading`、`commitment-market`、`erp`、`ecommerce`
+- `execution-tooling@0.1.0`：`video-creation`
+- `surface-entry@0.1.0`：`serious-social`、`wanxing`
+- 未 pin：`facet`、`yizuo-platform`（缺 `product-blueprints/<id>.yaml`，待补蓝图或约定例外；只报 warning 不阻塞门禁）
+
+**评估器覆盖**：5 套范式的验收门评估器均已实现（基于蓝图故事状态/验收文本、domains.json 条目、solution 实例的结构化判定）；未知门 id 仍返回 `pending`。
 
 **当前 verify 结果（如实报 gap，不伪造 pass）**
-- `education`：结构模块全 ok；门禁 `sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖，缺 ready/verified 回执）；
-- `investment-research`：结构模块全 ok；门禁 `reproducible-sample` / `evidence-chain` / `freshness` pass，`calibration` gap（instance gaps 已明示缺校准/回测证据）。
+- `education`：结构模块全 ok；`sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
+- `investment-research`：结构模块全 ok；`reproducible-sample` / `evidence-chain` / `freshness` pass，`calibration` gap；
+- `serious-text`：`solution-instance` module gap（`objects/instances/serious-text-solution/instance.json` 不存在），其余模块 ok，门禁 3 pass / 1 gap；
+- 其他 analysis-workbench 领域普遍 `calibration` gap；transaction-fulfillment 领域普遍缺 `state-machine-tests` / `idempotency` / `after-sales-path` 的 ready 证据（`erp` 的 `reconciliation` pass）；
+- `video-creation`（execution-tooling）3 门全 pass；`serious-social` / `wanxing`（surface-entry）2 门全 pass。
 
 **试点边界**
-- 评估器目前只覆盖 `retrieval-catalog` 与 `analysis-workbench`；其余 3 套范式门禁返回 `pending`；
 - `apply` 只自动补缺失的蓝图 `pattern:` 行（仍需人工抬 version 与补 history）；不自动生成 solution 实例或业务流程代码；
-- 未过门项按现有方式进入 Tide 待办闭环，未接入 `domain-docs-patrol` 的版本落后巡检。
+- 版本落后已在 `check-domain-patterns` 里可检出，但尚未接入 `domain-docs-patrol` 的自动 enqueue；
+- 未过门项与 draft 故事按现有方式进入 Tide 待办闭环。

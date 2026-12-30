@@ -22,7 +22,7 @@ if (asJson) {
 } else {
   for (const e of res.errors) console.log(`ERROR ${e.code}${e.file ? ` (${e.file})` : ""}: ${e.message}`);
   for (const w of res.warnings) console.log(`WARN  ${w.code}${w.file ? ` (${w.file})` : ""}: ${w.message}`);
-  console.log(`patterns=${res.counts.patterns} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned}`);
+  console.log(`patterns=${res.counts.patterns} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned} behind=${res.counts.behind}`);
   if (strictFail) console.log(`STRICT: ${res.unpinned.length} 个领域尚未在蓝图声明 pattern`);
 }
 
