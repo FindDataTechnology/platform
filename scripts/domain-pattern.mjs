@@ -7,7 +7,7 @@
 //   node scripts/domain-pattern.mjs plan   --domain <id> [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs verify --domain <id> [--json] [--strict] [--repo <dir>]
 //   node scripts/domain-pattern.mjs verify --all [--json] [--repo <dir>]
-//   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--upgrade] [--json] [--repo <dir>]
 //
 // Exit codes: 0 clean, 1 gaps / validation errors / --strict unmet, 2 usage error.
 
@@ -29,6 +29,7 @@ function parseArgs(argv) {
     if (a === "--json") args.json = true;
     else if (a === "--strict") args.strict = true;
     else if (a === "--write") args.write = true;
+    else if (a === "--upgrade") args.upgrade = true;
     else if (a === "--all") args.all = true;
     else if (a === "--repo") args.repo = argv[++i];
     else if (a === "--domain") args.domain = argv[++i];
@@ -58,7 +59,7 @@ function main() {
     process.exit(2);
   }
   if (!cmd || !["list", "validate", "plan", "verify", "apply"].includes(cmd)) {
-    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply> [--domain <id>] [--json] [--strict] [--write] [--repo <dir>]");
+    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--repo <dir>]");
     process.exit(2);
   }
 
@@ -111,7 +112,7 @@ function main() {
       else {
         console.log(`领域 ${args.domain}  pattern=${plan.pin ?? "未声明"}`);
         for (const it of plan.items) console.log(`  [${it.status}] ${it.id}: ${it.detail}`);
-        for (const a of plan.actions) console.log(`  action: ${a.action} ${a.file || ""} ${a.pin || ""}`);
+        for (const a of plan.actions) console.log(`  action: ${a.action} ${a.file || ""} ${a.from ? `${a.from}→${a.to || ""}` : a.pin || ""}`);
         for (const d of plan.decisions) console.log(`  decision: ${d}`);
       }
       process.exit(plan.ok ? 0 : 1);
@@ -128,11 +129,11 @@ function main() {
       }
       process.exit(report.ok ? 0 : 1);
     }
-    const res = applyDomainPattern({ root, domain: args.domain, write: Boolean(args.write) });
+    const res = applyDomainPattern({ root, domain: args.domain, write: Boolean(args.write), upgrade: Boolean(args.upgrade) });
     if (args.json) console.log(JSON.stringify(res, null, 2));
     else {
       console.log(`领域 ${args.domain} apply${res.write ? "（已写入）" : "（dry-run）"} ok=${res.ok}`);
-      for (const w of res.written) console.log(`  written: ${w.file} ← ${w.action} ${w.pin || ""}`);
+      for (const w of res.written) console.log(`  written: ${w.file} ← ${w.action} ${w.pin || ""}${w.version ? ` (blueprint v${w.version})` : ""}`);
       for (const p of res.planned) console.log(`  planned: ${p.action} ${p.file || ""} ${p.pin || ""}`);
       for (const d of res.decisions) console.log(`  decision: ${d}`);
     }
