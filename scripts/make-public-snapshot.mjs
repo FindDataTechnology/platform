@@ -1077,7 +1077,13 @@ function main() {
 
     mkdirSync(join(OUT, ".."), { recursive: true });
     rmSync(OUT, { recursive: true, force: true });
-    cpSync(tmp, OUT, { recursive: true });
+    // verbatimSymlinks: keep symlinks exactly as git archive wrote them (relative
+    // targets, e.g. web/src/components/X.tsx -> ../../../packages/core/src/...).
+    // Node's default (false) rewrites a symlink to an ABSOLUTE path inside `tmp`,
+    // which is deleted on the next line — leaving a dangling symlink in the
+    // snapshot (surface migration 5b14a19e70 made web/src largely symlinks;
+    // without this every snapshot's web build and facet mirror die on ENOENT).
+    cpSync(tmp, OUT, { recursive: true, verbatimSymlinks: true });
     rmSync(tmp, { recursive: true, force: true });
     // Build provenance, inside the image: the tag alone cannot say WHICH base a
     // published image was cut from (2026-11-08: an image claimed paas 53be7fbbe in
