@@ -128,7 +128,7 @@ export {
   DELIVERABLE_DECLARATIONS,
   TASK_FIELDS,
   TASK_ID_FIELD,
-} from "../../../server/tide-task-fields.js";
+} from "./task-fields.js";
 
 // 回合认领：租约时钟与终态原因（台账与 claim store 共用一套口径） — lib/turn-claim.js
 export {
@@ -218,11 +218,10 @@ export {
   registerAgentMessageRoutes,
 } from "../../../server/routes/agent-messages.js";
 
-export {
-  dispatchOffered,
-  dispatchTask,
-  registerTideCard,
-} from "../../../server/tide-dispatch.js";
+// Generic dispatch kernel + global slot pool (owned by facet-runtime).
+export * from "./slot-pool.js";
+export * from "./dispatch.js";
+
 
 export {
   loadTaskPlanFile,

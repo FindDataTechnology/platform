@@ -246,7 +246,7 @@ test("wiring pin: the backlog collector derives the workbench and names claim fa
   assert.equal(/workbenchRef:\s*task\.repo/.test(src), false, "the repo-root workbench pin must be gone");
   const uses = src.match(/claimFailureEventOf\(/g) ?? [];
   assert.ok(uses.length >= 2, `both claim-failure blocks must classify (found ${uses.length})`);
-  const dispatchSrc = fs.readFileSync(path.join(REPO_ROOT, "server", "tide-dispatch.js"), "utf8");
+  const dispatchSrc = fs.readFileSync(path.join(REPO_ROOT, "packages", "facet-runtime", "src", "dispatch.js"), "utf8");
   assert.equal(/workbenchRef:\s*task\.repo/.test(dispatchSrc), false, "dispatchOffered must not pin the repo root either");
   assert.match(dispatchSrc, /workbenchOf\(\{ workbenchRef, cwd, repo:/, "dispatchTask must resolve the workbench from the execution tree");
 });

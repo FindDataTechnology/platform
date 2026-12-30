@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 40
+version: 41
 updated: 2026-12-30
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -532,6 +532,28 @@ user_stories:
     given: 旧 fd-mcp-registry 六面台账（docs/registry-retirement-ledger.md，schema v2）
     when: node scripts/check-registry-retirement.mjs 与旧端点扫描
     then: 六面均 decommissioned 且机检 rc=0（6 faces / 20 routes / 9 facts）；旧 mongo 数据有导出 + sha256 + restore 演练 0 失败；旧端点活引用 0
+- id: us-facet-dispatch-kernel
+  title: FACET 拥有所有 pack 共用的任务派发内核
+  as_a: 团队管理员
+  i_want: 把槽位池、认领、心跳、租约、收敛、门禁、结算与台账统一收进 facet-runtime，任何 pack 只注册一个执行适配器（prompt、交付探测、收敛判定、门禁与角色默认）就能复用同一套派发生命周期；FACET 看板与 API 能直接读出已注册 pack 与共享槽位余量
+  so_that: 视频、内容、研究等新 pack 不再复制 Tide 的派发器，也不被 Tide 的四项编程门禁绑死；Tide 回到编程领域 pack 的位置
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes: []
+  acceptance:
+  - id: ac-fdk-1
+    given: 只导入 packages/facet-runtime/src/dispatch.js（不加载 server/tide-* 模块）并注册一个 id=content-demo 的适配器
+    when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs
+    then: dispatch.js 的 import 列表对 tide 的命中为 0；未注册 pack 派发报 FACET_DISPATCH_PACK_NOT_REGISTERED；content-demo 经真实 task_ledger 走完 claim、run、converge、settle，使用自己的 buildPrompt/taskRoleOf/classifyConvergence；无 runGate 时落 ready 不伪造 done，有 runGate 且 verdict=pass 时按该 pack 声明或自报的检查项完成到 done
+  - id: ac-fdk-2
+    given: 启动 facet 服务（本地 board 姿态，本机 owner 身份）并带身份请求；或在托管未登录/路由单测中 resolveUser 返回 null
+    when: 请求 GET /api/facet/dispatch/packs 与 GET /api/facet/dispatch/slots
+    then: 有身份时 packs 返回已注册的 tide 适配器（aliases 含 coding、defaultAgent=tide-worker、gate=true）及其 hooks 声明，slots 返回 limit=18 且 limit-active=free、landLock 为锁列表；无身份时两个端点均为 401
 allowlist:
 - file: facet/task-thread-replier.js
   text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
@@ -786,6 +808,9 @@ allowlist:
   text: "// ONLY when the process is in local loopback-no-login posture; hosted"
   class: doc-comment
 history:
+- version: 41
+  date: '2026-12-30'
+  note: 新增 us-facet-dispatch-kernel——用户 2026-12-30 拍板「FACET 是所有 pack 共用的派发内核，Tide 收缩为编程 pack」：dispatch 生命周期/槽位池/任务字段迁入 facet-runtime，新增 pack 适配器注册表与 /api/facet/dispatch/packs、/slots 可见面，挂验收 ac-fdk-1/ac-fdk-2。
 - version: 40
   date: '2026-12-30'
   note: "ac-oct-2 allowlist 补 facet/runtime-status.js 与 facet/sprint-routes.js 两条 doc-comment 分类（托管部署与本地回环无登录姿态说明）；判据本身未动。"

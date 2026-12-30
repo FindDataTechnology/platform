@@ -46,7 +46,8 @@ import {
   admitSession,
   closeSession,
 } from "../packages/facet-runtime/src/index.js";
-import { registerTideCard, dispatchOffered } from "../packages/facet-runtime/src/index.js";
+import { dispatchOffered } from "../packages/facet-runtime/src/index.js";
+import { registerTideCard } from "../server/tide-pack.js";
 import { tideDbPath } from "./tide-overview-routes.js";
 import { canSeeFleet } from "./tide-human-board.js";
 import { buildTideTaskCard } from "../packages/facet-runtime/src/index.js";

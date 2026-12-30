@@ -37,8 +37,8 @@ import {
   readTideTaskCard,
   reclaimNodeLeases,
   recordTaskEvent,
-  registerTideCard,
 } from "../packages/facet-runtime/src/index.js";
+import { registerTideCard } from "../server/tide-pack.js";
 import { createWorkEngine } from "../packages/facet-kernel/src/work.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 
