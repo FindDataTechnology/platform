@@ -83,10 +83,9 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 8
+version: 9
 updated: 2026-12-31
-pattern: retrieval-catalog@0.1.0
-
+pattern: retrieval-catalog@0.2.0
 vision: >-
   教师、教研团队与智能体读同一本判过许可的教育素材目录：每条素材带许可层与可回访来源，
   网页匿名可查，商业平台只进元数据，订阅盯梢替代反复手动检索。
@@ -542,6 +541,10 @@ user_stories:
 
 history:
 
+  - version: 9
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：retrieval-catalog@0.1.0 → retrieval-catalog@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 8
     date: 2026-12-31
     note: >-

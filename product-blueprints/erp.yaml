@@ -17,10 +17,9 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-31
-pattern: transaction-fulfillment@0.1.0
-
+pattern: transaction-fulfillment@0.2.0
 vision: >-
   一张行业无关的复式账本内核：订单、收款、库存按同一口径入账，
   月底对账是对账本的查询，不是三个表格的手工比对。
@@ -290,6 +289,10 @@ user_stories:
 
 
 history:
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：transaction-fulfillment@0.1.0 → transaction-fulfillment@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 15
     date: 2026-12-31
     note: >-

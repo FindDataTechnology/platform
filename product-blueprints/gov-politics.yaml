@@ -60,10 +60,9 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-31
-pattern: retrieval-catalog@0.1.0
-
+pattern: retrieval-catalog@0.2.0
 vision: >-
   政务信息流不再靠人肉巡检：每个来源的水位与实时健康状态机器可查，
   异常源先暴露而不是停更几天后被人发现；政体指标与实体档案收在同一工具面上，
@@ -460,6 +459,10 @@ uses:
     - KPIRow
 
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：retrieval-catalog@0.1.0 → retrieval-catalog@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 14
     date: 2026-12-31
     note: >-

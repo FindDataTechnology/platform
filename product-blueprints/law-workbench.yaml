@@ -18,10 +18,9 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-31
-pattern: analysis-workbench@0.1.0
-
+pattern: analysis-workbench@0.2.0
 vision: >-
   法律从业者在同一个工作台里按事项收材料、跑审查表、逐条核验引证、导出可交付的
   审查报告与 Word 修订稿；批量材料、垂直行业包、企业合规自查与 Skills 模板开箱即用，
@@ -280,6 +279,10 @@ user_stories:
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
 history:
+  - version: 14
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.1.0 → analysis-workbench@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 13
     date: 2026-12-31
     note: >-

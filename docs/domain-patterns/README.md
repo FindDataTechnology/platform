@@ -1,8 +1,8 @@
 # 领域范式（Domain Pattern）设计
 
-> 状态：2026-12-31 v1 已落地（5 套范式 `status: active`，15 个领域已 pin，2 个领域带期限豁免；构造器、门禁、巡检与差异/迁移工具均已进仓）
+> 状态：2026-12-31 v1 已落地（5 套范式 `status: active`，已发布 0.2.0 声明式检查版本并保留 0.1.0 历史版本，15 个领域已 pin 0.2.0，2 个领域带期限豁免；构造器、门禁、巡检与差异/迁移工具均已进仓）
 > 定位：**领域构筑与维护方法的正式设计**。领域蓝图回答“这个领域要什么”，领域范式回答“这一类领域怎么造、怎么维护、怎么随版本升级”；二者分离，各自版本化。
-> 机器可读对象：本目录 `patterns/*.yaml`（5 套范式）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）。
+> 机器可读对象：本目录 `patterns/<id>@<version>.yaml`（5 套范式 × 0.1.0/0.2.0 两个版本）、`domain-pattern-map.yaml`（17 个领域 → 范式对照）。
 
 ## 1. 为什么要拆出“范式”这一层
 
@@ -17,7 +17,7 @@
 | 层 | 回答的问题 | 载体 | 变动频率 |
 |---|---|---|---|
 | **领域蓝图（What）** | 这个领域要什么：愿景、角色、目标、范围、能力清单、现状依据 | `product-blueprints/<domain>.yaml`、`web/public/domains.json`、solution 文档 | 随业务演进 |
-| **领域范式（How）** | 这一类领域按什么模式造：大模块、前端代码构建原则、Ability 分域与契约、数据接入、验收门、巡检项、版本迁移 | `docs/domain-patterns/patterns/<id>.yaml`（本目录） | 随方法论演进，独立版本 |
+| **领域范式（How）** | 这一类领域按什么模式造：大模块、前端代码构建原则、Ability 分域与契约、数据接入、验收门、巡检项、版本迁移 | `docs/domain-patterns/patterns/<id>@<version>.yaml`（本目录，多版本并存） | 随方法论演进，独立版本 |
 | **构造器（Apply）** | 吃进「蓝图 + 范式版本 + 项目现状」，算差异并补齐/改写实现、出验收与覆盖报告 | `lib/domain-pattern.js`、`scripts/domain-pattern.mjs`（已落地 v1：pin 补登/升级/迁移、plan/verify/diff） | 工具本身 |
 
 **核心约定**：领域蓝图用一行 `pattern: <范式id>@<版本>` 声明自己按哪套范式、哪个版本构建。改范式或升级版本 = 一次显式迁移，而不是到处手改。
@@ -34,7 +34,7 @@
    - `generated`：受管文件，规则变化时由构造器整份重写（文件头带生成标记）；
    - `editable`：留给人或智能体填的业务内容，构造器只建占位与校验；
 5. **怎么实现**：`frontend`（页面类型、组件原则、路由、多语言）、`abilities`（Ability 域划分、契约字段、生命周期门、权限与配额）、`data_integration`（数据源/MCP/连接器接入方式、schema、环境变量）；
-6. **怎么验收和巡检**：`verification`（验收门与样例证据；可选 `check` 声明式规则，支持 `keyword-ready`（含 keywords/match/title/passLabel/gapLabel）、`freshness`、`ready-acceptance-min`、`ready-acceptance-complete`、`domain-entry-reachable`、`surface-copy-fact`；声明了 `check` 就按规则通用评估，不再需要为新范式写代码；现有 5 套 0.1.0 范式未声明 `check`，继续走内置评估器）、`patrol`（巡检项与缺口上报方式）；
+6. **怎么验收和巡检**：`verification`（验收门与样例证据；可选 `check` 声明式规则，支持 `keyword-ready`（含 keywords/match/orKeywords/requireAcceptance/title/passLabel/gapLabel）、`freshness`、`ready-acceptance-min`、`ready-acceptance-complete`、`domain-entry-reachable`、`surface-copy-fact`；声明了 `check` 就按规则通用评估，不再需要为新范式写代码；现有 5 套范式 0.2.0 已全部声明 `check`（0.1.0 保留历史版本并继续走内置评估器）、`patrol`（巡检项与缺口上报方式）；
 7. **版本迁移**：`migrations`——旧版本到新版本的自动改法、需人工决策项。
 
 ### 版本与 pin 规则
@@ -54,7 +54,7 @@
 | `transaction-fulfillment` 交易履约型 | 有实体、有状态机、有对账 | ERP、电商、证券交易、承诺市场 | 实体与订单状态机、外部渠道适配、幂等与账本、售后/退款、风控 | 状态机测试、对账、幂等 |
 | `surface-entry` 展示入口型 | 轻入口、能力清单、口径一致 | 目前 surface-only 的入口类领域 | 入口页/能力清单、外链与状态、统一文案口径 | 链接真实可达、口径与事实一致 |
 
-每套的完整字段见 `patterns/<id>.yaml`。
+每套的完整字段见 `patterns/<id>@<version>.yaml`。
 
 ## 4. 领域 → 范式首版对照
 
@@ -118,14 +118,14 @@
 
 ## 8. 落地进度
 
-1. ✅ 设计 + 5 套范式（现 `status: active`，含 `changelog`）+ 17 领域对照表落仓；
+1. ✅ 设计 + 5 套范式（现 `status: active`，含 `changelog`；0.2.0 已发布声明式验门并保留 0.1.0 版本）+ 17 领域对照表落仓；
 2. ✅ 范式对象 schema 校验（changelog/唯一 id/各节必填/废弃版本告警）与蓝图 `pattern` pin 门禁；
 3. ✅ 试点 `education`（retrieval-catalog）、`investment-research`（analysis-workbench）跑通 `plan/apply/verify`，并铺开到全部非豁免领域（15 pin + 2 带期限豁免）；
 4. ✅ `domain-docs-patrol` 接入版本落后巡检与升级 change enqueue；`check-domain-patterns --strict` 对未 pin 或落后均失败；
 5. ✅ 构造器补齐 `verify --all`、`apply --all`、`--upgrade`、`--migrate`、`diff`、item 级豁免与受管生成文件写保护契约；§9 原四项未决问题全部形成 v1 决策；
 6. ✅ 新增 `scaffold` 模块补缺：按 `modules[].kind` 生成/重写 `domains/<domain>/pattern-modules/...` 占位与受管 `manifest.mjs`，支持 dry-run、`--write`、`--domain`、`--all`；全量 dry-run 当前规划 67 个模块文件、0 blocked；
 7. ✅ 新增 `gaps` 缺口待办：`gaps --enqueue` 为 12 个缺口领域生成 12 个幂等 Tide change（覆盖 23 个未过门），列出每门证据缺口与补证/豁免/复验任务；
-8. ✅ 新增声明式验收门 `verification[].check`（6 种 kind）及校验/通用评估器：自定义范式无需改代码即可定义验门；现有 5 套 0.1.0 保持内置评估器不变；
+8. ✅ 新增声明式验收门 `verification[].check`（6 种 kind）及校验/通用评估器；5 套范式发布 0.2.0 并全部改用声明式 `check`，0.1.0 原样保留供 diff/迁移，15 个领域 pin 已通过 `apply --all --write --upgrade` 升到 0.2.0；
 9. 下一步（业务侧）：逐域处理 `openspec/changes/domain-pattern-gates-<domain>/`，按 `verify --all` gap 清单补 ready 故事与带日期证据（当前 32/55 门通过，23 门为真实 gap，0 门豁免）。
 
 ## 9. 已定决策（v1，原未决问题全部关闭）
@@ -140,21 +140,21 @@
 **代码与门禁**
 - `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern` / `applyAllDomainPatterns`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `migrateBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；声明式验收门 `PATTERN_CHECK_KINDS` 与通用 `evaluateDeclarativeCheck`；验门缺口 `collectDomainPatternGateGaps` / `enqueueDomainPatternGateChanges`；模块骨架 `planModuleScaffold` / `applyModuleScaffold` / `applyAllModuleScaffolds`；受管生成文件 `buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile`；
 - `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] [--migrate] / diff (--domain <id> | <id>@<from> <id>@<to>) [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表，含 item 豁免计数 `gatesExempt`），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级、按对照表迁移），豁免领域跳过；`apply --migrate` 在对照表已换范式但蓝图仍为旧 pin 时按对照表迁移蓝图 pin（可跨范式 id，version+1/updated/history，不改对照表）；`diff` 输出两个范式版本之间各节 added/removed/changed/unchanged 明细，`diff --domain <id>` 直接对比领域当前 pin 与最新版本；
-- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`，支持 `--repo <dir>` 与 `--json`）：校验 5 套范式（含 changelog/唯一 module 与 gate id/各节非空）、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` 与 `BLUEPRINT_PATTERN_DEPRECATED` warning，`behind` 计数；`--strict` 下未 pin 或落后均失败）；
+- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`，支持 `--repo <dir>` 与 `--json`）：校验 5 套范式 / 10 个版本（含 changelog/唯一 module 与 gate id/各节非空/声明式 check）、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` 与 `BLUEPRINT_PATTERN_DEPRECATED` warning，`behind` 计数；`--strict` 下未 pin 或落后均失败）；
 - item 级豁免、受管生成文件写保护、`scaffold` 与 `gaps --enqueue` 已由测试覆盖（过期/重复/未知 item 校验、`exempt` 计入 `ok`、标记解析与覆盖边界、dry-run/写入/幂等/重写/拒绝覆盖、全量跳过豁免领域、缺口收集与幂等入队、声明式验门规则评估与非法声明校验）；
-- `lib/domain-pattern.test.mjs`（30 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 36 条）。
+- `lib/domain-pattern.test.mjs`（31 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 37 条）。
 
 **领域 pin（15/17）**
-- `retrieval-catalog@0.1.0`：`serious-text`、`gov-politics`、`education`
-- `analysis-workbench@0.1.0`：`law-workbench`、`data-ontology`、`bench`、`investment-research`、`marketing`
-- `transaction-fulfillment@0.1.0`：`securities-trading`、`commitment-market`、`erp`、`ecommerce`
-- `execution-tooling@0.1.0`：`video-creation`
-- `surface-entry@0.1.0`：`serious-social`、`wanxing`
+- `retrieval-catalog@0.2.0`：`serious-text`、`gov-politics`、`education`
+- `analysis-workbench@0.2.0`：`law-workbench`、`data-ontology`、`bench`、`investment-research`、`marketing`
+- `transaction-fulfillment@0.2.0`：`securities-trading`、`commitment-market`、`erp`、`ecommerce`
+- `execution-tooling@0.2.0`：`video-creation`
+- `surface-entry@0.2.0`：`serious-social`、`wanxing`
 - 未 pin：无；`facet`、`yizuo-platform` 在对照表中声明带期限豁免（`exempt: {reason, owner, expiresAt: 2027-03-31}`，无独立领域蓝图、产品蓝图在产品级维护），过期由校验门报错 `MAP_EXEMPTION_EXPIRED`。
 
-**评估器覆盖**：5 套范式的验收门评估器均已实现（基于蓝图故事状态/验收文本、domains.json 条目、solution 实例的结构化判定）；未知门 id 仍返回 `pending`。solution 实例解析按 `objects/instances/*/instance.json` 中 `kind=capability-solution` 且 `domain=<domain>` 匹配，优先 `<domain>-solution`（例：`serious-text` 解析到 `objects/instances/legal-solution-abilities/instance.json`）。
+**评估器覆盖**：5 套范式的 0.2.0 验收门均声明 `check`，由通用声明式评估器执行（基于蓝图故事状态/验收文本、domains.json 条目；`keyword-ready` 支持 match/requireAcceptance/orKeywords）；0.1.0 历史版本走内置评估器；未知门 id 仍返回 `pending`。solution 实例解析按 `objects/instances/*/instance.json` 中 `kind=capability-solution` 且 `domain=<domain>` 匹配，优先 `<domain>-solution`（例：`serious-text` 解析到 `objects/instances/legal-solution-abilities/instance.json`）。
 
-**当前 verify --all 汇总（2026-12-31，如实报 gap，不伪造 pass）**
+**当前 verify --all 汇总（2026-12-31，15 领域 pin 0.2.0，如实报 gap，不伪造 pass）**
 - 17 领域：`ok=3`（`serious-social`、`video-creation`、`wanxing`）、`gap=12`、`exempt=2`（`facet`、`yizuo-platform`）、`unpinned=0`；门禁 32 pass / 23 gap / 0 pending / 0 exempt；
 - 15 个已 pin 领域的结构模块全部 ok；
 - 3 个 retrieval-catalog 领域（`serious-text` / `gov-politics` / `education`）：3 门 pass，`empty-vs-error` gap（`education` 仅 draft 故事覆盖；`serious-text` / `gov-politics` 尚无故事覆盖）；

@@ -1,0 +1,126 @@
+schema: domain-pattern/v1
+id: execution-tooling
+version: 0.2.0
+status: active
+changelog:
+  - version: 0.2.0
+    date: '2026-12-31'
+    note: 验收门补充声明式 check 规则（与 0.1.0 内置评估器等价），构造器按规则通用评估。
+  - version: 0.1.0
+    date: 2026-12-31T00:00:00.000Z
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
+updated: '2026-12-31'
+name: 执行工具型
+summary: 输入 → 动作 → 产物。以动作契约、执行器、权限与配额、产物存储和执行回执为核心。
+applies_when:
+  - 用户核心动作是提交任务或素材，得到一个产物（文档、代码、视频等）
+  - 执行过程有副作用，需要权限、沙箱、配额与可追溯回执
+  - 失败可重试、可回滚或可人工接管
+blueprint_requires:
+  - 动作清单：每个动作的输入、输出、执行前提与限制
+  - 执行环境要求（沙箱/本机/云端）与权限边界
+  - 配额与计费口径（如有）
+  - 失败类型与重试/回滚/接管策略
+modules:
+  - id: action-contracts
+    responsibility: 动作契约定义（入参、出参、前置条件、错误码）
+    kind: scaffold
+    artifacts:
+      - 动作契约文件与校验
+  - id: executor
+    responsibility: 执行器与运行环境接入（沙箱/本机/队列）
+    kind: scaffold
+    artifacts:
+      - 执行器适配与任务队列接入
+      - 权限与审批钩子
+  - id: artifacts-store
+    responsibility: 产物存储与回执
+    kind: scaffold
+    artifacts:
+      - 产物落盘/存储与下载入口
+      - 执行回执（状态、耗时、错误、产物引用）
+  - id: tool-ui
+    responsibility: 面向用户的任务提交与产物查看页面
+    kind: scaffold
+    artifacts:
+      - 任务提交/参数页
+      - 进度与产物查看页
+  - id: end-to-end-evidence
+    responsibility: 端到端真跑通与失败回滚样例
+    kind: generated
+    artifacts:
+      - 样例任务与回执证据
+      - 失败/回滚路径记录
+frontend:
+  pages:
+    - 任务提交页（输入/参数/预览）
+    - 任务与产物页（进度、回执、产物下载/再编辑入口）
+  principles:
+    - 执行前展示影响范围与权限要求，执行后给出可核对回执
+    - 长任务显示真实阶段进度，不伪造完成
+    - 失败给可操作原因与下一步（重试/改参/接管）
+  i18n: 文案走平台多语言机制
+abilities:
+  domains:
+    - 动作契约与调度（提交、排队、状态机）
+    - 执行器适配（每类执行环境一个适配器）
+    - 产物与回执存储
+  contract_fields:
+    - 任务 id、动作 id、输入摘要、状态、错误码、产物引用
+  gates:
+    - 每个动作契约有真实执行样例
+    - 审批/权限路径被执行器强制校验
+  permissions:
+    - 按动作风险分级：只读/可逆/需审批/禁止
+data_integration:
+  - 执行环境经平台沙箱/本机执行器接入，不绕过权限层
+verification:
+  - id: e2e-run
+    gate: 至少 1 条主链路任务端到端真跑通并留回执
+    check:
+      kind: keyword-ready
+      keywords:
+        - 端到端
+        - 跑通
+        - 真出片
+        - 真跑
+        - 实跑
+        - 渲染成
+        - e2e
+      match: any
+      passLabel: 端到端执行样例落在 ready 故事
+      gapLabel: 缺端到端跑通的 ready 样例故事
+  - id: failure-path
+    gate: 失败与重试/回滚路径有样例记录
+    check:
+      kind: keyword-ready
+      keywords:
+        - 失败
+        - 回滚
+        - 重试
+        - 错误码
+        - 降级
+      match: any
+      passLabel: 失败/回滚路径落在 ready 故事
+      gapLabel: 缺失败与回滚路径的 ready 故事
+  - id: permission-gate
+    gate: 未授权调用被执行器拒绝
+    check:
+      kind: keyword-ready
+      keywords:
+        - 权限
+        - 审批
+        - 授权
+        - 未授权
+        - 沙箱
+        - 护栏
+        - 拒绝
+      match: any
+      passLabel: 权限/审批路径落在 ready 故事
+      gapLabel: 缺权限审批门禁的 ready 故事
+patrol:
+  - 执行器可用性与任务积压巡检
+  - 样例任务回归与回执完整性检查
+migrations: []
+open_questions:
+  - 产物保留期限与清理策略
