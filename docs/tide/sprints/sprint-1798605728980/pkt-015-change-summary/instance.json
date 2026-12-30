@@ -1,0 +1,156 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 wanxing-runtime 故事 us-wxr-node-placement（节点画像与按画像放置）：fleet 节点心跳上报 cpu/mem/disk/gpu/os profile 并派生 labels 落节点记录；卡片以 requires.resources 声明资源诉求（数值 >=、os 精确，非法 fail-closed）；调度在既有 dispatch() 之后做画像匹配，不匹配保持 pending（queued）并在 tick/run-now 跳过项给出 no_matching_node + {node,labels,unmatched}；匹配节点领取执行时 run 事件记录 node/labels。补建 change node-profile-placement（proposal/acceptance/spec delta/tasks）并登记 A1/A2 场景判据，A1/A2 真跑通过，work 内核与 CLI 相关测试全绿。",
+    "changes": [
+      {
+        "area": "packages/facet-kernel/src/work.js",
+        "description": "新增节点画像与资源放置机制：NODE_PROFILE_FIELDS（cpu/mem/disk/gpu/os）、normalizeNodeProfile（未知字段/负值/空 os → INVALID_PROFILE）、nodeProfileLabels（派生 labels 字符串映射）、detectHostNodeProfile（自动探测 cpu/mem/disk/os，gpu 保守默认 0）、normalizeResourceRequest（requires.resources 校验，未知键/负值/非数值/空 os/空对象/非对象 → INVALID_CARD）、matchNodeResources（数值 >=、os 大小写不敏感精确匹配，未上报 null 永不满足）。createWorkEngine 新增 profile 参数：heartbeat 节点记录写入 profile + labels（随既有 work_nodes.json 落库，无 DDL）；nodes() 暴露 profile/labels（旧记录回落 null/{}）；nodePlacementVerdict() 先 dispatch()（不满足仍 capability_mismatch）再校验资源诉求，不满足返回 no_matching_node + detail{node,labels,unmatched}；tick 与 executeDue 改为携带 reason/detail 跳过且任务保持 pending；settled 与 deferred 两条 run 事件追加 node/labels（仅 fleet 节点引擎，本地引擎形状不变）。"
+      },
+      {
+        "area": "packages/facet-kernel/src/index.js",
+        "description": "命名导出 NODE_PROFILE_FIELDS、nodeProfileLabels、matchNodeResources（work 命名空间下已可通过 export * as work 拿到）。"
+      },
+      {
+        "area": "facet/cli/work-commands.mjs",
+        "description": "新增 --node-profile '<json>'（env FACET_WORK_NODE_PROFILE，坏 JSON/非对象 → USAGE）传给 createWorkEngine；引擎创建失败时关闭已开 store；上下文返回 engine.profile，work up 启动事件带 profile；WORK_USAGE fleet options 补充 --node-profile 说明；work nodes 输出自动包含 profile/labels。declare 原有 --profile（能力档案）保持不变，未冲突。"
+      },
+      {
+        "area": "test/facet-work-node-placement.test.mjs",
+        "description": "新增 6 条真跑 work 内核（内存 work store + 多节点引擎）测试：A1（gpu=1 work 在两台无 GPU 节点保持 pending，tick skipped no_matching_node + unmatched gpu 1>0，不执行不落 run/ledger/settlement）、A2（匹配画像节点上线后领取执行 committed，run 事件记录 node/labels，ledger/evidence 各 1 条）、阈值/os/未上报字段匹配、两台各差一项节点跳过第三台领取、非法资源请求与非法画像 fail-closed、主机画像自动上报与本地引擎 run 事件形状不变。"
+      },
+      {
+        "area": "facet/cli/work-commands.test.mjs",
+        "description": "新增 CLI 真跑用例：--node-profile / FACET_WORK_NODE_PROFILE 上报画像；两台无 GPU 节点 tick 跳过 gpu=1 卡片（no_matching_node + detail）；匹配节点经真实 HTTP JSON-RPC tool endpoint 执行 committed；work nodes 输出 profile/labels；打开真实 sqlite work store 核对 run 事件含 node/labels；坏 node-profile JSON 返回 USAGE；cleanEnv 增加清理 FACET_WORK_NODE_PROFILE。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记 us-wxr-node-placement.A1 / A2 场景判据：execFileSync 运行 node --test --test-name-pattern '^A1 ' / '^A2 ' test/facet-work-node-placement.test.mjs，真跑通过输出 pass us-wxr-node-placement.<scenario>。"
+      },
+      {
+        "area": "openspec/changes/node-profile-placement/",
+        "description": "补建蓝图 us-wxr-node-placement.links.changes 指向但此前不存在的 change：.openspec.yaml、proposal.md（stories: [us-wxr-node-placement] + ## Stories 一致）、acceptance.yaml（A1/A2 command-succeeds 绑定 story 探针）、specs/node-profile-placement/spec.md（4 条 ADDED Requirement 与 Scenario）、tasks.md。"
+      },
+      {
+        "area": "docs/facet-work-nodes.md",
+        "description": "追加 §12 节点画像与按画像放置运行手册：profile/labels 字段与单位、--node-profile/FACET_WORK_NODE_PROFILE 用法与自动探测口径、requires.resources 语义与 fail-closed 边界、no_matching_node 返回形状、run 事件 node/labels 及共享空间节点升级前提。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798605728980/pkt-015-change-summary/instance.json",
+        "description": "补全 Tide 初始化的 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps + refs），version 0.1.0→1.0.0、status draft→review，changelog 追加本次记录，id/template/objectType/kind 不变。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798605728980/pkt-015-architecture-impact/instance.json",
+        "description": "新建 doc-architecture-spec@1.1.0 对象实例（机制定位/不变量/组件/边界/ADR/验证/风险 + refs），status=review，记录本次 work 内核放置机制的架构规格更新。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/facet-work-node-placement.test.mjs",
+        "result": "exit 0；tests 6 / pass 6 / fail 0 / skipped 0（A1、A2、阈值/os/未上报字段、两台各差一项、非法声明与画像 fail-closed、自动画像与本地引擎兼容）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement --scenario A1",
+        "result": "exit 0；pass us-wxr-node-placement.A1: 真跑：gpu=1 work 在两台无 GPU 节点保持 queued(pending) 并给出 no_matching_node/gpu 1>0 无匹配原因",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement --scenario A2",
+        "result": "exit 0；pass us-wxr-node-placement.A2: 真跑：匹配画像节点上线后领取并执行 work，run 事件记录 node/labels",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/facet-work-engine.test.mjs test/facet-work-projects.test.mjs facet/tide-node-dispatch.test.mjs lib/node-lease-reclaim.test.js",
+        "result": "exit 0；tests 36 / pass 36 / fail 0（既有 work 内核、project/node 路由、tide-node-dispatch、node-lease-reclaim 回归全绿）",
+        "status": "passed"
+      },
+      {
+        "command": "env -u FACET_WORK_STORE_URL -u FACET_WORK_SPACE -u FACET_HOME -u FACET_PACKS_DIR -u FACET_PROFILES_DIR -u FACET_ROOT node --test facet/cli/work-commands.test.mjs",
+        "result": "exit 0；tests 24 / pass 23 / fail 0 / skipped 1（skipped 为未设 FACET_WORK_STORE_TEST_URL 的 PG 可选用例）；含新增 CLI 用例 --node-profile 上报画像 → 两无 GPU 节点跳过 → 匹配节点执行 → 真实 sqlite store run 事件 node/labels",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs node-profile-placement",
+        "result": "exit 0；node-profile-placement: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate node-profile-placement --strict",
+        "result": "exit 0；Change 'node-profile-placement' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing-runtime.yaml",
+        "result": "exit 0；product-blueprints/wanxing-runtime.yaml: OK — 11 story(ies), version 5；✔ strict 通过（未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "全仓仍有其他并行 change 的既有违反；输出中不含 node-profile-placement 或 us-wxr-node-placement 相关条目（本 change 双侧登记无红）",
+        "status": "failed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; ... validate change-summary / architecture-impact instances'",
+        "result": "exit 0；两个对象实例 status=present，checks=[no-placeholder-markers, refs-resolve]，errors=[]、warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "共享账本（同一 --space）内未升级的旧 bundle 节点不认识 requires.resources，仍会照常抢走 gpu 等资源卡（与 requires.project 相同的升级前提）：所有节点需同步升级含本能力的 bundle。",
+      "未显式传 --node-profile / FACET_WORK_NODE_PROFILE 的节点自动探测 cpu/mem/disk/os 且 gpu 保守默认 0：有 GPU 的机器必须显式声明 gpu 数，否则 gpu>0 的 work 永远不会落到它。",
+      "自动探测的 os 取 process.platform（linux/darwin/win32），显式画像可写任意小写字符串；卡片 requires.resources.os 与画像 os 必须完全一致（大小写不敏感）才匹配，跨口径（如 windows vs win32）需显式声明统一。",
+      "磁盘自动探测取 process.cwd() 所在文件系统，statfsSync 不可用/失败时 disk=null（不满足任何 disk 请求，不会编造容量）；节点画像在引擎生命周期内固定，变更需重启节点进程。",
+      "work 状态集合（WORK_STATES 封闭 8 态）不含名为 queued 的状态，验收语义的 queued 由既有 pending 承载；未改状态集合。",
+      "工作包未改 product-blueprints/wanxing-runtime.yaml 与历史归档：故事 status 仍 ready/verdict 由 Tide 在 acceptance 证据结算后裁决。",
+      "全仓 check-product-blueprint.mjs changes --strict 仍有其他并行 change 的既有红，与本包无关；本包相关条目未出现在红名单。"
+    ],
+    "followUps": [
+      "Tide 结算 us-wxr-node-placement 的 A1/A2 场景证据后按流程晋级故事状态（不手改蓝图）。",
+      "后续把含节点画像能力的 bundle 部署到 fleet 三台 Windows 节点，并给有 GPU 的机器显式配置 --node-profile / FACET_WORK_NODE_PROFILE。",
+      "如后续需要按标签精确筛选（quota/型号/region）或跨节点重调度，可在 requires.resources 之外扩展独立选择器，不复用画像五字段。"
+    ]
+  },
+  "refs": [
+    { "id": "work-kernel", "path": "../../../../../packages/facet-kernel/src/work.js" },
+    { "id": "kernel-index-exports", "path": "../../../../../packages/facet-kernel/src/index.js" },
+    { "id": "work-cli", "path": "../../../../../facet/cli/work-commands.mjs" },
+    { "id": "node-placement-tests", "path": "../../../../../test/facet-work-node-placement.test.mjs" },
+    { "id": "work-cli-tests", "path": "../../../../../facet/cli/work-commands.test.mjs" },
+    { "id": "story-evidence-probe", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" },
+    { "id": "change-proposal", "path": "../../../../../openspec/changes/node-profile-placement/proposal.md" },
+    { "id": "change-acceptance", "path": "../../../../../openspec/changes/node-profile-placement/acceptance.yaml" },
+    { "id": "change-spec-delta", "path": "../../../../../openspec/changes/node-profile-placement/specs/node-profile-placement/spec.md" },
+    { "id": "change-tasks", "path": "../../../../../openspec/changes/node-profile-placement/tasks.md" },
+    { "id": "work-nodes-runbook", "path": "../../../../../docs/facet-work-nodes.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/wanxing-runtime.yaml" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-015 补全 us-wxr-node-placement：work 内核新增节点画像 profile/labels 上报与 requires.resources 资源匹配放置（no_matching_node 保持 pending，run 事件记录 node/labels），CLI 新增 --node-profile/FACET_WORK_NODE_PROFILE，补建 change node-profile-placement 与 A1/A2 场景判据，A1/A2 与相关单测全绿；补全变更摘要对象实例并置 status=review。"
+    }
+  ]
+}

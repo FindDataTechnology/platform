@@ -660,6 +660,35 @@ const CHECKS = {
     const receipt = loadDeployServeReceipt(root);
     return `${probeLine}；回执 ${DEPLOY_SERVE_RECEIPT}（${receipt.date}，fd-wanxing@${receipt.subject.commit.slice(0, 7)}）`;
   },
+  "us-wxr-node-placement.A1": () => {
+    // 真跑 work 内核（内存账本 + 两个无 GPU 节点引擎）：gpu=1 的 work 在两个
+    // 无 GPU 节点上都保持 pending，tick skipped 给出 no_matching_node +
+    // unmatched gpu(1>0)，不执行、不落 run/ledger/settlement。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1 ", "test/facet-work-node-placement.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`node-placement A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：gpu=1 work 在两台无 GPU 节点保持 queued(pending) 并给出 no_matching_node/gpu 1>0 无匹配原因";
+  },
+  "us-wxr-node-placement.A2": () => {
+    // 真跑 work 内核：匹配画像（gpu=1 + cpu/mem/disk/os）的节点上线后再次
+    // tick 领取并执行，run 事件记录 node 与 labels 快照，ledger/evidence 各一条。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2 ", "test/facet-work-node-placement.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`node-placement A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：匹配画像节点上线后领取并执行 work，run 事件记录 node/labels";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
