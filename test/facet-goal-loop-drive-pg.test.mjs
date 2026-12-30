@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import { createGoalLoopStore, GOAL_ADVISORY_LOCK_NAMESPACE } from "../lib/goal-loop-store.js";
-import { declareGoal, getGoalView } from "../lib/goal-loop-controller.js";
+import { declareGoal, getGoalView, pauseGoal, resumeGoal } from "../lib/goal-loop-controller.js";
 import { GOAL_LOOP_SCHEMA, createGoalRecord, createRound } from "../lib/goal-loop.js";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
 import { createWorkEngine, createSessionHarnessExecutor } from "../packages/facet-kernel/src/work.js";
@@ -354,6 +354,55 @@ test("real PG: drive records the owning node on the round itself (pin and pool)"
     // The round record survives a read-back from PG (it is persisted, not just in memory).
     const view = await getGoalView({ store, goalId: "drive-node-pool", now: T0 + 1000 });
     assert.equal(view.rounds[0].execution.node, "win-admin");
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: a parallel goal opens several rounds in one pass, one card per node", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "parallel-"));
+    const { engine } = makeWorkEngine({ capabilities: [] });
+    const contract = goalContract("drive-parallel", {
+      budget: { maxRounds: 6, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      candidates: [
+        { id: "p-one", title: "并行一号", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 },
+        { id: "p-two", title: "并行二号", evidence: ["e2"], value: 8, cost: 1, riskReduction: 1 },
+        { id: "p-three", title: "并行三号", evidence: ["e3"], value: 7, cost: 1, riskReduction: 1 },
+      ],
+      execution: {
+        space: "goal-drive-test",
+        nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"],
+        maxParallel: 3,
+        workerCapabilities: [],
+        allowedHarnesses: [],
+        maxTokens: 5000,
+        deadlineSeconds: 300,
+      },
+    });
+    await declareGoal({ store, contract, now: T0 });
+    const d = await driveGoal({ store, goalId: "drive-parallel", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+
+    const started = d.actions.filter((a) => a.action === "start_round").map((a) => a.roundNumber);
+    assert.deepEqual(started, [1, 2, 3], "all three parallel slots open in a single pass");
+    const waits = d.actions.filter((a) => a.action === "waiting_work");
+    assert.equal(waits.length, 3, "each parallel round parks its own card");
+    assert.deepEqual(waits.map((w) => w.roundId), ["drive-parallel:r1", "drive-parallel:r2", "drive-parallel:r3"]);
+
+    const cards = ["r1", "r2", "r3"].map((r) => engine.get(`goal-drive-parallel-${r}-a1-c0`));
+    assert.deepEqual(cards.map((c) => c?.card?.requires?.node), ["win-admin", "win-xinru2-acp", "win-xinru3"]);
+    assert.deepEqual(cards.map((c) => c?.state), ["pending", "pending", "pending"]);
+    // distinct candidates, no double-start of the same one
+    const view = await getGoalView({ store, goalId: "drive-parallel", now: T0 + 1000 });
+    assert.deepEqual(view.rounds.map((r) => r.candidateId).sort(), ["p-one", "p-three", "p-two"]);
+    assert.deepEqual(view.rounds.map((r) => r.execution.node), ["win-admin", "win-xinru2-acp", "win-xinru3"]);
+    assert.equal(view.stats.openRounds, 3);
+
+    // A fourth pass must not open a fourth round while the pool is full.
+    const again = await driveGoal({ store, goalId: "drive-parallel", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 2000 });
+    assert.equal(again.actions.filter((a) => a.action === "start_round").length, 0);
+    assert.equal(again.actions.filter((a) => a.action === "waiting_work").length, 3);
   } finally {
     await store.close?.();
   }
@@ -1307,3 +1356,45 @@ test("spawned facet goal continue --all --watch isolates per-goal errors and kee
   assert.equal(acpPromptEvents(fx.acpLog).length, 1, "no ACP turn from the failing attempts");
 });
 
+
+test("real PG: pausing a parallel goal parks every open round, resuming cancels them all", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "pause-parallel-"));
+    const { engine } = makeWorkEngine({ capabilities: [] });
+    const contract = goalContract("pause-parallel", {
+      budget: { maxRounds: 6, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      candidates: [
+        { id: "q-one", title: "暂停一号", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 },
+        { id: "q-two", title: "暂停二号", evidence: ["e2"], value: 8, cost: 1, riskReduction: 1 },
+      ],
+      execution: {
+        space: "goal-drive-test",
+        nodes: ["win-admin", "win-xinru2-acp"],
+        maxParallel: 2,
+        workerCapabilities: [],
+        allowedHarnesses: [],
+        maxTokens: 5000,
+        deadlineSeconds: 300,
+      },
+    });
+    await declareGoal({ store, contract, now: T0 });
+    await driveGoal({ store, goalId: "pause-parallel", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    let view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 1000 });
+    assert.equal(view.stats.openRounds, 2, "two rounds in flight before the pause");
+
+    const paused = await pauseGoal({ store, goalId: "pause-parallel", note: "operator", now: () => T0 + 2000 });
+    assert.equal(paused.pausedRounds, 2);
+    view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 2000 });
+    assert.equal(view.goal.status, "paused");
+    assert.deepEqual(view.rounds.map((r) => r.status), ["paused", "paused"], "both parallel rounds are parked");
+
+    const resumed = await resumeGoal({ store, goalId: "pause-parallel", now: () => T0 + 3000 });
+    assert.equal(resumed.goal.status, "active");
+    view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 3000 });
+    assert.deepEqual(view.rounds.map((r) => r.status), ["cancelled", "cancelled"], "resume retires every parked round");
+    assert.equal(view.stats.openRounds, 0);
+  } finally {
+    await store.close?.();
+  }
+});
