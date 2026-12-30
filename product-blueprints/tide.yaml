@@ -1470,7 +1470,7 @@ user_stories:
 history:
 - version: 66
   date: '2026-12-30'
-  note: "fast-sprint 默认集中验证 workflow 切回全量 ci.yml 后的真实端到端收尾：公开快照 CI 基线修复（model-training locale、rbac host 清单、Dockerfile facet modules、unit shard1/4/5/6/8 夹具与数据、pack dashboard 无 PG 夹具鉴权、research-lean-proof README 脱敏、AbilityPortfolioBoard 多余 hook 依赖）并落地迭代记录 docs/tide/iterations/tide-workflow-governance-20261230/；batch-5 16/17 job success（全 unit shard + 4 e2e shard 绿），聚合门禁暴露的 facet-pack-dashboard-ia 403 以 27313455e7 修复，最终复验：__CENTRAL_VERIFY_RESULT__；保持 ready 不伪造 verified。"
+  note: "fast-sprint 默认集中验证 workflow 切回全量 ci.yml 后的真实端到端收尾：公开快照 CI 基线修复（model-training locale、rbac host 清单、Dockerfile facet modules、unit shard1/4/5/6/8 夹具与数据、pack dashboard 无 PG 夹具鉴权、research-lean-proof README 脱敏、AbilityPortfolioBoard 多余 hook 依赖）并落地迭代记录 docs/tide/iterations/tide-workflow-governance-20261230/；batch-5 16/17 job success（全 unit shard + 4 e2e shard 绿），聚合门禁暴露的 facet-pack-dashboard-ia 403 以 27313455e7 修复，batch-11 最终复验 17/17 job success（verified commit 433ad465de，快照 82b2d73f8，run 52658132410），公开快照再经公开 main 全量 ci.yml 验证；保持 ready 不伪造 verified。"
 - version: 65
   date: '2026-12-30'
   note: 新增 us-tide-coding-pack-over-facet-dispatch——Tide 派发内核上移到 FACET 并注册为 tide coding 适配器（server/tide-pack.js），server/tide-dispatch.js 留兼容 facade；既有 Tide 派发/收敛/门禁/槽位验收保持全绿。
