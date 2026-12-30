@@ -116,8 +116,8 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 `env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。
 
-> **勘误（2026-12-30 晚补）**：本节原始标题写的是「Windows admin」，但当时实际执行机是 **`windows-laptop`（`100.64.0.10`，主机名 `LAPTOP-IH588MLQ`，装有 360 安全软件三驱动）**，台账里被误命名为 `win-admin`。
-> 真正的 admin 机是 **`windows-admin`（`100.64.0.5`）**，两者不是同一台机器。本节关于 `Access is denied` / 9222 无 CDP 的结论**只对 laptop 成立**，见下一节对 admin 的实测。
+> **勘误（2026-12-30 晚补）**：本节原始标题写的是「Windows admin」，但当时实际执行机是 **`windows-laptop`（tailnet 地址已脱敏，主机名 `LAPTOP-IH588MLQ`，装有 360 安全软件三驱动）**，台账里被误命名为 `win-admin`。
+> 真正的 admin 机是 **`windows-admin`（tailnet 地址已脱敏）**，两者不是同一台机器。本节关于 `Access is denied` / 9222 无 CDP 的结论**只对 laptop 成立**，见下一节对 admin 的实测。
 
 ## 多机执行面：Windows admin 已进同一 work 账本（2026-12-30 补）
 
@@ -150,7 +150,7 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 - 件包自带 `package.json`（`"type": "module"`），没有它 `.js` 会被当 CJS 解析而报错；
 - 断言只看「是否以 `pass ` 开头且退出 0」，不看文字顺序，双语输出不影响判定。
 
-## 真正的 windows-admin（100.64.0.5）承接 ACP：已跑通并常驻（2026-12-30 夜补）
+## 真正的 windows-admin（tailnet 地址已脱敏）承接 ACP：已跑通并常驻（2026-12-30 夜补）
 
 上一节描述的 laptop 结论（`doubao.exe` 从 node spawn 一律 `EPERM`、`Access is denied`）**不适用于 admin**。admin 是 MSYS2 bash 环境（`MINGW64_NT-10.0-19044`），node `v24.20.0`，从零装齐后**能真跑 ACP 会话并把结果回并账本**。
 
@@ -158,7 +158,7 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 | 项 | windows-laptop | windows-admin |
 |---|---|---|
-| tailnet | `100.64.0.10` | `100.64.0.5` |
+| tailnet | 已脱敏（`windows-laptop`） | 已脱敏（`windows-admin`） |
 | 主机名 | `LAPTOP-IH588MLQ` | `desktop-f05d818bf8004192-20260821161137715` |
 | shell | PowerShell | MSYS2 bash |
 | 安全软件 | 360（`360AntiSteal/360Box64/360FsFlt` + `360tray/safesvr/ZhuDongFangYu`） | 无 |
@@ -217,5 +217,5 @@ admin 节点原声明含 `cql`，但该机没有可验证的 CQL 实现，已收
 ### 结论与边界
 
 - 「多机共同处理」在 ACP 这一层对真 admin 机成立：同一份 PG 账本、同一租约、同一证据表，`work nodes` 里 `win-admin` 为 `online`。
-- `win-xinru2`（`100.64.0.19`）/ `win-xinru3`（`100.64.0.7`）尚未接入 ACP：本机到这两台只有 password 认证入口（`ssh-config.json` 无 `privateKey`），密钥登录被拒，**未取得凭据前不声称可用**。
+- `win-xinru2` / `win-xinru3`（tailnet 地址已脱敏）尚未接入 ACP：本机到这两台只有 password 认证入口（`ssh-config.json` 无 `privateKey`），密钥登录被拒，**未取得凭据前不声称可用**。
 - laptop 仍可作引擎件与件包来源，但不宜再作 ACP 节点（360 拦截为机器级策略，非配置问题）。
