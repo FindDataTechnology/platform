@@ -405,9 +405,11 @@ const PACKS_ROOT = process.env.FP_PACKS_ROOT || join(REPO, "..", "fleet-packs");
 const ROLES_MANIFEST = join(PACKS_ROOT, "tide", "tide-coding-roles", "manifest.json");
 const packSkip = existsSync(ROLES_MANIFEST) ? false : `fleet-packs checkout not found at ${PACKS_ROOT}`;
 
-// The duty matrix (notes/role-tooling-research.md §三 + design D10). Six rows,
-// six different faces — the point of the matrix is that the six labels are NOT
-// collapsed into three at the bridge either.
+// The duty matrix (notes/role-tooling-research.md §三 + design D10). One row per
+// role the pack declares; the point of the matrix is that the labels are NOT
+// collapsed into three at the bridge either. tide-operator (运维岗, added to
+// fleet-packs after the first six) shares the proposer's "docs" face, and like
+// every non-conductor role gets only report_status + escalate at the bridge.
 const TIDE_FACES = {
   "tide-dispatch": "orchestrate",
   "tide-proposer": "docs",
@@ -415,6 +417,7 @@ const TIDE_FACES = {
   "tide-reviewer": "review",
   "tide-verifier": "verify",
   "tide-steward": "merge",
+  "tide-operator": "docs",
 };
 const TIDE_BRIDGE = {
   "tide-dispatch": [
@@ -427,14 +430,17 @@ const TIDE_BRIDGE = {
   "tide-reviewer": ["report_status", "escalate"],
   "tide-verifier": ["report_status", "escalate"],
   "tide-steward": ["report_status", "escalate", "decision_queue", "decision_resolve", "decision_escalate_to_owner"],
+  "tide-operator": ["report_status", "escalate"],
 };
 const HEAD_ONLY = ["fleet_list", "fleet_spec_read", "fleet_turns_read"];
 
 const tidePack = () => JSON.parse(readFileSync(ROLES_MANIFEST, "utf8"));
 
-await test("pack: all six permission labels declare the duty matrix's toolFace", { skip: packSkip }, () => {
+await test("pack: every permission label declares the duty matrix's toolFace", { skip: packSkip }, () => {
   const roles = tidePack();
-  assert.equal(roles.agents.length, 6);
+  // Roster equality, both ways: a pack role with no duty-matrix row (new role
+  // not yet ruled on) and a stale row with no pack role both fail here.
+  assert.deepEqual(roles.agents.map((a) => a.id).sort(), Object.keys(TIDE_FACES).sort(), "pack roster == duty matrix roster");
   for (const [id, face] of Object.entries(TIDE_FACES)) {
     const agent = roles.agents.find((a) => a.id === id);
     assert.ok(agent, `pack is missing ${id}`);

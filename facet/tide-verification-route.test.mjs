@@ -188,26 +188,39 @@ test("sync iteration bundle is listed and served by customer evidence APIs with 
     assert.equal(listed.bundleId, "tide-iteration-ci-777");
     assert.equal(listed.title, "迭代验证证据 ci-777");
     assert.equal(listed.verdict, "pass");
-    assert.equal(listed.scenarioCount, 1);
+    assert.equal(listed.customerVisible, true);
+    assert.equal(listed.scenarioCount, 2, "all bound pass scenarios are counted, including non-visual ones");
     assert.equal(listed.artifactCount, 2, "only customer screenshot + video count; internal TAP log excluded");
 
     const detailRes = await fetch(`${base}/api/tide/evidence-bundle?path=${encodeURIComponent(listed.path)}`);
     assert.equal(detailRes.status, 200);
     const detail = await detailRes.json();
     assert.equal(detail.ok, true);
+    assert.equal(detail.bundle.scenarios, 2);
+    assert.equal(detail.bundle.artifacts, 2);
     assert.equal(detail.customerView.schema, "verify-evidence-customer/1");
-    assert.equal(detail.customerView.scenarios.length, 1);
-    assert.equal(detail.customerView.scenarios[0].title, "演示：用户可见的本次迭代实际界面");
-    assert.deepEqual(detail.customerView.scenarios[0].artifacts.map((a) => a.kind).sort(), ["screenshot", "video"]);
+    assert.equal(detail.customerView.scenarios.length, 2);
+    const nodeScenario = detail.customerView.scenarios.find((sc) => sc.id === "demo-node");
+    assert.ok(nodeScenario, "non-visual node scenario appears in customer view");
+    assert.equal(nodeScenario.result, "pass");
+    assert.equal(nodeScenario.evidenceMode, "mock");
+    assert.equal(nodeScenario.note, "临时夹具");
+    assert.ok(nodeScenario.expected.length > 0);
+    assert.match(nodeScenario.actual, /测试选择器/);
+    assert.deepEqual(nodeScenario.testSelectors, ["node:tests/demo.test.mjs"]);
+    assert.deepEqual(nodeScenario.artifacts, [], "non-visual scenario has zero customer attachments");
+    const browserScenario = detail.customerView.scenarios.find((sc) => sc.id === "demo-browser");
+    assert.equal(browserScenario.title, "演示：用户可见的本次迭代实际界面");
+    assert.deepEqual(browserScenario.artifacts.map((a) => a.kind).sort(), ["screenshot", "video"]);
     assert.equal(JSON.stringify(detail.customerView).includes("demo.tap"), false, "internal node log never leaks to customer view");
 
-    const shot = detail.customerView.scenarios[0].artifacts.find((a) => a.kind === "screenshot");
+    const shot = browserScenario.artifacts.find((a) => a.kind === "screenshot");
     const img = await fetch(`${base}${shot.url}`);
     assert.equal(img.status, 200);
     assert.equal(img.headers.get("content-type"), "image/png");
     assert.deepEqual(Buffer.from(await img.arrayBuffer()), PNG_1PX);
 
-    const video = detail.customerView.scenarios[0].artifacts.find((a) => a.kind === "video");
+    const video = browserScenario.artifacts.find((a) => a.kind === "video");
     const vid = await fetch(`${base}${video.url}`);
     assert.equal(vid.status, 200);
     assert.match(vid.headers.get("content-type") ?? "", /video\/webm/);

@@ -12,7 +12,7 @@
 //
 //   node --test test/context-surface-acp.test.mjs
 
-import { describe, it } from "node:test";
+import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,6 +23,23 @@ import { readContextSurfaceReceipt } from "../lib/context-surface.js";
 const tmpRoot = mkdtempSync(join(tmpdir(), "acp-context-surface-"));
 process.on("exit", () => rmSync(tmpRoot, { recursive: true, force: true }));
 const quiet = { log() {}, warn() {}, error() {} };
+
+// harden-acp-runtime-boundary D4: materializeAcpWorkspace now REFUSES a
+// deployment whose declared persona/skills did not land (throwing
+// CONTEXT_LANDING_UNSUPPORTED) unless FACET_CONTEXT_LANDING=degrade is set;
+// the refusal itself is pinned by test/runtime-boundary-closure.test.mjs.
+// These cases are about the RECEIPT a degraded deployment leaves behind, so
+// they opt into the recorded degrade mode explicitly.
+function withLandingDegrade(fn) {
+  const prev = process.env.FACET_CONTEXT_LANDING;
+  process.env.FACET_CONTEXT_LANDING = "degrade";
+  try {
+    return fn();
+  } finally {
+    if (prev === undefined) delete process.env.FACET_CONTEXT_LANDING;
+    else process.env.FACET_CONTEXT_LANDING = prev;
+  }
+}
 
 function entryFor(descriptor = {}) {
   return {
@@ -46,6 +63,9 @@ function skillContentsFor(paths) {
 }
 
 describe("materializeAcpWorkspace context surface (1.2)", () => {
+  before(() => { process.env.FACET_CONTEXT_LANDING = "degrade"; });
+  after(() => { delete process.env.FACET_CONTEXT_LANDING; });
+
   it("claude-code: lands CLAUDE.md + .claude/skills, receipt sections target the real paths", () => {
     const root = mkdtempSync(join(tmpRoot, "claude-"));
     const spec = materializeAcpWorkspace({
@@ -123,14 +143,14 @@ describe("materializeAcpWorkspace context surface (1.2)", () => {
 
   it("doubao: instructions/skills unmapped with short reasons, no mcp section without mcpServers", () => {
     const root = mkdtempSync(join(tmpRoot, "doubao-"));
-    const spec = materializeAcpWorkspace({
+    const spec = withLandingDegrade(() => materializeAcpWorkspace({
       homeRoot: root,
       agentKey: "packs-p1-a1",
       entry: entryFor(),
       skillContents: skillContentsFor(["sk/test-skill"]),
       harnessName: "doubao",
       log: quiet,
-    });
+    }));
 
     // Nothing landed on disk (install facet absent).
     assert.ok(!existsSync(resolve(spec.workspace, "CLAUDE.md")), "no CLAUDE.md");
@@ -206,14 +226,14 @@ describe("materializeAcpWorkspace context surface (1.2)", () => {
     // The catalog has no record for this binary: serving bare is the contract,
     // and the receipt must name the gap rather than throw or pretend landed.
     const root = mkdtempSync(join(tmpRoot, "unknown-"));
-    const spec = materializeAcpWorkspace({
+    const spec = withLandingDegrade(() => materializeAcpWorkspace({
       homeRoot: root,
       agentKey: "packs-p1-a1",
       entry: entryFor({ mcpServers: ["server-1"] }),
       skillContents: skillContentsFor(["sk/test-skill"]),
       harnessName: "acp-unregistered-x",
       log: quiet,
-    });
+    }));
 
     const receipt = JSON.parse(readFileSync(resolve(spec.workspace, ".facet-context-surface.json"), "utf8"));
     assert.strictEqual(receipt.harness, "acp-unregistered-x");
@@ -272,14 +292,14 @@ describe("materializeAcpWorkspace context surface (1.2)", () => {
   it("legacy unmapped is derived from the receipt's structured unmapped sections", () => {
     // Unknown harness (no catalog record): all three declared parts unmapped.
     const unknownRoot = mkdtempSync(join(tmpRoot, "legacy-unknown-"));
-    const unknown = materializeAcpWorkspace({
+    const unknown = withLandingDegrade(() => materializeAcpWorkspace({
       homeRoot: unknownRoot,
       agentKey: "packs-p1-a1",
       entry: entryFor({ mcpServers: ["server-1"] }),
       skillContents: skillContentsFor(["sk/test-skill"]),
       harnessName: "acp-unregistered-x",
       log: quiet,
-    });
+    }));
     assert.deepStrictEqual(unknown.unmapped, ["persona", "skills", "mcpServers"], "legacy names mirror receipt kinds in receipt order");
     const kindToLegacy = { instructions: "persona", skills: "skills", mcp: "mcpServers" };
     assert.deepStrictEqual(
@@ -293,14 +313,14 @@ describe("materializeAcpWorkspace context surface (1.2)", () => {
     // only the persona is unmapped — the skills landed, so the legacy array
     // must not name them just because the harness has no instructions file.
     const cursorRoot = mkdtempSync(join(tmpRoot, "legacy-cursor-"));
-    const cursor = materializeAcpWorkspace({
+    const cursor = withLandingDegrade(() => materializeAcpWorkspace({
       homeRoot: cursorRoot,
       agentKey: "packs-p1-a1",
       entry: entryFor(),
       skillContents: skillContentsFor(["sk/test-skill"]),
       harnessName: "cursor",
       log: quiet,
-    });
+    }));
     assert.deepStrictEqual(cursor.contextSurface.unmapped.map((u) => u.kind), ["instructions"]);
     assert.deepStrictEqual(cursor.unmapped, ["persona"], "legacy unmapped derived from receipt (skills landed)");
     assert.strictEqual(cursor.contextSurface.unmapped[0].reason, "no_instructions_file");

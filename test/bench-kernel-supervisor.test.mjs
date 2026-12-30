@@ -242,7 +242,12 @@ test("managed kernel restarts after an unexpected exit", async () => {
     assert.equal(started.mode, "managed");
     assert.equal(await supervisor.whenReady(), true);
     const firstPid = supervisor.status().pid;
-    process.kill(firstPid, "SIGKILL");
+    // The supervisor runs the command in its own process group (detached shell).
+    // On POSIX, killing only the group leader can leave the child Node process
+    // holding the port, making the restart fail with EADDRINUSE on Linux; kill
+    // the whole group to simulate the managed kernel actually exiting.
+    if (process.platform === "win32") process.kill(firstPid, "SIGKILL");
+    else process.kill(-firstPid, "SIGKILL");
     await waitFor(() => supervisor.status().restarts >= 1 && supervisor.status().pid && supervisor.status().pid !== firstPid, {
       timeoutMs: 6000,
     });
