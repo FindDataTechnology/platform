@@ -27,4 +27,5 @@
 
 - [x] 5.1 本机 runtime 更新到本分支提交，`/api/health` 通过。（见 evidence.md §1）
 - [x] 5.2 真实 `facet chat` 会话在沙箱下跑通一轮（doubao harness `end_turn`，沙箱经伪 agent 自报 `/bin/ps` 被拒实证；见 evidence.md §2b/§3b）。
-- [ ] 5.3 doubao 部署在 fail-closed 下返回 `CONTEXT_LANDING_UNSUPPORTED`（可见面报错文案）。
+- [x] 5.3 doubao 部署在 fail-closed 下返回 `CONTEXT_LANDING_UNSUPPORTED`（可见面报错文案）。
+      `scripts/probe-context-landing.mjs` 5/5：claude-code/codex 落位 `landed` 且 unmapped 为空；doubao/kimi 抛出 `CONTEXT_LANDING_UNSUPPORTED`，文案含 harness 名、缺失部分（persona, skills）与开关 `FACET_CONTEXT_LANDING=degrade`；置该开关后 doubao 得到 `degraded` 而非抛出。

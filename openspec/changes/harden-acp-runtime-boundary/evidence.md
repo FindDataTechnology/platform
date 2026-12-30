@@ -55,3 +55,17 @@ agent 为 `~/.local/share/doubao-native/node_modules/.bin/doubao acp serve -y -C
 
 - 5.2 真实会话完整跑通一轮（阻塞：上游推理 502）。
 - 5.3 真实 doubao 部署在 fail-closed 下返回 `CONTEXT_LANDING_UNSUPPORTED` 可见面文案（需一个真实 pack 驱动的 doubao 部署场景；断言本身已由探针覆盖）。
+
+## 5.3 落位矩阵（2026-12-30 15:0x，`scripts/probe-context-landing.mjs` 5/5）
+
+同一份 descriptor（persona + 一个 skill）跑真实 `materializeAcpWorkspace`：
+
+| harness | 结果 |
+|---|---|
+| claude-code | `landed`，`unmapped=[]` |
+| codex | `landed`，`unmapped=[]` |
+| doubao | `CONTEXT_LANDING_UNSUPPORTED: harness 'doubao' has no native spot for persona, skills; … Set FACET_CONTEXT_LANDING=degrade …` |
+| kimi | 同上（`missing=["persona","skills"]`） |
+| doubao + `FACET_CONTEXT_LANDING=degrade` | `degraded`，不抛 |
+
+改动前 doubao/kimi 是静默落空：部署成功、agent 却读不到声明的 persona 与 skills。现在的拒绝文案同时给出 harness、缺失部分与开关，属于可操作的失败而不是一行无信息异常。
