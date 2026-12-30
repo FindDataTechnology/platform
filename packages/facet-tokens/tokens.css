@@ -95,6 +95,8 @@
   --fc-color-primary: var(--primary);
   --fc-color-primary-hover: var(--primary-deep);
   --fc-color-primary-fg: var(--primary-foreground);
+  /* 主色上的前景（按钮文字/图标）：与 primary-fg 同义，单独留名给「压在强调色块上」的场景。 */
+  --fc-color-on-primary: var(--fc-color-primary-fg);
   --fc-color-primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
   --fc-color-destructive: var(--destructive);
   --fc-color-destructive-hover: var(--destructive-deep);
@@ -115,8 +117,12 @@
   --fc-color-overlay: var(--scrim);
   --fc-radius: var(--radius);
   --fc-radius-sm: calc(var(--radius) * 0.6);
+  /* 中性档：组件里同时有 sm/lg 和直接用 md 的地方，md 就是语义半径原值。 */
+  --fc-radius-md: var(--fc-radius);
   --fc-radius-lg: calc(var(--radius) * 1.4);
   --fc-font-mono: var(--font-mono);
+  /* 代码编辑器等宽族与正文族分开声明，宿主可以只换编辑器字体。 */
+  --fc-code-editor-font: var(--fc-font-mono);
   --fc-skeleton-bg: var(--muted);
   /* The shimmer's highlight step: ui-states builds a three-stop gradient from both
      ends, so a missing highlight makes the whole gradient invalid and every
