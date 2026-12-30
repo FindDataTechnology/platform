@@ -8,11 +8,13 @@
 //   node scripts/domain-pattern.mjs verify --domain <id> [--json] [--strict] [--repo <dir>]
 //   node scripts/domain-pattern.mjs verify --all [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--upgrade] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs apply  --all [--write] [--upgrade] [--json] [--repo <dir>]
 //
 // Exit codes: 0 clean, 1 gaps / validation errors / --strict unmet, 2 usage error.
 
 import path from "node:path";
 import {
+  applyAllDomainPatterns,
   applyDomainPattern,
   loadPatternDocs,
   loadPatternMap,
@@ -102,8 +104,24 @@ function main() {
       }
       process.exit(portfolio.ok ? 0 : 1);
     }
+    if (cmd === "apply" && args.all) {
+      const res = applyAllDomainPatterns({ root, write: Boolean(args.write), upgrade: Boolean(args.upgrade) });
+      if (args.json) console.log(JSON.stringify(res, null, 2));
+      else if (res.error) console.error(`apply --all 失败：${res.error}`);
+      else {
+        console.log(`全量 apply${res.write ? "（已写入）" : "（dry-run）"}${res.upgrade ? " [upgrade]" : ""} ok=${res.ok} domains=${res.domains.length} written=${res.written.length} planned=${res.planned.length}`);
+        for (const d of res.domains) {
+          if (d.skipped) console.log(`  skip ${d.domain}: ${d.skipped}`);
+          else if (d.ok === false) console.log(`  error ${d.domain}: ${d.error}`);
+          else if (d.written.length || d.planned.length) {
+            console.log(`  ${d.domain}: written=${d.written.length} planned=${d.planned.length}${d.written.length ? ` → ${d.written.map((w) => `${w.file}(${w.action} ${w.pin || ""})`).join(", ")}` : ""}`);
+          }
+        }
+      }
+      process.exit(res.ok ? 0 : 1);
+    }
     if (!args.domain) {
-      console.error(`${cmd} 需要 --domain <id>（verify 可用 --all）`);
+      console.error(`${cmd} 需要 --domain <id>（verify/apply 可用 --all）`);
       process.exit(2);
     }
     if (cmd === "plan") {

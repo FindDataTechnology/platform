@@ -128,10 +128,10 @@
 ## 10. 试点与铺开状态（2026-12-31）
 
 **代码与门禁**
-- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `updateMapPatternPinText`；
-- `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply [--write] [--upgrade] [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表），`--json` 输出 `domain-pattern-portfolio/v1`；
+- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern` / `applyAllDomainPatterns`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `updateMapPatternPinText`；
+- `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级），豁免领域跳过；
 - `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`）：校验 5 套范式、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` warning，`behind` 计数；`--strict` 下未 pin 失败）；
-- `lib/domain-pattern.test.mjs`（15 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 21 条）。
+- `lib/domain-pattern.test.mjs`（16 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 22 条）。
 
 **领域 pin（15/17）**
 - `retrieval-catalog@0.1.0`：`serious-text`、`gov-politics`、`education`
@@ -154,7 +154,8 @@
 **版本落后巡检与升级**
 - `check-domain-patterns` 检测 `BLUEPRINT_PATTERN_OUTDATED` 并输出 `behind` 计数；
 - `domain-docs-patrol` 增加 `patternLag` 段：有落后领域时 `ok=false`、`--strict` 失败；`--enqueue` 同时调用 `enqueuePatternLagChanges` 生成幂等升级 change `openspec/changes/domain-pattern-<domain>/`（proposal + tasks：升 pin、跑 verify、复查门禁），不自动改蓝图；
-- 构造器侧 `plan` 对「蓝图与对照表同 pin、但落后最新版本」产出 `upgrade-pattern-pin` 动作；`apply --write --upgrade` 同步改两处：蓝图 `pattern:` 换新版本、`version` +1、`updated` 与 `history` 补登，对照表该领域 `pattern:` 行同步替换；不带 `--upgrade` 时只计划不写入，跨范式（id 不同）或蓝图/对照表 drift 时拒绝升级。
+- 构造器侧 `plan` 对「蓝图与对照表同 pin、但落后最新版本」产出 `upgrade-pattern-pin` 动作；`apply --write --upgrade` 同步改两处：蓝图 `pattern:` 换新版本、`version` +1、`updated` 与 `history` 补登，对照表该领域 `pattern:` 行同步替换；不带 `--upgrade` 时只计划不写入，跨范式（id 不同）或蓝图/对照表 drift 时拒绝升级；
+- 批量推广用 `apply --all [--write] [--upgrade]`：一次扫全部 17 领域（豁免领域自动跳过，不生成幻影 pin 动作），返回每个领域的 written/planned；升级整个范式版本时无需逐领域手工执行。
 
 **试点边界**
 - `apply --write` 对缺失 pin 的蓝图做整套确定性补登：`version` +1、`updated` 改为执行日、在 `updated:` 后插入 `pattern: <id>@<version>`、在 `history` 顶部（无 history 则新建）补一条带日期的记录；已有 pin 的蓝图拒绝覆盖（幂等：再次 apply 无动作）。不自动生成 solution 实例或业务流程代码；
