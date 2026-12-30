@@ -1052,6 +1052,8 @@ test("5.6 zero-paste replace revokes the old PAT best-effort; failure never bloc
 // ── 6.x Credential custody: local-first vault, explicit cloud opt-in ───────
 
 test("6.1 local vault is 0600, sealed at rest, and never copies the token into DB", () => {
+  assert.equal(connectorCredentials.defaultCustody("owner@local"), "local", "loopback local owner defaults to local");
+  assert.equal(connectorCredentials.defaultCustody("hosted@x.test"), "cloud", "hosted identity defaults to cloud");
   connectorCredentials.store({ email: null, token: PAT });
   try {
     const file = process.env.FACET_CONNECTOR_VAULT_PATH;

@@ -23,8 +23,8 @@ import { connectorAbilityDescriptor, listConnectorProviders } from "../../lib/co
 
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 
-function identity(req) {
-  return req.ssoUser || req.user || null;
+function identity(req, ctx = null) {
+  return req.ssoUser || req.user || (typeof ctx?.resolveUser === "function" ? ctx.resolveUser(req) : null) || null;
 }
 
 // Anonymous writes are rejected in hosted mode, exactly like the registry
@@ -32,7 +32,7 @@ function identity(req) {
 // connector MCP connection, so it must belong to an authenticated user.
 function requireOwner(req, res, ctx) {
   if (!ctx.authEnabled) return true;
-  if (!identity(req)?.email) {
+  if (!identity(req, ctx)?.email) {
     res.status(401).json({ error: "Authentication is required" });
     return false;
   }
@@ -176,7 +176,7 @@ export function registerConnectorRoutes(ctx) {
 
   app.get("/api/connector/connection", (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    res.json(connectionPayload(identity(req)?.email ?? null));
+    res.json(connectionPayload(identity(req, ctx)?.email ?? null));
   });
 
   // All accounts of the requesting identity, token-free.
@@ -185,7 +185,7 @@ export function registerConnectorRoutes(ctx) {
     const row = connectorRow();
     const origin = row ? connectorOrigin(row.url) : null;
     res.json({
-      accounts: connectorCredentials.listForClient(identity(req)?.email ?? null),
+      accounts: connectorCredentials.listForClient(identity(req, ctx)?.email ?? null),
       connectorUrl: origin,
       mePath: "/me",
     });
@@ -210,7 +210,7 @@ export function registerConnectorRoutes(ctx) {
     if (custody !== undefined && custody !== null && !connectorCredentials.normalizeCustody(custody)) {
       return res.status(400).json({ error: "Invalid custody (expected local or cloud)" });
     }
-    const user = identity(req);
+    const user = identity(req, ctx);
     const email = user?.email ?? null;
     const mode = connectorCredentials.normalizeCustody(custody) || connectorCredentials.defaultCustody(email);
     if (mode === "cloud" && !db.isDbReady()) {
@@ -260,7 +260,7 @@ export function registerConnectorRoutes(ctx) {
     if (typeof slot !== "string" || !slot.trim()) {
       return res.status(400).json({ error: "Missing slot" });
     }
-    const user = identity(req);
+    const user = identity(req, ctx);
     const email = user?.email ?? null;
     const target = connectorCredentials.list(email).find((account) => account.slot === slot.trim());
     if (!target) {
@@ -281,7 +281,7 @@ export function registerConnectorRoutes(ctx) {
   // "move to this device" actions in the connect panel.
   app.put("/api/connector/connection/custody", (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    const user = identity(req);
+    const user = identity(req, ctx);
     const email = user?.email ?? null;
     const { slot, custody } = req.body || {};
     const name = typeof slot === "string" && slot.trim() ? slot.trim() : "default";
@@ -307,7 +307,7 @@ export function registerConnectorRoutes(ctx) {
   // revoked best-effort first.
   app.delete("/api/connector/connection", async (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    const user = identity(req);
+    const user = identity(req, ctx);
     const email = user?.email ?? null;
     const slot = typeof req.query.slot === "string" && req.query.slot.trim() ? req.query.slot.trim() : "default";
     const row = connectorRow();
@@ -339,7 +339,7 @@ export function registerConnectorRoutes(ctx) {
     if (!db.isDbReady()) {
       return res.status(503).json({ state: "unknown", code: "db_unavailable" });
     }
-    const email = identity(req)?.email ?? null;
+    const email = identity(req, ctx)?.email ?? null;
     const bindingsModule = await import("../../connector-bindings.js");
     const client = bindingsModule.tenantClient(email);
     // No origin (self-hosted without a connector row) or no active token: we
