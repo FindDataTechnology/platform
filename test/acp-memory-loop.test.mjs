@@ -202,3 +202,30 @@ test("FACET_MEMORY_CREDENTIAL_FILE arms the mount without putting the token in c
   const missing = loadConfig({ FACET_MEMORY_CREDENTIAL_FILE: path.join(dir, "nope") });
   assert.equal(Boolean(missing.memoryUrl && missing.memoryToken), false, "unreadable file degrades to no mount");
 });
+
+test("registry forwards memoryPrefacePrefix into the ACP adapter's spawnSpec", async () => {
+  // 线上 2026-12-31 实证：manager 打了 `memory preface mcp-recent entries=8 chars=1055`
+  // 之后，registry.create 用白名单重建 spawnSpec 时丢了这个字段，ACP 首轮 prompt
+  // 里根本没有记忆。这里锁住转发契约：manager 给的 prefix 必须原样到适配器。
+  const { createHarnessRegistry } = await import("../agent-runner/harness/registry.js");
+  const quiet = { info() {}, log() {}, warn() {}, error() {} };
+  const registry = createHarnessRegistry({ acpCommands: { "acp-claude-code": ["true"] }, log: quiet });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fdmem-reg-"));
+  const prefix = "## 岗位记忆（开场召回 · fd-memory · 最近条目）\n\n- x";
+  const adapter = registry.create("acp-claude-code", {
+    key: "packs-test-agent",
+    log: quiet,
+    spawnSpec: {
+      command: "true", args: [], cwd: dir, env: {}, provider: "p", model: "m",
+      acpMcpServers: [], memoryPrefacePrefix: prefix,
+    },
+  });
+  assert.equal(adapter.spawnSpec.memoryPrefacePrefix, prefix, "prefix must ride into the adapter");
+
+  const bare = registry.create("acp-claude-code", {
+    key: "packs-test-agent",
+    log: quiet,
+    spawnSpec: { command: "true", args: [], cwd: dir, env: {}, provider: "p", model: "m" },
+  });
+  assert.equal(bare.spawnSpec.memoryPrefacePrefix, undefined, "absent prefix stays absent");
+});
