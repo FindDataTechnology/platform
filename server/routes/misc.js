@@ -10,7 +10,13 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 import fs from "node:fs";
 import express from "express";
 import { WEB_DIST } from "../context.js";
-import { applySpaHeaders, SHELL_CACHE_CONTROL, stripCopilotLoader } from "../../lib/spa-static-headers.js";
+import {
+  applySpaHeaders,
+  hasBrowserSession,
+  SHELL_CACHE_CONTROL,
+  shellHtmlForVisitor,
+  stripCopilotLoader,
+} from "../../lib/spa-static-headers.js";
 import { sendDomainsCatalog } from "../../lib/domains-catalog.js";
 import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
@@ -1306,8 +1312,21 @@ export function registerStaticAndFallback(ctx) {
       res.status(502).end("page unavailable");
     }
   });
-  app.get(/^\/(?!api\/|external\/|assets\/).*/, (_req, res) => {
-    res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL } });
+  app.get(/^\/(?!api\/|external\/|assets\/).*/, (req, res) => {
+    // 匿名访客（没有 paas_session）拿裁剪壳：不挂萬星副驾，省 ≈119KB 首屏 JS，也
+    // 避免匿名态副驾打 wanxing packs 接口留 401/409/429。登录态原样下发完整壳。
+    res.setHeader("Vary", "Cookie");
+    if (!hasBrowserSession(req.headers.cookie)) {
+      res.setHeader("Cache-Control", SHELL_CACHE_CONTROL);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      try {
+        res.send(shellHtmlForVisitor(fs.readFileSync(path.join(WEB_DIST, "index.html"), "utf8"), { cookieHeader: req.headers.cookie }));
+      } catch {
+        res.status(502).end("page unavailable");
+      }
+      return;
+    }
+    res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL, Vary: "Cookie" } });
   });
 }
 

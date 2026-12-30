@@ -20,7 +20,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { healthIdentity } from "../server/logto-auth.js";
 import { meetingCapability } from "../server/meeting-capability.js";
-import { applySpaHeaders, SHELL_CACHE_CONTROL, stripCopilotLoader } from "../lib/spa-static-headers.js";
+import {
+  applySpaHeaders,
+  hasBrowserSession,
+  SHELL_CACHE_CONTROL,
+  shellHtmlForVisitor,
+  stripCopilotLoader,
+} from "../lib/spa-static-headers.js";
 import { sendDomainsCatalog } from "../lib/domains-catalog.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
 import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
@@ -488,8 +494,22 @@ app.get(/^\/login\/?$/, (_req, res) => {
     res.status(502).end("page unavailable");
   }
 });
-app.get(/^\/(?!api\/|external\/|auth\/|healthz$|readyz$|assets\/|zhiyu\/embed\/|zhiyu\/join\/|zhiyu\/widget).*/, (_req, res) => {
-  res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL } });
+app.get(/^\/(?!api\/|external\/|auth\/|healthz$|readyz$|assets\/|zhiyu\/embed\/|zhiyu\/join\/|zhiyu\/widget).*/, (req, res) => {
+  // 匿名访客（没有 paas_session）走的也是匿名第一屏：不挂副驾，省 ≈119KB 首屏 JS，
+  // 也避免副驾在匿名态打 wanxing packs 接口留 401/409/429 控制台错。登录态请求
+  // 仍然原样拿完整壳（产品页副驾不变）。Vary: Cookie 防止共享缓存串味。
+  res.setHeader("Vary", "Cookie");
+  if (!hasBrowserSession(req.headers.cookie)) {
+    res.setHeader("Cache-Control", SHELL_CACHE_CONTROL);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    try {
+      res.send(shellHtmlForVisitor(readFileSync(path.join(WEB_DIST, "index.html"), "utf8"), { cookieHeader: req.headers.cookie }));
+    } catch {
+      res.status(502).end("page unavailable");
+    }
+    return;
+  }
+  res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL, Vary: "Cookie" } });
 });
 
 // Bind-code minting for the web side: an authenticated BROWSER session (the
