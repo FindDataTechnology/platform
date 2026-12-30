@@ -159,6 +159,14 @@ node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 `working` 躺着，看板上和真在跑一模一样。两处一起修：`recoverStaleWorking(now, lane)`
 按 lane 扫，单 lane tick 传自己的 lane，`recoverStale()` 覆盖全部被服务的 lane。
 
+**死法四：跑了、产物也在，却被判成失败。** 上面三条修完，`content-ops` 那批卡真的跑起来了，
+产物也确实落盘（`output/content/{EP02-platform-film,DOM-CS,WEB}/*.md` 都在，非空），可判定还是
+`artifact-exists fail`——因为卡里没声明 `input.cwd`，相对产物路径就按 worker 的 cwd
+（`~/.facet/runtime/content-lane`）解析，而 agent 是照 prompt 在内容仓库里写的。产物对、判定错，
+台账上却只表现为一张 `predicate_failed` 的卡。口径不动（仍按运行上报的 workspace 解析），
+但 `declare` 现在当场把这条说出来：卡里是相对产物路径又没声明 `input.cwd` 时返回 `warnings`，
+声明了 cwd 就静默。
+
 **`facet work audit`**：把三类死法变成可监控的输出。按 space 给出
 `pending / due / dead / working / failed / abandoned / nextAt`、谁在服务（live 节点的
 `spaces` 心跳，本机 driver 则看未过期的 tick 租约），以及 `problems`：
