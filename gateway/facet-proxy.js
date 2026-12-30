@@ -190,6 +190,8 @@ export const FACET_HOSTED_SURFACE_PATHS = [
   "/api/abilities/*",
   "/api/ability-catalog",
   "/api/ability-inventory",
+  "/api/ability-ops",
+  "/api/ability-ops/*",
   "/api/dashboards",
   "/api/dashboards/*",
   "/api/workbench-specs",

@@ -62,6 +62,7 @@ Base 当前不是「一两个页面漏了接线」，而是**共享 UI 已经先
     | --- | --- |
     | `/api/abilities`、`/api/abilities/*` | 版本化 Ability 注册表 |
     | `/api/ability-catalog`、`/api/ability-inventory` | Ability 目录 / 组合看板 |
+    | `/api/ability-ops`、`/api/ability-ops/*` | Workbench widget 的 ability op 读面 |
     | `/api/workbench-specs`、`/api/workbench-specs/*` | Workbench 规格 |
     | `/api/dashboards`、`/api/dashboards/*` | 统一看板读面 |
     | `/api/whoami` | 共享 Pack 组件的身份读取 |
