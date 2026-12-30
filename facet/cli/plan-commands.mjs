@@ -31,7 +31,7 @@ const USAGE = [
   "facet plan list",
   "facet plan show --id planId",
   "facet plan validate --file plan.json",
-  "facet plan apply --id planId --target tide|work [--space content] --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..TIDE_SLOT_TARGET",
+  "facet plan apply --id planId --target tide|work [--space content] [--workspace /abs/dir] --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..TIDE_SLOT_TARGET",
   "facet plan status --id planId --db sqlite",
   "facet plan run --file goal.json --repo . --harness doubao --out plan.json",
 ];

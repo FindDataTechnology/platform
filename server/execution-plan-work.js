@@ -29,13 +29,15 @@ function roleOf(plan, roleId) {
  * 一张卡给执行会话的提示词：计划级上下文（目标、仓库、波次位置）+ 这张卡的
  * approach / 文件范围 / 上游产物要求。不做任何"替我思考"的加工。
  */
-export function planCardWorkPrompt(plan, card, { schedule = null } = {}) {
+export function planCardWorkPrompt(plan, card, { schedule = null, workspace = null } = {}) {
   const role = roleOf(plan, card.role);
   const wave = schedule?.waves?.find((w) => w.cards.includes(card.id)) ?? null;
+  const ws = workspace || plan.workspace || null;
   const lines = [
     `# 执行计划 ${plan.planId} — ${card.title}`,
     "",
     `计划目标：${plan.objective ?? plan.title ?? plan.planId}`,
+    ws ? `工作目录：${ws}（卡里的相对路径、产物断言都以它为根）` : null,
     plan.goalId ? `目标单：${plan.goalId}` : null,
     wave ? `波次：第 ${wave.index} 波（同波：${wave.cards.join(", ")}）` : null,
     `岗位：${card.role}${role?.kind ? `（${role.kind}）` : ""}`,
@@ -64,6 +66,7 @@ export function planCardWorkPrompt(plan, card, { schedule = null } = {}) {
  * @param {number} [opts.atDelayMs]  第一波到期延迟（默认 2s，避免"声明即过期"）
  * @param {string} [opts.harness]    指定 harness（写进 input.harness + allowed_harnesses）
  * @param {number} [opts.deadlineSeconds] 每张卡的 seconds_max（默认 1800）
+ * @param {string} [opts.workspace]  覆盖 plan.workspace 的工作目录（写进每张卡的 input.cwd）
  * @returns {{ cards: object[], idByPlanCard: Record<string,string>, mergeId: string|null }}
  */
 export function planToRunCards(rawPlan, {
@@ -72,6 +75,7 @@ export function planToRunCards(rawPlan, {
   atDelayMs = 2_000,
   harness = null,
   deadlineSeconds = 1800,
+  workspace = null,
 } = {}) {
   if (!space || !String(space).trim()) {
     throw Object.assign(new Error("plan→work 物化需要 space（按产品线隔离，不能落到 default）"), { code: "PLAN_WORK_SPACE_REQUIRED" });
@@ -85,6 +89,12 @@ export function planToRunCards(rawPlan, {
   }
   const plan = checked.plan;
   const schedule = planSchedule(plan);
+  // 工作目录：计划自己声明的 `workspace`，或调用方（`plan apply --workspace`）覆盖。
+  // 写进每张卡的 `input.cwd` —— 没有它，相对产物断言会按执行节点的 cwd 解析（死法四）。
+  const effectiveWorkspace = (typeof workspace === "string" && workspace.trim())
+    ? workspace.trim()
+    : (typeof plan.workspace === "string" && plan.workspace ? plan.workspace : null);
+  const cwdField = effectiveWorkspace ? { cwd: effectiveWorkspace } : {};
   const delay = Math.max(0, Math.floor(Number(atDelayMs) || 0));
   const at = new Date(now + delay).toISOString();
   const idByPlanCard = {};
@@ -113,7 +123,8 @@ export function planToRunCards(rawPlan, {
       id,
       title: card.title,
       input: {
-        prompt: planCardWorkPrompt(plan, card, { schedule }),
+        prompt: planCardWorkPrompt(plan, card, { schedule, workspace: effectiveWorkspace }),
+        ...cwdField,
         ...(harness ? { harness: String(harness) } : {}),
         arguments: {
           planId: plan.planId,
@@ -143,12 +154,14 @@ export function planToRunCards(rawPlan, {
           `# 执行计划 ${plan.planId} — 合并/收口`,
           "",
           `计划目标：${plan.objective ?? plan.title ?? plan.planId}`,
+          effectiveWorkspace ? `工作目录：${effectiveWorkspace}` : null,
           after.length ? `上游卡：${after.join(", ")}` : null,
           files.length ? `涉及文件：${files.join(", ")}` : null,
           "",
           "把上游产物合成一个可交付结果；不改上游卡已声明的范围之外的东西。",
           "完成时写 `RESULT: done`。",
         ].filter((l) => l !== null).join("\n"),
+        ...cwdField,
         ...(harness ? { harness: String(harness) } : {}),
         arguments: { planId: plan.planId, cardId: "merge", role: plan.merge.role },
       },
@@ -165,11 +178,11 @@ export function planToRunCards(rawPlan, {
  * 物化到工作台账：声明每张卡，已存在的跳过（幂等），返回 created/skipped。
  * `engine` 是 createWorkEngine 的实例（只用 declare/get 两个方法）。
  */
-export function materializePlanToWork(rawPlan, { engine, space, now = Date.now(), atDelayMs = 2_000, harness = null, deadlineSeconds = 1800 } = {}) {
+export function materializePlanToWork(rawPlan, { engine, space, now = Date.now(), atDelayMs = 2_000, harness = null, deadlineSeconds = 1800, workspace = null } = {}) {
   if (!engine || typeof engine.declare !== "function") {
     throw Object.assign(new Error("plan→work 物化需要 work engine"), { code: "PLAN_WORK_ENGINE_REQUIRED" });
   }
-  const compiled = planToRunCards(rawPlan, { space, now, atDelayMs, harness, deadlineSeconds });
+  const compiled = planToRunCards(rawPlan, { space, now, atDelayMs, harness, deadlineSeconds, workspace });
   const created = [];
   const skipped = [];
   for (const card of compiled.cards) {

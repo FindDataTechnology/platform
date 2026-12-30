@@ -67,7 +67,7 @@ export const WORK_USAGE = [
   "          (--goal assembles a capability-set/1 snapshot from the catalog;",
   "           --profile resolves a capability-profile/1 role into its snapshot;",
   "           a card that already carries capabilitySet is refused.)",
-  "  import-plan --id <planId> [--at-delay-ms N] [--deadline-seconds N] [--harness <name>]",
+  "  import-plan --id <planId> [--at-delay-ms N] [--deadline-seconds N] [--harness <name>] [--workspace <dir>]",
   "          (execution-plan/1 → run cards: needs edges keep the wave order,",
   "           one-shot due at now+delay, later waves released once upstream commits;",
   "           --space defaults to plan:<planId>, pin --space to land elsewhere)",
@@ -779,6 +779,12 @@ export async function materializePlanRecordToWork(record, { flags = {}, deps = {
     const deadlineSeconds = flags["deadline-seconds"] === undefined ? 1_800 : Number(flags["deadline-seconds"]);
     if (!Number.isFinite(deadlineSeconds) || deadlineSeconds <= 0) throw usageError("--deadline-seconds must be a positive number");
     const harness = (typeof flags.harness === "string" && flags.harness.trim()) || null;
+    // 工作目录：--workspace 覆盖计划自己的 workspace（旧计划没写 workspace 时也能补上）。
+    // 它决定卡面 input.cwd，也就是相对产物断言按哪个目录解析。
+    const workspace = typeof flags.workspace === "string" && flags.workspace.trim() ? flags.workspace.trim() : null;
+    if (workspace && !(workspace.startsWith("/") || /^[A-Za-z]:[\\/]/.test(workspace))) {
+      throw usageError("--workspace must be an absolute path");
+    }
     const result = materializePlanToWork(record.plan, {
       engine: ctx.engine,
       space,
@@ -786,6 +792,7 @@ export async function materializePlanRecordToWork(record, { flags = {}, deps = {
       atDelayMs,
       harness,
       deadlineSeconds,
+      workspace,
     });
     return { root: ctx.root, backend: ctx.backend, planId: planId ?? result.planId, ...result };
   } finally {

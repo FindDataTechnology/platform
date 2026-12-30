@@ -202,3 +202,18 @@ harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stat
 （等价于 `~/.claude/projects`），属于 agent 状态不是任务产物：按 SBPL 后者生效，
 在 deny 块之后再单独 `(allow file-write* (subpath …/Doubao/chats))` 放行这一个子目录，
 `~/Doubao` 其余部分继续禁写。实测沙箱内 ACP `start()` 从 ~52s 失败变为 ~52s 成功。
+
+## 9. 计划声明工作目录：`workspace` → 每张卡的 `input.cwd`
+
+死法四的根子是"卡里写了相对产物路径却没说相对谁"。手工 `declare` 时靠 warnings 提醒作者补
+`input.cwd`；但 `execution-plan/1` 这种整张计划物化出来的卡，计划格式里压根没有这个字段——
+内容/视频计划物化进 work 台账后，相对产物断言照样按 worker 的 cwd 解析，同样的坑再踩一遍。
+
+修法：
+- `execution-plan/1` 顶层新增可选字段 `workspace`（绝对路径，POSIX 与 Windows 盘符路径都收），
+  未声明为 `null`（行为不变）；相对路径/非字符串在 `validateExecutionPlan` 直接拒
+  （`PLAN_WORKSPACE_INVALID`）。
+- `planToRunCards` 把它写进每张卡（含自动 merge 卡）的 `input.cwd`，提示词也写明
+  `工作目录：<dir>`；物化后 `declare` 不再对这批卡报 warnings。
+- 旧计划或临时改目录：`facet plan apply --target work --workspace <abs dir>`（或
+  `facet work import-plan --workspace`）覆盖计划声明。

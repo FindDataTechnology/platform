@@ -178,3 +178,16 @@ test("work import-plan 默认落到 content 线（与常驻 worker 的 space 对
   assert.equal(payload.space, "content");
   assert.equal(payload.created.length, 3);
 });
+
+test("plan apply --target work --workspace: 工作目录写进每张卡 input.cwd，物化后不再需要手改卡", async () => {
+  const h = makeHarness();
+  saveExecutionPlan(samplePlan({ planId: "promo-ws" }), { dir: h.dir });
+  const ctx = makeDeps(h);
+  const rc = await planMain(["apply", "--id", "promo-ws", "--target", "work", "--root", h.root, "--workspace", "/srv/content/tide-video-preproduction"], ctx.deps);
+  assert.equal(rc, 0, ctx.errors.join("\n"));
+  const list = makeDeps(h);
+  assert.equal(await workMain(["list", "--space", "content", "--root", h.root], list.deps), 0, list.errors.join("\n"));
+  const tasks = lastJson(list.logs).tasks;
+  assert.equal(tasks.length, 3);
+  assert.ok(tasks.every((t) => t.card.input.cwd === "/srv/content/tide-video-preproduction"), "三张卡都带 cwd");
+});

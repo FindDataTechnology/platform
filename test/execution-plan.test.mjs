@@ -224,3 +224,21 @@ test("autoClusterCards groups dependency and shared-file cards", () => {
   assert.deepEqual(byId["cluster-1"], ["a", "b", "c"]);
   assert.deepEqual(byId["cluster-2"], ["d"]);
 });
+test("workspace: 计划可声明绝对工作目录，卡片相对路径以它为根；相对路径与非字符串被拒", () => {
+  const ok = validateExecutionPlan(basePlan({ workspace: "/srv/content/tide-video-preproduction" }));
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.equal(ok.plan.workspace, "/srv/content/tide-video-preproduction");
+  // Windows 执行节点同样可以声明（盘符绝对路径）
+  const win = validateExecutionPlan(basePlan({ workspace: "C:\\work\\promo" }));
+  assert.equal(win.ok, true, JSON.stringify(win.errors));
+  assert.equal(win.plan.workspace, "C:\\work\\promo");
+  // 不声明 = null（沿用执行节点的 cwd，行为不变）
+  assert.equal(validateExecutionPlan(basePlan()).plan.workspace, null);
+  // 规范化输出可以再校验
+  assert.equal(validateExecutionPlan(ok.plan).ok, true);
+  for (const bad of ["relative/dir", 123, "   "]) {
+    const v = validateExecutionPlan(basePlan({ workspace: bad }));
+    assert.equal(v.ok, false, `workspace=${JSON.stringify(bad)} 应被拒`);
+    assert.ok(v.errors.some((e) => e.code === "PLAN_WORKSPACE_INVALID"), JSON.stringify(v.errors));
+  }
+});

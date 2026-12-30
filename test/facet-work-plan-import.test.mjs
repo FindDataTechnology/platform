@@ -396,3 +396,17 @@ test("harness 执行器：openSession 返回的 workspace 会进 facts.workspace
   assert.equal(evRow.evidence.facts.workspace, ws, "会话工作目录随证据落账");
   assert.equal(evRow.verdict.outcome, "pass");
 });
+
+test("plan→work: 计划的 workspace 落进每张卡的 input.cwd（含 merge），调用方 workspace 可覆盖", () => {
+  const ws = "/srv/content/tide-video-preproduction";
+  const { cards } = planToRunCards(samplePlan({ workspace: ws }), { space: "content:promo", now: T0 });
+  assert.equal(cards.length, 3);
+  assert.ok(cards.every((c) => c.input.cwd === ws), "每张卡（含 merge）都带 cwd，相对产物断言不再按 worker cwd 解析");
+  assert.ok(cards.every((c) => c.input.prompt.includes(`工作目录：${ws}`)), "提示词写明工作目录");
+
+  const without = planToRunCards(samplePlan(), { space: "content:promo", now: T0 });
+  assert.ok(without.cards.every((c) => c.input.cwd === undefined), "没声明 workspace 就不写 cwd（旧计划行为不变）");
+
+  const overridden = planToRunCards(samplePlan({ workspace: ws }), { space: "content:promo", now: T0, workspace: "/other/dir" });
+  assert.ok(overridden.cards.every((c) => c.input.cwd === "/other/dir"), "调用方 workspace 覆盖计划声明");
+});
