@@ -6,7 +6,8 @@
     复现 2026-12-30 在 windows-admin（tailnet 主机，地址见内部节点表）上实测通过的注册路径，五步：
       1. 校验前置：node.exe、Git Bash、doubao CLI 版本与登录态、facet dist 存在
       2. 生成 <Root>\acp-spec.json（全部正斜杠，且不写 "env" 键）
-      3. 生成 <Root>\start-node.sh 与 <Root>\node-run.cmd
+      3. 生成启动器：有 Git Bash 时 start-node.sh，否则 start-node.cmd（纯 cmd，不需要 bash）；
+         两种都配 <Root>\node-run.cmd 供计划任务调用
       4. 注册计划任务，动作为 conhost.exe --headless <node-run.cmd>（提供控制台）
       5. 启动并在账本 work nodes 里核对节点为 online
 
@@ -53,7 +54,7 @@ param(
     [string]$AcpCommand = '',
     [string[]]$AcpArgs = @("acp","serve"),
     [string]$Harness = 'doubao-acp',
-    [string]$BashPath = 'C:\Program Files\Git\usr\bin\bash.exe',
+    [string]$BashPath = '',
     [int]$IntervalMs = 5000,
     [string]$TaskName = 'facetwork',
     [int]$VerifyWaitSec = 25,
@@ -85,6 +86,7 @@ $FacetDist = ToForward $FacetDist
 $LogPath = ToForward ($Root.TrimEnd('/') + '/work-up.log')
 $SpecPath = ToForward ($Root.TrimEnd('/') + '/acp-spec.json')
 $ShPath = ToForward ($Root.TrimEnd('/') + '/start-node.sh')
+$CmdLauncherPath = ToForward ($Root.TrimEnd('/') + '/start-node.cmd')
 $CmdPath = ToForward ($Root.TrimEnd('/') + '/node-run.cmd')
 
 # ---------------------------------------------------------------- 卸载 / 停机
@@ -123,8 +125,17 @@ if ($nodeMajor -lt 20) { Die "node $nodeVersion 过旧，facet work 需要 >= 20
 Write-Host ("  node " + $nodeVersion)
 
 $bashPath = $BashPath
-if (-not (Test-Path $bashPath)) { Die "找不到 Git Bash：$bashPath（用 -BashPath 指定）" }
-Write-Host "  bash $bashPath"
+if (-not $bashPath) {
+    foreach ($cand in @(
+        'C:\Program Files\Git\usr\bin\bash.exe',
+        'C:\Program Files\Git\bin\bash.exe',
+        'C:\Program Files (x86)\Git\usr\bin\bash.exe',
+        'C:\facet\git\usr\bin\bash.exe',
+        'C:\facet\git\bin\bash.exe'
+    )) { if (Test-Path $cand) { $bashPath = $cand; break } }
+}
+$useBash = [bool]($bashPath -and (Test-Path $bashPath))
+if ($useBash) { Write-Host "  bash $bashPath" } else { Write-Host "  未找到 Git Bash，改用纯 cmd 启动器（不需要 bash）" }
 
 if (-not (Test-Path $FacetDist)) { Die "找不到 facet dist：$FacetDist（先备好完整 node_modules）" }
 Write-Host "  facet $FacetDist"
@@ -158,28 +169,56 @@ WriteFileNoBom $SpecPath $specJson
 Write-Host ("  " + $specJson)
 
 # ---------------------------------------------------------------- 3. 启动脚本
-Step "3/5 生成 start-node.sh 与 node-run.cmd"
-$sh = @(
-    '#!/bin/bash'
-    '# 由 scripts/bootstrap-facet-node.ps1 生成，勿手改；改参数请重跑脚本'
-    'set -eu'
-    ('export FACET_WORK_STORE_URL="' + $Store + '"')
-    ('export FACET_WORK_NODE="' + $NodeId + '"')
-    ('export FACET_WORK_CAPABILITIES="' + ($Capabilities -join ',') + '"')
-    ('export FACET_WORK_PROJECTS=' + "'" + $Projects + "'")
-    ('export FACET_WORK_ACP_SPEC="$(cat ' + (ToMsys $SpecPath) + ')"')
-    ('cd "' + (ToMsys $Root) + '"')
-    ('exec "' + (ToMsys $nodeBinary) + '" "' + (ToMsys $FacetDist) + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
-) -join "`n"
-WriteFileNoBom $ShPath ($sh + "`n")
+if ($useBash) {
+    Step "3/5 生成 start-node.sh 与 node-run.cmd"
+    $sh = @(
+        '#!/bin/bash'
+        '# 由 scripts/bootstrap-facet-node.ps1 生成，勿手改；改参数请重跑脚本'
+        'set -eu'
+        ('export FACET_WORK_STORE_URL="' + $Store + '"')
+        ('export FACET_WORK_NODE="' + $NodeId + '"')
+        ('export FACET_WORK_CAPABILITIES="' + ($Capabilities -join ',') + '"')
+        ('export FACET_WORK_PROJECTS=' + "'" + $Projects + "'")
+        ('export FACET_WORK_ACP_SPEC="$(cat ' + (ToMsys $SpecPath) + ')"')
+        ('cd "' + (ToMsys $Root) + '"')
+        ('exec "' + (ToMsys $nodeBinary) + '" "' + (ToMsys $FacetDist) + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
+    ) -join "`n"
+    WriteFileNoBom $ShPath ($sh + "`n")
 
-$cmd = @(
-    '@echo off'
-    ('"' + $bashPath + '" -lc "' + (ToMsys $ShPath) + '" >> "' + $LogPath + '" 2>&1')
-) -join "`r`n"
-WriteFileNoBom $CmdPath ($cmd + "`r`n")
-Write-Host "  $ShPath"
-Write-Host "  $CmdPath"
+    $cmd = @(
+        '@echo off'
+        ('"' + $bashPath + '" -lc "' + (ToMsys $ShPath) + '" >> "' + $LogPath + '" 2>&1')
+    ) -join "`r`n"
+    WriteFileNoBom $CmdPath ($cmd + "`r`n")
+    Write-Host "  $ShPath"
+    Write-Host "  $CmdPath"
+} else {
+    # 没有 Git Bash 的机器（例如只备了 PortableGit 的 cmd 部分）：用纯 cmd 启动器，
+    # 环境变量直接用 set 注入。ACP 规格里不会有 & | < > % 之类的 cmd 元字符，
+    # set "K=V" 的引号只包壳、不进值，所以 JSON 原样就能传进去。
+    Step "3/5 生成 start-node.cmd（无 bash 变体）与 node-run.cmd"
+    $cmdLauncher = @(
+        '@echo off'
+        'rem 由 scripts/bootstrap-facet-node.ps1 生成（无 bash 变体），勿手改；改参数请重跑脚本'
+        'setlocal'
+        ('set "FACET_WORK_STORE_URL=' + $Store + '"')
+        ('set "FACET_WORK_NODE=' + $NodeId + '"')
+        ('set "FACET_WORK_CAPABILITIES=' + ($Capabilities -join ',') + '"')
+        ('set "FACET_WORK_PROJECTS=' + $Projects + '"')
+        ('set "FACET_WORK_ACP_SPEC=' + $specJson + '"')
+        ('cd /d "' + ($Root -replace '/', '\') + '"')
+        ('"' + $nodeBinary + '" "' + ($FacetDist -replace '/', '\') + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
+    ) -join "`r`n"
+    WriteFileNoBom $CmdLauncherPath ($cmdLauncher + "`r`n")
+
+    $cmd = @(
+        '@echo off'
+        ('call "' + ($CmdLauncherPath -replace '/', '\') + '" >> "' + $LogPath + '" 2>&1')
+    ) -join "`r`n"
+    WriteFileNoBom $CmdPath ($cmd + "`r`n")
+    Write-Host "  $CmdLauncherPath"
+    Write-Host "  $CmdPath"
+}
 
 if ($SkipStart) { Step "已按要求 -SkipStart，跳过启动与核对"; exit 0 }
 
