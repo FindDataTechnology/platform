@@ -73,9 +73,34 @@ package.json 里还有 `allowScripts` 这类字段）。改用：系统 `tar.exe
 
 （`tar.exe` 要用 `C:\Windows\System32\tar.exe`：PATH 里的 GNU tar 会把 `C:` 当远程主机名。）
 
+## 循环卡的 `quota_backoff`（2026-12-31 02:10 补上真卡）
+
+循环 cadence 的合法写法（`parseCadence` 的口径）：`{kind:"every", every:{number,unit}, anchor:<ISO>}`，
+`anchor` 必填。下发的真卡 `win-admin-quota-backoff-1`（钉 `win-admin`，`every:{number:1,unit:"hour"}`）：
+
+```
+work show win-admin-quota-backoff-1
+  state          = pending
+  failureClass   = quota_exhausted
+  failureRetryAt = 2027-01-04T20:53:00Z
+  nextAt         = 2027-01-04T20:53:00Z   ← 不是 anchor+1h，而是被推到恢复时刻
+  runs           = 1
+  quotaRearms    = （未设）               ← 循环卡不吃一次性卡的 2 次重排配额
+```
+
+PG `fleet.work_records` 里 settle 条目（seq 2030）原文：
+
+```json
+{"taskId":"win-admin-quota-backoff-1","at":1798654195423,"state":"predicate_failed","nextAt":"2027-01-04T20:53:00.000Z","reason":"quota_backoff"}
+```
+
+对照同一批的 `quota_rearm`（seq 2015，`win-admin-quota-rearm-1`，一次性卡）与
+`win-admin-quota-rearm-1` 的 `quotaRearms=1`：两条结算原因都已在真账本上出现。
+
 ## 还没做 / 边界
 
 - `win-xinru3` / `win-xinru2-acp` 上没有"额度耗尽"的真实场景可复现（这两台账号有额度），
-  `quota_rearm` 的真卡证据只有 win-admin 这一条。
-- `gitDelivery: false` 是绕法不是解法：xinru3 要真接带 git 交付的开发卡，得先给它配可用的 origin。
-- 循环卡（`quota_backoff`）的真卡证据没做——需要有循环 cadence 的卡 + 额度耗尽同时发生。
+  `quota_rearm` / `quota_backoff` 的真卡证据只有 win-admin 这一条。
+- `gitDelivery: false` 是卡级绕法；节点的默认口径已改为启动器里显式钉 `FACET_WORK_GIT_DELIVERY=0`
+  （见 `docs/verification/onboard-acp-node.md` 的「启动器钉住交付开关」一节），xinru3 要真接带 git 交付的
+  开发卡，仍得先给它配可用的 origin。

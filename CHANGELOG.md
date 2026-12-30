@@ -5,6 +5,10 @@
 - 额度打满的修复（`packages/facet-kernel/src/work.js`：`failureRetryAt` + `quota_rearm`/`quota_backoff`）随新 bundle 铺到三台 ACP 节点（`win-admin` / `win-xinru2-acp` / `win-xinru3`，`facet.js` sha256 前 12 位均为 `173A3D5D46AE`），三台心跳 ≤20s。
 - 真卡复验（win-admin 账号正处额度冷却）：`win-admin-quota-rearm-1` 结算为 `state=pending`、`failureClass=quota_exhausted`、`failureRetryAt=nextAt=2027-01-04T20:53:00Z`（本地 2027-01-05 04:53）、`quotaRearms=1`——不再是 `predicate_failed` 永久判死。对照：xinru3 账号有额度，`win-xinru3-quota-rearm-2` 走通 ACP 判 `committed`。
 - 铺包时发现两条环境事实（写进 `docs/verification/quota-recovery-window.md`）：卡片默认 `FACET_WORK_GIT_DELIVERY=1`，而 xinru3 的项目目录没有 git origin，任何未 `input.gitDelivery:false` 的卡会在起 ACP 之前就以 `GIT_FETCH_FAILED` 判 `agent_failed`；win-admin 的 npm 装法吃不下 `npm i <tgz>`（`Invalid Version:`），改为解包覆盖 dist。
+- 补上循环卡 `quota_backoff` 的真卡证据：`win-admin-quota-backoff-1`（`cadence:{kind:"every",every:{number:1,unit:"hour"},anchor}`）在 win-admin 上命中额度后 `nextAt` 被推到恢复时刻 `2027-01-04T20:53:00Z`（不是 anchor+1h），`quotaRearms` 未消耗；PG `fleet.work_records` seq 2030 结算 `reason=quota_backoff`。
+- 节点默认交付开关收紧：`bootstrap-facet-node.ps1` 新增 `-GitDelivery`（默认 `'0'`）/`-GitRemote`/`-GitBaseRef`，bash 与纯 cmd 两种启动器都**显式**写 `FACET_WORK_GIT_DELIVERY`，不让机器/用户级同名变量漏进节点进程；打开交付且目标目录没有该 remote 时提前告警。修好后重接 xinru3 / win-admin，再在 xinru3 下发不带 `gitDelivery:false` 的 `win-xinru3-gitdelivery-default-1` → `committed`。
+- `scripts/onboard-acp-node.sh` 加固（细节见 `docs/verification/onboard-acp-node.md`）：改 `scp` 传 bootstrap 并核对远端字节数（base64 塞进 `-EncodedCommand` 会超长、sshd 静默失败）；`run-bootstrap.ps1` 写成字面量脚本绕开 PS 5.1 剥参数引号（`-Projects` JSON 被剥成非法）；三个候选路径自动探测 facet dist；停同机旧任务时**同时停本节点旧进程**（任务已 Running 时 `Start-ScheduledTask` 是空操作，只覆盖启动器不改环境=假绿）；注册后断言启动器文件含 `FACET_WORK_GIT_DELIVERY` 且 `BOOTSTRAP_EXIT=0`。
+- 新增只读探针 `scripts/probe-facet-work-node-env-pinning.mjs`：验证两种启动器变体都钉住交付开关、默认关闭、且开关被继承打开时无 origin 的目录会在 harness 前 `GIT_FETCH_FAILED`（S1/S2/S3 全 pass）。
 
 #### Added
 

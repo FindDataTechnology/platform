@@ -30,6 +30,20 @@
     ⚠ 这是项目级过滤：带 requires.project 的卡只会被注册了该 project 的节点领走；
       不注册时节点永远匹配不上，卡会一直停在 pending。没有项目级卡时才可省略。
 
+.PARAMETER GitDelivery
+    交付准备开关，默认 '0'（关闭）。启动器里**总是**显式写 FACET_WORK_GIT_DELIVERY，
+    不让机器/用户级的同名环境变量漏进节点进程：
+      2026-12-31 实测 win-xinru2 上残留用户级 FACET_WORK_GIT_DELIVERY=1，节点启动器没写这个变量，
+      于是继承进来，每张卡在跑 harness 之前就去 fetch origin main；项目目录是 bootstrap 就地
+      git init 的（没有 origin），直接 GIT_FETCH_FAILED → 卡片 predicate_failed，ACP 没机会启动。
+    只有在项目目录确实是共享 origin 的克隆、且希望节点提交交付分支时才传 '1'。
+
+.PARAMETER GitRemote
+    配合 -GitDelivery 1：交付远端名（默认 origin）。写了就一并写进启动器。
+
+.PARAMETER GitBaseRef
+    配合 -GitDelivery 1：交付基线分支（默认 main）。写了就一并写进启动器。
+
 .EXAMPLE
     .\bootstrap-facet-node.ps1 `
         -Store 'postgres://fleetwork:***@<pg-host>:5432/facet_work?schema=fleet' `
@@ -60,6 +74,9 @@ param(
     [int]$VerifyWaitSec = 25,
     [switch]$SkipStart,
     [switch]$NoGitInit,
+    [ValidateSet('0', '1')][string]$GitDelivery = '0',
+    [string]$GitRemote = '',
+    [string]$GitBaseRef = '',
     [switch]$Uninstall
 )
 
@@ -204,6 +221,22 @@ foreach ($tp in ($gitTargets | Select-Object -Unique)) {
 }
 $ErrorActionPreference = $savedEap
 
+# 交付准备要 fetch <远端> <基线分支>；就地 git init 出来的目录没有远端，
+# 打开交付就必然 GIT_FETCH_FAILED（卡片还没跑 harness 就判死）。这里提前说清楚。
+if ($GitDelivery -eq '1') {
+    $remoteName = if ($GitRemote) { $GitRemote } else { 'origin' }
+    foreach ($tp in ($gitTargets | Select-Object -Unique)) {
+        $win = $tp -replace '/', '\'
+        if (-not $gitCmdDir) { break }
+        $url = & (Join-Path $gitCmdDir 'git.exe') -C $win remote get-url $remoteName 2>&1
+        $rc = $LASTEXITCODE
+        if ($rc -ne 0 -or -not ([string]$url).Trim()) {
+            Warn ("打开了交付准备，但 " + $tp + " 没有远端 '" + $remoteName + "'：卡片会在 harness 之前 GIT_FETCH_FAILED。" +
+                " 先 git remote add " + $remoteName + " <url> 再跑节点，或改回 -GitDelivery 0。")
+        }
+    }
+}
+
 
 if (-not (Test-Path $FacetDist)) { Die "找不到 facet dist：$FacetDist（先备好完整 node_modules）" }
 Write-Host "  facet $FacetDist"
@@ -251,6 +284,12 @@ if ($useBash) {
         ('export FACET_WORK_CAPABILITIES="' + ($Capabilities -join ',') + '"')
         ('export FACET_WORK_PROJECTS=' + "'" + $Projects + "'")
         ('export FACET_WORK_ACP_SPEC="$(cat ' + (ToMsys $SpecPath) + ')"')
+        ('# 交付准备开关显式钉住：防止机器/用户级同名变量漏进节点进程')
+        ('export FACET_WORK_GIT_DELIVERY="' + $GitDelivery + '"')
+    )
+    if ($GitRemote) { $shLines += ('export FACET_WORK_GIT_REMOTE="' + $GitRemote + '"') }
+    if ($GitBaseRef) { $shLines += ('export FACET_WORK_GIT_BASE_REF="' + $GitBaseRef + '"') }
+    $shLines += @(
         ('cd "' + (ToMsys $Root) + '"')
         ('exec "' + (ToMsys $nodeBinary) + '" "' + (ToMsys $FacetDist) + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
     )
@@ -280,6 +319,12 @@ if ($useBash) {
         ('set "FACET_WORK_CAPABILITIES=' + ($Capabilities -join ',') + '"')
         ('set "FACET_WORK_PROJECTS=' + $Projects + '"')
         ('set "FACET_WORK_ACP_SPEC=' + $specJson + '"')
+        ('rem 交付准备开关显式钉住：防止机器/用户级同名变量漏进节点进程')
+        ('set "FACET_WORK_GIT_DELIVERY=' + $GitDelivery + '"')
+    )
+    if ($GitRemote) { $cmdLines += ('set "FACET_WORK_GIT_REMOTE=' + $GitRemote + '"') }
+    if ($GitBaseRef) { $cmdLines += ('set "FACET_WORK_GIT_BASE_REF=' + $GitBaseRef + '"') }
+    $cmdLines += @(
         ('cd /d "' + ($Root -replace '/', '\') + '"')
         ('"' + $nodeBinary + '" "' + ($FacetDist -replace '/', '\') + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
     )
