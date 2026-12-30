@@ -40,7 +40,7 @@ node scripts/probe-verification-sample-lean.mjs --scenario acc-us-vs-sample-real
 
 ## 跨机实测记录
 
-- **Windows admin（100.64.0.10）**：Lean 4.37.1（`lean-4.37.1-windows.tar.zst`，688,151,277 B，官方 release，经 gh-proxy 下载），装在
+- **Windows admin（tailnet 内网节点，地址脱敏）**：Lean 4.37.1（`lean-4.37.1-windows.tar.zst`，688,151,277 B，官方 release，经 gh-proxy 下载），装在
   `C:\Users\chengsi\vs-bundle\lean\lean-4.37.1-windows\bin\lean.exe`。三态全部按上表复现。
 - **macOS（本机）**：没有 Lean，`check.mjs` 返回 `undetermined no_verifier`，探针返回 `env_gated` 退出 3 —— 环境受限必须显式，不能装作验过。
 
