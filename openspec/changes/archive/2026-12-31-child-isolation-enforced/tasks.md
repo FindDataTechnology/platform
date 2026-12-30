@@ -33,3 +33,9 @@
 
 - 不手改 `product-blueprints/wanxing-runtime.yaml` 的故事 `status`；由 Tide gate/verdict 按上述证据结算。
 - 归档时把 `specs/child-resource-isolation/spec.md` delta 合入 `openspec/specs/child-resource-isolation/spec.md`；本轮不移动归档目录。
+
+## 4. 真机实测补证（2026-12-31，非 macOS 替身路径）
+
+- [x] 4.1 真实 Linux 主机（cheap9，Debian 12，node v22.23.5，cgroup v2 已委派 cpu/memory）：上传 `agent-runner/ lib/ scripts/lib/ packages/ package.json` 到 `/tmp/child-iso-src` 运行 `node --test agent-runner/test/child-isolation-enforced.test.mjs` → `tests 2 / pass 2 / fail 0`；A2 内核路径真跑输出 `root=/sys/fs/cgroup/agent-runner-e2e-2607996-... runaway_pid=2608141 grandchild_pid=2608181 healthy_pid=2608170 oom_kill=3 oom_group_kill=1 hasOomGroupCounter=true action=terminated_by_kernel kernel_enforced=true`（runaway 与孙进程被内核整树终止，healthy child 存活继续服务）。
+- [x] 4.2 真实 Windows 主机（win-admin，Windows 10 19044，node v24.20.0）：上传同包到 `C:\facet\child-iso-src` 运行同一测试 → `tests 2 / pass 2 / fail 0`；A1 真机输出 `real Windows Job Object tree kill: child_pid=2692 grandchild_pid=4644 job_id=1 limit_flags=KILL_ON_JOB_CLOSE+JOB_MEMORY+PROCESS_MEMORY kill_on_job_close=true`，以及 `real Windows Job Object memory limit: pid=22608 notification=PROCESS_MEMORY_LIMIT kernel_enforced=true action=terminated_by_job limit_mb=64`（关闭 Job 句柄终止整棵进程树；Job 内存上限通知经内核触发并 TerminateJobObject）。
+- [x] 4.3 判定：A1（win32 Job Object）与 A2（Linux cgroup v2）在真机内核路径通过，macOS 上跑的 fake-host/降级路径仅为协议回归。
