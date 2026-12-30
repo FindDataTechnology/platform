@@ -1130,9 +1130,10 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           if (entry.kind === "item") return navLink(entry.item, false);
 
           // A zone: the stored choice decides, always; reveal-on-entry keeps a
-          // deep link from landing inside a collapsed zone. The header itself
-          // is a link to the zone's primary member; the chevron is the collapse
-          // control, so clicking a door always navigates and a toggle never does.
+          // deep link from landing inside a collapsed zone. The heading is a
+          // non-interactive section label (the members below are the doors), so
+          // a zone whose label matches its primary member never renders two
+          // identical active rows. The chevron is the collapse control.
           const isActiveZone = activeZoneId === entry.id;
           const collapsed = collapsedZones.has(entry.id);
           const target = zoneDefaultItem(entry);
@@ -1140,13 +1141,11 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           return (
             <div key={`zone-${entry.id}`} data-testid={`nav-zone-group-${entry.id}`}>
               <div className="flex items-center gap-0.5">
-                <NavLink
-                  to={target.to}
+                <div
                   data-testid={`nav-zone-${entry.id}`}
-                  onClick={() => onNavigate?.()}
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-3 pr-2 text-left text-sm",
-                    isActiveZone ? "bg-primary/12 font-medium text-primary hover:bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-3 pr-2 text-left text-xs font-medium",
+                    isActiveZone ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
                   {TargetIcon ? <TargetIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
@@ -1159,7 +1158,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
                       className="ml-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
                     />
                   ) : null}
-                </NavLink>
+                </div>
                 <Button recipe="icon.sm"
                   type="button"
                   onClick={() => toggleZone(entry.id)}
