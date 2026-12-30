@@ -12,6 +12,7 @@ node scripts/verification-scan.mjs --spec domain-spec.yaml
 
 # 1. 拿样板起一个 ability（不懂结构也能改）
 node scripts/ability-init.mjs --template fan-axial --out ./my-ability --self-check
+#    第二领域样板（游戏逐 tick 回放）：--template game-tick-replay
 
 # 2. 改 metrics.yaml：metric / unit / tolerance / owner 四项必须由人签
 #    再改 sample.csv（真实测量行），check.mjs 保持自包含
@@ -29,6 +30,7 @@ node -e "import('./lib/verification-kernel.js').then(k=>console.log(k.evaluate({
 | provider `lib/verification-providers/` | 五类平台件的内置实现，接口固定实现可换 | 已实现（memory/rbac/verifier/ontology/paradigm-runner） |
 | 标签 `lib/ability-label.js` | ed25519 签名 + 最弱环组合；只做“可验”，不做“许可” | 已实现 |
 | 领域扫描 `lib/verification-scan.js` | 四问 + 分层标注 L1/L2/L3 | 已实现 |
+| 两个领域样板 `samples/verification/` | `fan-axial`（数值区间）与 `game-tick-replay`（逐 tick 回放） | 已实现，均可一条命令起 |
 
 ## 三条不能破的规矩
 
@@ -41,6 +43,7 @@ node -e "import('./lib/verification-kernel.js').then(k=>console.log(k.evaluate({
 - `docs/verification/contracts.md`：D1–D8 跨包契约（接口先定、实现后填）
 - `docs/verification/kernel.md`：判定顺序与 reason 枚举
 - `docs/verification/ability-manifest.md`：六槽与六禁止字段、降级语义
-- `product-blueprints/verification-scaffold.yaml`：六条故事与不变量
+- `product-blueprints/verification-scaffold.yaml`：七条故事与不变量 INV-1..8
+- `docs/verification/domain-specs/`：游戏 / 硬件 / 健康 / 科研四个方向的四问 spec 与结论
 
 模板里的 `samples/verification/keys/` 是 test-only 密钥，仅用于跑通签名校验，不要用于对外发布。

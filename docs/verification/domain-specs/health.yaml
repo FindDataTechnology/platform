@@ -1,0 +1,11 @@
+# 领域四问 · 健康（指南/表型的可计算一致性）
+name: health-rule-conformance
+verifier_source: delegated      # 校验器在机构侧：CQL 执行引擎 + 各自 EHR 平台
+coverage: 已写成 CQL 的指南与表型定义；不覆盖真实临床终点与个体化风险
+coverage_note: 一致率需在本地无患者数据下通过合作方平台执行，属 L2 代理校验
+cost_per_run: { value: 2, unit: min }
+target:
+  measurable: true
+  metric: 规则一致率
+  unit: percent
+  tolerance: 0.5

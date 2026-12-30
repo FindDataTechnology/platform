@@ -1,0 +1,18 @@
+schema: ability-manifest/1
+id: game-tick-replay-l0
+version: 0.1.0
+title: 游戏规则与回放一致性 L0 判定
+requires:
+  providers: [verifier, memory]
+  grades: [L0]
+grades: [L0, L1]
+contract:
+  metric: first_divergence_tick
+  unit: tick
+  tolerance: 0
+  owner: "" # 待签：由判据签字人填写
+ontology_ext: [game.deterministic-simulation.tick-replay]
+paradigm: replay-parity-v1
+provider_prefs:
+  verifier: l0-numeric
+  memory: local-json

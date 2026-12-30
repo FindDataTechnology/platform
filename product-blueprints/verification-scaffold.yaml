@@ -25,7 +25,7 @@
 # INV-8 我们不做覆盖：只提供脚手架与方法论，领域覆盖由用户用自然语言构建。
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-30
 
 vision: >-
@@ -192,7 +192,28 @@ user_stories:
         when: 把样例数据改成越界值再自检；再删掉证据字段再自检
         then: 越界得到 fail，缺证据得到 undetermined，两次都不是 pass，退出码与输出可判
 
+  - id: us-vs-sample-second-domain
+    as_a: R-builder
+    i_want: 用第二个领域（游戏逐 tick 回放）的模板一条命令起样板，换领域只换指标契约与证据形态
+    so_that: 我相信这套脚手架不是给首案定制的，判定语义在陌生行业里同样成立
+    status: draft
+    roles: [R-builder, R-owner]
+    links:
+      changes: [verification-scaffold-sample-game]
+    acceptance:
+      - id: acc-us-vs-sample-second-domain-1
+        given: 一个空目录与游戏领域模板名
+        when: 运行 ability-init 生成样板并就地自检
+        then: 生成含 manifest、指标契约、两份回放与自检脚本的样板，自检输出 pass，且 manifest 指向该领域指标而非首案指标
+      - id: acc-us-vs-sample-second-domain-2
+        given: 已生成的游戏样板
+        when: 把其中一份回放的第 7 tick 哈希改掉再自检；再把另一份的某个 tick 哈希清空再自检
+        then: 首个分歧得到 fail 并报出分歧 tick 下标，缺哈希得到 undetermined，两次都不是 pass
+
 history:
+  - version: 3
+    date: 2026-12-30
+    note: 加第七条故事 us-vs-sample-second-domain（游戏逐 tick 回放样板），用第二领域证明换领域不改结构；附四个领域四问 spec
   - version: 2
     date: 2026-12-30
     note: 六条故事各挂一个独立 change（kernel / manifest / providers / label / scan / sample），使六条故事在 Tide 里可并行派卡；跨 change 契约抽到 docs/verification/contracts.md 固定
