@@ -10,6 +10,7 @@
 //   · us-ability-training-adapter-provenance（acc-ability-training-adapter-provenance-1/2）
 //   · us-ability-training-heldout-eval（acc-ability-training-heldout-eval-1/2）
 //   · us-ability-training-adapter-consumption（acc-ability-training-adapter-consumption-1/2）
+//   · us-ability-training-pack-delivery（acc-ability-training-pack-delivery-1/2）
 //
 // 证据路径（只读，不写库、不改上游仓、不写 obs-training-exports 根目录）：
 //   · 已落盘训练导出/包：../obs-training-exports/2026-12-29-ability-v18|v19|v19-prompt|v19-package|v24-ready|v24-ready-package；
@@ -3082,6 +3083,311 @@ const CHECKS = {
       return `缺 weights.bin/adapter_manifest.json → ACTIVE_ADAPTER_MISSING；改权重内容/新增 extra.bin/篡改 manifest 字节 → ACTIVE_ADAPTER_MUTATED；改 record base_model/record adapter_dir/run provenance/active base_model → ACTIVE_ADAPTER_PROVENANCE_MISMATCH；全部反例均 exit 1、--out 守卫字节不变/新 out 未创建、active 指针不变、registry active/audit 与 adapter 文件指纹及整树零变化；保留 A 篡改后显式 rollback --to B → 解析恢复成功输出 B（verified_files_digest=${docRecovered.verified_files_digest.slice(0, 12)}…）`;
     });
   },
+
+  "us-ability-training-pack-delivery.acc-ability-training-pack-delivery-1": async () => {
+    const { validatePackManifest } = await import("../lib/pack-manifest.js");
+    const { validateCapabilityDeclarations } = await import("../packages/facet-kernel/src/capability-assembly.js");
+    const { builtinByAnyName } = await import("../lib/builtin-capabilities.js");
+    const { packMcpPlan } = await import("../facet/cli/facet.js");
+
+    const packDir = path.join(repoRoot, "packs", "model-training");
+    const manifest = readJson(path.join(packDir, "manifest.json"));
+    const manifestErrors = validatePackManifest(manifest);
+    if (manifestErrors.length) fail(`manifest 共享校验失败：${manifestErrors.join("；")}`);
+    if (manifest.id !== "model-training" || manifest.version !== "1.0.0") {
+      fail(`Pack 身份应为 model-training@1.0.0，实际 ${manifest.id}@${manifest.version}`);
+    }
+    if (!Array.isArray(manifest.abilityRefs) || manifest.abilityRefs.length !== 10) {
+      fail(`abilityRefs 应为 10，实际 ${manifest.abilityRefs?.length}`);
+    }
+    const capErrors = validateCapabilityDeclarations(manifest.capabilities, manifest);
+    if (capErrors.length) fail(`capability 声明校验失败：${capErrors.join("；")}`);
+
+    const expectedSkills = [
+      "model-training-workflow",
+      "model-training-admin",
+      "model-training-memory",
+      "model-training-ontology",
+    ];
+    const skillNames = (manifest.skills ?? []).map((s) => s.name);
+    if (JSON.stringify(skillNames) !== JSON.stringify(expectedSkills)) {
+      fail(`技能应为 ${expectedSkills.join(",")}，实际 ${skillNames.join(",")}`);
+    }
+    for (const skill of manifest.skills) {
+      const disk = readFileSync(path.join(packDir, "skills", skill.name, "SKILL.md"), "utf8");
+      if (skill.content !== disk) fail(`技能 ${skill.name} 内联内容与磁盘不一致`);
+      if (!skill.content.includes("护栏")) fail(`技能 ${skill.name} 缺少护栏说明`);
+    }
+
+    const servers = new Map((manifest.mcpServers ?? []).map((s) => [s.registryName, s]));
+    if (manifest.mcpServers?.length !== 2 || !servers.has("fd-memory") || !servers.has("model-training")) {
+      fail(`mcpServers 应声明 fd-memory 与 model-training，实际 ${[...servers.keys()].join(",")}`);
+    }
+    if (servers.get("fd-memory").allowTools?.length !== 8) {
+      fail(`fd-memory allowTools 应为 8，实际 ${servers.get("fd-memory").allowTools?.length}`);
+    }
+    const packToolNames = servers.get("model-training").allowTools ?? [];
+    if (packToolNames.length !== 5) fail(`model-training allowTools 应为 5，实际 ${packToolNames.length}`);
+
+    const expectedToolkits = ["training-loop", "training-memory", "training-ontology"];
+    const toolkitIds = (manifest.toolkits ?? []).map((t) => t.id);
+    if (JSON.stringify(toolkitIds) !== JSON.stringify(expectedToolkits)) {
+      fail(`Toolkit 应为 ${expectedToolkits.join(",")}，实际 ${toolkitIds.join(",")}`);
+    }
+    for (const tk of manifest.toolkits) {
+      if (!Array.isArray(tk.mcpServers) || tk.mcpServers.length === 0) fail(`${tk.id} 未绑定 MCP server`);
+      for (const ref of tk.mcpServers) {
+        if (!servers.has(ref.registryName)) fail(`${tk.id} 引用了未声明的 MCP server ${ref.registryName}`);
+      }
+    }
+    const mem = manifest.memory ?? {};
+    if (
+      mem.store?.home !== "member" ||
+      mem.read?.scope !== "own+shared" ||
+      mem.read?.budget !== 1200 ||
+      mem.write?.authority !== "private" ||
+      mem.process?.distill !== "on"
+    ) {
+      fail(`memory 配置不符合交付契约：${JSON.stringify(mem)}`);
+    }
+
+    const ontology = readJson(path.join(packDir, "ontology", "model-training-ontology.json"));
+    if (
+      ontology.schema !== "model-training-ontology/1" ||
+      ontology.version !== "1.0.0" ||
+      ontology.entities?.length !== 8 ||
+      ontology.relations?.length !== 11 ||
+      ontology.events?.length !== 10 ||
+      ontology.event_contract?.write_gate !== "validate_event"
+    ) {
+      fail(`本体契约不符：${JSON.stringify({ schema: ontology.schema, version: ontology.version, entities: ontology.entities?.length, relations: ontology.relations?.length, events: ontology.events?.length, write_gate: ontology.event_contract?.write_gate })}`);
+    }
+    const recipe = readJson(path.join(packDir, "memory", "memory-recipe.json"));
+    const recipeTypes = (recipe.types ?? []).map((t) => t.type);
+    const expectedTypes = ["run_memory", "decision_memory", "evidence_memory", "preference_memory", "artifact_index"];
+    const recipeKeys = Object.keys(recipe.recipes ?? {});
+    const expectedRecipes = ["continue_training_task", "audit_gate_decision", "prepare_eval_gate", "resolve_runtime_adapter"];
+    if (
+      recipe.schema !== "model-training-memory-recipe/1" ||
+      JSON.stringify(recipeTypes) !== JSON.stringify(expectedTypes) ||
+      JSON.stringify(recipeKeys) !== JSON.stringify(expectedRecipes)
+    ) {
+      fail(`记忆配方不符：types=${recipeTypes.join(",")} recipes=${recipeKeys.join(",")}`);
+    }
+
+    const board = manifest.dashboards?.[0];
+    const embeddedHtml = board?.files?.[board.entry];
+    const diskHtml = readFileSync(path.join(packDir, "dashboard", "web", "index.html"), "utf8");
+    if (embeddedHtml !== diskHtml) fail("dashboard 内联 HTML 与磁盘不一致");
+    for (const marker of [
+      'id="toolkits"',
+      'id="memory"',
+      'id="ontology"',
+      "training-loop",
+      "training-memory",
+      "training-ontology",
+      'id="facet-live-status"',
+      "facet:pack-runtime-v1",
+      "facet:workbench-action",
+    ]) {
+      if (!diskHtml.includes(marker)) fail(`dashboard 缺少标记 ${marker}`);
+    }
+
+    const builtin = builtinByAnyName("model-training");
+    if (!builtin || builtin.impl !== "server/model-training-mcp.js" || builtin.hosting !== "platform-only" || !builtin.faces?.includes("annotated")) {
+      fail(`builtin 注册不符：${JSON.stringify(builtin)}`);
+    }
+    const annotations = readJson(path.join(repoRoot, "builtin-annotations.json"));
+    const entry = annotations.entries?.["model-training"];
+    if (!entry || Object.keys(entry.annotation?.tools ?? {}).length !== 5) {
+      fail("builtin-annotations.json 缺少 model-training 或未覆盖 5 个工具");
+    }
+
+    const plan = packMcpPlan({
+      harness: "doubao",
+      mcpServers: manifest.mcpServers,
+      obligations: { wired: [], skipped: [], httpRows: [], stdioRows: [] },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      cwd: repoRoot,
+    });
+    const row = plan.rows.find((r) => r.name === "model-training");
+    if (!row) fail("packMcpPlan 未挂载 model-training 行");
+    if (row.type !== "stdio") fail(`model-training 行类型应为 stdio，实际 ${row.type}`);
+    if (!String(row.args?.[0] ?? "").endsWith("server/model-training-mcp.js")) {
+      fail(`model-training stdio 脚本路径不符：${row.args?.[0]}`);
+    }
+    const allowEnv = (row.env ?? []).find((e) => e.name === "FACET_PACK_ALLOW_TOOLS");
+    const allowList = String(allowEnv?.value ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (allowList.length !== 5 || JSON.stringify([...allowList].sort()) !== JSON.stringify([...packToolNames].sort())) {
+      fail(`挂载行 allowlist 与 manifest 不一致：${allowList.join(",")}`);
+    }
+
+    return `manifest 4 skills/3 toolkits/2 mcpServers/10 abilityRefs、memory 配置、ontology 8/11/10 + write_gate=validate_event、memory recipe 5 types/4 recipes、dashboard 25153B 同步且含 toolkit/memory/ontology 章节与 live bridge、builtin+5 工具注解、doubao packMcpPlan stdio 挂载 + 5 工具 allowlist 全部通过`;
+  },
+
+  "us-ability-training-pack-delivery.acc-ability-training-pack-delivery-2": async () => {
+    const { TOOLS, ALLOWED_CLI_COMMANDS, runTool } = await import("../server/model-training-mcp.js");
+    if (TOOLS.length !== 5) fail(`MCP 工具应恰好 5 个，实际 ${TOOLS.length}`);
+    if (ALLOWED_CLI_COMMANDS.length !== 19) fail(`允许的 CLI 子命令应 19 个，实际 ${ALLOWED_CLI_COMMANDS.length}`);
+    const parse = (res, label) => {
+      const text = res?.content?.[0]?.text;
+      if (typeof text !== "string") fail(`${label} 缺少文本结果：${JSON.stringify(res).slice(0, 200)}`);
+      try {
+        return JSON.parse(text);
+      } catch (err) {
+        fail(`${label} 返回非法 JSON：${err.message}`);
+      }
+    };
+
+    const info = parse(await runTool({ name: "model_training_toolkit_info", args: {}, env: {} }), "toolkit_info");
+    if (
+      info.ok !== true ||
+      info.pack?.id !== "model-training" ||
+      info.pack?.version !== "1.0.0" ||
+      info.toolkits?.length !== 3 ||
+      info.ontology?.entities !== 8 ||
+      info.ontology?.relations !== 11 ||
+      info.ontology?.events !== 10 ||
+      info.ontology?.event_contract !== "validate_event"
+    ) {
+      fail(`toolkit_info 不符：${JSON.stringify(info).slice(0, 600)}`);
+    }
+
+    const contract = parse(
+      await runTool({ name: "model_training_ontology", args: { section: "event_contract" }, env: {} }),
+      "ontology event_contract",
+    );
+    if (contract.ok !== true || contract.value?.write_gate !== "validate_event") {
+      fail(`ontology event_contract 不符：${JSON.stringify(contract).slice(0, 400)}`);
+    }
+
+    const validJob = parse(
+      await runTool({
+        name: "model_training_ontology_validate",
+        args: {
+          artifact: {
+            schema: "bench-observation-training-job.v1",
+            job_id: "job-1",
+            package_id: "pkg-1",
+            dataset_id: "ds-1",
+            config: {},
+            seed: 7,
+          },
+        },
+        env: {},
+      }),
+      "valid training_job",
+    );
+    if (validJob.ok !== true || validJob.entity_kind !== "training_job") {
+      fail(`合法 training_job 应通过校验：${JSON.stringify(validJob).slice(0, 400)}`);
+    }
+    const missingRes = await runTool({
+      name: "model_training_ontology_validate",
+      args: { artifact: { schema: "bench-observation-training-job.v1", job_id: "job-1" } },
+      env: {},
+    });
+    const missing = parse(missingRes, "missing training_job");
+    if (!missingRes.isError || missing.ok !== false) fail("缺字段 training_job 应判失败");
+    for (const field of ["package_id", "seed"]) {
+      if (!missing.errors?.some((e) => e.field === field && e.reason === "required")) {
+        fail(`缺字段 training_job 应报 ${field}.required：${JSON.stringify(missing.errors)}`);
+      }
+    }
+
+    const goodEvent = {
+      event_type: "dataset_exported",
+      occurred_at: "2026-12-30T10:00:00Z",
+      external_key: "event:dataset_exported:ds-1",
+      payload: { dataset_id: "ds-1", manifest_digest: "abc", counts: { train: 1 } },
+    };
+    const goodEventOut = parse(
+      await runTool({ name: "model_training_ontology_validate", args: { artifact: goodEvent }, env: {} }),
+      "good event",
+    );
+    if (goodEventOut.ok !== true) fail(`合法事件应通过：${JSON.stringify(goodEventOut).slice(0, 400)}`);
+    const badEventRes = await runTool({
+      name: "model_training_ontology_validate",
+      args: {
+        artifact: {
+          event_type: "not_an_event",
+          occurred_at: "yesterday",
+          external_key: "wrong-prefix",
+          payload: {},
+        },
+      },
+      env: {},
+    });
+    const badEvent = parse(badEventRes, "bad event");
+    if (!badEventRes.isError || badEvent.ok !== false) fail("非法事件应判失败");
+    for (const [field, reason] of [
+      ["event_type", "not_in_closed_set"],
+      ["occurred_at", "invalid_iso8601"],
+      ["external_key", "bad_prefix"],
+    ]) {
+      if (!badEvent.errors?.some((e) => e.field === field && e.reason === reason)) {
+        fail(`非法事件应报 ${field}.${reason}：${JSON.stringify(badEvent.errors)}`);
+      }
+    }
+
+    const recipe = parse(
+      await runTool({ name: "model_training_memory_recipe", args: {}, env: {} }),
+      "memory recipe",
+    );
+    if (recipe.ok !== true || recipe.types?.length !== 5 || Object.keys(recipe.recipes ?? {}).length !== 4) {
+      fail(`memory recipe 不符：types=${recipe.types?.length} recipes=${Object.keys(recipe.recipes ?? {}).length}`);
+    }
+    const decision = parse(
+      await runTool({ name: "model_training_memory_recipe", args: { type: "decision_memory" }, env: {} }),
+      "decision_memory",
+    );
+    if (decision.ok !== true || decision.type?.type !== "decision_memory") fail("memory recipe decision_memory 查询失败");
+
+    const deniedRes = await runTool({
+      name: "model_training_cli",
+      args: { command: "adapter-status" },
+      env: { FACET_PACK_ALLOW_TOOLS: "model_training_ontology" },
+    });
+    const denied = parse(deniedRes, "allowlist denied");
+    if (!deniedRes.isError || denied.error !== "TOOL_NOT_ALLOWED") {
+      fail(`FACET_PACK_ALLOW_TOOLS 应拒绝未授权工具：${JSON.stringify(denied).slice(0, 300)}`);
+    }
+    const badCliRes = await runTool({ name: "model_training_cli", args: { command: "rm -rf /" }, env: {} });
+    const badCli = parse(badCliRes, "bad cli");
+    if (!badCliRes.isError || badCli.error !== "CLI_COMMAND_NOT_ALLOWED") {
+      fail(`非白名单命令应拒绝：${JSON.stringify(badCli).slice(0, 300)}`);
+    }
+
+    let captured = null;
+    const stubCli = path.join(repoRoot, "scripts", "test-ability-training-stories.mjs");
+    const stubRes = await runTool({
+      name: "model_training_cli",
+      args: { command: "adapter-status", args: ["--registry", "/tmp/reg.json", "--json"] },
+      env: { MODEL_TRAINING_CLI: stubCli, MODEL_TRAINING_PYTHON: "python3" },
+      cliRunner: async (payload) => {
+        captured = payload;
+        return {
+          ok: true,
+          command: payload.command,
+          args: [...payload.args],
+          exitCode: 0,
+          stdout: "stub-cli-output",
+          stderr: "",
+        };
+      },
+    });
+    const stubOut = parse(stubRes, "cli stub");
+    if (stubOut.ok !== true || stubOut.stdout !== "stub-cli-output") fail(`白名单命令桩执行失败：${JSON.stringify(stubOut)}`);
+    if (
+      !captured ||
+      captured.command !== "adapter-status" ||
+      JSON.stringify(captured.args) !== JSON.stringify(["--registry", "/tmp/reg.json", "--json"]) ||
+      captured.cliPath !== stubCli
+    ) {
+      fail(`CLI 参数未原样传递：${JSON.stringify({ command: captured?.command, args: captured?.args, cliPath: captured?.cliPath })}`);
+    }
+
+    return `5 个 MCP 工具、toolkit_info(Pack 1.0.0/3 toolkits/本体 8-11-10/write_gate=validate_event)、event_contract 查询、training_job 必填字段与事件三反例校验、memory recipe 5 类/4 配方与 decision_memory 查询、allowlist 拒绝 TOOL_NOT_ALLOWED、非法 CLI 拒绝 CLI_COMMAND_NOT_ALLOWED、adapter-status 经 cliRunner 原样传参返回 stub-cli-output 全部通过`;
+  },
 };
 
 const check = CHECKS[`${story}.${scenario}`];
@@ -3091,10 +3397,12 @@ if (!check) {
 }
 Promise.resolve()
   .then(() => {
-    requireDependency("上游仓库", upstreamRepo);
-    requireDependency("导出根目录", exportsDir);
-    if (!existsSync(path.join(upstreamRepo, "scripts", "bench_obs.py"))) {
-      throw new DependencyGap(`上游仓库缺少 scripts/bench_obs.py：${upstreamRepo}`);
+    if (story !== "us-ability-training-pack-delivery") {
+      requireDependency("上游仓库", upstreamRepo);
+      requireDependency("导出根目录", exportsDir);
+      if (!existsSync(path.join(upstreamRepo, "scripts", "bench_obs.py"))) {
+        throw new DependencyGap(`上游仓库缺少 scripts/bench_obs.py：${upstreamRepo}`);
+      }
     }
     return check();
   })

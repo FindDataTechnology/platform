@@ -1,0 +1,15 @@
+# us-ability-training-pack-delivery 场景证据声明（story-evidence-binding 格式）。
+# 判据为只读可复跑探针：校验仓库内置 model-training Pack 资产/清单/看板/builtin 注册与
+# doubao ACP 的 stdio MCP 挂载，并直接调用内置 MCP 工具验证本体、记忆配方与 CLI 白名单；
+# 不写库、不改上游仓、不写 obs-training-exports。
+scenarios:
+  - story: us-ability-training-pack-delivery
+    scenario: acc-ability-training-pack-delivery-1
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-pack-delivery --scenario acc-ability-training-pack-delivery-1
+    expect: "pass"
+  - story: us-ability-training-pack-delivery
+    scenario: acc-ability-training-pack-delivery-2
+    kind: command-succeeds
+    target: node scripts/test-ability-training-stories.mjs --story us-ability-training-pack-delivery --scenario acc-ability-training-pack-delivery-2
+    expect: "pass"

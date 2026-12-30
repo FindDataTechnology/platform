@@ -15,13 +15,17 @@
 # 端到端训练闭环流水线、训练闭环只读索引/API、active adapter 消费解析与回滚传播；真实 GPU
 # 训练/推理权重加载仍作为外部资源边界，不以 fixture 结果冒充真实模型结论。
 #
+# v10 纳入模型训练 Pack 交付面（us-ability-training-pack-delivery）：3 个 Toolkit、4 个技能、
+# 五类有类型记忆与四个场景配方、版本化领域本体（8 实体/11 关系/10 事件 + 事件写闸）、
+# 内置 stdio MCP 本地挂载与管理看板可见面，并用独立只读场景探针做回归。
+#
 # 与相邻蓝图的边界：
 # - `bench-observation.yaml`：统一观测内核（事实信封、指标定义、快照与采集健康），是本蓝图的数据上游；
 # - `ability-decision-model.yaml`：ADM 选项打分模型专属方案（Qwen3.5-0.8B LoRA、shadow/canary、资源审批）；
 # - 本蓝图：通用的 ability 训练数据供应链与训练闭环，不绑定单一模型或单一 harness。
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-30
 
 vision: >-
@@ -55,6 +59,8 @@ outcomes:
     text: 自动化与稳健性：一轮训练可由显式 pipeline 串起准备/训练/冻结评估/门禁/注册，阶段失败即停且重跑幂等可审计；多份评估报告汇总均值、样本标准差与 95% 区间，门禁可要求最小重复次数、逐 ability 最小样本与区间下界；闭环状态通过确定性只读索引与 HTTP API 同源暴露，晋升/回滚仍只走显式 CLI
   - id: O7
     text: 生产门槛与消费闭环：production preset 显式约束数据规模、逐 ability 样本与 outcome 标签覆盖，缺失标签保持 unavailable 不被估算或补 0；推理运行时可通过只读解析契约获得与 registry active、provenance 和文件摘要一致的 adapter 加载计划，回滚即时生效，缺失或篡改 fail-closed
+  - id: O8
+    text: 模型训练 Pack 交付面完整：通过 model-training Pack 暴露 training-loop / training-memory / training-ontology 三个 Toolkit、四个技能、基于永忆的五类有类型记忆与四个场景配方，以及版本化领域本体（8 实体/11 关系/10 事件 + 事件写闸）；内置 MCP 以本地 stdio 行挂载并在管理看板与安装面可见
 
 roles:
   - id: r-ability-author
@@ -364,7 +370,30 @@ user_stories:
         when: 执行 resolve-active-adapter，并在失败后对另一有效已登记 adapter 执行 rollback-adapter 再解析
         then: 缺文件报 ACTIVE_ADAPTER_MISSING、内容或摘要漂移报 ACTIVE_ADAPTER_MUTATED、provenance 不一致报 ACTIVE_ADAPTER_PROVENANCE_MISMATCH，均非零退出且不写出或覆盖 active_adapter.json，也不自动改动 active 指针；rollback 到有效 adapter 后解析恢复成功；失败前后 registry 的 active/audit 与 adapter 文件指纹保持不变
 
+  - id: us-ability-training-pack-delivery
+    title: 模型训练 Pack 交付面：3 个 Toolkit、五类记忆配方、版本化本体与内置 MCP 本地挂载
+    as_a: r-training-engineer
+    i_want: 通过可安装的 model-training Pack 获得训练闭环/记忆/本体三个 Toolkit、四份技能和可见管理看板，并在会话中实际挂载内置 stdio MCP 工具，用本体校验训练产物与事件、用记忆配方约束永忆读写
+    so_that: 模型训练能力不只是源码里的契约，而是有可安装 Pack、可见看板、可调用工具、有类型记忆与本体护栏的完整交付面，团队和个人可以按同一口径使用与回归
+    status: draft
+    links:
+      changes: [ability-training-pack-delivery-evidence]
+    roles: [r-training-engineer, r-platform-architect]
+    domains: [bench]
+    acceptance:
+      - id: acc-ability-training-pack-delivery-1
+        given: 仓库内置 model-training Pack 清单及其 ontology/memory/dashboard/skills 资产，以及 builtin-capabilities/builtin-annotations 注册
+        when: 运行 Pack 校验与只读场景探针，校验 manifest、能力声明、磁盘同步、内置 MCP 注册与 doubao ACP 的 packMcpPlan 挂载
+        then: manifest 通过共享校验且含 10 个 abilityRefs、4 个技能（内联内容与磁盘逐字一致）、3 个 Toolkit（training-loop/training-memory/training-ontology 且仅引用已声明 MCP server）、memory 配置（store.home=member、read.scope=own+shared、read.budget=1200、write.authority=private、process.distill=on）；本体 schema=model-training-ontology/1、version=1.0.0、8 实体/11 关系/10 事件且 event_contract.write_gate=validate_event；记忆配方含五类有类型记忆与 continue_training_task/audit_gate_decision/prepare_eval_gate/resolve_runtime_adapter 四个配方；dashboard 内联 HTML 与磁盘一致且含 toolkit/memory/ontology 章节与 live bridge 标记；model-training 在 builtin-capabilities 与 builtin-annotations 中注册且注解覆盖 5 个工具；packMcpPlan 对 harness=doubao 挂载 model-training 原生 stdio 行（指向 server/model-training-mcp.js）并注入 5 工具 FACET_PACK_ALLOW_TOOLS
+      - id: acc-ability-training-pack-delivery-2
+        given: 模型训练内置 MCP 工具入口与上述本体、记忆配方及白名单 CLI 包装
+        when: 通过模型训练 MCP 工具执行 toolkit_info、ontology 查询、本体产物/事件校验、memory recipe 查询与 CLI 命令派发，并注入 cliRunner 桩验证命令边界
+        then: 工具面恰好列出 5 个工具，toolkit_info 返回 Pack 1.0.0、3 个 Toolkit、本体 8/11/10 与 write_gate=validate_event；ontology 查询可返回 event_contract；合法 training_job 通过必填字段校验，缺 package_id/seed 报 required；合法 dataset_exported 事件通过，非法 event_type/occurred_at/external_key 分别报 not_in_closed_set/invalid_iso8601/bad_prefix；memory recipe 返回五类有类型记忆且 decision_memory 可单独取出；FACET_PACK_ALLOW_TOOLS 拒绝未授权工具并返回 TOOL_NOT_ALLOWED；model_training_cli 拒绝非白名单命令并返回 CLI_COMMAND_NOT_ALLOWED，白名单 adapter-status 命令通过注入 cliRunner 原样传递 argv 并返回结果，不伪造成功
+
 history:
+  - version: 10
+    date: 2026-12-30
+    note: 纳入模型训练 Pack 交付面故事 us-ability-training-pack-delivery（Toolkit/五类记忆配方/版本化本体/内置 stdio MCP 挂载/看板与技能可见面）并登记活跃 evidence change ability-training-pack-delivery-evidence；新增 O8，版本 9→10，故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
   - version: 9
     date: 2026-12-30
     note: 为 us-ability-training-adapter-consumption 补登活跃 evidence change（ability-training-adapter-consumption-evidence）与 links.repos/links.changes，接住上游 v30 的 resolve-active-adapter 只读消费解析与既有只读场景探针；故事 status 保持 draft，verified 由 Tide gate/verdict 按场景证据判定
