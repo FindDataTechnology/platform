@@ -10,7 +10,11 @@
 // memory service must never break a conversation.
 
 const DEFAULT_BUDGET_CHARS = 1200;
-const DEFAULT_TIMEOUT_MS = 1200;
+// 1200ms was too tight on a busy host: with the Tide pump issuing sessions
+// every 15s the same call that answers in ~70ms idle occasionally aborted and
+// the turn opened with no recall at all (measured 2026-12-30). 2500ms keeps the
+// turn-latency cost invisible while leaving room for queueing.
+const DEFAULT_TIMEOUT_MS = 2500;
 const DEFAULT_LIMIT = 8;
 
 function takeWithinBudget(lines, budget) {

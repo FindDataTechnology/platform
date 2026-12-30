@@ -1068,12 +1068,31 @@ export function restartServices(config, log) {
   const failures = [];
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
   for (const label of config.restartLabels || []) {
-    const target = uid === null ? label : `gui/${uid}/${label}`;
-    const result = spawnSync("launchctl", ["kickstart", "-k", target], { encoding: "utf8" });
-    if (result.error || result.status !== 0) {
-      const detail = (result.stderr || result.stdout || result.error?.message || "").trim();
-      failures.push(`${label}: ${detail || `exit ${result.status}`}`);
-      log(`restart failed: ${label} (${detail || `exit ${result.status}`})`);
+    const attempts = uid === null ? [label] : [`gui/${uid}/${label}`, label];
+    let restarted = false;
+    let detail = "";
+    for (const target of attempts) {
+      // A service that was kicked seconds earlier can transiently drop out of
+      // the domain while launchd re-materializes it; the first attempt then
+      // answers "Could not find service … in domain for user gui: 501" and the
+      // whole release gets rolled back over a healthy service (seen
+      // 2026-12-30: broker failed, the other four labels restarted fine, a
+      // manual kickstart of the same label succeeded immediately). Retry
+      // briefly, and fall back to the bare label for non-GUI audit sessions.
+      for (let attempt = 1; attempt <= 3 && !restarted; attempt += 1) {
+        const result = spawnSync("launchctl", ["kickstart", "-k", target], { encoding: "utf8" });
+        if (!result.error && result.status === 0) {
+          restarted = true;
+          break;
+        }
+        detail = (result.stderr || result.stdout || result.error?.message || "").trim() || `exit ${result.status}`;
+        if (attempt < 3) spawnSync("/bin/sleep", ["1"]);
+      }
+      if (restarted) break;
+    }
+    if (!restarted) {
+      failures.push(`${label}: ${detail}`);
+      log(`restart failed: ${label} (${detail})`);
     } else {
       log(`restarted ${label}`);
     }

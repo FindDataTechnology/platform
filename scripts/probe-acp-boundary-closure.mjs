@@ -5,7 +5,7 @@
 //
 //   node scripts/probe-acp-boundary-closure.mjs [--story S --scenario C]
 import { spawnSync } from "node:child_process";
-import { readFileSync, mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildSandboxSpawnSpec, compileSandboxPolicy } from "../lib/runtime-sandbox.js";
