@@ -121,6 +121,16 @@ function resolveFdWanxingRoot({ feature = null } = {}) {
           && existsSync(path.join(dir, "wanxing-web/src/views/AgentDetailView.jsx"));
       } catch { hasFeature = false; }
     }
+    if (hasCode && hasDeps && feature === "capacity-truth") {
+      try {
+        const ob = readFileSync(path.join(dir, "services/fleet-observer/observer.js"), "utf8");
+        const st = readFileSync(path.join(dir, "services/fleet-observer/store.js"), "utf8");
+        hasFeature = /(?:function|const) capacitySnapshot\b/.test(ob) && /\/api\/fleet\/v1\/capacity"/.test(ob)
+          && /queue_depth/.test(ob) && /rollup_harness_hour/.test(st)
+          && existsSync(path.join(dir, "services/fleet-observer/stats-store.js"))
+          && existsSync(path.join(dir, "scripts/capacity-report.mjs"));
+      } catch { hasFeature = false; }
+    }
     if (hasCode && hasDeps && hasFeature) return dir;
     tried.push(`${dir}（${!hasCode ? "无实现" : !hasDeps ? "缺依赖" : `无 ${feature} 实现`}）`);
   }
@@ -174,6 +184,20 @@ function runVersionPinScenario(scenario) {
     return out.split("\n").pop();
   } catch (e) {
     fail(`version-pin ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function runCapacityTruthScenario(scenario) {
+  const root = resolveFdWanxingRoot({ feature: "capacity-truth" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-capacity-truth-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`capacity-truth ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
 }
 
@@ -496,6 +520,20 @@ const CHECKS = {
     const sv = JSON.stringify(WX().solves ?? []);
     if (!/pricing|计费|不计费/.test(sv)) fail("solves 无 pricing/计费语义（不计费调用需显式声明）");
     return "pricing 语义在 solves（不计费调用的对照面）";
+  },
+  "us-wxr-capacity-truth.A1": () => {
+    // 真跑 fd-wanxing fleet-observer（真实 Express + SQLite + rollupPass）：
+    // 带 latency 分段（显式 0/缺段/错型）的 turn_ended → /api/fleet/v1/capacity 与
+    // board.capacity 的 cold_wake_ratio/avg_turn_ms/by_harness p50/p95/lease_coverage 有值，
+    // queue_depth 无来源为 null+unknowns 不写 0；usage_rows 五段延迟缺段为 null 而非 0；
+    // 空数据集读面全 null 并列入 unknowns。
+    return runCapacityTruthScenario("A1");
+  },
+  "us-wxr-capacity-truth.A2": () => {
+    // 真跑 fd-wanxing scripts/capacity-report.mjs（rollup 与 stats-db 读路）：
+    // 固定样本 5 并发会话×10 回合×10s/100s 窗口 → processes_needed=5 与实测并发 5
+    // 偏差 0% ≤20%，报告含 unknowns 清单、JSON/MD 落盘、二次回放一致。
+    return runCapacityTruthScenario("A2");
   },
   "us-wxr-connectors.A1": () => {
     // 真实 HTTP 连接器 + 真实 mediation/内部路由：改 mcp.json 上游端点后，
