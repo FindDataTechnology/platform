@@ -31,13 +31,23 @@ const DEFAULT_HEAVY = [
   "monaco-editor",
 ];
 
-/** Static (non-dynamic, non-type) imports of a heavy package. */
-export function findHeavySyncImports(imports, heavy = DEFAULT_HEAVY) {
+/**
+ * Static (non-dynamic, non-type) imports of a heavy package.
+ *
+ * `options.inSyncGraph` (optional) answers "is this import site downloaded before
+ * the surface paints?". Without it every static import counts, which made the rule
+ * cry about canvases that already sit behind `lazy(() => import())` — noise that
+ * gets switched off instead of acted on. Callers that can build the graph pass it;
+ * callers that cannot keep the strict, conservative reading.
+ */
+export function findHeavySyncImports(imports, heavy = DEFAULT_HEAVY, options = {}) {
   const set = new Set(heavy);
+  const inSyncGraph = typeof options.inSyncGraph === "function" ? options.inSyncGraph : null;
   const seen = new Set();
   const hits = [];
   for (const item of imports) {
     if (item.typeOnly || item.dynamic || !set.has(item.pkg)) continue;
+    if (inSyncGraph && !inSyncGraph(item)) continue;
     const key = `${item.file}|${item.pkg}`;
     if (seen.has(key)) continue;
     seen.add(key);

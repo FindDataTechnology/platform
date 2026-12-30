@@ -1,9 +1,9 @@
 {
   "schema": "facet-surface-budget/1",
-  "version": 1,
-  "updated": "2026-12-30",
+  "version": 2,
+  "updated": "2026-12-31",
   "unit": "gzipKB",
-  "note": "按表面计预算，不是按仓库计。测量对象是构建产物（vite manifest + 资产 gzip），没有产物时只做静态检查并给出 NO_BUILD 提示，绝不用源码体积冒充。",
+  "note": "按表面计预算，不是按仓库计。测量对象是构建产物（vite manifest + 资产 gzip），没有产物时只做静态检查并给出 NO_BUILD 提示，绝不用源码体积冒充。 「heavy 判定只看该应用的同步图（从 src/main.tsx 出发、不穿过 import() 的静态边）；懒加载块里的静态重依赖不算首屏成本。」",
   "surfaces": {
     "entry": {
       "budget": 180,
@@ -45,13 +45,33 @@
       "id": "yizuo-web",
       "root": "web",
       "surface": "host",
-      "manifest": "dist/.vite/manifest.json"
+      "manifest": "dist/.vite/manifest.json",
+      "entries": [
+        "src/main.tsx"
+      ],
+      "alias": {
+        "@": "web/src",
+        "@ds/atoms": "web/src/ds/atoms",
+        "@ds/blocks": "web/src/ds/blocks",
+        "@finddatatechnology/facet-components": "packages/facet-components/src",
+        "@finddatatechnology/facet-tokens": "packages/facet-tokens"
+      }
     },
     {
       "id": "facet-web",
       "root": "facet/web",
       "surface": "facetHost",
-      "manifest": "dist/.vite/manifest.json"
+      "manifest": "dist/.vite/manifest.json",
+      "entries": [
+        "src/main.tsx"
+      ],
+      "alias": {
+        "@": "web/src",
+        "@ds/atoms": "web/src/ds/atoms",
+        "@ds/blocks": "web/src/ds/blocks",
+        "@finddatatechnology/facet-components": "packages/facet-components/src",
+        "@finddatatechnology/facet-tokens": "packages/facet-tokens"
+      }
     }
   ]
 }

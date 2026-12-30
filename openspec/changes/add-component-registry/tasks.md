@@ -28,7 +28,7 @@
 
 - [x] 3.1 `scripts/check-surface-budget.mjs`（读 vite build.manifest，按表面聚合 gzip）：读 vite `build.manifest` + esbuild metafile，按表面聚合 gzip
 - [x] 3.2 预算常量（外置为 `registry/surface-budgets.json`：壹座 420KB / facetHost 760KB）（entry 180 / dashboard 260 / workbench 320 / chat 300 KB）
-- [x] 3.3 `HEAVY_DEP_SYNC_IMPORT` 名单与判定（@xyflow/react、@xterm/xterm 已在报） 名单与判定（出现在同步入口依赖图即触发）
+- [x] 3.3 `HEAVY_DEP_SYNC_IMPORT` 名单与判定：只判该应用的**同步图**（从 `src/main.tsx` 出发、不穿过 `import()` 的静态边，`registry/lib/import-graph.mjs`）；懒加载块里的静态重依赖不算首屏成本。入口解析不出来时退化为保守判定并报 `NO_SYNC_GRAPH`，绝不静默放行 —— 2026-12-31：三条误报（FleetCanvas / KnowledgeGraphView 的 @xyflow/react、WorkspaceTerminal 的 @xterm/xterm）经图核实都在懒加载块内，图 165/107 个文件、负对照（entry 或 App 里静态引 echarts）仍红
 - [x] 3.4 两个前端 `build:budget` + 根 `npm run budget` + CI gates job「Component supply + surface budgets」，CI 与 Tide `ci` 各挂一次
 
 ## 4. 单测与负对照
@@ -44,3 +44,9 @@
 - [x] 5.2 `node scripts/check-surface-budget.mjs` exit 0 并输出实测值（2026-12-31 末次：壹座 397.3/420KB、facetHost 743.3/760KB；React 统一到 19.3.1 后壹座 +8.3KB，仍在预算内）
 - [x] 5.3 `node --test packages/facet-components/registry/test/*.mjs` 全绿（15 pass / 0 fail：gate 与 budget 两套）
 - [x] 5.4 `openspec validate add-component-registry --strict` exit 0
+
+## 6. 适配器 peer 供给（2026-12-31 补）
+
+- [x] 6.1 `scripts/link-adapter-peers.mjs`：以 `registry/kernel-boundary.json` 的 `optionalPeers` 为准，把宿主的 echarts / shiki / @shikijs/* 链到 `packages/facet-components/node_modules`；相对链接、可重复跑、越界的绝对旧链接自动重指；`--check` 缺一个就 exit 1，`--unlink` 可整体撤
+- [x] 6.2 根 `npm run setup:peers` / `check:peers`；`packages/facet-components/package.json` 把 shiki / @shikijs/langs / @shikijs/themes 声明为 optional peer，echarts 同样标 optional（与 kernel-boundary 口径一致）。此前这三条靠手搓符号链接，换机必断
+- [x] 6.3 实测（2026-12-31）：6 条 peer 全部就地解析，echarts 原先指向另一份克隆（`finddata/paas` 的绝对路径）已重指本仓；`check:peers` exit 0

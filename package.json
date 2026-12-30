@@ -59,7 +59,9 @@
     "check:knowledge-pkg": "node scripts/check-knowledge-pkg.mjs",
     "check:syntax": "node scripts/check-syntax.mjs",
     "ciyuan:win32:deps": "node scripts/prepare-ciyuan-win32.mjs",
-    "ds": "node packages/ds/scripts/cli.mjs"
+    "ds": "node packages/ds/scripts/cli.mjs",
+    "setup:peers": "node scripts/link-adapter-peers.mjs",
+    "check:peers": "node scripts/link-adapter-peers.mjs --check"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",
