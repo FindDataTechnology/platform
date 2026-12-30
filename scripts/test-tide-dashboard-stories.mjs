@@ -171,7 +171,7 @@ const CHECKS = {
   "us-local-pack-dashboards.ac-lpd-1": async () => {
     const PDR = await mod("../facet/pack-dashboard-routes.js");
     const { dashboardRootFor, materializeDashboardAssets, planDashboardAssets } = await mod("../lib/pack-dashboard-spec.js");
-    const model = read("facet/web/src/my-packs-model.ts");
+    const model = read("packages/core/src/shared/components/workbench/my-packs-model.ts");
     const panel = read("facet/web/src/MyPacksPanel.tsx");
     if (!/DASHBOARD_OPEN_BASE\s*=\s*"\/api\/pack-dashboard\/"/.test(model)) fail("my-packs-model 未声明 /api/pack-dashboard/ 前缀");
     if (!/openHref:\s*hasDashboard\s*\?/.test(model)) fail("rowsOf 未把 hasDashboard 映射为 openHref");
@@ -234,7 +234,7 @@ const CHECKS = {
     return "真 express：GET /api/mypacks 只投影已装集合；已装集合清空后列表随之为空（未安装 pack 无行可出）";
   },
   "us-local-pack-dashboards.ac-lpd-3": async () => {
-    const model = read("facet/web/src/my-packs-model.ts");
+    const model = read("packages/core/src/shared/components/workbench/my-packs-model.ts");
     const panel = read("facet/web/src/MyPacksPanel.tsx");
     if (!/function dashboardOf[\s\S]{0,260}pack\.manifest\?\.dashboard/.test(model)) fail("无 manifest.dashboard 声明判定");
     if (!/typeof decl === "object" && !Array\.isArray\(decl\)/.test(model)) fail("dashboard 声明判定不校验对象形状");

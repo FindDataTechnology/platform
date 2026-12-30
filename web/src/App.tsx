@@ -83,6 +83,14 @@ const AgentMarketPage = lazy(() => import("@/pages/AgentMarketPage").then((m) =>
 const WorkbenchRoute = lazy(() =>
   import("@/pages/WorkbenchRoute").then((m) => ({ default: m.WorkbenchRoute })),
 );
+// Pack Workbench + live dashboard board (shared with FACET): /dashboards and
+// /dashboards/:key — one implementation in packages/core, Base passes path mode.
+const PackWorkbenchPage = lazy(() =>
+  import("@/pages/PackWorkbenchPage").then((m) => ({ default: m.PackWorkbenchPage })),
+);
+const BoardWorkbenchPage = lazy(() =>
+  import("@/pages/BoardWorkbenchPage").then((m) => ({ default: m.BoardWorkbenchPage })),
+);
 const DomainsPage = lazy(() => import("@/pages/DomainsPage").then((m) => ({ default: m.DomainsPage })));
 const DomainDetailPage = lazy(() => import("@/pages/DomainDetailPage").then((m) => ({ default: m.DomainDetailPage })));
 const AbilityCatalogPage = lazy(() => import("@/pages/AbilityCatalogPage").then((m) => ({ default: m.AbilityCatalogPage })));
@@ -573,6 +581,8 @@ export default function App() {
             {/* 工作台首页 (redesign-tide-workbench D2): the default landing and the
                 five-zone IA's first door. All legacy routes below stay valid. */}
             <Route path="/workbench" element={<WorkbenchPage />} />
+            <Route path="/dashboards" element={<PackWorkbenchPage />} />
+            <Route path="/dashboards/:key" element={<BoardWorkbenchPage />} />
             {/* One route with an OPTIONAL session param: navigating /chat ↔
                 /chat/:id must NOT remount ChatPage — a remount re-runs the
                 deep-link effect, which re-sends switch_session and fights the

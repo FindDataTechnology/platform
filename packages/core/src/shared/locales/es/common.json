@@ -64,6 +64,7 @@
     "objectFocusMissing": "Este objeto ya no existe"
   },
   "nav": {
+    "dashboards": "Paneles",
     "inbox": "Bandeja",
     "chat": "Chat",
     "family": {

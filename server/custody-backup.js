@@ -163,7 +163,16 @@ export function startCustodyBackupTimer({ db, cellId, dataDir, intervalMs = DAY_
   if (backupTimer) return;
   let warnedUnconfigured = false;
   const tick = () => {
-    if (!readBackupSettings(db).enabled) return;
+    // A settings/custody-table read failure must not become an uncaught
+    // exception from a timer: before this guard a missing table on a local
+    // deployment killed the whole server 5 minutes after boot, and the
+    // supervisor silently restarted it in a loop.
+    try {
+      if (!readBackupSettings(db).enabled) return;
+    } catch (err) {
+      log.warn(`[custody-backup] settings read failed: ${err?.message || err}`);
+      return;
+    }
     if (!backupConfigured()) {
       if (!warnedUnconfigured) {
         warnedUnconfigured = true;

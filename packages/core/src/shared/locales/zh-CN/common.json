@@ -64,6 +64,7 @@
     "objectFocusMissing": "该对象已不存在"
   },
   "nav": {
+    "dashboards": "看板",
     "inbox": "待办",
     "chat": "对话",
     "family": {

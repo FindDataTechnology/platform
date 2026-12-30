@@ -35,6 +35,7 @@ export const NAV_GLYPH_IDS = {
   zhiyu: "headset",
   blueprints: "drafting-compass",
   workbench: "house",
+  dashboards: "layout-dashboard",
   office: "file-text",
   abilities: "blocks",
   domains: "boxes",
