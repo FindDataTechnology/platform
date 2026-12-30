@@ -221,6 +221,33 @@ export {
   type BlueprintStory,
   type StoryDigest,
 } from "./mobile-blueprints";
+// Offline honesty (blueprint S-mobile-offline-honest): connectivity probe,
+// timestamped read cache and the FIFO outbox whose 409 is "已被先裁定" rather
+// than a failure. Storage is injected so both app clients share one rule set.
+export {
+  CONNECTIVITY_TIMEOUT_MS,
+  MOBILE_OFFLINE_SCHEMA,
+  OUTBOX_STORAGE_KEY,
+  cacheAgeLabel,
+  cacheStorageKey,
+  classifyReplayOutcome,
+  enqueueOutbox,
+  offlineBannerText,
+  outboxPending,
+  parseOutbox,
+  probeConnectivity,
+  readCache,
+  replayOutbox,
+  serializeOutbox,
+  writeCache,
+  type CachedRead,
+  type ConnectivityState,
+  type MobileStore,
+  type OutboxAction,
+  type ProbeFetch,
+  type ReplayOutcome,
+  type ReplayResult,
+} from "./mobile-offline";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

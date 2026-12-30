@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-30
 
 vision: >-
@@ -248,6 +248,10 @@ user_stories:
         given: 网络恢复
         when: 页面回到前台
         then: 待发动作按序重放，重复提交被幂等拦下
+      - id: A3
+        given: 断网且没有缓存
+        when: 我打开待办
+        then: 显示「离线 · 这里还没有缓存」而不是「没有待办」或红字「读取失败」；只有传输层真抛错才说离线（超时算未知、服务端 5xx 仍算在线），重放中的 409/412 记「已被先裁定」而不是失败
 
   - id: S-miniapp-ship-ready
     as_a: 移动端构建负责人
@@ -318,6 +322,9 @@ user_stories:
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 7
+    date: 2026-12-31
+    note: S-mobile-offline-honest 在 r12 落到待办（小程序 + 原生）：内核 mobile-offline/1 统一「带时间戳的缓存 + 注入式存储 + 连接探测 + FIFO 待发队列」，缺缓存是 null 而不是 []、只有传输层真抛错才说离线（超时 unknown、5xx 仍 online）、重放 409/412 记 duplicate；两端待办页断网显示「离线 · N 分钟前的数据」+ 待发条数 + 重试，离线点裁决进待发队列并明说，恢复后按序重放并逐条报「已生效/已被先裁定/失败/仍待发」；对账门新增「手机离线诚实」章节（mobile-offline-parity/1），并给该故事补 A3 钉住缺席语义。**未兑现的一半如实记在这里：对话页的离线横幅与消息缓存本轮未做**（A1 里「打开对话」那半边仍欠），留到下一轮与 S-mobile-chat-parity 一起补
   - version: 6
     date: 2026-12-30
     note: S-mobile-inbox-decide（待办拍板内核 resolveInboxChoice/inboxActionBody/classifyInboxFailure，三端共用）、S-mobile-fleet-status（机群格：在线/离线/从未上报 + 心跳与告警，阈值与 gateway DEFAULT_SILENCE_MS 同值 30 分钟）、S-mobile-control-plane-read（第四格蓝图故事：新增只读面 GET /api/product-blueprints，故事 status/verdict/验收条数；没写 status 显示「未声明」而不是 ready，没有该目录显示「这个实例没有产品蓝图」而不是 0 条）三个故事在 r9–r11 实质兑现；对账门新增「手机待办拍板」「手机机群状态」「手机蓝图故事」三章节，并修掉一类让门失明的写法：JSX 文本里出现 `/*` 会开启幽灵块注释、把其后所有标记吃掉，现在报「幽灵块注释」而不是「页面没写」

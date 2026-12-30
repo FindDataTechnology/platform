@@ -15,19 +15,26 @@ import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl, ScrollView
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import {
+  cacheAgeLabel,
   classifyInboxFailure,
+  enqueueOutbox,
   fetchInbox,
   inboxActionBody,
   inboxIsReadonly,
   itemsInBucket,
+  outboxPending,
+  replayOutbox,
   resolveInboxChoice,
   runAction,
+  type ConnectivityState,
   type InboxAction,
   type InboxItem,
   type InboxPayload,
+  type OutboxAction,
 } from "@platform/core";
 import { palette } from "@/components/palette";
 import { inboxWaitingFrom, isInboxAbsent } from "@/lib/inbox-badge";
+import { probe, readInboxCache, readOutbox, writeInboxCache, writeOutbox } from "@/lib/offline";
 import { useAppStore } from "@/store/app-store";
 
 type Segment = "waiting" | "inflight";
@@ -45,19 +52,63 @@ export default function InboxScreen() {
   // Which option a ruling submits, per itemRef. Without this a ruling with
   // several options could only ever take the server recommendation.
   const [choiceByItem, setChoiceByItem] = useState<Record<string, string>>({});
+  // 离线诚实（S-mobile-offline-honest）：连接状态、缓存时间戳、待发条数与重放
+  // 回执。断网时列表不是「空」，而是「离线 + 这份数据是几分钟前读的」。
+  const [link, setLink] = useState<ConnectivityState>("unknown");
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
+  const [pending, setPending] = useState(0);
+  const [replayNote, setReplayNote] = useState<string | null>(null);
   // Publish the badge count from the same envelope this screen renders: the
   // tab badge and the 等你 segment are one number, and it moves the moment an
   // approval lands (no waiting for the 60s poll).
   const setInboxWaiting = useAppStore((s) => s.setInboxWaiting);
+  const baseUrl = useAppStore((s) => s.baseUrl);
+
+  // 重放一条待发动作：直接打它当初记录的车道端点，复用内核 runAction 的
+  // same-origin 校验与 JSON 语义。
+  const runOne = useCallback(async (action: OutboxAction) => {
+    const pseudo = {
+      op: "replay",
+      label: action.label,
+      endpoint: action.endpoint,
+      method: action.method,
+    } as InboxAction;
+    const res = await runAction(pseudo, (action.body ?? {}) as Record<string, unknown>);
+    return { status: res.status, data: res.data };
+  }, []);
+
+  // 待发队列：先在联网时按序重放（409 记「已被先裁定」而不是失败），再重拉列表。
+  const replayQueued = useCallback(async (): Promise<number> => {
+    const queue = await readOutbox();
+    setPending(outboxPending(queue));
+    if (queue.length === 0) return 0;
+    const state = await probe(baseUrl);
+    setLink(state);
+    if (state === "offline") return queue.length;
+    const { results, remaining } = await replayOutbox({ queue, send: (action) => runOne(action) });
+    await writeOutbox(remaining);
+    setPending(remaining.length);
+    const applied = results.filter((r) => r.outcome === "applied").length;
+    const duplicate = results.filter((r) => r.outcome === "duplicate").length;
+    const failed = results.filter((r) => r.outcome === "failed").length;
+    if (applied + duplicate + failed > 0) {
+      setReplayNote(t("inbox.replay", { applied, duplicate, failed, left: remaining.length }));
+    }
+    return remaining.length;
+  }, [baseUrl, runOne, t]);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     setError(null);
+    await replayQueued();
     try {
       const body = await fetchInbox();
       setAbsent(false);
       setPayload(body);
+      setCachedAt(Date.now());
+      setLink("online");
       setInboxWaiting(inboxWaitingFrom(body));
+      void writeInboxCache(body);
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       // 404 = an instance older than this capability: honest absence, not an
@@ -67,12 +118,27 @@ export default function InboxScreen() {
         setPayload(null);
         setInboxWaiting(null);
       } else {
-        setError(msg);
+        // 传输层失败：先判连接、再决定说「离线（显示 N 分钟前的数据）」还是
+        // 「服务端真报错」。有缓存就不摆空列表。
+        const state = await probe(baseUrl);
+        setLink(state);
+        const cached = await readInboxCache<InboxPayload>();
+        if (cached) {
+          setAbsent(false);
+          setPayload(cached.data);
+          setCachedAt(cached.savedAt);
+          setInboxWaiting(inboxWaitingFrom(cached.data));
+        } else if (state === "offline") {
+          setPayload(null);
+          setCachedAt(null);
+        } else {
+          setError(msg);
+        }
       }
     } finally {
       setRefreshing(false);
     }
-  }, [setInboxWaiting]);
+  }, [baseUrl, replayQueued, setInboxWaiting]);
 
   useEffect(() => {
     void load();
@@ -81,6 +147,23 @@ export default function InboxScreen() {
   const act = async (item: InboxItem, action: InboxAction) => {
     setBusy(`${item.itemRef}:${action.op}`);
     setNotice(null);
+    // 离线时不摆「提交中」的假象，也不假装成功：动作进待发队列并明说。
+    if (link === "offline") {
+      const body = inboxActionBody(item, action, choiceByItem[item.itemRef]);
+      const queue = enqueueOutbox(await readOutbox(), {
+        id: `${item.itemRef}:${action.op}`,
+        label: `${item.title}：${action.label}`,
+        endpoint: action.endpoint,
+        method: action.method,
+        body,
+        queuedAt: Date.now(),
+      });
+      await writeOutbox(queue);
+      setPending(outboxPending(queue));
+      setBusy(null);
+      setNotice(t("inbox.queued", { title: item.title, action: action.label }));
+      return;
+    }
     try {
       const body = inboxActionBody(item, action, choiceByItem[item.itemRef]);
       const res = await runAction(action, body, item.actions);
@@ -131,6 +214,25 @@ export default function InboxScreen() {
       </View>
 
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {/* Offline banner: offline, how old the cached read is, how many are queued. */}
+      {link === "offline" ? (
+        <View style={styles.offline} testID="inbox-offline">
+          <Text style={styles.offlineText}>
+            {cachedAt !== null
+              ? t("inbox.offlineBanner", { age: cacheAgeLabel(cachedAt, Date.now()) })
+              : t("inbox.offlineNoCache")}
+          </Text>
+          {pending > 0 ? <Text style={styles.offlineText}>{t("inbox.pendingNote", { count: pending })}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.offlineRetry}>
+            <Text style={styles.offlineRetryText}>{t("inbox.retry")}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {replayNote ? (
+        <Text style={styles.notice} testID="inbox-replay">
+          {replayNote}
+        </Text>
+      ) : null}
       {error ? <Text style={styles.error}>{t("inbox.loadError", { message: error })}</Text> : null}
       {absent ? <Text style={styles.empty}>{t("inbox.absent")}</Text> : null}
       {failed.length > 0 ? (
@@ -230,6 +332,27 @@ const styles = StyleSheet.create({
   segmentText: { fontSize: 12, color: palette.muted },
   segmentTextOn: { color: palette.primary, fontWeight: "600" },
   notice: { paddingHorizontal: 16, paddingBottom: 6, fontSize: 12, color: palette.ink },
+  offline: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: palette.line,
+    backgroundColor: "#FFF7E6",
+    padding: 10,
+    gap: 6,
+  },
+  offlineText: { fontSize: 12, color: palette.ink, lineHeight: 18 },
+  offlineRetry: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: palette.line,
+    paddingHorizontal: 12,
+  },
+  offlineRetryText: { fontSize: 12, color: palette.ink },
   error: { paddingHorizontal: 16, paddingBottom: 6, fontSize: 12, color: palette.danger },
   laneError: { paddingBottom: 4 },
   empty: { textAlign: "center", color: palette.muted, fontSize: 13, paddingVertical: 28 },

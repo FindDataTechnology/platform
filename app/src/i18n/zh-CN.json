@@ -366,7 +366,13 @@
     "readonly": "只读：这一项当前没有可执行动作（不归你拍板，或被策略锁定）",
     "conflict": "{{title}} 已被别的裁定先落定（首次裁定生效），已刷新",
     "forbidden": "{{title}}：当前账号无权处置这一项（只读）",
-    "notFound": "{{title}} 已不存在（可能已被处理或撤回）"
+    "notFound": "{{title}} 已不存在（可能已被处理或撤回）",
+    "offlineBanner": "离线 · 下面是{{age}}读取的数据，写入会进入待发队列",
+    "offlineNoCache": "离线 · 这里还没有缓存（联网后才能读取），不会把空当成没有",
+    "pendingNote": "待发 {{count}} 条（联网后按序提交）",
+    "queued": "{{title}}：{{action}} 已加入待发队列（离线），联网后按序提交",
+    "replay": "待发重放：已生效 {{applied}} · 已被先裁定 {{duplicate}} · 失败 {{failed}} · 仍待发 {{left}}",
+    "retry": "重试"
   },
   "zhiyu": {
     "meeting": {

@@ -918,6 +918,134 @@ export function renderMobileBlueprintsMarkdown(section) {
   return lines;
 }
 
+// ── offline honesty (S-mobile-offline-honest) ───────────────────────────────
+//
+// Two phone-only failure modes this section exists to catch:
+//   1. a plane-mode phone reading exactly like a broken server. Nothing is
+//      cached, nothing carries a timestamp, so the page shows "读取失败" (or an
+//      empty list) and the user concludes the system is down. The kernel must
+//      own ONE timestamped cache, and a cache miss must be `null` — never `[]`,
+//      which the page would print as "没有待办".
+//   2. an outbox that lies about success. A replay of an offline ruling must
+//      land as applied / duplicate (409 first-resolution-wins) / failed, must
+//      stop at a transport error and keep the rest queued.
+//
+// The kernel's own decisions are pinned by test/mobile-offline.test.mjs; this
+// section pins that both app clients actually go through it.
+
+export const MOBILE_OFFLINE_PARITY_SCHEMA = "mobile-offline-parity/1";
+export const MOBILE_OFFLINE_CORE_REL = "packages/core/src/mobile-offline.ts";
+export const MOBILE_OFFLINE_EXPORTS = Object.freeze([
+  "writeCache",
+  "readCache",
+  "cacheAgeLabel",
+  "offlineBannerText",
+  "probeConnectivity",
+  "enqueueOutbox",
+  "replayOutbox",
+  "classifyReplayOutcome",
+  "parseOutbox",
+  "serializeOutbox",
+]);
+export const MOBILE_OFFLINE_ADAPTERS = Object.freeze({
+  miniapp: { file: "miniapp/src/lib/offline.ts" },
+  app: { file: "app/src/lib/offline.ts" },
+});
+export const MOBILE_OFFLINE_CLIENTS = Object.freeze({
+  miniapp: {
+    file: "miniapp/src/pages/inbox/index.tsx",
+    banner: "mp-inbox-offline",
+    pending: "mp-inbox-pending",
+    ageFn: "offlineBannerText",
+  },
+  app: { file: "app/src/app/(tabs)/inbox.tsx", banner: "inbox-offline", pending: "inbox.pendingNote", ageFn: "cacheAgeLabel" },
+});
+
+/** Evaluate the offline-honesty contract across kernel + both adapters + both pages. Pure. */
+export function evaluateMobileOffline({ coreSource, adapters = {}, clients = {} } = {}) {
+  const problems = [];
+  const states = {};
+
+  if (!coreSource) {
+    problems.push(`离线内核缺失（${MOBILE_OFFLINE_CORE_REL}）——两端会各写一套「多久算旧」`);
+  } else {
+    const exported = parseCoreExports(coreSource);
+    for (const name of MOBILE_OFFLINE_EXPORTS) {
+      if (!exported.has(name)) problems.push(`内核不再导出 ${name}`);
+    }
+    const src = stripComments(coreSource);
+    if (!/["']duplicate["']/.test(src)) problems.push("内核没有 duplicate 这个重放结果——重复提交会被记成失败");
+    if (!/\b409\b/.test(src) || !/\b412\b/.test(src)) {
+      problems.push("内核不再把 409/412 认成「已被先裁定」（重复提交会显示成失败）");
+    }
+    if (!/["']unknown["']/.test(src)) problems.push("内核没有 unknown 连接态——超时会被说成离线");
+    if (/navigator\.onLine|@tarojs|async-storage/.test(src)) {
+      problems.push("内核里出现了传输/存储耦合（navigator.onLine 或客户端存储）——应该由适配层注入");
+    }
+  }
+
+  for (const [client, decl] of Object.entries(MOBILE_OFFLINE_ADAPTERS)) {
+    const source = adapters[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 离线适配层缺失（${decl.file}）`);
+      continue;
+    }
+    const src = stripComments(source);
+    const missing = [];
+    if (!/from\s+"@platform\/core"/.test(src)) missing.push("适配层没有从 @platform/core 引入");
+    for (const fn of ["probeConnectivity", "readCache", "writeCache", "parseOutbox", "serializeOutbox"]) {
+      if (!new RegExp(`\\b${fn}\\b`).test(src)) missing.push(`适配层没有用到 ${fn}`);
+    }
+    for (const m of missing) problems.push(`${client}: ${m}`);
+  }
+
+  for (const [client, decl] of Object.entries(MOBILE_OFFLINE_CLIENTS)) {
+    const source = clients[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 待办页缺失（${decl.file}）`);
+      states[client] = { wired: false, missing: ["页面缺失"] };
+      continue;
+    }
+    const src = stripComments(source);
+    const missing = [];
+    if (!/from\s+"@platform\/core"/.test(src)) missing.push("没有从 @platform/core 引入");
+    for (const fn of ["readInboxCache", "writeInboxCache", "enqueueOutbox", "replayOutbox", decl.ageFn]) {
+      // Generic call sites (`readInboxCache<InboxPayload>()`) are normal here,
+      // so match the identifier, not `name(`.
+      if (!new RegExp(`\\b${fn}\\b`).test(src)) missing.push(`没有调用 ${fn}`);
+    }
+    if (!src.includes(decl.banner)) missing.push(`没有离线横幅（缺 testid ${decl.banner}）`);
+    if (!src.includes(decl.pending)) missing.push(`没有待发条数（缺 ${decl.pending}）`);
+    states[client] = { wired: missing.length === 0, missing };
+    for (const m of missing) problems.push(`${client}: ${m}`);
+  }
+
+  return {
+    schema: MOBILE_OFFLINE_PARITY_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_OFFLINE_CORE_REL,
+    adapters: Object.fromEntries(Object.entries(MOBILE_OFFLINE_ADAPTERS).map(([k, v]) => [k, v.file])),
+    clients: states,
+    problems,
+  };
+}
+
+/** Render the offline-honesty section of the parity report. */
+export function renderMobileOfflineMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机离线诚实（断网显示离线 + 缓存时间戳 + 待发队列）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`），存储/传输由两端适配层注入`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  for (const [client, st] of Object.entries(section.clients ?? {})) {
+    lines.push(`- ${client}：${st.wired ? "已接内核（离线横幅 + 缓存时间戳 + 待发/重放）" : `缺 ${st.missing.length} 项`}`);
+  }
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
 //
 // Two phone-only failure modes this section exists to catch:
@@ -1422,7 +1550,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -1430,6 +1558,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileInboxMarkdown(report.mobileInbox));
   lines.push(...renderMobileFleetMarkdown(report.mobileFleet));
   lines.push(...renderMobileBlueprintsMarkdown(report.mobileBlueprints));
+  lines.push(...renderMobileOfflineMarkdown(report.mobileOffline));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1673,6 +1802,20 @@ export function runParityGate({
     serverSource: bpServerSource,
     clients: bpClients,
   });
+  // Offline honesty: kernel + both storage adapters + both inbox pages.
+  const offCoreFile = path.join(ws, MOBILE_OFFLINE_CORE_REL);
+  const offCoreSource = existsSync(offCoreFile) ? readFileSync(offCoreFile, "utf8") : "";
+  const offAdapters = {};
+  for (const [client, decl] of Object.entries(MOBILE_OFFLINE_ADAPTERS)) {
+    const abs = path.join(ws, decl.file);
+    offAdapters[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const offClients = {};
+  for (const [client, decl] of Object.entries(MOBILE_OFFLINE_CLIENTS)) {
+    const abs = path.join(ws, decl.file);
+    offClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const mobileOffline = evaluateMobileOffline({ coreSource: offCoreSource, adapters: offAdapters, clients: offClients });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1714,6 +1857,11 @@ export function runParityGate({
   if (!mobileBlueprints.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileBlueprints.problems];
+  }
+  report.mobileOffline = mobileOffline;
+  if (!mobileOffline.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileOffline.problems];
   }
 
   let written = null;

@@ -366,7 +366,13 @@
     "readonly": "Read-only: no action is available to you on this item",
     "conflict": "{{title}} was already resolved by another ruling (first resolution wins) — refreshed",
     "forbidden": "{{title}}: your account cannot act on this item (read-only)",
-    "notFound": "{{title}} no longer exists (already handled or withdrawn)"
+    "notFound": "{{title}} no longer exists (already handled or withdrawn)",
+    "offlineBanner": "Offline · showing data read {{age}}; writes go to the outbox",
+    "offlineNoCache": "Offline · nothing cached yet (needs network). An empty list is not \"no items\"",
+    "pendingNote": "{{count}} queued (replays in order once online)",
+    "queued": "{{title}}: {{action}} queued while offline — will submit in order once online",
+    "replay": "Outbox replay: applied {{applied}} · already ruled {{duplicate}} · failed {{failed}} · still queued {{left}}",
+    "retry": "Retry"
   },
   "zhiyu": {
     "meeting": {
