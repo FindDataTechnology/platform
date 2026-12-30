@@ -78,7 +78,8 @@ function makeFakeFleetPg() {
       return Boolean(this.instanceId && state.partitioned.has(this.instanceId));
     }
     on(event, cb) {
-      (this.handlers[event] ??= []).push(cb);
+      if (!this.handlers[event]) this.handlers[event] = [];
+      this.handlers[event].push(cb);
       return this;
     }
     async connect() {
@@ -123,7 +124,8 @@ function makeFakeFleetPg() {
       this.handlers = {};
     }
     on(event, cb) {
-      (this.handlers[event] ??= []).push(cb);
+      if (!this.handlers[event]) this.handlers[event] = [];
+      this.handlers[event].push(cb);
       return this;
     }
     async connect() {
