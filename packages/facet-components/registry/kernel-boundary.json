@@ -49,6 +49,22 @@
         "@xterm/addon-fit"
       ],
       "reason": "终端由宿主提供 @xterm/xterm（~69.25KB gzip）+ addon-fit，懒加载并按 xtermTheme 配色"
+    },
+    {
+      "id": "markdown",
+      "dir": "src/adapters/markdown",
+      "optionalPeers": [
+        "react-markdown"
+      ],
+      "reason": "markdown 渲染由宿主提供 react-markdown（~36.2KB gzip）；插件由调用方按需传入，不预装 gfm/math，不启用 rehype-raw"
+    },
+    {
+      "id": "chat",
+      "dir": "src/chat",
+      "optionalPeers": [
+        "@finddatatechnology/chat-kit"
+      ],
+      "reason": "对话面渲染层由宿主提供主选 @finddatatechnology/chat-kit；ChatSurface 只在其上执行 tool 分组折叠与 approval 终态契约"
     }
   ]
 }

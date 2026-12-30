@@ -38,16 +38,22 @@
 - [x] 4.1 `docs/tide/decisions/ai-surface.md`：能力矩阵（chat-kit / fd-conversation-kit / assistant-ui ×
       流式 / tool call / reasoning / approval / 附件 / 主题 / 许可证 / gzip）+ 主选 + 备选 + 退役路径
 - [ ] 4.2 `src/chat/`：`<ChatSurface>` wrapper（只包主选，页面不直接 import 上游）
-      — 仅 `src/chat/contract.mjs`（分组/approval 纯逻辑）；React wrapper 未建。
-- [ ] 4.3 tool call 成组折叠 + approval 卡（确认/拒绝回调）+ 主题随 tokens 的单测
-      — 纯逻辑单测已有（`test/chat-surface.test.mjs`）；无 React 组件与主题 DOM 单测。
+      — wrapper 已建（`src/chat/surface.tsx`，经 `@finddatatechnology/facet-components/chat` 导出，包 chat-kit MessageBubble
+      并执行 contract 的 tool 分组折叠/approval 单终态）；壹座对话页面仍走 `web/src/components/chat-kit/*` 自有封装，尚未逐页迁走。
+- [x] 4.3 tool call 成组折叠 + approval 卡（确认/拒绝回调）+ 主题随 tokens 的单测
+      — `test/dom/adapters-surface.test.tsx`：分组折叠/error 优先/单调用不成组/approval 同 tick 双击只生效一次并锁卡/
+      deny 回调/error alert/空态/卡片样式只含 `--fc-*` 变量不出现色值；另有 `test/chat-surface.test.mjs` 纯逻辑单测。
 - [x] 4.4 `scripts/check-ai-surface-decision.mjs`：决策文件存在且只有一个主选
+- 补充（markdown 面）：`src/adapters/markdown/index.tsx` 落地（不预装插件、不启用 rehype-raw），
+  `web/src/components/chat-kit/Markdown.tsx` 与 `knowledge/KnowledgeWorkspace.tsx` 已改走适配器；`supply.json`
+  `markdown-react-markdown` 的 wrapper 恢复为 `src/adapters/markdown`。
 
 ## 5. 验证（交付前必跑）
 
 - [x] 5.1 `node scripts/check-chart-bundle.mjs` exit 0
 - [x] 5.2 主题快照亮/暗全绿；主题闸门对既有代码零误报（`check-theme-hardcoding.mjs` 574 files, 0 hits）
 - [x] 5.3 `node --test packages/facet-components/test/{chart-adapter,theme-bridge,chat-surface}.test.mjs` 全绿
-      （另加 `test/domain-adapters.test.mjs` 5 条：图/终端适配器懒加载与主题、宿主接线、登记表诚实性）
+      （另加 `test/domain-adapters.test.mjs` 7 条：图/终端/markdown/chat 适配器、宿主接线、登记表诚实性；
+      `test/dom/adapters-surface.test.tsx` 7 条 DOM 测试，整套 vitest 44/44）
 - [x] 5.4 `node scripts/check-surface-budget.mjs` 仍 exit 0（适配器未把预算顶穿：yizuo-web 397.0/420KB，facet-web 743.1/760KB）
 - [x] 5.5 `openspec validate add-domain-adapters --strict` exit 0

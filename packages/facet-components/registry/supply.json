@@ -1,7 +1,7 @@
 {
   "schema": "facet-component-supply/1",
   "version": 1,
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "note": "组件供给的唯一准入真相。没有登记的可视能力不许 import；同一 replacesGroup 只允许一个 active。gzipKB 为整包浏览器产物 gzip（esbuild bundle + gzip -9），null 表示尚未实测（gate 报 UNMEASURED 警告）。",
   "layers": {
     "L0": "设计变量：CSS 自定义属性，唯一真源",
@@ -263,11 +263,11 @@
       "license": "MIT",
       "status": "active",
       "replacesGroup": "markdown",
-      "wrapper": null,
+      "wrapper": "src/adapters/markdown",
       "owner": "platform-ui",
       "gzipKB": 36.2,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，react 外置）：react-markdown 整入口 = 36.2KB（不含 remark/rehype 插件）。对话面正文必须按需加插件，不预装 gfm+math。适配器层 src/adapters/markdown 尚未建立（原登记写了不存在的 wrapper，2026-12-31 诚实化）；当前 web/src/components/chat-kit/Markdown.tsx 与 knowledge/KnowledgeWorkspace.tsx 仍直接 import，下一迭代迁入。"
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：react-markdown 整入口 = 36.2KB（不含 remark/rehype 插件）。wrapper src/adapters/markdown 已落地（不预装插件、不启用 rehype-raw，宿主按需传 remarkPlugins/components）；web/src/components/chat-kit/Markdown.tsx 与 knowledge/KnowledgeWorkspace.tsx 已改走适配器（remark-gfm 仍由宿主作为插件传入）。"
     },
     {
       "id": "editor-xterm",
@@ -323,7 +323,7 @@
       "owner": "platform-ui",
       "gzipKB": 8.86,
       "measuredAt": "2026-12-30",
-      "note": "实测（2026-12-30，minify+gzip，react/react-dom 外置，整入口 export *）：8.86KB。chat surface 的规则仍在 src/chat/contract.mjs（纯逻辑、可测），渲染层换库不改契约；预算 300KB 里这部分占比很小。"
+      "note": "实测（2026-12-30，minify+gzip，react/react-dom 外置，整入口 export *）：8.86KB。wrapper src/chat 已有 ChatSurface（包 chat-kit MessageBubble + contract 的 tool 分组折叠与 approval 单终态卡）；壹座页面仍走 web/src/components/chat-kit/* 自有的 chat-kit 封装，后续按页面逐个改走 ChatSurface。"
     },
     {
       "id": "chat-fd-conversation-kit",

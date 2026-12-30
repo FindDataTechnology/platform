@@ -7,7 +7,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown from "react-markdown";
+import { Markdown as FacetMarkdown } from "@finddatatechnology/facet-components/adapters/markdown";
 import remarkGfm from "remark-gfm";
 import {
   bulkKnowledge,
@@ -1120,7 +1120,8 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                 <div className="space-y-1">
                   <Label>{t("knowledgeWorkspace.labelPreview")}</Label>
                   <div className="prose prose-sm dark:prose-invert max-w-none min-h-[280px] overflow-auto rounded border border-border p-3 text-sm">
-                    <ReactMarkdown
+                    <FacetMarkdown
+                      text={draft.body ?? ""}
                       remarkPlugins={[remarkGfm]}
                       components={{
                         a: ({ href, children }: { href?: string; children?: ReactNode }) => {
@@ -1152,7 +1153,7 @@ export function KnowledgeWorkspace({ onConverse }: { onConverse?: (conceptId: st
                           );
                         },
                       }}
-                    >{draft.body ?? ""}</ReactMarkdown>
+                    />
                   </div>
                 </div>
               </div>

@@ -6,7 +6,7 @@
 // is rendered as text, closing the XSS surface without needing DOMPurify.
 
 import { memo, useEffect, useMemo, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { Markdown as FacetMarkdown } from "@finddatatechnology/facet-components/adapters/markdown";
 import remarkGfm from "remark-gfm";
 import { Copy, Check, Library } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -26,7 +26,8 @@ import { highlightToHtml, resolveLang } from "@finddatatechnology/facet-componen
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="text-[15px] leading-7 text-foreground">
-      <ReactMarkdown
+      <FacetMarkdown
+        text={text}
         remarkPlugins={[remarkGfm]}
         urlTransform={safeHref}
         components={{
@@ -54,9 +55,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
             <blockquote className="my-2 border-l-2 border-border pl-3 text-muted-foreground" {...props} />
           ),
         }}
-      >
-        {text}
-      </ReactMarkdown>
+      />
     </div>
   );
 });

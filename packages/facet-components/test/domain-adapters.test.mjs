@@ -47,17 +47,45 @@ test("host pages go through the adapters instead of importing upstream directly"
   assert.doesNotMatch(terminal, STATIC_IMPORT("@xterm/xterm"));
   assert.doesNotMatch(terminal, STATIC_IMPORT("@xterm/addon-fit"));
   assert.match(terminal, /@finddatatechnology\/facet-components\/adapters\/terminal/);
+
+  const chatMarkdown = read("web/src/components/chat-kit/Markdown.tsx");
+  assert.doesNotMatch(chatMarkdown, STATIC_IMPORT("react-markdown"));
+  assert.match(chatMarkdown, /@finddatatechnology\/facet-components\/adapters\/markdown/);
+
+  const knowledge = read("web/src/components/knowledge/KnowledgeWorkspace.tsx");
+  assert.doesNotMatch(knowledge, STATIC_IMPORT("react-markdown"));
+  assert.match(knowledge, /@finddatatechnology\/facet-components\/adapters\/markdown/);
+});
+
+test("markdown adapter never enables rehype-raw and keeps plugins host-supplied", () => {
+  const source = read("packages/facet-components/src/adapters/markdown/index.tsx");
+  assert.doesNotMatch(source, /["']rehype-raw["']/, "rehype-raw must never be imported by the adapter");
+  assert.match(source, /import ReactMarkdown/);
+  assert.match(source, /export function Markdown\(/);
+  assert.match(source, /remarkPlugins/);
+});
+
+test("chat surface wraps chat-kit and applies the conversation contract", () => {
+  const surface = read("packages/facet-components/src/chat/surface.tsx");
+  assert.match(surface, /from "@finddatatechnology\/chat-kit"/);
+  assert.match(surface, /groupToolCalls/);
+  assert.match(surface, /answerApproval/);
+  assert.match(surface, /toolGroupStatus/);
+  assert.match(surface, /var\(--fc-color-/);
+  assert.match(read("packages/facet-components/src/chat/index.ts"), /export \{ ChatSurface \}/);
 });
 
 test("adapters are declared honestly: exports, boundary peers, supply wrappers exist", () => {
   const manifest = JSON.parse(read("packages/facet-components/package.json"));
-  for (const subpath of ["./adapters/graph", "./adapters/terminal"]) {
+  for (const subpath of ["./adapters/graph", "./adapters/terminal", "./adapters/markdown", "./chat"]) {
     assert.ok(manifest.exports[subpath]?.import, `${subpath} export missing`);
   }
   const boundary = JSON.parse(read("packages/facet-components/registry/kernel-boundary.json"));
   const byId = new Map(boundary.adapters.map((adapter) => [adapter.id, adapter]));
   assert.deepEqual(byId.get("graph")?.optionalPeers, ["@xyflow/react"]);
   assert.deepEqual(byId.get("terminal")?.optionalPeers, ["@xterm/xterm", "@xterm/addon-fit"]);
+  assert.deepEqual(byId.get("markdown")?.optionalPeers, ["react-markdown"]);
+  assert.deepEqual(byId.get("chat")?.optionalPeers, ["@finddatatechnology/chat-kit"]);
   for (const adapter of boundary.adapters) {
     assert.ok(existsSync(join(pkgRoot, adapter.dir)), `adapter dir missing: ${adapter.dir}`);
   }
