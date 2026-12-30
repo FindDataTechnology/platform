@@ -770,13 +770,34 @@ function readInside(root, rel) {
   }
 }
 
+function statInside(root, rel) {
+  if (typeof rel !== "string" || !rel) return null;
+  const base = path.resolve(root);
+  const absolute = path.resolve(base, rel);
+  if (absolute !== base && !absolute.startsWith(base + path.sep)) return null;
+  try {
+    return fs.statSync(absolute);
+  } catch {
+    return null;
+  }
+}
+
 function checkMachine(assertion, evidence) {
   const ev = evidence ?? {};
   const facts = ev.facts ?? {};
   switch (assertion?.kind) {
     case "artifact-exists": {
       const artifacts = Array.isArray(ev.artifacts) ? ev.artifacts : [];
-      return artifacts.some((a) => a?.path === assertion.target && (a?.bytes ?? 0) > 0);
+      if (artifacts.some((a) => a?.path === assertion.target && (a?.bytes ?? 0) > 0)) return true;
+      // Harness (LLM) sessions never emit a JSON-RPC artifact list; their
+      // deliverable is a file in the session workspace. When the executor
+      // reports `facts.workspace`, fall back to the real file: it must sit
+      // inside that root and be non-empty. No workspace and no artifact entry
+      // is `unknown` (fail closed) rather than a pass.
+      const root = typeof facts.workspace === "string" && facts.workspace ? facts.workspace : null;
+      if (!root) return false;
+      const info = statInside(root, assertion.target);
+      return Boolean(info && info.isFile() && info.size > 0);
     }
     case "command-succeeds":
       return ev.success === true;
@@ -1054,11 +1075,13 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
         let abilityContext = null;
         let runtimeAssembly = null;
         let runtimeAudit = null;
+        let sessionWorkspace = null;
         try {
           const opened = await openSession(task, { attempt });
           if (isObject(opened) && opened.session) {
             session = opened.session;
             if (typeof opened.harness === "string" && opened.harness) harnessName = opened.harness;
+            if (typeof opened.workspace === "string" && opened.workspace.trim()) sessionWorkspace = opened.workspace.trim();
             if (typeof opened.promptPrefix === "string" && opened.promptPrefix.trim()) promptPrefix = opened.promptPrefix;
             if (isObject(opened.capabilityContext)) capabilityContext = opened.capabilityContext;
             if (isObject(opened.narrativeContext)) narrativeContext = opened.narrativeContext;
@@ -1117,6 +1140,7 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
             facts: {
               ...extraFacts,
               harness: harnessName,
+              ...(sessionWorkspace && !(typeof extraFacts.workspace === "string" && extraFacts.workspace) ? { workspace: sessionWorkspace } : {}),
               ...turnTiming,
               ...(stopReason === null ? {} : { stopReason }),
               ...(declaration ? { turnDeclaration: declaration } : {}),
@@ -1523,7 +1547,29 @@ export function assertObjectiveAcceptance(card) {
   }
 }
 
-export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceExemptSpaces = [] } = {}) {
+/**
+ * Artifact-level acceptance kinds: assertions a machine checks against a real
+ * file in the session workspace (or an artifact list an executor reported).
+ * `output-contains`, `command-succeeds` and `exit-code` are NOT here: the first
+ * is the session's own prose, the other two are its own self-report. A content
+ * lane card — a rendered video, a poster, a manifest — passes only when the
+ * deliverable exists on disk.
+ */
+export const ARTIFACT_ACCEPTANCE_KINDS = Object.freeze(["artifact-exists", "file-contains"]);
+
+export function assertArtifactAcceptance(card) {
+  const kinds = Array.isArray(card?.requires?.kinds) ? card.requires.kinds : [];
+  if (!kinds.includes("harness")) return;
+  const acceptance = Array.isArray(card?.acceptance) ? card.acceptance : [];
+  const artifact = acceptance.filter((a) => ARTIFACT_ACCEPTANCE_KINDS.includes(a?.kind));
+  if (artifact.length === 0) {
+    fail("CARD_NON_ARTIFACT_ACCEPTANCE", `card '${card?.id ?? "(unknown)"}' is in a space that requires artifact-level acceptance (${ARTIFACT_ACCEPTANCE_KINDS.join(", ")}); it declares only: ${acceptance.map((a) => a?.kind ?? null).join(", ") || "(none)"}`, {
+      acceptance: acceptance.map((a) => a?.kind ?? null),
+    });
+  }
+}
+
+export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceExemptSpaces = [], strictAcceptanceArtifactSpaces = [], space = null } = {}) {
   if (!isObject(card)) fail("INVALID_CARD", "card must be an object");
   if (card.schema !== undefined && card.schema !== "run-card/1") fail("INVALID_CARD", `unsupported card schema '${card.schema}' (expected run-card/1)`);
   for (const key of FORBIDDEN_CARD_KEYS) {
@@ -1562,10 +1608,12 @@ export function validateRunCard(card, { strictAcceptance = false, strictAcceptan
   }
   const acceptance = normalizeAcceptance(card.acceptance);
   // Opt-in strictness: global switch, or a space whitelist (content spaces).
-  const spaceOfCard = typeof card.space === "string" ? card.space : null;
+  const spaceOfCard = typeof card.space === "string" ? card.space : (typeof space === "string" && space ? space : null);
   const exempt = Array.isArray(strictAcceptanceExemptSpaces) ? strictAcceptanceExemptSpaces : [];
+  const artifactSpaces = Array.isArray(strictAcceptanceArtifactSpaces) ? strictAcceptanceArtifactSpaces : [];
   if (strictAcceptance === true && !(spaceOfCard && exempt.includes(spaceOfCard))) {
     assertObjectiveAcceptance({ ...card, acceptance });
+    if (spaceOfCard && artifactSpaces.includes(spaceOfCard)) assertArtifactAcceptance({ ...card, acceptance });
   }
   const deadlineSeconds = Number(card.deadline?.seconds_max);
   if (card.deadline === undefined) fail("INVALID_CARD", "card.deadline is required (no default is fabricated)", { legal: "deadline: { seconds_max: number }" });
@@ -1668,6 +1716,7 @@ export function createWorkEngine({
   // Opt out per space (legacy lanes) or globally with strictAcceptance: false.
   strictAcceptance = true,
   strictAcceptanceExemptSpaces = [],
+  strictAcceptanceArtifactSpaces = ["content"],
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
   // This node's steady-state concurrency: how many due cards one tick runs at
@@ -2401,7 +2450,7 @@ export function createWorkEngine({
     /** Declare a task envelope. Idempotent by card id. */
     declare(card, { now = Date.now(), id = null } = {}) {
       const nowMs = toMs(now);
-      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceExemptSpaces });
+      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceExemptSpaces, strictAcceptanceArtifactSpaces, space: card?.space ?? space });
       const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
       const existing = store.getTask(taskId);
       if (existing) return engine.get(taskId, { now: nowMs });
@@ -2449,7 +2498,7 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
-      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceExemptSpaces });
+      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceExemptSpaces, strictAcceptanceArtifactSpaces, space: card?.space ?? task.space ?? space });
       assertNeedsResolvable(normalized, id, task.space ?? space);
       // A terminal row is not revived by an edit: a cancelled `abandoned` row
       // (nextAt already null — an interrupted one keeps its future window and

@@ -1950,6 +1950,10 @@ export async function openWorkHarnessSession(task, opts = {}) {
   return {
     session: wrappedSession,
     harness: agent.harness,
+    // The directory the session actually runs in. The work kernel copies it
+    // into `facts.workspace` so artifact-exists / file-contains assertions can
+    // be checked against real files on disk after the turn.
+    workspace: cwd,
     agent: opened.agent,
     sessionId: opened.sessionId,
     ...(sessionKey ? { sessionKey } : {}),
