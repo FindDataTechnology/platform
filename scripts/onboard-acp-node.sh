@@ -131,13 +131,47 @@ PS
 }
 
 stop_legacy() {
-  step "2/4 停掉同机其它 facet 计划任务，并停掉本节点旧进程（改了启动器参数要让它真重启）"
+  step "2/4 停掉同机其它「facet work 节点」任务，并停掉本节点旧进程（改了启动器参数要让它真重启）"
   local body
   read -r -d '' body <<'PS' || true
+# 任务名里带 facet 的不一定都是 work 节点：老 cdp 时代的 `fleet node up` 任务（如 xinru2 的 FacetWorkNode）
+# 仍在给别的账本服务，停了就是误伤。只停"启动器/脚本里真跑 work up"的任务；其余只报 KEEP_TASK 不碰。
+function Get-NodeKind([string]$path) {
+  if (-not (Test-Path $path)) { return 'missing' }
+  $c = Get-Content $path -Raw -ErrorAction SilentlyContinue
+  if ($c -match 'work\s+up') { return 'work' }
+  if ($c -match 'fleet-node|fleet\s+node\s+up') { return 'fleet' }
+  $subs = [regex]::Matches($c, '[A-Za-z]:[\\/][^"''\s]+\.(cmd|bat|ps1|sh)')
+  foreach ($m in $subs) {
+    $p2 = $m.Value
+    if ($p2 -eq $path) { continue }
+    if (Test-Path $p2) {
+      $c2 = Get-Content $p2 -Raw -ErrorAction SilentlyContinue
+      if ($c2 -match 'work\s+up') { return 'work' }
+      if ($c2 -match 'fleet-node|fleet\s+node\s+up') { return 'fleet' }
+    }
+  }
+  return 'unknown'
+}
+function Get-TaskKind($t) {
+  $txt = ($t.Actions | ForEach-Object { [string]$_.Execute + ' ' + [string]$_.Arguments }) -join ' '
+  if ($txt -match 'work\s+up') { return 'work' }
+  $ms = [regex]::Matches($txt, '[A-Za-z]:[\\/][^"''\s]+\.(cmd|bat|ps1|sh)')
+  foreach ($m in $ms) {
+    $k = Get-NodeKind $m.Value
+    if ($k -ne 'missing' -and $k -ne 'unknown') { return $k }
+  }
+  return 'unknown'
+}
 Get-ScheduledTask | Where-Object { $_.TaskName -match 'facet' -and $_.TaskName -ne '__TASK__' } | ForEach-Object {
-  "STOP_TASK " + $_.TaskName
-  Stop-ScheduledTask -TaskName $_.TaskName -ErrorAction SilentlyContinue
-  Disable-ScheduledTask -TaskName $_.TaskName -ErrorAction SilentlyContinue | Out-Null
+  $k = Get-TaskKind $_
+  if ($k -eq 'work') {
+    "STOP_TASK " + $_.TaskName
+    Stop-ScheduledTask -TaskName $_.TaskName -ErrorAction SilentlyContinue
+    Disable-ScheduledTask -TaskName $_.TaskName -ErrorAction SilentlyContinue | Out-Null
+  } else {
+    "KEEP_TASK " + $_.TaskName + " (" + $k + "，不是 work 节点，不碰)"
+  }
 }
 # 本节点自己的老进程也要停：计划任务已经在 Running 时 Start-ScheduledTask 是空操作，
 # 只覆盖启动器不改环境 = 新参数永远不生效（stdout 仍然 PASS，是最难发现的一类假绿）。

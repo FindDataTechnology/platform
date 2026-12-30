@@ -10,6 +10,7 @@
 - `scripts/onboard-acp-node.sh` 加固（细节见 `docs/verification/onboard-acp-node.md`）：改 `scp` 传 bootstrap 并核对远端字节数（base64 塞进 `-EncodedCommand` 会超长、sshd 静默失败）；`run-bootstrap.ps1` 写成字面量脚本绕开 PS 5.1 剥参数引号（`-Projects` JSON 被剥成非法）；三个候选路径自动探测 facet dist；停同机旧任务时**同时停本节点旧进程**（任务已 Running 时 `Start-ScheduledTask` 是空操作，只覆盖启动器不改环境=假绿）；注册后断言启动器文件含 `FACET_WORK_GIT_DELIVERY` 且 `BOOTSTRAP_EXIT=0`。
 - 第一轮铺包（`173A3D5D46AE`）不含 `fdd67786b0`「环境失败单独记账」；按各机原装法换到新构建 `A3F21C0127AD`（`win-xinru3` pid 8272、`win-xinru2-acp` pid 3868、`win-admin` pid 22936，心跳 10–15s 均 online），真卡 `win-xinru3-dist-a3f21c-smoke-1` 判 `committed`/pass（见 `docs/verification/quota-recovery-window.md` 第二轮铺包）。
 - 新增只读探针 `scripts/probe-facet-work-node-env-pinning.mjs`：验证两种启动器变体都钉住交付开关、默认关闭、且开关被继承打开时无 origin 的目录会在 harness 前 `GIT_FETCH_FAILED`（S1/S2/S3 全 pass）。
+- `onboard-acp-node.sh` 的 `stop_legacy` 不再一律停「任务名带 facet」的旧任务：先判任务类型（action 或它调用的 `.cmd/.ps1` 里命中 `work up` 才算 work 节点），只停其它 work 节点，旧 cdp `fleet node up` 任务打印 `KEEP_TASK` 不碰。据此重接 `win-xinru2-acp`（`--root/--project-root C:/facet/root-acp --capabilities windows,doubao-acp,xinru2 --task-name facetwork-xinru2`）全绿：`KEEP_TASK FacetWorkNode`、`GITDELIVERY=True`、`NODE_PROC=6500`；复查旧 cdp 节点仍 online（`win-xinru2`，doubao-cdp），新卡 `win-xinru2-acp-reonboard-20261231` 判 `committed`/pass。
 
 #### Added
 

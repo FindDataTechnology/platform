@@ -73,5 +73,38 @@ xinru2 的启动器恰好写了 `set "FACET_WORK_GIT_DELIVERY=0"`，所以没事
 - 环境钉住探针 `node scripts/probe-facet-work-node-env-pinning.mjs`：S1/S2/S3 三条全 pass（临时 git 仓库，
   不联网、不需要 PowerShell）。
 
-**未重跑**：`win-xinru2-acp` 的启动器本轮前就已有 `FACET_WORK_GIT_DELIVERY=0`，没再对它跑 onboard
-（同机还有旧 cdp 的 `FacetWorkNode` / `fleet node up` 进程，停旧逻辑会误伤它，等需要时再单独处理）。
+## 第三轮加固：停旧节点不再误伤同机旧 cdp 节点，并重接 win-xinru2-acp
+
+**问题**：`stop_legacy` 原来把「任务名匹配 `facet` 且不是目标任务」的任务一律停掉+禁用。
+xinru2 上同时跑着目标 `facetwork-xinru2`（work 节点，action → `node-run.cmd` → `start-node.cmd`）
+和旧 cdp 时代的 `FacetWorkNode`（action → `C:\facet\fleet-node.cmd`，跑 `facet.js fleet node up`）。
+后者还在给另一个账本当 cdp 节点（`win-xinru2`，capability `doubao-cdp`），一律停掉就是误伤——
+所以在此之前 `win-xinru2-acp` 一直没敢用 onboard 重跑。
+
+**修法**：先判任务类型再决定停不停。判据（`Get-TaskKind`）：把任务 action 的 `Execute + Arguments`
+拼起来，命中 `work up` → `work`；否则从里面抓出 `.cmd/.bat/.ps1/.sh` 路径，读文件内容（再跟一层子脚本，
+例如 `node-run.cmd` → `start-node.cmd`），命中 `work\s+up` → `work`，命中 `fleet-node|fleet node up` → `fleet`，
+其余 `unknown`。只有 `work` 才 `Stop-/Disable-ScheduledTask`，其余只打印 `KEEP_TASK <名> (<类型>，不是 work 节点，不碰)`。
+本节点旧进程仍会杀（只匹配 `facet.js` + `work up`，不碰 `fleet node up`）。
+
+**重接 win-xinru2-acp（全绿）**：
+
+```bash
+FACET_WORK_STORE_URL='postgres://…/facet_work?schema=fleet' \
+  scripts/onboard-acp-node.sh onboard xinru2-win --node-id win-xinru2-acp \
+    --root C:/facet/root-acp --project-root C:/facet/root-acp \
+    --capabilities windows,doubao-acp,xinru2 --task-name facetwork-xinru2
+# ssh 别名 xinru2-win 用默认密钥，不传 SSH_IDENTITY
+```
+
+输出：`KEEP_TASK FacetWorkNode (fleet…)`、`PASS bootstrap 已传：19798 字节`、`BOOTSTRAP_EXIT=0`、
+`LAUNCHER=start-node.cmd GITDELIVERY=True`、`NODE_PROC=6500`、`PASS win-xinru2-acp online，心跳 25s 前，能力含 doubao-acp`。
+
+复查（同一时刻）：旧 cdp 节点未受影响——`FacetWorkNode Running`、`fleet node up` pid 2560、`fleet-runner` pid 3008 仍在，
+台账 `win-xinru2 online（doubao-cdp,windows，心跳 14s）`；新 ACP 节点 `win-xinru2-acp online（doubao-acp,windows,xinru2，心跳 9s）`。
+真卡 `win-xinru2-acp-reonboard-20261231`（`requires.node=win-xinru2-acp`、`requires.project=facet`、**不带** `gitDelivery:false`）
+→ `committed`、verdict pass，输出 hostname `10_1_0_15`。
+
+> 踩一次 `work declare` 的坑：卡 id 已存在时 `declare` 仍返回 `"ok":true`，但不覆盖旧卡——
+> 会读到一张历史上早已 `predicate_failed` 的旧卡（第一次拿 `win-xinru2-acp-smoke-1/2` 复验就被这个骗了，
+> 显示 `GIT_FETCH_FAILED` 其实是 17:03 那次旧失败）。真卡复验前先 `work show` 看 `createdAt` 是不是刚刚。
