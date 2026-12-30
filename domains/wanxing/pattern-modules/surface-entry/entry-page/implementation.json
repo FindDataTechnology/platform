@@ -11,5 +11,25 @@
     "path:objects/instances/wanxing-solution/instance.json",
     "path:product-blueprints/wanxing.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-store",
+      "evidence": [
+        "path:lib/ability-store.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "ability-i18n",
+      "evidence": [
+        "path:lib/ability-i18n.js"
+      ]
+    }
+  ]
 }

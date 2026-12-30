@@ -14,5 +14,26 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/video-creation-prompt-record.test.mjs lib/video-creation-script-breakdown.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    }
   ]
 }

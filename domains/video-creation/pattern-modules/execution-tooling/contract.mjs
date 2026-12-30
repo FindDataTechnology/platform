@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/execution-tooling@0.2.0 module=_contract
+// @generated-by: domain-pattern/execution-tooling@0.3.0 module=_contract
 export default {
   "schema": "domain-pattern-contract/v1",
   "domain": "video-creation",
   "pattern": {
     "id": "execution-tooling",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "name": "执行工具型"
   },
   "applies_when": [
@@ -50,6 +50,58 @@ export default {
   "data_integration": [
     "执行环境经平台沙箱/本机执行器接入，不绕过权限层"
   ],
+  "platform_bindings": {
+    "schema": "platform-bindings/v1",
+    "required": [
+      {
+        "capability": "ability-runtime",
+        "purpose": "动作契约与执行器由平台统一运行时加载和执行"
+      },
+      {
+        "capability": "ability-contract",
+        "purpose": "动作输入/输出/错误码按平台契约定义"
+      },
+      {
+        "capability": "ability-manifest",
+        "purpose": "动作与执行器按平台 manifest 注册与发现"
+      },
+      {
+        "capability": "rbac-decision",
+        "purpose": "审批、权限分级与执行前校验走统一 RBAC 裁决点"
+      },
+      {
+        "capability": "credential-resolve",
+        "purpose": "执行环境凭据按引用解析，禁止明文保存"
+      },
+      {
+        "capability": "artifact-ledger",
+        "purpose": "产物、回执与下载引用经统一产物账本记录"
+      },
+      {
+        "capability": "goal-loop",
+        "purpose": "异步任务排队、状态推进与重试接入平台 goal-loop/work ledger"
+      },
+      {
+        "capability": "notification-router",
+        "purpose": "任务完成、失败与待接管通知经平台通知 router 发送"
+      },
+      {
+        "capability": "usage-attribution",
+        "purpose": "配额、计费与调用计量按平台 usage-attribution 归因"
+      },
+      {
+        "capability": "ability-i18n",
+        "purpose": "任务提交与产物页面文案走平台多语言机制"
+      }
+    ],
+    "conditional": [],
+    "forbidden_reimplementations": [
+      "自建任务状态机/队列代替 goal-loop 与 work ledger",
+      "自建产物存储/回执格式代替 artifact-ledger",
+      "绕过 rbac-decision 自行判定审批或权限",
+      "明文保存执行环境凭据"
+    ]
+  },
   "verification": [
     {
       "id": "e2e-run",
@@ -62,11 +114,25 @@ export default {
     {
       "id": "permission-gate",
       "gate": "未授权调用被执行器拒绝"
+    },
+    {
+      "id": "platform-bindings",
+      "gate": "领域模块必须绑定并复用范式声明的平台公共能力，且绑定证据有效"
     }
   ],
   "patrol": [
     "执行器可用性与任务积压巡检",
     "样例任务回归与回执完整性检查"
   ],
-  "migrations": []
+  "migrations": [
+    {
+      "from": "0.2.0",
+      "to": "0.3.0",
+      "steps": [
+        "为每个模块 implementation.json 增加 platform_bindings 能力绑定及证据路径",
+        "运行 apply --upgrade --scaffold --write 升级 pin 并重写 contract.mjs",
+        "运行 verify --domain <id> 与 check-domain-patterns --strict 复核 platform-bindings 门"
+      ]
+    }
+  ]
 };

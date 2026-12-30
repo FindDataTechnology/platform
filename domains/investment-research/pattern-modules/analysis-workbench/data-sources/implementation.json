@@ -14,5 +14,21 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/investment-caliber-diff.test.mjs lib/investment-series-registry.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    }
   ]
 }

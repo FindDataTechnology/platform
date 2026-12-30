@@ -59,9 +59,9 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 20
+version: 21
 updated: 2026-12-31
-pattern: retrieval-catalog@0.2.0
+pattern: retrieval-catalog@0.3.0
 vision: >-
   律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
   出处；同一套检索能力在识律 web、MCP 网关与壹座工作区三面一致，不因入口不同换口径。
@@ -554,6 +554,10 @@ user_stories:
         then: 抛出 LegalTextCaliberError 且 code=INVALID_CORPUS，与 NO_RESULTS 空态 code 不同，不把故障当空结果
 
 history:
+  - version: 21
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：retrieval-catalog@0.2.0 → retrieval-catalog@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 20
     date: 2026-12-31
     note: >-

@@ -13,5 +13,27 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/gov-watermark-api.test.mjs lib/gov-research-dataset-export.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "notification-router",
+      "evidence": [
+        "path:lib/notification-router.js",
+        "path:lib/notification-channels"
+      ]
+    },
+    {
+      "capability": "usage-attribution",
+      "evidence": [
+        "path:lib/usage-attribution.js"
+      ]
+    }
   ]
 }

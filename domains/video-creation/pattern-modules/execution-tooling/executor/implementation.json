@@ -13,5 +13,36 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/video-creation-job-queue.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "goal-loop",
+      "evidence": [
+        "path:lib/goal-loop.js",
+        "path:lib/goal-loop-store.js",
+        "path:lib/goal-loop-work-adapter.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    }
   ]
 }

@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/execution-tooling@0.2.0 module=end-to-end-evidence
+// @generated-by: domain-pattern/execution-tooling@0.3.0 module=end-to-end-evidence
 export default {
   "schema": "domain-pattern-module/v1",
   "domain": "video-creation",
   "pattern": {
     "id": "execution-tooling",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "module": "end-to-end-evidence",
   "kind": "generated",

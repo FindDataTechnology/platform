@@ -71,9 +71,9 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-31
-pattern: analysis-workbench@0.2.0
+pattern: analysis-workbench@0.3.0
 vision: >-
   评测与研究团队在一张表里看到法律、政务、数据本体三域的评测批次与覆盖，按域下钻到领域单元；
   评测结果与应用入口同址，登录即用，不在多个控制台间切换。
@@ -322,6 +322,10 @@ user_stories:
         then: 隔离条目单独成节并注明原因，不混入通过率分母
 
 history:
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 15
     date: 2026-12-31
     note: >-

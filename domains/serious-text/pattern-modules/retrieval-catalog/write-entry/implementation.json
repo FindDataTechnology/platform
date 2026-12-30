@@ -14,5 +14,27 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/legal-text-saved-search.test.js lib/legal-text-citation-export.test.js"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "notification-router",
+      "evidence": [
+        "path:lib/notification-router.js",
+        "path:lib/notification-channels"
+      ]
+    },
+    {
+      "capability": "usage-attribution",
+      "evidence": [
+        "path:lib/usage-attribution.js"
+      ]
+    }
   ]
 }

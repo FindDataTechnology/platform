@@ -51,9 +51,9 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 17
+version: 18
 updated: 2026-12-31
-pattern: transaction-fulfillment@0.2.0
+pattern: transaction-fulfillment@0.3.0
 vision: >-
   在回测与真实券商之间留一个能安全折腾的模拟盘：注册即得隔离账户，
   市价单按真实成交价撮合成交，账户摘要/持仓/成交随时可查，
@@ -334,6 +334,10 @@ user_stories:
 
 
 history:
+  - version: 18
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：transaction-fulfillment@0.2.0 → transaction-fulfillment@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 17
     date: 2026-12-31
     note: >-

@@ -13,5 +13,40 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/gov-stream-diff.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    }
   ]
 }

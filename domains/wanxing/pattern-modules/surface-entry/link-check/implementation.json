@@ -10,5 +10,14 @@
     "external:scripts/probe-wanxing-ops-unified.mjs",
     "path:scripts/test-wanxing-runtime-stories.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
 }

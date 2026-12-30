@@ -16,5 +16,33 @@
   "updated": "2026-12-31",
   "checks": [
     "node --test lib/transaction-lifecycle.test.mjs lib/securities-limit-order.test.mjs lib/securities-replay.test.mjs lib/securities-fill-receipt.test.mjs lib/securities-order-history.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    }
   ]
 }

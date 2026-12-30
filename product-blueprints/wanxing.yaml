@@ -13,9 +13,9 @@
 # 萬星本身是「AI 原生云端基础设施」——上线运行与纳管，不绑任何单一生成场景。
 
 schema: product-blueprint/v1
-version: 38
+version: 39
 updated: 2026-12-31
-pattern: surface-entry@0.2.0
+pattern: surface-entry@0.3.0
 vision: >-
   AI 原生的云端基础设施：负责 AI 的线上运行，并把其他 AI 原生基础设施的线上运行
   纳管到同一个平面。
@@ -1408,6 +1408,10 @@ user_stories:
       changes: []
 
 history:
+  - version: 39
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：surface-entry@0.2.0 → surface-entry@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
   - version: 38
     date: 2026-12-31
     note: >-

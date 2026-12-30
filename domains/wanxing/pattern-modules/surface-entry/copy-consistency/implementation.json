@@ -10,5 +10,13 @@
     "path:web/public/domains.json",
     "path:product-blueprints/wanxing.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    }
+  ]
 }

@@ -1,10 +1,10 @@
-// @generated-by: domain-pattern/retrieval-catalog@0.2.0 module=_contract
+// @generated-by: domain-pattern/retrieval-catalog@0.3.0 module=_contract
 export default {
   "schema": "domain-pattern-contract/v1",
   "domain": "gov-politics",
   "pattern": {
     "id": "retrieval-catalog",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "name": "检索目录型"
   },
   "applies_when": [
@@ -52,6 +52,61 @@ export default {
     "数据源经平台数据/MCP/连接器接入，不硬编码私有凭证",
     "来源、许可、更新时间作为一等字段落库/返回"
   ],
+  "platform_bindings": {
+    "schema": "platform-bindings/v1",
+    "required": [
+      {
+        "capability": "connector-ability",
+        "purpose": "数据面与外部数据源经平台 connector provider 接入"
+      },
+      {
+        "capability": "credential-resolve",
+        "purpose": "数据源凭据按引用解析，禁止硬编码私有凭证"
+      },
+      {
+        "capability": "rbac-decision",
+        "purpose": "写入口权限与配额控制走统一 RBAC 裁决点"
+      },
+      {
+        "capability": "ability-runtime",
+        "purpose": "检索与详情 Ability 由平台统一运行时加载"
+      },
+      {
+        "capability": "ability-contract",
+        "purpose": "检索查询入参与返回字段按平台契约定义"
+      },
+      {
+        "capability": "ability-manifest",
+        "purpose": "检索 Ability 按平台 manifest 注册与发现"
+      },
+      {
+        "capability": "artifact-ledger",
+        "purpose": "样例查询与新鲜度证据经统一产物账本留档"
+      },
+      {
+        "capability": "ability-i18n",
+        "purpose": "检索页与结果文案走平台多语言机制"
+      }
+    ],
+    "conditional": [
+      {
+        "capability": "notification-router",
+        "when": "存在订阅、收藏提醒或数据更新通知时",
+        "purpose": "通知必须经平台 router 与渠道 provider 发送"
+      },
+      {
+        "capability": "usage-attribution",
+        "when": "存在查询配额或计费口径时",
+        "purpose": "用量按平台 usage-attribution 归因"
+      }
+    ],
+    "forbidden_reimplementations": [
+      "自建抓取脚本或硬编码凭据绕过 connector-ability",
+      "自建明文凭据存储",
+      "自建通用通知发送代替 notification-router",
+      "自建通用证据/产物账本代替 artifact-ledger"
+    ]
+  },
   "verification": [
     {
       "id": "sample-queries",
@@ -68,11 +123,25 @@ export default {
     {
       "id": "freshness",
       "gate": "数据面更新时间可查且与声明一致"
+    },
+    {
+      "id": "platform-bindings",
+      "gate": "领域模块必须绑定并复用范式声明的平台公共能力，且绑定证据有效"
     }
   ],
   "patrol": [
     "数据面可用性与新鲜度巡检",
     "样例查询回归"
   ],
-  "migrations": []
+  "migrations": [
+    {
+      "from": "0.2.0",
+      "to": "0.3.0",
+      "steps": [
+        "为每个模块 implementation.json 增加 platform_bindings 能力绑定及证据路径",
+        "运行 apply --upgrade --scaffold --write 升级 pin 并重写 contract.mjs",
+        "运行 verify --domain <id> 与 check-domain-patterns --strict 复核 platform-bindings 门"
+      ]
+    }
+  ]
 };
