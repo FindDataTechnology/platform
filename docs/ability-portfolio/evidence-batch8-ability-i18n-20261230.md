@@ -49,3 +49,12 @@
 - **Frontend parity**: `web/src/lib/localizedContent.ts` applies the same case-insensitive lookup and zh-overlay resolution, so user-defined English-base abilities with Chinese overlays display correctly in the UI.
 - **Tests**: `node --test test/ability-i18n.test.mjs scripts/test-domain-abilities.mjs test/domains-catalog-runtime.test.mjs scripts/test-facet-solution-routes.mjs test/ability-v2-rbac.test.mjs web/src/lib/localizedContent.test.ts` — 21/21 pass; `npm run typecheck` pass; `node scripts/check-domain-abilities.mjs` pass.
 - **Scope note**: Platform UI language selector and static catalog still ship the five existing locales (`zh-CN/en/es/fr/ja`); the data/API interface now accepts any BCP-47 locale, so adding a future platform language only requires adding its UI copy bundle and registering it. Platform catalog gate continues to require the four overlay locales for bundled catalog entries but does not reject additional locales.
+
+### Production rollout (locale interface open)
+
+- **Public snapshot**: `FindDataTechnology/platform` commit `005ef58` (stacked on `9bb9fde`, no force push); `facet-image` run `52678197026` completed `success`.
+- **Image**: `ccr.ccs.tencentyun.com/finddata/zhiyantai-facet:facet-005ef58`, CCR manifest digest `sha256:a62fd6316e2c48562269531ee2f5bbd1484a98b509ea66292aeea010c335dd90` (verified after `tcr-sync.sh`; push to CCR rc=0).
+- **Deploy repo**: `fd-infra-deploy` commit `0381e9e8` (`all-services/prod/facet.yaml` image bump) pushed to gitee and github; ArgoCD `all-services-prod` synced `0381e9e8`; Deployment `fd-prod/facet` image `facet-005ef58`, pod `facet-8557bf4b5b-rnvtl` 1/1 Running, health `{"ok":true,"service":"facet","webAsset":"assets/index-B0xSX2vl.js"}`.
+- **Manifest gate live**: `POST /api/abilities/validate` with base English + `i18n.zh-CN` + `i18n.zh` + `i18n.pt-BR` → HTTP 200 `{"ok":true,"errors":[]}`; empty `i18n.zh-CN` block → HTTP 400 `ABILITY_I18N_INVALID`.
+- **Read API live**: `GET /api/abilities/legal-research?locale=fr` → French name/description; `?locale=zh-CN` and `?locale=zh` → Chinese base; `?locale=pt-BR` (not in shipped catalog) → HTTP 200 with English fallback, confirming arbitrary BCP-47 query locales are accepted without code change.
+- **Argo note**: application shows `OutOfSync` only for unrelated `Deployment/fd-open-data-crawl-runner`; all facet resources are Synced and Healthy.
