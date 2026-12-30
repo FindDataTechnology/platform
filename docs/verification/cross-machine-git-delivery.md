@@ -126,10 +126,32 @@ git 初始化的那段本来就这么做，只是告警段漏了）。
 - 断言用的文件要 `LC_ALL=C tr -d '\r'`：目标机输出里混着 GBK 字节（中文 bootstrap 日志），
   在 `en_US.UTF-8` 下 `tr` 直接 `Illegal byte sequence`，把断言输入截成空文件 → 误报 FAIL。
 
+## 第五轮：`win-admin` 重接、打开交付、下发真卡 → 被 7 天免费额度挡住（2026-12-31）
+
+`win-admin`（`Admin@100.64.0.5`，`windows-admin-control` 私钥）此前项目目录是 `C:/facet/root`（不是 git 仓）。
+本轮先在它上面 `git clone http://100.64.0.2:19418/fleet-sandbox.git C:/facet/ws/facet`（HEAD `e39c0c0`，origin 正确），
+再 onboard 打开交付（`--root C:/facet/root --project-root C:/facet/ws/facet --capabilities windows,lean,ngspice,doubao-acp --task-name facetwork --git-delivery 1 --git-remote origin --git-base-ref main`）全绿：
+`STOP_NODE 22936` → `NODE_PROC=20856`，启动器是 bash 变体 `start-node.sh`，逐行确认
+`L10 export FACET_WORK_GIT_DELIVERY="1"`、`L11 ...GIT_REMOTE="origin"`、`L12 ...GIT_BASE_REF="main"`、`PROJECTS='{"facet":"C:/facet/ws/facet"}'`。
+（注意：PowerShell 5.1 默认 ANSI 读 UTF-8 文件时中文注释会变乱码，看起来像注释把下一行 `export` 吞了；必须按 UTF-8 读/看原始字节再判断。）
+
+随后下发交付真卡 `win-admin-delivery-20261231`，`working` 约 10 秒后判 `fail`：
+`failureClass=quota_exhausted`、`failureReason=quota notice in turn text: 免费额度已用完`，
+账本 `seq≈2120` 的 `output` 原文是：**“近 7 天免费额度已用完，预计1月5日 04:53 恢复。开通订阅畅享更多额度。”**
+内核从提示里解析出恢复时刻，把 `failureRetryAt=nextAt=2027-01-04T20:53:00Z`（= 本地 2027-01-05 04:53），`quotaRearms=1`——与提示一致。
+
+「没额度也能用、发个继续就会接着干」在 `win-admin` 这个账号上不成立：紧接着新发一张 `win-admin-delivery-continue-20261231`（prompt 写「继续刚才没做完的任务…」），
+同样 ~11 秒就结算为 `quota_exhausted`，`output` 还是同一条 7 天免费额度提示（`seq 2121`，`latency 6691`）。可见这个账号是免费 7 天额度窗口见底，
+不是「一轮跑久了才耗尽」，再发多少张都是同一条提示；要让它干活得把 `C:/Users/Admin/AppData/Local/doubao_cli` 换成有额度的账号重新 `doubao login`
+（换账号后按经验条目要求重接 ACP），或等到 2027-01-05 04:53。两张测试卡已 `work cancel`（state=`abandoned`），
+早先的 `win-admin-quota-rearm-1` / `win-admin-quota-backoff-1` 仍在 pending，`nextAt` 同为恢复时刻。
+
+
 ## 边界
 
-- 已开交付的节点是 `win-xinru3` 与 `win-xinru2-acp`（各 2 张 + 1 张卡实测）；`win-admin` 账号额度冷却到
-  2027-01-04，且其项目目录 `C:/facet/root` 是本地仓没有 origin，启动器仍是 `FACET_WORK_GIT_DELIVERY=0`。
+- 已开交付并真卡交付成功的节点是 `win-xinru3` 与 `win-xinru2-acp`；`win-admin` 已重接、克隆 `C:/facet/ws/facet`、
+  启动器 `FACET_WORK_GIT_DELIVERY=1`（`NODE_PROC=20856`），但它的 CLI 登录账号「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，
+  发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示，交付这一环要等换有额度账号或 2027-01-05 04:53 后才能实测。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
 - 合并是在 Mac 的临时克隆 `/tmp/fleet-sandbox-central` 里做的，验证的是 `integrateGitDelivery`
   这件能力本身；Goal Loop 驱动里的合并入口走的是同一个函数。

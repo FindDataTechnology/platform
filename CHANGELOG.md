@@ -2,6 +2,7 @@
 
 #### Changed
 
+- `win-admin` 重接并打开 git 交付（先克隆 `C:/facet/ws/facet`，onboard `--git-delivery 1 --git-remote origin --git-base-ref main`，`STOP_NODE 22936→NODE_PROC=20856`，bash 启动器 `start-node.sh` L10 起逐行确认 `FACET_WORK_GIT_DELIVERY="1"`/`GIT_REMOTE="origin"`/`GIT_BASE_REF="main"`、`PROJECTS={"facet":"C:/facet/ws/facet"}`）。真卡 `win-admin-delivery-20261231` 与随后「继续」卡 `win-admin-delivery-continue-20261231` 都在 ~10s 即结算 `quota_exhausted`，账本 `output` 原文「近 7 天免费额度已用完，预计1月5日 04:53 恢复」，内核解析出的 `failureRetryAt=nextAt=2027-01-04T20:53:00Z` 与之吻合：这个账号是 7 天免费窗口见底，再发「继续」不顶用，需换有额度账号登录或等 2027-01-05 04:53（见 `docs/verification/cross-machine-git-delivery.md` 第五轮）。
 - 额度打满的修复（`packages/facet-kernel/src/work.js`：`failureRetryAt` + `quota_rearm`/`quota_backoff`）随新 bundle 铺到三台 ACP 节点（`win-admin` / `win-xinru2-acp` / `win-xinru3`，`facet.js` sha256 前 12 位均为 `173A3D5D46AE`），三台心跳 ≤20s。
 - 真卡复验（win-admin 账号正处额度冷却）：`win-admin-quota-rearm-1` 结算为 `state=pending`、`failureClass=quota_exhausted`、`failureRetryAt=nextAt=2027-01-04T20:53:00Z`（本地 2027-01-05 04:53）、`quotaRearms=1`——不再是 `predicate_failed` 永久判死。对照：xinru3 账号有额度，`win-xinru3-quota-rearm-2` 走通 ACP 判 `committed`。
 - 铺包时发现两条环境事实（写进 `docs/verification/quota-recovery-window.md`）：卡片默认 `FACET_WORK_GIT_DELIVERY=1`，而 xinru3 的项目目录没有 git origin，任何未 `input.gitDelivery:false` 的卡会在起 ACP 之前就以 `GIT_FETCH_FAILED` 判 `agent_failed`；win-admin 的 npm 装法吃不下 `npm i <tgz>`（`Invalid Version:`），改为解包覆盖 dist。
