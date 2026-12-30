@@ -15,10 +15,11 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DshHarnessAdapter } from "./harness/dsh.js";
 import { platformCredentialKeysIn } from "../lib/platform-credential-keys.js";
+import { WinJobObjectGuard, WinJobObjectHost, DEFAULT_JOB_HOST_TIMEOUT_MS } from "./win-job-object.js";
 
 let nextNonce = 0;
 export function sessionKeyFor(contextId) {
@@ -58,15 +59,22 @@ export function scrubbedChildEnv(env = process.env) {
 //
 // Backends:
 //   - Linux cgroup v2: a dedicated `<root>/agent-runner/<child>-<pid>` cgroup
-//     with `memory.max` + `cpu.max`; the kernel OOM-kills only members of that
-//     cgroup on memory breach (cpu.max throttles the cgroup). We watch
-//     `memory.events` oom_kill deltas to record the event.
-//   - Portable watchdog (macOS / Windows / cgroup unavailable): per-child
-//     sampler of RSS + cumulative CPU time; crossing the memory ceiling (or a
-//     sustained CPU > ceiling for 3 polls) terminates only that pid and emits
-//     the same event shape. No shared state between children.
+//     with `memory.max` + `cpu.max` + `memory.oom.group=1`; the kernel OOM-kills
+//     the entire cgroup (child + descendants) on memory breach (cpu.max
+//     throttles the cgroup). We watch `memory.events` oom_kill/oom_group_kill
+//     deltas to record the event with kernel_enforced:true.
+//   - Windows native Job Object (story us-wxr-child-isolation-enforced): one
+//     Win32 Job per child (win-job-object.js + win-job-object.ps1) with
+//     KILL_ON_JOB_CLOSE | JOB_MEMORY | PROCESS_MEMORY + a CPU rate hard cap;
+//     closing the handle terminates the whole process tree (grandchildren
+//     included). Job notifications drive child_resource_exceeded events.
+//   - Portable watchdog (macOS / cgroup unavailable / Job Object unavailable):
+//     per-child sampler of RSS + cumulative CPU time; crossing the memory
+//     ceiling (or a sustained CPU > ceiling for 3 polls) terminates only that
+//     pid and emits the same event shape. No shared state between children.
 
 const ISOLATION_OFF = Object.freeze({ enabled: false, isolation: "off" });
+const ISOLATION_BACKENDS = ["cgroup-v2", "portable", "job-object"];
 
 export function normalizeChildIsolation(raw, { platform = process.platform } = {}) {
   if (!raw) return ISOLATION_OFF;
@@ -79,10 +87,17 @@ export function normalizeChildIsolation(raw, { platform = process.platform } = {
   const pollMs = Math.max(10, positive(raw.pollMs, 500));
   const cgroupRoot = typeof raw.cgroupRoot === "string" && raw.cgroupRoot.trim() ? raw.cgroupRoot.trim() : "/sys/fs/cgroup";
   const requested = String(raw.backend ?? raw.isolation ?? "").trim().toLowerCase();
-  const isolation = ["cgroup-v2", "portable"].includes(requested)
+  const isolation = ISOLATION_BACKENDS.includes(requested)
     ? requested
-    : (platform === "linux" ? "cgroup-v2" : "portable");
-  return Object.freeze({ enabled: true, isolation, memoryMb, cpuPercent, pollMs, cgroupRoot, platform });
+    : (platform === "linux" ? "cgroup-v2" : (platform === "win32" ? "job-object" : "portable"));
+  const hostOverrides = {};
+  if (typeof raw.jobHostCommand === "string" && raw.jobHostCommand.trim()) hostOverrides.jobHostCommand = raw.jobHostCommand.trim();
+  if (Array.isArray(raw.jobHostArgs)) hostOverrides.jobHostArgs = raw.jobHostArgs.map(String);
+  if (raw.jobHostEnv && typeof raw.jobHostEnv === "object") hostOverrides.jobHostEnv = raw.jobHostEnv;
+  if (Number.isFinite(Number(raw.jobHostTimeoutMs)) && Number(raw.jobHostTimeoutMs) > 0) {
+    hostOverrides.jobHostTimeoutMs = Math.max(100, Number(raw.jobHostTimeoutMs));
+  }
+  return Object.freeze({ enabled: true, isolation, memoryMb, cpuPercent, pollMs, cgroupRoot, platform, ...hostOverrides });
 }
 
 function pidAlive(pid) {
@@ -167,6 +182,21 @@ export function sampleChildCpuMs(pid) {
   } catch { return null; }
 }
 
+// cgroupfs directories contain virtual files that cannot be unlinked; rmdir
+// is the only way to remove a cgroup directory (once it has no processes).
+// Temp-directory fixtures are normal filesystems, so try rm -rf first and
+// fall back to a bottom-up rmdir for real cgroups.
+export function removeCgroupTree(dir) {
+  let entries = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const ent of entries) {
+    if (ent.isDirectory()) removeCgroupTree(path.join(dir, ent.name));
+  }
+  try { rmSync(dir, { recursive: true, force: true }); } catch {
+    try { rmdirSync(dir); } catch { /* busy or already gone */ }
+  }
+}
+
 export function cgroupDirFor({ cgroupRoot, childKey, pid }) {
   const safe = String(childKey ?? "child").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "child";
   return path.join(cgroupRoot, "agent-runner", `${safe}-${pid}`);
@@ -200,18 +230,25 @@ export function armCgroupV2({ cgroupRoot, childKey = "child", pid, memoryMb, cpu
     if (!/\bmemory\b/.test(controllers)) return { ok: false, reason: "memory_controller_unavailable" };
     if (!/\bcpu\b/.test(controllers)) return { ok: false, reason: "cpu_controller_unavailable" };
     dir = cgroupDirFor({ cgroupRoot, childKey, pid });
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* stale dir may be busy */ }
-    mkdirSync(dir, { recursive: true });
-    // Enable the controllers on the root and on our per-runner subtree. Both
-    // writes are best-effort and one controller per write (a single write
-    // naming an unavailable controller would fail atomically); the limit writes
-    // below are the real gate — any refusal degrades to the portable watchdog.
-    for (const parent of [cgroupRoot, path.dirname(dir)]) {
+    const runnerDir = path.dirname(dir);
+    removeCgroupTree(dir);
+    mkdirSync(runnerDir, { recursive: true });
+    // Enable the controllers top-down on the root and on our per-runner
+    // subtree BEFORE creating the leaf cgroup, so the leaf inherits memory/cpu
+    // interface files. Both writes are best-effort and one controller per
+    // write (a single write naming an unavailable controller would fail
+    // atomically); the limit writes below are the real gate — any refusal
+    // degrades to the portable watchdog.
+    for (const parent of [cgroupRoot, runnerDir]) {
       for (const controller of ["memory", "cpu"]) {
         try { writeFileSync(path.join(parent, "cgroup.subtree_control"), `+${controller}\n`); } catch { /* pre-enabled or read-only */ }
       }
     }
+    mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "memory.max"), `${Math.round(memoryMb * 1_048_576)}\n`);
+    // Kill the whole cgroup on OOM (child + every descendant it spawned), not
+    // just one random victim; otherwise a grandchild could survive its parent.
+    writeFileSync(path.join(dir, "memory.oom.group"), "1\n");
     // CPU ceiling as quota/period (100ms period): 100% == one full core.
     const period = 100_000;
     const quota = Math.max(1_000, Math.round((cpuPercent / 100) * period));
@@ -225,7 +262,7 @@ export function armCgroupV2({ cgroupRoot, childKey = "child", pid, memoryMb, cpu
       initialOomGroupKills: Number(initial.oom_group_kill) || 0,
     };
   } catch (e) {
-    if (dir) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
+    if (dir) removeCgroupTree(dir);
     return { ok: false, reason: e?.code || e?.message || String(e) };
   }
 }
@@ -329,7 +366,7 @@ class CgroupV2IsolationGuard {
     this.timer = null;
     if (this.done) return;
     this.done = true;
-    try { rmSync(this.dir, { recursive: true, force: true }); } catch { /* cgroup dir cleanup is best-effort */ }
+    removeCgroupTree(this.dir);
   }
 
   #sample() {
@@ -342,8 +379,16 @@ class CgroupV2IsolationGuard {
         if (this.timer) clearInterval(this.timer);
         this.timer = null;
         this.done = true;
-        this.onBreach({ resource: "memory", action: "terminated_by_kernel", limit_mb: this.memoryMb, oom_kill: oomKills });
-        try { rmSync(this.dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+        this.onBreach({
+          resource: "memory",
+          action: "terminated_by_kernel",
+          kernel_enforced: true,
+          limit_mb: this.memoryMb,
+          oom_kill: oomKills,
+          oom_group_kill: oomGroupKills,
+          cgroup: this.dir,
+        });
+        removeCgroupTree(this.dir);
         return;
       }
       if (!pidAlive(this.pid)) {
@@ -458,7 +503,7 @@ export class AgentChild {
     try { this.onIsolationEvent({ kind, payload }); } catch { /* observability must never break serving */ }
   }
 
-  #armIsolation() {
+  async #armIsolation() {
     const plan = this.isolation;
     if (!plan.enabled) {
       // A2: default path — no timer, no cgroup, no sampler; only the explicit
@@ -469,6 +514,10 @@ export class AgentChild {
     }
     const pid = this.pid;
     const hasPid = Number.isFinite(pid) && pid > 0;
+    if (plan.isolation === "job-object") {
+      await this.#armJobObject(plan, pid, hasPid);
+      return;
+    }
     if (plan.isolation === "cgroup-v2" && hasPid) {
       const arm = armCgroupV2({ cgroupRoot: plan.cgroupRoot, childKey: this.key, pid, memoryMb: plan.memoryMb, cpuPercent: plan.cpuPercent });
       if (arm.ok) {
@@ -487,6 +536,8 @@ export class AgentChild {
           isolation: "cgroup-v2",
           enabled: true,
           armed: true,
+          kernel_enforced: true,
+          oom_group: true,
           memory_mb: plan.memoryMb,
           cpu_percent: plan.cpuPercent,
           pid,
@@ -501,6 +552,73 @@ export class AgentChild {
       return;
     }
     this.#armPortable(plan, pid, hasPid, null);
+  }
+
+  // Native Windows Job Object backend (us-wxr-child-isolation-enforced A1):
+  // one Win32 Job per child, KILL_ON_JOB_CLOSE + job/process memory limits +
+  // CPU rate hard cap. Any spawn/protocol/arm refusal degrades to the portable
+  // watchdog with the exact reason recorded on the child_isolation event.
+  async #armJobObject(plan, pid, hasPid) {
+    if (!hasPid) {
+      this.isolationBackend = "job-object";
+      this.#emitIsolation("child_isolation", {
+        isolation: "job-object",
+        enabled: true,
+        armed: false,
+        reason: "no-child-pid",
+        memory_mb: plan.memoryMb,
+        cpu_percent: plan.cpuPercent,
+      });
+      return;
+    }
+    let host = null;
+    try {
+      host = new WinJobObjectHost({
+        command: plan.jobHostCommand,
+        args: plan.jobHostArgs,
+        env: plan.jobHostEnv || process.env,
+        timeoutMs: plan.jobHostTimeoutMs || DEFAULT_JOB_HOST_TIMEOUT_MS,
+      });
+      host.start();
+      await host.waitReady(plan.jobHostTimeoutMs || DEFAULT_JOB_HOST_TIMEOUT_MS);
+      const arm = await host.arm({ pid, memoryMb: plan.memoryMb, cpuPercent: plan.cpuPercent });
+      if (!arm || arm.ok !== true) {
+        const reason = arm?.reason || "job_object_arm_failed";
+        try { host.dispose(); } catch { /* ignore */ }
+        this.log.warn?.(`[agent-runner:${this.key}] job object unavailable (${reason}) — falling back to portable per-child isolation`);
+        this.#armPortable(plan, pid, hasPid, { requested_isolation: "job-object", degraded: true, reason });
+        return;
+      }
+      this.isolationBackend = "job-object";
+      this.isolationGuard = new WinJobObjectGuard({
+        host,
+        pid,
+        plan,
+        arm,
+        onBreach: (info) => this.#onIsolationBreach("job-object", info),
+        onGone: () => { this.isolationGuard = null; },
+      });
+      this.isolationGuard.start();
+      this.#emitIsolation("child_isolation", {
+        isolation: "job-object",
+        enabled: true,
+        armed: true,
+        native: true,
+        kill_on_job_close: arm.kill_on_job_close === true,
+        job_assigned: arm.in_job === true,
+        job_id: arm.job_id ?? null,
+        limit_flags: Array.isArray(arm.limit_flags) ? arm.limit_flags : [],
+        cpu_rate_control: arm.cpu_rate_control ?? null,
+        memory_mb: plan.memoryMb,
+        cpu_percent: plan.cpuPercent,
+        pid,
+      });
+    } catch (e) {
+      const reason = e?.code || e?.message || String(e);
+      try { host?.dispose?.(); } catch { /* ignore */ }
+      this.log.warn?.(`[agent-runner:${this.key}] job object unavailable (${reason}) — falling back to portable per-child isolation`);
+      this.#armPortable(plan, pid, hasPid, { requested_isolation: "job-object", degraded: true, reason });
+    }
   }
 
   #armPortable(plan, pid, hasPid, degraded) {
@@ -565,7 +683,7 @@ export class AgentChild {
   async start() {
     if (this.ready) return;
     await this.adapter.start();
-    try { this.#armIsolation(); } catch (e) {
+    try { await this.#armIsolation(); } catch (e) {
       this.log.warn?.(`[agent-runner:${this.key}] isolation arm failed: ${e?.message || e}`);
     }
     return undefined;
@@ -610,7 +728,7 @@ export class AgentChild {
     this.#disarmIsolation();
     const out = await this.adapter.restart();
     this.isolationKilled = false;
-    try { this.#armIsolation(); } catch (e) {
+    try { await this.#armIsolation(); } catch (e) {
       this.log.warn?.(`[agent-runner:${this.key}] isolation re-arm failed: ${e?.message || e}`);
     }
     return out;

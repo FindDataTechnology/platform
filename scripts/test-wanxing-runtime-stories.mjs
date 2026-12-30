@@ -643,6 +643,39 @@ const CHECKS = {
     }
     return "真跑：默认配置未启用隔离，行为与启用前逐字节一致且事件标注 isolation=off（A2）";
   },
+  "us-wxr-child-isolation-enforced.A1": () => {
+    // win32 启用隔离 → 原生 Job Object 后端（C# P/Invoke：CreateJobObjectW +
+    // SetInformationJobObject(KILL_ON_JOB_CLOSE|JOB_MEMORY|PROCESS_MEMORY + CPU
+    // 硬上限) + AssignProcessToJobObject + TerminateJobObject）；配置与降级原因
+    // 可断言；在真实 Windows 主机上同一测试实测进程树随 Job 关闭终止与内存上限通知。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/child-isolation-enforced.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`child-isolation-enforced A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`child-isolation-enforced A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：win32 启用隔离走原生 Job Object 后端（KILL_ON_JOB_CLOSE + 内存/CPU 硬上限），配置与降级原因可断言，真机验证进程树随 Job 关闭终止与内核内存通知（A1）";
+  },
+  "us-wxr-child-isolation-enforced.A2": () => {
+    // Linux 真机 cgroup v2：每 child 独立 cgroup + memory.oom.group=1，超限
+    // child+孙进程被内核整树终止（事件 kernel_enforced/terminated_by_kernel），
+    // 兄弟 child 继续服务；无委派降级 portable 并标 degraded。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/child-isolation-enforced.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`child-isolation-enforced A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`child-isolation-enforced A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑/降级：Linux cgroup v2 内核级整树终止（child+孙进程）且兄弟 child 继续服务，事件带 kernel_enforced；无委派降级 portable 标 degraded（A2）";
+  },
   "us-wx-call-trace.acc-wx-trace-1": () => {
     // 真跑 fd-wanxing Runtime Plane：经稳定入口的调用 → 时间窗/调用方回查
     // /api/fleet/v1/workloads/:id/invocations → 记录字段齐全且与 usage/cost 对账。

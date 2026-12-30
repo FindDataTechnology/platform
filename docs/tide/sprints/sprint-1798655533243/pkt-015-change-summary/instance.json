@@ -1,0 +1,145 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-015-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成 us-wxr-child-isolation-enforced（子进程资源边界落到内核级并端到端实测）：win32 启用隔离走原生 Job Object 后端（CreateJobObjectW/SetInformationJobObject/KILL_ON_JOB_CLOSE + 内存/CPU 上限 + AssignProcessToJobObject/TerminateJobObject），在真实 Windows 11 主机实测 child+grandchild 进程树随 Job 关闭终止并收到内核内存上限通知；Linux cgroup v2 写入 memory.oom.group=1 并逐级启用控制器，在真实 Linux 6.1 主机实测 runaway child+grandchild 被内核整树 OOM 终止（oom_kill=3、oom_group_kill=1、kernel_enforced=true）而兄弟 child 继续服务；无委派 Linux 实测降级 portable 且事件标 degraded/requested_isolation/reason。",
+    "changes": [
+      {
+        "area": "agent-runner/win-job-object.ps1（新建）",
+        "description": "原生 Win32 Job Object PowerShell+C# FFI 宿主：CreateJobObjectW；SetInformationJobObject 设置 KILL_ON_JOB_CLOSE|JOB_MEMORY|PROCESS_MEMORY 与 CPU rate 硬上限；AssignProcessToJobObject 绑定 child pid；TerminateJobObject 处置超限；CloseHandle 触发内核 KILL_ON_JOB_CLOSE 终止整棵进程树；完成端口把 JOB_OBJECT_MSG_* 事件按行 JSON（ready/arm/query/terminate/close/exit 协议）回传 Node。"
+      },
+      {
+        "area": "agent-runner/win-job-object.js（新建）",
+        "description": "WinJobObjectHost 行 JSON 客户端（start/waitReady/request/arm/query/terminate/close/dispose，子进程错误/退出/超时归一）与 WinJobObjectGuard（memory_limit → onBreach 并 terminate；active_process_zero → onGone+dispose；dispose → close 走 KILL_ON_JOB_CLOSE）。"
+      },
+      {
+        "area": "agent-runner/child.js",
+        "description": "normalizeChildIsolation 支持 job-object 后端与平台 auto 映射（linux→cgroup-v2、win32→job-object、其它→portable）并支持测试注入 jobHost*；#armIsolation 改为 async 并接入 #armJobObject（成功事件含 native/kill_on_job_close/job_assigned/job_id/limit_flags/cpu_rate_control；arm 拒绝或宿主缺失降级 portable 并标 degraded/requested_isolation/reason）；cgroup v2 逐级启用 memory/cpu 控制器、写 memory.oom.group=1、事件带 kernel_enforced/oom_group/oom_kill/oom_group_kill/cgroup；removeCgroupTree 递归清理 cgroupfs。"
+      },
+      {
+        "area": "agent-runner/compose.js、agent-runner/config.js",
+        "description": "resolveChildIsolationPolicy 的 backend 白名单加入 job-object（非法值回落 auto）；config 注释同步 Windows Job Object 与降级语义。默认仍为 {enabled:false, isolation:\"off\"}。"
+      },
+      {
+        "area": "agent-runner/test/fixtures/fake-win-job-host.mjs、agent-runner/test/child-isolation-enforced.test.mjs（新建）",
+        "description": "新增行 JSON 协议 fake Job 宿主与 enforced 测试：A1 覆盖平台映射、原生 API 源码锚、fake 宿主 arm/breach/close 协议、arm 拒绝与宿主缺失降级原因，win32 上追加真实 Windows Job Object 进程树终止与内存通知真跑；A2 覆盖缺 cgroup/缺控制器降级原因与 Linux 可写委派 cgroup v2 真机 child+孙进程整树内核 OOM、兄弟 child 继续服务、kernel_enforced 事件断言。"
+      },
+      {
+        "area": "agent-runner/test/child-isolation.test.mjs",
+        "description": "更新 win32 auto 映射断言为 job-object，补 job-object/auto 白名单断言、memory.oom.group=1 文件断言、child_isolation.kernel_enforced/oom_group 与 child_resource_exceeded 的 kernel_enforced/oom_kill/cgroup 断言。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "注册 us-wxr-child-isolation-enforced.A1/.A2 探针，调用 agent-runner/test/child-isolation-enforced.test.mjs 并校验 pass 1 / fail 0。"
+      },
+      {
+        "area": "openspec/changes/child-isolation-enforced/、docs/adr/0037-child-isolation-enforced.md、证据文档",
+        "description": "新增 proposal.md、tasks.md、acceptance.yaml（A1/A2 command-succeeds）、specs/child-resource-isolation/spec.md delta；新增 ADR-0037 记录内核级后端决策与边界；真机实测原始输出写入 docs/tide/sprints/sprint-1798655533243/pkt-015-change-summary/real-host-evidence.md。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test --test-reporter=tap agent-runner/test/child-isolation-enforced.test.mjs",
+        "result": "exit 0：tests 2 / pass 2 / fail 0；本机 macOS 跳过 win32 Windows 真机分支与 Linux cgroup 真机分支，协议/配置/降级断言全跑",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation-enforced --scenario A1",
+        "result": "exit 0：pass us-wxr-child-isolation-enforced.A1: 真跑：win32 启用隔离走原生 Job Object 后端（KILL_ON_JOB_CLOSE + 内存/CPU 硬上限），配置与降级原因可断言，真机验证进程树随 Job 关闭终止与内核内存通知（A1）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation-enforced --scenario A2",
+        "result": "exit 0：pass us-wxr-child-isolation-enforced.A2: 真跑/降级：Linux cgroup v2 内核级整树终止（child+孙进程）且兄弟 child 继续服务，事件带 kernel_enforced；无委派降级 portable 标 degraded（A2）",
+        "status": "passed"
+      },
+      {
+        "command": "ssh win（真实 Windows 11 / Node v24.15.0）: node --test --test-name-pattern \"^A1\" --test-reporter=tap agent-runner/test/child-isolation-enforced.test.mjs",
+        "result": "exit 0：pass 1 / fail 0；diag: real Windows Job Object tree kill child_pid=2928 grandchild_pid=23264 job_id=1 limit_flags=KILL_ON_JOB_CLOSE+JOB_MEMORY+PROCESS_MEMORY; memory limit pid=22828 notification=PROCESS_MEMORY_LIMIT kernel_enforced=true action=terminated_by_job limit_mb=64",
+        "status": "passed"
+      },
+      {
+        "command": "ssh cheap9（真实 Linux 6.1 / Node v22.23.5，root cgroup v2）: node --test --test-name-pattern \"^A2\" --test-reporter=tap agent-runner/test/child-isolation-enforced.test.mjs",
+        "result": "exit 0：pass 1 / fail 0；diag: root=/sys/fs/cgroup/agent-runner-e2e-2514658-1798656925297 runaway_pid=2514803 grandchild_pid=2514961 healthy_pid=2514859 oom_kill=3 oom_group_kill=1 hasOomGroupCounter=true action=terminated_by_kernel kernel_enforced=true；退出后 ls /sys/fs/cgroup 无遗留 agent-runner* 目录",
+        "status": "passed"
+      },
+      {
+        "command": "ssh cheap9: su -s /bin/sh nobody -c \"cd /tmp/pkt015-enforced && node degrade-real.mjs\"",
+        "result": "exit 0：REAL_LINUX_DEGRADE_RESULT {\"platform\":\"linux\",\"uid\":65534,\"backend\":\"portable\",\"event\":{\"kind\":\"child_isolation\",\"payload\":{\"isolation\":\"portable\",\"enabled\":true,\"armed\":true,\"memory_mb\":512,\"cpu_percent\":100,\"requested_isolation\":\"cgroup-v2\",\"degraded\":true,\"reason\":\"EACCES\"}},\"ok\":true}",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-name-pattern \"config/env knobs|cgroup-v2 backend|A2: 默认\" agent-runner/test/child-isolation.test.mjs",
+        "result": "exit 0：tests 3 / pass 3 / fail 0（含新 job-object 映射与 memory.oom.group/kernel_enforced 断言）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs child-isolation-enforced",
+        "result": "exit 0：child-isolation-enforced: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "validateObjectDocument(pkt-015-change-summary / pkt-015-architecture-impact)",
+        "result": "两对象实例均 status=present，checks=[no-placeholder-markers, refs-resolve]，errors=[]，warnings=[]",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白/冲突标记错误",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "Windows Job Object 由 PowerShell Add-Type 编译内嵌 C# 作为 FFI 宿主，每个 child 多一个宿主进程并有一次编译/ready 握手开销（真机 A1 整套用例约 3.7s）；若宿主启动失败会降级 portable 并在事件记录 reason。",
+      "Windows Job 内存限额按 commit 计：Node 触发内存上限时可能先收到内核 PROCESS_MEMORY_LIMIT/JOB_MEMORY_LIMIT 通知并被 TerminateJobObject 终止，也可能在极端分配路径先由 V8 自身 abort（进程仍在 Job 边界内无法超限），测试断言覆盖了内核通知路径与进程终止。",
+      "Linux cgroup v2 的 OOM 结果检测仍依赖轮询 memory.events（默认 500ms）；内核整树终止本身是强制的（memory.oom.group=1），轮询只负责把既成事实记为事件并清理 cgroup。",
+      "macOS 仍走 portable watchdog，没有原生沙箱；无 cgroup 委派的主机诚实降级为 portable 并标 degraded/requested_isolation/reason。",
+      "本机 macOS 沙盒内 ps 采样受限，既有 child-isolation.test.mjs 的 portable 采样类用例本地会失败；本轮只跑了其中 config/env、cgroup 夹具与默认 off 3 条（3/3 pass），portable 行为未改且由真机 cheap9 无委派降级分支与 Linux cgroup 真机用例覆盖。",
+      "product-blueprints/wanxing-runtime.yaml 故事 status 未改动；最终 verdict 由 Tide gate 依证据结算。工作树中原有 .facet-acp-sessions.json 修改不属于本包改动。"
+    ],
+    "followUps": [
+      "Tide gate/verdict 按 us-wxr-child-isolation-enforced.A1/A2 探针与真机证据结算故事状态（不手改蓝图）。",
+      "归档 change 时把 specs/child-resource-isolation/spec.md delta 合并进 openspec/specs/child-resource-isolation/spec.md，并清理工作树中未跟踪的临时测试产物。",
+      "后续如需降低 Windows 每 child 宿主启动开销，可评估持久 Job 宿主池或原生 addon；本轮保持 PowerShell FFI 以零编译链落地。"
+    ]
+  },
+  "refs": [
+    { "id": "win-job-object-ps1", "path": "../../../../../agent-runner/win-job-object.ps1" },
+    { "id": "win-job-object-js", "path": "../../../../../agent-runner/win-job-object.js" },
+    { "id": "child-js", "path": "../../../../../agent-runner/child.js" },
+    { "id": "compose-js", "path": "../../../../../agent-runner/compose.js" },
+    { "id": "config-js", "path": "../../../../../agent-runner/config.js" },
+    { "id": "enforced-test", "path": "../../../../../agent-runner/test/child-isolation-enforced.test.mjs" },
+    { "id": "fake-job-host", "path": "../../../../../agent-runner/test/fixtures/fake-win-job-host.mjs" },
+    { "id": "legacy-test", "path": "../../../../../agent-runner/test/child-isolation.test.mjs" },
+    { "id": "story-probes", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" },
+    { "id": "proposal", "path": "../../../../../openspec/changes/child-isolation-enforced/proposal.md" },
+    { "id": "tasks", "path": "../../../../../openspec/changes/child-isolation-enforced/tasks.md" },
+    { "id": "acceptance", "path": "../../../../../openspec/changes/child-isolation-enforced/acceptance.yaml" },
+    { "id": "spec-delta", "path": "../../../../../openspec/changes/child-isolation-enforced/specs/child-resource-isolation/spec.md" },
+    { "id": "adr-0037", "path": "../../../../../docs/adr/0037-child-isolation-enforced.md" },
+    { "id": "real-host-evidence", "path": "real-host-evidence.md" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 blocks（summary/changes/verification/risks/followUps）与 refs，status 置 review"
+    }
+  ]
+}

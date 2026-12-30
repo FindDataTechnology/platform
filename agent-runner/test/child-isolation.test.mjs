@@ -300,7 +300,10 @@ test("config/env knobs enable isolation without changing the default", () => {
   assert.equal(plan.backend, "portable");
   assert.equal(normalizeChildIsolation(plan, { platform: "darwin" }).isolation, "portable");
   assert.equal(normalizeChildIsolation({ ...plan, backend: "auto" }, { platform: "linux" }).isolation, "cgroup-v2");
-  assert.equal(normalizeChildIsolation({ ...plan, backend: "auto" }, { platform: "win32" }).isolation, "portable");
+  assert.equal(normalizeChildIsolation({ ...plan, backend: "auto" }, { platform: "win32" }).isolation, "job-object");
+  assert.equal(normalizeChildIsolation({ ...plan, backend: "job-object" }, { platform: "linux" }).isolation, "job-object");
+  assert.equal(resolveChildIsolationPolicy({ childIsolation: true, childIsolationBackend: "job-object" }).backend, "job-object");
+  assert.equal(resolveChildIsolationPolicy({ childIsolation: true, childIsolationBackend: "bogus" }).backend, "auto");
 });
 
 test("cgroup-v2 backend: writes memory.max/cpu.max/cgroup.procs and detects oom_kill", async () => {
@@ -322,11 +325,14 @@ test("cgroup-v2 backend: writes memory.max/cpu.max/cgroup.procs and detects oom_
     const cgroupDir = path.join(root, "agent-runner", `packs-p-analyst-${pid}`);
     assert.ok(existsSync(cgroupDir), "per-child cgroup directory created");
     assert.equal(readFileSync(path.join(cgroupDir, "memory.max"), "utf8"), `${96 * 1048576}\n`);
+    assert.equal(readFileSync(path.join(cgroupDir, "memory.oom.group"), "utf8"), "1\n");
     assert.equal(readFileSync(path.join(cgroupDir, "cpu.max"), "utf8"), "50000 100000\n");
     assert.equal(readFileSync(path.join(cgroupDir, "cgroup.procs"), "utf8"), `${pid}\n`);
     const armed = events.find((e) => e.kind === "child_isolation");
     assert.equal(armed.payload.isolation, "cgroup-v2");
     assert.equal(armed.payload.armed, true);
+    assert.equal(armed.payload.kernel_enforced, true);
+    assert.equal(armed.payload.oom_group, true);
     assert.equal(armed.payload.cgroup, cgroupDir);
     // Simulate the kernel OOM counter advancing inside the child's cgroup.
     writeFileSync(path.join(cgroupDir, "memory.events"), "low 0\nhigh 0\nmax 1\noom 1\noom_kill 1\noom_group_kill 0\n");
@@ -334,6 +340,9 @@ test("cgroup-v2 backend: writes memory.max/cpu.max/cgroup.procs and detects oom_
     const ev = events.find((e) => e.kind === "child_resource_exceeded");
     assert.equal(ev.payload.resource, "memory");
     assert.equal(ev.payload.action, "terminated_by_kernel");
+    assert.equal(ev.payload.kernel_enforced, true);
+    assert.equal(ev.payload.oom_kill, 1);
+    assert.equal(ev.payload.cgroup, cgroupDir);
     assert.equal(ev.payload.limit_mb, 96);
     await waitFor(() => !pidAlive(pid), 3000, "child process termination");
   } finally {

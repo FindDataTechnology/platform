@@ -117,12 +117,14 @@ export function loadConfig(env = process.env) {
       const raw = env.AGENT_RUNNER_CHILD_MEM_LIMIT_MB;
       return raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : 1024;
     })(),
-    // Per-child resource boundary (story us-wxr-child-isolation): opt-in only.
+    // Per-child resource boundary (story us-wxr-child-isolation,
+    // us-wxr-child-isolation-enforced): opt-in only.
     // Default OFF keeps spawn spec/env/args byte-identical to the legacy path
     // (telemetry then records isolation=off). When ON every child is armed
-    // with its own memory + CPU ceiling: Linux cgroup v2 when the mount is
-    // usable, otherwise the per-child portable RSS/CPU watchdog (same
-    // side-effect scope: exceeding the ceiling terminates only that child).
+    // with its own memory + CPU ceiling: Linux cgroup v2, Windows native Job
+    // Object (KILL_ON_JOB_CLOSE + memory/CPU limits), otherwise the per-child
+    // portable RSS/CPU watchdog (same side-effect scope: exceeding the ceiling
+    // terminates only that child tree).
     childIsolation: ["1", "true", "yes", "on", "enabled"].includes(String(env.AGENT_RUNNER_CHILD_ISOLATION ?? "").trim().toLowerCase()),
     childIsolationMemoryMb: num(env.AGENT_RUNNER_CHILD_ISOLATION_MEMORY_MB, 1024),
     childIsolationCpuPercent: num(env.AGENT_RUNNER_CHILD_ISOLATION_CPU_PERCENT, 100),

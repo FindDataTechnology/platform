@@ -1,0 +1,15 @@
+# 子进程资源隔离落到内核级（us-wxr-child-isolation-enforced）故事场景证据声明。
+# 两条场景命令均经 scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 探针执行：
+# A1 跨平台协议/配置走查 + win32 真机原生 Job Object（KILL_ON_JOB_CLOSE/内存 CPU 限制）；
+# A2 降级原因断言 + Linux 可写委派 cgroup v2 真机内核整树 OOM 实测。
+scenarios:
+  - story: us-wxr-child-isolation-enforced
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation-enforced --scenario A1
+    expect: "pass"
+  - story: us-wxr-child-isolation-enforced
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation-enforced --scenario A2
+    expect: "pass"
