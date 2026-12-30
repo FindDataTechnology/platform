@@ -137,7 +137,9 @@ async function startStubMarket() {
         version: 2,
         manifest: {
           name: "识律 · 合同审查套件",
-          version: 2,
+          // manifest.version is the package's semver label; the market row's
+          // integer `version` above is the install revision (lib/pack-manifest.js).
+          version: "2.0.0",
           skills: [],
           // The persona the recipe names as defaultExpert — the pack's own
           // manifest id, as the real 识律 · 合同审查套件 pack publishes it.
