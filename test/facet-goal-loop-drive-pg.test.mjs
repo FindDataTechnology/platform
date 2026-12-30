@@ -325,6 +325,40 @@ test("real PG + memory work: automatic local loop → CI retry → verified → 
   }
 });
 
+test("real PG: drive records the owning node on the round itself (pin and pool)", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    // A pinned single node: every round records that node.
+    const repoA = fs.mkdtempSync(path.join(TMP, "node-pin-"));
+    const a = makeWorkEngine({ capabilities: [] });
+    await declareGoal({
+      store,
+      contract: goalContract("drive-node-pin", { execution: { space: "goal-drive-test", node: "win-admin", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 } }),
+      now: T0,
+    });
+    const dA = await driveGoal({ store, goalId: "drive-node-pin", workEngine: a.engine, repoRoot: repoA, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    assert.equal(dA.openRound.execution.node, "win-admin");
+    assert.equal(a.engine.get("goal-drive-node-pin-r1-a1-c0").card.requires.node, "win-admin");
+
+    // A node pool: round 1 records nodes[0] while the card requires the same machine.
+    const repoB = fs.mkdtempSync(path.join(TMP, "node-pool-"));
+    const b = makeWorkEngine({ capabilities: [] });
+    await declareGoal({
+      store,
+      contract: goalContract("drive-node-pool", { execution: { space: "goal-drive-test", nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"], workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 } }),
+      now: T0,
+    });
+    const dB = await driveGoal({ store, goalId: "drive-node-pool", workEngine: b.engine, repoRoot: repoB, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    assert.equal(dB.openRound.execution.node, "win-admin");
+    assert.equal(b.engine.get("goal-drive-node-pool-r1-a1-c0").card.requires.node, "win-admin");
+    // The round record survives a read-back from PG (it is persisted, not just in memory).
+    const view = await getGoalView({ store, goalId: "drive-node-pool", now: T0 + 1000 });
+    assert.equal(view.rounds[0].execution.node, "win-admin");
+  } finally {
+    await store.close?.();
+  }
+});
+
 test("real PG + memory work: awaiting_verification, blocked_no_executor and abandoned/not_executed paths", { skip: !pgAvailable }, async () => {
   const store = createGoalLoopStore({ url: testUrl });
   try {
