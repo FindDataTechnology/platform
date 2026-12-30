@@ -44,6 +44,7 @@ function cleanEnv(extra = {}) {
     "FACET_WORK_ACP_SPEC",
     "FACET_ACP_BIN",
     "FACET_WORK_SPACE",
+    "FACET_WORK_NODE_PROFILE",
     "FACET_HARNESS_CONFIG",
     "FACET_WORK_TICK_MS",
     "FACET_WORK_TOOL_ENDPOINT",
@@ -1408,6 +1409,114 @@ test("facet work tool executor: no endpoint → tool card settles not_executed/n
     rc = await workMain(["list", "--tool-endpoint", "http://127.0.0.1:1/rpc", "--tool-capabilities", "crawl-run", ...rootFlag], viaFlags.deps);
     assert.equal(rc, 0, viaFlags.errors.join("\n"));
   } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("facet work node profile: --node-profile 上报 cpu/mem/disk/gpu/os 画像，gpu=1 卡片跳过无 GPU 节点并在匹配节点执行（run 事件带 node/labels）", async () => {
+  const root = tempRoot();
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      const parsed = JSON.parse(body || "{}");
+      requests.push(parsed);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        jsonrpc: "2.0",
+        id: parsed.id,
+        result: { content: [{ type: "text", text: JSON.stringify({ status: "delivered", task_id: 7, rows: 3 }) }], isError: false },
+      }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const env = {
+    FACET_WORK_TOOL_ENDPOINT: `http://127.0.0.1:${port}/local/rpc`,
+    FACET_WORK_TOOL_CAPABILITIES: "crawl-run",
+  };
+  try {
+    const rootFlag = ["--root", root];
+    const gpuCard = {
+      ...crawlCard({ id: "gpu-crawl-task" }),
+      requires: { kinds: ["tool"], capabilities: ["crawl-run"], resources: { gpu: 1 } },
+    };
+    const declare = makeDeps({ env });
+    let rc = await workMain(["declare", "--card", JSON.stringify(gpuCard), "--now", T0_ISO, ...rootFlag], declare.deps);
+    assert.equal(rc, 0, declare.errors.join("\n"));
+
+    // Two GPU-less nodes: the work stays queued and each tick gives the no-match reason.
+    const noGpuA = '{"cpu":4,"mem":8,"disk":100,"gpu":0,"os":"linux"}';
+    const noGpuB = '{"cpu":8,"mem":16,"disk":200,"gpu":0,"os":"linux"}';
+    for (const [node, prof] of [["node-a", noGpuA], ["node-b", noGpuB]]) {
+      const tickDeps = makeDeps({ env });
+      rc = await workMain([
+        "tick", "--once", "--now", "2026-12-23T22:00:05.000Z",
+        "--node", node, "--capabilities", "crawl-run", "--node-profile", prof, ...rootFlag,
+      ], tickDeps.deps);
+      assert.equal(rc, 0, tickDeps.errors.join("\n"));
+      const tick = payloadOf(tickDeps.logs);
+      assert.equal(tick.triggers.length, 0);
+      assert.equal(tick.skipped.length, 1);
+      assert.equal(tick.skipped[0].taskId, "gpu-crawl-task");
+      assert.equal(tick.skipped[0].reason, "no_matching_node");
+      assert.deepEqual(tick.skipped[0].detail.unmatched, [{ resource: "gpu", required: 1, actual: 0 }]);
+      assert.equal(tick.skipped[0].detail.node, node);
+      assert.equal(tick.skipped[0].detail.labels.gpu, "0");
+      assert.equal(requests.length, 0, "GPU-less nodes never execute the gpu=1 work");
+    }
+    const pending = makeDeps({ env });
+    rc = await workMain(["show", "gpu-crawl-task", ...rootFlag], pending.deps);
+    assert.equal(rc, 0, pending.errors.join("\n"));
+    assert.equal(payloadOf(pending.logs).task.state, "pending");
+    assert.equal(payloadOf(pending.logs).task.runs, 0);
+
+    // A matching node comes online: profile reported via env FACET_WORK_NODE_PROFILE.
+    const gpuProfile = '{"cpu":8,"mem":16,"disk":200,"gpu":1,"os":"linux"}';
+    const gpuTick = makeDeps({ env: { ...env, FACET_WORK_NODE_PROFILE: gpuProfile } });
+    rc = await workMain([
+      "tick", "--once", "--now", "2026-12-23T22:00:05.000Z",
+      "--node", "node-gpu", "--capabilities", "crawl-run", ...rootFlag,
+    ], gpuTick.deps);
+    assert.equal(rc, 0, gpuTick.errors.join("\n"));
+    const tick = payloadOf(gpuTick.logs);
+    assert.equal(tick.triggers.length, 1);
+    assert.equal(tick.settled[0].state, "committed");
+    assert.equal(tick.settled[0].executor, "tool");
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "tools/call");
+
+    // nodes shows the reported profile + labels of both GPU-less and matching nodes.
+    const nodesDeps = makeDeps({ env });
+    rc = await workMain(["nodes", "--now", "2026-12-23T22:00:10.000Z", ...rootFlag], nodesDeps.deps);
+    assert.equal(rc, 0, nodesDeps.errors.join("\n"));
+    const nodes = payloadOf(nodesDeps.logs).nodes;
+    const byId = Object.fromEntries(nodes.map((n) => [n.nodeId, n]));
+    assert.deepEqual(byId["node-a"].profile, { cpu: 4, mem: 8, disk: 100, gpu: 0, os: "linux" });
+    assert.deepEqual(byId["node-a"].labels, { cpu: "4", mem: "8", disk: "100", gpu: "0", os: "linux" });
+    assert.equal(byId["node-gpu"].labels.gpu, "1");
+    assert.equal(byId["node-gpu"].status, "online");
+
+    // The run event persisted in the real work store records node and labels.
+    const store = createWorkStore({ dir: path.join(root, "work"), backend: "sqlite" });
+    try {
+      const runs = store.listRecords("run", { taskId: "gpu-crawl-task" });
+      assert.equal(runs.length, 1);
+      assert.equal(runs[0].state, "committed");
+      assert.equal(runs[0].node, "node-gpu");
+      assert.deepEqual(runs[0].labels, { cpu: "8", mem: "16", disk: "200", gpu: "1", os: "linux" });
+    } finally {
+      store.close();
+    }
+
+    // Malformed --node-profile / env fails closed (usage error, no silent default).
+    const bad = makeDeps({ env: { ...env, FACET_WORK_NODE_PROFILE: "{not json" } });
+    rc = await workMain(["nodes", ...rootFlag], bad.deps);
+    assert.equal(rc, 2);
+    assert.equal(lastJson(bad.errors.join("\n")).error.code, "USAGE");
+  } finally {
+    server.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
