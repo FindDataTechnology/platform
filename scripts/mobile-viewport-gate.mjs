@@ -133,6 +133,167 @@ export function checkRatchet({ pathname, initialJsBytes, baseline = null, maxGro
   return null;
 }
 
+// ── console / HTTP error rules (round 21) ────────────────────────────────────
+//
+// The gate counted console errors and then ignored them: all 11 routes logged
+// 6–14 errors each and the verdict was still pass (`consoleErrorPages` was
+// printed in the summary and compared against nothing). An uncaught JS
+// exception, a 404 the page depends on, a 5xx — all of it passed. This section
+// turns them into verdicts, with a narrow, reasoned allowlist for the failures
+// that belong to the local environment (an old instance release, the gate's own
+// blocking of third-party scripts) rather than to the page.
+export const CONSOLE_ALLOWLIST_SCHEMA = "mobile-console-allowlist/1";
+
+/** A pattern that matches both an empty string and arbitrary text exempts
+ *  everything — that is not an allowlist entry, it is a muted gate. */
+export function isCatchAllPattern(pattern) {
+  try {
+    const re = new RegExp(String(pattern));
+    return re.test("") && re.test("x-任意-123 something else");
+  } catch {
+    return false;
+  }
+}
+
+/** Validate the allowlist document; returns a list of problems ([] = ok). */
+export function validateConsoleAllowlist(doc) {
+  const problems = [];
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return ["控制台豁免清单不是对象"];
+  if (doc.schema !== CONSOLE_ALLOWLIST_SCHEMA) problems.push(`schema 必须是 ${CONSOLE_ALLOWLIST_SCHEMA}`);
+  if (!Array.isArray(doc.entries)) return [...problems, "entries 不是数组"];
+  const ids = new Set();
+  doc.entries.forEach((e, i) => {
+    const at = `entries[${i}]`;
+    if (!e || typeof e !== "object") {
+      problems.push(`${at} 不是对象`);
+      return;
+    }
+    if (!e.id) problems.push(`${at} 缺 id`);
+    else if (ids.has(e.id)) problems.push(`${at} id 重复：${e.id}`);
+    else ids.add(e.id);
+    if (e.kind !== "http" && e.kind !== "console") problems.push(`${at}（${e.id ?? "?"}）kind 只能是 http 或 console`);
+    if (typeof e.pattern !== "string" || !e.pattern.trim()) {
+      problems.push(`${at}（${e.id ?? "?"}）缺 pattern`);
+    } else if (isCatchAllPattern(e.pattern)) {
+      problems.push(`${at}（${e.id ?? "?"}）pattern 是通配：豁免必须窄到一条具体报错`);
+    } else {
+      try {
+        new RegExp(e.pattern);
+      } catch (err) {
+        problems.push(`${at}（${e.id ?? "?"}）pattern 不是合法正则：${err.message}`);
+      }
+      if (e.kind === "console" && /^\^?Failed to load resource/.test(e.pattern) && !/status of \d{3}/.test(e.pattern)) {
+        problems.push(`${at}（${e.id ?? "?"}）不许豁免「Failed to load resource」这一类笼统文案（要豁免就按 HTTP 状态登记 http 条目）`);
+      }
+    }
+    if (typeof e.reason !== "string" || e.reason.trim().length < 8) {
+      problems.push(`${at}（${e.id ?? "?"}）缺 reason（一句话说清为什么不是页面缺陷）`);
+    }
+    if (e.condition !== undefined && !["any", "loopback", "blockExternal"].includes(e.condition)) {
+      problems.push(`${at}（${e.id ?? "?"}）condition 只能是 any / loopback / blockExternal`);
+    }
+  });
+  return problems;
+}
+
+/** Is this base a loopback run (local static proxy + local API)? */
+export function isLoopbackBase(base) {
+  try {
+    const u = new URL(base);
+    return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Judge console errors / uncaught exceptions / HTTP error responses.
+ *
+ *   pageErrors      uncaught exceptions — never exempt, a page that throws is broken
+ *   httpErrors      [{status, method, path}] responses with status ≥ 400
+ *   consoleErrors   console.error texts
+ *   blockedExternals URLs the gate itself aborted (blockExternal); their echo
+ *                   messages are the gate's own doing, not a page defect
+ */
+export function classifyConsole({
+  consoleErrors = [],
+  pageErrors = [],
+  httpErrors = [],
+  blockedExternals = [],
+  allowlist = [],
+  loopback = false,
+  blockExternal = true,
+} = {}) {
+  const violations = [];
+  const exempted = [];
+  const used = new Set();
+  const entries = Array.isArray(allowlist) ? allowlist : [];
+  const condOk = (e) =>
+    e.condition === undefined ||
+    e.condition === "any" ||
+    (e.condition === "loopback" && loopback) ||
+    (e.condition === "blockExternal" && blockExternal);
+  const match = (kind, text) => {
+    for (const e of entries) {
+      if (!e || e.kind !== kind || !condOk(e) || typeof e.pattern !== "string") continue;
+      try {
+        if (new RegExp(e.pattern).test(text)) return e;
+      } catch {}
+    }
+    return null;
+  };
+
+  for (const msg of pageErrors) {
+    violations.push({ kind: "page-error", message: `页面未捕获异常：${String(msg).slice(0, 160)}`, details: { message: msg } });
+  }
+
+  let exemptHttp4xx = 0;
+  for (const h of httpErrors) {
+    const line = `${h.status} ${h.method} ${h.path}`;
+    if (h.status >= 500) {
+      violations.push({ kind: "http-5xx", message: `接口 5xx：${line}`, details: h });
+      continue;
+    }
+    const hit = match("http", line);
+    if (hit) {
+      used.add(hit.id);
+      exemptHttp4xx += 1;
+      exempted.push({ text: line, rule: hit.id });
+    } else {
+      violations.push({ kind: "http-4xx", message: `接口 4xx（未登记豁免）：${line}`, details: h });
+    }
+  }
+
+  const blocked = blockedExternals.map((u) => String(u));
+  for (const text of [...new Set(consoleErrors)]) {
+    const hit = match("console", text);
+    if (hit) {
+      used.add(hit.id);
+      exempted.push({ text, rule: hit.id });
+      continue;
+    }
+    if (/^Failed to load resource: the server responded with a status of 4\d\d/.test(text) && exemptHttp4xx > 0) {
+      exempted.push({ text, rule: "echo-of-exempt-http" });
+      continue;
+    }
+    if (/^Failed to load resource: net::ERR_FAILED$/.test(text) && blockExternal && blocked.length > 0) {
+      exempted.push({ text, rule: "echo-of-blocked-external" });
+      continue;
+    }
+    // A console message that names a URL the gate itself aborted (e.g. a CORS
+    // complaint about a blocked third-party script) is the block's echo too.
+    const urls = text.match(/https?:\/\/[^\s'"()]+/g) || [];
+    const isEcho = blockExternal && urls.length > 0 && urls.some((u) => blocked.some((b) => b === u || b.startsWith(u) || u.startsWith(b)));
+    if (isEcho) {
+      exempted.push({ text, rule: "echo-of-blocked-external" });
+      continue;
+    }
+    violations.push({ kind: "console-error", message: `控制台报错（未登记豁免）：${String(text).slice(0, 160)}`, details: { text } });
+  }
+
+  return { violations, exempted, usedEntries: [...used] };
+}
+
 // ── pure rules (unit-tested without a browser) ───────────────────────────────
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)}KB`;
@@ -193,7 +354,15 @@ function describeTarget(t) {
  * Pure per-page rule evaluation. `measurement` is what measureInPage() + the
  * network collector produce; returns { ok, violations[], metrics, scripts }.
  */
-export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUDGETS, scheme = "light" } = {}) {
+export function evaluatePage({
+  url = "",
+  measurement = {},
+  budgets = DEFAULT_BUDGETS,
+  scheme = "light",
+  consoleAllowlist = [],
+  loopback = false,
+  blockExternal = true,
+} = {}) {
   const b = { ...DEFAULT_BUDGETS, ...budgets };
   const violations = [];
   const viewportWidth = measurement.viewportWidth ?? VIEWPORT.width;
@@ -220,6 +389,17 @@ export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUD
         details: o,
       });
     }
+  }
+
+  // A page that rendered nothing interactive is a blank page / a bundle that
+  // never booted. Passing it is how the gate once called an unrendered /inbox
+  // (0 controls, empty h1) clean — "nothing to measure" is not "measured OK".
+  if ((measurement.interactiveCount ?? 0) === 0) {
+    violations.push({
+      kind: "no-interactive",
+      message: "页面没有任何可交互控件（白屏 / 没加载完 / SPA 没启动）——空白页不能算通过",
+      details: { interactiveCount: 0, h1: measurement.h1 ?? null },
+    });
   }
 
   for (const t of smallTargets) {
@@ -282,10 +462,24 @@ export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUD
     });
   }
 
+  // Console errors / uncaught exceptions / HTTP error responses are verdicts,
+  // not a number in the summary (round 21).
+  const consoleVerdict = classifyConsole({
+    consoleErrors: measurement.consoleErrorTexts ?? [],
+    pageErrors: measurement.pageErrors ?? [],
+    httpErrors: measurement.httpErrors ?? [],
+    blockedExternals: measurement.blockedExternals ?? [],
+    allowlist: consoleAllowlist,
+    loopback,
+    blockExternal,
+  });
+  violations.push(...consoleVerdict.violations);
+
   return {
     url,
     ok: violations.length === 0,
     violations,
+    console: { exempted: consoleVerdict.exempted, usedEntries: consoleVerdict.usedEntries },
     metrics: {
       viewportWidth,
       scrollWidth,
@@ -298,6 +492,9 @@ export function evaluatePage({ url = "", measurement = {}, budgets = DEFAULT_BUD
       initialJsBytes,
       scriptCount: scripts.length,
       consoleErrors: measurement.consoleErrors ?? 0,
+      consoleExempted: consoleVerdict.exempted.length,
+      httpErrors: (measurement.httpErrors ?? []).length,
+      pageErrors: (measurement.pageErrors ?? []).length,
       backdrop: backdropColor ? { color: backdropColor, luma: backdropLuma } : null,
       scheme,
     },
@@ -500,6 +697,7 @@ export async function runViewportGate({
   // client that only looks right in the light scheme is exactly what this flag
   // exists to expose (S-mobile-locale-and-type A2).
   scheme = "light",
+  consoleAllowlist = [],
   locale = "zh-CN",
   workspace = ROOT,
   commit = null,
@@ -559,6 +757,7 @@ export async function runViewportGate({
 
   const baseOrigin = new URL(base).origin;
   const blockedExternal = new Set();
+  let blockedThisPage = [];
   if (blockExternal) {
     await context.route("**/*", (route) => {
       const u = route.request().url();
@@ -566,6 +765,7 @@ export async function runViewportGate({
         return route.continue();
       }
       blockedExternal.add(u);
+      blockedThisPage.push(u);
       return route.abort();
     });
   }
@@ -583,10 +783,26 @@ export async function runViewportGate({
   });
 
   let consoleErrors = [];
+  let pageErrors = [];
+  let httpErrors = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text().slice(0, 200));
   });
-  page.on("pageerror", (err) => consoleErrors.push(`pageerror: ${String(err?.message ?? err).slice(0, 200)}`));
+  page.on("pageerror", (err) => {
+    const msg = String(err?.message ?? err).slice(0, 200);
+    consoleErrors.push(`pageerror: ${msg}`);
+    pageErrors.push(msg);
+  });
+  page.on("response", (resp) => {
+    const st = resp.status();
+    if (st < 400) return;
+    let where = resp.url();
+    try {
+      const u = new URL(resp.url());
+      where = u.origin === baseOrigin ? `${u.pathname}${u.search}` : resp.url();
+    } catch {}
+    httpErrors.push({ status: st, method: resp.request().method(), path: where, url: resp.url() });
+  });
 
   const outAbs = outDir ? path.resolve(workspace, outDir) : null;
   if (outAbs && screenshots) mkdirSync(outAbs, { recursive: true });
@@ -599,6 +815,9 @@ export async function runViewportGate({
     net.responses.clear();
     net.finished = [];
     consoleErrors = [];
+    pageErrors = [];
+    httpErrors = [];
+    blockedThisPage = [];
     log(`[mobile-viewport-gate] audit ${url}`);
     const t0 = Date.now();
     let status = null;
@@ -657,12 +876,17 @@ export async function runViewportGate({
       scripts,
       initialJsBytes,
       consoleErrors: consoleErrors.length,
+      consoleErrorTexts: [...new Set(consoleErrors)],
+      pageErrors: [...new Set(pageErrors)],
+      httpErrors: [...httpErrors],
+      blockedExternals: [...new Set(blockedThisPage)],
     };
     // Budgets are per route class; explicit CLI overrides (`--js-budget-kb`)
     // still win, so a one-off run can tighten a single audit.
     const routeBudget = resolvePathBudgets(rawPath, policy);
     const pageBudgets = { ...routeBudget.budgets, ...budgets };
-    let evaluated = evaluatePage({ url, measurement, budgets: pageBudgets, scheme });
+    const loopback = isLoopbackBase(base);
+    let evaluated = evaluatePage({ url, measurement, budgets: pageBudgets, scheme, consoleAllowlist, loopback, blockExternal });
     // LCP is a single-sample field measurement and it is the flakiest number in
     // this gate: back-to-back runs on a busy laptop produced 92ms then 9532ms
     // for the same unchanged page. A page that fails *only* on LCP therefore
@@ -689,7 +913,7 @@ export async function runViewportGate({
         const second = await page.evaluate(() => window.__lcp ?? null);
         if (second && typeof second.ms === "number" && (firstLcpMs === null || second.ms < firstLcpMs)) {
           measurement.lcp = second;
-          evaluated = evaluatePage({ url, measurement, budgets: pageBudgets, scheme });
+          evaluated = evaluatePage({ url, measurement, budgets: pageBudgets, scheme, consoleAllowlist, loopback, blockExternal });
           evaluated.lcpRetry = { firstMs: firstLcpMs, secondMs: second.ms };
         }
       } catch {
@@ -744,6 +968,10 @@ export async function runViewportGate({
     ratchetExceededPages: pages.filter((p) => p.violations.some((v) => v.kind === "js-ratchet" || v.kind === "js-baseline-missing")).length,
     totalViolations: pages.reduce((s, p) => s + p.violations.length, 0),
     consoleErrorPages: pages.filter((p) => p.metrics.consoleErrors > 0).length,
+    consoleViolationPages: pages.filter((p) =>
+      p.violations.some((v) => ["console-error", "http-4xx", "http-5xx", "page-error"].includes(v.kind)),
+    ).length,
+    consoleExemptedPages: pages.filter((p) => p.metrics.consoleExempted > 0).length,
   };
   const report = {
     schema: VIEWPORT_REPORT_SCHEMA,
@@ -777,6 +1005,17 @@ export async function runViewportGate({
       : null,
     ratchet: baseline ? { baselineSchema: baseline.schema ?? null, baselineUpdated: baseline.updated ?? null, maxGrowthBytes } : null,
     blockedExternalRequests: [...blockedExternal].slice(0, 20),
+    consoleAllowlist: {
+      entries: (consoleAllowlist ?? []).map((e) => ({ id: e.id, kind: e.kind, condition: e.condition ?? "any" })),
+      used: [...new Set(pages.flatMap((p) => p.console?.usedEntries ?? []))],
+      unused: (consoleAllowlist ?? []).map((e) => e.id).filter((id) => !pages.some((p) => (p.console?.usedEntries ?? []).includes(id))),
+      echoExempted: Object.fromEntries(
+        ["echo-of-exempt-http", "echo-of-blocked-external"].map((rule) => [
+          rule,
+          pages.reduce((n, p) => n + (p.console?.exempted ?? []).filter((x) => x.rule === rule).length, 0),
+        ]),
+      ),
+    },
     summary,
     pages,
     verdict: summary.failed === 0 ? "pass" : "fail",
@@ -826,7 +1065,14 @@ export function renderViewportMarkdown(report) {
   lines.push(`| 小命中区页 / 过小控件数 | ${report.summary.smallTargetPages} / ${report.summary.totalSmallTargets}（共 ${report.summary.interactiveTargets} 个独立控件） |`);
   lines.push(`| LCP 超预算页 | ${report.summary.lcpBudgetExceededPages} |`);
   lines.push(`| 初始 JS 超预算页 | ${report.summary.jsBudgetExceededPages} |`);
-  lines.push(`| 控制台报错页 | ${report.summary.consoleErrorPages} |`);
+  lines.push(`| 控制台报错页（原始 / 豁免后违规） | ${report.summary.consoleErrorPages} / ${report.summary.consoleViolationPages ?? 0} |`);
+  if (report.consoleAllowlist) {
+    const a = report.consoleAllowlist;
+    const e = a.echoExempted ?? {};
+    lines.push(
+      `| 控制台豁免 | 登记 ${a.entries.length} 条，命中 ${a.used.length} 条${a.unused.length ? `，**未命中（可清理）：${a.unused.join("、")}**` : ""}；门的回声（被拦外链 ${e["echo-of-blocked-external"] ?? 0} / 已豁免 4xx ${e["echo-of-exempt-http"] ?? 0}） |`,
+    );
+  }
   lines.push("");
   lines.push("## 逐页结果");
   lines.push("");
@@ -892,6 +1138,7 @@ function usage() {
     "       [--policy scripts/mobile-budget-policy.json] [--baseline scripts/mobile-budget-baseline.json]",
     "       [--max-growth-kb 0] [--update-baseline]",
     "       [--timeout-ms 30000] [--settle-ms 600] [--no-screenshots] [--allow-external] [--json] [--scheme light|dark]",
+    "       [--console-allowlist scripts/mobile-console-allowlist.json]",
   ].join("\n");
 }
 
@@ -949,11 +1196,35 @@ async function main() {
     }
   }
 
+  const allowlistFile = path.resolve(
+    typeof args["console-allowlist"] === "string"
+      ? args["console-allowlist"]
+      : path.join(ROOT, "scripts", "mobile-console-allowlist.json"),
+  );
+  let consoleAllowlist = [];
+  if (existsSync(allowlistFile)) {
+    let doc = null;
+    try {
+      doc = JSON.parse(readFileSync(allowlistFile, "utf8"));
+    } catch (err) {
+      console.error(`[mobile-viewport-gate] console allowlist unreadable: ${err?.message ?? err}`);
+      return 2;
+    }
+    const problems = validateConsoleAllowlist(doc);
+    if (problems.length > 0) {
+      console.error(`[mobile-viewport-gate] console allowlist invalid (${allowlistFile}):`);
+      for (const p of problems) console.error(`  - ${p}`);
+      return 2;
+    }
+    consoleAllowlist = doc.entries;
+  }
+
   let result;
   try {
     result = await runViewportGate({
       base,
       paths,
+      consoleAllowlist,
       outDir,
       name,
       budgets,

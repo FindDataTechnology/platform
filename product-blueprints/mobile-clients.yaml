@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-31
 
 vision: >-
@@ -226,6 +226,10 @@ user_stories:
         given: 首屏预算只剩个位数 KB 余量的路由（/abilities 曾只剩约 1KB）
         when: 任何一条路由新并入一个共享组件或一个解析库
         then: 该路由不会因此直接判红：死重（只在用到时才需要的解析/渲染栈，如 markdown 的 unified/micromark 栈）从 entry 中分离成按需 chunk，且棘轮基线随之下调锁死，基线只允许下调
+      - id: A4
+        given: 任一移动端页面（手机视口）
+        when: 页面打开期间打印控制台报错、抛未捕获异常、接口返回 4xx/5xx，或根本没有渲染出可交互控件（白屏 / 没加载完 / SPA 没启动）
+        then: 视口门判红并点名到条（page-error / http-5xx / http-4xx / console-error / no-interactive），空白页不算通过；环境性报错只能逐条写进 scripts/mobile-console-allowlist.json 豁免，每条必须有 id、kind、精确 pattern（正则按条文匹配）、原因、生效条件（loopback / blockExternal）与复查条件，通配正则或无范围豁免「Failed to load resource」整类一律被校验拒绝（退出码 2）；门自身拦截造成的浏览器回声（已豁免 4xx 的回声、被拦外链的 ERR_FAILED/CORS 文案）单独计成回声免除，不混进「豁免命中」
 
   - id: S-mobile-tide-debt
     as_a: 移动端构建负责人
@@ -354,6 +358,9 @@ user_stories:
         then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 16
+    date: 2026-12-31
+    note: 兑现（r21，视口门不再把控制台报错当空气）：旧门跑 11 条路径时 11/11 页控制台有报错（每页 6–14 条），门仍判 10 页 pass（唯一违规是 LCP 抖动）；「consoleErrorPages 11」只是个数字，不进判定。更糟的是空清单那次异常跑：/inbox 整页没渲染（interactiveCount=0、h1 空），门照样 pass——「没东西可测」被当成了「测了没问题」。做法：evaluatePage 接入 classifyConsole，把未捕获异常（page-error）、5xx（http-5xx）、未登记 4xx（http-4xx）、文字控制台报错（console-error）与「零可交互控件」（no-interactive）都变成违规；环境性报错只能逐条登记在 scripts/mobile-console-allowlist.json（每条要 id / kind / 精确 pattern / 原因 ≥8 字 / 条件 loopback 或 blockExternal / 复查条件，validateConsoleAllowlist 拒通配正则、拒无范围地豁免 Failed to load resource 整类、拒重复 id 与非法条件）；门自己拦外链和已豁免 4xx 造成的浏览器回声单独计成 echo-of-exempt-http 与 echo-of-blocked-external，不混进「豁免命中」。本仓清单只有 3 条、全部限定 loopback（本地 3155 旧 release 缺 7 条路由的 4xx、POST /api/warm 的 4xx、ws 根路径握手回 200），换新实例后应删。验证：新门单测 test/mobile-console-verdict.test.mjs 10/10（含「同一页去掉清单就判红」「非回环跑法豁免不生效」「空白页判红」「笼统豁免被拒」）；test/mobile-*.test.mjs 183/183；11 路径浅色复跑 11/11 pass、控制台原始报错页 11 / 违规 0 / 豁免命中 3 条无未命中、回声（被拦外链 11 / 已豁免 4xx 9）；旧门对照 r21-before-oldgate（11 页全有控制台报错仍 10 pass）。**仍欠**：清单里三条 404 豁免是本地 3155 旧 release 导致，换新实例后必须删掉重跑；万星跨线副驾 loader（web/index.html 第 43 行）在 --allow-external 跑法下会被万星 CORS 拦，故意未豁免，待在生产域名上验证是否真缺陷。
   - version: 15
     date: 2026-12-31
     note: 兑现（r20，手机 /tide 看板真数据可读）：先抓到视口门的一个盲点——门默认拦掉非本站源的请求，而 /api/config 里的 tideBoardUrl 是 http://127.0.0.1:3155、页面在 4180，跨端口 fetch 被 abort，页面明明写着「读取 tide 台账失败」门仍判 pass；而且门按固定时机截图，真实台账要 0.9–26s 才回，截图常停在骨架屏。两边都修：静态代理 scripts/serve-spa-static.mjs 把 /api/config 里回环地址的 tideBoardUrl 改写成代理自身源（同源，等同线上部署），并把「等真有数据」写成 scripts/mobile-tide-board-probe.mjs。拿真实 /api/tide/tasks（2330 条 516KB）实测修复前手机首屏：第一行是「bl-tide-offer-claim-window--merge | tide-offer-claim-window | blocked | block | — | 1798399402371」——表头写死英文，状态与判定是台账英文原词，时间是 13 位数字，状态筛选 8 项里没有 cancelled（真实有 735 条选不到）。做法：新增内核 packages/core/src/tide-board.ts（schema tide-board-view/1）：TIDE_BOARD_STATUSES 含 cancelled 且 all 居首、TIDE_BOARD_VERDICTS 五词、statusKey/verdictKey 出词条键（未知词返回 null 由页面原样兜底）、updatedLabel 三档可读时间（2000 年前与坏值给「—」不编 1970）、normalizeTideBoard 行视图（没 taskId 的行丢掉，裸数组与 {tasks} 都接）、sortTideBoardRows 无时间戳的永远垫底不随方向翻转。看板页重写：表头/状态/判定/排序全走词条（5 个语言包各补 columns.evidence、statuses.cancelled、verdicts 五词、sort 两词）；手机（<md）改为卡片列表——6 列表格 560px 宽，390px 屏上状态与更新时间要横滑才看得到，等于刚修好的列在首屏外——卡片把状态+时间放第一行、taskId/Change/Gate 判定+证据放下面，并在手机上补两个排序按钮（44pt）；桌面仍显示表格。对账门新增第十一节 mobile-tide-board-parity/1（十一节全 PASS，结论串加「看板可读」）：判红内核缺导出、状态清单漏 cancelled、判定词缺词、页面绕过 normalizeTideBoard、直接上屏 row.updatedAt/status/gateVerdict、自写 STATUS_OPTIONS、表头不走词条、缺 row.updatedLabel/statusKey/gateKey、缺手机卡片列表或排序入口、排序不走词条、5 语缺词条。真响应样本 test/fixtures/tide-tasks-live-sample.json 从实例原样裁下 10 行（blocked/queued/ready/offered/done/cancelled×2/failed/带截图证据/env_gated_pending，含 200ms 的 1970 级坏时间戳）。实测修复后手机 390×844：表头「任务 | Change | 状态 | Gate 判定 | 证据 | 更新时间」，卡片「阻塞 | 12-28 03:23 | … | Change：… | Gate 判定：阻塞」，0 横向溢出、0 过小控件、卡片完整落在视口内（cardsFit=true，560px 表格在手机上隐藏）。验证：test/mobile-tide-board.test.mjs 17/17（新增 3 条门判红）、test/mobile-*.test.mjs 173/173、对账门 verdict=pass、视口门 /tide pass（1437.1KB，位于 control-plane 1664KB 天花板下约 227KB）；首屏 JS 因内核进共享 chunk 增长约 4.2KB，按门自身说明用 --update-baseline 重登 /tide 基线（1467283→1471625B，绝对上限未放宽，其余路径基线未动）。**仍欠（如实）**：/api/tide/tasks 服务端 0.8–35s 抖动（2330 条全量返回、无分页参数）属服务端/台账侧，未在手机端修，首屏等待时间因此不可控；视口门自身仍不验「是否真的读到数据」（探针是独立脚本），下一次可把「等数据再判定」并入门里；真机像素证据仍无。
