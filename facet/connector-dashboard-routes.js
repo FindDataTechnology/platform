@@ -230,14 +230,22 @@ export function buildLocalDashboard({ email, ability, origin, credentials, bindi
   let accounts = [];
   let bindingsRows = [];
   let roleMappings = [];
-  if (dbReady) {
+  // Accounts can live in the device vault (local custody) and stay readable
+  // even when the platform database is unavailable; the ledger below still
+  // requires the database.
+  try {
     accounts = (credentials.listForClient(email) || []).map((account) => ({
       slot: account.slot,
       connected: !!account.connected,
       stale: !!account.stale,
       active: !!account.active,
       updatedAt: account.updatedAt ?? null,
+      custody: account.custody === "local" ? "local" : "cloud",
     }));
+  } catch {
+    accounts = [];
+  }
+  if (dbReady) {
     bindingsRows = (bindings.listBindings(email) || []).map(projectBindingRow);
     if (typeof database.listConnectorRoleMappings === "function") {
       roleMappings = (database.listConnectorRoleMappings(email) || []).map((row) => ({
@@ -263,6 +271,12 @@ export function buildLocalDashboard({ email, ability, origin, credentials, bindi
     },
     store: dbReady ? { ready: true } : { ready: false, reason: "db_unavailable" },
     accounts,
+    custodySummary: {
+      local: accounts.filter((account) => account.custody === "local").length,
+      cloud: accounts.filter((account) => account.custody === "cloud").length,
+      defaultCustody:
+        typeof credentials.defaultCustody === "function" ? credentials.defaultCustody(email) : "cloud",
+    },
     activeAccountSlot: accounts.find((account) => account.active && account.connected)?.slot ?? accounts.find((account) => account.active)?.slot ?? null,
     bindings: bindingsRows,
     bindingSummary,

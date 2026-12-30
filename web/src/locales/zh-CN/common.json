@@ -967,6 +967,17 @@
       "emptyHintPasteOnly": "尚未连接任何连接器账号。在连接器铸造 PAT 后粘贴到这里。",
       "slotPlaceholder": "账号名（可选）",
       "contextLine": "连一次 SaaS 账户，为 agent 平台铸造访问令牌。",
+      "custody": {
+        "label": "凭据保管",
+        "local": "仅本机（默认）",
+        "cloud": "云端（可选）",
+        "localHint": "令牌只存在本机凭据库（文件权限 0600），不进服务器数据库。",
+        "cloudHint": "令牌会加密存入服务器数据库，可跨设备使用；仅在你信任该部署时选择。",
+        "localBadge": "本机",
+        "cloudBadge": "云端",
+        "uploadToCloud": "上传到云端",
+        "moveToLocal": "移到本机"
+      },
       "learnMore": "了解产品",
       "inventory": {
         "title": "你在连接器里已连的 SaaS",

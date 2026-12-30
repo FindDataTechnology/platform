@@ -3910,6 +3910,14 @@ export function setConnectorCredentialActive(email, slot) {
   return true;
 }
 
+export function clearConnectorCredentialActive(email) {
+  if (!dbReady) return false;
+  const key = normalizeIdentityEmail(email);
+  if (!key) return false;
+  return stmt("UPDATE user_connector_credentials SET active = 0 WHERE email = ? AND kind = 'account' AND active = 1")
+    .run(key).changes > 0;
+}
+
 export function deleteConnectorCredential(email, slot = "default") {
   if (!dbReady) return false;
   const key = normalizeIdentityEmail(email);

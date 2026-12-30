@@ -19,6 +19,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ConnectorCustody } from "@platform/core";
 import { useExtensionsStore } from "@/hooks/useExtensionsStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -156,6 +157,7 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
     connectConnectorAccount,
     saveConnectorCredential,
     setActiveConnectorAccount,
+    moveConnectorCustody,
     disconnectConnector,
     connecting,
   } = useExtensionsStore();
@@ -163,6 +165,7 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
   const [pasteOpen, setPasteOpen] = useState(false);
   const [token, setToken] = useState("");
   const [pasteSlot, setPasteSlot] = useState("");
+  const [custodyChoice, setCustodyChoice] = useState<ConnectorCustody | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [inventory, setInventory] = useState<InventoryState>({ state: "loading" });
@@ -204,6 +207,10 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
   if (!connectorConnection) return null;
   const conn = connectorConnection;
   const accounts = connectorAccounts ?? [];
+  // Local-first: the server tells us which custody is the default for this
+  // identity (local for the auth-off device owner, cloud for hosted users).
+  const custody: ConnectorCustody = custodyChoice ?? conn.defaultCustody ?? "local";
+  const custodyOptions = conn.custodyOptions ?? ["local", "cloud"];
 
   const run = async (fn: () => Promise<void>) => {
     setError("");
@@ -220,7 +227,7 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
   const submitPaste = async () => {
     if (!token.trim()) return;
     await run(async () => {
-      await saveConnectorCredential(token.trim(), pasteSlot.trim() || "default");
+      await saveConnectorCredential(token.trim(), pasteSlot.trim() || "default", custody);
       setToken("");
       setPasteSlot("");
       setPasteOpen(false);
@@ -248,7 +255,7 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
           <Button
             size="sm"
             disabled={busy || connecting}
-            onClick={() => run(connectConnectorAccount)}
+            onClick={() => run(() => connectConnectorAccount(custody))}
             data-testid="connector-connect-new"
           >
             {connecting ? t("extensions.connector.connecting") : t("extensions.connector.connectNew")}
@@ -292,6 +299,35 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
         </a>
       </p>
 
+      {/* Credential custody: local-first, cloud is an explicit opt-in. Applies
+          to the next connect/paste action; existing accounts show their own
+          badge and can be moved without re-pasting the token. */}
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" data-testid="connector-custody-picker">
+        <Label htmlFor="connector-custody" className="text-xs text-muted-foreground">
+          {t("extensions.connector.custody.label")}
+        </Label>
+        <select
+          id="connector-custody"
+          value={custody}
+          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setCustodyChoice(e.target.value as ConnectorCustody)}
+          data-testid="connector-custody-select"
+          className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+        >
+          {custodyOptions.map((mode) => (
+            <option key={mode} value={mode}>
+              {t(`extensions.connector.custody.${mode}`)}
+            </option>
+          ))}
+        </select>
+        <span
+          className="text-muted-foreground"
+          data-testid="connector-custody-hint"
+          data-custody={custody}
+        >
+          {t(`extensions.connector.custody.${custody}Hint`)}
+        </span>
+      </div>
+
       {/* Account list — one row per connected connector identity. */}
       {accounts.length > 0 && (
         <ul className="mt-3 space-y-1" data-testid="connector-account-list">
@@ -324,6 +360,13 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
                 <span data-testid="connector-state-badge" className={`text-xs px-2 py-0.5 rounded-full ${badge.cls}`}>
                   {t(`extensions.connector.state.${badge.key}`)}
                 </span>
+                <span
+                  data-testid="connector-custody-badge"
+                  data-custody={account.custody}
+                  className="text-xs px-2 py-0.5 rounded-full border border-border text-muted-foreground"
+                >
+                  {t(`extensions.connector.custody.${account.custody}Badge`)}
+                </span>
                 {account.updatedAt && (
                   <span className="text-xs text-muted-foreground">
                     {t("extensions.connector.updated", { date: new Date(account.updatedAt).toLocaleString() })}
@@ -348,12 +391,27 @@ export function ConnectorConnectPanel({ compact = false, className = "" }: Conne
                     size="sm"
                     variant="outline"
                     disabled={busy || connecting}
-                    onClick={() => run(connectConnectorAccount)}
+                    onClick={() => run(() => connectConnectorAccount(custody))}
                     data-testid="connector-reconnect"
                   >
                     {t("extensions.connector.reconnect")}
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    run(() =>
+                      moveConnectorCustody(account.slot, account.custody === "local" ? "cloud" : "local"),
+                    )
+                  }
+                  data-testid="connector-move-custody"
+                >
+                  {account.custody === "local"
+                    ? t("extensions.connector.custody.uploadToCloud")
+                    : t("extensions.connector.custody.moveToLocal")}
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"

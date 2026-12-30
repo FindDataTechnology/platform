@@ -23,7 +23,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as db from "./db.js";
-import { ownerKey, liveToken as liveConnectorToken } from "./connector-credentials.js";
+import {
+  ownerKey,
+  liveToken as liveConnectorToken,
+  markInvalid as markConnectorCredentialInvalid,
+} from "./connector-credentials.js";
 
 /** Resolution states. `deprecated` is ledger-only (a binding the pack dropped). */
 export const BINDING_STATUS = Object.freeze({
@@ -578,6 +582,13 @@ export function slotForServerName(name, slots = []) {
 export function liveTokenBySlot(email, slot) {
   const key = ownerKey(email);
   if (!key || !slot) return null;
+  // Explore is the active account's mirror. A local-custody account is never
+  // copied into the DB binding table, so resolve it directly from the active
+  // credential (a cloud active account resolves to the same token as its row).
+  if (slot === db.CONNECTOR_EXPLORE_BINDING) {
+    const active = liveConnectorToken(email);
+    if (active) return active;
+  }
   const row = db.getConnectorBinding(key, slot);
   return row && !row.stale ? row.token : null;
 }
@@ -625,7 +636,21 @@ export function injectionRows(email, { installedPacks = null } = {}) {
     });
   }
 
-  const explore = live.get(db.CONNECTOR_EXPLORE_BINDING);
+  let explore = live.get(db.CONNECTOR_EXPLORE_BINDING);
+  if (!explore) {
+    // Local custody keeps the active account in the device vault and never
+    // copies its token into connector_bindings; synthesize the same built-in
+    // explore row from the live credential.
+    const active = liveConnectorToken(email);
+    if (active) {
+      explore = {
+        slot: db.CONNECTOR_EXPLORE_BINDING,
+        token: active,
+        stale: false,
+        purpose: "内置自由探索",
+      };
+    }
+  }
   if (explore) {
     rows.push({
       slot: db.CONNECTOR_EXPLORE_BINDING,
@@ -690,8 +715,12 @@ export function markBindingInvalid(email, packId, bindingKey) {
 export function markSlotInvalid(email, slot) {
   const key = ownerKey(email);
   if (!key || !slot) return false;
-  const changed = db.markConnectorBindingStale(key, slot);
-  if (!changed) return false;
+  const isExplore = slot === db.CONNECTOR_EXPLORE_BINDING;
+  // Explore's live state is the active credential (local or cloud), so 401
+  // must flip it there too — a local account has no DB binding row to mark.
+  const credentialChanged = isExplore ? markConnectorCredentialInvalid(email) : false;
+  const bindingChanged = db.markConnectorBindingStale(key, slot);
+  if (!credentialChanged && !bindingChanged) return false;
   for (const row of db.listConnectorBindingLedger(key)) {
     if (bindingSlot(row.packId, row.bindingKey) !== slot) continue;
     if (row.status === BINDING_STATUS.deprecated) continue;
