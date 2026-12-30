@@ -19,8 +19,6 @@ import {
   setVersionedAbilityRollout,
   setVersionLifecycle,
   shortAbilityDigest,
-  publishVersionedAbility,
-  validateVersionedAbility,
 } from "./abilities-client.ts";
 
 test("shortAbilityDigest keeps short values and truncates long digests", () => {
@@ -382,71 +380,6 @@ test("registry client sends promotion, rollback and rollout requests", async () 
     assert.deepEqual(calls[1].body, { toVersion: "1.0.0", reason: "bad" });
     assert.deepEqual(calls[3].body, { version: "2.0.0", percentage: 25, baselineVersion: "1.0.0" });
     assert.deepEqual(calls[4].body, { clear: true });
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("validateVersionedAbility surfaces 400 validation errors and publishVersionedAbility posts the manifest", async () => {
-  const originalFetch = globalThis.fetch;
-  const calls = [];
-  globalThis.fetch = async (url, init) => {
-    const body = init?.body ? JSON.parse(String(init.body)) : null;
-    calls.push({ url: String(url), method: init?.method, body });
-    if (String(url) === "/api/abilities/validate") {
-      const invalid = body?.manifest?.i18n && "zh-CN" in body.manifest.i18n && "zh-cn" in body.manifest.i18n;
-      if (invalid) {
-        return new Response(JSON.stringify({
-          ok: false,
-          errors: [{ code: "ABILITY_I18N_INVALID", entry: "i18n.zh-cn", error: "duplicate locale 'zh-cn' collides case-insensitively with 'zh-CN'" }],
-        }), { status: 400, headers: { "content-type": "application/json" } });
-      }
-      return new Response(JSON.stringify({ ok: true, errors: [] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    return new Response(JSON.stringify({
-      ok: true,
-      unchanged: false,
-      abilityId: "english-zh",
-      version: "1.0.0",
-      digest: "sha256:test",
-      channel: "stable",
-      publishedAt: "2026-12-30T00:00:00.000Z",
-    }), { status: 201, headers: { "content-type": "application/json" } });
-  };
-  try {
-    const bad = await validateVersionedAbility({
-      id: "english-zh",
-      name: "Base",
-      description: "Desc",
-      version: "1.0.0",
-      i18n: { "zh-CN": { name: "甲" }, "zh-cn": { name: "乙" } },
-    });
-    assert.equal(bad.ok, false);
-    assert.equal(bad.errors[0].code, "ABILITY_I18N_INVALID");
-    assert.match(bad.errors[0].error, /duplicate locale/);
-
-    const manifest = {
-      id: "english-zh",
-      name: "Base",
-      description: "Desc",
-      version: "1.0.0",
-      skills: [{ name: "main", content: "Do the thing." }],
-      i18n: { "zh-CN": { name: "甲" } },
-    };
-    const good = await validateVersionedAbility(manifest);
-    assert.equal(good.ok, true);
-    assert.deepEqual(good.errors, []);
-
-    const published = await publishVersionedAbility(manifest);
-    assert.equal(published.abilityId, "english-zh");
-    assert.equal(published.channel, "stable");
-    assert.equal(published.unchanged, false);
-    assert.equal(calls.at(-1).url, "/api/abilities");
-    assert.equal(calls.at(-1).method, "POST");
-    assert.deepEqual(calls.at(-1).body, { manifest, channel: "stable" });
   } finally {
     globalThis.fetch = originalFetch;
   }

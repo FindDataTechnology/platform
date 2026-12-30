@@ -6993,12 +6993,6 @@ function facetChatRunner() {
         return Number.isFinite(n) && n > 0 ? n : fallback;
       })();
       const env = { ...process.env, FACET_HOME: path.join(work, ".facet-home") };
-      // Spawn observation: facet chat records each invocation as a spawn
-      // execution; carry the Tide task id so bench_obs can join it to the task's
-      // gate verdict without parsing the prompt.
-      if (task?.taskId) env.TIDE_TASK_ID = String(task.taskId);
-      if (task?.changeId) env.TIDE_CHANGE_ID = String(task.changeId);
-      if (task?.title || task?.card?.title) env.TIDE_TASK_TITLE = String(task.title || task.card.title).slice(0, 240);
       // 岗位独立记忆令牌（tide-role-memory-scope 1.3）：本职位的独立令牌经共享
       // env 名注入子进程（harness 的 fd-memory 行按该名插值）；共享/无令牌/回滚
       // 开关下 env 不动，与现役字节等价。卡的岗位以 agentForTask 为准（不读 lane 级）。

@@ -121,6 +121,16 @@ function resolveFdWanxingRoot({ feature = null } = {}) {
           && existsSync(path.join(dir, "wanxing-web/src/views/AgentDetailView.jsx"));
       } catch { hasFeature = false; }
     }
+    if (hasCode && hasDeps && feature === "capacity-truth") {
+      try {
+        const ob = readFileSync(path.join(dir, "services/fleet-observer/observer.js"), "utf8");
+        const st = readFileSync(path.join(dir, "services/fleet-observer/store.js"), "utf8");
+        hasFeature = /(?:function|const) capacitySnapshot\b/.test(ob) && /\/api\/fleet\/v1\/capacity"/.test(ob)
+          && /queue_depth/.test(ob) && /rollup_harness_hour/.test(st)
+          && existsSync(path.join(dir, "services/fleet-observer/stats-store.js"))
+          && existsSync(path.join(dir, "scripts/capacity-report.mjs"));
+      } catch { hasFeature = false; }
+    }
     if (hasCode && hasDeps && hasFeature) return dir;
     tried.push(`${dir}（${!hasCode ? "无实现" : !hasDeps ? "缺依赖" : `无 ${feature} 实现`}）`);
   }
@@ -174,6 +184,20 @@ function runVersionPinScenario(scenario) {
     return out.split("\n").pop();
   } catch (e) {
     fail(`version-pin ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
+function runCapacityTruthScenario(scenario) {
+  const root = resolveFdWanxingRoot({ feature: "capacity-truth" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-capacity-truth-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`capacity-truth ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
   }
 }
 
@@ -497,6 +521,20 @@ const CHECKS = {
     if (!/pricing|计费|不计费/.test(sv)) fail("solves 无 pricing/计费语义（不计费调用需显式声明）");
     return "pricing 语义在 solves（不计费调用的对照面）";
   },
+  "us-wxr-capacity-truth.A1": () => {
+    // 真跑 fd-wanxing fleet-observer（真实 Express + SQLite + rollupPass）：
+    // 带 latency 分段（显式 0/缺段/错型）的 turn_ended → /api/fleet/v1/capacity 与
+    // board.capacity 的 cold_wake_ratio/avg_turn_ms/by_harness p50/p95/lease_coverage 有值，
+    // queue_depth 无来源为 null+unknowns 不写 0；usage_rows 五段延迟缺段为 null 而非 0；
+    // 空数据集读面全 null 并列入 unknowns。
+    return runCapacityTruthScenario("A1");
+  },
+  "us-wxr-capacity-truth.A2": () => {
+    // 真跑 fd-wanxing scripts/capacity-report.mjs（rollup 与 stats-db 读路）：
+    // 固定样本 5 并发会话×10 回合×10s/100s 窗口 → processes_needed=5 与实测并发 5
+    // 偏差 0% ≤20%，报告含 unknowns 清单、JSON/MD 落盘、二次回放一致。
+    return runCapacityTruthScenario("A2");
+  },
   "us-wxr-connectors.A1": () => {
     // 真实 HTTP 连接器 + 真实 mediation/内部路由：改 mcp.json 上游端点后，
     // 同一调用方契约的下一调仍成功且落到新实例（不是静态锚）。
@@ -524,6 +562,37 @@ const CHECKS = {
       fail(`connector A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
     }
     return "真跑：上游不可达返回 502 connector_unreachable 且落日志（A2）";
+  },
+  "us-wxr-child-isolation.A1": () => {
+    // 真跑 ChildManager + 两个真实 child 进程（真实 RSS 采样 + 真实 SIGKILL）：
+    // 一个持续超内存 → 只终止超限 child 并记 child_resource_exceeded 事件，
+    // 另一个同 runner child 进程仍存活并继续服务。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/child-isolation.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`child-isolation A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`child-isolation A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：真实 child 进程超内存仅终止该 child 并记事件，同 runner 兄弟 child 继续服务（A1）";
+  },
+  "us-wxr-child-isolation.A2": () => {
+    // 默认配置未启用隔离：真实 child 正常服务，spawn spec/env 无隔离字段，
+    // 不创建 guard/定时器/cgroup，事件以 isolation=off 标注。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/child-isolation.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`child-isolation A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`child-isolation A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：默认配置未启用隔离，行为与启用前逐字节一致且事件标注 isolation=off（A2）";
   },
   "us-wx-call-trace.acc-wx-trace-1": () => {
     // 真跑 fd-wanxing Runtime Plane：经稳定入口的调用 → 时间窗/调用方回查
@@ -621,6 +690,35 @@ const CHECKS = {
     const { probeLine, root } = runDeployServeScenario();
     const receipt = loadDeployServeReceipt(root);
     return `${probeLine}；回执 ${DEPLOY_SERVE_RECEIPT}（${receipt.date}，fd-wanxing@${receipt.subject.commit.slice(0, 7)}）`;
+  },
+  "us-wxr-node-placement.A1": () => {
+    // 真跑 work 内核（内存账本 + 两个无 GPU 节点引擎）：gpu=1 的 work 在两个
+    // 无 GPU 节点上都保持 pending，tick skipped 给出 no_matching_node +
+    // unmatched gpu(1>0)，不执行、不落 run/ledger/settlement。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1 ", "test/facet-work-node-placement.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`node-placement A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：gpu=1 work 在两台无 GPU 节点保持 queued(pending) 并给出 no_matching_node/gpu 1>0 无匹配原因";
+  },
+  "us-wxr-node-placement.A2": () => {
+    // 真跑 work 内核：匹配画像（gpu=1 + cpu/mem/disk/os）的节点上线后再次
+    // tick 领取并执行，run 事件记录 node 与 labels 快照，ledger/evidence 各一条。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2 ", "test/facet-work-node-placement.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`node-placement A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：匹配画像节点上线后领取并执行 work，run 事件记录 node/labels";
   },
 };
 const check = CHECKS[`${story}.${scenario}`];

@@ -122,7 +122,7 @@ function dedupeOperations(operations) {
 }
 
 /** Install a pack with the given connector_bindings declarations. */
-function installPackWith(packId, connectorBindings, { email = EMAIL, version = 1 } = {}) {
+function installPackWith(packId, connectorBindings, { email = EMAIL, version = "1.0.0" } = {}) {
   db.upsertInstalledPack({
     packId,
     name: packId,

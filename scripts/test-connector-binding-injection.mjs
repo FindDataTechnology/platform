@@ -89,7 +89,7 @@ const patchNames = () => patchEntries().map((entry) => entry.config.serverName);
 
 /** Install a pack and give `email` two settled bindings on it, both granted. */
 function seedPackBindings(email, { packId = "pack-supply", tokens = ["oct_k1", "oct_k2"] } = {}) {
-  db.upsertInstalledPack({ packId, name: packId, version: 1, manifest: {}, report: {}, source: "market" });
+  db.upsertInstalledPack({ packId, name: packId, version: "1.0.0", manifest: {}, report: {}, source: "market" });
   const decls = [
     { key: "kingdee-cloud", provider: "kingdee", allowOperations: ["read", "write"] },
     { key: "payments", provider: "alipay", allowOperations: ["read"] },

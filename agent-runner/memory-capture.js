@@ -10,9 +10,6 @@
 // never deliver A's events into B's namespace — the single-namespace field this
 // file used to keep was exactly that cross-deployment misfile channel.
 
-import fs from "node:fs";
-import path from "node:path";
-
 const FLUSH_MS = 2000;
 const MAX_BACKOFF_MS = 60_000;
 const BATCH = 100;
@@ -33,7 +30,7 @@ export function compactJsonText(value, maxChars) {
 }
 
 export class MemoryCapture {
-  constructor({ url, token, fetchImpl = fetch, log = console, now = () => Date.now(), spoolPath = null, spoolMaxLines = 2000 } = {}) {
+  constructor({ url, token, fetchImpl = fetch, log = console, now = () => Date.now() } = {}) {
     this.url = String(url || "").replace(/\/+$/, "");
     this.token = String(token || "");
     this.fetchImpl = fetchImpl;
@@ -43,42 +40,6 @@ export class MemoryCapture {
     this.timer = null;
     this.backoffMs = 0;
     this.droppedBatches = 0;
-    // close-acp-memory-loop D4: delivery failures used to requeue in memory only,
-    // so a runner restart silently dropped them. With a spool path they survive
-    // the process, and the next drain replays them before anything else.
-    this.spoolPath = spoolPath ? String(spoolPath) : null;
-    this.spoolMaxLines = Math.max(1, Number(spoolMaxLines) || 2000);
-    this.spoolDropped = 0;
-  }
-
-  #readSpool() {
-    if (!this.spoolPath) return [];
-    try {
-      return fs.readFileSync(this.spoolPath, "utf8")
-        .split("\n").filter(Boolean)
-        .map((line) => { try { return JSON.parse(line); } catch { return null; } })
-        .filter((item) => item && item.namespace && item.event);
-    } catch { return []; }
-  }
-
-  #writeSpool(items) {
-    if (!this.spoolPath) return;
-    try {
-      fs.mkdirSync(path.dirname(this.spoolPath), { recursive: true });
-      if (items.length === 0) {
-        try { fs.unlinkSync(this.spoolPath); } catch { /* already gone */ }
-        return;
-      }
-      let tail = items;
-      if (tail.length > this.spoolMaxLines) {
-        this.spoolDropped += tail.length - this.spoolMaxLines;
-        tail = tail.slice(-this.spoolMaxLines);
-        this.log.warn?.(`[agent-runner] memory spool over ${this.spoolMaxLines} lines — dropped ${this.spoolDropped} oldest, gap logged`);
-      }
-      fs.writeFileSync(this.spoolPath, `${tail.map((item) => JSON.stringify(item)).join("\n")}\n`);
-    } catch (e) {
-      this.log.warn?.(`[agent-runner] memory spool write failed (${e.message}); events kept in memory`);
-    }
   }
 
   get enabled() {
@@ -113,19 +74,14 @@ export class MemoryCapture {
   }
 
   async #flush() {
-    const spooled = this.#readSpool();
-    if (this.queue.length === 0 && spooled.length === 0) return;
-    // Spool FIRST: a replayed batch goes out before anything new, so a long
-    // outage cannot starve the backlog behind fresh turns.
-    const pending = [...spooled, ...this.queue.splice(0, BATCH)];
-    const batch = pending.splice(0, BATCH);
+    if (this.queue.length === 0) return;
+    const batch = this.queue.splice(0, BATCH);
     const groups = new Map();
     for (const item of batch) {
       if (!groups.has(item.namespace)) groups.set(item.namespace, []);
       groups.get(item.namespace).push(item.event);
     }
     let failedAny = false;
-    const failedItems = [];
     for (const [namespace, events] of groups) {
       try {
         const res = await this.fetchImpl(`${this.url}/capture`, {
@@ -138,22 +94,17 @@ export class MemoryCapture {
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       } catch (e) {
-        // Fail-open per GROUP: this namespace's events go to the spool (or back
-        // to the queue when no spool is configured), never into a turn's path;
-        // the other namespaces in the same flush already went out.
+        // Fail-open per GROUP: this namespace's events requeue with a counted
+        // gap line, never retried into infinity and never thrown into a turn's
+        // path; the other namespaces in the same flush already went out.
         failedAny = true;
         this.droppedBatches += 1;
-        failedItems.push(...batch.filter((i) => i.namespace === namespace));
+        const room = Math.max(0, BATCH - this.queue.length);
+        this.queue.unshift(...batch.filter((i) => i.namespace === namespace).slice(0, room));
         this.backoffMs = Math.min(MAX_BACKOFF_MS, (this.backoffMs || 1000) * 2);
         this.log.warn?.(`[agent-runner] memory capture gap #${this.droppedBatches} ns=${namespace} (${e.message}); turns unaffected`);
         this.#scheduleFlush();
       }
-    }
-    if (this.spoolPath) {
-      this.#writeSpool([...pending, ...failedItems]);
-    } else if (failedItems.length > 0) {
-      const room = Math.max(0, BATCH - this.queue.length);
-      this.queue.unshift(...failedItems.slice(0, room));
     }
     if (!failedAny) this.backoffMs = 0;
   }

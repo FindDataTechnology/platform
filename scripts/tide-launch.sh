@@ -28,12 +28,6 @@ REPO=$PUMP_WT
 CODE_ROOT="${FACET_RELEASE_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 export TIDE_CODE_ROOT="$CODE_ROOT"
 export TIDE_FACET_CLI="$CODE_ROOT/facet/cli/facet.js"
-# 2026-12-30: Tide lane 的 facet chat 必须写运行态共享 FACET 库（与 facet-work-steward 同源），
-# 否则 spawn/outcome 会落本地旧 SQLite，bench-obs 采集不到。只注入 FACET_PG_URI，不改 TIDE_PG_*。
-if [ -z "${FACET_PG_URI:-}" ] && [ -f "$HOME/.config/fd-shared-pg/roles.env" ]; then
-  FACET_PG_URI=$(sed -n 's/^FACET_PG_URI=//p' "$HOME/.config/fd-shared-pg/roles.env" | head -1)
-  [ -n "$FACET_PG_URI" ] && export FACET_PG_URI
-fi
 D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
 pump_mode() {
   if [ -n "${TIDE_PUMP_MODE:-}" ]; then printf '%s' "$TIDE_PUMP_MODE" | tr -d '[:space:]'; return; fi

@@ -116,7 +116,7 @@ function seedPack(manifest) {
   dbModule.upsertInstalledPack({
     packId: PACK_ID,
     name: manifest.name,
-    version: 1,
+    version: "1.0.0",
     manifest,
     report: {
       agents: manifest.agents.map((a) => ({ id: a.id, status: "installed" })),

@@ -961,18 +961,6 @@ export class AcpHarnessAdapter {
       }
       let text_acc = "";
       let pulseCount = 0; // progress evidence (thought/tool/plan/usage) seen this turn
-      // close-acp-memory-loop D3: recall has to be IN the first turn, not a
-      // promise. ACP has no session-start hook and the MCP `initialize` result
-      // carries no instructions, so the runner prepends the digest once, here.
-      // The prefix is per SESSION (rec), so a resumed session does not repeat it
-      // and a fresh one always gets it.
-      let promptText = text;
-      const preface = this.spawnSpec?.memoryPrefacePrefix;
-      if (typeof preface === "string" && preface && !rec.memoryPrefaceSent) {
-        promptText = `${preface}\n\n---\n\n${text}`;
-        rec.memoryPrefaceSent = true;
-        this.log.log?.(`[agent-runner:${this.key}] memory preface delivered on first turn (${preface.length} chars)`);
-      }
       // Turn liveness clocks (add-acp-turn-watchdog): pulse clock resets on every
       // session/update; an open tool_call switches to the wider tool clock; hard
       // cap cancels regardless of progress. Explicit 0 (supervised lane) disables.
@@ -1102,7 +1090,7 @@ export class AcpHarnessAdapter {
       let promptOutcome = null;
       const promptPromise = this.#request("session/prompt", {
         sessionId: rec.acpSessionId,
-        prompt: [{ type: "text", text: promptText }],
+        prompt: [{ type: "text", text }],
       });
       // Start the pulse clock only once the prompt is on the wire (session
       // setup time is not turn silence).

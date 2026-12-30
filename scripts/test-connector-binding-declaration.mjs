@@ -90,7 +90,7 @@ function installPack(packId, bindings) {
   db.upsertInstalledPack({
     packId,
     name: packId,
-    version: 1,
+    version: "1.0.0",
     manifest: { name: packId, connector_bindings: bindings },
     report: null,
   });

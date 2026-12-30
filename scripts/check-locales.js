@@ -18,27 +18,6 @@ import { collectKeys, diffLocale, emptyKeys } from "./locale-parity.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "en";
-let errors = 0;
-
-// The web locale set is data, not a hard-coded list: registry.json is the one
-// place that declares which locales ship. Adding a language means adding its
-// locale directory + a registry entry (no gate/code edit).
-function readWebLocaleRegistry() {
-  const file = path.join(root, "web", "src", "locales", "registry.json");
-  if (!fs.existsSync(file)) return null;
-  const registry = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (!registry || !Array.isArray(registry.locales) || registry.locales.length === 0) return null;
-  const codes = registry.locales.map((entry) => entry && entry.code).filter((code) => typeof code === "string" && code.trim());
-  if (codes.length !== registry.locales.length) return null;
-  if (new Set(codes).size !== codes.length) return null;
-  if (registry.default && !codes.includes(registry.default)) return null;
-  return { codes, defaultLocale: registry.default };
-}
-const webLocaleRegistry = readWebLocaleRegistry();
-if (!webLocaleRegistry) {
-  console.error("[check-locales] web/src/locales/registry.json is missing or malformed");
-  errors++;
-}
 
 // Each source tree is judged against ITS OWN locale bundle. Comparing an Expo
 // `t("inbox.x")` against web/src/locales would be a false red; comparing it
@@ -50,7 +29,7 @@ const localeSources = {
     // proves parity INSIDE the set, not that the set is whole: deleting `fr/`
     // entirely left the remaining locales in perfect agreement and the gate
     // green (measured 2026-12-04). Missing locale or zero-key bundle = failure.
-    expected: webLocaleRegistry ? webLocaleRegistry.codes : [],
+    expected: ["en", "zh-CN", "ja", "fr", "es"],
     locales: () =>
       fs.readdirSync(localeSources.web.dir).filter((d) => fs.statSync(path.join(localeSources.web.dir, d)).isDirectory()),
     load: (locale) => loadJson(path.join(localeSources.web.dir, locale, "common.json")),
@@ -66,6 +45,7 @@ const localeSources = {
   },
 };
 
+let errors = 0;
 const localeKeySets = {}; // source name → union of keys across its locales
 let localeCount = 0;
 

@@ -60,8 +60,6 @@ import {
 } from "./mcp-abilities.mjs";
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
 import { builtinByAnyName } from "../../lib/builtin-capabilities.js";
-import { recordAbilitySpawnExecution, recordAbilityExecutionOutcome } from "../../lib/ability-runtime.js";
-import { NO_ABILITY_MOUNT_ID } from "../../lib/ability-store.js";
 import { coreAcpStdioRow, coreEnvFilePath, loadCliCoreEnvDefaults, writeCoreEnvFile } from "./core-install.mjs";
 import {
   acknowledgePlatformConnections,
@@ -8456,35 +8454,18 @@ export async function openAcpSession({ work, credential, model: requestedModel =
   let spawnArgs = agent.args;
   let spawnEnv = { ...process.env, ...explicitEnv };
   let sandboxEnforcement = null;
-  // harden-acp-runtime-boundary D2: the interactive lane must not be the one
-  // hole left in the boundary. When a caller passes no sandbox at all (facet
-  // chat, and work cards without a capabilitySet), apply the same default
-  // task-cwd-only boundary as `facet work` instead of running bare. Explicit
-  // `sandbox: false` and FACET_SANDBOX_DEFAULT=off keep the old behaviour, and
-  // FACET_SANDBOX_REQUIRE=1 turns an unenforceable host into SANDBOX_UNAVAILABLE.
-  const defaultSandboxOn = process.env.FACET_SANDBOX_DEFAULT !== "off";
-  const effectiveSandbox = (sandbox && typeof sandbox === "object")
-    ? sandbox
-    : (sandbox === false || !defaultSandboxOn
-      ? null
-      : {
-        boundary: { workspaceWrites: "task-cwd-only", hostWrites: "forbidden", secrets: "by-reference", network: "declared-allowlist" },
-        defaulted: true,
-      });
-  if (effectiveSandbox) {
-    const rawBoundary = effectiveSandbox.boundary && typeof effectiveSandbox.boundary === "object" ? effectiveSandbox.boundary : effectiveSandbox;
+  if (sandbox && typeof sandbox === "object") {
+    const rawBoundary = sandbox.boundary && typeof sandbox.boundary === "object" ? sandbox.boundary : sandbox;
     const boundary = {
       ...rawBoundary,
-      ...(effectiveSandbox.workspaceRoot ? { workspaceRoot: effectiveSandbox.workspaceRoot } : {}),
+      ...(sandbox.workspaceRoot ? { workspaceRoot: sandbox.workspaceRoot } : {}),
     };
-    const requireOsSandbox = effectiveSandbox.requireOsSandbox === true || process.env.FACET_SANDBOX_REQUIRE === "1";
     const policy = compileSandboxPolicy(boundary, {
       cwd: work,
-      home: effectiveSandbox.home ?? homedir(),
-      platform: effectiveSandbox.platform ?? process.platform,
-      sandboxExecPath: effectiveSandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
-      allowOsSandbox: effectiveSandbox.allowOsSandbox !== false,
-      requireOsSandbox,
+      home: sandbox.home ?? homedir(),
+      platform: sandbox.platform ?? process.platform,
+      sandboxExecPath: sandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      allowOsSandbox: sandbox.allowOsSandbox !== false,
     });
     const filtered = filterSandboxEnv(process.env, { explicitEnv, policy });
     const wrapped = buildSandboxSpawnSpec({
@@ -8493,11 +8474,10 @@ export async function openAcpSession({ work, credential, model: requestedModel =
       env: filtered,
       cwd: work,
       boundary,
-      home: effectiveSandbox.home ?? homedir(),
-      platform: effectiveSandbox.platform ?? process.platform,
-      sandboxExecPath: effectiveSandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
-      allowOsSandbox: effectiveSandbox.allowOsSandbox !== false,
-      requireOsSandbox,
+      home: sandbox.home ?? homedir(),
+      platform: sandbox.platform ?? process.platform,
+      sandboxExecPath: sandbox.sandboxExecPath ?? "/usr/bin/sandbox-exec",
+      allowOsSandbox: sandbox.allowOsSandbox !== false,
     });
     spawnCommand = wrapped.command;
     spawnArgs = wrapped.args;
@@ -8897,79 +8877,12 @@ async function chatRun(opts) {
   const info = session.info();
   say.log(`  会话就绪：provider tier=${info.provider.kind}（request=用户凭证直供）api=${info.provider.api} model=${info.provider.model || "(agent 默认)"}`);
 
-  // Spawn execution observation: every `facet chat` session is a real agent
-  // spawn even without mounted abilities. Tide lanes run through this path, so
-  // recording a zero-ability execution here (with TIDE_TASK_ID from the
-  // dispatcher) gives spawn.outcome_prediction a continuous supply of
-  // outcome-labelled executions joined to Tide task gate verdicts at export.
-  // Only persist when the runtime has a configured data root/PG, so bare CLI
-  // chats in arbitrary repos never create ./data/packs.db.
-  let chatSpawnExecutionId = null;
-  let chatTurns = 0;
-  let chatOutcomeRecorded = false;
-  const chatSpawnStartedAt = Date.now();
-  if (process.env.FACET_PG_URI || process.env.FACET_DATA_ROOT || process.env.DATA_ROOT || process.env.PLATFORM_DATA_DIR) {
-    const recordedSpawn = recordAbilitySpawnExecution({
-      mountId: NO_ABILITY_MOUNT_ID,
-      agentId: capability?.agent?.id ?? opts.agent ?? null,
-      taskId: process.env.TIDE_TASK_ID || null,
-      sessionId: acp ? acpSessionId : null,
-      harness: acp ? acpHarness : harness,
-      model: info.provider?.model || null,
-      mode: "spawn",
-      runtime: {
-        schema: "spawn-runtime/1",
-        source: "facet.chat",
-        harness: acp ? acpHarness : harness,
-        model: info.provider?.model || null,
-        abilityMount: "none",
-        promptChars: String(opts.prompt ?? "").length,
-        pack: capability
-          ? {
-            id: capability.pack?.id ?? null,
-            name: capability.pack?.name ?? null,
-            version: capability.pack?.version ?? null,
-            role: capability.agent?.id ?? null,
-          }
-          : null,
-        cwd: work,
-        requestedHarness: harness,
-        acpSessionId: acpSessionId ?? null,
-      },
-      task: {
-        id: process.env.TIDE_TASK_ID || null,
-        title: process.env.TIDE_TASK_TITLE || null,
-        changeId: process.env.TIDE_CHANGE_ID || null,
-        packRef: opts.pack ?? opts.packId ?? null,
-        roleId: capability?.agent?.id ?? opts.agent ?? null,
-      },
-      env: process.env,
-    });
-    if (recordedSpawn.ok && recordedSpawn.execution?.executionId) {
-      chatSpawnExecutionId = recordedSpawn.execution.executionId;
-    }
-  }
-  const recordChatOutcome = (outcome, error = null) => {
-    if (!chatSpawnExecutionId || chatOutcomeRecorded) return;
-    chatOutcomeRecorded = true;
-    recordAbilityExecutionOutcome({
-      executionId: chatSpawnExecutionId,
-      outcome,
-      durationMs: Math.max(0, Date.now() - chatSpawnStartedAt),
-      turnCount: chatTurns,
-      finishedAt: new Date().toISOString(),
-      error: error ? String(error?.message ?? error) : null,
-      env: process.env,
-    });
-  };
-
   try {
     if (opts.prompt) {
       const started = Date.now();
       let result;
       try {
         result = await session.turn(acp ? promptForHarness(String(opts.prompt), sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : String(opts.prompt));
-        chatTurns += 1;
         systemPromptPending = false;
       } catch (err) {
         // ACP handshake (session/new) is lazy — it happens inside the first
@@ -8978,7 +8891,6 @@ async function chatRun(opts) {
         // error.code=ACP_MCP_START_FAILED too.
         const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;
         const finalErr = acpHint ? Object.assign(new Error(acpHint), { code: "ACP_MCP_START_FAILED", cause: err }) : err;
-        recordChatOutcome("failed", finalErr);
         // `--json` contract: still exactly one machine-readable line when the
         // turn fails, then the exception propagates unchanged so the exit code
         // stays non-zero. Success shape below is untouched.
@@ -8999,7 +8911,6 @@ async function chatRun(opts) {
           harness,
           model: info.provider.model || null,
           sessionId: acpSessionId ?? null,
-          executionId: chatSpawnExecutionId,
           pack: capability ? { id: capability.pack.id, agent: capability.agent.id } : null,
           mode: mcpPlan?.abilities?.mode ?? effectiveMode,
           abilities: mcpPlan?.abilities ?? null,
@@ -9008,14 +8919,12 @@ async function chatRun(opts) {
           ...(opts.jsonExtra ?? {}),
         };
         console.log(JSON.stringify(out));
-        recordChatOutcome("success");
         return out;
       }
       say.log("");
       say.log(result.text);
       say.log("");
       say.log(`[turn ok · harness ${harness} · model ${info.provider.model || "(agent 默认)"} · stop ${result.stopReason} · ${elapsed}ms${packTag}]`);
-      recordChatOutcome("success");
       return;
     }
     if (!process.stdin.isTTY) throw new Error('chat 需要 --prompt "..."（单轮）；当前没有 TTY，不能进 REPL');
@@ -9034,7 +8943,6 @@ async function chatRun(opts) {
         let result;
         try {
           result = await session.turn(acp ? promptForHarness(line, sessionSystemPrompt, acpHarness, { inject: systemPromptPending }) : line);
-          chatTurns += 1;
           systemPromptPending = false;
         } catch (err) {
           const acpHint = acp ? acpMcpStartFailureHint(err, { harness: acpHarness, rows: packMcpRows }) : null;
@@ -9045,10 +8953,6 @@ async function chatRun(opts) {
     } finally {
       rl.close();
     }
-    recordChatOutcome("success");
-  } catch (err) {
-    recordChatOutcome("failed", err);
-    throw err;
   } finally {
     await session.stop().catch(() => {});
   }

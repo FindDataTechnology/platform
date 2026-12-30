@@ -24,9 +24,11 @@ export interface LocaleOption {
 
 export function useLanguage() {
   const { i18n } = useTranslation();
-  const locale: Locale = SUPPORTED_LOCALES.includes(i18n.language) ? i18n.language : DEFAULT_LOCALE;
+  const locale: Locale = (SUPPORTED_LOCALES as readonly string[]).includes(i18n.language)
+    ? (i18n.language as Locale)
+    : DEFAULT_LOCALE;
   const locales = useMemo<LocaleOption[]>(
-    () => SUPPORTED_LOCALES.map((code) => ({ code, label: LOCALE_DISPLAY_NAMES[code] ?? code })),
+    () => SUPPORTED_LOCALES.map((code) => ({ code, label: LOCALE_DISPLAY_NAMES[code] })),
     [],
   );
   /**

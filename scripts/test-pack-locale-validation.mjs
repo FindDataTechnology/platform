@@ -94,15 +94,9 @@ test("malformed locale keys are rejected", () => {
   }
 });
 
-test("zh / zh-* and arbitrary BCP-47 locales are accepted as overlays", () => {
-  assert.deepEqual(errorsOf({ ...BASE, i18n: { zh: { name: "中文覆盖" } } }), []);
-  assert.deepEqual(errorsOf({ ...BASE, i18n: { "zh-CN": { name: "简体覆盖" } } }), []);
-  assert.deepEqual(errorsOf({ ...BASE, i18n: { "pt-BR": { name: "Nome" } } }), []);
-});
-
-test("case-insensitive duplicate locale keys are rejected", () => {
-  assert.ok(has(errorsOf({ ...BASE, i18n: { "zh-CN": { name: "甲" }, "zh-cn": { name: "乙" } } }), "duplicates"));
-  assert.ok(has(errorsOf({ ...BASE, i18n: { "pt-BR": { name: "A" }, "pt-br": { name: "B" } } }), "duplicates"));
+test("a zh locale inside the overlay is rejected", () => {
+  assert.ok(has(errorsOf({ ...BASE, i18n: { zh: { name: "X" } } }), "main track"));
+  assert.ok(has(errorsOf({ ...BASE, i18n: { "zh-CN": { name: "X" } } }), "main track"));
 });
 
 test("an unknown key inside a locale block is rejected", () => {
@@ -112,7 +106,7 @@ test("an unknown key inside a locale block is rejected", () => {
 test("an override with no zh base is rejected", () => {
   const noDesc = { ...BASE };
   delete noDesc.description;
-  assert.ok(has(errorsOf({ ...noDesc, i18n: { en: { description: "has base? no" } } }), "base fields"));
+  assert.ok(has(errorsOf({ ...noDesc, i18n: { en: { description: "has base? no" } } }), "zh main track"));
 });
 
 test("an over-cap scalar override is rejected and names the field", () => {
@@ -133,7 +127,7 @@ test("guide overlay: a step missing its body is rejected (group-or-nothing)", ()
 test("guide overlay without a zh base guide is rejected", () => {
   const noGuide = { ...BASE };
   delete noGuide.guide;
-  assert.ok(has(errorsOf({ ...noGuide, i18n: { en: { guide: EN_GUIDE } } }), "base fields"));
+  assert.ok(has(errorsOf({ ...noGuide, i18n: { en: { guide: EN_GUIDE } } }), "zh main track"));
 });
 
 test("undeclared entity references are rejected with entry names", () => {
@@ -151,7 +145,7 @@ test("a card override without a zh base card is rejected", () => {
 test("cluster override without a zh base cluster is rejected", () => {
   const noCluster = { ...BASE };
   delete noCluster.cluster;
-  assert.ok(has(errorsOf({ ...noCluster, i18n: { en: { cluster: { name: "X" } } } }), "base fields"));
+  assert.ok(has(errorsOf({ ...noCluster, i18n: { en: { cluster: { name: "X" } } } }), "zh main track"));
 });
 
 test("long-form parity is bounded in both directions", () => {

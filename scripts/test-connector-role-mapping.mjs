@@ -124,7 +124,7 @@ const clientOf = (fake) => bindings.createConnectorClient({
   fetchImpl: fake.fetchImpl,
 });
 
-function installPack(packId, connectorBindings, { version = 1 } = {}) {
+function installPack(packId, connectorBindings, { version = "1.0.0" } = {}) {
   db.upsertInstalledPack({
     packId,
     name: packId,
@@ -347,7 +347,7 @@ test("3.3 a role binding the pack drops becomes deprecated and keeps its token",
   assert.equal(bindings.liveBindingToken(email, "pack-dep", "wms"), "oct_minted_1");
 
   // The new pack version no longer declares `wms`.
-  installPack("pack-dep", [roleDecl({ key: "erp", provider: "kingdee", providerRole: false })], { version: 2 });
+  installPack("pack-dep", [roleDecl({ key: "erp", provider: "kingdee", providerRole: false })], { version: "2.0.0" });
   await grants.refreshPackBindings({ email, packId: "pack-dep", client });
 
   const row = db.getConnectorBindingLedgerRow(email, "pack-dep", "wms");
