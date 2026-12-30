@@ -1,0 +1,148 @@
+# 领域范式（Domain Pattern）设计
+
+> 状态：2026-12-31 v1 草案（已立项，待首个试点校验后转正式）
+> 定位：**领域构筑与维护方法的正式设计**。领域蓝图回答“这个领域要什么”，领域范式回答“这一类领域怎么造、怎么维护、怎么随版本升级”；二者分离，各自版本化。
+> 机器可读草案：本目录 `patterns/*.yaml`（5 套范式）、`domain-pattern-map.yaml`（17 个领域 → 范式首版对照）。
+
+## 1. 为什么要拆出“范式”这一层
+
+现状里，一个领域的构筑规则散落在多处：`product-blueprints/<domain>.yaml`、`web/public/domains.json`、`objects/instances/<domain>-solution/instance.json`（模板 pin）、`scripts/check-domain-*.mjs`、`scripts/domain-docs-patrol.mjs`、各自的 story 探针。结果是：
+
+- 规则变化（例如前端页面结构、Ability 域划分、验收门）没有单一对象可改，只能逐域找缺口、逐处补；
+- 新领域开题靠记忆和抄旧领域，容易缺模块、缺验收；
+- 领域之间差异大，用一套通用规范要么过宽（约束不到关键处）要么过窄（套不进不同形态）。
+
+因此分三层：
+
+| 层 | 回答的问题 | 载体 | 变动频率 |
+|---|---|---|---|
+| **领域蓝图（What）** | 这个领域要什么：愿景、角色、目标、范围、能力清单、现状依据 | `product-blueprints/<domain>.yaml`、`web/public/domains.json`、solution 文档 | 随业务演进 |
+| **领域范式（How）** | 这一类领域按什么模式造：大模块、前端代码构建原则、Ability 分域与契约、数据接入、验收门、巡检项、版本迁移 | `docs/domain-patterns/patterns/<id>.yaml`（本目录） | 随方法论演进，独立版本 |
+| **构造器（Apply）** | 吃进「蓝图 + 范式版本 + 项目现状」，算差异并补齐/改写实现、出验收与覆盖报告 | 后续实现的 plan/apply/verify 工具（当前无代码） | 工具本身 |
+
+**核心约定**：领域蓝图用一行 `pattern: <范式id>@<版本>` 声明自己按哪套范式、哪个版本构建。改范式或升级版本 = 一次显式迁移，而不是到处手改。
+
+## 2. 范式对象（domain-pattern/v1）字段
+
+每套范式是一个可版本化的对象，字段固定为 7 组：
+
+1. **身份**：`id`、`version`（语义化版本）、`status`（draft / active / deprecated）、`updated`、`changelog`；
+2. **适用范围**：`applies_when`——什么形态的领域该选它；
+3. **蓝图要求**：`blueprint_requires`——用这套范式的领域，蓝图必须写清的项；
+4. **要造哪些东西**：`modules`——大模块、目录、路由、注册点、配置、数据、测试，每项标注 `kind`：
+   - `scaffold`：构造器自动生成缺失骨架；
+   - `generated`：受管文件，规则变化时由构造器整份重写（文件头带生成标记）；
+   - `editable`：留给人或智能体填的业务内容，构造器只建占位与校验；
+5. **怎么实现**：`frontend`（页面类型、组件原则、路由、多语言）、`abilities`（Ability 域划分、契约字段、生命周期门、权限与配额）、`data_integration`（数据源/MCP/连接器接入方式、schema、环境变量）；
+6. **怎么验收和巡检**：`verification`（验收门与样例证据）、`patrol`（巡检项与缺口上报方式）；
+7. **版本迁移**：`migrations`——旧版本到新版本的自动改法、需人工决策项。
+
+### 版本与 pin 规则
+
+- 领域蓝图声明 `pattern: <id>@<version>`；不同领域可钉不同范式、不同版本，同一范式允许多版本并行；
+- 范式改版走“新版本 + 迁移说明”，不原地改已发布版本；`status: deprecated` 的版本只保留迁移窗口；
+- 领域换范式（如从展示入口型升级为检索目录型）按一次迁移处理：构造器出差异清单、补齐/改写受管产物、列人工决策项；
+- 个别项不适用时可声明豁免（`exemptions: [{item, reason, owner, expiresAt}]`），带期限，不允许无理由跳过。
+
+## 3. 首批 5 套范式
+
+| 范式 id | 一句话 | 适用领域 | 必有大模块 | 验收重点 |
+|---|---|---|---|---|
+| `retrieval-catalog` 检索目录型 | 把一类数据查得到、看得清、知道来源 | 法律检索、政务、教育、素材目录 | 数据面（搜索/详情/列表）、检索页+详情页、来源与许可展示、订阅等写入口（可选）、新鲜度证据 | 真实查询样例、来源可追溯、空结果与通道故障分开报 |
+| `analysis-workbench` 分析决策型 | 数据进、可复核的结论出 | 投研、营销、商业分析、评测台 | 数据源与 schema、可复核计算/分析 Ability、工作台页面（图表/报告）、结论与依据、评审校准 | 可复核样例、基准/校准证据 |
+| `execution-tooling` 执行工具型 | 输入 → 动作 → 产物，带权限与回执 | 文档处理、编码工作区、视频生成 | 动作契约、执行器、审批/沙箱、配额、产物存储、执行回执与失败回滚 | 端到端真跑通、失败与回滚路径 |
+| `transaction-fulfillment` 交易履约型 | 有实体、有状态机、有对账 | ERP、电商、证券交易、承诺市场 | 实体与订单状态机、外部渠道适配、幂等与账本、售后/退款、风控 | 状态机测试、对账、幂等 |
+| `surface-entry` 展示入口型 | 轻入口、能力清单、口径一致 | 目前 surface-only 的入口类领域 | 入口页/能力清单、外链与状态、统一文案口径 | 链接真实可达、口径与事实一致 |
+
+每套的完整字段见 `patterns/<id>.yaml`。
+
+## 4. 领域 → 范式首版对照
+
+取自 `web/public/domains.json` 当前 17 个领域；这是**首版建议**，试点校验后可调（换范式走迁移，不是硬绑定）。
+
+| 领域 | 线 | 现状 | 首版范式 |
+|---|---|---|---|
+| `serious-text` | lex | clickable | retrieval-catalog 检索目录型 |
+| `law-workbench` | lex | clickable | analysis-workbench 分析决策型 |
+| `data-ontology` | lex | clickable | analysis-workbench 分析决策型 |
+| `serious-social` | lex | surface-only | surface-entry 展示入口型 |
+| `bench` | lex | clickable | analysis-workbench 分析决策型 |
+| `investment-research` | wire | surface-only | analysis-workbench 分析决策型 |
+| `securities-trading` | wire | surface-only | transaction-fulfillment 交易履约型 |
+| `gov-politics` | wire | surface-only | retrieval-catalog 检索目录型 |
+| `marketing` | wire | surface-only | analysis-workbench 分析决策型 |
+| `education` | wire | surface-only | retrieval-catalog 检索目录型 |
+| `facet` | facet | surface-only | surface-entry 展示入口型 |
+| `commitment-market` | facet | surface-only | transaction-fulfillment 交易履约型 |
+| `video-creation` | constellation | surface-only | execution-tooling 执行工具型 |
+| `wanxing` | constellation | surface-only | surface-entry 展示入口型 |
+| `yizuo-platform` | base | surface-only | surface-entry 展示入口型 |
+| `erp` | erp | surface-only | transaction-fulfillment 交易履约型 |
+| `ecommerce` | erp | surface-only | transaction-fulfillment 交易履约型 |
+
+说明：`surface-only` 是当前实现状态，不等于最终形态——例如 `education`、`investment-research` 现状是展示入口，选定目标范式后由构造器列出补齐项，逐步迁移到对应范式。
+
+## 5. 构造器：怎么做到“改范式后自动重构”
+
+构造器按三个动作工作（本次只做设计，代码后续落地）：
+
+1. **`plan`**：读入领域蓝图（含 `pattern: id@version`）、对应范式对象、项目现状（目录/路由/注册点/配置/测试/文档/实例 pin），输出结构化差异：缺什么（missing）、多什么（extra）、不符合（drift）、需人决策（decisions）。
+2. **`apply`**：
+   - 缺的：按 `modules[].kind` 生成骨架（`scaffold`）或占位（`editable`）；
+   - 受管的：`generated` 文件按当前范式版本整份重写；
+   - 注册点/配置/路由/测试：按范式的 `wiring` 声明幂等增删；
+   - 业务内容与拍板项：列入 `decisions` 清单，不代填、不编造。
+3. **`verify`**：跑该范式 `verification` 规定的检查，产出领域覆盖报告（每项 pass/fail/na+证据），未过项按现有机制进入 Tide 待办闭环（衔接 `scripts/domain-docs-patrol.mjs` 的 enqueue 模式）。
+
+**自动 vs 人工边界**：结构性产物（目录、路由、注册、配置、受管文档、测试骨架、检查器接入）可全自动重写；纯业务内容（定位文案、样例数据、领域判断、对外承诺）只能生成骨架/占位并由人或智能体填实，构造器只负责校验其完整性。
+
+## 6. 与现有机制的衔接
+
+- 领域蓝图：`product-blueprints/<domain>.yaml`（建议在后续迭代补 `pattern` 字段）；
+- 领域源数据：`web/public/domains.json`（17 域清单，`line`/`state`）；
+- 领域 solution 模板 pin：`objects/instances/<domain>-solution/instance.json`（`doc-capability-solution@1.1.0`）；
+- 巡检与检查：`scripts/domain-docs-patrol.mjs`、`scripts/check-domain-documents.mjs`、`scripts/check-domain-abilities.mjs`、`scripts/check-domain-access.mjs`、`scripts/check-domains-no-private-paths.mjs`；
+- 闭环文档：`docs/domain-solution-iteration.md`（巡检 → Tide change → solution-design → 复验）。
+
+## 7. 范式怎么维护和演进
+
+- 范式对象与领域蓝图一样进仓库评审，改版记 `changelog`；
+- 每套范式配套一致性样例（金域）与检查脚本，改范式先过样例；
+- 升级流程：新版本草案 → 金域试点通过 → 领域逐个升版本（构造器 plan/apply/verify）→ 旧版本标 deprecated；
+- 各领域是否跟上某版本由巡检输出“版本落后清单”，不靠人记。
+
+## 8. 落地步骤（建议）
+
+1. 本设计 + 5 套范式草案 + 对照表落仓（本次完成）；
+2. 补范式对象 schema 校验与领域蓝图 `pattern` 字段；
+3. 选两个试点：`education`（retrieval-catalog）、`investment-research`（analysis-workbench），实现构造器 `plan/apply/verify` 最小闭环；
+4. 试点通过后按对照表铺开到其余领域，并接入 `domain-docs-patrol` 做版本落后巡检；
+5. 后续范式改版按 §7 流程走，领域只维护蓝图与业务内容。
+
+## 9. 未决问题
+
+- 是否允许一个领域同时挂“主范式 + 叠加范式”（首版先定：单主范式，叠加能力用可选模块表达）；
+- 构造器受管文件的标记格式与写保护区边界；
+- 范式对象是否进 `objects/` 注册表做统一版本管理（首版先文件仓）。
+
+## 10. 试点实现状态（2026-12-31）
+
+**代码与门禁**
+- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `applyDomainPattern`；
+- `scripts/domain-pattern.mjs`：`list / validate / plan / verify / apply [--write] [--json] [--repo <dir>]`；
+- `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`）：校验 5 套范式、17 领域对照表、蓝图 pin（缺失为 warning，`--strict` 下未 pin 失败）；
+- `lib/domain-pattern.test.mjs`（7 条测试）。
+
+**试点领域 pin**
+- `education`：蓝图 v8 声明 `pattern: retrieval-catalog@0.1.0`；
+- `investment-research`：蓝图 v15 声明 `pattern: analysis-workbench@0.1.0`；
+- 其余 15 个领域暂未 pin（校验为 warning，不阻塞现有门禁），待构造器铺开后逐个 pin。
+
+**当前 verify 结果（如实报 gap，不伪造 pass）**
+- `education`：结构模块全 ok；门禁 `sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖，缺 ready/verified 回执）；
+- `investment-research`：结构模块全 ok；门禁 `reproducible-sample` / `evidence-chain` / `freshness` pass，`calibration` gap（instance gaps 已明示缺校准/回测证据）。
+
+**试点边界**
+- 评估器目前只覆盖 `retrieval-catalog` 与 `analysis-workbench`；其余 3 套范式门禁返回 `pending`；
+- `apply` 只自动补缺失的蓝图 `pattern:` 行（仍需人工抬 version 与补 history）；不自动生成 solution 实例或业务流程代码；
+- 未过门项按现有方式进入 Tide 待办闭环，未接入 `domain-docs-patrol` 的版本落后巡检。

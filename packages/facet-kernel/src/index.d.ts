@@ -316,11 +316,15 @@ export interface WorkTask {
 }
 
 export interface WorkStore {
-  backend: "sqlite" | "jsonl" | "memory";
+  backend: "postgres" | "sqlite" | "jsonl" | "memory";
   path: string | null;
   putTask(task: WorkTask): void;
   getTask(id: string): WorkTask | null;
   listTasks(space: string): WorkTask[];
+  /** Every space that holds at least one card (lane inventory). */
+  listSpaces(): string[];
+  /** All leases of one kind; `tick` keys are `<space>` (local) or `node:<id>:<space>`. */
+  listLeases(kind: "task" | "tick"): Array<{ kind: string; key: string; holder: string; expiresAt: number; generation: number }>;
   deleteTask(id: string): boolean;
   getLease(kind: "task" | "tick", key: string): unknown;
   acquireLease(input: { kind: "task" | "tick"; key: string; holder: string; ttlMs: number; now: number }): { ok: boolean; code?: string; lease?: unknown };
@@ -362,6 +366,27 @@ export interface WorkEngine {
     settled: Array<Record<string, unknown>>;
     skipped: Array<Record<string, unknown>>;
   }>;
+  /** Lane health: pending/due/dead-window per space, who serves it, problems. */
+  audit(options?: { now?: number | Date | string; spaces?: string[] | null }): {
+    ok: boolean;
+    now: string;
+    node: string | null;
+    spaces: Array<{
+      space: string;
+      served: boolean;
+      servedBy: string[];
+      pending: number;
+      due: number;
+      dead: number;
+      working: number;
+      failed: number;
+      abandoned: number;
+      nextAt: string | null;
+      deadIds: string[];
+      problems: Array<"pending_without_window" | "unserved_space">;
+    }>;
+    problems: unknown[];
+  };
   summary(): Record<string, unknown>;
   close(): void;
 }
@@ -373,6 +398,8 @@ export declare function createWorkStore(options?: { dir?: string; file?: string;
 export declare function createWorkEngine(options?: {
   store?: WorkStore;
   space?: string;
+  /** Extra lanes this engine also serves (one worker per product line). */
+  spaces?: string[];
   holder?: string;
   executors?: WorkExecutor[] | WorkEngine["executors"];
   ledger?: { append(row: Record<string, unknown>): unknown };

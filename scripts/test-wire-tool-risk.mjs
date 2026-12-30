@@ -53,12 +53,21 @@ test("A: the eight wire actions exist, line=wire, and match the snapshot tool + 
   assert.deepEqual(mismatches, [], `risk/tool drift:\n  ${mismatches.join("\n  ")}`);
 });
 
-test("A: snapshot covers exactly the 18 declared gated tools and every action tool is one of them", () => {
-  // 18 = 16 write + 源包订阅 wire_market_subscribe (risk `cost`, still gated)
-  //      + wire_self_action_propose (自域动作提议, wire-ops-mcp). The two read
-  //      names the same surface declares (wire_self_action_list/status) are
-  //      mirrored in WIRE_TOOL_RISK but must NOT be in the gate.
-  assert.equal(snapshot.WIRE_WRITE_TOOLS.length, 18, "gated-tool universe size (12 + add-pack-subscribe-actions + add-wire-artifact-build-surface + wire-domain-actions + self-actions)");
+test("A: snapshot covers every declared gated tool and every action tool is one of them", () => {
+  // The gated universe is DEFINED, not counted: every non-read tool in
+  // WIRE_TOOL_RISK (the vendored snapshot of wire-ops-mcp/wire-build-mcp's
+  // tool-surface.json). Its size grows with upstream — measured 2026-12-30:
+  // 23 = the earlier 18 (12 + 源包订阅 wire_market_subscribe (risk `cost`,
+  // still gated) + wire_self_action_propose + …) plus wire-ops-mcp's new
+  // wire_subject_* surface (5 write tools: create / archive / add_channel /
+  // remove_channel / snapshot; the read three — get / list / read — stay out
+  // of the gate because risk is `read`). A frozen count went red the day the
+  // source repo grew; the relation below is what must hold every day.
+  const expectedGate = Object.keys(snapshot.WIRE_TOOL_RISK)
+    .filter((tool) => snapshot.WIRE_TOOL_RISK[tool].risk !== "read")
+    .sort();
+  assert.deepEqual([...snapshot.WIRE_WRITE_TOOLS], expectedGate, "gate == every non-read tool in the snapshot");
+  assert.ok(snapshot.WIRE_WRITE_TOOLS.length >= 18, `gated-tool universe only grows (got ${snapshot.WIRE_WRITE_TOOLS.length})`);
   assert.deepEqual(
     snapshot.WIRE_WRITE_TOOLS.filter((tool) => snapshot.riskForTool(tool) === "read"),
     [],

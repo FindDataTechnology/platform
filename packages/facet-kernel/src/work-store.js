@@ -150,6 +150,8 @@ function openSqlite(filePath) {
       ON CONFLICT(id) DO UPDATE SET space=excluded.space, state=excluded.state, updated_at=excluded.updated_at, json=excluded.json`),
     getTask: db.prepare(`SELECT json FROM tasks WHERE id = ?`),
     listTasks: db.prepare(`SELECT json FROM tasks WHERE space = ? ORDER BY updated_at, id`),
+    listSpaces: db.prepare(`SELECT DISTINCT space FROM tasks ORDER BY space`),
+    listLeases: db.prepare(`SELECT * FROM leases WHERE kind = ? ORDER BY key`),
     deleteTask: db.prepare(`DELETE FROM tasks WHERE id = ?`),
     getLease: db.prepare(`SELECT * FROM leases WHERE kind = ? AND key = ?`),
     insertLease: db.prepare(`INSERT INTO leases (kind, key, holder, acquired_at, renewed_at, expires_at, generation) VALUES (?, ?, ?, ?, ?, ?, 0)`),
@@ -176,6 +178,14 @@ function openSqlite(filePath) {
     },
     listTasks(space) {
       return stmt.listTasks.all(space).map((row) => JSON.parse(row.json));
+    },
+    /** Every space that holds at least one card (lane inventory for `audit`). */
+    listSpaces() {
+      return stmt.listSpaces.all().map((row) => String(row.space));
+    },
+    listLeases(kind) {
+      assertLeaseKind(kind);
+      return stmt.listLeases.all(kind).map(normalizeLease);
     },
     deleteTask(id) {
       return stmt.deleteTask.run(id).changes > 0;
@@ -332,6 +342,13 @@ function openJsonl(filePath) {
         .sort((a, b) => Number(a.updatedAt ?? 0) - Number(b.updatedAt ?? 0) || String(a.id).localeCompare(String(b.id)))
         .map((task) => JSON.parse(JSON.stringify(task)));
     },
+    listSpaces() {
+      return [...new Set([...tasks.values()].map((task) => String(task.space)))].sort();
+    },
+    listLeases(kind) {
+      assertLeaseKind(kind);
+      return [...leases.values()].filter((l) => l.kind === kind).map((l) => ({ ...l }));
+    },
     deleteTask(id) {
       if (!tasks.has(id)) return false;
       write({ op: "task.delete", at: Date.now(), id });
@@ -422,6 +439,8 @@ function openMemory() {
     putTask(task) { tasks.set(task.id, JSON.parse(JSON.stringify(task))); },
     getTask(id) { const t = tasks.get(id); return t ? JSON.parse(JSON.stringify(t)) : null; },
     listTasks(space) { return [...tasks.values()].filter((t) => t.space === space).map((t) => JSON.parse(JSON.stringify(t))); },
+    listSpaces() { return [...new Set([...tasks.values()].map((t) => String(t.space)))].sort(); },
+    listLeases(kind) { assertLeaseKind(kind); return [...leases.values()].filter((l) => l.kind === kind).map((l) => ({ ...l })); },
     deleteTask(id) { return tasks.delete(id); },
     getLease(kind, key) { assertLeaseKind(kind); const l = leases.get(leaseKey(kind, key)); return l ? { ...l } : null; },
     acquireLease({ kind, key, holder, ttlMs, now }) {
@@ -579,6 +598,15 @@ function openPostgres(url) {
     listTasks(space) {
       const res = query(`SELECT json FROM work_tasks WHERE space = $1 ORDER BY updated_at, id`, [space]);
       return res.rows.map((row) => JSON.parse(row.json));
+    },
+    listSpaces() {
+      const res = query(`SELECT DISTINCT space FROM work_tasks ORDER BY space`);
+      return res.rows.map((row) => String(row.space));
+    },
+    listLeases(kind) {
+      assertLeaseKind(kind);
+      const res = query(`SELECT * FROM work_leases WHERE kind = $1 ORDER BY key`, [kind]);
+      return res.rows.map(normalizeLease);
     },
     deleteTask(id) {
       const res = query(`DELETE FROM work_tasks WHERE id = $1 RETURNING id`, [id]);

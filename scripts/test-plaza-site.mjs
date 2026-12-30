@@ -7,11 +7,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runExport } from "./plaza-export.mjs";
+import { mkFixture } from "./fixtures/plaza-fixture.mjs";
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "site-plaza");
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dir = path.join(repoRoot, "site-plaza");
 const LOCALES = ["zh-CN", "en", "es", "fr", "ja"];
+
+// site-plaza/generated/ is build output (not tracked — .gitignore, commit
+// 5800cbdba0). So the site gates export a snapshot from the shared offline
+// fixture into a temp dir and validate THAT: the page's generated face is
+// whatever scripts/plaza-export.mjs produces, not a committed copy.
+let exportedDir = null;
+async function snapshotExport() {
+  if (exportedDir) return exportedDir;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-site-"));
+  const fixture = path.join(dir, "fixture.json");
+  fs.writeFileSync(fixture, JSON.stringify(mkFixture()));
+  const outDir = path.join(dir, "generated");
+  await runExport({ fixture, outDir });
+  exportedDir = outDir;
+  return outDir;
+}
 
 function keyPaths(obj, prefix = "") {
   const out = [];
@@ -40,24 +60,33 @@ test("five locale files carry identical key sets (site-side parity gate)", () =>
   assert.ok(dicts["ja"].brand.name.includes("素材広場"));
 });
 
-test("generated artifacts exist after a snapshot export (the page never ships empty)", () => {
+test("generated artifacts exist after a snapshot export (the page never ships empty)", async () => {
+  const gen = await snapshotExport();
   for (const f of ["catalog.json", "llms.txt", "llms-full.txt", "infrastructure.md", "counts.json", "snapshot.json"]) {
-    assert.ok(fs.existsSync(path.join(dir, "generated", f)), `generated/${f} present`);
+    assert.ok(fs.existsSync(path.join(gen, f)), `generated/${f} present`);
   }
-  const cat = JSON.parse(fs.readFileSync(path.join(dir, "generated", "catalog.json"), "utf8"));
+  const cat = JSON.parse(fs.readFileSync(path.join(gen, "catalog.json"), "utf8"));
   assert.equal(cat.count, cat.materials.length, "catalog count field agrees with the material array");
   for (const m of cat.materials) {
-    assert.ok(fs.existsSync(path.join(dir, "generated", "materials", `${m.slug}.md`)), `material page ${m.slug}.md present`);
+    assert.ok(fs.existsSync(path.join(gen, "materials", `${m.slug}.md`)), `material page ${m.slug}.md present`);
   }
+  // the deploy path regenerates the generated face before staging; a deploy
+  // that stops exporting would ship an empty page even though the export
+  // pipeline itself is green.
+  const deploy = fs.readFileSync(path.join(repoRoot, "scripts", "deploy-plaza.sh"), "utf8");
+  assert.match(deploy, /plaza-export\.mjs\s+--out\s+site-plaza\/generated/, "deploy-plaza.sh exports into site-plaza/generated before staging");
 });
 
-test("index.html references resolve: every href/src/script target exists on disk", () => {
+test("index.html references resolve: every href/src/script target exists on disk", async () => {
+  const gen = await snapshotExport();
   const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
   const refs = [...html.matchAll(/(?:href|src)="([^"#]+)"/g)].map((m) => m[1]);
   for (const ref of refs) {
     if (/^(https?:|data:|mailto:)/.test(ref)) continue; // external/inline
-    const clean = ref.split("?")[0];
-    assert.ok(fs.existsSync(path.join(dir, clean)), `reference ${ref} exists`);
+    const clean = ref.split("?")[0].replace(/^\//, "");
+    const inSite = fs.existsSync(path.join(dir, clean));
+    const inGenerated = clean.startsWith("generated/") && fs.existsSync(path.join(gen, clean.slice("generated/".length)));
+    assert.ok(inSite || inGenerated, `reference ${ref} exists (site-plaza/ or the snapshot export)`);
   }
   // machine twins + JSON-LD present in the human face
   assert.ok(html.includes("application/ld+json"), "JSON-LD embedded");

@@ -548,7 +548,11 @@ export class FacetWorkCell {
       workbench: record.workbench ?? null,
       ...(cadence ? { cadence } : {}),
     };
-    const task = this.engine.declare(card, { now });
+    // A cron row with no accepted cadence (manual trigger, or an arm the host
+    // rejected) is UNSCHEDULED, not "do it now": it runs only by schedule or by
+    // an explicit run-now. Say that to the kernel instead of relying on a null
+    // window, which now means "one-shot, run asap" for every other caller.
+    const task = this.engine.declare(card, { now, due: cadence ? "now" : "none" });
     if (task && task.id !== record.id) throw new Error(`kernel returned ${task.id}, expected ${record.id}`);
     this.dropUnserializableCronParse(record.id);
     // An arm-broken record declared without a cadence has no paused flag to

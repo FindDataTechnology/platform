@@ -102,3 +102,62 @@ node --test test/facet-work-plan-import.test.mjs     # 7 条：plan→work、波
 node --test test/facet-work-*.test.mjs               # 151 条（148 pass / 0 fail / 3 skip：PG 用例需 FACET_WORK_STORE_TEST_URL）
 node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 ```
+
+## 5. 产物层验收（content 线）：只认落在盘上的交付物
+
+严格验收第一层只要求"有任一条机器可核对的断言"，`output-contains` / `command-succeeds`
+是执行器自己的话。内容线（space `content`）再上一档：**只认产物断言**
+`artifact-exists` / `file-contains`，在 `declare`/`update` 时判定，拒码
+`CARD_NON_ARTIFACT_ACCEPTANCE`。
+
+这一层此前落不了地：harness（LLM 会话）执行器从不产出 `evidence.artifacts`，
+`artifact-exists` 读不到产物清单永远不可能为真。现在补齐两处：
+
+- `openWorkHarnessSession` 把真实工作目录写进返回的 `workspace`，会话执行器据此写入
+  `facts.workspace` 落账；
+- `checkMachine("artifact-exists")` 在 `ev.artifacts` 之外，按 `facts.workspace` 相对路径
+  `stat` 真实文件：存在、是普通文件、大小 > 0 才通过；路径越出 workspace、0 字节、
+  文件缺失都判失败（不是 unknown）。
+
+开关：`--artifact-acceptance-spaces a,b` / `FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES`，
+默认 `content`；`--artifact-acceptance-spaces ""` 或环境变量空串关闭这一层。
+
+## 6. 统一入口：`facet plan apply --target work|tide`
+
+宣传片、内容生产这类计划从同一张 execution-plan 出发，两个出口：
+
+- `--target tide`（默认）：照旧物化成 Tide 的 wave / task_ledger（代码变更计划）。
+- `--target work`：物化到 work 台账（`plan:<id>` 的卡由工作内核执行），不需要 repo /
+  baseSha / Tide change；默认落内容线 space `content`，`applied` 记为
+  `{target:"work", space, at, cards, mergeId}`。
+- `facet plan status` 对 work 目标读工作台账的卡状态，走同一套 `derivePlanState`。
+- `facet work import-plan` 默认 space 同步改为 `content`（原来落 `plan:<planId>`，
+  而常驻 worker 只认领 `content` / `tide` 等扇区，那些卡没人领）；`--space` 可覆盖。
+
+## 7. "排了却没跑"：一次性卡当场到期 + 一条 worker 服务多条 lane + `audit`
+
+上面的入口解决的是"卡怎么进来"，这一段解决"进来之后会不会真的跑"。当晚在真实台账上
+抓到两种死法，看板上都只是 `pending`，和"还没到点"长得一模一样：
+
+**死法一：没有 cadence 的卡永久不到期。** `declare` 时 `nextAt = cadence ? … : null`，
+而 `tick` 的取卡条件是 `task.nextAt && due`，于是"声明即永久沉默"。一次性的卡本来就
+是"现在就做"，现在 `declare` 当即把窗口开到当下；`update` 重写非终态卡、`resume`
+恢复暂停卡同样重开窗口（以前都会落到 `null`）。跑完仍是不留窗口的终态（`nextAt: null`）。
+顺带修掉随之暴露的一处：`occurrencesBetween(null, …)` 在窗口已过期时会抛
+`Cannot read properties of null`，一次性卡改为"恰好一个窗口、无所谓漏跑"。
+
+**死法二：lane 没有人服务。** 一个 worker 只 tick 一个 space，新开的 lane 就没人领。
+现在 `--space a,b`（或 `FACET_WORK_SPACE=a,b`）让一个进程服务整条产品线的多条 lane：
+引擎持有 `spaces`，`tick()` 逐条 lane 各取一次 tick 租约、汇总成
+`{ multi: true, spaces, lanes }`；心跳里也带上 `spaces`，控制面才分得清"这条 lane 有人"
+和"这条 lane 是孤儿"。写命令（declare/update/cancel/…）仍只认一条 lane，多给直接报错。
+
+**`facet work audit`**：把这两类死法变成可监控的输出。按 space 给出
+`pending / due / dead / working / failed / abandoned / nextAt`、谁在服务（live 节点的
+`spaces` 心跳，本机 driver 则看未过期的 tick 租约），以及 `problems`：
+
+- `pending_without_window` — pending、未暂停、`nextAt` 为空：任何 tick 都不可能取到它；
+- `unserved_space` — 有到期卡，但没有任何 live 节点服务这条 lane。
+
+有任何问题退出码为 1，cron / 监控可以直接盯这个命令，不必读 prose。默认扫全台账，
+`--space a,b` 只看指定的几条。

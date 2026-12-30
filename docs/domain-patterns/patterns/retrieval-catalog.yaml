@@ -1,0 +1,82 @@
+schema: domain-pattern/v1
+id: retrieval-catalog
+version: 0.1.0
+status: draft
+updated: 2026-12-31
+name: 检索目录型
+summary: 把一类数据查得到、看得清、知道来源。以一个或多个可搜索的数据面为核心，前端以检索、结果、详情为主线。
+applies_when:
+  - 用户核心动作是查找、筛选、对比、查看某条记录
+  - 领域价值来自数据覆盖度、准确性、来源可信与新鲜度
+  - 写操作少，最多是订阅、收藏、导出等轻量入口
+blueprint_requires:
+  - 数据面清单：每个数据面的数据来源、覆盖范围、更新频率、许可与使用限制
+  - 目标用户与典型查询场景（至少 3 条真实查询样例）
+  - 结果字段与详情字段的定义（含来源字段）
+  - 失败与降级口径：无结果、数据源不可用、部分覆盖分别怎么呈现
+modules:
+  - id: data-surfaces
+    responsibility: 一个或多个可查询数据面的接入、聚合与检索实现
+    kind: scaffold
+    artifacts:
+      - 数据源接入与 schema
+      - 搜索/筛选/分页接口
+      - 详情接口与来源字段
+  - id: search-ui
+    responsibility: 检索页、结果列表、详情页
+    kind: scaffold
+    artifacts:
+      - 检索页与筛选器
+      - 结果列表（含来源标识）
+      - 详情页（含来源与许可说明）
+  - id: freshness-evidence
+    responsibility: 数据新鲜度与来源可追溯证据
+    kind: generated
+    artifacts:
+      - 数据面覆盖与更新时间声明
+      - 样例查询证据文件
+  - id: write-entry
+    responsibility: 订阅、收藏、导出等轻量写入口（领域按需启用）
+    kind: editable
+    artifacts:
+      - 入口占位与权限声明
+frontend:
+  pages:
+    - 检索页（查询框 + 筛选 + 结果列表）
+    - 详情页（记录 + 来源 + 许可 + 更新时间）
+  principles:
+    - 空结果与通道故障分开提示，不把报错伪装成没有结果
+    - 每条记录可追溯到来源，来源信息与记录同屏可见
+    - 筛选条件与查询词体现在 URL，可分享可复现
+    - 列表/详情组件沿用平台组件供给，不新起一套
+  i18n: 文案走平台多语言机制
+abilities:
+  domains:
+    - 检索与详情读取（只读为主）
+    - 数据源适配（每个来源一个适配器，可独立降级）
+  contract_fields:
+    - 查询入参与返回字段的稳定命名
+    - 来源字段与许可字段必填
+  gates:
+    - 声明了的数据面真实可调用并有样例
+    - 降级路径明确（单源故障不拖垮整体）
+  permissions:
+    - 读公开；写入口按登录态与配额控制
+data_integration:
+  - 数据源经平台数据/MCP/连接器接入，不硬编码私有凭证
+  - 来源、许可、更新时间作为一等字段落库/返回
+verification:
+  - id: sample-queries
+    gate: 至少 3 条真实查询样例可复跑并命中预期字段
+  - id: provenance
+    gate: 每条结果带来源与许可信息
+  - id: empty-vs-error
+    gate: 无结果与数据源故障分别返回不同状态与文案
+  - id: freshness
+    gate: 数据面更新时间可查且与声明一致
+patrol:
+  - 数据面可用性与新鲜度巡检
+  - 样例查询回归
+migrations: []
+open_questions:
+  - 数据面较多时的检索聚合层归属
