@@ -346,6 +346,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) {
     console.log(`[agent-runner] ${sig}: draining children`);
     server.close();
     await manager.stopAll();
+    if (tenantQuotaLedger) await tenantQuotaLedger.close().catch(() => {});
     if (tenantQuotaPool) await tenantQuotaPool.end().catch(() => {});
     fleetReporter?.stop();
     process.exit(0);

@@ -1,0 +1,187 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-004-architecture-impact",
+  "title": "架构规格更新",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "共享租户配额账本等待队列的事件唤醒与退避机制（us-wxr-tenant-queue-wakeup）：槽位释放、等待者取消或过期槽位回收在按 schema 确定性短哈希派生的 PostgreSQL NOTIFY 通道上发布通知；有等待者的账本副本在 waiter 入队前按需建立专用 LISTEN 连接（独立 pg.Client、unref socket，等待者清零即关闭），收到通知立即唤醒本地等待者重查 tryAdmitWaiter；无通知时等待循环按 pollIntervalMs（默认 25ms）×2 指数退避至 maxPollIntervalMs（默认 1000ms），等待始终以 waiter deadline 为上限，到点仍原子标记 timed_out 并以 TENANT_QUEUE_TIMEOUT 拒绝。不负责跨租户权重派发、runner 进程守护、槽位 TTL/心跳语义变更或执行租约（execution lease）。",
+    "invariants": [
+      {
+        "id": "INV-TQ-WAKEUP-NOTIFY",
+        "statement": "共享账本 MUST 为每个 schema 派生跨副本一致的短通道名（agent_runner_tq_<sha1('agent_runner_tenant_queue:'+schema) 前 16 hex>，≤63 字节，避免 LISTEN 标识符截断与 pg_notify 文本通道不一致）；release() 实际删除槽位行（幂等空释放不通知）后 MUST 以 SELECT pg_notify($1,$2) 发布 kind=tenant_slot_released 通知（含 tenant/slotId/runnerId/at）；cancelWaiter() 将 waiter 由 waiting 迁出与 recordReclaims() 回收过期槽位后 MUST 以 fire-and-forget 方式发布对应唤醒通知；通知失败 MUST 仅累计 notifyErrors 并记录 warn 日志，MUST NOT 使 release/cancel 失败。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#queueChannelFor/#publishWake/#release/#cancelWaiter/#recordReclaims",
+        "verification": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs → A1：ledger1.stats().notificationsSent≥1、ledger2.stats().notificationsReceived≥1 且获槽（pass）；既有幂等 release 用例仍通过（slot-reclaim A2）"
+      },
+      {
+        "id": "INV-TQ-WAKEUP-LISTEN",
+        "statement": "账本 acquire() 在写入 waiter 行之前 MUST 确保本副本已对 schema 通道 LISTEN（有等待者时才按需建立，等待者清零后 MUST UNLISTEN 并关闭连接）；LISTEN 连接 MUST 优先使用从 pool.options 派生的独立 pg.Client（unref socket，不占用调用方 pool 配额），无法派生时退回 pool.connect；收到 msg.channel 匹配的通知 MUST 记录 notificationsReceived 并立即唤醒本进程全部本地等待者（wakeup 计数递增）；连接出错/断开 MUST 记录 listenerErrors/warn 并按 250ms 起步翻倍至 5s 退避重连，且 MUST NOT 抛错给 acquire 调用方。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#startListener/#handleNotification/#signalWaiters/#stopListenerWhenIdle/#dropListener/#scheduleListenerReconnect",
+        "verification": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs → A1：排队期间 listenerConnected=true，释放后 wakeups≥1、notificationsReceived≥1、释放→获槽 latency 5–31ms（<250ms，而当前退避定时器仍余约 400ms）；A2 超时后 listenerConnected=false（连接随等待者清零释放）（pass）"
+      },
+      {
+        "id": "INV-TQ-WAKEUP-BACKOFF-FALLBACK",
+        "statement": "等待者未获准入时 MUST 等待 min(pollDelay, max(1, deadline-now))：事件 wake MUST 重置 pollDelay 为首个 pollIntervalMs，定时器到期（timer）MUST 将 pollDelay 翻倍至上限 maxPollIntervalMs；若通知在 tryAdmitWaiter 在途期间到达（notificationsReceived 变化 / notification epoch 改变）MUST 立即重查而不睡旧退避；LISTEN 不可用、通知丢失或完全无事件时，等待者 MUST 仍由定时轮询推进最终获槽，MUST NOT 永久卡住。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#waitForTimerOrWake/#acquire",
+        "verification": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs → A1 第二段：绕过 release 由带外 SQL 直接删除槽位行（0 通知），等待者仍在 4–5 次轮询后获槽（wakeups=0、notificationsReceived=0）；A2：900ms 无事件等待期间池级 SQL 轮询探针计数=6，固定 25ms 轮询约 36 次（6.0x 降低）（pass）"
+      },
+      {
+        "id": "INV-TQ-WAKEUP-TIMEOUT",
+        "statement": "指数退避 MUST NOT 改变超时语义：等待始终以 waiter 自身 deadline 为上限（waitMs 取 deadline-now 与退避值的较小者），到达 deadline MUST 原子将 waiter 置终态 timed_out、抛 code=TENANT_QUEUE_TIMEOUT（含 tenant/timeoutMs/waitedMs/waiterId），本地循环退出且账本无 state=waiting 残留；后续 release MUST NOT 放行已超时 waiter。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#acquire/#cancelWaiter",
+        "verification": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs → A2：timeout=900ms，实际 elapsed=902–904ms 准时拒绝，waiter state=timed_out、listWaiters(waiting)=0、snapshot waiting=0，随后 release 后 active=0 且未放行（pass）；tenant-quota-shared A2（160ms 超时）仍 pass"
+      },
+      {
+        "id": "INV-TQ-WAKEUP-COMPAT",
+        "statement": "新增机制 MUST 保持共享账本既有语义：全局 FIFO 与跨租户 older-waiter 避让、policies/slots/waiters 三表结构不变（无新增 DDL）、幂等 release、TTL 心跳回收、未配置 PG 时进程内租户公平队列默认行为不变；pollIntervalMs 缺省 25ms、maxPollIntervalMs 缺省 1000ms；账本 close() MUST 清理定时器并关闭 LISTEN 连接，runner 在 SIGTERM/SIGINT 收尾时 MUST 在 pool.end() 前调用账本 close()。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#createPostgresTenantQuotaLedger/#close；agent-runner/index.js#shutdown",
+        "verification": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs agent-runner/test/tenant-quota-shared.test.mjs agent-runner/test/tenant-slot-reclaim.test.mjs agent-runner/test/tenant-fairness.test.mjs → tests 22 / pass 22 / fail 0；全量 agent-runner 串行 tests 258 / pass 256 / fail 0 / skipped 2（平台 skip）（pass）"
+      }
+    ],
+    "components": [
+      {
+        "id": "shared-tenant-quota-ledger",
+        "name": "PostgreSQL 共享租户配额账本（agent-runner/tenant-quota-ledger.mjs）",
+        "responsibility": "在既有 policies/slots/waiters 三表之上提供事件唤醒与退避等待：按 schema 短哈希派生 NOTIFY 通道；release/cancelWaiter/recordReclaims 发布 pg_notify 唤醒通知；acquire() 入队前按需建立独立 LISTEN 连接，notification 回调唤醒本地 wakeResolvers，等待者清零后 UNLISTEN 并关闭；等待循环以 waitForTimerOrWake 组合事件/指数退避/abort，并以 deadline 上限保证 TENANT_QUEUE_TIMEOUT 准时；暴露 stats()、channel、maxPollIntervalMs 与 close() 连接清理。",
+        "interfaces": [
+          "release(slotId) → slot|null（删除行后发布 tenant_slot_released NOTIFY）",
+          "acquire({tenant, runnerId, holder, timeoutMs, policy, signal, onQueued}) → lease（等待期 LISTEN 唤醒 + 25ms→maxPollIntervalMs×2 指数退避 + deadline 准时超时）",
+          "stats() → {polls, wakeups, notificationsSent, notificationsReceived, notifyErrors, listenerErrors, listenerConnected, pollIntervalMs, maxPollIntervalMs, channel}",
+          "channel / maxPollIntervalMs 只读属性；close() → UNLISTEN + 清定时器 + 关闭 LISTEN 连接",
+          "cancelWaiter(waiterId, state) / recordReclaims(...) 触发 fire-and-forget 唤醒通知"
+        ],
+        "dependsOn": ["pg Pool（query/connect/options）", "pg Client（LISTEN 专用连接）"]
+      },
+      {
+        "id": "runner-process-lifecycle",
+        "name": "runner 启动/收尾装配（agent-runner/index.js）",
+        "responsibility": "沿用既有共享账本创建逻辑（createPostgresTenantQuotaLedger + ensureSchema）；在 SIGTERM/SIGINT 收尾路径中先 await tenantQuotaLedger.close() 再 pool.end()，确保 LISTEN 专用连接被显式释放。",
+        "interfaces": ["shutdown: await tenantQuotaLedger.close(); await tenantQuotaPool.end()"],
+        "dependsOn": ["shared-tenant-quota-ledger"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "共享账本等待队列的 PostgreSQL NOTIFY 唤醒通道（按 schema 隔离）与 LISTEN 连接生命周期",
+        "等待循环的指数退避节奏（pollIntervalMs→maxPollIntervalMs）、事件唤醒重置与 deadline 上限",
+        "唤醒/通知/轮询/连接状态的账本级统计（stats()）与失败回退日志"
+      ],
+      "doesNotOwn": [
+        "跨租户权重公平派发（us-wxr-tenant-weighted-shared）与策略冲突检测（us-wxr-tenant-policy-conflict）",
+        "槽位心跳 TTL 回收语义（us-wxr-tenant-slot-reclaim，仅复用其回收结果发布唤醒通知）",
+        "runner 子进程生命周期、execution lease 或全局 maxChildren 容量调度",
+        "数据库连接池参数治理、监控告警平台与部署拓扑"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-TQ-WAKEUP-NOTIFY-LISTEN",
+        "decision": "用 PostgreSQL 原生 LISTEN/NOTIFY（每 schema 一个短哈希通道）作为释放→等待者的唤醒机制，而不是新增轮询表/外部消息总线。",
+        "consequence": "零新表、零额外基础设施；通知非持久化，断线/丢失必须由退避轮询兜底；每个有等待者的账本副本需要一条专用数据库连接。"
+      },
+      {
+        "id": "ADR-TQ-WAKEUP-DEDICATED-CLIENT",
+        "decision": "LISTEN 使用从 pool.options 派生的独立 pg.Client（unref socket），不长期占用地主 pg Pool 的连接配额；无法派生时退回 pool.connect；仅在有等待者时连接、等待者清零即关闭。",
+        "consequence": "不挤压业务查询连接池且空闲时无常驻连接；多出连接建立/UNLISTEN 开销（仅排队时发生）与显式 close() 责任（index.js 收尾已接入）。"
+      },
+      {
+        "id": "ADR-TQ-WAKEUP-BACKOFF",
+        "decision": "等待期采用 pollIntervalMs×2 指数退避至 maxPollIntervalMs（25ms→1000ms），事件唤醒重置退避并立即重查，等待时长再由 deadline 截断。",
+        "consequence": "900ms 无事件等待的 SQL 轮询探针从固定 25ms 的约 36 次降到 6 次（6x）；无事件或 LISTEN 失败时最坏获槽延迟约 1 个退避上限（默认 1s），换取等待期查询量数量级下降，超时不受退避影响。"
+      },
+      {
+        "id": "ADR-TQ-WAKEUP-BROADCAST",
+        "decision": "同一 schema 通道上的任一唤醒通知唤醒本副本全部本地等待者重查 tryAdmitWaiter，而非按 tenant 过滤订阅。",
+        "consequence": "跨租户 older-waiter 避让、取消与过期回收解锁其他租户等待者等场景无需额外定向通知即可即时推进；代价是每次通知可能多唤醒少量本地等待者做一次重查（本机排队等待者数量有限）。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs（连续 3 次）",
+        "result": "tests 2 / pass 2 / fail 0 / skipped 0；A1 notify wakeup latency=5–31ms、polls=6、wakeups=1、notifications=1；no-event fallback 4–5 polls、0 notifications 获槽；A2 timeout=900ms elapsed=902–904ms、pollQueries=6 vs 固定 25ms≈36（6.0x）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test agent-runner/test/tenant-queue-wakeup.test.mjs agent-runner/test/tenant-quota-shared.test.mjs agent-runner/test/tenant-slot-reclaim.test.mjs agent-runner/test/tenant-fairness.test.mjs",
+        "result": "tests 22 / pass 22 / fail 0 / skipped 0 / duration_ms 2664.42，无回归",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-queue-wakeup --scenario A1 / A2",
+        "result": "A1 pass（真跑 PG：NOTIFY 事件唤醒较快获槽，无事件轮询仍推进）；A2 pass（真跑 PG：指数退避查询显著低于固定 25ms，超时准时 TENANT_QUEUE_TIMEOUT 且无残留 waiter）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test --test-concurrency=1 agent-runner/test/*.test.mjs",
+        "result": "tests 258 / pass 256 / fail 0 / skipped 2 / duration_ms 23143.44（2 条 skip 为 darwin 平台检查）",
+        "status": "passed"
+      },
+      {
+        "check": "env -u AGENT_RUNNER_TENANT_QUOTA_PG_URL -u FLOTILLA_PG_URL PGPORT=1 node --test agent-runner/test/tenant-queue-wakeup.test.mjs",
+        "result": "tests 2 / pass 0 / fail 0 / skipped 2（无 PG 时显式 skip 并打印原因，不伪造通过）",
+        "status": "passed"
+      },
+      {
+        "check": "biome check + node --check + git diff --check",
+        "result": "Checked 4 files in 68ms. No fixes applied.；4 文件 SYNTAX_OK；DIFF_CHECK_OK",
+        "status": "passed"
+      }
+    ],
+    "open_questions": [
+      "真实跨主机/多 pod 集群与网络抖动下 NOTIFY 延迟分布、LISTEN 断线重连频率是否需要进一步测量并纳入发布后验收。",
+      "退避上限 maxPollIntervalMs 是否应通过环境变量（如 AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS）暴露给运维调优，而不是仅作为账本构造选项。",
+      "同一进程内多个账本实例共享单条 LISTEN 连接是否值得实现，以降低多实例部署的连接数。"
+    ],
+    "risks": [
+      {
+        "id": "RISK-TQ-WAKEUP-LOST-NOTIFY",
+        "risk": "NOTIFY 非持久化，LISTEN 断线或连接建立失败期间丢失的通知不会补发。",
+        "mitigation": "等待循环保留指数退避轮询（上限默认 1s）作为兜底，LISTEN 失败/断开按 250ms→5s 退避重连并记录 warn 与 listenerErrors；超时由 deadline 独立保证。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-TQ-WAKEUP-CONN-LIFECYCLE",
+        "risk": "每个排队账本实例新增一条专用数据库连接；若 close() 未被调用可能遗留连接。",
+        "mitigation": "等待者清零即自动 UNLISTEN+关闭连接；socket unref 不阻止进程退出；runner SIGTERM/SIGINT 收尾在 pool.end() 前显式 close() 账本。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-TQ-WAKEUP-LATENCY-EVIDENCE",
+        "risk": "量化延迟证据来自本机单机 PostgreSQL 17.11（5–31ms），不能直接代表跨主机/多 pod 网络延迟。",
+        "mitigation": "保留 stats() 计数与退避兜底；发布后可在多副本集群复测释放→获槽延迟并与本机基线对比。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-TQ-WAKEUP-BROADCAST-LOAD",
+        "risk": "同 schema 通道广播会唤醒副本内全部本地等待者重查，极端排队时增加少量查询。",
+        "mitigation": "重查走既有租户 advisory lock 的 tryAdmitWaiter（单次事务），且本地等待者数量受单副本容量约束；后续如需要可按 tenant 字段过滤。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    { "id": "ledger", "path": "../../../../../agent-runner/tenant-quota-ledger.mjs" },
+    { "id": "index", "path": "../../../../../agent-runner/index.js" },
+    { "id": "tests", "path": "../../../../../agent-runner/test/tenant-queue-wakeup.test.mjs" },
+    { "id": "story-evidence", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全共享租户配额账本等待队列事件唤醒与轮询退避（us-wxr-tenant-queue-wakeup）架构规格：5 条不变量（schema 通道 NOTIFY 发布、LISTEN 专用连接与自动关闭、指数退避与无事件兜底、deadline 准时超时语义、既有账本语义兼容）、2 个组件、归属边界、4 条 ADR、风险与真实 PG 验证证据；状态置 review。"
+    }
+  ]
+}
