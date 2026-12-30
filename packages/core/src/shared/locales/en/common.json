@@ -7360,8 +7360,10 @@
     "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
-    "title": "Tide Board",
-    "subtitle": "Read-only projection of a facet deployment's tide ledger (set TIDE_BOARD_URL to enable)",
+    "title": "Tide Console",
+    "subtitle": "Tide human console: attention, agents, lanes, stories, evidence and activity (the same console as FACET)",
+    "tasksTitle": "Task ledger",
+    "tasksSubtitle": "Read-only task ledger with change/status filters and evidence links (legacy board kept for deep links)",
     "notConfigured": {
       "title": "Tide board not connected",
       "hint": "Set the deployment env var TIDE_BOARD_URL (a facet deployment address) to see this deployment's dispatched tasks and gate verdicts."
@@ -7503,6 +7505,37 @@
     "machine": {
       "title": "For AI readers",
       "body": "This site also serves machines. Start from /generated/llms.txt for the site index; read /generated/catalog.json for structured entries with five-language summaries and when-to-use; each material is also a self-contained Markdown page at materials/<slug>.md. To turn a material into a running service, see the A2A endpoint in infrastructure.md."
+    },
+    "abilityGuide": {
+      "eyebrow": "ABILITY",
+      "title": "Abilities come first: what it does, then what carries it",
+      "lead": "FACET treats every ability as its own promise: what it does, which domain it belongs to and who provides it. Skills, toolkits, interface exits and actions are only its current realization forms — they can be swapped, and the ability itself does not change with its form.",
+      "boardLink": "Ability portfolio board",
+      "formsNote": "Realization forms: {{skills}} skills · {{toolkits}} toolkits · {{withInterface}} abilities declare an interface exit",
+      "examplesTitle": "Three abilities — open one to see how it is explained",
+      "localesNote": "Every ability is explained in five languages: 简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "Loading the ability catalog…",
+      "examplesUnavailable": "The ability catalog is unavailable right now — open the catalog page directly.",
+      "layers": {
+        "domains": {
+          "title": "Domain solutions",
+          "body": "One solution per product line: abilities arranged into a workspace you can actually use.",
+          "unit": "solutions",
+          "cta": "Browse domains"
+        },
+        "abilities": {
+          "title": "Ability",
+          "body": "The promise layer: something that can be promised, composed and evaluated — what it does, its domain, its provider.",
+          "unit": "abilities",
+          "cta": "Browse all abilities"
+        },
+        "forms": {
+          "title": "Realization forms",
+          "body": "Skills, toolkits, interface exits and actions — today's carriers, swappable, folded under each ability in the catalog.",
+          "unit": "assets",
+          "cta": "See forms in the catalog"
+        }
+      }
     }
   },
   "entryGallery": {
@@ -7726,7 +7759,8 @@
       "acceptance": "Acceptance",
       "monitoring": "Monitoring",
       "output": "What the team produces",
-      "capabilities": "Capabilities"
+      "capabilities": "Capabilities",
+      "abilities": "Abilities"
     },
     "versions": {
       "error": "Failed to load versions: {{message}}",
@@ -7786,7 +7820,10 @@
       "unset": "unset"
     },
     "hideOutline": "Hide sections",
-    "showOutline": "Show sections"
+    "showOutline": "Show sections",
+    "abilities": {
+      "lead": "This pack provides {{count}} abilities. Each links to its own explanation page — the ability is the subject; skills, toolkits and interface outlets are just the forms implementing it today."
+    }
   },
   "meeting": {
     "title": "Voice meeting",
@@ -7967,7 +8004,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Ability catalog",
-      "subtitle": "Browse solutions by ability rather than by bundle; each ability names its domain and the agent pack that provides it.",
+      "subtitle": "Browse solutions by ability: each ability states what it does, which domain it belongs to and which provider pack carries it; skills and toolkits are only realization forms and can be swapped.",
       "back": "Back to solutions",
       "browse": "Browse by ability",
       "searchPlaceholder": "Search abilities, skills, toolkits or packs",
@@ -7984,7 +8021,7 @@
       "skills": "Skills",
       "toolkits": "Toolkits",
       "legacyTitle": "Domain ability directory",
-      "legacySubtitle": "Display projection from domains.json: browse domain solutions, provider packs and skill coverage by ability.",
+      "legacySubtitle": "Display projection from domains.json: the ability comes first (what it does, its domain, its provider); realization forms (skills, toolkits, interfaces, actions) are folded under each ability.",
       "versioned": {
         "title": "Versioned ability registry",
         "subtitle": "Each ability is an independent, immutable, versioned object. Sessions and agents bind only abilityRefs; the runtime resolves and refreshes mount snapshots automatically.",
@@ -8118,6 +8155,52 @@
         "rollbackAction": "Rollback previous",
         "confirmPromotion": "Confirm high-risk promotion",
         "confirmPromotionHint": "High-risk changes detected. Confirm explicitly before moving the channel."
+      },
+      "forms": {
+        "title": "Realization forms",
+        "note": "A form is the current carrier of this ability and can be swapped; the ability itself does not change with its form.",
+        "skill": "Skill",
+        "toolkit": "Toolkit",
+        "interface": "Interface",
+        "action": "Action",
+        "none": "No realization form declared yet"
+      },
+      "explainLink": "Explain",
+      "detail": {
+        "back": "Back to ability catalog",
+        "loading": "Loading ability…",
+        "errorLoad": "Could not load the ability catalog",
+        "missing": "This ability is not in the catalog",
+        "missingHint": "It may not be registered in the unified ability catalog yet, or the id is spelled differently.",
+        "whatTitle": "What it does",
+        "whatHint": "One sentence on what this ability means for the people who use it.",
+        "formsTitle": "What realizes it",
+        "formsHint": "Forms are replaceable carriers, not the ability itself.",
+        "interfaceTitle": "Interface outlets",
+        "interfaceHint": "Where this ability shows up and which widgets read its data.",
+        "widgetTitle": "Widget",
+        "widgetType": "Type",
+        "widgetOp": "Data op",
+        "widgetGate": "Gate",
+        "interfaceNone": "No interface outlet declared yet.",
+        "providerTitle": "Who provides it",
+        "domainLabel": "Domain",
+        "lineLabel": "Line",
+        "packLabel": "Provider pack",
+        "packMissing": "No provider pack bound",
+        "audienceLabel": "Audience",
+        "localesTitle": "Multilingual explanation",
+        "localesHint": "Switch locale to preview the name and description; a locale without its own explanation falls back to English, then to the base language.",
+        "localesFallback": "No dedicated explanation in this language; fell back to {{language}}.",
+        "localesCoverage": "Interface locale coverage {{covered}} / {{total}}",
+        "siblingsTitle": "Other abilities in this domain",
+        "siblingsNone": "No other ability in this domain yet.",
+        "explainTitle": "When to use · What it delivers · Boundaries",
+        "explainHint": "The same ability holds under a different implementation: this describes what it promises, not how one toolkit is built.",
+        "explainWhen": "When to use",
+        "explainDelivers": "What it delivers",
+        "explainBoundaries": "What it does not do (boundaries)",
+        "explainFallback": "No explanation in this language yet — showing the {{language}} version."
       }
     },
     "detail": {

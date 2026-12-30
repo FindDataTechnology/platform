@@ -1675,6 +1675,20 @@ export function attributeUsage(rows = [], windows = []) {
 
 // ── Card validation ────────────────────────────────────────────────────────
 
+// 每种断言真正要读的字段。声明时缺了它，结算阶段只会得到一句
+// `check could not be evaluated`（unknown）——2026-12-31 实测就踩过：
+// 卡上写的是 `path` 而不是 `target`，declare 一声不吭地收下，跑完 13 分钟
+// 才结算成 unknown，产物其实已经写好了。所以这里按 kind 强制校验必填字段，
+// 并把"你传了哪些键"一并报出来，让作者一眼看出写错的是哪个键名。
+const ACCEPTANCE_REQUIRED_FIELDS = Object.freeze({
+  "artifact-exists": ["target"],
+  "file-contains": ["target", "expect"],
+  "output-contains": ["expect"],
+  "exit-code": ["expect"],
+  "llm-judged": ["rubric"],
+});
+const ACCEPTANCE_ALLOWED_FIELDS = Object.freeze(["id", "kind", "target", "expect", "rubric"]);
+
 function normalizeAcceptance(acceptance) {
   if (!Array.isArray(acceptance) || acceptance.length === 0) {
     fail("INVALID_CARD", "acceptance is required and must be a non-empty array", { legal: EVIDENCE_KINDS });
@@ -1684,6 +1698,23 @@ function normalizeAcceptance(acceptance) {
     if (typeof item.id !== "string" || !item.id) fail("INVALID_CARD", `acceptance[${i}] needs a string id`);
     if (!EVIDENCE_KINDS.includes(item.kind)) {
       fail("INVALID_CARD", `acceptance[${i}] declares unsupported kind '${item.kind}' (supported: ${EVIDENCE_KINDS.join(", ")})`);
+    }
+    const unknownKeys = Object.keys(item).filter((key) => !ACCEPTANCE_ALLOWED_FIELDS.includes(key));
+    if (unknownKeys.length > 0) {
+      fail("INVALID_CARD", `acceptance[${i}] ('${item.kind}') carries unknown field(s): ${unknownKeys.join(", ")} — allowed: ${ACCEPTANCE_ALLOWED_FIELDS.join(", ")}`, {
+        acceptance: { index: i, kind: item.kind, unknownKeys, allowed: ACCEPTANCE_ALLOWED_FIELDS },
+      });
+    }
+    for (const field of ACCEPTANCE_REQUIRED_FIELDS[item.kind] ?? []) {
+      const value = item[field];
+      const ok = field === "expect" && item.kind === "exit-code"
+        ? value !== undefined && value !== null && value !== "" && Number.isFinite(Number(value))
+        : typeof value === "string" && value.trim() !== "";
+      if (!ok) {
+        fail("INVALID_CARD", `acceptance[${i}] ('${item.kind}') needs a non-empty '${field}'${field === "target" ? " (the file path the check reads)" : field === "expect" ? " (what the check looks for)" : ""}`, {
+          acceptance: { index: i, kind: item.kind, missing: field, fields: Object.keys(item) },
+        });
+      }
     }
     return {
       id: item.id,

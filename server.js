@@ -50,6 +50,7 @@ import { registerKnowledgeRoutes, isKnowledgeInprocEnabled, knowledgeMountLogLin
 import { registerOfficeDocRoutes } from "./server/routes/office-docs.js";
 import { registerLegalTextRoutes } from "./server/routes/legal-text.js";
 import { registerMiscRoutes, registerStaticAndFallback } from "./server/routes/misc.js";
+import { registerFacetProxy, registerFacetHostedSurfaces } from "./gateway/facet-proxy.js";
 import { registerLlmRoutes } from "./server/routes/llm.js";
 import { registerExtensionRoutes } from "./server/routes/extensions.js";
 import { registerChatHistoryRoutes } from "./server/routes/chat-history.js";
@@ -1096,6 +1097,33 @@ if (process.env.PACK_MARKETPLACE === "1") {
         .filter((p) => matchPackListing(term, [p]));
     },
   };
+}
+// Same-origin door to FACET-hosted read surfaces mounted from shared
+// @platform/core views (abilities, dashboards, workbench specs, Tide console).
+// In the hosted topology gateway/index.js proxies these directly; a single-
+// process deployment (local dev / standalone) still needs the door or every
+// shared page 404s against its own origin.
+{
+  const facetBase = (process.env.FACET_BASE_URL || "").replace(/\/+$/, "");
+  const tideBase = (process.env.TIDE_BOARD_URL || "").replace(/\/+$/, "");
+  if (facetBase || tideBase) {
+    const proxyOpts = {
+      resolveUser: (req) =>
+        req.user ??
+        (ctx.authEnabled ? null : { email: ctx.cellUserEmail || "owner@local", groups: [] }),
+      token: process.env.FACET_INTERNAL_TOKEN || "",
+    };
+    if (facetBase) {
+      // FACET_BASE_URL set = the hosted topology's source of truth: market,
+      // vendor/market reads and the shared read surfaces all live in FACET.
+      // Single-process dev mirrors that instead of half-mounting a local
+      // marketplace next to a remote Ability/Tide plane.
+      registerFacetProxy(app, { ...proxyOpts, base: facetBase });
+    }
+    if (tideBase && tideBase !== facetBase) {
+      registerFacetHostedSurfaces(app, { ...proxyOpts, base: "", tideBase });
+    }
+  }
 }
 registerStaticAndFallback(ctx);
 registerExternalServiceRoutes(ctx);

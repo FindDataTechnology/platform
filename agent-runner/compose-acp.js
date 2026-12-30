@@ -41,6 +41,8 @@ import {
 // bytes a dsh home would, or a skill that ships scripts/ reads differently in
 // the cloud than on the user's machine.
 import { writeSkillTree } from "../skill-materialize.js";
+// 内容寻址缓存（任务 2.5）：同一份技能在 N 个会话里只落一份字节，其余是硬链。
+import { landSkillFromCache } from "./skill-cache.js";
 // Context surface contract (agent-context-injection 1.2)
 import {
   CONTEXT_SURFACE_VERSION,
@@ -135,12 +137,17 @@ export function assertContextLanding({ harnessName, parts, log = console }) {
 // declarative modules that found no catalog spot, and `toolFace` is the
 // role's READ face over the settings file it just wrote (null when the role
 // declared no face — legacy behavior, nothing written, nothing claimed).
-export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillContents, harnessName, memoryDiscipline = null, log = console }) {
+export function materializeAcpWorkspace({ homeRoot, agentKey, workspaceDir = null, entry, skillContents, harnessName, memoryDiscipline = null, skillCacheRoot = null, log = console }) {
   const descriptor = entry.metadata ?? {};
-  const workspace = path.join(homeRoot, "ws", agentKey);
+  // 会话级能力挂载（execution-plane-decoupling P1 / C1）：调用方可以给一个
+  // 会话独占的 workspace 根，物化逻辑本身不分叉——落盘位置由根决定，能力内容
+  // 由同一份 code 决定。缺省仍是 `<homeRoot>/ws/<agentKey>`（老路径字节不变）。
+  const workspace = workspaceDir ?? path.join(homeRoot, "ws", agentKey);
   ensureHomeOwnership(workspace);
   mkdirSync(workspace, { recursive: true });
   const layout = acpLayoutFor(harnessName);
+  // 2.5：技能是否走了内容寻址缓存（null = 未启用缓存）。
+  let skillCache = null;
 
   // Per-role built-in tool face (acp-readonly-role-tool-face 2.1/2.2). The
   // role declares it on `resources.toolFace`; composeDescriptor copies it to
@@ -279,17 +286,26 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     unmappedParts.push("skills");
     log.warn(`[agent-runner] harness '${harnessName}' declares no skillsDir — skills did not land`);
   } else if (landing?.skillsDir) {
+    skillCache = { hits: 0, builds: 0, linked: 0, copied: 0, entries: [] };
     const skillsRoot = path.join(workspace, landing.skillsDir);
     const manifestPath = path.join(skillsRoot, ".facet-skills.json");
     const previousOwned = new Set();
     try {
       const raw = JSON.parse(readFileSync(manifestPath, "utf8"));
-      if (Array.isArray(raw)) for (const n of raw) previousOwned.add(String(n));
+      // 两种形状都读：老的是名字数组，会话级挂载（execution-plane-decoupling P1）写
+      // `[{name, digest}]` 让清点与 digest 自证共用一份记录。清理只认名字。
+      if (Array.isArray(raw)) {
+        for (const entry of raw) {
+          const name = typeof entry === "string" ? entry : entry?.name;
+          if (name) previousOwned.add(String(name));
+        }
+      }
     } catch { /* first materialize or corrupt manifest — nothing to clean */ }
     for (const oldName of previousOwned) {
       rmSync(path.join(skillsRoot, oldName), { recursive: true, force: true });
     }
     mkdirSync(skillsRoot, { recursive: true });
+    const cacheStats = { hits: 0, builds: 0, linked: 0, copied: 0, entries: [] };
     for (const skillPath of declaredSkills) {
       const skillName = String(skillPath).split("/").pop();
       // Two accepted shapes (add-external-skill-install packaging):
@@ -301,6 +317,15 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
         throw new Error(`skill content unavailable for ${skillPath} (cannot compose ${agentKey})`);
       }
       const dir = path.join(skillsRoot, skillName);
+      if (skillCacheRoot) {
+        const landed = landSkillFromCache({ cacheRoot: skillCacheRoot, skillName, dir, tree, log });
+        if (landed.cache === "hit") cacheStats.hits += 1; else cacheStats.builds += 1;
+        cacheStats.linked += landed.linked;
+        cacheStats.copied += landed.copied;
+        cacheStats.entries.push({ name: skillName, key: landed.key, cache: landed.cache });
+        currentOwned.push(skillName);
+        continue;
+      }
       mkdirSync(dir, { recursive: true });
       // The same writer the dsh home uses: SKILL.md (the packed frontmatter
       // re-emitted when the package captured one) plus the auxiliary files,
@@ -317,6 +342,7 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
       currentOwned.push(skillName);
     }
     writeFileSync(manifestPath, JSON.stringify(currentOwned));
+    skillCache = cacheStats;
   }
 
   const unmappedModules = materializeDeclaredModules({
@@ -358,7 +384,7 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     toolFaceFace = readToolFaceFace({ workspace, toolFace });
   }
 
-  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace, contextSurface: receipt, contextLanding: landingVerdict.contextLanding };
+  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace, contextSurface: receipt, contextLanding: landingVerdict.contextLanding, skillCache };
 }
 
 // §6: the four declaration-only module kinds, into the landing spots the

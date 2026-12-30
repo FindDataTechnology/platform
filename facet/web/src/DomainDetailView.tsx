@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { DomainSolutionView } from "@platform/core/shared/components/domain/DomainSolutionView";
 import type { SolutionOpsPayload } from "@platform/core/shared/components/domain/SolutionOpsSection";
 import type { AlertDeliveryLogPayload } from "@platform/core/shared/components/domain/AlertDeliveryLogSection";
-import { domainById, domainTrialPrompt, type DomainPayload } from "@platform/core/shared/lib/domainsRender";
+import { domainById, domainTrialPrompt, hydrateDomainAbilities, type DomainPayload } from "@platform/core/shared/lib/domainsRender";
 import { buildTrialHandoff } from "@platform/core/shared/lib/trialHandoff";
 import { DomainObjectLinks } from "./ObjectDocsView";
 
@@ -23,8 +23,11 @@ export function DomainDetailView({ id }: { id: string }) {
   const [installedDashboards, setInstalledDashboards] = useState<Set<string> | null>(null);
 
   useEffect(() => {
+    // 与能力目录/壹座领域页同一份装配：domains.json 的 abilityCatalog + 绑定要经
+    // hydrateDomainAbilities 挂回各领域的 abilities[]，否则这页会印出「0 Ability」，
+    // 和目录里的 73 项对不上（2026-12-31 真机实测过）。
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(setData).catch(() => setErr(true));
+      .then((raw) => setData(hydrateDomainAbilities(raw as DomainPayload))).catch(() => setErr(true));
     fetch("/api/whoami").then((r) => r.json()).then((d) => setUser(d?.email ?? null)).catch(() => setUser(null));
   }, []);
 

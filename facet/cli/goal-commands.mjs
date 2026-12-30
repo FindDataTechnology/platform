@@ -1281,6 +1281,22 @@ export async function goalMain(argv = [], deps = {}) {
         pauseReason: view.goal.pauseReason,
         updatedAt: view.goal.updatedAt,
         stats: view.stats,
+        // Per-round view: multi-node goals rotate rounds across machines, so the
+        // operator needs "which round, on which node, which card, how far" in
+        // one shot instead of digging into goal_rounds jsonb.
+        rounds: (view.rounds ?? []).map((r) => ({
+          roundNumber: r.roundNumber,
+          roundId: r.roundId,
+          candidateId: r.candidateId ?? r.candidate?.id ?? null,
+          status: r.status,
+          node: r.execution?.node ?? null,
+          workTaskId: r.execution?.workTaskId ?? null,
+          localAttempts: r.localAttempts ?? 0,
+          ciRetries: r.ciRetries ?? 0,
+          harnessRetries: r.execution?.harnessRetries ?? 0,
+          pauseReason: r.pauseReason ?? null,
+          lastEvent: Array.isArray(r.events) && r.events.length ? (r.events[r.events.length - 1]?.type ?? null) : null,
+        })),
         nextAction: {
           action: view.nextAction.action,
           ...(view.nextAction.reason ? { reason: view.nextAction.reason } : {}),

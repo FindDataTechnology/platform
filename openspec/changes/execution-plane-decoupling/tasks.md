@@ -2,26 +2,30 @@
 
 ## 1. P0 运行时镜像按 harness 拆薄
 
-- [ ] 1.1 `Dockerfile`（或 `docker/` 下分目标 Dockerfile）：拆出 `base-runtime` / `runtime-acp-claude-code` / `runtime-acp-opencode` / `runtime-dsh` / `tool-browser` / `tool-doc-parse` / `platform-api` 七个构建目标，共用 base；harness 依赖各装各的（claude-code 运行时去掉 `@google`/`@qwen-code`/`@oven`；opencode 只留一个平台二进制；browser 只留单份 Chromium 以 `--headless=new` 运行）
-- [ ] 1.2 `scripts/image-size-budget.mjs`：读压缩后镜像大小（skopeo / docker 均可）对照预算表（base ≤200MB、claude-code ≤450MB、opencode ≤350MB、dsh ≤550MB、browser ≤450MB、doc-parse ≤250MB、platform-api ≤350MB），超阈非零退出并点名
-- [ ] 1.3 `.github/workflows/image-build-check.yml`：每个目标镜像构建后跑 1.2 的闸门并把体积写进 step summary；任一目标超阈 fail
-- [ ] 1.4 `scripts/test-image-size-budget.mjs`：闸门自身回归（超阈/达标/缺读数三态；缺读数必须 fail 不 skip）
+- [x] 1.1 `docker/` 下拆出独立构建目标，一个镜像一个 harness：`base.Dockerfile`（base-runtime）/ `harness-runtime.Dockerfile`（`--build-arg HARNESS=claude-code|gemini|qwen|opencode`，每个分支只装一个包）/ `harness-dsh.Dockerfile`（dsh 树单独一个文件，不拖累 ACP 构建）/ `tool-browser.Dockerfile`（单份 Chromium，`install --no-shell`，不给 headless_shell 留位置）/ `tool-doc-parse.Dockerfile`。`platform-api` 过渡期仍由根 `Dockerfile` 出（见 1.6）。
+- [x] 1.2 `scripts/image-size-budget.mjs` + `docker/image-budgets.json`：三口径读数（`--from-skopeo` 权威压缩层和、`--from-docker` 上界 proxy、`--report` 纯评估），逐镜像比预算并点名，超阈非零退出；同时核 `forbidPaths`（别的 harness/浏览器混进来）与 `requirePaths`（声明的依赖被少装）。
+- [x] 1.3 `.github/workflows/image-build-check.yml` 新增 `harness-images` job：按 harness 矩阵分别构建 base + harness 镜像，逐镜像跑 1.2 的闸门并写进 step summary，任一超阈 fail。
+- [x] 1.4 `scripts/test-image-size-budget.mjs`：闸门自身回归 7 例（达标 / 超 1MB 就红 / 缺读数必须红 / enforced:false 只记录 / 混入别的 harness 红 / 少装依赖红 / 真实生产单镜像必须判红）。
+- [ ] 1.5 CI 首次真跑 `harness-images` 并回填逐镜像实测压缩体积（`evidence.md` A2 段）。**这是 P0 唯一还缺的证据**：本机没有 docker、集群节点拉不到 bookworm 基线镜像，体积数字只能由 CI 的构建环境产出。
+- [ ] 1.6 P0.5 `platform-api` ≤350MB：需要给 `agent-runner` + `lib` 闭包做独立 `package.json`/lock（当前 `/app/node_modules` 872MB 是主因），把「服务端」与「执行端代码」真正拆开。此卡未做，预算表里 `platform-api` 因此标 `enforced:false` 只记录不 gate（1,160MB 实测已在册）。
 
 ## 2. P1 会话级能力挂载（Overlay Loader）
 
-- [ ] 2.1 `agent-runner/session-workspace.js`（新）：`openSessionWorkspace({sessionId, ability, cacheDir}) → {cwd, skills:[{name,digest}], dispose}`；skills 只读硬链自内容寻址缓存、`CLAUDE.md` 合成（含 memory preface）、`.mcp.json` 由 manifest 生成、`.facet-skills.json` 写 `{name,digest}`；digest 不匹配显式抛错
-- [ ] 2.2 `agent-runner/harness/acp.js`：`#ensureSession(sessionId, cwdOverride)` 接 Overlay Loader（`AGENT_RUNNER_SESSION_ABILITY=1` 时按会话 cwd 调 `session/new`），同进程多会话各挂各的 ability，进程不重启；开关关闭时逐字节走旧路径
-- [ ] 2.3 `agent-runner/manager.js`：开关开启时不再在 spawn 时把 skills 物化进 `/data/ws/<key>/.claude/skills`（保留旧路径做回退），会话打开时传 ability digest
-- [ ] 2.4 `scripts/test-acp-session-ability.mjs`（新）：同 pid 两个会话挂 A/B 两个 ability digest，断言两会话 skills 的 `.facet-skills.json` 与落盘 SKILL.md 各自匹配、pid 不变、dispose 后会话目录清理且缓存仍在；再跑一个 ACP fake agent 回归旧路径
+- [x] 2.1 `agent-runner/session-workspace.js`（新）：`openSessionAbility({homeRoot, sessionId, entry, skillContents, harnessName}) → {workspace, digest, skills, reused, dispose}`；`sessionWorkspaceDir` 落到 `<homeRoot>/sessions/<sid>` 并拒绝不安全 id；`abilityDigest` 由 persona + 各技能正文摘要规范化得出；`.facet-ability.json` 记录 digest/技能/落点；换能力整棵重建（旧技能不留残）；`assertSessionAbility` 做 digest 自证；`disposeSessionWorkspace` 只删自己那棵子树。（本卡实测范围到此；内容寻址硬链缓存见 2.5。）
+- [x] 2.2 `agent-runner/harness/acp.js`：`turn()` 在调用方没给 cwd 时按 `spawnSpec.sessionCwdProvider(sessionId)` 解析会话 cwd 再走 `#ensureSession(sessionId, cwdOverride)`，同进程多会话各挂各的 ability；provider 缺省时逐字节走旧路径；`SESSION_CWD_MISMATCH` 仍然拦住「同一会话被塞另一个 cwd」。
+- [x] 2.3 `agent-runner/manager.js`：`AGENT_RUNNER_SESSION_ABILITY=1` 时注入 provider（能力树按会话物化，记 `#sessionAbilities`），child 退场时把名下会话目录一起回收；开关关闭时不注入，spawn 期物化 `/data/ws/<key>` 的老路径不变。
+- [x] 2.4 `scripts/test-acp-session-ability.mjs`（新）：真 spawn 一个 stdio ACP agent，同 pid 两个会话挂 A/B 两份能力，断言会话目录互不串、各自 SKILL.md 只在自家、两份 digest 不同且与 `abilityDigest` 一致、harness 收到的 cwd 正好是两个会话目录、换能力后旧技能不残留、同 digest 复用、dispose 只删自己那棵、会话 id 不安全即拒。4/4 绿（连跑两次稳定，hermetic：会话 id 带随机后缀，不吃全局 transcript 索引的残留）。
+- [x] 2.5 `skills/` 内容寻址缓存 + 只读硬链进会话树：`agent-runner/skill-cache.js`（`skillCacheKey` / `skillCacheEntryDir` / `landSkillFromCache`）；条目落 `<homeRoot>/exports/<name>@<digest>/`（先 `.tmp` 再原子 `rename`，构建走同一个 `writeSkillTree`），会话树里是硬链且置 0444；`compose-acp.js` 加 `skillCacheRoot`（缺省 null = 老路径字节不变），`session-workspace.js` 默认启用并把 `skillCache:{builds,hits,linked,copied,entries}` 记进 `.facet-ability.json`；`scripts/test-skill-cache.mjs` 6/6（同 inode、只读拒写、换内容换 key、dispose 后命中缓存、orphanHomes 不误删平台命名空间）。顺带修 `orphanHomes`/idle-TTL 扫描会误把 `sessions/`、`exports/` 当孤儿 home 回收的缺陷（`agent-runner/home-namespaces.js`）。
 
 ## 3. 证据与验收
 
-- [ ] 3.1 `scripts/test-wanxing-runtime-stories.mjs`：登记 `us-wxr-exec-plane-decouple.A1`（同 pid 两会话挂不同 ability）与 `A2`（镜像体积预算 + 层内容不含其它 harness/浏览器/OCR）两条场景真跑判据
-- [ ] 3.2 `acceptance.yaml`：两条 scenario 绑定 `command-succeeds`
-- [ ] 3.3 真跑证据（本机/生产）写入 `evidence.md`：A1 的 pid 与 digest 输出、A2 的逐镜像压缩体积与层内容清单
+- [x] 3.1 `scripts/test-wanxing-runtime-stories.mjs` 登记 `us-wxr-exec-plane-decouple.A1/A2` 两条真跑判据；A1 额外要求 `evidence.md` 里有 real-harness 的 `live=true` 行（fake agent 只做回归，不许当最终证据）。
+- [x] 3.2 `acceptance.yaml` 两条 scenario 绑定 `command-succeeds`。
+- [x] 3.3 `evidence.md`：A1 写入生产 pod 内真实 `claude-code-acp` 的同 pid 两会话实测（含 harness 自己 transcript 里记录的 cwd）；A2 写入闸门回归 + 生产单镜像 1,160MB 被判红的实测。
+- [x] 3.4 `scripts/probe-acp-session-ability-live.mjs`（新）：真实 harness 探针，共用 runner 的 `AGENT_RUNNER_ACP_ENV` 凭据通道，上游 429/502 退避重试三次后仍失败则原样写进证据（不许伪造成「模型看到了技能」）。
 
 ## 收口
 
-- [ ] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass
-- [ ] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过
-- [ ] `openspec validate execution-plane-decoupling --strict` 通过
+- [x] `node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1` 与 `--scenario A2` 均 pass（2026-12-31 复跑：A1 pass（含 2.5 的 6/6 技能缓存回归）、A2 pass）
+- [x] `node scripts/check-story-acceptance-decl.mjs execution-plane-decoupling` 通过（2 scenario valid）
+- [x] `openspec validate execution-plane-decoupling --strict` 通过（valid；blueprint 30 stories v9 strict OK）

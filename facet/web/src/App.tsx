@@ -21,6 +21,7 @@ import { DomainsView } from "./DomainsView";
 import { DomainDetailView } from "./DomainDetailView";
 import { AbilityCatalogView } from "@platform/core/shared/components/domain/AbilityCatalogView";
 import { AbilityPortfolioBoard } from "@platform/core/shared/components/domain/AbilityPortfolioBoard";
+import { AbilityDetailView } from "@platform/core/shared/components/domain/AbilityDetailView";
 import { ObjectDocDetailView, ObjectDocsView } from "./ObjectDocsView";
 import { FleetsView } from "./FleetsView";
 import { RbacView } from "./RbacView";
@@ -72,7 +73,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "home" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "home" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "abilityDetail" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -107,6 +108,8 @@ const VIEW_HASH: Record<View, string> = {
   objectDetail: "#/objects",
   abilities: "#/abilities",
   abilitiesBoard: "#/abilities/board",
+  // 能力解释页是 `<id>` 地址，同 packDetail：go("abilityDetail") 不该被调用。
+  abilityDetail: "#/abilities",
   mine: "#/mine",
   curate: "#/curate",
   studio: "#/studio",
@@ -141,6 +144,15 @@ function hashPackId(hash: string): string | null {
   const path = hash.split("?")[0];
   const prefix = "#/packs/";
   if (!path.startsWith(prefix)) return null;
+  const id = path.slice(prefix.length);
+  return id ? decodeURIComponent(id) : null;
+}
+
+/** 能力解释页的 id：`#/abilities/<id>` → `<id>`；`#/abilities/board` 与列表地址都返回 null。 */
+function hashAbilityId(hash: string): string | null {
+  const path = hash.split("?")[0];
+  const prefix = "#/abilities/";
+  if (!path.startsWith(prefix) || path === "#/abilities/board") return null;
   const id = path.slice(prefix.length);
   return id ? decodeURIComponent(id) : null;
 }
@@ -222,6 +234,7 @@ function viewFromHash(hash: string, user: WhoamiUser): View {
   if (path === "#/objects") return "objects";
   if (path === "#/abilities/board") return "abilitiesBoard";
   if (path === "#/abilities") return "abilities";
+  if (path.startsWith("#/abilities/") && path.length > "#/abilities/".length) return "abilityDetail";
   if (path === "#/docs") return "docs";
   // 设置面匿名可达（facet-settings-surface D5）：身份门在页内按 pane 给登录引导，
   // 不在视图级退回 intro——否则匿名访客连「未配置」的诚实状态都看不到。
@@ -712,6 +725,7 @@ export function App() {
   // 详情页的 pack id 来自 hash 路径（`#/packs/<id>`），与视图一起更新。
   const [packDetailId, setPackDetailId] = useState<string | null>(() => hashPackId(window.location.hash));
   const [domainDetailId, setDomainDetailId] = useState<string | null>(() => hashDomainId(window.location.hash));
+  const [abilityDetailId, setAbilityDetailId] = useState<string | null>(() => hashAbilityId(window.location.hash));
   const [objectDetailId, setObjectDetailId] = useState<string | null>(() => hashObjectId(window.location.hash));
   // 设置面当前子页（`#/settings/<pane>`）；跟着 hashchange 走，深链与页内切换同一条路。
   const [settingsPane, setSettingsPane] = useState<SettingsPane>(() => hashSettingsPane(window.location.hash));
@@ -828,6 +842,7 @@ export function App() {
       setCatalogSpecies(hashSpecies(window.location.hash));
       setPackDetailId(hashPackId(window.location.hash));
       setDomainDetailId(hashDomainId(window.location.hash));
+      setAbilityDetailId(hashAbilityId(window.location.hash));
       setObjectDetailId(hashObjectId(window.location.hash));
       setSettingsPane(hashSettingsPane(window.location.hash));
       setFleetView(hashFleetView(window.location.hash));
@@ -906,6 +921,8 @@ export function App() {
       // 落回「领域方案」的入口名，随后由 DomainDetailView 用领域标题覆盖。
       // chat 同理用既有 nav.chat（五语皆有），不新增 locale key。
       : view === "domainDetail" ? t("facetShell.entries.domains")
+      // 能力解释页归在「能力」这一组，原因同领域详情。
+      : view === "abilityDetail" ? t("facetNav.abilities")
       : view === "objectDetail" ? t("facetShell.entries.objects")
       : view === "legalTerms" ? t("legal.terms.title")
       : view === "legalPrivacy" ? t("legal.privacy.title")
@@ -1007,6 +1024,8 @@ export function App() {
         ? t("facetShell.entries.packs")
         : view === "domainDetail"
           ? t("facetShell.entries.domains")
+          : view === "abilityDetail"
+            ? t("facetNav.abilities")
           : view === "objectDetail"
             ? t("facetShell.entries.objects")
           : view === "legalTerms"
@@ -1385,6 +1404,11 @@ export function App() {
           {view === "abilitiesBoard" && (
             <Container>
               <AbilityPortfolioBoard surface="facet" backHref="#/domains" />
+            </Container>
+          )}
+          {view === "abilityDetail" && (
+            <Container>
+              <AbilityDetailView surface="facet" abilityId={abilityDetailId ?? ""} backHref="#/abilities" />
             </Container>
           )}
           {view === "domainDetail" && (

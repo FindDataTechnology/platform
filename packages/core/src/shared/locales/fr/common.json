@@ -7360,8 +7360,10 @@
     "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
-    "title": "Tableau de marée",
-    "subtitle": "Projection en lecture seule du registre tide d'un déploiement facet (définir TIDE_BOARD_URL pour l'activer)",
+    "title": "Console Tide",
+    "subtitle": "Console humaine Tide : attention, agents, couloirs, récits, preuves et activité (la même console que FACET)",
+    "tasksTitle": "Registre des tâches",
+    "tasksSubtitle": "Registre de tâches en lecture seule avec filtres change/status et liens de preuve (ancien tableau conservé pour les liens profonds)",
     "notConfigured": {
       "title": "Tableau de marée non connecté",
       "hint": "Définissez la variable d'environnement de déploiement TIDE_BOARD_URL (une adresse de déploiement facet) pour voir les tâches dispatchées et les verdicts de porte de ce déploiement."
@@ -7503,6 +7505,37 @@
     "machine": {
       "title": "Pour les lecteurs IA",
       "body": "Ce site sert aussi les machines. Commencez par /generated/llms.txt pour l'index du site ; lisez /generated/catalog.json pour des entrées structurées avec résumés en cinq langues et cas d'usage ; chaque matériau est aussi une page Markdown autonome à materials/<slug>.md. Pour transformer un matériau en service, voir le point de terminaison A2A dans infrastructure.md."
+    },
+    "abilityGuide": {
+      "eyebrow": "CAPACITÉ · ABILITY",
+      "title": "La capacité d'abord : ce qu'elle fait, puis ce qui la porte",
+      "lead": "FACET traite chaque capacité (Ability) comme une promesse propre : ce qu'elle fait, son domaine et qui la fournit. Compétences, kits, sorties d'interface et actions ne sont que ses formes de réalisation actuelles : elles se remplacent, la capacité ne change pas.",
+      "boardLink": "Tableau de construction des capacités",
+      "formsNote": "Formes de réalisation : {{skills}} compétences · {{toolkits}} kits · {{withInterface}} capacités déclarent une sortie d'interface",
+      "examplesTitle": "Trois capacités — ouvrez-en une pour voir son explication",
+      "localesNote": "Chaque capacité est expliquée en cinq langues : 简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "Chargement du catalogue des capacités…",
+      "examplesUnavailable": "Le catalogue des capacités est indisponible pour le moment — ouvrez directement la page du catalogue.",
+      "layers": {
+        "domains": {
+          "title": "Solutions de domaine",
+          "body": "Une solution par ligne de produit : les capacités organisées en espace de travail utilisable.",
+          "unit": "solutions",
+          "cta": "Voir les domaines"
+        },
+        "abilities": {
+          "title": "Capacité (Ability)",
+          "body": "La couche promesse : ce qui peut être promis, composé et évalué — ce qu'elle fait, son domaine, son fournisseur.",
+          "unit": "capacités",
+          "cta": "Voir toutes les capacités"
+        },
+        "forms": {
+          "title": "Formes de réalisation",
+          "body": "Compétences, kits, sorties d’interface, actions — les supports actuels, remplaçables ; repliés sous chaque capacité dans le catalogue.",
+          "unit": "actifs",
+          "cta": "Voir les formes dans le catalogue"
+        }
+      }
     }
   },
   "entryGallery": {
@@ -7726,7 +7759,8 @@
       "acceptance": "Acceptation",
       "monitoring": "Surveillance",
       "output": "Ce que l'équipe produit",
-      "capabilities": "Capacités"
+      "capabilities": "Capacités",
+      "abilities": "Capacités"
     },
     "versions": {
       "error": "Échec du chargement des versions : {{message}}",
@@ -7786,7 +7820,10 @@
       "unset": "non défini"
     },
     "hideOutline": "Masquer les sections",
-    "showOutline": "Afficher les sections"
+    "showOutline": "Afficher les sections",
+    "abilities": {
+      "lead": "Ce pack fournit {{count}} capacités ; chacune renvoie vers sa propre page d'explication — la capacité est le sujet, les compétences, toolkits et sorties d'interface ne sont que ses formes d'implémentation actuelles."
+    }
   },
   "meeting": {
     "title": "Réunion vocale",
@@ -7967,7 +8004,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Catalogue des capacités",
-      "subtitle": "Parcourez les solutions par capacité plutôt que par lot ; chaque capacité indique son domaine et le pack d'agents qui la fournit.",
+      "subtitle": "Parcourez les solutions par capacité : chaque capacité indique ce qu'elle fait, son domaine et le pack qui la fournit ; les compétences et les kits ne sont que des formes de réalisation, remplaçables.",
       "back": "Retour aux solutions",
       "browse": "Parcourir par capacité",
       "searchPlaceholder": "Rechercher capacités, compétences, kits ou packs",
@@ -7984,7 +8021,7 @@
       "skills": "Compétences",
       "toolkits": "Kits",
       "legacyTitle": "Répertoire des capacités par domaine",
-      "legacySubtitle": "Projection d'affichage depuis domains.json : parcourez les solutions, packs fournisseurs et couvertures de compétences par capacité.",
+      "legacySubtitle": "Projection d'affichage depuis domains.json : la capacité vient d'abord (ce qu'elle fait, son domaine, son fournisseur) ; les formes de réalisation (compétences, kits, interfaces, actions) sont repliées sous chaque capacité.",
       "versioned": {
         "title": "Registre des capacités versionnées",
         "subtitle": "Chaque capacité est un objet indépendant, immuable et versionné. Les sessions et agents ne lient que des abilityRefs ; le runtime résout et actualise automatiquement les instantanés de montage.",
@@ -8118,6 +8155,52 @@
         "rollbackAction": "Revenir à la version précédente",
         "confirmPromotion": "Confirmer la promotion à risque",
         "confirmPromotionHint": "Changements à risque détectés. Confirmez explicitement avant de déplacer le canal."
+      },
+      "forms": {
+        "title": "Formes de réalisation",
+        "note": "Une forme est le support actuel de cette capacité et peut être remplacée ; la capacité elle-même ne change pas avec sa forme.",
+        "skill": "Skill",
+        "toolkit": "Toolkit",
+        "interface": "Interface",
+        "action": "Action",
+        "none": "Aucune forme de réalisation déclarée"
+      },
+      "explainLink": "Expliquer",
+      "detail": {
+        "back": "Retour au catalogue des capacités",
+        "loading": "Chargement de la capacité…",
+        "errorLoad": "Impossible de charger le catalogue des capacités",
+        "missing": "Cette capacité n'est pas dans le catalogue",
+        "missingHint": "Elle n'est peut-être pas encore enregistrée dans le catalogue unifié, ou l'identifiant est orthographié différemment.",
+        "whatTitle": "Ce qu'elle fait",
+        "whatHint": "En une phrase, ce que cette capacité apporte à ceux qui l'utilisent.",
+        "formsTitle": "Ce qui la réalise",
+        "formsHint": "Les formes sont des supports remplaçables, pas la capacité elle-même.",
+        "interfaceTitle": "Points de sortie d'interface",
+        "interfaceHint": "Où cette capacité apparaît et quels widgets lisent ses données.",
+        "widgetTitle": "Widget",
+        "widgetType": "Type",
+        "widgetOp": "Opération de données",
+        "widgetGate": "Droits",
+        "interfaceNone": "Aucun point de sortie d'interface déclaré.",
+        "providerTitle": "Qui la fournit",
+        "domainLabel": "Domaine",
+        "lineLabel": "Ligne",
+        "packLabel": "Pack fournisseur",
+        "packMissing": "Aucun pack fournisseur lié",
+        "audienceLabel": "Public",
+        "localesTitle": "Explication multilingue",
+        "localesHint": "Changez de langue pour voir le nom et la description ; une langue sans explication propre retombe sur l'anglais, puis sur la langue de base.",
+        "localesFallback": "Pas d'explication propre dans cette langue ; repli sur {{language}}.",
+        "localesCoverage": "Couverture des langues d'interface {{covered}} / {{total}}",
+        "siblingsTitle": "Autres capacités de ce domaine",
+        "siblingsNone": "Aucune autre capacité dans ce domaine pour l'instant.",
+        "explainTitle": "Quand l'utiliser · Ce qu'elle livre · Limites",
+        "explainHint": "La même capacité tient avec une autre implémentation : ceci décrit ce qu'elle promet, pas la construction d'un toolkit.",
+        "explainWhen": "Quand l'utiliser",
+        "explainDelivers": "Ce qu'elle livre",
+        "explainBoundaries": "Ce qu'elle ne fait pas (limites)",
+        "explainFallback": "Pas encore d'explication dans cette langue — version en {{language}} affichée."
       }
     },
     "detail": {

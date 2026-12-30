@@ -27,6 +27,7 @@ import { installTargetsFor } from "../../lib/harness-catalog";
 import { useCollapsibleRail } from "../../hooks/useCollapsibleRail";
 import { PackVersionSection } from "./PackVersionSection";
 import { CapabilitySection } from "./CapabilitySection";
+import { PackAbilitiesSection } from "./PackAbilitiesSection";
 import type { PackCapability, PackDeeds } from "../../lib/packs-api";
 import { PackDeployPanel } from "./PackDeployPanel";
 import { PackInstallReport } from "./PackInstallReport";
@@ -318,7 +319,16 @@ export function PackDetailPage({
     };
   }, [packId, language]);
 
-  const sections = useMemo(() => sectionsFor(pack, { installSurface }), [pack, installSurface]);
+  // 能力（ability 视角）由 PackAbilitiesSection 异步取目录后回报条数；
+  // 章节导航只在真的渲染出这一节时才列它。
+  const [abilityCount, setAbilityCount] = useState(0);
+  useEffect(() => {
+    setAbilityCount(0);
+  }, [packId]);
+  const sections = useMemo(
+    () => sectionsFor(pack, { installSurface, hasAbilities: abilityCount > 0 }),
+    [pack, installSurface, abilityCount],
+  );
 
   // Copilot dock pack context (add-facet-copilot D2): the detail DIALOG used to
   // publish the inspected pack while it was open; the page migration dropped
@@ -617,6 +627,14 @@ export function PackDetailPage({
             </div>
           )}
         </header>
+
+        {/* 能力（ability 视角）：这个包兑现哪几项能力，每条链到能力解释页。
+            目录里没有归属到本包的条目时整段不出现。 */}
+        <PackAbilitiesSection
+          packId={pack.id}
+          surface={installSurface ? "app" : "facet"}
+          onLoaded={setAbilityCount}
+        />
 
         {/* 窄屏（< xl）没有右栏：订阅/登录卡放在正文首屏，否则 390/820 下
             没有任何可点的订阅或登录入口。桌面右栏在宽屏时渲染同一张卡。 */}

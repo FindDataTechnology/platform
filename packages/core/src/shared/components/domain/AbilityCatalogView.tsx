@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, hydrateDomainAbilities, packHref, type DomainPayload } from "../../lib/domainsRender";
 import { localizeAbilityDescription, localizeAbilityLabel, localizeDomainLabel, localizePackLabel } from "../../lib/localizedContent";
+import { abilityFormGroups, type AbilityFormKind } from "../../lib/ability-forms";
 import { useAuthStore } from "../../hooks/useAuth";
 import {
   abilityManifestList,
@@ -754,6 +755,8 @@ export function AbilityCatalogView({
   }, [all, locale]);
   const domainHref = (id: string) =>
     surface === "facet" ? `#/domains/${encodeURIComponent(id)}` : `/domains/${encodeURIComponent(id)}`;
+  const abilityHref = (id: string) =>
+    surface === "facet" ? `#/abilities/${encodeURIComponent(id)}` : `/abilities/${encodeURIComponent(id)}`;
   const packLink = (packId?: string) =>
     packId ? packHref(packId, surface) : packHref("", surface);
   const active = (key: string) => (audience === key || (audience === "all" && key === "all") ? true : false);
@@ -763,6 +766,17 @@ export function AbilityCatalogView({
     a === "self-service"
       ? t("domainsPage.abilityCatalog.selfService")
       : t("domainsPage.abilityCatalog.professional");
+  // 实现形式的种类名走静态键（不用模板串拼键名，语言闸门才能静态核到）。
+  const formKindLabel: Record<AbilityFormKind, string> = {
+    skill: t("domainsPage.abilityCatalog.forms.skill"),
+    toolkit: t("domainsPage.abilityCatalog.forms.toolkit"),
+    interface: t("domainsPage.abilityCatalog.forms.interface"),
+    action: t("domainsPage.abilityCatalog.forms.action"),
+  };
+  const formCountsText = (ability: Parameters<typeof abilityFormGroups>[0]): string =>
+    abilityFormGroups(ability, locale)
+      .map((group) => `${formKindLabel[group.kind]} ×${group.items.length}`)
+      .join(" · ");
 
   const relationLabel = (relation: string) => {
     switch (relation) {
@@ -2068,15 +2082,19 @@ export function AbilityCatalogView({
           <p className="mt-0.5 max-w-3xl text-xs text-muted-foreground">{t("domainsPage.abilityCatalog.legacySubtitle")}</p>
         </div>
 
+        {/* 能力是主语，形式是定语：规模先报能力/领域/提供包，「实现形式」退到右侧次要位。 */}
         <section
           className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-y border-border py-2 text-xs text-muted-foreground"
           data-testid="ability-catalog-summary"
         >
-          <span>{t("domainsPage.abilityCatalog.summaryAbilities", { count: all.length })}</span>
-          <span>{t("domainsPage.abilityCatalog.summarySkills", { count: skillsCount })}</span>
-          <span>{t("domainsPage.abilityCatalog.summaryToolkits", { count: toolkitsCount })}</span>
-          <span>{t("domainsPage.abilityCatalog.summaryPacks", { count: packsCount })}</span>
-          <span>{t("domainsPage.abilityCatalog.summaryDomains", { count: domainsCount })}</span>
+          <span className="text-foreground" data-testid="ability-catalog-summary-abilities">
+            {t("domainsPage.abilityCatalog.summaryAbilities", { count: all.length })}
+          </span>
+          <span data-testid="ability-catalog-summary-domains">{t("domainsPage.abilityCatalog.summaryDomains", { count: domainsCount })}</span>
+          <span data-testid="ability-catalog-summary-packs">{t("domainsPage.abilityCatalog.summaryPacks", { count: packsCount })}</span>
+          <span className="ml-auto" data-testid="ability-catalog-summary-forms">
+            {t("domainsPage.abilityCatalog.forms.title")} · {t("domainsPage.abilityCatalog.summarySkills", { count: skillsCount })} · {t("domainsPage.abilityCatalog.summaryToolkits", { count: toolkitsCount })}
+          </span>
         </section>
 
         <div className="flex flex-wrap items-center gap-2" data-testid="ability-catalog-filter">
@@ -2150,22 +2168,34 @@ export function AbilityCatalogView({
                     </a>
                   </div>
                 ) : null}
-                {a.skills?.length ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.skills")}</span>
-                    {a.skills.map((s) => (
-                      <span key={s} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{s}</span>
-                    ))}
-                  </div>
-                ) : null}
-                {a.toolkits?.length ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.abilityCatalog.toolkits")}</span>
-                    {a.toolkits.map((tk) => (
-                      <span key={tk} className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{tk}</span>
-                    ))}
-                  </div>
-                ) : null}
+                <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  {abilityFormGroups(a, locale).length ? (
+                    <details className="min-w-0 flex-1" data-testid="ability-card-forms">
+                      <summary className="cursor-pointer text-xs text-muted-foreground" data-testid="ability-card-forms-summary">
+                        <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.forms.title")}</span>{" "}
+                        {formCountsText(a)}
+                      </summary>
+                      <p className="mt-1 text-[0.72rem] leading-5 text-muted-foreground">{t("domainsPage.abilityCatalog.forms.note")}</p>
+                      {abilityFormGroups(a, locale).map((group) => (
+                        <div key={group.kind} className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid={`ability-card-forms-${group.kind}`}>
+                          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{formKindLabel[group.kind]}</span>
+                          {group.items.map((item) => (
+                            <span key={item} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{item}</span>
+                          ))}
+                        </div>
+                      ))}
+                    </details>
+                  ) : (
+                    <span className="text-xs text-muted-foreground" data-testid="ability-card-forms-none">{t("domainsPage.abilityCatalog.forms.none")}</span>
+                  )}
+                  <a
+                    href={abilityHref(a.id)}
+                    data-testid="ability-catalog-explain"
+                    className="inline-flex min-h-11 items-center whitespace-nowrap text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs"
+                  >
+                    {t("domainsPage.abilityCatalog.explainLink")} →
+                  </a>
+                </div>
               </li>
             ))}
           </ul>

@@ -83,6 +83,27 @@ type AbilityI18nShape = {
   pack_i18n?: LocalizedFieldMap | null;
 };
 
+/**
+ * 这项能力在 `locale` 上有没有「自己的」解释（overlay 块，或者中文底盘）。
+ * 和 localizeAbilityDescription 不同：后者一定会回退出一个字符串，这里回答的是
+ * 「这一句是这种语言写的，还是从别的语言回退来的」——多语言解释的覆盖度、
+ * 以及回退提示都靠它。
+ */
+export function abilityHasOwnExplanation(
+  ability: (AbilityI18nShape & { i18n?: LocalizedFieldMap | null }) | null | undefined,
+  locale: string,
+): boolean {
+  if (!ability) return false;
+  const tag = normalizeUiLocale(locale);
+  const block = blockAt(ability.i18n ?? null, tag);
+  if (block && (textAt(block, "description") || textAt(block, "label"))) return true;
+  // 底盘字段是中文正文（本文件顶部的回退规则）：zh / zh-* 有中文底盘即算自有解释。
+  if (tag === "zh" || tag.startsWith("zh-")) {
+    return Boolean((ability.description ?? "").trim() || (ability.label ?? "").trim());
+  }
+  return false;
+}
+
 export function localizeAbilityLabel(ability: AbilityI18nShape | null | undefined, locale: string): string {
   if (!ability) return "";
   return pickLocalizedText({
@@ -162,4 +183,59 @@ export function localizeNamedLabel(
   locale: string,
 ): string {
   return localizeDomainLabel(entity, locale);
+}
+// ── 能力结构化解释（何时用 / 交付什么 / 边界）────────────────────────────────
+//
+// 目录里的 `explain` 是可选块：whenToUse 一句、delivers/boundaries 各若干条。
+// 底盘是中文；`explain.i18n.<locale>` 是各语言 overlay（与 label/description 的
+// i18n 同一套覆盖规则）。`own` 告诉读面这段话是不是该语言自己写的：
+//   · 请求语言有 overlay     → own=true
+//   · 否则退到 en overlay    → own=false（回退）
+//   · 再没有就退到底盘（zh） → own=false
+export type AbilityExplainBlock = {
+  whenToUse?: string;
+  delivers?: string[];
+  boundaries?: string[];
+};
+type AbilityExplainShape = {
+  explain?: (AbilityExplainBlock & { i18n?: LocalizedFieldMap | null }) | null;
+};
+export type LocalizedAbilityExplain = {
+  whenToUse: string;
+  delivers: string[];
+  boundaries: string[];
+  own: boolean;
+  /** 这段话实际来自哪种语言（回退提示用：zh-CN / en / 请求的 locale）。 */
+  source: string;
+};
+
+function readExplainBlock(block: unknown): LocalizedAbilityExplain | null {
+  if (!block || typeof block !== "object") return null;
+  const b = block as AbilityExplainBlock;
+  const whenToUse = typeof b.whenToUse === "string" ? b.whenToUse.trim() : "";
+  const list = (v: unknown): string[] =>
+    Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean) : [];
+  const delivers = list(b.delivers);
+  const boundaries = list(b.boundaries);
+  if (!whenToUse && !delivers.length && !boundaries.length) return null;
+  return { whenToUse, delivers, boundaries, own: false, source: "zh-CN" };
+}
+
+export function localizeAbilityExplain(
+  ability: AbilityExplainShape | null | undefined,
+  locale: string,
+): LocalizedAbilityExplain | null {
+  const explain = ability?.explain;
+  if (!explain || typeof explain !== "object") return null;
+  const tag = normalizeUiLocale(locale);
+  const overlayMap = (explain.i18n ?? null) as LocalizedFieldMap | null;
+  if (tag === "zh" || tag.startsWith("zh-")) {
+    const base = readExplainBlock(explain);
+    return base ? { ...base, own: true, source: "zh-CN" } : null;
+  }
+  const own = readExplainBlock(blockAt(overlayMap, tag));
+  if (own) return { ...own, own: true, source: tag };
+  const en = readExplainBlock(blockAt(overlayMap, "en"));
+  if (en) return { ...en, source: "en" };
+  return readExplainBlock(explain);
 }

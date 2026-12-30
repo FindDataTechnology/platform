@@ -6026,16 +6026,80 @@
      "op": "legal.statute-validity",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "法条效力"
+     "title": "法条效力",
+     "title_i18n": {
+      "en": "Statute validity",
+      "es": "Vigencia de la norma",
+      "fr": "Validité du texte",
+      "ja": "法令の効力"
+     }
     },
     {
      "op": "legal.case-list",
      "type": "list",
      "gate": "dashboard.read",
-     "title": "相关案例"
+     "title": "相关案例",
+     "title_i18n": {
+      "en": "Related cases",
+      "es": "Casos relacionados",
+      "fr": "Affaires liées",
+      "ja": "関連判例"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "写法律文书或论证前，需要确认法条是否现行有效、沿革如何，并找到可引用的案例与法律概念关系时。",
+    "delivers": [
+     "带效力与生命周期状态的法条检索结果",
+     "案例检索报告与法律概念关系图"
+    ],
+    "boundaries": [
+     "检索与核验结论，不替代律师的法律意见与出庭代理"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Before writing a legal document or argument, when you need to confirm a statute is in force and how it evolved, and find citable cases and concept relations.",
+      "delivers": [
+       "Statute search results with validity and lifecycle status",
+       "Case retrieval report and a legal concept map"
+      ],
+      "boundaries": [
+       "Retrieval and verification only — it does not replace a lawyer's opinion or court representation."
+      ]
+     },
+     "es": {
+      "whenToUse": "Antes de redactar un escrito o argumento jurídico, cuando hace falta confirmar si una norma está vigente y su evolución, y encontrar casos y relaciones de conceptos citables.",
+      "delivers": [
+       "Resultados de búsqueda de normas con vigencia y ciclo de vida",
+       "Informe de búsqueda de casos y mapa de conceptos jurídicos"
+      ],
+      "boundaries": [
+       "Solo recuperación y verificación; no sustituye el dictamen de un abogado ni la representación ante los tribunales."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Avant de rédiger un acte ou un argument juridique, pour vérifier qu'un texte est en vigueur et son évolution, et trouver des affaires et relations de notions citables.",
+      "delivers": [
+       "Résultats de recherche de textes avec validité et cycle de vie",
+       "Rapport de recherche d'affaires et carte des notions juridiques"
+      ],
+      "boundaries": [
+       "Recherche et vérification uniquement — ne remplace ni l'avis d'un avocat ni sa représentation en justice."
+      ]
+     },
+     "ja": {
+      "whenToUse": "法務文書や主張を書く前に、条文が現行有効か・沿革はどうか、引用できる判例や概念関係を確認したいとき。",
+      "delivers": [
+       "効力とライフサイクル状態付きの条文検索結果",
+       "判例検索レポートと法的概念の関係図"
+      ],
+      "boundaries": [
+       "検索と検証のみ。弁護士の法的意見や法廷代理を代替しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "contract-review",
@@ -6079,6 +6143,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要对一份中国法合同做系统性风险审查、输出风险清单和修订对比时。",
+    "delivers": [
+     "以行业审查卡为骨架的逐条审查结论",
+     "风险清单、审查备忘录与修订对比表"
+    ],
+    "boundaries": [
+     "审查意见基于提交的文本，不构成正式的律师法律意见书"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "When you need a systematic risk review of a PRC-law contract with a risk list and revision comparison.",
+      "delivers": [
+       "Clause-by-clause findings built on industry review cards",
+       "Risk list, review memo and redline comparison"
+      ],
+      "boundaries": [
+       "The review reflects the submitted text only and is not a formal legal opinion."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando hace falta una revisión sistemática de riesgos de un contrato bajo derecho chino, con lista de riesgos y comparación de cambios.",
+      "delivers": [
+       "Conclusiones cláusula por cláusula basadas en tarjetas de revisión sectoriales",
+       "Lista de riesgos, memorando de revisión y comparación de cambios"
+      ],
+      "boundaries": [
+       "La revisión se basa solo en el texto aportado y no constituye un dictamen jurídico formal."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour mener une revue de risques systématique d'un contrat de droit chinois, avec liste de risques et comparaison des modifications.",
+      "delivers": [
+       "Conclusions clause par clause à partir des fiches de revue sectorielles",
+       "Liste des risques, note de revue et comparaison des modifications"
+      ],
+      "boundaries": [
+       "La revue repose sur le texte fourni et ne constitue pas un avis juridique formel."
+      ]
+     },
+     "ja": {
+      "whenToUse": "中国法の契約を体系的にリスクレビューし、リスク一覧と修正比較を出したいとき。",
+      "delivers": [
+       "業界レビューカードに基づく条項ごとの結論",
+       "リスク一覧・レビュー覚書・修正比較表"
+      ],
+      "boundaries": [
+       "提出テキストに基づく所見であり、正式な弁護士意見書ではありません。"
+      ]
+     }
     }
    }
   },
@@ -6124,6 +6240,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "代理民事案件、需要按九步流程理清事实、争点、证据与诉讼路径时。",
+    "delivers": [
+     "民事案件九步工作流梳理（事实/争点/证据）",
+     "诉讼路径与请求建议"
+    ],
+    "boundaries": [
+     "流程梳理与建议，不替代律师的诉讼策略与出庭"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Handling a civil case and needing facts, issues, evidence and litigation path laid out in the nine-step workflow.",
+      "delivers": [
+       "Nine-step civil case breakdown (facts, issues, evidence)",
+       "Litigation path and claim recommendations"
+      ],
+      "boundaries": [
+       "Workflow analysis and advice — not a substitute for a lawyer's strategy or court appearance."
+      ]
+     },
+     "es": {
+      "whenToUse": "Al preparar un caso civil y necesitar ordenar hechos, cuestiones, pruebas y vía procesal con el flujo de nueve pasos.",
+      "delivers": [
+       "Desglose del caso civil en nueve pasos (hechos, cuestiones, pruebas)",
+       "Ruta procesal y recomendaciones de pretensión"
+      ],
+      "boundaries": [
+       "Análisis y recomendaciones; no sustituye la estrategia del abogado ni la vista."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour instruire une affaire civile en ordonnant faits, points de litige, preuves et voie procédurale selon le parcours en neuf étapes.",
+      "delivers": [
+       "Analyse de l'affaire civile en neuf étapes (faits, litiges, preuves)",
+       "Voie procédurale et recommandations de demandes"
+      ],
+      "boundaries": [
+       "Analyse et conseils — ne remplace pas la stratégie de l'avocat ni l'audience."
+      ]
+     },
+     "ja": {
+      "whenToUse": "民事事件を進めるにあたり、事実・争点・証拠・訴訟経路を九ステップで整理したいとき。",
+      "delivers": [
+       "九ステップの民事ワークフロー整理（事実・争点・証拠）",
+       "訴訟経路と請求の提案"
+      ],
+      "boundaries": [
+       "フローの整理と助言であり、弁護士の訴訟戦略や出廷の代替ではありません。"
+      ]
+     }
     }
    }
   },
@@ -6172,6 +6340,58 @@
     "ja": {
      "label": "Lex · 法務ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "办理刑事案件，需要梳理辩护流程、评估认罪认罚与不起诉条件、准备庭审发问提纲时。",
+    "delivers": [
+     "刑事辩护工作流梳理",
+     "认罪认罚与不起诉评估、庭审发问提纲"
+    ],
+    "boundaries": [
+     "评估与提纲仅作准备参考，不替代执业刑辩律师"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Working a criminal case and needing the defense workflow, plea/non-prosecution assessment and a trial examination outline.",
+      "delivers": [
+       "Criminal defense workflow breakdown",
+       "Plea and non-prosecution assessment, trial examination outline"
+      ],
+      "boundaries": [
+       "Preparation material only — not a substitute for a licensed defense lawyer."
+      ]
+     },
+     "es": {
+      "whenToUse": "Al llevar un caso penal y necesitar el flujo de defensa, la evaluación de conformidad/no acusación y el esquema de interrogatorio.",
+      "delivers": [
+       "Desglose del flujo de defensa penal",
+       "Evaluación de conformidad y no acusación; esquema de examen en juicio"
+      ],
+      "boundaries": [
+       "Material de preparación; no sustituye a un abogado defensor con licencia."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour traiter une affaire pénale : parcours de la défense, évaluation du plaider-coupable / non-poursuite et canevas d'interrogatoire.",
+      "delivers": [
+       "Analyse du parcours de la défense pénale",
+       "Évaluation de plaider-coupable et de non-poursuite ; canevas d'examen à l'audience"
+      ],
+      "boundaries": [
+       "Support de préparation — ne remplace pas un avocat défenseur habilité."
+      ]
+     },
+     "ja": {
+      "whenToUse": "刑事事件で、弁護フローの整理、認罪認罰・不起訴の評価、公判尋問のアウトライン作成が必要なとき。",
+      "delivers": [
+       "刑事弁護ワークフローの整理",
+       "認罪認罰・不起訴の評価、公判尋問のアウトライン"
+      ],
+      "boundaries": [
+       "準備資料であり、有資格の弁護人を代替しません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -6218,6 +6438,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "遇到劳动仲裁、劳动赔偿或人身损害赔偿计算问题时。",
+    "delivers": [
+     "劳动仲裁流程梳理",
+     "劳动赔偿与人身损害赔偿计算"
+    ],
+    "boundaries": [
+     "计算结果依输入参数，最终以裁审机关认定为准"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Dealing with labor arbitration, labor compensation or personal injury compensation calculations.",
+      "delivers": [
+       "Labor arbitration workflow breakdown",
+       "Labor compensation and personal injury compensation calculations"
+      ],
+      "boundaries": [
+       "Results depend on the inputs given; the adjudicating authority has the final say."
+      ]
+     },
+     "es": {
+      "whenToUse": "Ante un arbitraje laboral o el cálculo de indemnizaciones laborales o por daños personales.",
+      "delivers": [
+       "Desglose del flujo de arbitraje laboral",
+       "Cálculo de indemnización laboral y por daños personales"
+      ],
+      "boundaries": [
+       "Los resultados dependen de los datos introducidos; decide la autoridad competente."
+      ]
+     },
+     "fr": {
+      "whenToUse": "En cas d'arbitrage du travail ou pour calculer des indemnités de licenciement ou de dommage corporel.",
+      "delivers": [
+       "Analyse du parcours d'arbitrage du travail",
+       "Calcul des indemnités de travail et de dommage corporel"
+      ],
+      "boundaries": [
+       "Les résultats dépendent des données saisies ; l'autorité de jugement tranche en dernier ressort."
+      ]
+     },
+     "ja": {
+      "whenToUse": "労働仲裁や、労働賠償・人身損害賠償の計算が必要なとき。",
+      "delivers": [
+       "労働仲裁フローの整理",
+       "労働賠償・人身損害賠償の計算"
+      ],
+      "boundaries": [
+       "計算結果は入力値に依存し、最終判断は裁決機関に委ねます。"
+      ]
+     }
     }
    }
   },
@@ -6266,6 +6538,58 @@
     "ja": {
      "label": "Lex · 法務ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "需要起草诉讼文书、整理证据卡，或把材料转成要素式文书时。",
+    "delivers": [
+     "诉讼文书草稿",
+     "证据卡整理结果与要素式文书"
+    ],
+    "boundaries": [
+     "草稿需由经办人核对事实与署名后提交"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Drafting litigation documents, organizing evidence cards, or converting materials into element-based filings.",
+      "delivers": [
+       "Litigation document drafts",
+       "Organized evidence cards and element-based filings"
+      ],
+      "boundaries": [
+       "Drafts must be checked against the facts and signed by the responsible person before filing."
+      ]
+     },
+     "es": {
+      "whenToUse": "Al redactar escritos procesales, ordenar fichas de prueba o convertir materiales en escritos por elementos.",
+      "delivers": [
+       "Borradores de escritos procesales",
+       "Fichas de prueba ordenadas y escritos por elementos"
+      ],
+      "boundaries": [
+       "Los borradores deben ser revisados en los hechos y firmados por el responsable."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour rédiger des actes de procédure, organiser des fiches de preuve ou convertir des pièces en écritures par éléments.",
+      "delivers": [
+       "Brouillons d'actes de procédure",
+       "Fiches de preuve organisées et écritures par éléments"
+      ],
+      "boundaries": [
+       "Les brouillons doivent être vérifiés sur les faits et signés par le responsable."
+      ]
+     },
+     "ja": {
+      "whenToUse": "訴訟文書の起案、証拠カードの整理、要素式文書への変換が必要なとき。",
+      "delivers": [
+       "訴訟文書のドラフト",
+       "整理済み証拠カードと要素式文書"
+      ],
+      "boundaries": [
+       "ドラフトは事実確認と担当者署名のうえ提出してください。"
+      ]
+     }
+    }
    }
   },
   {
@@ -6311,6 +6635,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要按政策原文提取适用范围与名义方向，或跟踪政治主体的公开信息与出处时。",
+    "delivers": [
+     "基于原文的政策范围与方向解读",
+     "政治主体公开信息与出处轨迹"
+    ],
+    "boundaries": [
+     "只做原文解读与公开信息追踪，不做政治立场判断"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Extracting scope and nominal direction from policy text, or tracking public records and sources of political entities.",
+      "delivers": [
+       "Scope and direction reading grounded in the original text",
+       "Public-information trail with sources for political entities"
+      ],
+      "boundaries": [
+       "Text interpretation and public-record tracking only — no political stance judgement."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para extraer alcance y dirección nominal del texto de una política o seguir información pública y fuentes de entidades políticas.",
+      "delivers": [
+       "Lectura de alcance y dirección basada en el texto original",
+       "Rastro de información pública con fuentes de entidades políticas"
+      ],
+      "boundaries": [
+       "Solo interpretación de textos y seguimiento de registros públicos; sin juicios de postura política."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour extraire d'un texte de politique sa portée et sa direction nominale, ou suivre les informations publiques et sources d'entités politiques.",
+      "delivers": [
+       "Lecture de la portée et de l'orientation fondée sur le texte original",
+       "Trace des informations publiques sourcées des entités politiques"
+      ],
+      "boundaries": [
+       "Interprétation de textes et suivi de sources publiques uniquement — sans jugement de position politique."
+      ]
+     },
+     "ja": {
+      "whenToUse": "政策原文から適用範囲と名目的な方向を抽出したり、政治主体の公開情報と出典を追跡したいとき。",
+      "delivers": [
+       "原文に基づく政策の範囲と方向の読み解き",
+       "政治主体の公開情報と出典の追跡"
+      ],
+      "boundaries": [
+       "原文解釈と公開情報の追跡のみで、政治的立場の判断は行いません。"
+      ]
+     }
     }
    }
   },
@@ -6365,6 +6741,58 @@
     "ja": {
      "label": "Lex · 法務セルフサービス"
     }
+   },
+   "explain": {
+    "whenToUse": "普通人遇到消费维权、人身损害、治安应对、婚姻家事等问题需要分流与指引时。",
+    "delivers": [
+     "问题分流与应对建议",
+     "和解协议与法律文书草稿"
+    ],
+    "boundaries": [
+     "自助指引与草稿，复杂情形应转执业律师"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "A member of the public facing consumer rights, injury, public-security or family matters needs triage and guidance.",
+      "delivers": [
+       "Issue triage and response guidance",
+       "Settlement agreement and legal document drafts"
+      ],
+      "boundaries": [
+       "Self-help guidance and drafts only; complex matters should go to a licensed lawyer."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando una persona sin formación jurídica enfrenta consumo, daños, seguridad pública o familia y necesita orientación.",
+      "delivers": [
+       "Clasificación del problema y orientación de respuesta",
+       "Borradores de acuerdo de transacción y documentos legales"
+      ],
+      "boundaries": [
+       "Orientación de autoayuda y borradores; los casos complejos deben pasar a un abogado."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Lorsqu'un particulier confronté à la consommation, un dommage, la sécurité publique ou la famille a besoin d'être orienté.",
+      "delivers": [
+       "Orientation du problème et conseils de réponse",
+       "Brouillons de protocole d'accord et de documents juridiques"
+      ],
+      "boundaries": [
+       "Orientation en autonomie et brouillons ; les situations complexes doivent être confiées à un avocat."
+      ]
+     },
+     "ja": {
+      "whenToUse": "一般の人が消費トラブル・人身損害・治安対応・婚姻家事などで、切り分けと案内を必要とするとき。",
+      "delivers": [
+       "問題の切り分けと対応の助言",
+       "和解契約書・法務文書のドラフト"
+      ],
+      "boundaries": [
+       "自助向けの案内とドラフトであり、複雑な案件は弁護士へ相談してください。"
+      ]
+     }
+    }
    }
   },
   {
@@ -6415,6 +6843,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要把一个案件或一份合同的全套材料收进同一工作台，按流程梳理事实、审查合同并整理证据时。",
+    "delivers": [
+     "同一事项内的民事九步/合同审查/证据卡工作底稿",
+     "可转成要素化交付的工作底稿"
+    ],
+    "boundaries": [
+     "所有结论须标注证据与法条依据；不替代律师判断与出庭"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "You want one case or contract gathered in a single matter workspace: facts, contract review and evidence cards.",
+      "delivers": [
+       "Matter working papers for civil nine-step, contract review and evidence cards",
+       "Working papers convertible into element-based deliverables"
+      ],
+      "boundaries": [
+       "Every conclusion must cite evidence and statutes; it does not replace a lawyer's judgement or appearance."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando quieres reunir un caso o contrato completo en un mismo espacio de trabajo: hechos, revisión de contrato y fichas de prueba.",
+      "delivers": [
+       "Papeles de trabajo del asunto: nueve pasos civil, revisión de contrato y fichas de prueba",
+       "Papeles convertibles en entregables por elementos"
+      ],
+      "boundaries": [
+       "Toda conclusión debe citar pruebas y normas; no sustituye el juicio del abogado ni la vista."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour réunir une affaire ou un contrat complet dans un même espace de travail : faits, revue de contrat et fiches de preuve.",
+      "delivers": [
+       "Feuilles de travail de l'affaire : neuf étapes civil, revue de contrat, fiches de preuve",
+       "Feuilles convertibles en livrables par éléments"
+      ],
+      "boundaries": [
+       "Chaque conclusion doit citer preuves et textes ; ne remplace pas le jugement de l'avocat ni l'audience."
+      ]
+     },
+     "ja": {
+      "whenToUse": "事件や契約の資料一式を同じワークスペースに集め、事実整理・契約レビュー・証拠整理を行いたいとき。",
+      "delivers": [
+       "同一案件の作業底稿（民事九ステップ・契約レビュー・証拠カード）",
+       "要素式成果物に変換できる作業底稿"
+      ],
+      "boundaries": [
+       "すべての結論に証拠と法令根拠の明示が必要。弁護士の判断や出廷を代替しません。"
+      ]
+     }
     }
    }
   },
@@ -6479,18 +6959,82 @@
      "op": "law.review-table",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "审查表"
+     "title": "审查表",
+     "title_i18n": {
+      "en": "Review table",
+      "es": "Tabla de revisión",
+      "fr": "Tableau de revue",
+      "ja": "審査表"
+     }
     },
     {
      "op": "law.citation-check",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "引证核验通过率"
+     "title": "引证核验通过率",
+     "title_i18n": {
+      "en": "Citation pass rate",
+      "es": "Tasa de citas verificadas",
+      "fr": "Taux de citations vérifiées",
+      "ja": "引用検証通過率"
+     }
     }
    ],
    "actions": [
     "law.citation-check"
-   ]
+   ],
+   "explain": {
+    "whenToUse": "需要逐条输出审查结论，并逐项标注引证核验状态与法条效力时。",
+    "delivers": [
+     "逐条审查表（含 ok/warn/fail/unverified 核验状态）",
+     "经效力与生命周期核查的法条依据"
+    ],
+    "boundaries": [
+     "核验状态反映数据面结果，仍须人工复核存疑条目"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "You need clause-by-clause conclusions with a citation verification status and statute validity for each item.",
+      "delivers": [
+       "Clause-by-clause review table (ok/warn/fail/unverified)",
+       "Statute bases checked for validity and lifecycle"
+      ],
+      "boundaries": [
+       "Verification status reflects the data plane only; doubtful items still need human review."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando necesitas conclusiones cláusula por cláusula con estado de verificación de citas y vigencia de cada norma.",
+      "delivers": [
+       "Tabla de revisión cláusula por cláusula (ok/warn/fail/unverified)",
+       "Bases legales verificadas en vigencia y ciclo de vida"
+      ],
+      "boundaries": [
+       "El estado refleja solo los datos; los puntos dudosos requieren revisión humana."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour produire des conclusions clause par clause avec statut de vérification des citations et validité du texte pour chaque ligne.",
+      "delivers": [
+       "Tableau de revue clause par clause (ok/warn/fail/unverified)",
+       "Fondements textuels vérifiés (validité et cycle de vie)"
+      ],
+      "boundaries": [
+       "Le statut ne reflète que le plan de données ; les points douteux exigent une relecture humaine."
+      ]
+     },
+     "ja": {
+      "whenToUse": "条項ごとのレビュー結論に、引用検証ステータスと条文の効力を併記したいとき。",
+      "delivers": [
+       "条項ごとのレビュー表（ok/warn/fail/unverified 付き）",
+       "効力とライフサイクルを検証した法令根拠"
+      ],
+      "boundaries": [
+       "検証状態はデータ面の結果であり、疑わしい項目は人による再確認が必要です。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "deliverable-export",
@@ -6535,6 +7079,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要把审查结果导出成可交付的报告、清单或带修订批注的 Word 稿时。",
+    "delivers": [
+     "Markdown/Word 审查报告与引证清单 CSV",
+     "带 w:ins 修订与批注的 Word 修订稿、含 size/sha256 manifest 的交付包 zip"
+    ],
+    "boundaries": [
+     "导出不改写原始审查结论；修订稿需人工确认后定稿"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Exporting review results as deliverable reports, registers or a Word file with tracked changes and comments.",
+      "delivers": [
+       "Markdown/Word review report and citation register CSV",
+       "Word redline with w:ins revisions and comments, plus a delivery zip with a size/sha256 manifest"
+      ],
+      "boundaries": [
+       "Export does not rewrite conclusions; redlines need human confirmation before finalizing."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando hay que exportar resultados de revisión como informes, listas o un Word con cambios y comentarios.",
+      "delivers": [
+       "Informe de revisión en Markdown/Word y CSV de citas",
+       "Word con revisiones w:ins y comentarios, y zip con manifiesto size/sha256"
+      ],
+      "boundaries": [
+       "Exportar no reescribe conclusiones; los borradores con cambios requieren confirmación humana."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour exporter les résultats d'une revue en rapport, registre ou document Word avec modifications et commentaires.",
+      "delivers": [
+       "Rapport de revue Markdown/Word et CSV des citations",
+       "Word avec révisions w:ins et commentaires, plus un zip avec manifeste size/sha256"
+      ],
+      "boundaries": [
+       "L'export ne réécrit pas les conclusions ; les versions révisées exigent une validation humaine."
+      ]
+     },
+     "ja": {
+      "whenToUse": "レビュー結果を、報告書・一覧・変更履歴とコメント付きの Word として納品したいとき。",
+      "delivers": [
+       "Markdown/Word レビュー報告書と引用一覧 CSV",
+       "w:ins 変更履歴とコメント付き Word、size/sha256 manifest 入り zip"
+      ],
+      "boundaries": [
+       "エクスポートは結論を書き換えません。改訂稿は人による確認後に確定します。"
+      ]
+     }
     }
    }
   },
@@ -6581,6 +7177,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要对多份文件批量做合同审查并汇总风险与引证核验时。",
+    "delivers": [
+     "批量合同审查结果（单次上限 120 格）",
+     "逐份风险与引证核验汇总，可批量导出 CSV"
+    ],
+    "boundaries": [
+     "超上限需分批提交；结论仍逐份以提交文本为限"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Running contract review across many files at once and summarizing risks and citation checks.",
+      "delivers": [
+       "Batch contract review results (up to 120 slots per run)",
+       "Per-file risk and citation summary, exportable to CSV"
+      ],
+      "boundaries": [
+       "Above the limit, split into batches; each conclusion is still bounded by the submitted text."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para revisar contratos de forma masiva y resumir riesgos y verificaciones de citas.",
+      "delivers": [
+       "Resultados de revisión masiva (hasta 120 espacios por vez)",
+       "Resumen de riesgos y citas por archivo, exportable a CSV"
+      ],
+      "boundaries": [
+       "Por encima del límite, dividir en lotes; cada conclusión se limita al texto presentado."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour réviser des contrats en masse et résumer risques et vérifications de citations.",
+      "delivers": [
+       "Résultats de revue par lots (jusqu'à 120 emplacements par exécution)",
+       "Synthèse des risques et citations par fichier, exportable en CSV"
+      ],
+      "boundaries": [
+       "Au-delà de la limite, découper en lots ; chaque conclusion reste limitée au texte soumis."
+      ]
+     },
+     "ja": {
+      "whenToUse": "複数ファイルの契約レビューを一括で行い、リスクと引用検証を集計したいとき。",
+      "delivers": [
+       "一括契約レビュー結果（1回最大120枠）",
+       "ファイル別のリスク・引用検証サマリー（CSV 一括出力可）"
+      ],
+      "boundaries": [
+       "上限を超える場合は分割投入。結論は提出テキストの範囲に限られます。"
+      ]
+     }
     }
    }
   },
@@ -6633,6 +7281,58 @@
     },
     "ja": {
      "label": "Lex · 法務ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "按劳动争议、刑事辩护、政策解读等垂直场景加载对应行业审查卡与合规模块时。",
+    "delivers": [
+     "垂直场景的行业审查卡与技能模板",
+     "逐项法条依据与适用边界"
+    ],
+    "boundaries": [
+     "模块按场景提供，不覆盖未收录的行业或法域"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Loading industry review cards and compliance modules for vertical scenarios such as labor disputes, criminal defense or policy reading.",
+      "delivers": [
+       "Industry review cards and skill templates per vertical",
+       "Statute bases and application boundaries item by item"
+      ],
+      "boundaries": [
+       "Modules cover only the listed verticals and jurisdictions, not every industry."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para cargar tarjetas de revisión y módulos de cumplimiento de sectores como laboral, penal o lectura de políticas.",
+      "delivers": [
+       "Tarjetas sectoriales y plantillas de habilidades por vertical",
+       "Base normativa y límites de aplicación por punto"
+      ],
+      "boundaries": [
+       "Los módulos cubren solo los verticales listados, no todas las industrias."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour charger les fiches de revue et modules de conformité des domaines tels que travail, pénal ou lecture des politiques.",
+      "delivers": [
+       "Fiches sectorielles et modèles de compétences par verticale",
+       "Fondement textuel et limites d'application, point par point"
+      ],
+      "boundaries": [
+       "Les modules ne couvrent que les verticales listées, pas toutes les industries."
+      ]
+     },
+     "ja": {
+      "whenToUse": "劳动争议・刑事弁護・政策解読など縦割りシーン向けの業界レビューカードとコンプライアンスモジュールを読み込みたいとき。",
+      "delivers": [
+       "シーン別の業界レビューカードとスキルテンプレート",
+       "項目ごとの法令根拠と適用範囲"
+      ],
+      "boundaries": [
+       "収録済みのシーンに限られ、すべての業界・法域を網羅しません。"
+      ]
+     }
     }
    }
   },
@@ -6693,16 +7393,80 @@
      "op": "ontology.entities",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "实体列表"
+     "title": "实体列表",
+     "title_i18n": {
+      "en": "Entity list",
+      "es": "Lista de entidades",
+      "fr": "Liste des entités",
+      "ja": "エンティティ一覧"
+     }
     },
     {
      "op": "ontology.relations",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "关系图谱"
+     "title": "关系图谱",
+     "title_i18n": {
+      "en": "Relation graph",
+      "es": "Grafo de relaciones",
+      "fr": "Graphe de relations",
+      "ja": "関係グラフ"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "需要读取数据本体域的实体声明，判断某实体能否按 silver/gold 质量门代表 actor 执行时。",
+    "delivers": [
+     "实体声明（external_key、kind、tier、keys、display_columns）",
+     "按 silver/gold 质量门的可否代表判断（gold 需人工签名）"
+    ],
+    "boundaries": [
+     "gold 质量门必须人工签名，不由系统自动授予"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading entity declarations in the ontology domain to decide whether an entity can act as an actor under the silver/gold quality gate.",
+      "delivers": [
+       "Entity declarations (external_key, kind, tier, keys, display_columns)",
+       "Silver/gold gate decision on actor eligibility (gold needs a human signature)"
+      ],
+      "boundaries": [
+       "Gold tier always requires a human signature; the system never grants it automatically."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para leer declaraciones de entidades del dominio ontológico y decidir si una entidad puede actuar como actor según la compuerta silver/gold.",
+      "delivers": [
+       "Declaraciones de entidades (external_key, kind, tier, keys, display_columns)",
+       "Decisión de elegibilidad por compuerta silver/gold (gold requiere firma humana)"
+      ],
+      "boundaries": [
+       "El nivel gold siempre exige firma humana; el sistema no lo concede automáticamente."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour lire les déclarations d'entités du domaine ontologique et décider si une entité peut agir comme acteur selon le seuil silver/gold.",
+      "delivers": [
+       "Déclarations d'entités (external_key, kind, tier, keys, display_columns)",
+       "Décision d'éligibilité silver/gold (gold exige une signature humaine)"
+      ],
+      "boundaries": [
+       "Le niveau gold exige toujours une signature humaine ; le système ne l'accorde jamais seul."
+      ]
+     },
+     "ja": {
+      "whenToUse": "オントロジー領域のエンティティ宣言を読み、silver/gold 品質ゲートの下で actor として実行可能か判断したいとき。",
+      "delivers": [
+       "エンティティ宣言（external_key、kind、tier、keys、display_columns）",
+       "silver/gold ゲートによる実行可否の判断（gold は人工署名が必要）"
+      ],
+      "boundaries": [
+       "gold は必ず人工署名が必要で、システムが自動付与することはありません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "legal-kg-citation-trace",
@@ -6746,6 +7510,58 @@
     },
     "ja": {
      "label": "データオントロジーワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要沿法律知识图谱追溯法条引用方、被推翻或被取代的链路时。",
+    "delivers": [
+     "带 provenance 的引证清单",
+     "相关实体、引用方与推翻/取代链路"
+    ],
+    "boundaries": [
+     "只读查询；渠道内容以图谱数据为准，不自行补全缺失引用"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Tracing who cites a statute, or which links were overruled or superseded, through the legal knowledge graph.",
+      "delivers": [
+       "Citation list with provenance",
+       "Related entities, citing parties, overruled/superseded chains"
+      ],
+      "boundaries": [
+       "Read-only queries; results reflect graph data and missing citations are not invented."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para rastrear citantes de una norma o los enlaces anulados/sustituidos en el grafo de conocimiento jurídico.",
+      "delivers": [
+       "Lista de citas con procedencia",
+       "Entidades relacionadas, citantes y cadenas anuladas/sustituidas"
+      ],
+      "boundaries": [
+       "Consultas de solo lectura; los resultados reflejan el grafo y no se inventan citas ausentes."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour tracer les citants d'un texte ou les liens annulés/remplacés dans le graphe de connaissances juridiques.",
+      "delivers": [
+       "Liste de citations avec provenance",
+       "Entités liées, citants et chaînes annulées/remplacées"
+      ],
+      "boundaries": [
+       "Requêtes en lecture seule ; les résultats reflètent le graphe, sans citer de références manquantes."
+      ]
+     },
+     "ja": {
+      "whenToUse": "法的知識グラフで条文の引用元や、覆された・置き換えられたリンクを追いたいとき。",
+      "delivers": [
+       "provenance 付きの引用一覧",
+       "関連エンティティ・引用元・推翻／置換の連鎖"
+      ],
+      "boundaries": [
+       "読み取り専用の照会。結果はグラフのデータに基づき、欠落した引用を補いません。"
+      ]
+     }
     }
    }
   },
@@ -6792,6 +7608,58 @@
     "ja": {
      "label": "智語 · 同席アバターワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "人与自己的智能体分身需要在同一个语音/会议空间同场对话并回溯发言时。",
+    "delivers": [
+     "同场会议室里人与分身的可分开、可回溯发言",
+     "分身在场与授权状态的单一读面"
+    ],
+    "boundaries": [
+     "分身在场与发言权限以实际授权状态为准"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "A person and their agent avatar need to talk in the same voice/meeting space with separable, replayable turns.",
+      "delivers": [
+       "Separable, replayable turns for person and avatar in one room",
+       "A single read of avatar presence and authorization"
+      ],
+      "boundaries": [
+       "Presence and speaking permission follow the actual authorization state."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando una persona y su avatar de agente deben hablar en el mismo espacio de voz/reunión con turnos separables y reproducibles.",
+      "delivers": [
+       "Turnos separables y reproducibles de persona y avatar en una sala",
+       "Lectura única de presencia del avatar y autorización"
+      ],
+      "boundaries": [
+       "La presencia y el permiso para hablar dependen del estado real de autorización."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Quand une personne et son avatar d'agent doivent échanger dans le même espace vocal/réunion avec des tours séparables et rejouables.",
+      "delivers": [
+       "Tours séparables et rejouables entre personne et avatar dans une salle",
+       "Lecture unique de la présence de l'avatar et de l'autorisation"
+      ],
+      "boundaries": [
+       "La présence et le droit de parole suivent l'état réel d'autorisation."
+      ]
+     },
+     "ja": {
+      "whenToUse": "人と自分のエージェント分身が同じ音声・会議空間で対話し、発言を分けて振り返りたいとき。",
+      "delivers": [
+       "同じ会議室での人と分身の分離可能・追跡可能な発言",
+       "分身の在席と認可状態の単一ビュー"
+      ],
+      "boundaries": [
+       "在席と発言権限は実際の認可状態に従います。"
+      ]
+     }
+    }
    }
   },
   {
@@ -6837,6 +7705,58 @@
     },
     "ja": {
      "label": "智語 · 同席アバターワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要把同一场智语对话去重同步到多个 IM 群，或为网站嵌入发放不登录的访客席位时。",
+    "delivers": [
+     "企微/飞书/Telegram/公众号四平台的去重同步",
+     "权限止于本场的访客席位签发"
+    ],
+    "boundaries": [
+     "访客席位不登录且权限仅限本场对话，不延展到其他资源"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Mirroring one Zhiyu conversation across several IM groups without duplicates, or issuing login-free guest seats for website embeds.",
+      "delivers": [
+       "Deduplicated sync to WeCom/Feishu/Telegram/WeChat Official Accounts",
+       "Guest seats whose permission ends with this room"
+      ],
+      "boundaries": [
+       "Guest seats need no login and are scoped to this conversation only."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para sincronizar una misma conversación de Zhiyu en varios grupos IM sin duplicados, o emitir asientos de invitado sin inicio de sesión para webs.",
+      "delivers": [
+       "Sincronización sin duplicados a WeCom/Feishu/Telegram/cuentas oficiales de WeChat",
+       "Asientos de invitado con permiso limitado a esta sala"
+      ],
+      "boundaries": [
+       "Los asientos de invitado no requieren inicio de sesión y solo alcanzan esta conversación."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour répliquer une même conversation Zhiyu dans plusieurs groupes IM sans doublons, ou émettre des sièges invités sans connexion pour un site.",
+      "delivers": [
+       "Synchronisation dédoublonnée vers WeCom/Feishu/Telegram/comptes officiels WeChat",
+       "Sièges invités dont l'autorisation s'arrête à cette salle"
+      ],
+      "boundaries": [
+       "Les sièges invités se passent de connexion et se limitent à cette conversation."
+      ]
+     },
+     "ja": {
+      "whenToUse": "同じ智語の会話を複数の IM グループへ重複なく同期したり、サイト埋め込み用にログイン不要のゲスト席を発行したいとき。",
+      "delivers": [
+       "WeCom／Feishu／Telegram／WeChat 公式アカウントへの重複排除同期",
+       "この場限りの権限を持つゲスト席の発行"
+      ],
+      "boundaries": [
+       "ゲスト席はログイン不要で、権限はこの会話に限られます。"
+      ]
+     }
     }
    }
   },
@@ -6897,16 +7817,80 @@
      "op": "bench.batches",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "评测批次"
+     "title": "评测批次",
+     "title_i18n": {
+      "en": "Evaluation batches",
+      "es": "Lotes de evaluación",
+      "fr": "Lots d'évaluation",
+      "ja": "評価バッチ"
+     }
     },
     {
      "op": "bench.pass-rate",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "通过率"
+     "title": "通过率",
+     "title_i18n": {
+      "en": "Pass rate",
+      "es": "Tasa de aprobación",
+      "fr": "Taux de réussite",
+      "ja": "合格率"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "需要统一读取法律、政务、数据本体三域的评测批次与通过率时。",
+    "delivers": [
+     "评测批次的 contract_type、rubric_name、score、n_passed、n_criteria 与 domain",
+     "按域汇总的评测结果"
+    ],
+    "boundaries": [
+     "只读评测数据，不发起新的评测运行"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading evaluation batches and pass rates across the legal, government and ontology domains in one shape.",
+      "delivers": [
+       "contract_type, rubric_name, score, n_passed, n_criteria and domain per batch",
+       "Evaluation results grouped by domain"
+      ],
+      "boundaries": [
+       "Reads evaluation data only; it does not start new evaluation runs."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para leer lotes de evaluación y tasas de aprobación de los dominios jurídico, público y ontológico con un formato común.",
+      "delivers": [
+       "contract_type, rubric_name, score, n_passed, n_criteria y domain por lote",
+       "Resultados de evaluación agrupados por dominio"
+      ],
+      "boundaries": [
+       "Solo lectura de evaluación; no inicia nuevas ejecuciones."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour lire les lots d'évaluation et taux de réussite des domaines juridique, public et ontologique dans un format unique.",
+      "delivers": [
+       "contract_type, rubric_name, score, n_passed, n_criteria et domain par lot",
+       "Résultats d'évaluation regroupés par domaine"
+      ],
+      "boundaries": [
+       "Lecture seule des évaluations ; ne lance pas de nouvelles exécutions."
+      ]
+     },
+     "ja": {
+      "whenToUse": "法務・行政・オントロジー三領域の評価バッチと合格率を統一形式で読みたいとき。",
+      "delivers": [
+       "バッチごとの contract_type・rubric_name・score・n_passed・n_criteria・domain",
+       "領域別に集計した評価結果"
+      ],
+      "boundaries": [
+       "評価データの読み取りのみで、新規の評価実行は行いません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "info-source-dashboard",
@@ -6980,24 +7964,94 @@
      "op": "info-source.summary",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "信息源总数"
+     "title": "信息源总数",
+     "title_i18n": {
+      "en": "Total sources",
+      "es": "Fuentes totales",
+      "fr": "Sources totales",
+      "ja": "情報源の総数"
+     }
     },
     {
      "op": "info-source.recent",
      "type": "list",
      "gate": "dashboard.read",
-     "title": "最近更新"
+     "title": "最近更新",
+     "title_i18n": {
+      "en": "Recently updated",
+      "es": "Actualizado recientemente",
+      "fr": "Mis à jour récemment",
+      "ja": "最近の更新"
+     }
     },
     {
      "op": "info-source.coverage",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "覆盖度"
+     "title": "覆盖度",
+     "title_i18n": {
+      "en": "Coverage",
+      "es": "Cobertura",
+      "fr": "Couverture",
+      "ja": "カバレッジ"
+     }
     }
    ],
    "actions": [
     "info-source.summary"
-   ]
+   ],
+   "explain": {
+    "whenToUse": "需要自助取数、搭指标集与看板、做 PDF 语义检索或一键研究时。",
+    "delivers": [
+     "数据查询、实体集合与指标/看板搭建",
+     "PDF 语义检索、一键研究与头脑风暴、证券市场结构观察数据"
+    ],
+    "boundaries": [
+     "取数与看板基于已接入的数据源，未接入的来源会如实缺失"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Self-serve data fetching, building metric sets and dashboards, PDF semantic search or one-click research.",
+      "delivers": [
+       "Data queries, entity collections, metric sets and dashboards",
+       "PDF semantic search, one-click research and brainstorm, securities market structure data"
+      ],
+      "boundaries": [
+       "Data and boards only cover connected sources; missing sources are reported as missing."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para obtener datos por cuenta propia, construir conjuntos de métricas y paneles, o hacer búsqueda semántica en PDF e investigación rápida.",
+      "delivers": [
+       "Consultas de datos, colecciones de entidades y paneles de métricas",
+       "Búsqueda semántica en PDF, investigación rápida, lluvia de ideas y datos de estructura del mercado"
+      ],
+      "boundaries": [
+       "Datos y paneles cubren solo las fuentes conectadas; las ausentes se informan como ausentes."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour récupérer des données en autonomie, construire jeux d'indicateurs et tableaux, ou faire de la recherche sémantique PDF et une recherche éclair.",
+      "delivers": [
+       "Requêtes de données, collections d'entités et tableaux d'indicateurs",
+       "Recherche sémantique PDF, recherche éclair, brainstorming et données de structure de marché"
+      ],
+      "boundaries": [
+       "Données et tableaux ne couvrent que les sources branchées ; les sources absentes sont signalées."
+      ]
+     },
+     "ja": {
+      "whenToUse": "セルフサービスでのデータ取得、指標セットやダッシュボード構築、PDF セマンティック検索、ワンクリック調査を行いたいとき。",
+      "delivers": [
+       "データ照会・エンティティ集合・指標セットとダッシュボード",
+       "PDF セマンティック検索、ワンクリック調査・ブレインストーム、証券市場構造の観測データ"
+      ],
+      "boundaries": [
+       "接続済みのデータソースのみ対象で、未接続のものは欠落として表示します。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "store-business-checkup",
@@ -7046,6 +8100,58 @@
     },
     "ja": {
      "label": "Wire · ビジネス分析ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要给一家门店做经营体检：算盈亏平衡、毛利结构、现金周期并给行动清单时。",
+    "delivers": [
+     "盈亏平衡、毛利结构与现金周期计算",
+     "结合餐饮/零售行业信号的经营行动清单"
+    ],
+    "boundaries": [
+     "计算基于录入的营收、成本与现金流参数，不替代财务审计"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Running a business checkup on a single store: break-even, margin structure, cash cycle and an action list.",
+      "delivers": [
+       "Break-even, margin-structure and cash-cycle calculations",
+       "Action list combined with catering/retail industry signals"
+      ],
+      "boundaries": [
+       "Calculations rely on the revenue, cost and cash-flow inputs given; not a financial audit."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para hacer un chequeo de negocio de una tienda: punto de equilibrio, estructura de márgenes, ciclo de caja y plan de acción.",
+      "delivers": [
+       "Cálculos de punto de equilibrio, estructura de márgenes y ciclo de caja",
+       "Plan de acción con señales del sector hostelería/comercio minorista"
+      ],
+      "boundaries": [
+       "Los cálculos dependen de los datos introducidos; no es una auditoría financiera."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour réaliser le bilan d'un point de vente : seuil de rentabilité, structure de marge, cycle de trésorerie et plan d'action.",
+      "delivers": [
+       "Calculs de seuil de rentabilité, structure de marge et cycle de trésorerie",
+       "Plan d'action croisé avec les signaux restauration/commerce de détail"
+      ],
+      "boundaries": [
+       "Les calculs reposent sur les données saisies ; ce n'est pas un audit financier."
+      ]
+     },
+     "ja": {
+      "whenToUse": "店舗の経営診断（損益分岐点・粗利構成・キャッシュサイクル・行動リスト）を行いたいとき。",
+      "delivers": [
+       "損益分岐点・粗利構成・キャッシュサイクルの計算",
+       "飲食・小売業界シグナルを踏まえた経営行動リスト"
+      ],
+      "boundaries": [
+       "入力された売上・コスト・キャッシュフロー値に基づく計算で、会計監査の代替ではありません。"
+      ]
+     }
     }
    }
   },
@@ -7111,16 +8217,80 @@
      "op": "macro.indicators",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "宏观指标"
+     "title": "宏观指标",
+     "title_i18n": {
+      "en": "Macro indicators",
+      "es": "Indicadores macro",
+      "fr": "Indicateurs macro",
+      "ja": "マクロ指標"
+     }
     },
     {
      "op": "macro.region-compare",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "区域对比"
+     "title": "区域对比",
+     "title_i18n": {
+      "en": "Regional comparison",
+      "es": "Comparación regional",
+      "fr": "Comparaison régionale",
+      "ja": "地域比較"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "需要判断宏观周期与景气，或做区域经济比较、统计推断时。",
+    "delivers": [
+     "宏观周期与景气判断、中国宏观简报",
+     "带来源与数据期数的区域比较与统计推断"
+    ],
+    "boundaries": [
+     "判断随公布数据期更新，不构成投资建议"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the macro cycle and sentiment, or comparing regional economies with statistical inference.",
+      "delivers": [
+       "Macro cycle and sentiment reading, China macro brief",
+       "Regional comparison and statistical inference with sources and data periods"
+      ],
+      "boundaries": [
+       "Views track published data periods and are not investment advice."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para leer el ciclo macroeconómico y el clima económico, o comparar economías regionales con inferencia estadística.",
+      "delivers": [
+       "Lectura del ciclo macro y briefing macroeconómico de China",
+       "Comparación regional e inferencia estadística con fuentes y periodos de datos"
+      ],
+      "boundaries": [
+       "Las conclusiones siguen los datos publicados y no son asesoramiento de inversión."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour lire le cycle macroéconomique et le climat, ou comparer les économies régionales par inférence statistique.",
+      "delivers": [
+       "Lecture du cycle macro et note macroéconomique sur la Chine",
+       "Comparaison régionale et inférence statistique sourcées, avec périodes de données"
+      ],
+      "boundaries": [
+       "Les conclusions suivent les données publiées ; il ne s'agit pas d'un conseil en investissement."
+      ]
+     },
+     "ja": {
+      "whenToUse": "マクロ局面・景気を判断したり、地域経済比較や統計的推論を行いたいとき。",
+      "delivers": [
+       "マクロ局面と景気の判断、中国マクロブリーフ",
+       "出典とデータ期付きの地域比較と統計的推論"
+      ],
+      "boundaries": [
+       "判断は公表データ期に追随するもので、投資助言ではありません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "industry-chain-analysis",
@@ -7178,6 +8348,58 @@
     },
     "ja": {
      "label": "Wire · ビジネス分析ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要做行业景气、产业链映射与传导验证、找受益标的，或读上市公司业务构成与财报时。",
+    "delivers": [
+     "行业景气与产业链映射、传导验证与受益标的",
+     "上市公司业务构成、财务指标与财报阅读"
+    ],
+    "boundaries": [
+     "结论基于公开数据，受益标的不是买入建议"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Assessing industry sentiment and chain mapping, verifying transmission, finding beneficiaries, or reading listed-company business composition and filings.",
+      "delivers": [
+       "Industry sentiment, chain mapping, transmission checks and beneficiaries",
+       "Listed-company business composition, financial indicators and filing reading"
+      ],
+      "boundaries": [
+       "Conclusions rest on public data; beneficiaries are not buy recommendations."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para evaluar el clima sectorial y el mapeo de cadenas, verificar transmisión, hallar beneficiarios o leer la composición de negocio de cotizadas.",
+      "delivers": [
+       "Clima sectorial, mapeo de cadenas, verificación de transmisión y beneficiarios",
+       "Composición de negocio, indicadores financieros y lectura de informes de cotizadas"
+      ],
+      "boundaries": [
+       "Las conclusiones se apoyan en datos públicos; los beneficiarios no son recomendaciones de compra."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour évaluer le climat sectoriel et la cartographie des chaînes, vérifier la transmission, identifier les bénéficiaires ou lire la composition des sociétés cotées.",
+      "delivers": [
+       "Climat sectoriel, cartographie de chaînes, vérification de transmission et bénéficiaires",
+       "Composition d'activité, indicateurs financiers et lecture des rapports des cotées"
+      ],
+      "boundaries": [
+       "Les conclusions reposent sur des données publiques ; les bénéficiaires ne sont pas des recommandations d'achat."
+      ]
+     },
+     "ja": {
+      "whenToUse": "業界景気や産業チェーンのマッピング・伝導検証・受益銘柄の抽出、上場企業の事業構成や決算読み込みを行いたいとき。",
+      "delivers": [
+       "業界景気・産業チェーンマッピング・伝導検証・受益銘柄",
+       "上場企業の事業構成・財務指標・決算書の読み取り"
+      ],
+      "boundaries": [
+       "公開データに基づく結論で、受益銘柄は買い推奨ではありません。"
+      ]
+     }
     }
    }
   },
@@ -7242,6 +8464,58 @@
     "ja": {
      "label": "Wire · ビジネス分析ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "需要从个股数据、同业对比、估值建模到投委裁决与复盘，输出带证据与目标价的建议卡时。",
+    "delivers": [
+     "个股研究、同业对比与估值建模",
+     "带证据与目标价的建议卡、投委裁决记录与复盘"
+    ],
+    "boundaries": [
+     "建议基于模型假设与公开数据，不构成投资承诺或收益保证"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Going from single-stock data and peer comparison to valuation, IC adjudication and review, with evidence-backed recommendation cards and target prices.",
+      "delivers": [
+       "Equity research, peer comparison and valuation modelling",
+       "Recommendation cards with evidence and target price, IC decisions and reviews"
+      ],
+      "boundaries": [
+       "Advice rests on model assumptions and public data; no investment guarantee or return promise."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para pasar de datos de una acción y comparación de pares a valoración, decisión de comité y revisión, con fichas con evidencia y precio objetivo.",
+      "delivers": [
+       "Investigación de acciones, comparación de pares y modelado de valoración",
+       "Fichas con evidencia y precio objetivo, actas de comité y revisiones"
+      ],
+      "boundaries": [
+       "El consejo se basa en supuestos del modelo y datos públicos; sin garantía de inversión ni de rentabilidad."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour aller des données d'une action et de la comparaison de pairs à la valorisation, l'arbitrage du comité d'investissement et la revue, avec fiches sourcées et objectif de cours.",
+      "delivers": [
+       "Recherche action, comparaison de pairs et modélisation de valorisation",
+       "Fiches sourcées avec objectif de cours, décisions du comité et revues"
+      ],
+      "boundaries": [
+       "Le conseil repose sur des hypothèses de modèle et des données publiques ; aucune garantie de performance."
+      ]
+     },
+     "ja": {
+      "whenToUse": "個別銘柄データ・同業比較・バリュエーション・投委員会の裁定・振り返りまで、証拠と目標株価付きの提案カードを出したいとき。",
+      "delivers": [
+       "銘柄リサーチ、同業比較、バリュエーションモデル",
+       "証拠と目標株価付きの提案カード、投委員会の決定記録と振り返り"
+      ],
+      "boundaries": [
+       "モデル前提と公開データに基づく提案で、投資の約束や収益保証ではありません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -7297,6 +8571,58 @@
     },
     "ja": {
      "label": "Wire · 戦略・イベント分析ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要做策略设计与回测解读、因子库/暴露/筛选，或自适应行业轮动的状态、排序、组合与回测时。",
+    "delivers": [
+     "策略设计、回测解读与风控参数",
+     "因子库/暴露/筛选与自适应行业轮动的排序与组合"
+    ],
+    "boundaries": [
+     "回测与模拟结果不代表未来收益，需自行评估风险"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Designing strategies and reading backtests, working with a factor library/exposures/screening, or adaptive industry rotation states, rankings, portfolios and backtests.",
+      "delivers": [
+       "Strategy design, backtest reading and risk controls",
+       "Factor library/exposures/screening and adaptive rotation ranking and portfolios"
+      ],
+      "boundaries": [
+       "Backtests and simulations do not predict future returns; assess risk yourself."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para diseñar estrategias y leer backtests, trabajar con biblioteca de factores/exposiciones/filtros o rotación sectorial adaptativa.",
+      "delivers": [
+       "Diseño de estrategias, lectura de backtests y controles de riesgo",
+       "Biblioteca de factores, exposiciones, filtros y ranking/carteras de rotación"
+      ],
+      "boundaries": [
+       "Backtests y simulaciones no predicen rendimientos futuros; evalúe el riesgo usted mismo."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour concevoir des stratégies et lire des backtests, exploiter une bibliothèque de facteurs/expositions/filtres ou une rotation sectorielle adaptative.",
+      "delivers": [
+       "Conception de stratégies, lecture de backtests et contrôles de risque",
+       "Bibliothèque de facteurs, expositions, filtres et classements/portefeuilles de rotation"
+      ],
+      "boundaries": [
+       "Backtests et simulations ne prédisent pas les rendements futurs ; évaluez le risque vous-même."
+      ]
+     },
+     "ja": {
+      "whenToUse": "戦略設計とバックテスト解釈、ファクターライブラリ／エクスポージャー／スクリーニング、適応的な業種ローテーションの状態・順位・ポートフォリオ・バックテストを行いたいとき。",
+      "delivers": [
+       "戦略設計・バックテスト解釈・リスク管理パラメータ",
+       "ファクターライブラリ／エクスポージャー／スクリーニング、適応ローテーションの順位とポートフォリオ"
+      ],
+      "boundaries": [
+       "バックテストとシミュレーションは将来の収益を保証しません。リスク評価はご自身で行ってください。"
+      ]
+     }
     }
    }
   },
@@ -7367,16 +8693,80 @@
      "op": "events.timeline",
      "type": "timeline",
      "gate": "dashboard.read",
-     "title": "事件时间线"
+     "title": "事件时间线",
+     "title_i18n": {
+      "en": "Event timeline",
+      "es": "Línea de eventos",
+      "fr": "Chronologie des événements",
+      "ja": "イベントタイムライン"
+     }
     },
     {
      "op": "events.expectation-gap",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "预期差"
+     "title": "预期差",
+     "title_i18n": {
+      "en": "Expectation gap",
+      "es": "Brecha de expectativas",
+      "fr": "Écart aux attentes",
+      "ja": "期待差"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要跟踪公告事件与历史反应，或抽取互动问答里的预期差并做业绩对照时。",
+    "delivers": [
+     "公告事件识别、阅读、历史反应与跟踪",
+     "互动问答预期差抽取、信号解读与业绩对照"
+    ],
+    "boundaries": [
+     "跟踪基于公开披露，预期差为线索而非预测保证"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Tracking disclosure events and their historical reactions, or extracting expectation gaps from investor Q&A and checking them against results.",
+      "delivers": [
+       "Disclosure event detection, reading, historical reaction and tracking",
+       "Expectation-gap extraction from Q&A, signal reading and results comparison"
+      ],
+      "boundaries": [
+       "Tracking relies on public disclosures; gaps are leads, not guaranteed forecasts."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para seguir eventos de divulgación y su reacción histórica, o extraer brechas de expectativas de las preguntas de inversores y contrastarlas con resultados.",
+      "delivers": [
+       "Detección, lectura, reacción histórica y seguimiento de eventos",
+       "Extracción de brechas de expectativas, lectura de señales y contraste con resultados"
+      ],
+      "boundaries": [
+       "El seguimiento se basa en divulgaciones públicas; las brechas son pistas, no pronósticos garantizados."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour suivre les événements publiés et leur réaction passée, ou extraire les écarts aux attentes des questions d'investisseurs et les confronter aux résultats.",
+      "delivers": [
+       "Détection, lecture, réaction historique et suivi des événements",
+       "Extraction des écarts aux attentes, lecture des signaux et comparaison aux résultats"
+      ],
+      "boundaries": [
+       "Le suivi repose sur les publications ; les écarts sont des pistes, pas des prévisions garanties."
+      ]
+     },
+     "ja": {
+      "whenToUse": "開示イベントと過去の反応を追跡したり、質問回答から期待値との乖離を抽出して業績と突き合わせたいとき。",
+      "delivers": [
+       "開示イベントの検知・読解・過去反応・追跡",
+       "質疑応答からの期待差抽出、シグナル解釈、業績対照"
+      ],
+      "boundaries": [
+       "公開開示に基づく追跡で、期待差は手掛かりであり予測保証ではありません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "report-breakdown",
@@ -7420,6 +8810,58 @@
     },
     "ja": {
      "label": "Wire · ビジネス分析ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要把公告或研报拆成事件、财务、产业链与预期差线索时。",
+    "delivers": [
+     "公告与研报要点拆解",
+     "可追溯的研报拆解稿（事件/财务/产业链/预期差线索）"
+    ],
+    "boundaries": [
+     "拆解忠于原文，不补写原文没有的结论"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Breaking a disclosure or research report into event, financial, supply-chain and expectation-gap leads.",
+      "delivers": [
+       "Key-point breakdown of disclosures and reports",
+       "A traceable breakdown draft (events, financials, chain, expectation gaps)"
+      ],
+      "boundaries": [
+       "Breaking down stays true to the source and adds no conclusions the text lacks."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para descomponer una divulgación o informe en eventos, finanzas, cadena de suministro y brechas de expectativas.",
+      "delivers": [
+       "Desglose de puntos clave de divulgaciones e informes",
+       "Borrador trazable (eventos, finanzas, cadena, brechas de expectativas)"
+      ],
+      "boundaries": [
+       "El desglose se mantiene fiel a la fuente y no añade conclusiones ausentes."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour décomposer une publication ou un rapport en événements, finances, chaîne d'approvisionnement et écarts aux attentes.",
+      "delivers": [
+       "Décomposition des points clés des publications et rapports",
+       "Brouillon traçable (événements, finances, chaîne, écarts aux attentes)"
+      ],
+      "boundaries": [
+       "La décomposition reste fidèle à la source et n'ajoute aucune conclusion absente."
+      ]
+     },
+     "ja": {
+      "whenToUse": "公告やレポートをイベント・財務・産業チェーン・期待差の手掛かりに分解したいとき。",
+      "delivers": [
+       "公告・レポートの要点分解",
+       "追跡可能な分解ドラフト（イベント／財務／産業チェーン／期待差）"
+      ],
+      "boundaries": [
+       "分解は原文に忠実で、原文にない結論は書き足しません。"
+      ]
+     }
     }
    }
   },
@@ -7467,6 +8909,58 @@
     "ja": {
      "label": "Wire · 戦略・イベント分析ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要做期权定价、波动率分析与期权策略构建时。",
+    "delivers": [
+     "期权定价与波动率分析",
+     "带假设、参数与风险提示的期权策略结论"
+    ],
+    "boundaries": [
+     "结论依赖假设参数与模型，不替代投资决策"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Pricing options, analysing volatility and building option strategies.",
+      "delivers": [
+       "Option pricing and volatility analysis",
+       "Option strategy conclusions with assumptions, parameters and risk notes"
+      ],
+      "boundaries": [
+       "Conclusions depend on assumed parameters and models; not a substitute for investment decisions."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para valorar opciones, analizar volatilidad y construir estrategias de opciones.",
+      "delivers": [
+       "Valoración de opciones y análisis de volatilidad",
+       "Conclusiones de estrategia con supuestos, parámetros y avisos de riesgo"
+      ],
+      "boundaries": [
+       "Las conclusiones dependen de parámetros y modelos supuestos; no sustituyen la decisión de inversión."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour valoriser des options, analyser la volatilité et construire des stratégies d'options.",
+      "delivers": [
+       "Valorisation d'options et analyse de volatilité",
+       "Conclusions de stratégie avec hypothèses, paramètres et mises en garde"
+      ],
+      "boundaries": [
+       "Les conclusions dépendent d'hypothèses et de modèles ; elles ne remplacent pas la décision d'investissement."
+      ]
+     },
+     "ja": {
+      "whenToUse": "オプションの価格評価、ボラティリティ分析、オプション戦略の構築を行いたいとき。",
+      "delivers": [
+       "オプション価格評価とボラティリティ分析",
+       "前提・パラメータ・リスク注意付きの戦略結論"
+      ],
+      "boundaries": [
+       "結論は前提パラメータとモデルに依存し、投資判断の代替ではありません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -7511,6 +9005,58 @@
     },
     "ja": {
      "label": "Wire · データセルフサービス分析"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要读取数据集行、提交修正、查看或撤回修正记录并导出数据集时。",
+    "delivers": [
+     "数据集行读取与修正提交",
+     "修正记录查看/撤回与数据集导出"
+    ],
+    "boundaries": [
+     "修正是留痕操作，需可追溯到提交者与原因"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading dataset rows, submitting corrections, reviewing or withdrawing correction records and exporting datasets.",
+      "delivers": [
+       "Dataset row reading and correction submission",
+       "Correction record review/withdrawal and dataset export"
+      ],
+      "boundaries": [
+       "Corrections are traceable writes tied to submitter and reason."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para leer filas de un conjunto de datos, enviar correcciones, revisar o retirar registros de corrección y exportar.",
+      "delivers": [
+       "Lectura de filas y envío de correcciones",
+       "Revisión/retirada de correcciones y exportación del conjunto de datos"
+      ],
+      "boundaries": [
+       "Las correcciones son escrituras trazables ligadas a quien las envía y al motivo."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour lire des lignes de jeu de données, soumettre des corrections, consulter ou retirer des corrections et exporter.",
+      "delivers": [
+       "Lecture des lignes et soumission de corrections",
+       "Consultation/retrait des corrections et export du jeu de données"
+      ],
+      "boundaries": [
+       "Les corrections sont des écritures traçables, liées à l'auteur et au motif."
+      ]
+     },
+     "ja": {
+      "whenToUse": "データセットの行を読み取り、修正を提出し、修正記録の確認・撤回やデータセットの書き出しを行いたいとき。",
+      "delivers": [
+       "データセット行の読み取りと修正の提出",
+       "修正記録の確認・撤回とデータセットの書き出し"
+      ],
+      "boundaries": [
+       "修正は提出者と理由に紐づく追跡可能な書き込みです。"
+      ]
+     }
     }
    }
   },
@@ -7559,6 +9105,58 @@
     "ja": {
      "label": "Wire · データセルフサービス分析"
     }
+   },
+   "explain": {
+    "whenToUse": "需要基于数据与信号构建表单、文档、看板等 artifact，并管理草稿、发布、归档与恢复时。",
+    "delivers": [
+     "基于数据与信号的 artifact 构建（表单/文档/看板）",
+     "草稿、发布、归档与恢复的完整状态流转"
+    ],
+    "boundaries": [
+     "发布需通过草稿到发布的确认步骤，不跳过状态"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Building forms, documents or dashboards as artifacts from data and signals, and managing draft, publish, archive and restore.",
+      "delivers": [
+       "Artifact construction from data and signals (forms, docs, dashboards)",
+       "Full state flow: draft, published, archived, restored"
+      ],
+      "boundaries": [
+       "Publishing always goes through the draft-to-publish step; states cannot be skipped."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para construir formularios, documentos o paneles como artefactos a partir de datos y señales, gestionando borrador, publicación, archivo y restauración.",
+      "delivers": [
+       "Construcción de artefactos con datos y señales (formularios, documentos, paneles)",
+       "Flujo completo: borrador, publicado, archivado, restaurado"
+      ],
+      "boundaries": [
+       "Publicar siempre pasa por el paso de borrador a publicación; no se saltan estados."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour construire formulaires, documents ou tableaux comme artefacts à partir de données et signaux, en gérant brouillon, publication, archivage et restauration.",
+      "delivers": [
+       "Construction d'artefacts à partir de données et signaux (formulaires, documents, tableaux)",
+       "Flux complet : brouillon, publié, archivé, restauré"
+      ],
+      "boundaries": [
+       "La publication passe toujours par l'étape brouillon → publication ; aucun état n'est sauté."
+      ]
+     },
+     "ja": {
+      "whenToUse": "データやシグナルからフォーム・文書・ダッシュボードなどの artifact を構築し、下書き・公開・アーカイブ・復元を管理したいとき。",
+      "delivers": [
+       "データとシグナルに基づく artifact 構築（フォーム／文書／ダッシュボード）",
+       "下書き・公開・アーカイブ・復元の状態遷移"
+      ],
+      "boundaries": [
+       "公開は必ず下書きから公開の確認手順を通り、状態を飛ばしません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -7605,6 +9203,58 @@
     },
     "ja": {
      "label": "Wire · 世論・リスクワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要对公告文本做舆情审读、趋势跟踪与信号桥接时。",
+    "delivers": [
+     "公告文本审读与舆情趋势跟踪",
+     "带原文引用与观察维度的舆情结论"
+    ],
+    "boundaries": [
+     "审读基于公告原文，情绪判断附观察维度，不作事实认定"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reviewing disclosure text for sentiment, tracking trends and bridging signals.",
+      "delivers": [
+       "Disclosure text review and sentiment trend tracking",
+       "Sentiment conclusions with source quotes and observation dimensions"
+      ],
+      "boundaries": [
+       "Review relies on the original disclosure; sentiment is qualified by dimensions, not a finding of fact."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para revisar el sentimiento en el texto de una divulgación, seguir tendencias y conectar señales.",
+      "delivers": [
+       "Revisión del texto y seguimiento de tendencia de sentimiento",
+       "Conclusiones con citas originales y dimensiones de observación"
+      ],
+      "boundaries": [
+       "La revisión se basa en la divulgación original; el sentimiento se matiza con dimensiones y no es un juicio de hecho."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour analyser le sentiment d'un texte publié, suivre les tendances et relier les signaux.",
+      "delivers": [
+       "Analyse du texte publié et suivi des tendances de sentiment",
+       "Conclusions avec citations originales et dimensions d'observation"
+      ],
+      "boundaries": [
+       "L'analyse repose sur la publication d'origine ; le sentiment est nuancé par dimensions et ne vaut pas constat de fait."
+      ]
+     },
+     "ja": {
+      "whenToUse": "公告テキストのセンチメント読解やトレンド追跡、シグナルの橋渡しを行いたいとき。",
+      "delivers": [
+       "公告テキストの読解とセンチメント推移の追跡",
+       "原文引用と観察軸付きのセンチメント結論"
+      ],
+      "boundaries": [
+       "読解は公告原文に基づき、センチメントは観察軸付きで事実認定ではありません。"
+      ]
+     }
     }
    }
   },
@@ -7669,24 +9319,94 @@
      "op": "portfolio.risk-metrics",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "风险指标"
+     "title": "风险指标",
+     "title_i18n": {
+      "en": "Risk indicators",
+      "es": "Indicadores de riesgo",
+      "fr": "Indicateurs de risque",
+      "ja": "リスク指標"
+     }
     },
     {
      "op": "portfolio.exposure",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "敞口分布"
+     "title": "敞口分布",
+     "title_i18n": {
+      "en": "Exposure breakdown",
+      "es": "Distribución de exposición",
+      "fr": "Répartition de l'exposition",
+      "ja": "エクスポージャー分布"
+     }
     },
     {
      "op": "portfolio.rebalance-plan",
      "type": "table",
      "gate": "dashboard.run",
-     "title": "再平衡建议"
+     "title": "再平衡建议",
+     "title_i18n": {
+      "en": "Rebalancing suggestions",
+      "es": "Sugerencias de reequilibrio",
+      "fr": "Suggestions de rééquilibrage",
+      "ja": "リバランス提案"
+     }
     }
    ],
    "actions": [
     "portfolio.rebalance-plan"
-   ]
+   ],
+   "explain": {
+    "whenToUse": "需要做风险预算、回撤体检、止损纪律与再平衡方案时。",
+    "delivers": [
+     "风险预算与回撤体检",
+     "止损纪律与再平衡方案（带数据口径与风控参数）"
+    ],
+    "boundaries": [
+     "方案基于给定数据口径与参数，不构成收益承诺"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Setting risk budgets, reviewing drawdowns, stop-loss discipline and rebalancing plans.",
+      "delivers": [
+       "Risk budget and drawdown review",
+       "Stop-loss discipline and rebalancing plan with data definitions and risk parameters"
+      ],
+      "boundaries": [
+       "Plans rely on the stated data definitions and parameters; no return guarantee."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para fijar presupuestos de riesgo, revisar caídas, disciplina de stop-loss y planes de reequilibrio.",
+      "delivers": [
+       "Presupuesto de riesgo y revisión de caídas",
+       "Disciplina de stop-loss y plan de reequilibrio con definiciones y parámetros"
+      ],
+      "boundaries": [
+       "Los planes dependen de las definiciones y parámetros dados; sin garantía de rentabilidad."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour fixer un budget de risque, examiner les replis, la discipline de stop-loss et les plans de rééquilibrage.",
+      "delivers": [
+       "Budget de risque et revue des replis",
+       "Discipline de stop-loss et plan de rééquilibrage avec définitions et paramètres"
+      ],
+      "boundaries": [
+       "Les plans reposent sur les définitions et paramètres fournis ; aucune garantie de rendement."
+      ]
+     },
+     "ja": {
+      "whenToUse": "リスク予算・ドローダウン診断・ストップロス規律・リバランス案を作りたいとき。",
+      "delivers": [
+       "リスク予算とドローダウンの診断",
+       "ストップロス規律とリバランス案（データ定義・リスクパラメータ付き）"
+      ],
+      "boundaries": [
+       "提示されたデータ定義とパラメータに基づく案であり、収益を保証しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "paper-trading-conversation",
@@ -7733,6 +9453,58 @@
     },
     "ja": {
      "label": "Wire · ペーパートレードワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "想用对话查看或操作模拟盘账户、持仓、下单与撤单时。",
+    "delivers": [
+     "模拟盘账户与持仓查询、下单与撤单",
+     "明确的模拟盘无真实资金说明"
+    ],
+    "boundaries": [
+     "只操作调用者本人账户；模拟盘无真实资金，不触达实盘"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Using conversation to inspect or operate paper-trading accounts, positions, orders and cancellations.",
+      "delivers": [
+       "Paper account and position queries, order placement and cancellation",
+       "Explicit note that paper trading involves no real funds"
+      ],
+      "boundaries": [
+       "Operates only the caller's own account; no real funds and never touches live trading."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para consultar u operar por conversación cuentas de trading simulado, posiciones, órdenes y cancelaciones.",
+      "delivers": [
+       "Consulta de cuenta y posiciones simuladas, órdenes y cancelaciones",
+       "Aviso explícito de que el simulado no usa fondos reales"
+      ],
+      "boundaries": [
+       "Solo opera la cuenta del propio usuario; sin fondos reales y nunca toca el mercado real."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour consulter ou piloter par conversation des comptes de trading fictif, positions, ordres et annulations.",
+      "delivers": [
+       "Consultation du compte et des positions fictifs, passage et annulation d'ordres",
+       "Mention explicite : le fictif n'utilise aucun fonds réel"
+      ],
+      "boundaries": [
+       "N'opère que le compte de l'appelant ; aucun fonds réel, jamais le marché réel."
+      ]
+     },
+     "ja": {
+      "whenToUse": "会話で模擬口座の残高・ポジション・注文・取消を確認・操作したいとき。",
+      "delivers": [
+       "模擬口座とポジションの照会、注文と取消",
+       "模擬口座に実資金はない旨の明示"
+      ],
+      "boundaries": [
+       "操作できるのは呼び出し者本人の口座のみ。実資金はなく、実取引には触れません。"
+      ]
+     }
     }
    }
   },
@@ -7783,6 +9555,58 @@
     "ja": {
      "label": "Wire · ペーパートレードワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要从策略模板或沙箱自定义代码做回测解读与纸面运行，并落成可发布产物时。",
+    "delivers": [
+     "策略模板/沙箱代码的回测解读与纸面运行",
+     "模拟盘结果落成可发布产物与数据集 schema"
+    ],
+    "boundaries": [
+     "纸面运行不涉及真实资金，回测不代表未来表现"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Turning strategy templates or custom sandbox code into backtest reading and paper runs, then publishing the results as artifacts.",
+      "delivers": [
+       "Backtest reading and paper runs from templates or sandbox code",
+       "Paper results as publishable artifacts with dataset schemas"
+      ],
+      "boundaries": [
+       "Paper runs use no real funds; backtests do not represent future performance."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para convertir plantillas de estrategia o código propio en sandbox en lectura de backtest y ejecución simulada, y publicar resultados.",
+      "delivers": [
+       "Lectura de backtest y ejecución simulada desde plantillas o sandbox",
+       "Resultados simulados como artefactos publicables con esquemas de datos"
+      ],
+      "boundaries": [
+       "La ejecución simulada no usa fondos reales; los backtests no representan rendimiento futuro."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour transformer des modèles de stratégie ou du code en bac à sable en lecture de backtest et exécution fictive, puis publier les résultats.",
+      "delivers": [
+       "Lecture de backtest et exécution fictive depuis modèles ou bac à sable",
+       "Résultats fictifs en artefacts publiables avec schémas de données"
+      ],
+      "boundaries": [
+       "L'exécution fictive n'utilise aucun fonds réel ; les backtests ne représentent pas la performance future."
+      ]
+     },
+     "ja": {
+      "whenToUse": "戦略テンプレートやサンドボックスの独自コードからバックテスト解釈とペーパー実行を行い、公開可能な成果物にしたいとき。",
+      "delivers": [
+       "テンプレート／サンドボックスコードからのバックテスト解釈とペーパー実行",
+       "模擬結果を公開可能な成果物とデータセット schema に変換"
+      ],
+      "boundaries": [
+       "ペーパー実行に実資金はなく、バックテストは将来の成果を表しません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -7830,6 +9654,58 @@
     },
     "ja": {
      "label": "Wire · ペーパートレードワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要检查某标的历史 K 线的行情覆盖边界，确认目录有活但无观测的缺口时。",
+    "delivers": [
+     "按部署概念族返回的历史 K 线搜索结果",
+     "诚实的行情覆盖缺口呈现"
+    ],
+    "boundaries": [
+     "只报告覆盖与缺口，不补造缺失行情"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Checking the market-data coverage boundary for a symbol's historical candles and surfacing gaps where the catalog is live but unobserved.",
+      "delivers": [
+       "Historical candle search returned by deployment concept family",
+       "Honest presentation of coverage gaps"
+      ],
+      "boundaries": [
+       "Reports coverage and gaps only; missing quotes are never fabricated."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para comprobar la cobertura de datos de mercado de un símbolo (velas históricas) y mostrar huecos donde el catálogo está activo pero sin observación.",
+      "delivers": [
+       "Búsqueda de velas históricas por familia conceptual de despliegue",
+       "Presentación honesta de huecos de cobertura"
+      ],
+      "boundaries": [
+       "Solo informa cobertura y huecos; no inventa cotizaciones ausentes."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour vérifier la couverture des données de marché d'un symbole (bougies historiques) et révéler les trous là où le catalogue est actif mais non observé.",
+      "delivers": [
+       "Recherche de bougies historiques par famille conceptuelle de déploiement",
+       "Présentation honnête des trous de couverture"
+      ],
+      "boundaries": [
+       "Signale couverture et trous uniquement ; aucune cotation manquante n'est inventée."
+      ]
+     },
+     "ja": {
+      "whenToUse": "銘柄の過去 K 線のカバレッジ境界を確認し、カタログは有効だが観測がない欠落を把握したいとき。",
+      "delivers": [
+       "デプロイ概念ファミリー別に返す過去 K 線検索結果",
+       "カバレッジ欠落の正直な表示"
+      ],
+      "boundaries": [
+       "カバレッジと欠落のみを報告し、欠けた相場を捏造しません。"
+      ]
+     }
     }
    }
   },
@@ -7891,16 +9767,80 @@
      "op": "gov.source-water-level",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "源水位"
+     "title": "源水位",
+     "title_i18n": {
+      "en": "Source water level",
+      "es": "Nivel de las fuentes",
+      "fr": "Niveau des sources",
+      "ja": "情報源の水位"
+     }
     },
     {
      "op": "gov.anomalies",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "异常源"
+     "title": "异常源",
+     "title_i18n": {
+      "en": "Anomalous sources",
+      "es": "Fuentes anómalas",
+      "fr": "Sources anormales",
+      "ja": "異常な情報源"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "需要先核政务来源就绪与水位，再发现停更、断流或异常放大时。",
+    "delivers": [
+     "来源就绪与水位核查",
+     "时序异常卡（停更/断流/异常放大）与可复核来源证据"
+    ],
+    "boundaries": [
+     "未见异常不等于数据完整，缺口如实呈现"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Checking government source readiness and water level first, then surfacing stalled, cut-off or amplified series.",
+      "delivers": [
+       "Source readiness and water-level checks",
+       "Time-series anomaly cards (stalled, cut, amplified) with checkable source evidence"
+      ],
+      "boundaries": [
+       "No anomaly does not mean complete data; gaps are shown as they are."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para verificar primero la preparación y nivel de fuentes públicas y luego detectar series detenidas, cortadas o amplificadas.",
+      "delivers": [
+       "Comprobación de preparación y nivel de fuentes",
+       "Tarjetas de anomalía temporal (detenida, cortada, amplificada) con evidencia verificable"
+      ],
+      "boundaries": [
+       "Sin anomalía no significa datos completos; los huecos se muestran tal cual."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour vérifier d'abord la disponibilité et le niveau des sources publiques, puis révéler les séries gelées, coupées ou amplifiées.",
+      "delivers": [
+       "Contrôle de disponibilité et de niveau des sources",
+       "Cartes d'anomalie temporelle (gel, coupure, amplification) avec preuves vérifiables"
+      ],
+      "boundaries": [
+       "Absence d'anomalie ne signifie pas données complètes ; les trous sont montrés tels quels."
+      ]
+     },
+     "ja": {
+      "whenToUse": "行政情報源の準備状況と水位を確認したうえで、更新停止・断流・異常増幅を検出したいとき。",
+      "delivers": [
+       "情報源の準備状況と水位の確認",
+       "時系列異常カード（停止／断流／異常増幅）と検証可能な根拠"
+      ],
+      "boundaries": [
+       "異常なしは完全なデータを意味しません。欠落はそのまま表示します。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "policy-transmission-analysis",
@@ -7952,6 +9892,58 @@
     "ja": {
      "label": "Wire · 政策伝達ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要从政策信号识别、要点映射到区域/实体传导测算并持续跟踪时。",
+    "delivers": [
+     "政策信号识别与要点映射",
+     "区域/实体传导测算与持续跟踪底稿"
+    ],
+    "boundaries": [
+     "测算基于公开政策文本与数据，传导强度是推演而非定论"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Going from policy signal detection and key-point mapping to regional/entity transmission estimates and ongoing tracking.",
+      "delivers": [
+       "Policy signal detection and key-point mapping",
+       "Regional/entity transmission estimates and a tracking working paper"
+      ],
+      "boundaries": [
+       "Estimates rest on public policy text and data; transmission strength is inference, not settled fact."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para pasar de la detección de señales políticas y el mapeo de puntos clave a la estimación de transmisión regional/por entidad y su seguimiento.",
+      "delivers": [
+       "Detección de señales y mapeo de puntos clave",
+       "Estimación de transmisión regional/por entidad y documento de seguimiento"
+      ],
+      "boundaries": [
+       "Las estimaciones se basan en textos y datos públicos; la intensidad de transmisión es inferencia, no conclusión firme."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour aller de la détection des signaux politiques et du mappage des points clés à l'estimation de transmission régionale/par entité et au suivi.",
+      "delivers": [
+       "Détection des signaux politiques et mappage des points clés",
+       "Estimation de transmission régionale/par entité et feuille de suivi"
+      ],
+      "boundaries": [
+       "Les estimations reposent sur textes et données publics ; l'intensité de transmission est une inférence, pas un fait établi."
+      ]
+     },
+     "ja": {
+      "whenToUse": "政策シグナルの識別と要点マッピングから、地域・主体への伝導試算と継続的な追跡まで行いたいとき。",
+      "delivers": [
+       "政策シグナルの識別と要点マッピング",
+       "地域・主体への伝導試算と継続追跡の作業底稿"
+      ],
+      "boundaries": [
+       "試算は公開された政策文書とデータに基づき、伝導の強さは推論であり確定結論ではありません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -7996,6 +9988,58 @@
     },
     "ja": {
      "label": "マーケティングシグナルとランディングページワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "需要核对营销公开落地页与客服台入口，或按实体类型取真实目录行时。",
+    "delivers": [
+     "公开落地页与客服台入口核对",
+     "经 market-public/list_entities 返回的实体目录行（code、名称、anchors）"
+    ],
+    "boundaries": [
+     "只读公开目录，不创建或改写营销数据"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Checking public marketing landing pages and service-desk entrances, or listing real catalog rows by entity type.",
+      "delivers": [
+       "Checks of public landing pages and service-desk entrances",
+       "Entity catalog rows via market-public/list_entities (code, name, anchors)"
+      ],
+      "boundaries": [
+       "Reads the public catalog only; never creates or edits marketing data."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para revisar landings públicas de marketing y accesos a mesa de ayuda, o listar filas reales del catálogo por tipo de entidad.",
+      "delivers": [
+       "Revisión de landings públicas y accesos de atención",
+       "Filas de catálogo vía market-public/list_entities (code, nombre, anchors)"
+      ],
+      "boundaries": [
+       "Solo lectura del catálogo público; no crea ni modifica datos de marketing."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour vérifier les pages d'atterrissage publiques et les accès au support, ou lister de vraies lignes de catalogue par type d'entité.",
+      "delivers": [
+       "Vérification des pages publiques et des accès au support",
+       "Lignes de catalogue via market-public/list_entities (code, nom, anchors)"
+      ],
+      "boundaries": [
+       "Lecture seule du catalogue public ; ne crée ni ne modifie de données marketing."
+      ]
+     },
+     "ja": {
+      "whenToUse": "公開ランディングページとサポート窓口の入口を確認したり、エンティティ種別ごとに実在するカタログ行を取得したいとき。",
+      "delivers": [
+       "公開ランディングページとサポート窓口の確認",
+       "market-public/list_entities が返すエンティティ行（code・名称・anchors）"
+      ],
+      "boundaries": [
+       "公開カタログの読み取りのみで、マーケティングデータの作成・変更はしません。"
+      ]
+     }
     }
    }
   },
@@ -8055,16 +10099,80 @@
      "op": "marketing.signals",
      "type": "list",
      "gate": "dashboard.read",
-     "title": "营销信号"
+     "title": "营销信号",
+     "title_i18n": {
+      "en": "Marketing signals",
+      "es": "Señales de marketing",
+      "fr": "Signaux marketing",
+      "ja": "マーケティングシグナル"
+     }
     },
     {
      "op": "marketing.trend",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "信号趋势"
+     "title": "信号趋势",
+     "title_i18n": {
+      "en": "Signal trend",
+      "es": "Tendencia de señales",
+      "fr": "Tendance des signaux",
+      "ja": "シグナル推移"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "需要查看近期与实体相关的营销信号并保留来源与时间时。",
+    "delivers": [
+     "近期信号与实体信号（signals_recent / signals_by_entity）",
+     "逐条 provenance 与时间"
+    ],
+    "boundaries": [
+     "只读观察：不创建线索或战役"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reviewing recent and entity-level marketing signals while keeping provenance and timestamps.",
+      "delivers": [
+       "Recent and per-entity signals (signals_recent / signals_by_entity)",
+       "Provenance and time for every item"
+      ],
+      "boundaries": [
+       "Read-only observation: creates no leads or campaigns."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para revisar señales de marketing recientes y por entidad conservando procedencia y fecha.",
+      "delivers": [
+       "Señales recientes y por entidad (signals_recent / signals_by_entity)",
+       "Procedencia y hora para cada elemento"
+      ],
+      "boundaries": [
+       "Observación de solo lectura: no crea leads ni campañas."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour examiner les signaux marketing récents et par entité en conservant provenance et horodatage.",
+      "delivers": [
+       "Signaux récents et par entité (signals_recent / signals_by_entity)",
+       "Provenance et horodatage pour chaque élément"
+      ],
+      "boundaries": [
+       "Observation en lecture seule : ne crée ni pistes ni campagnes."
+      ]
+     },
+     "ja": {
+      "whenToUse": "直近のマーケティングシグナルやエンティティ単位のシグナルを、出典と時刻付きで確認したいとき。",
+      "delivers": [
+       "直近およびエンティティ別シグナル（signals_recent / signals_by_entity）",
+       "項目ごとの provenance と時刻"
+      ],
+      "boundaries": [
+       "読み取り専用の観察で、リードやキャンペーンは作成しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "lesson-preparation",
@@ -8115,6 +10223,58 @@
     },
     "ja": {
      "label": "Qicai · 教と学ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "老师要用启材许可目录备一课：出课纲、题目与量规，并审计能否商用时。",
+    "delivers": [
+     "带逐条素材署名与许可层的课纲、题目与量规",
+     "课程商用许可审计与可用的互动课堂素材包"
+    ],
+    "boundaries": [
+     "素材使用受许可目录约束，未获许可的素材不会进入课件"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "A teacher prepares a lesson from the licensed catalog: outline, quiz and rubric, plus a commercial-use audit.",
+      "delivers": [
+       "Lesson outline, questions and rubric with per-item attribution and license layers",
+       "Commercial-use license audit and an interactive classroom materials pack"
+      ],
+      "boundaries": [
+       "Material use follows the license catalog; unlicensed items never enter the lesson."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para preparar una clase con el catálogo de licencias: guion, preguntas y rúbrica, y auditar su uso comercial.",
+      "delivers": [
+       "Guion, preguntas y rúbrica con atribución y capa de licencia por elemento",
+       "Auditoría de licencia comercial y paquete de aula interactiva"
+      ],
+      "boundaries": [
+       "El uso de materiales sigue el catálogo de licencias; los elementos sin licencia no entran en la clase."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour préparer une leçon à partir du catalogue sous licence : plan, questions et grille, plus audit d'usage commercial.",
+      "delivers": [
+       "Plan de leçon, questions et grille avec attribution et licence par élément",
+       "Audit de licence commerciale et kit de classe interactive"
+      ],
+      "boundaries": [
+       "L'usage des ressources suit le catalogue de licences ; aucun élément non licencié n'entre dans la leçon."
+      ]
+     },
+     "ja": {
+      "whenToUse": "教員がライセンス目録を使って、授業案・問題・ルーブリックを作成し、商用可否を監査したいとき。",
+      "delivers": [
+       "項目ごとの出典表記とライセンス層付きの授業案・問題・ルーブリック",
+       "商用ライセンス監査とインタラクティブ教室用素材パック"
+      ],
+      "boundaries": [
+       "素材利用はライセンス目録に従い、許諾のない素材は教材に入りません。"
+      ]
+     }
     }
    }
   },
@@ -8179,16 +10339,80 @@
      "op": "edu.progress",
      "type": "chart",
      "gate": "dashboard.read",
-     "title": "学习进度"
+     "title": "学习进度",
+     "title_i18n": {
+      "en": "Learning progress",
+      "es": "Progreso de aprendizaje",
+      "fr": "Progression d'apprentissage",
+      "ja": "学習進捗"
+     }
     },
     {
      "op": "edu.plan",
      "type": "list",
      "gate": "dashboard.read",
-     "title": "学习计划"
+     "title": "学习计划",
+     "title_i18n": {
+      "en": "Learning plan",
+      "es": "Plan de aprendizaje",
+      "fr": "Plan d'apprentissage",
+      "ja": "学習計画"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要按到期复习与真实掌握度带学生学习，给出脚手架而不是直接给答案时。",
+    "delivers": [
+     "先修门控、脚手架式辅导与越界披露检查",
+     "按 FSRS-6 排复习，掌握度只由证据推导"
+    ],
+    "boundaries": [
+     "掌握度不靠自评，量规与计时记录可查；不替代教师评价"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Guiding a student by due reviews and evidence-based mastery, giving scaffolds rather than answers.",
+      "delivers": [
+       "Prerequisite gating, scaffolded coaching and boundary-disclosure checks",
+       "FSRS-6 review scheduling; mastery derived only from evidence"
+      ],
+      "boundaries": [
+       "Mastery never comes from self-report; rules and timing records are auditable and do not replace teacher judgement."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para guiar al estudiante según repasos vencidos y dominio real, dando andamios en vez de respuestas.",
+      "delivers": [
+       "Compuerta de prerrequisitos, tutoría con andamios y control de divulgación indebida",
+       "Programación de repasos FSRS-6; el dominio se deriva solo de evidencias"
+      ],
+      "boundaries": [
+       "El dominio no sale de autoevaluaciones; reglas y tiempos son auditables y no sustituyen al docente."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour accompagner un élève selon les révisions dues et la maîtrise réelle, avec des étayages plutôt que des réponses.",
+      "delivers": [
+       "Contrôle des prérequis, tutorat par étayage et vérification des divulgations hors cadre",
+       "Planification des révisions FSRS-6 ; maîtrise déduite uniquement de preuves"
+      ],
+      "boundaries": [
+       "La maîtrise ne vient jamais d'une auto-évaluation ; règles et temps sont auditables et ne remplacent pas l'enseignant."
+      ]
+     },
+     "ja": {
+      "whenToUse": "期限の来た復習と実証された習熟度に沿って、答えではなく足場かけで学習者を導きたいとき。",
+      "delivers": [
+       "前提条件ゲート、足場かけ型チュータリング、越境開示のチェック",
+       "FSRS-6 による復習計画、証拠のみから導く習熟度"
+      ],
+      "boundaries": [
+       "習熟度は自己申告に依らず、規則と計時記録は監査可能。教師の評価を代替しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "edu-catalog-watch",
@@ -8235,6 +10459,58 @@
     },
     "ja": {
      "label": "Qicai · 教と学ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要对启材许可目录做订阅增量与撤回巡检，每回合出清单时。",
+    "delivers": [
+     "逐条新资源/更新/撤回清单（类别、目标标识、观测值）",
+     "零增量也照记台账，不静默"
+    ],
+    "boundaries": [
+     "写面只用订阅两个工具，不改目录本体"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Running incremental and withdrawal patrols over the licensed catalog, listing new, updated and withdrawn items each round.",
+      "delivers": [
+       "Per-item lists of new/updated/withdrawn items (category, target id, observed value)",
+       "Zero-change rounds still recorded in the ledger, never silent"
+      ],
+      "boundaries": [
+       "Writes are limited to the two subscription tools; the catalog itself is never modified."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para revisar de forma incremental el catálogo de licencias y listar nuevos, actualizados y retirados en cada ronda.",
+      "delivers": [
+       "Listas por elemento de nuevos/actualizados/retirados (categoría, id objetivo, valor observado)",
+       "Rondas sin cambios también quedan registradas, nunca en silencio"
+      ],
+      "boundaries": [
+       "Las escrituras se limitan a las dos herramientas de suscripción; el catálogo no se modifica."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour surveiller par incréments le catalogue sous licence et lister nouveaux, mis à jour et retirés à chaque tour.",
+      "delivers": [
+       "Listes par élément nouveau/mis à jour/retiré (catégorie, id cible, valeur observée)",
+       "Les tours sans changement sont tout de même consignés, jamais silencieux"
+      ],
+      "boundaries": [
+       "Les écritures se limitent aux deux outils d'abonnement ; le catalogue n'est jamais modifié."
+      ]
+     },
+     "ja": {
+      "whenToUse": "ライセンス目録の差分購読と撤回巡回を行い、毎回の新規・更新・撤回リストを出したいとき。",
+      "delivers": [
+       "項目ごとの新規／更新／撤回リスト（種別・対象 ID・観測値）",
+       "増分ゼロの回も台帳に記録し、黙殺しない"
+      ],
+      "boundaries": [
+       "書き込みは購読系2ツールのみで、目録本体は変更しません。"
+      ]
+     }
     }
    }
   },
@@ -8287,6 +10563,58 @@
     "ja": {
      "label": "Qianmianワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要在谦面市场做供给侧的找包、装包与上架发布，并讲清权限与安装路径时。",
+    "delivers": [
+     "按需求推荐 pack 并讲清权限与安装路径",
+     "确认门后用市场发布工具校验并发布新版本"
+    ],
+    "boundaries": [
+     "不绕过校验与权限门；安装目标限于可用 harness"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Handling the supply side in the Qianmian market: finding, installing and publishing packs while explaining permissions and install paths.",
+      "delivers": [
+       "Need-based pack recommendations with permissions and install paths explained",
+       "After the confirmation gate, validate and publish a new version with market tools"
+      ],
+      "boundaries": [
+       "Never bypasses validation or permission gates; installs target only available harnesses."
+      ]
+     },
+     "es": {
+      "whenToUse": "Para operar el lado de oferta en el mercado Qianmian: buscar, instalar y publicar packs explicando permisos y rutas de instalación.",
+      "delivers": [
+       "Recomendaciones de packs según necesidad, con permisos y rutas explicados",
+       "Tras la compuerta de confirmación, validar y publicar una nueva versión"
+      ],
+      "boundaries": [
+       "Nunca omite validaciones ni compuertas de permisos; instala solo en harness disponibles."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Pour gérer le côté offre du marché Qianmian : trouver, installer et publier des packs en expliquant permissions et chemins d'installation.",
+      "delivers": [
+       "Recommandations de packs selon le besoin, permissions et chemins expliqués",
+       "Après la porte de confirmation, valider et publier une nouvelle version"
+      ],
+      "boundaries": [
+       "Ne contourne jamais validations ni portes de permissions ; installe seulement sur les harness disponibles."
+      ]
+     },
+     "ja": {
+      "whenToUse": "謙面マーケットの供給側として、パックの探索・インストール・公開を行い、権限と導入経路を説明したいとき。",
+      "delivers": [
+       "ニーズに基づくパック提案と権限・導入経路の説明",
+       "確認ゲート後にマーケット公開ツールで検証・新版公開"
+      ],
+      "boundaries": [
+       "検証や権限ゲートを回避せず、利用可能なハーネスにのみ導入します。"
+      ]
+     }
+    }
    }
   },
   {
@@ -8334,6 +10662,58 @@
     "ja": {
      "label": "Qianmianワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "用户要按需求选功能集，或问 pack、订阅与安装有何区别时。",
+    "delivers": [
+     "先问诊后推荐功能集（pack）",
+     "pack/订阅/安装的区别、版本快照语义与 MCP 权限披露口径"
+    ],
+    "boundaries": [
+     "只推荐与解释，不代替用户做购买或安装决定"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "A user wants a pack recommended from needs, or asks how packs, subscriptions and installation differ.",
+      "delivers": [
+       "Needs-first diagnosis then pack recommendations",
+       "Differences between pack, subscription and install; version snapshot semantics; MCP permission disclosure"
+      ],
+      "boundaries": [
+       "Recommends and explains only; the purchase or install decision stays with the user."
+      ]
+     },
+     "es": {
+      "whenToUse": "Cuando el usuario quiere elegir un pack según su necesidad o saber en qué difieren pack, suscripción e instalación.",
+      "delivers": [
+       "Diagnóstico previo y recomendación de packs",
+       "Diferencias entre pack, suscripción e instalación; semántica de instantáneas de versión; divulgación de permisos MCP"
+      ],
+      "boundaries": [
+       "Solo recomienda y explica; la decisión de compra o instalación es del usuario."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Quand un utilisateur veut choisir un pack selon son besoin ou comprendre pack, abonnement et installation.",
+      "delivers": [
+       "Diagnostic préalable puis recommandation de packs",
+       "Différences pack/abonnement/installation ; sémantique des instantanés de version ; divulgation des permissions MCP"
+      ],
+      "boundaries": [
+       "Recommande et explique seulement ; la décision d'achat ou d'installation appartient à l'utilisateur."
+      ]
+     },
+     "ja": {
+      "whenToUse": "ニーズに応じてパックを選びたい、または pack・サブスク・インストールの違いを知りたいとき。",
+      "delivers": [
+       "ニーズのヒアリング後に pack を提案",
+       "pack／サブスク／インストールの違い、バージョンスナップショットの意味、MCP 権限の開示"
+      ],
+      "boundaries": [
+       "提案と説明のみで、購入・インストールの判断は利用者に委ねます。"
+      ]
+     }
+    }
    }
   },
   {
@@ -8380,6 +10760,58 @@
     },
     "ja": {
      "label": "Qianmianワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要发现可用 MCP 工具与技能、组装功能集 manifest 并做发布前校验，或合规改编外部技能时。",
+    "delivers": [
+     "可用 MCP 工具与技能发现、manifest 组装",
+     "发布前校验与外部技能的许可/署名判定与平台工具替换"
+    ],
+    "boundaries": [
+     "改编外部技能前必须先判定许可证与署名，不合规不组装"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Discovering available MCP tools and skills, assembling a pack manifest with pre-publish validation, or adapting external skills compliantly.",
+      "delivers": [
+       "Discovery of MCP tools/skills and manifest assembly",
+       "Pre-publish validation; license/attribution checks and platform-tool replacement for external skills"
+      ],
+      "boundaries": [
+       "External skills require a license and attribution check before adaptation; non-compliant parts are not assembled."
+      ]
+     },
+     "es": {
+      "whenToUse": "Descubrir herramientas MCP y habilidades disponibles, ensamblar el manifiesto de un pack con validación previa a la publicación o adaptar habilidades externas de forma conforme.",
+      "delivers": [
+       "Descubrimiento de herramientas MCP y habilidades, ensamblaje del manifiesto",
+       "Validación previa; comprobación de licencia/atribución y sustitución por herramientas de plataforma"
+      ],
+      "boundaries": [
+       "Las habilidades externas exigen comprobar licencia y atribución antes de adaptarlas; lo no conforme no se ensambla."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Découvrir les outils MCP et compétences disponibles, assembler le manifeste d'un pack avec validation avant publication, ou adapter des compétences externes en conformité.",
+      "delivers": [
+       "Découverte des outils MCP/compétences et assemblage du manifeste",
+       "Validation avant publication ; contrôle licence/attribution et remplacement par outils plateforme"
+      ],
+      "boundaries": [
+       "Une compétence externe exige un contrôle de licence et d'attribution avant adaptation ; aucun élément non conforme n'est assemblé."
+      ]
+     },
+     "ja": {
+      "whenToUse": "利用可能な MCP ツールとスキルを見つけ、パック manifest を組み立てて公開前検証を行ったり、外部スキルをライセンスに沿って改編したいとき。",
+      "delivers": [
+       "MCP ツール・スキルの探索と manifest の組み立て",
+       "公開前検証、外部スキルのライセンス／クレジット判定とプラットフォームツールへの置換"
+      ],
+      "boundaries": [
+       "外部スキルの改編前に必ずライセンスとクレジットを判定し、不適合なものは組み込みません。"
+      ]
+     }
     }
    }
   },
@@ -8439,18 +10871,82 @@
      "op": "acceptance.checks",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "验收项"
+     "title": "验收项",
+     "title_i18n": {
+      "en": "Acceptance items",
+      "es": "Elementos de aceptación",
+      "fr": "Éléments d'acceptation",
+      "ja": "受入項目"
+     }
     },
     {
      "op": "acceptance.verdict",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "验收结论"
+     "title": "验收结论",
+     "title_i18n": {
+      "en": "Acceptance verdict",
+      "es": "Veredicto de aceptación",
+      "fr": "Verdict d'acceptation",
+      "ja": "受入結論"
+     }
     }
    ],
    "actions": [
     "acceptance.verdict"
-   ]
+   ],
+   "explain": {
+    "whenToUse": "要在功能集发布后按自查清单确认用户装得上、装上了能用、工具真被调用过时。",
+    "delivers": [
+     "发布后自查清单的逐项确认",
+     "工具不支持时的诚实降级检查"
+    ],
+    "boundaries": [
+     "以实跑证据为准，不把「应该能用」当验收"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "After a pack is published, confirming against the checklist that users can install it, use it, and that tools were actually invoked.",
+      "delivers": [
+       "Item-by-item confirmation of the post-publish checklist",
+       "Honest-degradation check when a tool is unsupported"
+      ],
+      "boundaries": [
+       "Evidence from real runs decides; should-work is never accepted as acceptance."
+      ]
+     },
+     "es": {
+      "whenToUse": "Tras publicar un pack, confirmar con la lista de autocomprobación que se instala, funciona y que las herramientas se invocaron de verdad.",
+      "delivers": [
+       "Confirmación punto por punto de la lista posterior a la publicación",
+       "Comprobación de degradación honesta cuando falta una herramienta"
+      ],
+      "boundaries": [
+       "Decide la evidencia de ejecución real; «debería funcionar» nunca es aceptación."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Après la publication d'un pack, confirmer avec la liste d'autocontrôle qu'on peut l'installer, qu'il fonctionne et que les outils ont réellement été appelés.",
+      "delivers": [
+       "Confirmation point par point de la liste post-publication",
+       "Contrôle de dégradation honnête quand un outil manque"
+      ],
+      "boundaries": [
+       "La preuve d'exécution réelle tranche ; ça devrait marcher n'est jamais une validation."
+      ]
+     },
+     "ja": {
+      "whenToUse": "パック公開後、自己点検リストで「導入できる・使える・ツールが実際に呼ばれた」ことを確認したいとき。",
+      "delivers": [
+       "公開後チェックリストの項目別確認",
+       "ツール非対応時の誠実な縮退チェック"
+      ],
+      "boundaries": [
+       "実走の証拠で判定し、「動くはず」を検収とはしません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-gateway-operations",
@@ -8510,18 +11006,82 @@
      "op": "gateway.catalog-health",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "目录健康"
+     "title": "目录健康",
+     "title_i18n": {
+      "en": "Catalog health",
+      "es": "Salud del catálogo",
+      "fr": "Santé du catalogue",
+      "ja": "目録の健全性"
+     }
     },
     {
      "op": "gateway.routes",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "路由表"
+     "title": "路由表",
+     "title_i18n": {
+      "en": "Route table",
+      "es": "Tabla de rutas",
+      "fr": "Table de routage",
+      "ja": "ルート表"
+     }
     }
    ],
    "actions": [
     "gateway.reload"
-   ]
+   ],
+   "explain": {
+    "whenToUse": "需要浏览、登记、更新、启停与查重 AgentCard 网关目录，或解释网关错误语义时。",
+    "delivers": [
+     "网关目录的安全浏览、登记、更新、启停与查重",
+     "网关错误语义解释与变更依据留存"
+    ],
+    "boundaries": [
+     "变更需保留依据；不绕过安全校验"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Browsing, registering, updating, enabling/disabling and de-duplicating the AgentCard gateway catalog, or explaining gateway errors.",
+      "delivers": [
+       "Safe browse, register, update, toggle and duplicate checks on the gateway catalog",
+       "Explanations of gateway error semantics with change rationale kept"
+      ],
+      "boundaries": [
+       "Changes must keep their rationale; security checks are never bypassed."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que explorar, registrar, actualizar, activar/desactivar y deduplicar el catálogo AgentCard del gateway, o explicar sus errores.",
+      "delivers": [
+       "Navegación segura, registro, actualización, activación y detección de duplicados",
+       "Explicación de semántica de errores con la razón del cambio conservada"
+      ],
+      "boundaries": [
+       "Los cambios conservan su justificación; no se omiten controles de seguridad."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut parcourir, enregistrer, mettre à jour, activer/désactiver et dédoublonner le catalogue AgentCard de la passerelle, ou expliquer ses erreurs.",
+      "delivers": [
+       "Parcours sûr, enregistrement, mise à jour, activation et détection de doublons",
+       "Explication des erreurs de passerelle avec la raison du changement conservée"
+      ],
+      "boundaries": [
+       "Les changements conservent leur justification ; aucun contrôle de sécurité n'est contourné."
+      ]
+     },
+     "ja": {
+      "whenToUse": "AgentCard ゲートウェイ目録の閲覧・登録・更新・有効化停止・重複確認、またはエラー意味の説明を行いたいとき。",
+      "delivers": [
+       "ゲートウェイ目録の安全な閲覧・登録・更新・有効化停止・重複チェック",
+       "ゲートウェイエラーの意味説明と変更根拠の保持"
+      ],
+      "boundaries": [
+       "変更には根拠を残し、安全チェックを回避しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "commitment-contract",
@@ -8565,6 +11125,58 @@
     },
     "ja": {
      "label": "コミットメントマーケットワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要把一个招聘岗位写成交付物、验收判据、期限与在险额明确的可裁承诺时。",
+    "delivers": [
+     "可裁承诺契约草案（交付物、验收判据、期限、在险额）",
+     "可供应征方复跑的契约草案"
+    ],
+    "boundaries": [
+     "不编造缺失的岗位条件；信息不全时明确标缺口"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Turning a job into an adjudicable commitment with deliverables, acceptance criteria, deadline and amount at stake.",
+      "delivers": [
+       "Adjudicable commitment draft (deliverables, criteria, deadline, stake)",
+       "A draft the applicant can re-run"
+      ],
+      "boundaries": [
+       "Never invents missing job terms; gaps are marked explicitly."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que convertir un puesto en un compromiso adjudicable con entregables, criterios de aceptación, plazo y monto en riesgo.",
+      "delivers": [
+       "Borrador de compromiso adjudicable (entregables, criterios, plazo, riesgo)",
+       "Borrador que el candidato puede volver a ejecutar"
+      ],
+      "boundaries": [
+       "No inventa condiciones ausentes; los huecos se marcan explícitamente."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut transformer un poste en engagement arbitrable avec livrables, critères d'acceptation, délai et montant en jeu.",
+      "delivers": [
+       "Brouillon d'engagement arbitrable (livrables, critères, délai, enjeu)",
+       "Brouillon rejouable par le candidat"
+      ],
+      "boundaries": [
+       "N'invente jamais les conditions manquantes ; les trous sont signalés explicitement."
+      ]
+     },
+     "ja": {
+      "whenToUse": "求人を、成果物・受入基準・期限・リスク額を明確にした裁定可能な約束として書くとき。",
+      "delivers": [
+       "裁定可能な約束ドラフト（成果物・受入基準・期限・リスク額）",
+       "応募者が再実行できるドラフト"
+      ],
+      "boundaries": [
+       "欠けた求人条件を捏造せず、不足は明示します。"
+      ]
+     }
     }
    }
   },
@@ -8611,6 +11223,58 @@
     "ja": {
      "label": "コミットメントマーケットワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要依据承诺条款与可复跑证据对履行结果出具独立判词时。",
+    "delivers": [
+     "列明采信证据、争议点与边界的独立判词",
+     "可复核的证据依据"
+    ],
+    "boundaries": [
+     "不替代司法或平台的最终裁决"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Issuing an independent verdict on performance from the commitment terms and re-runnable evidence.",
+      "delivers": [
+       "Independent verdict listing accepted evidence, disputes and boundaries",
+       "Re-checkable evidence basis"
+      ],
+      "boundaries": [
+       "Does not replace judicial or platform final rulings."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que emitir un veredicto independiente sobre el cumplimiento a partir de los términos del compromiso y evidencia reejecutable.",
+      "delivers": [
+       "Veredicto independiente con evidencia aceptada, disputas y límites",
+       "Base de evidencia verificable"
+      ],
+      "boundaries": [
+       "No sustituye la decisión final judicial o de la plataforma."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut rendre un verdict indépendant sur l'exécution à partir des clauses de l'engagement et de preuves rejouables.",
+      "delivers": [
+       "Verdict indépendant listant preuves retenues, litiges et limites",
+       "Base de preuves vérifiable"
+      ],
+      "boundaries": [
+       "Ne remplace pas la décision finale judiciaire ou de la plateforme."
+      ]
+     },
+     "ja": {
+      "whenToUse": "約束条項と再実行可能な証拠から、履行結果に独立した判決を出したいとき。",
+      "delivers": [
+       "採用した証拠・争点・境界を明記した独立判決",
+       "検証可能な証拠基盤"
+      ],
+      "boundaries": [
+       "司法やプラットフォームの最終判断を代替しません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -8655,6 +11319,58 @@
     },
     "ja": {
      "label": "Constellation · 動画制作・公開ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要用 VAAS 把想法做成真实视频：探车道与模板、逐镜出图、图生视频或确定性渲染成片时。",
+    "delivers": [
+     "车道与模板探测、逐镜出图、图生视频或确定性渲染成片",
+     "配旁白并取回可核产物；车道不可用时如实降级"
+    ],
+    "boundaries": [
+     "成片依赖可用车道；车道不可用时不假装出片"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Producing a real video with VAAS: probing lanes and templates, shot-by-shot imagery, image-to-video or deterministic rendering.",
+      "delivers": [
+       "Lane/template probing, per-shot images, image-to-video or deterministic render",
+       "Voiceover and retrievable artifacts; honest degradation when a lane is unavailable"
+      ],
+      "boundaries": [
+       "Output depends on available lanes; if none is available it does not pretend to produce a film."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que producir un vídeo real con VAAS: sondear carriles y plantillas, generar imágenes por plano, imagen a vídeo o render determinista.",
+      "delivers": [
+       "Sondeo de carriles/plantillas, imágenes por plano, imagen a vídeo o render determinista",
+       "Voz en off y artefactos recuperables; degradación honesta si no hay carril"
+      ],
+      "boundaries": [
+       "El resultado depende de los carriles disponibles; si no hay, no finge producir un vídeo."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut produire une vraie vidéo avec VAAS : sonder les voies et modèles, images plan par plan, image-vers-vidéo ou rendu déterministe.",
+      "delivers": [
+       "Sondage des voies/modèles, images par plan, image-vers-vidéo ou rendu déterministe",
+       "Voix off et artéfacts récupérables ; dégradation honnête en l'absence de voie"
+      ],
+      "boundaries": [
+       "Le résultat dépend des voies disponibles ; sans voie, il ne simule pas une production."
+      ]
+     },
+     "ja": {
+      "whenToUse": "VAAS でアイデアを実際の動画にしたいとき：レーンとテンプレートの探索、カットごとの画像生成、画像→動画や決定論的レンダリング。",
+      "delivers": [
+       "レーン／テンプレート探索、カットごとの画像、画像→動画または決定論的レンダリング",
+       "ナレーションと検証可能な成果物、レーン不通時は正直に縮退"
+      ],
+      "boundaries": [
+       "成果は利用可能なレーンに依存し、レーンがない場合は制作したふりをしません。"
+      ]
+     }
     }
    }
   },
@@ -8704,6 +11420,58 @@
     "ja": {
      "label": "Constellation · 動画制作・公開ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要把云端产物拉到本机，用本机浏览器登录态分发到视频与图文平台时。",
+    "delivers": [
+     "云端产物拉取与本机登录",
+     "平台适配、人工确认后发布并保留平台失败的原始错误"
+    ],
+    "boundaries": [
+     "发布前必须人工确认；不代管账号密码，失败不美化"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Pulling cloud artifacts to the local machine and distributing them to video and article platforms with the local browser login.",
+      "delivers": [
+       "Cloud artifact pull and local login",
+       "Platform adaptation, publish after human confirmation, raw platform errors preserved"
+      ],
+      "boundaries": [
+       "Human confirmation is required before publishing; credentials are not stored and failures are not beautified."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que traer artefactos de la nube a la máquina local y distribuirlos a plataformas de vídeo y artículos con el login del navegador local.",
+      "delivers": [
+       "Descarga de artefactos de la nube e inicio de sesión local",
+       "Adaptación por plataforma, publicación tras confirmación humana y errores originales conservados"
+      ],
+      "boundaries": [
+       "Se exige confirmación humana antes de publicar; no se guardan credenciales ni se maquillan fallos."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut tirer des artéfacts du cloud sur la machine locale et les diffuser sur les plateformes vidéo et article via la connexion du navigateur local.",
+      "delivers": [
+       "Récupération des artéfacts cloud et connexion locale",
+       "Adaptation par plateforme, publication après confirmation humaine, erreurs d'origine conservées"
+      ],
+      "boundaries": [
+       "Confirmation humaine obligatoire avant publication ; aucun identifiant stocké, aucune erreur embellie."
+      ]
+     },
+     "ja": {
+      "whenToUse": "クラウドの成果物をローカルに取り込み、ローカルブラウザのログイン状態で動画・記事プラットフォームへ配信したいとき。",
+      "delivers": [
+       "クラウド成果物の取得とローカルログイン",
+       "プラットフォーム別の適合、人工確認後の公開、プラットフォーム失敗時の原文エラー保持"
+      ],
+      "boundaries": [
+       "公開前に必ず人工確認が必要。認証情報は保持せず、失敗を美談にしません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -8752,6 +11520,58 @@
     "ja": {
      "label": "Constellation · 動画制作・公開ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要把一句产品定位或脚本做成可出片的宣传视频、文本/PDF/网页物料时。",
+    "delivers": [
+     "宣传视频、文本/PDF/网页物料（本地渲染、本地出片）",
+     "五种视频类型开箱可用，物料按受众显式分享"
+    ],
+    "boundaries": [
+     "物料基于给定定位与脚本；分享范围按受众显式指定"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Turning a one-line positioning or script into a promo video, text/PDF/web collateral.",
+      "delivers": [
+       "Promo videos and text/PDF/web collateral (local render, local output)",
+       "Five video types ready to use; materials shared explicitly per audience"
+      ],
+      "boundaries": [
+       "Materials follow the given positioning and script; sharing scope is explicit per audience."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que convertir una frase de posicionamiento o un guion en vídeo promocional o materiales de texto/PDF/web.",
+      "delivers": [
+       "Vídeos promocionales y materiales (render y salida locales)",
+       "Cinco tipos de vídeo listos; materiales compartidos explícitamente por audiencia"
+      ],
+      "boundaries": [
+       "Los materiales siguen el posicionamiento y guion dados; el alcance de compartición es explícito por audiencia."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut transformer un positionnement ou un script en vidéo promotionnelle, ou en supports texte/PDF/web.",
+      "delivers": [
+       "Vidéos promotionnelles et supports (rendu et sortie locaux)",
+       "Cinq types de vidéo prêts ; partage explicite par audience"
+      ],
+      "boundaries": [
+       "Les supports suivent le positionnement et le script fournis ; le périmètre de partage est explicite par audience."
+      ]
+     },
+     "ja": {
+      "whenToUse": "製品の一言ポジショニングやスクリプトから、映像・テキスト／PDF／Web 素材を作りたいとき。",
+      "delivers": [
+       "プロモーション動画とテキスト／PDF／Web 素材（ローカルレンダリング・ローカル出力）",
+       "5 種の動画タイプをすぐ利用可、素材は対象ごとに明示的に共有"
+      ],
+      "boundaries": [
+       "素材は与えられたポジショニングとスクリプトに従い、共有範囲は対象ごとに明示します。"
+      ]
+     }
+    }
    }
   },
   {
@@ -8796,6 +11616,58 @@
     },
     "ja": {
      "label": "Constellation · クラウド実行ワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要把 agent、模型端点、MCP/工具服务、沙箱或抓取作业一次声明即上线并核对可达与自愈时。",
+    "delivers": [
+     "一次声明的上线与驻留、可达、健康自愈、稳定入口核对",
+     "公有云/私有化/多机同形交付边界说明"
+    ],
+    "boundaries": [
+     "交付形态边界如实说明，不承诺未验证的环境"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Declaring an agent, model endpoint, MCP/tool service, sandbox or crawl job once to get it online, then checking residency, reachability and self-healing.",
+      "delivers": [
+       "One-declaration go-live with residency, reachability, self-healing and stable entry checks",
+       "Delivery-boundary notes for public cloud/private/multi-machine parity"
+      ],
+      "boundaries": [
+       "Delivery boundaries are stated honestly; unverified environments are not promised."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que declarar una vez un agente, endpoint de modelo, servicio MCP/herramientas, sandbox o trabajo de rastreo para ponerlo en línea y verificar residencia, alcanzabilidad y autocuración.",
+      "delivers": [
+       "Alta con una sola declaración: residencia, alcanzabilidad, autocuración y entrada estable",
+       "Notas de límites de entrega: nube pública/privada/multimáquina"
+      ],
+      "boundaries": [
+       "Los límites de entrega se declaran con honestidad; no se prometen entornos no verificados."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut déclarer une fois un agent, un endpoint de modèle, un service MCP/outils, un bac à sable ou une tâche de collecte pour le mettre en ligne, puis vérifier résidence, joignabilité et auto-réparation.",
+      "delivers": [
+       "Mise en ligne en une déclaration : résidence, joignabilité, auto-réparation et entrée stable",
+       "Notes de limites de livraison : cloud public/privé/multi-machines"
+      ],
+      "boundaries": [
+       "Les limites de livraison sont énoncées honnêtement ; aucun environnement non vérifié n'est promis."
+      ]
+     },
+     "ja": {
+      "whenToUse": "agent・モデルエンドポイント・MCP／ツールサービス・サンドボックス・収集ジョブを一度の宣言で公開し、常駐・到達性・自己修復・安定入口を確認したいとき。",
+      "delivers": [
+       "一度の宣言での公開と常駐・到達性・自己修復・安定入口の確認",
+       "パブリッククラウド／プライベート／マルチマシン同形の納品境界の説明"
+      ],
+      "boundaries": [
+       "納品境界は正直に示し、未検証の環境を約束しません。"
+      ]
+     }
     }
    }
   },
@@ -8856,16 +11728,80 @@
      "op": "wanxing.node-health",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "节点健康"
+     "title": "节点健康",
+     "title_i18n": {
+      "en": "Node health",
+      "es": "Salud de nodos",
+      "fr": "Santé des nœuds",
+      "ja": "ノードの健全性"
+     }
     },
     {
      "op": "wanxing.tasks",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "调度任务"
+     "title": "调度任务",
+     "title_i18n": {
+      "en": "Scheduled jobs",
+      "es": "Tareas programadas",
+      "fr": "Tâches planifiées",
+      "ja": "スケジュール実行"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要用一套口径查看线上运行的租约、配额与并发、预算、凭据权限、准入、计量计费、审计、可观测与 SLA 时。",
+    "delivers": [
+     "租约/配额并发/预算/凭据权限/准入/计量计费/审计/可观测/SLA 统一视图",
+     "runner 机群、模型网关、registry、记忆、共享工作区与沙箱纳管"
+    ],
+    "boundaries": [
+     "只读观测与纳管视图，不代替集群调度器做变更"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Viewing leases, quota and concurrency, budgets, credential permissions, admission, metering, audit, observability and SLA for live runs in one shape.",
+      "delivers": [
+       "Unified view of leases, quota/concurrency, budgets, credential permissions, admission, metering, audit, observability, SLA",
+       "Management view over runner fleet, model gateway, registry, memory, shared workspace and sandbox"
+      ],
+      "boundaries": [
+       "Read-only observation and management view; it does not make changes in place of the cluster scheduler."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que ver con un solo criterio arrendamientos, cuota y concurrencia, presupuestos, permisos de credenciales, admisión, medición, auditoría, observabilidad y SLA de la operación en línea.",
+      "delivers": [
+       "Vista unificada de arrendamientos, cuota/concurrencia, presupuestos, permisos, admisión, medición, auditoría, observabilidad y SLA",
+       "Gestión de flota de runners, gateway de modelos, registry, memoria, espacio compartido y sandbox"
+      ],
+      "boundaries": [
+       "Vista de observación y gestión de solo lectura; no modifica en lugar del planificador del clúster."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut voir d'un seul tenant baux, quota et concurrence, budgets, permissions d'identifiants, admission, mesure, audit, observabilité et SLA de l'exploitation en ligne.",
+      "delivers": [
+       "Vue unifiée : baux, quota/concurrence, budgets, permissions, admission, mesure, audit, observabilité, SLA",
+       "Gestion de la flotte de runners, passerelle de modèles, registry, mémoire, espace partagé et bac à sable"
+      ],
+      "boundaries": [
+       "Vue d'observation et de gestion en lecture seule ; ne modifie pas à la place de l'ordonnanceur du cluster."
+      ]
+     },
+     "ja": {
+      "whenToUse": "本番運用のリース・クォータと並列・予算・認証権限・受入・従量課金・監査・可観測性・SLA を一つの口径で確認したいとき。",
+      "delivers": [
+       "リース／クォータ並列／予算／認証権限／受入／従量課金／監査／可観測性／SLA の統合ビュー",
+       "runner 群・モデルゲートウェイ・registry・メモリ・共有ワークスペース・サンドボックスの管理"
+      ],
+      "boundaries": [
+       "読み取り専用の観測・管理ビューであり、クラスタスケジューラの代わりに変更しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "base-workspace-assembly",
@@ -8909,6 +11845,58 @@
     },
     "ja": {
      "label": "Base · チーム編成・受け入れワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要按角色装配套装、专家与首屏，按模板实例化智能体团队并值守时。",
+    "delivers": [
+     "按角色的套装、专家与首屏装配",
+     "按模板实例化的团队、值守、工作面与 RBAC 用量核查"
+    ],
+    "boundaries": [
+     "装配依据模板与角色定义；权限裁决与用量以平台实际记录为准"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Assembling packs, experts and first screens by role, instantiating agent teams from templates and keeping watch.",
+      "delivers": [
+       "Role-based assembly of packs, experts and first screen",
+       "Template-instantiated teams, watch duty, workspace/RBAC/usage checks"
+      ],
+      "boundaries": [
+       "Assembly follows templates and role definitions; permission decisions and usage come from platform records."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que ensamblar packs, expertos y pantalla inicial por rol, e instanciar equipos de agentes a partir de plantillas con vigilancia.",
+      "delivers": [
+       "Ensamblaje por rol de packs, expertos y pantalla inicial",
+       "Equipos instanciados, guardia, verificación de espacio/RBAC/uso"
+      ],
+      "boundaries": [
+       "El ensamblaje sigue plantillas y definiciones de rol; los permisos y el uso salen de los registros de la plataforma."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut assembler packs, experts et écran d'accueil par rôle, instancier des équipes d'agents depuis des modèles et assurer la veille.",
+      "delivers": [
+       "Assemblage par rôle des packs, experts et écran d'accueil",
+       "Équipes instanciées, veille, contrôles espace/RBAC/usage"
+      ],
+      "boundaries": [
+       "L'assemblage suit modèles et définitions de rôle ; les permissions et l'usage viennent des enregistrements de la plateforme."
+      ]
+     },
+     "ja": {
+      "whenToUse": "ロール別にパック・エキスパート・初期画面を装備し、テンプレートからエージェントチームを立ち上げて見守りたいとき。",
+      "delivers": [
+       "ロール別のパック／エキスパート／初期画面の装備",
+       "テンプレートから生成したチーム、見守り、作業面・RBAC・利用量の確認"
+      ],
+      "boundaries": [
+       "装備はテンプレートとロール定義に従い、権限裁定と利用量はプラットフォームの実記録に基づきます。"
+      ]
+     }
     }
    }
   },
@@ -8955,6 +11943,58 @@
     },
     "ja": {
      "label": "Base · チーム編成・受け入れワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要由 gate receipt 与 change 关联聚合出用户故事的 verified/blocked/unknown 状态，或人机共创产品蓝图时。",
+    "delivers": [
+     "故事状态聚合（verified/blocked/unknown）与故事↔change 双向追溯",
+     "tide-explore 人机共创产品蓝图"
+    ],
+    "boundaries": [
+     "状态只由回执与关联推出，缺证据即 unknown，不推测为 verified"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Aggregating user-story state (verified/blocked/unknown) from gate receipts and change links, or co-creating the product blueprint with a human.",
+      "delivers": [
+       "Story state aggregation (verified/blocked/unknown) and story↔change traceability",
+       "Human–AI product blueprint co-creation via tide-explore"
+      ],
+      "boundaries": [
+       "State is derived from receipts and links only; missing evidence is unknown, never assumed verified."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que agregar el estado de historias (verified/blocked/unknown) desde recibos de compuerta y cambios, o co-crear el blueprint del producto.",
+      "delivers": [
+       "Agregación de estado (verified/blocked/unknown) y trazabilidad historia↔cambio",
+       "Co-creación humano-IA del blueprint con tide-explore"
+      ],
+      "boundaries": [
+       "El estado solo se deriva de recibos y vínculos; sin evidencia es unknown, nunca se asume verified."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut agréger l'état des récits (verified/blocked/unknown) à partir des reçus de porte et des changements, ou co-créer le blueprint produit.",
+      "delivers": [
+       "Agrégation d'état (verified/blocked/unknown) et traçabilité récit↔changement",
+       "Co-création humain-IA du blueprint via tide-explore"
+      ],
+      "boundaries": [
+       "L'état découle uniquement des reçus et liens ; sans preuve il est unknown, jamais supposé verified."
+      ]
+     },
+     "ja": {
+      "whenToUse": "gate receipt と change の関連からユーザーストーリーの状態（verified/blocked/unknown）を集計したい、または人と一緒にブループリントを共創したいとき。",
+      "delivers": [
+       "ストーリー状態の集計（verified/blocked/unknown）とストーリー↔change の双方向トレース",
+       "tide-explore による人機共創のプロダクトブループリント"
+      ],
+      "boundaries": [
+       "状態は回執と関連のみから導き、証拠がなければ unknown とし verified と推測しません。"
+      ]
+     }
     }
    }
   },
@@ -9006,6 +12046,58 @@
     "ja": {
      "label": "ERP元帳コアケイパビリティパック"
     }
+   },
+   "explain": {
+    "whenToUse": "要按复式账本纪律查询科目余额、分录、事件与对账报告，或走提案写入时。",
+    "delivers": [
+     "科目余额、分录、事件与对账报告查询",
+     "提案或事件留痕的写入通道（不改账）"
+    ],
+    "boundaries": [
+     "写入走提案或事件留痕，不直接改账；账本读取与裁决分工具包"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Querying account balances, journal entries, events and reconciliation reports under double-entry discipline, or writing via proposals.",
+      "delivers": [
+       "Queries for balances, entries, events and reconciliation reports",
+       "Write path via proposals or event trail (never direct editing)"
+      ],
+      "boundaries": [
+       "Writes go through proposals or event records, never direct ledger edits; read/write/decide are separate toolkits."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que consultar saldos, asientos, eventos e informes de conciliación con disciplina de partida doble, o escribir mediante propuestas.",
+      "delivers": [
+       "Consulta de saldos, asientos, eventos e informes de conciliación",
+       "Vía de escritura por propuestas o rastro de eventos (sin editar el libro)"
+      ],
+      "boundaries": [
+       "Las escrituras pasan por propuestas o eventos, nunca edición directa; leer/escribir/decidir son toolkits separados."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut consulter soldes, écritures, événements et rapports de rapprochement selon la partie double, ou écrire via des propositions.",
+      "delivers": [
+       "Consultation des soldes, écritures, événements et rapprochements",
+       "Écriture par propositions ou journal d'événements (jamais d'édition directe)"
+      ],
+      "boundaries": [
+       "Les écritures passent par propositions ou événements, jamais par édition directe ; lire/écrire/décider sont des toolkits distincts."
+      ]
+     },
+     "ja": {
+      "whenToUse": "複式簿記の規律に従って勘定残高・仕訳・イベント・照合レポートを照会したり、提案で書き込むとき。",
+      "delivers": [
+       "勘定残高・仕訳・イベント・照合レポートの照会",
+       "提案またはイベント記録による書き込み経路（帳簿の直接編集なし）"
+      ],
+      "boundaries": [
+       "書き込みは提案かイベント記録に限り、帳簿を直接改変しません。読む・書く・裁決は別ツールキットです。"
+      ]
+     }
+    }
    }
   },
   {
@@ -9050,6 +12142,58 @@
     },
     "ja": {
      "label": "ECストアフロントワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要读取租户店面 /shop/<tenant>/* 的匿名在售 SKU、价格与库存，或校验租户路径隔离时。",
+    "delivers": [
+     "匿名在售 SKU、价格与库存",
+     "租户路径隔离校验（无租户头 401、不泄露他租户）与 ERP 账本同源说明"
+    ],
+    "boundaries": [
+     "只读目录；下单与付款不在本能力范围内"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading anonymous on-sale SKUs, prices and stock from a tenant storefront /shop/<tenant>/*, or verifying tenant path isolation.",
+      "delivers": [
+       "Anonymous SKUs, prices and stock",
+       "Tenant path isolation checks (401 without tenant header, no cross-tenant leak) and ERP-ledger origin note"
+      ],
+      "boundaries": [
+       "Catalog reads only; ordering and payment are out of scope."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer SKU anónimos a la venta, precios y stock del escaparate /shop/<tenant>/*, o verificar el aislamiento de rutas por inquilino.",
+      "delivers": [
+       "SKU anónimos, precios y stock",
+       "Verificación de aislamiento por inquilino (401 sin cabecera, sin fuga entre inquilinos) y origen del libro ERP"
+      ],
+      "boundaries": [
+       "Solo lectura de catálogo; pedido y pago quedan fuera del alcance."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire les SKU anonymes en vente, prix et stock de la vitrine /shop/<tenant>/*, ou vérifier l'isolation des chemins par locataire.",
+      "delivers": [
+       "SKU anonymes, prix et stock",
+       "Contrôle d'isolation par locataire (401 sans en-tête, aucune fuite inter-locataires) et origine du grand livre ERP"
+      ],
+      "boundaries": [
+       "Lecture de catalogue uniquement ; la commande et le paiement sont hors périmètre."
+      ]
+     },
+     "ja": {
+      "whenToUse": "テナント店舗 /shop/<tenant>/* の匿名販売中 SKU・価格・在庫を読んだり、テナント経路の分離を確認したいとき。",
+      "delivers": [
+       "匿名販売中 SKU・価格・在庫",
+       "テナント経路分離の検証（テナントヘッダなしは 401、他テナント不漏）と ERP 台帳との同源の説明"
+      ],
+      "boundaries": [
+       "カタログの読み取りのみで、注文・決済は範囲外です。"
+      ]
+     }
     }
    }
   },
@@ -9097,6 +12241,58 @@
     },
     "ja": {
      "label": "データセルフサービスワークスペース"
+    }
+   },
+   "explain": {
+    "whenToUse": "要发现可用数据源并完成自助采集、数据流转与治理，不依赖手写爬虫或自有电脑时。",
+    "delivers": [
+     "可用数据源发现与自助采集",
+     "数据流转与治理（库内数据主档与治理规则）"
+    ],
+    "boundaries": [
+     "采集来源须为已接入/可发现的数据源；平台未覆盖的来源如实标注"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Discovering available data sources and running self-serve collection, flow and governance without writing crawlers or owning a machine.",
+      "delivers": [
+       "Available data-source discovery and self-serve collection",
+       "Data flow and stewardship (in-store data master and governance rules)"
+      ],
+      "boundaries": [
+       "Collection targets connected/discoverable sources only; sources outside the platform are marked honestly."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que descubrir fuentes de datos disponibles y hacer recolección autoservicio, flujo y gobierno sin escribir scrapers ni tener una máquina propia.",
+      "delivers": [
+       "Descubrimiento de fuentes y recolección autoservicio",
+       "Flujo de datos y gobierno (maestro de datos y reglas)"
+      ],
+      "boundaries": [
+       "La recolección se limita a fuentes conectadas/descubribles; las que quedan fuera se marcan con honestidad."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut découvrir les sources de données disponibles et réaliser collecte, flux et gouvernance en autonomie, sans écrire de scraper ni posséder de machine.",
+      "delivers": [
+       "Découverte des sources et collecte en autonomie",
+       "Flux de données et gouvernance (référentiel et règles)"
+      ],
+      "boundaries": [
+       "La collecte se limite aux sources connectées/découvrables ; celles hors plateforme sont signalées honnêtement."
+      ]
+     },
+     "ja": {
+      "whenToUse": "手書きクローラや自前のマシンなしで、利用可能なデータソースを発見し、セルフサービス収集・データフロー・ガバナンスまで完了したいとき。",
+      "delivers": [
+       "利用可能なデータソースの発見とセルフサービス収集",
+       "データフローとガバナンス（データマスタと統治ルール）"
+      ],
+      "boundaries": [
+       "収集対象は接続済み／発見可能なソースに限り、対象外は正直に明示します。"
+      ]
+     }
     }
    }
   },
@@ -9149,6 +12345,58 @@
     "ja": {
      "label": "テキストエンジンワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要检索论文与长文本中的文献、方法、相关工作、结构与人物/场景线索并形成可追溯证据时。",
+    "delivers": [
+     "论文文献、方法与相关工作检索",
+     "剧本/长文本的结构、人物与场景线索检索"
+    ],
+    "boundaries": [
+     "只做检索与线索整理，引用结论须回到原文核对"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Searching papers and long texts for literature, methods, related work, structure and character/scene leads as traceable evidence.",
+      "delivers": [
+       "Paper literature, method and related-work search",
+       "Structure, character and scene lead search for screenplays and long texts"
+      ],
+      "boundaries": [
+       "Search and lead organization only; cited conclusions must be checked against the source text."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que buscar en artículos y textos largos literatura, métodos, trabajo relacionado, estructura y pistas de personajes/escenas como evidencia trazable.",
+      "delivers": [
+       "Búsqueda de literatura, métodos y trabajo relacionado en artículos",
+       "Búsqueda de estructura, personajes y escenas en guiones y textos largos"
+      ],
+      "boundaries": [
+       "Solo búsqueda y organización de pistas; las conclusiones citadas deben verificarse con el texto original."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut chercher dans articles et textes longs littérature, méthodes, travaux connexes, structure et indices de personnages/scènes comme preuves traçables.",
+      "delivers": [
+       "Recherche de littérature, méthodes et travaux connexes",
+       "Recherche de structure, personnages et scènes dans scénarios et textes longs"
+      ],
+      "boundaries": [
+       "Recherche et organisation d'indices uniquement ; toute conclusion citée doit être vérifiée sur le texte source."
+      ]
+     },
+     "ja": {
+      "whenToUse": "論文や長文から文献・手法・関連研究・構造・人物／場面の手掛かりを検索し、追跡可能な証拠にしたいとき。",
+      "delivers": [
+       "論文の文献・手法・関連研究検索",
+       "脚本・長文の構造・人物・場面の手掛かり検索"
+      ],
+      "boundaries": [
+       "検索と手掛かり整理のみ。引用した結論は原文で確認してください。"
+      ]
+     }
+    }
    }
   },
   {
@@ -9195,6 +12443,58 @@
     },
     "ja": {
      "label": "投資調査朝会"
+    }
+   },
+   "explain": {
+    "whenToUse": "要把投研结论组织成投委视角卡、晨会纪要与可追溯的投资决策记录时。",
+    "delivers": [
+     "投委视角卡与晨会纪要",
+     "可追溯的投资决策记录与团队复盘依据"
+    ],
+    "boundaries": [
+     "纪要整理与决策留痕；不替代投委的最终表决"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Organizing research conclusions into IC view cards, morning-meeting notes and traceable investment decision records.",
+      "delivers": [
+       "IC view cards and morning-meeting notes",
+       "Traceable investment decision records and team review basis"
+      ],
+      "boundaries": [
+       "Structuring and recording only; it does not replace the IC's final vote."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que organizar conclusiones de investigación en tarjetas de comité, notas de reunión matinal y registros trazables de decisión.",
+      "delivers": [
+       "Tarjetas de comité y notas de reunión matinal",
+       "Registros trazables de decisión y base de revisión del equipo"
+      ],
+      "boundaries": [
+       "Solo organización y registro; no sustituye la votación final del comité."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut organiser les conclusions de recherche en fiches de comité, comptes rendus de réunion matinale et registres de décision traçables.",
+      "delivers": [
+       "Fiches de comité et comptes rendus matinaux",
+       "Registres de décision traçables et base de revue d'équipe"
+      ],
+      "boundaries": [
+       "Organisation et consignation uniquement ; ne remplace pas le vote final du comité."
+      ]
+     },
+     "ja": {
+      "whenToUse": "リサーチ結論を投委会視点カード・朝会議事録・追跡可能な投資判断記録に整理したいとき。",
+      "delivers": [
+       "投委会視点カードと朝会議事録",
+       "追跡可能な投資判断記録とチームの振り返り根拠"
+      ],
+      "boundaries": [
+       "整理と記録のみで、投委会の最終表決を代替しません。"
+      ]
+     }
     }
    }
   },
@@ -9253,6 +12553,58 @@
     "ja": {
      "label": "コンテンツ制作ワークスペース"
     }
+   },
+   "explain": {
+    "whenToUse": "要做内部沟通材料、市场速览，或产出文档、PDF、页面与品牌视觉物料时。",
+    "delivers": [
+     "文档、PDF、页面与品牌视觉产物",
+     "可分享物料（内部沟通、市场速览、主题工厂与视觉设计）"
+    ],
+    "boundaries": [
+     "物料风格与品牌规范须显式指定；不预设未提供的品牌资产"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Producing internal comms, market briefings, or documents, PDFs, pages and brand visual collateral.",
+      "delivers": [
+       "Documents, PDFs, pages and brand visual outputs",
+       "Shareable collateral (internal comms, market briefings, theme factory, visual design)"
+      ],
+      "boundaries": [
+       "Brand rules must be stated explicitly; assets that were not provided are never assumed."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que producir comunicación interna, resúmenes de mercado o documentos, PDF, páginas y visuales de marca.",
+      "delivers": [
+       "Documentos, PDF, páginas y visuales de marca",
+       "Material compartible (comunicación interna, resumen de mercado, temas y diseño visual)"
+      ],
+      "boundaries": [
+       "Las normas de marca deben indicarse explícitamente; no se asumen activos no aportados."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut produire communication interne, synthèses marché, ou documents, PDF, pages et visuels de marque.",
+      "delivers": [
+       "Documents, PDF, pages et visuels de marque",
+       "Supports partageables (communication interne, synthèse marché, thèmes, design visuel)"
+      ],
+      "boundaries": [
+       "Les règles de marque doivent être explicitées ; aucun actif non fourni n'est supposé."
+      ]
+     },
+     "ja": {
+      "whenToUse": "社内コミュニケーション資料や市場速報、文書・PDF・ページ・ブランドビジュアルを作りたいとき。",
+      "delivers": [
+       "文書・PDF・ページ・ブランドビジュアル",
+       "共有可能な素材（社内説明、市場速報、テーマファクトリ、ビジュアルデザイン）"
+      ],
+      "boundaries": [
+       "ブランド規範は明示が必要で、提供されていない資産を仮定しません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -9302,6 +12654,58 @@
     },
     "ja": {
      "label": "動画コンテンツチーム"
+    }
+   },
+   "explain": {
+    "whenToUse": "要按视频内容团队岗位流程完成前期样例、旁白方向、审片清单与回复口径并保留证据账本时。",
+    "delivers": [
+     "前期样例、旁白方向与审片清单",
+     "回复口径与可核证据账本"
+    ],
+    "boundaries": [
+     "各岗位产出留证据，不跳过审片清单"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Running the video content team's role workflow: pre-production samples, voiceover direction, review checklist and reply policy with an evidence ledger.",
+      "delivers": [
+       "Pre-production sample, voiceover direction and review checklist",
+       "Reply policy and a verifiable evidence ledger"
+      ],
+      "boundaries": [
+       "Every role output leaves evidence; the review checklist cannot be skipped."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que recorrer el flujo de roles del equipo de video: muestras previas, dirección de voz en off, lista de revisión y pautas de respuesta con libro de evidencias.",
+      "delivers": [
+       "Muestra previa, dirección de voz y lista de revisión",
+       "Pautas de respuesta y libro de evidencias verificable"
+      ],
+      "boundaries": [
+       "Cada rol deja evidencia; no se omite la lista de revisión."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut dérouler le flux des rôles de l'équipe vidéo : échantillons préalables, direction de voix off, liste de revue et discours type, avec journal de preuves.",
+      "delivers": [
+       "Échantillon préalable, direction de voix et liste de revue",
+       "Discours type et journal de preuves vérifiable"
+      ],
+      "boundaries": [
+       "Chaque rôle laisse une preuve ; la liste de revue ne se saute pas."
+      ]
+     },
+     "ja": {
+      "whenToUse": "動画コンテンツチームの職位フローで、前期サンプル・ナレーション方向・試聴チェックリスト・返答案を整え、証拠台帳を残したいとき。",
+      "delivers": [
+       "前期サンプル、ナレーション方向、試聴チェックリスト",
+       "返答案と検証可能な証拠台帳"
+      ],
+      "boundaries": [
+       "各職位の成果は証拠を残し、試聴チェックリストは飛ばしません。"
+      ]
+     }
     }
    }
   },
@@ -9363,6 +12767,58 @@
     "ja": {
      "label": "コンテンツ制作チームロールパック"
     }
+   },
+   "explain": {
+    "whenToUse": "要把选题与营销素材按岗位流程做成成片、长文、演示文稿与落地页时。",
+    "delivers": [
+     "成片、长文、演示文稿与落地页",
+     "证据账本、审校清单与出片工具包"
+    ],
+    "boundaries": [
+     "证据账本与审校清单必须留痕；不省略出片前审校"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Turning topics and marketing material into videos, long-form articles, decks and landing pages through the role workflow.",
+      "delivers": [
+       "Videos, long articles, decks and landing pages",
+       "Evidence ledger, review checklist and production toolkits"
+      ],
+      "boundaries": [
+       "The evidence ledger and review checklist must be kept; pre-release review cannot be skipped."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que convertir temas y material de marketing en vídeos, artículos largos, presentaciones y landings con el flujo de roles.",
+      "delivers": [
+       "Vídeos, artículos largos, presentaciones y landings",
+       "Libro de evidencias, lista de revisión y toolkits de producción"
+      ],
+      "boundaries": [
+       "El libro de evidencias y la lista de revisión deben constar; no se omite la revisión previa."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut transformer sujets et supports marketing en vidéos, articles longs, présentations et pages d'atterrissage via le flux des rôles.",
+      "delivers": [
+       "Vidéos, articles longs, présentations et pages d'atterrissage",
+       "Journal de preuves, liste de revue et toolkits de production"
+      ],
+      "boundaries": [
+       "Le journal de preuves et la liste de revue sont obligatoires ; la revue avant sortie ne se saute pas."
+      ]
+     },
+     "ja": {
+      "whenToUse": "テーマとマーケティング素材から、職位フローで成片・長文・プレゼン・ランディングページを作りたいとき。",
+      "delivers": [
+       "成片、長文、プレゼンテーション、ランディングページ",
+       "証拠台帳、校閲チェックリスト、制作ツールキット"
+      ],
+      "boundaries": [
+       "証拠台帳と校閲チェックリストは必須で、公開前校閲を省略しません。"
+      ]
+     }
+    }
    }
   },
   {
@@ -9412,6 +12868,58 @@
     },
     "ja": {
      "label": "Webサイトコンテンツチーム"
+    }
+   },
+   "explain": {
+    "whenToUse": "要按官网内容团队规范产出文案、报价表述、节奏简报与断言来源账本时。",
+    "delivers": [
+     "官网文案与报价清晰度、节奏简报契约",
+     "断言来源账本与机器可读章节"
+    ],
+    "boundaries": [
+     "官网文案须遵守文案纪律，断言必须可溯源"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Producing copy, pricing statements, cadence briefs and an assertion source ledger to the website content team's rules.",
+      "delivers": [
+       "Website copy, offer clarity and cadence brief contract",
+       "Assertion source ledger and machine-readable sections"
+      ],
+      "boundaries": [
+       "Copy follows the copywriting discipline; every assertion must be traceable."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que producir textos, claridad de precios, contratos de cadencia y libro de fuentes de aserciones según las normas del equipo web.",
+      "delivers": [
+       "Textos web, claridad de oferta y contrato de cadencia",
+       "Libro de fuentes de aserciones y secciones legibles por máquina"
+      ],
+      "boundaries": [
+       "La copia sigue la disciplina editorial; toda aserción debe ser trazable."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut produire textes, clarté tarifaire, contrats de cadence et journal de sources d'assertions selon les règles de l'équipe web.",
+      "delivers": [
+       "Textes web, clarté de l'offre et contrat de cadence",
+       "Journal de sources d'assertions et sections lisibles par machine"
+      ],
+      "boundaries": [
+       "La copie suit la discipline rédactionnelle ; chaque assertion doit être traçable."
+      ]
+     },
+     "ja": {
+      "whenToUse": "公式サイト内容チームの規範に従い、コピー・価格表現・ケイデンスブリーフ・主張の出典台帳を作りたいとき。",
+      "delivers": [
+       "サイトコピー、価格の明確さ、ケイデンス契約",
+       "主張の出典台帳と機械可読セクション"
+      ],
+      "boundaries": [
+       "コピーは文章規律に従い、主張はすべて出典を追跡可能にします。"
+      ]
+     }
     }
    }
   },
@@ -9469,106 +12977,260 @@
      "op": "runtime.ports",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "本地端口"
+     "title": "本地端口",
+     "title_i18n": {
+      "en": "Local ports",
+      "es": "Puertos locales",
+      "fr": "Ports locaux",
+      "ja": "ローカルポート"
+     }
     },
     {
      "op": "runtime.gate-receipts",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "闸门回执"
+     "title": "闸门回执",
+     "title_i18n": {
+      "en": "Gate receipts",
+      "es": "Recibos de compuerta",
+      "fr": "Reçus de porte",
+      "ja": "ゲート回執"
+     }
     },
     {
      "op": "runtime.harness",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "Harness 目录"
+     "title": "Harness 目录",
+     "title_i18n": {
+      "en": "Harness catalog",
+      "es": "Catálogo de harness",
+      "fr": "Catalogue des harness",
+      "ja": "ハーネス一覧"
+     }
     },
     {
      "op": "obs.workstations",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "数字工位墙（固定席位）"
+     "title": "数字工位墙（固定席位）",
+     "title_i18n": {
+      "en": "Digital workstation wall (fixed seats)",
+      "es": "Muro de puestos digitales (asientos fijos)",
+      "fr": "Mur de postes numériques (sièges fixes)",
+      "ja": "デジタル工位ウォール（固定席）"
+     }
     },
     {
      "op": "obs.blueprints",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "蓝图进度与预计完成时间"
+     "title": "蓝图进度与预计完成时间",
+     "title_i18n": {
+      "en": "Blueprint progress and ETA",
+      "es": "Progreso del blueprint y ETA",
+      "fr": "Avancement du blueprint et ETA",
+      "ja": "ブループリント進捗と完了予定"
+     }
     },
     {
      "op": "obs.bdd",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "BDD 验收覆盖"
+     "title": "BDD 验收覆盖",
+     "title_i18n": {
+      "en": "BDD acceptance coverage",
+      "es": "Cobertura de aceptación BDD",
+      "fr": "Couverture d'acceptation BDD",
+      "ja": "BDD 受入カバレッジ"
+     }
     },
     {
      "op": "obs.bdd.missing",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "BDD 未完整覆盖故事"
+     "title": "BDD 未完整覆盖故事",
+     "title_i18n": {
+      "en": "Stories not fully covered by BDD",
+      "es": "Historias sin cobertura BDD completa",
+      "fr": "Récits non couverts entièrement par BDD",
+      "ja": "BDD 未完全カバーのストーリー"
+     }
     },
     {
      "op": "obs.harness",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "规范驱动 Harness 层"
+     "title": "规范驱动 Harness 层",
+     "title_i18n": {
+      "en": "Spec-driven harness layer",
+      "es": "Capa de harness guiada por especificación",
+      "fr": "Couche harness pilotée par spécification",
+      "ja": "規範駆動ハーネス層"
+     }
     },
     {
      "op": "obs.runtime",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "L1 · Facet 平台运行时"
+     "title": "L1 · Facet 平台运行时",
+     "title_i18n": {
+      "en": "L1 · FACET platform runtime",
+      "es": "L1 · Runtime de la plataforma FACET",
+      "fr": "L1 · Runtime de la plateforme FACET",
+      "ja": "L1 · FACET プラットフォームランタイム"
+     }
     },
     {
      "op": "obs.retro",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "Tide 收尾与质量（L3）"
+     "title": "Tide 收尾与质量（L3）",
+     "title_i18n": {
+      "en": "Tide wrap-up and quality (L3)",
+      "es": "Cierre y calidad de Tide (L3)",
+      "fr": "Clôture et qualité Tide (L3)",
+      "ja": "Tide 収束と品質（L3）"
+     }
     },
     {
      "op": "obs.eval",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "Tide 评测 v2 · 节拍 / 质量 / 成本"
+     "title": "Tide 评测 v2 · 节拍 / 质量 / 成本",
+     "title_i18n": {
+      "en": "Tide evaluation v2 · cadence / quality / cost",
+      "es": "Evaluación Tide v2 · cadencia / calidad / costo",
+      "fr": "Évaluation Tide v2 · cadence / qualité / coût",
+      "ja": "Tide 評価 v2 · テンポ／品質／コスト"
+     }
     },
     {
      "op": "obs.observation",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "统一观测 · bench_obs"
+     "title": "统一观测 · bench_obs",
+     "title_i18n": {
+      "en": "Unified observation · bench_obs",
+      "es": "Observación unificada · bench_obs",
+      "fr": "Observation unifiée · bench_obs",
+      "ja": "統合オブザーブ · bench_obs"
+     }
     },
     {
      "op": "obs.capability",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "能力装配自迭代闭环（L4）"
+     "title": "能力装配自迭代闭环（L4）",
+     "title_i18n": {
+      "en": "Capability assembly self-iteration loop (L4)",
+      "es": "Bucle de autoiteración de ensamblaje de capacidades (L4)",
+      "fr": "Boucle d'auto-itération d'assemblage des capacités (L4)",
+      "ja": "能力装配の自己反復ループ（L4）"
+     }
     },
     {
      "op": "obs.goals",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "目标驱动自迭代（Goal Loop）"
+     "title": "目标驱动自迭代（Goal Loop）",
+     "title_i18n": {
+      "en": "Goal-driven self-iteration (Goal Loop)",
+      "es": "Autoiteración guiada por objetivos (Goal Loop)",
+      "fr": "Auto-itération guidée par objectifs (Goal Loop)",
+      "ja": "目標駆動の自己反復（Goal Loop）"
+     }
     },
     {
      "op": "obs.narratives",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "持续工作叙事（Work Narrative）"
+     "title": "持续工作叙事（Work Narrative）",
+     "title_i18n": {
+      "en": "Ongoing work narrative",
+      "es": "Narrativa de trabajo continuo",
+      "fr": "Récit du travail continu",
+      "ja": "継続作業ナラティブ"
+     }
     },
     {
      "op": "obs.collab",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "长期协作指标"
+     "title": "长期协作指标",
+     "title_i18n": {
+      "en": "Long-term collaboration metrics",
+      "es": "Métricas de colaboración a largo plazo",
+      "fr": "Indicateurs de collaboration long terme",
+      "ja": "長期協働指標"
+     }
     },
     {
      "op": "obs.collab.detail",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "长期协作指标明细"
+     "title": "长期协作指标明细",
+     "title_i18n": {
+      "en": "Long-term collaboration details",
+      "es": "Detalle de colaboración a largo plazo",
+      "fr": "Détail de la collaboration long terme",
+      "ja": "長期協働指標の明細"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取 FACET 运行时的真实状态：本地端口与进程、Tide 收尾闸门回执、harness 目录时。",
+    "delivers": [
+     "本地端口、进程、Tide 收尾闸门回执与 harness 目录读数",
+     "失败时的如实报错"
+    ],
+    "boundaries": [
+     "不把缺数据画成 0；读取失败就报失败"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading real FACET runtime state: local ports and processes, Tide closing gate receipts and the harness catalog.",
+      "delivers": [
+       "Readings of local ports, processes, Tide gate receipts and harness catalog",
+       "Honest errors when a read fails"
+      ],
+      "boundaries": [
+       "Missing data is never drawn as 0; a failed read is reported as failed."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el estado real del runtime de FACET: puertos y procesos locales, recibos de compuerta de Tide y catálogo de harness.",
+      "delivers": [
+       "Lecturas de puertos, procesos, recibos de Tide y catálogo de harness",
+       "Errores honestos cuando la lectura falla"
+      ],
+      "boundaries": [
+       "Los datos ausentes no se dibujan como 0; una lectura fallida se informa como fallida."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire l'état réel du runtime FACET : ports et processus locaux, reçus de porte de clôture Tide et catalogue des harness.",
+      "delivers": [
+       "Lectures des ports, processus, reçus Tide et catalogue des harness",
+       "Erreurs honnêtes en cas d'échec de lecture"
+      ],
+      "boundaries": [
+       "Une donnée absente n'est jamais dessinée en 0 ; une lecture ratée est signalée comme telle."
+      ]
+     },
+     "ja": {
+      "whenToUse": "FACET ランタイムの実状態（ローカルポートとプロセス、Tide 収束ゲート回執、ハーネス一覧）を読みたいとき。",
+      "delivers": [
+       "ローカルポート・プロセス・Tide ゲート回執・ハーネス一覧の読み取り",
+       "読み取り失敗時の正直なエラー"
+      ],
+      "boundaries": [
+       "欠けたデータを 0 として描かず、失敗は失敗として報告します。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-tide-sprint",
@@ -9610,22 +13272,92 @@
      "op": "tide.capacity",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "并发容量"
+     "title": "并发容量",
+     "title_i18n": {
+      "en": "Concurrency capacity",
+      "es": "Capacidad de concurrencia",
+      "fr": "Capacité de concurrence",
+      "ja": "並列容量"
+     }
     },
     {
      "op": "tide.packets",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "任务分组"
+     "title": "任务分组",
+     "title_i18n": {
+      "en": "Task groups",
+      "es": "Grupos de tareas",
+      "fr": "Groupes de tâches",
+      "ja": "タスクグループ"
+     }
     },
     {
      "op": "tide.waves",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "波次"
+     "title": "波次",
+     "title_i18n": {
+      "en": "Waves",
+      "es": "Oleadas",
+      "fr": "Vagues",
+      "ja": "ウェーブ"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取本机 Tide 波次真实账本：波次清单、任务分组状态与并发容量时。",
+    "delivers": [
+     "波次清单、任务分组状态与并发容量",
+     "没有波次时返回空态并说明原因"
+    ],
+    "boundaries": [
+     "无数据时给空态与原因，不伪造波次"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the local Tide wave ledger: wave list, task group status and concurrency capacity.",
+      "delivers": [
+       "Wave list, task group status and concurrency capacity",
+       "Empty state with a reason when no waves exist"
+      ],
+      "boundaries": [
+       "With no data it shows an empty state and reason; waves are never fabricated."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el libro real de oleadas de Tide local: lista de oleadas, estado de grupos de tareas y capacidad de concurrencia.",
+      "delivers": [
+       "Lista de oleadas, estado de grupos y capacidad de concurrencia",
+       "Estado vacío con motivo cuando no hay oleadas"
+      ],
+      "boundaries": [
+       "Sin datos muestra un estado vacío con motivo; nunca inventa oleadas."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire le registre réel des vagues Tide locales : liste des vagues, état des groupes de tâches et capacité de concurrence.",
+      "delivers": [
+       "Liste des vagues, état des groupes et capacité de concurrence",
+       "État vide motivé en l'absence de vague"
+      ],
+      "boundaries": [
+       "Sans données, affiche un état vide et sa raison ; aucune vague n'est inventée."
+      ]
+     },
+     "ja": {
+      "whenToUse": "ローカルの Tide ウェーブ実台帳（ウェーブ一覧・タスクグループ状態・並列容量）を読みたいとき。",
+      "delivers": [
+       "ウェーブ一覧、タスクグループ状態、並列容量",
+       "ウェーブがない場合は空状態と理由を返す"
+      ],
+      "boundaries": [
+       "データがないときは空状態と理由を示し、ウェーブを捏造しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-connector-hub",
@@ -9666,16 +13398,80 @@
      "op": "connector.credential",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "凭证状态"
+     "title": "凭证状态",
+     "title_i18n": {
+      "en": "Credential status",
+      "es": "Estado de credenciales",
+      "fr": "État des identifiants",
+      "ja": "認証情報の状態"
+     }
     },
     {
      "op": "connector.servers",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "连接器服务"
+     "title": "连接器服务",
+     "title_i18n": {
+      "en": "Connector services",
+      "es": "Servicios de conector",
+      "fr": "Services de connecteur",
+      "ja": "コネクタサービス"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取本机连接器台账：已登记 MCP 服务、凭证与注册表状态时。",
+    "delivers": [
+     "已登记 MCP 服务、凭证与注册表状态",
+     "凭证缺失时的未知标注"
+    ],
+    "boundaries": [
+     "凭证缺失如实标注未知，不显示为已就绪"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the local connector ledger: registered MCP services, credentials and registry status.",
+      "delivers": [
+       "Registered MCP services, credential and registry status",
+       "Unknown markers when credentials are missing"
+      ],
+      "boundaries": [
+       "Missing credentials are marked unknown, never shown as ready."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el libro local de conectores: servicios MCP registrados, credenciales y estado del registro.",
+      "delivers": [
+       "Servicios MCP registrados, credenciales y estado del registro",
+       "Marcas de desconocido cuando faltan credenciales"
+      ],
+      "boundaries": [
+       "La falta de credenciales se marca como desconocida, nunca como lista."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire le registre local des connecteurs : services MCP enregistrés, identifiants et état du registre.",
+      "delivers": [
+       "Services MCP enregistrés, identifiants et état du registre",
+       "Marque « inconnu » quand un identifiant manque"
+      ],
+      "boundaries": [
+       "Un identifiant manquant est marqué inconnu, jamais affiché comme prêt."
+      ]
+     },
+     "ja": {
+      "whenToUse": "ローカルのコネクタ台帳（登録済み MCP サービス・認証情報・レジストリ状態）を読みたいとき。",
+      "delivers": [
+       "登録済み MCP サービス、認証情報、レジストリ状態",
+       "認証情報欠落時の「不明」表示"
+      ],
+      "boundaries": [
+       "認証情報の欠落は「不明」と明示し、準備完了として表示しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-artifact-ledger",
@@ -9716,16 +13512,80 @@
      "op": "artifacts.receipts",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "回执结论"
+     "title": "回执结论",
+     "title_i18n": {
+      "en": "Receipt verdicts",
+      "es": "Veredictos de recibos",
+      "fr": "Verdicts des reçus",
+      "ja": "回執の結論"
+     }
     },
     {
      "op": "artifacts.recent",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "最近交付"
+     "title": "最近交付",
+     "title_i18n": {
+      "en": "Recent deliveries",
+      "es": "Entregas recientes",
+      "fr": "Livraisons récentes",
+      "ja": "最近の納品"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取 Tide 收紧后的交付证据台账：按结论统计的闸门回执与最近通过的产出物时。",
+    "delivers": [
+     "按结论统计的闸门回执",
+     "最近通过的产出物清单"
+    ],
+    "boundaries": [
+     "只读台账，不修改回执结论"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the Tide delivery evidence ledger: gate receipts counted by verdict and recently passed artifacts.",
+      "delivers": [
+       "Gate receipts counted by verdict",
+       "List of recently passed artifacts"
+      ],
+      "boundaries": [
+       "Reads the ledger only; receipt verdicts are never modified."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el libro de evidencias de entrega tras el cierre de Tide: recibos por veredicto y artefactos aprobados recientes.",
+      "delivers": [
+       "Recibos de compuerta contados por veredicto",
+       "Lista de artefactos aprobados recientemente"
+      ],
+      "boundaries": [
+       "Solo lectura del libro; no modifica los veredictos de los recibos."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire le registre de preuves de livraison après clôture Tide : reçus comptés par verdict et artéfacts récemment validés.",
+      "delivers": [
+       "Reçus de porte comptés par verdict",
+       "Liste des artéfacts récemment validés"
+      ],
+      "boundaries": [
+       "Lecture seule du registre ; les verdicts des reçus ne sont jamais modifiés."
+      ]
+     },
+     "ja": {
+      "whenToUse": "Tide 収束後の納品証拠台帳（結論別のゲート回執と最近通過した成果物）を読みたいとき。",
+      "delivers": [
+       "結論別に集計したゲート回執",
+       "最近通過した成果物一覧"
+      ],
+      "boundaries": [
+       "台帳の読み取りのみで、回執の結論は変更しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-rbac-console",
@@ -9766,16 +13626,80 @@
      "op": "rbac.mode",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "当前档位"
+     "title": "当前档位",
+     "title_i18n": {
+      "en": "Current mode",
+      "es": "Modo actual",
+      "fr": "Mode actuel",
+      "ja": "現在のモード"
+     }
     },
     {
      "op": "rbac.policies",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "策略"
+     "title": "策略",
+     "title_i18n": {
+      "en": "Policies",
+      "es": "Políticas",
+      "fr": "Politiques",
+      "ja": "ポリシー"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取 agent RBAC 的真实档位、策略与裁决计数时。",
+    "delivers": [
+     "真实档位、策略与裁决计数",
+     "数据库不可用时的错误态"
+    ],
+    "boundaries": [
+     "数据库不可用时返回错误态，不伪造策略数"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the real agent RBAC mode, policies and decision counts.",
+      "delivers": [
+       "Real mode, policies and decision counts",
+       "Error state when the database is unavailable"
+      ],
+      "boundaries": [
+       "Returns an error state when the database is unavailable; policy counts are never fabricated."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el modo real de RBAC de agentes, políticas y recuentos de decisiones.",
+      "delivers": [
+       "Modo real, políticas y recuentos de decisiones",
+       "Estado de error si la base de datos no está disponible"
+      ],
+      "boundaries": [
+       "Si la base no está disponible devuelve error; nunca falsifica recuentos de políticas."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire le mode réel du RBAC agent, ses politiques et le nombre de décisions.",
+      "delivers": [
+       "Mode réel, politiques et comptage des décisions",
+       "État d'erreur si la base est indisponible"
+      ],
+      "boundaries": [
+       "Base indisponible ⇒ état d'erreur ; aucun comptage de politique n'est inventé."
+      ]
+     },
+     "ja": {
+      "whenToUse": "agent RBAC の実際のモード・ポリシー・裁決件数を読みたいとき。",
+      "delivers": [
+       "実際のモード、ポリシー、裁決件数",
+       "データベース不可時のエラー状態"
+      ],
+      "boundaries": [
+       "データベースが使えないときはエラー状態を返し、ポリシー数を捏造しません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-registry-catalog",
@@ -9817,22 +13741,92 @@
      "op": "registry.packs",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "已装功能集"
+     "title": "已装功能集",
+     "title_i18n": {
+      "en": "Installed packs",
+      "es": "Packs instalados",
+      "fr": "Packs installés",
+      "ja": "導入済みパック"
+     }
     },
     {
      "op": "registry.skills",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "技能"
+     "title": "技能",
+     "title_i18n": {
+      "en": "Skills",
+      "es": "Habilidades",
+      "fr": "Compétences",
+      "ja": "スキル"
+     }
     },
     {
      "op": "registry.mcp",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "MCP 服务"
+     "title": "MCP 服务",
+     "title_i18n": {
+      "en": "MCP services",
+      "es": "Servicios MCP",
+      "fr": "Services MCP",
+      "ja": "MCP サービス"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取已安装功能集、技能与 MCP 工具的注册名册，核对与能力注册表口径是否一致时。",
+    "delivers": [
+     "已安装功能集、技能与 MCP 工具名册",
+     "与能力注册表一致的口径"
+    ],
+    "boundaries": [
+     "名册只读，口径以注册表为准，不合并两套数字"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the registry of installed packs, skills and MCP tools and checking it matches the capability registry's definitions.",
+      "delivers": [
+       "Registry of installed packs, skills and MCP tools",
+       "Definitions consistent with the capability registry"
+      ],
+      "boundaries": [
+       "Read-only roster; definitions follow the registry and the two number sets are never merged."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el registro de packs, habilidades y herramientas MCP instaladas y comprobar que coincide con el registro de capacidades.",
+      "delivers": [
+       "Registro de packs, habilidades y herramientas MCP instaladas",
+       "Criterios coherentes con el registro de capacidades"
+      ],
+      "boundaries": [
+       "Lista de solo lectura; los criterios siguen el registro y no se mezclan dos series de cifras."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire le registre des packs, compétences et outils MCP installés et vérifier sa cohérence avec le registre des capacités.",
+      "delivers": [
+       "Registre des packs, compétences et outils MCP installés",
+       "Définitions cohérentes avec le registre des capacités"
+      ],
+      "boundaries": [
+       "Liste en lecture seule ; les définitions suivent le registre et les deux séries de chiffres ne sont jamais fusionnées."
+      ]
+     },
+     "ja": {
+      "whenToUse": "インストール済みパック・スキル・MCP ツールの名簿を読み、能力レジストリとの口径一致を確認したいとき。",
+      "delivers": [
+       "インストール済みパック・スキル・MCP ツールの名簿",
+       "能力レジストリと一致する口径"
+      ],
+      "boundaries": [
+       "名簿は読み取り専用で、口径はレジストリに従い二つの数字を混ぜません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-memory-store",
@@ -9872,7 +13866,59 @@
     "memory.stats",
     "memory.entries"
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取永忆记忆页库的真实规模、最近页面与页间链接，或协作摘要口径时。",
+    "delivers": [
+     "永忆页库真实规模与最近页面（memory.pages / writes / page_links）",
+     "与协作摘要（public.collab_memory_entries）并列的口径"
+    ],
+    "boundaries": [
+     "库不可用返回错误态，不补 0"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the real size of the Yongyi memory page store, recent pages and page links, or the collaboration-memory definition.",
+      "delivers": [
+       "Real size and recent pages of the page store (memory.pages / writes / page_links)",
+       "A parallel reading of collaboration summaries (public.collab_memory_entries)"
+      ],
+      "boundaries": [
+       "When the store is unavailable it returns an error state, never a zero fill-in."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el tamaño real del almacén de páginas de memoria Yongyi, páginas recientes y enlaces entre páginas, o el criterio de resúmenes de colaboración.",
+      "delivers": [
+       "Tamaño real y páginas recientes (memory.pages / writes / page_links)",
+       "Lectura paralela de resúmenes de colaboración (public.collab_memory_entries)"
+      ],
+      "boundaries": [
+       "Si el almacén no está disponible devuelve error, sin rellenar con 0."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire la taille réelle du store de pages mémoire Yongyi, les pages récentes et les liens entre pages, ou le référentiel des résumés de collaboration.",
+      "delivers": [
+       "Taille réelle et pages récentes (memory.pages / writes / page_links)",
+       "Lecture parallèle des résumés de collaboration (public.collab_memory_entries)"
+      ],
+      "boundaries": [
+       "Si le store est indisponible, erreur renvoyée — jamais de remplissage par 0."
+      ]
+     },
+     "ja": {
+      "whenToUse": "永憶（永忆）メモリのページストアの実規模・最近のページ・ページ間リンク、または協働サマリーの口径を読みたいとき。",
+      "delivers": [
+       "ページストアの実規模と最近のページ（memory.pages / writes / page_links）",
+       "協働サマリー（public.collab_memory_entries）との並列口径"
+      ],
+      "boundaries": [
+       "ストアが使えないときはエラー状態を返し、0 で埋めません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-ciyuan-hub",
@@ -9913,16 +13959,80 @@
      "op": "rbac.mode",
      "type": "metric",
      "gate": "dashboard.read",
-     "title": "当前档位"
+     "title": "当前档位",
+     "title_i18n": {
+      "en": "Current mode",
+      "es": "Modo actual",
+      "fr": "Mode actuel",
+      "ja": "現在のモード"
+     }
     },
     {
      "op": "rbac.policies",
      "type": "table",
      "gate": "dashboard.read",
-     "title": "策略"
+     "title": "策略",
+     "title_i18n": {
+      "en": "Policies",
+      "es": "Políticas",
+      "fr": "Politiques",
+      "ja": "ポリシー"
+     }
     }
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要自检词元 MCP 通道（operator mcp.json + fd-mcp-gateway）是否已挂载/已注册/未配置时。",
+    "delivers": [
+     "逐项如实列出已挂载、已注册与未配置",
+     "本机自检的通道状态"
+    ],
+    "boundaries": [
+     "未配置就是未配置，不把未配置说成已挂载"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Self-checking the Ciyuan MCP channel (operator mcp.json + fd-mcp-gateway) for mounted, registered or unconfigured state.",
+      "delivers": [
+       "Item-by-item status: mounted, registered or unconfigured",
+       "Channel state from a local self-check"
+      ],
+      "boundaries": [
+       "Unconfigured stays unconfigured; it is never reported as mounted."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que autocomprobar el canal MCP Ciyuan (operator mcp.json + fd-mcp-gateway): montado, registrado o sin configurar.",
+      "delivers": [
+       "Estado por elemento: montado, registrado o sin configurar",
+       "Estado del canal desde la autocomprobación local"
+      ],
+      "boundaries": [
+       "Sin configurar sigue sin configurar; nunca se informa como montado."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut auto-vérifier le canal MCP Ciyuan (operator mcp.json + fd-mcp-gateway) : monté, enregistré ou non configuré.",
+      "delivers": [
+       "Statut élément par élément : monté, enregistré ou non configuré",
+       "État du canal via auto-contrôle local"
+      ],
+      "boundaries": [
+       "Non configuré reste non configuré ; jamais signalé comme monté."
+      ]
+     },
+     "ja": {
+      "whenToUse": "詞元 MCP チャネル（operator mcp.json + fd-mcp-gateway）がマウント済み・登録済み・未設定のどれかを自己点検したいとき。",
+      "delivers": [
+       "項目ごとのマウント済み／登録済み／未設定",
+       "ローカル自己点検によるチャネル状態"
+      ],
+      "boundaries": [
+       "未設定は未設定のまま示し、マウント済みとは言いません。"
+      ]
+     }
+    }
+   }
   },
   {
    "id": "facet-knowledge-base",
@@ -9964,7 +14074,59 @@
     "knowledge.sources",
     "knowledge.recent"
    ],
-   "actions": []
+   "actions": [],
+   "explain": {
+    "whenToUse": "要读取知识库主结构的真实状态（knowledge_pages / knowledge_feeds / knowledge_digests）时。",
+    "delivers": [
+     "知识库主结构的真实状态读数",
+     "表在而内容未导入时的空态与原因"
+    ],
+    "boundaries": [
+     "不报「没有数据源」，也不补 0"
+    ],
+    "i18n": {
+     "en": {
+      "whenToUse": "Reading the real state of the knowledge base tables (knowledge_pages / knowledge_feeds / knowledge_digests).",
+      "delivers": [
+       "Real state readings of the knowledge tables",
+       "Empty state with reason when the table exists but content was not imported"
+      ],
+      "boundaries": [
+       "Never reports no-data-source and never fills in zeros."
+      ]
+     },
+     "es": {
+      "whenToUse": "Hay que leer el estado real de las tablas de la base de conocimiento (knowledge_pages / knowledge_feeds / knowledge_digests).",
+      "delivers": [
+       "Lecturas reales de las tablas de conocimiento",
+       "Estado vacío y motivo si la tabla existe pero el contenido no se importó"
+      ],
+      "boundaries": [
+       "Nunca informa «sin fuente de datos» ni rellena con ceros."
+      ]
+     },
+     "fr": {
+      "whenToUse": "Il faut lire l'état réel des tables de la base de connaissances (knowledge_pages / knowledge_feeds / knowledge_digests).",
+      "delivers": [
+       "Lectures réelles des tables de connaissances",
+       "État vide motivé si la table existe sans contenu importé"
+      ],
+      "boundaries": [
+       "N'indique jamais aucune source de données et ne remplit jamais par des zéros."
+      ]
+     },
+     "ja": {
+      "whenToUse": "知識ベース主構造（knowledge_pages / knowledge_feeds / knowledge_digests）の実状態を読みたいとき。",
+      "delivers": [
+       "知識テーブルの実状態の読み取り",
+       "テーブルはあるが内容未投入の場合は空状態と理由"
+      ],
+      "boundaries": [
+       "「データソースなし」とは報告せず、0 で埋めもしません。"
+      ]
+     }
+    }
+   }
   }
  ],
  "domainBindings": [

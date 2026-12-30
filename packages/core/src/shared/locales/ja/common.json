@@ -7360,8 +7360,10 @@
     "withCount": "{{label}}（{{count}}）"
   },
   "tideBoard": {
-    "title": "タイドボード",
-    "subtitle": "facet デプロイの tide 台帳の読み取り専用投影（TIDE_BOARD_URL を設定すると有効）",
+    "title": "タイドコンソール",
+    "subtitle": "タイドの人間向けコンソール：注目事項、エージェント、レーン、ストーリー、証拠、アクティビティ（FACET と同じコンソール）",
+    "tasksTitle": "タスク台帳",
+    "tasksSubtitle": "change / status フィルタと証拠リンク付きの読み取り専用タスク台帳（旧ボード、深いリンク用に保持）",
     "notConfigured": {
       "title": "タイドボード未接続",
       "hint": "デプロイの環境変数 TIDE_BOARD_URL（facet デプロイのアドレス）を設定すると、このデプロイから出したタスクとゲート判定を確認できます。"
@@ -7503,6 +7505,37 @@
     "machine": {
       "title": "AI 読者向け",
       "body": "このサイトは機械向けの入口も用意しています。サイト索引は /generated/llms.txt、五言語の要約と用途を含む構造化データは /generated/catalog.json、各素材は materials/<slug>.md の自己完結した Markdown ページでも読めます。素材をサービスにするには infrastructure.md の A2A エンドポイントを参照してください。"
+    },
+    "abilityGuide": {
+      "eyebrow": "ケイパビリティ · ABILITY",
+      "title": "能力が主役：何をするか、次に何がそれを担うか",
+      "lead": "FACET は各能力（Ability）を独立した約束として扱います。何をするか、所属領域、誰が提供するか。スキル・ツールキット・UI 出口・アクションは現時点の実現形式にすぎず、差し替え可能で、能力そのものは形式によって変わりません。",
+      "boardLink": "能力建設ボード",
+      "formsNote": "実現形式の合計：スキル {{skills}} · ツールキット {{toolkits}} · UI 出口を宣言した能力 {{withInterface}}",
+      "examplesTitle": "3 つの能力：開いて説明のされ方を見る",
+      "localesNote": "各能力は 5 言語で説明：简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "能力カタログを読み込み中…",
+      "examplesUnavailable": "能力カタログを取得できません。カタログページを直接開いてください。",
+      "layers": {
+        "domains": {
+          "title": "領域ソリューション",
+          "body": "製品ラインごとに 1 つのソリューション：能力を実用的なワークスペースに組み立てます。",
+          "unit": "件",
+          "cta": "領域を見る"
+        },
+        "abilities": {
+          "title": "能力 Ability",
+          "body": "約束の層：約束・組み合わせ・評価できる対象。何をするか、所属領域、提供者を明記します。",
+          "unit": "件",
+          "cta": "すべての能力を見る"
+        },
+        "forms": {
+          "title": "実現形式",
+          "body": "スキル・ツールキット・UI 出口・アクション：現在の担い手で差し替え可能。カタログでは各能力の下に折りたたまれます。",
+          "unit": "件",
+          "cta": "カタログで形式を見る"
+        }
+      }
     }
   },
   "entryGallery": {
@@ -7726,7 +7759,8 @@
       "acceptance": "受け入れ条件",
       "monitoring": "監視",
       "output": "チームが産出するもの",
-      "capabilities": "ケイパビリティ"
+      "capabilities": "ケイパビリティ",
+      "abilities": "能力"
     },
     "versions": {
       "error": "バージョンの読み込みに失敗：{{message}}",
@@ -7786,7 +7820,10 @@
       "unset": "未設定"
     },
     "hideOutline": "セクションを隠す",
-    "showOutline": "セクションを表示"
+    "showOutline": "セクションを表示",
+    "abilities": {
+      "lead": "このパックは {{count}} 件の能力を提供します。各能力は独自の解説ページへリンクします。能力が主語で、スキル・ツールキット・画面出口は今の実装形式にすぎません。"
+    }
   },
   "meeting": {
     "title": "音声会議",
@@ -7967,7 +8004,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "ケイパビリティカタログ",
-      "subtitle": "バンドルではなくケイパビリティから領域ソリューションを探せます。各ケイパビリティには所属領域と提供するエージェントパックを表示します。",
+      "subtitle": "ケイパビリティから領域ソリューションを探せます。各ケイパビリティは何をするか・所属領域・提供パックを示し、スキルとツールキットは差し替え可能な実現形式にすぎません。",
       "back": "領域ソリューションに戻る",
       "browse": "ケイパビリティから探す",
       "searchPlaceholder": "ケイパビリティ、スキル、ツールキット、パックを検索",
@@ -7984,7 +8021,7 @@
       "skills": "スキル",
       "toolkits": "ツールキット",
       "legacyTitle": "領域ケイパビリティディレクトリ",
-      "legacySubtitle": "domains.json からの表示用投影：ケイパビリティごとに領域ソリューション、提供パック、スキルカバレッジを閲覧します。",
+      "legacySubtitle": "domains.json からの表示用投影：まずケイパビリティ（何をするか・所属領域・提供者）、実現形式（スキル、ツールキット、UI 出口、アクション）は各ケイパビリティの下に折りたたまれます。",
       "versioned": {
         "title": "バージョン付きケイパビリティレジストリ",
         "subtitle": "各ケイパビリティは独立した不変・バージョン付きオブジェクトです。セッションとエージェントは abilityRefs のみをバインドし、実行時にマウントスナップショットを自動解決・更新します。",
@@ -8118,6 +8155,52 @@
         "rollbackAction": "前版へロールバック",
         "confirmPromotion": "高リスク昇格を確認",
         "confirmPromotionHint": "高リスクな変更を検出しました。チャネルを移動する前に明示的に確認してください。"
+      },
+      "forms": {
+        "title": "実現形式",
+        "note": "実現形式はこの能力を現在支えている担い手で、差し替え可能です。能力そのものは形式によって変わりません。",
+        "skill": "スキル",
+        "toolkit": "ツールキット",
+        "interface": "UI 出口",
+        "action": "アクション",
+        "none": "実現形式はまだ宣言されていません"
+      },
+      "explainLink": "解説を見る",
+      "detail": {
+        "back": "能力カタログに戻る",
+        "loading": "能力を読み込み中…",
+        "errorLoad": "能力カタログを読み込めませんでした",
+        "missing": "この能力はカタログにありません",
+        "missingHint": "統一能力カタログにまだ登録されていないか、id の綴りが違う可能性があります。",
+        "whatTitle": "何をするか",
+        "whatHint": "この能力が利用者にとって何を意味するかを一文で。",
+        "formsTitle": "何がこれを実現するか",
+        "formsHint": "形式は差し替え可能な担い手であり、能力そのものではありません。",
+        "interfaceTitle": "UI 出口",
+        "interfaceHint": "この能力がどの画面に現れ、どのウィジェットがデータを読むか。",
+        "widgetTitle": "ウィジェット",
+        "widgetType": "種類",
+        "widgetOp": "取得操作",
+        "widgetGate": "権限ゲート",
+        "interfaceNone": "UI 出口はまだ宣言されていません。",
+        "providerTitle": "提供元",
+        "domainLabel": "ドメイン",
+        "lineLabel": "ライン",
+        "packLabel": "提供パック",
+        "packMissing": "提供パック未紐付け",
+        "audienceLabel": "対象",
+        "localesTitle": "多言語の説明",
+        "localesHint": "言語を切り替えて名称と説明を確認できます。独自の説明がない言語は英語、次に既定言語へフォールバックします。",
+        "localesFallback": "この言語の独自の説明はありません。{{language}} にフォールバックしました。",
+        "localesCoverage": "UI 言語のカバレッジ {{covered}} / {{total}}",
+        "siblingsTitle": "同じドメインの他の能力",
+        "siblingsNone": "このドメインにはまだ他の能力がありません。",
+        "explainTitle": "いつ使うか · 何を届けるか · 境界",
+        "explainHint": "同じ能力は別の実装形式でも成り立ちます。ここでは約束している内容を説明し、特定ツールキットの実装には触れません。",
+        "explainWhen": "いつ使うか",
+        "explainDelivers": "何を届けるか",
+        "explainBoundaries": "やらないこと（境界）",
+        "explainFallback": "この言語の解説はまだありません。現在は {{language}} 版を表示しています。"
       }
     },
     "detail": {
