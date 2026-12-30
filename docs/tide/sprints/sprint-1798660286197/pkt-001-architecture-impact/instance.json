@@ -1,0 +1,304 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "us-wxr-leader-observability 的观测机制边界：不改变 PG 会话级 advisory lock 选主与 leader 自检/自降的状态机，而是在既有 createFleetLeaderElector 上挂接 best-effort 的状态快照发布器（createFleetLeaderStatusPublisher）：每个副本用独立 PG 状态连接（application_name=facet-fleet-status:<space>:<instanceId>）把自己发布的 role/isLeader、leaderCheckTimeoutMs、leaderHeartbeatMs、losses、最近成功心跳时间 heartbeatAt 与 lastError 按 (space, instance_id) upsert 到 fleet_leader_status 表（7 天保留期）；readFleetControllers 保留 pg_stat_activity 作为存活副本/pid 的唯一地面真值，再按 (space, instanceId) 合并快照，输出兼容旧 JSON 字段并新增快照字段与 replicas 每副本视图，有效 role/isLeader 优先取快照，使分区自降后残留 leader application_name 的旧会话不会把副本显示成 leader。状态发布不占用选举连接、不被选主流程 await、失败静默退避，表缺失/读取失败时静默退化为旧视图。本机制不拥有选主/心跳/自降/重连状态机、Goal Loop 轮次状态机与 work 租约，也不拥有 fleet-controller 驱动链路的 ACP 调用。",
+    "invariants": [
+      {
+        "id": "INV-SNAPSHOT-REQUIRED-FIELDS",
+        "statement": "运行中的 leader elector 与 standby 均 MUST 把快照发布到 fleet_leader_status；fleet status / readFleetControllers 的 controllers.leader / leaders[] / standbys[] / replicas[] 每个存活副本条目 MUST 同时保留旧字段（role/instanceId/space/pid/state/connectedAt）并带 isLeader、role、leaderCheckTimeoutMs、leaderHeartbeatMs、losses、heartbeatAt、snapshotAt（lastError 有则带）；非 leader 的 heartbeatAt 为 null。",
+        "source": "lib/fleet-leader-election.js（createFleetLeaderStatusPublisher / readFleetControllers）；facet/cli/fleet-commands.mjs（cmdStatus 透传）；test/fleet-leader-observability.test.mjs A1",
+        "verification": "node --test test/fleet-leader-observability.test.mjs → A1 memory 与 A1 real PG 均 pass：leader 条目 isLeader=true、role=leader、leaderCheckTimeoutMs/leaderHeartbeatMs 与配置一致、losses=0、heartbeatAt 非空，standby 条目 isLeader=false、role=standby、heartbeatAt=null、leaderCheckTimeoutMs/leaderHeartbeatMs/losses 齐全，replicas 每个存活副本一份。"
+      },
+      {
+        "id": "INV-SELF-DEMOTION-NOT-LEADER",
+        "statement": "leader 分区自降后，即使 pg_stat_activity 中该实例的旧会话仍挂着 facet-fleet-leader:<space>:<instanceId> application_name，controllers 中该副本 MUST 显示为非 leader（role=standby、isLeader=false），losses MUST 递增，lastError MUST 匹配 leader heartbeat timeout；leaderCount MUST 为 0（旧会话未释放前），且其余 standby 副本 MUST NOT 被显示为 leader。",
+        "source": "lib/fleet-leader-election.js（dropClient / snapshot / readFleetControllers 快照覆盖）；test/fleet-leader-observability.test.mjs A2",
+        "verification": "node --test test/fleet-leader-observability.test.mjs → A2 memory 与 A2 real PG 均 pass：自降后 controllers.leaderCount=0、该副本 role=standby/isLeader=false、losses=1、lastError 匹配 /leader heartbeat timeout after 40ms/，真实 PG 中 pg_stat_activity 仍可见其 leader application_name，standby 条目 isLeader=false。"
+      },
+      {
+        "id": "INV-STATUS-PUBLISH-NON-BLOCKING",
+        "statement": "状态发布 MUST 走独立连接（不占用选举连接），选举/心跳/自降流程 MUST NOT await 状态写；状态连接 connect/query 设 2s 超时、socket unref、写失败按 500ms→5s 退避重试且错误全吞；注入 fake createClient 且未提供 createStatusClient 时 MUST NOT 自动触网；elector.release() MUST 关闭 publisher（即使当时无选举 client）。",
+        "source": "lib/fleet-leader-election.js（createFleetLeaderStatusPublisher / createFleetLeaderElector.publishStatus / closePublisher / release）",
+        "verification": "node --test test/fleet-leader-election.test.mjs test/fleet-leader-partition.test.mjs test/fleet-leader-partition-real-tcp.test.mjs → 23 例全 pass（含内存替身分区 5 例、真实 PG + 冻结 TCP 代理探针 2 例）；真实 TCP 探针中 800ms 自检超时自降、冻结期 0 leader、解冻后 standby 1ms 接管时序不受状态发布影响。"
+      },
+      {
+        "id": "INV-LASTERROR-RETAINED-UNTIL-REACQUIRE",
+        "statement": "自降/心跳超时产生的 lastError MUST 保留在快照与后续 standby 轮询重连过程中，不得在 standby poll 成功时被清空，直到下次重新获得领导权才清除；便于分区恢复/重连后仍能在 controllers 中诊断最近一次降级原因。",
+        "source": "lib/fleet-leader-election.js（standby poll 分支不清空 snapshot.lastError；noteLeadershipAcquired 清除）；test/fleet-leader-observability.test.mjs A2",
+        "verification": "A2 中 leader 自降并经历后续 poll/standby 轮询后，readFleetControllers 输出的该副本 lastError 仍匹配 /leader heartbeat timeout after 40ms/ 且 losses=1；重新当选用例（既有 election 测试）后 losses 归零逻辑保持既有断言通过。"
+      },
+      {
+        "id": "INV-LEGACY-JSON-COMPATIBLE-AND-FALLBACK",
+        "statement": "readFleetControllers 返回结构 MUST 保持既有顶层字段（available/source/lockKey/space/leaderCount/leader/leaders/standbys）与既有条目字段兼容，仅新增 replicas 与快照字段；fleet_leader_status 表不存在（42P01）或读取失败时 MUST 静默降级为仅 pg_stat_activity 的旧视图（快照字段为 null、无 lastError、replicas 仍按存活副本输出），fleet status CLI MUST NOT 失败；读取 controllers 失败时降级形状 MUST 含 replicas: []。",
+        "source": "lib/fleet-leader-election.js（readFleetControllers 第二查询与 42P01 降级）；facet/cli/fleet-commands.mjs（cmdStatus 降级形状）；test/fleet-leader-election.test.mjs、facet/cli/fleet-commands.test.mjs",
+        "verification": "node --test test/fleet-leader-election.test.mjs facet/cli/fleet-commands.test.mjs → 通过：第二次查询匹配 FROM fleet_leader_status 且 params=[]；42P01 用例输出旧视图且快照字段 null；fleet status CLI 输出保留新字段与 replicas 每副本视图（leader true / standby false、losses、heartbeatAt、lastError）。"
+      },
+      {
+        "id": "INV-LIVE-REPLICAS-ONLY-GROUND-TRUTH",
+        "statement": "controllers 的副本集合与 pid/connectedAt 唯一地面真值 MUST 来自 pg_stat_activity 中仍存活的会话：同一 (space, instanceId) 多会话 MUST 去重为一份（按 connectedAt/pid 取最新），不在 pg_stat_activity 的残留快照行（如被 kill -9 的副本）MUST NOT 出现在 controllers 或冒充 leader；application_name 超过 PG 63 字节截断时 MUST 以 wire id 前缀匹配回原始 (space, instanceId)。",
+        "source": "lib/fleet-leader-election.js（readFleetControllers 合并、去重与截断前缀匹配）",
+        "verification": "node --test test/fleet-leader-election.test.mjs test/fleet-leader-observability.test.mjs → 既有/新增 readFleetControllers 测试全 pass：仅返回 pg_stat_activity 存活副本、replicas 去重、快照字段合并正确。"
+      }
+    ],
+    "components": [
+      {
+        "id": "fleet-leader-status-publisher",
+        "name": "Leader 状态快照发布器（createFleetLeaderStatusPublisher）",
+        "responsibility": "为每个 elector 副本维护独立 PG 状态连接（applicationName 前缀 facet-fleet-status:），懒建连时执行 fleet_leader_status DDL 与 7 天过期清理，合并写最新快照（带 seq 防旧写覆盖新写），失败按 500ms→5s 退避重试；2s connect/query 超时、socket unref、错误全吞、不阻塞调用方；publish() 合并写、close() 关连接。",
+        "interfaces": [
+          "createFleetLeaderStatusPublisher({url, space, instanceId, createClient}) → {publish(snapshot), close(), applicationName}",
+          "FLEET_LEADER_STATUS_TABLE / FLEET_LEADER_STATUS_DDL / FLEET_LEADER_STATUS_UPSERT_SQL / FLEET_LEADER_STATUS_PRUNE_SQL / FLEET_LEADER_STATUS_RETENTION_MS"
+        ],
+        "dependsOn": [
+          "pg (node-postgres Client)"
+        ]
+      },
+      {
+        "id": "fleet-leader-elector",
+        "name": "Fleet 选主器（createFleetLeaderElector，复用并挂接发布）",
+        "responsibility": "维持 PG 会话级 advisory lock 选主、leader 心跳自检/超时自降 standby、poll 重连抢锁与 release 解锁的既有状态机；新增 createStatusClient/statusPublisher 选项与默认 publisher 装配，在获得/失去领导权、自降、recovery、心跳成功与每次 standby 轮询时发布快照，并保留 lastError 到重新当选。",
+        "interfaces": [
+          "createFleetLeaderElector({url, space, instanceId, retryMs, leaderCheckTimeoutMs, leaderHeartbeatMs, createClient, createStatusClient, statusPublisher})",
+          "elector.poll() / isLeader() / snapshot() / publishStatus() / closePublisher() / release()"
+        ],
+        "dependsOn": [
+          "fleet-leader-status-publisher",
+          "pg (node-postgres Client)"
+        ]
+      },
+      {
+        "id": "fleet-controllers-read-merge",
+        "name": "Controllers 合并视图（readFleetControllers）",
+        "responsibility": "查询 pg_stat_activity 得到存活副本/leader-standby 原始会话并去重，再查 fleet_leader_status（表缺失/失败静默降级）按 (space, instanceId) 合并快照；有效 role/isLeader 优先取快照；输出兼容旧字段并新增 isLeader/leaderCheckTimeoutMs/leaderHeartbeatMs/losses/heartbeatAt/lastError/snapshotAt 与顶层 replicas。",
+        "interfaces": [
+          "readFleetControllers({url, space}) → {available, source, lockKey, space, leaderCount, leader, leaders, standbys, replicas}"
+        ],
+        "dependsOn": [
+          "fleet-leader-status-publisher",
+          "pg (node-postgres Client)"
+        ]
+      },
+      {
+        "id": "fleet-status-cli",
+        "name": "fleet status CLI 输出（cmdStatus）",
+        "responsibility": "保持 fleet-status/1 结构透传 readFleetControllers 的 controllers（含新增快照字段与 replicas）；读取 controllers 失败时降级形状含 available:false 与 replicas: []；usage 说明补充自检/降级快照字段。",
+        "interfaces": [
+          "facet fleet status --config <file>",
+          "facet/cli/fleet-commands.mjs cmdStatus"
+        ],
+        "dependsOn": [
+          "fleet-controllers-read-merge"
+        ]
+      },
+      {
+        "id": "leader-observability-tests",
+        "name": "A1/A2 验收测试（test/fleet-leader-observability.test.mjs）",
+        "responsibility": "内存 PG 替身 + 本机真实 PostgreSQL 临时库覆盖 A1（leader+standby controllers 快照字段与旧字段兼容）与 A2（分区自降后非 leader、losses=1、lastError 含 heartbeat timeout、残留 leader application_name 被覆盖、standby 非 leader）；真实 PG 不可用时显式 skip 并打印原因。",
+        "interfaces": [
+          "node --test test/fleet-leader-observability.test.mjs",
+          "node --test --test-name-pattern ^A1|^A2 test/fleet-leader-observability.test.mjs"
+        ],
+        "dependsOn": [
+          "fleet-leader-elector",
+          "fleet-controllers-read-merge",
+          "pg (node-postgres Client)"
+        ]
+      },
+      {
+        "id": "story-scenario-entry",
+        "name": "wanxing-runtime 故事场景入口",
+        "responsibility": "scripts/test-wanxing-runtime-stories.mjs 登记 us-wxr-leader-observability.A1/A2：分别以 --test-name-pattern ^A1/^A2 运行 A1/A2 用例，要求 TAP 输出 # pass≥1 且 # fail 0。",
+        "interfaces": [
+          "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-observability --scenario A1|A2"
+        ],
+        "dependsOn": [
+          "leader-observability-tests"
+        ]
+      },
+      {
+        "id": "fleet-cli-docs",
+        "name": "fleet CLI 文档更新",
+        "responsibility": "docs/facet-fleet-cli.md 记录 controllers 新字段、fleet_leader_status 发布/合并/降级/自降覆盖语义与 7 天清理，并更新测试清单。",
+        "interfaces": [
+          "docs/facet-fleet-cli.md「leader 自检与降级快照（us-wxr-leader-observability）」"
+        ],
+        "dependsOn": [
+          "fleet-status-cli"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "fleet_leader_status 快照表结构与 createFleetLeaderStatusPublisher 独立连接 best-effort 发布（DDL、upsert、7 天清理、退避重试、超时与错误吞没）",
+        "createFleetLeaderElector 的快照发布挂点与 lastError 保留到重新当选的语义",
+        "readFleetControllers 的 pg_stat_activity + 快照合并、去重、63 字节截断前缀匹配、旧字段兼容与 42P01 静默降级",
+        "fleet status CLI 透传新字段与 controllers 读取失败降级形状 replicas: []",
+        "us-wxr-leader-observability.A1/A2 测试与故事场景入口、docs/facet-fleet-cli.md 观测字段文档"
+      ],
+      "doesNotOwn": [
+        "PG 会话级 advisory lock 选主、心跳自检/超时自降、重连抢锁与控制器 leadership 门控状态机（复用既有实现，本包不改其判主逻辑，只挂接快照发布）",
+        "Goal Loop 轮次状态机、候选选择、work 租约围栏与 fleet-controller 的 goal drive / ACP 调用链路",
+        "pg_stat_activity 的 PG 服务端会话生命周期（keepalive/服务端清理残留旧会话的时机）",
+        "fleet_leader_status 历史时间线/审计事件表（当前只有每副本最新快照行，7 天后清理）",
+        "蓝图 product-blueprints/wanxing-runtime.yaml 与 openspec change 归档"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-SNAPSHOT-SIDE-TABLE",
+        "decision": "以独立状态表 fleet_leader_status（按 (space, instance_id) 主键 upsert，保留 7 天）保存每个副本的最新选举自检快照，而不是复用 pg_stat_activity 的 application_name 编码或共享内存。",
+        "consequence": "application_name 有 63 字节限制且无法承载 losses/lastError/心跳时间等结构化字段，且自降后旧会话的 application_name 无法被客户端可靠改写；独立表可承载完整字段并让 readFleetControllers 按快照覆盖过期角色。代价是引入一张需自动 DDL 的状态表和清理责任（建连时 DDL + 7 天清理，失败静默降级）。"
+      },
+      {
+        "id": "ADR-SEPARATE-STATUS-CONNECTION",
+        "decision": "状态发布使用独立 PG 连接（application_name=facet-fleet-status:<space>:<instanceId>），不与选举连接共用；publish 不 await、2s connect/query 超时、socket unref、失败 500ms→5s 退避重试并全部吞错。",
+        "consequence": "状态发布慢/挂/失败不会阻塞心跳、自降或选主时序（真实 TCP 冻结探针时序不变，仍 800ms 自降、解冻后 1ms 接管）；代价是每个副本多一条 PG 连接、快照为最终一致（PG 不可达时会滞后或停留在旧值），且注入 fake createClient 的单元测试默认不创建真实 publisher 以免触网。"
+      },
+      {
+        "id": "ADR-SNAPSHOT-ROLE-OVERRIDES-APPNAME",
+        "decision": "合并时以快照里的 role/isLeader 作为有效角色，覆盖 pg_stat_activity 中残留的 leader application_name；pg_stat_activity 仍是存活副本集合、pid/connectedAt 与去重的唯一地面真值。",
+        "consequence": "分区自降后旧会话仍持锁/仍带 leader application_name 时，controllers 仍把该副本显示为非 leader、losses 递增、lastError 可诊断，且不会把 standby 显示为 leader（A2 成立）；代价是若快照写失败而新 leader 已产生，controllers 可能短暂显示旧快照角色（但 leaderCount 等仍由合并结果派生，陈旧行只覆盖存活副本）。"
+      },
+      {
+        "id": "ADR-COMPATIBLE-MERGE-AND-42P01-FALLBACK",
+        "decision": "保留 readFleetControllers 既有顶层字段与条目字段，只增补 isLeader/leaderCheckTimeoutMs/leaderHeartbeatMs/losses/heartbeatAt/lastError/snapshotAt 与顶层 replicas；快照表缺失（42P01）或读取失败时静默退化为旧视图（快照字段 null、lastError 省略），CLI 透传并在读取失败时给 replicas: []。",
+        "consequence": "既有 fleet status 消费方与测试无需修改即可兼容，未部署 DDL 的环境不会因缺表失败；代价是退化视图下无法区分「无快照」与「无该字段」，观测字段为 null 需要结合 source/available 解读。"
+      },
+      {
+        "id": "ADR-LASTERROR-RETAIN-UNTIL-REACQUIRE",
+        "decision": "选举器 snapshot.lastError 在自降/心跳超时后保留，不在每次 standby poll 成功重连时清空，只在下次重新获得领导权时清除。",
+        "consequence": "分区恢复或连接重建后，controllers 仍能看到最近一次降级的 heartbeat timeout 原因与 losses 计数，满足 A2 的诊断价值；代价是 standby 长期持有一段已经恢复前的 lastError（直到重新当选），读方需结合 isLeader/heartbeatAt 理解这是历史降级信息。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "A1/A2 验收测试（内存替身 + 本机真实 PostgreSQL 临时库）",
+        "result": "node --test test/fleet-leader-observability.test.mjs → exit 0：tests 4 / pass 4 / fail 0 / skipped 0（A1 memory 11.7ms、A2 memory 48.4ms、A1 real PG 98.6ms、A2 real PG 244.5ms）。",
+        "status": "passed"
+      },
+      {
+        "check": "新增与相关回归（选举/内存分区/真实 TCP 探针/CLI）",
+        "result": "node --test test/fleet-leader-observability.test.mjs test/fleet-leader-election.test.mjs test/fleet-leader-partition.test.mjs test/fleet-leader-partition-real-tcp.test.mjs facet/cli/fleet-commands.test.mjs → exit 0：tests 27 / pass 27 / fail 0 / cancelled 0 / skipped 0。",
+        "status": "passed"
+      },
+      {
+        "check": "故事场景入口 us-wxr-leader-observability.A1/A2",
+        "result": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-observability --scenario A1 与 --scenario A2 均 exit 0（pass A1、pass A2）。",
+        "status": "passed"
+      },
+      {
+        "check": "工作树差异卫生",
+        "result": "git diff --check → exit 0（无空白/冲突标记）。",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-SNAPSHOT-STALENESS",
+        "risk": "状态发布是异步 best-effort：PG 不可达/写超时/退避重试期间心跳快照会滞后，heartbeatAt 停留在旧时间，或刚当选的新 leader 快照尚未落表。",
+        "mitigation": "选举安全不依赖发布成功（心跳/自降走选举连接自身）；publisher 采用合并写与 seq 防旧写覆盖新写、2s 超时避免长挂；readFleetControllers 在快照缺失时回退 pg_stat_activity 角色并给 null 字段，避免编造数据。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-DDL-FALLBACK-HIDES-FIELDS",
+        "risk": "fleet_leader_status 建表权限不足或表不存在（42P01）时 controllers 静默降级，观测字段为 null 且无 lastError，调用方可能误以为选举器没有 losses。",
+        "mitigation": "publisher 建连时自动执行 DDL 与清理；readFleetControllers 对 42P01 容忍不失败保证 fleet status 可用；文档明确退化视图语义，后续可在 doctor 输出提示状态表缺失。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-APPNAME-TRUNCATION-COLLISION",
+        "risk": "PG application_name 上限 63 字节，超长 space/instanceId 会被截断；合并使用 wire id 前缀匹配回原始 (space, instanceId)，若两个不同副本截断后前缀完全相同可能被归并为一个实例。",
+        "mitigation": "按 (space, instanceId) 精确匹配优先、前缀匹配仅在唯一候选时归并；replicas 以 pg_stat_activity 会话去重为准，常规短命名（fleet-controller:<space>）不触发截断。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-STALE-ROWS-AFTER-KILL",
+        "risk": "副本被 kill -9 后不会主动删快照行，行会在表中保留至 7 天清理；若另一副本复用同一 instanceId，旧 lastError/losses 可能被新副本快照覆盖前短暂可见。",
+        "mitigation": "readFleetControllers 只合并 pg_stat_activity 中仍存活的会话，残留行不会出现在 controllers 或冒充 leader；新副本启动后首次发布立即按 (space, instance_id) upsert 覆盖旧行。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-BASELINE-HA-TEST-FAILS",
+        "risk": "既有 test/fleet-controller-ha.test.mjs 在本机环境稳定失败（leader 选上后 25s 内未产生 ACP prompt，子进程仅输出 fleet_controller_leader 后停滞），可能干扰本批次测试判读。",
+        "mitigation": "已用 HEAD 基线文件临时替换本包改动文件重跑同一测试，失败现象与超时完全一致，证实与本包改动无关；本包改动面（选主/快照/CLI）相关 27 例测试全绿，建议批次 CI 或干净环境复核该基线测试。",
+        "severity": "medium"
+      }
+    ],
+    "open_questions": [
+      "蓝图 us-wxr-leader-observability 的 links.changes 指向不存在的 change `leader-observability`；本包按工作约束未改蓝图/openspec，需 Tide 侧补建 change 或修订引用。",
+      "是否需要把 fleet_leader_status 的降级时间线做成 append-only 历史表供 fleet status 展示最近 N 次自降？当前故事只要求最新快照字段（losses 累计与 lastError）。",
+      "后续是否需要在 fence/controller 驱动前增加「快照新鲜度」门控（例如 heartbeatAt 过旧告警）？本包只做只读观测，不改变控制器 leadership 门控语义。"
+    ],
+    "views": [
+      {
+        "id": "leader-observability-merge-view",
+        "purpose": "展示每个存活副本一条记录：pg_stat_activity 提供 pid/connectedAt/存活与去重地面真值，fleet_leader_status 快照覆盖 role/isLeader 并补充 leaderCheckTimeoutMs/leaderHeartbeatMs/losses/heartbeatAt/lastError/snapshotAt；leader 条目 isLeader=true，standby/自降后条目 isLeader=false 且保留最近一次 heartbeat timeout 的 lastError"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "fleet-leader-election",
+      "path": "../../../../../lib/fleet-leader-election.js"
+    },
+    {
+      "id": "fleet-commands",
+      "path": "../../../../../facet/cli/fleet-commands.mjs"
+    },
+    {
+      "id": "fleet-commands-test",
+      "path": "../../../../../facet/cli/fleet-commands.test.mjs"
+    },
+    {
+      "id": "fleet-leader-observability-test",
+      "path": "../../../../../test/fleet-leader-observability.test.mjs"
+    },
+    {
+      "id": "fleet-leader-election-test",
+      "path": "../../../../../test/fleet-leader-election.test.mjs"
+    },
+    {
+      "id": "fleet-leader-partition-test",
+      "path": "../../../../../test/fleet-leader-partition.test.mjs"
+    },
+    {
+      "id": "fleet-leader-partition-real-tcp-test",
+      "path": "../../../../../test/fleet-leader-partition-real-tcp.test.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "facet-fleet-cli-doc",
+      "path": "../../../../../docs/facet-fleet-cli.md"
+    },
+    {
+      "id": "wanxing-runtime-blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-001 完成 us-wxr-leader-observability 架构规格更新：记录 fleet_leader_status 快照发布与 readFleetControllers 合并的机制边界、6 条不变量（快照必填字段、自降后非 leader/残留 leader application_name 覆盖、状态发布非阻塞、lastError 保留到重新当选、旧 JSON 兼容与缺表降级、存活副本去重与截断前缀匹配）、组件（状态发布器/选主器挂点/合并读取/CLI/测试/故事入口/文档）、owns/doesNotOwn、5 条 ADR、实测验证与风险缓解；status=review、version=1.0.0。"
+    }
+  ]
+}

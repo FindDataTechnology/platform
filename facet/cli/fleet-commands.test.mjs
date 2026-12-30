@@ -206,6 +206,35 @@ test("fleet status: summarizes goals, work states and node freshness", async () 
     const goal = aGoal("g1", "active");
     const now = 10_000_000;
     const h = makeHarness();
+    const leaderEntry = {
+      role: "leader",
+      instanceId: "replica-a",
+      space: "tide",
+      pid: 111,
+      state: "idle",
+      connectedAt: "2026-12-30T00:00:00.000Z",
+      isLeader: true,
+      leaderCheckTimeoutMs: 10_000,
+      leaderHeartbeatMs: 5_000,
+      losses: 0,
+      heartbeatAt: "2026-12-30T00:00:05.000Z",
+      snapshotAt: "2026-12-30T00:00:05.100Z",
+    };
+    const standbyEntry = {
+      role: "standby",
+      instanceId: "replica-b",
+      space: "tide",
+      pid: 222,
+      state: "idle",
+      connectedAt: "2026-12-30T00:00:00.000Z",
+      isLeader: false,
+      leaderCheckTimeoutMs: 10_000,
+      leaderHeartbeatMs: 5_000,
+      losses: 1,
+      heartbeatAt: null,
+      lastError: "leader heartbeat timeout after 10000ms",
+      snapshotAt: "2026-12-30T00:00:06.000Z",
+    };
     const code = await fleetMain(["status", "--config", file], {
       ...h.deps,
       now: () => now,
@@ -216,9 +245,10 @@ test("fleet status: summarizes goals, work states and node freshness", async () 
         lockKey: `fleet-controller:${space}`,
         space,
         leaderCount: 1,
-        leader: { role: "leader", instanceId: "replica-a", space, pid: 111, state: "idle", connectedAt: "2026-12-30T00:00:00.000Z" },
-        leaders: [{ role: "leader", instanceId: "replica-a", space, pid: 111 }],
-        standbys: [{ role: "standby", instanceId: "replica-b", space, pid: 222, state: "idle", connectedAt: "2026-12-30T00:00:00.000Z" }],
+        leader: leaderEntry,
+        leaders: [leaderEntry],
+        standbys: [standbyEntry],
+        replicas: [leaderEntry, standbyEntry],
       }),
       createWorkStore: () => fakeWorkStore({
         tasks: [
@@ -243,7 +273,20 @@ test("fleet status: summarizes goals, work states and node freshness", async () 
     assert.equal(out.controllers.available, true);
     assert.equal(out.controllers.leaderCount, 1);
     assert.equal(out.controllers.leader.instanceId, "replica-a");
+    assert.equal(out.controllers.leader.isLeader, true);
+    assert.equal(out.controllers.leader.role, "leader");
+    assert.equal(out.controllers.leader.leaderCheckTimeoutMs, 10_000);
+    assert.equal(out.controllers.leader.leaderHeartbeatMs, 5_000);
+    assert.equal(out.controllers.leader.losses, 0);
+    assert.equal(out.controllers.leader.heartbeatAt, "2026-12-30T00:00:05.000Z");
     assert.deepEqual(out.controllers.standbys.map((s) => s.instanceId), ["replica-b"]);
+    assert.equal(out.controllers.standbys[0].isLeader, false);
+    assert.equal(out.controllers.standbys[0].losses, 1);
+    assert.match(out.controllers.standbys[0].lastError, /leader heartbeat timeout/);
+    assert.deepEqual(out.controllers.replicas.map((entry) => [entry.instanceId, entry.isLeader]), [
+      ["replica-a", true],
+      ["replica-b", false],
+    ]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
