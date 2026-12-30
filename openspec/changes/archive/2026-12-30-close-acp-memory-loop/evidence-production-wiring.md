@@ -73,3 +73,50 @@ FIRST "- [note] run-ability-training-20261230-141943-1 pkt-001 specify 完成：
 `restartServices` 每个 label 只试一次 `launchctl kickstart -k gui/<uid>/<label>`。broker 刚被 kick 过时会瞬时从域里消失，返回 `Could not find service … in domain for user gui: 501`，于是整个 release 被回滚，而其余四个 label 都重启成功、手动 kickstart 同一 label 立即返回 0。改为最多三次、间隔一秒重试，并回落裸 label 以适配非 GUI audit session。修复后 06:42 那轮五个 label 全部 `restarted`，无回滚。
 
 另清了两处磁盘占用（`~/.facet/sprint/verification-scaffold-batch-3`、`sprint-20261228-044701`）把余量从 3.8 GiB 拉回 6.1 GiB；`~/.facet/sprint` 中 `sprint-1798513213040`、`sprint-1798519920380` 为 partially_integrated，未动。
+
+## 生产首轮实证（2026-12-31 03:32 +08，集群 runner-c，镜像 sha-a38e40a）
+
+### 两轮镜像
+
+- `sha-19faabc`（源 gitee/main `caaa77d2d2`）：空召回信封修复（`recallEnvelope`，空 `pages` 不再被当散文塞进首轮 prompt）+ manager 每次 spawn 的 `memory preface <source> entries=N chars=M (mount=…, preface=…)` 观测行 + onboard 去敏。
+- `sha-a38e40a`（源 gitee/main `9730607a59`）：`harness/registry.js` ACP `create()` 透传 `memoryPrefacePrefix`。
+
+### 在 sha-19faabc 上拿到的第一段证据
+
+真实 A2A `message/send` 打到 runner-c 的 `acp-report`（:8894）后，pod 日志：
+
+```
+[agent-runner] packs-eMdGueipICw-rZhkuilSLg-acp-report: memory preface mcp-recent entries=8 chars=1055 (mount=on, preface=on)
+[agent-runner] cold-starting packs-eMdGueipICw-rZhkuilSLg-acp-report (v3, harness=acp-claude-code, 4 MCP, 0 skills, layout=claude-code)
+```
+
+但同一次 turn 没有 `memory preface delivered on first turn` —— 根因：`agent-runner/harness/registry.js` 的 ACP `create()` 用白名单重建 `spawnSpec`（command/args/cwd/env/provider/model/acpMcpServers），把 manager 写入的 `memoryPrefacePrefix` 丢了，适配器永远收不到，首轮 prompt 里没有召回。
+
+### 修复（commit `b56908bfbb`）
+
+- `registry.js` ACP spawnSpec 透传非空 `memoryPrefacePrefix`。
+- `test/acp-memory-loop.test.mjs` 增回归用例锁转发契约：`node --test test/acp-memory-loop.test.mjs` → 13/13；`resolve-runner-harness-name` + `acp-resume-mcp` → 8/8。
+- 同时清理两份验证文档里的 tailnet IP（公开快照 scan 禁品）：`9730607a59`。
+
+### 滚到 sha-a38e40a 后的生产实证（pod `agent-runner-c-5f9f8b68bd-tgxcs`）
+
+```
+2026-12-31T03:32:06.878+08:00 [agent-runner] packs-eMdGueipICw-rZhkuilSLg-acp-report: memory preface mcp-recent entries=8 chars=1055 (mount=on, preface=on)
+2026-12-31T03:32:33.563+08:00 [agent-runner:packs-eMdGueipICw-rZhkuilSLg-acp-report] memory preface delivered on first turn (1055 chars)
+```
+
+同 pod 内探针 `node /app/scripts/probe-memory-scope-alignment.mjs --pack eMdGueipICw-rZhkuilSLg --agent acp-report`：
+
+```
+ok   mint 200 (token len=52)
+ok   recall total=8 first="Session srv-day-"
+ok   preface source=mcp-recent entries=8 chars=1055
+ok   preface carries prose, not an envelope
+[probe] PASS
+```
+
+### 说明与遗留
+
+- 该 turn 的模型回合因上游 502 / 429（`Upstream service temporarily unavailable` / `Upstream account queue full`）未成功，与记忆链路无关；`delivered on first turn` 在 prompt 发出前已落日志。
+- 滚动：fd-infra `b2ff630d`（serving/c 4 处镜像行）→ ArgoCD 同步 → 两 Deployment ready=1 on sha-a38e40a；期间临时 suspend `image-gc-cheap5/7` 防打断 5.6GB 拉取，验收后已恢复 `suspend=false`。
+- 遗留：`probe-memory-scope-alignment.mjs` 未打进镜像（本轮 kubectl cp 进 pod）；`agent-runner-b` 仍是老镜像（0 副本）。

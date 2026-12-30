@@ -31,4 +31,5 @@
 - [x] 5.3 本机 spool 积压按设计回收，`memory.observations` 计数增长可查。
       探针场景 `ac-acp-memory-spool-durable`：服务不可达时 events 落盘（`persisted=true`），恢复后 replay 经真实 `/capture` 投递，spool 被清空（`cleared=true`），并校验服务端自报 `stored` 之和 > 0 —— 观察项确实落库，而不是只看文件消失。
 
-- [ ] 5.4 生产（集群 runner）首轮实证：ACP spawn 必须每次留一行 `memory mount mounted|skipped` 与 `memory preface <source> entries=N chars=M`，并在 `image-gc` / 冷启动噪声里可检索；用真实 A2A `message/send` 打到 `packs-eMdGueipICw-rZhkuilSLg-acp-report`（runner-c:8894）取证。已知失败态：`sha-90bdf33` 上真实轮次无 `memory preface delivered on first turn`，且无任何记忆相关日志 —— 静默缺席，需本项修掉。
+- [x] 5.4 生产（集群 runner）首轮实证：ACP spawn 每次留一行 `memory preface <source> entries=N chars=M (mount=…, preface=…)`，且真实 A2A `message/send` 打到 `packs-eMdGueipICw-rZhkuilSLg-acp-report`（runner-c:8894）后日志出现 `memory preface delivered on first turn (1055 chars)`。
+      取证与两轮修法（sha-19faabc 观测日志 → 发现 registry 丢 `memoryPrefacePrefix` → sha-a38e40a 修复并实证）见 `evidence-production-wiring.md` §生产首轮实证（2026-12-31）。
