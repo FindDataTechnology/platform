@@ -434,7 +434,6 @@ export function AgentStudioPage({
   const docParam = searchParams.get("doc");
   const forkParam = searchParams.get("fork");
   const newParam = searchParams.get("new");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: seed once per param value
   useEffect(() => {
     void (async () => {
       if (docParam) {
@@ -1219,7 +1218,6 @@ export function AgentStudioPage({
                     <SectionCard title={t("studio.blueprint.sources")} testid="ws-sources" anchor="dataSources">
                     <div className="space-y-1">
                       {(content.dataSources ?? []).map((s, i) => (
-                        /* biome-ignore lint/suspicious/noArrayIndexKey: positional rows of an ordered ref list */
                         <div key={i} className="flex items-center gap-2">
                           <Select unstyled
                             className="max-w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"

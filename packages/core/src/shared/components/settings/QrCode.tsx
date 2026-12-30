@@ -29,7 +29,6 @@ export function QrCode({
     // The white plate is deliberate: the QR has to stay scannable under the
     // dark theme, where a transparent wrapper would put it on a dark surface.
     <div className={cn("inline-block rounded-md bg-white p-2 [&>svg]:block", className)} data-testid={testId}>
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: `svg` is generated locally by src/lib/qr.ts from the bind URL — never model output, never user input */}
       <span dangerouslySetInnerHTML={{ __html: svg }} />
     </div>
   );

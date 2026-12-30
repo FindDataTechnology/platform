@@ -134,8 +134,8 @@ function GraphBody({ view }: { view: ProviderView }) {
       </div>
       {edges.length ? (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-          {edges.map((edge, index) => (
-            <li key={`${edge.from}-${edge.to}-${index}`} style={{ fontSize: XS, color: MUTED }}>
+          {edges.map((edge) => (
+            <li key={`${edge.from}-${edge.to}-${edge.label ?? ""}`} style={{ fontSize: XS, color: MUTED }}>
               {edge.from} → {edge.to}
               {edge.label ? ` · ${edge.label}` : ""}
             </li>

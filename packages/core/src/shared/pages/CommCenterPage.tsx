@@ -749,7 +749,6 @@ export function CommCenterPage({ refHref }: { refHref?: RefHref } = {}) {
   }, [values]);
 
   // 刷新是显式动作（按钮 / 动作后重拉），不轮询：refreshTick 变化 ⇒ 重跑同一次查询。
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick 是显式刷新触发器（值本身不被 effect 读取，变化即重跑 load）
   useEffect(() => {
     void load();
   }, [load, refreshTick]);

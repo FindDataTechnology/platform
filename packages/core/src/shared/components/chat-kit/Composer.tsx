@@ -259,7 +259,6 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
   );
 
   // Autogrow.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is the deliberate trigger — resize the textarea on every keystroke
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -511,7 +510,6 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
   }, [value, pickerDismissed]);
   // Reset the dismissed flag whenever the user edits the text (typing or
   // pasting), so the next `/` token re-opens the picker.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional — resetting on `pickerDismissed` would immediately undo the Esc-dismiss; `value` is the reset trigger
   useEffect(() => {
     if (pickerDismissed) setPickerDismissed(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -549,7 +547,6 @@ export function Composer({ send, value, onChange, focusTick = 0, ready: readyPro
 
   // Reset the dismissed flag whenever the user edits the text (typing or
   // pasting), so the next @ token re-opens the picker.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional — resetting on `roleMentionDismissed` would immediately undo the Esc-dismiss; `value` is the reset trigger
   useEffect(() => {
     if (roleMentionDismissed) setRoleMentionDismissed(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

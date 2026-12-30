@@ -67,7 +67,6 @@ export function PostDrawer({
 
   // Re-seed when the selected post changes (never carry one post's edits into
   // another's form — the same rule the AI draft overlay applies to drafts).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-seed keyed on identity is the intent
   useEffect(() => setValue(fromMember(member)), [member?.ref]);
 
   if (!member) return null;
@@ -203,7 +202,6 @@ export function PostDrawer({
           <Label>{t("studio.post.kpiSlots")}</Label>
           <div className="mt-1 space-y-1">
             {value.kpiSlots.map((s, i) => (
-              /* biome-ignore lint/suspicious/noArrayIndexKey: positional rows of an editable list */
               <div key={i} className="flex items-center gap-1">
                 <Input
                   className="font-mono text-xs"

@@ -62,7 +62,6 @@ export function MonitoringSection({ monitoring, testId, anchor }: {
           <p className="text-xs font-medium text-muted-foreground">{t("packs.specSheet.monitoringCriteria")}</p>
           <ul className="mb-2 mt-0.5 space-y-0.5">
             {criteria.map((c, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: 判据是自由文本，可能完全重复；索引是这一行唯一稳定的身份。
               <li key={`${i}-${c.slice(0, 12)}`} className="text-xs leading-5 text-foreground">· {c}</li>
             ))}
           </ul>

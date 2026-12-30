@@ -120,7 +120,6 @@ export function Chat({ send, onPrefill }: Props) {
   // complete the scroll once the target has mounted.
   const pendingJumpRef = useRef<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: windowSize/turns are the deliberate triggers — run after a window expansion (or any turn-list swap) settles its DOM; flashTurn/stickToBottomRef are stable per-render closures the linter cannot see are refs
   useLayoutEffect(() => {
     const el = containerRef.current;
     const anchor = prependAnchorRef.current;
@@ -159,7 +158,6 @@ export function Chat({ send, onPrefill }: Props) {
 
   // A page (session_page) prepends turns; clear the pending flag when the window
   // grows (or the session changes) so the affordance never sticks disabled.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: turns.length/currentSessionId are the deliberate triggers for a settled page
   useEffect(() => {
     setLoadingEarlier(false);
   }, [turns.length, currentSessionId]);
@@ -205,7 +203,6 @@ export function Chat({ send, onPrefill }: Props) {
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `turns` is the deliberate trigger — scroll to bottom when a turn is added
   useEffect(() => {
     if (!stickToBottomRef.current) return;
     const el = containerRef.current;

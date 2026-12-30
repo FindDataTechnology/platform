@@ -44,7 +44,9 @@ export function declaredSourceUrls(spec) {
 /** Every inline-render key found anywhere below `value`, as dotted paths. */
 function findInlineRender(value, path, hits) {
   if (Array.isArray(value)) {
-    value.forEach((item, index) => findInlineRender(item, `${path}[${index}]`, hits));
+    value.forEach((item, index) => {
+      findInlineRender(item, `${path}[${index}]`, hits);
+    });
     return hits;
   }
   if (!isObject(value)) return hits;

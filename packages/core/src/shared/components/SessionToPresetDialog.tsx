@@ -288,7 +288,6 @@ export function SessionToPresetDialog({ sessionId, agentPreset, onOpenChange }: 
                 <Label>{t("sessionSolution.examplesLabel", { max: MAX_EXAMPLES })}</Label>
                 <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-md border border-border p-2" data-testid="session-solution-examples">
                   {userMsgs.map((m, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the message list is an immutable snapshot fetched for this dialog
                     <label key={i} className="flex items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
                       <Checkbox unstyled
                         checked={picked.includes(i)}

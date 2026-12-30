@@ -459,7 +459,6 @@ export function FleetCanvas({
     [members, allEdges],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature IS the memo key by design — live turns and traffic flip data in place, a member/edge change (and only that) re-lays-out the board (spec: 实时更新不重排)
   const laid = useMemo(() => {
     const graphMembers: GraphMember[] = members.map((m) => ({ id: m.id, title: m.title, targetKind: m.kind }));
     return computeGraph(graphMembers, allEdges);

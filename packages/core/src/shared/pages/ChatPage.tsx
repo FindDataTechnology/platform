@@ -313,7 +313,6 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // prefillComposer is a stable composer-store setter; re-running on its identity
   // would re-prefill every render. (Was an eslint-disable comment — this repo
   // lints with Biome, so that line did nothing and the rule fired.)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: promptParam is the trigger; prefillComposer is a stable setter and must not retrigger.
   useEffect(() => {
     if (promptParam) prefillComposer(promptParam);
   }, [promptParam]);
@@ -443,7 +442,6 @@ export function ChatPage({ send, onToggleNav }: Props) {
   // still connecting is NOT serviced — the send would be lost and the ref
   // would suppress the retry — so it waits for `status` to arm the effect.
   const servicedUrlRef = useRef<string | null | undefined>(undefined);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `status` is a deliberate trigger — a URL first seen while connecting must re-arm once the socket opens (the send would have been dropped)
   useEffect(() => {
     if (urlSessionId === servicedUrlRef.current) return;
     if (urlSessionId && urlSessionId !== currentSessionId) {

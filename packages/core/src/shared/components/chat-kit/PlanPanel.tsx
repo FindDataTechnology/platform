@@ -40,7 +40,6 @@ export function TodoList({ todos }: { todos: TodoItem[] }) {
   // Keep the work in progress visible: after a replacement, bring the first
   // in-progress entry into view. `nearest` means a list that is already showing
   // it (or has none) does not scroll at all.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `todos` is the deliberate trigger — the list identity changes on every snapshot
   useEffect(() => {
     if (activeIndex < 0) return;
     listRef.current
@@ -52,7 +51,6 @@ export function TodoList({ todos }: { todos: TodoItem[] }) {
     <ul ref={listRef} data-testid="plan-list" className="flex flex-col gap-0.5">
       {todos.map((todo, i) => (
         <li
-          // biome-ignore lint/suspicious/noArrayIndexKey: snapshot entries have no id by design; index+content identifies a row within one snapshot
           key={`${i}-${todo.content}`}
           data-testid="plan-item"
           data-status={todo.status}

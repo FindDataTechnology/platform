@@ -178,8 +178,8 @@ function Provenance({ widgetId, entry }: { widgetId: string; entry: WorkbenchPro
       <summary style={{ cursor: "pointer" }}>来源与采样时间</summary>
       <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
         {sources.length ? (
-          sources.map((source, index) => (
-            <li key={index}>
+          sources.map((source) => (
+            <li key={sourceKey(source)}>
               {typeof source === "string" ? source : source.label || source.id || source.url || JSON.stringify(source)}
             </li>
           ))
@@ -191,6 +191,12 @@ function Provenance({ widgetId, entry }: { widgetId: string; entry: WorkbenchPro
       {entry.reason ? <div>说明：{entry.reason}</div> : null}
     </details>
   );
+}
+
+/** 来源行的稳定 key：字符串本身就是 key，否则按 id → url → label → 序列化内容取第一个。 */
+function sourceKey(source: string | { id?: string; url?: string; label?: string }): string {
+  if (typeof source === "string") return source;
+  return source.id || source.url || source.label || JSON.stringify(source);
 }
 
 export function Workbench({
@@ -205,11 +211,31 @@ export function Workbench({
   style,
   testId = "facet-workbench",
 }: WorkbenchProps) {
-  let validated: WorkbenchSpec;
+  // 非法 spec 要在 hooks 之后才能决定渲染什么：React 的调用序不能因为「校验失败
+  // 提前 return」而少跑两个 hook（那正是 useHookAtTopLevel 指的错位）。
+  let validated: WorkbenchSpec | null = null;
+  let specError: WorkbenchSpecError | null = null;
   try {
     validated = normalizeWorkbenchSpec(spec, { abilities }) as WorkbenchSpec;
   } catch (cause) {
-    const error = cause as WorkbenchSpecError;
+    specError = cause as WorkbenchSpecError;
+  }
+
+  const providerTypes = new Set(["timeline", "status-grid", "log-viewer", "graph", "action-form", "iframe"]);
+  const flat = validated ? workbenchWidgets(validated) : [];
+  const unsupported = flat.filter((widget) => !["metric", "chart", "table", "text"].includes(widget.type) && !providerTypes.has(widget.type));
+  const unsupportedKey = unsupported.map((widget) => `${widget.group}:${widget.id}:${widget.type}`).join("|");
+  const specId = validated?.id;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 上报口径只认 specId + unsupportedKey（widget 集合的指纹）；unsupported/onUnsupported 每次渲染都是新引用，进依赖会把这条上报变成每帧一次。
+  useEffect(() => {
+    for (const widget of unsupported) onUnsupported?.({ id: widget.id, type: widget.type, group: widget.group });
+  }, [specId, unsupportedKey]);
+
+  const [pending, setPending] = useState<WorkbenchAction | null>(null);
+
+  if (!validated) {
+    const error = specError ?? { message: "invalid workbench spec", code: "spec_invalid" };
     return (
       <div data-testid={testId} style={style} className={className}>
         <ErrorState message={error.message} code={error.code} />
@@ -218,17 +244,6 @@ export function Workbench({
   }
 
   const groups = workbenchGroups(validated);
-  const flat = workbenchWidgets(validated);
-  const providerTypes = new Set(["timeline", "status-grid", "log-viewer", "graph", "action-form", "iframe"]);
-  const unsupported = flat.filter((widget) => !["metric", "chart", "table", "text"].includes(widget.type) && !providerTypes.has(widget.type));
-  const unsupportedKey = unsupported.map((widget) => `${widget.group}:${widget.id}:${widget.type}`).join("|");
-
-  useEffect(() => {
-    for (const widget of unsupported) onUnsupported?.({ id: widget.id, type: widget.type, group: widget.group });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [validated.id, unsupportedKey]);
-
-  const [pending, setPending] = useState<WorkbenchAction | null>(null);
   const sources = declaredSourceUrls(validated);
 
   const renderBody = (widget: WorkbenchWidgetSpec, group: string): ReactNode => {

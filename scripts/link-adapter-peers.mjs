@@ -28,7 +28,6 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PKG = path.join(ROOT, "packages/facet-components");
 const TARGET = path.join(PKG, "node_modules");
-const RESOLVE_FROM = [TARGET, path.join(ROOT, "node_modules")];
 const HOSTS = ["web/node_modules", "facet/web/node_modules"].map((dir) => path.join(ROOT, dir));
 const args = process.argv.slice(2);
 const checkOnly = args.includes("--check");

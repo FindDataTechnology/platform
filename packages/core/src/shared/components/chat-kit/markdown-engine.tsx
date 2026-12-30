@@ -213,7 +213,6 @@ function HighlightedCode({ code, lang }: { code: string; lang: string }) {
       {html ? (
         <div
           className="overflow-x-auto px-3 py-2 text-xs [&_pre]:!bg-transparent [&_pre]:!p-0"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: `html` is shiki output — shiki escapes the source text, so this is rendered-highlight HTML, not user HTML
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (

@@ -84,7 +84,6 @@ export function ValidationPanel({ verdict, verifying, docId }: { verdict: Valida
             const summaryKey = codeSummaryKey(e.code);
             return (
               <li
-                /* biome-ignore lint/suspicious/noArrayIndexKey: flat error rows, never reordered */
                 key={i}
                 className="flex items-start gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-xs"
                 data-testid="ws-validation-error"
