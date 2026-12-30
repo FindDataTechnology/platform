@@ -75,3 +75,47 @@ bindings:
       - kind: playwright
         file: e2e/tide-verification-evidence.spec.js
         titleIncludes: Tide 看板客户证据页展示迭代验证证据
+
+  - id: auto-ingest-latest
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A1
+    title: ingest-latest 自动发现最新成功 CI run 并幂等回写迭代/索引/sidecar
+    evidenceMode: mock
+    note: 单元测试注入假 gh/download 与真实 sync 在临时工作区写回迭代、索引与 sidecar，不访问 GitHub 网络。
+    tests:
+      - kind: node
+        file: lib/tide-verification-auto-ingest.test.mjs
+
+  - id: auto-ingest-summary-strict-verify
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A2
+    title: summary checks command 列与 verify --require-pass 严格门禁
+    evidenceMode: mock
+    note: 临时工作区夹具生成 summary/bundle 并真实执行 verify CLI 校验两种退出码，不依赖外网。
+    tests:
+      - kind: node
+        file: lib/tide-verification.test.mjs
+
+  - id: auto-ingest-central-verify
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A3
+    title: 集中验证成功后自动 ingest 证据并在失败时 fail-closed
+    evidenceMode: mock
+    note: 单元测试 mock GitHub CLI 与 CI 运行结论并注入 ingestVerification，校验调用顺序、verificationIngest 摘要与 VERIFICATION_INGEST_FAILED。
+    tests:
+      - kind: node
+        file: test/sprint-central-verify.test.mjs
+
+  - id: auto-ingest-launchd-loop
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-auto-ingest
+    scenario: A4
+    title: 每 5 分钟定时自动回写脚本与 LaunchAgent 安装器
+    evidenceMode: mock
+    note: 单元测试校验 plist 生成、命令装配、无新记录不触碰 git 与仅提交产出证据文件的路径，不执行真实 launchctl 或远端 push。
+    tests:
+      - kind: node
+        file: lib/tide-verification-auto-ingest.test.mjs
