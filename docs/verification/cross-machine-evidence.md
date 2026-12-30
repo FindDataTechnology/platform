@@ -116,6 +116,9 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 `env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。
 
+> **勘误（2026-12-30 晚补）**：本节原始标题写的是「Windows admin」，但当时实际执行机是 **`windows-laptop`（`100.64.0.10`，主机名 `LAPTOP-IH588MLQ`，装有 360 安全软件三驱动）**，台账里被误命名为 `win-admin`。
+> 真正的 admin 机是 **`windows-admin`（`100.64.0.5`）**，两者不是同一台机器。本节关于 `Access is denied` / 9222 无 CDP 的结论**只对 laptop 成立**，见下一节对 admin 的实测。
+
 ## 多机执行面：Windows admin 已进同一 work 账本（2026-12-30 补）
 
 目的：验收不只「在另一台机器上手动跑一遍」，而是让那台机器成为 Tide/Facet 执行面里的真实节点，账本只有一份。
@@ -146,3 +149,73 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 - 目标机需要 Node ≥ 20（用到的都是标准库 + ESM）；
 - 件包自带 `package.json`（`"type": "module"`），没有它 `.js` 会被当 CJS 解析而报错；
 - 断言只看「是否以 `pass ` 开头且退出 0」，不看文字顺序，双语输出不影响判定。
+
+## 真正的 windows-admin（100.64.0.5）承接 ACP：已跑通并常驻（2026-12-30 夜补）
+
+上一节描述的 laptop 结论（`doubao.exe` 从 node spawn 一律 `EPERM`、`Access is denied`）**不适用于 admin**。admin 是 MSYS2 bash 环境（`MINGW64_NT-10.0-19044`），node `v24.20.0`，从零装齐后**能真跑 ACP 会话并把结果回并账本**。
+
+### 机器身份（先确认再下结论）
+
+| 项 | windows-laptop | windows-admin |
+|---|---|---|
+| tailnet | `100.64.0.10` | `100.64.0.5` |
+| 主机名 | `LAPTOP-IH588MLQ` | `desktop-f05d818bf8004192-20260821161137715` |
+| shell | PowerShell | MSYS2 bash |
+| 安全软件 | 360（`360AntiSteal/360Box64/360FsFlt` + `360tray/safesvr/ZhuDongFangYu`） | 无 |
+| `spawn(doubao.exe)` | `EPERM (errno -4048)` | 成功，ACP 服务端返回 JSON-RPC 应答 |
+
+### 从零到可执行的四步
+
+1. **装 CLI**：缓存位先落包再 `npm install -g`，绕过联网安装的不确定性——`curl` 取 `doubao-cli-2.41.1-win-x64-signed.zip`（222.4 MB）到 `%LOCALAPPDATA%\doubao_cli\app\downloads\dbf4681ffd4ec730d30f5932c6283805623a78985bfce2668a84634d9bd12935`，sha256 与包名一致后再 `npm install -g @bytedance/doubao-cli@2.41.1 --registry https://registry.npmmirror.com`；`doubao --version` = `2.41.1`，文件数 149。
+2. **登录**：`doubao auth status` 初始为 `login_required`；`login --qr=png` 生成二维码，人工扫码后 `auth status --verify` 返回「登录成功，账号已通过验证」（user `3753048586351163`，device `665630936925020`）。
+3. **facet 运行树**：admin 上 `npm install @finddatatechnology/facet@0.5.6` 极慢且会把手工解出的包当 extraneous 剪掉（表现为 `MODULE_NOT_FOUND`）。改为把已验证的完整 `node_modules`（317,036,932 B）从 laptop 搬运：Windows `Compress-Archive` 的产物用 MSYS `unzip` 解出来是坏结构（路径反斜杠），必须用 `C:\Windows\System32\tar.exe -czf` 打包、两端都 `tar -xzf` 解。
+4. **节点注册**：`facet work up --space tide --interval-ms 5000`，能力 `windows,lean,ngspice,doubao-acp`。
+
+### ACP 规格的两个致命细节（都用真实卡验过）
+
+| 现象 | 根因 | 修法 |
+|---|---|---|
+| `FACET_WORK_ACP_SPEC is not valid JSON: Bad escaped character at position 15` | shell 双引号里 `C:\Users\...` 的反斜杠被吞 | 规格写成文件，**全部用正斜杠**：`{"command":"C:/Users/Admin/.../doubao.exe","args":["acp","serve"],"cwd":"C:/facet/root","harness":"doubao-acp"}` |
+| `ACP initialize failed: ACP agent exited (code 3221225794)` = `0xC0000142 STATUS_DLL_INIT_FAILED` | ① spec 里写 `"env":{}` 会替换子进程环境；② 进程**没有控制台** | ① 去掉 `env` 键，继承环境；② 见下一节 |
+
+### 持久化：`conhost --headless` 是必需项，不是可选项
+
+同一张 ACP 卡（要求真跑 `doubao acp serve` 并回含 `ADMINACP-4242`）在三种启动方式下的结果：
+
+| 卡 | 节点启动方式 | 结果 |
+|---|---|---|
+| `win-admin-acp-real-6` | ssh 会话内后台 + `sleep 165` 保活（会话带控制台） | `committed`，`ran=pass`、`token=pass` |
+| `win-admin-acp-real-7` | 普通计划任务（`schtasks /sc onlogon /it`，无控制台包装） | **失败**：`ACP initialize failed … code 3221225794` |
+| `win-admin-acp-real-8` | 计划任务动作为 `C:\Windows\System32\conhost.exe --headless C:\facet\node-run.cmd` | **`committed`，双 pass** |
+
+结论：`doubao.exe` 的 DLL 初始化要求调用方**持有控制台**。`nohup`、脱离会话的后台进程、无包装的计划任务都会让子进程 `0xC0000142` 秒退；`conhost.exe --headless <cmd>` 提供了控制台且不开窗口，是当前唯一验证通过的非交互常驻方式。
+
+落盘件：`C:\facet\start-node.sh`（导出账本 URL / `FACET_WORK_NODE` / 能力 / ACP 规格后 `exec node … facet.js work up`）、`C:\facet\node-run.cmd`（用 `C:\Program Files\Git\usr\bin\bash.exe -lc` 调起上者并追加日志）、计划任务 `facetwork`（`/sc onlogon /it`，最高权限）。启动后 `C:\facet\work-up.log` 每行一个 JSON，`grep -c "\"event\":\"up\""` 可判节点是否起来。
+
+### 引擎件迁到 admin（不再是「只有 laptop 有引擎」）
+
+本机只剩 8.6 GB，不能落盘中转，因此走 **laptop →（stdio 管道穿 Mac）→ admin** 的流式 tar，全程不写磁盘：
+
+```
+ssh win "cmd /c \"C:\\Windows\\System32\\tar.exe -czf - -C C:\\Users\\chengsi\\vs-bundle Spice64 lean/lean-4.37.1-windows\"" \
+  | ssh admin 'mkdir -p /c/vs && tar -xzf - -C /c/vs'
+```
+
+| 实测 | 结果 |
+|---|---|
+| `Spice64` | 57 MB 落盘 `/c/vs/Spice64` |
+| `lean` | 3.6 GB 落盘 `/c/vs/lean/lean-4.37.1-windows` |
+| `lean.exe --version` | `Lean (version 4.37.1, x86_64-w64-windows-gnu, commit 6be762c…, Release)` |
+| `ngspice.exe -b -o sim.txt rc.cir`（RC 低通 1k/1u，`.ac dec 10 1 100k`） | 78 行标准 AC 表，1 Hz 处 `vm(out)=9.999803e-01`，与理论一致 |
+
+注意 `ngspice.exe -v` 会直接弹 GUI 并挂住（ssh 里表现为无输出超时），必须用 `-b -o <file>` 批处理形式。
+
+### 能力声明与实际对齐
+
+admin 节点原声明含 `cql`，但该机没有可验证的 CQL 实现，已收敛为 `windows,lean,ngspice,doubao-acp`；四项均有实测：`windows`（OS）、`lean`/`ngspice`（上一节两条命令）、`doubao-acp`（`win-admin-acp-real-8` 双 pass）。
+
+### 结论与边界
+
+- 「多机共同处理」在 ACP 这一层对真 admin 机成立：同一份 PG 账本、同一租约、同一证据表，`work nodes` 里 `win-admin` 为 `online`。
+- `win-xinru2`（`100.64.0.19`）/ `win-xinru3`（`100.64.0.7`）尚未接入 ACP：本机到这两台只有 password 认证入口（`ssh-config.json` 无 `privateKey`），密钥登录被拒，**未取得凭据前不声称可用**。
+- laptop 仍可作引擎件与件包来源，但不宜再作 ACP 节点（360 拦截为机器级策略，非配置问题）。
