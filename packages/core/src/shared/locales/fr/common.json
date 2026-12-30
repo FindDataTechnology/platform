@@ -7954,7 +7954,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Catalogue des capacités",
-      "subtitle": "Parcourez les solutions par capacité plutôt que par lot ; chaque capacité indique son domaine et le pack d'agents qui la fournit.",
+      "subtitle": "Parcourez les solutions par capacité : chaque capacité indique ce qu'elle fait, son domaine et le pack qui la fournit ; les compétences et les kits ne sont que des formes de réalisation, remplaçables.",
       "back": "Retour aux solutions",
       "browse": "Parcourir par capacité",
       "searchPlaceholder": "Rechercher capacités, compétences, kits ou packs",
@@ -7971,7 +7971,7 @@
       "skills": "Compétences",
       "toolkits": "Kits",
       "legacyTitle": "Répertoire des capacités par domaine",
-      "legacySubtitle": "Projection d'affichage depuis domains.json : parcourez les solutions, packs fournisseurs et couvertures de compétences par capacité.",
+      "legacySubtitle": "Projection d'affichage depuis domains.json : la capacité vient d'abord (ce qu'elle fait, son domaine, son fournisseur) ; les formes de réalisation (compétences, kits, interfaces, actions) sont repliées sous chaque capacité.",
       "versioned": {
         "title": "Registre des capacités versionnées",
         "subtitle": "Chaque capacité est un objet indépendant, immuable et versionné. Les sessions et agents ne lient que des abilityRefs ; le runtime résout et actualise automatiquement les instantanés de montage.",
@@ -8105,6 +8105,46 @@
         "rollbackAction": "Revenir à la version précédente",
         "confirmPromotion": "Confirmer la promotion à risque",
         "confirmPromotionHint": "Changements à risque détectés. Confirmez explicitement avant de déplacer le canal."
+      },
+      "forms": {
+        "title": "Formes de réalisation",
+        "note": "Une forme est le support actuel de cette capacité et peut être remplacée ; la capacité elle-même ne change pas avec sa forme.",
+        "skill": "Skill",
+        "toolkit": "Toolkit",
+        "interface": "Interface",
+        "action": "Action",
+        "none": "Aucune forme de réalisation déclarée"
+      },
+      "explainLink": "Expliquer",
+      "detail": {
+        "back": "Retour au catalogue des capacités",
+        "loading": "Chargement de la capacité…",
+        "errorLoad": "Impossible de charger le catalogue des capacités",
+        "missing": "Cette capacité n'est pas dans le catalogue",
+        "missingHint": "Elle n'est peut-être pas encore enregistrée dans le catalogue unifié, ou l'identifiant est orthographié différemment.",
+        "whatTitle": "Ce qu'elle fait",
+        "whatHint": "En une phrase, ce que cette capacité apporte à ceux qui l'utilisent.",
+        "formsTitle": "Ce qui la réalise",
+        "formsHint": "Les formes sont des supports remplaçables, pas la capacité elle-même.",
+        "interfaceTitle": "Points de sortie d'interface",
+        "interfaceHint": "Où cette capacité apparaît et quels widgets lisent ses données.",
+        "widgetTitle": "Widget",
+        "widgetType": "Type",
+        "widgetOp": "Opération de données",
+        "widgetGate": "Droits",
+        "interfaceNone": "Aucun point de sortie d'interface déclaré.",
+        "providerTitle": "Qui la fournit",
+        "domainLabel": "Domaine",
+        "lineLabel": "Ligne",
+        "packLabel": "Pack fournisseur",
+        "packMissing": "Aucun pack fournisseur lié",
+        "audienceLabel": "Public",
+        "localesTitle": "Explication multilingue",
+        "localesHint": "Changez de langue pour voir le nom et la description ; une langue sans explication propre retombe sur l'anglais, puis sur la langue de base.",
+        "localesFallback": "Pas d'explication propre dans cette langue ; repli sur {{language}}.",
+        "localesCoverage": "Couverture des langues d'interface {{covered}} / {{total}}",
+        "siblingsTitle": "Autres capacités de ce domaine",
+        "siblingsNone": "Aucune autre capacité dans ce domaine pour l'instant."
       }
     },
     "detail": {

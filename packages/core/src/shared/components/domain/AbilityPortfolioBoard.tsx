@@ -6,8 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AbilityOpsSummary } from "./AbilityOpsSummary";
 import { listVersionedAbilities, type VersionedAbilitySummary } from "../../lib/abilities-client";
-import { hydrateDomainAbilities, type DomainPayload } from "../../lib/domainsRender";
-import { localizeDomainLabel } from "../../lib/localizedContent";
+import { hydrateDomainAbilities, type DomainAbility, type DomainPayload } from "../../lib/domainsRender";
+import { localizeAbilityLabel, localizeDomainLabel } from "../../lib/localizedContent";
 
 type PortfolioRow = {
   domain: string;
@@ -67,6 +67,23 @@ type AbilityInventory = {
   mcp?: { servers_unique?: number; tools_unique?: number; tool_names_unique?: number };
   dashboards?: { declarations?: number; unique_ids?: number; packs_with_dashboards?: number };
   abilities?: { total?: number; bound?: number; unbound?: number; bindings?: number };
+  /** public_published_packs = 只数公开已发布包；本地/新部署没有公开包时下面这些都会是 0。 */
+  scope?: string;
+  /** 声明口径（目录 + 领域绑定）的汇总：不依赖公开包是否存在。 */
+  summary?: {
+    domains?: number;
+    packs?: number;
+    packs_ready?: number;
+    abilities?: number;
+    bindings?: number;
+    skills?: number;
+    toolkits?: number;
+    unassigned_skills?: number;
+    unassigned_toolkits?: number;
+    issues?: number;
+    abilities_with_interface?: number;
+    refs?: { packs?: number; abilities?: number; skills?: number; toolkits?: number };
+  };
 };
 
 export function AbilityPortfolioBoard({
@@ -147,17 +164,21 @@ export function AbilityPortfolioBoard({
         : [];
     const domainById = new Map((domainsPayload?.domains ?? []).map((d) => [d.id, d]));
     return base.map((row) => {
+      // 声明的 Ability 数以 domains.json 的目录投影为准（能力目录同源），静态
+      // 快照只在目录没有这一项时兜底：快照是构建期产物，会落后于目录（本地实测
+      // 曾出现快照 64 / 目录 73 两套数字并排印在同一页）。总账与看板必须同口径。
+      const domainEntry = domainById.get(row.domain);
+      const abilitiesDeclared = (domainEntry?.abilities?.length ?? 0) || row.abilitiesDeclared;
       // Global abilityCatalog is the source of truth for declared abilities;
       // /api/ability-catalog validates every skill/toolkit against live packs,
       // so catalog-declared abilities are live once bound to their domain.
-      const online = row.abilitiesDeclared;
-      const state = row.abilitiesDeclared > 0
+      const online = abilitiesDeclared;
+      const state = abilitiesDeclared > 0
         ? "live"
         : row.capabilities > 0 ? "capability-only" : "blank";
       // domains.json keeps legacy pack names under backing.packs; snapshot rows only
       // carry packBindings. Prefer whichever proves the pack backing so a domain with
       // a real pack never renders as "pack/0".
-      const domainEntry = domainById.get(row.domain);
       const packBindings = Math.max(
         row.packBindings ?? 0,
         domainEntry?.backing?.packBindings?.length ?? 0,
@@ -169,7 +190,7 @@ export function AbilityPortfolioBoard({
           : { label: row.label },
         locale,
       ) || row.label;
-      return { ...row, label, state, abilitiesOnline: online, packBindings };
+      return { ...row, label, state, abilitiesDeclared, abilitiesOnline: online, packBindings };
     });
   }, [snapshot, domainsPayload, registry, locale]);
 
@@ -177,6 +198,15 @@ export function AbilityPortfolioBoard({
     () => rows.filter((r) => r.abilitiesDeclared === 0 && r.capabilities > 0),
     [rows],
   );
+
+  // 每个领域卡上直接列出能力名（可点进解释页）：看板的主语是能力，不是计数。
+  const abilitiesByDomain = useMemo(() => {
+    const map = new Map<string, DomainAbility[]>();
+    for (const d of domainsPayload?.domains ?? []) map.set(d.id, d.abilities ?? []);
+    return map;
+  }, [domainsPayload]);
+  const abilityHref = (id: string) =>
+    surface === "facet" ? `#/abilities/${encodeURIComponent(id)}` : `/abilities/${encodeURIComponent(id)}`;
 
   const summary = useMemo(() => {
     const liveRows = rows.filter((r) => r.state === "live");
@@ -298,7 +328,7 @@ export function AbilityPortfolioBoard({
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-abilities">
           <div className="text-xs text-muted-foreground">{zh ? "已上线 ability" : "Live abilities"}</div>
           <div className="mt-1 text-2xl font-semibold">{summary.abilitiesOnline}<span className="text-sm font-normal text-muted-foreground"> / {summary.abilitiesDeclared}</span></div>
-          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "能力目录 / domains 声明" : "catalog / declared"}</div>
+          <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "目录声明口径 · 与能力目录同源" : "Catalog-declared · same source as the catalog"}</div>
         </div>
         <div className="rounded-xl border border-border bg-background p-4" data-testid="portfolio-kpi-pending">
           <div className="text-xs text-muted-foreground">{zh ? "待构造方案能力（蓝图）" : "Blueprint capabilities pending"}</div>
@@ -328,8 +358,8 @@ export function AbilityPortfolioBoard({
               <h2 className="text-lg font-semibold tracking-tight">{zh ? "能力资产总账" : "Global capability inventory"}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {zh
-                  ? "Ability 是全局能力集合，能力域通过绑定关系调用它；这里按唯一资产盘点技能、工具包、MCP 与看板。RBAC 是 Ability 与智能体之间的授权门，不计入 Ability 数量。"
-                  : "Abilities are a global capability set; domains reference them through bindings. Skills, toolkits, MCP and dashboards are counted as unique assets. RBAC is the authorization gate between agents and abilities and is not counted as an ability."}
+                  ? "Ability 是全局能力集合，能力域通过绑定关系调用它；先报 Ability，再报承载它的形式（技能、工具包、界面出口）。公开已发布包口径单独折叠在后面：本地没有公开包时那一组会是 0，那是发布状态，不是资产不存在。RBAC 是 Ability 与智能体之间的授权门，不计入 Ability 数量。"
+                  : "Abilities are the global capability set; domains reference them through bindings. Abilities come first, then the forms that carry them (skills, toolkits, interface exits). The public-published-packs view is folded separately: on a deployment without public packs that group reads 0 — that is publication state, not missing assets. RBAC is the authorization gate between agents and abilities and is not counted as an ability."}
               </p>
             </div>
             <span className="flex items-center gap-3">
@@ -349,7 +379,9 @@ export function AbilityPortfolioBoard({
               </a>
             </span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
+          {/* 能力在前：先数 Ability 与它绑定的领域，再数承载形式（目录声明口径，不依赖公开包）。 */}
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-abilities">
               <div className="text-xs text-muted-foreground">{zh ? "全局 Ability" : "Global abilities"}</div>
               <div className="mt-1 text-2xl font-semibold">{inventory.abilities?.total ?? summary.abilitiesDeclared}</div>
@@ -360,43 +392,95 @@ export function AbilityPortfolioBoard({
               </div>
             </div>
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-skills">
-              <div className="text-xs text-muted-foreground">{zh ? "唯一 Skills" : "Unique skills"}</div>
-              <div className="mt-1 text-2xl font-semibold">{inventory.skills?.unique ?? "—"}</div>
+              <div className="text-xs text-muted-foreground">{zh ? "唯一 Skills（目录声明）" : "Unique skills (declared)"}</div>
+              <div className="mt-1 text-2xl font-semibold">{inventory.summary?.skills ?? "—"}</div>
               <div className="mt-1 text-[0.7rem] text-muted-foreground">
                 {zh
-                  ? `被 Ability 覆盖 ${inventory.skills?.covered_by_abilities ?? 0} · 非 Ability 资产 ${inventory.skills?.classified_non_ability ?? 0} · 排除 ${inventory.skills?.excluded_from_ability_scope ?? 0} · 缺口 ${inventory.skills?.unresolved_gaps ?? Math.max(0, (inventory.skills?.uncovered_by_abilities ?? 0) - (inventory.skills?.classified_non_ability ?? 0) - (inventory.skills?.excluded_from_ability_scope ?? 0))} · 引用 ${inventory.skills?.refs ?? 0} 次`
-                  : `Covered ${inventory.skills?.covered_by_abilities ?? 0} · non-ability ${inventory.skills?.classified_non_ability ?? 0} · excluded ${inventory.skills?.excluded_from_ability_scope ?? 0} · gaps ${inventory.skills?.unresolved_gaps ?? Math.max(0, (inventory.skills?.uncovered_by_abilities ?? 0) - (inventory.skills?.classified_non_ability ?? 0) - (inventory.skills?.excluded_from_ability_scope ?? 0))} · ${inventory.skills?.refs ?? 0} refs`}
+                  ? `实现形式之一 · 被能力引用 ${inventory.summary?.refs?.skills ?? 0} 次 · 未归属能力 ${inventory.summary?.unassigned_skills ?? 0}`
+                  : `One form of many · ${inventory.summary?.refs?.skills ?? 0} refs by abilities · ${inventory.summary?.unassigned_skills ?? 0} unassigned`}
               </div>
             </div>
             <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-toolkits">
-              <div className="text-xs text-muted-foreground">{zh ? "唯一 Toolkits" : "Unique toolkits"}</div>
-              <div className="mt-1 text-2xl font-semibold">{inventory.toolkits?.unique ?? "—"}</div>
+              <div className="text-xs text-muted-foreground">{zh ? "唯一 Toolkits（目录声明）" : "Unique toolkits (declared)"}</div>
+              <div className="mt-1 text-2xl font-semibold">{inventory.summary?.toolkits ?? "—"}</div>
               <div className="mt-1 text-[0.7rem] text-muted-foreground">
                 {zh
-                  ? `被 Ability 覆盖 ${inventory.toolkits?.covered_by_abilities ?? 0} · 非 Ability 资产 ${inventory.toolkits?.classified_non_ability ?? 0} · 排除 ${inventory.toolkits?.excluded_from_ability_scope ?? 0} · 缺口 ${inventory.toolkits?.unresolved_gaps ?? 0} · 引用 ${inventory.toolkits?.refs ?? 0} 次`
-                  : `Covered ${inventory.toolkits?.covered_by_abilities ?? 0} · non-ability ${inventory.toolkits?.classified_non_ability ?? 0} · excluded ${inventory.toolkits?.excluded_from_ability_scope ?? 0} · gaps ${inventory.toolkits?.unresolved_gaps ?? 0} · ${inventory.toolkits?.refs ?? 0} refs`}
+                  ? `实现形式之一 · 被能力引用 ${inventory.summary?.refs?.toolkits ?? 0} 次 · 未归属能力 ${inventory.summary?.unassigned_toolkits ?? 0}`
+                  : `One form of many · ${inventory.summary?.refs?.toolkits ?? 0} refs by abilities · ${inventory.summary?.unassigned_toolkits ?? 0} unassigned`}
               </div>
             </div>
-            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-packs">
-              <div className="text-xs text-muted-foreground">{zh ? "公开 Packs（唯一）" : "Public packs (unique)"}</div>
-              <div className="mt-1 text-2xl font-semibold">{inventory.packs?.total ?? "—"}</div>
+            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-interface">
+              <div className="text-xs text-muted-foreground">{zh ? "声明了界面出口的 Ability" : "Abilities with an interface"}</div>
+              <div className="mt-1 text-2xl font-semibold">
+                {inventory.summary?.abilities_with_interface ?? "—"}
+                <span className="text-sm font-normal text-muted-foreground"> / {inventory.abilities?.total ?? summary.abilitiesDeclared}</span>
+              </div>
               <div className="mt-1 text-[0.7rem] text-muted-foreground">
                 {zh
-                  ? `技能包 ${inventory.packs?.with_skills ?? 0} · 工具包 ${inventory.packs?.with_toolkits ?? 0} · 含看板 ${inventory.packs?.with_dashboards ?? 0}`
-                  : `With skills ${inventory.packs?.with_skills ?? 0} · with toolkits ${inventory.packs?.with_toolkits ?? 0} · with dashboards ${inventory.packs?.with_dashboards ?? 0}`}
+                  ? `看板或工作台能直接消费的能力 · 目录校验提示 ${inventory.summary?.issues ?? 0} 项（本地多为缺已发布包）`
+                  : `Consumable by dashboards/workbenches · ${inventory.summary?.issues ?? 0} catalog validation notes (locally: unpublished packs)`}
               </div>
-            </div>
-            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-mcp">
-              <div className="text-xs text-muted-foreground">{zh ? "MCP 服务 / 工具" : "MCP servers / tools"}</div>
-              <div className="mt-1 text-2xl font-semibold">{inventory.mcp?.servers_unique ?? "—"}<span className="text-sm font-normal text-muted-foreground"> / {inventory.mcp?.tools_unique ?? "—"}</span></div>
-              <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "公开 pack 声明的唯一服务与工具面" : "Unique servers and tool actions declared by public packs"}</div>
-            </div>
-            <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-dashboards">
-              <div className="text-xs text-muted-foreground">{zh ? "看板 / 工作台声明" : "Dashboard declarations"}</div>
-              <div className="mt-1 text-2xl font-semibold">{inventory.dashboards?.declarations ?? "—"}</div>
-              <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? `来自 ${inventory.dashboards?.packs_with_dashboards ?? 0} 个 pack · 可见性与权限由 RBAC 门控制` : `Across ${inventory.dashboards?.packs_with_dashboards ?? 0} packs · visibility gated by RBAC`}</div>
             </div>
           </div>
+
+          {/* 公开包口径折叠在后面并如实报零：0 个公开包时这一组 0 是事实，不拿它冒充资产规模。 */}
+          <details className="rounded-xl border border-border bg-background px-4 py-3" data-testid="inventory-public-scope">
+            <summary className="cursor-pointer text-xs text-muted-foreground" data-testid="inventory-public-scope-summary">
+              <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{zh ? "公开已发布包口径" : "Public published packs"}</span>{" "}
+              {zh
+                ? `scope=${inventory.scope ?? "public_published_packs"} · 公开包 ${inventory.packs?.total ?? 0} 个 · 已就绪 ${inventory.summary?.packs_ready ?? 0} / ${inventory.summary?.packs ?? "—"}`
+                : `scope=${inventory.scope ?? "public_published_packs"} · ${inventory.packs?.total ?? 0} public packs · ${inventory.summary?.packs_ready ?? 0} / ${inventory.summary?.packs ?? "—"} ready`}
+            </summary>
+            {(inventory.packs?.total ?? 0) === 0 ? (
+              <p
+                className="mt-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[0.72rem] leading-5 text-muted-foreground"
+                data-testid="inventory-public-zero-explainer"
+              >
+                {zh
+                  ? `这一组读数为 0，因为当前部署的公开已发布包是 0 个（packs_ready ${inventory.summary?.packs_ready ?? 0}）：技能/工具包/MCP/看板只从公开包盘点，没有包就没有可数的行。它不是「没有能力」——上面按目录口径数出的 ${inventory.abilities?.total ?? summary.abilitiesDeclared} 项 Ability、${inventory.summary?.skills ?? 0} 个技能、${inventory.summary?.toolkits ?? 0} 个工具包都在，等包发布后这一组才会跟上。`
+                  : `These read 0 because this deployment has 0 public published packs (packs_ready ${inventory.summary?.packs_ready ?? 0}): skills, toolkits, MCP and dashboards are counted from public packs only, so with no packs there is nothing to count. It is not "no abilities" — the catalog scope above still holds ${inventory.abilities?.total ?? summary.abilitiesDeclared} abilities, ${inventory.summary?.skills ?? 0} skills and ${inventory.summary?.toolkits ?? 0} toolkits; this group catches up once packs are published.`}
+              </p>
+            ) : null}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-public-packs">
+                <div className="text-xs text-muted-foreground">{zh ? "公开 Packs（唯一）" : "Public packs (unique)"}</div>
+                <div className="mt-1 text-2xl font-semibold">{inventory.packs?.total ?? "—"}</div>
+                <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                  {zh
+                    ? `技能包 ${inventory.packs?.with_skills ?? 0} · 工具包 ${inventory.packs?.with_toolkits ?? 0} · 含看板 ${inventory.packs?.with_dashboards ?? 0}`
+                    : `With skills ${inventory.packs?.with_skills ?? 0} · with toolkits ${inventory.packs?.with_toolkits ?? 0} · with dashboards ${inventory.packs?.with_dashboards ?? 0}`}
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-public-skills">
+                <div className="text-xs text-muted-foreground">{zh ? "公开包内 Skills" : "Skills in public packs"}</div>
+                <div className="mt-1 text-2xl font-semibold">{inventory.skills?.unique ?? "—"}</div>
+                <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                  {zh
+                    ? `被能力覆盖 ${inventory.skills?.covered_by_abilities ?? 0} · 非能力资产 ${inventory.skills?.classified_non_ability ?? 0} · 排除 ${inventory.skills?.excluded_from_ability_scope ?? 0} · 缺口 ${inventory.skills?.unresolved_gaps ?? 0}`
+                    : `Covered ${inventory.skills?.covered_by_abilities ?? 0} · non-ability ${inventory.skills?.classified_non_ability ?? 0} · excluded ${inventory.skills?.excluded_from_ability_scope ?? 0} · gaps ${inventory.skills?.unresolved_gaps ?? 0}`}
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-public-toolkits">
+                <div className="text-xs text-muted-foreground">{zh ? "公开包内 Toolkits" : "Toolkits in public packs"}</div>
+                <div className="mt-1 text-2xl font-semibold">{inventory.toolkits?.unique ?? "—"}</div>
+                <div className="mt-1 text-[0.7rem] text-muted-foreground">
+                  {zh
+                    ? `被能力覆盖 ${inventory.toolkits?.covered_by_abilities ?? 0} · 非能力资产 ${inventory.toolkits?.classified_non_ability ?? 0} · 排除 ${inventory.toolkits?.excluded_from_ability_scope ?? 0} · 缺口 ${inventory.toolkits?.unresolved_gaps ?? 0}`
+                    : `Covered ${inventory.toolkits?.covered_by_abilities ?? 0} · non-ability ${inventory.toolkits?.classified_non_ability ?? 0} · excluded ${inventory.toolkits?.excluded_from_ability_scope ?? 0} · gaps ${inventory.toolkits?.unresolved_gaps ?? 0}`}
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-mcp">
+                <div className="text-xs text-muted-foreground">{zh ? "MCP 服务 / 工具" : "MCP servers / tools"}</div>
+                <div className="mt-1 text-2xl font-semibold">{inventory.mcp?.servers_unique ?? "—"}<span className="text-sm font-normal text-muted-foreground"> / {inventory.mcp?.tools_unique ?? "—"}</span></div>
+                <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? "公开 pack 声明的唯一服务与工具面" : "Unique servers and tool actions declared by public packs"}</div>
+              </div>
+              <div className="rounded-xl border border-border bg-background p-4" data-testid="inventory-dashboards">
+                <div className="text-xs text-muted-foreground">{zh ? "看板 / 工作台声明" : "Dashboard declarations"}</div>
+                <div className="mt-1 text-2xl font-semibold">{inventory.dashboards?.declarations ?? "—"}</div>
+                <div className="mt-1 text-[0.7rem] text-muted-foreground">{zh ? `来自 ${inventory.dashboards?.packs_with_dashboards ?? 0} 个 pack · 可见性与权限由 RBAC 门控制` : `Across ${inventory.dashboards?.packs_with_dashboards ?? 0} packs · visibility gated by RBAC`}</div>
+              </div>
+            </div>
+          </details>
         </section>
       ) : null}
 
@@ -501,6 +585,25 @@ export function AbilityPortfolioBoard({
                 )}
               </div>
             </dl>
+
+            {(abilitiesByDomain.get(row.domain) ?? []).length ? (
+              <div className="flex flex-wrap gap-1.5" data-testid={`portfolio-abilities-${row.domain}`}>
+                {(abilitiesByDomain.get(row.domain) ?? []).slice(0, 6).map((a) => (
+                  <a
+                    key={a.id}
+                    href={abilityHref(a.id)}
+                    className="rounded-full border border-border px-2 py-0.5 text-[0.68rem] text-foreground/80 no-underline hover:border-primary/50 hover:text-primary"
+                  >
+                    {localizeAbilityLabel(a, locale)}
+                  </a>
+                ))}
+                {(abilitiesByDomain.get(row.domain) ?? []).length > 6 ? (
+                  <a href={catalogHref} className="px-1 py-0.5 text-[0.68rem] text-muted-foreground no-underline hover:text-primary">
+                    +{(abilitiesByDomain.get(row.domain) ?? []).length - 6}
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[0.7rem] text-muted-foreground">
               <span className="font-mono" data-testid={`portfolio-backing-${row.domain}`}>

@@ -7954,7 +7954,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Catálogo de capacidades",
-      "subtitle": "Explora soluciones por capacidad en lugar de por paquete; cada capacidad indica su dominio y el paquete de agente que la ofrece.",
+      "subtitle": "Explora soluciones por capacidad: cada capacidad indica qué hace, a qué dominio pertenece y qué paquete la ofrece; las habilidades y los kits son solo formas de realización que se pueden sustituir.",
       "back": "Volver a soluciones",
       "browse": "Explorar por capacidad",
       "searchPlaceholder": "Buscar capacidades, habilidades, kits o paquetes",
@@ -7971,7 +7971,7 @@
       "skills": "Habilidades",
       "toolkits": "Kits",
       "legacyTitle": "Directorio de capacidades por dominio",
-      "legacySubtitle": "Proyección de visualización desde domains.json: explora soluciones de dominio, paquetes proveedores y cobertura de habilidades por capacidad.",
+      "legacySubtitle": "Proyección de visualización desde domains.json: la capacidad va primero (qué hace, su dominio, su proveedor); las formas de realización (habilidades, kits, interfaces, acciones) se pliegan bajo cada capacidad.",
       "versioned": {
         "title": "Registro de capacidades versionadas",
         "subtitle": "Cada capacidad es un objeto independiente, inmutable y versionado. Las sesiones y agentes solo vinculan abilityRefs; el runtime resuelve y actualiza automáticamente las instantáneas de montaje.",
@@ -8105,6 +8105,46 @@
         "rollbackAction": "Revertir a la anterior",
         "confirmPromotion": "Confirmar promoción de alto riesgo",
         "confirmPromotionHint": "Se detectaron cambios de alto riesgo. Confirma explícitamente antes de mover el canal."
+      },
+      "forms": {
+        "title": "Formas de realización",
+        "note": "Una forma es el soporte actual de esta habilidad y se puede sustituir; la habilidad no cambia con su forma.",
+        "skill": "Skill",
+        "toolkit": "Toolkit",
+        "interface": "Interfaz",
+        "action": "Acción",
+        "none": "Aún no se declara forma de realización"
+      },
+      "explainLink": "Explicar",
+      "detail": {
+        "back": "Volver al catálogo de habilidades",
+        "loading": "Cargando habilidad…",
+        "errorLoad": "No se pudo cargar el catálogo de habilidades",
+        "missing": "Esta habilidad no está en el catálogo",
+        "missingHint": "Puede que aún no esté registrada en el catálogo unificado o que el id esté escrito de otra forma.",
+        "whatTitle": "Qué hace",
+        "whatHint": "En una frase, qué significa esta habilidad para quien la usa.",
+        "formsTitle": "Qué la realiza",
+        "formsHint": "Las formas son soportes sustituibles, no la habilidad en sí.",
+        "interfaceTitle": "Salidas de interfaz",
+        "interfaceHint": "Dónde aparece esta habilidad y qué widgets leen sus datos.",
+        "widgetTitle": "Widget",
+        "widgetType": "Tipo",
+        "widgetOp": "Operación de datos",
+        "widgetGate": "Permiso",
+        "interfaceNone": "Aún no se declara salida de interfaz.",
+        "providerTitle": "Quién la ofrece",
+        "domainLabel": "Dominio",
+        "lineLabel": "Línea",
+        "packLabel": "Pack proveedor",
+        "packMissing": "Sin pack proveedor vinculado",
+        "audienceLabel": "Público",
+        "localesTitle": "Explicación multilingüe",
+        "localesHint": "Cambia de idioma para ver el nombre y la descripción; si un idioma no tiene explicación propia, se usa el inglés y luego el idioma base.",
+        "localesFallback": "No hay explicación propia en este idioma; se muestra {{language}}.",
+        "localesCoverage": "Cobertura de idiomas de la interfaz {{covered}} / {{total}}",
+        "siblingsTitle": "Otras habilidades de este dominio",
+        "siblingsNone": "Aún no hay otras habilidades en este dominio."
       }
     },
     "detail": {

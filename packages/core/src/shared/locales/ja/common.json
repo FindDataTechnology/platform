@@ -7954,7 +7954,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "ケイパビリティカタログ",
-      "subtitle": "バンドルではなくケイパビリティから領域ソリューションを探せます。各ケイパビリティには所属領域と提供するエージェントパックを表示します。",
+      "subtitle": "ケイパビリティから領域ソリューションを探せます。各ケイパビリティは何をするか・所属領域・提供パックを示し、スキルとツールキットは差し替え可能な実現形式にすぎません。",
       "back": "領域ソリューションに戻る",
       "browse": "ケイパビリティから探す",
       "searchPlaceholder": "ケイパビリティ、スキル、ツールキット、パックを検索",
@@ -7971,7 +7971,7 @@
       "skills": "スキル",
       "toolkits": "ツールキット",
       "legacyTitle": "領域ケイパビリティディレクトリ",
-      "legacySubtitle": "domains.json からの表示用投影：ケイパビリティごとに領域ソリューション、提供パック、スキルカバレッジを閲覧します。",
+      "legacySubtitle": "domains.json からの表示用投影：まずケイパビリティ（何をするか・所属領域・提供者）、実現形式（スキル、ツールキット、UI 出口、アクション）は各ケイパビリティの下に折りたたまれます。",
       "versioned": {
         "title": "バージョン付きケイパビリティレジストリ",
         "subtitle": "各ケイパビリティは独立した不変・バージョン付きオブジェクトです。セッションとエージェントは abilityRefs のみをバインドし、実行時にマウントスナップショットを自動解決・更新します。",
@@ -8105,6 +8105,46 @@
         "rollbackAction": "前版へロールバック",
         "confirmPromotion": "高リスク昇格を確認",
         "confirmPromotionHint": "高リスクな変更を検出しました。チャネルを移動する前に明示的に確認してください。"
+      },
+      "forms": {
+        "title": "実現形式",
+        "note": "実現形式はこの能力を現在支えている担い手で、差し替え可能です。能力そのものは形式によって変わりません。",
+        "skill": "スキル",
+        "toolkit": "ツールキット",
+        "interface": "UI 出口",
+        "action": "アクション",
+        "none": "実現形式はまだ宣言されていません"
+      },
+      "explainLink": "解説を見る",
+      "detail": {
+        "back": "能力カタログに戻る",
+        "loading": "能力を読み込み中…",
+        "errorLoad": "能力カタログを読み込めませんでした",
+        "missing": "この能力はカタログにありません",
+        "missingHint": "統一能力カタログにまだ登録されていないか、id の綴りが違う可能性があります。",
+        "whatTitle": "何をするか",
+        "whatHint": "この能力が利用者にとって何を意味するかを一文で。",
+        "formsTitle": "何がこれを実現するか",
+        "formsHint": "形式は差し替え可能な担い手であり、能力そのものではありません。",
+        "interfaceTitle": "UI 出口",
+        "interfaceHint": "この能力がどの画面に現れ、どのウィジェットがデータを読むか。",
+        "widgetTitle": "ウィジェット",
+        "widgetType": "種類",
+        "widgetOp": "取得操作",
+        "widgetGate": "権限ゲート",
+        "interfaceNone": "UI 出口はまだ宣言されていません。",
+        "providerTitle": "提供元",
+        "domainLabel": "ドメイン",
+        "lineLabel": "ライン",
+        "packLabel": "提供パック",
+        "packMissing": "提供パック未紐付け",
+        "audienceLabel": "対象",
+        "localesTitle": "多言語の説明",
+        "localesHint": "言語を切り替えて名称と説明を確認できます。独自の説明がない言語は英語、次に既定言語へフォールバックします。",
+        "localesFallback": "この言語の独自の説明はありません。{{language}} にフォールバックしました。",
+        "localesCoverage": "UI 言語のカバレッジ {{covered}} / {{total}}",
+        "siblingsTitle": "同じドメインの他の能力",
+        "siblingsNone": "このドメインにはまだ他の能力がありません。"
       }
     },
     "detail": {

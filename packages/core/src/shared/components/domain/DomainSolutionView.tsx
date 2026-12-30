@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { packLabels, cardEvidenceState, packHref, domainTrialPrompt, readVerdict, verdictView, employerAnchorKind, capabilityUsesRows, abilityRows, employerReadingStale, type Domain, type DomainCapability, type Surface } from "../../lib/domainsRender";
 import { localizeAbilityDescription, localizeAbilityLabel, localizeDomainLabel, localizeLineLabel, localizePackLabel } from "../../lib/localizedContent";
+import { abilityFormGroups, type AbilityFormKind } from "../../lib/ability-forms";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { SolutionOpsSection, type SolutionOpsPayload } from "./SolutionOpsSection";
@@ -409,6 +410,15 @@ export function DomainSolutionView({
   const faceLabel = (kind: string) => (FACE_KINDS.has(kind) ? t(`domainsPage.face.${kind}`) : kind);
   const dossier = d.dossier ?? null;
   const abilities = abilityRows(d.abilities);
+  // 能力的实现形式：种类名走静态键（语言闸门可静态核到），点击后进能力解释页。
+  const formKindLabel: Record<AbilityFormKind, string> = {
+    skill: t("domainsPage.abilityCatalog.forms.skill"),
+    toolkit: t("domainsPage.abilityCatalog.forms.toolkit"),
+    interface: t("domainsPage.abilityCatalog.forms.interface"),
+    action: t("domainsPage.abilityCatalog.forms.action"),
+  };
+  const abilityExplainHref = (id: string) =>
+    surface === "facet" ? `#/abilities/${encodeURIComponent(id)}` : `/abilities/${encodeURIComponent(id)}`;
   const useCount = capabilityUsesRows(d.dossier?.uses ?? d.uses ?? [], capabilities ?? [], zh).length;
   const packCount = packLabels(d.backing).length;
   const skillCount = abilities.reduce((n, a) => n + (a.skills?.length ?? 0), 0);
@@ -645,21 +655,36 @@ export function DomainSolutionView({
                   {localizeAbilityDescription(a, locale) ? (
                     <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(a, locale)}</p>
                   ) : null}
-                  {a.skills?.length ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {a.skills.map((s) => (
-                        <span key={s} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{s}</span>
-                      ))}
-                    </div>
-                  ) : null}
-                  {a.toolkits?.length ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{t("domainsPage.detail.abilities.toolkits")}</span>
-                      {a.toolkits.map((tk) => (
-                        <span key={tk} className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{tk}</span>
-                      ))}
-                    </div>
-                  ) : null}
+                  {/* 能力在前、形式收进折叠：技能/工具包是实现形式，不占正文；进解释页看全貌。 */}
+                  <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                    {abilityFormGroups(a).length ? (
+                      <details className="min-w-0 flex-1" data-testid="domain-ability-forms">
+                        <summary className="cursor-pointer text-xs text-muted-foreground">
+                          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.forms.title")}</span>{" "}
+                          {abilityFormGroups(a)
+                            .map((g) => `${formKindLabel[g.kind]} ×${g.items.length}`)
+                            .join(" · ")}
+                        </summary>
+                        {abilityFormGroups(a).map((g) => (
+                          <div key={g.kind} className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{formKindLabel[g.kind]}</span>
+                            {g.items.map((item) => (
+                              <span key={item} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{item}</span>
+                            ))}
+                          </div>
+                        ))}
+                      </details>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">{t("domainsPage.abilityCatalog.forms.none")}</span>
+                    )}
+                    <a
+                      href={abilityExplainHref(a.id)}
+                      data-testid="domain-ability-explain"
+                      className="inline-flex min-h-11 items-center whitespace-nowrap text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs"
+                    >
+                      {t("domainsPage.abilityCatalog.explainLink")} →
+                    </a>
+                  </div>
                 </li>
               ))}
             </ul>

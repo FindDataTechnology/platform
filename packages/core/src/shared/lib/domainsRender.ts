@@ -69,6 +69,12 @@ export type DomainAbility = {
   audience?: "professional" | "self-service" | string;
   skills?: string[];
   toolkits?: string[];
+  /** 可选界面出口声明（ability-interface）：出现在哪些界面、由哪些 widget 取数、
+   *  可触发哪些动作。实现形式见 lib/ability-forms.ts。 */
+  surfaces?: string[];
+  widgets?: Array<{ title?: string; type?: string; op?: string; gate?: string }>;
+  actions?: string[];
+  ops?: string[];
 };
 export type DomainMedia = {
   type: "video" | "image";

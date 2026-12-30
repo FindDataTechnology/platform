@@ -7954,7 +7954,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "Ability catalog",
-      "subtitle": "Browse solutions by ability rather than by bundle; each ability names its domain and the agent pack that provides it.",
+      "subtitle": "Browse solutions by ability: each ability states what it does, which domain it belongs to and which provider pack carries it; skills and toolkits are only realization forms and can be swapped.",
       "back": "Back to solutions",
       "browse": "Browse by ability",
       "searchPlaceholder": "Search abilities, skills, toolkits or packs",
@@ -7971,7 +7971,7 @@
       "skills": "Skills",
       "toolkits": "Toolkits",
       "legacyTitle": "Domain ability directory",
-      "legacySubtitle": "Display projection from domains.json: browse domain solutions, provider packs and skill coverage by ability.",
+      "legacySubtitle": "Display projection from domains.json: the ability comes first (what it does, its domain, its provider); realization forms (skills, toolkits, interfaces, actions) are folded under each ability.",
       "versioned": {
         "title": "Versioned ability registry",
         "subtitle": "Each ability is an independent, immutable, versioned object. Sessions and agents bind only abilityRefs; the runtime resolves and refreshes mount snapshots automatically.",
@@ -8105,6 +8105,46 @@
         "rollbackAction": "Rollback previous",
         "confirmPromotion": "Confirm high-risk promotion",
         "confirmPromotionHint": "High-risk changes detected. Confirm explicitly before moving the channel."
+      },
+      "forms": {
+        "title": "Realization forms",
+        "note": "A form is the current carrier of this ability and can be swapped; the ability itself does not change with its form.",
+        "skill": "Skill",
+        "toolkit": "Toolkit",
+        "interface": "Interface",
+        "action": "Action",
+        "none": "No realization form declared yet"
+      },
+      "explainLink": "Explain",
+      "detail": {
+        "back": "Back to ability catalog",
+        "loading": "Loading ability…",
+        "errorLoad": "Could not load the ability catalog",
+        "missing": "This ability is not in the catalog",
+        "missingHint": "It may not be registered in the unified ability catalog yet, or the id is spelled differently.",
+        "whatTitle": "What it does",
+        "whatHint": "One sentence on what this ability means for the people who use it.",
+        "formsTitle": "What realizes it",
+        "formsHint": "Forms are replaceable carriers, not the ability itself.",
+        "interfaceTitle": "Interface outlets",
+        "interfaceHint": "Where this ability shows up and which widgets read its data.",
+        "widgetTitle": "Widget",
+        "widgetType": "Type",
+        "widgetOp": "Data op",
+        "widgetGate": "Gate",
+        "interfaceNone": "No interface outlet declared yet.",
+        "providerTitle": "Who provides it",
+        "domainLabel": "Domain",
+        "lineLabel": "Line",
+        "packLabel": "Provider pack",
+        "packMissing": "No provider pack bound",
+        "audienceLabel": "Audience",
+        "localesTitle": "Multilingual explanation",
+        "localesHint": "Switch locale to preview the name and description; a locale without its own explanation falls back to English, then to the base language.",
+        "localesFallback": "No dedicated explanation in this language; fell back to {{language}}.",
+        "localesCoverage": "Interface locale coverage {{covered}} / {{total}}",
+        "siblingsTitle": "Other abilities in this domain",
+        "siblingsNone": "No other ability in this domain yet."
       }
     },
     "detail": {

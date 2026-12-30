@@ -7954,7 +7954,7 @@
   "domainsPage": {
     "abilityCatalog": {
       "title": "能力目录",
-      "subtitle": "按能力而不是按套装浏览领域方案；每项能力都标明所属领域与提供它的智能体包。",
+      "subtitle": "按能力浏览领域方案：每项能力写清它做什么、属于哪个领域、由哪个提供包承接；技能与工具包只是它的实现形式，可以替换。",
       "back": "返回领域方案",
       "browse": "按能力浏览",
       "searchPlaceholder": "搜索能力、技能、工具包或提供包",
@@ -7971,7 +7971,7 @@
       "skills": "技能",
       "toolkits": "工具包",
       "legacyTitle": "领域能力目录",
-      "legacySubtitle": "来自 domains.json 的展示投影：按能力浏览各领域方案、提供包与技能覆盖。",
+      "legacySubtitle": "来自 domains.json 的展示投影：能力在前（做什么 / 属于哪个领域 / 由谁提供），实现形式（技能、工具包、界面出口、动作）折叠在每条能力下面。",
       "versioned": {
         "title": "版本化能力注册表",
         "subtitle": "每个能力都是独立、不可变、可版本化的对象。会话与智能体只绑定 abilityRefs，运行时自动解析并刷新挂载快照。",
@@ -8105,6 +8105,46 @@
         "rollbackAction": "回滚上一版",
         "confirmPromotion": "确认高风险晋级",
         "confirmPromotionHint": "检测到高风险变更，请显式确认后再移动通道。"
+      },
+      "forms": {
+        "title": "实现形式",
+        "note": "实现形式是承接这项能力的载体，可以替换；能力本身不随形式改变。",
+        "skill": "技能",
+        "toolkit": "工具包",
+        "interface": "界面出口",
+        "action": "动作",
+        "none": "尚未声明实现形式"
+      },
+      "explainLink": "查看解释",
+      "detail": {
+        "back": "返回能力目录",
+        "loading": "正在读取能力…",
+        "errorLoad": "能力目录读取失败",
+        "missing": "目录里没有这项能力",
+        "missingHint": "它可能还没登记在统一能力目录里，或者 id 拼写不一致。",
+        "whatTitle": "它做什么",
+        "whatHint": "一句话说清这项能力对使用者意味着什么。",
+        "formsTitle": "由什么形式承载",
+        "formsHint": "形式是可以替换的载体，不是能力本身。",
+        "interfaceTitle": "界面出口",
+        "interfaceHint": "这项能力在哪些界面露面、由哪些组件取数。",
+        "widgetTitle": "组件",
+        "widgetType": "类型",
+        "widgetOp": "取数操作",
+        "widgetGate": "权限门",
+        "interfaceNone": "尚未声明界面出口。",
+        "providerTitle": "谁提供",
+        "domainLabel": "领域",
+        "lineLabel": "线路",
+        "packLabel": "提供包",
+        "packMissing": "未绑定提供包",
+        "audienceLabel": "受众",
+        "localesTitle": "多语言解释",
+        "localesHint": "切换语言预览这项能力的名称与说明；没有独立解释的语言先回退到 English，再回退到默认语言。",
+        "localesFallback": "该语言没有独立解释，已回退到 {{language}}。",
+        "localesCoverage": "界面语言覆盖 {{covered}} / {{total}}",
+        "siblingsTitle": "同领域的其他能力",
+        "siblingsNone": "这一领域暂无其他能力。"
       }
     },
     "detail": {

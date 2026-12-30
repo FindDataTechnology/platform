@@ -83,6 +83,27 @@ type AbilityI18nShape = {
   pack_i18n?: LocalizedFieldMap | null;
 };
 
+/**
+ * 这项能力在 `locale` 上有没有「自己的」解释（overlay 块，或者中文底盘）。
+ * 和 localizeAbilityDescription 不同：后者一定会回退出一个字符串，这里回答的是
+ * 「这一句是这种语言写的，还是从别的语言回退来的」——多语言解释的覆盖度、
+ * 以及回退提示都靠它。
+ */
+export function abilityHasOwnExplanation(
+  ability: (AbilityI18nShape & { i18n?: LocalizedFieldMap | null }) | null | undefined,
+  locale: string,
+): boolean {
+  if (!ability) return false;
+  const tag = normalizeUiLocale(locale);
+  const block = blockAt(ability.i18n ?? null, tag);
+  if (block && (textAt(block, "description") || textAt(block, "label"))) return true;
+  // 底盘字段是中文正文（本文件顶部的回退规则）：zh / zh-* 有中文底盘即算自有解释。
+  if (tag === "zh" || tag.startsWith("zh-")) {
+    return Boolean((ability.description ?? "").trim() || (ability.label ?? "").trim());
+  }
+  return false;
+}
+
 export function localizeAbilityLabel(ability: AbilityI18nShape | null | undefined, locale: string): string {
   if (!ability) return "";
   return pickLocalizedText({
