@@ -41,6 +41,9 @@ function makeFakePg() {
     }
     async query(sql, params = []) {
       if (!this.connected) throw new Error("client not connected");
+      if (/leader_heartbeat/.test(sql)) {
+        return { rows: [{ leader_heartbeat: 1 }] };
+      }
       if (/pg_try_advisory_lock/.test(sql)) {
         assert.equal(params[0], FLEET_LEADER_LOCK_NAMESPACE);
         if (state.lockHolder === null || state.lockHolder === this) {

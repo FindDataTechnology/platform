@@ -409,6 +409,58 @@ test("fleet up: standby replica waits for leadership without driving, then drive
   }
 });
 
+test("fleet up: --leader-check-timeout-ms is passed to the elector within the 30s partition budget", async () => {
+  const dir = tempDir();
+  try {
+    const repo = path.join(dir, "central");
+    fs.mkdirSync(repo);
+    const file = writeConfig(dir, {
+      schema: FLEET_CONFIG_SCHEMA,
+      controller: {
+        goalUrl: "postgres://u@127.0.0.1:5432/facet",
+        workUrl: "postgres://u@127.0.0.1:5432/facet_work?schema=fleet",
+        repo: "./central",
+        space: "tide",
+        pollMs: 10,
+        maxSteps: 3,
+      },
+    });
+    const captured = [];
+    const runUp = async (extraFlags = []) => {
+      const h = makeHarness();
+      const code = await fleetMain(["up", "--config", file, "--max-cycles", "1", "--instance-id", "replica-pt", ...extraFlags], {
+        ...h.deps,
+        env: { ...process.env },
+        installSignalHandlers: false,
+        goalStore: fakeGoalStore(),
+        goalMain: async () => 0,
+        createLeaderElector: (opts) => {
+          captured.push(opts);
+          return fakeLeaderElector({ instanceId: opts.instanceId, leader: true });
+        },
+        syncNarrative: false,
+        sleep: async () => {},
+      });
+      return { code, h };
+    };
+
+    const explicit = await runUp(["--leader-check-timeout-ms", "1500"]);
+    assert.equal(explicit.code, 0);
+    assert.equal(captured[0].leaderCheckTimeoutMs, 1500);
+
+    const defaults = await runUp();
+    assert.equal(defaults.code, 0);
+    assert.equal(captured[1].leaderCheckTimeoutMs, 10_000);
+
+    const overBudget = await runUp(["--leader-check-timeout-ms", "60000"]);
+    assert.equal(overBudget.code, 2);
+    assert.equal(lastJson(overBudget.h.errors).error.code, "USAGE");
+    assert.match(lastJson(overBudget.h.errors).error.message, /leader-check-timeout-ms/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("fleet node: maps node section to work up argv/env (ACP spec, git delivery, projects)", async () => {
   const dir = tempDir();
   try {

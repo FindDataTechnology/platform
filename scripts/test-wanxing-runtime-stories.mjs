@@ -813,6 +813,38 @@ const CHECKS = {
     }
     return "真跑：kill -9 leader 后 30s 内 standby 接管且该轮 work 不被执行两次（A2）";
   },
+  "us-wxr-leader-partition.A1": () => {
+    // 真跑：内存 PG 替身模拟选举连接被分区（语句/心跳挂起、旧会话仍占锁直至
+    // releaseDeadSession），可注入时钟与小超时（30-40ms，默认 10s，≤30s 预算）：
+    // 持锁 leader 自我降级 standby 且控制器不再 list/drive goal，分区恢复后重新参选，
+    // 任意时刻至多一个 leader。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "test/fleet-leader-partition.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`leader-partition A1 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-partition A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：分区使 leader 在自检超时内自我降级 standby 且停止驱动 goal，恢复后重新参选，同刻最多一个 leader（A1）";
+  },
+  "us-wxr-leader-partition.A2": () => {
+    // 真跑：新建选举连接的配置对象断言 TCP keepalive 已开启且初始延迟 ≤10s
+    // （keepAlive=true，keepAliveInitialDelayMillis=5000）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "test/fleet-leader-partition.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`leader-partition A2 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-partition A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：选举连接配置 keepAlive=true 且 keepAliveInitialDelayMillis=5000（≤10s）（A2）";
+  },
   "us-wxr-tenant-fairness.A1": () => {
     // 真跑 ChildManager 槽位准入：租户 A 打满自身配额进入排队，B/C 仍立即获得槽位并完成。
     try {

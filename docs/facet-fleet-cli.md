@@ -100,6 +100,17 @@ facet fleet node up --config ./fleet.json
 - `fleet status` 的 `controllers` 块直接回答“现在谁是 leader”：`{ available, source: "pg_advisory_lock", lockKey, space, leaderCount, leader, leaders, standbys }`，PG 不可达时 `available: false` 并带 `error`，不编造 leader。
 - `fleet up` 的 `--max-cycles` 只计 leader 驱动轮次；standby 轮询次数单列在摘要的 `standbyPolls`（以及 `leaderTransitions` / `leadershipLosses` / `leadership` 快照）。
 
+### 网络分区下 leader 快速失效（us-wxr-leader-partition）
+
+TCP 分区（连接仍在但语句/心跳无响应）不会触发 `error`/`end` 事件，leader 不能只信任 advisory lock：
+
+- leader 在任期间由 elector 跑应用层心跳自检（`SELECT 1 AS leader_heartbeat`）：后台 watchdog 每 `leaderHeartbeatMs`（默认 5s，或 `leaderCheckTimeoutMs / 2` 取小）检查一次，每次 `poll()` 也会同步复核；单次检查以 `leaderCheckTimeoutMs` 为截止期限（默认 `10000ms`，硬上限 `30000ms`——配置超过 30s 预算会被钳到 30000）。
+- 心跳超时/报错（或注入时钟显示距上次成功心跳超过自检超时）时，leader **立即自我降级 standby**（`losses+1`，`lastError` 记录 `leader heartbeat timeout after <N>ms` / `leader heartbeat stale after <N>ms`），同步销毁分区连接套接字且不等待 `end()`；控制器下一拍看到 `isLeader() === false` 后只输出 `fleet_controller_standby`，不再 list/drive 任何 goal。
+- 分区恢复后该副本按正常轮询重新连接并重新参选：若旧 leader 的 PG 会话仍被服务端记为持锁（直到 TCP keepalive/服务端清理），其他副本抢不到锁（此刻 0 个 leader，而非 2 个）；服务端释放旧会话锁后 standby 接管，旧 leader 重连后只做 standby 直到持有者释放锁。任意时刻至多一个 leader。
+- 新建选举连接（及 status 观测连接）的配置由 `fleetLeaderConnectionConfig()` 构造并传给 `createClient`：`keepAlive: true`、`keepAliveInitialDelayMillis: 5000`（≤10s 预算）、`connectionTimeoutMillis: 5000`，连接对象配置可直接断言。
+- `fleet up --leader-check-timeout-ms <N>`（100..30000，默认 10000）调整自检超时；默认值配合 5s 心跳间隔使分区自我降级落在 30s 预算内（最坏约 15s，不等控制器轮询间隔）。
+- 验收：`test/fleet-leader-partition.test.mjs` 用可注入时钟 + 内存 PG 连接替身模拟分区（语句/心跳挂起、旧会话仍占锁直到服务端清理），覆盖 A1（自我降级/停止驱动/恢复重选/同刻至多一 leader/控制器门控/看门狗不依赖 poll）与 A2（连接配置 keepalive 断言）。
+
 ### 其余行为
 
 - `fleet node up`：把 `node` 段映射为 `FACET_WORK_*` 与 `--store/--node/--space/--capabilities/--projects/--harness/...` 参数后委托现有 `workMain`（`facet work up`）；额外支持透传 `--root/--space/--harness/--interval-ms/--tool-*` 等参数。
@@ -126,12 +137,12 @@ facet fleet node up --config ./fleet.json
 
 - `lib/fleet-config.js`：配置校验、模板、路径/env 映射、URL 脱敏
 - `lib/fleet-controller.js`：可复用控制面轮询循环（含 leadership 门控：standby 不驱动、逐 goal 检查 `isLeader()`）
-- `lib/fleet-leader-election.js`：PG advisory lock 选主（`createFleetLeaderElector` / `readFleetControllers`）
-- `facet/cli/fleet-commands.mjs`：`facet fleet init|doctor|status|up|node`
+- `lib/fleet-leader-election.js`：PG advisory lock 选主（`createFleetLeaderElector` / `readFleetControllers`）；心跳自检 + watchdog 分区自我降级、`fleetLeaderConnectionConfig`（keepalive ≤10s）
+- `facet/cli/fleet-commands.mjs`：`facet fleet init|doctor|status|up|node`（`--leader-check-timeout-ms`）
 - `facet/cli/facet.js`：CLI 路由与帮助
-- 测试：`test/fleet-config.test.mjs`、`test/fleet-controller.test.mjs`、`test/fleet-leader-election.test.mjs`、`facet/cli/fleet-commands.test.mjs`、`test/fleet-controller-ha.test.mjs`（真实 PG + 两个真实 `fleet up` 进程：A1 单 leader/standby，A2 kill -9 后 30s 内接管且 round work 不重复执行）
+- 测试：`test/fleet-config.test.mjs`、`test/fleet-controller.test.mjs`、`test/fleet-leader-election.test.mjs`、`test/fleet-leader-partition.test.mjs`（分区自我降级 A1 / keepalive 配置 A2）、`facet/cli/fleet-commands.test.mjs`、`test/fleet-controller-ha.test.mjs`（真实 PG + 两个真实 `fleet up` 进程：A1 单 leader/standby，A2 kill -9 后 30s 内接管且 round work 不重复执行）
 
 ```bash
-node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs test/fleet-leader-election.test.mjs facet/cli/fleet-commands.test.mjs
+node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs test/fleet-leader-election.test.mjs test/fleet-leader-partition.test.mjs facet/cli/fleet-commands.test.mjs
 node --test test/fleet-controller-ha.test.mjs   # 需要本机 PostgreSQL（同既有 PG 测试的跳过条件）
 ```
