@@ -1,3 +1,18 @@
+    const calls = [];
+    const executor = createSessionHarnessExecutor({
+      name: "fake-broken-node",
+      capabilities: [],
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, node: task.card?.requires?.node ?? null });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "", stopReason: "unknown" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
 // Goal Loop execution adapter integration tests.
 // Real PG for the goal control plane (throwaway DB) + memory work store with
 // a fake session executor, so every step is exercised end to end without
@@ -1394,6 +1409,67 @@ test("real PG: pausing a parallel goal parks every open round, resuming cancels 
     view = await getGoalView({ store, goalId: "pause-parallel", now: T0 + 3000 });
     assert.deepEqual(view.rounds.map((r) => r.status), ["cancelled", "cancelled"], "resume retires every parked round");
     assert.equal(view.stats.openRounds, 0);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: an infra failure moves the round to another pooled node instead of retrying the same host", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "failover-"));
+    const wstore = createWorkStore({ backend: "memory" });
+    const calls = [];
+    const executor = createSessionHarnessExecutor({
+      name: "fake-broken-node",
+      capabilities: [],
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, node: task.card?.requires?.node ?? null });
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "", stopReason: "unknown" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
+    const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-failover", {
+        budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        candidates: [{ id: "f-one", title: "转移一号", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+        execution: {
+          space: "goal-drive-test",
+          nodes: ["node-a", "node-b"],
+          maxParallel: 1,
+          workerCapabilities: [],
+          allowedHarnesses: [],
+          maxTokens: 5000,
+          deadlineSeconds: 300,
+        },
+      }),
+      now: T0,
+    });
+    const d = await driveGoal({ store, goalId: "g-failover", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    const fo = d.actions.find((a) => a.action === "node_failover");
+    assert.ok(fo, "an infra failure on a pooled node must fail the round over");
+    assert.equal(fo.fromNode, "node-a");
+    assert.equal(fo.node, "node-b");
+    assert.equal(d.goalStatus, "active", "failover must not park the goal");
+    const view = await getGoalView({ store, goalId: "g-failover", now: T0 + 1000 });
+    assert.equal(view.rounds[0].execution.node, "node-b");
+    assert.deepEqual(view.rounds[0].execution.nodeTried, ["node-a"]);
+    assert.equal(view.rounds[0].execution.nodeFailures[0].failureClass, "infra_failed");
+    // The next pass works the same round on the healthy machine, and once that
+    // machine fails too the pool is exhausted: no second failover, just a wait.
+    const again = await driveGoal({ store, goalId: "g-failover", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 + 2000, autoExecute: true });
+    assert.equal(again.actions.some((a) => a.action === "node_failover"), false, "an exhausted pool must not shuffle the round again");
+    assert.equal(calls.filter((c) => c.node === "node-a").length, 1, "node-a is not asked twice");
+    assert.ok(calls.filter((c) => c.node === "node-b").length >= 1, "the round really ran on the healthy machine");
+    const after = await getGoalView({ store, goalId: "g-failover", now: T0 + 3000 });
+    assert.deepEqual(after.rounds[0].execution.nodeTried, ["node-a"], "node-b is the current owner, not yet retired");
   } finally {
     await store.close?.();
   }
