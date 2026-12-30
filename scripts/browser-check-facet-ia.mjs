@@ -37,11 +37,11 @@ try {
   assert((await hash()) === "#/home", `#/ 登录态落到 #/home（实际 ${await hash()}）`);
 
   // 2) 首页标题 + 规模四格是读面真数据（不是占位）。
-  const title = (await page.getByTestId("facet-home-title").innerText()).trim();
+  const title = (await page.getByTestId("facet-home-title").textContent() ?? "").trim();
   assert(title === "工作台", `首页 h1 = 工作台（实际 ${title}）`);
-  const subtitle = (await page.getByTestId("facet-home-title").locator("xpath=following-sibling::p[1]").innerText()).trim();
+  const subtitle = (await page.getByTestId("facet-home-title").locator("xpath=following-sibling::p[1]").textContent() ?? "").trim();
   assert(/@/.test(subtitle), `副标题带账号（${subtitle.slice(0, 40)}）`);
-  const stat = async (key) => (await page.getByTestId(`facet-home-stat-${key}`).innerText()).replace(/\s+/g, " ");
+  const stat = async (key) => (await page.getByTestId(`facet-home-stat-${key}`).textContent() ?? "").replace(/\s+/g, " ");
   const [boards, specs, abilities, domains] = await Promise.all(["boards", "specs", "abilities", "domains"].map(stat));
   for (const [key, text] of Object.entries({ boards, specs, abilities, domains })) {
     assert(/\d/.test(text), `规模「${key}」有数字（${text}）`);

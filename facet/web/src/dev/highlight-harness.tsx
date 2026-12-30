@@ -56,6 +56,7 @@ function ChatCodeBlock({ code, lang }: { code: string; lang: string }) {
     };
   }, [code, lang]);
   if (!html) return <pre className="plain">{code}</pre>;
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: 本机 dev harness 专用：html 来自我们自己的 shiki 适配器（toHtml），不是模型输出，也不进生产路由。
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

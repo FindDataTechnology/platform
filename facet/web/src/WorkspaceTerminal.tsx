@@ -158,6 +158,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
     };
   }, [cwd, handle]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: handle 变化要重新 fit/focus 新终端；真正被读的是 handleRef.current，ref 不在 lint 的依赖视野里。
   useEffect(() => {
     if (!active) return undefined;
     const raf = requestAnimationFrame(() => {

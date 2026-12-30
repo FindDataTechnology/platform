@@ -67,6 +67,7 @@ export function Chart({
   const themeKey = JSON.stringify(tokens);
   const optionKey = JSON.stringify(option);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 重建实例只认 {blocked, registrationError, themeKey, optionKey, onPointClick, chartType}；option 是对象，用序列化后的 optionKey 当触发键（依赖 option 本身会让每次父组件渲染都重 init），setOption 读的是挂载时的快照。
   useEffect(() => {
     const host = hostRef.current;
     if (blocked || registrationError || !host || !themeKey || themeKey === "{}") return undefined;
@@ -76,9 +77,11 @@ export function Chart({
 
     void (async () => {
       const { echarts, ensureFacetTheme, useFacetCharts } = await import("./register");
+      // biome-ignore lint/correctness/useHookAtTopLevel: useFacetCharts 是 register.ts 里的按需注册函数（名字带 use 但不含 hook 语义），这里必须在动态 import 之后调用。
       useFacetCharts();
       if (chartType === "heatmap") {
         const { useFacetHeatmap } = await import("./register-heatmap");
+        // biome-ignore lint/correctness/useHookAtTopLevel: 同上 —— 这是 register-heatmap 的按需注册函数，名字带 use 但不是 hook。
         useFacetHeatmap();
       }
       if (disposed || !hostRef.current) return;
