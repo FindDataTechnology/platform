@@ -29,7 +29,7 @@
 - **Runtime static catalog**: `GET /domains.json` → `abilityCatalog=64`, 64/64 with all four locales; `domains=17`, 17/17 with `label_i18n`; `lines=6`, 6/6 with `note_i18n`. Samples for `legal-research`: es `Investigación jurídica y verificación de vigencia`, fr `Recherche juridique et vérification de validité`, ja `法務調査と有効性確認`.
 - **Manifest registration gate**: `POST /api/abilities/validate` with valid `i18n` (`en`, `ja`) → `200 ok:true errors:[]`; manifest with `i18n.zh-CN` → `400 ok:false error code ABILITY_I18N_INVALID`.
 - **Workbench API**: `GET /api/workbench` → `ok:true`, `catalog.abilities=64` (64/64 carry all four overlay locales), `catalog.dashboards=20`, 1 personal workbench; no ability omitted.
-- **Legacy versioned records**: production `/api/abilities` has 57 versioned records, all 57 ids exist in the static catalog, so the UI's static-catalog i18n fallback localizes every one of them; stored manifest data is not mutated.
+- **Legacy versioned records**: production `/api/abilities` has 57 versioned records, all 57 ids exist in the static catalog. `scripts/backfill-ability-i18n.mjs` backfilled the display-only `abilities.i18n` projection column for all 57 records (dry-run first: `updated:57 unmatched:[]`; executed: `updated:57 remainingMissing:0`). Immutable `ability_versions.manifest` rows and digests were not rewritten (`artifact-building` digest stayed `86cb347c9760…`); UI also retains the static-catalog fallback for safety.
 - **Production UI screenshots (1440px)**:
   - Ability catalog, Spanish (`es`), 57 versioned abilities localized: https://aka.doubaocdn.com/s/3gEAMUQ1Lv
   - Ability catalog, Japanese (`ja`), 57 versioned abilities localized: https://aka.doubaocdn.com/s/kjVj2dgBU1
@@ -38,6 +38,6 @@
 
 ## Notes / limitations
 
-- Existing immutable versioned records do not store `i18n` in their manifests; `/api/abilities?locale=xx` projects what is stored (falls back to base Chinese for those records). User-facing catalog/board/workbench/chat surfaces apply the static-catalog fallback, so all production versioned abilities display localized. New manifests can register `i18n` directly.
+- Existing immutable versioned rows were created before manifest `i18n` existed; the append-only version manifest/digest remains untouched, while the summary `abilities.i18n` column has been backfilled from the static catalog for all 57 production records. Verified after backfill: `GET /api/abilities?locale=en/es/fr/ja` returns localized `name`/`description` for all 57/57 records; `GET /api/abilities/legal-research?locale=fr` returns `Recherche juridique et vérification de validité`; sample digest `artifact-building` unchanged (`86cb347c97609c54…`); base zh-CN fields remain intact.
 - Board/page UI copy itself remains English on some pages; the data entities (ability/domain/line/pack labels and descriptions) are localized across the five platform locales.
 - The workbench screenshot console shows a pre-existing unrelated CORS error for `wanxing.finddatatech.cloud` copilot fetch; workbench loaded and rendered normally (hasJa=true).
