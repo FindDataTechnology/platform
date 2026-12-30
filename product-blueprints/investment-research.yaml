@@ -57,8 +57,9 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 14
-updated: 2026-12-29
+version: 15
+updated: 2026-12-31
+pattern: analysis-workbench@0.1.0
 
 vision: >-
   投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径；
@@ -313,6 +314,11 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），进入分析决策型试点；
+      故事与验收不变，未过门项由 domain-pattern verify 列为 gap。
   - version: 14
     date: 2026-12-29
     note: >-
