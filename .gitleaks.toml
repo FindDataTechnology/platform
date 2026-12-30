@@ -91,6 +91,10 @@ useDefault = true
     # flotilla lease-event test: `cellId: "c"` / variable names like
     # `fromStore.key.…` in a node:test fixture trip the same heuristic.
     '''agent-runner/test/flotilla-lease-events\.test\.mjs''',
+    # Verification-scaffold sample fixture (2026-12-30 public-snapshot gate hit):
+    # deterministic test-only Ed25519 key used by the manifest/signature sample
+    # and unit tests; never a production credential.
+    '''samples/verification/keys/test_ed25519_private\.pem''',
   ]
   # Docker rollback tag in the registry-fork patch README — tag-shaped, not a
   # credential (its entropy trips the generic-api-key rule).
