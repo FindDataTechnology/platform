@@ -116,6 +116,31 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 `env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。
 
+## 多机执行面：Windows admin 已进同一 work 账本（2026-12-30 补）
+
+目的：验收不只「在另一台机器上手动跑一遍」，而是让那台机器成为 Tide/Facet 执行面里的真实节点，账本只有一份。
+
+| 事项 | 实测 |
+|---|---|
+| 账本 | Mac 本机 PG17 `100.64.0.2:5432`，库 `facet_work`、schema `fleet`（role `fleetwork`，hba 只放行 `100.64.0.0/10`） |
+| Windows 侧连通 | `Test-NetConnection 100.64.0.2:5432` → True；`facet work list --space tide` 读出 458 张卡（与 Mac 同一份） |
+| Windows 侧 CLI | `facet/cli` 在 Mac 构建（esbuild，4.3 MB bundle）→ `npm pack` 1.5 MB tgz → `npm install`（npmmirror）→ `facet --version` = 0.5.6 |
+| 节点登记 | `facet work up --node win-admin --space tide --capabilities windows,lean,ngspice,cql`，20s 内 3 次 tick `ok:true backend=postgres` |
+| 节点可见面 | Mac `facet work nodes --space tide`：`win-admin win32 online cql,lean,ngspice,windows`，与 `win-xinru2/3`、`win-chengsi` 并列 |
+
+于是「让那台机器跑、再合并回来」在账本层面是通的：同一 PG、同一租约、同一证据表。
+
+### 还差的一步：ACP harness（不是网络问题）
+
+`C:\Users\chengsi\AppData\Local\doubao_cli\app\current\doubao.exe` 存在，但从 SSH 会话直接执行返回 `Access is denied`（GUI 会话外不可启动），
+且 9222/9223/9225 没有任何 CDP 监听。也就是说这台机目前只能作为「命令/能力节点」（capabilities 已登记三个引擎），
+还不能承接需要 ACP 会话的 prompt 卡。要补的两条路：
+
+1. 在**交互桌面会话**里带 `--remote-debugging-port=9225` 启动 Doubao，再把 `FACET_WORK_ACP_SPEC` 指到 `scripts/acp-cdp-bridge.mjs`（与 win-xinru2/3 同法）；
+2. 或者把需要跑对话的卡派给已在线的 `win-xinru2` / `win-xinru3`（capabilities 含 `doubao-cdp`）。
+
+纯命令型验收（本仓 18 条）不需要 ACP，已经在 `win-admin` 上跑通。
+
 ## 复跑前提
 
 - 目标机需要 Node ≥ 20（用到的都是标准库 + ESM）；
