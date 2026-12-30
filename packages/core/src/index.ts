@@ -272,6 +272,22 @@ export {
   type ChatRole,
   type ChatTranscript,
 } from "./mobile-chat";
+// Shared phone vocabulary (blueprint S-mobile-locale-and-type A1): which keys
+// the chrome renders, which locales we actually ship, and — the honest half —
+// what a term with no translation must say instead of silently printing the key
+// or an English string inside a Chinese screen.
+export {
+  MOBILE_CHROME_KEYS,
+  MOBILE_MISSING_TERM_MARK,
+  MOBILE_SHIPPED_LOCALES,
+  MOBILE_TERMS_SCHEMA,
+  chromeTermKey,
+  isShippedLocale,
+  missingTermLabel,
+  termFallbackLng,
+  unshippedLocaleNote,
+  type MobileChromeKey,
+} from "./mobile-terms";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

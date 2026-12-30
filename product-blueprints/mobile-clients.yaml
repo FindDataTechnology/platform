@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 10
+version: 11
 updated: 2026-12-31
 
 vision: >-
@@ -328,12 +328,23 @@ user_stories:
         given: 账号语言设为非中文
         when: 我打开移动端任一页面
         then: 页面文案使用该语言，缺失键显示为待补而不是空白或中文回退
+      - id: A3
+        given: 同一条底部入口或控制面词汇
+        when: 我分别在手机浏览器、小程序与原生 App 上看它
+        then: 三端用的是同一个词（同 key 同译词），任一端改名即判红并点名是哪一端写成了什么
+      - id: A4
+        given: 某个语言包里还没写这个词
+        when: 我在该语言下打开移动端
+        then: 这一处显示「待补 · <key>」（英文环境显示「TODO · <key>」），不显示裸 key、不显示空白、也不被英文悄悄顶替
       - id: A2
         given: 系统深色模式
         when: 我打开移动端
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 11
+    date: 2026-12-31
+    note: S-mobile-locale-and-type 补 A3/A4 并部分兑现：查三端词表时抓到一处真实漂移——原生 zh 包第一个 tab 写「聊天」，桌面五个语言包与小程序 tabBar 都写「对话」，各自单独看都正常，合起来像两个产品。做法：内核新增 mobile-terms/1（MOBILE_CHROME_KEYS 限定手机壳层用哪几个 key、MOBILE_SHIPPED_LOCALES 说明手机真正上了几种语言、MOBILE_MISSING_TERM_MARK=「待补」、missingTermLabel/termFallbackLng/unshippedLocaleNote），词本身仍留在各语言包（桌面 5 语是词源，不在内核复制一份）。原生 i18n 接上 parseMissingKeyHandler：已上线语言（zh-CN/en）不再跨语回退——回退正是「中文页里缺的键被英文悄悄顶替」的来源——缺键显示「待补 · key」/「TODO · key」；未上线的语言（es/fr/ja）仍回退英文，并由 unshippedLocaleNote 明写「该语言尚未上线」。修掉漂移：app/src/i18n/zh-CN.json tabs.chat 聊天→对话。对账门新增第九节「手机术语与缺键诚实」（mobile-terms-parity/1）：校验 ①桌面每个注册语言都有五个 nav 键且非空 ②原生每个已上线语言的 tabs.* 与桌面同 key 同词 ③小程序 tabBar 四格文字与桌面中文逐字一致 ④原生必须走 missingTermLabel + termFallbackLng，写死 fallbackLng:"en" 判红 ⑤内核缺「待补」标记或混进 i18next/@tarojs 判红；判红用例 6 条（改原生词/改小程序词/删某个语言的 nav.more/写死 fallbackLng/去掉待补标记/内核缺失）。i18next 实测（同一库同一配置）：zh 缺键→「待补 · tabs.notWrittenYet」、en→「TODO · …」、ja→英文回退且 note 明说不算翻译；期间发现 i18next 传给缺键处理器的第三个参数并不总是语言字符串，内核函数改为不信任该参数（这是接真库才暴露的集成缺陷）。验证：test/mobile-terms.test.mjs 10/10、test/mobile-*.test.mjs 114/114、app unit 171/171、app/miniapp/web tsc 全过、design-lint 无新增、biome 0 错、对账门 verdict=pass 未分类 0。**仍欠（如实）**：原生只上 zh-CN/en，es/fr/ja 在手机上仍是英文（笔记里写的是「未上线」不是「已翻译」）；A2 深色模式未做，web 侧尚无深色主题
   - version: 10
     date: 2026-12-31
     note: S-mobile-touch-and-perf-gate 补 A3 并兑现：/abilities 首屏预算余量曾只剩约 1KB（1662.9/1664KB）、/machines 只剩约 26KB，任何共享组件进场都会判红。定位到 entry chunk 里常驻着 markdown 解析栈（react-markdown + remark-gfm + micromark/mdast/unified，源约 280KB、产物一个 153.6KB chunk），它只在有消息要渲染时才需要，却让每条路由都付这份钱。做法：Markdown.tsx 保留同名导出，把渲染体移到 markdown-engine.tsx 并改成 `lazy(() => import("./markdown-engine"))`，未就绪时以同样排版的纯文本兜底（不空白、不跳版式），四个调用方（PreviewDrawer/TeamCallDialog/RoomComposer/SharePage）零改动。实测（390×844，同一台机、同一静态服务）：entry chunk 1288.7KB→1152.3KB（-136.4KB）；/abilities 1662.9→1499.5KB、/machines 1638.4→1475.0KB、/settings 1628.4→1427.7KB、/tide 1596.3→1432.9KB、/ 与 /chat 1424.3KB；最小余量从约 1KB 抬到约 164KB。渲染能力未退化：用 esbuild + react-dom/server 对 markdown-engine 做静态渲染，GFM 表格、代码块、标题、列表四项均产出对应元素；/chat 无会话时该 chunk 不加载（引擎按需），有消息时才拉。棘轮基线用 --update-baseline 全量下调（基线只许降）。**仍欠**：真机与商店证据本机不可得

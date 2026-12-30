@@ -1172,6 +1172,179 @@ export function renderMobileChatMarkdown(section) {
   return lines;
 }
 
+// ── phone vocabulary + what a missing word says (S-mobile-locale-and-type A1)
+//
+// The failure this section exists for is small and real: the native app's zh
+// bundle called the first tab 聊天 while the web bundles and the mini program's
+// tabBar called it 对话. Each client looked fine on its own; together they read
+// as two products. Nothing compared them, because a label is one string.
+//
+// The second rule is the honest half of A1: a missing key must be VISIBLE. The
+// native i18n used to fall back to English inside Chinese (silently turning an
+// unwritten string into an English one) or print the bare key. Now a shipped
+// locale has no cross-language fallback, and a missing key renders as
+// 「待补 · key」 through the kernel's label helper.
+
+export const MOBILE_TERMS_PARITY_SCHEMA = "mobile-terms-parity/1";
+export const MOBILE_TERMS_CORE_REL = "packages/core/src/mobile-terms.ts";
+export const MOBILE_TERMS_REGISTRY_REL = "web/src/locales/registry.json";
+export const MOBILE_TERMS_APP_I18N_REL = "app/src/i18n/index.ts";
+export const MOBILE_TERMS_MINIAPP_REL = "miniapp/src/app.config.ts";
+export const MOBILE_TERMS_KEYS = Object.freeze([
+  "nav.chat",
+  "nav.projects",
+  "nav.machines",
+  "nav.inbox",
+  "nav.more",
+]);
+
+/**
+ * Evaluate vocabulary parity across the three ends. Pure: every input is a
+ * string or a parsed bundle handed in by the caller.
+ */
+export function evaluateMobileTerms({
+  coreSource,
+  registry,
+  webLocales = {},
+  appLocales = {},
+  miniappSource,
+  appI18nSource,
+} = {}) {
+  const problems = [];
+  const notes = [];
+
+  // 1. The kernel owns the key list and the missing-word policy.
+  let shipped = ["zh-CN", "en"];
+  if (!coreSource) {
+    problems.push(`术语内核缺失（${MOBILE_TERMS_CORE_REL}）——缺键怎么说又会各端各写一套`);
+  } else {
+    const exported = parseCoreExports(coreSource);
+    const src = stripComments(coreSource);
+    for (const name of ["MOBILE_CHROME_KEYS", "MOBILE_MISSING_TERM_MARK", "missingTermLabel", "termFallbackLng"]) {
+      // Consts and functions are exported through different shapes; a const is
+      // not a function, so parseCoreExports alone would call it missing.
+      const declared = exported.has(name) || new RegExp(`export\\s+const\\s+${name}\\b`).test(src);
+      if (!declared) problems.push(`术语内核不再导出 ${name}`);
+    }
+    const shippedMatch = src.match(/MOBILE_SHIPPED_LOCALES\s*=\s*\[([^\]]*)\]/);
+    if (shippedMatch) {
+      shipped = [...shippedMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    } else {
+      problems.push("术语内核没有声明 MOBILE_SHIPPED_LOCALES——没人说得清手机到底上了几种语言");
+    }
+    if (!/待补/.test(src)) problems.push("术语内核的缺键标记不是「待补」——缺键会被当成已翻译");
+    if (/i18next|react-i18next|@tarojs/.test(src)) problems.push("术语内核出现了 i18n/平台耦合——应该只做纯文本策略");
+  }
+
+  // 2. Every locale the WEB ships must carry the chrome keys.
+  const locales = Array.isArray(registry?.locales) ? registry.locales : [];
+  if (!locales.length) problems.push(`语言注册表读不到（${MOBILE_TERMS_REGISTRY_REL}）`);
+  for (const entry of locales) {
+    const code = entry?.code;
+    const bundle = webLocales[code] ?? {};
+    const nav = bundle.nav ?? {};
+    for (const key of MOBILE_TERMS_KEYS) {
+      const leaf = key.split(".")[1];
+      const value = nav[leaf];
+      if (typeof value !== "string" || !value.trim()) {
+        problems.push(`${code}: 缺术语 ${key}——该语言下这一格会空白`);
+      }
+    }
+  }
+  const webZh = (webLocales["zh-CN"] ?? {}).nav ?? {};
+
+  // 3. The native app must say the same thing as the web, per shipped locale.
+  for (const locale of shipped) {
+    const appBundle = appLocales[locale];
+    if (!appBundle) {
+      problems.push(`原生没有 ${locale} 的文案包——手机上会整屏缺字`);
+      continue;
+    }
+    const webNav = (webLocales[locale] ?? {}).nav ?? {};
+    for (const key of MOBILE_TERMS_KEYS) {
+      const leaf = key.split(".")[1];
+      const want = webNav[leaf];
+      const got = appBundle.tabs?.[leaf];
+      if (typeof want !== "string" || !want.trim()) continue;
+      if (got !== want) {
+        problems.push(`${locale}: 原生「${leaf}」写的是 ${JSON.stringify(got ?? null)}，桌面/小程序是 ${JSON.stringify(want)}`);
+      }
+    }
+  }
+  for (const code of Object.keys(appLocales)) {
+    if (!shipped.includes(code)) notes.push(`原生多带了一个未登记为已上线的语言 ${code}`);
+  }
+
+  // 4. The mini program's static tabBar must match the same words, same order.
+  const parsedTabBar = parseMiniappTabBar(miniappSource);
+  const tabBar = Array.isArray(parsedTabBar?.entries) ? parsedTabBar.entries : [];
+  if (parsedTabBar?.error) {
+    problems.push(`小程序 tabBar 读不到（${MOBILE_TERMS_MINIAPP_REL}）：${parsedTabBar.error}`);
+  } else if (!tabBar.length) {
+    problems.push(`小程序 tabBar 是空的（${MOBILE_TERMS_MINIAPP_REL}）`);
+  } else {
+    const primary = ["chat", "projects", "machines", "inbox"];
+    if (tabBar.length !== primary.length) {
+      problems.push(`小程序 tabBar 有 ${tabBar.length} 格，主入口是 ${primary.length} 个`);
+    }
+    for (const [i, slug] of primary.entries()) {
+      const want = webZh[slug];
+      const got = tabBar[i]?.text;
+      if (typeof want === "string" && got !== want) {
+        problems.push(`小程序第 ${i + 1} 格写的是 ${JSON.stringify(got ?? null)}，桌面是 ${JSON.stringify(want)}`);
+      }
+    }
+  }
+
+  // 5. A missing key must be visible in the native client, not silently English.
+  if (!appI18nSource) {
+    problems.push(`原生 i18n 引导读不到（${MOBILE_TERMS_APP_I18N_REL}）`);
+  } else {
+    const src = stripComments(appI18nSource);
+    if (!/parseMissingKeyHandler/.test(src)) {
+      problems.push("原生没有 parseMissingKeyHandler——缺键会显示成裸 key 或空白");
+    }
+    if (!/missingTermLabel/.test(src)) problems.push("原生的缺键文案没有走内核 missingTermLabel");
+    if (!/termFallbackLng/.test(src)) {
+      problems.push('原生 fallbackLng 仍是固定值——已上线语言里缺键会被英文顶替');
+    }
+    if (/fallbackLng:\s*"en"/.test(src)) problems.push('原生 fallbackLng 写死 "en"——中文页面缺键会悄悄变英文');
+  }
+
+  return {
+    schema: MOBILE_TERMS_PARITY_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_TERMS_CORE_REL,
+    locales: locales.map((entry) => entry?.code).filter(Boolean),
+    shipped,
+    miniappTabBar: tabBar,
+    notes,
+    openGaps: [
+      "原生只上了 zh-CN / en 两种语言，桌面已注册 es / fr / ja：手机切换这三种语言时显示英文（不是翻译），A1 的语言覆盖仍未补齐",
+      "深色模式（A2）本轮未做：web 侧尚无深色主题，三端对比度下限仍无实测",
+    ],
+    problems,
+  };
+}
+
+/** Render the vocabulary section of the parity report. */
+export function renderMobileTermsMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机术语与缺键诚实（三端同一套词 + 缺键显示待补）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`），词本身留在各语言包里`);
+  lines.push(`- 桌面注册语言：${(section.locales ?? []).join(" / ") || "未知"}；手机已上线：${(section.shipped ?? []).join(" / ")}`);
+  const bar = (section.miniappTabBar ?? []).map((x) => x.text).join(" / ");
+  if (bar) lines.push(`- 小程序 tabBar：${bar}`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  for (const gap of section.openGaps ?? []) lines.push(`- 仍未做：${mdCell(gap)}`);
+  for (const n of section.notes ?? []) lines.push(`- 备注：${mdCell(n)}`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
 //
 // Two phone-only failure modes this section exists to catch:
@@ -1676,7 +1849,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -1686,6 +1859,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileBlueprintsMarkdown(report.mobileBlueprints));
   lines.push(...renderMobileOfflineMarkdown(report.mobileOffline));
   lines.push(...renderMobileChatMarkdown(report.mobileChat));
+  lines.push(...renderMobileTermsMarkdown(report.mobileTerms));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1952,6 +2126,51 @@ export function runParityGate({
     chatClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
   }
   const mobileChat = evaluateMobileChat({ coreSource: chatCoreSource, clients: chatClients });
+  // Vocabulary: the same words on all three ends, and a visible marker for a
+  // word that was never written.
+  const termsCoreFile = path.join(ws, MOBILE_TERMS_CORE_REL);
+  const termsCoreSource = existsSync(termsCoreFile) ? readFileSync(termsCoreFile, "utf8") : "";
+  let termsRegistry = null;
+  const termsRegistryFile = path.join(ws, MOBILE_TERMS_REGISTRY_REL);
+  if (existsSync(termsRegistryFile)) {
+    try {
+      termsRegistry = JSON.parse(readFileSync(termsRegistryFile, "utf8"));
+    } catch {
+      termsRegistry = null;
+    }
+  }
+  const termsWebLocales = {};
+  for (const entry of Array.isArray(termsRegistry?.locales) ? termsRegistry.locales : []) {
+    const code = entry?.code;
+    if (!code) continue;
+    const bundle = path.join(ws, "web/src/locales", code, "common.json");
+    if (!existsSync(bundle)) continue;
+    try {
+      termsWebLocales[code] = JSON.parse(readFileSync(bundle, "utf8"));
+    } catch {
+      termsWebLocales[code] = {};
+    }
+  }
+  const termsAppLocales = {};
+  for (const code of ["zh-CN", "en"]) {
+    const bundle = path.join(ws, "app/src/i18n", `${code}.json`);
+    if (!existsSync(bundle)) continue;
+    try {
+      termsAppLocales[code] = JSON.parse(readFileSync(bundle, "utf8"));
+    } catch {
+      termsAppLocales[code] = {};
+    }
+  }
+  const termsAppI18nFile = path.join(ws, MOBILE_TERMS_APP_I18N_REL);
+  const termsMiniappFile = path.join(ws, MOBILE_TERMS_MINIAPP_REL);
+  const mobileTerms = evaluateMobileTerms({
+    coreSource: termsCoreSource,
+    registry: termsRegistry,
+    webLocales: termsWebLocales,
+    appLocales: termsAppLocales,
+    miniappSource: existsSync(termsMiniappFile) ? readFileSync(termsMiniappFile, "utf8") : "",
+    appI18nSource: existsSync(termsAppI18nFile) ? readFileSync(termsAppI18nFile, "utf8") : "",
+  });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1998,6 +2217,11 @@ export function runParityGate({
   if (!mobileOffline.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileOffline.problems];
+  }
+  report.mobileTerms = mobileTerms;
+  if (!mobileTerms.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileTerms.problems];
   }
   report.mobileChat = mobileChat;
   if (!mobileChat.ok) {
