@@ -206,7 +206,9 @@ function render() {
     // The entry lives inside web/ so React/i18next resolve from web/node_modules.
     execFileSync(
       esbuildBin,
-      [entry, "--bundle", "--platform=node", "--format=cjs", "--loader:.json=json", `--outfile=${bundle}`, "--log-level=error"],
+      [entry, "--bundle", "--platform=node", "--format=cjs", "--loader:.json=json", `--outfile=${bundle}`, "--log-level=error",
+        "--define:import.meta.glob=__tideImportGlob",
+        "--banner:js=globalThis.__tideImportGlob = () => ({});"],
       { cwd: webDir, stdio: "inherit" },
     );
     const stdout = execFileSync(process.execPath, [bundle], { encoding: "utf8", maxBuffer: 64 << 20 });

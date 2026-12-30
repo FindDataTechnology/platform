@@ -142,21 +142,31 @@ test("1.2 re-materialization replaces pack content and never removes data", () =
 test("1.2 an unmapped harness serves bare with the gap named", () => {
   const root = mkdtempSync(path.join(tmpRoot, "bare-"));
   const warns = [];
-  const spec = materializeAcpWorkspace({
-    homeRoot: root,
-    agentKey: "k",
-    entry: entryFixture(),
-    skillContents: skills,
-    harnessName: "acp-gemini-x",
-    log: { log() {}, warn: (m) => warns.push(m), error() {} },
-  });
+  const savedLanding = process.env.FACET_CONTEXT_LANDING;
+  process.env.FACET_CONTEXT_LANDING = "degrade";
+  let spec;
+  try {
+    spec = materializeAcpWorkspace({
+      homeRoot: root,
+      agentKey: "k",
+      entry: entryFixture(),
+      skillContents: skills,
+      harnessName: "acp-gemini-x",
+      log: { log() {}, warn: (m) => warns.push(m), error() {} },
+    });
+  } finally {
+    if (savedLanding === undefined) delete process.env.FACET_CONTEXT_LANDING;
+    else process.env.FACET_CONTEXT_LANDING = savedLanding;
+  }
   assert.equal(spec.layout, null);
   assert.ok(existsSync(spec.workspace), "the bare workspace still exists — the adapter needs an absolute cwd");
   assert.ok(!existsSync(path.join(spec.workspace, "CLAUDE.md")), "no persona file was pretended");
   assert.ok(!existsSync(path.join(spec.workspace, ".claude")), "no skills were pretended");
   assert.deepEqual(spec.unmapped, ["persona", "skills", "mcpServers"], "every declared-but-unmapped part is named");
-  assert.equal(warns.length, 1);
-  assert.match(warns[0], /acp-gemini-x.*persona, skills, mcpServers/);
+  assert.equal(spec.contextLanding, "degraded");
+  assert.equal(warns.length, 2, "bare-gap warning + explicit degraded-landing warning");
+  assert.ok(warns.some((w) => /acp-gemini-x.*persona, skills, mcpServers/.test(w)));
+  assert.ok(warns.some((w) => /cannot land persona, skills/.test(w)));
   assert.ok(spec.dataDir && existsSync(spec.dataDir), "the data workspace is harness-neutral and still lands");
 });
 

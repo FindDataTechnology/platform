@@ -100,6 +100,10 @@ function render() {
         "--format=cjs",
         `--outfile=${bundle}`,
         "--log-level=error",
+        // Raw esbuild has no Vite glob transform; keep web/src/i18n importable
+        // in the Node render bundle (the shared kit pulls i18n through hooks).
+        "--define:import.meta.glob=__tideImportGlob",
+        "--banner:js=globalThis.__tideImportGlob = () => ({});",
         // facet's vite build aliases these; raw esbuild needs both spelled out.
         `--alias:@platform/core=${path.join(root, "packages/core/src/index.ts")}`,
         `--alias:@finddatatechnology/facet-components=${path.join(root, "packages/facet-components/src/index.ts")}`,

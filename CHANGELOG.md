@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **`scripts/bootstrap-facet-node.ps1`**：把一台 Windows 机器接成 facet work 常驻执行节点，
+  覆盖前置校验（node / Git Bash / CLI 登录 / facet dist）→ `acp-spec.json`（强制正斜杠、禁 `env`
+  键）→ `start-node.sh` + `node-run.cmd` → `conhost.exe --headless` 计划任务 → 账本 `work nodes`
+  核对 `online`。脚本内固化三条已验证的失败边界：spec 禁 `env`、必须 conhost 保活、起进程前先杀
+  同 id `work up`（删任务不杀进程，双进程抢同一份租约）。`-Projects` 缺省时告警「带
+  `requires.project` 的卡会永久 pending」，`-Uninstall` 可停机。配套
+  `docs/verification/cross-machine-evidence.md` 新增两节：`requires.project` 项目级过滤根因
+  （engines-1/2/3 从「永久 pending」到全部 committed 的对照）、bootstrap 实跑记录
+  （`win-admin-engines-6` committed 双 pass、`sim6.txt` 落盘）。
 - **`scripts/check-tide-skill-sync.mjs`**：tide-guide pack 正本 ↔ harness 安装副本逐文件
   SHA-256 + frontmatter version 比对；漂移指名文件、给一行修复命令、exit 1。`--fix` 把整棵
   技能树（`SKILL.md` + `references/**`）物化到安装副本，是发版前可用的「重装」。

@@ -47,9 +47,64 @@
   </header>
   <section class="summary">
     <h2>验收要点</h2>
-    <ul><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）</li></ul>
+    <ul><li>验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A1）</li><li>验证证据以可校验、可脱敏的客户证据包交付并在看板可见（A2）</li><li>快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main（A2）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A1）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A2）</li><li>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）</li></ul>
   </section>
   
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>验证证据以可校验、可脱敏的客户证据包交付并在看板可见</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">17 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 单元测试使用进程内夹具构造验证证据包与 gate 检查，不依赖外部服务。</p>
+        <p class="meta selectors">测试选择器：node:lib/verify-evidence-bundle.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>验证证据以可校验、可脱敏的客户证据包交付并在看板可见</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">7 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 路由测试使用临时证据根与进程内 Express 服务，验证客户投影与读取链路。</p>
+        <p class="meta selectors">测试选择器：node:facet/verify-evidence-bundle-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>快捷开发批次集中验证——整批合并后统一跑 GitHub CI 并落证据再进 main</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">5 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 集中验证测试 mock GitHub CLI 与 CI 运行结果，检验失败不回退、不重复与证据落盘语义。</p>
+        <p class="meta selectors">测试选择器：node:test/sprint-central-verify.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">10 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 使用临时工作区、合成蓝图与测试结果夹具检验清单校验、同步、哈希与篡改检出。</p>
+        <p class="meta selectors">测试选择器：node:lib/tide-verification.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
+      <section class="card scenario">
+        <div class="scenario-head">
+          <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
+          <span class="pill pass">已通过验收</span>
+        </div>
+        <p class="lead">1 个测试选择器通过，1 个证据附件</p>
+        <p class="meta">验证方式：mock · 使用临时工作区同步真实文件证据并启动进程内证据路由验证 API。</p>
+        <p class="meta selectors">测试选择器：node:facet/tide-verification-route.test.mjs</p>
+        <div class="shots"></div>
+      </section>
+
       <section class="card scenario">
         <div class="scenario-head">
           <h3>测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯</h3>
@@ -57,6 +112,7 @@
         </div>
         <p class="lead">1 个测试选择器通过，2 个证据附件</p>
         <p class="meta">验证方式：mock · Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。</p>
+        <p class="meta selectors">测试选择器：playwright:e2e/tide-verification-evidence.spec.js#~Tide 看板客户证据页展示迭代验证证据</p>
         <div class="shots"><figure class="shot"><img src="artifacts/verification-loop-browser/01-screenshot.png" alt="看板客户证据页展示迭代截图与录屏入口 — screenshot" loading="lazy"><figcaption>看板客户证据页展示迭代截图与录屏入口 — screenshot</figcaption></figure>
 <figure class="shot"><video src="artifacts/verification-loop-browser/02-video.webm" controls playsinline></video><figcaption>看板客户证据页展示迭代截图与录屏入口 — video</figcaption></figure></div>
       </section>
