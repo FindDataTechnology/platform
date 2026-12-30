@@ -556,6 +556,7 @@ test("dispatch health projects FACET task ledger stalls and recent errors into m
       { taskId: "t-stalled", waveId: "w1", status: "claimed", heartbeatAt: now - 3_600_000, updatedAt: now - 3_600_000, createdAt: now - 5_000_000 },
       { taskId: "t-done", waveId: "w1", status: "completed", updatedAt: now - 1000, createdAt: now - 1000 },
       { taskId: "t-queued", waveId: "w1", status: "queued", updatedAt: now - 1000, createdAt: now - 1000 },
+      { taskId: "t-blocked", waveId: "w1", status: "blocked", heartbeatAt: now - 9_000_000, updatedAt: now - 9_000_000, createdAt: now - 9_000_000 },
     ],
     events: [
       { id: 1, taskId: "t-active", kind: "task.gate", detail: { verdict: "block" }, at: now - 5000 },
