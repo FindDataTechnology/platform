@@ -1046,6 +1046,111 @@ export function renderMobileOfflineMarkdown(section) {
   return lines;
 }
 
+// ── chat never loses a word (S-mobile-chat-parity A1/A2) ────────────────────
+//
+// Two lies this section exists to prevent on the chat screen:
+//   1. a prompt whose send never reached the server is left looking delivered
+//      (no failed state, no retry) — the user retypes work that was lost;
+//   2. the transcript dies with the app process, so a backgrounded phone comes
+//      back to an empty screen (the cache is missing, or read as []).
+//
+// Kernel rules are pinned by test/mobile-chat.test.mjs; this section pins that
+// the screen actually goes through them and keeps a retry affordance.
+//
+// Scope, honestly: the native client's chat is a local transcript, so it owns
+// the cache. The mini-program's chat is a streamed runtime session whose turns
+// live in the chat store — restoring THAT across a process death is not done
+// yet, and this section does not pretend otherwise (see the report note).
+
+export const MOBILE_CHAT_PARITY_SCHEMA = "mobile-chat-parity/1";
+export const MOBILE_CHAT_CORE_REL = "packages/core/src/mobile-chat.ts";
+export const MOBILE_CHAT_EXPORTS = Object.freeze([
+  "beginSend",
+  "resolveSend",
+  "mergeTranscript",
+  "retryTarget",
+  "parseTranscript",
+  "serializeTranscript",
+  "trimTranscript",
+]);
+export const MOBILE_CHAT_CLIENTS = Object.freeze({
+  app: {
+    file: "app/src/app/(tabs)/index.tsx",
+    retry: 'testID="chat-retry"',
+    restored: 'testID="chat-restored"',
+  },
+});
+
+/** Evaluate the chat-transcript contract. Pure. */
+export function evaluateMobileChat({ coreSource, clients = {} } = {}) {
+  const problems = [];
+  const states = {};
+
+  if (!coreSource) {
+    problems.push(`对话内核缺失（${MOBILE_CHAT_CORE_REL}）——两端会各写一套「发失败怎么显示」`);
+  } else {
+    const exported = parseCoreExports(coreSource);
+    for (const name of MOBILE_CHAT_EXPORTS) {
+      if (!exported.has(name)) problems.push(`内核不再导出 ${name}`);
+    }
+    const src = stripComments(coreSource);
+    if (!/["']failed["']/.test(src)) problems.push("内核没有 failed 发送态——发不出去的提示会被说成已发");
+    if (!/["']pending["']/.test(src)) problems.push("内核没有 pending 发送态——发送中与已发无法区分");
+    if (/navigator\.onLine|@tarojs|async-storage/.test(src)) {
+      problems.push("对话内核里出现了传输/存储耦合——应该由适配层注入");
+    }
+    if (!/MOBILE_CHAT_SCOPE/.test(src)) problems.push("内核没有给对话一个独立缓存作用域");
+  }
+
+  for (const [client, decl] of Object.entries(MOBILE_CHAT_CLIENTS)) {
+    const source = clients[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 对话页缺失（${decl.file}）`);
+      states[client] = { wired: false, missing: ["页面缺失"] };
+      continue;
+    }
+    const src = stripComments(source);
+    const missing = [];
+    if (!/from\s+"@platform\/core"/.test(src)) missing.push("没有从 @platform/core 引入");
+    for (const fn of ["beginSend", "resolveSend", "mergeTranscript", "readChatCache", "writeChatCache", "cacheAgeLabel"]) {
+      if (!new RegExp(`\\b${fn}\\b`).test(src)) missing.push(`没有调用 ${fn}`);
+    }
+    if (!src.includes(decl.retry)) missing.push(`没有「未发出 · 重试」入口（缺 ${decl.retry}）`);
+    if (!src.includes(decl.restored)) missing.push(`没有恢复提示（缺 ${decl.restored}）`);
+    if (/role: "assistant"/.test(src) && !/resolveSend/.test(src)) {
+      missing.push("对话行直接拼进列表而不经过 resolveSend——失败时会伪造回复");
+    }
+    states[client] = { wired: missing.length === 0, missing };
+    for (const m of missing) problems.push(`${client}: ${m}`);
+  }
+
+  return {
+    schema: MOBILE_CHAT_PARITY_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_CHAT_CORE_REL,
+    clients: states,
+    openGaps: ["miniapp: 对话转写跨进程恢复未做（turn 由 runtime chat store 持有）"],
+    problems,
+  };
+}
+
+/** Render the chat-transcript section of the parity report. */
+export function renderMobileChatMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机对话不丢话（发失败留在气泡里可重试 + 转写带时间戳恢复）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`），存储由适配层注入`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  for (const [client, st] of Object.entries(section.clients ?? {})) {
+    lines.push(`- ${client}：${st.wired ? "已接内核（发送状态 + 转写缓存 + 重试）" : `缺 ${st.missing.length} 项`}`);
+  }
+  for (const gap of section.openGaps ?? []) lines.push(`- 仍未做：${mdCell(gap)}`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
 //
 // Two phone-only failure modes this section exists to catch:
@@ -1550,7 +1655,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -1559,6 +1664,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileFleetMarkdown(report.mobileFleet));
   lines.push(...renderMobileBlueprintsMarkdown(report.mobileBlueprints));
   lines.push(...renderMobileOfflineMarkdown(report.mobileOffline));
+  lines.push(...renderMobileChatMarkdown(report.mobileChat));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1816,6 +1922,15 @@ export function runParityGate({
     offClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
   }
   const mobileOffline = evaluateMobileOffline({ coreSource: offCoreSource, adapters: offAdapters, clients: offClients });
+  // Chat never loses a word: kernel + the native chat screen.
+  const chatCoreFile = path.join(ws, MOBILE_CHAT_CORE_REL);
+  const chatCoreSource = existsSync(chatCoreFile) ? readFileSync(chatCoreFile, "utf8") : "";
+  const chatClients = {};
+  for (const [client, decl] of Object.entries(MOBILE_CHAT_CLIENTS)) {
+    const abs = path.join(ws, decl.file);
+    chatClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const mobileChat = evaluateMobileChat({ coreSource: chatCoreSource, clients: chatClients });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1862,6 +1977,11 @@ export function runParityGate({
   if (!mobileOffline.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileOffline.problems];
+  }
+  report.mobileChat = mobileChat;
+  if (!mobileChat.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileChat.problems];
   }
 
   let written = null;

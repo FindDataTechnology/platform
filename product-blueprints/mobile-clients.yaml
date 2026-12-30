@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-30
 
 vision: >-
@@ -142,6 +142,10 @@ user_stories:
         given: 弱网（下行 200kbps、丢包 5%）
         when: 我发一条消息
         then: 出现明确的发送/重试状态，不出现静默失败
+      - id: A3
+        given: 一条消息没发出去，或应用被系统回收后重新打开
+        when: 我回到对话页
+        then: 没发出去的那条留在气泡里、标明「未发出 · 点这里重试」而不是看起来已发；重新打开时转写带时间戳恢复（「对话已恢复 · N 分钟前」），且与现场消息合并不翻倍
 
   - id: S-mobile-inbox-decide
     as_a: 用户 / 目标提出者
@@ -322,6 +326,9 @@ user_stories:
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 8
+    date: 2026-12-31
+    note: S-mobile-chat-parity 在 r13 兑现了「不丢话」这半边：内核 mobile-chat/1（beginSend 先置 pending、resolveSend 成功才追加回复、失败把气泡留成 failed 可重试且重试复用同一行 id 不重复、parseTranscript 坏缓存一律 null 不渲染成空对话、mergeTranscript 现场状态优先且不翻倍、转写带上限 40 行），原生对话页接上转写缓存（AsyncStorage、scope=chat）与「对话已恢复 · N 分钟前」提示、失败气泡就地给出「未发出 · 点这里重试」，并对账门新增第八节「手机对话不丢话」（mobile-chat-parity/1，含 4 种判红：丢 failed 态 / 丢重试入口 / 内核混进 navigator.onLine / 对话页缺失）。**如实记缺口**：小程序对话是 runtime 流式会话，turn 由 chat store 持有，跨进程恢复本轮未做（A1 在小程序侧仍欠）；对话页的离线横幅也未加，S-mobile-offline-honest 的对话半边继续挂账
   - version: 7
     date: 2026-12-31
     note: S-mobile-offline-honest 在 r12 落到待办（小程序 + 原生）：内核 mobile-offline/1 统一「带时间戳的缓存 + 注入式存储 + 连接探测 + FIFO 待发队列」，缺缓存是 null 而不是 []、只有传输层真抛错才说离线（超时 unknown、5xx 仍 online）、重放 409/412 记 duplicate；两端待办页断网显示「离线 · N 分钟前的数据」+ 待发条数 + 重试，离线点裁决进待发队列并明说，恢复后按序重放并逐条报「已生效/已被先裁定/失败/仍待发」；对账门新增「手机离线诚实」章节（mobile-offline-parity/1），并给该故事补 A3 钉住缺席语义。**未兑现的一半如实记在这里：对话页的离线横幅与消息缓存本轮未做**（A1 里「打开对话」那半边仍欠），留到下一轮与 S-mobile-chat-parity 一起补

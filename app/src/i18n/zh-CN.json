@@ -42,7 +42,10 @@
     "unauthorized": "网关拒绝了这把键，请轮换后保存新键。",
     "http": "网关拒绝了请求（HTTP {{status}}）。",
     "empty": "网关返回了空回复。",
-    "emptyInput": "先输入一句话。"
+    "emptyInput": "先输入一句话。",
+    "restored": "对话已恢复 · {age}",
+    "sending": "发送中…",
+    "retry": "未发出 · 点这里重试"
   },
   "dispatch": {
     "title": "派活",

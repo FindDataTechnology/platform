@@ -248,6 +248,29 @@ export {
   type ReplayOutcome,
   type ReplayResult,
 } from "./mobile-offline";
+// Chat transcript on a phone (blueprint S-mobile-chat-parity): the transcript is
+// cached with a timestamp, restored without doubling lines, and a prompt whose
+// send never landed stays visible as failed-but-retryable. Pure data; the
+// adapter owns storage and transport.
+export {
+  MOBILE_CHAT_CAP,
+  MOBILE_CHAT_SCHEMA,
+  MOBILE_CHAT_SCOPE,
+  appendLine,
+  beginSend,
+  mergeTranscript,
+  parseTranscript,
+  pendingLines,
+  resolveSend,
+  restoreNote,
+  retryTarget,
+  serializeTranscript,
+  trimTranscript,
+  type ChatLine,
+  type ChatLineState,
+  type ChatRole,
+  type ChatTranscript,
+} from "./mobile-chat";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

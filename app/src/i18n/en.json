@@ -42,7 +42,10 @@
     "unauthorized": "The gateway rejected this key — rotate it and save a fresh one.",
     "http": "The gateway refused the request (HTTP {{status}}).",
     "empty": "The gateway returned an empty reply.",
-    "emptyInput": "Type a message first."
+    "emptyInput": "Type a message first.",
+    "restored": "Conversation restored · {age}",
+    "sending": "Sending…",
+    "retry": "Not sent · tap to retry"
   },
   "dispatch": {
     "title": "Dispatch work",

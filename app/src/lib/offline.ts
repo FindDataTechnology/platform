@@ -7,14 +7,18 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
+  MOBILE_CHAT_SCOPE,
   OUTBOX_STORAGE_KEY,
   cacheStorageKey,
   parseOutbox,
+  parseTranscript,
   probeConnectivity,
   readCache,
   serializeOutbox,
+  serializeTranscript,
   writeCache,
   type CachedRead,
+  type ChatLine,
   type ConnectivityState,
   type MobileStore,
   type OutboxAction,
@@ -54,4 +58,15 @@ export async function readOutbox(): Promise<OutboxAction[]> {
 
 export async function writeOutbox(queue: OutboxAction[]): Promise<void> {
   await mobileStore.set(OUTBOX_STORAGE_KEY, serializeOutbox(queue));
+}
+
+// Chat transcript cache: same storage, its own scope, own schema. A broken or
+// absent cache is null (never an empty conversation).
+export async function readChatCache(): Promise<{ lines: ChatLine[]; savedAt: number } | null> {
+  const raw = await mobileStore.get(cacheStorageKey(MOBILE_CHAT_SCOPE));
+  return parseTranscript(typeof raw === "string" ? raw : null);
+}
+
+export async function writeChatCache(lines: ChatLine[], savedAt: number): Promise<void> {
+  await mobileStore.set(cacheStorageKey(MOBILE_CHAT_SCOPE), serializeTranscript(lines, savedAt));
 }
