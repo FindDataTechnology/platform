@@ -1,5 +1,11 @@
 # Changelog
 
+#### Added
+
+- `scripts/onboard-acp-node.sh`：把「接一台 Windows 机器成 doubao-acp 执行节点」从一台一遍的手工流程收敛成一条命令，`check` 只预检不动机器、`onboard` 走预检→停同机旧节点→下发 bootstrap→注册→台账验收。验收不认「台账里有这个 nodeId」，必须 online、能力含 `doubao-acp`、且心跳在 90s 内是新的，避免残留心跳被当成成功。
+- 该脚本绕过三个反复踩到的坑并写进注释：远端 PowerShell 用 `-EncodedCommand` 而不是 `powershell -`（后者从 stdin 流式读脚本，脚本里一调外部 exe 就会吞掉剩余脚本，表现为输出断在第一行外部命令）；Windows 侧输出是 CRLF，解析前必须剥 `\r`，否则 `ok` 匹配不上、空值被判成非空；重装过的机器 ssh config 里没有 IdentityFile，`BatchMode` 下会直接 Permission denied，用 `SSH_IDENTITY` 显式给私钥。
+- 实测：`check xinru2-win` 全绿；`onboard xinru3-win` 两次 `BOOTSTRAP_EXIT=0`，台账验收输出 `win-xinru3 online，心跳 90s 前，能力含 doubao-acp`。`win-admin`（3s）、`win-xinru2-acp`（18s）、`win-xinru3`（70s）三台 ACP 节点心跳均为新鲜。
+
 ### Unreleased
 
 #### Added
