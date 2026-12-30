@@ -50,7 +50,9 @@ export const FLEET_USAGE = [
   "  doctor [--config <path>] [--role controller|node|all]",
   "      校验配置、路径与 PG 连通性；不健康时退出码 1（结构化 checks 落 stdout）。",
   "  status [--config <path>] [--space <name>]",
-  "      汇总 active/paused/completed goals、work 任务状态、节点在线情况与 controller leader（controllers）。",
+  "      汇总 active/paused/completed goals、work 任务状态、节点在线情况与 controller leader（controllers）；",
+  "      controllers 每个副本带 leader 自检/降级快照（isLeader/role、leaderCheckTimeoutMs、leaderHeartbeatMs、",
+  "      losses、heartbeatAt、lastError、snapshotAt），分区自降后显示为非 leader 并可诊断。",
   "  up [--config <path>] [--poll-ms N] [--max-cycles N] [--max-duration-ms N]",
   "     [--max-steps N] [--space <name>] [--goal <id>] [--instance-id <id>] [--leader-retry-ms N]",
   "     [--leader-check-timeout-ms N]",
@@ -415,6 +417,7 @@ async function cmdStatus({ flags, deps = {} }) {
           leader: null,
           leaders: [],
           standbys: [],
+          replicas: [],
           error: String(err?.message ?? err),
         };
       }

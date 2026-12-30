@@ -198,6 +198,7 @@ export class TenantFairQueue {
   #policyChain = Promise.resolve();
   #attempts = 0; // ledger mode: in-flight admission attempts holding a capacity reservation
   #controllers = new Set(); // ledger mode: AbortControllers of in-flight ledger waits
+  #ledgerUnsubscribe = null; // ledger mode: structured reclaim events → onEvent sink
 
   constructor({ capacity = Infinity, onEvent = null, log = null, ledger = null, queueTimeoutMs = null, runnerId = "runner-1", now = () => Date.now() } = {}) {
     this.#capacity = Number.isFinite(capacity) && capacity >= 0 ? capacity : Infinity;
@@ -208,6 +209,13 @@ export class TenantFairQueue {
     this.#queueTimeoutMs = Number.isFinite(q) && q > 0 ? Math.floor(q) : null;
     this.#runnerId = runnerId;
     this.#now = typeof now === "function" ? now : () => Date.now();
+    // Shared-ledger structured events (us-wxr-tenant-slot-reclaim): the ledger
+    // emits tenant_slot_reclaimed when an expired slot is reclaimed; forward
+    // it to this queue's onEvent sink (→ ChildManager fleet events).
+    this.#ledgerUnsubscribe =
+      this.#ledger && typeof this.#ledger.subscribe === "function"
+        ? this.#ledger.subscribe((ev) => this.#emit(ev?.kind ?? "tenant_slot_reclaimed", null, ev?.payload ?? {}))
+        : null;
   }
 
   get capacity() {
@@ -268,8 +276,18 @@ export class TenantFairQueue {
       // failed sync is logged; the ledger's per-acquire policy fallback still
       // enforces this caller's quota.
       this.#policyChain = this.#policyChain
-        .then(() => this.#ledger.declarePolicy(tenant, { maxConcurrent, weight }))
-        .catch((e) => this.#log?.warn?.(`[agent-runner] tenant ${tenant} shared quota policy sync failed: ${e?.message || e}`));
+        .then(() => this.#ledger.declarePolicy(tenant, { maxConcurrent, weight, runnerId: this.#runnerId }))
+        .catch((e) => {
+          this.#log?.warn?.(`[agent-runner] tenant ${tenant} shared quota policy sync failed: ${e?.message || e}`);
+          if (e?.code === "POLICY_CONFLICT") {
+            this.#emit("tenant_policy_conflict", null, {
+              tenant,
+              code: e.code,
+              existing: e.existing ?? null,
+              requested: e.requested ?? { maxConcurrent, weight },
+            });
+          }
+        });
     }
     this.#drain();
   }
@@ -332,6 +350,14 @@ export class TenantFairQueue {
   close() {
     if (this.#closed) return;
     this.#closed = true;
+    if (this.#ledgerUnsubscribe) {
+      try {
+        this.#ledgerUnsubscribe();
+      } catch {
+        /* ignore */
+      }
+      this.#ledgerUnsubscribe = null;
+    }
     for (const controller of [...this.#controllers]) {
       try {
         controller.abort();

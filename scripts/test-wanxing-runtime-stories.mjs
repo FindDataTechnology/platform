@@ -911,6 +911,73 @@ const CHECKS = {
     }
     return "真跑：选举连接配置 keepAlive=true 且 keepAliveInitialDelayMillis=5000（≤10s）（A2）";
   },
+  "us-wxr-leader-partition-real-tcp.A1": () => {
+    // 真跑：真实 PostgreSQL（临时库）+ 可冻结本地 TCP 代理 + 两副本 elections：
+    // 冻结代理（连接不断、数据不转发）→ leader 在自检超时内自降 standby 且控制器
+    // 停止驱动 goal；冻结期旧 PG 会话仍持锁（0 leader，不出现 2 个）；解冻/旧会话
+    // 释放后 standby 接管；恢复后旧 leader 只以 standby 重连；输出逐事件时序证据。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "test/fleet-leader-partition-real-tcp.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) {
+        fail(`leader-partition-real-tcp A1 未产出 pass≥1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+      }
+    } catch (e) {
+      fail(`leader-partition-real-tcp A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：真实 PostgreSQL + TCP 冻结代理下 leader 自检超时内自降并停止驱动 goal，冻结期 0 leader，解冻/旧会话释放后 standby 接管并输出时序证据（A1）";
+  },
+  "us-wxr-leader-partition-real-tcp.A2": () => {
+    // 真跑：无可用 PostgreSQL 环境运行探针 → A1 显式 skip 并打印原因（不伪造通过）；
+    // 自检用例断言子进程 TAP 输出含 SKIP 原因、# pass 0、# skipped ≥1 且无伪造时序。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "test/fleet-leader-partition-real-tcp.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`leader-partition-real-tcp A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-partition-real-tcp A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：无可用 PostgreSQL 时探针显式 skip 并打印原因、不伪造通过（A2）";
+  },
+  "us-wxr-leader-observability.A1": () => {
+    // 真跑：leader elector + standby 把运行时快照发布到 fleet_leader_status，
+    // readFleetControllers 合并输出每个副本的 isLeader/role、
+    // leaderCheckTimeoutMs、leaderHeartbeatMs、losses、heartbeatAt、lastError，
+    // 并保持既有 JSON 字段兼容（内存 PG 替身 + 本机真实 PostgreSQL 临时库）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "test/fleet-leader-observability.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`leader-observability A1 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-observability A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：leader+standby 的 controllers 条目带 isLeader/role/自检超时/心跳间隔/losses/最近心跳快照且旧字段兼容（A1）";
+  },
+  "us-wxr-leader-observability.A2": () => {
+    // 真跑：leader 分区自降后，旧 PG 会话仍残留 leader application_name，
+    // fleet status/readFleetControllers 该副本显示为非 leader、losses 递增、
+    // lastError 含 heartbeat timeout，且 standby 不会被显示为 leader。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "test/fleet-leader-observability.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`leader-observability A2 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-observability A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：分区自降后 controllers 显示该副本非 leader、losses=1、lastError=heartbeat timeout，standby 不显示为 leader（A2）";
+  },
   "us-wxr-tenant-fairness.A1": () => {
     // 真跑 ChildManager 槽位准入：租户 A 打满自身配额进入排队，B/C 仍立即获得槽位并完成。
     try {
@@ -967,6 +1034,124 @@ const CHECKS = {
       fail(`tenant-quota-shared A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
     }
     return "真跑 PG：排队超时以 TENANT_QUEUE_TIMEOUT 结构化拒绝并记事件、无残留等待者（A2）";
+  },
+  "us-wxr-tenant-slot-reclaim.A1": () => {
+    // 真跑 PG 共享账本：真实子进程（replica）拿到租户槽位后不 release 直接退出（模拟崩溃），
+    // 注入短 TTL 过期后另一副本的新请求回收过期槽位并获槽，回收有事件/JSON 日志/账本历史/manager 事件结构化记录。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-slot-reclaim.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-slot-reclaim A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-slot-reclaim A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：崩溃副本未 release 的槽位超过 TTL 后被另一副本新请求回收并获槽，回收有结构化事件/日志记录（A1）";
+  },
+  "us-wxr-tenant-slot-reclaim.A2": () => {
+    // 真跑 PG 共享账本：存活副本周期心跳续约，超过 2 个 TTL 后槽位仍不被误回收且仍占配额；
+    // 正常 release 幂等，已释放/已回收槽位不会被二次放行（不会误删新持有者槽位）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-slot-reclaim.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-slot-reclaim A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-slot-reclaim A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：存活副本心跳续约 >1 TTL 不被误回收，正常 release 幂等、已释放/已回收槽位不二次放行（A2）";
+  },
+  "us-wxr-tenant-queue-wakeup.A1": () => {
+    // 真跑 PG 共享账本：两个账本实例共享真实 PostgreSQL schema，请求 A 排队并退避后
+    // 另一副本释放槽位 → A 经 NOTIFY 事件唤醒并较快获槽（量化延迟与 wakeup/notification 计数）；
+    // 无 NOTIFY 事件（带外删除槽位行）时轮询仍推进并获槽，不永久卡住。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-queue-wakeup.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-queue-wakeup A1 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-queue-wakeup A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：副本释放槽位后等待者经 NOTIFY 事件唤醒并较快获槽（量化延迟），无事件时轮询仍推进不永久卡住（A1）";
+  },
+  "us-wxr-tenant-queue-wakeup.A2": () => {
+    // 真跑 PG 共享账本：排队等待者在无释放事件期间轮询按指数退避，
+    // SQL 层轮询查询次数显著低于固定 25ms 轮询；超时仍准时以 TENANT_QUEUE_TIMEOUT 拒绝且无残留 waiter。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-queue-wakeup.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-queue-wakeup A2 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-queue-wakeup A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：无释放事件时轮询指数退避（查询次数显著低于固定 25ms），超时准时 TENANT_QUEUE_TIMEOUT 且无残留 waiter（A2）";
+  },
+  "us-wxr-tenant-policy-conflict.A1": () => {
+    // 真跑 PG 共享账本：账本已有租户策略时另一副本声明不同 max_concurrent/weight →
+    // 结构化 POLICY_CONFLICT 拒绝且账本原策略不被覆盖；仅显式 force 覆盖才更新。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-policy-conflict.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-policy-conflict A1 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-policy-conflict A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：冲突声明以 POLICY_CONFLICT 拒绝且不覆盖账本原策略，冲突被记录；显式 force 才更新（A1）";
+  },
+  "us-wxr-tenant-policy-conflict.A2": () => {
+    // 真跑 PG 共享账本：相同声明幂等成功不记冲突；冲突在 snapshot 与调度器 tenant_policy_conflict 事件中可见。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-policy-conflict.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-policy-conflict A2 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-policy-conflict A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：相同声明幂等成功，冲突在账本 snapshot 与 tenant_policy_conflict 事件中可见（A2）";
+  },
+  "us-wxr-tenant-weighted-shared.A1": () => {
+    // 真跑 PG 共享账本：两租户 weight 3:1 竞争准入 12 轮，SWRR 胜出序列计数恰为 3:1（非 FIFO 1:1）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/tenant-weighted-shared.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-weighted-shared A1 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-weighted-shared A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：共享账本 weight 3:1 两租户 12 轮竞争，SWRR 派发计数 9:3 符合权重（A1）";
+  },
+  "us-wxr-tenant-weighted-shared.A2": () => {
+    // 真跑 PG 共享账本：缺省 weight=1 退化为公平轮转（8 轮 4:4）；权重更新后下一轮起按新权重派发。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/tenant-weighted-shared.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 90_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`tenant-weighted-shared A2 未产出 pass 1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`tenant-weighted-shared A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑 PG：缺省权重 1 公平轮转（8 轮 4:4），权重更新后下一轮起按新权重 1:3 派发（8 轮 2:6）（A2）";
   },
   "us-wxr-lease-semantics.A1": () => {
     // 真跑 execution-lease：serving 租约心跳停超时 → 回收为 expired 且 attempt+1，

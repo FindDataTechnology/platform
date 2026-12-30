@@ -1,0 +1,111 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "共享租户配额账本的每个槽位新增归属与心跳（heartbeat_at）及可注入 TTL 的过期回收（us-wxr-tenant-slot-reclaim）：崩溃/被 kill 的 runner 副本不再续约，超过 TTL 的槽位在下一次准入、waiter 轮询或显式 sweep 时被原子回收并让新请求获槽；存活副本通过周期心跳续约不被误收；正常 release 保持幂等，已释放/已回收槽位不会被二次放行（不会误删新持有者槽位）。",
+    "changes": [
+      {
+        "area": "agent-runner/tenant-quota-ledger.mjs",
+        "description": "slots 表新增 heartbeat_at（ensureSchema 原地 ALTER TABLE ADD COLUMN + 用 acquired_at 回填，老账本无需停机迁移）；acquire/tryAcquireDirect/tryAdmitWaiter 写入 heartbeat_at=acquired_at；新增 renewSlot 与 lease.renew()：仅在心跳未过期且 runner_id 归属匹配时刷新 heartbeat_at，过期槽位绝不被迟到续约复活（expired=false/gone=false 区分）；账本级自动心跳定时器（默认 TTL/3，unref 定时器，无活跃 lease 即清除；heartbeatIntervalMs=0 时仅手动 renew）；tryAcquireDirect 与 tryAdmitWaiter 在租户 advisory lock 内、计数前回收本租户过期槽位，olderReady 查询不计其他租户的过期槽位；新增显式 reclaimExpired({tenant})；每次回收产出结构化记录：tenant_slot_reclaimed 事件（subscribe 监听器）、JSON 日志行（log.warn）、有界 listReclaims() 历史；snapshot 增加 slotTtlMs 与每槽 heartbeatAt/expiresAt/expired；slotTtlMs 未设置（null/0）保持旧行为（槽位仅 release 才释放）。"
+      },
+      {
+        "area": "agent-runner/scheduler.js",
+        "description": "TenantFairQueue 在注入共享账本时订阅账本结构化事件，把 tenant_slot_reclaimed 转发到自身 onEvent 汇（→ ChildManager fleet events），close() 时退订；准入状态机与进程内默认模式未改动。"
+      },
+      {
+        "area": "agent-runner/config.js",
+        "description": "新增 AGENT_RUNNER_TENANT_SLOT_TTL_MS（默认 60000ms；设为 0 关闭过期回收保持旧行为）与 AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS（可选，未设置为 TTL/3 由账本计算）。"
+      },
+      {
+        "area": "agent-runner/index.js",
+        "description": "把 tenantSlotTtlMs/tenantSlotHeartbeatMs 传入 createPostgresTenantQuotaLedger，并在启动日志输出 slot_ttl_ms 与 heartbeat_ms，便于确认线上生效的 TTL/心跳配置。"
+      },
+      {
+        "area": "agent-runner/test/tenant-slot-reclaim.test.mjs（新增）",
+        "description": "新增 6 条测试：A1 真实独立子进程扮演崩溃副本（拿到槽位后 process.exit(0) 不 release，心跳随进程消亡），注入短 TTL 到期后另一副本的新请求经真实 PostgreSQL 共享账本回收过期槽位并获槽，断言 tenant_slot_reclaimed 事件/JSON 日志/账本历史/manager fleet 事件字段与 snapshot，并验证已回收槽位旧 id 的迟到 release 不误删新槽位；A2 存活副本默认心跳跨 >2 个 TTL 槽位不被回收（heartbeatAt 递增、expired=false、无回收记录）且仍占配额使另一副本请求排队，正常 release 后放行排队请求，release 二次调用与旧槽位 id release 幂等；waiter 轮询路径回收并放行排队请求（触发 trigger=admit_waiter）；注入时钟验证 renew/过期不复活/显式 sweep/释放与回收幂等/TTL 关闭保持旧行为；旧版无 heartbeat_at 的 slots 表 ensureSchema 原地迁移并回填；配置默认值。无 PostgreSQL 时 5 条 PG 用例带原因显式 skip。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记蓝图故事 us-wxr-tenant-slot-reclaim 的 A1/A2 story-evidence 判据：分别以 --test-name-pattern ^A1/^A2 真跑 agent-runner/test/tenant-slot-reclaim.test.mjs 并要求 # pass 1 / # fail 0。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs",
+        "result": "tests 6 / pass 6 / fail 0 / skipped 0 / duration_ms 4402.85，退出码 0（A1、A2、waiter 轮询回收、注入时钟语义、旧表原地迁移、配置默认值全通过；PG 用例真跑本机 127.0.0.1:5432 agent_runner_test 隔离 schema 并清理）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test agent-runner/test/tenant-quota-shared.test.mjs agent-runner/test/tenant-slot-reclaim.test.mjs agent-runner/test/tenant-fairness.test.mjs",
+        "result": "tests 20 / pass 20 / fail 0 / skipped 0 / duration_ms 3624.59，退出码 0（既有共享账本 6/6、进程内公平队列 8/8 无回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-slot-reclaim --scenario A1",
+        "result": "pass us-wxr-tenant-slot-reclaim.A1: 真跑 PG：崩溃副本未 release 的槽位超过 TTL 后被另一副本新请求回收并获槽，回收有结构化事件/日志记录（A1），exit=0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-slot-reclaim --scenario A2",
+        "result": "pass us-wxr-tenant-slot-reclaim.A2: 真跑 PG：存活副本心跳续约 >1 TTL 不被误回收，正常 release 幂等、已释放/已回收槽位不二次放行（A2），exit=0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-concurrency=1 agent-runner/test/*.test.mjs",
+        "result": "tests 256 / pass 254 / fail 0 / skipped 2 / duration_ms 27848.68，退出码 0（串行全量 agent-runner 回归；2 条 skip 为 darwin 上 Windows Job Object / Linux cgroup v2 平台检查）",
+        "status": "passed"
+      },
+      {
+        "command": "env -u AGENT_RUNNER_TENANT_QUOTA_PG_URL -u FLOTILLA_PG_URL PGPORT=1 node --test agent-runner/test/tenant-slot-reclaim.test.mjs",
+        "result": "tests 6 / pass 1 / fail 0 / skipped 5，退出码 0（无 PostgreSQL 时 PG 用例显式 skip 并给出原因，不伪造通过）",
+        "status": "passed"
+      },
+      {
+        "command": "npx biome check agent-runner/tenant-quota-ledger.mjs agent-runner/scheduler.js agent-runner/config.js agent-runner/index.js agent-runner/test/tenant-slot-reclaim.test.mjs scripts/test-wanxing-runtime-stories.mjs && node --check <同上 6 文件> && git diff --check",
+        "result": "Checked 6 files in 83ms. No fixes applied.（仅 biome.json schema 版本提示，无 error）；node --check 全部 SYNTAX_OK；git diff --check 无输出 DIFF_CHECK_OK",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "过期回收按需惰性触发（下一次准入、waiter 轮询或显式 reclaimExpired）；没有后台周期 sweep，因此无新请求时过期行会留在账本里，snapshot 以 expired=true 暴露但不自动删除。",
+      "共享账本启用时 TTL 默认 60s（心跳 TTL/3）：若存活 runner 的事件循环阻塞超过一个 TTL，其槽位可能被其他副本视为过期并回收，瞬时存在超发窗口（与 execution-lease 租约语义一致）；可用 AGENT_RUNNER_TENANT_SLOT_TTL_MS=0 关闭或调大 TTL。",
+      "A1/A2 在本地真实 PostgreSQL 单机多连接上验证；未在真实多主机/多 pod runner 集群做 kill 故障注入。",
+      "心跳定时器为每账本一个 setInterval；lease 未释放且进程存活时会持续续约（符合存活副本语义），若业务希望不同副本采用不同 TTL，当前所有副本共享同一 deadline 计算口径（各自 now()-self ttl）。"
+    ],
+    "followUps": [
+      "在批次 CI / 共享 PostgreSQL 的多副本 runner 环境做一次真实 kill 演练（重启/删除 pod 后确认另一副本在 TTL 后获槽且记录 tenant_slot_reclaimed 事件）。",
+      "如需无新请求时也主动清理过期槽位（或用于监控告警），可在 manager 周期循环调用 ledger.reclaimExpired() 并转发事件。",
+      "后续可把 TTL/心跳参数写入部署 runbook 与 manifest 默认值，并在监控侧消费 tenant_slot_reclaimed 事件计数。"
+    ]
+  },
+  "refs": [
+    { "id": "ledger", "path": "../../../../../agent-runner/tenant-quota-ledger.mjs" },
+    { "id": "scheduler", "path": "../../../../../agent-runner/scheduler.js" },
+    { "id": "config", "path": "../../../../../agent-runner/config.js" },
+    { "id": "index", "path": "../../../../../agent-runner/index.js" },
+    { "id": "tests", "path": "../../../../../agent-runner/test/tenant-slot-reclaim.test.mjs" },
+    { "id": "story-evidence", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全变更摘要：记录共享租户配额账本槽位心跳/TTL 过期回收（us-wxr-tenant-slot-reclaim）在 tenant-quota-ledger.mjs/scheduler.js/config.js/index.js 的实现、新增 6 条测试与 A1/A2 story 判据真跑结果（6/6、story A1/A2 pass、相关 20/20、agent-runner 串行 254/254 且 2 平台 skip、无 PG 显式 skip 5、biome 与 git diff --check 通过）、残余风险与后续事项；状态置 review。"
+    }
+  ]
+}
