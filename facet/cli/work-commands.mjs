@@ -86,7 +86,7 @@ export const WORK_USAGE = [
   "  audit [--space <a,b>] [--now <iso|ms>]",
   "          (lane health: pending / due / dead-window / failed per space,",
   "           which lanes a live node actually serves, and the problems:",
-  "           pending_without_window, unserved_space. Exit 1 when not ok.)",
+  "           pending_without_window, stale_working, unserved_space. Exit 1 when not ok.)",
   "",
   "common options: --root <dir> --space <name> --holder <id> --harness <name>",
   "                --cwd <abs dir> --json",

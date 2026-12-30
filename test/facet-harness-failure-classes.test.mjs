@@ -57,16 +57,20 @@ function runWith(turns, extra = {}) {
 test("failure classes: stopReason + error text taxonomy", () => {
   assert.deepEqual([...HARNESS_FAILURE_CLASSES], ["agent_failed", "agent_incomplete", "agent_blocked", "infra_failed", "quota_exhausted", "cancelled"]);
   assert.deepEqual(classifyHarnessFailure({ stopReason: "cancelled" }), { failureClass: "cancelled", retryable: false });
-  assert.deepEqual(classifyHarnessFailure({ stopReason: "quota_exceeded", message: "x" }), { failureClass: "quota_exhausted", retryable: true });
-  assert.deepEqual(classifyHarnessFailure({ message: "429 Too Many Requests" }), { failureClass: "quota_exhausted", retryable: true });
-  assert.deepEqual(classifyHarnessFailure({ message: "今日额度已用完，请明天再试" }), { failureClass: "quota_exhausted", retryable: true });
+  // 额度耗尽不是抖动：在同一个 tick 里重试只会继续撞墙，还会拖住人工信号
+  // （e2ccb8c3aa 的明确裁决）。所以 quota 一律不可重试，如实结算。
+  assert.deepEqual(classifyHarnessFailure({ stopReason: "quota_exceeded", message: "x" }), { failureClass: "quota_exhausted", retryable: false });
+  // 限流/429 也归入额度类且不可重试：同一个 tick 里再撞只会更晚发出人工信号，
+  // 恢复由 goal 侧的 quota 等待（auto-continue）负责，而不是这里原地重试。
+  assert.deepEqual(classifyHarnessFailure({ message: "429 Too Many Requests" }), { failureClass: "quota_exhausted", retryable: false });
+  assert.deepEqual(classifyHarnessFailure({ message: "今日额度已用完，请明天再试" }), { failureClass: "quota_exhausted", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "max_tokens" }), { failureClass: "infra_failed", retryable: true });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "error", message: "" }), { failureClass: "infra_failed", retryable: true });
   assert.deepEqual(classifyHarnessFailure({ message: "ACP process exited (code 1)" }), { failureClass: "infra_failed", retryable: true });
   assert.deepEqual(classifyHarnessFailure({ message: "401 unauthorized" }), { failureClass: "infra_failed", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ code: "AUTH_FAILED", message: "x" }), { failureClass: "infra_failed", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "refusal" }), { failureClass: "agent_failed", retryable: false });
-  assert.equal(isRetryableHarnessFailure({ message: "rate limit exceeded" }), true);
+  assert.equal(isRetryableHarnessFailure({ message: "rate limit exceeded" }), false, "限流交给 goal 侧 quota 等待，不在 tick 内重试");
   assert.equal(isRetryableHarnessFailure({ stopReason: "cancelled", message: "rate limit" }), false);
 });
 
@@ -82,21 +86,23 @@ test("quota notice under end_turn is not a normal end; structured RESULT/REASON 
   assert.equal(parseTurnDeclaration("RESULT: incomplete\n...\nRESULT: done").status, "done");
 });
 
-test("executor: quota-wrapped end_turn fails closed as quota_exhausted and retries with same session", async () => {
+test("executor: quota-wrapped end_turn fails closed as quota_exhausted without burning a retry", async () => {
   const turns = [
     { text: "今日额度已用完，请稍后重试", stopReason: "end_turn" },
     { text: "ok\nRESULT: done\nREASON: finished", stopReason: "end_turn" },
   ];
   const { store, engine } = runWith(turns, { input: { prompt: "p", harnessRetry: { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 5 } } });
   const res = await engine.tick(T0 + MIN);
-  assert.equal(res.settled[0].state, "committed");
+  // 即便卡上写了 3 次重试，额度墙也不吃第二次：一次就如实收尾，并留下
+  // 可被监控认出的 quota_exhausted 类，而不是把它混进 infra 抖动里。
+  assert.equal(res.settled[0].state, "predicate_failed");
   const task = engine.get("t1");
-  assert.equal(task.failureClass, null);
+  assert.equal(task.failureClass, "quota_exhausted");
   const [ev] = store.listRecords("evidence", { taskId: "t1" });
-  assert.equal(ev.evidence.facts.attempts, 2);
-  assert.equal(ev.evidence.facts.attemptHistory[0].failureClass, "quota_exhausted");
-  assert.equal(ev.evidence.facts.attemptHistory[0].retryable, true);
-  assert.equal(ev.evidence.evidence.turnDeclaration.status, "done");
+  // 没有 attemptHistory 恰恰说明没有发生第二次尝试：额度墙一次就收。
+  const history = ev.evidence.facts?.attemptHistory ?? ev.evidence.attemptHistory ?? [];
+  assert.equal(history.length, 0, "额度失败不重试：不留重试历史");
+  assert.equal(task.runs, 1, "这张卡只被执行了一次");
 });
 
 test("executor: RESULT incomplete fails with agent_incomplete; RESULT blocked fails with agent_blocked", async () => {

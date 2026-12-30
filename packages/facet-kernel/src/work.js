@@ -1061,7 +1061,10 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
     async execute(task) {
       const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
       const cardRetry = task?.card?.input?.harnessRetry;
-      const retryPolicy = normalizeRetryPolicy(retry ?? cardRetry);
+      // Precedence: the card's own policy, then the host's, then the bounded
+      // default that keeps a transient harness startup failure from settling
+      // the card.
+      const retryPolicy = normalizeRetryPolicy(cardRetry ?? retry ?? DEFAULT_HARNESS_RETRY);
       const maxAttempts = retryPolicy ? retryPolicy.maxAttempts : 1;
       const history = [];
       let lastFailure = null;
@@ -1282,6 +1285,16 @@ function normalizeRetryPolicy(raw) {
   if (maxAttempts <= 1) return null;
   return { maxAttempts, baseDelayMs, maxDelayMs };
 }
+
+// A harness that never comes up (ACP initialize failing because the agent
+// process died, a rate-limit, a dropped transport) is an ENVIRONMENT failure,
+// not a verdict on the card: the turn never happened. Settling a one-shot card
+// on the first such blip burns real work — measured 2026-12-30 on the content
+// lane, where five cards settled `predicate_failed` on `ACP initialize failed:
+// ACP agent exited (code 3)` and the same cards passed on a later attempt.
+// So the default gives a retryable failure a couple of in-run retries unless
+// the card pins its own `input.harnessRetry`.
+const DEFAULT_HARNESS_RETRY = Object.freeze({ maxAttempts: 3, baseDelayMs: 3000, maxDelayMs: 20000 });
 
 // Environment failures (quota/rate-limit/429/transport/ACP process exit) must
 // not burn the goal's logical local attempt: the conversation survives, the

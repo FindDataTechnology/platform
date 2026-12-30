@@ -806,3 +806,66 @@ test("legacy createHarnessExecutor stays exported and keeps its adapter start/tu
   assert.equal(store.listRecords("ledger", { taskId: "legacy-harness" })[0].output, "legacy ok");
   assert.equal(kernelLegacyExecutor, createHarnessExecutor, "index re-exports the legacy executor unchanged");
 });
+
+// ── 瞬时的 harness 起不来，不该打死一张一次性卡 ──────────────────────────
+// 2026-12-30 内容线实测：五张卡因为 `ACP initialize failed: ACP agent exited
+// (code 3)` 当场 predicate_failed，同一批卡稍后重跑就过了。环境失败不是卡
+// 的结论，默认给可重试失败两次重试机会。
+
+function transientSession({ failures = 1, error = new Error("ACP agent exited (code 3, signal null)"), calls }) {
+  let attempts = 0;
+  return {
+    async open() {
+      attempts += 1;
+      calls.opens = attempts;
+      if (attempts <= failures) throw error;
+      return {
+        async turn() { calls.turns.push("turn"); return { text: "ok", stopReason: "end_turn" }; },
+        async stop() { calls.stops += 1; },
+      };
+    },
+    get attempts() { return attempts; },
+  };
+}
+
+test("默认重试：ACP 起不来的可重试失败会在同一次执行内重试并跑成功", async () => {
+  const calls = { turns: [], stops: 0, opens: 0 };
+  const transient = transientSession({ failures: 1, calls });
+  const executor = createSessionHarnessExecutor({ openSession: () => transient.open() });
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("acp-blip", { acceptance: [{ id: "out", kind: "output-contains", expect: "ok" }] }), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "committed", "第二次尝试成功就该 committed");
+  assert.equal(transient.attempts, 2, "第一次失败 + 第二次成功");
+  assert.equal(store.getTask("acp-blip").state, "committed");
+});
+
+test("默认重试不是无限：三次都起不来仍然如实失败", async () => {
+  const calls = { turns: [], stops: 0, opens: 0 };
+  const transient = transientSession({ failures: 99, calls });
+  const executor = createSessionHarnessExecutor({ openSession: () => transient.open() });
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("acp-dead", { acceptance: [{ id: "out", kind: "output-contains", expect: "ok" }] }), { now: T0 });
+
+  const result = await engine.tick(T0 + MIN);
+  assert.equal(result.settled[0].state, "predicate_failed");
+  assert.equal(transient.attempts, 3, "默认上限三次，绝不放任无限重试");
+});
+
+test("卡自己写 harnessRetry.maxAttempts=1 时，一次失败就结算（不偷偷重试）", async () => {
+  const calls = { turns: [], stops: 0, opens: 0 };
+  const transient = transientSession({ failures: 99, calls });
+  const executor = createSessionHarnessExecutor({ openSession: () => transient.open() });
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, holder: "A", executors: [executor] });
+  engine.declare(harnessCard("acp-strict", {
+    input: { prompt: "do the thing", harnessRetry: { maxAttempts: 1 } },
+    acceptance: [{ id: "out", kind: "output-contains", expect: "ok" }],
+  }), { now: T0 });
+
+  await engine.tick(T0 + MIN);
+  assert.equal(transient.attempts, 1, "显式 maxAttempts=1 就是一次");
+});
