@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as connectorCredentials from "../../connector-credentials.js";
 import { getConnectorCredential } from "../../db.js";
+import { connectorAbilityDescriptor, listConnectorProviders } from "../../lib/connector-ability.js";
 
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
 
@@ -151,6 +152,23 @@ export function projectInventory(connectionRows, declaredProviders) {
 
 export function registerConnectorRoutes(ctx) {
   const { app, db } = ctx;
+
+  // Connector is a FACET global Ability; these two read-only routes expose the
+  // provider contract/status without credentials. The default provider is
+  // OpenConnector; unknown FACET_CONNECTOR_PROVIDER fails closed.
+  app.get("/api/connector/providers", (_req, res) => {
+    res.setHeader("cache-control", "no-store");
+    res.json({ ok: true, providers: listConnectorProviders() });
+  });
+
+  app.get("/api/connector/ability", (_req, res) => {
+    try {
+      res.setHeader("cache-control", "no-store");
+      res.json({ ok: true, ...connectorAbilityDescriptor() });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err?.code || "connector_ability_unavailable", message: String(err?.message || err) });
+    }
+  });
 
   app.get("/api/connector/connection", (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
