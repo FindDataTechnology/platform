@@ -6,6 +6,7 @@
 //   node scripts/domain-pattern.mjs validate [--json] [--strict] [--repo <dir>]
 //   node scripts/domain-pattern.mjs plan   --domain <id> [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs verify --domain <id> [--json] [--strict] [--repo <dir>]
+//   node scripts/domain-pattern.mjs verify --all [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--json] [--repo <dir>]
 //
 // Exit codes: 0 clean, 1 gaps / validation errors / --strict unmet, 2 usage error.
@@ -17,6 +18,7 @@ import {
   loadPatternMap,
   planDomainPattern,
   validateDomainPatterns,
+  verifyAllDomainPatterns,
   verifyDomainPattern,
 } from "../lib/domain-pattern.js";
 
@@ -27,6 +29,7 @@ function parseArgs(argv) {
     if (a === "--json") args.json = true;
     else if (a === "--strict") args.strict = true;
     else if (a === "--write") args.write = true;
+    else if (a === "--all") args.all = true;
     else if (a === "--repo") args.repo = argv[++i];
     else if (a === "--domain") args.domain = argv[++i];
     else if (a.startsWith("--")) {
@@ -84,8 +87,22 @@ function main() {
   }
 
   if (cmd === "plan" || cmd === "verify" || cmd === "apply") {
+    if (cmd === "verify" && args.all) {
+      const portfolio = verifyAllDomainPatterns({ root });
+      if (args.json) console.log(JSON.stringify(portfolio, null, 2));
+      else if (portfolio.error) console.error(`verify --all 失败：${portfolio.error}`);
+      else {
+        const c = portfolio.counts;
+        console.log(`全量 verify：${c.domains} 个领域  ok=${c.ok} gap=${c.gap} exempt=${c.exempt} unpinned=${c.unpinned}  gates pass=${c.gatePass} gap=${c.gateGap} pending=${c.gatePending}`);
+        for (const r of portfolio.rows) {
+          const open = r.openGates.length ? `  open=${r.openGates.map((g) => `${g.id}(${g.status})`).join(",")}` : "";
+          console.log(`  [${r.status}] ${r.domain}  ${r.pattern ?? "-"}  pass=${r.gatesPass}/${r.gatesPass + r.gatesGap + r.gatesPending}${open}`);
+        }
+      }
+      process.exit(portfolio.ok ? 0 : 1);
+    }
     if (!args.domain) {
-      console.error(`${cmd} 需要 --domain <id>`);
+      console.error(`${cmd} 需要 --domain <id>（verify 可用 --all）`);
       process.exit(2);
     }
     if (cmd === "plan") {

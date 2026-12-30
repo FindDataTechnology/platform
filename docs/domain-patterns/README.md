@@ -128,10 +128,10 @@
 ## 10. 试点与铺开状态（2026-12-31）
 
 **代码与门禁**
-- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `applyDomainPattern`；
-- `scripts/domain-pattern.mjs`：`list / validate / plan / verify / apply [--write] [--json] [--repo <dir>]`；
+- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern`、`pinBlueprintPatternText`；
+- `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply [--write] [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表），`--json` 输出 `domain-pattern-portfolio/v1`；
 - `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`）：校验 5 套范式、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` warning，`behind` 计数；`--strict` 下未 pin 失败）；
-- `lib/domain-pattern.test.mjs`（10 条测试）。
+- `lib/domain-pattern.test.mjs`（13 条测试，与 `scripts/domain-docs-patrol.test.mjs` 合计 19 条）。
 
 **领域 pin（15/17）**
 - `retrieval-catalog@0.1.0`：`serious-text`、`gov-politics`、`education`
@@ -143,12 +143,12 @@
 
 **评估器覆盖**：5 套范式的验收门评估器均已实现（基于蓝图故事状态/验收文本、domains.json 条目、solution 实例的结构化判定）；未知门 id 仍返回 `pending`。solution 实例解析按 `objects/instances/*/instance.json` 中 `kind=capability-solution` 且 `domain=<domain>` 匹配，优先 `<domain>-solution`（例：`serious-text` 解析到 `objects/instances/legal-solution-abilities/instance.json`）。
 
-**当前 verify 结果（如实报 gap，不伪造 pass）**
+**当前 verify --all 汇总（2026-12-31，如实报 gap，不伪造 pass）**
+- 17 领域：`ok=3`（`serious-social`、`video-creation`、`wanxing`）、`gap=12`、`exempt=2`（`facet`、`yizuo-platform`）、`unpinned=0`；门禁 32 pass / 23 gap / 0 pending；
 - 15 个已 pin 领域的结构模块全部 ok；
-- `education`：`sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
-- `investment-research`：`reproducible-sample` / `evidence-chain` / `freshness` pass，`calibration` gap；
-- `serious-text`：`sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
-- 其他 analysis-workbench 领域普遍 `calibration` gap；transaction-fulfillment 领域普遍缺 `state-machine-tests` / `idempotency` / `after-sales-path` 的 ready 证据（`erp` 的 `reconciliation` pass）；
+- 3 个 retrieval-catalog 领域（`serious-text` / `gov-politics` / `education`）：3 门 pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
+- 5 个 analysis-workbench 领域（`law-workbench` / `data-ontology` / `bench` / `investment-research` / `marketing`）：3 门 pass，`calibration` gap；
+- 4 个 transaction-fulfillment 领域：`securities-trading` / `commitment-market` / `ecommerce` 4 门全 gap；`erp` 仅 `reconciliation` pass，其余 3 门 gap；
 - `video-creation`（execution-tooling）3 门全 pass；`serious-social` / `wanxing`（surface-entry）2 门全 pass。
 
 **版本落后巡检**
@@ -156,5 +156,5 @@
 - `domain-docs-patrol` 增加 `patternLag` 段：有落后领域时 `ok=false`、`--strict` 失败；`--enqueue` 同时调用 `enqueuePatternLagChanges` 生成幂等升级 change `openspec/changes/domain-pattern-<domain>/`（proposal + tasks：升 pin、跑 verify、复查门禁），不自动改蓝图。
 
 **试点边界**
-- `apply` 只自动补缺失的蓝图 `pattern:` 行（仍需人工抬 version 与补 history）；不自动生成 solution 实例或业务流程代码；
+- `apply --write` 对缺失 pin 的蓝图做整套确定性补登：`version` +1、`updated` 改为执行日、在 `updated:` 后插入 `pattern: <id>@<version>`、在 `history` 顶部（无 history 则新建）补一条带日期的记录；已有 pin 的蓝图拒绝覆盖（幂等：再次 apply 无动作）。不自动生成 solution 实例或业务流程代码；
 - 未过门项与 draft 故事按现有方式进入 Tide 待办闭环。
