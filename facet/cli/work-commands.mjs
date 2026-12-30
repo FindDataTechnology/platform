@@ -88,11 +88,12 @@ export const WORK_USAGE = [
   "                --capabilities <a,b>                     what this node offers",
   "                --projects '<json id→path>'              projects hosted here (env FACET_WORK_PROJECTS)",
   "node width:     --slots <n>                             due cards one tick runs at once on this node",
-  "acceptance:     --strict-acceptance                     harness cards must carry an artifact assertion",
-  "                                                        (env FACET_WORK_STRICT_ACCEPTANCE)",
-  "                --strict-acceptance-spaces <a,b>         only these spaces are gated",
-  "                                                        (env FACET_WORK_STRICT_ACCEPTANCE_SPACES)",
   "                                                        (env FACET_WORK_SLOTS; default 1 = strictly serial)",
+  "acceptance:     default ON — a harness card must carry one artifact assertion",
+  "                --no-strict-acceptance                   turn the gate off (env FACET_WORK_STRICT_ACCEPTANCE=0)",
+  "                --acceptance-exempt-spaces <a,b>         exempt lanes from the gate",
+  "                                                        (env FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES)",
+  "                --strict-acceptance                      force the gate on (env FACET_WORK_STRICT_ACCEPTANCE=1)",
   "                --node-profile '<json>'                  node hardware/os profile (env FACET_WORK_NODE_PROFILE)",
   "                                                         e.g. '{\"cpu\":8,\"mem\":16,\"disk\":200,\"gpu\":1,\"os\":\"linux\"}'",
   "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
@@ -100,7 +101,7 @@ export const WORK_USAGE = [
   "                --tool-capabilities <a,b>                capabilities this tool executor advertises (env FACET_WORK_TOOL_CAPABILITIES)",
 ].join("\n");
 
-const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions"]);
+const BOOLEAN_FLAGS = new Set(["json", "once", "help", "allow-all-permissions", "strict-acceptance", "no-strict-acceptance"]);
 
 function parseWorkArgs(argv) {
   const flags = {};
@@ -411,21 +412,31 @@ const openSession = deps.openSession ?? (async (task, meta = {}) => {
     throw usageError("--node-stale-ms must be a positive number");
   }
 
-  // Acceptance strictness is opt-in: `--strict-acceptance` (or
-  // FACET_WORK_STRICT_ACCEPTANCE=1) gates every harness card, while
-  // FACET_WORK_STRICT_ACCEPTANCE_SPACES="content-a,content-b" gates the listed
-  // spaces only — the content/video spaces, without re-gating the 500-odd code
-  // cards already in the ledger.
+  // Acceptance strictness is ON by default (the kernel default): a harness card
+  // must carry an objective assertion. Escape hatches, in increasing width:
+  //   --no-strict-acceptance / FACET_WORK_STRICT_ACCEPTANCE=0   turn it off
+  //   --acceptance-exempt-spaces a,b                           exempt lanes
+  //     (env FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES)
+  //   --strict-acceptance                                       force it on
+  //     (env FACET_WORK_STRICT_ACCEPTANCE=1) even where an exempt list says otherwise
   const truthy = (v) => ["1", "true", "yes", "on"].includes(String(v ?? "").trim().toLowerCase());
-  const strictAcceptance = truthy(flags["strict-acceptance"] ?? env.FACET_WORK_STRICT_ACCEPTANCE);
-  const strictAcceptanceSpaces = String(flags["strict-acceptance-spaces"] ?? env.FACET_WORK_STRICT_ACCEPTANCE_SPACES ?? "")
+  const falsy = (v) => ["0", "false", "no", "off"].includes(String(v ?? "").trim().toLowerCase());
+  const rawStrict = flags["strict-acceptance"] === true
+    ? "1"
+    : flags["no-strict-acceptance"] === true
+      ? "0"
+      : (flags["strict-acceptance"] !== undefined ? flags["strict-acceptance"] : env.FACET_WORK_STRICT_ACCEPTANCE);
+  const strictAcceptance = rawStrict === undefined || rawStrict === null || rawStrict === ""
+    ? true
+    : truthy(rawStrict) && !falsy(rawStrict);
+  const strictAcceptanceExemptSpaces = String(flags["acceptance-exempt-spaces"] ?? env.FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES ?? "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
 
   let engine;
   try {
-    engine = createWorkEngine({ store, space, holder, node, capabilities, projects, profile, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs, strictAcceptance, strictAcceptanceSpaces });
+    engine = createWorkEngine({ store, space, holder, node, capabilities, projects, profile, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs, strictAcceptance, strictAcceptanceExemptSpaces });
   } catch (err) {
     try { store.close(); } catch { /* keep the original error */ }
     throw err;

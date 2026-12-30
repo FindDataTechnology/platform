@@ -1523,7 +1523,7 @@ export function assertObjectiveAcceptance(card) {
   }
 }
 
-export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceSpaces = [] } = {}) {
+export function validateRunCard(card, { strictAcceptance = false, strictAcceptanceExemptSpaces = [] } = {}) {
   if (!isObject(card)) fail("INVALID_CARD", "card must be an object");
   if (card.schema !== undefined && card.schema !== "run-card/1") fail("INVALID_CARD", `unsupported card schema '${card.schema}' (expected run-card/1)`);
   for (const key of FORBIDDEN_CARD_KEYS) {
@@ -1563,7 +1563,8 @@ export function validateRunCard(card, { strictAcceptance = false, strictAcceptan
   const acceptance = normalizeAcceptance(card.acceptance);
   // Opt-in strictness: global switch, or a space whitelist (content spaces).
   const spaceOfCard = typeof card.space === "string" ? card.space : null;
-  if (strictAcceptance === true || (spaceOfCard && Array.isArray(strictAcceptanceSpaces) && strictAcceptanceSpaces.includes(spaceOfCard))) {
+  const exempt = Array.isArray(strictAcceptanceExemptSpaces) ? strictAcceptanceExemptSpaces : [];
+  if (strictAcceptance === true && !(spaceOfCard && exempt.includes(spaceOfCard))) {
     assertObjectiveAcceptance({ ...card, acceptance });
   }
   const deadlineSeconds = Number(card.deadline?.seconds_max);
@@ -1659,11 +1660,14 @@ export function createWorkEngine({
   taskTtlMs = 300_000,
   nodeStaleMs = null,
   slots = 1,
-  // Opt-in acceptance strictness (see assertObjectiveAcceptance): global
-  // switch, or per-space opt-in so content spaces can demand real artifacts
-  // without re-gating every historical code card.
-  strictAcceptance = false,
-  strictAcceptanceSpaces = [],
+  // Acceptance strictness (see assertObjectiveAcceptance): DEFAULT ON. A card
+  // that runs on a harness must carry at least one assertion a machine can
+  // check against a real artifact — this lives in the engine, not in one CLI,
+  // because cards are also declared over HTTP, by the goal-loop adapter and by
+  // work cells; a rule only the CLI enforces is a rule nobody else obeys.
+  // Opt out per space (legacy lanes) or globally with strictAcceptance: false.
+  strictAcceptance = true,
+  strictAcceptanceExemptSpaces = [],
 } = {}) {
   if (!store || typeof store.putTask !== "function") fail("INVALID_STORE", "work engine needs a work store");
   // This node's steady-state concurrency: how many due cards one tick runs at
@@ -2397,7 +2401,7 @@ export function createWorkEngine({
     /** Declare a task envelope. Idempotent by card id. */
     declare(card, { now = Date.now(), id = null } = {}) {
       const nowMs = toMs(now);
-      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceSpaces });
+      const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceExemptSpaces });
       const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
       const existing = store.getTask(taskId);
       if (existing) return engine.get(taskId, { now: nowMs });
@@ -2445,7 +2449,7 @@ export function createWorkEngine({
       const nowMs = toMs(now);
       const task = store.getTask(id);
       if (!task) return null;
-      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceSpaces });
+      const normalized = validateRunCard({ ...card, id }, { strictAcceptance, strictAcceptanceExemptSpaces });
       assertNeedsResolvable(normalized, id, task.space ?? space);
       // A terminal row is not revived by an edit: a cancelled `abandoned` row
       // (nextAt already null — an interrupted one keeps its future window and

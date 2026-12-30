@@ -203,7 +203,7 @@ test("结算地板：执行器自报失败，验收碰巧通过也判 fail", asy
   assert.equal(verdict.floor.failureClass, "quota_exhausted");
 });
 
-test("严格验收：默认关，开启后跑 harness 的卡必须带产物型断言", () => {
+test("严格验收：校验函数本身不预设口径，明确要求时才拒弱验收", () => {
   const weak = {
     schema: "run-card/1",
     id: "weak",
@@ -213,22 +213,18 @@ test("严格验收：默认关，开启后跑 harness 的卡必须带产物型�
     budget: {},
     deadline: { seconds_max: 60 },
     allowed_harnesses: [],
-    cadence: { every: { number: 1, unit: "minute" }, anchor: new Date(T0).toISOString(), maxRuns: 1 },
+    cadence: { at: new Date(T0 + MIN).toISOString() },
     space: "content:promo",
   };
-  assert.doesNotThrow(() => validateRunCard(weak), "默认不收紧");
+  // validateRunCard 是校验原语，默认不做策略判断；策略在引擎层（默认开）。
+  assert.doesNotThrow(() => validateRunCard(weak));
 
   assert.throws(
     () => validateRunCard(weak, { strictAcceptance: true }),
     (err) => err.code === "CARD_WEAK_ACCEPTANCE",
   );
-  assert.throws(
-    () => validateRunCard(weak, { strictAcceptanceSpaces: ["content:promo"] }),
-    (err) => err.code === "CARD_WEAK_ACCEPTANCE",
-    "按 space 白名单收紧",
-  );
-  // 别的 space 不受影响
-  assert.doesNotThrow(() => validateRunCard(weak, { strictAcceptanceSpaces: ["content:other"] }));
+  // 豁免列表里的 space 放行
+  assert.doesNotThrow(() => validateRunCard(weak, { strictAcceptance: true, strictAcceptanceExemptSpaces: ["content:promo"] }));
   // 带产物断言就放行
   assert.doesNotThrow(() => validateRunCard({
     ...weak,
@@ -238,21 +234,41 @@ test("严格验收：默认关，开启后跑 harness 的卡必须带产物型�
   assert.doesNotThrow(() => validateRunCard({ ...weak, requires: { kinds: ["tool"], capabilities: [] } }, { strictAcceptance: true }));
 });
 
-test("严格验收：引擎级开关和 space 白名单都真的生效", () => {
+test("严格验收：引擎默认就收紧，豁免列表与全局关闭都真的生效", () => {
   const store = createWorkStore({ backend: "memory" });
-  const engine = createWorkEngine({ store, space: "content:promo", holder: "A", strictAcceptanceSpaces: ["content:promo"] });
-  const weakCard = (space) => ({
+  const weakCard = (space, id) => ({
     schema: "run-card/1",
-    id: `weak-${space}`,
+    id,
     input: { prompt: "x" },
     requires: { kinds: ["harness"], capabilities: [] },
     acceptance: [{ id: "judged", kind: "llm-judged", rubric: "ok" }],
     budget: {},
     deadline: { seconds_max: 60 },
     allowed_harnesses: [],
-    cadence: { every: { number: 1, unit: "minute" }, anchor: new Date(T0).toISOString(), maxRuns: 1 },
+    cadence: { at: new Date(T0 + MIN).toISOString() },
     space,
   });
-  assert.throws(() => engine.declare(weakCard("content:promo"), { now: T0 }), /CARD_WEAK_ACCEPTANCE|产物型|artifact/);
-  assert.ok(engine.declare(weakCard("code:paas"), { now: T0 }), "白名单外照旧可声明");
+
+  // 默认：任何 space 的 harness 弱验收卡都拒收
+  const strictDefault = createWorkEngine({ store, space: "content:promo", holder: "A" });
+  const isWeak = (err) => err.code === "CARD_WEAK_ACCEPTANCE";
+  assert.throws(() => strictDefault.declare(weakCard("content:promo", "w1"), { now: T0 }), isWeak);
+  assert.throws(() => strictDefault.declare(weakCard("tide", "w2"), { now: T0 }), isWeak, "没有“代码 space 例外”这种暗门");
+
+  // 豁免某个 space：只放行它
+  const exempt = createWorkEngine({ store, space: "legacy:lane", holder: "B", strictAcceptanceExemptSpaces: ["legacy:lane"] });
+  assert.ok(exempt.declare(weakCard("legacy:lane", "w3"), { now: T0 }), "豁免 space 照旧可声明");
+  assert.throws(
+    () => exempt.declare(weakCard("content:promo", "w4"), { now: T0 }),
+    (err) => err.code === "CARD_WEAK_ACCEPTANCE",
+  );
+
+  // 全局关闭：退回旧行为
+  const off = createWorkEngine({ store, space: "content:promo", holder: "C", strictAcceptance: false });
+  assert.ok(off.declare(weakCard("content:promo", "w5"), { now: T0 }), "显式关闭后不拦");
+
+  // 带产物断言始终放行（包括默认收紧的引擎）
+  const good = weakCard("content:promo", "w6");
+  good.acceptance = [...good.acceptance, { id: "mp4", kind: "artifact-exists", target: "out/x.mp4" }];
+  assert.ok(strictDefault.declare(good, { now: T0 }));
 });

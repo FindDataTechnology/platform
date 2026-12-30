@@ -63,23 +63,42 @@ facet_work.fleet.work_tasks.failureClass = 'quota_exhausted'
 facet_work.fleet.work_tasks.failureRetryable = false
 ```
 
-## 4. 严格验收（可选）：跑 harness 的卡必须带产物型断言
+## 4. 严格验收：默认就开，跑 harness 的卡必须有一条能机器核对的断言
 
-默认**关**。开了以后，`requires.kinds` 含 `harness` 的卡至少要有一条产物型断言
-（`artifact-exists` / `output-contains` / `file-contains` / `exit-code` / `command-succeeds`），
-只靠 `llm-judged` 不收，报 `CARD_WEAK_ACCEPTANCE`。
+**口径（2026-12-30 定）**：默认**开**，没有"内容 space 才严、代码 space 不算"的分叉。
+理由是这条规则问的不是"哪个产品线"，而是"这张卡有没有可以拿事实去核对的判据"——
+宣传片的成片、脚本文件的产出、爬虫的退出码，都该由断言说话；只写 `llm-judged` 的卡
+在默认口径下声明就被拒（`CARD_WEAK_ACCEPTANCE`），逼着当场把判据说清楚。
 
-- `--strict-acceptance` 或 `FACET_WORK_STRICT_ACCEPTANCE=1`：全局收紧。
-- `--strict-acceptance-spaces content-a,content-b` 或 `FACET_WORK_STRICT_ACCEPTANCE_SPACES`：
-  只收紧列出的 space —— 内容/视频 space 该严，几百张历史代码卡不被回头卡住。
+这条规则放进**内核引擎**（`createWorkEngine` 默认 `strictAcceptance: true`），不是只在
+CLI 里。卡不只从 CLI 声明：HTTP 路由、work cell、goal-loop 适配器都会 `declare`，
+只在一个 CLI 里生效的规则等于没生效。
 
-实测（`content:verify`，只有 `llm-judged` 的卡）：默认 `ok:true` 落地；加
-`--strict-acceptance` 或 white-list 命中后 `ok:false, code: CARD_WEAK_ACCEPTANCE`。
+判据类型（任一即可）：`artifact-exists` / `output-contains` / `file-contains` /
+`exit-code` / `command-succeeds`。注意后两类读的是执行器自报（success/exitCode），
+只是"自报成功"的下限；成片、脚本这类内容卡应写明 `artifact-exists` 或 `file-contains`。
+
+三层逃生口，由窄到宽：
+
+| 开关 | 效果 |
+| --- | --- |
+| `--acceptance-exempt-spaces a,b` / `FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES` | 只豁免这些 space（历史货架） |
+| `--no-strict-acceptance` / `FACET_WORK_STRICT_ACCEPTANCE=0` | 本次整体关闭 |
+| `--strict-acceptance` / `FACET_WORK_STRICT_ACCEPTANCE=1` | 强制开（覆盖豁免列表） |
+
+历史存量不受影响：这条闸门只在 `declare`/`update` 时判定，已入账的卡不会回头被拒。
+现网台账（`facet_work.fleet`，11 个 space、约 550 张卡）里只有 1 张 harness 卡是纯
+`llm-judged` 验收（就是上一轮验证时故意声明的那张），所以打开默认不砸任何在跑的活。
+
+实测（`content:verify`）：
+- 默认（不带任何参数）声明纯 `llm-judged` 卡 → `ok:false, CARD_WEAK_ACCEPTANCE`；
+- `--no-strict-acceptance` → 放行；`--acceptance-exempt-spaces content:verify` → 放行；
+- 带 `artifact-exists` 的卡在默认口径下照常通过。
 
 ## 测试
 
 ```
-node --test test/facet-work-plan-import.test.mjs     # 6 条：plan→work、波次、地板、严格验收
-node --test test/facet-work-*.test.mjs               # 150 条（147 pass / 0 fail / 3 skip：PG 用例需 FACET_WORK_STORE_TEST_URL）
+node --test test/facet-work-plan-import.test.mjs     # 7 条：plan→work、波次、地板、默认收紧口径
+node --test test/facet-work-*.test.mjs               # 151 条（148 pass / 0 fail / 3 skip：PG 用例需 FACET_WORK_STORE_TEST_URL）
 node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 ```
