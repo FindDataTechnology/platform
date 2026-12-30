@@ -7,7 +7,7 @@
 // email:null and the page's own auth-required affordances (login deep link)
 // take over.
 import { useEffect } from "react";
-import { useAuthStore } from "@/hooks/useAuth";
+import { useAuthStore } from "@platform/core/shared/hooks/useAuth";
 
 export function useAuthStoreShim() {
   useEffect(() => {

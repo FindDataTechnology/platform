@@ -1,0 +1,80 @@
+# add-workbench-runtime 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令（仓库根执行；packages/ds 无 node_modules，统一用 node 直跑 cli.mjs）。
+scenarios:
+  # us-workbench-spec-schema
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-1
+    kind: command-succeeds
+    target: 'node packages/ds/scripts/cli.mjs workbench check packages/facet-components/spec/examples/serious-text-board.json'
+    expect: "pass"
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-2
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "WIDGET_ABILITY_REQUIRED|SPEC_INLINE_RENDER_FORBIDDEN" packages/ds/test/workbench-check.test.mjs'
+    expect: "pass"
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-3
+    kind: command-succeeds
+    target: 'node --test --test-name-pattern "SURFACE_FIELD_NOT_ALLOWED" packages/ds/test/workbench-check.test.mjs'
+    expect: "pass"
+  - story: us-workbench-spec-schema
+    scenario: ac-spec-4
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/workbench-spec.test.mjs'
+    expect: "pass"
+
+  # us-widget-kit
+  - story: us-widget-kit
+    scenario: ac-wk-1
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/workbench-providers.test.mjs'
+    expect: "pass"
+  - story: us-widget-kit
+    scenario: ac-wk-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/iframe-source.test.mjs'
+    expect: "pass"
+  - story: us-widget-kit
+    scenario: ac-wk-3
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/action-form.test.mjs'
+    expect: "pass"
+
+  # us-surface-renderer
+  - story: us-surface-renderer
+    scenario: ac-sr-1
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec serious-text-board --structure-only'
+    expect: "pass"
+  - story: us-surface-renderer
+    scenario: ac-sr-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/workbench-unwired.test.mjs'
+    expect: "pass"
+  - story: us-surface-renderer
+    scenario: ac-sr-3
+    kind: command-succeeds
+    target: 'node --test test/workbench-spec-routes.test.mjs'
+    expect: "pass"
+
+  # us-dual-host-parity
+  - story: us-dual-host-parity
+    scenario: ac-dh-1
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec serious-text-board'
+    expect: "pass"
+  - story: us-dual-host-parity
+    scenario: ac-dh-2
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec serious-text-board --assert-unsupported-reported'
+    expect: "pass"
+  - story: us-dual-host-parity
+    scenario: ac-dh-3
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec investment-research-board --structure-only'
+    expect: "pass"
+  - story: us-dual-host-parity
+    scenario: ac-dh-4
+    kind: command-succeeds
+    target: 'node scripts/workbench-parity.mjs --spec knowledge-board --structure-only'
+    expect: "pass"

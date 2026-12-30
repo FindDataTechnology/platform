@@ -5,7 +5,7 @@
 // own pane; the header, tabs, and footer render outside it. Retry clears the
 // boundary state and remounts the child fresh.
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import i18n from "@/i18n";
+import i18n from "@platform/core/shared/i18n";
 
 interface ErrorBoundaryProps {
   children: ReactNode;

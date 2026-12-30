@@ -13,7 +13,7 @@ import {
   SAFE_BOTTOM_VAR,
   syncCopilotFrameClip,
   syncCopilotFrames,
-} from "@/lib/copilotDom";
+} from "@platform/core/shared/lib/copilotDom";
 
 function acpContextPanelOpen(): boolean {
   const panel = document.querySelector<HTMLElement>('[data-testid="acp-context-panel"]');

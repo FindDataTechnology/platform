@@ -20,12 +20,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConsoleBody } from "@/components/console/ConsoleBody";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
-import { StatusPill } from "@/components/ui/status-pill";
-import type { ConsoleViewModel } from "@/components/console/console-types";
+import { ConsoleBody } from "@platform/core/shared/components/console/ConsoleBody";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { Card } from "@platform/core/shared/components/ui/card";
+import { EmptyState, ErrorState, SkeletonList } from "@platform/core/shared/components/ui/states-kit";
+import { StatusPill } from "@platform/core/shared/components/ui/status-pill";
+import type { ConsoleViewModel } from "@platform/core/shared/components/console/console-types";
 import { HumanBoardView, type FleetView as HumanFleetView } from "./HumanBoardView";
 import {
   packDashboardHref,

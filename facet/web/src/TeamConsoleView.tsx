@@ -25,9 +25,9 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { TeamConsole } from "@/components/console/TeamConsole";
-import type { ConsoleViewModel } from "@/components/console/console-types";
-import { Button } from "@/components/ui/button";
+import { TeamConsole } from "@platform/core/shared/components/console/TeamConsole";
+import type { ConsoleViewModel } from "@platform/core/shared/components/console/console-types";
+import { Button } from "@platform/core/shared/components/ui/button";
 import { ConversationWindow } from "./ConversationTranscript";
 
 /** The secondary escape hatch; the conversation itself is in-page. */

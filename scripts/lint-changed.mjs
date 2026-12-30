@@ -91,7 +91,31 @@ function materializeCommitted(target, toRef) {
   registerTempDir(dir);
   materializedDir = dir;
   const written = [];
+  // Symlinks are source-of-truth elsewhere. `web/src/**` became relative symlinks
+  // into `packages/core/src/shared/**` (2026-12-31, interaction-surface): `git
+  // show` hands back the LINK TEXT, and biome then parses
+  // "../../../packages/..." as TypeScript, so every one of 267 links reported a
+  // fake "parse" error and the push gate blocked a tree that lints clean. The
+  // real files live under packages/, which CODE_PATH already covers, so skipping
+  // a mode-120000 entry loses no coverage. Judge the link itself: nothing in it
+  // can carry a lint violation.
+  const links = new Set();
+  try {
+    const listing = execFileSync("git", ["ls-tree", "-r", toRef, "--", ...target], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    for (const line of listing.split("\n")) {
+      // "<mode> <type> <sha>\t<path>"
+      const tab = line.indexOf("\t");
+      if (tab === -1) continue;
+      if (line.slice(0, tab).startsWith("120000")) links.add(line.slice(tab + 1));
+    }
+  } catch {
+    /* no listing: judge every file as before */
+  }
   for (const rel of target) {
+    if (links.has(rel)) continue;
     let buf;
     try {
       buf = execFileSync("git", ["show", `${toRef}:${rel}`], { maxBuffer: 64 * 1024 * 1024 });
@@ -105,7 +129,7 @@ function materializeCommitted(target, toRef) {
     writeFileSync(dest, buf);
     written.push(rel);
   }
-  return { dir, files: written };
+  return { dir, files: written, skipped: links.size };
 }
 
 function changedFiles() {
@@ -203,17 +227,19 @@ function judgeSource() {
     return { cwd: process.cwd(), files: target };
   }
   if (!toRef) return { cwd: process.cwd(), files: target };
-  const { dir, files } = materializeCommitted(target, toRef);
+  const { dir, files, skipped } = materializeCommitted(target, toRef);
   if (files.length === 0) {
     console.warn(`[lint-changed] ${toRef} 里没有可判的改动文件，回退工作树。`);
     return { cwd: process.cwd(), files: target };
   }
-  if (files.length < target.length) {
+  // Symlinks are skipped on purpose (their content is judged at the real path);
+  // only files the revision genuinely lacks deserve the worktree fallback note.
+  if (files.length + skipped < target.length) {
     // Named in the range but absent from that revision: judge the worktree copy
     // and SAY so, rather than quietly covering fewer files than it claimed.
     console.warn(
       `[lint-changed] ${target.length - files.length} 个文件在 ${toRef} 中不存在，按工作树判：` +
-        target.filter((f) => !files.includes(f)).join(", "),
+        target.filter((f) => !files.includes(f)).slice(skipped ? 0 : 0).join(", "),
     );
   }
   return { cwd: dir, files };

@@ -1,11 +1,11 @@
 // Lazy knowledge link graph (openspec: knowledge-onboarding-upkeep 4.2).
-// @xyflow/react rides this chunk only; the workspace falls back to the list
-// when the graph cannot render or the bundle is too large.
+// The canvas goes through the FD graph adapter, which lazily loads
+// @xyflow/react inside this chunk and paints with xyflowTheme tokens; the
+// workspace falls back to the list when the graph cannot render or is too large.
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Background, Controls, ReactFlow } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+import { GraphCanvas } from "@finddatatechnology/facet-components/adapters/graph";
 import type { KnowledgeGraph } from "@platform/core";
 
 const EDGE_BOUND = 400;
@@ -56,19 +56,18 @@ export default function KnowledgeGraphView({
   }
 
   return (
-    <div className="h-[420px] rounded border border-border">
-      <ReactFlow
+    <div className="overflow-hidden rounded border border-border">
+      <GraphCanvas
         nodes={nodes}
         edges={edges}
+        height={420}
         fitView
-        onNodeClick={(_e, node) => onOpen(node.id)}
         nodesDraggable
         nodesConnectable={false}
         elementsSelectable
-      >
-        <Background />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+        onNodeClick={(node) => onOpen(node.id)}
+        ariaLabel="knowledge graph"
+      />
     </div>
   );
 }

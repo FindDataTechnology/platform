@@ -95,6 +95,8 @@
   --fc-color-primary: var(--primary);
   --fc-color-primary-hover: var(--primary-deep);
   --fc-color-primary-fg: var(--primary-foreground);
+  /* 主色上的前景（按钮文字/图标）：与 primary-fg 同义，单独留名给「压在强调色块上」的场景。 */
+  --fc-color-on-primary: var(--fc-color-primary-fg);
   --fc-color-primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
   --fc-color-destructive: var(--destructive);
   --fc-color-destructive-hover: var(--destructive-deep);
@@ -115,9 +117,17 @@
   --fc-color-overlay: var(--scrim);
   --fc-radius: var(--radius);
   --fc-radius-sm: calc(var(--radius) * 0.6);
+  /* 中性档：组件里同时有 sm/lg 和直接用 md 的地方，md 就是语义半径原值。 */
+  --fc-radius-md: var(--fc-radius);
   --fc-radius-lg: calc(var(--radius) * 1.4);
   --fc-font-mono: var(--font-mono);
+  /* 代码编辑器等宽族与正文族分开声明，宿主可以只换编辑器字体。 */
+  --fc-code-editor-font: var(--fc-font-mono);
   --fc-skeleton-bg: var(--muted);
+  /* The shimmer's highlight step: ui-states builds a three-stop gradient from both
+     ends, so a missing highlight makes the whole gradient invalid and every
+     loading skeleton renders as an invisible transparent block. */
+  --fc-skeleton-highlight: color-mix(in oklab, var(--foreground) 7%, var(--muted));
   --fc-focus-ring: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent);
 
   /* ── Alias layer: pre-existing chat-kit names ────────────────────────── */
@@ -140,4 +150,271 @@
   --fd-chat-status-waiting: var(--warning);
   --fd-chat-font: var(--font-size-md);
   --fd-chat-radius: var(--radius);
+}
+
+/* ── UI structural tokens ────────────────────────────────────────────────
+ * The component layer (dashboard-grid / data-table / filter-bar / form-dialog /
+ * master-detail / ui-states) was authored against these names, but they were never
+ * declared — so every padding, border, radius and shadow silently fell back to the
+ * browser default and surfaces rendered flat and borderless. Colours alias the
+ * semantic layer (so dark mode comes for free); metrics are one shared scale.
+ * `scripts/check-token-usage.mjs` keeps this list complete: a component that
+ * references an undeclared `--fc-*` name fails the gate.
+ */
+:root {
+  /* KPI row */
+  --fc-kpi-card-bg: var(--card);
+  --fc-kpi-card-border: var(--border);
+  --fc-kpi-card-padding: 1rem;
+  --fc-kpi-card-radius: var(--radius);
+  --fc-kpi-card-shadow: var(--fc-shadow-sm);
+  --fc-kpi-gap: 1rem;
+  --fc-kpi-label-color: var(--muted-foreground);
+  --fc-kpi-sparkline-color: var(--primary);
+  --fc-kpi-sparkline-height: 20px;
+  --fc-kpi-sparkline-width: 60px;
+  --fc-kpi-trend-down-color: var(--destructive);
+  --fc-kpi-trend-neutral-color: var(--muted-foreground);
+  --fc-kpi-trend-up-color: var(--success);
+  --fc-kpi-value-color: var(--foreground);
+
+  /* dashboard widget */
+  --fc-widget-bg: var(--card);
+  --fc-widget-border: var(--border);
+  --fc-widget-drag-bg: var(--accent);
+  --fc-widget-drag-opacity: 0.6;
+  --fc-widget-header-color: var(--foreground);
+  --fc-widget-min-height: 220px;
+  --fc-widget-padding: 1rem;
+  --fc-widget-radius: var(--radius);
+  --fc-widget-shadow: var(--fc-shadow-sm);
+
+  /* dashboard shell */
+  --fc-dashboard-bg: transparent;
+  --fc-dashboard-gap: 1rem;
+  --fc-dashboard-toolbar-gap: 0.75rem;
+
+  /* data table */
+  --fc-table-bg: var(--card);
+  --fc-table-border: var(--border);
+  --fc-table-cell-padding-x: 0.75rem;
+  --fc-table-cell-padding-y: 0.5rem;
+  --fc-table-header-bg: var(--muted);
+  --fc-table-header-color: var(--muted-foreground);
+  --fc-table-header-padding-x: 0.75rem;
+  --fc-table-header-padding-y: 0.5rem;
+  --fc-table-radius: var(--radius);
+  --fc-table-row-height: 2.75rem;
+  --fc-table-state-padding: 1.5rem;
+  --fc-table-toolbar-gap: 0.75rem;
+
+  /* data table rows */
+  --fc-row-bg: transparent;
+  --fc-row-border: var(--border);
+  --fc-row-hover-bg: var(--muted);
+  --fc-row-selected-bg: var(--accent);
+
+  /* data table cells */
+  --fc-cell-color: var(--foreground);
+  --fc-cell-mono-font: var(--font-mono);
+  --fc-cell-muted-color: var(--muted-foreground);
+
+  /* sorting */
+  --fc-sort-active-color: var(--primary);
+  --fc-sort-color: var(--muted-foreground);
+
+  /* pagination */
+  --fc-pagination-active-bg: var(--primary);
+  --fc-pagination-active-color: var(--primary-foreground);
+  --fc-pagination-bg: transparent;
+  --fc-pagination-border: var(--border);
+  --fc-pagination-color: var(--foreground);
+  --fc-pagination-disabled-color: var(--muted-foreground);
+  --fc-pagination-gap: 0.375rem;
+  --fc-pagination-radius: var(--fc-radius-sm);
+  --fc-pagination-size: 2rem;
+  --fc-pagination-summary-color: var(--muted-foreground);
+
+  /* controls */
+  --fc-control-height: 2.25rem;
+  --fc-control-height-sm: 2rem;
+  --fc-control-padding-x: 0.75rem;
+
+  /* form inputs */
+  --fc-input-bg: var(--card);
+  --fc-input-border: var(--input);
+  --fc-input-color: var(--foreground);
+  --fc-input-height: 2.25rem;
+  --fc-input-padding-x: 0.75rem;
+  --fc-input-radius: var(--fc-radius-sm);
+
+  /* labels */
+  --fc-label-color: var(--muted-foreground);
+
+  /* field help */
+  --fc-help-color: var(--muted-foreground);
+
+  /* error state */
+  --fc-error-bg: color-mix(in oklab, var(--destructive) 8%, transparent);
+  --fc-error-border: color-mix(in oklab, var(--destructive) 35%, var(--border));
+  --fc-error-color: var(--destructive);
+  --fc-error-details-color: var(--muted-foreground);
+  --fc-error-gap: 0.5rem;
+  --fc-error-icon-color: var(--destructive);
+  --fc-error-padding: 1rem;
+  --fc-error-radius: var(--radius);
+
+  /* empty state */
+  --fc-empty-description-color: var(--muted-foreground);
+  --fc-empty-gap: 0.5rem;
+  --fc-empty-illustration-color: var(--muted-foreground);
+  --fc-empty-padding: 2rem;
+  --fc-empty-title-color: var(--foreground);
+
+  /* spinner */
+  --fc-spinner-color: var(--primary);
+
+  /* skeleton */
+  --fc-skeleton-radius: var(--fc-radius-sm);
+
+  /* dialog */
+  --fc-dialog-bg: var(--popover);
+  --fc-dialog-border: var(--border);
+  --fc-dialog-desc-color: var(--muted-foreground);
+  --fc-dialog-footer-gap: 0.75rem;
+  --fc-dialog-gap: 1rem;
+  --fc-dialog-padding: 1.25rem;
+  --fc-dialog-radius: var(--fc-radius-lg);
+  --fc-dialog-shadow: var(--fc-shadow-lg);
+  --fc-dialog-title-color: var(--foreground);
+  --fc-dialog-width-full: 100vw;
+  --fc-dialog-width-lg: 44rem;
+  --fc-dialog-width-md: 32rem;
+  --fc-dialog-width-sm: 24rem;
+  --fc-dialog-width-xl: 56rem;
+
+  /* confirm dialog */
+  --fc-confirm-bg: var(--popover);
+  --fc-confirm-border: var(--border);
+  --fc-confirm-desc-color: var(--muted-foreground);
+  --fc-confirm-destructive-bg: var(--destructive);
+  --fc-confirm-destructive-fg: var(--destructive-foreground);
+  --fc-confirm-padding: 1.25rem;
+  --fc-confirm-radius: var(--radius);
+  --fc-confirm-title-color: var(--foreground);
+
+  /* menu */
+  --fc-menu-bg: var(--popover);
+  --fc-menu-border: var(--border);
+  --fc-menu-divider: var(--border);
+  --fc-menu-item-color: var(--foreground);
+  --fc-menu-item-destructive-color: var(--destructive);
+  --fc-menu-item-disabled-color: var(--muted-foreground);
+  --fc-menu-item-gap: 0.125rem;
+  --fc-menu-item-hover-bg: var(--muted);
+  --fc-menu-item-padding-x: 0.75rem;
+  --fc-menu-item-padding-y: 0.5rem;
+  --fc-menu-padding-y: 0.375rem;
+  --fc-menu-radius: var(--radius);
+  --fc-menu-shadow: var(--fc-shadow-md);
+
+  /* bulk action bar */
+  --fc-bulk-bar-bg: var(--popover);
+  --fc-bulk-bar-border: var(--border);
+  --fc-bulk-bar-color: var(--foreground);
+  --fc-bulk-bar-count-color: var(--muted-foreground);
+  --fc-bulk-bar-gap: 0.75rem;
+  --fc-bulk-bar-padding: 0.5rem 1rem;
+  --fc-bulk-bar-radius: var(--fc-radius-lg);
+  --fc-bulk-bar-shadow: var(--fc-shadow-lg);
+
+  /* form */
+  --fc-form-footer-border: var(--border);
+  --fc-form-footer-gap: 0.75rem;
+  --fc-form-gap: 1rem;
+  --fc-form-max-height: 70vh;
+
+  /* form fields */
+  --fc-field-label-gap: 0.375rem;
+  --fc-field-pending-color: var(--warning);
+
+  /* repeater rows */
+  --fc-array-item-bg: var(--muted);
+  --fc-array-item-border: var(--border);
+  --fc-array-item-padding: 0.75rem;
+  --fc-array-item-radius: var(--fc-radius-sm);
+
+  /* required marker */
+  --fc-required-color: var(--destructive);
+
+  /* filter bar */
+  --fc-filter-advanced-border: color-mix(in oklab, var(--primary) 35%, var(--border));
+  --fc-filter-advanced-color: var(--primary);
+  --fc-filter-clear-color: var(--muted-foreground);
+  --fc-filter-gap: 0.5rem;
+  --fc-filter-input-bg: var(--card);
+  --fc-filter-input-border: var(--input);
+  --fc-filter-input-color: var(--foreground);
+  --fc-filter-input-height: 2.25rem;
+  --fc-filter-input-padding-x: 0.625rem;
+  --fc-filter-input-radius: var(--fc-radius-sm);
+  --fc-filter-label-color: var(--muted-foreground);
+  --fc-filter-pill-bg: var(--muted);
+  --fc-filter-pill-border: transparent;
+  --fc-filter-pill-color: var(--foreground);
+  --fc-filter-pill-gap: 0.375rem;
+  --fc-filter-pill-hover: var(--accent);
+  --fc-filter-pill-padding-x: 0.625rem;
+  --fc-filter-pill-padding-y: 0.25rem;
+  --fc-filter-pill-radius: var(--fc-radius-pill);
+  --fc-filter-preset-bg: transparent;
+  --fc-filter-preset-color: var(--foreground);
+  --fc-filter-preset-hover: var(--muted);
+  --fc-filter-row-gap: 0.75rem;
+
+  /* master-detail */
+  --fc-md-detail-min-width: 20rem;
+  --fc-md-divider: var(--border);
+  --fc-md-drawer-width: 24rem;
+  --fc-md-gap: 1rem;
+  --fc-md-kv-label-color: var(--muted-foreground);
+  --fc-md-panel-bg: var(--card);
+  --fc-md-panel-padding: 1rem;
+  --fc-md-panel-radius: var(--radius);
+  --fc-md-shortcut-color: var(--muted-foreground);
+  --fc-md-toolbar-gap: 0.75rem;
+
+  /* shadow ramp */
+  --fc-shadow-lg: 0 16px 40px color-mix(in oklab, var(--foreground) 16%, transparent);
+  --fc-shadow-md: 0 4px 12px color-mix(in oklab, var(--foreground) 10%, transparent);
+  --fc-shadow-sm: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
+
+  /* type scale */
+  --fc-font-size-2xl: 1.5rem;
+  --fc-font-size-lg: 1rem;
+  --fc-font-size-md: 0.875rem;
+  --fc-font-size-sm: 0.8125rem;
+  --fc-font-size-xl: 1.25rem;
+  --fc-font-size-xs: 0.75rem;
+
+  /* layers */
+  --fc-z-bulk: 30;
+  --fc-z-dialog: 50;
+  --fc-z-drawer: 45;
+  --fc-z-menu: 40;
+
+  /* motion */
+  --fc-motion-duration: 160ms;
+  --fc-motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* spacing scale */
+  --fc-space-3: 0.75rem;
+  --fc-space-4: 1rem;
+
+  /* misc */
+  --fc-line-height: 1.6;
+  --fc-radius-pill: 999px;
+  --fc-spacing: 0.25rem;
+  --fc-transition: var(--fc-motion-duration) var(--fc-motion-ease);
+
 }

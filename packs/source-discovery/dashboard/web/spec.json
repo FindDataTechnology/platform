@@ -1,0 +1,129 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "pack-overview",
+  "surface": "dashboard",
+  "domain": "pack",
+  "title": "源发现（OpenDataMCP） · 管理看板",
+  "subtitle": "把一个网站或行业线索变成可审批的数据源登记：用 OpenDataMCP ops 工具记录候选、保存页面分析证据、校验并保存 DatasourceManifest draft，由 source_manifest_decide 审批；含 fd-source-discovery 技能与 fd-open-data-mcp 的 8 个 source_* 工具白名单（scope data:admin）。",
+  "sources": {},
+  "groups": [
+    {
+      "id": "overview",
+      "title": "概览",
+      "widgets": [
+        {
+          "id": "kpi-skills",
+          "type": "metric",
+          "title": "技能",
+          "static": true,
+          "value": 1,
+          "hint": "skills",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-agents",
+          "type": "metric",
+          "title": "岗位",
+          "static": true,
+          "value": 0,
+          "hint": "agents",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-mcp",
+          "type": "metric",
+          "title": "MCP 服务",
+          "static": true,
+          "value": 1,
+          "hint": "mcpServers",
+          "span": {
+            "col": 1
+          }
+        },
+        {
+          "id": "kpi-tools",
+          "type": "metric",
+          "title": "声明工具",
+          "static": true,
+          "value": 8,
+          "hint": "allowTools",
+          "span": {
+            "col": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "roster",
+      "title": "在册清单",
+      "widgets": [
+        {
+          "id": "table-skills",
+          "type": "table",
+          "title": "技能",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "fd-source-discovery",
+              "kind": "",
+              "detail": "源发现管线（OpenDataMCP ops 面）——把一个网站/行业线索变成可审批的数据源登记：discover（搜索/浏览由 agent 自己做）→ 记录候选与覆盖 → 保存页面分析证据 → 起草并校验 DatasourceManifest → 存 draft。适用于「给一个网站/行业建持续数据源」「侦查数据源」「这个源我们有没有登记过」「起草/校验 DatasourceManifest」。"
+            }
+          ]
+        },
+        {
+          "id": "table-mcp",
+          "type": "table",
+          "title": "MCP 服务",
+          "static": true,
+          "rowKey": "name",
+          "span": {
+            "col": 3
+          },
+          "columns": [
+            {
+              "key": "name",
+              "header": "名称"
+            },
+            {
+              "key": "kind",
+              "header": "类型"
+            },
+            {
+              "key": "detail",
+              "header": "说明"
+            }
+          ],
+          "rows": [
+            {
+              "name": "fd-open-data-mcp",
+              "kind": "8 tools",
+              "detail": "OpenDataMCP ops 面（data:admin）：源发现候选、页面分析证据、DatasourceManifest 校验/草稿/审批。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

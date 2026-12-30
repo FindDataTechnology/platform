@@ -1,0 +1,43 @@
+# add-surface-contract 的场景声明（story-evidence-binding 格式）。
+# 判据全部指向仓内真实存在、可复跑的检查；不再引用 packages/ds（本仓没有这个包）。
+scenarios:
+  # us-surface-contract — 一个面就是一份 spec：结构、错误码、指纹、ability 绑定
+  - story: us-surface-contract
+    scenario: ac-sc-1
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/surface-spec.test.mjs'
+    expect: "pass"
+  - story: us-surface-contract
+    scenario: ac-sc-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/surface-spec.test.mjs --test-name-pattern "WIDGET_NO_ABILITY"'
+    expect: "pass"
+  - story: us-surface-contract
+    scenario: ac-sc-3
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/test/surface-spec.test.mjs --test-name-pattern "ABILITY_NOT_IN_CATALOG"'
+    expect: "pass"
+
+  # us-fd-components-adopted — FD components 是唯一实现层，替代品必须登记且不得并存
+  - story: us-fd-components-adopted
+    scenario: ac-fd-1
+    kind: command-succeeds
+    target: 'node scripts/check-component-registry.mjs'
+    expect: "pass"
+  - story: us-fd-components-adopted
+    scenario: ac-fd-2
+    kind: command-succeeds
+    target: 'node packages/facet-components/scripts/verify-zero-deps.mjs --src'
+    expect: "pass"
+
+  # us-ui-import-gate — 组件外观只能来自令牌，不得本地写颜色/尺度
+  - story: us-ui-import-gate
+    scenario: ac-gate-1
+    kind: command-succeeds
+    target: 'node scripts/check-token-usage.mjs'
+    expect: "pass"
+  - story: us-ui-import-gate
+    scenario: ac-gate-2
+    kind: command-succeeds
+    target: 'node scripts/check-design-tokens.mjs'
+    expect: "pass"

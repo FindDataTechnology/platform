@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "priorAliases": {
+    "detail": "object",
+    "board": "dashboard",
+    "desk": "workbench",
+    "landing": "entry"
+  },
+  "notes": "`detail` 是唯一仍在 surfaces.json 中保留的旧表面名，标记 deprecated 并指向 `object`；其余别名只用于迁移提示，不属于可渲染表面，未在 surfaces.json 声明的名称一律 SURFACE_UNKNOWN（fail-closed）。"
+}

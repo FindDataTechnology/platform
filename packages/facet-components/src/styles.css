@@ -46,12 +46,21 @@
   --fc-color-info: var(--primary, #2563eb);
   --fc-color-overlay: var(--scrim, rgb(17 24 39 / 0.45));
 
+  --fc-color-on-primary: var(--fc-color-primary-fg);
+
   --fc-radius: var(--radius, 8px);
   --fc-radius-sm: calc(var(--radius, 8px) * 0.6);
+  /* 中性档：组件里既有 sm/lg 也有直接用 md 的地方，md 就是「语义半径原值」。 */
+  --fc-radius-md: var(--fc-radius);
   --fc-radius-lg: calc(var(--radius, 8px) * 1.4);
   --fc-radius-pill: 999px;
 
   --fc-spacing: 8px;
+  /* 4 的倍数档：与 facet-tokens 同值（0.75rem / 1rem），这里只是把读到的名字也声明清楚。 */
+  --fc-space-3: 0.75rem;
+  --fc-space-4: 1rem;
+  /* 代码编辑器等宽族与正文族分开声明，宿主可以只换编辑器字体。 */
+  --fc-code-editor-font: var(--fc-font-mono);
 
   --fc-font-sans: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif);

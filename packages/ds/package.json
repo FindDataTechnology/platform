@@ -1,0 +1,21 @@
+{
+  "name": "ds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Design-system CLI: surface contract, import gate, workbench spec validation and component supply verification.",
+  "type": "module",
+  "bin": {
+    "ds": "./scripts/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "verify": "node scripts/cli.mjs verify --full",
+    "lint": "node scripts/cli.mjs lint --contract",
+    "lint:imports": "node scripts/cli.mjs lint:imports",
+    "contract": "node scripts/cli.mjs contract"
+  },
+  "exports": {
+    "./contract/surfaces.json": "./contract/surfaces.json",
+    "./contract/conventions.json": "./contract/conventions.json"
+  }
+}

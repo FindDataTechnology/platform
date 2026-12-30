@@ -552,6 +552,231 @@ def build_page(manifest: dict, folder: str) -> tuple[str, int]:
     return page, size_hint
 
 
+def _cell(value: object, limit: int = 220) -> str:
+    if isinstance(value, str):
+        return clip(value, limit)
+    if isinstance(value, (int, float)) or isinstance(value, bool):
+        return str(value)
+    if value is None:
+        return ""
+    return clip(json.dumps(value, ensure_ascii=False), limit)
+
+
+def _rows(items: object, limit: int = 80) -> list[dict]:
+    """Normalise manifest list entries into table rows (strings/dicts are both legal)."""
+    out: list[dict] = []
+    if not isinstance(items, list):
+        return out
+    for idx, item in enumerate(items[:limit]):
+        if isinstance(item, str):
+            out.append({"name": clip(item, 120), "detail": ""})
+            continue
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name") or item.get("id") or item.get("title") or item.get("registryName") or ""
+        if not name and isinstance(item.get("ref"), str):
+            name = item["ref"]
+        detail = (
+            item.get("description")
+            or item.get("summary")
+            or item.get("persona")
+            or item.get("role")
+            or item.get("range")
+            or ""
+        )
+        extra = item.get("id") or item.get("form") or item.get("kind") or ""
+        tools = item.get("allowTools")
+        if isinstance(tools, list) and tools:
+            extra = f"{extra} · {len(tools)} tools" if extra else f"{len(tools)} tools"
+        out.append({"name": _cell(name, 120) or f"#{idx + 1}", "kind": _cell(extra, 80), "detail": _cell(detail, 220)})
+    return out
+
+
+def build_spec(manifest: dict, folder: str) -> dict:
+    """Build the workbench-spec/1 看板 from the manifest itself (declarative, read-only).
+
+    Every widget is `static: true` because the numbers/rows are computed from the
+    pack manifest at generation time — there is no live upstream op to bind to yet,
+    and a static widget is labelled 「静态」 by <Workbench> instead of pretending to
+    be a live number.
+    """
+    name = manifest.get("name") or manifest.get("id") or folder
+    description = clip(manifest.get("description") or "", 600)
+    skills = manifest.get("skills") if isinstance(manifest.get("skills"), list) else []
+    agents = manifest.get("agents") if isinstance(manifest.get("agents"), list) else []
+    servers = manifest.get("mcpServers") if isinstance(manifest.get("mcpServers"), list) else []
+    surfaces = manifest.get("surfaces") if isinstance(manifest.get("surfaces"), list) else []
+    capabilities = manifest.get("capabilities") if isinstance(manifest.get("capabilities"), list) else []
+    ability_refs = manifest.get("abilityRefs") if isinstance(manifest.get("abilityRefs"), list) else []
+    plugin = manifest.get("facetPlugin") if isinstance(manifest.get("facetPlugin"), dict) else None
+    guide = manifest.get("guide") if isinstance(manifest.get("guide"), dict) else None
+    guide_steps = guide.get("steps") if guide and isinstance(guide.get("steps"), list) else []
+    tools_count = sum(len(s.get("allowTools") or []) for s in servers if isinstance(s, dict))
+
+    metrics = [
+        ("kpi-skills", "技能", len(skills), "skills"),
+        ("kpi-agents", "岗位", len(agents), "agents"),
+        ("kpi-mcp", "MCP 服务", len(servers), "mcpServers"),
+        ("kpi-tools", "声明工具", tools_count, "allowTools"),
+    ]
+    if capabilities:
+        metrics.append(("kpi-capabilities", "能力项", len(capabilities), "capabilities"))
+    if ability_refs:
+        metrics.append(("kpi-abilities", "全局 Ability", len(ability_refs), "abilityRefs"))
+    if surfaces:
+        metrics.append(("kpi-surfaces", "入口", len(surfaces), "surfaces"))
+    if plugin:
+        metrics.append(("kpi-plugin", "插件", 1, "facetPlugin"))
+
+    overview_widgets = [
+        {
+            "id": wid,
+            "type": "metric",
+            "title": title,
+            "static": True,
+            "value": value,
+            "hint": hint,
+            "span": {"col": 1},
+        }
+        for wid, title, value, hint in metrics
+    ]
+    groups: list[dict] = [{"id": "overview", "title": "概览", "widgets": overview_widgets}]
+
+    roster = ("name", "kind", "detail")
+    columns = [
+        {"key": "name", "header": "名称"},
+        {"key": "kind", "header": "类型"},
+        {"key": "detail", "header": "说明"},
+    ]
+
+    def table(wid: str, title: str, rows: list[dict]) -> dict:
+        return {
+            "id": wid,
+            "type": "table",
+            "title": title,
+            "static": True,
+            "rowKey": "name",
+            "span": {"col": 3},
+            "columns": columns,
+            "rows": rows,
+        }
+
+    def group(gid: str, title: str, widgets: list[dict]) -> None:
+        if widgets:
+            groups.append({"id": gid, "title": title, "widgets": widgets})
+
+    group("roster", "在册清单", [
+        w for w in (
+            table("table-abilities", "全局 Ability", _rows(ability_refs)) if ability_refs else None,
+            table("table-skills", "技能", _rows(skills)) if skills else None,
+            table("table-agents", "岗位", _rows(agents)) if agents else None,
+            table("table-mcp", "MCP 服务", _rows(servers)) if servers else None,
+            table("table-entries", "能力与入口", _rows(surfaces + capabilities + ([plugin] if plugin else []))) if (surfaces or capabilities or plugin) else None,
+        )
+        if w is not None
+    ])
+
+    if guide_steps:
+        lines = []
+        for idx, step in enumerate(guide_steps[:40], start=1):
+            if isinstance(step, dict):
+                title = step.get("title") or step.get("name") or step.get("id") or ""
+                body = step.get("description") or step.get("detail") or step.get("prompt") or ""
+                lines.append(f"{idx}. {title} — {clip(body, 300)}" if body else f"{idx}. {title}")
+            else:
+                lines.append(f"{idx}. {clip(step, 300)}")
+        groups.append({
+            "id": "guide",
+            "title": "使用指引",
+            "widgets": [{
+                "id": "guide-steps",
+                "type": "text",
+                "title": "步骤",
+                "static": True,
+                "span": {"col": 3},
+                "text": "\n".join(lines),
+            }],
+        })
+
+    if manifest.get("notes"):
+        groups.append({
+            "id": "notes",
+            "title": "说明",
+            "widgets": [{
+                "id": "notes",
+                "type": "text",
+                "title": "说明",
+                "static": True,
+                "span": {"col": 3},
+                "text": clip(manifest.get("notes"), 1200),
+            }],
+        })
+
+    return {
+        "schema": "workbench-spec/1",
+        "id": DASHBOARD_ID,
+        "surface": "dashboard",
+        "domain": "pack",
+        "title": f"{name} · 管理看板",
+        "subtitle": description,
+        "sources": {},
+        "groups": groups,
+    }
+
+
+def build_preview(manifest: dict, folder: str, spec: dict) -> tuple[str, int]:
+    """Minimal static preview.html: the same manifest facts, no script, no data request.
+
+    The executable face of the board is the spec (`dashboard/spec.json`, rendered by
+    <Workbench>); this file exists only so a pack's board is still openable standalone.
+    """
+    name = manifest.get("name") or manifest.get("id") or folder
+    parts: list[str] = []
+    for g in spec.get("groups", []):
+        title = g.get("title") or g.get("id") or ""
+        parts.append(f"<h2>{esc(title)}</h2>")
+        for w in g.get("widgets", []):
+            wtype = w.get("type")
+            if wtype == "metric":
+                parts.append(
+                    f'<div class="kpi"><div class="k-label">{esc(w.get("title") or w.get("id"))}</div>'
+                    f'<div class="k-value">{esc(w.get("value"))}</div><div class="k-hint">{esc(w.get("hint") or "")}</div></div>'
+                )
+            elif wtype == "table":
+                cols = w.get("columns") or []
+                head = "".join(f"<th>{esc(c.get('header') or c.get('key'))}</th>" for c in cols)
+                body = "".join(
+                    "<tr>" + "".join(f"<td>{esc(row.get(c.get('key'), ''))}</td>" for c in cols) + "</tr>"
+                    for row in (w.get("rows") or [])
+                )
+                parts.append(
+                    f'<h3>{esc(w.get("title") or w.get("id"))}</h3>'
+                    f'<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+                )
+            elif wtype == "text":
+                body = str(w.get("text") or "").replace("\n", "<br>")
+                parts.append(f'<h3>{esc(w.get("title") or w.get("id"))}</h3><p class="prose">{body}</p>')
+    page = (
+        "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        f"<title>{esc(spec.get('title'))}</title>\n"
+        "<!-- facet:static-preview — 无脚本、无数据请求；可执行面是 dashboard/spec.json，由宿主 <Workbench> 渲染 -->\n"
+        "<style>body{margin:0;padding:24px;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;"
+        "background:#0e1117;color:#eef2f7}main{max-width:1080px;margin:0 auto}h1{font-size:22px;margin:0 0 6px}"
+        "h2{margin:22px 0 10px;font-size:14px;color:#9aa8ba;letter-spacing:.02em}.sub{color:#9aa8ba;margin:0 0 14px}"
+        ".kpi{display:inline-block;min-width:140px;margin:0 10px 10px 0;padding:10px 12px;border:1px solid #2a3342;"
+        "border-radius:8px;background:#161b24}.k-label{color:#9aa8ba;font-size:12px}.k-value{font-size:22px;font-weight:600}"
+        ".k-hint{color:#9aa8ba;font-size:11px}table{width:100%;border-collapse:collapse;margin:6px 0 14px}"
+        "th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a3342;vertical-align:top}"
+        "th{color:#9aa8ba;font-weight:500;font-size:12px}.prose{color:#c7d0dc;white-space:normal}</style>\n"
+        "</head>\n<body>\n<main>\n"
+        f"<h1>{esc(spec.get('title'))}</h1>\n<p class=\"sub\">{esc(spec.get('subtitle') or '')}</p>\n"
+    )
+    page += "\n".join(parts) + f"\n<p class=\"sub\">来源：packs/{esc(folder)}/manifest.json</p>\n</main>\n</body>\n</html>\n"
+    size_hint = 900 + min(320, (len(manifest.get("skills") or []) + len(manifest.get("agents") or []) + len(manifest.get("mcpServers") or [])) * 24)
+    return page, size_hint
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true")
@@ -576,15 +801,19 @@ def main() -> int:
             disk_html = disk_html_path.read_text(encoding="utf-8") if disk_html_path.exists() else ""
             if CUSTOM_DASHBOARD_MARKER in existing_html or CUSTOM_DASHBOARD_MARKER in disk_html:
                 continue
-        html_text, height = build_page(manifest, folder)
+        spec = build_spec(manifest, folder)
+        preview_text, height = build_preview(manifest, folder, spec)
+        spec_text = json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
         rel = "web/index.html"
-        disk = manifest_path.parent / "dashboard" / rel
+        spec_rel = "web/spec.json"
+        disk_dir = manifest_path.parent / "dashboard"
         if args.dry_run:
-            print(f"would generate {folder}: {len(html_text)} bytes, height={height}")
+            print(f"would generate {folder}: spec {len(spec_text)} bytes, preview {len(preview_text)} bytes, height={height}")
             changed += 1
             continue
-        disk.parent.mkdir(parents=True, exist_ok=True)
-        disk.write_text(html_text, encoding="utf-8")
+        (disk_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (disk_dir / rel).write_text(preview_text, encoding="utf-8")
+        (disk_dir / spec_rel).write_text(spec_text, encoding="utf-8")
         manifest["dashboards"] = [
             {
                 "id": DASHBOARD_ID,
@@ -592,12 +821,12 @@ def main() -> int:
                 "assetsDir": "web/",
                 "title": f"{manifest.get('name') or folder} · 管理看板",
                 "height": height,
-                "files": {rel: html_text},
+                "files": {rel: preview_text, spec_rel: spec_text},
             }
         ]
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         changed += 1
-        print(f"generated {folder}: {len(html_text)} bytes")
+        print(f"generated {folder}: spec {len(spec_text)} bytes, preview {len(preview_text)} bytes")
     print(f"done: {changed} builtin pack(s)")
     return 0
 

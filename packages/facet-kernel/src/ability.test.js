@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   abilityDigest,
+  abilityInterfaceOf,
   abilityRolloutBucket,
   canonicalJson,
   compareSemver,
@@ -10,6 +11,7 @@ import {
   resolveAbilityBindings,
   satisfiesRange,
   selectVersion,
+  validateAbilityInterface,
   validateAbilityManifest,
 } from "./ability.js";
 
@@ -299,4 +301,114 @@ test("resolveAbilityBindings applies deterministic percentage rollouts only to w
     mode: "spawn",
   });
   assert.equal(retired.snapshot.abilities[0].version, "1.0.0");
+});
+
+// ── 界面声明（bind-ability-to-dashboard · us-ability-interface-decl）──────────
+//
+// ability manifest 可选 surfaces / widgets / actions / ops：声明了就走
+// validateAbilityInterface 四码 fail-closed，没声明就与旧 manifest 完全一样。
+
+const ifaceBase = (iface = {}) =>
+  base({
+    ops: ["info-source.summary", "info-source.coverage", "info-source.refresh"],
+    surfaces: ["dashboard", "entry"],
+    widgets: [
+      { op: "info-source.summary", type: "metric", gate: "dashboard.read" },
+      { op: "info-source.coverage", type: "chart", gate: "dashboard.read" },
+    ],
+    actions: ["info-source.refresh"],
+    ...iface,
+  });
+
+const codesOf = (r) => r.errors.map((e) => e.code);
+
+test("interface: 合法界面声明通过 validateAbilityManifest，且 abilityInterfaceOf 只投影四个字段", () => {
+  const manifest = ifaceBase();
+  assert.deepEqual(validateAbilityManifest(manifest), { ok: true, errors: [] });
+  assert.equal(validateAbilityInterface(manifest).ok, true);
+
+  const iface = abilityInterfaceOf({ ...manifest, extra: "ignored", skills: manifest.skills });
+  assert.deepEqual(Object.keys(iface).sort(), ["actions", "ops", "surfaces", "widgets"]);
+  assert.deepEqual(iface.surfaces, ["dashboard", "entry"]);
+  assert.equal(iface.widgets.length, 2);
+  // 投影是拷贝，不共享引用
+  iface.widgets[0].type = "text";
+  assert.equal(manifest.widgets[0].type, "metric");
+});
+
+test("interface: 未声明界面的旧 manifest 行为不变（无错误、投影为 null）", () => {
+  const old = base();
+  assert.deepEqual(validateAbilityManifest(old), { ok: true, errors: [] });
+  assert.equal(abilityInterfaceOf(old), null);
+  // 只声明 ops 不算界面声明，不触发校验
+  assert.equal(validateAbilityInterface(base({ ops: ["a.b"] })).ok, true);
+});
+
+test("interface: ABILITY_SURFACE_UNKNOWN — 未知 surface 与非数组 surfaces 均被拒", () => {
+  const badValue = validateAbilityManifest(ifaceBase({ surfaces: ["dashboard", "phone"] }));
+  assert.equal(badValue.ok, false);
+  assert.ok(codesOf(badValue).includes("ABILITY_SURFACE_UNKNOWN"));
+  assert.ok(badValue.errors.some((e) => e.entry === "surfaces[1]"));
+
+  const badType = validateAbilityManifest(ifaceBase({ surfaces: "dashboard" }));
+  assert.equal(badType.ok, false);
+  assert.ok(codesOf(badType).includes("ABILITY_SURFACE_UNKNOWN"));
+});
+
+test("interface: ABILITY_WIDGET_TYPE_UNKNOWN — 未知 widget 类型与非数组 widgets 均被拒", () => {
+  const badType = validateAbilityManifest(
+    ifaceBase({ widgets: [{ op: "info-source.summary", type: "gauge" }] }),
+  );
+  assert.equal(badType.ok, false);
+  assert.ok(codesOf(badType).includes("ABILITY_WIDGET_TYPE_UNKNOWN"));
+  assert.ok(badType.errors.some((e) => e.entry === "widgets[0].type"));
+
+  const badShape = validateAbilityManifest(ifaceBase({ widgets: "metric" }));
+  assert.equal(badShape.ok, false);
+  assert.ok(codesOf(badShape).includes("ABILITY_WIDGET_TYPE_UNKNOWN"));
+});
+
+test("interface: ABILITY_GATE_UNKNOWN — widget.gate 必须落在五个看板动作里", () => {
+  const bad = validateAbilityManifest(
+    ifaceBase({ widgets: [{ op: "info-source.summary", type: "metric", gate: "dashboard.read_all" }] }),
+  );
+  assert.equal(bad.ok, false);
+  assert.ok(codesOf(bad).includes("ABILITY_GATE_UNKNOWN"));
+  assert.ok(bad.errors.some((e) => e.entry === "widgets[0].gate"));
+
+  // 五个合法 gate 全通过；省略 gate 也通过
+  for (const gate of ["dashboard.read", "dashboard.run", "dashboard.update_self", "dashboard.publish", "dashboard.evaluate"]) {
+    const ok = validateAbilityManifest(ifaceBase({ widgets: [{ op: "info-source.summary", type: "metric", gate }] }));
+    assert.equal(ok.ok, true, `${gate}: ${ok.errors.map((e) => e.error).join("; ")}`);
+  }
+  assert.equal(
+    validateAbilityManifest(ifaceBase({ widgets: [{ op: "info-source.summary", type: "metric" }] })).ok,
+    true,
+  );
+});
+
+test("interface: ABILITY_OP_UNRESOLVED — widget.op / action 未在 ops[] 声明，或干脆没声明 ops", () => {
+  const missingOp = validateAbilityManifest(
+    ifaceBase({ widgets: [{ op: "info-source.unknown", type: "metric" }] }),
+  );
+  assert.equal(missingOp.ok, false);
+  assert.ok(codesOf(missingOp).includes("ABILITY_OP_UNRESOLVED"));
+
+  const missingAction = validateAbilityManifest(ifaceBase({ actions: ["info-source.delete-all"] }));
+  assert.equal(missingAction.ok, false);
+  assert.ok(codesOf(missingAction).includes("ABILITY_OP_UNRESOLVED"));
+
+  const noOps = validateAbilityManifest({
+    ...base(),
+    surfaces: ["dashboard"],
+    widgets: [{ op: "info-source.summary", type: "metric" }],
+  });
+  assert.equal(noOps.ok, false);
+  assert.ok(codesOf(noOps).includes("ABILITY_OP_UNRESOLVED"));
+
+  const emptyOp = validateAbilityManifest(
+    ifaceBase({ widgets: [{ op: "   ", type: "metric" }] }),
+  );
+  assert.equal(emptyOp.ok, false);
+  assert.ok(codesOf(emptyOp).includes("ABILITY_OP_UNRESOLVED"));
 });

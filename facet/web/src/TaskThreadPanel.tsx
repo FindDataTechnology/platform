@@ -19,9 +19,9 @@ import { useTranslation } from "react-i18next";
 // Renderer components come from the web tree's chat-kit (the same imports the
 // sibling ConversationTranscript uses): the published package ships fd-* CSS
 // classes that neither host imports, so its bubbles would render unstyled here.
-import { MessageBubble } from "@/components/chat-kit/MessageBubble";
-import { ComposerShell } from "@/components/chat-kit/ComposerShell";
-import { Button } from "@/components/ui/button";
+import { MessageBubble } from "@platform/core/shared/components/chat-kit/MessageBubble";
+import { ComposerShell } from "@platform/core/shared/components/chat-kit/ComposerShell";
+import { Button } from "@platform/core/shared/components/ui/button";
 
 interface ThreadMessage {
   id: number;

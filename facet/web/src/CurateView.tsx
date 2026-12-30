@@ -19,9 +19,9 @@
 // installability. Usage and coverage degrade honestly; neither gates curation.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import * as api from "@/lib/packs-api";
-import type { PackSummary } from "@/lib/packs-api";
-import { Button } from "@/components/ui/button";
+import * as api from "@platform/core/shared/lib/packs-api";
+import type { PackSummary } from "@platform/core/shared/lib/packs-api";
+import { Button } from "@platform/core/shared/components/ui/button";
 
 type UsageRow = api.PackUsageUnionRow;
 

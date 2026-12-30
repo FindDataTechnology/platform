@@ -65,7 +65,7 @@ test("adapter projects a store view onto the injected ChatHeader props", async (
 
 test("ChatPage defaults to the store-bound header and only switches when on", () => {
   const page = read("pages/ChatPage.tsx");
-  assert.match(page, /import \{ chatKitComponentsEnabled, chatKitEnabled \} from "@\/lib\/chat-kit-flag"/);
+  assert.match(page, /import \{ chatKitComponentsEnabled, chatKitEnabled \} from "[^"]*chat-kit-flag"/);
   assert.match(page, /const kitComponents = chatKitComponentsEnabled\(\)/);
   assert.match(
     page,
@@ -78,7 +78,7 @@ test("flag ON renders the published package component through the adapter", () =
   // The flag-on path imports the published package name (0.1.3 exports ChatHeader).
   assert.match(
     kit,
-    /import \{ ChatHeader as KitChatHeader \} from "@finddatatechnology\/chat-kit"/,
+    /import \{ ChatHeader as KitChatHeader \} from "@finddatatechnology\/facet-components\/chat\/primitives"/,
   );
   assert.match(kit, /import \{ toChatHeaderProps \} from "\.\/chat-header-adapter"/);
   assert.match(kit, /const props = toChatHeaderProps\(\{/);

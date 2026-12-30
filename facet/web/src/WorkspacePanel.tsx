@@ -4,7 +4,7 @@
 // call carries the active cwd; the backend resolves paths inside that root and
 // streams terminal output over the same SSE framing as ACP turns.
 
-import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -89,8 +89,10 @@ import {
 } from "./lib/acp-chat-client";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { buildDiffRows } from "./ToolTrail";
-import { WorkspaceCodeEditor, editorLanguageForPath } from "./WorkspaceCodeEditor";
-import { WorkspaceTerminal } from "./WorkspaceTerminal";
+import { editorLanguageForPath } from "./workspace-editor-language";
+// 重依赖（prismjs / @xterm/xterm）不在 AcpChatView 的同步依赖图里：只有真的打开文件页 / 终端页才拉对应 chunk。
+const WorkspaceCodeEditor = lazy(() => import("./WorkspaceCodeEditor").then((m) => ({ default: m.WorkspaceCodeEditor })));
+const WorkspaceTerminal = lazy(() => import("./WorkspaceTerminal").then((m) => ({ default: m.WorkspaceTerminal })));
 
 export interface WorkspacePanelProps {
   cwd: string;
@@ -1452,15 +1454,17 @@ export function WorkspacePanel({
             </div>
           ) : null}
           {isText ? (
-            <WorkspaceCodeEditor
-              key={openFile.path}
-              value={editorText}
-              onChange={setEditorText}
-              onSave={() => void handleSaveFile()}
-              language={editorLanguageForPath(openFile.path, openFile.language)}
-              testId="acp-file-editor"
-              ariaLabel={ltFmt("编辑 {{0}}", [openFile.path])}
-            />
+            <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">{lt("正在加载编辑器…")}</div>}>
+              <WorkspaceCodeEditor
+                key={openFile.path}
+                value={editorText}
+                onChange={setEditorText}
+                onSave={() => void handleSaveFile()}
+                language={editorLanguageForPath(openFile.path, openFile.language)}
+                testId="acp-file-editor"
+                ariaLabel={ltFmt("编辑 {{0}}", [openFile.path])}
+              />
+            </Suspense>
           ) : openFile.kind === "image" && openFile.rawUrl ? (
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/20 p-3">
               <img
@@ -3852,7 +3856,9 @@ export function WorkspacePanel({
         <div className={tab === "git" ? "h-full" : "hidden"}>{renderGitTab()}</div>
         {terminalVisited ? (
           <div className={tab === "terminal" ? "h-full" : "hidden"}>
-            <WorkspaceTerminal key={cwd} cwd={cwd} active={tab === "terminal"} />
+            <Suspense fallback={<div className="flex h-full items-center justify-center text-xs text-muted-foreground">{lt("正在加载终端…")}</div>}>
+              <WorkspaceTerminal key={cwd} cwd={cwd} active={tab === "terminal"} />
+            </Suspense>
           </div>
         ) : null}
       </div>

@@ -29,7 +29,7 @@ import {
 } from "./catalog-model";
 import { ServerDepth } from "./ServerDepth";
 import { BenchAssetDetail } from "./BenchAssetDetail";
-import { useLanguage } from "@/i18n/useLanguage";
+import { useLanguage } from "@platform/core/shared/i18n/useLanguage";
 
 type Tab = "all" | Species;
 

@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "requiredFields": ["title", "allowed", "maxRung", "antiPatterns"],
+  "surfaces": {
+    "workbench": {
+      "title": "工作台",
+      "allowed": [
+        "Workbench",
+        "DashboardGrid",
+        "KPIRow",
+        "DataTable",
+        "MasterDetail",
+        "FormDialog",
+        "FilterBar",
+        "Chart",
+        "Sparkline",
+        "ActivityFeed",
+        "EmptyState",
+        "ErrorState",
+        "LoadingState",
+        "StatusPill",
+        "Toast",
+        "ConfirmDialog",
+        "Button",
+        "Card",
+        "Tabs"
+      ],
+      "maxRung": "L3",
+      "antiPatterns": [
+        "把取数与表格拼装在页面组件里，而不是交给 spec 驱动的 Workbench",
+        "直接引用上游图表/编辑器/流程图库",
+        "缺少 ability 绑定却渲染出假零或空表"
+      ]
+    },
+    "dashboard": {
+      "title": "看板",
+      "allowed": [
+        "DashboardGrid",
+        "KPIRow",
+        "Chart",
+        "Sparkline",
+        "DataTable",
+        "FilterBar",
+        "EmptyState",
+        "ErrorState",
+        "LoadingState",
+        "StatusPill",
+        "Card"
+      ],
+      "maxRung": "L2",
+      "antiPatterns": [
+        "在看板里放置表单或编辑弹窗（编辑应进入 workbench 或 object）",
+        "每个领域各写一套看板页面而不是一份 spec",
+        "用 iframe 嵌入外部看板冒充原生表面"
+      ]
+    },
+    "entry": {
+      "title": "入口 / 导航",
+      "allowed": [
+        "Button",
+        "Card",
+        "EmptyState",
+        "ErrorState",
+        "LoadingState",
+        "StatusPill",
+        "Toast",
+        "ConfirmDialog"
+      ],
+      "maxRung": "L1",
+      "antiPatterns": [
+        "在入口页堆叠业务表格或图表",
+        "入口页承担数据编辑与提交"
+      ]
+    },
+    "object": {
+      "title": "对象详情",
+      "allowed": [
+        "MasterDetail",
+        "DataTable",
+        "FilterBar",
+        "FormDialog",
+        "Card",
+        "Tabs",
+        "Chart",
+        "Sparkline",
+        "EmptyState",
+        "ErrorState",
+        "LoadingState",
+        "StatusPill",
+        "Toast",
+        "ConfirmDialog",
+        "Button"
+      ],
+      "maxRung": "L3",
+      "antiPatterns": [
+        "把对象详情改写成整页看板",
+        "对同一对象维护第二套字段展示实现"
+      ]
+    },
+    "settings": {
+      "title": "设置",
+      "allowed": ["Card", "Tabs", "FormDialog", "FilterBar", "DataTable", "EmptyState", "ErrorState", "LoadingState", "StatusPill", "Toast", "ConfirmDialog", "Button"],
+      "maxRung": "L2",
+      "antiPatterns": ["在设置页内嵌业务看板"]
+    },
+    "list": {
+      "title": "列表",
+      "allowed": ["DataTable", "FilterBar", "Card", "EmptyState", "ErrorState", "LoadingState", "StatusPill", "Toast", "ConfirmDialog", "Button"],
+      "maxRung": "L2",
+      "antiPatterns": ["在列表页复制一套筛选状态机"]
+    },
+    "detail": {
+      "title": "详情（已废弃）",
+      "allowed": ["MasterDetail", "DataTable", "Card", "Tabs", "EmptyState", "ErrorState", "LoadingState", "StatusPill", "Toast", "ConfirmDialog", "Button"],
+      "maxRung": "L2",
+      "antiPatterns": ["继续新增 detail 表面；新页面应声明 object"],
+      "deprecated": true,
+      "supersededBy": "object"
+    }
+  }
+}

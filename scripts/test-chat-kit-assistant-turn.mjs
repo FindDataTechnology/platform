@@ -90,7 +90,7 @@ test("flag ON renders the published kit component through the adapter", () => {
   // The flag-on path imports the published package name (0.1.3 exports AssistantTurn).
   assert.match(
     kit,
-    /import \{[\s\S]*AssistantTurn as KitAssistantTurn,[\s\S]*\} from "@finddatatechnology\/chat-kit"/,
+    /import \{[\s\S]*AssistantTurn as KitAssistantTurn,[\s\S]*\} from "@finddatatechnology\/facet-components\/chat\/primitives"/,
   );
   assert.match(kit, /import \{ toAssistantTurnController \} from "\.\/assistant-turn-adapter"/);
   assert.match(kit, /const controller = useMemo\(\(\) => toAssistantTurnController\(\{ turn, status \}\), \[turn, status\]\)/);
