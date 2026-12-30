@@ -1,0 +1,269 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "us-wxr-leader-partition-real-tcp「真实 PostgreSQL 加 TCP 冻结代理的分区探针」的验证机制边界：不新增生产选主机制，而是用真实 PostgreSQL 临时库 + 本地可冻结 TCP 代理把既有 PG 会话级 advisory lock 选主（lib/fleet-leader-election.js）与控制器 leadership 门控（lib/fleet-controller.js）放到真实连接语义下验证——代理冻结时双端 TCP 保持 ESTABLISHED 但双向丢弃字节（黑洞分区）；冻结期旧 PG 会话继续持有 advisory lock（0 leader，不出现 2 个）；解冻销毁 zombie upstream 释放旧会话后 standby 接管；旧 leader 恢复后只以 standby 重连。无可用 PostgreSQL 时探针显式 skip 并打印原因并由子进程自检证明不伪造通过。本机制不拥有 PG 服务端 keepalive 参数、Goal Loop 轮次状态机与 work 租约。",
+    "invariants": [
+      {
+        "id": "INV-REAL-TCP-FREEZE-SELF-DEMOTE",
+        "statement": "经本地 TCP 代理转发选举连接的真实 PostgreSQL leader，在代理被冻结（连接不断、双向字节被丢弃）后 MUST 在 leaderCheckTimeoutMs（探针配置 800ms，≤30s 预算）内自降为 standby：losses+1、lastError 匹配 leader heartbeat timeout/stale after <timeout>ms，且不依赖 socket error/end 事件。",
+        "source": "lib/fleet-leader-election.js（runHeartbeat / withDeadline / dropClient）；test/fleet-leader-partition-real-tcp.test.mjs A1",
+        "verification": "node --test test/fleet-leader-partition-real-tcp.test.mjs：真实 PG + 冻结代理下 elapsedMs=831ms（timeout 800ms），snapshot.role=standby、losses=1、lastError=leader heartbeat timeout after 800ms。"
+      },
+      {
+        "id": "INV-NO-DRIVE-AFTER-REAL-PARTITION",
+        "statement": "真实分区自降后 MUST NOT 再 list 或 drive goal：runFleetController 在降级后输出 fleet_controller_standby 并停止，自降时间戳之后不得再有 driveGoal/listActiveGoals 调用。",
+        "source": "lib/fleet-controller.js（leadership gate）",
+        "verification": "test/fleet-leader-partition-real-tcp.test.mjs A1：降级检测后等待 250ms，driven/listCalls 数量不再增长，所有 driveGoal 调用时间戳 ≤ 自降时间戳，summary.stopReason=aborted、standbyPolls≥1、leadership.role=standby。"
+      },
+      {
+        "id": "INV-FROZEN-ZERO-LEADER-NEVER-TWO",
+        "statement": "冻结期间旧 leader 已自降而 PG 仍由旧会话持有 advisory lock，其他副本 MUST 抢锁失败保持 standby：任意时刻至多 1 个 leader，冻结降级后为 0 个；pg_locks 中该锁恰好 1 个持有者（旧 pid、application_name=facet-fleet-leader:<space>:replica-a），不允许出现 2 个 leader 或 2 个锁持有者。",
+        "source": "lib/fleet-leader-election.js（pg_try_advisory_lock / poll）；test/fleet-leader-partition-real-tcp.test.mjs A1",
+        "verification": "test/fleet-leader-partition-real-tcp.test.mjs A1：standby 连续 3 次 poll 均为 standby 且 [a,b].filter(isLeader)=0；15ms 采样 maxConcurrentLeaders=1；pg_locks 查询冻结前后均为 1 条 granted，pid=原 leader pid。"
+      },
+      {
+        "id": "INV-REAL-TAKEOVER-AFTER-OLD-SESSION-RELEASE",
+        "statement": "只允许在旧会话释放（解冻销毁 zombie upstream → PG 结束旧 backend 释放会话锁）之后由 standby 接管：接管后 pg_locks 恰好 1 条 granted，pid 变为 standby 的新 backend pid 且 application_name 更新为 leader；接管 MUST NOT 早于冻结时长超过自检超时。",
+        "source": "lib/fleet-leader-election.js（poll 抢锁 / set_config application_name）；test/fleet-leader-partition-real-tcp.test.mjs A1",
+        "verification": "test/fleet-leader-partition-real-tcp.test.mjs A1：冻结时长 1099ms>800ms 后 proxy.unfreeze()，standby 1ms 内 poll 成为 leader，pg_locks pid=58906（≠ 旧 pid 58905）且 application_name=facet-fleet-leader:<space>:replica-b。"
+      },
+      {
+        "id": "INV-OLD-LEADER-REJOINS-STANDBY",
+        "statement": "代理恢复后旧 leader MUST 通过恢复后的代理重新连接并重新参选，在 standby 持锁期间只能保持 standby（losses 不重置、不得出现双 leader）；release 后所有会话锁归零。",
+        "source": "lib/fleet-leader-election.js（ensureClient / poll / release）；test/fleet-leader-partition-real-tcp.test.mjs A1",
+        "verification": "test/fleet-leader-partition-real-tcp.test.mjs A1：旧 leader poll 返回 standby（losses=1、isLeader=false、leaderCount=1、代理 acceptedConnections≥2）；双方 release 后 pg_locks 归零。"
+      },
+      {
+        "id": "INV-NO-PG-EXPLICIT-SKIP",
+        "statement": "环境无可用 PostgreSQL（无配置 / 连接失败 / 无法建临时库）时探针 MUST 显式 skip 并打印原因，不伪造通过：测试以 skip 字符串注册跳过并 console.log 原因；A2 自检子进程断言 TAP 输出含 SKIP 原因、# pass 0、# skipped≥1 且无 timeline 输出。",
+        "source": "test/fleet-leader-partition-real-tcp.test.mjs（probeRealPg / A2 自检用例）",
+        "verification": "无 PG 环境变量并 TIDE_PG_ENV_FILE=/nonexistent 运行探针：exit 0，打印 skip: no PostgreSQL target configured，A1 # SKIP，tests 2 / pass 1 / skipped 1；node --test test/fleet-leader-partition-real-tcp.test.mjs A2 用例通过。"
+      }
+    ],
+    "components": [
+      {
+        "id": "real-tcp-freeze-proxy",
+        "name": "本地可冻结 TCP 代理",
+        "responsibility": "监听 127.0.0.1 随机端口转发到真实 PostgreSQL；freeze() 保持双端 socket ESTABLISHED 并丢弃双向字节（黑洞），unfreeze() 恢复转发并销毁冻结期产生的 zombie upstream（模拟旧会话释放）；统计 acceptedConnections/droppedWhileFrozenBytes/zombieSessions 作为证据。",
+        "interfaces": [
+          "createFreezeProxy({host, port}) → {host, port, state, freeze(), unfreeze(), close()}",
+          "urlThroughProxy(url, proxyPort)"
+        ],
+        "dependsOn": [
+          "node:net"
+        ]
+      },
+      {
+        "id": "real-pg-partition-probe",
+        "name": "A1 真实 PG 分区探针",
+        "responsibility": "在共享 PG 实例创建临时库；起两副本 elector（replica-a 经代理、replica-b 直连）+ runFleetController leadership 门控；查询 pg_locks/pg_stat_activity 作为锁持有者地面真值；按 leader_acquired → proxy_frozen → leader_self_demoted → standby_blocked_while_frozen → proxy_unfrozen → standby_took_over → pg_lock_verified_on_standby → old_leader_rejoined → leader_released 输出 JSON 时序证据并逐条断言。",
+        "interfaces": [
+          "test/fleet-leader-partition-real-tcp.test.mjs A1",
+          "queryLeaderLocks(observer, lockKey)"
+        ],
+        "dependsOn": [
+          "real-tcp-freeze-proxy",
+          "fleet-leader-elector",
+          "fleet-controller-loop",
+          "goal-loop-store.resolveGoalLoopPgUrl",
+          "pg (node-postgres Client)"
+        ]
+      },
+      {
+        "id": "no-pg-skip-selfcheck",
+        "name": "A2 无 PG skip 自检",
+        "responsibility": "以 127.0.0.1:1 不可达 PG URL 子进程运行探针文件，断言子进程 exit 0、TAP 输出含 SKIP 原因与 skip 打印、# pass 0、# skipped≥1、无伪造 timeline；在无 PG 与有 PG 环境都能执行。",
+        "interfaces": [
+          "test/fleet-leader-partition-real-tcp.test.mjs A2（spawnSync node --test）",
+          "FLEET_LEADER_REAL_TCP_PROBE_CHILD 递归保护"
+        ],
+        "dependsOn": [
+          "real-pg-partition-probe"
+        ]
+      },
+      {
+        "id": "fleet-leader-elector",
+        "name": "Fleet 选主器（复用既有实现）",
+        "responsibility": "PG 会话级 advisory lock 选主 + leader 应用层心跳自检/超时自降 standby + poll 重连抢锁 + release 解锁；本包未改动其源码，探针以真实 pg.Client 验证其连接配置、advisory lock 与 heartbeat 超时语义。",
+        "interfaces": [
+          "createFleetLeaderElector({url, space, instanceId, retryMs, leaderCheckTimeoutMs, leaderHeartbeatMs})",
+          "elector.poll() / isLeader() / snapshot() / release()"
+        ],
+        "dependsOn": [
+          "pg (node-postgres Client)"
+        ]
+      },
+      {
+        "id": "fleet-controller-loop",
+        "name": "控制面循环 leadership 门控（复用既有实现）",
+        "responsibility": "runFleetController 每拍 poll leadership 并在 standby 时只输出 fleet_controller_standby、不 list/drive goal；每个 goal 前重查 isLeader()；本包未改动其源码。",
+        "interfaces": [
+          "runFleetController({..., leadership, signal, sleep, log})"
+        ],
+        "dependsOn": [
+          "fleet-leader-elector"
+        ]
+      },
+      {
+        "id": "story-scenario-entry",
+        "name": "wanxing-runtime 故事场景入口",
+        "responsibility": "scripts/test-wanxing-runtime-stories.mjs 注册 us-wxr-leader-partition-real-tcp.A1/A2：A1 以 TAP 输出 pass≥1/fail 0 判定在 PG 环境真跑；A2 验证无 PG 显式 skip 语义。",
+        "interfaces": [
+          "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-partition-real-tcp --scenario A1|A2"
+        ],
+        "dependsOn": [
+          "real-pg-partition-probe",
+          "no-pg-skip-selfcheck"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "真实 PostgreSQL 临时库 + 本地可冻结 TCP 代理的分区复现与时序证据（test/fleet-leader-partition-real-tcp.test.mjs）",
+        "冻结期 zombie upstream 保留旧服务端会话锁、解冻时确定性释放旧会话的探针语义",
+        "pg_locks/pg_stat_activity 地面真值断言（单一 advisory lock 持有者、pid/application_name 切换）",
+        "无可用 PostgreSQL 时显式 skip + 原因打印 + 子进程自检不伪造通过",
+        "us-wxr-leader-partition-real-tcp.A1/A2 故事场景入口"
+      ],
+      "doesNotOwn": [
+        "leader 选举/心跳自检/降级/重连/控制器门控的生产实现（复用 lib/fleet-leader-election.js 与 lib/fleet-controller.js，本包未改）",
+        "PG 服务端 TCP keepalive/连接清理参数与真实纯网络黑洞下服务端清理耗时",
+        "Goal Loop 轮次状态机、候选选择与 work 租约围栏",
+        "既有内存替身分区探针 test/fleet-leader-partition.test.mjs 与 HA 探针 test/fleet-controller-ha.test.mjs",
+        "蓝图 product-blueprints/wanxing-runtime.yaml 与 openspec change 归档"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-FREEZE-BY-DROP-BYTES",
+        "decision": "冻结代理不关闭 socket、不 pause 内核缓冲，而是在代理 userland 丢弃双向 data 字节（黑洞分区），保持双端 TCP ESTABLISHED 且无 error/FIN/RST。",
+        "consequence": "最贴近真实网络分区对客户端呈现的「TCP 静默」语义：leader 只能依赖应用层心跳超时自降而非 socket 错误；droppedWhileFrozenBytes>0 可证明冻结确实生效；代价是被丢弃的字节不会在解冻后重放，但旧客户端已自降销毁连接，不影响后续新连接。"
+      },
+      {
+        "id": "ADR-ZOMBIE-UPSTREAM-UNTIL-UNFREEZE",
+        "decision": "冻结期间客户端侧关闭（leader 自降销毁本地流）不传导到 PG：代理保留旧 upstream socket 作为 zombie 会话继续持有 advisory lock，直到 unfreeze() 才销毁 zombie upstream 让 PG 释放锁。",
+        "consequence": "确定性复现「旧会话锁未释放前 standby 抢不到锁（0 leader，不是双主）」与「旧会话释放后接管」两个阶段，不依赖 PG 服务端 keepalive 的实际计时；代价是服务端清理时机由探针显式触发而非 PG 自主超时。"
+      },
+      {
+        "id": "ADR-REAL-PG-TEMP-DB-GROUND-TRUTH",
+        "decision": "在共享 PG 实例为探针创建一次性临时库（pid+时间戳命名，test.after DROP DATABASE WITH FORCE），并以 pg_locks/pg_stat_activity 的 advisory lock 视图作为 leader/锁唯一性的地面真值，而非仅看 elector 自报 snapshot。",
+        "consequence": "锁命名空间与生产数据隔离且测试间无串扰；能区分「elector 自降」与「PG 仍认为旧会话持锁」这一分区核心事实；代价是依赖可 CREATE DATABASE 的本机 PG（缺失时显式 skip）。"
+      },
+      {
+        "id": "ADR-SKIP-REASON-SELFCHECK",
+        "decision": "PG 不可用时不 throw、不假通过：探针以 skip 字符串注册 A1 并在模块顶层 console.log 原因；A2 用不可达 PG URL 子进程跑本文件并断言 TAP 输出 # SKIP 原因、# pass 0、# skipped≥1、无 timeline。",
+        "consequence": "无 PG 的 CI 环境探针文件仍绿但证据强度诚实（A1 skipped）；A2 自检在任何环境都执行，能防止把 skip 伪装成通过；代价是子进程测试多花约 0.2-0.6s。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "A1 真实 PostgreSQL + TCP 冻结代理全时序探针",
+        "result": "node --test test/fleet-leader-partition-real-tcp.test.mjs → exit 0：tests 2 / pass 2 / fail 0 / skipped 0；timeline：leader_acquired(47ms) → proxy_frozen(50ms) → leader_self_demoted(881ms, elapsedMs=831, lastError=leader heartbeat timeout after 800ms) → standby_blocked_while_frozen(1149ms, 3 blocked polls, lockHolderPid=58905, leaderCount=0, zombieSessions=1) → proxy_unfrozen(frozenForMs=1099) → standby_took_over(afterUnfreezeMs=1) → pg_lock_verified_on_standby(pid=58906, replica-b) → old_leader_rejoined(standby) → leader_released(lockHolders=0)；maxConcurrentLeaders=1",
+        "status": "passed"
+      },
+      {
+        "check": "故事场景入口 A1/A2 指向新探针并在有 PG 环境真跑",
+        "result": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-partition-real-tcp --scenario A1|A2 → 两条均 pass（exit 0）",
+        "status": "passed"
+      },
+      {
+        "check": "A2 无可用 PostgreSQL 显式 skip 并打印原因、不伪造通过",
+        "result": "清空 PG 环境变量并设 TIDE_PG_ENV_FILE=/nonexistent 运行探针 → exit 0；打印 skip: no PostgreSQL target configured (FACET_GOAL_TEST_PG_URL / TIDE_PG_* / FACET_GOAL_DATABASE_URL absent)；A1 为 # SKIP；tests 2 / pass 1（A2 自检）/ fail 0 / skipped 1",
+        "status": "passed"
+      },
+      {
+        "check": "选举与既有分区回归（Node 26.13.0）",
+        "result": "/opt/homebrew/bin/node --test test/fleet-leader-election.test.mjs test/fleet-leader-partition.test.mjs test/fleet-leader-partition-real-tcp.test.mjs → exit 0：tests 14 / pass 14 / fail 0 / cancelled 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "check": "工作树差异卫生",
+        "result": "git diff --check → exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-SERVER-CLEANUP-TIMING",
+        "risk": "真实网络黑洞下 PG 服务端清理旧会话锁的精确耗时由 PG 服务端 TCP keepalive/超时参数决定，本探针用 unfreeze() 显式销毁 zombie upstream 模拟该释放，不度量服务端自主清理时长。",
+        "mitigation": "探针把「旧会话仍持锁前 0 leader」与「旧会话释放后 standby 接管」两个阶段分别断言（pg_locks 地面真值）；客户端选举连接仍启用 keepAlive 初始延迟 5s（既有实现），后续可在可控 PG 参数环境补测服务端清理窗口。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-TIMING-SLACK",
+        "risk": "时序断言依赖真实时钟与 800ms 自检超时/100ms 心跳/40ms 轮询；高负载 CI runner 上调度延迟可能拉长 elapsedMs 或 takeover 等待。",
+        "mitigation": "自降断言留 1.5s 调度余量并以 lastError 文本钉住 800ms 自检超时；takeover 用最长 8s 轮询等待；探针在本机实测约 1.2s 完成 A1。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-NODE22-BASELINE",
+        "risk": "本机沙箱 Node v22.23.2 下既有 test/fleet-leader-partition.test.mjs（未改动）因 unref 定时器与永不 settle 的内存替身 Promise 被事件循环取消；若 CI 使用同版本 Node 可能出现基线红。",
+        "mitigation": "同文件在系统 Node 26.13.0 下 5/5 通过（CI ci.yml 使用 Node 25）；本包不改动该基线文件，风险登记供批次 CI 判读时区分基线环境差异。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "蓝图 us-wxr-leader-partition-real-tcp 的 links.changes 指向不存在的 change `leader-partition-real-tcp`；本包按约束未改蓝图/openspec，由 Tide 侧决定补建 change 或修订引用。",
+      "是否需要把本探针的时序事件格式复用到 us-wxr-leader-observability 的 fleet status 观测字段验收。"
+    ],
+    "views": [
+      {
+        "id": "real-tcp-partition-sequence",
+        "purpose": "展示 leader 经 TCP 代理抢锁 → 代理冻结（字节丢弃、连接不断）→ 自检超时自降并停止驱动（PG 旧会话仍持锁、0 leader）→ 解冻销毁 zombie upstream 释放旧会话 → standby 接管（pg_locks pid/application_name 切换）→ 旧 leader 恢复后只以 standby 重连的时序证据"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "fleet-leader-partition-real-tcp-test",
+      "path": "../../../../../test/fleet-leader-partition-real-tcp.test.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "fleet-leader-election",
+      "path": "../../../../../lib/fleet-leader-election.js"
+    },
+    {
+      "id": "fleet-controller",
+      "path": "../../../../../lib/fleet-controller.js"
+    },
+    {
+      "id": "fleet-leader-partition-test",
+      "path": "../../../../../test/fleet-leader-partition.test.mjs"
+    },
+    {
+      "id": "fleet-leader-election-test",
+      "path": "../../../../../test/fleet-leader-election.test.mjs"
+    },
+    {
+      "id": "wanxing-runtime-blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-002 完成 us-wxr-leader-partition-real-tcp 架构规格更新：记录真实 PostgreSQL + 可冻结本地 TCP 代理分区探针的验证边界、6 条不变量（真实 TCP 冻结自降、停止驱动、冻结期 0 leader/唯一锁持有者、旧会话释放后接管、旧 leader 仅以 standby 重连、无 PG 显式 skip 不伪造）、组件（冻结代理/A1 探针/A2 自检/复用既有 elector 与 controller/故事场景入口）、owns/doesNotOwn、4 条 ADR、实测验证与风险缓解；status=review、version=1.0.0。"
+    }
+  ]
+}

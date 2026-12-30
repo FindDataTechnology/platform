@@ -911,6 +911,40 @@ const CHECKS = {
     }
     return "真跑：选举连接配置 keepAlive=true 且 keepAliveInitialDelayMillis=5000（≤10s）（A2）";
   },
+  "us-wxr-leader-partition-real-tcp.A1": () => {
+    // 真跑：真实 PostgreSQL（临时库）+ 可冻结本地 TCP 代理 + 两副本 elections：
+    // 冻结代理（连接不断、数据不转发）→ leader 在自检超时内自降 standby 且控制器
+    // 停止驱动 goal；冻结期旧 PG 会话仍持锁（0 leader，不出现 2 个）；解冻/旧会话
+    // 释放后 standby 接管；恢复后旧 leader 只以 standby 重连；输出逐事件时序证据。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "test/fleet-leader-partition-real-tcp.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) {
+        fail(`leader-partition-real-tcp A1 未产出 pass≥1/fail 0（需真实 PostgreSQL 环境真跑）：${out.slice(-400)}`);
+      }
+    } catch (e) {
+      fail(`leader-partition-real-tcp A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：真实 PostgreSQL + TCP 冻结代理下 leader 自检超时内自降并停止驱动 goal，冻结期 0 leader，解冻/旧会话释放后 standby 接管并输出时序证据（A1）";
+  },
+  "us-wxr-leader-partition-real-tcp.A2": () => {
+    // 真跑：无可用 PostgreSQL 环境运行探针 → A1 显式 skip 并打印原因（不伪造通过）；
+    // 自检用例断言子进程 TAP 输出含 SKIP 原因、# pass 0、# skipped ≥1 且无伪造时序。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "test/fleet-leader-partition-real-tcp.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`leader-partition-real-tcp A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-partition-real-tcp A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：无可用 PostgreSQL 时探针显式 skip 并打印原因、不伪造通过（A2）";
+  },
   "us-wxr-tenant-fairness.A1": () => {
     // 真跑 ChildManager 槽位准入：租户 A 打满自身配额进入排队，B/C 仍立即获得槽位并完成。
     try {
