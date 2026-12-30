@@ -1435,6 +1435,7 @@ export function pruneReleases({
   leases = null,
   now = Date.now(),
   quietPinned = false,
+  home = os.homedir(),
 }) {
   const releases = listReleases(runtimeDir);
   const activeSha = state.activeSha || readActiveRelease(runtimeDir)?.sha || null;
@@ -1466,7 +1467,50 @@ export function pruneReleases({
     removed.push(release.sha);
     log.event?.("prune_removed", { sha: shortSha(release.sha) });
   }
+  if (removed.length) repairCoreEnvReleasePointers({ runtimeDir, home, log });
   return removed;
+}
+
+/**
+ * `facet core install` snapshots the CLI env into ~/.facet/core-env.json,
+ * including FACET_PACKS_DIR / FACET_PROFILES_DIR. When that install ran inside a
+ * runtime release those values name the release directory itself — so the next
+ * prune deletes them and every `facet` command on the box inherits a packs dir
+ * that no longer exists (found 2026-12-30: core-env pinned releases/aa9c3fcd…,
+ * GC had kept only two newer releases). After a prune, retarget any such value
+ * that points into runtimeDir/releases/<gone sha>/ onto runtimeDir/current/.
+ */
+export function repairCoreEnvReleasePointers({ runtimeDir, home = os.homedir(), log = () => {} } = {}) {
+  const file = path.join(home, ".facet", "core-env.json");
+  let doc;
+  try {
+    doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+  const env = doc?.env;
+  if (!env || typeof env !== "object" || Array.isArray(env)) return false;
+  const releasesRoot = `${path.join(runtimeDir, "releases")}${path.sep}`;
+  const currentRoot = path.join(runtimeDir, "current");
+  let changed = 0;
+  for (const key of ["FACET_PACKS_DIR", "FACET_PROFILES_DIR"]) {
+    const value = env[key];
+    if (typeof value !== "string" || !value.startsWith(releasesRoot) || fs.existsSync(value)) continue;
+    const rest = value.slice(releasesRoot.length).split(path.sep);
+    rest.shift(); // the pruned sha
+    const target = path.join(currentRoot, ...rest);
+    if (!fs.existsSync(target)) continue;
+    env[key] = target;
+    changed += 1;
+    log(`core-env ${key} repointed to current release`);
+  }
+  if (!changed) return false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+  return true;
 }
 
 export function runtimeStatus({
