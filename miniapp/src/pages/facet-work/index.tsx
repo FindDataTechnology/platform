@@ -167,6 +167,13 @@ export default function FacetWorkPage() {
         <Text className="picker-link" data-testid="mp-facet-refresh" onClick={() => void load()}>
           刷新
         </Text>
+        <Text
+          className="picker-link"
+          data-testid="mp-facet-control-plane"
+          onClick={() => void Taro.navigateTo({ url: "/pages/control/index" })}
+        >
+          控制面
+        </Text>
       </View>
 
       <ScrollView scrollY className="facet-scroll">

@@ -1,0 +1,27 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "gov-politics",
+  "pattern": "retrieval-catalog",
+  "module": "freshness-evidence",
+  "summary": "抓取新鲜度/版本与失效校验证据链已落地。",
+  "evidence": [
+    "path:lib/gov-watermark-api.js",
+    "path:lib/gov-watermark-api.test.mjs",
+    "path:lib/gov-watermark-regression.js",
+    "path:scripts/test-gov-politics-stories.mjs"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/gov-watermark-api.test.mjs lib/gov-watermark-regression.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

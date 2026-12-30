@@ -103,7 +103,9 @@
     "hide": "Ocultar navegación",
     "recall": "Mostrar navegación",
     "projects": "Proyectos",
-    "comm": "Centro de comunicación"
+    "comm": "Centro de comunicación",
+    "primaryMobile": "Navegación principal",
+    "more": "Más"
   },
   "trace": {
     "title": "Traza",
@@ -7207,7 +7209,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ hecho",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "Ya fue resuelto por otra decisión (gana la primera)",
+      "forbidden": "Sin permiso para actuar sobre este elemento",
+      "notFound": "El elemento ya no existe"
     }
   },
   "flows": {
@@ -7353,7 +7358,8 @@
       "change": "Cambio",
       "status": "Estado",
       "verdict": "Veredicto de compuerta",
-      "updated": "Actualizado"
+      "updated": "Actualizado",
+      "evidence": "Prueba"
     },
     "filters": {
       "change": "Cambio",
@@ -7367,11 +7373,29 @@
       "ready": "Listo",
       "blocked": "Bloqueado",
       "done": "Hecho",
-      "failed": "Fallido"
+      "failed": "Fallido",
+      "cancelled": "Cancelado"
     },
     "empty": "Aún no hay tareas. Despache un cambio y aparecerá aquí.",
     "error": "No se pudo leer el registro de marea.",
-    "loading": "Leyendo el registro de marea…"
+    "loading": "Leyendo el registro de marea…",
+    "verdicts": {
+      "pass": "Aprobado",
+      "block": "Bloqueado",
+      "fail": "Fallido",
+      "unknown": "Desconocido",
+      "env_gated_pending": "Pendiente de entorno"
+    },
+    "sort": {
+      "task": "Por tarea",
+      "updated": "Por actualización"
+    },
+    "paging": {
+      "loaded": "Mostrando {{loaded}} de {{total}}",
+      "more": "Cargar más",
+      "loadingMore": "Cargando…",
+      "failed": "No se pudo cargar la página siguiente; vuelve a intentarlo"
+    }
   },
   "entryPlaza": {
     "materials": {

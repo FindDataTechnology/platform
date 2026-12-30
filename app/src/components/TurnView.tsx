@@ -22,9 +22,10 @@ import {
 import { Markdown } from "./Markdown";
 import { useTranslation } from "react-i18next";
 import { FileChip } from "./FileChip";
-import { palette } from "./palette";
+import { type Palette, usePalette, useThemedStyles } from "./palette";
 
 function ToolCard({ name, title, args }: { name: string; title: string; args: unknown }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.toolCard}>
       <Text style={styles.toolCardTitle}>{title}</Text>
@@ -39,6 +40,8 @@ function ToolCard({ name, title, args }: { name: string; title: string; args: un
 }
 
 function ToolGroupRow({ turn, group }: { turn: AssistantTurn; group: ActivityGroup }) {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const pendingQuestion = useChatStore((s) => s.pendingQuestion);
   const errored = groupHasError(group);
@@ -79,6 +82,7 @@ function ToolGroupRow({ turn, group }: { turn: AssistantTurn; group: ActivityGro
 
 // The artifact strip: markdown file links in this turn's text → chips.
 function ArtifactStrip({ text }: { text: string }) {
+  const styles = useThemedStyles(makeStyles);
   const workspace = useChatStore((s) => s.currentWorkspace);
   const chips = useMemo(() => {
     const out: { name: string; fileRef: NonNullable<ReturnType<typeof fileLinkRef>> }[] = [];
@@ -100,6 +104,7 @@ function ArtifactStrip({ text }: { text: string }) {
 }
 
 export function TurnView({ turn }: { turn: Turn }) {
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const groups = useMemo(
     () => (turn.role === "assistant" ? groupTurnBlocks(turn.blocks) : []),
@@ -202,7 +207,8 @@ export function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   userRow: { flexDirection: "row", justifyContent: "flex-end", paddingVertical: 6 },
   userBubble: {
     backgroundColor: palette.primary,

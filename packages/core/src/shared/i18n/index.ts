@@ -2,26 +2,34 @@
 // React tree renders, so the active locale's bundle is present at first paint
 // and there is no flash-of-English.
 //
-// Only two bundles ride the first paint: `en` (static — the fallback must never
-// wait for a network round trip) and the ACTIVE locale. The other three are
-// dynamic thunks with static specifiers, so Vite emits one chunk per locale
+// Bundles are discovered from `web/src/locales/*/common.json` via Vite's glob
+// import, so any locale listed in `registry.json` with a locale directory is
+// automatically a lazy chunk. Only the active locale (plus the static English
+// fallback) rides the first paint; every other locale is loaded on demand
 // (openspec: slim-i18n-payload; gate: scripts/check-i18n-split.mjs).
 //
-// `fallbackLng: "en"` guarantees a missing key in the active locale renders
-// its English value instead of the raw key - the UI never breaks.
+// `fallbackLng` guarantees a missing key in the active locale renders its
+// English value instead of the raw key - the UI never breaks.
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "../locales/en/common.json";
-import { resolveLocale, DEFAULT_LOCALE, type Locale } from "./config";
+import { resolveLocale, DEFAULT_LOCALE, localeDirection, type Locale } from "./config";
 
-// Static specifiers, one per locale: a template literal here would make Vite
-// either inline every bundle or emit unusable dynamic paths.
-const LOCALE_LOADERS: Record<Exclude<Locale, "en">, () => Promise<{ default: unknown }>> = {
-  "zh-CN": () => import("../locales/zh-CN/common.json"),
-  es: () => import("../locales/es/common.json"),
-  fr: () => import("../locales/fr/common.json"),
-  ja: () => import("../locales/ja/common.json"),
-};
+const LOCALE_MODULES = import.meta.glob<{ default: Record<string, unknown> }>(
+  "../locales/*/common.json",
+);
+
+function localeFromPath(path: string): string {
+  return path.split("/").slice(-2)[0] ?? "";
+}
+
+function loaderFor(locale: string): (() => Promise<{ default: unknown }>) | null {
+  const lower = locale.toLowerCase();
+  const key = Object.keys(LOCALE_MODULES).find(
+    (path) => localeFromPath(path).toLowerCase() === lower,
+  );
+  return key ? (LOCALE_MODULES[key] as () => Promise<{ default: unknown }>) : null;
+}
 
 /**
  * Load one locale's bundle and register it. Resolves when the bundle is in
@@ -30,16 +38,18 @@ const LOCALE_LOADERS: Record<Exclude<Locale, "en">, () => Promise<{ default: unk
  */
 export async function loadLocale(locale: Locale): Promise<void> {
   if (i18n.hasResourceBundle(locale, "common")) return;
-  if (locale === "en") return; // static, always present
-  const mod = await LOCALE_LOADERS[locale]();
+  if (locale.toLowerCase() === DEFAULT_LOCALE.toLowerCase()) return; // static, always present
+  const loader = loaderFor(locale);
+  if (!loader) throw new Error(`no locale bundle registered for "${locale}"`);
+  const mod = await loader();
   i18n.addResourceBundle(locale, "common", mod.default, true, true);
 }
 
 let initialized = false;
 
 /**
- * Initialize i18next with `en` + the active locale, registering the react
- * binding. Idempotent: a second call resolves immediately.
+ * Initialize i18next with the default fallback + the active locale,
+ * registering the react binding. Idempotent: a second call resolves immediately.
  */
 export async function initI18n(): Promise<void> {
   if (initialized) return;
@@ -49,17 +59,21 @@ export async function initI18n(): Promise<void> {
   // which would render English to a zh-CN user.
   // Typed as the shape i18next itself expects (`Resource`): `unknown` does not
   // satisfy `ResourceKey`, and CI's typecheck caught exactly that.
-  const resources: Record<string, { common: Record<string, unknown> }> = { en: { common: en as Record<string, unknown> } };
+  const resources: Record<string, { common: Record<string, unknown> }> = {
+    [DEFAULT_LOCALE]: { common: en as Record<string, unknown> },
+  };
   let lng: Locale = active;
-  if (active !== "en") {
+  if (active.toLowerCase() !== DEFAULT_LOCALE.toLowerCase()) {
     try {
-      const mod = await LOCALE_LOADERS[active]();
+      const loader = loaderFor(active);
+      if (!loader) throw new Error(`no locale bundle registered for "${active}"`);
+      const mod = await loader();
       resources[active] = { common: mod.default as Record<string, unknown> };
     } catch (e) {
       // The app must start regardless (product principle 1). Falling back to
-      // `en` keeps every string resolvable; rendering with NO resource store
-      // would paint raw keys. The caller reports the failure.
-      console.warn(`[i18n] "${active}" bundle failed to load; starting in English`, e);
+      // the default keeps every string resolvable; rendering with NO resource
+      // store would paint raw keys. The caller reports the failure.
+      console.warn(`[i18n] "${active}" bundle failed to load; starting in ${DEFAULT_LOCALE}`, e);
       lng = DEFAULT_LOCALE;
     }
   }
@@ -78,11 +92,10 @@ export async function initI18n(): Promise<void> {
 }
 
 // Keep <html lang> (a11y + font rendering) and dir in sync with the locale.
-// dir is pinned to "ltr"; an RTL locale can be added by flipping this.
 function applyHtmlAttrs(l: string): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = l;
-  document.documentElement.dir = "ltr";
+  document.documentElement.dir = localeDirection(l);
 }
 applyHtmlAttrs(i18n.language ?? resolveLocale());
 i18n.on("languageChanged", applyHtmlAttrs);

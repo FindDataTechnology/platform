@@ -44,7 +44,7 @@ const OWNER_B = "owner-b@example.test";
 function manifest(keys) {
   return {
     name: "drill-pack",
-    version: 1,
+    version: "1.0.0",
     description: "binding uninstall drill",
     skills: [{ name: "drill-skill", description: "probe skill", content: "Probe." }],
     connector_bindings: keys.map((key) => ({

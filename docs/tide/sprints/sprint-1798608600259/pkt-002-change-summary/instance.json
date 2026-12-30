@@ -1,0 +1,93 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-002-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成「历史测试批量补挂、视觉证据与补挂审计」：新增 scripts/tide-verification-audit.mjs 与 lib/tide-verification-audit.js（统计 62 份含故事蓝图 / 670 故事 / 1499 验收场景，输出按蓝图分组的缺口账本，缺失清单 fail-closed），verification/verification.yaml 新增 22 条 node 历史绑定 + 2 条 visual playwright 绑定（覆盖 agent-rbac、ops、ability-training、facet-core、long-term-collaboration、tide、harness-context-control、tide-dashboard，共 34 条绑定）；新增 e2e/tide-verification-historical-visual.spec.js 在真实本机 facet shell 3209 验证 /tide 本地看板与故事全景并显式 attach PNG + 自动录屏；CI verification-evidence job 增加非阻断补挂审计步骤并随 artifact 上传报告；补写 docs/tide/verification-backfill.md。",
+    "changes": [
+      {
+        "area": "lib",
+        "description": "新增 lib/tide-verification-audit.js 与 lib/tide-verification-audit.test.mjs（补挂审计核心、Markdown/JSON 输出、缺失清单 fail-closed 单测）"
+      },
+      {
+        "area": "scripts",
+        "description": "新增 scripts/tide-verification-audit.mjs CLI（--out/--json/--json-out/--workspace/--manifest/--blueprints）"
+      },
+      {
+        "area": "verification",
+        "description": "verification/verification.yaml 补挂 22 条 node 历史绑定与 2 条 visual playwright 绑定；生成 verification/backfill-report.md 缺口账本"
+      },
+      {
+        "area": "e2e",
+        "description": "新增 e2e/tide-verification-historical-visual.spec.js，在真实 3209 facet shell 验证 /tide 与 stories 视图并附截图/录屏"
+      },
+      {
+        "area": "ci",
+        "description": ".github/workflows/ci.yml 的 verification-evidence job 增加非阻断补挂审计步骤，报告写入上传 artifact"
+      },
+      {
+        "area": "docs/tide",
+        "description": "新增 docs/tide/verification-backfill.md 补挂规范与迭代机制说明"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/tide-verification.mjs validate --manifest verification/verification.yaml",
+        "result": "ok=true，34 条绑定（node 31 / playwright 3 / visual 3），2 个 browser specs，0 errors",
+        "status": "pass"
+      },
+      {
+        "command": "node --test lib/tide-verification-audit.test.mjs",
+        "result": "3 pass / 0 fail（统计夹具 + 缺失清单 fail-closed + 悬空绑定 fail-closed）",
+        "status": "pass"
+      },
+      {
+        "command": "node --test test/rbac-business-roles.test.mjs test/rbac-host-wire.test.mjs test/rbac-entry-identity-routes.test.mjs test/rbac-policy-seed.test.mjs test/rbac-image-manifests.test.mjs lib/native-delivery-retirement.test.js test/model-training-pack.test.mjs",
+        "result": "35 pass / 0 fail",
+        "status": "pass"
+      },
+      {
+        "command": "node --test packages/facet-runtime/src/dispatch.test.mjs server/content-pack.test.js facet/gateway-catalog.test.mjs test/context-surface.test.mjs test/capability-ledger.test.mjs test/harness-memory-contract.test.mjs test/perspective-ledger.test.mjs test/capability-runtime.test.mjs test/acp-session-continuity.test.mjs test/memory-precipitation.test.mjs test/memory-review.test.mjs test/memory-review-queue.test.mjs",
+        "result": "106 pass / 0 fail",
+        "status": "pass"
+      },
+      {
+        "command": "node --test server/tide-dispatch.test.js facet/acp-chat.test.mjs",
+        "result": "35 pass / 0 fail",
+        "status": "pass"
+      },
+      {
+        "command": "PW_LIVE=1 PW_VERIFY_EVIDENCE_DIR=/tmp/verify-historical-visual E2E_FACET_SHELL_PORT=3209 npx playwright test --project=fast e2e/tide-verification-historical-visual.spec.js --reporter=json",
+        "result": "2 passed；真实 3209 facet shell 渲染，显式 attach 01-tide-local-attention.png / 02-tide-story-panorama.png，自动录屏 video.webm 存在",
+        "status": "pass"
+      },
+      {
+        "command": "node scripts/tide-verification-audit.mjs --out verification/backfill-report.md --json-out /tmp/backfill-summary.json",
+        "result": "ok=true；670 stories / 1499 scenarios，bound 26 stories / 34 scenarios，referenced tests 29，candidate tests 1239（unreferenced 1210）",
+        "status": "pass"
+      }
+    ]
+  },
+  "refs": [],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "主代理直接实现 pkt-002 并记录真实测试/证据模式回执"
+    }
+  ]
+}

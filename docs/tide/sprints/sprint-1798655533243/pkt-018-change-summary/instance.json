@@ -1,0 +1,181 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-018-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补全 wanxing-runtime 故事 us-wxr-node-placement-gate（旧节点不得越级领取资源卡，三台节点升级画像能力）：work 内核新增 placementGateForNodeRecord——fleet 节点放置判定以共享账本内本节点记录为准，账本记录无 profile 的旧 bundle 节点对声明 requires.resources 的卡 fail-closed（node_profile_missing，detail.message 含「节点不支持/无画像」，unmatched 给出 {resource,required,actual:null}），保持 pending 不执行；已上报画像且满足诉求的节点领取并以 run 记录 node/labels。work-store 四个后端 acquireLease 加同一放置闸（task 租约 + requires.resources 卡才拦，本地引擎 holder 放行），postgres 后端另在 work_leases 上懒安装 BEFORE INSERT OR UPDATE(WITH NEW.kind='task') 触发器 work_task_lease_placement_gate，裸 SQL 抢租约同样抛 ERRCODE P0001 NODE_PROFILE_MISSING。新 bundle（sha256 58ccb4b10da469279714b516）真机铺到 fleet 三台 Windows 节点（win-admin pid 16572 / win-xinru2-acp pid 2008 / win-xinru3 pid 7860）并重启，三台心跳带 profile/labels；真机声明 requires.resources={gpu:1} 的卡只落到临时显式声明 gpu=1 的 win-xinru3（committed / verdict pass，run 记录 node=win-xinru3、labels.gpu=1），win-admin 与 win-xinru2-acp tick 跳过并给出 no_matching_node + unmatched gpu 1>0；同机旧 bundle 节点 win-xinru2（账本无 profile）在资源卡在场时 TICK_ERROR、卡保持 pending 不被领取（取消卡后其 tick 恢复 ok）。补建 change node-placement-gate（proposal/acceptance/spec delta/tasks）并登记 us-wxr-node-placement-gate.A1/A2 场景判据；A1/A2 真跑通过，node-placement-gate 6/6、facet-work 全家族 183/183 全绿。",
+    "changes": [
+      {
+        "area": "packages/facet-kernel/src/work.js",
+        "description": "导出 placementGateForNodeRecord(task, nodeRecord)：返回 {ok:true} 或 {ok:false, reason:'node_profile_missing'|'no_matching_node', detail}；nodeRecord 无 profile 时 detail 含 node、reason、message（『节点不支持/无画像：共享账本里该节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work』）、labels:{}、unmatched（matchNodeResources(null, req.resources).unmatched，如 [{resource:'gpu',required:1,actual:null}]）。nodePlacementVerdict 在 req.resources 时改用 store.getNode(nodeId) 的账本记录（有记录走 placementGateForNodeRecord；账本尚无本节点记录回落内存 profile），executeDue 对 acquireLease 的 NODE_PROFILE_MISSING / NO_MATCHING_NODE 拒绝不算 busy，按放置跳过返回 {taskId,state,skipped:true,reason,detail}。"
+      },
+      {
+        "area": "packages/facet-kernel/src/work-store.js",
+        "description": "新增 isRecordObject + taskLeasePlacementGate：只对 kind==='task' 且 task 卡声明 requires.resources 的租约生效；holder 在 work_nodes 无行（本地引擎 kernel-<pid>）放行，有行无 profile → {ok:false, code:'NODE_PROFILE_MISSING', message 含『节点不支持/无画像』, detail:{node,taskId,reason,message,labels:{},unmatched}}，有画像不满足 → NO_MATCHING_NODE + detail.unmatched。memory / sqlite / jsonl / postgres 四后端 acquireLease 统一调用。新增 SQL_PLACEMENT_GATE_TRIGGER（CREATE OR REPLACE FUNCTION + DROP/CREATE TRIGGER work_task_lease_placement_gate BEFORE INSERT OR UPDATE ON work_leases FOR EACH ROW WHEN (NEW.kind='task')；按 NEW.key 找 work_tasks（id 或 card.workbench），卡声明 resources 且目标节点在 work_nodes 有行但 profile 为空 → RAISE EXCEPTION 'NODE_PROFILE_MISSING: … 节点不支持/无画像 …' ERRCODE P0001）；openPostgres 内先探测 pg_trigger 存在性，缺失才安装（懒安装避免并发 open store 时 tuple concurrently updated）。"
+      },
+      {
+        "area": "test/facet-work-node-placement-gate.test.mjs",
+        "description": "新增 6 条真跑用例：A1（旧节点 legacy-old 无画像被账本闸拒 NODE_PROFILE_MISSING + unmatched gpu 1>null、任务保持 pending、placementGateForNodeRecord 同判；已上报画像节点 node-gpu 领取 committed，唯一 run 记录 node/labels）、A2（三台升级画像节点心跳带 profile/labels，gpu>0 卡只落显式声明 gpu 的节点，其余 no_matching_node）、普通卡与本地引擎不误伤、有画像不满足 NO_MATCHING_NODE、sqlite 后端同样生效、postgres 触发器拒绝旧 bundle 裸 SQL 抢租约（FACET_WORK_STORE_TEST_URL 驱动，未设时跳过）。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记 us-wxr-node-placement-gate.A1 / .A2 场景判据：execFileSync node --test --test-name-pattern '^A1 ' / '^A2 ' test/facet-work-node-placement-gate.test.mjs，真跑通过输出 pass us-wxr-node-placement-gate.<scenario>。"
+      },
+      {
+        "area": "openspec/changes/node-placement-gate/",
+        "description": "补建蓝图 us-wxr-node-placement-gate.links.changes 指向但此前不存在的 change：.openspec.yaml、proposal.md（stories: [us-wxr-node-placement-gate] + ## Stories 一致）、acceptance.yaml（A1/A2 command-succeeds 绑定 story 探针）、specs/node-placement-gate/spec.md（4 条 ADDED Requirement + 4 个 Scenario）、tasks.md（全勾）。"
+      },
+      {
+        "area": "docs/facet-work-nodes.md",
+        "description": "追加 §13 旧节点不得越级领取资源卡（story us-wxr-node-placement-gate / change node-placement-gate）：13.1 两层闸（JS 层判据、work-store 四后端 acquireLease 闸、postgres 懒安装触发器）、13.2 三台 Windows 节点升级表与步骤、13.3 真机实证（心跳 profile、gpu 卡 skip/commit、旧节点被拒）。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798655533243/pkt-018-change-summary/{instance.json,real-host-evidence.md}",
+        "description": "补全 doc-change-summary@1.0.0 对象实例（summary/changes/verification/risks/followUps + refs，version 0.1.0→1.0.0、status draft→review，changelog 追加），并新增真机实测证据 real-host-evidence.md（bundle sha、三台升级后 pid/画像、gpu 卡 skip/commit 日志、旧节点 TICK_ERROR、PG 触发器探针、本地复跑）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "FACET_WORK_STORE_TEST_URL=\"postgres://chengsishi@127.0.0.1:5432/facet_work_test\" node --test test/facet-work-node-placement-gate.test.mjs",
+        "result": "exit 0；tests 6 / pass 6 / fail 0 / skipped 0（含 postgres 触发器裸 SQL 拒绝 98ms）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement-gate --scenario A1",
+        "result": "exit 0；pass us-wxr-node-placement-gate.A1: 真跑：旧 bundle 节点（账本无画像）领取 requires.resources 卡被拒（node_profile_missing，保持 pending），已上报画像且满足诉求的节点领取并记录 node/labels",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement-gate --scenario A2",
+        "result": "exit 0；pass us-wxr-node-placement-gate.A2: 真跑：三台升级画像节点心跳带 profile/labels，gpu>0 卡只落显式声明 gpu 的节点（其余 no_matching_node）",
+        "status": "passed"
+      },
+      {
+        "command": "FACET_WORK_STORE_TEST_URL=\"postgres://chengsishi@127.0.0.1:5432/facet_work_test\" node --test test/facet-work-*.test.mjs",
+        "result": "exit 0；tests 183 / pass 183 / fail 0 / skipped 0（facet-work 全家族，含新用例与既有 node-placement/work-store/work-engine/CLI 相关用例）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs node-placement-gate",
+        "result": "exit 0；node-placement-gate: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate node-placement-gate --strict",
+        "result": "exit 0；Change 'node-placement-gate' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing-runtime.yaml",
+        "result": "exit 0；product-blueprints/wanxing-runtime.yaml: OK — 17 story(ies), version 6；✔ strict 通过（未改蓝图）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --strict",
+        "result": "全仓仍有其他并行 change 的既有违反（32 处）；输出不含 node-placement-gate 或 us-wxr-node-placement-gate 条目（本 change 双侧登记无红）",
+        "status": "failed"
+      },
+      {
+        "command": "真机：node facet/cli/dist/facet.js work show us-wxr-node-placement-gate-gpu-20261231 --store $FACET_WORK_PG_URL --space tide --json（+ ledger run 记录探针）",
+        "result": "state=committed、runs=1、lastHolder=win-xinru3、verdict pass（ran + token GPU-NODE-OK）；run 记录 seq 2157 node=win-xinru3 labels={cpu:4,mem:3,disk:39,gpu:1,os:win32}；win-admin / win-xinru2-acp tick skipped reason=no_matching_node unmatched[{resource:gpu,required:1,actual:0}]；win-xinru3 实验后已还原 gpu=0（pid 7860）",
+        "status": "passed"
+      },
+      {
+        "command": "真机：node facet/cli/dist/facet.js work show us-wxr-node-placement-gate-legacy-20261231 --store $FACET_WORK_PG_URL --space tide --json；PG 触发器探针 /tmp/pkt018-trigger-probe.mjs",
+        "result": "旧 bundle 节点 win-xinru2（账本 profile=null）在资源卡 pending 期间 tick TICK_ERROR（Cannot read properties of null (reading 'kind')）、卡不被领取（runs 0、无 run 记录），取消卡后 tick 恢复 ok:true；PG fleet.work_leases 上 work_task_lease_placement_gate 触发器 tgenabled=O",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0，无空白错误输出",
+        "status": "passed"
+      },
+      {
+        "command": "node --input-type=module -e 'import { validateObjectDocument } from \"./lib/development-doc-objects.js\"; …validate pkt-018-change-summary instance'",
+        "result": "exit 0；对象实例 status=present，checks=[no-placeholder-markers, refs-resolve]，errors=[]、warnings=[]",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "旧 bundle 节点进程自身不认 requires.resources、也读不到自身画像（null.kind）：在资源卡在场时它的 tick 会报 TICK_ERROR（实测旧 cdp 节点 win-xinru2），但卡不会被领取（保持 pending）；根治需把该节点也升级到含画像的新 bundle 或从共享空间摘掉。",
+      "postgres 触发器是库级硬闸，依赖共享 schema 内既有 work_tasks / work_nodes 表；安装采用『存在性探测后才建』的懒安装（每次 openPostgres 都会 SELECT 一次 pg_trigger），若旧进程并发开 store 不会重跑 DDL，但若更早 schema 缺 work_nodes 表则安装失败被吞（依赖既有 schema 迁移保证表存在）。",
+      "触发器只对 NEW.kind='task' 的租约生效；若未来新增非 task 租约承载资源语义，需扩展 WHEN 条件。",
+      "三台节点用 tar 整包替换 dist（旧包留 dist.bak-a3f21c01）；win-admin 计划任务 conhost 拉起瞬间曾报 bash fork 资源不足，随后自动拉起新 pid 16572 正常心跳——后续重启若长时间无心跳需按台账 pid 复核。",
+      "gpu=1 的 A2 真机实证依赖在 win-xinru3 临时写 FACET_WORK_NODE_PROFILE（已还原 gpu=0）；真实 GPU 机器需显式配置画像，自动探测仍保守默认 gpu=0。",
+      "未改 product-blueprints/wanxing-runtime.yaml 与历史归档：故事状态由 Tide 在 acceptance 证据结算后裁决；全仓 check-product-blueprint.mjs changes --strict 的 32 处既有红与本包无关。"
+    ],
+    "followUps": [
+      "Tide 结算 us-wxr-node-placement-gate 的 A1/A2 场景证据并更新蓝图故事状态（links.changes 指向的 node-placement-gate change 已补齐）。",
+      "把同机旧 cdp 节点 win-xinru2（pid 2560，账本无 profile）升级到含画像+闸的新 bundle 或下线，消除资源卡在场时的 TICK_ERROR。",
+      "后续有真实 GPU 的 Windows 节点上线时显式配置 FACET_WORK_NODE_PROFILE 的 gpu 字段并复验 gpu 卡落点。",
+      "按 openspec 流程归档 change node-placement-gate。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "work-kernel",
+      "path": "../../../../../packages/facet-kernel/src/work.js"
+    },
+    {
+      "id": "work-store",
+      "path": "../../../../../packages/facet-kernel/src/work-store.js"
+    },
+    {
+      "id": "placement-gate-tests",
+      "path": "../../../../../test/facet-work-node-placement-gate.test.mjs"
+    },
+    {
+      "id": "story-evidence-probe",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/node-placement-gate/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/node-placement-gate/acceptance.yaml"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/node-placement-gate/specs/node-placement-gate/spec.md"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/node-placement-gate/tasks.md"
+    },
+    {
+      "id": "work-nodes-runbook",
+      "path": "../../../../../docs/facet-work-nodes.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "real-host-evidence",
+      "path": "real-host-evidence.md"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-018 补全 us-wxr-node-placement-gate：work 内核与 work-store 四后端加账本画像放置闸（旧无画像节点 fail-closed node_profile_missing），postgres 懒安装 work_task_lease_placement_gate 触发器，三台 Windows 节点升级新 bundle 且真机验证 gpu>0 卡只落显式 gpu 节点，补建 change node-placement-gate 与 A1/A2 判据，补全变更摘要对象实例并置 status=review。"
+    }
+  ]
+}

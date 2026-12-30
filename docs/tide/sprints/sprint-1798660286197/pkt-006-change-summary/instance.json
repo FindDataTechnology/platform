@@ -1,0 +1,82 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "id": "pkt-006-change-summary",
+  "title": "变更摘要",
+  "blocks": {
+    "summary": "补齐故事 us-wxr-tenant-weighted-shared：共享租户配额账本跨租户准入仲裁升级为持久化平滑加权轮转（SWRR）——只在多租户同时可准入时仲裁，按策略 weight 从共享 scheduler 表计算胜者，仅实际准入时推进权重；缺省 weight=1 退化为公平轮转，权重更新后下一轮起生效。",
+    "changes": [
+      {
+        "area": "agent-runner/tenant-quota-ledger.mjs",
+        "description": "新增表 agent_runner_tenant_scheduler_weights（scheduler）及 DDL；重写 tryAdmitWaiter 跨租户仲裁：仅等待队首与配额未满（未过期活跃槽位 < max_concurrent）的租户参与；全局事务锁 pg_advisory_xact_lock(hashtext('agent_runner_tenant_sched:'||schema)) 下计算 SWRR（current_weight+weight 最大者胜，平手按 waiter_id 小者优先）；非胜者返回 reason=queued/scope=weighted 且不推进；胜者持久化全部可准入租户新权重（胜者减总权重）并插入槽位。"
+      },
+      {
+        "area": "agent-runner/test/tenant-weighted-shared.test.mjs（新增）",
+        "description": "真实 PostgreSQL 隔离 schema，直接驱动 enqueue/tryAdmitWaiter/release：A1 weight 3:1 十二轮竞争胜出计数 9:3（首四轮 3:1）；A2 缺省 weight=1 八轮 4:4，更新权重为 1:3 后八轮 2:6。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记 us-wxr-tenant-weighted-shared.A1/.A2 探针（真跑 node --test）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test agent-runner/test/tenant-weighted-shared.test.mjs",
+        "result": "tests 2 / pass 2 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-weighted-shared --scenario A1",
+        "result": "pass us-wxr-tenant-weighted-shared.A1",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-weighted-shared --scenario A2",
+        "result": "pass us-wxr-tenant-weighted-shared.A2",
+        "status": "passed"
+      },
+      {
+        "command": "node --test agent-runner/test/tenant-quota-shared.test.mjs agent-runner/test/tenant-slot-reclaim.test.mjs agent-runner/test/tenant-queue-wakeup.test.mjs agent-runner/test/tenant-fairness.test.mjs",
+        "result": "tests 22 / pass 22 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate tenant-weighted-shared --strict",
+        "result": "Change 'tenant-weighted-shared' is valid",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "权重只影响竞争时的准入次序，账本不建模全局并发容量（由各 runner 本地 capacity 约束）。",
+      "非胜者租户靠自身下一次轮询/NOTIFY 唤醒发现自己成为胜者（延迟受轮询上界 1s 约束）。",
+      "SWRR 状态按 schema 全局共享，长期空闲租户回归时可能获得一次额外优先（SWRR 正常特性，无饥饿）。"
+    ],
+    "followUps": [
+      "后续可在 runner 管理面展示当前 scheduler 权重状态。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "tenant-weighted-shared-test",
+      "path": "../../../../../agent-runner/test/tenant-weighted-shared.test.mjs"
+    },
+    {
+      "id": "tenant-quota-ledger",
+      "path": "../../../../../agent-runner/tenant-quota-ledger.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    }
+  ]
+}

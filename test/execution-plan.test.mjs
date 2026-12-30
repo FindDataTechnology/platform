@@ -224,3 +224,103 @@ test("autoClusterCards groups dependency and shared-file cards", () => {
   assert.deepEqual(byId["cluster-1"], ["a", "b", "c"]);
   assert.deepEqual(byId["cluster-2"], ["d"]);
 });
+test("workspace: 计划可声明绝对工作目录，卡片相对路径以它为根；相对路径与非字符串被拒", () => {
+  const ok = validateExecutionPlan(basePlan({ workspace: "/srv/content/tide-video-preproduction" }));
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.equal(ok.plan.workspace, "/srv/content/tide-video-preproduction");
+  // Windows 执行节点同样可以声明（盘符绝对路径）
+  const win = validateExecutionPlan(basePlan({ workspace: "C:\\work\\promo" }));
+  assert.equal(win.ok, true, JSON.stringify(win.errors));
+  assert.equal(win.plan.workspace, "C:\\work\\promo");
+  // 不声明 = null（沿用执行节点的 cwd，行为不变）
+  assert.equal(validateExecutionPlan(basePlan()).plan.workspace, null);
+  // 规范化输出可以再校验
+  assert.equal(validateExecutionPlan(ok.plan).ok, true);
+  for (const bad of ["relative/dir", 123, "   "]) {
+    const v = validateExecutionPlan(basePlan({ workspace: bad }));
+    assert.equal(v.ok, false, `workspace=${JSON.stringify(bad)} 应被拒`);
+    assert.ok(v.errors.some((e) => e.code === "PLAN_WORKSPACE_INVALID"), JSON.stringify(v.errors));
+  }
+});
+
+test("workspace: 单卡可覆盖计划级；不同目录下同名相对路径不算并行冲突，同目录同名仍拒", () => {
+  const plan = basePlan({ workspace: "/srv/a" });
+  plan.cards[0].workspace = "/srv/b";
+  plan.cards[1].workspace = "/srv/b";
+  plan.cards[0].files = ["out/x.md"];
+  plan.cards[1].files = ["out/x.md"];
+  // 同一目录（/srv/b）下同名文件 → 并行冲突照旧
+  const conflict = validateExecutionPlan(plan);
+  assert.equal(conflict.ok, false);
+  assert.ok(conflict.errors.some((e) => e.code === "PARALLEL_FILE_OVERLAP"), JSON.stringify(conflict.errors));
+
+  // 不同目录下的同名相对路径是两份文件 → 放行，且单卡 workspace 规范化到卡上
+  plan.cards[1].workspace = "/srv/c";
+  const ok = validateExecutionPlan(plan);
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.equal(ok.plan.workspace, "/srv/a");
+  assert.equal(ok.plan.cards[0].workspace, "/srv/b");
+  assert.equal(ok.plan.cards[1].workspace, "/srv/c");
+  assert.deepEqual(new Set(planSchedule(ok.plan).waves[0].cards), new Set(["c1", "c2"]), "跨目录同名文件不互锁，仍可同波并行");
+  // 没声明的卡 = null（沿用计划级）
+  assert.equal(validateExecutionPlan(basePlan()).plan.cards[0].workspace, null);
+  // 相对路径 / 非字符串拒，并报在 cards[i].workspace
+  for (const bad of ["relative/dir", 123, "   "]) {
+    const p = basePlan();
+    p.cards[0].workspace = bad;
+    const v = validateExecutionPlan(p);
+    assert.equal(v.ok, false, `card.workspace=${JSON.stringify(bad)} 应被拒`);
+    assert.ok(v.errors.some((e) => e.code === "CARD_WORKSPACE_INVALID" && e.path === "cards[0].workspace"), JSON.stringify(v.errors));
+  }
+});
+
+test("cadence: 计划/卡片可声明 at|every|cron，非法形式被拒，校验产物可再校验", () => {
+  const every = validateExecutionPlan(basePlan({ cadence: { every: { number: 30, unit: "minute" } } }));
+  assert.equal(every.ok, true, JSON.stringify(every.errors));
+  assert.deepEqual(every.plan.cadence.every, { number: 30, unit: "minute" });
+  assert.equal(every.plan.cadence.anchor, null, "anchor 省略 = 从物化时刻起算");
+  assert.equal(validateExecutionPlan(every.plan).ok, true, "校验产物能再校验一遍");
+
+  const cron = validateExecutionPlan(basePlan({ cadence: { cron: "0 9 * * 1-5", tz: "Asia/Shanghai" } }));
+  assert.equal(cron.ok, true, JSON.stringify(cron.errors));
+  assert.equal(cron.plan.cadence.cron, "0 9 * * 1-5");
+  assert.equal(cron.plan.cadence.tz, "Asia/Shanghai");
+  assert.equal(validateExecutionPlan(cron.plan).ok, true);
+
+  const at = validateExecutionPlan(basePlan({ cadence: { at: "2026-12-31T09:00:00+08:00" } }));
+  assert.equal(at.ok, true, JSON.stringify(at.errors));
+  assert.equal(at.plan.cadence.at, "2026-12-31T01:00:00.000Z", "统一成 UTC ISO");
+
+  assert.equal(validateExecutionPlan(basePlan()).plan.cadence, null, "不声明 = 一次性，行为不变");
+
+  const bad = [
+    ["两种形式", { at: "2026-12-31T09:00:00Z", every: { number: 1, unit: "minute" } }],
+    ["单位非法", { every: { number: 1, unit: "second" } }],
+    ["数量越界", { every: { number: 201, unit: "minute" } }],
+    ["cron 缺 tz", { cron: "0 9 * * *" }],
+    ["cron 字段数不对", { cron: "0 9 * *", tz: "UTC" }],
+    ["epoch 数字", { at: 1767225600000 }],
+    ["未知字段", { every: { number: 1, unit: "hour" }, interval: "1h" }],
+    ["maxRuns 配 at", { at: "2026-12-31T09:00:00Z", maxRuns: 3 }],
+  ];
+  for (const [label, cadence] of bad) {
+    const v = validateExecutionPlan(basePlan({ cadence }));
+    assert.equal(v.ok, false, `${label} 应被拒`);
+    assert.ok(v.errors.some((e) => e.code === "PLAN_CADENCE_INVALID"), `${label}: ${JSON.stringify(v.errors)}`);
+  }
+
+  const p = basePlan();
+  p.cards[0].cadence = { cron: "0 9 * * *" };
+  const cardErr = validateExecutionPlan(p);
+  assert.equal(cardErr.ok, false);
+  assert.ok(cardErr.errors.some((e) => e.code === "CARD_CADENCE_INVALID" && e.path === "cards[0].cadence"), JSON.stringify(cardErr.errors));
+
+  p.cards[0].cadence = { every: { number: 1, unit: "day" }, anchor: "2026-12-31T00:00:00Z", maxRuns: 5 };
+  const okCard = validateExecutionPlan(p);
+  assert.equal(okCard.ok, true, JSON.stringify(okCard.errors));
+  assert.equal(okCard.plan.cadence, null);
+  assert.deepEqual(okCard.plan.cards[0].cadence.every, { number: 1, unit: "day" });
+  assert.equal(okCard.plan.cards[0].cadence.maxRuns, 5);
+  assert.equal(okCard.plan.cards[1].cadence, null);
+  assert.equal(validateExecutionPlan(okCard.plan).ok, true);
+});

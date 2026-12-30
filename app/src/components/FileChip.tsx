@@ -6,10 +6,11 @@
 import { useState } from "react";
 import { Text, Pressable, StyleSheet, Alert } from "react-native";
 import { saveResource, type FileRef } from "@platform/core";
-import { palette } from "./palette";
+import { type Palette, useThemedStyles } from "./palette";
 import { useTranslation } from "react-i18next";
 
 export function FileChip({ name, fileRef }: { name: string; fileRef: FileRef }) {
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +39,8 @@ export function FileChip({ name, fileRef }: { name: string; fileRef: FileRef }) 
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",

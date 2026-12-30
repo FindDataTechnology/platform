@@ -1,5 +1,43 @@
 # Changelog
 
+#### Changed
+
+- Fleet 控制器同轮并发驱动三台节点：一次声明 `fleet-xinru3-v1` / `fleet-xinru2acp-v1` / `fleet-winadmin-v2` 三个 goal，三张卡 ledger `windowStart` 在 20:03:37.104Z / 20:03:39.501Z / 20:03:40.483Z（3.4s 内，working 窗口重叠），全 pass；交付 `99a0c06`/`019dc94`/`28a9e61` 依次合并 `cb14fb6`→`4d443c8`→`a32d83a`，三 goal `completed`，中央 `node --test` 21/21（见 `docs/verification/cross-machine-git-delivery.md` 第八轮）。
+- 新 bundle `504bbd1a8fe94f88` 铺到三台 Windows 节点（原 `58ccb4b10da46927`）：scp 到 `C:/facet/cache` 校验 → 备份 `facet-prev-58ccb4b10da46927.js` → 停任务杀进程 → 覆盖 dist → 起任务；`NODE_PROC` win-admin 27584 / win-xinru2-acp 10032 / win-xinru3 5752，三台 online。铺后冒烟 goal `fleet-xinru3-v2` 先撞 12-29 遗留同名失败任务（`predicate_failed/worker_lost`，`work declare` 不覆盖旧 id）→ `harness_blocked(infra_failed)` → harnessRetry `-h1` 任务成功：`b629a19`→`19362f0`，local_green+ci_green，`origin/main=19362f0`，中央 `node --test` 22/22。记下：goalId 勿与历史 round 任务 id 冲突。
+- 修 `integrateGitDelivery`（`lib/facet-work-git-delivery.js`）：合并前先把中央仓库基线对齐 origin——落后则 `merge --ff-only` 快进，本地领先不动，真分叉显式 `DELIVERY_BASE_DIVERGED`，脏工作区 `INTEGRATION_WORKTREE_DIRTY`，fetch 失败 `DELIVERY_BASE_FETCH_FAILED`；返回带 `baseRef/baseSha/baseFastForwardedFrom`。起因：线上控制器用的 `fleet-git/central` 停在 `ac9869b` 而 origin/main 已到 `772a2b2`，旧逻辑在旧基线上合并后 `push HEAD:main` 必被 non-fast-forward 拒。单测补两条，8/8 pass（`ebdd80fde9`）。
+- 用 esbuild 重建 `facet/cli/dist/facet.js`（sha256 前 16 `a3f21c0127ad…`→`504bbd1a8fe94f88`），`launchctl kickstart -k` 重启 fleet 控制器（fleet-runner 新 pid、重新选主为 leader），并声明 goal `fleet-winadmin-v1`（`execution.node=win-admin`）让控制器自动驱动：两轮 r1 `goal-fleet-winadmin-v1-r1-a1-c0`（`635caa6`→`2d39e9e`）、r2 `…-r2-a1-c0`（`5179ceb`→`d94fb67`）都由 win-admin 交付、控制器自动快进 central `ac9869b→772a2b2` 后合并、`node --test` local_green+ci_green；goal `completed`（verifiedRounds 2），`origin/main=d94fb67`，18/18 pass（见 `docs/verification/cross-machine-git-delivery.md` 第七轮）。
+- `win-admin` 换有额度账号（用户 ID `3753048586351163`→`560077828011808`）并重接 ACP 后交付打通：`win-admin-delivery-20261231b` 判 `committed`/pass（`ee31b9b`→合并 `ca1d1eb`，`files:["src/array.mjs","test/array.test.mjs"]`，11/11）；随后三机同轮并行交付（`win-admin-round2-20261231`、`xinru2-number-20261231`、`xinru3-object-20261231`，同基线 `ca1d1eb`、改互不相交文件）全部 `committed`/pass，依次合并 `220c7d6`→`8c064a3`→`772a2b2`，`origin/main=772a2b2`，`node --test` 16/16（见 `docs/verification/cross-machine-git-delivery.md` 第六轮）。
+- `win-admin` 重接并打开 git 交付（先克隆 `C:/facet/ws/facet`，onboard `--git-delivery 1 --git-remote origin --git-base-ref main`，`STOP_NODE 22936→NODE_PROC=20856`，bash 启动器 `start-node.sh` L10 起逐行确认 `FACET_WORK_GIT_DELIVERY="1"`/`GIT_REMOTE="origin"`/`GIT_BASE_REF="main"`、`PROJECTS={"facet":"C:/facet/ws/facet"}`）。真卡 `win-admin-delivery-20261231` 与随后「继续」卡 `win-admin-delivery-continue-20261231` 都在 ~10s 即结算 `quota_exhausted`，账本 `output` 原文「近 7 天免费额度已用完，预计1月5日 04:53 恢复」，内核解析出的 `failureRetryAt=nextAt=2027-01-04T20:53:00Z` 与之吻合：这个账号是 7 天免费窗口见底，再发「继续」不顶用，需换有额度账号登录或等 2027-01-05 04:53（见 `docs/verification/cross-machine-git-delivery.md` 第五轮）。
+- 额度打满的修复（`packages/facet-kernel/src/work.js`：`failureRetryAt` + `quota_rearm`/`quota_backoff`）随新 bundle 铺到三台 ACP 节点（`win-admin` / `win-xinru2-acp` / `win-xinru3`，`facet.js` sha256 前 12 位均为 `173A3D5D46AE`），三台心跳 ≤20s。
+- 真卡复验（win-admin 账号正处额度冷却）：`win-admin-quota-rearm-1` 结算为 `state=pending`、`failureClass=quota_exhausted`、`failureRetryAt=nextAt=2027-01-04T20:53:00Z`（本地 2027-01-05 04:53）、`quotaRearms=1`——不再是 `predicate_failed` 永久判死。对照：xinru3 账号有额度，`win-xinru3-quota-rearm-2` 走通 ACP 判 `committed`。
+- 铺包时发现两条环境事实（写进 `docs/verification/quota-recovery-window.md`）：卡片默认 `FACET_WORK_GIT_DELIVERY=1`，而 xinru3 的项目目录没有 git origin，任何未 `input.gitDelivery:false` 的卡会在起 ACP 之前就以 `GIT_FETCH_FAILED` 判 `agent_failed`；win-admin 的 npm 装法吃不下 `npm i <tgz>`（`Invalid Version:`），改为解包覆盖 dist。
+- 补上循环卡 `quota_backoff` 的真卡证据：`win-admin-quota-backoff-1`（`cadence:{kind:"every",every:{number:1,unit:"hour"},anchor}`）在 win-admin 上命中额度后 `nextAt` 被推到恢复时刻 `2027-01-04T20:53:00Z`（不是 anchor+1h），`quotaRearms` 未消耗；PG `fleet.work_records` seq 2030 结算 `reason=quota_backoff`。
+- 节点默认交付开关收紧：`bootstrap-facet-node.ps1` 新增 `-GitDelivery`（默认 `'0'`）/`-GitRemote`/`-GitBaseRef`，bash 与纯 cmd 两种启动器都**显式**写 `FACET_WORK_GIT_DELIVERY`，不让机器/用户级同名变量漏进节点进程；打开交付且目标目录没有该 remote 时提前告警。修好后重接 xinru3 / win-admin，再在 xinru3 下发不带 `gitDelivery:false` 的 `win-xinru3-gitdelivery-default-1` → `committed`。
+- `scripts/onboard-acp-node.sh` 加固（细节见 `docs/verification/onboard-acp-node.md`）：改 `scp` 传 bootstrap 并核对远端字节数（base64 塞进 `-EncodedCommand` 会超长、sshd 静默失败）；`run-bootstrap.ps1` 写成字面量脚本绕开 PS 5.1 剥参数引号（`-Projects` JSON 被剥成非法）；三个候选路径自动探测 facet dist；停同机旧任务时**同时停本节点旧进程**（任务已 Running 时 `Start-ScheduledTask` 是空操作，只覆盖启动器不改环境=假绿）；注册后断言启动器文件含 `FACET_WORK_GIT_DELIVERY` 且 `BOOTSTRAP_EXIT=0`。
+- 第一轮铺包（`173A3D5D46AE`）不含 `fdd67786b0`「环境失败单独记账」；按各机原装法换到新构建 `A3F21C0127AD`（`win-xinru3` pid 8272、`win-xinru2-acp` pid 3868、`win-admin` pid 22936，心跳 10–15s 均 online），真卡 `win-xinru3-dist-a3f21c-smoke-1` 判 `committed`/pass（见 `docs/verification/quota-recovery-window.md` 第二轮铺包）。
+- 新增只读探针 `scripts/probe-facet-work-node-env-pinning.mjs`：验证两种启动器变体都钉住交付开关、默认关闭、且开关被继承打开时无 origin 的目录会在 harness 前 `GIT_FETCH_FAILED`（S1/S2/S3 全 pass）。
+- `onboard-acp-node.sh` 的 `stop_legacy` 不再一律停「任务名带 facet」的旧任务：先判任务类型（action 或它调用的 `.cmd/.ps1` 里命中 `work up` 才算 work 节点），只停其它 work 节点，旧 cdp `fleet node up` 任务打印 `KEEP_TASK` 不碰。据此重接 `win-xinru2-acp`（`--root/--project-root C:/facet/root-acp --capabilities windows,doubao-acp,xinru2 --task-name facetwork-xinru2`）全绿：`KEEP_TASK FacetWorkNode`、`GITDELIVERY=True`、`NODE_PROC=6500`；复查旧 cdp 节点仍 online（`win-xinru2`，doubao-cdp），新卡 `win-xinru2-acp-reonboard-20261231` 判 `committed`/pass。
+- 打开「节点改代码 → 中央合并」整条链并真机验收（`docs/verification/cross-machine-git-delivery.md`）：`onboard` 新增 `--git-delivery 0|1 --git-remote --git-base-ref` 并断言启动器里 `FACET_WORK_GIT_DELIVERY` 的值（`GITDELIVERY_VAL=`）；`win-xinru3` 以 `--git-delivery 1 --git-remote origin --git-base-ref main --project-root C:/facet/ws/facet` 重接全绿（pid 6404）。真卡 `xinru3-delivery-20261231` 判 `committed`：ACP 改了 `src/math.mjs` + `test/math.test.mjs`，节点提交 `1df8a6a` 并推 `refs/heads/facet-work/xinru3-delivery-20261231` 到共享 origin；Mac 调 `integrateGitDelivery` 合并出 `2c87579` 并推回 `origin/main`，`node --test` 5/5。
+- 交付第二轮验证「推回 main 后下一轮从合并结果起步」：`xinru3-delivery-round2-20261231` → 交付 `df40dae`（父 = `2c87579`，`src/math.mjs` 同时有 multiply/add/subtract），修复后的 `integrateGitDelivery` 合并出 `4e52760`、`files:["src/math.mjs","test/math.test.mjs"]`，`origin/main` 推到 `4e52760`，`node --test` 6/6。
+- 修 `lib/facet-work-git-delivery.js`：`integrateGitDelivery` 的 `files` 恒为 `[]`（`diff-tree` 对合并提交默认无输出）→ 改按第一父求差 `git diff --name-only <mergeSha>^1 <mergeSha>`，单测补 `assert.deepEqual(integrated.files, ["impl.txt"])`（6/6 pass）。
+- 修 `scripts/bootstrap-facet-node.ps1`：`-GitDelivery 1` 时对没有 remote 的目录（如 xinru3 的 `-Root`）做 `git remote get-url` 探测，stderr 在 `ErrorActionPreference=Stop` 下把脚本打死（BOOTSTRAP_EXIT=1、停在 1/5、启动器没重写而任务照起 = 假绿）→ 探测段包进 `try/finally` 临时降级为 `Continue`。`onboard` 的断言文件改 `LC_ALL=C tr -d '\r'`（输出里混 GBK 字节，UTF-8 下 `tr` 会 Illegal byte sequence 误报）。
+- 第二台交付节点 `win-xinru2-acp` 打开交付（onboard `--git-delivery 1 --git-remote origin --git-base-ref main --project-root C:/facet/ws/facet`，`NODE_PROC=15268`，`KEEP_TASK FacetWorkNode`）：真卡 `xinru2-delivery-20261231` → 交付 `28b7328`（父 `4e52760`，新增 `divide`）→ 中央合并 `c015472`、`files:["src/math.mjs","test/math.test.mjs"]`、`node --test` 8/8。
+- 两机并行同仓验证：`xinru3-parallel-20261231`（`cfe8c4a`，新增 `src/format.mjs`+测试）与 `xinru2-parallel-20261231`（`6207850`，`src/string.mjs` 加 `repeat`+新测试）同时 `working`、同以 `c015472` 为基线，依次合并出 `b953729`、`e39c0c0`，最终 `origin/main=e39c0c0`，`node --test` 10/10。记录见 `docs/verification/cross-machine-git-delivery.md` 第三、四轮。
+
+#### Added
+
+- `scripts/onboard-acp-node.sh`：把「接一台 Windows 机器成 doubao-acp 执行节点」从一台一遍的手工流程收敛成一条命令，`check` 只预检不动机器、`onboard` 走预检→停同机旧节点→下发 bootstrap→注册→台账验收。验收不认「台账里有这个 nodeId」，必须 online、能力含 `doubao-acp`、且心跳在 90s 内是新的，避免残留心跳被当成成功。
+- 该脚本绕过三个反复踩到的坑并写进注释：远端 PowerShell 用 `-EncodedCommand` 而不是 `powershell -`（后者从 stdin 流式读脚本，脚本里一调外部 exe 就会吞掉剩余脚本，表现为输出断在第一行外部命令）；Windows 侧输出是 CRLF，解析前必须剥 `\r`，否则 `ok` 匹配不上、空值被判成非空；重装过的机器 ssh config 里没有 IdentityFile，`BatchMode` 下会直接 Permission denied，用 `SSH_IDENTITY` 显式给私钥。
+- 实测：`check xinru2-win` 全绿；`onboard xinru3-win` 两次 `BOOTSTRAP_EXIT=0`，台账验收输出 `win-xinru3 online，心跳 90s 前，能力含 doubao-acp`。`win-admin`（3s）、`win-xinru2-acp`（18s）、`win-xinru3`（70s）三台 ACP 节点心跳均为新鲜。
+
+### Unreleased
+
+#### Added
+
+- bootstrap：补齐节点真正能跑卡的前置条件——自动探测 PortableGit 并把 `git` 预置进启动器 PATH；`-Root` 与各 project 目录缺失时自动创建；目录不是 git 工作树时就地 `init`+初始提交（`-NoGitInit` 可关）；git 探测段的原生命令 stderr 不再触发 NativeCommandError 中断脚本。此前这些缺失会让卡以 `NOT_GIT_REPOSITORY` 直接判失败。
+
+# Changelog
+
 All notable changes to the Agent Cluster Platform will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
@@ -7,9 +45,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change 级 gate 回执判为 verified。
+
+**gate 回执模型修复**：`env_gated` 单独成态（不再被记成 pass）、回执带机器身份、按 (change, machine) 并存、
+支持 `--import` 跨机回填；真引擎故事据此回落 `ready + 设备尾巴未验`，不再冒充 verified。
+
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **bootstrap 容忍 `schtasks` 提示**：任务不存在/已停止时 schtasks 往 stderr 写中文提示，`$ErrorActionPreference='Stop'` 会把它当异常终止脚本（首次装机必踩），第 4 步临时降级为 `Continue` 并按 `$LASTEXITCODE` 判失败。
+- **`scripts/bootstrap-facet-node.ps1` 不再强制依赖 Git Bash**：`-BashPath` 留空即自动探测，探测不到就生成纯 cmd 的 `start-node.cmd`（环境变量用 `set "K=V"` 注入，ACP 规格 JSON 原样传入），`node-run.cmd` 转而 `call` 它；有 bash 时行为不变。用于只有 PortableGit cmd 部分（无 bash.exe）的节点。
+- **`scripts/verify-on-windows.sh`**：一条命令把 change 验收发到有能力机器（默认 windows-admin）跑、
+  把带机器标识的回执 `--import` 回来，并按 `pass > env_gated > fail` 打印每个 change 的判词与机器来源；
+  看板行有 25s 上限，台账读不到时照实说「台账暂不可读」而不是把回执的绿当成看板的绿。
+- **gate 回执三态与机器身份**（`scripts/tide-gate-record.mjs`、`scripts/tide-blueprint.mjs`）：场景态由探针
+  标记决定（`env_gated` 优先 → 其次 `pass <story>.<scenario>` 断言 → 最后退出码），回执判词 `pass / env_gated / fail`
+  （fail 优先于 env_gated，env_gated 优先于 pass），CLI 只有 pass 退出 0；回执增 `machine{id,host,platform,arch,node}`，
+  证据在任何状态下保留 `stdoutTail`；回执库键改为 `(changeId, machine)`（同机重跑覆盖、跨机并存），新增
+  `--import <file>` 并入他机回执且拒绝无 `machine.id` 的行；台账新增 `gateVerdictFromReceipt`（`env_gated → env_gated_pending`）
+  并把 `machine` 带上看板行。契约见 `docs/verification/contracts.md` D9。
+- **`scripts/probe-gate-receipt-identity.mjs`**：三条场景（gated 单独成态 / 有断言才叫 pass / 跨机并存与回填），
+  含反例（原缺陷、失败与混合、被拒导入），不依赖引擎。
+- **蓝图 `verification-scaffold` v6**：新增故事 `us-vs-gate-receipt-identity`。
+- **`scripts/bootstrap-facet-node.ps1`**：把一台 Windows 机器接成 facet work 常驻执行节点，
+  覆盖前置校验（node / Git Bash / CLI 登录 / facet dist）→ `acp-spec.json`（强制正斜杠、禁 `env`
+  键）→ `start-node.sh` + `node-run.cmd` → `conhost.exe --headless` 计划任务 → 账本 `work nodes`
+  核对 `online`。脚本内固化三条已验证的失败边界：spec 禁 `env`、必须 conhost 保活、起进程前先杀
+  同 id `work up`（删任务不杀进程，双进程抢同一份租约）。`-Projects` 缺省时告警「带
+  `requires.project` 的卡会永久 pending」，`-Uninstall` 可停机。配套
+  `docs/verification/cross-machine-evidence.md` 新增两节：`requires.project` 项目级过滤根因
+  （engines-1/2/3 从「永久 pending」到全部 committed 的对照）、bootstrap 实跑记录
+  （`win-admin-engines-6` committed 双 pass、`sim6.txt` 落盘）。
 - **`scripts/check-tide-skill-sync.mjs`**：tide-guide pack 正本 ↔ harness 安装副本逐文件
   SHA-256 + frontmatter version 比对；漂移指名文件、给一行修复命令、exit 1。`--fix` 把整棵
   技能树（`SKILL.md` + `references/**`）物化到安装副本，是发版前可用的「重装」。

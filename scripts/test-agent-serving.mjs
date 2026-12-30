@@ -260,7 +260,7 @@ test("2.2 invalid serving blocks install with status 400", async () => {
 
 // ── Task 3.1: registry deploy client against an in-process stub ─────────────
 
-function stubRegistry() {
+function stubRegistry({ liveSkills = false } = {}) {
   const calls = { skills: [], agents: [] };
   const skills = new Map();
   const agents = new Map();
@@ -273,6 +273,7 @@ function stubRegistry() {
       const body = init.body ? JSON.parse(init.body) : null;
       let m = url.match(/^\/api\/skills\/(.+)$/);
       if (m && init.method === "PUT") {
+        if (liveSkills) return { ok: false, status: 404, json: async () => ({ error: `not found：PUT ${url}` }) };
         calls.skills.push({ path: m[1], body });
         // Stored keyed by NAME with the /skills/ prefixed path — the shape the
         // registry actually keeps (live finding), which the name lookup reads.
@@ -281,10 +282,25 @@ function stubRegistry() {
       }
       if (url.startsWith("/api/skills/") && !init.method) {
         const name = url.split("/").pop();
+        if (liveSkills) {
+          return skills.has(name)
+            ? { ok: true, status: 200, json: async () => ({ skill: { name } }) }
+            : { ok: false, status: 404, json: async () => ({ detail: "not found" }) };
+        }
         if (skills.has(name)) return { ok: true, status: 200, json: async () => ({ path: "/skills/" + name }) };
         return { ok: false, status: 404, json: async () => ({ detail: "not found" }) };
       }
       if (url === "/api/skills" && init.method === "POST") {
+        if (liveSkills) {
+          // Live registry write contract (2026-12-31): `content` must be a
+          // non-empty string; the answer nests under `skill` with no path.
+          if (typeof body.content !== "string" || !body.content.trim()) {
+            return { ok: false, status: 400, json: async () => ({ error: "content 必须是非空字符串" }) };
+          }
+          calls.skills.push({ path: body.path, body });
+          skills.set(body.name, { name: body.name, description: body.description, content: body.content });
+          return { ok: true, status: 201, json: async () => ({ skill: { name: body.name, description: body.description, content: body.content } }) };
+        }
         calls.skills.push({ path: body.path, body });
         skills.set(body.name, { ...body, path: `/skills/${body.name}` });
         return { ok: true, status: 201, json: async () => ({ path: body.path, ...body }) };
@@ -337,6 +353,9 @@ test("3.1 deploy registers skills + one a2a agent with a small descriptor", asyn
   assert.equal(stub.calls.skills.length, 1);
   assert.equal(stub.calls.skills[0].path, "packs/pk-abc/fin-statement-analysis");
   assert.equal(stub.calls.skills[0].body.skill_md_content, PACK.manifest.skills[0].content);
+  // Live registry write contract (2026-12-31): `content` is the required key;
+  // without it POST /api/skills answers 400 "content 必须是非空字符串".
+  assert.equal(stub.calls.skills[0].body.content, PACK.manifest.skills[0].content);
   assert.equal(
     stub.calls.skills[0].body.skill_md_url,
     "https://packs.example.test/api/packs/pk-abc/versions/3/skills/fin-statement-analysis.md",
@@ -359,6 +378,21 @@ test("3.1 deploy registers skills + one a2a agent with a small descriptor", asyn
   assert.ok(!serialized.includes("skill_md_content"), "skill bodies must not ride in the agent entry");
   assert.ok(serialized.length < 25_000, `descriptor must stay small (${serialized.length} chars)`);
   assert.ok(out.agentPath);
+});
+
+// ── Live registry skill write contract (2026-12-31) ─────────────────────────
+test("3.1b live registry contract: content key required, descriptor carries the skill NAME", async () => {
+  const stub = stubRegistry({ liveSkills: true });
+  const out = await servingLib.deployToRegistry({ ...PACK, fetchImpl: stub.fetch });
+  // The skill row went out through POST with `content` (PUT is 404 live).
+  assert.equal(stub.calls.skills.length, 1);
+  assert.equal(stub.calls.skills[0].body.content, PACK.manifest.skills[0].content);
+  // The response has no stored path — the descriptor must still name the
+  // skill the runner can fetch (`GET /api/skills/<name>/content`), never the
+  // pack-scoped path that 404s at cold start.
+  const agent = stub.calls.agents[0].body;
+  assert.deepEqual(agent.metadata.skills, ["fin-statement-analysis"]);
+  assert.deepEqual(out.deployed[0].skills, ["fin-statement-analysis"]);
 });
 
 // ── Tool allowlists in the deploy descriptor (add-mcp-tool-scoping D6) ───────

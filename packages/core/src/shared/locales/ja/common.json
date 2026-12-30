@@ -103,7 +103,9 @@
     "hide": "ナビゲーションを隠す",
     "recall": "ナビゲーションを表示",
     "projects": "プロジェクト",
-    "comm": "交流センター"
+    "comm": "交流センター",
+    "primaryMobile": "メインナビゲーション",
+    "more": "その他"
   },
   "trace": {
     "title": "トレース",
@@ -7207,7 +7209,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ 完了",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "別の裁定が先に確定しました（先着優先）",
+      "forbidden": "この項目を操作する権限がありません",
+      "notFound": "項目は既に存在しません"
     }
   },
   "flows": {
@@ -7353,7 +7358,8 @@
       "change": "Change",
       "status": "状態",
       "verdict": "ゲート判定",
-      "updated": "更新日時"
+      "updated": "更新日時",
+      "evidence": "証拠"
     },
     "filters": {
       "change": "Change",
@@ -7367,11 +7373,29 @@
       "ready": "準備完了",
       "blocked": "ブロック",
       "done": "完了",
-      "failed": "失敗"
+      "failed": "失敗",
+      "cancelled": "キャンセル済み"
     },
     "empty": "タスクがありません。change をディスパッチするとここに表示されます。",
     "error": "tide 台帳の読み取りに失敗しました。",
-    "loading": "tide 台帳を読み取り中…"
+    "loading": "tide 台帳を読み取り中…",
+    "verdicts": {
+      "pass": "合格",
+      "block": "ブロック",
+      "fail": "失敗",
+      "unknown": "未判定",
+      "env_gated_pending": "環境待ち"
+    },
+    "sort": {
+      "task": "タスク順",
+      "updated": "更新日時順"
+    },
+    "paging": {
+      "loaded": "{{loaded}} / {{total}} 件を表示",
+      "more": "さらに読み込む",
+      "loadingMore": "読み込み中…",
+      "failed": "次のページを読み込めませんでした。もう一度お試しください"
+    }
   },
   "entryPlaza": {
     "materials": {

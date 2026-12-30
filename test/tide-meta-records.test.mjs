@@ -5,7 +5,8 @@
 //   · change.id 形如 change:meta-<slug>；change.specs 的每个 spec:<cap>
 //     都有 docs/meta/specs/<cap>.md；
 //   · 每条 .json 有同名 .md 人读复盘；context.tideChanges 引用的 Tide change
-//     目录必须真实存在于 openspec/changes/<id>/。
+//     目录必须真实存在于 openspec/changes/<id>/，或已归档在
+//     openspec/changes/archive/<date>-<id>/（归档不是删除——改完了才进 archive）。
 //   node --test test/tide-meta-records.test.mjs
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -44,8 +45,12 @@ test("docs/meta/records：每条元层记录 lint ok、spec 文档在、同名�
       assert.ok(existsSync(path.join(META, "specs", `${cap}.md`)), `${f}: ${s} 缺 docs/meta/specs/${cap}.md`);
     }
     assert.ok(existsSync(path.join(RECORDS, f.replace(/\.json$/, ".md"))), `${f}: 缺同名 .md 人读复盘`);
+    const archived = readdirSync(path.join(REPO, "openspec", "changes", "archive")).filter((d) => d !== "archive");
     for (const id of doc?.context?.tideChanges ?? []) {
-      assert.ok(existsSync(path.join(REPO, "openspec", "changes", id)), `${f}: context.tideChanges 引用了不存在的 change：${id}`);
+      const live = existsSync(path.join(REPO, "openspec", "changes", id));
+      // archive dirs are named <YYYY-MM-DD>-<id> (openspec archive convention)
+      const inArchive = archived.some((d) => d === id || d.endsWith(`-${id}`));
+      assert.ok(live || inArchive, `${f}: context.tideChanges 引用了不存在的 change：${id}（不在 openspec/changes/ 也不在 archive/）`);
     }
   }
 });

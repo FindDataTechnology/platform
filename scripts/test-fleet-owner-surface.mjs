@@ -219,7 +219,7 @@ test("from-template 路由: 必填参数缺失 → 422 params-invalid; 提供 �
   dbModule.upsertInstalledPack({
     packId: "pack_rt",
     name: "晨报模板",
-    version: "1.0.0",
+    version: 1,
     manifest: { ...manifest, agents: [{ id: "tpl-ceo", name: "CEO" }] },
     report: { agents: [{ id: "tpl-ceo", status: "installed" }], skills: [] },
   });

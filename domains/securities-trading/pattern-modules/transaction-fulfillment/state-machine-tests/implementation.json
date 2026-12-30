@@ -1,0 +1,29 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "securities-trading",
+  "pattern": "transaction-fulfillment",
+  "module": "state-machine-tests",
+  "summary": "状态机、幂等、售后与对账测试已通过。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/securities-trading.yaml",
+    "path:lib/securities-limit-order.js",
+    "path:scripts/test-securities-trading-stories.mjs",
+    "story:us-sec-order-history"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs lib/securities-limit-order.test.mjs lib/securities-replay.test.mjs lib/securities-fill-receipt.test.mjs lib/securities-order-history.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

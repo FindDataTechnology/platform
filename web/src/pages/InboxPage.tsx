@@ -23,9 +23,12 @@ import { PageShell } from "@/components/ui/page-shell";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import {
+  classifyInboxFailure,
   fetchInbox,
   INBOX_LANES,
+  inboxActionBody,
   itemsInBucket,
+  resolveInboxChoice,
   runAction,
   runBatch,
   type BatchReceipt,
@@ -102,6 +105,19 @@ export function InboxPage() {
   );
   const failed = useMemo(() => (payload?.lanes ?? []).filter((l) => l.status === "error"), [payload]);
 
+  // Failure meaning is shared with the phone clients: 409 first-resolution-wins
+  // and 403 not-owner are states (say what happened, the refresh shows it),
+  // not opaque "✗ HTTP 409" strings.
+  const receiptError = (r: BatchReceipt): string => {
+    if (r.ok) return "";
+    const fail = classifyInboxFailure(r.status ?? 0, { error: r.error });
+    const detail = r.error ?? fail.detail;
+    if (fail.kind === "conflict") return `${t("inbox.receipt.conflict")}（${detail}）`;
+    if (fail.kind === "forbidden") return `${t("inbox.receipt.forbidden")}（${detail}）`;
+    if (fail.kind === "not_found") return `${t("inbox.receipt.notFound")}（${detail}）`;
+    return detail;
+  };
+
   const typeLabel = (it: InboxItem) => {
     const key = `inbox.type.${it.itemType}`;
     const tx = t(key);
@@ -112,12 +128,15 @@ export function InboxPage() {
     setBusy(`${item.itemRef}:${action.op}`);
     setReceipts(null);
     try {
-      const body: Record<string, unknown> = {};
-      if (action.op === "approve" || action.op === "amend") {
-        body.choice = choiceByItem[item.itemRef] ?? item.recommendation ?? item.options?.[0]?.value ?? "";
-      }
-      const res = await runAction(action, body, item.actions);
-      setReceipts([{ itemRef: item.itemRef, ok: res.ok, status: res.status, error: res.ok ? undefined : String((res.data as { error?: string } | null)?.error ?? `HTTP ${res.status}`) }]);
+      const res = await runAction(action, inboxActionBody(item, action, choiceByItem[item.itemRef]), item.actions);
+      setReceipts([
+        {
+          itemRef: item.itemRef,
+          ok: res.ok,
+          status: res.status,
+          error: res.ok ? undefined : classifyInboxFailure(res.status, res.data).detail,
+        },
+      ]);
       await load();
     } catch (e) {
       setReceipts([{ itemRef: item.itemRef, ok: false, error: String((e as Error)?.message ?? e) }]);
@@ -136,9 +155,7 @@ export function InboxPage() {
           ? {
               itemRef: it.itemRef,
               action,
-              body: op === "approve" || op === "amend"
-                ? { choice: choiceByItem[it.itemRef] ?? it.recommendation ?? it.options?.[0]?.value ?? "" }
-                : {},
+              body: inboxActionBody(it, action, choiceByItem[it.itemRef]),
             }
           : null;
       })
@@ -287,7 +304,7 @@ export function InboxPage() {
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {segment === "waiting" && it.options && it.options.length > 0 && (approve || it.actions.some((a) => a.op === "amend")) ? (
             <Select recipe="field.sm"
-              value={choiceByItem[it.itemRef] ?? it.recommendation ?? it.options[0]?.value ?? ""}
+              value={resolveInboxChoice(it, choiceByItem[it.itemRef])}
               onChange={(e) => setChoiceByItem((m) => ({ ...m, [it.itemRef]: e.target.value }))}
               data-testid={`inbox-choice-${it.itemRef}`}
             >
@@ -400,7 +417,11 @@ export function InboxPage() {
         </div>
       }
     >
-      <div className="w-full px-4 pb-10 md:px-6" data-testid="inbox-page">
+      <div
+        className="w-full px-4 pb-10 md:px-6"
+        data-testid="inbox-page"
+        data-page-state={error ? "error" : loading && !payload ? "loading" : "ready"}
+      >
         {error ? (
           <ErrorState message={t("inbox.loadError", { message: error })} onRetry={() => void load()} retryLabel={t("inbox.refresh")} />
         ) : loading && !payload ? (
@@ -461,7 +482,7 @@ export function InboxPage() {
               <div className="mb-4 rounded-md border border-border bg-card px-3 py-2 text-xs" data-testid="inbox-receipts">
                 {receipts.map((r) => (
                   <div key={r.itemRef} className={r.ok ? "text-success" : "text-destructive"}>
-                    {r.ok ? t("inbox.receipt.ok", { ref: r.itemRef }) : t("inbox.receipt.failed", { ref: r.itemRef, error: r.error ?? "" })}
+                    {r.ok ? t("inbox.receipt.ok", { ref: r.itemRef }) : t("inbox.receipt.failed", { ref: r.itemRef, error: receiptError(r) })}
                   </div>
                 ))}
               </div>

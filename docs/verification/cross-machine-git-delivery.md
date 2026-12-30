@@ -1,0 +1,245 @@
+# 跨机「节点改代码 → 交给中央合并」端到端验收（win-xinru3 → Mac）
+
+多机执行面要真能「一起做项目」，光有节点在线不够：节点跑完的改动得**作为 git 提交回到共享
+origin**，中央（Mac）再把它合并回主线。之前为了让卡不在 ACP 之前死于 `GIT_FETCH_FAILED`，
+启动器把 `FACET_WORK_GIT_DELIVERY` 钉成了 `0`——那等于把交付这条路直接关掉。
+这份记录把「打开交付 → 节点提交并推送 → 中央合并并推回 main」整条链在真机上走了一遍。
+
+## 结论
+
+| 步骤 | 事实 |
+| --- | --- |
+| 节点 | `win-xinru3`（账号有额度），启动器 `FACET_WORK_GIT_DELIVERY=1` / `FACET_WORK_GIT_REMOTE=origin` / `FACET_WORK_GIT_BASE_REF=main`，`FACET_WORK_PROJECTS={"facet":"C:/facet/ws/facet"}`（带 origin 的克隆，不是就地 init 的空仓） |
+| 共享 origin | `http://<tailnet-mac>:19418/fleet-sandbox.git`（`C:/facet/ws/facet` 的 `origin`，节点与 Mac 都可达） |
+| 真卡 | `xinru3-delivery-20261231`（钉 `win-xinru3`、`requires.project=facet`、`doubao-acp`，不带 `gitDelivery:false`）→ `state=committed`、verdict pass、`runs=1` |
+| 节点交付 | origin 上出现 `refs/heads/facet-work/xinru3-delivery-20261231` = `1df8a6a`，提交 `facet-work(win-xinru3): deliver xinru3-delivery-20261231`，作者 `Facet Work Node <facet-work@local>`，改动 `src/math.mjs (+4)`、`test/math.test.mjs (+6/-1)` |
+| 中央合并 | 在 Mac 的克隆上 `integrateGitDelivery({repoRoot, taskId, remoteUrl})` → `ok:true, integrated:true, mergeSha:2c87579…`；`origin/main` 被推回 `2c87579` |
+| 合并后自检 | `node --test` 5 passed / 0 failed（含 ACP 新加的 `add(2,3)===5`） |
+
+时间线（UTC）：卡 `createdAt 18:32:06` → `working` 18:32:34 → `committed` 18:32:27（run 结束即结算）。
+交付分支提交时间 02:33:15 +0800，合并提交 `2c87579 facet delivery: xinru3-delivery-20261231`。
+
+## 怎么做的
+
+```bash
+# 1) 用 onboard 把 xinru3 重新接成「交付打开」的节点，项目目录指向带 origin 的克隆
+SSH_IDENTITY=~/.ssh/windows-admin-control FACET_WORK_STORE_URL='postgres://…/facet_work?schema=fleet' \
+  scripts/onboard-acp-node.sh onboard xinru3-win --node-id win-xinru3 \
+    --root C:/facet/root --project-root C:/facet/ws/facet \
+    --git-delivery 1 --git-remote origin --git-base-ref main
+# 全绿：BOOTSTRAP_EXIT=0、LAUNCHER=start-node.cmd GITDELIVERY=True GITDELIVERY_VAL=1、NODE_PROC=6404、online 心跳 25s
+
+# 2) 下发交付真卡（内容：src/math.mjs 加 add(a,b)；test/math.test.mjs 加断言；跑 node --test）
+node facet/cli/dist/facet.js work declare --space tide --card /tmp/xinru3-delivery-20261231.json
+# 轮询 work show → committed / verdict pass
+
+# 3) 看 origin 上的交付分支
+git ls-remote http://<tailnet-mac>:19418/fleet-sandbox.git | grep xinru3-delivery-20261231
+# 1df8a6ac…  refs/heads/facet-work/xinru3-delivery-20261231
+
+# 4) 中央合并（Mac 上的共享 origin 克隆）
+git clone http://<tailnet-mac>:19418/fleet-sandbox.git /tmp/fleet-sandbox-central
+node --input-type=module -e '
+import { integrateGitDelivery } from "./lib/facet-work-git-delivery.js";
+console.log(integrateGitDelivery({ repoRoot: "/tmp/fleet-sandbox-central",
+  taskId: "xinru3-delivery-20261231",
+  remoteUrl: "http://<tailnet-mac>:19418/fleet-sandbox.git" }));'
+# → ok:true integrated:true mergeSha:2c875798… branch:facet-work/xinru3-delivery-20261231
+
+# 5) 验收：git log / node --test
+git -C /tmp/fleet-sandbox-central log --oneline -3   # 2c87579 ← 1df8a6a ← ac9869b
+git ls-remote http://<tailnet-mac>:19418/fleet-sandbox.git refs/heads/main   # 2c87579…
+(cd /tmp/fleet-sandbox-central && node --test)        # tests 5 / pass 5 / fail 0
+```
+
+## 第二轮：下一轮从「合并后的 main」起步（推回生效）
+
+同一台 `win-xinru3` 再发 `xinru3-delivery-round2-20261231`（要求新增 `subtract` 并保留已有函数）：
+
+- 节点交付 `df40dae`，**父提交是 `2c87579`**（上一轮推回的合并提交）→ `git show df40dae:src/math.mjs`
+  里 `multiply / add / subtract` 三个函数都在，说明 `prepareGitDeliveryWorkspace` 确实 reset 到了合并后的 main，
+  不是从旧基线重来。
+- 中央用**修复后**的 `integrateGitDelivery` 合并 → `mergeSha:4e52760…`、`files:["src/math.mjs","test/math.test.mjs"]`
+  （修复前这里是 `[]`）；`origin/main` 推到 `4e52760`，`node --test` 6 passed / 0 failed。
+
+## 第三、四轮：第二台机器加入交付 + 两机并行改同一个项目
+
+`win-xinru2-acp` 的项目目录 `C:/facet/ws/facet` 本来就是同一个共享 origin 的克隆（`git remote -v` 有 origin，
+HEAD 停在旧的 `ac9869b`，prepare 时会 reset 到 `origin/main`）。用它重接并打开交付：
+
+```bash
+scripts/onboard-acp-node.sh onboard xinru2-win --node-id win-xinru2-acp \
+  --root C:/facet/root-acp --project-root C:/facet/ws/facet \
+  --capabilities windows,doubao-acp,xinru2 --task-name facetwork-xinru2 \
+  --git-delivery 1 --git-remote origin --git-base-ref main
+# 全绿：KEEP_TASK FacetWorkNode (fleet)、STOP_NODE 6500、BOOTSTRAP_EXIT=0、LAUNCHER=start-node.cmd GITDELIVERY=True GITDELIVERY_VAL=1、NODE_PROC=15268
+# 复查：facetwork-xinru2 Running、FacetWorkNode Running（旧 cdp 节点未受影响）
+```
+
+> 第一次跑时 ssh 在读 stop_legacy 输出时被对端 reset（`Connection reset by 134.175.147.84 port 22`），
+> register 段的输出缺了 `BOOTSTRAP_EXIT=`/`GITDELIVERY_VAL=` → onboard 直接判红（没有把「半途断线」当成功）；
+> 重跑一次即全绿。断线重试是对网络抖动的正常处理，断言把伪成功拦住了。
+
+**第四轮：同一时刻、两台机器、同一个仓库各干一块**（两个分支都基于 `c015472`，文件互不相交）
+
+| 卡 | 节点 | 交付提交 | 改动 | 中央合并 | files |
+| --- | --- | --- | --- | --- | --- |
+| `xinru3-parallel-20261231` | win-xinru3 | `cfe8c4a` | `src/format.mjs` + `test/format.test.mjs`（新增 `formatList`） | `b953729` | `["src/format.mjs","test/format.test.mjs"]` |
+| `xinru2-parallel-20261231` | win-xinru2-acp | `6207850` | `src/string.mjs` + `test/string.test.mjs`（保留 `shout`，新增 `repeat`） | `e39c0c0` | `["src/string.mjs","test/string.test.mjs"]` |
+
+- 两张卡同时在跑：02:52:51–02:53:28 双方都处于 `working`，02:53:28 xinru2 先 `committed`、02:53:40 xinru3 也 `committed`，verdict 都 pass。
+- 中央依次调用 `integrateGitDelivery`：第一张合并出 `b953729` 并推回 main；第二张的基线还是旧的 `c015472`，
+  合到已前进的 main 上无冲突，出 `e39c0c0` 再推回。`git log --graph` 能看到两条从 `c015472` 分出去的交付线分别被 merge。
+- 最终 `origin/main = e39c0c0`，`node --test` **10 passed / 0 failed**（把两台的改动都合进来了）。
+
+## 这一轮修掉的两个真缺陷
+
+### 1. `integrateGitDelivery` 回的 `files` 恒为 `[]`
+
+合并是 `merge --no-ff` 生成的合并提交，而 `diff-tree --no-commit-id --name-only -r HEAD`
+对合并提交默认不输出（要 `-m` 才有）。所以中央侧虽然 `integrated:true`，但「交付进来哪些文件」
+永远是空清单——审计/回执上看着像什么都没改。
+
+修法：拿到 `mergeSha` 后按第一父求差 `git diff --name-only <mergeSha>^1 <mergeSha>`。
+单测 `test/facet-work-git-delivery.test.mjs` 的集成场景补上 `assert.deepEqual(integrated.files, ["impl.txt"])`，
+`node --test test/facet-work-git-delivery.test.mjs` 6/6 pass。
+
+（对照：修复前对真卡的调用回的就是 `"files": []`，而 `git show --stat 1df8a6a` 明明白白是两个文件。）
+
+### 2. `bootstrap-facet-node.ps1` 在 `-GitDelivery 1` 下自杀
+
+上一轮加的「打开交付但目录没有 remote 就提前告警」写成了 `& git remote get-url … 2>&1`，
+没包在 `$ErrorActionPreference='Continue'` 里。xinru3 的 `-Root`（`C:/facet/root`）没有 origin，
+git 往 stderr 写 `error: No such remote 'origin'`，PowerShell 5.1 在 `Stop` 下把它当终止错误：
+**bootstrap 停在 1/5、退出码 1，启动器根本没重写**——而脚本尾部仍 `Start-ScheduledTask`，
+节点用旧启动器起来，验收还显示 online（典型的假绿，靠 onboard 里两条断言 `GITDELIVERY_VAL=1`
+和 `BOOTSTRAP_EXIT=0` 拦住了）。
+
+修法：整段 git 探测包在 `try { … } finally { $ErrorActionPreference = $savedEap2 }` 里（同文件里
+git 初始化的那段本来就这么做，只是告警段漏了）。
+
+## onboard 本次新增参数与一处脚本坑
+
+- `onboard-acp-node.sh` 新增 `--git-delivery 0|1`、`--git-remote <name>`、`--git-base-ref <ref>`，
+  透传给 bootstrap 的 `-GitDelivery/-GitRemote/-GitBaseRef`；注册后断言启动器里
+  `FACET_WORK_GIT_DELIVERY` 的值等于期望值（新输出字段 `GITDELIVERY_VAL=`），不再只看「有没有这个变量」。
+- 断言用的文件要 `LC_ALL=C tr -d '\r'`：目标机输出里混着 GBK 字节（中文 bootstrap 日志），
+  在 `en_US.UTF-8` 下 `tr` 直接 `Illegal byte sequence`，把断言输入截成空文件 → 误报 FAIL。
+
+## 第五轮：`win-admin` 重接、打开交付、下发真卡 → 被 7 天免费额度挡住（2026-12-31）
+
+`win-admin`（`Admin@100.64.0.5`，`windows-admin-control` 私钥）此前项目目录是 `C:/facet/root`（不是 git 仓）。
+本轮先在它上面 `git clone http://100.64.0.2:19418/fleet-sandbox.git C:/facet/ws/facet`（HEAD `e39c0c0`，origin 正确），
+再 onboard 打开交付（`--root C:/facet/root --project-root C:/facet/ws/facet --capabilities windows,lean,ngspice,doubao-acp --task-name facetwork --git-delivery 1 --git-remote origin --git-base-ref main`）全绿：
+`STOP_NODE 22936` → `NODE_PROC=20856`，启动器是 bash 变体 `start-node.sh`，逐行确认
+`L10 export FACET_WORK_GIT_DELIVERY="1"`、`L11 ...GIT_REMOTE="origin"`、`L12 ...GIT_BASE_REF="main"`、`PROJECTS='{"facet":"C:/facet/ws/facet"}'`。
+（注意：PowerShell 5.1 默认 ANSI 读 UTF-8 文件时中文注释会变乱码，看起来像注释把下一行 `export` 吞了；必须按 UTF-8 读/看原始字节再判断。）
+
+随后下发交付真卡 `win-admin-delivery-20261231`，`working` 约 10 秒后判 `fail`：
+`failureClass=quota_exhausted`、`failureReason=quota notice in turn text: 免费额度已用完`，
+账本 `seq≈2120` 的 `output` 原文是：**“近 7 天免费额度已用完，预计1月5日 04:53 恢复。开通订阅畅享更多额度。”**
+内核从提示里解析出恢复时刻，把 `failureRetryAt=nextAt=2027-01-04T20:53:00Z`（= 本地 2027-01-05 04:53），`quotaRearms=1`——与提示一致。
+
+「没额度也能用、发个继续就会接着干」在 `win-admin` 这个账号上不成立：紧接着新发一张 `win-admin-delivery-continue-20261231`（prompt 写「继续刚才没做完的任务…」），
+同样 ~11 秒就结算为 `quota_exhausted`，`output` 还是同一条 7 天免费额度提示（`seq 2121`，`latency 6691`）。可见这个账号是免费 7 天额度窗口见底，
+不是「一轮跑久了才耗尽」，再发多少张都是同一条提示；要让它干活得把 `C:/Users/Admin/AppData/Local/doubao_cli` 换成有额度的账号重新 `doubao login`
+（换账号后按经验条目要求重接 ACP），或等到 2027-01-05 04:53。两张测试卡已 `work cancel`（state=`abandoned`），
+早先的 `win-admin-quota-rearm-1` / `win-admin-quota-backoff-1` 仍在 pending，`nextAt` 同为恢复时刻。
+
+
+## 第六轮：win-admin 换成有额度账号 → 首单交付 + 三机同轮并行交付（2026-12-31）
+
+用户在 `win-admin` 上把 `doubao.exe` 换成另一个账号登录（`auth status --verify`：用户 ID 由 `3753048586351163` 变为 `560077828011808`，设备 ID 不变）。
+CLI 换账号后要重启 ACP 连接，所以原参数重跑一遍 onboard（`STOP_NODE 20856` → 新 `NODE_PROC`，全绿，`GIT_DELIVERY=1 / GIT_REMOTE=origin / GIT_BASE_REF=main` 未变）。
+
+- `win-admin-delivery-20261231b`（`src/array.mjs` 的 `unique()` + `test/array.test.mjs`）：`working` 约 40s，`committed`/`verdict=pass`；
+  账本 `seq 2126` `latency 44148ms`，`output` 收尾 `WINADMIN-DELIVERY-OK`（`node --test` 11/11）。
+  交付分支 `facet-work/win-admin-delivery-20261231b` = `ee31b9b`，中央合并 `ca1d1eb`，
+  `files:["src/array.mjs","test/array.test.mjs"]`，`origin/main` 推到 `ca1d1eb`，`node --test` 11/11。
+- 三机同轮并行（同一基线 `ca1d1eb`，改互不相交的文件，03:19:23–03:20:58 三台都在 working）：
+  - `win-admin-round2-20261231`（`src/array.mjs` 追加 `chunk()` + `test/chunk.test.mjs`）→ 交付 `bab89c5` → 合并 `220c7d6`，`files:["src/array.mjs","test/chunk.test.mjs"]`；
+  - `xinru2-number-20261231`（新 `src/number.mjs` `clamp()` + `test/number.test.mjs`）→ 交付 `867fe1f` → 合并 `8c064a3`；
+  - `xinru3-object-20261231`（新 `src/object.mjs` `pick()` + `test/object.test.mjs`）→ 交付 `7ab2fe9` → 合并 `772a2b2`。
+  三张卡全部 `committed`/pass，中央依次合并，最终 `origin/main=772a2b2`，`node --test` **16/16**。
+
+
+## 第七轮：Fleet 控制器自动 Goal Loop 驱动 win-admin 两轮 + 修「中央仓库落后 origin/main」缺陷（2026-12-31）
+
+手工 `work declare` 只证明「单卡能交付」；本轮把**线上 Fleet 控制器**（launchd `com.finddata.facet-fleet-goal-driver` → Wanxing fleet-runner → `facet fleet up --config fleet-git/fleet.json`）
+也真跑了一遍，过程中发现一个会卡死自动化的真实缺陷并修掉。
+
+### 缺陷：中央克隆 `fleet-git/central` 落后于 origin/main 时，集成交付必然失败
+
+- 控制器用的中央仓库 `/Users/chengsishi/finddata/fleet-git/central` 停在 `ac9869b`（2026-12-29 的 `goal-fleet-chengsi-v8-r2` 合并），
+  而共享 origin（`http://127.0.0.1:19418/fleet-sandbox.git` = `100.64.0.2:19418`）的 main 已被手工轮次推到 `772a2b2`。
+- 原 `integrateGitDelivery`（`lib/facet-work-git-delivery.js`）直接 `fetch <branch>` + `merge` 到**当前 HEAD**，再 `push HEAD:main`：
+  在落后克隆上合并出来的是旧基线（ac9869b）上的新提交，推回 origin 必被 non-fast-forward 拒绝（`DELIVERY_PUSH_BACK_FAILED`），
+  而且本地验证跑的是缺了 772a2b2 全部改动的树。`goal-loop-work-adapter.js` 在 `committed` 后调的就是这个函数，所以 Fleet 一驱动就炸。
+- 修法（`ebdd80fde9`）：合并前先把基线 **fetch + 对齐**——
+  `fetch <remote> +refs/heads/<baseRef>:refs/facet-delivery-base/<baseRef>`；
+  HEAD 是 origin 基线的祖先且工作区干净 → `merge --ff-only <baseSha>` 快进（记录 `baseFastForwardedFrom`）；
+  origin 基线是 HEAD 的祖先（本地领先）→ 不动；两者分叉 → 显式 `DELIVERY_BASE_DIVERGED`；脏工作区拒绝并报 `INTEGRATION_WORKTREE_DIRTY`；fetch 失败 `DELIVERY_BASE_FETCH_FAILED`。
+  返回值带 `baseRef/baseSha/(baseFastForwardedFrom)`。单测 `test/facet-work-git-delivery.test.mjs` 补两条（落后快进到 origin 基线再合并并推回、
+  真分叉拒绝），`node --test` **8/8** pass。
+
+### 铺到线上控制器
+
+- 用 esbuild 0.25.10（`FACET_ESBUILD` 指向 `/tmp/esbuild-tool/...`，npmmirror 装的）在 `paas-tide-pump-wt` 里重建 CLI bundle：
+  `facet/cli/dist/facet.js` sha256 前 16 位 `a3f21c0127ad…` → **`504bbd1a8fe94f88`**（bundle 含 `DELIVERY_BASE_FETCH_FAILED`；构建自带 smoke 全过；旧 bundle 备份 `/tmp/facet-dist-prev-a3f21c.js`）。
+  `pump-wt` 的 `lib/facet-work-git-delivery.js`、`test/…` 从 `gitee/main` 取到修复版（清掉它那个 03:11 遗留的 0 字节 `index.lock` 后才取得动）。
+- `launchctl kickstart -k gui/$(id -u)/com.finddata.facet-fleet-goal-driver` 重启：fleet-runner 换新 pid，`fleet_controller_leader` 重新抢锁成为 leader，tick 恢复。
+  该修复只作用于中央控制机（`integrateGitDelivery` 只在控制器跑），三台 Windows 节点的 dist `a3f21c0127ad` 未动。
+
+### 真 goal 自动跑通（`fleet-winadmin-v1`，`execution.node=win-admin`）
+
+`facet goal declare --file` 声明（goal 库 `facet_fleet_test`）：预算 `maxRounds 4 / maxLocalAttemptsPerRound 2 / maxCiRetriesPerRound 1`，
+`verification.localCommand=ciCommand="node --test"`，两个候选（`c-date-iso` 新建 `src/date.mjs`+`test/date.test.mjs`；`c-set-ops` 新建 `src/set-ops.mjs`+`test/set-ops.test.mjs`）。
+控制器 15s 轮询自动接单，全程无需手工 `work declare`/`integrateGitDelivery`：
+
+| 轮 | 候选 | work 任务 | 节点交付 | 中央合并 | 验证 |
+|---|---|---|---|---|---|
+| r1 | c-date-iso | `goal-fleet-winadmin-v1-r1-a1-c0` | `635caa6` | `2d39e9e` | local_green + ci_green（exit 0） |
+| r2 | c-set-ops | `goal-fleet-winadmin-v1-r2-a1-c0` | `5179ceb` | `d94fb67` | local_green + ci_green（exit 0） |
+
+- 中央仓库 reflog 直接看到修好的那段：`772a2b2 HEAD@{04:00:30}: merge 772a2b2…: Fast-forward`（ac9869b → 772a2b2）→ `2d39e9e merge 635caa6…` → `d94fb67 merge 5179ceb…`。
+- goal 结束：`status=completed`、`pauseReason=candidates_exhausted`、`totalRounds=2 / verifiedRounds=2 / localAttempts=2 / ciRetries=0`。
+- 终态：`origin/main=d94fb67`，中央仓库 `node --test` **18/18** pass，工作区干净。
+
+
+## 第八轮：三 goal 同轮并发驱动三台节点 + 新 bundle 铺到三台 Windows + 铺后冒烟（2026-12-31）
+
+### 三 goal 同时驱动三台节点（控制器真并发）
+
+04:03:21 一次声明三个 goal：`fleet-xinru3-v1`（`win-xinru3`）、`fleet-xinru2acp-v1`（`win-xinru2-acp`）、`fleet-winadmin-v2`（`win-admin`），
+各 1 个候选（`src/text.mjs` / `src/range.mjs` / `src/reverse.mjs` 最新文件，改互不相交的新文件）。控制器同 cycle 内逐个 `driveGoal` 派卡，三台节点真同时干活：
+
+| goal | 节点 | 候选 | 账本 windowStart → 结算 | 结果 | 交付 → 合并 |
+|---|---|---|---|---|---|
+| fleet-winadmin-v2 | win-admin | c-reverse-str | 20:03:37.104Z → 20:03:44.476Z | pass（latency 38966） | `99a0c06` → `cb14fb6` |
+| fleet-xinru2acp-v1 | win-xinru2-acp | c-range-fn | 20:03:39.501Z → 20:03:55.833Z | pass（latency 33924） | `019dc94` → `4d443c8` |
+| fleet-xinru3-v1 | win-xinru3 | c-text-titlecase | 20:03:40.483Z → 20:03:51.446Z | pass（latency 37730） | `28a9e61` → `a32d83a` |
+
+三个 `windowStart` 相差 3.4s 内、三个 working 窗口互相重叠——同轮真并发成立。三次合并都落在不断前进的 main 上（04:04:28 → 04:04:46 → 04:04:48，靠第七轮修的「合并前先快进对齐 origin」），
+三个 goal 全部 `completed`（各 `rounds 1 / verified 1`），终态 `origin/main=a32d83a`，中央 `node --test` **21/21** pass。
+
+### 新 bundle 铺到三台 Windows 节点
+
+- 铺之前三台节点的 `dist/facet.js` 都是 `58ccb4b10da46927`（4640090 字节），新 bundle 是 `504bbd1a8fe94f88`（4637102 字节，来自第八轮前 pump-wt 重建）。
+- 路径：win-admin `C:/facet/app/node_modules/@finddatatechnology/facet/dist/facet.js`（npm 布局）；xinru2 / xinru3 `C:/facet/facet-app/node_modules/@finddatatechnology/facet/dist/facet.js`（pnpm 布局）。
+- 做法：scp 到 `C:/facet/cache/facet-504bbd1a.js` 并核对远端 sha → 备份旧件 `C:/facet/cache/facet-prev-58ccb4b10da46927.js` → `Stop-ScheduledTask` + 杀 `facet.js work up` 旧进程 → 覆盖 dist → `Start-ScheduledTask`：
+  `win-admin NODE_PROC=27584`（旧 16572）、`win-xinru2-acp NODE_PROC=10032`（旧 2008）、`win-xinru3 NODE_PROC=5752`（旧 7860）；三台 `NEW_SHA=504bbd1a8fe94f88`，`work nodes` 心跳 0–26s 均 online。
+- 铺后冒烟 goal `fleet-xinru3-v2`（候选 c-trim-all：`src/trim.mjs` + `test/trim.test.mjs`）：第一拍撞上 12-29 遗留同名失败任务
+  `goal-fleet-xinru3-v2-r1-a1-c0`（`predicate_failed / worker_lost: lease expired`，`work declare` 不覆盖旧 id）→ `harness_blocked(infra_failed)` 走 `harnessRetry` 生成 `-h1` 任务 `goal-fleet-xinru3-v2-r1-a1-c0-h1` →
+  `committed/pass`，交付 `b629a19` → 合并 `19362f0`（`files:["src/trim.mjs","test/trim.test.mjs"]`），local_green + ci_green，goal `completed`（rounds 1 / verified 1，localAttempts 1 未消耗）。
+  终态 `origin/main=19362f0`，中央 `node --test` **22/22** pass。
+  → 声明 goal 时 `goalId` 不要与历史 round 任务 id 冲突（`goal-fleet-<goalId>-r<round>-a<attempt>-c<idx>` 已存在就不会被覆盖，首拍会先撞旧卡）。
+
+## 边界
+
+- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22）。
+  三台 Windows 节点现跑 bundle `504bbd1a8fe94f88`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-58ccb4b10da46927.js`。
+  `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
+  换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
+- 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。
+- 合并是在 Mac 的临时克隆 `/tmp/fleet-sandbox-central` 里做的，验证的是 `integrateGitDelivery`
+  这件能力本身；Goal Loop 驱动里的合并入口走的是同一个函数。

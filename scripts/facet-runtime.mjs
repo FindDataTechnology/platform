@@ -379,6 +379,23 @@ export function liveLeases(runtimeDir, { now = Date.now(), pidAlive = isPidAlive
   });
 }
 
+/** Is a pid recorded in the lock still a live process? EPERM means alive-but-other-user. */
+function lockHolderAlive(lockDir) {
+  let pid;
+  try {
+    pid = Number.parseInt(fs.readFileSync(path.join(lockDir, "pid"), "utf8").trim(), 10);
+  } catch {
+    return null; // no pid file: fall back to the mtime rule
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
 export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
   const lockDir = path.join(runtimeDir, "sync.lock");
   fs.mkdirSync(runtimeDir, { recursive: true });
@@ -395,7 +412,12 @@ export function acquireLock(runtimeDir, { staleMs = 30 * 60 * 1000 } = {}) {
     if (err.code !== "EEXIST") throw err;
     try {
       const stat = fs.statSync(lockDir);
-      if (Date.now() - stat.mtimeMs > staleMs) {
+      // A lock whose holder pid is GONE is stale immediately, not in 30 minutes:
+      // a sync killed mid-run (SIGKILL, terminal closed) otherwise blocks every
+      // later sync with "another sync holds the lock" for half an hour while
+      // nothing holds it at all (2026-12-30, lock left by a dead pid).
+      const alive = lockHolderAlive(lockDir);
+      if (alive === false || Date.now() - stat.mtimeMs > staleMs) {
         fs.rmSync(lockDir, { recursive: true, force: true });
         return acquireLock(runtimeDir, { staleMs });
       }
@@ -1068,12 +1090,31 @@ export function restartServices(config, log) {
   const failures = [];
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
   for (const label of config.restartLabels || []) {
-    const target = uid === null ? label : `gui/${uid}/${label}`;
-    const result = spawnSync("launchctl", ["kickstart", "-k", target], { encoding: "utf8" });
-    if (result.error || result.status !== 0) {
-      const detail = (result.stderr || result.stdout || result.error?.message || "").trim();
-      failures.push(`${label}: ${detail || `exit ${result.status}`}`);
-      log(`restart failed: ${label} (${detail || `exit ${result.status}`})`);
+    const attempts = uid === null ? [label] : [`gui/${uid}/${label}`, label];
+    let restarted = false;
+    let detail = "";
+    for (const target of attempts) {
+      // A service that was kicked seconds earlier can transiently drop out of
+      // the domain while launchd re-materializes it; the first attempt then
+      // answers "Could not find service … in domain for user gui: 501" and the
+      // whole release gets rolled back over a healthy service (seen
+      // 2026-12-30: broker failed, the other four labels restarted fine, a
+      // manual kickstart of the same label succeeded immediately). Retry
+      // briefly, and fall back to the bare label for non-GUI audit sessions.
+      for (let attempt = 1; attempt <= 3 && !restarted; attempt += 1) {
+        const result = spawnSync("launchctl", ["kickstart", "-k", target], { encoding: "utf8" });
+        if (!result.error && result.status === 0) {
+          restarted = true;
+          break;
+        }
+        detail = (result.stderr || result.stdout || result.error?.message || "").trim() || `exit ${result.status}`;
+        if (attempt < 3) spawnSync("/bin/sleep", ["1"]);
+      }
+      if (restarted) break;
+    }
+    if (!restarted) {
+      failures.push(`${label}: ${detail}`);
+      log(`restart failed: ${label} (${detail})`);
     } else {
       log(`restarted ${label}`);
     }
@@ -1394,6 +1435,7 @@ export function pruneReleases({
   leases = null,
   now = Date.now(),
   quietPinned = false,
+  home = os.homedir(),
 }) {
   const releases = listReleases(runtimeDir);
   const activeSha = state.activeSha || readActiveRelease(runtimeDir)?.sha || null;
@@ -1425,7 +1467,50 @@ export function pruneReleases({
     removed.push(release.sha);
     log.event?.("prune_removed", { sha: shortSha(release.sha) });
   }
+  if (removed.length) repairCoreEnvReleasePointers({ runtimeDir, home, log });
   return removed;
+}
+
+/**
+ * `facet core install` snapshots the CLI env into ~/.facet/core-env.json,
+ * including FACET_PACKS_DIR / FACET_PROFILES_DIR. When that install ran inside a
+ * runtime release those values name the release directory itself — so the next
+ * prune deletes them and every `facet` command on the box inherits a packs dir
+ * that no longer exists (found 2026-12-30: core-env pinned releases/aa9c3fcd…,
+ * GC had kept only two newer releases). After a prune, retarget any such value
+ * that points into runtimeDir/releases/<gone sha>/ onto runtimeDir/current/.
+ */
+export function repairCoreEnvReleasePointers({ runtimeDir, home = os.homedir(), log = () => {} } = {}) {
+  const file = path.join(home, ".facet", "core-env.json");
+  let doc;
+  try {
+    doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+  const env = doc?.env;
+  if (!env || typeof env !== "object" || Array.isArray(env)) return false;
+  const releasesRoot = `${path.join(runtimeDir, "releases")}${path.sep}`;
+  const currentRoot = path.join(runtimeDir, "current");
+  let changed = 0;
+  for (const key of ["FACET_PACKS_DIR", "FACET_PROFILES_DIR"]) {
+    const value = env[key];
+    if (typeof value !== "string" || !value.startsWith(releasesRoot) || fs.existsSync(value)) continue;
+    const rest = value.slice(releasesRoot.length).split(path.sep);
+    rest.shift(); // the pruned sha
+    const target = path.join(currentRoot, ...rest);
+    if (!fs.existsSync(target)) continue;
+    env[key] = target;
+    changed += 1;
+    log(`core-env ${key} repointed to current release`);
+  }
+  if (!changed) return false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+  return true;
 }
 
 export function runtimeStatus({

@@ -24,6 +24,7 @@ import { RouteSkeleton } from "@/components/ui/route-skeleton";
 import { useAuthStore } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Sidebar } from "@/components/Sidebar";
+import { MobileTabBar } from "@/components/MobileTabBar";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ShellErrorBoundary } from "@/components/ShellErrorBoundary";
 import { LandingGate } from "@/components/LandingGate";
@@ -354,7 +355,7 @@ export default function App() {
   }, [navOpen]);
   if (!authReady) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-background text-foreground">
+      <div className="flex h-dvh items-center justify-center bg-background text-foreground" data-page-state="loading">
         <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
       </div>
     );
@@ -362,13 +363,13 @@ export default function App() {
 
   if (auth.mode === null) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-background p-6 text-center" data-testid="auth-error">
+      <div className="flex h-dvh items-center justify-center bg-background p-6 text-center" data-page-state="error" data-testid="auth-error">
         <div>
           <p className="text-sm font-medium text-destructive">{t("login.loadFailed", { error: auth.error })}</p>
           <Button variant="bare"
             type="button"
             onClick={() => void auth.refresh()}
-            className="mt-4 rounded-md bg-primary-deep px-4 py-2 text-sm font-medium text-primary-foreground"
+            className="mt-4 min-h-11 rounded-md bg-primary-deep px-4 py-2 text-sm font-medium text-primary-foreground"
           >
             {t("chat.retry")}
           </Button>
@@ -464,7 +465,7 @@ export default function App() {
     : "/chat";
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground" data-page-state="ready">
       <CommandPalette />
       {/* md+: the permanent rail — 240px expanded, a 56px icon rail, or fully
           hidden. Hovering the icon rail only offers the entry's label as a
@@ -504,7 +505,7 @@ export default function App() {
           aria-label={t("nav.recall")}
           title={t("nav.recall")}
           data-testid="nav-recall"
-          className="fixed left-2 top-2.5 z-30 hidden rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:block"
+          className="fixed left-2 top-2 z-30 hidden h-11 w-11 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:flex"
         >
           <PanelLeft className="h-4 w-4" aria-hidden="true" />
         </Button>
@@ -521,7 +522,7 @@ export default function App() {
           aria-label={t("nav.openMenu")}
           title={t("nav.openMenu")}
           data-testid="nav-drawer-open"
-          className="fixed left-2 top-2.5 z-30 rounded-md border border-border bg-card p-1.5 text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:hidden"
+          className="fixed left-2 top-2 z-30 h-11 w-11 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground md:hidden"
         >
           <PanelLeft className="h-4 w-4" aria-hidden="true" />
         </Button>
@@ -545,7 +546,16 @@ export default function App() {
           </div>
         </>
       )}
-      <div className="group relative flex min-w-0 flex-1 flex-col" data-nav={navState}>
+      <div
+        className={`group relative flex min-w-0 flex-1 flex-col ${
+          // Reserve the fixed tab bar's height on phones (chat excluded: its
+          // composer already sits at the bottom edge and the bar hides there).
+          location.pathname.startsWith("/chat")
+            ? ""
+            : "pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0"
+        }`}
+        data-nav={navState}
+      >
         {/* Inner render boundary (openspec: harden-spa-shell-resilience): a
             route-level crash or a stale-shell chunk failure degrades the
             CONTENT area only — the rail and nav above stay alive. */}
@@ -717,6 +727,13 @@ export default function App() {
           <PreviewDrawer />
         </Suspense>
       )}
+
+      {/* Phone primary navigation (mobile-clients#S-mobile-shell-one-nav): the
+          same four registry surfaces the rail names, one tap away at the thumb
+          edge. Below md only; /chat opts out because the composer owns that
+          edge. The bar is fixed, so the content column reserves its height —
+          otherwise the last row of every page sits underneath it. */}
+      <MobileTabBar onMore={() => setNavOpen(true)} />
 
       {settingsOpen && (
         <Routes>

@@ -17,9 +17,9 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 10
-updated: 2026-12-30
-
+version: 13
+updated: 2026-12-31
+pattern: execution-tooling@0.3.0
 vision: >-
   一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见，
   出片取回的是真产物而非占位符。
@@ -303,6 +303,18 @@ user_stories:
       changes: []
 
 history:
+  - version: 13
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：execution-tooling@0.2.0 → execution-tooling@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 12
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：execution-tooling@0.1.0 → execution-tooling@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 11
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=execution-tooling@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 10
     date: '2026-12-30'
     note: 新增 us-jc-facet-video-pack——视频任务经 FACET content/video pack（server/content-pack.js + 视频 job 队列门禁）统一派发，补齐 artifact-exists 与 video-job-completed 验收，与编程 pack 共享内核且不套用 Tide 编程门禁。

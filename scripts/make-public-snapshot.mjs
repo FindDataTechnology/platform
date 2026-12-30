@@ -77,6 +77,8 @@ const EXCLUDE_PATHS = new Set([
   "docs/tide/special-flow-agent-rbac-2026-12-24.md", // 2026-12-24 特殊处置记录（智能体 RBAC 发布）：内部路径/出片仓库名与集群名，同 docs/fix-log.md
   "openspec/specs/facet-image/spec.md", // 同上：出片链规则本身就是内部 registry 名（hkccr/tcr-relay/ccr）
   "scripts/probe-harness-adapter-live.mjs", // 内部运维探针：default tailnet IP (100.64.0.8)；同 handoff 文件一类
+  "scripts/bootstrap-facet-node.ps1", // 内部 Windows 节点接入脚本：tailnet IP（100.64.0.5/100.64.0.2）与内部 PG work 账本 URL；不随公开快照出货
+  "scripts/verify-on-windows.sh", // 内部 Windows 验收脚本：默认 ssh 目标 Admin@100.64.0.5（tailnet IP）；不随公开快照出货
   "docs/registry-retirement-evidence-2026-12-24.md", // registry-retirement-closeout 证据档案：节点名/tailnet IP/私有仓名，与 registry-retirement-ledger.md 同类
   "docs/supply-store-cutover-runbook.md", // spine cutover ops runbook: fd-infra-deploy paths, cluster node names, gitee remotes (add-supply-store-unification)
   "docs/explore-wanxing-cockpit-projection.md", // internal explore report: cites fd-infra-deploy manifests and internal registry wiring
@@ -95,6 +97,10 @@ const EXCLUDE_PATHS = new Set([
   // 它是**私有仓内部的运维闸**，公开快照里既没有 fd-infra-deploy 也没有那份清单，
   // 带过去只会是一段跑不起来的死代码——同 docs/registry-maintenance.md 一类。
   "docs/runbooks/shard-cutover.md", // internal shard ops runbook: cluster node names, tailnet IPs
+  // 跨机交付实证明细：2026-12-31 起新增的章节里写有 tailnet IP（100.64.0.5 / 100.64.0.2:19418）、
+  // 本机账号路径与内部工作账本细节；同 docs/facet-work-nodes.md 一类。旧公开基座里那份（无 IP）由
+  // additive restore 原样保留，不随私有主干的新章节更新。
+  "docs/verification/cross-machine-git-delivery.md",
   "scripts/check_registry_image_lineage.py",
   "docs/registry-lineage.json", // 同一台账：tag↔commit↔出片仓，本仓路径与集群事实
   "test/error-redaction.test.mjs", // tailnet IP in test fixture (ECONNREFUSED 100.64.0.3:30432)
@@ -1268,6 +1274,12 @@ function main() {
           "server/routes/visitor-identity.js",
           "test/bot-events-handoff.test.mjs",
           "scripts/test-legacy-table-migration.mjs",
+          // r9（手机待办裁决语义入内核）：私有主干已删掉小程序侧的第二份选项规则副本
+          // （miniapp/src/lib/inbox-choice*，统一走内核 resolveInboxChoice），旧公开基座
+          // 仍有这两份，additive restore 带回后 mobile-gates 对账门「仍有第二份选项
+          // 规则副本」立刻红，故明确丢弃。
+          "miniapp/src/lib/inbox-choice.ts",
+          "miniapp/src/lib/inbox-choice.test.mjs",
         ]);
         const restore = dels.filter((d) => !DROP_FROM_BASE.has(d));
         const dropped = dels.filter((d) => DROP_FROM_BASE.has(d));

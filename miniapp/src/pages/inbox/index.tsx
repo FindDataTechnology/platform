@@ -20,14 +20,23 @@ import PageHeader from "@/components/PageHeader";
 // own copy of both, which is exactly how the mini-program ended up with a
 // hand-rolled flatMap that skipped the lane-priority fix.
 import {
+  classifyInboxFailure,
+  enqueueOutbox,
+  inboxActionBody,
+  inboxIsReadonly,
   itemsInBucket,
+  offlineBannerText,
+  outboxPending,
+  replayOutbox,
+  resolveInboxChoice,
+  type ConnectivityState,
   type InboxAction,
   type InboxItem,
   type InboxPayload,
 } from "@platform/core";
 import { authHeaders, refreshToken } from "@/lib/auth";
 import { baseUrl } from "@/lib/config";
-import { resolveChoice } from "@/lib/inbox-choice";
+import { probe, readInboxCache, readOutbox, writeInboxCache, writeOutbox } from "@/lib/offline";
 
 type Segment = "waiting" | "inflight";
 
@@ -68,6 +77,12 @@ export default function InboxPage() {
   const [notice, setNotice] = useState<string | null>(null);
   // 每个条目的裁决选项(默认推荐值),与 web choiceByItem 同键(itemRef)。
   const [choiceByItem, setChoiceByItem] = useState<Record<string, string>>({});
+  // 离线诚实：连接状态、缓存时间戳、待发条数与重放回执。断网时列表不是「空」，
+  // 而是「离线 + 这份数据是几分钟前读的」。
+  const [link, setLink] = useState<ConnectivityState>("unknown");
+  const [cachedAt, setCachedAt] = useState<number | null>(null);
+  const [pending, setPending] = useState(0);
+  const [replayNote, setReplayNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,22 +92,76 @@ export default function InboxPage() {
       if (r.status === 404) {
         setAbsent(true);
         setPayload(null);
+        setCachedAt(null);
+        setLink("online");
       } else if (r.status >= 400) {
         setAbsent(false);
-        setError(`读取失败（HTTP ${r.status}）`);
+        const cached = await readInboxCache<InboxPayload>();
+        if (cached) {
+          setPayload(cached.data);
+          setCachedAt(cached.savedAt);
+        } else {
+          setError(`读取失败（HTTP ${r.status}）`);
+        }
       } else {
         setAbsent(false);
         setPayload(r.data as InboxPayload);
+        setCachedAt(Date.now());
+        setLink("online");
+        void writeInboxCache(r.data as InboxPayload);
       }
     } catch (e) {
-      setError((e as Error).message || "读取失败");
+      // 传输层真抛错才可能离线：先探测，再把「离线 + 缓存」和「服务端真报错」分开。
+      const state = await probe();
+      setLink(state);
+      const cached = await readInboxCache<InboxPayload>();
+      if (cached) {
+        setAbsent(false);
+        setPayload(cached.data);
+        setCachedAt(cached.savedAt);
+      } else if (state === "offline") {
+        setPayload(null);
+        setCachedAt(null);
+      } else {
+        setError((e as Error).message || "读取失败");
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // 回到前台：先把离线期间攒下的待发动作按序重放（409 记为「已被先裁定」而不是
+  // 失败），再重拉列表。重放结果逐条如实报，不合并成一个「成功」。
+  const syncAndLoad = useCallback(async () => {
+    const queue = readOutbox();
+    setPending(outboxPending(queue));
+    if (queue.length > 0) {
+      const state = await probe();
+      setLink(state);
+      if (state !== "offline") {
+        const { results, remaining } = await replayOutbox({
+          queue,
+          send: (action) => request(action.endpoint, { method: action.method, body: action.body }),
+        });
+        writeOutbox(remaining);
+        setPending(remaining.length);
+        const applied = results.filter((r) => r.outcome === "applied").length;
+        const duplicate = results.filter((r) => r.outcome === "duplicate").length;
+        const failed = results.filter((r) => r.outcome === "failed").length;
+        const bits = [
+          applied > 0 ? `已生效 ${applied}` : "",
+          duplicate > 0 ? `已被先裁定 ${duplicate}` : "",
+          failed > 0 ? `失败 ${failed}` : "",
+          remaining.length > 0 ? `仍待发 ${remaining.length}` : "",
+        ].filter(Boolean);
+        if (bits.length > 0) setReplayNote(`待发重放：${bits.join(" · ")}`);
+      }
+    }
+    await load();
+  }, [load]);
+
   useDidShow(() => {
-    void load();
+    void syncAndLoad();
   });
 
   // 一次处置：提交 → 等服务器回执 → 失败原样回显 → 成功后重拉。
@@ -101,18 +170,41 @@ export default function InboxPage() {
     const key = `${item.itemRef}:${action.op}`;
     setBusy(key);
     setNotice(null);
+    // 离线时不给「提交中」的假象，也不假装成功：动作进待发队列并明说。
+    if (link === "offline") {
+      const body = inboxActionBody(item, action, choiceByItem[item.itemRef]);
+      const queue = enqueueOutbox(readOutbox(), {
+        id: key,
+        label: `${item.title}：${action.label}`,
+        endpoint: action.endpoint,
+        method: action.method,
+        body,
+        queuedAt: Date.now(),
+      });
+      writeOutbox(queue);
+      setPending(outboxPending(queue));
+      setBusy(null);
+      setNotice(`${item.title}：${action.label} 已加入待发队列（离线），联网后按序提交`);
+      return;
+    }
     try {
-      const body: Record<string, unknown> = {};
-      if (action.op === "approve" || action.op === "amend") {
-        body.choice = resolveChoice(item, choiceByItem[item.itemRef]);
-      }
+      const body = inboxActionBody(item, action, choiceByItem[item.itemRef]);
       const r = await request(action.endpoint, { method: action.method, body });
       if (r.status >= 200 && r.status < 300) {
         setNotice(`${item.title}：${action.label} 已确认`);
         await load();
       } else {
-        const msg = (r.data as { error?: string } | null)?.error ?? `HTTP ${r.status}`;
+        const fail = classifyInboxFailure(r.status, r.data);
+        const msg =
+          fail.kind === "conflict"
+            ? "已被其他裁定先落定（首次裁定生效），已刷新"
+            : fail.kind === "forbidden"
+              ? "无权限处置该事项（只读）"
+              : fail.kind === "not_found"
+                ? "该事项已不存在（可能已被处理或撤回）"
+                : fail.detail;
         setNotice(`${item.title}：${action.label} 未成功 —— ${msg}`);
+        if (fail.kind === "conflict" || fail.kind === "forbidden" || fail.kind === "not_found") await load();
       }
     } catch (e) {
       setNotice(`${item.title}：${action.label} 未成功 —— ${(e as Error).message}`);
@@ -136,10 +228,28 @@ export default function InboxPage() {
         <Text className="cron-count">
           {payload ? `等你 ${payload.counts.waiting} · 在途 ${payload.counts.inflight}` : ""}
         </Text>
-        <Text className="picker-link" onClick={() => void load()}>
+        <Text className="picker-link" onClick={() => void syncAndLoad()}>
           刷新
         </Text>
       </View>
+
+      {/* 离线横幅：说清「现在离线」「这份数据是几分钟前读的」「有几条待发」，
+          不给空列表也不给红字「读取失败」。 */}
+      {link === "offline" ? (
+        <View className="sessions-empty" data-testid="mp-inbox-offline">
+          <Text data-testid="mp-inbox-offline-text">{offlineBannerText(link, cachedAt)}</Text>
+          {pending > 0 ? <Text data-testid="mp-inbox-pending">{`待发 ${pending} 条（联网后按序提交）`}</Text> : null}
+          <Text className="picker-link" onClick={() => void syncAndLoad()}>
+            重试
+          </Text>
+        </View>
+      ) : null}
+
+      {replayNote ? (
+        <View className="sessions-empty" data-testid="mp-inbox-replay">
+          <Text>{replayNote}</Text>
+        </View>
+      ) : null}
 
       <View className="inbox-segments" data-testid="mp-inbox-segments">
         {(["waiting", "inflight"] as Segment[]).map((s) => (
@@ -199,7 +309,8 @@ export default function InboxPage() {
               const other = it.actions.find((a) => a.op !== "approve" && a.op !== "accept" && a.op !== "reject" && a.op !== "amend" && a.op !== "evaluate");
               const evalAction = it.actions.find((a) => a.op === "evaluate");
               const options = it.options ?? [];
-              const choiceValue = resolveChoice(it, choiceByItem[it.itemRef]);
+              const readonly = inboxIsReadonly(it);
+              const choiceValue = resolveInboxChoice(it, choiceByItem[it.itemRef]);
               const choiceIdx = Math.max(0, options.findIndex((o) => o.value === choiceValue));
               return (
                 <View key={`${it.laneId}:${it.itemRef}`} className="command-card" data-testid={`mp-inbox-item-${it.itemRef}`}>
@@ -234,6 +345,11 @@ export default function InboxPage() {
                         <Text className="inbox-choice-text">裁决选项：{options[choiceIdx]?.label ?? choiceValue} ▾</Text>
                       </View>
                     </Picker>
+                  ) : null}
+                  {readonly ? (
+                    <Text className="command-card-line inbox-readonly" data-testid={`mp-inbox-readonly-${it.itemRef}`}>
+                      只读：这一项当前没有可执行动作（不归你拍板，或被策略锁定）
+                    </Text>
                   ) : null}
                   <View className="inbox-actions">
                     {approve ? (

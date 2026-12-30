@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ScrollView, Text, View } from "@tarojs/components";
 import Taro, { useDidShow } from "@tarojs/taro";
 import PageHeader from "@/components/PageHeader";
+import { usePalette } from "@/lib/theme";
 import { listRooms, type ZhiyuRoomSummary } from "@/lib/zhiyu-api";
 
 function relativeTime(ts: number): string {
@@ -19,6 +20,9 @@ function relativeTime(ts: number): string {
 }
 
 export default function ZhiyuListPage() {
+  // 列表页只有加载中/错误/空三行字，但它们都写死了浅色文字：深色下
+  // 「正在读取…」会变成不可见的灰（A2）。
+  const { c } = usePalette();
   const [rooms, setRooms] = useState<ZhiyuRoomSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,17 +57,17 @@ export default function ZhiyuListPage() {
       <PageHeader title="智语" />
       <ScrollView scrollY style={{ flex: 1, minHeight: 0, padding: "12px 16px" }}>
         {loading ? (
-          <Text data-testid="mp-zhiyu-list-loading" style={{ color: "var(--muted-foreground, #888)" }}>
+          <Text data-testid="mp-zhiyu-list-loading" style={{ color: c("--mp-muted") }}>
             正在读取…
           </Text>
         ) : null}
         {error ? (
-          <Text data-testid="mp-zhiyu-list-error" style={{ color: "#c0392b" }} onClick={() => void load()}>
+          <Text data-testid="mp-zhiyu-list-error" style={{ color: c("--mp-alert-ink") }} onClick={() => void load()}>
             {error}（点此重试）
           </Text>
         ) : null}
         {!loading && !error && rooms.length === 0 ? (
-          <Text data-testid="mp-zhiyu-list-empty" style={{ color: "var(--muted-foreground, #888)" }}>
+          <Text data-testid="mp-zhiyu-list-empty" style={{ color: c("--mp-muted") }}>
             还没有房间。在电脑上创建后，这里就会出现。
           </Text>
         ) : null}
@@ -74,7 +78,7 @@ export default function ZhiyuListPage() {
             onClick={() => open(room)}
             style={{
               padding: "12px 4px",
-              borderBottom: "1px solid var(--border, #eee)",
+              borderBottom: `1px solid ${c("--mp-line")}`,
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
@@ -82,11 +86,11 @@ export default function ZhiyuListPage() {
           >
             <View style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: 0 }}>
               <Text style={{ fontSize: "16px" }}>{room.title || "未命名空间"}</Text>
-              <Text style={{ fontSize: "12px", color: "var(--muted-foreground, #888)" }}>
+              <Text style={{ fontSize: "12px", color: c("--mp-muted") }}>
                 {room.status === "active" ? "进行中" : "已结束"} · {relativeTime(room.lastActivityAt)}
               </Text>
             </View>
-            <Text style={{ color: "var(--muted-foreground, #888)" }}>›</Text>
+            <Text style={{ color: c("--mp-muted") }}>›</Text>
           </View>
         ))}
       </ScrollView>

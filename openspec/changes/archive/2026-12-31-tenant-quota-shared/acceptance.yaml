@@ -1,0 +1,14 @@
+# us-wxr-tenant-quota-shared 故事场景证据声明（story-evidence-binding 格式）。
+# 两条场景真跑 agent-runner/test/tenant-quota-shared.test.mjs（真实本机 PostgreSQL 隔离 schema，
+# 两个 ChildManager 副本共享账本），经 scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 探针执行。
+scenarios:
+  - story: us-wxr-tenant-quota-shared
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-quota-shared --scenario A1
+    expect: "pass"
+  - story: us-wxr-tenant-quota-shared
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-quota-shared --scenario A2
+    expect: "pass"

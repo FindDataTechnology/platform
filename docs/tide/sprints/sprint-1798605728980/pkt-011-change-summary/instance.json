@@ -1,0 +1,119 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-011-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "以本仓 change fleet-capacity-readers 补齐 us-wxr-capacity-truth 的故事证据载体：新增真跑探针驱动兄弟仓 fd-wanxing 的 fleet-observer（真实 Express + SQLite + rollup）与 capacity-report.mjs，验证 A1 容量读面/小时汇总有实测值且缺段为 null 不写 0、A2 固定样本回放估算进程数与实测并发偏差 0% ≤20% 并输出 unknowns 清单；未改运行时实现、未改蓝图与故事 status=ready。",
+    "changes": [
+      {
+        "area": "scripts/wanxing-capacity-truth-probe.mjs（新增）",
+        "description": "真跑探针：直接加载 fd-wanxing 的 createObserver（真实 Express 应用 + SQLite fleet-events.db/stats.db + 127.0.0.1 回环 HTTP）与 scripts/capacity-report.mjs。A1 投递 3 条带 latency 分段（显式 0 / 缺段 / 错型）的 turn_ended 事件并执行 rollupPass，断言 /api/fleet/v1/capacity 与 board.capacity 的 turns=3、qps=0.0004、avg_turn_ms=5333、cold_wake_ratio=0.5、cold_wakes=1、warm_wakes=1、lease_coverage={total:3,leased:1,ratio:0.3333}、by_harness dsh p50/p95=2000/2000 与 acp-claude-code p50/p95=10000/10000；queue_depth=null 且列入 unknowns；usage_rows 五段延迟显式 0 保留、缺失/错型为 null 而非 0；rollup_agent_hour/rollup_harness_hour 小时汇总与读面一致；空数据集读面 qps/avg_turn_ms/cold_wake_ratio/queue_depth/lease_coverage 全 null 并逐项列入 unknowns。A2 以固定样本（5 并发会话 × 10 回合 × 10s / 100s 窗口 = 50 条）经真实 ingest+rollup，分别跑 capacity-report 的 rollup 与 stats-db 读路：turns=50、qps=0.5、avg_turn_ms=10000、processes_needed=5，与区间重叠扫描实测并发 peak/avg=5 偏差 0% ≤20%，报告含 unknowns（rollup 读路 [lease_coverage,queue_depth]）、JSON/Markdown 落盘非空，两次独立回放逐字段一致。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增 capacity-truth 特性探测（observer.js 的 capacitySnapshot 与 /api/fleet/v1/capacity、store.js 的 rollup_harness_hour、stats-store.js 与 scripts/capacity-report.mjs 存在性）及 us-wxr-capacity-truth.A1 / A2 两条判据；找不到可运行 fd-wanxing 实现或探针断言失败时具名 fail 非零退出，不 skip、不做静态文件锚。"
+      },
+      {
+        "area": "openspec/changes/fleet-capacity-readers/（新增）",
+        "description": "补齐本仓缺失的同名 change：proposal.md（stories: [us-wxr-capacity-truth]、Why/What Changes/判据口径，记录实现位于 fd-wanxing 已归档 change fleet-capacity-readers / commit 4bcc338）、acceptance.yaml（us-wxr-capacity-truth.A1/A2 两条 command-succeeds 声明绑定到 test-wanxing-runtime-stories 命令）、specs/fleet-capacity-readers/spec.md（4 条 ADDED requirements 覆盖读面、容量报告校准、真跑判据与双侧登记）、tasks.md（任务与实测结果）。蓝图 us-wxr-capacity-truth.links.changes 已指向 fleet-capacity-readers，同名 change 落地后 orphan-link 缺口闭合，未修改 product-blueprints/wanxing-runtime.yaml。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798605728980/pkt-011-architecture-impact/instance.json（新增）",
+        "description": "补架构规格对象：锁定容量读面「实测值/未知 null+unknowns」不变量、延迟五段落盘规则、容量报告固定样本校准口径与故事证据绑定边界，记录 queue_depth 无 fleet 级来源与延迟分段未在读面聚合两项风险，status=review。"
+      },
+      {
+        "area": "docs/tide/sprints/sprint-1798605728980/pkt-011-change-summary/instance.json",
+        "description": "在 Tide 初始化的骨架上补全变更摘要 blocks（summary/changes/verification/risks/followUps），status 置 review 并追加 changelog。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-capacity-truth --scenario A1",
+        "result": "exit 0：pass us-wxr-capacity-truth.A1: ok A1 (fd-wanxing=临时检出 d88d9f9): 3 条带延迟分段回合事件 → /api/fleet/v1/capacity 与 board.capacity：turns=3/qps=0.0004/avg_turn_ms=5333/cold_wake_ratio=0.5/cold_wakes=1/warm_wakes=1/lease_coverage={total:3,leased:1,ratio:0.3333}；by_harness dsh p50/p95=2000/2000、acp-claude-code p50/p95=10000/10000；queue_depth=null 且在 unknowns；usage_rows 五段延迟：显式 0 保留、缺失/错型为 null 而非 0；rollup_agent_hour/rollup_harness_hour 核对通过；空数据集读面 qps/avg/cold_wake_ratio/queue_depth/lease_coverage 全 null 并逐项列入 unknowns",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-capacity-truth --scenario A2",
+        "result": "exit 0：pass us-wxr-capacity-truth.A2: ok A2 (fd-wanxing=临时检出 d88d9f9): 固定样本回放 5 并发会话×10 回合×10s/100s 窗口（50 回合，实测并发 peak/avg=5/5）：capacity-report rollup 读路 processes_needed=5（偏差 0.0% ≤20%）、qps=0.5、avg_turn_ms=10000、cold_wake_ratio=0.2、unknowns=[lease_coverage,queue_depth]；stats-db 读路 processes_needed=5（偏差 0.0%）；JSON/Markdown 报告落盘非空；二次回放结果一致",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/wanxing-capacity-truth-probe.mjs /Users/chengsishi/finddata/fd-wanxing A1 && node scripts/wanxing-capacity-truth-probe.mjs /Users/chengsishi/finddata/fd-wanxing A2",
+        "result": "exit 0：对本地 fd-wanxing 检出直接真跑，A1/A2 均输出 ok 与上述实测读数",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs fleet-capacity-readers",
+        "result": "exit 0：fleet-capacity-readers: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing-runtime.yaml",
+        "result": "exit 0：product-blueprints/wanxing-runtime.yaml: OK — 11 story(ies), version 5；strict 通过",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate fleet-capacity-readers --strict",
+        "result": "exit 0：Change 'fleet-capacity-readers' is valid",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-product-blueprint.mjs changes --json",
+        "result": "与 us-wxr-capacity-truth / fleet-capacity-readers 相关的 errors 与 warnings 均为 0（全仓 errors 25 / warnings 1289 均属其他既有 change，与本包无关）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js",
+        "result": "exit 0：tests 13 / pass 13 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "command": "./node_modules/.bin/biome check scripts/wanxing-capacity-truth-probe.mjs scripts/test-wanxing-runtime-stories.mjs && git diff --check",
+        "result": "biome: Checked 2 files in 115ms. No fixes applied.；git diff --check exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "A1 原文「queue_depth/cold_wake_ratio/延迟各段有值」在当前 fd-wanxing 实现中只有部分成立：capacity.queue_depth 在 fleet-capacity-readers 设计中无 fleet 级队列来源，恒为 null 并列入 unknowns（探针如实断言 null 不写 0，不伪造 0）；若验收要求 queue_depth 实测数值，需在 fd-wanxing 另立 change 接入队列深度来源后扩展判据。",
+      "延迟五段（queue/spawn/first_token/tools/settle）已逐回合落盘到 stats.db usage_rows 并在探针中逐段核对（含显式 0 与缺失/错型 null），但 /api/fleet/v1/capacity 读面目前只暴露 avg_turn_ms 与 by_harness p50/p95；「延迟各段」在读面聚合层仍无独立字段。",
+      "本地 /Users/chengsishi/finddata/fd-wanxing 检出缺少 services/fleet-observer/workload-plane.js，test-wanxing-runtime-stories.mjs 按既有逻辑回退到临时检出钉住提交 d88d9f9（含容量实现）真跑；直接探针另对本地检出（含 capacitySnapshot 实现）复跑通过，两种检出均实测。",
+      "本次会话 fd-memory 延迟工具（memory_query / memory_write_page）经 tool_search 发现后调用返回 tool not found/not available，未能检索既有结论也未能写回本次摘要与证据；证据以仓库内 change 文档与本摘要为准。"
+    ],
+    "followUps": [
+      "在 fd-wanxing 评估接入 fleet 级队列深度来源并写入 capacity.queue_depth；在此之前保持 null + unknowns，不编造 0。",
+      "评估在 /api/fleet/v1/capacity 或 by_harness 读面暴露五段延迟聚合（或至少列出已上报/未上报段），让「延迟分解」在读面直接可查。",
+      "合入后归档 change fleet-capacity-readers 并合并 spec 到 openspec/specs/fleet-capacity-readers/spec.md；故事 us-wxr-capacity-truth 的 verified 状态由 Tide gate/verdict 依场景证据结算。"
+    ]
+  },
+  "refs": [
+    { "id": "capacity-truth-probe", "path": "../../../../../scripts/wanxing-capacity-truth-probe.mjs" },
+    { "id": "story-harness", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" },
+    { "id": "change-proposal", "path": "../../../../../openspec/changes/fleet-capacity-readers/proposal.md" },
+    { "id": "change-acceptance", "path": "../../../../../openspec/changes/fleet-capacity-readers/acceptance.yaml" },
+    { "id": "change-spec", "path": "../../../../../openspec/changes/fleet-capacity-readers/specs/fleet-capacity-readers/spec.md" },
+    { "id": "change-tasks", "path": "../../../../../openspec/changes/fleet-capacity-readers/tasks.md" },
+    { "id": "blueprint-story", "path": "../../../../../product-blueprints/wanxing-runtime.yaml" },
+    { "id": "architecture-impact", "path": "../pkt-011-architecture-impact/instance.json" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "pkt-011 补全故事 us-wxr-capacity-truth 证据载体：新增容量真跑探针与 A1/A2 场景判据，落地 openspec change fleet-capacity-readers（acceptance/proposal/spec/tasks），记录 A1/A2 真跑通过、声明/蓝图/openspec 校验通过及 queue_depth 无来源、延迟分段未进读面聚合等风险，status 置 review"
+    }
+  ]
+}

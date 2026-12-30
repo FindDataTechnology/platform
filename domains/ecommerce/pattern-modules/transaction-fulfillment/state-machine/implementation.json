@@ -1,0 +1,47 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "ecommerce",
+  "pattern": "transaction-fulfillment",
+  "module": "state-machine",
+  "summary": "统一交易状态机核心 lib/transaction-lifecycle.js 已实现并覆盖本领域 preset。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/ecommerce.yaml",
+    "path:scripts/test-ecommerce-stories.mjs",
+    "story:us-ec-order-lifecycle"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    }
+  ]
+}

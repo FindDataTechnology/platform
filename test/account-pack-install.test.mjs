@@ -311,7 +311,9 @@ test.after(() => server.close());
 
 const acctPack = {
   name: "Acct-only pack",
-  version: 1,
+  // manifest.version is the author's semver label; the install revision is the
+  // integer `version` field on the install request (market-assigned).
+  version: "1.2.3",
   skills: [{ name: "acct-only-skill", description: "owned by the pack", content: "# body\n" }],
 };
 const asA = { "x-test-user": A };

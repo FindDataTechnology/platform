@@ -58,7 +58,7 @@ import {
   type CaptureMinutes,
   type ZhiyuTopicSummary,
 } from "@/lib/zhiyu-api";
-import { palette } from "@/components/palette";
+import { type Palette, usePalette, useThemedStyles } from "@/components/palette";
 
 const SLICE_MS = 30_000;
 // A take shorter than this is a stop landing before any audio: dropping it
@@ -138,6 +138,7 @@ function createHttpTransport(): CaptureUpload {
 }
 
 function SectionTitle({ children }: { children: string }) {
+  const styles = useThemedStyles(makeStyles);
   return <Text style={styles.sectionLabel}>{children}</Text>;
 }
 
@@ -156,6 +157,8 @@ export function CaptureEntry({
   /** The meeting's Zhiyu room — the destination offered when the take ends. */
   meetingRoomId?: string;
 }) {
+  const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t, i18n } = useTranslation();
   // The capture sheet is a full-screen RN Modal. On iOS, SafeAreaView inside
   // a Modal measures the modal window (zero insets), so the header landed
@@ -1124,7 +1127,8 @@ export function CaptureEntry({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: Palette) =>
+  StyleSheet.create({
   wrap: { marginBottom: 8 },
   flex: { flex: 1 },
   safe: { flex: 1, backgroundColor: palette.paper },
@@ -1181,14 +1185,14 @@ const styles = StyleSheet.create({
   progress: { flex: 1, fontSize: 13, color: palette.ink },
   retry: { fontSize: 12, color: palette.primary },
   stop: { fontSize: 13, color: palette.danger, fontWeight: "600" },
-  errorRow: { backgroundColor: "#FDECEC" },
+  errorRow: { backgroundColor: palette.dangerSoftAlt },
   error: { flex: 1, fontSize: 13, lineHeight: 19, color: palette.danger },
   idleBody: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28 },
   micOrb: {
     width: 86,
     height: 86,
     borderRadius: 43,
-    backgroundColor: "#EEF2FF",
+    backgroundColor: palette.primarySoftAlt,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 18,
@@ -1207,7 +1211,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 12,
   },
-  primaryBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  primaryBtnText: { color: palette.onPrimary, fontSize: 15, fontWeight: "600" },
   secondaryBtn: {
     backgroundColor: palette.card,
     borderRadius: 14,
@@ -1228,8 +1232,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: palette.codeBg,
   },
-  bannerError: { backgroundColor: "#FDECEC", marginHorizontal: 12, marginTop: 8 },
-  bannerGood: { backgroundColor: "#EAF6EC", borderColor: "#BFE3C6" },
+  bannerError: { backgroundColor: palette.dangerSoftAlt, marginHorizontal: 12, marginTop: 8 },
+  bannerGood: { backgroundColor: palette.goodSoft, borderColor: palette.goodSoftEdge },
   bannerText: { fontSize: 12, color: palette.ink, lineHeight: 18 },
   inlineBtn: { marginTop: 8, alignSelf: "flex-start" },
   recHead: { alignItems: "center", paddingTop: 24, paddingBottom: 8 },
@@ -1255,9 +1259,9 @@ const styles = StyleSheet.create({
     borderColor: palette.line,
   },
   pillPrimary: { backgroundColor: palette.primary, borderColor: palette.primary },
-  pillPrimaryText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
+  pillPrimaryText: { color: palette.onPrimary, fontSize: 14, fontWeight: "600" },
   pillText: { color: palette.ink, fontSize: 14, fontWeight: "600" },
-  pillDanger: { backgroundColor: "#FDECEC", borderColor: "#F3C6C6" },
+  pillDanger: { backgroundColor: palette.dangerSoftAlt, borderColor: palette.dangerEdge },
   pillDangerText: { color: palette.danger, fontSize: 14, fontWeight: "700" },
   liveCard: {
     flex: 1,
@@ -1331,7 +1335,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  smallBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
+  smallBtnText: { color: palette.onPrimary, fontSize: 13, fontWeight: "600" },
   inlineLoading: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 14 },
   inlineErrorRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 10 },
   topicList: { marginTop: 8, marginBottom: 4 },
@@ -1347,7 +1351,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     backgroundColor: palette.card,
   },
-  topicRowSelected: { borderColor: palette.primary, backgroundColor: "#F4F7FF" },
+  topicRowSelected: { borderColor: palette.primary, backgroundColor: palette.primarySoftFaint },
   topicTitle: { fontSize: 14, fontWeight: "600", color: palette.ink },
   topicTitleSelected: { color: palette.primary },
   topicCheck: { fontSize: 15, fontWeight: "700", color: palette.primary, width: 18, textAlign: "center" },

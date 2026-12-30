@@ -22,21 +22,21 @@ export const RECIPE = {
   // ── 图标钮（正方形，只放一个图标）──────────────────────────────
   // 32×32：原 `p-2` 写法（8px 内距 + 16px 图标）在几何上等价
   "icon.md":
-    "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 max-md:h-11 max-md:w-11",
   // 28×28：原 `p-1.5` 写法（6px + 16px 图标）在几何上等价；也覆盖原 `h-7 w-7`
   "icon.sm":
-    "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 max-md:h-11 max-md:w-11",
 
   // ── 行（列表项 / 导航项 / 菜单项，整行可点）────────────────────
   // 常规行：28.5px 高（12px 字 × 1.5 行高 + 上下 6px）
   "row.nav":
-    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:min-h-11",
   // 分节头：micro-label 自带宽字距小字，整行可点以折叠
   "row.section":
-    "micro-label flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+    "micro-label flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-left font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:min-h-11",
   // 分节头（可点展开/切换）：micro-label + 加粗 + 满对比，撑满可用宽度
   "row.head":
-    "micro-label flex min-h-7 min-w-0 flex-1 items-center gap-1 text-left font-semibold text-foreground transition-colors hover:text-foreground/80",
+    "micro-label flex min-h-7 min-w-0 flex-1 items-center gap-1 text-left font-semibold text-foreground transition-colors hover:text-foreground/80 max-md:min-h-11",
   // 密集行：11px 字，锁 28px 高，用于长列表
   "row.dense":
     "flex w-full items-center gap-1 rounded-md px-2 py-1 min-h-7 text-left text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
@@ -64,11 +64,11 @@ export const RECIPE = {
   "field.md":
     "rounded-md border border-border bg-background px-2 py-1.5 text-sm",
   "field.sm":
-    "min-h-7 rounded-md border border-border bg-background px-2 py-1 text-xs",
+    "min-h-7 rounded-md border border-border bg-background px-2 py-1 text-xs max-md:min-h-11 max-md:text-base",
   "btn.outline.sm":
     "rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50",
   "field.xs":
-    "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary disabled:opacity-50",
+    "w-full rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary disabled:opacity-50 max-md:min-h-11 max-md:text-base",
 } as const
 
 export type Recipe = keyof typeof RECIPE

@@ -1,0 +1,93 @@
+{
+  "schema": "goal-loop-api/1 (trimmed live sample)",
+  "count": 9,
+  "goals": [
+    {
+      "goalId": "mobile-clients-v2",
+      "space": "mobile",
+      "status": "completed",
+      "title": "移动端整体优化 v2：对话面与离线半边的收尾，直到手机三端与蓝图故事全对齐",
+      "objective": "接 mobile-clients-v1（12 轮用尽：11 verified / 1 abandoned）：按 product-blueprints/mobile-clients.yaml 仍未兑现的故事（S-mobile-chat-parity、S-mobile-offline-honest 的对话半边、S-mobile-locale-and-type、S-mobile-version-drift-gate 收口）继续迭代，把三端对话面从「落后于 web」收敛到可点可用可发布；每轮带可复跑证据，真机与商店类证据在本机不可得的部分如实记为阻塞而不宣称完成。",
+      "pauseReason": "candidates_exhausted",
+      "updatedAt": 1798652249257,
+      "completedAt": 1798652249257,
+      "stats": {
+        "schema": "goal-loop-stats/1",
+        "totalRounds": 6,
+        "maxRounds": 12,
+        "roundsRemaining": 6,
+        "verifiedRounds": 6,
+        "openRounds": 0,
+        "pausedRounds": 0,
+        "abandonedRounds": 0,
+        "cancelledRounds": 0,
+        "localAttempts": 6,
+        "ciRetries": 0,
+        "candidates": 6,
+        "verifiedCandidates": 6,
+        "abandonedCandidates": 0,
+        "eligibleCandidates": 0,
+        "trailingAbandonedRounds": 0
+      },
+      "openRound": null
+    },
+    {
+      "goalId": "tutorial-video-long-term-v1",
+      "space": "content-production",
+      "status": "paused",
+      "title": "Tide 深度教程视频长期生产线：岗位技能、ACP 成片、长期记忆与控制台",
+      "objective": "把「深度教程视频」从一次性主会话手工制作，升级为 FACET 托管的长期内容生产线：由 content-production-roles 岗位在持久 ACP 会话（goal:tutorial-video-long-term-v1）里按轮次补齐教程 playbook、产出入门/进阶教程成片、维护证据台账与长期记忆，并在 FACET 控制台可见可续跑；让客户在使用 FACET 的同时生产并迭代自己的教程内容。",
+      "pauseReason": "agent_blocked",
+      "updatedAt": 1798586682209,
+      "completedAt": null,
+      "stats": {
+        "schema": "goal-loop-stats/1",
+        "totalRounds": 3,
+        "maxRounds": 30,
+        "roundsRemaining": 27,
+        "verifiedRounds": 2,
+        "openRounds": 0,
+        "pausedRounds": 1,
+        "abandonedRounds": 0,
+        "cancelledRounds": 0,
+        "localAttempts": 3,
+        "ciRetries": 0,
+        "candidates": 5,
+        "verifiedCandidates": 2,
+        "abandonedCandidates": 0,
+        "eligibleCandidates": 3,
+        "trailingAbandonedRounds": 0
+      },
+      "openRound": null
+    },
+    {
+      "goalId": "mobile-clients-v1",
+      "space": "mobile",
+      "status": "active",
+      "title": "移动端整体优化 v1：手机上的壹座与千面与当前版本对齐并上线",
+      "objective": "按 product-blueprints/mobile-clients.yaml 的 11 条 ready 故事，把手机浏览器、微信小程序、iOS/Android 三端从「落后于 web 版本」收敛到与当前平台能力一致、可点可用、可发布：统一移动外壳与导航、核心待办闭环、平台控制面只读视图、触控与性能硬门、离线诚实降级、小程序体积与审核就绪、原生双端可安装、三端版本对账，每条故事带真机视口证据。",
+      "pauseReason": null,
+      "updatedAt": 1798647428280,
+      "completedAt": null,
+      "stats": {
+        "schema": "goal-loop-stats/1",
+        "totalRounds": 12,
+        "maxRounds": 12,
+        "roundsRemaining": 0,
+        "verifiedRounds": 11,
+        "openRounds": 0,
+        "pausedRounds": 0,
+        "abandonedRounds": 1,
+        "cancelledRounds": 0,
+        "localAttempts": 13,
+        "ciRetries": 0,
+        "candidates": 24,
+        "verifiedCandidates": 11,
+        "abandonedCandidates": 1,
+        "eligibleCandidates": 12,
+        "trailingAbandonedRounds": 0
+      },
+      "openRound": null
+    }
+  ]
+}

@@ -103,7 +103,9 @@
     "hide": "隐藏导航栏",
     "recall": "唤出导航",
     "projects": "项目",
-    "comm": "交流中心"
+    "comm": "交流中心",
+    "primaryMobile": "主导航",
+    "more": "更多"
   },
   "trace": {
     "title": "调用追踪",
@@ -7207,7 +7209,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ 已处置",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "已被别的裁定先落定（首次裁定生效）",
+      "forbidden": "无权处置该项",
+      "notFound": "事项已不存在"
     }
   },
   "flows": {
@@ -7353,7 +7358,8 @@
       "change": "Change",
       "status": "状态",
       "verdict": "Gate 判定",
-      "updated": "更新时间"
+      "updated": "更新时间",
+      "evidence": "证据"
     },
     "filters": {
       "change": "Change",
@@ -7367,11 +7373,29 @@
       "ready": "就绪",
       "blocked": "阻塞",
       "done": "完成",
-      "failed": "失败"
+      "failed": "失败",
+      "cancelled": "已取消"
     },
     "empty": "还没有任务。派发一个 change 后这里会出现。",
     "error": "读取 tide 台账失败。",
-    "loading": "正在读取潮汐台账…"
+    "loading": "正在读取潮汐台账…",
+    "verdicts": {
+      "pass": "通过",
+      "block": "阻塞",
+      "fail": "失败",
+      "unknown": "未判定",
+      "env_gated_pending": "待环境门"
+    },
+    "sort": {
+      "task": "按任务",
+      "updated": "按更新时间"
+    },
+    "paging": {
+      "loaded": "已显示 {{loaded}} / 共 {{total}} 条",
+      "more": "加载更多",
+      "loadingMore": "正在加载…",
+      "failed": "加载下一页失败，请再点一次"
+    }
   },
   "entryPlaza": {
     "materials": {

@@ -1,0 +1,43 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "marketing",
+  "pattern": "analysis-workbench",
+  "module": "analysis-abilities",
+  "summary": "领域分析能力实现与故事测试已落地。",
+  "evidence": [
+    "path:lib/marketing-lead-campaign.js",
+    "path:lib/marketing-campaign-review.js",
+    "path:scripts/test-marketing-signal-to-lead-campaign.mjs",
+    "path:product-blueprints/marketing.yaml"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    }
+  ]
+}

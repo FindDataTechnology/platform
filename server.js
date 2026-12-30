@@ -96,6 +96,7 @@ import { registerSecuritiesReplayRoutes } from "./server/routes/securities-repla
 import { registerSecuritiesFillReceiptRoutes } from "./server/routes/securities-fill-receipts.js";
 import { registerSecuritiesLimitOrderRoutes } from "./server/routes/securities-limit-orders.js";
 import { registerSecuritiesOrderHistoryRoutes } from "./server/routes/securities-order-history.js";
+import { registerProductBlueprintRoutes } from "./server/routes/product-blueprints.js";
 import { registerSecuritiesQuantRoutes } from "./server/routes/securities-quant.js";
 import { registerInvestmentAlertBacktestRoutes } from "./server/routes/investment-alert-backtest.js";
 import { registerInvestmentAlertDeliveryLogRoutes } from "./server/routes/investment-alert-delivery-log.js";
@@ -882,6 +883,10 @@ registerSecuritiesOrderHistoryRoutes(ctx);
 // us-sec-quant-evidence）：compute_sma 等工具返回 value/params/warmup 与含计算步骤与参数的
 // evidence 数组；工具清单可读且不裁决 52 vs 58 的计数冲突。
 registerSecuritiesQuantRoutes(ctx);
+// 产品蓝图故事状态只读面（product-blueprints/mobile-clients.yaml S-mobile-control-plane-read）：
+// 手机控制面读 /api/product-blueprints 拿蓝图版本与每条故事的 status/verdict/验收条数；
+// 没写 status 的故事是 unknown（不默认成 ready），没有 product-blueprints 目录是 absent=true。
+registerProductBlueprintRoutes(ctx);
 // 剧创产物按批次回查与重下载（product-blueprints/video-creation.yaml us-jc-asset-list）：
 // 批次列表逐条带 asset_id/file_path/生成时点与可用性标注；存储侧清理标「产物不可取回」，
 // 下载返回 410 ASSET_UNAVAILABLE；可取回条目按 file_path 原字节重下载。

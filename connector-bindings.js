@@ -27,6 +27,7 @@ import {
   ownerKey,
   liveToken as liveConnectorToken,
   markInvalid as markConnectorCredentialInvalid,
+  status as connectorCredentialStatus,
 } from "./connector-credentials.js";
 
 /** Resolution states. `deprecated` is ledger-only (a binding the pack dropped). */
@@ -586,7 +587,10 @@ export function liveTokenBySlot(email, slot) {
   // copied into the DB binding table, so resolve it directly from the active
   // credential (a cloud active account resolves to the same token as its row).
   if (slot === db.CONNECTOR_EXPLORE_BINDING) {
-    const active = liveConnectorToken(email);
+    // Only a local-custody account lives without a DB binding mirror. A cloud
+    // account's explore binding is its DB mirror: if that row was revoked, the
+    // still-present credential row must not resurrect injection.
+    const active = connectorCredentialStatus(email)?.custody === "local" ? liveConnectorToken(email) : null;
     if (active) return active;
   }
   const row = db.getConnectorBinding(key, slot);
@@ -640,8 +644,10 @@ export function injectionRows(email, { installedPacks = null } = {}) {
   if (!explore) {
     // Local custody keeps the active account in the device vault and never
     // copies its token into connector_bindings; synthesize the same built-in
-    // explore row from the live credential.
-    const active = liveConnectorToken(email);
+    // explore row from the live credential. Cloud custody keeps its DB binding
+    // row: deleting that row must revoke injection even though the account
+    // credential still exists.
+    const active = connectorCredentialStatus(email)?.custody === "local" ? liveConnectorToken(email) : null;
     if (active) {
       explore = {
         slot: db.CONNECTOR_EXPLORE_BINDING,

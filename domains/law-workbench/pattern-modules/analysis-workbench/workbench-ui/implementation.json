@@ -1,0 +1,37 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "law-workbench",
+  "pattern": "analysis-workbench",
+  "module": "workbench-ui",
+  "summary": "工作台入口与领域页面证据（产品仓页面 + 平台领域入口/实例）。",
+  "evidence": [
+    "external:../law-bench-internal",
+    "path:web/public/domains.json",
+    "path:web/src/pages/DomainDetailPage.tsx",
+    "path:objects/instances/law-workbench-solution/instance.json"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-i18n",
+      "evidence": [
+        "path:lib/ability-i18n.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

@@ -587,7 +587,7 @@ async function scenarioA3() {
     dbModule.upsertInstalledPack({
       packId: "pack_rbac_cond",
       name: manifest.fleet.name,
-      version: "1.0.0",
+      version: 1,
       manifest,
       report: { agents: [{ id: "tpl-cond", status: "installed" }], skills: [] },
     });

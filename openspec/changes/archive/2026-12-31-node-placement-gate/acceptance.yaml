@@ -1,0 +1,14 @@
+# us-wxr-node-placement-gate 场景证据声明（story-evidence-binding 格式）。
+# 判据真跑 work 内核 + 账本闸（packages/facet-kernel/src/work.js + work-store.js，
+# 内存 / sqlite / postgres 触发器）。
+scenarios:
+  - story: us-wxr-node-placement-gate
+    scenario: A1
+    kind: command-succeeds
+    target: 'node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement-gate --scenario A1'
+    expect: "pass"
+  - story: us-wxr-node-placement-gate
+    scenario: A2
+    kind: command-succeeds
+    target: 'node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement-gate --scenario A2'
+    expect: "pass"

@@ -1,0 +1,122 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "补齐故事 us-wxr-leader-partition（网络分区下 leader 快速失效，不双主驱动）：持锁 leader 的选举连接被 PG 网络分区（语句/心跳无响应）时，由应用层心跳自检（看门狗定时器 + 每次 poll 复核，单次期限默认 10s、硬上限 30s 预算）在超时内自我降级 standby 并停止驱动 goal，分区恢复后重新参选，任意时刻至多一个 leader；新建选举连接显式开启 TCP keepalive 且初始延迟 5000ms（≤10s），连接配置对象可断言。",
+    "changes": [
+      {
+        "area": "lib/fleet-leader-election.js",
+        "description": "为 leader 增加应用层心跳自检与分区自我降级：新增 `DEFAULT_FLEET_LEADER_CHECK_TIMEOUT_MS=10000`、`FLEET_LEADER_CHECK_TIMEOUT_BUDGET_MS=30000`、`DEFAULT_FLEET_LEADER_HEARTBEAT_MS=5000`、`FLEET_LEADER_KEEPALIVE_INITIAL_DELAY_MS=5000`；`createFleetLeaderElector` 新增 `leaderCheckTimeoutMs`（默认 10s，配置超过 30s 预算钳到 30000）/`leaderHeartbeatMs`（默认 min(5s, timeout/2)）/`timers` 注入点。leader 在任时由 watchdog 定时器（unref）与每次 `poll()` 发起 `SELECT 1 AS leader_heartbeat`，经 `withDeadline` 截止期限约束；超时/报错（`FLEET_LEADER_QUERY_TIMEOUT`）或 `isLeader()` 用注入时钟判定距上次成功心跳超过自检超时时，立即 `dropClient` 降级 standby（losses+1、lastError 记录 `leader heartbeat timeout after <N>ms` / `leader heartbeat stale after <N>ms`），同步销毁底层流并异步关闭连接，不等待 `end()`。降级后下一轮 `poll()` 重连并重新抢锁参选；`release()` 清除心跳定时器并对 unlock 查询加同样期限（分区下优雅退出不会挂死）；抢锁/`set_config`/`unlock` 查询均加 `withDeadline` 期限。新增导出 `fleetLeaderConnectionConfig()`（`keepAlive: true`、`keepAliveInitialDelayMillis: 5000`、`connectionTimeoutMillis: 5000`、`application_name`），选举与 status 连接都用它构造并传给 `createClient`，连接配置对象可直接断言。`snapshot()` 增加 `leaderCheckTimeoutMs`/`leaderHeartbeatMs`/`heartbeatAt`。"
+      },
+      {
+        "area": "facet/cli/fleet-commands.mjs",
+        "description": "`fleet up` 新增 `--leader-check-timeout-ms`（整数 100..30000，默认 10000，超过 30s 预算报 USAGE 退出码 2），把 `leaderCheckTimeoutMs` 传给 `createFleetLeaderElector`；`FLEET_USAGE` 补充该 flag 与分区心跳自检说明（分区无响应超时自我降级 standby 并停止驱动 goal，恢复后重新参选）。"
+      },
+      {
+        "area": "test/fleet-leader-partition.test.mjs（新增）",
+        "description": "5 条确定性验收用例（内存 PG 连接替身支持按副本分区：查询挂起、关闭不到达 PG 因此旧会话仍占锁直到 `releaseDeadSession`，新连接在分区期连接超时）：A1 持锁 leader 分区后在 `leaderCheckTimeoutMs`（测试配 40ms）内自我降级 standby（losses=1、lastError 匹配 heartbeat timeout），PG 未清理旧会话前 standby 抢不到锁（0 leader 而非 2 个），旧会话释放后 standby 接管，分区恢复后旧 leader 重连只做 standby，持有者释放后可重新参选；A1 注入时钟推进超过自检超时（30s 预算上限）触发 `isLeader()` 同步自我降级，并断言配置 120s 被钳到 30000；A1 看门狗不依赖 `poll()` 在心跳挂起时自动降级；A1 `runFleetController` 集成：分区自我降级后不再 list/drive goal、输出 `fleet_controller_standby`；A2 断言 `fleetLeaderConnectionConfig` 与传给 `createClient` 的连接配置 `keepAlive=true` 且 `keepAliveInitialDelayMillis=5000≤10000`。"
+      },
+      {
+        "area": "test/fleet-leader-election.test.mjs、facet/cli/fleet-commands.test.mjs",
+        "description": "既有内存 PG 替身补 `leader_heartbeat` 查询分支以兼容 leader 心跳自检；CLI 测试新增 `--leader-check-timeout-ms` 接线用例：显式值 1500 原样传给 elector、缺省传 10000、60000 超预算返回 USAGE（exit 2）。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记 `us-wxr-leader-partition.A1` / `.A2` 场景入口：分别运行 `node --test --test-name-pattern ^A1/^A2 test/fleet-leader-partition.test.mjs` 并按 TAP `# pass [1-9]` / `# fail 0` 判定。"
+      },
+      {
+        "area": "docs/facet-fleet-cli.md",
+        "description": "在控制面 HA 章节新增「网络分区下 leader 快速失效（us-wxr-leader-partition）」小节：心跳自检与 watchdog 机制、30s 预算/默认 10s 与钳制、自我降级与恢复重选语义（分区期至多一个 leader、可能短暂 0 leader）、`fleetLeaderConnectionConfig` keepalive 配置与 `--leader-check-timeout-ms`、验收测试位置与运行命令。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs test/fleet-leader-election.test.mjs test/fleet-leader-partition.test.mjs facet/cli/fleet-commands.test.mjs",
+        "result": "exit 0：tests 30 / pass 30 / fail 0 / skipped 0（含新增 5 条 A1/A2 分区用例、CLI flag 接线用例及既有选主/控制器/配置/CLI 回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-partition --scenario A1 && node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-partition --scenario A2",
+        "result": "exit 0：pass us-wxr-leader-partition.A1 / pass us-wxr-leader-partition.A2（A1 覆盖分区自我降级+停止驱动+恢复重选+同刻至多一 leader；A2 keepAlive=true 且 keepAliveInitialDelayMillis=5000≤10s）",
+        "status": "passed"
+      },
+      {
+        "command": "ln -s /Users/chengsishi/finddata/paas/node_modules node_modules && node --test test/fleet-controller-ha.test.mjs; rm -f node_modules",
+        "result": "exit 0：1 test / pass 1 / fail 0；真实 PostgreSQL 临时库 + 两个真实 fleet up 进程探针输出 {\"a1\":{\"leader\":\"replica-a\",\"standby\":\"replica-b\",\"leaderCount\":1},\"a2\":{\"takeoverMs\":27,\"leaderAfterKill\":\"replica-b\",\"acpPrompts\":1,\"workTasks\":[\"goal-fleet-ha-goal-r1-a1-c0\"],\"rounds\":1,\"newLeaderTicks\":2}}（验证 keepalive 连接配置在真实 pg.Client 下可连接且既有 HA 路径不回归）",
+        "status": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "exit 0（无空白/冲突标记问题）",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "分区期间旧 leader 在自检超时内已降级并停止驱动（不双主驱动），但 PG 侧旧会话锁需等服务端 TCP keepalive/超时清理后才释放；该窗口内其他副本抢不到锁，可能出现短暂 0 leader（新 leader 接管时间受 PG 服务端 keepalive 参数影响，不仅是客户端 5s 初始延迟）。",
+      "心跳自检依赖 `now()` 与定时器：注入时钟前跳会保守提前降级（安全）；时钟回拨不会阻止真实定时器超时降级，但会使 `isLeader()` 的 stale 判定延后；生产使用默认 `Date.now`。",
+      "test/fleet-leader-partition.test.mjs 使用内存 PG 连接替身与可注入时钟模拟网络分区（验收 A1 明确允许），未覆盖真实内核 TCP 冻结场景；已有真实 PG HA 探针 test/fleet-controller-ha.test.mjs 仍依赖本机 PostgreSQL 且无 node_modules 时需临时软链（本次实测通过后已移除软链）。",
+      "开包时工作树已存在未提交改动 .facet-acp-sessions.json（运行时会话状态），本包未触碰、未纳入变更。"
+    ],
+    "followUps": [
+      "蓝图 product-blueprints/wanxing-runtime.yaml 中 us-wxr-leader-partition 的 links.changes 指向不存在的 change `leader-partition-failover`；本包按工作约束未改蓝图/openspec，由 Tide 侧决定补建 change 或修订引用。",
+      "如需更强证据，可增加真实 PostgreSQL + TCP 代理冻结的真实分区探针，验证服务端 keepalive 清理与接管时序。",
+      "可考虑在 `fleet status.controllers` 暴露当前 leader 的自检超时/心跳快照，便于运维观测分区降级事件。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "fleet-leader-election",
+      "path": "../../../../../lib/fleet-leader-election.js"
+    },
+    {
+      "id": "fleet-commands",
+      "path": "../../../../../facet/cli/fleet-commands.mjs"
+    },
+    {
+      "id": "fleet-leader-partition-test",
+      "path": "../../../../../test/fleet-leader-partition.test.mjs"
+    },
+    {
+      "id": "fleet-leader-election-test",
+      "path": "../../../../../test/fleet-leader-election.test.mjs"
+    },
+    {
+      "id": "fleet-commands-test",
+      "path": "../../../../../facet/cli/fleet-commands.test.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "fleet-cli-doc",
+      "path": "../../../../../docs/facet-fleet-cli.md"
+    },
+    {
+      "id": "wanxing-runtime-blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 完成 us-wxr-leader-partition：lib/fleet-leader-election.js 增加 leader 应用层心跳自检/watchdog（默认 10s、≤30s 预算）与分区自我降级 standby、`fleetLeaderConnectionConfig`（keepAlive=true、初始延迟 5000ms≤10s）及查询期限；fleet up 增加 --leader-check-timeout-ms；新增 test/fleet-leader-partition.test.mjs（A1/A2 共 5 例）并登记 story 场景入口；更新 docs/facet-fleet-cli.md；补全本变更摘要对象实例（status=review、version=1.0.0）。"
+    }
+  ]
+}

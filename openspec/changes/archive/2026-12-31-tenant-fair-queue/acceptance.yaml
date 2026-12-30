@@ -1,0 +1,14 @@
+# us-wxr-tenant-fairness 故事场景证据声明（story-evidence-binding 格式）。
+# 两条场景真跑 ChildManager 槽位准入与 TenantFairQueue（agent-runner/test/tenant-fairness.test.mjs，
+# 经 scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 探针执行）。
+scenarios:
+  - story: us-wxr-tenant-fairness
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-fairness --scenario A1
+    expect: "pass"
+  - story: us-wxr-tenant-fairness
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-fairness --scenario A2
+    expect: "pass"

@@ -1,0 +1,266 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "us-wxr-leader-partition「网络分区下 leader 快速失效，不双主驱动」的有限边界机制：在既有 PG 会话级 advisory lock 选主（lib/fleet-leader-election.js）之上叠加应用层心跳自检与 watchdog——持锁 leader 的选举连接被网络分区（语句/心跳在超时内无响应）时，在 `leaderCheckTimeoutMs`（默认 10s、硬上限 30s 预算）内自我降级为 standby、关闭分区会话并停止驱动 goal；分区恢复后下一次 `poll()` 重连并重新参选；PG 会话锁的唯一性保证任意时刻至多一个 leader，旧会话锁未释放前只出现短暂 0 leader 而非双主。新建选举连接显式开启 TCP keepalive 且初始延迟 5000ms（≤10s 预算）。本机制不引入 Raft/etcd，不拥有 Goal Loop 轮次状态机、work 租约或 PG 服务端 TCP 参数。",
+    "invariants": [
+      {
+        "id": "INV-PARTITION-SELF-DEMOTE",
+        "statement": "持锁 leader 的选举连接被分区（心跳/语句无响应）时，MUST 在 `leaderCheckTimeoutMs`（默认 10000ms，配置值被钳制到 30000ms 预算内）内自我降级 standby：role=standby、losses+1、`lastError` 记录 heartbeat timeout/stale，并立即销毁/关闭分区会话；后台 watchdog 不依赖控制器 `poll()` 调用，单次心跳查询与抢锁/解锁查询都受同一期限约束，不得无限挂起。",
+        "source": "lib/fleet-leader-election.js（createFleetLeaderElector / runHeartbeat / withDeadline / dropClient / isLeader）",
+        "verification": "node --test test/fleet-leader-partition.test.mjs（A1：分区后 await poll 在 40ms 自检超时内返回 standby、losses=1、lastError 匹配 leader heartbeat timeout after 40ms；注入时钟推进 30000ms 后 isLeader() 同步降级并匹配 leader heartbeat stale；看门狗不调 poll 也在 30ms 超时内降级；120000ms 配置被钳到 30000）"
+      },
+      {
+        "id": "INV-NO-GOAL-DRIVE-AFTER-DEMOTE",
+        "statement": "leader 自我降级后 MUST NOT 再 list 或 drive 任何 goal：控制器每拍与每个 goal 驱动前检查 `isLeader()`，降级后只输出 `fleet_controller_standby` 行并等待；降级前已开始的 goal 调用按既有 work 租约围栏语义处理。",
+        "source": "lib/fleet-controller.js（leadership gate）；lib/fleet-leader-election.js（isLeader 同步 stale 检查）",
+        "verification": "node --test test/fleet-leader-partition.test.mjs（A1 runFleetController 集成：分区自我降级后 cycles=1、driven 仅分区前 1 个 goal、listed=1、standbyPolls=1、leadership.role=standby、输出 fleet_controller_standby）"
+      },
+      {
+        "id": "INV-SINGLE-LEADER",
+        "statement": "同一 space 任意时刻至多一个 leader：只有持有 PG 会话级 advisory lock（`pg_try_advisory_lock(7102, hashtext('fleet-controller:<space>'))`）的会话才能成为 leader；被分区降级的旧 leader 即使 PG 尚未清理其旧会话锁也不得再视为 leader，其他副本在锁释放前只能保持 standby，锁释放后由 standby 接管；恢复后的旧 leader 只能重新参选并在锁空闲时才能再成为 leader。",
+        "source": "lib/fleet-leader-election.js（pg_try_advisory_lock / poll / dropClient）",
+        "verification": "node --test test/fleet-leader-partition.test.mjs（A1：分区降级后 B 仍 standby→leaderCount=0，releaseDeadSession 后 B leader→leaderCount=1，分区恢复 A 重连仍 standby，B release 后 A 才 acquirer leader，全程 [a,b].filter(isLeader).length≤1）"
+      },
+      {
+        "id": "INV-KEEPALIVE-CONFIG",
+        "statement": "新建选举连接（及 status 观测连接）的配置 MUST 开启 TCP keepalive 且初始延迟 ≤10s：`fleetLeaderConnectionConfig()` 返回 `keepAlive: true`、`keepAliveInitialDelayMillis: 5000`、`connectionTimeoutMillis: 5000`，并原样传给 `createClient` 工厂以便连接对象配置可断言。",
+        "source": "lib/fleet-leader-election.js（fleetLeaderConnectionConfig / FLEET_LEADER_KEEPALIVE_INITIAL_DELAY_MS / ensureClient / readFleetControllers）",
+        "verification": "node --test test/fleet-leader-partition.test.mjs（A2：fleetLeaderConnectionConfig 与传给 createClient 的配置 keepAlive=true、keepAliveInitialDelayMillis=5000≤10000、application_name 为 facet-fleet-standby:tide:replica-a）"
+      },
+      {
+        "id": "INV-REENLIST-AFTER-RECOVERY",
+        "statement": "leader 自我降级后 MUST 在分区恢复（或网络可达）后的下一次 `poll()` 重新连接并重新参选：旧分区会话关闭不阻塞（`end()` 不 await，先 destroy stream），重连成功后复用 `pg_try_advisory_lock` 抢锁；未抢到保持 standby，抢到后更新 acquiredAt/heartbeatAt 并重新武装心跳 watchdog。",
+        "source": "lib/fleet-leader-election.js（dropClient / closeClientNow / ensureClient / poll / noteLeadershipAcquired）",
+        "verification": "node --test test/fleet-leader-partition.test.mjs（A1：分区恢复后 A poll 重连为 standby，B release 后 A poll 成为 leader 且 isLeader=true）"
+      }
+    ],
+    "components": [
+      {
+        "id": "fleet-leader-elector",
+        "name": "Fleet 选主器（分区自检增强）",
+        "responsibility": "在既有 PG advisory lock 选主之上维护 leader 应用层心跳自检与 watchdog：leader 在任时周期/每次 poll 执行 `SELECT 1 AS leader_heartbeat` 并以 `leaderCheckTimeoutMs` 为期限；超时/错误或注入时钟判定 stale 时同步降级 standby、销毁分区连接、记录 lastError/losses；poll 重连后重新参选；snapshot 暴露 leaderCheckTimeoutMs/leaderHeartbeatMs/heartbeatAt。",
+        "interfaces": [
+          "createFleetLeaderElector({url, env, space, instanceId, retryMs, leaderCheckTimeoutMs, leaderHeartbeatMs, now, createClient, timers})",
+          "elector.poll() / elector.isLeader() / elector.snapshot() / elector.release()",
+          "elector.leaderCheckTimeoutMs / elector.leaderHeartbeatMs"
+        ],
+        "dependsOn": [
+          "goal-loop-store.resolveGoalLoopPgUrl",
+          "pg (node-postgres Client)",
+          "fleet-leader-connection-config"
+        ]
+      },
+      {
+        "id": "fleet-leader-connection-config",
+        "name": "选举连接配置构造器",
+        "responsibility": "导出 fleetLeaderConnectionConfig({connectionString, applicationName}) 生成 pg.Client 配置：application_name、keepAlive=true、keepAliveInitialDelayMillis=5000（≤10s 预算）、connectionTimeoutMillis=5000；选举连接与 status 观测连接共用，配置对象可被测试直接断言。",
+        "interfaces": [
+          "fleetLeaderConnectionConfig({connectionString, applicationName})",
+          "FLEET_LEADER_KEEPALIVE_INITIAL_DELAY_MS (5000)"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "fleet-controller-loop",
+        "name": "控制面循环 leadership 门控（既有消费方）",
+        "responsibility": "不新增状态机；每拍调用 leadership.poll() 并在 standby 时只输出 fleet_controller_standby 且不 list/drive goal；每个 goal 驱动前重查 isLeader()，leader 自我降级后立即停止驱动；leadershipLosses/leadership 快照反映降级。",
+        "interfaces": [
+          "runFleetController({..., leadership})",
+          "FLEET_CONTROLLER_SCHEMA (facet-fleet-controller/1)"
+        ],
+        "dependsOn": [
+          "fleet-leader-elector"
+        ]
+      },
+      {
+        "id": "fleet-cli-up-status",
+        "name": "fleet up / status CLI 接线",
+        "responsibility": "cmdUp 解析 `--leader-check-timeout-ms`（100..30000，默认 10000）并传入 elector；FLEET_USAGE 说明分区自检自我降级语义；fleet status 观测连接沿用 keepalive 配置。",
+        "interfaces": [
+          "facet fleet up --leader-check-timeout-ms N",
+          "FLEET_USAGE"
+        ],
+        "dependsOn": [
+          "fleet-leader-elector",
+          "fleet-leader-connection-config"
+        ]
+      },
+      {
+        "id": "partition-acceptance-probe",
+        "name": "us-wxr-leader-partition 验收探针",
+        "responsibility": "test/fleet-leader-partition.test.mjs 用内存 PG 连接替身（按副本分区、旧会话占锁直至 releaseDeadSession、分区期新连接失败）+ 可注入时钟/小超时复现 A1（自我降级/停止驱动/恢复重选/单 leader/控制器门控/看门狗）与 A2（keepalive 配置断言）；scripts/test-wanxing-runtime-stories.mjs 登记 A1/A2 场景入口。",
+        "interfaces": [
+          "test/fleet-leader-partition.test.mjs (A1 x4, A2 x1)",
+          "scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-partition --scenario A1|A2"
+        ],
+        "dependsOn": [
+          "fleet-leader-elector",
+          "fleet-leader-connection-config",
+          "fleet-controller-loop"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "leader 选举连接的应用层心跳自检、watchdog 与 30s 预算内自我降级 standby",
+        "分区恢复后的重新连接与重新参选语义",
+        "选举/观测连接的 TCP keepalive 配置（初始延迟 ≤10s）与查询期限",
+        "fleet up --leader-check-timeout-ms CLI 参数与 FLEET_USAGE 说明",
+        "分区失效验收探针 test/fleet-leader-partition.test.mjs 与 story 场景入口"
+      ],
+      "doesNotOwn": [
+        "PG 会话级 advisory lock 选主原语与 kill -9 接管路径（既有 us-wxr-controller-ha，保持复用不重写）",
+        "PG 服务端 TCP keepalive/连接清理参数与 PostgreSQL 自身超时配置",
+        "Goal Loop 轮次状态机、候选选择与 round 事件（lib/goal-loop*.js）",
+        "work 任务租约、generation 围栏与执行（packages/facet-kernel/src/work*.js）",
+        "worker 节点心跳与任务派发（facet fleet node / facet work up）",
+        "蓝图 product-blueprints/wanxing-runtime.yaml 与 openspec change 归档"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-APP-HEARTBEAT-WATCHDOG",
+        "decision": "leader 在任期间用应用层 `SELECT 1 AS leader_heartbeat` 心跳自检（watchdog 定时器 + 每次 poll 复核），单次检查用 `withDeadline` 期限，超时/错误立即同步降级 standby 并销毁分区连接；不依赖只信任 advisory lock 或 TCP error/end 事件。",
+        "consequence": "分区（TCP 静默）下 leader 最坏约 heartbeatMs(5s)+leaderCheckTimeoutMs(10s)=15s 内自我降级并停止驱动，落在 30s 预算内且不受控制器 poll 间隔影响；代价是 leader 持锁期间每 5s 多一条常量级 SQL。"
+      },
+      {
+        "id": "ADR-30S-BUDGET-CLAMP",
+        "decision": "`leaderCheckTimeoutMs` 默认 10000ms，任何配置值超过 `FLEET_LEADER_CHECK_TIMEOUT_BUDGET_MS=30000` 一律钳到 30000；`leaderHeartbeatMs` 默认取 min(5000, timeout/2)；CLI 范围 100..30000。",
+        "consequence": "自我降级超时始终落在 30s HA 预算内；测试可配 30-40ms 快速验证；代价是运维无法通过配置把分区自检超时放宽到 30s 以上（若需更长需改预算常量并评估）。"
+      },
+      {
+        "id": "ADR-QUERY-DEADLINES",
+        "decision": "不仅心跳，poll 内的 `pg_try_advisory_lock`、`set_config(application_name)` 以及 release 的 `pg_advisory_unlock` 查询也都套 `withDeadline(checkTimeoutMs)`；超时统一 `FLEET_LEADER_QUERY_TIMEOUT` 并经 catch/dropClient 降级或忽略（release 关闭会话自然释放锁）。",
+        "consequence": "网络分区发生在抢锁/设置 application_name/优雅退出任一阶段都不会无限挂起；代价是慢 PG 环境超过自检超时会触发保守降级并重连。"
+      },
+      {
+        "id": "ADR-KEEPALIVE-5S",
+        "decision": "选举与 status 连接由 `fleetLeaderConnectionConfig()` 统一构造：`keepAlive: true`、`keepAliveInitialDelayMillis: 5000`（≤10s 预算）、`connectionTimeoutMillis: 5000`，并同时输出 `application_name`/`applicationName` 供 pg.Client 与测试断言。",
+        "consequence": "客户端 OS 层可在 ≤10s 初始延迟内探测死连接并帮助 PG 服务端更早回收旧会话锁；但 advisory lock 的最终释放仍受 PG 服务端 TCP keepalive/超时参数约束，分区期可能短暂 0 leader（不是双主）。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "单测/回归：选举 + 分区 A1/A2 + 控制器 + 配置 + CLI 接线",
+        "result": "node --test test/fleet-config.test.mjs test/fleet-controller.test.mjs test/fleet-leader-election.test.mjs test/fleet-leader-partition.test.mjs facet/cli/fleet-commands.test.mjs → exit 0：tests 30 / pass 30 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "check": "A1：持锁 leader PG 分区后自检超时内自我降级 standby、停止驱动 goal、分区恢复后重新参选、同刻至多一个 leader",
+        "result": "test/fleet-leader-partition.test.mjs 4 条 A1 用例通过（40ms 自检超时自我降级 losses=1；注入时钟 30000ms stale 降级；watchdog 不依赖 poll 30ms 降级；runFleetController 降级后不再 list/drive 并输出 fleet_controller_standby）；story 探针 node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-partition --scenario A1 → pass",
+        "status": "passed"
+      },
+      {
+        "check": "A2：新建选举连接 TCP keepalive 开启且初始延迟 ≤10s（连接配置对象可断言）",
+        "result": "test/fleet-leader-partition.test.mjs A2 用例通过：fleetLeaderConnectionConfig 及传给 createClient 的连接配置 keepAlive=true、keepAliveInitialDelayMillis=5000≤10000；story 探针 --scenario A2 → pass",
+        "status": "passed"
+      },
+      {
+        "check": "真实 PostgreSQL 回归：既有 controller HA 探针（真实 pg.Client + 两个真实 fleet up 进程）",
+        "result": "临时软链主仓 node_modules 后 node --test test/fleet-controller-ha.test.mjs → exit 0：pass 1/fail 0；a1 leader=replica-a/standby=replica-b/leaderCount=1；a2 takeoverMs=27、acpPrompts=1、rounds=1；软链已移除",
+        "status": "passed"
+      },
+      {
+        "check": "工作树差异卫生",
+        "result": "git diff --check → exit 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-SERVER-LOCK-DETECTION",
+        "risk": "分区时旧 leader 已在自检超时内降级并停止驱动，但 PG 侧旧会话仍持有 advisory lock，直到服务端 TCP keepalive/超时将其清理；该窗口内其他副本抢不到锁，可能出现短暂 0 leader，新 leader 接管时间受 PG 服务端 keepalive 参数影响。",
+        "mitigation": "客户端选举连接开启 keepAlive（初始延迟 5s≤10s）帮助端到端尽快发现死连接；旧 leader 自我降级保证不会出现双主驱动；work 账本租约 generation 围栏继续防同一 task 并行执行。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-SIMULATED-PARTITION",
+        "risk": "A1 验收基于内存 PG 连接替身与可注入时钟（验收允许），未在真实内核 TCP 冻结/iptables 丢包场景下验证完整链路。",
+        "mitigation": "保留真实 PG + 两个真实 fleet up 进程的 test/fleet-controller-ha.test.mjs 回归（本次实测通过）；后续可补 TCP 代理冻结探针验证服务端 keepalive 清理与接管时序。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-CLOCK-AND-TIMER",
+        "risk": "`isLeader()` 的 stale 判定依赖注入的 `now()`：系统时钟前跳会保守提前降级（安全），时钟回拨会使 stale 判定延后；定时器按真实时钟仍会驱动 watchdog 超时降级。",
+        "mitigation": "降级方向一律 fail-safe 到 standby 并触发重连重选；生产使用默认 Date.now 与 Node 定时器；测试同时覆盖真实小超时与注入时钟两条路径。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "蓝图 us-wxr-leader-partition 的 links.changes 指向不存在的 change `leader-partition-failover`；本包按约束未改蓝图/openspec，由 Tide 侧决定补建 change 或修订引用。",
+      "是否需要在 `fleet status.controllers` 暴露 leader 的自检超时/最近心跳时间等观测字段（当前仅在 elector snapshot 中）。",
+      "是否需要真实 PostgreSQL TCP 代理冻结探针作为批次级验收证据（当前 A1 按验收口径用可注入连接/时钟模拟）。"
+    ],
+    "views": [
+      {
+        "id": "partition-failover-sequence",
+        "purpose": "展示 leader 持锁 →  PG 连接分区（心跳挂起）→ 自检超时自我降级 standby 并停止驱动 → 旧会话锁释放 → standby 接管 → 分区恢复旧 leader 重连重选（至多一个 leader）的时序关系"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "fleet-leader-election",
+      "path": "../../../../../lib/fleet-leader-election.js"
+    },
+    {
+      "id": "fleet-controller",
+      "path": "../../../../../lib/fleet-controller.js"
+    },
+    {
+      "id": "fleet-commands",
+      "path": "../../../../../facet/cli/fleet-commands.mjs"
+    },
+    {
+      "id": "fleet-leader-partition-test",
+      "path": "../../../../../test/fleet-leader-partition.test.mjs"
+    },
+    {
+      "id": "fleet-leader-election-test",
+      "path": "../../../../../test/fleet-leader-election.test.mjs"
+    },
+    {
+      "id": "fleet-controller-ha-test",
+      "path": "../../../../../test/fleet-controller-ha.test.mjs"
+    },
+    {
+      "id": "fleet-commands-test",
+      "path": "../../../../../facet/cli/fleet-commands.test.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "fleet-cli-doc",
+      "path": "../../../../../docs/facet-fleet-cli.md"
+    },
+    {
+      "id": "wanxing-runtime-blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-016 完成 us-wxr-leader-partition 架构规格更新：记录 leader 应用层心跳自检/watchdog 与 30s 预算内自我降级、恢复重选、至多一个 leader、keepalive≤10s 配置等不变量，组件与边界（复用既有 advisory lock 选主、不拥有 goal/work 状态机与 PG 服务端参数），4 条 ADR、实测验证与风险缓解；status=review、version=1.0.0。"
+    }
+  ]
+}

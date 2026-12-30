@@ -1,0 +1,83 @@
+schema: domain-pattern-map/v1
+version: 0.1.0
+status: active
+updated: 2026-12-31
+source: web/public/domains.json
+note: "首版建议对照；领域落地时在各自蓝图声明 pattern: <id>@<version>，换范式走迁移。"
+domains:
+  serious-text:
+    line: lex
+    state: clickable
+    pattern: retrieval-catalog@0.3.0
+  law-workbench:
+    line: lex
+    state: clickable
+    pattern: analysis-workbench@0.3.0
+  data-ontology:
+    line: lex
+    state: clickable
+    pattern: analysis-workbench@0.3.0
+  serious-social:
+    line: lex
+    state: surface-only
+    pattern: surface-entry@0.3.0
+  bench:
+    line: lex
+    state: clickable
+    pattern: analysis-workbench@0.3.0
+  investment-research:
+    line: wire
+    state: surface-only
+    pattern: analysis-workbench@0.3.0
+  securities-trading:
+    line: wire
+    state: surface-only
+    pattern: transaction-fulfillment@0.3.0
+  gov-politics:
+    line: wire
+    state: surface-only
+    pattern: retrieval-catalog@0.3.0
+  marketing:
+    line: wire
+    state: surface-only
+    pattern: analysis-workbench@0.3.0
+  education:
+    line: wire
+    state: surface-only
+    pattern: retrieval-catalog@0.3.0
+  facet:
+    line: facet
+    state: surface-only
+    pattern: surface-entry@0.1.0
+    exempt:
+      reason: "平台/市场入口域，产品蓝图在产品级（product-blueprints/facet-*.yaml）维护，暂无独立领域蓝图；首版只做对照不 pin"
+      owner: planning-packs
+      expiresAt: "2027-03-31"
+  commitment-market:
+    line: facet
+    state: surface-only
+    pattern: transaction-fulfillment@0.3.0
+  video-creation:
+    line: constellation
+    state: surface-only
+    pattern: execution-tooling@0.3.0
+  wanxing:
+    line: constellation
+    state: surface-only
+    pattern: surface-entry@0.3.0
+  yizuo-platform:
+    line: base
+    state: surface-only
+    pattern: surface-entry@0.1.0
+    exempt:
+      reason: "平台入口域，产品蓝图在产品级（product-blueprints/yizuo.yaml）维护，暂无独立领域蓝图；首版只做对照不 pin"
+      owner: planning-packs
+      expiresAt: "2027-03-31"
+  erp:
+    line: erp
+    state: surface-only
+    pattern: transaction-fulfillment@0.3.0
+  ecommerce:
+    line: erp
+    state: surface-only
+    pattern: transaction-fulfillment@0.3.0

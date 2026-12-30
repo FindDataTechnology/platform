@@ -1,0 +1,28 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "erp",
+  "pattern": "transaction-fulfillment",
+  "module": "ledger-idempotency",
+  "summary": "幂等键去重、账本分录与对账差异清单已实现并测试。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/erp.yaml",
+    "path:scripts/test-erp-stories.mjs",
+    "story:us-erp-order-lifecycle"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

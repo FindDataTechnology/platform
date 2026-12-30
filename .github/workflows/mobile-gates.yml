@@ -1,0 +1,96 @@
+name: mobile-gates
+
+# 移动端两道硬门（story: product-blueprints/mobile-clients.yaml
+# S-mobile-touch-and-perf-gate / S-mobile-version-drift-gate）:
+#
+#   1. parity gate   —— web / miniapp / app 三端路由对照 + 决策表完整性
+#                       (scripts/mobile-parity-gate.mjs -- 未分类即红) → 本工作流跑
+#   2. viewport gate —— iPhone 13 390×844 真机视口: 横向溢出 0、独立控件
+#                       ≥44×44pt、LCP 预算、按路由分级的初始 JS 预算 + 棘轮
+#                       (scripts/mobile-viewport-gate.mjs) → api-backed lane 跑（见下）
+#
+# 为什么 viewport gate 不在 CI 里跑：它判的是「用户真会看到的页面」，而静态
+# origin 把每条 /api 都回 503 —— 每页只剩「无法加载认证状态」错误卡，r23 起
+# 报错态/骨架屏一律不算通过（page-error-state 违规）。所以 CI 只做三件不需要
+# 后端的事：门规则的纯函数单测、三端对账门、web 构建（含 check-locales）；
+# 页面级测量在 api-backed lane 跑（本地 release 或上线后的正式域名）：
+#   node scripts/serve-spa-static.mjs --root web/dist --port 4180 --api http://127.0.0.1:3155
+#   node scripts/mobile-viewport-gate.mjs --base http://127.0.0.1:4180 \
+#     --paths /,/login,/chat,/inbox,/settings,/fleet,/projects,/machines,/abilities,/domains,/tide \
+#     --baseline scripts/mobile-budget-baseline.json --out evidence/mobile-audit --name <轮次>
+# 每轮的实测结论落在 evidence/mobile-audit/（STATUS.md + api-mode-r*/）。
+#
+# 为什么要棘轮：单条全局 ≤350KB 的首屏预算对这棵树不可达（react-dom ≈180KB，
+# 共享 @platform/core + 外壳 ≈800KB），永远红等于没有门。预算按路由分级，
+# 并用 scripts/mobile-budget-baseline.json 锁住每页的实测值 —— 回归才红。
+# 收紧预算 = 下调 scripts/mobile-budget-policy.json 里的 class 上限；
+# 功能真有增长时用 `--update-baseline` 重新登记，并在提交信息里写原因。
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "packages/core/**"
+      - "scripts/mobile-*.mjs"
+      - "scripts/mobile-*.json"
+      - "scripts/dynamic-key-whitelist.txt"
+      - "scripts/serve-spa-static.mjs"
+      - "test/mobile-*.test.mjs"
+      - "product-blueprints/mobile-clients.yaml"
+      - ".github/workflows/mobile-gates.yml"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "packages/core/**"
+      - "scripts/mobile-*.mjs"
+      - "scripts/mobile-*.json"
+      - "scripts/dynamic-key-whitelist.txt"
+      - "scripts/serve-spa-static.mjs"
+      - "test/mobile-*.test.mjs"
+      - "product-blueprints/mobile-clients.yaml"
+      - ".github/workflows/mobile-gates.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: parity → web build (viewport gate 走 api-backed 验收)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # 根 + web 一起装（照 Dockerfile 的装法）：packages/core/src 直接 import 根依赖
+      # （@finddatatechnology/fd-conversation-kit、zustand 等），vite 从 packages/core 解析裸包名；
+      # 只装 web/node_modules 会在 Build web 阶段 "Failed to resolve import" 直接红。
+      - name: Install dependencies (root + web, same shape as the image build)
+        run: |
+          npm ci --omit=dev --ignore-scripts
+          npm --prefix web ci --ignore-scripts
+
+      - name: "Gate unit tests (pure rules: budgets + ratchet)"
+        run: node --test test/mobile-viewport-budget-policy.test.mjs
+
+      # 三端路由对照：只解析源码路由表，不需要构建
+      - name: Parity gate (web / miniapp / app)
+        run: node scripts/mobile-parity-gate.mjs
+
+      - name: Build web
+        run: npm --prefix web run build
+
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-gate-evidence
+          path: evidence/mobile-audit/out
+          retention-days: 14

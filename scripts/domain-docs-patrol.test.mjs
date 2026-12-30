@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import {
   collectDomainDocGaps,
   domainDocChangeId,
+  domainPatternChangeId,
   enqueueDomainDocChanges,
+  enqueuePatternLagChanges,
 } from "./domain-docs-patrol.mjs";
 import { scanRepoGaps } from "../lib/goal-loop-scanner.js";
 import { loadDevModeSnapshot, validateDevModeManifest } from "../lib/development-modes.js";
@@ -130,4 +132,42 @@ test("solution-design sprint resolves the canonical domain instance path from ch
   assert.equal(packet.documents[0].format, "object");
   assert.match(packet.documents[0].template.digest, /^sha256:[0-9a-f]{64}$/);
   assert.match(buildPacketPrompt(packet, { sprint: plan }), /领域方案设计模式/);
+});
+
+test("pattern lag enqueue creates one idempotent upgrade change per lagging domain", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "domain-pattern-lag-"));
+  try {
+    assert.equal(domainPatternChangeId("education"), "domain-pattern-education");
+    const lag = [
+      {
+        domain: "education",
+        blueprint: "product-blueprints/education.yaml",
+        pin: "retrieval-catalog@0.1.0",
+        latestPin: "retrieval-catalog@0.2.0",
+      },
+    ];
+    const dry = enqueuePatternLagChanges({ repoRoot: root, lag, dryRun: true });
+    assert.equal(dry.wouldEnqueue.length, 1);
+    assert.equal(fs.existsSync(path.join(root, "openspec/changes/domain-pattern-education")), false);
+
+    const first = enqueuePatternLagChanges({ repoRoot: root, lag });
+    assert.equal(first.enqueued.length, 1);
+    assert.equal(first.enqueued[0].changeId, "domain-pattern-education");
+    const dir = path.join(root, "openspec/changes/domain-pattern-education");
+    const proposal = fs.readFileSync(path.join(dir, "proposal.md"), "utf8");
+    const tasks = fs.readFileSync(path.join(dir, "tasks.md"), "utf8");
+    assert.match(proposal, /^---\ndomain: education\n/);
+    assert.match(proposal, /retrieval-catalog@0\.1\.0/);
+    assert.match(proposal, /retrieval-catalog@0\.2\.0/);
+    assert.match(tasks, /apply --domain education --write --upgrade/);
+    assert.match(tasks, /node scripts\/domain-pattern\.mjs verify --domain education/);
+    assert.match(tasks, /check-domain-patterns\.mjs --strict/);
+
+    const again = enqueuePatternLagChanges({ repoRoot: root, lag });
+    assert.equal(again.enqueued.length, 0);
+    assert.equal(again.existing.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, "tasks.md"), "utf8"), tasks);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

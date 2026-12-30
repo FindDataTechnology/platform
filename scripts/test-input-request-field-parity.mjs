@@ -106,6 +106,11 @@ function render() {
         // The inbox card's chat-kit now reaches OTHER web/src modules through
         // `@/…`, so the entry needs web's own `@` alias as well.
         `--alias:@=${path.join(webDir, "src")}`,
+        // Raw esbuild has no Vite glob transform. Pinning the parity bundle to an
+        // empty module map keeps `web/src/i18n/index.ts` importable without
+        // changing what this render test exercises (the inbox card markup).
+        "--define:import.meta.glob=__tideImportGlob",
+        "--banner:js=globalThis.__tideImportGlob = () => ({});",
         // chat-kit: prefer the INSTALLED npm package (CI) so react resolves from
         // web/node_modules; fall back to in-repo source ONLY when the package is
         // absent (bare source checkout, e.g. some local trees). Aliasing to

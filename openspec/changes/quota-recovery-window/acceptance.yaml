@@ -1,0 +1,11 @@
+id: quota-recovery-window
+kind: acceptance
+script: acceptance/quota-recovery-window.mjs
+run: TZ=Asia/Shanghai node acceptance/quota-recovery-window.mjs
+asserts:
+  - parseQuotaResetAt 读出 "预计1月5日 04:53 恢复" → 最近一次未来时刻
+  - parseQuotaResetAt 读出 ISO 绝对时间
+  - 超出 7 天窗口 / 无恢复时刻 → null
+  - 一次性卡撞额度 → state=pending、failureClass=quota_exhausted、failureRetryAt=恢复时刻、nextAt=恢复时刻、settlement=quota_rearm
+  - 循环卡撞额度 → nextAt=max(due, 恢复时刻)、settlement=quota_backoff
+  - 真失败（session 抛错）→ state=predicate_failed、failureRetryAt=null、nextAt=null、settlement=one_shot

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
-import { SkeletonList } from "@/components/ui/states-kit";
+import { ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
 import { groupDomains, cardEvidenceState, filterDomains, coverageStats, hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
 import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@/lib/localizedContent";
@@ -32,14 +32,16 @@ export function DomainsPage() {
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   // 筛选状态写进地址（domain-solution-filters）：刷新/分享链接保留筛选态。
   // 壹座用 query 直写（与 PackMarketView 同模式），非法值由 filterDomains 回落。
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "");
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   useEffect(() => {
+    setErr(false);
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => setData(hydrateDomainAbilities(d as DomainPayload))).catch(() => setErr(true));
-  }, []);
+  }, [reloadKey]);
   const writeFilter = (nextStatus: string, nextQuery: string) => {
     const url = new URL(window.location.href);
     const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
@@ -60,17 +62,23 @@ export function DomainsPage() {
   return (
     <PageShell
       data-testid="domains-page"
+      data-page-state={err ? "error" : !data ? "loading" : "ready"}
       title={t("facetDomains.title")}
       subtitle={t("facetDomains.subtitle")}
     >
       {err ? (
-        <p className="text-sm text-muted-foreground">{t("facetDomains.errorLoad")}</p>
+        <ErrorState
+          data-testid="domains-load-error"
+          message={t("facetDomains.errorLoad")}
+          onRetry={() => setReloadKey((n) => n + 1)}
+          retryLabel={t("common.retry")}
+        />
       ) : !data ? (
         <SkeletonList rows={3} />
       ) : (
         <div className="space-y-10">
           <div className="flex justify-end">
-            <Link to="/abilities" data-testid="domain-abilities-link" className="text-xs text-primary no-underline hover:underline">
+            <Link to="/abilities" data-testid="domain-abilities-link" className="inline-flex min-h-11 items-center text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs">
               {t("domainsPage.abilityCatalog.browse")} →
             </Link>
           </div>
@@ -106,14 +114,14 @@ export function DomainsPage() {
             />
           </div>
           {groups.length === 0 ? <p className="text-sm text-muted-foreground">{t("domainsPage.filter.empty")}</p> : null}
-          {groups.map((g) => (
+          {groups.map((g, gIdx) => (
             <section key={g.line.id} className="space-y-3">
               <div>
                 <h2 className="text-lg font-semibold">{localizeLineLabel({ lineLabel: g.line.label, lineLabel_en: g.line.label_en, lineLabel_i18n: g.line.label_i18n }, locale)}</h2>
                 {g.line.note ? <p className="text-xs text-muted-foreground">{localizeLineNote({ note: g.line.note, note_en: g.line.note_en, note_i18n: g.line.note_i18n }, locale)}</p> : null}
               </div>
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {g.items.map((d) => {
+                {g.items.map((d, dIdx) => {
                   const cls = cardEvidenceState(d);
                   const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
                   const badge = ACCESS[cls] ?? { zh: "未知访问方式", en: "Unknown access" };
@@ -123,7 +131,8 @@ export function DomainsPage() {
                       <img
                         src={`/domain-covers/${d.id}.svg`}
                         alt={`${localizeDomainLabel(d, locale)} 解决方案封面`}
-                        loading="lazy"
+                        loading={gIdx === 0 && dIdx < 2 ? "eager" : "lazy"}
+                        fetchPriority={gIdx === 0 && dIdx === 0 ? "high" : undefined}
                         decoding="async"
                         data-testid="domain-card-cover"
                         className="mb-2 aspect-video w-full rounded-lg border border-border object-cover"
@@ -172,7 +181,7 @@ export function DomainsPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid="domain-card-lp"
-                          className="font-mono text-[0.72rem] text-primary no-underline hover:underline"
+                          className="inline-flex min-h-11 items-center font-mono text-[0.78rem] text-primary no-underline hover:underline md:min-h-0 md:text-[0.72rem]"
                         >
                           {zh ? "方案介绍 Landing Page ↗" : "Landing page ↗"}
                         </a>

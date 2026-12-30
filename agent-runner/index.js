@@ -154,11 +154,42 @@ const mandateVerdictClient =
       }
     : null;
 
+// Shared tenant quota ledger (us-wxr-tenant-quota-shared): constructed only
+// when a PostgreSQL URL is configured. Every replica pointing at the same
+// database+schema arbitrates tenant slots against one ledger; when unset the
+// runner keeps the in-process TenantFairQueue default. A configured ledger
+// that cannot prepare its schema fails the boot loudly rather than silently
+// reverting to per-replica quota accounting. Slot heartbeat + TTL reclaim
+// (us-wxr-tenant-slot-reclaim) ride on the same instance: held slots renew
+// their heartbeat_at at tenantSlotTtlMs/3 and a crashed runner's slot expires
+// after tenantSlotTtlMs so the next admission reclaims it.
+let tenantQuotaLedger = null;
+let tenantQuotaPool = null;
+if (config.tenantQuotaPgUrl) {
+  const [{ Pool }, { createPostgresTenantQuotaLedger }] = await Promise.all([
+    import("pg"),
+    import("./tenant-quota-ledger.mjs"),
+  ]);
+  tenantQuotaPool = new Pool({ connectionString: config.tenantQuotaPgUrl });
+  tenantQuotaLedger = createPostgresTenantQuotaLedger({
+    pool: tenantQuotaPool,
+    schema: config.tenantQuotaPgSchema,
+    log: console,
+    slotTtlMs: config.tenantSlotTtlMs,
+    heartbeatIntervalMs: config.tenantSlotHeartbeatMs,
+  });
+  await tenantQuotaLedger.ensureSchema();
+  console.log(
+    `[agent-runner] tenant quota ledger: postgres schema=${config.tenantQuotaPgSchema} slot_ttl_ms=${config.tenantSlotTtlMs ?? "off"} heartbeat_ms=${tenantQuotaLedger.heartbeatIntervalMs}`,
+  );
+}
+
 const manager = new ChildManager({
   config,
   registryClient,
   clientFactory: wrappedFactory,
   mandateVerdictClient,
+  tenantQuotaLedger,
 });
 
 // Reads the bridge's live status for the heartbeat sampler
@@ -315,6 +346,8 @@ for (const sig of ["SIGTERM", "SIGINT"]) {
     console.log(`[agent-runner] ${sig}: draining children`);
     server.close();
     await manager.stopAll();
+    if (tenantQuotaLedger) await tenantQuotaLedger.close().catch(() => {});
+    if (tenantQuotaPool) await tenantQuotaPool.end().catch(() => {});
     fleetReporter?.stop();
     process.exit(0);
   });

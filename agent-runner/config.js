@@ -6,6 +6,7 @@
 // (DEPLOY.md runbook).
 
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -26,11 +27,29 @@ function parseStringArray(raw) {
   return [...doc];
 }
 
+// Deployment-level fd-memory credential file: keeps the bearer token out of the
+// launchd plist and the repo. The file uses the `export KEY="value"` shape
+// fd-memory already ships (~/.yongyi/env). Read only when the explicit url/token
+// env vars are unset; any read failure degrades to "no mount", never a boot
+// failure. Identity picks YONGYI_TOKEN_<IDENTITY> (default CLAUDE_CODE).
+function memoryCredentialFrom(file, identity) {
+  const want = String(identity || "claude-code").trim().toUpperCase().replace(/-/g, "_");
+  try {
+    const text = readFileSync(String(file), "utf8");
+    const pick = (key) => {
+      const m = text.match(new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*"?([^"\\n]*)"?`, "m"));
+      return m ? m[1].trim() : "";
+    };
+    return { url: pick("YONGYI_URL"), token: pick(`YONGYI_TOKEN_${want}`) };
+  } catch {
+    return { url: "", token: "" };
+  }
+}
+
 // The platform bot relay's default address: the pack gateway's origin plus the
 // relay route (add-agent-notifications D3). Empty when no pack gateway is
 // configured — the notify face then declines not-configured.
-function relayFromPacks(env) {
-  const base = String(env.AGENT_RUNNER_PACKS_URL || env.AGENT_SERVING_PACKS_URL || "");
+function relayFromPacks(env) {  const base = String(env.AGENT_RUNNER_PACKS_URL || env.AGENT_SERVING_PACKS_URL || "");
   if (!base) return "";
   try {
     return new URL("/api/bots/relay/send", base).toString();
@@ -98,6 +117,20 @@ export function loadConfig(env = process.env) {
       const raw = env.AGENT_RUNNER_CHILD_MEM_LIMIT_MB;
       return raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : 1024;
     })(),
+    // Per-child resource boundary (story us-wxr-child-isolation,
+    // us-wxr-child-isolation-enforced): opt-in only.
+    // Default OFF keeps spawn spec/env/args byte-identical to the legacy path
+    // (telemetry then records isolation=off). When ON every child is armed
+    // with its own memory + CPU ceiling: Linux cgroup v2, Windows native Job
+    // Object (KILL_ON_JOB_CLOSE + memory/CPU limits), otherwise the per-child
+    // portable RSS/CPU watchdog (same side-effect scope: exceeding the ceiling
+    // terminates only that child tree).
+    childIsolation: ["1", "true", "yes", "on", "enabled"].includes(String(env.AGENT_RUNNER_CHILD_ISOLATION ?? "").trim().toLowerCase()),
+    childIsolationMemoryMb: num(env.AGENT_RUNNER_CHILD_ISOLATION_MEMORY_MB, 1024),
+    childIsolationCpuPercent: num(env.AGENT_RUNNER_CHILD_ISOLATION_CPU_PERCENT, 100),
+    childIsolationPollMs: num(env.AGENT_RUNNER_CHILD_ISOLATION_POLL_MS, 500),
+    childIsolationBackend: String(env.AGENT_RUNNER_CHILD_ISOLATION_BACKEND || "auto").trim().toLowerCase() || "auto",
+    childIsolationCgroupRoot: String(env.AGENT_RUNNER_CHILD_ISOLATION_CGROUP_ROOT || "/sys/fs/cgroup").trim() || "/sys/fs/cgroup",
     port: num(env.AGENT_RUNNER_PORT, 8790),
     // Bind host for the ops listener and every agent A2A listener. Cloud
     // deployments leave it unset (0.0.0.0, the historical behavior, byte for
@@ -143,6 +176,24 @@ export function loadConfig(env = process.env) {
     // (process stopped, home/state on disk, next touch re-warms in seconds).
     // Concurrency stays bounded with queueing; upgrade/undeploy drain as before.
     maxChildren: num(env.AGENT_RUNNER_MAX_CHILDREN, 4),
+    // Shared tenant quota ledger (us-wxr-tenant-quota-shared): when the
+    // PostgreSQL URL is set, every runner replica pointing at the same
+    // database/schema arbitrates per-tenant slots against one shared ledger
+    // instead of each replica counting its own quota. Unset = in-process
+    // default (us-wxr-tenant-fairness), unchanged.
+    tenantQuotaPgUrl: String(env.AGENT_RUNNER_TENANT_QUOTA_PG_URL || "").trim(),
+    tenantQuotaPgSchema: String(env.AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA || "public").trim() || "public",
+    // Queue wait timeout (us-wxr-tenant-quota-shared A2): a queued request
+    // older than this many milliseconds is rejected with code
+    // TENANT_QUEUE_TIMEOUT. Unset/0 = wait without a deadline (legacy).
+    tenantQueueTimeoutMs: num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) : null,
+    // Slot heartbeat TTL reclaim (us-wxr-tenant-slot-reclaim): a shared-ledger
+    // slot whose heartbeat is not renewed within this window is reclaimed on
+    // the next admission / waiter poll, so a killed runner cannot hold a tenant
+    // slot forever. Default 60s; 0 disables expiry (legacy: slots live until
+    // released). The heartbeat renews the held slots at TTL/3 by default.
+    tenantSlotTtlMs: env.AGENT_RUNNER_TENANT_SLOT_TTL_MS === undefined || String(env.AGENT_RUNNER_TENANT_SLOT_TTL_MS).trim() === "" ? 60_000 : num(env.AGENT_RUNNER_TENANT_SLOT_TTL_MS, 0) || null,
+    tenantSlotHeartbeatMs: num(env.AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS, 0) : null,
     drainMs: num(env.AGENT_RUNNER_DRAIN_SECS, 300) * 1000,
     // 结构化输入面（add-input-request-cards D2）：ACP 子进程的 MCP 只认 http
     // 行，所以这里给出平台侧端点与共享令牌。两者缺一就不挂该工具（degrade
@@ -183,8 +234,27 @@ export function loadConfig(env = process.env) {
   // Fleet memory (add-fleet-memory-v1): platform-seam capture + MCP mount.
   // Default off — byte-identical runner behavior until explicitly enabled.
   memoryEnabled: env.AGENT_RUNNER_MEMORY_ENABLED === "1",
-  memoryUrl: String(env.AGENT_RUNNER_MEMORY_URL || "").replace(/\/+$/, ""),
-  memoryToken: env.AGENT_RUNNER_MEMORY_TOKEN || "",
+  // mount needs only url+token. FACET_MEMORY_* is the deployment-level alias the
+  // broker plist carries, so a runtime that knows its fd-memory endpoint does
+  // not have to repeat it under the AGENT_RUNNER_* names to get the MCP mount
+  // and the recall preface (close-acp-memory-loop: an unset mount silently turns
+  // "use memory_query" instructions into a promise the agent cannot keep).
+  memoryUrl: String(
+    env.AGENT_RUNNER_MEMORY_URL
+    || env.FACET_MEMORY_URL
+    || (env.FACET_MEMORY_CREDENTIAL_FILE ? memoryCredentialFrom(env.FACET_MEMORY_CREDENTIAL_FILE, env.FACET_MEMORY_IDENTITY).url : "")
+    || "",
+  ).replace(/\/+$/, ""),
+  memoryToken: env.AGENT_RUNNER_MEMORY_TOKEN
+    || env.FACET_MEMORY_TOKEN
+    || (env.FACET_MEMORY_CREDENTIAL_FILE ? memoryCredentialFrom(env.FACET_MEMORY_CREDENTIAL_FILE, env.FACET_MEMORY_IDENTITY).token : "")
+    || "",
+  // close-acp-memory-loop: mount needs only url+token (memoryMount in
+  // manager.js); capture needs ENABLED on top. Recall preface and the durable
+  // spool are separate switches so each can be turned off alone.
+  memoryPrefaceEnabled: env.AGENT_RUNNER_MEMORY_PREFACE !== "0",
+  memoryPrefaceChars: num(env.AGENT_RUNNER_MEMORY_PREFACE_CHARS, 1200),
+  memorySpoolPath: env.AGENT_RUNNER_MEMORY_SPOOL || "",
   // Observation summary caps (fix-memory-capture-p0 D3): truncation happens at
   // this seam; fd-memory re-sanitizes and re-caps at 2000 on its side.
   memoryIntentMax: num(env.AGENT_RUNNER_MEMORY_INTENT_MAX, 500),
@@ -325,6 +395,12 @@ export function loadConfig(env = process.env) {
     // 裁决；默认开，RUNNER_FLEET_RBAC=0 可回滚到旧行为（无 RBAC 钩子）。
     fleetBridgeRbac: String(env.RUNNER_FLEET_RBAC ?? "1") !== "0",
     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
+    // Execution lease durability (us-wxr-lease-durability): the append-only
+    // lease event log lives under the runner home so a restart rebuilds the
+    // same table; the background reclaim loop arms by default (env seconds).
+    executionLeaseLogPath: env.AGENT_RUNNER_EXECUTION_LEASE_LOG || path.join(env.AGENT_RUNNER_HOME || path.join(repoRoot, "runner-home"), "execution-leases.jsonl"),
+    executionLeaseHeartbeatMs: num(env.AGENT_RUNNER_EXECUTION_LEASE_HEARTBEAT_MS, 30_000),
+    executionLeaseReclaimMs: num(env.AGENT_RUNNER_EXECUTION_LEASE_RECLAIM_SECS, 15) * 1000,
     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
     // Seat mailbox cadence (add-desktop-fleet-runner ④).
     mailboxPollSecs: num(env.AGENT_RUNNER_MAILBOX_POLL_SECS, 30),

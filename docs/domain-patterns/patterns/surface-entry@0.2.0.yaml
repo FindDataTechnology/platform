@@ -1,0 +1,74 @@
+schema: domain-pattern/v1
+id: surface-entry
+version: 0.2.0
+status: active
+changelog:
+  - version: 0.2.0
+    date: '2026-12-31'
+    note: 验收门补充声明式 check 规则（与 0.1.0 内置评估器等价），构造器按规则通用评估。
+  - version: 0.1.0
+    date: 2026-12-31T00:00:00.000Z
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
+updated: '2026-12-31'
+name: 展示入口型
+summary: 轻入口、能力清单、口径一致。适用于以品牌/入口/导航为主的领域，或者尚未进入完整实现形态的领域。
+applies_when:
+  - 领域当前以入口页、能力清单、外链导航为主
+  - 无复杂数据面或交易/执行链路，或尚未建设
+  - 需要保证对外口径与链接真实可达
+blueprint_requires:
+  - 入口定位与目标用户
+  - 能力清单与对应链接/状态
+  - 对外口径（统一命名与描述）
+modules:
+  - id: entry-page
+    responsibility: 入口页与能力清单展示
+    kind: scaffold
+    artifacts:
+      - 入口页与能力卡片/清单
+      - 外链与状态标识
+  - id: copy-consistency
+    responsibility: 统一文案口径与事实核对
+    kind: generated
+    artifacts:
+      - 口径核对清单
+  - id: link-check
+    responsibility: 链接可达性检查
+    kind: generated
+    artifacts:
+      - 链接检查脚本/证据
+frontend:
+  pages:
+    - 入口页（能力清单 + 外链 + 状态）
+  principles:
+    - 每个外链标注真实状态（可用/建设中/不可达），不夸大
+    - 能力描述与仓库事实一致，不编造能力
+  i18n: 文案走平台多语言机制
+abilities:
+  domains:
+    - 入口展示（只读）
+  contract_fields:
+    - 能力条目名称、说明、链接、状态
+  gates:
+    - 链接真实可达或有明确状态
+  permissions:
+    - 公开只读
+data_integration:
+  - 能力清单与仓库能力事实保持同步
+verification:
+  - id: link-reachable
+    gate: 列出的外链逐一可达或标注不可用及原因
+    check:
+      kind: domain-entry-reachable
+  - id: copy-fact-check
+    gate: 对外口径与仓库事实核对一致
+    check:
+      kind: surface-copy-fact
+patrol:
+  - 外链可达性巡检
+  - 文案口径漂移检查
+migrations:
+  - to: retrieval-catalog / analysis-workbench / execution-tooling
+    rule: 领域升级为完整形态时按目标范式重新 plan/apply/verify，入口页并入目标范式页面树
+open_questions:
+  - 入口页是否作为其他范式的默认首页复用

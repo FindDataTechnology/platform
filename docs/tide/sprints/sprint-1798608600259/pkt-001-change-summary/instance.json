@@ -1,0 +1,59 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-001-change-summary",
+  "title": "变更摘要",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "完成「补全故事：CI 成功或 Tide 批次落地后自动回写验证证据，跑 CI 就能在看板看到」：提交 a617ac15 改动 12 个文件，覆盖 docs/tide、lib、scripts。 会话结论：自动 ingest，fail-closed `VERIFICATION_INGEST_FAILED` 5. 实现 A4：`scripts/tide-verification-auto-ingest.mjs` + macOS LaunchAgent plist 生成安装脚本 + 单测 6. 补写两个 object-template： - `docs/tide/sprints/sprint-1798608600259/pkt-001-ch",
+    "changes": [
+      {
+        "area": "docs/tide",
+        "description": "更新 2 个文件：docs/tide/sprints/sprint-1798608600259/pkt-001-change-summary/instance.json、docs/tide/verification-evidence.md"
+      },
+      {
+        "area": "lib",
+        "description": "更新 4 个文件：lib/tide-verification-auto-ingest.js、lib/tide-verification-auto-ingest.test.mjs、lib/tide-verification.js、lib/tide-verification.test.mjs"
+      },
+      {
+        "area": "scripts",
+        "description": "更新 4 个文件：scripts/install-tide-verification-auto-ingest-launchd.sh、scripts/tide-sprint-central-verify.mjs、scripts/tide-verification-auto-ingest.mjs、scripts/tide-verification.mjs"
+      },
+      {
+        "area": "test",
+        "description": "更新 1 个文件：test/sprint-central-verify.test.mjs"
+      },
+      {
+        "area": "verification",
+        "description": "更新 1 个文件：verification/verification.yaml"
+      }
+    ],
+    "verification": [
+      {
+        "command": "facet sprint run --id sprint-1798608600259 --packet pkt-001",
+        "result": "会话结果 SPRINT_RESULT: DONE；提交 a617ac15；改动 12 个文件（运行器自动起草，未额外执行测试命令）",
+        "status": "pending"
+      }
+    ]
+  },
+  "refs": [],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.1.0",
+      "change": "运行器根据真实提交、变更文件清单与会话结果自动起草变更摘要；验证记录待补充真实测试回执"
+    }
+  ]
+}

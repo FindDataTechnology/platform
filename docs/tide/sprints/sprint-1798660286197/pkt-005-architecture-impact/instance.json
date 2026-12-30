@@ -1,0 +1,206 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-005-architecture-impact",
+  "title": "架构规格更新",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "共享租户配额账本的槽位租约生命周期扩展（us-wxr-tenant-slot-reclaim）：账本给每个 slot 行记录归属（runner_id/holder）与 heartbeat_at，存活副本对持有的 lease 按 TTL/3 周期心跳续约，TTL 可注入且可经 AGENT_RUNNER_TENANT_SLOT_TTL_MS 配置（默认 60s，0 关闭）；超过 TTL 未续约的槽位在租户锁内被下一次准入 / waiter 轮询 / 显式 reclaimExpired 原子回收并让新请求获槽，回收产出结构化记录（tenant_slot_reclaimed 事件→fleet events、JSON 日志、账本历史、snapshot expired 标记）；过期槽位不会被迟到续约复活，release 幂等且已释放/已回收槽位不会被二次放行。不负责 execution-lease 的 attempt/serving 租约、runner 进程守护或全局 maxChildren 容量调度。",
+    "invariants": [
+      {
+        "id": "INV-TQ-SLOT-HEARTBEAT",
+        "statement": "每个共享账本 slot 行 MUST 记录归属（runner_id/holder）与 heartbeat_at；经 acquire 获得的 lease 在 TTL 开启且 heartbeatIntervalMs>0（默认 slotTtlMs/3）时 MUST 由账本定时器自动续约，heartbeatIntervalMs=0 时改由 lease.renew()/ledger.renewSlot 手动续约；renew 仅当 runner_id 归属匹配且心跳仍新鲜（now - heartbeat_at <= ttlMs）时 MUST 更新 heartbeat_at，已过期槽位 MUST NOT 被迟到续约复活（返回 renewed=false, reason='expired'）。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#renewSlot/#leaseFor/#runHeartbeatTick",
+        "verification": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → 「injected clock」用例：时钟推进内 renew=true 且 heartbeatAt/expiresAt 前移；过期后 renew=false、heartbeatAt 不变（pass）；A2 用例心跳定时器推进 heartbeatAt（pass）"
+      },
+      {
+        "id": "INV-TQ-SLOT-TTL-RECLAIM",
+        "statement": "当 slotTtlMs>0 时，心跳满足 now - heartbeat_at > slotTtlMs 的槽位 MUST 在该租户下一次 tryAcquireDirect 准入或队首 tryAdmitWaiter 轮询的租户 advisory lock 事务内、计数之前被删除（回收），或由显式 reclaimExpired 删除；回收后空出的配额 MUST 让等待的新请求获槽，崩溃/被 kill 副本遗留的槽位 MUST NOT 永久占满租户配额；olderReady 查询 MUST 不计已过期槽位。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#reclaimExpiredRowsLocked/#tryAcquireDirect/#tryAdmitWaiter/#reclaimExpired",
+        "verification": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → A1（真实子进程崩溃、短 TTL 后另一副本新请求获槽，pass）、「reclaim on waiter poll」（排队请求在 TTL 后由 waiter 轮询回收并获槽，pass）、「injected clock」显式 sweep pass"
+      },
+      {
+        "id": "INV-TQ-RECLAIM-RECORD",
+        "statement": "每次过期回收 MUST 产出结构化记录，字段至少含 kind=tenant_slot_reclaimed、tenant、slotId、runnerId、holder、heartbeatAt、expiredAt、reclaimedAt、ttlMs、reason=heartbeat_ttl_expired、trigger（admission/admit_waiter/manual）；记录 MUST 通过 ledger.subscribe 事件（经 TenantFairQueue 转发到 onEvent/fleet events 汇）、log.warn 的 JSON 日志行、有界 listReclaims() 历史至少三处可读，且 snapshot 的每槽 MUST 暴露 heartbeatAt/expiresAt/expired 与顶层 slotTtlMs。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#recordReclaims/#subscribe/#snapshot；agent-runner/scheduler.js#TenantFairQueue 构造函数订阅",
+        "verification": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → A1 用例逐字段断言事件、JSON 日志行、listReclaims() 与 manager fleet events，并断言 snapshot slotTtlMs/heartbeatAt/expired（pass）"
+      },
+      {
+        "id": "INV-TQ-RELEASE-IDEMPOTENT",
+        "statement": "正常 release MUST 保持幂等：同一 lease 第二次 release() MUST 返回 false 且不产生额外删除；对已释放或已回收槽位 id 调用 ledger.release MUST 返回 null 且 MUST NOT 删除其他持有者的行（slot id 唯一且不复用）；晚于释放/回收的 renew MUST 返回 false。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#release/#leaseFor.release/#leaseFor.renew",
+        "verification": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → A2（lease 二次释放 false、旧 slot id release null 且新持有者槽位保留）、A1（已回收 slot id release null 且不动新槽位）、injected clock（回收后 release 幂等）均 pass"
+      },
+      {
+        "id": "INV-TQ-NO-MISRECLAIM-LIVE",
+        "statement": "存活副本持有并按周期心跳续约的槽位 MUST NOT 在任意多个 TTL 周期后被误回收，且 MUST 继续占用租户配额（其他副本请求 MUST 排队而非被放行）；默认配置 MUST 为 tenantSlotTtlMs=60000 且 AGENT_RUNNER_TENANT_SLOT_TTL_MS=0 时关闭过期回收。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#leaseFor/#runHeartbeatTick；agent-runner/config.js#tenantSlotTtlMs",
+        "verification": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → A2 用例 sleep 2*TTL+150ms 后 active=1、slotId 不变、expired=false、heartbeatAt 递增、无回收记录，另一副本 waiting=1 且未获槽，正常 release 后被放行（pass）；config 单测默认值/0 关闭 pass"
+      },
+      {
+        "id": "INV-TQ-UPGRADE-AND-LEGACY",
+        "statement": "ensureSchema MUST 原地升级无 heartbeat_at 的旧 slots 表（ALTER TABLE ADD COLUMN IF NOT EXISTS heartbeat_at BIGINT + UPDATE SET heartbeat_at=acquired_at WHERE heartbeat_at IS NULL），升级后旧行 MUST 按 acquired_at 参与过期判定；slotTtlMs 为 null/0 时账本 MUST 保持旧行为（不回收、expiresAt=null、expired=false、renew 仍可刷新 heartbeat_at）。",
+        "source": "agent-runner/tenant-quota-ledger.mjs#ledgerDdl/#ensureSchema/#renewSlot；config.js#tenantSlotTtlMs",
+        "verification": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → 「ensureSchema upgrades a pre-heartbeat slots table」与「injected clock」legacy 段 pass"
+      }
+    ],
+    "components": [
+      {
+        "id": "shared-tenant-quota-ledger",
+        "name": "PostgreSQL 共享租户配额账本（agent-runner/tenant-quota-ledger.mjs）",
+        "responsibility": "在既有 policies/slots/waiters 三表之上扩展 slot 生命周期：slots 增加 heartbeat_at 及原地迁移；leaseFor 为 acquire 得到的 lease 启动自动心跳（默认 TTL/3，unref，无活跃 lease 即清除）并暴露 renew()/expiresAt；renewSlot 只刷新归属匹配且未过期的行；tryAcquireDirect/tryAdmitWaiter 在租户锁内计数前回收过期行，olderReady 排除过期槽位；reclaimExpired 提供显式按租户/全局 sweep；recordReclaims 统一产出事件（subscribe）、JSON 日志、有界 listReclaims() 历史；snapshot 暴露 slotTtlMs 与每槽 heartbeatAt/expiresAt/expired。",
+        "interfaces": [
+          "acquire({tenant, runnerId, holder, timeoutMs, signal}) → lease{slotId, heartbeatAt, expiresAt, released, renew(), release()}",
+          "renewSlot(slotId, {runnerId}) → {renewed, slot|reason: 'gone'|'expired'|'not_owner'}",
+          "reclaimExpired({tenant?, trigger?}) → {reclaimed: ReclaimRecord[], count}",
+          "subscribe(listener) → unsubscribe；listReclaims() → ReclaimRecord[]",
+          "snapshot(tenant?) → {slotTtlMs, tenants:[{slots:[{slotId, runnerId, holder, acquiredAt, heartbeatAt, expiresAt, expired}], ...}]}",
+          "release(slotId) → slot|null（幂等）"
+        ],
+        "dependsOn": ["pg Pool"]
+      },
+      {
+        "id": "scheduler-tenant-queue",
+        "name": "TenantFairQueue 账本事件转发（agent-runner/scheduler.js）",
+        "responsibility": "构造时若注入的 ledger 支持 subscribe，则订阅其结构化事件并转发到自身 onEvent 汇（ChildManager 据此写入 fleet events，事件 kind=tenant_slot_reclaimed、agent='tenant'）；close() 时退订。准入状态机、共享账本 acquire/release 流程与进程内 SWRR 默认模式保持不变。",
+        "interfaces": ["TenantFairQueue({ledger}) 订阅/退订 ledger.subscribe → #emit(kind, null, payload)"],
+        "dependsOn": ["shared-tenant-quota-ledger"]
+      },
+      {
+        "id": "runner-slot-ttl-config",
+        "name": "配置与启动装配（agent-runner/config.js、agent-runner/index.js）",
+        "responsibility": "解析 AGENT_RUNNER_TENANT_SLOT_TTL_MS（默认 60000ms；0 关闭过期）与 AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS（可选，默认由账本取 TTL/3），并在配置共享账本时把两者传入 createPostgresTenantQuotaLedger，启动日志输出 slot_ttl_ms 与 heartbeat_ms。",
+        "interfaces": ["config.tenantSlotTtlMs", "config.tenantSlotHeartbeatMs", "createPostgresTenantQuotaLedger({slotTtlMs, heartbeatIntervalMs})"],
+        "dependsOn": ["shared-tenant-quota-ledger"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "共享账本 slot 行的归属（runner_id/holder）与 heartbeat_at 记录及原地 schema 升级",
+        "lease 心跳续约节奏（账本自动定时器 / 手动 lease.renew()）与 TTL 过期判定",
+        "租户锁内准入/waiter 轮询路径与显式 sweep 的过期槽位原子回收",
+        "回收结构化记录的产生与向 fleet events/日志/历史/snapshot 的暴露",
+        "slot TTL / 心跳间隔的配置默认值与启动装配"
+      ],
+      "doesNotOwn": [
+        "execution-lease 的 attempt/serving 租约心跳与驱逐（独立机制 execution-lease.mjs）",
+        "runner 进程守护、重启与 pod 健康检查",
+        "全局 maxChildren 容量调度与空闲 child 降级（ChildManager/TenantFairQueue 既有职责）",
+        "租户计费/用量配额、跨副本加权公平（weight 轮转）",
+        "后台周期清理任务（当前无独立 sweeper 定时器）",
+        "跨主机的时钟同步（每个副本使用自己的 now() 计算过期）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-TQ-HEARTBEAT-COLUMN",
+        "decision": "在既有 slots 表上新增单个 heartbeat_at BIGINT 列（ensureSchema 中 ADD COLUMN IF NOT EXISTS + 从 acquired_at 回填），不另建心跳表或 expires_at 列；过期判定用各副本的 now() - heartbeat_at > slotTtlMs 实时计算。",
+        "consequence": "每个槽位仍只有一行，release = 删行天然幂等；TTL 调整对存量行立即生效、无需迁移；代价是旧库首次升级需要一次 ALTER/UPDATE，且各副本必须各自持有正确的 TTL 配置与时钟。"
+      },
+      {
+        "id": "ADR-TQ-LAZY-RECLAIM",
+        "decision": "过期回收采用按需惰性触发：在 tryAcquireDirect 与队首 tryAdmitWaiter 的租户 advisory lock 事务内、统计配额前删除过期行；另提供显式 reclaimExpired 供运维/测试 sweep。不引入独立后台扫表定时器。",
+        "consequence": "没有新请求或无排队时过期行会继续留在账本（snapshot 以 expired=true 可见），但不会导致超发：准入计数前必然先清过期行，olderReady 也不计过期槽位；少一个后台进程/定时任务的复杂度与跨副本竞争。"
+      },
+      {
+        "id": "ADR-TQ-NO-REVIVE",
+        "decision": "renewSlot 只对仍新鲜（heartbeat_at >= now() - ttlMs）且 runner_id 匹配的行执行 UPDATE；已过期槽位即使尚未被删除也拒绝续约（reason='expired'），绝不重新插入/复活。",
+        "consequence": "消除“回收与迟到心跳竞争导致被回收的槽位又出现”的竞态；代价是事件循环卡顿超过一个 TTL 的存活副本会失去其租约（与 execution-lease 的严格超时语义一致），需通过合理 TTL/心跳间隔（默认 60s / 20s）控制。"
+      },
+      {
+        "id": "ADR-TQ-HEARTBEAT-OWNED-BY-LEDGER",
+        "decision": "心跳定时器由账本实例自己管理：acquire 返回 lease 时登记到 heldLeases 并启动 TTL/3 周期（unref）定时器，lease 释放或续约失败即移出、无活跃 lease 即清除；heartbeatIntervalMs=0 时退化为调用方手动 lease.renew()。",
+        "consequence": "TenantFairQueue/ChildManager 无需新增调度循环；进程被 kill 时定时器随进程消亡，槽位自然停止续约并在 TTL 后过期，恰好满足崩溃可回收；测试既可用手动模式也可用真实子进程退出复现崩溃。"
+      },
+      {
+        "id": "ADR-TQ-RECLAIM-EVENT-FANOUT",
+        "decision": "账本以 subscribe(listener) 单事件出口发布 tenant_slot_reclaimed，TenantFairQueue 构造时订阅并转发到既有 onEvent → ChildManager fleet events；同时账本固定写 log.warn JSON 行并维护有界（200 条）listReclaims() 历史。",
+        "consequence": "无需新增事件总线即可让回收在 fleet 事件流、结构化日志、账本历史和 snapshot 四处可观测；有界内存历史不随运行时长增长（仅作近因审计，长期追溯依赖日志/事件汇）。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "A1 真跑：真实子进程崩溃 replica 不 release → 注入短 TTL 过期 → 另一副本新请求回收并获槽 + 结构化记录",
+        "result": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → A1 pass（子进程 process.exit(0) 后 waitFor expired=true；新请求获新 slotId；事件/JSON 日志/listReclaims/manager fleet events 字段逐项断言通过；已回收 slot id release 返回 null 且不动新槽位）",
+        "status": "passed"
+      },
+      {
+        "check": "A2 真跑：存活副本周期心跳续约跨 >2 TTL 不被误回收、仍占配额排队不超发；正常 release 放行排队请求；release 幂等且不二次放行",
+        "result": "node --test agent-runner/test/tenant-slot-reclaim.test.mjs → A2 pass（sleep 550ms > 2*200ms TTL 后 expired=false、heartbeatAt 递增、无回收记录；另一副本 waiting=1 未获槽；enforceBudget release 后排队请求完成；lease.release 二连 false、release(旧 slotId)=null 且不删新槽位）",
+        "status": "passed"
+      },
+      {
+        "check": "story-evidence 判据 A1/A2",
+        "result": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-slot-reclaim --scenario A1 / A2 均输出 pass ...（exit=0）",
+        "status": "passed"
+      },
+      {
+        "check": "路径与边界：waiter 轮询回收、注入时钟 renew/过期不复活/显式 sweep/TTL 关闭 legacy、旧表原地迁移、配置默认值",
+        "result": "tenant-slot-reclaim.test.mjs 其余 4 条用例 pass（含 PGPORT=1 无 PG 时 5 条 PG 用例显式 skip 且给出原因）",
+        "status": "passed"
+      },
+      {
+        "check": "回归：共享账本既有行为与进程内公平队列不受影响；agent-runner 全量串行",
+        "result": "tenant-quota-shared + tenant-slot-reclaim + tenant-fairness 合并 20/20 pass；node --test --test-concurrency=1 agent-runner/test/*.test.mjs → tests 256 / pass 254 / fail 0 / skipped 2（平台检查）",
+        "status": "passed"
+      },
+      {
+        "check": "风格与语法门禁",
+        "result": "npx biome check（6 个改动文件）Checked 6 files, No fixes applied；node --check 全部 SYNTAX_OK；git diff --check 无输出",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-TQ-LAZY-NO-SWEEP",
+        "risk": "过期回收只在下次准入、waiter 轮询或显式 reclaimExpired 时发生；无新请求时崩溃副本的过期槽位会滞留账本（snapshot 显示 expired=true 但不会自动消失）。",
+        "mitigation": "snapshot 暴露 expired/expiresAt 供观测；提供显式 reclaimExpired({tenant})；后续可在 manager 周期循环调用以覆盖无请求场景。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-TQ-EVENTLOOP-STALL",
+        "risk": "存活副本若事件循环阻塞超过一个 TTL 未续约，其槽位会被其他副本视为过期并回收，期间存在瞬时超发窗口。",
+        "mitigation": "默认 TTL 60s 且心跳每 20s 一次，留出 3 次续约余量；可用 AGENT_RUNNER_TENANT_SLOT_TTL_MS / AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS 调整，或设为 0 关闭过期回收。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-TQ-CLOCK-POLICY-DRIFT",
+        "risk": "过期判定用回收方副本的 now() 对比写入方记录的 heartbeat_at（毫秒时钟）：跨主机时钟偏差会平移实际过期时刻；各副本 TTL 配置不一致时同一账本会使用不同过期阈值。",
+        "mitigation": "部署侧要求主机 NTP 同步且所有副本使用同一 TTL/心跳配置；偏差相对 TTL 量级很小；后续可评估统一以数据库时间计算截止点。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "是否需要后台周期 sweep（或在 manager 空闲循环调用 reclaimExpired）以清理无新请求时的过期行并接入监控告警。",
+      "跨副本过期判定是否应统一使用数据库 now() 而非各副本注入时钟，以彻底消除时钟偏差。",
+      "真实多 pod runner 集群上的 kill 故障演练是否需要纳入批次 CI 或发布后验收。"
+    ]
+  },
+  "refs": [
+    { "id": "ledger", "path": "../../../../../agent-runner/tenant-quota-ledger.mjs" },
+    { "id": "scheduler", "path": "../../../../../agent-runner/scheduler.js" },
+    { "id": "config", "path": "../../../../../agent-runner/config.js" },
+    { "id": "index", "path": "../../../../../agent-runner/index.js" },
+    { "id": "tests", "path": "../../../../../agent-runner/test/tenant-slot-reclaim.test.mjs" },
+    { "id": "story-evidence", "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs" }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全共享租户配额账本槽位心跳与 TTL 回收（us-wxr-tenant-slot-reclaim）架构规格：6 条不变量（slot 归属与心跳续约、TTL 过期回收与准入前清理、结构化回收记录、release 幂等与不二次放行、存活副本不被误收、旧表原地升级与 TTL 关闭 legacy）、3 个组件、归属边界、5 条 ADR、风险与真实 PG 验证证据；状态置 review。"
+    }
+  ]
+}

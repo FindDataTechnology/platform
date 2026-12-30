@@ -28,6 +28,12 @@ REPO=$PUMP_WT
 CODE_ROOT="${FACET_RELEASE_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 export TIDE_CODE_ROOT="$CODE_ROOT"
 export TIDE_FACET_CLI="$CODE_ROOT/facet/cli/facet.js"
+# 2026-12-30: Tide lane 的 facet chat 必须写运行态共享 FACET 库（与 facet-work-steward 同源），
+# 否则 spawn/outcome 会落本地旧 SQLite，bench-obs 采集不到。只注入 FACET_PG_URI，不改 TIDE_PG_*。
+if [ -z "${FACET_PG_URI:-}" ] && [ -f "$HOME/.config/fd-shared-pg/roles.env" ]; then
+  FACET_PG_URI=$(sed -n 's/^FACET_PG_URI=//p' "$HOME/.config/fd-shared-pg/roles.env" | head -1)
+  [ -n "$FACET_PG_URI" ] && export FACET_PG_URI
+fi
 D=/Users/chengsishi/.facet/dispatch  # // absolute-ok: machine-local launchd daemon; these paths ARE the deployment fact
 pump_mode() {
   if [ -n "${TIDE_PUMP_MODE:-}" ]; then printf '%s' "$TIDE_PUMP_MODE" | tr -d '[:space:]'; return; fi
@@ -101,7 +107,10 @@ export LLM_DEFAULT_STORE=$HOME/.facet/llm-default.json
 # ——要整批强制新会话时才临时导出它，别写回这一行。
 # ACP 冷启动在 6-lane 并发下会超 30s 默认（12-13 全队 40+ 例 exit-1 实证；
 # 裸适配器探针健康=不是二进制问题，是并发 spawn 慢）。90s 是分级兜底的配置层。
-export ACP_STARTUP_TIMEOUT_MS=90000
+# 12-30 实测 doubao ACP 冷启动+首轮 59s，旧的 30s 默认在每次新进程都判
+# "initialize timed out"；适配器默认已抬到 120s（ACP_STARTUP_TIMEOUT_MS_DEFAULT），
+# 这里同步到同一口径，避免两套数字互相打脸。
+export ACP_STARTUP_TIMEOUT_MS=120000
 # 12-15 17:40 豆包高峰排队（用户点问）：峰时模型侧排队 10-15min 吃掉回合预算，
 # doubao 回合 20min 死线内干不完 → turn_timeout 18 起（近 6h）。抬到 35min
 # （排队 + 干活都装得下；burn-detection 仍保底——零进度照样砍）。claude 不动。

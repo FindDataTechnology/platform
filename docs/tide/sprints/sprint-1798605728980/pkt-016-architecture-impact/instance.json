@@ -1,0 +1,215 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-architecture-impact",
+  "title": "架构规格更新",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "agent-runner 租户公平准入机制：在 ChildManager 的容量槽位（live children，config.maxChildren）入口增加按租户的显式配额与加权公平队列——部署声明 metadata.tenant / metadata.tenant_quota 决定租户并发槽位上限与队列权重，超配额请求在租户 FIFO 中排队而不抢占或静默放行，槽位释放后按平滑加权轮转派发；不负责上游租户计费/用量配额、跨 runner 副本的统一配额账本，也不替代 Facade 的租户级限流。",
+    "invariants": [
+      {
+        "id": "INV-TENANT-QUOTA-QUEUE",
+        "statement": "租户 active 槽位数达到声明 max_concurrent 时，该租户的新槽位请求 MUST 排队等待，MUST NOT 绕过配额准入，也 MUST NOT 驱逐或抢占任何忙碌 child；其他配额未满且存在空闲容量的租户 MUST 能立即获得槽位。",
+        "source": "agent-runner/scheduler.js#TenantFairQueue.submit/#canAdmit；agent-runner/manager.js#acquire",
+        "verification": "node --test agent-runner/test/tenant-fairness.test.mjs → 用例「over-quota queues with a structured event naming tenant/quota; other tenants admit」「A1: tenant at quota queues while two other tenants obtain slots and complete」pass"
+      },
+      {
+        "id": "INV-TENANT-WEIGHTED-FAIRNESS",
+        "statement": "多个租户排队等待槽位释放时，TenantFairQueue MUST 按平滑加权轮转（SWRR）派发：每次释放向所有“队列非空且 active < max_concurrent”的租户累加其 weight，选择 credit 最高者（同分按最早入队等待者打破平局），再减去本轮总权重；处于配额已满或无等待者的租户 credit MUST 重置为 0，不得积攒权重后再突发抢占。",
+        "source": "agent-runner/scheduler.js#TenantFairQueue.#pick/#drain",
+        "verification": "node --test agent-runner/test/tenant-fairness.test.mjs → 用例「quota-blocked tenant does not bank credit; weighted round-robin shares freed slots」pass（权重 3:1:1 的 7 次放行序列为 a,b,a,c,a,a,a）"
+      },
+      {
+        "id": "INV-TENANT-STRUCTURED-DECISION",
+        "statement": "每次因超配额或容量不足进入排队 MUST 发出 kind=tenant_quota_exceeded 的观测事件，payload 至少含 tenant、quota、active、weight、waiting、reason（tenant_quota|capacity）、code（TENANT_QUOTA_EXCEEDED|TENANT_CAPACITY_QUEUED）与 queued=true；snapshot() MUST 以结构化条目暴露排队原因；关闭队列时 MUST 以 code=TENANT_QUEUE_CLOSED 拒绝等待者。",
+        "source": "agent-runner/scheduler.js#TenantFairQueue.submit/close/snapshot；agent-runner/manager.js#tenantFairnessSnapshot",
+        "verification": "node --test agent-runner/test/tenant-fairness.test.mjs → 用例「over-quota queues with a structured event naming tenant/quota; other tenants admit」「A2: deployment declaration quota is enforced; invalid declaration is refused with structured reason」「close refuses queued waiters with a structured code」pass"
+      },
+      {
+        "id": "INV-TENANT-INVALID-QUOTA-REFUSED",
+        "statement": "部署声明出现 tenant_quota 但形状非法（非对象、max_concurrent 不是正整数、weight 不是正整数）时，acquire MUST 以 code=TENANT_QUOTA_INVALID 的 Error 拒绝请求并发出 kind=tenant_quota_invalid 事件（记录 tenant 与原始 quota），MUST NOT 退化为无限配额静默放行。",
+        "source": "agent-runner/scheduler.js#tenantPolicyOf；agent-runner/manager.js#acquire",
+        "verification": "node --test agent-runner/test/tenant-fairness.test.mjs → 用例「tenant quota declaration: absent = legacy unlimited; valid parses; invalid is structured」「A2: deployment declaration quota is enforced; invalid declaration is refused with structured reason」pass"
+      },
+      {
+        "id": "INV-TENANT-SLOT-LIFECYCLE",
+        "statement": "每个 live child 槽位 MUST 对应一条已绑定的准入租约；manager 中停止、降级（capacity/budget/mem-limit/pause）、升级 drain、模型变更 drain、冷启动失败清理、onExit、undeploy 清理与 stopAll MUST 统一经 #dropChild 删除 child 并幂等归还租约；租约释放 MUST 触发队列按权重补位。",
+        "source": "agent-runner/manager.js#dropChild/#slotLeases；agent-runner/manager.js 各 child 移除路径",
+        "verification": "node --test scripts/test-agent-runner.mjs → 77/77 pass（含 4.4 capacity queues、residency、pod、upgrade 等回归）；node --test agent-runner/test/*.test.mjs → 220 pass / 0 fail / 2 skipped"
+      },
+      {
+        "id": "INV-TENANT-LEGACY-UNCHANGED",
+        "statement": "未声明 tenant_quota 的部署 MUST 保持无限配额、weight=1（仅受既有全局容量 maxChildren 约束，排队时仍发出 tenant_quota_exceeded 事件且 reason=capacity/quota=null），不得因本机制新增拒绝或额外限制；租户身份按 metadata.tenant → deployer_email → default 解析。",
+        "source": "agent-runner/scheduler.js#tenantOfEntry/tenantPolicyOf；agent-runner/scheduler.js#TenantFairQueue.submit",
+        "verification": "node --test agent-runner/test/tenant-fairness.test.mjs → 用例「tenant declaration: explicit tenant wins, deployer_email falls back, default last」「tenant quota declaration: absent = legacy unlimited; valid parses; invalid is structured」pass；scripts/test-agent-runner.mjs 既有 4.4 容量队列测试 pass"
+      }
+    ],
+    "components": [
+      {
+        "id": "tenant-policy",
+        "name": "租户声明解析（agent-runner/scheduler.js）",
+        "responsibility": "从 registry entry metadata 解析租户身份与配额声明：tenantOfEntry（tenant → deployer_email → default）与 tenantPolicyOf（未声明=无限配额 weight1；合法声明给出 maxConcurrent/weight；非法声明给出 valid=false 与 error 文本，不抛异常）。",
+        "interfaces": [
+          "tenantOfEntry(entry) → string",
+          "tenantPolicyOf(entry) → { tenant, declared, valid, maxConcurrent, weight, raw, error }"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "tenant-fair-queue",
+        "name": "租户公平槽位队列（agent-runner/scheduler.js）",
+        "responsibility": "维护全局容量、每租户 active 计数、租户策略、每租户 FIFO 队列与 SWRR credit；submit 同步判定立即准入或入队并发出结构化事件，返回可幂等 release 的槽位租约；release 触发 drain 按权重补位；close 拒绝全部等待者；snapshot 输出只读状态。",
+        "interfaces": [
+          "new TenantFairQueue({ capacity, onEvent, log })",
+          "declare(tenant, { maxConcurrent, weight })",
+          "submit({ tenant, entry, meta }) → Promise<{ tenant, release() }>",
+          "get active / get waiting / get capacityBlockedWaiting",
+          "close()",
+          "snapshot()"
+        ],
+        "dependsOn": ["tenant-policy"]
+      },
+      {
+        "id": "manager-slot-admission",
+        "name": "ChildManager 槽位准入接线（agent-runner/manager.js）",
+        "responsibility": "在 acquire 的槽位门口解析/校验部署声明并提交队列，将放行租约绑定到 childKey；#dropChild 统一所有 child 移除路径并归还租约；#pumpTenantQueue 在轮次结束与提交排队后，仅为“配额未满但容量已满”的等待者降级空闲驻留 child；stopAll 先关闭队列；暴露 health().queued 与 tenantFairnessSnapshot()。",
+        "interfaces": [
+          "acquire(entry) → Promise<AgentChild>",
+          "tenantFairnessSnapshot() → TenantFairQueue.snapshot()",
+          "health().queued"
+        ],
+        "dependsOn": ["tenant-fair-queue", "tenant-policy"]
+      },
+      {
+        "id": "tenant-fair-tests",
+        "name": "租户公平验收测试（agent-runner/test/tenant-fairness.test.mjs）",
+        "responsibility": "以真实 ChildManager + fake dsh harness 驱动 turn/acquire，锁定 A1 三租户隔离场景、A2 声明配额事件与非法声明拒绝，并对 TenantFairQueue 的权重派发、结构化事件、close 拒绝做单元验证。",
+        "interfaces": [
+          "node --test agent-runner/test/tenant-fairness.test.mjs"
+        ],
+        "dependsOn": ["manager-slot-admission", "tenant-fair-queue"]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "agent-runner 进程内每个租户的并发槽位配额（max_concurrent）与排队（不抢占、不静默放行）",
+        "跨租户争抢释放槽位时的加权轮转派发顺序（weight）",
+        "超配额/容量排队的结构化原因、tenant_quota_exceeded / tenant_quota_invalid 观测事件与只读快照",
+        "槽位准入租约在 ChildManager 全部 child 生命周期路径上的绑定与归还"
+      ],
+      "doesNotOwn": [
+        "上游 Facade/租户控制台的租户计费配额、token 用量配额与限流（属于 wanxing 产品面）",
+        "跨 runner 副本共享的全局租户配额账本（本机制为进程内状态）",
+        "执行租约（execution lease）语义与账本（另一故事 us-wxr-lease-semantics 的职责；本处 slot lease 仅为进程内准入预约）",
+        "部署 manifest/descriptor 的 compose 期字段校验（本机制只读取 entry.metadata 已有声明）",
+        "忙碌 child 的抢占式驱逐（既有规则只降级空闲驻留 child）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-TENANT-SLOT-UNIT",
+        "decision": "以 ChildManager 的容量槽位（live children，config.maxChildren）作为配额与队列的计量单位，在 acquire 入口实施租户配额，而非新增按 turn 的全局并发上限。",
+        "consequence": "直接解决突发部署/冷启动占满全部槽位导致其他租户拿不到槽位的问题，并复用既有 child 生命周期与空闲降级路径；代价是配额只约束“新占槽位”的请求，对已驻留 child 上的并发 turn 不加租户级限制（需 facade 或后续 turn 级机制补齐）。"
+      },
+      {
+        "id": "ADR-TENANT-SWRR",
+        "decision": "多租户等待同一释放槽位时采用平滑加权轮转（SWRR），配额已满或队列为空的租户每轮重置 credit；不使用严格优先级队列。",
+        "consequence": "权重 3:1:1 在 5 个释放槽位上精确得到 3/1/1 的份额，任意 weight≥1 的租户都有有界等待，不会饿死；代价是等待顺序不再是全局 FIFO，且权重配置错误会按比例放大某租户份额（但不会突破其 max_concurrent）。"
+      },
+      {
+        "id": "ADR-TENANT-METADATA-DECL",
+        "decision": "租户配额与权重声明从部署声明对应的 registry entry metadata 读取（tenant + tenant_quota { max_concurrent, weight }）；声明存在但非法时拒绝并记录事件，声明缺失时保持旧行为（无限配额、weight 1）。",
+        "consequence": "不改动 manifest/compose 链路即可让部署声明生效，旧部署零迁移；代价是非法声明只在首次 acquire 被运行时发现而非部署前校验，后续需把同一 schema 前移到 compose/deploy gate。"
+      },
+      {
+        "id": "ADR-TENANT-LEASE-DROP",
+        "decision": "槽位租约只绑定在 childKey 上并由统一的 #dropChild 释放；#pumpTenantQueue 仅在 capacityBlockedWaiting>0（存在本租户未满配额但容量已满的等待者）时调用 #evictIdleChild 降级空闲驻留 child。",
+        "consequence": "消除原 250ms 轮询队列的抢占式竞争并保证任一停止/降级路径不漏还槽位；代价是“超配额排队”的请求不会通过驱逐本租户空闲 child 来立即换槽，需要等该租户槽位自然释放（如预算降级/停止）或其他请求结束后的空闲降级。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test agent-runner/test/tenant-fairness.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / duration_ms 1092，退出码 0（A1/A2、声明解析、SWRR 序列、结构化事件、close 拒绝）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test agent-runner/test/*.test.mjs",
+        "result": "tests 222 / pass 220 / fail 0 / skipped 2，退出码 0",
+        "status": "passed"
+      },
+      {
+        "check": "node --test scripts/test-agent-runner.mjs",
+        "result": "77 tests passed / 0 failed / duration_ms 77630，退出码 0（4.4 capacity queues、residency、pod lane、upgrade 等既有回归）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test scripts/test-runner-modules-load.mjs",
+        "result": "tests 1162 / pass 1162 / fail 0，退出码 0",
+        "status": "passed"
+      },
+      {
+        "check": "node_modules/.bin/biome check agent-runner/manager.js agent-runner/scheduler.js agent-runner/test/tenant-fairness.test.mjs",
+        "result": "Checked 3 files in 65ms. No fixes applied. 退出码 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-TENANT-PROCESS-LOCAL",
+        "risk": "配额与队列为单 runner 进程内状态，多副本 runner 各自计数，租户总并发可能超过声明上限。",
+        "mitigation": "在规格中明确边界；需要全局配额时把 TenantFairQueue 的准入计数提升到共享租约存储，并在 Facade 侧保留租户限流。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-TENANT-CONFLICT-DECL",
+        "risk": "同一租户的多个部署声明不同 tenant_quota 时后声明覆盖前者，仅记录 warn，可能出现非预期配额。",
+        "mitigation": "compose/deploy gate 增加同租户声明一致性校验，把当前 warn 升级为部署期拒绝。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-TENANT-NO-TIMEOUT",
+        "risk": "排队请求没有独立超时；若占用槽位的 child 长时间忙碌且无空闲驻留可降级，超配额请求会持续等待。",
+        "mitigation": "与既有容量队列语义一致（不返回 503、不驱逐忙碌 child）；调用方超时由 A2A/turn 调用侧超时控制，后续可增加队列等待超时与结构化 TIMEOUT 事件。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "租户配额是按“并发槽位”还是还应叠加“每租户并发 turn”限制：当前实现按槽位，turn 级限制留待后续故事。",
+      "是否需要把 tenant_quota 声明纳入部署 manifest schema 并在 compose 期校验（当前只在 runner 读取 entry.metadata）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "manager",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "scheduler",
+      "path": "../../../../../agent-runner/scheduler.js"
+    },
+    {
+      "id": "tests",
+      "path": "../../../../../agent-runner/test/tenant-fairness.test.mjs"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "补全 pkt-016 架构规格更新（us-wxr-tenant-fairness）：记录 6 条不变量、4 个组件与接口、归属边界、4 条 ADR、5 条真实验证结果及 3 条风险缓解；状态置 review。"
+    }
+  ]
+}

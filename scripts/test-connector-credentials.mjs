@@ -116,6 +116,7 @@ bridge.initRegistryBridge({
 });
 await bridge.refreshRegistry();
 await db.initDb();
+const IS_PG = db.getDb()?.__platform?.backend === "pg";
 
 const PAT = `oct_${"a".repeat(32)}`;
 function jwtWithExp(expSeconds) {
@@ -334,7 +335,7 @@ test("2.5b a 401 on a connector binding row marks only that binding (add-connect
   // (pack + key) is what the row name carries, so the 401 must land on one.
   const bindings = await import("../connector-bindings.js");
   for (const [packId, token] of [["pack-a", "oct_alpha"], ["pack-b", "oct_beta"]]) {
-    db.upsertInstalledPack({ packId, name: packId, version: "1.0.0", manifest: {}, report: {}, source: "market" });
+    db.upsertInstalledPack({ packId, name: packId, version: 1, manifest: {}, report: {}, source: "market" });
     db.upsertConnectorBindingLedgerRow({
       email, packId, packVersion: "1.0.0", bindingKey: "kingdee-cloud", provider: "kingdee",
       operations: ["read"], connectionId: "conn", status: "satisfied",
@@ -835,7 +836,7 @@ test("4.4 a client-submitted credentialRef is rejected on POST and PUT", async (
 
 // ── 5.x Multi-account (add-connector-account-picker) ─────────────────────────
 
-test("5.1 migration 25 reshapes legacy single rows to slot=default/active=1", () => {
+test("5.1 migration 25 reshapes legacy single rows to slot=default/active=1", { skip: IS_PG ? "PG schema is owned by baseline DDL; migration 25 is a SQLite migration replay" : false }, () => {
   const d = db.getDb();
   // Simulate the pre-25 shape and row, then re-run migrations from scratch.
   d.exec(`DROP TABLE user_connector_credentials`);

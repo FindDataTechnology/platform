@@ -1,0 +1,26 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "data-ontology",
+  "pattern": "analysis-workbench",
+  "module": "calibration",
+  "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
+  "evidence": [
+    "path:lib/ontology-declaration-diff.js",
+    "path:lib/ontology-declaration-diff.test.mjs",
+    "path:product-blueprints/data-ontology.yaml"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/ontology-declaration-diff.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}
