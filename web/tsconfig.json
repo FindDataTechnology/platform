@@ -27,19 +27,47 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@ds/atoms/*": ["./src/ds/atoms/*"],
-      "@ds/blocks/*": ["./src/ds/blocks/*"],
-      "@ds/recipes": ["./src/components/ui/recipes.ts"],
-      "react": ["./node_modules/@types/react"],
-      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
-      "react-dom": ["./node_modules/@types/react-dom"],
-      "csstype": ["./node_modules/csstype"],
-      
+      "@ds/atoms/*": [
+        "./src/ds/atoms/*"
+      ],
+      "@ds/blocks/*": [
+        "./src/ds/blocks/*"
+      ],
+      "@ds/recipes": [
+        "./src/components/ui/recipes.ts"
+      ],
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react/jsx-runtime": [
+        "./node_modules/@types/react/jsx-runtime"
+      ],
+      "react-dom": [
+        "./node_modules/@types/react-dom"
+      ],
+      "csstype": [
+        "./node_modules/csstype"
+      ],
       "@/*": [
         "./src/*"
       ],
       "@platform/core": [
         "../packages/core/src/index.ts"
+      ],
+      "@finddatatechnology/facet-components/*": [
+        "../packages/facet-components/src/*"
+      ],
+      "@platform/core/*": [
+        "../packages/core/src/*"
+      ],
+      "@platform/lib/*": [
+        "../lib/*"
+      ],
+      "@finddatatechnology/facet-components/adapters/*": [
+        "../packages/facet-components/src/adapters/*"
+      ],
+      "@finddatatechnology/facet-components/chat/primitives": [
+        "../packages/facet-components/src/chat/primitives.ts"
       ]
     },
     "noEmit": true,

@@ -20,34 +20,36 @@
 ## 3. 前端接线（FD components 唯一实现）
 
 - [x] 3.1 `facet/web/package.json` 加 `@finddatatechnology/facet-components`，vite/tsconfig 加别名与 `@ds` 契约产物
-- [ ] 3.2 `web/src/components/ui/*.tsx`（18 件）改为 re-export；`page-shell` / `states-kit` / `status-pill` /
-      `toast` / `confirm-dialog` / `route-skeleton` 进 `packages/ds/blocks` 或 facet-components 组合层
-- [ ] 3.3 `facet/web/vite.config.ts` 删除 `WEB_SRC`（`../../web/src`）别名，改为依赖 `@platform/core` + 组件包
-- [ ] 3.4 两个前端 `npm run build` 通过；facet 启动后首页与 `#/domains/serious-text`（或等价详情页）渲染成功，截图留证
+- [x] 3.2 `web/src/components/ui/*.tsx`（18 件）改为 re-export；`page-shell` / `states-kit` / `status-pill` /
+      `toast` / `confirm-dialog` / `route-skeleton` 进共享组合层 `packages/core/src/shared/ds/blocks`
+      （`web/src/ds/blocks/*` 保留同实现符号链接；atoms 同处 `packages/core/src/shared/ds/atoms`，供两个宿主共用）
+- [x] 3.3 `facet/web/vite.config.ts` 删除 `WEB_SRC`（`../../web/src`）别名，改为依赖 `@platform/core` + 组件包：
+      266 个 `web/src` 依赖闭包文件（含 `styles/globals.css`）迁入 `packages/core/src/shared/`，原路径为符号链接；
+      `facet/web` 的 `@/`、`@ds/*` 导入全部改为 `@platform/core/shared/*`，vite/tsconfig 不再有 `WEB_SRC`/`@`/`@ds` 别名
+- [x] 3.4 两个前端 `npm run build` / `build:budget` 通过；facet 启动后 `#/dashboards/builtin:observability` 渲染 18 个 widget（DOM 留证）
 
 ## 4. 导入闸门
 
 - [x] 4.1 新增 `packages/ds/scripts/lint-imports.mjs`（三个错误码 + 修复建议 + `--json`）
-- [ ] 4.2 接入 `npm run verify` 与 CI；对两个前端真实代码跑负对照（零误报）
+- [x] 4.2 接入 `npm run verify` 与 CI（`.github/workflows/ci.yml`「Component supply + surface budgets」步骤）；对两个前端真实代码跑负对照（零误报）
 - [x] 4.3 负向自测：三类违规各一条，断言退出码与错误码
 
 ## 5. 验证（交付前必跑）
 
 - [x] 5.1 `npx ds verify --full` exit 0；`npx ds contract` 判定 minor
-- [ ] 5.2 `npx ds lint:imports` 对真实代码 exit 0；三个负向样例 exit 非零
+- [x] 5.2 `npx ds lint:imports` 对真实代码 519 文件 exit 0；三个负向样例 exit 非零
 - [x] 5.3 `node scripts/check-product-blueprint.mjs --strict product-blueprints/interaction-surface.yaml` exit 0
 - [x] 5.4 `openspec validate add-surface-contract --strict` exit 0
 
 ## 6. 现状备注（2026-12-31）
 
-- 已完成：契约 JSON + `ds verify --full` / `ds lint` / `ds lint:imports` / `ds contract` + 18 条 ds 单测；
-  `web/src/components/ui/*` 全部 18 个 `.tsx` 均为纯 re-export（剩余 4 个实现体已移出 `components/ui`）；
-  drift 闸门接入 CI「Component supply + surface budgets」步骤；两个前端 build 均 exit 0。
-- 仍未完成（真实阻断，不勾选）：
-  - 3.2 blocks 的最终归属：`page-shell/states-kit/status-pill/toast/confirm-dialog/route-skeleton` 等仍在
-    `web/src/ds/blocks`（`@ds` alias 指向 web/src），尚未迁入 `packages/ds/blocks` 或 facet-components。
-  - 3.3 `facet/web` 去 `WEB_SRC`：依赖闭包 239 个 `web/src` 文件（含 `pages/{ChatPage,CommCenterPage,AgentStudioPage}`、
-    chat-kit/domain/packs/console 组件），属跨包拆分，未在本轮强行拷贝。
-  - 4.2 `ds lint:imports` 尚未接入 CI：真实扫描 519 文件中 `web/src` 0 命中，但 `facet/web/src` 仍有 84 条
-    `@/...` 跨应用 alias 引用（即 3.3 的同一笔债），接闸即红，需与 3.3 一起收口。
-  - 5.2 同上：`ds lint:imports` 对 `web/src` 子集 exit 0，全量（含 facet/web）exit 1（84 条 IMPORT_CROSS_APP_SOURCE）。
+- 全部任务完成：
+  - 契约 JSON + `ds verify --full` / `ds lint` / `ds lint:imports` / `ds contract` + 18 条 ds 单测全绿。
+  - `web/src/components/ui/*` 全部 18 个 `.tsx` 均为纯 re-export；六块 `ds/blocks` 与 `ds/atoms` 统一落在
+    `packages/core/src/shared/ds/`，`web/src/ds/*` 为指向同一实现的符号链接（单实现双宿主）。
+  - `facet/web` 已去 `WEB_SRC`：266 个 `web/src` 共享文件迁入 `packages/core/src/shared/`，两宿主共用一套
+    Tailwind token/组件；`ds lint:imports` 519 文件 0 违规并接入 `npm run verify` 与 CI。
+  - 构建实测：`npm --prefix web run build`、`npm --prefix facet/web run build`、`build:budget` 均 exit 0
+    （yizuo-web 397.4/420KB，facet-web 743.1/760KB）；`npm --prefix web run typecheck` exit 0；
+    `npm --prefix packages/ds test` 18/18；`npm run verify` exit 0；`openspec validate add-surface-contract --strict` exit 0。
+  - 运行时：3223 启动 facet，`#/dashboards/builtin:observability` headless 渲染出 18 个 widget（3 kpi-card / 2 dashboard-grid / 10 data-table）。

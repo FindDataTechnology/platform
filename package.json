@@ -65,8 +65,9 @@
     "check:theme": "node scripts/check-theme-hardcoding.mjs",
     "ds:verify": "node packages/ds/scripts/cli.mjs verify --full",
     "ds:lint": "node packages/ds/scripts/cli.mjs lint --contract",
-    "ds:lint:imports": "node packages/ds/scripts/lint-imports.mjs",
-    "check:ds-drift": "node scripts/check-ds-contract-drift.mjs"
+    "ds:lint:imports": "node packages/ds/scripts/cli.mjs lint:imports",
+    "check:ds-drift": "node scripts/check-ds-contract-drift.mjs",
+    "verify": "node packages/ds/scripts/cli.mjs verify --full && node packages/ds/scripts/cli.mjs lint --contract && node packages/ds/scripts/cli.mjs lint:imports && node scripts/check-ds-contract-drift.mjs"
   },
   "dependencies": {
     "@deepseek-ai/cordis": "4.1.0",

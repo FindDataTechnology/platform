@@ -22,10 +22,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { QrCode } from "@/components/settings/QrCode";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
+import { QrCode } from "@platform/core/shared/components/settings/QrCode";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { Card } from "@platform/core/shared/components/ui/card";
+import { EmptyState, ErrorState, SkeletonList } from "@platform/core/shared/components/ui/states-kit";
 import { Container, Measure, Rail } from "./Container";
 import { buildPrefsBody } from "./lib/harnessPrefs";
 import { clearLocalProvider, maskKey, readLocalProvider, saveLocalProvider } from "./lib/localProvider";

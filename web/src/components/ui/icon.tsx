@@ -1,1 +1,1 @@
-export * from "@/components/icons/icon";
+../../../../packages/core/src/shared/components/ui/icon.tsx

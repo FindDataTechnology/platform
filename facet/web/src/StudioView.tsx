@@ -24,8 +24,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { AgentStudioPage } from "@/pages/AgentStudioPage";
-import { Button } from "@/components/ui/button";
+import { AgentStudioPage } from "@platform/core/shared/pages/AgentStudioPage";
+import { Button } from "@platform/core/shared/components/ui/button";
 import { useAuthStoreShim } from "./studioAuthShim";
 
 const QUERY_KEYS = ["new", "doc", "fork", "prompt"];

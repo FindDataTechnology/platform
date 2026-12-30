@@ -6,7 +6,7 @@
 // this face only shows the current text, never a rebuild of the transcript.
 
 import { memo } from "react";
-import { Markdown } from "@/components/chat-kit/Markdown";
+import { Markdown } from "@platform/core/shared/components/chat-kit/Markdown";
 
 export interface StreamingMarkdownProps {
   /** The block's text so far — deltas append, the component stays mounted. */

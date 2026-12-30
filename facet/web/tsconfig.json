@@ -18,18 +18,6 @@
       "vite/client"
     ],
     "paths": {
-      "@/*": [
-        "../../web/src/*"
-      ],
-      "@ds/atoms/*": [
-        "../../web/src/ds/atoms/*"
-      ],
-      "@ds/blocks/*": [
-        "../../web/src/ds/blocks/*"
-      ],
-      "@ds/recipes": [
-        "../../web/src/components/ui/recipes.ts"
-      ],
       "@finddatatechnology/facet-components": [
         "../../packages/facet-components/src/index.ts"
       ],
@@ -38,15 +26,20 @@
       ],
       "@ds/contract/*": [
         "../../packages/ds/contract/*"
+      ],
+      "@platform/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@platform/core/*": [
+        "../../packages/core/src/*"
+      ],
+      "@platform/lib/*": [
+        "../../lib/*"
       ]
     }
   },
   "include": [
     "src",
-    "../../web/src/types",
-    "../../web/src/components/packs",
-    "../../web/src/components/ui",
-    "../../web/src/lib/packs-api.ts",
-    "../../web/src/locales"
+    "../../packages/core/src/shared"
   ]
 }

@@ -48,3 +48,4 @@ export interface SparklinePoint {
 export function sparklinePoints(values: readonly number[], geometry?: ChartGeometry): SparklinePoint[];
 export function sparklineAreaPath(values: readonly number[], geometry?: ChartGeometry): string;
 export function sparklineDirection(values: readonly number[]): "up" | "down" | "neutral";
+export function applySeriesText<T extends object>(option: T, tokens: Record<string, unknown>): T;

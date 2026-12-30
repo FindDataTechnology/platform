@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { EmptyState, SkeletonList } from "@/components/ui/states-kit";
+import { EmptyState, SkeletonList } from "@platform/core/shared/components/ui/states-kit";
 import { TaskThreadPanel } from "./TaskThreadPanel";
 
 /** Refresh cadence while the board stays open (new conversations appear). */

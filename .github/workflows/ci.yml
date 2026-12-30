@@ -826,6 +826,7 @@ jobs:
           node packages/ds/scripts/cli.mjs verify --full
           node packages/ds/scripts/cli.mjs lint --contract
           node scripts/check-ds-contract-drift.mjs
+          node packages/ds/scripts/cli.mjs lint:imports
           npm --prefix facet/web run build:budget
 
       # Tide verification loop fixed step (us-tide-verification-evidence-loop A2):

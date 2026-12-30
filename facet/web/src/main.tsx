@@ -3,7 +3,7 @@
 // single-sourced there.
 import "./facet.css";
 import "@finddatatechnology/facet-components/chat/styles.css";
-import { initI18n } from "@/i18n";
+import { initI18n } from "@platform/core/shared/i18n";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 

@@ -44,12 +44,12 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { lt, ltFmt } from "./local-i18n";
-import { localizeAbilityDescription, localizeAbilityLabel, type LocalizedFieldMap } from "@/lib/localizedContent";
+import { localizeAbilityDescription, localizeAbilityLabel, type LocalizedFieldMap } from "@platform/core/shared/lib/localizedContent";
 import {
   listVersionedAbilities,
   shortAbilityDigest,
   type VersionedAbilitySummary,
-} from "@/lib/abilities-client";
+} from "@platform/core/shared/lib/abilities-client";
 import { AcpContextInspector } from "./AcpContextInspector";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { ToolTrail } from "./ToolTrail";
@@ -63,8 +63,8 @@ import type {
   ImageLightboxImage,
 } from "@finddatatechnology/facet-components/chat/primitives";
 import { VoiceRecorder, composeTranscript } from "@platform/core";
-import { fetchVoiceStatus, recordingSupported, transcribeAudio } from "@/lib/voice";
-import { createBrowserRecorderAdapter, type BlobLike } from "@/lib/voice-adapter";
+import { fetchVoiceStatus, recordingSupported, transcribeAudio } from "@platform/core/shared/lib/voice";
+import { createBrowserRecorderAdapter, type BlobLike } from "@platform/core/shared/lib/voice-adapter";
 import {
   cancelAcpTurn,
   contextUsageLevel,

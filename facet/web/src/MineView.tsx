@@ -10,11 +10,11 @@
 // precedent).
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import * as api from "@/lib/packs-api";
-import type { PackSummary, MySubscription } from "@/lib/packs-api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { PackVersionList } from "@/components/packs/PackVersionList";
+import * as api from "@platform/core/shared/lib/packs-api";
+import type { PackSummary, MySubscription } from "@platform/core/shared/lib/packs-api";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { Input } from "@platform/core/shared/components/ui/input";
+import { PackVersionList } from "@platform/core/shared/components/packs/PackVersionList";
 import { ChannelBindingSection } from "./ChannelBindingSection";
 import { DashboardSection } from "./DashboardSection";
 

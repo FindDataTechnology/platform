@@ -3,10 +3,10 @@
 // 与探针读数 state 不是一回事：只有 public/login 是真链接，绝不把卡片点进 401/JSON。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ErrorState, Skeleton } from "@/components/ui/states-kit";
-import { Input } from "@/components/ui/input";
-import { groupDomains, cardEvidenceState, filterDomains, coverageStats, abilityRows, packLabels, type DomainPayload } from "@/lib/domainsRender";
-import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@/lib/localizedContent";
+import { ErrorState, Skeleton } from "@platform/core/shared/components/ui/states-kit";
+import { Input } from "@platform/core/shared/components/ui/input";
+import { groupDomains, cardEvidenceState, filterDomains, coverageStats, abilityRows, packLabels, type DomainPayload } from "@platform/core/shared/lib/domainsRender";
+import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@platform/core/shared/lib/localizedContent";
 import { CARD_FIELDS } from "./lib/cardFields";
 
 // domain-card-field-parity: 字段面声明在纯常量 `./lib/cardFields`（与本面

@@ -16,7 +16,7 @@
  * silent fallback to the whole engine.
  */
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 
 import { EmptyState, ErrorState, LoadingState } from "../../ui-states/index";
 import { applySeriesText, buildChartOption, ChartRegistrationError, type ChartInput } from "./options.mjs";

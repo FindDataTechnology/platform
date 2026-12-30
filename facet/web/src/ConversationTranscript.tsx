@@ -20,10 +20,10 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as Reac
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import { ForkableTurn, VersionToggle } from "@finddatatechnology/facet-components/chat/primitives";
-import { AssistantTurn } from "@/components/chat-kit/AssistantTurn";
-import { UserTurn } from "@/components/chat-kit/UserTurn";
-import { ComposerShell } from "@/components/chat-kit/ComposerShell";
-import { Button } from "@/components/ui/button";
+import { AssistantTurn } from "@platform/core/shared/components/chat-kit/AssistantTurn";
+import { UserTurn } from "@platform/core/shared/components/chat-kit/UserTurn";
+import { ComposerShell } from "@platform/core/shared/components/chat-kit/ComposerShell";
+import { Button } from "@platform/core/shared/components/ui/button";
 import {
   createConversationClient,
   idleConversationSnapshot,

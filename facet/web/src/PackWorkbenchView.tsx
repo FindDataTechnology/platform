@@ -43,7 +43,7 @@ import {
   Store,
   X,
 } from "lucide-react";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/states-kit";
+import { EmptyState, ErrorState, Skeleton } from "@platform/core/shared/components/ui/states-kit";
 import { MYPACKS_VIEW_HASH } from "./my-packs-model";
 import {
   WORKBENCH_SIDEBAR_STORAGE_KEY,

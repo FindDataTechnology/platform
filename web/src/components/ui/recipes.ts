@@ -1,1 +1,1 @@
-export * from "@/lib/recipes";
+../../../../packages/core/src/shared/components/ui/recipes.ts

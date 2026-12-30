@@ -15,7 +15,9 @@ import { resolveTokens } from "../../theme-bridge/index.mjs";
 export function parseDeclarations(cssText: string): Record<string, string> {
   const tokens: Record<string, string> = {};
   for (const match of cssText.matchAll(/--fc-([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    tokens[match[1]] = match[2].trim();
+    const name = match[1];
+    const value = match[2];
+    if (name && value) tokens[name] = value.trim();
   }
   return tokens;
 }

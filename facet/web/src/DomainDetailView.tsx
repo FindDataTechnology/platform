@@ -2,11 +2,11 @@
 // 版式由共享的 DomainSolutionView 负责；这里只做取数、hash 路由、返回与安装态。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
-import type { SolutionOpsPayload } from "@/components/domain/SolutionOpsSection";
-import type { AlertDeliveryLogPayload } from "@/components/domain/AlertDeliveryLogSection";
-import { domainById, domainTrialPrompt, type DomainPayload } from "@/lib/domainsRender";
-import { buildTrialHandoff } from "@/lib/trialHandoff";
+import { DomainSolutionView } from "@platform/core/shared/components/domain/DomainSolutionView";
+import type { SolutionOpsPayload } from "@platform/core/shared/components/domain/SolutionOpsSection";
+import type { AlertDeliveryLogPayload } from "@platform/core/shared/components/domain/AlertDeliveryLogSection";
+import { domainById, domainTrialPrompt, type DomainPayload } from "@platform/core/shared/lib/domainsRender";
+import { buildTrialHandoff } from "@platform/core/shared/lib/trialHandoff";
 import { DomainObjectLinks } from "./ObjectDocsView";
 
 const PLATFORM_ORIGIN = "https://platform.finddatatech.cloud";

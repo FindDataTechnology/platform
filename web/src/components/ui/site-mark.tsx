@@ -1,1 +1,1 @@
-export * from "@/components/site-mark";
+../../../../packages/core/src/shared/components/ui/site-mark.tsx

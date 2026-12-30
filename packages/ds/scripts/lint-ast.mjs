@@ -102,7 +102,13 @@ export function lintSurfaceFile(file, options = {}) {
   return lintSurfaceSource(source, { ...options, file });
 }
 
-export function runSurfaceLint(argv = [], { cwd = process.cwd() } = {}) {
+function defaultRepoCwd() {
+  return fs.existsSync(path.join(process.cwd(), "packages/ds/contract/surfaces.json"))
+    ? process.cwd()
+    : path.resolve(DS_ROOT, "../..");
+}
+
+export function runSurfaceLint(argv = [], { cwd = defaultRepoCwd() } = {}) {
   const json = argv.includes("--json");
   const checkContract = argv.includes("--contract");
   const surfaceFlag = argv.indexOf("--surface");

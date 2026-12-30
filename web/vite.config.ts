@@ -24,6 +24,7 @@ export default defineConfig({
       // and 壹座 both compile `packages/facet-components/src`, never a stale npm copy.
       "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../packages/facet-components/src"),
       "@finddatatechnology/facet-tokens": path.resolve(import.meta.dirname, "../packages/facet-tokens"),
+      "@platform/lib": path.resolve(import.meta.dirname, "../lib"),
       "@ds/atoms": path.resolve(import.meta.dirname, "src/ds/atoms"),
       "@ds/blocks": path.resolve(import.meta.dirname, "src/ds/blocks"),
       "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),
