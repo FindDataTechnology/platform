@@ -71,7 +71,7 @@
 # 首版落库 version 1；落库后对解析字段的实质修订仍按版本纪律抬 version + 追加 history
 #（contentFingerprint 见 lib/blueprint-rules.js:481）。
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-31
 pattern: analysis-workbench@0.2.0
 vision: >-
@@ -240,11 +240,11 @@ user_stories:
         then: 目标行为——该域显示「暂无批次」而非报错或空白，不阻塞其余两域的展示；今天无回执，本场景不可判过
 
   - id: us-bench-batch-compare
-    title: 两批评测结果可对照
+    title: 两批评测基准结果可对照
     as_a: 评测负责人
     i_want: 指定两个批次，对照其 rubric 版本、得分分布与逐单元变化
     so_that: 模型或 rubric 变更的效果是比出来的
-    status: draft
+    status: ready
     links:
       changes: [bench-batch-compare-evidence]
     roles: [r-eval-team]
@@ -322,6 +322,11 @@ user_stories:
         then: 隔离条目单独成节并注明原因，不混入通过率分母
 
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 14
     date: 2026-12-31
     note: >-

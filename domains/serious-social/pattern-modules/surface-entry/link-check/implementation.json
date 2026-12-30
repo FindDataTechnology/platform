@@ -1,0 +1,14 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "serious-social",
+  "pattern": "surface-entry",
+  "module": "link-check",
+  "summary": "入口链接与线上可达性探测已落地。",
+  "evidence": [
+    "scripts/test-serious-social-stories.mjs",
+    "objects/instances/serious-social-solution/instance.json",
+    "product-blueprints/serious-social.yaml"
+  ],
+  "updated": "2026-12-31"
+}

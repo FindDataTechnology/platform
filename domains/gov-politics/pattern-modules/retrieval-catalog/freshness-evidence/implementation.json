@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "gov-politics",
+  "pattern": "retrieval-catalog",
+  "module": "freshness-evidence",
+  "summary": "抓取新鲜度/版本与失效校验证据链已落地。",
+  "evidence": [
+    "lib/gov-watermark-api.js",
+    "lib/gov-watermark-api.test.mjs",
+    "lib/gov-watermark-regression.js",
+    "scripts/test-gov-politics-stories.mjs"
+  ],
+  "updated": "2026-12-31"
+}

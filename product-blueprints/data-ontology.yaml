@@ -76,7 +76,7 @@
 # 20 行 / 6 文件；差额为 product-blueprints/bench.yaml:1——外部新增文件，非本域来源）；本文件命中 10 行未变。
 # 进入通道见 product-blueprints/README.md。
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-31
 pattern: analysis-workbench@0.2.0
 vision: >-
@@ -481,7 +481,30 @@ user_stories:
         then: KG 工具族共 6 件（kg_search_facts / kg_walk / kg_facts_as_of / kg_related / kg_citing / kg_overruled_by）；图缺失返回 NOT_FOUND + missing_graph；limit<=0 / 非法 as_of 返回 KG_INPUT_INVALID，均不返回空集冒充无事实
 
 
+  - id: us-ont-baseline-calibration
+    title: 本体声明以基准快照对照校准，差异清单可复核
+    as_a: 数据本体维护者
+    i_want: 把当前声明与冻结的基准版本做 diff，得到新增/删除/字段变更三类清单
+    so_that: 本体升级前能校准变更范围，无变化时明确报无差异，不靠人眼比对
+    status: ready
+    roles: [r-steward, r-data-engineer, r-agent]
+    domains: [data-ontology]
+    acceptance:
+      - id: acc-ont-cal-1
+        given: 冻结的基准声明（law.statute / company.entity）与当前声明
+        when: 运行 lib/ontology-declaration-diff.js 的 diffOntologyDeclarations 做基准对照
+        then: 两版一致时返回 identical=true 与「无差异」；有变化时 added/removed/changed 三类清单逐项列出 external_key 与具体字段差异
+      - id: acc-ont-cal-2
+        given: 缺 external_key/keys/display_columns 的非法声明
+        when: 进入基准对照
+        then: 以 ONTOLOGY_DECLARATION_INVALID 具名拒绝并点名缺失字段，不产出伪 diff
+
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
 
   - version: 14
     date: 2026-12-31

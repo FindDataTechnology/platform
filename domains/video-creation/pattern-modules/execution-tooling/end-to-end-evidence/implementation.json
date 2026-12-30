@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "end-to-end-evidence",
+  "summary": "端到端故事与任务队列/产物账本测试证据已落地。",
+  "evidence": [
+    "scripts/test-video-creation-stories.mjs",
+    "lib/video-creation-job-queue.test.mjs",
+    "lib/video-creation-asset-ledger.test.mjs",
+    "product-blueprints/video-creation.yaml"
+  ],
+  "updated": "2026-12-31"
+}

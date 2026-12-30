@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "data-ontology",
+  "pattern": "analysis-workbench",
+  "module": "workbench-ui",
+  "summary": "工作台入口与领域页面证据（产品仓页面 + 平台领域入口/实例）。",
+  "evidence": [
+    "../fd-ontology-kernel",
+    "web/public/domains.json",
+    "web/src/pages/DomainDetailPage.tsx",
+    "objects/instances/data-ontology-solution/instance.json"
+  ],
+  "updated": "2026-12-31"
+}

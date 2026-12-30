@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "law-workbench",
+  "pattern": "analysis-workbench",
+  "module": "calibration",
+  "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
+  "evidence": [
+    "lib/capability-calibration.js",
+    "lib/capability-calibration.test.mjs",
+    "scripts/test-law-workbench-solution-observability.mjs",
+    "product-blueprints/law-workbench.yaml"
+  ],
+  "updated": "2026-12-31"
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "law-workbench",
+  "pattern": "analysis-workbench",
+  "module": "analysis-abilities",
+  "summary": "领域分析能力实现与故事测试已落地。",
+  "evidence": [
+    "lib/legal-text-citations.js",
+    "lib/legal-text-similar-case.js",
+    "scripts/test-law-workbench-citation-verify.mjs",
+    "product-blueprints/law-workbench.yaml"
+  ],
+  "updated": "2026-12-31"
+}

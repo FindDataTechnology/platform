@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "bench",
+  "pattern": "analysis-workbench",
+  "module": "data-sources",
+  "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
+  "evidence": [
+    "lib/bench-domain-units.js",
+    "lib/bench-batch-provenance.js",
+    "scripts/test-bench-stories.mjs",
+    "product-blueprints/bench.yaml"
+  ],
+  "updated": "2026-12-31"
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "serious-social",
+  "pattern": "surface-entry",
+  "module": "entry-page",
+  "summary": "对外入口页与线上探测证据已落地。",
+  "evidence": [
+    "scripts/test-serious-social-stories.mjs",
+    "../fd-official-web-tide",
+    "objects/instances/serious-social-solution/instance.json",
+    "product-blueprints/serious-social.yaml"
+  ],
+  "updated": "2026-12-31"
+}

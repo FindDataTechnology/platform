@@ -1,0 +1,14 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "executor",
+  "summary": "渲染执行器与任务队列实现及测试已落地。",
+  "evidence": [
+    "lib/video-creation-job-queue.js",
+    "lib/video-creation-job-queue.test.mjs",
+    "scripts/video-render.mjs"
+  ],
+  "updated": "2026-12-31"
+}

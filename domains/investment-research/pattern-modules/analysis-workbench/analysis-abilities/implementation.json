@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "investment-research",
+  "pattern": "analysis-workbench",
+  "module": "analysis-abilities",
+  "summary": "领域分析能力实现与故事测试已落地。",
+  "evidence": [
+    "lib/investment-alert-backtest.js",
+    "lib/investment-dashboard-caliber.js",
+    "scripts/test-investment-research-stories.mjs",
+    "product-blueprints/investment-research.yaml"
+  ],
+  "updated": "2026-12-31"
+}

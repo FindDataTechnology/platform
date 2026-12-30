@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "wanxing",
+  "pattern": "surface-entry",
+  "module": "entry-page",
+  "summary": "对外入口页与线上探测证据已落地。",
+  "evidence": [
+    "scripts/probe-wanxing-live.mjs",
+    "../fd-wanxing",
+    "objects/instances/wanxing-solution/instance.json",
+    "product-blueprints/wanxing.yaml"
+  ],
+  "updated": "2026-12-31"
+}

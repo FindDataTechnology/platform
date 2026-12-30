@@ -1,0 +1,13 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "artifacts-store",
+  "summary": "产物账本与资产存储实现与测试已落地。",
+  "evidence": [
+    "lib/video-creation-asset-ledger.js",
+    "lib/video-creation-asset-ledger.test.mjs"
+  ],
+  "updated": "2026-12-31"
+}

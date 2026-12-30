@@ -1,0 +1,17 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "securities-trading",
+  "pattern": "transaction-fulfillment",
+  "module": "after-sales",
+  "summary": "取消/退款/红冲售后流转与账本一致性测试已落地。",
+  "evidence": [
+    "lib/transaction-lifecycle.js",
+    "lib/transaction-lifecycle.test.mjs",
+    "product-blueprints/securities-trading.yaml",
+    "lib/securities-limit-order.js",
+    "scripts/test-securities-trading-stories.mjs",
+    "story:us-sec-order-history"
+  ],
+  "updated": "2026-12-31"
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "investment-research",
+  "pattern": "analysis-workbench",
+  "module": "data-sources",
+  "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
+  "evidence": [
+    "lib/investment-series-registry.js",
+    "lib/investment-caliber-diff.js",
+    "scripts/test-investment-research-stories.mjs",
+    "product-blueprints/investment-research.yaml"
+  ],
+  "updated": "2026-12-31"
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "commitment-market",
+  "pattern": "transaction-fulfillment",
+  "module": "state-machine",
+  "summary": "统一交易状态机核心 lib/transaction-lifecycle.js 已实现并覆盖本领域 preset。",
+  "evidence": [
+    "lib/transaction-lifecycle.js",
+    "lib/transaction-lifecycle.test.mjs",
+    "product-blueprints/commitment-market.yaml",
+    "scripts/test-commitment-market-stories.mjs",
+    "story:us-cm-lifecycle"
+  ],
+  "updated": "2026-12-31"
+}

@@ -83,7 +83,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/education.yaml
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-31
 pattern: retrieval-catalog@0.2.0
 vision: >-
@@ -539,7 +539,28 @@ user_stories:
           在目录数据面恢复并拿到带许可层计数的匿名回执前，本场景不可判过
 
 
+  - id: us-edu-empty-vs-error
+    title: 教育检索空结果与目录通道故障分别返回，不把报错伪装成没有结果
+    as_a: 教师与教研团队
+    i_want: 检索无命中时明确看到 no_match 与检索范围，目录通道故障时明确看到 channel_failure 与原因
+    so_that: 不会把目录不可用误判成「没有这个资源」，能区分换词重试还是等通道恢复
+    status: ready
+    roles: [r-teacher, r-agent]
+    domains: [education]
+    links:
+      changes: [education-public-catalog-evidence]
+    acceptance:
+      - id: acc-edu-ee-1
+        given: 兄弟仓 fd-industry-data 的教育目录实现与注入故障 reason 集合
+        when: 分别以不存在的主题查询 edu_search，再逐个注入 7 种通道故障 reason 调用 edu_search/edu_item_detail/edu_overview
+        then: 不存在的主题返回 status=no_match 并附 searched.query/catalog_size；每种通道故障都返回 status=channel_failure + 具体 reason/channel，绝不冒充 no_match
+
 history:
+  - version: 10
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
 
   - version: 9
     date: 2026-12-31

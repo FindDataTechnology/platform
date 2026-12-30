@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "action-contracts",
+  "summary": "任务契约/提示词记录/脚本拆解实现与测试已落地。",
+  "evidence": [
+    "lib/video-creation-prompt-record.js",
+    "lib/video-creation-prompt-record.test.mjs",
+    "lib/video-creation-script-breakdown.js",
+    "lib/video-creation-script-breakdown.test.mjs"
+  ],
+  "updated": "2026-12-31"
+}

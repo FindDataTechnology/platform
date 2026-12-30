@@ -17,7 +17,7 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: 2026-12-31
 pattern: transaction-fulfillment@0.2.0
 vision: >-
@@ -288,7 +288,34 @@ user_stories:
         then: 被拒绝（重置只作用于演示租户），真实租户账本无变化
 
 
+  - id: us-erp-order-lifecycle
+    title: ERP 订单状态机、幂等过账与红冲售后可复跑
+    as_a: 财务 / 运营 / AI agent
+    i_want: 单据从 draft→posted→fulfilled 只走状态机，重复过账幂等，红冲售后与账本对账可追溯
+    so_that: 重复回调或误操作不会重复入账，售后红冲后账实一致
+    status: ready
+    roles: [r-finance, r-operator, r-agent]
+    domains: [erp]
+    acceptance:
+      - id: acc-erp-lc-1
+        given: ERP 单据初始 draft，合法迁移 draft→posted→fulfilled
+        when: 依序过账履约，并尝试 fulfilled→draft 非法回退
+        then: 合法迁移成功；非法迁移以 ILLEGAL_TRANSITION 拒绝且不改状态
+      - id: acc-erp-lc-2
+        given: 同一幂等键重复过账请求
+        when: 重复调用 create（同键同参）
+        then: 返回 replayed=true 且只建一张单、只记一笔 charge；同键不同参以 IDEMPOTENCY_CONFLICT 拒绝
+      - id: acc-erp-lc-3
+        given: 已过账/已履约单据发起红冲售后
+        when: 调用 afterSales 两次（同幂等键，reason=红冲冲销），并运行 reconcileLedger
+        then: 状态落 credited 且只记一条 reversal；重复请求不重复冲销；对账 ok=true
+
 history:
+  - version: 17
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 16
     date: 2026-12-31
     note: >-

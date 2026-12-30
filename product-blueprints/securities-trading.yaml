@@ -51,7 +51,7 @@
 #   node scripts/check-product-blueprint.mjs --strict product-blueprints/securities-trading.yaml
 #     → product-blueprints/securities-trading.yaml: OK — 4 story(ies), version 1
 schema: product-blueprint/v1
-version: 16
+version: 17
 updated: 2026-12-31
 pattern: transaction-fulfillment@0.2.0
 vision: >-
@@ -186,11 +186,11 @@ user_stories:
           但 evidence.reset_ok=null（web/public/domains.json:1670）无回执，本场景不可判过
 
   - id: us-sec-limit-order
-    title: 限价单挂单、改单与撤单
+    title: 限价单状态机可落单、到价成交、改单与撤单释放冻结
     as_a: 量化交易开发者
     i_want: 在模拟账户下限价单、改价改量与撤单，并能查到挂单状态
     so_that: 验证限价策略不必等市价单凑
-    status: draft
+    status: ready
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
     links:
@@ -214,7 +214,7 @@ user_stories:
     as_a: 研究员
     i_want: 把持仓与盈亏按标的、按策略两条轴拆开看，每格带计算证据
     so_that: 归因不靠总账户一个数
-    status: draft
+    status: ready
     roles: [r-quant-dev]
     domains: [securities-trading]
     links:
@@ -277,7 +277,7 @@ user_stories:
     as_a: 交易者
     i_want: 每笔成交返回机读回执（订单 id、成交价、数量、时间、手续费）
     so_that: 账户摘要与成交回执能逐笔对上
-    status: draft
+    status: ready
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
     links:
@@ -297,7 +297,7 @@ user_stories:
     as_a: 交易者
     i_want: 重置演示账户可以重复执行，第二次结果与第一次相同
     so_that: 演示不因误操作进入中间态（us-sec-reset-demo 的强化负例）
-    status: draft
+    status: ready
     roles: [r-trader, r-steward]
     domains: [securities-trading]
     links:
@@ -317,7 +317,7 @@ user_stories:
     as_a: 交易者
     i_want: 按时间回查订单的完整生命周期（提交、挂单、成交/撤单）
     so_that: 复盘与审计有原始记录，不只最近一屏
-    status: draft
+    status: ready
     roles: [r-trader, r-quant-dev]
     domains: [securities-trading]
     links:
@@ -334,6 +334,11 @@ user_stories:
 
 
 history:
+  - version: 17
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 16
     date: 2026-12-31
     note: >-

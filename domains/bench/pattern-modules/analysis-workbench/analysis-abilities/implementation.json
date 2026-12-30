@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "bench",
+  "pattern": "analysis-workbench",
+  "module": "analysis-abilities",
+  "summary": "领域分析能力实现与故事测试已落地。",
+  "evidence": [
+    "lib/bench-ability.js",
+    "lib/bench-batch-compare.js",
+    "scripts/test-bench-stories.mjs",
+    "product-blueprints/bench.yaml"
+  ],
+  "updated": "2026-12-31"
+}

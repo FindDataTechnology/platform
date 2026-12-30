@@ -60,7 +60,7 @@
 # 进入通道见 product-blueprints/README.md——本文件在人确认前只是提案箱里的草稿。
 #
 schema: product-blueprint/v1
-version: 15
+version: 16
 updated: 2026-12-31
 pattern: retrieval-catalog@0.2.0
 vision: >-
@@ -450,6 +450,26 @@ user_stories:
           缺口与 reason，不编造条款出处
 
 
+  - id: us-gov-empty-vs-error
+    title: 政务信息流空结果与通道/区间故障分别返回，不把故障当无变化
+    as_a: 政务分析员
+    i_want: 区间无变化时拿到明确的空结果与两端水位，端点或列表缺失时拿到可机读故障原因清单
+    so_that: 不会把上游故障误认为「区间内没有新信息」
+    status: ready
+    roles: [r-gov-analyst, r-ops-monitor]
+    domains: [gov-politics]
+    links:
+      changes: [gov-politics-stream-diff-evidence]
+    acceptance:
+      - id: acc-gov-ee-1
+        given: 两端水位相同且列表无新条目的政务信息流差分输入
+        when: 运行 diffSourceStream（lib/gov-stream-diff.js）
+        then: 返回 ok=true、empty=true、reason=no_change，并附两端水位，不返回陈旧条目凑数
+      - id: acc-gov-ee-2
+        given: 缺 from/to 水位或分页列表的故障请求
+        when: 运行 diffSourceStream
+        then: 返回 ok=false 与 gaps（endpoint:from_missing / endpoint:to_missing / listing:listing_missing），reason 不得为 no_change
+
 uses:
   domains:
     - gov-politics
@@ -459,6 +479,11 @@ uses:
     - KPIRow
 
 history:
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 15
     date: 2026-12-31
     note: >-

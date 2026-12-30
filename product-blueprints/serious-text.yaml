@@ -59,7 +59,7 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 19
+version: 20
 updated: 2026-12-31
 pattern: retrieval-catalog@0.2.0
 vision: >-
@@ -535,7 +535,30 @@ user_stories:
         when: 核验
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
+  - id: us-st-empty-vs-error
+    title: 严肃文本检索空结果与语料通道故障分别返回
+    as_a: 律师与研究员
+    i_want: 无命中时拿到 NO_RESULTS 空态与检索词，语料通道不可读时拿到 INVALID_CORPUS 故障，两者形态分离
+    so_that: 不会把语料文件不可读误判成法条库里没有相关规定
+    status: ready
+    roles: [r-lawyer, r-researcher, r-agent]
+    domains: [serious-text]
+    acceptance:
+      - id: acc-st-ee-1
+        given: 内置法律文本语料与不存在的主题查询「绝对不存在的主题zzz」
+        when: 调用 searchLegalText
+        then: 返回 total=0、hits=[] 且 empty_state.code=NO_RESULTS，message 明确说明没有命中
+      - id: acc-st-ee-2
+        given: 不可读/不存在的语料文件路径
+        when: 调用 loadCorpusFile
+        then: 抛出 LegalTextCaliberError 且 code=INVALID_CORPUS，与 NO_RESULTS 空态 code 不同，不把故障当空结果
+
 history:
+  - version: 20
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 19
     date: 2026-12-31
     note: >-

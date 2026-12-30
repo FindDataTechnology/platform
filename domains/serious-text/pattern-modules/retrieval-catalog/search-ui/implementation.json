@@ -1,0 +1,14 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "serious-text",
+  "pattern": "retrieval-catalog",
+  "module": "search-ui",
+  "summary": "检索前端入口证据（产品仓 + 平台领域入口/实例）。",
+  "evidence": [
+    "../fd-lex",
+    "web/public/domains.json",
+    "product-blueprints/serious-text.yaml"
+  ],
+  "updated": "2026-12-31"
+}

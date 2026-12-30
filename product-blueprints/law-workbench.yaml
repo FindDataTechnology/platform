@@ -18,7 +18,7 @@
 # 检索与引证核验复用 fd-legal-search-mcp，不另立检索协议或语料源。
 # 2026-12-26 v2：明确不做 Word/WPS 原生加载项，文档处理统一走文件级通用方案（DOCX OOXML 修订稿+批注，PDF/文本解析）。
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-31
 pattern: analysis-workbench@0.2.0
 vision: >-
@@ -278,7 +278,30 @@ user_stories:
         when: 查看看板与验证清单
         then: 该项显式标 unknown / blocked / warn 并说明原因，不折算为通过；scripts/verify_legal_solution.py 可复跑同一份检查并输出证据 JSON
 
+  - id: us-lw-retrieval-baseline
+    title: 检索评测基准快照校准当前发布，快照过期显式告警
+    as_a: 律所知识管理负责人
+    i_want: 在法律域质量面板看到当前发布的检索评测基准（nDCG@10/Recall@20/MRR/评测集规模）以及快照日期
+    so_that: 能判断当前质量数字是否仍代表本次发布，过期或下降时不被旧基准误导
+    status: ready
+    roles: [r-lawyer, r-inhouse, r-agent]
+    domains: [law-workbench]
+    acceptance:
+      - id: acc-lw-cal-1
+        given: law-bench 检索评测基准快照（retrieval_eval）与 /api/solution/legal/metrics 聚合
+        when: 快照在 30 天新鲜期内被读取
+        then: 返回 benchmark/nDCG@10/Recall@20/MRR/评测集规模与评测日期，stale=false 且不出现「不是当前发布版本的实时复跑」告警；违反阈值项列入 violations
+      - id: acc-lw-cal-2
+        given: 同一检索评测快照已超过 30 天
+        when: 读取 /api/solution/legal/metrics
+        then: 仍返回基准指标但 stale=true，并明确告警「快照超过 30 天，不是当前发布版本的实时复跑」，不把旧快照伪装成当前基准
+
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 14
     date: 2026-12-31
     note: >-

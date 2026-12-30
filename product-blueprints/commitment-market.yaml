@@ -5,7 +5,7 @@
 #   本文件          = 市场本体：承诺、竞价、在险额与裁决的市场规则（不含求职者工具）
 # 领域档案见 web/public/domains.json#commitment-market；登记账能力见 fd-commitment-registry。
 schema: product-blueprint/v1
-version: 4
+version: 5
 updated: 2026-12-31
 pattern: transaction-fulfillment@0.2.0
 vision: >-
@@ -52,6 +52,11 @@ uses:
     - commitment-market
 
 history:
+  - version: 5
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
   - version: 4
     date: 2026-12-31
     note: >-
@@ -131,3 +136,24 @@ user_stories:
     links:
       changes:
         - commitment-market-story-evidence
+  - id: us-cm-lifecycle
+    title: 承诺状态机、幂等提交、账本对账与退款撤销售后可复跑
+    as_a: 承诺双方 / 裁决者
+    i_want: 承诺从 open→awarded→fulfilled 只走状态机，重复提交幂等，账本可逐笔对账，退款与撤销走可追溯售后路径
+    so_that: 重复竞价或回调不会重复扣减在险额，争议退款与撤销不产生重复出账
+    status: ready
+    roles: [r-cm-buyer, r-cm-supplier, r-cm-arbiter]
+    domains: [commitment-market]
+    acceptance:
+      - id: acc-cm-lc-1
+        given: 承诺初始 open，合法迁移 open→awarded→fulfilled
+        when: 依序推进状态，并尝试 fulfilled→open 的非法迁移
+        then: 合法迁移成功；非法迁移以 ILLEGAL_TRANSITION 具名拒绝且不改状态、不写账本
+      - id: acc-cm-lc-2
+        given: 同一幂等键重复提交承诺
+        when: 调用 create 两次（同幂等键同参数）
+        then: 第二次返回 replayed=true 且复用同一承诺 id，只记一笔 charge；同键不同参以 IDEMPOTENCY_CONFLICT 拒绝
+      - id: acc-cm-lc-3
+        given: 已授标/已履约/争议中的承诺发起退款或撤销售后，以及账本核对
+        when: 调用 afterSales/cancel 两次（同幂等键），并运行 reconcileLedger
+        then: 退款落 refunded、撤销落 cancelled，各只记一条 reversal；重复请求不重复冲销；对账 ok=true（篡改/漏记/孤立分录进 differences）

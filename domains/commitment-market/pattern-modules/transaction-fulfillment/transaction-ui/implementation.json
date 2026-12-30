@@ -1,0 +1,14 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "commitment-market",
+  "pattern": "transaction-fulfillment",
+  "module": "transaction-ui",
+  "summary": "领域交易工作台/产品入口证据（产品仓 + 平台实例）。",
+  "evidence": [
+    "../fd-commitment-registry",
+    "objects/instances/commitment-market-solution/instance.json",
+    "scripts/test-commitment-market-stories.mjs"
+  ],
+  "updated": "2026-12-31"
+}

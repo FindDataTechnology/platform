@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "serious-text",
+  "pattern": "retrieval-catalog",
+  "module": "write-entry",
+  "summary": "订阅/导出/保存检索等写入口实现与测试已落地。",
+  "evidence": [
+    "lib/legal-text-saved-search.js",
+    "lib/legal-text-saved-search.test.js",
+    "lib/legal-text-citation-export.js",
+    "scripts/test-serious-text-stories.mjs"
+  ],
+  "updated": "2026-12-31"
+}

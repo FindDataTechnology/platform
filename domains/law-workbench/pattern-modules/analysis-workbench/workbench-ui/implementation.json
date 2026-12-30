@@ -1,0 +1,15 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "law-workbench",
+  "pattern": "analysis-workbench",
+  "module": "workbench-ui",
+  "summary": "工作台入口与领域页面证据（产品仓页面 + 平台领域入口/实例）。",
+  "evidence": [
+    "../law-bench-internal",
+    "web/public/domains.json",
+    "web/src/pages/DomainDetailPage.tsx",
+    "objects/instances/law-workbench-solution/instance.json"
+  ],
+  "updated": "2026-12-31"
+}

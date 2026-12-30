@@ -1,0 +1,14 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "education",
+  "pattern": "retrieval-catalog",
+  "module": "freshness-evidence",
+  "summary": "抓取新鲜度/版本与失效校验证据链已落地。",
+  "evidence": [
+    "scripts/probe-education-public-catalog.mjs",
+    "product-blueprints/education.yaml",
+    "objects/instances/education-solution/instance.json"
+  ],
+  "updated": "2026-12-31"
+}
