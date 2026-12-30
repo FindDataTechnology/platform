@@ -329,6 +329,32 @@ function hasUnlandedIntegratedPackets(sprint) {
   return (sprint?.packets ?? []).some((p) => p?.status === "integrated" && !p.landedAt && !p.landedSha);
 }
 
+// Single place that turns packet states into the sprint lifecycle status. Both
+// the runner and `close-packet` settle through it, so a sprint cannot stay
+// "partially_integrated" only because no further run happened after its last
+// packet reached a terminal state.
+function settleSprintStatus(sprint, { lowDisk = false, systemicPause = null } = {}) {
+  const by = sprint.stats?.byStatus ?? summarizeSprintPackets(sprint.packets).byStatus;
+  const live = ["queued", "running", "interrupted", "failed", "blocked", "no_changes", "merge_conflict", "verify_failed"].some((status) => by[status]);
+  if (lowDisk) sprint.status = "paused_low_disk";
+  else if (systemicPause) sprint.status = "paused_systemic_acp";
+  else if (by.awaiting_integration) sprint.status = "awaiting_integration";
+  else if (live) sprint.status = "partially_integrated";
+  else if (sprint.integration?.lastLandError && hasUnlandedIntegratedPackets(sprint)) sprint.status = "partially_integrated";
+  else sprint.status = "integrated";
+  return sprint.status;
+}
+
+// A queued packet may be retired only when its change is no longer open in the
+// repo; otherwise the honest move is to run it, not to close it.
+function openChangeDirForPacket(sprint, packet) {
+  const changeId = String(packet?.changeId ?? "").trim();
+  const repoRoot = String(sprint?.repoRoot ?? "").trim();
+  if (!changeId || !repoRoot) return null;
+  const changeDir = path.join(repoRoot, "openspec", "changes", changeId);
+  return fs.existsSync(changeDir) ? changeDir : null;
+}
+
 function packetRows(packets = []) {
   return packets.map((p) => ({
     id: p.id,
@@ -2215,13 +2241,7 @@ if (preserveIds.has(p.id) || isStagedIncompletePacket(p, runMethod)) { keep.add(
       if (p.worktreeLeaseId && p.status !== "running") releasePacketLease({ sprint, packet: p, env });
     }
     refreshSprintStats(sprint);
-    const by = sprint.stats.byStatus;
-    if (lowDisk) sprint.status = "paused_low_disk";
-    else if (systemicPause) sprint.status = "paused_systemic_acp";
-    else if (by.awaiting_integration) sprint.status = "awaiting_integration";
-    else if (by.queued || by.running || by.interrupted || by.failed || by.blocked || by.no_changes || by.merge_conflict || by.verify_failed) sprint.status = "partially_integrated";
-    else if (sprint.integration?.lastLandError && hasUnlandedIntegratedPackets(sprint)) sprint.status = "partially_integrated";
-    else sprint.status = "integrated";
+    settleSprintStatus(sprint, { lowDisk, systemicPause });
     syncCleanupState();
     persist();
     return {
@@ -3246,7 +3266,13 @@ function runDocumentMigrate({ flags }) {
   };
 }
 
-const CLOSEABLE_PACKET_STATUSES = new Set(["failed", "verify_failed", "interrupted", "blocked", "no_changes", "merge_conflict", "needs_attention"]);
+// Packets that may be retired with an audited note. `queued` is included on
+// purpose: a packet that never started can still become obsolete, e.g. another
+// lane delivers and archives the same change before this sprint reaches it. The
+// guard below refuses that shortcut while the change is still open in
+// openspec/changes, so a queued packet can only be closed when its own change
+// directory is already gone (archived/delivered elsewhere).
+const CLOSEABLE_PACKET_STATUSES = new Set(["queued", "failed", "verify_failed", "interrupted", "blocked", "no_changes", "merge_conflict", "needs_attention"]);
 const UNRESOLVED_DOCUMENT_STATUSES = new Set(["pending", "invalid", "missing", "unverified", "unknown"]);
 
 function runClosePacket({ flags }) {
@@ -3267,6 +3293,13 @@ function runClosePacket({ flags }) {
     if (!CLOSEABLE_PACKET_STATUSES.has(packet.status)) {
       skipped.push({ id: packetId, reason: "PACKET_NOT_CLOSEABLE", status: packet.status });
       continue;
+    }
+    if (packet.status === "queued") {
+      const stillOpen = openChangeDirForPacket(sprint, packet);
+      if (stillOpen) {
+        skipped.push({ id: packetId, reason: "CHANGE_STILL_OPEN", status: packet.status, details: { changeId: packet.changeId ?? null, changeDir: stillOpen } });
+        continue;
+      }
     }
     const fromStatus = packet.status;
     const unresolved = (Array.isArray(packet.documentResults) ? packet.documentResults : [])
@@ -3296,6 +3329,7 @@ function runClosePacket({ flags }) {
       at, by: actor, note, packetIds: closed.map((entry) => entry.id),
     }].slice(-50);
     refreshSprintStats(sprint);
+    settleSprintStatus(sprint);
     saveSprintRecord(sprint, { dir });
   }
   return {
