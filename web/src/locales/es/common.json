@@ -7357,7 +7357,8 @@
       "change": "Cambio",
       "status": "Estado",
       "verdict": "Veredicto de compuerta",
-      "updated": "Actualizado"
+      "updated": "Actualizado",
+      "evidence": "Prueba"
     },
     "filters": {
       "change": "Cambio",
@@ -7371,11 +7372,23 @@
       "ready": "Listo",
       "blocked": "Bloqueado",
       "done": "Hecho",
-      "failed": "Fallido"
+      "failed": "Fallido",
+      "cancelled": "Cancelado"
     },
     "empty": "Aún no hay tareas. Despache un cambio y aparecerá aquí.",
     "error": "No se pudo leer el registro de marea.",
-    "loading": "Leyendo el registro de marea…"
+    "loading": "Leyendo el registro de marea…",
+    "verdicts": {
+      "pass": "Aprobado",
+      "block": "Bloqueado",
+      "fail": "Fallido",
+      "unknown": "Desconocido",
+      "env_gated_pending": "Pendiente de entorno"
+    },
+    "sort": {
+      "task": "Por tarea",
+      "updated": "Por actualización"
+    }
   },
   "entryPlaza": {
     "materials": {

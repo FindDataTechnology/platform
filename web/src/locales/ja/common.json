@@ -7357,7 +7357,8 @@
       "change": "Change",
       "status": "状態",
       "verdict": "ゲート判定",
-      "updated": "更新日時"
+      "updated": "更新日時",
+      "evidence": "証拠"
     },
     "filters": {
       "change": "Change",
@@ -7371,11 +7372,23 @@
       "ready": "準備完了",
       "blocked": "ブロック",
       "done": "完了",
-      "failed": "失敗"
+      "failed": "失敗",
+      "cancelled": "キャンセル済み"
     },
     "empty": "タスクがありません。change をディスパッチするとここに表示されます。",
     "error": "tide 台帳の読み取りに失敗しました。",
-    "loading": "tide 台帳を読み取り中…"
+    "loading": "tide 台帳を読み取り中…",
+    "verdicts": {
+      "pass": "合格",
+      "block": "ブロック",
+      "fail": "失敗",
+      "unknown": "未判定",
+      "env_gated_pending": "環境待ち"
+    },
+    "sort": {
+      "task": "タスク順",
+      "updated": "更新日時順"
+    }
   },
   "entryPlaza": {
     "materials": {

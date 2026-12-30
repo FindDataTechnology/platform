@@ -56,8 +56,30 @@ if (!existsSync(path.join(rootAbs, "index.html"))) {
   process.exit(2);
 }
 
+// `/api/config` reports the deployment's own address in `tideBoardUrl` (the
+// TIDE_BOARD_URL the instance was started with). Through this proxy the page
+// lives on the proxy's origin, so a loopback value ("http://127.0.0.1:3155")
+// would send the browser to a DIFFERENT port than the one serving the page:
+// a cross-origin call that the viewport gate's external block aborts (the gate
+// then screenshotted "读取 tide 台账失败" and still said pass — round 20).
+// Rewrite loopback URLs to this proxy's origin: same-origin, like production.
+function rewriteConfigForProxy(bodyBuf) {
+  try {
+    const json = JSON.parse(bodyBuf.toString("utf8"));
+    const raw = typeof json?.tideBoardUrl === "string" ? json.tideBoardUrl.trim() : "";
+    if (!raw) return bodyBuf;
+    const parsed = new URL(raw);
+    if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(parsed.hostname)) return bodyBuf;
+    json.tideBoardUrl = `http://127.0.0.1:${port}`;
+    return Buffer.from(JSON.stringify(json), "utf8");
+  } catch {
+    return bodyBuf;
+  }
+}
+
 function proxyToApi(req, res) {
   const target = new URL(req.url ?? "/", api);
+  const isConfig = target.pathname === "/api/config";
   const upstream = http.request(
     {
       hostname: target.hostname,
@@ -67,8 +89,21 @@ function proxyToApi(req, res) {
       headers: { ...req.headers, host: target.host },
     },
     (up) => {
-      res.writeHead(up.statusCode ?? 502, up.headers);
-      up.pipe(res);
+      if (!isConfig || up.statusCode !== 200) {
+        res.writeHead(up.statusCode ?? 502, up.headers);
+        up.pipe(res);
+        return;
+      }
+      const chunks = [];
+      up.on("data", (c) => chunks.push(c));
+      up.on("end", () => {
+        const bodyBuf = rewriteConfigForProxy(Buffer.concat(chunks));
+        const headers = { ...up.headers };
+        delete headers["content-length"];
+        delete headers.etag;
+        res.writeHead(up.statusCode ?? 502, { ...headers, "content-length": String(bodyBuf.length) });
+        res.end(bodyBuf);
+      });
     },
   );
   upstream.on("error", (err) => {

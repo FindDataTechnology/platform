@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 14
+version: 15
 updated: 2026-12-31
 
 vision: >-
@@ -129,6 +129,10 @@ user_stories:
         given: 真实实例的 /api/goal/loops 把 updatedAt 发成 epoch 毫秒数，/api/abilities 发成 ISO 字符串
         when: 我打开 Tide 轮次与能力目录，或跑对账门、直连实例探针
         then: 时间戳统一由内核 mobile-time 的 readTimestamp 读（两种写法都认；坏值给 null，不编 1970）；目标行的更新时间真的上屏、没有开轮的目标按最近更新排序；内核退回 readString 读 updatedAt/createdAt、时间戳助手不认数字、或真响应样本的 updatedAt 被改成 ISO，对账门判红；scripts/mobile-live-probe.mjs 对真实例探测，200 的面必须零丢字段（verdict=pass），否则非零退出
+      - id: A5
+        given: 我打开手机 /tide 看板，读的是真实台账（2330 条：updatedAt 是 epoch 毫秒数、有 735 条 cancelled、Gate 判定有大量空值、还有 1970 级的坏时间戳）
+        when: 我在 390px 宽的手机上看第一屏
+        then: 看板在手机上是卡片列表（6 列表格只在桌面显示，手机上不用横滑就能看到状态与更新时间）；每张卡片的状态与 Gate 判定是界面语言的词（未知词原样保留、空判定显示「—」）、更新时间是可读时间（当天 HH:MM／今年 MM-DD HH:MM／跨年 YYYY-MM-DD，早于 2000 年或坏值显示「—」且排序永远垫底）；状态筛选能选到「已取消」，排序入口在手机与桌面都在且走词条，5 个语言包都有表头/判定/排序的词。规则全在 packages/core/src/tide-board.ts，对账门判红五类回退（页面直接上屏 row.updatedAt/status/gateVerdict、自写状态清单、绕过 normalizeTideBoard、缺手机卡片列表或排序入口、任一语言缺词条）；真响应样本 test/fixtures/tide-tasks-live-sample.json 钉住字段形状
 
   - id: S-mobile-chat-parity
     as_a: 手机重度使用者
@@ -350,6 +354,9 @@ user_stories:
         then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 15
+    date: 2026-12-31
+    note: 兑现（r20，手机 /tide 看板真数据可读）：先抓到视口门的一个盲点——门默认拦掉非本站源的请求，而 /api/config 里的 tideBoardUrl 是 http://127.0.0.1:3155、页面在 4180，跨端口 fetch 被 abort，页面明明写着「读取 tide 台账失败」门仍判 pass；而且门按固定时机截图，真实台账要 0.9–26s 才回，截图常停在骨架屏。两边都修：静态代理 scripts/serve-spa-static.mjs 把 /api/config 里回环地址的 tideBoardUrl 改写成代理自身源（同源，等同线上部署），并把「等真有数据」写成 scripts/mobile-tide-board-probe.mjs。拿真实 /api/tide/tasks（2330 条 516KB）实测修复前手机首屏：第一行是「bl-tide-offer-claim-window--merge | tide-offer-claim-window | blocked | block | — | 1798399402371」——表头写死英文，状态与判定是台账英文原词，时间是 13 位数字，状态筛选 8 项里没有 cancelled（真实有 735 条选不到）。做法：新增内核 packages/core/src/tide-board.ts（schema tide-board-view/1）：TIDE_BOARD_STATUSES 含 cancelled 且 all 居首、TIDE_BOARD_VERDICTS 五词、statusKey/verdictKey 出词条键（未知词返回 null 由页面原样兜底）、updatedLabel 三档可读时间（2000 年前与坏值给「—」不编 1970）、normalizeTideBoard 行视图（没 taskId 的行丢掉，裸数组与 {tasks} 都接）、sortTideBoardRows 无时间戳的永远垫底不随方向翻转。看板页重写：表头/状态/判定/排序全走词条（5 个语言包各补 columns.evidence、statuses.cancelled、verdicts 五词、sort 两词）；手机（<md）改为卡片列表——6 列表格 560px 宽，390px 屏上状态与更新时间要横滑才看得到，等于刚修好的列在首屏外——卡片把状态+时间放第一行、taskId/Change/Gate 判定+证据放下面，并在手机上补两个排序按钮（44pt）；桌面仍显示表格。对账门新增第十一节 mobile-tide-board-parity/1（十一节全 PASS，结论串加「看板可读」）：判红内核缺导出、状态清单漏 cancelled、判定词缺词、页面绕过 normalizeTideBoard、直接上屏 row.updatedAt/status/gateVerdict、自写 STATUS_OPTIONS、表头不走词条、缺 row.updatedLabel/statusKey/gateKey、缺手机卡片列表或排序入口、排序不走词条、5 语缺词条。真响应样本 test/fixtures/tide-tasks-live-sample.json 从实例原样裁下 10 行（blocked/queued/ready/offered/done/cancelled×2/failed/带截图证据/env_gated_pending，含 200ms 的 1970 级坏时间戳）。实测修复后手机 390×844：表头「任务 | Change | 状态 | Gate 判定 | 证据 | 更新时间」，卡片「阻塞 | 12-28 03:23 | … | Change：… | Gate 判定：阻塞」，0 横向溢出、0 过小控件、卡片完整落在视口内（cardsFit=true，560px 表格在手机上隐藏）。验证：test/mobile-tide-board.test.mjs 17/17（新增 3 条门判红）、test/mobile-*.test.mjs 173/173、对账门 verdict=pass、视口门 /tide pass（1437.1KB，位于 control-plane 1664KB 天花板下约 227KB）；首屏 JS 因内核进共享 chunk 增长约 4.2KB，按门自身说明用 --update-baseline 重登 /tide 基线（1467283→1471625B，绝对上限未放宽，其余路径基线未动）。**仍欠（如实）**：/api/tide/tasks 服务端 0.8–35s 抖动（2330 条全量返回、无分页参数）属服务端/台账侧，未在手机端修，首屏等待时间因此不可控；视口门自身仍不验「是否真的读到数据」（探针是独立脚本），下一次可把「等数据再判定」并入门里；真机像素证据仍无。
   - version: 14
     date: 2026-12-31
     note: 兑现（r19，手机控制面直连真实实例）：把内核函数接到 127.0.0.1:3155 上跑（scripts/mobile-live-probe.mjs，真实 HTTP，不是夹具），抓到一个夹具永远看不见的缺陷——实例的 /api/goal/loops 把 updatedAt 发成 epoch 毫秒数（number，如 1798652249257），而内核用只认字符串的 readString 读它，9 个目标全部 updatedAt=null：手机上不显示任何时间，「最近更新排前面」也静默退化成服务器给什么顺序就是什么顺序，不抛错、不判红，连旧夹具也照样通过（因为夹具当初也是用 ISO 字符串写的）。做法：新增 packages/core/src/mobile-time.ts，readTimestamp 认 ISO 字符串（原样保留）、epoch 毫秒数（转 ISO）、Date 实例，坏值/0/负数/NaN 给 null 而不是编一个 1970；mobile-control-plane 的 goal 与 ability 两条 updatedAt、mobile-projects 的 updatedAt/createdAt 全部改走它。对账门把控制面段 schema 升到 mobile-control-plane-parity/2 并加四类判红：内核又用 readString 读 updatedAt/createdAt、内核没走 readTimestamp、时间戳助手不认数字或没校验字符串可解析、真响应样本被改成 ISO 或缺席。真响应样本 test/fixtures/goal-loops-live-sample.json 从实例原样裁下 3 个目标（paused/active/completed 各一，updatedAt 保持 number），test/mobile-control-plane.test.mjs 用它跑归一化：修复前 updatedAt 全 null、修复后 3/3 有值且排序生效。探针加了 --rev 选项（git archive 取历史版本的内核源码，不动工作树）做前后对照：同一实例同一份 payload，HEAD 版 verdict=fail（goals 字段被丢 updatedAt(number)），本轮 verdict=pass。验证：test/mobile-*.test.mjs 156/156（新增 9 条）、对账门 verdict=pass 十节全 PASS 未分类 0、探针修复后 recencyRespected=true。**仍欠（如实）**：真机上控制面页显示时间的像素证据没有；/api/product-blueprints 与 /api/machines 在这台 3155 实例上是 404（该 release 早于这两条路由，手机端按设计显示「没有这个面」，接上后需重跑探针再看一面）；时间只做了「最近更新排前面」的读侧，不做写侧

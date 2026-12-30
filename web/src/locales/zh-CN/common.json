@@ -7357,7 +7357,8 @@
       "change": "Change",
       "status": "状态",
       "verdict": "Gate 判定",
-      "updated": "更新时间"
+      "updated": "更新时间",
+      "evidence": "证据"
     },
     "filters": {
       "change": "Change",
@@ -7371,11 +7372,23 @@
       "ready": "就绪",
       "blocked": "阻塞",
       "done": "完成",
-      "failed": "失败"
+      "failed": "失败",
+      "cancelled": "已取消"
     },
     "empty": "还没有任务。派发一个 change 后这里会出现。",
     "error": "读取 tide 台账失败。",
-    "loading": "正在读取潮汐台账…"
+    "loading": "正在读取潮汐台账…",
+    "verdicts": {
+      "pass": "通过",
+      "block": "阻塞",
+      "fail": "失败",
+      "unknown": "未判定",
+      "env_gated_pending": "待环境门"
+    },
+    "sort": {
+      "task": "按任务",
+      "updated": "按更新时间"
+    }
   },
   "entryPlaza": {
     "materials": {

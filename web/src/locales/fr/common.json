@@ -7357,7 +7357,8 @@
       "change": "Changement",
       "status": "Statut",
       "verdict": "Verdict de porte",
-      "updated": "Mis à jour"
+      "updated": "Mis à jour",
+      "evidence": "Preuve"
     },
     "filters": {
       "change": "Changement",
@@ -7371,11 +7372,23 @@
       "ready": "Prêt",
       "blocked": "Bloqué",
       "done": "Terminé",
-      "failed": "Échoué"
+      "failed": "Échoué",
+      "cancelled": "Annulé"
     },
     "empty": "Aucune tâche pour l'instant. Dispatchz un changement et il apparaîtra ici.",
     "error": "Échec de la lecture du registre tide.",
-    "loading": "Lecture du registre tide…"
+    "loading": "Lecture du registre tide…",
+    "verdicts": {
+      "pass": "Réussi",
+      "block": "Bloqué",
+      "fail": "Échoué",
+      "unknown": "Inconnu",
+      "env_gated_pending": "En attente d'environnement"
+    },
+    "sort": {
+      "task": "Par tâche",
+      "updated": "Par mise à jour"
+    }
   },
   "entryPlaza": {
     "materials": {

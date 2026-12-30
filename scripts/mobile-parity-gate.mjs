@@ -742,6 +742,142 @@ export function renderMobileControlPlaneMarkdown(section) {
   return lines;
 }
 
+// ── tide board readability on a phone (round 20) ─────────────────────────────
+//
+// The board page prints what /api/tide/tasks gives it. Measured on a live
+// 2330-task ledger at 390×844: the `updated` column was a 13-digit epoch
+// number, status/verdict cells were the ledger's English words in a Chinese
+// UI, `cancelled` (735 rows) was missing from the filter, and column headers
+// were hard-coded English even though the i18n keys already existed.
+// None of that throws, so nothing was red. This section pins the view rules:
+// the row view lives in the kernel, the page consumes it, and the five locales
+// ship a word for every status and verdict the ledger actually emits.
+
+export const MOBILE_TIDE_BOARD_SCHEMA = "mobile-tide-board-parity/1";
+export const MOBILE_TIDE_BOARD_CORE_REL = "packages/core/src/tide-board.ts";
+export const MOBILE_TIDE_BOARD_PAGE_REL = "web/src/pages/TideBoardPage.tsx";
+export const MOBILE_TIDE_BOARD_LOCALES = Object.freeze(["zh-CN", "en", "ja", "fr", "es"]);
+export const MOBILE_TIDE_BOARD_CORE_EXPORTS = Object.freeze([
+  "TIDE_BOARD_STATUSES",
+  "TIDE_BOARD_VERDICTS",
+  "normalizeTideBoard",
+  "tideBoardStatusKey",
+  "tideBoardVerdictKey",
+  "tideBoardTimeLabel",
+  "sortTideBoardRows",
+]);
+/** Verdict words the live ledger emits (counted 2026-12-30 on 127.0.0.1:3155). */
+export const MOBILE_TIDE_BOARD_VERDICTS = Object.freeze(["pass", "block", "fail", "unknown", "env_gated_pending"]);
+/** The status the filter used to miss (735 rows on the live ledger). */
+export const MOBILE_TIDE_BOARD_MUST_STATUS = "cancelled";
+
+export function evaluateMobileTideBoard({ coreSource = "", pageSource = "", locales = {} } = {}) {
+  const problems = [];
+  const coreSrc = stripComments(coreSource);
+  const pageSrc = stripComments(pageSource);
+
+  // 1. kernel: row view exists and exports the rules the page needs
+  if (!coreSource) {
+    problems.push(`看板行视图内核缺失（${MOBILE_TIDE_BOARD_CORE_REL}）`);
+  } else {
+    // parseCoreExports covers `export function` / `export {…}`; the two word
+    // lists are `export const` arrays, so count those too.
+    const exported = parseCoreExports(coreSource);
+    for (const m of coreSrc.matchAll(/export\s+const\s+([A-Z][A-Z0-9_]*)\b/g)) exported.add(m[1]);
+    for (const name of MOBILE_TIDE_BOARD_CORE_EXPORTS) {
+      if (!exported.has(name)) problems.push(`看板内核不再导出 ${name}`);
+    }
+    const statusBlock = /TIDE_BOARD_STATUSES\s*=\s*\[([^\]]*)\]/.exec(coreSrc);
+    if (!statusBlock) problems.push("看板内核的 TIDE_BOARD_STATUSES 不是字面量数组");
+    else if (!statusBlock[1].includes(`"${MOBILE_TIDE_BOARD_MUST_STATUS}"`)) {
+      problems.push(`TIDE_BOARD_STATUSES 少了 "${MOBILE_TIDE_BOARD_MUST_STATUS}"——真实台账里 735 条这个状态，筛选选不到`);
+    }
+    for (const v of MOBILE_TIDE_BOARD_VERDICTS) {
+      const verdictBlock = /TIDE_BOARD_VERDICTS\s*=\s*\[([^\]]*)\]/.exec(coreSrc);
+      if (verdictBlock && !verdictBlock[1].includes(`"${v}"`)) problems.push(`TIDE_BOARD_VERDICTS 少了 "${v}"（真实台账会发这个词）`);
+    }
+  }
+
+  // 2. page: consumes the kernel; never prints raw epoch / raw machine words
+  if (!pageSource) {
+    problems.push(`潮汐看板页缺失（${MOBILE_TIDE_BOARD_PAGE_REL}）`);
+  } else {
+    if (!/normalizeTideBoard/.test(pageSrc)) problems.push("看板页没有走内核 normalizeTideBoard——行视图规则又回到页面里了");
+    if (!/from\s+"@platform\/core"/.test(pageSrc)) problems.push("看板页没有从 @platform/core 引入行视图");
+    if (!/TIDE_BOARD_STATUSES/.test(pageSrc)) problems.push("看板页的状态筛选没有用内核的 TIDE_BOARD_STATUSES（手写列表正是漏掉 cancelled 的原因）");
+    // A bare `{renderValue(row.X)}` cell is the regression; `row.statusKey ?
+    // t(row.statusKey) : renderValue(row.status)` is the deliberate fallback for
+    // a word we do not ship, so only the standalone form is red.
+    for (const raw of ["updatedAt", "status", "gateVerdict"]) {
+      if (new RegExp(`\\{\\s*renderValue\\(\\s*row\\.${raw}\\s*\\)\\s*\\}`).test(pageSrc)) {
+        problems.push(`看板页又把 row.${raw} 原样上屏了（epoch 数字 / 台账英文原词）`);
+      }
+    }
+    for (const [field, why] of [
+      ["row.updatedLabel", "更新时间没有用内核的 updatedLabel"],
+      ["row.statusKey", "状态没有用内核的 statusKey"],
+      ["row.gateKey", "Gate 判定没有用内核的 gateKey"],
+    ]) {
+      if (!pageSrc.includes(field)) problems.push(`看板页缺 ${field}——${why}`);
+    }
+    if (/const\s+STATUS_OPTIONS\s*=/.test(pageSrc)) problems.push("看板页又自己写了 STATUS_OPTIONS——筛选清单必须来自内核");
+    for (const col of ["evidence", "updated"]) {
+      if (!pageSrc.includes(`tideBoard.columns.${col}`)) problems.push(`看板页表头 ${col} 没有走词条 tideBoard.columns.${col}（写死英文）`);
+    }
+    if (!/tideBoard\.verdicts|gateKey/.test(pageSrc)) problems.push("看板页没有用 gateKey / tideBoard.verdicts 翻译 Gate 判定");
+    // A 6-column table is 560px wide: on a 390px phone the status / updated
+    // cells exist but only behind a horizontal scroll. Phones get a card list.
+    if (!pageSrc.includes('data-testid="tide-cards"')) {
+      problems.push("看板页没有手机卡片列表（tide-cards）——手机上 560px 宽的表格要横滑才看得到状态与更新时间");
+    }
+    if (!/tide-mobile-sort/.test(pageSrc)) problems.push("看板页手机端没有排序入口（tide-mobile-sort）——表格头部的排序按钮在手机上不存在");
+    for (const k of ["tideBoard.sort.task", "tideBoard.sort.updated"]) {
+      if (!pageSrc.includes(k)) problems.push(`看板页排序没有走词条 ${k}`);
+    }
+  }
+
+  // 3. locales: five languages ship a word for every status + verdict we show
+  const localeProblems = [];
+  for (const loc of MOBILE_TIDE_BOARD_LOCALES) {
+    const doc = locales[loc];
+    if (!doc || typeof doc !== "object") {
+      localeProblems.push(`${loc}: 缺 common.json`);
+      continue;
+    }
+    const tb = doc.tideBoard ?? {};
+    if (!tb.columns?.evidence) localeProblems.push(`${loc}: 缺 tideBoard.columns.evidence`);
+    if (!tb.statuses?.[MOBILE_TIDE_BOARD_MUST_STATUS]) localeProblems.push(`${loc}: 缺 tideBoard.statuses.${MOBILE_TIDE_BOARD_MUST_STATUS}`);
+    for (const v of MOBILE_TIDE_BOARD_VERDICTS) {
+      if (!tb.verdicts?.[v]) localeProblems.push(`${loc}: 缺 tideBoard.verdicts.${v}`);
+    }
+    for (const k of ["task", "updated"]) {
+      if (!tb.sort?.[k]) localeProblems.push(`${loc}: 缺 tideBoard.sort.${k}`);
+    }
+  }
+  for (const p of localeProblems) problems.push(`词条：${p}`);
+
+  return {
+    schema: MOBILE_TIDE_BOARD_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_TIDE_BOARD_CORE_REL,
+    page: MOBILE_TIDE_BOARD_PAGE_REL,
+    locales: MOBILE_TIDE_BOARD_LOCALES,
+    problems,
+  };
+}
+
+export function renderMobileTideBoardMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机潮汐看板真数据可读（状态/判定/时间）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`），页面 \`${section.page}\``);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 // ── phone fleet status (S-mobile-fleet-status A1/A2) ─────────────────────────
 //
 // The phone control plane shows machines too: online / silent / never
@@ -2376,7 +2512,7 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，机群 ${report.mobileFleet ? (report.mobileFleet.ok ? "PASS" : "FAIL") : "未检查"}，蓝图故事 ${report.mobileBlueprints ? (report.mobileBlueprints.ok ? "PASS" : "FAIL") : "未检查"}，离线诚实 ${report.mobileOffline ? (report.mobileOffline.ok ? "PASS" : "FAIL") : "未检查"}，对话不丢话 ${report.mobileChat ? (report.mobileChat.ok ? "PASS" : "FAIL") : "未检查"}，术语缺键 ${report.mobileTerms ? (report.mobileTerms.ok ? "PASS" : "FAIL") : "未检查"}，深色模式 ${report.mobileDark ? (report.mobileDark.ok ? "PASS" : "FAIL") : "未检查"}，看板可读 ${report.mobileTideBoard ? (report.mobileTideBoard.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
@@ -2388,6 +2524,7 @@ export function renderParityMarkdown(report) {
   lines.push(...renderMobileChatMarkdown(report.mobileChat));
   lines.push(...renderMobileTermsMarkdown(report.mobileTerms));
   lines.push(...renderMobileDarkMarkdown(report.mobileDark));
+  lines.push(...renderMobileTideBoardMarkdown(report.mobileTideBoard));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -2807,6 +2944,27 @@ export function runParityGate({
   if (!mobileOffline.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileOffline.problems];
+  }
+  // Tide board row view: status/verdict words + time label + filter list.
+  {
+    const tbCoreFile = path.join(ws, MOBILE_TIDE_BOARD_CORE_REL);
+    const tbPageFile = path.join(ws, MOBILE_TIDE_BOARD_PAGE_REL);
+    const tbLocales = {};
+    for (const loc of MOBILE_TIDE_BOARD_LOCALES) {
+      const f = path.join(ws, "web/src/locales", loc, "common.json");
+      if (existsSync(f)) {
+        try {
+          tbLocales[loc] = JSON.parse(readFileSync(f, "utf8"));
+        } catch {
+          tbLocales[loc] = null;
+        }
+      }
+    }
+    report.mobileTideBoard = evaluateMobileTideBoard({
+      coreSource: existsSync(tbCoreFile) ? readFileSync(tbCoreFile, "utf8") : "",
+      pageSource: existsSync(tbPageFile) ? readFileSync(tbPageFile, "utf8") : "",
+      locales: tbLocales,
+    });
   }
   report.mobileTerms = mobileTerms;
   if (!mobileTerms.ok) {

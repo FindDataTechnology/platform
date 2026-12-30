@@ -1,0 +1,156 @@
+{
+  "schema": "tide-tasks-live-sample/1",
+  "note": "trimmed from GET /api/tide/tasks on 127.0.0.1:3155 (2330 tasks, 516472 bytes); fields and types are verbatim",
+  "count": 2330,
+  "tasks": [
+    {
+      "taskId": "bl-tide-offer-claim-window--merge",
+      "waveId": "backlog-1798133591243-d13d4j",
+      "changeId": "tide-offer-claim-window",
+      "status": "blocked",
+      "gateVerdict": "block",
+      "gateMissing": [
+        "acceptance"
+      ],
+      "evidence": [],
+      "updatedAt": 1798399402371
+    },
+    {
+      "taskId": "bl-investment-research-story-evidence--merge",
+      "waveId": "backlog-1798380109376-i8vdw7",
+      "changeId": "investment-research-story-evidence",
+      "status": "queued",
+      "gateVerdict": null,
+      "gateMissing": [],
+      "evidence": [],
+      "updatedAt": 1798381457364
+    },
+    {
+      "taskId": "bl-investment-research-story-evidence--review-verify",
+      "waveId": "backlog-1798380109376-i8vdw7",
+      "changeId": "investment-research-story-evidence",
+      "status": "ready",
+      "gateVerdict": "unknown",
+      "gateMissing": [
+        "ci"
+      ],
+      "evidence": [],
+      "updatedAt": 1798381423366
+    },
+    {
+      "taskId": "bl-investment-research-story-evidence--1.1",
+      "waveId": "backlog-1798380875451-b6bh7x",
+      "changeId": "investment-research-story-evidence",
+      "status": "offered",
+      "gateVerdict": null,
+      "gateMissing": [],
+      "evidence": [],
+      "updatedAt": 1798380876782
+    },
+    {
+      "taskId": "bl-tide-operator-patrol--1.1",
+      "waveId": "backlog-1798370151041-oa2m3h",
+      "changeId": "tide-operator-patrol",
+      "status": "done",
+      "gateVerdict": "pass",
+      "gateMissing": [],
+      "evidence": [],
+      "updatedAt": 1798370158177
+    },
+    {
+      "taskId": "bl-tide-operator-patrol",
+      "waveId": "backlog-1798341003523-vwyd2j",
+      "changeId": "tide-operator-patrol",
+      "status": "cancelled",
+      "gateVerdict": "block",
+      "gateMissing": [
+        "ci"
+      ],
+      "evidence": [],
+      "updatedAt": 1798341276493
+    },
+    {
+      "taskId": "bl-blueprint-authoring-skills",
+      "waveId": "backlog-1798138843930-5ngm0k",
+      "changeId": "blueprint-authoring-skills",
+      "status": "cancelled",
+      "gateVerdict": "env_gated_pending",
+      "gateMissing": [],
+      "evidence": [],
+      "updatedAt": 1798227778408
+    },
+    {
+      "taskId": "bl-add-human-tide-board--3.1",
+      "waveId": "backlog-1797101286000-9n0t40",
+      "changeId": "add-human-tide-board",
+      "status": "done",
+      "gateVerdict": "pass",
+      "gateMissing": [],
+      "evidence": [
+        {
+          "check": "acceptance",
+          "assertion": "attention-first-screen",
+          "kind": "screenshot",
+          "path": "owner@local/owner@local-1797122473586/step-2.png",
+          "step": 2,
+          "bytes": 153767
+        },
+        {
+          "check": "acceptance",
+          "assertion": "attention-first-screen",
+          "kind": "screenshot",
+          "path": "owner@local/owner@local-1797122473586/step-3.png",
+          "step": 3,
+          "bytes": 153767
+        },
+        {
+          "check": "acceptance",
+          "assertion": "attention-first-screen",
+          "kind": "video",
+          "path": "owner@local/owner@local-1797122473586/evidence.mp4",
+          "bytes": 82660,
+          "frames": 2
+        },
+        {
+          "check": "acceptance",
+          "assertion": "story-panorama-visible",
+          "kind": "screenshot",
+          "path": "owner@local/owner@local-1797122476666/step-2.png",
+          "step": 2,
+          "bytes": 194854
+        },
+        {
+          "check": "acceptance",
+          "assertion": "activity-timeline-visible",
+          "kind": "screenshot",
+          "path": "owner@local/owner@local-1797122480559/step-2.png",
+          "step": 2,
+          "bytes": 182194
+        }
+      ],
+      "updatedAt": 1797236621915
+    },
+    {
+      "taskId": "task-4da844892cb3f",
+      "waveId": "wave-1797762296784-f5928fa08d887",
+      "changeId": "tide-v2-task-lease-acp-workers",
+      "status": "failed",
+      "gateVerdict": null,
+      "gateMissing": [],
+      "evidence": [],
+      "updatedAt": 200
+    },
+    {
+      "taskId": "bl-tide-runtime-snapshot--review-verify",
+      "waveId": "backlog-1798132795030-1plfaw",
+      "changeId": "tide-runtime-snapshot",
+      "status": "cancelled",
+      "gateVerdict": "fail",
+      "gateMissing": [
+        "ci"
+      ],
+      "evidence": [],
+      "updatedAt": 1798227777857
+    }
+  ]
+}

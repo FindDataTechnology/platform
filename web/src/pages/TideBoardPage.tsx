@@ -28,30 +28,16 @@ import { Button } from "@ds/atoms/button";
 import { EmptyState, ErrorState, SkeletonList } from "@ds/blocks/states-kit";
 import { PageShell } from "@ds/blocks/page-shell";
 import { useAppConfig } from "@/hooks/useAppConfig";
-
-interface TideEvidence {
-  check?: string | null;
-  assertion?: string | null;
-  kind?: string;
-  step?: number;
-  path: string;
-  bytes?: number;
-}
-
-interface TideTask {
-  taskId: string;
-  changeId: string | null;
-  status: string;
-  gateVerdict: string | null;
-  gateMissing: string[];
-  /** 验证岗 visual proof (screenshots) from the latest gate, newest first. */
-  evidence?: TideEvidence[];
-  updatedAt: number | null;
-}
+import {
+  TIDE_BOARD_STATUSES,
+  type TideBoardRow,
+  type TideBoardShot,
+  normalizeTideBoard,
+  sortTideBoardRows,
+} from "@platform/core";
 
 type SortKey = "taskId" | "updatedAt";
 
-const STATUS_OPTIONS = ["all", "queued", "offered", "running", "ready", "blocked", "done", "failed"] as const;
 const PAGE_SIZE = 20;
 
 /** Tide board broker URL from RUNTIME config (/api/config.tideBoardUrl), not a
@@ -75,8 +61,7 @@ function tasksUrl(base: string, change: string, status: string) {
   return `${base}/api/tide/tasks${q ? `?${q}` : ""}`;
 }
 
-function EvidenceCell({ task, base }: { task: TideTask; base: string }) {
-  const shots = (task.evidence ?? []).filter((e) => e.kind === "screenshot" && e.path);
+function EvidenceCell({ shots, base }: { shots: TideBoardShot[]; base: string }) {
   if (shots.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="inline-flex flex-wrap gap-1.5">
@@ -109,7 +94,10 @@ export function TideBoardPage() {
   const change = searchParams.get("change") ?? "";
   const status = searchParams.get("status") ?? "all";
 
-  const [tasks, setTasks] = useState<TideTask[] | null>(null);
+  // Rows arrive raw (epoch-ms `updatedAt`, ledger words for status/verdict);
+  // normalizeTideBoard turns each into what a phone can read — and is the only
+  // place that decides how a status, a verdict and a time are spelled.
+  const [rows, setRows] = useState<TideBoardRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
@@ -137,15 +125,15 @@ export function TideBoardPage() {
   useEffect(() => {
     if (!boardBase) return; // not connected: zero requests, honest state below
     let cancelled = false;
-    setTasks(null);
+    setRows(null);
     setError(null);
     fetch(tasksUrl(boardBase, change, status))
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
-      .then((body: { tasks?: TideTask[] }) => {
-        if (!cancelled) setTasks(Array.isArray(body?.tasks) ? body.tasks : []);
+      .then((body: unknown) => {
+        if (!cancelled) setRows(normalizeTideBoard(body));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(String((err as Error)?.message ?? err));
@@ -155,17 +143,7 @@ export function TideBoardPage() {
     };
   }, [boardBase, change, status, reloadKey]);
 
-  const sorted = useMemo(() => {
-    if (!tasks) return [];
-    if (!sortKey) return tasks;
-    const dir = sortDir === "asc" ? 1 : -1;
-    return [...tasks].sort((a, b) => {
-      const av = a[sortKey] ?? 0;
-      const bv = b[sortKey] ?? 0;
-      if (typeof av === "number" && typeof bv === "number") return (av - bv) * dir;
-      return String(av).localeCompare(String(bv)) * dir;
-    });
-  }, [tasks, sortKey, sortDir]);
+  const sorted = useMemo(() => (rows ? sortTideBoardRows(rows, sortKey, sortDir) : []), [rows, sortKey, sortDir]);
 
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -181,6 +159,10 @@ export function TideBoardPage() {
   };
 
   const sortIndicator = (key: SortKey) => (sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : "");
+  // One place spells a status / a verdict: table (desktop) and cards (phone)
+  // must say the same thing, and the fallbacks are for words we do not ship.
+  const statusText = (row: TideBoardRow) => (row.statusKey ? t(row.statusKey) : renderValue(row.status));
+  const verdictText = (row: TideBoardRow) => (row.gateVerdict === null ? "—" : row.gateKey ? t(row.gateKey) : row.gateVerdict);
   const ariaSort = (key: SortKey): "ascending" | "descending" | "none" =>
     sortKey === key ? (sortDir === "asc" ? "ascending" : "descending") : "none";
 
@@ -206,7 +188,7 @@ export function TideBoardPage() {
           onChange={(e) => onFilters({ status: e.target.value })}
           className="h-10 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {STATUS_OPTIONS.map((s) => (
+          {TIDE_BOARD_STATUSES.map((s) => (
             <option key={s} value={s}>
               {t(`tideBoard.statuses.${s}`)}
             </option>
@@ -228,7 +210,7 @@ export function TideBoardPage() {
             onRetry={() => setReloadKey((n) => n + 1)}
             data-testid="tide-error"
           />
-        ) : tasks === null ? (
+        ) : rows === null ? (
           <>
             <p className="mb-3 text-sm text-muted-foreground" role="status">
               {t("tideBoard.loading")}
@@ -238,13 +220,17 @@ export function TideBoardPage() {
         ) : (
           <>
             {filterRow}
-            {tasks.length === 0 ? (
+            {rows.length === 0 ? (
               <div className="mt-3">
                 <EmptyState title={t("tideBoard.empty")} />
               </div>
             ) : (
               <>
-                <div className="mt-3 overflow-x-auto rounded-md border border-border bg-card">
+                {/* Phones (<md) get a card list: the 6-column table is 560px wide, so on a
+                    390px screen the status / gate / updated columns we just made readable
+                    were only reachable by horizontal scrolling. The table stays for
+                    desktop, where there is room for it. */}
+                <div className="mt-3 hidden overflow-x-auto rounded-md border border-border bg-card md:block">
                   <table className="w-full min-w-[560px] border-collapse text-left text-sm" data-testid="tide-table">
                     <thead className="border-b border-border text-xs text-muted-foreground">
                       <tr>
@@ -254,20 +240,21 @@ export function TideBoardPage() {
                             className="inline-flex min-h-11 min-w-11 items-center gap-1 text-left font-medium hover:text-foreground"
                             onClick={() => toggleSort("taskId")}
                           >
-                            task{sortIndicator("taskId")}
+                            {t("tideBoard.columns.task")}
+                            {sortIndicator("taskId")}
                           </button>
                         </th>
                         <th scope="col" className="px-3 py-2 font-medium">
-                          change
+                          {t("tideBoard.columns.change")}
                         </th>
                         <th scope="col" className="px-3 py-2 font-medium">
-                          status
+                          {t("tideBoard.columns.status")}
                         </th>
                         <th scope="col" className="px-3 py-2 font-medium">
-                          gate
+                          {t("tideBoard.columns.verdict")}
                         </th>
                         <th scope="col" className="px-3 py-2 font-medium">
-                          evidence
+                          {t("tideBoard.columns.evidence")}
                         </th>
                         <th scope="col" aria-sort={ariaSort("updatedAt")} className="px-3 py-2 font-medium">
                           <button
@@ -275,7 +262,8 @@ export function TideBoardPage() {
                             className="inline-flex min-h-11 min-w-11 items-center gap-1 text-left font-medium hover:text-foreground"
                             onClick={() => toggleSort("updatedAt")}
                           >
-                            updated{sortIndicator("updatedAt")}
+                            {t("tideBoard.columns.updated")}
+                            {sortIndicator("updatedAt")}
                           </button>
                         </th>
                       </tr>
@@ -285,17 +273,59 @@ export function TideBoardPage() {
                         <tr key={row.taskId} className="border-b border-border align-top last:border-b-0">
                           <td className="px-3 py-2 font-mono text-xs">{renderValue(row.taskId)}</td>
                           <td className="px-3 py-2 font-mono text-xs">{renderValue(row.changeId)}</td>
-                          <td className="px-3 py-2">{renderValue(row.status)}</td>
-                          <td className="px-3 py-2">{renderValue(row.gateVerdict)}</td>
+                          <td className="px-3 py-2">{statusText(row)}</td>
+                          <td className="px-3 py-2">{verdictText(row)}</td>
                           <td className="px-3 py-2">
-                            <EvidenceCell task={row} base={boardBase} />
+                            <EvidenceCell shots={row.evidenceShots} base={boardBase} />
                           </td>
-                          <td className="px-3 py-2 text-xs text-muted-foreground">{renderValue(row.updatedAt)}</td>
+                          <td className="px-3 py-2 text-xs text-muted-foreground tabular-nums">{row.updatedLabel}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+                <div className="mt-3 flex items-center gap-2 md:hidden" data-testid="tide-mobile-sort">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11 min-w-11"
+                    onClick={() => toggleSort("updatedAt")}
+                  >
+                    {t("tideBoard.sort.updated")}
+                    {sortIndicator("updatedAt")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11 min-w-11"
+                    onClick={() => toggleSort("taskId")}
+                  >
+                    {t("tideBoard.sort.task")}
+                    {sortIndicator("taskId")}
+                  </Button>
+                </div>
+                <ul className="mt-2 flex flex-col gap-2 md:hidden" data-testid="tide-cards">
+                  {pageRows.map((row) => (
+                    <li key={row.taskId} className="rounded-md border border-border bg-card p-3" data-testid="tide-card">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium">{statusText(row)}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{row.updatedLabel}</span>
+                      </div>
+                      <div className="mt-1 break-all font-mono text-xs">{renderValue(row.taskId)}</div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span className="break-all">
+                          {t("tideBoard.columns.change")}: {renderValue(row.changeId)}
+                        </span>
+                        <span>
+                          {t("tideBoard.columns.verdict")}: {verdictText(row)}
+                        </span>
+                        <EvidenceCell shots={row.evidenceShots} base={boardBase} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
                 {pageCount > 1 && (
                   <div className="mt-3 flex items-center justify-end gap-2 text-xs text-muted-foreground">
                     <Button

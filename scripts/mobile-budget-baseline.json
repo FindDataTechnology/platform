@@ -1,6 +1,6 @@
 {
   "schema": "mobile-budget-baseline/1",
-  "updated": "2026-12-30T16:37:53.726Z",
+  "updated": "2026-12-30T18:22:59.185Z",
   "note": "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。",
   "paths": {
     "/": {
@@ -74,11 +74,11 @@
       "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
     },
     "/tide": {
-      "initialJsBytes": 1467283,
-      "lcpMs": 704,
+      "initialJsBytes": 1471625,
+      "lcpMs": 612,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T18:22:59.185Z",
+      "sourceCommit": "5ad5ed00669f78c9d5285341561a7df0f7983811"
     }
   }
 }

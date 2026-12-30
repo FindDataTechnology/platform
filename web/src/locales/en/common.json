@@ -7357,7 +7357,8 @@
       "change": "Change",
       "status": "Status",
       "verdict": "Gate verdict",
-      "updated": "Updated"
+      "updated": "Updated",
+      "evidence": "Evidence"
     },
     "filters": {
       "change": "Change",
@@ -7371,11 +7372,23 @@
       "ready": "Ready",
       "blocked": "Blocked",
       "done": "Done",
-      "failed": "Failed"
+      "failed": "Failed",
+      "cancelled": "Cancelled"
     },
     "empty": "No tasks yet. Dispatch a change and it will appear here.",
     "error": "Failed to read the tide ledger.",
-    "loading": "Reading the tide ledger…"
+    "loading": "Reading the tide ledger…",
+    "verdicts": {
+      "pass": "Pass",
+      "block": "Blocked",
+      "fail": "Failed",
+      "unknown": "Unknown",
+      "env_gated_pending": "Env-gated (pending)"
+    },
+    "sort": {
+      "task": "By task",
+      "updated": "By updated"
+    }
   },
   "entryPlaza": {
     "materials": {

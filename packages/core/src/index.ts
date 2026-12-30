@@ -199,6 +199,20 @@ export {
 } from "./mobile-control-plane";
 // 时间戳统一入口（第 19 轮）：实例的两种写法都认——ISO 字符串与 epoch 毫秒数。
 export { readTimestamp, timestampMs } from "./mobile-time";
+// 潮汐看板行视图（第 20 轮）：状态/判定词条 key、时间标签、证据截图，均由内核给。
+export {
+  TIDE_BOARD_SCHEMA,
+  TIDE_BOARD_STATUSES,
+  TIDE_BOARD_VERDICTS,
+  normalizeTideBoard,
+  sortTideBoardRows,
+  tideBoardStatusKey,
+  tideBoardTimeLabel,
+  tideBoardVerdictKey,
+  type TideBoardRow,
+  type TideBoardShot,
+  type TideBoardSortKey,
+} from "./tide-board";
 export {
   FLEET_SILENCE_MS,
   MACHINES_ROUTE,
