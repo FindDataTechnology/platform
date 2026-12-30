@@ -2630,6 +2630,8 @@
       "hubObservabilityDesc": "デジタル席壁、ランタイム健康、Tide 収尾品質と評価指標",
       "hubTideTitle": "Tide 人手ボード",
       "hubTideDesc": "要注意項目、マルチエージェント、波、ストーリー、アクティビティ、編成設定",
+      "hubConnectorTitle": "コネクターハブ",
+      "hubConnectorDesc": "接続機能、アカウント、パックのバインディング、最近の実行、プロバイダーカタログ",
       "hubReadError": "ボード目録を読み込めません：{{reason}}",
       "hubPacksUnavailable": "パックボードは一時的に読み取れません：{{reason}}",
       "hubPackBoardCount": "{{count}} 個のボード",

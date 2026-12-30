@@ -2630,6 +2630,8 @@
       "hubObservabilityDesc": "数字工位墙、运行时健康、Tide 收尾质量与评测指标",
       "hubTideTitle": "Tide 人工看板",
       "hubTideDesc": "待关注、多智能体、波次、故事、活动与编制配置",
+      "hubConnectorTitle": "连接器中枢",
+      "hubConnectorDesc": "连接能力、账号、Pack 绑定台账、运行脉冲与 Provider 目录",
       "hubReadError": "看板目录读不出来：{{reason}}",
       "hubPacksUnavailable": "智能体看板暂不可读：{{reason}}",
       "hubPackBoardCount": "{{count}} 块看板",

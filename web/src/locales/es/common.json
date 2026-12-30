@@ -2630,6 +2630,8 @@
       "hubObservabilityDesc": "Muro de puestos, salud de runtime, calidad de cierre de Tide y métricas de evaluación",
       "hubTideTitle": "Tablero humano de Tide",
       "hubTideDesc": "Cola de atención, multiagente, olas, historias, actividad y plantilla",
+      "hubConnectorTitle": "Centro de conectores",
+      "hubConnectorDesc": "Capacidad de conexión, cuentas, enlaces de packs, ejecuciones recientes y catálogo de proveedores",
       "hubReadError": "No se pudo leer el catálogo de tableros: {{reason}}",
       "hubPacksUnavailable": "Tableros de packs no disponibles: {{reason}}",
       "hubPackBoardCount": "{{count}} paneles",
