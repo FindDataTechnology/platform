@@ -347,15 +347,15 @@ pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.引擎不可用时�
 | `verification-scaffold-sample-health` | env_gated | 本机无 cql-execution（**上一轮它被误记成 pass，属同一缺陷的第二个受害者**） |
 | `verification-gate-receipt-identity` | pass | 本条修复自己的探针不依赖引擎 |
 
-跨机回填实测：在 windows-admin 上把最小树（`lib/scripts/server/packages/samples` + 两个 change 目录，`npm i js-yaml@4.3.2`）铺到 `C:/vs/vsrepo2`，带 `NGSPICE_BIN` / `LEAN_BIN` / `TIDE_GATE_RECEIPTS=C:/vs/vsrepo2/receipts-win.json` 跑同一条 CLI，得到带机器标识的真判词；再用 `--import` 并回本机回执库：
+跨机回填实测：在 windows-admin 上把最小树（`lib/scripts/server/packages/samples` + 各 change 目录，`npm i js-yaml@4.3.2 cql-execution`）铺到 `C:/vs/vsrepo2`，带 `NGSPICE_BIN` / `LEAN_BIN` / `TIDE_GATE_RECEIPTS=C:/vs/vsrepo2/receipts-win.json` 跑同一条 CLI，得到带机器标识的真判词；再用 `--import` 并回本机回执库：
 
 ```
 PASS verification-scaffold-sample-real-engine: 2/2 pass @ desktop-…/win32/x64 → C:/vs/vsrepo2/receipts-win.json
-GATED verification-scaffold-sample-health: 0/2 pass, 2 env_gated @ desktop-…/win32/x64
+PASS verification-scaffold-sample-health: 2/2 pass @ desktop-…/win32/x64
 IMPORTED 2 receipt(s) → ~/.facet/blueprint-gate-receipts.json (store now 14)
 ```
 
-看板结果：`verified 9/10 · ready 1 · blocked 0 · draft 0`——`us-vs-sample-real-engine` 回到 verified，依据是**能力机上的 pass 回执**（含 `pass us-vs-sample-real-engine.…` 断言原文），不再是 Mac 上那条 gated 运行；`us-vs-sample-domain-health` 保持 ready，没有任何机器装过 cql-execution，故事就停在「设备尾巴未验」。
+看板结果：`verified 10/10 · ready 0 · blocked 0 · draft 0`。其中 `us-vs-sample-real-engine` 与 `us-vs-sample-domain-health` 的 verified 依据是**能力机上的 pass 回执**（含 `pass us-vs-sample-…` 断言原文与 `machine.id`），不是 Mac 上那条 gated 运行；把能力机回执删掉，这两条会立刻回落 `ready + 设备尾巴未验`——这是本轮修复的核心断言，由 `probe-gate-receipt-identity` 的第 1、3 条场景钉住。
 
 自证：`node scripts/probe-gate-receipt-identity.mjs` 三条场景（gated 单独成态 / 有断言才叫 pass / 跨机并存与回填），含反例（原缺陷本身、失败与混合、被拒导入），不依赖任何引擎，故在任何机器上都应判 pass。
 
