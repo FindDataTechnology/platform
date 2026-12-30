@@ -25,11 +25,60 @@ function roleOf(plan, roleId) {
   return (plan.roles ?? []).find((r) => r.id === roleId) ?? null;
 }
 
+const UNIT_LABELS = { minute: "分钟", hour: "小时", day: "天", week: "周" };
+
+/** 节律的人类可读描述（写进提示词，让执行会话知道这是不是周期卡）。 */
+export function describeCadence(cadence) {
+  if (!cadence) return "一次性（物化后立刻跑一次）";
+  if (cadence.at) return `一次性定时（${cadence.at}）`;
+  if (cadence.every) {
+    const { number, unit } = cadence.every;
+    return `每 ${number} ${UNIT_LABELS[unit] ?? unit}一次（首次 ${cadence.anchor ?? "物化时刻"}）`;
+  }
+  if (cadence.cron) return `cron \`${cadence.cron}\`（${cadence.tz}）`;
+  return "一次性（物化后立刻跑一次）";
+}
+
+/**
+ * 计划里声明的 cadence → 工作内核认的形状。
+ *   · null            → 一次性的 `{at: 物化时刻}`（现行行为，区别只在调用方言）
+ *   · `{at}`          → 定时一次性；已经过去的时间直接拒（声明即过期 = 静默不跑）
+ *   · `{every,anchor}`→ 周期；anchor 省略时用物化时刻，避免用户手算启点
+ *   · `{cron,tz}`     → 周期，原样交给内核
+ */
+function compileCadence(cadence, { now, fallbackAt }) {
+  if (!cadence) return { at: fallbackAt };
+  const shared = {};
+  if (cadence.maxRuns !== undefined) shared.maxRuns = cadence.maxRuns;
+  if (cadence.missPolicy !== undefined) shared.missPolicy = cadence.missPolicy;
+  if (cadence.toleranceMs !== undefined) shared.toleranceMs = cadence.toleranceMs;
+  if (cadence.at) {
+    const atMs = Date.parse(cadence.at);
+    if (!Number.isFinite(atMs)) {
+      throw Object.assign(new Error(`计划节律 at 不可解析：${cadence.at}`), { code: "PLAN_CADENCE_AT_INVALID" });
+    }
+    if (atMs <= now) {
+      throw Object.assign(
+        new Error(`计划节律 at=${cadence.at} 已经过去（现在 ${new Date(now).toISOString()}）：一次性卡在声明那一刻就会过期、永远不跑，请改成未来时间或 every/cron`),
+        { code: "PLAN_CADENCE_AT_PAST" },
+      );
+    }
+    return { at: cadence.at };
+  }
+  if (cadence.every) {
+    return { every: { ...cadence.every }, anchor: cadence.anchor || fallbackAt, ...shared };
+  }
+  if (cadence.cron) {
+    return { cron: cadence.cron, tz: cadence.tz, ...shared };
+  }
+  throw Object.assign(new Error(`无法识别的计划节律：${JSON.stringify(cadence)}`), { code: "PLAN_CADENCE_INVALID" });
+}
+
 /**
  * 一张卡给执行会话的提示词：计划级上下文（目标、仓库、波次位置）+ 这张卡的
  * approach / 文件范围 / 上游产物要求。不做任何"替我思考"的加工。
  */
-export function planCardWorkPrompt(plan, card, { schedule = null, workspace = null } = {}) {
+export function planCardWorkPrompt(plan, card, { schedule = null, workspace = null, cadence = null } = {}) {
   const role = roleOf(plan, card.role);
   const wave = schedule?.waves?.find((w) => w.cards.includes(card.id)) ?? null;
   const ws = workspace || card.workspace || plan.workspace || null;
@@ -40,6 +89,7 @@ export function planCardWorkPrompt(plan, card, { schedule = null, workspace = nu
     ws ? `工作目录：${ws}（卡里的相对路径、产物断言都以它为根）` : null,
     plan.goalId ? `目标单：${plan.goalId}` : null,
     wave ? `波次：第 ${wave.index} 波（同波：${wave.cards.join(", ")}）` : null,
+    `节律：${describeCadence(cadence || card.cadence || plan.cadence)}`,
     `岗位：${card.role}${role?.kind ? `（${role.kind}）` : ""}`,
     card.needs?.length ? `上游卡（必须先完成）：${card.needs.join(", ")}` : null,
     "",
@@ -97,6 +147,8 @@ export function planToRunCards(rawPlan, {
   const cwdField = effectiveWorkspace ? { cwd: effectiveWorkspace } : {};
   const delay = Math.max(0, Math.floor(Number(atDelayMs) || 0));
   const at = new Date(now + delay).toISOString();
+  // 节律：计划/卡片声明的 cadence 编译成内核形状；没声明就是「物化即到期」的一次性卡。
+  const planCadence = compileCadence(plan.cadence, { now, fallbackAt: at });
   const idByPlanCard = {};
   const base = {
     schema: "run-card/1",
@@ -108,7 +160,7 @@ export function planToRunCards(rawPlan, {
     // had already passed AT DECLARATION, so declaring all waves up front is
     // safe — a blocked downstream keeps its window and runs on the tick after
     // its upstream commits, then stops for good.
-    cadence: { at },
+    cadence: planCadence,
     space: String(space).trim(),
     // 计划血缘：卡上有 planId/cardId/role，叙事与看板能反查回计划。
     flow: plan.planId,
@@ -120,12 +172,14 @@ export function planToRunCards(rawPlan, {
     idByPlanCard[card.id] = id;
     // 单卡 workspace 覆盖计划级；调用方 --workspace 覆盖全部（含单卡）。
     const cardCwd = overrideWorkspace || (typeof card.workspace === "string" && card.workspace ? card.workspace : null) || planWorkspace;
+    const cardCadence = card.cadence ? compileCadence(card.cadence, { now, fallbackAt: at }) : planCadence;
     return {
       ...base,
+      cadence: cardCadence,
       id,
       title: card.title,
       input: {
-        prompt: planCardWorkPrompt(plan, card, { schedule, workspace: cardCwd }),
+        prompt: planCardWorkPrompt(plan, card, { schedule, workspace: cardCwd, cadence: cardCadence }),
         ...(cardCwd ? { cwd: cardCwd } : {}),
         ...(harness ? { harness: String(harness) } : {}),
         arguments: {
@@ -162,6 +216,7 @@ export function planToRunCards(rawPlan, {
           "",
           `计划目标：${plan.objective ?? plan.title ?? plan.planId}`,
           effectiveWorkspace ? `工作目录：${effectiveWorkspace}` : null,
+          `节律：${describeCadence(planCadence)}`,
           after.length ? `上游卡：${after.join(", ")}` : null,
           files.length ? `涉及文件：${files.join(", ")}` : null,
           "",

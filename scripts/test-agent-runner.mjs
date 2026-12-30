@@ -1925,6 +1925,14 @@ test("pod eligibility: refuses distinct billing keys, secret conflicts, distinct
   ]);
   assert.equal(v4.ok, false);
   assert.match(v4.reason, /no persona/);
+  // A non-dsh harness member must serve solo — the pod only hosts dsh, and
+  // absorbing an ACP member silently dropped its harness-native workspace.
+  const v5 = packPodEligibility([
+    ENTRY,
+    { ...ENTRY_B, metadata: { ...ENTRY_B.metadata, harness: "acp-claude-code" } },
+  ]);
+  assert.equal(v5.ok, false);
+  assert.match(v5.reason, /harness 'acp-claude-code'/);
 });
 
 test("pod compose: one home, N persona rows, union skills/MCP, byPreset tool faces, single credential writes", async () => {
