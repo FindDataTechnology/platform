@@ -13,7 +13,7 @@
 | plain work 会话挂平台义务 MCP 行 | 已实现（`work-mcp.mjs: buildPlatformObligationsPlan` + `work-session.mjs` 合并） |
 | 车道名/传输映射 + Windows 基础 env | 已实现（`acp-mcp-rows.mjs`、`stdio-mcp-env.mjs`） |
 | 单测 | 98 pass / 0 fail（`facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,ability-endpoints,platform-connections,work-session}.test.mjs`） |
-| 真机纵切卡 | **pass**：`ability-endpoint-registry-win-xinru3-r2-20261231`，4/4 验收项，`verdict.outcome=pass` |
+| 真机纵切卡 | **pass ×2**：`ability-endpoint-registry-win-xinru3-r2-20261231`（分支 dist `6EF7ADAEE928`）与 `ability-endpoint-registry-win-xinru3-r3-20261231`（合并 origin/main 后重建 dist `CC5954AA1CBD`），均 4/4 验收项、`verdict.outcome=pass` |
 
 真机落盘证据（`win-xinru3` 的 `C:\facet\ws\facet\mcp-proof.txt`）：
 
@@ -24,7 +24,7 @@ library first=doc-registry-proof-20261231
 REGISTRY_OK
 ```
 
-`verdict`（`work show` 读回，2026-12-30T23:40:45Z）：
+`verdict`（`work show` 读回；r2 = 2026-12-30T23:40:45Z，r3 = 2026-12-30T23:51:27Z，两轮都是 4/4）：
 
 ```json
 {"outcome":"pass","items":[
@@ -104,12 +104,15 @@ win-xinru3 / win-xinru2-acp / win-admin            Mac (100.64.0.2)
 
 | 节点 | dist sha256 前 12 | 注册表 | 状态 |
 | --- | --- | --- | --- |
-| `win-xinru3` | `6EF7ADAEE928`（覆盖两处 dist 目录） | 432 B 无 BOM | task `facetwork` Running；真机卡 pass |
-| `win-xinru2-acp` | `6EF7ADAEE928` | 432 B | task `facetwork-xinru2` Running，心跳正常 |
-| `win-admin` | `6EF7ADAEE928` | 432 B | task `facetwork` Running（豆包账号额度耗至 2027-01-05，只做非模型验证） |
+| `win-xinru3` | `CC5954AA1CBD`（合并 main 后；覆盖两处 dist 目录） | 432 B 无 BOM | task `facetwork` Running；r2/r3 真机卡 pass |
+| `win-xinru2-acp` | `CC5954AA1CBD` | 432 B | task `facetwork-xinru2` Running，心跳正常 |
+| `win-admin` | `CC5954AA1CBD` | 432 B | task `facetwork` Running（豆包账号额度耗至 2027-01-05，只做非模型验证） |
 
-dist 构建：`FACET_ESBUILD=…/esbuild node scripts/build-facet-cli.mjs` → `facet/cli/dist/facet.js` 4,707,903 B，
-sha256 `6ef7adaee9283cd0…`。铺法：`facet/cli/dist` 打包 zip → 各节点 `C:\facet\cache\facet-dist-6ef7adae.zip`
+两轮 dist：
+- `6EF7ADAEE928`（4,707,903 B）—— 特性分支 `feat/ability-endpoint-registry` 上构建，r2 卡 pass；
+- `CC5954AA1CBD`（4,713,827 B）—— `adcbd0996d` 合并 `origin/main` 后重建，铺三台后 r3 卡 pass。
+
+铺法：`facet/cli/dist` 打包 zip → 各节点 `C:\facet\cache\facet-dist-<sha>.zip`
 → 解压复制到 `@finddatatechnology/facet/dist`（pnpm 实路径 + 顶层各一份）→ 重启任务。
 
 ## 复现
@@ -124,7 +127,7 @@ node --test facet/cli/{acp-mcp-rows,stdio-mcp-env,acp-obligations,work-mcp,abili
 
 # 真机卡（已跑过，留档）
 FACET_WORK_STORE_URL='postgres://…@127.0.0.1:5432/facet_work?schema=fleet' \
-  node facet/cli/dist/facet.js work show ability-endpoint-registry-win-xinru3-r2-20261231 --space tide --json
+  node facet/cli/dist/facet.js work show ability-endpoint-registry-win-xinru3-r3-20261231 --space tide --json
 # → lastRunState=committed / verdict.outcome=pass / lastHolder=win-xinru3
 ```
 
