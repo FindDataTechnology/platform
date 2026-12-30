@@ -1,0 +1,85 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "id": "pkt-003-change-summary",
+  "title": "变更摘要",
+  "blocks": {
+    "summary": "补齐故事 us-wxr-tenant-policy-conflict：共享租户配额账本的 declarePolicy 由后写覆盖改为冲突检测——不一致声明返回结构化 POLICY_CONFLICT 且保持原策略、写入冲突记录；相同声明幂等；TenantFairQueue 同步冲突发出 tenant_policy_conflict 事件，snapshot 暴露冲突记录；仅显式 force:true 才更新。",
+    "changes": [
+      {
+        "area": "agent-runner/tenant-quota-ledger.mjs",
+        "description": "新增导出 TENANT_POLICY_CONFLICT；TENANT_QUOTA_LEDGER_TABLES 增加 policyConflicts / scheduler 两表并由 ensureSchema 建表；declarePolicy 增加 force/runnerId 参数与冲突检测：相同幂等返回 unchanged，不同且未 force 记录冲突（policyConflicts 表 + 进程内 history）并抛 err.code=POLICY_CONFLICT（err.existing/requested/conflict），force:true 才更新并返回 previous；新增 listPolicyConflicts；snapshot 增加 policyConflicts 视图。"
+      },
+      {
+        "area": "agent-runner/scheduler.js",
+        "description": "TenantFairQueue.declare() 同步共享账本时携带 runnerId；捕获 POLICY_CONFLICT 时发出 tenant_policy_conflict 事件（payload tenant/code/existing/requested）。"
+      },
+      {
+        "area": "agent-runner/test/tenant-policy-conflict.test.mjs（新增）",
+        "description": "真实 PostgreSQL 隔离 schema、两个连接池共享账本：A1 冲突拒绝不覆盖 + 冲突记录 + force 覆盖；A2 相同声明幂等 + 调度器事件 + snapshot 可见冲突。"
+      },
+      {
+        "area": "scripts/test-wanxing-runtime-stories.mjs",
+        "description": "登记 us-wxr-tenant-policy-conflict.A1/.A2 探针（真跑 node --test）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test agent-runner/test/tenant-policy-conflict.test.mjs",
+        "result": "tests 2 / pass 2 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-policy-conflict --scenario A1",
+        "result": "pass us-wxr-tenant-policy-conflict.A1",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-tenant-policy-conflict --scenario A2",
+        "result": "pass us-wxr-tenant-policy-conflict.A2",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-concurrency=1 agent-runner/test/*.test.mjs",
+        "result": "tests 262 / pass 260 / fail 0 / skipped 2（仅真机 Windows/Linux 专属用例在 macOS skip）",
+        "status": "passed"
+      },
+      {
+        "command": "openspec validate tenant-policy-conflict --strict",
+        "result": "Change 'tenant-policy-conflict' is valid",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "冲突事件仅在调度器进程内回调触发，跨副本需查询账本 conflicts 表或 snapshot。",
+      "force 覆盖目前只有账本 API，尚无管理 CLI/HTTP 入口。"
+    ],
+    "followUps": [
+      "冲突运维查询面与 force 管理入口可在后续迭代暴露到 fleet status/管理面。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "tenant-policy-conflict-test",
+      "path": "../../../../../agent-runner/test/tenant-policy-conflict.test.mjs"
+    },
+    {
+      "id": "tenant-quota-ledger",
+      "path": "../../../../../agent-runner/tenant-quota-ledger.mjs"
+    },
+    {
+      "id": "wanxing-runtime-stories",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    }
+  ]
+}
