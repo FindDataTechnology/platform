@@ -232,3 +232,10 @@ harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stat
 `quota notice in turn text: 本月额度已用完`，内核记成 `stateReason:"quota_exhausted"`、
 `failureClass:"quota_exhausted"`（`audit` 的 `infraFailed` 计入），不算验收不通过；`work resume` 重排后
 第二次（`runs:2`）committed，产物 `output/content/_smoke/plan-c.txt` 内容为 `plan-a+plan-b`。
+
+**单卡 workspace 实测（同日，`plan-cardws-e2e-20261231`）**：计划顶层 `workspace` = `output/content`，
+`card-a` 自己声明 `workspace` = `output/content/_smoke`，`card-b` 不声明。物化后 `card-a` 的
+`input.cwd`/提示词都是 `_smoke`、`card-b` 都是 `content`；两卡同一 tick（19:18:12Z）被拾取并行跑，
+`card-a` 在 `_smoke/plan2-a.txt` 写成 `card-ws-a`，`card-b` 相对 `content` 根在 `_smoke/plan2-b.txt`
+写成 `card-ws-b`，分别 committed。被 reverify 卡取代的三张旧失败卡（ep02 / dom-cs / web-pages）
+已 `work cancel` 收口为 abandoned，台账 `content-ops` 的 `infraFailed` 归零。
