@@ -770,6 +770,12 @@ jobs:
       - name: Install facet/web dependencies
         run: npm --prefix facet/web install --ignore-scripts
 
+      # The verification mapped-node step (and any gate test spawning the
+      # facet CLI) imports facet/cli/facet.js, whose own package lock carries
+      # @finddatatechnology/run-card. Root npm ci does not cover facet/cli.
+      - name: Install facet CLI dependencies
+        run: npm --prefix facet/cli ci
+
       - name: Typecheck (web)
         run: npm run typecheck
 
