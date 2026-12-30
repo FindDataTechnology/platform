@@ -1,5 +1,25 @@
 # Changelog
 
+#### Changed
+
+- 额度打满的修复（`packages/facet-kernel/src/work.js`：`failureRetryAt` + `quota_rearm`/`quota_backoff`）随新 bundle 铺到三台 ACP 节点（`win-admin` / `win-xinru2-acp` / `win-xinru3`，`facet.js` sha256 前 12 位均为 `173A3D5D46AE`），三台心跳 ≤20s。
+- 真卡复验（win-admin 账号正处额度冷却）：`win-admin-quota-rearm-1` 结算为 `state=pending`、`failureClass=quota_exhausted`、`failureRetryAt=nextAt=2027-01-04T20:53:00Z`（本地 2027-01-05 04:53）、`quotaRearms=1`——不再是 `predicate_failed` 永久判死。对照：xinru3 账号有额度，`win-xinru3-quota-rearm-2` 走通 ACP 判 `committed`。
+- 铺包时发现两条环境事实（写进 `docs/verification/quota-recovery-window.md`）：卡片默认 `FACET_WORK_GIT_DELIVERY=1`，而 xinru3 的项目目录没有 git origin，任何未 `input.gitDelivery:false` 的卡会在起 ACP 之前就以 `GIT_FETCH_FAILED` 判 `agent_failed`；win-admin 的 npm 装法吃不下 `npm i <tgz>`（`Invalid Version:`），改为解包覆盖 dist。
+
+#### Added
+
+- `scripts/onboard-acp-node.sh`：把「接一台 Windows 机器成 doubao-acp 执行节点」从一台一遍的手工流程收敛成一条命令，`check` 只预检不动机器、`onboard` 走预检→停同机旧节点→下发 bootstrap→注册→台账验收。验收不认「台账里有这个 nodeId」，必须 online、能力含 `doubao-acp`、且心跳在 90s 内是新的，避免残留心跳被当成成功。
+- 该脚本绕过三个反复踩到的坑并写进注释：远端 PowerShell 用 `-EncodedCommand` 而不是 `powershell -`（后者从 stdin 流式读脚本，脚本里一调外部 exe 就会吞掉剩余脚本，表现为输出断在第一行外部命令）；Windows 侧输出是 CRLF，解析前必须剥 `\r`，否则 `ok` 匹配不上、空值被判成非空；重装过的机器 ssh config 里没有 IdentityFile，`BatchMode` 下会直接 Permission denied，用 `SSH_IDENTITY` 显式给私钥。
+- 实测：`check xinru2-win` 全绿；`onboard xinru3-win` 两次 `BOOTSTRAP_EXIT=0`，台账验收输出 `win-xinru3 online，心跳 90s 前，能力含 doubao-acp`。`win-admin`（3s）、`win-xinru2-acp`（18s）、`win-xinru3`（70s）三台 ACP 节点心跳均为新鲜。
+
+### Unreleased
+
+#### Added
+
+- bootstrap：补齐节点真正能跑卡的前置条件——自动探测 PortableGit 并把 `git` 预置进启动器 PATH；`-Root` 与各 project 目录缺失时自动创建；目录不是 git 工作树时就地 `init`+初始提交（`-NoGitInit` 可关）；git 探测段的原生命令 stderr 不再触发 NativeCommandError 中断脚本。此前这些缺失会让卡以 `NOT_GIT_REPOSITORY` 直接判失败。
+
+# Changelog
+
 All notable changes to the Agent Cluster Platform will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
@@ -15,6 +35,7 @@ verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change �
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **bootstrap 容忍 `schtasks` 提示**：任务不存在/已停止时 schtasks 往 stderr 写中文提示，`$ErrorActionPreference='Stop'` 会把它当异常终止脚本（首次装机必踩），第 4 步临时降级为 `Continue` 并按 `$LASTEXITCODE` 判失败。
 - **`scripts/bootstrap-facet-node.ps1` 不再强制依赖 Git Bash**：`-BashPath` 留空即自动探测，探测不到就生成纯 cmd 的 `start-node.cmd`（环境变量用 `set "K=V"` 注入，ACP 规格 JSON 原样传入），`node-run.cmd` 转而 `call` 它；有 bash 时行为不变。用于只有 PortableGit cmd 部分（无 bash.exe）的节点。
 - **`scripts/verify-on-windows.sh`**：一条命令把 change 验收发到有能力机器（默认 windows-admin）跑、
   把带机器标识的回执 `--import` 回来，并按 `pass > env_gated > fail` 打印每个 change 的判词与机器来源；

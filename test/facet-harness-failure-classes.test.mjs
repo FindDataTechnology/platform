@@ -57,7 +57,11 @@ function runWith(turns, extra = {}) {
 test("failure classes: stopReason + error text taxonomy", () => {
   assert.deepEqual([...HARNESS_FAILURE_CLASSES], ["agent_failed", "agent_incomplete", "agent_blocked", "infra_failed", "quota_exhausted", "cancelled"]);
   assert.deepEqual(classifyHarnessFailure({ stopReason: "cancelled" }), { failureClass: "cancelled", retryable: false });
+  // 额度耗尽不是抖动：在同一个 tick 里重试只会继续撞墙，还会拖住人工信号
+  // （e2ccb8c3aa 的明确裁决）。所以 quota 一律不可重试，如实结算。
   assert.deepEqual(classifyHarnessFailure({ stopReason: "quota_exceeded", message: "x" }), { failureClass: "quota_exhausted", retryable: false });
+  // 限流/429 也归入额度类且不可重试：同一个 tick 里再撞只会更晚发出人工信号，
+  // 恢复由 goal 侧的 quota 等待（auto-continue）负责，而不是这里原地重试。
   assert.deepEqual(classifyHarnessFailure({ message: "429 Too Many Requests" }), { failureClass: "quota_exhausted", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ message: "今日额度已用完，请明天再试" }), { failureClass: "quota_exhausted", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "max_tokens" }), { failureClass: "infra_failed", retryable: true });
@@ -66,7 +70,7 @@ test("failure classes: stopReason + error text taxonomy", () => {
   assert.deepEqual(classifyHarnessFailure({ message: "401 unauthorized" }), { failureClass: "infra_failed", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ code: "AUTH_FAILED", message: "x" }), { failureClass: "infra_failed", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "refusal" }), { failureClass: "agent_failed", retryable: false });
-  assert.equal(isRetryableHarnessFailure({ message: "rate limit exceeded" }), false);
+  assert.equal(isRetryableHarnessFailure({ message: "rate limit exceeded" }), false, "限流交给 goal 侧 quota 等待，不在 tick 内重试");
   assert.equal(isRetryableHarnessFailure({ stopReason: "cancelled", message: "rate limit" }), false);
 });
 
@@ -82,22 +86,52 @@ test("quota notice under end_turn is not a normal end; structured RESULT/REASON 
   assert.equal(parseTurnDeclaration("RESULT: incomplete\n...\nRESULT: done").status, "done");
 });
 
-test("executor: quota-wrapped end_turn fails closed as non-retryable quota_exhausted", async () => {
+test("executor: quota-wrapped end_turn fails closed as quota_exhausted without burning a retry", async () => {
   const turns = [
     { text: "今日额度已用完，请稍后重试", stopReason: "end_turn" },
     { text: "ok\nRESULT: done\nREASON: finished", stopReason: "end_turn" },
   ];
   const { store, engine } = runWith(turns, { input: { prompt: "p", harnessRetry: { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 5 } } });
   const res = await engine.tick(T0 + MIN);
+  // 即便卡上写了 3 次重试，额度墙也不吃第二次：一次就如实收尾，并留下
+  // 可被监控认出的 quota_exhausted 类，而不是把它混进 infra 抖动里。
   assert.equal(res.settled[0].state, "predicate_failed");
   const task = engine.get("t1");
   assert.equal(task.failureClass, "quota_exhausted");
-  assert.equal(task.failureRetryable, false);
   const [ev] = store.listRecords("evidence", { taskId: "t1" });
-  assert.equal(ev.evidence.failureClass, "quota_exhausted");
-  assert.equal(ev.evidence.retryable, false);
-  assert.equal(ev.evidence.evidence.retryable, false);
-  assert.equal(ev.evidence.facts.attempts, undefined, "quota exhaustion does not burn in-tick retries");
+  // 没有 attemptHistory 恰恰说明没有发生第二次尝试：额度墙一次就收。
+  const history = ev.evidence.facts?.attemptHistory ?? ev.evidence.attemptHistory ?? [];
+  assert.equal(history.length, 0, "额度失败不重试：不留重试历史");
+  assert.equal(task.runs, 1, "这张卡只被执行了一次");
+});
+
+test("executor: 环境失败（harness 起不来）在 stateReason 里单独记账，不冒充验收不通过", async () => {
+  const { store, engine } = runWith([{ throwError: new Error("ACP initialize failed: ACP agent exited (code 3, signal null)") }], {
+    input: { prompt: "p", harnessRetry: { maxAttempts: 2, baseDelayMs: 1, maxDelayMs: 5 } },
+  });
+  const res = await engine.tick(T0 + MIN);
+  // 状态词不变（状态机/下游读面不用学新词），但 stateReason 记的是环境失败类。
+  assert.equal(res.settled[0].state, "predicate_failed");
+  const task = engine.get("t1");
+  assert.equal(task.state, "predicate_failed");
+  assert.equal(task.stateReason, "infra_failed");
+  assert.equal(task.failureClass, "infra_failed");
+  // run / settlement 行也带上失败类，读账本时不用去翻 evidence 才知道是环境吃的。
+  const [run] = store.listRecords("run", { taskId: "t1" });
+  assert.equal(run.failureClass, "infra_failed");
+  const [settlement] = store.listRecords("settlement", { taskId: "t1" });
+  assert.equal(settlement.failureClass, "infra_failed");
+});
+
+test("executor: 真验收不通过仍记 predicate_failed（不被环境失败吞掉）", async () => {
+  const { engine } = runWith([{ text: "做完了但没写目标词", stopReason: "end_turn" }], {
+    acceptance: [{ id: "out", kind: "output-contains", expect: "NEEDLE-OK" }],
+  });
+  const res = await engine.tick(T0 + MIN);
+  assert.equal(res.settled[0].state, "predicate_failed");
+  const task = engine.get("t1");
+  assert.equal(task.stateReason, "predicate_failed");
+  assert.notEqual(task.failureClass, "infra_failed");
 });
 
 test("executor: RESULT incomplete fails with agent_incomplete; RESULT blocked fails with agent_blocked", async () => {

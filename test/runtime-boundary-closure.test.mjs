@@ -52,6 +52,19 @@ test("profile carries explicit deny rules after the allow block", () => {
   assert.match(profile, /subpath .*\.claude\/settings\.json/);
 });
 
+test("doubao 自己的会话库 ~/Doubao/chats 在 deny 之后单独放行，~/Doubao 其余仍然禁写", () => {
+  const { home, cwd } = world();
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin" });
+  const chats = path.join(home, "Doubao", "chats");
+  assert.deepEqual(policy.writeReAllows, [chats], "只开 chats 这一个子目录");
+  assert.ok(!policy.writeRoots.includes(path.join(home, "Doubao")), "整棵 ~/Doubao 不在写根里");
+  const profile = policy.osSandbox.profile ?? "";
+  const lastDeny = profile.lastIndexOf("(deny file-write*");
+  const lastAllow = profile.lastIndexOf("(allow file-write*");
+  assert.ok(lastAllow > lastDeny, "放行必须排在 deny 之后（SBPL 后者生效）");
+  assert.match(profile.slice(lastAllow), /subpath .*Doubao\/chats/);
+});
+
 test("requireOsSandbox fails closed instead of pretending enforcement", () => {
   const { home, cwd } = world();
   assert.throws(

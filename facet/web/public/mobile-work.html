@@ -130,6 +130,9 @@
     committed: "已完成", predicate_failed: "验收未通过", abandoned: "已取消", not_executed: "未执行",
   };
   const TERMINAL = new Set(["committed", "predicate_failed", "abandoned", "not_executed"]);
+  // 环境失败（harness 没起来 / 额度墙 / 被取消 / worker 死掉）这轮没有验收结论，
+  // 状态词仍是 predicate_failed，但标签不要写成"验收未通过"。
+  const ENV_FAILURE_REASONS = new Set(["infra_failed", "quota_exhausted", "cancelled"]);
   const state = { machines: [], projects: [], tasks: [], composeProject: null, detailId: null, detailTimer: null };
 
   function el(tag, attrs, ...children) {
@@ -178,8 +181,9 @@
   }
   function clearErr() { $("err").hidden = true; $("err").textContent = ""; }
 
-  function statePill(s) {
-    return el("span", { class: `state ${s}` }, STATE_LABEL[s] || s || "未知");
+  function statePill(s, reason) {
+    const label = s === "predicate_failed" && ENV_FAILURE_REASONS.has(reason) ? "环境失败" : (STATE_LABEL[s] || s || "未知");
+    return el("span", { class: `state ${s}`, title: reason && ENV_FAILURE_REASONS.has(reason) ? `执行环境失败（${reason}），这轮没有验收结论` : null }, label);
   }
 
   function fmtTime(iso) {
@@ -238,7 +242,7 @@
         el("div", { class: "top" },
           el("span", { class: `dot ${dotCls}` }),
           el("span", { class: "name" }, p.project),
-          latest ? statePill(latest.state) : null,
+          latest ? statePill(latest.state, latest.stateReason) : null,
           el("span", { class: "last" }, p.recent && p.recent.length ? `${p.recent.length} 条最近` : ""),
         ),
         el("div", { class: "row" },
@@ -258,7 +262,7 @@
     }
     for (const t of state.tasks) {
       box.append(el("div", { class: "task", role: "button", onclick: () => openDetail(t.id) },
-        statePill(t.state),
+        statePill(t.state, t.stateReason),
         el("div", { class: "ttl" }, t.title || t.id),
         el("div", { class: "sub" }, `${t.project || "?"}${t.node ? " · " + t.node : ""}`),
       ));
@@ -363,7 +367,7 @@
     const verdictItems = (t.verdict && t.verdict.items) || [];
     const rows = [
       el("div", { class: "line" },
-        el("span", { class: "k" }, "状态"), el("span", { class: "v" }, statePill(t.state), t.stateReason ? ` ${t.stateReason}` : "")),
+        el("span", { class: "k" }, "状态"), el("span", { class: "v" }, statePill(t.state, t.stateReason), t.stateReason ? ` ${t.stateReason}` : "")),
       detailLine("项目", t.project),
       detailLine("机器", t.node || "等待机器领取"),
       detailLine("harness", t.harness),

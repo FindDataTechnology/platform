@@ -58,8 +58,9 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 11
-updated: 2026-12-29
+version: 12
+updated: 2026-12-31
+pattern: analysis-workbench@0.1.0
 
 vision: >-
   营销运营在一处看到境外采购信号、可查的实体目录与可承接咨询的公开落地页；
@@ -369,6 +370,10 @@ user_stories:
 
 
 history:
+  - version: 12
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 11
     date: '2026-12-29'
     note: >-

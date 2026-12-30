@@ -137,7 +137,7 @@ node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 ## 7. "排了却没跑"：一次性卡当场到期 + 一条 worker 服务多条 lane + `audit`
 
 上面的入口解决的是"卡怎么进来"，这一段解决"进来之后会不会真的跑"。当晚在真实台账上
-抓到两种死法，看板上都只是 `pending`，和"还没到点"长得一模一样：
+抓到三种死法，看板上都只是 `pending` 或 `working`，和"还没到点""真在跑"长得一模一样：
 
 **死法一：没有 cadence 的卡永久不到期。** `declare` 时 `nextAt = cadence ? … : null`，
 而 `tick` 的取卡条件是 `task.nextAt && due`，于是"声明即永久沉默"。一次性的卡本来就
@@ -152,12 +152,53 @@ node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 `{ multi: true, spaces, lanes }`；心跳里也带上 `spaces`，控制面才分得清"这条 lane 有人"
 和"这条 lane 是孤儿"。写命令（declare/update/cancel/…）仍只认一条 lane，多给直接报错。
 
-**`facet work audit`**：把这两类死法变成可监控的输出。按 space 给出
+**死法三：卡在 `working`、宿主已经死了。** 上面两条修完、把新 worker 起起来之后，
+真实台账上立刻又露出一张 `working` 卡：租约持有者是一个已经退出的 CLI 进程
+（`work-cli:61772`），`leaseExpiresAt` 早过期，可 `recoverStaleWorking` 只扫引擎的
+**主** `space`，于是在次 lane（`content-ops`）里它永远不会被回收——一张死卡顶着
+`working` 躺着，看板上和真在跑一模一样。两处一起修：`recoverStaleWorking(now, lane)`
+按 lane 扫，单 lane tick 传自己的 lane，`recoverStale()` 覆盖全部被服务的 lane。
+
+**死法四：跑了、产物也在，却被判成失败。** 上面三条修完，`content-ops` 那批卡真的跑起来了，
+产物也确实落盘（`output/content/{EP02-platform-film,DOM-CS,WEB}/*.md` 都在，非空），可判定还是
+`artifact-exists fail`——因为卡里没声明 `input.cwd`，相对产物路径就按 worker 的 cwd
+（`~/.facet/runtime/content-lane`）解析，而 agent 是照 prompt 在内容仓库里写的。产物对、判定错，
+台账上却只表现为一张 `predicate_failed` 的卡。口径不动（仍按运行上报的 workspace 解析），
+但 `declare` 现在当场把这条说出来：卡里是相对产物路径又没声明 `input.cwd` 时返回 `warnings`，
+声明了 cwd 就静默。
+
+**`facet work audit`**：把三类死法变成可监控的输出。按 space 给出
 `pending / due / dead / working / failed / abandoned / nextAt`、谁在服务（live 节点的
 `spaces` 心跳，本机 driver 则看未过期的 tick 租约），以及 `problems`：
 
 - `pending_without_window` — pending、未暂停、`nextAt` 为空：任何 tick 都不可能取到它；
+- `stale_working` — `working` 但租约已过期（或压根没有到期时间）：宿主没了，卡也回不来；
 - `unserved_space` — 有到期卡，但没有任何 live 节点服务这条 lane。
 
 有任何问题退出码为 1，cron / 监控可以直接盯这个命令，不必读 prose。默认扫全台账，
 `--space a,b` 只看指定的几条。
+
+## 8. 环境失败不冒充验收不通过
+
+上面四种死法修完，`content-ops` 里那批卡读起来仍像「内容做出来被打回」：
+`state: predicate_failed`，`verdict.outcome: fail`，一两条 `artifact-exists fail`。
+真实原因是 harness 根本没起来——`ACP initialize failed: ACP agent exited (code 3)`，
+重试三次都起不来，这轮压根没出过验收结论。两种失败在台账上同名，人眼和监控都分不开。
+
+**修法：状态词不动，`stateReason` 记环境失败类。** 状态机与所有下游读面继续用
+`predicate_failed`（不为每种失败加一个新状态），但在结算时把 `failureClass` 属于
+`infra_failed / quota_exhausted / cancelled`（`ENVIRONMENT_FAILURE_CLASSES`：
+harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stateReason` 直接记成该类名，
+不再写 `predicate_failed`；`run` 和 `settlement` 行同时带上 `failureClass` 字段，
+`facet work audit` 每条 lane 多一个 `infraFailed` 计数（`failed` 里有多少是环境吃的）。
+读面跟着改口径：`workNextAction` 与移动端状态标签对这类卡说「环境失败，这轮没有
+验收结论，重排/重试即可」，不再说「验收未通过」。真验收不通过（产物在、断言不过）
+仍然记 `predicate_failed`，两类分得开。
+
+**顺带：ACP code 3 的根因是默认沙箱。** `lib/runtime-sandbox.js` 的
+`workspaceWrites: "task-cwd-only"` 策略把 `~/Doubao` 整棵列进写禁列表，
+而 doubao CLI 必须创建 `~/Doubao/chats/<date>/new-chat-N` 才能起会话；被拒后它报的是
+误导性的 `auth_unavailable`，然后 exit 3。`~/Doubao/chats` 是 doubao 的会话库
+（等价于 `~/.claude/projects`），属于 agent 状态不是任务产物：按 SBPL 后者生效，
+在 deny 块之后再单独 `(allow file-write* (subpath …/Doubao/chats))` 放行这一个子目录，
+`~/Doubao` 其余部分继续禁写。实测沙箱内 ACP `start()` 从 ~52s 失败变为 ~52s 成功。

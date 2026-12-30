@@ -1,0 +1,14 @@
+# us-wxr-deploy-convergence 故事场景证据声明（story-evidence-binding 格式）。
+# A1/A2 均已真跑通过（fd-wanxing origin/main e0f7e2c，sprint-1798607877488 落地
+# /readyz + /metrics + 统计迁 PG 后复跑转绿；见 proposal.md「当前真跑结论」）。
+scenarios:
+  - story: us-wxr-deploy-convergence
+    scenario: A1
+    kind: command-succeeds
+    command: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1
+    expect: "pass"
+  - story: us-wxr-deploy-convergence
+    scenario: A2
+    kind: command-succeeds
+    command: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A2
+    expect: "pass"

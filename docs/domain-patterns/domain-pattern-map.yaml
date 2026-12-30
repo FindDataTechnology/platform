@@ -1,6 +1,6 @@
 schema: domain-pattern-map/v1
 version: 0.1.0
-status: draft
+status: active
 updated: 2026-12-31
 source: web/public/domains.json
 note: "首版建议对照；领域落地时在各自蓝图声明 pattern: <id>@<version>，换范式走迁移。"
@@ -49,6 +49,10 @@ domains:
     line: facet
     state: surface-only
     pattern: surface-entry@0.1.0
+    exempt:
+      reason: "平台/市场入口域，产品蓝图在产品级（product-blueprints/facet-*.yaml）维护，暂无独立领域蓝图；首版只做对照不 pin"
+      owner: planning-packs
+      expiresAt: "2027-03-31"
   commitment-market:
     line: facet
     state: surface-only
@@ -65,6 +69,10 @@ domains:
     line: base
     state: surface-only
     pattern: surface-entry@0.1.0
+    exempt:
+      reason: "平台入口域，产品蓝图在产品级（product-blueprints/yizuo.yaml）维护，暂无独立领域蓝图；首版只做对照不 pin"
+      owner: planning-packs
+      expiresAt: "2027-03-31"
   erp:
     line: erp
     state: surface-only

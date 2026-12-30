@@ -1,0 +1,81 @@
+# 额度打满不是"做错了"：端到端验收（新内核铺到三台 ACP 节点 + 真卡复验）
+
+`openspec/changes/quota-recovery-window` 的内核改动只进了仓里、没铺到节点，节点上跑的是旧的
+`@finddatatechnology/facet` dist，所以真卡上一直看不到 `failureRetryAt`。这份记录讲清：新 dist
+怎么出的、铺到了哪三台、真卡上看到了什么。
+
+## 结论先行
+
+| 节点 | 跑的 dist（facet.js sha256 前 12 位） | 2026-12-31 01:5x 心跳 | 备注 |
+| --- | --- | --- | --- |
+| `win-admin` | `173A3D5D46AE`（新） | 1s | 原 npm 装的 0.5.6（`DB742B2812BF`）已替换 |
+| `win-xinru2-acp` | `173A3D5D46AE`（新） | 15s | pnpm `file:` 装法，换 tgz 重装 |
+| `win-xinru3` | `173A3D5D46AE`（新） | 10s | 同上 |
+
+真卡证据（**win-admin**，它的豆包账号正是额度耗尽的那台）：
+
+```
+work show win-admin-quota-rearm-1
+  state          = pending               ← 不是 predicate_failed 永久判死
+  failureClass   = quota_exhausted
+  failureReason  = "quota notice in turn text: 免费额度已用完"
+  failureRetryAt = 2027-01-04T20:53:00Z  ← 本地 2027-01-05 04:53，来自那 1191 字提示原文
+  nextAt         = 2027-01-04T20:53:00Z  ← 卡自己排到恢复点
+  quotaRearms    = 1                     ← 重排计数（上限 2）
+  runs           = 1
+```
+
+同一批操作里的对照：**win-xinru3** 的豆包账号有额度，钉在它上面的真卡
+`win-xinru3-quota-rearm-2` 走通了整条 ACP（`committed` / verdict pass，输出里贴回了
+`10_1_0_13` 与 `administrator`）——说明新 dist 在成功路径上没问题，不是"把卡都改坏了"。
+
+## 怎么出的包、怎么铺的
+
+```bash
+# 1) 出包（完整树，切在 main）
+node scripts/build-facet-cli.mjs          # facet/cli/dist/facet.js 含 quota_rearm/quota_backoff/failureRetryAt
+cd facet/cli && npm pack --pack-destination /tmp   # finddatatechnology-facet-0.5.6.tgz（sha256 04301a78…）
+
+# 2) 铺（三台各自，按它原本的安装方式，不换工具）
+#   xinru2 / xinru3：备份 C:/facet/cache/facet-0.5.6.tgz → scp 新 tgz → pnpm install --dir C:/facet/facet-app
+#   win-admin：解包 tgz，把 package/dist/* 覆到 C:/facet/app/node_modules/@finddatatechnology/facet/dist/
+# 3) 重启 facetwork 计划任务（只杀 `work up` 那两个 node，不杀 xinru2 的旧 fleet node）
+```
+
+铺完后三台 `Get-FileHash dist/facet.js` 都是 `173A3D5D46AE`（本地构建值），`facet --version`
+回 `0.5.6`，`work nodes --space tide` 三台 online、心跳 ≤ 20s。
+
+## 这一轮撞到的两个坑（值得记）
+
+### 1. 卡的 `gitDelivery` 默认开着，但 xinru3 的项目目录没有 origin
+
+第一张真卡（`win-xinru3-quota-rearm-1`）拿了 node 就被判 `agent_failed`，`failureReason` 是：
+
+```
+project '(local)' git delivery preparation failed: GIT_FETCH_FAILED: git fetch origin main failed (exit 128):
+fatal: 'origin' does not appear to be a git repository
+```
+
+机制：`FACET_WORK_GIT_DELIVERY=1` 是从机器 User 级环境变量继承来的（旧 cdp 时代留下），
+而 `win-xinru3` 上 `C:/facet/root`、`C:/facet/ws/facet` 都只是 `git init` 过的本地仓，`git remote -v` 为空。
+所以**任何没显式关掉 gitDelivery 的卡，在这台机器上都会在起 ACP 之前就死**——这跟额度无关，
+是这台的 git 交付前置没配好。
+
+绕法（卡级开关，本就是给这种场景留的）：`input.gitDelivery: false`。第二张卡带上它就真跑进了 ACP。
+**未动**：要不要给 xinru3 的项目目录配一个真 origin（gitee 或内网源）——那是环境口径，待定。
+
+### 2. win-admin 装法不同，`npm install <tgz>` 报 `Invalid Version:`
+
+win-admin 是 npm 装的（`C:\facet\app`，`dependencies: ^0.5.6`），换 tgz 时
+`npm install C:\facet\root\facet-0.5.6.tgz` 报 `npm error Invalid Version:` 没进下去（它的
+package.json 里还有 `allowScripts` 这类字段）。改用：系统 `tar.exe` 解开 tgz → 直接覆盖
+`node_modules/@finddatatechnology/facet/dist/*` 与 `package.json` → 校验 hash。没有绕道改依赖。
+
+（`tar.exe` 要用 `C:\Windows\System32\tar.exe`：PATH 里的 GNU tar 会把 `C:` 当远程主机名。）
+
+## 还没做 / 边界
+
+- `win-xinru3` / `win-xinru2-acp` 上没有"额度耗尽"的真实场景可复现（这两台账号有额度），
+  `quota_rearm` 的真卡证据只有 win-admin 这一条。
+- `gitDelivery: false` 是绕法不是解法：xinru3 要真接带 git 交付的开发卡，得先给它配可用的 origin。
+- 循环卡（`quota_backoff`）的真卡证据没做——需要有循环 cadence 的卡 + 额度耗尽同时发生。

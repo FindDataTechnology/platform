@@ -63,6 +63,17 @@ test("recall JSON is rendered as bullets, not raw braces", async () => {
   assert.ok(!out.text.includes('"pages"'), "the raw JSON envelope must not reach the prompt");
 });
 
+test("empty recall envelope is absence, never a JSON-shaped preface", async () => {
+  // 2026-12-31 生产实测的缺陷：pages=[] 时旧代码 fallback 到 raw 文本，把
+  // `{ "pages": [], "total": 0 }` 当成 6 条「岗位记忆」注入首轮 prompt。
+  const payload = JSON.stringify({ pages: [], observations: [], total: 0, truncated: false });
+  const out = await buildMemoryPreface({ url: "http://m", token: "t", fetchImpl: mcpOk(payload), log: quiet });
+  assert.equal(out.text, "");
+  assert.equal(out.entries, 0);
+  assert.notEqual(out.source, "mcp-recent");
+  assert.ok(!out.text.includes('"pages"'), "an empty envelope must not reach the prompt");
+});
+
 test("renderPrefaceMarkdown returns empty for empty body", () => {
   assert.equal(renderPrefaceMarkdown("   ", { source: "mcp-recent", entries: 0 }), "");
   assert.match(renderPrefaceMarkdown("- a", { source: "http-digest", entries: 1 }), /^## 岗位记忆/);

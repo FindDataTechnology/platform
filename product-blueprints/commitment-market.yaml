@@ -5,8 +5,9 @@
 #   本文件          = 市场本体：承诺、竞价、在险额与裁决的市场规则（不含求职者工具）
 # 领域档案见 web/public/domains.json#commitment-market；登记账能力见 fd-commitment-registry。
 schema: product-blueprint/v1
-version: 2
-updated: 2026-12-15
+version: 3
+updated: 2026-12-31
+pattern: transaction-fulfillment@0.1.0
 
 vision: >-
   承诺市场是「可裁承诺」的交易基础设施：需求方把岗位立成承诺（交付/拒收、判据及版本、期限、在险额），
@@ -52,6 +53,10 @@ uses:
     - commitment-market
 
 history:
+  - version: 3
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=transaction-fulfillment@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 2
     date: '2026-12-17'
     note: 三条 ready 故事挂 commitment-market-story-evidence（双侧登记）；6 条场景判据（fd-commitment-registry 在册语义）全部通过。

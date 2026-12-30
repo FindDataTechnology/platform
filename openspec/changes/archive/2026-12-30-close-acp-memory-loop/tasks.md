@@ -30,3 +30,5 @@
       在线上部署产物 `aa9c3fcd5697` 上按 manager 的真实调用序列取证：mint 403 → 回落 runner token → `source=mcp-recent entries=8 chars=1023 elapsed=1734ms`，首条为生产记忆里真实的 sprint 记录。1734ms 也证明 2500ms 超时修复是必要的（1200ms 会 abort 成空召回）。证据见 `evidence-production-wiring.md`。chat CLI 车道不构造记忆配置，preface 只在 manager 车道出现，属既有设计。
 - [x] 5.3 本机 spool 积压按设计回收，`memory.observations` 计数增长可查。
       探针场景 `ac-acp-memory-spool-durable`：服务不可达时 events 落盘（`persisted=true`），恢复后 replay 经真实 `/capture` 投递，spool 被清空（`cleared=true`），并校验服务端自报 `stored` 之和 > 0 —— 观察项确实落库，而不是只看文件消失。
+
+- [ ] 5.4 生产（集群 runner）首轮实证：ACP spawn 必须每次留一行 `memory mount mounted|skipped` 与 `memory preface <source> entries=N chars=M`，并在 `image-gc` / 冷启动噪声里可检索；用真实 A2A `message/send` 打到 `packs-eMdGueipICw-rZhkuilSLg-acp-report`（runner-c:8894）取证。已知失败态：`sha-90bdf33` 上真实轮次无 `memory preface delivered on first turn`，且无任何记忆相关日志 —— 静默缺席，需本项修掉。

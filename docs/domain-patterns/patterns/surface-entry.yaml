@@ -1,7 +1,11 @@
 schema: domain-pattern/v1
 id: surface-entry
 version: 0.1.0
-status: draft
+status: active
+changelog:
+  - version: 0.1.0
+    date: 2026-12-31
+    note: 首版范式（领域范式体系 v1，5 套范式之一）。
 updated: 2026-12-31
 name: 展示入口型
 summary: 轻入口、能力清单、口径一致。适用于以品牌/入口/导航为主的领域，或者尚未进入完整实现形态的领域。

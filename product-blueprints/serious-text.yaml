@@ -59,8 +59,9 @@
 # 本文件由提案岗按 tide-product-blueprint 契约起草（2026-12-12 b7 试点），b7 第 2 轮按实现事实与
 # 愿景分界（ready vs draft）修订；采用权仍在人。
 schema: product-blueprint/v1
-version: 17
-updated: 2026-12-29
+version: 18
+updated: 2026-12-31
+pattern: retrieval-catalog@0.1.0
 
 vision: >-
   律师与研究人员用一句自然语言，拿到按文书口径（法条/决定书/公文）检索的结果，每条带可引用的
@@ -536,6 +537,10 @@ user_stories:
         then: 判 unverified 并附说明，不猜测状态；响应 summary 给出 total/ok/warn/fail/unverified 计数
 
 history:
+  - version: 18
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=retrieval-catalog@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 17
     date: 2026-12-29
     note: >-

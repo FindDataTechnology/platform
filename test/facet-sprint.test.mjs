@@ -1464,6 +1464,61 @@ test("sprint close-packet and waive-document audited maintenance operations", as
   }
 });
 
+test("sprint close-packet retires obsolete queued packets and settles the sprint status", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-close-queued-"));
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-close-queued-repo-"));
+  try {
+    // live-change is still open in openspec/changes; obsolete-change is gone
+    // (delivered and archived by another lane).
+    fs.mkdirSync(path.join(repo, "openspec", "changes", "live-change"), { recursive: true });
+    const sprint = {
+      schema: "facet-sprint/1",
+      sprintId: "sprint-close-queued",
+      repoRoot: repo,
+      mode: "fast-sprint",
+      status: "partially_integrated",
+      createdAt: 1,
+      updatedAt: 2,
+      integration: { headSha: "a".repeat(40), branch: "sprint/sprint-close-queued/integration" },
+      packets: [
+        { id: "pkt-integrated", status: "integrated", landedSha: "b".repeat(40), landedAt: 3 },
+        { id: "pkt-queued-obsolete", status: "queued", changeId: "obsolete-change" },
+        { id: "pkt-queued-open", status: "queued", changeId: "live-change" },
+      ],
+    };
+    fs.writeFileSync(path.join(dir, "sprint-close-queued.json"), JSON.stringify(sprint, null, 2));
+
+    const guarded = await runCli(["close-packet", "--id", "sprint-close-queued", "--packet", "pkt-queued-open", "--note", "change 仍在 openspec/changes 中，不应关闭", "--by", "tester", "--write", "--dir", dir]);
+    assert.equal(guarded.code, 0, JSON.stringify(guarded));
+    assert.equal(guarded.out.closed.length, 0);
+    assert.equal(guarded.out.skipped[0].reason, "CHANGE_STILL_OPEN");
+
+    const retired = await runCli(["close-packet", "--id", "sprint-close-queued", "--packet", "pkt-queued-obsolete", "--note", "并行归档批次已交付并归档该 change", "--by", "tester", "--write", "--dir", dir]);
+    assert.equal(retired.code, 0, JSON.stringify(retired));
+    assert.equal(retired.out.closed.length, 1);
+    assert.equal(retired.out.closed[0].fromStatus, "queued");
+    let saved = JSON.parse(fs.readFileSync(path.join(dir, "sprint-close-queued.json"), "utf8"));
+    const obsolete = saved.packets.find((p) => p.id === "pkt-queued-obsolete");
+    assert.equal(obsolete.status, "canceled");
+    assert.equal(obsolete.closedFromStatus, "queued");
+    assert.equal(obsolete.canceledBy, "tester");
+    assert.match(obsolete.cancelNote, /归档/);
+    assert.equal(obsolete.cancelLog[0].source, "close-packet");
+    assert.equal(saved.status, "partially_integrated", "an open queued packet still keeps the sprint open");
+
+    fs.rmSync(path.join(repo, "openspec", "changes", "live-change"), { recursive: true, force: true });
+    const finalClose = await runCli(["close-packet", "--id", "sprint-close-queued", "--packet", "pkt-queued-open", "--note", "同批归档批次已交付并归档该 change", "--by", "tester", "--write", "--dir", dir]);
+    assert.equal(finalClose.code, 0, JSON.stringify(finalClose));
+    assert.equal(finalClose.out.closed.length, 1);
+    saved = JSON.parse(fs.readFileSync(path.join(dir, "sprint-close-queued.json"), "utf8"));
+    assert.equal(saved.status, "integrated", "settling the last queued packet closes the sprint without a follow-up run");
+    assert.deepEqual(saved.stats.byStatus, { integrated: 1, canceled: 2 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 function centralVerifyModeAndCommand(recordPath, { command, batchSize = 6, timeoutMs = 60000 }) {
   const rec = JSON.parse(fs.readFileSync(recordPath, "utf8"));
   rec.modeSnapshot = {

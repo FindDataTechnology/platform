@@ -153,7 +153,95 @@ test("多 lane：单 lane tick 只碰自己那条（{ space } 覆盖）", async 
   assert.equal(engine.get("lane-a").state, "pending");
 });
 
-// ── 3. audit：把“排了却不跑”的两种死法报出来 ──────────────────────────────
+// ── 3. 死掉的宿主留下的 working 卡也要收回来 ────────────────────────────────
+
+function zombie(store, { id, space, expiredAt = T0 - 1 }) {
+  const declared = store.getTask(id);
+  store.putTask({
+    ...declared,
+    id,
+    space,
+    state: "working",
+    nextAt: null,
+    leaseHolder: "dead-cli:61772",
+    leaseExpiresAt: expiredAt,
+    deferred: { executor: "harness", executorKind: "harness", windowStart: T0_ISO, startedAt: T0_ISO },
+  });
+  return id;
+}
+
+test("多 lane：次 lane 里租约过期的 working 卡，同一次 tick 就被回收", async () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({
+    store,
+    space: "content-lab",
+    spaces: ["content-lab", "content-ops"],
+    holder: "mac-content",
+    executors: [okExecutor()],
+  });
+  engine.declare({ ...card("zombie-b"), space: "content-ops" }, { now: T0, due: "none" });
+  zombie(store, { id: "zombie-b", space: "content-ops" });
+  assert.equal(engine.get("zombie-b").state, "working");
+
+  const tick = await engine.tick(T0 + MIN);
+  const opsLane = tick.lanes.find((l) => l.space === "content-ops");
+  assert.deepEqual(opsLane.recovered.map((r) => r.taskId), ["zombie-b"], "次 lane 的僵卡必须被这条 lane 自己收回来");
+  assert.equal(opsLane.recovered[0].reason, "worker_lost");
+  assert.notEqual(engine.get("zombie-b").state, "working", "回收之后不再永远 working");
+});
+
+test("recoverStale：覆盖所有被服务的 lane，不只主 lane", () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({
+    store,
+    space: "content-lab",
+    spaces: ["content-lab", "content-ops"],
+    holder: "mac-content",
+    executors: [okExecutor()],
+  });
+  engine.declare({ ...card("z-a"), space: "content-lab" }, { now: T0, due: "none" });
+  engine.declare({ ...card("z-b"), space: "content-ops" }, { now: T0, due: "none" });
+  zombie(store, { id: "z-a", space: "content-lab" });
+  zombie(store, { id: "z-b", space: "content-ops" });
+
+  const recovered = engine.recoverStale(T0 + MIN);
+  assert.deepEqual(recovered.map((r) => r.taskId).sort(), ["z-a", "z-b"]);
+});
+
+test("audit：租约过期的 working 卡 = stale_working（看板上和真在跑长得一样）", () => {
+  const store = createWorkStore({ backend: "memory" });
+  const engine = createWorkEngine({ store, space: "content-ops", holder: "A" });
+  engine.declare({ ...card("zombie"), space: "content-ops" }, { now: T0, due: "none" });
+  zombie(store, { id: "zombie", space: "content-ops" });
+
+  const audit = engine.audit({ now: T0 + MIN });
+  const lane = audit.spaces.find((s) => s.space === "content-ops");
+  assert.deepEqual(lane.staleWorkingIds, ["zombie"]);
+  assert.ok(lane.problems.includes("stale_working"));
+  assert.equal(audit.ok, false);
+});
+
+test("cli: 相对产物路径 + 没声明 input.cwd → declare 返回 warnings", async () => {
+  const root = tempRoot();
+  const env = { FACET_ROOT: root };
+  const relative = await runWork([
+    "declare", "--root", root, "--space", "content-lab",
+    "--card", JSON.stringify(card("no-cwd", { acceptance: [{ id: "doc", kind: "artifact-exists", target: "out/a.md" }] })),
+  ], { env });
+  assert.equal(relative.code, 0);
+  const warned = lastJson(relative.logs);
+  assert.equal(warned.warnings?.length, 1, "相对产物路径没 cwd 时必须当场说出来");
+  assert.match(warned.warnings[0], /input\.cwd 未声明/);
+
+  const absolute = await runWork([
+    "declare", "--root", root, "--space", "content-lab",
+    "--card", JSON.stringify({ ...card("with-cwd", { acceptance: [{ id: "doc", kind: "artifact-exists", target: "out/a.md" }] }), input: { prompt: "say ok", cwd: "/var/content-repo" } }),
+  ], { env });
+  const clean = lastJson(absolute.logs);
+  assert.equal(clean.warnings, undefined, "声明了 cwd 就不该再警告");
+});
+
+// ── 4. audit：把“排了却不跑”的两种死法报出来 ──────────────────────────────
 
 test("audit：无窗口的 pending 卡 = pending_without_window，没人服务的到期 lane = unserved_space", () => {
   const store = createWorkStore({ backend: "memory" });

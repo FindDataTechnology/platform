@@ -1061,7 +1061,10 @@ export function createSessionHarnessExecutor({ openSession, name = "harness", ca
     async execute(task) {
       const prompt = typeof task?.card?.input?.prompt === "string" ? task.card.input.prompt : "";
       const cardRetry = task?.card?.input?.harnessRetry;
-      const retryPolicy = normalizeRetryPolicy(retry ?? cardRetry);
+      // Precedence: the card's own policy, then the host's, then the bounded
+      // default that keeps a transient harness startup failure from settling
+      // the card.
+      const retryPolicy = normalizeRetryPolicy(cardRetry ?? retry ?? DEFAULT_HARNESS_RETRY);
       const maxAttempts = retryPolicy ? retryPolicy.maxAttempts : 1;
       const history = [];
       let lastFailure = null;
@@ -1283,6 +1286,16 @@ function normalizeRetryPolicy(raw) {
   return { maxAttempts, baseDelayMs, maxDelayMs };
 }
 
+// A harness that never comes up (ACP initialize failing because the agent
+// process died, a rate-limit, a dropped transport) is an ENVIRONMENT failure,
+// not a verdict on the card: the turn never happened. Settling a one-shot card
+// on the first such blip burns real work — measured 2026-12-30 on the content
+// lane, where five cards settled `predicate_failed` on `ACP initialize failed:
+// ACP agent exited (code 3)` and the same cards passed on a later attempt.
+// So the default gives a retryable failure a couple of in-run retries unless
+// the card pins its own `input.harnessRetry`.
+const DEFAULT_HARNESS_RETRY = Object.freeze({ maxAttempts: 3, baseDelayMs: 3000, maxDelayMs: 20000 });
+
 // Environment failures (quota/rate-limit/429/transport/ACP process exit) must
 // not burn the goal's logical local attempt: the conversation survives, the
 // executor restarts the ACP process and reattaches to the same session.
@@ -1294,6 +1307,20 @@ export const HARNESS_FAILURE_CLASSES = Object.freeze([
   "quota_exhausted",
   "cancelled",
 ]);
+
+// Of those classes, these three are NOT a verdict on the card: the turn never
+// got to be judged (harness never came up, account hit a quota wall, the run
+// was cancelled, the worker died mid-flight). The state stays `predicate_failed`
+// — one state vocabulary, no new transition for every reader to learn — but
+// `stateReason` records the environment class instead of repeating
+// `predicate_failed`, so the ledger and every read face can say "环境失败，
+// 这轮没出验收结论" instead of "验收未通过" (measured 2026-12-30: content-Lane
+// cards that never started an ACP session read exactly like content that was
+// produced and rejected).
+export const ENVIRONMENT_FAILURE_CLASSES = Object.freeze(["infra_failed", "quota_exhausted", "cancelled"]);
+export function isEnvironmentFailureClass(value) {
+  return typeof value === "string" && ENVIRONMENT_FAILURE_CLASSES.includes(value);
+}
 
 const RETRYABLE_HARNESS_PATTERNS = [
   /rate[ _-]?limit/i,
@@ -1385,6 +1412,37 @@ export function detectQuotaNotice(text) {
     if (match) return `quota notice in turn text: ${match[0].slice(0, 160)}`;
   }
   return null;
+}
+
+/**
+ * 从额度提示里读出"什么时候恢复"。
+ *
+ * 为什么必须做：`quota_exhausted` 现在和一次真失败在台账里几乎一样（都是
+ * `predicate_failed`，只差 failureClass 一个字符串），而额度冷却动辄几天。
+ * 运营看到卡死了得能分清"等到 1 月 5 日 04:53 自己会好"和"这里真坏了"。
+ *
+ * 只认两种明确写法，读不出就返回 null —— 不猜：
+ *   · 绝对时间：`2026-01-05T04:53` / `2026-01-05 04:53`
+ *   · 月日时钟：`预计1月5日 04:53 恢复`
+ * 结果必须落在 (now, now + maxAheadMs] 内；不带年份的写法按"还没到的那个时刻"理解。
+ */
+export function parseQuotaResetAt(text, { nowMs = Date.now(), maxAheadMs = 7 * 86_400_000 } = {}) {
+  const raw = decodeQuotaText(String(text ?? ""));
+  if (!raw) return null;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const candidates = [];
+  const abs = raw.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (abs) candidates.push(new Date(`${abs[1]}-${abs[2]}-${abs[3]}T${abs[4]}:${abs[5]}:00`).getTime());
+  const md = raw.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})\s*[:：]\s*(\d{1,2})/);
+  if (md) {
+    const base = new Date(now);
+    for (const year of [base.getFullYear(), base.getFullYear() + 1]) {
+      candidates.push(new Date(year, Number(md[1]) - 1, Number(md[2]), Number(md[3]), Number(md[4]), 0, 0).getTime());
+    }
+  }
+  const ahead = candidates.filter((t) => Number.isFinite(t) && t > now && t - now <= maxAheadMs);
+  if (ahead.length === 0) return null;
+  return new Date(Math.min(...ahead)).toISOString();
 }
 
 /**
@@ -2054,6 +2112,15 @@ export function createWorkEngine({
     task.leaseHolder = null;
     task.leaseExpiresAt = null;
     const verdict = settleVerdict(task.acceptance, evidence, { judge });
+    // Failure class of THIS run, read once so the ledger rows and the task row
+    // all agree. An environment failure (harness never came up / quota / cancel)
+    // is settled as `predicate_failed` for the state machine, but is named as
+    // such in `stateReason` and carried on the run/settlement rows.
+    const runFailureClass = verdict.outcome === "pass"
+      ? null
+      : (typeof evidence.failureClass === "string" && evidence.failureClass ? evidence.failureClass : "agent_failed");
+    const environmentFailure = isEnvironmentFailureClass(runFailureClass);
+    const failureClassField = runFailureClass ? { failureClass: runFailureClass } : {};
     // Capability assembly (capability-set/1): when the card carries an assembly
     // snapshot, copy its digest + selected ids into the evidence and ledger rows
     // so "which set ran → what came out" is joinable. Cards without one keep
@@ -2168,6 +2235,7 @@ export function createWorkEngine({
       executor: executor.name,
       executorKind: executor.kind,
       verdict: verdict.outcome,
+      ...failureClassField,
       catchUp,
       missed,
       manual,
@@ -2180,29 +2248,54 @@ export function createWorkEngine({
     task.runs = (task.runs ?? 0) + 1;
     task.lastRunAt = iso(nowMs);
     task.lastRunState = finalState;
-    task.stateReason = verdict.outcome === "pass" ? null : verdict.outcome === "unknown" ? "evidence_unknown" : "predicate_failed";
-    task.failureClass = verdict.outcome === "pass" ? null : (typeof evidence.failureClass === "string" && evidence.failureClass ? evidence.failureClass : "agent_failed");
+    task.stateReason = verdict.outcome === "pass"
+      ? null
+      : environmentFailure
+        ? runFailureClass
+        : verdict.outcome === "unknown" ? "evidence_unknown" : "predicate_failed";
+    task.failureClass = runFailureClass;
     task.failureRetryable = verdict.outcome === "pass" ? false : evidence.retryable === true;
     task.failureReason = verdict.outcome === "pass"
       ? null
       : (typeof evidence.error === "string" && evidence.error ? evidence.error.slice(0, 500) : null);
+    // 额度用尽不是"这次做错了"，是"账号暂时开不了工"。把恢复时间记在卡面上，
+    // 否则一次几天的额度冷却和一次真失败在台账里长得一模一样。
+    task.failureRetryAt = null;
+    if (task.failureClass === "quota_exhausted") {
+      const quotaText = `${typeof evidence.error === "string" ? evidence.error : ""}\n${typeof evidence.output === "string" ? evidence.output : ""}`;
+      task.failureRetryAt = parseQuotaResetAt(quotaText, { nowMs });
+    }
     task.evidence = { verdict, at: iso(nowMs), executor: executor.name };
     const capped = task.cadence?.maxRuns != null && task.runs >= task.cadence.maxRuns;
     const terminalOneShot = !task.cadence || task.cadence.kind === "at";
+    const retryAtMs = task.failureRetryAt ? Date.parse(task.failureRetryAt) : null;
+    const retryAtValid = Number.isFinite(retryAtMs);
     if (capped || terminalOneShot) {
-      patch(task, finalState, { nextAt: null, lastRunState: finalState });
-      store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, reason: capped ? "max_runs" : "one_shot" });
+      // 一次性卡撞上额度冷却时不再永久判死：按恢复时间重排一次（最多两次），
+      // 到点自己再试；读不出恢复时间、或重排次数用尽，就老实保持终态，不假装能自愈。
+      if (!capped && retryAtValid && (task.quotaRearms ?? 0) < 2) {
+        task.quotaRearms = (task.quotaRearms ?? 0) + 1;
+        patch(task, "pending", { nextAt: iso(retryAtMs), lastRunState: finalState });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, nextAt: task.nextAt, reason: "quota_rearm" });
+      } else {
+        patch(task, finalState, { nextAt: null, lastRunState: finalState });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, reason: capped ? "max_runs" : "one_shot" });
+      }
     } else {
+      const due = nextOccurrence(task.cadence, nowMs) ?? nowMs;
+      // 冷却期内的循环重试只是白烧账本行，下一次按恢复时间推。
+      const effectiveNext = retryAtValid ? Math.max(due, retryAtMs) : due;
       patch(task, "pending", {
-        nextAt: iso(nextOccurrence(task.cadence, nowMs) ?? nowMs),
+        nextAt: iso(effectiveNext),
         lastRunState: finalState,
       });
       store.append("settlement", {
         taskId: task.id,
         at: nowMs,
         state: finalState,
+        ...failureClassField,
         nextAt: task.nextAt,
-        reason: finalState === "committed" ? "recurring" : "recurring_failed",
+        reason: finalState === "committed" ? "recurring" : retryAtValid ? "quota_backoff" : "recurring_failed",
       });
     }
     return { taskId: task.id, state: finalState, verdict: verdict.outcome, executor: executor.name, skipped: false };
@@ -2381,10 +2474,15 @@ export function createWorkEngine({
    * `leaseExpiresAt` (legacy) are left alone so a starting executor is not
    * mistaken for a dead one.
    */
-  function recoverStaleWorking(nowMs) {
+  // `lane` scopes the scan to one served space. Without it the scan only ever
+  // looked at the engine's primary `space`, so on a multi-lane worker a card
+  // left `working` by a dead holder in a SECONDARY lane was never reclaimed —
+  // it sat there forever and looked exactly like a card still being worked on.
+  function recoverStaleWorking(nowMs, lane = null) {
     const recovered = [];
+    const laneSpace = typeof lane === "string" && lane.trim() ? lane.trim() : space;
     const stale = store
-      .listTasks(space)
+      .listTasks(laneSpace)
       .filter((task) => task.state === "working" && task.leaseExpiresAt !== undefined && task.leaseExpiresAt !== null)
       .map((task) => ({
         task,
@@ -2447,7 +2545,7 @@ export function createWorkEngine({
       // lanes; the lease is the node's claim on the space, not a per-card lock.
       const width = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots ?? defaultSlots) || 1)));
       try {
-        const recovered = recoverStaleWorking(nowMs);
+        const recovered = recoverStaleWorking(nowMs, lane);
         const due = store
           .listTasks(lane)
           .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
@@ -2548,8 +2646,11 @@ export function createWorkEngine({
   const engine = {
     space,
     holder,
+    // Reclaim rows left `working` by dead holders — in EVERY served lane, not
+    // just the primary one, for the same reason the tick recovers per lane.
     recoverStale(now = Date.now()) {
-      return recoverStaleWorking(toMs(now));
+      const nowMs = toMs(now);
+      return servedSpaces.flatMap((lane) => recoverStaleWorking(nowMs, lane));
     },
     node: nodeId,
     capabilities: nodeId ? [...nodeCaps] : null,
@@ -2864,8 +2965,15 @@ export function createWorkEngine({
         const dead = pending.filter((task) => !task.paused && !task.nextAt);
         const due = pending.filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs);
         const servers = servedBy.get(lane) ?? [];
+        // A row still `working` with a dead lease is a zombie: the holder is
+        // gone, so the row is neither running nor re-claimable by the window.
+        // It looks identical to real work in progress on the board, which is
+        // why it has to be reported instead of trusted.
+        const staleWorking = tasks.filter((task) => task.state === "working"
+          && (task.leaseExpiresAt == null || (Number.isFinite(toMs(task.leaseExpiresAt)) && toMs(task.leaseExpiresAt) <= nowMs)));
         const problems = [];
         if (dead.length) problems.push("pending_without_window");
+        if (staleWorking.length) problems.push("stale_working");
         if (due.length && servers.length === 0) problems.push("unserved_space");
         return {
           space: lane,
@@ -2876,9 +2984,15 @@ export function createWorkEngine({
           dead: dead.length,
           working: tasks.filter((task) => task.state === "working" || task.state === "leased").length,
           failed: tasks.filter((task) => task.state === "failed" || task.state === "predicate_failed").length,
+          // Of the failed rows, these never produced a verdict: the harness
+          // never came up / quota wall / cancelled. Counted apart so a lane can
+          // tell "4 cards rejected by acceptance" from "4 cards the environment
+          // ate" without opening each row.
+          infraFailed: tasks.filter((task) => task.state === "predicate_failed" && isEnvironmentFailureClass(task.failureClass)).length,
           abandoned: tasks.filter((task) => task.state === "abandoned" || task.state === "not_executed").length,
           nextAt: pending.map((task) => task.nextAt).filter(Boolean).sort()[0] ?? null,
           deadIds: dead.map((task) => task.id).slice(0, 20),
+          staleWorkingIds: staleWorking.map((task) => task.id).slice(0, 20),
           problems,
         };
       }).sort((a, b) => b.due - a.due || b.pending - a.pending || a.space.localeCompare(b.space));
