@@ -7744,7 +7744,8 @@
       "acceptance": "Acceptance",
       "monitoring": "Monitoring",
       "output": "What the team produces",
-      "capabilities": "Capabilities"
+      "capabilities": "Capabilities",
+      "abilities": "Abilities"
     },
     "versions": {
       "error": "Failed to load versions: {{message}}",
@@ -7804,7 +7805,10 @@
       "unset": "unset"
     },
     "hideOutline": "Hide sections",
-    "showOutline": "Show sections"
+    "showOutline": "Show sections",
+    "abilities": {
+      "lead": "This pack provides {{count}} abilities. Each links to its own explanation page — the ability is the subject; skills, toolkits and interface outlets are just the forms implementing it today."
+    }
   },
   "meeting": {
     "title": "Voice meeting",
@@ -8175,7 +8179,13 @@
         "localesFallback": "No dedicated explanation in this language; fell back to {{language}}.",
         "localesCoverage": "Interface locale coverage {{covered}} / {{total}}",
         "siblingsTitle": "Other abilities in this domain",
-        "siblingsNone": "No other ability in this domain yet."
+        "siblingsNone": "No other ability in this domain yet.",
+        "explainTitle": "When to use · What it delivers · Boundaries",
+        "explainHint": "The same ability holds under a different implementation: this describes what it promises, not how one toolkit is built.",
+        "explainWhen": "When to use",
+        "explainDelivers": "What it delivers",
+        "explainBoundaries": "What it does not do (boundaries)",
+        "explainFallback": "No explanation in this language yet — showing the {{language}} version."
       }
     },
     "detail": {

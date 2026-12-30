@@ -7744,7 +7744,8 @@
       "acceptance": "Acceptation",
       "monitoring": "Surveillance",
       "output": "Ce que l'équipe produit",
-      "capabilities": "Capacités"
+      "capabilities": "Capacités",
+      "abilities": "Capacités"
     },
     "versions": {
       "error": "Échec du chargement des versions : {{message}}",
@@ -7804,7 +7805,10 @@
       "unset": "non défini"
     },
     "hideOutline": "Masquer les sections",
-    "showOutline": "Afficher les sections"
+    "showOutline": "Afficher les sections",
+    "abilities": {
+      "lead": "Ce pack fournit {{count}} capacités ; chacune renvoie vers sa propre page d'explication — la capacité est le sujet, les compétences, toolkits et sorties d'interface ne sont que ses formes d'implémentation actuelles."
+    }
   },
   "meeting": {
     "title": "Réunion vocale",
@@ -8175,7 +8179,13 @@
         "localesFallback": "Pas d'explication propre dans cette langue ; repli sur {{language}}.",
         "localesCoverage": "Couverture des langues d'interface {{covered}} / {{total}}",
         "siblingsTitle": "Autres capacités de ce domaine",
-        "siblingsNone": "Aucune autre capacité dans ce domaine pour l'instant."
+        "siblingsNone": "Aucune autre capacité dans ce domaine pour l'instant.",
+        "explainTitle": "Quand l'utiliser · Ce qu'elle livre · Limites",
+        "explainHint": "La même capacité tient avec une autre implémentation : ceci décrit ce qu'elle promet, pas la construction d'un toolkit.",
+        "explainWhen": "Quand l'utiliser",
+        "explainDelivers": "Ce qu'elle livre",
+        "explainBoundaries": "Ce qu'elle ne fait pas (limites)",
+        "explainFallback": "Pas encore d'explication dans cette langue — version en {{language}} affichée."
       }
     },
     "detail": {

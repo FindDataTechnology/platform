@@ -16,12 +16,13 @@ import {
 import {
   abilityHasOwnExplanation,
   localizeAbilityDescription,
+  localizeAbilityExplain,
   localizeAbilityLabel,
   localizeDomainLabel,
   localizeLineLabel,
   localizePackLabel,
 } from "../../lib/localizedContent";
-import { abilityFormGroups, abilityInterfaceOf, type AbilityFormKind } from "../../lib/ability-forms";
+import { abilityFormGroups, abilityInterfaceOf, localizeWidgetTitle, type AbilityFormKind } from "../../lib/ability-forms";
 import { LOCALE_DISPLAY_NAMES, SUPPORTED_LOCALES } from "../../i18n/config";
 
 function Section({ title, hint, children, testId }: { title: string; hint?: string; children: ReactNode; testId?: string }) {
@@ -101,7 +102,7 @@ export function AbilityDetailView({
     );
   }
 
-  const forms = abilityFormGroups(ability);
+  const forms = abilityFormGroups(ability, locale);
   // 界面出口下面有专门一节（带 widget 表），形式格里不重复列；只有出口一种
   // 形式时仍在这里列出来，免得读成「没有任何实现形式」。
   const nonInterfaceForms = forms.filter((g) => g.kind !== "interface");
@@ -113,6 +114,8 @@ export function AbilityDetailView({
   const coveredCount = coverage.filter(Boolean).length;
   const preview = previewLocale ?? locale;
   const previewSupported = SUPPORTED_LOCALES.find((code) => code.toLowerCase() === preview.toLowerCase()) ?? preview;
+  const explain = localizeAbilityExplain(ability, locale);
+  const previewExplain = localizeAbilityExplain(ability, previewSupported);
   const hasOwn = abilityHasOwnExplanation(ability, previewSupported);
   const fallbackLang = abilityHasOwnExplanation(ability, "en") ? "English" : localeLabel("zh-CN");
   const domainLabel = localizeDomainLabel(
@@ -150,6 +153,58 @@ export function AbilityDetailView({
           {localizeAbilityDescription(ability, locale) || "—"}
         </p>
       </Section>
+
+      {explain ? (
+        <Section
+          title={t("domainsPage.abilityCatalog.detail.explainTitle")}
+          hint={t("domainsPage.abilityCatalog.detail.explainHint")}
+          testId="ability-detail-explain"
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-border p-3" data-testid="ability-detail-explain-when">
+              <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                {t("domainsPage.abilityCatalog.detail.explainWhen")}
+              </div>
+              <p className="mt-1.5 text-[0.86rem] leading-6 text-foreground">{explain.whenToUse || "—"}</p>
+            </div>
+            <div className="rounded-lg border border-border p-3" data-testid="ability-detail-explain-delivers">
+              <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                {t("domainsPage.abilityCatalog.detail.explainDelivers")}
+              </div>
+              {explain.delivers.length ? (
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[0.86rem] leading-6 text-foreground">
+                  {explain.delivers.map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1.5 text-sm text-muted-foreground">—</p>
+              )}
+            </div>
+            <div className="rounded-lg border border-border p-3" data-testid="ability-detail-explain-boundaries">
+              <div className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
+                {t("domainsPage.abilityCatalog.detail.explainBoundaries")}
+              </div>
+              {explain.boundaries.length ? (
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[0.86rem] leading-6 text-foreground">
+                  {explain.boundaries.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1.5 text-sm text-muted-foreground">—</p>
+              )}
+            </div>
+          </div>
+          {!explain.own ? (
+            <p className="text-[0.72rem] text-warning" data-testid="ability-detail-explain-fallback">
+              {t("domainsPage.abilityCatalog.detail.explainFallback", {
+                language: localeLabel(explain.source),
+              })}
+            </p>
+          ) : null}
+        </Section>
+      ) : null}
 
       <Section title={t("domainsPage.abilityCatalog.detail.formsTitle")} hint={t("domainsPage.abilityCatalog.detail.formsHint")} testId="ability-detail-forms">
         {formGroups.length ? (
@@ -198,10 +253,18 @@ export function AbilityDetailView({
                   <tbody>
                     {iface.widgets.map((w, i) => (
                       <tr key={`${w.op ?? w.title ?? "widget"}:${i}`}>
-                        <td className="border-b border-border py-1.5 pr-3 text-foreground">{w.title || w.op || w.type || "—"}</td>
+                        <td className="border-b border-border py-1.5 pr-3 text-foreground">{localizeWidgetTitle(w, locale) || w.op || w.type || "—"}</td>
                         <td className="border-b border-border py-1.5 pr-3 font-mono text-[0.7rem] text-muted-foreground">{w.type || "—"}</td>
                         <td className="border-b border-border py-1.5 pr-3 font-mono text-[0.7rem] text-muted-foreground">{w.op || "—"}</td>
                         <td className="border-b border-border py-1.5 font-mono text-[0.7rem] text-muted-foreground">{w.gate || "—"}</td>
+                      </tr>
+                    ))}
+                    {iface.rawWidgets.map((op) => (
+                      <tr key={`raw:${op}`} data-testid="ability-detail-widget-raw">
+                        <td className="border-b border-border py-1.5 pr-3 font-mono text-[0.7rem] text-foreground">{op}</td>
+                        <td className="border-b border-border py-1.5 pr-3 font-mono text-[0.7rem] text-muted-foreground">—</td>
+                        <td className="border-b border-border py-1.5 pr-3 font-mono text-[0.7rem] text-muted-foreground">{op}</td>
+                        <td className="border-b border-border py-1.5 font-mono text-[0.7rem] text-muted-foreground">—</td>
                       </tr>
                     ))}
                   </tbody>
@@ -281,6 +344,11 @@ export function AbilityDetailView({
         <div className="rounded-lg border border-border p-4" data-testid="ability-detail-locale-preview">
           <div className="text-sm font-semibold text-foreground">{localizeAbilityLabel(ability, previewSupported)}</div>
           <p className="mt-1 text-[0.88rem] leading-6 text-muted-foreground">{localizeAbilityDescription(ability, previewSupported) || "—"}</p>
+          {previewExplain?.whenToUse ? (
+            <p className="mt-1 text-[0.82rem] leading-6 text-muted-foreground" data-testid="ability-detail-locale-preview-explain">
+              {previewExplain.whenToUse}
+            </p>
+          ) : null}
           {!hasOwn ? (
             <p className="mt-1.5 text-[0.72rem] text-warning" data-testid="ability-detail-locale-fallback">
               {t("domainsPage.abilityCatalog.detail.localesFallback", { language: fallbackLang })}

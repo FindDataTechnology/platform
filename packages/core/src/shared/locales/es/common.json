@@ -7744,7 +7744,8 @@
       "acceptance": "Aceptación",
       "monitoring": "Monitoreo",
       "output": "Qué produce el equipo",
-      "capabilities": "Capacidades"
+      "capabilities": "Capacidades",
+      "abilities": "Capacidades"
     },
     "versions": {
       "error": "Error al cargar versiones: {{message}}",
@@ -7804,7 +7805,10 @@
       "unset": "sin definir"
     },
     "hideOutline": "Ocultar secciones",
-    "showOutline": "Mostrar secciones"
+    "showOutline": "Mostrar secciones",
+    "abilities": {
+      "lead": "Este paquete ofrece {{count}} capacidades; cada una enlaza a su propia página de explicación: la capacidad es el sujeto y las habilidades, los toolkits y las salidas de interfaz son solo sus formas de implementación actuales."
+    }
   },
   "meeting": {
     "title": "Reunión de voz",
@@ -8175,7 +8179,13 @@
         "localesFallback": "No hay explicación propia en este idioma; se muestra {{language}}.",
         "localesCoverage": "Cobertura de idiomas de la interfaz {{covered}} / {{total}}",
         "siblingsTitle": "Otras habilidades de este dominio",
-        "siblingsNone": "Aún no hay otras habilidades en este dominio."
+        "siblingsNone": "Aún no hay otras habilidades en este dominio.",
+        "explainTitle": "Cuándo usarla · Qué entrega · Límites",
+        "explainHint": "La misma capacidad se mantiene con otra implementación: aquí se describe qué promete, no cómo se construye un toolkit.",
+        "explainWhen": "Cuándo usarla",
+        "explainDelivers": "Qué entrega",
+        "explainBoundaries": "Qué no hace (límites)",
+        "explainFallback": "Aún no hay explicación en este idioma; se muestra la versión en {{language}}."
       }
     },
     "detail": {

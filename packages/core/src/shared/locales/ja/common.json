@@ -7744,7 +7744,8 @@
       "acceptance": "受け入れ条件",
       "monitoring": "監視",
       "output": "チームが産出するもの",
-      "capabilities": "ケイパビリティ"
+      "capabilities": "ケイパビリティ",
+      "abilities": "能力"
     },
     "versions": {
       "error": "バージョンの読み込みに失敗：{{message}}",
@@ -7804,7 +7805,10 @@
       "unset": "未設定"
     },
     "hideOutline": "セクションを隠す",
-    "showOutline": "セクションを表示"
+    "showOutline": "セクションを表示",
+    "abilities": {
+      "lead": "このパックは {{count}} 件の能力を提供します。各能力は独自の解説ページへリンクします。能力が主語で、スキル・ツールキット・画面出口は今の実装形式にすぎません。"
+    }
   },
   "meeting": {
     "title": "音声会議",
@@ -8175,7 +8179,13 @@
         "localesFallback": "この言語の独自の説明はありません。{{language}} にフォールバックしました。",
         "localesCoverage": "UI 言語のカバレッジ {{covered}} / {{total}}",
         "siblingsTitle": "同じドメインの他の能力",
-        "siblingsNone": "このドメインにはまだ他の能力がありません。"
+        "siblingsNone": "このドメインにはまだ他の能力がありません。",
+        "explainTitle": "いつ使うか · 何を届けるか · 境界",
+        "explainHint": "同じ能力は別の実装形式でも成り立ちます。ここでは約束している内容を説明し、特定ツールキットの実装には触れません。",
+        "explainWhen": "いつ使うか",
+        "explainDelivers": "何を届けるか",
+        "explainBoundaries": "やらないこと（境界）",
+        "explainFallback": "この言語の解説はまだありません。現在は {{language}} 版を表示しています。"
       }
     },
     "detail": {

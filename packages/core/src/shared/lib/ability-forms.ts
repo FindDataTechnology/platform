@@ -20,6 +20,8 @@ export const ABILITY_FORM_KINDS: AbilityFormKind[] = ["skill", "toolkit", "inter
 
 export interface AbilityWidgetLike {
   title?: string | null;
+  /** 界面出口标题的多语言 overlay（本目录里 title 是中文底盘；按 BCP-47 键）。 */
+  title_i18n?: Record<string, string> | null;
   type?: string | null;
   op?: string | null;
   gate?: string | null;
@@ -29,7 +31,7 @@ export interface AbilityFormInput {
   skills?: string[] | null;
   toolkits?: string[] | null;
   surfaces?: string[] | null;
-  widgets?: AbilityWidgetLike[] | null;
+  widgets?: Array<AbilityWidgetLike | string> | null;
   actions?: string[] | null;
 }
 
@@ -57,11 +59,42 @@ function cleanStrings(values: Array<string | null | undefined> | null | undefine
 }
 
 /**
+ * 界面出口（widget）的显示名：中文底盘用 title；其他语言先查 `title_i18n`
+ * （BCP-47 键，大小写不敏感，再退主语言段），没有 overlay 时退 en、再退底盘。
+ * title 只有中文时，非中文界面不会只看到一句中文——老数据没 overlay 才回落。
+ */
+export function localizeWidgetTitle(widget: AbilityWidgetLike | null | undefined, locale?: string | null): string {
+  if (!widget || typeof widget !== "object") return "";
+  const base = String(widget.title ?? "").trim();
+  const tag = String(locale ?? "").trim().toLowerCase().replace(/_/g, "-");
+  if (!tag || tag === "zh" || tag.startsWith("zh-")) return base;
+  const map = widget.title_i18n && typeof widget.title_i18n === "object" ? widget.title_i18n : null;
+  if (map) {
+    const lookup = (want: string): string => {
+      if (!want) return "";
+      const direct = map[want];
+      if (typeof direct === "string" && direct.trim()) return direct.trim();
+      for (const [key, value] of Object.entries(map)) {
+        if (key.toLowerCase() === want && typeof value === "string" && value.trim()) return value.trim();
+      }
+      return "";
+    };
+    const primary = tag.split("-")[0] ?? "";
+    const picked = lookup(tag) || lookup(primary) || lookup("en");
+    if (picked) return picked;
+  }
+  return base;
+}
+
+/**
  * 一条 ability 目前的实现形式，按 技能 → 工具包 → 界面出口 → 动作 的固定顺序。
  * 界面出口：有 widget 就列 widget（title，缺省 op，再缺省 type）；只声明了
  * surfaces 没有 widget 时，把 surface 名当作出口列出。两者都没有则不出现。
+ *
+ * `locale` 只影响界面出口的显示名（技能/工具包是标识符，不翻译）；同一条
+ * widget 的去重按身份（op / 底盘 title / type）做，所以各语言下条数一致。
  */
-export function abilityFormGroups(ability: AbilityFormInput | null | undefined): AbilityFormGroup[] {
+export function abilityFormGroups(ability: AbilityFormInput | null | undefined, locale?: string | null): AbilityFormGroup[] {
   if (!ability) return [];
   const groups: AbilityFormGroup[] = [];
   const skills = cleanStrings(ability.skills);
@@ -69,7 +102,25 @@ export function abilityFormGroups(ability: AbilityFormInput | null | undefined):
   const toolkits = cleanStrings(ability.toolkits);
   if (toolkits.length) groups.push({ kind: "toolkit", items: toolkits });
 
-  const widgetItems = cleanStrings((ability.widgets ?? []).map((w) => w?.title ?? w?.op ?? w?.type));
+  const widgetItems: string[] = [];
+  const seenWidgets = new Set<string>();
+  for (const w of ability.widgets ?? []) {
+    if (!w) continue;
+    if (typeof w !== "object") {
+      const raw = String(w).trim();
+      if (raw && !seenWidgets.has(raw)) {
+        seenWidgets.add(raw);
+        widgetItems.push(raw);
+      }
+      continue;
+    }
+    const key = String(w.op ?? w.title ?? w.type ?? "").trim();
+    if (key && seenWidgets.has(key)) continue;
+    const label = localizeWidgetTitle(w, locale) || String(w.op ?? w.type ?? "").trim();
+    if (!label) continue;
+    if (key) seenWidgets.add(key);
+    widgetItems.push(label);
+  }
   const surfaceItems = cleanStrings(ability.surfaces);
   const interfaceItems = widgetItems.length ? widgetItems : surfaceItems;
   if (interfaceItems.length) groups.push({ kind: "interface", items: interfaceItems });
@@ -80,13 +131,26 @@ export function abilityFormGroups(ability: AbilityFormInput | null | undefined):
 }
 
 /** 只要种类与条数的轻量摘要（卡片折叠行用），顺序同 abilityFormGroups。 */
-export function abilityFormCounts(ability: AbilityFormInput | null | undefined): AbilityFormCount[] {
-  return abilityFormGroups(ability).map((group) => ({ kind: group.kind, count: group.items.length }));
+export function abilityFormCounts(ability: AbilityFormInput | null | undefined, locale?: string | null): AbilityFormCount[] {
+  return abilityFormGroups(ability, locale).map((group) => ({ kind: group.kind, count: group.items.length }));
 }
 
 /** 形式总数（条目数之和），没有形式时返回 0。 */
 export function abilityFormTotal(ability: AbilityFormInput | null | undefined): number {
   return abilityFormGroups(ability).reduce((n, group) => n + group.items.length, 0);
+}
+
+/**
+ * 一个功能集（pack）提供的 ability：按目录里的 packId 归属反查，保持目录原序。
+ * 这是 pack 侧「按 ability 视角」呈现的唯一取数口径（与能力目录同源）。
+ */
+export function abilitiesForPack<T extends { packId?: string | null }>(
+  abilities: T[] | null | undefined,
+  packId: string | null | undefined,
+): T[] {
+  const want = String(packId ?? "").trim();
+  if (!want) return [];
+  return (abilities ?? []).filter((a) => String(a?.packId ?? "").trim() === want);
 }
 
 /**
@@ -97,11 +161,24 @@ export function abilityInterfaceOf(ability: AbilityFormInput | null | undefined)
   surfaces: string[];
   widgets: AbilityWidgetLike[];
   actions: string[];
+  /** 只登记了 op 字符串、没有结构化声明的出口（数据里存在，别静默丢）。 */
+  rawWidgets: string[];
 } {
-  if (!ability) return { surfaces: [], widgets: [], actions: [] };
+  if (!ability) return { surfaces: [], widgets: [], actions: [], rawWidgets: [] };
+  const widgets: AbilityWidgetLike[] = [];
+  const rawWidgets: string[] = [];
+  for (const w of ability.widgets ?? []) {
+    if (!w) continue;
+    if (typeof w === "object") widgets.push(w);
+    else {
+      const text = String(w).trim();
+      if (text) rawWidgets.push(text);
+    }
+  }
   return {
     surfaces: cleanStrings(ability.surfaces),
-    widgets: (ability.widgets ?? []).filter((w) => w && typeof w === "object"),
+    widgets,
     actions: cleanStrings(ability.actions),
+    rawWidgets,
   };
 }

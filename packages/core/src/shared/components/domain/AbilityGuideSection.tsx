@@ -72,7 +72,7 @@ export function AbilityGuideSection({ surface = "facet" }: { surface?: "facet" |
     action: t("domainsPage.abilityCatalog.forms.action"),
   };
   const formsSummary = (a: DomainAbilityEntry) =>
-    abilityFormGroups(a)
+    abilityFormGroups(a, locale)
       .map((g) => `${formKindLabel[g.kind]} ×${g.items.length}`)
       .join(" · ");
   const num = (n: number) => (data ? String(n) : "—");

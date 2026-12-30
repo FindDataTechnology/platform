@@ -7744,7 +7744,8 @@
       "acceptance": "验收",
       "monitoring": "监控",
       "output": "产出什么",
-      "capabilities": "能力清单"
+      "capabilities": "能力清单",
+      "abilities": "能力"
     },
     "versions": {
       "error": "版本列表读取失败：{{message}}",
@@ -7804,7 +7805,10 @@
       "unset": "未标注"
     },
     "hideOutline": "隐藏章节",
-    "showOutline": "显示章节"
+    "showOutline": "显示章节",
+    "abilities": {
+      "lead": "这个功能集提供 {{count}} 项能力；每项能力链到它自己的解释页——能力是主语，技能、工具包、界面出口只是它现在的实现形式。"
+    }
   },
   "meeting": {
     "title": "语音会议",
@@ -8175,7 +8179,13 @@
         "localesFallback": "该语言没有独立解释，已回退到 {{language}}。",
         "localesCoverage": "界面语言覆盖 {{covered}} / {{total}}",
         "siblingsTitle": "同领域的其他能力",
-        "siblingsNone": "这一领域暂无其他能力。"
+        "siblingsNone": "这一领域暂无其他能力。",
+        "explainTitle": "何时用 · 交付什么 · 边界",
+        "explainHint": "同一项能力换个实现形式也成立：这里说的是它承诺什么，不是某个工具包怎么实现。",
+        "explainWhen": "什么时候用",
+        "explainDelivers": "交付什么",
+        "explainBoundaries": "不做什么（边界）",
+        "explainFallback": "这种语言还没有自己的解释，当前显示的是 {{language}} 版本。"
       }
     },
     "detail": {

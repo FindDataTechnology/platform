@@ -774,7 +774,7 @@ export function AbilityCatalogView({
     action: t("domainsPage.abilityCatalog.forms.action"),
   };
   const formCountsText = (ability: Parameters<typeof abilityFormGroups>[0]): string =>
-    abilityFormGroups(ability)
+    abilityFormGroups(ability, locale)
       .map((group) => `${formKindLabel[group.kind]} ×${group.items.length}`)
       .join(" · ");
 
@@ -2169,14 +2169,14 @@ export function AbilityCatalogView({
                   </div>
                 ) : null}
                 <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                  {abilityFormGroups(a).length ? (
+                  {abilityFormGroups(a, locale).length ? (
                     <details className="min-w-0 flex-1" data-testid="ability-card-forms">
                       <summary className="cursor-pointer text-xs text-muted-foreground" data-testid="ability-card-forms-summary">
                         <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.forms.title")}</span>{" "}
                         {formCountsText(a)}
                       </summary>
                       <p className="mt-1 text-[0.72rem] leading-5 text-muted-foreground">{t("domainsPage.abilityCatalog.forms.note")}</p>
-                      {abilityFormGroups(a).map((group) => (
+                      {abilityFormGroups(a, locale).map((group) => (
                         <div key={group.kind} className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid={`ability-card-forms-${group.kind}`}>
                           <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{formKindLabel[group.kind]}</span>
                           {group.items.map((item) => (

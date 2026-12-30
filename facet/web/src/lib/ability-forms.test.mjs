@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { abilityFormGroups, abilityFormCounts, abilityFormTotal, abilityInterfaceOf } = await import("../../../../packages/core/src/shared/lib/ability-forms.ts");
-const { abilityHasOwnExplanation, localizeAbilityDescription, localizeAbilityLabel } = await import("../../../../packages/core/src/shared/lib/localizedContent.ts");
+const { abilityFormGroups, abilityFormCounts, abilityFormTotal, abilityInterfaceOf, localizeWidgetTitle, abilitiesForPack } = await import("../../../../packages/core/src/shared/lib/ability-forms.ts");
+const { abilityHasOwnExplanation, localizeAbilityDescription, localizeAbilityLabel, localizeAbilityExplain } = await import("../../../../packages/core/src/shared/lib/localizedContent.ts");
 
 test("forms: 固定顺序 skill → toolkit → interface → action，且不含没有数据的形式", () => {
   const groups = abilityFormGroups({
@@ -42,7 +42,9 @@ test("interface: surfaces / widgets / actions 分开投影，坏 widget 不会�
   assert.deepEqual(iface.surfaces, ["workbench"]);
   assert.equal(iface.widgets.length, 1);
   assert.deepEqual(iface.actions, ["a"]);
-  assert.deepEqual(abilityInterfaceOf(null), { surfaces: [], widgets: [], actions: [] });
+  // 字符串形态的 op 不丢：单列 rawWidgets（数据里确有 5 条这种登记）
+  assert.deepEqual(iface.rawWidgets, ["x"]);
+  assert.deepEqual(abilityInterfaceOf(null), { surfaces: [], widgets: [], actions: [], rawWidgets: [] });
 });
 
 const ability = {
@@ -72,4 +74,75 @@ test("explain: 没有自有解释时仍回退出文本（en 优先，再回退�
   const zhOnly = { label: "仅中文", description: "只有中文解释。" };
   assert.equal(abilityHasOwnExplanation(zhOnly, "es"), false);
   assert.equal(localizeAbilityDescription(zhOnly, "es"), "只有中文解释。");
+});
+
+test("widget 标题：有 title_i18n 按语言取，缺省退 en 再退中文底盘；zh 直接底盘", () => {
+  const w = { op: "w.demo", title: "法条效力", title_i18n: { en: "Statute validity", "ja-JP": "法令の効力" } };
+  assert.equal(localizeWidgetTitle(w, "zh-CN"), "法条效力");
+  assert.equal(localizeWidgetTitle(w, "en"), "Statute validity");
+  assert.equal(localizeWidgetTitle(w, "ja-jp"), "法令の効力");
+  // 没写 fr → 退 en overlay；en 也没有 → 退底盘
+  assert.equal(localizeWidgetTitle(w, "fr"), "Statute validity");
+  assert.equal(localizeWidgetTitle({ op: "w.raw", title: "旧标题" }, "en"), "旧标题");
+  assert.equal(localizeWidgetTitle({ op: "w.op" }, "en"), "");
+});
+
+test("forms: 带多语言标题时，各语言的界面出口条数与身份一致（去重按 op/title 身份键）", () => {
+  const a = {
+    widgets: [
+      { op: "w.a", title: "甲", title_i18n: { en: "A" } },
+      { op: "w.a", title: "甲(重复)", title_i18n: { en: "A dup" } },
+      { op: "w.b", title: "乙", title_i18n: { en: "B" } },
+      "w.raw",
+    ],
+  };
+  assert.deepEqual(abilityFormGroups(a, "zh-CN")[0].items, ["甲", "乙", "w.raw"]);
+  assert.deepEqual(abilityFormGroups(a, "en")[0].items, ["A", "B", "w.raw"]);
+  assert.deepEqual(abilityFormCounts(a, "en"), abilityFormCounts(a, "zh-CN"));
+});
+
+test("abilitiesForPack: 按 packId 归属反查，保持目录序，空/缺省返回空", () => {
+  const list = [
+    { id: "a1", packId: "p1" },
+    { id: "a2", packId: "p2" },
+    { id: "a3", packId: "p1" },
+    { id: "a4" },
+  ];
+  assert.deepEqual(abilitiesForPack(list, "p1").map((x) => x.id), ["a1", "a3"]);
+  assert.deepEqual(abilitiesForPack(list, " "), []);
+  assert.deepEqual(abilitiesForPack(null, "p1"), []);
+});
+
+test("解释块: 有 overlay 用 overlay（own），英文缺省回退 en 并标 source=en，再没有回退底盘", () => {
+  const ab = {
+    explain: {
+      whenToUse: "中文何时用", delivers: ["中文交付"], boundaries: ["中文边界"],
+      i18n: {
+        en: { whenToUse: "EN when", delivers: ["EN delivers"], boundaries: ["EN boundary"] },
+        ja: { whenToUse: "JA when", delivers: [], boundaries: [] },
+      },
+    },
+  };
+  const zh = localizeAbilityExplain(ab, "zh-CN");
+  assert.equal(zh.own, true);
+  assert.equal(zh.source, "zh-CN");
+  assert.equal(zh.whenToUse, "中文何时用");
+  const en = localizeAbilityExplain(ab, "en");
+  assert.equal(en.own, true);
+  assert.equal(en.whenToUse, "EN when");
+  // ja 的 overlay 存在但只有 whenToUse：仍算自有解释（该语言作者写了）
+  const ja = localizeAbilityExplain(ab, "ja");
+  assert.equal(ja.own, true);
+  assert.equal(ja.whenToUse, "JA when");
+  // fr 没有 overlay → 回退 en，标注 own=false/source=en，读面据此提示「回退」
+  const fr = localizeAbilityExplain(ab, "fr");
+  assert.equal(fr.own, false);
+  assert.equal(fr.source, "en");
+  assert.equal(fr.whenToUse, "EN when");
+  const zhOnly = { explain: { whenToUse: "只有中文" } };
+  const es = localizeAbilityExplain(zhOnly, "es");
+  assert.equal(es.own, false);
+  assert.equal(es.source, "zh-CN");
+  assert.equal(localizeAbilityExplain({}, "en"), null);
+  assert.equal(localizeAbilityExplain(null, "en"), null);
 });

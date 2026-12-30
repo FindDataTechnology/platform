@@ -17,12 +17,15 @@ export type DetailSection = { id: string; labelKey: string };
  */
 export function sectionsFor(
   pack: PackDetail | null,
-  opts: { installSurface?: boolean } = {},
+  opts: { installSurface?: boolean; hasAbilities?: boolean } = {},
 ): DetailSection[] {
   // 没有包就没有章节：空壳的「概览 / 版本历史」会让加载态与「这个包什么都没有」
   // 长得一样。
   if (!pack) return [];
   const out: DetailSection[] = [{ id: "overview", labelKey: "packPage.sections.overview" }];
+  // 能力（ability 视角）：由目录 packId 归属异步反查；未知（没查到/没归属）时
+  // 不列章节——章节永远由「实际渲染出来的东西」决定。
+  if (opts.hasAbilities) out.push({ id: "abilities", labelKey: "packPage.sections.abilities" });
   // 显式标注：`pack?.manifest ?? {}` 会被推断成 `{}`，随后每个字段访问都报错。
   const m: Partial<PackDetail["manifest"]> = pack?.manifest ?? {};
   if ((m.agents ?? []).length > 0) out.push({ id: "roles", labelKey: "packPage.sections.roles" });

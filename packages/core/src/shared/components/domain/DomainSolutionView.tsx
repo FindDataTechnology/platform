@@ -657,15 +657,15 @@ export function DomainSolutionView({
                   ) : null}
                   {/* 能力在前、形式收进折叠：技能/工具包是实现形式，不占正文；进解释页看全貌。 */}
                   <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                    {abilityFormGroups(a).length ? (
+                    {abilityFormGroups(a, locale).length ? (
                       <details className="min-w-0 flex-1" data-testid="domain-ability-forms">
                         <summary className="cursor-pointer text-xs text-muted-foreground">
                           <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em]">{t("domainsPage.abilityCatalog.forms.title")}</span>{" "}
-                          {abilityFormGroups(a)
+                          {abilityFormGroups(a, locale)
                             .map((g) => `${formKindLabel[g.kind]} ×${g.items.length}`)
                             .join(" · ")}
                         </summary>
-                        {abilityFormGroups(a).map((g) => (
+                        {abilityFormGroups(a, locale).map((g) => (
                           <div key={g.kind} className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">{formKindLabel[g.kind]}</span>
                             {g.items.map((item) => (

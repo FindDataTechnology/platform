@@ -184,3 +184,58 @@ export function localizeNamedLabel(
 ): string {
   return localizeDomainLabel(entity, locale);
 }
+// ── 能力结构化解释（何时用 / 交付什么 / 边界）────────────────────────────────
+//
+// 目录里的 `explain` 是可选块：whenToUse 一句、delivers/boundaries 各若干条。
+// 底盘是中文；`explain.i18n.<locale>` 是各语言 overlay（与 label/description 的
+// i18n 同一套覆盖规则）。`own` 告诉读面这段话是不是该语言自己写的：
+//   · 请求语言有 overlay     → own=true
+//   · 否则退到 en overlay    → own=false（回退）
+//   · 再没有就退到底盘（zh） → own=false
+export type AbilityExplainBlock = {
+  whenToUse?: string;
+  delivers?: string[];
+  boundaries?: string[];
+};
+type AbilityExplainShape = {
+  explain?: (AbilityExplainBlock & { i18n?: LocalizedFieldMap | null }) | null;
+};
+export type LocalizedAbilityExplain = {
+  whenToUse: string;
+  delivers: string[];
+  boundaries: string[];
+  own: boolean;
+  /** 这段话实际来自哪种语言（回退提示用：zh-CN / en / 请求的 locale）。 */
+  source: string;
+};
+
+function readExplainBlock(block: unknown): LocalizedAbilityExplain | null {
+  if (!block || typeof block !== "object") return null;
+  const b = block as AbilityExplainBlock;
+  const whenToUse = typeof b.whenToUse === "string" ? b.whenToUse.trim() : "";
+  const list = (v: unknown): string[] =>
+    Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean) : [];
+  const delivers = list(b.delivers);
+  const boundaries = list(b.boundaries);
+  if (!whenToUse && !delivers.length && !boundaries.length) return null;
+  return { whenToUse, delivers, boundaries, own: false, source: "zh-CN" };
+}
+
+export function localizeAbilityExplain(
+  ability: AbilityExplainShape | null | undefined,
+  locale: string,
+): LocalizedAbilityExplain | null {
+  const explain = ability?.explain;
+  if (!explain || typeof explain !== "object") return null;
+  const tag = normalizeUiLocale(locale);
+  const overlayMap = (explain.i18n ?? null) as LocalizedFieldMap | null;
+  if (tag === "zh" || tag.startsWith("zh-")) {
+    const base = readExplainBlock(explain);
+    return base ? { ...base, own: true, source: "zh-CN" } : null;
+  }
+  const own = readExplainBlock(blockAt(overlayMap, tag));
+  if (own) return { ...own, own: true, source: tag };
+  const en = readExplainBlock(blockAt(overlayMap, "en"));
+  if (en) return { ...en, source: "en" };
+  return readExplainBlock(explain);
+}
