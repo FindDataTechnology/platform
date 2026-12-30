@@ -16,6 +16,7 @@ import {
   platformMcpObligationRows,
   resolveLibraryMcpScript,
 } from "./acp-obligations.mjs";
+import { ABILITY_ENDPOINTS_ENV } from "./ability-endpoints.mjs";
 
 const SCRIPT = "/repo/server/library-mcp.js";
 const existsScript = (p) => p === SCRIPT;
@@ -140,4 +141,98 @@ test("summary is honest about wired vs skipped (never claims a row that was not 
     "未挂载（CDP 桥不承载 ACP mcpServers）",
   );
   assert.equal(obligationSummary({ wired: [], skipped: [{ name: "obligations", reason: "no-role-token" }] }), "");
+});
+
+// ── 能力端点注册表（openspec: ability-endpoint-registry）──────────────────────
+// 节点没有本机 yongyi 凭据、没有 server/ 树，只放一份注册表 → 两条义务都按注册表
+// 的 http 端点出行（多机：能力跑在别的机器上）。
+const REG_ENV = {
+  [ABILITY_ENDPOINTS_ENV]: JSON.stringify({
+    schema: "ability-endpoints/1",
+    endpoints: {
+      "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-token" } },
+      library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-token" } },
+    },
+  }),
+};
+
+test("registry only (no local token, no server/ tree): both obligations ride as registry http rows", () => {
+  const out = platformMcpObligationRows({ harness: "doubao", env: REG_ENV, cwd: "/tmp", exists: () => false });
+  assert.deepEqual(out.wired, ["fd-memory", "library"]);
+  assert.deepEqual(out.httpRows, [
+    {
+      type: "http",
+      name: "fd-memory",
+      url: "http://100.64.0.2:7392/mcp/fd-memory",
+      headers: [{ name: "Authorization", value: "Bearer gw-token" }],
+    },
+    {
+      type: "http",
+      name: "library",
+      url: "http://100.64.0.2:7392/mcp/library",
+      headers: [{ name: "Authorization", value: "Bearer gw-token" }],
+    },
+  ]);
+  assert.deepEqual(out.stdioRows, [], "registry library is http, not a local stdio spawn");
+  assert.deepEqual(out.skipped, []);
+  assert.equal(out.endpointRegistry.ok, true);
+  assert.equal(out.endpointRegistry.source, "env");
+  assert.deepEqual(out.endpointRegistry.names, ["fd-memory", "library"]);
+  assert.equal(obligationSummary(out), "已挂载 fd-memory、library");
+});
+
+test("registry endpoint wins over local creds for that name; names absent from registry keep the old local path", () => {
+  const env = { ...REG_ENV, YONGYI_TOKEN_CLAUDE_CODE: "tok-local", FACET_LIBRARY_MCP_SCRIPT: SCRIPT };
+  const out = platformMcpObligationRows({ harness: "doubao", env, cwd: "/tmp", exists: existsScript });
+  assert.equal(out.httpRows.length, 2);
+  assert.equal(out.httpRows[0].url, "http://100.64.0.2:7392/mcp/fd-memory");
+  assert.equal(out.httpRows[1].name, "library");
+  assert.equal(out.httpRows[1].url, "http://100.64.0.2:7392/mcp/library");
+  assert.deepEqual(out.stdioRows, []);
+  assert.deepEqual(out.wired, ["fd-memory", "library"]);
+});
+
+test("registry with only fd-memory: library still comes from the local stdio path when a token exists", () => {
+  const env = {
+    [ABILITY_ENDPOINTS_ENV]: JSON.stringify({ endpoints: { "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", token: "gw" } } }),
+    YONGYI_TOKEN_CLAUDE_CODE: "tok-local",
+    FACET_LIBRARY_MCP_SCRIPT: SCRIPT,
+  };
+  const out = platformMcpObligationRows({ harness: "claude", env, cwd: "/tmp", exists: existsScript });
+  assert.equal(out.httpRows.length, 1);
+  assert.equal(out.httpRows[0].url, "http://100.64.0.2:7392/mcp/fd-memory");
+  assert.deepEqual(out.httpRows[0].headers, [{ name: "Authorization", value: "Bearer gw" }]);
+  assert.equal(out.stdioRows.length, 1);
+  assert.equal(out.stdioRows[0].name, "library");
+  assert.deepEqual(out.wired, ["fd-memory", "library"]);
+});
+
+test("registry with only library and no token: library rides, fd-memory is skipped no-role-token (never invents a memory URL)", () => {
+  const env = { [ABILITY_ENDPOINTS_ENV]: JSON.stringify({ endpoints: { library: { url: "http://100.64.0.2:7392/mcp/library" } } }) };
+  const out = platformMcpObligationRows({ harness: "doubao", env, cwd: "/tmp", exists: () => false });
+  assert.deepEqual(out.wired, ["library"]);
+  assert.equal(out.httpRows.length, 1);
+  assert.equal(out.httpRows[0].name, "library");
+  assert.deepEqual(out.skipped, [{ name: "fd-memory", reason: "no-role-token" }]);
+});
+
+test("broken registry does not break the session: legacy rows ride, the failure is recorded truthfully", () => {
+  const env = { [ABILITY_ENDPOINTS_ENV]: "{bad json", YONGYI_TOKEN_CLAUDE_CODE: "tok-local", FACET_LIBRARY_MCP_SCRIPT: SCRIPT };
+  const out = platformMcpObligationRows({ harness: "doubao", env, cwd: "/tmp", exists: existsScript });
+  assert.deepEqual(out.wired, ["fd-memory", "library"]);
+  assert.equal(out.httpRows[0].url, DEFAULT_MEMORY_MCP_URL);
+  assert.equal(out.stdioRows.length, 1);
+  assert.deepEqual(out.skipped, [{ name: "endpoint-registry", reason: "invalid-json" }]);
+  assert.equal(out.endpointRegistry.ok, false);
+  assert.equal(out.endpointRegistry.error, "invalid-json");
+});
+
+test("gate env / user-disabled still win over the registry (byte-equivalent off switch)", () => {
+  const gated = platformMcpObligationRows({ harness: "doubao", env: { ...REG_ENV, [OBLIGATIONS_GATE_ENV]: "0" }, cwd: "/tmp", exists: () => false });
+  assert.deepEqual(gated.wired, []);
+  assert.deepEqual(gated.httpRows, []);
+  assert.deepEqual(gated.skipped, [{ name: "obligations", reason: "disabled-by-env" }]);
+  const declined = platformMcpObligationRows({ harness: "doubao", env: REG_ENV, cwd: "/tmp", exists: () => false, enabled: false });
+  assert.deepEqual(declined.wired, []);
+  assert.deepEqual(declined.skipped, [{ name: "obligations", reason: "user-disabled" }]);
 });

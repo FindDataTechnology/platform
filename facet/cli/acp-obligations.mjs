@@ -29,11 +29,19 @@
 //   3. 平台 server 树找不到（发布包缺 server/ 且 cwd 也不在仓库）→ 知库跳过并
 //      在 skipped 里记明原因，不猜路径。
 //
+// 多机：上面前两条的「本机默认」只在没有能力端点注册表时成立。注册表
+// （ability-endpoints.mjs，`~/.facet/ability-endpoints.json`）里有该逻辑名
+// （fd-memory / library）的 http 端点时，优先按注册表出行（url + 认证头来自端点
+// 条目）——节点不必装着能力本身、也不必持有本机 yongyi 凭据；注册表没有的名字
+// 仍走下面的本机路径（老行为字节等价）。
+//
 // 纯函数纪律：除 existsSync 注入（可测）外不做 IO/网络/进程；行里的内容就是
 // session/new 会发的字节，调用方（packMcpPlan / chat）不再二次加工。
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync as fsReadFileSync } from "node:fs";
 import path from "node:path";
+
+import { endpointHttpRow, loadAbilityEndpoints } from "./ability-endpoints.mjs";
 
 /** 显式关闸：`FACET_MCP_OBLIGATIONS=0` → 义务行全部不出（字节等价回滚）。 */
 export const OBLIGATIONS_GATE_ENV = "FACET_MCP_OBLIGATIONS";
@@ -153,6 +161,8 @@ function libraryStdioRow({ env, cwd, cliDir, nodePath, exists }) {
  * @param {string} [input.cliDir]   默认 import.meta.dirname（找 server/ 的起点）
  * @param {string} [input.nodePath] 默认 process.execPath（stdio library 行的 command）
  * @param {function} [input.exists] 默认 existsSync（测试注入）
+ * @param {string} [input.home] 默认 os.homedir()（定位 ~/.facet/ability-endpoints.json）
+ * @param {function} [input.readFileSync] 默认 node:fs.readFileSync（测试注入）
  * @param {boolean} [input.enabled] 默认 true；false = 用户主动取消平台默认连接（skipped user-disabled）
  * @param {{token?:string,url?:string}|null} [input.memory] 调用方解析的本机凭据（env / ~/.yongyi）；空则回落 env
  * @returns {{httpRows:object[], stdioRows:object[], wired:string[], skipped:object[]}}
@@ -166,6 +176,8 @@ export function platformMcpObligationRows({
   cliDir = import.meta.dirname,
   nodePath = process.execPath,
   exists = existsSync,
+  home,
+  readFileSync = fsReadFileSync,
   enabled = true,
   memory = null,
 } = {}) {
@@ -179,26 +191,51 @@ export function platformMcpObligationRows({
     return out;
   }
   const token = trimmed(memory?.token) || memoryTokenForEnv(env, harness);
-  if (!token) {
+  const registry = loadAbilityEndpoints({ env, home, exists, readFileSync });
+  const endpoints = registry.ok ? registry.endpoints : {};
+  const memoryEndpoint = endpoints[MEMORY_OBLIGATION_NAME] ?? null;
+  const libraryEndpoint = endpoints[LIBRARY_OBLIGATION_NAME] ?? null;
+  if (!registry.ok) {
+    out.skipped.push({ name: "endpoint-registry", reason: registry.error });
+  }
+  // 可安全进日志：只有来源/路径/名字，没有端点头与令牌。
+  out.endpointRegistry = registry.ok
+    ? { ok: true, source: registry.source, path: registry.path ?? null, names: Object.keys(endpoints), invalid: registry.invalid ?? [] }
+    : { ok: false, source: registry.source, path: registry.path ?? null, error: registry.error };
+  if (!token && !memoryEndpoint && !libraryEndpoint) {
     out.skipped.push({ name: "obligations", reason: "no-role-token" });
     return out;
   }
-  const url = trimmed(memory?.url)
-    ? normalizeMemoryUrl(memory.url)
-    : memoryUrlForEnv(env);
-  out.httpRows.push({
-    type: "http",
-    name: MEMORY_OBLIGATION_NAME,
-    url,
-    headers: [{ name: "Authorization", value: `Bearer ${token}` }],
-  });
-  out.wired.push(MEMORY_OBLIGATION_NAME);
-  const library = libraryStdioRow({ env, cwd, cliDir, nodePath, exists });
-  if (library.row) {
-    out.stdioRows.push(library.row);
-    out.wired.push(LIBRARY_OBLIGATION_NAME);
+  if (memoryEndpoint) {
+    out.httpRows.push(endpointHttpRow(MEMORY_OBLIGATION_NAME, memoryEndpoint));
+    out.wired.push(MEMORY_OBLIGATION_NAME);
+  } else if (token) {
+    const url = trimmed(memory?.url)
+      ? normalizeMemoryUrl(memory.url)
+      : memoryUrlForEnv(env);
+    out.httpRows.push({
+      type: "http",
+      name: MEMORY_OBLIGATION_NAME,
+      url,
+      headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+    });
+    out.wired.push(MEMORY_OBLIGATION_NAME);
   } else {
-    out.skipped.push({ name: LIBRARY_OBLIGATION_NAME, reason: library.reason });
+    out.skipped.push({ name: MEMORY_OBLIGATION_NAME, reason: "no-role-token" });
+  }
+  if (libraryEndpoint) {
+    out.httpRows.push(endpointHttpRow(LIBRARY_OBLIGATION_NAME, libraryEndpoint));
+    out.wired.push(LIBRARY_OBLIGATION_NAME);
+  } else if (token) {
+    const library = libraryStdioRow({ env, cwd, cliDir, nodePath, exists });
+    if (library.row) {
+      out.stdioRows.push(library.row);
+      out.wired.push(LIBRARY_OBLIGATION_NAME);
+    } else {
+      out.skipped.push({ name: LIBRARY_OBLIGATION_NAME, reason: library.reason });
+    }
+  } else {
+    out.skipped.push({ name: LIBRARY_OBLIGATION_NAME, reason: "no-role-token" });
   }
   return out;
 }

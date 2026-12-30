@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  buildPlatformObligationsPlan,
   buildWorkMcpPlan,
   mcpWiringPromptSection,
   summarizeWorkMcpPlan,
@@ -302,4 +303,106 @@ test("real repo packs + tracked market-catalog snapshot resolve fd-memory/fd-kno
     "https://platform.finddatatech.cloud/api/knowledge/mcp",
   ]);
   assert.equal(plan.rows.every((r) => r.headers[0].value === "Bearer wgk-smoke"), true);
+});
+
+// ── Platform obligations plan (openspec: ability-endpoint-registry) ──────────
+// Work sessions without a pack still mount the platform obligations: local
+// creds on the same machine, or the ability endpoint registry on a remote node.
+const OBL_REGISTRY_ENV = JSON.stringify({
+  schema: "ability-endpoints/1",
+  endpoints: {
+    "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-token" } },
+    library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-token" } },
+  },
+});
+const FAKE_BRIDGE = { available: true, command: "/opt/homebrew/bin/node", script: "/repo/facet/cli/http-mcp-stdio-bridge.mjs" };
+
+test("platform obligations: registry endpoints ride for a doubao-acp work node (stdio bridge rows, no local creds)", () => {
+  const home = tempDir("facet-ob-home-");
+  const plan = buildPlatformObligationsPlan({
+    harness: "doubao-acp",
+    env: { FACET_ABILITY_ENDPOINTS: OBL_REGISTRY_ENV },
+    cwd: home,
+    home,
+    bridge: FAKE_BRIDGE,
+  });
+  assert.equal(plan.mode, "stdio");
+  assert.deepEqual(plan.rows.map((r) => r.name), ["fd-memory", "library"]);
+  for (const row of plan.rows) {
+    assert.equal(row.type, "stdio");
+    assert.equal(row.command, "/opt/homebrew/bin/node");
+    assert.ok(row.args.includes("--url"));
+    assert.ok(row.args.some((a) => String(a).startsWith("http://100.64.0.2:7392/mcp/")));
+    assert.ok(row.args.includes("Authorization: Bearer gw-token"), "registry headers reach the bridge argv");
+  }
+  assert.deepEqual(plan.obligations.wired, ["fd-memory", "library"]);
+  assert.equal(plan.obligations.endpointRegistry.source, "env");
+  assert.equal(summarizeWorkMcpPlan(plan).resolved.length, 2);
+});
+
+test("platform obligations: win32 doubao-acp rows carry Windows base env (node.exe can start under the helper)", () => {
+  const home = tempDir("facet-ob-home-");
+  const plan = buildPlatformObligationsPlan({
+    harness: "doubao-acp",
+    platform: "win32",
+    env: {
+      FACET_ABILITY_ENDPOINTS: OBL_REGISTRY_ENV,
+      SystemRoot: "C:\\Windows",
+      PATH: "C:\\facet\\node;C:\\Windows\\System32",
+    },
+    cwd: home,
+    home,
+    bridge: FAKE_BRIDGE,
+  });
+  assert.equal(plan.mode, "stdio");
+  for (const row of plan.rows) {
+    assert.equal(row.env.find((e) => e.name === "SystemRoot").value, "C:\\Windows");
+    assert.ok(row.env.some((e) => e.name === "PATH"));
+  }
+  const mac = buildPlatformObligationsPlan({
+    harness: "doubao-acp",
+    platform: "darwin",
+    env: { FACET_ABILITY_ENDPOINTS: OBL_REGISTRY_ENV },
+    cwd: home,
+    home,
+    bridge: FAKE_BRIDGE,
+  });
+  assert.deepEqual(mac.rows.map((r) => r.env), [[], []], "darwin stays env: []");
+});
+
+test("platform obligations: claude-acp takes the registry http rows as-is", () => {
+  const home = tempDir("facet-ob-home-");
+  const plan = buildPlatformObligationsPlan({
+    harness: "claude-acp",
+    env: { FACET_ABILITY_ENDPOINTS: OBL_REGISTRY_ENV },
+    cwd: home,
+    home,
+  });
+  assert.equal(plan.mode, "http");
+  assert.deepEqual(plan.rows, [
+    { type: "http", name: "fd-memory", url: "http://100.64.0.2:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer gw-token" }] },
+    { type: "http", name: "library", url: "http://100.64.0.2:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer gw-token" }] },
+  ]);
+});
+
+test("platform obligations: nothing wired → empty plan with the truthful reason (no guessed rows)", () => {
+  const home = tempDir("facet-ob-home-");
+  const plan = buildPlatformObligationsPlan({ harness: "doubao-acp", env: {}, cwd: home, home, bridge: FAKE_BRIDGE });
+  assert.equal(plan.mode, "none");
+  assert.deepEqual(plan.rows, []);
+  assert.deepEqual(plan.obligations.wired, []);
+  assert.deepEqual(plan.obligations.skipped, [{ name: "obligations", reason: "no-role-token" }]);
+});
+
+test("platform obligations: CDP bridge and FACET_MCP_OBLIGATIONS=0 stay off (byte-equivalent switches)", () => {
+  const home = tempDir("facet-ob-home-");
+  const env = { FACET_ABILITY_ENDPOINTS: OBL_REGISTRY_ENV };
+  const cdp = buildPlatformObligationsPlan({ harness: "doubao-acp", env, cwd: home, home, bridge: FAKE_BRIDGE, cdpBridge: true });
+  assert.equal(cdp.mode, "none");
+  assert.equal(cdp.reason, "cdp-bridge-no-mcp");
+  assert.deepEqual(cdp.rows, []);
+  const gated = buildPlatformObligationsPlan({ harness: "doubao-acp", env: { ...env, FACET_MCP_OBLIGATIONS: "0" }, cwd: home, home, bridge: FAKE_BRIDGE });
+  assert.equal(gated.mode, "none");
+  assert.deepEqual(gated.rows, []);
+  assert.deepEqual(gated.obligations.skipped, [{ name: "obligations", reason: "disabled-by-env" }]);
 });

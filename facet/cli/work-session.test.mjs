@@ -157,6 +157,69 @@ test("work-session: no pack → session/new carries no persona and no extra MCP 
   }
 });
 
+test("work-session: plain card (no pack) mounts platform obligations from the ability endpoint registry — doubao-acp gets bridged stdio rows on the wire", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  const registry = JSON.stringify({
+    schema: "ability-endpoints/1",
+    endpoints: {
+      "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-tok" } },
+      library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-tok" } },
+    },
+  });
+  try {
+    const open = await openAndTurn({ dir, capture, packRef: null, agentId: null, harness: "doubao-acp", extraEnv: { FACET_ABILITY_ENDPOINTS: registry } });
+    try {
+      assert.equal(open.opened.harness, "doubao-acp");
+      assert.equal(open.opened.platformMcp.mode, "stdio");
+      assert.deepEqual(open.opened.platformMcp.rows, ["fd-memory", "library"]);
+      assert.deepEqual(open.opened.platformMcp.endpointRegistry.names, ["fd-memory", "library"]);
+    } finally {
+      await open.opened.session.stop();
+    }
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    const names = params.mcpServers.map((r) => r.name).sort();
+    assert.deepEqual(names, ["fd-memory", "library"], "both registry obligations reached session/new without any local yongyi token");
+    for (const row of params.mcpServers) {
+      assert.equal(row.type, "stdio");
+      assert.equal(row.command, process.execPath);
+      assert.ok(row.args.includes("--url"));
+      assert.ok(row.args.includes("Authorization: Bearer gw-tok"), "registry header rides argv");
+      assert.deepEqual(row.env, []);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("work-session: plain card (no pack) mounts platform obligations from the registry — claude-acp gets the http rows as-is", async () => {
+  const dir = tmpDir();
+  const capture = path.join(dir, "session-new.json");
+  const registry = JSON.stringify({
+    schema: "ability-endpoints/1",
+    endpoints: {
+      "fd-memory": { url: "http://100.64.0.2:7392/mcp/fd-memory", headers: { Authorization: "Bearer gw-tok" } },
+      library: { url: "http://100.64.0.2:7392/mcp/library", headers: { Authorization: "Bearer gw-tok" } },
+    },
+  });
+  try {
+    const open = await openAndTurn({ dir, capture, packRef: null, agentId: null, harness: "claude-acp", extraEnv: { FACET_ABILITY_ENDPOINTS: registry } });
+    try {
+      assert.equal(open.opened.platformMcp.mode, "http");
+      assert.deepEqual(open.opened.platformMcp.rows, ["fd-memory", "library"]);
+    } finally {
+      await open.opened.session.stop();
+    }
+    const params = JSON.parse(fs.readFileSync(capture, "utf8"));
+    assert.deepEqual(params.mcpServers, [
+      { type: "http", name: "fd-memory", url: "http://100.64.0.2:7392/mcp/fd-memory", headers: [{ name: "Authorization", value: "Bearer gw-tok" }] },
+      { type: "http", name: "library", url: "http://100.64.0.2:7392/mcp/library", headers: [{ name: "Authorization", value: "Bearer gw-tok" }] },
+    ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("work-session: pack + role → session/new carries the role persona (_meta.systemPrompt.append) and the pack MCP rows", async () => {
   const dir = tmpDir();
   const capture = path.join(dir, "session-new.json");
