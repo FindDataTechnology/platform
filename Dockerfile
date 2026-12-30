@@ -265,7 +265,15 @@ RUN [ -f BUILD-INFO.json ] || printf '%s\n' \
 # the dsh peer rows above. The saving is illusory anyway: root devDependencies are
 # only electron/typescript/playwright/biome (~12MB) — the web build's deps live in
 # web/node_modules and are never copied to the runtime stage.
-RUN npm run web:build
+# surface migration（5b14a19e70）之后 vite 直接编译 packages/core 与
+# packages/facet-components 的源码：core 需要 node_modules→web/node_modules（postinstall
+# 做过，但上面的 npm ci 带 --ignore-scripts 跳过了），facet-components 的 peer
+# （@base-ui/react / react / echarts / shiki…）只在 web/node_modules 里、Node 解析
+# 走不到 —— 不补这两步，web:build 会在 "Rollup failed to resolve import" 直接红。
+# link-adapter-peers 对未安装的可选 adapter peer（codemirror/xterm）以 1 退出但链接已完成。
+RUN PLATFORM_SKIP_WEB_BUILD=1 node scripts/postinstall-web.js \
+    && (node scripts/link-adapter-peers.mjs || true) \
+    && npm run web:build
 
 # The facet thin SPA (add-facet-platform): the same image serves two roles —
 # the platform (default CMD) and the standalone facet service

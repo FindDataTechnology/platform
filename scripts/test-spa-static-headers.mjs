@@ -10,6 +10,7 @@ import {
   isHashedAsset,
   SHELL_CACHE_CONTROL,
   spaCacheControlFor,
+  stripCopilotLoader,
 } from "../lib/spa-static-headers.js";
 
 test("content-hashed JS/CSS under assets/ is immutable", () => {
@@ -32,4 +33,19 @@ test("applySpaHeaders sets the right header per file", () => {
   assert.equal(set["Cache-Control"], HASHED_ASSET_CACHE_CONTROL);
   applySpaHeaders(res, "/d/index.html");
   assert.equal(set["Cache-Control"], SHELL_CACHE_CONTROL);
+});
+
+test("stripCopilotLoader drops the wanxing copilot loader and nothing else", () => {
+  const html = [
+    '<div id="root"></div>',
+    '<script type="module" src="/src/main.tsx"></script>',
+    '<script src="https://wanxing.finddatatech.cloud/copilot.js" data-line="yizuo" data-open="0" defer></script>',
+    "</body>",
+  ].join("\n");
+  const out = stripCopilotLoader(html);
+  assert.ok(!out.includes("copilot.js"), "copilot loader is gone");
+  assert.ok(out.includes('<script type="module" src="/src/main.tsx"></script>'), "the app bundle stays");
+  assert.ok(out.includes('<div id="root"></div>'), "the mount node stays");
+  // a shell without the loader is unchanged
+  assert.equal(stripCopilotLoader('<div id="root"></div>'), '<div id="root"></div>');
 });

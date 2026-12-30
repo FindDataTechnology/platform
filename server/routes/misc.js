@@ -10,7 +10,7 @@ const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 import fs from "node:fs";
 import express from "express";
 import { WEB_DIST } from "../context.js";
-import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../../lib/spa-static-headers.js";
+import { applySpaHeaders, SHELL_CACHE_CONTROL, stripCopilotLoader } from "../../lib/spa-static-headers.js";
 import { sendDomainsCatalog } from "../../lib/domains-catalog.js";
 import { authorizationPolicy } from "../../lib/agent-authorization.js";
 import { storeDir } from "../../paths.js";
@@ -1295,6 +1295,17 @@ export function registerStaticAndFallback(ctx) {
   // SPA fallback: any GET that isn't an API route, proxy path, or static asset
   // serves index.html so the client router handles it. `assets/` stays excluded
   // so a missing bundle 404s instead of silently returning index.html.
+  // 登录页壳不发萬星跨线副驾 loader（同 gateway/index.js：匿名第一屏不挂副驾，
+  // 少拉 wanxing 两个脚本 ≈119KB）。
+  app.get(/^\/login\/?$/, (_req, res) => {
+    res.setHeader("Cache-Control", SHELL_CACHE_CONTROL);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    try {
+      res.send(stripCopilotLoader(fs.readFileSync(path.join(WEB_DIST, "index.html"), "utf8")));
+    } catch {
+      res.status(502).end("page unavailable");
+    }
+  });
   app.get(/^\/(?!api\/|external\/|assets\/).*/, (_req, res) => {
     res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL } });
   });
