@@ -30,7 +30,7 @@ case "$MODE" in check|onboard) ;; *) echo "usage: $0 check|onboard <ssh-target> 
 NODE_ID="${NODE_ID:-win-$(echo "$TARGET" | sed -E 's/.*@//; s/\..*//')}"
 ROOT="${ROOT:-C:/facet/root}"
 PROJECT_ROOT="${PROJECT_ROOT:-C:/facet/root}"
-CLI_PATH="${CLI_PATH:-C:/Users/Administrator/AppData/Local/doubao_cli/app/current/doubao.exe}"
+CLI_PATH="${CLI_PATH:-C:/Users/Administrator/AppData/Local/doubao_cli/app/current/doubao.exe}" # // absolute-ok: 远端 Windows 目标机上的路径，经 ssh 展开，不在本机解析
 CAPABILITIES="${CAPABILITIES:-windows,doubao-acp}"
 TASK_NAME="${TASK_NAME:-facetwork}"
 STORE="${FACET_WORK_STORE_URL:-postgres://fleetwork:eb85a4223981c373801533c889365abe18350698@100.64.0.2:5432/facet_work?schema=fleet}"
