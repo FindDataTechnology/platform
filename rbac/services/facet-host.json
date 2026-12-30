@@ -2,7 +2,7 @@
   "schema": "rbac-service/v1",
   "service": "facet-host",
   "title": "Facet / 壹座宿主 API（/api/* 写路由自动收编）",
-  "description": "宿主 facet/platform 的 /api/* 业务面：481 条写 + 534 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
+  "description": "宿主 facet/platform 的 /api/* 业务面：482 条写 + 535 条读（写路由不含 /api/rbac 控制面与已手写映射的 acp-chat/packs，读路由含 /api/* 只读路径）；由 scripts/rbac-host-wire-gen.mjs 从源码路由确定生成，资源为 api:facet-host/<action>。",
   "domain": "facet",
   "kind": "internal",
   "owner": "platform",
@@ -6268,6 +6268,13 @@
       "path": "/api/tide/modes/benchmark"
     },
     {
+      "name": "tide-modes-benchmarks",
+      "title": "GET /api/tide/modes/benchmarks",
+      "kind": "read",
+      "method": "GET",
+      "path": "/api/tide/modes/benchmarks"
+    },
+    {
       "name": "tide-modes-experiments",
       "title": "GET /api/tide/modes/experiments",
       "kind": "read",
@@ -6343,6 +6350,13 @@
       "kind": "read",
       "method": "GET",
       "path": "/api/tide/monitor"
+    },
+    {
+      "name": "tide-monitor-ack",
+      "title": "POST /api/tide/monitor/ack",
+      "kind": "create",
+      "method": "POST",
+      "path": "/api/tide/monitor/ack"
     },
     {
       "name": "tide-observation",
@@ -7608,6 +7622,7 @@
         "tide-evidence-mappings",
         "tide-modes",
         "tide-modes-benchmark",
+        "tide-modes-benchmarks",
         "tide-modes-experiments",
         "tide-modes-experiments-report",
         "tide-modes-recommend",
@@ -8566,6 +8581,7 @@
         "tide-evidence-mappings",
         "tide-modes",
         "tide-modes-benchmark",
+        "tide-modes-benchmarks",
         "tide-modes-experiments",
         "tide-modes-experiments-apply",
         "tide-modes-experiments-report",
@@ -8577,6 +8593,7 @@
         "tide-modes-stats",
         "tide-modes-use",
         "tide-monitor",
+        "tide-monitor-ack",
         "tide-observation",
         "tide-overview",
         "tide-pool-policy-get",
