@@ -113,7 +113,7 @@
 ## Customer view
 
 - title: 迭代验证证据 ci-52673391903
-- scenarios: verification-loop-browser
+- scenarios: evidence-bundle-validation, evidence-bundle-customer-board-api, sprint-central-verify-ci-lease, verification-loop-core, verification-loop-route, verification-loop-browser
 - projection: `customer-view.json` / `customer-view.html`
 
 ## Reproduce
