@@ -10,7 +10,7 @@ origin**，中央（Mac）再把它合并回主线。之前为了让卡不在 AC
 | 步骤 | 事实 |
 | --- | --- |
 | 节点 | `win-xinru3`（账号有额度），启动器 `FACET_WORK_GIT_DELIVERY=1` / `FACET_WORK_GIT_REMOTE=origin` / `FACET_WORK_GIT_BASE_REF=main`，`FACET_WORK_PROJECTS={"facet":"C:/facet/ws/facet"}`（带 origin 的克隆，不是就地 init 的空仓） |
-| 共享 origin | `http://100.64.0.2:19418/fleet-sandbox.git`（`C:/facet/ws/facet` 的 `origin`，节点与 Mac 都可达） |
+| 共享 origin | `http://<tailnet-mac>:19418/fleet-sandbox.git`（`C:/facet/ws/facet` 的 `origin`，节点与 Mac 都可达） |
 | 真卡 | `xinru3-delivery-20261231`（钉 `win-xinru3`、`requires.project=facet`、`doubao-acp`，不带 `gitDelivery:false`）→ `state=committed`、verdict pass、`runs=1` |
 | 节点交付 | origin 上出现 `refs/heads/facet-work/xinru3-delivery-20261231` = `1df8a6a`，提交 `facet-work(win-xinru3): deliver xinru3-delivery-20261231`，作者 `Facet Work Node <facet-work@local>`，改动 `src/math.mjs (+4)`、`test/math.test.mjs (+6/-1)` |
 | 中央合并 | 在 Mac 的克隆上 `integrateGitDelivery({repoRoot, taskId, remoteUrl})` → `ok:true, integrated:true, mergeSha:2c87579…`；`origin/main` 被推回 `2c87579` |
@@ -34,21 +34,21 @@ node facet/cli/dist/facet.js work declare --space tide --card /tmp/xinru3-delive
 # 轮询 work show → committed / verdict pass
 
 # 3) 看 origin 上的交付分支
-git ls-remote http://100.64.0.2:19418/fleet-sandbox.git | grep xinru3-delivery-20261231
+git ls-remote http://<tailnet-mac>:19418/fleet-sandbox.git | grep xinru3-delivery-20261231
 # 1df8a6ac…  refs/heads/facet-work/xinru3-delivery-20261231
 
 # 4) 中央合并（Mac 上的共享 origin 克隆）
-git clone http://100.64.0.2:19418/fleet-sandbox.git /tmp/fleet-sandbox-central
+git clone http://<tailnet-mac>:19418/fleet-sandbox.git /tmp/fleet-sandbox-central
 node --input-type=module -e '
 import { integrateGitDelivery } from "./lib/facet-work-git-delivery.js";
 console.log(integrateGitDelivery({ repoRoot: "/tmp/fleet-sandbox-central",
   taskId: "xinru3-delivery-20261231",
-  remoteUrl: "http://100.64.0.2:19418/fleet-sandbox.git" }));'
+  remoteUrl: "http://<tailnet-mac>:19418/fleet-sandbox.git" }));'
 # → ok:true integrated:true mergeSha:2c875798… branch:facet-work/xinru3-delivery-20261231
 
 # 5) 验收：git log / node --test
 git -C /tmp/fleet-sandbox-central log --oneline -3   # 2c87579 ← 1df8a6a ← ac9869b
-git ls-remote http://100.64.0.2:19418/fleet-sandbox.git refs/heads/main   # 2c87579…
+git ls-remote http://<tailnet-mac>:19418/fleet-sandbox.git refs/heads/main   # 2c87579…
 (cd /tmp/fleet-sandbox-central && node --test)        # tests 5 / pass 5 / fail 0
 ```
 

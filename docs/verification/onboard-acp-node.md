@@ -65,7 +65,7 @@ xinru2 的启动器恰好写了 `set "FACET_WORK_GIT_DELIVERY=0"`，所以没事
 **复验（真卡）**：
 
 - 修好后 `onboard xinru3-win`（`LAUNCHER=start-node.cmd GITDELIVERY=True`、`NODE_PROC=6992`）与
-  `onboard Admin@100.64.0.5 --node-id win-admin --root C:/facet/root --task-name facetwork`
+  `onboard Admin@<tailnet-win-admin> --node-id win-admin --root C:/facet/root --task-name facetwork`
   （`LAUNCHER=start-node.sh GITDELIVERY=True`、`NODE_PROC=23656`）均全绿。
 - 在 xinru3 下发 `win-xinru3-gitdelivery-default-1`（**不带** `gitDelivery:false`，`requires.node=win-xinru3`、
   `requires.project=facet`、`capabilities:["doubao-acp"]`）→ `state=committed`、verdict pass
