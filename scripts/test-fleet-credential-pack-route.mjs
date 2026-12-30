@@ -81,7 +81,10 @@ function seedPack(packId, registryNames) {
   db.upsertInstalledPack?.({
     packId,
     name: packId,
-    version: "1.0.0",
+    // installed_packs.version is an INTEGER revision (1,2,3 …), not the
+    // manifest semver — PG rejects "1.0.0" with `invalid input syntax for
+    // type bigint` while SQLite silently stores it as TEXT.
+    version: 1,
     manifest: { mcpServers: registryNames.map((registryName) => ({ registryName })) },
   });
 }
