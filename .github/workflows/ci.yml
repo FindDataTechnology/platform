@@ -813,6 +813,29 @@ jobs:
       - name: i18n first-paint split
         run: node scripts/check-i18n-split.mjs
 
+      # Tide verification loop fixed step (us-tide-verification-evidence-loop A2):
+      # validate the test<->blueprint manifest (always, no continue-on-error), then
+      # run the mapped node tests with TAP logs as raw evidence for the final
+      # verification-evidence job. Test failures stay visible here and in the
+      # aggregate iteration artifact; the manifest gate itself is hard.
+      - name: Verification manifest (tests <-> blueprint stories)
+        run: node scripts/tide-verification.mjs validate --manifest verification/verification.yaml
+
+      - name: Verification mapped node tests (evidence)
+        id: verification-node
+        continue-on-error: true
+        run: node scripts/tide-verification.mjs run-node --manifest verification/verification.yaml --out verification-artifacts/node
+
+      - name: Upload verification node raw evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-node-raw
+          path: verification-artifacts/node
+          if-no-files-found: warn
+          retention-days: 3
+
   # ── e2e fast lane, split by FILE LIST across runners ──────────────────────
   #
   # 2026-11-15 (shard-the-e2e-lane). Measured on run 43637301859: the lane was
@@ -1052,6 +1075,46 @@ jobs:
         continue-on-error: true
         run: npx playwright test --config=playwright.market.config.js --reporter=line
 
+      # Tide verification loop mapped browser evidence (shard 1 only):
+      # run only verification.yaml playwright bindings in evidence mode
+      # (screenshot:"on", video:"on", dedicated outputDir), then normalize the
+      # Playwright JSON attachment paths so the raw artifact is portable across
+      # jobs and can be pinned by tide-verification sync/ingest.
+      - name: Verification evidence browser specs (shard 1 only)
+        if: steps.dsh.outputs.usable == 'true' && matrix.shard == 1
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          PW_VERIFY_EVIDENCE_DIR: verification-artifacts/browser
+          PLAYWRIGHT_JSON_OUTPUT_NAME: verification-artifacts/browser/playwright.json
+        run: |
+          mkdir -p verification-artifacts/browser
+          specs="$(node scripts/tide-verification.mjs browser-specs --manifest verification/verification.yaml)"
+          if [ -z "$specs" ]; then
+            echo "no browser verification bindings"
+            exit 0
+          fi
+          npx playwright test --project=fast --reporter=json $specs
+
+      - name: Normalize verification browser evidence paths (shard 1 only)
+        if: always() && steps.dsh.outputs.usable == 'true' && matrix.shard == 1
+        run: |
+          if [ -f verification-artifacts/browser/playwright.json ]; then
+            node scripts/tide-verification.mjs rewrite-report --report verification-artifacts/browser/playwright.json --root verification-artifacts/browser
+          else
+            echo "verification browser report missing (mapped browser tests did not produce JSON)"
+          fi
+
+      - name: Upload verification browser raw evidence (shard 1 only)
+        if: always() && steps.dsh.outputs.usable == 'true' && matrix.shard == 1
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-browser-raw
+          path: verification-artifacts/browser
+          if-no-files-found: warn
+          retention-days: 3
+
       # Report-before-test is deliberate: a shard that dies mid-lane still
       # proves which shard produced what, and the budget gate turns a MISSING
       # report into a named failure instead of an aggregate of what arrived.
@@ -1249,6 +1312,104 @@ jobs:
       - name: Aggregate shard reports, judge the lane
         run: node scripts/check-e2e-budget.mjs shards/*.json --lane lane-list.json
 
+
+  # Tide verification loop fixed aggregation step: combine raw mapped node +
+  # browser results into an immutable iteration record, a customer evidence
+  # bundle (verify-evidence-bundle/1 + legacy CI provenance receipt), and a job
+  # summary. Failed/missing mapped bindings fail this job instead of silently
+  # keeping old green evidence.
+  verification-evidence:
+    name: verification evidence (iteration record + customer bundle)
+    needs: [gates, e2e]
+    if: always() && needs.gates.result == 'success' && needs.e2e.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 25
+          cache: npm
+
+      - name: Install dependencies (skip resource bundling)
+        env:
+          PLATFORM_SKIP_WEB_BUILD: "1"
+          PLATFORM_SKIP_BUNDLE: "1"
+        run: npm ci
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: verification-node-raw
+          path: verification-artifacts/node
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: verification-browser-raw
+          path: verification-artifacts/browser
+
+      - name: Prepare verification raw result paths
+        id: prepare
+        run: |
+          mkdir -p verification-artifacts/node verification-artifacts/browser
+          node_results="$(find verification-artifacts -type f -name node-results.json | head -n 1 || true)"
+          browser_results="$(find verification-artifacts -type f -name playwright.json | head -n 1 || true)"
+          if [ -z "$node_results" ]; then
+            printf '{"schema":"tide-verification-node-results/1","files":[]}\n' > verification-artifacts/node/node-results.json
+            node_results="verification-artifacts/node/node-results.json"
+          fi
+          if [ -z "$browser_results" ]; then
+            printf '{"suites":[]}\n' > verification-artifacts/browser/playwright.json
+            browser_results="verification-artifacts/browser/playwright.json"
+          fi
+          echo "node_results=$node_results" >> "$GITHUB_OUTPUT"
+          echo "browser_results=$browser_results" >> "$GITHUB_OUTPUT"
+          echo "node raw: $node_results"
+          echo "browser raw: $browser_results"
+
+      - name: Sync verification iteration + customer evidence bundle
+        id: sync
+        continue-on-error: true
+        run: |
+          node scripts/tide-verification.mjs sync \
+            --manifest verification/verification.yaml \
+            --results "${{ steps.prepare.outputs.node_results }}" \
+            --results "${{ steps.prepare.outputs.browser_results }}" \
+            --out verification-artifacts/iteration \
+            --iteration-id "ci-${GITHUB_RUN_ID}" \
+            --commit "${GITHUB_SHA}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --run-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --branch "${GITHUB_REF_NAME}" \
+            --force
+
+      - name: Upload Tide verification evidence artifact
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-verification-evidence
+          path: verification-artifacts
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Write verification job summary
+        if: always()
+        run: |
+          if [ -f verification-artifacts/iteration/iteration.md ]; then
+            cat verification-artifacts/iteration/iteration.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No verification iteration record generated (raw results missing or error)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Verification evidence verdict
+        if: steps.sync.outcome != 'success'
+        run: |
+          echo "::error::Tide verification evidence failed: mapped test result missing/failed or visual evidence absent; download artifact tide-verification-evidence and inspect verification-artifacts/iteration/iteration.md"
+          exit 1
 
   # dsh-contracts gate (add-dsh-contracts, ADR-0007): when a PR touches the
   # dsh install matrix, the six upstream-behavior contracts run against the

@@ -635,7 +635,7 @@ export function registerTideOverviewRoutes(app, {
   //
   // GET /api/tide/evidence?path=<rel> serves one file from the evidence root,
   // strictly: the path must resolve INSIDE the root (no .. escape), and only
-  // the extensions the store writes (png/jpg/webp/gif/mp4/json). Unauthenticated
+  // the extensions the store writes (png/jpg/webp/gif/mp4/webm/json). Unauthenticated
   // like every other tide read face (same authFail seam).
   const evidenceRoot = (() => {
     try {
@@ -669,6 +669,7 @@ export function registerTideOverviewRoutes(app, {
     const MIME = {
       ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
       ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4",
+      ".webm": "video/webm",
       ".json": "application/json", ".txt": "text/plain; charset=utf-8",
       ".log": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
     };

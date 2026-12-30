@@ -37,6 +37,13 @@ const LIVE_SERVICE_URL = process.env.LIVE_SERVICE_URL || "https://platform.findd
 // the live project (no local server, no temp dirs).
 const storeDirs = PW_LIVE ? null : prepareTempStoreDirs();
 
+// Verification evidence mode: when PW_VERIFY_EVIDENCE_DIR is set, the mapped
+// verification browser specs run with screenshots + video for every test and a
+// dedicated outputDir, so `scripts/tide-verification.mjs sync` can pin real
+// screenshot/video artifacts to blueprint story scenarios. Normal e2e runs are
+// unaffected (no video, default outputDir).
+const VERIFY_EVIDENCE_DIR = process.env.PW_VERIFY_EVIDENCE_DIR ? path.resolve(process.env.PW_VERIFY_EVIDENCE_DIR) : null;
+
 export default defineConfig({
   testDir: "./e2e",
   // The server hosts ONE shared agent session, so tests must run sequentially.
@@ -48,12 +55,14 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: "list",
   timeout: 60_000,
+  ...(VERIFY_EVIDENCE_DIR ? { outputDir: path.join(VERIFY_EVIDENCE_DIR, "test-results") } : {}),
   // The live suite doesn't create temp dirs and needs no fixtures; the fast
   // suite seeds gitignored data files (agents.json / mcp.json) when absent.
   ...(PW_LIVE ? {} : { globalTeardown: "./e2e/teardown.js" }),
   use: {
     baseURL,
     trace: "on-first-retry",
+    ...(VERIFY_EVIDENCE_DIR ? { screenshot: "on", video: "on" } : {}),
   },
   // fast: deterministic, no-LLM tests (default). smoke: the real chat-turn test
   // that makes one LLM call. `npm run test:e2e` runs fast; `test:e2e:smoke`

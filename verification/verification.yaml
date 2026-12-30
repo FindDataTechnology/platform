@@ -1,0 +1,77 @@
+schema: tide-verification-manifest/1
+version: 1
+updated: '2026-12-30'
+# 固定环节：这里的每条绑定把蓝图故事验收场景与仓内真实测试文件/用例关联。
+# CI 的 verification-evidence 流程与 Tide 侧 ingest 都以本文件为唯一清单：
+#   - node 绑定：gates job 运行 run-node，保留 TAP 日志；
+#   - playwright 绑定：e2e shard 1 运行 browser-specs，开启截图+录屏并解析 JSON 报告；
+#   - visual: true 的绑定缺少截图或录屏时不得判通过。
+# evidenceMode=real|mock|mixed；mock/mixed 必须写清 note，避免把夹具证据冒充真实验证。
+bindings:
+  - id: evidence-bundle-validation
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verify-evidence-bundle
+    scenario: A1
+    title: 验证证据包结构与 gate 校验
+    evidenceMode: mock
+    note: 单元测试使用进程内夹具构造验证证据包与 gate 检查，不依赖外部服务。
+    tests:
+      - kind: node
+        file: lib/verify-evidence-bundle.test.mjs
+
+  - id: evidence-bundle-customer-board-api
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verify-evidence-bundle
+    scenario: A2
+    title: 看板客户证据 API 与脱敏投影
+    evidenceMode: mock
+    note: 路由测试使用临时证据根与进程内 Express 服务，验证客户投影与读取链路。
+    tests:
+      - kind: node
+        file: facet/verify-evidence-bundle-route.test.mjs
+
+  - id: sprint-central-verify-ci-lease
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-fast-sprint-central-verify
+    scenario: A2
+    title: fast-sprint 批次集中 CI 验证与失败不前进 main
+    evidenceMode: mock
+    note: 集中验证测试 mock GitHub CLI 与 CI 运行结果，检验失败不回退、不重复与证据落盘语义。
+    tests:
+      - kind: node
+        file: test/sprint-central-verify.test.mjs
+
+  - id: verification-loop-core
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verification-evidence-loop
+    scenario: A1
+    title: 验证绑定与迭代记录 fail-closed 核心
+    evidenceMode: mock
+    note: 使用临时工作区、合成蓝图与测试结果夹具检验清单校验、同步、哈希与篡改检出。
+    tests:
+      - kind: node
+        file: lib/tide-verification.test.mjs
+
+  - id: verification-loop-route
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verification-evidence-loop
+    scenario: A2
+    title: 迭代同步与看板客户证据路由
+    evidenceMode: mock
+    note: 使用临时工作区同步真实文件证据并启动进程内证据路由验证 API。
+    tests:
+      - kind: node
+        file: facet/tide-verification-route.test.mjs
+
+  - id: verification-loop-browser
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-verification-evidence-loop
+    scenario: A3
+    title: 看板客户证据页展示迭代截图与录屏入口
+    evidenceMode: mock
+    note: Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-evidence.spec.js
+        titleIncludes: Tide 看板客户证据页展示迭代验证证据
