@@ -1,0 +1,140 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 agent-runner 实现 per-child 内存/CPU 资源边界（us-wxr-child-isolation）：runner 级 opt-in 策略默认关闭并保持 spawn 行为逐字节兼容（事件标注 isolation=off），启用后每个 child 独立持有 cgroup v2 或 portable 采样 guard，超限只终止该 child 并记事件，兄弟 child 继续服务；A1/A2 场景探针与 7 条新增用例真跑通过，77 条 agent-runner 回归全绿。",
+    "changes": [
+      {
+        "area": "agent-runner/compose.js",
+        "description": "新增 resolveChildIsolationPolicy(config)：默认返回冻结的 {enabled:false, isolation:\"off\"}；启用时解析 memoryMb/cpuPercent/pollMs/backend/cgroupRoot，不修改 spawnSpec/env/args。"
+      },
+      {
+        "area": "agent-runner/config.js",
+        "description": "新增 opt-in 配置 childIsolation（AGENT_RUNNER_CHILD_ISOLATION，接受 1|true|yes|on|enabled，默认关）、childIsolationMemoryMb（默认 1024）、childIsolationCpuPercent（默认 100，按单核百分比）、childIsolationPollMs（默认 500）、childIsolationBackend（默认 auto）、childIsolationCgroupRoot（默认 /sys/fs/cgroup）。"
+      },
+      {
+        "area": "agent-runner/child.js",
+        "description": "为 AgentChild 增加 per-child 资源边界：Linux cgroup v2 创建专属 cgroup 并写 memory.max/cpu.max/cgroup.procs、以 memory.events oom_kill 增量判内核 OOM；不可用时降级 portable 并标 degraded:true；portable 逐 child 采样 RSS 与累计 CPU（Linux /proc、macOS/BSD ps、Windows PowerShell），内存超限立即、CPU 连续 3 次超限后只 SIGKILL 本 child pid；start/stop/restart/exit 管理 guard 生命周期；发 child_isolation 与 child_resource_exceeded 事件；默认 off 时不建 guard/定时器/cgroup。"
+      },
+      {
+        "area": "agent-runner/manager.js",
+        "description": "新增 #childIsolationOptions 并在 solo dsh / ACP / pod 三处 child 构造点传入策略、事件回调与 onIsolationTerminated（身份守卫仅移除被处置 child 并释放共享 claim），事件经 #fleetEmit 落盘。"
+      },
+      {
+        "area": "agent-runner/test/child-isolation.test.mjs 与 scripts/test-wanxing-runtime-stories.mjs",
+        "description": "新增 7 条 node:test 用例（A1 真跑双真实 child 单杀+兄弟继续服务、A2 默认 off 逐字节兼容、env 解析、cgroup-v2 夹具、降级 portable、CPU 超限真实 busy 进程、采样器解析）及 us-wxr-child-isolation.A1/A2 故事探针。"
+      },
+      {
+        "area": "openspec/changes/child-resource-isolation 与 docs/adr/0036-child-resource-isolation.md",
+        "description": "补齐 proposal.md、specs/child-resource-isolation/spec.md、tasks.md、acceptance.yaml（A1/A2 command-succeeds）以及 ADR-0036 架构决策（含 Windows Job Object 未接线与 cgroup 真机未验的边界）。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test agent-runner/test/child-isolation.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation --scenario A1",
+        "result": "pass us-wxr-child-isolation.A1（真实 child 进程超内存仅终止该 child 并记事件，同 runner 兄弟 child 继续服务）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation --scenario A2",
+        "result": "pass us-wxr-child-isolation.A2（默认配置未启用隔离，行为与启用前逐字节一致且事件标注 isolation=off）",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/test-agent-runner.mjs",
+        "result": "tests 77 / pass 77 / fail 0",
+        "status": "passed"
+      },
+      {
+        "command": "node agent-runner/test/workspace.test.mjs && node agent-runner/test/acp-public-facing.test.mjs",
+        "result": "workspace 28 passed / 0 failed；acp-public-facing 11 passed / 0 failed",
+        "status": "passed"
+      },
+      {
+        "command": "node --test test/mcp-deferred-mount.test.mjs agent-runner/test/storage-pass-ops.test.mjs agent-runner/test/shared-claim-lifecycle.test.mjs agent-runner/test/listener.test.mjs agent-runner/test/flotilla-manager-route.test.mjs",
+        "result": "tests 28 / pass 27 / fail 0 / skipped 1",
+        "status": "passed"
+      },
+      {
+        "command": "node scripts/check-story-acceptance-decl.mjs child-resource-isolation && openspec validate child-resource-isolation --strict",
+        "result": "child-resource-isolation: 2 scenario declaration(s) valid；Change 'child-resource-isolation' is valid；git diff --check exit 0",
+        "status": "pending"
+      },
+      {
+        "command": "真实 Linux 主机 cgroup v2 内核 OOM 端到端",
+        "result": "本机 macOS 无 cgroup v2，仅夹具验证文件协议与 oom_kill 事件；真实内核 OOM 待 Linux runner 复跑",
+        "status": "pending"
+      }
+    ],
+    "risks": [
+      "Windows 原生 Job Object 后端尚未接线：win32 走 portable PowerShell 采样 watchdog（只杀被监控 child 主 pid，行为等价但非内核级硬边界，进程树不在本轮覆盖）。",
+      "Linux cgroup v2 真实内核 OOM 未在 Linux 主机端到端跑过，当前以夹具验证 memory.max/cpu.max/cgroup.procs 写入与 memory.events 解析；cgroup 控制器未委派时会降级 portable（事件标 degraded:true）。"
+    ],
+    "followUps": [
+      "在 Linux runner 上补一次 cgroup v2 真实内核 OOM 端到端实测并记录到台账。",
+      "单独立项接线 Windows Job Object（KILL_ON_JOB_CLOSE + 内存/CPU 限制）以覆盖进程树。",
+      "按 openspec 流程归档 change child-resource-isolation 到 openspec/specs/。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/child-resource-isolation/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/child-resource-isolation/acceptance.yaml"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/child-resource-isolation/specs/child-resource-isolation/spec.md"
+    },
+    {
+      "id": "adr",
+      "path": "../../../../../docs/adr/0036-child-resource-isolation.md"
+    },
+    {
+      "id": "isolation-tests",
+      "path": "../../../../../agent-runner/test/child-isolation.test.mjs"
+    },
+    {
+      "id": "child-module",
+      "path": "../../../../../agent-runner/child.js"
+    },
+    {
+      "id": "manager-module",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-012 补齐 change-summary：填入改动清单（compose/config/child/manager、测试与故事探针、openspec/ADR）、逐条实测验证结果与遗留风险（Windows Job Object、cgroup 真机端到端未验），status 置 review。"
+    }
+  ]
+}

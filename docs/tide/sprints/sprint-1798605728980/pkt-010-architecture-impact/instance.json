@@ -1,0 +1,255 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-010-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本机制负责「交付产物的对象存储引用交付」这一有限边界：对产物字节计算 sha256 并以内容哈希引用 sha256:<hex> 为身份，按确定性对象键 <prefix>/sha256/<hex> 写入对象存储；git 侧只保存产物名到引用元数据的小映射文件；重复交付幂等且对象存储只有一份；对象存储不可达时显式失败、原子保留待重试记录且不写半截引用；对象存储恢复后按待重试记录校验 sha256 未变化再重放。本机制不拥有对象存储服务本身、不承担 git 提交/分支操作、不改变既有 artifact ledger 的交付物评审语义，也不负责产物生命周期清理。",
+    "invariants": [
+      {
+        "id": "INV-HASH-REF",
+        "statement": "交付产物的引用 MUST 由内容字节的 sha256 派生为 `sha256:<64 hex>`，对象键 MUST 为 `<prefix>/sha256/<64 hex>`（默认 prefix=artifacts）；相同字节 MUST 得到相同 ref 与相同对象键，引用不含时间戳/交付次数等可变字段。",
+        "source": "lib/artifact-delivery-refs.js（sha256Of / contentRefForHash / objectKeyForHash）",
+        "verification": "node --test test/artifact-delivery-refs.test.mjs：content ref and object key 用例断言 sha256 摘要、大写入小写规整与非法哈希/前缀拒绝；A1 用例断言两次交付 ref 同为 sha256:<hex(body)>"
+      },
+      {
+        "id": "INV-IDEMPOTENT-OBJECT",
+        "statement": "`deliverArtifact` MUST 在写入前用 `hasObject` 探测对象键（适配器无 `hasObject` 时直接向同一确定性键 PUT）；对象已存在 MUST 跳过 PUT 并返回 `deduplicated:true`；同一内容交付两次 MUST 返回同一 `ref` 且对象存储只保留一份对象。",
+        "source": "lib/artifact-delivery-refs.js（deliverArtifact / createDirectoryArtifactStore / createS3ArtifactStore）",
+        "verification": "node --test test/artifact-delivery-refs.test.mjs：A1 用例真盘目录对象存储，第二次交付 putObject 计数仍为 1、存储目录仅 1 个内容寻址文件、换名同内容交付复用同 ref 与同一对象"
+      },
+      {
+        "id": "INV-NO-HALF-REF",
+        "statement": "对象存储不可达（`hasObject`/`putObject` 抛错、网络失败或非 2xx）时 `deliverArtifact` MUST 返回 `{ ok:false, code, error, ref:null, pending }`，MUST 原子持久化一条待重试记录（含 ref/sha256/bytes/bucket/key/sourcePath/status=pending/attempts/lastError），并 MUST NOT 创建或修改引用映射文件（已有映射文件保持字节不变）。",
+        "source": "lib/artifact-delivery-refs.js（deliverArtifact 失败分支 / upsertPendingFailure / writeJsonAtomic）",
+        "verification": "node --test test/artifact-delivery-refs.test.mjs：A2 三组用例覆盖 ECONNREFUSED store、PUT 503、createS3ArtifactStore 连回环关闭端口——ok:false、ref:null、映射文件不存在或已有字节不变、待重试记录存在且 attempts 递增"
+      },
+      {
+        "id": "INV-REF-MAP-ONLY",
+        "statement": "git 侧引用映射文件（schema=artifact-delivery-refs/1）MUST 只保存产物名到 `{ref, sha256, bytes, bucket, key, contentType, deliveredAt}` 的引用元数据，MUST NOT 包含产物正文；仅对象写入成功后以临时文件+rename 原子更新；同产物已指向同一 ref 时 MUST NOT 重写该条目。",
+        "source": "lib/artifact-delivery-refs.js（readArtifactRefMap / writeJsonAtomic / deliverArtifact 成功分支）",
+        "verification": "node --test test/artifact-delivery-refs.test.mjs：A1 用例断言映射文本不含产物正文且 <1 KiB、第二次交付 mapUpdated=false；A2 用例断言失败交付后既有映射字节不变"
+      },
+      {
+        "id": "INV-PENDING-RETRY",
+        "statement": "`retryPendingArtifacts` MUST 按待重试记录的 `sourcePath`（或调用方 `resolvePayload`）重读产物，并校验实际 sha256 与记录一致后才调用写入；只有写入成功后才写入引用映射并清除该产物的待重试记录；源缺失或内容变化时记录保留并标注 lastCode（ARTIFACT_PENDING_SOURCE_MISSING / ARTIFACT_PENDING_CONTENT_CHANGED）。",
+        "source": "lib/artifact-delivery-refs.js（retryPendingArtifacts / bumpPendingFailure / removePendingByName）",
+        "verification": "node --test test/artifact-delivery-refs.test.mjs：A2 用例 store 恢复后 retry 成功写入映射且 pending 清空，二次 retry attempted=0 为 no-op"
+      },
+      {
+        "id": "INV-CLI-EXIT",
+        "statement": "`scripts/artifact-delivery.mjs` MUST 提供 deliver/retry/show 子命令并输出 JSON；退出码 MUST 为 0（ok:true）/1（显式失败且保留待重试记录）/2（用法或配置错误）；对象存储支持 `--store-dir` 目录存储或 `ARTIFACT_S3_*` 环境变量的 S3 适配器。",
+        "source": "scripts/artifact-delivery.mjs；lib/artifact-delivery-refs.js（createDirectoryArtifactStore / createS3ArtifactStore）",
+        "verification": "node --test test/artifact-delivery-refs.test.mjs：CLI 用例以子进程跑两次 deliver（同 ref、deduplicated:true、单对象）→ show（映射含条目、pending 为空）→ 不可达 store（退出 1、pending 落盘）"
+      }
+    ],
+    "components": [
+      {
+        "id": "artifact-delivery-core",
+        "name": "对象存储引用交付内核",
+        "responsibility": "内容哈希计算与内容引用/确定性对象键派生；幂等交付（hasObject → putObject → 成功后原子写引用映射）；失败显式返回且待重试记录原子落盘、不写引用映射；按待重试记录校验后重放；引用映射与待重试日志的 schema 校验与原子读写。",
+        "interfaces": [
+          "sha256Of",
+          "contentRefForHash",
+          "objectKeyForHash",
+          "deliverArtifact",
+          "retryPendingArtifacts",
+          "readArtifactRefMap",
+          "readPendingArtifacts"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "artifact-store-adapters",
+        "name": "对象存储适配器（目录 / S3 SigV4）",
+        "responsibility": "向内核暴露统一 `{ bucket, prefix, hasObject({key}), putObject({key, body, contentType}) }` 接口：目录适配器用于本地冒烟/测试（真盘临时文件+rename 写入）；S3 适配器复用 lib/s3.js 的 s3PutObject 与 s3ListObjects，非 2xx/网络错误以 typed error 或 `{ok:false,status,error}` 上抛，由内核转成显式失败。",
+        "interfaces": [
+          "createDirectoryArtifactStore",
+          "createS3ArtifactStore"
+        ],
+        "dependsOn": [
+          "lib/s3.js（既有 s3PutObject / s3ListObjects）"
+        ]
+      },
+      {
+        "id": "artifact-delivery-cli",
+        "name": "运维交付 CLI",
+        "responsibility": "提供 deliver/retry/show 命令；解析 `--name/--file/--refs/--pending/--store-dir/--bucket/--prefix` 与 `ARTIFACT_S3_*` 环境变量；输出 JSON 结果并以 0/1/2 退出码区分成功、显式失败与用法/配置错误。",
+        "interfaces": [
+          "node scripts/artifact-delivery.mjs deliver",
+          "node scripts/artifact-delivery.mjs retry",
+          "node scripts/artifact-delivery.mjs show"
+        ],
+        "dependsOn": [
+          "artifact-delivery-core",
+          "artifact-store-adapters"
+        ]
+      },
+      {
+        "id": "story-evidence-carrier",
+        "name": "us-wxr-artifact-delivery 故事证据载体",
+        "responsibility": "通过 openspec/changes/artifact-delivery-refs/acceptance.yaml 以 command-succeeds 将 A1/A2 绑定到 node --test test/artifact-delivery-refs.test.mjs，并在 delta 规格锁定幂等交付、失败不写半截引用、引用映射仅元数据与 CLI 契约；不改蓝图故事 status。",
+        "interfaces": [
+          "openspec/changes/artifact-delivery-refs/acceptance.yaml",
+          "openspec/changes/artifact-delivery-refs/specs/artifact-delivery-refs/spec.md"
+        ],
+        "dependsOn": [
+          "artifact-delivery-core",
+          "artifact-store-adapters",
+          "artifact-delivery-cli"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "内容哈希引用 `sha256:<hex>` 与确定性对象键 `<prefix>/sha256/<hex>` 的派生契约",
+        "重复交付幂等（存在性探测命中跳过 PUT / 同键幂等写）与对象存储只有一份的语义",
+        "对象存储不可达时的显式失败返回、待重试记录格式（artifact-delivery-pending/1）与不写半截引用的约束",
+        "git 侧引用映射格式（artifact-delivery-refs/1）与原子写、同 ref 不重写",
+        "待重试重放规则（sha256 校验、成功后才写映射并清 pending）与运维 CLI 退出码契约"
+      ],
+      "doesNotOwn": [
+        "对象存储服务本身（RustFS/S3 部署、bucket 创建、权限与生命周期策略、GC）",
+        "git 仓库的提交/分支/推送操作（引用映射文件只是被版本管理的小 JSON，提交时机由调用方/Tide 决定）",
+        "既有 lib/artifact-ledger.js / lib/workspace-artifacts.js 的交付物评审与可见面语义（本机制不修改既有调用链）",
+        "部署拓扑与流水线接线（scripts/artifact-delivery.mjs 为独立运维入口，暂未接入现有运行时路由或调度器）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-CONTENT-ADDRESSED-REF",
+        "decision": "引用使用纯内容哈希 `sha256:<hex>`（不含 bucket/时间戳/交付次数），对象键由哈希确定性派生 `<prefix>/sha256/<hex>`。",
+        "consequence": "跨机/跨 bucket 以同一内容身份对齐，重复交付天然返回同一 ref；代价是不同内容即使同一产物名也会保留旧对象（需要后续生命周期/GC 策略），且引用本身不直接携带下载地址，需结合引用映射或 bucket 配置定位。"
+      },
+      {
+        "id": "ADR-DETERMINISTIC-KEY-IDEMPOTENT",
+        "decision": "写入前先用 `hasObject` 探测内容键，命中则跳过 PUT 并返回 `deduplicated:true`；无 `hasObject` 的适配器直接向同一确定性键 PUT 依赖覆盖幂等。",
+        "consequence": "同内容重复交付只发生一次 PUT 且对象存储只有一份；代价是 S3 适配器依赖 s3ListObjects（需 List 权限），且一次交付多一次探测请求；并发首次交付同一内容时可能各自 PUT 相同字节，结果仍是同一对象。"
+      },
+      {
+        "id": "ADR-MAP-AFTER-STORE-SUCCESS",
+        "decision": "先写对象存储、成功后才以临时文件+rename 原子更新引用映射；任何存储失败都只落待重试记录，不创建/不修改引用映射。",
+        "consequence": "git 侧永远看不到半截或指向未落对象的引用；代价是写对象成功但写映射失败（磁盘错误）会留下一个已落对象但未登记的单次偏差，需要重新交付（命中 dedupe 后补写映射）。"
+      },
+      {
+        "id": "ADR-LOCAL-PENDING-JOURNAL",
+        "decision": "待重试记录使用本地 JSON 日志（artifact-delivery-pending/1），按产物名 upsert，每次失败递增 attempts 并保留 sourcePath 以便重放时重读并校验 sha256。",
+        "consequence": "无外部依赖、可审计、可离线重放；代价是日志为本机文件，跨机共享需要调用方放在共享盘或后续替换为集中持久化，并发写入同一文件依赖原子 rename 而非跨进程锁。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "A1/A2 自包含验收：node --test test/artifact-delivery-refs.test.mjs",
+        "result": "exit 0；tests 6 / pass 6 / fail 0 / skipped 0（A1 两次交付同 ref、1 次 PUT、1 个对象文件；A2 抛错/503/真 S3 回环不可达均 ok:false、ref:null、pending 落盘、无半截映射；恢复 retry 成功并清 pending；CLI 子进程全链路）",
+        "status": "passed"
+      },
+      {
+        "check": "场景声明校验：node scripts/check-story-acceptance-decl.mjs artifact-delivery-refs",
+        "result": "exit 0；artifact-delivery-refs: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "check": "OpenSpec 严格校验：openspec validate artifact-delivery-refs --strict",
+        "result": "exit 0；Change 'artifact-delivery-refs' is valid（仅 delta 规格，不预建同名主规格避免歧义）",
+        "status": "passed"
+      },
+      {
+        "check": "蓝图严格校验：node scripts/check-product-blueprint.mjs --strict product-blueprints/wanxing-runtime.yaml",
+        "result": "exit 0；product-blueprints/wanxing-runtime.yaml: OK — 11 story(ies), version 5；蓝图未改动，故事 links.changes 已含 artifact-delivery-refs、status 保持 ready",
+        "status": "passed"
+      },
+      {
+        "check": "新增 JS 文件 lint：biome check lib/artifact-delivery-refs.js scripts/artifact-delivery.mjs test/artifact-delivery-refs.test.mjs",
+        "result": "exit 0；Checked 3 files，No fixes applied，0 error / 0 warning",
+        "status": "passed"
+      },
+      {
+        "check": "真实 S3/RustFS bucket 成功写入冒烟（需 ARTIFACT_S3_* 凭据）",
+        "result": "本环境无对象存储凭据，未对真实 bucket 实测成功写入；仅以 createS3ArtifactStore 对回环关闭端口实测不可达路径",
+        "status": "pending"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-NO-LIVE-S3",
+        "risk": "真实 S3/RustFS 成功写入路径未在真实 bucket 上实测，仅通过目录适配器及既有 lib/s3.js 调用路径验证，部署时可能暴露凭据/bucket 配置或网络策略问题。",
+        "mitigation": "上线前用 ARTIFACT_S3_* 真实凭据对测试 bucket 冒烟：同产物交付两次同 ref 且仅 1 个对象；错误 endpoint 时显式失败并落 pending；恢复后 retry 成功。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-S3-LIST-PERMISSION",
+        "risk": "createS3ArtifactStore.hasObject 依赖 s3ListObjects（桶 List 权限）；凭据若仅有 Put 权限会把每次交付判为存储失败并积压待重试记录。",
+        "mitigation": "为交付凭据授予目标前缀的 List 权限；或后续在 lib/s3.js 增加 HEAD Object 探测并切换适配器 hasObject。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-LOCAL-FILE-CONCURRENCY",
+        "risk": "引用映射与待重试日志为本地 JSON 文件，没有跨进程锁；多机/高并发共享同一映射文件可能后写覆盖前写（单文件内容始终完整但条目可能丢失）。",
+        "mitigation": "调用方对同一映射文件串行化交付（或每机独立映射文件后在 git 侧合并）；当前依赖原子 rename 保证不出现半截 JSON 引用。",
+        "severity": "low"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/artifact-delivery-refs/specs/artifact-delivery-refs/spec.md"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "artifact-delivery-module",
+      "path": "../../../../../lib/artifact-delivery-refs.js"
+    },
+    {
+      "id": "s3-client",
+      "path": "../../../../../lib/s3.js"
+    },
+    {
+      "id": "artifact-delivery-cli",
+      "path": "../../../../../scripts/artifact-delivery.mjs"
+    },
+    {
+      "id": "artifact-delivery-test",
+      "path": "../../../../../test/artifact-delivery-refs.test.mjs"
+    },
+    {
+      "id": "change-summary-instance",
+      "path": "../pkt-010-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-010 补齐 us-wxr-artifact-delivery 的对象存储引用交付机制：锁定内容哈希引用、确定性对象键幂等、不可达显式失败与不写半截引用、引用映射仅元数据、待重试校验重放、CLI 退出码六条不变量，登记核心/适配器/CLI/证据载体四组件、边界、四条 ADR 与三条风险，并记录 node --test 6/6、声明 2 valid、openspec strict valid、blueprint strict 与 biome check 实测结果，status=review。"
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-change-summary",
+  "title": "变更摘要",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "新增 agent-runner 执行租约模块（execution-lease.mjs）并接入 ChildManager：心跳超时回收为 expired 且 attempt+1（同 runner 其他租约不受影响），同一 lease_id+attempt 重复投递不重复执行并返回既有终态，事件流幂等重建与在线表一致，且 rerun 与 resume（带 checkpoint）可区分。",
+    "changes": [
+      {
+        "area": "agent-runner/execution-lease.mjs",
+        "description": "新增事件溯源执行租约表：acquire/heartbeat/checkpoint/settle/reclaim/deliver 与单一纯 reducer applyLeaseEvent，在线表与 rebuildLeaseTable(events) 共用该 reducer 保证重建结果与在线表一致。reclaim 仅回收心跳严格超过超时的 serving 租约并置 expired + attempt+1，按 runnerId 限定范围且幂等（不重复递增）。deliver 以 lease_id#attempt 为幂等键：重复交付（顺序或并发）不再次执行并返回既有终态（completed/failed/cancelled，过期 attempt 返回 expired）；回收后的新 attempt 在上一次有 checkpoint 时为 resume（投递 resumeFrom），否则为 rerun。"
+      },
+      {
+        "area": "agent-runner/manager.js",
+        "description": "ChildManager 构造时创建或注入执行租约表（runnerId 取 config.fleetRunnerId，超时取 config.executionLeaseHeartbeatMs）；turn() 新增 {leaseId, attempt} 交付路径：执行期间定时心跳、结束 settle 为 completed/failed/cancelled、重复交付直接返回既有终态结果，未传 leaseId 的既有路径保持原样。新增 reclaimExecutionLeases() 作为按当前 runner 范围回收的接线入口。"
+      },
+      {
+        "area": "agent-runner/test/execution-lease.test.mjs",
+        "description": "新增 10 条 node:test 测试：A1（超时边界、expired+attempt+1、同 runner 其他租约与其他 runner 租约不受影响、回收幂等、迟到心跳被拒）、A2（顺序/并发/失败/过期 attempt 的重复投递不二次执行并返回既有终态）、A3（完整事件流重建与在线表深度相等、重复与乱序事件幂等、无重复缺失 attempt）、rerun vs resume 区分，以及 ChildManager 租约交付与回收接线。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test --test-reporter=spec agent-runner/test/execution-lease.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（覆盖 A1、A2、A3、rerun vs resume 与 manager 接线）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-reporter=spec agent-runner/test/flotilla-lease.test.mjs agent-runner/test/flotilla-lease-events.test.mjs agent-runner/test/flotilla-manager-route.test.mjs",
+        "result": "tests 29 / pass 29 / fail 0（相关 flotilla 租约与 manager 路由回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test --test-reporter=spec agent-runner/test/listener.test.mjs agent-runner/test/mandate-verdict.test.mjs agent-runner/test/storage-pass-ops.test.mjs",
+        "result": "tests 10 / pass 10 / fail 0（导入 manager.js 的既有单测回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --check agent-runner/manager.js && node --check agent-runner/execution-lease.mjs",
+        "result": "syntax ok",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "租约表与事件日志目前驻留进程内存，未持久化到磁盘或 facet 内核账本；进程崩溃后需调用方持有 events() 输出才能从事件流重建（本包 scope 明确不改内核账本）。",
+      "ChildManager 仅在调用方显式传入 leaseId/attempt 时启用租约交付路径；a2a 任务投递面尚未自动携带 leaseId/attempt，多机 fleet 的自动恢复接线需后续补在投递层。"
+    ],
+    "followUps": [
+      "在 a2a 任务投递面按 taskId+attempt 传入 leaseId/attempt，并周期性调用 manager.reclaimExecutionLeases() 回收僵死租约。",
+      "需要跨进程恢复时，将 executionLeases.events() 写入现有事件存储，并在 runner 启动时用 rebuildLeaseTable 恢复租约表。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "execution-lease-module",
+      "path": "../../../../../agent-runner/execution-lease.mjs"
+    },
+    {
+      "id": "manager-wiring",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "execution-lease-tests",
+      "path": "../../../../../agent-runner/test/execution-lease.test.mjs"
+    },
+    {
+      "id": "architecture-impact",
+      "path": "../pkt-017-architecture-impact/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "补全 pkt-017（us-wxr-lease-semantics）变更摘要：执行租约模块、manager 接线、A1/A2/A3 验证证据与遗留风险，状态更新为 review"
+    }
+  ]
+}
