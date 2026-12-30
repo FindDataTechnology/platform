@@ -967,6 +967,17 @@
       "emptyHintPasteOnly": "Aún no hay cuentas del conector. Crea un PAT en el conector y pégalo aquí.",
       "slotPlaceholder": "Nombre de cuenta (opcional)",
       "contextLine": "Conecta tus cuentas SaaS una vez y emite tokens de acceso para plataformas de agentes.",
+      "custody": {
+        "label": "Almacenamiento de credenciales",
+        "local": "Solo este dispositivo (predeterminado)",
+        "cloud": "Nube (opcional)",
+        "localHint": "El token se queda en la caja de este dispositivo (permisos 0600) y nunca entra en la base de datos del servidor.",
+        "cloudHint": "El token se guarda cifrado en la base de datos del servidor y sirve en varios dispositivos; elige esta opción solo si confías en este despliegue.",
+        "localBadge": "Local",
+        "cloudBadge": "Nube",
+        "uploadToCloud": "Subir a la nube",
+        "moveToLocal": "Mover a este dispositivo"
+      },
       "learnMore": "Más información",
       "inventory": {
         "title": "SaaS conectados en el conector",

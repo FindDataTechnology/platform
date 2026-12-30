@@ -19,7 +19,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as connectorCredentials from "../../connector-credentials.js";
-import { getConnectorCredential } from "../../db.js";
 import { connectorAbilityDescriptor, listConnectorProviders } from "../../lib/connector-ability.js";
 
 const MCP_CONFIG_PATH = path.resolve(process.env.MCP_CONFIG_PATH || "mcp.json");
@@ -71,6 +70,11 @@ function connectionPayload(email) {
     // sends the user (the connector's 我的连接 page).
     connectorUrl: origin,
     mePath: "/me",
+    // Where a new credential will be kept unless the caller chooses otherwise:
+    // local device vault for the auth-off machine owner, cloud for hosted
+    // identities. Secrets never travel back in this payload.
+    defaultCustody: connectorCredentials.defaultCustody(email),
+    custodyOptions: ["local", "cloud"],
   };
 }
 
@@ -172,18 +176,12 @@ export function registerConnectorRoutes(ctx) {
 
   app.get("/api/connector/connection", (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    if (!db.isDbReady()) {
-      return res.status(503).json({ error: "Connector credentials are disabled (database unavailable)" });
-    }
     res.json(connectionPayload(identity(req)?.email ?? null));
   });
 
   // All accounts of the requesting identity, token-free.
   app.get("/api/connector/connections", (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    if (!db.isDbReady()) {
-      return res.status(503).json({ error: "Connector credentials are disabled (database unavailable)" });
-    }
     const row = connectorRow();
     const origin = row ? connectorOrigin(row.url) : null;
     res.json({
@@ -199,10 +197,7 @@ export function registerConnectorRoutes(ctx) {
   // replace revokes the old PAT when its id is on file.
   app.post("/api/connector/credential", async (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    if (!db.isDbReady()) {
-      return res.status(503).json({ error: "Connector credentials are disabled (database unavailable)" });
-    }
-    const { token, slot, patId } = req.body || {};
+    const { token, slot, patId, custody } = req.body || {};
     if (typeof token !== "string" || !token.trim()) {
       return res.status(400).json({ error: "Missing token" });
     }
@@ -211,6 +206,15 @@ export function registerConnectorRoutes(ctx) {
     }
     if (patId !== undefined && patId !== null && typeof patId !== "string") {
       return res.status(400).json({ error: "Invalid patId" });
+    }
+    if (custody !== undefined && custody !== null && !connectorCredentials.normalizeCustody(custody)) {
+      return res.status(400).json({ error: "Invalid custody (expected local or cloud)" });
+    }
+    const user = identity(req);
+    const email = user?.email ?? null;
+    const mode = connectorCredentials.normalizeCustody(custody) || connectorCredentials.defaultCustody(email);
+    if (mode === "cloud" && !db.isDbReady()) {
+      return res.status(503).json({ error: "Cloud credential custody is unavailable (database unavailable)" });
     }
     const value = token.trim();
     if (value.length > 8192) {
@@ -225,15 +229,13 @@ export function registerConnectorRoutes(ctx) {
       // The PAT itself answered 401: revoked or never valid. Never echoed back.
       return res.status(400).json({ error: "The connector rejected this PAT (revoked or invalid). Mint a fresh one on the 我的连接 page." });
     }
-    const user = identity(req);
-    const email = user?.email ?? null;
     const accountName = slot?.trim() || "default";
     // Same-slot replace: revoke the outgoing PAT before it's overwritten.
     const previous = connectorCredentials
       .list(email)
       .find((account) => account.slot === accountName);
     if (previous?.patId && origin) {
-      const previousRow = getConnectorCredential(email, accountName);
+      const previousRow = connectorCredentials.secretFor(email, accountName);
       if (previousRow?.token) await revokeConnectorPat(origin, previousRow.token, previous.patId);
     }
 
@@ -242,6 +244,7 @@ export function registerConnectorRoutes(ctx) {
       slot: accountName,
       token: value,
       patId: typeof patId === "string" ? patId : null,
+      custody: mode,
     });
     if (!status) {
       return res.status(500).json({ error: "Failed to store the credential" });
@@ -253,9 +256,6 @@ export function registerConnectorRoutes(ctx) {
   // Explicit active-account switch (design D2: switching is always explicit).
   app.put("/api/connector/connection/active", (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    if (!db.isDbReady()) {
-      return res.status(503).json({ error: "Connector credentials are disabled (database unavailable)" });
-    }
     const { slot } = req.body || {};
     if (typeof slot !== "string" || !slot.trim()) {
       return res.status(400).json({ error: "Missing slot" });
@@ -276,21 +276,43 @@ export function registerConnectorRoutes(ctx) {
     reapplyProfile(ctx, email, user?.groups ?? null);
   });
 
+  // Move one existing account between custody backends without re-pasting the
+  // PAT (same token, same active flag). Used by the "upload to cloud" /
+  // "move to this device" actions in the connect panel.
+  app.put("/api/connector/connection/custody", (req, res) => {
+    if (!requireOwner(req, res, ctx)) return;
+    const user = identity(req);
+    const email = user?.email ?? null;
+    const { slot, custody } = req.body || {};
+    const name = typeof slot === "string" && slot.trim() ? slot.trim() : "default";
+    const mode = connectorCredentials.normalizeCustody(custody);
+    if (!mode) return res.status(400).json({ error: "Invalid custody (expected local or cloud)" });
+    if (mode === "cloud" && !db.isDbReady()) {
+      return res.status(503).json({ error: "Cloud credential custody is unavailable (database unavailable)" });
+    }
+    const target = connectorCredentials.list(email).find((account) => account.slot === name);
+    if (!target) return res.status(404).json({ error: "No such account" });
+    if (target.custody === mode) {
+      return res.json(connectionPayload(email));
+    }
+    const moved = connectorCredentials.moveCustody(email, name, mode);
+    if (!moved) return res.status(500).json({ error: "Failed to move the credential" });
+    res.json(connectionPayload(email));
+    reapplyProfile(ctx, email, user?.groups ?? null);
+  });
+
   // Disconnect one account: the row goes away, so the next profile write omits
   // the connector server if it was the active one (no auto-reselect — picking
   // the next account is the user's explicit move). Zero-paste PATs are
   // revoked best-effort first.
   app.delete("/api/connector/connection", async (req, res) => {
     if (!requireOwner(req, res, ctx)) return;
-    if (!db.isDbReady()) {
-      return res.status(503).json({ error: "Connector credentials are disabled (database unavailable)" });
-    }
     const user = identity(req);
     const email = user?.email ?? null;
     const slot = typeof req.query.slot === "string" && req.query.slot.trim() ? req.query.slot.trim() : "default";
     const row = connectorRow();
     const origin = row ? connectorOrigin(row.url) : null;
-    const target = getConnectorCredential(email, slot);
+    const target = connectorCredentials.secretFor(email, slot);
     if (target?.token && target.patId && origin) {
       await revokeConnectorPat(origin, target.token, target.patId);
     }

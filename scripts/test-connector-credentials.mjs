@@ -48,6 +48,7 @@ process.env.DB_PATH = path.join(TMP, "platform.db");
 process.env.PLATFORM_DATA_DIR = TMP;
 process.env.DSH_HOME = path.join(TMP, "dsh");
 process.env.MCP_CONFIG_PATH = path.join(TMP, "mcp.json");
+process.env.FACET_CONNECTOR_VAULT_PATH = path.join(TMP, "connector-credentials.json");
 process.env.MARKET_REGISTRY_URL = "https://registry.example.test";
 process.env.MARKET_REGISTRY_TOKEN = "service-token";
 delete process.env.REGISTRY_URL;
@@ -84,6 +85,8 @@ test.after(() => {
 const db = await import("../db.js");
 const registryCredentials = await import("../registry-credentials.js");
 const connectorCredentials = await import("../connector-credentials.js");
+const connectorVault = await import("../connector-credential-vault.js");
+const connectorBindings = await import("../connector-bindings.js");
 // The injected row name is NOT the slot: `bindingServerName()` mangles it into
 // the mcp-client alphabet (`connector_<slug>_<hash8>`, ≤32 chars) because
 // `connector:<pack>:<key>` fails dsh's /^[A-Za-z0-9_-]{1,32}$/ validation and
@@ -220,8 +223,12 @@ test("1.2 unconnected identity has no row; store → status → disconnect round
 test("1.2 auth off degrades to the machine owner (shared keying with registry)", async () => {
   connectorCredentials.store({ email: null, token: PAT });
   assert.equal(connectorCredentials.ownerKey(null), connectorCredentials.MACHINE_OWNER_KEY);
-  assert.ok(db.getConnectorCredential(connectorCredentials.MACHINE_OWNER_KEY), "row keyed by the machine owner");
+  // Local-first: the auth-off machine owner's default custody is the device
+  // vault (0600, sealed), NOT the server database.
+  assert.equal(db.getConnectorCredential(connectorCredentials.MACHINE_OWNER_KEY), null, "no cloud row by default");
+  assert.ok(connectorVault.get(connectorCredentials.MACHINE_OWNER_KEY, "default"), "keyed by the machine owner in the vault");
   assert.equal(connectorCredentials.status(null).connected, true);
+  assert.equal(connectorCredentials.status(null).custody, "local");
   assert.equal(connectorCredentials.liveToken(null), PAT);
   connectorCredentials.disconnect(null);
 });
@@ -718,7 +725,9 @@ test("4.1 hosted mode rejects anonymous requests; auth off uses the machine owne
   const res = await request(off.app, "POST", "/api/connector/credential", { body: { token: PAT } });
   assert.equal(res.status, 200);
   assert.equal(res.body.connected, true);
-  assert.ok(db.getConnectorCredential("machine-owner"), "row keyed by the machine owner");
+  assert.equal(res.body.custody, "local", "auth-off default custody is local");
+  assert.ok(connectorVault.get("machine-owner", "default"), "credential stored in the machine-owner vault");
+  assert.equal(db.getConnectorCredential("machine-owner"), null, "no cloud row by default");
   connectorCredentials.disconnect(null);
 });
 
@@ -1038,7 +1047,144 @@ test("5.6 zero-paste replace revokes the old PAT best-effort; failure never bloc
   fs.writeFileSync(process.env.MCP_CONFIG_PATH, JSON.stringify({
     mcpServers: { connector: { url: PROBE_URL, credentialRef: "connector" } },
   }));
-  fs.writeFileSync(process.env.MCP_CONFIG_PATH, JSON.stringify({
-    mcpServers: { connector: { url: PROBE_URL, credentialRef: "connector" } },
-  }));
+});
+
+// ── 6.x Credential custody: local-first vault, explicit cloud opt-in ───────
+
+test("6.1 local vault is 0600, sealed at rest, and never copies the token into DB", () => {
+  connectorCredentials.store({ email: null, token: PAT });
+  try {
+    const file = process.env.FACET_CONNECTOR_VAULT_PATH;
+    const mode = fs.statSync(file).mode & 0o777;
+    assert.equal(mode, 0o600, "vault file is owner-only");
+    assert.equal((fs.statSync(path.dirname(file)).mode & 0o777), 0o700, "vault dir is owner-only");
+    const raw = fs.readFileSync(file, "utf8");
+    assert.ok(!raw.includes(PAT), "plaintext token never written to disk");
+    assert.equal(db.getConnectorCredential(connectorCredentials.MACHINE_OWNER_KEY), null);
+    const active = connectorVault.getActive(connectorCredentials.MACHINE_OWNER_KEY);
+    assert.equal(active.token, PAT);
+    assert.equal(active.custody, "local");
+    // Token-free projection: list() exposes custody + metadata, never the token.
+    const listed = connectorCredentials.list(null)[0];
+    assert.equal(listed.custody, "local");
+    assert.ok(!("token" in listed));
+  } finally {
+    connectorCredentials.disconnect(null);
+  }
+});
+
+test("6.2 local active account injects as the built-in explore binding without a DB mirror", () => {
+  const email = "local-inject@x.test";
+  connectorCredentials.store({ email, slot: "local-a", token: PAT, custody: "local" });
+  try {
+    assert.equal(connectorCredentials.status(email).custody, "local");
+    assert.equal(db.getConnectorCredential(email), null, "no cloud row");
+    assert.equal(connectorBindings.liveTokenBySlot(email, db.CONNECTOR_EXPLORE_BINDING), PAT);
+    assert.ok(
+      connectorBindings.injectionRows(email).some(
+        (row) => row.builtin && row.slot === db.CONNECTOR_EXPLORE_BINDING,
+      ),
+      "built-in explore binding is synthesized from the vault",
+    );
+    assert.equal(db.getConnectorBinding(email, db.CONNECTOR_EXPLORE_BINDING), null, "no token copied into DB binding");
+    // 401 on the explore MCP server flips the local credential stale.
+    assert.equal(connectorBindings.markSlotInvalid(email, db.CONNECTOR_EXPLORE_BINDING), true);
+    assert.equal(connectorCredentials.status(email).stale, true);
+    assert.equal(connectorCredentials.liveToken(email), null);
+  } finally {
+    connectorCredentials.disconnect(email, "local-a");
+  }
+});
+
+test("6.3 moveCustody local ↔ cloud preserves token and active state", () => {
+  const email = "move@x.test";
+  connectorCredentials.store({ email, slot: "vaulted", token: PAT, patId: "pat-m", custody: "local" });
+  try {
+    assert.equal(connectorCredentials.status(email).custody, "local");
+    assert.equal(connectorCredentials.liveToken(email), PAT);
+    assert.equal(db.getConnectorCredential(email, "vaulted"), null);
+
+    const cloud = connectorCredentials.moveCustody(email, "vaulted", "cloud");
+    assert.equal(cloud.custody, "cloud");
+    assert.equal(cloud.connected, true);
+    assert.equal(connectorVault.get(email, "vaulted"), null, "local copy removed after upload");
+    assert.equal(db.getConnectorCredential(email, "vaulted").token, PAT);
+    assert.equal(connectorCredentials.liveToken(email), PAT);
+    assert.equal(connectorCredentials.status(email).custody, "cloud");
+
+    const local = connectorCredentials.moveCustody(email, "vaulted", "local");
+    assert.equal(local.custody, "local");
+    assert.equal(connectorVault.get(email, "vaulted").token, PAT);
+    assert.equal(db.getConnectorCredential(email, "vaulted"), null, "cloud copy removed after move back");
+    assert.equal(connectorCredentials.liveToken(email), PAT);
+    assert.equal(connectorCredentials.moveCustody(email, "missing", "cloud"), null);
+    assert.equal(connectorCredentials.moveCustody(email, "vaulted", "bogus"), null);
+  } finally {
+    connectorCredentials.disconnect(email, "vaulted");
+  }
+});
+
+test("6.4 routes: custody option, default, validation, list projection and move endpoint", async () => {
+  const ctx = connectorCtx();
+  const headers = { "x-forwarded-email": "custody-routes@x.test", "x-forwarded-groups": "user" };
+  const invalid = await request(ctx.app, "POST", "/api/connector/credential", {
+    headers, body: { token: PAT, slot: "bad", custody: "somewhere" },
+  });
+  assert.equal(invalid.status, 400, "unknown custody is rejected");
+
+  const local = await request(ctx.app, "POST", "/api/connector/credential", {
+    headers, body: { token: PAT, slot: "vault", custody: "local" },
+  });
+  assert.equal(local.status, 200);
+  assert.equal(local.body.custody, "local");
+  assert.ok(connectorVault.get("custody-routes@x.test", "vault"));
+  assert.equal(db.getConnectorCredential("custody-routes@x.test", "vault"), null);
+
+  const list = await request(ctx.app, "GET", "/api/connector/connections", { headers });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.accounts.find((account) => account.slot === "vault").custody, "local");
+  assert.ok(list.body.accounts.every((account) => !("token" in account) && !("patId" in account)));
+
+  // Hosted default without explicit custody stays cloud (cross-device default).
+  const cloudDefault = await request(ctx.app, "POST", "/api/connector/credential", {
+    headers, body: { token: `oct_${"c".repeat(32)}`, slot: "cloud-default" },
+  });
+  assert.equal(cloudDefault.status, 200);
+  assert.equal(cloudDefault.body.custody, "cloud");
+  assert.ok(db.getConnectorCredential("custody-routes@x.test", "cloud-default"));
+
+  // Move vault → cloud → local through the route without re-pasting the token.
+  const up = await request(ctx.app, "PUT", "/api/connector/connection/custody", {
+    headers, body: { slot: "vault", custody: "cloud" },
+  });
+  assert.equal(up.status, 200);
+  assert.equal(up.body.custody, "cloud");
+  assert.equal(connectorVault.get("custody-routes@x.test", "vault"), null);
+  assert.ok(db.getConnectorCredential("custody-routes@x.test", "vault"));
+
+  const down = await request(ctx.app, "PUT", "/api/connector/connection/custody", {
+    headers, body: { slot: "vault", custody: "local" },
+  });
+  assert.equal(down.status, 200);
+  assert.equal(down.body.custody, "local");
+  assert.equal(db.getConnectorCredential("custody-routes@x.test", "vault"), null);
+  assert.ok(connectorVault.get("custody-routes@x.test", "vault"));
+
+  assert.equal(
+    (await request(ctx.app, "PUT", "/api/connector/connection/custody", {
+      headers, body: { slot: "vault", custody: "bogus" },
+    })).status,
+    400,
+  );
+  assert.equal(
+    (await request(ctx.app, "PUT", "/api/connector/connection/custody", {
+      headers, body: { slot: "nope", custody: "cloud" },
+    })).status,
+    404,
+  );
+
+  await request(ctx.app, "DELETE", "/api/connector/connection?slot=vault", { headers });
+  await request(ctx.app, "DELETE", "/api/connector/connection?slot=cloud-default", { headers });
+  assert.equal(connectorVault.get("custody-routes@x.test", "vault"), null);
+  assert.equal(db.getConnectorCredential("custody-routes@x.test", "cloud-default"), null);
 });

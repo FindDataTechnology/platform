@@ -36,6 +36,7 @@ import {
   resolveAbilityGrantedPermissions,
   recordAbilityContractEvent,
 } from "../../lib/ability-runtime.js";
+import { NO_ABILITY_MOUNT_ID } from "../../lib/ability-store.js";
 import {
   buildWorkMcpPlan,
   mergeWorkMcpPlans,
@@ -1801,13 +1802,17 @@ export async function openWorkHarnessSession(task, opts = {}) {
     : null;
   // Ability training snapshot: record the immutable execution-level evidence
   // (mount digests + effective runtime assembly + task/session ids) at spawn.
+  // Ordinary work sessions have no ability mount, but they are still spawn
+  // executions and must produce outcome-labelled rows for decision models.
   // Ability ids stay a multi-valued feature; never assume a 1:1 binding.
-  if (abilityContext?.mountId && env?.FACET_WORK_ABILITY_EXECUTION_SNAPSHOT !== "0") {
+  if (env?.FACET_WORK_ABILITY_EXECUTION_SNAPSHOT !== "0") {
+    const hasAbilityMount = Boolean(abilityContext?.mountId);
+    const snapshotMountId = abilityContext?.mountId ?? NO_ABILITY_MOUNT_ID;
     const mcpNames = mcpRows
       .map((row) => (typeof row?.name === "string" && row.name ? row.name : null))
       .filter(Boolean);
     const abilityExecution = recordAbilitySpawnExecution({
-      mountId: abilityContext.mountId,
+      mountId: snapshotMountId,
       agentId: taskId,
       taskId,
       sessionId: opened.sessionId,
@@ -1818,13 +1823,14 @@ export async function openWorkHarnessSession(task, opts = {}) {
         schema: "spawn-runtime/1",
         harness: agent.harness,
         model: model || null,
+        ...(hasAbilityMount ? {} : { abilityMount: "none" }),
         promptDigest,
         promptChars: combinedSystemPrompt ? combinedSystemPrompt.length : 0,
         promptText: combinedSystemPrompt ?? null,
         promptDelivery: combinedSystemPrompt
           ? (ACP_HONORS_META_SYSTEM_PROMPT.has(agent.harness) ? "meta_system_prompt" : "prompt_prefix")
           : "none",
-        abilityPromptRenderer: abilityContext.promptRenderer ?? null,
+        abilityPromptRenderer: abilityContext?.promptRenderer ?? null,
         mcpServers: mcpNames,
         mcpCount: mcpRows.length,
         pack: packContext?.pack
@@ -1853,9 +1859,9 @@ export async function openWorkHarnessSession(task, opts = {}) {
       env,
     });
     if (abilityExecution?.ok && abilityExecution.execution?.executionId) {
-      abilityContext = { ...abilityContext, executionId: abilityExecution.execution.executionId };
+      abilityContext = { ...(abilityContext || {}), executionId: abilityExecution.execution.executionId };
     } else if (!abilityExecution?.ok) {
-      abilityContext = { ...abilityContext, executionError: abilityExecution?.error || "execution snapshot failed" };
+      abilityContext = { ...(abilityContext || {}), executionError: abilityExecution?.error || "execution snapshot failed" };
     }
   }
   const runtimeUnboundProposals = runtimeAssembly

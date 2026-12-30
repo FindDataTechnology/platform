@@ -1125,10 +1125,12 @@
     const activeSlot = local?.activeAccountSlot || null;
     if (!local) {
       setMeshNode("identity", { state: "unknown", value: "—", note: "本地接口未返回" });
-    } else if (!local.store?.ready) {
-      setMeshNode("identity", { state: "unknown", value: "未知", note: "凭据存储不可用" });
     } else if (!accounts.length) {
-      setMeshNode("identity", { state: "idle", value: "未连接", note: "还没有连接器账号" });
+      setMeshNode("identity", {
+        state: "idle",
+        value: "未连接",
+        note: local.store?.ready ? "还没有连接器账号" : "凭据存储不可用且无本机账号",
+      });
     } else {
       const active = accounts.find((account) => account.slot === activeSlot);
       const healthy = !!active?.connected && !active?.stale;
@@ -1341,20 +1343,30 @@
         tone: "error",
         actions: [el("button", { class: "btn tiny", type: "button", text: "重试", onClick: () => loadAll() })],
       }));
-    } else if (!state.local.store?.ready) {
-      localBox.append(stateBox({
-        code: "db_unavailable",
-        title: "凭据存储暂不可用",
-        desc: "后端数据库未就绪，因此读不到连接账号；Ability 描述与运行时状态不受影响。",
-        tone: "warn",
-      }));
     } else if (!state.local.accounts.length) {
-      localBox.append(emptyBox({
-        title: "还没有连接账号",
-        desc: "在连接器控制台连接第一个 SaaS，或粘贴一个连接器 PAT；令牌只在服务端保存，不会出现在这个看板里。",
-        actions: [consoleButton("去连接第一个 SaaS")],
-      }));
+      if (!state.local.store?.ready) {
+        localBox.append(stateBox({
+          code: "db_unavailable",
+          title: "凭据存储暂不可用",
+          desc: "后端数据库未就绪，且没有本机保管的账号；Ability 描述与运行时状态不受影响。",
+          tone: "warn",
+        }));
+      } else {
+        localBox.append(emptyBox({
+          title: "还没有连接账号",
+          desc: "在连接器控制台连接第一个 SaaS，或粘贴一个连接器 PAT；令牌默认只保存在本机凭据库（文件权限 0600），也可显式选择上传到云端，任何情况下都不会出现在这个看板里。",
+          actions: [consoleButton("去连接第一个 SaaS")],
+        }));
+      }
     } else {
+      if (!state.local.store?.ready) {
+        localBox.append(stateBox({
+          code: "db_unavailable",
+          title: "仅显示本机保管账号",
+          desc: "后端数据库未就绪，绑定台账暂不可读；本机凭据库中的连接账号仍可查看与使用。",
+          tone: "warn",
+        }));
+      }
       const rows = state.local.accounts.map((account) => {
         const friendly = account.slot === "chat:explore"
           ? "内置自由探索"
@@ -1371,12 +1383,16 @@
         if (account.connected) badges.push(el("span", { class: "badge good", text: "已连通" }));
         else if (account.stale) badges.push(el("span", { class: "badge bad", text: "已失效" }));
         else badges.push(el("span", { class: "badge", text: "未激活" }));
+        badges.push(el("span", { class: "badge", text: account.custody === "local" ? "本机保管" : "云端保管" }));
         return el("article", { class: `account-row ${account.active ? "is-active" : ""}`.trim() },
           avatar(account.slot || "slot"),
           el("div", { class: "account-main" },
             el("div", { class: "account-title" }, friendly, ...badges),
             el("div", { class: "account-sub", text: sub }),
-            el("div", { class: "account-time", text: `更新于 ${fmtTime(account.updatedAt)} · 令牌不出服务端` }),
+            el("div", {
+              class: "account-time",
+              text: `更新于 ${fmtTime(account.updatedAt)} · ${account.custody === "local" ? "本机保管（不进云端）" : "云端加密保管"}`,
+            }),
           ),
         );
       });

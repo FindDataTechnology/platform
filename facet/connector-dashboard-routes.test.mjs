@@ -59,8 +59,8 @@ function ability() {
 }
 
 const ACCOUNTS = [
-  { slot: "default", connected: true, stale: false, active: false, updatedAt: "2026-12-29T10:00:00.000Z" },
-  { slot: "acct-2", connected: true, stale: false, active: true, updatedAt: "2026-12-30T09:00:00.000Z" },
+  { slot: "default", connected: true, stale: false, active: false, updatedAt: "2026-12-29T10:00:00.000Z", custody: "cloud" },
+  { slot: "acct-2", connected: true, stale: false, active: true, updatedAt: "2026-12-30T09:00:00.000Z", custody: "local" },
 ];
 
 const LEDGER = [
@@ -76,7 +76,7 @@ function makeHarness(overrides = {}) {
   const deps = {
     resolveUser: () => APP_USER,
     getAbility: ability,
-    credentials: { listForClient: () => ACCOUNTS },
+    credentials: { listForClient: () => ACCOUNTS, defaultCustody: () => "cloud" },
     bindings: { listBindings: () => LEDGER },
     database: {
       isDbReady: () => true,
@@ -121,6 +121,12 @@ test("local board returns token-free accounts, ledger rows and role mappings", a
   assert.equal(res.body.connector.mcpEndpoint, "https://connector.example.test/mcp");
   assert.deepEqual(res.body.store, { ready: true });
   assert.equal(res.body.accounts.length, 2);
+  assert.deepEqual(
+    res.body.accounts.map((account) => [account.slot, account.custody]),
+    [["default", "cloud"], ["acct-2", "local"]],
+    "account custody is projected so the board can say where a token lives",
+  );
+  assert.deepEqual(res.body.custodySummary, { local: 1, cloud: 1, defaultCustody: "cloud" });
   assert.equal(res.body.activeAccountSlot, "acct-2");
   assert.equal(res.body.bindings.length, 5);
   assert.deepEqual(res.body.bindings[0].operations, ["read", "write"]);
@@ -133,6 +139,7 @@ test("local board returns token-free accounts, ledger rows and role mappings", a
 
 test("local board reports db unavailability instead of fabricating empty accounts", async () => {
   const { local } = makeHarness({
+    credentials: { listForClient: () => [], defaultCustody: () => "local" },
     database: { isDbReady: () => false, listConnectorRoleMappings: () => [] },
   });
   const res = fakeRes();
@@ -142,6 +149,25 @@ test("local board reports db unavailability instead of fabricating empty account
   assert.deepEqual(res.body.accounts, []);
   assert.deepEqual(res.body.bindings, []);
   assert.equal(res.body.bindingSummary.satisfactionRate, null);
+});
+
+test("local vault accounts stay visible when the platform database is unavailable", async () => {
+  const { local } = makeHarness({
+    credentials: {
+      listForClient: () => [
+        { slot: "vault", connected: true, stale: false, active: true, updatedAt: "2026-12-30T10:00:00.000Z", custody: "local" },
+      ],
+      defaultCustody: () => "local",
+    },
+    database: { isDbReady: () => false, listConnectorRoleMappings: () => [] },
+  });
+  const res = fakeRes();
+  await local({}, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.accounts.map((account) => [account.slot, account.custody]), [["vault", "local"]]);
+  assert.equal(res.body.custodySummary.local, 1);
+  assert.equal(res.body.custodySummary.defaultCustody, "local");
+  assert.deepEqual(res.body.bindings, [], "ledger still needs the database");
 });
 
 test("both connector board routes require an identified user", async () => {

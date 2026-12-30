@@ -11,6 +11,7 @@ import type {
   RegistryConnection,
   ConnectorAccount,
   ConnectorConnection,
+  ConnectorCustody,
   FacetMarketConnection,
   PaperTradingConnection,
 } from "@platform/core";
@@ -70,9 +71,10 @@ interface ExtensionsState {
   disconnectMarket: () => Promise<void>;
 
   refreshConnectorConnection: () => Promise<void>;
-  connectConnectorAccount: () => Promise<void>;
-  saveConnectorCredential: (token: string, slot?: string) => Promise<void>;
+  connectConnectorAccount: (custody?: ConnectorCustody) => Promise<void>;
+  saveConnectorCredential: (token: string, slot?: string, custody?: ConnectorCustody) => Promise<void>;
   setActiveConnectorAccount: (slot: string) => Promise<void>;
+  moveConnectorCustody: (slot: string, custody: ConnectorCustody) => Promise<void>;
   disconnectConnector: (slot?: string) => Promise<void>;
 
   refreshFacetMarketConnection: () => Promise<void>;
@@ -265,7 +267,7 @@ export const useExtensionsStore = create<ExtensionsState>((set, get) => ({
   // the OIDC authorize URL — its callback re-issues the session cookie, so a
   // legacy SameSite=Lax cookie unblocks itself) → mint → store under the login
   // identity's slot → refresh. The token passes through memory only.
-  connectConnectorAccount: async () => {
+  connectConnectorAccount: async (custody) => {
     const conn = get().connectorConnection;
     if (!conn?.connectorUrl) throw new Error("The connector is not configured on this deployment");
     set({ connecting: true });
@@ -293,20 +295,29 @@ export const useExtensionsStore = create<ExtensionsState>((set, get) => ({
       }
       const slot = suggestSlot(identity, get().connectorAccounts?.map((a) => a.slot) ?? []);
       const mint = await mintConnectorToken(connectorUrl, slot);
-      await api.saveConnectorCredential(mint.token, { slot, patId: mint.patId });
+      await api.saveConnectorCredential(mint.token, {
+        slot,
+        patId: mint.patId,
+        custody: custody ?? conn.defaultCustody,
+      });
       await get().refreshConnectorConnection();
     } finally {
       set({ connecting: false });
     }
   },
 
-  saveConnectorCredential: async (token, slot = "default") => {
-    await api.saveConnectorCredential(token, { slot });
+  saveConnectorCredential: async (token, slot = "default", custody) => {
+    await api.saveConnectorCredential(token, { slot, custody });
     await get().refreshConnectorConnection();
   },
 
   setActiveConnectorAccount: async (slot) => {
     await api.setConnectorActive(slot);
+    await get().refreshConnectorConnection();
+  },
+
+  moveConnectorCustody: async (slot, custody) => {
+    await api.moveConnectorCustody(slot, custody);
     await get().refreshConnectorConnection();
   },
 

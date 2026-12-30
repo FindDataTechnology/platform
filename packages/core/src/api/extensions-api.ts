@@ -202,26 +202,36 @@ export async function disconnectRegistry(): Promise<RegistryConnection> {
 // endpoint validates shape (oct_ prefix) and probes the connector once — a 401
 // is rejected server-side, so a stored credential here is live or best-effort.
 
+export type ConnectorCustody = "local" | "cloud";
+
 export interface ConnectorConnection {
   connected: boolean;
   stale: boolean;
   active?: boolean;
   slot?: string;
   updatedAt: string | null;
+  custody?: ConnectorCustody;
   // Where the "get a PAT" hint sends the user (deployment config, not a
   // secret; null when this deployment's baseline has no connector row).
   connectorUrl: string | null;
   mePath: string;
+  // Custody policy advertised by the server: the default for a new credential
+  // and the list of allowed choices.
+  defaultCustody?: ConnectorCustody;
+  custodyOptions?: ConnectorCustody[];
 }
 
 // One connector account row (add-connector-account-picker): token-free and
-// patId-free — the browser never sees either.
+// patId-free — the browser never sees either. `custody` says where the PAT is
+// kept: this device's vault ("local") or the deployment's encrypted database
+// ("cloud").
 export interface ConnectorAccount {
   slot: string;
   connected: boolean;
   stale: boolean;
   active: boolean;
   updatedAt: string | null;
+  custody: ConnectorCustody;
 }
 
 export async function fetchConnectorConnection(): Promise<ConnectorConnection> {
@@ -238,16 +248,32 @@ export async function fetchConnectorAccounts(): Promise<{ accounts: ConnectorAcc
 
 export async function saveConnectorCredential(
   token: string,
-  opts: { slot?: string; patId?: string } = {},
+  opts: { slot?: string; patId?: string; custody?: ConnectorCustody } = {},
 ): Promise<ConnectorConnection> {
   const res = await http("/api/connector/credential", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token, slot: opts.slot, patId: opts.patId }),
+    body: JSON.stringify({ token, slot: opts.slot, patId: opts.patId, custody: opts.custody }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || `Failed to save the credential: ${res.statusText}`);
+  }
+  return res.json();
+}
+
+export async function moveConnectorCustody(
+  slot: string,
+  custody: ConnectorCustody,
+): Promise<ConnectorConnection> {
+  const res = await http("/api/connector/connection/custody", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slot, custody }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to move the credential: ${res.statusText}`);
   }
   return res.json();
 }

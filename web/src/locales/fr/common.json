@@ -967,6 +967,17 @@
       "emptyHintPasteOnly": "Aucun compte connecteur pour l'instant. Créez un PAT sur le connecteur et collez-le ici.",
       "slotPlaceholder": "Nom du compte (facultatif)",
       "contextLine": "Connectez vos comptes SaaS une fois et émettez des jetons d'accès pour vos plateformes d'agents.",
+      "custody": {
+        "label": "Stockage des identifiants",
+        "local": "Cet appareil (par défaut)",
+        "cloud": "Cloud (facultatif)",
+        "localHint": "Le jeton reste dans le coffre de cet appareil (mode 0600) et n'entre jamais dans la base du serveur.",
+        "cloudHint": "Le jeton est chiffré dans la base du serveur et utilisable sur plusieurs appareils ; choisissez cette option si vous faites confiance à ce déploiement.",
+        "localBadge": "Local",
+        "cloudBadge": "Cloud",
+        "uploadToCloud": "Importer dans le cloud",
+        "moveToLocal": "Cet appareil"
+      },
       "learnMore": "En savoir plus",
       "inventory": {
         "title": "SaaS connectés dans le connecteur",

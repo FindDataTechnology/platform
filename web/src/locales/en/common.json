@@ -967,6 +967,17 @@
       "emptyHintPasteOnly": "No connector accounts yet. Mint a PAT on the connector and paste it here.",
       "slotPlaceholder": "Account name (optional)",
       "contextLine": "Connect your SaaS accounts once and mint access tokens for agent platforms.",
+      "custody": {
+        "label": "Credential storage",
+        "local": "This device (default)",
+        "cloud": "Cloud (optional)",
+        "localHint": "The token stays in this device's vault (file mode 0600) and never enters the server database.",
+        "cloudHint": "The token is encrypted in the server database and usable across devices; choose this only if you trust this deployment.",
+        "localBadge": "Local",
+        "cloudBadge": "Cloud",
+        "uploadToCloud": "Upload to cloud",
+        "moveToLocal": "Move to this device"
+      },
       "learnMore": "Learn more",
       "inventory": {
         "title": "SaaS connected in the connector",
