@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildObjectLibrary } from "../facet/object-routes.js";
+import { collectPatternLag } from "../lib/domain-pattern.js";
 
 export const DOMAIN_DOCS_PATROL_SCHEMA = "domain-docs-patrol/1";
 const DOMAINS_FILES = ["web/public/domains.json", "facet/web/public/domains.json"];
@@ -182,6 +183,66 @@ export function enqueueDomainDocChanges({ repoRoot = process.cwd(), gaps = [], d
   return { enqueued, existing, wouldEnqueue };
 }
 
+/** Stable active-change id for one domain's pattern-lag upgrade. */
+export function domainPatternChangeId(domainId) {
+  const safe = String(domainId ?? "").trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!safe) throw new Error(`invalid domain id: ${JSON.stringify(domainId)}`);
+  return `domain-pattern-${safe}`;
+}
+
+function patternChangeFiles(lag) {
+  const changeId = domainPatternChangeId(lag.domain);
+  const proposal = `---
+domain: ${lag.domain}
+generated-by: domain-pattern-lag-patrol
+change-id: ${changeId}
+---
+
+# 领域范式版本升级：${lag.domain}（${lag.pin} → ${lag.latestPin}）
+
+确定性巡检（\`scripts/domain-docs-patrol.mjs\` / \`collectPatternLag\`）发现该领域的蓝图 pin
+落后于最新范式版本：
+
+- 当前：\`${lag.blueprint}\` 的 \`pattern: ${lag.pin}\`
+- 最新：\`${lag.latestPin}\`
+
+按 \`docs/domain-patterns/README.md\` §7 升级流程：先把蓝图 pin 升到 ${lag.latestPin}
+（抬 version、补 history 说明），再跑构造器 verify，未过门项按 Tide 待办闭环处理。
+`;
+  const tasks = `# 领域范式版本升级：${lag.domain}
+
+- [ ] 将 \`${lag.blueprint}\` 的 \`pattern: ${lag.pin}\` 升级为 \`pattern: ${lag.latestPin}\`（version +1 并在 history 记一条）
+- [ ] 运行 \`node scripts/domain-pattern.mjs verify --domain ${lag.domain}\`，记录 gap 并按需立 Tide 待办
+- [ ] 运行 \`node scripts/check-domain-patterns.mjs\`，确认 ${lag.domain} 不再落后
+`;
+  return { changeId, proposal, tasks };
+}
+
+/** Deterministically create upgrade changes for domains behind the latest pattern version. */
+export function enqueuePatternLagChanges({ repoRoot = process.cwd(), lag = [], dryRun = false } = {}) {
+  const root = path.resolve(repoRoot);
+  const enqueued = [];
+  const existing = [];
+  const wouldEnqueue = [];
+  for (const item of [...lag].sort((a, b) => a.domain.localeCompare(b.domain))) {
+    const files = patternChangeFiles(item);
+    const changeDir = path.join(root, "openspec", "changes", files.changeId);
+    if (fs.existsSync(changeDir)) {
+      existing.push({ domainId: item.domain, changeId: files.changeId, path: path.relative(root, changeDir) });
+      continue;
+    }
+    if (dryRun) {
+      wouldEnqueue.push({ domainId: item.domain, changeId: files.changeId, path: path.relative(root, changeDir) });
+      continue;
+    }
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, "proposal.md"), files.proposal);
+    fs.writeFileSync(path.join(changeDir, "tasks.md"), files.tasks);
+    enqueued.push({ domainId: item.domain, changeId: files.changeId, path: path.relative(root, changeDir) });
+  }
+  return { enqueued, existing, wouldEnqueue };
+}
+
 function parseArgs(argv) {
   const out = { repo: process.cwd(), json: false, enqueue: false, dryRun: false, strict: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -211,38 +272,50 @@ async function main() {
     return;
   }
   const collected = collectDomainDocGaps({ repoRoot: args.repo });
+  const patternLag = collectPatternLag({ root: args.repo });
   const result = {
     schema: DOMAIN_DOCS_PATROL_SCHEMA,
     checkedAt: new Date().toISOString(),
     domains: collected.domains,
-    ok: collected.ok && collected.gaps.length === 0,
+    ok: collected.ok && collected.gaps.length === 0 && patternLag.length === 0,
     gapCount: collected.gaps.length,
     gapDomains: [...collected.byDomain.keys()].sort(),
     gaps: collected.gaps,
+    patternLagCount: patternLag.length,
+    patternLag,
     runtime: collected.runtime,
     errors: collected.errors,
     ...(args.enqueue
-      ? { enqueue: enqueueDomainDocChanges({ repoRoot: args.repo, gaps: collected.gaps, dryRun: args.dryRun }) }
+      ? {
+          enqueue: enqueueDomainDocChanges({ repoRoot: args.repo, gaps: collected.gaps, dryRun: args.dryRun }),
+          enqueuePatternLag: enqueuePatternLagChanges({ repoRoot: args.repo, lag: patternLag, dryRun: args.dryRun }),
+        }
       : {}),
   };
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     console.log(
-      `[domain-docs-patrol] domains=${result.domains} gaps=${result.gapCount} gapDomains=${result.gapDomains.join(",") || "-"}`,
+      `[domain-docs-patrol] domains=${result.domains} gaps=${result.gapCount} gapDomains=${result.gapDomains.join(",") || "-"} patternLag=${result.patternLagCount}`,
     );
     for (const gap of result.gaps) {
       console.log(`  - ${gap.domainId} ${gap.documentId}=${gap.status}${gap.instanceId ? ` (${gap.instanceId})` : ""}`);
+    }
+    for (const lag of result.patternLag) {
+      console.log(`  - ${lag.domain} pattern ${lag.pin} → ${lag.latestPin}`);
     }
     if (result.enqueue) {
       console.log(
         `  enqueue: created=${result.enqueue.enqueued.length} existing=${result.enqueue.existing.length}${args.dryRun ? ` wouldCreate=${result.enqueue.wouldEnqueue.length}` : ""}`,
       );
+      console.log(
+        `  enqueuePatternLag: created=${result.enqueuePatternLag.enqueued.length} existing=${result.enqueuePatternLag.existing.length}${args.dryRun ? ` wouldCreate=${result.enqueuePatternLag.wouldEnqueue.length}` : ""}`,
+      );
     }
     for (const e of result.errors) console.error(`FAIL ${e}`);
   }
   if (collected.errors.length) process.exitCode = 1;
-  else if (args.strict && collected.gaps.length) process.exitCode = 1;
+  else if (args.strict && (collected.gaps.length || patternLag.length)) process.exitCode = 1;
 }
 
 const isEntry = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

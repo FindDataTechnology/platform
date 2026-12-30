@@ -139,18 +139,22 @@
 - `transaction-fulfillment@0.1.0`：`securities-trading`、`commitment-market`、`erp`、`ecommerce`
 - `execution-tooling@0.1.0`：`video-creation`
 - `surface-entry@0.1.0`：`serious-social`、`wanxing`
-- 未 pin：`facet`、`yizuo-platform`（缺 `product-blueprints/<id>.yaml`，待补蓝图或约定例外；只报 warning 不阻塞门禁）
+- 未 pin：无；`facet`、`yizuo-platform` 在对照表中声明带期限豁免（`exempt: {reason, owner, expiresAt: 2027-03-31}`，无独立领域蓝图、产品蓝图在产品级维护），过期由校验门报错 `MAP_EXEMPTION_EXPIRED`。
 
-**评估器覆盖**：5 套范式的验收门评估器均已实现（基于蓝图故事状态/验收文本、domains.json 条目、solution 实例的结构化判定）；未知门 id 仍返回 `pending`。
+**评估器覆盖**：5 套范式的验收门评估器均已实现（基于蓝图故事状态/验收文本、domains.json 条目、solution 实例的结构化判定）；未知门 id 仍返回 `pending`。solution 实例解析按 `objects/instances/*/instance.json` 中 `kind=capability-solution` 且 `domain=<domain>` 匹配，优先 `<domain>-solution`（例：`serious-text` 解析到 `objects/instances/legal-solution-abilities/instance.json`）。
 
 **当前 verify 结果（如实报 gap，不伪造 pass）**
-- `education`：结构模块全 ok；`sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
-- `investment-research`：结构模块全 ok；`reproducible-sample` / `evidence-chain` / `freshness` pass，`calibration` gap；
-- `serious-text`：`solution-instance` module gap（`objects/instances/serious-text-solution/instance.json` 不存在），其余模块 ok，门禁 3 pass / 1 gap；
+- 15 个已 pin 领域的结构模块全部 ok；
+- `education`：`sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
+- `investment-research`：`reproducible-sample` / `evidence-chain` / `freshness` pass，`calibration` gap；
+- `serious-text`：`sample-queries` / `provenance` / `freshness` pass，`empty-vs-error` gap（仅 draft 故事覆盖）；
 - 其他 analysis-workbench 领域普遍 `calibration` gap；transaction-fulfillment 领域普遍缺 `state-machine-tests` / `idempotency` / `after-sales-path` 的 ready 证据（`erp` 的 `reconciliation` pass）；
 - `video-creation`（execution-tooling）3 门全 pass；`serious-social` / `wanxing`（surface-entry）2 门全 pass。
 
+**版本落后巡检**
+- `check-domain-patterns` 检测 `BLUEPRINT_PATTERN_OUTDATED` 并输出 `behind` 计数；
+- `domain-docs-patrol` 增加 `patternLag` 段：有落后领域时 `ok=false`、`--strict` 失败；`--enqueue` 同时调用 `enqueuePatternLagChanges` 生成幂等升级 change `openspec/changes/domain-pattern-<domain>/`（proposal + tasks：升 pin、跑 verify、复查门禁），不自动改蓝图。
+
 **试点边界**
 - `apply` 只自动补缺失的蓝图 `pattern:` 行（仍需人工抬 version 与补 history）；不自动生成 solution 实例或业务流程代码；
-- 版本落后已在 `check-domain-patterns` 里可检出，但尚未接入 `domain-docs-patrol` 的自动 enqueue；
 - 未过门项与 draft 故事按现有方式进入 Tide 待办闭环。
