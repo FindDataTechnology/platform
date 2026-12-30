@@ -119,3 +119,276 @@ bindings:
     tests:
       - kind: node
         file: lib/tide-verification-auto-ingest.test.mjs
+
+  # ── 历史测试批量补挂（us-tide-verification-historical-backfill A2） ─────────
+  # 规则：每条映射真实蓝图 story + acceptance scenario；测试文件断言内容与场景
+  # given/when/then 对应；测试夹具或仓库内静态资产都写明来源，不把 mock 当线上实证。
+
+  - id: backfill-rbac-business-roles
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-business-roles-all-domains
+    scenario: A1
+    title: 全领域 RBAC 服务清单补齐真实业务角色校验
+    evidenceMode: mock
+    note: 单测读取仓内 rbac/services/*.json 与策略模板并在进程内校验，不连接外部服务。
+    tests:
+      - kind: node
+        file: test/rbac-business-roles.test.mjs
+
+  - id: backfill-rbac-host-routes-catalog
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-host-routes-catalog
+    scenario: A1
+    title: 宿主写路由自动收编为 facet-host 规范动作
+    evidenceMode: mock
+    note: 单测扫描仓内路由源码与清单并校验自动收编表，不访问数据库或线上服务。
+    tests:
+      - kind: node
+        file: test/rbac-host-wire.test.mjs
+
+  - id: backfill-rbac-entry-identity-routes
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-entry-identity-live
+    scenario: A2
+    title: 生产入口严格身份模式与 token-only 只读面路由回归
+    evidenceMode: mock
+    note: 单测使用进程内 Express 夹具与签名密钥校验严格模式路由，不调用生产入口。
+    tests:
+      - kind: node
+        file: test/rbac-entry-identity-routes.test.mjs
+
+  - id: backfill-rbac-policy-seed
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-entry-identity-live
+    scenario: A3
+    title: RBAC 策略模板初始化幂等与校验
+    evidenceMode: mock
+    note: 单测用临时工作区与进程内策略 seed 校验幂等性，不连接生产 RBAC 服务。
+    tests:
+      - kind: node
+        file: test/rbac-policy-seed.test.mjs
+
+  - id: backfill-rbac-runtime-image-assets
+    blueprint: product-blueprints/agent-rbac.yaml
+    story: us-rbac-runtime-image-assets
+    scenario: A1
+    title: 运行时镜像携带 RBAC 治理资产
+    evidenceMode: mock
+    note: 单测在临时目录构造镜像树校验资产与最小依赖闭包，不构建或部署真实镜像。
+    tests:
+      - kind: node
+        file: test/rbac-image-manifests.test.mjs
+
+  - id: backfill-ops-native-delivery-retirement
+    blueprint: product-blueprints/ops.yaml
+    story: us-alert-reaches-human
+    scenario: A2
+    title: 通知通道退役后仅保留原生投递渠道
+    evidenceMode: mock
+    note: 单测在进程内检查通知通道装配与监控模板，不发送真实告警。
+    tests:
+      - kind: node
+        file: lib/native-delivery-retirement.test.js
+
+  - id: backfill-ability-training-pack-delivery-contract
+    blueprint: product-blueprints/ability-training.yaml
+    story: us-ability-training-pack-delivery
+    scenario: acc-ability-training-pack-delivery-1
+    title: 模型训练 Pack 清单、技能同步与 doubao ACP MCP 挂载契约
+    evidenceMode: mixed
+    note: 单测读取仓内真实 pack/ability 文件校验 manifest、技能同步与挂载计划，并使用进程内桩验证 MCP plan，不启动真实 ACP 会话。
+    tests:
+      - kind: node
+        file: test/model-training-pack.test.mjs
+
+  - id: backfill-ability-training-pack-delivery-tools
+    blueprint: product-blueprints/ability-training.yaml
+    story: us-ability-training-pack-delivery
+    scenario: acc-ability-training-pack-delivery-2
+    title: 模型训练 MCP 工具面与本体事件校验
+    evidenceMode: mock
+    note: 单测通过进程内 CLI runner 桩验证工具清单、本体校验与命令边界，不调用外部模型服务。
+    tests:
+      - kind: node
+        file: test/model-training-pack.test.mjs
+
+  - id: backfill-facet-dispatch-kernel
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-dispatch-kernel
+    scenario: ac-fdk-1
+    title: FACET 公共任务派发内核调度语义
+    evidenceMode: mock
+    note: 单测使用进程内存储与假适配器验证 claim/run/settle 与并发语义，不连接外部调度器。
+    tests:
+      - kind: node
+        file: packages/facet-runtime/src/dispatch.test.mjs
+
+  - id: backfill-facet-content-pack
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-content-video-pack
+    scenario: ac-fdk-3
+    title: FACET 派发内核接入内容/视频 pack
+    evidenceMode: mock
+    note: 单测使用进程内测试服务与夹具验证内容 pack 派发接入，不生成真实媒体文件。
+    tests:
+      - kind: node
+        file: server/content-pack.test.js
+
+  - id: backfill-facet-gateway-catalog
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-unified-capability-gateway
+    scenario: A1
+    title: 统一能力网关目录源刷新与契约注册
+    evidenceMode: mock
+    note: 单测在进程内校验 gateway catalog 数据源与刷新逻辑，不请求真实网关。
+    tests:
+      - kind: node
+        file: facet/gateway-catalog.test.mjs
+
+  - id: backfill-context-surface-declaration
+    blueprint: product-blueprints/facet-core.yaml
+    story: us-facet-context-surface-declaration
+    scenario: ac-csd-1
+    title: 上下文与可见文件统一声明解析
+    evidenceMode: mock
+    note: 单测以合成 agent/团队声明调用 resolveContextSurface 并校验确定性输出，不读取真实运行会话。
+    tests:
+      - kind: node
+        file: test/context-surface.test.mjs
+
+  - id: backfill-collab-capability-ledger
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-capability-ledger
+    scenario: ac-capability-ledger-core
+    title: 能力账本 reuse-first 生命周期核心
+    evidenceMode: mock
+    note: 单测使用临时账本夹具验证能力登记、复用与验证状态，不依赖线上数据库。
+    tests:
+      - kind: node
+        file: test/capability-ledger.test.mjs
+
+  - id: backfill-collab-harness-memory-contract
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-harness-memory-contract
+    scenario: ac-memory-contract-address-transport
+    title: Multi-Harness 记忆契约统一地址与跨 harness 召回
+    evidenceMode: mock
+    note: 单测以临时存储夹具校验统一地址、跨 harness 召回与写回回执，不连接真实记忆服务。
+    tests:
+      - kind: node
+        file: test/harness-memory-contract.test.mjs
+
+  - id: backfill-collab-perspective-ledger
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-perspective-ledger
+    scenario: ac-perspective-projection-scopes
+    title: 多视角账本按 all_tasks/task/change 同源投影
+    evidenceMode: mock
+    note: 单测构造进程内事件夹具验证多视角投影与结构化交互校验，不读取线上账本。
+    tests:
+      - kind: node
+        file: test/perspective-ledger.test.mjs
+
+  - id: backfill-collab-capability-runtime
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-capability-runtime
+    scenario: ac-capability-kinds-binding
+    title: 能力类型绑定与运行时装配
+    evidenceMode: mock
+    note: 单测使用临时能力声明与内存存储校验类型绑定和确定性装配，不启动真实沙箱。
+    tests:
+      - kind: node
+        file: test/capability-runtime.test.mjs
+
+  - id: backfill-collab-acp-session-continuity
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-acp-session-continuity
+    scenario: ac-acp-session-load-resume
+    title: ACP 会话恢复续接原始上下文
+    evidenceMode: mock
+    note: 单测用假 ACP harness 与临时会话文件验证 load/resume 续接，不拉起真实模型会话。
+    tests:
+      - kind: node
+        file: test/acp-session-continuity.test.mjs
+
+  - id: backfill-collab-memory-precipitation
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-precipitation
+    scenario: ac-memory-candidate-propose-dedupe
+    title: 记忆候选人提案与去重合并
+    evidenceMode: mock
+    note: 单测使用临时记忆夹具验证候选提案、去重与复用回执，不连接线上记忆库。
+    tests:
+      - kind: node
+        file: test/memory-precipitation.test.mjs
+
+  - id: backfill-collab-memory-review
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-review
+    scenario: ac-memory-review-decisions
+    title: 记忆评审 pin/keep/expire/unpin 决策闭环
+    evidenceMode: mock
+    note: 单测以临时存储夹具验证评审决策状态机与审计字段，不依赖线上数据库。
+    tests:
+      - kind: node
+        file: test/memory-review.test.mjs
+
+  - id: backfill-collab-memory-review-queue
+    blueprint: product-blueprints/long-term-collaboration.yaml
+    story: us-collab-memory-review-queue
+    scenario: ac-memory-review-queue-ranked
+    title: 记忆评审队列排序与批量治理
+    evidenceMode: mock
+    note: 单测用合成记忆与评审夹具验证队列排序和 fail-closed 批量治理，不连接外部服务。
+    tests:
+      - kind: node
+        file: test/memory-review-queue.test.mjs
+
+  - id: backfill-tide-coding-pack-dispatch
+    blueprint: product-blueprints/tide.yaml
+    story: us-tide-coding-pack-over-facet-dispatch
+    scenario: A1
+    title: Tide 编程 pack 注册并复用 FACET 派发内核
+    evidenceMode: mock
+    note: 单测使用进程内调度存储与假适配器验证 Tide 任务派发语义，不调用真实 harness。
+    tests:
+      - kind: node
+        file: server/tide-dispatch.test.js
+
+  - id: backfill-harness-context-inspector-snapshot
+    blueprint: product-blueprints/harness-context-control.yaml
+    story: us-acp-context-inspector
+    scenario: A3
+    title: ACP Context 检查器快照 JSON/Markdown 接口
+    evidenceMode: mock
+    note: 单测在进程内路由夹具中调用 context 快照与 markdown 接口，不启动真实 Harness 或模型调用。
+    tests:
+      - kind: node
+        file: facet/acp-chat.test.mjs
+
+  # ── 既有非验证体系故事的视觉验证（A3） ────────────────────────────────────
+  - id: backfill-visual-tide-local-board
+    blueprint: product-blueprints/tide-dashboard.yaml
+    story: us-local-first-board
+    scenario: ac-lfb-1
+    title: 本地 facet dashboard 打开 /tide 即见本机台账
+    evidenceMode: mixed
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）并走真实 /tide -> #/tide 路由渲染，数据接口由 route mock 提供确定性台账夹具；截图与录屏随证据模式留存。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-historical-visual.spec.js
+        titleIncludes: Tide 本地看板打开 /tide 即见本机台账骨架
+
+  - id: backfill-visual-tide-story-panorama
+    blueprint: product-blueprints/tide-dashboard.yaml
+    story: us-story-panorama
+    scenario: ac-sp-1
+    title: 故事全景按领域展示全部故事格
+    evidenceMode: mixed
+    note: Playwright 访问真实启动的本机 facet shell（默认 3209）的 stories 视图并执行 tab 交互，故事接口由 route mock 提供确定性夹具；截图与录屏随证据模式留存。
+    visual: true
+    tests:
+      - kind: playwright
+        file: e2e/tide-verification-historical-visual.spec.js
+        titleIncludes: Tide 故事全景按领域展示全部故事格
