@@ -343,3 +343,28 @@ store 卡住），进程既不退出也不再拾取任何卡；节点心跳照�
   `facet-work-plan-import` 的结算地板用例承认额度失败会重排成 `pending`（但绝不 committed）。
 - 回归：`execution-plan* + facet-plan-* + facet-work-* + facet-harness-failure-classes + acp-session-continuity`
   共 **247 tests / 243 pass / 4 skip / 0 fail**。
+
+## 13. 验收断言的字段形状：缺 `target` 要在 declare 当场拒，不要留到结算变 unknown
+
+真机实测踩出来的（2026-12-31，卡 `quota-nudge-live2-20261231`）：验收写的是
+`{ id: "file", kind: "file-contains", path: "output/content/_smoke/nudge.txt", expect: "nudge-ok" }`——
+键名是 `path` 而不是 `target`。`normalizeAcceptance` 只收 `id/kind/target/expect/rubric`，其余键静默丢弃，
+于是 declare 一声不吭收下这张卡，真机跑了 13 分钟（额度续跑也成功、产物 `nudge.txt` 也确实写出来了），
+结算却只得到一句 `check could not be evaluated`（unknown）——因为断言要读的 `target` 早被丢掉了。
+这类"声明时静默通过、结算时 unknown"的失败最贵：整轮算力花掉了，答案还是"不知道"，而且看起来像产品坏了。
+
+修法（`normalizeAcceptance`，声明期校验，fail-closed）：
+- 按 kind 强制必填：`artifact-exists` → `target`；`file-contains` → `target` + `expect`；
+  `output-contains` → `expect`；`exit-code` → 可转成数字的 `expect`；`llm-judged` → `rubric`。
+  空串/纯空白同样拒。
+- 未知字段直接报错并点名：`acceptance[0] ('file-contains') carries unknown field(s): path — allowed: id, kind, target, expect, rubric`，
+  作者一眼能看出写错的是哪个键。
+- `command-succeeds` 不带字段，照旧放行。
+
+验证：
+- `test/facet-work-acceptance-shape.test.mjs`（3 条）：`path` 拼错被当场拒（且不落台账）；五种 kind 各自缺字段被拒；
+  合法形状照常声明。
+- 真机 CLI 复验：同一张错键卡 `facet work declare` 返回
+  `{"ok":false,"error":{"code":"INVALID_CARD","message":"acceptance[0] ('file-contains') carries unknown field(s): path — allowed: id, kind, target, expect, rubric"}}`。
+- 全量 `test/*.test.mjs`：3695 tests / 3618 pass / 38 fail，38 条全部是 facet web 读面与能力目录的既有失败
+  （在未改动的 main 上同样 33/33 失败），与本改动无关。
