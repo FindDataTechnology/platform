@@ -56,11 +56,25 @@ function textOfToolResult(payload) {
 // prose — measured 2026-12-30. Dumping raw JSON into a prompt burns the budget on
 // braces and quotes, so render the same facts as one bullet per page and fall
 // back to the raw text when the shape is anything else.
-export function bulletsFromRecallJson(body) {
+// 「这份 body 是不是 recall 的 JSON 信封」——必须和「有没有条目」分开判。
+// 2026-12-31 生产实测：pages 为空时 bulletsFromRecallJson 返回 null，旧代码当成
+// 「不是 JSON、走 raw 文本」，于是把 `{ "pages": [], "total": 0 }` 这 6 行原样
+// 当成「岗位记忆」塞进首轮 prompt（preface source=mcp-recent entries=6
+// chars=173，而真实召回是 0 条）。空召回于是被包装成了「有记忆」。
+export function recallEnvelope(body) {
   let parsed;
-  try { parsed = JSON.parse(body); } catch { return null; }
-  const pages = Array.isArray(parsed?.pages) ? parsed.pages : (Array.isArray(parsed) ? parsed : null);
-  if (!pages || pages.length === 0) return null;
+  try { parsed = JSON.parse(String(body ?? "")); } catch { return null; }
+  if (!parsed || typeof parsed !== "object") return null;
+  const pages = Array.isArray(parsed.pages) ? parsed.pages : (Array.isArray(parsed) ? parsed : null);
+  if (!pages) return null;
+  return { pages, observations: Array.isArray(parsed.observations) ? parsed.observations : null, total: parsed.total ?? null };
+}
+
+export function bulletsFromRecallJson(body) {
+  const env = recallEnvelope(body);
+  if (!env) return null;
+  const pages = env.pages;
+  if (pages.length === 0) return null;
   return pages.map((page) => {
     const title = String(page?.title ?? page?.path ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
     const when = String(page?.updated_at ?? "").slice(0, 10);
@@ -133,13 +147,24 @@ export async function buildMemoryPreface({
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return textOfToolResult(await parseMcpResponse(res));
     });
+    const envelope = recallEnvelope(body);
     const bullets = bulletsFromRecallJson(body);
-    const lines = takeWithinBudget((bullets ?? body.split("\n").map((l) => l.trimEnd())).filter(Boolean), budgetChars);
+    // 三种 body 必须分开：① 有 page → bullets；② JSON 信封但 pages 空 → 空召回
+    // （绝不把信封当记忆）；③ 非 JSON 的散文 → 按行取用。
+    const lines = bullets
+      ? takeWithinBudget(bullets, budgetChars)
+      : envelope
+        ? []
+        : takeWithinBudget(body.split("\n").map((l) => l.trimEnd()).filter(Boolean), budgetChars);
     if (lines.length > 0) {
       const text = renderPrefaceMarkdown(lines.join("\n"), { source: "mcp-recent", entries: lines.length });
       return { text, source: "mcp-recent", entries: lines.length, chars: text.length };
     }
-    log.warn?.("[agent-runner] memory preface: memory_recent returned no text — trying /digest");
+    log.warn?.(
+      envelope
+        ? `[agent-runner] memory preface: recall empty (pages=${envelope.pages.length}, observations=${envelope.observations?.length ?? "-"}) — trying /digest`
+        : "[agent-runner] memory preface: memory_recent returned no text — trying /digest",
+    );
   } catch (e) {
     log.warn?.(`[agent-runner] memory preface: memory_recent failed (${e?.message || e}) — trying /digest`);
   }
