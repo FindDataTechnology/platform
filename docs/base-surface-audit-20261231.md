@@ -142,3 +142,11 @@ Base 当前不是「一两个页面漏了接线」，而是**共享 UI 已经先
 - 生产只读抽查（2026-12-31）：`platform.finddatatech.cloud/api/config` 返回
   `tideBoardUrl="http://10.43.71.119:3200"`、无 `resolvedLayout`；首页脚本
   `assets/index-DLNHOKcp.js`，与本地 workbench 构建版本不同步。
+
+## 2026-12-31 续：交互对齐（P1）
+
+- **Dashboards / Pack Workbench 统一**：把 FACET 的 `PackWorkbenchView`、`BoardWorkbenchView`、`pack-workbench-model`、`my-packs-model` 移入 `packages/core/src/shared/components/workbench/`，FACET 改为薄 re-export；新增 `workbench-links.ts` 做 hash ↔ path 路由适配（`#/dashboards` ↔ `/dashboards`、`#/packs/*` ↔ `/packs` / `/agents/*`、`#/tide` ↔ `/tide`）。
+- **Base 新路由与导航**：`/dashboards`（Pack Workbench 首页/IP）与 `/dashboards/:key`（workbench-spec 实时看板渲染），左侧导航新增 `Dashboards / 看板`（`nav-dashboards`，五语文案齐备），并同步 factory preset 计数测试。
+- **补代理**：`/api/pack-dashboard`、`/api/pack-dashboard/*` 加入 FACET 同源代理，Pack 看板 iframe 在 Base 可加载。
+- **稳定性**：`server/custody-backup.js` 的定时 tick 捕获设置表读取异常，避免本地首次 5 分钟 tick 因缺表把整个 server 打崩、被 supervisor 循环重启。
+- **测试**：新增 `scripts/test-workbench-links.mjs`；Base `tsc`、`check-locales`、Base/FACET `vite build` 通过；186 项相关 node 测试通过。

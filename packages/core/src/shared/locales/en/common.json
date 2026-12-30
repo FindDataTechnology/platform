@@ -64,6 +64,7 @@
     "objectFocusMissing": "This object no longer exists"
   },
   "nav": {
+    "dashboards": "Dashboards",
     "inbox": "Inbox",
     "chat": "Chat",
     "family": {

@@ -64,6 +64,7 @@
     "objectFocusMissing": "Cet objet n’existe plus"
   },
   "nav": {
+    "dashboards": "Tableaux de bord",
     "inbox": "Boîte",
     "chat": "Discussion",
     "family": {

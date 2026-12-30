@@ -53,6 +53,7 @@ test("facet-hosted read surfaces proxy same-origin with identity and methods", a
       "/api/ability-catalog",
       "/api/ability-inventory",
       "/api/ability-ops/facet-gateway-operations/gateway.catalog-health",
+      "/api/pack-dashboard/model-training/pack-overview/",
       "/api/dashboards",
       "/api/workbench-specs",
       "/api/workbench-specs/investment-research-board",

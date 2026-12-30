@@ -64,6 +64,7 @@
     "objectFocusMissing": "このオブジェクトは存在しません"
   },
   "nav": {
+    "dashboards": "ダッシュボード",
     "inbox": "受信箱",
     "chat": "チャット",
     "family": {
