@@ -341,10 +341,33 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
   - `fleet-xinru3-v7`：同型 → round 2（`goal-fleet-xinru3-v7-r2-a1-c0`）→ 交付 `830e18e` → 合并 `db1a6a2`（`files:["src/addone.mjs","test/addone.test.mjs"]`），goal `completed`；
   - 中央克隆 `fleet-git/central` HEAD `db1a6a2`，`node --test` **50/50** pass（46 + subone/addone 各 2 例）。
 
+## 第十轮续：三台被误伤的 paused goal 全部救回、`goal continue` 提示修正、三节点对齐 `79b85ba1` 并冒烟（2026-12-31）
+
+### 第三个被救回的 goal（`fleet-xinru3-v5`）— 顺带验证了缺陷四在真实 round 里生效
+
+`fleet-xinru3-v5`（candidate `c-negate-fn`，`src/negate.mjs` + 测试）此前同样因缺陷四被误杀成 `paused / local_attempts_exhausted`（round 1 两连 `local_attempt_failed`）。resume 后控制器开 round 2：
+- a1 真实撞上 `stopReason 'unknown' is not a successful end` → round 记 `harness_blocked (failureClass=infra_failed, retryable=true, transient=true, nextTaskId=goal-fleet-xinru3-v5-r2-a1-c0-h1)`，`local_attempts` 仍 1；
+- 30s 冷却后控制器发 `-h1` 卡 → 节点交付 `cab6985` → 合并 `70455b9`（`files:["src/negate.mjs","test/negate.test.mjs"]`），round 2 `verified`（事件 `harness_blocked → local_green → ci_green`），goal `completed`；
+- 至此三台被缺陷四误杀的 goal（`v5`/`v7`/`v8`）全部 `resume → 自动跑通 → 合并`；中央 `node --test` **53/53**。
+
+### 缺陷八：`goal continue` 对 paused / completed goal 报 `no_open_round` 并指向 `goal drive`
+
+`harnessWaitInfo` 在没有 open round 时一律返回 `reason:"no_open_round"`——paused goal（paused round 不算 open）也走这条，于是 `facet goal continue --goal <paused>` 回「goal 当前没有打开中的 round；用 facet goal drive 推进下一拍」，而 drive 对 paused goal 是 no-op，用户按提示做永远推不动。
+修复：`harnessWaitInfo` 无 open round 时按 goal 状态命名原因（`goal_paused` + `pauseReason` / `goal_completed` / `no_open_round`）；
+`continueNotWaitingResult` 的提示：paused → 「goal 处于 paused（<pauseReason>），continue 不会绕过暂停；确认后执行 facet goal resume --goal <id>」；completed → 用 `facet goal add-candidate` 扩展。
+单测：`test/goal-loop-round-task-id.test.mjs` 新增 `harnessWaitInfo` 三态用例（11 例）。live：`goal continue --goal fleet-xinru3-v3`（operator_paused）→ `reason:"goal_paused"` + 提示 resume；`fleet-xinru3-v10`（completed）→ `reason:"goal_completed"` + 提示 add-candidate。
+
+### 上线：bundle `79b85ba1b1b97101` 铺齐控制器与三台 Windows，铺后冒烟
+
+- 测试 55/55（6 套：drive PG / git-delivery / round-id(11) / goal-loop PG / goal-loop 单测 / 内核额度重排）。重建 `facet/cli/dist/facet.js` → `79b85ba1b1b97101`（4591.2 KiB）；`launchctl kickstart -k` 重启控制器（leader `Bruces-Mac-75.local-66939`，cycle 1 @22:12:35Z）。
+- 三台 Windows 同版铺开（`C:/facet/cache/facet-79b85ba1b1b97101.js` → 覆盖 dist；旧件备份 `C:/facet/cache/facet-prev-57f617ce.js`，原 `57f617ce932e1d26`）：
+  `win-admin NODE_PROC=24672`、`win-xinru2-acp NODE_PROC=3972`、`win-xinru3 NODE_PROC=9932`，`NEW_SHA=79b85ba1b1b97101`；`work nodes` 三台 online。
+- 铺后冒烟 `fleet-winadmin-v7`（win-admin，`src/ispositive.mjs` + `test/ispositive.test.mjs`）：控制器自动驱动，约 80s 完成，事件 `local_green,ci_green`，交付 `8c08b38` → 合并 `163973d`，中央 `node --test` **56/56**。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点现跑 bundle `57f617ce932e1d26`；**控制器**已升到 `007c7cf2b373ac71`（含缺陷六、七），旧件备份 `C:/facet/cache/facet-prev-5dfe7634f68b1d08.js`；
+  三台 Windows 节点与**控制器**现同版 `79b85ba1b1b97101`（含缺陷四~八），节点旧件备份 `C:/facet/cache/facet-prev-57f617ce.js`；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。
