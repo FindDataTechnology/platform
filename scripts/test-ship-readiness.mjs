@@ -130,13 +130,24 @@ function dropWorktree(dir) {
   fs.rmSync(path.dirname(dir), { recursive: true, force: true });
 }
 
-test("negative control: a clean checkout of this repo passes every offline check", () => {
-  const r = runGate(ROOT);
-  // The offline run still resolves HEAD vs the upstream. If that cannot be
-  // resolved the gate says `unknown` (exit 2), which is NOT a pass — so this
-  // test must distinguish "clean" from "could not tell".
-  assert.notEqual(r.code, 2, `the gate could not judge this checkout:\n${r.out}`);
-  assert.equal(r.code, 0, `a clean checkout must be green:\n${r.out}`);
+test("negative control: a clean checkout of this repo passes every offline check", (t) => {
+  // Judge a disposable fixture whose upstream points at its own HEAD: a
+  // preview-branch checkout (centralVerify ci.yml runs on `preview/...` one
+  // snapshot commit ahead of main) is a legitimate side branch and must not
+  // turn this negative control red.
+  const dir = scratchWorktree(t);
+  if (!dir) return;
+  try {
+    git(dir, "update-ref", "refs/remotes/gitee/main", "HEAD");
+    const r = runGate(dir);
+    // The offline run still resolves HEAD vs the upstream. If that cannot be
+    // resolved the gate says `unknown` (exit 2), which is NOT a pass — so this
+    // test must distinguish "clean" from "could not tell".
+    assert.notEqual(r.code, 2, `the gate could not judge this checkout:\n${r.out}`);
+    assert.equal(r.code, 0, `a clean checkout must be green:\n${r.out}`);
+  } finally {
+    dropWorktree(dir);
+  }
 });
 
 test("CI shape: with only origin/main and HEAD at it, the gate still judges", (t) => {

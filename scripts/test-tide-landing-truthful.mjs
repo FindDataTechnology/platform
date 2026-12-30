@@ -714,15 +714,20 @@ test("end-to-end 负例：真进程 regate 对 merge 卡，gate pass 但交付�
 
 test("end-to-end 正例：真进程 regate 对 merge 卡，交付 laneSha 是 gitee/main 祖先 → done", () => {
   const fx = makeE2eLedger();
+  let tempMainRef = null;
   try {
-    // 公开快照 CI 的 checkout 只有 main/HEAD，没有 gitee 远端（2026-12-23 CI shard8
-    // 实测：rev-parse gitee/main → fatal: ambiguous argument）。同一语义取本地 main：
-    // tide-regate 的 deliveryLandedOnMain 也按 [gitee/main, main] 逐个试 ref。
-    const mainRef = ["gitee/main", "main", "HEAD"].find((ref) => {
+    // 公开快照 CI 的 preview checkout 可能只有 origin/main 或仅 HEAD，没有 gitee
+    // 远端（2026-12-23 CI shard8 实测）。tide-regate 的 deliveryLandedOnMain 按
+    // [gitee/main, origin/main, main] 逐个试 ref；完全没有 main 引用时给夹具临时
+    // 造一个指向 HEAD 的 gitee/main，测完即删，避免依赖 CI checkout 的 ref 形状。
+    const mainRef = ["gitee/main", "origin/main", "main"].find((ref) => {
       try { git(["rev-parse", "--verify", `${ref}^{commit}`], REPO_ROOT); return true; } catch { return false; }
     });
-    assert.ok(mainRef, "本仓应有可解析的 main 引用（gitee/main | main | HEAD）");
-    const mainSha = git(["rev-parse", mainRef], REPO_ROOT);
+    if (!mainRef) {
+      tempMainRef = "refs/remotes/gitee/main";
+      git(["update-ref", tempMainRef, "HEAD"], REPO_ROOT);
+    }
+    const mainSha = git(["rev-parse", mainRef ?? "gitee/main"], REPO_ROOT);
     recordTaskEvent(fx.implementTaskId, DELIVERY_LAND_EVENT.landed, {
       detail: { laneSha: mainSha, mainSha, via: "ff" },
     });
@@ -731,6 +736,9 @@ test("end-to-end 正例：真进程 regate 对 merge 卡，交付 laneSha 是 gi
     assert.match(r.out, /settled → done/, r.out);
     assert.equal(getTask(fx.mergeTaskId).status, "done");
   } finally {
+    if (tempMainRef) {
+      try { git(["update-ref", "-d", tempMainRef], REPO_ROOT); } catch { /* best effort */ }
+    }
     rmSync(fx.fixtureFile, { force: true });
     rmSync(fx.dir, { recursive: true, force: true });
   }

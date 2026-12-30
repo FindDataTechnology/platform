@@ -83,6 +83,18 @@ export function walk(root, { maxFiles = 20000 } = {}) {
 const KEY_CANDIDATE = /\.(pem|key|crt|p12|pfx)$/i;
 
 /**
+ * Deterministic, repo-public verification sample key. It is NOT a credential
+ * (README next to it forbids production use), and `.dockerignore` excludes
+ * *.pem so it never enters the image; the whole point of the verification
+ * scaffold is to exercise signing with a checked-in fixture. Exact path only —
+ * any other PEM/private key still trips the audit (incl. git history).
+ */
+const TEST_KEY_ALLOWLIST = new Set([
+  "samples/verification/keys/test_ed25519_private.pem",
+  "samples/verification/keys/test_ed25519_public.pem",
+]);
+
+/**
  * 读 .dockerignore 的有效规则（去注释、去空行）。文件不存在返回 null。
  * 导出是为了让测试能直接喂规则，不必造目录。
  */
@@ -123,6 +135,7 @@ export function auditPackaging({
   // 2. 私钥
   for (const f of all) {
     const base = path.basename(f);
+    if (TEST_KEY_ALLOWLIST.has(path.relative(root, f).replace(/\\/g, "/"))) continue;
     if (!KEY_CANDIDATE.test(base)) continue;
     let text = "";
     try {
@@ -222,6 +235,7 @@ export function scanHistory(root, { limit = 200 } = {}) {
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => /(libWeWorkFinanceSdk|\.pem$|\.key$)/i.test(l) && !/^[0-9a-f]{7,} /.test(l))
+    .filter((l) => !TEST_KEY_ALLOWLIST.has(l.replace(/\\/g, "/")))
     .slice(0, limit);
   return { state: hits.length ? "dirty" : "clean", hits };
 }

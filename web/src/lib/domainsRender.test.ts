@@ -413,23 +413,23 @@ test("hydrateDomainAbilities: canonical catalog + domainBindings hydrate legacy 
   assert.deepEqual(catalogAbilities(hydrated.domains).map((x) => `${x.domainId}:${x.id}`), ["a:shared", "a:only-a", "b:shared"]);
 });
 
-test("payload contract: serious-text converges to two agent packs with an ability layer", () => {
+test("payload contract: serious-text converges to three agent packs with an ability layer", () => {
   const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
   const payload = hydrateDomainAbilities(JSON.parse(raw) as DomainPayload);
   const legal = payload.domains.find((d) => d.id === "serious-text");
   assert.ok(legal, "serious-text domain must exist");
   const bindings = legal.backing?.packBindings ?? [];
-  assert.equal(bindings.length, 2, "serious-text should bind two agent packs");
-  assert.deepEqual(bindings.map((b) => b.displayName).sort(), ["识律 · 法律工作台", "识律 · 法律自助"].sort());
-  assert.deepEqual((legal.backing?.packs ?? []).map((p) => (typeof p === "string" ? p : p.displayName)).sort(), ["识律 · 法律工作台", "识律 · 法律自助"].sort());
+  assert.equal(bindings.length, 3, "serious-text should bind three agent packs");
+  assert.deepEqual(bindings.map((b) => b.displayName).sort(), ["识律 · 法律工作台", "识律 · 法律自助", "文本引擎工作台"].sort());
+  assert.deepEqual((legal.backing?.packs ?? []).map((p) => (typeof p === "string" ? p : p.displayName)).sort(), ["识律 · 法律工作台", "识律 · 法律自助", "文本引擎工作台"].sort());
   const abilities = abilityRows(legal.abilities);
-  assert.equal(abilities.length, 8, "serious-text exposes eight ability groups");
+  assert.equal(abilities.length, 9, "serious-text exposes nine ability groups");
   const packIds = new Set(bindings.map((b) => b.packId));
   for (const a of abilities) {
     assert.ok(a.packId && packIds.has(a.packId), `ability ${a.id} must point at a bound pack`);
     assert.ok(a.skills?.length, `ability ${a.id} must list skills`);
   }
-  assert.equal(abilities.filter((a) => a.audience === "professional").length, 7);
+  assert.equal(abilities.filter((a) => a.audience === "professional").length, 8);
   assert.equal(abilities.filter((a) => a.audience === "self-service").length, 1);
   // The old eight suite packs are deleted, not kept as hidden compatibility aliases.
   assert.ok(!("legacyPackBindings" in (legal.backing ?? {})), "serious-text must not carry legacy pack bindings");
@@ -495,13 +495,13 @@ test("filterCatalogAbilities: filters by audience and free-text across label/dom
   assert.equal(filterCatalogAbilities(rows, { audience: "unknown" }).length, 0);
 });
 
-test("catalog contract: serious-text contributes all eight abilities to the cross-domain catalog", () => {
+test("catalog contract: serious-text contributes all nine abilities to the cross-domain catalog", () => {
   const raw = readFileSync(new URL("../../public/domains.json", import.meta.url), "utf8");
   const payload = hydrateDomainAbilities(JSON.parse(raw) as DomainPayload);
   const rows = catalogAbilities(payload.domains);
   const legal = rows.filter((r) => r.domainId === "serious-text");
-  assert.equal(legal.length, 8);
-  assert.equal(legal.filter((r) => r.audience === "professional").length, 7);
+  assert.equal(legal.length, 9);
+  assert.equal(legal.filter((r) => r.audience === "professional").length, 8);
   assert.equal(legal.filter((r) => r.audience === "self-service").length, 1);
   assert.ok(legal.some((r) => r.id === "legal-research" && r.toolkits?.includes("legal-research")));
 });

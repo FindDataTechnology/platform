@@ -277,7 +277,8 @@
         "kind": "pack",
         "packs": [
           "识律 · 法律工作台",
-          "识律 · 法律自助"
+          "识律 · 法律自助",
+          "文本引擎工作台"
         ],
         "recipe": null,
         "packBindings": [

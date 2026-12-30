@@ -4867,7 +4867,7 @@ export function deliveryLandedOnMain({
   readEvents = null,
   isAncestor = null,
   resolveSha = null,
-  mainRefs = ["gitee/main", "main"],
+  mainRefs = ["gitee/main", "origin/main", "main"],
 } = {}) {
   const id = String(changeId ?? "").trim();
   if (!id) return { landed: false, reason: "change_required", delivered: [] };
@@ -4987,7 +4987,7 @@ export function mergeAutoRegateDecision({ steward = false, landing = null } = {}
  * （deliverySubject），cherry-pick 到 main 后主题不变。只回候选 sha，**不等于
  * 落地证据**——调用方仍必须用 merge-base 校验它在 main 谱系上。
  */
-export function deliveryShaOfTask({ repo = ".", taskId = "", mainRefs = ["gitee/main", "main"], exec = execFileSync } = {}) {
+export function deliveryShaOfTask({ repo = ".", taskId = "", mainRefs = ["gitee/main", "origin/main", "main"], exec = execFileSync } = {}) {
   const id = String(taskId ?? "").trim();
   if (!id || !repo) return null;
   const refs = (Array.isArray(mainRefs) ? mainRefs : [mainRefs]).map((r) => String(r ?? "").trim()).filter(Boolean);
