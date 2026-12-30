@@ -337,6 +337,9 @@ test("3.1 deploy registers skills + one a2a agent with a small descriptor", asyn
   assert.equal(stub.calls.skills.length, 1);
   assert.equal(stub.calls.skills[0].path, "packs/pk-abc/fin-statement-analysis");
   assert.equal(stub.calls.skills[0].body.skill_md_content, PACK.manifest.skills[0].content);
+  // Live registry write contract (2026-12-31): `content` is the required key;
+  // without it POST /api/skills answers 400 "content 必须是非空字符串".
+  assert.equal(stub.calls.skills[0].body.content, PACK.manifest.skills[0].content);
   assert.equal(
     stub.calls.skills[0].body.skill_md_url,
     "https://packs.example.test/api/packs/pk-abc/versions/3/skills/fin-statement-analysis.md",
