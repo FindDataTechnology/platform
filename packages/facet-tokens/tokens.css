@@ -118,6 +118,10 @@
   --fc-radius-lg: calc(var(--radius) * 1.4);
   --fc-font-mono: var(--font-mono);
   --fc-skeleton-bg: var(--muted);
+  /* The shimmer's highlight step: ui-states builds a three-stop gradient from both
+     ends, so a missing highlight makes the whole gradient invalid and every
+     loading skeleton renders as an invisible transparent block. */
+  --fc-skeleton-highlight: color-mix(in oklab, var(--foreground) 7%, var(--muted));
   --fc-focus-ring: 0 0 0 3px color-mix(in oklab, var(--ring) 35%, transparent);
 
   /* ── Alias layer: pre-existing chat-kit names ────────────────────────── */

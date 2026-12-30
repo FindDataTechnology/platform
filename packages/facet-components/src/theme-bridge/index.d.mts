@@ -4,6 +4,18 @@ export interface FacetTokens {
 
 export function parseTokens(cssText: string): Record<string, string>;
 
+/** True for token values authored as CSS colour expressions (`light-dark()`, `oklch()`, `#hex`, …). */
+export function isColourExpression(value: string): boolean;
+
+/** Resolve one colour value to a literal a chart engine can parse (`#rrggbb` / `rgba()`). */
+export function resolveColour(value: string): string;
+
+/** Resolve colour tokens through the document; non-colour tokens pass through. */
+export function resolveTokens(tokens: FacetTokens): Record<string, string>;
+
+/** Theme name registered with ECharts; charts init with it instead of a per-call blob. */
+export const ECHARTS_THEME_NAME: string;
+
 export function echartsTheme(tokens: FacetTokens): Record<string, unknown>;
 export function xyflowTheme(tokens: FacetTokens): Record<string, unknown>;
 export function shikiTheme(

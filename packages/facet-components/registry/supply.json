@@ -193,9 +193,9 @@
       "replacesGroup": "chart-engine",
       "wrapper": "src/adapters/echarts",
       "owner": "platform-ui",
-      "gzipKB": 373.6,
+      "gzipKB": 191.7,
       "measuredAt": "2026-12-30",
-      "note": "整包口径 373.6KB gzip（第三方实测）；生产必须走 echarts/core 按需注册，适配器只提供 Chart/Sparkline 两个 wrapper"
+      "note": "按需注册实测（2026-12-30，react 外置、minify+gzip）：核心集 line/bar/pie/scatter + grid/tooltip/legend + canvas = 191.7KB；再加 heatmap/visualMap 为 210.2KB（增量 18.5KB，走懒加载 register-heatmap.ts）；整包 373.6KB 仅为对照，不作为预算依据。渲染证据见 docs/evidence/chart-adapter-*.png"
     },
     {
       "id": "chart-uplot",

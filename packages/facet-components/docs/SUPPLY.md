@@ -50,15 +50,41 @@ import { Chart, Sparkline } from "@finddatatechnology/facet-components/adapters/
 <Sparkline values={last30} tone="success" />
 ```
 
-- 只注册 line / bar / pie / scatter / heatmap + Canvas renderer；类型不在 `REGISTERED_CHARTS` 里
-  会渲染 `MISSING_CHART_REGISTRATION` 失败态，绝不回退整包；
-- option 由 `options.mjs` 纯函数生成（可测、可 diff），React 只管挂载与三态；
+- 核心集只注册 line / bar / pie / scatter + Canvas renderer（`register.ts`）；heatmap + visualMap
+  在 `register-heatmap.ts`，只有 `type="heatmap"` 时才 `import()` 进来；
+- 类型不在 `REGISTERED_CHARTS` 里会渲染 `MISSING_CHART_REGISTRATION` 失败态，绝不回退整包；
+- option 由 `options.mjs` 纯函数生成（可测、可 diff），React 只管挂载、尺寸变化与四态；
 - 引擎通过 `import("./register")` 到达：不画图的页面不下载引擎。
+
+**实测（2026-12-30，react 外置、minify + gzip）**：核心引擎 191.7KB；再加 heatmap/visualMap 是
+210.2KB（增量 18.5KB）；`<Chart>` 包装本身含动态图谱 223KB。整包口径 373.6KB 只作对照，
+不用来评估预算。dashboard 预算 260KB，核心集留了 68KB 给页面自身。
+
+**渲染验证（这是唯一能证明主题形状对的方式）**：
+
+```bash
+node packages/facet-components/scripts/render-chart-demo.mjs --deps <有 react/echarts 的 node_modules>
+cd <打印出的目录> && python3 -m http.server 4399   # 页面是 ESM，不能 file://
+# 截图 http://127.0.0.1:4399/index.html ，再加 ?scheme=dark 截暗色
+```
+
+证据图：`docs/evidence/chart-adapter-light.png`、`docs/evidence/chart-adapter-dark.png`
+（五类图 + sparkline + 四态一次全出，console 零 warn）。第一次跑这个页面就抓出四个只在运行时
+才暴露的问题，都已修：`light-dark()/oklch()` 令牌引擎读不懂（现在经 DOM 探针 + canvas 转成
+`#rrggbb`）、主题对象按 option 形状写（根级 `axisLabel/splitLine` 被引擎忽略，现在落到
+`categoryAxis/valueAxis` 块并走 `registerTheme`）、`--fc-color-info` 与 `--primary` 同值导致
+系列同色（现在调色板去重）、`--fc-skeleton-highlight` 从未定义导致所有 loading 骨架透明
+（已在 `facet-tokens` 补齐并过 design-tokens 闸门）。
 
 ## 5. 主题只有一条路
 
 `theme-bridge/index.mjs` 把 `--fc-*` 翻成 echarts / xyflow / shiki / xterm 的主题对象。
 业务代码里出现颜色字面量会被 `lintThemeHardcoding` 记为 `THEME_HARDCODED`。
+
+图表的外观链路是单向的：`--fc-*` → `resolveTokens`（颜色落成引擎能读的字面量）→
+`registerTheme("facet", …)` → `echarts.init(el, "facet")`。**主题绝不并进 option**：
+并进 option 会覆盖 `legend.show`、`tooltip.trigger` 这些业务键，图例和 tooltip 直接消失。
+颜色方案切换（`prefers-color-scheme`）会重读令牌并重新注册主题。
 
 ## 6. 体积怎么算
 

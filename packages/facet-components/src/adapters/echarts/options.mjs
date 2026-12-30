@@ -94,16 +94,20 @@ export function buildChartOption(input = {}) {
     const values = cells.map((cell) => cell[2]);
     return {
       tooltip: { position: "top" },
-      grid: { left: 8, right: 8, top: 12, bottom: 48, containLabel: true },
+      /* The legend sits to the right of the grid: under it, it overlaps the
+         category labels and every cell ends up half-covered. */
+      grid: { left: 8, right: 64, top: 12, bottom: 12, containLabel: true },
       xAxis: { type: "category", data: xCategories ?? [], splitArea: { show: true } },
       yAxis: { type: "category", data: yCategories ?? [], splitArea: { show: true } },
       visualMap: {
         min: values.length ? Math.min(...values) : 0,
         max: values.length ? Math.max(...values) : 1,
         calculable: true,
-        orient: "horizontal",
-        left: "center",
-        bottom: 0,
+        orient: "vertical",
+        right: 4,
+        top: "middle",
+        itemWidth: 12,
+        itemHeight: 96,
       },
       series: [{ type: "heatmap", data: cells, label: { show: false } }],
     };

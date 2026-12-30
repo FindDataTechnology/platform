@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 
 import {
   echartsTheme,
+  isColourExpression,
   lintThemeHardcoding,
   parseTokens,
+  resolveColour,
+  resolveTokens,
   shikiTheme,
   xtermTheme,
   xyflowTheme,
@@ -52,7 +55,7 @@ test("light and dark token sets drive different upstream themes", () => {
   const lightTheme = echartsTheme(light);
   const darkTheme = echartsTheme(dark);
   assert.notEqual(lightTheme.textStyle.color, darkTheme.textStyle.color);
-  assert.notEqual(lightTheme.axisLine.lineStyle.color, darkTheme.axisLine.lineStyle.color);
+  assert.notEqual(lightTheme.categoryAxis.axisLine.lineStyle.color, darkTheme.categoryAxis.axisLine.lineStyle.color);
   assert.equal(lightTheme.color.length, 5, "five series slots come from tokens, not from a palette constant");
   assert.equal(shikiTheme(light, "light").type, "light");
   assert.equal(shikiTheme(dark, "dark").colors.background, dark["color-surface"]);
@@ -62,8 +65,8 @@ test("every upstream colour traces back to a token, none is baked in", () => {
   const theme = echartsTheme(light);
   const tokenValues = new Set(Object.values(light));
   assert.ok(tokenValues.has(theme.textStyle.color));
-  assert.ok(tokenValues.has(theme.axisLabel.color));
-  assert.ok(tokenValues.has(theme.splitLine.lineStyle.color));
+  assert.ok(tokenValues.has(theme.valueAxis.axisLabel.color));
+  assert.ok(tokenValues.has(theme.categoryAxis.splitLine.lineStyle.color));
   for (const slot of theme.color) assert.ok(tokenValues.has(slot), `${slot} is not a token value`);
 
   const flow = xyflowTheme(light);
@@ -94,5 +97,43 @@ test("THEME_HARDCODED: colour literals in an upstream-theme module are flagged",
 test("a missing token fails loudly instead of falling back to grey", () => {
   assert.throws(() => echartsTheme({}), /--fc-color-text/);
   const tolerant = echartsTheme({ "color-text": "#000" });
-  assert.equal(tolerant.axisLabel.color, "#000", "optional tokens fall back to a neighbouring token");
+  assert.equal(tolerant.valueAxis.axisLabel.color, "#000", "optional tokens fall back to a neighbouring token");
+});
+
+test("the theme is theme-shaped: axis styling lives under the axis blocks, never at the root", () => {
+  /* ECharts ignores root-level axisLine/axisLabel/splitLine — an option-shaped blob
+     passed as a theme silently greys every chart, which is exactly what a host
+     render caught. Guard the shape so it cannot regress. */
+  const theme = echartsTheme(light);
+  for (const legacy of ["axisLine", "axisTick", "axisLabel", "splitLine"]) {
+    assert.equal(legacy in theme, false, `root-level "${legacy}" is ignored by ECharts; put it under the axis blocks`);
+  }
+  for (const axis of ["categoryAxis", "valueAxis", "logAxis", "timeAxis"]) {
+    assert.ok(theme[axis], `${axis} must exist so every axis type inherits the tokens`);
+    assert.equal(theme[axis].axisLabel.color, light["color-text-muted"]);
+  }
+});
+
+test("aliased colour slots collapse instead of painting every series the same", () => {
+  /* tokens.css maps --fc-color-info onto --primary, so a naive five-slot palette
+     hands series 1 and 2 identical colours. */
+  const aliased = { ...light, "color-info": light["color-primary"] };
+  const theme = echartsTheme(aliased);
+  assert.equal(new Set(theme.color).size, theme.color.length, "palette entries must be distinct");
+  assert.equal(theme.color.filter((slot) => slot === light["color-primary"]).length, 1);
+});
+
+test("colour expressions are recognised, and resolving them without a document is a no-op", () => {
+  assert.equal(isColourExpression("light-dark(oklch(0.5 0 0), oklch(0.9 0 0))"), true);
+  assert.equal(isColourExpression("color-mix(in oklab, var(--primary) 12%, transparent)"), true);
+  assert.equal(isColourExpression("#2563eb"), true);
+  assert.equal(isColourExpression("ui-monospace, Menlo, monospace"), false);
+  assert.equal(isColourExpression("calc(0.625rem * 0.6)"), false);
+
+  /* node has no document: the bridge must hand values through untouched rather
+     than throw, so option fixtures stay testable in a bare checkout. */
+  const resolved = resolveTokens({ "color-text": "light-dark(oklch(0.2 0 0), oklch(0.9 0 0))", "radius-sm": "calc(1rem * 0.6)" });
+  assert.equal(resolved["color-text"], "light-dark(oklch(0.2 0 0), oklch(0.9 0 0))");
+  assert.equal(resolved["radius-sm"], "calc(1rem * 0.6)");
+  assert.equal(resolveColour("#2563eb"), "#2563eb");
 });
