@@ -20,11 +20,13 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { pgUrl } from "../lib/tide-pg-url.js";
 import {
+  FLEET_LEADER_STATUS_HISTORY_TABLE,
   FLEET_LEADER_STATUS_TABLE,
   createFleetLeaderElector,
   fleetLeaderLockKey,
   fleetRoleApplicationName,
   readFleetControllers,
+  readFleetLeaderHistory,
 } from "../lib/fleet-leader-election.js";
 
 process.env.TIDE_ALLOW_PG_IN_TESTS = process.env.TIDE_ALLOW_PG_IN_TESTS || "1";
@@ -57,6 +59,7 @@ function makeFakeFleetPg() {
     lockHolder: null,
     electionClients: [],
     statusRows: new Map(),
+    historyRows: [],
     partitioned: new Set(),
     nextPid: 1000,
   };
@@ -133,7 +136,27 @@ function makeFakeFleetPg() {
     }
     async query(sql, params = []) {
       if (!this.connected) throw new Error("status client not connected");
-      if (new RegExp(`CREATE TABLE IF NOT EXISTS ${FLEET_LEADER_STATUS_TABLE}`).test(sql)) return { rows: [] };
+      // History first: `fleet_leader_status_history` starts with the status
+      // table's name, so an ordered dispatch keeps the two apart.
+      if (new RegExp(`CREATE TABLE IF NOT EXISTS ${FLEET_LEADER_STATUS_HISTORY_TABLE}\\b`).test(sql)) return { rows: [] };
+      if (new RegExp(`INSERT INTO ${FLEET_LEADER_STATUS_HISTORY_TABLE}\\b`).test(sql)) {
+        const [space, instanceId, event, role, isLeader, losses, lastError, heartbeatAt, at] = params;
+        state.historyRows.push({
+          id: (state.historyRows.length ?? 0) + 1,
+          space,
+          instance_id: instanceId,
+          event,
+          role,
+          is_leader: isLeader,
+          losses,
+          last_error: lastError,
+          heartbeat_at: heartbeatAt,
+          at,
+        });
+        return { rows: [] };
+      }
+      if (new RegExp(`DELETE FROM ${FLEET_LEADER_STATUS_HISTORY_TABLE} WHERE at <`).test(sql)) return { rows: [] };
+      if (new RegExp(`CREATE TABLE IF NOT EXISTS ${FLEET_LEADER_STATUS_TABLE}\\b`).test(sql)) return { rows: [] };
       if (new RegExp(`INSERT INTO ${FLEET_LEADER_STATUS_TABLE}`).test(sql)) {
         const [space, instanceId, role, isLeader, checkTimeoutMs, heartbeatMs, losses, heartbeatAt, lastError, updatedAt] =
           params;
@@ -170,6 +193,11 @@ function makeFakeFleetPg() {
           backend_start: new Date("2026-12-31T00:00:00.000Z"),
         }));
       return { rows };
+    }
+    if (new RegExp(`FROM ${FLEET_LEADER_STATUS_HISTORY_TABLE}\\b`).test(sql)) {
+      const rows = [...state.historyRows].reverse();
+      const limit = Number(params[0]) || rows.length;
+      return { rows: rows.slice(0, limit) };
     }
     if (new RegExp(`FROM ${FLEET_LEADER_STATUS_TABLE}`).test(sql)) {
       return { rows: [...state.statusRows.values()] };
@@ -334,6 +362,141 @@ test("A2 memory: partition self-demotion shows non-leader with losses+1 and hear
   }
 });
 
+// ── A3: snapshot staleness is explicit, not silently "healthy" ─────────────
+
+test("A3 memory: a snapshot older than 3x the self-check timeout is marked stale and counted", async () => {
+  const fake = makeFakeFleetPg();
+  const common = {
+    url: "postgres://u@127.0.0.1:5432/facet",
+    space: "tide",
+    retryMs: 100,
+    leaderCheckTimeoutMs: 40,
+    leaderHeartbeatMs: 15,
+    createClient: fake.createClient,
+    createStatusClient: fake.createStatusClient,
+  };
+  const a = createFleetLeaderElector({ ...common, instanceId: "replica-a" });
+  const b = createFleetLeaderElector({ ...common, instanceId: "replica-b" });
+  try {
+    await a.poll();
+    await b.poll();
+    await waitFor(() => fake.state.statusRows.size === 2, { label: "both replicas published" });
+
+    const fresh = await readFleetControllers({ query: fake.query, space: "tide" });
+    assert.equal(fresh.snapshot.available, true, "readable snapshot plane is reported as available");
+    assert.equal(fresh.snapshot.publishedCount, 2);
+    assert.equal(fresh.snapshot.staleCount, 0, "just-published snapshots are not stale");
+    assert.equal(fresh.replicas.find((entry) => entry.instanceId === "replica-a").snapshotStale, false);
+    assert.equal(fresh.replicas.find((entry) => entry.instanceId === "replica-a").snapshotAvailable, true);
+
+    // Kill -9'd replica: its row stays, the process stops updating. Two minutes
+    // later the view must say so instead of silently trusting the old row.
+    const later = await readFleetControllers({
+      query: fake.query,
+      space: "tide",
+      now: () => Date.now() + 120_000,
+    });
+    assert.equal(later.snapshot.staleCount, 2, "both snapshots are stale two minutes on");
+    const staleEntry = later.replicas.find((entry) => entry.instanceId === "replica-a");
+    assert.equal(staleEntry.snapshotStale, true);
+    assert.ok(staleEntry.snapshotAgeMs >= 120_000);
+    // Threshold is 3x the replica's own 40ms self-check, floored at 30s.
+    assert.equal(staleEntry.staleThresholdMs, 30_000);
+
+    // And a snapshot plane that cannot be read says so, rather than reading as
+    // "no replicas, no losses".
+    const brokenQuery = async (sql, params) => {
+      if (new RegExp(`FROM ${FLEET_LEADER_STATUS_TABLE}`).test(sql)) {
+        const err = new Error('relation "fleet_leader_status" does not exist');
+        err.code = "42P01";
+        throw err;
+      }
+      return fake.query(sql, params);
+    };
+    const degraded = await readFleetControllers({ query: brokenQuery, space: "tide" });
+    assert.equal(degraded.snapshot.available, false);
+    assert.equal(degraded.snapshot.error.code, "42P01");
+    assert.equal(degraded.snapshot.publishedCount, 0);
+    assert.equal(degraded.replicas.every((entry) => entry.snapshotAvailable === false), true, "every replica falls back to pg_stat_activity only");
+
+    // kill -9: the session disappears from pg_stat_activity but its last status
+    // row stays. It used to vanish from the view entirely; now it is an
+    // explicit orphan instead of a silent hole.
+    const sessionA = fake.state.electionClients.find(
+      (client) => client.visible && client.appName === "facet-leader:tide:replica-a",
+    ) ?? fake.state.electionClients.find((client) => client.visible && client.instanceId === "replica-a");
+    assert.ok(sessionA, "replica-a session found");
+    sessionA.visible = false;
+    const killed = await readFleetControllers({ query: fake.query, space: "tide", now: () => Date.now() + 120_000 });
+    assert.equal(killed.replicas.some((entry) => entry.instanceId === "replica-a"), false, "a killed replica is no controller");
+    assert.equal(killed.snapshot.orphanCount, 1, "its leftover status row is reported as an orphan");
+    assert.equal(killed.snapshot.orphans[0].instanceId, "replica-a");
+    assert.equal(killed.snapshot.orphans[0].reason, "no_live_session");
+    assert.equal(killed.snapshot.orphans[0].snapshotStale, true);
+  } finally {
+    await a.release();
+    await b.release();
+  }
+});
+
+// ── A4: append-only degradation timeline ───────────────────────────────────
+
+test("A4 memory: role changes and loss increases append to the leader history timeline", async () => {
+  const fake = makeFakeFleetPg();
+  const common = {
+    url: "postgres://u@127.0.0.1:5432/facet",
+    space: "tide",
+    retryMs: 100,
+    leaderCheckTimeoutMs: 40,
+    leaderHeartbeatMs: 15,
+    createClient: fake.createClient,
+    createStatusClient: fake.createStatusClient,
+  };
+  const a = createFleetLeaderElector({ ...common, instanceId: "replica-a" });
+  const b = createFleetLeaderElector({ ...common, instanceId: "replica-b" });
+  try {
+    await a.poll();
+    await b.poll();
+    await waitFor(() => fake.state.historyRows.length >= 2, { label: "initial role events recorded" });
+    const initial = fake.state.historyRows.map((row) => `${row.instance_id}:${row.event}`).sort();
+    assert.deepEqual(initial, ["replica-a:leader", "replica-b:standby"], "the first snapshot records each replica's starting role");
+
+    // Partition -> self-demotion: losses 0 -> 1 appends a self_demoted row
+    // with the heartbeat-timeout error, not a silent status overwrite.
+    fake.partition("replica-a");
+    const demoted = await a.poll();
+    assert.equal(demoted.losses, 1);
+    await waitFor(
+      () => fake.state.historyRows.some((row) => row.instance_id === "replica-a" && row.event === "self_demoted"),
+      { label: "self-demotion appended to the timeline" },
+    );
+    const timeline = await readFleetLeaderHistory({ query: fake.query, space: "tide", limit: 10 });
+    assert.equal(timeline.available, true);
+    assert.equal(timeline.rows[0].event, "self_demoted", "newest first");
+    assert.equal(timeline.rows[0].instanceId, "replica-a");
+    assert.equal(timeline.rows[0].isLeader, false);
+    assert.equal(timeline.rows[0].losses, 1);
+    assert.match(String(timeline.rows[0].lastError), /leader heartbeat timeout after 40ms/);
+    assert.deepEqual(
+      new Set(timeline.rows.map((row) => row.event)),
+      new Set(["self_demoted", "leader", "standby"]),
+      "the whole role history survives",
+    );
+    // Repeating the same state must not spam the timeline: a second standby
+    // poll at losses=1 appends nothing.
+    const rowsBefore = fake.state.historyRows.length;
+    const again = await a.poll();
+    assert.equal(again.role, "standby");
+    assert.equal(again.losses, 1, "losses are unchanged by another failed attempt");
+    await sleep(120);
+    assert.equal(fake.state.historyRows.length, rowsBefore, "an unchanged state appends no timeline row");
+  } finally {
+    fake.heal("replica-a");
+    await a.release();
+    await b.release();
+  }
+});
+
 // ── Real PostgreSQL coverage (skips explicitly when PG is unavailable) ─────
 
 function withDatabase(url, database) {
@@ -420,7 +583,7 @@ test(
           if (leader?.snapshotAt && standby?.snapshotAt) return current;
           return null;
         },
-        { timeoutMs: 8_000, intervalMs: 50, label: "real PG status snapshots visible in controllers" },
+        { timeoutMs: 25_000, intervalMs: 50, label: "real PG status snapshots visible in controllers" },
       );
 
       assert.equal(view.available, true);
@@ -526,7 +689,7 @@ test(
           const standby = current.standbys?.[0];
           return leader?.snapshotAt && standby?.snapshotAt ? current : null;
         },
-        { timeoutMs: 8_000, intervalMs: 50, label: "initial snapshots visible" },
+        { timeoutMs: 25_000, intervalMs: 50, label: "initial snapshots visible" },
       );
       const leaderPid = before.leader.pid;
       assert.equal(before.leader.instanceId, "replica-a");
@@ -554,7 +717,7 @@ test(
           }
           return null;
         },
-        { timeoutMs: 8_000, intervalMs: 50, label: "demoted snapshot visible in controllers" },
+        { timeoutMs: 25_000, intervalMs: 50, label: "demoted snapshot visible in controllers" },
       );
 
       assert.equal(view.leaderCount, 0, "no replica is shown as leader after self-demotion");
@@ -597,6 +760,99 @@ test(
           /* ignore */
         }
       }
+      await a.release();
+      await b.release();
+    }
+  },
+);
+
+test(
+  "A3 real PG: leader history timeline and snapshot staleness are readable from a real database",
+  { skip: skipReason ?? false },
+  async (t) => {
+    const space = `obs-a3-${process.pid}-${Date.now().toString(36)}`;
+    // Timeouts are deliberately generous here: this case asserts the timeline's
+    // STARTING roles, so the replicas must not self-demote between their first
+    // poll and the publisher's first append. At 200/100ms a loaded host really
+    // demoted replica-a before its first append, and the timeline then correctly
+    // recorded `self_demoted` first — the assertion was measuring the machine's
+    // load, not the behaviour. Self-demotion itself is covered by the memory A4.
+    const a = createFleetLeaderElector({
+      url: pgProbe.testUrl,
+      space,
+      instanceId: "replica-a",
+      retryMs: 100,
+      leaderCheckTimeoutMs: 2_000,
+      leaderHeartbeatMs: 500,
+    });
+    const b = createFleetLeaderElector({
+      url: pgProbe.testUrl,
+      space,
+      instanceId: "replica-b",
+      retryMs: 100,
+      leaderCheckTimeoutMs: 2_000,
+      leaderHeartbeatMs: 500,
+    });
+    try {
+      assert.equal((await a.poll()).role, "leader");
+      assert.equal((await b.poll()).role, "standby");
+
+      // Timeline: both starting roles were appended by the real publisher.
+      const timeline = await waitFor(
+        async () => {
+          const current = await readFleetLeaderHistory({ url: pgProbe.testUrl, space, limit: 10 });
+          return current.available && current.rows.length >= 2 ? current : null;
+        },
+        // Publication is async (the elector writes its status, then appends the
+        // timeline row), so this waits for an eventual state. 25s stays bounded
+        // while surviving a loaded machine — at 8s a busy host failed the case
+        // for its own load, not for a missing row.
+        { timeoutMs: 25_000, intervalMs: 50, label: "real PG history rows" },
+      );
+      // Every replica's FIRST recorded row is the role it actually took. Extra
+      // rows are legitimate: on a loaded machine the 200ms self-check can time
+      // out and the elector really self-demotes, and the timeline must record
+      // that. Pinning "exactly two rows" made this case fail for the machine's
+      // load rather than for the behaviour it names, so the invariant checked
+      // here is the starting role per replica plus a bounded event vocabulary.
+      const firstByInstance = {};
+      for (const row of [...timeline.rows].reverse()) {
+        if (!(row.instanceId in firstByInstance)) firstByInstance[row.instanceId] = row.event;
+      }
+      assert.deepEqual(firstByInstance, { "replica-a": "leader", "replica-b": "standby" });
+      const allowed = new Set(["leader", "standby", "promoted", "demoted", "self_demoted"]);
+      for (const row of timeline.rows) {
+        assert.ok(allowed.has(row.event), `unexpected timeline event ${row.event}`);
+      }
+      assert.ok(timeline.rows.every((row) => row.at && !Number.isNaN(Date.parse(row.at))));
+
+      // Fresh snapshots are not stale; a clock two minutes ahead makes them so.
+      const fresh = await waitFor(
+        async () => {
+          const current = await readFleetControllers({ url: pgProbe.testUrl, space });
+          const withSnapshots = current.replicas.filter((entry) => entry.snapshotAvailable);
+          return withSnapshots.length >= 2 ? current : null;
+        },
+        { timeoutMs: 25_000, intervalMs: 50, label: "real PG snapshots visible" },
+      );
+      assert.equal(fresh.snapshot.available, true);
+      assert.equal(fresh.snapshot.staleCount, 0);
+
+      const later = await readFleetControllers({
+        url: pgProbe.testUrl,
+        space,
+        now: () => Date.now() + 120_000,
+      });
+      assert.equal(later.snapshot.staleCount, later.replicas.filter((entry) => entry.snapshotAvailable).length);
+      assert.ok(later.replicas.every((entry) => entry.snapshotStale === true));
+
+      // A space that never published has no history rows and no snapshots, but
+      // the reads still succeed (empty, not an error).
+      const emptyHistory = await readFleetLeaderHistory({ url: pgProbe.testUrl, space: `${space}-never`, limit: 5 });
+      assert.equal(emptyHistory.available, true);
+      assert.deepEqual(emptyHistory.rows, []);
+      t.diagnostic(`real PG: history=${timeline.rows.length} rows, staleCount=${later.snapshot.staleCount}`);
+    } finally {
       await a.release();
       await b.release();
     }

@@ -630,3 +630,91 @@ test("fleet CLI: usage errors are structured on stderr with exit code 2", async 
   const code2 = await fleetMain([], h2.deps);
   assert.equal(code2, 2);
 });
+test("fleet status --history: the leader degradation timeline rides the visible face, and an unreadable timeline is explicit", async () => {
+  const dir = tempDir();
+  try {
+    const file = writeConfig(dir, {
+      schema: FLEET_CONFIG_SCHEMA,
+      controller: {
+        goalUrl: "postgres://u@127.0.0.1:5432/facet",
+        workUrl: "postgres://u@127.0.0.1:5432/facet_work?schema=fleet",
+        space: "tide",
+      },
+    });
+    const controllers = {
+      available: true,
+      source: "pg_advisory_lock",
+      lockKey: "fleet-controller:tide",
+      space: "tide",
+      leaderCount: 1,
+      leader: null,
+      leaders: [],
+      standbys: [],
+      replicas: [],
+      snapshot: { available: true, publishedCount: 0, staleCount: 0, orphanCount: 0, orphans: [] },
+    };
+    // A --history run must ask for exactly the requested window and print what
+    // the reader returned, not a reshaped copy of it.
+    const asked = [];
+    const h = makeHarness();
+    const code = await fleetMain(["status", "--config", file, "--history", "5"], {
+      ...h.deps,
+      createGoalStore: () => fakeGoalStore({ goals: [] }),
+      createWorkStore: () => fakeWorkStore(),
+      readFleetControllers: async () => controllers,
+      readFleetLeaderHistory: async (options) => {
+        asked.push(options);
+        return {
+          available: true,
+          space: options.space,
+          limit: options.limit,
+          rows: [
+            { id: 2, instance_id: "replica-a", event: "self_demoted", role: "standby", is_leader: false, losses: 1, last_error: "leader heartbeat timeout after 10000ms", at: "2026-12-31T00:00:10.000Z" },
+            { id: 1, instance_id: "replica-a", event: "leader", role: "leader", is_leader: true, losses: 0, last_error: null, at: "2026-12-31T00:00:00.000Z" },
+          ],
+        };
+      },
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(asked, [{ space: "tide", limit: 5 }], "--history N asks for exactly N rows in the controller space");
+    const out = lastJson(h.logs);
+    assert.equal(out.leaderHistory.available, true);
+    assert.equal(out.leaderHistory.rows.length, 2);
+    assert.equal(out.leaderHistory.rows[0].event, "self_demoted");
+    assert.match(out.leaderHistory.rows[0].last_error, /heartbeat timeout/);
+    assert.equal(out.controllers.snapshot.available, true);
+
+    // Without --history the timeline is not read at all (no extra query on the
+    // hot path) and the field is simply absent.
+    const plain = makeHarness();
+    assert.equal(await fleetMain(["status", "--config", file], {
+      ...plain.deps,
+      createGoalStore: () => fakeGoalStore({ goals: [] }),
+      createWorkStore: () => fakeWorkStore(),
+      readFleetControllers: async () => controllers,
+      readFleetLeaderHistory: async () => {
+        throw new Error("must not be read without --history");
+      },
+    }), 0);
+    assert.equal(lastJson(plain.logs).leaderHistory, undefined);
+
+    // An unreadable timeline (table absent, PG blip) must be reported as
+    // unavailable with the reason, never as an empty-but-successful timeline.
+    const broken = makeHarness();
+    assert.equal(await fleetMain(["status", "--config", file, "--history", "3"], {
+      ...broken.deps,
+      createGoalStore: () => fakeGoalStore({ goals: [] }),
+      createWorkStore: () => fakeWorkStore(),
+      readFleetControllers: async () => controllers,
+      readFleetLeaderHistory: async () => {
+        throw Object.assign(new Error("relation \"fleet_leader_status_history\" does not exist"), { code: "42P01" });
+      },
+    }), 0);
+    const brokenOut = lastJson(broken.logs);
+    assert.equal(brokenOut.leaderHistory.available, false);
+    assert.deepEqual(brokenOut.leaderHistory.rows, []);
+    assert.match(brokenOut.leaderHistory.reason, /does not exist/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

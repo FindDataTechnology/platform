@@ -198,8 +198,10 @@ test("goal work adapter: config precedence, capability-set snapshot and card sha
   assert.deepEqual(card.requires, { kinds: ["harness"], capabilities: ["macos", "node"], project: "facet" });
   assert.deepEqual(card.allowed_harnesses, ["doubao-acp"]);
   assert.equal(card.deadline.seconds_max, 777);
-  assert.equal(card.cadence.kind, "at");
-  assert.equal(card.cadence.at, new Date(T0 + 1000).toISOString());
+  // One-shot round cards must carry NO cadence: a card without a cadence is due
+  // the moment it is accepted, so it can never be settled `not_executed/expired`
+  // just because declaration took longer than the scheduled instant.
+  assert.equal(card.cadence, null);
   assert.deepEqual(card.acceptance, [{ id: "session-normal-end", kind: "command-succeeds" }]);
   assert.match(card.input.prompt, /按证据补全真实运行缺口/);
   assert.match(card.input.prompt, /runtime 500 at \/api\/goal\/loops/);
@@ -657,7 +659,12 @@ test("real PG + memory work: quota/infra failure enters harness_blocked without 
     assert.equal(d1.openRound.localAttempts, 1);
     assert.equal(d1.openRound.harnessRetries, 1);
     const firstTask = engine.get("goal-g-quota-r1-a1-c0");
-    assert.equal(firstTask.state, "predicate_failed");
+    // The work kernel re-arms a one-shot quota failure onto `pending` (short
+    // cooldown, up to two times). The goal loop owns round retries, so the
+    // adapter cancels the re-armed card (abandoned → no node tick runs it a
+    // second time) and records the harness_blocked wait instead.
+    assert.equal(firstTask.quotaRearms, 1, "kernel had re-armed the one-shot quota card before the adapter took over");
+    assert.equal(firstTask.state, "abandoned");
     assert.equal(firstTask.failureClass, "quota_exhausted");
     // A quota stop ends the in-turn loop on the first attempt: the account
     // cannot work until it reopens, so in-turn retries only burn attempts. The
@@ -753,6 +760,54 @@ test("real PG + memory work: ACP RESULT blocked pauses goal (agent_blocked), RES
     const incView = await getGoalView({ store, goalId: "g-incomplete", now: T0 + 100 });
     assert.equal(incView.stats.localAttempts, 3);
     assert.equal(incView.rounds[0].events.filter((e) => e.type === "local_attempt_failed").length, 3);
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("drive treats an ACP session aborted with stopReason unknown as infra (no logical attempt burned)", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    const repo = fs.mkdtempSync(path.join(TMP, "unknownstop-"));
+    const calls = [];
+    const wstore = createWorkStore({ backend: "memory" });
+    const executor = createSessionHarnessExecutor({
+      name: "harness",
+      openSession: async (task) => {
+        calls.push({ taskId: task.id, sessionKey: task.card.input.sessionKey });
+        // Windows ACP transport drops the session: stop before any tool use.
+        return {
+          harness: "fake",
+          session: {
+            async turn() { return { text: "", stopReason: "unknown" }; },
+            async stop() {},
+          },
+        };
+      },
+    });
+    const engine = createWorkEngine({ store: wstore, space: "goal-drive-test", holder: "drive-test", capabilities: [], executors: [executor] });
+    await declareGoal({
+      store,
+      contract: goalContract("g-unknown-stop", {
+        budget: { maxRounds: 2, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+        verification: { localCommand: "true", ciCommand: null, timeoutMs: 30000 },
+        execution: { space: "goal-drive-test", workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+      }),
+      now: T0,
+    });
+    const d1 = await driveGoal({ store, goalId: "g-unknown-stop", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0, autoExecute: true });
+    const waiting = d1.actions.find((a) => a.action === "waiting_harness");
+    assert.ok(waiting, "stopReason unknown must not settle as a logical attempt failure");
+    assert.equal(waiting.failureClass, "infra_failed");
+    assert.equal(waiting.retryable, true);
+    assert.equal(waiting.nextTaskId, "goal-g-unknown-stop-r1-a1-c0-h1");
+    assert.equal(waiting.localAttempts, 1);
+    assert.equal(d1.goalStatus, "active");
+    const aborted = engine.get("goal-g-unknown-stop-r1-a1-c0");
+    assert.equal(aborted.failureReason.includes("stopReason 'unknown'"), true);
+    // Same session is reused for the retry, and the logical attempt counter is untouched.
+    assert.equal(calls.filter((c) => c.sessionKey === "goal:g-unknown-stop").length >= 1, true);
+    assert.equal(engine.get("goal-g-unknown-stop-r1-a2-c0"), null);
   } finally {
     await store.close?.();
   }

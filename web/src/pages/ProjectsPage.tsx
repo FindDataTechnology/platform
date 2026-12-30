@@ -16,8 +16,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Folder, FolderOpen, FolderPlus, Loader2, MonitorCog, Pencil, Plus, Server, X } from "lucide-react";
 import { useChatStore, type ClientMessage } from "@platform/core";
 import { PageShell } from "@ds/blocks/page-shell";
-import { ErrorState } from "@/components/ui/states-kit";
+import { ErrorState } from "@ds/blocks/states-kit";
 import { useProjectsStore, type ProjectRow } from "@/hooks/useProjectsStore";
+import { ObjectFocusBanner, ObjectFocusInspector, useObjectFocus } from "@/components/ObjectFocus";
 
 interface OverviewDimension {
   ok: boolean;
@@ -59,6 +60,10 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
   const loadError = useProjectsStore((s) => s.error);
   const load = useProjectsStore((s) => s.load);
   const refresh = useProjectsStore((s) => s.refresh);
+  const projectsLoaded = useProjectsStore((s) => s.loaded);
+  const projectFocus = useObjectFocus("project");
+  const focusedProjectId = projectFocus.id;
+  const focusMissing = Boolean(focusedProjectId) && projectsLoaded && !projects.some((p) => p.id === focusedProjectId);
   const currentWorkspace = useChatStore((s) => s.currentWorkspace);
   const setPendingConfig = useChatStore((s) => s.setPendingConfig);
 
@@ -380,6 +385,9 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
           </section>
         )}
 
+        <ObjectFocusBanner show={focusMissing} />
+        <ObjectFocusInspector kind="project" id={focusedProjectId} skip={focusMissing} />
+
         {openError && (
           <p data-testid="projects-open-error" className="text-xs text-destructive">
             {openError}
@@ -434,7 +442,10 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
                   key={p.id}
                   data-testid={`project-card-${p.id}`}
                   data-current={isCurrent ? "true" : "false"}
-                  className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 shadow-sm"
+                  data-focused={p.id === focusedProjectId ? "true" : undefined}
+                  className={`flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-sm ${
+                    p.id === focusedProjectId ? "border-primary ring-2 ring-primary/30" : "border-border"
+                  }`}
                 >
                   <div className="flex items-start gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

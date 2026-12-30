@@ -78,16 +78,6 @@ function bundleKernel() {
   return outfile;
 }
 
-/** Which raw keys exist, and what JS type did the server send for them? */
-function shapeOf(raw) {
-  if (!raw || typeof raw !== "object") return {};
-  const out = {};
-  for (const [k, v] of Object.entries(raw)) {
-    out[k] = v === null ? "null" : Array.isArray(v) ? `array(${v.length})` : typeof v;
-  }
-  return out;
-}
-
 /** Fields the kernel normalized to null although the instance DID send them. */
 function droppedFields(raw, normalized, candidateKeys) {
   const out = [];

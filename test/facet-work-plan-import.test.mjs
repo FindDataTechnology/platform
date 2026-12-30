@@ -197,7 +197,10 @@ test("结算地板：执行器自报失败，验收碰巧通过也判 fail", asy
 
   await engine.tick(T0 + MIN);
   const task = engine.get("quota-card");
-  assert.equal(task.state, "predicate_failed", "自报失败绝不结算成 committed");
+  assert.equal(task.lastRunState, "predicate_failed", "自报失败绝不结算成 committed");
+  // 额度类失败不是「这张卡做错了」：一次性卡撞上额度会按短冷却重排同一张卡，
+  // 所以这里看到的是 pending + 失败结论，而不是永久终态（见 quota-rearm 用例）。
+  assert.equal(task.state, "pending", "额度失败按短冷却重排，不永久判死");
   assert.equal(task.failureClass, "quota_exhausted", "额度耗尽保留独立失败类");
   assert.equal(task.failureRetryable, false, "额度耗尽不当作可重试抖动");
   const verdict = task.evidence.verdict;

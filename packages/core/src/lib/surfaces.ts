@@ -115,6 +115,15 @@ export const RESERVED_SURFACES: RegistryEntry[] = [
   // Its nav entry is retired into the workspace redirect: the slug stays for
   // stored presets and deep links, and no factory preset lists it.
   { container: "nav", slug: "blueprints", i18nKey: "nav.blueprints", testId: "nav-blueprints" },
+  // 2026-12-31 workbench five-zone IA: 工作台首页是新的默认落点；其余新增 entry
+  // 把过去只能靠 URL 到达的工作面收进五区（office/abilities/domains/
+  // product-blueprints），comm 从 Sidebar 硬编码迁入 registry，接受布局收窄。
+  { container: "nav", slug: "workbench", i18nKey: "nav.workbench", testId: "nav-workbench" },
+  { container: "nav", slug: "office", i18nKey: "nav.office", testId: "nav-office" },
+  { container: "nav", slug: "abilities", i18nKey: "nav.abilities", testId: "nav-abilities" },
+  { container: "nav", slug: "domains", i18nKey: "nav.domains", testId: "nav-domains" },
+  { container: "nav", slug: "product-blueprints", i18nKey: "nav.product-blueprints", testId: "nav-product-blueprints" },
+  { container: "nav", slug: "comm", i18nKey: "nav.comm", testId: "nav-comm" },
 ];
 
 
@@ -262,6 +271,36 @@ export const NAV_FAMILIES: NavFamily[] = [
   // on, and the multi-human rooms.
   { id: "access", slugs: ["apps", "channels", "zhiyu"] },
 ];
+
+// ── Nav zones (redesign-tide-workbench 1.1) ─────────────────────────────────
+// Presentation-only top-level grouping. The resolver still returns a flat nav
+// list; zones arrange the survivors into FIVE stable doors so new capabilities
+// become a member tab instead of growing the top-level list. `NAV_FAMILIES`
+// stays exported for older consumers and tests; the sidebar renders zones.
+export interface NavZone {
+  /** Stable id; label comes from `nav.zone.<id>`. */
+  id: string;
+  /** Members in display order. */
+  slugs: string[];
+}
+
+export const NAV_ZONES: NavZone[] = [
+  { id: "workbench", slugs: ["workbench", "projects", "inbox", "tasks", "flows"] },
+  { id: "chat", slugs: ["chat"] },
+  { id: "assets", slugs: ["knowledge", "resources", "memory", "office"] },
+  { id: "capabilities", slugs: ["agents", "tuning", "apps", "abilities", "domains", "product-blueprints"] },
+  { id: "run", slugs: ["machines", "fleets", "fleet", "tide", "channels", "zhiyu", "comm"] },
+];
+
+/** The zone a slug belongs to, or undefined for retired/unknown slugs. */
+export function navZoneOf(slug: string): string | undefined {
+  return NAV_ZONES.find((z) => z.slugs.includes(slug))?.id;
+}
+
+/** Slug membership for a zone (empty for unknown ids). */
+export function navZoneMembers(id: string): string[] {
+  return NAV_ZONES.find((z) => z.id === id)?.slugs ?? [];
+}
 
 /** One pack's manifest `surfaces` entry, as the merge consumes it. Field shape
  *  mirrors `RegistryEntry` plus the `route` a declaration must name. */
@@ -503,20 +542,7 @@ export const FACTORY_PRESETS: PresetCatalog = {
     // order — the six-top-level / four-family set. Losing a bootstrap install
     // therefore drops these three entries: a logged behaviour change, not a
     // refactor (builtin-surface-graduation).
-    nav: [
-      // Chat-first order: 对话 → 项目 → 机器 → 待办 → 自动化 → capability
-      // families. 知识库 / 记忆 / 智语 are pack-declared so they are inserted
-      // explicitly at their family positions (knowledge before resources,
-      // memory after resources, zhiyu after channels).
-      "chat", "projects", "machines", "inbox", "tasks", "knowledge",
-      ...RESERVED_SURFACES.map((s) => s.slug)
-        .filter((slug) => !["chat", "projects", "machines", "inbox", "tasks", "blueprints"].includes(slug))
-        .flatMap((slug) => {
-          if (slug === "resources") return [slug, "memory"];
-          if (slug === "channels") return [slug, "zhiyu"];
-          return [slug];
-        }),
-    ],
+    nav: NAV_ZONES.flatMap((z) => z.slugs).filter((slug) => slug !== "blueprints"),
     settings: SETTINGS_SURFACES.map((s) => s.slug),
     // restructure-yizuo-ia: `/agents` is the single pack doorway with exactly
     // two tabs (the retired hub's four slugs stay resolvable via aliases).
@@ -531,7 +557,7 @@ export const FACTORY_PRESETS: PresetCatalog = {
     // `machines` join the skeleton right after chat: a named project is how
     // any user organises work, and the paired machines are where that work can
     // run. `tasks`/`fleet` stay technical.
-    nav: ["chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"],
+    nav: ["workbench", "chat", "projects", "machines", "knowledge", "resources", "memory", "agents", "apps"],
     // `connections` rides in the non-technical skeleton: it is where a user
     // makes their tools and search work at all, and the business-role recipes
     // (legal/stock/economic) all resolve to this preset. Leaving it out made
@@ -663,7 +689,9 @@ export interface ResolvedLayout {
 // The factory landing. Not a preset field: the factory presets declare no
 // landing on purpose, so a deployment with no layout data anywhere behaves
 // exactly as before the field existed.
-export const FACTORY_LANDING = "/chat";
+export const FACTORY_LANDING = "/workbench";
+/** Legacy/chat-first fallback when the factory landing is hidden by a layer. */
+export const CHAT_LANDING = "/chat";
 
 // Which layer's landing wins: user → role preset → role recipe → deployment →
 // the factory default. FIRST DECLARED WINS OUTRIGHT — a landing is one choice,
@@ -704,17 +732,24 @@ export function resolveLanding(
   facts: { boardLines?: readonly string[] } = {},
 ): string {
   const candidate = declaredLanding(layers);
-  if (candidate === FACTORY_LANDING) return FACTORY_LANDING;
+  const fallback = layout.nav.includes("chat")
+    ? CHAT_LANDING
+    : layout.nav.length
+      ? `/${layout.nav[0]}`
+      : CHAT_LANDING;
+  if (candidate === FACTORY_LANDING) {
+    return layout.nav.includes("workbench") ? FACTORY_LANDING : fallback;
+  }
   const segments = candidate.slice(1).split("/");
   if (segments[0] === "boards") {
     const served = facts.boardLines ?? BOARD_LINES;
     const line = segments[1];
     // A nav-slug board line still has to be reachable as a surface, but boards
     // are not nav entries: the served list is the whole authority here.
-    return line && served.includes(line) ? candidate : FACTORY_LANDING;
+    return line && served.includes(line) ? candidate : fallback;
   }
   const slug = segments[0];
-  return slug && layout.nav.includes(slug) ? candidate : FACTORY_LANDING;
+  return slug && layout.nav.includes(slug) ? candidate : fallback;
 }
 
 // Narrow one container: apply each layer in order (deployment → role → user).

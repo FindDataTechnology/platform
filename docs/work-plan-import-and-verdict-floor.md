@@ -307,3 +307,39 @@ store 卡住），进程既不退出也不再拾取任何卡；节点心跳照�
   看门狗不是只在单测里成立。
 - 回归：`execution-plan* + facet-plan-* + facet-work-* + facet-harness-failure-classes` 共
   **238 tests / 234 pass / 4 skip / 0 fail**。
+
+## 12. 额度提示是软信号：先在会话里「继续」，再谈重排
+
+现场口径（用户 2026-12-31）：「它有的时候会报这个提示，但实际上还是能够正常使用的。你只要给它发任务，
+它就会做，做一段时间，比如跑几十轮的任务之后，它就会说额度耗尽，但是你如果发一个继续任务或者其他的，
+它就会继续工作的。」
+
+这和「额度墙 = 账号开不了工」的直觉不同：ACP 的“本月额度已用完”在实践中是**软限流**——提示出现在
+一张已经跑了几十轮的长卡上，会话本身还活着，再发一句「继续」它就接着干。此前内核把这种提示一律判成
+`quota_exhausted` 并让整轮结束，等于把还活着的会话按死，然后付一次重排的代价（重开会话、重读提示词、
+前面几十轮的上下文全丢）。长内容卡上这不是省一次尝试的问题，是把已经写了一半的活重做一遍。
+
+修法（执行器层，`createSessionHarnessExecutor`）：
+- 一个 session 内循环 `turn`：回合正常 `end_turn`、无 error、没有自报未完成，但文本命中额度提示时，
+  发一条**续跑提示词**（`QUOTA_CONTINUE_PROMPT`：「继续。上一回合被提供方的额度提示打断，但这只是临时
+  限流，会话仍然可用。不要重做已完成的部分……」），续跑最多 `QUOTA_CONTINUE_NUDGE_MAX = 2` 次。
+- 续跑回合带 `{ taskId, continuation: true }`；首回合保持旧形状 `{ taskId }`，既有适配器与测试不用改。
+- 续跑成功了就照常结算（该 committed 就 committed），这条路上不会给卡留 `quota_exhausted`。
+- 续跑回合自己抛异常（传输断了）**不升级**成 `infra_failed`：保留上一回合的额度结论、把错误记在
+  `facts.quotaNudgeError`，照额度路径去冷却重排。否则一次续跑抖动会把「临时限流」记成「环境挂了」。
+- 续跑用尽仍拿不到有效回合 → 才是真的额度墙：`quota_exhausted` + 内核按 `QUOTA_REARM_NO_ETA_MS`
+  短冷却重排同一张卡（第 10 节之外的另一条路径，见 §7 的重排计数）。
+- 续跑**不吃** `harnessRetry` 的次数：它是同一个会话的继续，不是新尝试，`attemptHistory` 保持为空。
+- 关掉的办法：`createSessionHarnessExecutor({ quotaNudgeMax: 0 })` 回到单回合行为。
+
+可观测面：证据/账本里的 `facts.turns`（本次 run 实际跑了几回合）与 `facts.quotaNudges`（续跑了几次），
+排障时一眼能分清「一次就撞墙」和「续跑两次仍然撞墙」。
+
+验证：
+- `test/facet-work-quota-continue-nudge.test.mjs`（4 条）：续跑同一 session 且成功 → committed、
+  `turns=2`/`quotaNudges=1`、`stop()` 只调一次；一路额度 → `turns=3`、仍 `quota_exhausted`、按
+  `QUOTA_REARM_NO_ETA_MS` 重排；`quotaNudgeMax:0` → 只跑一回合；续跑抛错 → 仍判额度、`quotaNudgeError` 有值。
+- 既有用例按新语义改写：`facet-harness-failure-classes` 的额度用例从「一次就收尾」改为「续跑后提交」；
+  `facet-work-plan-import` 的结算地板用例承认额度失败会重排成 `pending`（但绝不 committed）。
+- 回归：`execution-plan* + facet-plan-* + facet-work-* + facet-harness-failure-classes + acp-session-continuity`
+  共 **247 tests / 243 pass / 4 skip / 0 fail**。

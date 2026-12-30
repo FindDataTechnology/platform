@@ -18,6 +18,9 @@ const upsert = (jobs: CronJob[], job: CronJob) => {
 
 interface CronState {
   jobs: CronJob[];
+  /** True once the first `cron_jobs` snapshot arrived; lets read-only surfaces
+   *  (the workbench) distinguish "not loaded yet" from "no automations". */
+  loaded: boolean;
   /** Last rejected action (e.g. invalid cron expression) — rendered by the owning view. */
   lastError: { action: string; message: string } | null;
   /** Last accepted creation (timestamped) — creation forms close on it. */
@@ -31,6 +34,7 @@ interface CronState {
 
 export const useCronStore = create<CronState>((set) => ({
   jobs: [],
+  loaded: false,
   lastError: null,
   lastAdded: null,
   lastUpdated: null,
@@ -39,7 +43,7 @@ export const useCronStore = create<CronState>((set) => ({
     set((state) => {
       switch (m.type) {
         case "cron_jobs":
-          return { jobs: m.jobs };
+          return { jobs: m.jobs, loaded: true };
         case "cron_status":
           return { jobs: upsert(state.jobs, m.job) };
         case "cron_added":

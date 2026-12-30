@@ -1,0 +1,13 @@
+# us-wxr-leader-degrade-visibility 故事场景证据声明（story-evidence-binding 格式）。
+# A1 在内存替身与真实 PostgreSQL 两条路径上都真跑；A2 覆盖时间线与可见面。
+scenarios:
+  - story: us-wxr-leader-degrade-visibility
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-degrade-visibility --scenario A1
+    expect: "pass"
+  - story: us-wxr-leader-degrade-visibility
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-leader-degrade-visibility --scenario A2
+    expect: "pass"

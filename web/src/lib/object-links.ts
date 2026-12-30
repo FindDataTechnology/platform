@@ -18,11 +18,13 @@ export interface ParsedFocus {
 export function objectUrl(kind: string, id: string, ctx: ObjectUrlContext = {}): string | null {
   const spec = OBJECT_KINDS[kind];
   if (!spec || !id) return null;
-  if (spec.url.includes(":fleetId")) {
+  let out = spec.url;
+  if (out.includes(":fleetId")) {
     if (!ctx.fleetId) return null;
-    return spec.url.replace(":fleetId", encodeURIComponent(ctx.fleetId)).replace("<id>", encodeURIComponent(id));
+    out = out.replace(":fleetId", encodeURIComponent(ctx.fleetId));
   }
-  return spec.url.replace(":id", encodeURIComponent(id));
+  out = out.replace(":id", encodeURIComponent(id)).replace("<id>", encodeURIComponent(id));
+  return out;
 }
 
 /** Parse `?focus=<kind>:<id>`. Unknown kinds stay addressable:false, never throw. */

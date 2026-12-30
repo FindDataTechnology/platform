@@ -7,7 +7,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  goalRoundNode,
   goalRoundWorkTaskId,
+  harnessWaitInfo,
   roundTaskAdoption,
   resolveGoalRoundWorkTaskId,
 } from "../lib/goal-loop-work-adapter.js";
@@ -140,4 +142,36 @@ test("roundTaskAdoption tolerates small clock skew on the same card", () => {
   const skewed = taskOf("goal-fleet-demo-r1-a0-c0", { createdAt: "2026-12-31T03:59:59.600Z" });
   assert.equal(roundTaskAdoption(skewed, { goalId: "fleet-demo", round }).adopt, true);
   assert.equal(goalRoundWorkTaskId("fleet-demo", round), "goal-fleet-demo-r1-a0-c0");
+});
+
+test("harnessWaitInfo names paused/completed goals instead of blaming no_open_round", () => {
+  const pausedRound = { ...roundOf(), status: "paused", pauseReason: "local_attempts_exhausted" };
+  const paused = harnessWaitInfo(
+    { goalId: "fleet-demo", status: "paused", pauseReason: "local_attempts_exhausted" },
+    [pausedRound],
+    { now: 1 },
+  );
+  assert.equal(paused.waiting, false);
+  assert.equal(paused.reason, "goal_paused");
+  assert.equal(paused.pauseReason, "local_attempts_exhausted");
+
+  const verifiedRound = { ...roundOf(), status: "verified" };
+  const completed = harnessWaitInfo({ goalId: "fleet-demo", status: "completed", pauseReason: "candidates_exhausted" }, [verifiedRound], { now: 1 });
+  assert.equal(completed.waiting, false);
+  assert.equal(completed.reason, "goal_completed");
+
+  const fresh = harnessWaitInfo({ goalId: "fleet-demo", status: "active", pauseReason: null }, [], { now: 1 });
+  assert.equal(fresh.waiting, false);
+  assert.equal(fresh.reason, "no_open_round");
+});
+
+test("goalRoundNode rotates a multi-node pool by round number; an explicit node still pins", () => {
+  const pool = { node: null, nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"] };
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }), "win-admin");
+  assert.equal(goalRoundNode(pool, { roundNumber: 2 }), "win-xinru2-acp");
+  assert.equal(goalRoundNode(pool, { roundNumber: 3 }), "win-xinru3");
+  assert.equal(goalRoundNode(pool, { roundNumber: 4 }), "win-admin", "wraps around the pool");
+  assert.equal(goalRoundNode({ node: "win-admin", nodes: ["a", "b"] }, { roundNumber: 2 }), "win-admin");
+  assert.equal(goalRoundNode({ node: null, nodes: [] }, { roundNumber: 1 }), null);
+  assert.equal(goalRoundNode({}, { roundNumber: 1 }), null);
 });

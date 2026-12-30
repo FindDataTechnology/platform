@@ -60,7 +60,8 @@
     "labelValue": "{{label}} : {{value}}",
     "withCount": "{{label}} ({{count}})",
     "withDetail": "{{label}} ({{detail}})",
-    "parens": "({{text}})"
+    "parens": "({{text}})",
+    "objectFocusMissing": "Cet objet n’existe plus"
   },
   "nav": {
     "inbox": "Boîte",
@@ -105,7 +106,19 @@
     "projects": "Projets",
     "comm": "Centre d'échanges",
     "primaryMobile": "Navigation principale",
-    "more": "Plus"
+    "more": "Plus",
+    "workbench": "Espace de travail",
+    "office": "Documents",
+    "abilities": "Capacités",
+    "domains": "Domaines",
+    "product-blueprints": "Plans produit",
+    "zone": {
+      "workbench": "Espace de travail",
+      "chat": "Discussion",
+      "assets": "Actifs",
+      "capabilities": "Capacités",
+      "run": "Exécution et collaboration"
+    }
   },
   "trace": {
     "title": "Traçage",
@@ -8356,6 +8369,9 @@
       "facesLabel": "(fr) Entry points",
       "uses": "(fr) Capabilities used ({{count}})",
       "readSolution": "(fr) View solution"
+    },
+    "recruitment": {
+      "browse": "Candidatures"
     }
   },
   "recruitmentProvenance": {
@@ -8862,5 +8878,56 @@
       "load": "L’accueil de l’espace de travail n’a pu lire aucune source ({{reason}})"
     },
     "sourcePack": "PACK"
+  },
+  "workbench": {
+    "title": "Espace de travail",
+    "subtitle": "Ce qui vous attend, ce qui tourne et ce qui bloque, sur une seule page.",
+    "refresh": "Actualiser",
+    "retry": "Réessayer",
+    "loading": "Chargement…",
+    "notLoaded": "Non chargé",
+    "asOf": "À {{time}} · chaque source se rafraîchit séparément",
+    "viewAll": "Tout voir",
+    "waiting": {
+      "title": "En attente de vous",
+      "high": "Haute",
+      "empty": "Rien ne vous attend",
+      "emptyHint": "Les nouveaux éléments, validations et signatures apparaîtront ici.",
+      "open": "Ouvrir la boîte",
+      "actionFailed": "Action échouée, réessayez",
+      "laneErrors": "{{n}} source(s) de boîte ont échoué ; le résultat peut être incomplet"
+    },
+    "active": {
+      "title": "En cours",
+      "flows": "Cartes de flux",
+      "fleets": "Équipes d’agents",
+      "inbox": "Boîte en cours",
+      "cron": "Automatisations",
+      "count": "{{n}}"
+    },
+    "blocked": {
+      "title": "Bloqué ou en erreur",
+      "inboxLanes": "Sources de boîte en échec",
+      "machines": "Machines hors ligne ou silencieuses",
+      "flows": "Cartes bloquées / en échec",
+      "cron": "Automatisations en échec",
+      "none": "Aucun",
+      "sourceError": "Échec de lecture"
+    },
+    "workspace": {
+      "title": "Mon espace de travail",
+      "projects": "Projets",
+      "machines": "Machines",
+      "resources": "Résultats récents",
+      "sessions": "Discussions récentes",
+      "noProjects": "Aucun projet",
+      "noResources": "Aucun résultat",
+      "noSessions": "Aucune discussion",
+      "untitledSession": "Discussion sans titre",
+      "projectSessions": "{{n}} discussions",
+      "projectPending": "{{n}} en attente",
+      "machinesSummary": "{{online}} / {{total}} en ligne",
+      "moreResources": "{{n}} résultats au total"
+    }
   }
 }

@@ -77,6 +77,16 @@ jobs:
           npm ci --omit=dev --ignore-scripts
           npm --prefix web ci --ignore-scripts
 
+      # 合并 surface migration 后 vite 直接编译 packages/core 与 packages/facet-components 的源码：
+      # core 的 node_modules→web/node_modules 软链由 postinstall 建（--ignore-scripts 跳过了），
+      # facet-components 的 peer（@base-ui/react / echarts / shiki…）只在 web/node_modules 里，
+      # 必须按 scripts/link-adapter-peers.mjs 链进该包（脚本对 codemirror/xterm 等未装的可选
+      # adapter peer 以 1 退出，但链接动作已完成，故容错）。
+      - name: Wire monorepo source resolution (core symlink + facet-components peers)
+        run: |
+          PLATFORM_SKIP_WEB_BUILD=1 node scripts/postinstall-web.js
+          node scripts/link-adapter-peers.mjs || true
+
       - name: "Gate unit tests (pure rules: budgets + ratchet)"
         run: node --test test/mobile-viewport-budget-policy.test.mjs
 

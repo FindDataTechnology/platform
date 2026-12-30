@@ -60,7 +60,8 @@
     "labelValue": "{{label}}: {{value}}",
     "withCount": "{{label}} ({{count}})",
     "withDetail": "{{label}} ({{detail}})",
-    "parens": "({{text}})"
+    "parens": "({{text}})",
+    "objectFocusMissing": "Este objeto ya no existe"
   },
   "nav": {
     "inbox": "Bandeja",
@@ -105,7 +106,19 @@
     "projects": "Proyectos",
     "comm": "Centro de comunicación",
     "primaryMobile": "Navegación principal",
-    "more": "Más"
+    "more": "Más",
+    "workbench": "Mesa de trabajo",
+    "office": "Documentos",
+    "abilities": "Habilidades",
+    "domains": "Dominios",
+    "product-blueprints": "Planos de producto",
+    "zone": {
+      "workbench": "Mesa de trabajo",
+      "chat": "Chat",
+      "assets": "Activos",
+      "capabilities": "Capacidades",
+      "run": "Ejecución y colaboración"
+    }
   },
   "trace": {
     "title": "Traza",
@@ -8356,6 +8369,9 @@
       "facesLabel": "(es) Entry points",
       "uses": "(es) Capabilities used ({{count}})",
       "readSolution": "(es) View solution"
+    },
+    "recruitment": {
+      "browse": "Postulaciones"
     }
   },
   "recruitmentProvenance": {
@@ -8862,5 +8878,56 @@
       "load": "El inicio del espacio de trabajo no pudo leer ninguna fuente ({{reason}})"
     },
     "sourcePack": "PACK"
+  },
+  "workbench": {
+    "title": "Mesa de trabajo",
+    "subtitle": "Lo que te espera, lo que está en marcha y lo que está atascado, en una página.",
+    "refresh": "Actualizar",
+    "retry": "Reintentar",
+    "loading": "Cargando…",
+    "notLoaded": "Sin cargar",
+    "asOf": "Hasta {{time}} · cada fuente se actualiza por separado",
+    "viewAll": "Ver todo",
+    "waiting": {
+      "title": "Te espera",
+      "high": "Alta",
+      "empty": "No hay nada esperándote",
+      "emptyHint": "Los nuevos elementos, aprobaciones y firmas aparecerán aquí.",
+      "open": "Abrir bandeja",
+      "actionFailed": "La acción falló, inténtalo de nuevo",
+      "laneErrors": "{{n}} fuente(s) de bandeja fallaron; el resultado puede estar incompleto"
+    },
+    "active": {
+      "title": "En curso",
+      "flows": "Tarjetas de flujo",
+      "fleets": "Equipos de agentes",
+      "inbox": "Bandeja en curso",
+      "cron": "Automatizaciones",
+      "count": "{{n}}"
+    },
+    "blocked": {
+      "title": "Atascado o con errores",
+      "inboxLanes": "Fuentes de bandeja fallidas",
+      "machines": "Máquinas sin conexión o silenciosas",
+      "flows": "Tarjetas bloqueadas / fallidas",
+      "cron": "Automatizaciones fallidas",
+      "none": "Ninguno",
+      "sourceError": "Error de lectura"
+    },
+    "workspace": {
+      "title": "Mi espacio de trabajo",
+      "projects": "Proyectos",
+      "machines": "Máquinas",
+      "resources": "Resultados recientes",
+      "sessions": "Chats recientes",
+      "noProjects": "Aún no hay proyectos",
+      "noResources": "Aún no hay resultados",
+      "noSessions": "Aún no hay chats",
+      "untitledSession": "Chat sin título",
+      "projectSessions": "{{n}} chats",
+      "projectPending": "{{n}} pendientes",
+      "machinesSummary": "{{online}} / {{total}} en línea",
+      "moreResources": "{{n}} resultados en total"
+    }
   }
 }

@@ -126,6 +126,18 @@ function resolveHeartbeatInterval(ttlMs, requested) {
   return Math.max(10, Math.floor(ttlMs / 3));
 }
 
+// Background sweep cadence (us-wxr-tenant-slot-sweep). TTL off ⇒ no sweep;
+// explicit value wins (0 disables); otherwise half the TTL, floored at 1s so a
+// tiny test TTL cannot spin the sweep.
+export function resolveSlotSweepInterval(slotTtlMs, sweepMs = null) {
+  const ttl = Number(slotTtlMs);
+  if (!Number.isFinite(ttl) || ttl <= 0) return null;
+  const requested = Number(sweepMs);
+  if (Number.isFinite(requested) && requested > 0) return Math.floor(requested);
+  if (sweepMs === 0) return null;
+  return Math.max(1000, Math.floor(ttl / 2));
+}
+
 function ledgerDdl(schema) {
   const { policies, slots, waiters, policyConflicts, scheduler } = TENANT_QUOTA_LEDGER_TABLES;
   return [
@@ -230,8 +242,17 @@ export function createPostgresTenantQuotaLedger({
   const heldLeases = new Map(); // slotId → lease auto-renewed by this ledger
   let heartbeatTimer = null;
 
-  // Wakeup state (us-wxr-tenant-queue-wakeup).
-  const wakeResolvers = new Set(); // Set<() => void>: local waiters asleep on a timer
+  // Wakeup state (us-wxr-tenant-queue-wakeup). Waiters are registered per
+  // tenant so a NOTIFY for tenant A does not wake this process's waiters for
+  // tenant B: a slot freed for A can only admit A (per-tenant quota + weighted
+  // order), so waking the others is pure recheck noise.
+  const wakeResolvers = new Map(); // tenant → Set<() => void>: local waiters asleep on a timer
+  // Per-tenant notice epochs: the in-flight recheck ("a notice landed while my
+  // poll was running") must be tenant-scoped too, otherwise tenant B's notice
+  // makes tenant A re-poll for nothing. Broadcast notices (old senders, parse
+  // miss) bump the shared counter so every waiter still rechecks.
+  const tenantNoticeEpoch = new Map();
+  let broadcastNoticeEpoch = 0;
   let waitersActive = 0; // acquire() calls currently waiting in this process
   let listenClient = null;
   let listenClose = null;
@@ -247,42 +268,72 @@ export function createPostgresTenantQuotaLedger({
     notifyErrors: 0,
     listenerErrors: 0,
     listenerConnected: false,
+    wakeupsSkippedOtherTenant: 0,
   };
 
-  function signalWaiters() {
-    const pending = [...wakeResolvers];
-    wakeResolvers.clear();
-    for (const wake of pending) {
-      try {
-        wake();
-      } catch {
-        /* wakers must never break notification dispatch */
+  function noticeEpochFor(tenant) {
+    return (tenantNoticeEpoch.get(String(tenant ?? "").trim()) ?? 0) + broadcastNoticeEpoch;
+  }
+
+  function wakeScopeFor(tenant, create = false) {
+    const key = String(tenant ?? "").trim();
+    let scope = wakeResolvers.get(key);
+    if (!scope && create) {
+      scope = new Set();
+      wakeResolvers.set(key, scope);
+    }
+    return scope ?? null;
+  }
+
+  // Wake local waiters: one tenant when the notice names it (scoped), every
+  // tenant when the notice carries no tenant hint (old senders / parse miss).
+  function signalWaiters(tenant = null) {
+    const scopes = [];
+    if (tenant == null) {
+      for (const [key, scope] of wakeResolvers) scopes.push([key, scope]);
+    } else {
+      const scope = wakeScopeFor(tenant);
+      if (scope) scopes.push([String(tenant).trim(), scope]);
+    }
+    for (const [key, scope] of scopes) {
+      const pending = [...scope];
+      scope.clear();
+      if (scope.size === 0) wakeResolvers.delete(key);
+      for (const wake of pending) {
+        try {
+          wake();
+        } catch {
+          /* wakers must never break notification dispatch */
+        }
       }
     }
   }
 
-  // Sleep up to `ms`, but resolve early with "wake" on a NOTIFY notice or
-  // "abort" when the caller's signal fires. Registered synchronously so a
-  // notice delivered while the waiter is asleep can never be missed.
-  function waitForTimerOrWake(ms, signal) {
+  // Sleep up to `ms`, but resolve early with "wake" on a NOTIFY notice for
+  // this tenant or "abort" when the caller's signal fires. Registered
+  // synchronously so a notice delivered while the waiter is asleep can never
+  // be missed.
+  function waitForTimerOrWake(ms, signal, tenant) {
     return new Promise((resolve) => {
       if (signal?.aborted) {
         resolve("abort");
         return;
       }
+      const scope = wakeScopeFor(tenant, true);
       let done = false;
       let timer = null;
       const finish = (reason) => {
         if (done) return;
         done = true;
         if (timer) clearTimeout(timer);
-        wakeResolvers.delete(wake);
+        scope.delete(wake);
+        if (scope.size === 0) wakeResolvers.delete(String(tenant ?? "").trim());
         signal?.removeEventListener?.("abort", onAbort);
         resolve(reason);
       };
       const wake = () => finish("wake");
       const onAbort = () => finish("abort");
-      wakeResolvers.add(wake);
+      scope.add(wake);
       signal?.addEventListener?.("abort", onAbort, { once: true });
       timer = setTimeout(() => finish("timer"), Math.max(0, ms));
     });
@@ -308,7 +359,26 @@ export function createPostgresTenantQuotaLedger({
   function handleNotification(msg) {
     if (!msg || msg.channel !== channel) return;
     stats.notificationsReceived += 1;
-    signalWaiters();
+    let tenant = null;
+    try {
+      const parsed = msg.payload ? JSON.parse(msg.payload) : null;
+      if (parsed && typeof parsed.tenant === "string" && parsed.tenant.trim()) tenant = parsed.tenant.trim();
+    } catch {
+      /* unparseable payload: fall back to a broadcast wake */
+    }
+    if (tenant == null) {
+      broadcastNoticeEpoch += 1;
+      signalWaiters(null);
+      return;
+    }
+    if (!wakeScopeFor(tenant)) {
+      // Another replica's tenant won/released: nothing local can admit from it,
+      // so it must not bump any epoch or wake anyone here.
+      stats.wakeupsSkippedOtherTenant += 1;
+      return;
+    }
+    tenantNoticeEpoch.set(tenant, (tenantNoticeEpoch.get(tenant) ?? 0) + 1);
+    signalWaiters(tenant);
   }
 
   function scheduleListenerReconnect() {
@@ -491,11 +561,18 @@ export function createPostgresTenantQuotaLedger({
     }
     if (records.length > 0) {
       // Reclaimed slots free quota just like a release: wake any waiting
-      // replicas (best effort, fire-and-forget after the transaction committed).
-      void publishWake(SLOT_RECLAIMED_EVENT, records[0].tenant, {
-        slotIds: records.map((r) => r.slotId),
-        trigger,
-      });
+      // replicas (best effort, fire-and-forget after the transaction
+      // committed). One notice per distinct tenant, because notifications are
+      // tenant-scoped on the receiving side and a global sweep can reclaim
+      // several tenants' slots at once.
+      const byTenant = new Map();
+      for (const record of records) {
+        if (!byTenant.has(record.tenant)) byTenant.set(record.tenant, []);
+        byTenant.get(record.tenant).push(record.slotId);
+      }
+      for (const [tenant, slotIds] of byTenant) {
+        void publishWake(SLOT_RECLAIMED_EVENT, tenant, { slotIds, trigger });
+      }
     }
     return records;
   }
@@ -996,7 +1073,7 @@ export function createPostgresTenantQuotaLedger({
             waiterId,
           });
         }
-        const notificationEpoch = stats.notificationsReceived;
+        const notificationEpoch = noticeEpochFor(id);
         stats.polls += 1;
         const attempt = await tryAdmitWaiter({ waiterId, policy });
         if (attempt.admitted) return leaseFor(attempt.slot);
@@ -1008,7 +1085,7 @@ export function createPostgresTenantQuotaLedger({
             waiterState: attempt.state ?? null,
           });
         }
-        if (stats.notificationsReceived > notificationEpoch) {
+        if (noticeEpochFor(id) > notificationEpoch) {
           // A release/cancel notice landed while this poll was in flight:
           // re-check immediately instead of sleeping on a stale backoff.
           pollDelay = pollMs;
@@ -1018,7 +1095,7 @@ export function createPostgresTenantQuotaLedger({
         // comes first, always capped by the waiter's own deadline so the
         // TENANT_QUEUE_TIMEOUT rejection stays punctual.
         const waitMs = deadline === Infinity ? pollDelay : Math.min(pollDelay, Math.max(1, deadline - now()));
-        const outcome = await waitForTimerOrWake(waitMs, signal);
+        const outcome = await waitForTimerOrWake(waitMs, signal, id);
         if (outcome === "wake") {
           stats.wakeups += 1;
           pollDelay = pollMs;

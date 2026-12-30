@@ -16,11 +16,11 @@ import "dotenv/config";
 import express from "express";
 import http from "node:http";
 import path from "node:path";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { healthIdentity } from "../server/logto-auth.js";
 import { meetingCapability } from "../server/meeting-capability.js";
-import { applySpaHeaders, SHELL_CACHE_CONTROL } from "../lib/spa-static-headers.js";
+import { applySpaHeaders, SHELL_CACHE_CONTROL, stripCopilotLoader } from "../lib/spa-static-headers.js";
 import { sendDomainsCatalog } from "../lib/domains-catalog.js";
 import { kernelSummary } from "../lib/substrate-kernel.js";
 import { getPublicProjection, listPublicProjections, publicationEnabled } from "../knowledge-publication.js";
@@ -477,6 +477,17 @@ app.use(express.static(WEB_DIST, { setHeaders: (res, filePath) => applySpaHeader
 // OWN headers (dynamic CSP, loader MIME) — the SPA fallback must not swallow
 // them before the zhiyu module answers. The member-facing /zhiyu page route
 // stays on the SPA fallback in the same breath.
+// 登录页壳：去掉萬星跨线副驾 loader。匿名访客第一屏不挂副驾（没有产品线界面），
+// 也不该为它多拉 wanxing 两个脚本 ≈119KB（同 zhiyu 访客车道的裁剪口径）。
+app.get(/^\/login\/?$/, (_req, res) => {
+  res.setHeader("Cache-Control", SHELL_CACHE_CONTROL);
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  try {
+    res.send(stripCopilotLoader(readFileSync(path.join(WEB_DIST, "index.html"), "utf8")));
+  } catch {
+    res.status(502).end("page unavailable");
+  }
+});
 app.get(/^\/(?!api\/|external\/|auth\/|healthz$|readyz$|assets\/|zhiyu\/embed\/|zhiyu\/join\/|zhiyu\/widget).*/, (_req, res) => {
   res.sendFile(path.join(WEB_DIST, "index.html"), { headers: { "Cache-Control": SHELL_CACHE_CONTROL } });
 });

@@ -485,6 +485,10 @@ function continueNotWaitingResult(goalId, info) {
   let hint = "goal 当前不在 harness_blocked 等待态；普通推进用 facet goal drive --goal <id>";
   if (reason === "goal_paused" && info?.pauseReason === "agent_blocked") {
     hint = "goal 因 agent_blocked 暂停，需要先处理阻塞；确认后可执行 facet goal resume --goal <id> 再 continue";
+  } else if (reason === "goal_paused") {
+    hint = `goal 处于 paused（${info?.pauseReason ?? "unknown"}），continue 不会绕过暂停；确认后执行 facet goal resume --goal <id>（resume 会让控制器/巡检接管下一拍）`;
+  } else if (reason === "goal_completed") {
+    hint = "goal 已完成；如需继续扩展，用 facet goal add-candidate --goal <id> --file <candidate.json>，已完成的 goal 会自动恢复 active";
   } else if (reason === "no_open_round") {
     hint = "goal 当前没有打开中的 round；用 facet goal drive --goal <id> 推进下一拍";
   }

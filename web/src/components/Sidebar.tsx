@@ -16,11 +16,13 @@
 // WebSocket stays connected). The active route is highlighted automatically.
 // All visible labels resolve through the i18n bundle (keys, not literals);
 // tab identity/ordering/icons are stable across locales.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
+  Blocks,
   BookOpen,
+  Boxes,
   Brain,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -28,18 +30,22 @@ import {
   ChevronRight,
   Clock,
   DraftingCompass,
+  FileText,
   Folder,
   FolderOpen,
   FolderOutput,
   FolderPlus,
   Headset,
+  House,
   Inbox,
   KanbanSquare,
   Laptop,
   LayoutGrid,
   ListChecks,
   Loader2,
+  Map as MapIcon,
   MessageSquare,
+  MessagesSquare,
   MonitorCog,
   PanelLeftClose,
   PanelLeftDashed,
@@ -58,7 +64,7 @@ import {
 } from "lucide-react";
 import { useChatStore } from "@platform/core";
 import type { ClientMessage, SessionMeta } from "@platform/core";
-import { NAV_SURFACES, NAV_FAMILIES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, collapsedRailSeparators, packSurfaceAccess, registryFor, INBOX_LANES } from "@platform/core";
+import { NAV_SURFACES, NAV_ZONES, FACTORY_PRESETS, FACTORY_PRESET_SLUG, NAV_GLYPH_IDS, packSurfaceAccess, registryFor, INBOX_LANES } from "@platform/core";
 import type { NavGlyphId } from "@platform/core";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
@@ -114,27 +120,18 @@ export const GLYPH_COMPONENTS: Record<NavGlyphId, typeof MessageSquare> = {
   "radio": Radio,
   "headset": Headset,
   "drafting-compass": DraftingCompass,
+  "house": House,
+  "file-text": FileText,
+  "blocks": Blocks,
+  "boxes": Boxes,
+  "map": MapIcon,
+  "messages-square": MessagesSquare,
 };
 
 
 // Route for a nav slug (the registry slug IS the route segment — the R1
 // "slug is public API" rule).
 const navRoute = (slug: string) => `/${slug}`;
-
-/**
- * 交流中心 (add-facet-comm-center 1.2) — a client-owned nav surface.
- * Appended at the END of the resolved nav list (never taking a slot in an
- * existing family), and only when the registry did not already declare a
- * `comm` slug — so a deployment that adds `comm` to its layout later gets one
- * entry, not two (review SHOULD-5).
- */
-const COMM_NAV_ENTRY = {
-  to: navRoute("comm"),
-  key: "nav.comm",
-  testId: "nav-comm",
-  slug: "comm",
-  icon: "headset" as NavGlyphId,
-};
 
 // Sessions whose workspace stamp is missing (rows written before the
 // capability) group under this sentinel key.
@@ -223,11 +220,7 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
         slug: e.slug,
         icon: NAV_GLYPH_IDS[e.slug as keyof typeof NAV_GLYPH_IDS],
       }));
-    // 交流中心 rides at the end (see COMM_NAV_ENTRY), once: if a deployment
-    // layout later declares `comm` in the registry path, do not duplicate it.
-    return resolved.some((e) => e.slug === COMM_NAV_ENTRY.slug)
-      ? resolved
-      : [...resolved, COMM_NAV_ENTRY];
+    return resolved;
   }, [resolvedLayout, documentsEnabled, memoryEnabled]);
   const status = useChatStore((s) => s.status);
   const sessions = useChatStore((s) => s.sessions);
@@ -240,124 +233,113 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
   const location = useLocation();
 
 
-  // ── Nav families (add-knowledge-memory-surface D1) ────────────────────────
-  // Registry-resolved nav entries arranged into collapsible families
-  // (Codex-style). Membership comes from @platform/core; the resolver already
-  // decided which slugs exist, so a hidden slug never appears in its family.
-  // The family holding the active route always renders expanded.
-  const navFamilyOf = useMemo(() => {
+  // ── Nav zones (redesign-tide-workbench D1) ────────────────────────────────
+  // The resolved nav is flat (layout authority unchanged); presentation groups
+  // its survivors into five stable doors (工作台/对话/知识资产/能力供给/运行协作).
+  // A zone is a top-level row with its members indented beneath it; all zones
+  // start EXPANDED so every visible slug stays one click away (the old
+  // families' fix for "surfaces I cannot see"), and a stored collapse is
+  // honoured — reveal-on-entry expands the active zone on a deep link.
+  const navZoneOfSlug = useMemo(() => {
     const m = new Map<string, string>();
-    for (const f of NAV_FAMILIES) for (const s of f.slugs) m.set(s, f.id);
+    for (const z of NAV_ZONES) for (const slug of z.slugs) m.set(slug, z.id);
     return m;
   }, []);
-  const NAV_FAMILY_COLLAPSED_KEY = "nav.families.collapsed";
-  // Collapsed rail only (openspec: nav-glyph-and-rail): the rule lives in
-  // @platform/core so it is testable without a browser.
-  const railSeparatorBefore = useMemo(
-    () => collapsedRailSeparators(visibleNav.map((n) => n.slug), NAV_FAMILIES),
-    [visibleNav],
-  );
-  // Families start EXPANDED (sidebar-nav-families): hiding members behind a
-  // collapse state by default would re-create exactly the "surfaces I cannot
-  // see" problem this change exists to fix. On a short rail the region scrolls
-  // within its share of the column instead (see the nav region's max height).
-  const [collapsedFamilies, setCollapsedFamilies] = useState<Set<string>>(() => {
+  const NAV_ZONE_COLLAPSED_KEY = "nav.zones.collapsed";
+  const [collapsedZones, setCollapsedZones] = useState<Set<string>>(() => {
     try {
-      const raw = localStorage.getItem(NAV_FAMILY_COLLAPSED_KEY);
+      const raw = localStorage.getItem(NAV_ZONE_COLLAPSED_KEY);
       return new Set(raw ? (JSON.parse(raw) as string[]) : []);
     } catch {
       return new Set();
     }
   });
-  const toggleFamily = (id: string) => {
-    setCollapsedFamilies((prev) => {
+  const toggleZone = (id: string) => {
+    setCollapsedZones((prev) => {
       const n = new Set(prev);
       if (n.has(id)) n.delete(id);
       else n.add(id);
       try {
-        localStorage.setItem(NAV_FAMILY_COLLAPSED_KEY, JSON.stringify([...n]));
+        localStorage.setItem(NAV_ZONE_COLLAPSED_KEY, JSON.stringify([...n]));
       } catch {
         /* storage blocked — the toggle just stops persisting */
       }
       return n;
     });
   };
-  // Families actually rendered (a family with one present member flattens to a
-  // plain entry and has nothing to collapse).
-  const renderedFamilyIds = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of visibleNav) {
-      const fam = navFamilyOf.get(item.slug);
-      if (fam) counts.set(fam, (counts.get(fam) ?? 0) + 1);
+  // Members grouped in core zone order; any visible slug outside NAV_ZONES
+  // (a future pack-declared face) appends as a top-level entry after the zones.
+  const navRender = useMemo(() => {
+    const bySlug = new Map(visibleNav.map((n) => [n.slug, n]));
+    const seen = new Set<string>();
+    const out: ({ kind: "item"; item: (typeof visibleNav)[number] } | { kind: "zone"; id: string; items: (typeof visibleNav)[number][] })[] = [];
+    for (const zone of NAV_ZONES) {
+      const items = zone.slugs
+        .map((slug) => bySlug.get(slug))
+        .filter((e): e is (typeof visibleNav)[number] => Boolean(e));
+      if (!items.length) continue;
+      for (const i of items) seen.add(i.slug);
+      if (items.length <= 1) out.push({ kind: "item", item: items[0]! });
+      else out.push({ kind: "zone", id: zone.id, items });
     }
-    return NAV_FAMILIES.filter((f) => (counts.get(f.id) ?? 0) > 1).map((f) => f.id);
-  }, [visibleNav, navFamilyOf]);
+    for (const item of visibleNav) {
+      if (!seen.has(item.slug)) out.push({ kind: "item", item });
+    }
+    return out;
+  }, [visibleNav]);
+  const renderedZoneIds = useMemo(
+    () => navRender.filter((e): e is Extract<(typeof navRender)[number], { kind: "zone" }> => e.kind === "zone").map((e) => e.id),
+    [navRender],
+  );
   const allFamiliesCollapsed =
-    renderedFamilyIds.length > 0 && renderedFamilyIds.every((id) => collapsedFamilies.has(id));
+    renderedZoneIds.length > 0 && renderedZoneIds.every((id) => collapsedZones.has(id));
   const toggleAllFamilies = () => {
-    setCollapsedFamilies((prev) => {
-      const collapseAll = !renderedFamilyIds.every((id) => prev.has(id));
+    setCollapsedZones((prev) => {
+      const collapseAll = !renderedZoneIds.every((id) => prev.has(id));
       const next = new Set(prev);
-      for (const id of renderedFamilyIds) {
+      for (const id of renderedZoneIds) {
         if (collapseAll) next.add(id);
         else next.delete(id);
       }
       try {
-        localStorage.setItem(NAV_FAMILY_COLLAPSED_KEY, JSON.stringify([...next]));
+        localStorage.setItem(NAV_ZONE_COLLAPSED_KEY, JSON.stringify([...next]));
       } catch {
         /* storage blocked — the toggle just stops persisting */
       }
       return next;
     });
   };
-  const activeFamilyId = useMemo(() => {
+  const activeSlug = useMemo(() => {
     const hit = visibleNav.find((n) => location.pathname === n.to || location.pathname.startsWith(`${n.to}/`));
-    return hit ? (navFamilyOf.get(hit.slug) ?? null) : null;
-  }, [visibleNav, location.pathname, navFamilyOf]);
+    return hit?.slug ?? null;
+  }, [visibleNav, location.pathname]);
+  const activeZoneId = activeSlug ? (navZoneOfSlug.get(activeSlug) ?? null) : null;
 
-  // Reveal-on-entry (fix-ia-shell-polish): when the route CHANGES INTO a family
-  // whose stored state is collapsed, expand it once, so a deep link never lands
-  // on a surface the user cannot see. This is an entry-time act, not a standing
-  // force — an explicit collapse afterwards is honoured even for the active
-  // family (the old `!isActiveFamily` condition made that click a dead control).
-  const prevActiveFamilyRef = useRef<string | null>(null);
+  // Reveal-on-entry: a deep link into a stored-collapsed zone expands it once.
+  const prevActiveZoneRef = useRef<string | null>(null);
   useEffect(() => {
-    const next = activeFamilyId;
-    const prev = prevActiveFamilyRef.current;
-    prevActiveFamilyRef.current = next;
+    const next = activeZoneId;
+    const prev = prevActiveZoneRef.current;
+    prevActiveZoneRef.current = next;
     if (!next || prev === next) return;
-    setCollapsedFamilies((prevSet) => {
+    setCollapsedZones((prevSet) => {
       if (!prevSet.has(next)) return prevSet;
       const n = new Set(prevSet);
       n.delete(next);
       try {
-        localStorage.setItem(NAV_FAMILY_COLLAPSED_KEY, JSON.stringify([...n]));
+        localStorage.setItem(NAV_ZONE_COLLAPSED_KEY, JSON.stringify([...n]));
       } catch {
         /* storage blocked — the reveal still applies for this session */
       }
       return n;
     });
-  }, [activeFamilyId]);
+  }, [activeZoneId]);
 
-  // Render order: a family is emitted once, at the position of its first
-  // present member; single-member families flatten to a plain entry.
-  const navRender = useMemo(() => {
-    const out: ({ kind: "item"; item: (typeof visibleNav)[number] } | { kind: "family"; id: string; items: (typeof visibleNav)[number][] })[] = [];
-    const emitted = new Set<string>();
-    for (const item of visibleNav) {
-      const famId = navFamilyOf.get(item.slug);
-      if (!famId) {
-        out.push({ kind: "item", item });
-        continue;
-      }
-      if (emitted.has(famId)) continue;
-      emitted.add(famId);
-      const members = visibleNav.filter((x) => navFamilyOf.get(x.slug) === famId);
-      if (members.length <= 1) out.push({ kind: "item", item: members[0] ?? item });
-      else out.push({ kind: "family", id: famId, items: members });
-    }
-    return out;
-  }, [visibleNav, navFamilyOf]);
+  const zoneLabel = (id: string) => {
+    const key = `nav.zone.${id}`;
+    return i18n.exists(key) ? t(key) : id;
+  };
+  const zoneDefaultItem = (zone: Extract<(typeof navRender)[number], { kind: "zone" }>) => zone.items[0]!;
   // Workbench customization drawer (layout-configuration): the user's own
   // visibility/order adjustments on top of what the layers above left.
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
@@ -867,44 +849,41 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
           </Button>
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center gap-0.5 overflow-y-auto p-1.5" data-testid="nav-rail">
-          {visibleNav.map((n) => {
-            const Icon = n.icon ? GLYPH_COMPONENTS[n.icon] : undefined;
-            const badge = railBadge(n.to);
-            const sepFamily = railSeparatorBefore.get(n.slug);
+          {navRender.map((entry) => {
+            // One icon per top-level door: the zone's primary (first visible)
+            // member carries the glyph and destination. Its testid is that
+            // member's testid (nav-workbench / nav-chat / nav-knowledge /
+            // nav-agents / nav-machines), preserving old rail locators.
+            const target = entry.kind === "item" ? entry.item : zoneDefaultItem(entry);
+            const Icon = target.icon ? GLYPH_COMPONENTS[target.icon] : undefined;
+            const members = entry.kind === "item" ? [entry.item] : entry.items;
+            const active = entry.kind === "zone"
+              ? activeZoneId === entry.id
+              : activeSlug === target.slug;
+            const anyBadge = members.some((m) => railBadge(m.to) > 0);
             return (
-              <Fragment key={n.to}>
-              {sepFamily ? (
-                <div
-                  role="separator"
-                  aria-label={t(`nav.family.${sepFamily}`)}
-                  title={t(`nav.family.${sepFamily}`)}
-                  data-testid={`nav-rail-separator-${sepFamily}`}
-                  className="my-1 h-px w-6 shrink-0 bg-border"
-                />
-              ) : null}
               <NavLink
-                to={n.to}
-                data-testid={n.testId}
-                title={t(n.key)}
-                aria-label={t(n.key)}
+                key={entry.kind === "zone" ? `zone-${entry.id}` : target.to}
+                to={target.to}
+                data-testid={target.testId}
+                data-zone-id={entry.kind === "zone" ? entry.id : undefined}
+                title={entry.kind === "zone" ? zoneLabel(entry.id) : t(target.key)}
+                aria-label={entry.kind === "zone" ? zoneLabel(entry.id) : t(target.key)}
                 onClick={() => onNavigate?.()}
-                className={({ isActive }) =>
-                  cn(
-                    "relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
-                    isActive && "bg-primary/12 font-medium text-primary hover:bg-primary/15 hover:text-primary",
-                  )
-                }
+                className={cn(
+                  "relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
+                  active && "bg-primary/12 font-medium text-primary hover:bg-primary/15 hover:text-primary",
+                )}
               >
                 {Icon ? (
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 ) : (
                   <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                 )}
-                {badge > 0 ? (
+                {anyBadge ? (
                   <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden="true" />
                 ) : null}
               </NavLink>
-              </Fragment>
             );
           })}
         </div>
@@ -1150,39 +1129,53 @@ export function Sidebar({ send, onNavigate, onCollapse, collapsed, onPin, onHide
 
           if (entry.kind === "item") return navLink(entry.item, false);
 
-          // A family: the STORED choice decides, always — including for the
-          // family holding the active route (a standing force-expand turned that
-          // click into a dead control). Reveal-on-entry above keeps a deep link
-          // from landing inside a collapsed family; once there, the user owns it.
-          const isActiveFamily = activeFamilyId === entry.id;
-          const collapsed = collapsedFamilies.has(entry.id);
+          // A zone: the stored choice decides, always; reveal-on-entry keeps a
+          // deep link from landing inside a collapsed zone. The heading is a
+          // non-interactive section label (the members below are the doors), so
+          // a zone whose label matches its primary member never renders two
+          // identical active rows. The chevron is the collapse control.
+          const isActiveZone = activeZoneId === entry.id;
+          const collapsed = collapsedZones.has(entry.id);
+          const target = zoneDefaultItem(entry);
+          const TargetIcon = target.icon ? GLYPH_COMPONENTS[target.icon] : undefined;
           return (
-            <div key={`fam-${entry.id}`} data-testid={`nav-family-${entry.id}`}>
-              <Button recipe="row.section"
-                type="button"
-                onClick={() => toggleFamily(entry.id)}
-                data-testid={`nav-family-toggle-${entry.id}`}
-                aria-expanded={!collapsed}
-              >
-                {collapsed ? (
-                  <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
-                )}
-                <span className="truncate">{t(`nav.family.${entry.id}`)}</span>
-                {collapsed && isActiveFamily ? (
-                  <span
-                    data-testid={`nav-family-active-dot-${entry.id}`}
-                    aria-label={t("nav.familyActiveHint")}
-                    title={t("nav.familyActiveHint")}
-                    className="ml-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                  />
-                ) : null}
-              </Button>
+            <div key={`zone-${entry.id}`} data-testid={`nav-zone-group-${entry.id}`}>
+              <div className="flex items-center gap-0.5">
+                <div
+                  data-testid={`nav-zone-${entry.id}`}
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-3 pr-2 text-left text-xs font-medium",
+                    isActiveZone ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {TargetIcon ? <TargetIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> : null}
+                  <span className="truncate">{zoneLabel(entry.id)}</span>
+                  {collapsed && isActiveZone ? (
+                    <span
+                      data-testid={`nav-zone-active-dot-${entry.id}`}
+                      aria-label={t("nav.familyActiveHint")}
+                      title={t("nav.familyActiveHint")}
+                      className="ml-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                    />
+                  ) : null}
+                </div>
+                <Button recipe="icon.sm"
+                  type="button"
+                  onClick={() => toggleZone(entry.id)}
+                  data-testid={`nav-zone-toggle-${entry.id}`}
+                  aria-label={zoneLabel(entry.id)}
+                  aria-expanded={!collapsed}
+                >
+                  {collapsed ? (
+                    <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
               {collapsed ? null : (
                 <div className="flex flex-col gap-0.5">
                   {entry.items.map((n) => navLink(n, true))}
-
                 </div>
               )}
             </div>
