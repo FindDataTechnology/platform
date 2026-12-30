@@ -9,6 +9,8 @@
 //   node scripts/domain-pattern.mjs verify --all [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs apply  --domain <id> [--write] [--upgrade] [--migrate] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs apply  --all [--write] [--upgrade] [--migrate] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs scaffold --domain <id> [--write] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs scaffold --all [--write] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs diff   --domain <id> [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs diff   <id>@<from> <id>@<to> [--json] [--repo <dir>]
 //
@@ -17,13 +19,16 @@
 import path from "node:path";
 import {
   applyAllDomainPatterns,
+  applyAllModuleScaffolds,
   applyDomainPattern,
+  applyModuleScaffold,
   diffDomainPatternPin,
   diffPatternVersions,
   loadPatternDocs,
   loadPatternMap,
   parsePatternPin,
   planDomainPattern,
+  planModuleScaffold,
   validateDomainPatterns,
   verifyAllDomainPatterns,
   verifyDomainPattern,
@@ -66,8 +71,8 @@ function main() {
     console.error(`未知参数：${args.unknown}`);
     process.exit(2);
   }
-  if (!cmd || !["list", "validate", "plan", "verify", "apply", "diff"].includes(cmd)) {
-    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--migrate] [--repo <dir>]");
+  if (!cmd || !["list", "validate", "plan", "verify", "apply", "diff", "scaffold"].includes(cmd)) {
+    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff|scaffold> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--migrate] [--repo <dir>]");
     process.exit(2);
   }
 
@@ -123,6 +128,42 @@ function main() {
     process.exit(res.ok ? 0 : 1);
   }
 
+
+  if (cmd === "scaffold") {
+    if (args.all) {
+      const res = applyAllModuleScaffolds({ root, write: Boolean(args.write) });
+      if (args.json) console.log(JSON.stringify(res, null, 2));
+      else if (res.error) console.error(`scaffold --all 失败：${res.error}`);
+      else {
+        console.log(`全量 scaffold${res.dryRun ? "（dry-run）" : "（已写入）"} ok=${res.ok} domains=${res.domains.length} written=${res.written} planned=${res.planned} blocked=${res.blocked}`);
+        for (const d of res.domains) {
+          if (d.skipped) console.log(`  skip ${d.domain}: ${d.skipped}`);
+          else if (d.error) console.log(`  error ${d.domain}: ${d.error}`);
+          else if ((d.written?.length || 0) + (d.planned?.length || 0) + (d.blocked?.length || 0) > 0) {
+            console.log(`  ${d.domain}: written=${d.written?.length || 0} planned=${d.planned?.length || 0} blocked=${d.blocked?.length || 0}`);
+          }
+        }
+      }
+      process.exit(res.ok ? 0 : 1);
+    }
+    if (!args.domain) {
+      console.error("scaffold 需要 --domain <id> 或 --all");
+      process.exit(2);
+    }
+    const res = args.write ? applyModuleScaffold({ root, domain: args.domain, write: true }) : planModuleScaffold({ root, domain: args.domain });
+    if (args.json) console.log(JSON.stringify(res, null, 2));
+    else if (res.error) console.error(`scaffold 失败：${res.error}`);
+    else if (res.skipped) console.log(`领域 ${args.domain} 已豁免：${res.skipped}`);
+    else {
+      console.log(`领域 ${args.domain} scaffold${args.write ? "（已写入）" : "（dry-run）"} ok=${res.ok} pattern=${res.pattern.id}@${res.pattern.version}`);
+      for (const m of res.modules) console.log(`  [${m.status}] ${m.moduleId} (${m.kind}) ${m.file}${m.reason ? ` — ${m.reason}` : ""}`);
+      for (const w of res.written || []) console.log(`  written: ${w.action} ${w.file}`);
+      for (const p of res.planned || []) console.log(`  planned: ${p.action} ${p.file}`);
+      for (const b of res.blocked || []) console.log(`  blocked: ${b.moduleId} ${b.file} — ${b.reason}`);
+    }
+    process.exit(res.ok ? 0 : 1);
+  }
+
   if (cmd === "plan" || cmd === "verify" || cmd === "apply") {
     if (cmd === "verify" && args.all) {
       const portfolio = verifyAllDomainPatterns({ root });
@@ -130,10 +171,10 @@ function main() {
       else if (portfolio.error) console.error(`verify --all 失败：${portfolio.error}`);
       else {
         const c = portfolio.counts;
-        console.log(`全量 verify：${c.domains} 个领域  ok=${c.ok} gap=${c.gap} exempt=${c.exempt} unpinned=${c.unpinned}  gates pass=${c.gatePass} gap=${c.gateGap} pending=${c.gatePending}`);
+        console.log(`全量 verify：${c.domains} 个领域  ok=${c.ok} gap=${c.gap} exempt=${c.exempt} unpinned=${c.unpinned}  gates pass=${c.gatePass} gap=${c.gateGap} pending=${c.gatePending} exempt=${c.gateExempt}`);
         for (const r of portfolio.rows) {
           const open = r.openGates.length ? `  open=${r.openGates.map((g) => `${g.id}(${g.status})`).join(",")}` : "";
-          console.log(`  [${r.status}] ${r.domain}  ${r.pattern ?? "-"}  pass=${r.gatesPass}/${r.gatesPass + r.gatesGap + r.gatesPending}${open}`);
+          console.log(`  [${r.status}] ${r.domain}  ${r.pattern ?? "-"}  pass=${r.gatesPass}/${r.gatesPass + r.gatesGap + r.gatesPending + (r.gatesExempt || 0)}${open}`);
         }
       }
       process.exit(portfolio.ok ? 0 : 1);
