@@ -1,0 +1,27 @@
+{
+  "schema": "ability/1",
+  "id": "connector",
+  "name": "连接器（Connector）",
+  "description": "FACET 全局版本化连接器 Ability：以可插拔 provider（默认 OpenConnector / open-connector-mt）统一托管外部系统凭据、连接绑定、PAT 授权与受控 MCP 调用，供 FACET、万星、壹座、Tide 与各类 Pack 复用；任何产品线都不拥有连接器能力本身。",
+  "owner": "finddata/facet",
+  "domain": "facet",
+  "version": "1.0.0",
+  "contract": {
+    "input": "连接器 provider 配置（默认 OpenConnector 的部署 origin 与租户 PAT）；用户/部署者的连接账号、Pack 声明的 connector_bindings（provider、operation classes）、角色映射与调用参数；访客身份或服务身份（用于代调）。",
+    "output": "按身份解析的连接状态与绑定台账（satisfied/missing/stale/unwired/unmapped/undetermined）、授权 PAT 与调用结果、OpenConnector tenant catalog/connections 的只读投影，以及可复核的 HTTP/JSON 结果。",
+    "boundary": "只定义平台级连接器能力契约、provider 选择（当前默认 OpenConnector，上游 v1.8.0 fork、Apache-2.0）与受控调用边界；不复制提供商 1.38M 行 catalog、不把某个产品线（万星/壹座/谦面/Tide）的私有桥接当作能力归属，也不在浏览器或响应中回显 token。未来 Nango 或其他实现只能作为第二 provider 接入，不改变 Ability 契约。",
+    "verifiers": [
+      "ability manifest 通过 ability/1 校验并发布到 FACET 注册表",
+      "GET /api/connector/ability 返回 selectedProvider=open-connector 与 configured 状态",
+      "连接器调用经 lib/connector-mediation.js 走 StreamableHTTP /mcp 与 service-whoami 预检，不得直接泄露 PAT"
+    ]
+  },
+  "skills": [
+    {
+      "name": "connector",
+      "content": "# 连接器（Connector Ability）\n\n## 何时使用\n当任务需要访问外部 SaaS/业务系统、管理用户或部署者的连接账号、按 Pack 声明的 `connector_bindings` 解析绑定、为 Agent/Pack 铸造或撤销连接器 PAT、或以当前访客/部署者身份发起受控连接器调用时加载本能力。\n\n## 能力归属与 provider\n- 连接器是 FACET 全局版本化 Ability（id `connector`），不是万星或任何单一产品线的私有能力。\n- 默认 provider 为 OpenConnector（`open-connector`，实现仓库 `open-connector-mt`，基于上游 v1.8.0 的 Apache-2.0 fork）；provider 契约是 `facet-connector-provider/1`。\n- 其他产品线（万星、壹座、谦面、Tide、各 Pack）只通过 Ability 引用与授权消费，不直读 `OPEN_CONNECTOR_URL`、不接触用户 token。\n\n## 执行步骤\n1. 先看能力与 provider 状态：`GET /api/connector/ability`，确认 `selectedProvider` 为 `open-connector` 且 `status.configured` 为 true；未配置时提示运维在部署 `mcp.json` 配置 connector origin，而不是在客户端硬编码地址。\n2. 管理当前用户连接账号：`GET/PUT /api/connector/connection`（多账号 slot；token 只写不回显），切换 active 用 `PUT /api/connector/connection/active`，断开用 `DELETE /api/connector/connection`。\n3. 解析 Pack 绑定：调用 `connector-bindings` 台账（`GET /api/connector/bindings`）；状态为 `missing` 时引导用户连接系统，`stale` 时重连，`unmapped` 时选择系统，`undetermined` 只能报告无法确认，不能冒充 `unwired`。\n4. 授权与调用：按需经 `connector-grants.js` / `POST /api/connector/grant` 铸造 `pack:<packId>:<bindingKey>` PAT；受控调用走 `lib/connector-mediation.js`，以 bearer + `x-oo-connector-actor-sub` 访问 provider 的 `/mcp`，调用前先做 `/api/tenant/service-whoami` 身份预检。\n5. 核对结果：`GET /api/connector/inventory` 查看 provider 返回的连接清单与 `requiredByPack`；`GET /api/connections` 查看连接中心聚合状态。\n\n## 护栏\n- 不在日志、回复、浏览器响应或 mcp.json 中写入/回显 PAT；凭据只保存在平台服务端。\n- `unregistered` 必须 fail closed，不能降级为部署者身份代调；身份提示可带 provider origin，其余错误码不要发送无效链接。\n- 不修改 `open-connector-mt` 的 `src/providers/**`，不盲目升级超出 Apache-2.0 基线的上游版本。\n- 只有真实接口返回 `ok` 或明确状态时才报告成功；连接器不可达/超时归类为明确的 `connector_unreachable` / `connector_timeout`。"
+    }
+  ],
+  "mcpServers": [],
+  "permissions": []
+}

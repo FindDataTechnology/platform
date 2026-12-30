@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 66
+version: 67
 updated: 2026-12-30
 vision: tide 是「人给意图、机器给证据」的开发舰队：目标写成产品蓝图与用户故事，故事拆成 change 与卡，卡在隔离树里并行实施，完成由确定性 gate 判，合并只在 implement/review/verify 三行证据齐备时放行；任何时刻的进度与证据都能从台账读出。
 problem: 直到今天，tide 的机制全部长在代码与台账里，没有故事级的承诺载体：派发、实施、验证、 合并准入、预算各自有命令，却没有任何一处回答「tide 向使用者承诺了什么、哪条已验证、 缺口在哪」。后果是所有自修只有机制面登记，蓝图看板永远不覆盖 tide 自身；机制退化 （例如 gate 长期 0 次 pass、unknown 被折算成 pass）也没有故事级判据能红。
@@ -1467,7 +1467,33 @@ user_stories:
     given: 一个非 Tide 的 content-demo pack 适配器注册到同一个 FACET 派发内核
     when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs facet/dispatch-kernel-routes.test.mjs
     then: 该 pack 共用同一 task_ledger 与 dispatchTask 生命周期完成；packs 清单同时列出 tide 与 content-demo，未传 pack 参数默认仍解析 tide；Tide 专属字段和四项门禁不会泄漏到通用内核
+- id: us-tide-verification-evidence-loop
+  title: 测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯
+  as_a: 产品负责人
+  i_want: 把仓内既有测试与蓝图故事/验收场景登记为固定绑定，让每次 CI 或迭代验证自动运行映射测试、留存截图和录屏、生成不可变迭代记录并回写故事证据，同时在看板客户证据页显示本次迭代的软件实际状态
+  so_that: 快速迭代不再只有代码提交和口头结论，每一次迭代都能看到哪些故事场景被真实验证、实际展示是什么样，失败或缺失会自动撤下旧证据而不是假绿
+  status: ready
+  roles:
+  - r-operator
+  links:
+    changes: []
+  acceptance:
+  - id: A1
+    given: verification/verification.yaml 登记了 blueprint/story/scenario 到测试文件/用例的绑定与证据模式
+    when: 运行 node scripts/tide-verification.mjs validate 与 node --test lib/tide-verification.test.mjs
+    then: 未知蓝图/故事/场景、缺失测试文件、重复场景绑定、mock/mixed 缺 note 一律 fail-closed；合法清单可列出映射测试并同步生成带 storyId/scenarioId、测试结果、sha256/bytes 证据附件的 iteration 记录；visual 绑定缺截图或录屏时不得判通过，篡改附件会被 verify 检出
+  - id: A2
+    given: CI 跑过映射的 node 测试与 Playwright 浏览器测试并上传 raw artifact
+    when: gates/e2e 生成原始结果，verification-evidence job 或 Tide 侧 ingest 执行 scripts/tide-verification.mjs sync/ingest
+    then: 生成 verification/iterations/<id>/iteration.json、index.json、bundle.json 与 import-receipt.json；通过场景的 criteriaHash 写入蓝图 sidecar，失败或缺失场景在本次迭代中移除旧 tide-verification sidecar 证据，且 verify 重新校验附件哈希/证据包完整性/provenance/客户投影全部通过
+  - id: A3
+    given: 一次迭代已经生成带截图和录屏的客户可见证据包
+    when: 打开看板客户证据页或迭代目录的 customer-view.html，并运行 node --test facet/tide-verification-route.test.mjs e2e/tide-verification-evidence.spec.js
+    then: /api/tide/evidence-bundles 与 /api/tide/evidence-bundle 返回该迭代包，页面展示蓝图故事场景标题、通过状态、截图与录屏入口；e2e 用例真实渲染证据页并留存截图与录屏附件
 history:
+- version: 67
+  date: '2026-12-30'
+  note: "新增 us-tide-verification-evidence-loop：把既有测试与蓝图故事/验收场景固定绑定（verification/verification.yaml），CI 跑映射 node/Playwright 测试并留截图/录屏，sync/ingest 生成不可变迭代记录、客户证据包与 CI provenance 回执，并把通过场景 criteriaHash 写入蓝图 sidecar，失败/缺失自动撤下旧 CI 证据；同步写入 Tide 写代码原则与 docs/tide/verification-evidence.md。"
 - version: 66
   date: '2026-12-30'
   note: "fast-sprint 默认集中验证 workflow 切回全量 ci.yml 后的真实端到端收尾：公开快照 CI 基线修复（model-training locale、rbac host 清单、Dockerfile facet modules、unit shard1/4/5/6/8 夹具与数据、pack dashboard 无 PG 夹具鉴权、research-lean-proof README 脱敏、AbilityPortfolioBoard 多余 hook 依赖）并落地迭代记录 docs/tide/iterations/tide-workflow-governance-20261230/；batch-5 16/17 job success（全 unit shard + 4 e2e shard 绿），聚合门禁暴露的 facet-pack-dashboard-ia 403 以 27313455e7 修复，batch-11 最终复验 17/17 job success（verified commit 433ad465de，快照 82b2d73f8，run 52658132410），公开快照再经公开 main 全量 ci.yml 验证；保持 ready 不伪造 verified。"

@@ -1,0 +1,43 @@
+{
+  "schema": "verify-evidence-customer/1",
+  "bundleId": "tide-iteration-local-20261230-evidence-loop",
+  "title": "迭代验证证据 local-20261230-evidence-loop",
+  "outcome": "pass",
+  "outcomeLabel": "已通过验收",
+  "summary": "6/6 个蓝图场景绑定通过；commit c2934f13aa",
+  "highlights": [
+    "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯（A3）"
+  ],
+  "verifiedAt": "2026-12-30T03:28:02.634Z",
+  "environment": "local verification",
+  "scenarios": [
+    {
+      "id": "verification-loop-browser",
+      "title": "测试与蓝图故事固定绑定，CI 验证证据按迭代回写并可追溯",
+      "result": "pass",
+      "evidenceMode": "mock",
+      "note": "Playwright 用例在本地 facet shell 中通过路由 mock 提供迭代客户证据包，真实渲染看板客户证据页并录制测试录屏。",
+      "expected": "一次迭代已经生成带截图和录屏的客户可见证据包；打开看板客户证据页或迭代目录的 customer-view.html，并运行 node --test facet/tide-verification-route.test.mjs e2e/tide-verification-evidence.spec.js；/api/tide/evidence-bundles 与 /api/tide/evidence-bundle 返回该迭代包，页面展示蓝图故事场景标题、通过状态、截图与录屏入口；e2e 用例真实渲染证据页并留存截图与录屏附件",
+      "actual": "1 个测试选择器通过，2 个证据附件",
+      "artifacts": [
+        {
+          "id": "a1-screenshot",
+          "kind": "screenshot",
+          "caption": "看板客户证据页展示迭代截图与录屏入口 — screenshot",
+          "url": "artifacts/verification-loop-browser/01-screenshot.png",
+          "sha256": "bdb7d637c08c44cf7d491f0481de7b85c35f2c0b907a1ce353336243c7d8aa94",
+          "bytes": 111391
+        },
+        {
+          "id": "a2-video",
+          "kind": "video",
+          "caption": "看板客户证据页展示迭代截图与录屏入口 — video",
+          "url": "artifacts/verification-loop-browser/02-video.webm",
+          "sha256": "927cd8783e9a677269d479ab6fbdfbaef0d90091f3b6b3a1363ca96b7cd9d34c",
+          "bytes": 161974
+        }
+      ]
+    }
+  ],
+  "redactions": []
+}
