@@ -20,14 +20,17 @@ import PageHeader from "@/components/PageHeader";
 // own copy of both, which is exactly how the mini-program ended up with a
 // hand-rolled flatMap that skipped the lane-priority fix.
 import {
+  classifyInboxFailure,
+  inboxActionBody,
+  inboxIsReadonly,
   itemsInBucket,
+  resolveInboxChoice,
   type InboxAction,
   type InboxItem,
   type InboxPayload,
 } from "@platform/core";
 import { authHeaders, refreshToken } from "@/lib/auth";
 import { baseUrl } from "@/lib/config";
-import { resolveChoice } from "@/lib/inbox-choice";
 
 type Segment = "waiting" | "inflight";
 
@@ -102,17 +105,23 @@ export default function InboxPage() {
     setBusy(key);
     setNotice(null);
     try {
-      const body: Record<string, unknown> = {};
-      if (action.op === "approve" || action.op === "amend") {
-        body.choice = resolveChoice(item, choiceByItem[item.itemRef]);
-      }
+      const body = inboxActionBody(item, action, choiceByItem[item.itemRef]);
       const r = await request(action.endpoint, { method: action.method, body });
       if (r.status >= 200 && r.status < 300) {
         setNotice(`${item.title}：${action.label} 已确认`);
         await load();
       } else {
-        const msg = (r.data as { error?: string } | null)?.error ?? `HTTP ${r.status}`;
+        const fail = classifyInboxFailure(r.status, r.data);
+        const msg =
+          fail.kind === "conflict"
+            ? "已被其他裁定先落定（首次裁定生效），已刷新"
+            : fail.kind === "forbidden"
+              ? "无权限处置该事项（只读）"
+              : fail.kind === "not_found"
+                ? "该事项已不存在（可能已被处理或撤回）"
+                : fail.detail;
         setNotice(`${item.title}：${action.label} 未成功 —— ${msg}`);
+        if (fail.kind === "conflict" || fail.kind === "forbidden" || fail.kind === "not_found") await load();
       }
     } catch (e) {
       setNotice(`${item.title}：${action.label} 未成功 —— ${(e as Error).message}`);
@@ -199,7 +208,8 @@ export default function InboxPage() {
               const other = it.actions.find((a) => a.op !== "approve" && a.op !== "accept" && a.op !== "reject" && a.op !== "amend" && a.op !== "evaluate");
               const evalAction = it.actions.find((a) => a.op === "evaluate");
               const options = it.options ?? [];
-              const choiceValue = resolveChoice(it, choiceByItem[it.itemRef]);
+              const readonly = inboxIsReadonly(it);
+              const choiceValue = resolveInboxChoice(it, choiceByItem[it.itemRef]);
               const choiceIdx = Math.max(0, options.findIndex((o) => o.value === choiceValue));
               return (
                 <View key={`${it.laneId}:${it.itemRef}`} className="command-card" data-testid={`mp-inbox-item-${it.itemRef}`}>
@@ -234,6 +244,11 @@ export default function InboxPage() {
                         <Text className="inbox-choice-text">裁决选项：{options[choiceIdx]?.label ?? choiceValue} ▾</Text>
                       </View>
                     </Picker>
+                  ) : null}
+                  {readonly ? (
+                    <Text className="command-card-line inbox-readonly" data-testid={`mp-inbox-readonly-${it.itemRef}`}>
+                      只读：这一项当前没有可执行动作（不归你拍板，或被策略锁定）
+                    </Text>
                   ) : null}
                   <View className="inbox-actions">
                     {approve ? (

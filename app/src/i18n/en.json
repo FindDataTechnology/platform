@@ -361,7 +361,12 @@
       "failed": "Evaluated · not passed",
       "unevaluated": "Not evaluated (never counts as passed)",
       "unevaluable": "Not evaluable (missing evidence scenario) — reject or add evidence"
-    }
+    },
+    "chooseHint": "Ruling option",
+    "readonly": "Read-only: no action is available to you on this item",
+    "conflict": "{{title}} was already resolved by another ruling (first resolution wins) — refreshed",
+    "forbidden": "{{title}}: your account cannot act on this item (read-only)",
+    "notFound": "{{title}} no longer exists (already handled or withdrawn)"
   },
   "zhiyu": {
     "meeting": {

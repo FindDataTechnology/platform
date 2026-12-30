@@ -7208,7 +7208,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ 已处置",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "已被别的裁定先落定（首次裁定生效）",
+      "forbidden": "无权处置该项",
+      "notFound": "事项已不存在"
     }
   },
   "flows": {

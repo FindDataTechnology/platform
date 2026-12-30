@@ -247,6 +247,11 @@ export * from "./lib/file-ref";
 // program so the three clients cannot invent three inboxes.
 export * from "./inbox";
 
+// Inbox decide semantics (choice precedence, action body, 409/403/404 meaning,
+// read-only cards) — one implementation for web, mini program and native.
+export * from "./inbox-decide";
+export type { InboxChoiceSource, InboxFailure, InboxFailureKind } from "./inbox-decide";
+
 // Candidate evaluation status, one derivation shared by the inbox and the
 // tuning page (openspec: honest-skill-eval-status).
 export * from "./lib/skill-eval-status";

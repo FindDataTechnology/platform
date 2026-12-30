@@ -15,9 +15,14 @@ import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl, ScrollView
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import {
+  classifyInboxFailure,
   fetchInbox,
+  inboxActionBody,
+  inboxIsReadonly,
   itemsInBucket,
+  resolveInboxChoice,
   runAction,
+  type InboxAction,
   type InboxItem,
   type InboxPayload,
 } from "@platform/core";
@@ -37,6 +42,9 @@ export default function InboxScreen() {
   const [segment, setSegment] = useState<Segment>("waiting");
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Which option a ruling submits, per itemRef. Without this a ruling with
+  // several options could only ever take the server recommendation.
+  const [choiceByItem, setChoiceByItem] = useState<Record<string, string>>({});
   // Publish the badge count from the same envelope this screen renders: the
   // tab badge and the 等你 segment are one number, and it moves the moment an
   // approval lands (no waiting for the 60s poll).
@@ -70,23 +78,32 @@ export default function InboxScreen() {
     void load();
   }, [load]);
 
-  const act = async (item: InboxItem, op: string) => {
-    const action = item.actions.find((a) => a.op === op);
-    if (!action) return;
-    setBusy(`${item.itemRef}:${op}`);
+  const act = async (item: InboxItem, action: InboxAction) => {
+    setBusy(`${item.itemRef}:${action.op}`);
     setNotice(null);
     try {
-      const body: Record<string, unknown> = {};
-      if (op === "approve" || op === "amend") {
-        body.choice = item.recommendation ?? item.options?.[0]?.value ?? "";
-      }
+      const body = inboxActionBody(item, action, choiceByItem[item.itemRef]);
       const res = await runAction(action, body, item.actions);
       if (res.ok) {
         setNotice(t("inbox.done", { title: item.title, action: action.label }));
         await load();
       } else {
-        const data = res.data as { error?: string } | null;
-        setNotice(t("inbox.failed", { title: item.title, error: data?.error ?? `HTTP ${res.status}` }));
+        const fail = classifyInboxFailure(res.status, res.data);
+        // 409 first-resolution-wins / 403 not owner / 404 gone are states, not
+        // opaque failures: say what happened, then re-read the ledger so the
+        // card reflects the ruling that actually landed.
+        if (fail.kind === "conflict") {
+          setNotice(t("inbox.conflict", { title: item.title }));
+          await load();
+        } else if (fail.kind === "forbidden") {
+          setNotice(t("inbox.forbidden", { title: item.title }));
+          await load();
+        } else if (fail.kind === "not_found") {
+          setNotice(t("inbox.notFound", { title: item.title }));
+          await load();
+        } else {
+          setNotice(t("inbox.failed", { title: item.title, error: fail.detail }));
+        }
       }
     } catch (e) {
       setNotice(t("inbox.failed", { title: item.title, error: String((e as Error)?.message ?? e) }));
@@ -151,14 +168,43 @@ export default function InboxScreen() {
                   <Text style={styles.evidenceText}>{JSON.stringify(item.evidence, null, 2)}</Text>
                 </ScrollView>
               ) : null}
+              {(item.options ?? []).length > 0 ? (
+                <View style={styles.choices} testID={`inbox-choice-${item.itemRef}`}>
+                  <Text style={styles.chooseHint}>{t("inbox.chooseHint")}</Text>
+                  <View style={styles.choiceRow}>
+                    {(item.options ?? []).map((o) => {
+                      const active = resolveInboxChoice(item, choiceByItem[item.itemRef]) === o.value;
+                      return (
+                        <Pressable
+                          key={o.value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          testID={`inbox-choice-${item.itemRef}-${o.value}`}
+                          disabled={busy !== null}
+                          onPress={() => setChoiceByItem((m) => ({ ...m, [item.itemRef]: o.value }))}
+                          style={[styles.choiceChip, active && styles.choiceChipOn]}
+                        >
+                          <Text style={[styles.choiceText, active && styles.choiceTextOn]}>{o.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+              {inboxIsReadonly(item) ? (
+                <Text style={styles.readonly} testID={`inbox-readonly-${item.itemRef}`}>
+                  {t("inbox.readonly")}
+                </Text>
+              ) : null}
               <View style={styles.actions}>
                 {item.actions
                   .filter((a) => a.op !== "evaluate")
                   .map((a) => (
                     <Pressable
                       key={a.op}
+                      accessibilityRole="button"
                       disabled={busy !== null}
-                      onPress={() => void act(item, a.op)}
+                      onPress={() => void act(item, a)}
                       style={[styles.btn, (a.op === "reject" || a.op === "reopen") && styles.btnGhost]}
                     >
                       <Text style={styles.btnText}>
@@ -179,7 +225,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   title: { fontSize: 18, fontWeight: "600", color: palette.ink, paddingHorizontal: 16, paddingVertical: 10 },
   segments: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-  segment: { borderRadius: 8, borderWidth: 1, borderColor: palette.line, paddingHorizontal: 10, paddingVertical: 6 },
+  segment: { minHeight: 44, justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: palette.line, paddingHorizontal: 10, paddingVertical: 6 },
   segmentOn: { borderColor: palette.primary, backgroundColor: "#EEF1FE" },
   segmentText: { fontSize: 12, color: palette.muted },
   segmentTextOn: { color: palette.primary, fontWeight: "600" },
@@ -205,7 +251,31 @@ const styles = StyleSheet.create({
   evidence: { marginTop: 6, maxHeight: 120, backgroundColor: palette.codeBg, borderRadius: 6, padding: 8 },
   evidenceText: { fontSize: 11, color: palette.ink, fontFamily: "Menlo" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  btn: { borderRadius: 8, backgroundColor: palette.primary, paddingHorizontal: 12, paddingVertical: 7 },
+  choices: { marginTop: 8 },
+  chooseHint: { fontSize: 11, color: palette.muted, marginBottom: 4 },
+  choiceRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choiceChip: {
+    minHeight: 44,
+    justifyContent: "center",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  choiceChipOn: { borderColor: palette.primary, backgroundColor: palette.primary },
+  choiceText: { fontSize: 12, color: palette.ink },
+  choiceTextOn: { color: "#FFFFFF", fontWeight: "600" },
+  readonly: { marginTop: 10, fontSize: 12, color: palette.muted },
+  btn: {
+    minHeight: 44,
+    justifyContent: "center",
+    borderRadius: 8,
+    backgroundColor: palette.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
   btnGhost: { backgroundColor: "transparent", borderWidth: 1, borderColor: palette.line },
   btnText: { fontSize: 12, color: palette.ink },
 });

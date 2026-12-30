@@ -32,11 +32,11 @@
       "sourceCommit": "a2729b3212b8cf28c8f4472c6939879aa82d5a55"
     },
     "/settings": {
-      "initialJsBytes": 1624026,
-      "lcpMs": 112,
+      "initialJsBytes": 1628385,
+      "lcpMs": 104,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T06:49:51.867Z",
-      "sourceCommit": "a2729b3212b8cf28c8f4472c6939879aa82d5a55"
+      "recordedAt": "2026-12-30T15:50:00.000Z",
+      "sourceCommit": "0e775d60efccee45d9a8da370292f20f1ae900d3"
     },
     "/fleet": {
       "initialJsBytes": 1636574,

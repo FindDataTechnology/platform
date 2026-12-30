@@ -7208,7 +7208,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ traité",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "Déjà tranché par une autre décision (première résolution gagne)",
+      "forbidden": "Aucune autorisation pour cet élément",
+      "notFound": "L'élément n'existe plus"
     }
   },
   "flows": {

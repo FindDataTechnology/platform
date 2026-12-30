@@ -7208,7 +7208,10 @@
     },
     "receipt": {
       "ok": "{{ref}} ✓ hecho",
-      "failed": "{{ref}} ✗ {{error}}"
+      "failed": "{{ref}} ✗ {{error}}",
+      "conflict": "Ya fue resuelto por otra decisión (gana la primera)",
+      "forbidden": "Sin permiso para actuar sobre este elemento",
+      "notFound": "El elemento ya no existe"
     }
   },
   "flows": {

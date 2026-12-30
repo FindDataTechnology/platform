@@ -927,6 +927,104 @@ export function renderMobileBackMarkdown(section) {
   return lines;
 }
 
+// ── phone inbox decide semantics (S-mobile-inbox-decide A1/A2) ───────────────
+//
+// The read half of the inbox lives in packages/core/src/inbox.ts. The DECIDE
+// half used to be copied per client: web inlined the choice precedence, the
+// mini program kept lib/inbox-choice.ts, and the native app had no option
+// picker at all (always recommendation ?? options[0]); failures were printed
+// as raw "HTTP 409" / "HTTP 403" instead of "already decided by someone else"
+// vs "no permission"; and a card with no executable action rendered an empty
+// button row instead of a read-only reason.
+//
+// This section pins that all three clients go through the kernel's
+// inbox-decide.ts for choice/body/failure meaning, that the two phone clients
+// render the read-only reason, and that no client grew a local copy of the
+// choice rule again. The kernel's own rules are pinned by test/mobile-inbox-decide.test.mjs.
+
+export const MOBILE_INBOX_SCHEMA = "mobile-inbox-decide-parity/1";
+export const MOBILE_INBOX_CORE_REL = "packages/core/src/inbox-decide.ts";
+export const MOBILE_INBOX_EXPORTS = Object.freeze([
+  "resolveInboxChoice",
+  "inboxActionBody",
+  "classifyInboxFailure",
+  "inboxExecutableActions",
+  "inboxIsReadonly",
+]);
+export const MOBILE_INBOX_CLIENTS = Object.freeze({
+  web: { file: "web/src/pages/InboxPage.tsx", readonly: false },
+  miniapp: { file: "miniapp/src/pages/inbox/index.tsx", readonly: true },
+  app: { file: "app/src/app/(tabs)/inbox.tsx", readonly: true },
+});
+/** Old per-client copies of the choice rule; must stay deleted. */
+export const MOBILE_INBOX_STRAY_RULES = Object.freeze(["miniapp/src/lib/inbox-choice.ts"]);
+
+/** Evaluate the inbox-decide contract across kernel + three clients. Pure. */
+export function evaluateMobileInbox({ coreSource, clients = {}, strayFiles = [] } = {}) {
+  const problems = [];
+  const exported = parseCoreExports(coreSource ?? "");
+  if (!coreSource) {
+    problems.push(`待办拍板内核缺失（${MOBILE_INBOX_CORE_REL}）——三端又会各写一套 choice/失败语义`);
+  } else {
+    for (const name of MOBILE_INBOX_EXPORTS) {
+      if (!exported.has(name)) problems.push(`内核不再导出 ${name}`);
+    }
+  }
+  const states = {};
+  for (const [client, decl] of Object.entries(MOBILE_INBOX_CLIENTS)) {
+    const source = clients[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 待办页缺失（${decl.file}）`);
+      states[client] = { wired: false, missing: ["页面缺失"] };
+      continue;
+    }
+    const src = stripComments(source);
+    const missing = [];
+    if (!/from\s+"@platform\/core"/.test(src)) missing.push("没有从 @platform/core 引入");
+    for (const fn of ["inboxActionBody", "resolveInboxChoice", "classifyInboxFailure"]) {
+      if (!new RegExp(`\\b${fn}\\s*\\(`).test(src)) missing.push(`没有调用 ${fn}`);
+    }
+    if (decl.readonly && !/\binboxIsReadonly\s*\(/.test(src)) {
+      missing.push("没有把无动作卡片判成只读（inboxIsReadonly）——A2 要求显示只读与原因");
+    }
+    for (const kind of ["conflict", "forbidden"]) {
+      if (!new RegExp(`["']${kind}["']`).test(src)) missing.push(`没有区分 ${kind} 语义（409 已被别人裁定 / 403 无权限）`);
+    }
+    if (/body\.choice\s*=/.test(src) || /\brecommendation\s*\?\?\s*[^\n]*options/.test(src)) {
+      missing.push("仍在页面里自己拼 choice/recommendation 优先级（应走 inboxActionBody / resolveInboxChoice）");
+    }
+    states[client] = { wired: missing.length === 0, missing };
+    for (const m of missing) problems.push(`${client}: ${m}`);
+  }
+  for (const f of strayFiles) {
+    problems.push(`仍有第二份选项规则副本 ${f}（应统一走内核 resolveInboxChoice）`);
+  }
+  return {
+    schema: MOBILE_INBOX_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_INBOX_CORE_REL,
+    strayRules: [...MOBILE_INBOX_STRAY_RULES],
+    clients: states,
+    problems,
+  };
+}
+
+/** Render the inbox-decide section of the parity report. */
+export function renderMobileInboxMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机待办拍板（选项 / 冲突语义 / 只读说明三端一套）", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`）`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  for (const [client, st] of Object.entries(section.clients ?? {})) {
+    lines.push(`- ${client}：${st.wired ? "已接内核（choice/body/失败语义/只读）" : `缺 ${st.missing.length} 项`}`);
+  }
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 /**
  * Pure classification evaluation. Inputs are the parsed inventories plus the
  * manifest object. Returns items/problems/unclassified/candidates.
@@ -1088,11 +1186,12 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，待办拍板 ${report.mobileInbox ? (report.mobileInbox.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
   lines.push(...renderMobileBackMarkdown(report.mobileBack));
+  lines.push(...renderMobileInboxMarkdown(report.mobileInbox));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1297,6 +1396,16 @@ export function runParityGate({
     appRoutes,
     rawBackProblems,
   });
+  // Inbox decide semantics: choice/body/failure meaning from the kernel.
+  const inboxCoreFile = path.join(ws, MOBILE_INBOX_CORE_REL);
+  const inboxCoreSource = existsSync(inboxCoreFile) ? readFileSync(inboxCoreFile, "utf8") : "";
+  const inboxClients = {};
+  for (const [client, decl] of Object.entries(MOBILE_INBOX_CLIENTS)) {
+    const abs = path.join(ws, decl.file);
+    inboxClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const strayInbox = MOBILE_INBOX_STRAY_RULES.filter((rel) => existsSync(path.join(ws, rel)));
+  const mobileInbox = evaluateMobileInbox({ coreSource: inboxCoreSource, clients: inboxClients, strayFiles: strayInbox });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1323,6 +1432,11 @@ export function runParityGate({
   if (!mobileBack.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileBack.problems];
+  }
+  report.mobileInbox = mobileInbox;
+  if (!mobileInbox.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileInbox.problems];
   }
 
   let written = null;

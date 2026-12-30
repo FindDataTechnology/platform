@@ -361,7 +361,12 @@
       "failed": "已评测 · 未通过",
       "unevaluated": "未评测（不视为通过）",
       "unevaluable": "不可评测（缺证据场景）——建议驳回或补充证据"
-    }
+    },
+    "chooseHint": "裁决选项",
+    "readonly": "只读：这一项当前没有可执行动作（不归你拍板，或被策略锁定）",
+    "conflict": "{{title}} 已被别的裁定先落定（首次裁定生效），已刷新",
+    "forbidden": "{{title}}：当前账号无权处置这一项（只读）",
+    "notFound": "{{title}} 已不存在（可能已被处理或撤回）"
   },
   "zhiyu": {
     "meeting": {
