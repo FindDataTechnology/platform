@@ -54,7 +54,7 @@ test("profile carries explicit deny rules after the allow block", () => {
 
 test("doubao 自己的会话库 ~/Doubao/chats 在 deny 之后单独放行，~/Doubao 其余仍然禁写", () => {
   const { home, cwd } = world();
-  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin" });
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin", sandboxExecPath: process.execPath });
   const chats = path.join(home, "Doubao", "chats");
   assert.deepEqual(policy.writeReAllows, [chats], "只开 chats 这一个子目录");
   assert.ok(!policy.writeRoots.includes(path.join(home, "Doubao")), "整棵 ~/Doubao 不在写根里");
