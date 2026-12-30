@@ -1,5 +1,11 @@
 # Changelog
 
+#### Changed
+
+- 额度打满的修复（`packages/facet-kernel/src/work.js`：`failureRetryAt` + `quota_rearm`/`quota_backoff`）随新 bundle 铺到三台 ACP 节点（`win-admin` / `win-xinru2-acp` / `win-xinru3`，`facet.js` sha256 前 12 位均为 `173A3D5D46AE`），三台心跳 ≤20s。
+- 真卡复验（win-admin 账号正处额度冷却）：`win-admin-quota-rearm-1` 结算为 `state=pending`、`failureClass=quota_exhausted`、`failureRetryAt=nextAt=2027-01-04T20:53:00Z`（本地 2027-01-05 04:53）、`quotaRearms=1`——不再是 `predicate_failed` 永久判死。对照：xinru3 账号有额度，`win-xinru3-quota-rearm-2` 走通 ACP 判 `committed`。
+- 铺包时发现两条环境事实（写进 `docs/verification/quota-recovery-window.md`）：卡片默认 `FACET_WORK_GIT_DELIVERY=1`，而 xinru3 的项目目录没有 git origin，任何未 `input.gitDelivery:false` 的卡会在起 ACP 之前就以 `GIT_FETCH_FAILED` 判 `agent_failed`；win-admin 的 npm 装法吃不下 `npm i <tgz>`（`Invalid Version:`），改为解包覆盖 dist。
+
 #### Added
 
 - `scripts/onboard-acp-node.sh`：把「接一台 Windows 机器成 doubao-acp 执行节点」从一台一遍的手工流程收敛成一条命令，`check` 只预检不动机器、`onboard` 走预检→停同机旧节点→下发 bootstrap→注册→台账验收。验收不认「台账里有这个 nodeId」，必须 online、能力含 `doubao-acp`、且心跳在 90s 内是新的，避免残留心跳被当成成功。
