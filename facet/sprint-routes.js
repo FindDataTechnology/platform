@@ -51,6 +51,7 @@ import { globalSlotStatus, landLockStatus, resolveDispatchDir as resolveSlotDisp
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../lib/tide-telemetry.js";
 import { buildModeScorecards, evaluateRun, latestBatchCi } from "../lib/tide-evaluation.js";
 import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
+import { loadDispatchHealth } from "../lib/tide-dispatch-health.js";
 import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
 import { evaluateBenchmarkReport } from "../lib/tide-mode-benchmark.js";
@@ -298,7 +299,8 @@ export function buildTideMonitorPayload({ env = process.env, now = Date.now(), r
   const events = readTideEvents({ env, limit: 10_000 });
   const workstreams = listWorkstreams({ dispatchDir });
   const modeDrifts = listWorkstreamModeDrifts({ env, dispatchDir, repoRoot });
-  const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now, alertState: undefined });
+  const dispatch = loadDispatchHealth({ now });
+  const health = buildTideHealth({ records: history.records, events, workstreams, modeDrifts, now, alertState: undefined, dispatch });
   const scorecards = buildModeScorecards(history.records, { events, generatedAt: now });
   return {
     ok: true,
@@ -309,6 +311,7 @@ export function buildTideMonitorPayload({ env = process.env, now = Date.now(), r
     eventSummary: summarizeTideEvents(events),
     recentEvents: events.slice(-80),
     health,
+    dispatch,
     scorecards,
     modeDrifts,
     workstreams: workstreams.map((ws) => ({

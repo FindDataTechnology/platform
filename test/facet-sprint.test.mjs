@@ -12,12 +12,18 @@ import { selectSprintCandidates, runSessionWithQuotaContinue, parseSprintResult,
 
 const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../facet/cli/facet.js");
 
+const EMPTY_DEV_MODES_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "facet-sprint-test-empty-modes-"));
+
 function runCli(argv, deps = {}) {
   const out = [];
   const errs = [];
   // Tests should not depend on the host disk: default the low-disk threshold
   // to 0 unless the test explicitly injects its own disk-policy env.
+  // Temp test repos intentionally carry no modes/ directory; pin an empty
+  // modes dir so the runtime's built-in fallback does not change fixtures
+  // that assert a no-mode sprint (no doc gate, no auto-integrate).
   const env = deps.env ?? { ...process.env };
+  if (!env.TIDE_DEV_MODES_DIR && !env.FACET_DEV_MODES_DIR) env.TIDE_DEV_MODES_DIR = EMPTY_DEV_MODES_DIR;
   if (env.FACET_SPRINT_MIN_FREE_MB === undefined) env.FACET_SPRINT_MIN_FREE_MB = "0";
   return sprintMain(argv, {
     ...deps,

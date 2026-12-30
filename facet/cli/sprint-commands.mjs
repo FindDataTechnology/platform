@@ -743,8 +743,55 @@ function isInsideWorktree(dir) {
   return Boolean(dir) && fs.existsSync(dir) && tryGit(dir, ["rev-parse", "--is-inside-work-tree"]) === "true";
 }
 
+function appendWorktreeExcludes(worktree, patterns = []) {
+  try {
+    const wanted = patterns.map((p) => String(p ?? "").trim()).filter(Boolean);
+    if (!wanted.length) return false;
+    const rel = (tryGit(worktree, ["rev-parse", "--git-path", "info/exclude"]) || "").trim();
+    if (!rel) return false;
+    const excludePath = path.isAbsolute(rel) ? rel : path.resolve(worktree, rel);
+    fs.mkdirSync(path.dirname(excludePath), { recursive: true });
+    const existing = fs.existsSync(excludePath) ? fs.readFileSync(excludePath, "utf8") : "";
+    const lines = existing.split(/\r?\n/);
+    const missing = wanted.filter((name) => !lines.includes(name));
+    if (missing.length) {
+      const prefix = existing && !existing.endsWith("\n") ? `${existing}\n` : existing;
+      fs.writeFileSync(excludePath, `${prefix}${missing.join("\n")}\n`, "utf8");
+    }
+    return true;
+  } catch { return false; }
+}
+
+function excludeRuntimeNoise(worktree) {
+  appendWorktreeExcludes(worktree, [...NOISE_PATHS]);
+}
+
+function seedBuiltinObjects(worktree) {
+  try {
+    const objectsRoot = path.join(worktree, "objects");
+    if (fs.existsSync(path.join(objectsRoot, "registry", "index.json"))) return;
+    const builtinRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../objects");
+    if (!fs.existsSync(path.join(builtinRoot, "registry", "index.json"))) return;
+    fs.mkdirSync(objectsRoot, { recursive: true });
+    const seeded = [];
+    for (const sub of ["templates", "registry"]) {
+      const src = path.join(builtinRoot, sub);
+      const dest = path.join(objectsRoot, sub);
+      if (!fs.existsSync(src)) continue;
+      if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
+      fs.cpSync(src, dest, { recursive: true });
+      seeded.push(`objects/${sub}/`);
+    }
+    appendWorktreeExcludes(worktree, seeded);
+  } catch { /* built-in object templates are optional for file-only modes */ }
+}
+
 function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
-  if (isInsideWorktree(worktree)) return { created: false, worktree };
+  if (isInsideWorktree(worktree)) {
+    excludeRuntimeNoise(worktree);
+    seedBuiltinObjects(worktree);
+    return { created: false, worktree };
+  }
   if (fs.existsSync(worktree)) {
     tryGit(repo, ["worktree", "remove", "--force", worktree], { timeout: 30000 });
     fs.rmSync(worktree, { recursive: true, force: true });
@@ -758,6 +805,8 @@ function ensureWorktree({ repo, baseRef, worktree, label = "packet" }) {
   if (out.status !== 0) {
     throw Object.assign(new Error(`worktree add failed for ${label}: ` + String((out.stderr || out.stdout || "")).trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" });
   }
+  excludeRuntimeNoise(worktree);
+  seedBuiltinObjects(worktree);
   return { created: true, worktree };
 }
 
@@ -779,13 +828,19 @@ async function removeWorktreeAsync({ repo, worktree, timeoutMs = 120000 }) {
 }
 
 async function ensureWorktreeAsync({ repo, baseRef, worktree, label = "packet", timeoutMs = 300000 }) {
-  if (await isInsideWorktreeAsync(worktree)) return { created: false, worktree };
+  if (await isInsideWorktreeAsync(worktree)) {
+    excludeRuntimeNoise(worktree);
+    seedBuiltinObjects(worktree);
+    return { created: false, worktree };
+  }
   if (fs.existsSync(worktree)) await removeWorktreeAsync({ repo, worktree, timeoutMs: 30000 });
   await fs.promises.mkdir(path.dirname(worktree), { recursive: true });
   const out = await gitAsync(repo, ["worktree", "add", "--detach", worktree, baseRef], { timeout: timeoutMs });
   if (!out.ok) {
     throw Object.assign(new Error(`worktree add failed for ${label}: ` + String(out.stderr || out.stdout || out.error || "timeout").trim().slice(-500)), { code: "SPRINT_WORKTREE_FAILED" });
   }
+  excludeRuntimeNoise(worktree);
+  seedBuiltinObjects(worktree);
   return { created: true, worktree };
 }
 

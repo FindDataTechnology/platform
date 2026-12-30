@@ -11,10 +11,11 @@ import { deriveSprintEvents } from "../lib/tide-run-events.js";
 import { saveSprintRecord, readSprintRecord } from "../lib/facet-sprint.js";
 import { evaluateRun, buildModeScorecards, wilsonInterval } from "../lib/tide-evaluation.js";
 import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
+import { buildDispatchHealth, readDispatchLedgerSnapshot } from "../lib/tide-dispatch-health.js";
 import { runBaselineRow, loadBenchmarkRecords, selectBenchmarkRows } from "../lib/tide-benchmark-runner.js";
 import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
-import { createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark } from "../lib/tide-mode-benchmark.js";
+import { benchmarkTagsOf, createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark, validateBenchmarkPlan } from "../lib/tide-mode-benchmark.js";
 import { normalizeTaskProfile, inferTaskProfile } from "../lib/tide-task-profile.js";
 import { createWorkstream, saveWorkstream, readWorkstream } from "../lib/tide-workstreams.js";
 import { listDevModes, loadDevModeSnapshot } from "../lib/development-modes.js";
@@ -347,6 +348,8 @@ test("benchmark baseline runner executes an isolated worktree and feeds strict r
   tideRec.benchmark.arm = "fast-sprint";
   tideRec.mode = "fast-sprint";
   tideRec.modeSnapshot = { id: "fast-sprint", version: "1.2.0" };
+  assert.equal(rec.packets[0].usage.totalTokens, 42);
+  assert.equal(rec.usage.totalTokens, 42);
   const report = evaluateBenchmarkReport({ plan, records: [...loadBenchmarkRecords(plan.id, { dir: benchDir }), tideRec] });
   assert.equal(report.status, "complete");
   assert.equal(report.cells.length, 2);
@@ -501,4 +504,97 @@ test("API builders expose monitor, run evaluation, scorecards, router and benchm
   assert.equal(bench.ok, true);
   assert.equal(bench.report.taggedRuns, 1);
   assert.equal(bench.report.status, "insufficient_samples");
+});
+
+test("paired benchmark supports multi-packet runs tagged per packet and validates plans", () => {
+  const plan = createBenchmarkPlan({
+    id: "bench-packet-level",
+    tasks: [
+      { id: "task-a", goal: "change a" },
+      { id: "task-b", goal: "change b" },
+    ],
+    arms: [
+      { id: "single-agent-direct", kind: "baseline" },
+      { id: "fast-sprint", kind: "tide", mode: "fast-sprint" },
+    ],
+    requiredSamples: 1,
+  });
+  const baseA = tagRunForBenchmark(makeCompletedExample("base-a", { ci: true }), { benchmarkId: plan.id, taskId: "task-a", arm: "single-agent-direct" });
+  const baseB = tagRunForBenchmark(makeCompletedExample("base-b", { ci: true }), { benchmarkId: plan.id, taskId: "task-b", arm: "single-agent-direct" });
+  const multi = makeCompletedExample("tide-multi", { ci: true, landed: false });
+  multi.packets[0].id = "pkt-a";
+  multi.packets[1].id = "pkt-b";
+  multi.packets[1].status = "integrated";
+  multi.packets[1].changedFiles = ["b.js"];
+  const tagged = tagRunForBenchmark(multi, { benchmarkId: plan.id, taskId: "task-a", arm: "fast-sprint", sample: 1, packetId: "pkt-a" });
+  const taggedBoth = tagRunForBenchmark(tagged, { benchmarkId: plan.id, taskId: "task-b", arm: "fast-sprint", sample: 1, packetId: "pkt-b" });
+  assert.equal(benchmarkTagsOf(taggedBoth).length, 2);
+  assert.equal(taggedBoth.benchmark.packetId, "pkt-b");
+  const report = evaluateBenchmarkReport({ plan, records: [baseA, baseB, taggedBoth] });
+  assert.equal(report.status, "complete");
+  assert.equal(report.taggedRuns, 4);
+  assert.equal(report.cells.length, 4);
+  const tideCellA = report.cells.find((c) => c.taskId === "task-a" && c.armId === "fast-sprint");
+  const tideCellB = report.cells.find((c) => c.taskId === "task-b" && c.armId === "fast-sprint");
+  assert.equal(tideCellA.packets, 1);
+  assert.equal(tideCellA.verifiedSuccess, 1);
+  assert.equal(tideCellB.packets, 1);
+  assert.equal(tideCellB.verifiedSuccess, 1);
+  assert.equal(report.comparisons[0].matchedTasks, 2);
+  assert.equal(report.ignoredTags.length, 0);
+  assert.throws(() => validateBenchmarkPlan({ schema: "tide-mode-benchmark/1", id: "bad", tasks: [], arms: [], rows: [] }), /at least one task/);
+  assert.throws(() => validateBenchmarkPlan({ schema: "tide-mode-benchmark/1", id: "bad", tasks: [{ id: "t" }], arms: [{ id: "a" }] }), /rows must be a non-empty array/);
+});
+
+test("dispatch health projects FACET task ledger stalls and recent errors into monitor alerts", () => {
+  const now = 1_700_000_000_000;
+  const health = buildDispatchHealth({
+    now,
+    staleMs: 30 * 60 * 1000,
+    tasks: [
+      { taskId: "t-active", waveId: "w1", status: "running", heartbeatAt: now - 10_000, updatedAt: now - 10_000, createdAt: now - 100_000 },
+      { taskId: "t-stalled", waveId: "w1", status: "claimed", heartbeatAt: now - 3_600_000, updatedAt: now - 3_600_000, createdAt: now - 5_000_000 },
+      { taskId: "t-done", waveId: "w1", status: "completed", updatedAt: now - 1000, createdAt: now - 1000 },
+      { taskId: "t-queued", waveId: "w1", status: "queued", updatedAt: now - 1000, createdAt: now - 1000 },
+    ],
+    events: [
+      { id: 1, taskId: "t-active", kind: "task.gate", detail: { verdict: "block" }, at: now - 5000 },
+      { id: 2, taskId: "t-done", kind: "task.complete", detail: {}, at: now - 2000 },
+    ],
+  });
+  assert.equal(health.available, true);
+  assert.equal(health.activeTasks, 2);
+  assert.equal(health.stalledTasks, 1);
+  assert.equal(health.tasksCompleted24h, 1);
+  assert.equal(health.taskEvents24h, 2);
+  assert.equal(health.eventKindCounts["task.gate"], 1);
+  assert.equal(health.recentErrors.length, 1);
+  assert.equal(health.stalled[0].taskId, "t-stalled");
+  const monitor = buildTideHealth({
+    records: [], events: [], workstreams: [], modeDrifts: [], now, dispatch: health,
+    alertState: { schema: "tide-alert-acks/1", acks: {} },
+  });
+  assert.ok(monitor.alerts.some((a) => a.code === "DISPATCH_TASK_STALLED"));
+  assert.equal(monitor.counts.dispatchStalledTasks, 1);
+  const fakeDb = {
+    prepare(sql) {
+      if (sql.includes("FROM task_ledger")) {
+        return { all: () => [{ task_id: "t1", wave_id: "w1", repo: "/tmp/r", status: "running", attempt: 1, heartbeat_at: now - 1000, updated_at: now - 1000, created_at: now - 5000 }] };
+      }
+      return { all: () => [{ id: 1, task_id: "t1", attempt: 1, kind: "task.gate", detail: '{"verdict":"block"}', at: now - 2000 }] };
+    },
+  };
+  const snap = readDispatchLedgerSnapshot({ db: fakeDb, now });
+  assert.equal(snap.available, true);
+  assert.equal(snap.tasks.length, 1);
+  assert.equal(snap.tasks[0].taskId, "t1");
+  assert.equal(snap.events[0].detail.verdict, "block");
+});
+
+test("built-in development modes fall back to runtime when the business repo carries no modes/", () => {
+  const businessRepo = tmpDir("tide-business-repo-");
+  const listed = listDevModes({ repoRoot: businessRepo, env: {} });
+  assert.ok(listed.modes.some((m) => m.id === "fast-sprint" && m.ok), "fast-sprint should resolve from builtin modes");
+  const snap = loadDevModeSnapshot("fast-sprint", { repoRoot: businessRepo, env: {} });
+  assert.equal(snap.id, "fast-sprint");
 });

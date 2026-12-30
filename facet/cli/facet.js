@@ -522,7 +522,7 @@ export const COMMANDS = [
     ],
     details: [
       "会话状态落 ~/.facet/chat（dsh 家目录与工作区，与 provider.json 同级），不触达平台。",
-      "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, mode, abilities, elapsedMs}，分发器读这一行。",
+      "--json 输出 {ok, text, stopReason, harness, model, sessionId, pack, mode, abilities, elapsedMs, usage?}，分发器读这一行。",
       "MCP tool 视为 ability：solo 按角色收窄 MCP allowlist（网关拦截 tools/list 与 tools/call），coordinator 只挂 facet_core_status/packs_list/pack_show/role_dispatch 四个控制工具；岗位包 MCP 与平台义务 MCP 不进入协调者窗口。",
     ],
   },
@@ -8915,6 +8915,7 @@ async function chatRun(opts) {
           mode: mcpPlan?.abilities?.mode ?? effectiveMode,
           abilities: mcpPlan?.abilities ?? null,
           elapsedMs: elapsed,
+          ...((result.usage && typeof result.usage === "object") ? { usage: result.usage } : ((result.turnUsage && typeof result.turnUsage === "object") ? { usage: result.turnUsage } : {})),
           ...(opts.jsonExtra ?? {}),
         };
         console.log(JSON.stringify(out));
