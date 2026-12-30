@@ -62,8 +62,8 @@
       "replacesGroup": null,
       "wrapper": "src/styles.css",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 3,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "base-ui",
@@ -89,8 +89,8 @@
       "replacesGroup": "table-surface",
       "wrapper": "src/data-table",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 9.9,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "tanstack-react-table",
@@ -116,8 +116,8 @@
       "replacesGroup": "master-detail-surface",
       "wrapper": "src/master-detail",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 17.3,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "form-dialog",
@@ -129,8 +129,8 @@
       "replacesGroup": "form-surface",
       "wrapper": "src/form-dialog",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 6.7,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "filter-bar",
@@ -142,8 +142,8 @@
       "replacesGroup": "filter-surface",
       "wrapper": "src/filter-bar",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 7.4,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "dashboard-grid",
@@ -155,8 +155,8 @@
       "replacesGroup": "dashboard-surface",
       "wrapper": "src/dashboard-grid",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 9.6,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "ui-states",
@@ -168,8 +168,8 @@
       "replacesGroup": "state-surface",
       "wrapper": "src/ui-states",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 6.6,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "data-hooks",
@@ -181,8 +181,8 @@
       "replacesGroup": "data-surface",
       "wrapper": "src/data-hooks",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 4.7,
+      "measuredAt": "2026-12-30"
     },
     {
       "id": "chart-echarts",
