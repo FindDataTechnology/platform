@@ -1,0 +1,230 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-017-architecture-impact",
+  "title": "架构规格更新",
+  "version": "0.1.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "执行租约持久化与自动化机制（agent-runner/execution-lease.mjs + a2a.js + manager.js + config.js）：租约事件按 JSONL 追加落盘并在新表（runner 重启）构造时从同一文件重建；a2a 投递从消息元数据自动携带 leaseId/attempt 进入租约幂等路径；启用 executionLeaseReclaimMs 的 ChildManager 后台周期回收本 runner 心跳超时的 serving 租约（expired 且 attempt+1）。它不拥有 facet 内核账本、跨机器共享租约存储、a2a 调用方的 attempt 分配策略与 flotilla 会话级 lease。",
+    "invariants": [
+      {
+        "id": "INV-LEASE-DURABLE-REBUILD",
+        "statement": "createExecutionLeaseTable({ eventLogPath }) 每次 emit 必须先以 JSONL 追加事件到文件再应用 reducer；以同一 eventLogPath 新建的表 MUST 从文件重建出与重启前 export() 深度相等的状态，同一事件流去重/乱序按 seq 幂等，半截尾行 MUST 被忽略不致命，nextSeq 跨重启单调递增。",
+        "source": "agent-runner/execution-lease.mjs（readLeaseEventFile / appendLeaseEventFile / emit / createExecutionLeaseTable / replay）",
+        "verification": "node --test agent-runner/test/lease-durability.test.mjs → A1 用例 pass（重启重建 export 深度相等、seq 连续、半截尾行容错）"
+      },
+      {
+        "id": "INV-LEASE-DURABLE-IDEMPOTENT",
+        "statement": "重启后的租约表对同一 lease_id+attempt 的再次投递 MUST NOT 调用 run 二次执行，并返回已记录的既有终态（completed/failed/cancelled 或 expired）；投递 attempt+1 MUST 按上一 attempt 是否记录 checkpoint 判为 resume（run 收到 resumeFrom）或 rerun。",
+        "source": "agent-runner/execution-lease.mjs（deliver / applyLeaseEvent）",
+        "verification": "node --test agent-runner/test/lease-durability.test.mjs → A1 用例 pass（重复投递 executed=false/duplicate=true/result 保留；rerun/resume 模式与 resumeFrom 断言）"
+      },
+      {
+        "id": "INV-LEASE-A2A-CARRY",
+        "statement": "a2a message/send 与 message/stream 路径 MUST 从 message.metadata 的 lease_id/leaseId 与 attempt 解析 leaseId/attempt（缺失时回退 metadata.task_id 或 supplied task_id，attempt 默认 1）并传入 manager.turn 租约路径；无任何租约标识时 MUST 保持原有非租约路径不变。",
+        "source": "agent-runner/a2a.js（leaseOf / message/send / message/stream 调用 manager.turn）",
+        "verification": "node --test agent-runner/test/lease-durability.test.mjs → A2 用例 pass（真实 HTTP message/send 两次同 task_id+attempt 只执行一次）；test/a2a-paused-honest.test.mjs 回归 pass"
+      },
+      {
+        "id": "INV-LEASE-BG-RECLAIM",
+        "statement": "ChildManager 在 config.executionLeaseReclaimMs > 0 时 MUST arm 后台周期回收定时器（unref，stopAll() 清理），周期调用 reclaimExecutionLeases() 按 fleetRunnerId 范围回收 heartbeat 严格超过超时的 serving 租约为 expired 且 attempt=旧值+1，并将回收事件写入租约表与持久化文件；不得回收未超时或其他 runner 的租约。",
+        "source": "agent-runner/manager.js（constructor 定时器 / reclaimExecutionLeases / stopAll）",
+        "verification": "node --test agent-runner/test/lease-durability.test.mjs → A2 用例 pass（不调用 reclaimExecutionLeases 的情况下超时 serving 租约自动变 expired 且 attempt=2，发出 lease.expired 事件）；execution-lease A1 回归 pass"
+      },
+      {
+        "id": "INV-LEASE-CONFIG-PERSIST",
+        "statement": "ChildManager 创建租约表 MUST 传入 config.executionLeaseLogPath（默认 $AGENT_RUNNER_HOME/execution-leases.jsonl，可经 AGENT_RUNNER_EXECUTION_LEASE_LOG 覆盖）；重启后的新 ChildManager 实例 MUST 从同一文件重建租约状态并拒绝重复 lease_id+attempt 的二次执行。",
+        "source": "agent-runner/config.js（executionLeaseLogPath / executionLeaseHeartbeatMs / executionLeaseReclaimMs）；agent-runner/manager.js#constructor",
+        "verification": "node --test agent-runner/test/lease-durability.test.mjs → manager wiring 用例 pass（两个 ChildManager 共用同一日志文件，重启后 duplicate 不再执行）"
+      }
+    ],
+    "components": [
+      {
+        "id": "execution-lease-table",
+        "name": "执行租约表（agent-runner/execution-lease.mjs）",
+        "responsibility": "维护以 leaseId 为键的租约行与追加事件日志；eventLogPath 存在时逐事件追加 JSONL 并在构造时从文件重建状态（含半截尾行容错与 seq 延续）；提供 acquire/heartbeat/checkpoint/settle/reclaim/deliver/export/events/replay。",
+        "interfaces": [
+          "createExecutionLeaseTable({ runnerId, heartbeatTimeoutMs, now, eventLogPath })",
+          "acquire/heartbeat/checkpoint/settle/reclaim/deliver",
+          "export() / events() / replay(events) / eventLogPath"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "a2a-lease-bridge",
+        "name": "A2A 租约元数据桥（agent-runner/a2a.js）",
+        "responsibility": "从 A2A message metadata 解析 lease_id/leaseId 与 attempt（回退 supplied task_id、attempt=1），在 message/send 与 message/stream 自动透传为 manager.turn 的 leaseId/attempt；未携带时保持原有行为。",
+        "interfaces": [
+          "leaseOf(message, suppliedTaskId) → { leaseId, attempt } | null",
+          "message/send & message/stream: manager.turn(entry, sessionId, text, { ..., leaseId, attempt })"
+        ],
+        "dependsOn": [
+          "manager-lease-reclaim"
+        ]
+      },
+      {
+        "id": "manager-lease-reclaim",
+        "name": "ChildManager 租约持久化与周期回收（agent-runner/manager.js）",
+        "responsibility": "构造租约表时注入 executionLeaseLogPath；config.executionLeaseReclaimMs > 0 时 arm unref 定时器周期性调用 reclaimExecutionLeases()（按 fleetRunnerId 范围），stopAll() 清理定时器；租约交付路径（#deliverLeasedTurn）运行期间心跳并结算。",
+        "interfaces": [
+          "ChildManager.executionLeases",
+          "ChildManager.executionLeaseReclaimTimer",
+          "ChildManager.reclaimExecutionLeases(opts)",
+          "ChildManager.turn(entry, sessionId, text, { leaseId, attempt })",
+          "ChildManager.stopAll()"
+        ],
+        "dependsOn": [
+          "execution-lease-table"
+        ]
+      },
+      {
+        "id": "runner-lease-config",
+        "name": "Runner 配置（agent-runner/config.js）",
+        "responsibility": "提供 executionLeaseLogPath（默认 runner home 下 execution-leases.jsonl）、executionLeaseHeartbeatMs（默认 30000）与 executionLeaseReclaimMs（默认 15s）环境映射。",
+        "interfaces": [
+          "config.executionLeaseLogPath",
+          "config.executionLeaseHeartbeatMs",
+          "config.executionLeaseReclaimMs"
+        ],
+        "dependsOn": []
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "agent-runner 执行租约事件日志的本地文件持久化、重建与 seq 延续",
+        "a2a message/send 与 message/stream 的 lease_id/attempt 元数据解析与透传",
+        "ChildManager 后台周期回收定时器、本 runner 范围僵死租约回收与 stopAll 清理",
+        "重启后同一 lease_id+attempt 的幂等返回与 rerun/resume 判定"
+      ],
+      "doesNotOwn": [
+        "facet 内核账本 / task_claims 任务认领及其状态机",
+        "跨 runner 副本共享的租约存储、分布式锁与跨机器接管策略",
+        "a2a 调用方的重试策略、attempt 分配与消息路由",
+        "flotilla 会话级 lease 绑定与子进程/ACP 运行时生命周期",
+        "platform 侧任务台账（tasks handle 的持久记录）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-LEASE-DURABLE-1",
+        "decision": "每个 runner 以 eventLogPath 指向的单个追加 JSONL 文件持久化租约事件；emit 先同步 append 落盘再应用同一 reducer，新表构造时读文件按 seq 归一后重放。",
+        "consequence": "重建与在线状态由同一 reducer 构造保证一致，实现简单；代价是每个事件一次同步磁盘写，且文件属于单机/单 runner，不适合多进程共享同一文件。"
+      },
+      {
+        "id": "ADR-LEASE-DURABLE-2",
+        "decision": "a2a 租约身份优先取 message.metadata 的 lease_id/leaseId，其次 metadata.task_id/taskId，最后回退到调用方 supplied task_id；attempt 默认 1。",
+        "consequence": "调用方可显式传 lease_id/attempt，也可复用 task_id 幂等语义；未带任何标识的现有调用保持原路径不变；同 attempt 重试返回既有终态，需递增 attempt 才能触发 rerun/resume。"
+      },
+      {
+        "id": "ADR-LEASE-DURABLE-3",
+        "decision": "后台回收采用 ChildManager 内部 unref setInterval，由 config.executionLeaseReclaimMs 启用/配置周期，回收范围限定为当前 fleetRunnerId；stopAll() 清理定时器。",
+        "consequence": "无需外部 cron 或手工调用即可回收本 runner 僵死租约，且不阻塞进程退出；跨 runner 名下僵死租约需由各自 runner 循环或后续共享存储方案处理。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test --test-reporter=spec agent-runner/test/lease-durability.test.mjs",
+        "result": "tests 3 / pass 3 / fail 0（A1 持久化重建与重复投递、A2 a2a 元数据去重与后台周期回收、manager 持久化重启接线）",
+        "status": "passed"
+      },
+      {
+        "check": "node --test --test-reporter=spec agent-runner/test/execution-lease.test.mjs agent-runner/test/lease-durability.test.mjs test/a2a-paused-honest.test.mjs agent-runner/test/listener.test.mjs agent-runner/test/mandate-verdict.test.mjs agent-runner/test/storage-pass-ops.test.mjs",
+        "result": "tests 24 / pass 24 / fail 0（历史租约语义与 manager/a2a 回归通过）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-lease-durability --scenario A1 && --scenario A2",
+        "result": "pass us-wxr-lease-durability.A1；pass us-wxr-lease-durability.A2",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/check-story-acceptance-decl.mjs lease-durability && openspec validate lease-durability --strict",
+        "result": "lease-durability: 2 scenario declaration(s) valid；Change 'lease-durability' is valid",
+        "status": "passed"
+      },
+      {
+        "check": "node --check agent-runner/execution-lease.mjs agent-runner/manager.js agent-runner/a2a.js agent-runner/config.js agent-runner/test/lease-durability.test.mjs",
+        "result": "syntax ok",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-LEASE-DURABLE-1",
+        "risk": "事件日志为本地文件，多副本 runner 各自一份；同一 lease_id 的投递被路由到不同 runner 时无法互相去重。",
+        "mitigation": "依赖 a2a 路由/task_id 定位同一 runner；跨副本场景后续引入共享持久化租约存储。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-LEASE-DURABLE-2",
+        "risk": "appendFileSync 未显式 fsync，节点掉电可能丢失最后若干事件；两个进程共用同一日志文件会交错写入。",
+        "mitigation": "读取时忽略半截尾行并按 seq 幂等重放；约定一个 runner home 一份日志，不共享同一文件。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-LEASE-DURABLE-3",
+        "risk": "后台回收仅覆盖当前 fleetRunnerId 名下的 serving 租约；其它 runner 名下的僵死租约不会被本 runner 回收。",
+        "mitigation": "每个 runner 运行自身周期回收循环；跨 runner 接管的后续需求升级为共享租约账本与全局回收。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-LEASE-DURABLE-4",
+        "risk": "a2a 调用方重试时若未递增 metadata.attempt，将被视为同一 attempt 返回既有终态而不会重新执行。",
+        "mitigation": "文档与验收声明明确 attempt 语义：新尝试需递增 attempt，由调用方/平台重试器负责分配。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "跨 runner 副本共享执行租约空间是否需要后续以 PostgreSQL 或共享对象存储承载持久事件日志（当前故事仅要求单机跨进程可恢复）。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    },
+    {
+      "id": "execution-lease-module",
+      "path": "../../../../../agent-runner/execution-lease.mjs"
+    },
+    {
+      "id": "a2a-adapter",
+      "path": "../../../../../agent-runner/a2a.js"
+    },
+    {
+      "id": "manager-wiring",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "runner-config",
+      "path": "../../../../../agent-runner/config.js"
+    },
+    {
+      "id": "lease-durability-tests",
+      "path": "../../../../../agent-runner/test/lease-durability.test.mjs"
+    },
+    {
+      "id": "openspec-change",
+      "path": "../../../../../openspec/changes/lease-durability/proposal.md"
+    },
+    {
+      "id": "change-summary",
+      "path": "../pkt-017-change-summary/instance.json"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化并补全执行租约持久化/自动化机制架构规格（不变量、组件、边界、决策、验证与风险），状态更新为 review"
+    }
+  ]
+}

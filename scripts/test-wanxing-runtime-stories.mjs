@@ -870,6 +870,36 @@ const CHECKS = {
     }
     return "真跑：同 lease_id+attempt 重复投递不二次执行并返回既有终态（A2）";
   },
+  "us-wxr-lease-durability.A1": () => {
+    // 真跑 lease-durability：带持久化文件的租约表产生完整事件流后，新表从同一文件重建；
+    // 重复投递同一 lease_id+attempt 不二次执行并返回既有终态；新 attempt 为 rerun/resume。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/lease-durability.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`lease-durability A1 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`lease-durability A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：事件文件重建租约表，重复投递返回既有终态，新 attempt 为 rerun/resume（A1）";
+  },
+  "us-wxr-lease-durability.A2": () => {
+    // 真跑 lease-durability：a2a 元数据 lease_id/attempt 进入租约路径（同 task_id+attempt 不二次执行），
+    // 启用周期回收的 ChildManager 后台自动把超时 serving 租约置 expired 且 attempt+1。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/lease-durability.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`lease-durability A2 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`lease-durability A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：a2a 自动携带 leaseId/attempt 去重，后台周期回收自动置 expired+attempt+1（A2）";
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

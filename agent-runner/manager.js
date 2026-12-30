@@ -248,11 +248,24 @@ export class ChildManager {
     // table per runner. Turns that do not carry `leaseId` keep the pre-lease
     // path untouched; a leased turn is deduped by lease_id+attempt and settles
     // into this table, and `reclaimExecutionLeases()` reclaims stale holds.
+    // Durability (us-wxr-lease-durability): `config.executionLeaseLogPath`
+    // appends every lease event to disk so a restarted runner rebuilds the same
+    // table from that file; `config.executionLeaseReclaimMs` arms a background
+    // reclaim loop (stale serving leases expire without an external trigger).
     this.executionLeases = executionLeaseTable ?? createExecutionLeaseTable({
       runnerId: config.fleetRunnerId ?? "runner-1",
       heartbeatTimeoutMs: config.executionLeaseHeartbeatMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS,
+      eventLogPath: config.executionLeaseLogPath ?? null,
       now: () => this.now(),
     });
+    this.executionLeaseReclaimTimer = null;
+    const executionLeaseReclaimMs = Number(config.executionLeaseReclaimMs);
+    if (Number.isFinite(executionLeaseReclaimMs) && executionLeaseReclaimMs > 0) {
+      this.executionLeaseReclaimTimer = setInterval(() => {
+        try { this.reclaimExecutionLeases(); } catch { /* never breaks serving */ }
+      }, executionLeaseReclaimMs);
+      this.executionLeaseReclaimTimer.unref?.();
+    }
     // Fleet observability sink (add-fleet-event-backbone 3.1): optional
     // {kind, agent, payload} callback; null = fully inert.
     this.events = events;
@@ -3228,6 +3241,10 @@ export class ChildManager {
   }
 
   async stopAll() {
+    if (this.executionLeaseReclaimTimer) {
+      clearInterval(this.executionLeaseReclaimTimer);
+      this.executionLeaseReclaimTimer = null;
+    }
     for (const timer of this.#slotWaiters ?? []) clearInterval(timer);
     for (const timer of this.#podLaneWaiters ?? []) clearInterval(timer);
     // Refuse queued tenants loudly before releasing slots — a stopping runner

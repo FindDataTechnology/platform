@@ -11,6 +11,14 @@
 //       matches the online table's terminal states, with no duplicate/missing
 //       entries.
 //
+// Story `us-wxr-lease-durability` (wanxing-runtime): with `eventLogPath` set,
+// every emitted event is appended to a JSONL file as it happens and a new table
+// constructed with the same file rebuilds the exact pre-restart state (a torn
+// trailing line from a crash is ignored, never fatal). A restarted runner
+// therefore still answers a repeated `lease_id+attempt` with the recorded
+// terminal state instead of executing it again, and delivers the next attempt
+// as rerun/resume.
+//
 // Why this is its own module and not flotilla/lease-binding.mjs: flotilla binds
 // a SESSION to a lease (active/interrupted/resumed/closed). This module is the
 // operator-facing EXECUTION lease ledger: it owns the heartbeat timeout clock,
@@ -40,6 +48,9 @@
 //           `resumeFrom` and continues from it
 // A duplicate delivery (same lease_id+attempt) never reaches this branch: it
 // returns the existing terminal state without executing.
+
+import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 export const EXECUTION_LEASE_STATUSES = Object.freeze(["serving", "expired", "completed", "failed", "cancelled"]);
 export const EXECUTION_LEASE_TERMINAL_STATUSES = Object.freeze(["completed", "failed", "cancelled"]);
@@ -110,6 +121,44 @@ function normalizeLeaseEvents(events) {
   if (allSeq) entries.sort((a, b) => a.seq - b.seq);
   else entries.sort((a, b) => a.order - b.order);
   return entries.map((e) => e.ev);
+}
+
+/**
+ * Read the append-only lease event log. A missing file is an empty log; a
+ * malformed line (e.g. a torn trailing write from a crash mid-append) is
+ * skipped so the valid prefix still rebuilds the table.
+ */
+function readLeaseEventFile(file) {
+  let raw;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch (e) {
+    if (e?.code === "ENOENT") return [];
+    throw e;
+  }
+  const events = [];
+  for (const line of raw.split("\n")) {
+    const text = line.trim();
+    if (!text) continue;
+    try {
+      const ev = JSON.parse(text);
+      if (ev && typeof ev === "object" && !Array.isArray(ev)) events.push(ev);
+    } catch { /* torn tail or stray line: ignore, keep the valid prefix */ }
+  }
+  return events;
+}
+
+function appendLeaseEventFile(file, event) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  appendFileSync(file, `${JSON.stringify(event)}\n`, "utf8");
+}
+
+function writeLeaseEventFile(file, events) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const body = events.map((ev) => JSON.stringify(ev)).join("\n") + (events.length ? "\n" : "");
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  writeFileSync(tmp, body, "utf8");
+  renameSync(tmp, file);
 }
 
 /**
@@ -314,22 +363,28 @@ export function rebuildLeaseTable(events = []) {
  * @param {string} [opts.runnerId]             default runner holding new leases
  * @param {number} [opts.heartbeatTimeoutMs]   default heartbeat timeout
  * @param {() => number} [opts.now]            injectable clock (tests)
+ * @param {string|null} [opts.eventLogPath]    JSONL event log persisted across restarts
  */
 export function createExecutionLeaseTable({
   runnerId = "runner",
   heartbeatTimeoutMs = DEFAULT_HEARTBEAT_TIMEOUT_MS,
   now = () => Date.now(),
+  eventLogPath = null,
 } = {}) {
   const defaultRunnerId = String(runnerId ?? "runner");
   const defaultTimeoutMs = normalizeTimeout(heartbeatTimeoutMs);
+  const logPath = eventLogPath ? String(eventLogPath) : null;
+  const initialEvents = logPath ? normalizeLeaseEvents(readLeaseEventFile(logPath)) : [];
+  let log = initialEvents.map((ev) => cloneValue(ev));
+  let nextSeq = log.reduce((max, ev) => Math.max(max, Number.isInteger(ev?.seq) ? ev.seq : 0), 0) + 1;
   let state = { leases: new Map() };
-  let log = [];
-  let nextSeq = 1;
+  for (const ev of log) applyLeaseEvent(state, ev);
   const deliveries = new Map(); // `${leaseId}#${attempt}` → { promise, outcome }
 
   function emit(type, payload) {
     const event = { seq: nextSeq, type, ...payload };
     nextSeq += 1;
+    if (logPath) appendLeaseEventFile(logPath, event);
     log.push(event);
     applyLeaseEvent(state, event);
     return event;
@@ -729,8 +784,10 @@ export function createExecutionLeaseTable({
   /** Replace the table from an event stream (idempotent, same reducer as rebuild). */
   function replay(stream = []) {
     const normalized = normalizeLeaseEvents(stream);
+    const nextLog = normalized.map((ev) => cloneValue(ev));
+    if (logPath) writeLeaseEventFile(logPath, nextLog);
     state = { leases: new Map() };
-    log = normalized.map((ev) => cloneValue(ev));
+    log = nextLog;
     nextSeq = log.reduce((max, ev) => Math.max(max, Number.isInteger(ev.seq) ? ev.seq : 0), 0) + 1;
     for (const ev of log) applyLeaseEvent(state, ev);
     deliveries.clear();
@@ -754,6 +811,9 @@ export function createExecutionLeaseTable({
     },
     get heartbeatTimeoutMs() {
       return defaultTimeoutMs;
+    },
+    get eventLogPath() {
+      return logPath;
     },
   };
 }

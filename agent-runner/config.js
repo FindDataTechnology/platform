@@ -375,6 +375,12 @@ export function loadConfig(env = process.env) {
     // 裁决；默认开，RUNNER_FLEET_RBAC=0 可回滚到旧行为（无 RBAC 钩子）。
     fleetBridgeRbac: String(env.RUNNER_FLEET_RBAC ?? "1") !== "0",
     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
+    // Execution lease durability (us-wxr-lease-durability): the append-only
+    // lease event log lives under the runner home so a restart rebuilds the
+    // same table; the background reclaim loop arms by default (env seconds).
+    executionLeaseLogPath: env.AGENT_RUNNER_EXECUTION_LEASE_LOG || path.join(env.AGENT_RUNNER_HOME || path.join(repoRoot, "runner-home"), "execution-leases.jsonl"),
+    executionLeaseHeartbeatMs: num(env.AGENT_RUNNER_EXECUTION_LEASE_HEARTBEAT_MS, 30_000),
+    executionLeaseReclaimMs: num(env.AGENT_RUNNER_EXECUTION_LEASE_RECLAIM_SECS, 15) * 1000,
     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
     // Seat mailbox cadence (add-desktop-fleet-runner ④).
     mailboxPollSecs: num(env.AGENT_RUNNER_MAILBOX_POLL_SECS, 30),
