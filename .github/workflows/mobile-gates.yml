@@ -77,6 +77,13 @@ jobs:
           npm ci --omit=dev --ignore-scripts
           npm --prefix web ci --ignore-scripts
 
+      # 合并 surface migration 后 vite 直接编译 packages/facet-components/src，
+      # 它 import 的 peer（@base-ui/react / echarts / shiki…）只在 web/node_modules 里，
+      # 必须按 scripts/link-adapter-peers.mjs 链进该包。脚本对未安装的可选 adapter peer
+      # （codemirror / xterm，不在 web 依赖里）会以 1 退出，但链接动作在退出前已完成。
+      - name: Link adapter peers into packages/facet-components
+        run: node scripts/link-adapter-peers.mjs || true
+
       - name: "Gate unit tests (pure rules: budgets + ratchet)"
         run: node --test test/mobile-viewport-budget-policy.test.mjs
 
