@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { governanceReport, scanImports, summarize } from "../packages/facet-components/registry/lib/gate.mjs";
+import { describeSites, versionReport } from "../packages/facet-components/registry/lib/versions.mjs";
 import { readFileSync } from "node:fs";
 
 const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -31,9 +32,21 @@ const scanTargets = [
   ["facet/web", ["src"]],
 ];
 
-const imports = scanTargets.flatMap(([root, dirs]) => scanImports(path.join(repoRoot, root), dirs));
+const imports = scanTargets.flatMap(([root, dirs]) =>
+  scanImports(path.join(repoRoot, root), dirs).map((item) => ({ ...item, root }))
+);
 const result = governanceReport({ registry, imports, strict });
 const counts = summarize(result);
+
+// Same runtime in both products must also mean the *same release*: the gate reads
+// each root's own lockfile entry and separates a major split (two incompatible
+// runtimes, error) from minor/patch drift (printed, not fatal).
+const versions = versionReport({ repoRoot, roots: scanTargets.map(([root]) => root), imports });
+for (const conflict of versions.conflicts) {
+  const message = `${conflict.pkg}: ${describeSites(conflict.sites)}`;
+  if (conflict.level === "error") result.errors.push({ code: "DUPLICATE_VERSION", message });
+  else result.warnings.push({ code: "VERSION_DRIFT", message });
+}
 const packageCount = new Set(imports.filter((item) => !item.typeOnly).map((item) => item.pkg)).size;
 
 if (asJson) {
@@ -46,6 +59,7 @@ if (asJson) {
         imports: imports.length,
         packages: packageCount,
         counts,
+        versions: { checked: versions.checked, conflicts: versions.conflicts.length, unresolved: versions.unknown.length },
         errors: result.errors,
         warnings: result.warnings,
       },
@@ -55,7 +69,7 @@ if (asJson) {
   );
 } else {
   console.log(
-    `component supply: ${registry.entries.length} entries, ${packageCount} runtime packages imported from ${scanTargets.length} roots`
+    `component supply: ${registry.entries.length} entries, ${packageCount} runtime packages imported from ${scanTargets.length} roots, ${versions.checked} version-checked (${versions.unknown.length} unresolved)`
   );
   for (const warning of result.warnings) console.log(`  warn  ${warning.code}  ${warning.message}`);
   for (const error of result.errors) console.log(`  FAIL  ${error.code}  ${error.message}`);

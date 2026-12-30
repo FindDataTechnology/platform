@@ -813,6 +813,17 @@ jobs:
       - name: i18n first-paint split
         run: node scripts/check-i18n-split.mjs
 
+      # Component supply + per-surface gzip budgets (openspec: add-component-registry).
+      # The supply gate proves one runtime per capability *and* one version per
+      # runtime across both front-ends (it reads each root's own lockfile entry);
+      # the budget gate proves every surface stays inside its ceiling. Both read a
+      # build product, and this job is the only one that has facet/web's — which is
+      # why facet/web gets built here too.
+      - name: Component supply + surface budgets
+        run: |
+          node scripts/check-component-registry.mjs
+          npm --prefix facet/web run build:budget
+
       # Tide verification loop fixed step (us-tide-verification-evidence-loop A2):
       # validate the test<->blueprint manifest (always, no continue-on-error), then
       # run the mapped node tests with TAP logs as raw evidence for the final

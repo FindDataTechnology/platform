@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node ../../scripts/check-locales.js && vite build"
+    "build": "node ../../scripts/check-locales.js && vite build",
+    "build:budget": "node ../../scripts/check-locales.js && vite build && node ../../scripts/check-surface-budget.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

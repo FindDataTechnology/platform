@@ -38,6 +38,7 @@
     "typecheck": "npm --prefix web run typecheck",
     "web:install": "npm --prefix web install",
     "web:build": "npm run check:locales && npm --prefix web run build",
+    "budget": "node scripts/check-component-registry.mjs && npm --prefix facet/web run build:budget && node scripts/check-surface-budget.mjs",
     "web:build:e2e": "npm run check:locales && npm --prefix web run build:e2e",
     "web:dev": "npm --prefix web run dev",
     "miniapp:install": "npm --prefix miniapp install",
