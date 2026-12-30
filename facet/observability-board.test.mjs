@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { BUILTIN_DASHBOARDS } from "./dashboard-catalog.js";
 import { buildCapabilityRegistry } from "./capability-registry.js";
-import { BOARD_ABILITY, BOARD_WIDGETS, platformBoardSpec } from "../lib/platform-board-spec.js";
+import { BOARD_WIDGETS, platformBoardSpec } from "../lib/platform-board-spec.js";
 import { boardSkillOps } from "../lib/board-ops.js";
 import { observabilityOps } from "../lib/observability-ops.js";
 import { validateWorkbenchSpec } from "../packages/facet-components/src/workbench/spec.mjs";
