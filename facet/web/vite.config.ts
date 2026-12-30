@@ -58,7 +58,8 @@ export default defineConfig({
       // may not contain the workspace package; resolve the source sheet so the
       // runtime build is deterministic and matches chat-kit/facet-components.
       "@finddatatechnology/facet-tokens/tokens.css": path.resolve(import.meta.dirname, "../../packages/facet-tokens/tokens.css"),
-      "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../../packages/facet-components/src/index.ts"),
+      // 指向 src 目录（而非 index.ts），否则 `.../facet-components/adapters/echarts` 子路径会被拼成 `index.ts/adapters/echarts`。
+      "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../../packages/facet-components/src"),
       // facet-components' source imports @base-ui/react; resolution from that
       // file's tree never reaches this package's node_modules — point the
       // prefix alias there or the build dies "Rollup failed to resolve import"
