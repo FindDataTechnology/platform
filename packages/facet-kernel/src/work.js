@@ -784,6 +784,15 @@ export function createToolExecutor({ name = "tool", capabilities = [], endpoint,
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       if (timer && typeof timer.unref === "function") timer.unref();
+      const callStartedMs = Date.now();
+      const timing = () => {
+        const endedMs = Date.now();
+        return {
+          startedAt: new Date(callStartedMs).toISOString(),
+          endedAt: new Date(endedMs).toISOString(),
+          durationMs: endedMs - callStartedMs,
+        };
+      };
       try {
         const args = task.card?.input?.arguments ?? task.card?.input?.input ?? {};
         const res = await fetchImpl(endpoint, {
@@ -793,21 +802,21 @@ export function createToolExecutor({ name = "tool", capabilities = [], endpoint,
           signal: controller?.signal,
         });
         if (!res.ok) {
-          return { success: false, output: "", facts: {}, error: `http ${res.status}`, evidence: { httpStatus: res.status } };
+          return { success: false, output: "", facts: timing(), error: `http ${res.status}`, evidence: { httpStatus: res.status } };
         }
         const body = await res.json();
-        if (body?.error) return { success: false, output: "", facts: {}, error: body.error.message ?? String(body.error) };
+        if (body?.error) return { success: false, output: "", facts: timing(), error: body.error.message ?? String(body.error) };
         const content = Array.isArray(body?.result?.content) ? body.result.content : [];
         const output = content.filter((part) => part?.type === "text").map((part) => part.text).join("\n");
         return {
           success: body?.result?.isError !== true,
           output,
-          facts: {},
+          facts: timing(),
           artifacts: Array.isArray(body?.result?.artifacts) ? body.result.artifacts : [],
           evidence: { jsonrpc: body },
         };
       } catch (err) {
-        return { success: false, output: "", facts: {}, error: err?.message || String(err) };
+        return { success: false, output: "", facts: timing(), error: err?.message || String(err) };
       } finally {
         if (timer) clearTimeout(timer);
       }
@@ -1776,8 +1785,10 @@ export function createWorkEngine({
     // stamps win; executors that report nothing fall back to the kernel clock
     // (the injected tick instant), which is what every pre-existing row means.
     const turnFacts = isObject(evidence?.facts) ? evidence.facts : {};
-    const turnStartMs = Number.isFinite(Date.parse(turnFacts.turnStartedAt)) ? Date.parse(turnFacts.turnStartedAt) : startedAt;
-    const turnEndMs = Number.isFinite(Date.parse(turnFacts.turnEndedAt)) ? Date.parse(turnFacts.turnEndedAt) : nowMs;
+    const startStamp = turnFacts.turnStartedAt ?? turnFacts.startedAt ?? null;
+    const endStamp = turnFacts.turnEndedAt ?? turnFacts.endedAt ?? null;
+    const turnStartMs = Number.isFinite(Date.parse(startStamp)) ? Date.parse(startStamp) : startedAt;
+    const turnEndMs = Number.isFinite(Date.parse(endStamp)) ? Date.parse(endStamp) : nowMs;
     store.append("evidence", {
       taskId: task.id,
       at: nowMs,
