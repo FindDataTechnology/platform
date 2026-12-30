@@ -755,7 +755,7 @@ export function renderMobileControlPlaneMarkdown(section) {
 
 export const MOBILE_TIDE_BOARD_SCHEMA = "mobile-tide-board-parity/1";
 export const MOBILE_TIDE_BOARD_CORE_REL = "packages/core/src/tide-board.ts";
-export const MOBILE_TIDE_BOARD_PAGE_REL = "web/src/pages/TideBoardPage.tsx";
+export const MOBILE_TIDE_BOARD_PAGE_REL = "web/src/pages/TideTaskBoard.tsx";
 export const MOBILE_TIDE_BOARD_LOCALES = Object.freeze(["zh-CN", "en", "ja", "fr", "es"]);
 export const MOBILE_TIDE_BOARD_CORE_EXPORTS = Object.freeze([
   "TIDE_BOARD_STATUSES",
@@ -1016,7 +1016,7 @@ export const MOBILE_PAGE_STATE_FILES = Object.freeze({
   gate: "scripts/mobile-viewport-gate.mjs",
   skeleton: "web/src/ds/blocks/route-skeleton.tsx",
   statesKit: "web/src/ds/blocks/states-kit.tsx",
-  tidePage: "web/src/pages/TideBoardPage.tsx",
+  tidePage: "web/src/pages/TideTaskBoard.tsx",
   appShell: "web/src/App.tsx",
   inboxPage: "web/src/pages/InboxPage.tsx",
   projectsPage: "web/src/pages/ProjectsPage.tsx",

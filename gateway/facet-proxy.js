@@ -174,14 +174,43 @@ export function facetRequest({
   });
 }
 
-export function registerFacetProxy(app, {
+// ── Facet-hosted read surfaces ───────────────────────────────────────────────
+//
+// Several screens in BOTH shells render the same shared components from
+// @platform/core (AbilityCatalogView, AbilityPortfolioBoard, the Tide human
+// console, WorkbenchRoute…). Their APIs live on the FACET service, not in a
+// cell: versioned abilities / ability catalog+inventory / workbench specs /
+// unified dashboards / Tide board. Without a same-origin door the Base shell
+// mounted those pages but the browser got 404 from its own cell (2026-12-31
+// Base audit). Proxy the exact facet-owned prefixes on the same verified-
+// identity channel as the marketplace below; the cell never duplicates the
+// data stores.
+export const FACET_HOSTED_SURFACE_PATHS = [
+  "/api/abilities",
+  "/api/abilities/*",
+  "/api/ability-catalog",
+  "/api/ability-inventory",
+  "/api/dashboards",
+  "/api/dashboards/*",
+  "/api/workbench-specs",
+  "/api/workbench-specs/*",
+  "/api/whoami",
+];
+export const FACET_TIDE_BOARD_PATHS = [
+  "/api/tide",
+  "/api/tide/*",
+  "/api/browser/evidence",
+  "/api/browser/evidence/*",
+];
+
+function createFacetForwarder({
   base, // facet origin, no trailing slash
   resolveUser,
   token, // FACET_INTERNAL_TOKEN
   fetchImpl = fetch,
   timeoutMs = 30_000,
 }) {
-  const forward = async (req, res) => {
+  return async (req, res) => {
     const user = resolveUser(req);
 
     const chunks = [];
@@ -202,8 +231,15 @@ export function registerFacetProxy(app, {
         token,
         user,
         path: req.originalUrl,
+        // `req.body` is set when a host mounted express.json() before this
+        // forwarder (server.js does): the stream is already drained, so
+        // re-serialize the parsed body instead of forwarding zero bytes.
+        ...(mayCarryBody && req.body !== undefined && !Buffer.isBuffer(req.body)
+          ? { body: Buffer.from(typeof req.body === "string" ? req.body : JSON.stringify(req.body)) }
+          : body !== undefined
+            ? { body }
+            : {}),
         method: req.method,
-        body,
         contentType: req.headers["content-type"],
         authorization: req.headers.authorization,
         idempotencyKey: req.headers["idempotency-key"],
@@ -229,27 +265,58 @@ export function registerFacetProxy(app, {
     if (ctype) res.type(ctype);
     res.send(buf);
   };
+}
+
+function mountAll(app, paths, forward) {
+  for (const p of paths) app.all(p, forward);
+}
+
+export function registerFacetHostedSurfaces(app, {
+  base, // facet origin, no trailing slash
+  tideBase = base, // Tide board origin when it differs from the main facet service
+  resolveUser,
+  token,
+  fetchImpl = fetch,
+  timeoutMs = 30_000,
+} = {}) {
+  if (base) {
+    const forward = createFacetForwarder({ base, resolveUser, token, fetchImpl, timeoutMs });
+    mountAll(app, FACET_HOSTED_SURFACE_PATHS, forward);
+    if (!tideBase || tideBase === base) mountAll(app, FACET_TIDE_BOARD_PATHS, forward);
+  }
+  if (tideBase && tideBase !== base) {
+    const tideForward = createFacetForwarder({ base: tideBase, resolveUser, token, fetchImpl, timeoutMs });
+    mountAll(app, FACET_TIDE_BOARD_PATHS, tideForward);
+  }
+}
+
+export function registerFacetProxy(app, {
+  base, // facet origin, no trailing slash
+  resolveUser,
+  token, // FACET_INTERNAL_TOKEN
+  fetchImpl = fetch,
+  timeoutMs = 30_000,
+}) {
+  const forward = createFacetForwarder({ base, resolveUser, token, fetchImpl, timeoutMs });
 
   // Every method, whole prefix — the facet service owns the marketplace API
   // surface entirely (including /api/packs/internal/*, which the runner and
   // the wanxing facade keep addressing through 壹座).
-  app.all("/api/packs", forward);
-  app.all("/api/packs/*", forward);
+  mountAll(app, ["/api/packs", "/api/packs/*"], forward);
   // Vendor supply-open (add-vendor-supply-open): the same facet-owned plane —
   // 壹座-origin browsers must reach vendor identity + onboarding routes when
   // the marketplace is proxied, so the prefix rides the identical channel
   // (identity headers are injected by `forward`, same credential, same seam).
-  app.all("/api/vendors", forward);
-  app.all("/api/vendors/*", forward);
+  mountAll(app, ["/api/vendors", "/api/vendors/*"], forward);
   // Market revenue share (add-market-revenue-share): 买家成交读面/装前闸读值
   // 同样经 facet 面 — 与 /api/packs 同一条 identity 通道。
-  app.all("/api/market", forward);
-  app.all("/api/market/*", forward);
+  mountAll(app, ["/api/market", "/api/market/*"], forward);
   // Phone control plane (mobile-clients): the mini-program's request domain is
   // already this 壹座 origin, so its mp Bearer reaches FACET's multi-machine
   // plane (/api/facet/mobile/{machines,projects,work} + dispatch) through the
   // same verified-identity channel — no second whitelisted host, no second
   // login door. The App pairs with FACET directly (kind="app" Bearer).
-  app.all("/api/facet/mobile", forward);
-  app.all("/api/facet/mobile/*", forward);
+  mountAll(app, ["/api/facet/mobile", "/api/facet/mobile/*"], forward);
+  // Read faces mounted in the Base shell from shared @platform/core views.
+  registerFacetHostedSurfaces(app, { base, resolveUser, token, fetchImpl, timeoutMs });
 }

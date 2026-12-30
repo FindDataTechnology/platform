@@ -7360,8 +7360,10 @@
     "withCount": "{{label}} ({{count}})"
   },
   "tideBoard": {
-    "title": "Tablero de marea",
-    "subtitle": "Proyección de solo lectura del registro de marea de un despliegue de facet (establezca TIDE_BOARD_URL para habilitarlo)",
+    "title": "Consola de marea",
+    "subtitle": "Consola humana de marea: atención, agentes, carriles, historias, evidencia y actividad (la misma consola que FACET)",
+    "tasksTitle": "Registro de tareas",
+    "tasksSubtitle": "Registro de tareas de solo lectura con filtros de change/status y enlaces de evidencia (tablero legado conservado para enlaces profundos)",
     "notConfigured": {
       "title": "Tablero de marea no conectado",
       "hint": "Establezca la variable de entorno TIDE_BOARD_URL (una dirección de despliegue de facet) para ver las tareas despachadas y los veredictos de compuerta de este despliegue."
