@@ -521,6 +521,12 @@ async function cmdDeclare({ flags, deps = {} }) {
       home: deps.home ?? null,
     });
     card = calibrated.card;
+    // Relative artifact targets are resolved against the workspace the run
+    // reports. A card that names no `input.cwd` inherits whatever the worker
+    // was started with — so a correct deliverable can land in the repo the
+    // prompt names and still be judged missing (measured 2026-12-31: three
+    // content-ops cards failed on files that existed). Say it at declare time.
+    const warnings = relativeArtifactTargetsWithoutCwd(card);
     const task = ctx.engine.declare(card, { now });
     // ADM decision record: every rule-assembled card leaves one adm-decision/1
     // row (idempotent by taskId+snapshot+registry). Recording is best-effort:
@@ -568,11 +574,32 @@ async function cmdDeclare({ flags, deps = {} }) {
         : {}),
       ...(admDecision ? { admDecision } : {}),
       ...(calibrated.applied.length ? { verificationCalibrations: calibrated.applied } : {}),
+      ...(warnings.length ? { warnings } : {}),
     });
     return 0;
   } finally {
     ctx.store.close();
   }
+}
+
+/**
+ * Relative `artifact-exists` / `file-contains` targets without a declared
+ * `input.cwd`: the acceptance root is then the workspace the run happens to
+ * report, i.e. the worker's cwd. Nothing is wrong with the card on its face —
+ * which is exactly why it has to be said out loud instead of discovered from a
+ * green-looking `pending` row later.
+ */
+function relativeArtifactTargetsWithoutCwd(card) {
+  const cwd = typeof card?.input?.cwd === "string" && card.input.cwd.trim() ? card.input.cwd.trim() : null;
+  if (cwd) return [];
+  const targets = (Array.isArray(card?.acceptance) ? card.acceptance : [])
+    .filter((a) => a && (a.kind === "artifact-exists" || a.kind === "file-contains"))
+    .map((a) => (typeof a.target === "string" ? a.target.trim() : ""))
+    .filter((target) => target && !target.startsWith("/"));
+  if (!targets.length) return [];
+  return [
+    `input.cwd 未声明：${targets.length} 条相对产物路径（${targets.slice(0, 3).join(", ")}${targets.length > 3 ? " …" : ""}）将按 worker 的 cwd 解析。产物若落在别处，卡会以“文件不存在”失败。`,
+  ];
 }
 
 // Every declare flag that only makes sense together with `--goal`.

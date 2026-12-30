@@ -221,6 +221,26 @@ test("audit：租约过期的 working 卡 = stale_working（看板上和真在�
   assert.equal(audit.ok, false);
 });
 
+test("cli: 相对产物路径 + 没声明 input.cwd → declare 返回 warnings", async () => {
+  const root = tempRoot();
+  const env = { FACET_ROOT: root };
+  const relative = await runWork([
+    "declare", "--root", root, "--space", "content-lab",
+    "--card", JSON.stringify(card("no-cwd", { acceptance: [{ id: "doc", kind: "artifact-exists", target: "out/a.md" }] })),
+  ], { env });
+  assert.equal(relative.code, 0);
+  const warned = lastJson(relative.logs);
+  assert.equal(warned.warnings?.length, 1, "相对产物路径没 cwd 时必须当场说出来");
+  assert.match(warned.warnings[0], /input\.cwd 未声明/);
+
+  const absolute = await runWork([
+    "declare", "--root", root, "--space", "content-lab",
+    "--card", JSON.stringify({ ...card("with-cwd", { acceptance: [{ id: "doc", kind: "artifact-exists", target: "out/a.md" }] }), input: { prompt: "say ok", cwd: "/var/content-repo" } }),
+  ], { env });
+  const clean = lastJson(absolute.logs);
+  assert.equal(clean.warnings, undefined, "声明了 cwd 就不该再警告");
+});
+
 // ── 4. audit：把“排了却不跑”的两种死法报出来 ──────────────────────────────
 
 test("audit：无窗口的 pending 卡 = pending_without_window，没人服务的到期 lane = unserved_space", () => {
