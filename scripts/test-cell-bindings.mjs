@@ -179,24 +179,10 @@ test("cell-scoped bindings: surface intact, applied at cell start", async () => 
     );
 
     // The retired message must have no handler left: sending it is inert.
-    // Wait for the cell's connect-time state sync to drain first — it arrives
-    // as a burst (ready / current_model / … / sessions) that can still be in
-    // flight after the `models` frame this test waited for, and those frames
-    // are not a reply to anything sent here (2026-12-30: a 12-frame late burst
-    // made a plain `frames.length` check flake on a loaded machine).
-    for (let i = 0; i < 20; i += 1) {
-      const n = frames.length;
-      await sleep(1500);
-      if (frames.length === n) break; // one full idle window → the burst has drained
-    }
     const beforeRetired = frames.length;
     ws.send(JSON.stringify({ type: "apply_bindings" }));
     await sleep(1200);
-    assert.deepEqual(
-      frames.slice(beforeRetired).map((f) => f.type),
-      [],
-      "the retired apply_bindings message must have no handler (no frame after the quiet window may be its reply)",
-    );
+    assert.equal(frames.length, beforeRetired, "the retired apply_bindings message must have no handler");
 
     // ── 3.2 The binding is what the cell boots on ────────────────────────────
     const saved = await call("/api/users/me/model", {

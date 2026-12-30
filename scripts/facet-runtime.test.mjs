@@ -19,7 +19,6 @@ import {
   materializeWebNodeModules,
   parseArgs,
   pruneReleases,
-  repairCoreEnvReleasePointers,
   readActiveRelease,
   readLeaseFiles,
   readRecentEvents,
@@ -514,49 +513,6 @@ test("pruneReleases keeps a release pinned by a live lease even when pgrep sees 
   assert.ok(fs.existsSync(path.join(runtimeDir, "releases", "old1")));
   assert.ok(!fs.existsSync(path.join(runtimeDir, "releases", "old2")));
   assert.ok(logs.some((line) => /still in use by lease\(s\) lease-old1/.test(line)));
-});
-
-test("pruneReleases repoints core-env release paths that the prune just deleted", (t) => {
-  const runtimeDir = tempDir(t);
-  const home = tempDir(t);
-  const repo = path.join(runtimeDir, "repo");
-  fs.mkdirSync(repo, { recursive: true });
-  const makeRelease = (sha, mtime) => {
-    const dir = path.join(runtimeDir, "releases", sha);
-    writeFile(dir, ".facet-release.json", JSON.stringify({ sha }));
-    const tt = mtime / 1000;
-    fs.utimesSync(path.join(dir, ".facet-release.json"), tt, tt);
-    return dir;
-  };
-  const old = makeRelease("old1", 1000);
-  const active = makeRelease("active", 2000);
-  fs.mkdirSync(path.join(old, "packs"), { recursive: true });
-  fs.mkdirSync(path.join(active, "packs"), { recursive: true });
-  fs.mkdirSync(path.join(active, "capability-profiles"), { recursive: true });
-  atomicSymlink(active, path.join(runtimeDir, "current"));
-  writeFile(path.join(home, ".facet"), "core-env.json", JSON.stringify({
-    schema: "facet-core-env/1",
-    env: {
-      FACET_PACKS_DIR: path.join(old, "packs"),
-      FACET_PROFILES_DIR: path.join(old, "capability-profiles"),
-      FACET_WORK_SPACE: "tide",
-    },
-  }));
-  const removed = pruneReleases({
-    runtimeDir,
-    config: { repo, keepReleases: 1 },
-    log: () => {},
-    state: { activeSha: "active", previousSha: null },
-    releaseInUse: () => [],
-    leases: [],
-    home,
-  });
-  assert.deepEqual(removed, ["old1"]);
-  const doc = JSON.parse(fs.readFileSync(path.join(home, ".facet", "core-env.json"), "utf8"));
-  assert.equal(doc.env.FACET_PACKS_DIR, path.join(runtimeDir, "current", "packs"));
-  assert.equal(doc.env.FACET_PROFILES_DIR, path.join(runtimeDir, "current", "capability-profiles"));
-  assert.equal(doc.env.FACET_WORK_SPACE, "tide");
-  assert.equal(repairCoreEnvReleasePointers({ runtimeDir, home }), false, "second pass is a no-op");
 });
 
 test("runtimeStatus exposes active release, origin lag, disk, schema, leases and events", (t) => {

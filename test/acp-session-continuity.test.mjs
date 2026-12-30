@@ -234,7 +234,7 @@ test("resumable ACP session: session/load first, stable goal sessionKey keeps ra
   }
 });
 
-test("session harness executor retries quota failures on the same resumable session without burning the attempt", async () => {
+test("session harness executor settles quota failures as quota_exhausted without retrying", async () => {
   const { dir, env, stamp } = setup();
   const sessionKey = `goal:quota-${stamp}`;
   try {
@@ -256,22 +256,20 @@ test("session harness executor retries quota failures on the same resumable sess
     const draft = await executor.execute(task);
     const errLog = env.FAKE_ACP_LOG + ".err";
     const debug = fs.existsSync(errLog) ? fs.readFileSync(errLog, "utf8") : "";
-    assert.equal(draft.success, true, `${draft.error || ""}\nlog=${JSON.stringify(logs(dir))}\nerr=${debug}`);
-    assert.match(draft.output, /^resumed:海獭-/);
-    assert.equal(draft.facts.attempts, 2);
-    assert.equal(draft.facts.recoveredAttempts, true);
-    assert.equal(draft.facts.resumed, "resume");
-    assert.equal(draft.facts.runtimeAssembly.sessionKey, sessionKey);
-    assert.equal(draft.facts.runtimeAssembly.memoryAddress, "hmem:default:finddata:project");
-    assert.equal(draft.evidence.attempts, 2);
-    assert.equal(draft.evidence.attemptHistory.length, 2);
-    assert.equal(draft.evidence.attemptHistory[0].retryable, true);
-    assert.equal(draft.evidence.attemptHistory[1].recovered, true);
-    assert.equal(openCalls, 2);
-    assert.deepEqual(sleeps, [1]);
+    // Quota exhaustion is an operator signal, not jitter: it must fail closed
+    // with its own failure class instead of retrying inside the same tick.
+    assert.equal(draft.success, false, `${draft.error || ""}\nlog=${JSON.stringify(logs(dir))}\nerr=${debug}`);
+    assert.equal(draft.failureClass, "quota_exhausted");
+    assert.equal(draft.retryable, false);
+    assert.equal(draft.evidence.failureClass, "quota_exhausted");
+    assert.equal(draft.evidence.retryable, false);
+    assert.equal(draft.facts.attempts, undefined, "no second attempt is burned on quota exhaustion");
+    assert.equal(draft.evidence.attemptHistory, undefined);
+    assert.equal(openCalls, 1);
+    assert.deepEqual(sleeps, []);
     const log = logs(dir);
     assert.equal(log.filter((r) => r.method === "session/new").length, 1);
-    assert.equal(log.filter((r) => r.method === "session/load").length, 1);
+    assert.equal(log.filter((r) => r.method === "session/load").length, 0);
     assert.equal(log.filter((r) => r.quotaFailure === true).length, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

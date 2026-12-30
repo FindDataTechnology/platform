@@ -102,34 +102,3 @@ node --test test/facet-work-plan-import.test.mjs     # 7 条：plan→work、波
 node --test test/facet-work-*.test.mjs               # 151 条（148 pass / 0 fail / 3 skip：PG 用例需 FACET_WORK_STORE_TEST_URL）
 node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 ```
-
-## 5. 产物层验收（content 线）：只认落在盘上的交付物
-
-严格验收第一层只要求"有任一条机器可核对的断言"，`output-contains` / `command-succeeds`
-是执行器自己的话。内容线（space `content`）再上一档：**只认产物断言**
-`artifact-exists` / `file-contains`，在 `declare`/`update` 时判定，拒码
-`CARD_NON_ARTIFACT_ACCEPTANCE`。
-
-这一层此前落不了地：harness（LLM 会话）执行器从不产出 `evidence.artifacts`，
-`artifact-exists` 读不到产物清单永远不可能为真。现在补齐两处：
-
-- `openWorkHarnessSession` 把真实工作目录写进返回的 `workspace`，会话执行器据此写入
-  `facts.workspace` 落账；
-- `checkMachine("artifact-exists")` 在 `ev.artifacts` 之外，按 `facts.workspace` 相对路径
-  `stat` 真实文件：存在、是普通文件、大小 > 0 才通过；路径越出 workspace、0 字节、
-  文件缺失都判失败（不是 unknown）。
-
-开关：`--artifact-acceptance-spaces a,b` / `FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES`，
-默认 `content`；`--artifact-acceptance-spaces ""` 或环境变量空串关闭这一层。
-
-## 6. 统一入口：`facet plan apply --target work|tide`
-
-宣传片、内容生产这类计划从同一张 execution-plan 出发，两个出口：
-
-- `--target tide`（默认）：照旧物化成 Tide 的 wave / task_ledger（代码变更计划）。
-- `--target work`：物化到 work 台账（`plan:<id>` 的卡由工作内核执行），不需要 repo /
-  baseSha / Tide change；默认落内容线 space `content`，`applied` 记为
-  `{target:"work", space, at, cards, mergeId}`。
-- `facet plan status` 对 work 目标读工作台账的卡状态，走同一套 `derivePlanState`。
-- `facet work import-plan` 默认 space 同步改为 `content`（原来落 `plan:<planId>`，
-  而常驻 worker 只认领 `content` / `tide` 等扇区，那些卡没人领）；`--space` 可覆盖。

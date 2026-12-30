@@ -22,16 +22,7 @@ import { createRequire } from "node:module";
 const APP_ROOT = path.resolve(import.meta.dirname, "..", "app");
 const ROUTES_DIR = path.join(APP_ROOT, "src", "app");
 const require = createRequire(path.join(APP_ROOT, "package.json"));
-// The route-tree assertions drive expo-router's own getRoutes(); that lives in
-// app/node_modules, installed by `npm --prefix app ci`. A checkout without the
-// app dependencies (dev Macs that never build the mobile app) cannot judge the
-// tree — say so loudly per test instead of dying on MODULE_NOT_FOUND. The
-// layout/i18n test below reads files only and always runs.
-const EXPO_ROUTER_ENTRY = path.join(APP_ROOT, "node_modules", "expo-router", "build", "getRoutes.js");
-const NO_EXPO_ROUTER = fs.existsSync(EXPO_ROUTER_ENTRY)
-  ? false
-  : "app/node_modules/expo-router is not installed (run: npm --prefix app ci) — route tree cannot be resolved here";
-const { getRoutes } = NO_EXPO_ROUTER ? {} : require("./node_modules/expo-router/build/getRoutes.js");
+const { getRoutes } = require("./node_modules/expo-router/build/getRoutes.js");
 
 function manifest() {
   const walk = (dir) => {
@@ -61,7 +52,7 @@ function find(node, route) {
 
 const childNames = (node) => (node?.children ?? []).map((c) => c.route);
 
-test("4.1 the tab group resolves, and the existing three tabs are still routable", { skip: NO_EXPO_ROUTER }, () => {
+test("4.1 the tab group resolves, and the existing three tabs are still routable", () => {
   const tree = manifest();
   const tabs = find(tree, "(tabs)");
   assert.ok(tabs, "(tabs) group resolves");
@@ -73,7 +64,7 @@ test("4.1 the tab group resolves, and the existing three tabs are still routable
   assert.ok(find(tree, "+not-found"), "the not-found route is untouched");
 });
 
-test("4.1 zhiyu is one tab with a stack inside it: list + dynamic room", { skip: NO_EXPO_ROUTER }, () => {
+test("4.1 zhiyu is one tab with a stack inside it: list + dynamic room", () => {
   const tree = manifest();
   const tabs = find(tree, "(tabs)");
   const zhiyu = (tabs.children ?? []).find((c) => c.route === "zhiyu");
@@ -90,7 +81,7 @@ test("4.1 zhiyu is one tab with a stack inside it: list + dynamic room", { skip:
   );
 });
 
-test("4.1 the list pushes the exact pathname the router resolved", { skip: NO_EXPO_ROUTER }, () => {
+test("4.1 the list pushes the exact pathname the router resolved", () => {
   // A rename on either side breaks the jump silently (router.push with an
   // unknown pathname is a runtime no-op, not a type error with typed routes off).
   const src = fs.readFileSync(path.join(ROUTES_DIR, "(tabs)", "zhiyu", "index.tsx"), "utf8");

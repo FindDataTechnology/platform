@@ -228,3 +228,135 @@ test("verifyWithGitHubPreview reports red CI, snapshot failure, dispatch failure
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
+test("verifyWithGitHubPreview auto-ingests verification evidence before preview cleanup and reports verificationIngest", async () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "central-verify-repo-"));
+  try {
+    fs.mkdirSync(path.join(repoRoot, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(repoRoot, "verification"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, "scripts", "make-public-snapshot.mjs"), "// fixture\n");
+    fs.writeFileSync(path.join(repoRoot, "verification", "verification.yaml"), "schema: tide-verification-manifest/1\n");
+    const evidenceRoot = path.join(repoRoot, "facet-evidence");
+    const fake = fakePreviewRun({ repoRoot, sprintId: "s-auto", batchId: "b-auto" });
+    let seen = null;
+    let orderAtIngest = null;
+    const ingestVerification = async (opts) => {
+      seen = opts;
+      orderAtIngest = fake.calls.length;
+      assert.equal(fs.existsSync(path.join(evidenceRoot, "tide-verification-ci-77", "bundle.json")), false);
+      fs.mkdirSync(path.join(evidenceRoot, "tide-verification-ci-77"), { recursive: true });
+      fs.writeFileSync(path.join(evidenceRoot, "tide-verification-ci-77", "bundle.json"), "{}");
+      return {
+        ok: true,
+        verdict: "pass",
+        iteration: { iterationId: "ci-77", bundle: { customerVisible: true } },
+        evidenceCopyDir: path.join(evidenceRoot, "tide-verification-ci-77"),
+      };
+    };
+    const evidence = await verifyWithGitHubPreview({
+      repoRoot,
+      sprintId: "s-auto",
+      batchId: "b-auto",
+      repo: "FindDataTechnology/platform",
+      timeoutMs: 300000,
+      env: { ...process.env, FACET_EVIDENCE_DIR: evidenceRoot },
+      run: fake.run,
+      now: fake.now,
+      sleep: fake.sleep,
+      pollMs: 1000,
+      ingestVerification,
+    });
+    assert.equal(evidence.ok, true, JSON.stringify(evidence));
+    assert.ok(seen, "ingestVerification must be called when verification.yaml exists");
+    assert.equal(seen.repo, "FindDataTechnology/platform");
+    assert.equal(seen.runId, 77);
+    assert.equal(seen.commit, "snapshot123");
+    assert.equal(seen.workspace, repoRoot);
+    assert.equal(seen.iterationId, "ci-77");
+    assert.equal(seen.updateWorkspace, false);
+    assert.equal(seen.evidenceRoot, evidenceRoot);
+    assert.deepEqual(evidence.verificationIngest, {
+      ok: true,
+      iterationId: "ci-77",
+      evidenceCopyDir: path.join(evidenceRoot, "tide-verification-ci-77"),
+      verdict: "pass",
+      customerVisible: true,
+    });
+    const deleteIndex = fake.calls.findIndex((c) => c.includes("--delete"));
+    assert.ok(deleteIndex >= 0, "preview branch cleanup still happens");
+    assert.ok(orderAtIngest <= deleteIndex, "ingest must run before the preview branch is deleted");
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test("verifyWithGitHubPreview fails closed when automatic verification ingest throws or yields a non-pass verdict", async () => {
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "central-verify-repo-"));
+  try {
+    fs.mkdirSync(path.join(repoRoot, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(repoRoot, "verification"), { recursive: true });
+    fs.writeFileSync(path.join(repoRoot, "scripts", "make-public-snapshot.mjs"), "// fixture\n");
+    fs.writeFileSync(path.join(repoRoot, "verification", "verification.yaml"), "schema: tide-verification-manifest/1\n");
+
+    const runIngestCase = async (batchId, ingestVerification) => {
+      const fake = fakePreviewRun({ repoRoot, sprintId: "s-auto", batchId });
+      return {
+        fake,
+        evidence: await verifyWithGitHubPreview({
+          repoRoot,
+          sprintId: "s-auto",
+          batchId,
+          timeoutMs: 300000,
+          env: { ...process.env, FACET_EVIDENCE_DIR: "/tmp/facet-evidence-test" },
+          run: fake.run,
+          now: fake.now,
+          sleep: fake.sleep,
+          pollMs: 1000,
+          ingestVerification,
+        }),
+      };
+    };
+
+    const thrown = await runIngestCase("throw", async () => {
+      throw new Error("gh run download failed: artifact expired");
+    });
+    assert.equal(thrown.evidence.ok, false);
+    assert.equal(thrown.evidence.status, "failed");
+    assert.equal(thrown.evidence.error.code, "VERIFICATION_INGEST_FAILED");
+    assert.match(thrown.evidence.error.message, /artifact expired/);
+    assert.equal(thrown.evidence.verificationIngest.ok, false);
+    assert.equal(thrown.evidence.verificationIngest.iterationId, "ci-77");
+    assert.ok(thrown.fake.calls.some((c) => c.includes("--delete")), "preview branch still cleaned up on ingest failure");
+
+    const blocked = await runIngestCase("blocked", async () => ({
+      ok: false,
+      verdict: "blocked",
+      iteration: { iterationId: "ci-77", bundle: { customerVisible: false } },
+      evidenceCopyDir: "/tmp/facet-evidence-test/tide-verification-ci-77",
+    }));
+    assert.equal(blocked.evidence.ok, false);
+    assert.equal(blocked.evidence.error.code, "VERIFICATION_INGEST_FAILED");
+    assert.equal(blocked.evidence.verificationIngest.ok, false);
+    assert.equal(blocked.evidence.verificationIngest.verdict, "blocked");
+    assert.equal(blocked.evidence.verificationIngest.customerVisible, false);
+
+    let redIngestCalled = false;
+    const fakeRed = fakePreviewRun({ repoRoot, sprintId: "s-auto", batchId: "red-with-manifest", red: true });
+    const redEvidence = await verifyWithGitHubPreview({
+      repoRoot,
+      sprintId: "s-auto",
+      batchId: "red-with-manifest",
+      timeoutMs: 300000,
+      env: { ...process.env, FACET_EVIDENCE_DIR: "/tmp/facet-evidence-test" },
+      run: fakeRed.run,
+      now: fakeRed.now,
+      sleep: fakeRed.sleep,
+      pollMs: 1000,
+      ingestVerification: async () => { redIngestCalled = true; return { ok: true, verdict: "pass" }; },
+    });
+    assert.equal(redEvidence.ok, false);
+    assert.equal(redEvidence.error.code, "CI_RED");
+    assert.equal(redIngestCalled, false, "red CI must not trigger verification ingest");
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});

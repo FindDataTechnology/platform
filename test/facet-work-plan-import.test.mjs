@@ -12,11 +12,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { createWorkStore } from "../packages/facet-kernel/src/work-store.js";
-import { createWorkEngine, settleVerdict, validateRunCard, createSessionHarnessExecutor, ARTIFACT_ACCEPTANCE_KINDS } from "../packages/facet-kernel/src/work.js";
+import { createWorkEngine, settleVerdict, validateRunCard } from "../packages/facet-kernel/src/work.js";
 import { planToRunCards, materializePlanToWork } from "../server/execution-plan-work.js";
 
 const T0 = Date.parse("2026-12-30T00:00:00.000Z");
@@ -274,125 +271,4 @@ test("严格验收：引擎默认就收紧，豁免列表与全局关闭都真�
   const good = weakCard("content:promo", "w6");
   good.acceptance = [...good.acceptance, { id: "mp4", kind: "artifact-exists", target: "out/x.mp4" }];
   assert.ok(strictDefault.declare(good, { now: T0 }));
-});
-
-test("产物层验收：content 线只认产物型断言（artifact-exists / file-contains）", () => {
-  const card = (space, id, acceptance) => ({
-    schema: "run-card/1",
-    id,
-    input: { prompt: "出片" },
-    requires: { kinds: ["harness"], capabilities: [] },
-    acceptance,
-    budget: {},
-    deadline: { seconds_max: 60 },
-    allowed_harnesses: [],
-    cadence: { at: new Date(T0 + MIN).toISOString() },
-    space,
-  });
-  const outputOnly = [{ id: "said", kind: "output-contains", expect: "done" }];
-  const withArtifact = [...outputOnly, { id: "mp4", kind: "artifact-exists", target: "out/promo.mp4" }];
-  const isNonArtifact = (err) => err.code === "CARD_NON_ARTIFACT_ACCEPTANCE";
-  assert.deepEqual([...ARTIFACT_ACCEPTANCE_KINDS].sort(), ["artifact-exists", "file-contains"], "自报类断言不算产物断言");
-
-  // 默认引擎：content 线拒 output-contains-only，收 artifact-exists
-  const content = createWorkEngine({ store: createWorkStore({ backend: "memory" }), space: "content", holder: "A" });
-  assert.throws(() => content.declare(card("content", "c-weak", outputOnly), { now: T0 }), isNonArtifact);
-  assert.throws(
-    () => content.declare(card("content", "c-cmd", [{ id: "cmd", kind: "command-succeeds" }]), { now: T0 }),
-    isNonArtifact,
-    "command-succeeds 是执行器自报，不算产物",
-  );
-  assert.ok(content.declare(card("content", "c-good", withArtifact), { now: T0 }));
-
-  // 其它 space 不受产物层约束（仍在严格验收第一层里）
-  const other = createWorkEngine({ store: createWorkStore({ backend: "memory" }), space: "content:promo", holder: "B" });
-  assert.ok(other.declare(card("content:promo", "p-ok", outputOnly), { now: T0 }));
-
-  // 显式把别的 space 纳入产物层，或关掉这一层
-  const widened = createWorkEngine({ store: createWorkStore({ backend: "memory" }), space: "content:promo", holder: "C", strictAcceptanceArtifactSpaces: ["content", "content:promo"] });
-  assert.throws(() => widened.declare(card("content:promo", "p-weak", outputOnly), { now: T0 }), isNonArtifact);
-  const noTier = createWorkEngine({ store: createWorkStore({ backend: "memory" }), space: "content", holder: "D", strictAcceptanceArtifactSpaces: [] });
-  assert.ok(noTier.declare(card("content", "c-off", outputOnly), { now: T0 }));
-});
-
-test("artifact-exists：harness 会话没有 JSON-RPC artifacts 清单，按 facts.workspace 里的真实文件判", async () => {
-  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "facet-artifact-ws-"));
-  fs.mkdirSync(path.join(ws, "out"), { recursive: true });
-  fs.writeFileSync(path.join(ws, "out", "promo.mp4"), "fake video bytes");
-  fs.writeFileSync(path.join(ws, "out", "empty.bin"), "");
-  fs.writeFileSync(path.join(ws, "out", "notes.txt"), "storyboard done");
-
-  const cardFor = (id, acceptance) => ({
-    schema: "run-card/1",
-    id,
-    input: { prompt: "出片" },
-    requires: { kinds: ["harness"], capabilities: [] },
-    acceptance,
-    budget: {},
-    deadline: { seconds_max: 60 },
-    allowed_harnesses: [],
-    cadence: { at: new Date(T0 + MIN).toISOString() },
-    space: "content",
-  });
-  // 一个复刻真实 harness 执行器行为的会话：不产出 artifacts，只有 facts.workspace
-  const workspaceExecutor = {
-    name: "ws-harness",
-    kind: "harness",
-    capabilities: [],
-    async execute(task) {
-      return { success: true, output: "done", facts: { workspace: ws }, acceptance: task.card?.acceptance };
-    },
-  };
-  const engine = createWorkEngine({ store: createWorkStore({ backend: "memory" }), space: "content", holder: "A", executors: [workspaceExecutor] });
-  engine.declare(cardFor("has-mp4", [{ id: "mp4", kind: "artifact-exists", target: "out/promo.mp4" }]), { now: T0 });
-  engine.declare(cardFor("no-mp4", [{ id: "mp4", kind: "artifact-exists", target: "out/missing.mp4" }]), { now: T0 });
-  engine.declare(cardFor("empty-bin", [{ id: "mp4", kind: "artifact-exists", target: "out/empty.bin" }]), { now: T0 });
-  engine.declare(cardFor("escapes-ws", [{ id: "mp4", kind: "artifact-exists", target: "../outside.mp4" }]), { now: T0 });
-  engine.declare(cardFor("file-has", [{ id: "txt", kind: "file-contains", target: "out/notes.txt", expect: "storyboard" }]), { now: T0 });
-
-  await engine.tick(T0 + MIN);
-  assert.equal(engine.get("has-mp4").state, "committed", "文件真存在且非空 → 通过");
-  assert.equal(engine.get("no-mp4").state, "predicate_failed", "文件缺失 → 失败，不是 unknown");
-  assert.equal(engine.get("empty-bin").state, "predicate_failed", "0 字节不算交付");
-  assert.equal(engine.get("escapes-ws").state, "predicate_failed", "越出 workspace 的路径不认");
-  assert.equal(engine.get("file-has").state, "committed", "同一 workspace 下 file-contains 也成立");
-});
-
-test("harness 执行器：openSession 返回的 workspace 会进 facts.workspace，产物断言据此结算", async () => {
-  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "facet-artifact-session-"));
-  fs.mkdirSync(path.join(ws, "out"), { recursive: true });
-  const executor = createSessionHarnessExecutor({
-    name: "fake-session",
-    openSession: async () => ({
-      harness: "fake",
-      workspace: ws,
-      session: {
-        async turn() {
-          fs.writeFileSync(path.join(ws, "out", "final.mp4"), "rendered");
-          return { text: "RESULT: done", stopReason: "end_turn" };
-        },
-        async stop() {},
-      },
-    }),
-  });
-  const store = createWorkStore({ backend: "memory" });
-  const engine = createWorkEngine({ store, space: "content", holder: "A", executors: [executor] });
-  engine.declare({
-    schema: "run-card/1",
-    id: "session-artifact",
-    input: { prompt: "出片" },
-    requires: { kinds: ["harness"], capabilities: [] },
-    acceptance: [{ id: "mp4", kind: "artifact-exists", target: "out/final.mp4" }],
-    budget: {},
-    deadline: { seconds_max: 60 },
-    allowed_harnesses: [],
-    cadence: { at: new Date(T0 + MIN).toISOString() },
-    space: "content",
-  }, { now: T0 });
-  await engine.tick(T0 + MIN);
-  const task = engine.get("session-artifact");
-  assert.equal(task.state, "committed");
-  const evRow = store.listRecords("evidence", { taskId: "session-artifact" }).at(-1);
-  assert.equal(evRow.evidence.facts.workspace, ws, "会话工作目录随证据落账");
-  assert.equal(evRow.verdict.outcome, "pass");
 });

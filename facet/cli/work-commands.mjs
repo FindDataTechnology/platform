@@ -31,7 +31,7 @@ import {
 } from "../../lib/capability-assembly-service.js";
 import { createWorkEngine, createSessionHarnessExecutor, createToolExecutor, workError } from "../../packages/facet-kernel/src/work.js";
 import { readExecutionPlanRecord } from "../../lib/execution-plan-store.js";
-import { materializePlanToWork, planCardWorkId, planMergeWorkId } from "../../server/execution-plan-work.js";
+import { materializePlanToWork } from "../../server/execution-plan-work.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
 import {
   gitDeliveryConfig,
@@ -94,9 +94,6 @@ export const WORK_USAGE = [
   "                --acceptance-exempt-spaces <a,b>         exempt lanes from the gate",
   "                                                        (env FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES)",
   "                --strict-acceptance                      force the gate on (env FACET_WORK_STRICT_ACCEPTANCE=1)",
-  "                --artifact-acceptance-spaces <a,b>       lanes where a harness card must assert a real file",
-  "                                                        (artifact-exists/file-contains; default content; empty = off)",
-  "                                                        (env FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES)",
   "                --node-profile '<json>'                  node hardware/os profile (env FACET_WORK_NODE_PROFILE)",
   "                                                         e.g. '{\"cpu\":8,\"mem\":16,\"disk\":200,\"gpu\":1,\"os\":\"linux\"}'",
   "tool executor:  --tool-endpoint <url>                     JSON-RPC tools/call endpoint (env FACET_WORK_TOOL_ENDPOINT)",
@@ -436,21 +433,10 @@ const openSession = deps.openSession ?? (async (task, meta = {}) => {
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  // Artifact-level tier: these spaces accept a harness card ONLY when it
-  // asserts on a real deliverable (artifact-exists / file-contains). Default
-  // ["content"]; `--artifact-acceptance-spaces ""` or
-  // FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES= (empty) turns the tier off.
-  const artifactSpacesSource = flags["artifact-acceptance-spaces"] !== undefined
-    ? flags["artifact-acceptance-spaces"]
-    : env.FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES !== undefined ? env.FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES : "content";
-  const strictAcceptanceArtifactSpaces = String(artifactSpacesSource ?? "")
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean);
 
   let engine;
   try {
-    engine = createWorkEngine({ store, space, holder, node, capabilities, projects, profile, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs, strictAcceptance, strictAcceptanceExemptSpaces, strictAcceptanceArtifactSpaces });
+    engine = createWorkEngine({ store, space, holder, node, capabilities, projects, profile, harness, executors, tickTtlMs, taskTtlMs, nodeStaleMs, strictAcceptance, strictAcceptanceExemptSpaces });
   } catch (err) {
     try { store.close(); } catch { /* keep the original error */ }
     throw err;
@@ -712,29 +698,22 @@ function assembleProfileCapabilityFromFlags(flags, deps = {}) {
  * one plan record into cards in ONE space, so a content/video plan never has to
  * be squeezed into the code-change ledger just to get ordering.
  */
-export const DEFAULT_WORK_IMPORT_SPACE = "content";
-
-/**
- * Materialize a saved execution-plan record into work cards. Shared by
- * `facet work import-plan` and `facet plan apply --target work` so both
- * entries produce the same cards in the same space.
- *
- * Returns the emit-ready payload (without printing).
- */
-export async function materializePlanRecordToWork(record, { flags = {}, deps = {}, space: spaceOverride = null } = {}) {
-  const planId = record?.plan?.planId ?? null;
-  if (!record || !record.plan || typeof record.plan !== "object") {
-    throw Object.assign(new Error(`计划记录缺少 plan 主体：${planId ?? "(unknown)"}`), { code: "PLAN_INVALID" });
+async function cmdImportPlan({ flags, positional = [], deps = {} }) {
+  const planId = (typeof flags.id === "string" && flags.id.trim()) || (typeof positional[1] === "string" ? positional[1].trim() : "");
+  if (!planId) throw usageError("import-plan needs --id <planId> (see `facet plan list`)");
+  const record = readExecutionPlanRecord(planId, { dir: deps.plansDir ?? null });
+  if (!record) throw Object.assign(new Error(`执行计划不存在：${planId}`), { code: "PLAN_NOT_FOUND" });
+  if (!record.plan || typeof record.plan !== "object") {
+    throw Object.assign(new Error(`计划记录缺少 plan 主体：${planId}`), { code: "PLAN_INVALID" });
   }
   const now = resolveNow(flags, deps);
-  // Space: caller pin (--space / argument) wins, then FACET_WORK_SPACE, then the
-  // content lane. The engine has to be built with the same space the cards
-  // declare, because `needs` gating is same-space only.
-  const explicitSpace = (typeof spaceOverride === "string" && spaceOverride.trim())
-    || (typeof flags.space === "string" && flags.space.trim())
+  // Space: a plan is its own product-line lane unless the caller pins
+  // `--space`/FACET_WORK_SPACE. The engine has to be built with the same space
+  // the cards declare, because `needs` gating is same-space only.
+  const explicitSpace = (typeof flags.space === "string" && flags.space.trim())
     || ((deps.env ?? process.env).FACET_WORK_SPACE ?? "").trim();
-  const space = explicitSpace || DEFAULT_WORK_IMPORT_SPACE;
-  const ctx = await buildContext({ flags: { ...flags, space }, deps });
+  const space = explicitSpace || `plan:${planId}`;
+  const ctx = await buildContext({ flags: explicitSpace ? flags : { ...flags, space }, deps });
   try {
     const atDelayMs = flags["at-delay-ms"] === undefined ? 2_000 : Number(flags["at-delay-ms"]);
     if (!Number.isFinite(atDelayMs) || atDelayMs < 0) throw usageError("--at-delay-ms must be a non-negative number");
@@ -749,76 +728,11 @@ export async function materializePlanRecordToWork(record, { flags = {}, deps = {
       harness,
       deadlineSeconds,
     });
-    return { root: ctx.root, backend: ctx.backend, planId: planId ?? result.planId, ...result };
+    emit(deps, { ok: true, root: ctx.root, backend: ctx.backend, planId, ...result });
+    return 0;
   } finally {
     ctx.store.close();
   }
-}
-
-// Work kernel task state → plan observation status (derivePlanState vocabulary).
-const WORK_STATE_TO_PLAN_STATUS = Object.freeze({
-  pending: "queued",
-  working: "running",
-  committed: "done",
-  failed: "failed",
-  predicate_failed: "failed",
-  abandoned: "blocked",
-  not_executed: "blocked",
-  cancelled: "cancelled",
-});
-
-/**
- * Read a plan's work cards back as plan observations so `facet plan status`
- * can report a `--target work` plan with the same state-derivation logic it
- * uses for ledger-backed plans. Read-only.
- */
-export async function readPlanWorkStatus(plan, { flags = {}, deps = {}, space = null } = {}) {
-  const explicitSpace = (typeof space === "string" && space.trim())
-    || (typeof flags.space === "string" && flags.space.trim())
-    || ((deps.env ?? process.env).FACET_WORK_SPACE ?? "").trim();
-  const spaceName = explicitSpace || DEFAULT_WORK_IMPORT_SPACE;
-  const ctx = await buildContext({ flags: { ...flags, space: spaceName }, deps });
-  try {
-    const tasks = ctx.engine.list({ space: spaceName });
-    const byId = new Map(tasks.map((t) => [t.id, t]));
-    const observations = {};
-    const rows = [];
-    const add = (cardId, taskId) => {
-      const task = byId.get(taskId) ?? null;
-      const raw = task?.state ?? null;
-      observations[cardId] = raw
-        ? { status: WORK_STATE_TO_PLAN_STATUS[raw] ?? "queued", rawStatus: raw, taskId }
-        : { status: "queued", rawStatus: null, taskId };
-      if (task) {
-        rows.push({
-          taskId,
-          cardId,
-          state: raw,
-          title: task.title ?? null,
-          ...(task.verdict !== undefined ? { verdict: task.verdict } : {}),
-          ...(task.failureClass ? { failureClass: task.failureClass } : {}),
-        });
-      }
-    };
-    for (const card of plan?.cards ?? []) add(card.id, planCardWorkId(plan.planId, card.id));
-    if (plan?.merge?.mode === "auto") add("merge", planMergeWorkId(plan.planId));
-    return { space: spaceName, observations, tasks: rows };
-  } finally {
-    ctx.store.close();
-  }
-}
-
-async function cmdImportPlan({ flags, positional = [], deps = {} }) {
-  const planId = (typeof flags.id === "string" && flags.id.trim()) || (typeof positional[1] === "string" ? positional[1].trim() : "");
-  if (!planId) throw usageError("import-plan needs --id <planId> (see `facet plan list`)");
-  const record = readExecutionPlanRecord(planId, { dir: deps.plansDir ?? null });
-  if (!record) throw Object.assign(new Error(`执行计划不存在：${planId}`), { code: "PLAN_NOT_FOUND" });
-  if (!record.plan || typeof record.plan !== "object") {
-    throw Object.assign(new Error(`计划记录缺少 plan 主体：${planId}`), { code: "PLAN_INVALID" });
-  }
-  const result = await materializePlanRecordToWork(record, { flags, deps });
-  emit(deps, { ok: true, ...result, planId });
-  return 0;
 }
 
 async function cmdList({ flags, deps = {} }) {

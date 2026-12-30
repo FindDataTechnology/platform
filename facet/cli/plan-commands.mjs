@@ -31,7 +31,7 @@ const USAGE = [
   "facet plan list",
   "facet plan show --id planId",
   "facet plan validate --file plan.json",
-  "facet plan apply --id planId --target tide|work [--space content] --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..TIDE_SLOT_TARGET",
+  "facet plan apply --id planId --repo . --base sha --branch b --wave id --fleet id --db sqlite --capacity 1..TIDE_SLOT_TARGET",
   "facet plan status --id planId --db sqlite",
   "facet plan run --file goal.json --repo . --harness doubao --out plan.json",
 ];
@@ -270,52 +270,16 @@ async function runShow({ flags, deps }) {
 async function runApply({ flags, deps }) {
   const id = String(flags.id ?? "").trim();
   if (!id) throw Object.assign(new Error("missing --id planId"), { code: "USAGE" });
-  const target = String(flags.target ?? "tide").trim().toLowerCase();
-  if (target !== "tide" && target !== "work") {
-    throw Object.assign(new Error("--target must be 'work' or 'tide' (got '" + flags.target + "')"), { code: "USAGE" });
-  }
   const record = readExecutionPlanRecord(id, { dir: deps.dir ?? null });
   if (!record) throw Object.assign(new Error("execution plan not found: " + id), { code: "PLAN_NOT_FOUND" });
   if (record.applied && !flags.force) {
-    const where = record.applied.target === "work"
-      ? "work space '" + record.applied.space + "'"
-      : "wave " + record.applied.waveId;
     return {
       ok: false,
       error: {
         code: "PLAN_ALREADY_APPLIED",
-        message: "plan already materialized into " + where + "; pass --force to rematerialize",
+        message: "plan already materialized into wave " + record.applied.waveId + "; pass --force to rematerialize",
         applied: record.applied,
       },
-    };
-  }
-  if (target === "work") {
-    // Non-code plans (content, video, ops): materialize the same wave graph
-    // into run cards in the work ledger. No repo, no base sha, no Tide change.
-    const explicitSpace = (typeof flags.space === "string" && flags.space.trim())
-      || ((deps.env ?? process.env).FACET_WORK_SPACE ?? "").trim();
-    const space = explicitSpace || "content";
-    const { materializePlanRecordToWork } = await import("./work-commands.mjs");
-    const result = await materializePlanRecordToWork(record, { flags, deps, space });
-    const applied = {
-      target: "work",
-      space,
-      planId: id,
-      at: result.at,
-      cards: result.cards,
-      created: result.created?.length ?? 0,
-      ...(result.mergeId ? { mergeId: result.mergeId } : {}),
-    };
-    const updated = updateExecutionPlanApplied(id, applied, { dir: deps.dir ?? null });
-    return {
-      ok: true,
-      planId: id,
-      target: "work",
-      applied,
-      space,
-      created: result.created ?? [],
-      skipped: result.skipped ?? [],
-      updatedAt: updated.updatedAt,
     };
   }
   const plan = record.plan;
@@ -425,17 +389,7 @@ async function runStatus({ flags, deps }) {
   let observations = {};
   let taskRows = [];
   let ledgerNote = null;
-  let workTasks = null;
-  if (record.applied?.target === "work") {
-    try {
-      const { readPlanWorkStatus } = await import("./work-commands.mjs");
-      const snap = await readPlanWorkStatus(plan, { flags, deps, space: record.applied.space ?? null });
-      observations = snap.observations;
-      workTasks = snap.tasks;
-    } catch (e) {
-      ledgerNote = "failed to read work ledger: " + (e?.message || e);
-    }
-  } else if (record.applied?.waveId) {
+  if (record.applied?.waveId) {
     try {
       const ledger = await configureLedger(flags);
       const waveId = flags.wave ?? record.applied.waveId;
@@ -467,7 +421,6 @@ async function runStatus({ flags, deps }) {
     ...(taskRows.length ? {
       tasks: taskRows.map((t) => ({ taskId: t.taskId, kind: t.kind, status: t.status, needs: t.needs ?? [] })),
     } : {}),
-    ...(workTasks ? { target: "work", space: record.applied.space ?? null, workTasks } : {}),
     ...(ledgerNote ? { ledgerNote } : {}),
   };
 }
@@ -500,14 +453,7 @@ export async function planMain(argv = [], deps = {}) {
       const records = listExecutionPlanRecords({ dir: deps.dir ?? null });
       const plans = records.map((r) => ({
         ...summarizeExecutionPlan(r.plan),
-        applied: r.applied
-          ? {
-              target: r.applied.target ?? "tide",
-              ...(r.applied.waveId ? { waveId: r.applied.waveId } : {}),
-              ...(r.applied.space ? { space: r.applied.space } : {}),
-              appliedAt: r.applied.appliedAt ?? r.applied.at ?? null,
-            }
-          : null,
+        applied: r.applied ? { waveId: r.applied.waveId, appliedAt: r.applied.appliedAt } : null,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       }));
