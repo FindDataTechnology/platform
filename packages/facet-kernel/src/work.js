@@ -2381,10 +2381,15 @@ export function createWorkEngine({
    * `leaseExpiresAt` (legacy) are left alone so a starting executor is not
    * mistaken for a dead one.
    */
-  function recoverStaleWorking(nowMs) {
+  // `lane` scopes the scan to one served space. Without it the scan only ever
+  // looked at the engine's primary `space`, so on a multi-lane worker a card
+  // left `working` by a dead holder in a SECONDARY lane was never reclaimed —
+  // it sat there forever and looked exactly like a card still being worked on.
+  function recoverStaleWorking(nowMs, lane = null) {
     const recovered = [];
+    const laneSpace = typeof lane === "string" && lane.trim() ? lane.trim() : space;
     const stale = store
-      .listTasks(space)
+      .listTasks(laneSpace)
       .filter((task) => task.state === "working" && task.leaseExpiresAt !== undefined && task.leaseExpiresAt !== null)
       .map((task) => ({
         task,
@@ -2447,7 +2452,7 @@ export function createWorkEngine({
       // lanes; the lease is the node's claim on the space, not a per-card lock.
       const width = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots ?? defaultSlots) || 1)));
       try {
-        const recovered = recoverStaleWorking(nowMs);
+        const recovered = recoverStaleWorking(nowMs, lane);
         const due = store
           .listTasks(lane)
           .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
@@ -2548,8 +2553,11 @@ export function createWorkEngine({
   const engine = {
     space,
     holder,
+    // Reclaim rows left `working` by dead holders — in EVERY served lane, not
+    // just the primary one, for the same reason the tick recovers per lane.
     recoverStale(now = Date.now()) {
-      return recoverStaleWorking(toMs(now));
+      const nowMs = toMs(now);
+      return servedSpaces.flatMap((lane) => recoverStaleWorking(nowMs, lane));
     },
     node: nodeId,
     capabilities: nodeId ? [...nodeCaps] : null,
@@ -2864,8 +2872,15 @@ export function createWorkEngine({
         const dead = pending.filter((task) => !task.paused && !task.nextAt);
         const due = pending.filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs);
         const servers = servedBy.get(lane) ?? [];
+        // A row still `working` with a dead lease is a zombie: the holder is
+        // gone, so the row is neither running nor re-claimable by the window.
+        // It looks identical to real work in progress on the board, which is
+        // why it has to be reported instead of trusted.
+        const staleWorking = tasks.filter((task) => task.state === "working"
+          && (task.leaseExpiresAt == null || (Number.isFinite(toMs(task.leaseExpiresAt)) && toMs(task.leaseExpiresAt) <= nowMs)));
         const problems = [];
         if (dead.length) problems.push("pending_without_window");
+        if (staleWorking.length) problems.push("stale_working");
         if (due.length && servers.length === 0) problems.push("unserved_space");
         return {
           space: lane,
@@ -2879,6 +2894,7 @@ export function createWorkEngine({
           abandoned: tasks.filter((task) => task.state === "abandoned" || task.state === "not_executed").length,
           nextAt: pending.map((task) => task.nextAt).filter(Boolean).sort()[0] ?? null,
           deadIds: dead.map((task) => task.id).slice(0, 20),
+          staleWorkingIds: staleWorking.map((task) => task.id).slice(0, 20),
           problems,
         };
       }).sort((a, b) => b.due - a.due || b.pending - a.pending || a.space.localeCompare(b.space));

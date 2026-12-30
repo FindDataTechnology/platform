@@ -137,7 +137,7 @@ node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 ## 7. "排了却没跑"：一次性卡当场到期 + 一条 worker 服务多条 lane + `audit`
 
 上面的入口解决的是"卡怎么进来"，这一段解决"进来之后会不会真的跑"。当晚在真实台账上
-抓到两种死法，看板上都只是 `pending`，和"还没到点"长得一模一样：
+抓到三种死法，看板上都只是 `pending` 或 `working`，和"还没到点""真在跑"长得一模一样：
 
 **死法一：没有 cadence 的卡永久不到期。** `declare` 时 `nextAt = cadence ? … : null`，
 而 `tick` 的取卡条件是 `task.nextAt && due`，于是"声明即永久沉默"。一次性的卡本来就
@@ -152,11 +152,19 @@ node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
 `{ multi: true, spaces, lanes }`；心跳里也带上 `spaces`，控制面才分得清"这条 lane 有人"
 和"这条 lane 是孤儿"。写命令（declare/update/cancel/…）仍只认一条 lane，多给直接报错。
 
-**`facet work audit`**：把这两类死法变成可监控的输出。按 space 给出
+**死法三：卡在 `working`、宿主已经死了。** 上面两条修完、把新 worker 起起来之后，
+真实台账上立刻又露出一张 `working` 卡：租约持有者是一个已经退出的 CLI 进程
+（`work-cli:61772`），`leaseExpiresAt` 早过期，可 `recoverStaleWorking` 只扫引擎的
+**主** `space`，于是在次 lane（`content-ops`）里它永远不会被回收——一张死卡顶着
+`working` 躺着，看板上和真在跑一模一样。两处一起修：`recoverStaleWorking(now, lane)`
+按 lane 扫，单 lane tick 传自己的 lane，`recoverStale()` 覆盖全部被服务的 lane。
+
+**`facet work audit`**：把三类死法变成可监控的输出。按 space 给出
 `pending / due / dead / working / failed / abandoned / nextAt`、谁在服务（live 节点的
 `spaces` 心跳，本机 driver 则看未过期的 tick 租约），以及 `problems`：
 
 - `pending_without_window` — pending、未暂停、`nextAt` 为空：任何 tick 都不可能取到它；
+- `stale_working` — `working` 但租约已过期（或压根没有到期时间）：宿主没了，卡也回不来；
 - `unserved_space` — 有到期卡，但没有任何 live 节点服务这条 lane。
 
 有任何问题退出码为 1，cron / 监控可以直接盯这个命令，不必读 prose。默认扫全台账，
