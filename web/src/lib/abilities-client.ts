@@ -3,11 +3,13 @@
 // `domainsRender.ts`; this module is the source of truth for versioned
 // delivery objects shown on the ability catalog and ACP chat surfaces.
 
+import type { LocalizedFieldMap } from "./localizedContent";
+
 export interface VersionedAbilitySummary {
   id: string;
   name: string;
   description: string;
-  i18n?: Record<string, Record<string, string>> | null;
+  i18n?: LocalizedFieldMap | null;
   owner: string | null;
   domain: string | null;
   latestVersion: string;
@@ -58,7 +60,7 @@ export interface VersionedAbilityManifest {
   version?: string;
   name?: string;
   description?: string;
-  i18n?: Record<string, Record<string, string>> | null;
+  i18n?: LocalizedFieldMap | null;
   contract?: Record<string, unknown> | null;
   skills?: unknown[];
   mcpServers?: unknown[];
