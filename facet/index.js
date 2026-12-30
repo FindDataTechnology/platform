@@ -56,6 +56,7 @@ import { registerDispatchKernelRoutes } from "./dispatch-kernel-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerAbilityRoutes } from "./ability-routes.js";
 import { createAbilityStore } from "../lib/ability-store.js";
+import { connectorAbilityDescriptor, listConnectorProviders } from "../lib/connector-ability.js";
 import { openFacetDatabase } from "../lib/facet-pg-store.js";
 import { registerObjectRoutes } from "./object-routes.js";
 import { refreshDomainSolutionMcpPacks } from "./domain-mcp-pack.js";
@@ -781,6 +782,23 @@ try {
 if (abilityStore) {
   registerAbilityRoutes(app, { store: abilityStore, resolveUser, rbac: { store: rbacStore } });
 }
+
+// Connector is a FACET global Ability with a pluggable provider (default
+// OpenConnector). Read-only provider descriptors live on the FACET host so the
+// ability page and local runtime can see the selected provider without
+// exposing credentials or reaching into the cell-only connector routes.
+app.get("/api/connector/providers", (_req, res) => {
+  res.setHeader("cache-control", "no-store");
+  res.json({ ok: true, providers: listConnectorProviders() });
+});
+app.get("/api/connector/ability", (_req, res) => {
+  try {
+    res.setHeader("cache-control", "no-store");
+    res.json({ ok: true, ...connectorAbilityDescriptor() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err?.code || "connector_ability_unavailable", message: String(err?.message || err) });
+  }
+});
 
 // Versioned object documents live read face (`/api/object-documents`):
 // templates + instances + mode document plans are read per request so a new
