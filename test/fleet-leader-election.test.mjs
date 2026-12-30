@@ -237,8 +237,10 @@ test("fleet leader election: readFleetControllers decodes leader/standby rows fr
     return { rows };
   };
   const view = await readFleetControllers({ query, space: "tide" });
-  assert.equal(seen.length, 1);
+  assert.equal(seen.length, 2);
   assert.deepEqual(seen[0].params, [FLEET_LEADER_APP_PREFIX + "%", FLEET_STANDBY_APP_PREFIX + "%"]);
+  assert.match(seen[1].sql, /FROM fleet_leader_status/);
+  assert.deepEqual(seen[1].params, []);
   assert.equal(view.available, true);
   assert.equal(view.source, "pg_advisory_lock");
   assert.equal(view.lockKey, "fleet-controller:tide");
@@ -246,12 +248,32 @@ test("fleet leader election: readFleetControllers decodes leader/standby rows fr
   assert.equal(view.leader.instanceId, "replica-a");
   assert.equal(view.leader.pid, 1000);
   assert.equal(view.leader.connectedAt, backendStart.toISOString());
+  assert.equal(view.leader.isLeader, true);
+  assert.equal(view.leader.leaderCheckTimeoutMs, null, "no snapshot row -> snapshot fields stay null");
+  assert.equal(view.leader.losses, null);
   assert.deepEqual(view.standbys.map((entry) => entry.instanceId), ["replica-b"]);
+  assert.equal(view.standbys[0].isLeader, false);
+  assert.deepEqual(view.replicas.map((entry) => entry.instanceId), ["replica-a", "replica-b"]);
 
   // Without a space filter the other space's leader shows up too.
   const all = await readFleetControllers({ query });
   assert.equal(all.leaderCount, 2);
   assert.deepEqual(all.leaders.map((entry) => entry.instanceId), ["replica-a", "replica-c"]);
+
+  // A missing status table (42P01) degrades to the pg_stat_activity-only view.
+  const degraded = await readFleetControllers({
+    query: async (sql, params) => {
+      if (/fleet_leader_status/.test(sql)) {
+        throw Object.assign(new Error('relation "fleet_leader_status" does not exist'), { code: "42P01" });
+      }
+      return { rows };
+    },
+    space: "tide",
+  });
+  assert.equal(degraded.available, true);
+  assert.equal(degraded.leader.instanceId, "replica-a");
+  assert.equal(degraded.leader.isLeader, true);
+  assert.equal(degraded.leader.lastError, undefined);
 
   await assert.rejects(() => readFleetControllers({ env: {} }), (err) => err?.code === "FLEET_LEADER_PG_REQUIRED");
 });

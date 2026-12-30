@@ -945,6 +945,39 @@ const CHECKS = {
     }
     return "真跑：无可用 PostgreSQL 时探针显式 skip 并打印原因、不伪造通过（A2）";
   },
+  "us-wxr-leader-observability.A1": () => {
+    // 真跑：leader elector + standby 把运行时快照发布到 fleet_leader_status，
+    // readFleetControllers 合并输出每个副本的 isLeader/role、
+    // leaderCheckTimeoutMs、leaderHeartbeatMs、losses、heartbeatAt、lastError，
+    // 并保持既有 JSON 字段兼容（内存 PG 替身 + 本机真实 PostgreSQL 临时库）。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "test/fleet-leader-observability.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`leader-observability A1 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-observability A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：leader+standby 的 controllers 条目带 isLeader/role/自检超时/心跳间隔/losses/最近心跳快照且旧字段兼容（A1）";
+  },
+  "us-wxr-leader-observability.A2": () => {
+    // 真跑：leader 分区自降后，旧 PG 会话仍残留 leader application_name，
+    // fleet status/readFleetControllers 该副本显示为非 leader、losses 递增、
+    // lastError 含 heartbeat timeout，且 standby 不会被显示为 leader。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "test/fleet-leader-observability.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass [1-9]/.test(out) || !/# fail 0/.test(out)) fail(`leader-observability A2 未产出 pass≥1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`leader-observability A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：分区自降后 controllers 显示该副本非 leader、losses=1、lastError=heartbeat timeout，standby 不显示为 leader（A2）";
+  },
   "us-wxr-tenant-fairness.A1": () => {
     // 真跑 ChildManager 槽位准入：租户 A 打满自身配额进入排队，B/C 仍立即获得槽位并完成。
     try {
