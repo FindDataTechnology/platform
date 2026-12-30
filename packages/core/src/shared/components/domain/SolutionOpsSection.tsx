@@ -3,23 +3,29 @@
 // `/api/solutions/:id/ops`；本组件不按领域写死，任何在 solution-ops.json /
 // pack manifest 里声明了 ops 与 toolkits/dashboards 的领域都会自动渲染。
 
+// /api/solutions/:id/ops 是自由结构 JSON（字段随领域与版本变化、嵌套深度不定）。本组件只
+// 负责展示、所有叶子值都过 val() 单点格式化；严格类型化只会多出一层与后端结构重复的
+// 影子模型，所以这里刻意用 any 承接这一层。
+// biome-ignore lint/suspicious/noExplicitAny: 自由结构 JSON 的展示层，叶子值统一过 val()。
+type Json = Record<string, any>;
+
 export type SolutionOpsPayload = {
   schema?: string;
   domain?: string;
   available?: boolean;
   reason?: string;
   generated_at?: string;
-  packs?: Array<Record<string, any>>;
-  toolkits?: Array<Record<string, any>>;
-  dashboards?: Array<Record<string, any>>;
-  evaluation?: Record<string, any> | null;
-  monitoring?: Record<string, any> | null;
-  metrics?: Array<Record<string, any>>;
-  probes?: Array<Record<string, any>>;
-  upstream?: Record<string, any> | null;
+  packs?: Array<Json>;
+  toolkits?: Array<Json>;
+  dashboards?: Array<Json>;
+  evaluation?: Json | null;
+  monitoring?: Json | null;
+  metrics?: Array<Json>;
+  probes?: Array<Json>;
+  upstream?: Json | null;
 };
 
-function val(v: any): string {
+function val(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "boolean") return v ? "是" : "否";
   if (typeof v === "number") return String(v);
@@ -72,7 +78,7 @@ export function SolutionOpsSection({
   const probes = ops.probes ?? [];
   const evaluation = ops.evaluation ?? null;
   const monitoring = ops.monitoring ?? null;
-  const evalChecks: any[] = Array.isArray(evaluation?.checks) ? evaluation!.checks : [];
+  const evalChecks: Json[] = Array.isArray(evaluation?.checks) ? evaluation!.checks : [];
   const synth = evaluation?.synthetic_learning ?? null;
   const disclosure = evaluation?.disclosure ?? null;
   const graph = monitoring?.graph ?? null;
@@ -120,7 +126,7 @@ export function SolutionOpsSection({
                   <p className="mt-1.5 text-[0.86rem] leading-6 text-muted-foreground">{tk.description}</p>
                 ) : null}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {(Array.isArray(tk.mcpServers) ? tk.mcpServers : []).map((s: any) => (
+                  {(Array.isArray(tk.mcpServers) ? tk.mcpServers : []).map((s: Json) => (
                     <span key={`${s.registryName}:${Array.isArray(s.allowTools) ? s.allowTools.join(",") : ""}`} className="rounded-md border border-border px-2 py-1 font-mono text-[0.7rem] text-muted-foreground">
                       {s.registryName}
                       {Array.isArray(s.allowTools) && s.allowTools.length > 0 ? ` · ${s.allowTools.join(", ")}` : ""}
@@ -189,7 +195,7 @@ export function SolutionOpsSection({
           <div className="space-y-3">
             {evalChecks.length > 0 ? (
               <div className="grid gap-2">
-                {evalChecks.map((c: any) => (
+                {evalChecks.map((c: Json) => (
                   <div key={c.id} className="flex flex-wrap items-start gap-2 rounded-lg border border-border px-3 py-2">
                     <StatusPill status={c.ok ? "pass" : "fail"} zh={zh} />
                     <div className="min-w-0 flex-1">
@@ -265,7 +271,7 @@ export function SolutionOpsSection({
                 </tr>
               </thead>
               <tbody>
-                {metrics.map((m: any, i: number) => (
+                {metrics.map((m: Json, i: number) => (
                   <tr key={`${m.id ?? i}`} className="border-b border-border/60 last:border-b-0">
                     <td className="px-3 py-2 font-medium">{m.label || m.id}</td>
                     <td className="px-3 py-2 font-mono text-[0.78rem]">{val(m.value)}</td>
@@ -320,7 +326,7 @@ export function SolutionOpsSection({
 
         {probes.length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-2">
-            {probes.map((p: any) => (
+            {probes.map((p: Json) => (
               <span
                 key={p.id}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.78rem] ${p.ok ? "border-border" : "border-destructive text-destructive"}`}

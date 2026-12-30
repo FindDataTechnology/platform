@@ -37,8 +37,8 @@ export function loadWorkbenchSpecs(dir) {
   return specs;
 }
 
-// resolveUser 由宿主统一把关（鉴权在前置中间件），这条路由只读本地 spec 目录。
-export function registerWorkbenchSpecRoutes(app, { dir, resolveUser: _resolveUser } = {}) {
+// 鉴权由宿主的前置中间件统一把关；这条路由只读本地 spec 目录，不需要身份参数。
+export function registerWorkbenchSpecRoutes(app, { dir } = {}) {
   app.get("/api/workbench-specs", (req, res) => {
     const specs = loadWorkbenchSpecs(dir).map((spec) => ({
       id: spec.id,
