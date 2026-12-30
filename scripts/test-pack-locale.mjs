@@ -62,10 +62,10 @@ test("normalizeLocale lowercases and keeps subtags", () => {
   assert.equal(normalizeLocale(" ja "), "ja");
 });
 
-test("normalizeLocale collapses every zh tag to 'zh'", () => {
+test("normalizeLocale keeps full zh tags (including zh-CN / zh-Hans)", () => {
   assert.equal(normalizeLocale("zh"), "zh");
-  assert.equal(normalizeLocale("zh-CN"), "zh");
-  assert.equal(normalizeLocale("ZH-Hans"), "zh");
+  assert.equal(normalizeLocale("zh-CN"), "zh-cn");
+  assert.equal(normalizeLocale("ZH-Hans"), "zh-hans");
 });
 
 test("normalizeLocale rejects non-tag input", () => {
@@ -100,11 +100,11 @@ test("absent both, the default is zh", () => {
 
 // ── pickLocalized ───────────────────────────────────────────────────────────
 
-test("pickLocalized uses the override, else the base, and never for zh", () => {
+test("pickLocalized uses the override, else the base, for any locale including zh", () => {
   assert.equal(pickLocalized("基", "override", "en"), "override");
   assert.equal(pickLocalized("基", undefined, "en"), "基");
   assert.equal(pickLocalized("基", "   ", "en"), "基");
-  assert.equal(pickLocalized("基", "override", "zh"), "基");
+  assert.equal(pickLocalized("基", "覆盖", "zh"), "覆盖");
 });
 
 // ── projectManifestForLocale ────────────────────────────────────────────────
@@ -223,4 +223,33 @@ test("toolkits title/description project per declared id; structure never moves"
   assert.deepEqual(p.toolkits[0].mcpServers, ["wire-ops"]);
   assert.equal(p.toolkits[1], manifest.toolkits[1]);
   assert.equal(projectManifestForLocale(manifest, "zh"), manifest);
+});
+
+// ── arbitrary BCP-47 overlays, including zh / zh-* ───────────────────────────
+
+test("zh and zh-CN overlays project; plain zh without an overlay stays byte-identical", () => {
+  const withZh = {
+    ...BASE,
+    i18n: {
+      zh: { name: "中文覆盖", description: "统一中文描述" },
+      "zh-CN": { name: "简体覆盖" },
+      "pt-BR": { name: "Nome em português" },
+    },
+  };
+  assert.equal(projectManifestForLocale(withZh, "zh").name, "中文覆盖");
+  assert.equal(projectManifestForLocale(withZh, "zh").description, "统一中文描述");
+  assert.equal(projectManifestForLocale(withZh, "zh-CN").name, "简体覆盖");
+  assert.equal(projectManifestForLocale(withZh, "zh-cn").name, "简体覆盖");
+  assert.equal(projectManifestForLocale(withZh, "zh-TW").name, "中文覆盖"); // primary subtag fallback
+  assert.equal(projectManifestForLocale(withZh, "zh-Hans").name, "中文覆盖");
+  assert.equal(projectManifestForLocale(withZh, "pt-BR").name, "Nome em português");
+  assert.equal(projectManifestForLocale(withZh, "ja"), withZh);
+  assert.equal(projectManifestForLocale(BILINGUAL, "zh"), BILINGUAL);
+
+  const summary = applyLocaleToSummary(SUMMARY, withZh, "zh");
+  assert.equal(summary.name, "中文覆盖");
+  assert.equal(summary.description, "统一中文描述");
+  const packs = [{ packId: "p", name: "政心盯梢集群", manifest: withZh }];
+  assert.equal(projectPackList(packs, { locale: "zh" })[0].name, "中文覆盖");
+  assert.equal(projectPackList(packs, { locale: "zh-CN" })[0].name, "简体覆盖");
 });

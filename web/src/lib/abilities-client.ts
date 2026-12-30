@@ -318,8 +318,16 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`.trim();
     try {
-      const body = (await res.json()) as { message?: string; error?: string };
-      message = body.message || body.error || message;
+      const body = (await res.json()) as {
+        message?: string;
+        error?: string | { message?: string };
+        errors?: Array<{ error?: string; message?: string }>;
+      };
+      const nested = typeof body.error === "object" && body.error ? body.error.message : "";
+      const list = Array.isArray(body.errors)
+        ? body.errors.map((entry) => entry?.error || entry?.message || "").filter(Boolean).join("; ")
+        : "";
+      message = body.message || (typeof body.error === "string" ? body.error : nested) || list || message;
     } catch {
       /* non-JSON error body */
     }
@@ -684,6 +692,99 @@ export async function setVersionLifecycle(
 }
 
 /** Stable short digest label for compact badges/rows. */
+export interface VersionedAbilityValidationError {
+  code?: string;
+  entry?: string;
+  error: string;
+}
+
+export interface VersionedAbilityValidationResult {
+  ok: boolean;
+  errors: VersionedAbilityValidationError[];
+}
+
+export interface VersionedAbilityPublishResult {
+  unchanged: boolean;
+  abilityId: string;
+  version: string;
+  digest: string;
+  channel: string;
+  publishedAt: string;
+}
+
+function normalizeValidationErrors(value: unknown, fallback: string): VersionedAbilityValidationError[] {
+  if (!Array.isArray(value)) return fallback ? [{ error: fallback }] : [];
+  const out: VersionedAbilityValidationError[] = [];
+  for (const raw of value) {
+    if (typeof raw === "string" && raw.trim()) {
+      out.push({ error: raw });
+    } else if (raw && typeof raw === "object") {
+      const entry = raw as { code?: unknown; entry?: unknown; error?: unknown; message?: unknown };
+      const error = typeof entry.error === "string" ? entry.error : typeof entry.message === "string" ? entry.message : "";
+      if (!error) continue;
+      out.push({
+        ...(typeof entry.code === "string" ? { code: entry.code } : {}),
+        ...(typeof entry.entry === "string" ? { entry: entry.entry } : {}),
+        error,
+      });
+    }
+  }
+  if (out.length === 0 && fallback) out.push({ error: fallback });
+  return out;
+}
+
+/**
+ * Validate an ability/1 manifest without publishing. Unlike getJson this
+ * exposes a 400's structured `errors[]` (the form shows every field error),
+ * so it parses the body directly and never throws on validation failures.
+ */
+export async function validateVersionedAbility(
+  manifest: VersionedAbilityManifest,
+): Promise<VersionedAbilityValidationResult> {
+  const res = await fetch("/api/abilities/validate", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify({ manifest }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    errors?: unknown;
+    message?: string;
+    error?: string;
+  };
+  const fallback = body.message || body.error || (res.ok ? "" : `${res.status} ${res.statusText}`.trim());
+  const errors = normalizeValidationErrors(body.errors, res.ok ? "" : fallback);
+  return { ok: Boolean(res.ok && body.ok !== false && errors.length === 0), errors };
+}
+
+export async function publishVersionedAbility(
+  manifest: VersionedAbilityManifest,
+  channel = "stable",
+): Promise<VersionedAbilityPublishResult> {
+  const data = await getJson<{
+    ok?: boolean;
+    unchanged?: boolean;
+    abilityId: string;
+    version: string;
+    digest: string;
+    channel?: string;
+    publishedAt: string;
+  }>("/api/abilities", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ manifest, channel: channel.trim() || "stable" }),
+  });
+  return {
+    unchanged: Boolean(data.unchanged),
+    abilityId: data.abilityId,
+    version: data.version,
+    digest: data.digest,
+    channel: data.channel || channel.trim() || "stable",
+    publishedAt: data.publishedAt,
+  };
+}
+
 export function shortAbilityDigest(digest?: string | null, length = 12): string {
   const value = String(digest || "").trim();
   if (!value) return "";
