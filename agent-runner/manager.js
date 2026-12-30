@@ -87,6 +87,7 @@ function tokensOf(usage) {
 import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE } from "./compose.js";
 import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
+import { DEFAULT_HEARTBEAT_TIMEOUT_MS, createExecutionLeaseTable } from "./execution-lease.mjs";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
@@ -208,7 +209,7 @@ export class ChildManager {
   #probeLastAt = new Map(); // `${baseUrl}|${keyValue}` → ts of the last probe (60 s floor)
   #keyMismatchWarned = new Set(); // key → the home/record divergence was already said once
 
-  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null }) {
+  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null, executionLeaseTable = null }) {
     // Fleet memory (add-fleet-memory-v1 D6): null unless enabled+configured —
     // every memory touch below is inert by construction when this is null.
     this.memory = config.memoryEnabled && config.memoryUrl && config.memoryToken
@@ -233,6 +234,15 @@ export class ChildManager {
     });
     this.log = log;
     this.now = now;
+    // Explicit execution leases (us-wxr-lease-semantics): one event-sourced
+    // table per runner. Turns that do not carry `leaseId` keep the pre-lease
+    // path untouched; a leased turn is deduped by lease_id+attempt and settles
+    // into this table, and `reclaimExecutionLeases()` reclaims stale holds.
+    this.executionLeases = executionLeaseTable ?? createExecutionLeaseTable({
+      runnerId: config.fleetRunnerId ?? "runner-1",
+      heartbeatTimeoutMs: config.executionLeaseHeartbeatMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS,
+      now: () => this.now(),
+    });
     // Fleet observability sink (add-fleet-event-backbone 3.1): optional
     // {kind, agent, payload} callback; null = fully inert.
     this.events = events;
@@ -1082,7 +1092,75 @@ export class ChildManager {
   // ONE queueing discipline for every turn source: messages (A2A), self-turns
   // (rhythm), and digests (day rollover) all acquire through here, and every
   // completed/failed turn lands one jsonl meter line (the ③ settlement input).
-  async turn(
+  /**
+   * Turn entrypoint. With `leaseId` (+ optional `attempt`, default 1) the turn
+   * is an explicit execution-lease delivery: the same lease_id+attempt is
+   * executed at most once and a repeat returns the recorded terminal result;
+   * the lease heartbeats while the turn runs and settles completed/failed/
+   * cancelled. Without `leaseId` behavior is byte-identical to before.
+   */
+  async turn(entry, sessionId, text, opts = {}) {
+    const { leaseId = null, attempt = null, ...turnOpts } = opts ?? {};
+    if (!leaseId) return this.#runTurn(entry, sessionId, text, turnOpts);
+    return this.#deliverLeasedTurn(entry, sessionId, text, turnOpts, { leaseId, attempt });
+  }
+
+  async #deliverLeasedTurn(entry, sessionId, text, turnOpts, { leaseId, attempt }) {
+    const id = String(leaseId);
+    const n = Number(attempt ?? 1);
+    const table = this.executionLeases;
+    const runnerId = this.config.fleetRunnerId ?? "runner-1";
+    const heartbeatMs = Math.max(10, Math.floor((table.heartbeatTimeoutMs || DEFAULT_HEARTBEAT_TIMEOUT_MS) / 3));
+    let beat = null;
+    const outcome = await table.deliver({
+      leaseId: id,
+      attempt: n,
+      runnerId,
+      at: this.now(),
+      run: async () => {
+        beat = setInterval(() => {
+          try {
+            table.heartbeat({ leaseId: id, attempt: n, at: this.now() });
+          } catch { /* lease lost; settle reports the terminal outcome */ }
+        }, heartbeatMs);
+        beat.unref?.();
+        try {
+          return await this.#runTurn(entry, sessionId, text, turnOpts);
+        } finally {
+          if (beat) {
+            clearInterval(beat);
+            beat = null;
+          }
+        }
+      },
+    });
+    if (outcome.duplicate) {
+      if (outcome.state === "completed" || outcome.state === "cancelled") return outcome.result;
+      throw Object.assign(new Error(outcome.error || `lease delivery ${outcome.code ?? outcome.state}`), {
+        code: outcome.code ?? "lease_terminal",
+        lease: outcome,
+      });
+    }
+    if (outcome.state === "failed" || !outcome.ok) {
+      throw Object.assign(new Error(outcome.error || `lease delivery ${outcome.code ?? outcome.state}`), {
+        code: outcome.code ?? "lease_failed",
+        lease: outcome,
+      });
+    }
+    return outcome.result;
+  }
+
+  /**
+   * Operator face of the execution lease table: reclaim serving leases whose
+   * heartbeat stopped past the timeout on THIS runner (transfer to expired and
+   * attempt+1; other leases on the runner stay untouched).
+   */
+  reclaimExecutionLeases(opts = {}) {
+    const scope = opts.runnerId ?? this.config.fleetRunnerId ?? "runner-1";
+    return this.executionLeases.reclaim({ ...opts, runnerId: scope });
+  }
+
+  async #runTurn(
     entry,
     sessionId,
     text,
