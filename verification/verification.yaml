@@ -120,6 +120,57 @@ bindings:
       - kind: node
         file: lib/tide-verification-auto-ingest.test.mjs
 
+  # ── 运行态看板挂载证据根（us-tide-verification-live-board A1-A4） ───────────
+  - id: live-board-all-scenarios
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A1
+    title: 客户视图展示全部已绑定场景并对齐计数
+    evidenceMode: mock
+    note: 单测与路由测试使用临时工作区/证据根，校验无视觉场景零附件客户视图、全场景 scenarioIds/testSelectors 脱敏与列表计数一致。
+    tests:
+      - kind: node
+        file: lib/tide-verification.test.mjs
+      - kind: node
+        file: facet/tide-verification-route.test.mjs
+
+  - id: live-board-publish-verify
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A2
+    title: publish/verify 幂等发布到证据根并校验运行中看板
+    evidenceMode: mixed
+    note: 测试用临时证据根与进程内 Express 路由服务校验原子替换、幂等发布、列表/详情/媒体校验和失败路径；真实 3155 采样见 docs/tide/iterations/tide-verification-live-board-20261230/README.md。
+    tests:
+      - kind: node
+        file: facet/tide-live-board.test.mjs
+
+  - id: live-board-real-service-evidence
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A3
+    title: 真实 ci-52673391903 在本机 3155 看板发布校验并留证
+    evidenceMode: mixed
+    note: 2026-12-30 在本机 Mac 对真实 3155 端口与 FACET_EVIDENCE_DIR 采样并写入 docs 迭代记录；CI 中以进程内服务回归同一 publish/verify 契约，不访问本机 3155。
+    tests:
+      - kind: node
+        file: facet/tide-live-board.test.mjs
+
+  - id: live-board-security-and-docs
+    blueprint: product-blueprints/tide-verification.yaml
+    story: us-tide-verification-live-board
+    scenario: A4
+    title: 客户投影安全与路径穿越拦截保持全绿并有文档说明
+    evidenceMode: mock
+    note: 既有与新增单测覆盖客户投影安全扫描、路径穿越拦截、非 customer 附件不出现；文档 docs/tide/verification-live-board.md 说明运行态挂载与发布校验。
+    tests:
+      - kind: node
+        file: facet/tide-live-board.test.mjs
+      - kind: node
+        file: lib/verify-evidence-bundle.test.mjs
+      - kind: node
+        file: facet/verify-evidence-bundle-route.test.mjs
+
   # ── 历史测试批量补挂（us-tide-verification-historical-backfill A2） ─────────
   # 规则：每条映射真实蓝图 story + acceptance scenario；测试文件断言内容与场景
   # given/when/then 对应；测试夹具或仓库内静态资产都写明来源，不把 mock 当线上实证。
