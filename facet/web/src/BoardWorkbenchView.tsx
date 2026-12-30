@@ -99,7 +99,7 @@ export function BoardWorkbenchView() {
           const catalog = (await catalogRes.json()) as { abilities?: Array<{ id?: string }> };
           abilities = (catalog.abilities ?? []).map((item) => String(item.id ?? "")).filter(Boolean);
         }
-        const loaded = await loadWorkbenchData(board.spec, { abilities, timeoutMs: 8000 });
+        const loaded = await loadWorkbenchData(board.spec, { abilities, timeoutMs: 30000 });
         if (!cancelled) {
           setState({
             status: "ready",

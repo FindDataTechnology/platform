@@ -9444,7 +9444,21 @@
    "ops": [
     "runtime.ports",
     "runtime.gate-receipts",
-    "runtime.harness"
+    "runtime.harness",
+    "obs.workstations",
+    "obs.blueprints",
+    "obs.bdd",
+    "obs.bdd.missing",
+    "obs.harness",
+    "obs.runtime",
+    "obs.retro",
+    "obs.eval",
+    "obs.observation",
+    "obs.capability",
+    "obs.goals",
+    "obs.narratives",
+    "obs.collab",
+    "obs.collab.detail"
    ],
    "surfaces": [
     "dashboard",
@@ -9468,6 +9482,90 @@
      "type": "table",
      "gate": "dashboard.read",
      "title": "Harness 目录"
+    },
+    {
+     "op": "obs.workstations",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "数字工位墙（固定席位）"
+    },
+    {
+     "op": "obs.blueprints",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "蓝图进度与预计完成时间"
+    },
+    {
+     "op": "obs.bdd",
+     "type": "metric",
+     "gate": "dashboard.read",
+     "title": "BDD 验收覆盖"
+    },
+    {
+     "op": "obs.bdd.missing",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "BDD 未完整覆盖故事"
+    },
+    {
+     "op": "obs.harness",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "规范驱动 Harness 层"
+    },
+    {
+     "op": "obs.runtime",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "L1 · Facet 平台运行时"
+    },
+    {
+     "op": "obs.retro",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "Tide 收尾与质量（L3）"
+    },
+    {
+     "op": "obs.eval",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "Tide 评测 v2 · 节拍 / 质量 / 成本"
+    },
+    {
+     "op": "obs.observation",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "统一观测 · bench_obs"
+    },
+    {
+     "op": "obs.capability",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "能力装配自迭代闭环（L4）"
+    },
+    {
+     "op": "obs.goals",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "目标驱动自迭代（Goal Loop）"
+    },
+    {
+     "op": "obs.narratives",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "持续工作叙事（Work Narrative）"
+    },
+    {
+     "op": "obs.collab",
+     "type": "metric",
+     "gate": "dashboard.read",
+     "title": "长期协作指标"
+    },
+    {
+     "op": "obs.collab.detail",
+     "type": "table",
+     "gate": "dashboard.read",
+     "title": "长期协作指标明细"
     }
    ],
    "actions": []

@@ -162,10 +162,12 @@ export function normalizeInstalledPacks(rawPacks) {
       const href = decl.legacy
         ? `/api/pack-dashboard/${encodeURIComponent(packId)}/`
         : `/api/pack-dashboard/${encodeURIComponent(packId)}/${encodeURIComponent(decl.id)}/`;
+      const spec = workbenchSpecFromSection(section);
       return {
         id,
         legacy: decl.legacy === true,
-        spec: workbenchSpecFromSection(section),
+        // 只在真的带 spec 时才写这个键：旧声明不该多出一个 `spec: undefined`。
+        ...(spec ? { spec } : {}),
         title,
         description: `${packName} · v${row?.version ?? m.version ?? "—"}`,
         href,

@@ -30,5 +30,5 @@ test("work-narratives board exposes profile freshness and links to the collabora
   assert.match(html, /id="profile-freshness"/, "profile freshness slo badge exists");
   assert.match(html, /id="profile-pending-count"/, "pending attention count wired in header");
   assert.match(html, /新鲜度 SLO 5 分钟/, "freshness SLO 300s shown in plain language");
-  assert.match(html, /id="link-metrics"[\s\S]{0,120}\/observability.html#collab-metrics/, "drill-down link to observability metrics panel");
+  assert.match(html, /id="link-metrics"[\s\S]{0,120}\/#\/dashboards\/builtin:observability/, "drill-down link to observability metrics panel");
 });

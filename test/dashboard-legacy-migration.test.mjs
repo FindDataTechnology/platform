@@ -25,6 +25,13 @@ test("every migrated board declares its original route as a source and never emb
   for (const board of hostAndLayer) {
     const widgets = board.spec.groups.flatMap((g) => g.widgets);
     assert.equal(widgets.find((w) => w.type === "iframe"), undefined, `${board.key} must not embed the old page`);
+    if (!board.href) {
+      // 物理下线后的看板（add-dashboard-spec-migration 2.6）没有独立页面可声明：
+      // 只有 observability，它的内容全部由 spec widget 承载，sources 里不再有 page。
+      assert.equal(board.key, "builtin:observability", `${board.key} has no page route — only a retired page board may omit href`);
+      assert.equal(board.spec.sources.page, undefined, `${board.key} must not declare a page source after retirement`);
+      continue;
+    }
     const url = embedUrl(board.href);
     assert.equal(board.spec.sources.page, url, `${board.key} keeps its original route as the content source`);
     assert.ok(declaredSourceUrls(board.spec).has(url), `${board.key} route declared in sources`);

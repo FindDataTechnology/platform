@@ -286,6 +286,16 @@ export function Workbench({
         );
       }
       case "table": {
+        // 读面失败也必须显形：错误态若被忽略，空行会落到 DataTable 的"暂无数据"，
+        // 看的人会把"没取到"误读成"库里没有"。错误原因原样透出。
+        const tableError = errorReason(state);
+        if (tableError) {
+          return (
+            <div data-workbench-widget={widget.id} data-widget-type="table" data-widget-error="true">
+              <ErrorState message={tableError} code="WIDGET_LOAD_FAILED" compact />
+            </div>
+          );
+        }
         const rows = Array.isArray(widgetData) ? widgetData : isObj(widgetData) && Array.isArray(widgetData.rows) ? (widgetData.rows as Array<Record<string, unknown>>) : widget.rows ?? [];
         return (
           <div data-workbench-widget={widget.id} data-widget-type="table">

@@ -13,7 +13,7 @@
  *
  * For every board it reports:
  *   · widgets    — what the spec already renders from real data
- *   · pageOnly   — the <h1>/<h2> section titles the page still owns exclusively
+ *   · pageOnly   — the <h2> section titles the page still owns exclusively
  *   · retireable — true only when the page contributes NO section of its own
  *
  * `--strict` exits 1 if any board still has page-only sections, which is the
@@ -32,8 +32,25 @@ const args = process.argv.slice(2);
 const asJson = args.includes("--json");
 const strict = args.includes("--strict");
 
-const sectionRe = /<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi;
+// Sections are the page's <h2> headings. The single <h1> is the page title — it
+// becomes the board title, not a section a widget has to re-declare.
+const sectionRe = /<h2[^>]*>([\s\S]*?)<\/h2>/gi;
 const stripTags = (value) => value.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+/**
+ * The static title of a heading. Badges inside the heading — live counter
+ * `<span class="pill">…</span>` chips and trailing `<a>` links — are page chrome
+ * whose text is filled by script at runtime; reading them into the title made
+ * the comparison against a widget title impossible ("数字工位墙（固定席位） 真实在跑 — / — …").
+ * The heading's own text is everything before the first badge.
+ */
+function headingTitle(inner) {
+  let text = inner;
+  for (const marker of ["<span", "<a"]) {
+    const cut = text.indexOf(marker);
+    if (cut >= 0) text = text.slice(0, cut);
+  }
+  return stripTags(text);
+}
 
 /** The static page behind a builtin board, if the repo still ships one. */
 function readPageSections(href) {
@@ -42,7 +59,7 @@ function readPageSections(href) {
   for (const candidate of [path.join(repoRoot, "facet/web/public", rel), path.join(repoRoot, "facet/web/dist", rel)]) {
     if (!existsSync(candidate)) continue;
     const html = readFileSync(candidate, "utf8");
-    const sections = [...html.matchAll(sectionRe)].map((match) => stripTags(match[1])).filter(Boolean);
+    const sections = [...html.matchAll(sectionRe)].map((match) => headingTitle(match[1])).filter(Boolean);
     return { file: path.relative(repoRoot, candidate), sections };
   }
   return { file: null, sections: [] };
@@ -61,7 +78,7 @@ const rows = BUILTIN_DASHBOARDS.map((board) => {
   return {
     key,
     title: board.title,
-    page: page.file ?? board.href,
+    page: page.file ?? board.href ?? null,
     widgets: widgets.map((widget) => `${widget.type}:${widget.title}`),
     pageSections: page.sections,
     pageOnly,
@@ -74,7 +91,7 @@ const summary = {
   boards: rows.length,
   retireable: rows.filter((row) => row.retireable).length,
   pageOnlySections: rows.reduce((total, row) => total + row.pageOnly.length, 0),
-  handwrittenPages: rows.filter((row) => row.page.endsWith(".html")).length,
+  handwrittenPages: rows.filter((row) => String(row.page ?? "").endsWith(".html")).length,
 };
 
 if (asJson) {

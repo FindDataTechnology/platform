@@ -61,7 +61,7 @@ export function WorkbenchSpecView() {
         }
         // us-dashboard-read-honest：有线 widget 一律经 /api/ability-ops/<ability>/<op> 取数，
         // 统一 read envelope（data/sources/sampledAt/reason）；失败进 error 态、不渲染成 0。
-        const loaded = await loadWorkbenchData(payload.spec, { abilities, timeoutMs: 8000 });
+        const loaded = await loadWorkbenchData(payload.spec, { abilities, timeoutMs: 30000 });
         if (!cancelled) {
           setState({
             status: "ready",

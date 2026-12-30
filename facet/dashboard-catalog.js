@@ -21,10 +21,10 @@ export const BUILTIN_DASHBOARDS = Object.freeze([
   Object.freeze({
     id: "observability",
     title: "Facet 观测看板",
-    description: "数字工位墙、运行时健康、Tide 收尾质量与评测指标",
-    href: "/observability.html",
+    description: "数字工位墙、蓝图进度、BDD 覆盖、Harness 层、运行时健康、Tide 收尾与评测、统一观测、能力闭环、Goal Loop、工作叙事与长期协作指标",
+    // 原手写页 observability.html 已物理删除（统一到 workbench-spec/1 的最后一个
+    // 例外）：没有独立页面可外链，整张看板就是 platformBoardSpec 生成的 spec。
     kind: "static",
-    openMode: "new-tab",
   }),
   Object.freeze({
     id: "connector",
