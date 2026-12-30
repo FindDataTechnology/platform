@@ -15,6 +15,7 @@ verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change �
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **bootstrap 容忍 `schtasks` 提示**：任务不存在/已停止时 schtasks 往 stderr 写中文提示，`$ErrorActionPreference='Stop'` 会把它当异常终止脚本（首次装机必踩），第 4 步临时降级为 `Continue` 并按 `$LASTEXITCODE` 判失败。
 - **`scripts/bootstrap-facet-node.ps1` 不再强制依赖 Git Bash**：`-BashPath` 留空即自动探测，探测不到就生成纯 cmd 的 `start-node.cmd`（环境变量用 `set "K=V"` 注入，ACP 规格 JSON 原样传入），`node-run.cmd` 转而 `call` 它；有 bash 时行为不变。用于只有 PortableGit cmd 部分（无 bash.exe）的节点。
 - **`scripts/verify-on-windows.sh`**：一条命令把 change 验收发到有能力机器（默认 windows-admin）跑、
   把带机器标识的回执 `--import` 回来，并按 `pass > env_gated > fail` 打印每个 change 的判词与机器来源；

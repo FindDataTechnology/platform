@@ -232,12 +232,18 @@ foreach ($p in $stale) {
     Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Seconds 2
+# schtasks 在任务不存在/已停止时会往 stderr 写中文提示；$ErrorActionPreference='Stop'
+# 会把它当 NativeCommandError 直接终止脚本（首次装机就必然踩到），所以这一段临时降级。
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 & schtasks /delete /tn $TaskName /f 2>&1 | Out-Null
 $action = 'C:\Windows\System32\conhost.exe --headless ' + $CmdPath
 $create = & schtasks /create /tn $TaskName /tr $action /sc onlogon /rl HIGHEST /it /f 2>&1 | Out-String
+$createRc = $LASTEXITCODE
 Write-Host ("  " + $create.Trim())
-if ($LASTEXITCODE -ne 0) { Die "schtasks /create 失败（/it 需要交互用户登录会话）" }
 & schtasks /run /tn $TaskName 2>&1 | Out-Null
+$ErrorActionPreference = $prevEap
+if ($createRc -ne 0) { Die "schtasks /create 失败（/it 需要交互用户登录会话）" }
 
 # ---------------------------------------------------------------- 5. 核对
 Step ("5/5 等待 ${VerifyWaitSec}s 后在账本核对节点状态")
