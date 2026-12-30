@@ -9,14 +9,15 @@
 //   sync             evaluate results, write iteration record + customer bundle + sidecar
 //   verify           re-verify iteration artifacts/bundle/provenance/sidecar criteria
 //   ingest           download CI artifact `tide-verification-evidence` via gh and sync into workspace
+//   ingest-latest    find the latest completed+successful CI run not yet in index.json and ingest it
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { isEntrypoint } from "./lib/entrypoint.mjs";
 import {
   browserSpecFiles,
+  defaultDownloadArtifact,
+  ingestVerificationRun,
   rewriteReportPaths,
   runNodeVerification,
   syncVerificationIteration,
@@ -24,6 +25,9 @@ import {
   validateManifest,
   verifyIterationDir,
 } from "../lib/tide-verification.js";
+import { ingestLatestVerification } from "../lib/tide-verification-auto-ingest.js";
+
+export { defaultDownloadArtifact, ingestVerificationRun };
 
 function parseArgs(argv) {
   const out = { _: [] };
@@ -34,7 +38,7 @@ function parseArgs(argv) {
       continue;
     }
     const key = arg.slice(2);
-    if (key === "help" || key === "force" || key === "update-workspace" || key === "json") {
+    if (["help", "force", "update-workspace", "json", "dry-run", "require-pass", "no-push"].includes(key)) {
       out[key] = true;
       continue;
     }
@@ -62,8 +66,9 @@ function usage() {
     "  node scripts/tide-verification.mjs run-node [--workspace <dir>] [--manifest <path>] [--out <dir>] [--timeout-ms N]",
     "  node scripts/tide-verification.mjs rewrite-report --report <json> --root <dir>",
     "  node scripts/tide-verification.mjs sync --results <file> [--results <file>...] --out <dir> --commit <sha> [...]",
-    "  node scripts/tide-verification.mjs verify --iteration-dir <dir> [--workspace <dir>]",
+    "  node scripts/tide-verification.mjs verify --iteration-dir <dir> [--workspace <dir>] [--require-pass]",
     "  node scripts/tide-verification.mjs ingest --repo owner/name --run-id <id> --commit <sha> [--workspace <dir>] [--evidence-root <dir>]",
+    "  node scripts/tide-verification.mjs ingest-latest --repo owner/name --workflow ci.yml [--workspace <dir>] [--evidence-root <dir>] [--run-id <id>] [--dry-run] [--json]",
   ].join("\n");
 }
 
@@ -75,80 +80,6 @@ function gitHead(workspace) {
   const r = spawnSync("git", ["-C", workspace, "rev-parse", "HEAD"], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git rev-parse HEAD failed: ${String(r.stderr || r.error || "").trim()}`);
   return r.stdout.trim();
-}
-
-function findFiles(root, name, depth = 0, out = []) {
-  if (depth > 6 || out.length > 20) return out;
-  let entries;
-  try {
-    entries = readdirSync(root, { withFileTypes: true });
-  } catch {
-    return out;
-  }
-  for (const ent of entries) {
-    const abs = path.join(root, ent.name);
-    if (ent.isDirectory()) findFiles(abs, name, depth + 1, out);
-    else if (ent.isFile() && ent.name === name) out.push(abs);
-  }
-  return out;
-}
-
-export function defaultDownloadArtifact({ repo, runId, artifact = "tide-verification-evidence", dest, env = process.env }) {
-  const args = ["run", "download", String(runId), "-R", repo, "-n", artifact, "-D", dest];
-  const r = spawnSync("gh", args, { encoding: "utf8", env });
-  if (r.status !== 0) {
-    return { ok: false, error: String(r.stderr || r.stdout || r.error || "gh run download failed").trim().slice(0, 1200) };
-  }
-  const nodeResults = findFiles(dest, "node-results.json")[0] ?? null;
-  const playwrightReport = findFiles(dest, "playwright.json")[0] ?? null;
-  return { ok: true, nodeResults, playwrightReport };
-}
-
-export function ingestVerificationRun({
-  repo,
-  runId,
-  commit,
-  workspace = process.cwd(),
-  manifestPath = TIDE_VERIFICATION_DEFAULT_MANIFEST,
-  outDir = null,
-  iterationId = null,
-  evidenceRoot = null,
-  force = true,
-  runUrl = null,
-  branch = null,
-  download = defaultDownloadArtifact,
-  log = () => {},
-} = {}) {
-  if (!repo) throw new Error("ingest requires --repo owner/name");
-  if (!runId) throw new Error("ingest requires --run-id");
-  const ws = path.resolve(workspace);
-  const sha = commit || gitHead(ws);
-  const id = iterationId || `ci-${runId}`;
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "tide-verification-ingest-"));
-  try {
-    const dl = download({ repo, runId: String(runId), dest: tmp });
-    if (!dl?.ok) throw new Error(`download failed: ${dl?.error || "unknown"}`);
-    const resultFiles = [dl.nodeResults, dl.playwrightReport].filter(Boolean);
-    if (resultFiles.length === 0) throw new Error("artifact contained neither node-results.json nor playwright.json");
-    log(`downloaded artifact: ${resultFiles.join(", ")}`);
-    return syncVerificationIteration({
-      workspace: ws,
-      manifestPath,
-      resultFiles,
-      outDir: outDir || path.join(ws, "verification", "iterations", id),
-      iterationId: id,
-      commit: sha,
-      branch,
-      runId: String(runId),
-      repo,
-      runUrl: runUrl || `https://github.com/${repo}/actions/runs/${runId}`,
-      force,
-      updateWorkspace: true,
-      evidenceRoot,
-    });
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -240,8 +171,24 @@ async function main(argv = process.argv.slice(2)) {
     if (!args["iteration-dir"]) throw new Error("verify requires --iteration-dir");
     const dir = path.isAbsolute(args["iteration-dir"]) ? args["iteration-dir"] : path.resolve(workspace, args["iteration-dir"]);
     const res = verifyIterationDir({ iterationDir: dir, workspace: args.workspace ? workspace : null });
-    console.log(JSON.stringify({ ok: res.ok, errors: res.errors, summary: res.iteration?.summary, verdict: res.iteration?.verdict }, null, 2));
-    return res.ok ? 0 : 1;
+    const verdict = res.iteration?.verdict ?? null;
+    if (!args["require-pass"]) {
+      console.log(JSON.stringify({ ok: res.ok, errors: res.errors, summary: res.iteration?.summary, verdict }, null, 2));
+      return res.ok ? 0 : 1;
+    }
+    const strictOk = res.ok && verdict === "pass";
+    const payload = {
+      ok: strictOk,
+      requirePass: true,
+      strictGateFailed: !strictOk,
+      structuralOk: res.ok,
+      errors: res.errors,
+      summary: res.iteration?.summary,
+      verdict,
+      ...(strictOk ? {} : { message: `严格门禁失败：verdict=${verdict ?? "unknown"}，--require-pass 要求 verdict=pass` }),
+    };
+    console.log(JSON.stringify(payload, null, 2));
+    return strictOk ? 0 : 1;
   }
 
   if (cmd === "ingest") {
@@ -269,6 +216,22 @@ async function main(argv = process.argv.slice(2)) {
       bundleCustomerVisible: res.iteration.bundle.customerVisible,
     }, null, 2));
     return res.ok ? 0 : 1;
+  }
+
+  if (cmd === "ingest-latest") {
+    const summary = await ingestLatestVerification({
+      workspace,
+      manifestPath,
+      repo: args.repo || "FindDataTechnology/platform",
+      workflow: args.workflow || "ci.yml",
+      runId: args["run-id"] || null,
+      commit: args.commit || null,
+      evidenceRoot: args["evidence-root"] || null,
+      dryRun: Boolean(args["dry-run"]),
+      log: (line) => console.error(`[tide-verification] ${line}`),
+    });
+    console.log(JSON.stringify(summary, null, 2));
+    return summary.ok ? 0 : 1;
   }
 
   console.error(`unknown command: ${cmd}\n${usage()}`);

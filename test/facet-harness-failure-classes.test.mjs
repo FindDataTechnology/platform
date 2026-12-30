@@ -57,16 +57,16 @@ function runWith(turns, extra = {}) {
 test("failure classes: stopReason + error text taxonomy", () => {
   assert.deepEqual([...HARNESS_FAILURE_CLASSES], ["agent_failed", "agent_incomplete", "agent_blocked", "infra_failed", "quota_exhausted", "cancelled"]);
   assert.deepEqual(classifyHarnessFailure({ stopReason: "cancelled" }), { failureClass: "cancelled", retryable: false });
-  assert.deepEqual(classifyHarnessFailure({ stopReason: "quota_exceeded", message: "x" }), { failureClass: "quota_exhausted", retryable: true });
-  assert.deepEqual(classifyHarnessFailure({ message: "429 Too Many Requests" }), { failureClass: "quota_exhausted", retryable: true });
-  assert.deepEqual(classifyHarnessFailure({ message: "今日额度已用完，请明天再试" }), { failureClass: "quota_exhausted", retryable: true });
+  assert.deepEqual(classifyHarnessFailure({ stopReason: "quota_exceeded", message: "x" }), { failureClass: "quota_exhausted", retryable: false });
+  assert.deepEqual(classifyHarnessFailure({ message: "429 Too Many Requests" }), { failureClass: "quota_exhausted", retryable: false });
+  assert.deepEqual(classifyHarnessFailure({ message: "今日额度已用完，请明天再试" }), { failureClass: "quota_exhausted", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "max_tokens" }), { failureClass: "infra_failed", retryable: true });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "error", message: "" }), { failureClass: "infra_failed", retryable: true });
   assert.deepEqual(classifyHarnessFailure({ message: "ACP process exited (code 1)" }), { failureClass: "infra_failed", retryable: true });
   assert.deepEqual(classifyHarnessFailure({ message: "401 unauthorized" }), { failureClass: "infra_failed", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ code: "AUTH_FAILED", message: "x" }), { failureClass: "infra_failed", retryable: false });
   assert.deepEqual(classifyHarnessFailure({ stopReason: "refusal" }), { failureClass: "agent_failed", retryable: false });
-  assert.equal(isRetryableHarnessFailure({ message: "rate limit exceeded" }), true);
+  assert.equal(isRetryableHarnessFailure({ message: "rate limit exceeded" }), false);
   assert.equal(isRetryableHarnessFailure({ stopReason: "cancelled", message: "rate limit" }), false);
 });
 
@@ -82,21 +82,22 @@ test("quota notice under end_turn is not a normal end; structured RESULT/REASON 
   assert.equal(parseTurnDeclaration("RESULT: incomplete\n...\nRESULT: done").status, "done");
 });
 
-test("executor: quota-wrapped end_turn fails closed as quota_exhausted and retries with same session", async () => {
+test("executor: quota-wrapped end_turn fails closed as non-retryable quota_exhausted", async () => {
   const turns = [
     { text: "今日额度已用完，请稍后重试", stopReason: "end_turn" },
     { text: "ok\nRESULT: done\nREASON: finished", stopReason: "end_turn" },
   ];
   const { store, engine } = runWith(turns, { input: { prompt: "p", harnessRetry: { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 5 } } });
   const res = await engine.tick(T0 + MIN);
-  assert.equal(res.settled[0].state, "committed");
+  assert.equal(res.settled[0].state, "predicate_failed");
   const task = engine.get("t1");
-  assert.equal(task.failureClass, null);
+  assert.equal(task.failureClass, "quota_exhausted");
+  assert.equal(task.failureRetryable, false);
   const [ev] = store.listRecords("evidence", { taskId: "t1" });
-  assert.equal(ev.evidence.facts.attempts, 2);
-  assert.equal(ev.evidence.facts.attemptHistory[0].failureClass, "quota_exhausted");
-  assert.equal(ev.evidence.facts.attemptHistory[0].retryable, true);
-  assert.equal(ev.evidence.evidence.turnDeclaration.status, "done");
+  assert.equal(ev.evidence.failureClass, "quota_exhausted");
+  assert.equal(ev.evidence.retryable, false);
+  assert.equal(ev.evidence.evidence.retryable, false);
+  assert.equal(ev.evidence.facts.attempts, undefined, "quota exhaustion does not burn in-tick retries");
 });
 
 test("executor: RESULT incomplete fails with agent_incomplete; RESULT blocked fails with agent_blocked", async () => {

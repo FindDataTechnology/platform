@@ -66,15 +66,6 @@ test("the exported tree carries BUILD-INFO.json with the base commit", { skip: N
         SNAPSHOT_SKIP_LINE_CHECK: "1",
         SNAPSHOT_SKIP_LINEAGE_CHECK: "1",
         SNAPSHOT_SKIP_FRESHNESS_CHECK: "1",
-        // The branch-HEAD gate ("a snapshot cut via --ref HEAD must be main's
-        // tree") is a publish-policy guard with its own coverage. This test
-        // pins BUILD-INFO.json's contract and exports --ref HEAD wherever CI
-        // checked the batch out — a Tide batch branch (tide-ci/<sha12>) is
-        // exactly such a tree, and leaving the switch off made every batch CI
-        // red here for a reason this test does not measure (run 52704103036,
-        // unit shard 2/8: "refusing to cut a public snapshot from branch
-        // 'tide-ci/...'", exit 2).
-        SNAPSHOT_ALLOW_BRANCH_HEAD: "1",
       },
     },
   );
