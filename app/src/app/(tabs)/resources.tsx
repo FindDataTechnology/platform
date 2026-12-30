@@ -173,7 +173,20 @@ export default function ResourcesScreen() {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <Text style={styles.title}>{t("tabs.resources")}</Text>
+      {/* 控制面入口（S-mobile-control-plane）：原生工作模式已有 5 格底栏，再加
+          一格窄屏就挤成一排，所以控制面做成从这里推开的二级只读页。 */}
+      <View style={styles.headRow}>
+        <Text style={styles.title}>{t("tabs.resources")}</Text>
+        <Pressable
+          onPress={() => router.push("/control")}
+          style={styles.controlLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("control.title")}
+          testID="app-resources-control-link"
+        >
+          <Text style={styles.controlLinkText}>{t("control.title")} ›</Text>
+        </Pressable>
+      </View>
       <View style={styles.controls}>
         <TextInput
           style={styles.search}
@@ -390,6 +403,9 @@ function safeParse(json: string): unknown {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
+  headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  controlLink: { minHeight: 44, justifyContent: "center", paddingHorizontal: 20 },
+  controlLinkText: { fontSize: 13, color: palette.muted },
   title: { fontSize: 22, fontWeight: "700", color: palette.ink, padding: 20, paddingBottom: 8 },
   controls: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 },
   search: {

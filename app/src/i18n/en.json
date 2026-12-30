@@ -488,5 +488,32 @@
     "absent": "This instance has no projects surface yet.",
     "readOnlyNote": "Read-only on phone: create / rename / open a session on desktop",
     "loadFailed": "Could not load projects ({{message}}). Tap to retry"
+  },
+  "control": {
+    "title": "Control plane",
+    "back": "Back",
+    "tabGoals": "Tide rounds",
+    "tabAbilities": "Abilities",
+    "roundLine": "round {{number}} · {{status}}",
+    "roundsUnknown": "rounds unknown",
+    "copy": "Copy",
+    "noDomain": "No domain",
+    "deprecated": "deprecated",
+    "versionUnknown": "version unknown",
+    "goalsUnavailable": "This instance has no ledger database, so Tide rounds cannot be read (that is not 'no goals').",
+    "goalsAbsent": "This instance has no Tide ledger surface.",
+    "abilitiesUnavailable": "The ability store is not up on this instance yet.",
+    "abilitiesAbsent": "This instance has no ability catalog surface.",
+    "goalsEmpty": "No Tide goals yet. Goals are opened on desktop.",
+    "abilitiesEmpty": "No abilities published on this instance yet.",
+    "readOnlyNote": "Read-only on phone: dispatch, retarget and publish on desktop",
+    "loadFailed": "Could not load ({{message}}). Tap to retry",
+    "retry": "Retry",
+    "goalStatus": {
+      "active": "active",
+      "paused": "paused",
+      "completed": "completed",
+      "unknown": "unknown"
+    }
   }
 }

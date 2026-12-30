@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 2
+version: 3
 updated: 2026-12-30
 
 vision: >-
@@ -96,6 +96,27 @@ user_stories:
         given: 某一端还没有某个入口对应的页面
         when: 我跑三端对账门
         then: 报告点名缺的是哪一端的哪一格以及原因（ready=false 必须带 pendingReason），不许用更短的底栏糊过去
+
+  - id: S-mobile-control-plane
+    as_a: 手机重度使用者
+    i_want: 在手机上读到 Tide 目标跑到第几轮、还剩几轮，以及这个实例到底有哪些能力
+    so_that: 「看进展」这件事不必先回桌面，而且看到的数字是真的
+    status: ready
+    roles: [R-field, R-operator, R-owner]
+    domains: [facet, wanxing, yizuo-platform]
+    acceptance:
+      - id: A1
+        given: 小程序与原生端各有一个控制面只读页（Tide 轮次 / 能力目录两个页签）
+        when: 我跑三端对账门
+        then: 两端页面都在各自已注册的页面/路由清单里、都经内核 fetchGoalSummaries / fetchAbilities 取数、页面里不得自持 `/api/goal/loops` 或 `/api/abilities` 字面量，也不得出现 POST/PUT/PATCH/DELETE，违反则判红并点名哪一端
+      - id: A2
+        given: 实例没接台账库（`/api/goal/loops` 回 503）或没有这个面（404）
+        when: 我打开控制面
+        then: 页面分别显示「读不到（不是没有目标）」与「没有这个面」，绝不渲染成 0 个目标、也不渲染成空列表
+      - id: A3
+        given: 某个目标的响应里没有 stats 块
+        when: 我打开 Tide 轮次
+        then: 该行显示「轮次未知」而不是 0/N —— 缺 stats 与「什么都没在跑」是两件不同的事
 
   - id: S-mobile-chat-parity
     as_a: 手机重度使用者
@@ -292,6 +313,9 @@ history:
   - version: 1
     date: 2026-12-30
     note: 首版：以 parity.md 基线把「移动端整体优化」拆成 11 条可判故事，覆盖架构/闭环/控制面/触控性能/离线/小程序/原生/一致性/多语言
+  - version: 3
+    date: 2026-12-30
+    note: 新增 S-mobile-control-plane：手机控制面只读（Tide 轮次 / 能力目录），验收钉住三件事——两端页面经内核取数且页面不得自持端点字面量或写方法、503/404 必须显示「读不到/没有这个面」而不是空列表、缺 stats 必须显示「轮次未知」而不是 0/N
   - version: 2
     date: 2026-12-30
     note: 新增 S-mobile-tide-debt：/tide 实测 1853.8KB 超出 control-plane 1664KB 上限，不放宽通用天花板，改为路由级债务类（上限 1920KB、余量 66KB），并把「拆包完成后删类归位」写成验收条件

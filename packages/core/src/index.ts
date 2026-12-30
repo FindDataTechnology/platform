@@ -163,6 +163,27 @@ export {
   shortProjectTime,
   type ProjectSummary,
 } from "./mobile-projects";
+// 手机端只读控制面：Tide 轮次与能力目录。两端共用同一份归一化——尤其
+// 「stats 缺失 ⇒ 轮次未知，绝不写成 0/12」这条，写错一次在手机上就读成
+// 「什么都没在跑」。
+export {
+  ABILITIES_ROUTE,
+  GOAL_LOOPS_ROUTE,
+  ControlPlaneAbsentError,
+  ControlPlaneUnavailableError,
+  abilityVersionLabel,
+  fetchAbilities,
+  fetchGoalSummaries,
+  goalRoundsLabel,
+  groupAbilitiesByDomain,
+  isControlPlaneAbsent,
+  isControlPlaneUnavailable,
+  normalizeAbilities,
+  normalizeGoalSummaries,
+  type AbilitySummary,
+  type GoalRounds,
+  type GoalSummary,
+} from "./mobile-control-plane";
 export { NOTIFICATION_TEMPLATE_KEYS, notificationDeepLink, notificationTemplateParams, templateKeys } from "./notification-deeplink";
 
 // The room SCREEN's state rules, shared by the mini-program and the app (3.3 /

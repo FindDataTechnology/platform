@@ -43,6 +43,10 @@ export default defineAppConfig({
     "pages/facet-work/index",
     // 项目（S-mobile-shell-one-nav）：手机端「项目」主入口，只读。
     "pages/projects/index",
+    // 控制面（S-mobile-control-plane）：Tide 轮次 + 能力目录，只读。不做成
+    // tabBar 第五格——微信原生 tabBar 只放主入口，控制面是从「机器」页进的
+    // 二级面，也不需要每次启动都拉一遍目标与能力清单。
+    "pages/control/index",
   ],
   // 手机主入口固定四格（chat / projects / machines / inbox），顺序与
   // @platform/core 的 MOBILE_PRIMARY_SLUGS 一致，三端同一套（对账门

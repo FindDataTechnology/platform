@@ -562,6 +562,126 @@ export function renderMobileEntriesMarkdown(section) {
   return lines;
 }
 
+// ── phone control plane (read-only Tide rounds + ability catalog) ────────────
+//
+// The phone screens for Tide and abilities are read surfaces: they may not
+// carry a write verb, and they may not each hard-code the endpoints — that is
+// how one client ends up reading `/api/goal/loops` while the other reads a
+// stale path and shows "nothing is running".
+//
+// What this section pins (the kernel's own behaviour is pinned by
+// test/mobile-control-plane.test.mjs, which exercises the normalizers directly):
+//   1. the kernel module exists and still exports every symbol both clients use;
+//   2. neither client declares the route constant itself — both go through the
+//      kernel's fetch helpers (`fetchGoalSummaries` / `fetchAbilities`);
+//   3. both screens are really registered in their client's page/route list;
+//   4. neither client file contains a write verb (read-only by contract).
+
+export const MOBILE_CONTROL_PLANE_SCHEMA = "mobile-control-plane-parity/1";
+export const MOBILE_CONTROL_PLANE_CORE_REL = "packages/core/src/mobile-control-plane.ts";
+export const MOBILE_CONTROL_PLANE_EXPORTS = Object.freeze([
+  "normalizeGoalSummaries",
+  "normalizeAbilities",
+  "goalRoundsLabel",
+  "abilityVersionLabel",
+  "groupAbilitiesByDomain",
+  "isControlPlaneAbsent",
+  "isControlPlaneUnavailable",
+  "fetchGoalSummaries",
+  "fetchAbilities",
+]);
+export const MOBILE_CONTROL_PLANE_CLIENTS = Object.freeze({
+  miniapp: { file: "miniapp/src/pages/control/index.tsx", route: "pages/control/index" },
+  app: { file: "app/src/app/control.tsx", route: "control" },
+});
+/** Route literals a client must NOT own: the kernel owns the endpoints. */
+const CONTROL_PLANE_ROUTE_LITERALS = ["/api/goal/loops", "/api/abilities"];
+
+/** `export function x` / `export async function x` / listed in an `export {…}`. */
+export function parseCoreExports(source) {
+  const src = stripComments(source ?? "");
+  const names = new Set();
+  for (const m of src.matchAll(/export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)) names.add(m[1]);
+  for (const m of src.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of m[1].split(",")) {
+      const name = part.trim().split(/\s+as\s+/).pop()?.trim();
+      if (name) names.add(name);
+    }
+  }
+  return names;
+}
+
+/** Evaluate the read-only control-plane contract across kernel + both clients. */
+export function evaluateMobileControlPlane({ coreSource, clients = {}, miniappPages = [], appRoutes = [] }) {
+  const problems = [];
+  const perClient = {};
+  const exported = parseCoreExports(coreSource ?? "");
+  if (!coreSource) {
+    problems.push(`控制面内核缺失（${MOBILE_CONTROL_PLANE_CORE_REL}）——没有单一真源，两端会各写一套`);
+  } else {
+    for (const name of MOBILE_CONTROL_PLANE_EXPORTS) {
+      if (!exported.has(name)) problems.push(`内核不再导出 ${name}（两端都在用它）`);
+    }
+  }
+  const miniappSet = new Set(miniappPages);
+  const appSet = new Set(appRoutes.map((r) => String(r).replace(/^\/+/, "")));
+
+  for (const [client, decl] of Object.entries(MOBILE_CONTROL_PLANE_CLIENTS)) {
+    const source = clients[client];
+    const row = { file: decl.file, route: decl.route, registered: false, readOnly: false };
+    if (typeof source !== "string") {
+      problems.push(`${client}: 控制面页面缺失（${decl.file}）——手机上看不到 Tide 轮次与能力目录`);
+      perClient[client] = row;
+      continue;
+    }
+    if (!/from\s+"@platform\/core"/.test(source)) {
+      problems.push(`${client}: 控制面页没有从 @platform/core 引入归一化（${decl.file}）`);
+    }
+    for (const literal of CONTROL_PLANE_ROUTE_LITERALS) {
+      if (source.includes(`"${literal}`) || source.includes(`'${literal}`)) {
+        problems.push(`${client}: 页面里自己写了端点字面量 ${literal}，等于绕开内核的 fetch 助手（${decl.file}）`);
+      }
+    }
+    const usesFetchers = /fetchGoalSummaries/.test(source) && /fetchAbilities/.test(source);
+    if (!usesFetchers) problems.push(`${client}: 控制面页没有用内核的 fetchGoalSummaries / fetchAbilities（${decl.file}）`);
+    const inventory = client === "miniapp" ? miniappSet : appSet;
+    const route = client === "miniapp" ? decl.route : String(decl.route).replace(/^\/+/, "");
+    row.registered = inventory.has(route);
+    if (!row.registered) problems.push(`${client}: 控制面页 ${decl.route} 没在该客户端已注册的页面/路由里`);
+    const writeVerb = /\bmethod:\s*["'](POST|PUT|PATCH|DELETE)["']/i.exec(source);
+    row.readOnly = !writeVerb;
+    if (writeVerb) {
+      problems.push(`${client}: 控制面页出现写方法 ${writeVerb[1].toUpperCase()}（手机端控制面只读，写回桌面端）`);
+    }
+    perClient[client] = row;
+  }
+
+  return { schema: MOBILE_CONTROL_PLANE_SCHEMA, ok: problems.length === 0, core: MOBILE_CONTROL_PLANE_CORE_REL, clients: perClient, problems };
+}
+
+/** Render the control-plane section of the parity report. */
+export function renderMobileControlPlaneMarkdown(section) {
+  if (!section) return [];
+  const lines = [""];
+  lines.push("## 手机控制面（Tide 轮次 + 能力目录，只读）");
+  lines.push("");
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`）`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  lines.push("");
+  lines.push("| 端 | 页面 | 已注册 | 无写方法 |");
+  lines.push("|---|---|---|---|");
+  for (const [client, info] of Object.entries(section.clients ?? {})) {
+    lines.push(
+      `| ${client} | \`${mdCell(info.file)}\` | ${info.registered ? "是" : "**否**"} | ${info.readOnly ? "是" : "**否**"} |`,
+    );
+  }
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 /**
  * Pure classification evaluation. Inputs are the parsed inventories plus the
  * manifest object. Returns items/problems/unclassified/candidates.
@@ -723,9 +843,10 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
+  lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -876,6 +997,20 @@ export function runParityGate({
     miniappPages: miniapp.pages,
     appRoutes,
   });
+  // Control plane: the phone's read-only Tide rounds / ability catalog faces.
+  const cpCoreFile = path.join(ws, MOBILE_CONTROL_PLANE_CORE_REL);
+  const cpCoreSource = existsSync(cpCoreFile) ? readFileSync(cpCoreFile, "utf8") : "";
+  const cpClients = {};
+  for (const [client, decl] of Object.entries(MOBILE_CONTROL_PLANE_CLIENTS)) {
+    const abs = path.join(ws, decl.file);
+    cpClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const mobileControlPlane = evaluateMobileControlPlane({
+    coreSource: cpCoreSource,
+    clients: cpClients,
+    miniappPages: miniapp.pages,
+    appRoutes,
+  });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -892,6 +1027,11 @@ export function runParityGate({
   if (!mobileEntries.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileEntries.problems];
+  }
+  report.mobileControlPlane = mobileControlPlane;
+  if (!mobileControlPlane.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileControlPlane.problems];
   }
 
   let written = null;

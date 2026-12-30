@@ -3535,3 +3535,165 @@ page {
   line-height: 1.6;
   text-align: center;
 }
+
+/* ── 控制面（S-mobile-control-plane）：Tide 轮次 + 能力目录，只读 ──────────
+   同上：88rpx = 44pt 触控地板；两个页签各 88rpx，点不中就是不达标。
+   这里是二级面（从「机器」页 navigateTo 进来），所以整页 100vh 是安全的：
+   没有原生 tabBar 占底部，底部留白按 safe-area 自己补。 */
+.cp-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #fffdf8;
+}
+
+.cp-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 4px 12px 8px;
+}
+
+.cp-tab {
+  flex: 1;
+  min-height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 15px;
+  color: #6b6b66;
+  background: #f7f5ef;
+  border: 1px solid #ece7db;
+  border-radius: 12px;
+}
+
+.cp-tab-on {
+  color: #1a1a17;
+  font-weight: 600;
+  background: #fff;
+  border-color: #d8d2c2;
+}
+
+.cp-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px calc(env(safe-area-inset-bottom) + 16px);
+}
+
+.cp-section {
+  margin: 12px 2px 6px;
+  font-size: 12px;
+  color: #8a8578;
+}
+
+.cp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 88rpx;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #f0ece2;
+}
+
+.cp-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-row-title {
+  font-size: 16px;
+  color: #1a1a17;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-row-tag {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: #9a3412;
+}
+
+.cp-row-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #8a8578;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-row-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #9a3412;
+}
+
+.cp-row-copy {
+  flex: none;
+  min-width: 88rpx;
+  text-align: right;
+  font-size: 13px;
+  color: #6b6b66;
+  padding: 8px 0;
+}
+
+.cp-skel {
+  height: 88rpx;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: #f4f1ea;
+}
+
+.cp-err,
+.cp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: #fff6f5;
+  border: 1px solid #f3d9d5;
+}
+
+.cp-err-text {
+  font-size: 14px;
+  color: #9a3412;
+  line-height: 1.5;
+}
+
+.cp-err-retry {
+  min-height: 88rpx;
+  line-height: 88rpx;
+  padding: 0 20px;
+  font-size: 15px;
+  color: #1a1a17;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.cp-empty {
+  background: #f7f5ef;
+  border-color: #ece7db;
+}
+
+.cp-empty-hint {
+  font-size: 12px;
+  color: #8a8578;
+}
+
+.cp-foot {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #8a8578;
+  line-height: 1.6;
+  text-align: center;
+}
