@@ -149,7 +149,7 @@ function installPack(packId, manifest) {
   dbModule.upsertInstalledPack({
     packId,
     name: manifest.fleet.name,
-    version: "1.0.0",
+    version: 1,
     manifest,
     report: { agents: [{ id: "tpl-pub", status: "installed" }], skills: [] },
   });

@@ -4877,6 +4877,15 @@ export function getInstalledPack(packId) {
 
 export function upsertInstalledPack({ packId, name, version, manifest, report, source = "market" }) {
   if (!dbReady) return null;
+  // `installed_packs.version` is an INTEGER column. SQLite silently stores a
+  // semver string like "1.0.0" as TEXT while PostgreSQL rejects the same value
+  // with `invalid input syntax for type bigint`; validate at the write boundary
+  // so both backends fail loudly with the same actionable message.
+  const versionInt = Number(version);
+  if (!Number.isInteger(versionInt)) {
+    throw new Error(`upsertInstalledPack: version must be an integer, got ${JSON.stringify(version)}`);
+  }
+  version = versionInt;
   const existing = getInstalledPack(packId);
   const now = nowIso();
   // Provenance is a closed set: `bundle` (shipped in the image), `builtin`

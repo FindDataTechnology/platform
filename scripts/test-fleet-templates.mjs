@@ -417,7 +417,7 @@ test("from-template route: conflict surfaces, sentinel reads vacant, swap staffs
   dbModule.upsertInstalledPack({
     packId: "pack_ppl",
     name: "人员包",
-    version: "1.0.0",
+    version: 1,
     manifest: { agents: [{ id: "user-assist", name: "用户助理" }] },
     report: { agents: [{ id: "user-assist", status: "installed" }], skills: [] },
   });

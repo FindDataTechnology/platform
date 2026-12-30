@@ -88,7 +88,7 @@ function installConsolePack(packId = "console-pack") {
   upsertInstalledPack({
     packId,
     name: "Console Pack",
-    version: "1.0.0",
+    version: 1,
     manifest: {
       name: "Console Pack",
       mcpServers: [{ name: "filesystem", registryName: "filesystem" }],

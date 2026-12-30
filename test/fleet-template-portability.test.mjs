@@ -97,7 +97,7 @@ function seedPack() {
   dbModule.upsertInstalledPack({
     packId: PACK_ID,
     name: "可搬迁团队包",
-    version: "1.0.0",
+    version: 1,
     manifest: packManifest(),
     report: {
       agents: [

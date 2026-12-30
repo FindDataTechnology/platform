@@ -35,7 +35,7 @@ let store;
 
 before(async () => {
   await dbModule.initDb();
-  dbModule.upsertInstalledPack({ packId: "packA", name: "packA", version: "1", manifest: { console: { blocks: [{ block: "team" }] } }, source: "test" });
+  dbModule.upsertInstalledPack({ packId: "packA", name: "packA", version: 1, manifest: { console: { blocks: [{ block: "team" }] } }, source: "test" });
   store = surfaceCandidateStore();
 
   const app = express();

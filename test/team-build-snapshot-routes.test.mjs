@@ -89,7 +89,7 @@ test("routes: build-snapshot readable by team id after from-template; change app
   dbModule.upsertInstalledPack({
     packId: "pack_snapshot_route",
     name: manifest.fleet.name,
-    version: "1.0.0",
+    version: 1,
     manifest,
     report: { agents: [{ id: "tpl-lead", status: "installed" }], skills: [] },
   });

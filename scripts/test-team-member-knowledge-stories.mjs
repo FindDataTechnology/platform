@@ -466,7 +466,7 @@ async function knowledgeAcc2() {
     dbModule.upsertInstalledPack({
       packId: "pack-member-knowledge-story-a2-bad",
       name: "知库越权模板",
-      version: "1.0.0",
+      version: 1,
       manifest: manifest({
         jia: { audience: "A", permissions: ["read", "write", "review"] },
         yi: YI,
@@ -492,7 +492,7 @@ async function knowledgeAcc2() {
     dbModule.upsertInstalledPack({
       packId: "pack-member-knowledge-story-a2-ok",
       name: "知库权限模板",
-      version: "1.0.0",
+      version: 1,
       manifest: manifest(),
       report: { agents: [], skills: [] },
     });
