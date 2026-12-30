@@ -130,6 +130,27 @@ CI：`.github/workflows/image-build-check.yml` 新增 `harness-images` job（mat
 `claude-code` / `opencode`）：build base → build harness → `image-size-budget.mjs
 --from-docker … --paths …` 过闸门 → 冒烟断言镜像里只有自己的 harness。
 
+### 3b) CI 首次真跑（run 52861535604）：base 构建成功，harness 构建失败 —— 已定位并修
+
+2026-12-31 07:24 CST 起跑的 `harness-images` 两个 matrix 在**第二步**同时失败：
+
+```
+#3 ERROR: pull access denied, repository does not exist or may require authorization
+ERROR: failed to build: failed to solve: base-runtime:check: failed to resolve source
+metadata for docker.io/library/base-runtime:check: pull access denied
+```
+
+原因：`docker/setup-buildx-action` 起的是 docker-container 驱动的 BuildKit，它**读不到**
+宿主 docker 的本地镜像库；第一步 `build-push-action` 虽以 `load: true` 把 `base-runtime:check`
+载进宿主 docker，第二步 `BASE_IMAGE=base-runtime:check` 仍被当成 docker.io 上的镜像去 pull。
+修法（`.github/workflows/image-build-check.yml`）：这个 job 去掉 setup-buildx/build-push-action，
+两步都改用默认 builder 的 `docker build`（与宿主共用一个本地镜像库，tag 直接命中）。
+工作流已跑过 YAML 解析；修后复跑结果见 3c。**这一格当时是红的，不是绿的。**
+
+### 3c) CI 修后复跑
+
+（见下方回填，由复跑结果写入。）
+
 ### 4) 明确未完成的半格
 
 **逐镜像实测压缩体积尚未产出**：本机没有 docker；集群节点（cheap1/3/9）拉不到

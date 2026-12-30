@@ -199,38 +199,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
-        with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
-
+      # 这里刻意不用 docker/setup-buildx-action + build-push-action：docker-container
+      # 驱动的 BuildKit 读不到宿主 docker 的本地镜像库，第二步 `BASE_IMAGE=base-runtime:check`
+      # 会被当成 docker.io 上的镜像去 pull（首次真跑：`pull access denied ... docker.io/library/
+      # base-runtime:check`）。用默认 builder 的 `docker build` 共享同一个本地镜像库，
+      # 基础镜像按 tag 直接命中。
       - name: Build base-runtime
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./docker/base.Dockerfile
-          platforms: linux/amd64
-          push: false
-          load: true
-          provenance: false
-          tags: base-runtime:check
-          cache-from: type=gha,scope=base-runtime
-          cache-to: type=gha,mode=max,scope=base-runtime
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 -f docker/base.Dockerfile -t base-runtime:check .
 
       - name: Build harness runtime (${{ matrix.harness }})
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./docker/harness-runtime.Dockerfile
-          platforms: linux/amd64
-          push: false
-          load: true
-          provenance: false
-          build-args: |
-            BASE_IMAGE=base-runtime:check
-            HARNESS=${{ matrix.harness }}
-          tags: runtime-acp-${{ matrix.harness }}:check
-          cache-from: type=gha,scope=harness-${{ matrix.harness }}
-          cache-to: type=gha,mode=max,scope=harness-${{ matrix.harness }}
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            -f docker/harness-runtime.Dockerfile \
+            --build-arg BASE_IMAGE=base-runtime:check \
+            --build-arg HARNESS=${{ matrix.harness }} \
+            -t runtime-acp-${{ matrix.harness }}:check .
 
       - name: Size + content gate (${{ matrix.harness }})
         run: |
