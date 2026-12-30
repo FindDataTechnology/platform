@@ -125,7 +125,7 @@ test("routes: build-snapshot readable by team id after from-template; change app
     assert.equal(snapshot.members[0].declarations.rbac.permissions.length, 1);
     assert.deepEqual(snapshot.capabilityDomains, ["ops", "route-domain"]);
     assert.equal(snapshot.references.pack.id, "pack_snapshot_route");
-    assert.equal(snapshot.references.pack.version, "1.0.0");
+    assert.equal(snapshot.references.pack.version, 1, "installed_packs.version is an integer");
     assert.match(snapshot.references.pack.digest, /^[0-9a-f]{64}$/);
     assert.equal(snapshot.references.bench.version, 2);
     assert.equal(snapshot.references.bench.digest, BENCH_DIGEST);

@@ -4155,13 +4155,18 @@ export function setConnectorRoleMapping(email, role, provider) {
   const name = typeof role === "string" ? role.trim() : "";
   const target = typeof provider === "string" ? provider.trim() : "";
   if (!key || !name || !target) return null;
+  // `IS NOT <expr>` is a SQLite extension; PostgreSQL only knows
+  // `IS DISTINCT FROM` for the null-safe comparison. Same semantics, two
+  // spellings — picked by backend so the idempotent no-write-on-same-value
+  // guard works on both.
+  const nullSafeDifferent = isPgHandle(db) ? "IS DISTINCT FROM" : "IS NOT";
   stmt(
     `INSERT INTO connector_role_mappings (email, role, provider, updated_at)
      VALUES (?, ?, ?, ?)
      ON CONFLICT(email, role) DO UPDATE SET
        provider = excluded.provider,
        updated_at = excluded.updated_at
-     WHERE connector_role_mappings.provider IS NOT excluded.provider`
+     WHERE connector_role_mappings.provider ${nullSafeDifferent} excluded.provider`
   ).run(key, name, target, nowIso());
   return getConnectorRoleMapping(key, name);
 }
@@ -4877,10 +4882,13 @@ export function getInstalledPack(packId) {
 
 export function upsertInstalledPack({ packId, name, version, manifest, report, source = "market" }) {
   if (!dbReady) return null;
-  // `installed_packs.version` is an INTEGER column. SQLite silently stores a
-  // semver string like "1.0.0" as TEXT while PostgreSQL rejects the same value
-  // with `invalid input syntax for type bigint`; validate at the write boundary
-  // so both backends fail loudly with the same actionable message.
+  // `installed_packs.version` is an INTEGER column and the pack revision number
+  // (1, 2, 3 …) — NOT the manifest's semver `version` field. The route layer
+  // enforces the same rule (`version must be a positive integer` in
+  // server/routes/packs.js), so a semver here is a caller bug, not data.
+  // SQLite silently stores "1.0.0" as TEXT while PostgreSQL rejects it with
+  // `invalid input syntax for type bigint`; validate at the write boundary so
+  // both backends fail loudly with the same actionable message.
   const versionInt = Number(version);
   if (!Number.isInteger(versionInt)) {
     throw new Error(`upsertInstalledPack: version must be an integer, got ${JSON.stringify(version)}`);
