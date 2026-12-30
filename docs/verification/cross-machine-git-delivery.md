@@ -364,10 +364,29 @@ round 1 被置 `cancelled (pauseReason=resumed)`、goal 回 `active`；15 秒后
   `win-admin NODE_PROC=24672`、`win-xinru2-acp NODE_PROC=3972`、`win-xinru3 NODE_PROC=9932`，`NEW_SHA=79b85ba1b1b97101`；`work nodes` 三台 online。
 - 铺后冒烟 `fleet-winadmin-v7`（win-admin，`src/ispositive.mjs` + `test/ispositive.test.mjs`）：控制器自动驱动，约 80s 完成，事件 `local_green,ci_green`，交付 `8c08b38` → 合并 `163973d`，中央 `node --test` **56/56**。
 
+## 第十一轮：`execution.nodes` 多机节点池（单个 goal 跨三机轮转）
+
+- 目标：一个 goal 的多个候选不再是「整条 goal 钉死在一台机器」，而是按 round 把工作卡轮转到不同节点上，
+  三台 Windows（`win-admin` → `win-xinru2-acp` → `win-xinru3`）共同完成同一个 goal。
+- 改动：
+  - `lib/goal-loop.js`：`DEFAULT_GOAL_EXECUTION` 新增 `nodes: []`，`normalizeGoalExecution` 接受 `execution.nodes`（字符串数组，`optionalStringList` 归一；单字符串沿用既有宽松规则折成 1 元数组；非数组/空项仍 `GOAL_CONTRACT_INVALID`）。
+  - `lib/goal-loop-work-adapter.js`：新增导出纯函数 `goalRoundNode(config, round)`——显式 `node`（contract 的 `execution.node` 或 `--node`）优先且钉死所有轮；否则 `nodes[(roundNumber-1) % nodes.length]`，空池返回 `null`。
+    `resolveGoalWorkConfig` 返回 `nodes`；`buildGoalRoundWorkCard` 的 `requires.node` 改为 `goalRoundNode(config, round)`（逐轮取值）；`drive` 的 config echo 带上 `nodes`。
+  - 测试：`lib/goal-loop.test.mjs` 新增 `execution.nodes` 归一用例（默认 `[]`、三元素池、单字符串折 1 元、非法值报错，15 例）；`test/goal-loop-round-task-id.test.mjs` 新增 `goalRoundNode` 轮转/钉死/空池用例（12 例）。
+    合计 6 套测试 **57/57**。
+- 上线：重建 bundle `facet/cli/dist/facet.js` → `8d95e4418fd3e35a`（4591.5 KiB），`launchctl kickstart -k` 重启控制器（leader `Bruces-Mac-75.local-29680`，cycle 2 `activeGoals:0 errors:0`）；三台 Windows 铺同版（`C:/facet/cache/facet-8d95e4418fd3e35a.js`，旧件备份为 `dist/facet.js.prev`）：
+  `win-admin NEW_SHA=8d95e4418fd3e35a NODE_PROC=26808`、`win-xinru2-acp NEW_SHA=8d95e4418fd3e35a NODE_PROC=4948`、`win-xinru3 NEW_SHA=8d95e4418fd3e35a NODE_PROC=6992`，`work nodes` 三台 online。
+- live 取证：`fleet-multinode-v1`（`execution.nodes: ["win-admin","win-xinru2-acp","win-xinru3"]`，`budget.maxRounds: 3`，三个候选 `c-abs-fn` / `c-maxof-fn` / `c-minof-fn` 各建一对新文件）由控制器自动 Goal Loop 驱动，约 3 分钟跑完：
+  - round 1 `c-abs-fn`：work 卡 `requires.node=win-admin`，交付 `66be988 facet-work(win-admin)` → 合并 `0d59560`，事件 `local_green, ci_green` → `verified`；
+  - round 2 `c-maxof-fn`：work 卡 `requires.node=win-xinru2-acp`，交付 `a7ba8e6 facet-work(win-xinru2-acp)` → 合并 `1c192a7`，事件 `local_green, ci_green` → `verified`；
+  - round 3 `c-minof-fn`：work 卡 `requires.node=win-xinru3`，交付 `82a481d facet-work(win-xinru3)` → 合并 `380a96b`，事件 `local_green, ci_green` → `verified`；
+  - goal `completed`；中央仓库现有 `src/abs.mjs`、`src/maxof.mjs`、`src/minof.mjs` 及对应测试，`node --test` **61/61**。
+  - 验证方式：`work show <taskId>` 的 `task.card.requires.node` 逐轮为 `win-admin` / `win-xinru2-acp` / `win-xinru3`，且交付提交作者前缀 `facet-work(<node>)` 与之一致（说明确实是各节点自己领卡执行并交付）。
+
 ## 边界
 
 - 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
-  三台 Windows 节点与**控制器**现同版 `79b85ba1b1b97101`（含缺陷四~八），节点旧件备份 `C:/facet/cache/facet-prev-57f617ce.js`；
+  三台 Windows 节点与**控制器**现同版 `8d95e4418fd3e35a`（含缺陷四~八与 `execution.nodes` 多机节点池），节点旧件备份为 `dist/facet.js.prev`（上一版 79b85ba1b1b97101 的缓存仍在 `C:/facet/cache/`）；
   但要注意：轮次卡的形状（缺陷四、五）与重试策略（缺陷七）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这些只需重建控制器 bundle（节点下次铺包时对齐即可）。
 - 环境坑：`paas-tide-pump-wt` 会被外部同步循环周期性 `git reset --hard refs/remotes/gitee/main`（实测 15 分钟一次），未提交改动会被冲掉（本轮中途就把 adapter/test 回退过一次，表现为 8 个配额用例莫名全红）。
   所以改动一律先在 `paas-receipt-wt` 提交并推 gitee/main，再在 pump-wt `git fetch gitee && git reset --hard gitee/main` 后建包/测试。

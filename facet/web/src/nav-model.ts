@@ -102,6 +102,7 @@ const ACTIVE_BY_VIEW: Record<string, NavTarget> = {
   chat: "chat",
   abilities: "abilities",
   abilitiesBoard: "abilities",
+  abilityDetail: "abilities",
   dashboards: "dashboards",
   // 单块看板、spec 画布、旧工作台都是「看板」这一组的不同呈现。
   dashboardBoard: "dashboards",

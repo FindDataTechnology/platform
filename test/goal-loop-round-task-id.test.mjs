@@ -7,6 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  goalRoundNode,
   goalRoundWorkTaskId,
   harnessWaitInfo,
   roundTaskAdoption,
@@ -162,4 +163,15 @@ test("harnessWaitInfo names paused/completed goals instead of blaming no_open_ro
   const fresh = harnessWaitInfo({ goalId: "fleet-demo", status: "active", pauseReason: null }, [], { now: 1 });
   assert.equal(fresh.waiting, false);
   assert.equal(fresh.reason, "no_open_round");
+});
+
+test("goalRoundNode rotates a multi-node pool by round number; an explicit node still pins", () => {
+  const pool = { node: null, nodes: ["win-admin", "win-xinru2-acp", "win-xinru3"] };
+  assert.equal(goalRoundNode(pool, { roundNumber: 1 }), "win-admin");
+  assert.equal(goalRoundNode(pool, { roundNumber: 2 }), "win-xinru2-acp");
+  assert.equal(goalRoundNode(pool, { roundNumber: 3 }), "win-xinru3");
+  assert.equal(goalRoundNode(pool, { roundNumber: 4 }), "win-admin", "wraps around the pool");
+  assert.equal(goalRoundNode({ node: "win-admin", nodes: ["a", "b"] }, { roundNumber: 2 }), "win-admin");
+  assert.equal(goalRoundNode({ node: null, nodes: [] }, { roundNumber: 1 }), null);
+  assert.equal(goalRoundNode({}, { roundNumber: 1 }), null);
 });

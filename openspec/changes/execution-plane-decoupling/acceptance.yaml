@@ -1,0 +1,14 @@
+# us-wxr-exec-plane-decouple 场景证据声明（story-evidence-binding 格式）。
+# 判据真跑：A1 = 常驻 ACP 适配器同 pid 两会话挂不同 ability digest；
+# A2 = 拆薄镜像的体积预算闸门与层内容核对。
+scenarios:
+  - story: us-wxr-exec-plane-decouple
+    scenario: A1
+    kind: command-succeeds
+    target: 'node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A1'
+    expect: "pass"
+  - story: us-wxr-exec-plane-decouple
+    scenario: A2
+    kind: command-succeeds
+    target: 'node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-exec-plane-decouple --scenario A2'
+    expect: "pass"
