@@ -52,6 +52,16 @@ git ls-remote http://100.64.0.2:19418/fleet-sandbox.git refs/heads/main   # 2c87
 (cd /tmp/fleet-sandbox-central && node --test)        # tests 5 / pass 5 / fail 0
 ```
 
+## 第二轮：下一轮从「合并后的 main」起步（推回生效）
+
+同一台 `win-xinru3` 再发 `xinru3-delivery-round2-20261231`（要求新增 `subtract` 并保留已有函数）：
+
+- 节点交付 `df40dae`，**父提交是 `2c87579`**（上一轮推回的合并提交）→ `git show df40dae:src/math.mjs`
+  里 `multiply / add / subtract` 三个函数都在，说明 `prepareGitDeliveryWorkspace` 确实 reset 到了合并后的 main，
+  不是从旧基线重来。
+- 中央用**修复后**的 `integrateGitDelivery` 合并 → `mergeSha:4e52760…`、`files:["src/math.mjs","test/math.test.mjs"]`
+  （修复前这里是 `[]`）；`origin/main` 推到 `4e52760`，`node --test` 6 passed / 0 failed。
+
 ## 这一轮修掉的两个真缺陷
 
 ### 1. `integrateGitDelivery` 回的 `files` 恒为 `[]`
