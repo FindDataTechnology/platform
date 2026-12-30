@@ -7,12 +7,19 @@
 // stripping) so the chain has exactly one implementation and one test.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import express from "express";
 import { test } from "node:test";
 import { registerMiscRoutes } from "../server/routes/misc.js";
-import { SUPPORTED_LOCALES } from "../web/src/i18n/config.ts";
 import { parseLoginHero, resolveLoginHero } from "../web/src/lib/login-hero.ts";
+
+// Read the registry directly: the web SUPPORTED_LOCALES is derived from this
+// same file, and raw Node cannot resolve the web's `@/` alias.
+const localeRegistry = JSON.parse(
+  readFileSync(new URL("../web/src/locales/registry.json", import.meta.url), "utf8"),
+);
+const SUPPORTED_LOCALES = localeRegistry.locales.map((entry) => entry.code);
 
 function request(app, path, { method = "GET", body } = {}) {
   const server = createServer(app);

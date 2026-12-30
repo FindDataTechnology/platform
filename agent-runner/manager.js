@@ -1367,9 +1367,19 @@ export class ChildManager {
       this.#memoryTokens.set(ns, token);
       return token;
     } catch (e) {
-      // Fail-open: no memory mount for this spawn; turns are unaffected.
-      this.log.warn(`[agent-runner] memory token mint failed for ${ns} — spawning without the memory mount: ${e.message}`);
-      return null;
+      // Two-tier degrade. Mint is the isolated path (one token per pod
+      // namespace) and needs an admin-capable credential; a runner that only
+      // holds an identity token gets 403 here — verified 2026-12-30:
+      // `/admin/mint` 403 with the claude-code identity token, which silently
+      // turned the mount into "no memory" while the prompt still asked the
+      // agent to use memory_query. Falling back to the runner's own token keeps
+      // recall working (the token already reads/writes its namespace over MCP)
+      // and says so in the log; deployments with admin credentials keep the
+      // isolated path unchanged.
+      this.log.warn(
+        `[agent-runner] memory token mint failed for ${ns} (${e.message}) — falling back to the runner token; per-pod namespace isolation is degraded, recall is not`,
+      );
+      return this.config.memoryToken || null;
     }
   }
 

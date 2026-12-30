@@ -173,3 +173,62 @@ node scripts/tide-verification.mjs verify --iteration-dir verification/iteration
 4. **历史测试补挂**：按文件级 selector 先把既有测试加入清单（`kind: node, file` 或 `kind: playwright, file`），需要精确到用例时加 `titleIncludes`；视觉相关场景补 playwright 用例并标 `visual:true`，逐步消除“有测试但无验证记录”的空白。
 5. **看板巡检**：`verification/iterations/index.json` 显示最近迭代的 verdict、commit、runId/runUrl 与通过场景数；`verify` 失败或 sidecar 空白的场景就是下一轮补齐清单。
 6. **真实 CI 样例与迭代记录**：见 `docs/tide/iterations/tide-verification-evidence-20261230/README.md` 与已落仓的 `verification/iterations/ci-52673391903/`（真实 GitHub Actions run，6/6 场景通过，含客户可见截图与录屏）。
+
+## 9. 自动回写与严格门禁（us-tide-verification-auto-ingest）
+
+### 9.1 `ingest-latest`：自动发现最新成功 CI run
+
+```bash
+node scripts/tide-verification.mjs ingest-latest \
+  --repo FindDataTechnology/platform --workflow ci.yml \
+  [--workspace <repo-dir>] [--evidence-root <facet-evidence-dir>] \
+  [--run-id <id>] [--dry-run] [--json]
+```
+
+- 通过 `gh run list` 查询最近 run，只选择 `status=completed` 且 `conclusion=success` 的最新一条；
+  失败、进行中以及 `runId` 已记录在 `verification/iterations/index.json` 的 run 会被忽略（幂等）。
+- 未 ingest 的 run 复用现有 `ingest`/`sync` 链路，以 `iterationId=ci-<runId>` 回写
+  `verification/iterations/ci-<runId>/`、`verification/iterations/index.json` 与蓝图 sidecar；
+  `--dry-run` 只输出选择结果不下载/不写盘，`--run-id` 指定具体成功 run，失败返回非零。
+
+### 9.2 迭代摘要 command 列与 `verify --require-pass`
+
+- `sync`/`ingest` 生成的 `summary.md` 的 checks 表 `command` 列显示每条绑定实际绑定的测试选择器
+  （如 `node:tests/demo.test.mjs`、`playwright:e2e/demo.spec.js#~Demo evidence screen`），
+  `bundle.json` 的 `checks[].command` 同步记录。
+- `verify` 默认保持兼容退出码（结构完整但 `verdict=blocked` 仍退出 0）；
+  `verify --require-pass` 要求 `verdict=pass`，否则退出非零并在输出中输出
+  `strictGateFailed: true` 与「严格门禁失败」提示。
+
+### 9.3 集中验证成功后自动 ingest
+
+`scripts/tide-sprint-central-verify.mjs` 在 GitHub Actions `ci.yml` 结论为 success、且 landing 工作树存在
+`verification/verification.yaml` 时，会在删除 preview 分支之前调用可注入的 `ingestVerification`
+（默认 `ingestVerificationRun({ updateWorkspace:false })`：下载 `tide-verification-evidence` artifact，
+使用临时 outDir，仅把客户证据包复制到 `<FACET_EVIDENCE_DIR 或 --evidence-root>/tide-verification-ci-<runId>/`）。
+返回的 verdict JSON 增加 `verificationIngest: { ok, iterationId, evidenceCopyDir, verdict, customerVisible }`；
+ingest 抛错或 verdict 不是 pass 时 fail-closed：`ok=false`、`error.code=VERIFICATION_INGEST_FAILED`，
+不把无证据批次放行。
+
+### 9.4 本机 macOS 定时自动回写（LaunchAgent）
+
+```bash
+# 手动执行一轮（--dry-run 只看选择结果，--no-push 只本地提交不推送）
+node scripts/tide-verification-auto-ingest.mjs \
+  --workspace <independent-checkout-dir> [--evidence-root <facet-evidence-dir>] [--dry-run] [--no-push]
+
+# 安装/预览/卸载 LaunchAgent（默认每 300 秒 = 5 分钟运行一次）
+scripts/install-tide-verification-auto-ingest-launchd.sh --install \
+  --workspace <independent-checkout-dir> [--evidence-root <facet-evidence-dir>]
+scripts/install-tide-verification-auto-ingest-launchd.sh --print
+scripts/install-tide-verification-auto-ingest-launchd.sh --uninstall
+```
+
+- 日志写入 `~/.facet/logs/tide-verification-auto-ingest.log`；无新记录时成功退出 0 且不触碰 git。
+- 脚本只 `git add` 本次自己产出的证据文件：`verification/iterations/ci-<runId>/`、
+  `verification/iterations/index.json` 与蓝图 sidecar（`product-blueprints/*.evidence.json`），
+  提交后以有界重试 push 到 `gitee main`，不会提交无关变更。
+- 新增测试：`lib/tide-verification-auto-ingest.test.mjs`（选择/幂等/注入 fake gh/download/sync、
+  plist 生成/命令装配/无新记录路径）、`lib/tide-verification.test.mjs`（summary command 列、
+  `verify --require-pass` 两种退出码、临时 outDir + evidenceRoot 复制）、
+  `test/sprint-central-verify.test.mjs`（集中验证自动 ingest 顺序/摘要/fail-closed）。
