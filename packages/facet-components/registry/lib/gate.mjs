@@ -97,8 +97,16 @@ export function scanImports(root, dirs = ["src"], options = {}) {
   return out;
 }
 
-/** Structural validation of the registry document itself. */
-export function validateRegistry(registry) {
+/**
+ * Structural validation of the registry document itself.
+ *
+ * `options.imported` is the set of package names the sources actually import. When it
+ * is supplied, an active entry that nothing imports is *not* UNMEASURED: a candidate
+ * sitting in the registry costs the bundle nothing, so demanding its gzip before it has
+ * been adopted only produces noise and hides the entries that really do ship.
+ */
+export function validateRegistry(registry, options = {}) {
+  const imported = options.imported instanceof Set ? options.imported : null;
   const errors = [];
   const warnings = [];
   const entries = registry?.entries ?? [];
@@ -129,7 +137,8 @@ export function validateRegistry(registry) {
       errors.push({ code: "STATUS_INVALID", entry: label, message: `${label}: unknown status "${entry.status}"` });
     }
     const measuredNull = entry?.gzipKB === null || entry?.gzipKB === undefined || entry?.measuredAt === null;
-    if (measuredNull && entry?.status === "active") {
+    const shipped = !imported || (entry?.package ? imported.has(entry.package) : imported.has(entry?.id));
+    if (measuredNull && entry?.status === "active" && shipped) {
       warnings.push({
         code: "UNMEASURED",
         entry: label,
@@ -145,7 +154,8 @@ export function validateRegistry(registry) {
  * `strict` promotes ratchet warnings (deprecated still in use) to errors.
  */
 export function governanceReport({ registry, imports, strict = false }) {
-  const { errors, warnings } = validateRegistry(registry);
+  const importedPackages = new Set((imports ?? []).filter((item) => !item.typeOnly).map((item) => item.pkg));
+  const { errors, warnings } = validateRegistry(registry, { imported: importedPackages });
   const entries = registry?.entries ?? [];
   const byPackage = new Map();
   for (const entry of entries) {

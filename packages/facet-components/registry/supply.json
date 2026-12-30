@@ -75,8 +75,9 @@
       "replacesGroup": "interaction-primitives",
       "wrapper": "src/internal/interaction.ts",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 24.2,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：按需导入单个 primitive（@base-ui/react/dialog）= 24.2KB；整包 barrel（export *）= 186.0KB，绝不可整包引入。组件层按 primitive 子路径消费，这也是它作为唯一运行时依赖的理由。"
     },
     {
       "id": "data-table",
@@ -221,9 +222,9 @@
       "replacesGroup": "graph-canvas",
       "wrapper": "src/adapters/graph",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null,
-      "note": "wrapper 待 v2 落地；FACET 与壹座共用同一适配器，不许各装一份"
+      "gzipKB": 62.8,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：@xyflow/react 整入口 = 62.8KB。当前壹座两处静态引入（FleetCanvas / KnowledgeGraphView）因此是 HEAVY_DEP_SYNC_IMPORT，必须改 import() 或走 adapters/graph。"
     },
     {
       "id": "highlight-shiki",
@@ -235,8 +236,9 @@
       "replacesGroup": "syntax-highlight",
       "wrapper": "src/adapters/highlight",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 1609.4,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：shiki 整入口（全语言 + 全主题）= 1609.4KB，是当前最大的可选依赖。替代 prismjs 时必须走 fine-grained bundle（shiki/core + 单语言 + 单主题），否则一个代码块就把整个 surface 预算打穿。"
     },
     {
       "id": "highlight-prismjs",
@@ -263,8 +265,9 @@
       "replacesGroup": "markdown",
       "wrapper": "src/adapters/markdown",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 36.2,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：react-markdown 整入口 = 36.2KB（不含 remark/rehype 插件）。对话面正文必须按需加插件，不预装 gfm+math。"
     },
     {
       "id": "editor-xterm",
@@ -276,8 +279,9 @@
       "replacesGroup": "terminal",
       "wrapper": "src/adapters/terminal",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 69.25,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，css 置空）：Terminal 本体 = 69.25KB。它在 69KB 这个量级，所以终端 surface 必须懒加载（check-surface-budget 的大件名单里）；不要出现在任何默认路由的同步依赖图里。"
     },
     {
       "id": "editor-xterm-addon-fit",
@@ -289,9 +293,9 @@
       "replacesGroup": "terminal-addons",
       "wrapper": "src/adapters/terminal",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null,
-      "note": "xterm 的 fit 插件，与 @xterm/xterm 同族，跟随 terminal 适配器"
+      "gzipKB": 0.85,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，@xterm/xterm 外置）：FitAddon 本体 = 0.85KB。只在终端 surface 需要时懒加载，跟 xterm 一起到达。"
     },
     {
       "id": "editor-codemirror",
@@ -317,8 +321,9 @@
       "replacesGroup": "chat-surface",
       "wrapper": "src/chat",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 8.86,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，react/react-dom 外置，整入口 export *）：8.86KB。chat surface 的规则仍在 src/chat/contract.mjs（纯逻辑、可测），渲染层换库不改契约；预算 300KB 里这部分占比很小。"
     },
     {
       "id": "chat-fd-conversation-kit",
@@ -398,9 +403,9 @@
       "replacesGroup": "class-merge",
       "wrapper": "src/internal/theme.ts#cx",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null,
-      "note": "必须全仓单一版本：版本不一致会导致同一 className 合并结果不同"
+      "gzipKB": 6.49,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip）：twMerge 本体 = 6.49KB。组件层不做 class 合并（用零依赖的 cx + 内联令牌），本库只作为应用层可选工具；若引入，勿在热路径循环里重复构造。"
     },
     {
       "id": "variants-cva",
@@ -412,8 +417,9 @@
       "replacesGroup": "style-variants",
       "wrapper": "src/internal/theme.ts",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 0.6,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，react 外置）：一个带 variants/defaultVariants 的 cva 定义 = 0.60KB。体量可忽略，但不进入运行时依赖：src/internal/theme.ts 自带 variants，本库只在应用层需要时使用。"
     },
     {
       "id": "classnames-clsx",
@@ -425,8 +431,9 @@
       "replacesGroup": "class-names",
       "wrapper": "src/internal/theme.ts#cx",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 0.25,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip）：clsx 本体 = 0.25KB。组件层用 src/internal/theme.ts 的 cx（零依赖），本库如需使用由应用提供。"
     },
     {
       "id": "icons-lucide",
@@ -438,8 +445,9 @@
       "replacesGroup": "icons",
       "wrapper": "src/internal/icons.tsx",
       "owner": "platform-ui",
-      "gzipKB": null,
-      "measuredAt": null
+      "gzipKB": 0.77,
+      "measuredAt": "2026-12-30",
+      "note": "实测（2026-12-30，minify+gzip，单图标具名导入）：单个图标 0.77KB；必须具名导入，整包 barrel 会把全部图标带进产物（check-chart-bundle / supply 闸门按此口径校验）。"
     },
     {
       "id": "banned-antd",
