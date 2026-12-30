@@ -80,8 +80,10 @@ describe("ACP Transcript Global Index", () => {
 });
 
 describe("ACP Adapter Startup Configuration (tide-acp-driver-reliability D1)", () => {
-  it("ACP_STARTUP_TIMEOUT_MS_DEFAULT is 30000", () => {
-    assert.strictEqual(ACP_STARTUP_TIMEOUT_MS_DEFAULT, 30_000);
+  // Raised from 30s on 2026-12-30: a real doubao ACP cold start plus first
+  // turn measured 59.4s, so the 30s default failed every fresh initialize.
+  it("ACP_STARTUP_TIMEOUT_MS_DEFAULT covers a real cold start (120000)", () => {
+    assert.strictEqual(ACP_STARTUP_TIMEOUT_MS_DEFAULT, 120_000);
   });
 
   it("ACP_MAX_STARTUP_FAILURES_DEFAULT is 3", () => {
