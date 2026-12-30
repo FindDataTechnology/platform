@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { EmptyState, ErrorState, LoadingState } from "../../ui-states/index";
-import { buildChartOption, ChartRegistrationError, type ChartInput } from "./options.mjs";
+import { applySeriesText, buildChartOption, ChartRegistrationError, type ChartInput } from "./options.mjs";
 import { resolveTokens } from "../../theme-bridge/index.mjs";
 
 type EChartsInstance = {
@@ -90,7 +90,7 @@ export function Chart({
   let option: unknown = null;
   let registrationError: string | null = null;
   try {
-    option = buildChartOption(input);
+    option = applySeriesText(buildChartOption(input), tokens);
   } catch (cause) {
     registrationError =
       cause instanceof ChartRegistrationError ? `${cause.code}: ${cause.message}` : String(cause);

@@ -101,6 +101,20 @@ export type {
   ErrorStateConfig,
 } from "./internal/types";
 
+/* Surfaces: one renderer for workbench / dashboard / entry / detail. */
+export { Surface } from "./surface/surface";
+export type { SurfaceAction, SurfaceProps, SurfaceSpec, SurfaceWidgetState } from "./surface/surface";
+export {
+  SURFACE_KINDS,
+  WIDGET_KINDS,
+  SurfaceSpecError,
+  normalizeSurfaceSpec,
+  specDigest,
+  surfaceAbilities,
+  surfaceWidgets,
+  validateSurfaceSpec,
+} from "./surface/spec.mjs";
+
 /* Adapters (opt-in). */
 export { createTanStackAdapter, resourceQueryOptions, tableQueryKey, tableQueryOptions } from "./adapters/tanstack-query";
 export type { QueryLike, QueryOptionsLike, TanStackAdapter, TanStackBindings } from "./adapters/tanstack-query";

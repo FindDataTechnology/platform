@@ -2,11 +2,12 @@
 /**
  * Build the chart adapter render page — the visual check the type system cannot do.
  *
- *   node packages/facet-components/scripts/render-chart-demo.mjs --deps <node_modules dir> [--out <dir>]
+ *   node packages/facet-components/scripts/render-chart-demo.mjs --deps <node_modules dir> [--out <dir>] [--entry <tsx>]
  *
  * The package itself ships no dependencies (that is the point of the kernel
  * boundary), so this script borrows a `node_modules` that has react, react-dom and
- * echarts and bundles `test/render/entry.tsx` against it with esbuild. Everything it
+ * echarts and bundles an entry against it with esbuild (`--entry` picks
+ * `test/render/entry.tsx` by default; pass `test/render/surface.tsx` for the spec page). Everything it
  * writes goes to `--out` (default: a fresh directory under the OS temp dir) — no
  * build output is committed.
  *
@@ -35,6 +36,7 @@ const readFlag = (name, fallback) => {
 };
 
 const deps = readFlag("deps", null);
+const entry = path.resolve(readFlag("entry", path.join(packageDir, "test/render/entry.tsx")));
 if (!deps) {
   console.error("usage: node scripts/render-chart-demo.mjs --deps <node_modules dir> [--out <dir>]");
   process.exit(2);
@@ -46,7 +48,7 @@ const require = createRequire(path.join(path.resolve(deps), "noop.js"));
 const esbuild = require("esbuild");
 
 await esbuild.build({
-  entryPoints: [path.join(packageDir, "test/render/entry.tsx")],
+  entryPoints: [entry],
   bundle: true,
   outfile: path.join(outDir, "entry.js"),
   format: "esm",

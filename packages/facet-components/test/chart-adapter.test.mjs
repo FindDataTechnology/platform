@@ -9,6 +9,7 @@ import {
   buildChartOption,
   sparklinePath,
   assertRegistered,
+  applySeriesText,
 } from "../src/adapters/echarts/options.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -84,4 +85,28 @@ test("the option builder carries no chart-engine dependency", () => {
   const source = readFileSync(join(here, "../src/adapters/echarts/options.mjs"), "utf8");
   assert.equal(/from\s+["']echarts["']/.test(source), false);
   assert.equal(/from\s+["']echarts\/core["']/.test(source), false);
+});
+
+test("series labels take their colour from tokens, not the engine default", () => {
+  const tokens = { "color-text": "#f5f5f5" };
+  const option = buildChartOption({
+    type: "pie",
+    series: [{ name: "配置", data: [{ name: "现金", value: 42 }] }],
+  });
+  assert.equal(option.series[0].label.textBorderWidth, undefined, "the builder itself stays token-free");
+
+  applySeriesText(option, tokens);
+  assert.equal(option.series[0].label.color, "#f5f5f5", "dark-mode text must not stay engine #333");
+  assert.equal(option.series[0].label.textBorderWidth, 0, "no white outline around dark-mode labels");
+  assert.equal(option.series[0].emphasis.label.color, "#f5f5f5");
+  assert.equal(option.series[0].label.alignTo, "edge", "token styling must not drop the layout fix");
+
+  const custom = buildChartOption({ type: "pie", series: [{ name: "x", data: [{ name: "a", value: 1 }] }] });
+  custom.series[0].label = { color: "#123456" };
+  applySeriesText(custom, tokens);
+  assert.equal(custom.series[0].label.color, "#123456", "an explicit label colour wins");
+
+  const untouched = buildChartOption({ type: "line", series: [{ name: "x", data: [1, 2] }] });
+  applySeriesText(untouched, {});
+  assert.equal(untouched.series[0].label, undefined, "no tokens means no invented styling");
 });

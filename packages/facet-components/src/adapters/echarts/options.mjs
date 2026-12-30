@@ -82,7 +82,20 @@ export function buildChartOption(input = {}) {
           type: "pie",
           radius: ["48%", "72%"],
           avoidLabelOverlap: true,
-          label: { show: rows.length <= 8 },
+          /* `alignTo: "edge"` + `edgeDistance` is what keeps outside labels inside the
+             canvas: without it a label on the right-hand slice is drawn past the box and
+             arrives as "…". `width` caps the text so one long category name cannot push
+             its neighbours out. */
+          labelLayout: { hideOverlap: true },
+          label: {
+            show: rows.length <= 8,
+            formatter: "{b}\n{d}%",
+            alignTo: "edge",
+            edgeDistance: 4,
+            width: 90,
+            overflow: "truncate",
+          },
+          labelLine: { length: 8, length2: 6, smooth: true },
           data: rows.map((row) => ({ name: row.name, value: row.value })),
         },
       ],
@@ -125,8 +138,32 @@ export function buildChartOption(input = {}) {
 }
 
 /**
- * Inline sparkline path for the KPI card: ~1KB of geometry instead of a chart engine.
- * Flat series sit on the middle line; a one-point series sits centred.
+ * Series-label text styling that the theme cannot deliver.
+ *
+ * `registerTheme()` styles axes, legend and tooltip, but a series' own label keeps the
+ * engine default: fill `#333` plus a white outline. In light mode that reads as normal
+ * dark text, so the bug is invisible — in dark mode it arrives as dark glyphs wearing a
+ * white halo (the "hollow" pie labels). Labels are therefore coloured here, from the
+ * tokens actually on screen, and the outline is switched off. An explicit label colour
+ * from the caller still wins.
+ */
+export function applySeriesText(option, tokens) {
+  const text = tokens?.["color-text"];
+  if (!option || !text) return option;
+  const series = Array.isArray(option.series) ? option.series : option.series ? [option.series] : [];
+  for (const item of series) {
+    if (!item || typeof item !== "object") continue;
+    item.label = { color: text, textBorderWidth: 0, ...(item.label ?? {}) };
+    item.emphasis = {
+      ...(item.emphasis ?? {}),
+      label: { color: text, textBorderWidth: 0, ...(item.emphasis?.label ?? {}) },
+    };
+  }
+  return option;
+}
+
+/**
+ * Inline sparkline path for the KPI card: ~1KB of geometry instead of a chart engine. * Flat series sit on the middle line; a one-point series sits centred.
  */
 export function sparklinePath(values, geometry = {}) {
   const width = geometry.width ?? 60;

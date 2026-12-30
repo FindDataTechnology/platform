@@ -62,7 +62,11 @@
     "./styles.css": "./dist/styles.css",
     "./schemas/*": "./schemas/*",
     "./docs/*": "./docs/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./surface": {
+      "types": "./dist/surface/index.d.ts",
+      "import": "./dist/surface/index.js"
+    }
   },
   "files": [
     "dist",
@@ -124,11 +128,12 @@
     "dev:visual": "vite --config test/visual/vite.config.ts",
     "test:visual": "playwright test -c playwright.config.ts",
     "check-publish-manifest": "node scripts/check-publish-manifest.mjs",
-    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs",
+    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs test/surface-spec.test.mjs",
     "check-component-registry": "node ../../scripts/check-component-registry.mjs",
     "check-surface-budget": "node ../../scripts/check-surface-budget.mjs",
     "check-chart-bundle": "node ../../scripts/check-chart-bundle.mjs",
-    "check-ai-surface-decision": "node ../../scripts/check-ai-surface-decision.mjs"
+    "check-ai-surface-decision": "node ../../scripts/check-ai-surface-decision.mjs",
+    "check-token-usage": "node ../../scripts/check-token-usage.mjs"
   },
   "keywords": [
     "react",
