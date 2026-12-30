@@ -460,7 +460,7 @@ export const FROZEN_OLD_PRIMITIVE = {
   "web/src/components/chat-kit/Composer.tsx": ["@/components/ui/button", "@/components/ui/file-input", "@/components/ui/textarea", "@/components/ui/toast"],
   "web/src/components/chat-kit/ControlStrip.tsx": ["@/components/ui/button", "@/components/ui/checkbox", "@/components/ui/confirm-dialog", "@/components/ui/dialog", "@/components/ui/input"],
   "web/src/components/chat-kit/InputRequestCard.tsx": ["@/components/ui/button", "@/components/ui/checkbox", "@/components/ui/input", "@/components/ui/textarea"],
-  "web/src/components/chat-kit/Markdown.tsx": ["@/components/ui/button", "@/components/ui/table", "@/components/ui/toast"],
+  "web/src/components/chat-kit/markdown-engine.tsx": ["@/components/ui/button", "@/components/ui/table", "@/components/ui/toast"],
   "web/src/components/chat-kit/PlanPanel.tsx": ["@/components/ui/button"],
   "web/src/components/chat-kit/QuestionCard.tsx": ["@/components/ui/button", "@/components/ui/input"],
   "web/src/components/chat-kit/RoleMentionPicker.tsx": ["@/components/ui/button"],

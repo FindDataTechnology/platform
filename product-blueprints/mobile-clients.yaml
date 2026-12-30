@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 9
+version: 10
 updated: 2026-12-31
 
 vision: >-
@@ -214,6 +214,10 @@ user_stories:
         given: 一次构建后的产物
         when: 跑首屏预算检查（预算按路由分级：landing / auth / chat / control-plane，见 scripts/mobile-budget-policy.json）
         then: LCP 与初始 JS 在所属路由级别的上限内、且不超过每页登记的基线（棘轮），超限给出超标来源（哪个 chunk/哪张图）与差多少字节
+      - id: A3
+        given: 首屏预算只剩个位数 KB 余量的路由（/abilities 曾只剩约 1KB）
+        when: 任何一条路由新并入一个共享组件或一个解析库
+        then: 该路由不会因此直接判红：死重（只在用到时才需要的解析/渲染栈，如 markdown 的 unified/micromark 栈）从 entry 中分离成按需 chunk，且棘轮基线随之下调锁死，基线只允许下调
 
   - id: S-mobile-tide-debt
     as_a: 移动端构建负责人
@@ -330,6 +334,9 @@ user_stories:
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 10
+    date: 2026-12-31
+    note: S-mobile-touch-and-perf-gate 补 A3 并兑现：/abilities 首屏预算余量曾只剩约 1KB（1662.9/1664KB）、/machines 只剩约 26KB，任何共享组件进场都会判红。定位到 entry chunk 里常驻着 markdown 解析栈（react-markdown + remark-gfm + micromark/mdast/unified，源约 280KB、产物一个 153.6KB chunk），它只在有消息要渲染时才需要，却让每条路由都付这份钱。做法：Markdown.tsx 保留同名导出，把渲染体移到 markdown-engine.tsx 并改成 `lazy(() => import("./markdown-engine"))`，未就绪时以同样排版的纯文本兜底（不空白、不跳版式），四个调用方（PreviewDrawer/TeamCallDialog/RoomComposer/SharePage）零改动。实测（390×844，同一台机、同一静态服务）：entry chunk 1288.7KB→1152.3KB（-136.4KB）；/abilities 1662.9→1499.5KB、/machines 1638.4→1475.0KB、/settings 1628.4→1427.7KB、/tide 1596.3→1432.9KB、/ 与 /chat 1424.3KB；最小余量从约 1KB 抬到约 164KB。渲染能力未退化：用 esbuild + react-dom/server 对 markdown-engine 做静态渲染，GFM 表格、代码块、标题、列表四项均产出对应元素；/chat 无会话时该 chunk 不加载（引擎按需），有消息时才拉。棘轮基线用 --update-baseline 全量下调（基线只许降）。**仍欠**：真机与商店证据本机不可得
   - version: 9
     date: 2026-12-31
     note: 补上 r12/r13 挂账的对话半边：内核 mobile-chat/1 新增 linesFromTurns（把 runtime 流式 turn 松形状转成 ChatLine，只留有文本的行、state 恒 sent，缓存不冒充未发出的 prompt）；小程序对话页接上同步 storage 的读写缓存，断网显示「离线 · N 分钟前的对话」+ 最后 6 行「我：/回复：」+「缓存 · N 分钟前」，runtime turns 变更即落盘（A4 在小程序侧兑现）；原生对话页加同款离线横幅（chat-offline），与已有「对话已恢复 / 未发出 · 点这里重试」并置。对账门第八节由「只有原生」扩成两端对账（每端各自钉住曲线：retry/restored 仅原生、banner 两端各一），判红用例扩到 6 类（丢 failed / 丢重试 / 任一端丢横幅 / 内核混进 navigator.onLine / 对话页缺失 / linesFromTurns 把空白 turn 或非文本块算成消息），并在报告里按端写明覆盖差异，不再用一句话概括两端。验证：test/mobile-chat.test.mjs 19/19、test/mobile-*.test.mjs 104/104、小程序 unit 128 + pagesets 10、原生 unit 171、web tsc 0 错、design-lint 无新增、小程序主包 0.56MB/2MB、视口门 11/11（web 零改动）。**仍欠**：小程序 A1 的跨进程续跑（流式会话在进程内，本轮只做只读派生缓存），以及真机/商店证据（本机无微信开发者工具与模拟器）
