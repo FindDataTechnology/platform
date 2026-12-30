@@ -135,8 +135,14 @@ test("全量回归：全部语料零抛错，且 memory/console 声明计数与�
     if (d.dashboard.state === PILLAR_STATE.PRESENT) con += 1;
     if (d.bench.state === PILLAR_STATE.PRESENT) ben += 1;
   }
-  assert.equal(mem, 36, "记忆声明份数（手工统计：36，fleet-packs 2026-12 语料）");
-  assert.equal(con, 33, "控制台声明份数（手工统计：33，fleet-packs 2026-12 语料）");
+  // The corpus is a SIBLING repo (`../fleet-packs`) that keeps growing, so an
+  // exact total is a tripwire that fires on every added pack rather than on a
+  // classification bug — each file's state is already asserted above. Pin the
+  // hand-counted 2026-12 numbers as FLOORS (mem 36, con 33 at the time) so a
+  // corpus that loses declarations still reddens, and print the actuals on
+  // failure. (2026-12-30: corpus had grown to mem 37 while con stayed 33.)
+  assert.ok(mem >= 36, `记忆声明份数不应低于手工基线 36（实测 ${mem}，fleet-packs 2026-12 语料）`);
+  assert.ok(con >= 33, `控制台声明份数不应低于手工基线 33（实测 ${con}，fleet-packs 2026-12 语料）`);
   assert.equal(ben, 0, "bench 声明份数（本能力刚引入，语料尚未声明）");
 });
 

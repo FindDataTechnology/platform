@@ -144,17 +144,51 @@ const MANIFESTS = {
   },
 };
 
+// The baseline is a FIXED historic commit (the parent of the memory wiring), so
+// every later unrelated change to the validator reads as a difference here.
+// Each accepted difference must be named with why; a new one still fails until
+// explained, and an entry that no longer fires is reported as stale so the list
+// cannot rot into a blanket exemption.
+//   from / to: the single finding's code before and after. Same code + different
+//   message = a reworded message (still named, still one entry).
+const EXPLAINED_NON_MEMORY_DRIFT = {
+  "agent referencing a foreign skill": {
+    from: "agent_a1_declares_nope",
+    to: "agent_a1_extends_resources",
+    why: "resources-lineage change: an agent pulling a skill the pack does not declare is now an 'extension' that must name resources.lineage; unrelated to memory",
+  },
+  "empty pack": {
+    from: "pack_needs_one_reference",
+    to: "pack_needs_one_reference",
+    why: "declarative modules became a valid reference, so the message names them (same code and path); unrelated to memory",
+  },
+};
+
 test("every pre-existing manifest validates identically before and after the wiring", async (t) => {
   if (!hasPreChangeBaseline(t)) return;
   const baseline = baselineValidator();
   try {
     const old = await import(baseline.module);
     const differences = [];
+    const explainedSeen = new Set();
     for (const [label, manifest] of Object.entries(MANIFESTS)) {
       const before = shape(old.validatePackManifest(structuredClone(manifest)));
       const after = shape(validatePackManifest(structuredClone(manifest)));
-      if (JSON.stringify(before) !== JSON.stringify(after)) {
-        differences.push(`${label}\n  before: ${JSON.stringify(before)}\n  after:  ${JSON.stringify(after)}`);
+      if (JSON.stringify(before) === JSON.stringify(after)) continue;
+      const drift = EXPLAINED_NON_MEMORY_DRIFT[label];
+      const explained =
+        drift &&
+        before.length === 1 &&
+        after.length === 1 &&
+        before[0].code === drift.from &&
+        after[0].code === drift.to &&
+        (before[0].path ?? null) === (after[0].path ?? null);
+      if (explained) explainedSeen.add(label);
+      else differences.push(`${label}\n  before: ${JSON.stringify(before)}\n  after:  ${JSON.stringify(after)}`);
+    }
+    for (const label of Object.keys(EXPLAINED_NON_MEMORY_DRIFT)) {
+      if (!explainedSeen.has(label)) {
+        differences.push(`${label}: EXPLAINED_NON_MEMORY_DRIFT entry is stale — the manifest validates identically now (or the drift shape changed); drop or re-state it`);
       }
     }
     assert.deepEqual(differences, [], `the memory wiring changed behaviour for manifests without memory:\n${differences.join("\n")}`);
