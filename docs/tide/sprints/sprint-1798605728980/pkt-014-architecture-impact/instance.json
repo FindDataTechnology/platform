@@ -1,0 +1,280 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-014-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "万星（Wanxing）运行时部署面收敛（us-wxr-deploy-convergence）的有限边界机制：运行数据从 SQLite 收敛到单一 PostgreSQL 数据面（逻辑隔离口径 role=`wanxing` / database=`wanxing_probe`（探针临时库）/ schema `facade`+`observer`+`stats`，`public` 零表），以 `WANXING_PG_URI` 切换后端（未配置或 `WANXING_BACKEND=sqlite` 回退旧 SQLite 兼容期只读）；fleet-observer / wanxing-facade 以 `/healthz`（liveness，不随依赖挂）、`/readyz`（readiness 反映依赖，503 时 reasons 点名依赖）、`/metrics`（Prometheus 文本，暴露 lease/queue 计数）形成标准探针契约。实现主体在兄弟仓 fd-wanxing（sprint-1798607877488 落地 origin/main e0f7e2c）；本仓（paas）只拥有判据与真跑验收载体：`scripts/wanxing-deploy-convergence-probe.mjs`、`scripts/test-wanxing-runtime-stories.mjs` 的 `us-wxr-deploy-convergence.A1`/`.A2` 判据与 change `deploy-plane-convergence`，不重复实现数据面。",
+    "invariants": [
+      {
+        "id": "INV-PG-LOGICAL-ISOLATION",
+        "statement": "迁移后的运行数据 MUST 落统一 PostgreSQL 并按 role=`wanxing`、database=`wanxing_probe`（探针临时库，库 owner=wanxing）、schema `facade`/`observer`/`stats` 逻辑隔离：`observer.events` 与 `facade.wanxing_devices` 的历史行 MUST 与旧 SQLite 一致，`public` schema MUST 为 0 张表；迁移 MUST 由 fd-wanxing 真实脚本 `scripts/import-wanxing-pg.mjs --sqlite-dir <旧目录>` 执行，MUST NOT 用内存替身伪造迁移结果。",
+        "source": "scripts/wanxing-deploy-convergence-probe.mjs（provisionLogicalDb / runImport / runA1）；fd-wanxing scripts/import-wanxing-pg.mjs、scripts/sql/{fleet-observer,fleet-stats,wanxing-facade}.sql",
+        "verification": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1 → pass（exit 0；2026-12-30 复跑临时 PostgreSQL 集群：迁移 3 事件 + 1 设备，schema facade/observer/stats 均有表，public 零表）"
+      },
+      {
+        "id": "INV-RESTART-NO-REGRESSION",
+        "statement": "以 `WANXING_PG_URI` 启动的新版本 observer MUST 经 PG 读回全部历史事件（`/api/fleet/v1/agents/:slug/timeline` 200，事件 id 集合与旧库一致）与设备行（token hash 命中 1 条、owner_email 一致）；第二个全新进程（重启）的读数 MUST 与第一次逐字段相等（不回退）；旧 SQLite 目录在兼容期（`WANXING_BACKEND=sqlite`）MUST 仍只读可读出全部历史行。",
+        "source": "scripts/wanxing-deploy-convergence-probe.mjs（bootNewVersionOnce / runA1）；fd-wanxing services/fleet-observer/{store,observer}.js、services/wanxing-facade/store.js",
+        "verification": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1 → pass（exit 0；两次全新 Node 进程的 boot 输出 deepEqual，旧 SQLite 目录仍读出 3 条历史事件）"
+      },
+      {
+        "id": "INV-LIVENESS-READINESS-METRICS",
+        "statement": "依赖（PG 端口不可达 + 上游 registry 不可达）不可用时新版本 MUST 仍能启动：`/healthz` MUST 200（liveness 与依赖解耦），`/readyz` MUST 503 且 `reasons` 点名 `store:`/`stats_store:`/`registry:`，`/metrics` MUST 200 且为 text/plain 的 Prometheus 文本（`wanxing_observer_up 1`、`wanxing_observer_ready 0`），存储降级时 MUST NOT 输出 lease/queue 计数数值行把未知写死成 0；依赖可用时（临时 PG + 1 条活跃租约 + 最新 cell_stats 快照 a→4、b→1）`/readyz` MUST 200，`/metrics` MUST 出现 `wanxing_active_leases 1` 与 `wanxing_queue_depth 5` 数值行。",
+        "source": "scripts/wanxing-deploy-convergence-probe.mjs（runA2 / bootHealthyMetricsOnce）；fd-wanxing services/fleet-observer/observer.js（/readyz、/metrics）与 services/fleet-observer/stats-store.js（degraded / pending）",
+        "verification": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A2 → pass（exit 0；降级段 /healthz=200、/readyz=503 具名、/metrics=200 up=1 ready=0 且无 lease/queue 数值行；正常依赖段 /readyz=200、/metrics 暴露 wanxing_active_leases 1 与 wanxing_queue_depth 5）"
+      },
+      {
+        "id": "INV-PROBE-FAIL-CLOSED",
+        "statement": "判据 MUST 真跑、MUST NOT 静态放绿：`resolveFdWanxingRoot({feature:\"deploy-convergence\"})` MUST 校验候选检出同时含 PG 数据面文件（lib/pg-env.js、lib/pg-sync.js、scripts/sql 三份 DDL、scripts/import-wanxing-pg.mjs、node_modules/pg）且 observer 带 `/readyz`+`/metrics` 与 `wanxing_active_leases`/`wanxing_queue_depth`、stats-store 带 degraded/pending 实现；无可用检出时 MUST 临时克隆并检出部署面收敛落地提交 e0f7e2c（FD_WANXING_DEPLOY_CONVERGENCE_COMMIT）；缺实现、缺依赖、缺 PostgreSQL 服务端二进制（initdb/pg_ctl）或任一断言失败 MUST 具名非零退出，MUST NOT skip。",
+        "source": "scripts/test-wanxing-runtime-stories.mjs（resolveFdWanxingRoot / provisionTemporaryFdWanxing / runDeployConvergenceScenario）；scripts/wanxing-deploy-convergence-probe.mjs（checkImplementation / pgTool）",
+        "verification": "源码审阅 + A1/A2 真跑（2026-12-30 复跑均 exit 0；上一轮对钉住提交 e0f7e2c 的干净临时检出 A1/A2 复核通过）"
+      },
+      {
+        "id": "INV-CHANGE-DECL-CONSISTENT",
+        "statement": "change `deploy-plane-convergence` MUST 在 acceptance.yaml 声明 A1/A2 两条 `command-succeeds` 场景并通过 `node scripts/check-story-acceptance-decl.mjs deploy-plane-convergence`；`product-blueprints/wanxing-runtime.yaml` 的 `us-wxr-deploy-convergence.links.changes` MUST 含 `deploy-plane-convergence`，且故事 status MUST 保持 ready（不得手改 verified、不得篡改蓝图）。",
+        "source": "openspec/changes/deploy-plane-convergence/acceptance.yaml、specs/deploy-plane-convergence/spec.md；product-blueprints/wanxing-runtime.yaml",
+        "verification": "node scripts/check-story-acceptance-decl.mjs deploy-plane-convergence → deploy-plane-convergence: 2 scenario declaration(s) valid（exit 0）；node scripts/check-product-blueprint.mjs product-blueprints/wanxing-runtime.yaml → OK — 11 story(ies), version 5（exit 0）"
+      }
+    ],
+    "components": [
+      {
+        "id": "deploy-convergence-probe",
+        "name": "us-wxr-deploy-convergence 真跑探针",
+        "responsibility": "自起临时 PostgreSQL 集群（initdb/pg_ctl，非 root，freePort；role=wanxing / database=wanxing_probe / schema facade+observer+stats）并真跑两条场景：A1 用 fd-wanxing 真实 SQLite 账本写旧数据目录 → 真实执行 scripts/import-wanxing-pg.mjs 迁移 → 以 WANXING_PG_URI 启动全新进程的真实 observer（真实 Express）经 HTTP/store 读回 → 第二个全新进程重启比对 → 旧 SQLite 兼容期仍可读；A2 两段式（依赖不可用降级段 + 临时 PG 上造 1 活跃租约与两 cell 排队快照的正常依赖段）断言 /healthz、/readyz、/metrics 语义与数值。缺实现/依赖/二进制或断言失败具名非零退出，不 skip。",
+        "interfaces": [
+          "node scripts/wanxing-deploy-convergence-probe.mjs <fd-wanxing-root> <A1|A2>",
+          "stdout: ok A1|A2 (<root>): <摘要> / stderr: fail us-wxr-deploy-convergence.A1|A2: <原因>（非零退出）",
+          "环境变量 PG_BIN（PostgreSQL bin 目录覆盖）、WANXING_PG_URI / WANXING_BACKEND / WANXING_ALLOW_PG_IN_TESTS（仅子进程注入）"
+        ],
+        "dependsOn": [
+          "fd-wanxing services/fleet-observer/{store,observer,stats-store}.js、services/wanxing-facade/store.js",
+          "fd-wanxing scripts/import-wanxing-pg.mjs 与 scripts/sql/{fleet-observer,fleet-stats,wanxing-facade}.sql",
+          "本机 PostgreSQL 服务端二进制（initdb / pg_ctl，非 root）"
+        ]
+      },
+      {
+        "id": "deploy-convergence-scenario-runner",
+        "name": "us-wxr-deploy-convergence.A1/.A2 判据注册与检出能力检测",
+        "responsibility": "在 scripts/test-wanxing-runtime-stories.mjs 注册 A1/A2 判据与 runDeployConvergenceScenario；resolveFdWanxingRoot({feature:\"deploy-convergence\"}) 对候选检出做 PG 数据面特性检测（pg 文件 + node_modules/pg + /readyz+/metrics+lease/queue 计数 + stats 降级），都不满足时临时克隆主仓并检出部署面收敛落地提交 e0f7e2c；provisionTemporaryFdWanxing 改为可按提交参数检出。",
+        "interfaces": [
+          "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1|A2",
+          "resolveFdWanxingRoot({ feature: \"deploy-convergence\" })",
+          "FD_WANXING_ROOT / FD_WANXING_DEPLOY_CONVERGENCE_COMMIT"
+        ],
+        "dependsOn": [
+          "deploy-convergence-probe",
+          "fd-wanxing 主仓检出（或临时克隆）"
+        ]
+      },
+      {
+        "id": "deploy-plane-convergence-change",
+        "name": "change deploy-plane-convergence 声明",
+        "responsibility": "补齐蓝图 links.changes 指向却不存在的 change：proposal.md（判据口径与真跑结论）、specs/deploy-plane-convergence/spec.md（4 条 ADDED Requirements 带 Scenario）、acceptance.yaml（A1/A2 两条 command-succeeds 声明）、tasks.yaml / tasks.md / .openspec.yaml；只描述判据与验收载体，不复制 fd-wanxing 实现。",
+        "interfaces": [
+          "node scripts/check-story-acceptance-decl.mjs deploy-plane-convergence",
+          "openspec validate deploy-plane-convergence --strict"
+        ],
+        "dependsOn": [
+          "deploy-convergence-scenario-runner",
+          "product-blueprints/wanxing-runtime.yaml"
+        ]
+      },
+      {
+        "id": "fd-wanxing-pg-data-plane",
+        "name": "fd-wanxing PG 数据面与标准探针实现（外部，不由本仓拥有）",
+        "responsibility": "PG 优先 / SQLite 回退数据面（lib/pg-env.js、lib/pg-sync.js、三份幂等 DDL、scripts/import-wanxing-pg.mjs）与 fleet-observer / wanxing-facade 的 /readyz、/metrics、PG 不可用降级不崩（stats-store degraded/pending）实现；本仓探针只验证其行为，不在 paas 重复实现。",
+        "interfaces": [
+          "WANXING_PG_URI / WANXING_BACKEND（后端选择）",
+          "GET /healthz、GET /readyz、GET /metrics",
+          "node scripts/import-wanxing-pg.mjs --sqlite-dir <旧目录>"
+        ],
+        "dependsOn": [
+          "PostgreSQL（role=wanxing / database / schema facade+observer+stats）",
+          "node-postgres (pg)、better-sqlite3、express"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "us-wxr-deploy-convergence 的判据口径（A1/A2 的 Given/When/Then 与可执行判定）与真跑探针 scripts/wanxing-deploy-convergence-probe.mjs",
+        "scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 判据注册、deploy-convergence 检出特性检测与钉住提交 e0f7e2c 的临时检出",
+        "change deploy-plane-convergence 的规格增量、验收声明与任务清单（openspec/changes/deploy-plane-convergence/）",
+        "缺实现/缺依赖/缺 PG 二进制时的具名报红（fail-closed，不 skip）"
+      ],
+      "doesNotOwn": [
+        "fleet-observer / wanxing-facade 的 PG 数据面实现、SQLite→PG 迁移脚本与 DDL（fd-wanxing）",
+        "生产部署清单的 readinessProbe 从 /healthz 切到 /readyz 并与 livenessProbe 分离（fd-infra-deploy）",
+        "产品蓝图 us-wxr-deploy-convergence 的 status 结算（保持 ready，verified 由 Tide gate / 证据链判定）",
+        "万星控制面 / 调度器其他故事（容量与放置、租约语义、准入与配额等）",
+        "首启自动迁移引导（当前迁移为显式离线脚本，不在本 change 范围）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-NO-DUPLICATE-DATA-PLANE",
+        "decision": "不在本仓（paas）重复实现 fleet-observer / wanxing-facade 或 PG 数据面逻辑；本仓只落判据与真跑验收载体，并钉住兄弟仓 fd-wanxing 部署面收敛落地提交 e0f7e2c（sprint-1798607877488 pkt-001 eac0e3f + pkt-002 70c48ba 集成后 origin/main）。",
+        "consequence": "判据必须能拿到含实现的 fd-wanxing 检出（FD_WANXING_ROOT 或临时克隆钉住提交）与本机 PostgreSQL 服务端二进制；fd-wanxing 实现演进后需同步更新钉住提交与特性检测，不在本仓产生第二份数据面实现。"
+      },
+      {
+        "id": "ADR-REAL-PG-EPHEMERAL-CLUSTER",
+        "decision": "探针自起临时 PostgreSQL 集群（initdb/pg_ctl，非 root，freePort 分配端口，PG_BIN 可覆盖；执行完 fast stop 并清理临时目录），不用内存替身或 mock 客户端；迁移、observer、facade store 均以真实子进程/真实 Express 运行。",
+        "consequence": "验证是跨边界真跑（真进程 / 真盘 / 真 PG / 真 HTTP）；代价是环境必须有 PG 服务端二进制与可用临时端口，无 PG 时具名报红而非 skip（批次 centralVerify 需带 PG 才能复跑 A1/A2）。"
+      },
+      {
+        "id": "ADR-A1-EXPLICIT-MIGRATION-SEQUENCE",
+        "decision": "A1 按部署序列建模：先显式运行 `scripts/import-wanxing-pg.mjs --sqlite-dir <旧 SQLite 目录>` 把历史数据迁入 PG，再以 `WANXING_PG_URI` 启动新版本 observer；不把「新版本首启自动迁移」当作既有能力。",
+        "consequence": "口径已在 proposal.md / spec delta 写明；若产品后续要求首启自动迁移，需要在 fd-wanxing 启动路径接入引导步骤并新增/修改判据。"
+      },
+      {
+        "id": "ADR-DEGRADED-METRICS-HONEST",
+        "decision": "依赖不可用/存储降级时 `/metrics` 不输出 lease/queue 计数数值行（不把未知写死成 0），由 `wanxing_observer_ready 0` 与 `/readyz` 503 的 reasons 表达；只有依赖可用并真实造出 1 条活跃租约 + 最新 cell_stats 快照（a→4、b→1）时才断言 `wanxing_active_leases 1`、`wanxing_queue_depth 5`。A2 写成降级段 + 正常依赖段两段式。",
+        "consequence": "监控侧不能把缺省数值行当 0，需要结合 observer_ready / readyz；探针不会把降级态误判为失败，也不会把故障态误判为成功。"
+      },
+      {
+        "id": "ADR-PIN-DEPLOY-CONVERGENCE-COMMIT",
+        "decision": "deploy-convergence 的临时检出钉 FD_WANXING_DEPLOY_CONVERGENCE_COMMIT=e0f7e2cb37c876dee0ba0c7263eb6eaba00e004d（部署面收敛落地 origin/main 的提交），不复用旧钉住提交 d88d9f9（早于该实现）；同时用特性检测拒绝不含实现的检出。",
+        "consequence": "候选检出停在旧分支或旧提交会被特性检测判定为「无 deploy-convergence 实现」并换下一个候选/临时克隆；钉住提交后 fd-wanxing 再演进需同步更新常量。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "A1：旧 SQLite 数据目录 → PG 逻辑隔离迁移 → 新版本读回 → 重启不回退 → 旧库仍可读",
+        "result": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A1 → exit 0，pass us-wxr-deploy-convergence.A1（fd-wanxing=/private/tmp/fd-cols）：旧 SQLite → PG（role=wanxing/db=wanxing_probe/schema facade+observer+stats，public 零表）迁移 3 事件 + 1 设备；新版本经 PG 读回一致、重启不回退、旧库仍可读",
+        "status": "passed"
+      },
+      {
+        "check": "A2：依赖不可用时 /healthz=200、/readyz=503 具名、/metrics 不伪造；依赖可用时 /readyz=200 且 lease/queue 计数可抓",
+        "result": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-deploy-convergence --scenario A2 → exit 0，pass us-wxr-deploy-convergence.A2（fd-wanxing=/private/tmp/fd-cols）：降级段 /healthz=200、/readyz=503（reasons 点名 store/stats_store/registry）、/metrics=200（up=1 ready=0，不伪造 lease/queue 数值）；正常依赖段 /readyz=200、/metrics 暴露 wanxing_active_leases 1 与 wanxing_queue_depth 5",
+        "status": "passed"
+      },
+      {
+        "check": "验收声明合法（acceptance.yaml 2 条场景声明）",
+        "result": "node scripts/check-story-acceptance-decl.mjs deploy-plane-convergence → exit 0，deploy-plane-convergence: 2 scenario declaration(s) valid",
+        "status": "passed"
+      },
+      {
+        "check": "蓝图未被篡改（us-wxr-deploy-convergence 仍为 ready，links.changes 含 deploy-plane-convergence）",
+        "result": "node scripts/check-product-blueprint.mjs product-blueprints/wanxing-runtime.yaml → exit 0，product-blueprints/wanxing-runtime.yaml: OK — 11 story(ies), version 5",
+        "status": "passed"
+      },
+      {
+        "check": "故事证据声明/验收审计单测回归",
+        "result": "node --test lib/story-evidence-decl.test.js lib/story-acceptance-audit.test.js → exit 0，tests 13 / pass 13 / fail 0 / skipped 0",
+        "status": "passed"
+      },
+      {
+        "check": "脚本语法与工作树空白卫生",
+        "result": "node --check scripts/wanxing-deploy-convergence-probe.mjs && node --check scripts/test-wanxing-runtime-stories.mjs && git diff --check → exit 0",
+        "status": "passed"
+      },
+      {
+        "check": "openspec 严格校验 change 结构",
+        "result": "上一轮（2026-12-30 00:09 提交 56d9180c）执行 openspec validate deploy-plane-convergence --strict → Change 'deploy-plane-convergence' is valid（exit 0）；本轮环境无 openspec CLI，未复跑，change 文件未改动",
+        "status": "pending"
+      }
+    ],
+    "risks": [
+      {
+        "id": "RISK-PG-BINARY-DEPENDENCY",
+        "risk": "探针依赖本机 PostgreSQL 服务端二进制（initdb/pg_ctl，需非 root）、可用临时端口与临时目录写权限；无 PG 的环境下 A1/A2 会具名报红（不 skip）。",
+        "mitigation": "PG_BIN 可覆盖 bin 目录（默认探测 /opt/homebrew/bin、/usr/local/bin、/usr/bin 与 /usr/lib/postgresql/*/bin）；批次 centralVerify 需在带 PG 的环境复跑；本机已用 Homebrew postgresql@17/19 实测通过。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-FDWANXING-CHECKOUT",
+        "risk": "判据依赖含部署面收敛实现的 fd-wanxing 检出（e0f7e2c 或之后，或 FD_WANXING_ROOT 指定）；无现成检出时需现场 git clone 并检出钉住提交（依赖网络与主仓可达）。",
+        "mitigation": "特性检测拒绝不含实现的旧检出；临时克隆钉住提交 e0f7e2c 并复用主检出 node_modules；建议常备 FD_WANXING_ROOT 指向 e0f7e2c 之后的检出。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-OFFLINE-MIGRATION",
+        "risk": "迁移是显式离线脚本（import-wanxing-pg.mjs）而非新版本首启自动触发；部署序列若漏掉迁移步，新版本以 PG 启动将读不到历史数据（旧数据仍在 SQLite 目录）。",
+        "mitigation": "A1 判据与 proposal.md / spec delta 写死「先运行迁移脚本，再以 WANXING_PG_URI 启动新版本」的口径；若产品要求首启自动迁移，另行在 fd-wanxing 接入引导并补判据。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-INFRA-READINESSPROBE",
+        "risk": "fd-infra-deploy 的 all-services/prod/wanxing-observer.yaml 与 wanxing-facade.yaml 的 readinessProbe 仍指向 /healthz，未切到 /readyz，滚动升级时依赖不可用可能被误判为就绪。",
+        "mitigation": "已在 tasks.md 记为未勾选外部前置 3.2 与 follow-up；由 fd-infra-deploy 仓切换 readinessProbe 到 /readyz 并保持 livenessProbe 指向 /healthz，不阻断本 change 的 A1/A2 判据。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-SQLITE-COMPAT-READONLY",
+        "risk": "旧 SQLite 目录只验证兼容期「仍可只读读出历史行」（WANXING_BACKEND=sqlite），未验证兼容期写入或与 PG 双写一致性。",
+        "mitigation": "口径限定为兼容期可读；迁移后以 PG 为唯一写数据面；若要支持 SQLite 回退写需另立判据与实现。",
+        "severity": "low"
+      }
+    ],
+    "open_questions": [
+      "fd-infra-deploy 的 readinessProbe 切到 /readyz 后，是否需要在 fd-infra-deploy 仓补部署清单判据或由本仓探针额外校验清单文本。",
+      "产品口径是否需要「首启自动迁移」；当前 A1 仅覆盖显式离线迁移脚本步骤。",
+      "A1/A2 全绿后由哪条流程执行 openspec archive deploy-plane-convergence 并把 spec delta 合并进 openspec/specs/（本包未代跑）。",
+      "故事 us-wxr-deploy-convergence 的 status 由 Tide gate/证据链结算为 verified 的时机（本包不手改蓝图）。"
+    ],
+    "views": [
+      {
+        "id": "a1-migration-sequence",
+        "purpose": "展示 A1 的部署序列：旧 SQLite 目录（真实 observer/facade store 写入）→ import-wanxing-pg.mjs 迁入临时 PG（role=wanxing / db=wanxing_probe / schema facade+observer+stats，public 零表）→ 新版本 observer 以 WANXING_PG_URI 读回 → 第二个全新进程重启不回退 → 旧 SQLite 仍可读"
+      },
+      {
+        "id": "a2-probe-two-phase",
+        "purpose": "展示 A2 两段式：降级段（PG 端口不可达 + 上游 registry 不可达 → /healthz 200、/readyz 503 具名、/metrics up=1 ready=0 不伪造数值）与正常依赖段（临时 PG + 1 活跃租约 + 最新快照排队 5 → /readyz 200、/metrics 暴露 lease/queue 计数）"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "deploy-convergence-probe",
+      "path": "../../../../../scripts/wanxing-deploy-convergence-probe.mjs"
+    },
+    {
+      "id": "scenario-runner",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "story-acceptance-decl",
+      "path": "../../../../../scripts/check-story-acceptance-decl.mjs"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/proposal.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/specs/deploy-plane-convergence/spec.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/deploy-plane-convergence/tasks.md"
+    },
+    {
+      "id": "wanxing-runtime-blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-014 补全 us-wxr-deploy-convergence 架构规格：记录万星部署面收敛的单一 PG 数据面逻辑隔离（role=wanxing / schema facade+observer+stats）、/healthz /readyz /metrics 标准探针契约与 A1/A2 真跑判据的 5 条不变量、4 个组件（含外部 fd-wanxing 数据面）、归属边界、5 条 ADR、真跑验证证据（A1/A2 复跑 exit 0）与 5 条风险；status=review。"
+    }
+  ]
+}

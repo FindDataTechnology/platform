@@ -31,6 +31,10 @@ const vaas = () => (CAT().mcpServers ?? []).find((x) => x?.name === "vaas-wanxin
 // 带日期部署-驻留回执（receipts/deploy-serve-2026-12-29.json）钉住的 fd-wanxing 提交；
 // 当工作机只有主检出（可能停在别的分支）而没有可运行 worktree 时，用它临时检出真跑。
 const FD_WANXING_PINNED_COMMIT = "d88d9f9eb50a9a41f43c09934351cc67e9dea815";
+// 部署面收敛（/readyz + /metrics + 统计迁 PG + PG 降级不崩）由 fd-wanxing 的
+// sprint-1798607877488（pkt-001/pkt-002）落地进 origin/main 的提交；早于它的
+// d88d9f9 没有这些实现，所以 deploy-convergence 的临时检出必须钉这个提交。
+const FD_WANXING_DEPLOY_CONVERGENCE_COMMIT = "e0f7e2cb37c876dee0ba0c7263eb6eaba00e004d";
 const FD_WANXING_CODE_FILES = ["services/fleet-observer/observer.js", "services/fleet-observer/workload-plane.js"];
 const FD_WANXING_DEP_FILES = ["node_modules/express/package.json", "node_modules/better-sqlite3/package.json"];
 const FD_WANXING_SUBJECT_FILES = [
@@ -69,12 +73,13 @@ function gitHead(dir) {
   } catch { return null; }
 }
 
-// 无现成可运行检出时，临时克隆主仓并检出回执钉住的提交，复用主仓 node_modules；进程退出清理。
-function provisionTemporaryFdWanxing() {
+// 无现成可运行检出时，临时克隆主仓并检出钉住的提交（默认 deployment-serve 回执钉住
+// 的 d88d9f9；deploy-convergence 传自己的落地提交），复用主仓 node_modules；进程退出清理。
+function provisionTemporaryFdWanxing(commit = FD_WANXING_PINNED_COMMIT) {
   const candidates = fdWanxingCandidates();
   const repoDir = candidates.find((dir) => {
     try {
-      execFileSync("git", ["-C", dir, "cat-file", "-e", `${FD_WANXING_PINNED_COMMIT}^{commit}`], { timeout: 10_000, stdio: "ignore" });
+      execFileSync("git", ["-C", dir, "cat-file", "-e", `${commit}^{commit}`], { timeout: 10_000, stdio: "ignore" });
       return true;
     } catch { return false; }
   });
@@ -85,7 +90,7 @@ function provisionTemporaryFdWanxing() {
   try {
     const dir = path.join(tmp, "repo");
     execFileSync("git", ["clone", "--quiet", "--no-checkout", repoDir, dir], { timeout: 60_000, stdio: "ignore" });
-    execFileSync("git", ["-C", dir, "checkout", "--quiet", "--detach", FD_WANXING_PINNED_COMMIT], { timeout: 60_000, stdio: "ignore" });
+    execFileSync("git", ["-C", dir, "checkout", "--quiet", "--detach", commit], { timeout: 60_000, stdio: "ignore" });
     symlinkSync(path.join(depDir, "node_modules"), path.join(dir, "node_modules"), "dir");
     const { hasCode, hasDeps } = inspectFdWanxingDir(dir);
     if (!hasCode || !hasDeps) { rmSync(tmp, { recursive: true, force: true }); return null; }
@@ -131,10 +136,36 @@ function resolveFdWanxingRoot({ feature = null } = {}) {
           && existsSync(path.join(dir, "scripts/capacity-report.mjs"));
       } catch { hasFeature = false; }
     }
+    if (hasCode && hasDeps && feature === "deploy-convergence") {
+      // 部署面收敛需要 PG 数据面实现（pg-env/pg-sync/三份 DDL/导入脚本）+ pg 驱动，
+      // 还要真的带 /readyz、/metrics（lease/queue 计数）与统计降级（degraded/pending）；
+      // 缺任一项的检出（如停在旧分支的检出）会误报「无实现」，跳过换下一个候选。
+      const pgFiles = [
+        "lib/pg-env.js",
+        "lib/pg-sync.js",
+        "scripts/sql/fleet-observer.sql",
+        "scripts/sql/wanxing-facade.sql",
+        "scripts/sql/fleet-stats.sql",
+        "scripts/import-wanxing-pg.mjs",
+        "node_modules/pg/package.json",
+      ];
+      hasFeature = pgFiles.every((rel) => existsSync(path.join(dir, rel)));
+      if (hasFeature) {
+        try {
+          const ob = readFileSync(path.join(dir, "services/fleet-observer/observer.js"), "utf8");
+          const ss = readFileSync(path.join(dir, "services/fleet-observer/stats-store.js"), "utf8");
+          hasFeature = /app\.get\("\/readyz"/.test(ob) && /app\.get\("\/metrics"/.test(ob)
+            && /wanxing_active_leases/.test(ob) && /wanxing_queue_depth/.test(ob)
+            && /degraded/i.test(ss) && /pending/i.test(ss);
+        } catch { hasFeature = false; }
+      }
+    }
     if (hasCode && hasDeps && hasFeature) return dir;
     tried.push(`${dir}（${!hasCode ? "无实现" : !hasDeps ? "缺依赖" : `无 ${feature} 实现`}）`);
   }
-  const provisioned = provisionTemporaryFdWanxing();
+  const provisioned = provisionTemporaryFdWanxing(
+    feature === "deploy-convergence" ? FD_WANXING_DEPLOY_CONVERGENCE_COMMIT : FD_WANXING_PINNED_COMMIT,
+  );
   if (provisioned) return provisioned;
   fail(`找不到可运行的 fd-wanxing Runtime Plane 实现（可用 FD_WANXING_ROOT 指定）：${tried.join("; ") || "无候选路径"}`);
 }
@@ -491,6 +522,24 @@ function loadDeployServeReceipt(root) {
   return r;
 }
 
+// 部署面收敛（us-wxr-deploy-convergence）：真跑兄弟仓 fd-wanxing 的 PG 数据面
+// （真实临时 PostgreSQL + 真实 SQLite 旧数据目录 + 真实 import-wanxing-pg.mjs +
+// 真实 observer 应用）。A1 = 旧 SQLite → PG 逻辑隔离迁移、新版本读回、重启不回退、
+// 旧库兼容；A2 = PG/上游不可用时 /healthz=200 /readyz=503 /metrics 暴露 lease/queue。
+function runDeployConvergenceScenario(scenario) {
+  const root = resolveFdWanxingRoot({ feature: "deploy-convergence" });
+  try {
+    const out = execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/wanxing-deploy-convergence-probe.mjs"), root, scenario],
+      { cwd: ROOT, encoding: "utf8", timeout: 300_000, stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return out.split("\n").pop();
+  } catch (e) {
+    fail(`deploy-convergence ${scenario} 真跑失败（fd-wanxing=${root}）：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+  }
+}
+
 const CHECKS = {
   "us-wxr-serve-with-facade.A1": () => {
     const e = WX();
@@ -719,6 +768,20 @@ const CHECKS = {
       fail(`node-placement A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
     }
     return "真跑：匹配画像节点上线后领取并执行 work，run 事件记录 node/labels";
+  },
+  "us-wxr-deploy-convergence.A1": () => {
+    // 真跑 fd-wanxing PG 数据面：旧 SQLite 数据目录（真实 observer/facade store
+    // 写入历史行）→ scripts/import-wanxing-pg.mjs 迁入临时 PostgreSQL（role=wanxing /
+    // database=wanxing_probe / schema facade+observer+stats 逻辑隔离，public 零表）→
+    // 新版本以 WANXING_PG_URI 启动经 PG 读回历史事件与设备 → 重启（全新进程）读数
+    // 不回退 → 旧 SQLite 目录兼容期仍可读。
+    return runDeployConvergenceScenario("A1");
+  },
+  "us-wxr-deploy-convergence.A2": () => {
+    // 真跑 fd-wanxing observer：PG 端口不可达 + 上游不可达时，新版本仍能启动并
+    // 服务探针：/healthz=200（liveness）、/readyz=503（readiness 反映依赖）、
+    // /metrics=200 且 Prometheus 文本暴露 lease/queue 计数。
+    return runDeployConvergenceScenario("A2");
   },
 };
 const check = CHECKS[`${story}.${scenario}`];
