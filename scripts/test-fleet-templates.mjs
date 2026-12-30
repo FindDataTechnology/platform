@@ -216,7 +216,7 @@ test("provisioner: dedup, degradation, all-paused birth, tasks parked", async ()
   // tpl-shop absent from the catalog → the 电商部 post degrades to vacant.
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "user-assist"]) });
 
-  const first = await provisionFleetFromTemplate({ packId: "pack_tpl", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
+  const first = await provisionFleetFromTemplate({ packId: "pack_tpl", version: 1, manifest, ownerEmail: "owner@test", deps });
   assert.equal(first.ok, true);
   assert.equal(first.deduped, undefined);
   assert.deepEqual(first.missing.map((m) => m.ref), ["shop"], "per-post degradation listed");
@@ -231,7 +231,7 @@ test("provisioner: dedup, degradation, all-paused birth, tasks parked", async ()
   assert.equal(tasks.every((t) => t.paused), true, "install never auto-runs");
 
   // Dedup: same pack + owner → the same fleet, no twin.
-  const again = await provisionFleetFromTemplate({ packId: "pack_tpl", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
+  const again = await provisionFleetFromTemplate({ packId: "pack_tpl", version: 1, manifest, ownerEmail: "owner@test", deps });
   assert.equal(again.ok, true);
   assert.equal(again.deduped, true);
   assert.equal(again.fleet.id, first.fleet.id);
@@ -247,7 +247,7 @@ test("provisioner: on-duty target conflicts degrade to a staffable vacancy", asy
   // so NOTHING is missing — the conflict is the only degradation.
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
 
-  const out = await provisionFleetFromTemplate({ packId: "pack_uc", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps });
+  const out = await provisionFleetFromTemplate({ packId: "pack_uc", version: 1, manifest: goodManifest(), ownerEmail: "owner@test", deps });
   assert.equal(out.ok, true);
   assert.deepEqual(out.missing, [], "the target exists — nothing is missing");
   assert.deepEqual(out.conflicts.map((c) => c.ref), ["assist"]);
@@ -272,7 +272,7 @@ test("provisioner: intra-template duplicate conflicts; a2a exempt", async () => 
   dup.fleet.members.push({ ref: "wx2", title: "萬星二岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-a" }, cadence: null });
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
 
-  const out = await provisionFleetFromTemplate({ packId: "pack_dup", version: "1.0.0", manifest: dup, ownerEmail: "owner@test", deps });
+  const out = await provisionFleetFromTemplate({ packId: "pack_dup", version: 1, manifest: dup, ownerEmail: "owner@test", deps });
   assert.equal(out.ok, true);
   // The SECOND claim of user-assist conflicts with the first post of THIS
   // batch (no other fleet involved) — occupiedBy stays null.
@@ -290,7 +290,7 @@ test("provisioner: intra-template duplicate conflicts; a2a exempt", async () => 
 test("start route: flips both pause layers, reconcile resumes, notice-only upgrades", async () => {
   const manifest = goodManifest();
   const deps = provisionDeps();
-  const { fleet } = await provisionFleetFromTemplate({ packId: "pack_start", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
+  const { fleet } = await provisionFleetFromTemplate({ packId: "pack_start", version: 1, manifest, ownerEmail: "owner@test", deps });
 
   const app = express();
   app.use(express.json());
@@ -308,7 +308,7 @@ test("start route: flips both pause layers, reconcile resumes, notice-only upgra
 
   try {
     // The notice before any upgrade: exact version → no notice payload churn.
-    seedInstalledPack("pack_start", "1.0.0", manifest);
+    seedInstalledPack("pack_start", 1, manifest);
     const before = await call("GET", `/api/fleets/${fleet.id}/cockpit`);
     assert.equal(before.status, 200);
     assert.equal(before.body.fleet.state, "paused");
@@ -323,10 +323,10 @@ test("start route: flips both pause layers, reconcile resumes, notice-only upgra
 
     // Template-newer (D7): publish v2 → notice appears, the LIVE fleet is
     // untouched (no member/cadence change, no new fleet).
-    seedInstalledPack("pack_start", "2.0.0", manifest);
+    seedInstalledPack("pack_start", 2, manifest);
     const cockpit = await call("GET", `/api/fleets/${fleet.id}/cockpit`);
     assert.equal(cockpit.body.template.updateAvailable, true);
-    assert.equal(cockpit.body.template.latestVersion, "2.0.0");
+    assert.equal(cockpit.body.template.latestVersion, 2);
     assert.deepEqual(
       fleetDb.listMembers(fleet.id).map((m) => m.title).sort(),
       fleetDb.listMembers(fleet.id).map((m) => m.title).sort(),
@@ -341,7 +341,7 @@ test("start route: flips both pause layers, reconcile resumes, notice-only upgra
 
 test("from-template route + cockpit segments in one round-trip", async () => {
   const manifest = goodManifest();
-  seedInstalledPack("pack_rt", "1.0.0", manifest);
+  seedInstalledPack("pack_rt", 1, manifest);
 
   const app = express();
   app.use(express.json());
@@ -411,13 +411,13 @@ test("from-template route + cockpit segments in one round-trip", async () => {
 // ── 1.1 from-template unique-post conflict leg ──────────────────────────────
 
 test("from-template route: conflict surfaces, sentinel reads vacant, swap staffs it", async () => {
-  seedInstalledPack("pack_uc", "1.0.0", goodManifest());
+  seedInstalledPack("pack_uc", 1, goodManifest());
   // user-assist must be a LIVE catalog persona at route level — a dead target
   // would take the missing path instead of the conflict path.
   dbModule.upsertInstalledPack({
     packId: "pack_ppl",
     name: "人员包",
-    version: "1.0.0",
+    version: 1,
     manifest: { agents: [{ id: "user-assist", name: "用户助理" }] },
     report: { agents: [{ id: "user-assist", status: "installed" }], skills: [] },
   });
@@ -704,7 +704,7 @@ test("orchestration parse: tool and bot target kinds take their shape gates", ()
 
 test("provisioner: orchestration lands with the fleet — refs rewritten to member ids, degraded posts' edges land, first trigger parks", async () => {
   const deps = provisionDeps(); // shop (tpl-shop) degrades, assist resolves
-  const out = await provisionFleetFromTemplate({ packId: "pack_orch", version: "1.0.0", manifest: orchestrationManifest(), ownerEmail: "owner@test", deps });
+  const out = await provisionFleetFromTemplate({ packId: "pack_orch", version: 1, manifest: orchestrationManifest(), ownerEmail: "owner@test", deps });
   assert.equal(out.ok, true, out.error);
   assert.deepEqual(out.missing.map((m) => m.ref), ["shop"], "the degraded post is per-post, never the fleet");
 
@@ -725,7 +725,7 @@ test("provisioner: orchestration lands with the fleet — refs rewritten to memb
 
   // No section → the fleet is born with none (absent stays absent — the row
   // deserializes a NULL column as null).
-  const plain = await provisionFleetFromTemplate({ packId: "pack_plain", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps });
+  const plain = await provisionFleetFromTemplate({ packId: "pack_plain", version: 1, manifest: goodManifest(), ownerEmail: "owner@test", deps });
   assert.equal(plain.ok, true);
   assert.ok(!fleetDb.getFleet(plain.fleet.id).orchestration);
 });
@@ -734,7 +734,7 @@ test("provisioner: mode-only orchestration lands verbatim (no edges key)", async
   const manifest = goodManifest();
   manifest.fleet.orchestration = { mode: "supervisor" };
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
-  const out = await provisionFleetFromTemplate({ packId: "pack_super", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
+  const out = await provisionFleetFromTemplate({ packId: "pack_super", version: 1, manifest, ownerEmail: "owner@test", deps });
   assert.equal(out.ok, true, out.error);
   assert.deepEqual(fleetDb.getFleet(out.fleet.id).orchestration, { mode: "supervisor" });
 });
@@ -742,14 +742,14 @@ test("provisioner: mode-only orchestration lands verbatim (no edges key)", async
 test("provisioner: re-provision dedups and never rewrites the owner's orchestration", async () => {
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   const manifest = orchestrationManifest();
-  const first = await provisionFleetFromTemplate({ packId: "pack_re", version: "1.0.0", manifest, ownerEmail: "owner@test", deps });
+  const first = await provisionFleetFromTemplate({ packId: "pack_re", version: 1, manifest, ownerEmail: "owner@test", deps });
   assert.equal(first.ok, true);
 
   // The owner hand-rewrites the section through the write face after birth.
   const ownerEdge = { kind: "handoff", from: first.memberIdByRef.shop, to: first.memberIdByRef.ceo };
   fleetDb.updateFleet(first.fleet.id, { orchestration: { edges: [ownerEdge] } });
 
-  const again = await provisionFleetFromTemplate({ packId: "pack_re", version: "2.0.0", manifest, ownerEmail: "owner@test", deps });
+  const again = await provisionFleetFromTemplate({ packId: "pack_re", version: 2, manifest, ownerEmail: "owner@test", deps });
   assert.equal(again.ok, true);
   assert.equal(again.deduped, true, "no twin fleet");
   assert.equal(again.fleet.id, first.fleet.id);
@@ -763,7 +763,7 @@ test("provisioner: re-provision dedups and never rewrites the owner's orchestrat
 test("exporter: the live orchestration section round-trips through the parser", async () => {
   // A live fleet carrying a hand-written section (member ids in the edges).
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
-  const src = await provisionFleetFromTemplate({ packId: "pack_exp", version: "1.0.0", manifest: orchestrationManifest(), ownerEmail: "owner@test", deps });
+  const src = await provisionFleetFromTemplate({ packId: "pack_exp", version: 1, manifest: orchestrationManifest(), ownerEmail: "owner@test", deps });
   const fleet = fleetDb.getFleet(src.fleet.id);
   const members = fleetDb.listMembers(fleet.id);
 
@@ -788,7 +788,7 @@ test("provisioner: tool targets — routable resolves, dead server degrades to a
   // Resolves: the post holds the tool name, nothing is missing.
   const okDeps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   okDeps.resolveExisting = ({ kind, id }) => (kind === "tool" ? true : id !== "ghost");
-  const ok = await provisionFleetFromTemplate({ packId: "pack_tool_ok", version: "1.0.0", manifest: toolManifest(), ownerEmail: "owner@test", deps: okDeps });
+  const ok = await provisionFleetFromTemplate({ packId: "pack_tool_ok", version: 1, manifest: toolManifest(), ownerEmail: "owner@test", deps: okDeps });
   assert.equal(ok.ok, true);
   assert.deepEqual(ok.missing, []);
   const toolPost = fleetDb.listMembers(ok.fleet.id).find((m) => m.title === "工具岗");
@@ -799,7 +799,7 @@ test("provisioner: tool targets — routable resolves, dead server degrades to a
   // handoff-into-tool edge lands anyway.
   const deadDeps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   deadDeps.resolveExisting = ({ kind }) => (kind === "tool" ? false : true);
-  const dead = await provisionFleetFromTemplate({ packId: "pack_tool_dead", version: "1.0.0", manifest: toolManifest(), ownerEmail: "owner@test", deps: deadDeps });
+  const dead = await provisionFleetFromTemplate({ packId: "pack_tool_dead", version: 1, manifest: toolManifest(), ownerEmail: "owner@test", deps: deadDeps });
   assert.equal(dead.ok, true);
   assert.deepEqual(dead.missing.map((m) => m.ref), ["toolpost"], "unroutable tool server → per-post degradation");
   const landed = fleetDb.getFleet(dead.fleet.id).orchestration.edges.find((e) => e.kind === "handoff");
@@ -816,7 +816,7 @@ test("provisioner: bot targets — incumbent resolves, missing instance degrades
 
   const hereDeps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   hereDeps.resolveExisting = ({ kind, id }) => (kind === "bot" ? id === "bot_desk_tpl" : id !== "ghost");
-  const here = await provisionFleetFromTemplate({ packId: "pack_bot_ok", version: "1.0.0", manifest: botManifest(), ownerEmail: "owner@test", deps: hereDeps });
+  const here = await provisionFleetFromTemplate({ packId: "pack_bot_ok", version: 1, manifest: botManifest(), ownerEmail: "owner@test", deps: hereDeps });
   assert.equal(here.ok, true);
   assert.deepEqual(here.missing, []);
   const botPost = fleetDb.listMembers(here.fleet.id).find((m) => m.title === "客服 bot 岗");
@@ -825,7 +825,7 @@ test("provisioner: bot targets — incumbent resolves, missing instance degrades
 
   const goneDeps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   goneDeps.resolveExisting = ({ kind, id }) => (kind === "bot" ? false : id !== "ghost");
-  const gone = await provisionFleetFromTemplate({ packId: "pack_bot_gone", version: "1.0.0", manifest: botManifest(), ownerEmail: "owner@test", deps: goneDeps });
+  const gone = await provisionFleetFromTemplate({ packId: "pack_bot_gone", version: 1, manifest: botManifest(), ownerEmail: "owner@test", deps: goneDeps });
   assert.equal(gone.ok, true);
   assert.deepEqual(gone.missing.map((m) => m.ref), ["botpost"], "missing bot instance → 待补岗, never fleet failure");
   const dispatch = fleetDb.getFleet(gone.fleet.id).orchestration.edges.find((e) => e.kind === "dispatch");
@@ -835,7 +835,7 @@ test("provisioner: bot targets — incumbent resolves, missing instance degrades
 test("route: from-template resolves bot targets through resolveTarget's bots-store branch", async () => {
   const manifest = goodManifest();
   manifest.fleet.members.push({ ref: "botpost", title: "客服 bot 岗", parentRef: "ceo", target: { kind: "bot", id: "bot_route_tpl" }, cadence: null });
-  seedInstalledPack("pack_bot_route", "1.0.0", manifest);
+  seedInstalledPack("pack_bot_route", 1, manifest);
 
   const app = express();
   app.use(express.json());
@@ -876,7 +876,7 @@ test("route: from-template resolves bot targets through resolveTarget's bots-sto
 // GET /:id/cockpit——芯片永远不现。两读面同钉，投影漂移当场红。
 test("7.2 back-link: blueprintId rides BOTH cockpit and bare detail", async () => {
   const m = goodManifest();
-  seedInstalledPack("pack_cast", "1.0.0", {
+  seedInstalledPack("pack_cast", 1, {
     ...m,
     _casting: { source: "fleet-blueprint-studio", blueprintId: "bp_cast_42", approvedBy: "owner@test" },
   });
@@ -974,7 +974,7 @@ test("template: provisioning an auditor member yields targetKind=auditor, not pe
   const created = [];
   const out = await provisionFleetFromTemplate({
     packId: "pack_x",
-    version: "1.0.0",
+    version: 1,
     ownerEmail: "owner@test",
     manifest: {
       fleet: {
@@ -1024,7 +1024,7 @@ test("provisioning lands the pack's process axis, and reports it", async () => {
   };
   const out = await provisionFleetFromTemplate({
     packId: "pack_mem",
-    version: "1.0.0",
+    version: 1,
     manifest: { ...goodManifest(), memory: { process: { distill: "off" } } },
     ownerEmail: "owner@test",
     deps,
@@ -1046,7 +1046,7 @@ test("a memory failure never fails the provision", async () => {
   };
   const out = await provisionFleetFromTemplate({
     packId: "pack_memfail",
-    version: "1.0.0",
+    version: 1,
     manifest: goodManifest(),
     ownerEmail: "owner@test",
     deps,
@@ -1067,7 +1067,7 @@ test("a memory failure never fails the provision", async () => {
 test("upgrade: explicit merge keeps ids, preserves user post, does not reassign targets", async () => {
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   const first = await provisionFleetFromTemplate({
-    packId: "pack_up", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps,
+    packId: "pack_up", version: 1, manifest: goodManifest(), ownerEmail: "owner@test", deps,
   });
   assert.equal(first.ok, true, first.error);
   const v1Fleet = fleetDb.getFleet(first.fleet.id);
@@ -1093,11 +1093,11 @@ test("upgrade: explicit merge keeps ids, preserves user post, does not reassign 
   v2.fleet.members[1].parentRef = null;
   v2.fleet.members.push({ ref: "newpost", title: "新岗", parentRef: "ceo", target: { kind: "existing-a2a", id: "wx-new" }, cadence: null });
 
-  const up = await upgradeFleetFromTemplate({ existingFleet: v1Fleet, version: "2.0.0", manifest: v2, deps });
+  const up = await upgradeFleetFromTemplate({ existingFleet: v1Fleet, version: 2, manifest: v2, deps });
   assert.equal(up.ok, true, up.error);
   assert.equal(up.upgraded, true);
   assert.equal(up.fleet.id, first.fleet.id, "no twin");
-  assert.equal(up.fleet.sourceTemplate.version, "2.0.0");
+  assert.equal(up.fleet.sourceTemplate.version, 2);
   assert.equal(up.fleet.sourceTemplate.memberRefs.ceo, ceoBefore.id, "anchor refreshed with the kept id");
 
   const ceo = fleetDb.getMember(ceoBefore.id);
@@ -1122,13 +1122,13 @@ test("upgrade: explicit merge keeps ids, preserves user post, does not reassign 
 
 test("upgrade: a declared cadence updates but keeps the owner's pause flag", async () => {
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
-  const first = await provisionFleetFromTemplate({ packId: "pack_cad", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps });
+  const first = await provisionFleetFromTemplate({ packId: "pack_cad", version: 1, manifest: goodManifest(), ownerEmail: "owner@test", deps });
   const refs = fleetDb.getFleet(first.fleet.id).sourceTemplate.memberRefs;
   fleetDb.updateMember(refs.ceo, { cadence: { cron: "0 1 * * *", tz: null, promptTemplate: "旧", enabled: true } });
 
   const v2 = goodManifest();
   v2.fleet.members[0].cadence = { cron: "0 9 * * *", tz: "Asia/Shanghai", promptTemplate: "新" };
-  const up = await upgradeFleetFromTemplate({ existingFleet: fleetDb.getFleet(first.fleet.id), version: "2.0.0", manifest: v2, deps });
+  const up = await upgradeFleetFromTemplate({ existingFleet: fleetDb.getFleet(first.fleet.id), version: 2, manifest: v2, deps });
   assert.equal(up.ok, true, up.error);
   const ceo = fleetDb.getMember(refs.ceo);
   assert.equal(ceo.cadence.cron, "0 9 * * *", "declared cadence updates");
@@ -1138,14 +1138,14 @@ test("upgrade: a declared cadence updates but keeps the owner's pause flag", asy
 test("upgrade: re-applying the SAME version is a no-op and leaves members untouched", async () => {
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
   const first = await provisionFleetFromTemplate({
-    packId: "pack_same", version: "1.0.0", manifest: goodManifest(), ownerEmail: "owner@test", deps,
+    packId: "pack_same", version: 1, manifest: goodManifest(), ownerEmail: "owner@test", deps,
   });
   const fleet = fleetDb.getFleet(first.fleet.id);
   const ceoBefore = fleetDb.getMember(fleet.sourceTemplate.memberRefs.ceo);
   // The owner customizes a field the template also declares — a same-version
   // re-deploy must NOT rewrite it back.
   fleetDb.updateMember(ceoBefore.id, { model: "user-model" });
-  const up = await upgradeFleetFromTemplate({ existingFleet: fleet, version: "1.0.0", manifest: goodManifest(), deps });
+  const up = await upgradeFleetFromTemplate({ existingFleet: fleet, version: 1, manifest: goodManifest(), deps });
   assert.equal(up.ok, true, up.error);
   assert.equal(up.upgraded, false, "same version is a no-op");
   assert.equal(fleetDb.getMember(ceoBefore.id).model, "user-model", "declared field rewrite must not run on a no-op");
@@ -1153,12 +1153,12 @@ test("upgrade: re-applying the SAME version is a no-op and leaves members untouc
 
 test("upgrade: legacy fleet without memberRefs falls back to unique title/target, no duplicates", async () => {
   // Pre-anchor shape: sourceTemplate carries only packId/version.
-  const leg = fleetDb.createFleet({ id: "fleet_legacy", name: "旧舰队", ownerEmail: "owner@test", sourceTemplate: { packId: "pack_legacy", version: "1.0.0" } });
+  const leg = fleetDb.createFleet({ id: "fleet_legacy", name: "旧舰队", ownerEmail: "owner@test", sourceTemplate: { packId: "pack_legacy", version: 1 } });
   fleetDb.createMember({ id: "leg_ceo", fleetId: leg.id, title: "CEO", parentId: null, targetKind: "persona", targetId: "tpl-ceo", kpiSlots: [], cadence: null });
   fleetDb.createMember({ id: "leg_user", fleetId: leg.id, title: "旧自建岗", parentId: "leg_ceo", targetKind: "persona", targetId: "user-extra", kpiSlots: [], cadence: null });
 
   const deps = provisionDeps({ catalogIds: new Set(["tpl-ceo", "tpl-shop", "user-assist"]) });
-  const up = await upgradeFleetFromTemplate({ existingFleet: fleetDb.getFleet(leg.id), version: "2.0.0", manifest: goodManifest(), deps });
+  const up = await upgradeFleetFromTemplate({ existingFleet: fleetDb.getFleet(leg.id), version: 2, manifest: goodManifest(), deps });
   assert.equal(up.ok, true, up.error);
   assert.equal(up.upgraded, true);
   assert.equal(up.fleet.id, leg.id);
@@ -1174,7 +1174,7 @@ test("upgrade: legacy fleet without memberRefs falls back to unique title/target
 });
 
 test("route: upgrade-template is owner-scoped, rejects no-origin fleets, upgrades installed v2", async () => {
-  seedInstalledPack("pack_route_up", "1.0.0", goodManifest());
+  seedInstalledPack("pack_route_up", 1, goodManifest());
   const app = express();
   app.use(express.json());
   createFleetRoutes(app, { authEnabled: false, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE, currentPreset: null });
@@ -1198,11 +1198,11 @@ test("route: upgrade-template is owner-scoped, rejects no-origin fleets, upgrade
     // Installed v2 → 200 merge, user post preserved.
     const v2 = goodManifest();
     v2.fleet.members[0].title = "CEO（route v2）";
-    seedInstalledPack("pack_route_up", "2.0.0", v2);
+    seedInstalledPack("pack_route_up", 2, v2);
     const up = await call("POST", `/api/fleets/${id}/upgrade-template`);
     assert.equal(up.status, 200);
     assert.equal(up.body.upgraded, true);
-    assert.equal(up.body.fleet.sourceTemplate.version, "2.0.0");
+    assert.equal(up.body.fleet.sourceTemplate.version, 2);
     assert.ok(up.body.preserved.includes("route_user_post"), "route reports the preserved post");
     assert.equal(fleetDb.getMember("route_user_post").title, "自建");
   } finally {
@@ -1230,7 +1230,7 @@ test("web: cockpit offers an owner-confirmed upgrade wired to upgrade-template, 
 test("route: downgrade is not an update — cockpit says false and upgrade is 409", async () => {
   // Born at v2, then a downgrade installs v1. The old `!==` labeled this
   // "newer" and the unguarded route would roll the fleet back.
-  seedInstalledPack("pack_down", "2.0.0", goodManifest());
+  seedInstalledPack("pack_down", 2, goodManifest());
   const app = express();
   app.use(express.json());
   createFleetRoutes(app, { authEnabled: false, cellUserEmail: "owner@test", fleetTargetResolver: ALIVE, currentPreset: null });
@@ -1244,39 +1244,39 @@ test("route: downgrade is not an update — cockpit says false and upgrade is 40
     const created = await call("POST", "/api/fleets/from-template", { packId: "pack_down" });
     assert.equal(created.status, 201);
     const id = created.body.fleet.id;
-    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "2.0.0");
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, 2);
 
     // Green arm: v1 installed under a v2 fleet → NOT newer.
-    seedInstalledPack("pack_down", "1.0.0", goodManifest());
+    seedInstalledPack("pack_down", 1, goodManifest());
     const cockpit = await call("GET", `/api/fleets/${id}/cockpit`);
     assert.equal(cockpit.status, 200);
     assert.equal(cockpit.body.template.updateAvailable, false, "a downgrade is not an available update");
-    assert.equal(cockpit.body.template.instantiatedVersion, "2.0.0");
-    assert.equal(cockpit.body.template.latestVersion, "1.0.0");
+    assert.equal(cockpit.body.template.instantiatedVersion, 2);
+    assert.equal(cockpit.body.template.latestVersion, 1);
 
     const down = await call("POST", `/api/fleets/${id}/upgrade-template`);
     assert.equal(down.status, 409);
     assert.equal(down.body.code, "template-not-newer");
-    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "2.0.0", "rejected downgrade mutates nothing");
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, 2, "rejected downgrade mutates nothing");
 
     // Equal version is likewise not an upgrade.
-    seedInstalledPack("pack_down", "2.0.0", goodManifest());
+    seedInstalledPack("pack_down", 2, goodManifest());
     const same = await call("POST", `/api/fleets/${id}/upgrade-template`);
     assert.equal(same.status, 409);
 
     // Strictly newer still upgrades.
-    seedInstalledPack("pack_down", "3.0.0", goodManifest());
+    seedInstalledPack("pack_down", 3, goodManifest());
     const up = await call("POST", `/api/fleets/${id}/upgrade-template`);
     assert.equal(up.status, 200);
     assert.equal(up.body.upgraded, true);
-    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "3.0.0");
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, 3);
   } finally {
     server.close();
   }
 });
 
 test("route: a non-owner cannot upgrade a fleet (403) and nothing changes", async () => {
-  seedInstalledPack("pack_owner_gate", "1.0.0", goodManifest());
+  seedInstalledPack("pack_owner_gate", 1, goodManifest());
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -1298,10 +1298,10 @@ test("route: a non-owner cannot upgrade a fleet (403) and nothing changes", asyn
     assert.equal(fleetDb.getFleet(id).ownerEmail, "owner@test");
     const before = fleetDb.listMembers(id).length;
 
-    seedInstalledPack("pack_owner_gate", "2.0.0", goodManifest());
+    seedInstalledPack("pack_owner_gate", 2, goodManifest());
     const denied = await call("POST", `/api/fleets/${id}/upgrade-template`, undefined, "intruder@test");
     assert.equal(denied.status, 403);
-    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, "1.0.0", "non-owner upgrade mutates nothing");
+    assert.equal(fleetDb.getFleet(id).sourceTemplate.version, 1, "non-owner upgrade mutates nothing");
     assert.equal(fleetDb.listMembers(id).length, before);
   } finally {
     server.close();

@@ -106,7 +106,10 @@ export function personaEvolutionStore() {
       }
       const dayAgo = new Date(Date.now() - DEBOUNCE_HOURS() * 3600 * 1000).toISOString();
       const dupe = D().prepare(
-        `SELECT id, created_at FROM persona_candidates WHERE target_kind = ? AND target_ref = ? AND IFNULL(agent_id,'') = IFNULL(?, '') AND created_at >= ?`,
+        // COALESCE, not IFNULL: IFNULL is a SQLite extension — on the platform PG
+        // backend it raises `function ifnull(...) does not exist`, which silently
+        // disabled the same-target debounce. COALESCE is portable across both.
+        `SELECT id, created_at FROM persona_candidates WHERE target_kind = ? AND target_ref = ? AND COALESCE(agent_id,'') = COALESCE(?, '') AND created_at >= ?`,
       ).get(String(targetKind), String(targetRef), agentId ?? null, dayAgo);
       if (dupe) {
         return { ok: false, code: "debounce", error: `this persona was amended within ${DEBOUNCE_HOURS()}h (id ${dupe.id}) — same-target re-proposals are debounced` };

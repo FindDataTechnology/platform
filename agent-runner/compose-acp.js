@@ -101,6 +101,28 @@ export function acpLandingFor(harnessName) {
   };
 }
 
+// harden-acp-runtime-boundary D4: a deployment that declares a persona or
+// skills but lands neither is not "deployed" — it is an agent running bare
+// while every visible surface (receipt, job status) says the context pack was
+// applied. Measured on origin/main: doubao and kimi both came up with
+// persona/skills unmapped (reason no_instructions_file / no_skills_dir) and the
+// call still returned success. Refuse by default; FACET_CONTEXT_LANDING=degrade
+// keeps the old behaviour and is recorded on the receipt.
+export function assertContextLanding({ harnessName, parts, log = console }) {
+  const missing = [...new Set((parts ?? []).filter((p) => p === "persona" || p === "skills"))];
+  if (missing.length === 0) return { contextLanding: "landed" };
+  if (process.env.FACET_CONTEXT_LANDING === "degrade") {
+    log.warn(`[agent-runner] harness '${harnessName}' cannot land ${missing.join(", ")} — degraded (FACET_CONTEXT_LANDING=degrade)`);
+    return { contextLanding: "degraded" };
+  }
+  const err = new Error(
+    `CONTEXT_LANDING_UNSUPPORTED: harness '${harnessName}' has no native spot for ${missing.join(", ")}; deploying would serve an agent with the declared context silently missing. Set FACET_CONTEXT_LANDING=degrade to accept a degraded deployment.`,
+  );
+  err.code = "CONTEXT_LANDING_UNSUPPORTED";
+  err.details = { harness: harnessName, missing, degradeSwitch: "FACET_CONTEXT_LANDING=degrade" };
+  throw err;
+}
+
 // Materialize `<homeRoot>/ws/<agentKey>/` for one ACP-harness deployment.
 // `entry` is the registry agent entry (descriptor = entry.metadata),
 // `skillContents` maps descriptor.skills paths → either the legacy SKILL.md
@@ -208,8 +230,10 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     if (unmapped.length > 0) {
       log.warn(`[agent-runner] harness '${harnessName}' has no native layout for ${unmapped.join(", ")} — serving bare (cwd/env/model only)`);
     }
+    // D4: receipt is written first so the diagnosis survives the refusal.
+    const landingVerdict = assertContextLanding({ harnessName, parts: unmapped, log });
 
-    return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules: [], layout: null, toolFace: null, contextSurface: receipt };
+    return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules: [], layout: null, toolFace: null, contextSurface: receipt, contextLanding: landingVerdict.contextLanding };
   }
   // ── End Context Surface (bare) ────────────────────────────────────────────
 
@@ -318,6 +342,9 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
 
   // Legacy array derived from the receipt (not a second, independently built list).
   const unmapped = legacyUnmappedFromReceipt(receipt);
+  // D4: refuse a deployment whose declared context did not land (persona or
+  // skills). Receipt already on disk so the refusal is diagnosable.
+  const landingVerdict = assertContextLanding({ harnessName, parts: unmappedParts, log });
 
   // Enforce the declared face on the harness's own settings channel, after the
   // skills/modules landed (the `.claude` root exists by now either way; the
@@ -331,7 +358,7 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     toolFaceFace = readToolFaceFace({ workspace, toolFace });
   }
 
-  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace, contextSurface: receipt };
+  return { workspace, dataDir, dataQuotaMb, unmapped, unmappedModules, layout, toolFace: toolFaceFace, contextSurface: receipt, contextLanding: landingVerdict.contextLanding };
 }
 
 // §6: the four declaration-only module kinds, into the landing spots the

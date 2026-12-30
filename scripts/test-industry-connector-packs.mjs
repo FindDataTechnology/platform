@@ -83,7 +83,7 @@ function install(name, fixture) {
   db.upsertInstalledPack({
     packId,
     name: fixture.name,
-    version: fixture.version,
+    version: 1,
     manifest: fixture,
     report: {},
     source: "market",

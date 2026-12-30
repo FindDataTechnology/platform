@@ -185,6 +185,12 @@ export function loadConfig(env = process.env) {
   memoryEnabled: env.AGENT_RUNNER_MEMORY_ENABLED === "1",
   memoryUrl: String(env.AGENT_RUNNER_MEMORY_URL || "").replace(/\/+$/, ""),
   memoryToken: env.AGENT_RUNNER_MEMORY_TOKEN || "",
+  // close-acp-memory-loop: mount needs only url+token (memoryMount in
+  // manager.js); capture needs ENABLED on top. Recall preface and the durable
+  // spool are separate switches so each can be turned off alone.
+  memoryPrefaceEnabled: env.AGENT_RUNNER_MEMORY_PREFACE !== "0",
+  memoryPrefaceChars: num(env.AGENT_RUNNER_MEMORY_PREFACE_CHARS, 1200),
+  memorySpoolPath: env.AGENT_RUNNER_MEMORY_SPOOL || "",
   // Observation summary caps (fix-memory-capture-p0 D3): truncation happens at
   // this seam; fd-memory re-sanitizes and re-caps at 2000 on its side.
   memoryIntentMax: num(env.AGENT_RUNNER_MEMORY_INTENT_MAX, 500),

@@ -1,0 +1,16 @@
+{
+  "title": "永忆 · 管理看板",
+  "entry": "web/index.html",
+  "assetsDir": "web",
+  "height": 948,
+  "fileCount": 1,
+  "totalBytes": 15611,
+  "hash": "3e8b603d38deb24df6e48c437c17dc6304fe30f89183d29525a43ac3fc79c82e",
+  "files": [
+    {
+      "path": "web/index.html",
+      "bytes": 15611,
+      "sha256": "22f98a32ae2a14e1f3afcddc90f2d9aa36f523a95700b9ac45866a298d3df5b1"
+    }
+  ]
+}

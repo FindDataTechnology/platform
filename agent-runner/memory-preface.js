@@ -1,0 +1,160 @@
+// close-acp-memory-loop D2: session-start recall for the ACP lane.
+//
+// The ACP path has no hook into the harness' session start, and fd-memory's MCP
+// `initialize` returns no `instructions` (measured 2026-12-30), so "the recent
+// notes are brought along" only ever happened if the agent volunteered a tool
+// call. This module pulls a bounded digest BEFORE the first turn and hands the
+// caller a block to prepend. It degrades in three steps and never throws:
+//   mcp-recent → http-digest → absent
+// Any failure leaves an empty string plus one warn line per level; a broken
+// memory service must never break a conversation.
+
+const DEFAULT_BUDGET_CHARS = 1200;
+const DEFAULT_TIMEOUT_MS = 1200;
+const DEFAULT_LIMIT = 8;
+
+function takeWithinBudget(lines, budget) {
+  const out = [];
+  let used = 0;
+  for (const line of lines) {
+    if (used + line.length + 1 > budget) {
+      if (out.length === 0) out.push(line.slice(0, Math.max(0, budget - 20)) + "…");
+      break;
+    }
+    out.push(line);
+    used += line.length + 1;
+  }
+  return out;
+}
+
+// MCP streamable-http answers either JSON or SSE depending on the server; accept
+// both so the probe is not pinned to one transport shape.
+async function parseMcpResponse(res) {
+  const contentType = res.headers?.get?.("content-type") ?? "";
+  if (contentType.includes("text/event-stream")) {
+    const text = await res.text();
+    const dataLines = text.split("\n").filter((l) => l.startsWith("data:"));
+    if (dataLines.length === 0) throw new Error("empty SSE");
+    return JSON.parse(dataLines[dataLines.length - 1].slice(5).trim());
+  }
+  return res.json();
+}
+
+function textOfToolResult(payload) {
+  const content = payload?.result?.content;
+  if (Array.isArray(content)) {
+    return content.filter((c) => c?.type === "text" && c.text).map((c) => String(c.text)).join("\n");
+  }
+  return "";
+}
+
+// fd-memory's memory_recent answers with a JSON document (`{pages:[...]}`), not
+// prose — measured 2026-12-30. Dumping raw JSON into a prompt burns the budget on
+// braces and quotes, so render the same facts as one bullet per page and fall
+// back to the raw text when the shape is anything else.
+export function bulletsFromRecallJson(body) {
+  let parsed;
+  try { parsed = JSON.parse(body); } catch { return null; }
+  const pages = Array.isArray(parsed?.pages) ? parsed.pages : (Array.isArray(parsed) ? parsed : null);
+  if (!pages || pages.length === 0) return null;
+  return pages.map((page) => {
+    const title = String(page?.title ?? page?.path ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+    const when = String(page?.updated_at ?? "").slice(0, 10);
+    const kind = String(page?.type ?? "note");
+    const tier = page?.tier ? ` · ${page.tier}` : "";
+    const where = page?.path ? ` · ${page.path}` : "";
+    return `- [${kind}] ${title}${when ? `（${when}）` : ""}${tier}${where}`;
+  });
+}
+
+export function renderPrefaceMarkdown(body, { source, entries }) {
+  const trimmed = String(body ?? "").trim();
+  if (!trimmed) return "";
+  return [
+    "## 岗位记忆（开场召回 · fd-memory" + (source === "mcp-recent" ? " · 最近条目" : "") + "）",
+    "",
+    trimmed,
+    "",
+    `> 平台在首轮注入 ${entries} 条最近记忆。需要更早的内容用 memory_query 检索，需要全文用 memory_read_page。`,
+  ].join("\n");
+}
+
+export async function buildMemoryPreface({
+  url,
+  token,
+  budget = DEFAULT_BUDGET_CHARS,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  limit = DEFAULT_LIMIT,
+  fetchImpl = fetch,
+  log = console,
+} = {}) {
+  const base = String(url || "").replace(/\/+$/, "");
+  const auth = String(token || "");
+  const budgetChars = Math.max(200, Number(budget) || DEFAULT_BUDGET_CHARS);
+  if (!base || !auth) return { text: "", source: "absent", entries: 0, chars: 0 };
+
+  const withTimeout = async (fn) => {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = setTimeout(() => controller?.abort(), Math.max(200, Number(timeoutMs) || DEFAULT_TIMEOUT_MS));
+    try {
+      return await fn(controller?.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // 1) MCP tools/call memory_recent — the same surface the agent gets.
+  try {
+    const body = await withTimeout(async (signal) => {
+      const res = await fetchImpl(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${auth}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "memory_recent", arguments: { limit } },
+        }),
+        signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return textOfToolResult(await parseMcpResponse(res));
+    });
+    const bullets = bulletsFromRecallJson(body);
+    const lines = takeWithinBudget((bullets ?? body.split("\n").map((l) => l.trimEnd())).filter(Boolean), budgetChars);
+    if (lines.length > 0) {
+      const text = renderPrefaceMarkdown(lines.join("\n"), { source: "mcp-recent", entries: lines.length });
+      return { text, source: "mcp-recent", entries: lines.length, chars: text.length };
+    }
+    log.warn?.("[agent-runner] memory preface: memory_recent returned no text — trying /digest");
+  } catch (e) {
+    log.warn?.(`[agent-runner] memory preface: memory_recent failed (${e?.message || e}) — trying /digest`);
+  }
+
+  // 2) Server-rendered digest, when the service exposes one.
+  try {
+    const body = await withTimeout(async (signal) => {
+      const res = await fetchImpl(`${base}/digest?budget=${budgetChars}`, {
+        headers: { authorization: `Bearer ${auth}`, accept: "application/json" },
+        signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const payload = await res.json();
+      return String(payload?.text ?? payload?.digest ?? payload?.markdown ?? "");
+    });
+    const lines = takeWithinBudget(body.split("\n").map((l) => l.trimEnd()).filter(Boolean), budgetChars);
+    if (lines.length > 0) {
+      const text = renderPrefaceMarkdown(lines.join("\n"), { source: "http-digest", entries: lines.length });
+      return { text, source: "http-digest", entries: lines.length, chars: text.length };
+    }
+    log.warn?.("[agent-runner] memory preface: /digest empty — no recall this turn");
+  } catch (e) {
+    log.warn?.(`[agent-runner] memory preface: /digest failed (${e?.message || e}) — no recall this turn`);
+  }
+
+  return { text: "", source: "absent", entries: 0, chars: 0 };
+}

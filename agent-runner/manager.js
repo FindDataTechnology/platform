@@ -90,6 +90,8 @@ import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
+import { ACP_MEMORY_OVERLAY } from "./memory-discipline-acp.js";
+import { buildMemoryPreface } from "./memory-preface.js";
 
 // Cold-start respawn escalation (fix-agent-serving-stability 2.2): after the
 // child's own initialize retries are exhausted, the manager retries the
@@ -211,8 +213,14 @@ export class ChildManager {
   constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null }) {
     // Fleet memory (add-fleet-memory-v1 D6): null unless enabled+configured —
     // every memory touch below is inert by construction when this is null.
-    this.memory = config.memoryEnabled && config.memoryUrl && config.memoryToken
-      ? new MemoryCapture({ url: config.memoryUrl, token: config.memoryToken, log })
+    // close-acp-memory-loop D1: capture and mount are TWO capabilities. Before
+    // this change `this.memory` gated both, so AGENT_RUNNER_MEMORY_ENABLED not
+    // being "1" meant the agent not only went uncaptured but also had no
+    // fd-memory tools at all — a deployment could not have one without the
+    // other. Mount now needs only url+token; capture additionally needs ENABLED.
+    this.memoryMount = Boolean(config.memoryUrl && config.memoryToken);
+    this.memory = config.memoryEnabled && this.memoryMount
+      ? new MemoryCapture({ url: config.memoryUrl, token: config.memoryToken, log, spoolPath: config.memorySpoolPath ?? null })
       : null;
 
     this.config = config;
@@ -2031,7 +2039,7 @@ export class ChildManager {
     // the platform owner's private memory (handoffs, run notes), not the
     // customer's. compose.js narrows `descriptor.mcpServers`, but this mount is
     // appended HERE by the runner and would otherwise sail past that filter.
-    if (this.memory && descriptor.public_facing !== true) {
+    if (this.memoryMount && descriptor.public_facing !== true) {
       const memoryToken = await this.#memoryMountToken(entry);
       if (memoryToken) {
         mcpServers.push(dshMemoryMount(`${this.config.memoryUrl}/mcp`, memoryToken));
@@ -2409,14 +2417,16 @@ export class ChildManager {
       });
     }
     let memoryDiscipline = null;
+    let mountedMemoryToken = null;
     // Public face (gate-acp-memory-mount-by-public-facing): never mount the
     // owner's memory on a customer-facing ACP agent — same gate as the dsh
     // path. The mount token resolves to the platform owner's private memory.
-    if (this.memory && descriptor.public_facing !== true) {
+    if (this.memoryMount && descriptor.public_facing !== true) {
       const memoryToken = await this.#memoryMountToken(entry);
       if (memoryToken) {
+        mountedMemoryToken = memoryToken;
         mcpServers.push(acpMemoryMount(`${config.memoryUrl}/mcp`, memoryToken));
-        memoryDiscipline = MEMORY_DISCIPLINE; // text travels with the mount (P0 D5)
+        memoryDiscipline = `${MEMORY_DISCIPLINE}${ACP_MEMORY_OVERLAY}`; // text travels with the mount (P0 D5)
       }
     }
     // 同舰队工具面（give-acp-members-fleet-tools 2.1）：dsh 两条路径都用
@@ -2500,6 +2510,23 @@ export class ChildManager {
     const turnBudgetMs = hasBudget ? budgetMinutes * 60_000 : config.turnTimeoutMs;
     const budgetLabel = hasBudget ? `${budgetMinutes}m` : `${Math.max(1, Math.ceil(config.turnTimeoutMs / 60_000))}m`;
     const notifyChannel = typeof descriptor.notify_channel === "string" && descriptor.notify_channel ? descriptor.notify_channel : null;
+    // Recall preface (close-acp-memory-loop D2/D3): pulled once per spawn, before
+    // the first turn, from the SAME namespace token the agent's MCP mount uses.
+    // Never throws; the record below is what the execution ledger keeps so a
+    // missing recall is visible instead of assumed.
+    let memoryPreface = { text: "", source: "absent", entries: 0, chars: 0 };
+    if (mountedMemoryToken && this.config.memoryPrefaceEnabled !== false) {
+      try {
+        memoryPreface = await buildMemoryPreface({
+          url: this.config.memoryUrl,
+          token: mountedMemoryToken,
+          budget: this.config.memoryPrefaceChars,
+          log: this.log,
+        });
+      } catch (e) {
+        this.log.warn(`[agent-runner] ${key}: memory preface failed (${e?.message || e}) — turn proceeds without recall`);
+      }
+    }
     const spawnSpec = {
       // cwd = the materialized workspace: the harness's project root — the
       // persona file and native skills live there and the SDK's project
@@ -2513,6 +2540,8 @@ export class ChildManager {
       version: descriptor.packVersion ?? null,
       acpMcpServers: mcpServers,
       ...(acpCredentialEnvValue ? { acpCredentialEnv: acpCredentialEnvValue } : {}),
+      ...(memoryPreface.text ? { memoryPrefacePrefix: memoryPreface.text } : {}),
+      memoryPreface: { source: memoryPreface.source, entries: memoryPreface.entries, chars: memoryPreface.chars },
     };
     let child = null;
     const onExit = () => {

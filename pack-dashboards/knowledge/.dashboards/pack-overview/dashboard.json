@@ -1,0 +1,16 @@
+{
+  "title": "知识库 · 管理看板",
+  "entry": "web/index.html",
+  "assetsDir": "web",
+  "height": 948,
+  "fileCount": 1,
+  "totalBytes": 15526,
+  "hash": "d74a1934b42b22bf4dcafb4757105d93ab5f5f67b8d0169787a4b6ed551aec72",
+  "files": [
+    {
+      "path": "web/index.html",
+      "bytes": 15526,
+      "sha256": "fff4d98da0421ae77217bf124cfad6f91afd0aa3020593f181babdb320c15c5b"
+    }
+  ]
+}

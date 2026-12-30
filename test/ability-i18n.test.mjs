@@ -45,6 +45,15 @@ test("validateAbilityManifest accepts any lower-case BCP-47 overlay (including z
     [{ i18n: { en: { description: "x".repeat(4001) } } }, "ABILITY_I18N_INVALID"],
     [{ i18n: "en" }, "ABILITY_I18N_INVALID"],
   ];
+  const dup = validateAbilityManifest({
+    ...baseManifest,
+    i18n: { "zh-CN": { name: "甲" }, "zh-cn": { name: "乙" } },
+  });
+  assert.equal(dup.ok, false);
+  assert.ok(dup.errors.some((e) => e.code === "ABILITY_I18N_INVALID" && /duplicate locale/i.test(e.error)));
+  assert.ok(
+    validateAbilityI18n({ "zh-CN": { name: "甲" }, "zh-cn": { name: "乙" } }).some((e) => /duplicate locale/i.test(e)),
+  );
   for (const [patch, code] of cases) {
     const result = validateAbilityManifest({ ...baseManifest, ...patch });
     assert.equal(result.ok, false, JSON.stringify(patch));
@@ -179,13 +188,27 @@ test("GET /api/abilities and /api/abilities/:id project the requested locale wit
     description: "检索法律法规并核验效力",
     i18n: { en: { name: "Legal research", description: "English" }, es: { name: "Investigación legal" } },
   };
+  let current = stored;
   const store = {
-    listAbilities: () => [stored],
-    getAbility: (id) => (id === stored.id ? stored : null),
+    listAbilities: () => [current],
+    getAbility: (id) => (id === current.id ? current : null),
+    publish: ({ manifest, channel }) => {
+      current = {
+        id: manifest.id,
+        name: manifest.name,
+        description: manifest.description,
+        i18n: manifest.i18n,
+        version: manifest.version,
+      };
+      return { abilityId: manifest.id, version: manifest.version, digest: "sha256:test", channel, publishedAt: new Date().toISOString() };
+    },
   };
   const app = express();
   app.use(express.json());
-  registerAbilityRoutes(app, { store, resolveUser: () => null });
+  registerAbilityRoutes(app, {
+    store,
+    resolveUser: () => ({ email: "creator@test", groups: ["creators"] }),
+  });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -213,6 +236,58 @@ test("GET /api/abilities and /api/abilities/:id project the requested locale wit
     assert.equal(body.locale, undefined);
     assert.equal(body.abilities[0].name, "法律检索");
     assert.equal(stored.name, "法律检索");
+
+    // End-to-end: publish an English-base ability with a zh overlay, then read it back by arbitrary locale.
+    const englishBase = {
+      schema: "ability/1",
+      id: "english-zh-overlay",
+      name: "English base ability",
+      description: "Base description",
+      version: "1.0.0",
+      skills: [{ name: "main", content: "Do the thing." }],
+      i18n: {
+        "zh-CN": { name: "英文基础能力的覆盖", description: "中文覆盖描述" },
+        "zh": { name: "中文统一覆盖" },
+      },
+    };
+    res = await fetch(`${base}/api/abilities`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ manifest: englishBase, channel: "stable" }),
+    });
+    assert.equal(res.status, 201);
+    body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.abilityId, "english-zh-overlay");
+
+    res = await fetch(`${base}/api/abilities/english-zh-overlay?locale=zh-CN`);
+    body = await res.json();
+    assert.equal(body.ability.name, "英文基础能力的覆盖");
+    assert.equal(body.ability.description, "中文覆盖描述");
+
+    res = await fetch(`${base}/api/abilities/english-zh-overlay?locale=zh`);
+    body = await res.json();
+    assert.equal(body.ability.name, "中文统一覆盖");
+
+    res = await fetch(`${base}/api/abilities/english-zh-overlay?locale=pt-BR`);
+    body = await res.json();
+    assert.equal(body.ability.name, "English base ability");
+
+    // Validation rejects case-insensitive duplicate locale keys over HTTP.
+    res = await fetch(`${base}/api/abilities/validate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        manifest: {
+          ...englishBase,
+          i18n: { "zh-CN": { name: "甲" }, "zh-cn": { name: "乙" } },
+        },
+      }),
+    });
+    assert.equal(res.status, 400);
+    body = await res.json();
+    assert.equal(body.ok, false);
+    assert.ok(body.errors.some((e) => e.code === "ABILITY_I18N_INVALID" && /duplicate locale/i.test(e.error)));
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
