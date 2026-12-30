@@ -53,3 +53,23 @@ broker 的 launchd plist 只带 `FACET_MEMORY_WORKBENCH_URL`（门户链接）�
 这是生产记忆里真实存在的 sprint 记录，不是构造的样本。
 
 4. 同时发现 1200ms 预算在并发下偶发 abort（同样调用 idle 时 70ms 返回，泵忙时超时），`DEFAULT_TIMEOUT_MS` 提到 2500ms，避免"每一轮都空召回"。
+
+## 线上产物复验（2026-12-30 14:43，release `aa9c3fcd5697`）
+
+`GET /api/health` → `buildSha=aa9c3fcd5697…`，`sync.log` 记录 `activated aa9c3fcd5697 and health verified`。该 release 内已含三项修复（`manager.js` 回落文案、`memory-preface.js` `DEFAULT_TIMEOUT_MS=2500`、`facet-runtime.mjs` 重启重试），逐项 grep 命中。
+
+在**该部署产物**上跑 manager 的真实调用序列：
+
+```
+MINT mint HTTP 403 -> runner token (degraded isolation, recall on)
+PREFACE source=mcp-recent entries=8 chars=1023 elapsed=1734ms
+FIRST "- [note] run-ability-training-20261230-141943-1 pkt-001 specify 完成：…"
+```
+
+`elapsed=1734ms` 是这轮最有说服力的一条：按旧预算 1200ms 这次调用会 abort 成空召回，正是此前"记忆没成型"里最难察觉的一层。
+
+### 同轮修掉的部署缺陷
+
+`restartServices` 每个 label 只试一次 `launchctl kickstart -k gui/<uid>/<label>`。broker 刚被 kick 过时会瞬时从域里消失，返回 `Could not find service … in domain for user gui: 501`，于是整个 release 被回滚，而其余四个 label 都重启成功、手动 kickstart 同一 label 立即返回 0。改为最多三次、间隔一秒重试，并回落裸 label 以适配非 GUI audit session。修复后 06:42 那轮五个 label 全部 `restarted`，无回滚。
+
+另清了两处磁盘占用（`~/.facet/sprint/verification-scaffold-batch-3`、`sprint-20261228-044701`）把余量从 3.8 GiB 拉回 6.1 GiB；`~/.facet/sprint` 中 `sprint-1798513213040`、`sprint-1798519920380` 为 partially_integrated，未动。

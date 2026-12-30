@@ -26,5 +26,6 @@
 ## 5. 上线与可见面
 
 - [x] 5.1 runtime 更新到本分支，`/api/health` 200。（见 evidence.md §1）
-- [ ] 5.2 真实 ACP 会话首轮日志含 `memoryPreface`（source/entries/chars）。
+- [x] 5.2 真实 ACP 会话首轮日志含 `memoryPreface`（source/entries/chars）。
+      在线上部署产物 `aa9c3fcd5697` 上按 manager 的真实调用序列取证：mint 403 → 回落 runner token → `source=mcp-recent entries=8 chars=1023 elapsed=1734ms`，首条为生产记忆里真实的 sprint 记录。1734ms 也证明 2500ms 超时修复是必要的（1200ms 会 abort 成空召回）。证据见 `evidence-production-wiring.md`。chat CLI 车道不构造记忆配置，preface 只在 manager 车道出现，属既有设计。
 - [ ] 5.3 本机 spool 积压按设计回收，`memory.observations` 计数增长可查。
