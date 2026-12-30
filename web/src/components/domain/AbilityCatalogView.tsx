@@ -844,7 +844,11 @@ export function AbilityCatalogView({
   };
 
   return (
-    <div className="space-y-8" data-testid="ability-catalog">
+    <div
+      className="space-y-8"
+      data-testid="ability-catalog"
+      data-page-state={err || registryError ? "error" : !data || (registryLoading && registry.length === 0) ? "loading" : "ready"}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 max-md:pl-14">
         <a href={backHref} className="inline-flex min-h-11 items-center text-[0.8rem] text-muted-foreground no-underline hover:text-foreground md:min-h-0 md:text-xs">
           ← {t("domainsPage.abilityCatalog.back")}

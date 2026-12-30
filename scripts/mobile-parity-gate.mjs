@@ -1017,19 +1017,58 @@ export const MOBILE_PAGE_STATE_FILES = Object.freeze({
   skeleton: "web/src/ds/blocks/route-skeleton.tsx",
   statesKit: "web/src/ds/blocks/states-kit.tsx",
   tidePage: "web/src/pages/TideBoardPage.tsx",
+  appShell: "web/src/App.tsx",
+  inboxPage: "web/src/pages/InboxPage.tsx",
+  projectsPage: "web/src/pages/ProjectsPage.tsx",
+  machinesPage: "web/src/pages/MachinesPage.tsx",
+  domainsPage: "web/src/pages/DomainsPage.tsx",
+  abilityCatalog: "web/src/components/domain/AbilityCatalogView.tsx",
+  fleetPage: "web/src/pages/FleetPage.tsx",
 });
+
+// Every route the mobile audit walks has to say which of the three states it is
+// in; otherwise the gate has nothing to wait for and the page stays "unmarked"
+// (a skeleton or an error box then passes as if it were the page).
+export const MOBILE_PAGE_STATE_ROUTES = Object.freeze([
+  { path: "/, /login, /chat, /settings", file: "appShell", key: "appShellSource" },
+  { path: "/inbox", file: "inboxPage", key: "inboxSource" },
+  { path: "/projects", file: "projectsPage", key: "projectsSource" },
+  { path: "/machines", file: "machinesPage", key: "machinesSource" },
+  { path: "/domains", file: "domainsPage", key: "domainsSource" },
+  { path: "/abilities", file: "abilityCatalog", key: "abilityCatalogSource" },
+  // /fleet on a phone is a terminal "desktop only" notice (no fetch, nothing to
+  // wait for or fail); its desktop branches render guidance, not an error box.
+  { path: "/fleet", file: "fleetPage", key: "fleetSource", allowNoError: true },
+  { path: "/tide", file: "tidePage", key: "tidePageSource" },
+]);
 
 export function evaluateMobilePageState({
   gateSource = "",
   skeletonSource = "",
   statesKitSource = "",
   tidePageSource = "",
+  appShellSource = "",
+  inboxSource = "",
+  projectsSource = "",
+  machinesSource = "",
+  domainsSource = "",
+  abilityCatalogSource = "",
+  fleetSource = "",
 } = {}) {
   const problems = [];
   const gate = stripComments(gateSource);
   const skeleton = stripComments(skeletonSource);
   const kit = stripComments(statesKitSource);
   const tide = stripComments(tidePageSource);
+  const pages = {
+    appShellSource: stripComments(appShellSource),
+    inboxSource: stripComments(inboxSource),
+    projectsSource: stripComments(projectsSource),
+    machinesSource: stripComments(machinesSource),
+    domainsSource: stripComments(domainsSource),
+    abilityCatalogSource: stripComments(abilityCatalogSource),
+    fleetSource: stripComments(fleetSource),
+  };
 
   // 1. gate
   if (!gateSource) {
@@ -1074,10 +1113,71 @@ export function evaluateMobilePageState({
     }
   }
 
+  // 4. the remaining routes declare their own state (no page is left unmarked)
+  for (const route of MOBILE_PAGE_STATE_ROUTES) {
+    // /tide is checked above with its own rule; the app shell declares literal
+    // states (item 5) instead of an expression.
+    if (route.file === "tidePage" || route.file === "appShell") continue;
+    const src = pages[route.key];
+    if (!src) {
+      problems.push(`${route.path} 的页面源缺失（${MOBILE_PAGE_STATE_FILES[route.file]}）`);
+      continue;
+    }
+    const need = route.allowNoError ? ["loading", "ready"] : ["error", "loading", "ready"];
+    const decls = [...src.matchAll(/data-page-state=\{([^}]*)\}/g)].map((m) => m[1]);
+    const decl = decls.find((d) => need.every((st) => d.includes(`"${st}"`)));
+    if (decls.length === 0) {
+      problems.push(`${route.path} 没有自报 data-page-state（留成 unmarked，骨架屏/报错框会被当成页面）`);
+    } else if (!decl) {
+      problems.push(`${route.path} 的 data-page-state 缺分支（需要 ${need.join(" / ")}；现在：${decls.join(" | ")}）`);
+    } else if (!route.allowNoError && !/\b(error|err|loadError|rosterCode|registryError)\b/.test(decl.split("?")[0])) {
+      problems.push(`${route.path} 的 data-page-state 没把错误分支放最前（错误须优先于加载与就绪）`);
+    }
+  }
+
+  // 5. the app shell carries the four shell routes: booting → loading, auth
+  //    failure → error, the mounted shell → ready.
+  const app = pages.appShellSource;
+  if (app) {
+    if (!/bg-background text-foreground" data-page-state="loading"/.test(app)) {
+      problems.push("App 壳的鉴权等待态没有 data-page-state=\"loading\"");
+    }
+    if (!/data-page-state="error" data-testid="auth-error"/.test(app)) {
+      problems.push("App 壳的鉴权失败态没有 data-page-state=\"error\"");
+    }
+    if (!/overflow-hidden bg-background text-foreground" data-page-state="ready"/.test(app)) {
+      problems.push("App 壳的已挂载容器没有 data-page-state=\"ready\"（/, /login, /chat, /settings 会留成 unmarked）");
+    }
+  }
+
+  // 6. /projects and /machines stop hand-drawing their error box: they use the
+  //    library ErrorState so the error state is declared and retryable.
+  for (const [label, src, testid] of [
+    ["/projects", pages.projectsSource, "projects-load-error"],
+    ["/machines", pages.machinesSource, "machines-error"],
+  ]) {
+    if (!src) continue;
+    const needle = `data-testid="${testid}"`;
+    const idx = src.indexOf(needle);
+    if (idx < 0) {
+      problems.push(`${label} 丢了 ${testid} 报错标识（应挂在 ErrorState 上）`);
+      continue;
+    }
+    const start = src.lastIndexOf("<", idx);
+    const end = src.indexOf(">", idx);
+    const tag = start >= 0 && end > idx ? src.slice(start, end) : "";
+    if (!/^<ErrorState\b/.test(tag)) {
+      problems.push(`${label} 仍在自绘报错框（${testid} 挂在不以 ErrorState 开头的元素上）——换成标准 ErrorState`);
+    } else if (!/\bonRetry=/.test(tag)) {
+      problems.push(`${label} 的 ${testid} 没接到 ErrorState 的 onRetry（报错后无法重试）`);
+    }
+  }
+
   return {
     schema: MOBILE_PAGE_STATE_SCHEMA,
     ok: problems.length === 0,
     files: { ...MOBILE_PAGE_STATE_FILES },
+    routes: MOBILE_PAGE_STATE_ROUTES.map((r) => r.path),
     problems,
   };
 }
@@ -1086,6 +1186,7 @@ export function renderMobilePageStateMarkdown(section) {
   if (!section) return [];
   const lines = ["", "## 视口门等到真数据再量（骨架屏 / 报错框不算通过）", ""];
   lines.push(`- 契约 \`${section.schema}\`；门 \`${section.files.gate}\`；状态组件 \`${section.files.skeleton}\`、\`${section.files.statesKit}\`；页面 \`${section.files.tidePage}\``);
+  lines.push(`- 覆盖路由 ${(section.routes ?? []).length} 组：${(section.routes ?? []).join("、")}`);
   lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
   if (section.problems.length) {
     lines.push("");
@@ -3212,6 +3313,13 @@ export function runParityGate({
       skeletonSource: psFile(MOBILE_PAGE_STATE_FILES.skeleton),
       statesKitSource: psFile(MOBILE_PAGE_STATE_FILES.statesKit),
       tidePageSource: psFile(MOBILE_PAGE_STATE_FILES.tidePage),
+      appShellSource: psFile(MOBILE_PAGE_STATE_FILES.appShell),
+      inboxSource: psFile(MOBILE_PAGE_STATE_FILES.inboxPage),
+      projectsSource: psFile(MOBILE_PAGE_STATE_FILES.projectsPage),
+      machinesSource: psFile(MOBILE_PAGE_STATE_FILES.machinesPage),
+      domainsSource: psFile(MOBILE_PAGE_STATE_FILES.domainsPage),
+      abilityCatalogSource: psFile(MOBILE_PAGE_STATE_FILES.abilityCatalog),
+      fleetSource: psFile(MOBILE_PAGE_STATE_FILES.fleetPage),
     });
     if (!report.mobilePageState.ok) {
       report.verdict = "fail";

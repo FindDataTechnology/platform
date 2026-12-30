@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PageShell } from "@/components/ui/page-shell";
-import { SkeletonList } from "@/components/ui/states-kit";
+import { ErrorState, SkeletonList } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
 import { groupDomains, cardEvidenceState, filterDomains, coverageStats, hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
 import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@/lib/localizedContent";
@@ -32,14 +32,16 @@ export function DomainsPage() {
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   // 筛选状态写进地址（domain-solution-filters）：刷新/分享链接保留筛选态。
   // 壹座用 query 直写（与 PackMarketView 同模式），非法值由 filterDomains 回落。
   const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") ?? "");
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   useEffect(() => {
+    setErr(false);
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => setData(hydrateDomainAbilities(d as DomainPayload))).catch(() => setErr(true));
-  }, []);
+  }, [reloadKey]);
   const writeFilter = (nextStatus: string, nextQuery: string) => {
     const url = new URL(window.location.href);
     const set = (k: string, v: string) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k));
@@ -60,11 +62,17 @@ export function DomainsPage() {
   return (
     <PageShell
       data-testid="domains-page"
+      data-page-state={err ? "error" : !data ? "loading" : "ready"}
       title={t("facetDomains.title")}
       subtitle={t("facetDomains.subtitle")}
     >
       {err ? (
-        <p className="text-sm text-muted-foreground">{t("facetDomains.errorLoad")}</p>
+        <ErrorState
+          data-testid="domains-load-error"
+          message={t("facetDomains.errorLoad")}
+          onRetry={() => setReloadKey((n) => n + 1)}
+          retryLabel={t("common.retry")}
+        />
       ) : !data ? (
         <SkeletonList rows={3} />
       ) : (

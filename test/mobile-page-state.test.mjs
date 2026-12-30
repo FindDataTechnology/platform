@@ -205,11 +205,22 @@ test("parity section: the live repo passes, and each side of the contract is rea
     skeletonSource: read("web/src/ds/blocks/route-skeleton.tsx"),
     statesKitSource: read("web/src/ds/blocks/states-kit.tsx"),
     tidePageSource: read("web/src/pages/TideBoardPage.tsx"),
+    appShellSource: read("web/src/App.tsx"),
+    inboxSource: read("web/src/pages/InboxPage.tsx"),
+    projectsSource: read("web/src/pages/ProjectsPage.tsx"),
+    machinesSource: read("web/src/pages/MachinesPage.tsx"),
+    domainsSource: read("web/src/pages/DomainsPage.tsx"),
+    abilityCatalogSource: read("web/src/components/domain/AbilityCatalogView.tsx"),
+    fleetSource: read("web/src/pages/FleetPage.tsx"),
   };
   assert.equal(gate.MOBILE_PAGE_STATE_SCHEMA, PAGE_STATE_SCHEMA);
   const ok = gate.evaluateMobilePageState(inputs);
   assert.deepEqual(ok.problems, []);
   assert.equal(ok.ok, true);
+  // every route group the mobile audit walks is covered by the contract
+  assert.equal(ok.routes.length, 8);
+  assert.ok(ok.routes.some((r) => r.includes("/chat")));
+  assert.ok(ok.routes.includes("/tide"));
 
   // Each regression is caught on its own (not only when everything is missing).
   const cases = [
@@ -224,5 +235,25 @@ test("parity section: the live repo passes, and each side of the contract is rea
     const r = gate.evaluateMobilePageState(broken);
     assert.equal(r.ok, false, `${label} 应被判红`);
     assert.ok(r.problems.length > 0, `${label} 应给出问题`);
+  }
+
+  // The other nine routes must not fall back to "unmarked".
+  const routeCases = [
+    ["App 壳丢了已挂载的 ready", { ...inputs, appShellSource: inputs.appShellSource.replace('overflow-hidden bg-background text-foreground" data-page-state="ready"', 'overflow-hidden bg-background text-foreground"') }],
+    ["App 壳的鉴权等待态丢了 loading", { ...inputs, appShellSource: inputs.appShellSource.replace('bg-background text-foreground" data-page-state="loading"', 'bg-background text-foreground"') }],
+    ["/inbox 不再自报状态", { ...inputs, inboxSource: inputs.inboxSource.replace(/data-page-state=\{error \? "error" : loading && !payload \? "loading" : "ready"\}/, "") }],
+    ["/abilities 丢了 error 分支", { ...inputs, abilityCatalogSource: inputs.abilityCatalogSource.replace(/err \|\| registryError \? "error" : /, "") }],
+    ["/domains 没把错误放最前", { ...inputs, domainsSource: inputs.domainsSource.replace('data-page-state={err ? "error" : !data ? "loading" : "ready"}', 'data-page-state={!data ? "loading" : err ? "error" : "ready"}') }],
+    ["/fleet 只剩 ready", { ...inputs, fleetSource: inputs.fleetSource.replace(/data-page-state=\{[^}]*\}/, 'data-page-state={"ready"}') }],
+    ["/projects 退回自绘报错框", { ...inputs, projectsSource: inputs.projectsSource.replace(/<ErrorState\s+data-testid="projects-load-error"/, '<section className="p-4" data-testid="projects-load-error"') }],
+    ["/machines 的 ErrorState 丢了重试", { ...inputs, machinesSource: inputs.machinesSource.replace(/data-testid="machines-error"\s+message=\{t\("machines\.rosterError"\)\}\s+onRetry=\{\(\) => void loadRoster\(\)\}/, 'data-testid="machines-error" message={t("machines.rosterError")}') }],
+  ];
+  for (const [label, broken] of routeCases) {
+    const r = gate.evaluateMobilePageState(broken);
+    assert.equal(r.ok, false, `${label} 应被判红`);
+    assert.ok(
+      r.problems.some((p) => p.includes("data-page-state") || p.includes("ErrorState") || p.includes("onRetry")),
+      `${label} 的问题应指向页面态/报错框：${r.problems.join("；")}`,
+    );
   }
 });

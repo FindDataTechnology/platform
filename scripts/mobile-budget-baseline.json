@@ -1,84 +1,84 @@
 {
   "schema": "mobile-budget-baseline/1",
-  "updated": "2026-12-30T18:22:59.185Z",
+  "updated": "2026-12-30T19:59:20.247Z",
   "note": "更新方式：node scripts/mobile-viewport-gate.mjs --update-baseline；基线只允许下调，上调必须在提交信息里说明原因。",
   "paths": {
     "/": {
-      "initialJsBytes": 1458503,
-      "lcpMs": 352,
+      "initialJsBytes": 1462568,
+      "lcpMs": 500,
       "routeClass": "landing",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/login": {
-      "initialJsBytes": 1458503,
-      "lcpMs": 100,
+      "initialJsBytes": 1462568,
+      "lcpMs": 120,
       "routeClass": "auth",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/chat": {
-      "initialJsBytes": 1458503,
-      "lcpMs": 84,
+      "initialJsBytes": 1462568,
+      "lcpMs": 120,
       "routeClass": "chat",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/inbox": {
-      "initialJsBytes": 1477082,
-      "lcpMs": 180,
+      "initialJsBytes": 1481199,
+      "lcpMs": 324,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/settings": {
-      "initialJsBytes": 1462002,
-      "lcpMs": 104,
+      "initialJsBytes": 1466068,
+      "lcpMs": 140,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/fleet": {
-      "initialJsBytes": 1471056,
-      "lcpMs": 136,
+      "initialJsBytes": 1475187,
+      "lcpMs": 528,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/projects": {
-      "initialJsBytes": 1474601,
-      "lcpMs": 184,
+      "initialJsBytes": 1478412,
+      "lcpMs": 220,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/machines": {
-      "initialJsBytes": 1510364,
-      "lcpMs": 144,
+      "initialJsBytes": 1514432,
+      "lcpMs": 228,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/abilities": {
-      "initialJsBytes": 1535492,
-      "lcpMs": 288,
+      "initialJsBytes": 1539630,
+      "lcpMs": 300,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/domains": {
-      "initialJsBytes": 1470952,
-      "lcpMs": 292,
+      "initialJsBytes": 1475146,
+      "lcpMs": 176,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T16:37:53.726Z",
-      "sourceCommit": "3e634726e201fc59006b6744b28393b920b4d2c4"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     },
     "/tide": {
-      "initialJsBytes": 1471625,
-      "lcpMs": 612,
+      "initialJsBytes": 1473251,
+      "lcpMs": 856,
       "routeClass": "control-plane",
-      "recordedAt": "2026-12-30T18:22:59.185Z",
-      "sourceCommit": "5ad5ed00669f78c9d5285341561a7df0f7983811"
+      "recordedAt": "2026-12-30T19:59:20.247Z",
+      "sourceCommit": "05cae1015ed14e07103d1be739156bdfc66a9cfe"
     }
   }
 }

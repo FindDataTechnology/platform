@@ -352,7 +352,7 @@ export default function App() {
   }, [navOpen]);
   if (!authReady) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-background text-foreground">
+      <div className="flex h-dvh items-center justify-center bg-background text-foreground" data-page-state="loading">
         <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
       </div>
     );
@@ -360,7 +360,7 @@ export default function App() {
 
   if (auth.mode === null) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-background p-6 text-center" data-testid="auth-error">
+      <div className="flex h-dvh items-center justify-center bg-background p-6 text-center" data-page-state="error" data-testid="auth-error">
         <div>
           <p className="text-sm font-medium text-destructive">{t("login.loadFailed", { error: auth.error })}</p>
           <Button variant="bare"
@@ -462,7 +462,7 @@ export default function App() {
     : "/chat";
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground" data-page-state="ready">
       <CommandPalette />
       {/* md+: the permanent rail — 240px expanded, a 56px icon rail, or fully
           hidden. Hovering the icon rail only offers the entry's label as a

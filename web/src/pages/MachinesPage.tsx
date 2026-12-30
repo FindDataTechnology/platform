@@ -624,6 +624,7 @@ export function MachinesPage() {
   return (
     <PageShell
       data-testid="machines-page"
+      data-page-state={rosterCode ? "error" : !machines ? "loading" : "ready"}
       title={t("machines.title")}
       titleTestId="machines-page-title"
       actions={
@@ -637,9 +638,12 @@ export function MachinesPage() {
     >
 
       {rosterCode ? (
-        <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground" data-testid="machines-error">
-          {t("machines.rosterError")}
-        </div>
+        <ErrorState
+          data-testid="machines-error"
+          message={t("machines.rosterError")}
+          onRetry={() => void loadRoster()}
+          retryLabel={t("common.retry")}
+        />
       ) : !machines || machines.length === 0 ? (
         <div data-testid="machines-empty">
           <EmptyState

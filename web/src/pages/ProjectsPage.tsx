@@ -16,6 +16,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Folder, FolderOpen, FolderPlus, Loader2, MonitorCog, Pencil, Plus, Server, X } from "lucide-react";
 import { useChatStore, type ClientMessage } from "@platform/core";
 import { PageShell } from "@ds/blocks/page-shell";
+import { ErrorState } from "@/components/ui/states-kit";
 import { useProjectsStore, type ProjectRow } from "@/hooks/useProjectsStore";
 
 interface OverviewDimension {
@@ -267,6 +268,7 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
   return (
     <PageShell
       data-testid="projects-page"
+      data-page-state={loadError && projects.length === 0 ? "error" : loading && projects.length === 0 ? "loading" : "ready"}
       title={t("projectsPage.title")}
       subtitle={t("projectsPage.subtitle")}
       actions={
@@ -385,21 +387,12 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
         )}
 
         {loadError && projects.length === 0 ? (
-          <section
+          <ErrorState
             data-testid="projects-load-error"
-            className="flex flex-col items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-4"
-          >
-            <p className="text-sm text-destructive">
-              {t("projectsPage.loadFailed", { message: loadError })}
-            </p>
-            <button
-              type="button"
-              onClick={() => void load({ force: true })}
-              className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted max-md:min-h-11"
-            >
-              {t("shell.error.retry")}
-            </button>
-          </section>
+            message={t("projectsPage.loadFailed", { message: loadError })}
+            onRetry={() => void load({ force: true })}
+            retryLabel={t("shell.error.retry")}
+          />
         ) : loading && projects.length === 0 ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground" data-testid="projects-loading">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

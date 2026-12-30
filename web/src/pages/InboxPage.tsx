@@ -417,7 +417,11 @@ export function InboxPage() {
         </div>
       }
     >
-      <div className="w-full px-4 pb-10 md:px-6" data-testid="inbox-page">
+      <div
+        className="w-full px-4 pb-10 md:px-6"
+        data-testid="inbox-page"
+        data-page-state={error ? "error" : loading && !payload ? "loading" : "ready"}
+      >
         {error ? (
           <ErrorState message={t("inbox.loadError", { message: error })} onRetry={() => void load()} retryLabel={t("inbox.refresh")} />
         ) : loading && !payload ? (
