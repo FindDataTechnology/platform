@@ -87,11 +87,15 @@ user_stories:
       - id: A1
         given: 我在手机浏览器、小程序、原生任一端登录同一账号
         when: 我打开首页
-        then: 底部导航项位次与命名一致，且「对话/待办/工作/控制面」四项在两端都可到达
+        then: 底部导航按内核 MOBILE_PRIMARY_SLUGS 给出「对话 / 项目 / 机器 / 待办」四格，且每一格在该端都落到一个已注册的页面或路由
       - id: A2
         given: 我从深链进入任一内页
         when: 我按返回
         then: 回到进入前的导航栈位置而非首页根，且不出现白屏
+      - id: A3
+        given: 某一端还没有某个入口对应的页面
+        when: 我跑三端对账门
+        then: 报告点名缺的是哪一端的哪一格以及原因（ready=false 必须带 pendingReason），不许用更短的底栏糊过去
 
   - id: S-mobile-chat-parity
     as_a: 手机重度使用者
