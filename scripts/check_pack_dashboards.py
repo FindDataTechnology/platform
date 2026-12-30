@@ -44,12 +44,14 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--packs-dir", default=str(PACKS_DIR), help="packs root to scan (default: repo packs/)")
     args = ap.parse_args()
+    packs_dir = Path(args.packs_dir)
 
     failures: list[str] = []
     generated = 0
     legacy: list[str] = []
-    for manifest_path in sorted(PACKS_DIR.glob("*/manifest.json")):
+    for manifest_path in sorted(packs_dir.glob("*/manifest.json")):
         pack_id = manifest_path.parent.name
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         dashboards = manifest.get("dashboards") if isinstance(manifest.get("dashboards"), list) else []

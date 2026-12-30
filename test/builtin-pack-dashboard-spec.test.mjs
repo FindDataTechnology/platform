@@ -46,7 +46,7 @@ test("注册表：生成的 pack 看板 renderMode=workbench、带 digest、来�
     manifest: JSON.parse(fs.readFileSync(path.join(PACKS, packId, "manifest.json"), "utf8")),
   }));
   const registry = buildCapabilityRegistry({ builtins: [], packs });
-  const boards = registry.capabilities.dashboards.filter((d) => d.renderMode === "workbench");
+  const boards = registry.capabilities.dashboards.filter((d) => d.source === "pack" && d.renderMode === "workbench");
   assert.equal(boards.length, packs.length);
   for (const board of boards) {
     assert.equal(board.source, "pack");
