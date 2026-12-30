@@ -122,8 +122,8 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 | 事项 | 实测 |
 |---|---|
-| 账本 | Mac 本机 PG17 `100.64.0.2:5432`，库 `facet_work`、schema `fleet`（role `fleetwork`，hba 只放行 `100.64.0.0/10`） |
-| Windows 侧连通 | `Test-NetConnection 100.64.0.2:5432` → True；`facet work list --space tide` 读出 458 张卡（与 Mac 同一份） |
+| 账本 | Mac 本机 PG17 `<mac-tailnet-ip>:5432`，库 `facet_work`、schema `fleet`（role `fleetwork`，hba 只放行 tailnet 私有网段） |
+| Windows 侧连通 | `Test-NetConnection <mac-tailnet-ip>:5432` → True；`facet work list --space tide` 读出 458 张卡（与 Mac 同一份） |
 | Windows 侧 CLI | `facet/cli` 在 Mac 构建（esbuild，4.3 MB bundle）→ `npm pack` 1.5 MB tgz → `npm install`（npmmirror）→ `facet --version` = 0.5.6 |
 | 节点登记 | `facet work up --node win-admin --space tide --capabilities windows,lean,ngspice,cql`，20s 内 3 次 tick `ok:true backend=postgres` |
 | 节点可见面 | Mac `facet work nodes --space tide`：`win-admin win32 online cql,lean,ngspice,windows`，与 `win-xinru2/3`、`win-chengsi` 并列 |
