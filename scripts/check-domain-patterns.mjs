@@ -39,7 +39,7 @@ if (asJson) {
 } else {
   for (const e of res.errors) console.log(`ERROR ${e.code}${e.file ? ` (${e.file})` : ""}: ${e.message}`);
   for (const w of res.warnings) console.log(`WARN  ${w.code}${w.file ? ` (${w.file})` : ""}: ${w.message}`);
-  console.log(`patterns=${res.counts.patterns} versions=${res.counts.versions} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned} behind=${res.counts.behind} exempt=${res.counts.exempt} module-gap=${moduleCoverage.counts.gap ?? 0} module-missing=${moduleCoverage.counts.missing ?? 0} module-stale=${moduleCoverage.counts.stale ?? 0} module-blocked=${moduleCoverage.counts.moduleBlocked ?? 0} contract-gap=${moduleCoverage.counts.contractGap ?? 0} contract-missing=${moduleCoverage.counts.contractMissing ?? 0} contract-stale=${moduleCoverage.counts.contractStale ?? 0}`);
+  console.log(`patterns=${res.counts.patterns} versions=${res.counts.versions} domains=${res.counts.domains} pinned=${res.counts.pinned} unpinned=${res.counts.unpinned} behind=${res.counts.behind} exempt=${res.counts.exempt} module-gap=${moduleCoverage.counts.gap ?? 0} module-missing=${moduleCoverage.counts.missing ?? 0} module-stale=${moduleCoverage.counts.stale ?? 0} module-blocked=${moduleCoverage.counts.moduleBlocked ?? 0} module-pending=${moduleCoverage.counts.pending ?? 0} module-implemented=${moduleCoverage.counts.implemented ?? 0} contract-gap=${moduleCoverage.counts.contractGap ?? 0} contract-missing=${moduleCoverage.counts.contractMissing ?? 0} contract-stale=${moduleCoverage.counts.contractStale ?? 0}`);
   if (moduleCoverage.ok === false) {
     for (const r of moduleCoverage.rows) {
       if (r.status === "gap" || r.status === "blocked" || r.status === "unpinned") {

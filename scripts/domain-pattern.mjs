@@ -102,7 +102,7 @@ function main() {
       printIssues("校验警告", res.warnings);
       console.log(`范式 ${res.counts.patterns} 套（${res.counts.versions} 个版本）；领域 ${res.counts.domains} 个；已 pin ${res.counts.pinned}，未 pin ${res.counts.unpinned}，版本落后 ${res.counts.behind}，豁免 ${res.counts.exempt}`);
     }
-    const strictFail = args.strict && res.unpinned.length > 0;
+    const strictFail = args.strict && (res.unpinned.length > 0 || res.behind.length > 0);
     process.exit(!res.ok || strictFail ? 1 : 0);
   }
 
@@ -202,7 +202,7 @@ function main() {
       else if (portfolio.error) console.error(`verify --all 失败：${portfolio.error}`);
       else {
         const c = portfolio.counts;
-        console.log(`全量 verify：${c.domains} 个领域  ok=${c.ok} gap=${c.gap} exempt=${c.exempt} unpinned=${c.unpinned}  gates pass=${c.gatePass} gap=${c.gateGap} pending=${c.gatePending} exempt=${c.gateExempt}  module-gap=${c.moduleGap ?? 0} missing=${c.moduleMissing ?? 0} stale=${c.moduleStale ?? 0} blocked=${c.moduleBlocked ?? 0}`);
+        console.log(`全量 verify：${c.domains} 个领域  ok=${c.ok} gap=${c.gap} exempt=${c.exempt} unpinned=${c.unpinned}  gates pass=${c.gatePass} gap=${c.gateGap} pending=${c.gatePending} exempt=${c.gateExempt}  module-gap=${c.moduleGap ?? 0} missing=${c.moduleMissing ?? 0} stale=${c.moduleStale ?? 0} blocked=${c.moduleBlocked ?? 0}  modules pending=${c.modulePending ?? 0} implemented=${c.moduleImplemented ?? 0}`);
         for (const r of portfolio.rows) {
           const open = r.openGates.length ? `  open=${r.openGates.map((g) => `${g.id}(${g.status})`).join(",")}` : "";
           const mod = r.moduleMissing || r.moduleStale || r.moduleBlocked ? `  modules=${r.modulesStatus}(missing=${r.moduleMissing},stale=${r.moduleStale},blocked=${r.moduleBlocked})` : "";
@@ -252,7 +252,7 @@ function main() {
         if (report.moduleFiles) {
           const mf = report.moduleFiles;
           const ct = mf.contract ? ` contract=${mf.contract.status}` : "";
-          console.log(`  [module-files:${mf.status}] total=${mf.total} missing=${mf.missing} stale=${mf.stale} blocked=${mf.blocked} exempt=${mf.exempt}${ct}`);
+          console.log(`  [module-files:${mf.status}] total=${mf.total} missing=${mf.missing} stale=${mf.stale} blocked=${mf.blocked} exempt=${mf.exempt} pending=${mf.pending ?? 0} implemented=${mf.implemented ?? 0}${ct}`);
         }
         for (const g of report.gates || []) console.log(`  [gate:${g.status}] ${g.id}: ${g.detail}`);
         if (report.stories) console.log(`  故事：total=${report.stories.total} ready=${report.stories.ready} verified=${report.stories.verified} draft=${report.stories.draft} other=${report.stories.other}`);
