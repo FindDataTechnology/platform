@@ -1401,6 +1401,37 @@ export function detectQuotaNotice(text) {
 }
 
 /**
+ * 从额度提示里读出"什么时候恢复"。
+ *
+ * 为什么必须做：`quota_exhausted` 现在和一次真失败在台账里几乎一样（都是
+ * `predicate_failed`，只差 failureClass 一个字符串），而额度冷却动辄几天。
+ * 运营看到卡死了得能分清"等到 1 月 5 日 04:53 自己会好"和"这里真坏了"。
+ *
+ * 只认两种明确写法，读不出就返回 null —— 不猜：
+ *   · 绝对时间：`2026-01-05T04:53` / `2026-01-05 04:53`
+ *   · 月日时钟：`预计1月5日 04:53 恢复`
+ * 结果必须落在 (now, now + maxAheadMs] 内；不带年份的写法按"还没到的那个时刻"理解。
+ */
+export function parseQuotaResetAt(text, { nowMs = Date.now(), maxAheadMs = 7 * 86_400_000 } = {}) {
+  const raw = decodeQuotaText(String(text ?? ""));
+  if (!raw) return null;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const candidates = [];
+  const abs = raw.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (abs) candidates.push(new Date(`${abs[1]}-${abs[2]}-${abs[3]}T${abs[4]}:${abs[5]}:00`).getTime());
+  const md = raw.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(\d{1,2})\s*[:：]\s*(\d{1,2})/);
+  if (md) {
+    const base = new Date(now);
+    for (const year of [base.getFullYear(), base.getFullYear() + 1]) {
+      candidates.push(new Date(year, Number(md[1]) - 1, Number(md[2]), Number(md[3]), Number(md[4]), 0, 0).getTime());
+    }
+  }
+  const ahead = candidates.filter((t) => Number.isFinite(t) && t > now && t - now <= maxAheadMs);
+  if (ahead.length === 0) return null;
+  return new Date(Math.min(...ahead)).toISOString();
+}
+
+/**
  * Parse the optional structured closing declaration requested by the prompt:
  *   RESULT: done|blocked|incomplete|failed
  *   REASON: <one-line reason>
@@ -2199,15 +2230,35 @@ export function createWorkEngine({
     task.failureReason = verdict.outcome === "pass"
       ? null
       : (typeof evidence.error === "string" && evidence.error ? evidence.error.slice(0, 500) : null);
+    // 额度用尽不是"这次做错了"，是"账号暂时开不了工"。把恢复时间记在卡面上，
+    // 否则一次几天的额度冷却和一次真失败在台账里长得一模一样。
+    task.failureRetryAt = null;
+    if (task.failureClass === "quota_exhausted") {
+      const quotaText = `${typeof evidence.error === "string" ? evidence.error : ""}\n${typeof evidence.output === "string" ? evidence.output : ""}`;
+      task.failureRetryAt = parseQuotaResetAt(quotaText, { nowMs });
+    }
     task.evidence = { verdict, at: iso(nowMs), executor: executor.name };
     const capped = task.cadence?.maxRuns != null && task.runs >= task.cadence.maxRuns;
     const terminalOneShot = !task.cadence || task.cadence.kind === "at";
+    const retryAtMs = task.failureRetryAt ? Date.parse(task.failureRetryAt) : null;
+    const retryAtValid = Number.isFinite(retryAtMs);
     if (capped || terminalOneShot) {
-      patch(task, finalState, { nextAt: null, lastRunState: finalState });
-      store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, reason: capped ? "max_runs" : "one_shot" });
+      // 一次性卡撞上额度冷却时不再永久判死：按恢复时间重排一次（最多两次），
+      // 到点自己再试；读不出恢复时间、或重排次数用尽，就老实保持终态，不假装能自愈。
+      if (!capped && retryAtValid && (task.quotaRearms ?? 0) < 2) {
+        task.quotaRearms = (task.quotaRearms ?? 0) + 1;
+        patch(task, "pending", { nextAt: iso(retryAtMs), lastRunState: finalState });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, nextAt: task.nextAt, reason: "quota_rearm" });
+      } else {
+        patch(task, finalState, { nextAt: null, lastRunState: finalState });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, reason: capped ? "max_runs" : "one_shot" });
+      }
     } else {
+      const due = nextOccurrence(task.cadence, nowMs) ?? nowMs;
+      // 冷却期内的循环重试只是白烧账本行，下一次按恢复时间推。
+      const effectiveNext = retryAtValid ? Math.max(due, retryAtMs) : due;
       patch(task, "pending", {
-        nextAt: iso(nextOccurrence(task.cadence, nowMs) ?? nowMs),
+        nextAt: iso(effectiveNext),
         lastRunState: finalState,
       });
       store.append("settlement", {
@@ -2215,7 +2266,7 @@ export function createWorkEngine({
         at: nowMs,
         state: finalState,
         nextAt: task.nextAt,
-        reason: finalState === "committed" ? "recurring" : "recurring_failed",
+        reason: finalState === "committed" ? "recurring" : retryAtValid ? "quota_backoff" : "recurring_failed",
       });
     }
     return { taskId: task.id, state: finalState, verdict: verdict.outcome, executor: executor.name, skipped: false };
