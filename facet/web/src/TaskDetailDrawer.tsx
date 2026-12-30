@@ -17,10 +17,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { ErrorState, SkeletonList } from "@/components/ui/states-kit";
-import { StatusPill } from "@/components/ui/status-pill";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { ConfirmDialog } from "@platform/core/shared/components/ui/confirm-dialog";
+import { ErrorState, SkeletonList } from "@platform/core/shared/components/ui/states-kit";
+import { StatusPill } from "@platform/core/shared/components/ui/status-pill";
 // The card timeline's ordering / 20-row cap / latest-gate guarantee is a tested
 // model contract (human-board-model.mjs, pinned by node --test); the drawer only
 // maps the ledger's nested `detail` onto it and renders the result. The model

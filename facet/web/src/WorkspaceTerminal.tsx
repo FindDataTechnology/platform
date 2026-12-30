@@ -1,14 +1,15 @@
-// ── Facet workspace terminal — real PTY rendered with xterm.js ───────────────
+// ── Facet workspace terminal — real PTY rendered through the FD terminal adapter ──
 //
 // Talks to /api/acp-chat/workspace/pty (SSE output + input/resize/cancel POSTs).
 // The shell session survives tab switches because WorkspacePanel keeps this
 // component mounted once visited; only unmount/cwd change/restart kills it.
+//
+// Rendering/lifecycle of xterm.js lives in `@finddatatechnology/facet-components/adapters/terminal`
+// (lazy load + `--fc-*` theme); this file owns only the PTY wiring.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FitAddon } from "@xterm/addon-fit";
-import { Terminal as XTerm } from "@xterm/xterm";
 import { Eraser, Loader2, RefreshCw, Square } from "lucide-react";
-import "@xterm/xterm/css/xterm.css";
+import { TerminalSurface, type TerminalHandle } from "@finddatatechnology/facet-components/adapters/terminal";
 import { cancelAcpPty, resizeAcpPty, sendAcpPtyInput, streamAcpPty } from "./lib/acp-chat-client";
 import { lt, ltFmt } from "./local-i18n";
 
@@ -25,9 +26,7 @@ function errorMessage(err: unknown): string {
 }
 
 export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const termRef = useRef<XTerm | null>(null);
-  const fitRef = useRef<FitAddon | null>(null);
+  const handleRef = useRef<TerminalHandle | null>(null);
   const runIdRef = useRef<string | null>(null);
   const pendingInputRef = useRef<string[]>([]);
   const stopRequestedRef = useRef(false);
@@ -35,76 +34,28 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
   const [exitInfo, setExitInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [generation, setGeneration] = useState(0);
+  const [handle, setHandle] = useState<TerminalHandle | null>(null);
 
-  const fitTerminal = useCallback(() => {
-    const term = termRef.current;
-    const fit = fitRef.current;
-    const host = hostRef.current;
-    if (!term || !fit || !host) return;
-    const rect = host.getBoundingClientRect();
-    if (rect.width < 40 || rect.height < 40) return;
-    try {
-      const dims = fit.proposeDimensions();
-      if (dims && dims.cols >= 20 && dims.rows >= 2) fit.fit();
-    } catch {
-      /* hidden or not measured yet */
-    }
+  const handleReady = useCallback((next: TerminalHandle) => {
+    handleRef.current = next;
+    setHandle(next);
   }, []);
 
+  const handleRuntimeError = useCallback((message: string) => {
+    setStatus("error");
+    setError(message);
+  }, []);
+
+  // PTY session: starts once the terminal runtime is ready and tears down with
+  // the session (unmount / cwd change / restart changes the handle).
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
+    const term = handle;
+    if (!term) return undefined;
     stopRequestedRef.current = false;
     pendingInputRef.current = [];
     setStatus("connecting");
     setExitInfo(null);
     setError(null);
-
-    const term = new XTerm({
-      cursorBlink: true,
-      fontSize: 11,
-      lineHeight: 1.25,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-      scrollback: 5000,
-      allowTransparency: false,
-      theme: {
-        background: "#0f1117",
-        foreground: "#e2e8f0",
-        cursor: "#7dd3fc",
-        selectionBackground: "#334155",
-        black: "#0f1117",
-        brightBlack: "#64748b",
-        red: "#fca5a5",
-        brightRed: "#fecaca",
-        green: "#86efac",
-        brightGreen: "#bbf7d0",
-        yellow: "#fde68a",
-        brightYellow: "#fef08a",
-        blue: "#93c5fd",
-        brightBlue: "#bfdbfe",
-        magenta: "#f0abfc",
-        brightMagenta: "#f5d0fe",
-        cyan: "#67e8f9",
-        brightCyan: "#a5f3fc",
-        white: "#e2e8f0",
-        brightWhite: "#f8fafc",
-      },
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(host);
-    term.element?.setAttribute("data-session-generation", String(generation));
-    termRef.current = term;
-    fitRef.current = fit;
-    const rect = host.getBoundingClientRect();
-    if (rect.width >= 40 && rect.height >= 40) {
-      try {
-        fit.fit();
-      } catch {
-        /* ignore initial measurement failure */
-      }
-    }
-    if (term.cols < 20 || term.rows < 2) term.resize(80, 24);
 
     const controller = new AbortController();
     let disposed = false;
@@ -133,7 +84,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
       inputBuffer = "";
       enqueueInput(id, chunk);
     };
-    const dataDisp = term.onData((data) => {
+    const offData = term.onData((data) => {
       const id = runIdRef.current;
       if (!id) {
         pendingInputRef.current.push(data);
@@ -147,7 +98,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
         }, 4);
       }
     });
-    const resizeDisp = term.onResize(({ cols, rows }) => {
+    const offResize = term.onResize(({ cols, rows }) => {
       const id = runIdRef.current;
       if (id) void resizeAcpPty(id, cols, rows).catch(() => {});
     });
@@ -190,11 +141,6 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
       }
     })();
 
-    const onWindowResize = () => fitTerminal();
-    window.addEventListener("resize", onWindowResize);
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fitTerminal()) : null;
-    observer?.observe(host);
-
     return () => {
       disposed = true;
       if (inputTimer !== null) window.clearTimeout(inputTimer);
@@ -202,32 +148,25 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
       inputBuffer = "";
       const trailingId = runIdRef.current;
       if (trailing && trailingId) enqueueInput(trailingId, trailing);
-      observer?.disconnect();
-      window.removeEventListener("resize", onWindowResize);
-      dataDisp.dispose();
-      resizeDisp.dispose();
+      offData();
+      offResize();
       const id = runIdRef.current;
       runIdRef.current = null;
       if (id) void cancelAcpPty(id).catch(() => {});
       controller.abort();
-      try {
-        term.dispose();
-      } catch {
-        /* already disposed */
-      }
-      termRef.current = null;
-      fitRef.current = null;
+      if (handleRef.current === term) handleRef.current = null;
     };
-  }, [cwd, generation, fitTerminal]);
+  }, [cwd, handle]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: handle 变化要重新 fit/focus 新终端；真正被读的是 handleRef.current，ref 不在 lint 的依赖视野里。
   useEffect(() => {
-    if (!active) return;
+    if (!active) return undefined;
     const raf = requestAnimationFrame(() => {
-      fitTerminal();
-      termRef.current?.focus();
+      handleRef.current?.fit();
+      handleRef.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
-  }, [active, fitTerminal]);
+  }, [active, handle]);
 
   const handleStop = async () => {
     stopRequestedRef.current = true;
@@ -241,10 +180,19 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
   };
 
   const handleClear = () => {
-    const term = termRef.current;
+    const term = handleRef.current;
     if (!term) return;
     term.clear();
     term.focus();
+  };
+
+  const restart = () => {
+    setHandle(null);
+    handleRef.current = null;
+    setStatus("connecting");
+    setExitInfo(null);
+    setError(null);
+    setGeneration((value) => value + 1);
   };
 
   const statusLabel =
@@ -296,7 +244,7 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
           ) : null}
           <button
             type="button"
-            onClick={() => setGeneration((value) => value + 1)}
+            onClick={restart}
             className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
             data-testid="acp-terminal-restart"
             title={lt("重启终端")}
@@ -306,12 +254,16 @@ export function WorkspaceTerminal({ cwd, active }: WorkspaceTerminalProps) {
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden bg-[#0f1117] px-1 py-0.5">
-        <div
-          ref={hostRef}
-          className="h-full w-full [&_.xterm]:h-full [&_.xterm-viewport]:bg-transparent"
-          data-testid="acp-terminal-output"
-          onClick={() => termRef.current?.focus()}
+      <div
+        className="min-h-0 flex-1 overflow-hidden px-1 py-0.5"
+        data-testid="acp-terminal-output"
+        onClick={() => handleRef.current?.focus()}
+      >
+        <TerminalSurface
+          key={`${cwd}:${generation}`}
+          className="h-full w-full [&_.xterm]:h-full"
+          onReady={handleReady}
+          onError={handleRuntimeError}
         />
       </div>
     </div>

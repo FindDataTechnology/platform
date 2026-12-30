@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { localizeAbilityDescription, localizeAbilityLabel } from "@/lib/localizedContent";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { localizeAbilityDescription, localizeAbilityLabel } from "@platform/core/shared/lib/localizedContent";
 
 type Ability = {
   id: string;

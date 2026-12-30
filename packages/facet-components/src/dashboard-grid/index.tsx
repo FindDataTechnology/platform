@@ -28,7 +28,8 @@ import {
   saveOrder,
 } from "./layout";
 import { PERIOD_OPTIONS, isPeriodToken, periodLabel, periodRange, resolvePeriod, type PeriodRange, type PeriodToken } from "./period";
-import { sparklineAreaPath, sparklineDirection, sparklinePath } from "./sparkline";
+import { sparklineDirection } from "./sparkline";
+import { Sparkline as KpiSparkline } from "../adapters/echarts/sparkline";
 
 export type { PeriodRange, PeriodToken } from "./period";
 export type { LayoutItem } from "./layout";
@@ -74,49 +75,6 @@ function trendColor(dir: KPITrend["dir"]): string {
   if (dir === "up") return v("kpi-trend-up-color");
   if (dir === "down") return v("kpi-trend-down-color");
   return v("kpi-trend-neutral-color");
-}
-
-function Sparkline({ values }: { values: readonly number[] }) {
-  const width = 60;
-  const height = 20;
-  const line = sparklinePath(values, { width, height });
-  const area = sparklineAreaPath(values, { width, height });
-  if (!line) return null;
-  const gradientId = `fc-spark-${Math.abs(hash(values.join(",")))}`;
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      width="var(--fc-kpi-sparkline-width)"
-      height="var(--fc-kpi-sparkline-height)"
-      aria-hidden="true"
-      focusable="false"
-      style={{ display: "block", overflow: "visible", flex: "0 0 auto" }}
-    >
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={v("kpi-sparkline-color")} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={v("kpi-sparkline-color")} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {area ? <path d={area} fill={`url(#${gradientId})`} stroke="none" /> : null}
-      <path
-        d={line}
-        fill="none"
-        stroke={v("kpi-sparkline-color")}
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function hash(input: string): number {
-  let value = 0;
-  for (let index = 0; index < input.length; index += 1) {
-    value = (value * 31 + input.charCodeAt(index)) | 0;
-  }
-  return value;
 }
 
 function KPICard({ metric, index, testId }: { metric: KPIMetric; index: number; testId?: string }) {
@@ -180,7 +138,9 @@ function KPICard({ metric, index, testId }: { metric: KPIMetric; index: number; 
           </span>
           {metric.suffix ? <span style={{ color: v("kpi-label-color"), ...font("md") }}>{metric.suffix}</span> : null}
         </div>
-        {metric.sparkline && metric.sparkline.length > 1 ? <Sparkline values={metric.sparkline} /> : null}
+        {metric.sparkline && metric.sparkline.length > 1 ? (
+          <KpiSparkline values={metric.sparkline} width={60} height={20} tone="primary" testId="facet-kpi-sparkline" />
+        ) : null}
       </div>
 
       {trend || metric.hint ? (

@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StatusPill } from "@/components/ui/status-pill";
+import { StatusPill } from "@platform/core/shared/components/ui/status-pill";
 import {
   coveragePercent,
   projectBenchOverview,

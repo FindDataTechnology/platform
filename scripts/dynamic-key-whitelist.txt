@@ -27,3 +27,4 @@ notice.key  # app (tabs) chat mode: notice banner key from chatFailMessageKey() 
 entry.i18nKey  # MobileTabBar: 四格 tab 的文案键来自内核保留面（nav.* 由 surfaces 声明） · 2026-12-31
 row.statusKey  # TideBoardPage: 行状态键由 /api/tide/board 载荷给出（tideBoard.statuses.*） · 2026-12-31
 row.gateKey    # TideBoardPage: 闸门结论键由 /api/tide/board 载荷给出（tideBoard.gates.*） · 2026-12-31
+item.labelKey  # nav-model: 主行/控制台导航项的文案键存在 NavEntry.labelKey 字段（唯一声明，不逐项写死）· 2026-12-31

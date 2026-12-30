@@ -1459,6 +1459,13 @@ export function detectQuotaNotice(text) {
 }
 
 /**
+ * 额度提示没有明确恢复时刻时（例如豆包 ACP 的“本月额度已用完”），
+ * 不把它当长期冷却直接判死：等一个短冷却后自动重发同一张卡（最多两次）。
+ * 这是「再发一条消息就会继续」的 ACP 行为在 work 台账里的落点。
+ */
+export const QUOTA_REARM_NO_ETA_MS = 30_000;
+
+/**
  * 从额度提示里读出"什么时候恢复"。
  *
  * 为什么必须做：`quota_exhausted` 现在和一次真失败在台账里几乎一样（都是
@@ -2326,12 +2333,14 @@ export function createWorkEngine({
     const retryAtMs = task.failureRetryAt ? Date.parse(task.failureRetryAt) : null;
     const retryAtValid = Number.isFinite(retryAtMs);
     if (capped || terminalOneShot) {
-      // 一次性卡撞上额度冷却时不再永久判死：按恢复时间重排一次（最多两次），
-      // 到点自己再试；读不出恢复时间、或重排次数用尽，就老实保持终态，不假装能自愈。
-      if (!capped && retryAtValid && (task.quotaRearms ?? 0) < 2) {
+      // 一次性卡撞上额度不足时不再永久判死：能解析恢复时刻就按恢复时刻重排；
+      // ACP 的“本月额度已用完”这类没有时间戳的提示往往是临时的，再发一轮就能继续，
+      // 按短冷却（QUOTA_REARM_NO_ETA_MS）重排同一张卡，最多两次，仍读不出/用尽才保持终态。
+      if (!capped && task.failureClass === "quota_exhausted" && (task.quotaRearms ?? 0) < 2) {
         task.quotaRearms = (task.quotaRearms ?? 0) + 1;
-        patch(task, "pending", { nextAt: iso(retryAtMs), lastRunState: finalState });
-        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, nextAt: task.nextAt, reason: "quota_rearm" });
+        const nextMs = retryAtValid ? retryAtMs : nowMs + QUOTA_REARM_NO_ETA_MS;
+        patch(task, "pending", { nextAt: iso(nextMs), lastRunState: finalState });
+        store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, nextAt: task.nextAt, reason: retryAtValid ? "quota_rearm" : "quota_rearm_no_eta" });
       } else {
         patch(task, finalState, { nextAt: null, lastRunState: finalState });
         store.append("settlement", { taskId: task.id, at: nowMs, state: finalState, ...failureClassField, reason: capped ? "max_runs" : "one_shot" });

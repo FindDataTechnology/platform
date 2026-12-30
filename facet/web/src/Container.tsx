@@ -13,7 +13,7 @@
 //
 // Both cap at 1600px: past that, more pixels stop helping legibility.
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "@platform/core/shared/lib/utils";
 
 const MAX = "max-w-[1600px]";
 

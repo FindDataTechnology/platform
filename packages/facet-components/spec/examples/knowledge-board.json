@@ -1,0 +1,28 @@
+{
+  "schema": "workbench-spec/1",
+  "id": "knowledge-board",
+  "surface": "dashboard",
+  "domain": "data-ontology",
+  "title": "知识 · 本体与评测",
+  "sources": { "ops": "/api/solutions/data-ontology/ops" },
+  "groups": [
+    {
+      "id": "ontology",
+      "title": "本体",
+      "widgets": [
+        { "id": "entities", "type": "table", "title": "实体列表", "ability": "ontology-entity-query", "op": "ontology.entities", "gate": "dashboard.read", "span": { "col": 2 }, "rowKey": "id", "columns": [ { "key": "name", "header": "实体" }, { "key": "type", "header": "类型" } ] },
+        { "id": "relations", "type": "graph", "title": "关系图谱", "ability": "ontology-entity-query", "op": "ontology.relations", "gate": "dashboard.read", "span": { "col": 2 } }
+      ]
+    },
+    {
+      "id": "bench",
+      "title": "评测与网关",
+      "widgets": [
+        { "id": "pass-rate", "type": "metric", "title": "通过率", "ability": "bench-eval-query", "op": "bench.pass-rate", "gate": "dashboard.read", "span": { "col": 1 } },
+        { "id": "batches", "type": "log-viewer", "title": "批次日志", "ability": "bench-eval-query", "op": "bench.batches", "gate": "dashboard.read", "span": { "col": 2 } },
+        { "id": "gw-health", "type": "status-grid", "title": "网关目录健康", "ability": "facet-gateway-operations", "op": "gateway.catalog-health", "gate": "dashboard.read", "span": { "col": 1 } },
+        { "id": "note", "type": "text", "title": "口径", "static": true, "span": { "col": 3 }, "text": "通过率取最近一次已完成批次；批次日志按时间倒序。" }
+      ]
+    }
+  ]
+}

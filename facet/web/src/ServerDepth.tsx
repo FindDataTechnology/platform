@@ -5,8 +5,8 @@
 // 第二个浏览面。留下的是目录页真正在用的深度视图。
 
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/packs/Badge";
-import { useLanguage } from "@/i18n/useLanguage";
+import { Badge } from "@platform/core/shared/components/packs/Badge";
+import { useLanguage } from "@platform/core/shared/i18n/useLanguage";
 import { useTranslation } from "react-i18next";
 import { descriptionExceedsPreview, filterTools, groupAnchorId, groupToolsByPrefix, jumpTargets } from "./mcpDepthTools";
 

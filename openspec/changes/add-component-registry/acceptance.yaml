@@ -1,0 +1,36 @@
+# add-component-registry 的场景声明（story-evidence-binding 格式）。
+# 判据为仓内可复跑命令；实现落地后由 sprint 的证据阶段执行。
+scenarios:
+  # us-component-registry
+  - story: us-component-registry
+    scenario: ac-cr-1
+    kind: command-succeeds
+    target: 'node scripts/check-component-registry.mjs'
+    expect: "pass"
+  - story: us-component-registry
+    scenario: ac-cr-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/registry/test/gate.test.mjs --test-name-pattern "UNREGISTERED_DEPENDENCY"'
+    expect: "pass"
+  - story: us-component-registry
+    scenario: ac-cr-3
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/registry/test/gate.test.mjs --test-name-pattern "DUPLICATE_RUNTIME"'
+    expect: "pass"
+
+  # us-surface-budget
+  - story: us-surface-budget
+    scenario: ac-sb-1
+    kind: command-succeeds
+    target: 'node scripts/check-surface-budget.mjs --json'
+    expect: "pass"
+  - story: us-surface-budget
+    scenario: ac-sb-2
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/registry/test/budget.test.mjs --test-name-pattern "BUDGET_EXCEEDED"'
+    expect: "pass"
+  - story: us-surface-budget
+    scenario: ac-sb-3
+    kind: command-succeeds
+    target: 'node --test packages/facet-components/registry/test/budget.test.mjs --test-name-pattern "HEAVY_DEP_SYNC_IMPORT"'
+    expect: "pass"

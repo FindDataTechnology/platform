@@ -98,6 +98,13 @@ import { registerAgentMonitoringRoutes } from "./agent-monitoring.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerAbilityCallRoutes } from "./ability-call-routes.js";
+import { registerAbilityOpsRoutes } from "./ability-ops-routes.js";
+import { defaultAbilityOpsProviders } from "../lib/ability-ops.js";
+import { boardSkillOps } from "../lib/board-ops.js";
+import { createAbilityCallStore } from "../lib/ability-call-store.js";
+import { createDashboardAuthorizer } from "./dashboard-rbac.js";
+import { registerWorkbenchSpecRoutes } from "./workbench-spec-routes.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
 import { registerConnectorRoutes } from "../server/routes/connector.js";
 import { registerWorkbenchRoutes } from "./workbench-routes.js";
@@ -246,16 +253,29 @@ try {
   // 内置 pack 的静态看板也物化到 PLATFORM_DATA_DIR/pack-dashboards，否则
   // /api/dashboards 已经列出 pack:<id>:<dashboard> 但 /api/pack-dashboard/... 会 404。
   // 只处理内置包（固定四个），避免触碰市场/用户自装的看板资产。
-  for (const packId of BUILTIN_PACK_IDS) {
+  // 物化范围 = 所有「已装且声明了看板」的 pack，不只是固定内置包：市场/自装 pack
+  // 装进 installed_packs 后 /api/dashboards 已经列出它的 board，若不物化，
+  // /api/pack-dashboard/... 会 404（模型训练看板就踩过这个）。写入全程只落在
+  // PLATFORM_DATA_DIR/pack-dashboards/<packId>/，不碰 pack 源码。
+  let installedForBoards = [];
+  try {
+    installedForBoards = db.listInstalledPacks() ?? [];
+  } catch (err) {
+    console.warn(`[packs] installed list unreadable; dashboard materialize limited to builtins: ${err?.message || err}`);
+    installedForBoards = BUILTIN_PACK_IDS.map((packId) => ({ packId, manifest: db.getInstalledPack(packId)?.manifest }));
+  }
+  for (const row of installedForBoards) {
+    const packId = row?.packId ?? row?.pack_id ?? row?.id;
+    if (!packId) continue;
     try {
-      const row = db.getInstalledPack(packId);
-      if (!row?.manifest) continue;
-      const plan = planPackDashboards(row.manifest);
+      const manifest = row?.manifest ?? db.getInstalledPack(packId)?.manifest;
+      if (!manifest) continue;
+      const plan = planPackDashboards(manifest);
       if (plan.ok && plan.dashboards.length > 0) {
         materializePackDashboards({ baseDir: storeDir(DASHBOARD_STORE_SUBDIR), packId, plans: plan.dashboards });
       }
     } catch (err) {
-      console.warn(`[packs] builtin dashboard materialize '${packId}' skipped: ${err?.message || err}`);
+      console.warn(`[packs] dashboard materialize '${packId}' skipped: ${err?.message || err}`);
     }
   }
   // 领域能力方案技能依赖的 MCP 声明（packs/domain-mcp-*）跟着镜像启动刷新；
@@ -334,6 +354,22 @@ const rbacDbUrl = facetPgUrl() || (() => {
   return `postgresql://${auth}${host}:${port}/${db}`;
 })();
 const rbacPool = rbacDbUrl ? new pg.Pool({ connectionString: rbacDbUrl, max: 4, connectionTimeoutMillis: 3000 }) : null;
+// 永忆页库（fd_memory）与 facet 台账是同一个 PG 实例的两个库：连接参数照抄，
+// 只换库名。永忆的主体（memory.pages / writes / page_links）在这个库里，看板
+// 报"记忆页"时必须读它——读 facet 库里的协作摘要会把 1,183 报成 11。
+// FD_MEMORY_PG_URI 可显式覆盖（另一台机器上永忆单独部署时）。
+const memoryDbUrl = (() => {
+  if (process.env.FD_MEMORY_PG_URI) return process.env.FD_MEMORY_PG_URI;
+  if (!rbacDbUrl) return null;
+  try {
+    const url = new URL(rbacDbUrl);
+    url.pathname = "/fd_memory";
+    return url.toString();
+  } catch {
+    return null;
+  }
+})();
+const memoryPool = memoryDbUrl ? new pg.Pool({ connectionString: memoryDbUrl, max: 3, connectionTimeoutMillis: 3000 }) : null;
 if (!rbacPool) console.warn("[rbac] 未配置 PG（facetPgUrl() 为空）：策略面会以 500 呈现，闸走默认档");
 const rbacStore = createRbacStore({
   query: async (sql, params) => {
@@ -447,6 +483,28 @@ registerMypacksRoutes(app, { resolveUser });
 // + dashboards declared by installed packs. Read-only, same auth posture as
 // /api/mypacks; no board link needs hard-coding in product views.
 registerDashboardRoutes(app, { resolveUser, rbacStore });
+// Workbench spec 读面（add-workbench-runtime）：FACET 与壹座的 /workbench/:specId 读同一目录。
+registerWorkbenchSpecRoutes(app);
+// Ability op 读面（add-dashboard-spec-migration / us-dashboard-read-honest）：统一 read envelope。
+registerAbilityOpsRoutes(app, {
+  // 12 条 builtin/layer 平台看板的数据 op（真实本地台账）+ 通用读面 op。
+  providers: {
+    ...defaultAbilityOpsProviders,
+    ...boardSkillOps({
+      query: rbacPool ? (sql, params) => rbacPool.query(sql, params) : null,
+      queryMemory: memoryPool ? (sql, params) => memoryPool.query(sql, params) : null,
+    }),
+  },
+});
+// Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +
+// 统计读面。写入口按事件种类过 dashboard.read / dashboard.run gate（rbacStore 可用时）。
+if (rbacPool) {
+  registerAbilityCallRoutes(app, {
+    store: createAbilityCallStore({ query: (sql, params) => rbacPool.query(sql, params) }),
+    resolveUser,
+    authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore }) : null,
+  });
+}
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {
   resolveUser,

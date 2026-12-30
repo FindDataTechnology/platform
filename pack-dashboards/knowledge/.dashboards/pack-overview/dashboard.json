@@ -3,14 +3,19 @@
   "entry": "web/index.html",
   "assetsDir": "web",
   "height": 948,
-  "fileCount": 1,
-  "totalBytes": 15526,
-  "hash": "d74a1934b42b22bf4dcafb4757105d93ab5f5f67b8d0169787a4b6ed551aec72",
+  "fileCount": 2,
+  "totalBytes": 6872,
+  "hash": "8c5a84c36f65d31972b04b8ea1b8badc7217ecd3ea576aca0cc84a17a9f6334b",
   "files": [
     {
       "path": "web/index.html",
-      "bytes": 15526,
-      "sha256": "fff4d98da0421ae77217bf124cfad6f91afd0aa3020593f181babdb320c15c5b"
+      "bytes": 2837,
+      "sha256": "e254992c8ef44cef3b129e61bb1c51220445b61650ece459870447bb0d3e3895"
+    },
+    {
+      "path": "web/spec.json",
+      "bytes": 4035,
+      "sha256": "d8a2163c48ce59fee92f002d0fd9d2f577678797aca35e31bf431c3afab54757"
     }
   ]
 }

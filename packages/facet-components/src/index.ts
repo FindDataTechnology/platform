@@ -101,6 +101,54 @@ export type {
   ErrorStateConfig,
 } from "./internal/types";
 
+/* Surfaces: one renderer for workbench / dashboard / entry / detail. */
+export { Surface } from "./surface/surface";
+export type { SurfaceAction, SurfaceProps, SurfaceSpec, SurfaceWidgetState } from "./surface/surface";
+export {
+  SURFACE_KINDS,
+  WIDGET_KINDS,
+  SurfaceSpecError,
+  normalizeSurfaceSpec,
+  specDigest,
+  surfaceAbilities,
+  surfaceWidgets,
+  validateSurfaceSpec,
+} from "./surface/spec.mjs";
+
 /* Adapters (opt-in). */
 export { createTanStackAdapter, resourceQueryOptions, tableQueryKey, tableQueryOptions } from "./adapters/tanstack-query";
 export type { QueryLike, QueryOptionsLike, TanStackAdapter, TanStackBindings } from "./adapters/tanstack-query";
+
+/* Workbench runtime: workbench-spec/1 + provider registry (timeline / status-grid / log-viewer / graph / action-form / iframe). */
+export { Workbench } from "./workbench/index";
+export type {
+  WorkbenchAction,
+  WorkbenchProvenanceEntry,
+  WorkbenchProps,
+  WorkbenchSpec,
+  WorkbenchUnsupportedInfo,
+  WorkbenchWidgetSpec,
+  WorkbenchWidgetState,
+} from "./workbench/index";
+export {
+  WORKBENCH_GATES,
+  WORKBENCH_PROVIDER_WIDGET_TYPES,
+  WORKBENCH_SPEC_SCHEMA,
+  WORKBENCH_SURFACES,
+  WORKBENCH_WIDGET_TYPES,
+  WorkbenchSpecError,
+  declaredSourceUrls,
+  normalizeWorkbenchSpec,
+  validateWorkbenchSpec,
+  widgetBindingState,
+  workbenchAbilities,
+  workbenchGroups,
+  workbenchSpecDigest,
+  workbenchWidgets,
+} from "./workbench/spec.mjs";
+export { PROVIDER_TYPES as WORKBENCH_PROVIDER_TYPES, hasProvider, providerTypes, providerView, stateGate } from "./workbench/providers.mjs";
+export { createProviderRegistry, getProvider, hasProvider as hasRegisteredProvider, listProviders, registerProvider, unregisterProvider } from "./spec/registry";
+export type { ProviderContext, ProviderFn, ProviderView } from "./spec/registry";
+
+export { loadWorkbenchData, wiredWidgetsForData } from "./workbench/data-client";
+export type { WorkbenchProvenance, LoadWorkbenchDataOptions, LoadWorkbenchDataResult, WorkbenchWidgetStateLike } from "./workbench/data-client";

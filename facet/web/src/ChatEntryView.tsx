@@ -19,10 +19,10 @@ import { createElement, useEffect, useState, type ComponentType, type ReactEleme
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { ClientMessage } from "@platform/core";
-import { ChatPage } from "@/pages/ChatPage";
-import { Button } from "@/components/ui/button";
-import { useWebSocket } from "@/hooks/useWebSocket";
-import { useAuthStore } from "@/hooks/useAuth";
+import { ChatPage } from "@platform/core/shared/pages/ChatPage";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { useWebSocket } from "@platform/core/shared/hooks/useWebSocket";
+import { useAuthStore } from "@platform/core/shared/hooks/useAuth";
 
 /** The four shell states, in 壹座 App.tsx's exact order of gates:
  *  authReady → "loading", auth.mode === null (probe failed) → "auth-error",

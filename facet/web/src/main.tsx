@@ -2,8 +2,8 @@
 // sheet and the i18n init (bundled resources, packs.* keys included) are
 // single-sourced there.
 import "./facet.css";
-import "@finddatatechnology/chat-kit/styles.css";
-import { initI18n } from "@/i18n";
+import "@finddatatechnology/facet-components/chat/styles.css";
+import { initI18n } from "@platform/core/shared/i18n";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 

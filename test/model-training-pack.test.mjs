@@ -50,7 +50,7 @@ test("model-training skills embedded in manifest match disk files", () => {
   }
 });
 
-test("model-training dashboard is embedded, disk-synced and exposes live runtime bridge", () => {
+test("model-training dashboard is embedded, disk-synced as workbench-spec/1 with a static preview", () => {
   assert.ok(Array.isArray(manifest.dashboards) && manifest.dashboards.length > 0);
   const board = manifest.dashboards[0];
   assert.equal(board.id, "pack-overview");
@@ -63,16 +63,17 @@ test("model-training dashboard is embedded, disk-synced and exposes live runtime
   assert.ok(html.includes("模型训练"));
   assert.ok(html.includes("全局 Ability"));
   assert.ok(html.includes("model-training-lineage"));
-  for (const marker of [
-    'id="facet-live-status"',
-    'id="facet-live-panel"',
-    "facet:pack-runtime-v1",
-    'data-live-action="refresh-runtime"',
-    'data-live-action="open-runtime"',
-    "facet:workbench-action",
-  ]) {
-    assert.ok(html.includes(marker), `dashboard missing live bridge marker: ${marker}`);
-  }
+  // add-dashboard-spec-migration: the board moved from a hand-written HTML page with a
+  // live bridge script to a generated workbench-spec/1; index.html is a static preview only.
+  assert.ok(html.includes("facet:static-preview"), "preview must declare itself static");
+  assert.ok(!/<script|fetch\(|XMLHttpRequest/i.test(html), "preview must not carry script or data requests");
+  const specText = board.files["web/spec.json"];
+  assert.ok(typeof specText === "string" && specText.length > 0, "manifest must embed web/spec.json");
+  assert.equal(specText, fs.readFileSync(path.join(PACK_DIR, "dashboard", "web", "spec.json"), "utf8"));
+  const spec = JSON.parse(specText);
+  assert.equal(spec.schema, "workbench-spec/1");
+  assert.equal(spec.id, "pack-overview");
+  assert.ok(JSON.stringify(spec).includes("model-training-lineage"), "spec must list the ability ref");
 });
 
 test("global model-training ability manifests validate and satisfy every pack abilityRef", () => {

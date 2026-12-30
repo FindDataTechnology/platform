@@ -35,6 +35,7 @@ import {
   defaultFleetInstanceId,
   fleetLeaderLockKey,
   readFleetControllers,
+  readFleetLeaderHistory,
 } from "../../lib/fleet-leader-election.js";
 import { createGoalLoopStore } from "../../lib/goal-loop-store.js";
 import { listGoalSummaries } from "../../lib/goal-loop-controller.js";
@@ -49,10 +50,13 @@ export const FLEET_USAGE = [
   "      写入 facet-fleet/1 配置模板；默认路径 $FACET_FLEET_CONFIG 或 ~/.facet/fleet.json。",
   "  doctor [--config <path>] [--role controller|node|all]",
   "      校验配置、路径与 PG 连通性；不健康时退出码 1（结构化 checks 落 stdout）。",
-  "  status [--config <path>] [--space <name>]",
+  "  status [--config <path>] [--space <name>] [--history N]",
   "      汇总 active/paused/completed goals、work 任务状态、节点在线情况与 controller leader（controllers）；",
   "      controllers 每个副本带 leader 自检/降级快照（isLeader/role、leaderCheckTimeoutMs、leaderHeartbeatMs、",
-  "      losses、heartbeatAt、lastError、snapshotAt），分区自降后显示为非 leader 并可诊断。",
+  "      losses、heartbeatAt、lastError、snapshotAt、snapshotStale），分区自降后显示为非 leader 并可诊断；",
+  "      controllers.snapshot 明确快照读取状态：available=false 时带 error（表缺失/不可读不再静默降级），",
+  "      staleCount 是被 kill -9 或长期无心跳的副本留下的陈旧快照数。--history N 额外返回最近 N 条",
+  "      leader 降级时间线（fleet_leader_status_history，role 变化与 losses 递增各记一条）。",
   "  up [--config <path>] [--poll-ms N] [--max-cycles N] [--max-duration-ms N]",
   "     [--max-steps N] [--space <name>] [--goal <id>] [--instance-id <id>] [--leader-retry-ms N]",
   "     [--leader-check-timeout-ms N]",
@@ -64,6 +68,13 @@ export const FLEET_USAGE = [
   "  node [up] [--config <path>] [--interval-ms N]",
   "      worker 节点常驻：把 node 配置映射到 FACET_WORK_* 后调用 facet work up；",
   "      替代 Windows 计划任务里的 work-node.cmd 环境变量拼装。",
+  "  tenant-quota [--url <pg url>] [--schema <name>] [--tenant <id>]",
+  "     [--max-concurrent N] [--weight N] [--force] [--runner-id <id>] [--json]",
+  "     共享租户配额账本的运维入口：不带 --max-concurrent 时打印当前租户槽位/等待/权重/策略冲突快照；",
+  "     带 --tenant 与 --max-concurrent 时声明租户策略，与既有声明不同且未加 --force 会被拒绝",
+  "     并记录冲突（退出码 3），--force 才覆盖（旧的冲突记录仍留在表里可查）。",
+  "     连接串取 --url 或 AGENT_RUNNER_TENANT_QUOTA_PG_URL，schema 取 --schema 或",
+  "     AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA（默认 public）——必须与 agent-runner 一致。",
   "",
   "common options: --config <path>  --json  --help",
 ].join("\n");
@@ -402,12 +413,23 @@ async function cmdStatus({ flags, deps = {} }) {
     const nodes = typeof workStore.listNodes === "function" ? workStore.listNodes() : [];
     const formattedNodes = nodes.map((entry) => formatStaleNode(entry, now)).sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
     let controllers = null;
+    let leaderHistory = null;
+    if (goalUrl && flags.history !== undefined) {
+      const limit = intFlag(flags.history, "history", { min: 1, max: 500, fallback: 20 });
+      const readHistory = deps.readFleetLeaderHistory ?? ((options) => readFleetLeaderHistory({ url: goalUrl, env, ...options }));
+      try {
+        leaderHistory = await readHistory({ space, limit });
+      } catch (err) {
+        leaderHistory = { available: false, space, limit, rows: [], reason: String(err?.message ?? err) };
+      }
+    }
     if (goalUrl) {
       const readControllers =
         deps.readFleetControllers ?? ((options) => readFleetControllers({ url: goalUrl, env, ...options }));
       try {
         controllers = await readControllers({ space });
       } catch (err) {
+        const message = String(err?.message ?? err);
         controllers = {
           available: false,
           source: "pg_advisory_lock",
@@ -418,7 +440,14 @@ async function cmdStatus({ flags, deps = {} }) {
           leaders: [],
           standbys: [],
           replicas: [],
-          error: String(err?.message ?? err),
+          // Same shape as the healthy path: `snapshot.available === false` is
+          // the machine-readable "no leader status snapshot" signal.
+          snapshot: {
+            available: false,
+            publishedCount: 0,
+            error: { code: typeof err?.code === "string" && err.code ? err.code : "FLEET_SNAPSHOT_UNAVAILABLE", message },
+          },
+          error: message,
         };
       }
     }
@@ -429,6 +458,7 @@ async function cmdStatus({ flags, deps = {} }) {
       configFile: file,
       space,
       ...(controllers ? { controllers } : {}),
+      ...(leaderHistory ? { leaderHistory } : {}),
       goals,
       work: {
         count: tasks.length,
@@ -646,6 +676,98 @@ async function cmdNode({ flags, deps = {} }) {
   return invokeWork(argv, { ...deps, env: mergedEnv });
 }
 
+// Shared tenant quota ledger ops (us-wxr-tenant-policy-conflict admin entry):
+// fleet up/status talk to the Goal Loop store, but tenant quotas live in the
+// agent-runner ledger database, so this command takes that URL explicitly and
+// reuses the runner's own ledger module — no second implementation of the
+// policy/conflict rules.
+async function cmdTenantQuota({ flags, deps = {} }) {
+  const log = deps.log ?? ((line) => console.log(line));
+  const env = deps.env ?? process.env;
+  const url = flags.url != null ? String(flags.url).trim() : String(env.AGENT_RUNNER_TENANT_QUOTA_PG_URL ?? "").trim();
+  if (!url) {
+    throw usageError("fleet tenant-quota 需要 --url 或 AGENT_RUNNER_TENANT_QUOTA_PG_URL（与 agent-runner 同一个库）");
+  }
+  const schema = String(flags.schema ?? env.AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA ?? "public").trim() || "public";
+  const tenant = flags.tenant != null ? String(flags.tenant).trim() : "";
+  const maxConcurrent = intFlag(flags["max-concurrent"], "max-concurrent", { min: 1, fallback: null });
+  const weight = intFlag(flags.weight, "weight", { min: 1, fallback: null });
+  if (!tenant && maxConcurrent != null) throw usageError("声明策略需要 --tenant");
+  if (tenant && maxConcurrent == null) throw usageError("--tenant 只用于声明：需要同时给 --max-concurrent");
+  const force = flags.force === true;
+  const runnerId = flags["runner-id"] != null ? String(flags["runner-id"]).trim() : null;
+
+  const { Pool } = deps.pg ?? (await import("pg"));
+  const { createPostgresTenantQuotaLedger } = deps.ledgerModule ?? (await import("../../agent-runner/tenant-quota-ledger.mjs"));
+  const pool = deps.pool ?? new Pool({ connectionString: url });
+  const ownsPool = !deps.pool;
+  const ledger = createPostgresTenantQuotaLedger({ pool, schema, log: null });
+  try {
+    await ledger.ensureSchema();
+    const payload = {
+      ok: true,
+      ledger: { kind: ledger.kind, schema: ledger.schema, channel: ledger.channel, slotTtlMs: ledger.slotTtlMs },
+    };
+    if (tenant && maxConcurrent != null) {
+      const policy = await ledger.declarePolicy(tenant, {
+        maxConcurrent,
+        ...(weight != null ? { weight } : {}),
+        force,
+        runnerId,
+      });
+      payload.declared = policy;
+    }
+    payload.snapshot = await ledger.snapshot();
+    payload.stats = ledger.stats();
+    if (flags.json) {
+      log(jsonLine(payload));
+    } else {
+      log(`ledger ${payload.ledger.kind} schema=${payload.ledger.schema} slot_ttl_ms=${payload.ledger.slotTtlMs ?? "off"}`);
+      if (payload.declared) {
+        log(
+          `declared tenant=${payload.declared.tenant} max_concurrent=${payload.declared.maxConcurrent} weight=${payload.declared.weight}` +
+            (payload.declared.overridden ? ` overridden_previous=${JSON.stringify(payload.declared.previous)}` : payload.declared.unchanged ? " unchanged" : ""),
+        );
+      }
+      for (const t of payload.snapshot.tenants) {
+        log(`tenant=${t.tenant} active=${t.active} waiting=${t.waiting} weight=${t.weight ?? "-"} quota=${t.quota ?? "-"}`);
+      }
+      if (payload.snapshot.policyConflicts.length) {
+        log(`policy_conflicts=${payload.snapshot.policyConflicts.length}`);
+        for (const c of payload.snapshot.policyConflicts) {
+          log(`  conflict tenant=${c.tenant} existing=${JSON.stringify(c.existing)} requested=${JSON.stringify(c.requested)} at=${c.at ?? c.atMs ?? "-"}`);
+        }
+      }
+    }
+    return 0;
+  } catch (err) {
+    if (err?.code === "POLICY_CONFLICT") {
+      // Structured, non-zero, and explicit: the declaration was refused and the
+      // conflict is already recorded in the ledger for later inspection.
+      const logError = deps.logError ?? ((line) => console.error(line));
+      logError(
+        jsonLine({
+          ok: false,
+          error: {
+            code: "POLICY_CONFLICT",
+            message: String(err.message ?? err),
+            details: {
+              tenant: err.tenant ?? null,
+              existing: err.existing ?? null,
+              requested: err.requested ?? null,
+              conflict: err.conflict ?? null,
+            },
+          },
+        }),
+      );
+      return 3;
+    }
+    throw err;
+  } finally {
+    if (ownsPool) await pool.end().catch(() => {});
+  }
+}
+
 export async function fleetMain(argv = [], deps = {}) {
   const log = deps.log ?? ((line) => console.log(line));
   const logError = deps.logError ?? ((line) => console.error(line));
@@ -667,6 +789,7 @@ export async function fleetMain(argv = [], deps = {}) {
     if (command === "doctor") return await cmdDoctor({ flags, deps: { ...deps, log, logError } });
     if (command === "status") return await cmdStatus({ flags, deps: { ...deps, log, logError } });
     if (command === "up") return await cmdUp({ flags, deps: { ...deps, log, logError } });
+    if (command === "tenant-quota") return await cmdTenantQuota({ flags, deps: { ...deps, log, logError } });
     if (command === "node") {
       if (positional.length > 1 && positional[1] !== "up") {
         throw usageError(`未知 fleet node 子命令：${positional[1]}（仅支持 up）`);

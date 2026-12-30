@@ -55,10 +55,10 @@ const STUBS = new Map([
   ["react", REACT_STUB],
   ["react-router-dom", ROUTER_STUB],
   ["react-i18next", I18N_STUB],
-  ["@/pages/ChatPage", CHATPAGE_STUB],
-  ["@/components/ui/button", BUTTON_STUB],
-  ["@/hooks/useWebSocket", SOCKET_STUB],
-  ["@/hooks/useAuth", AUTH_STUB],
+  ["@platform/core/shared/pages/ChatPage", CHATPAGE_STUB],
+  ["@platform/core/shared/components/ui/button", BUTTON_STUB],
+  ["@platform/core/shared/hooks/useWebSocket", SOCKET_STUB],
+  ["@platform/core/shared/hooks/useAuth", AUTH_STUB],
   ["@platform/core", CORE_STUB],
 ]);
 

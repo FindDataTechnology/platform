@@ -118,8 +118,26 @@ TCP 分区（连接仍在但语句/心跳无响应）不会触发 `error`/`end` 
 - 每个 elector 在获得/失去领导权、心跳成功、自降/连接错误与每次 standby 轮询时，把快照 best-effort 发布到 `fleet_leader_status` 表（按 `(space, instance_id)` upsert；独立状态连接 `facet-fleet-status:<space>:<instanceId>`，不占用选举连接、不被选举流程 await，写失败只退避重试，不阻塞/不打断选主与自降；超过 7 天的旧行在建连时清理）。字段：`role`、`is_leader`、`leader_check_timeout_ms`、`leader_heartbeat_ms`、`losses`、`heartbeat_at`、`last_error`、`updated_at`。
 - `readFleetControllers` 读取 `pg_stat_activity`（存活成员/pid/connectedAt 的唯一地面真值）并合并同 `(space, instanceId)` 的快照；每个 `leader` / `leaders[]` / `standbys[]` / `replicas[]` 条目在保留既有字段（`role`/`instanceId`/`space`/`pid`/`state`/`connectedAt`）的同时新增 `isLeader`、`leaderCheckTimeoutMs`、`leaderHeartbeatMs`、`losses`（自降次数）、`heartbeatAt`（最近成功心跳时间，ISO 字符串；非 leader 为 `null`）、`lastError`（如有）与 `snapshotAt`（快照写入时间）。`replicas` 是每个存活副本一份的合并视图。
 - 快照里的 `role`/`isLeader` 覆盖 `pg_stat_activity` 里可能过期的 `application_name`：分区自降后旧 PG 会话仍可能挂着 `facet-fleet-leader:...`（直到 keepalive/服务端清理），合并视图仍把该副本显示为非 leader（`role: "standby"`、`isLeader: false`），`losses` 递增且 `lastError` 记录 `leader heartbeat timeout after <N>ms`；standby 绝不会被显示为 leader。`lastError` 会保留到下次重新获得领导权（不会在 standby 重连轮询时被清空），便于事后诊断。
-- 快照表尚未创建（`42P01`）或读取失败时，`controllers` 退化为仅 `pg_stat_activity` 的既有形状（快照字段为 `null`、无 `lastError`），`fleet status` 不失败；进程被 `kill -9` 后其状态行即使残留也不会出现在 `controllers`（不在 `pg_stat_activity` 的副本不参与合并），也不会冒充 leader。
-- 验收：`test/fleet-leader-observability.test.mjs` 用内存 PG 替身与本机真实 PostgreSQL 临时库覆盖 A1（leader+standby 的 `controllers` 字段与旧 JSON 字段兼容）与 A2（分区自降后非 leader、`losses=1`、`lastError` 含 heartbeat timeout、旧 pg_stat_activity leader 行仍存在时也不显示为 leader、standby 不显示为 leader）；`facet/cli/fleet-commands.test.mjs` 验证 `fleet status` CLI 输出保留这些字段。
+- 快照平面自身的状态是显式字段而不是静默降级：`controllers.snapshot = { available, publishedCount, staleCount, orphanCount, orphans[], error? }`。表尚未创建（`42P01`）或读取失败时 `available: false` 且带 `error`（code/message），每个副本条目 `snapshotAvailable: false` —— 过去这种情形会读成「没有 losses、没有 lastError」的健康副本，正是要淘汰的静默降级。
+- 陈旧快照会被标出来：条目带 `snapshotAgeMs`、`snapshotStale` 与 `staleThresholdMs`（阈值 = `max(30s, 3 × 该副本 leaderCheckTimeoutMs)`）。被 `kill -9` 或长期无心跳的副本不再冒充当前状态。
+- 进程 `kill -9` 后不在 `pg_stat_activity` 里的副本不会出现在 `controllers` 条目中，但它残留的状态行不再被静默丢掉：`snapshot.orphans[]` 列出 `{ instanceId, role, isLeader, losses, snapshotAt, snapshotStale, reason: "no_live_session" }`，`orphanCount` 给出条数。
+- 降级时间线（append-only）：每次 role 变化或 `losses` 递增都往 `fleet_leader_status_history`（`space, instance_id, event, role, is_leader, losses, last_error, heartbeat_at, at`）追加一行，`event ∈ {leader, standby, promoted, demoted, self_demoted}`；同一状态重复心跳不写行，避免刷屏。`fleet status --history N` 额外输出 `leaderHistory.rows`（新到旧，上限 500），表不存在时返回 `available: false` 而不是假装「没有降级」。旧行与状态表一起按 7 天保留期在建连时清理。
+- 验收：`test/fleet-leader-observability.test.mjs` 用内存 PG 替身与本机真实 PostgreSQL 临时库覆盖 A1（leader+standby 的 `controllers` 字段与旧 JSON 字段兼容）、A2（分区自降后非 leader、`losses=1`、`lastError` 含 heartbeat timeout、旧 pg_stat_activity leader 行仍存在时也不显示为 leader、standby 不显示为 leader）、A3（陈旧快照标记/`snapshot.available=false` 带 error/kill -9 残留行为 orphan）与 A4（时间线在 role 变化与 losses 递增时追加、同状态不重复写）；`facet/cli/fleet-commands.test.mjs` 验证 `fleet status` CLI 输出保留这些字段。
+
+### 共享租户配额账本的运维入口（`fleet tenant-quota`）
+
+租户配额账本（`agent-runner` 的 `agent_runner_tenant_*` 表）不在 Goal Loop 库里，所以这个子命令显式取账本库，并复用 runner 自己的账本模块（规则不复制一份）：
+
+```
+facet fleet tenant-quota --url <pg url> [--schema <name>] [--json]           # 快照：租户/活跃槽位/等待/权重/冲突
+facet fleet tenant-quota --url <pg url> --tenant acme --max-concurrent 2 --weight 3
+facet fleet tenant-quota --url <pg url> --tenant acme --max-concurrent 5 --force
+```
+
+- 连接串默认取 `AGENT_RUNNER_TENANT_QUOTA_PG_URL`，schema 默认取 `AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA`（默认 `public`）——必须与 agent-runner 完全一致，否则读到的是另一份账本。
+- 声明与既有策略相同 → `declared.unchanged: true`（幂等）；不同且未加 `--force` → 不覆盖，写一条冲突记录（`agent_runner_tenant_policy_conflicts`，可通过快照 `policyConflicts` 查），stderr 输出结构化 `POLICY_CONFLICT`（带 `existing`/`requested`/`conflictId`），**退出码 3**；`--force` 才覆盖并在 `declared.previous` 里回报旧值。
+- `--tenant` 不给 `--max-concurrent`、或缺连接串 → 用法错误，退出码 2。
+- 常驻 runner 侧的同一套策略/冲突逻辑（含 `AGENT_RUNNER_TENANT_SLOT_TTL_MS` / `AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS` / `AGENT_RUNNER_TENANT_SLOT_SWEEP_MS` / `AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS`）见 `agent-runner/tenant-quota-ledger.mjs`。
 
 ### 其余行为
 

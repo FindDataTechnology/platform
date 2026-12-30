@@ -282,10 +282,39 @@ adapter 却按 `task.failureRetryable === true` 直接搬进 round 层，于是 
 - 铺包后冒烟 `fleet-xinru3-smoke-20261231`（win-xinru3，候选 c-triple-fn：`src/triple.mjs` + `test/triple.test.mjs`）：一枪过，交付 `d1e236d` → 合并 `a371fa6`，local_green + ci_green，中央 `node --test` **30/30**，`origin/main=a371fa6`。
 - 操作坑：`goalId` 也不能复用——`fleet-xinru3-v3` 被 12-29 留下的 paused goal 占着，`goal declare` 直接 `GOAL_ALREADY_EXISTS`，得换新 goalId。
 
+### 缺陷四：ACP 会话以 `stopReason unknown` 中止，被记成逻辑失败、两次就把 goal 打死
+
+Windows 节点上偶发：会话起来 13–25 秒就结束，账本 `failureReason` 是 `stopReason 'unknown' is not a successful end`、`failureClass=agent_failed`。
+这类会话一次工具都没调、什么都没改，是传输/会话层掉线，却按逻辑失败吃掉一个 `localAttempts`；`maxLocalAttemptsPerRound=2` 时两连击就把 goal 挂成 `local_attempts_exhausted`，等人手动续。
+实测频率不低：`fleet-xinru3-v5` 的 a1、a2 连撞两次，`fleet-xinru2acp-v4` 的 `-x1` 也撞过一次。
+
+修复（`lib/goal-loop-work-adapter.js`）：新增 `transientHarnessAbort`——`failureClass==="agent_failed"` 且 `failureReason` 命中 `/stopReason ['"]?unknown['"]? is not a successful end/i` 时，按 infra 处理：
+走 `harness_blocked`（同 session、`localAttempts` 不变、`harnessRetries+1`、按 `harnessCooldownMs` 等待），事件里 `failureClass` 记成 `infra_failed` 并带 `transient:true`，重试仍受 `harnessRetry.maxAttempts` 上限约束。
+新增单测：假执行器直接 `{text:"", stopReason:"unknown"}` → 断言 `waiting_harness` 的 `failureClass=infra_failed`、`nextTaskId=…-h1`、`localAttempts` 仍为 1、`goalStatus=active`、不出现 `…-a2-c0`。
+
+### 缺陷五：轮次卡自带 `cadence.at = now+1s`，声明稍慢就「生下来就过期」
+
+round 卡原来写成一次性 `cadence: {kind:"at", at: iso(ms+1000)}`，`ms` 是**本拍开始**时取的时钟；而声明本身要走校验 + PG 写入，实测 1.6–1.7s。
+于是 `createdAt` 已经晚于 `at`，内核按「一次性卡的时刻已过 = expired」直接结算 `not_executed/expired`（实测 `cadenceAt 21:31:18.078Z < createdAt 21:31:18.754Z`），
+而 adapter 又把 `not_executed/expired` 当逻辑失败——卡一次都没跑，attempt 就没了；`fleet-xinru3-v7` 两拍全 expired 直接暂停。
+
+修复：round 卡**不带 cadence**——内核里「没有 cadence 的一次性卡恰好拥有一个窗口，没有什么可以被漏掉」，声明即到期、任意一次 tick 都能领，永远不会被判过期。
+
+### 第二轮上线（`57f617ce932e1d26`）与 live 取证
+
+- 测试：`34/34 → 35/35`（本轮新增 stopReason-unknown 用例；卡形状断言改为 `card.cadence === null`）。
+- 重建 `facet/cli/dist/facet.js` → `57f617ce932e1d26`（4551602 B，含缺陷四、五），`launchctl kickstart -k` 重启控制器（leader `Bruces-Mac-75.local-59592`）；三台 Windows 同步铺开：
+  `win-admin NODE_PROC=16192`、`win-xinru2-acp NODE_PROC=10312`、`win-xinru3 NODE_PROC=7000`，`NEW_SHA=57f617ce932e1d26`，旧件备份 `C:/facet/cache/facet-prev-5dfe7634f68b1d08.js`。
+- 缺陷四的 live 证据：`fleet-xinru3-v8` 的 a2 撞上 `stopReason 'unknown'`，round 记的是 `harness_blocked(retryable:true, transient:true, failureClass:infra_failed, nextTaskId=…-h1)`——不再记 `local_attempt_failed`，attempt 没被吃掉。
+- 缺陷五 + 三机并行 live 取证（同一 bundle、三 goal 同轮声明，候选互不相交）：`fleet-winadmin-v6`（`src/inc.mjs`）、`fleet-xinru2acp-v6`（`src/dec.mjs`）、`fleet-xinru3-v9`（`src/flip.mjs`），三个 goal 都只有 `local_green,ci_green` 两条事件（零失败、零 expired），
+  依次交付 `63d8687 → ae1df96`、`7043e3c → 05f3dee`、`ce5849e → 4e9ff2d`，`origin/main=05f3dee`，中央 `node --test` **44/44** pass。
+- 铺 `57f617ce` 后冒烟 `fleet-xinru3-v10`（`src/halve.mjs` + 测试）：一枪过，交付 `763551d` → 合并 `702d68a`，中央 `node --test` **46/46**；`work nodes` 三台 online。
+
 ## 边界
 
-- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30）。
-  三台 Windows 节点现跑 bundle `5dfe7634f68b1d08`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-504bbd1a8fe94f88.js`。
+- 已开交付并真卡交付成功的节点是 `win-xinru3`、`win-xinru2-acp` 与 `win-admin`（换有额度账号后：首单 `ca1d1eb` + 三机并行一轮到 `772a2b2`，16/16；Fleet 控制器自动 Goal Loop 两轮到 `d94fb67`，18/18；三 goal 同轮并发到 `a32d83a`，21/21；铺新 bundle 后冒烟到 `19362f0`，22/22；修三个 round 层缺陷后精确占位复现到 `e634e50`，27/27；三台铺 `5dfe7634` 后冒烟到 `a371fa6`，30/30；三机并行 `v6/v9` 到 `05f3dee`，44/44；铺 `57f617ce` 后冒烟到 `702d68a`，46/46）。
+  三台 Windows 节点现跑 bundle `57f617ce932e1d26`（与控制器同版），旧件备份 `C:/facet/cache/facet-prev-5dfe7634f68b1d08.js`；
+  但要注意：轮次卡的形状（缺陷四、五）由**控制器**里的 `facet goal drive` 决定，节点侧只负责领卡执行，所以改这两处只需重建控制器 bundle。
   `win-admin` 的旧 CLI 账号是「近 7 天免费额度已用完，预计 1月5日 04:53 恢复」，该账号下发卡即 `quota_exhausted`、再发「继续」卡也是同一条提示；
   换账号后必须先 `doubao login` 再重接（重启）ACP 节点进程。
 - 交付用的是共享沙箱仓 `fleet-sandbox.git`（项目名 `facet`），不是本仓库；它本来就是这条链的 origin。

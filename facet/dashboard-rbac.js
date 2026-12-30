@@ -24,13 +24,15 @@ function principalContext(principal) {
 
 export function createDashboardAuthorizer({ store = null, channel = "facet-dashboard" } = {}) {
   async function record(result, { requestId = null } = {}) {
-    if (!store || typeof store.recordDecision !== "function") return;
+    if (!store || typeof store.recordDecision !== "function") return null;
     try {
-      await Promise.resolve(
+      const id = await Promise.resolve(
         store.recordDecision(decisionRecord(result, { channel, requestId })),
-      ).catch(() => {});
+      ).catch(() => null);
+      return id ?? null;
     } catch {
       // audit writes must never take down the request path
+      return null;
     }
   }
 
@@ -139,6 +141,7 @@ export function createDashboardAuthorizer({ store = null, channel = "facet-dashb
     let templateId = null;
     let verdict = result.verdict;
     let reason = result.reason;
+    let decisionId = null;
 
     if (!allowed && result.verdict === "default-deny" && useRoleTemplates && principal.kind === "user") {
       const tr = await applyTemplates({ principal, user, action, resource, templateAction, templateResource });
@@ -158,7 +161,7 @@ export function createDashboardAuthorizer({ store = null, channel = "facet-dashb
       ...(templateId ? { policyId: `role-template:${templateId}` } : {}),
     };
     if (audit && (result.matched || !allowed || result.verdict !== "default-allow")) {
-      await record(finalResult, { requestId });
+      decisionId = await record(finalResult, { requestId });
     }
     return {
       allowed,
@@ -172,6 +175,8 @@ export function createDashboardAuthorizer({ store = null, channel = "facet-dashb
       policyId: finalResult.policyId ?? null,
       templateId,
       matched: result.matched === true,
+      // rbac_decisions 里那一行的 id：拒绝响应据此给出 decisionId。
+      decisionId,
     };
   }
 

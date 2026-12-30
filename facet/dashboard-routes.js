@@ -22,6 +22,7 @@ import {
   authorizeWidgets,
 } from "./dashboard-rbac.js";
 import { dashboardResourceKey, normalizeWidgetAbilityIds } from "../lib/dashboard-rbac.js";
+import { DASHBOARD_ACTIONS } from "../lib/rbac-decision.js";
 
 export function platformWorkbenchUrlOverrides(env = process.env) {
   const overrides = {};
@@ -156,6 +157,93 @@ export function registerDashboardRoutes(
       dashboard: { key: dashboard.key, resource, allowed: true, verdict: entryGate.verdict, reason: entryGate.reason },
       widgets: results,
       deniedWidgets: denied,
+    });
+  });
+
+  // POST /api/dashboards/actions — 看板动作闸（bind-ability-to-dashboard）。
+  // body: { dashboardKey, action: "read"|"run"|"update_self"|"publish"|"evaluate", widgets? }
+  // 五个动作映射成 dashboard.<verb>，统一走 lib/rbac-decision.js 的 evaluate()
+  // （deny 优先、未知 fail-closed、策略不缓存）。拒绝 403 带 decisionId——
+  // 它对应 rbac_decisions 里刚落的那一行；未知动作不在这里拦，交给 evaluate 拒并留痕。
+  app.post("/api/dashboards/actions", async (req, res) => {
+    if (!authorizer) return res.status(503).json({ ok: false, error: "rbac_not_configured" });
+    const user = resolveUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required", loginUrl: "/auth/login" });
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const dashboardKey = String(body.dashboardKey ?? body.dashboard_key ?? "").trim();
+    if (!dashboardKey) return res.status(400).json({ ok: false, error: "dashboardKey required" });
+    const rawAction = String(body.action ?? "read").trim() || "read";
+    const verb = rawAction.startsWith("dashboard.") ? rawAction.slice("dashboard.".length) : rawAction;
+    const action = `dashboard.${verb}`;
+    const known = DASHBOARD_ACTIONS.includes(action);
+
+    let dashboard = null;
+    try {
+      const payload = buildDashboardCatalogPayload({
+        builtins,
+        packs: dbImpl.isDbReady() ? dbImpl.listInstalledPacks() : [],
+        now: Date.now(),
+        workspaceUrl: process.env.FACET_PLATFORM_WORKSPACE || undefined,
+        workbenchUrls: platformWorkbenchUrlOverrides(process.env),
+      });
+      dashboard = (payload.dashboards ?? []).find((d) => d.key === dashboardKey || d.id === dashboardKey) ?? null;
+    } catch {
+      dashboard = null;
+    }
+    const resource = dashboard ? dashboardResourceKey(dashboard) : `dashboard:${dashboardKey}`;
+
+    const gate = await authorizer.authorize({
+      req,
+      resolveUser,
+      action,
+      resource,
+      dashboard,
+      context: { args: { dashboard: dashboardKey }, resource: { kind: "dashboard", key: dashboardKey } },
+      audit: true,
+    });
+    if (!gate.allowed) {
+      return res.status(403).json({
+        ok: false,
+        allowed: false,
+        error: known ? "dashboard_action_forbidden" : "unknown_action",
+        dashboardKey,
+        action,
+        verdict: gate.verdict,
+        reason: gate.reason,
+        decisionId: gate.decisionId ?? null,
+      });
+    }
+    if (verb === "run") {
+      const widgets = normalizeWidgetAbilityIds(body.widgets).slice(0, 100);
+      if (widgets.length > 0) {
+        const results = await authorizeWidgets({
+          authorizer,
+          req,
+          resolveUser,
+          widgets,
+          requestId: req.headers?.["x-request-id"] ?? null,
+        });
+        const denied = results.filter((w) => !w.allowed);
+        if (denied.length > 0) {
+          return res.status(403).json({
+            ok: false,
+            allowed: false,
+            error: "widget_forbidden",
+            dashboardKey,
+            action,
+            widgets: results,
+            deniedWidgets: denied,
+          });
+        }
+      }
+    }
+    return res.json({
+      ok: true,
+      allowed: true,
+      dashboardKey,
+      action,
+      verdict: gate.verdict,
+      decisionId: gate.decisionId ?? null,
     });
   });
 }

@@ -540,7 +540,14 @@ export function createPostgresStore({ pool, schema = "public", now = () => Date.
     kind: "postgres",
     table,
     async ensureSchema() {
-      for (const ddl of PG_DDL) await q(ddl.replace(/flotilla_sessions/g, table));
+      // Scope the TABLE name to the schema, but never the INDEX names: a blind
+      // replace turned `idx_flotilla_sessions_tenant` into
+      // `idx_public.flotilla_sessions_tenant`, which PostgreSQL rejects as a
+      // syntax error, so this backend had never actually created its schema on
+      // a real server. Index names are already schema-scoped, so leaving them
+      // alone is both correct and collision-free.
+      const scoped = (ddl) => ddl.replace(/(?<!idx_)flotilla_sessions\b/g, table);
+      for (const ddl of PG_DDL) await q(scoped(ddl));
       return true;
     },
     async getSession(key) {

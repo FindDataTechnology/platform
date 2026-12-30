@@ -10,6 +10,113 @@ import { createHash } from "node:crypto";
 
 export const ABILITY_SCHEMA = "ability/1";
 export const ABILITY_MOUNT_SCHEMA = "ability-mount/1";
+
+// ── 界面出口声明（bind-ability-to-dashboard · us-ability-interface-decl）─────
+// 一个 ability 可以声明自己出现在哪些界面（surfaces）、由哪些 widget 取数
+// （widgets: op/type/gate）、可触发哪些动作（actions）。声明是可选的：
+// 不声明 = 没有界面出口，旧 manifest 行为不变。
+// op 必须先在 `ops` 里声明——「声明的 op 不在该 ability 的 ops 里」是
+// fail-closed 的发布门禁：没有 ops 清单就不允许挂 widget。
+export const ABILITY_SURFACES = Object.freeze(["workbench", "dashboard", "entry", "object"]);
+export const ABILITY_WIDGET_TYPES = Object.freeze([
+  "metric",
+  "chart",
+  "table",
+  "text",
+  "list",
+  "timeline",
+  "form",
+  "action",
+]);
+export const ABILITY_GATES = Object.freeze([
+  "dashboard.read",
+  "dashboard.run",
+  "dashboard.update_self",
+  "dashboard.publish",
+  "dashboard.evaluate",
+]);
+
+/** 把 manifest / 目录条目里的界面声明投影成统一形状；未声明返回 null。 */
+export function abilityInterfaceOf(source) {
+  if (!isObj(source)) return null;
+  const pick = (key) => (Array.isArray(source[key]) ? source[key] : undefined);
+  const out = {};
+  if (pick("surfaces")) out.surfaces = [...source.surfaces];
+  if (Array.isArray(source.widgets)) out.widgets = source.widgets.map((w) => (isObj(w) ? { ...w } : w));
+  if (pick("actions")) out.actions = [...source.actions];
+  if (pick("ops")) out.ops = [...source.ops];
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/** 界面声明的四个错误码之外，这里是唯一的校验实现（发布门禁与目录投影共用）。 */
+export function validateAbilityInterface(source) {
+  const errors = [];
+  const fail = (error, entry, code) => errors.push({ error, ...(entry ? { entry } : {}), ...(code ? { code } : {}) });
+  if (!isObj(source)) return { ok: true, errors };
+  const declared = source.surfaces !== undefined || source.widgets !== undefined || source.actions !== undefined;
+  if (!declared) return { ok: true, errors };
+
+  const ops = new Set();
+  if (source.ops !== undefined) {
+    if (!Array.isArray(source.ops)) {
+      fail("ops must be an array of operation names", "ops", "ABILITY_OP_UNRESOLVED");
+    } else {
+      source.ops.forEach((op, i) => {
+        if (!str(op)) fail("ops entries must be non-empty strings", `ops[${i}]`, "ABILITY_OP_UNRESOLVED");
+        else ops.add(op);
+      });
+    }
+  }
+
+  if (source.surfaces !== undefined) {
+    if (!Array.isArray(source.surfaces)) {
+      fail(`surfaces must be an array (one of ${ABILITY_SURFACES.join(", ")})`, "surfaces", "ABILITY_SURFACE_UNKNOWN");
+    } else {
+      source.surfaces.forEach((surface, i) => {
+        if (!ABILITY_SURFACES.includes(surface)) {
+          fail(`unknown surface '${String(surface)}' (must be one of ${ABILITY_SURFACES.join(", ")})`, `surfaces[${i}]`, "ABILITY_SURFACE_UNKNOWN");
+        }
+      });
+    }
+  }
+
+  if (source.widgets !== undefined) {
+    if (!Array.isArray(source.widgets)) {
+      fail("widgets must be an array of { op, type, gate? }", "widgets", "ABILITY_WIDGET_TYPE_UNKNOWN");
+    } else {
+      source.widgets.forEach((widget, i) => {
+        const entry = `widgets[${i}]`;
+        if (!isObj(widget)) {
+          fail("widget must be an object { op, type, gate? }", entry, "ABILITY_WIDGET_TYPE_UNKNOWN");
+          return;
+        }
+        if (!ABILITY_WIDGET_TYPES.includes(widget.type)) {
+          fail(`unknown widget type '${String(widget.type)}' (must be one of ${ABILITY_WIDGET_TYPES.join(", ")})`, `${entry}.type`, "ABILITY_WIDGET_TYPE_UNKNOWN");
+        }
+        if (widget.gate !== undefined && !ABILITY_GATES.includes(widget.gate)) {
+          fail(`unknown gate '${String(widget.gate)}' (must be one of ${ABILITY_GATES.join(", ")})`, `${entry}.gate`, "ABILITY_GATE_UNKNOWN");
+        }
+        const op = str(widget.op);
+        if (!op) fail("widget.op is required (the operation this widget reads)", `${entry}.op`, "ABILITY_OP_UNRESOLVED");
+        else if (!ops.has(op)) fail(`op '${op}' is not declared in ops[] of this ability`, `${entry}.op`, "ABILITY_OP_UNRESOLVED");
+      });
+    }
+  }
+
+  if (source.actions !== undefined) {
+    if (!Array.isArray(source.actions)) {
+      fail("actions must be an array of operation names declared in ops[]", "actions", "ABILITY_OP_UNRESOLVED");
+    } else {
+      source.actions.forEach((action, i) => {
+        const op = str(action);
+        if (!op) fail("actions entries must be non-empty strings", `actions[${i}]`, "ABILITY_OP_UNRESOLVED");
+        else if (!ops.has(op)) fail(`action '${op}' is not declared in ops[] of this ability`, `actions[${i}]`, "ABILITY_OP_UNRESOLVED");
+      });
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -284,6 +391,10 @@ export function validateAbilityManifest(manifest) {
       });
     }
   }
+  // 界面出口声明（可选块）：surfaces / widgets / actions 一律 fail-closed 校验。
+  const iface = validateAbilityInterface(manifest);
+  for (const err of iface.errors) errors.push(err);
+
   const hasSkills = Array.isArray(manifest.skills) && manifest.skills.length > 0;
   const hasMcp = Array.isArray(manifest.mcpServers) && manifest.mcpServers.length > 0;
   if (!hasSkills && !hasMcp) fail("ability must provide at least one skill or mcpServers declaration", "skills", "ABILITY_EMPTY");

@@ -18,6 +18,8 @@
 // 而不是 0 或「没有工具」；对不存在的角色绑定只如实标记缺口。
 
 import { effectiveMcpTools } from "../lib/pack-manifest.js";
+import { specFields } from "../lib/dashboard-spec.js";
+import { platformBoardSpec } from "../lib/platform-board-spec.js";
 import { normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
 
@@ -160,9 +162,12 @@ export function normalizeInstalledPacks(rawPacks) {
       const href = decl.legacy
         ? `/api/pack-dashboard/${encodeURIComponent(packId)}/`
         : `/api/pack-dashboard/${encodeURIComponent(packId)}/${encodeURIComponent(decl.id)}/`;
+      const spec = workbenchSpecFromSection(section);
       return {
         id,
         legacy: decl.legacy === true,
+        // 只在真的带 spec 时才写这个键：旧声明不该多出一个 `spec: undefined`。
+        ...(spec ? { spec } : {}),
         title,
         description: `${packName} · v${row?.version ?? m.version ?? "—"}`,
         href,
@@ -434,6 +439,29 @@ function toolkitServerSummary(servers) {
   });
 }
 
+/**
+ * A pack dashboard declaration carries its workbench-spec/1 inside `files`
+ * (`web/spec.json`, or `spec.json`), the same bytes the generator writes to
+ * disk — the manifest is the only install channel (`pack-dashboard-spec.js`).
+ * Returns the parsed spec only when it is a plain object with a schema; an
+ * unparsable or missing file is `undefined` (entry stays legacy, never invents
+ * a spec).
+ */
+function workbenchSpecFromSection(section) {
+  if (!isObj(section)) return undefined;
+  if (isObj(section.spec)) return section.spec;
+  const files = isObj(section.files) ? section.files : null;
+  if (!files) return undefined;
+  const raw = files["web/spec.json"] ?? files["spec.json"];
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return isObj(parsed) && typeof parsed.schema === "string" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function buildCapabilityRegistry({
   packs = [],
   builtins = [],
@@ -485,6 +513,12 @@ export function buildCapabilityRegistry({
     const id = String(board?.id ?? "");
     if (!id) continue;
     dashboards.push({
+      // Declared boards (builtin / layer) take their spec from code, always. A spec
+      // materialised into the DB in an earlier release used to win here, which froze
+      // old shapes in place — the iframe group and its "embedded below" blurb kept
+      // showing up long after the generator stopped producing them. These boards are
+      // declarations, so the generator is the only source of truth for them.
+      ...specFields({ ...board, spec: platformBoardSpec({ ...board, id, key: `builtin:${id}` }) }),
       key: `builtin:${id}`,
       id,
       dashboardId: id,
@@ -530,6 +564,12 @@ export function buildCapabilityRegistry({
 
     for (const d of layerDashboards) {
       dashboards.push({
+        ...specFields({
+          ...d,
+          // Same rule as builtin boards above: declared layer boards are generated,
+          // never read back from a previously materialised spec.
+          spec: platformBoardSpec({ ...d, id: `layer-${decl.layerId}-${d.id}`, key: `layer:${decl.layerId}:${d.id}` }),
+        }),
         key: `layer:${decl.layerId}:${d.id}`,
         id: `layer:${decl.layerId}:${d.id}`,
         dashboardId: d.id,
@@ -622,6 +662,7 @@ export function buildCapabilityRegistry({
     const version = pack.version ?? null;
 
     const packDashboards = arr(pack.dashboardEntries).map((d) => ({
+      ...specFields(d),
       key: d.legacy ? `pack:${packId}` : `pack:${packId}:${d.id}`,
       id: d.legacy ? packId : `${packId}:${d.id}`,
       dashboardId: d.id,

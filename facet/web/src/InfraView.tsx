@@ -38,7 +38,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Container } from "./Container";
-import { cn } from "@/lib/utils";
+import { cn } from "@platform/core/shared/lib/utils";
 import { lt, ltFmt } from "./local-i18n";
 import {
   fetchInfraMarkdown,

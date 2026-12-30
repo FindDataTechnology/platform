@@ -20,6 +20,11 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: {
+      // The monorepo is the source of truth for the shared layer: FACET surfaces
+      // and 壹座 both compile `packages/facet-components/src`, never a stale npm copy.
+      "@finddatatechnology/facet-components": path.resolve(import.meta.dirname, "../packages/facet-components/src"),
+      "@finddatatechnology/facet-tokens": path.resolve(import.meta.dirname, "../packages/facet-tokens"),
+      "@platform/lib": path.resolve(import.meta.dirname, "../lib"),
       "@ds/atoms": path.resolve(import.meta.dirname, "src/ds/atoms"),
       "@ds/blocks": path.resolve(import.meta.dirname, "src/ds/blocks"),
       "@ds/recipes": path.resolve(import.meta.dirname, "src/components/ui/recipes.ts"),
@@ -30,6 +35,9 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // The surface-budget gate measures first paint from this manifest; without it
+    // the gate can only sum every lazy chunk and reports a meaningless total.
+    manifest: true,
     // Release/debug builds may opt into hidden maps (uploaded for crash
     // reporting, never referenced by the served HTML); the default serves
     // nothing — maps are not downloadable from the server.

@@ -22,15 +22,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/states-kit";
+import { Button } from "@platform/core/shared/components/ui/button";
+import { Card } from "@platform/core/shared/components/ui/card";
+import { EmptyState, ErrorState, SkeletonList } from "@platform/core/shared/components/ui/states-kit";
 import { MultiAgentGrid } from "./MultiAgentGrid";
 import { TaskThreadPanel } from "./TaskThreadPanel";
 import { ThreadInbox } from "./ThreadInbox";
 import type { AgentSessionLane } from "./multi-agent-model.ts";
 import { sessionTimelineOf, type TimelineEntry, type TaskEventRow } from "./session-timeline.ts";
-import { StatusPill } from "@/components/ui/status-pill";
+import { StatusPill } from "@platform/core/shared/components/ui/status-pill";
 import { lt } from "./local-i18n";
 
 export type FleetView = "attention" | "agents" | "lanes" | "stories" | "activity" | "config" | "evidence" | "mappings";

@@ -31,6 +31,8 @@ import {
   type FilterDef,
   type FilterValues,
 } from "@finddatatechnology/facet-components";
+import { Chart } from "@finddatatechnology/facet-components/adapters/echarts";
+import { EChart } from "@/components/EChart";
 import { Button } from "@ds/atoms/button";
 
 interface Service {
@@ -120,13 +122,30 @@ export function FacetComponentsSentinel() {
               title: "调用量",
               colSpan: 2,
               component: (
-                <div className="flex h-40 items-center justify-center rounded-md bg-muted text-sm text-muted-foreground">
-                  TrafficChart（宿主组件占位）
-                </div>
+                <Chart
+                  type="line"
+                  smooth
+                  height={160}
+                  categories={["00", "04", "08", "12", "16", "20"]}
+                  series={[{ name: "调用量", data: [120, 168, 141, 210, 260, 232] }]}
+                  testId="sentinel-chart"
+                />
               ),
             },
             { id: "alerts", title: "告警", component: <EmptyState title="没有未处理告警" size="sm" /> },
           ]}
+        />
+      </section>
+
+      <section className="mb-8" data-sentinel="chart-option">
+        <h2 className="mb-2 text-sm font-medium">原始 option（模型产出 / 导入快照走同一引擎）</h2>
+        <EChart
+          option={{
+            grid: { left: 40, right: 16, top: 24, bottom: 28 },
+            xAxis: { type: "category", data: ["识律", "时论", "壹座", "万星"] },
+            yAxis: { type: "value" },
+            series: [{ type: "bar", name: "任务量", data: [82, 46, 128, 64] }],
+          }}
         />
       </section>
 
