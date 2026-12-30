@@ -24,3 +24,10 @@
 
 - 归档时由 OpenSpec 将 delta 规格合并进 `openspec/specs/artifact-delivery-refs/spec.md`；故事 `us-wxr-artifact-delivery-locked` 的 `status` 保持 `ready`，由 Tide gate/verdict 按场景证据结算，不手改 `verified`。
 - 真实 S3/RustFS 冒烟凭据从部署侧运行时环境（`ARTIFACT_S3_*`）注入，不写入仓库；冒烟对象保留在专用前缀 `artifacts-smoke/pkt-014/`（`lib/s3.js` 未提供删除接口）。
+
+## 4. 真实对象存储冒烟补证（2026-12-31）
+
+- [x] 4.1 用 fd-prod 集群 `rustfs-backup-key` 凭据对真实 RustFS `http://100.64.0.10:9000` bucket `fd-file`、prefix `artifacts-smoke/wxr-v6` 运行 `node scripts/artifact-delivery-s3-smoke.mjs --prefix artifacts-smoke/wxr-v6` → `ok: true`：
+  - 同一 payload 交付两次返回同一 `sha256:7c055f95…` 引用，`secondDeduplicated: true`，`objectCountForRef: 1`；
+  - 错误 endpoint 显式失败 `ARTIFACT_STORE_UNREACHABLE` 且 `pendingSaved: true`（attempts=1），引用映射未写入；
+  - 恢复 retry 成功写入 `sha256:ca74955b…`，`delivered: 1`、`remaining: 0`、`objectCountForRef: 1`。

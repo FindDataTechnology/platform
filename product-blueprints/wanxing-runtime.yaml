@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 6
+version: 7
 updated: 2026-12-31
 
 vision: >-
@@ -448,7 +448,151 @@ user_stories:
     links:
       changes: [artifact-delivery-lock]
 
+  - id: us-wxr-tenant-slot-reclaim
+    title: 崩溃 runner 的租户配额槽位可回收，存活副本不被误收
+    as_a: 运维
+    i_want: 共享租户配额账本给每个槽位记录归属与心跳，持有者崩溃后过期槽位被自动回收
+    so_that: runner 进程被 kill/崩溃不会永久占用租户配额，存活副本的槽位也不会被误回收
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 在 tenant-quota-ledger 的 slots 上增加心跳续约与 TTL 过期回收；TTL 可配置、可通过注入时钟/短 TTL 测试
+    acceptance:
+      - id: A1
+        given: 一个 runner 副本占用了租户槽位后进程崩溃（不调用 release），槽位超过 TTL 未续约
+        when: 另一个副本的新请求到达（真实 PostgreSQL 共享账本，TTL 可注入缩短）
+        then: 过期槽位被回收并让新请求获得槽位，租户配额不被永久占满；回收行为有结构化记录（日志/事件/snapshot）
+      - id: A2
+        given: 一个存活 runner 副本定期心跳续约其槽位
+        when: 超过一个 TTL 周期后检查账本
+        then: 存活副本的槽位不被误回收；正常 release 仍幂等，已释放/已回收的槽位不会被二次放行
+    links:
+      changes: [tenant-slot-reclaim]
+
+  - id: us-wxr-tenant-queue-wakeup
+    title: 共享账本等待队列事件唤醒与轮询退避
+    as_a: 运维
+    i_want: 配额释放时用 PostgreSQL NOTIFY 唤醒等待者，等待期间轮询自适应退避
+    so_that: 共享账本排队不再固定 25ms 轮询放大数据库负载，同时释放后获槽延迟不退化
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 在 tenant-quota-ledger 引入 LISTEN/NOTIFY（或等价事件唤醒）与指数退避；保留超时语义
+    acceptance:
+      - id: A1
+        given: 两个副本共享真实 PostgreSQL 账本，请求 A 排队等待租户槽位
+        when: 另一副本释放一个槽位
+        then: 等待者在释放后被事件唤醒并较快获槽（延迟证据可量化），无需等慢轮询；无事件时也不会永久卡住
+      - id: A2
+        given: 一个排队等待者在一段时间内没有任何释放事件
+        when: 统计等待期间对 PostgreSQL 的轮询查询次数
+        then: 轮询带退避，查询次数显著低于固定 25ms 轮询；超时仍准时以 TENANT_QUEUE_TIMEOUT 拒绝且无残留 waiter
+    links:
+      changes: [tenant-queue-wakeup]
+
+  - id: us-wxr-tenant-weighted-shared
+    title: 共享账本跨租户按权重公平派发
+    as_a: 服务提供方
+    i_want: 多副本共享账本派发租户槽位时按租户 weight 加权（SWRR），与单机进程内公平语义一致
+    so_that: 多副本部署下高权重租户吞吐按权重放大，低权重租户也不被饿死
+    status: ready
+    roles: [r-provider, r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/]
+      notes: 在共享账本派发（waiters 排序/准入）引入权重感知；缺省 weight=1 保持公平
+    acceptance:
+      - id: A1
+        given: 两个租户在共享账本中分别声明 weight=3 与 weight=1，且两者持续有排队请求
+        when: 连续释放槽位多轮（真实 PostgreSQL 账本）
+        then: 获槽次数比例符合权重（3:1 的加权轮转），不是简单 FIFO 1:1
+      - id: A2
+        given: 租户未显式声明权重（缺省 1）或权重之后被更新
+        when: 多轮派发
+        then: 缺省权重退化为公平轮转不饿死；权重更新后从下一轮派发起生效
+    links:
+      changes: [tenant-weighted-shared]
+
+  - id: us-wxr-tenant-policy-conflict
+    title: 共享账本租户策略冲突显式报错，不静默覆盖
+    as_a: 运维
+    i_want: 不同副本对同一租户声明不一致的配额/权重时账本显式拒绝并报冲突
+    so_that: 多副本滚动发布期间不会因后写覆盖造成租户配额静默漂移
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/tenant-quota-ledger.mjs, agent-runner/scheduler.js, agent-runner/test/]
+      notes: declarePolicy 增加冲突检测与显式覆盖选项；冲突需结构化错误与事件
+    acceptance:
+      - id: A1
+        given: 账本中租户已有 max_concurrent/weight 策略
+        when: 另一个副本声明不同的 max_concurrent 或 weight
+        then: 返回结构化冲突错误（如 POLICY_CONFLICT），账本策略保持原值不被覆盖；显式 force/override 选项才能更新
+      - id: A2
+        given: 多个副本声明相同策略，或声明后发生冲突
+        when: 查看账本 snapshot 与事件
+        then: 相同声明幂等成功；冲突在 snapshot/事件中可见（不静默）
+    links:
+      changes: [tenant-policy-conflict]
+
+  - id: us-wxr-leader-partition-real-tcp
+    title: 真实 PostgreSQL 加 TCP 冻结代理的分区探针
+    as_a: 运维
+    i_want: 用真实 PostgreSQL 加本地可冻结 TCP 代理验证 leader 分区自降、停止驱动与 standby 接管时序
+    so_that: 分区失效不是只在内存替身上成立，真实连接语义下有可复现证据
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, test/]
+      notes: 探针基于真实本机 PG 与可暂停转发的 TCP 代理；无 PG 环境显式 skip 并给原因
+    acceptance:
+      - id: A1
+        given: 真实 PostgreSQL 与两副本 elections，leader 连接经本地 TCP 代理转发
+        when: 冻结代理（连接不断但数据不转发），等待超过自检超时后解冻/恢复
+        then: leader 在自检超时内自降并停止驱动 goal；冻结期间无新 leader（至多 0 个，不出现 2 个）；恢复/旧会话释放后 standby 接管，输出时序证据
+      - id: A2
+        given: 环境无可用 PostgreSQL
+        when: 运行该探针
+        then: 测试显式 skip 并打印原因，不伪造通过；story 证据声明指向该测试并在有 PG 环境真跑
+    links:
+      changes: [leader-partition-real-tcp]
+
+  - id: us-wxr-leader-observability
+    title: fleet status 暴露 leader 自检与降级快照
+    as_a: 运维
+    i_want: fleet status 的 controllers 能读出每个副本的 leader 角色、自检超时/心跳、自降次数、最近心跳与最后一次错误
+    so_that: 分区自降与恢复重选在运维可见面可诊断，不用翻日志
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, facet/cli/fleet-commands.mjs, test/]
+      notes: 通过账本表或状态记录发布选举器快照，readFleetControllers 合并输出；保持既有 JSON 字段兼容
+    acceptance:
+      - id: A1
+        given: 一个运行中的 leader elector 与一个 standby
+        when: 运行 fleet status（或 readFleetControllers）
+        then: controllers 输出包含每个副本 isLeader/role、leaderCheckTimeoutMs、leaderHeartbeatMs、losses（自降次数）、最近心跳时间与 lastError（如有）
+      - id: A2
+        given: leader 发生分区自降
+        when: 查看 fleet status
+        then: 该副本显示为非 leader 且 losses 递增、lastError 含 heartbeat timeout；不会把 standby 显示为 leader
+    links:
+      changes: [leader-observability]
+
 history:
+  - version: 7
+    date: 2026-12-31
+    note: >-
+      继续迭代：把 v6 归档遗留的运行时风险升为六条新故事——共享租户配额槽位心跳与崩溃回收、
+      共享等待队列事件唤醒与轮询退避、共享账本跨租户权重公平、租户策略冲突显式报错、
+      真实 PostgreSQL + TCP 冻结代理分区探针、fleet status 暴露 leader 自检与降级快照。
   - version: 6
     date: 2026-12-31
     note: >-
