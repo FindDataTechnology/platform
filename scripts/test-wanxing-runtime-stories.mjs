@@ -802,6 +802,39 @@ const CHECKS = {
     }
     return "真跑：匹配画像节点上线后领取并执行 work，run 事件记录 node/labels";
   },
+  "us-wxr-node-placement-gate.A1": () => {
+    // 真跑 work 内核 + 账本闸（内存 work store）：共享账本里旧 bundle 节点
+    // （节点记录没有 profile）对声明 requires.resources 的卡领取被账本拒绝
+    // （保持 pending，code=NODE_PROFILE_MISSING / detail.reason=node_profile_missing
+    // 且 message 含「节点不支持/无画像」）；已上报画像且满足诉求的节点领取执行，
+    // run 记录 node/labels。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1 ", "test/facet-work-node-placement-gate.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`node-placement-gate A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：旧 bundle 节点（账本无画像）领取 requires.resources 卡被拒（node_profile_missing，保持 pending），已上报画像且满足诉求的节点领取并记录 node/labels";
+  },
+  "us-wxr-node-placement-gate.A2": () => {
+    // 真跑 work 内核：三台升级画像能力的节点心跳记录都带 profile/labels；
+    // gpu>0 的卡只落到显式声明 gpu 的节点，默认画像（gpu=0）节点跳过并给出
+    // no_matching_node + unmatched gpu(1>0)。真机三台 Windows 节点升级与
+    // gpu 卡实证另见 docs/tide/sprints/sprint-1798655533243/pkt-018-change-summary/real-host-evidence.md。
+    try {
+      execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2 ", "test/facet-work-node-placement-gate.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+    } catch (e) {
+      fail(`node-placement-gate A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：三台升级画像节点心跳带 profile/labels，gpu>0 卡只落显式声明 gpu 的节点（其余 no_matching_node）";
+  },
   "us-wxr-deploy-convergence.A1": () => {
     // 真跑 fd-wanxing PG 数据面：旧 SQLite 数据目录（真实 observer/facade store
     // 写入历史行）→ scripts/import-wanxing-pg.mjs 迁入临时 PostgreSQL（role=wanxing /

@@ -278,3 +278,46 @@ fleet 节点（`createWorkEngine({node, profile})` / `facet work --node <id> --n
 - 放置判定顺序：既有 `dispatch()`（`capabilities`/`project`/`node`，不满足为 `capability_mismatch`）→ 画像匹配。画像不匹配时任务**保持 `pending`（queued）**，不执行、不落 run/ledger/settlement，tick/`run-now` 返回 `{taskId, reason:"no_matching_node", detail:{node, labels, unmatched:[{resource, required, actual}]}}`，例如 `unmatched: [{ resource: "gpu", required: 1, actual: 0 }]`。
 - 匹配节点领取并执行后，`run` 事件记录 `node`（节点 id）与 `labels`（画像派生 labels 快照）；本地引擎（无 `node`）的 run 事件不加这两个字段。
 - **升级前提**：与 `requires.project` 相同——共享账本（同一 `--space`）内所有节点都要升级到含本能力的 bundle；旧 bundle 不认识 `requires.resources`，仍会照常抢走卡片。
+
+## 13. 旧节点不得越级领取资源卡（2026-12-31，story `us-wxr-node-placement-gate` / change `node-placement-gate`）
+
+§12.2 末尾那条「升级前提」——共享账本里没升级的旧 bundle 节点不认识 `requires.resources`，仍会照常抢走资源卡——在本章补成两层闸：work 内核判据 + 账本（含 postgres 触发器）硬闸；并记录三台 Windows 节点升级画像 bundle 的真机实证。
+
+### 13.1 两层闸
+
+- **JS 层（work 内核）**：`nodePlacementVerdict` 在卡片声明 `requires.resources` 时以**共享账本里的本节点记录**（`store.getNode(nodeId)` 读到的 `work_nodes` 行）为准：行上没有 `profile` → fail-closed 判 `node_profile_missing`；有画像按 `matchNodeResources` 判（不满足 `no_matching_node`）。导出的纯判据 `placementGateForNodeRecord(task, nodeRecord)` 返回 `{ok:false, reason:"node_profile_missing", detail:{node, reason:"node_profile_missing", message:"节点不支持/无画像：共享账本里该节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work", labels:{}, unmatched}}`（`unmatched` 形如 `[{resource:"gpu",required:1,actual:null}]`）。
+  - `executeDue` 领取租约被账本闸拒绝（`NODE_PROFILE_MISSING` / `NO_MATCHING_NODE`）不再算 `busy`，而是按放置跳过处理（`skipped:true`，reason `node_profile_missing` / `no_matching_node`，带 `detail`），任务保持 pending。
+  - 账本里还没有本节点行（如 `run-now` 在首次心跳前）回落到内存 profile；本地引擎（无 node）行为不变。
+- **账本层（work-store 四个后端 `acquireLease` 同一判据）**：`taskLeasePlacementGate(...)` 只对 `kind==="task"` 且该 task 卡声明了 `requires.resources` 的租约生效（普通卡不查）：
+  - holder 在 `work_nodes` 没有记录（本地引擎 `kernel-<pid>`）→ 放行；
+  - 有记录但无 `profile` → `{ok:false, code:"NODE_PROFILE_MISSING", message:…含「节点不支持/无画像」…, detail:{node, taskId, reason:"node_profile_missing", message, labels:{}, unmatched}}`；
+  - 有画像但不满足诉求 → `{ok:false, code:"NO_MATCHING_NODE", …detail.unmatched}`。
+  - 旧 bundle 自己的代码根本不认识 `requires.resources`，但它的任务租约要走同一张 `work_leases`，于是在 `acquireLease` 被拒（memory / sqlite / jsonl / postgres 一致）。
+- **postgres 库级硬闸（给旧 bundle 自带 SQL 用）**：`work_leases` 上的 `BEFORE INSERT OR UPDATE … WHEN (NEW.kind='task')` 触发器 `work_task_lease_placement_gate`：按 `NEW.key` 在 `work_tasks` 找卡（`id`，串行槽位则匹配 `card.workbench`），卡声明了 `requires.resources` 且 target 在 `work_nodes` 有行但 `profile` 为空 → `RAISE EXCEPTION 'NODE_PROFILE_MISSING: 节点 % 未上报节点画像（节点不支持/无画像），不能领取 requires.resources 资源卡 %'`（ERRCODE P0001）。无 resource 请求 / 无 task 行 / 无 node 行 → 放行。
+  - 触发器**懒安装**：`openPostgres` 先 `SELECT 1 FROM pg_trigger WHERE tgname='work_task_lease_placement_gate' AND tgrelid='work_leases'::regclass`，缺失才 `CREATE OR REPLACE FUNCTION …; DROP TRIGGER IF EXISTS …; CREATE TRIGGER …`（每次开 store 都跑 DDL 会在并发开 store 时撞 `tuple concurrently updated`，所以只在缺失时建一次）。
+
+未匹配原因（含「节点不支持/无画像」）出现位置：`tick` / `run-now` 的 `skipped[].detail.message`；账本闸拒绝返回的 `message`；pg 触发器报错文本。
+
+### 13.2 升级三台 Windows 节点（2026-12-31 真机）
+
+bundle：`facet/cli/dist/facet.js` 4,640,090 B，sha256 `58ccb4b10da469279714b516…`（含画像 + 闸，65 个文件整目录）；旧 bundle `a3f21c0127ad4b2429d37d88…`（4,634,608 B）改名保留为包内 `dist.bak-a3f21c01`。
+
+| 节点 | ssh | dist 路径 | 重启方式 | 升级后 pid |
+| --- | --- | --- | --- | --- |
+| `win-admin` | `Admin@100.64.0.5`（`-i ~/.ssh/windows-admin-control`） | `C:/facet/app/node_modules/@finddatatechnology/facet/dist` | 计划任务 `facetwork`（conhost --headless `C:/facet/root/node-run.cmd` → `start-node.sh`） | 16572 |
+| `win-xinru2-acp` | `xinru2-win` | `C:\facet\facet-app\node_modules\@finddatatechnology\facet\dist` | 计划任务 `facetwork-xinru2`（同机旧 cdp 的 `win-xinru2`/`FacetWorkNode` 不碰） | 2008 |
+| `win-xinru3` | `xinru3-win`（`-i ~/.ssh/windows-admin-control`） | 同 xinru2 | 计划任务 `facetwork` | 7860 |
+
+升级步骤（每台）：停任务、杀 `facet.js … work up` 的 node 进程 → 旧 `dist` 改名 `dist.bak-a3f21c01` → 新 dist（tar.gz）解包进 `dist` → 校验 `facet.js` sha256 前 24 位 `58ccb4b10da469279714b516` 与 65 个文件 → `Start-ScheduledTask`（`conhost --headless` 启动后等几秒可能先遇到 bash fork 重试，下一轮拉起即稳定；以台账新 pid + 心跳为准）。升级不写 `FACET_WORK_NODE_PROFILE`，三台均自动探测画像（gpu 保守 0）。
+
+### 13.3 真机实证（2026-12-31 03:17–03:26 CST）
+
+1. **三台节点心跳带画像**（共享账本 `facet_work?schema=fleet`，升级后新 pid）：
+   - `win-admin` pid 16572 → `profile {"cpu":8,"mem":15,"disk":79,"gpu":0,"os":"win32"}`、`labels {"cpu":"8","mem":"15","disk":"79","gpu":"0","os":"win32"}`；
+   - `win-xinru2-acp` pid 2008 → `{"cpu":4,"mem":3,"disk":39,"gpu":0,"os":"win32"}`；
+   - `win-xinru3` pid 7860 → 同上（实验期间**临时**在它的 `start-node.cmd` 里加了一行 `set "FACET_WORK_NODE_PROFILE={"cpu":4,"mem":3,"disk":39,"gpu":1,"os":"win32"}"` 并重启成 `gpu:1`、pid 7428；实验完已还原 `start-node.cmd` 并重启回 `gpu:0`、pid 7860）。
+2. **gpu>0 的卡只落到显式声明 gpu 的节点**：在 `tide` 空间声明 `us-wxr-node-placement-gate-gpu-20261231`（`requires.resources {"gpu":1}`、capabilities `doubao-acp`、project `facet`、kinds `harness`）：
+   - `win-admin` / `win-xinru2-acp` 的 tick 日志里该卡是 `{"taskId":"us-wxr-node-placement-gate-gpu-20261231","reason":"no_matching_node","detail":{"node":"win-admin","labels":{…"gpu":"0"…},"unmatched":[{"resource":"gpu","required":1,"actual":0}]}}`（xinru2-acp 同形，node 换成自己）；
+   - `win-xinru3` 在 19:20:12Z 的 tick：`triggers` 含该卡、`settled` 含 `{taskId:"us-wxr-node-placement-gate-gpu-20261231",state:"committed",verdict:"pass",executor:"harness"}`；`work show`：state committed、lastHolder `win-xinru3`、verdict pass（`ran` + `token: output-contains GPU-NODE-OK`）；ledger run 记录 `node:"win-xinru3"`、`labels:{"cpu":"4","mem":"3","disk":"39","gpu":"1","os":"win32"}`，output 里是主机名 `10_1_0_13` 与 `GPU-NODE-OK`。
+3. **旧 bundle 节点（账本无画像）真账本被拒**：同机旧 cdp 节点 `win-xinru2`（`fleet node up` pid 2560，升级前启动的旧 bundle，账本记录无 `profile`）在 gpu 卡 `us-wxr-node-placement-gate-legacy-20261231`（capabilities `doubao-cdp` + `resources:{"gpu":1}`，tide 里只有它能过 dispatch）pending 期间，它的 tick 每 30s 都是 `{"event":"tick","trigger":"interval","ok":false,"error":{"code":"TICK_ERROR",…}}`；卡始终 `pending`（leaseHolder null、runs 0、无 run/ledger 记录），取消该卡后它的 tick 立刻恢复 `ok:true`（因果确认）。PG 侧实测 `fleet.work_leases` 上 `work_task_lease_placement_gate` 触发器存在且 `tgenabled=O`（启用）。
+4. 复跑判据：`node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-node-placement-gate --scenario A1|A2` 均 `pass`（真跑 `test/facet-work-node-placement-gate.test.mjs` 的 A1/A2 用例，6/6 通过；含 sqlite 后端与 postgres 触发器裸 SQL 拒绝）。

@@ -663,6 +663,50 @@ export function matchNodeResources(profile, resources) {
   return { ok: unmatched.length === 0, unmatched };
 }
 
+/**
+ * Ledger-record placement gate (us-wxr-node-placement-gate).
+ *
+ * `nodeRecord` is THIS node's row in the shared work ledger (`work_nodes`), as
+ * written by its heartbeat. A node still running an old bundle heartbeats
+ * without a `profile` — and that old dispatch never looked at
+ * `requires.resources`, so it would take a resource card off the queue. The gate
+ * fails closed for such a record: `node_profile_missing`, the card stays
+ * pending. A record that carries a profile is judged by the same
+ * `matchNodeResources` rules as before (`no_matching_node` when short).
+ *
+ * Returns `{ok:true}` or `{ok:false, reason:"node_profile_missing"|"no_matching_node", detail}`.
+ */
+export function placementGateForNodeRecord(task, nodeRecord) {
+  const req = task?.card?.requires ?? task?.requires ?? {};
+  if (!req.resources) return { ok: true };
+  const record = isObject(nodeRecord) ? nodeRecord : null;
+  const profile = record && isObject(record.profile) ? record.profile : null;
+  const node = record?.nodeId ?? null;
+  if (!profile) {
+    const unmatched = matchNodeResources(null, req.resources).unmatched;
+    return {
+      ok: false,
+      reason: "node_profile_missing",
+      detail: {
+        node,
+        reason: "node_profile_missing",
+        message: "节点不支持/无画像：共享账本里该节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
+        labels: {},
+        unmatched,
+      },
+    };
+  }
+  const placed = matchNodeResources(profile, req.resources);
+  if (!placed.ok) {
+    return {
+      ok: false,
+      reason: "no_matching_node",
+      detail: { node, labels: nodeProfileLabels(profile), unmatched: placed.unmatched },
+    };
+  }
+  return { ok: true };
+}
+
 function normalizeRequires(requires) {
   if (requires === undefined || requires === null) return { capabilities: [], kinds: [] };
   if (typeof requires === "string") return { capabilities: [requires], kinds: [] };
@@ -1888,13 +1932,24 @@ export function createWorkEngine({
     }
     if (!capable) return { ok: false, reason: "capability_mismatch" };
     if (req.resources) {
-      const placed = matchNodeResources(nodeProfile, req.resources);
-      if (!placed.ok) {
-        return {
-          ok: false,
-          reason: "no_matching_node",
-          detail: { node: nodeId, labels: { ...nodeLabels }, unmatched: placed.unmatched },
-        };
+      // The shared-ledger row is the authority for a fleet node: a row with no
+      // `profile` (an old bundle's heartbeat) fails closed with
+      // `node_profile_missing`; a row with a profile is matched exactly as
+      // before. No row yet (e.g. run-now before the first heartbeat) keeps the
+      // in-memory profile so local one-shot runs stay unchanged.
+      const ledgerRecord = typeof store.getNode === "function" ? store.getNode(nodeId) : null;
+      if (ledgerRecord) {
+        const gate = placementGateForNodeRecord(task, ledgerRecord);
+        if (!gate.ok) return gate;
+      } else {
+        const placed = matchNodeResources(nodeProfile, req.resources);
+        if (!placed.ok) {
+          return {
+            ok: false,
+            reason: "no_matching_node",
+            detail: { node: nodeId, labels: { ...nodeLabels }, unmatched: placed.unmatched },
+          };
+        }
       }
     }
     return { ok: true };
@@ -2358,6 +2413,19 @@ export function createWorkEngine({
     const leaseKey = task.card.workbench ?? task.id;
     const lease = store.acquireLease({ kind: "task", key: leaseKey, holder, ttlMs: taskTtlMs, now: nowMs });
     if (!lease.ok) {
+      // The ledger's task-lease placement gate (us-wxr-node-placement-gate):
+      // a resource-gated task refuses a holder whose shared-ledger node record
+      // has no profile or does not satisfy the request. Surface it as a
+      // placement skip (kept pending), not as contention (`busy`).
+      if (lease.code === "NODE_PROFILE_MISSING" || lease.code === "NO_MATCHING_NODE") {
+        return {
+          taskId: task.id,
+          state: task.state,
+          skipped: true,
+          reason: lease.code === "NODE_PROFILE_MISSING" ? "node_profile_missing" : "no_matching_node",
+          ...(lease.detail ? { detail: lease.detail } : {}),
+        };
+      }
       return { taskId: task.id, state: task.state, busy: true, holder: lease.lease?.holder ?? null };
     }
     // Last re-read before the row leaves `pending`: a cancel/pause that landed

@@ -34,6 +34,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { createSyncPgClient, parsePgUrl, redactPgUrl } from "./pg-wire.js";
+import { matchNodeResources, nodeProfileLabels } from "./work.js";
 
 const require = createRequire(import.meta.url);
 
@@ -56,6 +57,72 @@ function assertLeaseKind(kind) {
 }
 function assertRecordKind(kind) {
   if (!RECORD_KINDS.has(kind)) throw workStoreError("INVALID_RECORD_KIND", `unknown record kind '${kind}' (known: ${[...RECORD_KINDS].join(", ")})`);
+}
+
+// ── task-lease placement gate (us-wxr-node-placement-gate) ──────────────────
+//
+// Shared-ledger enforcement of `requires.resources`, independent of what the
+// claiming bundle understands. An old-bundle node heartbeats into work_nodes
+// WITHOUT a `profile`; its dispatch never looked at `requires.resources`, so it
+// would take a resource card off the queue. Every task-lease acquisition for a
+// resource-gated task is refused unless the holder's ledger node record carries
+// a profile that satisfies the request:
+//   · no work_nodes row for the holder  → local engine (kernel-<pid>): unchanged
+//   · row without `profile`             → NODE_PROFILE_MISSING (节点不支持/无画像)
+//   · profile short of the request      → NO_MATCHING_NODE (+ unmatched fields)
+// All JS backends call this inside acquireLease; the postgres ledger ALSO
+// installs the `work_task_lease_placement_gate` trigger so an old bundle's own
+// INSERT ... ON CONFLICT cannot slip past this process's code.
+
+function isRecordObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function taskLeasePlacementGate({ kind, key, holder, getTask, listSpaces, listTasks, getNode }) {
+  if (kind !== "task") return null;
+  let task = getTask(key);
+  if (!task) {
+    // `card.workbench` serializes several cards on one task lease key.
+    for (const space of listSpaces()) {
+      const hit = listTasks(space).find((t) => (t?.card?.workbench ?? t?.id) === key);
+      if (hit) { task = hit; break; }
+    }
+  }
+  const req = task?.card?.requires;
+  if (!req || !req.resources) return null;
+  const record = getNode(holder);
+  if (!record) return null; // local engine holder (kernel-<pid>): no fleet node row
+  if (!isRecordObject(record.profile)) {
+    return {
+      ok: false,
+      code: "NODE_PROFILE_MISSING",
+      message: "节点不支持/无画像：共享账本里节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
+      detail: {
+        node: holder,
+        taskId: task.id,
+        reason: "node_profile_missing",
+        message: "节点不支持/无画像：共享账本里节点没有上报节点画像（profile），不能领取声明 requires.resources 的 work",
+        labels: {},
+        unmatched: matchNodeResources(null, req.resources).unmatched,
+      },
+    };
+  }
+  const placed = matchNodeResources(record.profile, req.resources);
+  if (!placed.ok) {
+    return {
+      ok: false,
+      code: "NO_MATCHING_NODE",
+      message: `节点画像不满足 requires.resources：${placed.unmatched.map((u) => `${u.resource} ${u.actual ?? "null"} < ${u.required}`).join(", ")}`,
+      detail: {
+        node: holder,
+        taskId: task.id,
+        reason: "no_matching_node",
+        labels: nodeProfileLabels(record.profile),
+        unmatched: placed.unmatched,
+      },
+    };
+  }
+  return null;
 }
 
 // ── Shared row shapes ───────────────────────────────────────────────────────
@@ -198,6 +265,14 @@ function openSqlite(filePath) {
       assertLeaseKind(kind);
       if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
       const nowMs = Number(now);
+      const refused = taskLeasePlacementGate({
+        kind, key, holder,
+        getTask: (id) => { const row = stmt.getTask.get(id); return row ? JSON.parse(row.json) : null; },
+        listSpaces: () => stmt.listSpaces.all().map((row) => String(row.space)),
+        listTasks: (space) => stmt.listTasks.all(space).map((row) => JSON.parse(row.json)),
+        getNode: (nodeId) => { const row = stmt.getNode.get(nodeId); return row ? JSON.parse(row.json) : null; },
+      });
+      if (refused) return refused;
       return tx(() => {
         const current = normalizeLease(stmt.getLease.get(kind, key));
         if (!current) {
@@ -364,6 +439,14 @@ function openJsonl(filePath) {
       const nowMs = Number(now);
       const current = leases.get(leaseKey(kind, key));
       if (current && current.expiresAt > nowMs) return { ok: false, code: "BUSY", lease: { ...current } };
+      const refused = taskLeasePlacementGate({
+        kind, key, holder,
+        getTask: (id) => { const t = tasks.get(id); return t ? JSON.parse(JSON.stringify(t)) : null; },
+        listSpaces: () => [...new Set([...tasks.values()].map((t) => String(t.space)))].sort(),
+        listTasks: (space) => [...tasks.values()].filter((t) => t.space === space).map((t) => JSON.parse(JSON.stringify(t))),
+        getNode: (nodeId) => { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
+      });
+      if (refused) return refused;
       const lease = {
         kind,
         key,
@@ -449,6 +532,14 @@ function openMemory() {
       const nowMs = Number(now);
       const current = leases.get(leaseKey(kind, key));
       if (current && current.expiresAt > nowMs) return { ok: false, code: "BUSY", lease: { ...current } };
+      const refused = taskLeasePlacementGate({
+        kind, key, holder,
+        getTask: (id) => { const t = tasks.get(id); return t ? JSON.parse(JSON.stringify(t)) : null; },
+        listSpaces: () => [...new Set([...tasks.values()].map((t) => String(t.space)))].sort(),
+        listTasks: (space) => [...tasks.values()].filter((t) => t.space === space).map((t) => JSON.parse(JSON.stringify(t))),
+        getNode: (nodeId) => { const n = nodes.get(nodeId); return n ? JSON.parse(JSON.stringify(n)) : null; },
+      });
+      if (refused) return refused;
       const lease = { kind, key, holder, acquiredAt: nowMs, renewedAt: nowMs, expiresAt: nowMs + ttlMs, generation: (current?.generation ?? -1) + 1 };
       leases.set(leaseKey(kind, key), lease);
       return { ok: true, lease: { ...lease } };
@@ -536,6 +627,38 @@ const PG_SCHEMA_STATEMENTS = [
   )`,
 ];
 
+// us-wxr-node-placement-gate: ledger-side hard gate for OLD bundles. An old
+// bundle's acquireLease is its own SQL (it never sees the JS gate above), so
+// the database refuses the task lease itself when the task declares
+// requires.resources and the holder's work_nodes row has no `profile`.
+//
+// Installed lazily, only when the probe says the trigger is missing: a steady
+// store open runs a plain SELECT and writes no catalog rows. (Unconditional
+// `CREATE OR REPLACE FUNCTION` on every open made two processes racing on the
+// same fresh ledger collide with PG XX000 "tuple concurrently updated".)
+const SQL_PLACEMENT_GATE_TRIGGER = `CREATE OR REPLACE FUNCTION work_task_lease_placement_gate() RETURNS trigger LANGUAGE plpgsql AS $$
+   DECLARE
+     task_json jsonb;
+     req jsonb;
+     node_json jsonb;
+     node_profile jsonb;
+   BEGIN
+     IF NEW.kind <> 'task' THEN RETURN NEW; END IF;
+     SELECT t.json::jsonb INTO task_json FROM work_tasks t WHERE t.id = NEW.key;
+     IF task_json IS NULL THEN RETURN NEW; END IF;
+     req := task_json -> 'card' -> 'requires' -> 'resources';
+     IF req IS NULL OR jsonb_typeof(req) <> 'object' THEN RETURN NEW; END IF;
+     SELECT n.json::jsonb INTO node_json FROM work_nodes n WHERE n.node_id = NEW.holder;
+     IF node_json IS NULL THEN RETURN NEW; END IF;
+     node_profile := node_json -> 'profile';
+     IF node_profile IS NULL OR jsonb_typeof(node_profile) = 'null' THEN
+       RAISE EXCEPTION 'NODE_PROFILE_MISSING: 节点 % 未上报节点画像（节点不支持/无画像），不能领取 requires.resources 资源卡 %', NEW.holder, NEW.key USING ERRCODE = 'P0001';
+     END IF;
+     RETURN NEW;
+   END $$;
+   DROP TRIGGER IF EXISTS work_task_lease_placement_gate ON work_leases;
+   CREATE TRIGGER work_task_lease_placement_gate BEFORE INSERT OR UPDATE ON work_leases FOR EACH ROW WHEN (NEW.kind = 'task') EXECUTE FUNCTION work_task_lease_placement_gate()`;
+
 function openPostgres(url) {
   if (!url) {
     throw workStoreError("PG_URL_REQUIRED", "postgres work store needs a connection URL (--store <url> or FACET_WORK_STORE_URL)");
@@ -562,6 +685,18 @@ function openPostgres(url) {
       client.exec(`SET search_path TO ${config.schema}`);
     }
     for (const statement of PG_SCHEMA_STATEMENTS) client.exec(statement);
+    const hasPlacementGate = () => query(
+      `SELECT 1 FROM pg_trigger WHERE tgname = 'work_task_lease_placement_gate' AND tgrelid = 'work_leases'::regclass`,
+    ).rows.length > 0;
+    if (!hasPlacementGate()) {
+      try {
+        client.exec(SQL_PLACEMENT_GATE_TRIGGER);
+      } catch (err) {
+        // A concurrent store open may install it between probe and CREATE and
+        // PG answers XX000 "tuple concurrently updated": fine if it is there now.
+        if (!hasPlacementGate()) throw err;
+      }
+    }
   } catch (err) {
     try { client.close(); } catch { /* keep the original error */ }
     if (err?.code && String(err.code).length === 5) throw err; // SQLSTATE from the server
@@ -624,6 +759,14 @@ function openPostgres(url) {
     acquireLease({ kind, key, holder, ttlMs }) {
       assertLeaseKind(kind);
       if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw workStoreError("INVALID_TTL", "lease ttlMs must be a positive number");
+      const refused = taskLeasePlacementGate({
+        kind, key, holder,
+        getTask: (id) => { const r = query(`SELECT json FROM work_tasks WHERE id = $1`, [id]); return r.rows[0] ? JSON.parse(r.rows[0].json) : null; },
+        listSpaces: () => query(`SELECT DISTINCT space FROM work_tasks ORDER BY space`).rows.map((row) => String(row.space)),
+        listTasks: (space) => query(`SELECT json FROM work_tasks WHERE space = $1 ORDER BY updated_at, id`, [space]).rows.map((row) => JSON.parse(row.json)),
+        getNode: (nodeId) => { const r = query(`SELECT json FROM work_nodes WHERE node_id = $1`, [nodeId]); return r.rows[0] ? JSON.parse(r.rows[0].json) : null; },
+      });
+      if (refused) return refused;
       const res = query(
         `INSERT INTO work_leases AS l (kind, key, holder, acquired_at, renewed_at, expires_at, generation)
          VALUES ($1, $2, $3, ${PG_NOW}, ${PG_NOW}, ${PG_NOW} + $4::bigint, 0)
