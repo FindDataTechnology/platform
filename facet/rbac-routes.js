@@ -293,11 +293,12 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
 
   async function recordDecision(record) {
     await ensureSchema();
-    await query(
+    const r = await query(
       `INSERT INTO rbac_decisions
          (principal_kind, principal_id, team_id, action, resource, verdict,
           decision, enforced, policy_id, mode, reason, channel, request_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       RETURNING id`,
       [
         record.principalKind, record.principalId, record.teamId,
         record.action, record.resource, record.verdict,
@@ -305,6 +306,8 @@ export function createRbacStore({ query, defaultEffect = "allow" } = {}) {
         record.reason, record.channel, record.requestId,
       ],
     );
+    // 返回行 id：拒绝响应要带 decisionId，和 rbac_decisions 里的那一行对得上。
+    return r?.rows?.[0]?.id ?? null;
   }
 
   async function listDecisions({ principalId = null, principalKind = null, since = null, until = null, limit = 100 } = {}) {

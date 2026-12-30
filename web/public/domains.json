@@ -3917,7 +3917,7 @@
             "channel": "wenshu_search"
           },
           "wage": {
-            "urban_unit": 224608.0,
+            "urban_unit": 224608,
             "urban_on_post": null
           },
           "channel_state": "ok"
@@ -6012,7 +6012,30 @@
         "ja": {
           "label": "Lex · 法務ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "legal.statute-validity",
+        "legal.case-list"
+      ],
+      "surfaces": [
+        "workbench",
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "legal.statute-validity",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "法条效力"
+        },
+        {
+          "op": "legal.case-list",
+          "type": "list",
+          "gate": "dashboard.read",
+          "title": "相关案例"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "contract-review",
@@ -6443,7 +6466,31 @@
         "ja": {
           "label": "Lex · 法務ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "law.review-table",
+        "law.citation-check"
+      ],
+      "surfaces": [
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "law.review-table",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "审查表"
+        },
+        {
+          "op": "law.citation-check",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "引证核验通过率"
+        }
+      ],
+      "actions": [
+        "law.citation-check"
+      ]
     },
     {
       "id": "deliverable-export",
@@ -6632,7 +6679,30 @@
         "ja": {
           "label": "データオントロジーワークスペース"
         }
-      }
+      },
+      "ops": [
+        "ontology.entities",
+        "ontology.relations"
+      ],
+      "surfaces": [
+        "workbench",
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "ontology.entities",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "实体列表"
+        },
+        {
+          "op": "ontology.relations",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "关系图谱"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "legal-kg-citation-trace",
@@ -6813,7 +6883,30 @@
         "ja": {
           "label": "知験台評価ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "bench.batches",
+        "bench.pass-rate"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "bench.batches",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "评测批次"
+        },
+        {
+          "op": "bench.pass-rate",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "通过率"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "info-source-dashboard",
@@ -6872,7 +6965,39 @@
         "ja": {
           "label": "Wire · データセルフサービス分析"
         }
-      }
+      },
+      "ops": [
+        "info-source.summary",
+        "info-source.recent",
+        "info-source.coverage"
+      ],
+      "surfaces": [
+        "dashboard",
+        "entry"
+      ],
+      "widgets": [
+        {
+          "op": "info-source.summary",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "信息源总数"
+        },
+        {
+          "op": "info-source.recent",
+          "type": "list",
+          "gate": "dashboard.read",
+          "title": "最近更新"
+        },
+        {
+          "op": "info-source.coverage",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "覆盖度"
+        }
+      ],
+      "actions": [
+        "info-source.summary"
+      ]
     },
     {
       "id": "store-business-checkup",
@@ -6973,7 +7098,29 @@
         "ja": {
           "label": "Wire · ビジネス分析ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "macro.indicators",
+        "macro.region-compare"
+      ],
+      "surfaces": [
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "macro.indicators",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "宏观指标"
+        },
+        {
+          "op": "macro.region-compare",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "区域对比"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "industry-chain-analysis",
@@ -7207,7 +7354,29 @@
         "ja": {
           "label": "Wire · 戦略・イベント分析ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "events.timeline",
+        "events.expectation-gap"
+      ],
+      "surfaces": [
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "events.timeline",
+          "type": "timeline",
+          "gate": "dashboard.read",
+          "title": "事件时间线"
+        },
+        {
+          "op": "events.expectation-gap",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "预期差"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "report-breakdown",
@@ -7485,7 +7654,39 @@
         "ja": {
           "label": "Wire · 世論・リスクワークスペース"
         }
-      }
+      },
+      "ops": [
+        "portfolio.risk-metrics",
+        "portfolio.exposure",
+        "portfolio.rebalance-plan"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "portfolio.risk-metrics",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "风险指标"
+        },
+        {
+          "op": "portfolio.exposure",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "敞口分布"
+        },
+        {
+          "op": "portfolio.rebalance-plan",
+          "type": "table",
+          "gate": "dashboard.run",
+          "title": "再平衡建议"
+        }
+      ],
+      "actions": [
+        "portfolio.rebalance-plan"
+      ]
     },
     {
       "id": "paper-trading-conversation",
@@ -7677,7 +7878,29 @@
         "ja": {
           "label": "Lex政心モニタリングチーム"
         }
-      }
+      },
+      "ops": [
+        "gov.source-water-level",
+        "gov.anomalies"
+      ],
+      "surfaces": [
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "gov.source-water-level",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "源水位"
+        },
+        {
+          "op": "gov.anomalies",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "异常源"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "policy-transmission-analysis",
@@ -7819,7 +8042,29 @@
         "ja": {
           "label": "マーケティングシグナルとランディングページワークスペース"
         }
-      }
+      },
+      "ops": [
+        "marketing.signals",
+        "marketing.trend"
+      ],
+      "surfaces": [
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "marketing.signals",
+          "type": "list",
+          "gate": "dashboard.read",
+          "title": "营销信号"
+        },
+        {
+          "op": "marketing.trend",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "信号趋势"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "lesson-preparation",
@@ -7921,7 +8166,29 @@
         "ja": {
           "label": "Qicai · 教と学ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "edu.progress",
+        "edu.plan"
+      ],
+      "surfaces": [
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "edu.progress",
+          "type": "chart",
+          "gate": "dashboard.read",
+          "title": "学习进度"
+        },
+        {
+          "op": "edu.plan",
+          "type": "list",
+          "gate": "dashboard.read",
+          "title": "学习计划"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "edu-catalog-watch",
@@ -8159,7 +8426,31 @@
         "ja": {
           "label": "Qianmianワークスペース"
         }
-      }
+      },
+      "ops": [
+        "acceptance.checks",
+        "acceptance.verdict"
+      ],
+      "surfaces": [
+        "dashboard"
+      ],
+      "widgets": [
+        {
+          "op": "acceptance.checks",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "验收项"
+        },
+        {
+          "op": "acceptance.verdict",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "验收结论"
+        }
+      ],
+      "actions": [
+        "acceptance.verdict"
+      ]
     },
     {
       "id": "facet-gateway-operations",
@@ -8204,7 +8495,33 @@
         "ja": {
           "label": "Qianmianワークスペース"
         }
-      }
+      },
+      "ops": [
+        "gateway.catalog-health",
+        "gateway.routes",
+        "gateway.reload"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "gateway.catalog-health",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "目录健康"
+        },
+        {
+          "op": "gateway.routes",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "路由表"
+        }
+      ],
+      "actions": [
+        "gateway.reload"
+      ]
     },
     {
       "id": "commitment-contract",
@@ -8525,7 +8842,30 @@
         "ja": {
           "label": "Constellation · クラウド実行ワークスペース"
         }
-      }
+      },
+      "ops": [
+        "wanxing.node-health",
+        "wanxing.tasks"
+      ],
+      "surfaces": [
+        "dashboard",
+        "workbench"
+      ],
+      "widgets": [
+        {
+          "op": "wanxing.node-health",
+          "type": "metric",
+          "gate": "dashboard.read",
+          "title": "节点健康"
+        },
+        {
+          "op": "wanxing.tasks",
+          "type": "table",
+          "gate": "dashboard.read",
+          "title": "调度任务"
+        }
+      ],
+      "actions": []
     },
     {
       "id": "base-workspace-assembly",

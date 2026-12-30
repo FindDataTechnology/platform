@@ -16,6 +16,7 @@
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
 import { normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
 import { normalizeAbilityFieldI18n } from "../lib/ability-i18n.js";
+import { abilityInterfaceOf } from "../packages/facet-kernel/src/ability.js";
 
 function normalizeAbilityI18n(raw) {
   const normalized = normalizeAbilityFieldI18n(raw?.i18n, { fields: ["label", "description"] }) ?? {};
@@ -229,6 +230,9 @@ export function buildSolutionAbilities(domain, packRows = [], now = new Date()) 
       packVersion: pack?.ready ? pack.version : null,
       missingSkills,
       missingToolkits,
+      // 界面出口声明（bind-ability-to-dashboard）：只在 ability 声明了才出现，
+      // 未声明的旧 ability 字段与行为完全不变。
+      ...(abilityInterfaceOf(raw) ?? {}),
     });
   });
 
@@ -567,6 +571,9 @@ export function buildAbilityCatalog(domains = [], packRowsByDomainId = new Map()
   }
 
   const catalogAbilities = [...uniqueAbilities.values()];
+  // 「有界面声明的 ability 数」是目录的一个可度量口径（bind-ability-to-dashboard）：
+  // 从 0 起算，每补一条声明 +1，不靠印象说"有多少能力可上界面"。
+  const abilitiesWithInterface = catalogAbilities.filter((a) => abilityInterfaceOf(a) !== null).length;
   const inventory = Array.isArray(options?.allPackRows)
     ? buildAbilityInventory({
         allPackRows: options.allPackRows,
@@ -593,6 +600,7 @@ export function buildAbilityCatalog(domains = [], packRowsByDomainId = new Map()
       unassigned_skills: sum("unassigned_skills"),
       unassigned_toolkits: sum("unassigned_toolkits"),
       issues,
+      abilities_with_interface: abilitiesWithInterface,
       refs: {
         packs: sum("packs"),
         abilities: sum("abilities"),

@@ -98,6 +98,9 @@ import { registerAgentMonitoringRoutes } from "./agent-monitoring.js";
 import { registerDomainOpsRoutes } from "../server/routes/domain-ops.js";
 import { registerRuntimeRoutes } from "./runtime-status.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
+import { registerAbilityCallRoutes } from "./ability-call-routes.js";
+import { createAbilityCallStore } from "../lib/ability-call-store.js";
+import { createDashboardAuthorizer } from "./dashboard-rbac.js";
 import { registerConnectorDashboardRoutes } from "./connector-dashboard-routes.js";
 import { registerConnectorRoutes } from "../server/routes/connector.js";
 import { registerWorkbenchRoutes } from "./workbench-routes.js";
@@ -447,6 +450,15 @@ registerMypacksRoutes(app, { resolveUser });
 // + dashboards declared by installed packs. Read-only, same auth posture as
 // /api/mypacks; no board link needs hard-coding in product views.
 registerDashboardRoutes(app, { resolveUser, rbacStore });
+// Ability call telemetry (bind-ability-to-dashboard): widget 取数与动作的留痕 +
+// 统计读面。写入口按事件种类过 dashboard.read / dashboard.run gate（rbacStore 可用时）。
+if (rbacPool) {
+  registerAbilityCallRoutes(app, {
+    store: createAbilityCallStore({ query: (sql, params) => rbacPool.query(sql, params) }),
+    resolveUser,
+    authorizer: rbacStore ? createDashboardAuthorizer({ store: rbacStore }) : null,
+  });
+}
 // Personal workbench (per-principal overlay + team-template publish gate).
 registerWorkbenchRoutes(app, {
   resolveUser,

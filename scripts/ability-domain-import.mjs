@@ -285,6 +285,11 @@ export function buildAbilityManifest({ domain, ability, version, skillContents =
     mcpServers,
     permissions: [],
   };
+  // 界面出口声明（bind-ability-to-dashboard）：域名声明里有就原样带进 manifest，
+  // 没有就不写键——旧 ability 的 manifest 字节不变。
+  for (const key of ["surfaces", "widgets", "actions", "ops"]) {
+    if (ability?.[key] !== undefined) manifest[key] = ability[key];
+  }
   return manifest;
 }
 
