@@ -237,6 +237,13 @@ export function createHarnessRegistry({ acpCommands = {}, acpEnv = {}, log = con
           provider: spawnSpec.provider,
           model: spawnSpec.model,
           ...(Array.isArray(spawnSpec.acpMcpServers) ? { acpMcpServers: spawnSpec.acpMcpServers } : {}),
+          // close-acp-memory-loop D3 的生产漏点（2026-12-31 线上实证）：manager 建好召回
+          // 前言并打了 `memory preface mcp-recent entries=8 chars=1055` 后，这一层用白名单
+          // 重建 spawnSpec 时把 memoryPrefacePrefix 丢了 —— 适配器永远收不到，首轮 prompt
+          // 里没有记忆，日志却「看起来配着」。适配器消费的宿主字段必须逐个透传。
+          ...(typeof spawnSpec.memoryPrefacePrefix === "string" && spawnSpec.memoryPrefacePrefix
+            ? { memoryPrefacePrefix: spawnSpec.memoryPrefacePrefix }
+            : {}),
         },
         log: childLog,
         onExit,

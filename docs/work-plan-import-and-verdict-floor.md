@@ -1,0 +1,241 @@
+# 计划直接进内核：plan→work、失败地板、严格验收
+
+补上三件"看起来支持、其实没有"的能力。三件都在 `facet_work`（PostgreSQL，schema `fleet`）
+上做过真实跑量，不是只在单测里过。
+
+## 1. `facet work import-plan --id <planId>`：execution-plan/1 → run-card
+
+以前一张计划只有一个出口：物化成代码变更台账的 wave。内容、视频、运营类计划不是"一次代码
+合入 + CI"能判定成败的，却为了拿到顺序被迫挤进代码台账。
+
+现在同一张波次图可以直接编译成工作卡：
+
+- 卡 id：`<planId>--<cardId>`，自动 merge 卡为 `<planId>--merge`；**幂等**，重复导入只跳过。
+- `needs`：计划里的卡间依赖原样落成内核依赖边（上游未 committed 则 `skipped upstream_pending`）。
+- 到期：所有卡共用一个一次性到期点（`now + --at-delay-ms`，默认 2s）。**声明时**已过期的
+  一次性卡才会被判 expired，所以后几波可以一次性声明、等上游提交后自动放行。
+- space：默认 `plan:<planId>`（计划自成一条产品线），`--space` 显式指定则落到指定 space；
+  依赖闸门只在同一 space 内生效。
+- 提示词：带计划目标、波次位置、岗位、上下游、可改文件范围与验收断言，末尾要求
+  `RESULT: done|blocked|failed` 自报。
+- 冲突：卡 id 全局唯一，同一计划已在 space A 落地后再往 space B 导入会报
+  `PLAN_WORK_SPACE_CONFLICT`（不静默跳过、不谎称 B 已就位）。
+
+实测（`facet_work.fleet`，space `kernel-plan-verify`，三卡计划 a → b → merge，桩 harness）：
+
+| 轮次 | 开始执行 | 结算 | 被挡 |
+| --- | --- | --- | --- |
+| 1 | `--a` | `--a: committed` | `--b: upstream_pending`、`--merge: upstream_pending` |
+| 2 | `--b` | `--b: committed` | `--merge: upstream_pending` |
+| 3 | `--merge` | `--merge: committed` | — |
+
+## 2. 结算地板：执行器自报失败，判定绝不为绿
+
+`evaluateEvidence` 只看卡的断言，从不看执行器对自己说了什么。于是"额度已用完"
+（`success:false / quota_exhausted`）只要碰上一个宽松断言就能结算成 `committed`。
+
+现在结算走 `settleVerdict = evaluateEvidence + 执行器自报失败的单向下限`：
+
+- 执行器报 `success:false` → 强制 `fail`，并把失败来源写成 `executor-self-report` 失败项。
+- 自报失败永远不能把断言失败"抬"回通过；断言通过也不能掩盖自报失败。
+- 自报成功不会把 `unknown` 变成 `pass`（未知仍是未知）。
+
+实测（space `content:verify`，卡 `quota-verify`，断言 `output-contains "done"` 本会命中）：
+
+```
+state: predicate_failed
+failureClass: quota_exhausted
+failureRetryable: false
+verdict: fail
+failed: [{ id: executor-report, kind: executor-self-report, outcome: fail,
+           reason: 额度已用完，请充值后再试, failureClass: quota_exhausted }]
+```
+
+## 3. 额度耗尽：独立失败类，且不再当作可重试抖动
+
+`quota_exhausted` 早就有类名，但一直被标成 `retryable: true`：同一 tick 内重试只会继续烧
+一个已经空了的账号，还把运维信号拖后。
+
+现在三处分类（会话内 quota notice、stopReason 白名单、报文模式）统一 `retryable: false`：
+
+```
+facet_work.fleet.work_tasks.failureClass = 'quota_exhausted'
+facet_work.fleet.work_tasks.failureRetryable = false
+```
+
+## 4. 严格验收：默认就开，跑 harness 的卡必须有一条能机器核对的断言
+
+**口径（2026-12-30 定）**：默认**开**，没有"内容 space 才严、代码 space 不算"的分叉。
+理由是这条规则问的不是"哪个产品线"，而是"这张卡有没有可以拿事实去核对的判据"——
+宣传片的成片、脚本文件的产出、爬虫的退出码，都该由断言说话；只写 `llm-judged` 的卡
+在默认口径下声明就被拒（`CARD_WEAK_ACCEPTANCE`），逼着当场把判据说清楚。
+
+这条规则放进**内核引擎**（`createWorkEngine` 默认 `strictAcceptance: true`），不是只在
+CLI 里。卡不只从 CLI 声明：HTTP 路由、work cell、goal-loop 适配器都会 `declare`，
+只在一个 CLI 里生效的规则等于没生效。
+
+判据类型（任一即可）：`artifact-exists` / `output-contains` / `file-contains` /
+`exit-code` / `command-succeeds`。注意后两类读的是执行器自报（success/exitCode），
+只是"自报成功"的下限；成片、脚本这类内容卡应写明 `artifact-exists` 或 `file-contains`。
+
+三层逃生口，由窄到宽：
+
+| 开关 | 效果 |
+| --- | --- |
+| `--acceptance-exempt-spaces a,b` / `FACET_WORK_STRICT_ACCEPTANCE_EXEMPT_SPACES` | 只豁免这些 space（历史货架） |
+| `--no-strict-acceptance` / `FACET_WORK_STRICT_ACCEPTANCE=0` | 本次整体关闭 |
+| `--strict-acceptance` / `FACET_WORK_STRICT_ACCEPTANCE=1` | 强制开（覆盖豁免列表） |
+
+历史存量不受影响：这条闸门只在 `declare`/`update` 时判定，已入账的卡不会回头被拒。
+现网台账（`facet_work.fleet`，11 个 space、约 550 张卡）里只有 1 张 harness 卡是纯
+`llm-judged` 验收（就是上一轮验证时故意声明的那张），所以打开默认不砸任何在跑的活。
+
+实测（`content:verify`）：
+- 默认（不带任何参数）声明纯 `llm-judged` 卡 → `ok:false, CARD_WEAK_ACCEPTANCE`；
+- `--no-strict-acceptance` → 放行；`--acceptance-exempt-spaces content:verify` → 放行；
+- 带 `artifact-exists` 的卡在默认口径下照常通过。
+
+## 测试
+
+```
+node --test test/facet-work-plan-import.test.mjs     # 7 条：plan→work、波次、地板、默认收紧口径
+node --test test/facet-work-*.test.mjs               # 151 条（148 pass / 0 fail / 3 skip：PG 用例需 FACET_WORK_STORE_TEST_URL）
+node --test facet/cli/work-commands.test.mjs         # 22 pass / 1 skip
+```
+
+## 5. 产物层验收（content 线）：只认落在盘上的交付物
+
+严格验收第一层只要求"有任一条机器可核对的断言"，`output-contains` / `command-succeeds`
+是执行器自己的话。内容线（space `content`）再上一档：**只认产物断言**
+`artifact-exists` / `file-contains`，在 `declare`/`update` 时判定，拒码
+`CARD_NON_ARTIFACT_ACCEPTANCE`。
+
+这一层此前落不了地：harness（LLM 会话）执行器从不产出 `evidence.artifacts`，
+`artifact-exists` 读不到产物清单永远不可能为真。现在补齐两处：
+
+- `openWorkHarnessSession` 把真实工作目录写进返回的 `workspace`，会话执行器据此写入
+  `facts.workspace` 落账；
+- `checkMachine("artifact-exists")` 在 `ev.artifacts` 之外，按 `facts.workspace` 相对路径
+  `stat` 真实文件：存在、是普通文件、大小 > 0 才通过；路径越出 workspace、0 字节、
+  文件缺失都判失败（不是 unknown）。
+
+开关：`--artifact-acceptance-spaces a,b` / `FACET_WORK_ARTIFACT_ACCEPTANCE_SPACES`，
+默认 `content`；`--artifact-acceptance-spaces ""` 或环境变量空串关闭这一层。
+
+## 6. 统一入口：`facet plan apply --target work|tide`
+
+宣传片、内容生产这类计划从同一张 execution-plan 出发，两个出口：
+
+- `--target tide`（默认）：照旧物化成 Tide 的 wave / task_ledger（代码变更计划）。
+- `--target work`：物化到 work 台账（`plan:<id>` 的卡由工作内核执行），不需要 repo /
+  baseSha / Tide change；默认落内容线 space `content`，`applied` 记为
+  `{target:"work", space, at, cards, mergeId}`。
+- `facet plan status` 对 work 目标读工作台账的卡状态，走同一套 `derivePlanState`。
+- `facet work import-plan` 默认 space 同步改为 `content`（原来落 `plan:<planId>`，
+  而常驻 worker 只认领 `content` / `tide` 等扇区，那些卡没人领）；`--space` 可覆盖。
+
+## 7. "排了却没跑"：一次性卡当场到期 + 一条 worker 服务多条 lane + `audit`
+
+上面的入口解决的是"卡怎么进来"，这一段解决"进来之后会不会真的跑"。当晚在真实台账上
+抓到三种死法，看板上都只是 `pending` 或 `working`，和"还没到点""真在跑"长得一模一样：
+
+**死法一：没有 cadence 的卡永久不到期。** `declare` 时 `nextAt = cadence ? … : null`，
+而 `tick` 的取卡条件是 `task.nextAt && due`，于是"声明即永久沉默"。一次性的卡本来就
+是"现在就做"，现在 `declare` 当即把窗口开到当下；`update` 重写非终态卡、`resume`
+恢复暂停卡同样重开窗口（以前都会落到 `null`）。跑完仍是不留窗口的终态（`nextAt: null`）。
+顺带修掉随之暴露的一处：`occurrencesBetween(null, …)` 在窗口已过期时会抛
+`Cannot read properties of null`，一次性卡改为"恰好一个窗口、无所谓漏跑"。
+
+**死法二：lane 没有人服务。** 一个 worker 只 tick 一个 space，新开的 lane 就没人领。
+现在 `--space a,b`（或 `FACET_WORK_SPACE=a,b`）让一个进程服务整条产品线的多条 lane：
+引擎持有 `spaces`，`tick()` 逐条 lane 各取一次 tick 租约、汇总成
+`{ multi: true, spaces, lanes }`；心跳里也带上 `spaces`，控制面才分得清"这条 lane 有人"
+和"这条 lane 是孤儿"。写命令（declare/update/cancel/…）仍只认一条 lane，多给直接报错。
+
+**死法三：卡在 `working`、宿主已经死了。** 上面两条修完、把新 worker 起起来之后，
+真实台账上立刻又露出一张 `working` 卡：租约持有者是一个已经退出的 CLI 进程
+（`work-cli:61772`），`leaseExpiresAt` 早过期，可 `recoverStaleWorking` 只扫引擎的
+**主** `space`，于是在次 lane（`content-ops`）里它永远不会被回收——一张死卡顶着
+`working` 躺着，看板上和真在跑一模一样。两处一起修：`recoverStaleWorking(now, lane)`
+按 lane 扫，单 lane tick 传自己的 lane，`recoverStale()` 覆盖全部被服务的 lane。
+
+**死法四：跑了、产物也在，却被判成失败。** 上面三条修完，`content-ops` 那批卡真的跑起来了，
+产物也确实落盘（`output/content/{EP02-platform-film,DOM-CS,WEB}/*.md` 都在，非空），可判定还是
+`artifact-exists fail`——因为卡里没声明 `input.cwd`，相对产物路径就按 worker 的 cwd
+（`~/.facet/runtime/content-lane`）解析，而 agent 是照 prompt 在内容仓库里写的。产物对、判定错，
+台账上却只表现为一张 `predicate_failed` 的卡。口径不动（仍按运行上报的 workspace 解析），
+但 `declare` 现在当场把这条说出来：卡里是相对产物路径又没声明 `input.cwd` 时返回 `warnings`，
+声明了 cwd 就静默。
+
+**`facet work audit`**：把三类死法变成可监控的输出。按 space 给出
+`pending / due / dead / working / failed / abandoned / nextAt`、谁在服务（live 节点的
+`spaces` 心跳，本机 driver 则看未过期的 tick 租约），以及 `problems`：
+
+- `pending_without_window` — pending、未暂停、`nextAt` 为空：任何 tick 都不可能取到它；
+- `stale_working` — `working` 但租约已过期（或压根没有到期时间）：宿主没了，卡也回不来；
+- `unserved_space` — 有到期卡，但没有任何 live 节点服务这条 lane。
+
+有任何问题退出码为 1，cron / 监控可以直接盯这个命令，不必读 prose。默认扫全台账，
+`--space a,b` 只看指定的几条。
+
+## 8. 环境失败不冒充验收不通过
+
+上面四种死法修完，`content-ops` 里那批卡读起来仍像「内容做出来被打回」：
+`state: predicate_failed`，`verdict.outcome: fail`，一两条 `artifact-exists fail`。
+真实原因是 harness 根本没起来——`ACP initialize failed: ACP agent exited (code 3)`，
+重试三次都起不来，这轮压根没出过验收结论。两种失败在台账上同名，人眼和监控都分不开。
+
+**修法：状态词不动，`stateReason` 记环境失败类。** 状态机与所有下游读面继续用
+`predicate_failed`（不为每种失败加一个新状态），但在结算时把 `failureClass` 属于
+`infra_failed / quota_exhausted / cancelled`（`ENVIRONMENT_FAILURE_CLASSES`：
+harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stateReason` 直接记成该类名，
+不再写 `predicate_failed`；`run` 和 `settlement` 行同时带上 `failureClass` 字段，
+`facet work audit` 每条 lane 多一个 `infraFailed` 计数（`failed` 里有多少是环境吃的）。
+读面跟着改口径：`workNextAction` 与移动端状态标签对这类卡说「环境失败，这轮没有
+验收结论，重排/重试即可」，不再说「验收未通过」。真验收不通过（产物在、断言不过）
+仍然记 `predicate_failed`，两类分得开。
+
+**顺带：ACP code 3 的根因是默认沙箱。** `lib/runtime-sandbox.js` 的
+`workspaceWrites: "task-cwd-only"` 策略把 `~/Doubao` 整棵列进写禁列表，
+而 doubao CLI 必须创建 `~/Doubao/chats/<date>/new-chat-N` 才能起会话；被拒后它报的是
+误导性的 `auth_unavailable`，然后 exit 3。`~/Doubao/chats` 是 doubao 的会话库
+（等价于 `~/.claude/projects`），属于 agent 状态不是任务产物：按 SBPL 后者生效，
+在 deny 块之后再单独 `(allow file-write* (subpath …/Doubao/chats))` 放行这一个子目录，
+`~/Doubao` 其余部分继续禁写。实测沙箱内 ACP `start()` 从 ~52s 失败变为 ~52s 成功。
+
+## 9. 计划声明工作目录：`workspace` → 每张卡的 `input.cwd`
+
+死法四的根子是"卡里写了相对产物路径却没说相对谁"。手工 `declare` 时靠 warnings 提醒作者补
+`input.cwd`；但 `execution-plan/1` 这种整张计划物化出来的卡，计划格式里压根没有这个字段——
+内容/视频计划物化进 work 台账后，相对产物断言照样按 worker 的 cwd 解析，同样的坑再踩一遍。
+
+修法：
+- `execution-plan/1` 顶层新增可选字段 `workspace`（绝对路径，POSIX 与 Windows 盘符路径都收），
+  未声明为 `null`（行为不变）；相对路径/非字符串在 `validateExecutionPlan` 直接拒
+  （`PLAN_WORKSPACE_INVALID`）。
+- `planToRunCards` 把它写进每张卡（含自动 merge 卡）的 `input.cwd`，提示词也写明
+  `工作目录：<dir>`；物化后 `declare` 不再对这批卡报 warnings。
+- 旧计划或临时改目录：`facet plan apply --target work --workspace <abs dir>`（或
+  `facet work import-plan --workspace`）覆盖计划声明。
+- **单卡覆盖**：一张计划里不同卡可以落在不同目录——`cards[].workspace`（绝对路径，非法报
+  `CARD_WORKSPACE_INVALID`）只改这一张卡的 `input.cwd` 和提示词里的 `工作目录：`。
+  优先级：调用方 `--workspace` > 单卡 `workspace` > 计划顶层 `workspace`。
+  并行冲突/自动分簇改成按「卡级目录 + 相对路径」判文件身份：不同目录下的同名相对路径是两份
+  文件，不再误报 `PARALLEL_FILE_OVERLAP` 或互锁成同簇；自动 merge 卡提示词的「涉及文件」里，
+  落在外目录的上游文件会带出所在目录。
+
+**实测（2026-12-31，content-ops lane，真实 ACP）**：计划 `plan-parallel-e2e-20261231` = 两张并行叶卡
+（`leaf-a`/`leaf-b`，无 needs）+ 一张合成卡 `join-c`（`needs:[leaf-a,leaf-b]`），顶层
+`workspace` 指向内容仓库。`plan apply --target work --space content-ops` 后三张卡 `input.cwd` 都是该目录，
+提示词都带 `工作目录：`；`leaf-a`/`leaf-b` 在同一 tick（同一时刻）被拾取 → 并行跑完 committed；
+`join-c` 在两叶都 committed 后的下一 tick 才放行。`join-c` 第一次跑撞上 doubao 侧
+`quota notice in turn text: 本月额度已用完`，内核记成 `stateReason:"quota_exhausted"`、
+`failureClass:"quota_exhausted"`（`audit` 的 `infraFailed` 计入），不算验收不通过；`work resume` 重排后
+第二次（`runs:2`）committed，产物 `output/content/_smoke/plan-c.txt` 内容为 `plan-a+plan-b`。
+
+**单卡 workspace 实测（同日，`plan-cardws-e2e-20261231`）**：计划顶层 `workspace` = `output/content`，
+`card-a` 自己声明 `workspace` = `output/content/_smoke`，`card-b` 不声明。物化后 `card-a` 的
+`input.cwd`/提示词都是 `_smoke`、`card-b` 都是 `content`；两卡同一 tick（19:18:12Z）被拾取并行跑，
+`card-a` 在 `_smoke/plan2-a.txt` 写成 `card-ws-a`，`card-b` 相对 `content` 根在 `_smoke/plan2-b.txt`
+写成 `card-ws-b`，分别 committed。被 reverify 卡取代的三张旧失败卡（ep02 / dom-cs / web-pages）
+已 `work cancel` 收口为 abandoned，台账 `content-ops` 的 `infraFailed` 归零。

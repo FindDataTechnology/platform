@@ -1,0 +1,25 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "artifacts-store",
+  "summary": "产物账本与资产存储实现与测试已落地。",
+  "evidence": [
+    "path:lib/video-creation-asset-ledger.js",
+    "path:lib/video-creation-asset-ledger.test.mjs"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/video-creation-asset-ledger.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

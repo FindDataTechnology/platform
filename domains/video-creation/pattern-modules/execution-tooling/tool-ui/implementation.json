@@ -1,0 +1,36 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "tool-ui",
+  "summary": "视频创作入口与平台实例证据已落地。",
+  "evidence": [
+    "path:web/public/domains.json",
+    "path:objects/instances/video-creation-solution/instance.json",
+    "path:product-blueprints/video-creation.yaml"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "ability-i18n",
+      "evidence": [
+        "path:lib/ability-i18n.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "notification-router",
+      "evidence": [
+        "path:lib/notification-router.js",
+        "path:lib/notification-channels"
+      ]
+    }
+  ]
+}

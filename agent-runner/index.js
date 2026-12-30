@@ -154,11 +154,31 @@ const mandateVerdictClient =
       }
     : null;
 
+// Shared tenant quota ledger (us-wxr-tenant-quota-shared): constructed only
+// when a PostgreSQL URL is configured. Every replica pointing at the same
+// database+schema arbitrates tenant slots against one ledger; when unset the
+// runner keeps the in-process TenantFairQueue default. A configured ledger
+// that cannot prepare its schema fails the boot loudly rather than silently
+// reverting to per-replica quota accounting.
+let tenantQuotaLedger = null;
+let tenantQuotaPool = null;
+if (config.tenantQuotaPgUrl) {
+  const [{ Pool }, { createPostgresTenantQuotaLedger }] = await Promise.all([
+    import("pg"),
+    import("./tenant-quota-ledger.mjs"),
+  ]);
+  tenantQuotaPool = new Pool({ connectionString: config.tenantQuotaPgUrl });
+  tenantQuotaLedger = createPostgresTenantQuotaLedger({ pool: tenantQuotaPool, schema: config.tenantQuotaPgSchema, log: console });
+  await tenantQuotaLedger.ensureSchema();
+  console.log(`[agent-runner] tenant quota ledger: postgres schema=${config.tenantQuotaPgSchema}`);
+}
+
 const manager = new ChildManager({
   config,
   registryClient,
   clientFactory: wrappedFactory,
   mandateVerdictClient,
+  tenantQuotaLedger,
 });
 
 // Reads the bridge's live status for the heartbeat sampler
@@ -315,6 +335,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) {
     console.log(`[agent-runner] ${sig}: draining children`);
     server.close();
     await manager.stopAll();
+    if (tenantQuotaPool) await tenantQuotaPool.end().catch(() => {});
     fleetReporter?.stop();
     process.exit(0);
   });

@@ -34,6 +34,11 @@ function lastJson(text) {
 function run(args, { cwd = REPO_ROOT, env = {} } = {}) {
   const merged = { ...process.env, ...env };
   for (const k of ["FACET_PACKS_DIR", "FACET_PROFILES_DIR", "FACET_WORK_STORE_URL", "FACET_WORK_STORE_BACKEND"]) if (!(k in env)) delete merged[k];
+  // ...and do not let the CLI's bootstrap refill them from this machine's
+  // ~/.facet/core-env.json (it may pin a runtime release the GC already pruned).
+  if (!("FACET_CORE_ENV_FILE" in env)) {
+    merged.FACET_CORE_ENV_FILE = path.join(os.tmpdir(), `facet-core-env-absent-${process.pid}.json`);
+  }
   const res = spawnSync(process.execPath, [CLI, ...args], { cwd, env: merged, encoding: "utf8", timeout: 60_000 });
   let json = null;
   try {

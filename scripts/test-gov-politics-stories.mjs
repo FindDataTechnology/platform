@@ -1259,7 +1259,26 @@ const CHECKS = {
     if (!md.includes(broken.item_id)) fail("markdown 清单剔除了不可达条目");
     return `不可达条目 ${broken.item_id} 留在数据包（${pack.items.length}/${citations.length}）并标「${UNREACHABLE_LABEL}」，快照原样保留`;
   },
+  // ── us-gov-empty-vs-error：空结果与通道/区间故障分离 ──
+  "us-gov-empty-vs-error.acc-gov-ee-1": () => {
+    const doc = STREAM_DIFF_DOC();
+    const end = doc.snapshots.at_end;
+    const empty = diffSourceStream({ source: doc.source, from: end, to: end, list_since: doc.empty_list_since });
+    if (!empty.ok || !empty.empty || empty.reason !== "no_change") {
+      fail(`无变化应为 ok+empty(success) 且 reason=no_change，实为 ok=${empty.ok} empty=${empty.empty} reason=${empty.reason}`);
+    }
+    const failed = diffSourceStream({ source: "cn-gov" });
+    if (failed.ok !== false) fail("缺端点和列表的故障请求不应判过");
+    if (!Array.isArray(failed.gaps) || failed.gaps.length === 0) fail("故障请求应返回可机读 gaps（原因清单）");
+    if (failed.reason === "no_change") fail("故障不得伪装成 no_change 空结果");
+    const reasons = failed.gaps.map((g) => `${g.stage}:${g.reason}`);
+    for (const needle of ["endpoint:from_missing", "endpoint:to_missing", "listing:listing_missing"]) {
+      if (!reasons.includes(needle)) fail(`故障原因缺 ${needle}：${reasons.join(",")}`);
+    }
+    return `无变化回查返回 ok=true/empty=true/reason=no_change 且附两端水位；缺端点/列表的故障返回 ok=false 与 gaps=[${reasons.join(", ")}]，空结果与故障形态分离`;
+  },
 };
+
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
 console.log(`pass ${story}.${scenario}: ${await check()}`);

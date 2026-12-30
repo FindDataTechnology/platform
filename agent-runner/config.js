@@ -117,6 +117,20 @@ export function loadConfig(env = process.env) {
       const raw = env.AGENT_RUNNER_CHILD_MEM_LIMIT_MB;
       return raw != null && raw !== "" && Number.isFinite(Number(raw)) ? Math.max(0, Number(raw)) : 1024;
     })(),
+    // Per-child resource boundary (story us-wxr-child-isolation,
+    // us-wxr-child-isolation-enforced): opt-in only.
+    // Default OFF keeps spawn spec/env/args byte-identical to the legacy path
+    // (telemetry then records isolation=off). When ON every child is armed
+    // with its own memory + CPU ceiling: Linux cgroup v2, Windows native Job
+    // Object (KILL_ON_JOB_CLOSE + memory/CPU limits), otherwise the per-child
+    // portable RSS/CPU watchdog (same side-effect scope: exceeding the ceiling
+    // terminates only that child tree).
+    childIsolation: ["1", "true", "yes", "on", "enabled"].includes(String(env.AGENT_RUNNER_CHILD_ISOLATION ?? "").trim().toLowerCase()),
+    childIsolationMemoryMb: num(env.AGENT_RUNNER_CHILD_ISOLATION_MEMORY_MB, 1024),
+    childIsolationCpuPercent: num(env.AGENT_RUNNER_CHILD_ISOLATION_CPU_PERCENT, 100),
+    childIsolationPollMs: num(env.AGENT_RUNNER_CHILD_ISOLATION_POLL_MS, 500),
+    childIsolationBackend: String(env.AGENT_RUNNER_CHILD_ISOLATION_BACKEND || "auto").trim().toLowerCase() || "auto",
+    childIsolationCgroupRoot: String(env.AGENT_RUNNER_CHILD_ISOLATION_CGROUP_ROOT || "/sys/fs/cgroup").trim() || "/sys/fs/cgroup",
     port: num(env.AGENT_RUNNER_PORT, 8790),
     // Bind host for the ops listener and every agent A2A listener. Cloud
     // deployments leave it unset (0.0.0.0, the historical behavior, byte for
@@ -162,6 +176,17 @@ export function loadConfig(env = process.env) {
     // (process stopped, home/state on disk, next touch re-warms in seconds).
     // Concurrency stays bounded with queueing; upgrade/undeploy drain as before.
     maxChildren: num(env.AGENT_RUNNER_MAX_CHILDREN, 4),
+    // Shared tenant quota ledger (us-wxr-tenant-quota-shared): when the
+    // PostgreSQL URL is set, every runner replica pointing at the same
+    // database/schema arbitrates per-tenant slots against one shared ledger
+    // instead of each replica counting its own quota. Unset = in-process
+    // default (us-wxr-tenant-fairness), unchanged.
+    tenantQuotaPgUrl: String(env.AGENT_RUNNER_TENANT_QUOTA_PG_URL || "").trim(),
+    tenantQuotaPgSchema: String(env.AGENT_RUNNER_TENANT_QUOTA_PG_SCHEMA || "public").trim() || "public",
+    // Queue wait timeout (us-wxr-tenant-quota-shared A2): a queued request
+    // older than this many milliseconds is rejected with code
+    // TENANT_QUEUE_TIMEOUT. Unset/0 = wait without a deadline (legacy).
+    tenantQueueTimeoutMs: num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_QUEUE_TIMEOUT_MS, 0) : null,
     drainMs: num(env.AGENT_RUNNER_DRAIN_SECS, 300) * 1000,
     // 结构化输入面（add-input-request-cards D2）：ACP 子进程的 MCP 只认 http
     // 行，所以这里给出平台侧端点与共享令牌。两者缺一就不挂该工具（degrade
@@ -363,6 +388,12 @@ export function loadConfig(env = process.env) {
     // 裁决；默认开，RUNNER_FLEET_RBAC=0 可回滚到旧行为（无 RBAC 钩子）。
     fleetBridgeRbac: String(env.RUNNER_FLEET_RBAC ?? "1") !== "0",
     fleetRunnerId: env.AGENT_RUNNER_FLEET_ID || "runner-1",
+    // Execution lease durability (us-wxr-lease-durability): the append-only
+    // lease event log lives under the runner home so a restart rebuilds the
+    // same table; the background reclaim loop arms by default (env seconds).
+    executionLeaseLogPath: env.AGENT_RUNNER_EXECUTION_LEASE_LOG || path.join(env.AGENT_RUNNER_HOME || path.join(repoRoot, "runner-home"), "execution-leases.jsonl"),
+    executionLeaseHeartbeatMs: num(env.AGENT_RUNNER_EXECUTION_LEASE_HEARTBEAT_MS, 30_000),
+    executionLeaseReclaimMs: num(env.AGENT_RUNNER_EXECUTION_LEASE_RECLAIM_SECS, 15) * 1000,
     fleetSampleSecs: num(env.AGENT_RUNNER_FLEET_SAMPLE_SECS, 30),
     // Seat mailbox cadence (add-desktop-fleet-runner ④).
     mailboxPollSecs: num(env.AGENT_RUNNER_MAILBOX_POLL_SECS, 30),

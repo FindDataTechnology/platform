@@ -1,0 +1,245 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-012-architecture-impact",
+  "title": "架构规格更新",
+  "version": "1.0.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "architecture-spec",
+  "template": {
+    "id": "doc-architecture-spec",
+    "version": "1.1.0",
+    "digest": "sha256:58d4354d8c95279a9f6045067fbfb3ae97ce42af1232804b5d2adf3c66ecc003"
+  },
+  "blocks": {
+    "summary": "本规格锁定 agent-runner 的 per-child 资源边界机制（故事 us-wxr-child-isolation）：runner 级 opt-in 策略为每个 child 单独建立内存/CPU 上限（Linux cgroup v2 或 portable 逐 child 采样 watchdog），超限只终止该 child 并记录 fleet 事件，兄弟 child 继续服务；默认关闭时保持启用前 spawn 行为并标注 isolation=off。本机制不提供安全沙箱，也不拥有调度/容量/跨机迁移。",
+    "invariants": [
+      {
+        "id": "INV-CHILD-ISO-OFF",
+        "statement": "默认配置（未设置 AGENT_RUNNER_CHILD_ISOLATION 或显式关闭）MUST 解析为冻结的 {enabled:false, isolation:\"off\"}；AgentChild MUST NOT 创建 guard/定时器/cgroup，也不得改动 spawnSpec/env/args 的键与字节；每个 child spawn 的 child_isolation 事件 payload MUST 含 isolation:\"off\" 与 enabled:false。",
+        "source": "agent-runner/compose.js（resolveChildIsolationPolicy）；agent-runner/child.js（AgentChild #armIsolation）；agent-runner/config.js",
+        "verification": "node --test --test-name-pattern \"^A2\" agent-runner/test/child-isolation.test.mjs → pass 1 / fail 0（默认 off、spawnSpec 字节不变、无 AGENT_RUNNER_CHILD_ISOLATION* env、事件 isolation=off）"
+      },
+      {
+        "id": "INV-CHILD-ISO-OWN-BOUNDARY",
+        "statement": "隔离启用时每个 child MUST 持有独立的 guard 与 kill 路径（按本 child pid 绑定），超限时 MUST 只 SIGKILL 本 child 并由 manager 仅移除该 child 条目；同 runner 兄弟 child MUST 保持同一实例、进程存活且继续服务 turn。",
+        "source": "agent-runner/child.js（PortableIsolationGuard、#onIsolationBreach）；agent-runner/manager.js（#childIsolationOptions、onIsolationTerminated）",
+        "verification": "node --test --test-name-pattern \"^A1\" agent-runner/test/child-isolation.test.mjs → pass 1 / fail 0（ChildManager + 两个真实子进程：超限 child 死亡并从 children 移除、恰一条 child_resource_exceeded、兄弟 pid 存活且 manager.turn 返回 ok）"
+      },
+      {
+        "id": "INV-CHILD-ISO-CGROUP",
+        "statement": "Linux cgroup v2 后端 MUST 为每个 child 在 <cgroupRoot>/agent-runner/<safe-key>-<pid> 写 memory.max（字节）、cpu.max（quota/period=100ms，100%=单核）与 cgroup.procs，并以 memory.events 的 oom_kill/oom_group_kill 相对初始值增量判定内存超限（action=terminated_by_kernel）；cgroup 不可用/不可写时 MUST 降级到 portable 并在 child_isolation 事件标注 degraded:true、requested_isolation:cgroup-v2、reason，不得伪装已按 cgroup 隔离。",
+        "source": "agent-runner/child.js（armCgroupV2、CgroupV2IsolationGuard、readCgroupMemoryEvents）",
+        "verification": "node --test --test-name-pattern \"cgroup-v2\" agent-runner/test/child-isolation.test.mjs → pass 2 / fail 0（临时 cgroup 夹具验证文件内容与 oom_kill 事件路径；缺失控制器时降级 portable 并真实杀超限进程）；真实 Linux 内核 OOM 端到端待 Linux runner 复跑（本机 macOS 无 cgroup v2）"
+      },
+      {
+        "id": "INV-CHILD-ISO-CPU",
+        "statement": "CPU 上限 MUST 按单核百分比解释：cgroup v2 以 cpu.max 节流；portable watchdog 在连续 3 次采样（default 500ms）超过上限后终止本 child 并记 child_resource_exceeded(resource=cpu)。",
+        "source": "agent-runner/child.js（PortableIsolationGuard #sample、armCgroupV2 cpu.max）",
+        "verification": "node --test --test-name-pattern \"CPU ceiling\" agent-runner/test/child-isolation.test.mjs → pass 1 / fail 0（真实 busy 进程被采样判定并 SIGKILL）"
+      },
+      {
+        "id": "INV-CHILD-ISO-EVIDENCE",
+        "statement": "故事 us-wxr-child-isolation 的 A1/A2 MUST 由 change child-resource-isolation 的 acceptance.yaml 以 command-succeeds 绑定到 scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 探针，且每次 child spawn/越限事件 MUST 经 manager 的 fleet 事件 sink 可观测（sink 异常不得影响 child 服务）；蓝图与历史台账不得手改完成态。",
+        "source": "openspec/changes/child-resource-isolation/acceptance.yaml；scripts/test-wanxing-runtime-stories.mjs；agent-runner/manager.js #fleetEmit",
+        "verification": "node scripts/check-story-acceptance-decl.mjs child-resource-isolation → 2 scenario declaration(s) valid；openspec validate child-resource-isolation --strict → valid；A1/A2 探针均 pass"
+      }
+    ],
+    "components": [
+      {
+        "id": "child-isolation-policy",
+        "name": "Runner 级隔离策略解析",
+        "responsibility": "从 runner config/env 解析 opt-in 隔离策略：默认 off；启用时给出 memoryMb/cpuPercent/pollMs/backend/cgroupRoot，限额不从包描述符读取。",
+        "interfaces": [
+          "resolveChildIsolationPolicy(config)",
+          "loadConfig().childIsolation*"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "child-isolation-guard",
+        "name": "Per-child 资源边界 guard",
+        "responsibility": "AgentChild start 后为本 child 建独立边界：Linux cgroup v2（memory.max/cpu.max/cgroup.procs + memory.events 监控）或 portable 逐 child RSS/CPU watchdog；超限只杀本 child 并清理；stop/restart/exit 解除边界不误报。",
+        "interfaces": [
+          "normalizeChildIsolation(raw, opts)",
+          "armCgroupV2({cgroupRoot, childKey, pid, memoryMb, cpuPercent})",
+          "PortableIsolationGuard",
+          "CgroupV2IsolationGuard",
+          "AgentChild.isolationGuard / isolationBackend / isolationKilled"
+        ],
+        "dependsOn": [
+          "child-isolation-policy"
+        ]
+      },
+      {
+        "id": "runner-isolation-wiring",
+        "name": "Manager 隔离接线与事件归因",
+        "responsibility": "在 solo dsh / ACP / pod 三个 child 构造点传入同一策略与事件回调；把 child_isolation 与 child_resource_exceeded 写入 fleet 事件 sink；处置时只移除对应的 child 条目并释放共享工作区 claim。",
+        "interfaces": [
+          "ChildManager.#childIsolationOptions(childKey, entriesOrKey, getChild)",
+          "events sink kinds: child_isolation / child_resource_exceeded"
+        ],
+        "dependsOn": [
+          "child-isolation-guard"
+        ]
+      },
+      {
+        "id": "story-evidence-carrier",
+        "name": "us-wxr-child-isolation 故事证据载体",
+        "responsibility": "用真实子进程场景测试、wanxing-runtime 故事探针与 acceptance.yaml 声明形成可复核证据链，不改蓝图状态。",
+        "interfaces": [
+          "agent-runner/test/child-isolation.test.mjs",
+          "scripts/test-wanxing-runtime-stories.mjs#us-wxr-child-isolation.A1/A2",
+          "openspec/changes/child-resource-isolation/acceptance.yaml"
+        ],
+        "dependsOn": [
+          "runner-isolation-wiring"
+        ]
+      }
+    ],
+    "boundaries": {
+      "owns": [
+        "单个 child 进程的内存/CPU 资源边界与超限终止路径",
+        "隔离默认关策略与启用后的 spawn 期 guard 生命周期（start/stop/restart/exit）",
+        "child_isolation / child_resource_exceeded 事件形状与归因",
+        "cgroup v2 不可用时的降级与可观测标记"
+      ],
+      "doesNotOwn": [
+        "安全沙箱（文件系统/网络/权限隔离）",
+        "调度、容量规划、温区预算与跨机迁移（manager/调度器职责）",
+        "包描述符 schema 与部署声明（限额只属 runner 配置）",
+        "既有 childMemLimitMb 温区内存守卫（保持原样）"
+      ]
+    },
+    "decisions": [
+      {
+        "id": "ADR-CHILD-ISO-OFF",
+        "decision": "隔离采用 runner 级 opt-in 开关且默认关闭：关闭时不创建任何 guard/定时器/cgroup、不改 spawn spec/env/args，仅通过 child_isolation 事件标注 isolation=off。",
+        "consequence": "默认部署行为与启用前逐字节兼容、旧测试不受影响；需要运维显式设置 AGENT_RUNNER_CHILD_ISOLATION=1 才获得硬边界，默认仍依赖既有温区守卫。"
+      },
+      {
+        "id": "ADR-CHILD-ISO-BACKENDS",
+        "decision": "Linux 优先 cgroup v2（内核负责单 cgroup OOM kill 与 CPU 节流）；其余平台或 cgroup 不可用时降级为每 child 一个 portable RSS/CPU watchdog；本轮不接线 Windows 原生 Job Object。",
+        "consequence": "跨平台都能实现「只处置超限 child」的验收行为；cgroup 降级可观测（degraded:true）；Windows 原生 Job Object 留作后续增强，portable 采样会起短命 ps/PowerShell 子进程。"
+      },
+      {
+        "id": "ADR-CHILD-ISO-EVENTS",
+        "decision": "新增两个 fleet 事件 kind：child_isolation（armed/off/degraded 状态）与 child_resource_exceeded（resource/action/限额/实测值），经既有 #fleetEmit sink 发出且 sink 异常被吞掉。",
+        "consequence": "运维可从事件流直接区分 isolation=off、cgroup-v2 与 portable 降级并审计处置；事件流对每个 child spawn 多一条记录，不改变 turn 结果。"
+      }
+    ],
+    "verification": [
+      {
+        "check": "node --test agent-runner/test/child-isolation.test.mjs",
+        "result": "tests 7 / pass 7 / fail 0（A1 双真实 child 单杀+兄弟继续服务、A2 默认 off 逐字节兼容、env 解析、cgroup-v2 夹具、降级 portable、CPU 超限真实 busy 进程、采样器解析）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation --scenario A1",
+        "result": "pass us-wxr-child-isolation.A1（底层 node --test --test-name-pattern \"^A1\" --test-reporter=tap → pass 1 / fail 0）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-child-isolation --scenario A2",
+        "result": "pass us-wxr-child-isolation.A2（底层 node --test --test-name-pattern \"^A2\" --test-reporter=tap → pass 1 / fail 0）",
+        "status": "passed"
+      },
+      {
+        "check": "node scripts/test-agent-runner.mjs",
+        "result": "tests 77 / pass 77 / fail 0（既有 agent-runner 回归全绿）",
+        "status": "passed"
+      },
+      {
+        "check": "真实 Linux 主机 cgroup v2 内核 OOM 端到端",
+        "result": "本机为 macOS（无 cgroup v2），仅以临时夹具目录验证 memory.max/cpu.max/cgroup.procs 写入与 memory.events oom_kill 事件路径；真实内核 OOM 需在 Linux runner 上复跑",
+        "status": "pending"
+      }
+    ],
+    "open_questions": [
+      "Windows 原生 Job Object 后端尚未接线：win32 auto 目前走 portable 采样 watchdog（行为等价但非内核级硬边界），需在 Windows runner 上单独立项并验证。",
+      "Linux cgroup v2 真实内核 OOM 行为（含 cgroup.subtree_control 委派权限）需在 Linux runner 上补一次端到端实测；当前仅夹具验证文件协议。"
+    ],
+    "risks": [
+      {
+        "id": "RISK-CGROUP-DEGRADE",
+        "risk": "容器/systemd 未把 memory/cpu 控制器委派到 runner 可写层级时，cgroup v2 挂载失败并降级为 portable 轮询，超限检测窗口从内核即时变为 pollMs（默认 500ms）。",
+        "mitigation": "降级在 child_isolation 事件带 degraded:true/requested_isolation/reason 可观测；portable 每 child 独立采样且内存超限首个样本即终止；运维可缩短 pollMs 或在宿主预启用控制器。",
+        "severity": "medium"
+      },
+      {
+        "id": "RISK-PORTABLE-OVERHEAD",
+        "risk": "portable watchdog 每次采样在非 Linux 平台起短命 ps/PowerShell 子进程，高 child 密度 + 极短 poll 会产生可观的进程创建开销。",
+        "mitigation": "默认 pollMs=500 且仅 opt-in 开启；Linux 优先走 /proc + cgroup；可调大 pollMs 平衡检测延迟与开销。",
+        "severity": "low"
+      },
+      {
+        "id": "RISK-WIN-JOB-OBJECT",
+        "risk": "Windows 未接原生 Job Object，portable SIGKILL 只覆盖被监控主 pid，子进程树中的孙进程可能存活。",
+        "mitigation": "本轮在 win32 以 portable 保证「只杀超限 child」；后续接线 Job Object（KILL_ON_JOB_CLOSE + 内存/CPU 限制）覆盖进程树。",
+        "severity": "medium"
+      }
+    ]
+  },
+  "refs": [
+    {
+      "id": "adr-child-resource-isolation",
+      "path": "../../../../../docs/adr/0036-child-resource-isolation.md"
+    },
+    {
+      "id": "change-proposal",
+      "path": "../../../../../openspec/changes/child-resource-isolation/proposal.md"
+    },
+    {
+      "id": "change-acceptance",
+      "path": "../../../../../openspec/changes/child-resource-isolation/acceptance.yaml"
+    },
+    {
+      "id": "change-tasks",
+      "path": "../../../../../openspec/changes/child-resource-isolation/tasks.md"
+    },
+    {
+      "id": "change-spec-delta",
+      "path": "../../../../../openspec/changes/child-resource-isolation/specs/child-resource-isolation/spec.md"
+    },
+    {
+      "id": "child-module",
+      "path": "../../../../../agent-runner/child.js"
+    },
+    {
+      "id": "compose-module",
+      "path": "../../../../../agent-runner/compose.js"
+    },
+    {
+      "id": "manager-module",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "config-module",
+      "path": "../../../../../agent-runner/config.js"
+    },
+    {
+      "id": "isolation-tests",
+      "path": "../../../../../agent-runner/test/child-isolation.test.mjs"
+    },
+    {
+      "id": "story-probe",
+      "path": "../../../../../scripts/test-wanxing-runtime-stories.mjs"
+    },
+    {
+      "id": "blueprint-story",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-architecture-spec@1.1.0 初始化"
+    },
+    {
+      "version": "1.0.0",
+      "change": "pkt-012 补全 us-wxr-child-isolation 的架构规格：锁定默认 off 逐字节兼容、per-child 独立边界与有限处置、cgroup v2 文件协议与降级、CPU 上限口径、事件与故事证据链五条不变量，登记组件/边界/决策/验证结果与 Windows Job Object/cgroup 真机未决项。"
+    }
+  ]
+}

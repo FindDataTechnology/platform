@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDefaultCorpus, searchLegalText, validateCorpus } from "../lib/legal-text-caliber.js";
+import { LegalTextCaliberError, loadCorpusFile, loadDefaultCorpus, searchLegalText, validateCorpus } from "../lib/legal-text-caliber.js";
 import { DISCLAIMER, exportCitationList, renderCitationList } from "../lib/legal-text-citation-export.js";
 import { renderRevisitList, revisitCitationList } from "../lib/legal-text-citation-validity.js";
 import { NO_CASE_DOCUMENTS, NO_SIMILAR_CASES, searchSimilarCases } from "../lib/legal-text-similar-case.js";
@@ -864,7 +864,27 @@ const CHECKS = {
     if (!revokedDenied || revokedDenied.code !== "SAVED_SEARCH_FORBIDDEN") fail("收回共享后按名调用仍应被拒绝");
     return `无权限账号 ${intruder} 调用他人检索式被 403 ${denied.code} 明确拒绝：不返回结果、不泄露检索词/口径，拒绝事件 ${rejections.total} 条可查`;
   },
+  // ── us-st-empty-vs-error：空结果与语料通道故障分离 ──
+  "us-st-empty-vs-error.acc-st-ee-1": () => {
+    const corpus = loadDefaultCorpus();
+    const empty = searchLegalText(corpus, { query: "绝对不存在的主题zzz" });
+    if (empty.total !== 0 || empty.hits.length !== 0) fail("无命中 query 应返回 0 条");
+    if (empty.empty_state?.code !== "NO_RESULTS") fail(`无命中空态 code 应为 NO_RESULTS，实为 ${empty.empty_state?.code}`);
+    if (!String(empty.empty_state?.message ?? "").includes("没有命中")) fail("空态消息未明确说明没有命中");
+    let bad = null;
+    try {
+      loadCorpusFile("/definitely/not/exist/legal-text-corpus.json");
+    } catch (err) {
+      bad = err;
+    }
+    if (!bad || !(bad instanceof LegalTextCaliberError) || bad.code !== "INVALID_CORPUS") {
+      fail(`语料文件不可读应抛 INVALID_CORPUS 故障，实为 ${bad?.code ?? "未抛出"}`);
+    }
+    if (empty.empty_state?.code === bad.code) fail("空结果与故障使用了同一 code，无法区分");
+    return `无命中 query 返回 total=0/hits=[] 且 empty_state.code=NO_RESULTS；语料文件不可读抛 ${bad.code} 故障并带 V1 说明；两者 code/形态不同，不把故障当空结果`;
+  },
 };
+
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }
 try {

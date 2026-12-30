@@ -1,0 +1,28 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "commitment-market",
+  "pattern": "transaction-fulfillment",
+  "module": "state-machine-tests",
+  "summary": "状态机、幂等、售后与对账测试已通过。",
+  "evidence": [
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/commitment-market.yaml",
+    "path:scripts/test-commitment-market-stories.mjs",
+    "story:us-cm-lifecycle"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

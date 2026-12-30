@@ -1,0 +1,46 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "investment-research",
+  "pattern": "analysis-workbench",
+  "module": "analysis-abilities",
+  "summary": "领域分析能力实现与故事测试已落地。",
+  "evidence": [
+    "path:lib/investment-alert-backtest.js",
+    "path:lib/investment-dashboard-caliber.js",
+    "path:scripts/test-investment-research-stories.mjs",
+    "path:product-blueprints/investment-research.yaml"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/investment-alert-backtest.test.mjs lib/investment-dashboard-caliber.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    },
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    }
+  ]
+}

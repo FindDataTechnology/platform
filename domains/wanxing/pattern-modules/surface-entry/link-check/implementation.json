@@ -1,0 +1,23 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "wanxing",
+  "pattern": "surface-entry",
+  "module": "link-check",
+  "summary": "入口链接与线上可达性探测已落地。",
+  "evidence": [
+    "external:scripts/probe-wanxing-live.mjs",
+    "external:scripts/probe-wanxing-ops-unified.mjs",
+    "path:scripts/test-wanxing-runtime-stories.mjs"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "artifact-ledger",
+      "evidence": [
+        "path:lib/artifact-ledger.js",
+        "path:lib/artifact-ledger-store.js"
+      ]
+    }
+  ]
+}

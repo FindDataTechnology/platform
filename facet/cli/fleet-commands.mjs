@@ -27,6 +27,15 @@ import {
   resolveFleetConfigPath,
 } from "../../lib/fleet-config.js";
 import { runFleetController } from "../../lib/fleet-controller.js";
+import {
+  DEFAULT_FLEET_LEADER_CHECK_TIMEOUT_MS,
+  DEFAULT_FLEET_LEADER_RETRY_MS,
+  FLEET_LEADER_CHECK_TIMEOUT_BUDGET_MS,
+  createFleetLeaderElector,
+  defaultFleetInstanceId,
+  fleetLeaderLockKey,
+  readFleetControllers,
+} from "../../lib/fleet-leader-election.js";
 import { createGoalLoopStore } from "../../lib/goal-loop-store.js";
 import { listGoalSummaries } from "../../lib/goal-loop-controller.js";
 import { createWorkStore } from "../../packages/facet-kernel/src/work-store.js";
@@ -41,10 +50,14 @@ export const FLEET_USAGE = [
   "  doctor [--config <path>] [--role controller|node|all]",
   "      校验配置、路径与 PG 连通性；不健康时退出码 1（结构化 checks 落 stdout）。",
   "  status [--config <path>] [--space <name>]",
-  "      汇总 active/paused/completed goals、work 任务状态与节点在线情况。",
+  "      汇总 active/paused/completed goals、work 任务状态、节点在线情况与 controller leader（controllers）。",
   "  up [--config <path>] [--poll-ms N] [--max-cycles N] [--max-duration-ms N]",
-  "     [--max-steps N] [--space <name>] [--goal <id>]",
+  "     [--max-steps N] [--space <name>] [--goal <id>] [--instance-id <id>] [--leader-retry-ms N]",
+  "     [--leader-check-timeout-ms N]",
   "      控制面常驻：轮询 active goals，逐个执行 goal drive（内含交付合并与验证）；",
+  "      多副本选主：PG advisory lock 单 leader 驱动，其余 standby 待命，leader 挂掉后自动接管；",
+  "      leader 心跳自检：PG 分区无响应超过 --leader-check-timeout-ms（默认 10000，≤30000 预算）",
+  "      即自我降级 standby 并停止驱动 goal，分区恢复后重新参选；",
   "      替代 launchd 里的 goal-driver.sh 外壳循环。",
   "  node [up] [--config <path>] [--interval-ms N]",
   "      worker 节点常驻：把 node 配置映射到 FACET_WORK_* 后调用 facet work up；",
@@ -386,12 +399,33 @@ async function cmdStatus({ flags, deps = {} }) {
     }
     const nodes = typeof workStore.listNodes === "function" ? workStore.listNodes() : [];
     const formattedNodes = nodes.map((entry) => formatStaleNode(entry, now)).sort((a, b) => String(a.nodeId).localeCompare(String(b.nodeId)));
+    let controllers = null;
+    if (goalUrl) {
+      const readControllers =
+        deps.readFleetControllers ?? ((options) => readFleetControllers({ url: goalUrl, env, ...options }));
+      try {
+        controllers = await readControllers({ space });
+      } catch (err) {
+        controllers = {
+          available: false,
+          source: "pg_advisory_lock",
+          lockKey: fleetLeaderLockKey(space),
+          space,
+          leaderCount: 0,
+          leader: null,
+          leaders: [],
+          standbys: [],
+          error: String(err?.message ?? err),
+        };
+      }
+    }
     const payload = {
       ok: true,
       schema: "fleet-status/1",
       action: "fleet_status",
       configFile: file,
       space,
+      ...(controllers ? { controllers } : {}),
       goals,
       work: {
         count: tasks.length,
@@ -454,6 +488,16 @@ async function cmdUp({ flags, deps = {} }) {
   const maxCycles = intFlag(flags["max-cycles"], "max-cycles", { min: 0, max: MAX_INT, fallback: 0 });
   const maxDurationMs = intFlag(flags["max-duration-ms"], "max-duration-ms", { min: 0, max: 7 * 24 * 3600 * 1000, fallback: 0 });
   const maxSteps = intFlag(flags["max-steps"], "max-steps", { min: 1, max: 100, fallback: controller.maxSteps ?? DEFAULT_FLEET_CONTROLLER_MAX_STEPS });
+  const leaderRetryMs = intFlag(flags["leader-retry-ms"], "leader-retry-ms", {
+    min: 100,
+    max: 600_000,
+    fallback: DEFAULT_FLEET_LEADER_RETRY_MS,
+  });
+  const leaderCheckTimeoutMs = intFlag(flags["leader-check-timeout-ms"], "leader-check-timeout-ms", {
+    min: 100,
+    max: FLEET_LEADER_CHECK_TIMEOUT_BUDGET_MS,
+    fallback: DEFAULT_FLEET_LEADER_CHECK_TIMEOUT_MS,
+  });
   const space = flags.space ?? controller.space ?? null;
   const mergedEnv = controllerEnv(resolved, baseEnv);
   // goal-commands reads process.env inside its runtime, so the config-derived
@@ -465,6 +509,26 @@ async function cmdUp({ flags, deps = {} }) {
   let goalStore = deps.goalStore ?? null;
   const ownsStore = !goalStore;
   if (!goalStore) goalStore = factories.goal({ url: goalUrl, env: mergedEnv });
+
+  // Leader election: one replica drives, every other replica stays standby
+  // and takes over when the leader's PG session (or process) goes away.
+  const requestedInstanceId =
+    flags["instance-id"] !== undefined && String(flags["instance-id"]).trim()
+      ? String(flags["instance-id"]).trim()
+      : null;
+  const elector =
+    deps.leaderElector ??
+    (deps.createLeaderElector ?? createFleetLeaderElector)({
+      url: goalUrl,
+      env: mergedEnv,
+      space: space ?? "default",
+      instanceId: requestedInstanceId ?? defaultFleetInstanceId(baseEnv),
+      retryMs: leaderRetryMs,
+      leaderCheckTimeoutMs,
+    });
+  const instanceId =
+    requestedInstanceId ??
+    (typeof elector.instanceId === "string" && elector.instanceId ? elector.instanceId : defaultFleetInstanceId(baseEnv));
 
   const invokeGoal = deps.goalMain ?? goalMain;
   const driveGoal = async (goal) => {
@@ -524,13 +588,17 @@ async function cmdUp({ flags, deps = {} }) {
       sleep,
       log: (line) => log(line),
       signal: controllerAbort.signal,
+      leadership: elector,
     });
-    log(jsonLine({ ok: true, ...summary, action: "fleet_up", configFile: file, space }));
+    log(jsonLine({ ok: true, ...summary, action: "fleet_up", configFile: file, space, instanceId }));
     return 0;
   } finally {
     if (installSignals) {
       process.removeListener("SIGINT", onSignal);
       process.removeListener("SIGTERM", onSignal);
+    }
+    if (typeof elector.release === "function") {
+      try { await elector.release(); } catch { /* best-effort */ }
     }
     if (ownsStore) {
       try { await goalStore?.close?.(); } catch { /* best-effort */ }

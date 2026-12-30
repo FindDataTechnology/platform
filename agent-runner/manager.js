@@ -14,6 +14,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync,
 import { execFileSync, execSync } from "node:child_process";
 import path from "node:path";
 import { AgentChild } from "./child.js";
+import { TenantFairQueue, tenantPolicyOf, tenantQueueTimeoutOf } from "./scheduler.js";
 
 // Best-effort RSS of a pid in bytes (Linux /proc first — the runner's
 // container home; macOS ps for local runs). null when unknown: the caller
@@ -84,9 +85,10 @@ function tokensOf(usage) {
   if (Number.isFinite(input) && Number.isFinite(output)) return input + output;
   return null;
 }
-import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE } from "./compose.js";
+import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE, resolveChildIsolationPolicy } from "./compose.js";
 import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
+import { DEFAULT_HEARTBEAT_TIMEOUT_MS, createExecutionLeaseTable } from "./execution-lease.mjs";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
 import { MemoryCapture, compactJsonText } from "./memory-capture.js";
 import { MEMORY_DISCIPLINE, dshMemoryMount, acpMemoryMount, memoryNamespaceFor, podMemoryNamespace } from "@finddatatechnology/yongyi-client";
@@ -188,6 +190,7 @@ function externalContextTail(name) {
 
 export class ChildManager {
   #slotWaiters = new Set(); // capacity-queue interval timers, cleared on shutdown
+  #slotLeases = new Map(); // childKey → tenant-fair slot lease (released via #dropChild)
   #podLaneWaiters = new Set(); // pod in-flight-lane interval timers, cleared on shutdown
   #listeners = new Map(); // agentKey → http server (per-agent port, upstream #1734)
   #listenerWarnAt = new Map(); // agentKey → last bind-failure warn ts (log throttle, retries unthrottled)
@@ -210,7 +213,7 @@ export class ChildManager {
   #probeLastAt = new Map(); // `${baseUrl}|${keyValue}` → ts of the last probe (60 s floor)
   #keyMismatchWarned = new Set(); // key → the home/record divergence was already said once
 
-  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null }) {
+  constructor({ config, registryClient, clientFactory, log = console, now = () => Date.now(), notifyFetchImpl, probeFetchImpl, events = null, harnessRegistry = null, mandateVerdictClient = null, executionLeaseTable = null, tenantQuotaLedger = null }) {
     // Fleet memory (add-fleet-memory-v1 D6): null unless enabled+configured —
     // every memory touch below is inert by construction when this is null.
     // close-acp-memory-loop D1: capture and mount are TWO capabilities. Before
@@ -241,6 +244,28 @@ export class ChildManager {
     });
     this.log = log;
     this.now = now;
+    // Explicit execution leases (us-wxr-lease-semantics): one event-sourced
+    // table per runner. Turns that do not carry `leaseId` keep the pre-lease
+    // path untouched; a leased turn is deduped by lease_id+attempt and settles
+    // into this table, and `reclaimExecutionLeases()` reclaims stale holds.
+    // Durability (us-wxr-lease-durability): `config.executionLeaseLogPath`
+    // appends every lease event to disk so a restarted runner rebuilds the same
+    // table from that file; `config.executionLeaseReclaimMs` arms a background
+    // reclaim loop (stale serving leases expire without an external trigger).
+    this.executionLeases = executionLeaseTable ?? createExecutionLeaseTable({
+      runnerId: config.fleetRunnerId ?? "runner-1",
+      heartbeatTimeoutMs: config.executionLeaseHeartbeatMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS,
+      eventLogPath: config.executionLeaseLogPath ?? null,
+      now: () => this.now(),
+    });
+    this.executionLeaseReclaimTimer = null;
+    const executionLeaseReclaimMs = Number(config.executionLeaseReclaimMs);
+    if (Number.isFinite(executionLeaseReclaimMs) && executionLeaseReclaimMs > 0) {
+      this.executionLeaseReclaimTimer = setInterval(() => {
+        try { this.reclaimExecutionLeases(); } catch { /* never breaks serving */ }
+      }, executionLeaseReclaimMs);
+      this.executionLeaseReclaimTimer.unref?.();
+    }
     // Fleet observability sink (add-fleet-event-backbone 3.1): optional
     // {kind, agent, payload} callback; null = fully inert.
     this.events = events;
@@ -270,7 +295,22 @@ export class ChildManager {
     this.entries = new Map(); // agentKey → registry entry (card source)
     this.versions = new Map(); // childKey → identity of the composition running there
     this.pending = new Map(); // agentKey → promise chain while a slot is awaited
-    this.waiting = 0; // queued turn requests at capacity
+    this.waiting = 0; // legacy counter (capacity queue waiters live in tenantQueue)
+    // Tenant-fair admission (us-wxr-tenant-fairness): capacity slots + per-
+    // tenant quotas and weighted queueing over the deployment declarations.
+    // With a shared PostgreSQL ledger (us-wxr-tenant-quota-shared) the tenant
+    // quota and waiting line are arbitrated across runner replicas instead of
+    // per process; `tenantQueueTimeoutMs` (or a per-entry
+    // `tenant_queue_timeout_ms`) bounds how long a queued request may wait.
+    this.tenantQueue = new TenantFairQueue({
+      capacity: config.maxChildren ?? Infinity,
+      log,
+      ledger: tenantQuotaLedger ?? config.tenantQuotaLedger ?? null,
+      queueTimeoutMs: config.tenantQueueTimeoutMs ?? null,
+      runnerId: config.fleetRunnerId ?? "runner-1",
+      now: () => this.now(),
+      onEvent: (ev) => this.#fleetEmit(ev.kind, ev.entry ?? "tenant", ev.payload),
+    });
     this.pausedKeys = new Set(); // registry-marked paused (agent-residency D5)
     this.delegationInFlight = new Map(); // agentKey → live depth≥1 turns (a2a delegation D4)
     // Pod routing (add-dsh-pod-adapter): agentKey → { childKey, pod }, rebuilt
@@ -417,10 +457,16 @@ export class ChildManager {
       ok: true,
       agents,
       children: this.children.size,
-      queued: this.waiting,
+      queued: this.tenantQueue.waiting,
       budget: this.#footprintMb(),
       budgetMb: this.config.budgetMb,
     };
+  }
+
+  // Read-only view of the tenant-fair admission state (per-tenant active
+  // slots, quota, weight and structured queue reasons) for operators/tests.
+  tenantFairnessSnapshot() {
+    return this.tenantQueue.snapshot();
   }
 
   // One HTTP listener per hosted agent (the registry proxy maps /agent/{path}
@@ -497,8 +543,7 @@ export class ChildManager {
     // identity change, handled by the identity pass below.
     for (const key of new Set([...this.children.keys(), ...this.entries.keys(), ...this.#listeners.keys()])) {
       if (wanted.has(key) || groups.has(key)) continue;
-      const child = this.children.get(key);
-      this.children.delete(key);
+      const child = this.#dropChild(key);
       this.entries.delete(key);
       this.versions.delete(key);
       // Billing-park state is role-scoped (add-billing-failure-parking): a
@@ -532,7 +577,7 @@ export class ChildManager {
         const soloChild = this.children.get(key);
         if (!this.groups.get(key)?.pod && soloChild && !soloChild.draining) {
           this.log.log(`[agent-runner] ${key} paused; demoting to warm zone`);
-          this.children.delete(key);
+          this.#dropChild(key, soloChild);
           this.#releaseSharedClaim(soloChild);
           soloChild.stop().catch(() => {});
         }
@@ -557,7 +602,7 @@ export class ChildManager {
       if (existing && changed) {
         this.log.log(`[agent-runner] ${childKey} descriptor changed; draining old runtime for in-place upgrade`);
         this.versions.set(childKey, identity);
-        this.children.delete(childKey);
+        this.#dropChild(childKey, existing);
         this.#releaseSharedClaim(existing); // old runtime dies; new one re-claims (D5)
         existing.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] upgrade drain failed for ${childKey}: ${e.message}`));
         // A rebuilt composition gets a fresh pod-capabilities probe (the
@@ -610,7 +655,7 @@ export class ChildManager {
           // silent staleness would be worse than the drain. The next touch
           // re-spawns on the new model, the pre-hot-swap semantics verbatim.
           this.log.log(`[agent-runner] ${childKey} model changed (${current.model} → ${desired}); draining — harness '${adapter?.name ?? "?"}' has no session-boundary surface`);
-          this.children.delete(childKey);
+          this.#dropChild(childKey, child);
           this.#releaseSharedClaim(child); // model-change respawn re-claims (D5)
           child.drainAndStop(this.config.drainMs).catch((e) => this.log.warn(`[agent-runner] upgrade drain failed for ${childKey}: ${e.message}`));
           // A re-materialization clears the billing park, same as an identity
@@ -766,10 +811,60 @@ export class ChildManager {
         { code: "UNSUPPORTED_HARNESS", harness: harnessName, runnerId: this.config.runnerId ?? null },
       );
     }
+    // Tenant-fair admission (us-wxr-tenant-fairness): the deployment
+    // declaration's tenant quota is enforced at the slot door. An invalid
+    // declaration is refused with a structured reason (never a silent
+    // unlimited pass); an over-quota or over-capacity request queues until a
+    // slot frees and is dispatched by weighted round-robin across tenants.
+    const policy = tenantPolicyOf(entry);
+    if (policy.declared && !policy.valid) {
+      const reason = policy.error ?? "invalid tenant_quota declaration";
+      this.#fleetEmit("tenant_quota_invalid", entry, {
+        tenant: policy.tenant,
+        quota: policy.raw ?? null,
+        reason,
+        code: "TENANT_QUOTA_INVALID",
+      });
+      throw Object.assign(new Error(`tenant quota declaration invalid for tenant '${policy.tenant}': ${reason}`), {
+        code: "TENANT_QUOTA_INVALID",
+        tenant: policy.tenant,
+        quota: policy.raw ?? null,
+      });
+    }
+    if (policy.declared) this.tenantQueue.declare(policy.tenant, { maxConcurrent: policy.maxConcurrent, weight: policy.weight });
     for (;;) {
       const live = this.children.get(route.childKey);
       if (live && !live.draining) return live;
-      if (this.children.size < this.config.maxChildren || this.#evictIdleChild()) {
+      // tenantQueue.submit() decides synchronously: admitted (under quota and
+      // capacity) or queued. If it queued behind global capacity, an idle
+      // resident is demoted to make room (never a busy child, and never for a
+      // request parked behind its own tenant quota); the release drains the
+      // queue in weighted order.
+      const pendingLease = this.tenantQueue.submit({
+        tenant: policy.tenant,
+        entry,
+        meta: {
+          agent: entry?.path ?? key,
+          agentKey: key,
+          childKey: route.childKey,
+          quota: policy.declared ? policy.maxConcurrent : null,
+          weight: policy.weight,
+        },
+        timeoutMs: tenantQueueTimeoutOf(entry, this.config.tenantQueueTimeoutMs ?? null),
+      });
+      // Never leave an unhandled rejection behind (shutdown closes waiters).
+      pendingLease.catch(() => {});
+      this.#pumpTenantQueue();
+      const lease = await pendingLease;
+      // Re-check after waiting: a concurrent request may have spawned this
+      // route while we were queued — reuse it and hand the reservation back.
+      const racedLive = this.children.get(route.childKey);
+      if (racedLive && !racedLive.draining) {
+        lease.release();
+        return racedLive;
+      }
+      let leaseBound = false;
+      try {
         // Respawn escalation (fix-agent-serving-stability 2.2): a failed
         // cold start is retried WHOLE — a fresh spawn (fresh dsh process)
         // per attempt with backoff between. The child's in-process
@@ -808,6 +903,18 @@ export class ChildManager {
           );
         }
         if (!child.draining) {
+          // Bind the slot lease to the live child; every stop/drain/demote
+          // path goes through #dropChild and returns it to the queue. If a
+          // concurrent acquire already bound this route's slot — or the child
+          // vanished while starting — return our reservation instead.
+          if (this.children.get(route.childKey) !== child) {
+            lease.release();
+          } else if (this.#slotLeases.has(route.childKey)) {
+            lease.release();
+          } else {
+            this.#slotLeases.set(route.childKey, lease);
+            leaseBound = true;
+          }
           // woken is per MEMBER (fleet attribution), not per child: a pod's
           // spawn wakes every member it hosts.
           if (route.pod) {
@@ -821,24 +928,39 @@ export class ChildManager {
           }
           return child;
         }
+        lease.release();
         continue; // lost a race with a concurrent upgrade drain
+      } catch (e) {
+        if (!leaseBound) lease.release();
+        throw e;
       }
-      // All slots busy: wait for a turn to finish (drain/reap frees entries).
-      this.waiting += 1;
-      try {
-        await new Promise((resolve) => {
-          const timer = setInterval(() => {
-            if (this.children.size < this.config.maxChildren || this.#evictIdleChild()) {
-              clearInterval(timer);
-              this.#slotWaiters.delete(timer);
-              resolve();
-            }
-          }, 250);
-          this.#slotWaiters.add(timer); // cleared on shutdown
-        });
-      } finally {
-        this.waiting -= 1;
-      }
+    }
+  }
+
+  // Remove a child from the live map and hand its tenant slot back to the
+  // queue. `expected` guards the identity-checked deletes at the spawn sites
+  // (a late exit of an old child must never unmap a replacement). Every
+  // manager path that stops or demotes a child goes through here.
+  #dropChild(childKey, expected = null) {
+    const current = this.children.get(childKey);
+    if (current === undefined) return null;
+    if (expected !== null && current !== expected) return null;
+    this.children.delete(childKey);
+    const lease = this.#slotLeases.get(childKey);
+    if (lease) {
+      this.#slotLeases.delete(childKey);
+      lease.release();
+    }
+    return current;
+  }
+
+  // After a turn settles the child is idle again: if requests are queued on a
+  // full capacity whose tenant still has quota room, demote idle residents so
+  // the queue can admit them (the old polling condition, now event-driven and
+  // tenant-fair). A tenant parked behind its own quota evicts nobody.
+  #pumpTenantQueue() {
+    while (this.tenantQueue.capacityBlockedWaiting > 0) {
+      if (!this.#evictIdleChild()) break;
     }
   }
 
@@ -886,7 +1008,7 @@ export class ChildManager {
       if (!victim || child.lastActivityAt < victim.child.lastActivityAt) victim = { key, child };
     }
     if (!victim) return false;
-    this.children.delete(victim.key);
+    this.#dropChild(victim.key, victim.child);
     this.#fleetEmit("reaped", victim.key, { reason: "capacity" });
     this.log.log(`[agent-runner] capacity: demoting idle ${victim.key} to warm zone (next message re-warms it)`);
     this.#releaseSharedClaim(victim.child);
@@ -907,7 +1029,7 @@ export class ChildManager {
     for (const [key, child] of this.children) {
       const rss = sampleRssBytes(child.pid);
       if (rss == null && Number.isFinite(child?.pid) && !pidAlive(child.pid)) {
-        if (this.children.get(key) === child) this.children.delete(key);
+        this.#dropChild(key, child);
         this.log.warn(`[agent-runner] ${key} child pid ${child.pid} is gone — pruned ghost entry from the warm-zone budget`);
         continue;
       }
@@ -936,7 +1058,7 @@ export class ChildManager {
         if (!victim || child.lastActivityAt < victim.child.lastActivityAt) victim = { key, child };
       }
       if (!victim) return; // nothing demotable; over budget until a turn ends
-      this.children.delete(victim.key);
+      this.#dropChild(victim.key, victim.child);
       this.#fleetEmit("reaped", victim.key, { reason: "budget" });
       this.log.log(
         `[agent-runner] budget: demoting idle ${victim.key} to warm zone (footprint ${Math.round(footprint / 1024 / 1024)}MB > ${this.config.budgetMb}MB${hard ? ", hard" : ""})`,
@@ -1090,7 +1212,75 @@ export class ChildManager {
   // ONE queueing discipline for every turn source: messages (A2A), self-turns
   // (rhythm), and digests (day rollover) all acquire through here, and every
   // completed/failed turn lands one jsonl meter line (the ③ settlement input).
-  async turn(
+  /**
+   * Turn entrypoint. With `leaseId` (+ optional `attempt`, default 1) the turn
+   * is an explicit execution-lease delivery: the same lease_id+attempt is
+   * executed at most once and a repeat returns the recorded terminal result;
+   * the lease heartbeats while the turn runs and settles completed/failed/
+   * cancelled. Without `leaseId` behavior is byte-identical to before.
+   */
+  async turn(entry, sessionId, text, opts = {}) {
+    const { leaseId = null, attempt = null, ...turnOpts } = opts ?? {};
+    if (!leaseId) return this.#runTurn(entry, sessionId, text, turnOpts);
+    return this.#deliverLeasedTurn(entry, sessionId, text, turnOpts, { leaseId, attempt });
+  }
+
+  async #deliverLeasedTurn(entry, sessionId, text, turnOpts, { leaseId, attempt }) {
+    const id = String(leaseId);
+    const n = Number(attempt ?? 1);
+    const table = this.executionLeases;
+    const runnerId = this.config.fleetRunnerId ?? "runner-1";
+    const heartbeatMs = Math.max(10, Math.floor((table.heartbeatTimeoutMs || DEFAULT_HEARTBEAT_TIMEOUT_MS) / 3));
+    let beat = null;
+    const outcome = await table.deliver({
+      leaseId: id,
+      attempt: n,
+      runnerId,
+      at: this.now(),
+      run: async () => {
+        beat = setInterval(() => {
+          try {
+            table.heartbeat({ leaseId: id, attempt: n, at: this.now() });
+          } catch { /* lease lost; settle reports the terminal outcome */ }
+        }, heartbeatMs);
+        beat.unref?.();
+        try {
+          return await this.#runTurn(entry, sessionId, text, turnOpts);
+        } finally {
+          if (beat) {
+            clearInterval(beat);
+            beat = null;
+          }
+        }
+      },
+    });
+    if (outcome.duplicate) {
+      if (outcome.state === "completed" || outcome.state === "cancelled") return outcome.result;
+      throw Object.assign(new Error(outcome.error || `lease delivery ${outcome.code ?? outcome.state}`), {
+        code: outcome.code ?? "lease_terminal",
+        lease: outcome,
+      });
+    }
+    if (outcome.state === "failed" || !outcome.ok) {
+      throw Object.assign(new Error(outcome.error || `lease delivery ${outcome.code ?? outcome.state}`), {
+        code: outcome.code ?? "lease_failed",
+        lease: outcome,
+      });
+    }
+    return outcome.result;
+  }
+
+  /**
+   * Operator face of the execution lease table: reclaim serving leases whose
+   * heartbeat stopped past the timeout on THIS runner (transfer to expired and
+   * attempt+1; other leases on the runner stay untouched).
+   */
+  reclaimExecutionLeases(opts = {}) {
+    const scope = opts.runnerId ?? this.config.fleetRunnerId ?? "runner-1";
+    return this.executionLeases.reclaim({ ...opts, runnerId: scope });
+  }
+
+  async #runTurn(
     entry,
     sessionId,
     text,
@@ -1332,6 +1522,9 @@ export class ChildManager {
       this.activeSessions.delete(key);
       this.activeSessions.delete(`${key}\u0000scope`);
       release?.();
+      // A settled turn leaves an idle child behind: let queued tenants take a
+      // slot (demoting idle residents when capacity is full).
+      this.#pumpTenantQueue();
     }
   }
 
@@ -1465,7 +1658,7 @@ export class ChildManager {
   // home, session storage, and written files survive on disk). The delete is
   // guarded so a concurrently replaced child is never evicted by a stale kill.
   #hardStopOnBudget(key, child) {
-    if (this.children.get(key) === child) this.children.delete(key);
+    this.#dropChild(key, child);
     this.log.warn(`[agent-runner] ${key} over turn budget (${child.budgetLabel}) — hard stop; next touch re-warms`);
     this.#releaseSharedClaim(child);
     child.stop().catch(() => {});
@@ -1749,7 +1942,7 @@ export class ChildManager {
           child.draining = true;
           this.log.warn(`[agent-runner] ${childKey} RSS ${rssMb}MB > ${limitMb}MB — active turn; will stop when idle`);
         } else {
-          this.children.delete(childKey);
+          this.#dropChild(childKey, child);
           this.residencyCpu.delete(childKey);
           for (const entry of members) this.#fleetEmit("reaped", entry, { reason: "mem-limit" });
           this.log.warn(`[agent-runner] ${childKey} RSS ${rssMb}MB > ${limitMb}MB — stopped (warm re-warms on next touch)`);
@@ -1934,6 +2127,33 @@ export class ChildManager {
     } catch {
       return false; // observability must never break a turn
     }
+  }
+
+  // Per-child resource boundary wiring (story us-wxr-child-isolation): one
+  // runner-level policy handed to every child; each child owns its own guard
+  // and kill path, so a breach only ever terminates that child. Telemetry goes
+  // through the fleet sink, including the default-path isolation=off marker.
+  #childIsolationOptions(childKey, entriesOrKey, getChild = null) {
+    const targets = Array.isArray(entriesOrKey) ? entriesOrKey.filter(Boolean) : entriesOrKey;
+    return {
+      isolation: resolveChildIsolationPolicy(this.config),
+      onIsolationEvent: (ev) => {
+        const kind = ev?.kind || "child_isolation";
+        const payload = { child: childKey, ...(ev?.payload ?? {}) };
+        if (Array.isArray(targets)) {
+          for (const entry of targets) this.#fleetEmit(kind, entry, payload);
+        } else if (targets) {
+          this.#fleetEmit(kind, targets, payload);
+        }
+      },
+      onIsolationTerminated: () => {
+        const target = typeof getChild === "function" ? getChild() : null;
+        if (target && this.children.get(childKey) === target) {
+          this.children.delete(childKey);
+          this.#releaseSharedClaim(target);
+        }
+      },
+    };
   }
 
   // Child-turn metering (subagent-metering-runner-hook 1.1). A dispatched turn
@@ -2136,7 +2356,7 @@ export class ChildManager {
     };
     let child = null;
     const onExit = () => {
-      if (child && this.children.get(key) === child) this.children.delete(key);
+      if (child) this.#dropChild(key, child);
     };
     const adapter = this.harnessRegistry.create(harnessName, {
       key,
@@ -2204,7 +2424,7 @@ export class ChildManager {
         clientFactory: this.clientFactory({ ...spec, turnBudgetMs }),
       }),
     });
-    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter });
+    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter, ...this.#childIsolationOptions(key, entry, () => child) });
     this.children.set(key, child);
     this.log.log(`[agent-runner] cold-starting ${key} (v${child.version ?? "?"}, harness=${harnessName}, ${mcpServers.length} MCP, ${(descriptor.skills ?? []).length} skills)`);
     try {
@@ -2215,7 +2435,7 @@ export class ChildManager {
       // finding 2026-10-11: an adapter-miss start left "reading 'prompt'"
       // for every later turn until restart). Identity-guarded so a
       // concurrently replaced child is never evicted.
-      if (this.children.get(key) === child) this.children.delete(key);
+      this.#dropChild(key, child);
       throw e;
     }
     // Deferred MCP mount (openspec: deferred-mcp-mount-after-ready 1.1): the
@@ -2229,7 +2449,7 @@ export class ChildManager {
       } catch (e) {
         // A failed deferred rebuild leaves a dead generation in the map; evict
         // it so the ladder's retry builds a fresh one (identity-guarded).
-        if (this.children.get(key) === child) this.children.delete(key);
+        this.#dropChild(key, child);
         throw e;
       }
     }
@@ -2439,6 +2659,15 @@ export class ChildManager {
         memoryDiscipline = `${MEMORY_DISCIPLINE}${ACP_MEMORY_OVERLAY}`; // text travels with the mount (P0 D5)
       }
     }
+    // 挂载裁决本身也要留痕（close-acp-memory-loop 5.4）：public_facing 门、配置缺失、
+    // 铸令牌为空，三者都会让 agent「没有记忆」却看不出原因。
+    if (!mountedMemoryToken) {
+      this.log.log(
+        `[agent-runner] ${key}: memory mount skipped`
+        + ` (public_facing=${descriptor.public_facing === true}, mount_configured=${this.memoryMount},`
+        + ` namespace=${memoryNamespaceFor(entry) ?? "-"})`,
+      );
+    }
     // 同舰队工具面（give-acp-members-fleet-tools 2.1）：dsh 两条路径都用
     // #withFleetBridge 把 fleet/fleet-architect 行填进 MCP 配置，ACP 此前只有
     // registry + input-request + memory，结构上拿不到 report_status。这里按 ACP
@@ -2537,6 +2766,12 @@ export class ChildManager {
         this.log.warn(`[agent-runner] ${key}: memory preface failed (${e?.message || e}) — turn proceeds without recall`);
       }
     }
+    // 生产可观测性（close-acp-memory-loop 5.4）：preface 取到什么，必须每次 spawn
+    // 都留一行——否则「声明了记忆、实际没带」只有沉默，线上无法区分空召回与没跑。
+    this.log.log(
+      `[agent-runner] ${key}: memory preface ${memoryPreface.source} entries=${memoryPreface.entries} chars=${memoryPreface.chars}`
+      + ` (mount=${mountedMemoryToken ? "on" : "off"}, preface=${this.config.memoryPrefaceEnabled !== false ? "on" : "off"})`,
+    );
     const spawnSpec = {
       // cwd = the materialized workspace: the harness's project root — the
       // persona file and native skills live there and the SDK's project
@@ -2555,7 +2790,7 @@ export class ChildManager {
     };
     let child = null;
     const onExit = () => {
-      if (child && this.children.get(key) === child) this.children.delete(key);
+      if (child) this.#dropChild(key, child);
     };
     const adapter = this.harnessRegistry.create(harnessName, {
       key,
@@ -2614,7 +2849,7 @@ export class ChildManager {
       permissionPolicy: policy,
       policyContext: policyCtx,
     });
-    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter });
+    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter, ...this.#childIsolationOptions(key, entry, () => child) });
     this.children.set(key, child);
     this.log.log(`[agent-runner] cold-starting ${key} (v${child.version ?? "?"}, harness=${harnessName}, ${mcpServers.length} MCP, ${(descriptor.skills ?? []).length} skills, layout=${spec.layout ?? "bare"})`);
     try {
@@ -2622,7 +2857,7 @@ export class ChildManager {
     } catch (e) {
       // The dsh path's half-built-child rule, verbatim: a failed cold-start
       // must not leave a dead child in the map for later turns to reuse.
-      if (this.children.get(key) === child) this.children.delete(key);
+      this.#dropChild(key, child);
       throw e;
     }
     this.onSpawnHook?.(key, entry);
@@ -2943,7 +3178,7 @@ export class ChildManager {
       log: this.log,
       notifyHandler: (payload) => this.notifier.send({ agent: route.childKey, boundChannel: notifyChannel, ...payload }),
       onExit: () => {
-        if (this.children.get(route.childKey) === child) this.children.delete(route.childKey);
+        this.#dropChild(route.childKey, child);
       },
       spawnSpec: {
         profile: config.dshProfile,
@@ -2957,13 +3192,14 @@ export class ChildManager {
         presetId: null,
         version,
       },
+      ...this.#childIsolationOptions(route.childKey, route.childKey, () => child),
     });
     this.children.set(route.childKey, child);
     this.log.log(`[agent-runner] cold-starting pod ${route.childKey} (${members.size} members, ${mcpRows.size} MCP)`);
     try {
       await child.start();
     } catch (e) {
-      if (this.children.get(route.childKey) === child) this.children.delete(route.childKey);
+      this.#dropChild(route.childKey, child);
       throw e;
     }
     // Runtime-capabilities gate (design D2): pod serving requires the bridge
@@ -2980,7 +3216,7 @@ export class ChildManager {
     } catch (e) {
       this.#releaseSharedClaim(child);
       await child.stop().catch(() => {});
-      if (this.children.get(route.childKey) === child) this.children.delete(route.childKey);
+      this.#dropChild(route.childKey, child);
       throw Object.assign(
         new Error(`pod capabilities probe failed (${e?.message || e})`),
         { code: "POD_CAPABILITIES_MISSING" },
@@ -3014,10 +3250,17 @@ export class ChildManager {
   }
 
   async stopAll() {
+    if (this.executionLeaseReclaimTimer) {
+      clearInterval(this.executionLeaseReclaimTimer);
+      this.executionLeaseReclaimTimer = null;
+    }
     for (const timer of this.#slotWaiters ?? []) clearInterval(timer);
     for (const timer of this.#podLaneWaiters ?? []) clearInterval(timer);
+    // Refuse queued tenants loudly before releasing slots — a stopping runner
+    // must not admit a waiter into a child map it is about to clear.
+    this.tenantQueue.close();
     await Promise.allSettled([...this.children.values()].map((c) => { this.#releaseSharedClaim(c); return c.drainAndStop(2000); }));
-    this.children.clear();
+    for (const childKey of [...this.children.keys()]) this.#dropChild(childKey);
     for (const key of [...this.#listeners.keys()]) this.#stopListener(key);
   }
 }

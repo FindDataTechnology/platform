@@ -58,9 +58,9 @@
 # 卡 1.1 的 9 缺口领域之一；tasks.yaml 1.1 / proposal.md gap=marketing）。进入通道、人确认是唯一
 # 写门见 product-blueprints/README.md；agent 不直写正式产品，本稿待人对口采用。
 schema: product-blueprint/v1
-version: 11
-updated: 2026-12-29
-
+version: 15
+updated: 2026-12-31
+pattern: analysis-workbench@0.3.0
 vision: >-
   营销运营在一处看到境外采购信号、可查的实体目录与可承接咨询的公开落地页；
   信号能被解析成实体并归档来源，中文营销用户从落地页进入即可开始。
@@ -368,7 +368,42 @@ user_stories:
         then: 状态可回写（已联系/已转线索），访客侧凭编号可查状态
 
 
+  - id: us-mkt-signal-calibration
+    title: 营销信号基准样例校准，状态/条数/线索数可回归
+    as_a: 营销运营团队
+    i_want: 用固定基准样例（正常/空结果/部分来源失败/出口失败）跑真实信号管线并与期望状态逐项比对
+    so_that: 信号口径或状态分级改动会立刻暴露差异，不静默漂移
+    status: ready
+    roles: [r-marketing-ops, r-agent]
+    domains: [marketing]
+    acceptance:
+      - id: acc-mkt-cal-1
+        given: 四组冻结基准响应样例与期望（ok/empty/partial/failed 的状态、条数、线索数、失败跳点）
+        when: 运行 lib/marketing-calibration.js 的 calibrateMarketingSamples
+        then: 校准报告 ok=true、checked=4、passed=4，逐样例 actual 与期望一致且 differences 为空
+      - id: acc-mkt-cal-2
+        given: 篡改一条基准期望（lead_count/status 与真实返回不一致）
+        when: 重新运行校准
+        then: ok=false 并在 differences 逐项列出 sample/field/expected/actual，不吞差异
+
 history:
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 14
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
+  - version: 13
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.1.0 → analysis-workbench@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 12
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 11
     date: '2026-12-29'
     note: >-

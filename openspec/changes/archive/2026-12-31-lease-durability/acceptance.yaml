@@ -1,0 +1,14 @@
+# us-wxr-lease-durability 故事场景证据声明（story-evidence-binding 格式）。
+# 两条场景真跑 agent-runner 执行租约持久化、a2a 元数据携带与 ChildManager 后台周期回收
+# （agent-runner/test/lease-durability.test.mjs，经 scripts/test-wanxing-runtime-stories.mjs 的 A1/A2 探针执行）。
+scenarios:
+  - story: us-wxr-lease-durability
+    scenario: A1
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-lease-durability --scenario A1
+    expect: "pass"
+  - story: us-wxr-lease-durability
+    scenario: A2
+    kind: command-succeeds
+    target: node scripts/test-wanxing-runtime-stories.mjs --story us-wxr-lease-durability --scenario A2
+    expect: "pass"

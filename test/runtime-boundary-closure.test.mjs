@@ -38,7 +38,9 @@ test("write roots grant only runtime state, never the harness config tree", () =
 
 test("profile carries explicit deny rules after the allow block", () => {
   const { home, cwd } = world();
-  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin" });
+  const policy = compileSandboxPolicy(boundary, {
+    cwd, home, platform: "darwin", sandboxExecPath: process.execPath,
+  });
   assert.ok(policy.writeDenies.some((d) => d.endsWith("/.claude/settings.json")));
   assert.ok(policy.writeDenies.some((d) => d.endsWith("/.codex/config.toml")));
   assert.ok(policy.writeDenies.some((d) => d.endsWith("/.config")));
@@ -48,6 +50,19 @@ test("profile carries explicit deny rules after the allow block", () => {
   const allow = profile.indexOf("(allow file-write*");
   assert.ok(lastDeny > allow, "deny block must come after the allow block (SBPL: later rules win)");
   assert.match(profile, /subpath .*\.claude\/settings\.json/);
+});
+
+test("doubao 自己的会话库 ~/Doubao/chats 在 deny 之后单独放行，~/Doubao 其余仍然禁写", () => {
+  const { home, cwd } = world();
+  const policy = compileSandboxPolicy(boundary, { cwd, home, platform: "darwin", sandboxExecPath: process.execPath });
+  const chats = path.join(home, "Doubao", "chats");
+  assert.deepEqual(policy.writeReAllows, [chats], "只开 chats 这一个子目录");
+  assert.ok(!policy.writeRoots.includes(path.join(home, "Doubao")), "整棵 ~/Doubao 不在写根里");
+  const profile = policy.osSandbox.profile ?? "";
+  const lastDeny = profile.lastIndexOf("(deny file-write*");
+  const lastAllow = profile.lastIndexOf("(allow file-write*");
+  assert.ok(lastAllow > lastDeny, "放行必须排在 deny 之后（SBPL 后者生效）");
+  assert.match(profile.slice(lastAllow), /subpath .*Doubao\/chats/);
 });
 
 test("requireOsSandbox fails closed instead of pretending enforcement", () => {
@@ -63,8 +78,11 @@ test("requireOsSandbox fails closed instead of pretending enforcement", () => {
 
 test("darwin spawn spec wraps with sandbox-exec and reports what it does not cover", () => {
   const { home, cwd } = world();
-  const spec = buildSandboxSpawnSpec({ command: "/bin/echo", args: ["x"], cwd, boundary, home, platform: "darwin" });
-  assert.equal(spec.command, "/usr/bin/sandbox-exec");
+  const spec = buildSandboxSpawnSpec({
+    command: "/bin/echo", args: ["x"], cwd, boundary, home,
+    platform: "darwin", sandboxExecPath: process.execPath,
+  });
+  assert.equal(spec.command, process.execPath);
   assert.deepEqual(spec.args.slice(0, 2), ["-p", spec.policy.osSandbox.profile]);
   assert.equal(spec.enforcement.backend, "darwin:sandbox-exec");
   assert.equal(spec.enforcement.reads, "unrestricted");

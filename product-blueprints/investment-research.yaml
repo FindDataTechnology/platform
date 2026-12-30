@@ -57,9 +57,9 @@
 #
 # 首版落库 version 1；对解析字段的实质修订按版本纪律抬 version + 追加 history。
 schema: product-blueprint/v1
-version: 14
-updated: 2026-12-29
-
+version: 18
+updated: 2026-12-31
+pattern: analysis-workbench@0.3.0
 vision: >-
   投研团队一句话问到带来源标识与最新日期的真实数据行，按系列订阅告警，看板与取数同口径；
   数据系列、告警、看板三件事收进同一条 MCP 面（web/public/domains.json:1274），
@@ -209,11 +209,11 @@ user_stories:
         then: 该系列标注「来源停更」与最后更新时间，不显示成正常在架
 
   - id: us-inv-alert-backtest
-    title: 告警规则可先回放历史再启用
+    title: 告警规则可先回测历史再启用
     as_a: 研究员
     i_want: 新建的告警规则先用历史数据回放一次，看它在过去 N 天会触发多少次、各是什么内容
     so_that: 启用前就知道规则太吵还是太钝
-    status: draft
+    status: ready
     roles: [r-inv-analyst]
     domains: [investment-research]
     links:
@@ -313,6 +313,24 @@ user_stories:
         then: 目标行为——被拒绝并明确提示「写入需要单独授权」；今天只有 faq 散文声明（:1254-1255），无带日期的拒绝回执（错误码 + 响应文本），拿到回执前本场景不可判过
 
 history:
+  - version: 18
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.2.0 → analysis-workbench@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 17
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：analysis-workbench@0.1.0 → analysis-workbench@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=analysis-workbench@0.1.0（docs/domain-patterns/），进入分析决策型试点；
+      故事与验收不变，未过门项由 domain-pattern verify 列为 gap。
   - version: 14
     date: 2026-12-29
     note: >-

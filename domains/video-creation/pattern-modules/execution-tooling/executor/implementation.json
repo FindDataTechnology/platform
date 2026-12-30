@@ -1,0 +1,48 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "executor",
+  "summary": "渲染执行器与任务队列实现及测试已落地。",
+  "evidence": [
+    "path:lib/video-creation-job-queue.js",
+    "path:lib/video-creation-job-queue.test.mjs",
+    "path:scripts/video-render.mjs"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/video-creation-job-queue.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "goal-loop",
+      "evidence": [
+        "path:lib/goal-loop.js",
+        "path:lib/goal-loop-store.js",
+        "path:lib/goal-loop-work-adapter.js"
+      ]
+    },
+    {
+      "capability": "rbac-decision",
+      "evidence": [
+        "path:lib/rbac-decision.js",
+        "path:lib/ability-auth.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    }
+  ]
+}

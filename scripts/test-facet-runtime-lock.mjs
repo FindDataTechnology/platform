@@ -40,8 +40,11 @@ test("a lock held by a LIVE pid is respected", () => {
 test("a lock whose holder pid is gone is stolen immediately, not after staleMs", () => {
   const dir = freshDir();
   mkdirSync(path.join(dir, "sync.lock"));
-  // 999999 is outside any sane pid range on macOS/Linux: process.kill(pid, 0) → ESRCH.
-  writeFileSync(path.join(dir, "sync.lock", "pid"), "999999\n");
+  // Above both Linux pid_max (4194304) and macOS pid_max (99998), so this pid
+  // cannot name a live process: process.kill(pid, 0) → ESRCH. (999999 can still
+  // collide with a host pid inside CI containers and flake.)
+  const deadPid = 2 ** 31 - 2;
+  writeFileSync(path.join(dir, "sync.lock", "pid"), `${deadPid}\n`);
   const stolen = acquireLock(dir, { staleMs: 30 * 60 * 1000 });
   assert.ok(stolen, "a dead holder must not block the next sync for 30 minutes");
   const pid = Number.parseInt(readFileSync(path.join(stolen.path, "pid"), "utf8"), 10);

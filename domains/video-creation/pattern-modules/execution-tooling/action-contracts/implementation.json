@@ -1,0 +1,39 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "video-creation",
+  "pattern": "execution-tooling",
+  "module": "action-contracts",
+  "summary": "任务契约/提示词记录/脚本拆解实现与测试已落地。",
+  "evidence": [
+    "path:lib/video-creation-prompt-record.js",
+    "path:lib/video-creation-prompt-record.test.mjs",
+    "path:lib/video-creation-script-breakdown.js",
+    "path:lib/video-creation-script-breakdown.test.mjs"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/video-creation-prompt-record.test.mjs lib/video-creation-script-breakdown.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "ability-contract",
+      "evidence": [
+        "path:lib/ability-contract.js"
+      ]
+    },
+    {
+      "capability": "ability-manifest",
+      "evidence": [
+        "path:lib/ability-manifest.js"
+      ]
+    },
+    {
+      "capability": "ability-runtime",
+      "evidence": [
+        "path:lib/ability-runtime.js",
+        "path:lib/ability-context.js"
+      ]
+    }
+  ]
+}

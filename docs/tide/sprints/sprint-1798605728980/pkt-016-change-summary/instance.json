@@ -1,0 +1,98 @@
+{
+  "schema": "object-instance/1",
+  "envelope": "spec-envelope/1",
+  "id": "pkt-016-change-summary",
+  "title": "变更摘要",
+  "version": "0.2.0",
+  "status": "review",
+  "owner": "tide",
+  "objectType": "document",
+  "kind": "change-summary",
+  "template": {
+    "id": "doc-change-summary",
+    "version": "1.0.0",
+    "digest": "sha256:95e0fec7433b391bb86f76ae330ecdbb23b91725dfa56634fc3db7f5049bb5e7"
+  },
+  "blocks": {
+    "summary": "为 agent-runner 的槽位准入补齐按租户配额与加权公平队列（故事 us-wxr-tenant-fairness）：部署声明中的 tenant_quota 决定租户并发槽位上限与队列权重，超配额请求排队而不抢占、不静默放行，其他有空位的租户正常获得槽位并完成；非法声明以结构化原因 TENANT_QUOTA_INVALID 拒绝并记录事件。",
+    "changes": [
+      {
+        "area": "agent-runner/scheduler.js",
+        "description": "新增 tenantOfEntry / tenantPolicyOf / TenantFairQueue：解析部署声明 metadata.tenant（回退 deployer_email，再回退 default）与 metadata.tenant_quota（max_concurrent 正整数必填、weight 正整数默认 1；未声明的旧部署保持无限配额+权重 1）；实现全局容量+租户配额准入，超限请求进入租户 FIFO 队列并发出 tenant_quota_exceeded 事件（含 tenant、quota、active、weight、reason、code、queued）；槽位释放后按平滑加权轮转（SWRR）跨租户派发，配额已满租户不累积 credit 也不抢占其他租户；close() 以 TENANT_QUEUE_CLOSED 拒绝排队请求；snapshot() 暴露每租户 active/waiting/quota/weight 与结构化排队原因（TENANT_QUOTA_EXCEEDED / TENANT_CAPACITY_QUEUED）。"
+      },
+      {
+        "area": "agent-runner/manager.js",
+        "description": "把 ChildManager 的容量槽位（live children，config.maxChildren）接入 TenantFairQueue：acquire() 在槽位门口解析并校验部署声明（非法声明 emit tenant_quota_invalid 并以 code=TENANT_QUOTA_INVALID 拒绝，不静默放行），提交排队/租约并把租约绑定到存活 childKey；新增 #dropChild 统一所有停止/降级/升级/退场/退出路径并归还租约；新增 #pumpTenantQueue 仅在存在“本租户配额未满但全局容量已满”的等待者时降级空闲驻留（忙碌 child 不驱逐，租户自身超配额排队不触发驱逐）；turn finally 调用 #pumpTenantQueue，stopAll 先 close 队列再清理 children；health().queued 读取队列真实等待数，新增 tenantFairnessSnapshot() 只读视图。"
+      },
+      {
+        "area": "agent-runner/test/tenant-fairness.test.mjs",
+        "description": "新增 8 条测试：租户身份与配额声明解析（含非法值结构化校验）、超配额排队并发出含 tenant/quota 的 tenant_quota_exceeded 事件、权重 3:1:1 的加权轮转派发序列、配额已满租户的排队不阻塞其他租户准入、close 结构化拒绝、A1 三租户场景（A 已满配额时新请求排队、B/C 同时提交正常获得槽位并完成、槽位释放后 A 也完成）、A2 部署声明配额事件与非法声明结构化拒绝。"
+      }
+    ],
+    "verification": [
+      {
+        "command": "node --test agent-runner/test/tenant-fairness.test.mjs",
+        "result": "tests 8 / pass 8 / fail 0 / duration_ms 1092，退出码 0（A1/A2、加权轮转、结构化事件与拒绝全部通过）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test agent-runner/test/*.test.mjs",
+        "result": "tests 222 / pass 220 / fail 0 / skipped 2，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-agent-runner.mjs",
+        "result": "77 tests passed / 0 failed / duration_ms 77630，退出码 0（含既有 4.4 capacity queues、residency、pod lane 回归）",
+        "status": "passed"
+      },
+      {
+        "command": "node --test scripts/test-runner-modules-load.mjs",
+        "result": "tests 1162 / pass 1162 / fail 0，退出码 0",
+        "status": "passed"
+      },
+      {
+        "command": "node_modules/.bin/biome check agent-runner/manager.js agent-runner/scheduler.js agent-runner/test/tenant-fairness.test.mjs",
+        "result": "Checked 3 files in 65ms. No fixes applied. 退出码 0",
+        "status": "passed"
+      }
+    ],
+    "risks": [
+      "租户配额与队列状态是单 runner 进程内内存态，不跨 runner 实例共享；多副本部署下的全局配额一致性不在本包范围。",
+      "同一 tenant 的多个部署若声明不同 tenant_quota，后声明覆盖前者并 warn 一次；跨部署声明冲突治理留待后续。",
+      "未携带 tenant_quota 的既有部署保持无限配额（兼容旧行为），不会自动获得配额保护。",
+      "排队请求无独立超时；槽位释放依赖 child 停止/降级/预算驱逐，若占用槽位的 child 长时间忙碌则排队请求持续等待（与既有容量队列语义一致）。"
+    ],
+    "followUps": [
+      "把租户配额声明接入部署 manifest/descriptor 的 compose 期校验（本包在 runner 读取 entry.metadata 声明）。",
+      "如需跨 runner 副本的统一租户配额，可将 TenantFairQueue 的准入计数提升到共享租约存储。"
+    ]
+  },
+  "refs": [
+    {
+      "id": "manager",
+      "path": "../../../../../agent-runner/manager.js"
+    },
+    {
+      "id": "scheduler",
+      "path": "../../../../../agent-runner/scheduler.js"
+    },
+    {
+      "id": "tests",
+      "path": "../../../../../agent-runner/test/tenant-fairness.test.mjs"
+    },
+    {
+      "id": "blueprint",
+      "path": "../../../../../product-blueprints/wanxing-runtime.yaml"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "0.1.0",
+      "change": "由模板 doc-change-summary@1.0.0 初始化"
+    },
+    {
+      "version": "0.2.0",
+      "change": "补全变更摘要：记录 tenant-fairness 在 scheduler.js/manager.js 的实现与 8 条新增测试、5 条真实验证命令结果（8/8 新测、agent-runner 222 测试 220 pass、scripts/test-agent-runner 77/77、模块加载 1162/1162、biome 通过）、残余风险与后续事项；状态置 review。"
+    }
+  ]
+}

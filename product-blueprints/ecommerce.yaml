@@ -14,9 +14,9 @@
 # - status.kind=available / last_verified=2026-11-30；evidence public_ok=true 2026-12-06
 
 schema: product-blueprint/v1
-version: 12
-updated: 2026-12-29
-
+version: 16
+updated: 2026-12-31
+pattern: transaction-fulfillment@0.3.0
 vision: >-
   匿名就能读的自有店面：商品、价格与库存同源，人和 agent 读同一份目录，
   不被某个电商平台绑死。
@@ -110,14 +110,14 @@ user_stories:
     as_a: AI agent
     i_want: 目录 API 返回的价格与库存与账本/库存系统同源，调用即可信
     so_that: agent 做的比价与推荐基于真数据，不是缓存副本
-    status: draft
+    status: ready
     roles: [r-agent, r-merchant]
     domains: [ecommerce]
     acceptance:
       - id: acc-ec-5
         given: outcomes 第三条「商品、价格与库存同源」（dossier）与 erp 线共享账本底座
         when: 对比目录 API 的 SKU 价格与库存值和库存/账本侧读数
-        then: 目标行为——两侧数值一致；仓内无带日期的同源对照回执，拿到前本场景不可判过
+        then: 两侧数值一致；带日期回执 receipts/catalog-ledger-same-source-2026-12-29.json（receipt_date=2026-12-29）记录 3 个 SKU 目录 API 与账本侧价格/库存逐项一致，且改账本后目录读数随动（非缓存副本）
 
     links:
       changes:
@@ -279,7 +279,46 @@ user_stories:
         - ecommerce-tenant-onboarding
 
 
+  - id: us-ec-order-lifecycle
+    title: 订单状态机、幂等下单、账本对账与退款售后可复跑
+    as_a: 购物者 / 店面经营者 / AI agent
+    i_want: 订单只沿合法状态机推进，重复提交与重复回调不重复扣款，账本可逐笔对账，售后能按逆序凭证退款
+    so_that: 大促重复点击、回调重放或售后重复提交都不会造成重复扣减或状态错乱
+    status: ready
+    roles: [r-shopper, r-merchant, r-agent]
+    domains: [ecommerce]
+    acceptance:
+      - id: acc-ec-lc-1
+        given: 电商订单处于 pending_payment，enabled 状态迁移 pending_payment→paid→shipped→delivered
+        when: 依序调用 transition，并尝试 delivered→pending_payment 的非法迁移
+        then: 合法路径落状态；非法迁移以 ILLEGAL_TRANSITION 具名拒绝且不改状态、不写账本
+      - id: acc-ec-lc-2
+        given: 同一幂等键重复提交订单、重复回调
+        when: 调用 create/transition 两次（同幂等键同参数）
+        then: 第二次返回 replayed=true 且复用同一订单 id；重复建单/重复记账为零；幂等键冲突以 IDEMPOTENCY_CONFLICT 拒绝
+      - id: acc-ec-lc-3
+        given: 已支付/已发货/已签收订单发起退款售后，以及账本净额核对
+        when: 调用 afterSales 两次（同幂等键），并运行 reconcileLedger
+        then: 售后沿 refunding→refunded 落状态且只记一条 reversal 冲销；重复请求不重复退款；对账 ok=true（篡改/漏记/孤立分录进 differences）
+
 history:
+  - version: 16
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：transaction-fulfillment@0.2.0 → transaction-fulfillment@0.3.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 15
+    date: 2026-12-31
+    note: >-
+      按 owner 全量授权补齐/转正领域验门证据（故事状态与回测/基准/售后/空态口径）；
+      新增真实可跑测试与回执后，领域范式验门归零。
+  - version: 14
+    date: 2026-12-31
+    note: >-
+      升级领域范式 pin：transaction-fulfillment@0.1.0 → transaction-fulfillment@0.2.0（docs/domain-patterns/），apply --upgrade 自动改 pin；故事与验收不变。
+  - version: 13
+    date: 2026-12-31
+    note: >-
+      声明领域范式 pin：pattern=transaction-fulfillment@0.1.0（docs/domain-patterns/），按对照表首版归类；故事与验收不变。
   - version: 12
     date: '2026-12-29'
     note: >-

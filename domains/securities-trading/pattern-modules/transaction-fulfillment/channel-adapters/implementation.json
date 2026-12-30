@@ -1,0 +1,30 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "securities-trading",
+  "pattern": "transaction-fulfillment",
+  "module": "channel-adapters",
+  "summary": "领域通道适配/回执与数据适配实现及测试已落地。",
+  "evidence": [
+    "path:lib/securities-fill-receipt.js",
+    "path:lib/securities-replay.js",
+    "path:scripts/test-securities-trading-stories.mjs"
+  ],
+  "updated": "2026-12-31",
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    }
+  ]
+}

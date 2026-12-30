@@ -44,6 +44,21 @@ function visitorScopeOf(message) {
   return typeof v === "string" && /^[0-9a-f]{32}$/.test(v) ? v : null;
 }
 
+// Execution-lease identity (us-wxr-lease-durability): an a2a delivery carries
+// `metadata.lease_id` / `metadata.attempt`; the supplied task id is the
+// fallback lease key so a retried delivery for the same task addresses the
+// same lease. Absent lease metadata keeps the non-leased turn path untouched.
+function leaseOf(message, suppliedTaskId = null) {
+  const md = message?.metadata && typeof message.metadata === "object" ? message.metadata : {};
+  const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const leaseId = text(md.lease_id) ?? text(md.leaseId) ?? text(md.task_id) ?? text(md.taskId) ?? text(suppliedTaskId);
+  if (!leaseId) return null;
+  const rawAttempt = md.attempt ?? md.lease_attempt ?? md.leaseAttempt;
+  const n = Number(rawAttempt);
+  const attempt = Number.isInteger(n) && n >= 1 ? n : 1;
+  return { leaseId, attempt };
+}
+
 function assistantMessage(contextId, text, usage = null) {
   return {
     role: "assistant",
@@ -227,6 +242,7 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
     const forwardedTaskId = typeof req.headers["x-task-id"] === "string" && req.headers["x-task-id"] ? req.headers["x-task-id"] : null;
     const suppliedTaskId = forwardedTaskId ?? (typeof params?.task_id === "string" && params.task_id ? params.task_id : null);
     const taskId = suppliedTaskId ?? mintTaskId();
+    const deliveryLease = leaseOf(message, suppliedTaskId);
     tasks.open({ taskId, agentKey: agentKeyFor(entry), sessionId, contextId: contextId ?? null, text });
 
     try {
@@ -234,7 +250,12 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
         // No answerer on a synchronous turn: the harness declines any ask at
         // once (caller-cannot-answer), so the reply arrives on its usual path.
         try {
-          const out = await manager.turn(entry, sessionId, text, { kind: "message", delegationDepth: depth, visitorScope: visitorScopeOf(message) });
+          const out = await manager.turn(entry, sessionId, text, {
+            kind: "message",
+            delegationDepth: depth,
+            visitorScope: visitorScopeOf(message),
+            ...(deliveryLease ? { leaseId: deliveryLease.leaseId, attempt: deliveryLease.attempt } : {}),
+          });
           if (out?.cancelled) {
             // The turn resolved, but it ended because the caller stopped it.
             // Same answer shape as the cancel-during-failure branch below: the
@@ -342,6 +363,7 @@ export function createAgentApp({ entry, getEntry, manager, config, log = console
         out = await manager.turn(entry, sessionId, text, {
           delegationDepth: depth,
           visitorScope: visitorScopeOf(message),
+          ...(deliveryLease ? { leaseId: deliveryLease.leaseId, attempt: deliveryLease.attempt } : {}),
           onDelta: (delta, thinking) => {
             // Thinking heartbeat: no text to accumulate, just a liveness frame
             // so a caller can tell "reasoning" from "hung". The draft never

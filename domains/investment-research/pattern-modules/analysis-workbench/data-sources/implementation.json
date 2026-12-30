@@ -1,0 +1,34 @@
+{
+  "schema": "domain-pattern-module-implementation/v1",
+  "status": "implemented",
+  "domain": "investment-research",
+  "pattern": "analysis-workbench",
+  "module": "data-sources",
+  "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
+  "evidence": [
+    "path:lib/investment-series-registry.js",
+    "path:lib/investment-caliber-diff.js",
+    "path:scripts/test-investment-research-stories.mjs",
+    "path:product-blueprints/investment-research.yaml"
+  ],
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/investment-caliber-diff.test.mjs lib/investment-series-registry.test.mjs"
+  ],
+  "platform_bindings": [
+    {
+      "capability": "connector-ability",
+      "evidence": [
+        "path:lib/connector-ability.js",
+        "path:lib/connector-mediation.js"
+      ]
+    },
+    {
+      "capability": "credential-resolve",
+      "evidence": [
+        "path:lib/credential-resolve.js",
+        "path:lib/credential-crypto.js"
+      ]
+    }
+  ]
+}

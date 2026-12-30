@@ -817,7 +817,7 @@ export function registerTideOverviewRoutes(app, {
     if (!safe.ok) {
       return { status: 409, error: { reason: "customer_view_unsafe", details: safe.errors.slice(0, 20) } };
     }
-    const artifactCount = bundle.scenarios.reduce((n, sc) => n + (Array.isArray(sc.artifacts) ? sc.artifacts.length : 0), 0);
+    const customerArtifacts = customerView.scenarios.reduce((n, sc) => n + sc.artifacts.length, 0);
     return {
       status: 200,
       bundle: {
@@ -828,8 +828,8 @@ export function registerTideOverviewRoutes(app, {
         verdict: bundle.verdict,
         executedAt: bundle.executedAt,
         environment: bundle.environment,
-        scenarios: bundle.scenarios.length,
-        artifacts: artifactCount,
+        scenarios: customerView.scenarios.length,
+        artifacts: customerArtifacts,
       },
       customerView,
       bundleDirRel,
@@ -896,6 +896,7 @@ export function registerTideOverviewRoutes(app, {
         outcomeLabel: loaded.customerView.outcomeLabel,
         executedAt: loaded.bundle.executedAt,
         environment: loaded.bundle.environment?.name ?? null,
+        customerVisible: true,
         scenarioCount: loaded.customerView.scenarios.length,
         artifactCount: customerArtifacts,
         highlights: loaded.customerView.highlights,
