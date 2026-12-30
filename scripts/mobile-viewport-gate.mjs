@@ -515,9 +515,17 @@ export async function runViewportGate({
       // A fixed settle is not a measurement: pages that fetch real data paint
       // their first heading well after `load` (measured 688–1768ms on a local
       // API), and judging before that reported "0/0 独立控件" — a blank page
-      // verdict for a page that renders fine. Wait for actual content, bounded.
+      // verdict for a page that renders fine. Waiting on the tab bar is just as
+      // wrong: it is shell, present on every route, so the gate instantly
+      // measured a bare shell (1 interactive control) and called it green.
+      // Wait for content, then for the surface to actually carry targets.
+      await page.waitForSelector("main, h1", { state: "visible", timeout: 5000 }).catch(() => {});
       await page
-        .waitForSelector("h1, main, [data-testid=mobile-tabbar]", { state: "visible", timeout: 5000 })
+        .waitForFunction(
+          () => document.querySelectorAll("button, a, input, select, [role=button]").length >= 5,
+          null,
+          { timeout: 5000 },
+        )
         .catch(() => {});
       await page.waitForTimeout(settleMs);
     }

@@ -277,7 +277,7 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
             setFormOpen((v) => !v);
             setFormError(null);
           }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 max-md:min-h-11"
         >
           {formOpen ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
           {t("projectsPage.newProject")}
@@ -314,7 +314,7 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
           <Link
             to="/machines"
             data-testid="projects-machine-link"
-            className="inline-flex min-h-7 items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
+            className="inline-flex min-h-7 items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted max-md:min-h-11"
           >
             <Server className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {t("projectsPage.manageMachines")}
@@ -395,7 +395,7 @@ export function ProjectsPage({ send }: { send: (m: ClientMessage) => void }) {
             <button
               type="button"
               onClick={() => void load({ force: true })}
-              className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted"
+              className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs text-foreground hover:bg-muted max-md:min-h-11"
             >
               {t("shell.error.retry")}
             </button>

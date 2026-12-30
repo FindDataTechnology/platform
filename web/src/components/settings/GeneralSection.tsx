@@ -65,7 +65,7 @@ export function GeneralSection() {
           data-testid="locale-select"
           aria-label={t("sidebar.language")}
           className={cn(
-            "w-fit min-w-48 rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground",
+            "w-fit min-w-48 rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground max-md:min-h-11 max-md:text-base",
             "focus:border-primary focus:outline-none",
           )}
         >

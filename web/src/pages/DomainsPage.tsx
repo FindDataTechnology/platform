@@ -70,7 +70,7 @@ export function DomainsPage() {
       ) : (
         <div className="space-y-10">
           <div className="flex justify-end">
-            <Link to="/abilities" data-testid="domain-abilities-link" className="text-xs text-primary no-underline hover:underline">
+            <Link to="/abilities" data-testid="domain-abilities-link" className="inline-flex min-h-11 items-center text-[0.8rem] text-primary no-underline hover:underline md:min-h-0 md:text-xs">
               {t("domainsPage.abilityCatalog.browse")} →
             </Link>
           </div>
@@ -106,14 +106,14 @@ export function DomainsPage() {
             />
           </div>
           {groups.length === 0 ? <p className="text-sm text-muted-foreground">{t("domainsPage.filter.empty")}</p> : null}
-          {groups.map((g) => (
+          {groups.map((g, gIdx) => (
             <section key={g.line.id} className="space-y-3">
               <div>
                 <h2 className="text-lg font-semibold">{localizeLineLabel({ lineLabel: g.line.label, lineLabel_en: g.line.label_en, lineLabel_i18n: g.line.label_i18n }, locale)}</h2>
                 {g.line.note ? <p className="text-xs text-muted-foreground">{localizeLineNote({ note: g.line.note, note_en: g.line.note_en, note_i18n: g.line.note_i18n }, locale)}</p> : null}
               </div>
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {g.items.map((d) => {
+                {g.items.map((d, dIdx) => {
                   const cls = cardEvidenceState(d);
                   const clickable = cls === "available" || cls === "login" || cls === "stale" || cls === "web";
                   const badge = ACCESS[cls] ?? { zh: "未知访问方式", en: "Unknown access" };
@@ -123,7 +123,8 @@ export function DomainsPage() {
                       <img
                         src={`/domain-covers/${d.id}.svg`}
                         alt={`${localizeDomainLabel(d, locale)} 解决方案封面`}
-                        loading="lazy"
+                        loading={gIdx === 0 && dIdx < 2 ? "eager" : "lazy"}
+                        fetchPriority={gIdx === 0 && dIdx === 0 ? "high" : undefined}
                         decoding="async"
                         data-testid="domain-card-cover"
                         className="mb-2 aspect-video w-full rounded-lg border border-border object-cover"

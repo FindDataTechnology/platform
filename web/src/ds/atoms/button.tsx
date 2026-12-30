@@ -45,12 +45,22 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       })
       onClick?.(e)
     }
-    // bare 必须完全短路：连 size 一起跳过，否则 h-10/px-4 会盖掉调用方自己的尺寸类
+    // bare 必须完全短路：连 size 一起跳过，否则 h-10/px-4 会盖掉调用方自己的尺寸类。
+    // 但手机上的 44pt 地板不能靠调用点自觉：真机审计里过滤片、刷新、重试、关闭、
+    // 主题切换这批 bare 按钮全是 24–32px。这里只加“下限”不改尺寸类，min-height
+    // 会压过调用方的 h-7/h-8；inline-flex 让纯文本按钮也吃到这个下限。
     if (variant === "bare") {
       if (recipe) {
         throw new Error('Button: recipe 与 variant="bare" 互斥（bare 是待还债务，recipe 是已归一）')
       }
-      return <button className={className} ref={ref} {...props} onClick={press} />
+      return (
+        <button
+          className={cn(className, "max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center")}
+          ref={ref}
+          {...props}
+          onClick={press}
+        />
+      )
     }
     if (recipe) {
       return <button className={cn(RECIPE[recipe], state && STATE[state], className)} ref={ref} {...props} onClick={press} />
@@ -71,7 +81,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           // (mobile-clients#S-mobile-touch-and-perf-gate; min-height wins over
           // h-7/h-9, so no call site has to repeat the rule.)
           size === "xs" && "h-7 rounded-md px-2 text-xs max-md:min-h-11 max-md:min-w-11 max-md:px-3",
-          size === "default" && "h-10 px-4 py-2",
+          size === "default" && "h-10 px-4 py-2 max-md:min-h-11",
           size === "sm" && "h-9 rounded-md px-3 max-md:min-h-11",
           size === "lg" && "h-11 rounded-md px-8",
           size === "icon" && "h-10 w-10 max-md:min-h-11 max-md:min-w-11",

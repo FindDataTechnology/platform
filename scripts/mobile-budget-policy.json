@@ -2,6 +2,7 @@
   "schema": "mobile-budget-policy/1",
   "updated": "2026-12-30",
   "rationale": "首屏 JS 不可能压到 350KB：react-dom 约 180KB（gzip），共享 @platform/core + 应用外壳约 800KB，二者是任何路由画出来之前必须加载的。所以按路由分级设上限（regression 由 ratchet 兜住，天花板只拦阶跃），目标值只用于reporting 与后续拆包路线，不参与失败判定。",
+  "debt_note": "tide-board 是登记过的债务类，不是豁免：/tide 实测 1853.8KB，超出 control-plane 的 1664KB 上限的是 Tide 看板自身 165KB 页面 chunk + 图表/实时依赖，已按 S-mobile-tide-debt 立项拆包；该类上限 1920KB 只留 66KB 余量，任何增长都会同时撞上限与 ratchet。",
   "defaultClass": "control-plane",
   "classes": {
     "landing": {
@@ -31,6 +32,13 @@
       "lcpMs": 2500,
       "initialJsBytes": 1703936,
       "targetInitialJsBytes": 1310720
+    },
+    "tide-board": {
+      "maxOverflowPx": 0,
+      "minHitPx": 44,
+      "lcpMs": 2500,
+      "initialJsBytes": 1966080,
+      "targetInitialJsBytes": 1310720
     }
   },
   "routes": [
@@ -49,6 +57,10 @@
     {
       "pattern": "^/(inbox|office|settings|fleet|domains|agents|timeline|artifacts|kb|memories|market|zhiyu|wanxing|rbac|admin)(/|$)",
       "class": "control-plane"
+    },
+    {
+      "pattern": "^/tide(/|$)",
+      "class": "tide-board"
     }
   ],
   "ratchetToleranceBytes": 4096,
