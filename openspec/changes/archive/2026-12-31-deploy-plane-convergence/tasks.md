@@ -19,7 +19,7 @@
 ## 3. 外部前置（不在本工作树，已完成/待办如实记录）
 
 - [x] 3.1 **fd-wanxing 已落地**（不在本工作树）：fd-wanxing sprint-1798607877488「万星部署面收敛（三切片）」pkt-001 `eac0e3f`（`/readyz` + `/metrics` + liveness 与依赖解耦）与 pkt-002 `70c48ba`（统计落 PG、PG 不可用降级不崩、SQLite→PG 迁移）已集成并落 origin/main `e0f7e2c`（2026-12-30 15:21）；A1/A2 即对 `e0f7e2c` 真跑。迁移仍是显式离线脚本，A1 按「先迁移脚本、再以 WANXING_PG_URI 启动新版本」建模
-- [ ] 3.2 **fd-infra-deploy**（不在本工作树）：`all-services/prod/wanxing-observer.yaml` / `wanxing-facade.yaml` 的 `readinessProbe` 仍指 `/healthz`，待切到 `/readyz` 并保持 livenessProbe 指向 `/healthz`
+- [x] 3.2 **fd-infra-deploy**（不在本工作树，已落地）：`fd-infra-deploy` 提交 `acf5c4e4`（推 github/main，mirror-to-gitee 同步，ArgoCD `all-services-prod` sync Succeeded）把 `wanxing-observer.yaml` / `wanxing-facade.yaml` 的 `readinessProbe` 由 `/healthz` 切到 `/readyz`（两清单未设 livenessProbe，liveness 语义由 `/healthz` 单独承担）；同提交把两个镜像滚到 `fd-wanxing@546df88`（images run 52806100011 绿，`sha-546df88` 由 hkccr 经 relay 复制到 ccr）。prod 验收（2026-12-31 02:15 CST）：两 Deployment rollout 成功且 ready=1/1；port-forward 实测 observer `/healthz`=200、`/readyz`=200（store/stats_store backend=postgres、registry ok）、`/metrics`=200 且暴露 `wanxing_active_leases 0`/`wanxing_queue_depth 3`/`wanxing_leases_released_total 346` 等；facade `/healthz`=200、`/readyz`=200（store/sub2api/registry/packs）、`/metrics`=200。ArgoCD 剩余 OutOfSync 仅无关资源 `Deployment/fd-open-data-crawl-runner`。
 - [x] 3.3 不在本仓（`paas`）重复实现 fleet-observer / wanxing-facade 或 PG 数据面；不修改兄弟仓 `fd-wanxing` / `fd-infra-deploy`；不改 `product-blueprints/wanxing-runtime.yaml`（不手改 verified）；不读本机生产凭据、不触网
 
 ## Workflow follow-up
