@@ -1457,6 +1457,9 @@ test("real PG: an infra failure moves the round to another pooled node instead o
     assert.ok(fo, "an infra failure on a pooled node must fail the round over");
     assert.equal(fo.fromNode, "node-a");
     assert.equal(fo.node, "node-b");
+    // The failed host is also parked in the shared ledger so other goals skip it.
+    assert.equal(d.actions.some((a) => a.action === "node_quarantined" && a.node === "node-a"), true);
+    assert.equal((await store.listNodeQuarantines({ now: T0 })).some((q) => q.nodeId === "node-a"), true);
     assert.equal(d.goalStatus, "active", "failover must not park the goal");
     const view = await getGoalView({ store, goalId: "g-failover", now: T0 + 1000 });
     assert.equal(view.rounds[0].execution.node, "node-b");
@@ -1470,6 +1473,47 @@ test("real PG: an infra failure moves the round to another pooled node instead o
     assert.ok(calls.filter((c) => c.node === "node-b").length >= 1, "the round really ran on the healthy machine");
     const after = await getGoalView({ store, goalId: "g-failover", now: T0 + 3000 });
     assert.deepEqual(after.rounds[0].execution.nodeTried, ["node-a"], "node-b is the current owner, not yet retired");
+    await store.clearNodeQuarantine("node-a");
+  } finally {
+    await store.close?.();
+  }
+});
+
+test("real PG: a node that failed at the harness is quarantined and later goals skip it", { skip: !pgAvailable }, async () => {
+  const store = createGoalLoopStore({ url: testUrl });
+  try {
+    // 1) Store-level contract: quarantine records, active listing and clearing.
+    const until = T0 + 60_000;
+    const row = await store.quarantineNode({ nodeId: "node-q", until, reason: "infra_failed", now: T0 });
+    assert.equal(row.nodeId, "node-q");
+    assert.equal(row.failures, 1);
+    assert.equal((await store.listNodeQuarantines({ now: T0 })).some((q) => q.nodeId === "node-q"), true);
+    assert.equal((await store.listNodeQuarantines({ now: until + 1 })).some((q) => q.nodeId === "node-q"), false, "an expired quarantine is no longer active");
+    await store.quarantineNode({ nodeId: "node-q", until: until + 1000, reason: "again", now: T0 + 1 });
+    const again = (await store.listNodeQuarantines({ now: T0 + 2 })).find((q) => q.nodeId === "node-q");
+    assert.equal(again.failures, 2);
+    await store.clearNodeQuarantine("node-q");
+    assert.equal((await store.listNodeQuarantines({ now: T0 + 2 })).some((q) => q.nodeId === "node-q"), false);
+
+    // 2) Drive-level: a broken host is parked when a round fails over off it, and
+    //    a *later* goal in the same pool starts on the healthy machine.
+    const repo = fs.mkdtempSync(path.join(TMP, "quarantine-"));
+    const { engine } = makeWorkEngine({ capabilities: [] });
+    const pool = ["node-a", "node-b"];
+    const mk = (goalId, candidateId) => goalContract(goalId, {
+      budget: { maxRounds: 3, maxLocalAttemptsPerRound: 2, maxCiRetriesPerRound: 1, maxNoProgressRounds: 2 },
+      candidates: [{ id: candidateId, title: "隔离测试", evidence: ["e1"], value: 9, cost: 1, riskReduction: 1 }],
+      execution: { space: "goal-drive-test", nodes: pool, maxParallel: 1, workerCapabilities: [], allowedHarnesses: [], maxTokens: 5000, deadlineSeconds: 300 },
+    });
+    // Park node-a as if the previous goal's round had just failed over off it.
+    await store.quarantineNode({ nodeId: "node-a", until: T0 + 600_000, reason: "infra_failed: MCP", now: T0 });
+    await declareGoal({ store, contract: mk("g-quarantine-skip", "qs-one"), now: T0 });
+    await driveGoal({ store, goalId: "g-quarantine-skip", workEngine: engine, repoRoot: repo, flags: { packsDir: PACKS_DIR }, now: () => T0 });
+    const view = await getGoalView({ store, goalId: "g-quarantine-skip", now: T0 + 1000 });
+    assert.equal(view.rounds[0].execution.node, "node-b", "a quarantined host is skipped for a new round");
+    const card = engine.get("goal-g-quarantine-skip-r1-a1-c0");
+    assert.equal(card.card.requires.node, "node-b");
+    await store.clearNodeQuarantine("node-a");
   } finally {
     await store.close?.();
   }
