@@ -15,6 +15,23 @@
 
 import { normalizeToolkits } from "../lib/pack-toolkit-spec.js";
 import { normalizeDashboardDeclarations } from "../lib/pack-dashboard-spec.js";
+import { normalizeAbilityFieldI18n } from "../lib/ability-i18n.js";
+
+function normalizeAbilityI18n(raw) {
+  const normalized = normalizeAbilityFieldI18n(raw?.i18n, { fields: ["label", "description"] }) ?? {};
+  const en = { ...(normalized.en ?? {}) };
+  if (!en.label && typeof raw?.label_en === "string" && raw.label_en.trim()) en.label = raw.label_en;
+  if (!en.description && typeof raw?.description_en === "string" && raw.description_en.trim()) en.description = raw.description_en;
+  if (Object.keys(en).length) normalized.en = en;
+  return Object.keys(normalized).length ? normalized : null;
+}
+
+function normalizeLabelI18n(raw, legacyEn) {
+  const normalized = normalizeAbilityFieldI18n(raw, { fields: ["label"] }) ?? {};
+  const en = normalized.en ?? {};
+  if (!en.label && typeof legacyEn === "string" && legacyEn.trim()) normalized.en = { ...en, label: legacyEn };
+  return Object.keys(normalized).length ? normalized : null;
+}
 
 function uniqueStrings(value) {
   const out = [];
@@ -130,6 +147,9 @@ export function buildSolutionAbilities(domain, packRows = [], now = new Date()) 
       });
       return;
     }
+    const i18n = normalizeAbilityI18n(raw);
+    const labelEn = i18n?.en?.label ?? raw?.label_en ?? null;
+    const descriptionEn = i18n?.en?.description ?? raw?.description_en ?? null;
     if (seenAbilityIds.has(id)) {
       issues.push({ code: "ability_duplicate", abilityId: id, message: "duplicate ability id" });
       return;
@@ -196,11 +216,13 @@ export function buildSolutionAbilities(domain, packRows = [], now = new Date()) 
     abilities.push({
       id,
       label,
-      label_en: raw?.label_en ?? null,
+      label_en: labelEn,
       description: raw?.description ?? null,
-      description_en: raw?.description_en ?? null,
+      description_en: descriptionEn,
+      i18n,
       packId: packId || null,
       pack: raw?.pack ?? bound?.displayName ?? pack?.name ?? null,
+      pack_i18n: normalizeLabelI18n(raw?.pack_i18n, null),
       audience: raw?.audience ?? null,
       skills,
       toolkits,
@@ -508,9 +530,11 @@ export function buildAbilityCatalog(domains = [], packRowsByDomainId = new Map()
       domainId: domain.id ?? null,
       domainLabel: domain.label ?? domain.id ?? null,
       domainLabel_en: domain.label_en ?? null,
+      domainLabel_i18n: normalizeLabelI18n(domain.label_i18n, domain.label_en),
       line: domain.line ?? null,
       lineLabel: domain.lineLabel ?? null,
       lineLabel_en: domain.lineLabel_en ?? null,
+      lineLabel_i18n: normalizeLabelI18n(domain.lineLabel_i18n, domain.lineLabel_en),
       ...report,
     });
   }

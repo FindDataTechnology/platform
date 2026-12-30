@@ -7,12 +7,14 @@ import { DomainSolutionView } from "@/components/domain/DomainSolutionView";
 import type { AlertDeliveryLogPayload } from "@/components/domain/AlertDeliveryLogSection";
 import { SkeletonList, ErrorState } from "@/components/ui/states-kit";
 import { domainById, domainTrialPrompt, hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
+import { localizeDomainLabel } from "@/lib/localizedContent";
 import { buildTrialHandoff } from "@/lib/trialHandoff";
 
 export function DomainDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
   const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
@@ -33,13 +35,12 @@ export function DomainDetailPage() {
     return () => { cancelled = true; };
   }, [id]);
 
-  const pick = (z?: string, e?: string) => (zh ? z ?? "" : e || z || "");
   const d = data ? domainById(data, id) : null;
   const related = d && data
     ? data.domains
         .filter((x) => x.line === d.line && x.id !== d.id)
         .slice(0, 4)
-        .map((x) => ({ label: pick(x.label, x.label_en), href: `/domains/${x.id}` }))
+        .map((x) => ({ label: localizeDomainLabel(x, locale), href: `/domains/${x.id}` }))
     : [];
 
   return (
@@ -50,7 +51,7 @@ export function DomainDetailPage() {
         : (() => {
             const handoff = buildTrialHandoff(
               { kind: "domain", id: d.id },
-              t("domainsPage.trialContext", { label: pick(d.label, d.label_en), defaultValue: zh ? `领域：${pick(d.label, d.label_en)}` : `Domain: ${pick(d.label, d.label_en)}` }),
+              t("domainsPage.trialContext", { label: localizeDomainLabel(d, locale), defaultValue: zh ? `领域：${localizeDomainLabel(d, locale)}` : `Domain: ${localizeDomainLabel(d, locale)}` }),
               domainTrialPrompt(d.demo, i18n.language) || null,
             );
             return (

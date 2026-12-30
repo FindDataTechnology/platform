@@ -7,6 +7,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { SkeletonList } from "@/components/ui/states-kit";
 import { Input } from "@/components/ui/input";
 import { groupDomains, cardEvidenceState, filterDomains, coverageStats, hydrateDomainAbilities, type DomainPayload } from "@/lib/domainsRender";
+import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@/lib/localizedContent";
 import { CARD_FIELDS } from "@/lib/cardFields";
 import { Button } from "@/components/ui/button";
 
@@ -47,6 +48,7 @@ export function DomainsPage() {
     window.history.replaceState({}, "", url.toString());
   };
   const pick = (z: string, e?: string) => (zh ? z : e || z);
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
   const filtered = data ? filterDomains(data, { status, q: query }) : [];
   const groups = data ? groupDomains({ lines: data.lines, domains: filtered }) : [];
   const cov = data ? coverageStats(data) : null;
@@ -107,8 +109,8 @@ export function DomainsPage() {
           {groups.map((g) => (
             <section key={g.line.id} className="space-y-3">
               <div>
-                <h2 className="text-lg font-semibold">{pick(g.line.label, g.line.label_en)}</h2>
-                {g.line.note ? <p className="text-xs text-muted-foreground">{pick(g.line.note, g.line.note_en)}</p> : null}
+                <h2 className="text-lg font-semibold">{localizeLineLabel({ lineLabel: g.line.label, lineLabel_en: g.line.label_en, lineLabel_i18n: g.line.label_i18n }, locale)}</h2>
+                {g.line.note ? <p className="text-xs text-muted-foreground">{localizeLineNote({ note: g.line.note, note_en: g.line.note_en, note_i18n: g.line.note_i18n }, locale)}</p> : null}
               </div>
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {g.items.map((d) => {
@@ -120,13 +122,13 @@ export function DomainsPage() {
                     <>
                       <img
                         src={`/domain-covers/${d.id}.svg`}
-                        alt={`${pick(d.label, d.label_en)} 解决方案封面`}
+                        alt={`${localizeDomainLabel(d, locale)} 解决方案封面`}
                         loading="lazy"
                         decoding="async"
                         data-testid="domain-card-cover"
                         className="mb-2 aspect-video w-full rounded-lg border border-border object-cover"
                       />
-                      <span className="text-sm font-semibold">{pick(d.label, d.label_en)}</span>
+                      <span className="text-sm font-semibold">{localizeDomainLabel(d, locale)}</span>
                       {d.demo?.agent ? <span className="font-mono text-[0.7rem] text-primary">{pick(d.demo.agent.name, d.demo.agent.name_en)}</span> : null}
                       {/* tagline is its own line above the outcome line: the outcome answers
                           "what do I get", the tagline answers "what is this". Falls back to

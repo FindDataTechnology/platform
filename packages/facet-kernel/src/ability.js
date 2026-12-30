@@ -180,6 +180,49 @@ export function validateAbilityManifest(manifest) {
   if (!str(manifest.description)) fail("description is required", "description", "ABILITY_DESCRIPTION_REQUIRED");
   if (!isValidSemver(manifest.version)) fail("version must be valid semver (x.y.z)", "version", "ABILITY_VERSION_INVALID");
 
+  if (manifest.i18n !== undefined) {
+    if (!isObj(manifest.i18n)) {
+      fail("i18n must be an object mapping locale tags to display-field overrides", "i18n", "ABILITY_I18N_INVALID");
+    } else {
+      const locales = Object.keys(manifest.i18n);
+      if (locales.length === 0) {
+        fail("i18n must carry at least one locale block (omit the key instead of an empty object)", "i18n", "ABILITY_I18N_INVALID");
+      }
+      for (const locale of locales) {
+        const entry = `i18n.${locale}`;
+        if (!/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(locale)) {
+          fail(`i18n locale '${locale}' must be a lower-case BCP-47 tag`, entry, "ABILITY_I18N_INVALID");
+          continue;
+        }
+        if (locale === "zh" || locale.startsWith("zh-")) {
+          fail(`i18n may not declare '${locale}' — Chinese is the main track and lives in the base fields`, entry, "ABILITY_I18N_INVALID");
+          continue;
+        }
+        const block = manifest.i18n[locale];
+        if (!isObj(block)) {
+          fail("i18n locale block must be an object of display-field overrides", entry, "ABILITY_I18N_INVALID");
+          continue;
+        }
+        const keys = Object.keys(block);
+        if (keys.length === 0) {
+          fail("i18n locale block must override at least one display field", entry, "ABILITY_I18N_INVALID");
+        }
+        for (const key of keys) {
+          const fieldEntry = `${entry}.${key}`;
+          if (key !== "name" && key !== "description") {
+            fail(`i18n locale block has unknown key '${key}' (only name, description)`, fieldEntry, "ABILITY_I18N_INVALID");
+            continue;
+          }
+          if (typeof block[key] !== "string" || !block[key].trim()) {
+            fail("i18n display field must be a non-empty string", fieldEntry, "ABILITY_I18N_INVALID");
+          } else if (block[key].length > (key === "description" ? 4000 : 240)) {
+            fail(`i18n ${key} is too long`, fieldEntry, "ABILITY_I18N_INVALID");
+          }
+        }
+      }
+    }
+  }
+
   if (manifest.contract !== undefined) {
     if (!isObj(manifest.contract)) fail("contract must be an object", "contract");
   }
@@ -527,10 +570,10 @@ export function diffAbilityManifests(fromManifest, toManifest) {
   );
 
   const metadataFields = [];
-  for (const key of ["name", "description", "owner", "domain"]) {
+  for (const key of ["name", "description", "owner", "domain", "i18n"]) {
     const before = from[key] ?? null;
     const after = to[key] ?? null;
-    if (before !== after) metadataFields.push(key);
+    if (canonicalJson(before) !== canonicalJson(after)) metadataFields.push(key);
   }
 
   const compatibilityDeclared = to.compatibility?.breaking === true;

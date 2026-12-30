@@ -42,7 +42,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { lt, ltFmt } from "./local-i18n";
+import { localizeAbilityDescription, localizeAbilityLabel } from "@/lib/localizedContent";
 import {
   listVersionedAbilities,
   shortAbilityDigest,
@@ -620,6 +622,8 @@ function TurnView({
 const EMPTY_COMMANDS: AcpAvailableCommand[] = [];
 
 export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
+  const { i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
   const [harnesses, setHarnesses] = useState<AcpHarnessInfo[]>([]);
   const [registryInfo, setRegistryInfo] = useState<AcpRegistryInfo | null>(null);
   const [home, setHome] = useState("");
@@ -2769,7 +2773,7 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                               className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-foreground"
                               data-testid={`acp-welcome-ability-${id}`}
                             >
-                              {meta?.name || id}
+                              {meta ? localizeAbilityLabel(meta, locale) : id}
                               {version ? <span className="font-mono text-[10px] text-muted-foreground">v{version}</span> : null}
                             </span>
                           );
@@ -3329,10 +3333,10 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                           return (
                             <div key={id} className="rounded-lg border border-border p-3 text-xs">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-foreground">{meta?.name || id}</span>
+                                <span className="font-semibold text-foreground">{meta ? localizeAbilityLabel(meta, locale) : id}</span>
                                 <span className="font-mono text-[10px] text-muted-foreground">{id}</span>
                               </div>
-                              {meta?.description ? <p className="mt-1 text-[11px] text-muted-foreground">{meta.description}</p> : null}
+                              {meta && localizeAbilityDescription(meta, locale) ? <p className="mt-1 text-[11px] text-muted-foreground">{localizeAbilityDescription(meta, locale)}</p> : null}
                             </div>
                           );
                         })}
@@ -3380,14 +3384,14 @@ export function AcpChatView({ onOpenClassic }: AcpChatViewProps) {
                           >
                             {checked ? <Check className="h-3 w-3" aria-hidden /> : null}
                           </span>
-                          <span className="text-sm font-semibold text-foreground">{ability.name}</span>
+                          <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(ability, locale)}</span>
                           <span className="font-mono text-[10px] text-muted-foreground">{ability.id}</span>
                           <span className="ml-auto rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                             {ability.stableVersion ? `stable v${ability.stableVersion}` : `latest v${ability.latestVersion}`}
                           </span>
                         </div>
-                        {ability.description ? (
-                          <p className="mt-1 pl-6 text-[11px] leading-5 text-muted-foreground">{ability.description}</p>
+                        {localizeAbilityDescription(ability, locale) ? (
+                          <p className="mt-1 pl-6 text-[11px] leading-5 text-muted-foreground">{localizeAbilityDescription(ability, locale)}</p>
                         ) : null}
                         <div className="mt-1 flex flex-wrap items-center gap-2 pl-6 font-mono text-[10px] text-muted-foreground">
                           {ability.domain ? <span>{ability.domain}</span> : null}

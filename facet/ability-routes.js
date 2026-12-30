@@ -27,6 +27,7 @@
 // not overwrite the existing display-only `/api/ability-catalog` v1 projection.
 
 import { validateAbilityManifest, normalizeAbilityRefs, ABILITY_SCHEMA } from "../packages/facet-kernel/src/ability.js";
+import { projectAbilitySummaryForLocale, normalizeAbilityLocale } from "../lib/ability-i18n.js";
 import { decideAbilityWrite } from "../lib/ability-auth.js";
 
 const DEFAULT_PUBLISH_GROUPS = ["creators", "platform", "admin"];
@@ -80,10 +81,17 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     return user;
   };
 
-  app.get("/api/abilities", (_req, res) => {
+  app.get("/api/abilities", (req, res) => {
     res.setHeader("cache-control", "no-store");
     const abilities = store.listAbilities();
-    res.json({ schema: "ability-catalog/2", count: abilities.length, abilities });
+    const locale = normalizeAbilityLocale(req.query?.locale);
+    const projected = locale ? abilities.map((ability) => projectAbilitySummaryForLocale(ability, locale)) : abilities;
+    res.json({
+      schema: "ability-catalog/2",
+      count: projected.length,
+      ...(locale ? { locale } : {}),
+      abilities: projected,
+    });
   });
 
   app.get("/api/abilities/stats", (req, res) => {
@@ -585,7 +593,12 @@ export function registerAbilityRoutes(app, { store, resolveUser = null, publishG
     const version = typeof req.query.version === "string" && req.query.version.trim() ? req.query.version.trim() : null;
     const ability = store.getAbility(req.params.id, { version });
     if (!ability) return sendError(res, 404, "ability_not_found", `ability '${req.params.id}' not found`);
-    res.json({ ok: true, ability });
+    const locale = normalizeAbilityLocale(req.query?.locale);
+    res.json({
+      ok: true,
+      ...(locale ? { locale } : {}),
+      ability: locale ? projectAbilitySummaryForLocale(ability, locale) : ability,
+    });
   });
 
   return app;

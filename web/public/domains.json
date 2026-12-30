@@ -7,42 +7,210 @@
       "label": "识律 Lex · 领域方案",
       "label_en": "Lex · Domain solutions",
       "note": "文本整体解决方案",
-      "note_en": "Text solutions"
+      "note_en": "Text solutions",
+      "label_i18n": {
+        "en": {
+          "label": "Lex · Domain solutions"
+        },
+        "es": {
+          "label": "Lex · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Lex · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Lex · ドメインソリューション"
+        }
+      },
+      "note_i18n": {
+        "en": {
+          "note": "Text solutions"
+        },
+        "es": {
+          "note": "Soluciones integrales de texto"
+        },
+        "fr": {
+          "note": "Solutions de texte intégrales"
+        },
+        "ja": {
+          "note": "テキスト総合ソリューション"
+        }
+      }
     },
     {
       "id": "wire",
       "label": "柏讯 Wire · 领域方案",
       "label_en": "Wire · Domain solutions",
       "note": "数据整体解决方案",
-      "note_en": "Data solutions"
+      "note_en": "Data solutions",
+      "label_i18n": {
+        "en": {
+          "label": "Wire · Domain solutions"
+        },
+        "es": {
+          "label": "Wire · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Wire · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Wire · ドメインソリューション"
+        }
+      },
+      "note_i18n": {
+        "en": {
+          "note": "Data solutions"
+        },
+        "es": {
+          "note": "Soluciones integrales de datos"
+        },
+        "fr": {
+          "note": "Solutions de données intégrales"
+        },
+        "ja": {
+          "note": "データ総合ソリューション"
+        }
+      }
     },
     {
       "id": "facet",
       "label": "千面 FACET",
       "label_en": "FACET",
       "note": "技能与发布的供给面",
-      "note_en": "Skills & publishing"
+      "note_en": "Skills & publishing",
+      "label_i18n": {
+        "en": {
+          "label": "FACET"
+        },
+        "es": {
+          "label": "FACET"
+        },
+        "fr": {
+          "label": "FACET"
+        },
+        "ja": {
+          "label": "FACET"
+        }
+      },
+      "note_i18n": {
+        "en": {
+          "note": "Skills & publishing"
+        },
+        "es": {
+          "note": "Superficie de habilidades y publicación"
+        },
+        "fr": {
+          "note": "Surface de compétences et de publication"
+        },
+        "ja": {
+          "note": "スキルと公開の供給面"
+        }
+      }
     },
     {
       "id": "constellation",
       "label": "万星 Constellation",
       "label_en": "Constellation",
       "note": "运行时",
-      "note_en": "Runtime"
+      "note_en": "Runtime",
+      "label_i18n": {
+        "en": {
+          "label": "Constellation"
+        },
+        "es": {
+          "label": "Constellation"
+        },
+        "fr": {
+          "label": "Constellation"
+        },
+        "ja": {
+          "label": "Constellation"
+        }
+      },
+      "note_i18n": {
+        "en": {
+          "note": "Runtime"
+        },
+        "es": {
+          "note": "Runtime"
+        },
+        "fr": {
+          "note": "Runtime"
+        },
+        "ja": {
+          "note": "ランタイム"
+        }
+      }
     },
     {
       "id": "base",
       "label": "壹座 Base",
       "label_en": "Base",
       "note": "集群平台",
-      "note_en": "Cluster platform"
+      "note_en": "Cluster platform",
+      "label_i18n": {
+        "en": {
+          "label": "Base"
+        },
+        "es": {
+          "label": "Base"
+        },
+        "fr": {
+          "label": "Base"
+        },
+        "ja": {
+          "label": "Base"
+        }
+      },
+      "note_i18n": {
+        "en": {
+          "note": "Cluster platform"
+        },
+        "es": {
+          "note": "Plataforma de clúster"
+        },
+        "fr": {
+          "note": "Plateforme de cluster"
+        },
+        "ja": {
+          "note": "クラスタープラットフォーム"
+        }
+      }
     },
     {
       "id": "erp",
       "label": "ERP · 企业运营",
       "label_en": "ERP · Business operations",
       "note": "行业对账与店面",
-      "note_en": "Industry reconciliation & storefront"
+      "note_en": "Industry reconciliation & storefront",
+      "label_i18n": {
+        "en": {
+          "label": "ERP · Business operations"
+        },
+        "es": {
+          "label": "ERP · Operaciones empresariales"
+        },
+        "fr": {
+          "label": "ERP · Opérations d'entreprise"
+        },
+        "ja": {
+          "label": "ERP · 企業運営"
+        }
+      },
+      "note_i18n": {
+        "en": {
+          "note": "Industry reconciliation & storefront"
+        },
+        "es": {
+          "note": "Conciliación sectorial y escaparate"
+        },
+        "fr": {
+          "note": "Rapprochement sectoriel et vitrine"
+        },
+        "ja": {
+          "note": "業界照合とストアフロント"
+        }
+      }
     }
   ],
   "domains": [
@@ -345,7 +513,35 @@
       ],
       "uses": [
         "lex"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Serious text"
+        },
+        "es": {
+          "label": "Texto especializado (Lex/Shilun)"
+        },
+        "fr": {
+          "label": "Texte spécialisé (Lex/Shilun)"
+        },
+        "ja": {
+          "label": "厳粛テキスト（Lex/時論）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Lex · Domain solutions"
+        },
+        "es": {
+          "label": "Lex · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Lex · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Lex · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "law-workbench",
@@ -619,7 +815,35 @@
       ],
       "uses": [
         "lex"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Law Workbench"
+        },
+        "es": {
+          "label": "Mesa de verificación jurídica (espacio de trabajo legal)"
+        },
+        "fr": {
+          "label": "Table de vérification juridique (espace de travail droit)"
+        },
+        "ja": {
+          "label": "知験台（法務案件ワークスペース）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Lex · Domain solutions"
+        },
+        "es": {
+          "label": "Lex · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Lex · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Lex · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "data-ontology",
@@ -883,7 +1107,35 @@
       ],
       "uses": [
         "ontology"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Data ontology (legal KG)"
+        },
+        "es": {
+          "label": "Ontología de datos (legal KG)"
+        },
+        "fr": {
+          "label": "Ontologie des données (KG juridique)"
+        },
+        "ja": {
+          "label": "データオントロジー（legal KG）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Lex · Domain solutions"
+        },
+        "es": {
+          "label": "Lex · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Lex · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Lex · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "serious-social",
@@ -1134,7 +1386,35 @@
       ],
       "uses": [
         "sentiment"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Serious social"
+        },
+        "es": {
+          "label": "Social especializado (Zhiyu)"
+        },
+        "fr": {
+          "label": "Social spécialisé (Zhiyu)"
+        },
+        "ja": {
+          "label": "厳粛ソーシャル（智語）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Lex · Domain solutions"
+        },
+        "es": {
+          "label": "Lex · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Lex · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Lex · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "bench",
@@ -1393,7 +1673,35 @@
       ],
       "uses": [
         "ontology"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Benchmarks"
+        },
+        "es": {
+          "label": "Evaluación (Zhiyantai / bench)"
+        },
+        "fr": {
+          "label": "Benchmark (Zhiyantai / bench)"
+        },
+        "ja": {
+          "label": "ベンチマーク（知験台 / bench）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Lex · Domain solutions"
+        },
+        "es": {
+          "label": "Lex · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Lex · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Lex · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "investment-research",
@@ -1711,7 +2019,35 @@
       ],
       "uses": [
         "daas"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Investment research & business analysis"
+        },
+        "es": {
+          "label": "Investigación de inversión y análisis de negocio (datos/paneles/MCP)"
+        },
+        "fr": {
+          "label": "Recherche d'investissement et analyse business (données/tableaux de bord/MCP)"
+        },
+        "ja": {
+          "label": "投資調査とビジネス分析（データ/ダッシュボード/MCP）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Wire · Domain solutions"
+        },
+        "es": {
+          "label": "Wire · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Wire · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Wire · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "securities-trading",
@@ -2024,7 +2360,35 @@
       ],
       "uses": [
         "trading"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Securities trading"
+        },
+        "es": {
+          "label": "Negociación de valores (simulación/cuantitativa)"
+        },
+        "fr": {
+          "label": "Trading de titres (papier/quantitatif)"
+        },
+        "ja": {
+          "label": "証券取引（ペーパー/クオンツ）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Wire · Domain solutions"
+        },
+        "es": {
+          "label": "Wire · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Wire · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Wire · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "gov-politics",
@@ -2325,7 +2689,35 @@
       ],
       "uses": [
         "gov-info"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Government & politics"
+        },
+        "es": {
+          "label": "Administración pública y política"
+        },
+        "fr": {
+          "label": "Administration publique / politique"
+        },
+        "ja": {
+          "label": "行政・政治"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Wire · Domain solutions"
+        },
+        "es": {
+          "label": "Wire · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Wire · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Wire · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "marketing",
@@ -2617,7 +3009,35 @@
       ],
       "uses": [
         "marketing-intel"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Marketing"
+        },
+        "es": {
+          "label": "Marketing (señal → lead → campaña)"
+        },
+        "fr": {
+          "label": "Marketing (signal → lead → campagne)"
+        },
+        "ja": {
+          "label": "マーケティング（シグナル → リード → キャンペーン）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Wire · Domain solutions"
+        },
+        "es": {
+          "label": "Wire · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Wire · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Wire · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "education",
@@ -2947,7 +3367,35 @@
       ],
       "uses": [
         "edu"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Education (Qicai · Teaching & Learning Workbench)"
+        },
+        "es": {
+          "label": "Educación (Qicai · Mesa de enseñanza y aprendizaje)"
+        },
+        "fr": {
+          "label": "Éducation (Qicai · table enseignement et apprentissage)"
+        },
+        "ja": {
+          "label": "教育（Qicai · 教と学ワークスペース）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Wire · Domain solutions"
+        },
+        "es": {
+          "label": "Wire · Soluciones de dominio"
+        },
+        "fr": {
+          "label": "Wire · Solutions de domaine"
+        },
+        "ja": {
+          "label": "Wire · ドメインソリューション"
+        }
+      }
     },
     {
       "id": "facet",
@@ -3230,7 +3678,35 @@
       ],
       "uses": [
         "facet-market"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "FACET (solutions & capability catalog)"
+        },
+        "es": {
+          "label": "FACET (soluciones y catálogo de capacidades)"
+        },
+        "fr": {
+          "label": "FACET (solutions et catalogue de capacités)"
+        },
+        "ja": {
+          "label": "FACET（ソリューションとケイパビリティカタログ）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "FACET"
+        },
+        "es": {
+          "label": "FACET"
+        },
+        "fr": {
+          "label": "FACET"
+        },
+        "ja": {
+          "label": "FACET"
+        }
+      }
     },
     {
       "id": "commitment-market",
@@ -3504,6 +3980,34 @@
       "uses_reason": {
         "zh": "承诺市场由独立服务 fd-commitment-registry（账本/裁决/复跑）提供，不挂现有能力域",
         "en": "The commitment market is served by the standalone fd-commitment-registry service (ledger/verdict/re-run); not on an existing capability domain"
+      },
+      "label_i18n": {
+        "en": {
+          "label": "Commitment market (hiring, two-sided and adjudicable)"
+        },
+        "es": {
+          "label": "Mercado de compromisos (empleo · arbitrable bilateral)"
+        },
+        "fr": {
+          "label": "Marché d'engagements (emploi · arbitrable bilatéral)"
+        },
+        "ja": {
+          "label": "コミットメントマーケット（求職/採用 · 双方仲裁可能）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "FACET"
+        },
+        "es": {
+          "label": "FACET"
+        },
+        "fr": {
+          "label": "FACET"
+        },
+        "ja": {
+          "label": "FACET"
+        }
       }
     },
     {
@@ -3829,7 +4333,35 @@
       "uses": [
         "video-gen",
         "wanxing"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Video creation"
+        },
+        "es": {
+          "label": "Creación de video"
+        },
+        "fr": {
+          "label": "Création vidéo"
+        },
+        "ja": {
+          "label": "動画制作"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Constellation"
+        },
+        "es": {
+          "label": "Constellation"
+        },
+        "fr": {
+          "label": "Constellation"
+        },
+        "ja": {
+          "label": "Constellation"
+        }
+      }
     },
     {
       "id": "wanxing",
@@ -4113,7 +4645,35 @@
       ],
       "uses": [
         "wanxing"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "Constellation (agent cloud platform)"
+        },
+        "es": {
+          "label": "Constellation (plataforma en la nube de agentes)"
+        },
+        "fr": {
+          "label": "Constellation (plateforme cloud d'agents)"
+        },
+        "ja": {
+          "label": "Constellation（エージェントクラウドプラットフォーム）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Constellation"
+        },
+        "es": {
+          "label": "Constellation"
+        },
+        "fr": {
+          "label": "Constellation"
+        },
+        "ja": {
+          "label": "Constellation"
+        }
+      }
     },
     {
       "id": "yizuo-platform",
@@ -4320,6 +4880,34 @@
       "uses_reason": {
         "zh": "壹座是各方案背书的执行底座本身，没有挂现有能力域",
         "en": "Base is the execution surface behind every solution; it registers no capability domain of its own"
+      },
+      "label_i18n": {
+        "en": {
+          "label": "Base (open-source execution substrate)"
+        },
+        "es": {
+          "label": "Base (sustrato de ejecución open source)"
+        },
+        "fr": {
+          "label": "Base (socle d'exécution open source)"
+        },
+        "ja": {
+          "label": "Base（オープンソース実行基盤）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "Base"
+        },
+        "es": {
+          "label": "Base"
+        },
+        "fr": {
+          "label": "Base"
+        },
+        "ja": {
+          "label": "Base"
+        }
       }
     },
     {
@@ -4639,7 +5227,35 @@
       ],
       "uses": [
         "erp"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "ERP (storefront / orders / ledger)"
+        },
+        "es": {
+          "label": "ERP (tienda / pedidos / libro mayor)"
+        },
+        "fr": {
+          "label": "ERP (boutique / commandes / grand livre)"
+        },
+        "ja": {
+          "label": "ERP（店舗/注文/元帳）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "ERP · Business operations"
+        },
+        "es": {
+          "label": "ERP · Operaciones empresariales"
+        },
+        "fr": {
+          "label": "ERP · Opérations d'entreprise"
+        },
+        "ja": {
+          "label": "ERP · 企業運営"
+        }
+      }
     },
     {
       "id": "ecommerce",
@@ -4931,7 +5547,35 @@
       ],
       "uses": [
         "erp"
-      ]
+      ],
+      "label_i18n": {
+        "en": {
+          "label": "E-commerce (storefront)"
+        },
+        "es": {
+          "label": "Comercio electrónico (escaparate)"
+        },
+        "fr": {
+          "label": "E-commerce (vitrine)"
+        },
+        "ja": {
+          "label": "EC（ストアフロント）"
+        }
+      },
+      "lineLabel_i18n": {
+        "en": {
+          "label": "ERP · Business operations"
+        },
+        "es": {
+          "label": "ERP · Operaciones empresariales"
+        },
+        "fr": {
+          "label": "ERP · Opérations d'entreprise"
+        },
+        "ja": {
+          "label": "ERP · 企業運営"
+        }
+      }
     }
   ],
   "capabilities": [
@@ -5336,7 +5980,39 @@
       ],
       "toolkits": [
         "legal-research"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Legal research & validity check",
+          "description": "Retrieve statutes, cases and legal documents by document caliber, and verify validity, lifecycle and legal concept relationships."
+        },
+        "es": {
+          "label": "Investigación jurídica y verificación de vigencia",
+          "description": "Recupera leyes, casos y documentos jurídicos según el formato del documento y verifica la vigencia, el ciclo de vida y las relaciones entre conceptos jurídicos."
+        },
+        "fr": {
+          "label": "Recherche juridique et vérification de validité",
+          "description": "Recherche des lois, affaires et documents juridiques selon le format du document, et vérifie la validité, le cycle de vie et les relations entre concepts juridiques."
+        },
+        "ja": {
+          "label": "法務調査と有効性確認",
+          "description": "文書の基準に従って法令・判例・法務文書を検索し、条文の有効性、ライフサイクル、法的概念の関係を検証します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "contract-review",
@@ -5349,7 +6025,39 @@
       "audience": "professional",
       "skills": [
         "contract-review-cn"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Contract review",
+          "description": "Review PRC-law contracts with industry review cards, verify statutory validity, and produce a risk list, review memo and redline table."
+        },
+        "es": {
+          "label": "Revisión de contratos",
+          "description": "Revisa contratos bajo la legislación de la RPC con fichas de revisión sectoriales, verifica la validez legal y genera una lista de riesgos, un memorando de revisión y una tabla de cambios."
+        },
+        "fr": {
+          "label": "Revue de contrats",
+          "description": "Examine des contrats sous le droit de la RPC avec des fiches de revue sectorielles, vérifie la validité légale et produit une liste de risques, une note de revue et un tableau de modifications."
+        },
+        "ja": {
+          "label": "契約レビュー",
+          "description": "中国法（PRC法）の契約を業界別レビューカードで確認し、法的有効性を検証して、リスク一覧・レビュー報告書・変更履歴表を作成します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "civil-litigation",
@@ -5362,7 +6070,39 @@
       "audience": "professional",
       "skills": [
         "civil-nine-step-workflow"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Civil litigation nine-step workflow",
+          "description": "Work through civil case facts, issues, evidence and litigation paths with a nine-step workflow."
+        },
+        "es": {
+          "label": "Flujo de nueve pasos para litigios civiles",
+          "description": "Trabaja hechos, cuestiones, pruebas y vías procesales de un caso civil con un flujo de nueve pasos."
+        },
+        "fr": {
+          "label": "Parcours en neuf étapes du contentieux civil",
+          "description": "Traite les faits, points de litige, preuves et voies de recours d'une affaire civile via un parcours en neuf étapes."
+        },
+        "ja": {
+          "label": "民事訴訟9ステップワークフロー",
+          "description": "民事案件の事実、争点、証拠、訴訟方針を9ステップのワークフローで整理します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "criminal-defense",
@@ -5377,7 +6117,39 @@
         "criminal-defense-workflow",
         "criminal-plea-and-nonprosecution",
         "criminal-trial-examination-outline"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Criminal defense",
+          "description": "Covers the criminal defense workflow, plea and non-prosecution assessment, and trial examination outlines."
+        },
+        "es": {
+          "label": "Defensa penal",
+          "description": "Cubre el flujo de defensa penal, la evaluación de conformidad con la acusación y del sobreseimiento, y esquemas de examen para juicio."
+        },
+        "fr": {
+          "label": "Défense pénale",
+          "description": "Couvre le parcours de défense pénale, l'évaluation de plaider coupable et de non-poursuite, ainsi que les plans d'audition au procès."
+        },
+        "ja": {
+          "label": "刑事弁護",
+          "description": "刑事弁護のワークフロー、認罪・不起訴評価、公判での尋問要領をカバーします。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "labor-compensation",
@@ -5392,7 +6164,39 @@
         "labor-arbitration-workflow",
         "labor-compensation-calculator",
         "personal-injury-calculator"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Labor disputes & compensation",
+          "description": "Labor arbitration workflow plus labor compensation and personal injury damage calculators."
+        },
+        "es": {
+          "label": "Conflictos laborales e indemnizaciones",
+          "description": "Flujo de arbitraje laboral, además de calculadoras de indemnizaciones laborales y daños personales."
+        },
+        "fr": {
+          "label": "Conflits du travail et indemnisation",
+          "description": "Parcours d'arbitrage du travail, plus calculateurs d'indemnisation professionnelle et de dommages corporels."
+        },
+        "ja": {
+          "label": "労働紛争と損害賠償",
+          "description": "労働仲裁のワークフローに加え、労災補償・人身損害賠償の計算ツールを提供します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "litigation-docs",
@@ -5407,7 +6211,39 @@
         "litigation-drafting",
         "evidence-card-organizer",
         "format-conversion-elementized"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Litigation drafting & evidence",
+          "description": "Draft litigation documents, organize evidence cards and format materials into element-based filings."
+        },
+        "es": {
+          "label": "Redacción de escritos y pruebas",
+          "description": "Redacta documentos procesales, organiza fichas de pruebas y da formato a los materiales en presentaciones basadas en elementos."
+        },
+        "fr": {
+          "label": "Rédaction contentieuse et preuves",
+          "description": "Rédige des actes contentieux, organise des fiches de preuve et met en forme les éléments en dépôts fondés sur les éléments constitutifs."
+        },
+        "ja": {
+          "label": "訴訟書面作成と証拠整理",
+          "description": "訴訟書面を作成し、証拠カードを整理し、構成要件ベースの提出資料に整形します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "policy-interpretation",
@@ -5421,7 +6257,39 @@
       "skills": [
         "policy-impact-read",
         "political-entity-trail"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Policy & political-entity reading",
+          "description": "Extract a policy's scope and nominal direction verbatim, and trace public information and sources on political entities."
+        },
+        "es": {
+          "label": "Lectura de políticas y entidades políticas",
+          "description": "Extrae literalmente alcance y dirección nominal de una política, y rastrea información pública y fuentes sobre entidades políticas."
+        },
+        "fr": {
+          "label": "Lecture des politiques et entités politiques",
+          "description": "Extrait mot pour mot la portée et l'orientation nominale d'une politique, et retrace les informations publiques et sources sur les entités politiques."
+        },
+        "ja": {
+          "label": "政策・政治主体の読み解き",
+          "description": "政策の適用範囲と名目上の方向性を原文のまま抽出し、政治主体に関する公開情報と出典を追跡します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "legal-selfhelp",
@@ -5442,7 +6310,39 @@
         "marriage-family-workflow",
         "evidence-card-organizer",
         "litigation-drafting"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Legal self-service",
+          "description": "Plain-language routing for the public: consumer rights, personal injury, public-security response, family matters, settlement agreements and document drafts."
+        },
+        "es": {
+          "label": "Autoservicio jurídico",
+          "description": "Orientación en lenguaje sencillo para el público: derechos del consumidor, daños personales, respuesta de seguridad pública, asuntos familiares, acuerdos de transacción y borradores de documentos."
+        },
+        "fr": {
+          "label": "Auto-assistance juridique",
+          "description": "Orientation en langage clair pour le public : droits des consommateurs, dommages corporels, réponse sécurité publique, affaires familiales, accords de règlement et modèles de documents."
+        },
+        "ja": {
+          "label": "法務セルフサービス",
+          "description": "一般向けの平易な案内：消費者権利、人身損害、公安対応、家事、和解合意書、文書ドラフト。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Self-Service"
+        },
+        "es": {
+          "label": "Lex · Autoservicio jurídico"
+        },
+        "fr": {
+          "label": "Lex · Auto-assistance juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務セルフサービス"
+        }
+      }
     },
     {
       "id": "matter-workspace",
@@ -5461,7 +6361,39 @@
       ],
       "toolkits": [
         "legal-research"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Legal matter workspace",
+          "description": "Run a legal matter in one workspace: organize facts and claims through the civil nine-step workflow, review contracts and assemble evidence cards, and export elementized work products; every conclusion must cite evidence and applicable law, and it does not replace lawyer judgment or court appearance."
+        },
+        "es": {
+          "label": "Espacio de trabajo de asuntos jurídicos",
+          "description": "Gestiona un asunto jurídico en un solo espacio: organiza hechos y pretensiones con el flujo civil de nueve pasos, revisa contratos y reúne fichas de pruebas, y exporta productos de trabajo elementales; toda conclusión debe citar pruebas y derecho aplicable, y no sustituye el criterio de un abogado ni la comparecencia ante el tribunal."
+        },
+        "fr": {
+          "label": "Espace de travail d'affaire juridique",
+          "description": "Pilote une affaire juridique dans un seul espace : organise faits et demandes via le parcours civil en neuf étapes, examine des contrats et assemble des fiches de preuve, exporte des livrables élémentarisés ; toute conclusion cite preuves et droit applicable, sans remplacer le jugement d'un avocat ni la comparution."
+        },
+        "ja": {
+          "label": "法務案件ワークスペース",
+          "description": "1つのワークスペースで法務案件を進行：民事9ステップで事実と請求を整理し、契約をレビューして証拠カードを集め、要素化した成果物をエクスポートします。すべての結論は証拠と適用法令を引用する必要があり、弁護士の判断や出廷を代替するものではありません。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "review-table-provenance",
@@ -5479,7 +6411,39 @@
         "legal-concept-map",
         "legal-corpus-explorer",
         "statute-lifecycle-tracker"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Review table & citation provenance",
+          "description": "Produce a clause-by-clause review table with citation verification status (ok/warn/fail/unverified) and risk notes, backed by statute validity and lifecycle checks."
+        },
+        "es": {
+          "label": "Tabla de revisión y trazabilidad de citas",
+          "description": "Genera una tabla de revisión cláusula por cláusula con estado de verificación de citas (ok/warn/fail/unverified) y notas de riesgo, respaldada por controles de vigencia y ciclo de vida de las leyes."
+        },
+        "fr": {
+          "label": "Tableau de revue et provenance des citations",
+          "description": "Produit un tableau de revue clause par clause avec statut de vérification des citations (ok/warn/fail/unverified) et notes de risque, adossé aux contrôles de validité et de cycle de vie des textes."
+        },
+        "ja": {
+          "label": "レビュー表と引用の来歴",
+          "description": "条項ごとのレビュー表を作成し、引用検証状態（ok/warn/fail/unverified）とリスク注記を付与。法令の有効性とライフサイクル確認に裏付けられます。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "deliverable-export",
@@ -5493,7 +6457,39 @@
       "skills": [
         "litigation-drafting",
         "format-conversion-elementized"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Deliverable export",
+          "description": "Export review results as Markdown/Word review reports, citation CSV, Word redlines with w:ins revisions and comments, and a delivery zip with a size/sha256 manifest."
+        },
+        "es": {
+          "label": "Exportación de entregables",
+          "description": "Exporta resultados de revisión como informes de revisión en Markdown/Word, CSV de citas, versiones con control de cambios de Word con revisiones w:ins y comentarios, y un ZIP de entrega con manifiesto de tamaño/sha256."
+        },
+        "fr": {
+          "label": "Export des livrables",
+          "description": "Exporte les résultats de revue en rapports Markdown/Word, CSV de citations, versions Word avec révisions w:ins et commentaires, et ZIP de livraison avec manifeste taille/sha256."
+        },
+        "ja": {
+          "label": "成果物エクスポート",
+          "description": "レビュー結果をMarkdown/Wordのレビュー報告、引用CSV、w:insの変更履歴とコメント付きWord文書、サイズ/sha256マニフェスト付きZIPとして出力します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "batch-review",
@@ -5507,7 +6503,39 @@
       "skills": [
         "contract-review-cn",
         "statute-validity-check"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Batch document review",
+          "description": "Run PRC-law contract review across multiple documents in one batch (up to 120 cells), aggregate per-file risks and citation verification, and export CSV in bulk."
+        },
+        "es": {
+          "label": "Revisión documental por lotes",
+          "description": "Ejecuta la revisión de contratos bajo legislación de la RPC en varios documentos en un lote (hasta 120 celdas), agrega riesgos y verificación de citas por archivo y exporta CSV masivamente."
+        },
+        "fr": {
+          "label": "Revue documentaire par lots",
+          "description": "Exécute la revue de contrats sous droit RPC sur plusieurs documents en lot (jusqu'à 120 cellules), agrège risques et vérifications de citations par fichier, et exporte les CSV en masse."
+        },
+        "ja": {
+          "label": "バッチ文書レビュー",
+          "description": "中国法契約レビューを複数文書で一括実行（最大120セル）、ファイルごとのリスクと引用検証を集計し、CSVを一括エクスポートします。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "vertical-packs",
@@ -5527,7 +6555,39 @@
         "personal-injury-calculator",
         "policy-impact-read",
         "political-entity-trail"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Vertical packs & compliance modules",
+          "description": "Load vertical review cards, compliance modules and skill templates for labor, criminal defense and policy scenarios, with statutory bases and applicability boundaries."
+        },
+        "es": {
+          "label": "Paquetes sectoriales y módulos de cumplimiento",
+          "description": "Carga fichas de revisión sectorial, módulos de cumplimiento y plantillas de habilidades para escenarios laborales, de defensa penal y de políticas, con bases legales y límites de aplicabilidad."
+        },
+        "fr": {
+          "label": "Packs verticaux et modules de conformité",
+          "description": "Charge fiches de revue verticales, modules de conformité et modèles de compétences pour les scénarios travail, défense pénale et politiques, avec bases légales et limites d'applicabilité."
+        },
+        "ja": {
+          "label": "業界別パックとコンプライアンスモジュール",
+          "description": "労働・刑事弁護・政策向けの業界別レビューカード、コンプライアンスモジュール、スキルテンプレートを法的根拠と適用範囲付きで読み込みます。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex · Legal Workbench"
+        },
+        "es": {
+          "label": "Lex · Mesa de trabajo jurídica"
+        },
+        "fr": {
+          "label": "Lex · Espace de travail juridique"
+        },
+        "ja": {
+          "label": "Lex · 法務ワークスペース"
+        }
+      }
     },
     {
       "id": "ontology-entity-query",
@@ -5540,7 +6600,39 @@
       "audience": "professional",
       "skills": [
         "ontology-entity-query"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Ontology & entity query",
+          "description": "Read entity declarations in the data-ontology domain (external_key, kind, tier, keys, display_columns) and apply the silver/gold unit quality gate; gold requires a human signature."
+        },
+        "es": {
+          "label": "Consulta de ontología y entidades",
+          "description": "Lee declaraciones de entidades en el dominio de ontología de datos (external_key, kind, tier, keys, display_columns) y aplica la puerta de calidad de unidades silver/gold; gold requiere firma humana."
+        },
+        "fr": {
+          "label": "Requête d'ontologie et d'entités",
+          "description": "Lit les déclarations d'entités du domaine ontologie des données (external_key, kind, tier, keys, display_columns) et applique le seuil qualité des unités silver/gold ; gold exige une signature humaine."
+        },
+        "ja": {
+          "label": "オントロジーとエンティティ照会",
+          "description": "データオントロジー領域のエンティティ宣言（external_key、kind、tier、keys、display_columns）を読み、silver/goldユニット品質ゲートを適用。goldには人の署名が必要です。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Data Ontology Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de ontología de datos"
+        },
+        "fr": {
+          "label": "Espace de travail ontologie des données"
+        },
+        "ja": {
+          "label": "データオントロジーワークスペース"
+        }
+      }
     },
     {
       "id": "legal-kg-citation-trace",
@@ -5553,7 +6645,39 @@
       "audience": "professional",
       "skills": [
         "legal-kg-citation-trace"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Legal KG citation trace",
+          "description": "Query the legal knowledge graph through fd-text-core read-only tools for related entities, citing parties and overruling/replacement links, returning a provenance-carrying citation list."
+        },
+        "es": {
+          "label": "Trazabilidad de citas en el KG jurídico",
+          "description": "Consulta el grafo de conocimiento jurídico mediante herramientas de solo lectura de fd-text-core para obtener entidades relacionadas, partes citantes y vínculos de anulación/reemplazo, y devuelve una lista de citas con trazabilidad."
+        },
+        "fr": {
+          "label": "Traçage des citations dans le KG juridique",
+          "description": "Interroge le graphe de connaissances juridiques via les outils en lecture seule fd-text-core pour les entités liées, parties citantes et liens d'annulation/remplacement, et renvoie une liste de citations sourcée."
+        },
+        "ja": {
+          "label": "法務KG引用トレース",
+          "description": "fd-text-coreの読み取り専用ツールで法務ナレッジグラフを照会し、関連エンティティ、引用当事者、撤回・置換リンクを取得して、来歴付きの引用リストを返します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Data Ontology Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de ontología de datos"
+        },
+        "fr": {
+          "label": "Espace de travail ontologie des données"
+        },
+        "ja": {
+          "label": "データオントロジーワークスペース"
+        }
+      }
     },
     {
       "id": "zhiyu-coattend-room",
@@ -5566,7 +6690,39 @@
       "audience": "professional",
       "skills": [
         "zhiyu-coattend-room"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Co-attend avatar room",
+          "description": "A human and their agent avatar attend the same voice/meeting room together, with separable, traceable speech and a single read surface for presence and authorization."
+        },
+        "es": {
+          "label": "Sala de copresencia con avatar",
+          "description": "Una persona y su avatar agente asisten juntos a la misma sala de voz/reunión, con voz separable y trazable y una única superficie de lectura de presencia y autorización."
+        },
+        "fr": {
+          "label": "Salle de coprésence avec avatar",
+          "description": "Une personne et son avatar agent assistent ensemble à la même salle voix/réunion, avec une parole séparable et traçable et une surface unique de lecture de présence et d'autorisation."
+        },
+        "ja": {
+          "label": "同席アバタールーム",
+          "description": "人とそのエージェントアバターが同じ音声/会議ルームに同席し、分離可能で追跡可能な発話と、存在・認可のための単一の閲覧面を提供します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Zhiyu · Co-attend Avatar Workbench"
+        },
+        "es": {
+          "label": "Zhiyu · Mesa de trabajo de avatar en sala"
+        },
+        "fr": {
+          "label": "Zhiyu · Espace de travail avatar en salle"
+        },
+        "ja": {
+          "label": "智語 · 同席アバターワークスペース"
+        }
+      }
     },
     {
       "id": "zhiyu-bridge-guest",
@@ -5580,7 +6736,39 @@
       "skills": [
         "zhiyu-im-bridge",
         "zhiyu-guest-lane"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "IM bridge & guest seats",
+          "description": "Sync one Zhiyu conversation to WeCom, Feishu, Telegram and WeChat Official Account IM groups without duplicates, and issue no-login guest seats scoped to the declared room only."
+        },
+        "es": {
+          "label": "Puente IM y asientos de invitado",
+          "description": "Sincroniza una conversación de Zhiyu con grupos de IM de WeCom, Feishu, Telegram y la cuenta oficial de WeChat sin duplicados, y emite asientos de invitado sin inicio de sesión limitados solo a la sala declarada."
+        },
+        "fr": {
+          "label": "Passerelle IM et sièges invités",
+          "description": "Synchronise une conversation Zhiyu avec les groupes IM WeCom, Feishu, Telegram et compte officiel WeChat sans doublons, et émet des sièges invités sans connexion limités à la salle déclarée."
+        },
+        "ja": {
+          "label": "IMブリッジとゲスト席",
+          "description": "1つの智語会話をWeCom、Feishu、Telegram、WeChat公式アカウントのIMグループに重複なく同期し、宣言したルームに限定したログイン不要のゲスト席を発行します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Zhiyu · Co-attend Avatar Workbench"
+        },
+        "es": {
+          "label": "Zhiyu · Mesa de trabajo de avatar en sala"
+        },
+        "fr": {
+          "label": "Zhiyu · Espace de travail avatar en salle"
+        },
+        "ja": {
+          "label": "智語 · 同席アバターワークスペース"
+        }
+      }
     },
     {
       "id": "bench-eval-query",
@@ -5593,7 +6781,39 @@
       "audience": "professional",
       "skills": [
         "bench-eval-query"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Evaluation batch query",
+          "description": "Read evaluation batches across legal, government and data-ontology domains through zhiyantai MCP pipeline_list, returning contract_type, rubric_name, score, n_passed, n_criteria and domain."
+        },
+        "es": {
+          "label": "Consulta de lotes de evaluación",
+          "description": "Lee lotes de evaluación en dominios jurídicos, gubernamentales y de ontología de datos mediante el pipeline zhiyantai MCP pipeline_list, devolviendo contract_type, rubric_name, score, n_passed, n_criteria y domain."
+        },
+        "fr": {
+          "label": "Requête des lots d'évaluation",
+          "description": "Lit les lots d'évaluation dans les domaines juridique, gouvernemental et ontologie des données via le pipeline zhiyantai MCP pipeline_list, en renvoyant contract_type, rubric_name, score, n_passed, n_criteria et domain."
+        },
+        "ja": {
+          "label": "評価バッチ照会",
+          "description": "zhiyantai MCP pipeline_listを通じて法務・政府・データオントロジー領域の評価バッチを読み、contract_type、rubric_name、score、n_passed、n_criteria、domainを返します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Zhiyantai Evaluation Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de evaluación Zhiyantai"
+        },
+        "fr": {
+          "label": "Espace de travail évaluation Zhiyantai"
+        },
+        "ja": {
+          "label": "知験台評価ワークスペース"
+        }
+      }
     },
     {
       "id": "info-source-dashboard",
@@ -5620,7 +6840,39 @@
         "fd-daas-rules-creator",
         "fd-daas-dashboard-creator",
         "securities-market-structure-read"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Information source & data dashboard",
+          "description": "Self-serve data fetch, entities and collections, indicator queries and rule/indicator-set/dashboard building, PDF semantic search, one-click research and brainstorming, plus securities market structure reading."
+        },
+        "es": {
+          "label": "Fuentes de información y panel de datos",
+          "description": "Obtención autoservicio de datos, entidades y colecciones, consultas de indicadores y construcción de reglas/conjuntos de indicadores/paneles, búsqueda semántica en PDF, investigación y lluvia de ideas en un clic, además de lectura de la estructura del mercado de valores."
+        },
+        "fr": {
+          "label": "Sources d'information et tableau de bord",
+          "description": "Récupération de données en libre-service, entités et collections, requêtes d'indicateurs et construction de règles/ensembles d'indicateurs/tableaux de bord, recherche sémantique PDF, recherche et brainstorming en un clic, plus lecture de la structure des marchés de valeurs."
+        },
+        "ja": {
+          "label": "情報源とデータダッシュボード",
+          "description": "セルフサービスでのデータ取得、エンティティとコレクション、指標照会、ルール/指標セット/ダッシュボード構築、PDFセマンティック検索、ワンクリック調査とブレインストーミング、証券市場構造の読み解き。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Self-Service Data Analysis"
+        },
+        "es": {
+          "label": "Wire · Análisis de datos autoservicio"
+        },
+        "fr": {
+          "label": "Wire · Analyse de données en libre-service"
+        },
+        "ja": {
+          "label": "Wire · データセルフサービス分析"
+        }
+      }
     },
     {
       "id": "store-business-checkup",
@@ -5638,7 +6890,39 @@
         "mb-cashflow-terms-calculator",
         "mb-signal-catering",
         "mb-signal-retail"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Single-store business checkup",
+          "description": "Collect store revenue, cost, margin and cash-flow parameters, compute break-even, margin structure and cash cycle, and produce an operating action list with catering/retail environment signals."
+        },
+        "es": {
+          "label": "Diagnóstico empresarial de una tienda",
+          "description": "Recopila ingresos, costos, márgenes y flujo de caja de la tienda, calcula el punto de equilibrio, la estructura de márgenes y el ciclo de caja, y produce una lista de acciones operativas con señales del entorno de restauración/comercio minorista."
+        },
+        "fr": {
+          "label": "Bilan métier d'un point de vente",
+          "description": "Collecte chiffre d'affaires, coûts, marges et flux de trésorerie du magasin, calcule le seuil de rentabilité, la structure de marge et le cycle de trésorerie, et produit une liste d'actions opérationnelles avec signaux du secteur restauration/commerce."
+        },
+        "ja": {
+          "label": "単店舗ビジネス診断",
+          "description": "店舗の売上、コスト、利益率、キャッシュフローのパラメータを収集し、損益分岐点、利益構造、キャッシュサイクルを計算。飲食/小売環境シグナル付きの運営アクション一覧を作成します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Business Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de análisis de negocio"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail analyse business"
+        },
+        "ja": {
+          "label": "Wire · ビジネス分析ワークスペース"
+        }
+      }
     },
     {
       "id": "macro-region-analysis",
@@ -5657,7 +6941,39 @@
       ],
       "toolkits": [
         "research-data"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Macro & regional analysis",
+          "description": "Macro cycle and prosperity, China macro brief, statistical inference and regional economy comparison, with provenance and data periods."
+        },
+        "es": {
+          "label": "Análisis macro y regional",
+          "description": "Ciclo macro y prosperidad, resumen macro de China, inferencia estadística y comparación de economía regional, con trazabilidad y periodos de datos."
+        },
+        "fr": {
+          "label": "Analyse macro et régionale",
+          "description": "Cycle macro et prospérité, note macro Chine, inférence statistique et comparaison des économies régionales, avec provenance et périodes de données."
+        },
+        "ja": {
+          "label": "マクロ・地域分析",
+          "description": "マクロサイクルと景気、中国マクロ要約、統計推論、地域経済比較を来歴とデータ期間付きで提供します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Business Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de análisis de negocio"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail analyse business"
+        },
+        "ja": {
+          "label": "Wire · ビジネス分析ワークスペース"
+        }
+      }
     },
     {
       "id": "industry-chain-analysis",
@@ -5684,7 +7000,39 @@
       "toolkits": [
         "research-data",
         "valuation-quant"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Industry & supply-chain analysis",
+          "description": "Industry prosperity and supply-chain mapping, transmission validation, beneficiary screening, prosperity tracking, and listed-company business composition, financial indicators and statement reading."
+        },
+        "es": {
+          "label": "Análisis de industria y cadena de suministro",
+          "description": "Prosperidad industrial y mapeo de la cadena de suministro, validación de transmisión, selección de beneficiarios, seguimiento de prosperidad, y composición de negocio, indicadores financieros y lectura de estados de empresas cotizadas."
+        },
+        "fr": {
+          "label": "Analyse sectorielle et chaîne d'approvisionnement",
+          "description": "Prospérité sectorielle et cartographie de la chaîne d'approvisionnement, validation de transmission, sélection des bénéficiaires, suivi de prospérité, et composition d'activité, indicateurs financiers et lecture des états d'entreprises cotées."
+        },
+        "ja": {
+          "label": "業界・サプライチェーン分析",
+          "description": "業界景気とサプライチェーンマッピング、波及検証、受益者選別、景気追跡、上場企業の事業構成・財務指標・財務諸表の読み解き。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Business Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de análisis de negocio"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail analyse business"
+        },
+        "ja": {
+          "label": "Wire · ビジネス分析ワークスペース"
+        }
+      }
     },
     {
       "id": "corporate-investment-advice",
@@ -5715,7 +7063,39 @@
       "toolkits": [
         "research-data",
         "valuation-quant"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Corporate research & investment advice",
+          "description": "From equity data, peer comparison and valuation modeling to report, investment committee adjudication, bull/bear cases, decision log and review, producing evidence-backed advice cards with target price."
+        },
+        "es": {
+          "label": "Investigación corporativa y asesoramiento de inversión",
+          "description": "Desde datos de acciones, comparación de pares y modelado de valoración hasta el informe, la deliberación del comité de inversión, casos alcistas/bajistas, registro de decisiones y revisión, produciendo fichas de asesoramiento con precio objetivo y respaldo en evidencia."
+        },
+        "fr": {
+          "label": "Recherche d'entreprise et conseil en investissement",
+          "description": "Des données d'actions à la comparaison de pairs et la modélisation de valorisation jusqu'au rapport, à l'arbitrage du comité d'investissement, aux cas haussier/baissier, au journal des décisions et à la revue, en produisant des fiches de conseil fondées sur des preuves avec objectif de cours."
+        },
+        "ja": {
+          "label": "企業調査と投資助言",
+          "description": "株価データ、同業比較、バリュエーションモデルから、レポート、投資委員会の判定、強気/弱気シナリオ、意思決定ログ、レビューまでを一貫し、目標株価付きの根拠ある助言カードを生成します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Business Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de análisis de negocio"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail analyse business"
+        },
+        "ja": {
+          "label": "Wire · ビジネス分析ワークスペース"
+        }
+      }
     },
     {
       "id": "quant-strategy-and-rotation",
@@ -5739,7 +7119,39 @@
         "rotation-ranking",
         "rotation-portfolio",
         "rotation-run"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Strategy, factors & rotation",
+          "description": "Strategy design and backtest interpretation, risk controls and paper-trading supervision, factor library/exposure/screening, and adaptive industry rotation regime, ranking, portfolio and backtest."
+        },
+        "es": {
+          "label": "Estrategia, factores y rotación",
+          "description": "Diseño de estrategias e interpretación de backtests, controles de riesgo y supervisión de trading simulado, biblioteca/exposición/selección de factores, y régimen adaptativo de rotación sectorial, ranking, cartera y backtest."
+        },
+        "fr": {
+          "label": "Stratégie, facteurs et rotation",
+          "description": "Conception de stratégies et interprétation des backtests, contrôles de risque et supervision de trading papier, bibliothèque/exposition/filtrage de facteurs, et régime adaptatif de rotation sectorielle, classement, portefeuille et backtest."
+        },
+        "ja": {
+          "label": "戦略・ファクター・ローテーション",
+          "description": "戦略設計とバックテスト解釈、リスク管理、ペーパートレード監督、ファクターライブラリ/エクスポージャー/スクリーニング、適応的な業種ローテーションのレジーム、ランキング、ポートフォリオ、バックテスト。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Strategy & Event Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de estrategia y análisis de eventos"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail stratégie et analyse d'événements"
+        },
+        "ja": {
+          "label": "Wire · 戦略・イベント分析ワークスペース"
+        }
+      }
     },
     {
       "id": "event-and-expectation-tracking",
@@ -5763,7 +7175,39 @@
         "shock-reading",
         "shock-window",
         "shock-watch"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Events & expectation-gap tracking",
+          "description": "Announcement event detection, reading, historical reaction and tracking; expectation-gap Q&A extraction, signal reading, forecast check and statement; information shock detection, reading, window statistics and tracking."
+        },
+        "es": {
+          "label": "Seguimiento de eventos y brechas de expectativas",
+          "description": "Detección, lectura, reacción histórica y seguimiento de eventos de anuncios; extracción de preguntas y respuestas de brechas de expectativas, lectura de señales, verificación de pronósticos y declaraciones; detección de choques informativos, lectura, estadísticas por ventana y seguimiento."
+        },
+        "fr": {
+          "label": "Suivi des événements et écarts d'attentes",
+          "description": "Détection, lecture, réaction historique et suivi des événements d'annonces ; extraction Q&R des écarts d'attentes, lecture des signaux, vérification des prévisions et déclarations ; détection des chocs d'information, lecture, statistiques par fenêtre et suivi."
+        },
+        "ja": {
+          "label": "イベントと期待差の追跡",
+          "description": "開示イベントの検出・読み解き・過去反応・追跡；期待差のQ&A抽出、シグナル読み解き、予測検証と表明；情報ショックの検出、読み解き、ウィンドウ統計、追跡。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Strategy & Event Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de estrategia y análisis de eventos"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail stratégie et analyse d'événements"
+        },
+        "ja": {
+          "label": "Wire · 戦略・イベント分析ワークスペース"
+        }
+      }
     },
     {
       "id": "report-breakdown",
@@ -5776,7 +7220,39 @@
       "audience": "professional",
       "skills": [
         "report-breakdown"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Report & announcement breakdown",
+          "description": "Break down announcements and research reports into event, financial, supply-chain and expectation-gap evidence, producing a traceable breakdown draft."
+        },
+        "es": {
+          "label": "Desglose de informes y anuncios",
+          "description": "Descompone anuncios e informes de investigación en evidencia de eventos, finanzas, cadena de suministro y brechas de expectativas, produciendo un borrador de desglose trazable."
+        },
+        "fr": {
+          "label": "Décomposition des rapports et annonces",
+          "description": "Décompose annonces et rapports de recherche en preuves d'événement, financières, de chaîne d'approvisionnement et d'écart d'attentes, en produisant un brouillon de décomposition traçable."
+        },
+        "ja": {
+          "label": "レポート・開示の分解",
+          "description": "開示資料や調査レポートをイベント、財務、サプライチェーン、期待差の証拠に分解し、追跡可能な分解ドラフトを作成します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Business Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de análisis de negocio"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail analyse business"
+        },
+        "ja": {
+          "label": "Wire · ビジネス分析ワークスペース"
+        }
+      }
     },
     {
       "id": "options-research",
@@ -5790,7 +7266,39 @@
       "skills": [
         "options-strategy",
         "options-pricing"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Options research & pricing",
+          "description": "Options pricing, volatility and strategy construction, with explicit assumptions, parameters and risk notes."
+        },
+        "es": {
+          "label": "Investigación y valoración de opciones",
+          "description": "Valoración de opciones, volatilidad y construcción de estrategias, con supuestos, parámetros y notas de riesgo explícitos."
+        },
+        "fr": {
+          "label": "Recherche et valorisation d'options",
+          "description": "Valorisation d'options, volatilité et construction de stratégies, avec hypothèses, paramètres et notes de risque explicites."
+        },
+        "ja": {
+          "label": "オプション調査と価格評価",
+          "description": "オプション価格評価、ボラティリティ、戦略構築を、前提・パラメータ・リスク注記を明示して行います。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Strategy & Event Analysis Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de estrategia y análisis de eventos"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail stratégie et analyse d'événements"
+        },
+        "ja": {
+          "label": "Wire · 戦略・イベント分析ワークスペース"
+        }
+      }
     },
     {
       "id": "data-stewardship",
@@ -5803,7 +7311,39 @@
       "audience": "business",
       "skills": [
         "wire-data-steward"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Data stewardship & corrections",
+          "description": "Read dataset rows, submit and revert corrections, inspect correction history and export datasets with traceability."
+        },
+        "es": {
+          "label": "Gobernanza y corrección de datos",
+          "description": "Lee filas de conjuntos de datos, envía y revierte correcciones, consulta el historial de correcciones y exporta conjuntos de datos con trazabilidad."
+        },
+        "fr": {
+          "label": "Gouvernance et corrections des données",
+          "description": "Lit les lignes des jeux de données, soumet et annule des corrections, consulte l'historique des corrections et exporte les jeux de données avec traçabilité."
+        },
+        "ja": {
+          "label": "データスチュワードシップと訂正",
+          "description": "データセットの行を読み、訂正を提出・取消し、訂正履歴を確認し、追跡可能な形でデータセットをエクスポートします。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Self-Service Data Analysis"
+        },
+        "es": {
+          "label": "Wire · Análisis de datos autoservicio"
+        },
+        "fr": {
+          "label": "Wire · Analyse de données en libre-service"
+        },
+        "ja": {
+          "label": "Wire · データセルフサービス分析"
+        }
+      }
     },
     {
       "id": "artifact-building",
@@ -5818,7 +7358,39 @@
         "wire-artifact-build",
         "fleet-signal-triage",
         "fleet-artifact-draft-discipline"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Artifact building & publishing",
+          "description": "Build forms, documents and dashboards from data and signals, with draft, publish, archive and restore lifecycle."
+        },
+        "es": {
+          "label": "Construcción y publicación de artefactos",
+          "description": "Construye formularios, documentos y paneles a partir de datos y señales, con ciclo de vida de borrador, publicación, archivo y restauración."
+        },
+        "fr": {
+          "label": "Construction et publication d'artefacts",
+          "description": "Construit formulaires, documents et tableaux de bord à partir de données et signaux, avec cycle brouillon, publication, archivage et restauration."
+        },
+        "ja": {
+          "label": "アーティファクト構築と公開",
+          "description": "データとシグナルからフォーム、文書、ダッシュボードを構築し、下書き・公開・アーカイブ・復元のライフサイクルを管理します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Self-Service Data Analysis"
+        },
+        "es": {
+          "label": "Wire · Análisis de datos autoservicio"
+        },
+        "fr": {
+          "label": "Wire · Analyse de données en libre-service"
+        },
+        "ja": {
+          "label": "Wire · データセルフサービス分析"
+        }
+      }
     },
     {
       "id": "sentiment-analysis",
@@ -5833,7 +7405,39 @@
         "sentiment-document-review",
         "sentiment-trend-watch",
         "sentiment-signal-bridge"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Announcement sentiment review & tracking",
+          "description": "Review announcement text, track sentiment trends and bridge signals, with verbatim citations and observation dimensions."
+        },
+        "es": {
+          "label": "Revisión y seguimiento de sentimiento en anuncios",
+          "description": "Revisa el texto de anuncios, sigue tendencias de sentimiento y señales puente, con citas literales y dimensiones de observación."
+        },
+        "fr": {
+          "label": "Revue et suivi du sentiment des annonces",
+          "description": "Examine le texte des annonces, suit les tendances de sentiment et les signaux relais, avec citations verbatim et dimensions d'observation."
+        },
+        "ja": {
+          "label": "開示センチメントのレビューと追跡",
+          "description": "開示文書のテキストをレビューし、センチメント傾向とブリッジシグナルを追跡。原文引用と観察軸を保持します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Public Opinion & Risk Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de opinión pública y riesgo"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail opinion publique et risque"
+        },
+        "ja": {
+          "label": "Wire · 世論・リスクワークスペース"
+        }
+      }
     },
     {
       "id": "portfolio-risk-management",
@@ -5849,7 +7453,39 @@
         "portfolio-drawdown-review",
         "portfolio-stop-discipline",
         "portfolio-rebalance-plan"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Portfolio risk & rebalance",
+          "description": "Risk budgeting, drawdown review, stop discipline and rebalance planning with explicit data caliber and risk parameters."
+        },
+        "es": {
+          "label": "Riesgo y reequilibrio de cartera",
+          "description": "Presupuesto de riesgo, revisión de drawdown, disciplina de stop-loss y planificación de reequilibrio con calibre de datos y parámetros de riesgo explícitos."
+        },
+        "fr": {
+          "label": "Risque et rééquilibrage de portefeuille",
+          "description": "Budget de risque, revue du drawdown, discipline de stop et planification de rééquilibrage avec calibre de données et paramètres de risque explicites."
+        },
+        "ja": {
+          "label": "ポートフォリオのリスクとリバランス",
+          "description": "リスクバジェット、ドローダウンレビュー、ストップロス規律、リバランス計画を、データ基準とリスクパラメータを明示して行います。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Public Opinion & Risk Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de opinión pública y riesgo"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail opinion publique et risque"
+        },
+        "ja": {
+          "label": "Wire · 世論・リスクワークスペース"
+        }
+      }
     },
     {
       "id": "paper-trading-conversation",
@@ -5865,7 +7501,39 @@
       ],
       "toolkits": [
         "paper-trading"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Paper trading conversation",
+          "description": "Conversationally manage paper accounts, positions, orders and cancellations; only the caller's own account, no real funds."
+        },
+        "es": {
+          "label": "Conversación de trading simulado",
+          "description": "Gestiona conversacionalmente cuentas simuladas, posiciones, órdenes y cancelaciones; solo la cuenta propia del solicitante, sin fondos reales."
+        },
+        "fr": {
+          "label": "Conversation de trading papier",
+          "description": "Gère de façon conversationnelle comptes papier, positions, ordres et annulations ; uniquement le compte propre de l'appelant, sans fonds réels."
+        },
+        "ja": {
+          "label": "ペーパートレード対話",
+          "description": "ペーパー口座、ポジション、注文、取消を会話で管理。呼び出し元自身の口座のみで、実資金は扱いません。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Paper Trading Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de trading simulado"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail trading papier"
+        },
+        "ja": {
+          "label": "Wire · ペーパートレードワークスペース"
+        }
+      }
     },
     {
       "id": "paper-trading-strategy",
@@ -5882,7 +7550,39 @@
       "toolkits": [
         "paper-trading",
         "paper-artifact"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Strategy & backtest",
+          "description": "From strategy templates or sandbox custom code to backtest interpretation and paper live runs, turning results into publishable artifacts and dataset schemas."
+        },
+        "es": {
+          "label": "Estrategia y backtest",
+          "description": "Desde plantillas de estrategia o código personalizado en sandbox hasta interpretación de backtests y ejecuciones simuladas en vivo, convirtiendo resultados en artefactos publicables y esquemas de datos."
+        },
+        "fr": {
+          "label": "Stratégie et backtest",
+          "description": "Des modèles de stratégie ou du code personnalisé en bac à sable à l'interprétation du backtest et aux exécutions papier en direct, en transformant les résultats en artefacts publiables et schémas de données."
+        },
+        "ja": {
+          "label": "戦略とバックテスト",
+          "description": "戦略テンプレートまたはサンドボックスのカスタムコードから、バックテスト解釈とペーパー実運用までを実行し、結果を公開可能なアーティファクトとデータセットスキーマに変換します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Paper Trading Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de trading simulado"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail trading papier"
+        },
+        "ja": {
+          "label": "Wire · ペーパートレードワークスペース"
+        }
+      }
     },
     {
       "id": "paper-trading-market-inspection",
@@ -5898,7 +7598,39 @@
       ],
       "toolkits": [
         "paper-trading"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Market coverage inspection",
+          "description": "Search instruments and historical bars and inspect market coverage: return data by deployed concept families and state live-but-unobserved gaps honestly."
+        },
+        "es": {
+          "label": "Inspección de cobertura de mercado",
+          "description": "Busca instrumentos y barras históricas e inspecciona la cobertura de mercado: devuelve datos por familias de conceptos desplegadas e informa honestamente las brechas live-but-unobserved."
+        },
+        "fr": {
+          "label": "Inspection de couverture de marché",
+          "description": "Recherche instruments et barres historiques et inspecte la couverture marché : renvoie les données par familles de concepts déployées et signale honnêtement les lacunes live mais non observées."
+        },
+        "ja": {
+          "label": "市場カバレッジ点検",
+          "description": "銘柄と過去バーを検索し、市場カバレッジを点検：デプロイ済みのコンセプトファミリーごとのデータを返し、liveだが未観測のギャップを正直に示します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Paper Trading Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de trading simulado"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail trading papier"
+        },
+        "ja": {
+          "label": "Wire · ペーパートレードワークスペース"
+        }
+      }
     },
     {
       "id": "source-readiness-monitoring",
@@ -5913,7 +7645,39 @@
         "zx-source-readiness-gate",
         "zx-timeseries-anomaly-card"
       ],
-      "toolkits": []
+      "toolkits": [],
+      "i18n": {
+        "en": {
+          "label": "Government stream health & anomaly monitoring",
+          "description": "Check source readiness and volume first, then surface stalled, broken or abnormally amplified streams with a time-series anomaly card and re-checkable provenance."
+        },
+        "es": {
+          "label": "Salud de flujos gubernamentales y monitoreo de anomalías",
+          "description": "Verifica primero la disponibilidad y el volumen de la fuente, luego muestra flujos detenidos, rotos o amplificados anormalmente con una ficha de anomalía de series temporales y trazabilidad re-verificable."
+        },
+        "fr": {
+          "label": "Santé des flux gouvernementaux et anomalies",
+          "description": "Vérifie d'abord la disponibilité et le volume de la source, puis signale les flux bloqués, cassés ou anormalement amplifiés avec une fiche d'anomalie de série temporelle et une provenance revérifiable."
+        },
+        "ja": {
+          "label": "政府ストリームの健全性と異常監視",
+          "description": "まずソースのレディネスと量を確認し、停止・破損・異常増幅したストリームを時系列異常カードと再検証可能な来歴付きで可視化します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Lex Policy-Monitoring Team"
+        },
+        "es": {
+          "label": "Equipo de monitoreo de políticas Lex"
+        },
+        "fr": {
+          "label": "Équipe de veille Lex Zhengxin"
+        },
+        "ja": {
+          "label": "Lex政心モニタリングチーム"
+        }
+      }
     },
     {
       "id": "policy-transmission-analysis",
@@ -5933,7 +7697,39 @@
       "toolkits": [
         "policy-signals",
         "policy-model"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Policy detection & transmission analysis",
+          "description": "Detect policy signals, map key points, compute regional/entity transmission and keep watching, producing a sourced policy transmission working paper."
+        },
+        "es": {
+          "label": "Detección de políticas y análisis de transmisión",
+          "description": "Detecta señales de políticas, mapea puntos clave, calcula transmisión regional/por entidad y mantiene vigilancia, produciendo un documento de trabajo de transmisión de políticas con fuentes."
+        },
+        "fr": {
+          "label": "Détection des politiques et analyse de transmission",
+          "description": "Détecte les signaux de politique, cartographie les points clés, calcule la transmission régionale/par entité et maintient une veille, en produisant une note de travail sourcée sur la transmission des politiques."
+        },
+        "ja": {
+          "label": "政策検出と伝達分析",
+          "description": "政策シグナルを検出し、要点をマッピングし、地域/主体への伝達を計算して継続監視。出典付きの政策伝達ワーキングペーパーを作成します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Wire · Policy Transmission Workbench"
+        },
+        "es": {
+          "label": "Wire · Mesa de trabajo de transmisión de políticas"
+        },
+        "fr": {
+          "label": "Wire · Espace de travail transmission des politiques"
+        },
+        "ja": {
+          "label": "Wire · 政策伝達ワークスペース"
+        }
+      }
     },
     {
       "id": "marketing-landing-catalog",
@@ -5946,7 +7742,39 @@
       "audience": "business",
       "skills": [
         "marketing-landing-catalog"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Landing page & entity catalog",
+          "description": "Verify the public marketing landing page and support entry, and query real entity rows with code, name and external anchors by entity type via market-public/list_entities."
+        },
+        "es": {
+          "label": "Página de aterrizaje y catálogo de entidades",
+          "description": "Verifica la página de aterrizaje pública de marketing y la entrada de soporte, y consulta filas reales de entidades por tipo con código, nombre y anclajes externos mediante market-public/list_entities."
+        },
+        "fr": {
+          "label": "Page d'atterrissage et catalogue d'entités",
+          "description": "Vérifie la page d'atterrissage marketing publique et l'entrée de support, et interroge de vraies lignes d'entités par type avec code, nom et ancrages externes via market-public/list_entities."
+        },
+        "ja": {
+          "label": "ランディングページとエンティティカタログ",
+          "description": "公開マーケティング用ランディングページとサポート入口を検証し、market-public/list_entitiesでエンティティ種別ごとの実データ行をコード・名称・外部アンカー付きで照会します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Marketing Signals & Landing Pages Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de señales de marketing y páginas de aterrizaje"
+        },
+        "fr": {
+          "label": "Espace de travail signaux marketing et pages d'atterrissage"
+        },
+        "ja": {
+          "label": "マーケティングシグナルとランディングページワークスペース"
+        }
+      }
     },
     {
       "id": "marketing-signal-watch",
@@ -5959,7 +7787,39 @@
       "audience": "business",
       "skills": [
         "marketing-signal-watch"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Marketing signal watch",
+          "description": "View recent and per-entity signals through the read-only marketing-signals surface (signals_recent / signals_by_entity), preserving provenance and timestamps; creates no leads or campaigns."
+        },
+        "es": {
+          "label": "Vigilancia de señales de marketing",
+          "description": "Consulta señales recientes y por entidad mediante la superficie de solo lectura marketing-signals (signals_recent / signals_by_entity), conservando trazabilidad y marcas de tiempo; no crea leads ni campañas."
+        },
+        "fr": {
+          "label": "Veille des signaux marketing",
+          "description": "Consulte les signaux récents et par entité via la surface en lecture seule marketing-signals (signals_recent / signals_by_entity), en conservant provenance et horodatages ; ne crée ni leads ni campagnes."
+        },
+        "ja": {
+          "label": "マーケティングシグナル監視",
+          "description": "読み取り専用のmarketing-signals面（signals_recent / signals_by_entity）から最近のシグナルとエンティティ別シグナルを閲覧。来歴とタイムスタンプを保持し、リードやキャンペーンは作成しません。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Marketing Signals & Landing Pages Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de señales de marketing y páginas de aterrizaje"
+        },
+        "fr": {
+          "label": "Espace de travail signaux marketing et pages d'atterrissage"
+        },
+        "ja": {
+          "label": "マーケティングシグナルとランディングページワークスペース"
+        }
+      }
     },
     {
       "id": "lesson-preparation",
@@ -5979,7 +7839,39 @@
       "toolkits": [
         "lesson-prep",
         "classroom-kit"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Lesson preparation & classroom",
+          "description": "Plan lessons and assessments from the Qicai licensed catalog: produce syllabi with per-item attribution and license tiers, quizzes and rubrics, audit commercial use, and turn license-safe material packs into interactive classrooms."
+        },
+        "es": {
+          "label": "Preparación de clases y aula",
+          "description": "Planifica clases y evaluaciones desde el catálogo licenciado de Qicai: genera temarios con atribución por elemento y niveles de licencia, cuestionarios y rúbricas, audita uso comercial y convierte paquetes de materiales seguros en licencia en aulas interactivas."
+        },
+        "fr": {
+          "label": "Préparation de cours et classe",
+          "description": "Planifie cours et évaluations depuis le catalogue licencié Qicai : produit des programmes avec attribution par élément et niveaux de licence, quiz et grilles, audite l'usage commercial et transforme les packs de matériaux sûrs en classes interactives."
+        },
+        "ja": {
+          "label": "授業準備と教室",
+          "description": "Qicaiのライセンスカタログから授業と評価を計画：項目別帰属とライセンス階層付きのシラバス、クイズとルーブリックを作成し、商用利用を監査し、ライセンス安全な教材パックをインタラクティブ教室に変換します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qicai · Teaching & Learning Workbench"
+        },
+        "es": {
+          "label": "Qicai · Mesa de trabajo de enseñanza y aprendizaje"
+        },
+        "fr": {
+          "label": "Qicai · Espace de travail enseignement et apprentissage"
+        },
+        "ja": {
+          "label": "Qicai · 教と学ワークスペース"
+        }
+      }
     },
     {
       "id": "learning-coach",
@@ -5997,7 +7889,39 @@
       "toolkits": [
         "lesson-prep",
         "learn-loop"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Learning companion & tutoring",
+          "description": "Coach students from due reviews and real mastery: pass prerequisite gates, scaffold instead of disclosing answers, check each turn for over-disclosure, log timed attempts, schedule FSRS-6 reviews and derive mastery only from evidence."
+        },
+        "es": {
+          "label": "Acompañamiento y tutoría de aprendizaje",
+          "description": "Entrena a estudiantes desde repasos pendientes y dominio real: supera puertas de prerrequisitos, da andamiaje en lugar de revelar respuestas, verifica cada turno por divulgación excesiva, registra intentos cronometrados, programa repasos FSRS-6 y deriva el dominio solo de evidencia."
+        },
+        "fr": {
+          "label": "Accompagnement et tutorat",
+          "description": "Accompagne les élèves à partir des révisions dues et de la maîtrise réelle : franchit les prérequis, étaye au lieu de révéler les réponses, contrôle chaque tour contre la divulgation excessive, journalise les essais chronométrés, planifie les révisions FSRS-6 et dérive la maîtrise uniquement des preuves."
+        },
+        "ja": {
+          "label": "学習コーチと個別指導",
+          "description": "期限の復習と実際の習得度から生徒を指導：前提ゲートを通過し、答えを明かさず足場を提供し、各ターンの過剰開示を検査し、時間付き試行を記録し、FSRS-6復習を計画し、証拠からのみ習得度を導出します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qicai · Teaching & Learning Workbench"
+        },
+        "es": {
+          "label": "Qicai · Mesa de trabajo de enseñanza y aprendizaje"
+        },
+        "fr": {
+          "label": "Qicai · Espace de travail enseignement et apprentissage"
+        },
+        "ja": {
+          "label": "Qicai · 教と学ワークスペース"
+        }
+      }
     },
     {
       "id": "edu-catalog-watch",
@@ -6013,7 +7937,39 @@
       ],
       "toolkits": [
         "catalog-watch"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Licensed catalog watch",
+          "description": "Watch the Qicai licensed catalog for subscription increments and retirements: each round returns a per-item list of new, updated and retired entries with category, target id and observed value, and records zero-increment rounds instead of staying silent; writes are limited to the subscribe tools."
+        },
+        "es": {
+          "label": "Vigilancia del catálogo licenciado",
+          "description": "Vigila incrementos y retiros de suscripciones en el catálogo licenciado de Qicai: cada ronda devuelve una lista por elemento de entradas nuevas, actualizadas y retiradas con categoría, id objetivo y valor observado, y registra rondas con incremento cero en lugar de quedarse en silencio; las escrituras se limitan a las herramientas de suscripción."
+        },
+        "fr": {
+          "label": "Veille du catalogue licencié",
+          "description": "Surveille les ajouts et retraits d'abonnements du catalogue licencié Qicai : chaque tour renvoie une liste par élément des entrées nouvelles, mises à jour et retirées avec catégorie, id cible et valeur observée, et enregistre les tours à incrément nul au lieu de rester silencieux ; les écritures se limitent aux outils d'abonnement."
+        },
+        "ja": {
+          "label": "ライセンスカタログ監視",
+          "description": "Qicaiライセンスカタログのサブスクリプション増分と廃止を監視：毎回、カテゴリ・対象ID・観測値を含む新規・更新・廃止項目の一覧を返し、増分ゼロの回も沈黙せず記録します。書き込みはサブスクリプションツールに限定されます。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qicai · Teaching & Learning Workbench"
+        },
+        "es": {
+          "label": "Qicai · Mesa de trabajo de enseñanza y aprendizaje"
+        },
+        "fr": {
+          "label": "Qicai · Espace de travail enseignement et apprentissage"
+        },
+        "ja": {
+          "label": "Qicai · 教と学ワークスペース"
+        }
+      }
     },
     {
       "id": "market-supply",
@@ -6032,7 +7988,39 @@
       "toolkits": [
         "market-ops",
         "catalog-ops"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Market supply & publishing",
+          "description": "Handle the supply side of the Qianmian market: recommend packs for a need and explain permissions and install paths, install into a target harness, and publish new versions through the market publishing flow after the confirmation gate; never bypass validation or permission gates."
+        },
+        "es": {
+          "label": "Suministro y publicación en el mercado",
+          "description": "Gestiona el lado de suministro del mercado Qianmian: recomienda paquetes para una necesidad y explica permisos y rutas de instalación, instala en un harness objetivo y publica nuevas versiones mediante el flujo de publicación del mercado tras la puerta de confirmación; nunca omite la validación ni las puertas de permisos."
+        },
+        "fr": {
+          "label": "Offre et publication sur le marché",
+          "description": "Gère le côté offre du marché Qianmian : recommande des packs pour un besoin et explique permissions et chemins d'installation, installe dans un harness cible, et publie de nouvelles versions via le flux de publication du marché après la porte de confirmation ; ne contourne jamais la validation ni les portes de permission."
+        },
+        "ja": {
+          "label": "マーケット供給と公開",
+          "description": "Qianmianマーケットの供給側を担当：ニーズに合うパックを推薦し、権限と導入手順を説明し、対象ハーネスにインストールし、確認ゲート後にマーケット公開フローで新バージョンを公開します。検証や権限ゲートを決して迂回しません。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qianmian Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo Qianmian"
+        },
+        "fr": {
+          "label": "Espace de travail Qianmian"
+        },
+        "ja": {
+          "label": "Qianmianワークスペース"
+        }
+      }
     },
     {
       "id": "facet-pack-recommend",
@@ -6047,7 +8035,39 @@
         "facet-recommend",
         "facet-concepts",
         "facet-permissions"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Pack recommendation & concepts",
+          "description": "Recommend packs after clarifying the user need, and explain pack concepts, subscription vs installation, version snapshot semantics and MCP tool-permission disclosure."
+        },
+        "es": {
+          "label": "Recomendación y conceptos de paquetes",
+          "description": "Recomienda paquetes tras aclarar la necesidad del usuario y explica conceptos de paquetes, suscripción frente a instalación, semántica de instantáneas de versión y divulgación de permisos de herramientas MCP."
+        },
+        "fr": {
+          "label": "Recommandation et concepts de packs",
+          "description": "Recommande des packs après clarification du besoin utilisateur et explique les concepts de pack, abonnement vs installation, sémantique des instantanés de version et divulgation des permissions d'outils MCP."
+        },
+        "ja": {
+          "label": "パック推薦と概念説明",
+          "description": "ユーザーニーズを明確化してからパックを推薦し、パックの概念、サブスクリプションと導入の違い、バージョンスナップショットの意味、MCPツール権限の開示を説明します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qianmian Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo Qianmian"
+        },
+        "fr": {
+          "label": "Espace de travail Qianmian"
+        },
+        "ja": {
+          "label": "Qianmianワークスペース"
+        }
+      }
     },
     {
       "id": "facet-pack-forge",
@@ -6062,7 +8082,39 @@
         "facet-validate-guidance",
         "facet-forge-assembly",
         "facet-forge-adaptation"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Pack forging & adaptation",
+          "description": "Discover available MCP tools and skills, assemble a pack manifest and run pre-publish validation; check licenses and attribution before adapting external skills."
+        },
+        "es": {
+          "label": "Creación y adaptación de paquetes",
+          "description": "Descubre herramientas MCP y habilidades disponibles, ensambla un manifiesto de paquete y ejecuta validación previa a la publicación; comprueba licencias y atribución antes de adaptar habilidades externas."
+        },
+        "fr": {
+          "label": "Forge et adaptation de packs",
+          "description": "Découvre les outils MCP et compétences disponibles, assemble un manifeste de pack et exécute la validation avant publication ; vérifie licences et attribution avant d'adapter des compétences externes."
+        },
+        "ja": {
+          "label": "パック作成と適応",
+          "description": "利用可能なMCPツールとスキルを発見し、パックマニフェストを組み立てて公開前検証を実行。外部スキルを適応する前にライセンスと帰属を確認します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qianmian Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo Qianmian"
+        },
+        "fr": {
+          "label": "Espace de travail Qianmian"
+        },
+        "ja": {
+          "label": "Qianmianワークスペース"
+        }
+      }
     },
     {
       "id": "facet-pack-acceptance",
@@ -6075,7 +8127,39 @@
       "audience": "business",
       "skills": [
         "facet-forge-acceptance"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Pack post-publish acceptance",
+          "description": "Use the post-publish checklist to verify installability, real usability, actual tool calls, and honest degradation when tools are unavailable."
+        },
+        "es": {
+          "label": "Aceptación posterior a la publicación del paquete",
+          "description": "Usa la lista de verificación posterior a la publicación para comprobar instalabilidad, uso real, llamadas reales a herramientas y degradación honesta cuando las herramientas no están disponibles."
+        },
+        "fr": {
+          "label": "Acceptation post-publication des packs",
+          "description": "Utilise la liste de contrôle post-publication pour vérifier l'installabilité, l'utilisabilité réelle, les appels d'outils réels et une dégradation honnête lorsque les outils sont indisponibles."
+        },
+        "ja": {
+          "label": "パック公開後受け入れ",
+          "description": "公開後チェックリストで導入可能性、実際の利用性、実ツール呼び出し、ツール不備時の正直な縮退を検証します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qianmian Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo Qianmian"
+        },
+        "fr": {
+          "label": "Espace de travail Qianmian"
+        },
+        "ja": {
+          "label": "Qianmianワークスペース"
+        }
+      }
     },
     {
       "id": "facet-gateway-operations",
@@ -6088,7 +8172,39 @@
       "audience": "professional",
       "skills": [
         "facet-gateway-ops"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Facet gateway operations",
+          "description": "Safely browse, register, update, enable/disable and deduplicate AgentCard gateway entries, explaining gateway errors and preserving change evidence."
+        },
+        "es": {
+          "label": "Operaciones de la puerta de enlace FACET",
+          "description": "Explora, registra, actualiza, habilita/deshabilita y deduplica entradas del gateway AgentCard de forma segura, explica errores del gateway y conserva evidencia de cambios."
+        },
+        "fr": {
+          "label": "Opérations de la passerelle FACET",
+          "description": "Parcourt, enregistre, met à jour, active/désactive et déduplique en sécurité les entrées de passerelle AgentCard, explique les erreurs de passerelle et conserve les preuves de changement."
+        },
+        "ja": {
+          "label": "FACETゲートウェイ運用",
+          "description": "AgentCardゲートウェイエントリを安全に閲覧・登録・更新・有効化/無効化・重複排除し、ゲートウェイエラーを説明して変更証跡を保持します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Qianmian Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo Qianmian"
+        },
+        "fr": {
+          "label": "Espace de travail Qianmian"
+        },
+        "ja": {
+          "label": "Qianmianワークスペース"
+        }
+      }
     },
     {
       "id": "commitment-contract",
@@ -6101,7 +8217,39 @@
       "audience": "professional",
       "skills": [
         "commitment-contract"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Commitment contract",
+          "description": "Turn a hiring role into an arbitrable commitment with explicit deliverables, acceptance criteria, deadlines and stake at risk, producing a contract draft candidates can verify; never invent missing role terms."
+        },
+        "es": {
+          "label": "Contrato de compromiso",
+          "description": "Convierte un puesto de contratación en un compromiso arbitrable con entregables, criterios de aceptación, plazos y participación en riesgo explícitos, produciendo un borrador de contrato que los candidatos pueden verificar; nunca inventa condiciones faltantes del puesto."
+        },
+        "fr": {
+          "label": "Contrat d'engagement",
+          "description": "Transforme un poste à pourvoir en engagement arbitrable avec livrables, critères d'acceptation, échéances et enjeux explicites, produisant un brouillon de contrat vérifiable par les candidats ; n'invente jamais les conditions manquantes du poste."
+        },
+        "ja": {
+          "label": "コミットメント契約",
+          "description": "採用職種を、成果物・受け入れ基準・期限・リスク配分を明示した仲裁可能なコミットメントに変換し、候補者が検証できる契約ドラフトを作成します。不足する職種条件を捏造しません。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Commitment Market Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo del mercado de compromisos"
+        },
+        "fr": {
+          "label": "Espace de travail marché d'engagements"
+        },
+        "ja": {
+          "label": "コミットメントマーケットワークスペース"
+        }
+      }
     },
     {
       "id": "independent-verdict",
@@ -6114,7 +8262,39 @@
       "audience": "professional",
       "skills": [
         "independent-verdict"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Independent verdict",
+          "description": "Issue an independent verdict on fulfillment from commitment terms and replayable evidence, listing accepted evidence, disputes and limits; does not replace final judicial or platform decisions."
+        },
+        "es": {
+          "label": "Veredicto independiente",
+          "description": "Emite un veredicto independiente sobre el cumplimiento a partir de los términos del compromiso y evidencia reproducible, enumerando evidencia aceptada, disputas y límites; no sustituye decisiones finales judiciales ni de plataforma."
+        },
+        "fr": {
+          "label": "Verdict indépendant",
+          "description": "Émet un verdict indépendant sur l'exécution à partir des termes de l'engagement et de preuves rejouables, en listant preuves acceptées, litiges et limites ; ne remplace pas les décisions finales judiciaires ou de plateforme."
+        },
+        "ja": {
+          "label": "独立判定",
+          "description": "コミットメント条件と再生可能な証拠から履行について独立判定を下し、受理した証拠、争点、限界を列挙します。最終的な司法判断やプラットフォーム判断を代替しません。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Commitment Market Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo del mercado de compromisos"
+        },
+        "fr": {
+          "label": "Espace de travail marché d'engagements"
+        },
+        "ja": {
+          "label": "コミットメントマーケットワークスペース"
+        }
+      }
     },
     {
       "id": "video-production",
@@ -6127,7 +8307,39 @@
       "audience": "professional",
       "skills": [
         "fd-vaas-video-studio"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Video production",
+          "description": "Turn an idea into a real video with VAAS: probe lanes and templates, generate images per shot, render or image-to-video, add voiceover and fetch verifiable outputs, degrading honestly when a lane is down."
+        },
+        "es": {
+          "label": "Producción de video",
+          "description": "Convierte una idea en video real con VAAS: prueba carriles y plantillas, genera imágenes por plano, renderiza o convierte imagen a video, añade voz en off y obtén resultados verificables, degradando honestamente cuando un carril está caído."
+        },
+        "fr": {
+          "label": "Production vidéo",
+          "description": "Transforme une idée en vraie vidéo avec VAAS : explore pistes et modèles, génère des images par plan, rend ou image-vers-vidéo, ajoute une voix off et récupère des sorties vérifiables, en se dégradant honnêtement si une piste est indisponible."
+        },
+        "ja": {
+          "label": "動画制作",
+          "description": "VAASでアイデアを実動画に変換：レーンとテンプレートを調査し、ショットごとに画像を生成し、レンダリングまたは画像から動画へ変換し、ナレーションを追加して検証可能な出力を取得。レーン停止時は正直に縮退します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Constellation · Video Creation & Publishing Workbench"
+        },
+        "es": {
+          "label": "Constellation · Mesa de trabajo de creación y publicación de video"
+        },
+        "fr": {
+          "label": "Constellation · Espace de travail création et publication vidéo"
+        },
+        "ja": {
+          "label": "Constellation · 動画制作・公開ワークスペース"
+        }
+      }
     },
     {
       "id": "local-content-publishing",
@@ -6143,7 +8355,39 @@
         "fd-vaas-login",
         "fd-vaas-publish-docs",
         "fd-vaas-publish-videos"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Local content publishing",
+          "description": "Pull cloud artifacts locally and distribute to video and image/text platforms with the local browser session: local login, platform adaptation, human confirmation before publishing, and original errors kept on failure."
+        },
+        "es": {
+          "label": "Publicación local de contenido",
+          "description": "Trae artefactos de la nube al equipo local y distribúyelos a plataformas de video e imagen/texto con la sesión del navegador local: inicio de sesión local, adaptación por plataforma, confirmación humana antes de publicar y conservación de errores originales en caso de fallo."
+        },
+        "fr": {
+          "label": "Publication locale de contenu",
+          "description": "Rapatrie les artefacts cloud en local et les diffuse vers les plateformes vidéo et image/texte avec la session navigateur locale : connexion locale, adaptation par plateforme, confirmation humaine avant publication et conservation des erreurs d'origine en cas d'échec."
+        },
+        "ja": {
+          "label": "ローカルコンテンツ配信",
+          "description": "クラウド成果物をローカルに取得し、ローカルブラウザセッションで動画・画像/テキストプラットフォームへ配信：ローカルログイン、プラットフォーム適応、公開前の人手確認、失敗時は元のエラーを保持。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Constellation · Video Creation & Publishing Workbench"
+        },
+        "es": {
+          "label": "Constellation · Mesa de trabajo de creación y publicación de video"
+        },
+        "fr": {
+          "label": "Constellation · Espace de travail création et publication vidéo"
+        },
+        "ja": {
+          "label": "Constellation · 動画制作・公開ワークスペース"
+        }
+      }
     },
     {
       "id": "marketing-collateral",
@@ -6159,7 +8403,39 @@
       ],
       "toolkits": [
         "content-studio"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Marketing collateral production",
+          "description": "Turn a product positioning or script into renderable promo videos and text/PDF/web collateral: local render plane bootstrap, five video types out of the box, local rendering, and explicit audience sharing."
+        },
+        "es": {
+          "label": "Producción de material de marketing",
+          "description": "Convierte un posicionamiento de producto o guion en videos promocionales renderizables y material de texto/PDF/web: inicialización del plano de renderizado local, cinco tipos de video listos de fábrica, renderizado local y compartición explícita por audiencia."
+        },
+        "fr": {
+          "label": "Production de supports marketing",
+          "description": "Transforme un positionnement produit ou un script en vidéos promo rendables et supports texte/PDF/web : amorçage du plan de rendu local, cinq types de vidéos prêts à l'emploi, rendu local et partage explicite par audience."
+        },
+        "ja": {
+          "label": "マーケティング資材制作",
+          "description": "製品ポジショニングや台本をレンダリング可能なプロモ動画とテキスト/PDF/Web資材に変換：ローカルレンダー基盤の初期化、5種類の動画を標準搭載、ローカルレンダリング、対象別の明示的共有。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Constellation · Video Creation & Publishing Workbench"
+        },
+        "es": {
+          "label": "Constellation · Mesa de trabajo de creación y publicación de video"
+        },
+        "fr": {
+          "label": "Constellation · Espace de travail création et publication vidéo"
+        },
+        "ja": {
+          "label": "Constellation · 動画制作・公開ワークスペース"
+        }
+      }
     },
     {
       "id": "wanxing-declare-run",
@@ -6172,7 +8448,39 @@
       "audience": "professional",
       "skills": [
         "wanxing-declare-run"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Declare-to-run & delivery forms",
+          "description": "Declare an agent, model endpoint, MCP/tool service, sandbox or data/crawl job to go live, verify residency, reachability, self-healing and stable entry, and state public/private/multi-machine delivery boundaries."
+        },
+        "es": {
+          "label": "Declaración y ejecución con formas de entrega",
+          "description": "Declara un agente, endpoint de modelo, servicio MCP/herramienta, sandbox o tarea de datos/rastreo para ponerlo en marcha, verifica residencia, alcanzabilidad, auto-reparación y entrada estable, y especifica los límites de entrega público/privado/multimáquina."
+        },
+        "fr": {
+          "label": "Déclaration-exécution et formes de livraison",
+          "description": "Déclare un agent, un point de terminaison de modèle, un service MCP/outil, un sandbox ou un job données/crawl pour mise en production, vérifie résidence, joignabilité, auto-réparation et entrée stable, et précise les limites de livraison public/privé/multi-machine."
+        },
+        "ja": {
+          "label": "宣言から実行・納品形態",
+          "description": "エージェント、モデルエンドポイント、MCP/ツールサービス、サンドボックス、データ/クロールジョブを宣言して稼働させ、居住性、到達性、自己修復、安定入口を検証し、公開/非公開/マルチマシンの納品境界を明示します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Constellation · Cloud Runtime Workbench"
+        },
+        "es": {
+          "label": "Constellation · Mesa de trabajo de ejecución en la nube"
+        },
+        "fr": {
+          "label": "Constellation · Espace de travail exécution cloud"
+        },
+        "ja": {
+          "label": "Constellation · クラウド実行ワークスペース"
+        }
+      }
     },
     {
       "id": "wanxing-control-plane",
@@ -6185,7 +8493,39 @@
       "audience": "professional",
       "skills": [
         "wanxing-control-plane"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Runtime control plane",
+          "description": "View leases, quota and concurrency, budget, credentials/permissions, admission, metering, audit, observability and SLA under one model, and manage runner fleets, model gateways, registries, memory, shared workspaces and sandboxes by contract."
+        },
+        "es": {
+          "label": "Plano de control en ejecución",
+          "description": "Consulta concesiones, cuota y concurrencia, presupuesto, credenciales/permisos, admisión, medición, auditoría, observabilidad y SLA bajo un solo modelo, y gestiona flotas de runners, puertas de enlace de modelos, registros, memoria, espacios de trabajo compartidos y sandboxes por contrato."
+        },
+        "fr": {
+          "label": "Plan de contrôle d'exécution",
+          "description": "Consulte baux, quota et concurrence, budget, identifiants/permissions, admission, comptage, audit, observabilité et SLA sous un même modèle, et gère flottes de runners, passerelles de modèles, registres, mémoire, espaces partagés et sandboxes par contrat."
+        },
+        "ja": {
+          "label": "ランタイムコントロールプレーン",
+          "description": "リース、クォータと同時実行、予算、資格情報/権限、入場、計測、監査、可観測性、SLAを一つのモデルで閲覧し、ランナーフリート、モデルゲートウェイ、レジストリ、メモリ、共有ワークスペース、サンドボックスを契約に基づいて管理します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Constellation · Cloud Runtime Workbench"
+        },
+        "es": {
+          "label": "Constellation · Mesa de trabajo de ejecución en la nube"
+        },
+        "fr": {
+          "label": "Constellation · Espace de travail exécution cloud"
+        },
+        "ja": {
+          "label": "Constellation · クラウド実行ワークスペース"
+        }
+      }
     },
     {
       "id": "base-workspace-assembly",
@@ -6198,7 +8538,39 @@
       "audience": "professional",
       "skills": [
         "base-workspace-assembly"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Role workspace assembly",
+          "description": "Assemble packs, experts and first screens per role, instantiate agent teams from templates with on-call coverage, and audit work surfaces, run records, RBAC decisions and usage settlement."
+        },
+        "es": {
+          "label": "Ensamblaje del espacio de trabajo por rol",
+          "description": "Ensambla paquetes, expertos y primeras pantallas por rol, instancia equipos de agentes a partir de plantillas con cobertura de guardias y audita superficies de trabajo, registros de ejecución, decisiones RBAC y liquidación de uso."
+        },
+        "fr": {
+          "label": "Assemblage de l'espace de travail par rôle",
+          "description": "Assemble packs, experts et premiers écrans par rôle, instancie des équipes d'agents depuis des modèles avec couverture d'astreinte, et audite surfaces de travail, enregistrements d'exécution, décisions RBAC et règlement d'usage."
+        },
+        "ja": {
+          "label": "ロール別ワークスペース組立",
+          "description": "ロールごとにパック、エキスパート、初期画面を組み立て、テンプレートからオンコール体制付きエージェントチームを生成し、作業面、実行記録、RBAC判断、利用精算を監査します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Base · Team Building & Acceptance Workbench"
+        },
+        "es": {
+          "label": "Base · Mesa de trabajo de formación de equipos y aceptación"
+        },
+        "fr": {
+          "label": "Base · Espace de travail constitution d'équipe et acceptation"
+        },
+        "ja": {
+          "label": "Base · チーム編成・受け入れワークスペース"
+        }
+      }
     },
     {
       "id": "base-story-acceptance",
@@ -6212,7 +8584,39 @@
       "skills": [
         "base-story-acceptance",
         "tide-explore"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Story acceptance & blueprint co-creation",
+          "description": "Aggregate story-level verified/blocked/unknown status from gate receipts and change links with bidirectional story-change tracing, and co-create product blueprints through tide-explore."
+        },
+        "es": {
+          "label": "Aceptación de historias y cocreación de planos",
+          "description": "Agrega estados verificados/bloqueados/desconocidos a nivel de historia a partir de recibos de puertas y enlaces de cambio con trazabilidad bidireccional historia-cambio, y cocrea planos de producto mediante tide-explore."
+        },
+        "fr": {
+          "label": "Acceptation des récits et co-création du blueprint",
+          "description": "Agrège les statuts vérifié/bloqué/inconnu au niveau récit depuis les reçus de portes et liens de changement avec traçage bidirectionnel récit-changement, et co-crée des blueprints produit via tide-explore."
+        },
+        "ja": {
+          "label": "ストーリー受け入れとブループリント共創",
+          "description": "ゲート受領書と変更リンクからストーリー単位の検証済み/ブロック/不明状態を集約し、ストーリーと変更を双方向追跡し、tide-exploreで製品ブループリントを共創します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Base · Team Building & Acceptance Workbench"
+        },
+        "es": {
+          "label": "Base · Mesa de trabajo de formación de equipos y aceptación"
+        },
+        "fr": {
+          "label": "Base · Espace de travail constitution d'équipe et acceptation"
+        },
+        "ja": {
+          "label": "Base · チーム編成・受け入れワークスペース"
+        }
+      }
     },
     {
       "id": "erp-ledger-core",
@@ -6230,7 +8634,39 @@
         "ledger-read",
         "ledger-write",
         "ledger-decide"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Double-entry ledger core & reconciliation",
+          "description": "Follow double-entry discipline to query balances, entries, events and reconciliation reports; writes go through proposals or events with an audit trail and never mutate the ledger directly; covers read, write and decision toolkits."
+        },
+        "es": {
+          "label": "Núcleo de libro mayor de doble entrada y conciliación",
+          "description": "Sigue la disciplina de doble entrada para consultar saldos, asientos, eventos e informes de conciliación; las escrituras pasan por propuestas o eventos con pista de auditoría y nunca mutan el libro directamente; cubre herramientas de lectura, escritura y decisión."
+        },
+        "fr": {
+          "label": "Cœur du grand livre en partie double et rapprochement",
+          "description": "Suit la discipline de partie double pour consulter soldes, écritures, événements et rapports de rapprochement ; les écritures passent par propositions ou événements avec piste d'audit et ne modifient jamais directement le grand livre ; couvre les toolkits lecture, écriture et décision."
+        },
+        "ja": {
+          "label": "複式簿記コアと照合",
+          "description": "複式簿記の規律に従い残高、仕訳、イベント、照合レポートを照会。書き込みは提案またはイベント経由で監査証跡を残し、元帳を直接変更しません。読み取り・書き込み・判断のtoolkitを提供します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "ERP Ledger Core Capability Pack"
+        },
+        "es": {
+          "label": "Paquete de capacidades del núcleo del libro mayor ERP"
+        },
+        "fr": {
+          "label": "Pack de capacités cœur du grand livre ERP"
+        },
+        "ja": {
+          "label": "ERP元帳コアケイパビリティパック"
+        }
+      }
     },
     {
       "id": "ecommerce-storefront-catalog",
@@ -6243,7 +8679,39 @@
       "audience": "business",
       "skills": [
         "ecommerce-storefront-catalog"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Anonymous storefront catalog",
+          "description": "Read anonymous on-sale SKUs, prices and stock under /shop/<tenant>/*, verify tenant path isolation (401 without tenant header, no cross-tenant leak), and state ERP-ledger shared-source and order/payment boundaries."
+        },
+        "es": {
+          "label": "Catálogo de escaparate anónimo",
+          "description": "Lee SKU, precios y stock anónimos en venta bajo /shop/<tenant>/*, verifica el aislamiento de rutas por inquilino (401 sin cabecera de inquilino, sin fugas entre inquilinos) y declara los límites de fuente compartida con el libro ERP y de pedidos/pagos."
+        },
+        "fr": {
+          "label": "Catalogue vitrine anonyme",
+          "description": "Lit les SKU anonymes en vente, prix et stock sous /shop/<tenant>/*, vérifie l'isolation des chemins par locataire (401 sans en-tête locataire, aucune fuite inter-locataires) et précise les frontières de source partagée avec le grand livre ERP et commandes/paiements."
+        },
+        "ja": {
+          "label": "匿名ストアフロントカタログ",
+          "description": "/shop/<tenant>/*下の匿名販売中SKU、価格、在庫を読み、テナントパス分離を検証（テナントヘッダーなしは401、テナント間リークなし）、ERP元帳との共有ソースおよび注文/決済境界を明示します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "E-commerce Storefront Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de tienda de comercio electrónico"
+        },
+        "fr": {
+          "label": "Espace de travail boutique e-commerce"
+        },
+        "ja": {
+          "label": "ECストアフロントワークスペース"
+        }
+      }
     },
     {
       "id": "data-source-discovery",
@@ -6258,7 +8726,39 @@
         "fd-source-discovery",
         "self-serve-crawl",
         "data-flow-steward"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Data source discovery & self-serve collection",
+          "description": "Discover usable data sources and run self-serve collection, data flow and stewardship without writing crawlers or owning a machine."
+        },
+        "es": {
+          "label": "Descubrimiento de fuentes de datos y recolección autoservicio",
+          "description": "Descubre fuentes de datos utilizables y ejecuta recolección autoservicio, flujo de datos y gobernanza sin escribir rastreadores ni poseer una máquina."
+        },
+        "fr": {
+          "label": "Découverte de sources de données et collecte en libre-service",
+          "description": "Découvre des sources de données utilisables et exécute collecte en libre-service, flux de données et gouvernance sans écrire de crawlers ni posséder de machine."
+        },
+        "ja": {
+          "label": "データソース発見とセルフサービス収集",
+          "description": "利用可能なデータソースを発見し、クローラを書いたりマシンを所有したりせずに、セルフサービス収集、データフロー、スチュワードシップを実行します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Self-Service Data Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de datos autoservicio"
+        },
+        "fr": {
+          "label": "Espace de travail données en libre-service"
+        },
+        "ja": {
+          "label": "データセルフサービスワークスペース"
+        }
+      }
     },
     {
       "id": "literature-evidence-search",
@@ -6277,7 +8777,39 @@
         "screenplay-character-search",
         "screenplay-scene-search",
         "screenplay-similar-passages"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Literature & document evidence search",
+          "description": "Search papers and long-form documents for literature, methods, related work, structure and character/scene evidence with traceability."
+        },
+        "es": {
+          "label": "Búsqueda de evidencia en literatura y documentos",
+          "description": "Busca en artículos y documentos extensos evidencia de literatura, métodos, trabajos relacionados, estructura y personajes/escenas con trazabilidad."
+        },
+        "fr": {
+          "label": "Recherche de preuves dans la littérature et les documents",
+          "description": "Recherche dans articles et documents longs des preuves de littérature, méthodes, travaux connexes, structure et personnages/scènes avec traçabilité."
+        },
+        "ja": {
+          "label": "文献・文書エビデンス検索",
+          "description": "論文や長文文書から、文献、手法、関連研究、構造、人物/場面のエビデンスを追跡可能な形で検索します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Text Engine Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo del motor de texto"
+        },
+        "fr": {
+          "label": "Espace de travail moteur de texte"
+        },
+        "ja": {
+          "label": "テキストエンジンワークスペース"
+        }
+      }
     },
     {
       "id": "investment-committee-workflow",
@@ -6292,7 +8824,39 @@
         "invest-view-card",
         "morning-note-template",
         "invest-decision-log"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Investment committee & decision journal",
+          "description": "Turn research conclusions into investment committee view cards, morning-meeting notes and traceable decision journals for team review."
+        },
+        "es": {
+          "label": "Comité de inversión y diario de decisiones",
+          "description": "Convierte conclusiones de investigación en fichas de opinión para el comité de inversión, notas de reunión matinal y diarios de decisiones trazables para revisión del equipo."
+        },
+        "fr": {
+          "label": "Comité d'investissement et journal de décisions",
+          "description": "Transforme les conclusions de recherche en fiches d'avis pour comité d'investissement, notes de réunion matinale et journaux de décisions traçables pour revue d'équipe."
+        },
+        "ja": {
+          "label": "投資委員会と意思決定ジャーナル",
+          "description": "調査結論を投資委員会向け意見カード、朝会メモ、チームレビュー用の追跡可能な意思決定ジャーナルに変換します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Research Morning Meeting"
+        },
+        "es": {
+          "label": "Reunión matinal de investigación"
+        },
+        "fr": {
+          "label": "Réunion matinale de recherche"
+        },
+        "ja": {
+          "label": "投資調査朝会"
+        }
+      }
     },
     {
       "id": "content-studio-artifacts",
@@ -6317,7 +8881,39 @@
         "slack-gif-creator",
         "algorithmic-art",
         "web-artifacts-builder"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Content studio & visual artifacts",
+          "description": "Produce documents, PDFs, pages, brand visuals and shareable collateral for internal comms, market briefings and visual artifacts."
+        },
+        "es": {
+          "label": "Estudio de contenido y artefactos visuales",
+          "description": "Produce documentos, PDF, páginas, visuales de marca y material compartible para comunicación interna, informes de mercado y artefactos visuales."
+        },
+        "fr": {
+          "label": "Studio de contenu et artefacts visuels",
+          "description": "Produit documents, PDF, pages, visuels de marque et supports partageables pour communication interne, briefings marché et artefacts visuels."
+        },
+        "ja": {
+          "label": "コンテンツスタジオとビジュアル成果物",
+          "description": "社内コミュニケーション、市場ブリーフィング、ビジュアル成果物向けに、文書、PDF、ページ、ブランドビジュアル、共有可能な資材を制作します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Content Creation Workbench"
+        },
+        "es": {
+          "label": "Mesa de trabajo de creación de contenido"
+        },
+        "fr": {
+          "label": "Espace de travail création de contenu"
+        },
+        "ja": {
+          "label": "コンテンツ制作ワークスペース"
+        }
+      }
     },
     {
       "id": "video-content-team",
@@ -6335,7 +8931,39 @@
         "video-review-checklist",
         "video-reply-policy",
         "solution-catalog-attribution"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Video content team production & review",
+          "description": "Run video content team workflows for preproduction samples, voiceover direction, review checklists and reply policies with an evidence ledger."
+        },
+        "es": {
+          "label": "Producción y revisión del equipo de video",
+          "description": "Ejecuta flujos del equipo de contenido de video para muestras de preproducción, dirección de voz en off, listas de verificación de revisión y políticas de respuesta con un registro de evidencia."
+        },
+        "fr": {
+          "label": "Production et revue de l'équipe vidéo",
+          "description": "Exécute les flux de l'équipe contenu vidéo pour échantillons de préproduction, direction de voix off, listes de contrôle de revue et politiques de réponse avec registre de preuves."
+        },
+        "ja": {
+          "label": "動画コンテンツチームの制作とレビュー",
+          "description": "事前制作サンプル、ナレーション指示、レビューチェックリスト、返信ポリシーのための動画コンテンツチームワークフローを、証跡台帳付きで実行します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Video Content Team"
+        },
+        "es": {
+          "label": "Equipo de contenido de video"
+        },
+        "fr": {
+          "label": "Équipe contenu vidéo"
+        },
+        "ja": {
+          "label": "動画コンテンツチーム"
+        }
+      }
     },
     {
       "id": "content-production-team",
@@ -6363,7 +8991,39 @@
         "ledger-read",
         "ledger-write",
         "ledger-decide"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Content production & publishing",
+          "description": "Turn topics and marketing inputs into videos, articles, decks and landing pages through content-team workflows with evidence ledgers, review checklists and production toolkits."
+        },
+        "es": {
+          "label": "Producción y publicación de contenido",
+          "description": "Convierte temas e insumos de marketing en videos, artículos, presentaciones y páginas de aterrizaje mediante flujos del equipo de contenido con registros de evidencia, listas de verificación de revisión y kits de producción."
+        },
+        "fr": {
+          "label": "Production et publication de contenu",
+          "description": "Transforme sujets et entrées marketing en vidéos, articles, présentations et pages d'atterrissage via les flux d'équipe contenu avec registres de preuves, listes de contrôle de revue et toolkits de production."
+        },
+        "ja": {
+          "label": "コンテンツ制作と公開",
+          "description": "トピックとマーケティング入力から、証跡台帳、レビューチェックリスト、制作toolkitを備えたコンテンツチームワークフローで、動画、記事、スライド、ランディングページを作成します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Content Production Team Role Pack"
+        },
+        "es": {
+          "label": "Paquete de roles del equipo de producción de contenido"
+        },
+        "fr": {
+          "label": "Pack de rôles équipe production de contenu"
+        },
+        "ja": {
+          "label": "コンテンツ制作チームロールパック"
+        }
+      }
     },
     {
       "id": "website-content-team",
@@ -6381,7 +9041,39 @@
         "web-assertion-source-ledger",
         "web-machine-readable-sections",
         "solution-catalog-attribution"
-      ]
+      ],
+      "i18n": {
+        "en": {
+          "label": "Website content production",
+          "description": "Produce website content with copywriting discipline, offer clarity, cadence brief contracts, assertion source ledgers and machine-readable sections."
+        },
+        "es": {
+          "label": "Producción de contenido web",
+          "description": "Produce contenido web con disciplina de redacción, claridad de oferta, contratos de briefing de cadencia, registros de fuentes de afirmaciones y secciones legibles por máquina."
+        },
+        "fr": {
+          "label": "Production de contenu de site web",
+          "description": "Produit le contenu du site avec discipline rédactionnelle, clarté de l'offre, contrats de brief de cadence, registres de sources d'affirmations et sections lisibles par machine."
+        },
+        "ja": {
+          "label": "Webサイトコンテンツ制作",
+          "description": "コピーライティング規律、オファーの明確さ、ケイデンスブリーフ契約、主張ソース台帳、機械可読セクションを備えてWebサイトコンテンツを制作します。"
+        }
+      },
+      "pack_i18n": {
+        "en": {
+          "label": "Website Content Team"
+        },
+        "es": {
+          "label": "Equipo de contenido del sitio web"
+        },
+        "fr": {
+          "label": "Équipe contenu du site web"
+        },
+        "ja": {
+          "label": "Webサイトコンテンツチーム"
+        }
+      }
     }
   ],
   "domainBindings": [

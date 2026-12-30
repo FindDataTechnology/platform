@@ -332,6 +332,10 @@ export function registerWorkbenchRoutes(app, {
     const allAbilities = loadGlobalAbilities(webDist).map((a) => ({
       id: String(a.id ?? "").trim(),
       label: a.label ?? a.name ?? a.id ?? "",
+      label_en: a.label_en ?? null,
+      description: a.description ?? null,
+      description_en: a.description_en ?? null,
+      i18n: a.i18n && typeof a.i18n === "object" && !Array.isArray(a.i18n) ? a.i18n : null,
       domainIds: Array.isArray(a.domainIds) ? a.domainIds : [],
     })).filter((a) => a.id);
     const abFiltered = await authorizer.filterItems({

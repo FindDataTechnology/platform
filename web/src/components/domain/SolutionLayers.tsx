@@ -3,6 +3,7 @@
 // explains a solution in the same order: entry → agents/packs → abilities →
 // capability domains → data/runtime foundation, with governance across layers.
 import { abilityRows, capabilityUsesRows, packLabels, type Domain, type DomainCapability } from "@/lib/domainsRender";
+import { localizeAbilityLabel } from "@/lib/localizedContent";
 
 const FACE_LABELS: Record<string, { zh: string; en: string }> = {
   site: { zh: "产品站", en: "Product site" },
@@ -28,10 +29,12 @@ export function SolutionLayers({
   d,
   capabilities,
   zh,
+  locale,
 }: {
   d: Domain;
   capabilities?: DomainCapability[];
   zh: boolean;
+  locale?: string;
 }) {
   const abilities = abilityRows(d.abilities);
   const capabilityRows = capabilityUsesRows(d.dossier?.uses ?? d.uses ?? [], capabilities ?? [], zh);
@@ -42,7 +45,8 @@ export function SolutionLayers({
       ...(d.entry?.kind ? [faceLabel(d.entry.kind, zh)] : []),
     ]),
   );
-  const abilityItems = abilities.map((a) => (zh ? a.label : a.label_en || a.label));
+  const resolvedLocale = locale ?? (zh ? "zh-CN" : "en");
+  const abilityItems = abilities.map((a) => localizeAbilityLabel(a, resolvedLocale) || a.label);
   const layers = [
     {
       id: "entry",

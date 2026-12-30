@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, hydrateDomainAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
+import { localizeAbilityDescription, localizeAbilityLabel, localizeDomainLabel, localizePackLabel } from "@/lib/localizedContent";
 import { useAuthStore } from "@/hooks/useAuth";
 import {
   abilityManifestList,
@@ -50,7 +51,8 @@ export function AbilityCatalogView({
   backHref: string;
 }) {
   const { t, i18n } = useTranslation();
-  const zh = (i18n.resolvedLanguage ?? i18n.language ?? "zh").toLowerCase().startsWith("zh");
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
+  const zh = locale.toLowerCase().startsWith("zh");
   const [data, setData] = useState<DomainPayload | null>(null);
   const [err, setErr] = useState(false);
   const [audience, setAudience] = useState("all");
@@ -530,13 +532,12 @@ export function AbilityCatalogView({
     const seen = new Map<string, { id: string; label: string; count: number }>();
     for (const a of all) {
       const cur = seen.get(a.domainId);
-      const label = zh ? a.domainLabel || a.domainLabel_en || a.domainId : a.domainLabel_en || a.domainLabel || a.domainId;
+      const label = localizeDomainLabel({ label: a.domainLabel, label_en: a.domainLabel_en, label_i18n: a.domainLabel_i18n }, locale) || a.domainId;
       if (cur) cur.count += 1;
       else seen.set(a.domainId, { id: a.domainId, label, count: 1 });
     }
     return Array.from(seen.values());
-  }, [all, zh]);
-  const pick = (z?: string, e?: string) => (zh ? z || e || "" : e || z || "");
+  }, [all, locale]);
   const domainHref = (id: string) =>
     surface === "facet" ? `#/domains/${encodeURIComponent(id)}` : `/domains/${encodeURIComponent(id)}`;
   const packLink = (packId?: string) =>
@@ -685,7 +686,7 @@ export function AbilityCatalogView({
                   <div className="flex flex-wrap items-start gap-3 p-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{ability.name}</span>
+                        <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(ability, locale)}</span>
                         <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.68rem] text-muted-foreground">{ability.id}</code>
                         {ability.domain ? (
                           <span className="rounded border border-border px-1.5 py-0.5 text-[0.68rem] text-muted-foreground">{ability.domain}</span>
@@ -696,8 +697,8 @@ export function AbilityCatalogView({
                           </span>
                         ) : null}
                       </div>
-                      {ability.description ? (
-                        <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{ability.description}</p>
+                      {localizeAbilityDescription(ability, locale) ? (
+                        <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(ability, locale)}</p>
                       ) : null}
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.68rem] text-muted-foreground">
                         <span>
@@ -1682,7 +1683,7 @@ export function AbilityCatalogView({
                 className="rounded-lg border border-border p-4"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-foreground">{pick(a.label, a.label_en)}</span>
+                  <span className="text-sm font-semibold text-foreground">{localizeAbilityLabel(a, locale)}</span>
                   <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[0.62rem] uppercase tracking-[0.08em] text-muted-foreground">
                     {audienceLabel(a.audience)}
                   </span>
@@ -1690,11 +1691,11 @@ export function AbilityCatalogView({
                     href={domainHref(a.domainId)}
                     className="ml-auto text-xs text-muted-foreground no-underline hover:text-primary hover:underline"
                   >
-                    {pick(a.domainLabel, a.domainLabel_en)} →
+                    {localizeDomainLabel({ label: a.domainLabel, label_en: a.domainLabel_en, label_i18n: a.domainLabel_i18n }, locale)} →
                   </a>
                 </div>
-                {a.description || a.description_en ? (
-                  <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{pick(a.description, a.description_en)}</p>
+                {localizeAbilityDescription(a, locale) ? (
+                  <p className="mt-1 text-[0.86rem] leading-6 text-muted-foreground">{localizeAbilityDescription(a, locale)}</p>
                 ) : null}
                 {a.packId || a.pack ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -1703,7 +1704,7 @@ export function AbilityCatalogView({
                       href={packLink(a.packId)}
                       className="font-mono text-[0.7rem] text-primary no-underline hover:underline"
                     >
-                      {a.pack ?? t("domainsPage.detail.abilities.pack")} ↗
+                      {localizePackLabel(a, locale) || t("domainsPage.detail.abilities.pack")} ↗
                     </a>
                   </div>
                 ) : null}
