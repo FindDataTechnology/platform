@@ -188,7 +188,7 @@ export function AbilityPortfolioBoard({
       pendingDeclared,
       pendingPlanned,
     };
-  }, [rows, registry]);
+  }, [rows]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
