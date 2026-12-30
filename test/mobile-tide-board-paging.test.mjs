@@ -187,7 +187,7 @@ async function gateInputs() {
   for (const loc of gate.MOBILE_TIDE_BOARD_LOCALES) locales[loc] = JSON.parse(read(`web/src/locales/${loc}/common.json`));
   return {
     coreSource: read("packages/core/src/tide-board.ts"),
-    pageSource: read("web/src/pages/TideBoardPage.tsx"),
+    pageSource: read("web/src/pages/TideTaskBoard.tsx"),
     serverSource: read(gate.MOBILE_TIDE_BOARD_PAGING_SERVER_REL),
     locales,
   };

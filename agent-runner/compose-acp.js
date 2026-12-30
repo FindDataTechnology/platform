@@ -135,9 +135,12 @@ export function assertContextLanding({ harnessName, parts, log = console }) {
 // declarative modules that found no catalog spot, and `toolFace` is the
 // role's READ face over the settings file it just wrote (null when the role
 // declared no face — legacy behavior, nothing written, nothing claimed).
-export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillContents, harnessName, memoryDiscipline = null, log = console }) {
+export function materializeAcpWorkspace({ homeRoot, agentKey, workspaceDir = null, entry, skillContents, harnessName, memoryDiscipline = null, log = console }) {
   const descriptor = entry.metadata ?? {};
-  const workspace = path.join(homeRoot, "ws", agentKey);
+  // 会话级能力挂载（execution-plane-decoupling P1 / C1）：调用方可以给一个
+  // 会话独占的 workspace 根，物化逻辑本身不分叉——落盘位置由根决定，能力内容
+  // 由同一份 code 决定。缺省仍是 `<homeRoot>/ws/<agentKey>`（老路径字节不变）。
+  const workspace = workspaceDir ?? path.join(homeRoot, "ws", agentKey);
   ensureHomeOwnership(workspace);
   mkdirSync(workspace, { recursive: true });
   const layout = acpLayoutFor(harnessName);
@@ -284,7 +287,14 @@ export function materializeAcpWorkspace({ homeRoot, agentKey, entry, skillConten
     const previousOwned = new Set();
     try {
       const raw = JSON.parse(readFileSync(manifestPath, "utf8"));
-      if (Array.isArray(raw)) for (const n of raw) previousOwned.add(String(n));
+      // 两种形状都读：老的是名字数组，会话级挂载（execution-plane-decoupling P1）写
+      // `[{name, digest}]` 让清点与 digest 自证共用一份记录。清理只认名字。
+      if (Array.isArray(raw)) {
+        for (const entry of raw) {
+          const name = typeof entry === "string" ? entry : entry?.name;
+          if (name) previousOwned.add(String(name));
+        }
+      }
     } catch { /* first materialize or corrupt manifest — nothing to clean */ }
     for (const oldName of previousOwned) {
       rmSync(path.join(skillsRoot, oldName), { recursive: true, force: true });

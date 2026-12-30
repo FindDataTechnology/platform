@@ -1413,6 +1413,57 @@ const CHECKS = {
     }
     return "真跑：a2a 自动携带 leaseId/attempt 去重，后台周期回收自动置 expired+attempt+1（A2）";
   },
+  "us-wxr-exec-plane-decouple.A1": () => {
+    // 同一常驻 ACP 进程（同 pid）上两个会话各挂不同 ability digest：先跑适配器级回归
+    // （真 spawn / 真 session/new / 真技能落盘），并要求线上实测证据已在册——设计 §5
+    // 明说 fake agent 只做回归，最终证据必须来自真实 harness。
+    try {
+      const out = execFileSync(process.execPath, ["scripts/test-acp-session-ability.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+      if (!/[4-9]\/\d+ checks passed|10\/10 checks passed/.test(out.replace(/\n/g, " "))) {
+        fail(`会话级能力挂载回归未全绿：${out.slice(-600)}`);
+      }
+    } catch (e) {
+      fail(`会话级能力挂载回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
+    const evPath = "openspec/changes/execution-plane-decoupling/evidence.md";
+    if (!existsSync(path.join(ROOT, evPath))) fail(`缺 ${evPath}（同 pid 两会话的实测证据必须落盘）`);
+    const ev = read(evPath);
+    if (!/A1[\s\S]{0,4000}?live=true/.test(ev)) fail(`${evPath} 未记录 real-harness 实测（需要 A1 段下 live=true 的证据行）`);
+    return "真跑：同一 harness 进程内两会话各挂不同 digest（回归）+ 真实 harness 的 live 证据在册（A1）";
+  },
+  "us-wxr-exec-plane-decouple.A2": () => {
+    // 拆薄的判据分两层：闸门逻辑自身必须绿（超 1MB 就红、缺测量也红、混入别的 harness 就红），
+    // 且 CI 上必须真的按 harness 分别构建并过闸门（job 在册 + 每镜像一个构建目标）。
+    try {
+      const out = execFileSync(process.execPath, ["scripts/test-image-size-budget.mjs"], { cwd: ROOT, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
+      if (!/7\/7 checks passed/.test(out.replace(/\n/g, " "))) fail(`体积闸门回归未全绿：${out.slice(-600)}`);
+    } catch (e) {
+      fail(`体积闸门回归失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-800)}`);
+    }
+    const budgets = JSON.parse(read("docker/image-budgets.json"));
+    const gated = Object.entries(budgets.budgets).filter(([, v]) => v.enforced !== false).map(([k]) => k);
+    for (const need of ["base-runtime", "runtime-acp-claude-code", "runtime-acp-opencode", "tool-browser", "tool-doc-parse"]) {
+      if (!gated.includes(need)) fail(`预算表里 ${need} 未被 gate`);
+    }
+    const wf = read(".github/workflows/image-build-check.yml");
+    if (!/harness-images:/.test(wf)) fail("CI 没有按 harness 拆分的构建 job");
+    if (!/matrix:[\s\S]{0,120}harness:/.test(wf)) fail("CI 未按 harness 矩阵分别构建（拆薄必须逐镜像构建）");
+    if (!/image-size-budget\.mjs/.test(wf)) fail("CI 未接体积闸门");
+    for (const f of ["docker/base.Dockerfile", "docker/harness-runtime.Dockerfile", "docker/harness-dsh.Dockerfile", "docker/tool-browser.Dockerfile", "docker/tool-doc-parse.Dockerfile"]) {
+      if (!existsSync(path.join(ROOT, f))) fail(`缺拆分目标 ${f}`);
+    }
+    // 一个 harness 镜像只能装一个 harness 包：逐条 `npm install --prefix /opt/harness`
+    // 数它装了几个带版本的包（多个 = 又回到单体镜像）。
+    const dockerfile = read("docker/harness-runtime.Dockerfile").replace(/\\\n/g, " ");
+    const installs = [...dockerfile.matchAll(/npm install --prefix \/opt\/harness[^\n]*/g)].map((m) => m[0]);
+    if (installs.length === 0) fail("harness-runtime.Dockerfile 没有安装命令（怎么装的 harness？）");
+    for (const cmd of installs) {
+      const head = cmd.split("&&")[0];
+      const specs = head.split(/\s+/).filter((t) => /^(@[\w.-]+\/[\w.-]+|[\w.-]+)@[\d][\w.\-+]*$/.test(t));
+      if (specs.length > 1) fail(`一个 harness 镜像装了多个 harness：${specs.join(", ")}`);
+    }
+    return `真跑：闸门回归全绿 + CI 按 harness 逐镜像构建过闸门（${gated.length} 个镜像受 gate，A2）`;
+  },
 };
 const check = CHECKS[`${story}.${scenario}`];
 if (!check) { console.error(`fail: unknown scenario ${story}.${scenario}`); process.exit(2); }

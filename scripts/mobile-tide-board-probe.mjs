@@ -47,7 +47,7 @@ page.on("response", (r) => {
     tasksAt = Date.now() - t0;
   }
 });
-await page.goto(`${BASE}/tide`, { waitUntil: "load", timeout: TIMEOUT_MS });
+await page.goto(`${BASE}/tide?view=tasks`, { waitUntil: "load", timeout: TIMEOUT_MS });
 const loadedAt = Date.now() - t0;
 
 // Cards only exist once real rows arrived; the skeleton is not a board.

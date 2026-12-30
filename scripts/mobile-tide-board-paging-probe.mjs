@@ -160,7 +160,7 @@ try {
 
   let reportDiag = null;
   const t0 = Date.now();
-  await page.goto(`${PX}/tide`, { waitUntil: "load", timeout: TIMEOUT_MS });
+  await page.goto(`${PX}/tide?view=tasks`, { waitUntil: "load", timeout: TIMEOUT_MS });
   const gotCards = await page
     .waitForSelector("[data-testid=tide-card]", { timeout: TIMEOUT_MS })
     .then(() => true)

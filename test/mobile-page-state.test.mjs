@@ -177,7 +177,7 @@ test("web contract: RouteSkeleton declares loading, ErrorState and UnavailableSt
 });
 
 test("web contract: /tide declares its three states on the board container", () => {
-  const page = read("web/src/pages/TideBoardPage.tsx");
+  const page = read("web/src/pages/TideTaskBoard.tsx");
   const m = page.match(/data-page-state=\{[^}]*\}/);
   assert.ok(m, "/tide 看板容器缺 data-page-state");
   assert.match(m[0], /"loading"/);
@@ -204,7 +204,7 @@ test("parity section: the live repo passes, and each side of the contract is rea
     gateSource: read("scripts/mobile-viewport-gate.mjs"),
     skeletonSource: read("web/src/ds/blocks/route-skeleton.tsx"),
     statesKitSource: read("web/src/ds/blocks/states-kit.tsx"),
-    tidePageSource: read("web/src/pages/TideBoardPage.tsx"),
+    tidePageSource: read("web/src/pages/TideTaskBoard.tsx"),
     appShellSource: read("web/src/App.tsx"),
     inboxSource: read("web/src/pages/InboxPage.tsx"),
     projectsSource: read("web/src/pages/ProjectsPage.tsx"),
