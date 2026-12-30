@@ -25,7 +25,7 @@
 # INV-8 我们不做覆盖：只提供脚手架与方法论，领域覆盖由用户用自然语言构建。
 
 schema: product-blueprint/v1
-version: 5
+version: 6
 updated: 2026-12-30
 
 vision: >-
@@ -246,7 +246,32 @@ user_stories:
         when: 用 ability-init 起样板，再拿起的样板换一个队列复跑
         then: 样板文件齐全、manifest 指向 cohort_match 而非首案指标，换队列不改 check.mjs 即可得到 undetermined
 
+  - id: us-vs-gate-receipt-identity
+    as_a: R-signer
+    i_want: 看到每条 change gate 判词是「哪台机器、真做了什么断言」，无引擎机器只能给出 env_gated，不能把故事顶成 verified
+    so_that: 我相信看板上每一个 verified 都来自真的跑过一次验收，而不是「命令退出了 0」
+    status: ready
+    roles: [R-signer, R-owner, R-plat]
+    links:
+      changes: [verification-gate-receipt-identity]
+    acceptance:
+      - id: acc-us-vs-gate-receipt-identity-1
+        given: 一台没有 ngspice / Lean 的机器与一条只带 --allow-env-gated 的验收命令
+        when: 用 tide-gate-record 跑这条验收；再看回执与看板判词
+        then: 回执判词是 env_gated（不是 pass），场景项不是 pass，CLI 非 0 退出，回执带 machine.id/host，证据保留打印 env_gated 的 stdout；台账映射为 env_gated_pending，故事保持 ready 并报 device_tail_unverified
+      - id: acc-us-vs-gate-receipt-identity-2
+        given: 三条 fixture 验收：打印 pass 断言的、只退出 0 的、退出 3 失败的（以及一条 pass+fail 混合的）
+        when: 逐条跑 tide-gate-record 并读回执
+        then: 有断言判 pass 且 markedCount=1；无标记的成功判 pass 但 markedCount=0（审计可见没断言）；失败判 fail 且非 0 退出；pass+fail 混合判 fail
+      - id: acc-us-vs-gate-receipt-identity-3
+        given: 本机（无引擎）产出的 gated 回执，与一台有能力机器产出的同 change pass 回执
+        when: 用 --import 把能力机回执并入库；再看同一 change 的回执条数与判词映射；再试导入一条无 machine 的回执
+        then: 两条回执并存，分别映射 env_gated_pending / pass；只有 gated 时故事报设备尾巴未验，有 pass 后不再报；无 machine 的回执被拒（退出 2，理由含 machine identity）且回执库不变
+
 history:
+  - version: 6
+    date: 2026-12-30
+    note: 加第十条故事 us-vs-gate-receipt-identity：gate 回执从「退出码二元」改成「断言/环境受限/失败三态」，并带机器身份、按机器并存、支持 --import 跨机回填；起因是 env_gated 被记成 pass 把真引擎故事顶成 verified
   - version: 5
     date: 2026-12-30
     note: 加第九条故事 us-vs-sample-domain-health：健康方向接 HL7 CQL 官方参考实现（cql-execution），并把「引擎给不出判词必须 undetermined、不得折成 false」钉成硬语义；四方向样板至此齐备（game / hardware / research / health）

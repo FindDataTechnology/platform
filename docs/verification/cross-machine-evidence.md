@@ -326,7 +326,38 @@ pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.老实证假命题�
 pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.引擎不可用时不产出 pass（undetermined no_verifier）
 ```
 
-即「这个故事被真引擎验过」有据；但「看板显示 verified」的依据仍是 Mac 上那条 gated 回执。要修的是回执本身：env_gated 必须单独成态、带机器标识，且只有在有能力机器上真跑过才允许升级为 pass——**这一项列为下一步，不靠人记忆**。
+即「这个故事被真引擎验过」有据；但「看板显示 verified」的依据仍是 Mac 上那条 gated 回执。
+
+### 回执模型已修（change `verification-gate-receipt-identity`）
+
+上面那条缺口已按 Tide 正规通道修掉，不再只写在文档里：`scripts/tide-gate-record.mjs` + `scripts/tide-blueprint.mjs`，契约见 `docs/verification/contracts.md` D8/D9。
+
+- **三态**：场景态不再是「退出码 0 = pass」，而是看探针标记——出现 `env_gated` 一律不升级；有 `pass <story>.<scenario>` 才算做过断言；命令失败仍是 `fail`，且 `fail` 优先于 `env_gated`。回执判词 `pass | env_gated | fail`，CLI 只有 `pass` 退出 0（原来 gated 退出码 0 正是被误记成 pass 的原因）。
+- **机器身份**：回执带 `machine.id/host/platform/arch/node`，`TIDE_MACHINE_LABEL` 可覆盖主机名；证据在任何状态下都保留 `stdoutTail`，「本机没引擎」可审计。
+- **按键并存**：回执库键从 `changeId` 改为 `(changeId, machine)`，两台机器的判词并存；台账 rank 仍是 `pass > env_gated_pending > block`，所以只有能力机上真跑过才能把故事升到 verified，本机 gated 也不会把那条 pass 抹掉。
+- **跨机回填**：`node scripts/tide-gate-record.mjs --import <能力机的 receipts.json>` 并入库；没有 `machine.id` 的回执直接拒绝（退出 2，库不动）——不让手写证据混进判词。
+- **判词联动**：台账把 `env_gated` 映射成 `env_gated_pending`，`lib/story-verdict.js` 早已按 `device_tail_unverified` 处理，于是 gated 的 change 看板回落 **ready + 设备尾巴未验**，不再冒充 verified。
+
+重录全部 10 个 change 后的真实判词（本机 macOS，无 ngspice/Lean/cql-execution）：
+
+| change | 本机判词 | 说明 |
+| --- | --- | --- |
+| `verification-scaffold-{kernel,manifest,providers,label,scan,sample,sample-game}` | pass | 探针不依赖外部引擎，本机可判 |
+| `verification-scaffold-sample-real-engine` | env_gated | 本机无 ngspice / Lean |
+| `verification-scaffold-sample-health` | env_gated | 本机无 cql-execution（**上一轮它被误记成 pass，属同一缺陷的第二个受害者**） |
+| `verification-gate-receipt-identity` | pass | 本条修复自己的探针不依赖引擎 |
+
+跨机回填实测：在 windows-admin 上把最小树（`lib/scripts/server/packages/samples` + 两个 change 目录，`npm i js-yaml@4.3.2`）铺到 `C:/vs/vsrepo2`，带 `NGSPICE_BIN` / `LEAN_BIN` / `TIDE_GATE_RECEIPTS=C:/vs/vsrepo2/receipts-win.json` 跑同一条 CLI，得到带机器标识的真判词；再用 `--import` 并回本机回执库：
+
+```
+PASS verification-scaffold-sample-real-engine: 2/2 pass @ desktop-…/win32/x64 → C:/vs/vsrepo2/receipts-win.json
+GATED verification-scaffold-sample-health: 0/2 pass, 2 env_gated @ desktop-…/win32/x64
+IMPORTED 2 receipt(s) → ~/.facet/blueprint-gate-receipts.json (store now 14)
+```
+
+看板结果：`verified 9/10 · ready 1 · blocked 0 · draft 0`——`us-vs-sample-real-engine` 回到 verified，依据是**能力机上的 pass 回执**（含 `pass us-vs-sample-real-engine.…` 断言原文），不再是 Mac 上那条 gated 运行；`us-vs-sample-domain-health` 保持 ready，没有任何机器装过 cql-execution，故事就停在「设备尾巴未验」。
+
+自证：`node scripts/probe-gate-receipt-identity.mjs` 三条场景（gated 单独成态 / 有断言才叫 pass / 跨机并存与回填），含反例（原缺陷本身、失败与混合、被拒导入），不依赖任何引擎，故在任何机器上都应判 pass。
 
 ### 结论与边界
 
