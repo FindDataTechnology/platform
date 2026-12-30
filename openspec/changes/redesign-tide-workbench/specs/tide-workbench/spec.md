@@ -4,11 +4,11 @@
 
 ### Requirement: 工作台 SHALL 使用固定五区呈现层
 
-Tide web 导航 SHALL 在 `@platform/core` 以 `NAV_ZONES` 作为单一来源，按 工作台 / 对话 / 知识资产 / 能力供给 / 运行协作 的顺序渲染五个固定区。区 SHALL 是注册表之上的呈现元数据，不改变 resolver、preset schema、`/<slug>` 路由或三层布局解析。区入口仅在某成员在 `resolvedLayout.nav` 中可见时渲染；隐藏成员不出现占位行。既有 slug 与路由保持不变，仅新增 `workbench` 面（`/workbench`）。
+Tide web 导航 SHALL 在 `@platform/core` 以 `NAV_ZONES` 作为单一来源，按 工作台 / 对话 / 知识资产 / 能力供给 / 运行协作 的顺序渲染五个固定区。区 SHALL 是注册表之上的呈现元数据，不改变 resolver、preset schema、`/<slug>` 路由或三层布局解析。区入口仅在某成员在 `resolvedLayout.nav` 中可见时渲染；隐藏成员不出现占位行。多成员区在侧栏渲染区标题、折叠控件与缩进的成员列表；单成员区（chat）渲染为该区的直接入口，不显示折叠控件。既有 slug 与路由保持不变，仅新增 `workbench` 面（`/workbench`）。
 
 #### Scenario: 五区渲染且成员来自 resolvedLayout
 - **GIVEN** 工厂预设解析出的 `resolvedLayout.nav` 包含全部默认成员（浏览器环境，`fleet` 被 desktopOnly 过滤）
-- **WHEN** 侧栏与区 tab 渲染
+- **WHEN** 侧栏五区渲染
 - **THEN** 只渲染 工作台 / 对话 / 知识资产 / 能力供给 / 运行协作 五个区入口，顺序与 `NAV_ZONES` 一致
 - **AND** 每个区只展示该区在 `resolvedLayout.nav` 中仍然可见的成员，不出现被隐藏成员的占位项
 
@@ -21,7 +21,7 @@ Tide web 导航 SHALL 在 `@platform/core` 以 `NAV_ZONES` 作为单一来源，
 #### Scenario: 旧路由与深链保持可达
 - **WHEN** 用户直接访问 `/chat`、`/projects`、`/inbox`、`/knowledge`、`/agents`、`/fleets`、`/machines`、`/channels`、`/zhiyu`、`/comm` 等任一既有路由
 - **THEN** 该路由 SHALL 继续渲染原页面并标记其所在区与活动成员
-- **AND** 不因归并到 zone tab 而要求重命名 URL
+- **AND** 不因归并到五区而要求重命名 URL
 
 ### Requirement: 工作台 SHALL 提供 `/workbench` 默认首页
 
@@ -74,12 +74,12 @@ Tide web 导航 SHALL 在 `@platform/core` 以 `NAV_ZONES` 作为单一来源，
 
 ### Requirement: 零入口工作面 SHALL 纳入导航或区入口
 
-`comm` SHALL 从 `Sidebar.tsx` 客户端硬编码迁入统一 surface registry 并纳入 `NAV_ZONES` 运行协作区；`product-blueprints`、`office`、`abilities`、`domains` SHALL 归入对应区 tab 或区 index；`recruitment` SHALL 可从领域方案页面进入。`blueprints` 保持退役仅重定向 Studio；详情路由、公共路由与设置模态保持现状。
+`comm` SHALL 从 `Sidebar.tsx` 客户端硬编码迁入统一 surface registry 并纳入 `NAV_ZONES` 运行协作区；`product-blueprints`、`office`、`abilities`、`domains` SHALL 作为对应区成员在侧栏区成员列表可见；`recruitment` SHALL 可从领域方案页面进入。`blueprints` 保持退役仅重定向 Studio；详情路由、公共路由与设置模态保持现状。
 
 #### Scenario: comm 受布局预设控制
 - **GIVEN** 某角色布局 preset 的 `nav` 隐藏 `comm`
-- **WHEN** 侧栏和运行协作区 tab 渲染
-- **THEN** `/comm` 不再出现在导航或区 tab 中
+- **WHEN** 侧栏运行协作区渲染
+- **THEN** `/comm` 不再出现在导航中
 - **AND** 直接访问 `/comm` 路由仍可打开页面
 - **AND** 不存在第二份客户端硬编码的 `/comm` 入口
 
@@ -91,7 +91,7 @@ Tide web 导航 SHALL 在 `@platform/core` 以 `NAV_ZONES` 作为单一来源，
 
 ### Requirement: 统一对象地址 SHALL 覆盖核心工作对象
 
-P3 实现 SHALL 在唯一权威 `lib/object-kinds.js` 登记 `project`、`session`、`task`、`flow-card`、`machine`、`resource` 六类对象，并扩展只读 `GET /api/objects/:kind/:id` 与目标页 `?focus=<kind>:<id>` 支持。地址 MUST 由 `objectUrl()` 生成；未知 kind MUST fail-closed，对象不存在 MUST 返回 `unavailable` 而不伪造；不得新增第二套类型表或对象写路径。
+P3 实现 SHALL 在唯一权威 `lib/object-kinds.js` 登记 `project`、`session`、`task`、`flow-card`、`machine`、`resource` 六类对象，并扩展只读 `GET /api/objects/:kind/:id`、目标页 `?focus=<kind>:<id>` 支持与只读共享对象 Inspector（经同一读面展示 summary 与 edges）。地址 MUST 由 `objectUrl()` 生成；未知 kind MUST 返回 404 并列出 `kinds`，对象不存在/读取失败 MUST 返回 404 不伪造摘要，越权 MUST 返回 403；响应沿用既有权威信封 `{kind,id,summary,edges}`（`runRef` 可选），仅关联字段内部使用 `unavailable` 三态；不得新增第二套类型表或对象写路径。
 
 #### Scenario: 核心对象地址往返
 - **WHEN** 对六类对象调用 `objectUrl(kind, id, ctx)` 并打开返回地址
@@ -102,8 +102,13 @@ P3 实现 SHALL 在唯一权威 `lib/object-kinds.js` 登记 `project`、`sessio
 #### Scenario: 对象不存在显式降级
 - **GIVEN** `?focus=project:<不存在的 id>`
 - **WHEN** 目标页读取 `/api/objects/project/<id>`
-- **THEN** 读面返回 `status: "unavailable"`，不伪造对象摘要
-- **AND** 页面渲染 object-focus-missing 同款缺失态而非空白或崩溃
+- **THEN** 读面返回 HTTP 404 `{error:"object not found",kind,id}`，不伪造对象摘要
+- **AND** 目标页渲染 `object-focus-missing` 缺失态而非空白或崩溃
+
+#### Scenario: 对象存在时只读 Inspector 展示共享投影
+- **WHEN** 目标页 `?focus=<kind>:<id>` 指向一个存在且当前用户可见的对象
+- **THEN** 页面经 `GET /api/objects/:kind/:id` 渲染 `object-inspector`，字段来自 `summary`、边来自 `edges`（不另挑字段子集）
+- **AND** 读面失败或返回 404 时显式降级，不显示伪造摘要
 
 ### Requirement: 改版 SHALL 保持布局、pack 与移动端兼容
 
@@ -111,7 +116,7 @@ P3 实现 SHALL 在唯一权威 `lib/object-kinds.js` 登记 `project`、`sessio
 
 #### Scenario: pack 门控在区 tab 中保持生效
 - **GIVEN** 部署关闭文档能力且未安装 knowledge pack
-- **WHEN** 侧栏与区 tab 渲染
+- **WHEN** 侧栏五区渲染
 - **THEN** `knowledge` 不出现在知识资产区，直接访问 `/knowledge` 按既有规则重定向
 - **AND** `resources`（仍可见时）仍可进入，区默认落点回退到本区首个可见成员
 

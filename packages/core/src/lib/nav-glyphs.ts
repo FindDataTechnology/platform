@@ -34,6 +34,12 @@ export const NAV_GLYPH_IDS = {
   channels: "radio",
   zhiyu: "headset",
   blueprints: "drafting-compass",
+  workbench: "house",
+  office: "file-text",
+  abilities: "blocks",
+  domains: "boxes",
+  "product-blueprints": "map",
+  comm: "messages-square",
 } as const;
 
 /** Every glyph id the nav may wear. The client's id → component map is typed

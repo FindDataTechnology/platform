@@ -21,11 +21,11 @@ test.describe("live service @live", () => {
     expect(typeof body).toBe("object");
   });
 
-  test("deployed root routes to /chat", async ({ page }) => {
+  test("deployed root routes to /workbench", async ({ page }) => {
     await pinLocaleEn(page);
     const response = await page.goto("/", { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBeLessThan(400);
-    await expect(page).toHaveURL(/\/chat\/?$/, { timeout: 15000 });
+    await expect(page).toHaveURL(/\/workbench\/?$/, { timeout: 15000 });
   });
 
   test("deployed chat shell renders and WebSocket connects", async ({ page }) => {

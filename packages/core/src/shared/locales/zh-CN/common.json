@@ -60,7 +60,8 @@
     "labelValue": "{{label}}：{{value}}",
     "withCount": "{{label}}（{{count}}）",
     "withDetail": "{{label}}（{{detail}}）",
-    "parens": "（{{text}}）"
+    "parens": "（{{text}}）",
+    "objectFocusMissing": "该对象已不存在"
   },
   "nav": {
     "inbox": "待办",
@@ -105,7 +106,19 @@
     "projects": "项目",
     "comm": "交流中心",
     "primaryMobile": "主导航",
-    "more": "更多"
+    "more": "更多",
+    "workbench": "工作台",
+    "office": "文档",
+    "abilities": "能力",
+    "domains": "领域",
+    "product-blueprints": "产品蓝图",
+    "zone": {
+      "workbench": "工作台",
+      "chat": "对话",
+      "assets": "知识资产",
+      "capabilities": "能力供给",
+      "run": "运行协作"
+    }
   },
   "trace": {
     "title": "调用追踪",
@@ -8275,6 +8288,9 @@
       "facesLabel": "入口",
       "uses": "引用能力（{{count}}）",
       "readSolution": "查看方案"
+    },
+    "recruitment": {
+      "browse": "招聘投递"
     }
   },
   "recruitmentProvenance": {
@@ -8781,5 +8797,56 @@
       "load": "工作台首页读不到任何数据面（{{reason}}）"
     },
     "sourcePack": "功能集"
+  },
+  "workbench": {
+    "title": "工作台",
+    "subtitle": "今天要处理的事、正在跑的事、卡住的事，都在这一页。",
+    "refresh": "刷新",
+    "retry": "重试",
+    "loading": "读取中…",
+    "notLoaded": "未加载",
+    "asOf": "截至 {{time}} · 各来源独立刷新",
+    "viewAll": "查看全部",
+    "waiting": {
+      "title": "等我处理",
+      "high": "高优先级",
+      "empty": "现在没有等你处理的事项",
+      "emptyHint": "新的待办、审批或需要签字的卡片会出现在这里。",
+      "open": "去待办",
+      "actionFailed": "操作失败，请稍后重试",
+      "laneErrors": "有 {{n}} 个待办来源读取失败，结果可能不完整"
+    },
+    "active": {
+      "title": "正在进行",
+      "flows": "流转卡片",
+      "fleets": "智能体团队",
+      "inbox": "在途待办",
+      "cron": "自动化任务",
+      "count": "{{n}} 项"
+    },
+    "blocked": {
+      "title": "卡住异常",
+      "inboxLanes": "待办来源失败",
+      "machines": "离线或静默的机器",
+      "flows": "阻塞 / 失败的流转卡片",
+      "cron": "失败的自动化任务",
+      "none": "没有",
+      "sourceError": "读取失败"
+    },
+    "workspace": {
+      "title": "我的工作空间",
+      "projects": "项目",
+      "machines": "机器",
+      "resources": "最近成果",
+      "sessions": "最近对话",
+      "noProjects": "还没有项目",
+      "noResources": "还没有成果",
+      "noSessions": "还没有对话",
+      "untitledSession": "未命名对话",
+      "projectSessions": "{{n}} 对话",
+      "projectPending": "{{n}} 待签",
+      "machinesSummary": "{{online}} / {{total}} 在线",
+      "moreResources": "共 {{n}} 项成果"
+    }
   }
 }

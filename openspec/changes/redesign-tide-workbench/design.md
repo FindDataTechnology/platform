@@ -40,7 +40,7 @@
 - 为什么：slug 是公开 API；stored preset、部署/角色布局、`validateLanding()` 都按 slug 工作。把区塞进 resolver 会迫使所有 preset 迁移。
 - 做法：`NAV_ZONES = [{ id: "workbench", slugs: ["workbench","projects","inbox","tasks","flows"] }, { id: "chat", slugs: ["chat"] }, { id: "assets", slugs: ["knowledge","resources","memory","office"] }, { id: "capabilities", slugs: ["agents","tuning","apps","abilities","domains","product-blueprints"] }, { id: "run", slugs: ["machines","fleets","fleet","tide","channels","zhiyu","comm"] }]`。成员顺序按区定义，但渲染仍过滤 `resolvedLayout.nav`（隐藏成员不出现、不占位）；单成员区（chat）可直接入口。
 - `NAV_FAMILIES` 兼容：P1 可保留导出为从 zones 派生的旧形状，或删除展示调用；不在 preset/服务端协议里引用它。
-- 区默认落点：`workbench` → `/workbench`；`assets` → 本区首个可见成员（默认 `/knowledge`，受 knowledge 门控时自动落到 `/resources`）；`capabilities` → 默认 `/agents`（无市场时仍能打开素材市场空态）；`run` → 默认 `/machines`（desktop 或可配置）；`chat` → `/chat`。点击区按钮导航到默认落点，区内容顶部渲染 `ZoneTabs`（本区可见成员），直接访问任意成员 URL 时按路由反查所在 zone 与是否支持 `focus`。
+- 区默认落点：`workbench` → `/workbench`；`assets` → 本区首个可见成员（默认 `/knowledge`，受 knowledge 门控时自动落到 `/resources`）；`capabilities` → 默认 `/agents`（无市场时仍能打开素材市场空态）；`run` → 默认 `/machines`（desktop 或可配置）；`chat` → `/chat`。实现选择 **侧栏区内成员列表**（见 D7），不额外渲染内容区顶部 `ZoneTabs`，避免双份导航；点击区标题导航到本区首个可见成员，直接访问任意成员 URL 时按路由反查所在 zone 并标记活动态。
 
 ### D2 `workbench` 是新增 reserved slug；默认 landing 改为 `/workbench`
 
@@ -67,7 +67,7 @@
 **统一约束**：
 
 - 每个源有 `{status: "loading"|"ready"|"empty"|"error"|"disabled", asOf, data?, error?}`；一个源失败不影响其他块；无数据与失败严格区分，不显示假 0。
-- 首屏并发请求用 `AbortController`；轮询复用 60s 节奏（inbox/fleets now 既有 TTL），组件卸载/路由离开即取消；依赖 pack 门控的源（knowledge/memory/zhiyu）在配置关闭时不发请求。
+- 首屏并发请求各源独立 setState；轮询复用 60s 节奏，组件卸载/路由离开用 alive 标记丢弃过期响应；依赖 pack 门控的源（knowledge/memory/zhiyu）不由工作台请求（工作台只读 inbox/flows/fleets/machines/projects/resources/chat/cron 既有面）。
 - 页眉显示 `截至 HH:MM`；不使用“实时”文案。
 - 空态/错误态复用 `web/src/components/ui/states-kit.tsx` 的 `EmptyState`/`ErrorState`/`SkeletonList`；不新建样式体系。
 
@@ -76,27 +76,27 @@
 P1 工作台卡片先用现有 URL（`/projects`、`/chat/:id`、`/tasks`、`/flows`、`/machines`、`/resources`），不阻塞首页上线。P3 才扩展 `OBJECT_KINDS` 与 `/api/objects/:kind/:id`：
 
 - 新增 kind 地址：`project` → `/projects?focus=project:<id>`；`session` → `/chat/<id>`；`task` → `/tasks?focus=task:<id>`；`flow-card` → `/flows?focus=flow-card:<id>`；`machine` → `/machines?focus=machine:<id>`；`resource` → `/resources?focus=resource:<id>`。
-- 读面只读投影既有数据：`/api/projects` + overview、会话读取、cron 投影、`/api/flows/board`（或现有 card 读取）、`/api/machines`、`/api/resources/:id`。返回沿用 `{kind,id,label,status,raw,edges}`；未登记 kind/对象不存在均显式失败（`unavailable`），不伪造。
+- 读面只读投影既有数据：`/api/projects` + overview、会话读取、cron 投影、`/api/flows/board`（或现有 card 读取）、`/api/machines`、`/api/resources/:id`。返回沿用既有权威信封 `{kind,id,summary,edges}`（`runRef` 可选，summary 由 `projectSummary` 按注册表投影）；未登记 kind 返回 404 并列出 `kinds`，对象不存在/读取失败返回 404，越权返回 403——均不伪造摘要；关联字段内部（如 runRef/edge）才使用 `status:"unavailable"` 三态。
 - `web/src/lib/object-links.ts` 的 `objectUrl()` 扩展上下文参数（如 `projectId`），所有工作台/待办/搜索结果必须经它生成链接；目标页支持 `?focus=` 高亮/定位，缺失时渲染 `object-focus-missing` 同款状态。
 - `OBJECT_KINDS` 的 `summary` cap 与 forbidden key 校验继续生效；不把 `credential/token/apiKey` 等带进对象声明。
 
 ### D6 零入口修复与区首页
 
 - 在 P2 把 `product-blueprints`、`office`、`abilities`、`domains` 作为成员加入 zones；`abilities/board` 作为 `abilities` 子视图（页内入口，不新增 slug 也行）；`recruitment` 从领域方案页（`DomainsPage` 或 `DomainDetailPage`）增加上下文链接；`/boards/:line`、`/teams/directory` 保持详情/子视图链接。
-- 每个区 index / `ZoneTabs` 必须列出该区可见成员；对默认部署可见的 canonical 面，P2 补一条 e2e/静态检查：除公共/详情路由外，每个 zone 成员都能从 zone tabs 或区 index 点进，杜绝新的零入口。
+- 侧栏每区展开后的成员列表必须列出该区全部可见成员；`e2e/layout.spec.js` 对默认部署可见的 canonical 面逐个断言 `nav-<slug>` 可见，`e2e/workbench-redesign.spec.js` 再钉住 `office`/`abilities`/`domains`/`product-blueprints` 与领域页 `recruitment` 入口，杜绝新的零入口。
 - `blueprints` 继续退役：不加入 zones、不列入工厂 preset；`/blueprints` 仍重定向 Studio。
 
 ### D7 侧栏壳与会话区
 
-- 展开侧栏顶部渲染 5 个区入口（图标 + 文案 + 活动态；保留折叠 rail 的 5 个图标与分隔规则），当前区下方显示本区成员子项或由内容区顶部 `ZoneTabs` 承担；选择一种实现并在 e2e 固定，避免双份导航。
+- 展开侧栏顶部渲染 5 个区入口（图标 + 文案 + 活动态；保留折叠 rail 的 5 个图标与分隔规则），当前区下方显示本区成员子项（已选定的唯一实现，不在内容区重复渲染 `ZoneTabs`），并由 `e2e/nav-collapse.spec.js` / `e2e/app.spec.js` 固定，避免双份导航；单成员区（chat）直接作为该区入口渲染，不显示折叠按钮。
 - 会话列表保留：保持在侧栏下部（现有 Workspaces 区域、项目切换器、搜索、置顶/最近分组与右键菜单语义不变）。对话区只是把会话主面板与上下文显式化，不搬走既有会话能力。
 - 保留 `workbench` 定制按钮（`WorkbenchPanel`）与 Settings 按钮；`WorkbenchPanel`/`LayoutSection` 继续按 `resolvedLayout` 编辑 slug，但 UI 可按 `NAV_ZONES` 分组展示（P4 可选）。
-- 命令面板继续从 registry/zones 派生，新增 `/workbench` 与各成员跳转；不另建一份列表。
+- 命令面板已改为从 `NAV_ZONES` 分组派生（`CommandPalette.tsx`），包含 `/workbench` 与各区成员跳转；不另建一份列表。
 
 ### D8 移动端与测试约束
 
 - v1 不改 `MOBILE_PRIMARY_SLUGS`（web/miniapp/native 三端底栏仍是 `chat/projects/machines/inbox` + More）；web 的 More drawer 渲染五区，因此移动端仍可达全部面。P4 若要换成 `workbench`，需三端同步目的地与 `mobile-entries` parity gate。
-- 必改测试：`e2e/layout.spec.js` 的 canonical nav 顺序/数量、`nav-persistence`/`nav-collapse`/`sidebar-*`/`mobile-checkpoints*`；`test/mobile-entries.test.mjs` 若 slug 集变化需同步。新增：`WorkbenchPage` 四块渲染 + 单源失败不拖垮 e2e；`workbench` 纯函数单测（归一化/降级/去重）；P3 对象地址与 `/api/objects` 读面测试。
+- 必改测试已同步：`e2e/layout.spec.js` canonical nav 顺序/数量、`e2e/nav-collapse.spec.js` 五区折叠、`e2e/app.spec.js` 根路由 `/workbench`、`e2e/sidebar-collapse.spec.js`、`test/mobile-entries.test.mjs`、`test/agent-comm-center-page.test.mjs`。新增：`scripts/test-workbench-redesign.mjs`（工作台纯函数/降级/五区/六类对象地址/Inspector 静态契约）、`e2e/workbench-redesign.spec.js`（四块渲染、五区与旧路由、零入口、对象 focus 缺失态）、`scripts/test-objects-route.mjs` 既有读面回归。
 - 运行门：`node scripts/check-locales.mjs`（或 `npm run check:locales`）、web build/typecheck、相关 e2e；本 P0 只跑文档/openspec 校验与 `git diff --stat` 确认无运行时代码改动。
 
 ## Risks / Trade-offs

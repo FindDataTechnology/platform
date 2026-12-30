@@ -24,6 +24,7 @@ import { IS_DESKTOP } from "@/lib/environment";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { ObjectFocusBanner, ObjectFocusInspector, useObjectFocus } from "@/components/ObjectFocus";
 
 export interface TasksPageProps {
   send: (msg: ClientMessage) => void;
@@ -82,12 +83,14 @@ function TaskCard({
   onOpenSession,
   onEdit,
   onOpenFleet,
+  focused = false,
 }: {
   job: CronJob;
   send: TasksPageProps["send"];
   onOpenSession: (id: string) => void;
   onEdit: (job: CronJob) => void;
   onOpenFleet: (fleetId: string) => void;
+  focused?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -103,8 +106,9 @@ function TaskCard({
 
   return (
     <div
-      className="rounded-md border border-border bg-card p-4"
+      className={`rounded-md border bg-card p-4 ${focused ? "border-primary ring-2 ring-primary/30" : "border-border"}`}
       data-testid="cron-job"
+      data-focused={focused ? "true" : undefined}
       data-job-id={job.id}
       data-job-status={job.status}
       data-job-state={job.state ?? ""}
@@ -316,6 +320,14 @@ export function TasksPage({ send }: TasksPageProps) {
   const locale = i18n.language;
   const navigate = useNavigate();
   const jobs = useCronStore((s) => s.jobs);
+  const cronLoaded = useCronStore((s) => s.loaded);
+  const taskFocus = useObjectFocus("task");
+  const focusedTaskId = taskFocus.id;
+  const focusedJob = useMemo(
+    () => (focusedTaskId ? jobs.find((j) => j.id === focusedTaskId) ?? null : null),
+    [jobs, focusedTaskId],
+  );
+  const [appliedFocus, setAppliedFocus] = useState<string | null>(null);
   const lastError = useCronStore((s) => s.lastError);
   const clearError = useCronStore((s) => s.clearError);
   const presets = useChatStore((s) => s.presets);
@@ -596,6 +608,18 @@ export function TasksPage({ send }: TasksPageProps) {
   const pageCount = Math.max(1, Math.ceil(filteredJobs.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pageJobs = filteredJobs.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  // ?focus=task:<id> — make the targeted job visible even if a filter/page hid
+  // it; missing only once the cron snapshot has actually arrived.
+  useEffect(() => {
+    if (!focusedTaskId || !focusedJob || appliedFocus === focusedTaskId) return;
+    const idx = jobs.findIndex((j) => j.id === focusedTaskId);
+    setSourceFilter("all");
+    setProjectFilter("all");
+    setSearch("");
+    setPage(Math.max(0, Math.floor(idx / PAGE_SIZE)));
+    setAppliedFocus(focusedTaskId);
+  }, [focusedTaskId, focusedJob, appliedFocus, jobs]);
+  const taskFocusMissing = Boolean(focusedTaskId) && cronLoaded && !focusedJob;
   const openFleet = (fleetId: string) => navigate(`/fleets/${encodeURIComponent(fleetId)}`);
   // The new-user guide only belongs to an actually-empty "my automations"
   // view; a narrowed search or project filter is "no match", not "no tasks".
@@ -663,6 +687,8 @@ export function TasksPage({ send }: TasksPageProps) {
       }
     >
       <div className="space-y-4">
+        <ObjectFocusBanner show={taskFocusMissing} />
+        <ObjectFocusInspector kind="task" id={focusedTaskId} skip={taskFocusMissing} />
         {formOpen && (
           <div className="rounded-md border border-border bg-card p-4" data-testid="cron-form">
             {/* Templates: one-click prefills (spec: scheduled-tasks-ui). */}
@@ -965,6 +991,7 @@ export function TasksPage({ send }: TasksPageProps) {
                 onOpenSession={openSession}
                 onEdit={startEdit}
                 onOpenFleet={openFleet}
+                focused={job.id === focusedTaskId}
               />
             ))}
             {filteredJobs.length > PAGE_SIZE ? (

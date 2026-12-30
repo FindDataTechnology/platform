@@ -95,9 +95,9 @@ test("deployment default applies when no role speaks", () => {
   assert.equal(r.landing, "/apps");
 });
 
-test("nothing declared anywhere lands on chat", () => {
+test("nothing declared anywhere lands on the factory workbench", () => {
   assert.equal(resolveLayout({}, {}).landing, FACTORY_LANDING);
-  assert.equal(resolveLayout({}, {}).landing, "/chat");
+  assert.equal(resolveLayout({}, {}).landing, "/workbench");
 });
 
 test("the user layer outranks the role layer", () => {
@@ -189,9 +189,9 @@ test("administrators ignore role landings but still honour the deployment defaul
   assert.equal(user.landing, "/boards/lex");
 });
 
-test("an admin with only a role landing lands on chat", () => {
+test("an admin with only a role landing lands on the factory workbench", () => {
   const r = resolveLayout({ role: { landing: "/boards/lex" } }, { authOn: true, isAdmin: true, boardLines: SERVED });
-  assert.equal(r.landing, "/chat");
+  assert.equal(r.landing, "/workbench");
 });
 
 // ── Factory + recipe invariants ─────────────────────────────────────────────

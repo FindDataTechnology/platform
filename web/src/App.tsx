@@ -66,6 +66,9 @@ function writeNavState(state: NavState): void {
   }
 }
 
+const WorkbenchPage = lazy(() =>
+  import("@/pages/WorkbenchPage").then((m) => ({ default: m.WorkbenchPage })),
+);
 const FacetComponentsSentinel = lazy(() =>
   import("@/pages/FacetComponentsSentinel").then((m) => ({ default: m.FacetComponentsSentinel })),
 );
@@ -566,6 +569,9 @@ export default function App() {
                 cannot make. Unmatched paths land the same way, so a stale
                 bookmark cannot bypass the role's first screen. */}
             <Route path="/" element={<LandingGate />} />
+            {/* 工作台首页 (redesign-tide-workbench D2): the default landing and the
+                five-zone IA's first door. All legacy routes below stay valid. */}
+            <Route path="/workbench" element={<WorkbenchPage />} />
             {/* One route with an OPTIONAL session param: navigating /chat ↔
                 /chat/:id must NOT remount ChatPage — a remount re-runs the
                 deep-link effect, which re-sends switch_session and fights the

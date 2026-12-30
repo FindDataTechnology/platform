@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { QrCode } from "@/components/settings/QrCode";
 import { deriveConvergence, type ConvergenceState } from "@/lib/machine-convergence";
 import { Input } from "@/components/ui/input";
+import { ObjectFocusBanner, ObjectFocusInspector, useObjectFocus } from "@/components/ObjectFocus";
 
 interface Health {
   silence: "online" | "silent" | "never_reported";
@@ -436,6 +437,10 @@ function PairingDialog({ onClose, t }: { onClose: () => void; t: (k: string, o?:
 export function MachinesPage() {
   const { t } = useTranslation();
   const [machines, setMachines] = useState<MachineRow[] | null>(null);
+  const machineFocus = useObjectFocus("machine");
+  const focusedMachineId = machineFocus.id;
+  const machineFocusMissing =
+    Boolean(focusedMachineId) && machines !== null && !machines.some((m) => m.deviceId === focusedMachineId);
   const [rosterCode, setRosterCode] = useState<string | null>(null);
   const [isAdminView, setIsAdminView] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -637,6 +642,8 @@ export function MachinesPage() {
       }
     >
 
+      <ObjectFocusBanner show={machineFocusMissing} />
+      <ObjectFocusInspector kind="machine" id={machineFocus.id} skip={machineFocusMissing} />
       {rosterCode ? (
         <ErrorState
           data-testid="machines-error"
@@ -659,8 +666,11 @@ export function MachinesPage() {
               <Button variant="bare"
                 type="button"
                 onClick={() => setOpenId(m.deviceId)}
-                className="flex w-full items-center justify-between rounded border border-border px-4 py-3 text-left hover:bg-muted/40"
+                className={`flex w-full items-center justify-between rounded border px-4 py-3 text-left hover:bg-muted/40 ${
+                  m.deviceId === focusedMachineId ? "border-primary ring-2 ring-primary/30" : "border-border"
+                }`}
                 data-testid={`machine-row-${m.deviceId}`}
+                data-focused={m.deviceId === focusedMachineId ? "true" : undefined}
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">

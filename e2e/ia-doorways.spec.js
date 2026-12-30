@@ -14,13 +14,13 @@ import { pinLocaleEn } from "./helpers.js";
 // the merged/relocated routes keep their legacy addresses resolving.
 
 test.describe("every work surface has a door", () => {
-  test("调优 is a nav entry in the build family", async ({ page }) => {
+  test("调优 is a nav entry in the capabilities zone", async ({ page }) => {
     await pinLocaleEn(page);
     await page.goto("/chat");
     const tuning = page.getByTestId("nav-tuning");
     await expect(tuning).toBeVisible({ timeout: 15000 });
     await expect(tuning).toHaveAttribute("href", "/tuning");
-    await expect(page.getByTestId("nav-family-build")).toContainText("Tuning");
+    await expect(page.getByTestId("nav-zone-group-capabilities")).toContainText("Tuning");
     await tuning.click();
     await expect(page.getByTestId("tuning-page")).toBeVisible();
     await expect(page).toHaveURL(/\/tuning$/);
@@ -32,7 +32,7 @@ test.describe("every work surface has a door", () => {
     // point at beyond 模型, which is a plain Settings section. No rows exist now.
     await pinLocaleEn(page);
     await page.goto("/chat");
-    await expect(page.getByTestId("nav-family-build-shortcuts")).toHaveCount(0);
+    await expect(page.getByTestId("nav-zone-group-capabilities-shortcuts")).toHaveCount(0);
     // 模型 is still reachable as configuration.
     await page.goto("/settings/models");
     await expect(page.getByTestId("settings-panel")).toHaveAttribute("data-section", "models");
@@ -45,12 +45,12 @@ test.describe("every work surface has a door", () => {
     await expect(page.getByTestId("settings-panel")).toHaveAttribute("data-section", "delegation");
   });
 
-  test("渠道 left Settings for the access family and answers at /channels", async ({ page }) => {
+  test("渠道 left Settings for the run zone and answers at /channels", async ({ page }) => {
     await pinLocaleEn(page);
     await page.goto("/chat");
     const channels = page.getByTestId("nav-channels");
     await expect(channels).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId("nav-family-access")).toContainText("Channels");
+    await expect(page.getByTestId("nav-zone-group-run")).toContainText("Channels");
     await channels.click();
     await expect(page.getByTestId("bots-page")).toBeVisible();
     // The old Settings addresses hand over to the nav surface instead of
