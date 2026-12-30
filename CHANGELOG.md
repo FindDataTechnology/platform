@@ -2,6 +2,8 @@
 
 #### Changed
 
+- 修 `goal continue` 对 paused / completed goal 的误导提示（`lib/goal-loop-work-adapter.js` + `facet/cli/goal-commands.mjs`）：`harnessWaitInfo` 无 open round 时按 goal 状态命名原因（`goal_paused` + `pauseReason` / `goal_completed` / `no_open_round`）；continue 提示改为 paused → 用 `facet goal resume`、completed → 用 `facet goal add-candidate`（此前一律报 `no_open_round` 并让用户去 `goal drive`，对 paused goal 是 no-op）。
+- live：第三个被缺陷四误杀的 `fleet-xinru3-v5` resume 后 round 2 a1 真撞 `stopReason unknown` → `harness_blocked(transient)` → `-h1` 交付 `cab6985` → 合并 `70455b9`（中央 53/53），三台误伤 goal 全部恢复；bundle `79b85ba1b1b97101` 控制器 + 三台 Windows 同版铺开，铺后冒烟 `fleet-winadmin-v7` → `8c08b38`→合并 `163973d`，中央 56/56。
 - 修 `goal resume` 之后立刻 `budget_exhausted`：resume 会把 paused 的 round 记为 `cancelled (resumed)`，而 `computeGoalStats.totalRounds` 把 cancelled 轮也算进 `maxRounds` 预算，`maxRounds:1` 的 goal 一 resume 下一拍就又被暂停（实测 `fleet-xinru3-v8`）。`computeGoalStats` 新增 `budgetedRounds`（非 cancelled），`roundsRemaining` 与 `decideNextAction` 的 `budget_exhausted` 判定改用它；新开轮 `roundNumber = max(roundNumber)+1`（`lib/goal-loop.js`）。
 - 修 goal-loop 轮次卡与 work 内核额度重排的双重状态机（`lib/goal-loop-work-adapter.js`）：内核 `79592f5f00` 把一次性卡 `quota_exhausted` 改成 `pending + nextAt(+30s)` 重排（≤2 次），adapter 只看 `waiting_work` 就 break → round 不记 `harness_blocked`、`-hN` 不涨、到点内核又跑一遍。现在 `runNow` 后若见 `pending + lastRunState=predicate_failed + failureClass=quota_exhausted`，先 `workEngine.cancel` 取消重排卡（防节点 work tick 二次执行），再走既有 `harness_blocked`（同 session、不吃 attempt、`-hN`）。
 - live：控制器换 bundle `007c7cf2b373ac71` 后，之前被误杀的两个 paused goal `fleet-xinru3-v8`/`fleet-xinru3-v7` `goal resume` → 控制器自动开 round 2 → 均 `local_green,ci_green` 并合并（`ba5a693→31cb1c8`、`830e18e→db1a6a2`），中央 `node --test` 50/50（见 `docs/verification/cross-machine-git-delivery.md` 第十轮）。
