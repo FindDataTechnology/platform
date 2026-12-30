@@ -12,7 +12,7 @@
 //
 //   node --test test/context-surface-acp.test.mjs
 
-import { describe, it } from "node:test";
+import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -46,6 +46,9 @@ function skillContentsFor(paths) {
 }
 
 describe("materializeAcpWorkspace context surface (1.2)", () => {
+  before(() => { process.env.FACET_CONTEXT_LANDING = "degrade"; });
+  after(() => { delete process.env.FACET_CONTEXT_LANDING; });
+
   it("claude-code: lands CLAUDE.md + .claude/skills, receipt sections target the real paths", () => {
     const root = mkdtempSync(join(tmpRoot, "claude-"));
     const spec = materializeAcpWorkspace({
