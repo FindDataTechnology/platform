@@ -194,10 +194,6 @@ export function validateAbilityManifest(manifest) {
           fail(`i18n locale '${locale}' must be a lower-case BCP-47 tag`, entry, "ABILITY_I18N_INVALID");
           continue;
         }
-        if (locale === "zh" || locale.startsWith("zh-")) {
-          fail(`i18n may not declare '${locale}' — Chinese is the main track and lives in the base fields`, entry, "ABILITY_I18N_INVALID");
-          continue;
-        }
         const block = manifest.i18n[locale];
         if (!isObj(block)) {
           fail("i18n locale block must be an object of display-field overrides", entry, "ABILITY_I18N_INVALID");

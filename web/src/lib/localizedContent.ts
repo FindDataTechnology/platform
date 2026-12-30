@@ -1,8 +1,10 @@
 // Locale-aware display helpers for ability / domain catalog content.
 //
-// Chinese is the main track (base fields). Optional `i18n` blocks keyed by
-// lower-case BCP-47 tags carry overrides. Resolution order for non-Chinese:
-// requested locale -> primary subtag -> en -> legacy `*_en` -> zh base.
+// Base fields are the default display text. Optional `i18n` blocks keyed by
+// lower-case BCP-47 tags carry overrides for any locale, including zh/zh-*.
+// Resolution order:
+// requested locale -> primary subtag -> en -> legacy `*_en` -> base (zh
+// locales without a zh overlay fall back to the base instead of English).
 export type LocalizedTextBlock = {
   name?: string;
   label?: string;
@@ -28,11 +30,21 @@ function textAt(block: LocalizedTextBlock | undefined, field: string): string {
 }
 
 function blockAt(map: LocalizedFieldMap | null | undefined, locale: string): LocalizedTextBlock | null {
-  if (!map || typeof map !== "object" || locale === "zh") return null;
+  if (!map || typeof map !== "object" || !locale) return null;
+  // BCP-47 tags are case-insensitive: match `zh-CN` in a user manifest for a
+  // normalized `zh-cn` query (and same for the primary subtag fallback).
   const exact = map[locale];
   if (exact && typeof exact === "object") return exact;
+  for (const [key, value] of Object.entries(map)) {
+    if (key.toLowerCase() === locale && value && typeof value === "object") return value;
+  }
   const primary = locale.split("-")[0] ?? "";
-  if (primary && primary !== locale && map[primary] && typeof map[primary] === "object") return map[primary];
+  if (primary && primary !== locale) {
+    if (map[primary] && typeof map[primary] === "object") return map[primary];
+    for (const [key, value] of Object.entries(map)) {
+      if (key.toLowerCase() === primary && value && typeof value === "object") return value;
+    }
+  }
   return null;
 }
 
@@ -51,9 +63,9 @@ export function pickLocalizedText({
 }): string {
   const baseText = typeof base === "string" ? base : "";
   const tag = normalizeUiLocale(locale);
-  if (tag.startsWith("zh")) return baseText;
   const requested = textAt(blockAt(i18n, tag) ?? undefined, field);
   if (requested) return requested;
+  if (tag === "zh" || tag.startsWith("zh-")) return baseText;
   const en = textAt(blockAt(i18n, "en") ?? undefined, field);
   if (en) return en;
   if (typeof legacyEn === "string" && legacyEn.trim()) return legacyEn;
