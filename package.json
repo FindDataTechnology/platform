@@ -27,6 +27,7 @@
     "check:ability-portfolio": "node scripts/ability-portfolio-audit.mjs",
     "check:domain-documents": "node scripts/check-domain-documents.mjs",
     "check:tokens-usage": "node scripts/check-token-usage.mjs",
+    "check:dashboards": "node scripts/check-dashboard-specs.mjs",
     "check:domain-docs-patrol": "node scripts/domain-docs-patrol.mjs --strict",
     "domain-docs:patrol": "node scripts/domain-docs-patrol.mjs --enqueue",
     "import:mobile-evidence": "node scripts/tide-import-mobile-evidence.mjs",
