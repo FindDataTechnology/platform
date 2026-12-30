@@ -6,9 +6,12 @@
   "module": "data-surfaces",
   "summary": "目录/语料数据面实现与契约测试已落地。",
   "evidence": [
-    "lib/gov-stream-diff.js",
-    "lib/gov-stream-diff.test.mjs",
-    "scripts/test-gov-politics-stories.mjs"
+    "path:lib/gov-stream-diff.js",
+    "path:lib/gov-stream-diff.test.mjs",
+    "path:scripts/test-gov-politics-stories.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/gov-stream-diff.test.mjs"
+  ]
 }

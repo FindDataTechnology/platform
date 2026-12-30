@@ -6,10 +6,13 @@
   "module": "analysis-abilities",
   "summary": "领域分析能力实现与故事测试已落地。",
   "evidence": [
-    "lib/investment-alert-backtest.js",
-    "lib/investment-dashboard-caliber.js",
-    "scripts/test-investment-research-stories.mjs",
-    "product-blueprints/investment-research.yaml"
+    "path:lib/investment-alert-backtest.js",
+    "path:lib/investment-dashboard-caliber.js",
+    "path:scripts/test-investment-research-stories.mjs",
+    "path:product-blueprints/investment-research.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/investment-alert-backtest.test.mjs lib/investment-dashboard-caliber.test.mjs"
+  ]
 }

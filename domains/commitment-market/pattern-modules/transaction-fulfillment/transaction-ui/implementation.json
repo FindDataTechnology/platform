@@ -6,9 +6,9 @@
   "module": "transaction-ui",
   "summary": "领域交易工作台/产品入口证据（产品仓 + 平台实例）。",
   "evidence": [
-    "../fd-commitment-registry",
-    "objects/instances/commitment-market-solution/instance.json",
-    "scripts/test-commitment-market-stories.mjs"
+    "external:../fd-commitment-registry",
+    "path:objects/instances/commitment-market-solution/instance.json",
+    "path:scripts/test-commitment-market-stories.mjs"
   ],
   "updated": "2026-12-31"
 }

@@ -6,9 +6,12 @@
   "module": "calibration",
   "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
   "evidence": [
-    "lib/marketing-calibration.js",
-    "lib/marketing-calibration.test.mjs",
-    "product-blueprints/marketing.yaml"
+    "path:lib/marketing-calibration.js",
+    "path:lib/marketing-calibration.test.mjs",
+    "path:product-blueprints/marketing.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/marketing-calibration.test.mjs"
+  ]
 }

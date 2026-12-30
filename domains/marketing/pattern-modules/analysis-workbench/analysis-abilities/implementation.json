@@ -6,10 +6,10 @@
   "module": "analysis-abilities",
   "summary": "领域分析能力实现与故事测试已落地。",
   "evidence": [
-    "lib/marketing-lead-campaign.js",
-    "lib/marketing-campaign-review.js",
-    "scripts/test-marketing-signal-to-lead-campaign.mjs",
-    "product-blueprints/marketing.yaml"
+    "path:lib/marketing-lead-campaign.js",
+    "path:lib/marketing-campaign-review.js",
+    "path:scripts/test-marketing-signal-to-lead-campaign.mjs",
+    "path:product-blueprints/marketing.yaml"
   ],
   "updated": "2026-12-31"
 }

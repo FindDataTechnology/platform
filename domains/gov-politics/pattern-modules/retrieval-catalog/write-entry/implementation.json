@@ -6,9 +6,12 @@
   "module": "write-entry",
   "summary": "订阅/导出/保存检索等写入口实现与测试已落地。",
   "evidence": [
-    "lib/gov-watermark-api.js",
-    "lib/gov-research-dataset-export.js",
-    "scripts/test-gov-politics-stories.mjs"
+    "path:lib/gov-watermark-api.js",
+    "path:lib/gov-research-dataset-export.js",
+    "path:scripts/test-gov-politics-stories.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/gov-watermark-api.test.mjs lib/gov-research-dataset-export.test.mjs"
+  ]
 }

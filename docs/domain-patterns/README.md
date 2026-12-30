@@ -103,6 +103,8 @@
 
 **模块实现状态**：`scaffold` 只生成模块占位与受管清单，不伪造通过证据；`verify` 以 `moduleFiles.pending/implemented` 区分“骨架已落盘”与“模块已实现”。2026-12-31 已为 15 个已 pin 领域全部 67 个模块补齐 `implementation.json` 实现证据（指向本仓真实实现/测试、兄弟产品仓入口与领域实例，或 blueprint ready 故事），当前 `module-pending=0 module-implemented=67`；后续新增模块仍应按同一证据格式登记，不伪造实现。
 
+`implementation.json` 证据条目约定：`path:<repo-relative-path>`（本仓文件，必须存在，`verify`/巡检会校验）、`external:<sibling-path>`（兄弟产品仓入口或仅私有快照存在的探测脚本，CI 不要求存在）、`story:<blueprint-story-id>`（蓝图 ready 故事）。可选 `checks: [command]` 为模块可复跑的验证命令：`node scripts/check-domain-pattern-modules.mjs` 校验所有证据形状与本地路径，加 `--run` 去重复跑全部 `checks`（任一失败即判该模块不 ok 并退出非 0）；`npm run check:domain-patterns:suite` 串起严格门 + 模块证据巡检 `--run` + 领域范式 54 条测试，`.github/workflows/ci.yml` 的 gates job 已接入同一条门禁。
+
 ## 6. 与现有机制的衔接
 
 - 领域蓝图：`product-blueprints/<domain>.yaml`（15 个领域已声明 `pattern`，2 个领域在对照表带期限豁免）；
@@ -141,9 +143,11 @@
 ## 10. 试点与铺开状态（2026-12-31）
 
 **代码与门禁**
-- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern`（支持 `scaffold` 联动）/ `applyAllDomainPatterns`、`collectDomainPatternModuleCoverage`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `migrateBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；声明式验收门 `PATTERN_CHECK_KINDS` 与通用 `evaluateDeclarativeCheck`；验门缺口 `collectDomainPatternGateGaps` / `enqueueDomainPatternGateChanges`；模块骨架 `planModuleScaffold` / `applyModuleScaffold` / `applyAllModuleScaffolds`；受管生成文件 `buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile`；
+- `lib/domain-pattern.js`：范式对象加载/校验（`domain-pattern/v1`）、对照表与蓝图 pin 门禁、构造器 `planDomainPattern` / `verifyDomainPattern` / `verifyAllDomainPatterns` / `applyDomainPattern`（支持 `scaffold` 联动）/ `applyAllDomainPatterns`、`collectDomainPatternModuleCoverage`、`pinBlueprintPatternText` / `upgradeBlueprintPatternText` / `migrateBlueprintPatternText` / `updateMapPatternPinText`、`diffPatternVersions` / `diffDomainPatternPin`；声明式验收门 `PATTERN_CHECK_KINDS` 与通用 `evaluateDeclarativeCheck`；验门缺口 `collectDomainPatternGateGaps` / `enqueueDomainPatternGateChanges`；模块骨架 `planModuleScaffold` / `applyModuleScaffold` / `applyAllModuleScaffolds`；模块证据巡检 `auditDomainPatternModuleEvidence`；受管生成文件 `buildGeneratedHeader` / `parseGeneratedMarker` / `checkManagedWrite` / `renderManagedFile`；
 - `scripts/domain-pattern.mjs`：`list / validate / plan / verify (--domain <id> | --all) / apply (--domain <id> | --all) [--write] [--upgrade] [--migrate] [--scaffold]（dry-run 按目标 pin 预览模块/契约改写）/ diff (--domain <id> | <id>@<from> <id>@<to>) [--json] [--repo <dir>]`；`verify --all` 输出 17 领域组合视图（ok/gap/exempt/unpinned、各领域通过门数与未过门列表，含 item 豁免计数 `gatesExempt`），`--json` 输出 `domain-pattern-portfolio/v1`；`apply --all` 对全部非豁免领域批量执行构造器（缺 pin 补登、落后 pin 升级、按对照表迁移），豁免领域跳过；`apply --migrate` 在对照表已换范式但蓝图仍为旧 pin 时按对照表迁移蓝图 pin（可跨范式 id，version+1/updated/history，不改对照表）；`diff` 输出两个范式版本之间各节 added/removed/changed/unchanged 明细，`diff --domain <id>` 直接对比领域当前 pin 与最新版本；
 - `scripts/check-domain-patterns.mjs`（`npm run check:domain-patterns`，支持 `--repo <dir>` 与 `--json`）：校验 5 套范式 / 10 个版本（含 changelog/唯一 module 与 gate id/各节非空/声明式 check）、17 领域对照表、蓝图 pin 与版本落后（`BLUEPRINT_PATTERN_OUTDATED` 与 `BLUEPRINT_PATTERN_DEPRECATED` warning，`behind` 计数；`--strict` 下未 pin、落后或模块文件未齐（`collectDomainPatternModuleCoverage`）均失败）；
+- `scripts/check-domain-pattern-modules.mjs`（`npm run check:domain-patterns:modules`，支持 `--run` / `--repo <dir>` / `--json` / `--timeout <ms>`）：遍历所有模块 `implementation.json`，校验 `path:` 证据存在、`external:`/`story:` 形状合法；`--run` 去重复跑模块 `checks` 命令并报告回退，输出 `domain-pattern-module-evidence-audit/v1`；
+- `lib/domain-pattern.js` 的 `auditDomainPatternModuleEvidence` 提供同一巡检内核，测试覆盖失效路径、空证据、`story/external` 放行与 `checks` 失败判定；
 - item 级豁免、受管生成文件写保护、`scaffold` 与 `gaps --enqueue` 已由测试覆盖（过期/重复/未知 item 校验、`exempt` 计入 `ok`、标记解析与覆盖边界、dry-run/写入/幂等/重写/拒绝覆盖、全量跳过豁免领域、缺口收集与幂等入队、声明式验门规则评估与非法声明校验）；
 - `lib/domain-pattern.test.mjs`（36 条测试）+ `scripts/domain-docs-patrol.test.mjs`（6 条）+ 新增 `lib/transaction-lifecycle.test.mjs`（7 条）/ `lib/ontology-declaration-diff.test.mjs`（3 条）/ `lib/marketing-calibration.test.mjs`（2 条），合计 54 条。
 

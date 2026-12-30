@@ -6,10 +6,10 @@
   "module": "data-surfaces",
   "summary": "目录/语料数据面实现与契约测试已落地。",
   "evidence": [
-    "../fd-industry-data/edu_catalog/tools.py",
-    "../fd-industry-data/tests/test_edu_catalog_surface.py",
-    "scripts/test-education-public-catalog-stories.mjs",
-    "scripts/test-education-empty-vs-error.mjs"
+    "external:../fd-industry-data/edu_catalog/tools.py",
+    "external:../fd-industry-data/tests/test_edu_catalog_surface.py",
+    "external:scripts/test-education-public-catalog-stories.mjs",
+    "path:scripts/test-education-empty-vs-error.mjs"
   ],
   "updated": "2026-12-31"
 }

@@ -6,9 +6,9 @@
   "module": "transaction-ui",
   "summary": "领域交易工作台/产品入口证据（产品仓 + 平台实例）。",
   "evidence": [
-    "../fd-paper-trading",
-    "objects/instances/securities-trading-solution/instance.json",
-    "scripts/test-securities-trading-stories.mjs"
+    "external:../fd-paper-trading",
+    "path:objects/instances/securities-trading-solution/instance.json",
+    "path:scripts/test-securities-trading-stories.mjs"
   ],
   "updated": "2026-12-31"
 }

@@ -6,10 +6,13 @@
   "module": "data-sources",
   "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
   "evidence": [
-    "lib/investment-series-registry.js",
-    "lib/investment-caliber-diff.js",
-    "scripts/test-investment-research-stories.mjs",
-    "product-blueprints/investment-research.yaml"
+    "path:lib/investment-series-registry.js",
+    "path:lib/investment-caliber-diff.js",
+    "path:scripts/test-investment-research-stories.mjs",
+    "path:product-blueprints/investment-research.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/investment-caliber-diff.test.mjs lib/investment-series-registry.test.mjs"
+  ]
 }

@@ -6,10 +6,10 @@
   "module": "workbench-ui",
   "summary": "工作台入口与领域页面证据（产品仓页面 + 平台领域入口/实例）。",
   "evidence": [
-    "../fd-marketing-web",
-    "web/public/domains.json",
-    "web/src/pages/DomainDetailPage.tsx",
-    "objects/instances/marketing-solution/instance.json"
+    "external:../fd-marketing-web",
+    "path:web/public/domains.json",
+    "path:web/src/pages/DomainDetailPage.tsx",
+    "path:objects/instances/marketing-solution/instance.json"
   ],
   "updated": "2026-12-31"
 }

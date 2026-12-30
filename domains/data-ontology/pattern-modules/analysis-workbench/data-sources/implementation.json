@@ -6,10 +6,13 @@
   "module": "data-sources",
   "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
   "evidence": [
-    "lib/ontology-declaration-diff.js",
-    "lib/ontology-declaration-diff.test.mjs",
-    "lib/facet-metric-ontology.js",
-    "product-blueprints/data-ontology.yaml"
+    "path:lib/ontology-declaration-diff.js",
+    "path:lib/ontology-declaration-diff.test.mjs",
+    "path:lib/facet-metric-ontology.js",
+    "path:product-blueprints/data-ontology.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/ontology-declaration-diff.test.mjs"
+  ]
 }

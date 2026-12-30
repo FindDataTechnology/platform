@@ -6,9 +6,9 @@
   "module": "search-ui",
   "summary": "检索前端入口证据（产品仓 + 平台领域入口/实例）。",
   "evidence": [
-    "../fd-zhengxin",
-    "web/public/domains.json",
-    "objects/instances/gov-politics-solution/instance.json"
+    "external:../fd-zhengxin",
+    "path:web/public/domains.json",
+    "path:objects/instances/gov-politics-solution/instance.json"
   ],
   "updated": "2026-12-31"
 }

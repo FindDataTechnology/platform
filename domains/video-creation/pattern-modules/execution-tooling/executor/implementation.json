@@ -6,9 +6,12 @@
   "module": "executor",
   "summary": "渲染执行器与任务队列实现及测试已落地。",
   "evidence": [
-    "lib/video-creation-job-queue.js",
-    "lib/video-creation-job-queue.test.mjs",
-    "scripts/video-render.mjs"
+    "path:lib/video-creation-job-queue.js",
+    "path:lib/video-creation-job-queue.test.mjs",
+    "path:scripts/video-render.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/video-creation-job-queue.test.mjs"
+  ]
 }

@@ -6,10 +6,10 @@
   "module": "entry-page",
   "summary": "对外入口页与线上探测证据已落地。",
   "evidence": [
-    "scripts/test-serious-social-stories.mjs",
-    "../fd-official-web-tide",
-    "objects/instances/serious-social-solution/instance.json",
-    "product-blueprints/serious-social.yaml"
+    "path:scripts/test-serious-social-stories.mjs",
+    "external:../fd-official-web-tide",
+    "path:objects/instances/serious-social-solution/instance.json",
+    "path:product-blueprints/serious-social.yaml"
   ],
   "updated": "2026-12-31"
 }

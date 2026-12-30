@@ -6,9 +6,9 @@
   "module": "search-ui",
   "summary": "检索前端入口证据（产品仓 + 平台领域入口/实例）。",
   "evidence": [
-    "../fd-lex",
-    "web/public/domains.json",
-    "product-blueprints/serious-text.yaml"
+    "external:../fd-lex",
+    "path:web/public/domains.json",
+    "path:product-blueprints/serious-text.yaml"
   ],
   "updated": "2026-12-31"
 }

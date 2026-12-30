@@ -6,9 +6,9 @@
   "module": "write-entry",
   "summary": "订阅/导出/保存检索等写入口实现与测试已落地。",
   "evidence": [
-    "scripts/test-education-learner-mastery-stories.mjs",
-    "product-blueprints/education.yaml",
-    "objects/instances/education-solution/instance.json"
+    "path:scripts/test-education-learner-mastery-stories.mjs",
+    "path:product-blueprints/education.yaml",
+    "path:objects/instances/education-solution/instance.json"
   ],
   "updated": "2026-12-31"
 }

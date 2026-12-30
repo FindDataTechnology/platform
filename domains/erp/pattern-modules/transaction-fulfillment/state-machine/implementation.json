@@ -6,11 +6,14 @@
   "module": "state-machine",
   "summary": "统一交易状态机核心 lib/transaction-lifecycle.js 已实现并覆盖本领域 preset。",
   "evidence": [
-    "lib/transaction-lifecycle.js",
-    "lib/transaction-lifecycle.test.mjs",
-    "product-blueprints/erp.yaml",
-    "scripts/test-erp-stories.mjs",
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/erp.yaml",
+    "path:scripts/test-erp-stories.mjs",
     "story:us-erp-order-lifecycle"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs"
+  ]
 }

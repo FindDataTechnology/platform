@@ -6,10 +6,13 @@
   "module": "write-entry",
   "summary": "订阅/导出/保存检索等写入口实现与测试已落地。",
   "evidence": [
-    "lib/legal-text-saved-search.js",
-    "lib/legal-text-saved-search.test.js",
-    "lib/legal-text-citation-export.js",
-    "scripts/test-serious-text-stories.mjs"
+    "path:lib/legal-text-saved-search.js",
+    "path:lib/legal-text-saved-search.test.js",
+    "path:lib/legal-text-citation-export.js",
+    "path:scripts/test-serious-text-stories.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/legal-text-saved-search.test.js lib/legal-text-citation-export.test.js"
+  ]
 }

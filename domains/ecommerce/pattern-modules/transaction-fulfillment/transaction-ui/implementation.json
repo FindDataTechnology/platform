@@ -6,9 +6,9 @@
   "module": "transaction-ui",
   "summary": "领域交易工作台/产品入口证据（产品仓 + 平台实例）。",
   "evidence": [
-    "../fd-shop-directory",
-    "../fd-erp-vertical-api",
-    "objects/instances/ecommerce-solution/instance.json"
+    "external:../fd-shop-directory",
+    "external:../fd-erp-vertical-api",
+    "path:objects/instances/ecommerce-solution/instance.json"
   ],
   "updated": "2026-12-31"
 }

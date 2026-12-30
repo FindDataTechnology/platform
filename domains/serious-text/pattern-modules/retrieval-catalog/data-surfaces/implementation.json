@@ -6,9 +6,12 @@
   "module": "data-surfaces",
   "summary": "目录/语料数据面实现与契约测试已落地。",
   "evidence": [
-    "lib/legal-text-corpus.json",
-    "lib/legal-text-caliber.js",
-    "scripts/test-serious-text-stories.mjs"
+    "path:lib/legal-text-corpus.json",
+    "path:lib/legal-text-caliber.js",
+    "path:scripts/test-serious-text-stories.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/legal-text-caliber.test.js"
+  ]
 }

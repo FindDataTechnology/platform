@@ -6,9 +6,9 @@
   "module": "tool-ui",
   "summary": "视频创作入口与平台实例证据已落地。",
   "evidence": [
-    "web/public/domains.json",
-    "objects/instances/video-creation-solution/instance.json",
-    "product-blueprints/video-creation.yaml"
+    "path:web/public/domains.json",
+    "path:objects/instances/video-creation-solution/instance.json",
+    "path:product-blueprints/video-creation.yaml"
   ],
   "updated": "2026-12-31"
 }

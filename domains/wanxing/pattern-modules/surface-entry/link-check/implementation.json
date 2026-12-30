@@ -6,9 +6,9 @@
   "module": "link-check",
   "summary": "入口链接与线上可达性探测已落地。",
   "evidence": [
-    "scripts/probe-wanxing-live.mjs",
-    "scripts/probe-wanxing-ops-unified.mjs",
-    "scripts/test-wanxing-runtime-stories.mjs"
+    "external:scripts/probe-wanxing-live.mjs",
+    "external:scripts/probe-wanxing-ops-unified.mjs",
+    "path:scripts/test-wanxing-runtime-stories.mjs"
   ],
   "updated": "2026-12-31"
 }

@@ -6,10 +6,10 @@
   "module": "entry-page",
   "summary": "对外入口页与线上探测证据已落地。",
   "evidence": [
-    "scripts/probe-wanxing-live.mjs",
-    "../fd-wanxing",
-    "objects/instances/wanxing-solution/instance.json",
-    "product-blueprints/wanxing.yaml"
+    "external:scripts/probe-wanxing-live.mjs",
+    "external:../fd-wanxing",
+    "path:objects/instances/wanxing-solution/instance.json",
+    "path:product-blueprints/wanxing.yaml"
   ],
   "updated": "2026-12-31"
 }

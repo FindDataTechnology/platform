@@ -6,9 +6,9 @@
   "module": "copy-consistency",
   "summary": "入口文案与口径一致性测试已落地。",
   "evidence": [
-    "scripts/test-serious-social-stories.mjs",
-    "web/public/domains.json",
-    "product-blueprints/serious-social.yaml"
+    "path:scripts/test-serious-social-stories.mjs",
+    "path:web/public/domains.json",
+    "path:product-blueprints/serious-social.yaml"
   ],
   "updated": "2026-12-31"
 }

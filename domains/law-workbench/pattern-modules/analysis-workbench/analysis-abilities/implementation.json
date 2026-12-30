@@ -6,10 +6,10 @@
   "module": "analysis-abilities",
   "summary": "领域分析能力实现与故事测试已落地。",
   "evidence": [
-    "lib/legal-text-citations.js",
-    "lib/legal-text-similar-case.js",
-    "scripts/test-law-workbench-citation-verify.mjs",
-    "product-blueprints/law-workbench.yaml"
+    "path:lib/legal-text-citations.js",
+    "path:lib/legal-text-similar-case.js",
+    "path:scripts/test-law-workbench-citation-verify.mjs",
+    "path:product-blueprints/law-workbench.yaml"
   ],
   "updated": "2026-12-31"
 }

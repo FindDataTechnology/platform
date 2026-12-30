@@ -6,9 +6,12 @@
   "module": "calibration",
   "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
   "evidence": [
-    "lib/ontology-declaration-diff.js",
-    "lib/ontology-declaration-diff.test.mjs",
-    "product-blueprints/data-ontology.yaml"
+    "path:lib/ontology-declaration-diff.js",
+    "path:lib/ontology-declaration-diff.test.mjs",
+    "path:product-blueprints/data-ontology.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/ontology-declaration-diff.test.mjs"
+  ]
 }

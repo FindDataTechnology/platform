@@ -6,10 +6,13 @@
   "module": "analysis-abilities",
   "summary": "领域分析能力实现与故事测试已落地。",
   "evidence": [
-    "lib/ontology-declaration-diff.js",
-    "lib/ontology-declaration-diff.test.mjs",
-    "scripts/test-bench-ontology-guide.mjs",
-    "product-blueprints/data-ontology.yaml"
+    "path:lib/ontology-declaration-diff.js",
+    "path:lib/ontology-declaration-diff.test.mjs",
+    "path:scripts/test-bench-ontology-guide.mjs",
+    "path:product-blueprints/data-ontology.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/ontology-declaration-diff.test.mjs"
+  ]
 }

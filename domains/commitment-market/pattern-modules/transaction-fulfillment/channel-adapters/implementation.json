@@ -6,9 +6,9 @@
   "module": "channel-adapters",
   "summary": "领域通道适配/回执与数据适配实现及测试已落地。",
   "evidence": [
-    "lib/commitment-chain-write.js",
-    "lib/commitment-chain.js",
-    "scripts/test-commitment-market-stories.mjs"
+    "path:lib/commitment-chain-write.js",
+    "path:lib/commitment-chain.js",
+    "path:scripts/test-commitment-market-stories.mjs"
   ],
   "updated": "2026-12-31"
 }

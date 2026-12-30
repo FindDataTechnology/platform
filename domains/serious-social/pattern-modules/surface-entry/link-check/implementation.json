@@ -6,9 +6,9 @@
   "module": "link-check",
   "summary": "入口链接与线上可达性探测已落地。",
   "evidence": [
-    "scripts/test-serious-social-stories.mjs",
-    "objects/instances/serious-social-solution/instance.json",
-    "product-blueprints/serious-social.yaml"
+    "path:scripts/test-serious-social-stories.mjs",
+    "path:objects/instances/serious-social-solution/instance.json",
+    "path:product-blueprints/serious-social.yaml"
   ],
   "updated": "2026-12-31"
 }

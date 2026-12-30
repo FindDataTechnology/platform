@@ -6,12 +6,15 @@
   "module": "state-machine-tests",
   "summary": "状态机、幂等、售后与对账测试已通过。",
   "evidence": [
-    "lib/transaction-lifecycle.js",
-    "lib/transaction-lifecycle.test.mjs",
-    "product-blueprints/securities-trading.yaml",
-    "lib/securities-limit-order.js",
-    "scripts/test-securities-trading-stories.mjs",
+    "path:lib/transaction-lifecycle.js",
+    "path:lib/transaction-lifecycle.test.mjs",
+    "path:product-blueprints/securities-trading.yaml",
+    "path:lib/securities-limit-order.js",
+    "path:scripts/test-securities-trading-stories.mjs",
     "story:us-sec-order-history"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/transaction-lifecycle.test.mjs lib/securities-limit-order.test.mjs lib/securities-replay.test.mjs lib/securities-fill-receipt.test.mjs lib/securities-order-history.test.mjs"
+  ]
 }

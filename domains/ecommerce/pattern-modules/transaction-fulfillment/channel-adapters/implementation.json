@@ -6,9 +6,9 @@
   "module": "channel-adapters",
   "summary": "领域通道适配/回执与数据适配实现及测试已落地。",
   "evidence": [
-    "scripts/capture-ecommerce-same-source.mjs",
-    "lib/transaction-lifecycle.js",
-    "objects/instances/ecommerce-solution/instance.json"
+    "path:scripts/capture-ecommerce-same-source.mjs",
+    "path:lib/transaction-lifecycle.js",
+    "path:objects/instances/ecommerce-solution/instance.json"
   ],
   "updated": "2026-12-31"
 }

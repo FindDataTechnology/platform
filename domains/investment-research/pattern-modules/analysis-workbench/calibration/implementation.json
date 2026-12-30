@@ -6,9 +6,12 @@
   "module": "calibration",
   "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
   "evidence": [
-    "lib/investment-alert-backtest.js",
-    "lib/investment-alert-backtest.test.mjs",
-    "product-blueprints/investment-research.yaml"
+    "path:lib/investment-alert-backtest.js",
+    "path:lib/investment-alert-backtest.test.mjs",
+    "path:product-blueprints/investment-research.yaml"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/investment-alert-backtest.test.mjs"
+  ]
 }

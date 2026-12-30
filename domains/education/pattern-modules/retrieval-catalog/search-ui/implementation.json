@@ -6,9 +6,9 @@
   "module": "search-ui",
   "summary": "检索前端入口证据（产品仓 + 平台领域入口/实例）。",
   "evidence": [
-    "../fd-qicai-web",
-    "web/public/domains.json",
-    "objects/instances/education-solution/instance.json"
+    "external:../fd-qicai-web",
+    "path:web/public/domains.json",
+    "path:objects/instances/education-solution/instance.json"
   ],
   "updated": "2026-12-31"
 }

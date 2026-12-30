@@ -6,10 +6,10 @@
   "module": "data-sources",
   "summary": "领域数据源/口径与快照契约已接入本仓实现与故事测试。",
   "evidence": [
-    "lib/legal-text-caliber.js",
-    "lib/legal-text-corpus.json",
-    "scripts/test-law-workbench-citation-verify.mjs",
-    "product-blueprints/law-workbench.yaml"
+    "path:lib/legal-text-caliber.js",
+    "path:lib/legal-text-corpus.json",
+    "path:scripts/test-law-workbench-citation-verify.mjs",
+    "path:product-blueprints/law-workbench.yaml"
   ],
   "updated": "2026-12-31"
 }

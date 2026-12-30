@@ -6,9 +6,9 @@
   "module": "calibration",
   "summary": "基准/校准实现与测试已落地，输出真实 ok/empty/partial/failed 校准结果。",
   "evidence": [
-    "lib/bench-batch-compare.js",
-    "scripts/test-bench-stories.mjs",
-    "product-blueprints/bench.yaml"
+    "path:lib/bench-batch-compare.js",
+    "path:scripts/test-bench-stories.mjs",
+    "path:product-blueprints/bench.yaml"
   ],
   "updated": "2026-12-31"
 }

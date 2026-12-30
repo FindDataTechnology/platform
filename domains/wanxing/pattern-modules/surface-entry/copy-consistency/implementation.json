@@ -6,9 +6,9 @@
   "module": "copy-consistency",
   "summary": "入口文案与口径一致性测试已落地。",
   "evidence": [
-    "scripts/test-wanxing-runtime-stories.mjs",
-    "web/public/domains.json",
-    "product-blueprints/wanxing.yaml"
+    "path:scripts/test-wanxing-runtime-stories.mjs",
+    "path:web/public/domains.json",
+    "path:product-blueprints/wanxing.yaml"
   ],
   "updated": "2026-12-31"
 }

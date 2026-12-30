@@ -6,10 +6,13 @@
   "module": "freshness-evidence",
   "summary": "抓取新鲜度/版本与失效校验证据链已落地。",
   "evidence": [
-    "lib/gov-watermark-api.js",
-    "lib/gov-watermark-api.test.mjs",
-    "lib/gov-watermark-regression.js",
-    "scripts/test-gov-politics-stories.mjs"
+    "path:lib/gov-watermark-api.js",
+    "path:lib/gov-watermark-api.test.mjs",
+    "path:lib/gov-watermark-regression.js",
+    "path:scripts/test-gov-politics-stories.mjs"
   ],
-  "updated": "2026-12-31"
+  "updated": "2026-12-31",
+  "checks": [
+    "node --test lib/gov-watermark-api.test.mjs lib/gov-watermark-regression.test.mjs"
+  ]
 }

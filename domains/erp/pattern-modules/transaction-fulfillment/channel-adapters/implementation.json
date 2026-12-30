@@ -6,9 +6,9 @@
   "module": "channel-adapters",
   "summary": "领域通道适配/回执与数据适配实现及测试已落地。",
   "evidence": [
-    "scripts/capture-erp-industry-template-receipt.mjs",
-    "lib/erp-template-switch.js",
-    "lib/erp-three-way-match.js"
+    "path:scripts/capture-erp-industry-template-receipt.mjs",
+    "path:lib/erp-template-switch.js",
+    "path:lib/erp-three-way-match.js"
   ],
   "updated": "2026-12-31"
 }
