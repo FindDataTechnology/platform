@@ -51,6 +51,7 @@ import { registerFleetRoutes } from "./fleets-routes.js";
 import { registerMobileDispatchRoutes } from "./mobile-dispatch-routes.js";
 import { registerMobileWorkRoutes } from "./mobile-work-routes.js";
 import { registerTideNodeDispatchRoutes } from "./tide-node-dispatch.js";
+import "../server/content-pack.js"; // registers the content/video dispatch pack adapter
 import { registerDispatchKernelRoutes } from "./dispatch-kernel-routes.js";
 import { registerSolutionRoutes } from "./solution-routes.js";
 import { registerAbilityRoutes } from "./ability-routes.js";

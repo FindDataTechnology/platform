@@ -184,6 +184,61 @@ test("dispatchOffered forwards the selected pack per task", async () => {
   assert.equal(getTask("content-batch").status, "ready");
 });
 
+test("dispatchOffered uses each card's source.facet.dispatchPack and explicit pack still wins", async () => {
+  clearDispatchPacks();
+  freshDb();
+  const w = newWave();
+  addTask(w.waveId, "card-pack-content");
+  addTask(w.waveId, "card-pack-video");
+  // Replace cards with per-task pack declarations.
+  const { refreshTaskCard } = await import("../../../lib/wave-ledger.js");
+  refreshTaskCard("card-pack-content", { id: "card-pack-content", input: { prompt: "content brief" }, source: { facet: { dispatchPack: "content-demo" } } });
+  refreshTaskCard("card-pack-video", { id: "card-pack-video", input: { prompt: "video brief" }, source: { facet: { dispatchPack: "video-demo" } } });
+  registerDispatchPack({
+    id: "content-demo",
+    defaultAgent: "content-writer",
+    buildPrompt: () => "PACK:content-demo",
+    probeDeliverable: () => ({ observed: true }),
+    classifyConvergence: ({ stopReason }) => ({ verdict: "converged", reason: "ok", stopReason, declaration: null }),
+  });
+  registerDispatchPack({
+    id: "video-demo",
+    defaultAgent: "video-producer",
+    buildPrompt: () => "PACK:video-demo",
+    probeDeliverable: () => ({ observed: true }),
+    classifyConvergence: ({ stopReason }) => ({ verdict: "converged", reason: "ok", stopReason, declaration: null }),
+  });
+  const seen = [];
+  const runner = { name: "mixed-runner", runTask: async (task, ctx) => { seen.push({ taskId: task.taskId, prompt: ctx.prompt }); return { text: "ok" }; } };
+  const out = await dispatchOffered({
+    waveId: w.waveId,
+    runner,
+    limit: 2,
+    cwdForTask: () => "/tmp/mixed-wt",
+    heartbeatMs: 0,
+  });
+  assert.equal(out.dispatched, 2);
+  const byId = Object.fromEntries(seen.map((r) => [r.taskId, r.prompt]));
+  assert.equal(byId["card-pack-content"], "PACK:content-demo");
+  assert.equal(byId["card-pack-video"], "PACK:video-demo");
+  assert.equal(getTask("card-pack-content").status, "ready");
+  assert.equal(getTask("card-pack-video").status, "ready");
+
+  // Explicit dispatch pack overrides the card declaration.
+  addTask(w.waveId, "explicit-wins");
+  refreshTaskCard("explicit-wins", { id: "explicit-wins", input: { prompt: "override" }, source: { facet: { dispatchPack: "video-demo" } } });
+  const seenExplicit = [];
+  const r = await dispatchTask({
+    taskId: "explicit-wins",
+    pack: "content-demo",
+    runner: { name: "explicit-runner", runTask: async (_t, ctx) => { seenExplicit.push(ctx.prompt); return { text: "ok" }; } },
+    cwd: "/tmp/mixed-wt",
+    heartbeatMs: 0,
+  });
+  assert.equal(r.ok, true);
+  assert.deepEqual(seenExplicit, ["PACK:content-demo"]);
+});
+
 test("slot pool defaults stay generic (18 slots, FACET_DISPATCH_DIR honoured)", () => {
   assert.equal(DEFAULT_GLOBAL_SLOTS, 18);
   const dir = resolveDispatchDir({ FACET_DISPATCH_DIR: "/tmp/facet-dispatch-dir-test", TIDE_DISPATCH_DIR: "" });

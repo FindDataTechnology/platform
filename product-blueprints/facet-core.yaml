@@ -1,5 +1,5 @@
 schema: product-blueprint/v1
-version: 41
+version: 42
 updated: 2026-12-30
 vision: 任何人用自己的机器、一条命令起 facet-core，拿到的能力面与线上是同一份核心代码； 本地与线上只差一份插件清单，重要凭据与台账始终留在用户自己的存储里。
 problem: 本地与线上长期是两套实现：facet/index.js 在核心路径上直接 import registry-bridge， 本地 MCP 目录在运行期远程读我们的 registry；能力目录同样有两份实现（本地 market-catalog.json 静态文件 / 线上 registry 的 Python + MongoDB）；安装链路也分叉。 想自管的客户因此必须自建 fd-mcp-registry
@@ -554,6 +554,28 @@ user_stories:
     given: 启动 facet 服务（本地 board 姿态，本机 owner 身份）并带身份请求；或在托管未登录/路由单测中 resolveUser 返回 null
     when: 请求 GET /api/facet/dispatch/packs 与 GET /api/facet/dispatch/slots
     then: 有身份时 packs 返回已注册的 tide 适配器（aliases 含 coding、defaultAgent=tide-worker、gate=true）及其 hooks 声明，slots 返回 limit=18 且 limit-active=free、landLock 为锁列表；无身份时两个端点均为 401
+- id: us-facet-content-video-pack
+  title: FACET 派发内核接入内容/视频 pack，并支持按任务卡选择派发 pack
+  as_a: 团队管理员
+  i_want: 在同一个 FACET 派发内核注册第二个真实 pack（content，别名 video），内容任务在 card.source.facet.dispatchPack 声明自己的执行 pack，由内核按卡自动路由；内容 GATE 只看 artifact-exists 与 video-job-completed，不再套用 Tide 的四项编程检查
+  so_that: 视频/内容任务可以复用共享槽位、租约、心跳、收敛、结算与台账，不需要复制派发器，也不会被编程门禁拦截或伪造通过
+  status: ready
+  roles:
+  - r-team
+  - r-agent
+  domains:
+  - facet
+  links:
+    changes: []
+  acceptance:
+  - id: ac-fdk-3
+    given: 导入 server/content-pack.js（自注册内容/视频适配器）并用真实台账任务派发
+    when: 运行 node --test server/content-pack.test.js
+    then: getDispatchPack("video") 解析到 id=content、defaultAgent=content-producer、gateChecks=[artifact-exists,video-job-completed]；直出产物任务收敛后 artifact-exists=pass、video-job-completed=not_applicable 并落 done；关联已完成视频 job 的任务两检均 pass；job 仍 running 时只落 ready 不落 done；产物缺失时 GATE block 落 blocked
+  - id: ac-fdk-4
+    given: 同一 wave 内两张任务卡分别在 source.facet.dispatchPack 声明 content-demo 与 video-demo，且两个适配器都注册在 FACET 内核
+    when: 运行 node --test packages/facet-runtime/src/dispatch.test.mjs facet/dispatch-kernel-routes.test.mjs；或启动 facet 服务请求 GET /api/facet/dispatch/packs
+    then: dispatchOffered 不传统一 pack 时按卡分别调用对应适配器的 prompt/默认 agent，显式 pack 参数仍覆盖卡声明；packs 可见面同时列出 tide 与 content（含 aliases/video、gateChecks 与 hooks）
 allowlist:
 - file: facet/task-thread-replier.js
   text: "// Hosted fallback (openspec: task-conversation-surface D1/D2): a worker"
@@ -808,6 +830,9 @@ allowlist:
   text: "// ONLY when the process is in local loopback-no-login posture; hosted"
   class: doc-comment
 history:
+- version: 42
+  date: '2026-12-30'
+  note: 新增 us-facet-content-video-pack——FACET 派发内核接入第二个真实 pack（server/content-pack.js，content/video），支持 card.source.facet.dispatchPack 按卡选 pack；内容门禁 artifact-exists + video-job-completed，FACET /packs 同时列出 tide 与 content。
 - version: 41
   date: '2026-12-30'
   note: 新增 us-facet-dispatch-kernel——用户 2026-12-30 拍板「FACET 是所有 pack 共用的派发内核，Tide 收缩为编程 pack」：dispatch 生命周期/槽位池/任务字段迁入 facet-runtime，新增 pack 适配器注册表与 /api/facet/dispatch/packs、/slots 可见面，挂验收 ac-fdk-1/ac-fdk-2。

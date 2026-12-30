@@ -9,6 +9,7 @@ import path from "node:path";
 import express from "express";
 // FACET product composition root loads the Tide coding pack adapter.
 import { tideDispatchPack } from "../server/tide-pack.js";
+import { contentPack } from "../server/content-pack.js";
 import {
   DISPATCH_KERNEL_PACKS_ROUTE,
   DISPATCH_KERNEL_SLOTS_ROUTE,
@@ -62,6 +63,16 @@ test("packs route lists Tide as a registered coding adapter (not the owner of di
   assert.equal(tide.hooks.buildPrompt, true);
   assert.equal(tide.hooks.runGate, true);
   assert.equal(tide.envGatedPending, "env_gated_pending");
+  assert.deepEqual(tide.gateChecks, ["file-whitelist", "ci", "acceptance", "openspec"]);
+
+  const content = body.packs.find((p) => p.id === "content");
+  assert.ok(content, "the content/video pack adapter is registered by the FACET composition root");
+  assert.ok(content.aliases.includes("video"));
+  assert.equal(content.defaultAgent, "content-producer");
+  assert.equal(content.gate, true);
+  assert.deepEqual(content.gateChecks, ["artifact-exists", "video-job-completed"]);
+  assert.equal(content.hooks.buildPrompt, true);
+  assert.equal(content.hooks.runGate, true);
 });
 
 test("packs route lists every registered adapter (tide + non-Tide) from the same kernel", async () => {
@@ -71,7 +82,7 @@ test("packs route lists every registered adapter (tide + non-Tide) from the same
     const res = await fetch(base + DISPATCH_KERNEL_PACKS_ROUTE, { headers: { "x-test-user": "owner@x" } });
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.deepEqual(body.packs.map((p) => p.id).sort(), ["content-demo", "tide"]);
+    assert.deepEqual(body.packs.map((p) => p.id).sort(), ["content", "content-demo", "tide"]);
     const demo = body.packs.find((p) => p.id === "content-demo");
     assert.equal(demo.defaultAgent, "content-worker");
     assert.equal(demo.gate, false);
@@ -79,6 +90,7 @@ test("packs route lists every registered adapter (tide + non-Tide) from the same
   } finally {
     clearDispatchPacks();
     registerDispatchPack(tideDispatchPack);
+    registerDispatchPack(contentPack);
   }
 });
 

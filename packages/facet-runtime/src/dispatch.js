@@ -75,6 +75,12 @@ function resolveDispatchPack(pack = null) {
   throw err;
 }
 
+/** Per-task pack declaration: card.source.facet.dispatchPack. Explicit dispatch arg still wins. */
+export function dispatchPackIdOf(task) {
+  const raw = task?.card?.source?.facet?.dispatchPack;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
 function assertTaskOnly(opts) {
   const hit = DISPATCH_FORBIDDEN.find((k) => k in opts);
   if (hit) throw new Error(`TIDE_DISPATCH_TAKES_TASKS_ONLY / FACET_DISPATCH_TAKES_TASKS_ONLY: dispatch is by task card, refusing '${hit}'`);
@@ -345,7 +351,8 @@ export async function dispatchTask({
   assertTaskOnly(opts);
   if (!taskId) throw new Error("FACET_DISPATCH_TASK_ID_REQUIRED");
   if (!runner || typeof runner.runTask !== "function") throw new Error("FACET_DISPATCH_RUNNER_REQUIRED");
-  const dispatchPack = resolveDispatchPack(pack);
+  const taskRow = getTask(taskId);
+  const dispatchPack = resolveDispatchPack(pack ?? dispatchPackIdOf(taskRow));
   agent = agent ?? dispatchPack.defaultAgent ?? "facet-worker";
   turnDeadlineMs = turnDeadlineMs == null
     ? (typeof dispatchPack.turnDeadlineFromEnv === "function" ? dispatchPack.turnDeadlineFromEnv() : DEFAULT_TURN_DEADLINE_MS)
@@ -362,7 +369,6 @@ export async function dispatchTask({
   // role keeps the ledger's historical "worker" default (the field is omitted,
   // not overwritten). A role is NEVER a dispatch argument — see
   // TIDE_DISPATCH_TAKES_TASKS_ONLY above.
-  const taskRow = getTask(taskId);
   const claimRole = typeof dispatchPack.taskRoleOf === "function" ? dispatchPack.taskRoleOf(taskRow) : null;
   // tide-workbench-ref-lane-bound: the claim's workbench is the execution tree.
   const wb = workbenchOf({ workbenchRef, cwd, repo: taskRow?.[TASK_FIELDS.repo] ?? null });

@@ -17,8 +17,8 @@
 # 不写 links（白名单只含本文件；接线归规划岗回合）。
 
 schema: product-blueprint/v1
-version: 9
-updated: 2026-12-29
+version: 10
+updated: 2026-12-30
 
 vision: >-
   一句话意图变一段真实渲染的视频：剧本→分镜→生成提示词的结构化路径全程可见，
@@ -282,7 +282,30 @@ user_stories:
         when: 原样重跑
         then: 产出新 asset 且生成记录参数与原始一致；参数已不可用（车道下线）时明确说明
 
+  - id: us-jc-facet-video-pack
+    title: 视频任务经 FACET content/video pack 统一派发与验收
+    as_a: AI agent
+    i_want: 把视频生成/内容制作任务登记为 FACET 任务卡（card.source.facet.dispatchPack=content），由 FACET 派发内核用 content-producer 执行，收敛只认落盘产物与视频 job 完成态
+    so_that: 视频任务与编程任务共用同一套槽位、租约、心跳、结算与台账，同时不被 Tide 的编程四项检查误判
+    status: ready
+    roles: [r-creator, r-agent]
+    domains: [video-creation]
+    acceptance:
+      - id: acc-jc-fp-1
+        given: 视频任务卡声明 artifactPath（可附 videoJobId），artifact 文件已真实落盘且非空
+        when: 通过 content pack 派发并收敛结算
+        then: GATE 检查 artifact-exists=pass；若附 videoJobId 且 job 已完成则 video-job-completed=pass，否则该项为 not_applicable，任务落 done
+      - id: acc-jc-fp-2
+        given: videoJobId 对应的任务仍在 running，或 GATE 时 artifact 文件缺失
+        when: 尝试结算该视频任务
+        then: running 时收敛判定为 not_converged/video_job_running，任务保持 ready 不落 done；产物缺失时 GATE 判 block，任务落 blocked
+    links:
+      changes: []
+
 history:
+  - version: 10
+    date: '2026-12-30'
+    note: 新增 us-jc-facet-video-pack——视频任务经 FACET content/video pack（server/content-pack.js + 视频 job 队列门禁）统一派发，补齐 artifact-exists 与 video-job-completed 验收，与编程 pack 共享内核且不套用 Tide 编程门禁。
   - version: 9
     date: '2026-12-29'
     note: >-

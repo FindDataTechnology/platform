@@ -31,6 +31,7 @@ function packSummaryOf(pack) {
     defaultAgent: pack.defaultAgent ?? null,
     defaultConvergenceRounds: pack.defaultConvergenceRounds ?? null,
     maxConvergenceRounds: pack.maxConvergenceRounds ?? null,
+    gateChecks: Array.isArray(pack.gateChecks) ? [...pack.gateChecks] : [],
     envGatedPending: pack.envGatedPending ?? null,
     hooks: {
       buildPrompt: fn("buildPrompt"),
