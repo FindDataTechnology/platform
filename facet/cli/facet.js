@@ -59,6 +59,7 @@ import {
   resolveChatMode,
 } from "./mcp-abilities.mjs";
 import { resolveLibraryMcpScript, obligationSummary } from "./acp-obligations.mjs";
+import { builtinByAnyName } from "../../lib/builtin-capabilities.js";
 import { coreAcpStdioRow, coreEnvFilePath, loadCliCoreEnvDefaults, writeCoreEnvFile } from "./core-install.mjs";
 import {
   acknowledgePlatformConnections,
@@ -8018,6 +8019,64 @@ export function acpPackMcpServers(mcpServers, key) {
   return rows;
 }
 
+// 平台内置（builtin-capabilities，platform-only + 有 server/*.js 实现）的 MCP
+// 引用在没有 HTTP endpoint（resolvedKind=builtin-local 或本地 manifest 直跑）
+// 时仍以原生 stdio 行挂载，否则 Pack 声明的本地工具集（例如 model-training）
+// 只进市场声明、会话里永远 0 工具。只解析随平台树存在的 impl 脚本，不猜 URL，
+// 不把 portable 服务偷偷本地化；找不到脚本返回空，由调用方计入 unresolved。
+const BUILTIN_PACK_ENV_PASSTHROUGH = Object.freeze([
+  "PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR",
+  "PLATFORM_DATA_DIR", "PLATFORM_PG_URI", "PLATFORM_PG_URL", "PG_URL", "PG_DATABASE_URL", "FACET_PG_URI",
+  "FACET_PLATFORM_ROOT", "PLATFORM_ROOT", "PYTHONPATH", "PYTHONUNBUFFERED",
+  "BENCH_OBS_CLI", "BENCH_OBS_ROOT", "BENCH_OBS_DSN",
+  "MODEL_TRAINING_CLI", "MODEL_TRAINING_PYTHON",
+]);
+
+function resolveBuiltinMcpScript(impl, { env = process.env, cwd = process.cwd(), cliDir = path.dirname(fileURLToPath(import.meta.url)), exists = existsSync } = {}) {
+  if (typeof impl !== "string" || !impl || impl === "N/A") return null;
+  const candidates = [];
+  const explicitRoot = String(env?.FACET_PACK_MCP_ROOT ?? "").trim();
+  if (explicitRoot) candidates.push(path.resolve(explicitRoot, impl));
+  for (const root of [env?.FACET_PLATFORM_ROOT, env?.PLATFORM_ROOT]) {
+    const value = String(root ?? "").trim();
+    if (value) candidates.push(path.join(path.resolve(value), impl));
+  }
+  if (cliDir) {
+    candidates.push(path.resolve(cliDir, "..", "..", impl));
+    candidates.push(path.resolve(cliDir, "..", "..", "..", impl));
+  }
+  candidates.push(path.resolve(cwd, impl));
+  for (const candidate of candidates) {
+    if (candidate && exists(candidate)) return candidate;
+  }
+  return null;
+}
+
+export function builtinPackStdioRows(refs, { env = process.env, cwd = process.cwd(), cliDir = undefined, nodePath = process.execPath, exists = existsSync } = {}) {
+  const rows = [];
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    if (!ref || referenceEndpoint(ref)) continue;
+    const name = String(ref.registryName ?? ref.name ?? "").trim();
+    if (!name) continue;
+    const rec = builtinByAnyName(name);
+    if (!rec || rec.hosting !== "platform-only" || !rec.impl || rec.impl === "N/A") continue;
+    const script = resolveBuiltinMcpScript(rec.impl, { env, cwd, cliDir, exists });
+    if (!script) continue;
+    const envRows = [];
+    for (const key of BUILTIN_PACK_ENV_PASSTHROUGH) {
+      const value = typeof env?.[key] === "string" ? env[key] : "";
+      if (value.trim()) envRows.push({ name: key, value });
+    }
+    const refTools = Array.isArray(ref.allowTools) ? ref.allowTools.map((t) => String(t ?? "").trim()).filter(Boolean) : [];
+    const allowTools = refTools.length > 0
+      ? refTools
+      : (typeof env?.FACET_PACK_ALLOW_TOOLS === "string" ? env.FACET_PACK_ALLOW_TOOLS.split(",").map((t) => t.trim()).filter(Boolean) : []);
+    if (allowTools.length > 0) envRows.push({ name: "FACET_PACK_ALLOW_TOOLS", value: [...new Set(allowTools)].join(",") });
+    rows.push({ type: "stdio", name, command: nodePath, args: [script], env: envRows });
+  }
+  return rows;
+}
+
 // D2 (add-doubao-mcp-parity，2026-12-21 真机修正): the stdio bridge is OUR local
 // script — `node <abs http-mcp-stdio-bridge.mjs> --url <url> --header …` — not
 // `npx -y supergateway`: doubao 2.39.2's ACP stdio helper spawns children with
@@ -8047,6 +8106,19 @@ function libraryDirectAllowlistRow(row, allowTools) {
   return { ...row, env: [...base, { name: "FACET_LIBRARY_ALLOW_TOOLS", value: tools.join(",") }] };
 }
 
+function packStdioAllowlistRow(row, allowTools) {
+  const granted = [...new Set((Array.isArray(allowTools) ? allowTools : []).map((t) => String(t ?? "").trim()).filter(Boolean))];
+  if (granted.length === 0) return null;
+  const base = Array.isArray(row?.env) ? row.env.filter((e) => e && e.name !== "FACET_PACK_ALLOW_TOOLS") : [];
+  const existing = (Array.isArray(row?.env) ? row.env : []).find((e) => e && e.name === "FACET_PACK_ALLOW_TOOLS");
+  const declared = typeof existing?.value === "string" && existing.value.trim()
+    ? existing.value.split(",").map((t) => t.trim()).filter(Boolean)
+    : null;
+  const effective = declared ? granted.filter((t) => declared.includes(t)) : granted;
+  if (effective.length === 0) return null;
+  return { ...row, env: [...base, { name: "FACET_PACK_ALLOW_TOOLS", value: effective.join(",") }] };
+}
+
 export function packMcpPlan({
   harness,
   mcpServers,
@@ -8062,7 +8134,10 @@ export function packMcpPlan({
   gateway = undefined,
 }) {
   const refs = Array.isArray(mcpServers) ? mcpServers : [];
-  const rawRows = acpPackMcpServers(refs, key);
+  const rawRows = [
+    ...acpPackMcpServers(refs, key),
+    ...builtinPackStdioRows(refs, { env, cwd, nodePath }),
+  ];
   const obResolved = obligations ?? resolvePlatformObligations({ harness, env, cwd });
   const ob = {
     wired: [...(obResolved?.wired ?? [])],
@@ -8101,6 +8176,7 @@ export function packMcpPlan({
   const dedupedPackRows = rawRows.filter((r) => !obNames.has(String(r?.name ?? "").trim()));
 
   const packHttpRows = [];
+  const packStdioRows = [];
   const nativeStdioRows = []; // wrapped rows + obligation stdio + core
   // 1) Pack-declared MCP rows (after the obligation-name dedupe).
   for (const row of dedupedPackRows) {
@@ -8108,6 +8184,22 @@ export function packMcpPlan({
     const grant = grantFor(name);
     if (!grant.granted) {
       abilityExcluded.push(name);
+      continue;
+    }
+    if (row?.type === "stdio") {
+      // Builtin stdio bridge servers honor FACET_PACK_ALLOW_TOOLS in-process,
+      // so the ability grant narrows the env allowlist directly instead of
+      // wrapping a second Node process through the HTTP ability gateway.
+      if (grant.allowTools !== null && abilityPlan) {
+        const narrowed = packStdioAllowlistRow(row, grant.allowTools);
+        if (!narrowed) {
+          gatewaySkipped.push({ name, reason: "empty-tool-grant" });
+          continue;
+        }
+        packStdioRows.push(narrowed);
+      } else {
+        packStdioRows.push(row);
+      }
       continue;
     }
     if (grant.allowTools !== null && abilityPlan) {
@@ -8213,13 +8305,17 @@ export function packMcpPlan({
       }
     }
   }
-  nativeStdioRows.push(...obStdioRows, ...coreRows);
+  nativeStdioRows.push(...packStdioRows, ...obStdioRows, ...coreRows);
 
   const allHttpRows = [...packHttpRows, ...obHttpRows];
   // Unresolved = pack refs the upstream assembler could not build rows for +
   // gateway wraps that failed; ability-filtered servers are intentional, not
   // "unresolved", and are reported in abilities.excluded instead.
-  const upstreamSkipped = Math.max(0, refs.length - rawRows.length);
+  const rawNames = new Set(rawRows.map((r) => String(r?.name ?? "").trim()).filter(Boolean));
+  const upstreamSkipped = refs.filter((ref) => {
+    const name = String(ref?.registryName ?? ref?.name ?? "").trim();
+    return name && !rawNames.has(name) && !obNames.has(name);
+  }).length;
   const plan = mcpRowsForHarness({
     harness,
     rows: allHttpRows,
@@ -8245,7 +8341,7 @@ export function packMcpPlan({
     if (core.wired.length > 0) {
       pushServer(coreName, coreGrant ?? { allowTools: null, source: "core" });
     }
-    for (const row of [...packHttpRows, ...obHttpRows, ...obStdioRows]) {
+    for (const row of [...packHttpRows, ...packStdioRows, ...obHttpRows, ...obStdioRows]) {
       const name = String(row?.name ?? "").trim();
       pushServer(name, grantServers?.[name] ?? null);
     }

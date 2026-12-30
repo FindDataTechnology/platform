@@ -1622,6 +1622,87 @@
         }
       }
     },
+    "model-training": {
+      "annotation": {
+        "human": {
+          "zh": {
+            "name": "模型训练工具集",
+            "summary": "查询模型训练 Pack 的 Toolkit/本体/记忆配方，按本体校验训练产物，并包装允许的外部 bench_obs 闭环命令。",
+            "whenToUse": "用户要训练专属决策模型、校验训练产物或查询模型训练本体与记忆方案时。"
+          },
+          "en": {
+            "name": "Model training toolkit",
+            "summary": "Inspect the model-training Pack toolkit/ontology/memory recipe, validate training artifacts against the ontology, and run allowlisted external bench_obs loop commands."
+          }
+        },
+        "provenance": {
+          "source": "platform-builtin",
+          "updatedAt": "2026-12-30"
+        },
+        "tools": {
+          "model_training_toolkit_info": {
+            "human": {
+              "zh": {
+                "name": "模型训练工具集状态",
+                "summary": "只读查看 Pack 的工具包、MCP 白名单、记忆范围、本体版本与外部训练 CLI 可用性。"
+              },
+              "en": {
+                "name": "Model training toolkit status",
+                "summary": "Read-only toolkit/MCP/memory/ontology/CLI status."
+              }
+            }
+          },
+          "model_training_cli": {
+            "human": {
+              "zh": {
+                "name": "运行模型训练闭环命令",
+                "summary": "以无 shell 的 argv 调用白名单内的 bench_obs.py 导出/打包/训练作业/评估/门禁/回滚命令。"
+              },
+              "en": {
+                "name": "Run model training loop CLI",
+                "summary": "Run an allowlisted bench_obs.py export/package/job/eval/gate/rollback command without a shell."
+              }
+            }
+          },
+          "model_training_ontology": {
+            "human": {
+              "zh": {
+                "name": "读取模型训练本体",
+                "summary": "返回版本化的实体、关系、事件、事件契约、量纲、生命周期与护栏。"
+              },
+              "en": {
+                "name": "Read model training ontology",
+                "summary": "Return the versioned entities, relations, events, event contract, measurement, lifecycle and guardrails."
+              }
+            }
+          },
+          "model_training_ontology_validate": {
+            "human": {
+              "zh": {
+                "name": "校验模型训练产物",
+                "summary": "按实体必填字段与 validate_event 事件契约校验产物，返回具名 errors，不补值。"
+              },
+              "en": {
+                "name": "Validate model training artifact",
+                "summary": "Validate an artifact against entity required fields and the validate_event event contract without fabricating values."
+              }
+            }
+          },
+          "model_training_memory_recipe": {
+            "human": {
+              "zh": {
+                "name": "读取模型训练记忆配方",
+                "summary": "返回五类记忆、页键命名空间、保留期、写入策略与场景配方。"
+              },
+              "en": {
+                "name": "Read model training memory recipe",
+                "summary": "Return the five memory types, page namespaces, retention, write policy and scenario recipes."
+              }
+            }
+          }
+        }
+      }
+    },
     "work-narrative": {
       "annotation": {
         "human": {
