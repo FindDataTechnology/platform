@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 13
+version: 14
 updated: 2026-12-31
 
 vision: >-
@@ -125,6 +125,10 @@ user_stories:
         given: 某个目标的响应里没有 stats 块
         when: 我打开 Tide 轮次
         then: 该行显示「轮次未知」而不是 0/N —— 缺 stats 与「什么都没在跑」是两件不同的事
+      - id: A4
+        given: 真实实例的 /api/goal/loops 把 updatedAt 发成 epoch 毫秒数，/api/abilities 发成 ISO 字符串
+        when: 我打开 Tide 轮次与能力目录，或跑对账门、直连实例探针
+        then: 时间戳统一由内核 mobile-time 的 readTimestamp 读（两种写法都认；坏值给 null，不编 1970）；目标行的更新时间真的上屏、没有开轮的目标按最近更新排序；内核退回 readString 读 updatedAt/createdAt、时间戳助手不认数字、或真响应样本的 updatedAt 被改成 ISO，对账门判红；scripts/mobile-live-probe.mjs 对真实例探测，200 的面必须零丢字段（verdict=pass），否则非零退出
 
   - id: S-mobile-chat-parity
     as_a: 手机重度使用者
@@ -346,6 +350,9 @@ user_stories:
         then: 整屏跟着变深，不留浅色单套的白色页面；判红三类「声明了但没生效」的写法——页面仍静态 import palette（颜色在模块求值时被烤死）、样式表没有走 useThemedStyles(makeStyles) 现算、app.json 的 userInterfaceStyle 不是 automatic（后一条最阴：代码全对，系统深色仍被锁成浅色）；深浅两半 token 键必须一致、对比度按 WCAG 实算（正文 4.5:1、次要 3:1）
 
 history:
+  - version: 14
+    date: 2026-12-31
+    note: 兑现（r19，手机控制面直连真实实例）：把内核函数接到 127.0.0.1:3155 上跑（scripts/mobile-live-probe.mjs，真实 HTTP，不是夹具），抓到一个夹具永远看不见的缺陷——实例的 /api/goal/loops 把 updatedAt 发成 epoch 毫秒数（number，如 1798652249257），而内核用只认字符串的 readString 读它，9 个目标全部 updatedAt=null：手机上不显示任何时间，「最近更新排前面」也静默退化成服务器给什么顺序就是什么顺序，不抛错、不判红，连旧夹具也照样通过（因为夹具当初也是用 ISO 字符串写的）。做法：新增 packages/core/src/mobile-time.ts，readTimestamp 认 ISO 字符串（原样保留）、epoch 毫秒数（转 ISO）、Date 实例，坏值/0/负数/NaN 给 null 而不是编一个 1970；mobile-control-plane 的 goal 与 ability 两条 updatedAt、mobile-projects 的 updatedAt/createdAt 全部改走它。对账门把控制面段 schema 升到 mobile-control-plane-parity/2 并加四类判红：内核又用 readString 读 updatedAt/createdAt、内核没走 readTimestamp、时间戳助手不认数字或没校验字符串可解析、真响应样本被改成 ISO 或缺席。真响应样本 test/fixtures/goal-loops-live-sample.json 从实例原样裁下 3 个目标（paused/active/completed 各一，updatedAt 保持 number），test/mobile-control-plane.test.mjs 用它跑归一化：修复前 updatedAt 全 null、修复后 3/3 有值且排序生效。探针加了 --rev 选项（git archive 取历史版本的内核源码，不动工作树）做前后对照：同一实例同一份 payload，HEAD 版 verdict=fail（goals 字段被丢 updatedAt(number)），本轮 verdict=pass。验证：test/mobile-*.test.mjs 156/156（新增 9 条）、对账门 verdict=pass 十节全 PASS 未分类 0、探针修复后 recencyRespected=true。**仍欠（如实）**：真机上控制面页显示时间的像素证据没有；/api/product-blueprints 与 /api/machines 在这台 3155 实例上是 404（该 release 早于这两条路由，手机端按设计显示「没有这个面」，接上后需重跑探针再看一面）；时间只做了「最近更新排前面」的读侧，不做写侧
   - version: 13
     date: 2026-12-31
     note: S-mobile-locale-and-type 的 A5 兑现（原生 App 深色），三端深色至此都跟系统走。难点不在「多一套颜色」，在 React Native 的机制：StyleSheet.create() 在模块求值时就把颜色烤进对象，所以导出一份 darkPalette 不等于切系统会变——486 处 palette.xxx 全部落在模块级 StyleSheet.create 里，17 个页面 + 7 个组件（TurnView/Markdown/ChartView/FileChip/QuestionCard/SelectionPanel/HistoryDrawer）都这样。做法：调色板仍是同一个文件（v1 注释承诺的 additive），lightPalette 逐字保留，新增 darkPalette（25 个 token，含 dangerSoft/primarySoft/warnSoft/goodSoft/bubbleSoft 这类软底与 onPrimary），usePalette() 读 useColorScheme()，useThemedStyles(makeStyles) 按配色缓存现算；为了让 486 处引用一行都不用改，工厂形参就叫 palette（遮蔽式传参）。转换方式是可复核的：const styles = StyleSheet.create({ 变成 const makeStyles = (palette（Palette 类型）) => StyleSheet.create({，组件首行加 const palette = usePalette() / const styles = useThemedStyles(makeStyles)，两个纯渲染 helper（Markdown 的 renderInline/renderLine）不能放 hook，改为把 styles 当参数传。另修三处只有真按机制想才会发现的坑：①app.json 的 userInterfaceStyle 原本是 light，不改成 automatic 时 iOS/Android 会把系统深色锁成浅色，useColorScheme() 永远返回 light——代码全对也整屏白；②页面里残留 8 个文件 20 处写死 hex（#FFF6F5/#EEF1FE/#FDECEC/#FFFFFF 等），深色下是亮斑或看不见的字，全部换成语义 token，一律深色的面（toast、崩溃屏）走 schemeConstant 而不是塞进哪一半；③图表是 WebView，RN 不会重着色，chartShellHtml 现在接收主题并在 init 前 registerTheme（echarts 默认深色字深色格线，压在深色卡上是「渲染成功但看不见」），配色一变 shell 重建成新文档。对账门第十节把原生从「缺口」改成真判定：两半键一致、深色不许等于浅色、6 位 hex 只许出现在调色板（vendor 第三方源豁免）、页面不许静态 import palette、有 StyleSheet.create 的文件必须 useThemedStyles(makeStyles)（崩溃屏豁免：整屏黑底白字自带对比）、app.json 必须 automatic、对比度按 21 对 × 深浅两套实算。实测：42 对 0 失败（深色正文 13.4–14.9:1、次要 6.2–8.9:1、onPrimary 在深色 primary 上 7.6:1）；扫描 app/src 62 个文件，静态 import palette 0、写死 hex 0、现算样式 22 个文件。验证：test/mobile-dark.test.mjs 33/33（新增 8 条原生判红/通过）、test/mobile-*.test.mjs 147/147、app unit 171/171（含 no-cjk）、app tsc 全过、biome 0 错、对账门 verdict=pass 十节全 PASS 未分类 0。**仍欠（如实）**：没有 iOS/Android 模拟器或真机，深色截图本机拍不出，这一轮的判据是配置 + 逐文件静态核对 + 对比度实算，不是像素证据；系统切换瞬间的过渡未测

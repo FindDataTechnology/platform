@@ -19,6 +19,7 @@
 //     and none is wanted (mobile-clients design constraint).
 
 import { http } from "./api/http";
+import { readTimestamp } from "./mobile-time";
 
 export const GOAL_LOOPS_ROUTE = "/api/goal/loops";
 export const ABILITIES_ROUTE = "/api/abilities";
@@ -136,7 +137,8 @@ export function normalizeGoalSummaries(data: unknown): GoalSummary[] {
       pauseReason: readString(r.pauseReason, r.pause_reason),
       rounds: roundsOf(r.stats),
       openRound: openNumber === null ? null : { number: openNumber, status: (readString(openObj?.status) ?? "").toLowerCase() },
-      updatedAt: readString(r.updatedAt, r.updated_at, r.updated),
+      // epoch ms on /api/goal/loops, ISO on fixtures — both are the same moment.
+      updatedAt: readTimestamp(r.updatedAt, r.updated_at, r.updated),
     });
   }
   const rank = (g: GoalSummary) => (g.openRound ? 0 : g.status === "paused" ? 1 : 2);
@@ -179,7 +181,7 @@ export function normalizeAbilities(data: unknown): AbilitySummary[] {
       latestVersion: readString(r.latestVersion, r.latest_version),
       stableVersion: readString(r.stableVersion, r.stable_version),
       deprecated: r.deprecated === true,
-      updatedAt: readString(r.updatedAt, r.updated_at, r.updated),
+      updatedAt: readTimestamp(r.updatedAt, r.updated_at, r.updated),
     });
   }
   // Alphabetical by id: the catalog order is stable across refreshes, and a

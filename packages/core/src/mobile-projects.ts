@@ -15,6 +15,7 @@
 //     honest absence (`isProjectsAbsent`), not an empty list and not an error.
 
 import { http } from "./api/http";
+import { readTimestamp } from "./mobile-time";
 
 export const PROJECTS_ROUTE = "/api/projects";
 
@@ -66,8 +67,8 @@ export function normalizeProjects(data: unknown): ProjectSummary[] {
     rows.push({
       id,
       name: readString(r.name, r.title, r.label) ?? id,
-      updatedAt: readString(r.updatedAt, r.updated_at, r.updated),
-      createdAt: readString(r.createdAt, r.created_at, r.created),
+      updatedAt: readTimestamp(r.updatedAt, r.updated_at, r.updated),
+      createdAt: readTimestamp(r.createdAt, r.created_at, r.created),
     });
   }
   // Newest first; rows with no timestamp keep their server order at the tail

@@ -21,12 +21,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // type-stripping regexes, so a change in the kernel cannot make this test lie.
 const SRC = readFileSync(path.join(ROOT, "packages/core/src/mobile-projects.ts"), "utf8");
 
+const TIME_SRC = readFileSync(path.join(ROOT, "packages/core/src/mobile-time.ts"), "utf8");
+const TIME_INLINE = TIME_SRC.replace(/^import .*$/gm, "").replace(/export function /g, "function ");
+
 async function loadModule() {
-  const body = SRC.replace(
+  let body = SRC.replace(
     /^import \{ http \} from "\.\/api\/http";$/m,
     "const http = async () => ({ ok: true, status: 200, async json() { return {}; } });",
   );
   assert.ok(!body.includes("./api/http"), "the http import must be stubbed out");
+  body = body.replace(/^import \{ readTimestamp \} from "\.\/mobile-time";$/m, TIME_INLINE);
   const dir = mkdtempSync(path.join(tmpdir(), "mobile-projects-"));
   const file = path.join(dir, "mobile-projects.mts");
   writeFileSync(file, body);

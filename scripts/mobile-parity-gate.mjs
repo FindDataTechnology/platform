@@ -578,8 +578,18 @@ export function renderMobileEntriesMarkdown(section) {
 //   3. both screens are really registered in their client's page/route list;
 //   4. neither client file contains a write verb (read-only by contract).
 
-export const MOBILE_CONTROL_PLANE_SCHEMA = "mobile-control-plane-parity/1";
+export const MOBILE_CONTROL_PLANE_SCHEMA = "mobile-control-plane-parity/2";
 export const MOBILE_CONTROL_PLANE_CORE_REL = "packages/core/src/mobile-control-plane.ts";
+// Round 19: the live instance sends goal `updatedAt` as epoch milliseconds, while
+// the fixture-written norm used `readString` — every goal came back with
+// `updatedAt: null`, the phone showed no time and "newest first" silently
+// degraded to server order. Timestamps now go through one reader that accepts
+// both spellings; these two constants let the gate pin the rule and the sample.
+export const MOBILE_TIME_CORE_REL = "packages/core/src/mobile-time.ts";
+export const MOBILE_TIME_LIVE_SAMPLE_REL = "test/fixtures/goal-loops-live-sample.json";
+export const MOBILE_TIME_EXPORTS = Object.freeze(["readTimestamp", "timestampMs"]);
+/** A timestamp field must never be read with the string-only reader again. */
+const TIMESTAMP_VIA_READSTRING = /readString\(\s*[^)]*\b(?:updatedAt|createdAt|updated_at|created_at)\b[^)]*\)/;
 export const MOBILE_CONTROL_PLANE_EXPORTS = Object.freeze([
   "normalizeGoalSummaries",
   "normalizeAbilities",
@@ -613,7 +623,14 @@ export function parseCoreExports(source) {
 }
 
 /** Evaluate the read-only control-plane contract across kernel + both clients. */
-export function evaluateMobileControlPlane({ coreSource, clients = {}, miniappPages = [], appRoutes = [] }) {
+export function evaluateMobileControlPlane({
+  coreSource,
+  clients = {},
+  miniappPages = [],
+  appRoutes = [],
+  timeSource,
+  liveSample,
+}) {
   const problems = [];
   const perClient = {};
   const exported = parseCoreExports(coreSource ?? "");
@@ -623,6 +640,38 @@ export function evaluateMobileControlPlane({ coreSource, clients = {}, miniappPa
     for (const name of MOBILE_CONTROL_PLANE_EXPORTS) {
       if (!exported.has(name)) problems.push(`内核不再导出 ${name}（两端都在用它）`);
     }
+    const coreSrc = stripComments(coreSource);
+    if (TIMESTAMP_VIA_READSTRING.test(coreSrc)) {
+      problems.push("内核又拿 readString 读 updatedAt/createdAt 了——实例发的是 epoch 毫秒数，手机上的时间和最近排序会静默消失");
+    }
+    if (!/from\s+"\.\/mobile-time"/.test(coreSrc) || !/\breadTimestamp\(/.test(coreSrc)) {
+      problems.push(`内核读时间戳没有走 ${MOBILE_TIME_CORE_REL} 的 readTimestamp（两种写法都要认）`);
+    }
+  }
+
+  // The timestamp helper itself: must exist, export the two readers, and accept
+  // both spellings the instance uses (string + epoch ms number).
+  if (typeof timeSource !== "string") {
+    problems.push(`时间戳助手缺失（${MOBILE_TIME_CORE_REL}）——内核引了它却拿不到文件`);
+  } else {
+    const timeSrc = stripComments(timeSource);
+    const timeExports = parseCoreExports(timeSource);
+    for (const name of MOBILE_TIME_EXPORTS) {
+      if (!timeExports.has(name)) problems.push(`时间戳助手不再导出 ${name}（${MOBILE_TIME_CORE_REL}）`);
+    }
+    if (!/typeof\s+v\s*===\s*"number"/.test(timeSrc) && !/typeof\s+\w+\s*===\s*"number"/.test(timeSrc)) {
+      problems.push("时间戳助手不认数字（epoch 毫秒）——实例 /api/goal/loops 的 updatedAt 正是数字");
+    }
+    if (!/Date\.parse\(/.test(timeSrc)) problems.push("时间戳助手没有校验字符串能不能解析成日期（坏值会变成 Invalid Date 上屏）");
+  }
+
+  // The live sample must stay numeric: if someone "fixes" the fixture to ISO the
+  // regression is invisible again (that is exactly how it hid the first time).
+  const sampleGoals = Array.isArray(liveSample?.goals) ? liveSample.goals : null;
+  if (!sampleGoals || sampleGoals.length === 0) {
+    problems.push(`真响应样本缺失或为空（${MOBILE_TIME_LIVE_SAMPLE_REL}）——没有实例原样样本就发现不了类型漂移`);
+  } else if (!sampleGoals.every((g) => typeof g?.updatedAt === "number")) {
+    problems.push(`真响应样本的 updatedAt 不是数字了（${MOBILE_TIME_LIVE_SAMPLE_REL}）——这是从真实实例裁下来的原样类型，改成 ISO 就再也测不出这个缺陷`);
   }
   const miniappSet = new Set(miniappPages);
   const appSet = new Set(appRoutes.map((r) => String(r).replace(/^\/+/, "")));
@@ -657,7 +706,14 @@ export function evaluateMobileControlPlane({ coreSource, clients = {}, miniappPa
     perClient[client] = row;
   }
 
-  return { schema: MOBILE_CONTROL_PLANE_SCHEMA, ok: problems.length === 0, core: MOBILE_CONTROL_PLANE_CORE_REL, clients: perClient, problems };
+  return {
+    schema: MOBILE_CONTROL_PLANE_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_CONTROL_PLANE_CORE_REL,
+    time: { core: MOBILE_TIME_CORE_REL, liveSample: MOBILE_TIME_LIVE_SAMPLE_REL, sampleGoals: sampleGoals?.length ?? 0 },
+    clients: perClient,
+    problems,
+  };
 }
 
 /** Render the control-plane section of the parity report. */
@@ -667,6 +723,9 @@ export function renderMobileControlPlaneMarkdown(section) {
   lines.push("## 手机控制面（Tide 轮次 + 能力目录，只读）");
   lines.push("");
   lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`）`);
+  if (section.time) {
+    lines.push(`- 时间戳：\`${section.time.core}\` 的 readTimestamp 两种写法都认（ISO 字符串 / epoch 毫秒），真响应样本 \`${section.time.liveSample}\` ${section.time.sampleGoals} 条`);
+  }
   lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
   lines.push("");
   lines.push("| 端 | 页面 | 已注册 | 无写方法 |");
@@ -2487,11 +2546,24 @@ export function runParityGate({
     const abs = path.join(ws, decl.file);
     cpClients[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
   }
+  const timeCoreFile = path.join(ws, MOBILE_TIME_CORE_REL);
+  const timeCoreSource = existsSync(timeCoreFile) ? readFileSync(timeCoreFile, "utf8") : undefined;
+  const liveSampleFile = path.join(ws, MOBILE_TIME_LIVE_SAMPLE_REL);
+  let liveSample;
+  if (existsSync(liveSampleFile)) {
+    try {
+      liveSample = JSON.parse(readFileSync(liveSampleFile, "utf8"));
+    } catch {
+      liveSample = null;
+    }
+  }
   const mobileControlPlane = evaluateMobileControlPlane({
     coreSource: cpCoreSource,
     clients: cpClients,
     miniappPages: miniapp.pages,
     appRoutes,
+    timeSource: timeCoreSource,
+    liveSample,
   });
   // Back landing + tab bar wiring: the stackless-back adapter and proof that
   // both tab bars are fed by the kernel entries rather than a hand-written list.

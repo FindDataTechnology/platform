@@ -25,15 +25,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
 async function loadKernel() {
-  const controlSrc = read("packages/core/src/mobile-control-plane.ts").replace(
-    /^import \{ http \} from "\.\/api\/http";$/m,
-    "const http = async (url) => globalThis.__bpHttp(url);",
-  );
+  // control-plane now imports ./mobile-time (round 19); ship that file next to
+  // the copied sources with a real extension so Node can resolve it.
+  const timeSrc = read("packages/core/src/mobile-time.ts");
+  const controlSrc = read("packages/core/src/mobile-control-plane.ts")
+    .replace(/^import \{ http \} from "\.\/api\/http";$/m, "const http = async (url) => globalThis.__bpHttp(url);")
+    .replace('from "./mobile-time"', 'from "./mobile-time.mts"');
   const blueprintsSrc = read("packages/core/src/mobile-blueprints.ts")
     .replace(/^import \{ http \} from "\.\/api\/http";$/m, "const http = async (url) => globalThis.__bpHttp(url);")
     .replace('from "./mobile-control-plane"', 'from "./mobile-control-plane.mts"');
   assert.ok(!blueprintsSrc.includes("./api/http"), "http import must be stubbed");
   const dir = mkdtempSync(path.join(tmpdir(), "mobile-blueprints-"));
+  writeFileSync(path.join(dir, "mobile-time.mts"), timeSrc);
   writeFileSync(path.join(dir, "mobile-control-plane.mts"), controlSrc);
   writeFileSync(path.join(dir, "mobile-blueprints.mts"), blueprintsSrc);
   return import(pathToFileURL(path.join(dir, "mobile-blueprints.mts")).href);

@@ -197,6 +197,8 @@ export {
   type GoalRounds,
   type GoalSummary,
 } from "./mobile-control-plane";
+// 时间戳统一入口（第 19 轮）：实例的两种写法都认——ISO 字符串与 epoch 毫秒数。
+export { readTimestamp, timestampMs } from "./mobile-time";
 export {
   FLEET_SILENCE_MS,
   MACHINES_ROUTE,

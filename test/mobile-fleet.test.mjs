@@ -25,15 +25,18 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
 async function loadKernel() {
-  const controlSrc = read("packages/core/src/mobile-control-plane.ts").replace(
-    /^import \{ http \} from "\.\/api\/http";$/m,
-    "const http = async (url) => globalThis.__cpHttp(url);",
-  );
+  // control-plane now imports ./mobile-time (round 19); ship that file next to
+  // the copied sources with a real extension so Node can resolve it.
+  const timeSrc = read("packages/core/src/mobile-time.ts");
+  const controlSrc = read("packages/core/src/mobile-control-plane.ts")
+    .replace(/^import \{ http \} from "\.\/api\/http";$/m, "const http = async (url) => globalThis.__cpHttp(url);")
+    .replace('from "./mobile-time"', 'from "./mobile-time.mts"');
   const fleetSrc = read(MOBILE_FLEET_CORE_REL)
     .replace(/^import \{ http \} from "\.\/api\/http";$/m, "const http = async (url) => globalThis.__fleetHttp(url);")
     .replace('from "./mobile-control-plane"', 'from "./mobile-control-plane.mts"');
   assert.ok(!fleetSrc.includes("./api/http"), "http import must be stubbed");
   const dir = mkdtempSync(path.join(tmpdir(), "mobile-fleet-"));
+  writeFileSync(path.join(dir, "mobile-time.mts"), timeSrc);
   writeFileSync(path.join(dir, "mobile-control-plane.mts"), controlSrc);
   writeFileSync(path.join(dir, "mobile-fleet.mts"), fleetSrc);
   const mod = await import(pathToFileURL(path.join(dir, "mobile-fleet.mts")).href);
