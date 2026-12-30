@@ -633,7 +633,6 @@ export const FROZEN_OLD_PRIMITIVE = {
   "web/src/pages/OfficeDocsPage.tsx": ["@/components/ui/button", "@/components/ui/prompt-dialog"],
   "web/src/pages/TasksPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog", "@/components/ui/input", "@/components/ui/page-shell", "@/components/ui/select", "@/components/ui/states-kit", "@/components/ui/textarea", "@/components/ui/toast"],
   "web/src/pages/TeamDirectoryPage.tsx": ["@/components/ui/button", "@/components/ui/dialog", "@/components/ui/input", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/status-pill", "@/components/ui/switch"],
-  "web/src/pages/TideBoardPage.tsx": ["@/components/ui/page-shell"],
   "web/src/pages/TracePage.tsx": ["@/components/ui/button", "@/components/ui/checkbox", "@/components/ui/page-shell", "@/components/ui/states-kit", "@/components/ui/table"],
   "web/src/pages/TuningPage.tsx": ["@/components/ui/page-shell"],
   "web/src/pages/ZhiyuEmbedPage.tsx": ["@/components/ui/button", "@/components/ui/confirm-dialog"],

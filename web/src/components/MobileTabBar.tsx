@@ -53,7 +53,7 @@ export function MobileTabBar({ onMore }: { onMore: () => void }) {
               }`
             }
           >
-            <Icon className="h-5 w-5" aria-hidden="true" />
+            <Icon className="size-5" aria-hidden="true" />
             <span>{t(entry.i18nKey)}</span>
           </NavLink>
         );
@@ -64,7 +64,7 @@ export function MobileTabBar({ onMore }: { onMore: () => void }) {
         data-testid="tab-more"
         className="flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] leading-none text-muted-foreground transition-colors"
       >
-        <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+        <MoreHorizontal className="size-5" aria-hidden="true" />
         <span>{t("nav.more")}</span>
       </button>
     </nav>

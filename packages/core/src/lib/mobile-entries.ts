@@ -103,9 +103,9 @@ export function mobileEntrySurfaces(): RegistryEntry[] {
 /** Declarations for a given client, usable by its bar/tab renderer. */
 export function mobileEntryDeclarations(client: "miniapp" | "app"): Array<MobileEntryDeclaration & MobileDestination & { labelKey: string }> {
   const surfaces = mobileEntrySurfaces();
-  return MOBILE_ENTRIES.map((entry, i) => ({
-    ...entry,
-    ...entry[client],
-    labelKey: surfaces[i].i18nKey,
-  }));
+  return MOBILE_ENTRIES.map((entry) => {
+    const surface = surfaces.find((s) => s.slug === entry.slug);
+    if (!surface) throw new Error(`no reserved surface for entry "${entry.slug}"`);
+    return { ...entry, ...entry[client], labelKey: surface.i18nKey };
+  });
 }

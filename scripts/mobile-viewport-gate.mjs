@@ -423,7 +423,18 @@ export async function runViewportGate({
   const b = { ...DEFAULT_BUDGETS, ...budgets };
   const { chromium, devices } = await import("playwright");
   const device = devices["iPhone 13"];
-  const browser = await chromium.launch();
+  // The bundled headless shell is not always installed on a self-hosted Mac;
+  // when it is missing (and the caller did not pin a channel), fall back to the
+  // installed Google Chrome so the gate still measures a real browser.
+  const pinnedChannel = process.env.MOBILE_GATE_BROWSER_CHANNEL || null;
+  let browser;
+  try {
+    browser = await chromium.launch(pinnedChannel ? { channel: pinnedChannel } : {});
+  } catch (err) {
+    const msg = String(err?.message ?? err);
+    if (pinnedChannel || !/Executable doesn't exist/i.test(msg)) throw err;
+    browser = await chromium.launch({ channel: "chrome" });
+  }
   const context = await browser.newContext({
     ...device,
     viewport: { width: VIEWPORT.width, height: VIEWPORT.height },
