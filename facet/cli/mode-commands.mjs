@@ -30,17 +30,18 @@ import {
 } from "../../lib/development-mode-market.js";
 import { buildModeScorecards } from "../../lib/tide-evaluation.js";
 import { buildTideHealth, ackAlert, clearAlertAck, loadAlertState, resolveAlertStateFile } from "../../lib/tide-monitoring.js";
+import { notifyTideAlerts, resolveNotifyStateFile } from "../../lib/tide-alert-notify.js";
 import { loadDispatchHealth } from "../../lib/tide-dispatch-health.js";
 import { listWorkstreamModeDrifts, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../../lib/tide-mode-router.js";
 import { benchmarkTagsOf, createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark, validateBenchmarkPlan } from "../../lib/tide-mode-benchmark.js";
-import { loadBenchmarkRecords, runBaselineRow, selectBenchmarkRows, benchmarkStoreDir, saveBenchmarkPlan, saveBenchmarkReport } from "../../lib/tide-benchmark-runner.js";
+import { loadBenchmarkRecords, runBaselineRow, runBenchmarkBatch, selectBenchmarkRows, benchmarkStoreDir, saveBenchmarkPlan, saveBenchmarkReport } from "../../lib/tide-benchmark-runner.js";
 import { readSprintRecord, saveSprintRecord } from "../../lib/facet-sprint.js";
 import { inferTaskProfile, normalizeTaskProfile } from "../../lib/tide-task-profile.js";
 import { readTideEvents, resolveTideTelemetryFile, summarizeTideEvents } from "../../lib/tide-telemetry.js";
 import { listWorkstreams } from "../../lib/tide-workstreams.js";
 
-const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all", "list-acks", "dry-run", "force"]);
+const BOOLEAN_FLAGS = new Set(["json", "help", "no-history", "force", "require-signature", "allow-unsigned", "clear", "activate", "auto-apply", "strict-abilities", "strict", "write", "verbose", "apply", "all", "list-acks", "dry-run", "force", "notify", "force-notify"]);
 const USAGE = [
   "facet mode list [--verbose] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode init <id> [--from fast-sprint] [--name ...] [--description ...] [--version 0.1.0] [--repo .] [--dir modes dir] [--force]",
@@ -54,13 +55,13 @@ const USAGE = [
   "facet mode import <bundle-file> [--id newId] [--force] [--repo .] [--dir modes dir]",
   "facet mode stats [--sprint-dir dir]",
   "facet mode scorecards [--no-history] [--out file]",
-  "facet mode monitor [--out file] [--ack-alert <id>] [--unack-alert <id>] [--hours 24] [--note text] [--list-acks]",
+  "facet mode monitor [--out file] [--ack-alert <id>] [--unack-alert <id>] [--hours 24] [--note text] [--list-acks] [--notify] [--channels webhook,email] [--notify-hours 6] [--force-notify]",
   "facet mode doctor [--id workstream-id] [--apply] [--all]",
   "facet mode route [--goal \"...\"] [--profile json] [--strategy balanced|reliability|speed] [--repo .] [--no-history]",
   "facet mode benchmark plan --id <id> --tasks tasks.json [--arms fast-sprint,spec-driven] [--samples 3] [--out plan.json] [--repo .]",
   "facet mode benchmark report --plan plan.json [--out report.json] [--sprint-dir dir]",
   "facet mode benchmark tag --plan plan.json --run <runId> --task <taskId> --arm <armId> [--sample 1] [--packet pkt-001] [--sprint-dir dir]",
-  "facet mode benchmark run --plan plan.json [--task id] [--arm id] [--sample n] [--limit n] [--harness doubao] [--timeout-ms ms] [--verify-command cmd] [--bench-dir dir] [--dry-run] [--force]",
+  "facet mode benchmark run --plan plan.json [--task id] [--arm id] [--sample n] [--limit n] [--concurrency 4] [--harness doubao] [--timeout-ms ms] [--verify-command cmd] [--bench-dir dir] [--dry-run] [--force]",
   "facet mode use <id|none|auto> [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment start <id> --modes bdd,tdd [--goal \"...\"] [--strategy balanced|reliability|speed] [--min-samples 3] [--fallback-mode fast-sprint] [--guardrail-min-completion-rate 0.5] [--guardrail-max-retry-rate 0.8] [--guardrail-max-attention-rate 0.6] [--experiments-file file] [--activate] [--repo .] [--dir modes dir] [--file active-mode-file]",
   "facet mode experiment status [--id exp-id] [--sprint-dir dir] [--experiments-file file]",
@@ -940,6 +941,17 @@ export async function modeMain(argv = [], deps = {}) {
         scorecards: buildModeScorecards(history.records, { events }),
         modeDrifts,
       };
+      if (flags.notify) {
+        payload.notification = await notifyTideAlerts({
+          health,
+          env: process.env,
+          channels: flags.channels ? String(flags.channels) : undefined,
+          dedupeHours: flags["notify-hours"] ?? 6,
+          force: Boolean(flags["force-notify"]),
+          now: generatedAt,
+        });
+        payload.notificationStateFile = resolveNotifyStateFile(process.env);
+      }
       if (flags.out) fs.writeFileSync(path.resolve(String(flags.out)), JSON.stringify(payload, null, 2) + "\n", "utf8");
       log(JSON.stringify(payload));
       return payload.health.status === "healthy" ? 0 : 1;
@@ -1063,21 +1075,22 @@ export async function modeMain(argv = [], deps = {}) {
           log(JSON.stringify({ ok: true, ran: 0, reason: "no pending selected rows" }));
           return 0;
         }
-        const results = [];
-        for (const row of rows) {
-          const arm = armById.get(row.armId);
-          if (!arm || arm.kind !== "baseline") throw Object.assign(new Error(`benchmark run only executes baseline arms; tide arm ${row.armId} must run as a real sprint and be tagged with mode benchmark tag`), { code: "BENCHMARK_TIDE_ARM_MANUAL" });
-          const record = await runBaselineRow({
-            plan,
+        const concurrency = flags.concurrency === undefined ? 4 : Number(flags.concurrency);
+        if (!Number.isFinite(concurrency) || concurrency < 1) throw Object.assign(new Error("benchmark run --concurrency must be a positive integer"), { code: "USAGE" });
+        const results = await runBenchmarkBatch({
+          plan,
+          rows,
+          concurrency,
+          runRow: ({ plan: p, row }) => runBaselineRow({
+            plan: p,
             row,
             harness: flags.harness ?? undefined,
             timeoutMs: flags["timeout-ms"] ? Number(flags["timeout-ms"]) : undefined,
             verifyCommand: flags["verify-command"] ?? null,
             benchDir: flags["bench-dir"] ?? null,
-          });
-          results.push({ rowId: row.rowId, runId: record.sprintId, status: record.status, verifyPassed: record.baseline?.verifyPassed ?? null, error: record.baseline?.error ?? null });
-        }
-        log(JSON.stringify({ ok: true, ran: results.length, results }));
+          }),
+        });
+        log(JSON.stringify({ ok: true, ran: results.length, concurrency: Math.max(1, Math.min(16, Math.floor(concurrency))), results }));
         return 0;
       }
       if (sub === "tag") {

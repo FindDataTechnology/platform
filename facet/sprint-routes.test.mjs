@@ -1242,3 +1242,50 @@ test("POST /api/tide/monitor/ack acknowledges and clears local alerts with same-
     }
   }
 });
+
+test("POST /api/tide/monitor/notify requires same-origin auth and reports notification receipt", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "facet-monitor-notify-"));
+  const saved = {
+    FACET_SPRINT_DIR: process.env.FACET_SPRINT_DIR,
+    TIDE_DISPATCH_DIR: process.env.TIDE_DISPATCH_DIR,
+    TIDE_ALERT_NOTIFY_FILE: process.env.TIDE_ALERT_NOTIFY_FILE,
+    TIDE_ALERT_NOTIFY_DISABLE_PG: process.env.TIDE_ALERT_NOTIFY_DISABLE_PG,
+  };
+  process.env.FACET_SPRINT_DIR = path.join(root, "sprint");
+  process.env.TIDE_DISPATCH_DIR = path.join(root, "dispatch");
+  process.env.TIDE_ALERT_NOTIFY_FILE = path.join(root, "alert-notifications.json");
+  process.env.TIDE_ALERT_NOTIFY_DISABLE_PG = "1";
+  const app = express();
+  app.use(express.json());
+  registerSprintRoutes(app, {
+    resolveUser: (req) => (req.headers.authorization === "Bearer test" ? { email: "owner@local" } : null),
+    writeEnabled: true,
+  });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { authorization: "Bearer test", "content-type": "application/json" };
+  try {
+    const unauth = await fetch(`${base}/api/tide/monitor/notify`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    assert.equal(unauth.status, 401);
+    const crossOrigin = await fetch(`${base}/api/tide/monitor/notify`, { method: "POST", headers: { ...headers, origin: "http://evil.example" }, body: "{}" });
+    assert.equal(crossOrigin.status, 403);
+    const out = await fetch(`${base}/api/tide/monitor/notify`, { method: "POST", headers, body: JSON.stringify({ channels: ["webhook"], hours: 6 }) });
+    assert.equal(out.status, 200);
+    const body = await out.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.schema, "tide-alert-notifications/1");
+    assert.equal(body.backend, "file");
+    assert.equal(typeof body.sent, "number");
+    assert.equal(typeof body.skipped, "number");
+    assert.equal(typeof body.failed, "number");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

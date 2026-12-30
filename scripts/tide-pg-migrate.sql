@@ -403,3 +403,17 @@ CREATE TABLE IF NOT EXISTS tide_alert_acks (
     actor          TEXT NOT NULL DEFAULT 'operator',
     updated_at     BIGINT NOT NULL
 );
+
+-- 26. tide_alert_notifications (tide-alert-notify)
+-- 监控告警通知去重账本（与平台通知渠道投递结果共用，多机共享）。
+-- DDL 与 lib/tide-alert-notify.js 保持一致；共享库不可用时回退本机 JSON。
+CREATE TABLE IF NOT EXISTS tide_alert_notifications (
+    alert_id       TEXT PRIMARY KEY,
+    fingerprint    TEXT NOT NULL,
+    notified_at    BIGINT NOT NULL,
+    expires_at     BIGINT NOT NULL,
+    channel        TEXT NOT NULL DEFAULT 'webhook',
+    success        BOOLEAN NOT NULL DEFAULT FALSE,
+    error          TEXT NOT NULL DEFAULT '',
+    updated_at     BIGINT NOT NULL
+);

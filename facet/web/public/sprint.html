@@ -2888,7 +2888,7 @@
       ? '<div style="font-size:12px;font-weight:700;margin:8px 0 4px">活跃派发任务（' + dispatch.active.length + '）</div>' + dispatch.active.slice(0, 12).map((t) => '<div class="mode-rec-row"><div><span class="mono">' + esc(t.taskId) + '</span> <span class="muted">· ' + esc(t.nodeId || t.leaseOwner || t.assignTo || "未绑定节点") + ' · ' + esc(t.status) + '</span>' + (t.stalled ? ' <span class="tag" style="background:#fee2e2;color:#b91c1c">滞留</span>' : '') + '</div></div>').join("")
       : "";
     body.innerHTML = ''
-      + '<div class="muted" style="font-size:12px;margin-bottom:8px">active run ' + (counts.activeRuns ?? 0) + ' · 卡住 ' + (counts.stalledRuns ?? 0) + ' · 告警 ' + (counts.alerts ?? 0) + '（error ' + (counts.error ?? 0) + ' / warning ' + (counts.warning ?? 0) + '） · 24h 事件 ' + (counts.events24h ?? 0) + ' / 总事件 ' + (eventSummary.total ?? counts.events ?? 0) + ' · 派发活跃 ' + (counts.dispatchActiveTasks ?? 0) + ' / 滞留 ' + (counts.dispatchStalledTasks ?? 0) + ' · 节点在线 ' + (counts.dispatchNodesOnline ?? 0) + ' / 离线 ' + (counts.dispatchNodesOffline ?? 0) + '</div>'
+      + '<div class="muted" style="font-size:12px;margin-bottom:8px">active run ' + (counts.activeRuns ?? 0) + ' · 卡住 ' + (counts.stalledRuns ?? 0) + ' · 告警 ' + (counts.alerts ?? 0) + '（error ' + (counts.error ?? 0) + ' / warning ' + (counts.warning ?? 0) + '） · 24h 事件 ' + (counts.events24h ?? 0) + ' / 总事件 ' + (eventSummary.total ?? counts.events ?? 0) + ' · 派发活跃 ' + (counts.dispatchActiveTasks ?? 0) + ' / 滞留 ' + (counts.dispatchStalledTasks ?? 0) + ' · 节点在线 ' + (counts.dispatchNodesOnline ?? 0) + ' / 离线 ' + (counts.dispatchNodesOffline ?? 0) + ' <button type="button" data-monitor-notify="1" title="通过平台通知渠道（NOTIFY_WEBHOOK_URL 等）发送未确认告警，相同告警 6h 内去重">发送未确认告警通知</button></div>'
       + '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">告警</div>' + (alerts || '<div class="muted" style="font-size:12px">当前无告警</div>')
       + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">派发台账与多节点（FACET dispatch）</div>' + dispatchHtml + activeDispatch
       + '<div style="font-size:12px;font-weight:700;margin:12px 0 4px">mode 评测记分卡（严格有效完成）</div>'
@@ -2980,6 +2980,24 @@
     }
   }
 
+  async function notifyMonitorAlerts() {
+    try {
+      const res = await fetch("/api/tide/monitor/notify", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channels: ["webhook"], hours: 6 }),
+      });
+      let out = null;
+      try { out = await res.json(); } catch { out = null; }
+      if (!res.ok || !out || !out.ok) throw new Error((out && (out.detail || out.error)) || ("HTTP " + res.status));
+      const failed = (out.results || []).filter((r) => r.status === "failed");
+      window.alert("告警通知：发送 " + (out.sent ?? 0) + " · 去重跳过 " + (out.skipped ?? 0) + " · 失败 " + (out.failed ?? 0) + (failed.length ? "\n" + failed.map((r) => r.alertId + ": " + (r.error || "failed")).join("\n") : ""));
+    } catch (err) {
+      window.alert("发送告警通知失败：" + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
   async function reclaimDispatchLeases() {
     if (!window.confirm("回收过期节点租约？将扫描共享台账并把离线节点超时的活跃任务退回 offered。")) return;
     try {
@@ -3024,6 +3042,11 @@
   document.addEventListener("click", (e) => {
     const btn = e.target && e.target.closest ? e.target.closest("[data-benchmark-export]") : null;
     if (btn) void exportBenchmarkReport(btn.getAttribute("data-benchmark-export"));
+  });
+
+  document.addEventListener("click", (e) => {
+    const notifyBtn = e.target && e.target.closest ? e.target.closest("[data-monitor-notify]") : null;
+    if (notifyBtn) void notifyMonitorAlerts();
   });
 
   document.addEventListener("click", (e) => {

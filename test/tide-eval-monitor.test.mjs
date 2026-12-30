@@ -13,7 +13,8 @@ import { evaluateRun, buildModeScorecards, wilsonInterval } from "../lib/tide-ev
 import { buildTideHealth, runTimeline, summarizeRun } from "../lib/tide-monitoring.js";
 import { buildDispatchHealth, readDispatchLedgerSnapshot } from "../lib/tide-dispatch-health.js";
 import { ackAlert, clearAlertAck, loadAlertState } from "../lib/tide-alert-store.js";
-import { runBaselineRow, loadBenchmarkRecords, selectBenchmarkRows, saveBenchmarkPlan, listBenchmarkPlans, saveBenchmarkReport, loadBenchmarkReport } from "../lib/tide-benchmark-runner.js";
+import { alertFingerprint, notifyTideAlerts } from "../lib/tide-alert-notify.js";
+import { runBaselineRow, runBenchmarkBatch, loadBenchmarkRecords, selectBenchmarkRows, saveBenchmarkPlan, listBenchmarkPlans, saveBenchmarkReport, loadBenchmarkReport } from "../lib/tide-benchmark-runner.js";
 import { checkWorkstreamModeDrift, migrateWorkstreamMode, resolveModeEvaluationProfile, validateModeContract } from "../lib/tide-mode-lifecycle.js";
 import { recommendModesForTask } from "../lib/tide-mode-router.js";
 import { benchmarkTagsOf, createBenchmarkPlan, evaluateBenchmarkReport, tagRunForBenchmark, validateBenchmarkPlan } from "../lib/tide-mode-benchmark.js";
@@ -348,6 +349,86 @@ test("alert acknowledgements migrate from legacy JSON to shared PG and fall back
   assert.equal(fileOnly.backend, "file");
   ackAlert("RUN_STALLED:file-x", { hours: 24, note: "file ack", env: fallbackEnv });
   assert.equal(loadAlertState(null, { env: fallbackEnv }).acks["RUN_STALLED:file-x"].note, "file ack");
+});
+
+
+
+test("alert notifications use platform delivery with shared dedupe ledger and retry failures", async () => {
+  const rows = new Map();
+  const fakeDb = {
+    prepare(sql) {
+      const q = String(sql).replace(/\s+/g, " ").trim();
+      if (q.startsWith("CREATE TABLE")) return { run() { return { changes: 0 }; } };
+      if (q.startsWith("SELECT alert_id")) return { all() { return [...rows.values()]; } };
+      if (q.startsWith("DELETE FROM")) return { run() { rows.clear(); return { changes: 1 }; } };
+      if (q.startsWith("INSERT INTO")) return { run(p) { rows.set(p.alert_id, { ...p }); return { changes: 1 }; } };
+      throw new Error(`unexpected sql: ${q}`);
+    },
+    transaction(fn) { return (...args) => fn(...args); },
+  };
+  const alertA = { id: "LOW_VERIFIED_COMPLETION:fast-sprint", code: "LOW_VERIFIED_COMPLETION", severity: "warning", message: "rate 1/3 < 50%", status: "active" };
+  const alertB = { id: "DISPATCH_TASK_STALLED:t1", code: "DISPATCH_TASK_STALLED", severity: "error", message: "no heartbeat", status: "active" };
+  const acked = { ...alertB, id: "acked", acknowledged: true };
+  const health = { status: "degraded", counts: { alerts: 3 }, alerts: [alertA, alertB, acked] };
+  const sent = [];
+  let failNext = false;
+  const deliverFn = async (message, channels) => {
+    sent.push({ message, channels });
+    if (failNext) return { overallSuccess: false, results: [{ success: false, channelId: "webhook", error: { code: "http_error" } }] };
+    return { overallSuccess: true, results: channels.map((channelId) => ({ success: true, channelId })) };
+  };
+  const first = await notifyTideAlerts({ health, env: process.env, db: fakeDb, deliverFn, now: 10_000, dedupeHours: 6 });
+  assert.equal(first.backend, "postgres");
+  assert.equal(first.candidates, 2);
+  assert.equal(first.sent, 2);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].message.event, "tide.monitor.alert");
+  assert.equal(sent[1].message.priority, "high");
+  assert.equal(rows.size, 2);
+  const second = await notifyTideAlerts({ health, env: process.env, db: fakeDb, deliverFn, now: 20_000, dedupeHours: 6 });
+  assert.equal(second.skipped, 2);
+  assert.equal(second.sent, 0);
+  assert.equal(sent.length, 2);
+  failNext = true;
+  const changed = { ...health, alerts: [{ ...alertA, message: "rate 0/5 < 50%" }, alertB] };
+  const third = await notifyTideAlerts({ health: changed, env: process.env, db: fakeDb, deliverFn, now: 30_000, dedupeHours: 6, force: true });
+  assert.equal(third.failed, 2);
+  failNext = false;
+  const retried = await notifyTideAlerts({ health: changed, env: process.env, db: fakeDb, deliverFn, now: 40_000, dedupeHours: 6 });
+  assert.equal(retried.sent, 2);
+  assert.notEqual(alertFingerprint(alertA), alertFingerprint({ ...alertA, message: "changed" }));
+  const root = tmpDir("tide-alert-notify-");
+  const fileEnv = { ...process.env, TIDE_ALERT_NOTIFY_DISABLE_PG: "1", TIDE_ALERT_NOTIFY_FILE: path.join(root, "notify.json") };
+  const fileRun = await notifyTideAlerts({ health, env: fileEnv, deliverFn, now: 50_000 });
+  assert.equal(fileRun.backend, "file");
+  assert.equal(fileRun.sent, 2);
+});
+
+test("benchmark batch runs rows with bounded concurrency, preserves order and isolates failures", async () => {
+  const plan = { arms: [{ id: "single-agent-direct", kind: "baseline" }] };
+  const rows = [1, 2, 3, 4, 5].map((n) => ({ rowId: `r${n}`, taskId: "t", armId: "single-agent-direct", sample: n }));
+  let active = 0;
+  let maxActive = 0;
+  const results = await runBenchmarkBatch({
+    plan,
+    rows,
+    concurrency: 2,
+    runRow: async ({ row }) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active -= 1;
+      if (row.sample === 3) throw new Error("boom");
+      return { sprintId: `run-${row.sample}`, status: "completed", baseline: { verifyPassed: true, error: null } };
+    },
+  });
+  assert.equal(maxActive, 2);
+  assert.deepEqual(results.map((r) => r.rowId), ["r1", "r2", "r3", "r4", "r5"]);
+  assert.equal(results[0].runId, "run-1");
+  assert.equal(results[2].status, "error");
+  assert.match(results[2].error, /boom/);
+  assert.equal(results[4].runId, "run-5");
+  await assert.rejects(() => runBenchmarkBatch({ plan, rows: [{ rowId: "r", armId: "fast-sprint" }], concurrency: 2 }), /baseline arms/);
 });
 
 test("benchmark baseline runner executes an isolated worktree and feeds strict report", async () => {
