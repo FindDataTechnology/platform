@@ -53,7 +53,7 @@ import { detectWorkHarnessAvailability, openWorkHarnessSession } from "./work-se
 import { facetHarnessName } from "../../lib/harness-alias.js";
 
 export const GOAL_USAGE = [
-  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue> [options]",
+  "usage: facet goal <declare|add-candidate|list|show|status|tick|event|pause|resume|scan|drive|continue|quarantine> [options]",
   "",
   "  declare --file <goal.json>",
   "      声明 goal-loop/1 目标契约（目标、完成定义、非目标、预算、候选队列）。",
@@ -68,6 +68,8 @@ export const GOAL_USAGE = [
   "      记录本地收敛/CI 反馈事件（CI 红会回到 local_converging，超过预算则暂停）。",
   "  pause --goal <id> [--note <text>]",
   "  resume --goal <id>",
+  "  quarantine --node <id> --seconds <n> [--reason <text>] | --list | --node <id> --clear",
+  "      把一台节点临时移出调度（缺省 600s）；--list 查当前隔离中的节点，--clear 立刻放回。",
   "  scan [--goal <id>] [--repo <dir>] [--blueprint <name>] [--domain <d>]",
   "       [--change <id,id>] [--limit N] [--dry-run] [--no-blueprints] [--no-changes]",
   "       [--no-artifacts] [--artifact-tenant <id>]",
@@ -1211,7 +1213,7 @@ export async function goalMain(argv = [], deps = {}) {
     return flags.help ? 0 : 2;
   }
   const cmd = positional[0];
-  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "scan", "drive", "continue"]);
+  const allowedCmds = new Set(["declare", "add-candidate", "list", "show", "status", "tick", "event", "pause", "resume", "scan", "drive", "continue", "quarantine"]);
   if (!allowedCmds.has(cmd)) {
     logError(JSON.stringify(formatError(Object.assign(new Error(`未知子命令：${cmd}`), { code: "USAGE" }))));
     return 2;
@@ -1297,6 +1299,9 @@ export async function goalMain(argv = [], deps = {}) {
           pauseReason: r.pauseReason ?? null,
           lastEvent: Array.isArray(r.events) && r.events.length ? (r.events[r.events.length - 1]?.type ?? null) : null,
         })),
+        // Hosts currently parked for a cooldown (harness-level failures), so the
+        // operator can see why a round landed on the machine it did.
+        nodeQuarantine: (await store.listNodeQuarantines({ now: Date.now() })).map((q) => ({ nodeId: q.nodeId, quarantinedUntil: q.quarantinedUntil, failures: q.failures, reason: q.reason })),
         nextAction: {
           action: view.nextAction.action,
           ...(view.nextAction.reason ? { reason: view.nextAction.reason } : {}),
@@ -1306,6 +1311,26 @@ export async function goalMain(argv = [], deps = {}) {
         ...(view.artifactGate ? { artifactGate: { ...summarizeArtifactGate(view.artifactGate), requirements: view.artifactGate.requirements } } : {}),
         decision: view.goal.decision ?? null,
       };
+    } else if (cmd === "quarantine") {
+      if (flags.list) {
+        const rows = await store.listNodeQuarantines({ now: Date.now() });
+        result = { ok: true, count: rows.length, nodes: rows };
+      } else if (flags.clear) {
+        const nodeId = String(flags.node ?? "").trim();
+        if (!nodeId) throw Object.assign(new Error("--clear 需要 --node <id>"), { code: "USAGE" });
+        const removed = await store.clearNodeQuarantine(nodeId);
+        result = { ok: true, cleared: removed, node: nodeId };
+      } else {
+        const nodeId = String(flags.node ?? "").trim();
+        if (!nodeId) throw Object.assign(new Error("需要 --node <id>"), { code: "USAGE" });
+        const seconds = Number(flags.seconds ?? 600);
+        if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 86400) {
+          throw Object.assign(new Error("--seconds 必须在 1..86400 之间"), { code: "USAGE" });
+        }
+        const now = Date.now();
+        const row = await store.quarantineNode({ nodeId, until: now + Math.floor(seconds * 1000), reason: flags.reason ? String(flags.reason) : "operator_quarantine", now });
+        result = { ok: true, node: row };
+      }
     } else if (cmd === "tick") {
       const goalId = requireGoalId(flags);
       result = await tickGoal({ store, goalId, artifactStore: await artifactStoreForGoal(goalId), artifactTenant, baseDir: artifactBaseDir });
