@@ -71,3 +71,17 @@ facet work up --interval-ms 30000 --slots 18
 - 仍未做的（下一刀）：内容卡强验收（`artifact-exists` / `output-contains` 默认必填）、
   把「额度不足 / 配额拒绝」识别成独立失败类并阻断重试风暴、
   `execution-plan`（`facet plan`）直接物化成 work 卡（现在只物化到 Tide）。
+
+## 5. 部署版实测（2026-12-30 07:47 / 07:49，`mac-content`，release `5e9201c` → `1d76ffd`）
+
+隔离 space `kernel-verify`，本地 JSON-RPC 桩每次调用固定 3 秒（可观测真实并发）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| `tick --once --slots 3`（kv-a、kv-c 独立，kv-b `needs:[kv-a]`） | `kv-a`、`kv-c` 同一次 tick 内 `committed`；`kv-b` 记 `skipped upstream_pending waitingOn:["kv-a"]` |
+| 紧接着下一次 tick | `kv-b committed`（上游一提交就放行，没有额外唤醒写入） |
+| 桩端观察 | `maxInflight=3`，三张 3 秒卡的同一次 tick 墙钟 3.57 秒（串行需 ≈9 秒） |
+| evidence 行 | `kv-a 3026ms / kv-b 3034ms / kv-c 3035ms`，三窗口重叠在 `07:49:49.82`–`07:49:52.87` |
+
+对照：修复前同一批卡的 evidence 是 `started==ended==tick 瞬时、durationMs=0`——
+真实起止时间只存在于 ledger 行，这正是本次补的第五个坑。
