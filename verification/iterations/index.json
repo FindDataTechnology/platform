@@ -1,7 +1,25 @@
 {
   "schema": "tide-verification-index/1",
-  "updatedAt": "2026-12-30T03:28:02.634Z",
+  "updatedAt": "2026-12-30T04:23:07.821Z",
   "iterations": [
+    {
+      "iterationId": "ci-52673391903",
+      "commit": "9ea3b04e8b06ff5a84baa2f334271e3a7f3c1b39",
+      "ciRunId": "52673391903",
+      "executedAt": "2026-12-30T04:23:07.821Z",
+      "verdict": "pass",
+      "summary": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "blocked": 0,
+        "stories": 3,
+        "scenarios": 6
+      },
+      "path": "verification/iterations/ci-52673391903/iteration.json",
+      "bundle": "verification/iterations/ci-52673391903/bundle.json",
+      "customerVisible": true
+    },
     {
       "iterationId": "local-20261230-evidence-loop",
       "commit": "c2934f13aa",
