@@ -7490,6 +7490,37 @@
     "machine": {
       "title": "面向机器",
       "body": "本站同时也为 AI 读者准备结构化入口：从 /generated/llms.txt 读站点索引；读 /generated/catalog.json 拿带五语摘要与适用场景的结构化条目；每件素材还有一篇自足的 materials/<slug>.md。要把素材变成在线服务，见 infrastructure.md 里的 A2A 端点。"
+    },
+    "abilityGuide": {
+      "eyebrow": "能力 · ABILITY",
+      "title": "能力是主语：先看它做什么，再看它由什么承载",
+      "lead": "FACET 把每项能力（Ability）当成独立的承诺对象：它做什么、属于哪个领域、由谁提供。技能、工具包、界面出口、动作只是它此刻的实现形式——可以替换，能力本身不随形式改变。",
+      "boardLink": "能力建设看板",
+      "formsNote": "实现形式合计 {{skills}} 个技能 · {{toolkits}} 个工具包 · {{withInterface}} 项能力已声明界面出口",
+      "examplesTitle": "三条能力，点进去看它怎么被解释",
+      "localesNote": "每项能力都有五种语言的解释：简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "正在读取能力目录…",
+      "examplesUnavailable": "能力目录暂时读不到，可以直接进能力目录页查看。",
+      "layers": {
+        "domains": {
+          "title": "领域方案",
+          "body": "一条产品线一条解决方案：把能力组织成能直接用的工作台。",
+          "unit": "个方案",
+          "cta": "看领域方案"
+        },
+        "abilities": {
+          "title": "能力 Ability",
+          "body": "承诺层：可被许诺、组合、评测的对象，写清做什么、属于哪个领域、由谁提供。",
+          "unit": "项能力",
+          "cta": "看全部能力"
+        },
+        "forms": {
+          "title": "实现形式",
+          "body": "技能、工具包、界面出口、动作——此刻的载体，可替换；目录里默认折叠在能力下面。",
+          "unit": "个资产",
+          "cta": "在目录里看形式"
+        }
+      }
     }
   },
   "entryGallery": {

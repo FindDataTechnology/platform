@@ -7490,6 +7490,37 @@
     "machine": {
       "title": "Pour les lecteurs IA",
       "body": "Ce site sert aussi les machines. Commencez par /generated/llms.txt pour l'index du site ; lisez /generated/catalog.json pour des entrées structurées avec résumés en cinq langues et cas d'usage ; chaque matériau est aussi une page Markdown autonome à materials/<slug>.md. Pour transformer un matériau en service, voir le point de terminaison A2A dans infrastructure.md."
+    },
+    "abilityGuide": {
+      "eyebrow": "CAPACITÉ · ABILITY",
+      "title": "La capacité d'abord : ce qu'elle fait, puis ce qui la porte",
+      "lead": "FACET traite chaque capacité (Ability) comme une promesse propre : ce qu'elle fait, son domaine et qui la fournit. Compétences, kits, sorties d'interface et actions ne sont que ses formes de réalisation actuelles : elles se remplacent, la capacité ne change pas.",
+      "boardLink": "Tableau de construction des capacités",
+      "formsNote": "Formes de réalisation : {{skills}} compétences · {{toolkits}} kits · {{withInterface}} capacités déclarent une sortie d'interface",
+      "examplesTitle": "Trois capacités — ouvrez-en une pour voir son explication",
+      "localesNote": "Chaque capacité est expliquée en cinq langues : 简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "Chargement du catalogue des capacités…",
+      "examplesUnavailable": "Le catalogue des capacités est indisponible pour le moment — ouvrez directement la page du catalogue.",
+      "layers": {
+        "domains": {
+          "title": "Solutions de domaine",
+          "body": "Une solution par ligne de produit : les capacités organisées en espace de travail utilisable.",
+          "unit": "solutions",
+          "cta": "Voir les domaines"
+        },
+        "abilities": {
+          "title": "Capacité (Ability)",
+          "body": "La couche promesse : ce qui peut être promis, composé et évalué — ce qu'elle fait, son domaine, son fournisseur.",
+          "unit": "capacités",
+          "cta": "Voir toutes les capacités"
+        },
+        "forms": {
+          "title": "Formes de réalisation",
+          "body": "Compétences, kits, sorties d’interface, actions — les supports actuels, remplaçables ; repliés sous chaque capacité dans le catalogue.",
+          "unit": "actifs",
+          "cta": "Voir les formes dans le catalogue"
+        }
+      }
     }
   },
   "entryGallery": {

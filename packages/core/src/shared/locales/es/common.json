@@ -7490,6 +7490,37 @@
     "machine": {
       "title": "Para lectores de IA",
       "body": "Este sitio también sirve a máquinas. Empieza en /generated/llms.txt para el índice del sitio; lee /generated/catalog.json para entradas estructuradas con resúmenes en cinco idiomas y cuándo usarlas; cada material también es una página Markdown autónoma en materials/<slug>.md. Para convertir un material en servicio, consulta el endpoint A2A en infrastructure.md."
+    },
+    "abilityGuide": {
+      "eyebrow": "CAPACIDAD · ABILITY",
+      "title": "La capacidad manda: primero qué hace, luego con qué se realiza",
+      "lead": "FACET trata cada capacidad (Ability) como una promesa propia: qué hace, a qué dominio pertenece y quién la ofrece. Las habilidades, kits, salidas de interfaz y acciones son solo sus formas de realización actuales: se pueden sustituir y la capacidad no cambia.",
+      "boardLink": "Panel de construcción de capacidades",
+      "formsNote": "Formas de realización: {{skills}} habilidades · {{toolkits}} kits · {{withInterface}} capacidades declaran salida de interfaz",
+      "examplesTitle": "Tres capacidades: entra en una para ver cómo se explica",
+      "localesNote": "Cada capacidad se explica en cinco idiomas: 简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "Cargando el catálogo de capacidades…",
+      "examplesUnavailable": "El catálogo de capacidades no está disponible ahora; abre directamente la página del catálogo.",
+      "layers": {
+        "domains": {
+          "title": "Soluciones de dominio",
+          "body": "Una solución por línea de producto: las capacidades organizadas en un espacio de trabajo utilizable.",
+          "unit": "soluciones",
+          "cta": "Ver dominios"
+        },
+        "abilities": {
+          "title": "Capacidad (Ability)",
+          "body": "La capa de promesa: algo que se puede prometer, componer y evaluar: qué hace, su dominio y su proveedor.",
+          "unit": "capacidades",
+          "cta": "Ver todas las capacidades"
+        },
+        "forms": {
+          "title": "Formas de realización",
+          "body": "Habilidades, kits, salidas de interfaz y acciones: los soportes actuales, sustituibles; plegados bajo cada capacidad en el catálogo.",
+          "unit": "activos",
+          "cta": "Ver formas en el catálogo"
+        }
+      }
     }
   },
   "entryGallery": {

@@ -7490,6 +7490,37 @@
     "machine": {
       "title": "For AI readers",
       "body": "This site also serves machines. Start from /generated/llms.txt for the site index; read /generated/catalog.json for structured entries with five-language summaries and when-to-use; each material is also a self-contained Markdown page at materials/<slug>.md. To turn a material into a running service, see the A2A endpoint in infrastructure.md."
+    },
+    "abilityGuide": {
+      "eyebrow": "ABILITY",
+      "title": "Abilities come first: what it does, then what carries it",
+      "lead": "FACET treats every ability as its own promise: what it does, which domain it belongs to and who provides it. Skills, toolkits, interface exits and actions are only its current realization forms — they can be swapped, and the ability itself does not change with its form.",
+      "boardLink": "Ability portfolio board",
+      "formsNote": "Realization forms: {{skills}} skills · {{toolkits}} toolkits · {{withInterface}} abilities declare an interface exit",
+      "examplesTitle": "Three abilities — open one to see how it is explained",
+      "localesNote": "Every ability is explained in five languages: 简体中文 · English · Español · Français · 日本語",
+      "examplesLoading": "Loading the ability catalog…",
+      "examplesUnavailable": "The ability catalog is unavailable right now — open the catalog page directly.",
+      "layers": {
+        "domains": {
+          "title": "Domain solutions",
+          "body": "One solution per product line: abilities arranged into a workspace you can actually use.",
+          "unit": "solutions",
+          "cta": "Browse domains"
+        },
+        "abilities": {
+          "title": "Ability",
+          "body": "The promise layer: something that can be promised, composed and evaluated — what it does, its domain, its provider.",
+          "unit": "abilities",
+          "cta": "Browse all abilities"
+        },
+        "forms": {
+          "title": "Realization forms",
+          "body": "Skills, toolkits, interface exits and actions — today's carriers, swappable, folded under each ability in the catalog.",
+          "unit": "assets",
+          "cta": "See forms in the catalog"
+        }
+      }
     }
   },
   "entryGallery": {

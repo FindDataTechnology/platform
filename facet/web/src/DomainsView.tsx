@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Skeleton } from "@platform/core/shared/components/ui/states-kit";
 import { Input } from "@platform/core/shared/components/ui/input";
-import { groupDomains, cardEvidenceState, filterDomains, coverageStats, abilityRows, packLabels, type DomainPayload } from "@platform/core/shared/lib/domainsRender";
+import { groupDomains, cardEvidenceState, filterDomains, coverageStats, abilityRows, packLabels, hydrateDomainAbilities, type DomainPayload } from "@platform/core/shared/lib/domainsRender";
 import { localizeDomainLabel, localizeLineLabel, localizeLineNote } from "@platform/core/shared/lib/localizedContent";
 import { CARD_FIELDS } from "./lib/cardFields";
 
@@ -30,8 +30,11 @@ export function DomainsView() {
   useEffect(() => {
     let alive = true;
     setErr(false);
+    // 与能力目录/看板同一份装配：domains.json 的 abilityCatalog + 绑定要挂回
+    // 各领域的 abilities[]，否则这页会印「0 Ability / 在 Ability 目录查看全部 0 个」，
+    // 和目录里的 73 项对不上（2026-12-31 真机实测到）。
     fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => { if (alive) setData(d); }).catch(() => { if (alive) setErr(true); });
+      .then((raw) => { if (alive) setData(hydrateDomainAbilities(raw as DomainPayload)); }).catch(() => { if (alive) setErr(true); });
     return () => { alive = false; };
   }, [nonce]);
 

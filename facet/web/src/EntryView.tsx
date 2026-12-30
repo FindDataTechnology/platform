@@ -21,6 +21,7 @@ import { Container } from "./Container";
 import { ProductIntroSection } from "./EntrySections";
 import { resolvePreviewRow, type PreviewRow } from "./catalog-model";
 import { CapabilityDomainsSection } from "./CapabilityDomainsSection";
+import { AbilityGuideSection } from "@platform/core/shared/components/domain/AbilityGuideSection";
 import { BenchResourcesSection } from "./BenchResourcesSection";
 import { ENTRY_PREVIEW_COUNT, ENTRY_PREVIEW_SPECIES as SPECIES, mixPreview } from "./catalog-preview";
 
@@ -99,6 +100,10 @@ export function EntryView({ signedIn = false }: { signedIn?: boolean } = {}) {
             </a>
           </div>
         </section>
+
+        {/* 能力是主语：入口页首要解释 Ability 是什么、由什么承载（形式可替换），
+            并直接给三条可点的示例能力进解释页。数字取 /domains.json（与能力目录同源）。 */}
+        <AbilityGuideSection surface="facet" />
 
         {/* Start here — an ordered, fully static sequence, at most four steps.
             No fetch and no first-run state: the entry page's narrative must
