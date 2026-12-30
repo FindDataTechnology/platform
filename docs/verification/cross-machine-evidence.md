@@ -277,6 +277,57 @@ export FACET_WORK_PROJECTS='{"facet":"C:/facet/root"}'
 
 admin 节点原声明含 `cql`，但该机没有可验证的 CQL 实现，已收敛为 `windows,lean,ngspice,doubao-acp`；四项均有实测：`windows`（OS）、`lean`/`ngspice`（上一节两条命令）、`doubao-acp`（`win-admin-acp-real-8` 双 pass）。
 
+## Tide 正规通道：9 条故事从 draft 到 verified（2026-12-30 补）
+
+此前「本批没走正规通道」的真实状况，用工具查清了——**不是缺文档，是缺执行面**：
+
+| 批次 | 状态 | 包 |
+|---|---|---|
+| `verification-scaffold-batch-1` | `planned` | 18 包，全部 `queued` |
+| `verification-scaffold-batch-2` | `planned` | 30 包，全部 `queued` |
+| `verification-scaffold-batch-3` | `planned` | 48 包（42 `queued`、6 `canceled`） |
+
+三个批次都只排了计划、从没执行过 → 没有集成分支，也就没有 `sprint ci`、没有 `release`。而 `sprint plan` 的本次扫描结论是：**9 个 `verification-scaffold-*` change 已无剩余任务**（实现早已在 main 上），再把它们排成实现包只会得到空包。缺的是证据与状态，不是实现。
+
+### 走的通道：change 级 gate 回执
+
+`scripts/tide-gate-record.mjs` 是 change 级的正规入口：它**真跑** `openspec/changes/<id>/acceptance.yaml` 里每条 `command-succeeds`，退出 0 才写回执到 `~/.facet/blueprint-gate-receipts.json`，`tide blueprint` 再从回执读「执行面」。9 个 change 逐个跑：
+
+```
+PASS verification-scaffold-kernel: 2/2 scenarios
+PASS verification-scaffold-manifest: 2/2 scenarios
+PASS verification-scaffold-providers: 2/2 scenarios
+PASS verification-scaffold-label: 2/2 scenarios
+PASS verification-scaffold-scan: 2/2 scenarios
+PASS verification-scaffold-sample: 2/2 scenarios
+PASS verification-scaffold-sample-game: 2/2 scenarios
+PASS verification-scaffold-sample-health: 2/2 scenarios
+PASS verification-scaffold-sample-real-engine: 2/2 scenarios
+```
+
+故事状态另有规则（`lib/story-verdict.js`）：**声明 `status: draft` 的故事，数据再绿也不算 verified**——未批就是未批。所以 9 条 `draft` 先批为 `ready`，看板随即给出：
+
+```
+verification-scaffold — 9 story(ies) · verified 9/9 (1) · blocked 0 · ready 0 · draft 0
+```
+
+### 必须讲清的缺口：env_gated 被记成了 pass
+
+`us-vs-sample-real-engine` 在本机（macOS，无 ngspice / Lean）跑 acceptance 时，探针如实输出 `env_gated … ok-with-explicit-gate` 并以 0 退出（`--allow-env-gated` 的作用），于是 `tide-gate-record` 把这条记成 **pass**，看板据此判 verified。**这是回执模型的漏洞**：`--allow-env-gated` 让「环境受限」与「验过」在回执里长得一样，而且回执不区分机器，有能力机器上的真跑无法回填。
+
+补上真机证据——同一条命令，在 windows-admin 上真跑（`NGSPICE_BIN=C:/vs/Spice64/bin/ngspice.exe`、`LEAN_BIN=C:/vs/lean/lean-4.37.1-windows/bin/lean.exe`）：
+
+```
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-1.原算例 pass 且读数接近解析解
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-1.改 R=2k 后变 fail
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.clean 证明 pass 且闭包 3/3 干净
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.sorry 蒙过的假命题 fail（sorry_used）
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.老实证假命题被内核拒绝（kernel_rejected）
+pass us-vs-sample-real-engine.acc-us-vs-sample-real-engine-2.引擎不可用时不产出 pass（undetermined no_verifier）
+```
+
+即「这个故事被真引擎验过」有据；但「看板显示 verified」的依据仍是 Mac 上那条 gated 回执。要修的是回执本身：env_gated 必须单独成态、带机器标识，且只有在有能力机器上真跑过才允许升级为 pass——**这一项列为下一步，不靠人记忆**。
+
 ### 结论与边界
 
 - 「多机共同处理」在 ACP 这一层对真 admin 机成立：同一份 PG 账本、同一租约、同一证据表，`work nodes` 里 `win-admin` 为 `online`。

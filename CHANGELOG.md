@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change 级 gate 回执判为 verified。
+
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added

@@ -88,7 +88,7 @@ user_stories:
     as_a: R-owner
     i_want: 用一套确定性判定核把 claim、证据与误差界折成 pass / fail / undetermined 三态，并在组合时取最弱环
     so_that: 证据不足时任何 AI 结论都不会被当成通过，多件组合也不会因为零件可信就整体宣称可信
-    status: draft
+    status: ready
     roles: [R-owner, R-signer]
     links:
       changes: [verification-scaffold-kernel]
@@ -106,7 +106,7 @@ user_stories:
     as_a: R-builder
     i_want: 用一份只描述要求与契约、不含实现的 manifest 声明我的 ability，并在某个 provider 绑不上时只降级不整体失败
     so_that: 我能在不懂平台内部的情况下发布能力，平台也能持续换实现而不动我的件
-    status: draft
+    status: ready
     roles: [R-builder, R-plat]
     links:
       changes: [verification-scaffold-manifest]
@@ -124,7 +124,7 @@ user_stories:
     as_a: R-plat
     i_want: 让 memory / rbac / verifier(L0-L3) / ontology / paradigm-runner 五类平台件都通过固定接口接进来，并让未实现的等级显式返回 undetermined
     so_that: 内部可以持续替换实现、用户也可以自带实现，而任何缺实现都不至于被误判成通过
-    status: draft
+    status: ready
     roles: [R-plat, R-builder]
     links:
       changes: [verification-scaffold-providers]
@@ -142,7 +142,7 @@ user_stories:
     as_a: R-signer
     i_want: 任何件无论来自平台、用户还是第三方都只能被标注（platform / verified@L2 / unverified），标签必须签名可验，未验件进入组合要打 weakest
     so_that: 分享不受审批阻断，但谁签的字、验到哪一档永远可查，不会出现冒充已验的件
-    status: draft
+    status: ready
     roles: [R-signer, R-plat, R-builder]
     links:
       changes: [verification-scaffold-label]
@@ -160,7 +160,7 @@ user_stories:
     as_a: R-owner
     i_want: 用一个四问扫描器判断一个领域能不能被改造成 AI-native：有没有可执行校验器、覆盖到哪、单次校验成本、目标能否降成可测指标
     so_that: 我在投入之前就知道这个领域会不会死在半路，而不是做完才发现拿不到校验器或指标根本不可测
-    status: draft
+    status: ready
     roles: [R-owner, R-signer]
     links:
       changes: [verification-scaffold-scan]
@@ -178,7 +178,7 @@ user_stories:
     as_a: R-builder
     i_want: 一条命令生成首案样板（长尾轴流风扇）并当场自检通过，且自检能对越界与缺证据分别给出 fail 与 undetermined
     so_that: 我十分钟内看到「可校验的工作面」长什么样，并相信这套判据不是自证
-    status: draft
+    status: ready
     roles: [R-builder, R-enduser]
     links:
       changes: [verification-scaffold-sample]
@@ -196,7 +196,7 @@ user_stories:
     as_a: R-builder
     i_want: 用第二个领域（游戏逐 tick 回放）的模板一条命令起样板，换领域只换指标契约与证据形态
     so_that: 我相信这套脚手架不是给首案定制的，判定语义在陌生行业里同样成立
-    status: draft
+    status: ready
     roles: [R-builder, R-owner]
     links:
       changes: [verification-scaffold-sample-game]
@@ -214,7 +214,7 @@ user_stories:
     as_a: R-builder
     i_want: 校验侧直接接线到行业既有校验工具（SPICE / Lean 4 内核），不自建引擎；引擎不在的机器上必须显式 env_gated 而不是 pass
     so_that: 我知道这套脚手架在「行业已有基准」的方向上是接线而非重造，且绝不会把没验过的当成验过
-    status: draft
+    status: ready
     roles: [R-builder, R-owner, R-plat]
     links:
       changes: [verification-scaffold-sample-real-engine]
@@ -232,7 +232,7 @@ user_stories:
     as_a: R-builder
     i_want: 健康方向接行业既有 CQL 基准（cql-execution 官方参考实现），并且引擎给不出判词时显式 undetermined 而不是折成 false
     so_that: 我知道临床规则方向的校验不是自写 if/else，也不会把「不知道」伪装成「不符合」
-    status: draft
+    status: ready
     roles: [R-builder, R-owner]
     links:
       changes: [verification-scaffold-sample-health]
