@@ -103,21 +103,34 @@ test("4.1 the list pushes the exact pathname the router resolved", { skip: NO_EX
 
 test("4.1 zhiyu is registered in the tab layout and every tab has a translator key", () => {
   const layout = fs.readFileSync(path.join(ROUTES_DIR, "(tabs)", "_layout.tsx"), "utf8");
-  const names = [...layout.matchAll(/<Tabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["index", "work", "inbox", "cron", "resources", "zhiyu"], `tab registration order, got ${names.join(", ")}`);
+  // S-mobile-shell-one-nav：四格主入口（chat/projects/machines/inbox）由内核
+  // mobile entries 决定并经 primary.map 动态注册；其余面——含智语——在
+  // ALL_SCREEN_NAMES 里以 href:null 隐藏注册；工作模式的「更多」是字面量
+  // resources 一格。智语必须仍在这张注册表里，且两条渲染路径都在。
+  const allMatch = layout.match(/const ALL_SCREEN_NAMES = \[([^\]]+)\]/);
+  assert.ok(allMatch, "ALL_SCREEN_NAMES declaration");
+  const names = [...allMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(names.includes("zhiyu"), `zhiyu must stay a declared screen, got ${names.join(", ")}`);
+  for (const name of ["index", "work", "resources"]) {
+    assert.ok(names.includes(name), `declared screen ${name} must stay registered`);
+  }
+  assert.ok(/primary\.map\(/.test(layout) && /hidden\.map\(/.test(layout), "primary + hidden Tabs.Screen maps both render");
+  assert.ok(/name="resources"/.test(layout), "the more/resources screen is declared literally");
 
-  // Every string on these screens goes through i18n; both app locales must have
-  // the keys, or the tab renders as a raw key on one language. Drive the check
-  // from the `title: t("…")` key each Tabs.Screen declares (a tab's name and its
-  // title key are not the same — index renders `tabs.chat`), so a tab added
-  // later (inbox, 2026-11-19) is covered without editing this test.
-  const titleKeys = [...layout.matchAll(/<Tabs\.Screen[\s\S]*?title:\s*t\("([^"]+)"\)/g)].map((m) => m[1]);
-  assert.equal(titleKeys.length, names.length, "every Tabs.Screen declares a translator title");
+  // Every title the layout builds literally must have a translator key in both
+  // locales; primary tabs title = t(`tabs.${entry.slug}`) — one key per kernel
+  // slug (chat/projects/machines/inbox).
+  const titleKeys = [...layout.matchAll(/title:\s*t\("([^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(titleKeys.includes("tabs.more"), "the trailing more control declares tabs.more");
+  assert.ok(/title:\s*t\(`tabs\.\$\{entry\.slug\}`\)/.test(layout), "primary tabs title comes from tabs.<slug>");
   for (const locale of ["zh-CN.json", "en.json"]) {
     const dict = JSON.parse(fs.readFileSync(path.join(APP_ROOT, "src", "i18n", locale), "utf8"));
     const lookup = (key) => key.split(".").reduce((o, k) => o?.[k], dict);
     for (const key of titleKeys) {
       assert.ok(lookup(key), `${locale}: ${key} (a tab title has no translator key)`);
+    }
+    for (const slug of ["chat", "projects", "machines", "inbox"]) {
+      assert.ok(dict.tabs?.[slug], `${locale}: tabs.${slug} (a primary tab title)`);
     }
     assert.ok(dict.tabs?.zhiyu, `${locale}: tabs.zhiyu`);
     assert.ok(dict.zhiyu, `${locale}: zhiyu namespace`);

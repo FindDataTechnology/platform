@@ -38,7 +38,6 @@ import {
   NATIVE_CONTRAST_PAIRS,
   NATIVE_HEX_EXEMPT,
   MOBILE_DARK_SCHEMA,
-  MOBILE_DARK_NATIVE_PALETTE_REL,
 } from "../scripts/mobile-parity-gate.mjs";
 import { evaluatePage, parseColorLuma, BACKDROP_FLOOR } from "../scripts/mobile-viewport-gate.mjs";
 

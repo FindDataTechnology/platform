@@ -16,7 +16,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Folder, FolderOpen, FolderPlus, Loader2, MonitorCog, Pencil, Plus, Server, X } from "lucide-react";
 import { useChatStore, type ClientMessage } from "@platform/core";
 import { PageShell } from "@ds/blocks/page-shell";
-import { ErrorState } from "@/components/ui/states-kit";
+import { ErrorState } from "@ds/blocks/states-kit";
 import { useProjectsStore, type ProjectRow } from "@/hooks/useProjectsStore";
 
 interface OverviewDimension {

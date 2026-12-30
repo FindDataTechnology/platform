@@ -39,7 +39,8 @@ export function DomainsPage() {
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   useEffect(() => {
     setErr(false);
-    fetch("/domains.json").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    const url = reloadKey ? `/domains.json?retry=${reloadKey}` : "/domains.json";
+    fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => setData(hydrateDomainAbilities(d as DomainPayload))).catch(() => setErr(true));
   }, [reloadKey]);
   const writeFilter = (nextStatus: string, nextQuery: string) => {
