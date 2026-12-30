@@ -1,0 +1,152 @@
+/**
+ * Chart option building — pure data, zero dependencies.
+ *
+ * Kept apart from the React wrapper on purpose: "what option does this widget
+ * produce" is the part that must be reviewed, tested and diffed; "how is it
+ * mounted" is the part that may be swapped. Nothing here imports ECharts, so it
+ * is testable in a bare checkout and usable server-side for option fixtures.
+ *
+ * Only the chart types listed in REGISTERED_CHARTS exist. A wrapper that mounts
+ * ECharts registers exactly these; anything else is an honest failure state
+ * (MISSING_CHART_REGISTRATION), never a silent whole-package fallback.
+ */
+
+export const REGISTERED_CHARTS = ["line", "bar", "pie", "scatter", "heatmap"];
+
+export class ChartRegistrationError extends Error {
+  constructor(type) {
+    super(
+      `chart type "${type}" is not registered; registered types: ${REGISTERED_CHARTS.join(", ")}`
+    );
+    this.name = "ChartRegistrationError";
+    this.code = "MISSING_CHART_REGISTRATION";
+    this.type = type;
+  }
+}
+
+export function assertRegistered(type) {
+  if (!REGISTERED_CHARTS.includes(type)) throw new ChartRegistrationError(type);
+  return type;
+}
+
+const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
+
+function numericSeries(values) {
+  return values.map((value) => (isFiniteNumber(value) ? value : null));
+}
+
+/** Cartesian charts share axis + tooltip plumbing; only the series type differs. */
+function cartesianOption({ type, categories, series, stacked, smooth, showLegend, yName }) {
+  const list = series?.length ? series : [{ name: "value", data: [] }];
+  return {
+    grid: { left: 8, right: 8, top: showLegend ? 32 : 12, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis" },
+    ...(showLegend && list.length > 1 ? { legend: { show: true, top: 0 } } : {}),
+    xAxis: {
+      type: "category",
+      data: categories ?? [],
+      boundaryGap: type !== "line" && type !== "scatter",
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: "value",
+      name: yName,
+      splitLine: { show: true },
+    },
+    series: list.map((entry) => ({
+      name: entry.name ?? "value",
+      type,
+      data: numericSeries(entry.data ?? []),
+      ...(stacked ? { stack: "total" } : {}),
+      ...(type === "line" && smooth ? { smooth: true } : {}),
+      ...(type === "line" ? { showSymbol: false } : {}),
+    })),
+  };
+}
+
+/**
+ * Build an ECharts option for one widget.
+ * `data` is the single-series shorthand; `series` overrides it for multi-series.
+ */
+export function buildChartOption(input = {}) {
+  const { type, categories, data, series, stacked, smooth, showLegend, yName, xCategories, yCategories } = input;
+  assertRegistered(type);
+
+  if (type === "pie") {
+    const rows = (series?.[0]?.data ?? data ?? []).filter((row) => row && isFiniteNumber(row.value));
+    return {
+      tooltip: { trigger: "item" },
+      ...(showLegend ? { legend: { show: true, bottom: 0 } } : {}),
+      series: [
+        {
+          type: "pie",
+          radius: ["48%", "72%"],
+          avoidLabelOverlap: true,
+          label: { show: rows.length <= 8 },
+          data: rows.map((row) => ({ name: row.name, value: row.value })),
+        },
+      ],
+    };
+  }
+
+  if (type === "heatmap") {
+    const cells = (data ?? []).filter((cell) => Array.isArray(cell) && cell.length === 3 && isFiniteNumber(cell[2]));
+    const values = cells.map((cell) => cell[2]);
+    return {
+      tooltip: { position: "top" },
+      grid: { left: 8, right: 8, top: 12, bottom: 48, containLabel: true },
+      xAxis: { type: "category", data: xCategories ?? [], splitArea: { show: true } },
+      yAxis: { type: "category", data: yCategories ?? [], splitArea: { show: true } },
+      visualMap: {
+        min: values.length ? Math.min(...values) : 0,
+        max: values.length ? Math.max(...values) : 1,
+        calculable: true,
+        orient: "horizontal",
+        left: "center",
+        bottom: 0,
+      },
+      series: [{ type: "heatmap", data: cells, label: { show: false } }],
+    };
+  }
+
+  return cartesianOption({
+    type,
+    categories,
+    series: series ?? (data ? [{ name: yName ?? "value", data }] : []),
+    stacked,
+    smooth,
+    showLegend,
+    yName,
+  });
+}
+
+/**
+ * Inline sparkline path for the KPI card: ~1KB of geometry instead of a chart engine.
+ * Flat series sit on the middle line; a one-point series sits centred.
+ */
+export function sparklinePath(values, geometry = {}) {
+  const width = geometry.width ?? 60;
+  const height = geometry.height ?? 20;
+  const padding = geometry.padding ?? 1;
+  const clean = (values ?? []).filter(isFiniteNumber);
+  if (clean.length === 0) return "";
+
+  const innerW = Math.max(0, width - padding * 2);
+  const innerH = Math.max(0, height - padding * 2);
+  const min = Math.min(...clean);
+  const max = Math.max(...clean);
+  const span = max - min;
+
+  return clean
+    .map((value, index) => {
+      const x = clean.length === 1 ? padding + innerW / 2 : padding + (index / (clean.length - 1)) * innerW;
+      const ratio = span === 0 ? 0.5 : (value - min) / span;
+      const y = padding + innerH - ratio * innerH;
+      return `${index === 0 ? "M" : "L"}${round(x)},${round(y)}`;
+    })
+    .join(" ");
+}
+
+function round(value) {
+  return Math.round(value * 100) / 100;
+}

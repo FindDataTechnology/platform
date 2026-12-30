@@ -51,6 +51,14 @@
       "types": "./dist/adapters/tanstack-query.d.ts",
       "import": "./dist/adapters/tanstack-query.js"
     },
+    "./adapters/echarts": {
+      "types": "./dist/adapters/echarts/index.d.ts",
+      "import": "./dist/adapters/echarts/index.js"
+    },
+    "./theme-bridge": {
+      "types": "./dist/theme-bridge/index.d.mts",
+      "import": "./dist/theme-bridge/index.mjs"
+    },
     "./styles.css": "./dist/styles.css",
     "./schemas/*": "./schemas/*",
     "./docs/*": "./docs/*",
@@ -71,7 +79,8 @@
   ],
   "peerDependencies": {
     "react": ">=18",
-    "react-dom": ">=18"
+    "react-dom": ">=18",
+    "echarts": ">=6"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0"
@@ -114,7 +123,12 @@
     "prepack": "npm run build",
     "dev:visual": "vite --config test/visual/vite.config.ts",
     "test:visual": "playwright test -c playwright.config.ts",
-    "check-publish-manifest": "node scripts/check-publish-manifest.mjs"
+    "check-publish-manifest": "node scripts/check-publish-manifest.mjs",
+    "test:supply": "node --test registry/test/*.test.mjs test/chart-adapter.test.mjs test/theme-bridge.test.mjs test/chat-surface.test.mjs",
+    "check-component-registry": "node ../../scripts/check-component-registry.mjs",
+    "check-surface-budget": "node ../../scripts/check-surface-budget.mjs",
+    "check-chart-bundle": "node ../../scripts/check-chart-bundle.mjs",
+    "check-ai-surface-decision": "node ../../scripts/check-ai-surface-decision.mjs"
   },
   "keywords": [
     "react",
@@ -129,5 +143,10 @@
     "base-ui",
     "accessible-interaction-primitives"
   ],
-  "types": "./dist/index.d.ts"
+  "types": "./dist/index.d.ts",
+  "peerDependenciesMeta": {
+    "echarts": {
+      "optional": true
+    }
+  }
 }

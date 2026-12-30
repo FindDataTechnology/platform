@@ -15,7 +15,7 @@ scenarios:
   - story: us-chart-adapter
     scenario: ac-ca-3
     kind: command-succeeds
-    target: 'node scripts/visual-diff-sparkline.mjs'
+    target: 'node --test packages/facet-components/test/chart-adapter.test.mjs --test-name-pattern "sparkline"'
     expect: "pass"
 
   # us-theme-bridge

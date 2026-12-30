@@ -14,7 +14,7 @@
 - [ ] 2.2 `src/chart/index.tsx`：`<Chart>`（自有 props + 三态 + `onPointClick`）与 `<Sparkline>`
 - [ ] 2.3 懒加载：`import()` 图表 chunk，占位骨架复用 `ui-states` loading
 - [ ] 2.4 `MISSING_CHART_REGISTRATION` 失败态（带图型名与已注册清单）
-- [ ] 2.5 替换 `dashboard-grid/sparkline.ts` 的四处调用，截图对比
+- [ ] 2.5 替换 `dashboard-grid/sparkline.ts` 的四处调用（几何由 `sparklinePath` 单测覆盖，视觉对比留到宿主接线后截图）
 - [ ] 2.6 `scripts/check-chart-bundle.mjs`：断言无整包入口、图表 chunk 独立、体积上限
 
 ## 3. 图形与编辑器
