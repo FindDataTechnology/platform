@@ -593,6 +593,33 @@ export function workspaceChildEnv(spec, env = {}) {
   return { ...env, ...extra };
 }
 
+// Per-child resource boundary (story us-wxr-child-isolation): one policy per
+// runner, applied to EVERY child it spawns. Default is OFF — when disabled the
+// plan is the frozen `{ enabled: false, isolation: "off" }` marker and nothing
+// about the spawn spec/env/args changes (byte-identical legacy behavior; the
+// only new telemetry is the child_isolation event with isolation=off).
+//
+// Limits are runner-level knobs (config.js env), never descriptor fields: a
+// deployment cannot lift or widen the host's own resource ceiling. When on,
+// `agent-runner/child.js` resolves the concrete backend per platform (Linux
+// cgroup v2 when available; per-child portable RSS/CPU watchdog elsewhere or
+// when the cgroup mount is unavailable).
+export function resolveChildIsolationPolicy(config = {}) {
+  const raw = config?.childIsolation;
+  const enabled = raw === true || ["1", "true", "yes", "on", "enabled"].includes(String(raw ?? "").trim().toLowerCase());
+  if (!enabled) return Object.freeze({ enabled: false, isolation: "off" });
+  const positive = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
+  const memoryMb = positive(config.childIsolationMemoryMb, positive(config.childMemLimitMb, 1024));
+  const cpuPercent = positive(config.childIsolationCpuPercent, 100);
+  const pollMs = Math.max(10, positive(config.childIsolationPollMs, 500));
+  const backendRaw = String(config.childIsolationBackend ?? "auto").trim().toLowerCase();
+  const backend = ["cgroup-v2", "portable"].includes(backendRaw) ? backendRaw : "auto";
+  const cgroupRoot = typeof config.childIsolationCgroupRoot === "string" && config.childIsolationCgroupRoot.trim()
+    ? config.childIsolationCgroupRoot.trim()
+    : "/sys/fs/cgroup";
+  return Object.freeze({ enabled: true, memoryMb, cpuPercent, pollMs, backend, cgroupRoot });
+}
+
 // Overwrite the private home's LLM credential refs with the agent's own
 // billing key (add-agent-platform-ops D2). The child's env is scrubbed, so
 // the credentials FILE is the only channel that reaches it; everything else

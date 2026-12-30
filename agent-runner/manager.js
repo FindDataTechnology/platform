@@ -84,7 +84,7 @@ function tokensOf(usage) {
   if (Number.isFinite(input) && Number.isFinite(output)) return input + output;
   return null;
 }
-import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE } from "./compose.js";
+import { agentKeyFor, materializeAgentHome, materializePackHome, mcpEntry, connectorBindingEntries, packPodEligibility, podKeyFor, applyBillingKey, applyDeploymentSecrets, billingKeyFromHome, workspaceChildEnv, claimUnitFromDescriptor, SHARED_CLAIM_MODE, resolveChildIsolationPolicy } from "./compose.js";
 import { deliverDeferredMcp } from "./mcp-deferred.js";
 import { claimUnit, renewUnit, releaseUnit, CLAIM_HEARTBEAT_MS } from "./shared-workspace-claim.js";
 import { materializeAcpWorkspace, acpMcpServers, acpCredentialEnv, acpSecretsRefusal, inputRequestOwnerOf } from "./compose-acp.js";
@@ -1918,6 +1918,33 @@ export class ChildManager {
     }
   }
 
+  // Per-child resource boundary wiring (story us-wxr-child-isolation): one
+  // runner-level policy handed to every child; each child owns its own guard
+  // and kill path, so a breach only ever terminates that child. Telemetry goes
+  // through the fleet sink, including the default-path isolation=off marker.
+  #childIsolationOptions(childKey, entriesOrKey, getChild = null) {
+    const targets = Array.isArray(entriesOrKey) ? entriesOrKey.filter(Boolean) : entriesOrKey;
+    return {
+      isolation: resolveChildIsolationPolicy(this.config),
+      onIsolationEvent: (ev) => {
+        const kind = ev?.kind || "child_isolation";
+        const payload = { child: childKey, ...(ev?.payload ?? {}) };
+        if (Array.isArray(targets)) {
+          for (const entry of targets) this.#fleetEmit(kind, entry, payload);
+        } else if (targets) {
+          this.#fleetEmit(kind, targets, payload);
+        }
+      },
+      onIsolationTerminated: () => {
+        const target = typeof getChild === "function" ? getChild() : null;
+        if (target && this.children.get(childKey) === target) {
+          this.children.delete(childKey);
+          this.#releaseSharedClaim(target);
+        }
+      },
+    };
+  }
+
   // Child-turn metering (subagent-metering-runner-hook 1.1). A dispatched turn
   // (`subagent` non-null, i.e. it carried parent keys) emits a child-turn packet
   // to the same metering channel the dsh path uses: `splitUsage` reads the token
@@ -2186,7 +2213,7 @@ export class ChildManager {
         clientFactory: this.clientFactory({ ...spec, turnBudgetMs }),
       }),
     });
-    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter });
+    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter, ...this.#childIsolationOptions(key, entry, () => child) });
     this.children.set(key, child);
     this.log.log(`[agent-runner] cold-starting ${key} (v${child.version ?? "?"}, harness=${harnessName}, ${mcpServers.length} MCP, ${(descriptor.skills ?? []).length} skills)`);
     try {
@@ -2575,7 +2602,7 @@ export class ChildManager {
       permissionPolicy: policy,
       policyContext: policyCtx,
     });
-    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter });
+    child = new AgentChild({ key, spawnSpec, turnTimeoutMs: turnBudgetMs, budgetLabel, log: this.log, adapter, ...this.#childIsolationOptions(key, entry, () => child) });
     this.children.set(key, child);
     this.log.log(`[agent-runner] cold-starting ${key} (v${child.version ?? "?"}, harness=${harnessName}, ${mcpServers.length} MCP, ${(descriptor.skills ?? []).length} skills, layout=${spec.layout ?? "bare"})`);
     try {
@@ -2918,6 +2945,7 @@ export class ChildManager {
         presetId: null,
         version,
       },
+      ...this.#childIsolationOptions(route.childKey, route.childKey, () => child),
     });
     this.children.set(route.childKey, child);
     this.log.log(`[agent-runner] cold-starting pod ${route.childKey} (${members.size} members, ${mcpRows.size} MCP)`);

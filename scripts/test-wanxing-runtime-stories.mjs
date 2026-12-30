@@ -525,6 +525,37 @@ const CHECKS = {
     }
     return "真跑：上游不可达返回 502 connector_unreachable 且落日志（A2）";
   },
+  "us-wxr-child-isolation.A1": () => {
+    // 真跑 ChildManager + 两个真实 child 进程（真实 RSS 采样 + 真实 SIGKILL）：
+    // 一个持续超内存 → 只终止超限 child 并记 child_resource_exceeded 事件，
+    // 另一个同 runner child 进程仍存活并继续服务。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A1", "--test-reporter=tap", "agent-runner/test/child-isolation.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`child-isolation A1 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`child-isolation A1 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：真实 child 进程超内存仅终止该 child 并记事件，同 runner 兄弟 child 继续服务（A1）";
+  },
+  "us-wxr-child-isolation.A2": () => {
+    // 默认配置未启用隔离：真实 child 正常服务，spawn spec/env 无隔离字段，
+    // 不创建 guard/定时器/cgroup，事件以 isolation=off 标注。
+    try {
+      const out = execFileSync(
+        process.execPath,
+        ["--test", "--test-name-pattern", "^A2", "--test-reporter=tap", "agent-runner/test/child-isolation.test.mjs"],
+        { cwd: ROOT, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      if (!/# pass 1/.test(out) || !/# fail 0/.test(out)) fail(`child-isolation A2 未产出 pass 1/fail 0：${out.slice(-400)}`);
+    } catch (e) {
+      fail(`child-isolation A2 真跑失败：${(e?.stderr || e?.stdout || e?.message || e).toString().slice(-600)}`);
+    }
+    return "真跑：默认配置未启用隔离，行为与启用前逐字节一致且事件标注 isolation=off（A2）";
+  },
   "us-wx-call-trace.acc-wx-trace-1": () => {
     // 真跑 fd-wanxing Runtime Plane：经稳定入口的调用 → 时间窗/调用方回查
     // /api/fleet/v1/workloads/:id/invocations → 记录字段齐全且与 usage/cost 对账。
