@@ -4,13 +4,20 @@
 // POST /api/ability-calls 留痕。看板专属布局代码为零。
 
 import { useEffect, useState } from "react";
-import { Workbench, EmptyState, ErrorState, LoadingState } from "@finddatatechnology/facet-components";
+import { Workbench, EmptyState, ErrorState, LoadingState, loadWorkbenchData } from "@finddatatechnology/facet-components";
 
 type LoadState =
   | { status: "loading" }
   | { status: "error"; reason: string; code?: string }
   | { status: "empty"; reason: string }
-  | { status: "ready"; spec: Parameters<typeof Workbench>[0]["spec"]; abilities: string[] };
+  | {
+      status: "ready";
+      spec: Parameters<typeof Workbench>[0]["spec"];
+      abilities: string[];
+      data: Parameters<typeof Workbench>[0]["data"];
+      states: Parameters<typeof Workbench>[0]["states"];
+      provenance: Parameters<typeof Workbench>[0]["provenance"];
+    };
 
 function specIdFromHash(): string {
   const path = window.location.hash.split("?")[0];
@@ -52,7 +59,19 @@ export function WorkbenchSpecView() {
           const catalog = (await catalogRes.json()) as { abilities?: Array<{ id?: string }> };
           abilities = (catalog.abilities ?? []).map((item) => String(item.id ?? "")).filter(Boolean);
         }
-        if (!cancelled) setState({ status: "ready", spec: payload.spec, abilities });
+        // us-dashboard-read-honest：有线 widget 一律经 /api/ability-ops/<ability>/<op> 取数，
+        // 统一 read envelope（data/sources/sampledAt/reason）；失败进 error 态、不渲染成 0。
+        const loaded = await loadWorkbenchData(payload.spec, { abilities, timeoutMs: 8000 });
+        if (!cancelled) {
+          setState({
+            status: "ready",
+            spec: payload.spec,
+            abilities,
+            data: loaded.data,
+            states: loaded.states as Parameters<typeof Workbench>[0]["states"],
+            provenance: loaded.provenance as Parameters<typeof Workbench>[0]["provenance"],
+          });
+        }
       } catch (error) {
         if (!cancelled) setState({ status: "error", reason: error instanceof Error ? error.message : "workbench spec 读取失败", code: "SPEC_FETCH_FAILED" });
       }
@@ -71,7 +90,9 @@ export function WorkbenchSpecView() {
         <Workbench
           spec={state.spec}
           abilities={state.abilities}
-          data={{}}
+          data={state.data}
+          states={state.states}
+          provenance={state.provenance}
           onAction={(action) => {
             void fetch("/api/ability-calls", {
               method: "POST",

@@ -35,6 +35,7 @@ const spec = value("spec", "serious-text-board");
 const structureOnly = flag("structure-only");
 const assertUnsupported = flag("assert-unsupported-reported");
 const evidenceDir = value("evidence", null);
+const forcedState = value("state", null); // "error" | "empty" — evidence for tri-state rendering
 const deps = value("deps", process.env.FACET_COMPONENTS_DEPS || "/tmp/fc-demo/node_modules");
 const allowFile = path.join(ROOT, "scripts/workbench-parity-allow.json");
 
@@ -89,7 +90,8 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const pageUrl = (host) => `http://127.0.0.1:${port}/index.html?host=${host}&spec=${encodeURIComponent(spec)}`;
+const pageUrl = (host) =>
+  `http://127.0.0.1:${port}/index.html?host=${host}&spec=${encodeURIComponent(spec)}${forcedState ? `&state=${encodeURIComponent(forcedState)}` : ""}`;
 
 /* 3. headless chrome helpers — async on purpose: the in-process server must keep
    serving while Chrome runs, so spawnSync would deadlock the event loop. */
@@ -192,7 +194,7 @@ try {
   if (evidenceDir && !structureOnly) {
     fs.mkdirSync(evidenceDir, { recursive: true });
     for (const host of ["facet", "yizuo"]) {
-      const shot = path.join(evidenceDir, `workbench-${host}.png`);
+      const shot = path.join(evidenceDir, `workbench-${host}${forcedState ? `-${forcedState}` : ""}.png`);
       const result = await runChrome(["--window-size=1280,2200", `--screenshot=${shot}`], pageUrl(host));
       console.log(`screenshot ${host}: ${result.status === 0 && fs.existsSync(shot) ? shot : "FAILED"}`);
     }

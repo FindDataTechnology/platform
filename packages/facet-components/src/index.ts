@@ -123,6 +123,7 @@ export type { QueryLike, QueryOptionsLike, TanStackAdapter, TanStackBindings } f
 export { Workbench } from "./workbench/index";
 export type {
   WorkbenchAction,
+  WorkbenchProvenanceEntry,
   WorkbenchProps,
   WorkbenchSpec,
   WorkbenchUnsupportedInfo,
@@ -148,3 +149,6 @@ export {
 export { PROVIDER_TYPES as WORKBENCH_PROVIDER_TYPES, hasProvider, providerTypes, providerView, stateGate } from "./workbench/providers.mjs";
 export { createProviderRegistry, getProvider, hasProvider as hasRegisteredProvider, listProviders, registerProvider, unregisterProvider } from "./spec/registry";
 export type { ProviderContext, ProviderFn, ProviderView } from "./spec/registry";
+
+export { loadWorkbenchData, wiredWidgetsForData } from "./workbench/data-client";
+export type { WorkbenchProvenance, LoadWorkbenchDataOptions, LoadWorkbenchDataResult, WorkbenchWidgetStateLike } from "./workbench/data-client";

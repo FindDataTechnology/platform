@@ -95,6 +95,14 @@ const DATA: Record<string, unknown> = {
   "gw-health": [{ name: "catalog", status: "healthy" }, { name: "routes", status: "healthy" }],
 };
 
+const PROVENANCE: Record<string, unknown> = {};
+for (const id of ["citation-check", "review-timeline", "bench-logs", "source-recent", "events", "gw-health", "source-total", "risk-metrics", "statute-validity"]) {
+  PROVENANCE[id] = {
+    sources: [{ id: "upstream", label: "样本来源：" + id }, { id: "job", label: "采样任务 job-2026-12-30" }],
+    sampledAt: "2026-12-30T12:00:00.000Z",
+  };
+}
+
 const STATES: Record<string, unknown> = {};
 if (forcedState === "error") {
   for (const id of ["citation-check", "review-timeline", "bench-logs", "source-recent", "events", "gw-health"]) {
@@ -138,6 +146,7 @@ root.render(
       abilities={ABILITIES}
       data={DATA}
       states={STATES as never}
+      provenance={PROVENANCE as never}
       onAction={(action) => {
         (window as unknown as { __workbenchActions?: unknown[] }).__workbenchActions ??= [];
         (window as unknown as { __workbenchActions: unknown[] }).__workbenchActions.push(action);

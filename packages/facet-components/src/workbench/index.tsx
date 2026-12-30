@@ -89,6 +89,12 @@ export interface WorkbenchUnsupportedInfo {
   group?: string;
 }
 
+export interface WorkbenchProvenanceEntry {
+  sources?: Array<{ id?: string; label?: string; url?: string } | string>;
+  sampledAt?: string;
+  reason?: string;
+}
+
 export interface WorkbenchProps {
   spec: WorkbenchSpec;
   /** Ability ids known to the host (`/api/ability-catalog`); present ⇒ unwired widgets marked. */
@@ -97,6 +103,8 @@ export interface WorkbenchProps {
   data?: Record<string, unknown>;
   /** Per-widget tri-state injected by the host: `{ [widgetId]: { loading, error, empty } }`. */
   states?: Record<string, WorkbenchWidgetState>;
+  /** Per-widget provenance (sources + sampledAt) from the read envelope; rendered as a collapsible line under the widget. */
+  provenance?: Record<string, WorkbenchProvenanceEntry>;
   onAction?: (action: WorkbenchAction & { widgetId?: string }, values?: Record<string, unknown>) => void;
   onUnsupported?: (info: WorkbenchUnsupportedInfo) => void;
   className?: string;
@@ -159,11 +167,38 @@ function Unwired({ widget, group }: { widget: WorkbenchWidgetSpec; group: string
   );
 }
 
+function Provenance({ widgetId, entry }: { widgetId: string; entry: WorkbenchProvenanceEntry }) {
+  const sources = Array.isArray(entry.sources) ? entry.sources : [];
+  return (
+    <details
+      data-workbench-provenance={widgetId}
+      data-sampled-at={entry.sampledAt ?? ""}
+      style={{ marginTop: 6, fontSize: "var(--fc-font-size-xs, 12px)", color: "var(--fc-color-text-muted)" }}
+    >
+      <summary style={{ cursor: "pointer" }}>来源与采样时间</summary>
+      <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+        {sources.length ? (
+          sources.map((source, index) => (
+            <li key={index}>
+              {typeof source === "string" ? source : source.label || source.id || source.url || JSON.stringify(source)}
+            </li>
+          ))
+        ) : (
+          <li>未声明来源</li>
+        )}
+      </ul>
+      <div>采样时间：{entry.sampledAt || "—"}</div>
+      {entry.reason ? <div>说明：{entry.reason}</div> : null}
+    </details>
+  );
+}
+
 export function Workbench({
   spec,
   abilities,
   data = {},
   states = {},
+  provenance = {},
   onAction,
   onUnsupported,
   className,
@@ -339,7 +374,13 @@ export function Workbench({
             component: () => {
               if (widgetUnsupported) return <Unsupported widget={specWidget} group={group.id} />;
               if (binding === "unwired") return <Unwired widget={specWidget} group={group.id} />;
-              return renderBody(specWidget, group.id);
+              const entry = provenance[specWidget.id];
+              return (
+                <>
+                  {renderBody(specWidget, group.id)}
+                  {entry && specWidget.static !== true ? <Provenance widgetId={specWidget.id} entry={entry} /> : null}
+                </>
+              );
             },
           });
         }
