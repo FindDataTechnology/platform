@@ -273,3 +273,54 @@ test("workspace: 单卡可覆盖计划级；不同目录下同名相对路径不
     assert.ok(v.errors.some((e) => e.code === "CARD_WORKSPACE_INVALID" && e.path === "cards[0].workspace"), JSON.stringify(v.errors));
   }
 });
+
+test("cadence: 计划/卡片可声明 at|every|cron，非法形式被拒，校验产物可再校验", () => {
+  const every = validateExecutionPlan(basePlan({ cadence: { every: { number: 30, unit: "minute" } } }));
+  assert.equal(every.ok, true, JSON.stringify(every.errors));
+  assert.deepEqual(every.plan.cadence.every, { number: 30, unit: "minute" });
+  assert.equal(every.plan.cadence.anchor, null, "anchor 省略 = 从物化时刻起算");
+  assert.equal(validateExecutionPlan(every.plan).ok, true, "校验产物能再校验一遍");
+
+  const cron = validateExecutionPlan(basePlan({ cadence: { cron: "0 9 * * 1-5", tz: "Asia/Shanghai" } }));
+  assert.equal(cron.ok, true, JSON.stringify(cron.errors));
+  assert.equal(cron.plan.cadence.cron, "0 9 * * 1-5");
+  assert.equal(cron.plan.cadence.tz, "Asia/Shanghai");
+  assert.equal(validateExecutionPlan(cron.plan).ok, true);
+
+  const at = validateExecutionPlan(basePlan({ cadence: { at: "2026-12-31T09:00:00+08:00" } }));
+  assert.equal(at.ok, true, JSON.stringify(at.errors));
+  assert.equal(at.plan.cadence.at, "2026-12-31T01:00:00.000Z", "统一成 UTC ISO");
+
+  assert.equal(validateExecutionPlan(basePlan()).plan.cadence, null, "不声明 = 一次性，行为不变");
+
+  const bad = [
+    ["两种形式", { at: "2026-12-31T09:00:00Z", every: { number: 1, unit: "minute" } }],
+    ["单位非法", { every: { number: 1, unit: "second" } }],
+    ["数量越界", { every: { number: 201, unit: "minute" } }],
+    ["cron 缺 tz", { cron: "0 9 * * *" }],
+    ["cron 字段数不对", { cron: "0 9 * *", tz: "UTC" }],
+    ["epoch 数字", { at: 1767225600000 }],
+    ["未知字段", { every: { number: 1, unit: "hour" }, interval: "1h" }],
+    ["maxRuns 配 at", { at: "2026-12-31T09:00:00Z", maxRuns: 3 }],
+  ];
+  for (const [label, cadence] of bad) {
+    const v = validateExecutionPlan(basePlan({ cadence }));
+    assert.equal(v.ok, false, `${label} 应被拒`);
+    assert.ok(v.errors.some((e) => e.code === "PLAN_CADENCE_INVALID"), `${label}: ${JSON.stringify(v.errors)}`);
+  }
+
+  const p = basePlan();
+  p.cards[0].cadence = { cron: "0 9 * * *" };
+  const cardErr = validateExecutionPlan(p);
+  assert.equal(cardErr.ok, false);
+  assert.ok(cardErr.errors.some((e) => e.code === "CARD_CADENCE_INVALID" && e.path === "cards[0].cadence"), JSON.stringify(cardErr.errors));
+
+  p.cards[0].cadence = { every: { number: 1, unit: "day" }, anchor: "2026-12-31T00:00:00Z", maxRuns: 5 };
+  const okCard = validateExecutionPlan(p);
+  assert.equal(okCard.ok, true, JSON.stringify(okCard.errors));
+  assert.equal(okCard.plan.cadence, null);
+  assert.deepEqual(okCard.plan.cards[0].cadence.every, { number: 1, unit: "day" });
+  assert.equal(okCard.plan.cards[0].cadence.maxRuns, 5);
+  assert.equal(okCard.plan.cards[1].cadence, null);
+  assert.equal(validateExecutionPlan(okCard.plan).ok, true);
+});

@@ -239,3 +239,25 @@ harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stat
 `card-a` 在 `_smoke/plan2-a.txt` 写成 `card-ws-a`，`card-b` 相对 `content` 根在 `_smoke/plan2-b.txt`
 写成 `card-ws-b`，分别 committed。被 reverify 卡取代的三张旧失败卡（ep02 / dom-cs / web-pages）
 已 `work cancel` 收口为 abandoned，台账 `content-ops` 的 `infraFailed` 归零。
+
+## 10. 计划的执行节律：`cadence` → 每张卡的定时/周期
+
+到第 9 节为止，计划能表达"谁先谁后"（`needs`）和"同时跑几个"（`budget.maxConcurrent` /
+worker `--slots`），但**不能表达"什么时候跑、跑几次"**：`planToRunCards` 把每张卡都写成
+`cadence: { at: 物化时刻 + 2s }` 的一次性卡。宣传视频那种"每天出三版"、运营那种"每小时巡检"
+根本没有入口，只能人手 declare。
+
+修法（不改内核语义，只把内核已有的三种节律接到计划上）：
+- `execution-plan/1` 顶层新增可选 `cadence`，`cards[].cadence` 可单卡覆盖：
+  - `{ at: "<ISO>" }` 一次性定时。指向过去的时间在**物化时**直接拒（`PLAN_CADENCE_AT_PAST`）——
+    一次性卡声明即过期等于永远不跑，这种"排了却没跑"必须当场报错而不是留个死行。
+  - `{ every: { number: 1..200, unit: "minute"|"hour"|"day"|"week" }, anchor? }` 周期。
+    `anchor` 省略时用物化时刻，不用作者手算启点。
+  - `{ cron: "<分 时 日 月 周>", tz: "<IANA>" }` 周期，5 字段、必须带时区。
+  - 共用可选 `maxRuns` / `missPolicy` / `toleranceMs`（与内核同一套规则）。
+- 校验直接调内核的 `parseCadence`：计划里能过的，`declare` 一定也能过，不会出现"计划校验通过、
+  物化到一半才炸"的半成品台账。存回的是可序列化形状，校验产物能再校验一遍。
+- 不写 `cadence` = 物化后 2s 一次性到期，旧计划行为完全不变。
+- 提示词多一行 `节律：…`，执行会话知道自己是"每 1 分钟"还是"每天 09:00"。
+- 周期 + 顺序可以叠：内核的依赖闸门对周期上游用 `lastRunState === "committed"` 判定
+  （上游 commit 后重新挂起也算满足），所以"每小时抓数 → 汇总"这种链每一轮都会重跑。

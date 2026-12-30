@@ -439,3 +439,72 @@ test("plan→work: 单卡 workspace 覆盖计划级，调用方 workspace 覆盖
   assert.ok(overridden.every((c) => c.input.cwd === "/other/dir"), "调用方 workspace 优先级最高");
   assert.ok(overridden.every((c) => c.input.prompt.includes("工作目录：/other/dir")));
 });
+
+test("plan→work: 计划的 cadence 落到每张卡（含 merge）；卡级覆盖；at 过期直接拒；every 省略 anchor 用物化时刻", () => {
+  const every = planToRunCards(samplePlan({ cadence: { every: { number: 30, unit: "minute" } } }), { space: "content:promo", now: T0 });
+  assert.ok(every.cards.every((c) => c.cadence.every?.number === 30 && c.cadence.every?.unit === "minute"), "每张卡都带周期节律");
+  const anchor = new Date(T0 + 2_000).toISOString();
+  assert.ok(every.cards.every((c) => c.cadence.anchor === anchor), "anchor 省略时从物化时刻起算");
+  assert.ok(every.cards.every((c) => c.input.prompt.includes("节律：每 30 分钟一次")), "提示词写明节律");
+
+  const plain = planToRunCards(samplePlan(), { space: "content:promo", now: T0 });
+  assert.ok(plain.cards.every((c) => c.cadence.at === anchor), "不声明 cadence = 物化后一次性到期（行为不变）");
+
+  const plan = samplePlan({ cadence: { cron: "0 9 * * *", tz: "Asia/Shanghai" } });
+  const later = new Date(T0 + 3_600_000).toISOString();
+  plan.cards[1].cadence = { at: later };
+  const mixed = planToRunCards(plan, { space: "content:promo", now: T0 }).cards;
+  const script = mixed.find((c) => c.id === "promo-v1--script");
+  const edit = mixed.find((c) => c.id === "promo-v1--edit");
+  assert.equal(script.cadence.cron, "0 9 * * *", "没写卡级节律的卡沿用计划级");
+  assert.equal(script.cadence.tz, "Asia/Shanghai");
+  assert.equal(edit.cadence.at, later, "卡级 at 覆盖计划级 cron");
+  assert.ok(edit.input.prompt.includes("一次性定时"), edit.input.prompt);
+
+  assert.throws(
+    () => planToRunCards(samplePlan({ cadence: { at: new Date(T0 - 60_000).toISOString() } }), { space: "content:promo", now: T0 }),
+    /已经过去/,
+    "at 指向过去 = 声明即过期，必须在物化时就拦住",
+  );
+});
+
+test("plan→work: 周期计划在内核里真的按节律重复跑（上游 every 1 分钟，下游 needs 上游）", async () => {
+  const plan = {
+    ...samplePlan({ cadence: { every: { number: 1, unit: "minute" } }, merge: { mode: "none" } }),
+    cards: [
+      {
+        id: "poll", title: "每分钟查一次源", kind: "implement", role: "writer", approach: "查源",
+        files: ["out/poll.txt"],
+        acceptance: [{ id: "ran", kind: "command-succeeds", target: "true" }],
+        needs: [],
+      },
+      {
+        id: "digest", title: "汇总", kind: "implement", role: "writer", approach: "汇总",
+        files: ["out/digest.txt"],
+        acceptance: [{ id: "ran2", kind: "command-succeeds", target: "true" }],
+        needs: ["poll"],
+      },
+    ],
+  };
+  const { cards } = planToRunCards(plan, { space: "content:promo", now: T0, atDelayMs: 0 });
+  const store = createWorkStore({ backend: "memory" });
+  const started = [];
+  const executor = {
+    name: "rec", kind: "tool", capabilities: [],
+    async execute(task) { started.push(task.id); return { success: true, output: "ok", facts: {} }; },
+  };
+  const engine = createWorkEngine({ store, holder: "A", space: "content:promo", executors: [executor] });
+  // 物化出来的卡要求 harness；这里的假执行器是 tool 类，声明时换掉 requires（只测节律，不测 harness 路由）
+  for (const c of cards) engine.declare({ ...c, requires: { kinds: ["tool"], capabilities: [] } }, { now: T0 });
+
+  await engine.tick(T0 + 60_000);
+  assert.equal(started.filter((id) => id.endsWith("--poll")).length, 1, "第 1 分钟跑一次上游");
+  const poll1 = engine.get("promo-v1--poll");
+  assert.equal(poll1.state, "pending", "周期卡 commit 后重新挂起等下一次");
+  assert.equal(poll1.lastRunState, "committed");
+
+  await engine.tick(T0 + 120_000);
+  assert.equal(started.filter((id) => id.endsWith("--poll")).length, 2, "第 2 分钟再跑一次：节律真的在循环");
+  assert.equal(started.filter((id) => id.endsWith("--digest")).length, 1, "下游靠上游 lastRunState=committed 放行");
+  assert.equal(engine.get("promo-v1--digest").lastRunState, "committed");
+});
