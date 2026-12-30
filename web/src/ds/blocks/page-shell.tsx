@@ -38,7 +38,10 @@ export interface PageShellProps extends Omit<React.HTMLAttributes<HTMLDivElement
 
 const HEADING = "text-xl font-semibold leading-8 tracking-tight text-foreground"
 
-const HEADER_GUTTER = "pl-12 md:pl-6 md:group-data-[nav=hidden]:pl-12"
+// 56px: the below-md drawer toggle is a 44pt target at left-2, so 48px of
+// gutter (the old 28px-button value) put the title's first glyph under it —
+// exactly the "标题第一个字被看不见的按钮盖住" regression this file exists for.
+const HEADER_GUTTER = "pl-14 md:pl-6 md:group-data-[nav=hidden]:pl-12"
 
 export function PageShell({
   title,
@@ -90,7 +93,7 @@ export function PageShell({
       <header
         className={cn(
           "flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pb-3 pt-4 md:px-6 md:pl-6",
-          embedded ? "pl-4" : "pl-12",
+          embedded ? "pl-4" : "pl-14",
         )}
       >
         {/* Keep a readable title column on phones. When the actions cannot fit
