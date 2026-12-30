@@ -76,7 +76,7 @@ function main() {
   }
 
   if (args.out) {
-    writeFileEnsured(args.out, `${renderVerificationAuditMarkdown(audit)}\n`);
+    writeFileEnsured(args.out, `${renderVerificationAuditMarkdown(audit).replace(/\n+$/, "")}\n`);
   }
   if (args.jsonOut) {
     writeFileEnsured(args.jsonOut, `${JSON.stringify(audit, null, 2)}\n`);
