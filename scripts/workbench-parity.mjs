@@ -128,8 +128,11 @@ function extractWorkbench(html) {
   const tagRe = /<(\/)?([a-zA-Z0-9-]+)([^>]*?)(\/)?>/g;
   tagRe.lastIndex = start;
   let depth = 0;
-  let match;
-  while ((match = tagRe.exec(html))) {
+  // 显式 for(;;) + 循环头取一次 match：`while ((m = re.exec(...)))` 是 biome 的
+  // noAssignInExpressions（赋值藏在表达式里，读的人分不清副作用）。
+  for (;;) {
+    const match = tagRe.exec(html);
+    if (!match) break;
     const [, closing, rawName, , selfClose] = match;
     const name = rawName.toLowerCase();
     const voidTag = ["img", "br", "hr", "input", "meta", "link"].includes(name);
@@ -152,8 +155,9 @@ function structureLines(html) {
   const lines = [];
   const tagRe = /<(\/)?([a-zA-Z0-9-]+)((?:\s+[^<>]*?)?)(\/)?>/g;
   let depth = 0;
-  let match;
-  while ((match = tagRe.exec(html))) {
+  for (;;) {
+    const match = tagRe.exec(html);
+    if (!match) break;
     const [, closing, rawName, rawAttrs, selfClose] = match;
     const name = rawName.toLowerCase();
     if (closing) {
@@ -162,8 +166,9 @@ function structureLines(html) {
     }
     const attrs = [];
     const attrRe = /([a-zA-Z0-9:-]+)(?:="([^"]*)")?/g;
-    let attr;
-    while ((attr = attrRe.exec(rawAttrs ?? ""))) {
+    for (;;) {
+      const attr = attrRe.exec(rawAttrs ?? "");
+      if (!attr) break;
       const [, key, val] = attr;
       if (!STRUCTURAL_ATTR.test(key)) continue;
       attrs.push(val === undefined ? key : `${key}=${val}`);
