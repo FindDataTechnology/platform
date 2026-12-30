@@ -13,6 +13,7 @@ node scripts/verification-scan.mjs --spec domain-spec.yaml
 # 1. 拿样板起一个 ability（不懂结构也能改）
 node scripts/ability-init.mjs --template fan-axial --out ./my-ability --self-check
 #    第二领域样板（游戏逐 tick 回放）：--template game-tick-replay
+#    真引擎样板（一阶 RC + ngspice，需自备引擎）：--template hardware-rc-filter
 
 # 2. 改 metrics.yaml：metric / unit / tolerance / owner 四项必须由人签
 #    再改 sample.csv（真实测量行），check.mjs 保持自包含
