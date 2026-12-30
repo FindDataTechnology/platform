@@ -368,3 +368,19 @@ store 卡住），进程既不退出也不再拾取任何卡；节点心跳照�
   `{"ok":false,"error":{"code":"INVALID_CARD","message":"acceptance[0] ('file-contains') carries unknown field(s): path — allowed: id, kind, target, expect, rubric"}}`。
 - 全量 `test/*.test.mjs`：3695 tests / 3618 pass / 38 fail，38 条全部是 facet web 读面与能力目录的既有失败
   （在未改动的 main 上同样 33/33 失败），与本改动无关。
+
+### 13.1 修正后的真机复验：整张卡走到 committed
+
+把验收键改对（`target`）重新声明 `quota-nudge-live3-20261231`（真 doubao ACP 会话 + 真 Postgres 台账）：
+
+| 观测点 | 结果 |
+|---|---|
+| 状态 | `state=committed`、`lastRunState=committed`、`runs=1` |
+| 结算原因 | `settlement.reason = "one_shot"` |
+| 回合 | `facts.turns = 2`（第 1 回合输出额度提示 → 内核发「继续」→ 第 2 回合干活） |
+| 续跑 | `facts.quotaNudges = 1` |
+| 工作目录 | `facts.workspace = /Users/chengsishi/finddata/tide-video-preproduction` |
+| 产物 | `output/content/_smoke/nudge.txt` 存在且含 `nudge-ok`，`file-contains` 判 pass |
+
+也就是说：额度软信号续跑 + 产物级验收这两段落在一起时，卡是能一路绿到 `committed` 的；
+前一次卡在 `unknown` 纯粹是 `path` / `target` 写错键导致的断言形状问题（§13），不是验收或额度路径的锅。
