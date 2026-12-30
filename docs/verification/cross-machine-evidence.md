@@ -88,16 +88,30 @@ YAML 输入依赖 `yaml` 包；目标机没有该依赖时用 JSON 输入，走�
 
 这就是科研方向样板的存在理由：**「编过」和「证完」是两件事**，后者只有内核的公理闭包能回答。
 
-## 全量复跑（8 个 change × 2 场景 = 16 条）
+## 健康方向：CQL 官方参考实现（2026-12-30 补）
+
+| 事项 | 实测 |
+|---|---|
+| 引擎 | `cql-execution@3.3.3`（CQFramework 官方 JS 参考实现，HL7 CQL），`npm install` 即得，不需要 JDK |
+| 规则 | `measure.elm.json`：40–75 岁筛查区间（`AgeInYearsAt(start of MeasurementPeriod) >= 40 and < 75`，asOf 2023-01-01） |
+| 基准 | `expected.json` 按周岁手算写死，不回填引擎输出（否则只是复述引擎） |
+| 结果 1（干净队列） | `pass cohort_match (cohort_match: 3/3 与手算基准一致)` exit 0 |
+| 结果 2（错队列，p2 生日改到区间内） | `fail cohort_match (cohort_mismatch: p2 expect=false got=true)` exit 1 |
+| 结果 3（p4 缺出生日期） | `undetermined cohort_match (evidence_incomplete: p4 ...)` exit 1 —— **「不知道」不折成「不符合」** |
+| 结果 4（引擎指到空目录） | `undetermined ... (no_verifier ...)`，不静默回退到别的引擎 |
+
+三个方向的三态语义至此一致：引擎不在 → 显式 `undetermined`/`env_gated`；引擎在但不给出判词 → 一样不 pass。
+
+## 全量复跑（9 个 change × 2 场景 = 18 条）
 
 ```
-# macOS 本机（无引擎）
+# macOS 本机（Lean / SPICE 无引擎，CQL 有引擎）
 engines lean- ngspice-
-acceptance passed 14 env_gated 2 failed 0 (platform darwin, node v26.13.0)
+acceptance passed 16 env_gated 2 failed 0 (platform darwin, node v26.13.0)
 
-# Windows admin（两引擎就位）
+# Windows admin（Lean 4.37.1 + ngspice 47 + cql-execution 三引擎就位）
 engines lean+ ngspice+
-acceptance passed 16 env_gated 0 failed 0 (platform win32, node v24.15.0)
+acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 ```
 
 `env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。

@@ -25,7 +25,7 @@
 # INV-8 我们不做覆盖：只提供脚手架与方法论，领域覆盖由用户用自然语言构建。
 
 schema: product-blueprint/v1
-version: 3
+version: 5
 updated: 2026-12-30
 
 vision: >-
@@ -228,7 +228,28 @@ user_stories:
         when: 跑闭包干净的证明；跑用 sorry 蒙过的假命题；跑老实去证的假命题；再把引擎指到不存在的路径跑一次
         then: 干净证明 pass 且公理闭包 3/3 ⊆ 核心白名单，sorry 假命题 fail(sorry_used) 尽管其 Lean 退出码为 0，内核拒绝 fail(kernel_rejected)，无引擎不产出 pass
 
+  - id: us-vs-sample-domain-health
+    as_a: R-builder
+    i_want: 健康方向接行业既有 CQL 基准（cql-execution 官方参考实现），并且引擎给不出判词时显式 undetermined 而不是折成 false
+    so_that: 我知道临床规则方向的校验不是自写 if/else，也不会把「不知道」伪装成「不符合」
+    status: draft
+    roles: [R-builder, R-owner]
+    links:
+      changes: [verification-scaffold-sample-health]
+    acceptance:
+      - id: acc-us-vs-sample-domain-health-1
+        given: 一台装了 cql-execution 的机器与三个被测队列
+        when: 跑干净队列、跑把 p2 生日改到区间内的错队列、跑缺出生日期的队列；再把引擎指到空目录跑一次
+        then: 干净队列 pass 3/3 与手算基准一致，错队列 fail 并指到 p2，缺出生日期 undetermined(evidence_incomplete) 且不折算成 false，引擎指空时 no_verifier 且不静默回退
+      - id: acc-us-vs-sample-domain-health-2
+        given: 一个空目录与健康领域模板名
+        when: 用 ability-init 起样板，再拿起的样板换一个队列复跑
+        then: 样板文件齐全、manifest 指向 cohort_match 而非首案指标，换队列不改 check.mjs 即可得到 undetermined
+
 history:
+  - version: 5
+    date: 2026-12-30
+    note: 加第九条故事 us-vs-sample-domain-health：健康方向接 HL7 CQL 官方参考实现（cql-execution），并把「引擎给不出判词必须 undetermined、不得折成 false」钉成硬语义；四方向样板至此齐备（game / hardware / research / health）
   - version: 4
     date: 2026-12-30
     note: 加第八条故事 us-vs-sample-real-engine：校验侧接真引擎（ngspice 47 / Lean 4.37.1），用「引擎不在时必须 env_gated」把「没验过≠验过」钉成硬语义；科研方向取公理闭包而非退出码，因为 sorry 会让假命题编过
