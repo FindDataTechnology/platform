@@ -22,7 +22,7 @@ interface HostingProject {
   runningTasks?: number;
 }
 
-/** 44pt 触控地板：行本身是 56 起，复制按钮占满行高右端。 */
+// 44pt 触控地板：行本身是 56 起，复制按钮占满行高右端。
 const ROW_MIN = 56;
 
 export default function ProjectsScreen() {
@@ -77,8 +77,8 @@ export default function ProjectsScreen() {
     const nodes = host?.nodes ?? [];
     const meta = [
       shortProjectTime(item.updatedAt ?? item.createdAt),
-      nodes.length ? `${nodes.length} 台机器` : null,
-      host?.runningTasks ? `${host.runningTasks} 个任务在跑` : null,
+      nodes.length ? t("projects.machineCount", { count: nodes.length }) : null,
+      host?.runningTasks ? t("projects.runningTasks", { count: host.runningTasks }) : null,
     ]
       .filter(Boolean)
       .join(" · ");

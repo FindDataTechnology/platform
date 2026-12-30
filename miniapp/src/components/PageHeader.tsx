@@ -5,18 +5,21 @@
 // 88rpx hit bar per the touch standard.
 
 import { Text, View } from "@tarojs/components";
-import Taro from "@tarojs/taro";
 import { topInsets } from "@/lib/top-insets";
+import { safeBack } from "@/lib/nav";
 
 export default function PageHeader({
   title,
   onBack,
+  backless = false,
 }: {
   title: string;
-  // Omit for the standard back (navigateBack, falling back to the chat root
-  // — the stack can be shallow after a forward-card reLaunch). Pass a
-  // callback for in-page back (the cron viewer's 返回任务列表).
+  // Omit for the standard back — pop the stack, or land on the kernel's
+  // parent for this route when the page was opened directly (lib/nav.ts).
+  // Pass a callback for in-page back (the cron viewer's 返回任务列表).
   onBack?: () => void;
+  // A tab root has no parent: no back chevron at all (kernel rule 3).
+  backless?: boolean;
 }) {
   const ins = topInsets();
   return (
@@ -25,7 +28,10 @@ export default function PageHeader({
       style={{ paddingTop: `${ins.statusBar}px`, paddingRight: `${ins.capsuleReserve}px` }}
     >
       <View className="page-header-row" style={{ height: `${ins.navHeight}px` }}>
-        {onBack ? (
+        {backless ? (
+          // 占位保持标题居中：tab 根没有父级，但标题不该被挤到左边。
+          <View className="page-header-back" />
+        ) : onBack ? (
           <Text className="page-header-back" aria-label="返回" data-testid="mp-header-back" onClick={onBack}>
             ‹
           </Text>
@@ -34,11 +40,7 @@ export default function PageHeader({
             className="page-header-back"
             aria-label="返回"
             data-testid="mp-header-back"
-            onClick={() =>
-              Taro.navigateBack({
-                fail: () => Taro.reLaunch({ url: "/pages/chat/index" }),
-              })
-            }
+            onClick={() => safeBack()}
           >
             ‹
           </Text>

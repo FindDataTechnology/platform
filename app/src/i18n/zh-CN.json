@@ -6,7 +6,9 @@
     "cron": "定时任务",
     "resources": "资源库",
     "zhiyu": "智语",
-    "projects": "项目"
+    "projects": "项目",
+    "machines": "机器",
+    "more": "更多"
   },
   "mode": {
     "chat": "聊天",
@@ -487,7 +489,9 @@
     "empty": "还没有项目。新建在桌面端完成。",
     "absent": "该实例暂时没有项目面。",
     "readOnlyNote": "手机端只读：新建 / 改名 / 开新会话在桌面端",
-    "loadFailed": "项目列表读取失败（{{message}}）。点这里重试"
+    "loadFailed": "项目列表读取失败（{{message}}）。点这里重试",
+    "machineCount": "{{count}} 台机器",
+    "runningTasks": "{{count}} 个任务在跑"
   },
   "control": {
     "title": "控制面",

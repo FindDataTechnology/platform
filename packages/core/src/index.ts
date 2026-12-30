@@ -153,6 +153,19 @@ export {
 // S-mobile-shell-one-nav). Web, miniapp and the native app all render this
 // list, so "what is primary on a phone" has exactly one owner.
 export * from "./lib/mobile-entries";
+// 手机返回落点（S-mobile-shell-one-nav A2）：栈空时回父级、tab 根不画返回。
+export {
+  MOBILE_BACK_PARENTS,
+  MOBILE_BACK_SCHEMA,
+  isMobileTabRoot,
+  mobileBackHome,
+  mobileBackTarget,
+  mobileTabRoots,
+  normalizeMobileRoute,
+  resolveMobileBack,
+  type MobileBackClient,
+  type MobileBackDecision,
+} from "./lib/mobile-back";
 // 手机端只读项目列表：两个原生客户端共用同一份归一化与时间格式。
 export {
   PROJECTS_ROUTE,

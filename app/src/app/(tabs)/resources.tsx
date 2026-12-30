@@ -27,6 +27,7 @@ import {
   type ResourcePage,
 } from "@/lib/resource-actions";
 import { runtime } from "@/lib/session";
+import { tabDeclared } from "@/lib/declared-surfaces";
 import { useAppStore } from "@/store/app-store";
 
 type SheetMode = "actions" | "rename";
@@ -55,6 +56,10 @@ export default function ResourcesScreen() {
   const insets = useSafeAreaInsets();
   const sessions = useChatStore((s) => s.sessions);
   const liveSessionIds = useMemo(() => sessionIdSet(sessions), [sessions]);
+  // 智语的入口（S-mobile-shell-one-nav A4）：底栏固定五格后，它不再占一格，
+  // 只在 /api/config 声明了智语包时出现在这一页。
+  const declaredNav = useAppStore((s) => s.declaredNav);
+  const showZhiyu = tabDeclared(declaredNav, "zhiyu");
   const [page, setPage] = useState<ResourcePage<Resource> | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
@@ -173,19 +178,42 @@ export default function ResourcesScreen() {
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      {/* 控制面入口（S-mobile-control-plane）：原生工作模式已有 5 格底栏，再加
-          一格窄屏就挤成一排，所以控制面做成从这里推开的二级只读页。 */}
+      {/* This screen doubles as work mode's "more" control (MOBILE_MORE_CONTROL):
+          the bar stays at the kernel's four entries + this one, and the secondary
+          work surfaces (cron / zhiyu / control) are pushed from this hub. */}
       <View style={styles.headRow}>
-        <Text style={styles.title}>{t("tabs.resources")}</Text>
+        <Text style={styles.title}>{t("tabs.more")}</Text>
+      </View>
+      <View style={styles.hub}>
         <Pressable
           onPress={() => router.push("/control")}
-          style={styles.controlLink}
+          style={styles.hubLink}
           accessibilityRole="button"
           accessibilityLabel={t("control.title")}
           testID="app-resources-control-link"
         >
-          <Text style={styles.controlLinkText}>{t("control.title")} ›</Text>
+          <Text style={styles.hubLinkText}>{t("control.title")} ›</Text>
         </Pressable>
+        <Pressable
+          onPress={() => router.push("/cron")}
+          style={styles.hubLink}
+          accessibilityRole="button"
+          accessibilityLabel={t("tabs.cron")}
+          testID="app-more-cron"
+        >
+          <Text style={styles.hubLinkText}>{t("tabs.cron")} ›</Text>
+        </Pressable>
+        {showZhiyu ? (
+          <Pressable
+            onPress={() => router.push("/zhiyu")}
+            style={styles.hubLink}
+            accessibilityRole="button"
+            accessibilityLabel={t("tabs.zhiyu")}
+            testID="app-more-zhiyu"
+          >
+            <Text style={styles.hubLinkText}>{t("tabs.zhiyu")} ›</Text>
+          </Pressable>
+        ) : null}
       </View>
       <View style={styles.controls}>
         <TextInput
@@ -404,8 +432,9 @@ function safeParse(json: string): unknown {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.paper },
   headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  controlLink: { minHeight: 44, justifyContent: "center", paddingHorizontal: 20 },
-  controlLinkText: { fontSize: 13, color: palette.muted },
+  hub: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 16 },
+  hubLink: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
+  hubLinkText: { fontSize: 13, color: palette.muted },
   title: { fontSize: 22, fontWeight: "700", color: palette.ink, padding: 20, paddingBottom: 8 },
   controls: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 },
   search: {

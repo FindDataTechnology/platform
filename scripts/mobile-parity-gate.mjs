@@ -682,6 +682,251 @@ export function renderMobileControlPlaneMarkdown(section) {
   return lines;
 }
 
+// ── phone back semantics + tab bar wiring (S-mobile-shell-one-nav A2/A4) ─────
+//
+// Two phone-only failure modes this section exists to catch:
+//   1. a screen calls the router's back directly. With an empty stack (cold
+//      start from a share card / notification) expo-router has no GO_BACK
+//      handler: the ‹ button does nothing and the screen looks frozen. On the
+//      mini-program `Taro.navigateBack` fails silently without a `fail:`.
+//   2. a client's tab bar is a hand-written list again. Last round the app
+//      still hard-coded seven Tabs.Screen entries (5 work tabs, 6 with the
+//      智语 pack) while lib/mobile-entries.ts sat unread — "the kernel owns
+//      the primary entries" was declared but not in effect.
+//
+// The kernel's own decisions are pinned by test/mobile-back.test.mjs; this
+// section pins that the clients actually go through it.
+
+export const MOBILE_BACK_SCHEMA = "mobile-back-parity/1";
+export const MOBILE_BACK_CORE_REL = "packages/core/src/lib/mobile-back.ts";
+export const MOBILE_BACK_EXPORTS = Object.freeze([
+  "MOBILE_BACK_PARENTS",
+  "normalizeMobileRoute",
+  "mobileTabRoots",
+  "isMobileTabRoot",
+  "mobileBackHome",
+  "mobileBackTarget",
+  "resolveMobileBack",
+]);
+export const MOBILE_BACK_ADAPTERS = Object.freeze({
+  miniapp: "miniapp/src/lib/nav.ts",
+  app: "app/src/lib/back.ts",
+});
+/** The app tab bar must render from the kernel entries (not its own list). */
+export const APP_TABBAR_LAYOUT_REL = "app/src/app/(tabs)/_layout.tsx";
+/** Screens that must stay hidden (reachable through 「更多」), never bar slots. */
+const APP_NEVER_A_BAR_SLOT = ["cron", "zhiyu"];
+
+/** Parse `MOBILE_BACK_PARENTS = { miniapp: {…}, app: {…} }` out of the kernel. */
+export function parseMobileBackParents(source) {
+  const src = stripComments(source ?? "");
+  const at = src.indexOf("MOBILE_BACK_PARENTS");
+  if (at === -1) return { miniapp: null, app: null, error: "找不到 MOBILE_BACK_PARENTS（返回落点表必须显式）" };
+  const rootOpen = src.indexOf("{", at);
+  const root = rootOpen >= 0 ? readBalanced(src, rootOpen) : null;
+  if (!root) return { miniapp: null, app: null, error: "MOBILE_BACK_PARENTS 括号不平衡" };
+  const readTable = (name) => {
+    const m = new RegExp(`\\b${name}\\s*:\\s*\\{`).exec(root);
+    if (!m) return null;
+    const open = root.indexOf("{", m.index);
+    const block = readBalanced(root, open);
+    if (!block) return null;
+    const out = {};
+    for (const mm of block.matchAll(/(?:"([^"]+)"|([A-Za-z_$][\w$]*))\s*:\s*"([^"]*)"/g)) out[mm[1] ?? mm[2]] = mm[3];
+    return out;
+  };
+  return { miniapp: readTable("miniapp"), app: readTable("app"), error: null };
+}
+
+/** Parse the mini program's native tabBar list (pagePath + text, in order). */
+export function parseMiniappTabBar(source) {
+  const src = stripComments(source ?? "");
+  const idx = src.search(/\btabBar\s*:\s*\{/);
+  if (idx === -1) return { entries: [], error: "app.config 里没有 tabBar 块（小程序底栏不存在）" };
+  const block = readBalanced(src, src.indexOf("{", idx));
+  if (!block) return { entries: [], error: "app.config 的 tabBar 块括号不平衡" };
+  const listIdx = block.search(/\blist\s*:\s*\[/);
+  if (listIdx === -1) return { entries: [], error: "app.config 的 tabBar 没有 list" };
+  const list = readBalanced(block, block.indexOf("[", listIdx));
+  if (!list) return { entries: [], error: "app.config 的 tabBar.list 括号不平衡" };
+  const entries = [];
+  let i = 0;
+  while (i < list.length) {
+    const open = list.indexOf("{", i);
+    if (open === -1) break;
+    const obj = readBalanced(list, open);
+    if (!obj) break;
+    entries.push({
+      pagePath: /\bpagePath\s*:\s*"([^"]+)"/.exec(obj)?.[1] ?? null,
+      text: /\btext\s*:\s*"([^"]+)"/.exec(obj)?.[1] ?? null,
+    });
+    i = open + obj.length;
+  }
+  return { entries, error: null };
+}
+
+/**
+ * Scan client sources for back calls that bypass the adapter.
+ * app: any `.back(` outside lib/back.ts.
+ * miniapp: any `Taro.navigateBack(` outside lib/nav.ts whose argument object
+ * has no `fail:` landing.
+ */
+export function scanRawBackCalls({ app = [], miniapp = [] } = {}) {
+  const problems = [];
+  const norm = (f) => String(f).replace(/\\/g, "/").replace(/^\.\//, "");
+  for (const { file, source } of app) {
+    if (norm(file) === norm(MOBILE_BACK_ADAPTERS.app)) continue;
+    const src = stripComments(source ?? "");
+    if (/\.back\s*\(/.test(src)) {
+      problems.push(`app: ${norm(file)} 直接调用了 .back()——栈空（深链/冷启动）时 expo-router 无 GO_BACK 处理器，点了没反应；改用 lib/back.ts 的 appSafeBack`);
+    }
+  }
+  for (const { file, source } of miniapp) {
+    if (norm(file) === norm(MOBILE_BACK_ADAPTERS.miniapp)) continue;
+    const src = stripComments(source ?? "");
+    let at = 0;
+    while (at < src.length) {
+      const idx = src.indexOf("Taro.navigateBack", at);
+      if (idx === -1) break;
+      at = idx + "Taro.navigateBack".length;
+      const paren = src.indexOf("(", idx);
+      const argStart = paren >= 0 ? src.indexOf("{", paren) : -1;
+      const between = paren >= 0 && argStart >= 0 ? src.slice(paren + 1, argStart) : "";
+      if (paren === -1 || argStart === -1 || between.trim() !== "") {
+        problems.push(`miniapp: ${norm(file)} 的 Taro.navigateBack 没有参数对象——深链进入（栈长 1）时没有落点；改用 lib/nav.ts 的 safeBack`);
+        continue;
+      }
+      const block = readBalanced(src, argStart);
+      if (!block || !/\bfail\s*:/.test(block)) {
+        problems.push(`miniapp: ${norm(file)} 的 Taro.navigateBack 没有 fail 落点——从分享卡片/二维码直接进入时按返回没有任何反应；改用 lib/nav.ts 的 safeBack 或补 fail`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** Evaluate the back-landing + tab-bar wiring contract. Pure. */
+export function evaluateMobileBack({
+  coreSource,
+  entriesSource = "",
+  adapters = {},
+  miniappSource = "",
+  appLayoutSource = "",
+  miniappPages = [],
+  appRoutes = [],
+  rawBackProblems = [],
+}) {
+  const problems = [...rawBackProblems];
+  const exported = parseCoreExports(coreSource ?? "");
+  if (!coreSource) {
+    problems.push(`返回落点内核缺失（${MOBILE_BACK_CORE_REL}）——没有单一真源，两端会各写一套返回规则`);
+  } else {
+    const coreText = stripComments(coreSource);
+    for (const name of MOBILE_BACK_EXPORTS) {
+      // Functions come from parseCoreExports; the table/enum consts need the
+      // `export const NAME` form checked directly.
+      const asConst = new RegExp(`export\\s+const\\s+${name}\\b`).test(coreText);
+      if (!exported.has(name) && !asConst) problems.push(`内核不再导出 ${name}`);
+    }
+  }
+  for (const [client, rel] of Object.entries(MOBILE_BACK_ADAPTERS)) {
+    const source = adapters[client];
+    if (typeof source !== "string") {
+      problems.push(`${client}: 返回适配层缺失（${rel}）`);
+      continue;
+    }
+    if (!/from\s+"@platform\/core"/.test(source)) problems.push(`${client}: 返回适配层没有从 @platform/core 引入内核规则（${rel}）`);
+    if (!/resolveMobileBack\s*\(/.test(source)) problems.push(`${client}: 返回适配层没有调用 resolveMobileBack（${rel}）`);
+  }
+
+  // Tab roots come from the entries table (mobile-entries.ts), passed in as
+  // entriesSource; the parents table lives in mobile-back.ts.
+  const { declarations } = parseMobileEntryDeclarations(entriesSource ?? "");
+  const rootsFor = (client) =>
+    new Set(
+      declarations
+        .filter((d) => d[client]?.ready)
+        .map((d) => (client === "miniapp" ? d[client].target : String(d[client].target ?? "").replace(/^\/+/, ""))),
+    );
+  const miniappRoots = rootsFor("miniapp");
+  const appRoots = rootsFor("app");
+  const miniappSet = new Set(miniappPages);
+  const appSet = new Set(appRoutes.map((r) => String(r).replace(/^\/+/, "")));
+
+  const parents = parseMobileBackParents(coreSource ?? "");
+  if (parents.error) problems.push(parents.error);
+  else {
+    for (const [client, table] of [
+      ["miniapp", parents.miniapp],
+      ["app", parents.app],
+    ]) {
+      if (!table) {
+        problems.push(`${client}: MOBILE_BACK_PARENTS 里没有 ${client} 表`);
+        continue;
+      }
+      const roots = client === "miniapp" ? miniappRoots : appRoots;
+      const inventory = client === "miniapp" ? miniappSet : appSet;
+      for (const [key, target] of Object.entries(table)) {
+        if (roots.has(key)) problems.push(`${client}: 返回表把 tab 根 ${key} 当成了有父级的页面（tab 根不该有返回）`);
+        if (!inventory.has(key)) problems.push(`${client}: 返回表的 key ${key} 不是该端已注册的页面/路由`);
+        const t = client === "miniapp" ? target : String(target).replace(/^\/+/, "");
+        if (!inventory.has(t)) problems.push(`${client}: ${key} 的返回落点 ${target || "(空)"} 不在该端已注册的页面/路由里`);
+      }
+    }
+  }
+
+  // Tab bar wiring: the app bar renders the kernel entries; 定时任务/智语 are
+  // not bar slots any more; the mini program's native tabBar matches the kernel.
+  if (!/appReadyEntries\s*\(/.test(appLayoutSource)) {
+    problems.push("app: (tabs)/_layout.tsx 没有用 appReadyEntries() 渲染底栏——底栏又变成了自己手写的一套");
+  }
+  for (const name of APP_NEVER_A_BAR_SLOT) {
+    if (new RegExp(`name="${name}"`).test(appLayoutSource)) {
+      problems.push(`app: (tabs)/_layout.tsx 把 ${name} 又写成了显式底栏项——它该藏在「更多」里，底栏固定四格+更多`);
+    }
+  }
+  if (!/tabs\.more/.test(appLayoutSource)) {
+    problems.push("app: (tabs)/_layout.tsx 没有「更多」那一格（tabs.more）");
+  }
+  const tabBar = parseMiniappTabBar(miniappSource);
+  if (tabBar.error) problems.push(`miniapp: ${tabBar.error}`);
+  else {
+    const want = declarations.filter((d) => d.miniapp?.ready).map((d) => d.miniapp.target);
+    const got = tabBar.entries.map((e) => e.pagePath);
+    if (want.join("|") !== got.join("|")) {
+      problems.push(`miniapp: tabBar.list 与内核主入口不一致（内核 ${want.join(" → ")}；实际 ${got.join(" → ")}）`);
+    }
+    for (const e of tabBar.entries) {
+      if (!e.text) problems.push(`miniapp: tabBar 项 ${e.pagePath} 没有 text（微信要求纯文字也要有）`);
+    }
+  }
+
+  return {
+    schema: MOBILE_BACK_SCHEMA,
+    ok: problems.length === 0,
+    core: MOBILE_BACK_CORE_REL,
+    adapters: { ...MOBILE_BACK_ADAPTERS },
+    parents: { miniapp: parents.miniapp ? Object.keys(parents.miniapp).length : 0, app: parents.app ? Object.keys(parents.app).length : 0 },
+    tabBar: tabBar.error ? [] : tabBar.entries.map((e) => e.pagePath ?? ""),
+    problems,
+  };
+}
+
+/** Render the back-landing + tab bar section of the parity report. */
+export function renderMobileBackMarkdown(section) {
+  if (!section) return [];
+  const lines = ["", "## 手机返回落点与底栏接线", ""];
+  lines.push(`- 规范源：\`${section.core}\`（schema \`${section.schema}\`）`);
+  lines.push(`- 结论：**${section.ok ? "PASS" : "FAIL"}** — 问题 ${section.problems.length} 条`);
+  lines.push(`- 返回落点表：miniapp ${section.parents.miniapp} 条 · app ${section.parents.app} 条（另有 tab 根不画返回）`);
+  lines.push(`- 小程序原生 tabBar：${section.tabBar.length ? section.tabBar.map((p) => `\`${p}\``).join(" → ") : "—"}`);
+  if (section.problems.length) {
+    lines.push("");
+    for (const p of section.problems) lines.push(`- ❌ ${mdCell(p)}`);
+  }
+  return lines;
+}
+
 /**
  * Pure classification evaluation. Inputs are the parsed inventories plus the
  * manifest object. Returns items/problems/unclassified/candidates.
@@ -843,10 +1088,11 @@ export function renderParityMarkdown(report) {
   lines.push(`- 对账清单：\`${report.inputs.classification.file}\`（schema \`${report.inputs.classification.schema ?? "missing"}\`）`);
   lines.push(`- 三端页面清单：web \`${report.inputs.web.file}\` · miniapp \`${report.inputs.miniapp.file}\` · app \`${report.inputs.app.dir}\``);
   lines.push(
-    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
+    `- 结论：**${report.verdict === "pass" ? "PASS" : "FAIL"}** — 未分类 ${report.counts.unclassified} 项，手机主入口 ${report.mobileEntries ? (report.mobileEntries.ok ? "PASS" : "FAIL") : "未检查"}，控制面 ${report.mobileControlPlane ? (report.mobileControlPlane.ok ? "PASS" : "FAIL") : "未检查"}，返回落点 ${report.mobileBack ? (report.mobileBack.ok ? "PASS" : "FAIL") : "未检查"}，问题 ${report.problems.length} 条，生成候选 ${report.candidates.length} 条`,
   );
   lines.push(...renderMobileEntriesMarkdown(report.mobileEntries));
   lines.push(...renderMobileControlPlaneMarkdown(report.mobileControlPlane));
+  lines.push(...renderMobileBackMarkdown(report.mobileBack));
   lines.push("");
   lines.push("## 汇总");
   lines.push("");
@@ -1011,6 +1257,46 @@ export function runParityGate({
     miniappPages: miniapp.pages,
     appRoutes,
   });
+  // Back landing + tab bar wiring: the stackless-back adapter and proof that
+  // both tab bars are fed by the kernel entries rather than a hand-written list.
+  const backCoreFile = path.join(ws, MOBILE_BACK_CORE_REL);
+  const backCoreSource = existsSync(backCoreFile) ? readFileSync(backCoreFile, "utf8") : "";
+  const backAdapters = {};
+  for (const [client, rel] of Object.entries(MOBILE_BACK_ADAPTERS)) {
+    const abs = path.join(ws, rel);
+    backAdapters[client] = existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+  }
+  const layoutFile = path.join(ws, APP_TABBAR_LAYOUT_REL);
+  const appLayoutSource = existsSync(layoutFile) ? readFileSync(layoutFile, "utf8") : "";
+  const readTree = (dir) => {
+    const out = [];
+    const walk = (d) => {
+      if (!existsSync(d)) return;
+      for (const ent of readdirSync(d, { withFileTypes: true })) {
+        const abs = path.join(d, ent.name);
+        if (ent.isDirectory()) walk(abs);
+        else if (/\.(tsx|ts|jsx|js)$/.test(ent.name)) {
+          out.push({ file: path.relative(ws, abs).split(path.sep).join("/"), source: readFileSync(abs, "utf8") });
+        }
+      }
+    };
+    walk(dir);
+    return out;
+  };
+  const rawBackProblems = scanRawBackCalls({
+    app: readTree(path.join(ws, "app", "src")),
+    miniapp: readTree(path.join(ws, "miniapp", "src")),
+  });
+  const mobileBack = evaluateMobileBack({
+    coreSource: backCoreSource,
+    entriesSource: coreSource,
+    adapters: backAdapters,
+    miniappSource: readFileSync(miniappFile, "utf8"),
+    appLayoutSource,
+    miniappPages: miniapp.pages,
+    appRoutes,
+    rawBackProblems,
+  });
   const sourceCommit = commit || gitHead(ws);
   const inputs = {
     web: { file: "web/src/App.tsx", pageRoutes: webRoutes.pageRoutes.length, redirectRoutes: webRoutes.redirectRoutes.length },
@@ -1032,6 +1318,11 @@ export function runParityGate({
   if (!mobileControlPlane.ok) {
     report.verdict = "fail";
     report.problems = [...(report.problems ?? []), ...mobileControlPlane.problems];
+  }
+  report.mobileBack = mobileBack;
+  if (!mobileBack.ok) {
+    report.verdict = "fail";
+    report.problems = [...(report.problems ?? []), ...mobileBack.problems];
   }
 
   let written = null;

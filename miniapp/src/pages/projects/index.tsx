@@ -71,7 +71,7 @@ export default function ProjectsPage() {
 
   return (
     <View className="proj-page">
-      <PageHeader title="项目" onBack={() => void Taro.switchTab({ url: "/pages/chat/index" })} />
+      <PageHeader title="项目" backless />
 
       <ScrollView scrollY className="proj-list" enhanced showScrollbar={false}>
         {loading && projects === null ? (

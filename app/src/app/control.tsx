@@ -6,7 +6,7 @@
 //
 // 刻意不做成 tab：原生工作模式已有 5 格（work/projects/inbox/cron/resources），
 // 声明智语包时第 6 格，再塞一格就是窄屏挤成一排。这里是从「资源」页推开的
-// 二级页，`router.back()` 回去。
+// 二级页；返回走 appSafeBack（栈空时落回内核里的父级，而不是点了没反应）。
 
 import { useCallback, useState } from "react";
 import { ScrollView, Text, Pressable, StyleSheet, View, RefreshControl } from "react-native";
@@ -27,6 +27,7 @@ import {
   type GoalSummary,
 } from "@platform/core";
 import { palette } from "@/components/palette";
+import { appSafeBack } from "@/lib/back";
 
 type Tab = "goals" | "abilities";
 const ROW_MIN = 56;
@@ -92,7 +93,7 @@ export default function ControlScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]} testID="app-control-page">
       <View style={styles.head}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel={t("control.back")}>
+        <Pressable onPress={() => appSafeBack(router, "/control")} style={styles.back} accessibilityRole="button" accessibilityLabel={t("control.back")} testID="app-control-back">
           <Text style={styles.backGlyph}>‹</Text>
         </Pressable>
         <Text style={styles.title}>{t("control.title")}</Text>

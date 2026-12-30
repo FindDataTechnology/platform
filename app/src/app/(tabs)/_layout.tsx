@@ -1,10 +1,23 @@
-// The tab shell is mode-aware (openspec: split-mobile-chat-and-work-modes 2.1).
+// The tab shell is mode-aware (openspec: split-mobile-chat-and-work-modes).
 // Chat is the DEFAULT surface and needs no pairing — an unpaired launch lands
 // on the local chat tab, never the pairing wall. Work mode is entered
 // explicitly and needs a paired instance; pairing only appears on that path.
 // The whole redirect policy lives in tabsRedirect (lib/chat-mode.ts) so tests
 // pin it. Pack-declared entries (currently 智语) still follow /api/config's
-// resolvedLayout.declared and render only in work mode.
+// resolvedLayout.declared and are reachable only in work mode.
+//
+// WHICH tabs exist is not decided here any more (S-mobile-shell-one-nav A1/A4):
+// the four primaries come from @platform/core via lib/mobile-entries.ts — the
+// same list the web bottom bar and the mini program's tabBar use. This file
+// only maps a kernel target to an expo-router screen name and adds the
+// trailing 「更多」 control (work mode) that holds the work-mode secondary
+// surfaces (定时任务 / 智语 / 控制面). That is why the work-mode bar is five
+// slots and stays five when the 智语 pack is installed — previously it grew a
+// sixth.
+//
+// Chat mode has no instance behind it, so its bar is the single 对话 tab and
+// everything else is registered hidden (href: null) — a deep link still
+// resolves, it just is not offered as a tab.
 
 import { Tabs, Redirect, usePathname } from "expo-router";
 import { Text } from "react-native";
@@ -14,6 +27,7 @@ import { tabDeclared } from "@/lib/declared-surfaces";
 import { inboxBadgeLabel } from "@/lib/inbox-badge";
 import { useInboxWaiting } from "@/lib/inbox-waiting";
 import { tabsRedirect } from "@/lib/chat-mode";
+import { type AppTabEntry, appReadyEntries } from "@/lib/mobile-entries";
 import { useAppStore } from "@/store/app-store";
 
 function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
@@ -24,15 +38,28 @@ function TabIcon({ glyph, focused }: { glyph: string; focused: boolean }) {
   );
 }
 
+/** The glyph per kernel primary slug (label comes from i18n `tabs.<slug>`). */
+const TAB_GLYPHS: Record<string, string> = { chat: "◎", projects: "▤", machines: "▥", inbox: "☑" };
+
+/** Every screen that lives under (tabs)/ — hidden ones must still be declared. */
+const ALL_SCREEN_NAMES = ["index", "work", "projects", "facet-work", "inbox", "cron", "resources", "zhiyu"];
+
+/**
+ * expo-router screen name for a kernel entry. The primary slug `chat` has two
+ * faces: the local single-turn chat is (tabs)/index (chat mode), and the
+ * paired instance chat is (tabs)/work (work mode). Same chat slot either way.
+ */
+function screenNameFor(entry: AppTabEntry, inWork: boolean): string {
+  if (entry.slug === "chat") return inWork ? "work" : "index";
+  return String(entry.target).replace(/^\/+/, "");
+}
+
 export default function TabsLayout() {
   const { t } = useTranslation();
   const mode = useAppStore((s) => s.mode);
   const paired = useAppStore((s) => Boolean(s.baseUrl && s.token));
   const declaredNav = useAppStore((s) => s.declaredNav);
   const pathname = usePathname();
-  // Mode drives navigation: chat is the default (no pairing needed), work
-  // requires a paired instance. Inbox badge polls only when paired (it is a
-  // work-mode signal, 404/absent ⇒ no badge, never a fabricated 0).
   const redirect = tabsRedirect(mode, paired, pathname ?? "/");
   const inWork = mode === "work";
   const zhiyuVisible = inWork && tabDeclared(declaredNav, "zhiyu");
@@ -44,9 +71,17 @@ export default function TabsLayout() {
   const inboxBadge = inboxBadgeLabel(inboxWaiting);
 
   if (redirect) return <Redirect href={redirect} />;
-  // A deep link into an uninstalled pack's tab lands on the work home, never a
-  // blank shell (the screen still exists but its surface is not declared).
+  // A deep link into an uninstalled pack's screen lands on the work home, never
+  // a blank shell (the screen still exists but its surface is not declared).
   if (zhiyuBlocked) return <Redirect href="/work" />;
+
+  const primary = appReadyEntries().map((entry) => ({ entry, name: screenNameFor(entry, inWork) }));
+  const shown = new Set(primary.map((p) => p.name));
+  // 「更多」 (MOBILE_MORE_CONTROL) — the trailing control, work mode only: the
+  // library screen doubles as the hub for the secondary work surfaces.
+  const showMore = inWork;
+  if (showMore) shown.add("resources");
+  const hidden = ALL_SCREEN_NAMES.filter((name) => !shown.has(name));
 
   return (
     <Tabs
@@ -58,86 +93,29 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 11 },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={
-          inWork
-            ? { href: null }
-            : {
-                title: t("tabs.chat"),
-                tabBarIcon: ({ focused }) => <TabIcon glyph="◎" focused={focused} />,
-              }
-        }
-      />
-      <Tabs.Screen
-        name="work"
-        options={
-          inWork
-            ? {
-                title: t("tabs.work"),
-                tabBarIcon: ({ focused }) => <TabIcon glyph="▣" focused={focused} />,
-              }
-            : { href: null }
-        }
-      />
-      {/* 项目：手机端只读列表（与小程序同一页语义）。只在配对后的工作模式出现，
-          缓存模式下没有实例可列。 */}
-      <Tabs.Screen
-        name="projects"
-        options={
-          inWork
-            ? {
-                title: t("tabs.projects"),
-                tabBarIcon: ({ focused }) => <TabIcon glyph="▤" focused={focused} />,
-              }
-            : { href: null }
-        }
-      />
-      <Tabs.Screen
-        name="inbox"
-        options={
-          inWork
-            ? {
-                title: t("tabs.inbox"),
-                tabBarBadge: inboxBadge,
-                tabBarIcon: ({ focused }) => <TabIcon glyph="☑" focused={focused} />,
-              }
-            : { href: null }
-        }
-      />
-      <Tabs.Screen
-        name="cron"
-        options={
-          inWork
-            ? {
-                title: t("tabs.cron"),
-                tabBarIcon: ({ focused }) => <TabIcon glyph="⏱" focused={focused} />,
-              }
-            : { href: null }
-        }
-      />
-      <Tabs.Screen
-        name="resources"
-        options={
-          inWork
-            ? {
-                title: t("tabs.resources"),
-                tabBarIcon: ({ focused }) => <TabIcon glyph="▦" focused={focused} />,
-              }
-            : { href: null }
-        }
-      />
-      <Tabs.Screen
-        name="zhiyu"
-        options={
-          zhiyuVisible
-            ? {
-                title: t("tabs.zhiyu"),
-                tabBarIcon: ({ focused }) => <TabIcon glyph="◈" focused={focused} />,
-              }
-            : { href: null }
-        }
-      />
+      {primary.map(({ entry, name }) => (
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title: t(`tabs.${entry.slug}`),
+            ...(entry.slug === "inbox" ? { tabBarBadge: inboxBadge } : {}),
+            tabBarIcon: ({ focused }) => <TabIcon glyph={TAB_GLYPHS[entry.slug] ?? "•"} focused={focused} />,
+          }}
+        />
+      ))}
+      {showMore ? (
+        <Tabs.Screen
+          name="resources"
+          options={{
+            title: t("tabs.more"),
+            tabBarIcon: ({ focused }) => <TabIcon glyph="▦" focused={focused} />,
+          }}
+        />
+      ) : null}
+      {hidden.map((name) => (
+        <Tabs.Screen key={name} name={name} options={{ href: null }} />
+      ))}
     </Tabs>
   );
 }

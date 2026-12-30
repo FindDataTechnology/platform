@@ -6,7 +6,9 @@
     "cron": "Scheduled",
     "resources": "Library",
     "zhiyu": "Zhiyu",
-    "projects": "Projects"
+    "projects": "Projects",
+    "machines": "Machines",
+    "more": "More"
   },
   "mode": {
     "chat": "Chat",
@@ -487,7 +489,9 @@
     "empty": "No projects yet. Create one on desktop.",
     "absent": "This instance has no projects surface yet.",
     "readOnlyNote": "Read-only on phone: create / rename / open a session on desktop",
-    "loadFailed": "Could not load projects ({{message}}). Tap to retry"
+    "loadFailed": "Could not load projects ({{message}}). Tap to retry",
+    "machineCount": "{{count}} machines",
+    "runningTasks": "{{count}} tasks running"
   },
   "control": {
     "title": "Control plane",

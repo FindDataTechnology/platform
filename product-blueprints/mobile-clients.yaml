@@ -15,7 +15,7 @@
 # 移动端是「同源能力、移动优先后端投影」：读多写少、一屏一事、可离线降级。
 
 schema: product-blueprint/v1
-version: 3
+version: 4
 updated: 2026-12-30
 
 vision: >-
@@ -96,6 +96,14 @@ user_stories:
         given: 某一端还没有某个入口对应的页面
         when: 我跑三端对账门
         then: 报告点名缺的是哪一端的哪一格以及原因（ready=false 必须带 pendingReason），不许用更短的底栏糊过去
+      - id: A4
+        given: 原生 App 我在配对后的工作模式，或装了智语包的工作模式
+        when: 我看底栏
+        then: 底栏由内核主入口渲染（appReadyEntries），固定五格「对话（工作模式即实例对话）/ 项目 / 机器 / 待办 / 更多」，装智语包也不多一格；定时任务、智语、控制面从「更多」（资源库页）推开；对账门判红三种回退——底栏不再从 appReadyEntries() 渲染、cron 或智语又写成显式底栏项、小程序 tabBar.list 的落点或顺序与内核不一致
+      - id: A5
+        given: 我从分享卡片 / 通知 / 深链直接进入任一内页（导航栈为空）
+        when: 我按返回
+        then: 落点是内核 MOBILE_BACK_PARENTS 声明的父级（没有父级的页面回主入口对话），tab 根页面根本不画返回控件；App 里任何页面直接调用 router.back()、小程序里任何 Taro.navigateBack 没有 fail 落点，都判对账门红
 
   - id: S-mobile-control-plane
     as_a: 手机重度使用者
@@ -310,6 +318,9 @@ user_stories:
         then: 前景/背景对比度满足可读性下限，无白底刺眼区块
 
 history:
+  - version: 4
+    date: 2026-12-30
+    note: S-mobile-shell-one-nav 补 A4/A5：底栏必须由内核主入口渲染（原生工作模式固定四格+更多五格、装智语包不多一格，小程序 tabBar.list 与内核对账），栈空返回按内核父级表落点、tab 根不画返回，直接调 .back() 或无 fail 的 navigateBack 判红
   - version: 1
     date: 2026-12-30
     note: 首版：以 parity.md 基线把「移动端整体优化」拆成 11 条可判故事，覆盖架构/闭环/控制面/触控性能/离线/小程序/原生/一致性/多语言

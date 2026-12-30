@@ -16,7 +16,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { palette } from "@/components/palette";
@@ -40,7 +39,6 @@ type PairError = "code" | "older" | "unreachable" | "no_base" | "unknown" | null
 
 export default function FacetWorkScreen() {
   const { t } = useTranslation();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const facetBaseUrl = useAppStore((s) => s.facetBaseUrl);
   const facetToken = useAppStore((s) => s.facetToken);
@@ -217,9 +215,8 @@ export default function FacetWorkScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
       <View style={styles.topbar}>
-        <Pressable testID="facet-work-back" onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backText}>{t("facetWork.close")}</Text>
-        </Pressable>
+        {/* Tab root (kernel primary entry "machines"): no back control — a tab has no parent. */}
+        <View style={styles.backBtn} />
         <Text style={styles.title}>{t("facetWork.title")}</Text>
         {connected ? (
           <Pressable
