@@ -217,3 +217,12 @@ harness 没起来、额度墙、被取消、worker 中途死掉）的卡，`stat
   `工作目录：<dir>`；物化后 `declare` 不再对这批卡报 warnings。
 - 旧计划或临时改目录：`facet plan apply --target work --workspace <abs dir>`（或
   `facet work import-plan --workspace`）覆盖计划声明。
+
+**实测（2026-12-31，content-ops lane，真实 ACP）**：计划 `plan-parallel-e2e-20261231` = 两张并行叶卡
+（`leaf-a`/`leaf-b`，无 needs）+ 一张合成卡 `join-c`（`needs:[leaf-a,leaf-b]`），顶层
+`workspace` 指向内容仓库。`plan apply --target work --space content-ops` 后三张卡 `input.cwd` 都是该目录，
+提示词都带 `工作目录：`；`leaf-a`/`leaf-b` 在同一 tick（同一时刻）被拾取 → 并行跑完 committed；
+`join-c` 在两叶都 committed 后的下一 tick 才放行。`join-c` 第一次跑撞上 doubao 侧
+`quota notice in turn text: 本月额度已用完`，内核记成 `stateReason:"quota_exhausted"`、
+`failureClass:"quota_exhausted"`（`audit` 的 `infraFailed` 计入），不算验收不通过；`work resume` 重排后
+第二次（`runs:2`）committed，产物 `output/content/_smoke/plan-c.txt` 内容为 `plan-a+plan-b`。
