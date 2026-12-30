@@ -11,6 +11,7 @@
 //   node scripts/domain-pattern.mjs apply  --all [--write] [--upgrade] [--migrate] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs scaffold --domain <id> [--write] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs scaffold --all [--write] [--json] [--repo <dir>]
+//   node scripts/domain-pattern.mjs gaps   [--enqueue] [--dry-run] [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs diff   --domain <id> [--json] [--repo <dir>]
 //   node scripts/domain-pattern.mjs diff   <id>@<from> <id>@<to> [--json] [--repo <dir>]
 //
@@ -22,8 +23,10 @@ import {
   applyAllModuleScaffolds,
   applyDomainPattern,
   applyModuleScaffold,
+  collectDomainPatternGateGaps,
   diffDomainPatternPin,
   diffPatternVersions,
+  enqueueDomainPatternGateChanges,
   loadPatternDocs,
   loadPatternMap,
   parsePatternPin,
@@ -43,7 +46,9 @@ function parseArgs(argv) {
     else if (a === "--write") args.write = true;
     else if (a === "--upgrade") args.upgrade = true;
     else if (a === "--migrate") args.migrate = true;
+    else if (a === "--dry-run") args.dryRun = true;
     else if (a === "--all") args.all = true;
+    else if (a === "--enqueue") args.enqueue = true;
     else if (a === "--repo") args.repo = argv[++i];
     else if (a === "--domain") args.domain = argv[++i];
     else if (a.startsWith("--")) {
@@ -71,8 +76,8 @@ function main() {
     console.error(`未知参数：${args.unknown}`);
     process.exit(2);
   }
-  if (!cmd || !["list", "validate", "plan", "verify", "apply", "diff", "scaffold"].includes(cmd)) {
-    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff|scaffold> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--migrate] [--repo <dir>]");
+  if (!cmd || !["list", "validate", "plan", "verify", "apply", "diff", "scaffold", "gaps"].includes(cmd)) {
+    console.error("用法：node scripts/domain-pattern.mjs <list|validate|plan|verify|apply|diff|scaffold|gaps> [--domain <id>] [--all] [--json] [--strict] [--write] [--upgrade] [--migrate] [--enqueue] [--dry-run] [--repo <dir>]");
     process.exit(2);
   }
 
@@ -128,6 +133,30 @@ function main() {
     process.exit(res.ok ? 0 : 1);
   }
 
+
+
+  if (cmd === "gaps") {
+    const collected = collectDomainPatternGateGaps({ root });
+    let enqueue = null;
+    if (args.enqueue && collected.ok) {
+      enqueue = enqueueDomainPatternGateChanges({ root, gaps: collected.gaps, dryRun: Boolean(args.dryRun) });
+    }
+    if (args.json) {
+      console.log(JSON.stringify(enqueue ? { ...collected, enqueue } : collected, null, 2));
+    } else if (!collected.ok) {
+      console.error(`gaps 失败：${collected.error}`);
+    } else {
+      console.log(`领域范式验门缺口：${collected.domains} 个领域 / ${collected.gates} 个门`);
+      for (const g of collected.gaps) {
+        console.log(`  ${g.domain} (${g.pattern}): ${g.gates.map((x) => `${x.id}(${x.status})`).join(", ")}`);
+      }
+      if (enqueue) {
+        console.log(`enqueue${args.dryRun ? "（dry-run）" : ""}: created=${enqueue.enqueued.length} existing=${enqueue.existing.length}${args.dryRun ? ` wouldCreate=${enqueue.wouldEnqueue.length}` : ""}`);
+        for (const e of enqueue.enqueued) console.log(`  created: ${e.path}`);
+      }
+    }
+    process.exit(collected.ok ? 0 : 1);
+  }
 
   if (cmd === "scaffold") {
     if (args.all) {
