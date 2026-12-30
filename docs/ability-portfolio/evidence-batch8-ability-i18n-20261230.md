@@ -54,7 +54,7 @@
 
 - **Public snapshot**: `FindDataTechnology/platform` commit `005ef58` (stacked on `9bb9fde`, no force push); `facet-image` run `52678197026` completed `success`.
 - **Image**: `ccr.ccs.tencentyun.com/finddata/zhiyantai-facet:facet-005ef58`, CCR manifest digest `sha256:a62fd6316e2c48562269531ee2f5bbd1484a98b509ea66292aeea010c335dd90` (verified after `tcr-sync.sh`; push to CCR rc=0).
-- **Deploy repo**: `fd-infra-deploy` commit `0381e9e8` (`all-services/prod/facet.yaml` image bump) pushed to gitee and github; ArgoCD `all-services-prod` synced `0381e9e8`; Deployment `fd-prod/facet` image `facet-005ef58`, pod `facet-8557bf4b5b-rnvtl` 1/1 Running, health `{"ok":true,"service":"facet","webAsset":"assets/index-B0xSX2vl.js"}`.
+- **Deploy repo**: commit `0381e9e8` (`all-services/prod/facet.yaml` image bump) pushed to gitee and github; ArgoCD `all-services-prod` synced `0381e9e8`; Deployment `fd-prod/facet` image `facet-005ef58`, pod `facet-8557bf4b5b-rnvtl` 1/1 Running, health `{"ok":true,"service":"facet","webAsset":"assets/index-B0xSX2vl.js"}`.
 - **Manifest gate live**: `POST /api/abilities/validate` with base English + `i18n.zh-CN` + `i18n.zh` + `i18n.pt-BR` → HTTP 200 `{"ok":true,"errors":[]}`; empty `i18n.zh-CN` block → HTTP 400 `ABILITY_I18N_INVALID`.
 - **Read API live**: `GET /api/abilities/legal-research?locale=fr` → French name/description; `?locale=zh-CN` and `?locale=zh` → Chinese base; `?locale=pt-BR` (not in shipped catalog) → HTTP 200 with English fallback, confirming arbitrary BCP-47 query locales are accepted without code change.
 - **Argo note**: application shows `OutOfSync` only for unrelated `Deployment/fd-open-data-crawl-runner`; all facet resources are Synced and Healthy.

@@ -143,3 +143,51 @@ test("discipline overlay instructs recall instead of promising it", () => {
   assert.match(ACP_MEMORY_OVERLAY, /memory_write_page/);
   assert.ok(ACP_MEMORY_OVERLAY.length < 1600, "overlay must stay small enough to ride in a persona file");
 });
+
+test("deployment alias FACET_MEMORY_* arms the mount the way AGENT_RUNNER_MEMORY_* does", () => {
+  // A runtime whose plist carries the deployment-level names (FACET_MEMORY_URL /
+  // FACET_MEMORY_TOKEN) must still get the MCP mount and the recall preface;
+  // otherwise "use memory_query" instructions become an unkeepable promise.
+  const viaAlias = loadConfig({
+    FACET_MEMORY_URL: "http://127.0.0.1:49375/",
+    FACET_MEMORY_TOKEN: "alias-tok",
+  });
+  assert.equal(viaAlias.memoryUrl, "http://127.0.0.1:49375", "trailing slash trimmed");
+  assert.equal(viaAlias.memoryToken, "alias-tok");
+  assert.equal(Boolean(viaAlias.memoryUrl && viaAlias.memoryToken), true, "mount armed by the alias alone");
+  assert.equal(viaAlias.memoryEnabled, false, "capture still needs the explicit ENABLED switch");
+
+  const explicitWins = loadConfig({
+    AGENT_RUNNER_MEMORY_URL: "http://runner.local",
+    AGENT_RUNNER_MEMORY_TOKEN: "runner-tok",
+    FACET_MEMORY_URL: "http://facet.local",
+    FACET_MEMORY_TOKEN: "facet-tok",
+  });
+  assert.equal(explicitWins.memoryUrl, "http://runner.local", "runner-level name wins over the alias");
+  assert.equal(explicitWins.memoryToken, "runner-tok");
+
+  const emptyAlias = loadConfig({ FACET_MEMORY_URL: "", FACET_MEMORY_TOKEN: "" });
+  assert.equal(Boolean(emptyAlias.memoryUrl && emptyAlias.memoryToken), false, "empty alias never arms the mount");
+});
+
+test("FACET_MEMORY_CREDENTIAL_FILE arms the mount without putting the token in config", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fdmem-cred-"));
+  const file = path.join(dir, "env");
+  fs.writeFileSync(file, [
+    'export YONGYI_URL="http://127.0.0.1:49375"',
+    'export YONGYI_TOKEN_CLAUDE_CODE="tok-from-file"',
+    'export YONGYI_TOKEN_WORKBUDDY="other"',
+    "",
+  ].join("\n"));
+
+  const viaFile = loadConfig({ FACET_MEMORY_CREDENTIAL_FILE: file });
+  assert.equal(viaFile.memoryUrl, "http://127.0.0.1:49375");
+  assert.equal(viaFile.memoryToken, "tok-from-file", "default identity is claude-code");
+  assert.equal(Boolean(viaFile.memoryUrl && viaFile.memoryToken), true, "mount armed from the credential file");
+
+  const viaIdentity = loadConfig({ FACET_MEMORY_CREDENTIAL_FILE: file, FACET_MEMORY_IDENTITY: "workbuddy" });
+  assert.equal(viaIdentity.memoryToken, "other", "identity selects its own token");
+
+  const missing = loadConfig({ FACET_MEMORY_CREDENTIAL_FILE: path.join(dir, "nope") });
+  assert.equal(Boolean(missing.memoryUrl && missing.memoryToken), false, "unreadable file degrades to no mount");
+});

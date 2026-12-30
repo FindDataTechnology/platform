@@ -6,6 +6,7 @@
 // (DEPLOY.md runbook).
 
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -26,11 +27,29 @@ function parseStringArray(raw) {
   return [...doc];
 }
 
+// Deployment-level fd-memory credential file: keeps the bearer token out of the
+// launchd plist and the repo. The file uses the `export KEY="value"` shape
+// fd-memory already ships (~/.yongyi/env). Read only when the explicit url/token
+// env vars are unset; any read failure degrades to "no mount", never a boot
+// failure. Identity picks YONGYI_TOKEN_<IDENTITY> (default CLAUDE_CODE).
+function memoryCredentialFrom(file, identity) {
+  const want = String(identity || "claude-code").trim().toUpperCase().replace(/-/g, "_");
+  try {
+    const text = readFileSync(String(file), "utf8");
+    const pick = (key) => {
+      const m = text.match(new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*"?([^"\\n]*)"?`, "m"));
+      return m ? m[1].trim() : "";
+    };
+    return { url: pick("YONGYI_URL"), token: pick(`YONGYI_TOKEN_${want}`) };
+  } catch {
+    return { url: "", token: "" };
+  }
+}
+
 // The platform bot relay's default address: the pack gateway's origin plus the
 // relay route (add-agent-notifications D3). Empty when no pack gateway is
 // configured — the notify face then declines not-configured.
-function relayFromPacks(env) {
-  const base = String(env.AGENT_RUNNER_PACKS_URL || env.AGENT_SERVING_PACKS_URL || "");
+function relayFromPacks(env) {  const base = String(env.AGENT_RUNNER_PACKS_URL || env.AGENT_SERVING_PACKS_URL || "");
   if (!base) return "";
   try {
     return new URL("/api/bots/relay/send", base).toString();
@@ -183,8 +202,21 @@ export function loadConfig(env = process.env) {
   // Fleet memory (add-fleet-memory-v1): platform-seam capture + MCP mount.
   // Default off — byte-identical runner behavior until explicitly enabled.
   memoryEnabled: env.AGENT_RUNNER_MEMORY_ENABLED === "1",
-  memoryUrl: String(env.AGENT_RUNNER_MEMORY_URL || "").replace(/\/+$/, ""),
-  memoryToken: env.AGENT_RUNNER_MEMORY_TOKEN || "",
+  // mount needs only url+token. FACET_MEMORY_* is the deployment-level alias the
+  // broker plist carries, so a runtime that knows its fd-memory endpoint does
+  // not have to repeat it under the AGENT_RUNNER_* names to get the MCP mount
+  // and the recall preface (close-acp-memory-loop: an unset mount silently turns
+  // "use memory_query" instructions into a promise the agent cannot keep).
+  memoryUrl: String(
+    env.AGENT_RUNNER_MEMORY_URL
+    || env.FACET_MEMORY_URL
+    || (env.FACET_MEMORY_CREDENTIAL_FILE ? memoryCredentialFrom(env.FACET_MEMORY_CREDENTIAL_FILE, env.FACET_MEMORY_IDENTITY).url : "")
+    || "",
+  ).replace(/\/+$/, ""),
+  memoryToken: env.AGENT_RUNNER_MEMORY_TOKEN
+    || env.FACET_MEMORY_TOKEN
+    || (env.FACET_MEMORY_CREDENTIAL_FILE ? memoryCredentialFrom(env.FACET_MEMORY_CREDENTIAL_FILE, env.FACET_MEMORY_IDENTITY).token : "")
+    || "",
   // close-acp-memory-loop: mount needs only url+token (memoryMount in
   // manager.js); capture needs ENABLED on top. Recall preface and the durable
   // spool are separate switches so each can be turned off alone.

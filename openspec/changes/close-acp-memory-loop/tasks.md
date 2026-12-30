@@ -25,6 +25,6 @@
 
 ## 5. 上线与可见面
 
-- [ ] 5.1 runtime 更新到本分支，`/api/health` 200。
+- [x] 5.1 runtime 更新到本分支，`/api/health` 200。（见 evidence.md §1）
 - [ ] 5.2 真实 ACP 会话首轮日志含 `memoryPreface`（source/entries/chars）。
 - [ ] 5.3 本机 spool 积压按设计回收，`memory.observations` 计数增长可查。

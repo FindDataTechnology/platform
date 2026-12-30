@@ -3,7 +3,7 @@
 // pages and flattens every domain's authored `abilities[]`. Above the legacy
 // projection it renders the versioned `/api/abilities` registry (immutable
 // versions, contracts and append-only lineage).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { catalogAbilities, filterCatalogAbilities, hydrateDomainAbilities, packHref, type DomainPayload } from "@/lib/domainsRender";
 import { localizeAbilityDescription, localizeAbilityLabel, localizeDomainLabel, localizePackLabel } from "@/lib/localizedContent";
@@ -28,6 +28,8 @@ import {
   setVersionedAbilityRollout,
   setVersionLifecycle,
   shortAbilityDigest,
+  publishVersionedAbility,
+  validateVersionedAbility,
   type VersionedAbilityChannelEvent,
   type VersionedAbilityChannelImpact,
   type VersionedAbilityDetail,
@@ -41,7 +43,24 @@ import {
   type VersionedAbilityReplacedBy,
   type VersionedAbilityRollout,
   type VersionedAbilitySummary,
+  type VersionedAbilityManifest,
 } from "@/lib/abilities-client";
+
+function nextPatchVersion(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)(.*)$/.exec(version.trim());
+  if (!match) return version;
+  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}${match[4] ?? ""}`;
+}
+
+interface PublishI18nRow {
+  locale: string;
+  name: string;
+  description: string;
+}
+
+const ABILITY_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const ABILITY_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const ABILITY_LOCALE_RE = /^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/;
 
 export function AbilityCatalogView({
   surface,
@@ -113,6 +132,20 @@ export function AbilityCatalogView({
   const [healthData, setHealthData] = useState<VersionedAbilityHealth | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthError, setHealthError] = useState<string | null>(null);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishEditingId, setPublishEditingId] = useState("");
+  const [publishBaseManifest, setPublishBaseManifest] = useState<VersionedAbilityManifest | null>(null);
+  const [publishId, setPublishId] = useState("");
+  const [publishVersion, setPublishVersion] = useState("1.0.0");
+  const [publishName, setPublishName] = useState("");
+  const [publishDescription, setPublishDescription] = useState("");
+  const [publishSkill, setPublishSkill] = useState("");
+  const [publishChannel, setPublishChannel] = useState("stable");
+  const [publishI18nRows, setPublishI18nRows] = useState<PublishI18nRow[]>([]);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [publishValidationErrors, setPublishValidationErrors] = useState<string[]>([]);
+  const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const detailSeqRef = useRef(0);
   const healthSeqRef = useRef(0);
   const auth = useAuthStore();
@@ -210,6 +243,177 @@ export function AbilityCatalogView({
     listVersionedAbilities()
       .then((abilities) => { setRegistry(abilities); setRegistryError(false); })
       .catch(() => setRegistryError(true));
+  };
+
+  const clearPublishForm = () => {
+    setPublishEditingId("");
+    setPublishBaseManifest(null);
+    setPublishId("");
+    setPublishVersion("1.0.0");
+    setPublishName("");
+    setPublishDescription("");
+    setPublishSkill("");
+    setPublishI18nRows([]);
+    setPublishError(null);
+    setPublishValidationErrors([]);
+    setPublishNotice(null);
+  };
+
+  const handlePublishSelect = async (id: string) => {
+    setPublishError(null);
+    setPublishValidationErrors([]);
+    setPublishNotice(null);
+    if (!id) {
+      clearPublishForm();
+      return;
+    }
+    setPublishEditingId(id);
+    setPublishBusy(true);
+    try {
+      const detail = await getVersionedAbility(id);
+      const manifest: VersionedAbilityManifest = detail.manifest ?? {
+        id: detail.id,
+        name: detail.name,
+        description: detail.description,
+        version: detail.version,
+        i18n: detail.i18n ?? undefined,
+      };
+      setPublishBaseManifest(manifest);
+      setPublishId(typeof manifest.id === "string" ? manifest.id : detail.id);
+      const latest = detail.latestVersion || detail.version || (typeof manifest.version === "string" ? manifest.version : "1.0.0");
+      setPublishVersion(nextPatchVersion(latest));
+      setPublishName(typeof manifest.name === "string" ? manifest.name : detail.name ?? "");
+      setPublishDescription(typeof manifest.description === "string" ? manifest.description : detail.description ?? "");
+      const firstSkill = Array.isArray(manifest.skills)
+        ? manifest.skills.find((entry) => entry && typeof entry === "object" && typeof (entry as { content?: unknown }).content === "string") as { content?: string } | undefined
+        : undefined;
+      setPublishSkill(firstSkill?.content ?? "");
+      const i18n = manifest.i18n && typeof manifest.i18n === "object" ? manifest.i18n : {};
+      setPublishI18nRows(
+        Object.entries(i18n).map(([locale, raw]) => {
+          const block = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+          const name = typeof block.name === "string" ? block.name : typeof block.label === "string" ? block.label : "";
+          const description = typeof block.description === "string" ? block.description : "";
+          return { locale, name, description };
+        }),
+      );
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPublishBusy(false);
+    }
+  };
+
+  const updatePublishI18nRow = (index: number, patch: Partial<PublishI18nRow>) => {
+    setPublishI18nRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  };
+
+  const buildPublishManifest = (): { manifest: VersionedAbilityManifest; errors: string[] } => {
+    const errors: string[] = [];
+    const id = publishId.trim();
+    const version = publishVersion.trim();
+    const name = publishName.trim();
+    const description = publishDescription.trim();
+    const skillText = publishSkill.trim();
+    if (!ABILITY_ID_RE.test(id)) errors.push(zh ? "ID 需为小写字母/数字/._- 组成（1–64 字符）" : "ID must match ^[a-z0-9][a-z0-9._-]{0,63}$");
+    if (!ABILITY_SEMVER_RE.test(version)) errors.push(zh ? "版本号需为 semver，例如 1.0.0" : "Version must be semver, e.g. 1.0.0");
+    if (!name) errors.push(zh ? "名称不能为空" : "Name is required");
+    if (!description) errors.push(zh ? "描述不能为空" : "Description is required");
+
+    const manifest: VersionedAbilityManifest = {
+      ...(publishBaseManifest ?? {}),
+      schema: typeof publishBaseManifest?.schema === "string" && publishBaseManifest.schema ? publishBaseManifest.schema : "ability/1",
+      id,
+      version,
+      name,
+      description,
+    };
+    delete manifest.i18n;
+
+    const existingSkills = Array.isArray(manifest.skills) ? manifest.skills : [];
+    if (skillText) {
+      if (existingSkills.length > 0) {
+        manifest.skills = existingSkills.map((entry, index) => {
+          if (index !== 0) return entry;
+          const skill = entry && typeof entry === "object" ? entry as Record<string, unknown> : { name: "main" };
+          return { ...skill, name: typeof skill.name === "string" && skill.name.trim() ? skill.name : "main", content: skillText };
+        });
+      } else {
+        manifest.skills = [{ name: "main", content: skillText }];
+      }
+    }
+    const hasSkills = Array.isArray(manifest.skills) && manifest.skills.length > 0;
+    const hasMcp = Array.isArray(manifest.mcpServers) && manifest.mcpServers.length > 0;
+    if (!hasSkills && !hasMcp) errors.push(zh ? "至少需要一段技能内容或 MCP 声明" : "At least one skill or mcpServers declaration is required");
+
+    const seenLocales = new Map<string, string>();
+    const i18n: Record<string, { name?: string; description?: string }> = {};
+    publishI18nRows.forEach((row, index) => {
+      const locale = row.locale.trim();
+      const rowName = row.name.trim();
+      const rowDescription = row.description.trim();
+      if (!locale && !rowName && !rowDescription) return;
+      const label = `i18n row ${index + 1}`;
+      if (!locale) {
+        errors.push(zh ? `${label}: 需要填写 locale` : `${label}: locale is required`);
+        return;
+      }
+      if (!ABILITY_LOCALE_RE.test(locale)) {
+        errors.push(zh ? `${label}: locale '${locale}' 不是合法 BCP-47 标签（如 zh-CN / pt-BR）` : `${label}: '${locale}' is not a valid BCP-47 tag (e.g. zh-CN / pt-BR)`);
+        return;
+      }
+      const canonical = locale.toLowerCase();
+      if (seenLocales.has(canonical)) {
+        errors.push(zh ? `${label}: locale '${locale}' 与 '${seenLocales.get(canonical)}' 大小写重复` : `${label}: locale '${locale}' duplicates '${seenLocales.get(canonical)}' (case-insensitive)`);
+        return;
+      }
+      seenLocales.set(canonical, locale);
+      if (!rowName && !rowDescription) {
+        errors.push(zh ? `${label}: 至少填写该语言的名称或描述` : `${label}: provide a localized name or description`);
+        return;
+      }
+      const block: { name?: string; description?: string } = {};
+      if (rowName) block.name = rowName;
+      if (rowDescription) block.description = rowDescription;
+      i18n[locale] = block;
+    });
+    if (Object.keys(i18n).length > 0) manifest.i18n = i18n;
+    return { manifest, errors };
+  };
+
+  const handlePublishSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPublishError(null);
+    setPublishValidationErrors([]);
+    setPublishNotice(null);
+    const { manifest, errors } = buildPublishManifest();
+    if (errors.length > 0) {
+      setPublishValidationErrors(errors);
+      return;
+    }
+    setPublishBusy(true);
+    try {
+      const verdict = await validateVersionedAbility(manifest);
+      if (!verdict.ok) {
+        setPublishValidationErrors(verdict.errors.map((entry) => (entry.entry ? `${entry.entry}: ${entry.error}` : entry.error)));
+        return;
+      }
+      const result = await publishVersionedAbility(manifest, publishChannel);
+      setPublishNotice(
+        zh
+          ? `已${result.unchanged ? "确认（无变化）" : "发布"} ${result.abilityId}@${result.version} → ${result.channel}`
+          : `${result.unchanged ? "Unchanged" : "Published"} ${result.abilityId}@${result.version} → ${result.channel}`,
+      );
+      setPublishBaseManifest(manifest);
+      setPublishVersion(nextPatchVersion(result.version));
+      setPublishEditingId(result.abilityId);
+      reloadRegistry();
+      if (expandedId === result.abilityId) loadAbilityDetail(result.abilityId);
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPublishBusy(false);
+    }
   };
 
   const reloadChannelEvents = (id: string) => {
@@ -665,12 +869,235 @@ export function AbilityCatalogView({
             <h2 className="text-lg font-semibold tracking-tight">{t("domainsPage.abilityCatalog.versioned.title")}</h2>
             <p className="mt-0.5 max-w-3xl text-xs text-muted-foreground">{t("domainsPage.abilityCatalog.versioned.subtitle")}</p>
           </div>
-          {!registryLoading && !registryError ? (
-            <span className="text-xs text-muted-foreground" data-testid="versioned-ability-count">
-              {t("domainsPage.abilityCatalog.versioned.count", { count: registry.length })}
-            </span>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            {!registryLoading && !registryError ? (
+              <span className="text-xs text-muted-foreground" data-testid="versioned-ability-count">
+                {t("domainsPage.abilityCatalog.versioned.count", { count: registry.length })}
+              </span>
+            ) : null}
+            {canManage ? (
+              <button
+                type="button"
+                data-testid="ability-publish-toggle"
+                className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/60 hover:text-primary"
+                onClick={() => {
+                  setPublishOpen((open) => !open);
+                  setPublishError(null);
+                  setPublishValidationErrors([]);
+                  setPublishNotice(null);
+                }}
+              >
+                {publishOpen ? (zh ? "收起发布面板" : "Close publish panel") : zh ? "发布 / 编辑多语言 Ability" : "Publish / edit localized ability"}
+              </button>
+            ) : null}
+          </div>
         </div>
+
+        {canManage && publishOpen ? (
+          <form
+            onSubmit={handlePublishSubmit}
+            className="space-y-4 rounded-lg border border-border bg-muted/20 p-4"
+            data-testid="ability-publish-panel"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{zh ? "发布 / 编辑 Ability 多语言" : "Publish / edit ability localization"}</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {zh
+                    ? "支持任意 BCP-47 locale（如 zh-CN、pt-BR、ar），保存前会校验 manifest 与 i18n。"
+                    : "Any BCP-47 locale is accepted (e.g. zh-CN, pt-BR, ar). The manifest and i18n are validated before publishing."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
+                onClick={clearPublishForm}
+              >
+                {zh ? "清空新建" : "New form"}
+              </button>
+            </div>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-foreground">{zh ? "选择已有 Ability 编辑，或新建" : "Edit an existing ability, or create new"}</span>
+              <select
+                data-testid="ability-publish-select"
+                className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                value={publishEditingId}
+                onChange={(e) => { void handlePublishSelect(e.target.value); }}
+                disabled={publishBusy}
+              >
+                <option value="">{zh ? "新建 Ability" : "New ability"}</option>
+                {registry.map((ability) => (
+                  <option key={ability.id} value={ability.id}>
+                    {ability.id} ({ability.latestVersion})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <label className="block space-y-1 text-xs">
+                <span className="font-medium text-foreground">ID</span>
+                <input
+                  data-testid="ability-publish-id"
+                  className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                  value={publishId}
+                  onChange={(e) => setPublishId(e.target.value)}
+                  placeholder="legal-research-v2"
+                  disabled={publishBusy}
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="font-medium text-foreground">{zh ? "版本（semver）" : "Version (semver)"}</span>
+                <input
+                  data-testid="ability-publish-version"
+                  className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                  value={publishVersion}
+                  onChange={(e) => setPublishVersion(e.target.value)}
+                  placeholder="1.0.0"
+                  disabled={publishBusy}
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="font-medium text-foreground">{zh ? "发布渠道" : "Channel"}</span>
+                <input
+                  data-testid="ability-publish-channel"
+                  className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                  value={publishChannel}
+                  onChange={(e) => setPublishChannel(e.target.value)}
+                  placeholder="stable"
+                  disabled={publishBusy}
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="block space-y-1 text-xs">
+                <span className="font-medium text-foreground">{zh ? "默认名称（base）" : "Base name"}</span>
+                <input
+                  data-testid="ability-publish-name"
+                  className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                  value={publishName}
+                  onChange={(e) => setPublishName(e.target.value)}
+                  disabled={publishBusy}
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="font-medium text-foreground">{zh ? "默认描述（base）" : "Base description"}</span>
+                <input
+                  data-testid="ability-publish-description"
+                  className="w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                  value={publishDescription}
+                  onChange={(e) => setPublishDescription(e.target.value)}
+                  disabled={publishBusy}
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium text-foreground">{zh ? "技能指令（首个 skill 的 content）" : "Skill instruction (first skill content)"}</span>
+              <textarea
+                data-testid="ability-publish-skill"
+                className="min-h-20 w-full rounded-md border border-border bg-background px-2.5 py-2 text-sm text-foreground"
+                value={publishSkill}
+                onChange={(e) => setPublishSkill(e.target.value)}
+                disabled={publishBusy}
+              />
+            </label>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-foreground">{zh ? "多语言覆盖（i18n）" : "Localization overrides (i18n)"}</span>
+                <button
+                  type="button"
+                  data-testid="ability-publish-add-i18n"
+                  className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:border-primary/60 hover:text-primary"
+                  onClick={() => setPublishI18nRows((rows) => [...rows, { locale: "", name: "", description: "" }])}
+                  disabled={publishBusy}
+                >
+                  {zh ? "+ 添加语言" : "+ Add locale"}
+                </button>
+              </div>
+              {publishI18nRows.length === 0 ? (
+                <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  {zh ? "暂无语言覆盖。无覆盖时展示默认名称与描述。" : "No locale overrides yet. Base fields are shown when no override applies."}
+                </p>
+              ) : (
+                <div className="space-y-2" data-testid="ability-publish-i18n-rows">
+                  {publishI18nRows.map((row, index) => (
+                    <div key={`i18n-row-${index}`} className="grid gap-2 md:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
+                      <input
+                        data-testid={`ability-publish-i18n-locale-${index}`}
+                        aria-label="locale"
+                        className="rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground"
+                        value={row.locale}
+                        onChange={(e) => updatePublishI18nRow(index, { locale: e.target.value })}
+                        placeholder="zh-CN / pt-BR"
+                        disabled={publishBusy}
+                      />
+                      <input
+                        data-testid={`ability-publish-i18n-name-${index}`}
+                        aria-label="localized name"
+                        className="rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground"
+                        value={row.name}
+                        onChange={(e) => updatePublishI18nRow(index, { name: e.target.value })}
+                        placeholder={zh ? "本地化名称" : "Localized name"}
+                        disabled={publishBusy}
+                      />
+                      <input
+                        data-testid={`ability-publish-i18n-description-${index}`}
+                        aria-label="localized description"
+                        className="rounded-md border border-border bg-background px-2.5 py-2 text-xs text-foreground"
+                        value={row.description}
+                        onChange={(e) => updatePublishI18nRow(index, { description: e.target.value })}
+                        placeholder={zh ? "本地化描述（可选）" : "Localized description (optional)"}
+                        disabled={publishBusy}
+                      />
+                      <button
+                        type="button"
+                        data-testid={`ability-publish-i18n-remove-${index}`}
+                        className="rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() => setPublishI18nRows((rows) => rows.filter((_, i) => i !== index))}
+                        disabled={publishBusy}
+                      >
+                        {zh ? "删除" : "Remove"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {publishValidationErrors.length > 0 ? (
+              <ul className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive" data-testid="ability-publish-validation-errors">
+                {publishValidationErrors.map((msg, index) => (
+                  <li key={`${msg}-${index}`}>{msg}</li>
+                ))}
+              </ul>
+            ) : null}
+            {publishError ? (
+              <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive" data-testid="ability-publish-error">
+                {publishError}
+              </p>
+            ) : null}
+            {publishNotice ? (
+              <p className="rounded-md border border-primary/40 bg-primary/5 p-3 text-xs text-foreground" data-testid="ability-publish-notice">
+                {publishNotice}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                data-testid="ability-publish-submit"
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                disabled={publishBusy}
+              >
+                {publishBusy ? (zh ? "校验 / 发布中…" : "Validating / publishing…") : zh ? "校验并发布" : "Validate and publish"}
+              </button>
+            </div>
+          </form>
+        ) : null}
 
         {registryError ? (
           <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" data-testid="versioned-ability-error">

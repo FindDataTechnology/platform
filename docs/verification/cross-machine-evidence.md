@@ -116,8 +116,8 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 `env_gated` 单独计数、**不计入 passed**：Mac 上没有引擎的两条只证明「环境受限被如实暴露」，真正的断言由 Windows 那 16 条给出。
 
-> **勘误（2026-12-30 晚补）**：本节原始标题写的是「Windows admin」，但当时实际执行机是 **`windows-laptop`（`100.64.0.10`，主机名 `LAPTOP-IH588MLQ`，装有 360 安全软件三驱动）**，台账里被误命名为 `win-admin`。
-> 真正的 admin 机是 **`windows-admin`（`100.64.0.5`）**，两者不是同一台机器。本节关于 `Access is denied` / 9222 无 CDP 的结论**只对 laptop 成立**，见下一节对 admin 的实测。
+> **勘误（2026-12-30 晚补）**：本节原始标题写的是「Windows admin」，但当时实际执行机是 **`windows-laptop`（tailnet 地址已脱敏，主机名 `LAPTOP-IH588MLQ`，装有 360 安全软件三驱动）**，台账里被误命名为 `win-admin`。
+> 真正的 admin 机是 **`windows-admin`（tailnet 地址已脱敏）**，两者不是同一台机器。本节关于 `Access is denied` / 9222 无 CDP 的结论**只对 laptop 成立**，见下一节对 admin 的实测。
 
 ## 多机执行面：Windows admin 已进同一 work 账本（2026-12-30 补）
 
@@ -150,7 +150,7 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 - 件包自带 `package.json`（`"type": "module"`），没有它 `.js` 会被当 CJS 解析而报错；
 - 断言只看「是否以 `pass ` 开头且退出 0」，不看文字顺序，双语输出不影响判定。
 
-## 真正的 windows-admin（100.64.0.5）承接 ACP：已跑通并常驻（2026-12-30 夜补）
+## 真正的 windows-admin（tailnet 地址已脱敏）承接 ACP：已跑通并常驻（2026-12-30 夜补）
 
 上一节描述的 laptop 结论（`doubao.exe` 从 node spawn 一律 `EPERM`、`Access is denied`）**不适用于 admin**。admin 是 MSYS2 bash 环境（`MINGW64_NT-10.0-19044`），node `v24.20.0`，从零装齐后**能真跑 ACP 会话并把结果回并账本**。
 
@@ -158,7 +158,7 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 
 | 项 | windows-laptop | windows-admin |
 |---|---|---|
-| tailnet | `100.64.0.10` | `100.64.0.5` |
+| tailnet | 已脱敏（`windows-laptop`） | 已脱敏（`windows-admin`） |
 | 主机名 | `LAPTOP-IH588MLQ` | `desktop-f05d818bf8004192-20260821161137715` |
 | shell | PowerShell | MSYS2 bash |
 | 安全软件 | 360（`360AntiSteal/360Box64/360FsFlt` + `360tray/safesvr/ZhuDongFangYu`） | 无 |
@@ -169,7 +169,7 @@ acceptance passed 18 env_gated 0 failed 0 (platform win32, node v24.15.0)
 1. **装 CLI**：缓存位先落包再 `npm install -g`，绕过联网安装的不确定性——`curl` 取 `doubao-cli-2.41.1-win-x64-signed.zip`（222.4 MB）到 `%LOCALAPPDATA%\doubao_cli\app\downloads\dbf4681ffd4ec730d30f5932c6283805623a78985bfce2668a84634d9bd12935`，sha256 与包名一致后再 `npm install -g @bytedance/doubao-cli@2.41.1 --registry https://registry.npmmirror.com`；`doubao --version` = `2.41.1`，文件数 149。
 2. **登录**：`doubao auth status` 初始为 `login_required`；`login --qr=png` 生成二维码，人工扫码后 `auth status --verify` 返回「登录成功，账号已通过验证」（user `3753048586351163`，device `665630936925020`）。
 3. **facet 运行树**：admin 上 `npm install @finddatatechnology/facet@0.5.6` 极慢且会把手工解出的包当 extraneous 剪掉（表现为 `MODULE_NOT_FOUND`）。改为把已验证的完整 `node_modules`（317,036,932 B）从 laptop 搬运：Windows `Compress-Archive` 的产物用 MSYS `unzip` 解出来是坏结构（路径反斜杠），必须用 `C:\Windows\System32\tar.exe -czf` 打包、两端都 `tar -xzf` 解。
-4. **节点注册**：`facet work up --space tide --interval-ms 5000`，能力 `windows,lean,ngspice,doubao-acp`。
+4. **节点注册**：`facet work up --space tide --interval-ms 5000`，能力 `windows,lean,ngspice,doubao-acp`；**若账本里有带 `requires.project` 的卡，必须同时加 `--projects '{"facet":"C:/facet/root"}'`**（原因见下文「项目级过滤」一节）。这四步已由 `scripts/bootstrap-facet-node.ps1` 一次性覆盖。
 
 ### ACP 规格的两个致命细节（都用真实卡验过）
 
@@ -210,6 +210,69 @@ ssh win "cmd /c \"C:\\Windows\\System32\\tar.exe -czf - -C C:\\Users\\chengsi\\v
 
 注意 `ngspice.exe -v` 会直接弹 GUI 并挂住（ssh 里表现为无输出超时），必须用 `-b -o <file>` 批处理形式。
 
+### `requires.project` 是项目级过滤：必须同时给节点注册 `--projects`
+
+现象：`win-admin-engines-1/2/3` 三张卡连续多轮 `state=pending`，节点日志每轮 `triggers:[]`——一个触发器都没有，卡从未被领走。
+
+排除法（每步换一张新卡，避免多个变量同时变）：
+
+| 卡 | 与积压卡的差异 | 结果 |
+|---|---|---|
+| `win-admin-acp-real-9` | 无 `requires.project` | `committed` 双 pass |
+| `win-admin-acp-real-10` | 无 project，且 prompt 是超长中文 | `committed` 双 pass ⇒ 与提示长度无关 |
+| `win-admin-engines-4` | 无 project，要求真跑引擎 | 被领到，`stopReason 'unknown'` fail（缺 project 时 git 交付准备失败） |
+| `win-admin-engines-3` | 带 `project:"facet"`，deadline 放宽到 180s | 仍 `pending` ⇒ 与 deadline 无关 |
+
+`diff` 两张卡，唯一实质差异就是 `requires.project`。结论：**`requires.project` 是项目级过滤，节点注册时 `projects=[]` 的机器永远匹配不上**，卡不是坏了，是压根没有节点认领。
+
+修法：`work up` 带 `--projects '<json id→path>'`（等价环境变量 `FACET_WORK_PROJECTS`）：
+
+```bash
+export FACET_WORK_PROJECTS='{"facet":"C:/facet/root"}'
+```
+
+重启后账本显示 `win-admin online … projects=['facet']`，**此前积压的 engines-1/2/3 在同一轮（06:56:31Z）被全部领走并 `committed` 双 pass**，`/c/vs/probe/sim2.txt`（2356 B，13:58）落盘；`engines-5` 随后同样 `committed` + `sim5.txt`（2356 B，13:59）落盘。三张卡从来不是脏卡，只是等到了注册正确的节点。
+
+### 节点 bootstrap 已脚本化：`scripts/bootstrap-facet-node.ps1`
+
+上面「装 CLI → 登录 → 备运行树 → 写 spec → conhost 计划任务」这套流程原来只存在于 admin 的磁盘上（换机即失），现已收敛成一条命令：
+
+```powershell
+.\scripts\bootstrap-facet-node.ps1 `
+  -Store 'postgres://fleetwork:***@<账本主机>:5432/facet_work?schema=fleet' `
+  -NodeId win-admin -Root C:/facet/root `
+  -Projects '{"facet":"C:/facet/root"}' `
+  -Capabilities windows,lean,ngspice,doubao-acp `
+  -FacetDist C:/facet/app/node_modules/@finddatatechnology/facet/dist/facet.js
+```
+
+脚本把踩过的坑直接编进去，绕不过去：
+
+- spec 里**禁止**出现 `env` 键、路径强制正斜杠（出现反斜杠直接报错退出，不生成文件）；
+- 计划任务动作固定为 `conhost.exe --headless <node-run.cmd>`，不提供「裸计划任务」选项；
+- 起新进程前**先杀已有 `facet.js work up`**：删计划任务不会杀进程，双进程会抢同一份租约（实测同时存在 pid 22992 与 23604）；
+- 省略 `-Projects` 时打 WARN，明示「带 `requires.project` 的卡会永久 pending」；
+- 自带 `-Uninstall`（删任务 + 结束进程，保留磁盘脚本供排查）。
+
+写这个脚本时又踩到三个纯 Windows/PowerShell 的坑，都已规避：
+
+| 坑 | 现象 | 规避 |
+|---|---|---|
+| PS 5.1 `ConvertTo-Json` 序列化哈希表里的数组 | spec 变成 `"args":{"value":["acp","serve"],"Count":2}` → ACP 起不来 | 手工拼 spec JSON，不用 `ConvertTo-Json` |
+| 同一坑的另一条路径 | `'["acp","serve"]' \| ConvertFrom-Json` 被折叠成单元素 `["acp serve"]`（argv 变成一个参数） | 参数改 `[string[]]$AcpArgs`，不过 JSON 中转 |
+| 脚本文件编码 | 无 BOM 的 UTF-8 被 PS 5.1 按 ANSI 读，中文注释把引号吃掉，`ParseFile` 报「字符串缺少终止符」 | 脚本以 **UTF-8 with BOM** 提交 |
+
+实跑验证（2026-12-30 14:11–14:16 CST，admin 本机，脚本连续跑三次修到干净）：
+
+```
+[bootstrap] 2/5 {"command":"C:/Users/Admin/AppData/Local/doubao_cli/app/current/doubao.exe","args":["acp","serve"],"cwd":"C:/facet/root","harness":"doubao-acp"}
+[bootstrap] 4/5 先清掉已存在的 work up 进程 … kill pid=22056
+[bootstrap] last tick 1s ago
+[bootstrap] node=win-admin status=online caps=doubao-acp,lean,ngspice,windows projects=[facet]
+```
+
+脚本重建节点后立刻派 `win-admin-engines-6`（带 `project:"facet"`，要求在 ACP 会话里真跑 `ngspice` 与 `lean`）复核闭环：`committed`、`ran=pass`、`token=pass`，`/c/vs/probe/sim6.txt`（2356 B，14:15）落盘。即「派单 → 真 ACP 会话 → 真引擎 → 判词回写」在重建后的节点上仍然成立。
+
 ### 能力声明与实际对齐
 
 admin 节点原声明含 `cql`，但该机没有可验证的 CQL 实现，已收敛为 `windows,lean,ngspice,doubao-acp`；四项均有实测：`windows`（OS）、`lean`/`ngspice`（上一节两条命令）、`doubao-acp`（`win-admin-acp-real-8` 双 pass）。
@@ -217,5 +280,6 @@ admin 节点原声明含 `cql`，但该机没有可验证的 CQL 实现，已收
 ### 结论与边界
 
 - 「多机共同处理」在 ACP 这一层对真 admin 机成立：同一份 PG 账本、同一租约、同一证据表，`work nodes` 里 `win-admin` 为 `online`。
-- `win-xinru2`（`100.64.0.19`）/ `win-xinru3`（`100.64.0.7`）尚未接入 ACP：本机到这两台只有 password 认证入口（`ssh-config.json` 无 `privateKey`），密钥登录被拒，**未取得凭据前不声称可用**。
+- `win-xinru2`（`win32`，账本主机名 `10_1_0_15`）已接入执行面：password 凭据就在 `secrets/ssh-config.json` 的 `password` 字段（本轮早前只看了 `privateKey:null` 就下结论「没凭据」，属误判）；写入 `C:\ProgramData\ssh\administrators_authorized_keys` 并修好 ACL 后已免密。账本里以 `doubao-cdp` 能力在线（`projects=[facet]`），`win-xinru2-env-probe-1`、`win-cdp-acp-smoke-2` 均双 pass。该机**ACP 还没接**（`doubao acp serve` 未在桌面会话里起过），且 CLI 登录必须在交互桌面会话（`RDP-Tcp#0` + `schtasks /it`）里做——ssh 会话里跑 `login` 会因 DPAPI `0x5 拒绝访问` 报 `auth_unavailable`。
+- `win-xinru3`（`win32`，账本主机名 `10_1_0_13`）节点在线但只有 `doubao-cdp`，ssh 密码认证被 sshd 频控拒绝（连续尝试后 `Permission denied`，需间隔 45–60 秒重试），CLI 登录未完成——**未完成前不声称可用于 ACP**。
 - laptop 仍可作引擎件与件包来源，但不宜再作 ACP 节点（360 拦截为机器级策略，非配置问题）。

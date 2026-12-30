@@ -182,7 +182,7 @@ test("tags 副轨：与 zh 基同长度的英文标签通过；长度不齐拒�
   const bad = { ...BASE, tags: ["法律", "合同", "审查", "风控"], i18n: { en: { tags: ["Law", "Contract"] } } };
   const errs = overlayErrors(bad);
   assert.equal(errs.length, 1);
-  assert.match(errs[0].error, /2 entries but the zh base declares 4/);
+  assert.match(errs[0].error, /2 entries but the base declares 4/);
 });
 
 test("数组长度不对齐被拒（domain 2 vs 3 / outcomes 条数不齐）并指明 locale+路径+条数", () => {
@@ -190,9 +190,9 @@ test("数组长度不对齐被拒（domain 2 vs 3 / outcomes 条数不齐）并�
   const errs = overlayErrors(d);
   assert.equal(errs.length, 1);
   assert.equal(errs[0].entry, "i18n.en.domain");
-  assert.match(errs[0].error, /1 entries but the zh base declares 2/);
+  assert.match(errs[0].error, /1 entries but the base declares 2/);
   const o = { ...BASE_V2, i18n: { en: { outcomes: [{ title: "Only one" }] } } };
-  assert.match(overlayErrors(o)[0].error, /1 entries but the zh base declares 2/);
+  assert.match(overlayErrors(o)[0].error, /1 entries but the base declares 2/);
 });
 
 test("结构字段进叠加块被拒（identity.accent / identity.mark.kind 各点名）", () => {
@@ -207,7 +207,7 @@ test("结构字段进叠加块被拒（identity.accent / identity.mark.kind 各�
 test("叠加块引用未声明实体被拒（promise/mark 基字段缺席即拒）", () => {
   const p = overlayErrors({ ...BASE, i18n: { en: { promise: "No base promise to override." } } });
   assert.equal(p.length, 1);
-  assert.match(p[0].error, /does not declare in its zh main track/);
+  assert.match(p[0].error, /does not declare in its base fields/);
   const m = overlayErrors({ ...BASE, i18n: { en: { identity: { mark: { value: "柏" } } } } });
   assert.equal(m.length, 1);
 });
@@ -217,7 +217,7 @@ test("副轨的 promise 同样受 60 显示宽上限；detail/prompt 只覆盖�
   // outcomes[1] (纪要) declares NO detail; the invented detail lands THERE.
   const invented = overlayErrors({ ...BASE_V2, i18n: { en: { outcomes: [{ title: "a" }, { title: "b", detail: "invented" }] } } });
   assert.equal(invented.length, 1);
-  assert.match(invented[0].error, /zh base entry does not declare/);
+  assert.match(invented[0].error, /base entry does not declare/);
 });
 
 test("词表外 slug 在副轨同样被拒；未知键仍按白名单拒", () => {

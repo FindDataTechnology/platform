@@ -1,0 +1,234 @@
+﻿<#
+.SYNOPSIS
+    把一台 Windows 机器接成 facet work 常驻执行节点（真 ACP 执行面）。
+
+.DESCRIPTION
+    复现 2026-12-30 在 windows-admin（100.64.0.5）上实测通过的注册路径，五步：
+      1. 校验前置：node.exe、Git Bash、doubao CLI 版本与登录态、facet dist 存在
+      2. 生成 <Root>\acp-spec.json（全部正斜杠，且不写 "env" 键）
+      3. 生成 <Root>\start-node.sh 与 <Root>\node-run.cmd
+      4. 注册计划任务，动作为 conhost.exe --headless <node-run.cmd>（提供控制台）
+      5. 启动并在账本 work nodes 里核对节点为 online
+
+    已验证的失败路径（不要绕开 conhost 包装重试）：
+      · nohup / 脱离会话 / 裸计划任务 → doubao.exe 以 0xC0000142（STATUS_DLL_INIT_FAILED）秒退
+      · acp-spec 写 "env":{} → 子进程环境被替换，同样 0xC0000142
+      · acp-spec 路径含反斜杠 → JSON 转义被 shell 吞，解析失败
+
+.PARAMETER Store
+    PG work 账本 URL，例如 postgres://fleetwork:***@100.64.0.2:5432/facet_work?schema=fleet
+
+.PARAMETER NodeId
+    节点 id，写进账本的节点名（如 win-admin）。
+
+.PARAMETER Root
+    节点工作目录，同时作为 projects 注册里的仓库路径。
+
+.PARAMETER Projects
+    项目注册，JSON 形态 id→path，例如 '{"facet":"C:/facet/root"}'。
+    ⚠ 这是项目级过滤：带 requires.project 的卡只会被注册了该 project 的节点领走；
+      不注册时节点永远匹配不上，卡会一直停在 pending。没有项目级卡时才可省略。
+
+.EXAMPLE
+    .\bootstrap-facet-node.ps1 `
+        -Store 'postgres://fleetwork:***@100.64.0.2:5432/facet_work?schema=fleet' `
+        -NodeId win-admin `
+        -Root C:/facet/root `
+        -Projects '{"facet":"C:/facet/root"}' `
+        -Capabilities windows,lean,ngspice,doubao-acp `
+        -FacetDist C:/facet/app/node_modules/@finddatatechnology/facet/dist/facet.js
+
+.EXAMPLE
+    .\bootstrap-facet-node.ps1 -NodeId win-admin -Root C:/facet/root -Uninstall
+#>
+[CmdletBinding()]
+param(
+    [string]$Store,
+    [Parameter(Mandatory = $true)][string]$NodeId,
+    [string]$Root = 'C:/facet/root',
+    [string]$Space = 'tide',
+    [string[]]$Capabilities = @('windows', 'doubao-acp'),
+    [string]$Projects = '',
+    [string]$FacetDist = 'C:/facet/app/node_modules/@finddatatechnology/facet/dist/facet.js',
+    [string]$AcpCommand = '',
+    [string[]]$AcpArgs = @("acp","serve"),
+    [string]$Harness = 'doubao-acp',
+    [string]$BashPath = 'C:\Program Files\Git\usr\bin\bash.exe',
+    [int]$IntervalMs = 5000,
+    [string]$TaskName = 'facetwork',
+    [int]$VerifyWaitSec = 25,
+    [switch]$SkipStart,
+    [switch]$Uninstall
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Step([string]$m) { Write-Host ("[bootstrap] " + $m) }
+function Warn([string]$m) { Write-Host ("[bootstrap] WARN  " + $m) -ForegroundColor Yellow }
+function Die([string]$m) { Write-Host ("[bootstrap] FATAL " + $m) -ForegroundColor Red; exit 1 }
+function ToForward([string]$p) { if (-not $p) { return $p }; return ($p -replace '\\', '/') }
+
+function ToMsys([string]$winPath) {
+    # C:/a/b -> /c/a/b
+    $p = ToForward $winPath
+    if ($p -match '^([A-Za-z]):/(.*)$') { return ('/' + $matches[1].ToLower() + '/' + $matches[2]) }
+    return $p
+}
+
+function WriteFileNoBom([string]$path, [string]$text) {
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($path, $text, $enc)
+}
+
+$Root = ToForward $Root
+$FacetDist = ToForward $FacetDist
+$LogPath = ToForward ($Root.TrimEnd('/') + '/work-up.log')
+$SpecPath = ToForward ($Root.TrimEnd('/') + '/acp-spec.json')
+$ShPath = ToForward ($Root.TrimEnd('/') + '/start-node.sh')
+$CmdPath = ToForward ($Root.TrimEnd('/') + '/node-run.cmd')
+
+# ---------------------------------------------------------------- 卸载 / 停机
+if ($Uninstall) {
+    Step "删除计划任务 $TaskName"
+    & schtasks /delete /tn $TaskName /f 2>&1 | Out-Null
+    Step "结束遗留的 work up 进程"
+    $procs = Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine -match 'facet\.js' -and $_.CommandLine -match 'work up' }
+    foreach ($p in $procs) {
+        Write-Host ("  kill pid=" + $p.ProcessId)
+        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    Step "已停止（磁盘上的 start-node.sh / node-run.cmd 保留，供排查）"
+    exit 0
+}
+
+if (-not $Store) { Die "-Store 必填" }
+if (-not $Projects) {
+    Warn "未指定 -Projects：本节点将无法领取带 requires.project 的卡（会永久 pending）。"
+}
+
+# ---------------------------------------------------------------- 1. 前置校验
+Step "1/5 前置校验"
+
+$nodeExe = (Get-Command node -ErrorAction SilentlyContinue)
+if (-not $nodeExe) {
+    $fallback = 'C:\Program Files\nodejs\node.exe'
+    if (Test-Path $fallback) { $nodeExe = Get-Item $fallback }
+}
+if (-not $nodeExe) { Die "找不到 node.exe；先装 Node.js 20+ 并确保在 PATH 里" }
+$nodeBinary = if ($nodeExe.Source) { $nodeExe.Source } else { $nodeExe.FullName }
+$nodeVersion = (& node --version).Trim()
+$nodeMajor = [int]($nodeVersion.TrimStart('v').Split('.')[0])
+if ($nodeMajor -lt 20) { Die "node $nodeVersion 过旧，facet work 需要 >= 20" }
+Write-Host ("  node " + $nodeVersion)
+
+$bashPath = $BashPath
+if (-not (Test-Path $bashPath)) { Die "找不到 Git Bash：$bashPath（用 -BashPath 指定）" }
+Write-Host "  bash $bashPath"
+
+if (-not (Test-Path $FacetDist)) { Die "找不到 facet dist：$FacetDist（先备好完整 node_modules）" }
+Write-Host "  facet $FacetDist"
+
+if (-not $AcpCommand) {
+    $cand = Join-Path $env:LOCALAPPDATA 'doubao_cli\app\current\doubao.exe'
+    if (Test-Path $cand) { $AcpCommand = $cand }
+}
+if (-not $AcpCommand) { Die "未指定 -AcpCommand，且默认位置没有 doubao.exe" }
+$AcpCommand = ToForward $AcpCommand
+if (-not (Test-Path $AcpCommand)) { Die "找不到 doubao.exe：$AcpCommand" }
+$acpVersion = (& $AcpCommand --version) 2>&1 | Out-String
+Write-Host ("  doubao " + $acpVersion.Trim())
+
+$authStatus = (& $AcpCommand auth status) 2>&1 | Out-String
+if ($authStatus -match 'login_required|not logged in|未登录') {
+    Warn "CLI 当前未登录：交互会话里执行 `doubao login --qr=png` 扫码后再跑本脚本。"
+    Warn "（ssh 会话里跑 login 会因 DPAPI 写失败报 auth_unavailable；需在 RDP 桌面会话里做）"
+} else {
+    Write-Host "  auth ok"
+}
+
+# ---------------------------------------------------------------- 2. ACP 规格
+Step "2/5 生成 acp-spec.json（正斜杠、无 env 键）"
+# 手工拼 JSON：PS 5.1 的 ConvertTo-Json 会把哈希表里的数组写成 {"value":…,"Count":…}
+$argsJson = ($AcpArgs | ForEach-Object { '"' + ([string]$_ -replace '\\', '/') + '"' }) -join ','
+$specJson = '{"command":"' + $AcpCommand + '","args":[' + $argsJson + '],"cwd":"' + $Root + '","harness":"' + $Harness + '"}'
+if ($specJson -match '"env"') { Die "规格里不允许出现 env 键（会替换子进程环境 → 0xC0000142）" }
+if ($specJson -match '\\\\') { Die "规格里仍有反斜杠，需全部改成正斜杠" }
+WriteFileNoBom $SpecPath $specJson
+Write-Host ("  " + $specJson)
+
+# ---------------------------------------------------------------- 3. 启动脚本
+Step "3/5 生成 start-node.sh 与 node-run.cmd"
+$sh = @(
+    '#!/bin/bash'
+    '# 由 scripts/bootstrap-facet-node.ps1 生成，勿手改；改参数请重跑脚本'
+    'set -eu'
+    ('export FACET_WORK_STORE_URL="' + $Store + '"')
+    ('export FACET_WORK_NODE="' + $NodeId + '"')
+    ('export FACET_WORK_CAPABILITIES="' + ($Capabilities -join ',') + '"')
+    ('export FACET_WORK_PROJECTS=' + "'" + $Projects + "'")
+    ('export FACET_WORK_ACP_SPEC="$(cat ' + (ToMsys $SpecPath) + ')"')
+    ('cd "' + (ToMsys $Root) + '"')
+    ('exec "' + (ToMsys $nodeBinary) + '" "' + (ToMsys $FacetDist) + '" work up --space ' + $Space + ' --interval-ms ' + $IntervalMs)
+) -join "`n"
+WriteFileNoBom $ShPath ($sh + "`n")
+
+$cmd = @(
+    '@echo off'
+    ('"' + $bashPath + '" -lc "' + (ToMsys $ShPath) + '" >> "' + $LogPath + '" 2>&1')
+) -join "`r`n"
+WriteFileNoBom $CmdPath ($cmd + "`r`n")
+Write-Host "  $ShPath"
+Write-Host "  $CmdPath"
+
+if ($SkipStart) { Step "已按要求 -SkipStart，跳过启动与核对"; exit 0 }
+
+# ---------------------------------------------------------------- 4. 常驻注册
+Step "4/5 注册计划任务（conhost --headless 保活）"
+Step "  先清掉已存在的 work up 进程（删任务不会杀进程，双进程会抢同一份租约）"
+$stale = Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine -match 'facet\.js' -and $_.CommandLine -match 'work up' }
+foreach ($p in $stale) {
+    Write-Host ("  kill pid=" + $p.ProcessId)
+    Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+}
+Start-Sleep -Seconds 2
+& schtasks /delete /tn $TaskName /f 2>&1 | Out-Null
+$action = 'C:\Windows\System32\conhost.exe --headless ' + $CmdPath
+$create = & schtasks /create /tn $TaskName /tr $action /sc onlogon /rl HIGHEST /it /f 2>&1 | Out-String
+Write-Host ("  " + $create.Trim())
+if ($LASTEXITCODE -ne 0) { Die "schtasks /create 失败（/it 需要交互用户登录会话）" }
+& schtasks /run /tn $TaskName 2>&1 | Out-Null
+
+# ---------------------------------------------------------------- 5. 核对
+Step ("5/5 等待 ${VerifyWaitSec}s 后在账本核对节点状态")
+Start-Sleep -Seconds $VerifyWaitSec
+$fresh = $false
+if (Test-Path $LogPath) {
+    $tail = Get-Content $LogPath -Tail 40 -ErrorAction SilentlyContinue
+    $lastTick = $tail | Where-Object { $_ -match '"event":"tick"' } | Select-Object -Last 1
+    if ($lastTick) {
+        $atText = ([regex]::Match($lastTick, '"at":"([^"]+)"')).Groups[1].Value
+        if ($atText) {
+            $age = [math]::Round(((Get-Date).ToUniversalTime() - ([datetime]$atText).ToUniversalTime()).TotalSeconds)
+            Write-Host ("  last tick " + $age + "s ago")
+            if ($age -le 30) { $fresh = $true }
+        }
+    }
+    if (-not $fresh) { Warn "日志里没有 30s 内的 tick，节点可能没起来（先确认 doubao 已登录、计划任务在交互会话里）" }
+} else { Warn "日志未生成：$LogPath" }
+if (-not $fresh) { Write-Host $tail }
+
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $jsonOut = (& node $FacetDist work nodes --store $Store --space $Space --json) 2>&1 | Out-String
+} finally { $ErrorActionPreference = $prevEap }
+$line = ($jsonOut -split "`n" | Where-Object { $_.TrimStart().StartsWith('{') } | Select-Object -Last 1)
+if (-not $line) { Warn "未能解析 work nodes 输出"; Write-Host $jsonOut; exit 1 }
+$parsed = $line | ConvertFrom-Json
+$me = $parsed.nodes | Where-Object { $_.nodeId -eq $NodeId }
+if (-not $me) { Warn "账本里没有节点 $NodeId —— 注册未生效"; exit 1 }
+Write-Host ("  node=" + $me.nodeId + " status=" + $me.status + " caps=" + ($me.capabilities -join ',') + " projects=[" + ($me.projects -join ',') + "]")
+if ($me.status -ne 'online') { Warn "节点状态为 $($me.status)，心跳未持续"; exit 1 }
+Step "完成：节点已 online。派单示例见 docs/verification/cross-machine-evidence.md"

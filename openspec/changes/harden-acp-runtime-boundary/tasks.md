@@ -25,6 +25,6 @@
 
 ## 5. 上线与可见面
 
-- [ ] 5.1 本机 runtime 更新到本分支提交，`/api/health` 通过。
-- [ ] 5.2 真实 `facet chat` 会话在沙箱下跑通一轮（探针记录 backend）。
+- [x] 5.1 本机 runtime 更新到本分支提交，`/api/health` 通过。（见 evidence.md §1）
+- [x] 5.2 真实 `facet chat` 会话在沙箱下跑通一轮（doubao harness `end_turn`，沙箱经伪 agent 自报 `/bin/ps` 被拒实证；见 evidence.md §2b/§3b）。
 - [ ] 5.3 doubao 部署在 fail-closed 下返回 `CONTEXT_LANDING_UNSUPPORTED`（可见面报错文案）。
