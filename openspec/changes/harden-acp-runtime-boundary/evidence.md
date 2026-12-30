@@ -21,6 +21,15 @@
 
 `3/3 scenarios pass`
 
+## 2b. chat 车道沙箱的真实包裹（2026-12-30 补测）
+
+先前用 `ps` 找不到 `sandbox-exec` 进程，据此怀疑 chat 车道没套沙箱——**该怀疑已被证伪**。用 `FACET_ACP_BIN` 指向一个会自报环境的伪 ACP agent 后：
+
+- 伪 agent 正常被拉起（`ACP initialize failed: ACP agent exited (code 3…` 是脚本主动 exit 3）。
+- 脚本内部执行 `/bin/ps` 得到 **`Operation not permitted`** —— 该进程确实运行在 `sandbox-exec` 策略内（`ps` 需要读取其他进程信息，被策略拒绝）。
+
+配合 `openAcpSession` 返回的 `sandboxEnforcement`（`backend: darwin:sandbox-exec`、`writeRoots` 运行态白名单、`writeDenies` 20 项敏感路径）可确认：**chat 的 ACP 车道默认边界真实作用于 agent 子进程**。`ps` 看不到 wrap 层是观察方法的局限，不是能力缺失。
+
 ## 3. 真实 ACP 会话（任务 5.2 · 部分）
 
 `facet chat --harness claude-code --prompt … --json`：
@@ -28,6 +37,19 @@
 - 真实发现并拉起 `/opt/homebrew/bin/claude-agent-acp`（local catalog `claude-code`），provider `agent-login`（不触达平台凭证），握手完成、`session/prompt` 已送达 agent。
 - 回合未完成：agent 侧返回 `API Error: 502 Upstream service temporarily unavailable`（推理网关 `127.0.0.1:15721`；该网关 `/health` 为 `healthy`，属上游瞬态）。
 - 结论：**进程层、握手层、prompt 投递层均已实证**；正文回合受上游 502 阻塞，故 5.2 保持未勾。
+
+## 3b. doubao harness 真会话（2026-12-30 补测，成功一次）
+
+`facet chat --harness doubao --prompt "只回复四个字：豆包通了" --json` 真实跑通：
+
+```
+{"ok":true,"text":"豆包通了","stopReason":"end_turn","harness":"doubao",
+ "sessionId":"facet-acp-my9pl45h-dz2ua7","elapsedMs":32547}
+```
+
+agent 为 `~/.local/share/doubao-native/node_modules/.bin/doubao acp serve -y -C <cwd> --model DeepSeek V4.1 Flash --effort max`，MCP 挂 `facet-core` 四个控制工具（coordinator 模式）。**先前"本机没有 doubao ACP 二进制"的判断是 PATH 造成的误判**：catalog 走的是 `~/.local/share/doubao-native/...`，不经 `/opt/homebrew/bin`。
+
+后续重复调用出现 `ACP initialize failed: ACP initialize timed out after 30000ms`（含 `FACET_SANDBOX_DEFAULT=off` 对照也超时，故与沙箱无关）。观察到的并发背景：`facet work up --interval-ms 15000` 的 steward 循环持续起 doubao 会话，另有 legal-review 等任务同时占用 doubao CLI；`doubao acp serve` 属单例式服务，多会话并发时 initialize 排队超过 30s 硬超时。这是容量的真实缺陷，记录待修（方向：initialize 超时按并发退让/会话复用，而不是一律 30s 硬切）。
 
 ## 4. 仍未勾
 
