@@ -165,8 +165,9 @@ const mandateVerdictClient =
 // after tenantSlotTtlMs so the next admission reclaims it.
 let tenantQuotaLedger = null;
 let tenantQuotaPool = null;
+let tenantQuotaSweepTimer = null;
 if (config.tenantQuotaPgUrl) {
-  const [{ Pool }, { createPostgresTenantQuotaLedger }] = await Promise.all([
+  const [{ Pool }, { createPostgresTenantQuotaLedger, resolveSlotSweepInterval }] = await Promise.all([
     import("pg"),
     import("./tenant-quota-ledger.mjs"),
   ]);
@@ -177,11 +178,29 @@ if (config.tenantQuotaPgUrl) {
     log: console,
     slotTtlMs: config.tenantSlotTtlMs,
     heartbeatIntervalMs: config.tenantSlotHeartbeatMs,
+    ...(config.tenantQueueMaxPollMs ? { maxPollIntervalMs: config.tenantQueueMaxPollMs } : {}),
   });
   await tenantQuotaLedger.ensureSchema();
   console.log(
-    `[agent-runner] tenant quota ledger: postgres schema=${config.tenantQuotaPgSchema} slot_ttl_ms=${config.tenantSlotTtlMs ?? "off"} heartbeat_ms=${tenantQuotaLedger.heartbeatIntervalMs}`,
+    `[agent-runner] tenant quota ledger: postgres schema=${config.tenantQuotaPgSchema} slot_ttl_ms=${config.tenantSlotTtlMs ?? "off"} heartbeat_ms=${tenantQuotaLedger.heartbeatIntervalMs} max_poll_ms=${tenantQuotaLedger.maxPollIntervalMs}`,
   );
+  // Background expiry sweep (us-wxr-tenant-slot-sweep): reclaim on a timer so
+  // a crashed replica's slot does not sit in an idle tenant until the next
+  // knock. Runs off the same ledger; events land on the fleet event sink via
+  // the ledger's own listeners (manager's tenant queue subscribes to them).
+  const sweepMs = resolveSlotSweepInterval(config.tenantSlotTtlMs, config.tenantSlotSweepMs);
+  if (sweepMs) {
+    tenantQuotaSweepTimer = setInterval(() => {
+      tenantQuotaLedger
+        .reclaimExpired({ trigger: "sweep" })
+        .then((res) => {
+          if (res?.count) console.log(`[agent-runner] tenant slot sweep reclaimed ${res.count} expired slot(s)`);
+        })
+        .catch((e) => console.warn(`[agent-runner] tenant slot sweep failed: ${e?.message || e}`));
+    }, sweepMs);
+    tenantQuotaSweepTimer.unref?.();
+    console.log(`[agent-runner] tenant slot sweep every ${sweepMs}ms`);
+  }
 }
 
 const manager = new ChildManager({
@@ -346,6 +365,10 @@ for (const sig of ["SIGTERM", "SIGINT"]) {
     console.log(`[agent-runner] ${sig}: draining children`);
     server.close();
     await manager.stopAll();
+    if (tenantQuotaSweepTimer) {
+      clearInterval(tenantQuotaSweepTimer);
+      tenantQuotaSweepTimer = null;
+    }
     if (tenantQuotaLedger) await tenantQuotaLedger.close().catch(() => {});
     if (tenantQuotaPool) await tenantQuotaPool.end().catch(() => {});
     fleetReporter?.stop();

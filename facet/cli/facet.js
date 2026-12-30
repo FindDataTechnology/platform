@@ -1310,10 +1310,10 @@ export const COMMANDS = [
   },
   {
     name: "fleet",
-    summary: "跨机器 Goal Loop 部署入口（facet-fleet/1）：一份配置声明 controller 与 node，内置 init/doctor/status/up/node 生命周期",
-    usage: "  facet fleet <init|doctor|status|up|node> [options]",
+    summary: "跨机器 Goal Loop 部署入口（facet-fleet/1）：一份配置声明 controller 与 node，内置 init/doctor/status/up/node 生命周期，以及共享租户配额账本的 tenant-quota 运维入口",
+    usage: "  facet fleet <init|doctor|status|up|node|tenant-quota> [options]",
     usageLines: [
-      "  facet fleet <init|doctor|status|up|node> [options]",
+      "  facet fleet <init|doctor|status|up|node|tenant-quota> [options]",
       "                          # 用一份 fleet.json 启动控制面常驻循环或 worker 节点，替代 per-machine 脚本",
     ],
     flags: [

@@ -194,6 +194,21 @@ export function loadConfig(env = process.env) {
     // released). The heartbeat renews the held slots at TTL/3 by default.
     tenantSlotTtlMs: env.AGENT_RUNNER_TENANT_SLOT_TTL_MS === undefined || String(env.AGENT_RUNNER_TENANT_SLOT_TTL_MS).trim() === "" ? 60_000 : num(env.AGENT_RUNNER_TENANT_SLOT_TTL_MS, 0) || null,
     tenantSlotHeartbeatMs: num(env.AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_SLOT_HEARTBEAT_MS, 0) : null,
+    // Background expiry sweep (us-wxr-tenant-slot-sweep): an expired slot is
+    // reclaimable on the next admission/poll anyway, but a tenant with NO
+    // traffic would keep a dead runner's row until someone knocks. The sweep
+    // reclaims on a timer so quota accounting is right even in an idle fleet.
+    // Unset → default slotTtl/2 (min 1s); explicit 0 disables the timer
+    // (lazy reclaim on the next admission/poll only).
+    tenantSlotSweepMs:
+      env.AGENT_RUNNER_TENANT_SLOT_SWEEP_MS === undefined || String(env.AGENT_RUNNER_TENANT_SLOT_SWEEP_MS).trim() === ""
+        ? null
+        : num(env.AGENT_RUNNER_TENANT_SLOT_SWEEP_MS, 0),
+    // Waiter poll ceiling (us-wxr-tenant-queue-wakeup A2): the exponential
+    // backoff cap used when a NOTIFY is lost; wakeups reset it to the base
+    // poll. Default 1000ms; only bounds worst-case admit latency without
+    // notifications.
+    tenantQueueMaxPollMs: num(env.AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS, 0) > 0 ? num(env.AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS, 0) : null,
     drainMs: num(env.AGENT_RUNNER_DRAIN_SECS, 300) * 1000,
     // 结构化输入面（add-input-request-cards D2）：ACP 子进程的 MCP 只认 http
     // 行，所以这里给出平台侧端点与共享令牌。两者缺一就不挂该工具（degrade

@@ -15,7 +15,7 @@
 #
 # 注册状态：不在 web/public/domains.json（12 个能力面之一），注册留人裁决。
 schema: product-blueprint/v1
-version: 7
+version: 8
 updated: 2026-12-31
 
 vision: >-
@@ -586,7 +586,154 @@ user_stories:
     links:
       changes: [leader-observability]
 
+  # ── v8：v7 六切片的「已知遗留风险」收口（用户「把你知道的已知风险全部处理」） ──
+  - id: us-wxr-tenant-slot-sweep
+    title: 过期租户槽位由后台周期 sweep 回收（含多进程 kill 演练）
+    as_a: 运维
+    i_want: 死掉的 runner 占着的租户槽位在无人敲门时也按 TTL 自动回收，且跨副本 kill 后仍能清干净
+    so_that: 空闲租户的配额账本不会长期被崩溃副本的残留行占满
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/tenant-quota-ledger.mjs, agent-runner/config.js, agent-runner/index.js, scripts/tenant-slot-kill-drill.mjs, agent-runner/test/]
+      notes: 周期 sweep 按 TTL 推导（半 TTL，下限 1s，显式 0 关闭）；sweep 回收按租户各发一条 NOTIFY；SIGTERM/SIGINT 先停 sweep 再关账本
+    acceptance:
+      - id: A1
+        given: 两个租户各有过期槽位，runner 侧启用周期 sweep
+        when: 触发一次全局 reclaimExpired（trigger=sweep）
+        then: 一次 sweep 回收两租户的过期槽位、每租户各一条 NOTIFY、回收记录带 trigger=sweep；sweep 间隔由 TTL 推导（默认半 TTL、下限 1s、显式 0 关闭、TTL 关闭则不 sweep）
+      - id: A2
+        given: 3 个真实子进程各持 1 个槽位，父进程排队第 4 个请求
+        when: 对一个子进程 SIGKILL，租户保持空闲（无人 release）
+        then: sweep（不是 release）回收该死副本的槽位，等待者被跨进程 NOTIFY 唤醒并获准时；演练 5 项检查全过、时间线含 child_sigkilled 与 drained(active=1)
+    links:
+      changes: [tenant-slot-sweep]
+
+  - id: us-wxr-tenant-wakeup-scope
+    title: 队列唤醒按租户作用域且退避上限可配
+    as_a: 运维
+    i_want: NOTIFY 只唤醒同租户的等待者，且丢弃通知时的最坏获槽延迟能按环境调整
+    so_that: 多租户共享进程时一个租户的释放不会引发其他租户无谓重检，长连接丢通知也有可调的上界
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [agent-runner/tenant-quota-ledger.mjs, agent-runner/config.js, agent-runner/index.js, agent-runner/test/]
+      notes: wake 解析器按租户分组、通知 epoch 按租户计；无本地等待者的租户通知计入 skippedOtherTenant；AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS 暴露轮询上限
+    acceptance:
+      - id: A1
+        given: 同一进程内 A/B 两个租户各有等待者，另有 C 租户无本地等待者
+        when: A 释放槽位（发 A 的 NOTIFY），随后收到 C 的通知
+        then: 只有 A 的等待者被唤醒并重检；B 不被 A 的通知带动重检；C 的通知计入 wakeupsSkippedOtherTenant 且不引发任何重检
+      - id: A2
+        given: 运维设置 AGENT_RUNNER_TENANT_QUEUE_MAX_POLL_MS=250
+        when: runner 读取配置并构造租户配额账本
+        then: 账本 stats 报告 maxPollIntervalMs=250；未设/空/0/非法值回落到文档化的 1000ms 默认
+    links:
+      changes: [tenant-wakeup-scope]
+
+  - id: us-wxr-tenant-policy-ops
+    title: 租户配额策略的管理入口（fleet tenant-quota）
+    as_a: 运维
+    i_want: 用一条命令查看共享配额账本快照、声明/覆盖租户策略，并把冲突作为可机读的失败返回
+    so_that: 跨副本的策略冲突不需要翻代码或直接改表，force 覆盖有审计且退出码可编排
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [facet/cli/fleet-commands.mjs, facet/cli/facet.js, docs/facet-fleet-cli.md]
+      notes: 复用 runner 自己的账本模块（不复制规则）；冲突退出码 3、用法错误 2、成功 0；--force 回报 previous 策略并落 conflicts 表
+    acceptance:
+      - id: A1
+        given: 一个可写的共享配额 schema
+        when: 运行 fleet tenant-quota 查看快照、幂等声明同一策略、再声明不同策略（不带 --force）
+        then: 快照/幂等声明退出 0；冲突声明退出 3 且 stderr 为结构化 POLICY_CONFLICT（含 existing/requested/conflictId），快照可见该冲突且策略未被改写；--force 覆盖退出 0 并回报 previous
+      - id: A2
+        given: 运维在真实终端执行 `facet fleet tenant-quota`
+        when: 分别执行声明、冲突声明、缺 PG URL 的用法错误、--force 覆盖
+        then: 真实进程退出码依次为 0/3/2/0，冲突的 error.code 可机读，覆盖后快照读到新配额
+    links:
+      changes: [tenant-policy-ops]
+
+  - id: us-wxr-leader-degrade-visibility
+    title: leader 快照降级显式化、陈旧标记与降级时间线
+    as_a: 运维
+    i_want: 快照读不到/陈旧/副本被 kill -9 残留时在 fleet status 里明确显示，并能查到最近的角色变化时间线
+    so_that: 不会把「没读到」当成「一切正常」，分区自降与副本死亡可追溯而不是只留在日志里
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [lib/fleet-leader-election.js, facet/cli/fleet-commands.mjs, docs/facet-fleet-cli.md, test/]
+      notes: snapshot.available/error/staleCount/orphanCount 显式；fleet_leader_status_history 记录 role 变化与 losses 递增（7 天保留）；fleet status --history N 输出时间线
+    acceptance:
+      - id: A1
+        given: 有快照的副本、被 kill -9 残留状态的副本、以及快照表不可读的场景
+        when: 运行 readFleetControllers / fleet status
+        then: 新鲜快照 staleCount=0；时钟前移超过阈值时每副本 snapshotStale=true 且 staleCount 等于有快照的副本数；表缺失(42P01)时 snapshot.available=false 且带 error（不再静默降级）；无活会话的残留行计入 orphan（reason=no_live_session）而不出现在 replicas
+      - id: A2
+        given: leader 发生分区自降，随后同一状态被再次轮询
+        when: 读取降级时间线并运行 fleet status --history N
+        then: 自降追加一行 self_demoted（lastError 含 heartbeat timeout），同状态重复轮询不追加；--history N 在可见面输出时间线且向控制器空间请求恰好 N 行；时间线不可读时显式 available=false 带 reason（不是空成功）
+    links:
+      changes: [leader-degrade-visibility]
+
+  - id: us-wxr-metrics-scrape-cache
+    title: 观测面指标抓取短 TTL 缓存与并发合并
+    as_a: 运维
+    i_want: Prometheus 高频抓取 /metrics 时不再每次跑一遍就绪探测与三组存储读取
+    so_that: 抓取频率提高不会线性放大数据库负载，同时抓取方仍能看出指标的新鲜度
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [fd-wanxing:services/fleet-observer/observer.js, fd-wanxing:scripts/test-deploy-probes.mjs]
+      notes: 默认 1s 缓存（WANXING_METRICS_CACHE_MS 可调、0 关闭）；并发抓取单飞共享一次依赖读；响应头声明 hit/miss、Age 与 coalesced
+    acceptance:
+      - id: A1
+        given: 运行中的 observer 且缓存开启
+        when: TTL 内重复抓取、过期后带新租约再抓取、5 个并发抓取、以及缓存关闭时连续两次抓取
+        then: TTL 内命中返回同一 body 且带 Age 头、不再读存储；过期后重算并反映新数据；并发抓取只触发一次存储读（coalesced）；缓存关闭时每次读穿
+    links:
+      changes: [metrics-scrape-cache]
+
+  - id: us-wxr-ci-verify
+    title: CI 真跑 PG 往返与借边界契约（不 skip）
+    as_a: 运维
+    i_want: CI 里三套 PG 存储往返与 runner 事件类型契约都真跑，而不是因缺环境变量或缺兄弟仓检出被 skip
+    so_that: 「没检查」不会被当成「检查通过」，跨仓契约在流水线上持续被验证
+    status: ready
+    roles: [r-operator]
+    domains: []
+    scope:
+      files: [fd-wanxing:.github/workflows/tests.yml, fd-wanxing:scripts/test-wanxing-pg.mjs, fd-wanxing:scripts/test-fleet-observer.mjs]
+      notes: workflow 补 WANXING_PG_URI 让 PG 往返真跑；稀疏检出兄弟仓 platform/agent-runner 到 <workspace>/../paas 让契约扫描真跑
+    acceptance:
+      - id: A1
+        given: CI 提供真实 PostgreSQL 服务且设置 WANXING_PG_URI
+        when: 运行 scripts/test-wanxing-pg.mjs
+        then: facade/observer/stats 三套往返 pass 3、fail 0 且无 SKIP
+      - id: A2
+        given: CI 稀疏检出兄弟仓 paas/agent-runner
+        when: 运行 scripts/test-fleet-observer.mjs 的 runner 事件类型契约用例
+        then: 契约用例 pass 1、fail 0 且无 SKIP（真扫了 runner 的事件类型）
+    links:
+      changes: [ci-verify]
+
 history:
+  - version: 8
+    date: 2026-12-31
+    note: >-
+      按用户「把你知道的已知风险全部处理」裁定，把 v7 六切片 proposal 里逐条列出的「已知遗留」
+      升为六条新故事并真跑取证：过期租户槽位的后台周期 sweep（含多进程 SIGKILL 演练）、
+      队列唤醒按租户作用域 + 轮询退避上限可配、租户配额策略的管理入口（fleet tenant-quota，冲突退出码 3）、
+      leader 快照降级显式化/陈旧标记/orphan/降级时间线（fleet status --history）、
+      观测面 /metrics 短 TTL 缓存与并发合并、CI 真跑 PG 往返与借边界契约（不再因缺环境/缺检出而 skip）。
+      显式接受的设计边界（不再当风险跟）：①租户权重只决定竞争时的准入次序，账本不建模全局并发容量，
+      非胜者靠自身下一次轮询/唤醒发现胜出（上界一个退避周期）；②real-tcp 分区探针的时序断言绑定
+      800ms/100ms/40ms 测试参数，高负载机器靠放宽等待窗口而非改语义；③SWRR 状态按 schema 全局共享，
+      长期空闲租户回归时可能获得一次额外优先（有界、可观测）。
   - version: 7
     date: 2026-12-31
     note: >-

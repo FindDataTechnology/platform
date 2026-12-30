@@ -66,6 +66,12 @@ await test("D5: cell stop releases its shared-workspace claim (unit frees for ot
         workspace: { enabled: true, shared: { root, tenant: "t1", unit: "u-d5" } },
       },
     };
+    // The runner claims the unit DERIVED FROM THE DISK ROOT, not the label a
+    // descriptor happens to carry (claimUnitFromDescriptor is the single
+    // decision point). Probing the descriptor's literal "u-d5" therefore looked
+    // at a unit nobody held; the outsider must probe the derived key.
+    const { deriveSharedWorkspaceUnit } = await import("../../lib/agent-serving.js");
+    const unit = deriveSharedWorkspaceUnit(root);
     const log = { log() {}, warn() {}, error() {} };
     const manager = new ChildManager({
       config: { homeRoot: mkdtempSync(path.join(tmpdir(), "fdws-home-")), cwd: "/srv/app", maxChildren: 4, turnTimeoutMs: 180_000 },
@@ -80,7 +86,7 @@ await test("D5: cell stop releases its shared-workspace claim (unit frees for ot
     });
     await manager.acquire(entry);
     // The cell should now hold the unit.
-    assert.equal(await claimRemote("u-d5", "outsider"), 409, "cell holds the unit after spawn");
+    assert.equal(await claimRemote(unit, "outsider"), 409, "cell holds the derived unit after spawn");
     // D5 3.3: seed a file into the shared disk, then prove release (below) does
     // NOT touch data — release撤锁, never deletes the disk.
     const { writeFileSync, readFileSync } = await import("node:fs");
@@ -90,7 +96,7 @@ await test("D5: cell stop releases its shared-workspace claim (unit frees for ot
     await manager.stopAll();
     // Give the async release a tick to land.
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(await claimRemote("u-d5", "outsider"), 200, "after the cell stopped, the unit is claimable again");
+    assert.equal(await claimRemote(unit, "outsider"), 200, "after the cell stopped, the derived unit is claimable again");
     // D5 3.3: data survives the claim release byte-for-byte.
     assert.equal(readFileSync(path.join(root, "kept.txt"), "utf8"), "data-must-survive", "release撤锁不动数据");
   } finally {
