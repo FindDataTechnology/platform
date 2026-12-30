@@ -294,6 +294,9 @@ console.log(`[check-locales] code-side key references OK (${ENFORCED_PREFIXES.jo
 // 负例（scripts/test-dynamic-key-gate.mjs）：造一个动态键缺失场景断言会红。
 
 const DYNAMIC_KEY_PREFIXES = [
+  // 工作台首页（IA 收紧）两张固定枚举表：四份读面的名字与四个规模格子。
+  "facetHome.faces.",
+  "facetHome.stats.",
   "zhiyu.kind.",
   "console.wave.status.",
   "console.wave.escalationMode.",
@@ -306,6 +309,10 @@ const DYNAMIC_KEY_PREFIXES = [
   "settings.connections.doors.lineName.",
 ];
 const DYNAMIC_KEY_VALUES = {
+  // HomeView 的四份读面（与 home-model.ts 的 FACE_LABELS 一一对应）。
+  "facetHome.faces.": ["dashboards", "mypacks", "specs", "catalog"],
+  // HomeView 的规模格子（顺序即页面顺序）。
+  "facetHome.stats.": ["boards", "specs", "abilities", "domains"],
   // 与 ZhiyuRoomPage 的 MemberRow.kind 联合类型保持一致。
   "zhiyu.kind.": ["user", "facade", "agent", "guest"],
   // tide 波次泳道（add-tide-coding-domain 4.5）：簇状态三态 + 升级处置三档

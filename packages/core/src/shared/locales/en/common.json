@@ -2333,7 +2333,8 @@
       "mypacks": "My charts",
       "rbac": "Permissions",
       "comm": "Comm Center",
-      "infra": "Infrastructure"
+      "infra": "Infrastructure",
+      "home": "Workspace"
     },
     "account": {
       "menuLabel": "Account",
@@ -8687,5 +8688,74 @@
     "runtimeUpToDate": "Up to date",
     "runtimePending": "Update {{sha}} pending",
     "runtimeDiskWarn": "Low disk"
+  },
+  "facetNav": {
+    "abilities": "Abilities",
+    "abilitiesCatalog": "Catalog",
+    "abilitiesBoard": "Portfolio",
+    "resources": "Resources",
+    "dashboards": "Dashboards",
+    "console": "Console",
+    "consoleHint": "Studio, teams, infrastructure, access, comms and settings",
+    "groupHint": "More entries in this group"
+  },
+  "facetHome": {
+    "title": "Workspace",
+    "greeting": "Welcome back, {{email}}",
+    "subtitle": "Your dashboards, abilities and data start here. Assembly lives under Resources; operation and governance under Console.",
+    "actions": {
+      "dashboards": "Open dashboards",
+      "abilities": "Browse abilities",
+      "packs": "Agent market"
+    },
+    "stats": {
+      "label": "At a glance",
+      "boards": "Dashboards",
+      "specs": "Workbench templates",
+      "abilities": "Abilities",
+      "domains": "Domains"
+    },
+    "boards": {
+      "title": "Dashboards",
+      "hint": "Platform and layer boards, listed one by one; pack-supplied boards are grouped under Installed packs below",
+      "open": "Open dashboard workbench",
+      "emptyTitle": "No dashboard to open yet",
+      "emptyHint": "Boards come from platform declarations or installed packs; with neither, this stays empty.",
+      "more": "Showing {{shown}} of {{total}}"
+    },
+    "specs": {
+      "title": "Workbench templates",
+      "hint": "workbench-spec/1 boards — one spec, rendered the same way on both hosts",
+      "meta": "{{groups}} groups",
+      "emptyTitle": "No workbench template",
+      "emptyHint": "The spec directory is empty or unreadable; this block lists only specs that exist."
+    },
+    "abilities": {
+      "title": "Ability map",
+      "hint": "Abilities by domain; each domain carries its own abilities and dashboard bindings",
+      "open": "Open ability catalog",
+      "count": "{{count}} abilities",
+      "emptyTitle": "Ability catalog unreadable",
+      "emptyHint": "The catalog comes from /api/ability-catalog; when it fails this block does not invent numbers."
+    },
+    "packs": {
+      "title": "Installed packs",
+      "hint": "Packs installed here and the surfaces they bring",
+      "open": "Manage installed",
+      "views": "{{count}} views",
+      "emptyTitle": "No packs installed",
+      "emptyHint": "Install one from the market and its dashboards appear above."
+    },
+    "partial": "Some read faces failed: {{faces}} (these blocks show defaults, not empty data)",
+    "faces": {
+      "dashboards": "dashboard catalog",
+      "mypacks": "installed packs",
+      "specs": "workbench templates",
+      "catalog": "ability catalog"
+    },
+    "error": {
+      "load": "The workspace home could not read any data face ({{reason}})"
+    },
+    "sourcePack": "PACK"
   }
 }

@@ -2333,7 +2333,8 @@
       "mypacks": "我的图表",
       "rbac": "权限与决策",
       "comm": "交流中心",
-      "infra": "基础层"
+      "infra": "基础层",
+      "home": "工作台"
     },
     "account": {
       "menuLabel": "账号",
@@ -8687,5 +8688,74 @@
     "runtimeUpToDate": "已是最新",
     "runtimePending": "待更新 {{sha}}",
     "runtimeDiskWarn": "磁盘预警"
+  },
+  "facetNav": {
+    "abilities": "能力",
+    "abilitiesCatalog": "能力目录",
+    "abilitiesBoard": "能力看板",
+    "resources": "资源",
+    "dashboards": "看板",
+    "console": "控制台",
+    "consoleHint": "创作台、团队、基础层、权限、交流与设置",
+    "groupHint": "组内还有其它入口"
+  },
+  "facetHome": {
+    "title": "工作台",
+    "greeting": "欢迎回来，{{email}}",
+    "subtitle": "从这里进入你的看板、能力与数据；装配入口在「资源」，运行与治理在「控制台」。",
+    "actions": {
+      "dashboards": "打开看板工作台",
+      "abilities": "浏览能力",
+      "packs": "智能体市场"
+    },
+    "stats": {
+      "label": "规模概览",
+      "boards": "看板",
+      "specs": "工作台样板",
+      "abilities": "能力",
+      "domains": "领域"
+    },
+    "boards": {
+      "title": "看板",
+      "hint": "平台面与图层看板逐块列出；各功能集自带的面在下面「已装功能集」里按 pack 汇总",
+      "open": "进入看板工作台",
+      "emptyTitle": "还没有可打开的看板",
+      "emptyHint": "看板来自平台声明或已装功能集；两者都没有声明时这里就是空的。",
+      "more": "这里先列 {{shown}} 块，共 {{total}} 块"
+    },
+    "specs": {
+      "title": "工作台样板",
+      "hint": "workbench-spec/1 描述的看板样板，同一份 spec 两个宿主按它渲染",
+      "meta": "{{groups}} 个分组",
+      "emptyTitle": "没有工作台样板",
+      "emptyHint": "spec 目录为空或读不到；这一块只列真实存在的 spec。"
+    },
+    "abilities": {
+      "title": "能力地图",
+      "hint": "按领域铺开的能力：每个领域下挂着自己的能力与看板绑定",
+      "open": "打开能力目录",
+      "count": "{{count}} 个能力",
+      "emptyTitle": "没有读到能力目录",
+      "emptyHint": "能力目录由 /api/ability-catalog 提供；读不到时这里不猜数。"
+    },
+    "packs": {
+      "title": "已装功能集",
+      "hint": "已装上的功能集与它们自带的面",
+      "open": "管理已装",
+      "views": "{{count}} 个面",
+      "emptyTitle": "还没有装功能集",
+      "emptyHint": "在智能体市场里装一个，它的看板会出现在上面。"
+    },
+    "partial": "部分读面未取到：{{faces}}（这一块按缺省显示，不是空数据）",
+    "faces": {
+      "dashboards": "看板目录",
+      "mypacks": "已装功能集",
+      "specs": "工作台样板",
+      "catalog": "能力目录"
+    },
+    "error": {
+      "load": "工作台首页读不到任何数据面（{{reason}}）"
+    },
+    "sourcePack": "功能集"
   }
 }

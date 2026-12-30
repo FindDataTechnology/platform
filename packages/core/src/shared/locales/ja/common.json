@@ -2333,7 +2333,8 @@
       "mypacks": "マイチャート",
       "rbac": "権限と判断",
       "comm": "交流センター",
-      "infra": "インフラ"
+      "infra": "インフラ",
+      "home": "ワークスペース"
     },
     "account": {
       "menuLabel": "アカウント",
@@ -8687,5 +8688,74 @@
     "runtimeUpToDate": "最新です",
     "runtimePending": "{{sha}} への更新待ち",
     "runtimeDiskWarn": "ディスク残量注意"
+  },
+  "facetNav": {
+    "abilities": "能力",
+    "abilitiesCatalog": "カタログ",
+    "abilitiesBoard": "ポートフォリオ",
+    "resources": "リソース",
+    "dashboards": "ダッシュボード",
+    "console": "コンソール",
+    "consoleHint": "制作スタジオ／チーム／基盤層／権限／交流／設定",
+    "groupHint": "このグループの他の入口"
+  },
+  "facetHome": {
+    "title": "ワークスペース",
+    "greeting": "おかえりなさい、{{email}}",
+    "subtitle": "ダッシュボード・能力・データはここから。組み立ては「リソース」、運用と統制は「コンソール」にあります。",
+    "actions": {
+      "dashboards": "ダッシュボードを開く",
+      "abilities": "能力を見る",
+      "packs": "エージェント市場"
+    },
+    "stats": {
+      "label": "規模の概要",
+      "boards": "ダッシュボード",
+      "specs": "ワークベンチの型",
+      "abilities": "能力",
+      "domains": "領域"
+    },
+    "boards": {
+      "title": "ダッシュボード",
+      "hint": "プラットフォーム面とレイヤー面を並べます。機能セット由来の面は下の「導入済み機能セット」にまとまります",
+      "open": "ダッシュボードワークベンチへ",
+      "emptyTitle": "開けるダッシュボードがありません",
+      "emptyHint": "ダッシュボードはプラットフォーム宣言かインストール済み機能セットから来ます。どちらも無ければここは空です。",
+      "more": "{{total}} 件中 {{shown}} 件を表示"
+    },
+    "specs": {
+      "title": "ワークベンチの型",
+      "hint": "workbench-spec/1 のダッシュボード型。同じ spec を両ホストが同じ形で描画します",
+      "meta": "{{groups}} グループ",
+      "emptyTitle": "ワークベンチの型がありません",
+      "emptyHint": "spec ディレクトリが空か読めません。ここには実在する spec だけを並べます。"
+    },
+    "abilities": {
+      "title": "能力マップ",
+      "hint": "領域ごとの能力。各領域が自分の能力とダッシュボード束縛を持ちます",
+      "open": "能力カタログを開く",
+      "count": "{{count}} の能力",
+      "emptyTitle": "能力カタログを読めません",
+      "emptyHint": "カタログは /api/ability-catalog 提供です。読めないときは数を推測しません。"
+    },
+    "packs": {
+      "title": "導入済み機能セット",
+      "hint": "導入済みの機能セットとその面",
+      "open": "導入済みを管理",
+      "views": "{{count}} の面",
+      "emptyTitle": "機能セットが未導入です",
+      "emptyHint": "市場から導入すると、その看板が上に現れます。"
+    },
+    "partial": "一部の読み取り面が取得できませんでした：{{faces}}（この部分は既定値表示で、空データではありません）",
+    "faces": {
+      "dashboards": "ダッシュボード目録",
+      "mypacks": "導入済み機能セット",
+      "specs": "ワークベンチの型",
+      "catalog": "能力カタログ"
+    },
+    "error": {
+      "load": "ワークスペースのホームはどのデータ面も読めませんでした（{{reason}}）"
+    },
+    "sourcePack": "機能セット"
   }
 }

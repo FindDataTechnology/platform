@@ -2333,7 +2333,8 @@
       "mypacks": "Mis gráficos",
       "rbac": "Permisos",
       "comm": "Centro de comunicación",
-      "infra": "Infraestructura"
+      "infra": "Infraestructura",
+      "home": "Espacio de trabajo"
     },
     "account": {
       "menuLabel": "Cuenta",
@@ -8687,5 +8688,74 @@
     "runtimeUpToDate": "Al día",
     "runtimePending": "Actualización {{sha}} pendiente",
     "runtimeDiskWarn": "Disco bajo"
+  },
+  "facetNav": {
+    "abilities": "Capacidades",
+    "abilitiesCatalog": "Catálogo",
+    "abilitiesBoard": "Cartera",
+    "resources": "Recursos",
+    "dashboards": "Paneles",
+    "console": "Consola",
+    "consoleHint": "Estudio, equipos, infraestructura, permisos, comunicación y ajustes",
+    "groupHint": "Más entradas de este grupo"
+  },
+  "facetHome": {
+    "title": "Espacio de trabajo",
+    "greeting": "Bienvenido de nuevo, {{email}}",
+    "subtitle": "Tus paneles, capacidades y datos empiezan aquí. El ensamblaje está en Recursos; la operación y el gobierno en Consola.",
+    "actions": {
+      "dashboards": "Abrir paneles",
+      "abilities": "Explorar capacidades",
+      "packs": "Mercado de agentes"
+    },
+    "stats": {
+      "label": "De un vistazo",
+      "boards": "Paneles",
+      "specs": "Plantillas de workbench",
+      "abilities": "Capacidades",
+      "domains": "Dominios"
+    },
+    "boards": {
+      "title": "Paneles",
+      "hint": "Paneles de plataforma y de capas, uno a uno; los de los packs se agrupan en Packs instalados más abajo",
+      "open": "Abrir el workbench de paneles",
+      "emptyTitle": "Aún no hay paneles",
+      "emptyHint": "Los paneles vienen de declaraciones de la plataforma o de packs instalados; sin ninguno, este bloque queda vacío.",
+      "more": "Se muestran {{shown}} de {{total}}"
+    },
+    "specs": {
+      "title": "Plantillas de workbench",
+      "hint": "Paneles workbench-spec/1: una sola spec, renderizada igual en ambos hosts",
+      "meta": "{{groups}} grupos",
+      "emptyTitle": "Sin plantillas",
+      "emptyHint": "El directorio de specs está vacío o no se puede leer; aquí solo se listan specs reales."
+    },
+    "abilities": {
+      "title": "Mapa de capacidades",
+      "hint": "Capacidades por dominio; cada dominio lleva sus capacidades y sus vínculos de panel",
+      "open": "Abrir catálogo",
+      "count": "{{count}} capacidades",
+      "emptyTitle": "Catálogo no legible",
+      "emptyHint": "El catálogo lo sirve /api/ability-catalog; si falla, este bloque no inventa cifras."
+    },
+    "packs": {
+      "title": "Packs instalados",
+      "hint": "Packs instalados y las superficies que aportan",
+      "open": "Gestionar instalados",
+      "views": "{{count}} vistas",
+      "emptyTitle": "Sin packs instalados",
+      "emptyHint": "Instala uno desde el mercado y sus paneles aparecerán arriba."
+    },
+    "partial": "Algunas fuentes de lectura fallaron: {{faces}} (estos bloques muestran valores por defecto, no datos vacíos)",
+    "faces": {
+      "dashboards": "catálogo de paneles",
+      "mypacks": "packs instalados",
+      "specs": "plantillas de workbench",
+      "catalog": "catálogo de capacidades"
+    },
+    "error": {
+      "load": "El inicio del espacio de trabajo no pudo leer ninguna fuente ({{reason}})"
+    },
+    "sourcePack": "PACK"
   }
 }

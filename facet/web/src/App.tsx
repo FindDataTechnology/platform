@@ -32,6 +32,9 @@ import { InfraView } from "./InfraView";
 // facet 不复制页面；只把 refs 链接从平台路径 /tide?... 改写成 hash 路由 #/tide?...。
 import { CommCenterPage } from "@platform/core/shared/pages/CommCenterPage";
 import { PackWorkbenchView } from "./PackWorkbenchView";
+import { HomeView } from "./HomeView";
+import { NavMenu } from "./NavMenu";
+import { activeNavId, consoleNav, HOME_HASH, primaryNav, SIGNED_IN_LANDED_KEY } from "./nav-model";
 import { WORKBENCH_HEADER_STORAGE_KEY } from "./pack-workbench-model";
 import { HumanBoardView } from "./HumanBoardView";
 import type { FleetView as HumanFleetView } from "./HumanBoardView";
@@ -69,7 +72,7 @@ import { CopilotHost } from "./CopilotHost";
 // the view level — anonymous viewers get login guidance per pane, so the
 // provider pane (browser-local) stays viewable and #/settings never bounces
 // to the intro landing.
-type View = "intro" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
+type View = "intro" | "home" | "chat" | "infra" | "packs" | "packDetail" | "catalog" | "docs" | "domains" | "domainDetail" | "objects" | "objectDetail" | "abilities" | "abilitiesBoard" | "mine" | "curate" | "studio" | "fleets" | "tide" | "dashboards" | "dashboardBoard" | "workbench" | "workbenchSpec" | "settings" | "rbac" | "comm" | "legalTerms" | "legalPrivacy";
 
 /** Identity probe result, in THREE states, and the difference matters:
  *    undefined — the probe has not answered yet (paint nothing identity-gated)
@@ -84,6 +87,9 @@ type WhoamiUser = { email: string; groups: string[]; creator?: boolean; admin?: 
 
 const VIEW_HASH: Record<View, string> = {
   intro: "#/",
+  // 工作台首页（IA 收紧后的登录落点）：与介绍页分址——`#/` 永远是可分享的
+  // 介绍页，工作台是登录后的工作面，一条 hash 不承担两种语义。
+  home: HOME_HASH,
   // conversation-multi-agent-ux 2.4: the conversation entry mounts 壹座's own
   // ChatPage (through the `@` alias) — facet has no local copy.
   chat: "#/chat",
@@ -195,6 +201,8 @@ export type { FleetView };
 
 function viewFromHash(hash: string, user: WhoamiUser): View {
   const path = hash.split("?")[0];
+  // 工作台首页（IA 收紧）：登录后可读；匿名深链退回介绍页（四份读面本身也 401）。
+  if (path === "#/home") return user ? "home" : "intro";
   // 详情页（pack-detail-as-page 1.1）：必须**先于** `#/packs` 匹配，
   // 否则 `#/packs/<id>` 会落到列表。
   if (path.startsWith("#/packs/") && path.length > "#/packs/".length) return "packDetail";
@@ -785,6 +793,28 @@ export function App() {
     setPacksView(packsViewOf(window.location.hash));
   }, [user]);
 
+  // 登录后落点：身份一到就离开介绍页，落到工作台首页（IA 收紧）。只做一次：
+  // 之后主动回到 `#/` 是「要看介绍页」，不能被再抢回去（用 sessionStorage 记账，
+  // 刷新同一次会话内也不再抢）。
+  useEffect(() => {
+    if (!user) return;
+    const hash = window.location.hash;
+    if (hash && hash !== "#/") return;
+    let landed = false;
+    try {
+      landed = window.sessionStorage.getItem(SIGNED_IN_LANDED_KEY) === "1";
+    } catch {
+      /* storage unavailable: still land once per page load */
+    }
+    if (landed) return;
+    try {
+      window.sessionStorage.setItem(SIGNED_IN_LANDED_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    window.location.hash = HOME_HASH;
+  }, [user]);
+
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash;
@@ -879,7 +909,12 @@ export function App() {
       : view === "objectDetail" ? t("facetShell.entries.objects")
       : view === "legalTerms" ? t("legal.terms.title")
       : view === "legalPrivacy" ? t("legal.privacy.title")
-      : view === "chat" ? t("nav.chat") : t(`facetShell.${ns}.${view}`);
+      : view === "chat" ? t("nav.chat")
+      : view === "home" ? t("facetShell.entries.home")
+      // 单块看板 / spec 画布 / 旧工作台都归在「看板」这一组，标题用同一个名字，
+      // 否则会拼出不存在的 key 并把裸串（facetShell.entries.dashboardBoard）印进标签页。
+      : view === "dashboardBoard" || view === "workbench" || view === "workbenchSpec" ? t("facetNav.dashboards")
+      : t(`facetShell.${ns}.${view}`);
     document.title = `${label} · 千面 FACET`;
   }, [view, packsView, t]);
 
@@ -917,10 +952,11 @@ export function App() {
     cloudMenuItems.some((it) => it.id === view) && !(view === "packs" && packsView === "mine") ? view : null;
   // Primary row: local work surfaces only. 对话 is public; the rest appear
   // once signed in (local owner included).
-  const tabs: View[] = [
-    "chat",
-    ...((user ? ["infra", "studio", "dashboards", "fleets", "rbac", "comm"] : []) as View[]),
-  ];
+  // 主行与控制台来自 nav-model 的唯一声明（IA 收紧）：主行是每天用的工作面
+  // （工作台 / 对话 / 能力 / 看板 / 资源），控制台是装、跑、审、看的地方。
+  const tabs = primaryNav(Boolean(user));
+  const consoleItems = consoleNav(Boolean(user));
+  const activeNav = activeNavId(view);
 
   // Author-only and admin-only surfaces live behind the account control
   // (overhaul-facet-shell-ia-and-space): they serve a viewer in a few minutes
@@ -979,7 +1015,11 @@ export function App() {
               ? t("legal.privacy.title")
               : view === "chat"
                 ? t("nav.chat")
-                : t(`facetShell.entries.${view}`);
+                : view === "home"
+                  ? t("facetShell.entries.home")
+                  : view === "dashboardBoard" || view === "workbench" || view === "workbenchSpec"
+                    ? t("facetNav.dashboards")
+                    : t(`facetShell.entries.${view}`);
 
   return (
     <div className="flex flex-col h-full min-h-screen bg-background text-foreground">
@@ -995,9 +1035,9 @@ export function App() {
             <button
               type="button"
               data-testid="facet-brand"
-              onClick={() => go("intro")}
+              onClick={() => go(user ? "home" : "intro")}
               className="flex shrink-0 items-center gap-2 rounded-md text-left"
-              title={t("facetShell.entries.intro")}
+              title={t(user ? "facetShell.entries.home" : "facetShell.entries.intro")}
             >
               <SiteMark chars="谦" size="sm" />
               <span className="text-sm font-semibold">千面 FACET</span>
@@ -1046,20 +1086,34 @@ export function App() {
             className="flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:ml-2 md:w-auto md:flex-wrap md:gap-2 md:overflow-visible"
             data-testid="facet-tabs"
           >
-            {tabs.map((id) => (
-              <button
-                key={id}
-                onClick={() => go(id)}
-                aria-current={view === id ? "page" : undefined}
-                className={`shrink-0 whitespace-nowrap px-2 py-1 text-sm font-medium border-b-2 transition-colors md:px-3 md:py-1.5 ${
-                  view === id
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {id === "chat" ? t("nav.chat") : t(`facetShell.entries.${id}`)}
-              </button>
-            ))}
+            {tabs.map((item) =>
+              item.children?.length ? (
+                <NavMenu
+                  key={item.id}
+                  label={t(item.labelKey)}
+                  testId={item.testId}
+                  items={item.children}
+                  activeId={activeNav}
+                  hint={t("facetNav.groupHint")}
+                  onSelect={(next) => go(next.id)}
+                />
+              ) : (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={item.testId}
+                  onClick={() => go(item.id)}
+                  aria-current={activeNav === item.id ? "page" : undefined}
+                  className={`shrink-0 whitespace-nowrap px-2 py-1 text-sm font-medium border-b-2 transition-colors md:px-3 md:py-1.5 ${
+                    activeNav === item.id
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {t(item.labelKey)}
+                </button>
+              ),
+            )}
           </nav>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2 md:gap-3">
@@ -1093,6 +1147,18 @@ export function App() {
               providerName={cloudProviderName}
               disabled={cloud.loading || cloudMenuItems.length === 0}
               onSelect={go}
+            />
+          )}
+          {consoleItems.length > 0 && (
+            <NavMenu
+              label={t("facetNav.console")}
+              testId="facet-nav-console"
+              items={consoleItems}
+              activeId={activeNav}
+              hint={t("facetNav.consoleHint")}
+              tone="ghost"
+              panelWidth={208}
+              onSelect={(next) => go(next.id)}
             />
           )}
           <LocaleSwitcher />
@@ -1167,6 +1233,7 @@ export function App() {
           ) : (
             <>
           {view === "intro" && <EntryView signedIn={Boolean(user)} />}
+          {view === "home" && <HomeView email={user?.email} />}
           {view === "legalTerms" && <LegalView docType="terms" />}
           {view === "legalPrivacy" && <LegalView docType="privacy" />}
           {/* 对话面（conversation-multi-agent-ux 2.4）：同一 ChatPage，同 socket
