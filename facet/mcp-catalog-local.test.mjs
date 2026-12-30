@@ -433,13 +433,16 @@ test("readBundledPacks：仓库 packs/ 目录里声明了 mcpServers 的 pack �
   const byRegistryName = new Map();
   for (const p of packs) {
     for (const m of p.manifest.mcpServers ?? []) {
-      if (m?.registryName) byRegistryName.set(m.registryName, p.packId);
+      if (!m?.registryName) continue;
+      if (!byRegistryName.has(m.registryName)) byRegistryName.set(m.registryName, new Set());
+      byRegistryName.get(m.registryName).add(p.packId);
     }
   }
-  // register-memory-knowledge-mcp 1.1 起 memory/knowledge 两个随包 pack 也声明了 mcpServers。
+  // register-memory-knowledge-mcp 1.1 起 memory/knowledge 两个随包 pack 也声明了 mcpServers；
+  // model-training 等后续 pack 也可复用 fd-memory，因此断言「谁声明过」而不是最后一条覆盖者。
   assert.equal(byRegistryName.get("chatwoot"), undefined);
-  assert.equal(byRegistryName.get("fd-memory"), "memory");
-  assert.equal(byRegistryName.get("fd-knowledge"), "knowledge");
+  assert.ok(byRegistryName.get("fd-memory")?.has("memory"));
+  assert.ok(byRegistryName.get("fd-knowledge")?.has("knowledge"));
 });
 
 test("composeCatalogSources 可单独调用（纯函数）：本地在前、远程同名覆盖", () => {

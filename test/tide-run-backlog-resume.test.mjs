@@ -304,7 +304,8 @@ test("接线：runner 走 decideTaskResume（不是旧的一刀切三元表达�
 });
 
 test("(b) 结算面真的用 newSessionKeysOf 去重（不是定义了没用）", () => {
-  const src = readFileSync(path.join(ROOT, "server", "tide-dispatch.js"), "utf8");
+  // 派发内核已上移到 FACET 通用 dispatch（server/tide-dispatch.js 只剩兼容门面）。
+  const src = readFileSync(path.join(ROOT, "packages", "facet-runtime", "src", "dispatch.js"), "utf8");
   assert.match(
     src,
     /const fresh = newSessionKeysOf\(\{ sessionDetail, existingEvents: already \}\);/,
