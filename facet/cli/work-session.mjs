@@ -268,6 +268,16 @@ export function resolveWorkSpace({ space = null, env = process.env } = {}) {
   return raw || fromEnv || "local";
 }
 
+/**
+ * Every lane this process works: `--space a,b` (or FACET_WORK_SPACE=a,b) is a
+ * comma-separated list. One resident worker is expected to cover a whole
+ * product line, not one space per process — a lane nobody serves is a lane
+ * whose cards silently never run.
+ */
+export function resolveWorkSpaces({ space = null, env = process.env } = {}) {
+  return [...new Set(resolveWorkSpace({ space, env }).split(",").map((s) => s.trim()).filter(Boolean))];
+}
+
 /** Parse `FACET_WORK_ACP_SPEC` (JSON {command,args?,cwd?,env?,harness?}). */
 export function parseWorkAcpSpec(raw) {
   if (typeof raw !== "string" || !raw.trim()) return null;

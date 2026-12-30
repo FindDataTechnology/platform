@@ -1663,7 +1663,10 @@ function normalizeProjects(projects) {
 
 function _resetForCycle(task, nowMs) {
   task.state = "pending";
-  task.nextAt = task.cadence ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;
+  // A card with no cadence is a one-shot "run it now" card: its window opens
+  // immediately. Leaving nextAt null here made the card permanently invisible
+  // to tick (`task.nextAt && ...`), i.e. declared-but-never-run (2026-12-30).
+  task.nextAt = task.cadence ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : iso(nowMs);
   task.updatedAt = nowMs;
 }
 
@@ -1695,6 +1698,11 @@ function _resetForCycle(task, nowMs) {
 export function createWorkEngine({
   store,
   space = "default",
+  // Extra lanes this engine serves besides `space`. A fleet node is expected to
+  // cover a whole product line (several spaces), not one space per process:
+  // `tick()` walks all of them and `heartbeat` advertises them, so the control
+  // plane can tell a served lane from an orphan one.
+  spaces = null,
   node = null,
   capabilities = [],
   projects = null,
@@ -1749,9 +1757,12 @@ export function createWorkEngine({
   // A node that has not heartbeated for 3 tick periods is stale: it may be
   // alive with a hung event loop, but nothing should count it as a worker.
   const staleAfterMs = Number.isFinite(nodeStaleMs) && nodeStaleMs > 0 ? Math.floor(nodeStaleMs) : 3 * tickTtlMs;
+  // Lanes this engine serves: `space` first, then any extra `spaces`. Order is
+  // preserved and duplicates dropped, so `--space a,b` ticks a then b.
+  const servedSpaces = Object.freeze([...new Set([space, ...(Array.isArray(spaces) ? spaces : [])].map((s) => String(s ?? "").trim()).filter(Boolean))]);
   // Fleet mode keys the tick lease per node; local mode keeps one driver per
   // space (unchanged: a second local driver gets BUSY naming the holder).
-  const tickLeaseKey = nodeId ? `node:${nodeId}:${space}` : space;
+  const tickLeaseKeyFor = (lane) => (nodeId ? `node:${nodeId}:${lane}` : lane);
 
   /** Heartbeat this node into the shared registry (no-op in local mode). */
   function heartbeat(now = Date.now()) {
@@ -1767,6 +1778,7 @@ export function createWorkEngine({
       runtime: typeof process !== "undefined" ? process.version : null,
       capabilities: [...nodeCaps],
       projects: [...nodeProjectIds],
+      spaces: [...servedSpaces],
       harness: nodeHarness,
       ...(nodeProfile ? { profile: { ...nodeProfile }, labels: { ...nodeLabels } } : {}),
       heartbeatAt: nowMs,
@@ -1788,6 +1800,7 @@ export function createWorkEngine({
         ...entry,
         capabilities: Array.isArray(entry.capabilities) ? entry.capabilities : [],
         projects: Array.isArray(entry.projects) ? entry.projects : [],
+        spaces: Array.isArray(entry.spaces) ? entry.spaces : [],
         harness: typeof entry.harness === "string" && entry.harness ? entry.harness : null,
         profile: entry.profile && typeof entry.profile === "object" ? entry.profile : null,
         labels: entry.labels && typeof entry.labels === "object" ? entry.labels : {},
@@ -2419,6 +2432,119 @@ export function createWorkEngine({
     return recovered;
   }
 
+  const tickLane = async (nowMs, lane, { slots = null } = {}) => {
+      // Fleet mode: every tick refreshes this node's heartbeat so the registry
+      // can tell live nodes from stale ones. Local engines have no node row.
+      if (nodeId) heartbeat(nowMs);
+      const tickLease = store.acquireLease({ kind: "tick", key: tickLeaseKeyFor(lane), holder, ttlMs: tickTtlMs, now: nowMs });
+      if (!tickLease.ok) {
+        return { ok: false, code: "BUSY", space: lane, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, recovered: [], triggers: [], settled: [], skipped: [] };
+      }
+      const triggers = [];
+      const settled = [];
+      const skipped = [];
+      // A tick holds one tick lease and fans out into at most `width` worker
+      // lanes; the lease is the node's claim on the space, not a per-card lock.
+      const width = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots ?? defaultSlots) || 1)));
+      try {
+        const recovered = recoverStaleWorking(nowMs);
+        const due = store
+          .listTasks(lane)
+          .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
+            && task.state !== "working" && task.state !== "leased")
+          .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
+        const tickOne = async (task) => {
+          // Lanes run concurrently; re-read before computing this task's window
+          // so a cancel/pause/claim issued meanwhile is honoured.
+          const current = store.getTask(task.id);
+          if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
+            || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
+            if (current && (current.paused === true || (current.state === "abandoned" && current.nextAt == null) || current.state === "not_executed")) {
+              skipped.push({ taskId: task.id, reason: current.paused === true ? "paused" : current.state });
+            } else if (current) {
+              skipped.push({ taskId: task.id, reason: "busy" });
+            }
+            return;
+          }
+          const placement = nodePlacementVerdict(current);
+          if (!placement.ok) {
+            // Another node's task: skip it whole — no missed-window count, no
+            // trigger, and above all no `no_executor` settlement on this node.
+            // Resource-profile mismatches carry the unmatched fields so the
+            // operator sees WHY no node took it.
+            skipped.push({
+              taskId: current.id,
+              reason: placement.reason,
+              ...(placement.detail ? { detail: placement.detail } : {}),
+            });
+            return;
+          }
+          if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
+            // Another caller already advanced this row (resume, update or a
+            // settlement); the stale snapshot's window is no longer due.
+            return;
+          }
+          // Dependency gate (`card.needs`): a card runs only when every
+          // upstream card has committed. Blocked edges keep the due window
+          // untouched — the card is re-evaluated on the next tick, and the
+          // moment the upstream commits it runs. A dead edge (upstream
+          // cancelled/missed or the row is gone) settles honestly instead of
+          // hanging: `upstream_not_executed` is the reason the closed set
+          // already reserved for exactly this.
+          const readiness = needsReadiness(current);
+          if (!readiness.ready) {
+            if (readiness.waitingOn.length === 0 && readiness.dead.length) {
+              const settlement = settleNotExecuted(current, "upstream_not_executed", nowMs, { waitingOn: readiness.dead, forceTerminal: true });
+              skipped.push({ taskId: current.id, reason: "upstream_not_executed", waitingOn: readiness.dead, state: settlement?.state ?? null });
+            } else {
+              skipped.push({ taskId: current.id, reason: "upstream_pending", waitingOn: readiness.waitingOn });
+            }
+            return;
+          }
+          if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
+            patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
+            return;
+          }
+          const dueAt = Date.parse(current.nextAt);
+          // A one-shot card (no cadence) owns exactly one window: there is no
+          // grid to walk, so nothing can be missed.
+          const missed = current.cadence
+            ? occurrencesBetween(current.cadence, dueAt, nowMs)
+            : { count: 1, capped: false };
+          const catchUp = current.cadence?.missPolicy === "catchUpOnce"
+            && current.cadence.toleranceMs != null
+            && nowMs - dueAt <= current.cadence.toleranceMs;
+          if (missed.count > 1) {
+            const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
+            if (!fresh) {
+              skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
+              return;
+            }
+          }
+          triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
+          const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
+          if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
+          else settled.push(result);
+        };
+        if (width === 1) {
+          for (const task of due) await tickOne(task);
+        } else {
+          let cursor = 0;
+          const worker = async () => {
+            while (true) {
+              const index = cursor++;
+              if (index >= due.length) return;
+              await tickOne(due[index]);
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(width, due.length) }, worker));
+        }
+        return { ok: true, space: lane, holder, node: nodeId, now: iso(nowMs), slots: width, recovered, triggers, settled, skipped };
+      } finally {
+        store.releaseLease({ kind: "tick", key: tickLeaseKeyFor(lane), holder });
+      }
+  };
+
   const engine = {
     space,
     holder,
@@ -2447,8 +2573,18 @@ export function createWorkEngine({
     nodes(options = {}) {
       return nodes(options);
     },
-    /** Declare a task envelope. Idempotent by card id. */
-    declare(card, { now = Date.now(), id = null } = {}) {
+    /**
+     * Declare a task envelope. Idempotent by card id.
+     *
+     * `due` decides what a card WITHOUT a cadence means:
+     *   "now"  (default) — a one-shot the caller wants done now: due at once;
+     *   "none"           — deliberately unscheduled (a host parks a row it must
+     *                      still show, e.g. a cron job whose arm failed): keeps
+     *                      `nextAt: null`, which no tick ever picks up.
+     * Hosts that own a "not scheduled" concept must say so; the default is the
+     * intent most callers have, because a null window used to mean both.
+     */
+    declare(card, { now = Date.now(), id = null, due = "now" } = {}) {
       const nowMs = toMs(now);
       const normalized = validateRunCard(card, { strictAcceptance, strictAcceptanceExemptSpaces, strictAcceptanceArtifactSpaces, space: card?.space ?? space });
       const taskId = normalized.id ?? id ?? `work_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
@@ -2467,7 +2603,8 @@ export function createWorkEngine({
         acceptance: normalized.acceptance,
         state: "pending",
         cadence,
-        nextAt: cadence ? iso(nextOccurrence(cadence, nowMs) ?? nowMs) : null,
+        // One-shot, no cadence: due at acceptance unless the caller parks it.
+        nextAt: cadence ? iso(nextOccurrence(cadence, nowMs) ?? nowMs) : due === "none" ? null : iso(nowMs),
         createdAt: iso(nowMs),
         updatedAt: nowMs,
         runs: 0,
@@ -2514,7 +2651,7 @@ export function createWorkEngine({
       task.acceptance = normalized.acceptance;
       task.cadence = normalized.cadence;
       if (!terminal) {
-        task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : null;
+        task.nextAt = normalized.cadence ? iso(nextOccurrence(normalized.cadence, nowMs) ?? nowMs) : iso(nowMs);
       }
       task.paused = task.paused || normalized.cadence?.paused === true;
       task.updatedAt = nowMs;
@@ -2578,8 +2715,9 @@ export function createWorkEngine({
       task.paused = false;
       task.pausedAt = null;
       // Resume continues from the next FUTURE window; paused windows are not
-      // replayed (spec §节奏声明).
-      task.nextAt = task.cadence ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : null;
+      // replayed (spec §节奏声明). A one-shot card (no cadence) that was paused
+      // is due again on resume — null would strand it forever.
+      task.nextAt = task.cadence ? iso(nextOccurrence(task.cadence, nowMs) ?? nowMs) : iso(nowMs);
       task.updatedAt = nowMs;
       store.putTask(task);
       return engine.get(id);
@@ -2656,121 +2794,109 @@ export function createWorkEngine({
      * task lease, and `slots: 1` reproduces the old strictly-serial behaviour
      * exactly (default). Pass `{ slots }` per call (the CLI's `--slots`) or set
      * the engine option to raise the node's steady-state width.
+     *
+     * Lanes: `{ space }` overrides the lane for THIS call; with no override the
+     * call walks every space the engine serves (`space` + `spaces`), one lane
+     * lease at a time, and returns `{ multi:true, lanes:[…] }`.
      */
-    async tick(now = Date.now(), { slots = null } = {}) {
+    async tick(now = Date.now(), { slots = null, space: lane = null } = {}) {
       const nowMs = toMs(now);
       // Fleet mode: every tick refreshes this node's heartbeat so the registry
       // can tell live nodes from stale ones. Local engines have no node row.
       if (nodeId) heartbeat(nowMs);
-      const tickLease = store.acquireLease({ kind: "tick", key: tickLeaseKey, holder, ttlMs: tickTtlMs, now: nowMs });
-      if (!tickLease.ok) {
-        return { ok: false, code: "BUSY", space, holder: tickLease.lease?.holder ?? null, expiresAt: tickLease.lease?.expiresAt ?? null, recovered: [], triggers: [], settled: [], skipped: [] };
+      const lanes = typeof lane === "string" && lane.trim() ? [lane.trim()] : servedSpaces;
+      if (lanes.length === 1) return tickLane(nowMs, lanes[0], { slots });
+      const out = [];
+      for (const one of lanes) out.push(await tickLane(nowMs, one, { slots }));
+      return {
+        ok: out.every((r) => r.ok !== false),
+        multi: true,
+        spaces: lanes,
+        node: nodeId,
+        holder,
+        now: iso(nowMs),
+        lanes: out,
+        triggers: out.flatMap((r) => r.triggers ?? []),
+        settled: out.flatMap((r) => r.settled ?? []),
+        skipped: out.flatMap((r) => r.skipped ?? []),
+        recovered: out.flatMap((r) => r.recovered ?? []),
+      };
+    },
+    /**
+     * Lane health for the whole ledger (or just these spaces): which lanes hold
+     * work, which of them a live worker actually serves, and which cards can
+     * never run. This is the "did I schedule it, and will it actually run?"
+     * question answered from state — hundreds of cards across many lanes are
+     * unreadable by eye, and a card in an unserved space looks identical to a
+     * card that is simply early.
+     *
+     * Reported problems:
+     *   pending_without_window — pending, unpaused, `nextAt` null: no tick can
+     *                            ever pick it up (dead card).
+     *   unserved_space         — due cards, but no live node serves the lane.
+     */
+    audit({ now = Date.now(), spaces: only = null } = {}) {
+      const nowMs = toMs(now);
+      const lanes = Array.isArray(only) && only.length
+        ? [...new Set(only.map((s) => String(s).trim()).filter(Boolean))]
+        : typeof store.listSpaces === "function" ? store.listSpaces() : servedSpaces;
+      // Who serves what: live nodes advertise their lanes; a node-less local
+      // driver advertises nothing, so its live lane lease is the evidence.
+      const servedBy = new Map();
+      const addServer = (lane, who) => {
+        if (!lane) return;
+        servedBy.set(lane, [...new Set([...(servedBy.get(lane) ?? []), who])]);
+      };
+      for (const node of nodes({ now: nowMs })) {
+        if (node.status !== "online") continue;
+        for (const lane of node.spaces ?? []) addServer(lane, node.nodeId);
       }
-      const triggers = [];
-      const settled = [];
-      const skipped = [];
-      // A tick holds one tick lease and fans out into at most `width` worker
-      // lanes; the lease is the node's claim on the space, not a per-card lock.
-      const width = Math.max(1, Math.min(MAX_TICK_SLOTS, Math.floor(Number(slots ?? defaultSlots) || 1)));
-      try {
-        const recovered = recoverStaleWorking(nowMs);
-        const due = store
-          .listTasks(space)
-          .filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs
-            && task.state !== "working" && task.state !== "leased")
-          .sort((a, b) => Date.parse(a.nextAt) - Date.parse(b.nextAt) || a.id.localeCompare(b.id));
-        const tickOne = async (task) => {
-          // Lanes run concurrently; re-read before computing this task's window
-          // so a cancel/pause/claim issued meanwhile is honoured.
-          const current = store.getTask(task.id);
-          if (!current || current.paused === true || (current.state === "abandoned" && current.nextAt == null)
-            || current.state === "not_executed" || current.state === "working" || current.state === "leased") {
-            if (current && (current.paused === true || (current.state === "abandoned" && current.nextAt == null) || current.state === "not_executed")) {
-              skipped.push({ taskId: task.id, reason: current.paused === true ? "paused" : current.state });
-            } else if (current) {
-              skipped.push({ taskId: task.id, reason: "busy" });
-            }
-            return;
-          }
-          const placement = nodePlacementVerdict(current);
-          if (!placement.ok) {
-            // Another node's task: skip it whole — no missed-window count, no
-            // trigger, and above all no `no_executor` settlement on this node.
-            // Resource-profile mismatches carry the unmatched fields so the
-            // operator sees WHY no node took it.
-            skipped.push({
-              taskId: current.id,
-              reason: placement.reason,
-              ...(placement.detail ? { detail: placement.detail } : {}),
-            });
-            return;
-          }
-          if (current.nextAt == null || Date.parse(current.nextAt) > nowMs) {
-            // Another caller already advanced this row (resume, update or a
-            // settlement); the stale snapshot's window is no longer due.
-            return;
-          }
-          // Dependency gate (`card.needs`): a card runs only when every
-          // upstream card has committed. Blocked edges keep the due window
-          // untouched — the card is re-evaluated on the next tick, and the
-          // moment the upstream commits it runs. A dead edge (upstream
-          // cancelled/missed or the row is gone) settles honestly instead of
-          // hanging: `upstream_not_executed` is the reason the closed set
-          // already reserved for exactly this.
-          const readiness = needsReadiness(current);
-          if (!readiness.ready) {
-            if (readiness.waitingOn.length === 0 && readiness.dead.length) {
-              const settlement = settleNotExecuted(current, "upstream_not_executed", nowMs, { waitingOn: readiness.dead, forceTerminal: true });
-              skipped.push({ taskId: current.id, reason: "upstream_not_executed", waitingOn: readiness.dead, state: settlement?.state ?? null });
-            } else {
-              skipped.push({ taskId: current.id, reason: "upstream_pending", waitingOn: readiness.waitingOn });
-            }
-            return;
-          }
-          if (current.cadence?.maxRuns != null && (current.runs ?? 0) >= current.cadence.maxRuns) {
-            patch(current, current.lastRunState === "committed" ? "committed" : current.state, { nextAt: null, updatedAt: nowMs });
-            return;
-          }
-          const dueAt = Date.parse(current.nextAt);
-          const missed = occurrencesBetween(current.cadence, dueAt, nowMs);
-          const catchUp = current.cadence?.missPolicy === "catchUpOnce"
-            && current.cadence.toleranceMs != null
-            && nowMs - dueAt <= current.cadence.toleranceMs;
-          if (missed.count > 1) {
-            const fresh = recordMissed(current.id, missed.count - 1, nowMs, { catchUp, windowStart: current.nextAt, capped: missed.capped });
-            if (!fresh) {
-              skipped.push({ taskId: current.id, reason: "cancelled_or_paused" });
-              return;
-            }
-          }
-          triggers.push({ taskId: current.id, at: current.nextAt, catchUp, missed: missed.count });
-          const result = await executeDue(current, { nowMs, catchUp, missed: missed.count });
-          if (result.busy) skipped.push({ taskId: current.id, reason: "busy", holder: result.holder });
-          else settled.push(result);
-        };
-        if (width === 1) {
-          for (const task of due) await tickOne(task);
-        } else {
-          let cursor = 0;
-          const lane = async () => {
-            while (true) {
-              const index = cursor++;
-              if (index >= due.length) return;
-              await tickOne(due[index]);
-            }
-          };
-          await Promise.all(Array.from({ length: Math.min(width, due.length) }, lane));
+      if (typeof store.listLeases === "function") {
+        for (const lease of store.listLeases("tick")) {
+          if (Number(lease.expiresAt ?? 0) <= nowMs) continue;
+          const key = String(lease.key ?? "");
+          addServer(key.startsWith("node:") ? key.split(":").slice(2).join(":") : key, lease.holder ?? "local");
         }
-        return { ok: true, space, holder, node: nodeId, now: iso(nowMs), slots: width, recovered, triggers, settled, skipped };
-      } finally {
-        store.releaseLease({ kind: "tick", key: tickLeaseKey, holder });
       }
+      const report = lanes.map((lane) => {
+        const tasks = store.listTasks(lane);
+        const pending = tasks.filter((task) => task.state === "pending");
+        const dead = pending.filter((task) => !task.paused && !task.nextAt);
+        const due = pending.filter((task) => !task.paused && task.nextAt && Date.parse(task.nextAt) <= nowMs);
+        const servers = servedBy.get(lane) ?? [];
+        const problems = [];
+        if (dead.length) problems.push("pending_without_window");
+        if (due.length && servers.length === 0) problems.push("unserved_space");
+        return {
+          space: lane,
+          served: servers.length > 0,
+          servedBy: servers,
+          pending: pending.length,
+          due: due.length,
+          dead: dead.length,
+          working: tasks.filter((task) => task.state === "working" || task.state === "leased").length,
+          failed: tasks.filter((task) => task.state === "failed" || task.state === "predicate_failed").length,
+          abandoned: tasks.filter((task) => task.state === "abandoned" || task.state === "not_executed").length,
+          nextAt: pending.map((task) => task.nextAt).filter(Boolean).sort()[0] ?? null,
+          deadIds: dead.map((task) => task.id).slice(0, 20),
+          problems,
+        };
+      }).sort((a, b) => b.due - a.due || b.pending - a.pending || a.space.localeCompare(b.space));
+      const problems = report.filter((lane) => lane.problems.length);
+      return {
+        ok: problems.length === 0,
+        now: iso(nowMs),
+        node: nodeId,
+        space,
+        servedSpaces: [...servedSpaces],
+        spaces: report,
+        problems,
+      };
     },
     summary() {
       const tasks = store.listTasks(space);
       return {
-        space,
-        holder,
+        space,        holder,
         node: nodeId,
         capabilities: nodeId ? [...nodeCaps] : null,
         backend: store.backend ?? null,

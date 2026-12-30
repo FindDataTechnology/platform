@@ -15,6 +15,7 @@ verification-scaffold 收尾：9 条故事从 draft 批为 ready 并经 change �
 tide 人读面（openspec:tide-human-surface）：把内部台账/状态机从人的视线里拿开，只在机器面保留。
 
 ### Added
+- **`scripts/bootstrap-facet-node.ps1` 不再强制依赖 Git Bash**：`-BashPath` 留空即自动探测，探测不到就生成纯 cmd 的 `start-node.cmd`（环境变量用 `set "K=V"` 注入，ACP 规格 JSON 原样传入），`node-run.cmd` 转而 `call` 它；有 bash 时行为不变。用于只有 PortableGit cmd 部分（无 bash.exe）的节点。
 - **`scripts/verify-on-windows.sh`**：一条命令把 change 验收发到有能力机器（默认 windows-admin）跑、
   把带机器标识的回执 `--import` 回来，并按 `pass > env_gated > fail` 打印每个 change 的判词与机器来源；
   看板行有 25s 上限，台账读不到时照实说「台账暂不可读」而不是把回执的绿当成看板的绿。
